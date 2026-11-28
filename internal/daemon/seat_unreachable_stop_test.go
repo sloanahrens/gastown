@@ -1279,11 +1279,14 @@ func TestSeatUnreachableReleaseRefusesHalfWiredSeams(t *testing.T) {
 
 // sandboxGitScript is an in-sandbox git runner that answers by subcommand, so a
 // proof test says what the clone does without counting calls: fetchErr fails the
-// fetch, aheadErr makes merge-base report the clone ahead of what was fetched.
+// fetch, aheadErr makes merge-base report the clone ahead of what was fetched, and
+// revListOut/revListErr answer the count a failed merge-base is checked against.
 type sandboxGitScript struct {
-	fetchErr error
-	aheadErr error
-	calls    []string
+	fetchErr   error
+	aheadErr   error
+	revListOut string
+	revListErr error
+	calls      []string
 }
 
 func (g *sandboxGitScript) run(_ string, args ...string) ([]byte, error) {
@@ -1293,6 +1296,8 @@ func (g *sandboxGitScript) run(_ string, args ...string) ([]byte, error) {
 		return nil, g.fetchErr
 	case "merge-base":
 		return nil, g.aheadErr
+	case "rev-list":
+		return []byte(g.revListOut), g.revListErr
 	}
 	return nil, fmt.Errorf("unexpected in-sandbox git call %v", args)
 }
@@ -1320,9 +1325,10 @@ func proofTown(t *testing.T, script *sandboxGitScript) *Daemon {
 // TestSeatUnreachableSandboxOnOriginNeedsProofFromTheClone: origin holding a
 // branch of the seat's name says nothing about the commits beyond its tip, so
 // the proof is the clone's own: HEAD an ancestor of what origin's tip fetches.
-// A clone that is ahead, and a fetch that fails, are both unproven, and so is a
-// record that names no clone; only an ancestor HEAD, or no sandbox at all, is
-// proof (gt-35ihg5).
+// A clone that is ahead is named as one from the count rev-list answers; a
+// comparison that cannot count, or a fetch that fails, is unproven without
+// claiming the clone is ahead, and so is a record that names no clone. Only an
+// ancestor HEAD, or no sandbox at all, is proof (gt-35ihg5, gt-wyudma).
 func TestSeatUnreachableSandboxOnOriginNeedsProofFromTheClone(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1330,10 +1336,50 @@ func TestSeatUnreachableSandboxOnOriginNeedsProofFromTheClone(t *testing.T) {
 		script  sandboxGitScript
 		want    bool
 		wantErr bool
+		// wantAhead is whether the returned error is errCloneAhead's.
+		wantAhead bool
+		// wantCalls is the full sequence of in-sandbox git calls, when set.
+		wantCalls []string
 	}{
-		{name: "the clone's head is on origin's tip", want: true},
-		{name: "the clone is ahead of origin's tip", script: sandboxGitScript{aheadErr: errors.New("exit status 1")}, wantErr: true},
-		{name: "the fetch fails", script: sandboxGitScript{fetchErr: errors.New("sandbox unreachable")}, wantErr: true},
+		{
+			name: "the clone's head is on origin's tip",
+			want: true,
+			wantCalls: []string{
+				"fetch --quiet origin " + releaseBranch,
+				"merge-base --is-ancestor HEAD FETCH_HEAD",
+			},
+		},
+		{
+			name:      "the clone is ahead of origin's tip",
+			script:    sandboxGitScript{aheadErr: errors.New("exit status 1"), revListOut: "3\n"},
+			wantErr:   true,
+			wantAhead: true,
+			wantCalls: []string{
+				"fetch --quiet origin " + releaseBranch,
+				"merge-base --is-ancestor HEAD FETCH_HEAD",
+				"rev-list --count FETCH_HEAD..HEAD",
+			},
+		},
+		{
+			name:    "merge-base fails and rev-list counts no commit beyond origin's tip",
+			script:  sandboxGitScript{aheadErr: errors.New("exit status 128"), revListOut: "0\n"},
+			wantErr: true,
+		},
+		{
+			name:    "merge-base fails and rev-list fails too",
+			script:  sandboxGitScript{aheadErr: errors.New("exit status 1"), revListErr: errors.New("sandbox unreachable")},
+			wantErr: true,
+		},
+		{
+			name:    "merge-base fails and rev-list answers no count",
+			script:  sandboxGitScript{aheadErr: errors.New("exit status 1"), revListOut: "nonsense\n"},
+			wantErr: true,
+		},
+		{
+			name:    "the fetch fails",
+			script:  sandboxGitScript{fetchErr: errors.New("sandbox unreachable")},
+			wantErr: true,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1345,8 +1391,12 @@ func TestSeatUnreachableSandboxOnOriginNeedsProofFromTheClone(t *testing.T) {
 
 			require.Equal(t, tc.want, got)
 			require.Equal(t, tc.wantErr, err != nil, "err = %v", err)
+			require.Equal(t, tc.wantAhead, errors.Is(err, errCloneAhead), "err = %v", err)
 			require.Equal(t, "fetch --quiet origin "+releaseBranch, script.calls[0],
 				"the clone fetches the seat's branch before it compares")
+			if len(tc.wantCalls) > 0 {
+				require.Equal(t, tc.wantCalls, script.calls, "the clone compares, then counts when merge-base fails")
+			}
 		})
 	}
 	t.Run("a record naming no clone is unproven", func(t *testing.T) {
@@ -1368,7 +1418,7 @@ func TestSeatUnreachableReleaseKeepsASandboxAheadOfOrigin(t *testing.T) {
 	t.Parallel()
 	t.Run("the clone is ahead", func(t *testing.T) {
 		t.Parallel()
-		script := &sandboxGitScript{aheadErr: errors.New("exit status 1")}
+		script := &sandboxGitScript{aheadErr: errors.New("exit status 1"), revListOut: "3\n"}
 		d := proofTown(t, script)
 		watchUnreachable(d, releaseStart, releaseSeat.Bead, errors.New("sandbox pod is gone"))
 		f := &releaseFake{}
@@ -1409,6 +1459,43 @@ func TestSeatUnreachableReleaseKeepsASandboxAheadOfOrigin(t *testing.T) {
 		require.Len(t, raised, 1)
 		require.Contains(t, raised[0].Escalation.Description, "could not be compared with origin")
 	})
+	// A merge-base that failed without the clone holding anything beyond origin's
+	// tip is a comparison that could not be made, not an ahead clone: the raise
+	// must say so, and the sandbox stays (gt-wyudma).
+	for _, tc := range []struct {
+		name   string
+		script *sandboxGitScript
+	}{
+		{
+			name:   "merge-base fails and rev-list fails too",
+			script: &sandboxGitScript{aheadErr: errors.New("exit status 1"), revListErr: errors.New("sandbox unreachable")},
+		},
+		{
+			name:   "merge-base fails and rev-list counts no commit beyond origin's tip",
+			script: &sandboxGitScript{aheadErr: errors.New("exit status 128"), revListOut: "0\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := proofTown(t, tc.script)
+			watchUnreachable(d, releaseStart, releaseSeat.Bead, errors.New("sandbox pod is gone"))
+			f := &releaseFake{}
+			seams := f.seams()
+			seams.originHolds = d.seatUnreachableOriginHolds
+			seams.sandboxOnOrigin = d.seatUnreachableSandboxOnOrigin
+			seams.releaseSandbox = func(seat overrunSeat) error {
+				return d.seatUnreachableReleaseSandbox(seat, f.deleter)
+			}
+
+			d.releaseUnreachableSeats(seams, releaseStart.Add(16*time.Minute), false)
+
+			require.Empty(t, f.deleted, "an unproven comparison keeps the sandbox")
+			raised := raisedItems(d)
+			require.Len(t, raised, 1)
+			require.NotContains(t, raised[0].Escalation.Description, "holds commits origin's tip does not")
+			require.Contains(t, raised[0].Escalation.Description, "could not be compared with origin")
+		})
+	}
 	t.Run("the clone is on origin", func(t *testing.T) {
 		t.Parallel()
 		d := proofTown(t, &sandboxGitScript{})
