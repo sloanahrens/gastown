@@ -92,7 +92,7 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 			}},
 		{name: "a cycle already running declines the start and defers", want: update.MaintenanceDeferred,
 			setup: func(r *maintenanceRollRig) { r.d.maintenanceGCRunning.Store(true) }},
-		{name: "a shadow patrol declines the start and defers", want: update.MaintenanceDeferred,
+		{name: "a shadow patrol is not live and starts nothing", want: update.MaintenanceDone, wantDetail: "not live",
 			setup: func(r *maintenanceRollRig) { shadow := true; r.d.patrolConfig.Patrols.Reconciler.Shadow = &shadow }},
 		{name: "a disabled patrol is not live and starts nothing", want: update.MaintenanceDone,
 			setup: func(r *maintenanceRollRig) { r.d.disabledPatrols = map[string]bool{"reconciler": true} }},

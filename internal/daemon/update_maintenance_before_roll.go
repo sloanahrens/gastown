@@ -35,25 +35,23 @@ func (d *Daemon) lastRollMaintenance() (update.MaintenanceOutcome, bool) {
 }
 
 // rollMaintenance is update.MaintenanceSeams over the daemon's reconciler: live while
-// the patrol is active, Due over its duties, Start through reconcilerStartCycle (which
-// declines in shadow, standby or while a cycle runs), and maintenanceGCRunning.
+// the patrol is active and not shadow, Due over its duties, Start through
+// reconcilerStartCycle (which declines while the town stands by or a cycle runs), and
+// maintenanceGCRunning.
 type rollMaintenance struct {
 	d   *Daemon
 	obs []reconcile.Observation // what Due judged, which Start acts on
 }
 
+// Live reports whether the reconciler may start a cycle: active and not shadow. Off,
+// shadow or absent is not live, so the step reads the maintenance done, reads no duty
+// and starts nothing (gt-qla74j).
 func (r *rollMaintenance) Live() bool {
-	return r.d.isPatrolActive("reconciler")
+	return r.d.isPatrolActive("reconciler") && !r.d.reconcilerShadow()
 }
 
 // Due judges the duties now; one the pass could not read is an error, never nothing due.
-// A shadow patrol declines every start, so Due answers true without reading duties the
-// cycle cannot act on: Start then answers deferred, so a roll that skipped maintenance
-// does not read as done to the attention item.
 func (r *rollMaintenance) Due(ctx context.Context) (bool, error) {
-	if r.d.reconcilerShadow() {
-		return true, nil
-	}
 	r.obs = r.d.observeDuties(ctx, r.d.clk().Now())
 	for _, o := range r.obs {
 		if o.Verdict == reconcile.VerdictUnknown && o.Err != nil {
