@@ -23,8 +23,6 @@ func TestGateSlowAttentionItems(t *testing.T) {
 	over := gateSlowRun("gastown", true, 400, 120)
 	clean := gateSlowRun("gastown", false, 200, 40)
 	pole := gateSlowRun("gastown", false, 200, 90)
-	edge := gateSlowRun("gastown", false, 200, 80)
-	noTier := gateSlowRun("gastown", false, 0, 90)
 	beads := gateSlowRun("beads", true, 400, 120)
 	cases := []struct {
 		name  string
@@ -35,9 +33,7 @@ func TestGateSlowAttentionItems(t *testing.T) {
 		{"three over-bar runs raise one item", "gastown", []land.GateRun{over, over, over}, 1},
 		{"two over-bar runs raise none", "gastown", []land.GateRun{over, over}, 0},
 		{"a clean newest run raises none", "gastown", []land.GateRun{over, over, clean}, 0},
-		{"three pole-bound runs raise one item", "gastown", []land.GateRun{pole, pole, pole}, 1},
-		{"a pole share of exactly 0.4 is not pole-bound", "gastown", []land.GateRun{edge, edge, edge}, 0},
-		{"a run with no tier seconds is not pole-bound", "gastown", []land.GateRun{noTier, noTier, noTier}, 0},
+		{"three pole-bound runs raise none", "gastown", []land.GateRun{pole, pole, pole}, 0},
 		{"over-bar and pole-bound runs mixed raise none", "gastown", []land.GateRun{over, pole, over}, 0},
 		{"only the last three runs count", "gastown", []land.GateRun{clean, over, over, over}, 1},
 		{"an over-bar run before a clean newest three raises none", "gastown", []land.GateRun{over, over, over, clean}, 0},
@@ -65,8 +61,8 @@ func TestGateSlowAttentionItems(t *testing.T) {
 				if it.Key != "gate-slow:"+tc.rig || it.Severity != attention.SeverityMedium {
 					t.Errorf("item key %q severity %q, want gate-slow:%s medium", it.Key, it.Severity, tc.rig)
 				}
-				if !strings.Contains(it.Summary, newest.PolePkg) || !strings.Contains(it.Summary, fmt.Sprintf("tier %.0fs", newest.TierS)) {
-					t.Errorf("summary %q does not name pole %q and tier %.0fs", it.Summary, newest.PolePkg, newest.TierS)
+				if !strings.Contains(it.Summary, "were over the tier bar") || !strings.Contains(it.Summary, newest.PolePkg) || !strings.Contains(it.Summary, fmt.Sprintf("tier %.0fs", newest.TierS)) {
+					t.Errorf("summary %q does not say the runs were over the tier bar and name pole %q and tier %.0fs", it.Summary, newest.PolePkg, newest.TierS)
 				}
 			}
 		})
