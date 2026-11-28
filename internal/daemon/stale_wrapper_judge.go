@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/attention"
@@ -8,10 +9,15 @@ import (
 
 // wrapperHistory is the part of the town's repository judgeWrapper asks:
 // whether it holds the commit the Mac wrapper recorded (gt-aucsr4). *git.Git
-// answers it; tests pass a fake.
+// answers it; tests pass a fake. CommitsTouching answers the wrapper-source
+// count (gt-mape5m).
 type wrapperHistory interface {
 	HasObject(sha string) (bool, error)
+	CommitsTouching(base, head string, pathspecs ...string) (int, error)
 }
+
+// wrapperSourcePaths are the paths a wrapper build is made from.
+var wrapperSourcePaths = []string{"cmd/gt-wrap", "internal/gtwrap", ":(exclude)*_test.go"}
 
 // judgeWrapper turns the text a Mac wrapper recorded into the reading the
 // stale-wrapper item is built from (gt-aucsr4). The revision is the text
@@ -19,8 +25,10 @@ type wrapperHistory interface {
 // a reading with no repository call, for the item to read as unrecorded or
 // unstamped. A repository that does not hold the commit sets Missing. A
 // HasObject error is returned, never read as current: a probe that could not
-// run cannot clear the wrapper.
-func judgeWrapper(h wrapperHistory, text string) (attention.WrapperReading, error) {
+// run cannot clear the wrapper. A held revision's Behind is the wrapper-source
+// commits on the daemon's build (own) that it lacks; an empty own or a count
+// error is returned, never read as current (gt-q9vv4s).
+func judgeWrapper(h wrapperHistory, own, text string) (attention.WrapperReading, error) {
 	r := attention.WrapperReading{Revision: strings.TrimSpace(text)}
 	if r.Revision == "" || !isWrapperCommitID(r.Revision) {
 		return r, nil
@@ -29,7 +37,18 @@ func judgeWrapper(h wrapperHistory, text string) (attention.WrapperReading, erro
 	if err != nil {
 		return r, err
 	}
-	r.Missing = !held
+	if !held {
+		r.Missing = true
+		return r, nil
+	}
+	if own == "" {
+		return r, fmt.Errorf("judging wrapper %s: no own build commit to count against", r.Revision)
+	}
+	n, err := h.CommitsTouching(r.Revision, own, wrapperSourcePaths...)
+	if err != nil {
+		return r, fmt.Errorf("counting wrapper-source commits from %s to %s: %w", r.Revision, own, err)
+	}
+	r.Behind = n
 	return r, nil
 }
 
