@@ -17,6 +17,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
+	"github.com/steveyegge/gastown/internal/testutil"
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
@@ -975,4 +976,57 @@ func TestCacheTrimWritesItsStats(t *testing.T) {
 			t.Errorf("stderr %q does not carry the stats line", h.stderr.String())
 		}
 	})
+}
+
+// TestCacheTrimWorkBytes: the work directory's bytes reduce the cap the caches
+// are trimmed to and are never removed; without a work directory it is unchanged.
+func TestCacheTrimWorkBytes(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name    string
+		files   map[string]int
+		claim   fs.FS
+		cap     int64
+		want    []string
+		wantErr string
+	}{
+		{"the work bytes are counted against the cap", map[string]int{"gocache/old": 40, "gocache/new": 40, "gomodcache/mod": 100, "work/gastown-integration/clone": 200}, nil, 300, []string{"gomodcache/mod", "work/gastown-integration/clone"}, ""},
+		{"a claim with no work directory is unchanged", map[string]int{"gocache/old": 40, "gocache/new": 40, "gomodcache/mod": 100}, nil, 300, []string{"gocache/new", "gocache/old", "gomodcache/mod"}, ""},
+		{"a work directory larger than the cap leaves the caches no share", map[string]int{"gocache/old": 40, "gocache/new": 40, "gomodcache/mod": 100, "work/gastown-integration/clone": 400}, nil, 300, []string{"gomodcache/mod", "work/gastown-integration/clone"}, "still 200 bytes over its 300-byte cap"},
+		{"a work directory that cannot be walked removes nothing", nil, faultyClaim{MapFS: fakeClaim(map[string]*fstest.MapFile{"gocache/old": fakeFile(40, base), "work/sub/file": fakeFile(10, base)}), dirs: map[string]error{"work/sub": fs.ErrPermission}}, 1, nil, "measuring work:"},
+		{"a regular file named work removes nothing", map[string]int{"gocache/old": 40, "gomodcache/mod": 100, "work": 40}, nil, 1, []string{"gocache/old", "gomodcache/mod", "work"}, "work is not a directory"},
+		{"a symlink named work removes nothing", nil, fakeClaim(map[string]*fstest.MapFile{"gocache/old": fakeFile(40, base), "work": {Mode: fs.ModeSymlink, Data: []byte("target")}}), 1, nil, "work is not a directory"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := testutil.PrivateTempDir(t)
+			for name, size := range tc.files {
+				writeFile(t, filepath.Join(root, name), size, base.Add(-time.Hour))
+			}
+			var removed []string
+			claim, remove := diskClaim, removeSweepCacheFile
+			if tc.claim != nil {
+				claim, remove = fakeClaimOf(tc.claim), recordRemovals(&removed)
+			}
+			trim := &CacheTrim{Root: root, CapBytes: tc.cap, Claim: claim, Remove: remove, Now: sweepTrimNow}
+			_, err := trimSweepCache(trim)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("trimSweepCache: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("trimSweepCache = %v, want %q", err, tc.wantErr)
+			}
+			if tc.claim != nil {
+				if len(removed) != 0 {
+					t.Errorf("removed %q from a claim it could not measure, want nothing", removed)
+				}
+				return
+			}
+			if got := filesUnder(t, root); !equal(got, tc.want) {
+				t.Errorf("cache files = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
