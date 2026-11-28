@@ -463,12 +463,13 @@ func (d *Daemon) runTownStateBackupStep(now time.Time) townStateNightlyOutcome {
 		d.townStateNightlyLog.logAs(d.logger.Printf, "off", now.Format(time.DateOnly),
 			fmt.Sprintf("scheduled_maintenance: town-state backup is off: %s is explicitly empty",
 				config.MaintenanceTownStateBackupRootKey))
-		// Off is the operator's choice, so the step's alert is settled on every
-		// off run: an alert raised on an earlier night must not outlive turning
-		// the step off on purpose.
+		// Off is the operator's choice, so both alerts are settled on every off
+		// run: an alert raised on an earlier night must not outlive turning the
+		// step off on purpose. An off step never exports, so it would never clear
+		// the config-omitted alert any other way (gt-agg7vo).
 		d.clearAlerts("the nightly town-state backup is off: "+
 			config.MaintenanceTownStateBackupRootKey+" is explicitly empty",
-			alertKeyTownStateNightly)
+			alertKeyTownStateNightly, alertKeyTownStateConfigOmitted)
 		return townStateNightlyOff
 	case err != nil:
 		d.townStateNightlyAlert(err)

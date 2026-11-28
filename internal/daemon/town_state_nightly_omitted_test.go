@@ -108,6 +108,34 @@ func TestTownStateNightlyOmittedConfigAlertsThenClears(t *testing.T) {
 	}
 }
 
+// TestTownStateNightlyOmittedOtherFileRaisesNoAlert is the acceptance box's
+// other half: a night that omits a file other than the town config logs the
+// omission line and raises no alert, so the alert watches the town config and
+// not an omission of any file (gt-agg7vo).
+func TestTownStateNightlyOmittedOtherFileRaisesNoAlert(t *testing.T) {
+	t.Parallel()
+	town := nightlyTestTown(t)
+	writeTownFile(t, town, "settings/api-notes.json", `{"note":"`+omittedNightlyToken+`"}`)
+	root := t.TempDir()
+	var logs strings.Builder
+	d, rec := nightlyOmittedDaemon(t, town, &logs)
+
+	if err := d.maintenanceTownStateBackup(root, nightlyTestNow()); err != nil {
+		t.Fatalf("maintenanceTownStateBackup = %v, want the night to commit", err)
+	}
+
+	logged := logs.String()
+	if !strings.Contains(logged, "town_state_backup: night omitted 1 file(s):") {
+		t.Errorf("the log carries no omission line for the non-config file: %q", logged)
+	}
+	if want := "settings/api-notes.json"; !strings.Contains(logged, want) {
+		t.Errorf("the omission line does not name %q: %q", want, logged)
+	}
+	if got := rec.Escalations(); len(got) != 0 {
+		t.Errorf("escalations = %+v, want none for a night that carried the town config", got)
+	}
+}
+
 // TestTownStateNightlyOmittedCapsTheNames pins the line's bound: a night that
 // omits more than omittedNamesShown files names the first twenty and counts the
 // rest, so one line stays short however many files the night loses.

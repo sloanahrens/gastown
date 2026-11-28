@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -269,6 +270,46 @@ func TestTownStateNightlyWireRootEmptyIsOffOncePerDay(t *testing.T) {
 	}
 	if open := rec.OpenEscalations(alertKeyTownStateNightly); len(open) != 0 {
 		t.Errorf("the off step raised an escalation: %+v", open)
+	}
+}
+
+// TestTownStateNightlyWireOffClearsTheConfigOmittedAlert is the acceptance
+// box's other half: a night whose export leaves the town config out raises the
+// config-omitted alert, and the operator turning the step off (an explicit
+// empty root) clears it, because an off step never exports and would otherwise
+// leave the alert open for good (gt-agg7vo).
+func TestTownStateNightlyWireOffClearsTheConfigOmittedAlert(t *testing.T) {
+	t.Parallel()
+	town := nightlyTestTown(t)
+	writeTownFile(t, town, "settings/config.json", `{"theme":"dark","note":"`+omittedNightlyToken+`"}`)
+	root := t.TempDir()
+	section := &ScheduledMaintenanceConfig{TownStateBackupRoot: nightlyRoot(root)}
+	var logs strings.Builder
+	d, rec := nightlyOmittedDaemon(t, town, &logs)
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{ScheduledMaintenance: section}}
+
+	if err := d.maintenanceTownStateBackup(root, nightlyTestNow()); err != nil {
+		t.Fatalf("maintenanceTownStateBackup (omitting night) = %v, want the night to commit", err)
+	}
+	if open := rec.OpenEscalations(alertKeyTownStateConfigOmitted); len(open) != 1 {
+		t.Fatalf("open config-omitted escalations after the omitting night = %+v, want one", open)
+	}
+
+	// The operator turns the step off in the same, present config.
+	section.TownStateBackupRoot = nightlyRoot("")
+	if got := d.runTownStateBackupStep(nightlyTestNow().AddDate(0, 0, 1)); got != townStateNightlyOff {
+		t.Fatalf("off run outcome = %v, want off", got)
+	}
+
+	cleared := rec.Clears()
+	if len(cleared) != 1 {
+		t.Fatalf("clears = %+v, want exactly one from the off run", cleared)
+	}
+	if got := cleared[0].Fingerprints; !slices.Contains(got, alertKeyTownStateConfigOmitted) {
+		t.Errorf("clear fingerprints = %v, want one naming %q", got, alertKeyTownStateConfigOmitted)
+	}
+	if open := rec.OpenEscalations(alertKeyTownStateConfigOmitted); len(open) != 0 {
+		t.Errorf("open config-omitted escalations after the off run = %+v, want the alert cleared", open)
 	}
 }
 
