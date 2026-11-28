@@ -47,9 +47,10 @@ func TestSweepMemPeak(t *testing.T) {
 	}
 }
 
-// TestSweepMemPeakOff: a nil Peak, a stop that fails and a package whose log
-// cannot be created leave the key out with the same verdict; the failure is named
-// once for two packages and the package without a log starts no watch (gt-0s5mz6).
+// TestSweepMemPeakOff: a nil Peak and a stop that fails leave the key out with
+// one pass and one fail and the failure is named once for two packages; a
+// package whose log cannot be created fails and starts no watch while the other
+// records its peak (gt-0s5mz6).
 func TestSweepMemPeakOff(t *testing.T) {
 	t.Parallel()
 	watches := 0
@@ -66,21 +67,23 @@ func TestSweepMemPeakOff(t *testing.T) {
 		key       bool
 		notes     int
 		watch     int
+		passed    int
+		failed    int
 	}{
-		{"a nil Peak", nil, nil, false, 0, 0},
+		{"a nil Peak", nil, nil, false, 0, 0, 1, 1},
 		{"a stop that fails", func() func() (int64, error) {
 			watches++
 			return func() (int64, error) { return 2048, errors.New("memory.stat: no anon line") }
-		}, nil, false, 1, 2},
+		}, nil, false, 1, 2, 1, 1},
 		{"a log that cannot be created", func() func() (int64, error) {
 			watches++
 			return func() (int64, error) { return 2048, nil }
-		}, noLog, true, 0, 1},
+		}, noLog, true, 0, 1, 0, 2},
 	} {
 		before := watches
 		got, data, stderr := runPeak(t, tc.peak, (&fakeGo{codes: map[string]int{"./internal/b": 1}}).exec, tc.createLog)
 		key, notes := strings.Contains(data, `"mem_peak_bytes"`), strings.Count(stderr, "timings: cgroup:")
-		if got.Passed != 1 || got.Failed != 1 || key != tc.key || (tc.key && !strings.Contains(data, `"mem_peak_bytes":2048`)) || notes != tc.notes || watches-before != tc.watch {
+		if got.Passed != tc.passed || got.Failed != tc.failed || key != tc.key || (tc.key && !strings.Contains(data, `"mem_peak_bytes":2048`)) || notes != tc.notes || watches-before != tc.watch {
 			t.Errorf("%s: Tier() = %+v, key %t, %d notes, %d watches; timings %q, stderr %q", tc.name, got, key, notes, watches-before, data, stderr)
 		}
 	}
