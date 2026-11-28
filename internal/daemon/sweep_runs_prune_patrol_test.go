@@ -142,6 +142,28 @@ func (f *fakeSweepRunsFS) RemoveAll(path string) error {
 	return nil
 }
 
+// countingSweepRunsFS counts every call the prune makes through a fake tree, so
+// a test can assert a refused run reached none of them.
+type countingSweepRunsFS struct {
+	*fakeSweepRunsFS
+	readDirs, lstats, removeAlls int
+}
+
+func (f *countingSweepRunsFS) ReadDir(dir string) ([]fs.DirEntry, error) {
+	f.readDirs++
+	return f.fakeSweepRunsFS.ReadDir(dir)
+}
+
+func (f *countingSweepRunsFS) Lstat(path string) (fs.FileInfo, error) {
+	f.lstats++
+	return f.fakeSweepRunsFS.Lstat(path)
+}
+
+func (f *countingSweepRunsFS) RemoveAll(path string) error {
+	f.removeAlls++
+	return f.fakeSweepRunsFS.RemoveAll(path)
+}
+
 // sweepRunsFixture is a daemon whose patrol is enabled in mode, reading the fake
 // tree and logging to logs. The dispatch runs its pass inline.
 type sweepRunsFixture struct {
@@ -553,6 +575,45 @@ func TestSweepRunsPruneMissingRootIsAnEmptyPlan(t *testing.T) {
 	}
 	if last := f.d.diskMaintSchedule.lastRunAt(sweepRunsPruneName); last.IsZero() {
 		t.Errorf("a missing root left the prune unscheduled; it concluded")
+	}
+}
+
+// TestSweepRunsPruneEmptyTownRoot: a run with no town root is refused before it
+// lists, checks or removes anything, so no path relative to the daemon's working
+// directory is read. The refusal names the empty town root and reaches no
+// verdict.
+func TestSweepRunsPruneEmptyTownRoot(t *testing.T) {
+	t.Parallel()
+	f := newSweepRunsFixture(t, agentconfig.DiskMaintenanceModeApply, 2)
+	f.rigTree()
+	f.d.config.TownRoot = ""
+	alerts := notifyfake.New()
+	f.d.notifier = alerts
+	counting := &countingSweepRunsFS{fakeSweepRunsFS: f.fsys}
+	f.d.diskMaint.sweepRunsFS = counting
+	f.d.runSweepRunsPruneTick()
+
+	// The tick reaches the prune with no verdict, which raises one failure item
+	// carrying the refusal.
+	open := alerts.OpenEscalations(diskMaintFailedKey(sweepRunsPruneName))
+	if len(open) != 1 || !strings.Contains(open[0].Reason, "the town root is empty") {
+		t.Errorf("failure item = %+v, want one naming the empty town root", open)
+	}
+	// The prune's own return value is the non-verdict and the reason.
+	verdict, why := f.d.sweepRunsPrune(agentconfig.DiskMaintenanceModeApply, 2, time.Hour)
+	if verdict {
+		t.Errorf("an empty town root reached a verdict; want a refusal")
+	}
+	if !strings.Contains(why, "the town root is empty") {
+		t.Errorf("reason = %q, want one naming the empty town root", why)
+	}
+	if counting.readDirs != 0 || counting.lstats != 0 || counting.removeAlls != 0 {
+		t.Errorf("an empty town root made %d ReadDir, %d Lstat and %d RemoveAll calls; want none",
+			counting.readDirs, counting.lstats, counting.removeAlls)
+	}
+	// The refusal is logged once per window, so the second refusal adds no line.
+	if lines := f.logLines(); len(lines) != 1 || !strings.Contains(lines[0], "the town root is empty") {
+		t.Errorf("an empty town root logged %q, want one refusal naming it", lines)
 	}
 }
 
