@@ -264,3 +264,57 @@ func TestNodeImagePruneSparesRefuses(t *testing.T) {
 		})
 	}
 }
+
+// TestNodeImagePruneSparesPodInitContainers pins the Pod's own initContainers
+// spec read: a Pod that has not pulled yet keeps an init container image pinned
+// by digest, and a tag-only one refuses the list rather than disappearing from
+// the spares because only the Pod's containers were read (gt-wc4oto).
+func TestNodeImagePruneSparesPodInitContainers(t *testing.T) {
+	t.Parallel()
+
+	deploy := jsonDeployment("api", digestN("a"))
+	tests := []struct {
+		name    string
+		listDoc string
+		want    []string
+		wantSub string // when set, nodeImagePruneSpares must refuse naming this
+	}{
+		{
+			name: "pending Pod with a pinned init container image spares its digest",
+			listDoc: jsonList(deploy,
+				`{"kind":"Pod","metadata":{"name":"api-init-pending"},"spec":{"initContainers":[{"name":"init","image":"forgejo:3000/bot-registry/gastown-init@`+digestN("b")+`"}],"containers":[{"name":"app","image":"forgejo:3000/bot-registry/gastown-daemon@`+digestN("c")+`"}]}}`),
+			want: []string{digestN("a"), digestN("b"), digestN("c")},
+		},
+		{
+			name: "pending Pod with a tag-only init container image is refused, naming the Pod",
+			listDoc: jsonList(deploy,
+				`{"kind":"Pod","metadata":{"name":"api-init-pending"},"spec":{"initContainers":[{"name":"init","image":"docker.io/alpine/socat:1.8"}],"containers":[{"name":"app","image":"forgejo:3000/bot-registry/gastown-daemon@`+digestN("b")+`"}]}}`),
+			wantSub: `Pod "api-init-pending"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := nodeImagePruneSpares([]byte(tt.listDoc))
+			if tt.wantSub != "" {
+				if err == nil {
+					t.Fatalf("nodeImagePruneSpares = %v, want a refusal naming %s", got, tt.wantSub)
+				}
+				if got != nil {
+					t.Errorf("refused, but returned %v", got)
+				}
+				if !strings.Contains(err.Error(), tt.wantSub) {
+					t.Errorf("error %q does not name %s", err, tt.wantSub)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("nodeImagePruneSpares: %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spares = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
