@@ -171,10 +171,9 @@ func (l *Lander) commentReviewLogFailure(w Work, rec ReviewRecord, appendErr err
 
 // commentBounded writes text on bead id and gives up after commentTimeout, so a
 // landing the gate and the review already decided never waits long on a bead
-// write. The caller waits at most commentTimeout; the goroutine it leaves
-// behind reports into a buffered channel, so it ends when the write does and
-// holds nothing meanwhile. what names the text in both log lines; a write that
-// fails or outlasts the budget is logged and dropped.
+// write. The caller waits at most commentTimeout; the goroutine reports into a
+// channel holding one value, so it ends when the write does and holds nothing
+// meanwhile. what names the text in both log lines; a failed write is logged.
 func (l *Lander) commentBounded(id, text, what string) {
 	done := make(chan error, 1)
 	go func() { done <- l.Beads.AddComment(id, text) }()

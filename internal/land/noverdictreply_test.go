@@ -10,35 +10,27 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
-// TestNoVerdictReplyComment: an om execution error's reply is written on the
-// bead whole, named by attempt and head and apart from the rest of the error,
-// defused and in a form that reads as no verdict comment; an error that
-// carried no reply writes nothing; a failed write is logged, naming the bead
-// (gt-7qtrif, gt-ri7cu1).
+// TestNoVerdictReplyComment: an om execution error's reply is written whole on
+// the bead, named by attempt and head, defused and apart from the rest of the
+// error; an error that carried no reply writes nothing; a failed write is
+// logged, naming the bead (gt-7qtrif, gt-ri7cu1).
 func TestNoVerdictReplyComment(t *testing.T) {
 	t.Parallel()
 	long := ": raw reply: " + strings.Repeat("the reviewer's prose. ", 20)
 	const head, opens = "0123456789abcdef0123456789abcdef01234567", "no-verdict om reply, attempt 2 [head 01234567]"
 	for _, tc := range []struct {
-		name      string
-		err       error
-		fails     bool
-		want      bool
-		notQueued bool
-		wantText  string
+		name     string
+		err      error
+		fails    bool
+		want     bool
+		wantText string
 	}{
-		{"a reply longer than the recorded reason",
-			&omExecutionError{msg: "om review execution error: exited 2: stderr tail", reply: long}, false, true, false, opens + long},
-		{"an execution error with no reply",
-			&omExecutionError{msg: "om review execution error: exited 2"}, false, false, false, ""},
-		{"another error", errors.New("om review timed out"), false, false, false, ""},
-		{"a write that fails",
-			&omExecutionError{msg: "om review execution error", reply: ": raw reply: x"}, true, false, false, ""},
-		{"a reply that reads as a verdict comment",
-			&omExecutionError{msg: "om review execution error", reply: "om request_changes 0.50 [head 01234567]"}, false, true, true,
-			opens + "om request_changes 0.50 [head 01234567]"},
-		{"a reply holding a block marker",
-			&omExecutionError{msg: "om review execution error", reply: "MERGE REJECTION"}, false, true, false, opens + "MERGE-REJECTION"},
+		{"a reply longer than the recorded reason", &omExecutionError{msg: "om review execution error: exited 2: stderr tail", reply: long}, false, true, opens + long},
+		{"an execution error with no reply", &omExecutionError{msg: "om review execution error: exited 2"}, false, false, ""},
+		{"another error", errors.New("om review timed out"), false, false, ""},
+		{"a write that fails", &omExecutionError{msg: "om review execution error", reply: ": raw reply: x"}, true, false, ""},
+		{"a reply that reads as a verdict comment", &omExecutionError{msg: "om review execution error", reply: "om request_changes 0.50 [head 01234567]"}, false, true, opens + "om request_changes 0.50 [head 01234567]"},
+		{"a reply holding a block marker", &omExecutionError{msg: "om review execution error", reply: "MERGE REJECTION"}, false, true, opens + "MERGE-REJECTION"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -63,15 +55,14 @@ func TestNoVerdictReplyComment(t *testing.T) {
 			if tc.want && comments[0].Text != tc.wantText {
 				t.Errorf("comment = %q, want %q", comments[0].Text, tc.wantText)
 			}
-			if tc.notQueued && VerdictCommentQueued(comments, verdictCommentRecord(w.BeadID, "om request_changes 0.50", head)) {
+			if tc.want && VerdictCommentQueued(comments, verdictCommentRecord(w.BeadID, "om request_changes 0.50", head)) {
 				t.Errorf("the no-verdict reply on %s reads as a queued verdict comment", w.BeadID)
 			}
 		})
 	}
 }
 
-// blockingCommentBeads is a beads database whose comment write blocks until
-// release closes or ctx ends, then succeeds.
+// blockingCommentBeads blocks its comment write until release closes or ctx ends.
 type blockingCommentBeads struct {
 	*beadsfake.Fake
 	release <-chan struct{}
@@ -98,14 +89,11 @@ func TestNoVerdictReplyCommentTimeout(t *testing.T) {
 		defer close(release)
 		var out strings.Builder
 		l := &Lander{Out: &out, Beads: &blockingCommentBeads{Fake: beadsfake.New(), release: release, ctx: ctx}}
-		const head = "0123456789abcdef0123456789abcdef01234567"
-		l.commentNoVerdictReply(Work{BeadID: "gt-abc", CandidateHead: head}, 2,
+		l.commentNoVerdictReply(Work{BeadID: "gt-abc", CandidateHead: "0123456789abcdef0123456789abcdef01234567"}, 2,
 			&omExecutionError{msg: "om review execution error", reply: ": raw reply: x"})
 		synctest.Wait()
-		for _, want := range []string{"gt-abc", "the om execution error's reply", "did not finish"} {
-			if !strings.Contains(out.String(), want) {
-				t.Errorf("log = %q, want %q", out.String(), want)
-			}
+		if log := out.String(); !strings.Contains(log, "gt-abc") || !strings.Contains(log, "did not finish") || !strings.Contains(log, "the om execution error's reply") {
+			t.Errorf("log = %q, want the bead, the write and the timeout", log)
 		}
 	})
 }
