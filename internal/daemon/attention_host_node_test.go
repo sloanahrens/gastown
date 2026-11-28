@@ -17,6 +17,7 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/attention"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/util"
 )
 
 // nodeSummary is a kubelet stats summary that names node and reports its image
@@ -436,6 +437,59 @@ func TestParseNodeStatsImageFsNamesTheNode(t *testing.T) {
 	}
 	if got.Node != "colima-gt-control" {
 		t.Errorf("Node = %q, want colima-gt-control", got.Node)
+	}
+}
+
+// podRootDisk asks the space function for "/", and its capacity and available
+// bytes become the same reading parseNodeStatsImageFs gives; the pod root's own
+// used count disagrees, so a reading that used it would differ. Each way the
+// disk cannot be measured is an error naming the node and no reading.
+func TestPodRootDisk(t *testing.T) {
+	t.Parallel()
+	const node = "colima-gt-control"
+	const capacity, available = uint64(105356935168), uint64(41629769728)
+	want, err := parseNodeStatsImageFs([]byte(nodeSummary(node, int64(capacity), int64(available))))
+	if err != nil {
+		t.Fatalf("parseNodeStatsImageFs: %v", err)
+	}
+	tests := []struct {
+		name     string
+		info     *util.DiskSpaceInfo
+		spaceErr error
+		wantErr  bool
+	}{
+		{name: "pod root", info: &util.DiskSpaceInfo{TotalBytes: capacity, AvailableBytes: available, UsedBytes: 1}},
+		{name: "space read fails", spaceErr: errors.New("statfs /: permission denied"), wantErr: true},
+		{name: "no info", wantErr: true},
+		{name: "zero capacity", info: &util.DiskSpaceInfo{TotalBytes: 0, AvailableBytes: 0}, wantErr: true},
+		{name: "capacity above int64", info: &util.DiskSpaceInfo{TotalBytes: math.MaxInt64 + 1, AvailableBytes: 1}, wantErr: true},
+		{name: "available above capacity", info: &util.DiskSpaceInfo{TotalBytes: 10, AvailableBytes: 11}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var asked []string
+			space := func(path string) (*util.DiskSpaceInfo, error) {
+				asked = append(asked, path)
+				return tt.info, tt.spaceErr
+			}
+			got, err := podRootDisk(node, space)
+			if len(asked) != 1 || asked[0] != "/" {
+				t.Errorf("space asked for %v, want one read of /", asked)
+			}
+			if tt.wantErr {
+				if err == nil || got != (hostNodeDisk{}) {
+					t.Fatalf("podRootDisk = %+v, %v; want an error and no reading", got, err)
+				}
+				if !strings.Contains(err.Error(), node) {
+					t.Errorf("error = %q, want it to name the node", err)
+				}
+				return
+			}
+			if err != nil || got != want {
+				t.Errorf("podRootDisk = %+v, %v; want the parseNodeStatsImageFs reading %+v", got, err, want)
+			}
+		})
 	}
 }
 

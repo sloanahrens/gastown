@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/util"
 )
 
 // controlNodeNameReuse is how long the control cluster's node names are reused
@@ -62,15 +64,12 @@ type nodeStatsImageFs struct {
 }
 
 // parseNodeStatsImageFs reads the node's image filesystem from a kubelet stats
-// summary. The used share is the capacity less the bytes available, not the
-// usedBytes the kubelet reports: usedBytes is the kubelet's own accounting and
-// does not say how full the volume is. The free space is in GiB, as the
-// town-root rule reads it.
+// summary. The free space is in GiB, as the town-root rule reads it, and the
+// reading itself comes from imageFsDisk, as the pod-root read's does.
 //
-// A summary without the node's name, without node.runtime.imageFs, without
-// either byte count, with a capacity that is not positive, or with an available
-// count outside 0 to the capacity is an error and never a reading: a disk the
-// probe cannot measure must not read as an empty one.
+// A summary without the node's name, without node.runtime.imageFs or without
+// either byte count is an error and never a reading: a disk the probe cannot
+// measure must not read as an empty one.
 func parseNodeStatsImageFs(summary []byte) (hostNodeDisk, error) {
 	var stats nodeStatsImageFs
 	if err := json.Unmarshal(summary, &stats); err != nil {
@@ -92,17 +91,25 @@ func parseNodeStatsImageFs(summary []byte) (hostNodeDisk, error) {
 	if err != nil {
 		return hostNodeDisk{}, err
 	}
+	return imageFsDisk(name, capacity, available)
+}
+
+// imageFsDisk builds the reading both node disk sources give for one image
+// filesystem's capacity and available bytes: used is capacity less available,
+// never a used count either source reports, since only those two figures are
+// the volume's. A capacity that is not positive, or an available count outside
+// 0 to capacity, is an error and never a reading. Counts are compared before
+// any division, as disks.ParseNodeStats does, so 2^53 bytes cannot round over 100.
+func imageFsDisk(node string, capacity, available int64) (hostNodeDisk, error) {
 	if capacity <= 0 {
-		return hostNodeDisk{}, fmt.Errorf("node %s imageFs capacityBytes = %d, want a positive capacity", name, capacity)
+		return hostNodeDisk{}, fmt.Errorf("node %s imageFs capacityBytes = %d, want a positive capacity", node, capacity)
 	}
-	// Compare the counts as integers before any division, as disks.ParseNodeStats
-	// does, so a count above 2^53 bytes cannot round to a share over 100.
 	if available < 0 || available > capacity {
-		return hostNodeDisk{}, fmt.Errorf("node %s imageFs availableBytes = %d, outside 0 to capacityBytes = %d", name, available, capacity)
+		return hostNodeDisk{}, fmt.Errorf("node %s imageFs availableBytes = %d, outside 0 to capacityBytes = %d", node, available, capacity)
 	}
 	used := capacity - available
 	return hostNodeDisk{
-		Node: name,
+		Node: node,
 		Disk: hostDisk{
 			UsedPct: float64(used) / float64(capacity) * 100,
 			FreeGB:  float64(available) / (1 << 30),
@@ -110,6 +117,30 @@ func parseNodeStatsImageFs(summary []byte) (hostNodeDisk, error) {
 		UsedBytes:     used,
 		CapacityBytes: capacity,
 	}, nil
+}
+
+// podRootDisk reads the image filesystem from the pod's own root, an overlay on
+// the node's image filesystem: a statfs of "/" gives the capacity and available
+// bytes the kubelet's node.runtime.imageFs reports, without the stats summary's
+// image list and pod stats. The reading comes from imageFsDisk, as
+// parseNodeStatsImageFs's does, so the two sources cannot differ; each
+// unmeasurable disk is an error.
+func podRootDisk(node string, space func(path string) (*util.DiskSpaceInfo, error)) (hostNodeDisk, error) {
+	info, err := space("/")
+	if err != nil {
+		return hostNodeDisk{}, fmt.Errorf("node %s root filesystem: %w", node, err)
+	}
+	if info == nil {
+		return hostNodeDisk{}, fmt.Errorf("node %s root filesystem: the space read returned no info", node)
+	}
+	if info.TotalBytes > math.MaxInt64 {
+		return hostNodeDisk{}, fmt.Errorf("node %s root filesystem: capacity %d bytes is above the int64 maximum", node, info.TotalBytes)
+	}
+	capacity := int64(info.TotalBytes)
+	if info.AvailableBytes > info.TotalBytes {
+		return hostNodeDisk{}, fmt.Errorf("node %s root filesystem: availableBytes = %d, outside 0 to capacityBytes = %d", node, info.AvailableBytes, info.TotalBytes)
+	}
+	return imageFsDisk(node, capacity, int64(info.AvailableBytes))
 }
 
 // imageFsBytes requires a byte count the node's imageFs names, whole and not
