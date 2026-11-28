@@ -74,8 +74,8 @@ func (reuseTouchedRepo) DiffNameOnly(_, _ string) ([]string, error) { return []s
 // TestVerdictReuseAskMisses: every answer other than a matching stored verdict
 // is a miss. A corrupt record and a key that cannot be computed are errors, so
 // the caller knows neither to reuse nor to delete, and each other row is hit
-// false with a nil error (gt-5cfuf2). Ignoring ReuseMiss makes the expired row
-// a hit.
+// false with a nil error (gt-5cfuf2). Ignoring ReuseMiss makes the another-head
+// row a hit.
 func TestVerdictReuseAskMisses(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -100,13 +100,6 @@ func TestVerdictReuseAskMisses(t *testing.T) {
 		{
 			name: "another head",
 			edit: func(_ *Lander, rec *AheadRecord, _ *Repo) { rec.Head = strings.Repeat("cd", 20) },
-			seed: true,
-		},
-		{
-			name: "expired",
-			edit: func(_ *Lander, rec *AheadRecord, _ *Repo) {
-				rec.ReviewedAt = rec.ReviewedAt.Add(-2 * time.Hour)
-			},
 			seed: true,
 		},
 		{
@@ -269,14 +262,6 @@ func TestVerdictReuseAskLogsTheReason(t *testing.T) {
 			want: ": the stored review is not reused: key:Head",
 		},
 		{
-			name: "expired",
-			edit: func(_ *Lander, rec *AheadRecord, _ *Repo) {
-				rec.ReviewedAt = rec.ReviewedAt.Add(-2 * time.Hour)
-			},
-			seed: true,
-			want: ": the stored review is not reused: age",
-		},
-		{
 			name: "main changed a touched file",
 			edit: func(_ *Lander, rec *AheadRecord, g *Repo) {
 				rec.Base = "older-base"
@@ -423,10 +408,41 @@ func TestVerdictReuseLandApproveSkipsOM(t *testing.T) {
 	}
 }
 
+// TestVerdictReuseLandOldRecordSkipsOM: a stored approve reviewed 30 days
+// earlier is reused on what it was judged on, not its age: the landing runs no
+// om review, does not call UsageSink, and lands on the stored verdict stamped
+// with the om its key names (gt-81wlri). Refusing the record by its age runs om
+// once, which turns the review count red.
+func TestVerdictReuseLandOldRecordSkipsOM(t *testing.T) {
+	t.Parallel()
+	f, l, store, key := reuseLandSetup(t)
+	if err := store.Put(reuseAskRecord(key, f.base, l.now().Add(-30*24*time.Hour))); err != nil {
+		t.Fatalf("Put error = %v; want nil", err)
+	}
+	usages := 0
+	l.UsageSink = func(context.Context, ReviewUsage) { usages++ }
+	res, err := l.Land(context.Background(), f.work)
+	if err != nil {
+		t.Fatalf("Land error = %v; want nil", err)
+	}
+	if n := len(f.review.calls); n != 0 {
+		t.Errorf("om ran %d time(s) with a matching stored approve reviewed 30 days earlier; want 0", n)
+	}
+	if usages != 0 {
+		t.Errorf("UsageSink was called %d time(s) on a reused verdict; want 0", usages)
+	}
+	if res.Verdict.Verdict != VerdictApprove || res.Verdict.Version != stubOMVersion {
+		t.Errorf("Land verdict = %+v; want the stored approve stamped with %s", res.Verdict, stubOMVersion)
+	}
+	if got := f.originMain(); got != res.LandedCommit {
+		t.Errorf("origin/main = %s; want the landed commit %s", got, res.LandedCommit)
+	}
+}
+
 // TestVerdictReuseLandMissRunsInline: a stored review that does not answer for
-// this landing (another head, an expired record) and an answer reuseAhead could
-// not give (an unreadable record) each leave the om stage to run om once, and
-// the landing still lands (gt-er929x).
+// this landing (another head) and an answer reuseAhead could not give (an
+// unreadable record) each leave the om stage to run om once, and the landing
+// still lands (gt-er929x).
 func TestVerdictReuseLandMissRunsInline(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -440,11 +456,6 @@ func TestVerdictReuseLandMissRunsInline(t *testing.T) {
 			name: "a different head",
 			seed: true,
 			edit: func(_ *Lander, rec *AheadRecord) { rec.Head = strings.Repeat("cd", 20) },
-		},
-		{
-			name: "an expired record",
-			seed: true,
-			edit: func(_ *Lander, rec *AheadRecord) { rec.ReviewedAt = rec.ReviewedAt.Add(-2 * time.Hour) },
 		},
 		{
 			name: "a reuseAhead error",
@@ -1364,7 +1375,6 @@ func TestVerdictReuseAheadUnreadableReadIsUnknown(t *testing.T) {
 		{name: "failed base read", readErr: "ancestry", wantErr: []string{missBaseUnreadable, "ancestry"}},
 		{name: "failed diff read", readErr: "diff", wantErr: []string{missDiffUnreadable, "diff"}},
 		{name: "another head", edit: func(rec *AheadRecord) { rec.Head = strings.Repeat("cd", 20) }},
-		{name: "expired", edit: func(rec *AheadRecord) { rec.ReviewedAt = rec.ReviewedAt.Add(-2 * time.Hour) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

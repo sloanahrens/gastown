@@ -61,7 +61,7 @@ func TestGateAheadApproval(t *testing.T) {
 	}{
 		{name: "stored approval passes"},
 		{name: "no stored review", edit: func(t *testing.T, fx *approvalFixture) { must(t, fx.store.Delete(fx.f.work.BeadID)) }, want: "no stored review is kept"},
-		{name: "expired", edit: func(t *testing.T, fx *approvalFixture) { fx.put(t, fx.l.now().Add(-2*time.Hour), nil) }, want: "not reusable"},
+		{name: "a 30-day-old approval passes", edit: func(t *testing.T, fx *approvalFixture) { fx.put(t, fx.l.now().Add(-30*24*time.Hour), nil) }},
 		{name: "requests changes", edit: func(t *testing.T, fx *approvalFixture) {
 			fx.put(t, fx.l.now().Add(-time.Minute), &Verdict{Verdict: VerdictRequestChanges, Score: 0.2})
 		}, want: "does not approve"},
