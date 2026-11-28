@@ -136,9 +136,8 @@ func (r poolReconcileReads) notes(counted []poolSession) poolReconcileNotes {
 
 // poolReconcileNotesOf names the seats a reconciliation found. Each seat prints
 // with the disposition word its polecat's own state gives — its reuse status
-// when it has one, else its verdict, the words `gt polecat list` reports —
-// and "unknown" when that state cannot be read, so a seat is never dropped for
-// a failed read.
+// when it has one, else its verdict (poolDispositionWord) — and "unknown" when
+// that state cannot be read, so a seat is never dropped for a failed read.
 func poolReconcileNotesOf(r poolReconciled, seatOf func(sandbox string) (rig, polecat string, ok bool), dispose func(rig, polecat string) (polecat.WorkstateDisposition, error)) poolReconcileNotes {
 	word := func(rig, polecat string) string {
 		if dispose == nil || rig == "" || polecat == "" {
@@ -164,9 +163,18 @@ func poolReconcileNotesOf(r poolReconciled, seatOf func(sandbox string) (rig, po
 	return poolReconcileNotes{Uncounted: note(r.Uncounted), NoSandbox: note(r.NoSandbox)}
 }
 
-// poolDispositionWord is a seat's disposition as `gt polecat list` names it: the
-// reuse status when the state carries one, else the verdict. A SUBMITTED seat is
-// the one word that differs, printing "landing": its work waits to land.
+// poolDispositionWord is a seat's disposition as one word, the word
+// specdispatch.HeldSeat.State carries for a reconciled seat: the reuse status
+// when the state carries one, else the verdict. It is the pool's own projection
+// and not a call into a shared helper, because `gt polecat list` has no single
+// word for a disposition to share: its text prints the lifecycle state and the
+// reuse status as a "reuse: <status>" detail line, and its JSON carries the
+// verdict. deadSeatClass, the pool's other disposition-word helper, names a
+// dead-hooked seat's class for the count in a different vocabulary (a WORKING
+// seat prints "working" and a verdict prints lowercased), so sharing it here
+// would reword the reconciliation. A SUBMITTED seat is the one word that
+// differs, printing "landing" (specdispatch.SeatStateLanding): its work waits to
+// land.
 func poolDispositionWord(d polecat.WorkstateDisposition) string {
 	if d.Verdict == polecat.WorkstateVerdictSubmitted {
 		return specdispatch.SeatStateLanding
