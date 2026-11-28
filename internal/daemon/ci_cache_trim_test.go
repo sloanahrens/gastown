@@ -328,6 +328,93 @@ func TestCICacheTrimCallsNameTheRunner(t *testing.T) {
 	}
 }
 
+// TestCICacheTrimNamesItsRunner: a pass over a runner lists that runner's pod and
+// keys its volumes' schedules, no-op item, ledger jobs and log lines to it.
+func TestCICacheTrimNamesItsRunner(t *testing.T) {
+	t.Parallel()
+	const (
+		gateStem = "ci_cache_trim"
+		auxStem  = "ci_cache_trim-forgejo-runner-aux"
+	)
+	for _, tc := range []struct {
+		runner ciCacheRunner
+		stem   string
+		noop   string
+		tag    string
+	}{
+		{ciCacheGateRunner, gateStem, "ci-cache-trim-noop-ci-npm", ""},
+		{ciCacheAuxRunner, auxStem, "ci-cache-trim-noop-forgejo-runner-aux-ci-npm", " (forgejo-runner-aux)"},
+	} {
+		t.Run(tc.runner.deployment, func(t *testing.T) {
+			t.Parallel()
+			f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+			// ci-npm over its cap with nothing removed raises the runner's no-op item.
+			f.npmExec = ciCacheReply(2<<20, 0, 2<<20)
+			if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply, tc.runner); !ok {
+				t.Fatalf("the pass returned false:\n%s", f.logs.String())
+			}
+
+			if lists := f.callsWith("get pods "); len(lists) != 1 || !slices.Contains(lists[0].args, tc.runner.podLabel()) {
+				t.Errorf("pod listings = %v, want one selecting %q", lists, tc.runner.podLabel())
+			}
+			for _, v := range ciCacheVolumes {
+				if got := f.d.diskMaintSchedule.lastRunAt(tc.stem + "/" + v.name); !got.Equal(ciCacheTestStart) {
+					t.Errorf("%s's last run = %v, want %v", tc.stem+"/"+v.name, got, ciCacheTestStart)
+				}
+			}
+			items := f.d.cacheTrimNoOp.observed()
+			if want := "CI cache trim" + tc.tag + " of " + ciCacheVolumes[1].name; len(items) != 1 ||
+				items[0].Key != tc.noop || !strings.Contains(items[0].Summary, want) {
+				t.Errorf("items = %+v, want one keyed %q and naming %q", items, tc.noop, want)
+			}
+			ledger, err := jobledger.NewLedger(f.d.config.TownRoot)
+			if err != nil {
+				t.Fatalf("opening the job ledger: %v", err)
+			}
+			if _, ok, err := ledger.Last(tc.stem + ":" + ciCacheGocacheVolume); err != nil || !ok {
+				t.Errorf("no gocache run under %q: ok=%v err=%v", tc.stem+":"+ciCacheGocacheVolume, ok, err)
+			}
+			if want := "ci cache trim" + tc.tag + ": " + ciCacheGocacheVolume + ": removed "; !strings.Contains(f.logs.String(), want) {
+				t.Errorf("no removal line carrying %q:\n%s", want, f.logs.String())
+			}
+		})
+	}
+}
+
+// TestCICacheTrimNamesItsFailureItem: a pass over a runner whose pod is down fails
+// each volume under that runner's key and label, with a reason naming the runner
+// whose container is not running; the other runner's key stays clear.
+func TestCICacheTrimNamesItsFailureItem(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ runner, other ciCacheRunner }{
+		{ciCacheGateRunner, ciCacheAuxRunner},
+		{ciCacheAuxRunner, ciCacheGateRunner},
+	} {
+		t.Run(tc.runner.deployment, func(t *testing.T) {
+			t.Parallel()
+			f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+			f.pods = cliReply{stdout: ciCachePodsDindWaitingJSON}
+
+			if _, err := f.d.ciCacheTrimPod(context.Background(), tc.runner, "kubeconfig", ciCacheTestContext); !errors.Is(err, errCICacheTrimNotRunning) {
+				t.Errorf("the not-running error does not unwrap to the sentinel: %v", err)
+			}
+			if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply, tc.runner); ok {
+				t.Fatalf("a pass with no running pod reported a verdict")
+			}
+
+			v := ciCacheVolumes[0]
+			open := f.notify.OpenEscalations(diskMaintFailedKey(tc.runner.volumeSchedule(v)))
+			if len(open) != 1 || !strings.Contains(open[0].Title, "CI cache trim"+tc.runner.trimTag()+" of "+v.name) ||
+				!strings.Contains(open[0].Reason, "of "+tc.runner.deployment+" is not running in "+tc.runner.namespace) {
+				t.Errorf("%s's item = %+v, want one labelled for the runner and carrying why", tc.runner.deployment, open)
+			}
+			if open := f.notify.OpenEscalations(diskMaintFailedKey(tc.other.volumeSchedule(v))); len(open) != 0 {
+				t.Errorf("the other runner's key has %d item(s), want none", len(open))
+			}
+		})
+	}
+}
+
 // TestCICacheTrimArgv: each volume's exec names the runner's dind container, the
 // control context, the volume's path and the age in minutes; the ci-gocache argv
 // is the LRU apply program at the default cap, and the capped ci-npm argv adds
@@ -1052,7 +1139,7 @@ func TestCICacheTrimPassFailureItemCarriesTheReason(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
-			due := f.d.ciCacheDueVolumes(f.now, ciCacheTestEvery)
+			due := f.d.ciCacheDueVolumes(ciCacheGateRunner, f.now, ciCacheTestEvery)
 			tt.setup(f)
 			f.tick()
 			f.drain()
@@ -1511,7 +1598,7 @@ func TestCICacheTrimVolumesRunInTableOrderAndOneFailureDoesNotStopTheNext(t *tes
 		f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
 		f.exec = cliReply{stderr: "error: unable to upgrade connection\n", code: 1}
 
-		if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply); ok {
+		if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply, ciCacheGateRunner); ok {
 			t.Errorf("the pass returned true with its first volume failed")
 		}
 		execs := f.execs()
@@ -1531,7 +1618,7 @@ func TestCICacheTrimVolumesRunInTableOrderAndOneFailureDoesNotStopTheNext(t *tes
 	t.Run("every volume succeeds, logs one line each, and the pass returns true", func(t *testing.T) {
 		t.Parallel()
 		f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
-		if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply); !ok {
+		if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply, ciCacheGateRunner); !ok {
 			t.Errorf("the pass returned false with every volume trimmed:\n%s", f.logs.String())
 		}
 		if n := strings.Count(f.logs.String(), ": removed "); n != len(ciCacheVolumes) {
@@ -1563,7 +1650,7 @@ func TestCICacheTrimCappedScriptReportsAndRemovesNothingUnderTheCap(t *testing.T
 			t.Parallel()
 			f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
 			f.npmExec = ciCacheReply(tt.afterKiB, 0, tt.afterKiB)
-			if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply); !ok {
+			if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply, ciCacheGateRunner); !ok {
 				t.Fatalf("the pass returned false for a reply that parses:\n%s", f.logs.String())
 			}
 
@@ -1589,7 +1676,7 @@ func TestCICacheTrimCappedScriptReportsAndRemovesNothingUnderTheCap(t *testing.T
 				}
 				return
 			}
-			if got := noopKeys(items); !slices.Equal(got, []string{ciCacheNoOpKeyOf(ciCacheVolumes[1])}) {
+			if got := noopKeys(items); !slices.Equal(got, []string{ciCacheGateRunner.noOpKeyOf(ciCacheVolumes[1])}) {
 				t.Errorf("items = %v, want the capped volume's item", got)
 			}
 		})
@@ -1671,7 +1758,7 @@ func TestCICacheTrimNoopItemUncappedVolumeRaisesNothing(t *testing.T) {
 	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
 	const overGiB = 40 << 20 // KiB: 40 GiB, over every cap the table holds
 	uncapped := ciCacheVolume{name: "ci-scratch", root: ciCacheTestGocacheRoot}
-	f.d.ciCacheTrimMeasure(agentconfig.DiskMaintenanceModeApply, uncapped, ciCacheTrimReply{beforeKiB: overGiB, afterKiB: overGiB})
+	f.d.ciCacheTrimMeasure(agentconfig.DiskMaintenanceModeApply, ciCacheGateRunner, uncapped, ciCacheTrimReply{beforeKiB: overGiB, afterKiB: overGiB})
 	if items := f.d.cacheTrimNoOp.observed(); len(items) != 0 {
 		t.Errorf("an uncapped volume over 40 GiB raised %+v, want none", items)
 	}
@@ -2231,7 +2318,7 @@ func TestCICacheTrimModuleScriptRemovesNULSafely(t *testing.T) {
 func TestCICacheTrimModuleVolumeReadings(t *testing.T) {
 	t.Parallel()
 	row := gomodRow(t)
-	key := ciCacheNoOpKeyOf(row)
+	key := ciCacheGateRunner.noOpKeyOf(row)
 
 	t.Run("the apply logs the module directories it removed", func(t *testing.T) {
 		t.Parallel()
@@ -2668,7 +2755,7 @@ func TestCICacheProgCollectFailureKeepsTheVerdict(t *testing.T) {
 	t.Parallel()
 	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
 	f.stats = cliReply{code: 1, stderr: "mv: cannot stat\ncommand terminated with exit code 1\n"}
-	if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply); !ok {
+	if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply, ciCacheGateRunner); !ok {
 		t.Fatalf("the pass returned false with only the stats read failed:\n%s", f.logs.String())
 	}
 	if n := len(ciCacheProgCollects(f)); n != 1 || !strings.Contains(f.logs.String(), ciGocacheprogVolume+": the stats file could not be read") {

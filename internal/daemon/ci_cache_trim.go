@@ -98,13 +98,15 @@ const (
 	// through, so this is told apart from a failure of kubectl itself.
 	ciCacheMissingPathExit = 3
 
-	// ciCacheTrimName prefixes each volume's schedule key (ciCacheVolumeSchedule).
+	// ciCacheTrimName names the gate runner's trim and prefixes each volume's
+	// schedule key ((ciCacheRunner).trimName, ciCacheVolumeSchedule).
 	// It is not a target name, so it cannot collide with one.
 	ciCacheTrimName = "ci_cache_trim"
 
 	// ciCacheNoOpKey is the attention item key of ci-gocache's trim that removed
 	// no file while the volume stayed over its cap. A capped volume's key is this
-	// one with its name after it (ciCacheNoOpKeyOf).
+	// one with its name after it, and another runner's carries its deployment
+	// ((ciCacheRunner).noOpKeyOf).
 	ciCacheNoOpKey = "ci-cache-trim-noop"
 
 	// ciCacheTrimOutcomeOK is the job ledger outcome of an apply run that reached
@@ -162,18 +164,17 @@ func ciCacheVolumeRoot(name string) string {
 	return ciCacheDindMount + "/volumes/" + name + "/_data"
 }
 
-// ciCacheVolumeSchedule is the schedule key a volume's last verdict and retry are
-// kept under. Each volume has its own, so one volume's failure does not move
-// another volume's cadence (gt-4q3qfb).
+// ciCacheVolumeSchedule is the gate runner's schedule key for v. A pass keys its
+// volumes by the runner it runs over ((ciCacheRunner).volumeSchedule).
 func ciCacheVolumeSchedule(v ciCacheVolume) string {
-	return ciCacheTrimName + "/" + v.name
+	return ciCacheGateRunner.volumeSchedule(v)
 }
 
-// ciCacheDueVolumes returns the volumes whose trim is due at now, in table order.
-func (d *Daemon) ciCacheDueVolumes(now time.Time, every time.Duration) []ciCacheVolume {
+// ciCacheDueVolumes returns the volumes r's trim has due at now, in table order.
+func (d *Daemon) ciCacheDueVolumes(r ciCacheRunner, now time.Time, every time.Duration) []ciCacheVolume {
 	var due []ciCacheVolume
 	for _, v := range ciCacheVolumes {
-		if d.diskMaintSchedule.trimDue(ciCacheVolumeSchedule(v), now, every) {
+		if d.diskMaintSchedule.trimDue(r.volumeSchedule(v), now, every) {
 			due = append(due, v)
 		}
 	}
@@ -184,22 +185,13 @@ func (d *Daemon) ciCacheDueVolumes(now time.Time, every time.Duration) []ciCache
 // not carry: each failure names its own reason instead (gt-u8n4tx, gt-u6garf).
 const ciCacheTrimNoReason = "the run reached no verdict: its reason is the patrol's disk_maintenance log line at that time"
 
-// ciCacheFailDue concludes each volume in due as a failed run: the volume's next
-// attempt is its normal cadence, a full interval after concluded, and its failure
+// ciCacheFailDue concludes each volume in due as a failed run of r: the volume's
+// next attempt is its normal cadence, a full interval after concluded, and its failure
 // raises one attention item keyed to that volume, carrying why (gt-76cz9d, gt-x7hl2a).
-func (d *Daemon) ciCacheFailDue(ctx context.Context, due []ciCacheVolume, concluded time.Time, every time.Duration, why string) {
+func (d *Daemon) ciCacheFailDue(ctx context.Context, r ciCacheRunner, due []ciCacheVolume, concluded time.Time, every time.Duration, why string) {
 	for _, v := range due {
-		d.diskMaintConclude(ctx, ciCacheVolumeSchedule(v), "CI cache trim of "+v.name, false, concluded, every, why)
+		d.diskMaintConclude(ctx, r.volumeSchedule(v), "CI cache trim"+r.trimTag()+" of "+v.name, false, concluded, every, why)
 	}
-}
-
-// ciCacheNoOpKeyOf is the attention item key of a volume's no-op reading.
-// ci-gocache keeps the key it has always had; a capped volume names itself.
-func ciCacheNoOpKeyOf(v ciCacheVolume) string {
-	if !v.capped() {
-		return ciCacheNoOpKey
-	}
-	return ciCacheNoOpKey + "-" + v.name
 }
 
 // ciCacheRunner is one forgejo runner whose dind container holds the caches: the
@@ -221,6 +213,46 @@ var ciCacheAuxRunner = ciCacheRunner{namespace: ciCacheNamespace, deployment: ci
 // Deployment stamps on them.
 func (r ciCacheRunner) podLabel() string {
 	return "app.kubernetes.io/name=" + r.deployment
+}
+
+// trimName is the schedule key stem, the job ledger name and the attention key
+// stem of r's cache trim. The gate runner's is ciCacheTrimName; the aux runner's
+// carries its deployment, so one runner's last run is never another's.
+func (r ciCacheRunner) trimName() string {
+	if r == ciCacheGateRunner {
+		return ciCacheTrimName
+	}
+	return ciCacheTrimName + "-" + r.deployment
+}
+
+// trimTag names r's cache trim in its log lines and attention labels. The gate
+// runner's is empty, so its lines are unchanged.
+func (r ciCacheRunner) trimTag() string {
+	if r == ciCacheGateRunner {
+		return ""
+	}
+	return " (" + r.deployment + ")"
+}
+
+// volumeSchedule is the schedule key v's last verdict and retry are kept under
+// for r. Each volume has its own, so one volume's failure does not move another
+// volume's cadence (gt-4q3qfb), and each runner's are its own.
+func (r ciCacheRunner) volumeSchedule(v ciCacheVolume) string {
+	return r.trimName() + "/" + v.name
+}
+
+// noOpKeyOf is the attention item key of v's no-op reading on r. ci-gocache keeps
+// the key it has always had; a capped volume names itself; and a runner other than
+// the gate carries its deployment, so one runner's item is never another's.
+func (r ciCacheRunner) noOpKeyOf(v ciCacheVolume) string {
+	key := ciCacheNoOpKey
+	if r != ciCacheGateRunner {
+		key += "-" + r.deployment
+	}
+	if !v.capped() {
+		return key
+	}
+	return key + "-" + v.name
 }
 
 // ciCacheExecTarget is the cluster, the runner and the runner pod a pass's execs
@@ -541,6 +573,17 @@ var errCICacheTrimNoContext = errors.New("patrols.tier_sweep.runner.context name
 // container is running: there is no cache to trim in a container that is not up.
 var errCICacheTrimNotRunning = fmt.Errorf("the %s container of %s is not running in %s", ciCacheContainer, ciCacheDeployment, ciCacheNamespace)
 
+// ciCacheNotRunningError is that failure for a named runner. It unwraps to
+// errCICacheTrimNotRunning, so a caller tells it from a lookup failure, and its
+// text names the runner it looked in.
+type ciCacheNotRunningError struct{ runner ciCacheRunner }
+
+func (e ciCacheNotRunningError) Error() string {
+	return fmt.Sprintf("the %s container of %s is not running in %s", e.runner.container, e.runner.deployment, e.runner.namespace)
+}
+
+func (e ciCacheNotRunningError) Unwrap() error { return errCICacheTrimNotRunning }
+
 // ciCacheTrimReply is the figures a run's script reports: the volume's size
 // before and after in KiB, and the files it removed or, in a dry run, would
 // remove. The LRU program alone also reports youngKiB, the bytes inside its age
@@ -728,7 +771,7 @@ func (d *Daemon) runCICacheTrimTick() {
 		d.refuseDiskMaintenance(err)
 		return
 	}
-	if len(d.ciCacheDueVolumes(now, every)) == 0 {
+	if len(d.ciCacheDueVolumes(ciCacheGateRunner, now, every)) == 0 {
 		return
 	}
 	mode, err := diskMaintenanceMode(pc)
@@ -745,9 +788,10 @@ func (d *Daemon) runCICacheTrimTick() {
 	})
 }
 
-// runCICacheTrimPass is the pass the tick dispatches. ciCacheTrim reads each
-// volume's due check again when it starts: a run that concluded after the tick's
-// decision has spent the interval, so the trim must not run a second time in it.
+// runCICacheTrimPass is the pass the tick dispatches, over the gate runner alone.
+// ciCacheTrim reads each volume's due check again when it starts: a run that
+// concluded after the tick's decision has spent the interval, so the trim must not
+// run a second time in it.
 func (d *Daemon) runCICacheTrimPass(mode string) {
 	ctx, cancel := d.diskMaintenanceContext()
 	defer cancel()
@@ -755,12 +799,12 @@ func (d *Daemon) runCICacheTrimPass(mode string) {
 		d.refuseDiskMaintenance(err)
 		return
 	}
-	d.ciCacheTrim(ctx, mode)
+	d.ciCacheTrim(ctx, mode, ciCacheGateRunner)
 }
 
-// ciCacheTrim runs one pass over the volumes that are due and reports whether
-// every one of them reached a verdict. The runner's pod is listed once; each due
-// volume then gets its own exec, in table order, so a failure on one volume is
+// ciCacheTrim runs one pass over the volumes of runner r that are due and reports
+// whether every one of them reached a verdict. The runner's pod is listed once;
+// each due volume then gets its own exec, in table order, so a failure on one volume is
 // logged under that volume and does not stop the next. A volume's verdict is
 // kept under its own schedule key, so a failed volume's next attempt is its own
 // full interval and its failure raises one item under that volume's key. A run
@@ -768,37 +812,38 @@ func (d *Daemon) runCICacheTrimPass(mode string) {
 // exec or reply failed is a failed run that says why and removes nothing: a
 // missing path or a stopped container is never read as a volume with nothing to
 // trim.
-func (d *Daemon) ciCacheTrim(ctx context.Context, mode string) bool {
+func (d *Daemon) ciCacheTrim(ctx context.Context, mode string, runner ciCacheRunner) bool {
 	pc := d.patrol()
 	s := d.diskMaintenanceSeams()
+	tag := runner.trimTag()
 	every, maxAge, gocacheCap, err := ciCacheTrimSettings(pc)
 	if err != nil {
-		d.ciCacheTrimLogf("settings", "disk_maintenance: ci cache trim: %v; nothing trimmed", err)
+		d.ciCacheTrimLogf("settings"+tag, "disk_maintenance: ci cache trim"+tag+": %v; nothing trimmed", err)
 		return false
 	}
-	due := d.ciCacheDueVolumes(s.now(), every)
+	due := d.ciCacheDueVolumes(runner, s.now(), every)
 	if len(due) == 0 {
 		return true
 	}
 	kubeContext, _, err := ciCacheTrimContext(pc)
 	if err != nil {
-		d.ciCacheTrimLogf("context", "disk_maintenance: ci cache trim: %v; nothing trimmed", err)
-		d.ciCacheFailDue(ctx, due, s.now(), every, err.Error())
+		d.ciCacheTrimLogf("context"+tag, "disk_maintenance: ci cache trim"+tag+": %v; nothing trimmed", err)
+		d.ciCacheFailDue(ctx, runner, due, s.now(), every, err.Error())
 		return false
 	}
 	kubeconfig := diskMaintKubeconfig(d.config.TownRoot, s.getenv)
-	pod, err := d.ciCacheTrimPod(ctx, ciCacheGateRunner, kubeconfig, kubeContext)
+	pod, err := d.ciCacheTrimPod(ctx, runner, kubeconfig, kubeContext)
 	if err != nil {
 		kind := "pod listing"
 		if errors.Is(err, errCICacheTrimNotRunning) {
 			kind = "pod not running"
 		}
-		d.ciCacheTrimLogf(kind, "disk_maintenance: ci cache trim: %v; nothing trimmed", err)
-		d.ciCacheFailDue(ctx, due, s.now(), every, err.Error())
+		d.ciCacheTrimLogf(kind+tag, "disk_maintenance: ci cache trim"+tag+": %v; nothing trimmed", err)
+		d.ciCacheFailDue(ctx, runner, due, s.now(), every, err.Error())
 		return false
 	}
 
-	at := ciCacheExecTarget{runner: ciCacheGateRunner, kubeconfig: kubeconfig, kubeContext: kubeContext, pod: pod}
+	at := ciCacheExecTarget{runner: runner, kubeconfig: kubeconfig, kubeContext: kubeContext, pod: pod}
 	verdict := true
 	for _, v := range due {
 		// The lru volume's cap is the setting, in the same KiB the volume is
@@ -811,7 +856,7 @@ func (d *Daemon) ciCacheTrim(ctx context.Context, mode string) bool {
 		// volume's key, carrying why that volume's own trim failed (gt-76cz9d, gt-u8n4tx).
 		ok, why := d.ciCacheTrimVolume(ctx, mode, at, v, maxAge)
 		if ok {
-			d.diskMaintConclude(ctx, ciCacheVolumeSchedule(v), "CI cache trim of "+v.name, true, s.now(), every, "")
+			d.diskMaintConclude(ctx, runner.volumeSchedule(v), "CI cache trim"+tag+" of "+v.name, true, s.now(), every, "")
 			// An apply of ci-gocache collects the cache program's counts after its trim
 			// (gt-y6e6ux). The collect returns nothing, so it changes no verdict.
 			if v.name == ciCacheGocacheVolume && mode == agentconfig.DiskMaintenanceModeApply {
@@ -820,7 +865,7 @@ func (d *Daemon) ciCacheTrim(ctx context.Context, mode string) bool {
 			continue
 		}
 		verdict = false
-		d.ciCacheFailDue(ctx, []ciCacheVolume{v}, s.now(), every, why)
+		d.ciCacheFailDue(ctx, runner, []ciCacheVolume{v}, s.now(), every, why)
 	}
 	return verdict
 }
@@ -871,16 +916,17 @@ func ciCacheTrimProgram(mode string, v ciCacheVolume, minutes int64) ([]string, 
 func (d *Daemon) ciCacheTrimVolume(ctx context.Context, mode string, at ciCacheExecTarget, v ciCacheVolume, maxAge time.Duration) (verdict bool, reason string) {
 	minutes := int64(maxAge / time.Minute)
 	started := d.diskMaintenanceSeams().now()
+	tag := at.runner.trimTag()
 	// A failure is a run that measured nothing: an apply records it as failed with
 	// no stats, and a dry run records nothing at all, since it removes nothing.
 	failed := func(ended time.Time) {
 		if mode == agentconfig.DiskMaintenanceModeApply {
-			d.recordCICacheTrimFailedRun(v, started, ended)
+			d.recordCICacheTrimFailedRun(at.runner, v, started, ended)
 		}
 	}
 	program, err := ciCacheTrimProgram(mode, v, minutes)
 	if err != nil {
-		d.ciCacheTrimLogf("program refused "+v.name, "disk_maintenance: ci cache trim: %s: the volume's program could not be built: %v; nothing trimmed", v.name, err)
+		d.ciCacheTrimLogf("program refused "+v.name+tag, "disk_maintenance: ci cache trim"+tag+": %s: the volume's program could not be built: %v; nothing trimmed", v.name, err)
 		failed(d.diskMaintenanceSeams().now())
 		return false, fmt.Sprintf("the volume's program could not be built: %v", err)
 	}
@@ -891,12 +937,12 @@ func (d *Daemon) ciCacheTrimVolume(ctx context.Context, mode string, at ciCacheE
 		failed(ended)
 		var status interface{ ExitCode() int }
 		if errors.As(err, &status) && status.ExitCode() == ciCacheMissingPathExit {
-			d.ciCacheTrimLogf("volume path missing "+v.name, "disk_maintenance: ci cache trim: %s: the volume path %s is not in the %s container; nothing trimmed", v.name, v.root, ciCacheContainer)
-			return false, fmt.Sprintf("the volume path %s is not in the %s container", v.root, ciCacheContainer)
+			d.ciCacheTrimLogf("volume path missing "+v.name+tag, "disk_maintenance: ci cache trim"+tag+": %s: the volume path %s is not in the %s container; nothing trimmed", v.name, v.root, at.runner.container)
+			return false, fmt.Sprintf("the volume path %s is not in the %s container", v.root, at.runner.container)
 		}
-		d.ciCacheTrimLogf("exec failed "+v.name, "disk_maintenance: ci cache trim: %s: the exec into the %s container failed: %v: %s; nothing trimmed",
-			v.name, ciCacheContainer, err, lastLine(string(stderr)))
-		reason = fmt.Sprintf("the exec into the %s container failed: %v", ciCacheContainer, err)
+		d.ciCacheTrimLogf("exec failed "+v.name+tag, "disk_maintenance: ci cache trim"+tag+": %s: the exec into the %s container failed: %v: %s; nothing trimmed",
+			v.name, at.runner.container, err, lastLine(string(stderr)))
+		reason = fmt.Sprintf("the exec into the %s container failed: %v", at.runner.container, err)
 		if out := lastLine(string(stderr)); out != "" {
 			reason += ": " + out
 		}
@@ -913,7 +959,7 @@ func (d *Daemon) ciCacheTrimVolume(ctx context.Context, mode string, at ciCacheE
 		reply, err = parseCICacheTrimReply(stdout)
 	}
 	if err != nil {
-		d.ciCacheTrimLogf("reply unreadable "+v.name, "disk_maintenance: ci cache trim: %s: the volume's reply could not be read: %v; nothing trimmed", v.name, err)
+		d.ciCacheTrimLogf("reply unreadable "+v.name+tag, "disk_maintenance: ci cache trim"+tag+": %s: the volume's reply could not be read: %v; nothing trimmed", v.name, err)
 		failed(d.diskMaintenanceSeams().now())
 		return false, fmt.Sprintf("the volume's reply could not be read: %v", err)
 	}
@@ -925,10 +971,10 @@ func (d *Daemon) ciCacheTrimVolume(ctx context.Context, mode string, at ciCacheE
 	case mode == agentconfig.DiskMaintenanceModeApply && v.lru:
 		// The selection removes past the age and then, while the volume is over
 		// its cap, down to the floor, so the line names the cap, not the age.
-		d.logger.Printf("disk_maintenance: ci cache trim: %s: removed %d %s, %s to %s, against its cap of %s",
+		d.logger.Printf("disk_maintenance: ci cache trim"+tag+": %s: removed %d %s, %s to %s, against its cap of %s",
 			v.name, reply.removed, v.unit(), before, after, polecatimage.Human(v.capKiB*1024))
 	case mode == agentconfig.DiskMaintenanceModeApply:
-		d.logger.Printf("disk_maintenance: ci cache trim: %s: removed %d %s, %s to %s (older than %s)",
+		d.logger.Printf("disk_maintenance: ci cache trim"+tag+": %s: removed %d %s, %s to %s (older than %s)",
 			v.name, reply.removed, v.unit(), before, after, ageText)
 	case v.lru:
 		// The list selects past the age and then, while the volume is over its
@@ -936,26 +982,26 @@ func (d *Daemon) ciCacheTrimVolume(ctx context.Context, mode string, at ciCacheE
 		// The list mode reports after equal to before: it knows only the size it
 		// starts from, so the line prints that one figure rather than claim the
 		// removal changes the volume's size.
-		d.logger.Printf("disk_maintenance: ci cache trim dry_run: %s: would remove %d %s of %s, against its cap of %s; nothing removed",
+		d.logger.Printf("disk_maintenance: ci cache trim dry_run"+tag+": %s: would remove %d %s of %s, against its cap of %s; nothing removed",
 			v.name, reply.removed, v.unit(), before, polecatimage.Human(v.capKiB*1024))
 	case v.capped():
-		d.logger.Printf("disk_maintenance: ci cache trim dry_run: %s: would remove %d %s, of %s (older than %s) while it is over its cap of %s; nothing removed",
+		d.logger.Printf("disk_maintenance: ci cache trim dry_run"+tag+": %s: would remove %d %s, of %s (older than %s) while it is over its cap of %s; nothing removed",
 			v.name, reply.removed, v.unit(), before, ageText, polecatimage.Human(v.capKiB*1024))
 	default:
-		d.logger.Printf("disk_maintenance: ci cache trim dry_run: %s: would remove %d %s, of %s (older than %s); nothing removed",
+		d.logger.Printf("disk_maintenance: ci cache trim dry_run"+tag+": %s: would remove %d %s, of %s (older than %s); nothing removed",
 			v.name, reply.removed, v.unit(), before, ageText)
 	}
 	if mode == agentconfig.DiskMaintenanceModeApply {
-		d.recordCICacheTrimRun(v, started, ended, reply)
+		d.recordCICacheTrimRun(at.runner, v, started, ended, reply)
 	}
-	d.ciCacheTrimMeasure(mode, v, reply)
+	d.ciCacheTrimMeasure(mode, at.runner, v, reply)
 	return true, ""
 }
 
-// recordCICacheTrimRun appends one apply run of v to the job ledger, its figures in
-// bytes and removed_bytes never below 0. A ledger error is logged and changes no
-// verdict, as recordCIEnginePruneRun does.
-func (d *Daemon) recordCICacheTrimRun(v ciCacheVolume, started, ended time.Time, reply ciCacheTrimReply) {
+// recordCICacheTrimRun appends one apply run of v to r's job ledger name, its
+// figures in bytes and removed_bytes never below 0. A ledger error is logged and
+// changes no verdict, as recordCIEnginePruneRun does.
+func (d *Daemon) recordCICacheTrimRun(r ciCacheRunner, v ciCacheVolume, started, ended time.Time, reply ciCacheTrimReply) {
 	stats := map[string]int64{
 		"claim_bytes_before": reply.beforeKiB * 1024,
 		"claim_bytes_after":  reply.afterKiB * 1024,
@@ -968,34 +1014,35 @@ func (d *Daemon) recordCICacheTrimRun(v ciCacheVolume, started, ended time.Time,
 	if v.capKiB > 0 {
 		stats["cap_bytes"] = v.capKiB * 1024
 	}
-	run := jobledger.Run{Job: ciCacheTrimName + ":" + v.name, StartedAt: started, EndedAt: ended, Outcome: ciCacheTrimOutcomeOK, Stats: stats}
-	d.appendCICacheTrimRun(v, run)
+	run := jobledger.Run{Job: r.trimName() + ":" + v.name, StartedAt: started, EndedAt: ended, Outcome: ciCacheTrimOutcomeOK, Stats: stats}
+	d.appendCICacheTrimRun(r, v, run)
 }
 
-// recordCICacheTrimFailedRun appends one failed apply run of v to the job ledger
-// with no stats: a program, exec or reply that failed measured nothing.
-func (d *Daemon) recordCICacheTrimFailedRun(v ciCacheVolume, started, ended time.Time) {
-	run := jobledger.Run{Job: ciCacheTrimName + ":" + v.name, StartedAt: started, EndedAt: ended, Outcome: ciCacheTrimOutcomeFailed}
-	d.appendCICacheTrimRun(v, run)
+// recordCICacheTrimFailedRun appends one failed apply run of v to r's job ledger
+// name with no stats: a program, exec or reply that failed measured nothing.
+func (d *Daemon) recordCICacheTrimFailedRun(r ciCacheRunner, v ciCacheVolume, started, ended time.Time) {
+	run := jobledger.Run{Job: r.trimName() + ":" + v.name, StartedAt: started, EndedAt: ended, Outcome: ciCacheTrimOutcomeFailed}
+	d.appendCICacheTrimRun(r, v, run)
 }
 
 // appendCICacheTrimRun writes one run to the town's job ledger. A ledger that
 // cannot be opened or appended is logged once through ciCacheTrimLogf and changes
 // nothing else: the ledger records what the trim did, it is not part of doing it.
-func (d *Daemon) appendCICacheTrimRun(v ciCacheVolume, run jobledger.Run) {
+func (d *Daemon) appendCICacheTrimRun(r ciCacheRunner, v ciCacheVolume, run jobledger.Run) {
+	tag := r.trimTag()
 	ledger, err := d.diskMaintenanceSeams().jobLedger()
 	if err != nil {
-		d.ciCacheTrimLogf("job ledger "+v.name, "disk_maintenance: ci cache trim: %s: the job ledger could not be opened (%v); the run is not recorded", v.name, err)
+		d.ciCacheTrimLogf("job ledger "+v.name+tag, "disk_maintenance: ci cache trim"+tag+": %s: the job ledger could not be opened (%v); the run is not recorded", v.name, err)
 		return
 	}
 	if err := ledger.Append(run); err != nil {
-		d.ciCacheTrimLogf("job ledger "+v.name, "disk_maintenance: ci cache trim: %s: the run could not be recorded (%v)", v.name, err)
+		d.ciCacheTrimLogf("job ledger "+v.name+tag, "disk_maintenance: ci cache trim"+tag+": %s: the run could not be recorded (%v)", v.name, err)
 	}
 }
 
-// ciCacheTrimMeasure raises or clears the volume's no-op item from a trim's
-// reading. The threshold is the volume's cap: the table's constant for a capped
-// volume, and the setting the pass copies into the row for ci-gocache. A volume
+// ciCacheTrimMeasure raises or clears r's no-op item for the volume, from a
+// trim's reading. The threshold is the volume's cap: the table's constant for a
+// capped volume, and the setting the pass copies into the row for ci-gocache. A volume
 // with neither a cap nor an lru program has no threshold, so it raises nothing.
 // A reading at or under the threshold clears the item. Over it, the lru volume
 // raises the item whatever the trim removed, once its run of over-cap readings
@@ -1006,14 +1053,14 @@ func (d *Daemon) appendCICacheTrimRun(v ciCacheVolume, run jobledger.Run) {
 // only when the trim removed no file; a reading over the threshold after removals
 // leaves the item as it is. A dry run measures nothing, since it removes nothing
 // by design.
-func (d *Daemon) ciCacheTrimMeasure(mode string, v ciCacheVolume, reply ciCacheTrimReply) {
+func (d *Daemon) ciCacheTrimMeasure(mode string, r ciCacheRunner, v ciCacheVolume, reply ciCacheTrimReply) {
 	if mode != agentconfig.DiskMaintenanceModeApply {
 		return
 	}
 	if !v.capped() && !v.lru {
 		return
 	}
-	key := ciCacheNoOpKeyOf(v)
+	key := r.noOpKeyOf(v)
 	threshold := v.capKiB * 1024
 	after := reply.afterKiB * 1024
 	if after <= threshold {
@@ -1035,10 +1082,10 @@ func (d *Daemon) ciCacheTrimMeasure(mode string, v ciCacheVolume, reply ciCacheT
 	// older than the floor was already selected, so what is left was written
 	// inside the last floor minutes. The summary names the floor rather than the
 	// max age, which does not apply to that program.
-	summary := fmt.Sprintf("%s holds %s, over its cap of %s: what is left was written inside the last %d minutes, which the trim keeps",
-		v.name, polecatimage.Human(after), polecatimage.Human(threshold), ciCacheLRUFloorMinutes)
+	summary := fmt.Sprintf("%s%s holds %s, over its cap of %s: what is left was written inside the last %d minutes, which the trim keeps",
+		v.name, r.trimTag(), polecatimage.Human(after), polecatimage.Human(threshold), ciCacheLRUFloorMinutes)
 	if !v.lru {
-		summary = fmt.Sprintf("CI cache trim of %s removed no %s while the volume holds %s, over its cap of %s: nothing there is older than the max age, or the trim is not reaching it",
+		summary = fmt.Sprintf("CI cache trim"+r.trimTag()+" of %s removed no %s while the volume holds %s, over its cap of %s: nothing there is older than the max age, or the trim is not reaching it",
 			v.name, v.unit(), polecatimage.Human(after), polecatimage.Human(threshold))
 	}
 	d.cacheTrimNoOp.raise(attention.Item{
@@ -1109,7 +1156,7 @@ func (d *Daemon) ciCacheTrimPod(ctx context.Context, runner ciCacheRunner, kubec
 			}
 		}
 	}
-	return "", errCICacheTrimNotRunning
+	return "", ciCacheNotRunningError{runner: runner}
 }
 
 // ciCacheTrimKubectlRun runs one kubectl command against the control cluster.
