@@ -827,6 +827,92 @@ func TestOverrunPassReadDeadline(t *testing.T) {
 	})
 }
 
+// TestOverrunPassReadDeadlineRows pins the three parts of the per-seat read
+// deadline the guard documents (gt-kduatg): the escalation-waiting read is
+// bounded by the same hand-fired timer as the other two, a read's panic reaches
+// the pass's caller instead of being swallowed, and the deadline itself is the
+// 8 seconds the guard names, not any value the test reads back.
+func TestOverrunPassReadDeadlineRows(t *testing.T) {
+	t.Parallel()
+	slow := overrunSeat{Rig: "gastown", Polecat: "furiosa", Bead: "gt-slow33"}
+	fast := overrunSeat{Rig: "gastown", Polecat: "toast", Bead: "gt-fast33"}
+	const deadline = "seat read ran past its deadline"
+
+	t.Run("the escalation-waiting read still running at its timer fails once", func(t *testing.T) {
+		t.Parallel()
+		d, buf := newOverrunDaemon(t, false)
+		f := newOverrunFake(5*time.Minute, slow, fast)
+		release := make(chan struct{})
+		t.Cleanup(func() { close(release) })
+		// The gate read answers outside the gate, so the slow seat's waiting
+		// read is the third read it makes, and the one left running until the
+		// test cleanup releases it.
+		f.escalationWaiting = func(seat overrunSeat) (bool, error) {
+			if seat.Bead == slow.Bead {
+				select {
+				case <-release:
+				case <-t.Context().Done():
+				}
+			}
+			return false, nil
+		}
+		fired := make(chan time.Time, 1)
+		fired <- time.Time{}
+		calls := 0
+		s := f.seams()
+		// One seat at a time, so the timer calls come in read order and the
+		// third one is the slow seat's waiting read.
+		s.readPoolSize = 1
+		s.after = func(time.Duration) <-chan time.Time {
+			if calls++; calls == 3 {
+				return fired
+			}
+			return make(chan time.Time)
+		}
+		var stats passStats
+		s.passDone = func(got passStats) { stats = got }
+		done := make(chan struct{})
+		go func() { defer close(done); d.runOverrunGuard(s) }()
+		select {
+		case <-done:
+		case <-time.After(workspaceHangGuard): //testpolicy:allow no-sleep — a hang guard only: the pass returns once the waiting read's timer fires, so this fires only when that read is unbounded and holds it, the failure the test pins
+			t.Fatalf("the pass did not return within %s: the waiting read was not bounded", workspaceHangGuard)
+		}
+		if log := buf.String(); stats.seats != 2 || stats.failedReads != 1 || strings.Count(log, deadline) != 1 || !strings.Contains(log, "escalation state for "+slow.Bead) {
+			t.Errorf("seats %d, failed reads %d; want 2 seats and the slow waiting read failed once:\n%s", stats.seats, stats.failedReads, log)
+		}
+	})
+
+	t.Run("a panicking read reaches the pass's caller", func(t *testing.T) {
+		t.Parallel()
+		d, _ := newOverrunDaemon(t, false)
+		f := newOverrunFake(5*time.Minute, slow, fast)
+		// The panic is raised inside overrunBoundedRead's own goroutine, so only
+		// the re-raise in its caller carries it out to the pass.
+		f.gateRunning = func(seat overrunSeat) (bool, error) {
+			if seat.Bead == slow.Bead {
+				panic("boom")
+			}
+			return false, nil
+		}
+		s := f.seams()
+		var got any
+		func() {
+			defer func() { got = recover() }()
+			d.runOverrunGuard(s)
+		}()
+		if got != "boom" {
+			t.Fatalf("the pass recovered %v, want the read's panic value boom", got)
+		}
+	})
+
+	// The deadline is pinned as a literal: every other row adds the constant to
+	// the fake clock or in a message, so any value would otherwise pass.
+	if overrunSeatReadDeadline != 8*time.Second {
+		t.Errorf("overrunSeatReadDeadline = %s, want 8s", overrunSeatReadDeadline)
+	}
+}
+
 // TestOverrunPassJudgesInSeatOrder: a pass whose six gate reads finish last
 // seat first still nudges and logs in seat order, as a serial pass did (gt-n742vz).
 func TestOverrunPassJudgesInSeatOrder(t *testing.T) {
