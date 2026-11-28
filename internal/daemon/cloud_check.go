@@ -11,6 +11,12 @@ package daemon
 // the checks that make sense there. A binary that does not know the variable
 // ignores it, so the patrol and the image land in either order (gt-mwks7g).
 //
+// The apps that are off on purpose reach the check as off markers: before each
+// run the patrol refreshes <town root>/.runtime/cloud-check/off from the cloud
+// ledger and names that directory in the child's GT_OFF_DIR, which the binary
+// already reads. A source that cannot be built, or a refresh that cannot write,
+// leaves the variable off so every app is probed, and logs one cloud_check line.
+//
 // The patrol is opt-in. It runs a program on a timer, so only an explicit
 // daemon.patrols.cloud_check.enabled turns it on. The GCP service-account key
 // is read from the file the daemon-gcp-key Secret mounts; the patrol stats the
@@ -35,6 +41,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/cloudledger"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 )
 
@@ -65,6 +72,14 @@ const (
 	// cloudCheckHostEnv is the variable that says the check is in the daemon
 	// pod. The daemon never runs elsewhere, so every run carries it.
 	cloudCheckHostEnv = "CLOUD_CHECK_HOST=pod"
+
+	// cloudCheckOffDirRelPath is the off-marker directory inside the town root:
+	// one <app>.off marker per app that is off on purpose.
+	cloudCheckOffDirRelPath = ".runtime/cloud-check/off"
+
+	// cloudCheckOffEnv is the variable naming that directory. The devops
+	// cloudcheck already reads it, so the marker shape is not this code's.
+	cloudCheckOffEnv = "GT_OFF_DIR"
 
 	// cloudCheckAlertKey is the one escalation a failing run raises. A repeated
 	// failure refreshes it, not a second one; a run exiting 0 that wrote clears it.
@@ -224,6 +239,39 @@ func cloudCheckStatusPath(townRoot string) string {
 	return filepath.Join(townRoot, filepath.FromSlash(cloudCheckStatusRelPath))
 }
 
+// cloudCheckOffDir is the off-marker directory for a town: the path the child
+// reads through GT_OFF_DIR.
+func cloudCheckOffDir(townRoot string) string {
+	return filepath.Join(townRoot, filepath.FromSlash(cloudCheckOffDirRelPath))
+}
+
+// cloudCheckOffEntries refreshes the off-marker directory from the cloud ledger
+// and returns the child's GT_OFF_DIR entry once the directory is ready. A
+// failure costs only that entry, logged in one line; the check still runs.
+func (d *Daemon) cloudCheckOffEntries(ctx context.Context, s cloudCheckSeams) []string {
+	dir := cloudCheckOffDir(d.config.TownRoot)
+	source, err := d.cloudSource()
+	if err != nil {
+		d.logger.Printf("cloud_check: off apps: %v; running without %s", err, cloudCheckOffEnv)
+		return nil
+	}
+	defer d.closeCloudSource(source)
+	// The refresh replaces dir, so its parent (the status file's directory)
+	// has to exist first.
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		d.logger.Printf("cloud_check: off apps: %v; running without %s", err, cloudCheckOffEnv)
+		return nil
+	}
+	ready, err := cloudledger.RefreshOffDir(ctx, source, dir, s.now())
+	if err != nil {
+		d.logger.Printf("cloud_check: off apps: %v", err)
+	}
+	if !ready {
+		return nil
+	}
+	return []string{cloudCheckOffEnv + "=" + dir}
+}
+
 // cloudCheckItem is one entry of the status file's items array.
 type cloudCheckItem struct {
 	Level   string `json:"level"`
@@ -338,6 +386,10 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 
 	ctx, cancel := d.cloudCheckContext()
 	defer cancel()
+
+	// The child reads the off markers through GT_OFF_DIR, so they are refreshed
+	// before it starts; a refresh that cannot land costs only that entry.
+	extraEnv = append(extraEnv, d.cloudCheckOffEntries(ctx, s)...)
 
 	statusPath := cloudCheckStatusPath(d.config.TownRoot)
 	command := cloudCheckCommand(pc)
