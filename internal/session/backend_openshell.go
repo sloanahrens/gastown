@@ -1051,7 +1051,27 @@ func (b *openshellBackend) createOrReplaceEndedSeat(ctx context.Context, create 
 		return fmt.Errorf("%w; reading the record of the sandbox holding the name: %v", createErr, err)
 	}
 	if !ok {
-		return fmt.Errorf("%w; the gateway has a sandbox of that name but no record of it, so its seat is unknown and its sandbox is left alone", createErr)
+		// A spawn killed between its create and its record leaves a claim
+		// naming this session and gateway and no record (gt-5dw70j). The next
+		// spawn takes that claim when its lock is free, so the sandbox is the
+		// remains of its own seat: delete it, drop the claim, and create once
+		// more. With no record no agent ran there, so no transcript is copied
+		// and no seat token ends. A missing, held or foreign claim may belong
+		// to a live writer, so the sandbox is left alone (gt-kp3uz1).
+		claim, taken, err := takeDeadClaim(b.townRoot, create.Name, b.profile.Gateway)
+		if err != nil {
+			return fmt.Errorf("%w; taking the claim of the recordless sandbox holding the name: %v", createErr, err)
+		}
+		if !taken {
+			return fmt.Errorf("%w; the gateway has a sandbox of that name but no record of it, so its seat is unknown and its sandbox is left alone", createErr)
+		}
+		if err := b.deleteSandbox(create.Name); err != nil {
+			return errors.Join(fmt.Errorf("%w; deleting the recordless sandbox holding the name: %v", createErr, err), claim.Unlock())
+		}
+		if err := claim.Remove(); err != nil {
+			return fmt.Errorf("%w; removing the claim of the recordless sandbox holding the name: %v", createErr, err)
+		}
+		return b.cli.Create(ctx, create)
 	}
 	// The record's gateway is the one the patrol deletes through. A record that
 	// names another gateway describes a sandbox elsewhere, and deleting through
