@@ -363,7 +363,13 @@ func envKeyHasPrefix(keyName, prefix string) bool {
 	return strings.HasPrefix(keyName, prefix)
 }
 
-// bdEndpointEnvKeys are the variables bd reads to find its Dolt server.
+// bdEndpointEnvKeys is the set of variables addResolvedDoltConnectionEnv strips
+// and re-adds, not the set of variables the bd child needs. BD_GATEWAY_URL and
+// BD_GATEWAY_TOKEN_FILE are deliberately absent: when the town names an
+// endpoint the strip removes every listed key and re-adds only the endpoint, so
+// a gateway variable listed here would be deleted from the child. Both reach the
+// child through the inherited environment, which gt-wrap reads in forwarder
+// mode (gt-9noolf).
 var bdEndpointEnvKeys = []string{"BEADS_DOLT_SERVER_HOST", "BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"}
 
 // addResolvedDoltConnectionEnv sets bd's endpoint variables in env. When
