@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -4487,11 +4488,11 @@ func mustSymlink(t *testing.T, target, link string) {
 }
 
 // TestTierSweepMirrorRefusesAMarkerItCannotRead holds the marker's two rules: a
-// marker that is not a regular file refuses the launch, twice over, with the
-// mirror left as it is (it used to remove the mirror first and then fail its own
-// removal of the marker); a marker whose Lstat fails for a reason other than
-// absence refuses it too, never reading as "no marker"; a regular-file marker is
-// rebuilt as before (gt-art4s6).
+// marker that is not a regular file (a directory, a symlink to a file outside the
+// town, a FIFO) refuses the launch, twice over, with the mirror left as it is (it
+// used to remove the mirror first and then fail its own removal of the marker); a
+// marker whose Lstat fails for a reason other than absence refuses it too, never
+// reading as "no marker"; a regular-file marker is rebuilt as before (gt-art4s6).
 func TestTierSweepMirrorRefusesAMarkerItCannotRead(t *testing.T) {
 	t.Parallel()
 	t.Run("a marker that is a directory holding a file", func(t *testing.T) {
@@ -4520,6 +4521,77 @@ func TestTierSweepMirrorRefusesAMarkerItCannotRead(t *testing.T) {
 				if _, err := os.Lstat(p); err != nil {
 					t.Errorf("launch %d: %s was touched: %v", launch, p, err)
 				}
+			}
+		}
+	})
+	t.Run("a marker that is a symlink to a file outside the town", func(t *testing.T) {
+		t.Parallel()
+		d, spec, _ := runnerKubernetesDaemon(t, atHour(time.Now(), 15))
+		mirror, err := tierSweepMirrorPath(d.config.TownRoot, spec.Rig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec.Snapshot = mirror
+		kept := filepath.Join(mirror, "HEAD")
+		mustMkdir(t, mirror)
+		if err := os.WriteFile(kept, []byte("ref"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		outside := filepath.Join(t.TempDir(), "outside")
+		if err := os.WriteFile(outside, []byte("the owner's bytes"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		marker := mirror + ".updating"
+		mustSymlink(t, outside, marker)
+		for launch := 1; launch <= 2; launch++ {
+			if _, err := d.tierSweepMirrorPrepare(spec); err == nil || !strings.Contains(err.Error(), marker) {
+				t.Fatalf("launch %d: err = %v, want it naming the marker %s", launch, err, marker)
+			}
+			if _, err := os.Lstat(kept); err != nil {
+				t.Errorf("launch %d: the mirror was touched: %v", launch, err)
+			}
+			if got, err := os.ReadFile(outside); err != nil || string(got) != "the owner's bytes" {
+				t.Errorf("launch %d: the file outside the town = %q, %v, want it untouched", launch, got, err)
+			}
+			fi, err := os.Lstat(marker)
+			if err != nil {
+				t.Fatalf("launch %d: the marker is gone: %v", launch, err)
+			}
+			if fi.Mode()&fs.ModeSymlink == 0 {
+				t.Errorf("launch %d: the marker's mode = %v, want the symlink left as it is", launch, fi.Mode())
+			}
+		}
+	})
+	t.Run("a marker that is a FIFO", func(t *testing.T) {
+		t.Parallel()
+		d, spec, _ := runnerKubernetesDaemon(t, atHour(time.Now(), 15))
+		mirror, err := tierSweepMirrorPath(d.config.TownRoot, spec.Rig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec.Snapshot = mirror
+		kept := filepath.Join(mirror, "HEAD")
+		mustMkdir(t, mirror)
+		if err := os.WriteFile(kept, []byte("ref"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		marker := mirror + ".updating"
+		if err := syscall.Mkfifo(marker, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for launch := 1; launch <= 2; launch++ {
+			if _, err := d.tierSweepMirrorPrepare(spec); err == nil || !strings.Contains(err.Error(), marker) {
+				t.Fatalf("launch %d: err = %v, want it naming the marker %s", launch, err, marker)
+			}
+			if _, err := os.Lstat(kept); err != nil {
+				t.Errorf("launch %d: the mirror was touched: %v", launch, err)
+			}
+			fi, err := os.Lstat(marker)
+			if err != nil {
+				t.Fatalf("launch %d: the marker is gone: %v", launch, err)
+			}
+			if fi.Mode()&fs.ModeNamedPipe == 0 {
+				t.Errorf("launch %d: the marker's mode = %v, want the FIFO left as it is", launch, fi.Mode())
 			}
 		}
 	})

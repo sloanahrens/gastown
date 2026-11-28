@@ -379,10 +379,11 @@ func TestMaintenanceGCStateReplacementKeepsACopy(t *testing.T) {
 	}
 }
 
-// TestKeptStateCopyIsOwnerOnly: the copy of an unparseable state file is created
-// 0600, beside a state file of that mode, whatever the daemon's umask allows (the
-// gate runs at 0022, a bare shell at 0000: 0644 shows as 0644 under both); the
-// first copy stands and keeps its mode (gt-wr0yww).
+// TestKeptStateCopyIsOwnerOnly: the copy kept of an unparseable state file is
+// created 0600, whatever the daemon's umask allows and whatever the live file's
+// mode: the live file is written by atomicfile.WriteJSON at 0644, and the kept
+// bytes are of unknown provenance, so the copy is owner-only. The first copy
+// stands, keeping its mode and its bytes (gt-wr0yww).
 func TestKeptStateCopyIsOwnerOnly(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -390,18 +391,38 @@ func TestKeptStateCopyIsOwnerOnly(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("{corrupt"), 0o600); err != nil {
+	first := []byte("{corrupt")
+	if err := os.WriteFile(path, first, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	copyPath, err := keepStateCopy(path)
 	if err != nil {
 		t.Fatalf("keepStateCopy: %v", err)
 	}
-	if fi, err := os.Stat(copyPath); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Errorf("the copy's mode = %v, err %v, want -rw-------", fi.Mode().Perm(), err)
+	fi, err := os.Stat(copyPath)
+	if err != nil {
+		t.Fatalf("stat the copy: %v", err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("the copy's mode = %v, want -rw-------", fi.Mode().Perm())
+	}
+	// The live file changes between the calls, so a second copy that overwrote
+	// the first would overwrite its bytes with the new ones.
+	if err := os.WriteFile(path, []byte("{corrupt again"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := keepStateCopy(path); !errors.Is(err, errStateCopyStands) {
 		t.Errorf("a second copy = %v, want the first to stand", err)
+	}
+	fi, err = os.Stat(copyPath)
+	if err != nil {
+		t.Fatalf("stat the copy after a second copy: %v", err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("after a second copy the copy's mode = %v, want -rw-------", fi.Mode().Perm())
+	}
+	if got, err := os.ReadFile(copyPath); err != nil || !bytes.Equal(got, first) {
+		t.Errorf("after a second copy the copy = %q, %v, want the first call's %q", got, err, first)
 	}
 }
 
