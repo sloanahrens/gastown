@@ -63,11 +63,20 @@ func assertDiscarded(t *testing.T, f *landFixture, cand *seqCandidate, out *stri
 	assertSlotOneGone(t, f)
 }
 
-// assertSlotOneGone checks the slot 1 worktree is absent from the work root.
+// assertSlotOneGone checks the slot 1 worktree is absent from the work root and
+// that the work root holds no run directory, the build's identity directory
+// included.
 func assertSlotOneGone(t *testing.T, f *landFixture) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(f.workRoot, landWorktreeName+"-1")); !os.IsNotExist(err) {
 		t.Errorf("slot 1 worktree: stat err = %v, want it removed", err)
+	}
+	n, err := WorkInFlight(f.workRoot)
+	if err != nil {
+		t.Fatalf("WorkInFlight(%s): %v", f.workRoot, err)
+	}
+	if n != 0 {
+		t.Errorf("WorkInFlight = %d, want no run directory left under the work root", n)
 	}
 }
 
