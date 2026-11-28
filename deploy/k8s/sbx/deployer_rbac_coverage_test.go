@@ -78,6 +78,7 @@ var deployerKinds = map[string]deployerKind{
 	"Deployment":               {"apps/deployments", false},
 	"Job":                      {"batch/jobs", false},
 	"Namespace":                {"core/namespaces", true},
+	"NetworkPolicy":            {"networking.k8s.io/networkpolicies", false},
 	"PersistentVolumeClaim":    {"core/persistentvolumeclaims", false},
 	"PriorityClass":            {"scheduling.k8s.io/priorityclasses", true},
 	"Role":                     {"rbac.authorization.k8s.io/roles", false},
@@ -88,7 +89,7 @@ var deployerKinds = map[string]deployerKind{
 }
 
 // deployerViewKinds are the rendered kinds the built-in view ClusterRole lets the read user list; the manifest binds view by name and cannot show its rules.
-var deployerViewKinds = []string{"ConfigMap", "Deployment", "Job", "PersistentVolumeClaim", "Service", "ServiceAccount", "StatefulSet"}
+var deployerViewKinds = []string{"ConfigMap", "Deployment", "Job", "NetworkPolicy", "PersistentVolumeClaim", "Service", "ServiceAccount", "StatefulSet"}
 
 // deployerProblems reports each kind the manifest does not cover, naming it first. A cluster-scoped kind needs get, create and patch in the policy ClusterRole; a namespaced kind needs them in the openshell Role and, when the agent-sandbox release marks it namespaced, in the agent-sandbox-system Role.
 func deployerProblems(grants map[string]bool, kinds, rendered []string, table map[string]deployerKind) []string {
@@ -144,6 +145,11 @@ func TestSbxDeployerCoverage(t *testing.T) {
 	kinds = slices.DeleteFunc(slices.Compact(kinds), func(kind string) bool { return kind == "Secret" })
 	if problems := deployerProblems(deployerGrants(t, raw), kinds, rendered, deployerKinds); len(problems) > 0 {
 		t.Fatalf("%s does not cover the render: %q", deployerManifest, problems)
+	}
+	// The chart renders its NetworkPolicy by default, and the built-in view role
+	// lets the read user list it, so it needs no reader-extra grant.
+	if problems := deployerProblems(deployerGrants(t, raw), nil, []string{"NetworkPolicy"}, deployerKinds); len(problems) > 0 {
+		t.Fatalf("%s does not cover a rendered NetworkPolicy: %q", deployerManifest, problems)
 	}
 	rows := []struct {
 		name            string
