@@ -30,26 +30,48 @@ func TestLandedDeletesStoredReview(t *testing.T) {
 		}
 		return ok
 	}
+	// errClass is the error a row expects Land to report, asserted on its own.
+	type errClass int
+	const (
+		wantNoError errClass = iota
+		wantRejection
+		wantReadBack
+	)
 	tests := []struct {
 		name     string
 		deferred bool
 		merge    func(MergeRequest) error
 		wantKept bool
+		wantErr  errClass
 	}{
-		{name: "landed, bookkeeping off"},
-		{name: "landed, bookkeeping deferred", deferred: true},
-		{name: "a refused merge", wantKept: true, merge: func(MergeRequest) error {
+		{name: "landed, bookkeeping off", wantErr: wantNoError},
+		{name: "landed, bookkeeping deferred", deferred: true, wantErr: wantNoError},
+		{name: "a refused merge", wantKept: true, wantErr: wantRejection, merge: func(MergeRequest) error {
 			return &MergeRefusedError{Err: errors.New("405 not ready to be merged")}
 		}},
-		{name: "a failed read-back", wantKept: true, merge: func(MergeRequest) error { return nil }},
+		{name: "a failed read-back", wantKept: true, wantErr: wantReadBack, merge: func(MergeRequest) error { return nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f, l := setup(t, tc.deferred)
 			f.merger.fn = tc.merge
 			_, err := l.Land(context.Background(), f.work)
-			if tc.wantKept != (errors.As(err, new(*Rejection)) || errors.Is(err, ErrReadBack)) || !tc.wantKept && err != nil {
-				t.Fatalf("Land = %v; want the %q outcome", err, tc.name)
+			switch tc.wantErr {
+			case wantNoError:
+				if err != nil {
+					t.Fatalf("Land = %v; want no error", err)
+				}
+			case wantRejection:
+				var rej *Rejection
+				if !errors.As(err, &rej) {
+					t.Fatalf("Land = %v; want a *Rejection", err)
+				}
+			case wantReadBack:
+				if !errors.Is(err, ErrReadBack) {
+					t.Fatalf("Land = %v; want ErrReadBack", err)
+				}
+			default:
+				t.Fatalf("row names an unknown error class %d", tc.wantErr)
 			}
 			if kept(t, l.Ahead, f.work.BeadID) != tc.wantKept {
 				t.Errorf("record kept = %v; want %v", !tc.wantKept, tc.wantKept)
@@ -69,7 +91,7 @@ func TestLandedDeletesStoredReview(t *testing.T) {
 		if res.LandedCommit == "" || f.originMain() != res.LandedCommit {
 			t.Errorf("the pass did not report the landing: result %q, origin/main %q", res.LandedCommit, f.originMain())
 		}
-		if kept(t, l.Ahead, f.work.BeadID) {
+		if !kept(t, l.Ahead, f.work.BeadID) {
 			t.Error("the record is gone when the delete failed")
 		}
 		if !slices.ContainsFunc(strings.Split(log.String(), "\n"), func(s string) bool {
