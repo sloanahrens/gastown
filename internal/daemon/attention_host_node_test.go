@@ -493,6 +493,84 @@ func TestPodRootDisk(t *testing.T) {
 	}
 }
 
+// A daemon pod on a one-node control cluster reads that node from the pod's own
+// root and requests no stats summary; every other case reads each node's summary.
+// A failing space read is that node's error, logged once, never retried (gt-bzlk5g).
+func TestControlNodeDiskReadsThePodRoot(t *testing.T) {
+	t.Parallel()
+	const control, worker = "colima-gt-control", "colima-gt-worker"
+	oneNode, twoNodes := "node/"+control+"\n", "node/"+control+"\nnode/"+worker+"\n"
+	tests := []struct {
+		name            string
+		podMode         bool
+		listing         string
+		spaceErr        error
+		want            []float64 // used share per node in listing order; -1 is a failed read
+		wantSpaceCalls  int
+		wantSummaryRuns int
+	}{
+		{name: "pod mode with one node reads its own root", podMode: true, listing: oneNode, want: []float64{50}, wantSpaceCalls: 1},
+		{name: "pod mode with two nodes reads both summaries", podMode: true, listing: twoNodes, want: []float64{20, 90}, wantSummaryRuns: 2},
+		{name: "not pod mode with one node reads the summary", listing: oneNode, want: []float64{20}, wantSummaryRuns: 1},
+		{name: "pod mode with one node and a failing space read", podMode: true, listing: oneNode,
+			spaceErr: errors.New("statfs /: permission denied"), want: []float64{-1}, wantSpaceCalls: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			replies := map[string]cliReply{
+				"get nodes -o name": {stdout: tt.listing},
+				"get --raw /api/v1/nodes/" + control + "/proxy/stats/summary": {stdout: nodeSummary(control, 100, 80)},
+				"get --raw /api/v1/nodes/" + worker + "/proxy/stats/summary":  {stdout: nodeSummary(worker, 100, 10)},
+			}
+			cli := newFakeCLIFor(func(c cliCall) cliReply { return replies[cacheTrimVerb(c.args)] })
+			d := nodeDiskDaemon(t, cli, nodeDiskPatrol(ciCacheTestContext))
+			d.podMode = tt.podMode
+			spaceCalls := 0
+			d.nodeDiskSpace = func(string) (*util.DiskSpaceInfo, error) {
+				spaceCalls++
+				return &util.DiskSpaceInfo{TotalBytes: 1000, AvailableBytes: 500}, tt.spaceErr
+			}
+			var logs bytes.Buffer
+			d.logger = log.New(&logs, "", 0)
+
+			reads, err := d.controlNodeDisk(context.Background())
+			if err != nil {
+				t.Fatalf("controlNodeDisk: %v", err)
+			}
+			if len(reads) != len(tt.want) {
+				t.Fatalf("reads = %+v, want %d", reads, len(tt.want))
+			}
+			for i, r := range reads {
+				if tt.want[i] < 0 {
+					if r.Err == nil || !strings.Contains(r.Err.Error(), control) {
+						t.Errorf("read %s = %+v, want an error naming the node", r.Node, r)
+					}
+				} else if r.Err != nil || math.Abs(r.Disk.UsedPct-tt.want[i]) > 1e-9 {
+					t.Errorf("read %s = %+v, want %.0f%% used and no error", r.Node, r, tt.want[i])
+				}
+			}
+			if spaceCalls != tt.wantSpaceCalls {
+				t.Errorf("space calls = %d, want %d", spaceCalls, tt.wantSpaceCalls)
+			}
+			summaryRuns := 0
+			for _, c := range cli.recorded() {
+				if strings.HasPrefix(cacheTrimVerb(c.args), "get --raw ") {
+					summaryRuns++
+				}
+			}
+			if summaryRuns != tt.wantSummaryRuns {
+				t.Errorf("stats summary runs = %d, want %d", summaryRuns, tt.wantSummaryRuns)
+			}
+			if tt.spaceErr != nil {
+				if strings.Count(logs.String(), "\n") != 1 || !strings.Contains(logs.String(), control) {
+					t.Errorf("log = %q, want one line naming %s", logs.String(), control)
+				}
+			}
+		})
+	}
+}
+
 // The read asks every node of the control cluster through the context the
 // runner names, and the fullest node answers.
 // Each node is read on its own: every node gets a read in the listed order, a

@@ -515,6 +515,9 @@ type Daemon struct {
 	// hostNodeReadContextFn replaces hostNodeReadContext, the per-run deadline of
 	// the node-disk read, so a test can count the deadlines a read creates.
 	hostNodeReadContextFn func(context.Context) (context.Context, context.CancelFunc)
+	// nodeDiskSpace replaces util.GetDiskSpace as the pod root's disk read (see
+	// readPodRootDisk); nil reads the host filesystem.
+	nodeDiskSpace func(path string) (*util.DiskSpaceInfo, error)
 
 	// seams replaces the heartbeat, upgrade and main-branch
 	// collaborators in tests (see daemonSeams); the zero value is production.
