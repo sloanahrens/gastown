@@ -1985,6 +1985,11 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, pr
 			beadTerminal = isAssignedBeadTerminal(bd, sourceHint)
 		}
 		applyHookDispositionToWorkstateFacts(&facts, hookBead, hookDisposition)
+		// A paused seat's blocked hook can be one the queue took back; the
+		// nuke gate already reads that handback as clearable, so recovery must
+		// not keep reporting hook-still-set for work the seat no longer holds
+		// (gt-srtykn).
+		facts.HookHandedBack = recoveryHookHandedBack(bd, hookBead, fields.AgentState, hookDisposition)
 		facts.PushFailed = fields.PushFailed
 		facts.MRFailed = fields.MRFailed
 		partialSpawn, diagnostic := partialSpawnWithoutDurableHook(bd, fields, assignee, status.Issue)
