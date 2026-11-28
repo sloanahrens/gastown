@@ -323,7 +323,7 @@ func TestPriorityRefusesWithNoProtectedNamespaces(t *testing.T) {
 	}
 }
 
-// The checked-in table is the live state: exactly the three control-plane
+// The checked-in table is the live state: exactly the two control-plane
 // workloads, every row at a class deploy/k8s/priority-classes.yaml declares
 // above the sweep's, and the table the daemon carries equal to the file
 // (gt-gg9hv.39).
@@ -332,7 +332,6 @@ func TestPriorityTableMatchesTheLiveDeployments(t *testing.T) {
 	rows := readControlPrioritiesFile(t, filepath.Join("..", "..", "deploy", "k8s", "control-priorities.yaml"))
 	want := []ControlPriority{
 		{Namespace: "forgejo", Deployment: "forgejo", Class: "gt-control-plane"},
-		{Namespace: "forgejo-trial", Deployment: "forgejo", Class: "gt-control-plane"},
 		{Namespace: "forgejo", Deployment: "forgejo-runner", Class: "gt-ci-gate"},
 	}
 	if !slices.Equal(rows, want) {
