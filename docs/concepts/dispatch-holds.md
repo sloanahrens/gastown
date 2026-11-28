@@ -61,7 +61,9 @@ block — one no `LANDING RECORD` and no `MERGE REJECTION` follows (gt-kr5xv).
 the half of a ready-board answer that has gone missing before (gt-q6zoo), so
 between the two writes the bead is one the landing worker is already taking
 while its label is absent. The block is the half a read that misses the label
-still carries.
+still carries. The tick names such a bead in its skip line; withdrawing a
+submission needs a `MERGE REJECTION` block in the notes, since removing the
+label and adding a comment leaves the block live.
 
 **Dispatchable-work fold.** The ready board's dispatchable-work predicate skips
 any bead `dispatch.OperatorReservation` names (internal/cmd/dispatchable_work.go),

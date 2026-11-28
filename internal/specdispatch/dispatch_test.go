@@ -40,7 +40,7 @@ func TestEligible(t *testing.T) {
 		// the label gt done writes second, so the block is the signal that
 		// survives a read the label write outran (gt-kr5xv). The field is the
 		// bead's own record: no label, no assignee, and still no candidate.
-		{func(s *Spec) { s.SubmittedForLanding = true }, false, "submitted for landing"},
+		{func(s *Spec) { s.SubmittedForLanding = true }, false, "submitted for landing (live READY TO LAND block in the notes)"},
 		{func(s *Spec) { s.Labels = append(s.Labels, "needs-human") }, false, "label needs-human"},
 		// The hand-applied crew-only label: a person lands those beads,
 		// so no seat takes one (gt-k1g3e). The label is read before the ceiling,
@@ -275,12 +275,12 @@ func TestEligibleHonorsTheConfiguredCeiling(t *testing.T) {
 	}
 }
 
-// A type refusal is reported as a skip line even on a bead that wears no
-// board-carried label, because the operator filed it expecting the dispatcher
-// to take it and the dry run has to say why it did not (gt-jr5elm). The
-// priority, kind, status and hold refusals stay silent: a backlog bead past the
-// ceiling, or a bead's own state or kind, would print one line per bead per tick.
-func TestReportableRefusalNamesTypeOnly(t *testing.T) {
+// A refusal is reportable as a skip line even on a bead that wears no
+// board-carried label when the operator filed it expecting the dispatcher to
+// take it: a type the dispatcher does not take (gt-jr5elm), or a live READY TO
+// LAND block with no excluded label (gt-sm6ds0). The label's own refusal is
+// the line, and the priority, kind, status and hold refusals stay silent.
+func TestReportableRefusal(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name string
@@ -289,6 +289,9 @@ func TestReportableRefusalNamesTypeOnly(t *testing.T) {
 	}{
 		{"chore type", func(s *Spec) { s.Type = "chore" }, true},
 		{"docs type", func(s *Spec) { s.Type = "docs" }, true},
+		{"live block and no label", func(s *Spec) { s.SubmittedForLanding = true }, true},
+		{"live block with gt:ready-to-land", func(s *Spec) { s.SubmittedForLanding = true; s.Labels = []string{"gt:ready-to-land"} }, false},
+		{"live block on an assigned bead", func(s *Spec) { s.SubmittedForLanding = true; s.Assignee = "gastown/polecats/ruby" }, false},
 		{"priority past the ceiling", func(s *Spec) { s.Priority = 5 }, false},
 		{"unscored priority", func(s *Spec) { s.Priority = -1 }, false},
 		{"epic kind", func(s *Spec) { s.Type = "epic" }, false},

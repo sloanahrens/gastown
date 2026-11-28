@@ -48,6 +48,9 @@ func TestSpecCandidatesDropsAMidSubmissionBead(t *testing.T) {
 	if len(got.Candidates) != 0 {
 		t.Fatalf("candidates = %v, want none: the bead is mid-submission", got.Candidates)
 	}
+	if len(got.Skipped) != 1 || got.Skipped[0].Bead != "gt-mid" || !strings.Contains(got.Skipped[0].Line, "submitted for landing") {
+		t.Fatalf("skipped = %+v, want gt-mid named with submitted for landing", got.Skipped)
+	}
 }
 
 // The board read lags the note write and the full re-read catches it: nothing
