@@ -71,22 +71,31 @@ func poolSandboxRecordRead(townRoot string) func(rig, polecat string) (bool, err
 	}
 }
 
-// withoutSandboxlessSeats drops the sandbox seats whose sandbox is gone: a
-// landing seat, or a dead-hooked seat that runsNothing (gt-p1og4z), with a
-// sandbox agent and no record means no worker runs, so it should not hold a
-// cap slot. A record, a read error (the pool cannot see the seat, not free it),
-// a seat naming no rig or polecat, a host agent, a live session, a claim or a
-// dead-hooked seat that runs something is kept; a nil isSandboxAgent or
-// hasRecord returns all (gt-iew5w4).
+// withoutSandboxlessSeats drops the sandbox seats that run no worker. A
+// submitted seat — landing, or dead-hooked and runs nothing with class
+// idle-submitted — waits only for the landing worker, so it holds no cap slot
+// whether or not its sandbox record exists: the cap bounds running agents
+// (gt-nmqgwt). Another dead-hooked seat that runs nothing is dropped only when
+// its record read answers false with no error: a record, a read error (the pool
+// cannot see the seat, not free it), a seat naming no rig or polecat, a host
+// agent, a live session, a claim or a dead-hooked seat that runs something is
+// kept; a nil isSandboxAgent or hasRecord returns all (gt-p1og4z, gt-iew5w4,
+// gt-z276ne).
 func withoutSandboxlessSeats(sessions []poolSession, isSandboxAgent func(agent string) bool, hasRecord func(rig, polecat string) (bool, error)) []poolSession {
 	if isSandboxAgent == nil || hasRecord == nil {
 		return sessions
 	}
 	kept := sessions[:0:0]
 	for _, s := range sessions {
-		if (s.landing || s.deadHooked && s.runsNothing) && isSandboxAgent(s.agent) && s.rig != "" && s.polecat != "" {
-			holds, err := hasRecord(s.rig, s.polecat)
-			if err == nil && !holds {
+		if !isSandboxAgent(s.agent) || s.rig == "" || s.polecat == "" {
+			kept = append(kept, s)
+			continue
+		}
+		if s.landing || (s.deadHooked && s.runsNothing && s.deadClass == "idle-submitted") {
+			continue
+		}
+		if s.deadHooked && s.runsNothing {
+			if holds, err := hasRecord(s.rig, s.polecat); err == nil && !holds {
 				continue
 			}
 		}

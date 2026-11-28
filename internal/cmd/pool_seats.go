@@ -154,10 +154,11 @@ func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition po
 	if err != nil {
 		return nil, probed, &poolOccupancyError{err: err}
 	}
-	// A sandbox seat with no sandbox record runs no worker, so it holds no cap
-	// slot (gt-z276ne). The filter runs on the surviving seats so the dead and
-	// landing reads are both covered; a record read that fails keeps the seat,
-	// since an unreadable registry is not evidence the seat is free.
+	// A submitted sandbox seat runs no worker, so it holds no cap slot whether
+	// or not its sandbox record exists: the cap bounds running agents
+	// (gt-nmqgwt). Another dead-hooked sandbox seat that runs nothing is freed
+	// only when its record read answers false with no error, since an
+	// unreadable registry is not evidence the seat is free (gt-z276ne).
 	if townRoot != "" {
 		occupied = withoutSandboxlessSeats(occupied, poolSandboxAgentRead(townRoot, os.Stderr), poolSandboxRecordRead(townRoot))
 	}
