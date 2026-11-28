@@ -6,6 +6,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 
 	"golang.org/x/term"
 
@@ -78,6 +80,9 @@ type surface struct {
 	// newKubectl builds the kubernetes target for a town, reaching the Deployment
 	// named by kube, and tool is the name the wrapper was invoked as.
 	newKubectl func(town string, kube kubeConfig, tool string) target
+	// readBuildInfo reads the wrapper's build settings, which newKubectl turns
+	// into the revision each call records. A test supplies a stamped build.
+	readBuildInfo func() (*debug.BuildInfo, bool)
 	// newBdGateway builds the bdgateway target for a town.
 	newBdGateway func(town string, cfg bdGatewayConfig) target
 	// newBdDocker builds the bddocker target for a town.
@@ -103,35 +108,26 @@ func main() {
 	os.Exit(run(os.Args, osSurface()))
 }
 
-// osSurface is the real process.
+// osSurface is the real process, reading the build's own settings.
 func osSurface() surface {
+	return surfaceReading(debug.ReadBuildInfo)
+}
+
+// surfaceReading is osSurface over read: newKubectl names the build's revision
+// from it, so a test supplies a stamped build where the binary reads its own.
+func surfaceReading(read func() (*debug.BuildInfo, bool)) surface {
 	s := surface{
-		getenv:   os.Getenv,
-		environ:  os.Environ,
-		getwd:    os.Getwd,
-		readFile: os.ReadFile,
-		stat:     os.Stat,
-		stdinTTY: term.IsTerminal(int(os.Stdin.Fd())),
-		stdout:   os.Stdout,
-		stderr:   os.Stderr,
+		getenv:        os.Getenv,
+		environ:       os.Environ,
+		getwd:         os.Getwd,
+		readFile:      os.ReadFile,
+		stat:          os.Stat,
+		stdinTTY:      term.IsTerminal(int(os.Stdin.Fd())),
+		stdout:        os.Stdout,
+		stderr:        os.Stderr,
+		readBuildInfo: read,
 		newDocker: func(town string) target {
 			return gtwrap.Docker{Town: town, Shell: gtwrap.OSShell{}, ReadFile: os.ReadFile, Stat: os.Stat}
-		},
-		newKubectl: func(town string, kube kubeConfig, tool string) target {
-			return gtwrap.Kubectl{
-				Town:       town,
-				PodRoot:    kube.PodRoot,
-				Context:    kube.Context,
-				Namespace:  kube.Namespace,
-				Deployment: kube.Deployment,
-				Container:  kube.Container,
-				Tool:       tool,
-				Shell:      gtwrap.OSShell{},
-				LookPath:   exec.LookPath,
-				Note:       os.Stderr,
-				Stdout:     os.Stdout,
-				Stderr:     os.Stderr,
-			}
 		},
 		newBdGateway: func(town string, cfg bdGatewayConfig) target {
 			return gtwrap.BdGateway{
@@ -183,8 +179,60 @@ func osSurface() surface {
 		native:     gtwrap.OSProcess{},
 		git:        gtwrap.OSGit,
 	}
+	s.newKubectl = func(town string, kube kubeConfig, tool string) target {
+		return kubectlTarget(town, kube, tool, s.readBuildInfo)
+	}
 	s.newDoctor = func(town string) gtwrap.Doctor { return installDoctor(s, town) }
 	return s
+}
+
+// kubectlTarget builds the kubernetes target with the revision read through read,
+// so a test names the build and the production surface passes
+// debug.ReadBuildInfo. The revision names this wrapper in every call it launches.
+func kubectlTarget(town string, kube kubeConfig, tool string, read func() (*debug.BuildInfo, bool)) gtwrap.Kubectl {
+	return gtwrap.Kubectl{
+		Town:       town,
+		PodRoot:    kube.PodRoot,
+		Context:    kube.Context,
+		Namespace:  kube.Namespace,
+		Deployment: kube.Deployment,
+		Container:  kube.Container,
+		Tool:       tool,
+		Revision:   buildRevision(read),
+		Shell:      gtwrap.OSShell{},
+		LookPath:   exec.LookPath,
+		Note:       os.Stderr,
+		Stdout:     os.Stdout,
+		Stderr:     os.Stderr,
+	}
+}
+
+// unknownRevision names a wrapper whose build records no full commit sha, so an
+// unstamped wrapper is still reported rather than silent.
+const unknownRevision = "unknown"
+
+// buildRevision is the commit the wrapper was built from: the build's
+// vcs.revision when it is a full 40-character hex sha, else unknownRevision.
+func buildRevision(read func() (*debug.BuildInfo, bool)) string {
+	info, ok := read()
+	if !ok || info == nil {
+		return unknownRevision
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.revision" && isFullCommit(setting.Value) {
+			return setting.Value
+		}
+	}
+	return unknownRevision
+}
+
+// isFullCommit reports whether s is a full 40-character hex commit sha.
+func isFullCommit(s string) bool {
+	if len(s) != 40 {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
 }
 
 // installDoctor is install's doctor for a town, built from the surface the run reads.

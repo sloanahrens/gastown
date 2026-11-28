@@ -54,8 +54,7 @@ type Kubectl struct {
 	Tool string
 	// Revision is the wrapper's build revision, passed to the walk-up script as a
 	// positional word: a call that runs the tool records it in the pod's town when
-	// it differs from the revision on file. Empty writes nothing; no production
-	// caller sets it yet.
+	// it differs from the revision on file. Empty writes nothing.
 	Revision string
 	// Shell runs the kubectl command lines.
 	Shell Shell
