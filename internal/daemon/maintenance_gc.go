@@ -99,6 +99,10 @@ const (
 
 	maintenanceGCStateFileName = "maintenance_state.json"
 
+	// maintenanceGCStateMaxBytes bounds the state file the daemon reads: it
+	// writes a few KB, so a larger file is not its state (gt-3niiii).
+	maintenanceGCStateMaxBytes = 4 << 20
+
 	// maintenanceGCLockWait bounds one database's gc wait for the daemon's
 	// Dolt tasks to release doltMaintMu's read side, in maintenanceGCLockPoll
 	// steps; the jsonl export (~23 s, on a schedule that lands on ticks)
@@ -302,6 +306,13 @@ var squashRecordFloor = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 // one; a file that exists but cannot be read is its error, never empty state,
 // and a file that was read but is not a valid state wraps
 // errMaintenanceGCStateUnparseable.
+//
+// The path is lstat'ed first: a symlink is refused, because the read would
+// follow it while the write renames over it, replacing the link, and a file past
+// maintenanceGCStateMaxBytes is refused with the bound in the error before it is
+// read whole. Both are plain errors, not errMaintenanceGCStateUnparseable: a
+// write replaces the path for that sentinel, which must not happen to a link or
+// to a file too large to be the daemon's (gt-3niiii).
 func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	st := maintenanceGCState{
 		PostGCBytes:             map[string]int64{},
@@ -313,11 +324,22 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 		ArchiveEventsWatermarks: map[string]EventsArchiveWatermark{},
 		Squash:                  map[string]squashRunRecord{},
 	}
-	data, err := os.ReadFile(maintenanceGCStatePath(townRoot))
+	path := maintenanceGCStatePath(townRoot)
+	fi, err := os.Lstat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return st, errMaintenanceGCStateAbsent
 		}
+		return st, err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return st, fmt.Errorf("%s is a symbolic link; the state file must be a regular file", maintenanceGCStateFileName)
+	}
+	if fi.Size() > maintenanceGCStateMaxBytes {
+		return st, fmt.Errorf("%s is %d bytes, past the %d-byte bound on the state file", maintenanceGCStateFileName, fi.Size(), maintenanceGCStateMaxBytes)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
 		return st, err
 	}
 	var parsed maintenanceGCState

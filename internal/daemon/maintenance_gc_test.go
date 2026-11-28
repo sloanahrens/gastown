@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -241,6 +242,74 @@ func TestReadMaintenanceGC(t *testing.T) {
 			}
 			if reclaimed != c.wantReclaimed {
 				t.Errorf("reclaimed bytes = %d, want %d", reclaimed, c.wantReclaimed)
+			}
+		})
+	}
+}
+
+// TestReadMaintenanceGCStateRefusesLinksAndAnOversizeFile: the state path is
+// read only as one regular file. A symlink is refused rather than followed (the
+// write renames over the path, which replaces the link), a dangling link is
+// refused rather than read as absent, and a file past maintenanceGCStateMaxBytes
+// is refused before the read; a file at the bound is read (gt-3niiii).
+func TestReadMaintenanceGCStateRefusesLinksAndAnOversizeFile(t *testing.T) {
+	t.Parallel()
+	valid := []byte(`{"last_gc":{}}`)
+	padded := func(n int) []byte {
+		return append(append([]byte{}, valid...), bytes.Repeat([]byte(" "), n-len(valid))...)
+	}
+	atBound, overBound := padded(int(maintenanceGCStateMaxBytes)), padded(int(maintenanceGCStateMaxBytes)+1)
+	cases := []struct {
+		name         string
+		data, target []byte // data: the file at the path; target: a file beside it
+		link         string // when set, the path is a symlink to link, target's or a missing name
+		daemonFile   bool   // town/daemon is a regular file, so the lstat cannot name the path
+		wantErr      string // a substring of the refusal; empty wants a clean read
+	}{
+		{"a regular valid file", valid, nil, "", false, ""},
+		{"a symlink to a valid state file", nil, valid, "target", false, "symbolic link"},
+		{"a dangling symlink", nil, nil, "missing", false, "symbolic link"},
+		{"a file at the size bound", atBound, nil, "", false, ""},
+		{"a file one byte past the bound", overBound, nil, "", false,
+			strconv.Itoa(int(maintenanceGCStateMaxBytes)) + "-byte bound"},
+		{"a daemon path that is a regular file", nil, nil, "", true, "not a directory"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			path := maintenanceGCStatePath(town)
+			dir := filepath.Dir(path)
+			var err error
+			if c.daemonFile {
+				err = os.WriteFile(dir, nil, 0o644)
+			} else {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if c.target != nil {
+					if err := os.WriteFile(filepath.Join(dir, c.link), c.target, 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if c.link != "" {
+					err = os.Symlink(c.link, path)
+				} else {
+					err = os.WriteFile(path, c.data, 0o644)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = readMaintenanceGCState(town)
+			if c.wantErr == "" {
+				if err != nil {
+					t.Fatalf("read: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("err = %v, want a refusal naming %q", err, c.wantErr)
 			}
 		})
 	}
