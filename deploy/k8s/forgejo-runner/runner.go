@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"regexp"
 	"strconv"
@@ -700,8 +701,9 @@ func gocacheprogValue(v Values) string {
 }
 
 // wholeCPUs returns the whole number of cores cpu rounds up to: "6500m" is 7 and
-// "2.5" is 3. It refuses a quantity it cannot read, so no caller writes a zero
-// quota in its place.
+// "2.5" is 3. It refuses a quantity it cannot read or whose whole cores do not
+// fit the platform's int, so no caller writes a zero or wrapped quota in its
+// place.
 func wholeCPUs(cpu string) (int, error) {
 	cores, ok := new(big.Rat).SetString(strings.TrimSuffix(cpu, "m"))
 	if !ok {
@@ -714,10 +716,21 @@ func wholeCPUs(cpu string) (int, error) {
 	if !cores.IsInt() {
 		whole.Add(whole, big.NewInt(1))
 	}
-	if !whole.IsInt64() {
+	if !fitsInt(whole, math.MaxInt) {
 		return 0, fmt.Errorf("the CPU %q: the whole cores it rounds up to do not fit an int", cpu)
 	}
 	return int(whole.Int64()), nil
+}
+
+// fitsInt reports whether whole fits a signed int whose maximum is limit, so
+// wholeCPUs's conversion cannot wrap. The limit is a parameter because
+// math.MaxInt depends on the build: the test drives the 32-bit refusal with
+// math.MaxInt32 on a 64-bit machine (gt-zi0tmu).
+func fitsInt(whole *big.Int, limit int64) bool {
+	if !whole.IsInt64() {
+		return false
+	}
+	return whole.Int64() <= limit
 }
 
 // containerOptions is what every job container is started with: the forgejo
