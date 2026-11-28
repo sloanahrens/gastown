@@ -1,6 +1,8 @@
 package backlog
 
 import (
+	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"testing"
@@ -74,5 +76,44 @@ func TestBuildSkipsNonWorkAndCrewSeatBeads(t *testing.T) {
 	}
 	if e := r.Beads[0]; !e.Unknown || e.Age() != "unknown" {
 		t.Errorf("entry with no update time = %+v, want Unknown and age \"unknown\"", e)
+	}
+}
+
+func TestBuildListsAtMost20PerRigCountingAll(t *testing.T) {
+	t.Parallel()
+	// 25 stale beads aged 15..39 days, priorities cycling 1, 2, 3.
+	var many []*beads.Issue
+	wantByPriority := map[int]int{}
+	for i := 0; i < 25; i++ {
+		p := 1 + i%3
+		many = append(many, issue(fmt.Sprintf("gt-%02d", i), "task", p, 15+i))
+		wantByPriority[p]++
+	}
+	// Exactly 20 stale beads: the cap keeps all of them.
+	var exact []*beads.Issue
+	for i := 0; i < 20; i++ {
+		exact = append(exact, issue(fmt.Sprintf("gt-x%02d", i), "task", 2, 15+i))
+	}
+	got := Build([]RigBeads{
+		{Rig: "over", Beads: many},
+		{Rig: "exact", Beads: exact},
+	}, clock, 14)
+
+	over := got.Rigs[0]
+	if len(over.Beads) != 20 {
+		t.Fatalf("rig with 25 stale beads listed %d, want 20", len(over.Beads))
+	}
+	if over.Count != 25 {
+		t.Errorf("count = %d, want 25: every stale bead counts, not only the listed ones", over.Count)
+	}
+	if !maps.Equal(over.ByPriority, wantByPriority) {
+		t.Errorf("by priority = %v, want %v: all 25 counted", over.ByPriority, wantByPriority)
+	}
+	if first, last := over.Beads[0].ID, over.Beads[len(over.Beads)-1].ID; first != "gt-24" || last != "gt-05" {
+		t.Errorf("listed %s through %s, want gt-24 through gt-05: the 20 oldest survive and the 5 newest are dropped", first, last)
+	}
+
+	if exact := got.Rigs[1]; len(exact.Beads) != 20 || exact.Count != 20 {
+		t.Errorf("rig with exactly 20 stale beads listed %d and counted %d, want 20 and 20", len(exact.Beads), exact.Count)
 	}
 }
