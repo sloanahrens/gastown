@@ -2,6 +2,7 @@ package patrolscan
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,5 +109,39 @@ func TestTickCutLeaves(t *testing.T) {
 		{"unreadable stream is Unknown", true, func(_ *fakeEnv, c *cutFake, _ *datedCutFake) {
 			c.cutErr["ruby"] = errors.New("transcript: sandbox unreachable")
 		}, OutcomeUnknown, "model stream unreadable", 1},
+	})
+}
+
+// gt-mjpu9v: mergeCutReports names the rig, sums Checked and keeps findings and
+// errors in the reports' order; no reports give a bare report for the rig.
+func TestTickCutMerge(t *testing.T) {
+	t.Parallel()
+	first := Finding{Kind: "seat", Subject: "ruby", Outcome: OutcomeRevived}
+	second := Finding{Kind: "seat", Subject: "jade", Outcome: OutcomeUnknown, Detail: "intent record unreadable"}
+	reports := []Report{
+		{Rig: "gastown", Checked: 1, Findings: []Finding{first}, Errors: []string{"polecats unreadable"}},
+		{Rig: "gastown", Checked: 2, Findings: []Finding{second}, Errors: []string{"work unreadable"}},
+	}
+
+	t.Run("two reports join in order", func(t *testing.T) {
+		t.Parallel()
+		got := mergeCutReports("gastown", reports)
+		if got.Rig != "gastown" || got.Checked != 3 {
+			t.Fatalf("report rig=%q checked=%d, want gastown/3", got.Rig, got.Checked)
+		}
+		if want := []Finding{first, second}; !slices.Equal(got.Findings, want) {
+			t.Fatalf("findings = %v, want %v", got.Findings, want)
+		}
+		if want := []string{"polecats unreadable", "work unreadable"}; !slices.Equal(got.Errors, want) {
+			t.Fatalf("errors = %v, want %v", got.Errors, want)
+		}
+	})
+
+	t.Run("no reports name only the rig", func(t *testing.T) {
+		t.Parallel()
+		got := mergeCutReports("gastown", nil)
+		if got.Rig != "gastown" || got.Checked != 0 || len(got.Findings) != 0 || len(got.Errors) != 0 {
+			t.Fatalf("report = %+v, want only rig gastown", got)
+		}
 	})
 }

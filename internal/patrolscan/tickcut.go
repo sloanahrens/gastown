@@ -21,3 +21,15 @@ func (s *Scanner) TickCut(rig, name string) Report {
 	}
 	return r
 }
+
+// mergeCutReports joins one-seat reports for one rig: Checked is summed and
+// Findings and Errors are concatenated in the reports' order (gt-mjpu9v).
+func mergeCutReports(rig string, reports []Report) Report {
+	r := Report{Rig: rig}
+	for _, rep := range reports {
+		r.Checked += rep.Checked
+		r.Findings = append(r.Findings, rep.Findings...)
+		r.Errors = append(r.Errors, rep.Errors...)
+	}
+	return r
+}
