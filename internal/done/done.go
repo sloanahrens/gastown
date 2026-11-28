@@ -1692,6 +1692,11 @@ func completeWithoutCode(r *doneRun, sub doneSubmission, target, baseRef, landin
 		if err := refuseUncheckedCriteria(r.issueID, source); err != nil {
 			return err
 		}
+		// A file-mode seat's boxes are in its own files, not its bead, so the
+		// seat the worktree names is judged here too.
+		if err := refuseUntickedSeatWork(r.cwd); err != nil {
+			return err
+		}
 	}
 	reviewHead, _ := repo.Rev("HEAD")
 	if skipReason, fatal := DoneSourceCloseSkipReasonForHead(bd, r.issueID, sub.sourceIssue, reviewHead); skipReason != "" {
