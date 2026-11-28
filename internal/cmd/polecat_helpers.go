@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -326,6 +327,14 @@ func formatSafetyCheckBlockers(blocked []*SafetyCheckResult) string {
 	return strings.Join(parts, " | ")
 }
 
+// dryRunSafetyReads are the collaborators the dry-run safety listing prints
+// from. A nil field means the production one; a test fills them so it can
+// assert the printed lines without a town.
+type dryRunSafetyReads struct {
+	get func(string) (*polecat.Polecat, error)
+	bd  beads.Client
+}
+
 // displayDryRunSafetyCheck shows safety check status for dry-run mode, ending
 // in the verdict a normal nuke would reach.
 //
@@ -335,9 +344,22 @@ func formatSafetyCheckBlockers(blocked []*SafetyCheckResult) string {
 // preview header, this listing and the "Would refuse N of M" count cannot
 // disagree (gt-y6mhx).
 func displayDryRunSafetyCheck(target polecatTarget, result *SafetyCheckResult) {
-	fmt.Printf("\n  Safety checks:\n")
-	polecatInfo, infoErr := target.mgr.Get(target.polecatName)
-	bd := beads.New(target.r.Path)
+	displayDryRunSafetyCheckTo(os.Stdout, target, result, dryRunSafetyReads{})
+}
+
+// displayDryRunSafetyCheckTo is displayDryRunSafetyCheck writing to w, with its
+// reads passed in so a test asserts the lines the command prints.
+func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *SafetyCheckResult, reads dryRunSafetyReads) {
+	getPolecat := reads.get
+	if getPolecat == nil {
+		getPolecat = target.mgr.Get
+	}
+	bd := reads.bd
+	if bd == nil {
+		bd = beads.New(target.r.Path)
+	}
+	fmt.Fprintf(w, "\n  Safety checks:\n")
+	polecatInfo, infoErr := getPolecat(target.polecatName)
 	agentBeadID := polecatBeadIDForRig(target.r, target.rigName, target.polecatName)
 	agentIssue, fields, err := beads.GetAgentBead(bd, agentBeadID)
 
@@ -346,28 +368,28 @@ func displayDryRunSafetyCheck(target polecatTarget, result *SafetyCheckResult) {
 		if infoErr == nil && polecatInfo != nil {
 			gitState, gitErr := getGitState(polecatInfo.ClonePath)
 			if gitErr != nil {
-				fmt.Printf("    - Git state: %s\n", style.Warning.Render("cannot check"))
+				fmt.Fprintf(w, "    - Git state: %s\n", style.Warning.Render("cannot check"))
 			} else if gitState.Clean {
-				fmt.Printf("    - Git state: %s\n", style.Success.Render("clean"))
+				fmt.Fprintf(w, "    - Git state: %s\n", style.Success.Render("clean"))
 			} else {
-				fmt.Printf("    - Git state: %s\n", style.Error.Render("dirty"))
+				fmt.Fprintf(w, "    - Git state: %s\n", style.Error.Render("dirty"))
 			}
 		} else {
-			fmt.Printf("    - Git state: %s\n", style.Dim.Render("unknown (no polecat info)"))
+			fmt.Fprintf(w, "    - Git state: %s\n", style.Dim.Render("unknown (no polecat info)"))
 		}
-		fmt.Printf("    - Hook: %s\n", style.Dim.Render("unknown (no agent bead)"))
+		fmt.Fprintf(w, "    - Hook: %s\n", style.Dim.Render("unknown (no agent bead)"))
 	} else {
 		cleanupStatus := polecat.CleanupStatus(fields.CleanupStatus)
 		if cleanupStatus.IsSafe() {
-			fmt.Printf("    - Cleanup status: %s\n", style.Success.Render(string(cleanupStatus)))
+			fmt.Fprintf(w, "    - Cleanup status: %s\n", style.Success.Render(string(cleanupStatus)))
 		} else if cleanupStatus.RequiresRecovery() {
-			fmt.Printf("    - Cleanup status: %s\n", style.Error.Render(string(cleanupStatus)))
+			fmt.Fprintf(w, "    - Cleanup status: %s\n", style.Error.Render(string(cleanupStatus)))
 		} else {
 			statusText := string(cleanupStatus)
 			if statusText == "" {
 				statusText = "<missing>"
 			}
-			fmt.Printf("    - Cleanup status: %s\n", style.Warning.Render(statusText))
+			fmt.Fprintf(w, "    - Cleanup status: %s\n", style.Warning.Render(statusText))
 		}
 
 		hookBead := agentIssue.HookBead
@@ -377,12 +399,12 @@ func displayDryRunSafetyCheck(target polecatTarget, result *SafetyCheckResult) {
 		if hookBead != "" {
 			hookedIssue, err := bd.Show(hookBead)
 			if err == nil && hookedIssue != nil && hookedIssue.Status == "closed" {
-				fmt.Printf("    - Hook: %s (%s, closed - stale)\n", style.Warning.Render("stale"), hookBead)
+				fmt.Fprintf(w, "    - Hook: %s (%s, closed - stale)\n", style.Warning.Render("stale"), hookBead)
 			} else {
-				fmt.Printf("    - Hook: %s (%s)\n", style.Error.Render("has work"), hookBead)
+				fmt.Fprintf(w, "    - Hook: %s (%s)\n", style.Error.Render("has work"), hookBead)
 			}
 		} else {
-			fmt.Printf("    - Hook: %s\n", style.Success.Render("empty"))
+			fmt.Fprintf(w, "    - Hook: %s\n", style.Success.Render("empty"))
 		}
 
 		if fields.ActiveMR != "" {
@@ -392,9 +414,9 @@ func displayDryRunSafetyCheck(target polecatTarget, result *SafetyCheckResult) {
 				gitSafe = activeMRGitSafeForWorktree(polecatInfo.ClonePath)
 			}
 			if blocker := activeMRBlocker(bd, fields.ActiveMR, sourceHint, true, gitSafe); blocker != "" {
-				fmt.Printf("    - Active MR: %s (%s)\n", style.Error.Render("blocked"), blocker)
+				fmt.Fprintf(w, "    - Active MR: %s (%s)\n", style.Error.Render("blocked"), blocker)
 			} else {
-				fmt.Printf("    - Active MR: %s (%s)\n", style.Success.Render("terminal"), fields.ActiveMR)
+				fmt.Fprintf(w, "    - Active MR: %s (%s)\n", style.Success.Render("terminal"), fields.ActiveMR)
 			}
 		}
 	}
@@ -403,19 +425,24 @@ func displayDryRunSafetyCheck(target polecatTarget, result *SafetyCheckResult) {
 	if infoErr == nil && polecatInfo != nil && polecatInfo.Branch != "" {
 		mr, mrErr := beads.FindMRForBranch(bd, polecatInfo.Branch)
 		if mrErr == nil && mr != nil {
-			fmt.Printf("    - Open MR: %s (%s)\n", style.Error.Render("yes"), mr.ID)
+			fmt.Fprintf(w, "    - Open MR: %s (%s)\n", style.Error.Render("yes"), mr.ID)
 		} else {
-			fmt.Printf("    - Open MR: %s\n", style.Success.Render("none"))
+			fmt.Fprintf(w, "    - Open MR: %s\n", style.Success.Render("none"))
 		}
 	} else {
-		fmt.Printf("    - Open MR: %s\n", style.Dim.Render("unknown (no branch info)"))
+		fmt.Fprintf(w, "    - Open MR: %s\n", style.Dim.Render("unknown (no branch info)"))
 	}
 
 	// The verdict is the result the caller already evaluated, not a second
-	// reading of the same polecat (gt-y6mhx).
-	if result.Blocked {
-		fmt.Printf("    - Verdict: %s\n", style.Error.Render("blocked"))
-	} else {
-		fmt.Printf("    - Verdict: %s\n", style.Success.Render("clear"))
+	// reading of the same polecat (gt-y6mhx). A reusable seat is still refused
+	// (its count and exit status are unchanged), so the verdict names what the
+	// refusal preserves instead of the bare "blocked" (gt-9sklei).
+	switch {
+	case result.Reusable:
+		fmt.Fprintf(w, "    - Verdict: %s\n", style.Warning.Render("reusable, not nuked: the bead is open"))
+	case result.Blocked:
+		fmt.Fprintf(w, "    - Verdict: %s\n", style.Error.Render("blocked"))
+	default:
+		fmt.Fprintf(w, "    - Verdict: %s\n", style.Success.Render("clear"))
 	}
 }
