@@ -211,6 +211,11 @@ type Worker struct {
 	// om inline; nil, the only value today, leaves the worker exactly as it
 	// was before the field existed (gt-5q8ayw).
 	Stored AheadHints
+	// PruneStored, when set, is called once, on the worker's first successful
+	// ready list, before any review is offered: it drops the review-ahead
+	// store's records for beads that list does not name (gt-vlecqo). nil
+	// prunes nothing.
+	PruneStored func(keep map[string]bool) (int, error)
 	// WatchTarget is the branch the worker watches for commits that reached
 	// it without a landing (a direct push); each pass that finds one runs
 	// the post-landing command for it. The leftover sweep also reads it as
@@ -329,6 +334,9 @@ type Worker struct {
 	// fallback to listing the board is logged once for the run of failures,
 	// not once per idle pass (gt-5obd1).
 	stampUnreadable bool
+	// prunedStored is true once the worker's one store prune has run, so it
+	// never runs again (gt-vlecqo).
+	prunedStored bool
 	// gatedAhead is the bead GateAhead last accepted; gates counts the
 	// acceptances, so a landing that re-gates the same bead still reads as one
 	// that gated (gt-i1xebx, gt-9rhpfd).
@@ -635,6 +643,8 @@ func (w *Worker) landReady(ctx context.Context) Report {
 	// the whole list, not the beads this pass still has to land, because the
 	// column it answers counts what waits.
 	w.Queue.Publish(w.Rig, len(issues))
+	// Prune before the pool reads or fills the store (gt-vlecqo).
+	w.pruneStored(issues)
 	// The pool reviews this list while the pass lands it, so the landing has a
 	// verdict to reuse instead of running om inline. It is offered on ctx, the
 	// run context the pass was called with, which outlives one landing and one
@@ -1252,6 +1262,31 @@ func (w *Worker) offerReview(ctx context.Context, issues []*beads.Issue, landing
 		return
 	}
 	w.Pool.Offer(ctx, works)
+}
+
+// pruneStored drops the review-ahead store's records for beads the pass's ready
+// list does not name, once for the worker's life; a bead back from rework costs
+// at most one review again (gt-vlecqo). A failed call is one log line and is
+// not repeated; a nil field and a failed list prune nothing.
+func (w *Worker) pruneStored(issues []*beads.Issue) {
+	if w.PruneStored == nil || w.prunedStored {
+		return
+	}
+	keep := make(map[string]bool, len(issues))
+	for _, issue := range issues {
+		keep[issue.ID] = true
+	}
+	removed, err := w.PruneStored(keep)
+	// The one call is spent whatever its outcome, so a failure is not retried
+	// by this worker.
+	w.prunedStored = true
+	if err != nil {
+		w.logf("pruning the review-ahead store: %v", err)
+		return
+	}
+	if removed > 0 {
+		w.logf("pruned %d review-ahead record(s) for beads not awaiting landing", removed)
+	}
 }
 
 // reviewWorks builds a work for each issue the pool may review ahead of a

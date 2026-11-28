@@ -47,9 +47,9 @@ var reviewPoolSweeps sync.Map
 // rig's review-ahead store and the path of om's own config file, so a landing
 // can reuse a review its queue-time twin made (gt-yqoha0, gt-aovgi3); it sets
 // no reuse window, because a stored verdict is refused only when something it
-// was judged on moves (gt-jzke8q). The Worker is given that store and the pool
-// that fills it (gt-sywmws), and the leftover review directories of a daemon
-// that died mid-review are swept first (gt-vwrg30).
+// was judged on moves (gt-jzke8q). The Worker is given that store, its Prune
+// and the pool that fills it (gt-sywmws, gt-vlecqo), and the leftover review
+// directories of a daemon that died mid-review are swept first (gt-vwrg30).
 //
 // The error is the on path's when om's config file cannot be named or does not
 // exist: the wiring is undone and the pool stays off, so a failure never reads
@@ -113,12 +113,15 @@ func (d *Daemon) wireReviewPool(rig string, cfg *config.LandingWorkerConfig, l *
 	// The Worker gets the pool that fills the store and the store itself as its
 	// hints, so a review that finishes while the bead queues is the verdict its
 	// landing finds. Its lines go to the log the landing writes to (gt-sywmws).
+	// It also gets the store's Prune, run once on its first successful ready
+	// list to drop records of beads that are not awaiting landing (gt-vlecqo).
 	// Begin is the daemon's landing-pass gate, so an ahead review counts as a
 	// landing pass: while a hold or drain is on Begin answers false and the pool
 	// starts nothing. End gives back the slot that a true Begin took, once per
 	// review, so the in-flight count returns to zero when the pool is idle
 	// (gt-zajcg2).
 	w.Stored = l.Ahead
+	w.PruneStored = l.Ahead.Prune
 	w.Pool = &landworker.ReviewPool{
 		Reviewer: l,
 		Hints:    l.Ahead,
