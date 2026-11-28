@@ -12,6 +12,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 // attentionTimingEpoch is where every case's fake clock starts, so a case's
@@ -200,6 +201,75 @@ func TestAttentionTimingTickLogsTheSlowest(t *testing.T) {
 			}
 			if len(got) != 1 || got[0] != tt.want {
 				t.Errorf("slowest lines = %q, want one line %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestAttentionTimingReportsTheAudit drives one writeAttentionWith tick whose
+// resolved-FAIL audit advances the fake clock by 3s. A tick whose context is
+// done by the time its collectors return logs how long the audit took, whether
+// the audit wrote its lines or failed; a tick inside its budget logs none
+// (gt-254it3).
+func TestAttentionTimingReportsTheAudit(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		pastBudget bool
+		auditFails bool
+	}{
+		{name: "a tick past its deadline logs the audit's duration", pastBudget: true},
+		{name: "a tick past its deadline logs the duration of an audit that failed", pastBudget: true, auditFails: true},
+		{name: "a tick inside its budget logs nothing"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, attentionTimingEpoch)
+			clk := f.d.clk().(*clockwork.FakeClock)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+			defer cancel()
+			f.d.ctx = ctx
+			// The audit only runs with both of its accesses wired. Its one
+			// landing read advances the clock, so its measured duration is the
+			// fake 3s and not however long the tick really took.
+			f.src.findingIssue = func(context.Context, string) (*beads.Issue, error) { return nil, nil }
+			f.src.riskAppend = func(context.Context, string, string, string) error { return nil }
+			f.src.riskLandings = func(string, time.Time) ([]land.LandingRecord, error) {
+				clk.Advance(3 * time.Second)
+				if tt.auditFails {
+					return nil, errors.New("bd list failed")
+				}
+				return nil, nil
+			}
+			// The last collector ends the tick's context, since a real deadline
+			// that expires would need a sleep.
+			f.src.rework = func(context.Context, string) ([]*beads.Issue, error) {
+				if tt.pastBudget {
+					cancel()
+				}
+				return nil, nil
+			}
+
+			f.d.writeAttentionWith(time.Hour, func(time.Time) *attentionSources { return f.src })
+
+			var got []string
+			for _, line := range strings.Split(f.logs.String(), "\n") {
+				if strings.HasPrefix(line, "attention: risk audit took") {
+					got = append(got, line)
+				}
+			}
+			if !tt.pastBudget {
+				if len(got) != 0 {
+					t.Errorf("audit lines = %q, want none on a tick inside its budget", got)
+				}
+				return
+			}
+			want := "attention: risk audit took 3s"
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("audit lines = %q, want one line %q", got, want)
 			}
 		})
 	}
