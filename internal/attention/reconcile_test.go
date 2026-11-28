@@ -143,6 +143,25 @@ func TestReconcileSameSetTwiceHasNoTransitions(t *testing.T) {
 	}
 }
 
+// TestReconcileTwoItemsOfOneKeyKeepsTheFirst: an observer that lists one key
+// twice gives one item, the first observation. The deploy pair check emits one
+// item per key itself, so this is the queue rule it does not lean on.
+func TestReconcileTwoItemsOfOneKeyKeepsTheFirst(t *testing.T) {
+	t.Parallel()
+	first := item("deploy-pair-unreadable:rig:gastown", KindDeployPairUnreadable, "the green scan failed")
+	second := item("deploy-pair-unreadable:rig:gastown", KindDeployPairUnreadable, "listing the images builds failed")
+	got := Reconcile(State{}, []Item{first, second}, Acks{}, reconcileNow)
+	if len(got.State.Items) != 1 {
+		t.Fatalf("items = %d, want 1: %+v", len(got.State.Items), got.State.Items)
+	}
+	if got.State.Items[0].Summary != first.Summary {
+		t.Errorf("kept item's summary = %q, want the first item's %q", got.State.Items[0].Summary, first.Summary)
+	}
+	if len(got.Events) != 1 || got.Events[0].Key != first.Key {
+		t.Errorf("events = %+v, want one new transition for %q", got.Events, first.Key)
+	}
+}
+
 func TestReconcileNewTransitionCarriesLineSchema(t *testing.T) {
 	t.Parallel()
 	got := Reconcile(State{}, []Item{item("esc:hq-1", KindEscalation, "escalation open")}, Acks{}, reconcileNow)
