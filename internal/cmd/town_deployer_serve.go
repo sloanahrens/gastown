@@ -60,21 +60,24 @@ func runTownDeployerServe(cmd *cobra.Command, _ []string) error {
 		}
 		values[name] = v
 	}
-	// A test injects its own steps; the command runs the real plan and apply
-	// code, configured from the flags the run was given.
-	steps := serveSteps
-	if steps == nil {
-		steps = newRealSteps(values["state"], values["inbox"])
-	}
 	return runTownDeployerServeIn(cmd.Context(), townDeployerServeEnv{
 		once:    once,
 		inbox:   values["inbox"],
 		answers: values["answers"],
 		state:   values["state"],
-		steps:   steps,
+		steps:   deployerSteps(serveSteps, values["state"], values["inbox"]),
 		now:     time.Now,
 		out:     cmd.OutOrStdout(),
 	})
+}
+
+// deployerSteps is the steps a serve run answers with: the injected steps when a
+// test set some, and the real steps built from --state and --inbox otherwise.
+func deployerSteps(injected deployerinbox.Steps, state, inbox string) deployerinbox.Steps {
+	if injected != nil {
+		return injected
+	}
+	return newRealSteps(state, inbox)
 }
 
 // townDeployerServeEnv is what `gt town deployer serve` runs on: the flags' values

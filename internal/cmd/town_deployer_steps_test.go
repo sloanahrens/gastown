@@ -181,8 +181,8 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		if s.kubeconfigs != want {
 			t.Errorf("the kubeconfigs = %+v, want %+v", s.kubeconfigs, want)
 		}
-		if s.proposals != filepath.Join(dir, "proposals") || s.approvals != filepath.Join(state, "approvals") {
-			t.Errorf("the proposals and approvals directories = %q and %q, want them beside the inbox and under --state", s.proposals, s.approvals)
+		if s.proposals != filepath.Join(dir, "proposals") || s.approvals != filepath.Join(dir, "approvals") {
+			t.Errorf("the proposals and approvals directories = %q and %q, want both beside the inbox", s.proposals, s.approvals)
 		}
 		if s.rollback == nil {
 			t.Error("newRealSteps does not wire the rollback code")
@@ -224,6 +224,50 @@ func TestTownDeployerStepsRollback(t *testing.T) {
 	if err := s.Rollback(context.Background(), "plan", clusterapproval.Plan{SHA256: approved}); err == nil || !strings.Contains(err.Error(), "plan record") {
 		t.Errorf("Rollback with no plan record = %v, want a refusal naming the plan record", err)
 	}
+}
+
+// TestTownDeployerStepsProduction: with no injected steps the serve run builds
+// the production steps, which hold the approvals and proposals directories beside
+// the inbox, where the broker writes approvals, and the deployer's kubeconfigs
+// from --state's parent; an injected value is returned unchanged (gt-htcwsc).
+func TestTownDeployerStepsProduction(t *testing.T) {
+	t.Parallel()
+	const (
+		inbox = "/srv/gt-deployer/inbox"
+		state = "/srv/gt-deployer/state"
+	)
+
+	t.Run("no injected steps builds the production steps with the paths the broker uses", func(t *testing.T) {
+		t.Parallel()
+		got, ok := deployerSteps(nil, state, inbox).(*realSteps)
+		if !ok {
+			t.Fatalf("deployerSteps(nil, ...) is not the production steps")
+		}
+		if got.approvals != "/srv/gt-deployer/approvals" {
+			t.Errorf("approvals = %q, want the broker's /srv/gt-deployer/approvals beside the inbox", got.approvals)
+		}
+		if got.proposals != "/srv/gt-deployer/proposals" {
+			t.Errorf("proposals = %q, want /srv/gt-deployer/proposals beside the inbox", got.proposals)
+		}
+		if got.state != "/srv/gt-deployer/state" {
+			t.Errorf("state = %q, want /srv/gt-deployer/state", got.state)
+		}
+		wantKubeconfigs := planFlags{
+			policyKubeconfig: "/srv/gt-deployer/gt-deployer-policy.kubeconfig",
+			applyKubeconfig:  "/srv/gt-deployer/gt-deployer-apply.kubeconfig",
+		}
+		if got.kubeconfigs != wantKubeconfigs {
+			t.Errorf("the kubeconfigs = %+v, want %+v", got.kubeconfigs, wantKubeconfigs)
+		}
+	})
+
+	t.Run("injected steps are returned unchanged", func(t *testing.T) {
+		t.Parallel()
+		injected := &realSteps{state: "injected"}
+		if got := deployerSteps(injected, state, inbox); got != injected {
+			t.Errorf("deployerSteps(injected, ...) = %v, want the injected steps unchanged", got)
+		}
+	})
 }
 
 // writeStepsPlan writes the plan.json a plan run leaves in dir, with a phase P
