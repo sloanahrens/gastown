@@ -194,8 +194,11 @@ is refused the same way, since Secrets stay operator-created. A plan whose only
 differences are container image digests and the gastown.dev/polecat-image
 annotation is refused, naming the gt-update Job (Role gt-update) that rolls an
 image; revisit that refusal after the first five deployer applies. A phase P file
-is listed only when a static object differs from the cluster's, and then the id
-names it too. A plan that fails before that leaves no plan.json.
+is listed only when a static object other than the static Secret differs from the
+cluster's, and then the id names it too. A rendered Secret or Pod is left out of
+plan.json, the id, the phase counts and the dry runs; the plan prints one line per
+omitted object saying it is not planned and is applied by hand. A plan that fails
+before that leaves no plan.json.
 
 Each phase takes its kubeconfig from its own flag: phase P --policy-kubeconfig,
 the deployer-policy certificate, and phase W --apply-kubeconfig, the
@@ -248,14 +251,16 @@ func planRevisionIsNumber(revision string) bool {
 	return err == nil && n > 0
 }
 
-// planLiveDeployment is one rendered file read against the cluster: its kind,
-// the revision and resourceVersion a Deployment holds, whether the cluster lacks
-// it, the drift compare's lines for the rendered fields that differ, and the two
-// objects the compare read. A StatefulSet carries its ControllerRevision's
-// revision and no resourceVersion; any other kind carries its kind alone;
+// planLiveDeployment is one rendered file read against the cluster: its kind and
+// name, the revision and resourceVersion a Deployment holds, whether the cluster
+// lacks it, the drift compare's lines for the rendered fields that differ, and the
+// two objects the compare read. A StatefulSet carries its ControllerRevision's
+// revision and no resourceVersion; any other kind carries its kind and name alone;
 // Rendered and Live are set only for a Deployment the cluster holds.
 type planLiveDeployment struct {
 	Kind            string
+	Name            string
+	Namespace       string
 	Revision        string
 	ResourceVersion string
 	Absent          bool
@@ -274,7 +279,8 @@ type planLiveDeployment struct {
 // resourceVersion, or an answer that is no object at all, is an error: an empty
 // or unreadable value would let a later apply pass as unchanged. A StatefulSet
 // is handed to planLiveStatefulSet, which records the revision its
-// ControllerRevision names.
+// ControllerRevision names; any other kind reads no further than its kind and
+// name, so the plan can leave a Secret or a Pod out without a cluster read.
 func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (planLiveDeployment, error) {
 	// The file's own fields are the rendered side of the compare, decoded as the
 	// drift compare decodes a rendered object, so the lines name the fields the
@@ -287,7 +293,10 @@ func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (pl
 	if !ok {
 		return planLiveDeployment{}, fmt.Errorf("gt town cluster plan: a rendered file has no kind to read, so no plan was written")
 	}
-	read := planLiveDeployment{Kind: kind}
+	metadata, _ := rendered["metadata"].(map[string]any)
+	name, _ := metadata["name"].(string)
+	namespace, _ := metadata["namespace"].(string)
+	read := planLiveDeployment{Kind: kind, Name: name, Namespace: namespace}
 	switch kind {
 	case "Deployment":
 		// Compared with the cluster below.
@@ -296,9 +305,6 @@ func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (pl
 	default:
 		return read, nil
 	}
-	metadata, _ := rendered["metadata"].(map[string]any)
-	name, _ := metadata["name"].(string)
-	namespace, _ := metadata["namespace"].(string)
 	resource := "deployment/" + name
 	live, absent, err := readLiveObject(ctx, clusterDriftDeps{kubectl: kube}, resource, namespace, false)
 	if err != nil {
@@ -406,21 +412,28 @@ func planSecretTarget(object k8s.StaticObject) (driftTarget, error) {
 
 // planStaticDifferences is the drift compare's lines for the static objects, in
 // the render's order, each prefixed by the resource as the drift command prints
-// it. Every target is read even after one differs, so a failed read refuses the
-// plan. runTownClusterPlan lists phase P only when it returns at least one line.
-func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) error, kube update.RunFunc, targets []driftTarget) ([]string, error) {
+// it, and whether a static object other than a Secret differs. Every target is
+// read even after one differs, so a failed read refuses the plan. The static
+// Secret is compared and its lines returned, but its differences alone never make
+// the plan list phase P: the plan leaves the Secret out, so runTownClusterPlan
+// lists phase P only for a difference in an object it plans.
+func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) error, kube update.RunFunc, targets []driftTarget) ([]string, bool, error) {
 	d := clusterDriftDeps{render: clusterRenderDeps{encode: encode}, kubectl: kube}
 	var lines []string
+	differs := false
 	for _, target := range targets {
 		diff, err := target.differences(ctx, d)
 		if err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if len(diff) > 0 && target.kind != secretKind {
+			differs = true
 		}
 		for _, line := range diff {
 			lines = append(lines, planDiffLine(target.resource, line))
 		}
 	}
-	return lines, nil
+	return lines, differs, nil
 }
 
 // runTownClusterPlan renders the recorded flags' desired set with
@@ -429,8 +442,11 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // drift compare's differences and the short plan id to out. The plan takes the file set, its apply order and its bytes
 // from the render's own writes, so the id names exactly what the render wrote; the
 // render's own output is dropped. Phase P is listed only when a static object
-// differs from the cluster's: when none does, plan.json and the id name the
-// workloads alone, and the phases line names only W. A phase with files whose
+// other than the static Secret differs from the cluster's: when none does,
+// plan.json and the id name the workloads alone, and the phases line names only
+// W. A rendered Secret or Pod is left out of plan.json, the id, the counts and
+// the dry runs, and printed as not planned, since apply refuses a Secret and the
+// Pods are for by-hand use. A phase with files whose
 // kubeconfig flag is missing (phaseKubeconfig) is refused. Each file is then sent
 // as a server-side dry run under its phase's kubeconfig, its output recorded on
 // the file in plan.json; a dry run that fails for any file ends the plan non-zero
@@ -498,8 +514,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// Every static object builds its target through the drift walk's builder, so a
 	// static document that names another object refuses the plan here, before
 	// plan.json is written. Each target is then read, and a read that fails refuses
-	// the plan the same way; the lines a target returns are the difference that
-	// decides whether phase P is listed.
+	// the plan the same way; a target other than the Secret that returns lines is
+	// the difference that decides whether phase P is listed.
 	targets, err := planStaticTargets(staticObjects)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
@@ -514,11 +530,10 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if unreviewed != "" {
 		return fmt.Errorf("gt town cluster plan: the plan holds %s, which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written", unreviewed)
 	}
-	differences, err := planStaticDifferences(ctx, d.encode, kube, targets)
+	differences, differs, err := planStaticDifferences(ctx, d.encode, kube, targets)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
-	differs := len(differences) > 0
 	files := make([]planFile, 0, len(names))
 	record := planRecord{Cluster: cluster, Files: make([]planRecordFile, 0, len(names))}
 	counts := map[string]int{}
@@ -527,7 +542,24 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// images differ. The plan compares no other workload kind, so the refusal
 	// needs every Deployment comparable and every static object untouched.
 	var deployments, comparable, rolls int
+	// A rendered Secret or Pod is left out of plan.json, the id, the counts and the
+	// dry runs. The Secret is still compared above; a Pod is the render's own, for
+	// by-hand use. Each is named in the output so an operator knows it is not
+	// planned.
+	var omitted []string
 	for i, name := range names {
+		read, err := planLiveVersions(ctx, kube, bodies[i])
+		if err != nil {
+			return err
+		}
+		if read.Kind == secretKind || read.Kind == "Pod" {
+			label := read.Kind + " " + read.Name
+			if read.Namespace != "" {
+				label = read.Kind + " " + read.Namespace + "/" + read.Name
+			}
+			omitted = append(omitted, label+" is not planned and is applied by hand")
+			continue
+		}
 		phase := planPhaseWorkloads
 		if staticDocs[string(bodies[i])] {
 			phase = planPhaseStatic
@@ -539,10 +571,6 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		}
 		files = append(files, planFile{Name: name, Data: bodies[i]})
 		sum := sha256.Sum256(bodies[i])
-		read, err := planLiveVersions(ctx, kube, bodies[i])
-		if err != nil {
-			return err
-		}
 		differences = append(differences, read.Lines...)
 		counts[phase]++
 		record.Files = append(record.Files, planRecordFile{Name: name, Phase: phase, SHA256: hex.EncodeToString(sum[:]), Revision: read.Revision, ResourceVersion: read.ResourceVersion, Absent: read.Absent})
@@ -614,6 +642,10 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		held = append(held, fmt.Sprintf("%s (workloads, %d files)", planPhaseWorkloads, counts[planPhaseWorkloads]))
 	}
 	fmt.Fprintf(out, "Phases in apply order: %s\n", strings.Join(held, ", then "))
+	// One line per omitted object, after the phases and before the differences.
+	for _, line := range omitted {
+		fmt.Fprintln(out, line)
+	}
 	// The differences follow the phases, and the short id stays the last line.
 	for _, line := range differences {
 		fmt.Fprintln(out, line)

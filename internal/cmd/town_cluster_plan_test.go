@@ -548,19 +548,59 @@ func planStaticDocs(t *testing.T) map[string]bool {
 	return docs
 }
 
+// planFileKind reads a rendered file's kind.
+func planFileKind(t *testing.T, f planFile) string {
+	t.Helper()
+	var head struct {
+		Kind string `yaml:"kind"`
+	}
+	if err := yaml.Unmarshal(f.Data, &head); err != nil {
+		t.Fatalf("decoding the planned file %s: %v", f.Name, err)
+	}
+	return head.Kind
+}
+
+// planOmittedKind reports whether the plan leaves a kind out of plan.json: a
+// Secret, which apply refuses in either phase, and a Pod, which the render writes
+// for by-hand use.
+func planOmittedKind(kind string) bool { return kind == secretKind || kind == "Pod" }
+
 // planWantPhase is the phase plan.json records for a rendered file: P for an
-// embedded static document, W for every other file.
-func planWantPhase(static map[string]bool, f planFile) string {
+// embedded static document, W for every other planned file, and "" for a file the
+// plan leaves out, a Secret or a Pod.
+func planWantPhase(t *testing.T, static map[string]bool, f planFile) string {
+	if planOmittedKind(planFileKind(t, f)) {
+		return ""
+	}
 	if static[string(f.Data)] {
 		return planPhaseStatic
 	}
 	return planPhaseWorkloads
 }
 
-// TestClusterShapePlanPhases: plan.json gives every file its phase, P for the
-// static set and W for the workloads; each embedded static document is one P
-// file, and no Deployment is P. The output names P then W, in that order, then
-// the one static difference, then the plan id. One static object differs
+// planWantPlanned returns the files plan.json lists from the files the render
+// wrote, in apply order: a Secret and a Pod are left out, and a static document
+// only when differs says a static object the compare reads differs.
+func planWantPlanned(t *testing.T, written []planFile, differs bool) []planFile {
+	t.Helper()
+	static := planStaticDocs(t)
+	var planned []planFile
+	for _, f := range written {
+		if phase := planWantPhase(t, static, f); phase != "" && (phase != planPhaseStatic || differs) {
+			planned = append(planned, f)
+		}
+	}
+	return planned
+}
+
+// planOmittedSecretLine is the line the plan prints for the reviewed static
+// Secret, which it leaves out of the plan although it compares it.
+const planOmittedSecretLine = "Secret gt-sweeps/sweep-runner-token is not planned and is applied by hand"
+
+// TestClusterShapePlanPhases: plan.json gives every planned file its phase, P for
+// the static set but the Secret, and W for the workloads; no Deployment is P. The
+// output names P then W, in that order, the omitted Secret, the one static
+// difference, then the plan id. One static object differs
 // (planStaticLiveOneDrifted), so both phases stay, in plan.json, in the id and in
 // the output.
 func TestClusterShapePlanPhases(t *testing.T) {
@@ -572,12 +612,12 @@ func TestClusterShapePlanPhases(t *testing.T) {
 	rec, _ := readPlanRecord(t, dir)
 	files := planFilesIn(t, dir)
 	if len(rec.Files) != len(files) {
-		t.Fatalf("plan.json lists %d files, want the %d the plan rendered", len(rec.Files), len(files))
+		t.Fatalf("plan.json lists %d files, want the %d the plan holds", len(rec.Files), len(files))
 	}
 	static := planStaticDocs(t)
 	counts := map[string]int{}
 	for i, f := range files {
-		want := planWantPhase(static, f)
+		want := planWantPhase(t, static, f)
 		if rec.Files[i].Phase != want {
 			t.Errorf("plan.json phase for %s = %q, want %q", f.Name, rec.Files[i].Phase, want)
 		}
@@ -586,17 +626,18 @@ func TestClusterShapePlanPhases(t *testing.T) {
 		}
 		counts[rec.Files[i].Phase]++
 	}
-	if counts[planPhaseStatic] != len(static) {
-		t.Fatalf("plan.json holds %d phase P files, want the %d embedded static documents", counts[planPhaseStatic], len(static))
+	// The embedded static set less the one reviewed Secret, which the plan leaves out.
+	if counts[planPhaseStatic] != len(static)-1 {
+		t.Fatalf("plan.json holds %d phase P files, want the %d embedded static documents less the Secret", counts[planPhaseStatic], len(static)-1)
 	}
 	if counts[planPhaseWorkloads] == 0 {
 		t.Fatal("plan.json holds no phase W file, so the workloads are missing from the plan")
 	}
 	_, short := planID(files)
-	want := fmt.Sprintf("Phases in apply order: P (static, %d files), then W (workloads, %d files)\n%s\n%s\n",
-		counts[planPhaseStatic], counts[planPhaseWorkloads], planPriorityClassLine(), short)
+	want := fmt.Sprintf("Phases in apply order: P (static, %d files), then W (workloads, %d files)\n%s\n%s\n%s\n",
+		counts[planPhaseStatic], counts[planPhaseWorkloads], planOmittedSecretLine, planPriorityClassLine(), short)
 	if got := out.String(); got != want {
-		t.Fatalf("the plan printed %q, want the phases in order P then W, the static difference and the short id:\n%s", got, want)
+		t.Fatalf("the plan printed %q, want the phases in order P then W, the omitted Secret, the static difference and the short id:\n%s", got, want)
 	}
 }
 
@@ -620,11 +661,11 @@ func TestClusterShapePlanPhasesPOmitted(t *testing.T) {
 	static := planStaticDocs(t)
 	var workloads []planFile
 	for _, f := range planFilesIn(t, dir) {
-		if planWantPhase(static, f) == planPhaseWorkloads {
+		if planWantPhase(t, static, f) == planPhaseWorkloads {
 			workloads = append(workloads, f)
 		}
 	}
-	if written := len(planFilesIn(t, dir)) - len(workloads); written != len(static) {
+	if written := len(planWrittenFiles(t, dir)) - len(workloads); written != len(static) {
 		t.Fatalf("the render wrote %d static files, want the %d embedded static documents it must still write", written, len(static))
 	}
 	if len(listed) != len(workloads) {
@@ -639,15 +680,88 @@ func TestClusterShapePlanPhasesPOmitted(t *testing.T) {
 	if rec.ID != full {
 		t.Fatalf("plan.json id = %q, want the id of the listed files %q", rec.ID, full)
 	}
-	want := fmt.Sprintf("Phases in apply order: W (workloads, %d files)\n%s\n", len(listed), short)
+	want := fmt.Sprintf("Phases in apply order: W (workloads, %d files)\n%s\n%s\n", len(listed), planOmittedSecretLine, short)
 	if got := out.String(); got != want {
-		t.Fatalf("the plan printed %q, want only the W phase and the short id:\n%s", got, want)
+		t.Fatalf("the plan printed %q, want only the W phase, the omitted Secret and the short id:\n%s", got, want)
 	}
 }
 
-// planFilesIn reads the files of the plan in dir, in apply order. plan.json is
-// left out: it records the plan, and the plan id does not name it.
+// planTownWithByHandPods is a town whose recorded render writes the seed helper
+// and the tracker dump's reader, the Pods the plan leaves out, beside the static
+// Secret.
+func planTownWithByHandPods(t *testing.T) string {
+	t.Helper()
+	town := clusterRenderTestTown(t)
+	f := clusterRenderFixture(t)
+	f.withHelper = true
+	f.tracker = true
+	f.trackerDSNSecret = "gt-trackerd-dsn"
+	f.proxyImage = clusterRenderDaemonDigest
+	f.hostGateway = "192.168.64.1"
+	f.trackerBackup = true
+	f.trackerBackupImage = clusterRenderDaemonDigest
+	if err := saveRenderFlags(renderFlagsPathIn(town), f); err != nil {
+		t.Fatalf("recording the render flags: %v", err)
+	}
+	return town
+}
+
+// TestClusterShapePlanLeavesOutSecretsAndPods: a render that writes the reviewed
+// static Secret and the by-hand Pods plans none of them: plan.json lists no Secret
+// and no Pod, no dry run names one, and the plan prints each as not planned and
+// applied by hand.
+func TestClusterShapePlanLeavesOutSecretsAndPods(t *testing.T) {
+	t.Parallel()
+	dir, out, dry := planOut(t), &bytes.Buffer{}, map[string]string{}
+	kube := planKubectlRecording(planKubectl(t), dry)
+	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithByHandPods(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+		t.Fatalf("running the plan: %v", err)
+	}
+	rec, _ := readPlanRecord(t, dir)
+	kinds := map[string]bool{}
+	for _, f := range planWrittenFiles(t, dir) {
+		kind := planFileKind(t, f)
+		if !planOmittedKind(kind) {
+			continue
+		}
+		kinds[kind] = true
+		for _, rf := range rec.Files {
+			if rf.Name == f.Name {
+				t.Errorf("plan.json lists %s, a file the plan must leave out", f.Name)
+			}
+		}
+		if _, ok := dry[filepath.Join(dir, f.Name)]; ok {
+			t.Errorf("the plan sent a dry run of %s, a file it leaves out", f.Name)
+		}
+	}
+	if !kinds[secretKind] || !kinds["Pod"] {
+		t.Fatalf("the render wrote omitted kinds %v, want both a Secret and a Pod", kinds)
+	}
+	for _, line := range []string{planOmittedSecretLine,
+		"Pod gt/" + k8sdaemon.HelperName + " is not planned and is applied by hand",
+		"Pod gt/" + k8sdaemon.TrackerBackupReaderName + " is not planned and is applied by hand"} {
+		if !strings.Contains(out.String(), line+"\n") {
+			t.Errorf("the plan printed %q, want the line %q", out.String(), line)
+		}
+	}
+}
+
+// planFilesIn reads the files of the plan in dir, in apply order, leaving out
+// plan.json and the files the plan must not list: a Secret and a Pod.
 func planFilesIn(t *testing.T, dir string) []planFile {
+	t.Helper()
+	var files []planFile
+	for _, f := range planWrittenFiles(t, dir) {
+		if !planOmittedKind(planFileKind(t, f)) {
+			files = append(files, f)
+		}
+	}
+	return files
+}
+
+// planWrittenFiles reads every file the render wrote in dir, in apply order, with
+// plan.json left out: the files a plan chooses from, a Secret and a Pod among them.
+func planWrittenFiles(t *testing.T, dir string) []planFile {
 	t.Helper()
 	entries, err := os.ReadDir(dir) // sorted by name, and the render numbers its files in apply order
 	if err != nil {
@@ -718,12 +832,12 @@ func TestClusterShapePlanIdWritesTheFullIdAndPrintsTheShortOne(t *testing.T) {
 		t.Fatalf("the plan printed %q, want the 12-hex short id %q as its last line", got, rec.ID[:12])
 	}
 	if len(rec.Files) != len(files) {
-		t.Fatalf("plan.json lists %d files, want the %d the plan rendered", len(rec.Files), len(files))
+		t.Fatalf("plan.json lists %d files, want the %d the plan holds", len(rec.Files), len(files))
 	}
 	static := planStaticDocs(t)
 	for i, f := range files {
 		sum := sha256.Sum256(f.Data)
-		want := planRecordFile{Name: f.Name, Phase: planWantPhase(static, f), SHA256: hex.EncodeToString(sum[:]), Revision: planWantRevision(t, f), ResourceVersion: planWantResourceVersion(t, f), DryRun: "configured (server dry run)"}
+		want := planRecordFile{Name: f.Name, Phase: planWantPhase(t, static, f), SHA256: hex.EncodeToString(sum[:]), Revision: planWantRevision(t, f), ResourceVersion: planWantResourceVersion(t, f), DryRun: "configured (server dry run)"}
 		if rec.Files[i] != want {
 			t.Errorf("plan.json file %d = %+v, want %+v", i, rec.Files[i], want)
 		}
@@ -1392,22 +1506,26 @@ func TestClusterShapePlanStaticDiffersKeepsPhaseP(t *testing.T) {
 				t.Fatalf("running the plan: %v", err)
 			}
 			rec, _ := readPlanRecord(t, dir)
-			files := planFilesIn(t, dir)
-			if len(rec.Files) != len(files) {
-				t.Fatalf("plan.json lists %d files, want the %d the plan rendered", len(rec.Files), len(files))
+			planned := planWantPlanned(t, planWrittenFiles(t, dir), tc.kind != secretKind)
+			if len(rec.Files) != len(planned) {
+				t.Fatalf("plan.json lists %d files, want the %d the plan holds", len(rec.Files), len(planned))
 			}
 			static, counts := planStaticDocs(t), map[string]int{}
-			for i, f := range files {
-				want := planWantPhase(static, f)
+			for i, f := range planned {
+				want := planWantPhase(t, static, f)
 				counts[want]++
 				if rec.Files[i].Name != f.Name || rec.Files[i].Phase != want {
 					t.Errorf("plan.json file %d = %s in phase %q, want %s in phase %q", i, rec.Files[i].Name, rec.Files[i].Phase, f.Name, want)
 				}
 			}
-			_, short := planID(files)
+			_, short := planID(planned)
 			got, resource := out.String(), strings.ToLower(tc.kind)+"/"+tc.object
-			if phases := fmt.Sprintf("Phases in apply order: P (static, %d files), then W (workloads, %d files)\n", counts[planPhaseStatic], counts[planPhaseWorkloads]); !strings.HasPrefix(got, phases) || !strings.HasSuffix(got, "\n"+short+"\n") || !strings.Contains(got, resource+": ") {
-				t.Fatalf("the plan printed %q, want both phases, the compare's line for the changed %s, then the short id %q", got, resource, short)
+			phases := fmt.Sprintf("Phases in apply order: W (workloads, %d files)\n", counts[planPhaseWorkloads])
+			if counts[planPhaseStatic] > 0 {
+				phases = fmt.Sprintf("Phases in apply order: P (static, %d files), then W (workloads, %d files)\n", counts[planPhaseStatic], counts[planPhaseWorkloads])
+			}
+			if !strings.HasPrefix(got, phases) || !strings.HasSuffix(got, "\n"+short+"\n") || !strings.Contains(got, resource+": ") {
+				t.Fatalf("the plan printed %q, want the phases line %q, the compare's line for the changed %s, then the short id %q", got, phases, resource, short)
 			}
 		})
 	}
@@ -1672,7 +1790,7 @@ func TestClusterShapePlanLiveResourceVersion(t *testing.T) {
 	rec, _ := readPlanRecord(t, dir)
 	files := planFilesIn(t, dir)
 	if len(rec.Files) != len(files) {
-		t.Fatalf("plan.json lists %d files, want the %d the plan rendered", len(rec.Files), len(files))
+		t.Fatalf("plan.json lists %d files, want the %d the plan holds", len(rec.Files), len(files))
 	}
 	recorded := 0
 	for i, f := range files {
@@ -1708,7 +1826,7 @@ func TestClusterShapePlanLiveRevisions(t *testing.T) {
 	rec, _ := readPlanRecord(t, dir)
 	files := planFilesIn(t, dir)
 	if len(rec.Files) != len(files) {
-		t.Fatalf("plan.json lists %d files, want the %d the plan rendered", len(rec.Files), len(files))
+		t.Fatalf("plan.json lists %d files, want the %d the plan holds", len(rec.Files), len(files))
 	}
 	var deployments []string
 	for i, f := range files {
@@ -1870,7 +1988,7 @@ func TestClusterShapePlanLiveAbsent(t *testing.T) {
 			rec, _ := readPlanRecord(t, dir)
 			files := planFilesIn(t, dir)
 			if len(rec.Files) != len(files) {
-				t.Fatalf("plan.json lists %d files, want the %d the plan rendered", len(rec.Files), len(files))
+				t.Fatalf("plan.json lists %d files, want the %d the plan holds", len(rec.Files), len(files))
 			}
 			absent := 0
 			for i, f := range files {
@@ -1970,8 +2088,11 @@ func TestClusterShapePlanLongText(t *testing.T) {
 	if !strings.Contains(long, "A dry run that fails for any file ends the plan non-zero, and no plan.json is written") {
 		t.Errorf("Long text = %q, want it to say a failed dry run writes no plan.json", long)
 	}
-	if !strings.Contains(long, "phase P file is listed only when a static object differs") {
-		t.Errorf("Long text = %q, want it to say a phase P file is listed only when a static object differs", long)
+	if !strings.Contains(long, "phase P file is listed only when a static object other than the static Secret differs") {
+		t.Errorf("Long text = %q, want it to say a phase P file is listed only when a static object other than the static Secret differs", long)
+	}
+	if !strings.Contains(long, "A rendered Secret or Pod is left out of plan.json, the id, the phase counts and the dry runs; the plan prints one line per omitted object saying it is not planned and is applied by hand") {
+		t.Errorf("Long text = %q, want it to say a rendered Secret or Pod is left out and printed as not planned", long)
 	}
 	if !strings.Contains(long, "Secret is compared on the fields its document declares and never on its data, which the cluster fills") {
 		t.Errorf("Long text = %q, want it to say a Secret is compared on the fields its document declares and never on its data, which the cluster fills", long)
@@ -2126,31 +2247,27 @@ func plantReviewedSecretField(t *testing.T, m *k8sdaemon.Manifests, field string
 }
 
 // TestClusterShapePlanRefuseSecretDocAcceptsReviewed: the reviewed static Secret
-// carries no data and declares the reviewed fields, so a plan holding it plans:
-// the guard accepts the reviewed document and plan.json lists it as a phase P
-// file.
+// carries no data and declares the reviewed fields, so the guard accepts it and
+// the plan runs; the plan leaves the Secret out of plan.json and prints it as not
+// planned and applied by hand.
 func TestClusterShapePlanRefuseSecretDocAcceptsReviewed(t *testing.T) {
 	t.Parallel()
-	dir := planOut(t)
-	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), planKubectl(t), &bytes.Buffer{}, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+	dir, out := planOut(t), &bytes.Buffer{}
+	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), planKubectl(t), out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
 		t.Fatalf("running the plan: %v", err)
 	}
 	rec, _ := readPlanRecord(t, dir)
-	found := false
 	for _, rf := range rec.Files {
 		body, err := os.ReadFile(filepath.Join(dir, rf.Name))
 		if err != nil {
 			t.Fatalf("reading the planned file %s: %v", rf.Name, err)
 		}
 		if strings.Contains(string(body), "name: sweep-runner-token") {
-			found = true
-			if rf.Phase != planPhaseStatic {
-				t.Errorf("the reviewed Secret is listed in phase %q, want phase %s", rf.Phase, planPhaseStatic)
-			}
+			t.Errorf("plan.json lists the reviewed Secret as %s, want it left out of the plan", rf.Name)
 		}
 	}
-	if !found {
-		t.Fatalf("plan.json lists no file holding the reviewed Secret sweep-runner-token, so the guard's acceptance was not exercised")
+	if !strings.Contains(out.String(), planOmittedSecretLine) {
+		t.Fatalf("the plan printed %q, want %q, so the guard's acceptance was exercised and the Secret named", out.String(), planOmittedSecretLine)
 	}
 }
 
