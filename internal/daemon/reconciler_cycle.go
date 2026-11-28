@@ -75,6 +75,30 @@ func reconcilerCycleFixes(duty string, townStateRootErr error) bool {
 	return found && db != ""
 }
 
+// reconcilerStartCycle starts a maintenance cycle for the due duties
+// reconcilerCycleWanted names, and reports whether it dispatched one. It holds
+// maintenanceGCRunning from the list through the dispatch: releasing it before
+// dispatchMaintenanceGC lets another starter take it and reports a cycle that
+// never ran (gt-5x01ng). A failed list releases it and starts nothing.
+func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
+	duties := d.reconcilerCycleWanted(now, obs)
+	if len(duties) == 0 {
+		return false
+	}
+	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
+		return false
+	}
+	databases, localDataDir, err := d.reconcilerCycleList()
+	if err != nil {
+		d.maintenanceGCRunning.Store(false)
+		d.logger.Printf("reconciler: no maintenance cycle: %v", err)
+		return false
+	}
+	d.dispatchMaintenanceGC(databases, time.Time{}, nil, localDataDir)
+	d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
+	return true
+}
+
 // reconcilerCycleList lists the databases a due-duty cycle runs over, through
 // backupDatabases for the one gcExternal answer it reads. localDataDir is the
 // negation of that answer. A list error is returned wrapped; an empty list is
