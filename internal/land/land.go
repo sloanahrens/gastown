@@ -72,6 +72,10 @@ type Repo interface {
 	PushRemoteBranchTip(remote, branch string) (string, error)
 	TreesIdentical(a, b string) (bool, error)
 	CommitMessages(base, head string) ([]git.CommitMessage, error)
+	// AddedFiles and BlobBytes are builtbinary.Reader's two methods, so a
+	// RangeCheck can read the bytes a range adds (BinaryCheck, gt-rmm4u2).
+	AddedFiles(base, head string) ([]git.AddedFile, error)
+	BlobBytes(blob string) ([]byte, error)
 	CommitLineStatsInRange(revRange string, limit int) ([]git.CommitLineStats, error)
 	// DiffNameOnly is the paths a change touches, and ShowFileAtRev reads one
 	// file at a revision. RiskPaths uses both to label a landing that touched
