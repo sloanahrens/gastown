@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jonboulle/clockwork"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // attentionTimingEpoch is where every case's fake clock starts, so a case's
@@ -104,4 +106,72 @@ func TestAttentionTimingNamesTheSlowest(t *testing.T) {
 			t.Errorf("escalation = %+v, %v; want nil, %v", items, err, wantErr)
 		}
 	})
+}
+
+// TestAttentionTimingTickLogsTheSlowest drives one tick on the fixture under a
+// budget context: the red-main, escalation and rejected-twice sources advance
+// its fake clock by 4s, 9s and 2s, and the past-budget row cancels the tick
+// from the rejected-twice run, since a real deadline that expires would need a
+// sleep. A tick whose context is done afterwards names the three slowest runs;
+// a tick inside its budget logs no such line (gt-y5g5rt).
+func TestAttentionTimingTickLogsTheSlowest(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		pastBudget bool
+		want       string // the one slowest line, or "" for none
+	}{
+		{
+			name:       "a tick past its deadline names the three slowest",
+			pastBudget: true,
+			want:       "attention: slowest collectors: escalation 9s, red-main 4s, rejected-twice 2s",
+		},
+		{
+			name: "a tick inside its budget logs nothing",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, attentionTimingEpoch)
+			clk := f.d.clk().(*clockwork.FakeClock)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+			defer cancel()
+			f.src.redMain = func(context.Context, string) ([]*beads.Issue, error) {
+				clk.Advance(4 * time.Second)
+				return nil, nil
+			}
+			f.src.escalations = func(context.Context) ([]*beads.Issue, error) {
+				clk.Advance(9 * time.Second)
+				return nil, nil
+			}
+			f.src.rework = func(context.Context, string) ([]*beads.Issue, error) {
+				clk.Advance(2 * time.Second)
+				if tt.pastBudget {
+					cancel()
+				}
+				return nil, nil
+			}
+
+			f.d.attentionTick(ctx, f.src, attention.State{}, attention.Acks{}, attentionTimingEpoch)
+
+			var got []string
+			for _, line := range strings.Split(f.logs.String(), "\n") {
+				if strings.HasPrefix(line, "attention: slowest collectors:") {
+					got = append(got, line)
+				}
+			}
+			if tt.want == "" {
+				if len(got) != 0 {
+					t.Errorf("slowest lines = %q, want none on a tick inside its budget", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0] != tt.want {
+				t.Errorf("slowest lines = %q, want one line %q", got, tt.want)
+			}
+		})
+	}
 }
