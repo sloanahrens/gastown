@@ -203,6 +203,33 @@ func splitLiveVersionKey(key string) (kind, namespace, name string, err error) {
 	return kind, namespace, name, nil
 }
 
+// readLiveVersion reads key's live resourceVersion — one namespaced get through
+// kubeconfig — and returns metadata.resourceVersion. A key the split refuses
+// sends no get; a read that fails or exits non-zero (naming the key and the
+// kubeconfig), an object the cluster does not hold and an answer with no
+// resourceVersion are each an error naming the key, with an empty version.
+// Nothing calls it yet.
+func readLiveVersion(ctx context.Context, kube update.RunFunc, kubeconfig, key string) (string, error) {
+	kind, namespace, name, err := splitLiveVersionKey(key)
+	if err != nil {
+		return "", err
+	}
+	runner := clusterDriftDeps{kubectl: applyKubeconfigRunner(kube, kubeconfig)}
+	object, absent, err := readLiveObject(ctx, runner, kind+"/"+name, namespace, false)
+	if err != nil {
+		return "", fmt.Errorf("gt town deployer steps: cannot read the live %s through the kubeconfig %s: %w", key, kubeconfig, err)
+	}
+	if absent {
+		return "", fmt.Errorf("gt town deployer steps: the cluster holds no %s, so its live version was not read", key)
+	}
+	metadata, _ := object["metadata"].(map[string]any)
+	version, _ := metadata["resourceVersion"].(string)
+	if version == "" {
+		return "", fmt.Errorf("gt town deployer steps: the live %s has no resourceVersion, so its version was not read", key)
+	}
+	return version, nil
+}
+
 // recordOwner is the uid of the account that writes the approval records and
 // the gid of the group they must be in, each looked up by name. A lookup that
 // fails and an id that is not a non-negative whole number are errors naming the

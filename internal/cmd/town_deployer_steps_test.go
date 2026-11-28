@@ -244,6 +244,84 @@ func TestTownDeployerStepsLiveKey(t *testing.T) {
 	}
 }
 
+// TestTownDeployerStepsLiveObject: readLiveVersion sends one namespaced get
+// through the given kubeconfig and returns the object's resourceVersion; a key
+// the split refuses sends nothing, and a failed read, a non-zero exit, an
+// object the cluster does not hold and an answer with no resourceVersion are
+// each an error naming the key, with an empty version (gt-prjalg).
+func TestTownDeployerStepsLiveObject(t *testing.T) {
+	t.Parallel()
+	const kubeconfig, key = "/d/apply.kubeconfig", "deployment/gt-system/gt-daemon"
+
+	t.Run("one get through the given kubeconfig returns the resourceVersion", func(t *testing.T) {
+		t.Parallel()
+		var calls int
+		kube := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+			calls++
+			want := []string{"--kubeconfig", kubeconfig, "get", "deployment/gt-daemon", "-n", "gt-system", "--ignore-not-found", "-o", "json"}
+			if name != "kubectl" || !slices.Equal(args, want) {
+				return "", 1, errors.New("an unexpected kubectl call")
+			}
+			return `{"metadata":{"resourceVersion":"7"}}`, 0, nil
+		}
+
+		version, err := readLiveVersion(context.Background(), kube, kubeconfig, key)
+
+		if err != nil || version != "7" {
+			t.Fatalf("readLiveVersion = %q, %v; want the object's resourceVersion 7", version, err)
+		}
+		if calls != 1 {
+			t.Errorf("the cluster was read %d times, want one get", calls)
+		}
+	})
+
+	t.Run("a bad key sends nothing, and every failed read is an error naming the key", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name    string
+			key     string
+			answer  string
+			exit    int
+			err     error
+			want    []string
+			wantGet bool
+		}{
+			{"a key that is not kind/namespace/name", "gt-daemon", "", 0, nil, []string{"gt-daemon", "not <kind>/<namespace>/<name>"}, false},
+			{"the read fails", key, "", 0, errors.New("kubectl is not there"), []string{key, kubeconfig, "kubectl is not there"}, true},
+			{"kubectl exits non-zero", key, "", 1, nil, []string{key, kubeconfig, "exited 1"}, true},
+			{"the cluster holds no object", key, "", 0, nil, []string{key, "holds no"}, true},
+			{"the object has no resourceVersion", key, `{"metadata":{"name":"gt-daemon"}}`, 0, nil, []string{key, "no resourceVersion"}, true},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				var calls int
+				kube := func(context.Context, string, []string, string, ...string) (string, int, error) {
+					calls++
+					return tt.answer, tt.exit, tt.err
+				}
+
+				version, err := readLiveVersion(context.Background(), kube, kubeconfig, tt.key)
+
+				if err == nil {
+					t.Fatalf("readLiveVersion = %q, nil; want an error", version)
+				}
+				if version != "" {
+					t.Errorf("readLiveVersion returned %q beside its error, want an empty version", version)
+				}
+				for _, want := range tt.want {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("readLiveVersion = %v, want it to name %q", err, want)
+					}
+				}
+				if got := calls > 0; got != tt.wantGet {
+					t.Errorf("the cluster was read %v, want %v", got, tt.wantGet)
+				}
+			})
+		}
+	})
+}
+
 // TestTownDeployerStepsRecordOwner: recordOwner asks for the gt-forge account
 // and the gt-deployer group by name and returns both ids; an account or group
 // that is not known, a lookup that fails and an id that is not a non-negative
