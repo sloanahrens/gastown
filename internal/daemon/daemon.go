@@ -2661,9 +2661,15 @@ func (d *Daemon) Run() (err error) {
 		d.logger.Printf("Scheduled maintenance ticker started (check interval %v, window %s)", interval, window)
 	}
 
-	// reconcilerChan is the reconciler patrol's tick channel. It stays nil when
-	// no ticker feeds it, and a case on a nil channel never fires (gt-ymvyot).
-	var reconcilerChan <-chan time.Time
+	// Start the reconciler ticker unless the patrol is off:
+	// startReconcilerTicker returns nils when it is, and a case on a nil channel
+	// never fires. When it starts one it also runs a pass before returning, so
+	// a restarted daemon judges the town's duties at once (gt-ymvyot,
+	// gt-ykyuuc, gt-cqm51k).
+	reconcilerChan, stopReconciler := d.startReconcilerTicker()
+	if stopReconciler != nil {
+		defer stopReconciler()
+	}
 
 	// Start the disk_maintenance ticker if configured. It plans the town's
 	// registry in its own quiet window, once a day, and any target with a
