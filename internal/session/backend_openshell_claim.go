@@ -76,6 +76,51 @@ func writeSandboxClaim(townRoot, session, gateway string) (*sandboxClaim, error)
 	return claim, nil
 }
 
+// takeDeadClaim takes the claim a spawn left behind, when the lock its creator
+// held is free. It reports true with the claim, its lock held, only when the
+// claim file exists, its lock can be taken, and the claim names this session
+// and gateway. A missing claim, a held lock, and a claim naming another session
+// or gateway report false with a nil error and nothing held. A bad name, a
+// claim that cannot be read or decoded, and a lock error are errors with
+// nothing held. The caller releases a taken claim with Unlock or Remove; this
+// never deletes a file (gt-cqa7p9).
+func takeDeadClaim(townRoot, session, gateway string) (*sandboxClaim, bool, error) {
+	if !validSessionName(session) {
+		return nil, false, fmt.Errorf("bad session name %q", session)
+	}
+	path := sandboxClaimPath(townRoot, session)
+	// A missing claim file is the answer "nothing to take"; any other stat
+	// failure is returned (gt-cqa7p9).
+	_, statErr := os.Stat(path)
+	if errors.Is(statErr, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if statErr != nil {
+		return nil, false, fmt.Errorf("reading the sandbox claim %s: %w", path, statErr)
+	}
+	lockPath := sandboxClaimLockPath(townRoot, session)
+	lock := flock.New(lockPath)
+	ok, err := lock.TryLock()
+	if err != nil {
+		return nil, false, fmt.Errorf("locking the sandbox claim %s: %w", lockPath, err)
+	}
+	if !ok {
+		return nil, false, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false, errors.Join(fmt.Errorf("reading the sandbox claim %s: %w", path, err), lock.Unlock())
+	}
+	var claim sandboxClaimFile
+	if err := json.Unmarshal(data, &claim); err != nil {
+		return nil, false, errors.Join(fmt.Errorf("decoding the sandbox claim %s: %w", path, err), lock.Unlock())
+	}
+	if claim.Session != session || claim.Gateway != gateway {
+		return nil, false, lock.Unlock()
+	}
+	return &sandboxClaim{path: path, lock: lock}, true, nil
+}
+
 // Unlock releases the claim's lock and leaves its file in place.
 func (c *sandboxClaim) Unlock() error { return c.lock.Unlock() }
 
