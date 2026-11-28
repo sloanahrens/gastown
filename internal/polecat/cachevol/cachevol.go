@@ -406,7 +406,7 @@ var buildActionPathRE = regexp.MustCompile(`^` + regexp.QuoteMeta(SeedBuildCache
 // action's output: gocache/<two hex digits>/<64 hex digits>-a.
 func isBuildActionFile(p string) bool { return buildActionPathRE.MatchString(p) }
 
-// BuildActionOutput returns the claim-relative path of the -d file the build-cache action file at p
+// buildActionOutput returns the claim-relative path of the -d file the build-cache action file at p
 // names in header, and false for a p that is not an action file or bytes Go itself would read as a
 // cache miss.
 func buildActionOutput(p string, header []byte) (string, bool) {
