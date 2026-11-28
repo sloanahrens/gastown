@@ -152,14 +152,6 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		}
 	})
 
-	t.Run("the steps of later beads refuse until they are wired", func(t *testing.T) {
-		t.Parallel()
-		s := &realSteps{}
-		if _, err := s.ReadRecord(context.Background(), "0123456789ab"); err == nil || !strings.Contains(err.Error(), "approval record") {
-			t.Errorf("ReadRecord = %v, want a refusal naming the approval record", err)
-		}
-	})
-
 	t.Run("WriteProposal writes the proposal under the proposals directory", func(t *testing.T) {
 		t.Parallel()
 		proposals := t.TempDir()
@@ -557,6 +549,75 @@ func TestTownDeployerStepsReadApproval(t *testing.T) {
 			t.Errorf("readApproval returned %+v beside its error, want no record", rec)
 		}
 	})
+}
+
+// TestTownDeployerStepsReadRecord: ReadRecord reads the broker's record only
+// for the owner the lookups give: it returns the record for the gt-forge uid
+// and gt-deployer gid, refuses a looked-up uid or gid that is not the tree's,
+// and returns a failed lookup's error before any record is read (gt-bo8415).
+func TestTownDeployerStepsReadRecord(t *testing.T) {
+	t.Parallel()
+	want, err := clusterapproval.ParseRecord([]byte(stepsRecordJSON()))
+	if err != nil {
+		t.Fatalf("the fixture record does not parse: %v", err)
+	}
+
+	t.Run("the record is returned for the looked-up owner", func(t *testing.T) {
+		t.Parallel()
+		lookupUser, lookupGroup := stepsLookups(os.Getuid(), os.Getgid())
+
+		rec, err := (&realSteps{approvals: writeStepsApprovals(t), lookupUser: lookupUser, lookupGroup: lookupGroup}).ReadRecord(context.Background(), stepsProposalID)
+
+		if err != nil || rec != want {
+			t.Errorf("ReadRecord = %+v, %v; want the broker's record %+v", rec, err, want)
+		}
+	})
+
+	t.Run("a record is read only for the looked-up owner", func(t *testing.T) {
+		t.Parallel()
+		approvals := writeStepsApprovals(t)
+		// A path the record reader cannot open stands in for the approvals
+		// directory: an error naming it would prove the read was reached.
+		unreadable := filepath.Join(stepsTempDir(t), "approvals")
+		if err := os.WriteFile(unreadable, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		lookupUserOK, lookupGroupOK := stepsLookups(os.Getuid(), os.Getgid())
+		lookupUserOther, lookupGroupOther := stepsLookups(os.Getuid()+1, os.Getgid()+1)
+		for _, tc := range []struct {
+			name        string
+			approvals   string
+			lookupUser  func(string) (*user.User, error)
+			lookupGroup func(string) (*user.Group, error)
+			want        []string
+		}{
+			{"a uid that is not the tree's", approvals, lookupUserOther, lookupGroupOK, []string{"owned by uid", strconv.Itoa(os.Getuid() + 1)}},
+			{"a gid that is not the tree's", approvals, lookupUserOK, lookupGroupOther, []string{"in group", strconv.Itoa(os.Getgid() + 1)}},
+			{"the account lookup fails", unreadable, func(string) (*user.User, error) { return nil, user.UnknownUserError(recordOwnerAccount) }, lookupGroupOK, []string{recordOwnerAccount}},
+			{"the group lookup fails", unreadable, lookupUserOK, func(string) (*user.Group, error) { return nil, user.UnknownGroupError(recordOwnerGroup) }, []string{recordOwnerGroup}},
+		} {
+			rec, err := (&realSteps{approvals: tc.approvals, lookupUser: tc.lookupUser, lookupGroup: tc.lookupGroup}).ReadRecord(context.Background(), stepsProposalID)
+
+			if err == nil || rec != (clusterapproval.Record{}) {
+				t.Fatalf("%s: ReadRecord = %+v, %v; want a refusal with no record", tc.name, rec, err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s: ReadRecord = %v, want it to name %q", tc.name, err, want)
+				}
+			}
+			if tc.approvals == unreadable && strings.Contains(err.Error(), unreadable) {
+				t.Errorf("%s: ReadRecord = %v, want no record read, but the error names the approvals path", tc.name, err)
+			}
+		}
+	})
+}
+
+// stepsLookups fakes the record-owner lookups: the account and the group
+// resolve to uid and gid whatever name is asked for.
+func stepsLookups(uid, gid int) (func(string) (*user.User, error), func(string) (*user.Group, error)) {
+	return func(string) (*user.User, error) { return &user.User{Uid: strconv.Itoa(uid)}, nil },
+		func(string) (*user.Group, error) { return &user.Group{Gid: strconv.Itoa(gid)}, nil }
 }
 
 // TestTownDeployerStepsProposalID: WriteProposal writes a proposal only under an
