@@ -69,15 +69,22 @@ func TestFollowupTitle(t *testing.T) {
 func TestBundleSpec(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 23, 30, 0, 0, time.UTC)
+	// utcDay is 23:30 on the 21st at UTC-6, so its UTC day is the 22nd: a title or
+	// label formatted without UTC names the 21st instead (gt-4tze6m).
+	utcDay := time.Date(2026, 11, 21, 23, 30, 0, 0, time.FixedZone("UTC-6", -6*3600))
 	fs := []Finding{minorAt("internal/land/note.go", 230, "swap the nil check"),
 		minorAt("internal/land/hook.go", 0, "document the hook")}
 	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
-	for _, tc := range []struct{ pkg, title string }{
-		{"internal/land", "Follow-ups in internal/land for 2026-11-21"},
-		{"", "Follow-ups in the repository root for 2026-11-21"},
+	for _, tc := range []struct {
+		pkg, title, dayLabel string
+		day                  time.Time
+	}{
+		{"internal/land", "Follow-ups in internal/land for 2026-11-21", "2026-11-21", day},
+		{"", "Follow-ups in the repository root for 2026-11-21", "2026-11-21", day},
+		{"internal/land", "Follow-ups in internal/land for 2026-11-22", "2026-11-22", utcDay},
 	} {
 		g := bundleGroupAt(tc.pkg, fs...)
-		spec := bundleSpec(w, res, day, g)
+		spec := bundleSpec(w, res, tc.day, g)
 		if spec.Title != tc.title {
 			t.Errorf("title = %q, want %q", spec.Title, tc.title)
 		}
@@ -92,9 +99,12 @@ func TestBundleSpec(t *testing.T) {
 		}
 		want := append([]string{FollowUpLabel}, Fingerprint("internal/land/note.go", "swap the nil check"),
 			Fingerprint("internal/land/hook.go", "document the hook"))
-		want = append(want, BundleLabels(day, tc.pkg)...)
+		want = append(want, BundleLabels(tc.day, tc.pkg)...)
 		if !slices.Equal(spec.Labels, want) {
 			t.Errorf("labels = %v, want %v", spec.Labels, want)
+		}
+		if want := FollowUpDayLabelPrefix + tc.dayLabel; !slices.Contains(spec.Labels, want) {
+			t.Errorf("labels = %v, want %q", spec.Labels, want)
 		}
 		if spec.Priority != followUpPriority {
 			t.Errorf("priority = %d, want %d", spec.Priority, followUpPriority)
