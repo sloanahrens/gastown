@@ -66,7 +66,10 @@ type fakePairAPI struct {
 	// refsQueries records the prefix of each refs listing, so a test can count
 	// the listing's calls and see which namespace it asked for.
 	refsQueries []string
-	compares    map[string]int
+	// repoReads counts the repository reads the 404 check makes, so a test can
+	// see that a listing which answers is believed without one.
+	repoReads int
+	compares  map[string]int
 	// compareCalls counts the comparisons made, so a test can assert the check
 	// judged a commit without asking Forgejo.
 	compareCalls int
@@ -111,6 +114,7 @@ func (f *fakePairAPI) ListRefs(_ context.Context, _, _, prefix string) ([]forgej
 // Repository answers the repository read a 404 from the refs listing is
 // checked with. repoErr is that read's failure.
 func (f *fakePairAPI) Repository(_ context.Context, owner, repo string) (*forgejo.Repository, error) {
+	f.repoReads++
 	if f.repoErr != nil {
 		return nil, f.repoErr
 	}
@@ -1111,6 +1115,34 @@ func TestPairReadyA404ReadsAsNoGreenRefs(t *testing.T) {
 		assert.Equal(t, "deploy-pair-ready:gastown:"+pairGreen12, items[0].Key)
 		assert.Equal(t, "deploy-pair-unreadable:rig:gastown", items[1].Key)
 		assert.Contains(t, items[1].Summary, "403")
+	})
+}
+
+// TestPairReadyReadsTheRepositoryOnlyAfterA404: a 404 from the refs listing is
+// the only thing a repository read disambiguates. A listing that answers is
+// judged with no repository read, so a repository read that would fail cannot
+// fail that pass; a 404 costs one read, not one per pass (gt-zuovzb).
+func TestPairReadyReadsTheRepositoryOnlyAfterA404(t *testing.T) {
+	t.Parallel()
+	t.Run("a good listing reads no repository and judges the greens", func(t *testing.T) {
+		t.Parallel()
+		fx := newPairFixture(t)
+		fx.api.repoErr = errors.New("the repository is not readable")
+
+		fx.run(pairT0)
+
+		assert.Equal(t, 0, fx.api.repoReads, "a green listing that answered still read the repository")
+		require.Len(t, fx.check.observed(), 1, "a repository read failed a pass whose green listing answered")
+		assert.Equal(t, "deploy-pair-ready:gastown:"+pairGreen12, fx.check.observed()[0].Key)
+	})
+	t.Run("a 404 from the listing reads the repository once", func(t *testing.T) {
+		t.Parallel()
+		fx := newPairFixture(t)
+		fx.api.branchErr = &forgejo.APIError{Method: http.MethodGet, Path: "/repos/town/gastown/git/refs/heads/green/", StatusCode: http.StatusNotFound, Body: "refused"}
+
+		fx.run(pairT0)
+
+		assert.Equal(t, 1, fx.api.repoReads, "a 404 from the listing was not checked with exactly one repository read")
 	})
 }
 
