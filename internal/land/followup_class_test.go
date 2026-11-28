@@ -1,7 +1,6 @@
 package land
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -75,21 +74,49 @@ func findingTitles(findings []Finding) []string {
 	return titles
 }
 
+// TestFollowupNoteComment: the note names the first followupNoteLineLimit
+// findings and counts the rest, so exactly that many findings carry no overflow
+// line and one more carries "and 1 more", the count a rest > 1 bound would drop
+// (gt-g3b9a5).
 func TestFollowupNoteComment(t *testing.T) {
 	t.Parallel()
-	noted := make([]Finding, 25)
-	for i := range noted {
-		noted[i] = Finding{Title: fmt.Sprintf("issue %d", i+1), Path: "a.go", Line: i + 1, Class: FindingClassComment}
+	const header = "minor notes om raised on gt-abc (approved at 0.82, landed 01234567), filed as no bead:"
+	cases := []struct {
+		name      string
+		noted     []Finding
+		wantLines int    // finding lines the note names
+		overflow  string // the "and N more" line, "" when there is none
+	}{
+		{"exactly the line limit", numberedFindings(followupNoteLineLimit), followupNoteLineLimit, ""},
+		{"one past the line limit", numberedFindings(followupNoteLineLimit + 1), followupNoteLineLimit, "and 1 more"},
+		{"five past the line limit", numberedFindings(followupNoteLineLimit + 5), followupNoteLineLimit, "and 5 more"},
 	}
-	got := followupNoteComment(Work{BeadID: "gt-abc"}, Result{
-		LandedCommit: "0123456789abcdef",
-		Verdict:      Verdict{Score: 0.82},
-	}, noted)
-	header := "minor notes om raised on gt-abc (approved at 0.82, landed 01234567), filed as no bead:"
-	if !strings.HasPrefix(got, header+"\n") || !strings.HasSuffix(got, "\nand 5 more") {
-		t.Errorf("note = %q, want it to open with %q and end with \"and 5 more\"", got, header)
-	}
-	if n := strings.Count(got, "\n- "); n != 20 || !strings.Contains(got, "\n- issue 20 (a.go:20, comment)") || strings.Contains(got, "issue 21") {
-		t.Errorf("note names %d findings, want exactly issues 1-20:\n%s", n, got)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := followupNoteComment(Work{BeadID: "gt-abc"}, Result{
+				LandedCommit: "0123456789abcdef",
+				Verdict:      Verdict{Score: 0.82},
+			}, c.noted)
+			if !strings.HasPrefix(got, header+"\n") {
+				t.Fatalf("note = %q, want it to open with %q", got, header)
+			}
+			if n := strings.Count(got, "\n- "); n != c.wantLines {
+				t.Errorf("note names %d findings, want %d:\n%s", n, c.wantLines, got)
+			}
+			if !strings.Contains(got, "\n- finding 20 (internal/land/note.go:20, behaviour)") {
+				t.Errorf("note does not name finding 20:\n%s", got)
+			}
+			if strings.Contains(got, "finding 21") {
+				t.Errorf("note names a finding past the line limit:\n%s", got)
+			}
+			if c.overflow == "" {
+				if strings.Contains(got, "\nand ") {
+					t.Errorf("note counts an overflow when every finding fits:\n%s", got)
+				}
+			} else if !strings.HasSuffix(got, "\n"+c.overflow) {
+				t.Errorf("note = %q, want it to end with %q", got, c.overflow)
+			}
+		})
 	}
 }
