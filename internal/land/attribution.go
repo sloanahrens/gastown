@@ -14,9 +14,13 @@ import (
 // verdict on the work.
 type RangeCheck func(g CommitReader, base, head string) (*Rejection, error)
 
-// CommitReader is the part of *git.Git a RangeCheck reads.
+// CommitReader is the part of *git.Git a RangeCheck reads. AddedFiles and
+// BlobBytes are builtbinary.Reader's two methods, which BinaryCheck needs to
+// read the bytes a range adds (gt-rmm4u2).
 type CommitReader interface {
 	CommitMessages(base, head string) ([]git.CommitMessage, error)
+	AddedFiles(base, head string) ([]git.AddedFile, error)
+	BlobBytes(blob string) ([]byte, error)
 }
 
 // Attribution is refused only in its real forms: a Co-Authored-By or
