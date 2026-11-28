@@ -1,6 +1,10 @@
 package patrolscan
 
-import "github.com/steveyegge/gastown/internal/liveness"
+import (
+	"sort"
+
+	"github.com/steveyegge/gastown/internal/liveness"
+)
 
 // TickCut checks one seat for a cut model stream between patrol passes. It
 // calls reviveCut on a zero liveness.Result, so a host that dates the cut
@@ -20,6 +24,22 @@ func (s *Scanner) TickCut(rig, name string) Report {
 		r.Findings = append(r.Findings, f)
 	}
 	return r
+}
+
+// TickCuts checks every seat of one rig for a cut model stream in name order
+// and merges the reports; a failed list is one error and no seat read
+// (gt-65ux6d).
+func (s *Scanner) TickCuts(rig string) Report {
+	names, err := s.env.Polecats(rig)
+	if err != nil {
+		return Report{Rig: rig, Errors: []string{"listing polecats: " + err.Error()}}
+	}
+	sort.Strings(names)
+	reports := make([]Report, 0, len(names))
+	for _, name := range names {
+		reports = append(reports, s.TickCut(rig, name))
+	}
+	return mergeCutReports(rig, reports)
 }
 
 // mergeCutReports joins one-seat reports for one rig: Checked is summed and
