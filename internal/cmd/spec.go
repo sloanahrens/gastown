@@ -4913,6 +4913,9 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 		RevertInFlight: specRevertInFlight(townRoot, reads, reverts, func(name string) beads.Client {
 			return beads.NewPinned(beads.ResolveBeadsDir(filepath.Join(townRoot, name)))
 		}),
+		LandingHold: specLandingHold(townRoot, reads, func(rigPath string) dispatchMRLister {
+			return beads.NewPinned(beads.ResolveBeadsDir(rigPath))
+		}),
 		// The same seat picture `gt daemon dispatch-check` nudges from:
 		// live sessions, in-flight claims, and seats mid-landing. Two
 		// pictures of one pool is how the dispatcher ends up slinging into
@@ -5348,6 +5351,25 @@ func specRevertInFlight(townRoot string, reads *specTickReads, reverts *specReve
 		return rigRevertInFlight(townRoot, rig, func(beadID string) bool {
 			return revertBeadOpen(rig, beadID, reads, reverts, storeFor)
 		})
+	}
+}
+
+// specLandingHold is the tick's LandingHold hook: the reason a rig's landing
+// queue holds its candidates (gt-2jr9t0), read through the guard's ceiling so
+// the tick and gt sling ask one question (gt-p0fst1). The lister is built from
+// listerFor so a test answers the queue without a rig's beads database, and
+// the read is counted on the tick's ledger. The count sits where the lister is
+// built, which ceiling reaches only for a rig with a limit set: a rig with no
+// limit makes no queue read and counts none (gt-3oiyx8).
+func specLandingHold(townRoot string, reads *specTickReads, listerFor func(rigPath string) dispatchMRLister) func(rig string) (string, error) {
+	guard := slingBackpressure{
+		lister: func(rigPath string) dispatchMRLister {
+			reads.call()
+			return listerFor(rigPath)
+		},
+	}
+	return func(rig string) (string, error) {
+		return guard.landingHold(townRoot, rig)
 	}
 }
 
