@@ -1102,3 +1102,49 @@ func TestOverrunPassBudgetResumes(t *testing.T) {
 		t.Errorf("the pass after one that reached every seat read seats %s, want %s", got, want)
 	}
 }
+
+// TestOverrunPassBudgetResumesWithoutTheCursorSeat: the cursor bead can leave the seat list
+// between passes (the seat submitted, was parked, or its bead closed). The pass then starts
+// its reads at the first seat and replaces the stale cursor with the seat it left unread, so
+// the pass after it starts there, not at the cursor that is now back in the list (gt-cvqypo).
+// The reads run one at a time (readPoolSize 1) because each advances the shared fake clock.
+func TestOverrunPassBudgetResumesWithoutTheCursorSeat(t *testing.T) {
+	t.Parallel()
+	seats := make([]overrunSeat, 20)
+	for i := range seats {
+		seats[i] = overrunSeat{Rig: "gastown", Polecat: fmt.Sprintf("c%02d", i), Bead: fmt.Sprintf("gt-curs%02d", i)}
+	}
+	d, _ := newOverrunDaemon(t, false)
+	f := newOverrunFake(5*time.Minute, seats...)
+	var order []string
+	step := 6 * time.Second
+	f.escalationAnsweredAt = func(seat overrunSeat) (time.Time, error) {
+		order = append(order, seat.Bead[len("gt-curs"):])
+		f.now = f.now.Add(step)
+		return time.Time{}, nil
+	}
+	f.gateRunning = func(overrunSeat) (bool, error) { f.now = f.now.Add(step); return false, nil }
+	s := f.seams()
+	s.readPoolSize = 1
+	pass := func() string {
+		order = nil
+		runPoolBounded(t, "the pass", 1, 1, func(int) { d.runOverrunGuard(s) })
+		return strings.Join(order, ",")
+	}
+	// The budget cuts the first pass after 5 seats, leaving the cursor on seat 05.
+	if got, want := pass(), "00,01,02,03,04"; got != want {
+		t.Fatalf("the first pass read seats %s, want %s", got, want)
+	}
+	// Seat 05's bead is gone. The pass starts at the first seat (index seats[-1] would
+	// panic) and its own cursor names seat 06, the seat it did not reach.
+	without05 := append(append([]overrunSeat{}, seats[:5]...), seats[6:]...)
+	f.seats = without05
+	if got, want := pass(), "00,01,02,03,04"; got != want {
+		t.Errorf("the pass without its cursor seat read seats %s, want %s", got, want)
+	}
+	// With seat 05 back, the next pass starts at seat 06, not at the stale cursor seat 05.
+	f.seats = seats
+	if got, want := pass(), "06,07,08,09,10"; got != want {
+		t.Errorf("the pass after the missing cursor seat read seats %s, want %s", got, want)
+	}
+}
