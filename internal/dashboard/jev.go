@@ -269,8 +269,11 @@ var jevPatrolBatteries = map[string]bool{"finding": true, "notes": true, "target
 // jevUsedBy names what reads a question's answer, keyed battery.question. A
 // question not named here is read by none.
 var jevUsedBy = map[string]string{
-	"attention.needs_human": "gt attention and dashboard queue order",
-	"landing.risk":          "risk-path order",
+	"attention.needs_human":        "gt attention and dashboard queue order",
+	"landing.risk":                 "risk-path order",
+	"dispatch.fits_twenty_minutes": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)",
+	"submission.claims_verified":   "the gt done claims flag (internal/done/claims_battery.go)",
+	"dispatch.size":                "the metrics landings table's jev_size column (internal/metrics/tables.go)",
 }
 
 // jevReusedAfter is how much older than the cache's scored_at a battery's

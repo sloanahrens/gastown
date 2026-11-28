@@ -1490,6 +1490,45 @@ func TestJevScorecardServesTheCountUnderItsOldNameToo(t *testing.T) {
 	}
 }
 
+// The panel names a consumer for each question code reads, whatever verdict the
+// scorecard scores it at, and reads "none" for a question no entry names. Each
+// phrase checked here names the file that reads the answer, so a reader can
+// find it; the polecat reads that file before writing the phrase.
+func TestJevUsedByNamesConsumers(t *testing.T) {
+	t.Parallel()
+
+	named := []struct{ battery, id string }{
+		{"dispatch", "fits_twenty_minutes"},
+		{"submission", "claims_verified"},
+		{"dispatch", "size"},
+	}
+	for _, n := range named {
+		key := n.battery + "." + n.id
+		want, ok := jevUsedBy[key]
+		if !ok {
+			t.Fatalf("%s has no reader in jevUsedBy", key)
+		}
+		for _, verdict := range []string{"earning", "not-yet", "no-signal"} {
+			got := jevEarningOf(n.battery, JevQuestion{ID: n.id, Verdict: verdict})
+			if got.UsedBy != want || got.UsedBy == "none" {
+				t.Errorf("%s at verdict %q reads used by %q, want %q", key, verdict, got.UsedBy, want)
+			}
+		}
+	}
+
+	if got := jevEarningOf("dispatch", JevQuestion{ID: "lands_first_try", Verdict: "earning"}).UsedBy; got != "none" {
+		t.Errorf("a question no entry names reads used by %q, want none", got)
+	}
+
+	file := regexp.MustCompile(`internal/[A-Za-z0-9_/]+\.go`)
+	for _, n := range named {
+		key := n.battery + "." + n.id
+		if phrase := jevUsedBy[key]; !file.MatchString(phrase) {
+			t.Errorf("%s names no source file: %q", key, phrase)
+		}
+	}
+}
+
 // The scorecard panel picks up a new score within a minute of its cache being
 // written, so the default poll is a minute.
 func TestJevScorecardEveryDefaultsToAMinute(t *testing.T) {
