@@ -908,6 +908,8 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindBdGatewayRefusals, collect: s.collectGatewayRefusals},
 		// A town formula that differs from the binary's (gt-u661sv).
 		{kind: attention.KindFormulasStale, collect: s.collectFormulasStale},
+		// The maintenance outcome the pre-roll step last kept (gt-b3dag7).
+		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
 	}, s.questionCollectors()...)
 }
 
@@ -944,6 +946,24 @@ func (s *attentionSources) collectGateRunLog(context.Context) ([]attention.Item,
 		Severity: attention.SeverityMedium,
 		Summary:  "the gate-run log could not be appended: " + msg,
 	}}, nil
+}
+
+// collectUpdateMaintenance raises the item for the maintenance outcome the
+// pre-roll step last kept, and nothing before it ran or when the outcome is
+// done. A sources value without a daemon raises nothing (gt-b3dag7).
+func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attention.Item, error) {
+	if s.d == nil {
+		return nil, nil
+	}
+	out, kept := s.d.lastRollMaintenance()
+	if !kept {
+		return nil, nil
+	}
+	item, ok := attention.UpdateMaintenanceItem(out.Outcome)
+	if !ok {
+		return nil, nil
+	}
+	return []attention.Item{item}, nil
 }
 
 // gatewayRefusalsGrowthBar is the growth in refused calls over the hour the
