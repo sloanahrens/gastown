@@ -996,9 +996,27 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	// existed must not say it is absent or stale.
 	routing.forget(spec.Session)
 
+	// The claim holds the seat name from the create until the record is written
+	// (gt-5j8bcy). A claim refused before its lock was taken may be another
+	// writer's, so only this spawn's sandbox goes; a claim whose write failed
+	// under the lock still holds it, and keeps it through the rollback's revoke.
+	claim, err := writeSandboxClaim(b.townRoot, spec.Session, b.profile.Gateway)
+	if err != nil {
+		cause := fmt.Errorf("sandbox %s: %w", spec.Session, err)
+		if errors.Is(err, errClaimNotTaken) {
+			return nil, b.refuseUnclaimed(spec, cause, spec.Trace)
+		}
+		return nil, b.rollback(spec, cause, spec.Trace, claim)
+	}
+
 	workDir := path.Join(sandboxTownRoot, rel)
 	if err := b.populate(ctx, spec, workDir, redirectTarget(rel), workspaceID, staged); err != nil {
-		return nil, b.rollback(spec, err, spec.Trace, nil)
+		return nil, b.rollback(spec, err, spec.Trace, claim)
+	}
+	// populate writes the record last, so the claim goes once it stands. A
+	// removal that fails is a warning: the sandbox and its record are in place.
+	if err := claim.Remove(); err != nil {
+		b.warn("sandbox %s: removing its claim after the record was written: %v", spec.Session, err)
 	}
 
 	b.tmux = tmux.NewTmuxWithExecPrefix(SandboxTmuxSocket, SandboxExecPrefix(b.profile.Gateway, spec.Session)).Routed()
