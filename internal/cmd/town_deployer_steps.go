@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
@@ -127,6 +128,27 @@ func (s *realSteps) LiveVersions(context.Context, clusterapproval.Plan) (map[str
 
 func (s *realSteps) ReadRecord(context.Context, string) (clusterapproval.Record, error) {
 	return clusterapproval.Record{}, errors.New("gt town deployer steps: no approval record read is wired, so no plan is approved")
+}
+
+// splitLiveVersionKey reads a plan's Versions key — <kind>/<namespace>/<name> —
+// as its kind, namespace and name. A key of another shape, or one whose parts
+// cannot be a resource name or namespace, is refused with the key quoted.
+func splitLiveVersionKey(key string) (kind, namespace, name string, err error) {
+	parts := strings.Split(key, "/")
+	if len(parts) != 3 {
+		return "", "", "", fmt.Errorf("gt town deployer steps: the plan names %q, which is not <kind>/<namespace>/<name>, so no live version was read", key)
+	}
+	kind, namespace, name = parts[0], parts[1], parts[2]
+	if err := checkClusterName(kind); err != nil {
+		return "", "", "", fmt.Errorf("gt town deployer steps: %q: %w", key, err)
+	}
+	if err := checkClusterNamespace(namespace); err != nil {
+		return "", "", "", fmt.Errorf("gt town deployer steps: %q: %w", key, err)
+	}
+	if err := checkClusterName(name); err != nil {
+		return "", "", "", fmt.Errorf("gt town deployer steps: %q: %w", key, err)
+	}
+	return kind, namespace, name, nil
 }
 
 // Rollback undoes name only while the plan on disk is the one verified, and
