@@ -604,6 +604,7 @@ func TestPolecatImageDevTagRunsBesideTheLoop(t *testing.T) {
 	d.ownerProbe = unreachableProbe(t)
 	d.disabledPatrols = map[string]bool{
 		"landing_infra":    true,
+		"reconciler":       true,
 		"resource_sampler": true,
 		"spec_dispatch":    true,
 		// Run starts the sweep smoke launch for an active tier_sweep (gt-r2497d): a

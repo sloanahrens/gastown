@@ -714,6 +714,7 @@ func newSandboxRunDaemon(t *testing.T, source sandboxSeatSource) *sandboxRunDaem
 	}
 	d.disabledPatrols = map[string]bool{
 		"landing_infra":    true,
+		"reconciler":       true,
 		"resource_sampler": true,
 		"spec_dispatch":    true,
 	}

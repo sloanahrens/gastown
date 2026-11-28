@@ -46,6 +46,7 @@ func buildCheckoutPodRun(t *testing.T, town string, fullSHA func() (string, erro
 	}
 	d.disabledPatrols = map[string]bool{
 		"landing_infra":    true,
+		"reconciler":       true,
 		"resource_sampler": true,
 		"spec_dispatch":    true,
 	}

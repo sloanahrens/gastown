@@ -53,6 +53,7 @@ func startParkedZoneStart(t *testing.T, env map[string]string, clock clockwork.C
 	// the probes reach the network.
 	d.disabledPatrols = map[string]bool{
 		"landing_infra":    true,
+		"reconciler":       true,
 		"resource_sampler": true,
 		"spec_dispatch":    true,
 	}

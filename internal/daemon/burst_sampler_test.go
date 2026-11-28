@@ -539,6 +539,7 @@ func TestRunStartsTheBurstSampler(t *testing.T) {
 	d := &Daemon{config: DefaultConfig(town), logger: log.New(newCensusLogSink(), "", 0)}
 	d.disabledPatrols = map[string]bool{
 		"landing_infra": true,
+		"reconciler":    true,
 		"spec_dispatch": true,
 	}
 	d.seams.heartbeatWork = func(*Daemon, *State, bool) {}
