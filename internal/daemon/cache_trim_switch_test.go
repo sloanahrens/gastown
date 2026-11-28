@@ -359,6 +359,73 @@ func TestCacheTrimSwitchDoesNotParkAPendingJob(t *testing.T) {
 	}
 }
 
+// TestCacheTrimNothingRemovable pins that an apply whose Job fails with the plan
+// step's verdict that the rules allow no removal is a trim that removed nothing,
+// not a failed trim: the claim is not parked, the run is recorded ok with zero
+// counts, its pending mark is spent and the disk decides its item. Any other
+// plan-step failure still records a failed run and parks.
+func TestCacheTrimNothingRemovable(t *testing.T) {
+	t.Parallel()
+	const at = "the claim at /cache "
+	for _, tc := range []struct {
+		name, plan, outcome string
+	}{
+		{"over the cap", "trim-list-write: " + at + "is 19091966761 bytes over its 10737418240-byte cap and no removal the rules allow closes it", cacheTrimRunOK},
+		{"under the cap", "trim-list-write: " + at + "is under its 10737418240-byte cap: nothing to trim", cacheTrimRunOK},
+		{"another plan-step failure", "trim-list-write: " + at + "is not a directory", cacheTrimRunFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", map[string]cliReply{
+				cacheTrimFailWaitFailedVerb:  {},
+				cacheTrimFailWaitTrimLogVerb: {stdout: "\n"},
+				cacheTrimFailWaitPlanLogVerb: {stdout: tc.plan + "\n"},
+			})
+			verdict := tc.outcome == cacheTrimRunOK
+			key := cacheTrimNoOpKey(cacheTrimNamespace, cacheTrimClaimName)
+			f.d.diskMaint.readDisks = func(context.Context) []disks.Reading {
+				return []disks.Reading{{Name: diskMaintDiskColima, UsedPct: 50}}
+			}
+			f.d.cacheTrimNoOp.raise(attention.Item{Key: key})
+			f.d.cacheTrimSetPending(cacheTrimNamespace, cacheTrimClaimName, true)
+			held := cacheTrimFailWaitHold(t, f, cacheTrimFailWaitCompleteVerb)
+			ok := viaJob(t, f, true, map[string]string{})
+			held.await(t)
+			if ok != verdict {
+				t.Errorf("the pass = %v, want %v; log: %s", ok, verdict, f.log.String())
+			}
+			if got, want := f.d.cacheTrimParked(cacheTrimNamespace, cacheTrimClaimName), !verdict; got != want {
+				t.Errorf("parked = %v, want %v; log: %s", got, want, f.log.String())
+			}
+			runs := f.jobRuns(t)
+			if len(runs) != 1 {
+				t.Fatalf("the ledger holds %d runs, want one: %+v", len(runs), runs)
+			}
+			if runs[0].Outcome != tc.outcome {
+				t.Errorf("the run's outcome = %q, want %q", runs[0].Outcome, tc.outcome)
+			}
+			if f.d.cacheTrimIsPending(cacheTrimNamespace, cacheTrimClaimName) {
+				t.Errorf("the mark is still set after the run")
+			}
+			if !verdict {
+				return
+			}
+			if !maps.Equal(runs[0].Stats, map[string]int64{
+				cacheTrimStatTrimmedFiles: 0, cacheTrimStatAbsentFiles: 0, cacheTrimStatKeptFiles: 0}) {
+				t.Errorf("the ok run's stats = %v, want zero trimmed, absent and kept", runs[0].Stats)
+			}
+			if !strings.Contains(f.log.String(), "nothing may be removed") || !strings.Contains(f.log.String(), tc.plan) {
+				t.Errorf("the log lacks the verdict line with the Job's message; log: %s", f.log.String())
+			}
+			// A disk under the early percent clears the item: only the verdict's
+			// item decision reaches cacheTrimDiskItem.
+			if slices.ContainsFunc(f.noOpItems(t), func(it attention.Item) bool { return it.Key == key }) {
+				t.Errorf("a verdict left the claim's no-op item, want it cleared by the disk")
+			}
+		})
+	}
+}
+
 // TestCacheTrimPendingJobStartsNothingAndDoesNotPark pins that a claim Job still
 // running at the wait is a verdict: logged as still running, no run recorded,
 // not parked, and the pass returns true. A second pass while it runs applies
