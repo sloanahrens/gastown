@@ -75,12 +75,15 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		var calls int
 		var gotDir, approval string
 		var got planFlags
+		s.kube = func(context.Context, string, []string, string, ...string) (string, int, error) {
+			return `{"metadata":{"resourceVersion":"7"}}`, 0, nil
+		}
 		s.apply = func(_ context.Context, _ update.RunFunc, _ io.Writer, d, a string, f planFlags) error {
 			calls, gotDir, approval, got = calls+1, d, a, f
 			return sentinel
 		}
 
-		err = s.Apply(context.Background(), name, verified, nil)
+		err = s.Apply(context.Background(), name, verified, verified.Versions)
 
 		if err != sentinel {
 			t.Fatalf("Apply = %v, want the apply code's error unchanged", err)
@@ -656,13 +659,16 @@ func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 	sentinel := errors.New("the apply code ran")
 	steps := func(state string) *realSteps {
 		s := &realSteps{state: state, kubeconfigs: kubeconfigs}
+		s.kube = func(context.Context, string, []string, string, ...string) (string, int, error) {
+			return `{"metadata":{"resourceVersion":"7"}}`, 0, nil
+		}
 		s.apply = func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error { return sentinel }
 		return s
 	}
 	t.Run("a matching plan reaches the apply code", func(t *testing.T) {
 		state := t.TempDir()
 		verified := writeStepsRealPlan(t, filepath.Join(state, name))
-		if err := steps(state).Apply(context.Background(), name, verified, nil); err != sentinel {
+		if err := steps(state).Apply(context.Background(), name, verified, verified.Versions); err != sentinel {
 			t.Errorf("Apply = %v, want the apply code's error unchanged", err)
 		}
 	})
@@ -701,6 +707,84 @@ func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestTownDeployerStepsApplyLive: Apply re-reads the plan's live versions after
+// the plan check and refuses, with no apply call, a version that moved, a
+// verified key the re-read lacks, a key the verify did not hold, a failed
+// re-read and a disagreeing key with no name; equal maps reach the apply code,
+// nil and empty included (gt-j1qe29).
+func TestTownDeployerStepsApplyLive(t *testing.T) {
+	t.Parallel()
+	const kubeconfig, daemon, web, plan = "/d/apply.kubeconfig", "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web", "2026-11-19-first"
+	kubeconfigs := planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: kubeconfig}
+	sentinel := errors.New("the apply code ran")
+	// live answers each get; want names the refusal, or "" wants the apply code.
+	for _, tt := range []struct {
+		name                         string
+		planVersions, live, verified map[string]string
+		kubeErr                      error
+		want                         string
+		wantCalls                    int
+	}{
+		{"a moved version refuses", nil, map[string]string{daemon: "8"}, map[string]string{daemon: "7"}, nil, daemon, 1},
+		{"a verified key the re-read lacks refuses", nil, map[string]string{daemon: "7"}, map[string]string{daemon: "7", web: "9"}, nil, web, 1},
+		{"a key the verify did not hold refuses", map[string]string{daemon: "7", web: "9"}, map[string]string{daemon: "7", web: "9"}, map[string]string{daemon: "7"}, nil, web, 2},
+		{"a key with no name refuses without quoting one", map[string]string{}, nil, map[string]string{"": "7"}, nil, "the live versions moved since the verify", 0},
+		{"a failed re-read is wrapped", nil, nil, map[string]string{daemon: "7"}, errors.New("the cluster is unreachable"), "re-read the live versions", 1},
+		{"equal maps reach the apply code", nil, map[string]string{daemon: "7"}, map[string]string{daemon: "7"}, nil, "", 1},
+		{"a plan naming nothing applies with a nil map", map[string]string{}, nil, nil, nil, "", 0},
+		{"a plan naming nothing applies with an empty map", map[string]string{}, nil, map[string]string{}, nil, "", 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			state := t.TempDir()
+			verified := writeStepsRealPlan(t, filepath.Join(state, plan))
+			if tt.planVersions != nil {
+				verified.Versions = tt.planVersions
+			}
+			calls := 0
+			s := &realSteps{state: state, kubeconfigs: kubeconfigs}
+			s.kube = func(_ context.Context, _ string, _ []string, program string, args ...string) (string, int, error) {
+				calls++
+				if tt.kubeErr != nil {
+					return "", 0, tt.kubeErr
+				}
+				// Read the get's resource and namespace, never an argument's position.
+				resource, namespace := "", ""
+				for i := 0; i+1 < len(args); i++ {
+					switch args[i] {
+					case "get":
+						resource = args[i+1]
+					case "-n":
+						namespace = args[i+1]
+					}
+				}
+				kind, name, ok := strings.Cut(resource, "/")
+				if program != "kubectl" || !ok || namespace == "" {
+					t.Errorf("the apply's re-read made the call %q %q, which the fake cannot place", program, args)
+					return "", 1, errors.New("the fake cannot place the call " + strings.Join(args, " "))
+				}
+				key := kind + "/" + namespace + "/" + name
+				version, ok := tt.live[key]
+				if !ok {
+					t.Errorf("the apply's re-read read %q, which the row's live map does not answer", key)
+					return "", 1, errors.New("the fake holds no version for " + key)
+				}
+				return `{"metadata":{"resourceVersion":"` + version + `"}}`, 0, nil
+			}
+			s.apply = func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error { return sentinel }
+			err := s.Apply(context.Background(), plan, verified, tt.verified)
+			if tt.want == "" && err != sentinel {
+				t.Fatalf("Apply = %v, want the apply code's error unchanged", err)
+			} else if tt.want != "" && (err == nil || errors.Is(err, sentinel) || !strings.Contains(err.Error(), tt.want)) {
+				t.Errorf("Apply = %v, want a refusal naming %q and no apply", err, tt.want)
+			}
+			if calls != tt.wantCalls {
+				t.Errorf("the cluster was read %d times, want %d", calls, tt.wantCalls)
+			}
+		})
+	}
 }
 
 // TestTownDeployerStepsRollback: the verified plan calls the rollback code once

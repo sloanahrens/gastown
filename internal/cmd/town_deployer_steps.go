@@ -125,8 +125,9 @@ func isProposalID(id string) bool {
 // Apply applies the plan named name under the approval record the plan's own
 // proposal id names, and returns the apply code's error unchanged. It applies
 // only the plan verified: each file's bytes are checked against the record on
-// disk, and the full id those bytes make against verified.SHA256.
-func (s *realSteps) Apply(ctx context.Context, name string, verified clusterapproval.Plan, _ map[string]string) error {
+// disk, and the full id those bytes make against verified.SHA256. It only
+// applies while the live versions are still verifiedLive's, re-read just before.
+func (s *realSteps) Apply(ctx context.Context, name string, verified clusterapproval.Plan, verifiedLive map[string]string) error {
 	dir, err := s.planDir(name)
 	if err != nil {
 		return err
@@ -153,7 +154,38 @@ func (s *realSteps) Apply(ctx context.Context, name string, verified clusterappr
 	if full, _ := planIDFor(record.Cluster, files); full != verified.SHA256 {
 		return fmt.Errorf("gt town deployer steps: the plan %q on disk is %s, but %s is verified, so nothing is applied", name, full, verified.SHA256)
 	}
+	// Re-read so the versions the record approved are the ones the apply changes.
+	live, err := s.LiveVersions(ctx, verified)
+	if err != nil {
+		return fmt.Errorf("gt town deployer steps: cannot re-read the live versions before applying %q: %w", name, err)
+	}
+	if !maps.Equal(verifiedLive, live) {
+		if key := liveVersionKey(verifiedLive, live); key != "" {
+			return fmt.Errorf("gt town deployer steps: the live version of %q moved since the verify, so nothing is applied", key)
+		}
+		return fmt.Errorf("gt town deployer steps: the live versions moved since the verify, so nothing is applied")
+	}
 	return s.apply(ctx, s.kube, io.Discard, dir, filepath.Join(s.approvals, id+".json"), s.kubeconfigs)
+}
+
+// liveVersionKey names one key the two maps disagree on, the same one each time,
+// and returns the empty string when every key that disagrees has an empty name:
+// the refusal then quotes no key rather than an empty one.
+func liveVersionKey(verifiedLive, live map[string]string) string {
+	keys := slices.Sorted(maps.Keys(verifiedLive))
+	for _, key := range slices.Sorted(maps.Keys(live)) {
+		if _, ok := verifiedLive[key]; !ok {
+			keys = append(keys, key)
+		}
+	}
+	for _, key := range keys {
+		if version, ok := live[key]; !ok || version != verifiedLive[key] {
+			if key != "" {
+				return key
+			}
+		}
+	}
+	return ""
 }
 
 // readApproval reads the broker's approval record for proposalID from the
