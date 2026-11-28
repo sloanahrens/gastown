@@ -218,19 +218,19 @@ func TestRunRefusesACommandLineWithoutTheEnvFile(t *testing.T) {
 	}
 }
 
-// TestRunListsItsHostOverPlainHTTP holds the -host rule: the command lists
-// exactly its -host value as a host to read over http, and nothing when the
-// flag is empty, so the town's registry is read over http and every other one
-// over https (gt-ex30sp).
+// TestRunListsItsHostOverPlainHTTP holds the -host rule: the command lists its
+// -host value as a host to read over http, nothing when the flag is empty, and
+// an empty flag still refuses the Mango URL as main does (gt-ex30sp).
 func TestRunListsItsHostOverPlainHTTP(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name string
-		host string
-		want []string
+		name    string
+		host    string
+		want    []string
+		refusal string // the stderr the run refuses with; empty when the run passes
 	}{
-		{"the workflow's host", forgejo, []string{forgejo}},
-		{"an empty host", "", nil},
+		{"the workflow's host", forgejo, []string{forgejo}, ""},
+		{"an empty host", "", nil, "the read-only token is only given to the Forgejo host"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -243,11 +243,20 @@ func TestRunListsItsHostOverPlainHTTP(t *testing.T) {
 					got = hosts
 					return fakeRegistry{}
 				})
-			if code != 0 {
-				t.Fatalf("run exited %d, stderr %q", code, stderr.String())
-			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("the command listed the hosts %q over http, want %q", got, tc.want)
+			}
+			if tc.refusal == "" {
+				if code != 0 {
+					t.Fatalf("run exited %d, stderr %q", code, stderr.String())
+				}
+				return
+			}
+			if code == 0 {
+				t.Fatalf("run passed with an empty -host, stdout %q", stdout.String())
+			}
+			if !strings.Contains(stderr.String(), tc.refusal) {
+				t.Errorf("the command wrote %q to stderr, want it to name %q", stderr.String(), tc.refusal)
 			}
 		})
 	}

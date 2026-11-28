@@ -25,9 +25,8 @@ import (
 // attaches must not follow a Location to another scheme or host.
 type HTTP struct {
 	Client *http.Client
-	// PlainHosts are the host:port entries read over http instead of https,
-	// the town's own registry among them; every other host stays https, and a
-	// listed host's token realm must be the same host over http.
+	// PlainHosts are the host:port entries read over http instead of https:
+	// the town's own registry among them, while every other host stays https.
 	PlainHosts []string
 }
 
@@ -36,10 +35,10 @@ type HTTP struct {
 var _ Registry = (*HTTP)(nil)
 
 const (
-	// httpScheme is the scheme a host is read over unless the caller lists it
+	// httpsScheme is the scheme a host is read over unless the caller lists it
 	// in HTTP.PlainHosts: the token a challenge issues is a credential, so it
 	// only travels in clear text to the caller's own host.
-	httpScheme = "https"
+	httpsScheme = "https"
 	// httpTimeout bounds one request when the injected client names no timeout
 	// of its own, so a registry that never answers cannot hold a pin check open
 	// past the caller's budget.
@@ -74,13 +73,13 @@ var (
 	bearerSchemePattern = regexp.MustCompile(`(?i)\bbearer\s+`)
 )
 
-// scheme is the scheme a read asks host over: http when the caller listed it in
-// PlainHosts, https for every other host.
+// scheme is the scheme a read asks host over: http when PlainHosts lists it,
+// https otherwise.
 func (h HTTP) scheme(host string) string {
 	if slices.Contains(h.PlainHosts, host) {
 		return "http"
 	}
-	return httpScheme
+	return httpsScheme
 }
 
 // Manifest reads the manifest or index at ref in repo, asking the challenge's
@@ -298,10 +297,10 @@ func (h HTTP) token(ctx context.Context, client *http.Client, ch challenge, name
 	if err != nil || realm.Host == "" {
 		return "", fmt.Errorf("pincheck: the registry's Bearer challenge names the realm %q, not a URL", ch.realm)
 	}
-	if reqScheme == httpScheme && realm.Scheme != httpScheme {
+	if reqScheme == httpsScheme && realm.Scheme != httpsScheme {
 		return "", fmt.Errorf("pincheck: the registry's Bearer challenge names the realm %q; a token is asked for over https only", ch.realm)
 	}
-	if reqScheme != httpScheme && (realm.Scheme != reqScheme || realm.Host != reqHost) {
+	if reqScheme != httpsScheme && (realm.Scheme != reqScheme || realm.Host != reqHost) {
 		return "", fmt.Errorf("pincheck: the registry's Bearer challenge names the realm %q; a registry read over http takes its token from the same host over http", ch.realm)
 	}
 	query := realm.Query()

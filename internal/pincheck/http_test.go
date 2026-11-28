@@ -212,8 +212,8 @@ func TestImagePinDurabilityHTTPBearerHandshake(t *testing.T) {
 				t.Errorf("the token request's scope = %q, want %q", got, "repository:oci/docker:pull")
 			}
 			for _, seen := range fake.seen {
-				if !strings.HasPrefix(seen.url, httpScheme+"://") {
-					t.Errorf("a request went to %q, want every request over %s", seen.url, httpScheme)
+				if !strings.HasPrefix(seen.url, httpsScheme+"://") {
+					t.Errorf("a request went to %q, want every request over %s", seen.url, httpsScheme)
 				}
 			}
 		})
@@ -703,8 +703,8 @@ func TestImagePinDurabilityHTTPRedirect(t *testing.T) {
 				t.Errorf("Manifest error = %q, want the redirect refused", err)
 			}
 			for _, seen := range fake.seen {
-				if !strings.HasPrefix(seen.url, httpScheme+"://") {
-					t.Errorf("a request went to %q, want every request over %s", seen.url, httpScheme)
+				if !strings.HasPrefix(seen.url, httpsScheme+"://") {
+					t.Errorf("a request went to %q, want every request over %s", seen.url, httpsScheme)
 				}
 			}
 		})
@@ -728,7 +728,7 @@ func TestImagePinDurabilityHTTPPlainHost(t *testing.T) {
 		want     string // the refusal text; empty when the read must succeed
 	}{
 		{name: "a listed host", hosts: []string{"example.test"}, realm: "http://example.test/token", scheme: "http"},
-		{name: "another host", hosts: []string{"forgejo:3000"}, realm: "https://example.test/token", scheme: httpScheme},
+		{name: "another host", hosts: []string{"forgejo:3000"}, realm: "https://example.test/token", scheme: httpsScheme},
 		{name: "a realm on another host", hosts: []string{"example.test"}, realm: "http://elsewhere.test/token", scheme: "http", want: "same host over http"},
 		{name: "a realm over https", hosts: []string{"example.test"}, realm: "https://example.test/token", scheme: "http", want: "same host over http"},
 		{name: "a redirect to another host", hosts: []string{"example.test"}, realm: "http://example.test/token", redirect: "http://elsewhere.test" + path, scheme: "http", want: "is refused"},
@@ -760,6 +760,27 @@ func TestImagePinDurabilityHTTPPlainHost(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestBlobExistsOverAPlainHost drives the blob half of the listed-host rule: a
+// blob on a listed host is asked over http, its token request too (gt-ex30sp).
+func TestBlobExistsOverAPlainHost(t *testing.T) {
+	t.Parallel()
+	digest := digestFor(0x59)
+	fake := newFakeHttp()
+	challenge := http.Header{}
+	challenge.Set("WWW-Authenticate", `Bearer realm="http://example.test/token",service="`+httpService+`"`)
+	fake.answer(http.MethodHead, "/v2/oci/docker/blobs/"+digest, hAnswer{status: http.StatusUnauthorized, header: challenge}, hAnswer{status: http.StatusOK})
+	fake.answer(http.MethodGet, "/token", hAnswer{status: http.StatusOK, body: `{"token":"tok-abc123"}`})
+	reg := HTTP{Client: &http.Client{Transport: fake}, PlainHosts: []string{"example.test"}}
+	if ok, err := reg.BlobExists(context.Background(), httpRepo, digest); err != nil || !ok {
+		t.Fatalf("BlobExists = %v, %v, want the served blob reported over http", ok, err)
+	}
+	for _, seen := range fake.seen {
+		if !strings.HasPrefix(seen.url, "http://example.test/") {
+			t.Errorf("a request went to %q, want every request over http to example.test", seen.url)
+		}
 	}
 }
 
