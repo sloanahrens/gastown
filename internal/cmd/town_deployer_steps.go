@@ -81,9 +81,27 @@ func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan
 }
 
 // WriteProposal writes proposal into the proposals directory, named for the
-// proposal id Handle derived from the plan.
+// proposal id Handle derived from the plan. The id is part of a file path, so
+// one of another form is refused before anything is written.
 func (s *realSteps) WriteProposal(_ context.Context, _ string, proposal []byte, id string) error {
+	if !isProposalID(id) {
+		return fmt.Errorf("gt town deployer steps: the proposal id %q is not twelve lower-case hex characters, so no proposal was written", id)
+	}
 	return os.WriteFile(filepath.Join(s.proposals, id+".json"), proposal, 0o644)
+}
+
+// isProposalID reports whether id is twelve lower-case hex characters, the form
+// clusterapproval.NewProposal returns.
+func isProposalID(id string) bool {
+	if len(id) != 12 {
+		return false
+	}
+	for _, c := range id {
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // Apply applies the plan named name under the approval record the plan's own
