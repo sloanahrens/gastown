@@ -543,7 +543,7 @@ func newRigLander(rigPath, townRoot string) *land.Lander {
 		TownRoot:           townRoot,
 		BeadsDir:           beads.ResolveBeadsDir(rigPath),
 		Reviews:            land.TownReviewsFile(townRoot),
-		RangeChecks:        []land.RangeCheck{land.AttributionCheck},
+		RangeChecks:        []land.RangeCheck{land.AttributionCheck, land.BinaryCheck},
 		ReviewErrorRejects: true,
 		// A revert of a red main lands without om rather than wait on it.
 		ReviewErrorLandsLabels: []string{landworker.LabelRevert},
