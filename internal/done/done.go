@@ -1040,6 +1040,9 @@ type doneRun struct {
 	// now is the clock the presubmit slot wait is measured on. nil means
 	// time.Now; a test advances it instead of waiting out a slot.
 	now func() time.Time
+	// checkThrowaway is reportThrowawayPaths when nil; a test substitutes it
+	// (that check reads the real git binary) to reach the binary check.
+	checkThrowaway func(g *git.Git, baseRef string) error
 }
 
 func (r *doneRun) nowTime() time.Time {
@@ -1571,7 +1574,7 @@ func submitForLanding(r *doneRun) error {
 // merged to the target (gt-63sz), adds throwaway files (gt-ozo4), puts a
 // follow-up bead's diff past its budget (gt-c9cp26), adds more lines than the
 // bead's declared limit allows a polecat (gt-r160a1), or is byte-identical to
-// a rejected attempt (gt-0jzd5).
+// a rejected attempt (gt-0jzd5), or adds a built executable (gt-a2g6rq).
 func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error {
 	if r.opts.allowReverts {
 		style.PrintWarning("skipping merged-work revert check (--allow-reverts): the branch may undo work merged to %s", baseRef)
@@ -1579,8 +1582,10 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 		return err
 	}
 	if r.opts.allowThrowawayPaths {
-		style.PrintWarning("skipping throwaway-file check (--allow-throwaway-paths): the branch may add scratch files to %s", baseRef)
-	} else if err := reportThrowawayPaths(r.g, baseRef); err != nil {
+		style.PrintWarning("skipping throwaway-file and built-binary checks (--allow-throwaway-paths): the branch may add scratch files or an executable to %s", baseRef)
+	} else if err := r.runThrowawayCheck(baseRef); err != nil {
+		return err
+	} else if err := reportBuiltBinaries(r.g, baseRef); err != nil {
 		return err
 	}
 	// A follow-up bead fixes one finding from a passing review, so a branch
