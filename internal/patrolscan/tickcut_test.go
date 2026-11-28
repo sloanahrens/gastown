@@ -145,3 +145,37 @@ func TestTickCutMerge(t *testing.T) {
 		}
 	})
 }
+
+// gt-65ux6d: TickCuts checks every seat of one rig in name order, revives only
+// the seat whose cut is old, and reports a failed list as one error.
+func TestTickCutsRig(t *testing.T) {
+	t.Parallel()
+	base := newFake()
+	base.polecats = []string{"ruby", "jade"}
+	for _, p := range []string{"jade", "ruby"} {
+		base.work[p] = &Work{ID: "gt-" + p, Status: "in_progress"}
+	}
+	env := &datedCutFake{cutFake: &cutFake{fakeEnv: base, cut: map[string]bool{"jade": true, "ruby": true}},
+		cutAt: map[string]time.Time{"jade": now.Add(-6 * time.Minute), "ruby": now.Add(-2 * time.Minute)}}
+	s := scanner(base, nil)
+	s.env = env
+
+	r := s.TickCuts("gastown")
+	if r.Rig != "gastown" || r.Checked != 2 {
+		t.Fatalf("report rig=%q checked=%d, want gastown/2", r.Rig, r.Checked)
+	}
+	if got := strings.Join(base.workReads, ","); got != "jade,ruby" {
+		t.Fatalf("work reads = %q, want the seats in name order jade,ruby", got)
+	}
+	if got := strings.Join(base.restarts, ","); got != "jade" {
+		t.Fatalf("restarts = %q, want only the old cut jade; report %v", got, r.Lines())
+	}
+	if len(r.Findings) != 1 || r.Findings[0].Subject != "jade" || r.Findings[0].Outcome != OutcomeRevived {
+		t.Fatalf("findings = %v, want only jade revived; report %v", r.Findings, r.Lines())
+	}
+	base.polecatsErr = errors.New("permission denied")
+	r = s.TickCuts("gastown")
+	if want := []string{"listing polecats: permission denied"}; r.Checked != 0 || len(base.workReads) != 2 || !slices.Equal(r.Errors, want) {
+		t.Fatalf("report = %+v, want one list error and no seat read", r)
+	}
+}
