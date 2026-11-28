@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -697,17 +698,24 @@ func TestTrimSweepCacheReadsAnActionFilesHeader(t *testing.T) {
 		name    string
 		err     error
 		wantErr string
+		// wantRemoved is the paths the Remove seam is asked for. A nil slice
+		// checks nothing, for the row whose plan is refused before any removal.
+		wantRemoved []string
 	}{
-		{"a header the listing cannot read", errors.New("open failed"), "reading the build-cache header"},
-		{"a file another run removed", fs.ErrNotExist, ""},
+		{"a header the listing cannot read", errors.New("open failed"), "reading the build-cache header", nil},
+		{"a file another run removed", fs.ErrNotExist, "", []string{action}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			var removed []string
 			trim := &CacheTrim{
 				Root: t.TempDir(), CapBytes: 1, Now: sweepTrimNow,
-				Claim:  func(string) (fs.FS, error) { return trimClaimFS{FS: claim, failOn: action, err: tc.err}, nil },
-				Remove: func(string, string) error { return nil },
+				Claim: func(string) (fs.FS, error) { return trimClaimFS{FS: claim, failOn: action, err: tc.err}, nil },
+				Remove: func(_, name string) error {
+					removed = append(removed, name)
+					return nil
+				},
 			}
 			_, err := trimSweepCache(trim)
 			if tc.wantErr == "" && err != nil {
@@ -715,6 +723,9 @@ func TestTrimSweepCacheReadsAnActionFilesHeader(t *testing.T) {
 			}
 			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("trimSweepCache = %v, want a refusal naming %q", err, tc.wantErr)
+			}
+			if tc.wantRemoved != nil && !slices.Equal(removed, tc.wantRemoved) {
+				t.Fatalf("removals = %q, want the lone action file %q planned", removed, tc.wantRemoved)
 			}
 		})
 	}
