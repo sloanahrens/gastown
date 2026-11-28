@@ -59,3 +59,13 @@ func timeAttentionCollectors(collectors []attentionCollector, clk clockwork.Cloc
 	}
 	return wrapped, summary
 }
+
+// attentionAuditLine renders how long the resolved-FAIL risk audit before the
+// collectors took, for a tick whose context is done. A live tick returns "", so
+// the line reports an overrun and not every tick's timing (gt-g8yqiq).
+func attentionAuditLine(ctxErr error, took time.Duration) string {
+	if ctxErr == nil {
+		return ""
+	}
+	return fmt.Sprintf("attention: risk audit took %s", took.Round(time.Millisecond))
+}
