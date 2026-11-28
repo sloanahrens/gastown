@@ -21,18 +21,41 @@ func goListLog(degraded bool) string {
 	return "pin-drift guard: rig devops pin 123456789abc is 3 commits behind main, within the bounds\n"
 }
 
-// TestPairGoListStreak: the streak counts the newest images builds whose job log
-// holds the guard's go list note, from the newest, and stops at the first that
-// does not; a log that cannot be read returns the count so far and read false, so
-// the caller neither raises nor clears on it.
+// unreadJobLogPairAPI answers like fakePairAPI but fails the log read of one job
+// only, so a log that cannot be read is not always the first one and the streak
+// counted before it must survive the failure (gt-deyufn).
+type unreadJobLogPairAPI struct {
+	*fakePairAPI
+	unreadJob int64
+}
+
+func (u *unreadJobLogPairAPI) JobLogs(ctx context.Context, owner, repo string, jobID int64) (string, error) {
+	if jobID == u.unreadJob {
+		return "", errors.New("log unreadable")
+	}
+	return u.fakePairAPI.JobLogs(ctx, owner, repo, jobID)
+}
+
+// TestPairGoListStreak: the streak counts the newest images builds whose first
+// job's log holds the guard's go list note, from the newest, and stops at the
+// first that does not; a log that cannot be read returns the count so far and
+// read false, so the caller neither raises nor clears on it.
 func TestPairGoListStreak(t *testing.T) {
 	t.Parallel()
 	runs := []forgejo.ActionRun{{ID: 1}, {ID: 2}, {ID: 3}}
 	tests := []struct {
-		name       string
-		degraded   []bool // the log of run 1, 2, 3
-		noJobs     int64  // a run whose jobs the API does not return
-		logErr     error
+		name     string
+		degraded []bool // the log of run 1, 2, 3
+		noJobs   int64  // a run whose jobs the API does not return
+		logErr   error
+		// runJobs overrides the jobs each run lists: runJobs[i] is the jobs of
+		// runs[i], and logs names each job's log by job id. It lets one run hold
+		// more than one job, so a test can tell the first job's log from the last.
+		runJobs [][]forgejo.ActionRunJob
+		logs    map[int64]string
+		// unreadJob is a job id whose log read fails while the other logs answer,
+		// so the failing log is not always the first one.
+		unreadJob  int64
 		wantStreak int
 		wantRead   bool
 	}{
@@ -41,20 +64,47 @@ func TestPairGoListStreak(t *testing.T) {
 		{name: "a clean newest log", degraded: []bool{false, true, true}, wantStreak: 0, wantRead: true},
 		{name: "a run with no job counts so far and is unread", degraded: []bool{true, true, true}, noJobs: 2, wantStreak: 1, wantRead: false},
 		{name: "a log that cannot be read", degraded: []bool{true, true, true}, logErr: errors.New("boom"), wantStreak: 0, wantRead: false},
+		{name: "an unread third log keeps the two counted before it", degraded: []bool{true, true, true}, unreadJob: 30, wantStreak: 2, wantRead: false},
+		{
+			name:       "the first job's log counts, not the second's",
+			runJobs:    [][]forgejo.ActionRunJob{{{ID: 100}, {ID: 101}}, {{ID: 20}}, {{ID: 30}}},
+			logs:       map[int64]string{100: goListLog(true), 101: goListLog(false), 20: goListLog(true), 30: goListLog(true)},
+			wantStreak: 3, wantRead: true,
+		},
+		{
+			name:       "the second job's note does not count when the first job's log lacks it",
+			runJobs:    [][]forgejo.ActionRunJob{{{ID: 100}, {ID: 101}}, {{ID: 20}}, {{ID: 30}}},
+			logs:       map[int64]string{100: goListLog(false), 101: goListLog(true), 20: goListLog(false), 30: goListLog(false)},
+			wantStreak: 0, wantRead: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			api := &fakePairAPI{jobs: map[int64][]forgejo.ActionRunJob{}, logs: map[int64]string{}, logErr: tt.logErr}
-			for i, run := range runs {
-				if run.ID == tt.noJobs {
-					continue
+			if tt.runJobs != nil {
+				for i, run := range runs {
+					api.jobs[run.ID] = tt.runJobs[i]
 				}
-				api.jobs[run.ID] = []forgejo.ActionRunJob{{ID: run.ID * 10}}
-				api.logs[run.ID*10] = goListLog(tt.degraded[i])
+				for jobID, log := range tt.logs {
+					api.logs[jobID] = log
+				}
+			} else {
+				for i, run := range runs {
+					if run.ID == tt.noJobs {
+						continue
+					}
+					api.jobs[run.ID] = []forgejo.ActionRunJob{{ID: run.ID * 10}}
+					api.logs[run.ID*10] = goListLog(tt.degraded[i])
+				}
 			}
 
-			streak, read := goListNoteStreak(context.Background(), pairReadyRig{Rig: "gastown", API: api}, runs)
+			var apiRead pairReadyAPI = api
+			if tt.unreadJob != 0 {
+				apiRead = &unreadJobLogPairAPI{fakePairAPI: api, unreadJob: tt.unreadJob}
+			}
+
+			streak, read := goListNoteStreak(context.Background(), pairReadyRig{Rig: "gastown", API: apiRead}, runs)
 
 			if streak != tt.wantStreak || read != tt.wantRead {
 				t.Errorf("goListNoteStreak = %d, %v; want %d, %v", streak, read, tt.wantStreak, tt.wantRead)
