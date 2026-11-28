@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/reconcile"
 )
 
@@ -39,18 +38,20 @@ func dutyStatePath(townRoot string) string {
 
 // WriteDutyState writes the duty state record for at and obs to
 // daemon/duty_state.json under townRoot, replacing any previous record
-// atomically so a reader sees one whole record or the other.
+// atomically so a reader sees one whole record or the other. The write holds
+// the record's file lock, so it cannot interleave with another writer's
+// read-modify-write (gt-64y56r).
 func WriteDutyState(townRoot string, at time.Time, obs []reconcile.Observation, limits map[string]time.Duration) error {
 	// An empty root would name a path relative to the process's working
 	// directory, so the record would land somewhere no reader looks.
 	if townRoot == "" {
 		return errors.New("write duty state: no town root")
 	}
-	path := dutyStatePath(townRoot)
-	if err := atomicfile.EnsureDirAndWriteJSON(path, newDutyState(at, obs, limits)); err != nil {
-		return fmt.Errorf("write duty state to %s: %w", path, err)
-	}
-	return nil
+	// updateDutyState holds the record's lock across its read and write, so a
+	// concurrent writer's record is not dropped between them.
+	return updateDutyState(townRoot, func(DutyState, error) (DutyState, error) {
+		return newDutyState(at, obs, limits), nil
+	})
 }
 
 // ReadDutyState reads the record WriteDutyState left under townRoot. An absent

@@ -171,8 +171,10 @@ func TestDutyStateWriteIsAtomic(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if entry.Name() != "duty_state.json" {
-				t.Errorf("the failed write left %q beside the target", entry.Name())
+			// The lock file stays beside the record: removing it would let a
+			// waiter and a new taker hold locks at one path together.
+			if name := entry.Name(); name != "duty_state.json" && name != "duty_state.json.lock" {
+				t.Errorf("the failed write left %q beside the target", name)
 			}
 		}
 	})
