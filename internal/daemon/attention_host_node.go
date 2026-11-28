@@ -276,9 +276,10 @@ func (d *Daemon) recordNodeDiskReads(reads []hostNodeRead) {
 // readNodeDisk reads one node's image filesystem: its stats summary through the
 // control context, parsed.
 //
-// A read that fails logs one line with the node, how long the read ran and the
-// bound that ended it (gt-23pd25, gt-6sjv94), so the next failure says where
-// the time went and which limit cut it. A read that succeeds logs nothing.
+// A read that fails logs one line with the node, how long the read ran, the
+// bound that ended it (gt-23pd25, gt-6sjv94) and the control VM's CPU pressure
+// (gt-i702n5), so the next failure says where the time went, which limit cut it
+// and the pressure it ran under. A read that succeeds logs nothing.
 func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name string) (hostNodeDisk, error) {
 	start := d.clk().Now()
 	runCtx, cancel := d.hostNodeReadContext(ctx)
@@ -294,7 +295,8 @@ func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name
 	} else {
 		err = fmt.Errorf("reading the stats summary: %w", err)
 	}
-	d.logger.Printf("control node disk %s: the summary read failed after %s (bound: %s)", name, d.clk().Now().Sub(start), nodeDiskReadBound(ctx, runCtx))
+	d.logger.Printf("control node disk %s: the summary read failed after %s (bound: %s, cpu_psi=%s)",
+		name, d.clk().Now().Sub(start), nodeDiskReadBound(ctx, runCtx), d.specDispatchCPUPSI())
 	return hostNodeDisk{}, err
 }
 
