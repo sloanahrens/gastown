@@ -241,6 +241,32 @@ func TestTownDeployerStepsLiveKey(t *testing.T) {
 	}
 }
 
+// TestTownDeployerStepsProposalID: WriteProposal writes a proposal only under an
+// id of twelve lower-case hex characters: an id with a path separator, an
+// upper-case one and a short one are refused, naming the id and writing nothing,
+// and a good one is written (gt-0mhygj).
+func TestTownDeployerStepsProposalID(t *testing.T) {
+	t.Parallel()
+	data := []byte(`{"act":"apply-plan"}`)
+	for _, id := range []string{"0123/4567890", "0123456789AB", "0123456789a"} {
+		proposals := t.TempDir()
+		err := (&realSteps{proposals: proposals}).WriteProposal(context.Background(), "p", data, id)
+		if err == nil || !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "not twelve lower-case hex characters") {
+			t.Errorf("WriteProposal(%q) = %v, want a refusal naming the id", id, err)
+		}
+		if entries, readErr := os.ReadDir(proposals); readErr != nil || len(entries) != 0 {
+			t.Errorf("WriteProposal(%q) left %d entries in the proposals directory, %v; want nothing written", id, len(entries), readErr)
+		}
+	}
+	proposals := t.TempDir()
+	if err := (&realSteps{proposals: proposals}).WriteProposal(context.Background(), "p", data, "0123456789ab"); err != nil {
+		t.Fatalf("WriteProposal with a good id = %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(proposals, "0123456789ab.json")); err != nil || !bytes.Equal(got, data) {
+		t.Errorf("the proposal file = %q, %v; want the proposal's bytes", got, err)
+	}
+}
+
 // TestTownDeployerStepsApplyRefuses: Apply refuses a changed file byte, another
 // plan's digest and an unreadable plan with no apply call, and applies the verified plan (gt-61x4wp).
 func TestTownDeployerStepsApplyRefuses(t *testing.T) {
