@@ -46,16 +46,25 @@ type cloudCheckFakes struct {
 	escalations    []string
 	escalationKeys []string
 	clears         []string
+	// releasesDir is the release ledgers the town settings name; a test writes
+	// an app's ledger here to drive the off-apps refresh.
+	releasesDir string
 }
 
 // cloudCheckTestDaemon builds a daemon whose patrol runs inline, on the fake
 // clock, with the given key lookup and stat.
 func cloudCheckTestDaemon(t *testing.T, cfg *DaemonPatrolConfig, keyFile func(*agentconfig.CloudCheckConfig) string, stat func(string) (fs.FileInfo, error)) (*Daemon, *bytes.Buffer, *cloudCheckFakes) {
 	t.Helper()
-	f := &cloudCheckFakes{now: cloudCheckNow}
+	townRoot := t.TempDir()
+	f := &cloudCheckFakes{now: cloudCheckNow, releasesDir: t.TempDir()}
+	// The cloud source is a ledger directory the test owns, never the host's.
+	writeJSONFile(t, agentconfig.TownSettingsPath(townRoot), map[string]any{
+		"type": "town-settings", "version": 1,
+		"cloud": map[string]any{"source": f.releasesDir},
+	})
 	var buf bytes.Buffer
 	d := &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
+		config:       &Config{TownRoot: townRoot},
 		logger:       log.New(&buf, "", 0),
 		patrolConfig: cfg,
 	}
@@ -148,7 +157,8 @@ func TestCloudCheckRunsEachTickWithTheKeyAndRewritesTheStatus(t *testing.T) {
 		if !slices.Equal(call.args, wantArgs) {
 			t.Errorf("tick %d argv = %q, want %q", i, call.args, wantArgs)
 		}
-		if want := []string{cloudCheckHostEnv, cloudCheckKeyEnv + "=" + key}; !slices.Equal(call.env, want) {
+		off := cloudCheckOffEnv + "=" + cloudCheckOffDir(d.config.TownRoot)
+		if want := []string{cloudCheckHostEnv, cloudCheckKeyEnv + "=" + key, off}; !slices.Equal(call.env, want) {
 			t.Errorf("tick %d env = %q, want %q", i, call.env, want)
 		}
 		body, err := os.ReadFile(status)
@@ -283,8 +293,9 @@ func TestCloudCheckKeyless(t *testing.T) {
 				t.Fatalf("ran %d ticks, want %d", len(f.calls), tt.wantRuns)
 			}
 			for i, call := range f.calls {
-				if !slices.Equal(call.env, tt.wantEnv) {
-					t.Errorf("tick %d env = %q, want %q", i+1, call.env, tt.wantEnv)
+				want := append(slices.Clone(tt.wantEnv), cloudCheckOffEnv+"="+cloudCheckOffDir(d.config.TownRoot))
+				if !slices.Equal(call.env, want) {
+					t.Errorf("tick %d env = %q, want %q", i+1, call.env, want)
 				}
 			}
 
@@ -348,6 +359,91 @@ func TestCloudCheckPodEnv(t *testing.T) {
 			// entry may later carry a value a failure line must not show.
 			if env := f.calls[0].env; !slices.Contains(env, "CLOUD_CHECK_HOST=pod") {
 				t.Errorf("the child's environment holds %d entries; want one to be CLOUD_CHECK_HOST=pod", len(env))
+			}
+		})
+	}
+}
+
+// TestCloudCheckOffApps: a ledger whose newest line is a fresh app_off puts that
+// app's marker in the directory the child reads through GT_OFF_DIR, and the
+// refresh logs nothing.
+func TestCloudCheckOffApps(t *testing.T) {
+	t.Parallel()
+	key, stat := cloudCheckPresentKey()
+	d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+		func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+	line := fmt.Sprintf(`{"time":%q,"action":"skip","reason":"app_off"}`, f.now.Add(-time.Minute).Format(time.RFC3339))
+	writeFile(t, filepath.Join(f.releasesDir, "alpha.jsonl"), line+"\n")
+
+	d.runCloudCheckPatrol()
+
+	offDir := cloudCheckOffDir(d.config.TownRoot)
+	if want := cloudCheckOffEnv + "=" + offDir; !slices.Contains(f.calls[0].env, want) {
+		t.Fatalf("env = %q, want %q", f.calls[0].env, want)
+	}
+	if _, err := os.Stat(filepath.Join(offDir, "alpha.off")); err != nil {
+		t.Errorf("the off marker in the named directory: %v", err)
+	}
+	if strings.Contains(logs.String(), "cloud_check: off apps:") {
+		t.Errorf("log = %q, want no off apps failure line", logs.String())
+	}
+}
+
+// TestCloudCheckOffAppsFailures: the check runs whatever the off markers'
+// state is. A source that cannot be built, or a directory that cannot be made,
+// leaves GT_OFF_DIR off so every app is probed; a bad ledger line still names a
+// directory holding what could be marked. Each failure is one log line.
+func TestCloudCheckOffAppsFailures(t *testing.T) {
+	t.Parallel()
+	key, stat := cloudCheckPresentKey()
+	cases := []struct {
+		name    string
+		breakIt func(t *testing.T, d *Daemon, f *cloudCheckFakes)
+		wantOff bool
+		wantLog string
+	}{
+		{
+			name: "a source that cannot be built probes every app",
+			breakIt: func(t *testing.T, d *Daemon, _ *cloudCheckFakes) {
+				writeFile(t, agentconfig.TownSettingsPath(d.config.TownRoot), "{not json")
+			},
+			wantLog: "reading town settings",
+		},
+		{
+			name: "an unreadable ledger line runs with the directory",
+			breakIt: func(t *testing.T, _ *Daemon, f *cloudCheckFakes) {
+				writeFile(t, filepath.Join(f.releasesDir, "alpha.jsonl"), "not json\n")
+			},
+			wantOff: true,
+			wantLog: `app "alpha"`,
+		},
+		{
+			name: "a runtime directory that cannot be made probes every app",
+			breakIt: func(t *testing.T, d *Daemon, f *cloudCheckFakes) {
+				writeFile(t, filepath.Join(d.config.TownRoot, ".runtime"), "")
+				f.noStatus = true // the fake's status write needs the same directory
+			},
+			wantLog: "not a directory",
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+				func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+			tt.breakIt(t, d, f)
+
+			d.runCloudCheckPatrol()
+
+			if len(f.calls) != 1 {
+				t.Fatalf("ran %d checks, want 1", len(f.calls))
+			}
+			off := cloudCheckOffEnv + "=" + cloudCheckOffDir(d.config.TownRoot)
+			if got := slices.Contains(f.calls[0].env, off); got != tt.wantOff {
+				t.Errorf("env = %q, want the %s entry = %v", f.calls[0].env, cloudCheckOffEnv, tt.wantOff)
+			}
+			if !strings.Contains(logs.String(), tt.wantLog) {
+				t.Errorf("log = %q, want it to name %q", logs.String(), tt.wantLog)
 			}
 		})
 	}
