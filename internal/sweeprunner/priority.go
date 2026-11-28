@@ -38,16 +38,16 @@ type ControlPriority struct {
 
 // ControlPriorities is the table of the control plane's live workloads and the
 // priority class each runs at, verified 2026-11-05 after the overseer patched
-// both Forgejo Deployments. The repo's record of it is
+// the Forgejo Deployments, one of which then ran in the forgejo-trial namespace
+// that no longer exists. The repo's record of it is
 // deploy/k8s/control-priorities.yaml, which TestPriorityTableMatchesTheLiveDeployments
 // holds equal to this table: the sweep's preflight compares the live pods
 // against this one, and the file is what a reader and a reviewer check.
 //
-// The Forgejo Deployments are not in any repo, so the table is the only place
-// the expected classes are recorded.
+// The Deployments are not in any repo, so the table is the only place the
+// expected classes are recorded.
 var ControlPriorities = []ControlPriority{
 	{Namespace: "forgejo", Deployment: "forgejo", Class: controlPlaneClass},
-	{Namespace: "forgejo-trial", Deployment: "forgejo", Class: controlPlaneClass},
 	{Namespace: "forgejo", Deployment: "forgejo-runner", Class: runnerGateClass},
 }
 

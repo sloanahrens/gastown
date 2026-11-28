@@ -18,12 +18,12 @@ builder is `deploy/k8s/forgejo-runner`.
 
 ## The decision
 
-**(a) Forgejo tolerates the taint.** The two Forgejo Deployments, in `forgejo`
-and `forgejo-trial`, tolerate `node.kubernetes.io/disk-pressure` with operator
-`Exists` and effect `NoSchedule`, and no `tolerationSeconds`. Forgejo is the
-service every agent and the daemon depend on. A single-node control cluster has
-no other node to place it on, so refusing the taint would leave it down for as
-long as the pressure lasts.
+**(a) Forgejo tolerates the taint.** The Forgejo Deployment in `forgejo`
+tolerates `node.kubernetes.io/disk-pressure` with operator `Exists` and effect
+`NoSchedule`, and no `tolerationSeconds`. Forgejo is the service every agent and
+the daemon depend on. A single-node control cluster has no other node to place
+it on, so refusing the taint would leave it down for as long as the pressure
+lasts.
 
 **(b) The runner does not tolerate the taint.** The runner's dind store is the
 writer that filled the disk. A runner held Pending under pressure stops the
@@ -50,8 +50,8 @@ setting this repo writes.
 ## Applying the toleration
 
 The overseer applies `deploy/k8s/forgejo-tolerations.yaml`. The Forgejo
-Deployments live outside every repo. The apply restarts each Deployment, a brief
-Recreate outage for each.
+Deployment lives outside every repo. The apply restarts it, a brief Recreate
+outage.
 
 Tolerations have no merge key, so a strategic-merge patch replaces the pod's
 whole toleration list. Read the live list first. If it holds any toleration other
