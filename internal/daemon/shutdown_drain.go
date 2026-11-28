@@ -48,7 +48,7 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 	}
 	// With the marker written above, a command that starts after this list is
 	// refused, so the list is the one the drain waits on.
-	_, commandsDone := d.awaitCommands()
+	commands, commandsDone := d.awaitCommands()
 	// The holds are taken before the in-flight counts are read: a pass or a sling
 	// that starts after its hold is refused, and one that ends in between wakes
 	// its channel, so neither is missed (landing_hold.go, spec_slings.go stop).
@@ -95,6 +95,9 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 			}
 			if slingsDone != nil {
 				d.logger.Printf("draining for shutdown: sling still in flight after %s; shutting down without it", bound)
+			}
+			if commandsDone != nil {
+				d.logger.Printf("draining for shutdown: %s still running after %s; their callers get exit 137", strings.Join(commands, ", "), bound)
 			}
 			return nil
 		case sig := <-sigChan:
