@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/jonboulle/clockwork"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -22,12 +24,13 @@ func (c instantSleepClock) Sleep(d time.Duration) { c.Advance(d) }
 // maintenanceRollRig watches the cycle the pre-roll step starts: cycles counts
 // dispatches and jobsAtCycleStart is the update Jobs the cluster held at the
 // first one (-1 = none), so ordering is observed state, not another
-// component's log text.
+// component's log text, and notifier answers the step's alert in-process.
 type maintenanceRollRig struct {
 	*updateJobRig
 	cycles           int
 	jobsAtCycleStart int
 	holdCycle        bool // dispatch the cycle without running it, for the timeout
+	notifier         *notifyfake.Recorder
 }
 
 // newMaintenanceRollRig is the update Job rig with a live reconciler over the gc
@@ -40,6 +43,10 @@ func newMaintenanceRollRig(t *testing.T) *maintenanceRollRig {
 	}
 	live := false
 	r.d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true, Shadow: &live}
+	// The cycle's town-state step alerts when no scheduled_maintenance config
+	// names a root; answer it in-process instead of execing gt escalate.
+	r.notifier = notifyfake.New()
+	r.d.notifier = r.notifier
 	// production passes the daemon's context; this one is set the same way.
 	r.d.ctx = context.Background()
 	f := withGCFakes(t, r.d)
@@ -69,8 +76,9 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 		want       string
 		wantDetail string
 		wantStart  bool
+		wantAlert  bool
 	}{
-		{name: "a due duty runs the cycle before the Job", want: update.MaintenanceDone, wantStart: true},
+		{name: "a due duty runs the cycle before the Job", want: update.MaintenanceDone, wantStart: true, wantAlert: true},
 		{name: "a cycle still running at the bound times out", want: update.MaintenanceTimedOut, wantStart: true,
 			setup: func(r *maintenanceRollRig) { r.holdCycle = true }},
 		{name: "an unreadable backup root fails", want: update.MaintenanceFailed, setup: func(r *maintenanceRollRig) {
@@ -116,6 +124,19 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 			}
 			if tt.wantStart && r.jobsAtCycleStart != 0 {
 				t.Errorf("cycle dispatched with %d update Job(s) already created, want 0", r.jobsAtCycleStart)
+			}
+			// Only a cycle that runs reaches the town-state step's alert; every
+			// row that runs none must stay silent.
+			var fps []string
+			for _, c := range r.notifier.Escalations() {
+				fps = append(fps, c.Escalation.Fingerprint)
+			}
+			if tt.wantAlert {
+				if !slices.Contains(fps, alertKeyTownStateNightly) {
+					t.Errorf("escalation fingerprints = %q, want one %q", fps, alertKeyTownStateNightly)
+				}
+			} else if len(fps) != 0 {
+				t.Errorf("escalation fingerprints = %q, want none", fps)
 			}
 		})
 	}
