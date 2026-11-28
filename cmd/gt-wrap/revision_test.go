@@ -70,7 +70,7 @@ func TestWrapperRevision(t *testing.T) {
 		t.Parallel()
 		got := reflect.ValueOf(osSurface().readBuildInfo).Pointer()
 		if want := reflect.ValueOf(debug.ReadBuildInfo).Pointer(); got != want {
-			t.Fatalf("osSurface's readBuildInfo is not debug.ReadBuildInfo")
+			t.Fatalf("osSurface's readBuildInfo is %#x, want debug.ReadBuildInfo at %#x", got, want)
 		}
 	})
 }

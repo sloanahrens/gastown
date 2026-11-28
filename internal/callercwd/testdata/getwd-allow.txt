@@ -32,7 +32,7 @@ internal/polecat/manager.go:Manager.CheckShellOutsideWorktree	real	refusal: the 
 internal/testutil/harness_host.go:processHost	real	trust decision: the hermetic harness reads the real host directory, never a caller target
 internal/workspace/find.go:package	real	guard: the generic resolver guards call; the variable must not steer it
 internal/worktree/integrity.go:Validate	real	refusal: the worktree integrity check blocks a missing worktree; the variable must not steer it
-cmd/gt-wrap/main.go:osSurface	real	trust decision: the wrapper is the process that sets GT_CALLER_CWD; it reads the real host directory
+cmd/gt-wrap/main.go:surfaceReading	real	trust decision: the wrapper is the process that sets GT_CALLER_CWD; it reads the real host directory
 cmd/gt-installer/main.go:run	real	trust decision: the installer acts on the host it runs on; the variable names a target, not the host
 cmd/affected/main.go:main	real	trust decision: the dev tool scans the checkout it runs in; the variable must not redirect it
 cmd/bdshim-record/exec.go:provisionFixture	real	trust decision: the recording tool builds its fixture in the checkout it runs in; the variable must not redirect it
