@@ -48,14 +48,16 @@ func TestDiskMaintenanceLastRunRecordsTheDailyPass(t *testing.T) {
 	}
 }
 
-// TestDiskMaintenanceLastRunSkipsATickThatOnlyTrims: a tick outside the window
-// whose cache trim is due runs no daily pass, so it records no last run.
+// TestDiskMaintenanceLastRunSkipsATickThatOnlyTrims: a tick whose daily pass
+// ran recently and whose cache trim is due runs no daily pass, so it records no
+// last run.
 func TestDiskMaintenanceLastRunSkipsATickThatOnlyTrims(t *testing.T) {
 	t.Parallel()
 	d, _, _ := diskMaintTestDaemon(t)
 	trims := countCacheTrims(d)
-	now := diskMaintNow.Add(8 * time.Hour) // 12:45, outside the 04:30 window
+	now := diskMaintNow.Add(8 * time.Hour) // 12:45
 	d.diskMaint.now = func() time.Time { return now }
+	d.diskMaintenanceRun.record(now) // the daily pass is not due
 
 	d.runDiskMaintenance()
 
@@ -67,16 +69,17 @@ func TestDiskMaintenanceLastRunSkipsATickThatOnlyTrims(t *testing.T) {
 	}
 }
 
-// TestDiskMaintenanceLastRunCacheTrimOnlyIsNotARun: a tick outside the window
-// where only the cache trim was due runs no daily pass, so the patrol record
-// holds no disk_maintenance entry at all, not even a zero one. gt jobs reads the
-// absent key as never_run, so a trim must not write one.
+// TestDiskMaintenanceLastRunCacheTrimOnlyIsNotARun: a tick where only the cache
+// trim was due runs no daily pass, so the patrol record holds no
+// disk_maintenance entry at all, not even a zero one. gt jobs reads the absent
+// key as never_run, so a trim must not write one.
 func TestDiskMaintenanceLastRunCacheTrimOnlyIsNotARun(t *testing.T) {
 	t.Parallel()
 	d, _, _ := diskMaintTestDaemon(t)
 	trims := countCacheTrims(d)
-	now := diskMaintNow.Add(8 * time.Hour) // 12:45, outside the 04:30 window
+	now := diskMaintNow.Add(8 * time.Hour) // 12:45
 	d.diskMaint.now = func() time.Time { return now }
+	d.diskMaintenanceRun.record(now) // the daily pass is not due
 
 	d.runDiskMaintenance()
 

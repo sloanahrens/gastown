@@ -17,7 +17,7 @@ All three run the same `registry` target and share the plugin's lock.
 |---|---|
 | the `polecat-image` plugin | plans after its own image, cache and volume trims, and applies in `apply` mode, in the run that holds the lock |
 | `gt maint` | plans by hand, or applies the plan it just printed because it was typed; a target name it does not know is listed back |
-| the `disk_maintenance` patrol | plans every target in its daily window, and any target with an interval of its own on that interval, whether the town is quiet or busy; trims the shared cache claim on its own interval; applies the disk alerts on busy ticks through the alert-only pass; applies in `apply` mode |
+| the `disk_maintenance` patrol | plans every target once the daily pass is due — its last recorded run is 20 hours old or there is none, at any hour — and any target with an interval of its own on that interval, whether the town is quiet or busy; trims the shared cache claim on its own interval; applies the disk alerts on busy ticks through the alert-only pass; applies in `apply` mode |
 
 The patrol needs no quiet town for it: `registry` is the one target the daemon
 builds (`diskMaintenanceTargets`), a delete runs under the `polecat-image` lock
@@ -144,10 +144,15 @@ While any readable keep disk (`mac`, `colima`, `docker-desktop`) is at or above
 80%, the pass keeps 3 of the newest candidate tags instead of the configured
 keep; a keep already at or below 3 stays where it is. A keep disk that could not
 be read refuses that day's pass
-outright — a keep decided without it would be a guess — and the window counts
-as settled, so the next pass is the next day's. A deferred apply is the one
-conclusion that leaves the window open, because the push holding the lock is
-what to wait for.
+outright — a keep decided without it would be a guess — and the pass counts
+as settled, so the next attempt is a full gap later. A deferred apply is the
+one conclusion that leaves the pass due on the next tick, because the push
+holding the lock is what to wait for.
+
+The `window` setting under `patrols.disk_maintenance` is still accepted and no
+longer selects anything: the daily pass is due by the age of its last recorded
+run, 20 hours, whatever the clock says. A town that still sets it keeps working
+unchanged.
 
 ### The alert-only pass
 
@@ -171,7 +176,7 @@ a target.
 ## The shared cache claim
 
 The patrol also trims the shared cache claim a kubernetes sandbox profile
-mounts, on its own interval (`cache_trim_interval`) in any window, and behind
+mounts, on its own interval (`cache_trim_interval`) at any hour, and behind
 the same mode. The trim has a single-flight guard of its own and does not wait
 for the town to be quiet: it applies ConfigMaps and a Job on the sandbox
 cluster and reads neither the landing worker nor Dolt, so a landing pass in
@@ -209,7 +214,7 @@ and a busy tick with nothing due applies the alerts through the alert-only pass
 - `dry_run` logs the Job and its shard ConfigMaps; `apply` deletes what an
   earlier run left behind, applies the shards before the Job that mounts them,
   and deletes the shards once the Job has finished. An earlier Job that is
-  still running is left to finish, and the pass applies nothing that window.
+  still running is left to finish, and the pass applies nothing that run.
   A Job still running when the wait ends keeps its shards for the next run.
 - The cap is `POLECAT_CACHE_CAP`, the knob in the
   [configuration reference](../reference.md#disk-maintenance), read here for the
@@ -355,7 +360,7 @@ rest wait for the next run.
 
 The tier sweep writes one output directory per run under
 `.runtime/sweep-runs/<rig>` of the town root. The patrol prunes them on its own
-interval (`sweep_runs_prune_interval`, default `6h`), in any window and under the
+interval (`sweep_runs_prune_interval`, default `6h`), at any hour and under the
 same `dry_run` default as the targets above.
 
 - The settings sit under `patrols.disk_maintenance`: `sweep_runs_prune_interval`

@@ -163,6 +163,10 @@ func newCICacheFixture(t *testing.T, mode string) *ciCacheFixture {
 	d.diskMaint.trim = func(context.Context, string) bool { return true }
 	d.diskMaint.readDisks = func(context.Context) []disks.Reading { return nil }
 	d.diskMaintSchedule.record(diskMaintCacheTrimName, ciCacheTestStart)
+	// The daily pass ran at the start too, so these tests count the CI trim's
+	// calls alone: a daily pass due on their first tick would dispatch beside it
+	// (gt-lkucfk).
+	d.diskMaintenanceRun.record(ciCacheTestStart)
 	// The engine prune runs on the same patrol with a kubernetes runner, and these
 	// tests count the CI cache trim's kubectl calls and log lines alone. Its
 	// interval is held past their span, with its last run recorded at the start, as

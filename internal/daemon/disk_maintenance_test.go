@@ -28,8 +28,8 @@ import (
 	"github.com/steveyegge/gastown/internal/polecatimage"
 )
 
-// diskMaintNow is a quarter past four on the day of the patrol's default
-// window: inside it, and the same day for every case that does not move it.
+// diskMaintNow is a quarter past four on the fixtures' day, the same day for
+// every case that does not move it.
 var diskMaintNow = time.Date(2026, 10, 29, 4, 45, 0, 0, time.UTC)
 
 // diskMaintFakeTarget is a maintenance target that records what the patrol
@@ -88,7 +88,8 @@ type diskMaintFakes struct {
 }
 
 // diskMaintTestDaemon builds a daemon whose patrol runs inline, on a fixed
-// clock, against a fake target. The window is the default one.
+// clock, against a fake target. No daily pass is recorded, so the pass is due
+// on the first tick (its last run is absent).
 func diskMaintTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *diskMaintFakes) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -126,8 +127,9 @@ func diskMaintTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *diskMaintFakes)
 	return d, &buf, f
 }
 
-// diskMaintEnabled is a patrol config with the patrol on, in window, with mode
-// as given ("" is the dry-run default).
+// diskMaintEnabled is a patrol config with the patrol on, with window as given
+// (accepted and ignored, as the setting now is) and mode as given ("" is the
+// dry-run default).
 func diskMaintEnabled(window, mode string) *DaemonPatrolConfig {
 	return &DaemonPatrolConfig{
 		Type:    "daemon-patrol-config",
@@ -146,8 +148,8 @@ func diskMaintEnabled(window, mode string) *DaemonPatrolConfig {
 	}
 }
 
-// diskMaintCadence is the patrol on, in the default window, with one target
-// given an interval of its own.
+// diskMaintCadence is the patrol on, with one target given an interval of its
+// own.
 func diskMaintCadence(target, every string) *DaemonPatrolConfig {
 	cfg := diskMaintEnabled("", "")
 	cfg.Patrols.DiskMaintenance.Targets = map[string]DiskMaintenanceTarget{target: {Interval: every}}
@@ -208,7 +210,7 @@ func TestDiskMaintenanceShippedDefaultDoesNotEnableIt(t *testing.T) {
 		t.Errorf("window = %q, want 04:30 (after the 03:00 Dolt window)", dm.Window)
 	}
 	if len(dm.Targets) != 0 {
-		t.Errorf("targets = %+v, want none: every target keeps the daily window", dm.Targets)
+		t.Errorf("targets = %+v, want none: every target runs with the daily pass", dm.Targets)
 	}
 	// The install writes this block into a town's config and the daemon reads it
 	// back through the strict decoder, so a default it refuses would poison the
@@ -229,29 +231,113 @@ func TestDiskMaintenanceShippedDefaultDoesNotEnableIt(t *testing.T) {
 	}
 }
 
-// TestDiskMaintenanceRunsOnlyInItsWindow: a tick outside the window does
-// nothing, and the same tick inside it plans.
-func TestDiskMaintenanceRunsOnlyInItsWindow(t *testing.T) {
+// TestDiskMaintenanceDueByTheAgeOfItsLastRun: the daily pass is due whenever its
+// last recorded run is maintenanceCycleGap old or older, or there is none,
+// whatever the hour; a younger run keeps it off (operator ruling 2026-11-23,
+// gt-lkucfk).
+func TestDiskMaintenanceDueByTheAgeOfItsLastRun(t *testing.T) {
 	t.Parallel()
-	d, _, f := diskMaintTestDaemon(t)
-	d.patrolConfig = diskMaintEnabled("04:30", "")
-
-	d.diskMaint.now = func() time.Time { return time.Date(2026, 10, 29, 2, 0, 0, 0, time.UTC) }
-	d.runDiskMaintenance()
-	if len(f.target.policies) != 0 {
-		t.Fatalf("planned %d times at 02:00, want 0: 02:00 is before the 04:30 window", len(f.target.policies))
+	at := func(hour, minute int) time.Time {
+		return time.Date(diskMaintNow.Year(), diskMaintNow.Month(), diskMaintNow.Day(), hour, minute, 0, 0, diskMaintNow.Location())
 	}
+	cases := []struct {
+		name string
+		now  time.Time
+		last time.Time // zero: no run recorded
+	}{
+		{"no run, 02:00", at(2, 0), time.Time{}},
+		{"no run, 12:30", at(12, 30), time.Time{}},
+		{"no run, 23:00", at(23, 0), time.Time{}},
+		{"a run 19 hours old, 12:30", at(12, 30), at(12, 30).Add(-19 * time.Hour)},
+		{"a run 20 hours old, 02:00", at(2, 0), at(2, 0).Add(-maintenanceCycleGap)},
+		{"a run 25 hours old, 23:00", at(23, 0), at(23, 0).Add(-25 * time.Hour)},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, f := diskMaintTestDaemon(t)
+			d.diskMaint.now = func() time.Time { return tt.now }
+			if !tt.last.IsZero() {
+				d.diskMaintenanceRun.record(tt.last)
+			}
 
-	d.diskMaint.now = func() time.Time { return diskMaintNow }
-	d.runDiskMaintenance()
-	if len(f.target.policies) != 1 {
-		t.Fatalf("planned %d times at 04:45, want 1", len(f.target.policies))
+			d.runDiskMaintenance()
+
+			want := tt.last.IsZero() || tt.now.Sub(tt.last) >= maintenanceCycleGap
+			if got := len(f.target.policies) == 1; got != want {
+				t.Errorf("daily pass ran = %v at %s with the last run %v, want %v",
+					got, tt.now.Format("15:04"), tt.last, want)
+			}
+		})
 	}
 }
 
-// TestDiskMaintenanceRunsOncePerWindow: every tick inside the window after the
-// first is a no-op, and the next day's window plans again.
-func TestDiskMaintenanceRunsOncePerWindow(t *testing.T) {
+// TestDiskMaintenanceRefusedPassIsNotRepeatedWithinTheGap: a daily pass that
+// refused whole settles, so a tick inside maintenanceCycleGap leaves it alone
+// and only a tick past the gap runs it again (the refusal records no last run).
+func TestDiskMaintenanceRefusedPassIsNotRepeatedWithinTheGap(t *testing.T) {
+	t.Parallel()
+	d, _, f := diskMaintTestDaemon(t)
+	f.targetsErr = errors.New("the registry could not be read")
+	now := diskMaintNow.Add(8 * time.Hour) // 12:45, the hour no longer matters
+	d.diskMaint.now = func() time.Time { return now }
+
+	d.runDiskMaintenance()
+	if f.targets != 1 {
+		t.Fatalf("targets built = %d on the first tick, want 1: the pass was due", f.targets)
+	}
+
+	now = now.Add(maintenanceCycleGap - time.Minute)
+	d.runDiskMaintenance()
+	if f.targets != 1 {
+		t.Errorf("targets built = %d a minute inside the gap, want 1: a refused pass is not repeated", f.targets)
+	}
+
+	now = now.Add(time.Minute) // the gap has passed and the refusal recorded no run
+	d.runDiskMaintenance()
+	if f.targets != 2 {
+		t.Errorf("targets built = %d once the gap passed, want 2: a refusal records no last run", f.targets)
+	}
+}
+
+// TestDiskMaintenanceCorruptLastRunIsLoggedOnceAndThePassRuns: a last-run record
+// that cannot be read is one line, and the pass is due as evaluatePatrolDue
+// says. The pass records nothing here, so the record stays corrupt and the next
+// check must not say it again.
+func TestDiskMaintenanceCorruptLastRunIsLoggedOnceAndThePassRuns(t *testing.T) {
+	t.Parallel()
+	d, logs, f := diskMaintTestDaemon(t)
+	f.target.planErr = errors.New("the ledger could not be read")
+	if err := os.MkdirAll(filepath.Dir(patrolLastRunPath(d.config.TownRoot)), 0o755); err != nil {
+		t.Fatalf("create the daemon directory: %v", err)
+	}
+	if err := os.WriteFile(patrolLastRunPath(d.config.TownRoot), []byte("{"), 0o644); err != nil {
+		t.Fatalf("write the corrupt last-run record: %v", err)
+	}
+	now := diskMaintNow.Add(8 * time.Hour) // 12:45
+	d.diskMaint.now = func() time.Time { return now }
+
+	d.runDiskMaintenance()
+	if got := len(f.target.policies); got != 1 {
+		t.Fatalf("planned %d times, want 1: a corrupt record leaves the pass due", got)
+	}
+	if got := strings.Count(logs.String(), "last-run state unreadable"); got != 1 {
+		t.Fatalf("logged the corrupt record %d times, want 1: %q", got, logs.String())
+	}
+
+	now = now.Add(maintenanceCycleGap) // the gap passed, so the record is read again
+	d.runDiskMaintenance()
+	if got := len(f.target.policies); got != 2 {
+		t.Fatalf("planned %d times once the gap passed, want 2: a corrupt record leaves the pass due", got)
+	}
+	if got := strings.Count(logs.String(), "last-run state unreadable"); got != 1 {
+		t.Errorf("logged the same corrupt record %d times, want once: %q", got, logs.String())
+	}
+}
+
+// TestDiskMaintenanceRunsOncePerGap: every tick after the first is a no-op until
+// the settle gap has passed, and a tick a day later plans again.
+func TestDiskMaintenanceRunsOncePerGap(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
 
@@ -259,32 +345,32 @@ func TestDiskMaintenanceRunsOncePerWindow(t *testing.T) {
 		d.runDiskMaintenance()
 	}
 	if len(f.target.policies) != 1 {
-		t.Fatalf("planned %d times in one window, want 1", len(f.target.policies))
+		t.Fatalf("planned %d times before the gap passed, want 1", len(f.target.policies))
 	}
 
 	tomorrow := diskMaintNow.Add(24 * time.Hour)
 	d.diskMaint.now = func() time.Time { return tomorrow }
 	d.runDiskMaintenance()
 	if len(f.target.policies) != 2 {
-		t.Fatalf("planned %d times over two windows, want 2", len(f.target.policies))
+		t.Fatalf("planned %d times over two gaps, want 2", len(f.target.policies))
 	}
 }
 
-// TestDiskMaintenanceCadenceRunsOutsideTheWindow: a target with an interval
-// runs on it in any window and not again until the interval has passed, while
-// a target without one keeps the daily window.
-func TestDiskMaintenanceCadenceRunsOutsideTheWindow(t *testing.T) {
+// TestDiskMaintenanceCadenceRunsOnItsOwnInterval: a target with an interval
+// runs on it at any hour and not again until the interval has passed, while a
+// target without one runs with the daily pass.
+func TestDiskMaintenanceCadenceRunsOnItsOwnInterval(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
 	cadenced := &diskMaintFakeTarget{}
 	f.extra = map[string]*diskMaintFakeTarget{"registry": cadenced}
 	d.patrolConfig = diskMaintCadence("registry", "2h")
-	now := diskMaintNow.Add(8 * time.Hour) // 12:45, well outside the 04:30 window
+	now := diskMaintNow.Add(8 * time.Hour) // 12:45
 	d.diskMaint.now = func() time.Time { return now }
 
 	d.runDiskMaintenance()
 	if len(cadenced.policies) != 1 {
-		t.Fatalf("cadenced planned %d times at 12:45, want 1: a 2h interval does not wait for the window", len(cadenced.policies))
+		t.Fatalf("cadenced planned %d times at 12:45, want 1: a 2h interval runs at any hour", len(cadenced.policies))
 	}
 
 	now = now.Add(2*time.Hour - time.Minute)
@@ -332,20 +418,20 @@ func TestDiskMaintenanceCadenceCountsFromTheConclusion(t *testing.T) {
 	}
 }
 
-// TestDiskMaintenanceWindowSettlesAtTheConclusion: the once-a-day gap counts
-// from when the pass concluded, not the tick that found it due, so a pass that
-// takes minutes does not shorten the wait before the next day's pass.
-func TestDiskMaintenanceWindowSettlesAtTheConclusion(t *testing.T) {
+// TestDiskMaintenanceGapSettlesAtTheConclusion: the settle gap counts from when
+// the pass concluded, not the tick that found it due, so a pass that takes
+// minutes does not shorten the wait before the next one.
+func TestDiskMaintenanceGapSettlesAtTheConclusion(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
-	now := diskMaintNow // 04:45, in the window
+	now := diskMaintNow // 04:45
 	d.diskMaint.now = func() time.Time { return now }
 	f.target.during = func() { now = now.Add(3 * time.Minute) } // the plan takes three minutes
 
 	d.runDiskMaintenance()
 
 	if got, want := d.diskMaintenanceSettledAt(), diskMaintNow.Add(3*time.Minute); !got.Equal(want) {
-		t.Errorf("window settled at %v, want %v: the daily gap counts from the pass's conclusion", got, want)
+		t.Errorf("pass settled at %v, want %v: the gap counts from the pass's conclusion", got, want)
 	}
 }
 
@@ -359,7 +445,7 @@ func TestDiskMaintenanceCadenceForAnAbsentTargetIsSaidOncePerInterval(t *testing
 		return map[string]diskmaint.Target{"other": f.target}, nil
 	}
 	d.patrolConfig = diskMaintCadence("registry", "2h")
-	now := diskMaintNow.Add(8 * time.Hour) // 12:45, outside the window
+	now := diskMaintNow.Add(8 * time.Hour) // 12:45
 	d.diskMaint.now = func() time.Time { return now }
 
 	d.runDiskMaintenance()
@@ -368,7 +454,7 @@ func TestDiskMaintenanceCadenceForAnAbsentTargetIsSaidOncePerInterval(t *testing
 		t.Errorf("said the cadenced target is absent %d times, want 1: %q", got, logs.String())
 	}
 
-	now = diskMaintNow.Add(24*time.Hour + 15*time.Minute) // 05:00, inside the next window
+	now = diskMaintNow.Add(24*time.Hour + 15*time.Minute) // 05:00 the next day
 	d.diskMaint.now = func() time.Time { return now }
 	for i := 0; i < 2; i++ {
 		d.runDiskMaintenance()
@@ -451,15 +537,13 @@ func countCacheTrims(d *Daemon) *int {
 	return trims
 }
 
-// TestCacheTrimIntervalIsDueOutsideTheDailyWindow: the cache trim is due two
-// hours after its last run in any window, and not before. A tick outside the
-// window runs it when it is due, and a tick inside the window does not run it
-// early.
-func TestCacheTrimIntervalIsDueOutsideTheDailyWindow(t *testing.T) {
+// TestCacheTrimIntervalIsDueByItsOwnLastRun: the cache trim is due two hours
+// after its last run, at any hour, and not before.
+func TestCacheTrimIntervalIsDueByItsOwnLastRun(t *testing.T) {
 	t.Parallel()
 	d, _, _ := diskMaintTestDaemon(t)
 	trims := countCacheTrims(d)
-	now := diskMaintNow // 04:45, inside the window: the first tick finds the trim never run
+	now := diskMaintNow // 04:45: the first tick finds the trim never run
 	d.diskMaint.now = func() time.Time { return now }
 
 	d.runDiskMaintenance()
@@ -467,7 +551,7 @@ func TestCacheTrimIntervalIsDueOutsideTheDailyWindow(t *testing.T) {
 		t.Fatalf("trimmed %d times at 04:45, want 1: a trim that has never run is due", *trims)
 	}
 
-	now = diskMaintNow.Add(time.Hour + 59*time.Minute) // 06:44, outside the window, a minute short of 2h
+	now = diskMaintNow.Add(time.Hour + 59*time.Minute) // 06:44, a minute short of 2h
 	d.runDiskMaintenance()
 	if *trims != 1 {
 		t.Fatalf("trimmed %d times at 06:44, want 1: a minute short of its 2h interval is not due", *trims)
@@ -476,24 +560,24 @@ func TestCacheTrimIntervalIsDueOutsideTheDailyWindow(t *testing.T) {
 	now = now.Add(time.Minute) // 06:45, two hours after the 04:45 run
 	d.runDiskMaintenance()
 	if *trims != 2 {
-		t.Fatalf("trimmed %d times at 06:45, want 2: due two hours after its last run, outside the window", *trims)
+		t.Fatalf("trimmed %d times at 06:45, want 2: due two hours after its last run", *trims)
 	}
 }
 
-// TestCacheTrimRunsOncePerDueTick: a tick that is both in the window and due
-// for the cache trim runs it once, with the window's targets planned alongside,
-// and the next tick at the same moment does not run it again.
+// TestCacheTrimRunsOncePerDueTick: a tick that finds both the daily pass and
+// the cache trim due runs the trim once, with the daily targets planned
+// alongside, and the next tick at the same moment does not run it again.
 func TestCacheTrimRunsOncePerDueTick(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
 	trims := countCacheTrims(d)
 
-	d.runDiskMaintenance() // 04:45: in the window, and the trim is due
+	d.runDiskMaintenance() // 04:45: the daily pass is due, and the trim has never run
 	if *trims != 1 {
-		t.Fatalf("trimmed %d times in a tick that is both in the window and due, want 1", *trims)
+		t.Fatalf("trimmed %d times in a tick that found both the daily pass and the trim due, want 1", *trims)
 	}
 	if len(f.target.policies) != 1 {
-		t.Fatalf("registry planned %d times, want 1: the window's pass still plans the daily targets", len(f.target.policies))
+		t.Fatalf("registry planned %d times, want 1: the daily pass still plans its targets", len(f.target.policies))
 	}
 
 	d.runDiskMaintenance()
@@ -515,10 +599,11 @@ func TestDiskMaintCacheTrimRunsWhileALandingPassIsInFlight(t *testing.T) {
 		reads++
 		return []disks.Reading{{Name: "colima", UsedPct: 88}}
 	}
-	// Half past noon: outside the default window, so the trim is the only work
-	// this tick found.
+	// Half past noon, with the daily pass recently run, so the trim is the only
+	// work this tick found.
 	outside := diskMaintNow.Add(8 * time.Hour)
 	d.diskMaint.now = func() time.Time { return outside }
+	d.diskMaintenanceRun.record(outside)
 	f.quiet, f.quietWhy = false, "daemon has work in flight (landing pass dv-x)"
 
 	d.runDiskMaintenance()
@@ -547,7 +632,7 @@ func TestDiskMaintTargetsRunWhileALandingPassIsInFlight(t *testing.T) {
 	trims := countCacheTrims(d)
 	f.quiet, f.quietWhy = false, "daemon has work in flight (landing pass dv-x)"
 
-	d.runDiskMaintenance() // 04:45, in the window: the trim and the daily target are due
+	d.runDiskMaintenance() // 04:45: the trim and the daily target are due
 
 	if *trims != 1 {
 		t.Fatalf("trimmed %d times while a landing pass was in flight, want 1", *trims)
@@ -574,15 +659,15 @@ func TestDiskMaintTargetsRunWhileALandingPassIsInFlight(t *testing.T) {
 }
 
 // TestDiskMaintTargetsRunOnABusyTick: the tick plans a due target whether the
-// town is quiet or busy, for the daily window's pass and for a target on a
-// cadence of its own (gt-pc65u7).
+// town is quiet or busy, for the daily pass and for a target on a cadence of
+// its own (gt-pc65u7).
 func TestDiskMaintTargetsRunOnABusyTick(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		config *DaemonPatrolConfig
 		now    time.Time
 	}{
-		"the daily window":  {diskMaintEnabled("", ""), diskMaintNow},
+		"the daily pass":    {diskMaintEnabled("", ""), diskMaintNow},
 		"a cadenced target": {diskMaintCadence("registry", "2h"), diskMaintNow.Add(8 * time.Hour)},
 	}
 	for name, tc := range cases {
@@ -612,7 +697,7 @@ func TestDiskMaintTargetPassInFlightRunsTheDueTrim(t *testing.T) {
 	d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow) // the trim ran at 04:45
 	var pending []func()
 	d.diskMaint.dispatch = func(fn func()) { pending = append(pending, fn) }
-	now := diskMaintNow.Add(24 * time.Hour) // the next day's window
+	now := diskMaintNow.Add(24 * time.Hour) // a day later: the daily pass is due again
 	d.diskMaint.now = func() time.Time { return now }
 	d.runDiskMaintenance()         // the day's combined pass is dispatched and held
 	now = now.Add(5 * time.Minute) // the trim is due again while that pass runs
@@ -683,9 +768,9 @@ func TestDiskMaintTargetPassInFlightWithTargetDueAndNoTrimDueReadsTheAlerts(t *t
 	}
 }
 
-// diskMaintAlertOnly is a patrol on a busy town with nothing due: the clock is
-// outside the daily window and the cache trim's interval is spent, so the only
-// work a tick can find is the alert-only pass. now is the test's clock.
+// diskMaintAlertOnly is a patrol on a busy town with nothing due: the daily
+// pass ran recently and the cache trim's interval is spent, so the only work a
+// tick can find is the alert-only pass. now is the test's clock.
 type diskMaintAlertOnly struct {
 	d          *Daemon
 	logs       *bytes.Buffer
@@ -694,12 +779,13 @@ type diskMaintAlertOnly struct {
 	quietCalls int
 }
 
-// newDiskMaintAlertOnly builds that patrol: busy, outside the window at 06:45,
-// with the trim's interval spent.
+// newDiskMaintAlertOnly builds that patrol: busy, at 06:45 with the daily pass
+// and the trim both recently run.
 func newDiskMaintAlertOnly(t *testing.T) *diskMaintAlertOnly {
 	t.Helper()
 	d, logs, f := diskMaintTestDaemon(t)
 	h := &diskMaintAlertOnly{d: d, logs: logs, f: f, now: diskMaintNow.Add(2 * time.Hour)}
+	d.diskMaintenanceRun.record(h.now)
 	f.quiet, f.quietWhy = false, "daemon has work in flight (landing pass gt-busy)"
 	d.maint.quiet = func(*Daemon) (bool, string) {
 		h.quietCalls++
@@ -1190,7 +1276,7 @@ func alertTurns(t *testing.T, noGate bool) (rec *notifyfake.Recorder, most int32
 	now := diskMaintNow
 	d.diskMaint.now = func() time.Time { return now }
 
-	d.runDiskMaintenance() // 04:45, in the window: the day's combined pass alone
+	d.runDiskMaintenance() // 04:45: the day's combined pass alone
 	if len(passes) != 1 {
 		t.Fatalf("dispatched %d passes, want 1: the day's combined pass", len(passes))
 	}
@@ -1691,8 +1777,8 @@ func TestDiskMaintBusyTrimFailureIsLoggedOnceAndTargetsRun(t *testing.T) {
 
 	// 04:45 fails and records the full interval; 05:00 is inside it and the
 	// early check's gap has not passed, so nothing runs; 05:15 is past the gap,
-	// and the disk's 88% runs the trim early. Every tick is in the window and
-	// busy.
+	// and the disk's 88% runs the trim early. Every tick finds the pass due and
+	// the town busy.
 	now = diskMaintNow
 	d.runDiskMaintenance()
 	if got := trims.Load(); got != 1 {
@@ -1726,7 +1812,7 @@ func TestDiskMaintBusyTrimFailureIsLoggedOnceAndTargetsRun(t *testing.T) {
 }
 
 // TestCacheTrimIntervalRefusesAnUnreadableSetting: a cache_trim_interval the
-// patrol cannot schedule runs no trim, even in the window, and is said once
+// patrol cannot schedule runs no trim, even with the pass due, and is said once
 // rather than on every tick. It does not fall back to the 2h default.
 func TestCacheTrimIntervalRefusesAnUnreadableSetting(t *testing.T) {
 	t.Parallel()
@@ -1735,7 +1821,7 @@ func TestCacheTrimIntervalRefusesAnUnreadableSetting(t *testing.T) {
 	d.patrolConfig.Patrols.DiskMaintenance.CacheTrimInterval = "soon"
 
 	for i := 0; i < 2; i++ {
-		d.runDiskMaintenance() // 04:45, in the window
+		d.runDiskMaintenance() // 04:45
 	}
 
 	if *trims != 0 {
@@ -1748,7 +1834,7 @@ func TestCacheTrimIntervalRefusesAnUnreadableSetting(t *testing.T) {
 }
 
 // TestDiskMaintenanceRefusesAnUnreadableCadence: an interval the patrol cannot
-// schedule runs that target on no cadence at all — never on the daily window —
+// schedule runs that target on no cadence at all — never on the daily pass —
 // and says so once rather than on every tick.
 func TestDiskMaintenanceRefusesAnUnreadableCadence(t *testing.T) {
 	t.Parallel()
@@ -1768,7 +1854,7 @@ func TestDiskMaintenanceRefusesAnUnreadableCadence(t *testing.T) {
 			}
 
 			if len(f.target.policies) != 0 {
-				t.Fatalf("registry planned %d times with its %q interval, want 0: a bad interval does not fall back to the daily window", len(f.target.policies), every)
+				t.Fatalf("registry planned %d times with its %q interval, want 0: a bad interval does not fall back to the daily pass", len(f.target.policies), every)
 			}
 			// The setting's path names the refusal. The value is not counted: the
 			// refusal quotes it again in its own reason, so a count of the literal
@@ -1794,7 +1880,11 @@ func TestDiskMaintenanceRefusesAnUnknownTarget(t *testing.T) {
 			t.Parallel()
 			d, logs, f := diskMaintTestDaemon(t)
 			d.patrolConfig = diskMaintCadence("go-build", every)
-			d.diskMaint.now = func() time.Time { return diskMaintNow.Add(8 * time.Hour) }
+			now := diskMaintNow.Add(8 * time.Hour) // 12:45
+			d.diskMaint.now = func() time.Time { return now }
+			// The daily pass ran recently, so this tick is about the refusal and
+			// not about a daily pass that is due (gt-lkucfk).
+			d.diskMaintenanceRun.record(now)
 
 			for i := 0; i < 2; i++ {
 				d.runDiskMaintenance()
@@ -1814,7 +1904,7 @@ func TestDiskMaintenanceRefusesAnUnknownTarget(t *testing.T) {
 }
 
 // TestDiskMaintenanceRunsWhenNotQuiet: a town with work in flight gets the
-// day's pass rather than a skip line, and the window settles (gt-pc65u7).
+// day's pass rather than a skip line, and the pass settles (gt-pc65u7).
 func TestDiskMaintenanceRunsWhenNotQuiet(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
@@ -1888,10 +1978,10 @@ func TestDiskMaintenanceApplyModeApplies(t *testing.T) {
 	}
 }
 
-// TestDiskMaintenanceDeferredApplyRetriesInTheWindow: an apply that found the
-// plugin lock held says so, and the next tick in the window tries again rather
-// than waiting a day.
-func TestDiskMaintenanceDeferredApplyRetriesInTheWindow(t *testing.T) {
+// TestDiskMaintenanceDeferredApplyRetriesOnTheNextTick: an apply that found the
+// plugin lock held says so, and the next tick tries again rather than waiting
+// out the gap.
+func TestDiskMaintenanceDeferredApplyRetriesOnTheNextTick(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
 	d.patrolConfig = diskMaintEnabled("04:30", agentconfig.DiskMaintenanceModeApply)
@@ -1936,9 +2026,9 @@ func TestDiskMaintenanceRefusedPlanIsNotApplied(t *testing.T) {
 	}
 }
 
-// TestDiskMaintenanceTargetsErrorSettlesTheWindow: a pass that could not build
+// TestDiskMaintenanceTargetsErrorSettlesThePass: a pass that could not build
 // its targets logs once and does not read the town again every tick.
-func TestDiskMaintenanceTargetsErrorSettlesTheWindow(t *testing.T) {
+func TestDiskMaintenanceTargetsErrorSettlesThePass(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
 	f.targetsErr = errors.New("POLECAT_IMAGE_REGISTRY is not a host:port")
@@ -1948,29 +2038,31 @@ func TestDiskMaintenanceTargetsErrorSettlesTheWindow(t *testing.T) {
 	}
 
 	if f.targets != 1 {
-		t.Errorf("targets built %d times in one window, want 1", f.targets)
+		t.Errorf("targets built %d times before the gap passed, want 1", f.targets)
 	}
 	if got := strings.Count(logs.String(), "POLECAT_IMAGE_REGISTRY is not a host:port"); got != 1 {
 		t.Errorf("logged the failure %d times, want 1: %q", got, logs.String())
 	}
 }
 
-// TestDiskMaintenanceMalformedWindowSettlesTheDay: a window that does not parse
-// never opens, so it must say so once instead of skipping silently every tick.
-func TestDiskMaintenanceMalformedWindowSettlesTheDay(t *testing.T) {
+// TestDiskMaintenanceIgnoresTheWindowSetting: the window setting is still
+// accepted and selects nothing, so one that would not parse changes no
+// behaviour and says nothing; the age of the last run decides (gt-lkucfk).
+func TestDiskMaintenanceIgnoresTheWindowSetting(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
 	d.patrolConfig = diskMaintEnabled("25:99", "")
+	d.diskMaint.now = func() time.Time { return diskMaintNow.Add(8 * time.Hour) } // 12:45
 
 	for i := 0; i < 3; i++ {
 		d.runDiskMaintenance()
 	}
 
-	if f.targets != 0 {
-		t.Errorf("targets built = %d, want 0: a malformed window runs nothing", f.targets)
+	if len(f.target.policies) != 1 {
+		t.Errorf("planned %d times, want 1: no run is recorded, so the pass is due whatever the window says", len(f.target.policies))
 	}
-	if got := strings.Count(logs.String(), "25:99"); got != 1 {
-		t.Errorf("logged the malformed window %d times, want 1: %q", got, logs.String())
+	if got := strings.Count(logs.String(), "25:99"); got != 0 {
+		t.Errorf("logged the window setting %d times, want 0: it is accepted and ignored: %q", got, logs.String())
 	}
 }
 
