@@ -3,29 +3,24 @@ package unittier
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestWriteRefusingToolsLinksTheToolsOnPathButNotTheAllowed(t *testing.T) {
+// Every refused tool gets a stand-in, whether or not the host has the tool,
+// except the one the package allows.
+func TestWriteRefusingToolsLinksEveryRefusedToolButNotTheAllowed(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	onPath := func(name string) (string, error) {
-		if name == "ss" {
-			return "", exec.ErrNotFound
-		}
-		return "/usr/bin/" + name, nil
-	}
-	if err := writeRefusingTools(dir, map[string]bool{"ps": true}, onPath); err != nil {
+	if err := writeRefusingTools(dir, map[string]bool{"ps": true}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range refusedTools {
 		_, err := os.Lstat(filepath.Join(dir, name))
-		if name == "ps" || name == "ss" {
+		if name == "ps" {
 			if err == nil {
-				t.Errorf("%s got a refusing stand-in; want none for an allowed tool (ps) or one not on PATH (ss)", name)
+				t.Errorf("%s got a refusing stand-in; want none for an allowed tool", name)
 			}
 			continue
 		}

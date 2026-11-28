@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -29,8 +28,8 @@ var refusedTools = []string{
 const refusedLog = "refused.log"
 
 // installRefusingTools writes a refusing stand-in for each refusedTools entry
-// on PATH and not in allowed into a new directory, puts it first on PATH, and returns
-// the directory, or "" where no stand-in is installed (Windows). A stand-in
+// not in allowed into a new directory, puts it first on PATH, and returns the
+// directory, or "" where no stand-in is installed (Windows). A stand-in
 // appends its working directory and argv to refusedLog, says why on stderr
 // and exits 1.
 func installRefusingTools(allowed map[string]bool) (string, error) {
@@ -41,7 +40,7 @@ func installRefusingTools(allowed map[string]bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("creating the refusing tools' directory: %w", err)
 	}
-	if err := writeRefusingTools(dir, allowed, exec.LookPath); err != nil {
+	if err := writeRefusingTools(dir, allowed); err != nil {
 		_ = os.RemoveAll(dir)
 		return "", err
 	}
@@ -52,10 +51,10 @@ func installRefusingTools(allowed map[string]bool) (string, error) {
 	return dir, nil
 }
 
-// writeRefusingTools writes the refusing script into dir and links each
-// refused tool's name to it. A tool lookPath does not find gets no stand-in,
-// so code that looks a tool up before running it still sees it missing.
-func writeRefusingTools(dir string, allowed map[string]bool, lookPath func(string) (string, error)) error {
+// writeRefusingTools writes the refusing script into dir and links the name of
+// each refused tool not in allowed to it, whether or not the host has that
+// tool.
+func writeRefusingTools(dir string, allowed map[string]bool) error {
 	log := filepath.Join(dir, refusedLog)
 	script := filepath.Join(dir, ".refuse")
 	body := "#!/bin/sh\n" +
@@ -68,9 +67,6 @@ func writeRefusingTools(dir string, allowed map[string]bool, lookPath func(strin
 	}
 	for _, name := range refusedTools {
 		if allowed[name] {
-			continue
-		}
-		if _, err := lookPath(name); err != nil {
 			continue
 		}
 		if err := os.Symlink(script, filepath.Join(dir, name)); err != nil {
