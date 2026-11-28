@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"bytes"
+	"log"
 	"testing"
 	"time"
 
@@ -81,20 +83,21 @@ func TestReconcilerWiringTickerWithoutASeam(t *testing.T) {
 	stop()
 }
 
-// TestReconcilerWiringTickerFollowsThePatrolSwitch: startReconcilerTicker makes
-// the patrol's ticker only while the patrol is on. Enabled returns the seam's
-// channel and stop; disabled returns none and asks the seam for nothing, so a
-// town with the patrol off starts no ticker at all (gt-ykyuuc).
-func TestReconcilerWiringTickerFollowsThePatrolSwitch(t *testing.T) {
+// TestReconcilerWiringStartLogsTheTicker: startReconcilerTicker makes the
+// patrol's ticker only while the patrol is on. Enabled logs the start line at
+// the interval the seam was asked for, and returns the seam's channel and a stop
+// that stops the ticker once; disabled asks the seam for nothing, returns no
+// ticker and logs nothing, so a town with the patrol off starts no ticker at all
+// (gt-ykyuuc, gt-j0gpz4).
+func TestReconcilerWiringStartLogsTheTicker(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name     string
 		disabled bool
-		want     bool
 	}{
-		{"an active patrol gets the seam's ticker", false, true},
-		{"a disabled patrol gets no ticker", true, false},
+		{"an active patrol logs the start line and gets the seam's ticker", false},
+		{"a disabled patrol logs nothing and gets no ticker", true},
 	}
 
 	for _, tt := range cases {
@@ -103,34 +106,47 @@ func TestReconcilerWiringTickerFollowsThePatrolSwitch(t *testing.T) {
 
 			ticks := make(chan time.Time)
 			stops := 0
-			asked := 0
-			d := &Daemon{patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-				Reconciler: &config.ReconcilerConfig{Enabled: true},
-			}}}
+			var asked []time.Duration
+			var logs bytes.Buffer
+			d := &Daemon{
+				logger: log.New(&logs, "", 0),
+				patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+					Reconciler: &config.ReconcilerConfig{Enabled: true, Interval: "10m"},
+				}},
+			}
 			if tt.disabled {
 				d.disabledPatrols = map[string]bool{"reconciler": true}
 			}
-			d.reconcilerTickerFn = func(time.Duration) (<-chan time.Time, func()) {
-				asked++
+			d.reconcilerTickerFn = func(interval time.Duration) (<-chan time.Time, func()) {
+				asked = append(asked, interval)
 				return ticks, func() { stops++ }
 			}
 
 			channel, stop := d.startReconcilerTicker()
 
-			if !tt.want {
+			if tt.disabled {
 				if channel != nil || stop != nil {
 					t.Errorf("startReconcilerTicker with the patrol off returned channel %v and stop %t, want no ticker", channel, stop != nil)
 				}
-				if asked != 0 {
-					t.Errorf("the seam was asked for a ticker %d times with the patrol off, want none", asked)
+				if len(asked) != 0 {
+					t.Errorf("the seam was asked for a ticker %d times with the patrol off, want none", len(asked))
+				}
+				if logs.Len() != 0 {
+					t.Errorf("startReconcilerTicker with the patrol off logged %q, want nothing", logs.String())
 				}
 				return
 			}
 			if channel != ticks {
 				t.Errorf("startReconcilerTicker returned %v, want the seam's channel", channel)
 			}
-			if asked != 1 {
-				t.Errorf("the seam was asked for a ticker %d times, want one", asked)
+			if len(asked) != 1 {
+				t.Fatalf("the seam was asked for a ticker %d times, want one", len(asked))
+			}
+			if want := "Reconciler ticker started (interval 10m0s)\n"; logs.String() != want {
+				t.Errorf("startReconcilerTicker logged %q, want %q", logs.String(), want)
+			}
+			if asked[0] != 10*time.Minute {
+				t.Errorf("the seam was asked for %v, want 10m0s", asked[0])
 			}
 			if stop == nil {
 				t.Fatal("startReconcilerTicker returned no stop func")
