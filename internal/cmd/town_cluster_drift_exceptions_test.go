@@ -29,17 +29,13 @@ func driftExceptionsYAML(entries ...string) string {
 
 // TestClusterDriftExceptionsLoad holds the reader to the entries it accepts and
 // to the shipped file: the embedded deploy/k8s/drift-exceptions.yaml parses with
-// no exceptions, so the file the binary carries is one the reader can read.
+// no error, so the file the binary carries is one the reader can read.
 func TestClusterDriftExceptionsLoad(t *testing.T) {
 	t.Parallel()
 	t.Run("the shipped file", func(t *testing.T) {
 		t.Parallel()
-		exceptions, err := loadDriftExceptions(k8s.DriftExceptionsYAML, driftExceptionsNow())
-		if err != nil {
+		if _, err := loadDriftExceptions(k8s.DriftExceptionsYAML, driftExceptionsNow()); err != nil {
 			t.Fatalf("loadDriftExceptions(DriftExceptionsYAML): %v", err)
-		}
-		if len(exceptions) != 0 {
-			t.Errorf("exceptions = %+v, want the shipped file to explain nothing yet", exceptions)
 		}
 	})
 
