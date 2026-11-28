@@ -176,6 +176,10 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		}
 		s.say("  %s Leaving %s's seat to the sling that holds it: its hook names %s, not %s\n",
 			style.Dim.Render("○"), spawnInfo.PolecatName, heldBead, not)
+		// The claim is this spawn's own, not the holding sling's: a claim
+		// belongs to one spawn, so releasing it cannot drop the other sling's
+		// seat, and left on disk it shadows a free seat until its TTL (gt-t8q5).
+		s.releaseSeat(spawnInfo)
 		return
 	}
 
