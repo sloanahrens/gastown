@@ -48,8 +48,11 @@ func liveDaemon(t *testing.T, now time.Time) *Daemon {
 	at := now.Add(-10 * time.Hour)
 	must(os.Chtimes(night, at, at))
 	file(filepath.Join(archive, "dolt-log-gt-20261125.csv.gz"), "x", at)
+	// The gc state is dated from now, like the backup night and the other
+	// results, so the fixture reads inside the gc limit at any instant.
+	gc := now.Add(-3 * time.Hour).UTC().Format(time.RFC3339)
 	file(filepath.Join(town, "daemon", maintenanceGCStateFileName),
-		`{"last_gc":{"hq":"2026-11-26T09:00:00Z","gastown":"2026-11-26T09:00:00Z"}}`, now)
+		`{"last_gc":{"hq":"`+gc+`","gastown":"`+gc+`"}}`, now)
 	file(filepath.Join(townState, "2026-11-25", "state.tar.gz"), "x", now.Add(-5*time.Hour))
 
 	return &Daemon{
@@ -157,5 +160,20 @@ func TestReconcilerLiveInputsWired(t *testing.T) {
 				t.Errorf("no observation error names %q: %+v", tt.errText, got)
 			}
 		})
+	}
+}
+
+// TestReconcilerLiveFixtureDatesFromNow: the fixture dates its gc state from
+// the now it is given, as it dates its backup night, archive file and
+// town-state night, so every duty reads ok at any instant rather than only in
+// the weeks after the fixed date the state used to carry. Writing a fixed
+// last_gc turns this red once that date is past the gc limit.
+func TestReconcilerLiveFixtureDatesFromNow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
+	d := liveDaemon(t, now)
+	const want = "archive=ok backup=ok gc:gastown=ok gc:hq=ok town_state=ok"
+	if sig := liveSignature(d.observeDuties(t.Context(), now)); sig != want {
+		t.Errorf("observeDuties at %v = %q, want %q", now, sig, want)
 	}
 }
