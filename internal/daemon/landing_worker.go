@@ -338,14 +338,27 @@ func (d *Daemon) runRigLandingWorker(lw *landingWorkers, rigName string, interva
 		return
 	}
 	d.logger.Printf("landing_worker: %s: worker started", rigName)
-	d.landingWorkerLoop(rigName, interval, w.Pass)
+	d.landingWorkerLoopWith(rigName, interval, w.Pass, gateAheadSlot(w))
 }
 
-// landingWorkerLoop passes, then waits the interval, until the daemon stops
-// or the patrol is disabled. The first pass runs as the loop starts, so a
-// daemon restarted for an upgrade resumes landing without waiting out an
-// interval (gt-fzwcd).
+// landingWorkerLoop is landingWorkerLoopWith with no gate-ahead slot: the loop
+// of a rig whose gate_ahead switch is off. runRigLandingWorker supplies a
+// listed rig's slot.
 func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass func(context.Context) landworker.Report) {
+	d.landingWorkerLoopWith(rigName, interval, pass, nil)
+}
+
+// landingWorkerLoopWith is landingWorkerLoop for a rig whose gate-ahead switch
+// is on: gateAhead is its slot (nil when the switch is off). The slot is
+// closed when the loop stops, so no run outlives the worker that started it,
+// and when a drain holds passes off during a pass, before the pass count a
+// drain's idle is read from is given back, so the drain never reports the rig
+// idle while a run is in flight (gt-cii46a).
+//
+// The first pass runs as the loop starts, so a daemon restarted for an upgrade
+// resumes landing without waiting out an interval (gt-fzwcd).
+func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, pass func(context.Context) landworker.Report, gateAhead *land.AheadSlot) {
+	defer gateAhead.Close()
 	skipLogged := ""
 	// landedSinceQuiet makes an idle pass readable as the drain: main moved
 	// under the installed binary and the queue has now emptied, the quiet
@@ -373,6 +386,12 @@ func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass 
 			pruneLandingLogs(d.landingLogRoot(rigName), time.Now())
 			d.landingStates.beginPass(rigName)
 			rep := pass(d.ctx)
+			// A drain went on while the pass ran: cancel the gate-ahead run it
+			// left behind and wait for it to end before the pass count is given
+			// back, so the hold's idle reads a rig with no run in flight.
+			if d.landingHolds.held() {
+				gateAhead.Close()
+			}
 			d.landingStates.endPass(rigName)
 			d.landingPassEnded()
 			if rep != (landworker.Report{}) {

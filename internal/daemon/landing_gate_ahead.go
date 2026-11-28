@@ -23,3 +23,14 @@ func (d *Daemon) wireGateAhead(rig string, cfg *config.LandingWorkerConfig, l *l
 	w.MainRed = gateAheadRedCheck(rig, d.redHoldMainState, d.redHoldRevertOpen, d.logger.Printf)
 	d.logger.Printf("landing_worker: %s: gate-ahead on (min_ready %d)", rig, minReady)
 }
+
+// gateAheadSlot returns the slot a rig's worker gates ahead in, so the landing
+// loop can close it at a stop or a drain. It is nil when the switch is off or
+// the Lander is not one the daemon built; closing a nil slot does nothing.
+func gateAheadSlot(w *landworker.Worker) *land.AheadSlot {
+	l, ok := w.Lander.(*land.Lander)
+	if !ok {
+		return nil
+	}
+	return l.Ahead2
+}

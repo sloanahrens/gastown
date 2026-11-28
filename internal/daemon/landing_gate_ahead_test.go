@@ -2,15 +2,49 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"log"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
 )
+
+// gateAheadLoopFixture turns the fixture's landing patrol on and makes its rig
+// operational, so the loop takes its pass branch rather than skipping, and
+// gives the daemon a context the test cancels to stop the loop.
+func gateAheadLoopFixture(t *testing.T, d *Daemon) context.CancelFunc {
+	t.Helper()
+	d.patrolConfig.Patrols.LandingWorker.Enabled = true
+	registerTestRigs(t, d.config.TownRoot, map[string]string{"gastown": "ga"})
+	d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	d.ctx = ctx
+	t.Cleanup(cancel)
+	return cancel
+}
+
+// blockedCar starts a car in slot whose run ends only once the test closes
+// release, and reports the channel the run closes as it returns.
+func blockedCar(t *testing.T, slot *land.AheadSlot, release <-chan struct{}) <-chan struct{} {
+	t.Helper()
+	runDone := make(chan struct{})
+	if !slot.Start(context.Background(), "gt-b", "head-b", "base-a", func(runCtx context.Context, _ func(string)) (land.AheadGate, error) {
+		<-runCtx.Done()
+		<-release
+		close(runDone)
+		return land.AheadGate{}, nil
+	}, nil) {
+		t.Fatal("the slot refused the car")
+	}
+	return runDone
+}
 
 // TestWireGateAhead drives the daemon's own rig construction: a rig the
 // gate_ahead switch lists comes back with the slot, the CandidateBuilt hook and
@@ -98,5 +132,67 @@ func TestWireGateAhead(t *testing.T) {
 		if strings.Contains(logs.String(), "gate-ahead on") {
 			t.Errorf("the unlisted rig logged the gate-ahead line: %q", logs.String())
 		}
+	})
+
+	t.Run("stopping the worker closes the slot and ends its run", func(t *testing.T) {
+		t.Parallel()
+		d, w, _ := buildWorker(t, []string{"gastown"}, 3)
+		slot := landerOf(t, w).Ahead2
+		release := make(chan struct{})
+		close(release)
+		runDone := blockedCar(t, slot, release)
+		// The fixture's patrol is off, so the loop's stop is its return at the
+		// top: it must not return before the run it closes ends.
+		d.landingWorkerLoopWith("gastown", time.Hour, func(context.Context) landworker.Report {
+			return landworker.Report{}
+		}, slot)
+		select {
+		case <-runDone:
+		default:
+			t.Fatal("the stop returned before the gate-ahead run ended")
+		}
+		if _, _, _, held := slot.Pending(); held {
+			t.Error("the stopped worker left a car in the slot")
+		}
+	})
+
+	t.Run("a drain reports the rig idle only after the slot is closed", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d, w, _ := buildWorker(t, []string{"gastown"}, 3)
+			slot := landerOf(t, w).Ahead2
+			cancel := gateAheadLoopFixture(t, d)
+			release := make(chan struct{})
+			runDone := blockedCar(t, slot, release)
+			idleCh := make(chan (<-chan struct{}), 1)
+			pass := func(context.Context) landworker.Report {
+				// The drain goes on while the pass runs, so its idle can only
+				// be reported once the pass count is given back.
+				idleCh <- d.landingHolds.hold(landingHoldUpgradeRestart)
+				return landworker.Report{}
+			}
+			stopped := make(chan struct{})
+			go func() {
+				defer close(stopped)
+				d.landingWorkerLoopWith("gastown", time.Hour, pass, slot)
+			}()
+			idle := <-idleCh
+			synctest.Wait()
+			select {
+			case <-idle:
+				t.Fatal("the drain reported the rig idle while the gate-ahead run was still in flight")
+			default:
+			}
+			close(release)
+			<-runDone
+			synctest.Wait()
+			select {
+			case <-idle:
+			default:
+				t.Fatal("the drain did not report the rig idle after the gate-ahead run ended")
+			}
+			cancel()
+			<-stopped
+		})
 	})
 }
