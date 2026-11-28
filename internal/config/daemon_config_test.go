@@ -748,8 +748,7 @@ func TestReviewPoolConfigAbsentIsNil(t *testing.T) {
 }
 
 // TestReviewPoolConfigOnOff pins who gets the review pool: a nil config, a nil
-// review_pool and a rig not listed are off with no error; a listed rig is on
-// for the default 45m expiry.
+// review_pool and a rig not listed are off with no error; a listed rig is on.
 func TestReviewPoolConfigOnOff(t *testing.T) {
 	t.Parallel()
 	pool := &ReviewPoolConfig{Rigs: []string{"gastown"}}
@@ -766,21 +765,15 @@ func TestReviewPoolConfigOnOff(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			on, max, expiry, err := tc.cfg.ReviewPoolFor(tc.rig)
+			on, max, err := tc.cfg.ReviewPoolFor(tc.rig)
 			if err != nil {
 				t.Fatalf("ReviewPoolFor(%q): %v", tc.rig, err)
 			}
 			if on != tc.want {
 				t.Fatalf("ReviewPoolFor(%q) on = %v, want %v", tc.rig, on, tc.want)
 			}
-			if !on {
-				if max != 0 || expiry != 0 {
-					t.Errorf("off returned max %d expiry %v, want zero values", max, expiry)
-				}
-				return
-			}
-			if expiry != 45*time.Minute {
-				t.Errorf("expiry = %v, want 45m", expiry)
+			if !on && max != 0 {
+				t.Errorf("off returned max %d, want zero", max)
 			}
 		})
 	}
@@ -813,7 +806,7 @@ func TestReviewPoolConfigMax(t *testing.T) {
 				rigs = []string{rig}
 			}
 			cfg := &LandingWorkerConfig{ReviewPool: &ReviewPoolConfig{Rigs: rigs, MaxConcurrent: tc.max}}
-			on, got, _, err := cfg.ReviewPoolFor(rig)
+			on, got, err := cfg.ReviewPoolFor(rig)
 			if tc.err {
 				if err == nil {
 					t.Fatalf("max_concurrent %d: no error", tc.max)
@@ -833,68 +826,20 @@ func TestReviewPoolConfigMax(t *testing.T) {
 	}
 }
 
-// TestReviewPoolConfigExpiry pins reuse_expiry: empty gives the 45m default,
-// and a valid positive duration up to 24h is kept as written.
-func TestReviewPoolConfigExpiry(t *testing.T) {
+// TestReviewPoolConfigExpiryIgnored pins that reuse_expiry is retired: a value
+// no duration would parse leaves a listed rig's pool on at its default max,
+// because a stored verdict is never refused for its age (gt-jzke8q).
+func TestReviewPoolConfigExpiryIgnored(t *testing.T) {
 	t.Parallel()
-	cases := map[string]struct {
-		expiry string
-		want   time.Duration
-	}{
-		"empty gives 45m": {"", 45 * time.Minute},
-		"2h is kept":      {"2h", 2 * time.Hour},
-		"24h is kept":     {"24h", 24 * time.Hour},
+	cfg := &LandingWorkerConfig{ReviewPool: &ReviewPoolConfig{
+		Rigs: []string{"gastown"}, ReuseExpiryStr: "soon",
+	}}
+	on, max, err := cfg.ReviewPoolFor("gastown")
+	if err != nil {
+		t.Fatalf("reuse_expiry \"soon\": %v", err)
 	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			cfg := &LandingWorkerConfig{ReviewPool: &ReviewPoolConfig{
-				Rigs: []string{"gastown"}, ReuseExpiryStr: tc.expiry,
-			}}
-			on, _, got, err := cfg.ReviewPoolFor("gastown")
-			if err != nil {
-				t.Fatalf("reuse_expiry %q: %v", tc.expiry, err)
-			}
-			if !on || got != tc.want {
-				t.Errorf("reuse_expiry %q: on = %v expiry = %v, want on with %v", tc.expiry, on, got, tc.want)
-			}
-		})
-	}
-}
-
-// TestReviewPoolConfigBadExpiry pins reuse_expiry's refusals: a value that does
-// not parse, is not positive or is above 24h is an error with the pool off.
-// The refusal holds even for a rig not listed, so a bad value is never silent.
-func TestReviewPoolConfigBadExpiry(t *testing.T) {
-	t.Parallel()
-	cases := map[string]struct {
-		expiry string
-		listed bool
-	}{
-		"soon does not parse":  {expiry: "soon", listed: true},
-		"-1h is not positive":  {expiry: "-1h", listed: true},
-		"0s is not positive":   {expiry: "0s", listed: true},
-		"48h is over the cap":  {expiry: "48h", listed: true},
-		"48h refused unlisted": {expiry: "48h", listed: false},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			const rig = "gastown"
-			rigs := []string{"longeye"}
-			if tc.listed {
-				rigs = []string{rig}
-			}
-			cfg := &LandingWorkerConfig{ReviewPool: &ReviewPoolConfig{Rigs: rigs, ReuseExpiryStr: tc.expiry}}
-			on, max, expiry, err := cfg.ReviewPoolFor(rig)
-			if err == nil {
-				t.Fatalf("reuse_expiry %q: no error", tc.expiry)
-			}
-			if on || max != 0 || expiry != 0 {
-				t.Errorf("reuse_expiry %q: on = %v max = %d expiry = %v with an error, want off and zero values",
-					tc.expiry, on, max, expiry)
-			}
-		})
+	if !on || max != 3 {
+		t.Errorf("reuse_expiry \"soon\": on = %v max = %d, want on with the default max 3", on, max)
 	}
 }
 

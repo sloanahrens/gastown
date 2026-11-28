@@ -44,18 +44,19 @@ var reviewPoolSweeps sync.Map
 // does not list leaves the Lander and the Worker exactly as they were, because
 // the pool may only add a queue-time review and never change how a landing
 // runs (gt-eduozs). When the pool is on for the rig, the Lander is given the
-// rig's review-ahead store, the configured reuse expiry, and the path of om's
-// own config file, so a landing can reuse a review its queue-time twin made
-// (gt-yqoha0, gt-aovgi3); the Worker is given that store and the pool that
-// fills it (gt-sywmws), and the leftover review directories of a daemon that
-// died mid-review are swept first (gt-vwrg30).
+// rig's review-ahead store and the path of om's own config file, so a landing
+// can reuse a review its queue-time twin made (gt-yqoha0, gt-aovgi3); it sets
+// no reuse window, because a stored verdict is refused only when something it
+// was judged on moves (gt-jzke8q). The Worker is given that store and the pool
+// that fills it (gt-sywmws), and the leftover review directories of a daemon
+// that died mid-review are swept first (gt-vwrg30).
 //
 // The error is the on path's when om's config file cannot be named or does not
 // exist: the wiring is undone and the pool stays off, so a failure never reads
 // as a wired pool (gt-aovgi3, gt-lfykjq). wireRigReviewPool, the production
 // entry point, logs that error; this function only returns it (gt-lmflya).
 func (d *Daemon) wireReviewPool(rig string, cfg *config.LandingWorkerConfig, l *land.Lander, w *landworker.Worker, workRoot string, env reviewPoolEnv) error {
-	on, max, expiry, err := cfg.ReviewPoolFor(rig)
+	on, max, err := cfg.ReviewPoolFor(rig)
 	if err != nil {
 		// A bad review_pool block fails loud and leaves the pool off: the rig
 		// keeps landing without one until the config is fixed, because the next
@@ -70,7 +71,6 @@ func (d *Daemon) wireReviewPool(rig string, cfg *config.LandingWorkerConfig, l *
 	// The store hangs off the town the Lander already lands for, so its
 	// records sit beside the town's other landing state (gt-yqoha0).
 	l.Ahead = land.TownAheadStore(l.TownRoot, rig)
-	l.ReuseExpiry = expiry
 	// The review key is computed from om's own config file, so a pool wired
 	// without it could never produce a verdict the landing could trust: a
 	// missing config file or a path this function cannot name undoes the
@@ -86,7 +86,7 @@ func (d *Daemon) wireReviewPool(rig string, cfg *config.LandingWorkerConfig, l *
 		}
 	}
 	if err != nil {
-		l.Ahead, l.ReuseExpiry, l.OMConfigPath = nil, 0, ""
+		l.Ahead, l.OMConfigPath = nil, ""
 		return fmt.Errorf("landing_worker: %s: review pool off: %w", rig, err)
 	}
 	l.OMConfigPath = omPath
