@@ -737,8 +737,8 @@ func TestReviewLogScrubRewriteNothingFlaggedWritesNothing(t *testing.T) {
 }
 
 // TestReviewLogScrubRewriteTokenAtEveryOffsetAroundTheLineLimit: an oversize
-// line is scanned in one pass, so a token is replaced at every offset from just
-// under the limit to just past it, for four families.
+// line is scanned in one pass, so a token is replaced at every offset from the
+// line's first byte to just past the limit, for four families.
 func TestReviewLogScrubRewriteTokenAtEveryOffsetAroundTheLineLimit(t *testing.T) {
 	t.Parallel()
 	const limit = 100
@@ -748,11 +748,14 @@ func TestReviewLogScrubRewriteTokenAtEveryOffsetAroundTheLineLimit(t *testing.T)
 		"akia": scrubTestFamilies["aws"],
 		"xoxb": scrubTestFamilies["slack"],
 	}
+	// A trailing run keeps the line past the bound at every pad, so each offset
+	// is the oversize line's raw scan.
+	filler := strings.Repeat("y", limit)
 	for family, token := range families {
 		t.Run(family, func(t *testing.T) {
 			t.Parallel()
-			for pad := limit - 2; pad <= limit+len(token)+2; pad++ {
-				line := strings.Repeat("x", pad) + " " + token + " tail\n"
+			for pad := 0; pad <= limit+len(token)+2; pad++ {
+				line := strings.Repeat("x", pad) + " " + token + " tail" + filler + "\n"
 				logf, path := writeScrubTestLog(t, []byte(line))
 				logf.lineLimit = limit
 				res, err := logf.Scrub(true)
@@ -767,7 +770,7 @@ func TestReviewLogScrubRewriteTokenAtEveryOffsetAroundTheLineLimit(t *testing.T)
 					t.Errorf("pad %d: reported RowsChanged=%d Oversize=%d, want 1 and 1", pad, res.RowsChanged, res.Oversize)
 				}
 				assertNoScrubToken(t, string(after), token)
-				if want := strings.Repeat("x", pad) + " " + redactedWord + " tail\n"; string(after) != want {
+				if want := strings.Repeat("x", pad) + " " + redactedWord + " tail" + filler + "\n"; string(after) != want {
 					t.Errorf("pad %d: the line is %q, want %q", pad, after, want)
 				}
 			}
