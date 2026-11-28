@@ -251,6 +251,20 @@ These are available to agents via SQL and used throughout Gas Town:
 | `dolt_conflicts` table | Programmatic conflict resolution after merge |
 | `DOLT_BRANCH` | Create/delete branches (integration branches) |
 
+The `dolt_history_*` and `AS OF` rows above are Dolt server capabilities, not
+queries an agent runs: `bd sql` is the only route, one read-only statement per
+call (`internal/bdgateway/policy.go`) under a read timeout. On 2026-11-21
+`SELECT * FROM dolt_history_dependencies WHERE issue_id='gt-sqsj8v'` failed
+(`[mysql] packets.go:58 read tcp ...: i/o timeout`, `Error: invalid connection`)
+scanning every commit; `dolt_log` then held 65,976 (`SELECT COUNT(*) FROM dolt_log`,
+under a second). `AS OF '<timestamp>'` is refused (`string is not a valid branch or hash`).
+
+```sql
+SELECT created_at, created_by FROM dependencies WHERE issue_id='gt-xxx';  -- the table's own columns
+SELECT commit_hash, date, message FROM dolt_log WHERE message LIKE '%gt-xxx%' ORDER BY date DESC LIMIT 5;
+SELECT * FROM dependencies AS OF 'commit-hash';  -- a hash from dolt_log
+```
+
 **Auto-commit** is on by default: every write gets a Dolt commit. Agents
 can batch writes by disabling auto-commit temporarily.
 
