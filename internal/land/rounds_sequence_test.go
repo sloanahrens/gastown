@@ -56,7 +56,9 @@ func TestRoundsSequenceTwoLanes(t *testing.T) {
 // asserts the rendered sequence runs 1 to N with no repeat and the heads
 // come out in lane order. A later lane's rounds are numbered after the
 // earlier lanes', so a crew lane's rounds 1 and 2 after a polecat's round 1
-// read as 2 and 3.
+// read as 2 and 3. A third lane numbers after the earlier lanes too, and a
+// lane recorded between two rounds of another comes out after that lane, in
+// the order the lanes first appeared.
 func TestRoundsSequenceLanes(t *testing.T) {
 	t.Parallel()
 	type step struct {
@@ -73,6 +75,16 @@ func TestRoundsSequenceLanes(t *testing.T) {
 			name:  "crew lane with two rounds beside a polecat round",
 			steps: []step{{"", 1, "p1"}, {"crew/overseer", 1, "c1"}, {"crew/overseer", 2, "c2"}},
 			heads: "p1 c1 c2",
+		},
+		{
+			name:  "third lane beside two other lanes",
+			steps: []step{{"", 1, "p1"}, {"crew/overseer", 1, "c1"}, {"crew/reviewer", 1, "r1"}},
+			heads: "p1 c1 r1",
+		},
+		{
+			name:  "crew lane recorded between two rounds of the polecat lane",
+			steps: []step{{"", 1, "p1"}, {"crew/overseer", 1, "c1"}, {"", 2, "p2"}},
+			heads: "p1 p2 c1",
 		},
 	}
 	finding := []Finding{{ID: "F1", Severity: "major", Path: "a.go", Line: 1, Title: "not atomic"}}
