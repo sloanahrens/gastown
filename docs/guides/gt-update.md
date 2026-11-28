@@ -21,7 +21,9 @@ saying whether it will run and why. A daemon running as a pod
 (`--pod-context` or `--pod-in-cluster`) ran its due maintenance before
 launching the roll — done, deferred, failed or timed out, the outcome is
 logged and the roll launches either way — so its plan reads none of the host's
-Dolt state and plans the maintenance step not to run.
+Dolt state and plans the maintenance step not to run. While the reconciler is
+off or shadow, the step starts nothing and reads done, and the maintenance
+window path runs the maintenance.
 `--dry-run` stops after the plan.
 
 | Step | What it does | When it skips |
