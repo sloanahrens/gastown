@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -720,6 +721,48 @@ func TestWholeCPUsRefusesUnreadableQuantity(t *testing.T) {
 		if got, err := wholeCPUs(cpu); err == nil {
 			t.Errorf("wholeCPUs(%q) = %d, want a refusal", cpu, got)
 		}
+	}
+}
+
+// TestWholeCPUsFitsInt drives fitsInt at the 32-bit int's limit: wholeCPUs
+// calls it with math.MaxInt, so a 64-bit build cannot drive the narrow refusal,
+// and the helper takes the limit as an argument. The count equal to the limit
+// fits; one above it does not.
+func TestWholeCPUsFitsInt(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		whole *big.Int
+		want  bool
+	}{
+		{name: "the int32 limit fits", whole: big.NewInt(math.MaxInt32), want: true},
+		{name: "one above the int32 limit does not fit", whole: new(big.Int).Add(big.NewInt(math.MaxInt32), big.NewInt(1)), want: false},
+		{name: "beyond int64 does not fit", whole: new(big.Int).SetUint64(math.MaxUint64), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := fitsInt(tt.whole, math.MaxInt32); got != tt.want {
+				t.Errorf("fitsInt(%s, math.MaxInt32) = %t, want %t", tt.whole, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestWholeCPUsRefusesIntOverflow: a quantity whose whole cores overflow an int
+// is refused by name, saying they do not fit an int.
+func TestWholeCPUsRefusesIntOverflow(t *testing.T) {
+	t.Parallel()
+	const cpu = "99999999999999999999"
+	_, err := wholeCPUs(cpu)
+	if err == nil {
+		t.Fatalf("wholeCPUs(%q) = no error, want a refusal", cpu)
+	}
+	if !strings.Contains(err.Error(), cpu) {
+		t.Errorf("wholeCPUs(%q) error %q does not name the CPU", cpu, err)
+	}
+	if !strings.Contains(err.Error(), "do not fit an int") {
+		t.Errorf("wholeCPUs(%q) error %q does not say the whole cores do not fit an int", cpu, err)
 	}
 }
 
