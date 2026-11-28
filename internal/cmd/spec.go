@@ -391,12 +391,25 @@ func showSpec(townRoot, beadID string) (specdispatch.Spec, error) {
 	return showSpecWith(nil, beadID, func(id string) (*beads.Issue, error) { return showBead(townRoot, id) })
 }
 
+// specBeadUnreadError marks a bead read that failed for a reason other than bd
+// saying the bead does not exist, so the lint reports it as a failure (gt-hplot6).
+type specBeadUnreadError struct{ err error }
+
+func (e specBeadUnreadError) Error() string { return e.err.Error() }
+func (e specBeadUnreadError) Unwrap() error { return e.err }
+
 // showSpecWith is showSpec through the tick's ledger when reads is one, so a
 // bead the tick already read is not read again (gt-u8rbh).
 func showSpecWith(reads *specTickReads, beadID string, read func(id string) (*beads.Issue, error)) (specdispatch.Spec, error) {
 	issue, err := reads.show(beadID, func() (*beads.Issue, error) { return read(beadID) })
 	if err != nil {
-		return specdispatch.Spec{}, fmt.Errorf("bead %s not found: %w", beadID, err)
+		// Only bd saying the bead does not exist makes it not found; any other
+		// failed read did not learn that the bead is absent and must not report
+		// it as gone (gt-hplot6).
+		if errors.Is(err, beads.ErrNotFound) {
+			return specdispatch.Spec{}, fmt.Errorf("bead %s not found: %w", beadID, err)
+		}
+		return specdispatch.Spec{}, specBeadUnreadError{fmt.Errorf("bead %s could not be read: %w", beadID, err)}
 	}
 	return specFromIssue(issue), nil
 }
@@ -1661,10 +1674,11 @@ func writeSpecHints(w io.Writer, hits []hmhints.Hit) {
 // failure to read it) against the template at templatePath, and returns the
 // exit code as a SilentExit: 0 dispatchable, specLintExitRefused,
 // specLintExitNeedsPlan. With asJSON, it prints a specLintReport instead of
-// the one line; the exit code is the same either way. A human-form run that
-// does not exit 0 also writes the required skeleton to errOut, after the
-// one-line verdict on out, so a refusal shows what a right bead looks like
-// (gt-ngtev). After the verdict is decided, a bead whose text mentions slow or
+// the one line; the exit code is the same either way. A human-form refusal also
+// writes the required skeleton to errOut, after the one-line verdict on out, so
+// a refusal shows what a right bead looks like (gt-ngtev). A marked bead read
+// failure is not a refusal and prints no skeleton (gt-hplot6). After the verdict
+// is decided, a bead whose text mentions slow or
 // timed-out tests also gets the town's top prior records on stderr (or in the
 // report's hints with --json); the hint is advice and changes neither the
 // verdict line nor the exit code (gt-p07bw). The report's advice lines
@@ -1876,7 +1890,14 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 			Refusals: []specdispatch.Refusal{{Field: "bead", Reason: reason}},
 		}
 		report.Refusals = append(report.Refusals, verdict.Refusals...)
-		return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: bead: %v", beadID, showErr), specLintExitRefused, asJSON)
+		// A bead read that failed for any reason other than absence is the lint
+		// failing, not a refusal of the bead: it says "failed" and prints no
+		// skeleton (gt-hplot6).
+		var unread specBeadUnreadError
+		if errors.As(showErr, &unread) {
+			return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint failed: bead: %v", beadID, showErr), specLintExitRefused, asJSON, false)
+		}
+		return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: bead: %v", beadID, showErr), specLintExitRefused, asJSON, true)
 	}
 	// --estimate estimates before the check, as gt spec estimate does, and the
 	// lint then reads the labels that run wrote. A failed or absent estimate is
@@ -1902,7 +1923,7 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 				Refusals: []specdispatch.Refusal{{Field: "estimate", Reason: reason}},
 			}
 			report.Refusals = append(report.Refusals, verdict.Refusals...)
-			return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: estimate: %v", beadID, estErr), specLintExitRefused, asJSON)
+			return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: estimate: %v", beadID, estErr), specLintExitRefused, asJSON, true)
 		}
 		spec = estimated
 	}
@@ -1934,7 +1955,7 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 	if !asJSON {
 		writeSpecHints(errOut, report.Hints)
 	}
-	return verdict, emitSpecLint(out, errOut, tmpl, report, verdict.Line(beadID), code, asJSON)
+	return verdict, emitSpecLint(out, errOut, tmpl, report, verdict.Line(beadID), code, asJSON, true)
 }
 
 // specLintReworkAdvice is the line that says how often beads at the bead's
@@ -2077,7 +2098,10 @@ func writeSpecWarnings(w io.Writer, warnings []string) {
 	}
 }
 
-func emitSpecLint(out, errOut io.Writer, tmpl specdispatch.Template, report specLintReport, line string, code int, asJSON bool) error {
+// emitSpecLint prints one lint run's verdict. skeleton says whether a non-zero
+// exit also offers the template; a lint that could not read the bead passes
+// false, having no description to fix (gt-hplot6).
+func emitSpecLint(out, errOut io.Writer, tmpl specdispatch.Template, report specLintReport, line string, code int, asJSON, skeleton bool) error {
 	if asJSON {
 		data, err := json.Marshal(report)
 		if err != nil {
@@ -2088,7 +2112,7 @@ func emitSpecLint(out, errOut io.Writer, tmpl specdispatch.Template, report spec
 		fmt.Fprintln(out, line)
 		writeSpecWarnings(errOut, report.Warnings)
 		writeSpecAdvice(errOut, report.Advice)
-		if code != 0 {
+		if code != 0 && skeleton {
 			// Best effort: the exit code carries the verdict, not this write.
 			fmt.Fprintf(errOut, "%s", tmpl.Skeleton(report.ID))
 		}
