@@ -95,6 +95,7 @@ func TestReconcilerPatrolPass(t *testing.T) {
 			}
 
 			before := time.Now()
+			stubPassSeams(t, d, 0)
 			d.runReconciler()
 
 			if got := strings.TrimSpace(logs.String()); got != tt.wantLog {
