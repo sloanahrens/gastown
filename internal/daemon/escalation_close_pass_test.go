@@ -2,8 +2,10 @@ package daemon
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestRunEscalationClosePass(t *testing.T) {
@@ -88,4 +90,41 @@ func TestRunEscalationClosePass(t *testing.T) {
 			t.Fatalf("flag released by a caller that never took it, want still held")
 		}
 	})
+}
+
+// TestEscalationCloseWanted pins the close pass's yield to a due patrol_scan
+// pass (gt-832yyv): only an active patrol whose next pass is not due is wanted.
+func TestEscalationCloseWanted(t *testing.T) {
+	t.Parallel()
+
+	const dueLine = "escalation_close: skipped, the patrol_scan pass is due"
+	now := time.Date(2026, 11, 28, 16, 13, 16, 0, time.UTC)
+	const interval = 10 * time.Minute
+
+	for _, tc := range []struct {
+		name     string
+		enabled  bool
+		since    time.Duration
+		want     bool
+		wantLine string
+	}{
+		{"run inside the interval is wanted", true, 3 * time.Minute, true, ""},
+		{"run a full interval ago is not wanted and logs the due line", true, interval, false, dueLine},
+		{"inactive patrol is not wanted and logs nothing", false, interval, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := patrolDueTown(t)
+			savePatrolLastRunForTest(t, townRoot, now.Add(-tc.since))
+			d, logs := newTestDaemon(townRoot)
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: tc.enabled, IntervalStr: interval.String()}}}
+
+			if got := d.escalationCloseWanted(now); got != tc.want {
+				t.Errorf("escalationCloseWanted = %v, want %v", got, tc.want)
+			}
+			if got := strings.TrimSpace(logs.String()); got != tc.wantLine {
+				t.Errorf("logged %q, want %q", got, tc.wantLine)
+			}
+		})
+	}
 }
