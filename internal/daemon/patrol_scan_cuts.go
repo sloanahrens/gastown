@@ -1,6 +1,10 @@
 package daemon
 
-import "github.com/steveyegge/gastown/internal/patrolscan"
+import (
+	"time"
+
+	"github.com/steveyegge/gastown/internal/patrolscan"
+)
 
 // eachCutRig runs check for each rig in order, stopping before a rig once d.ctx
 // is done. A nil d.ctx stops nothing, and no rigs call nothing (gt-41squ4).
@@ -20,4 +24,16 @@ func (d *Daemon) logPatrolCutReport(report patrolscan.Report) {
 	for _, line := range report.Lines()[1:] {
 		d.logger.Printf("patrol_scan: %s", line)
 	}
+}
+
+// sweepCuts runs the cut check over rigs through eachCutRig and logs each
+// report, so a rig that cannot be listed does not stop the next. The scanner is
+// built as patrolScanSeat's. It records no patrol run: the caller guards the
+// patrol, d.config and patrolScanRunning (gt-4eehyd).
+func (d *Daemon) sweepCuts(h *patrolScanHost, rigs []string) {
+	ledger := patrolscan.NewFileLedger(patrolscan.LedgerPath(d.config.TownRoot), 7*24*time.Hour)
+	scanner := patrolscan.New(h, ledger, d.patrolScanRunOptions(h))
+	d.eachCutRig(rigs, func(rig string) {
+		d.logPatrolCutReport(scanner.TickCuts(rig))
+	})
 }
