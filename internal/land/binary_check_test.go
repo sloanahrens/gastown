@@ -8,10 +8,13 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 )
 
-// binaryReader is a CommitReader over scripted files; readErr fails its reads.
+// binaryReader is a CommitReader over scripted files; listErr fails its
+// listing and readErr fails its blob reads, so each failure path can be driven
+// on its own.
 type binaryReader struct {
 	files   []git.AddedFile
 	blobs   map[string][]byte
+	listErr error
 	readErr error
 }
 
@@ -20,7 +23,7 @@ func (r binaryReader) CommitMessages(string, string) ([]git.CommitMessage, error
 }
 
 func (r binaryReader) AddedFiles(string, string) ([]git.AddedFile, error) {
-	return r.files, r.readErr
+	return r.files, r.listErr
 }
 
 func (r binaryReader) BlobBytes(blob string) ([]byte, error) {
@@ -44,30 +47,34 @@ func TestBinaryCheck(t *testing.T) {
 		name      string
 		reader    binaryReader
 		wantPaths []string
+		wantErr   error
 	}{
 		{"an added executable is a rework rejection naming the file",
 			binaryReader{files: []git.AddedFile{{Path: "bin/app", Blob: "b1"}}, blobs: map[string][]byte{"b1": elf}},
-			[]string{`"bin/app"`}},
+			[]string{`"bin/app"`}, nil},
 		{"every added executable is named, even a path with a space",
 			binaryReader{
 				files: []git.AddedFile{{Path: "dist/tool", Blob: "b1"}, {Path: "bin/my app", Blob: "b2"}},
 				blobs: map[string][]byte{"b1": elf, "b2": []byte("\xcf\xfa\xed\xfe")},
 			},
-			[]string{`"dist/tool"`, `"bin/my app"`}},
+			[]string{`"dist/tool"`, `"bin/my app"`}, nil},
 		{"a text-only range passes",
 			binaryReader{files: []git.AddedFile{{Path: "a.txt", Blob: "t1"}}, blobs: map[string][]byte{"t1": []byte("hello\n")}},
-			nil},
-		{"a failed read is an error and no rejection",
-			binaryReader{readErr: errBinaryRead},
-			nil},
+			nil, nil},
+		{"a failed listing is an error and no rejection",
+			binaryReader{listErr: errBinaryRead},
+			nil, errBinaryRead},
+		{"a failed blob read is an error and no rejection",
+			binaryReader{files: []git.AddedFile{{Path: "bin/app", Blob: "b1"}}, readErr: errBinaryRead},
+			nil, errBinaryRead},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rej, err := BinaryCheck(tc.reader, "base", "head")
 			switch {
-			case tc.reader.readErr != nil:
-				if !errors.Is(err, errBinaryRead) || rej != nil {
-					t.Fatalf("BinaryCheck = %+v, %v; want no rejection and %v", rej, err, errBinaryRead)
+			case tc.wantErr != nil:
+				if !errors.Is(err, tc.wantErr) || rej != nil {
+					t.Fatalf("BinaryCheck = %+v, %v; want no rejection and %v", rej, err, tc.wantErr)
 				}
 			case len(tc.wantPaths) == 0:
 				if err != nil || rej != nil {

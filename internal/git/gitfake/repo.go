@@ -26,6 +26,8 @@ type Repo interface {
 	CommitLandedOnTarget(remote, target, commit string) bool
 	TreesIdentical(a, b string) (bool, error)
 	CommitMessages(base, head string) ([]git.CommitMessage, error)
+	AddedFiles(base, head string) ([]git.AddedFile, error)
+	BlobBytes(blob string) ([]byte, error)
 	CommitLineStatsInRange(revRange string, limit int) ([]git.CommitLineStats, error)
 	DiffNameOnly(base, head string) ([]string, error)
 	DiffNumstat(base, head string) (string, error)
