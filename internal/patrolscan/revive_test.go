@@ -815,3 +815,51 @@ func TestReviveAnsweredStalledSeatIsRestarted(t *testing.T) {
 		t.Fatalf("outcome = %q, want %q; report %v", f.Outcome, OutcomeRevived, r.Lines())
 	}
 }
+
+// gt-fa2lky, piece 1 of 3: revivePushed reads a quiet seat's work through a
+// per-seat memo the tick opens once. The memo answers its first call from
+// AssignedWork and every later call with that read's work and error, a failed
+// read included, so the rules a later piece moves onto it share one read.
+func TestReviveWorkMemoReadsOnce(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		fail bool
+	}{
+		{"the read answers", false},
+		{"the read fails", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := newFake()
+			liveQuiet(env, "ruby", 6*time.Minute)
+			var readErr error
+			if tc.fail {
+				readErr = errors.New("bd list: connection refused")
+				env.workErr["ruby"] = readErr
+			}
+			s := scanner(env, nil)
+			memo := &workMemo{}
+
+			first, firstErr := s.reviveWork("gastown", "ruby", memo)
+			second, secondErr := s.reviveWork("gastown", "ruby", memo)
+
+			if got := len(env.workReads); got != 1 {
+				t.Errorf("AssignedWork calls = %d, want 1 for one seat's memo", got)
+			}
+			if firstErr != readErr || secondErr != readErr {
+				t.Errorf("errors = %v then %v, want %v both times", firstErr, secondErr, readErr)
+			}
+			if tc.fail {
+				if first != nil || second != nil {
+					t.Errorf("work = %v then %v, want nil while the read fails", first, second)
+				}
+				return
+			}
+			if first != env.work["ruby"] || second != first {
+				t.Errorf("work = %v then %v, want the seat's bead both times", first, second)
+			}
+		})
+	}
+}
