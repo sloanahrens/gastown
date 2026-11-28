@@ -238,6 +238,13 @@ func estimateWith(ctx context.Context, deps Deps, issue *beads.Issue, blend func
 	// there keeps this finished estimate and records why it names no neighbors
 	// (gt-zzbd92).
 	if err := ctx.Err(); err != nil {
+		// The result that would carry the skip is never returned, so the
+		// refusal names the input that did not answer and why.
+		for _, skip := range skipped {
+			if skip.Input == "embed" {
+				return Result{}, fmt.Errorf("storypoints/estimate: %w (embed input: %s)", err, oneLine(skip.Reason))
+			}
+		}
 		return Result{}, fmt.Errorf("storypoints/estimate: %w", err)
 	}
 
