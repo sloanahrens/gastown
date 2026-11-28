@@ -12,7 +12,9 @@ package daemon
 // is never named, and each listed rig and directory is checked again on disk
 // before it is removed. A listing or size failure refuses the whole run before
 // anything is removed; a check or remove that fails during the apply stops it
-// there.
+// there. A run with no town root is refused before it lists anything: the
+// sweep's output root would otherwise be a path relative to the daemon's
+// working directory.
 
 import (
 	"errors"
@@ -176,6 +178,11 @@ type sweepRunsDirectory struct {
 // refuses the run before anything is removed; a remove error stops it at that
 // directory, and the name is logged. Neither is a verdict.
 func (d *Daemon) sweepRunsPrune(mode string, keep int, minAge time.Duration) (bool, string) {
+	// A daemon without a town root plans nothing, rather than a path relative to
+	// its working directory.
+	if d.config == nil || d.config.TownRoot == "" {
+		return d.sweepRunsPruneRefuse("root", "the town root is empty")
+	}
 	s := d.diskMaintenanceSeams()
 	fsys := s.sweepRunsFS
 	now := s.now()
