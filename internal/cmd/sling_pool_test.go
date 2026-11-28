@@ -2500,6 +2500,51 @@ func TestPoolSeatWorkFacts(t *testing.T) {
 	}
 }
 
+// TestPoolSeatWorkFactsDecidesSubmittedSeat pins the disposition the shared
+// classifier gives a sessionless done seat whose assignment is submitted for
+// landing (gt-580aor): SUBMITTED and counted, not NEEDS_RECOVERY.
+func TestPoolSeatWorkFactsDecidesSubmittedSeat(t *testing.T) {
+	t.Parallel()
+	submitted := polecatActiveWorkEvidence{BlocksCleanup: true, CountsTowardCapacity: true, Blocker: "assigned_work=gt-held status=hooked", Submitted: true}
+	active := submitted
+	active.Submitted, active.Blocker = false, "assigned_work=gt-held status=in_progress"
+	safe := polecat.HookBeadDisposition{Safe: true}
+	hookBlocker := polecat.HookBeadDisposition{Blocker: "hook_bead=gt-held status=in_progress"}
+	submittedVerdict, recoveryVerdict := polecat.WorkstateVerdictSubmitted, polecat.WorkstateVerdictNeedsRecovery
+	submittedReuse, recoveryReuse := "idle-submitted", "idle-recovery-needed"
+
+	cases := []struct {
+		name     string
+		state    polecat.State
+		hd       polecat.HookBeadDisposition
+		assigned polecatActiveWorkEvidence
+		pushFail bool
+		mrFail   bool
+		held     bool
+		verdict  string
+		reuse    string
+	}{
+		{"done seat, submitted assignment", polecat.StateDone, safe, submitted, false, false, false, submittedVerdict, submittedReuse},
+		{"done seat, submitted assignment, push failed", polecat.StateDone, safe, submitted, true, false, false, recoveryVerdict, recoveryReuse},
+		{"done seat, submitted assignment, merge request failed", polecat.StateDone, safe, submitted, false, true, false, recoveryVerdict, recoveryReuse},
+		{"idle seat, submitted assignment", polecat.StateIdle, safe, submitted, false, false, false, recoveryVerdict, recoveryReuse},
+		{"done seat, submitted assignment, hook names work", polecat.StateDone, hookBlocker, submitted, false, false, false, recoveryVerdict, recoveryReuse},
+		{"done seat, assignment not submitted", polecat.StateDone, safe, active, false, false, true, recoveryVerdict, recoveryReuse},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			facts := polecat.WorkstateFacts{State: c.state, CleanupStatus: polecat.CleanupClean, HookBeadSafe: true, PushFailed: c.pushFail, MRFailed: c.mrFail}
+			held := poolSeatWorkFacts(&facts, c.hd, c.assigned)
+			d := polecat.DecideWorkstate(polecat.NewWorkstateInput(facts))
+			if held != c.held || d.Verdict != c.verdict || d.ReuseStatus != c.reuse || !d.CountsTowardCapacity {
+				t.Errorf("held=%v verdict=%s reuse=%s counts=%v, want held=%v verdict=%s reuse=%s counts=true (blockers %v)",
+					held, d.Verdict, d.ReuseStatus, d.CountsTowardCapacity, c.held, c.verdict, c.reuse, d.Blockers)
+			}
+		})
+	}
+}
+
 // poolSeatReadsAnswering is the seat read's collaborators with the polecat's
 // agent bead and its assigned work answered from canned values. The by-id lookup
 // fails the test if it is reached: the agent bead these reads answer with
