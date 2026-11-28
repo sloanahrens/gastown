@@ -3845,12 +3845,12 @@ func tierSweepProgressMissing(stderr []byte) bool {
 // Progress step, and writes that step's stdout as progress.json in spec.OutDir.
 // A plan with no Progress step, which is every plan the Docker backend renders,
 // has nothing to copy: it returns nil and writes nothing. So does a step that
-// failed because the run has not written progress.json yet, which the first
-// poll of a run meets: the next poll reads it (gt-u1gd0r). A failed step for
-// any other reason, or stdout that is not a JSON object, is returned wrapped
-// and leaves the record the last poll stored as it was. A failed step's error
-// carries the last lines of the stderr it printed, so the caller's log names
-// what failed.
+// failed because the run has not written progress.json yet (gt-u1gd0r), or
+// because its pod is not yet scheduled onto a host (gt-oqdxd5): the next poll
+// reads it. A failed step for any other reason, or stdout that is not a JSON
+// object, is returned wrapped and leaves the record the last poll stored as it
+// was. A failed step's error carries the last lines of the stderr it printed,
+// so the caller's log names what failed.
 func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.Spec) error {
 	cfg := tierSweepRunnerConfig(d.patrol())
 	if cfg == nil {
@@ -3877,6 +3877,12 @@ func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.S
 		if tierSweepProgressMissing(stderr) {
 			return nil
 		}
+		// A pod the engine has not scheduled onto a host yet cannot answer the
+		// exec, which is also early: nothing is stored and the next poll reads
+		// it (gt-oqdxd5).
+		if tierSweepProgressUnscheduled(stderr) {
+			return nil
+		}
 		// The error names the read's own failure, so the caller's log does not
 		// stop at the exit status. The stderr is cut to its last
 		// tierSweepProgressStderrBytes bytes at a character boundary, then
@@ -3894,6 +3900,23 @@ func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.S
 		return fmt.Errorf("storing run %s's progress: %w", spec.RunID, err)
 	}
 	return nil
+}
+
+// tierSweepProgressUnscheduled reports whether a failed progress read's stderr
+// says the pod it reads is not scheduled onto a host yet. One stderr line must
+// hold both phrases, compared without regard to case, so an upgrade that failed
+// for another reason is still the read's failure (gt-oqdxd5).
+func tierSweepProgressUnscheduled(stderr []byte) bool {
+	const (
+		upgrade     = "unable to upgrade connection"
+		unscheduled = "does not have a host assigned"
+	)
+	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
+		if strings.Contains(line, upgrade) && strings.Contains(line, unscheduled) {
+			return true
+		}
+	}
+	return false
 }
 
 // tierSweepRunnerStop takes the run in spec.OutDir down: it renders the Spec
