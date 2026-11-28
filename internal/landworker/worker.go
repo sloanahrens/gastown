@@ -284,6 +284,10 @@ type Worker struct {
 	// GateAheadMin is the smallest ready board that names a bead, front
 	// included (gt-i1xebx).
 	GateAheadMin int
+	// MainRed reports whether main is known red. OnCandidateBuilt gates
+	// nothing ahead while it returns true, and while it is nil: an unknown
+	// main denies (gt-dys3rs).
+	MainRed func() bool
 
 	state map[string]*beadState
 	// memo holds the beads this run judged already, so a held bead whose row

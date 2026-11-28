@@ -10,6 +10,10 @@ import (
 // frontMerged is the merge commit the test lander reports for the front.
 const frontMerged = "3333333333333333333333333333333333333333"
 
+// mainGreen and mainRed are the MainRed readers the gate-ahead rows use.
+func mainGreen() bool { return false }
+func mainRed() bool   { return true }
+
 // landFront seeds ids as landable submissions, puts each branch on origin, and
 // has the lander report frontMerged to the hook while gt-front lands.
 func landFront(h *harness, ids ...string) {
@@ -44,6 +48,7 @@ func TestWorkerGateAheadHandsTheNextBeadThePassContext(t *testing.T) {
 			h := newHarness(t)
 			landFront(h, "gt-front", "gt-next")
 			h.w.GateAheadMin = 2
+			h.w.MainRed = mainGreen
 			var calls int
 			var got land.Work
 			var gotMerged string
@@ -66,17 +71,23 @@ func TestWorkerGateAheadHandsTheNextBeadThePassContext(t *testing.T) {
 	}
 }
 
-// TestWorkerGateAheadStartsNothing: with GateAhead nil, or with no bead after
-// the front, nothing is gated ahead and nothing is recorded (gt-i1xebx).
+// TestWorkerGateAheadStartsNothing: with GateAhead nil, with no bead after the
+// front, while the worker drains, or while MainRed is nil or red, nothing is
+// gated ahead and nothing is recorded (gt-i1xebx, gt-dys3rs).
 func TestWorkerGateAheadStartsNothing(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name  string
-		hook  bool
-		seeds []string
+		name     string
+		hook     bool
+		seeds    []string
+		draining bool
+		mainRed  func() bool
 	}{
-		{"GateAhead is nil", false, []string{"gt-front", "gt-next"}},
-		{"no bead is after the front", true, []string{"gt-front"}},
+		{"GateAhead is nil", false, []string{"gt-front", "gt-next"}, false, mainGreen},
+		{"no bead is after the front", true, []string{"gt-front"}, false, mainGreen},
+		{"the worker is draining", true, []string{"gt-front", "gt-next"}, true, mainGreen},
+		{"MainRed is nil", true, []string{"gt-front", "gt-next"}, false, nil},
+		{"main is red", true, []string{"gt-front", "gt-next"}, false, mainRed},
 	} {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,6 +95,16 @@ func TestWorkerGateAheadStartsNothing(t *testing.T) {
 			h := newHarness(t)
 			landFront(h, tc.seeds...)
 			h.w.GateAheadMin = 1
+			h.w.MainRed = tc.mainRed
+			// The daemon starts draining while the front lands, so the hook
+			// reads the flag mid-landing, as it would in production.
+			var draining bool
+			h.w.Draining = func() bool { return draining || h.drainGuard() }
+			landed := h.lander.fn
+			h.lander.fn = func(n int, w land.Work) (land.Result, error) {
+				draining = tc.draining
+				return landed(n, w)
+			}
 			var calls int
 			if tc.hook {
 				h.w.GateAhead = func(context.Context, land.Work, string) bool { calls++; return true }
@@ -103,6 +124,7 @@ func TestWorkerGateAheadRefusesOutsideAPass(t *testing.T) {
 	h := newHarness(t)
 	seedGateAhead(h, h.now, "gt-front", "gt-next")
 	h.w.GateAheadMin = 2
+	h.w.MainRed = mainGreen
 	var lines int
 	h.w.Logf = func(string, ...any) { lines++ }
 	var calls int
