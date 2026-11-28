@@ -54,6 +54,14 @@ touches. A bead that cannot fit its budget is split by package or by test
 group, one deliverable each. The lint's maximum is the operator's
 `lint_budget_max_lines` setting; with the key absent or zero, the lint has none.
 
+Count the plan before you state the budget: the rows times the fixtures each
+row needs, plus one row (with its fixture) for every error return the change
+adds or moves. The presubmit error-branch gate refuses an added error branch
+no test drives, and it treats a moved copy of existing code as added. A stated
+budget is the measured count of that plan, not an estimate of the code alone;
+a filer can copy `Change: at most 90 added lines in 2 files.` counted as 14
+code, 4 rows at about 15 lines each and 2 error-return rows at about 8.
+
 The landed diff predicts both the wait and the rework. Across the 3,047 beads
 the daemon landed since 2026-10-26, the size of the diff and the time to land
 moved together:
