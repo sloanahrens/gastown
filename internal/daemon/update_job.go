@@ -556,6 +556,9 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 		return
 	}
 	d.logger.Printf("update: due (%s); pair-ready %s; starting the update Job", reason, greenRefShortSHA(sha))
+	// The pod's due maintenance runs before the roll replaces the daemon; the
+	// roll launches on every outcome of that step.
+	d.maintenanceBeforeRoll(d.ctx, updateMaintenanceBeforeRollBound)
 	err = d.launchUpdateJobBounded(settings, sha)
 	switch {
 	case errors.Is(err, errUpdateJobExists):
