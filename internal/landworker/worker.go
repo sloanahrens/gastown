@@ -278,6 +278,13 @@ type Worker struct {
 	Logf  func(format string, args ...any)
 	Now   func() time.Time
 
+	// GateAhead, when set, is handed the bead after the front on the pass's
+	// context, with the front's merge commit; true records it (gt-i1xebx).
+	GateAhead func(ctx context.Context, w land.Work, frontMerged string) bool
+	// GateAheadMin is the smallest ready board that names a bead, front
+	// included (gt-i1xebx).
+	GateAheadMin int
+
 	state map[string]*beadState
 	// memo holds the beads this run judged already, so a held bead whose row
 	// has not moved is not read again before its hold is due (gt-r9pj9).
@@ -318,6 +325,10 @@ type Worker struct {
 	// fallback to listing the board is logged once for the run of failures,
 	// not once per idle pass (gt-5obd1).
 	stampUnreadable bool
+	// gatedAhead is the bead GateAhead last accepted (gt-i1xebx).
+	gatedAhead string
+	// passCtx is the context of the pass in progress; nil outside one.
+	passCtx context.Context
 }
 
 // RevertHooks is the red-main owner's side of an automatic revert.
@@ -481,6 +492,9 @@ func (w *Worker) outcomeRow(issue *beads.Issue, wrote bool) string {
 // push, then sweeps origin's leftover polecat branches, and returns what
 // happened. It stops early only when ctx is done.
 func (w *Worker) Pass(ctx context.Context) Report {
+	// The gate-ahead hook runs on this context (gt-i1xebx).
+	w.passCtx = ctx
+	defer func() { w.passCtx = nil }()
 	// First, so a bd that has answered since the record was queued takes it
 	// before this pass claims anything (gt-qa5ge8).
 	w.drainRecordQueue()

@@ -1,0 +1,27 @@
+package landworker
+
+import (
+	"github.com/steveyegge/gastown/internal/land"
+)
+
+// OnCandidateBuilt is the lander's CandidateBuilt hook: it hands the bead
+// nextGateAhead names after front to GateAhead, and records it on a true
+// return. With GateAhead nil it reads nothing (gt-i1xebx).
+func (w *Worker) OnCandidateBuilt(front land.Work, merged string) {
+	if w.GateAhead == nil {
+		return
+	}
+	if w.passCtx == nil {
+		w.logf("%s: no pass is running, so nothing is gated ahead of it", front.BeadID)
+		return
+	}
+	next, ok := w.nextGateAhead(front, w.GateAheadMin)
+	if !ok {
+		return
+	}
+	if !w.GateAhead(w.passCtx, next, merged) {
+		return
+	}
+	w.gatedAhead = next.BeadID
+	w.logf("gated %s ahead while %s lands", next.BeadID, front.BeadID)
+}
