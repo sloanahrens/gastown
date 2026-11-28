@@ -167,8 +167,6 @@ func TestVerdictReuseStoredOnlyMissDeletes(t *testing.T) {
 	}{
 		{name: "no record"},
 		{name: "another head", seed: true, edit: func(rec *AheadRecord) { rec.Head = strings.Repeat("cd", 20) }},
-		{name: "an expired record", seed: true,
-			edit: func(rec *AheadRecord) { rec.ReviewedAt = rec.ReviewedAt.Add(-2 * time.Hour) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -272,13 +270,14 @@ func TestVerdictReuseStoredOnlyMissDeleteFails(t *testing.T) {
 }
 
 // TestVerdictReuseStoredOnlyConflictRejects: a stored conflict for this head
-// that still conflicts rejects through today's conflict path — kind conflict,
-// no om, no gate — and the record is deleted so it cannot outlive its
-// rejection (gt-1yvte7). Keeping the record turns the last check red.
+// reviewed 30 days earlier still goes on to the merge, and when it conflicts it
+// rejects through today's conflict path — kind conflict, no om, no gate — and
+// the record is deleted so it cannot outlive its rejection (gt-1yvte7,
+// gt-81wlri). Refusing it by age ends the pass before the merge and turns this red.
 func TestVerdictReuseStoredOnlyConflictRejects(t *testing.T) {
 	t.Parallel()
 	f, l, store, key := reuseLandSetup(t)
-	storedOnlyPut(t, store, storedOnlyConflict(key, f.base, l.now().Add(-time.Minute)))
+	storedOnlyPut(t, store, storedOnlyConflict(key, f.base, l.now().Add(-30*24*time.Hour)))
 	// Main moves onto the path the work adds, so the merge still conflicts.
 	f.base = f.pushMain("b.txt", "main's b\n")
 	f.work.StoredOnly = true
@@ -324,11 +323,12 @@ func TestVerdictReuseStoredOnlyConflictGone(t *testing.T) {
 }
 
 // TestVerdictReuseStoredOnlyConflictStale: a stored conflict that cannot answer
-// for this landing — another head, an expired record — is deleted and ends the
-// pass with ErrNoStoredVerdict before it cuts a worktree or merges. A record
-// that cannot be read is kept and ends the pass with the same sentinel, and a
-// delete that fails is infrastructure, not "nothing to consume" (gt-1yvte7).
-// Merging before the answer turns each row into a conflict rejection instead.
+// for this landing — another head, an undated record, or one dated after now —
+// is deleted and ends the pass with ErrNoStoredVerdict before it cuts a worktree
+// or merges. A record that cannot be read is kept and ends the pass with the
+// same sentinel; a failed delete is infrastructure, not "nothing to consume"
+// (gt-1yvte7). Merging before the answer turns each row into a conflict
+// rejection instead; an undated record that answers turns the undated row red.
 func TestVerdictReuseStoredOnlyConflictStale(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -343,8 +343,9 @@ func TestVerdictReuseStoredOnlyConflictStale(t *testing.T) {
 		kept    bool
 	}{
 		{name: "another head", editRecord: func(rec *AheadRecord) { rec.Head = strings.Repeat("cd", 20) }},
-		{name: "an expired record", editRecord: func(rec *AheadRecord) {
-			rec.ReviewedAt = rec.ReviewedAt.Add(-2 * time.Hour)
+		{name: "an undated record", editRecord: func(rec *AheadRecord) { rec.ReviewedAt = time.Time{} }},
+		{name: "a record dated after now", editRecord: func(rec *AheadRecord) {
+			rec.ReviewedAt = rec.ReviewedAt.Add(time.Hour)
 		}},
 		{name: "a record that will not read", kept: true, editLander: func(l *Lander) {
 			l.Ahead.readFile = func(string) ([]byte, error) { return nil, errors.New("record unreadable") }

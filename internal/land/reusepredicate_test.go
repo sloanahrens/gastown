@@ -59,7 +59,7 @@ func TestVerdictReusePredicate(t *testing.T) {
 			t.Parallel()
 			rec, cur := reuseTestRecord(), reuseTestKey()
 			tc.edit(&rec, &cur)
-			if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow(), time.Hour); got != tc.want {
+			if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow()); got != tc.want {
 				t.Errorf("ReuseMiss = %q, want %q", got, tc.want)
 			}
 		})
@@ -85,38 +85,37 @@ func TestVerdictReusePredicateUnusableVersion(t *testing.T) {
 			t.Parallel()
 			rec, cur := reuseTestRecord(), reuseTestKey()
 			rec.OMVersion, cur.OMVersion = tc.version, tc.version
-			if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow(), time.Hour); got != tc.want {
+			if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow()); got != tc.want {
 				t.Errorf("ReuseMiss = %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestVerdictReusePredicateExpired: a record is reusable up to and including its
-// expiry, and a miss one nanosecond past it. An expiry of zero or less makes nothing reusable.
-func TestVerdictReusePredicateExpired(t *testing.T) {
+// TestVerdictReusePredicateAge: a record's age is no reason to refuse it. One
+// reviewed 30 days earlier that matches the key, on an ancestor base with no
+// overlap, is reused (gt-81wlri). An age check that refuses it turns this red.
+func TestVerdictReusePredicateAge(t *testing.T) {
 	t.Parallel()
-	const expiry = time.Hour
-	cases := []struct {
-		name   string
-		age    time.Duration
-		expiry time.Duration
-		want   string
-	}{
-		{"age equals expiry", expiry, expiry, ""},
-		{"age one nanosecond past expiry", expiry + time.Nanosecond, expiry, missAge},
-		{"zero expiry, reviewed now", 0, 0, missAge},
-		{"negative expiry", time.Minute, -time.Hour, missAge},
+	rec, cur := reuseTestRecord(), reuseTestKey()
+	rec.ReviewedAt = reuseTestNow().Add(-30 * 24 * time.Hour)
+	rec.Base = "old-base"
+	g := &diffRepo{}
+	if got := ReuseMiss(g, rec, cur, "new-base", nil, reuseTestNow()); got != "" {
+		t.Errorf("ReuseMiss = %q, want a record reviewed 30 days earlier to be reused", got)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			rec, cur := reuseTestRecord(), reuseTestKey()
-			rec.ReviewedAt = reuseTestNow().Add(-tc.age)
-			if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow(), tc.expiry); got != tc.want {
-				t.Errorf("ReuseMiss = %q, want %q", got, tc.want)
-			}
-		})
+}
+
+// TestVerdictReusePredicateUndated: a record with no review time is refused as
+// "undated" by its own check, before the future check: a zero date is neither
+// old nor future, so without that check it would be reused (gt-81wlri). Removing
+// the zero check turns this red with a reuse.
+func TestVerdictReusePredicateUndated(t *testing.T) {
+	t.Parallel()
+	rec, cur := reuseTestRecord(), reuseTestKey()
+	rec.ReviewedAt = time.Time{}
+	if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow()); got != missUndated {
+		t.Errorf("ReuseMiss = %q, want %q for a record with no ReviewedAt", got, missUndated)
 	}
 }
 
@@ -137,7 +136,7 @@ func TestVerdictReusePredicateFutureDated(t *testing.T) {
 			t.Parallel()
 			rec, cur := reuseTestRecord(), reuseTestKey()
 			rec.ReviewedAt = tc.reviewedAt
-			if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow(), time.Hour); got != tc.want {
+			if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow()); got != tc.want {
 				t.Errorf("ReuseMiss = %q, want %q", got, tc.want)
 			}
 		})
@@ -187,7 +186,7 @@ func TestVerdictReusePredicateVetoNotAncestor(t *testing.T) {
 			rec, cur := reuseTestRecord(), reuseTestKey()
 			rec.Base = tc.recBase
 			g := &ancestorRepo{ancestor: tc.ancestor}
-			if got := ReuseMiss(g, rec, cur, tc.base, nil, reuseTestNow(), time.Hour); got != tc.want {
+			if got := ReuseMiss(g, rec, cur, tc.base, nil, reuseTestNow()); got != tc.want {
 				t.Errorf("ReuseMiss = %q, want %q", got, tc.want)
 			}
 			if g.calls != tc.calls {
@@ -217,7 +216,7 @@ func TestVerdictReusePredicateAncestorReadFails(t *testing.T) {
 			rec, cur := reuseTestRecord(), reuseTestKey()
 			rec.Base = "old-base"
 			g := &ancestorRepo{ancestor: tc.ancestor, err: errors.New("ancestry unreadable")}
-			if got := ReuseMiss(g, rec, cur, "new-base", nil, reuseTestNow(), time.Hour); got != missBaseUnreadable {
+			if got := ReuseMiss(g, rec, cur, "new-base", nil, reuseTestNow()); got != missBaseUnreadable {
 				t.Errorf("ReuseMiss = %q, want %q", got, missBaseUnreadable)
 			}
 		})
@@ -263,7 +262,7 @@ func TestVerdictReusePredicateVetoOverlap(t *testing.T) {
 			rec, cur := reuseTestRecord(), reuseTestKey()
 			rec.Base = "old-base"
 			g := &diffRepo{paths: tc.changed}
-			if got := ReuseMiss(g, rec, cur, "new-base", tc.touched, reuseTestNow(), time.Hour); got != tc.want {
+			if got := ReuseMiss(g, rec, cur, "new-base", tc.touched, reuseTestNow()); got != tc.want {
 				t.Errorf("ReuseMiss = %q, want %q", got, tc.want)
 			}
 			if g.from != "old-base" || g.into != "new-base" {
@@ -290,7 +289,7 @@ func TestVerdictReusePredicateVetoReadFails(t *testing.T) {
 			rec, cur := reuseTestRecord(), reuseTestKey()
 			rec.Base = "old-base"
 			g := &diffRepo{paths: tc.paths, err: errors.New("diff unreadable")}
-			if got := ReuseMiss(g, rec, cur, "new-base", []string{"a.go"}, reuseTestNow(), time.Hour); got != missDiffUnreadable {
+			if got := ReuseMiss(g, rec, cur, "new-base", []string{"a.go"}, reuseTestNow()); got != missDiffUnreadable {
 				t.Errorf("ReuseMiss = %q, want %q", got, missDiffUnreadable)
 			}
 		})

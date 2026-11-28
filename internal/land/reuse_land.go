@@ -49,7 +49,7 @@ func (l *Lander) reuseAhead(ctx context.Context, g, wt Repo, w Work, in ReviewIn
 		l.logf("%s: the stored review is not reused: the record is a merge conflict, not a verdict", w.BeadID)
 		return rec, key, false, nil
 	}
-	if reason := ReuseMiss(g, rec, key, base, touched, l.aheadNow(), l.ReuseExpiry); reason != "" {
+	if reason := ReuseMiss(g, rec, key, base, touched, l.aheadNow()); reason != "" {
 		l.logf("%s: the stored review is not reused: %s", w.BeadID, reason)
 		// The base ancestry and diff checks are git reads: a failure there is
 		// an unknown answer, so the caller must neither reuse nor delete the
@@ -73,9 +73,9 @@ func (l *Lander) reuseAhead(ctx context.Context, g, wt Repo, w Work, in ReviewIn
 
 // storedOnlyConflictBeforeMerge answers, before a stored-only landing's merge,
 // what the store's conflict record means for this pass (gt-1yvte7). current is
-// true for a conflict record naming this bead and head and reviewed no earlier
-// than ReuseExpiry ago: the merge then decides whether the conflict is still
-// there. A conflict record for another head, or past that window, cannot answer
+// true for a dated conflict record naming this bead and head and not dated after
+// now: the merge then decides whether the conflict is still there. A conflict
+// record for another head, an undated one, or one dated after now, cannot answer
 // for this landing, so it is deleted and the pass ends with ErrNoStoredVerdict
 // before any fetch or merge. A record the store cannot read is kept and ends the
 // pass with the same sentinel: a failed read is unknown, and deleting it could
@@ -97,25 +97,24 @@ func (l *Lander) storedOnlyConflictBeforeMerge(w Work) (current bool, err error)
 	if !ok || rec.Outcome != aheadOutcomeConflict {
 		return false, nil
 	}
-	if storedConflictCurrent(rec, w, l.aheadNow(), l.ReuseExpiry) {
+	if storedConflictCurrent(rec, w, l.aheadNow()) {
 		return true, nil
 	}
 	if err := l.Ahead.Delete(w.BeadID); err != nil {
 		return false, &InfraError{Stage: "stored review", Err: err}
 	}
-	l.logf("%s: the stored conflict names another head or is past its reuse window; deleted", w.BeadID)
+	l.logf("%s: the stored conflict names another head, is undated, or is dated after now; deleted", w.BeadID)
 	return false, ErrNoStoredVerdict
 }
 
 // storedConflictCurrent reports whether rec, a stored conflict, may answer for
 // w's landing: Get has already checked it names w's bead, so it must name w's
-// head and be no older than expiry. An expiry of zero or less makes nothing
-// current and a record dated in the future is not trusted, the fail-closed
-// reading ReuseMiss gives the same fields.
-func storedConflictCurrent(rec AheadRecord, w Work, now time.Time, expiry time.Duration) bool {
-	if rec.Head != w.Head {
+// head and carry a review time not after now. Age is no reason to refuse it
+// (gt-81wlri); an undated record or one dated in the future is not trusted, the
+// fail-closed reading ReuseMiss gives the same fields.
+func storedConflictCurrent(rec AheadRecord, w Work, now time.Time) bool {
+	if rec.Head != w.Head || rec.ReviewedAt.IsZero() {
 		return false
 	}
-	age := now.Sub(rec.ReviewedAt)
-	return age >= 0 && expiry > 0 && age <= expiry
+	return !rec.ReviewedAt.After(now)
 }

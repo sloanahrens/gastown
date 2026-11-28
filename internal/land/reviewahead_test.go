@@ -1215,15 +1215,17 @@ func TestVerdictReuseAheadBuildsTheLandingsInput(t *testing.T) {
 	// The landing's key is computed by the reuse path Land's review stage will
 	// call, over the clone that stage reads om's config from, at the merge
 	// commit the landing made. reviewKey's checkout argument is used only for
-	// the commit-to-commit reads, which the clone answers.
+	// the commit-to-commit reads, which the clone answers. The pool's record is
+	// still held: Land ran with no store, so nothing consumed it, and reuseAhead
+	// over the landing's own input must hit it.
 	l.Ahead = TownAheadStore(f.town, "gastown")
 	landRepo := l.open(l.Repo)
 	_, landKey, hit, err := l.reuseAhead(context.Background(), landRepo, landRepo, f.work, landIn, f.base, res.LandedCommit)
 	if err != nil {
 		t.Fatalf("reuseAhead over the landing's input: %v", err)
 	}
-	if hit {
-		t.Fatal("reuseAhead hit on a store holding no record")
+	if !hit {
+		t.Fatal("reuseAhead missed on the record the pool stored for this merge")
 	}
 	if !reflect.DeepEqual(comparableInput(built.In), comparableInput(landIn)) {
 		t.Errorf("reviewAhead's input differs from the landing's:\n pool:    %+v\n landing: %+v", comparableInput(built.In), comparableInput(landIn))
