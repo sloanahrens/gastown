@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -61,6 +62,46 @@ func backpressureGuard(lister *fakeDispatchMRLister, labels ...string) slingBack
 	return slingBackpressure{
 		lookupBead: func(_, beadID string) (poolBead, error) { return poolBead{ID: beadID, Labels: labels}, nil },
 		lister:     func(string) dispatchMRLister { return lister },
+	}
+}
+
+// TestLandingCeiling pins the ceiling read (gt-p0fst1): a set limit returns
+// the ready count and the limit, a zero limit reads no queue, and a failing
+// settings or queue read returns its error.
+func TestLandingCeiling(t *testing.T) {
+	t.Parallel()
+	queueErr := errors.New("landing queue unavailable")
+	tests := []struct {
+		name        string
+		maxReady    int
+		listerErr   error
+		badSettings bool
+		wantReady   int
+		wantLimit   int
+		wantCalls   int
+		wantErr     error
+	}{
+		{name: "a set limit returns the ready count and the limit", maxReady: 12, wantReady: 5, wantLimit: 12, wantCalls: 1},
+		{name: "a limit of zero makes no queue read"},
+		{name: "a failing queue read returns its error", maxReady: 12, listerErr: queueErr, wantLimit: 12, wantErr: queueErr, wantCalls: 1},
+		{name: "an unreadable settings file returns its error", badSettings: true, wantErr: config.ErrUnparseable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot, rigName := backpressureTown(t, tt.maxReady)
+			if tt.badSettings {
+				if err := os.WriteFile(filepath.Join(townRoot, rigName, "settings", "config.json"), []byte("x"), 0644); err != nil {
+					t.Fatalf("write bad settings: %v", err)
+				}
+			}
+			lister := &fakeDispatchMRLister{mrs: readyMRs(5), err: tt.listerErr}
+			ready, limit, err := backpressureGuard(lister).ceiling(townRoot, rigName)
+			if ready != tt.wantReady || limit != tt.wantLimit || len(lister.calls) != tt.wantCalls || !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ceiling() = ready %d, limit %d, err %v, %d queue reads; want %d, %d, %v, %d",
+					ready, limit, err, len(lister.calls), tt.wantReady, tt.wantLimit, tt.wantErr, tt.wantCalls)
+			}
+		})
 	}
 }
 

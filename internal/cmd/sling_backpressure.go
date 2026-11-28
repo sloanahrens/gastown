@@ -67,7 +67,7 @@ var newDispatchMRLister = func(stores slingStores, rigPath string) dispatchMRLis
 // checkSlingBackpressure refuses a dispatch while the target rig's landing queue
 // is over its configured ceiling. It returns nil whenever the guard
 // does not apply: no knob configured, --force, a rework bead, or an unreadable
-// queue.
+// settings file or queue.
 //
 // The rig directory is derived the way the rig manager derives it (town root
 // + rig name) rather than resolved through the manager, because this check
@@ -90,48 +90,73 @@ type slingBackpressure struct {
 
 // check is checkSlingBackpressure.
 func (g slingBackpressure) check(townRoot, rigName string, opts SlingSpawnOptions) error {
-	rigPath := filepath.Join(townRoot, rigName)
-
-	maxReady := 0
-	// A missing rig-local settings/config.json is not an error: the ceiling
-	// may still be set at the rig-root or repo tier, so the resolver runs
-	// either way. Only a genuinely unreadable rig-local file (parse error,
-	// permissions) disables the guard, matching the old fail-open behavior.
-	if _, err := config.LoadRigSettings(filepath.Join(rigPath, "settings", "config.json")); err == nil || errors.Is(err, config.ErrNotFound) {
-		maxReady = rig.ResolveMergeQueueConfig(townRoot, rigName).GetMaxReadyForDispatch()
-	} else {
-		// An unreadable settings file leaves the guard off, like an unset
-		// knob. Say so: silently dispatching through a ceiling the operator
-		// believes is set is the failure this line exists to prevent.
-		style.PrintWarning("could not read %s settings for dispatch backpressure: %v", rigName, err)
-	}
-	// Guard off, or the operator is overriding deliberately.
-	if maxReady <= 0 || opts.Force {
+	// The operator is overriding deliberately. Checked before ceiling so a
+	// forced sling pays no settings or queue read.
+	if opts.Force {
 		return nil
 	}
 
 	// Rework is not new pressure on the queue: it is the bead whose work is
 	// already in it (or was rejected out of it), and requeueing it is the way
-	// the queue drains. An unreadable bead is treated as unlabeled — the
-	// sling's own bead validation reports that failure, and the refusal below
-	// tells the operator the two ways through.
+	// the queue drains. Checked before ceiling so a rework bead pays no queue
+	// read. An unreadable bead is treated as unlabeled — the sling's own bead
+	// validation reports that failure, and the refusal below tells the
+	// operator the two ways through.
 	if opts.HookBead != "" {
 		if bead, err := g.lookupBead(townRoot, opts.HookBead); err == nil && bead.hasLabel(reworkLabel) {
 			return nil
 		}
 	}
 
-	ready, err := countReadyToLand(g.lister(rigPath), rigName)
+	ready, maxReady, err := g.ceiling(townRoot, rigName)
 	if err != nil {
-		// Fail open. A queue we cannot read is not evidence of a queue that is
-		// full, and refusing on a Dolt hiccup would stop the whole town.
-		style.PrintWarning("could not read %s landing queue for dispatch backpressure: %v", rigName, err)
+		// Fail open. A settings file or queue we cannot read is not evidence
+		// of a queue that is full, and refusing on a Dolt hiccup would stop
+		// the whole town. Say so: silently dispatching through a ceiling the
+		// operator believes is set is the failure this line exists to prevent.
+		style.PrintWarning("could not read %s dispatch backpressure: %v", rigName, err)
+		return nil
+	}
+	// Guard off.
+	if maxReady <= 0 {
 		return nil
 	}
 	if ready > maxReady {
 		return &queueBackpressureError{Rig: rigName, Ready: ready, Max: maxReady}
 	}
 	return nil
+}
+
+// ceiling reads the rig's landing-queue limit and, while the limit is set, the
+// queue's current depth. A limit of zero or less means the guard is off and no
+// queue read happens. An unreadable rig settings file and a failing queue read
+// are returned to the caller, which decides how to treat them: check warns and
+// passes.
+//
+// It is the one read of "how full is the rig's landing queue, and what is its
+// ceiling", so a later dispatcher can ask the same question without a second
+// count (gt-p0fst1).
+func (g slingBackpressure) ceiling(townRoot, rigName string) (ready, limit int, err error) {
+	rigPath := filepath.Join(townRoot, rigName)
+
+	// A missing rig-local settings/config.json is not an error: the ceiling
+	// may still be set at the rig-root or repo tier, so the resolver runs
+	// either way. Only a genuinely unreadable rig-local file (parse error,
+	// permissions) is returned; check fails open on it, as it always has.
+	if _, err := config.LoadRigSettings(filepath.Join(rigPath, "settings", "config.json")); err != nil && !errors.Is(err, config.ErrNotFound) {
+		return 0, 0, fmt.Errorf("reading %s settings: %w", rigName, err)
+	}
+
+	limit = rig.ResolveMergeQueueConfig(townRoot, rigName).GetMaxReadyForDispatch()
+	if limit <= 0 {
+		return 0, limit, nil
+	}
+
+	ready, err = countReadyToLand(g.lister(rigPath), rigName)
+	if err != nil {
+		return 0, limit, fmt.Errorf("reading %s landing queue: %w", rigName, err)
+	}
+	return ready, limit, nil
 }
 
 // countReadyToLand counts the rig's work beads waiting for the landing
