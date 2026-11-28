@@ -16,4 +16,7 @@ const (
 	// PodClaudeBeadsRoot is the host's ~/.claude/.beads, which the compose daemon
 	// binds read-write. The pod mounts nothing there.
 	PodClaudeBeadsRoot = "/Users/sloan/.claude/.beads"
+	// WrapperRevisionFile is the build revision of the wrapper that last ran a call
+	// in the pod, relative to the town root. The walk-up script writes it there.
+	WrapperRevisionFile = ".runtime/gt-wrap/revision"
 )

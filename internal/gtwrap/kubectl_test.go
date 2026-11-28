@@ -181,13 +181,13 @@ func kubeCallArgs(t *testing.T, dir string, tty bool, args ...string) Call {
 }
 
 // walkUpPrefix is the kubectl argv up to the walk-up script's parameters for a call
-// from dir under the town, with the environment kubeCallArgs plans. The tool's own
-// words follow it.
-func walkUpPrefix(tty bool, dir string) []string {
+// from dir under the town, with the environment kubeCallArgs plans. The fourth
+// parameter is the wrapper's revision. The tool's own words follow it.
+func walkUpPrefix(tty bool, dir, revision string) []string {
 	return append(execPrefix(tty),
 		"env", "GT_ROLE=polecat", "TERM=xterm-256color", testDolt,
 		"sh", "-c", podWalkUpScript, "sh",
-		dir, kubePodRoot, dir)
+		dir, kubePodRoot, dir, revision)
 }
 
 // TestExecArgvFollowCallUsesTheWatchdog: a gt attention call that follows a stream
@@ -212,7 +212,7 @@ func TestExecArgvFollowCallUsesTheWatchdog(t *testing.T) {
 			if err != nil {
 				t.Fatalf("watchdogArgv error %v; want nil", err)
 			}
-			want := append(walkUpPrefix(tty, dir), watchdog...)
+			want := append(walkUpPrefix(tty, dir, ""), watchdog...)
 			if !slices.Equal(f.attached[0], want) {
 				t.Fatalf("attached argv\n got %q\nwant %q", f.attached[0], want)
 			}
@@ -248,7 +248,7 @@ func TestExecArgvOtherCallsUnchanged(t *testing.T) {
 			if len(f.attached) != 1 {
 				t.Fatalf("attached %d commands, want 1", len(f.attached))
 			}
-			want := append(walkUpPrefix(false, dir), append([]string{"gt"}, tc.args...)...)
+			want := append(walkUpPrefix(false, dir, ""), append([]string{"gt"}, tc.args...)...)
 			if !slices.Equal(f.attached[0], want) {
 				t.Fatalf("attached argv\n got %q\nwant %q", f.attached[0], want)
 			}
@@ -283,7 +283,7 @@ func TestKubectlExecArgvUnderTheTown(t *testing.T) {
 			want := append(execPrefix(tty),
 				"env", "GT_ROLE=polecat", "TERM=xterm-256color", testDolt,
 				"sh", "-c", podWalkUpScript, "sh",
-				kubeTown+"/rig/polecats", kubePodRoot, kubeTown+"/rig/polecats",
+				kubeTown+"/rig/polecats", kubePodRoot, kubeTown+"/rig/polecats", "",
 				"gt", "status", "--line")
 			if !slices.Equal(f.attached[0], want) {
 				t.Fatalf("attached argv\n got %q\nwant %q", f.attached[0], want)
@@ -304,17 +304,37 @@ func TestKubectlExecArgvOutsideTheTown(t *testing.T) {
 	if err != nil || exit != 0 {
 		t.Fatalf("Launch = %d, %v; want 0, nil", exit, err)
 	}
-	// The walk-up's three parameters precede the tool and its arguments, and a
+	// The walk-up's four parameters precede the tool and its arguments, and a
 	// directory outside the town maps onto the pod root.
 	argv := f.attached[0]
-	if got := argv[len(argv)-6]; got != kubePodRoot {
+	if got := argv[len(argv)-7]; got != kubePodRoot {
 		t.Fatalf("the mapped directory argument is %q, want the pod root %q", got, kubePodRoot)
 	}
-	if got := argv[len(argv)-4]; got != outside {
+	if got := argv[len(argv)-5]; got != outside {
 		t.Fatalf("the caller's directory argument is %q, want %q", got, outside)
 	}
 	if !strings.Contains(note.String(), outside) || !strings.Contains(note.String(), kubePodRoot) {
 		t.Fatalf("note %q does not name the caller's directory and the pod root", note.String())
+	}
+}
+
+// TestKubectlExecArgvCarriesTheRevision: the wrapper's revision reaches the walk-up
+// script as its fourth parameter, after the caller's directory and before the tool,
+// so a call that runs the tool can record which build made it. The fake shell only
+// records the argv, so the test is about the command line, not the record.
+func TestKubectlExecArgvCarriesTheRevision(t *testing.T) {
+	t.Parallel()
+	f := healthyKube()
+	var note bytes.Buffer
+	k := testKubectl(f, &note)
+	k.Revision = "dd9f2b7"
+	dir := kubeTown + "/rig/polecats"
+	if exit, err := k.Launch(kubeCall(t, dir, false)); exit != 0 || err != nil {
+		t.Fatalf("Launch = %d, %v; want 0, nil", exit, err)
+	}
+	want := append(walkUpPrefix(false, dir, "dd9f2b7"), "gt", "status", "--line")
+	if len(f.attached) != 1 || !slices.Equal(f.attached[0], want) {
+		t.Fatalf("attached %v, want %q", f.attached, want)
 	}
 }
 
@@ -756,15 +776,15 @@ func TestPodLaunchMapsOntoAConfiguredPodRoot(t *testing.T) {
 		t.Fatalf("GT_CALLER_CWD = %q, want the caller's Mac directory %q", got, caller)
 	}
 	argv := pod.attached[0]
-	// The walk-up's parameters are the mapped directory, the root and the caller's
-	// directory, followed by the tool and its arguments.
-	if got := argv[len(argv)-6]; got != root+"/rig/polecats/x" {
+	// The walk-up's parameters are the mapped directory, the root, the caller's
+	// directory and the wrapper's revision, followed by the tool and its arguments.
+	if got := argv[len(argv)-7]; got != root+"/rig/polecats/x" {
 		t.Fatalf("the mapped directory argument is %q, want %q", got, root+"/rig/polecats/x")
 	}
-	if got := argv[len(argv)-5]; got != root {
+	if got := argv[len(argv)-6]; got != root {
 		t.Fatalf("the root argument is %q, want the configured root %q", got, root)
 	}
-	if got := argv[len(argv)-4]; got != caller {
+	if got := argv[len(argv)-5]; got != caller {
 		t.Fatalf("the caller's directory argument is %q, want %q", got, caller)
 	}
 }
@@ -1054,7 +1074,7 @@ func TestPodTownRootIsTheSharedConstant(t *testing.T) {
 		t.Fatalf("Launch = %d, %v; want 0, nil", exit, err)
 	}
 	argv := f.attached[0]
-	if root := argv[len(argv)-5]; root != wantPodTownRoot {
+	if root := argv[len(argv)-6]; root != wantPodTownRoot {
 		t.Fatalf("the wrapper's root argument is %q, want the pod town root %q", root, wantPodTownRoot)
 	}
 	if k8sdaemon.TownRootPath != wantPodTownRoot {

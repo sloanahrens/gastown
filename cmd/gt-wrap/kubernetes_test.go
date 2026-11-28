@@ -239,14 +239,19 @@ func TestConfigPodTownRoot(t *testing.T) {
 			t.Fatalf("attached %d execs, want 1", len(pod.attached))
 		}
 		argv := pod.attached[0]
-		if got := argv[len(argv)-6]; got != "/town/rig/x" {
+		// The walk-up's four parameters precede the tool: the mapped directory,
+		// the root, the caller's directory and the wrapper's revision.
+		if got := argv[len(argv)-7]; got != "/town/rig/x" {
 			t.Fatalf("the mapped directory argument is %q, want %q", got, "/town/rig/x")
 		}
-		if got := argv[len(argv)-5]; got != "/town" {
+		if got := argv[len(argv)-6]; got != "/town" {
 			t.Fatalf("the root argument is %q, want the configured root %q", got, "/town")
 		}
-		if got := argv[len(argv)-4]; got != dir {
+		if got := argv[len(argv)-5]; got != dir {
 			t.Fatalf("the caller's directory argument is %q, want %q", got, dir)
+		}
+		if got := argv[len(argv)-4]; got != "" {
+			t.Fatalf("the revision word is %q, want empty: the wrapper sets no revision yet", got)
 		}
 	})
 	t.Run("an absent key keeps the compiled-in root", func(t *testing.T) {
@@ -261,10 +266,10 @@ func TestConfigPodTownRoot(t *testing.T) {
 			t.Fatalf("the target was built with pod root %q, want none so the compiled-in root applies", h.kubeCfg.PodRoot)
 		}
 		argv := pod.attached[0]
-		if got := argv[len(argv)-6]; got != manifestdata.PodTownRoot+"/rig/x" {
+		if got := argv[len(argv)-7]; got != manifestdata.PodTownRoot+"/rig/x" {
 			t.Fatalf("the mapped directory argument is %q, want %q", got, manifestdata.PodTownRoot+"/rig/x")
 		}
-		if got := argv[len(argv)-5]; got != manifestdata.PodTownRoot {
+		if got := argv[len(argv)-6]; got != manifestdata.PodTownRoot {
 			t.Fatalf("the root argument is %q, want the compiled-in root %q", got, manifestdata.PodTownRoot)
 		}
 	})

@@ -59,7 +59,8 @@ func TestIntegrationKubernetesTargetReachesTheDaemonPod(t *testing.T) {
 // TestIntegrationPodWalkUpScriptRun runs podWalkUpScript under the real sh, in a town
 // root the test owns, so each refusal and the tool's own status come from the shell
 // itself. The unit tier's fake pod stands in for the tool with a no-op, so it cannot
-// give the tool an exit status.
+// give the tool an exit status. The revision rows run the record step the unit tier
+// cannot: it writes files, and the fake pod's shell writes none.
 func TestIntegrationPodWalkUpScriptRun(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -91,6 +92,29 @@ func TestIntegrationPodWalkUpScriptRun(t *testing.T) {
 	// report prints the directory the tool started in and its GT_CALLER_CWD, so a
 	// row reads where the tool ran and what it was told.
 	report := []string{sh, "-c", `pwd; echo "${GT_CALLER_CWD-unset}"`}
+	// noop is a tool that succeeds and prints nothing.
+	noop := []string{sh, "-c", "exit 0"}
+	// Each revision row owns its town root, so no row reads a revision an earlier
+	// one wrote.
+	revRoots := []string{t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()}
+	revisionFile := func(root string) string {
+		return filepath.Join(root, manifestdata.WrapperRevisionFile)
+	}
+	// writeFile makes the file's directory, writes text there and stats the file.
+	writeFile := func(t *testing.T, path, text string) os.FileInfo {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir for %s: %v", path, err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", path, err)
+		}
+		return info
+	}
 	tests := []struct {
 		name         string
 		root         string
@@ -103,6 +127,13 @@ func TestIntegrationPodWalkUpScriptRun(t *testing.T) {
 		wantOut      string
 		wantErr      string
 		oneLine      bool
+		// The revision rows: the fourth parameter and what the record step writes.
+		revision     string
+		setup        func(t *testing.T, root string) os.FileInfo // the revision file before the run
+		wantText     string                                      // the revision file's exact text after the run
+		wantNoFile   bool
+		wantSame     bool
+		wantDirEmpty bool
 	}{
 		{
 			name: "a missing directory walks to its nearest ancestor", root: root,
@@ -154,13 +185,56 @@ func TestIntegrationPodWalkUpScriptRun(t *testing.T) {
 			target: locked, caller: locked, path: hostPath, tool: report, needsNonRoot: true,
 			wantExit: 125, wantErr: "cannot enter " + locked, oneLine: true,
 		},
+		{
+			name: "a revision that differs from the file is written", root: revRoots[0],
+			revision: "dd9f2b7", target: revRoots[0], caller: "/Users/user/gt", path: hostPath, tool: noop,
+			wantExit: 0, wantText: "dd9f2b7\n",
+		},
+		{
+			name: "an empty revision writes nothing", root: revRoots[1],
+			target: revRoots[1], caller: "/Users/user/gt", path: hostPath, tool: noop,
+			wantExit: 0, wantNoFile: true,
+		},
+		{
+			name: "a revision already on file keeps the same file", root: revRoots[2],
+			revision: "dd9f2b7", target: revRoots[2], caller: "/Users/user/gt", path: hostPath, tool: noop,
+			setup: func(t *testing.T, root string) os.FileInfo {
+				return writeFile(t, revisionFile(root), "dd9f2b7\n")
+			},
+			wantExit: 0, wantSame: true, wantText: "dd9f2b7\n",
+		},
+		{
+			name: "an unmakeable revision directory prints one line and keeps the tool's status", root: revRoots[3],
+			revision: "dd9f2b7", target: revRoots[3], caller: "/Users/user/gt", path: hostPath, tool: []string{sh, "-c", "exit 3"},
+			setup: func(t *testing.T, root string) os.FileInfo {
+				// A file where gt-wrap's directory goes makes mkdir -p fail.
+				writeFile(t, filepath.Join(root, ".runtime", "gt-wrap"), "not a directory")
+				return nil
+			},
+			wantExit: 3, wantErr: "the wrapper revision was not recorded", wantNoFile: true, oneLine: true,
+		},
+		{
+			name: "a directory at the revision path prints one line and receives no file", root: revRoots[4],
+			revision: "dd9f2b7", target: revRoots[4], caller: "/Users/user/gt", path: hostPath, tool: []string{sh, "-c", "exit 3"},
+			setup: func(t *testing.T, root string) os.FileInfo {
+				if err := os.MkdirAll(revisionFile(root), 0o755); err != nil {
+					t.Fatalf("mkdir at the revision path: %v", err)
+				}
+				return nil
+			},
+			wantExit: 3, wantErr: "the wrapper revision was not recorded", wantDirEmpty: true, oneLine: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.needsNonRoot && os.Geteuid() == 0 {
 				t.Skip("a root user enters a directory without search permission, so the refusal cannot be reached")
 			}
-			argv := append([]string{"-c", podWalkUpScript, "sh", tt.target, tt.root, tt.caller}, tt.tool...)
+			var before os.FileInfo
+			if tt.setup != nil {
+				before = tt.setup(t, tt.root)
+			}
+			argv := append([]string{"-c", podWalkUpScript, "sh", tt.target, tt.root, tt.caller, tt.revision}, tt.tool...)
 			cmd := exec.Command(sh, argv...)
 			cmd.Env = []string{"PATH=" + tt.path}
 			var stdout, stderr bytes.Buffer
@@ -185,6 +259,35 @@ func TestIntegrationPodWalkUpScriptRun(t *testing.T) {
 			}
 			if tt.oneLine && strings.Contains(strings.TrimSuffix(stderr.String(), "\n"), "\n") {
 				t.Fatalf("the refusal is more than one line: %q", stderr.String())
+			}
+			if tt.wantText != "" {
+				text, err := os.ReadFile(revisionFile(tt.root))
+				if err != nil || string(text) != tt.wantText {
+					t.Fatalf("the revision file holds %q, want %q: %v", text, tt.wantText, err)
+				}
+			}
+			if tt.wantNoFile {
+				if _, err := os.ReadFile(revisionFile(tt.root)); err == nil {
+					t.Fatal("a revision file is readable after a call that should write none")
+				}
+			}
+			if tt.wantSame {
+				after, err := os.Stat(revisionFile(tt.root))
+				if err != nil {
+					t.Fatalf("stat the revision file after the run: %v", err)
+				}
+				if !os.SameFile(before, after) {
+					t.Fatal("the already-recorded revision was rewritten instead of kept")
+				}
+			}
+			if tt.wantDirEmpty {
+				entries, err := os.ReadDir(revisionFile(tt.root))
+				if err != nil {
+					t.Fatalf("reading the directory at the revision path: %v", err)
+				}
+				if len(entries) != 0 {
+					t.Fatalf("the directory at the revision path holds %d entries, want none", len(entries))
+				}
 			}
 		})
 	}
