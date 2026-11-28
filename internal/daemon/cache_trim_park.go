@@ -66,6 +66,12 @@ func cacheTrimUnparkPath(townRoot, namespace, claim string) string {
 	return filepath.Join(townRoot, ".runtime", "cache-trim-unpark", namespace+"."+claim)
 }
 
+// CacheTrimUnparkPath is the release request file `gt daemon trim-release`
+// writes for a person, the path cacheTrimParked reads (gt-i65tt0).
+func CacheTrimUnparkPath(townRoot, namespace, claim string) string {
+	return cacheTrimUnparkPath(townRoot, namespace, claim)
+}
+
 // cacheTrimParked reports whether the claim's trim is parked, after first
 // honoring a release request for it. A request for a parked claim is removed,
 // its park and failure item are cleared, one line names the release, and it
