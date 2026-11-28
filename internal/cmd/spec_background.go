@@ -411,12 +411,27 @@ func specSlingReport(townRoot string, job specSlingJob, envFor func(townRoot, ca
 	return report
 }
 
+// specSlingMake makes the sling a background sling's env runs: it is handed the
+// Sling call's arguments, the call's trace and the job's one gateway listing, so
+// a test drives the env's closure with a fake sling and nothing started (gt-wh4ihn).
+type specSlingMake func(c specCandidate, resume string, seat specdispatch.SeatChoice, trace *session.SandboxTrace, staleSeats *specStaleSeats) (string, error)
+
 // specSlingEnv is the env a `gt spec sling` child runs its job with, and where
 // the child becomes a reader of the tick's design/notes cache: cacheOwner is
 // the daemon whose tick wrote the file, so the duplicate check reads it instead
 // of showing every pool bead itself (gt-nebs9). An empty owner is a child no
 // daemon started, which reads no cache.
 func specSlingEnv(townRoot, cacheOwner string, traces *specSlingTraces) specDispatchEnv {
+	return specSlingEnvWith(townRoot, cacheOwner, traces,
+		func(c specCandidate, resume string, seat specdispatch.SeatChoice, trace *session.SandboxTrace, staleSeats *specStaleSeats) (string, error) {
+			return slingSpec(townRoot, c, resume, seat, nil, trace, newRigDockedMemo(nil), staleSeats.get(), townRegistry().PrefixForRig)
+		})
+}
+
+// specSlingEnvWith is specSlingEnv with the sling itself passed in: the env
+// builds each Sling call's trace, hands it and the job's one gateway listing to
+// makeSling, then adds the trace's line to traces. Name and error pass through.
+func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, makeSling specSlingMake) specDispatchEnv {
 	specDetailCache.Store(specSlingDetailCacheFor(townRoot, cacheOwner))
 	recordLockTimeout, clearLockTimeout := specLockTimeoutCounter(townRoot)
 	recordContention, clearContention := specContentionStore(townRoot)
@@ -439,7 +454,7 @@ func specSlingEnv(townRoot, cacheOwner string, traces *specSlingTraces) specDisp
 		}),
 		Sling: func(c specCandidate, resume string, seat specdispatch.SeatChoice) (string, error) {
 			trace := session.NewSandboxTrace(time.Now)
-			name, err := slingSpec(townRoot, c, resume, seat, nil, trace, newRigDockedMemo(nil), staleSeats.get(), townRegistry().PrefixForRig)
+			name, err := makeSling(c, resume, seat, trace, staleSeats)
 			traces.add(specSlingTraceLine(c.Spec.ID, seat.Agent, trace, err))
 			return name, err
 		},
