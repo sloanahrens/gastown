@@ -4,7 +4,8 @@
 //
 // A run that exits non-zero, or that runs past -timeout, is skipped and printed with its reason:
 // its stdout is error text rather than the command's machine output, and it is not judged. A run
-// that exits zero is judged: with --json its stdout must be JSON, with --quiet empty.
+// that exits zero is judged: with --json its stdout must be JSON, with --quiet empty. A run that
+// judges fewer than judgedFloor command runs fails, so a run that judges nothing cannot pass.
 package main
 
 import (
@@ -21,6 +22,11 @@ import (
 
 	"github.com/steveyegge/gastown/internal/cmd"
 )
+
+// judgedFloor is what the gate runner judged on 2026-11-27, when it ran this check. It is raised,
+// never lowered, as more commands run: a run that judges fewer has stopped exercising commands,
+// and must fail rather than pass (gt-674he8).
+const judgedFloor = 5
 
 // outcome is one run's verdict.
 type outcome struct {
@@ -40,6 +46,24 @@ func judge(mode string, exitCode int, timedOut bool, stdout []byte) outcome {
 		return outcome{err: err}
 	}
 	return outcome{}
+}
+
+// verdict returns why a run fails, or nil when it judged at least judgedFloor command runs and none
+// of them failed.
+func verdict(judged, failed int) error {
+	if judged < judgedFloor {
+		return fmt.Errorf("judged %d command runs, below the floor of %d", judged, judgedFloor)
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d command runs failed", failed)
+	}
+	return nil
+}
+
+// judgedLine is a judged run's report line, built by a function so its test checks the line without
+// running gt.
+func judgedLine(name string) string {
+	return "machinecheck: ok " + name
 }
 
 // runOne runs gt with args in dir, with the environment that keeps it out of the operator's town,
@@ -94,13 +118,14 @@ func main() {
 				fmt.Fprintf(os.Stderr, "machinecheck: skip %s: %s\n", name, res.skip)
 			default:
 				ran++
+				fmt.Fprintln(os.Stderr, judgedLine(name))
 			}
 		}
 	}
 	fmt.Fprintf(os.Stderr, "machinecheck: judged %d command runs, skipped %d, failed %d, in %s wall\n",
 		ran, skipped, failed, time.Since(start).Round(time.Millisecond))
-	if failed > 0 {
-		os.Exit(1)
+	if err := verdict(ran, failed); err != nil {
+		fail("machinecheck: %v", err)
 	}
 }
 
