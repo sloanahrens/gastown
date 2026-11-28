@@ -32,14 +32,15 @@ type realSteps struct {
 
 // newRealSteps is the steps `gt town deployer serve` runs unless a test injects
 // its own. --state's parent is where `gt town deployer kubeconfig --dir` wrote
-// the deployer's kubeconfigs, and the proposals directory sits beside the
-// inbox, as the answers directory does.
+// the deployer's kubeconfigs. The proposals and approvals directories sit beside
+// the inbox, as the answers directory does: the broker writes approvals into
+// the directory beside the runner's inbox.
 func newRealSteps(state, inbox string) *realSteps {
 	dir := filepath.Dir(state)
 	s := &realSteps{
 		state:     state,
 		proposals: filepath.Join(filepath.Dir(inbox), "proposals"),
-		approvals: filepath.Join(state, "approvals"),
+		approvals: filepath.Join(filepath.Dir(inbox), "approvals"),
 		kubeconfigs: planFlags{
 			policyKubeconfig: filepath.Join(dir, deployerNamedKubeconfig(deployercred.IdentityPolicy)),
 			applyKubeconfig:  filepath.Join(dir, deployerNamedKubeconfig(deployercred.IdentityApply)),
