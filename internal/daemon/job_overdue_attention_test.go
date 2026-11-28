@@ -196,6 +196,48 @@ func TestJobOverdueAttentionFailed(t *testing.T) {
 	}
 }
 
+// An operator hold parks the spec dispatcher's ticker on purpose, so a lapsed
+// spec_dispatch cadence is the hold and not a fault: an overdue spec_dispatch
+// reading raises nothing under a hold, while a failed one, an overdue reading
+// of another job, an empty hold reason and no hold wired all raise (gt-h3s6hc).
+func TestJobOverdueHeldDispatch(t *testing.T) {
+	t.Parallel()
+	held := func() string { return "operator dispatch hold" }
+	specOverdue := JobReading{Name: specDispatchJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-13 * time.Minute), Cadence: time.Minute}
+	specFailed := specOverdue
+	specFailed.Outcome = jobOutcomeFailed
+	otherOverdue := JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
+
+	for _, tc := range []struct {
+		name    string
+		hold    func() string
+		reading JobReading
+		want    string
+	}{
+		{"held dispatch stays quiet", held, specOverdue, ""},
+		{"held other job still raises", held, otherOverdue, "job-overdue:cache_trim"},
+		{"held failed dispatch still raises", held, specFailed, "job-overdue:" + specDispatchJobName},
+		{"empty hold reason raises", func() string { return "" }, specOverdue, "job-overdue:" + specDispatchJobName},
+		{"nil hold raises", nil, specOverdue, "job-overdue:" + specDispatchJobName},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			f.src.dispatchHold = tc.hold
+			items := jobOverdueItems(t, f, []JobReading{tc.reading})
+			if tc.want == "" {
+				if len(items) != 0 {
+					t.Fatalf("items = %+v, want none: %s", items, tc.name)
+				}
+				return
+			}
+			if len(items) != 1 || items[0].Key != tc.want {
+				t.Fatalf("items = %+v, want one keyed %q", items, tc.want)
+			}
+		})
+	}
+}
+
 // With no list source wired the collector raises nothing and no error: only
 // the daemon start code's wiring (gt-poy10l) can supply the list.
 func TestJobOverdueAttentionSource(t *testing.T) {
