@@ -162,8 +162,11 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	// The container's counters are read through the host's CgroupDir when it
 	// names one; a host that names none samples nothing.
 	sample := cgroupSampler(host)
+	// The container's memory peak is watched through the host's CgroupDir and
+	// Tick when it names both; a host that names either none watches nothing.
+	peak := peakSampler(host)
 	s := &Sweep{Opts: opts, Exec: exec, BuildExec: buildExec, Src: src, Environ: d.Environ, CgoEnv: d.CgoEnv, Stderr: stderr,
-		Now: now, Timings: timings, Walls: walls, Began: d.Began, Resume: resume, Sample: sample,
+		Now: now, Timings: timings, Walls: walls, Began: d.Began, Resume: resume, Sample: sample, Peak: peak,
 		Shards: shards, ShardErr: shardErr, TestWalls: testWalls}
 	code := runTiers(s, opts.Tiers, stdout, stderr)
 	if code == UsageExit {
