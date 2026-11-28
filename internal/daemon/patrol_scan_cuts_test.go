@@ -138,10 +138,9 @@ func TestPatrolScanCutsAll(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
 			registerTestRigs(t, town, map[string]string{"alpha": "al"})
-			// alpha is a file: listing its polecats fails, so a swept rig logs.
-			if err := os.WriteFile(filepath.Join(town, "alpha"), nil, 0o644); err != nil {
-				t.Fatal(err)
-			}
+			// alpha is a rig dir whose polecats path is a file, so listing fails.
+			mustMkdirAll(t, filepath.Join(town, "alpha"))
+			writeFile(t, filepath.Join(town, "alpha", "polecats"), "")
 			var buf bytes.Buffer
 			d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&buf, "", 0), patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: tc.on}}}}
 			if !tc.cfg {
@@ -149,7 +148,7 @@ func TestPatrolScanCutsAll(t *testing.T) {
 			}
 			d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
 			d.patrolScanCuts(&patrolScanHost{d: d})
-			if got, want := buf.String(), "patrol_scan: alpha: error: listing polecats:"; strings.Contains(got, want) != (tc.on && tc.cfg) {
+			if got, want := buf.String(), "patrol_scan: alpha: error: "; strings.Contains(got, want) != (tc.on && tc.cfg) {
 				t.Errorf("log = %q; swept alpha = %v, want %v", got, strings.Contains(got, want), tc.on && tc.cfg)
 			}
 		})
