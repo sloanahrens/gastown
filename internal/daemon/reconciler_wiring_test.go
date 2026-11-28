@@ -83,21 +83,24 @@ func TestReconcilerWiringTickerWithoutASeam(t *testing.T) {
 	stop()
 }
 
-// TestReconcilerWiringStartLogsTheTicker: startReconcilerTicker makes the
-// patrol's ticker only while the patrol is on. Enabled logs the start line at
-// the interval the seam was asked for, and returns the seam's channel and a stop
-// that stops the ticker once; disabled asks the seam for nothing, returns no
-// ticker and logs nothing, so a town with the patrol off starts no ticker at all
-// (gt-ykyuuc, gt-j0gpz4).
-func TestReconcilerWiringStartLogsTheTicker(t *testing.T) {
+// TestReconcilerWiringStartRunsOnePass: startReconcilerTicker makes the patrol's
+// ticker only while the patrol is on, and an enabled start runs one pass after
+// the start line and before it returns. Enabled logs the start line at the
+// interval the seam was asked for and then the pass's own line, and returns the
+// seam's channel and a stop that stops the ticker once; disabled asks the seam
+// for nothing, runs no pass, returns no ticker and logs nothing, so a town with
+// the patrol off starts no ticker and judges no duties (gt-ykyuuc, gt-j0gpz4,
+// gt-cqm51k). The pass judges at time.Now() and hands d.ctx on, so the fixture
+// is built at time.Now() and the test sets d.ctx.
+func TestReconcilerWiringStartRunsOnePass(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name     string
 		disabled bool
 	}{
-		{"an active patrol logs the start line and gets the seam's ticker", false},
-		{"a disabled patrol logs nothing and gets no ticker", true},
+		{"an active patrol logs the start line, runs one pass and gets the seam's ticker", false},
+		{"a disabled patrol logs nothing, runs no pass and gets no ticker", true},
 	}
 
 	for _, tt := range cases {
@@ -108,12 +111,10 @@ func TestReconcilerWiringStartLogsTheTicker(t *testing.T) {
 			stops := 0
 			var asked []time.Duration
 			var logs bytes.Buffer
-			d := &Daemon{
-				logger: log.New(&logs, "", 0),
-				patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-					Reconciler: &config.ReconcilerConfig{Enabled: true, Interval: "10m"},
-				}},
-			}
+			d := liveDaemon(t, time.Now())
+			d.ctx = t.Context()
+			d.logger = log.New(&logs, "", 0)
+			d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true, Interval: "10m"}
 			if tt.disabled {
 				d.disabledPatrols = map[string]bool{"reconciler": true}
 			}
@@ -142,8 +143,12 @@ func TestReconcilerWiringStartLogsTheTicker(t *testing.T) {
 			if len(asked) != 1 {
 				t.Fatalf("the seam was asked for a ticker %d times, want one", len(asked))
 			}
-			if want := "Reconciler ticker started (interval 10m0s)\n"; logs.String() != want {
-				t.Errorf("startReconcilerTicker logged %q, want %q", logs.String(), want)
+			// The fixture dates each duty's result from the now passed in, so
+			// the pass finds them inside their limits and logs only its mode
+			// line, after the start line.
+			want := "Reconciler ticker started (interval 10m0s)\nreconciler: pass (shadow)\n"
+			if got := logs.String(); got != want {
+				t.Errorf("startReconcilerTicker logged %q, want %q", got, want)
 			}
 			if asked[0] != 10*time.Minute {
 				t.Errorf("the seam was asked for %v, want 10m0s", asked[0])
