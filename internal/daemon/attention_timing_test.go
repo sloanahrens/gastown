@@ -108,6 +108,35 @@ func TestAttentionTimingNamesTheSlowest(t *testing.T) {
 	})
 }
 
+// TestAttentionTimingAuditLine renders the line that reports how long the
+// tick's resolved-FAIL risk audit took: a tick past its budget names the
+// duration, a tick inside it renders nothing (gt-g8yqiq).
+func TestAttentionTimingAuditLine(t *testing.T) {
+	t.Parallel()
+	done, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name   string
+		ctxErr error
+		took   time.Duration
+		want   string
+	}{
+		{"a done context renders the duration", done.Err(), 3 * time.Second, "attention: risk audit took 3s"},
+		{"a deadline renders a sub-second duration", context.DeadlineExceeded, 1500 * time.Millisecond, "attention: risk audit took 1.5s"},
+		{"a live context renders nothing", nil, time.Second, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := attentionAuditLine(tt.ctxErr, tt.took); got != tt.want {
+				t.Errorf("attentionAuditLine(%v, %v) = %q, want %q", tt.ctxErr, tt.took, got, tt.want)
+			}
+		})
+	}
+}
+
 // TestAttentionTimingTickLogsTheSlowest drives one tick on the fixture under a
 // budget context: the red-main, escalation and rejected-twice sources advance
 // its fake clock by 4s, 9s and 2s, and the past-budget row cancels the tick
