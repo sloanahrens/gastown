@@ -38,7 +38,7 @@ func newApprovalFixture(t *testing.T) *approvalFixture {
 	merged := f.git.Commit(t, f.origin, "candidate", "land: merge onto main", map[string]string{"b.txt": "work\n"})
 	store := TownAheadStore(f.town, "gastown")
 	store.Now = l.Now
-	l.Ahead, l.ReuseExpiry = store, time.Hour
+	l.Ahead = store
 	issue, err := l.Beads.Show(f.work.BeadID)
 	must(t, err)
 	in, _, _, err := l.reviewInputFor(issue, f.work, f.base, merged, f.origin, g, true)

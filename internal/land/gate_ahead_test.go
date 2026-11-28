@@ -20,7 +20,7 @@ func approveAheadMerge(t *testing.T, f *landFixture, l *Lander) {
 	t.Helper()
 	store := TownAheadStore(f.town, "gastown")
 	store.Now = l.Now
-	l.Ahead, l.ReuseExpiry = store, time.Hour
+	l.Ahead = store
 	origin := f.git.Open(f.origin)
 	dir, merged, cleanup, err := l.gateAheadMerge(origin, f.work, f.base)
 	must(t, err)

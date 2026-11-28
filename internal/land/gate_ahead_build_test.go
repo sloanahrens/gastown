@@ -18,7 +18,7 @@ func TestGateAheadBuildAllowsAnApprovedMerge(t *testing.T) {
 	f, l, _ := keyFixture(t)
 	store := TownAheadStore(f.town, "gastown")
 	store.Now = l.Now
-	l.Ahead, l.ReuseExpiry = store, time.Hour
+	l.Ahead = store
 	// The candidate is merged once to learn the key its review would carry. The
 	// build's own merge has the same key: it holds the patch-id, not the commit.
 	origin := f.git.Open(f.origin)
@@ -80,7 +80,7 @@ func TestGateAheadBuildFailuresLeaveNoWorktree(t *testing.T) {
 		{"approval refuses", func(t *testing.T, f *landFixture, l *Lander) string {
 			store := TownAheadStore(f.town, "gastown")
 			store.Now = l.Now
-			l.Ahead, l.ReuseExpiry = store, time.Hour
+			l.Ahead = store
 			return f.base
 		}, "no stored review is kept", ""},
 		{"no store", func(t *testing.T, f *landFixture, l *Lander) string {
