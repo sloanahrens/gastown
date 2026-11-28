@@ -22,11 +22,13 @@ func (d *Daemon) newReconcilerTicker() (<-chan time.Time, time.Duration, func())
 
 // startReconcilerTicker returns the reconciler patrol's tick channel and the
 // func that stops it, or two nils when the patrol is off, so a town that does
-// not run the patrol starts no ticker at all (gt-ykyuuc).
+// not run the patrol starts no ticker at all (gt-ykyuuc). When it starts a
+// ticker it logs the start line at the interval the ticker was made with.
 func (d *Daemon) startReconcilerTicker() (<-chan time.Time, func()) {
 	if !d.isPatrolActive("reconciler") {
 		return nil, nil
 	}
-	ticks, _, stop := d.newReconcilerTicker()
+	ticks, interval, stop := d.newReconcilerTicker()
+	d.logger.Printf("Reconciler ticker started (interval %v)", interval)
 	return ticks, stop
 }
