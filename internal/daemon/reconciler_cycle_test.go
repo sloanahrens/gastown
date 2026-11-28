@@ -1,11 +1,14 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,6 +180,116 @@ func TestReconcilerDueDuties(t *testing.T) {
 			t.Parallel()
 			if got := reconcilerDueDuties(tt.obs, tt.townStateRootErr); !slices.Equal(got, tt.want) {
 				t.Errorf("reconcilerDueDuties() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// reconcilerStartDaemon is a daemon whose reconciler runs live, on the gc
+// fakes, with setup applied to its seams first. Its list and dispatch seams
+// record the running flag at each call into seen, as "list:true" or
+// "dispatch:true".
+func reconcilerStartDaemon(t *testing.T, setup func(d *Daemon)) (*Daemon, *gcFakes, *bytes.Buffer, *[]string) {
+	t.Helper()
+	d, logs := gcTestDaemon(t)
+	f := withGCFakes(t, d)
+	live := false
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+		Reconciler: &config.ReconcilerConfig{Enabled: true, Shadow: &live},
+	}}
+	if setup != nil {
+		setup(d)
+	}
+	var seen []string
+	note := func(at string) { seen = append(seen, fmt.Sprintf("%s:%v", at, d.maintenanceGCRunning.Load())) }
+	gcDBs, serverDBs := d.maint.gcDatabases, d.maint.serverDatabases
+	d.maint.gcDatabases = func(dir string) ([]string, error) { note("list"); return gcDBs(dir) }
+	d.maint.serverDatabases = func(sd *Daemon) ([]string, error) { note("list"); return serverDBs(sd) }
+	d.maint.dispatch = func(fn func()) { note("dispatch"); fn() }
+	return d, f, logs, &seen
+}
+
+// TestReconcilerCycleStartsWhenDue covers the start: a due duty dispatches one
+// cycle over the listed databases, with the running flag set in the list call
+// and at the dispatch; an all-ok set starts none and lists nothing.
+func TestReconcilerCycleStartsWhenDue(t *testing.T) {
+	t.Parallel()
+	overdueBackup := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+	allOK := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOK}}
+	started := []string{"list:true", "dispatch:true"}
+	tests := []struct {
+		name     string
+		obs      []reconcile.Observation
+		external bool
+		want     []string
+	}{
+		{"an overdue backup starts one cycle over the local databases", overdueBackup, false, started},
+		{"an overdue backup starts one cycle over the server's databases", overdueBackup, true, started},
+		{"an all-ok set starts none", allOK, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, f, _, seen := reconcilerStartDaemon(t, nil)
+			f.sizes = map[string]gcMeasure{"hq": {mib, mib}, "gastown": {mib, mib}}
+			f.serverDBs = []string{"gastown", "hq"}
+			d.maint.gcExternal = func(*Daemon) (bool, string) { return tt.external, "stub" }
+
+			if got := d.reconcilerStartCycle(gcTestNow, tt.obs); got != (tt.want != nil) {
+				t.Errorf("reconcilerStartCycle() = %v, want %v", got, tt.want != nil)
+			}
+			if !slices.Equal(*seen, tt.want) {
+				t.Errorf("list and dispatch calls = %q, want %q", *seen, tt.want)
+			}
+			if tt.want != nil {
+				if got := slices.Sorted(slices.Values(f.backupCalls)); !slices.Equal(got, []string{"gastown", "hq"}) {
+					t.Errorf("cycle backed up %q, want the listed databases", got)
+				}
+			}
+		})
+	}
+}
+
+// TestReconcilerCycleReadFails covers the refusals: a failed or empty database
+// list returns false, logs the error, dispatches nothing and leaves the running
+// flag clear, so the next pass can start.
+func TestReconcilerCycleReadFails(t *testing.T) {
+	t.Parallel()
+	listErr := errors.New("the lister failed")
+	overdueBackup := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+	tests := []struct {
+		name     string
+		external bool
+		fail     func(d *Daemon)
+		wantLog  string
+	}{
+		{"a failed local list starts nothing", false, func(d *Daemon) {
+			d.maint.gcDatabases = func(string) ([]string, error) { return nil, listErr }
+		}, "the lister failed"},
+		{"an empty local list starts nothing", false, func(d *Daemon) {
+			d.maint.gcDatabases = func(string) ([]string, error) { return nil, nil }
+		}, "found no databases"},
+		{"a failed server list starts nothing", true, func(d *Daemon) {
+			d.maint.serverDatabases = func(*Daemon) ([]string, error) { return nil, listErr }
+		}, "the lister failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, logs, seen := reconcilerStartDaemon(t, tt.fail)
+			d.maint.gcExternal = func(*Daemon) (bool, string) { return tt.external, "stub" }
+
+			if d.reconcilerStartCycle(gcTestNow, overdueBackup) {
+				t.Fatalf("reconcilerStartCycle() = true, want false on a failed list")
+			}
+			if want := []string{"list:true"}; !slices.Equal(*seen, want) {
+				t.Errorf("list and dispatch calls = %q, want %q (no dispatch)", *seen, want)
+			}
+			if d.maintenanceGCRunning.Load() {
+				t.Errorf("running flag left set after a failed list")
+			}
+			if !strings.Contains(logs.String(), tt.wantLog) {
+				t.Errorf("log = %q, want it to name %q", logs.String(), tt.wantLog)
 			}
 		})
 	}
