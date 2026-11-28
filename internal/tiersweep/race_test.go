@@ -435,6 +435,9 @@ func TestRaceTierRunsNestedModulesInTheirDirectory(t *testing.T) {
 			[]string{"a/a_test.go", "tracker/store/x_test.go"}, []string{". ./internal/cmd", ". ./a", "tracker ./store"}},
 		{"a module with no test file adds no command", []string{"empty/go.mod", "tracker/go.mod"},
 			[]string{"a/a_test.go"}, []string{". ./internal/cmd", ". ./a"}},
+		{"a deeper module's test runs only in its own directory", []string{"tracker/go.mod", "tracker/sub/go.mod"},
+			[]string{"a/a_test.go", "tracker/store/x_test.go", "tracker/sub/x/y_test.go"},
+			[]string{". ./internal/cmd", ". ./a", "tracker ./store", "tracker/sub ./x"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -454,9 +457,12 @@ func TestRaceTierRunsNestedModulesInTheirDirectory(t *testing.T) {
 
 // TestRaceModulePackages covers one nested module's test directories: relative
 // to the module (./store for tracker/store), with the module root as ./ and
-// testdata, vendor, non-test and other modules' files left out.
+// testdata, vendor, other modules' files and a nested module's left out.
 func TestRaceModulePackages(t *testing.T) {
 	t.Parallel()
+	// A go.mod in tracker and tracker/sub; a test file in tracker, tracker/sub, tracker/sub/x and tracker/subway.
+	nested := []string{"tracker/go.mod", "tracker/sub/go.mod", "tracker/x_test.go",
+		"tracker/sub/y_test.go", "tracker/sub/x/z_test.go", "tracker/subway/w_test.go"}
 	cases := []struct {
 		name   string
 		files  []string
@@ -467,6 +473,8 @@ func TestRaceModulePackages(t *testing.T) {
 		{"another module's file is left out", []string{"tracker/go.mod", "tracker/x_test.go", "plugins/p_test.go"}, "tracker", []string{"./"}},
 		{"testdata and vendor are left out", []string{"tracker/go.mod", "tracker/x_test.go", "tracker/testdata/t_test.go", "tracker/vendor/v/v_test.go"}, "tracker", []string{"./"}},
 		{"a non-test file is left out", []string{"tracker/go.mod", "tracker/x.go"}, "tracker", nil},
+		{"a deeper module's directories are left out", nested, "tracker", []string{"./", "./subway"}},
+		{"a deeper module lists its own directories", nested, "tracker/sub", []string{"./", "./x"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

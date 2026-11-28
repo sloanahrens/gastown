@@ -61,13 +61,14 @@ func racePackageList(s *Sweep) ([]string, []moduleRun, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("list test files: %w", err)
 	}
-	pkgs := RacePackages(slices.Concat(files, goMods))
+	all := slices.Concat(files, goMods)
+	pkgs := RacePackages(all)
 	if len(raceExcluded) > 0 {
 		pkgs = slices.DeleteFunc(pkgs, func(pkg string) bool { return slices.Contains(raceExcluded, pkg) })
 	}
 	var mods []moduleRun
 	for _, m := range NestedModules(goMods) {
-		if p := RaceModulePackages(files, m); len(p) > 0 {
+		if p := RaceModulePackages(all, m); len(p) > 0 {
 			mods = append(mods, moduleRun{dir: m, pkgs: p})
 		}
 	}
@@ -76,13 +77,17 @@ func racePackageList(s *Sweep) ([]string, []moduleRun, error) {
 
 // RaceModulePackages returns the directories of one nested module's test
 // packages relative to that module (./store for tracker/store), leaving out
-// files under testdata/ or vendor/ and every file outside the module. The
-// result is sorted bytewise and holds each directory once.
+// files under testdata/ or vendor/, every file outside the module, and every
+// file inside a module nested below module, which that module's own run
+// covers. files must hold the go.mod entries, as racePackageList passes them,
+// so the deeper modules can be found. The result is sorted bytewise and holds
+// each directory once.
 func RaceModulePackages(files []string, module string) []string {
+	deeper := slices.DeleteFunc(NestedModules(files), func(m string) bool { return !strings.HasPrefix(m, module+"/") })
 	var dirs []string
 	for _, f := range files {
 		if dir := path.Dir(f); strings.HasSuffix(f, "_test.go") && !inTestdataOrVendor(f) &&
-			(dir == module || strings.HasPrefix(dir, module+"/")) {
+			(dir == module || strings.HasPrefix(dir, module+"/")) && !InsideModule(dir, deeper) {
 			dirs = append(dirs, "./"+strings.TrimPrefix(strings.TrimPrefix(dir, module), "/"))
 		}
 	}
