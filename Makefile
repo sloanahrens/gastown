@@ -519,6 +519,13 @@ gate: GATE_START := $(shell date +%s)
 # GOFLAGS keeps the caller's value and adds -gcflags=all=-dwarf=false. Delete
 # this line to revert.
 gate gate-lint gate-test: export GOFLAGS := $(strip $(GOFLAGS) -gcflags=all=-dwarf=false)
+# A landing candidate is a merge whose first parent is the commit it was built
+# on, so a car gated ahead must be compared with that commit, not origin/main,
+# which the front's candidate has not reached yet (gt-f82j9k). CI sets
+# GITHUB_REF_NAME and only land/** runs the gate workflow.
+ifneq ($(filter land/%,$(GITHUB_REF_NAME)),)
+gate gate-lint gate-test: PRESUBMIT_BASE := HEAD^1
+endif
 gate: gate-lint gate-test
 
 # The gate's two stages, which the landing worker runs one at a time, each
