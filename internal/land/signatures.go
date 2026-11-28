@@ -9,6 +9,13 @@ import "strings"
 // testdata/start-failure.log (an unreachable image) does not (gt-fn9e6.30).
 const runMainMarker = "⭐ Run Main"
 
+// actionFetchFailureMarker is the line the runner prints when it cannot fetch
+// an action's repository before a step starts. Captured from a real run whose
+// checkout fetch answered HTTP 502, where the container was created and no step
+// ran: testdata/action-fetch-failure.log is the capture that separates this
+// from a container start failure (gt-t8m6ro).
+const actionFetchFailureMarker = "[runner]: could not fetch remote"
+
 // gateFacts is what an infrastructure signature may read about a red gate: the
 // run's terminal status, and the gate job's log when the whole of it is in hand.
 // A signature reads the runner's own lifecycle lines and never test output: a
@@ -47,6 +54,13 @@ var infraSignatures = []infraSignature{
 		name: "the run ended without judging the work",
 		match: func(f gateFacts) bool {
 			return f.RunStatus == candidateRunCancelled || f.RunStatus == candidateRunSkipped
+		},
+	},
+	{
+		name: "the runner could not fetch an action before the first step",
+		match: func(f gateFacts) bool {
+			return f.RunStatus == candidateRunFailure && f.LogWhole && !logNamesStep(f.Log) &&
+				strings.Contains(f.Log, actionFetchFailureMarker)
 		},
 	},
 	{
