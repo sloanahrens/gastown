@@ -6,6 +6,7 @@ import (
 )
 
 func TestSpecLandingGate(t *testing.T) {
+	t.Parallel()
 	held := "3 ready-to-land beads"
 	ok := func(string) (string, error) { return held, nil }
 	fail := func(string) (string, error) { return "", errors.New("bd list: refused\nmore") }
@@ -24,6 +25,7 @@ func TestSpecLandingGate(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			asked := 0
 			gate := newSpecLandingGate(nil)
 			if tc.hook != nil {
