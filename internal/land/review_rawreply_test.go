@@ -3,6 +3,7 @@ package land
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ var (
 
 // rawReplyError reviews with om exiting 2, reading its raw replies from rawDir;
 // during stands in for om saving the files while the review runs.
-func rawReplyError(t *testing.T, rawDir string, during func()) string {
+func rawReplyError(t *testing.T, rawDir string, during func()) error {
 	t.Helper()
 	r := OMReviewer{
 		OutDir: t.TempDir(),
@@ -42,7 +43,7 @@ func rawReplyError(t *testing.T, rawDir string, during func()) string {
 	if !errors.Is(err, ErrOMExecution) {
 		t.Fatalf("error = %v, want it to wrap ErrOMExecution", err)
 	}
-	return err.Error()
+	return err
 }
 
 // writeRaw writes a raw reply as om would, stamped mod so the run's clock decides it.
@@ -65,7 +66,7 @@ func TestOMRawReplyAppendedToExecutionError(t *testing.T) {
 	dir := t.TempDir()
 	got := rawReplyError(t, dir, func() {
 		writeRaw(t, dir, "raw-stdout.txt", "I cannot review this diff", rawReplyNow)
-	})
+	}).Error()
 	if want := rawReplyStub + ": raw reply: I cannot review this diff"; got != want {
 		t.Fatalf("error = %q, want %q", got, want)
 	}
@@ -152,7 +153,7 @@ func TestOMRawReplyBounded(t *testing.T) {
 				if tc.during != nil {
 					tc.during(t, dir)
 				}
-			})
+			}).Error()
 			if want := rawReplyStub + tc.want; got != want {
 				t.Errorf("error (%d bytes) = %q, want %q", len(got), elideMiddle(got, 200), elideMiddle(want, 200))
 			}
@@ -164,8 +165,39 @@ func TestOMRawReplyBounded(t *testing.T) {
 // it had before a raw reply was attached (gt-uhrhop).
 func TestOMRawReplyMissingFile(t *testing.T) {
 	t.Parallel()
-	if got := rawReplyError(t, t.TempDir(), nil); got != rawReplyStub {
+	if got := rawReplyError(t, t.TempDir(), nil).Error(); got != rawReplyStub {
 		t.Fatalf("error = %q, want unchanged %q", got, rawReplyStub)
+	}
+}
+
+// TestOMRawReplyReadFromTheError: OMRawReply returns the saved reply whole and
+// scrubbed through a wrapper, the error text unchanged, and "" for none (gt-jrprii).
+func TestOMRawReplyReadFromTheError(t *testing.T) {
+	t.Parallel()
+	// Over the 200-rune bound a recorded reason keeps, so a cut reply could not read back whole.
+	prose := strings.Repeat("the reviewer explained the diff at length. ", 20)
+	dir := t.TempDir()
+	err := rawReplyError(t, dir, func() {
+		writeRaw(t, dir, "raw-stdout.txt", prose+"auth sk-fake0000000000000000000000000000 failed", rawReplyNow)
+	})
+	want := ": raw reply: " + prose + "auth <redacted> failed"
+	wrapped := fmt.Errorf("landing this branch: %w", err)
+	if got := OMRawReply(wrapped); got != want {
+		t.Fatalf("OMRawReply = %q, want %q", got, want)
+	}
+	if got := err.Error(); got != rawReplyStub+want {
+		t.Fatalf("error text = %q, want unchanged %q", got, rawReplyStub+want)
+	}
+	if !errors.Is(wrapped, ErrOMExecution) {
+		t.Fatalf("error = %v, want it to still match ErrOMExecution", wrapped)
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{{"nil", nil}, {"unrelated", errors.New("boom")}, {"no saved reply", rawReplyError(t, t.TempDir(), nil)}} {
+		if got := OMRawReply(tc.err); got != "" {
+			t.Errorf("%s: OMRawReply = %q, want empty", tc.name, got)
+		}
 	}
 }
 
