@@ -29,7 +29,6 @@ func reuseAskSetup(t *testing.T, f *landFixture, l *Lander, wt Repo) (*AheadStor
 	store := TownAheadStore(f.town, "gastown")
 	store.Now = l.Now
 	l.Ahead = store
-	l.ReuseExpiry = time.Hour
 	key, _, err := l.reviewKey(context.Background(), wt, wt, f.work, ReviewInput{}, f.base, f.work.Head)
 	if err != nil {
 		t.Fatalf("reviewKey error = %v; want nil", err)
@@ -355,7 +354,6 @@ func reuseLandSetup(t *testing.T) (*landFixture, *Lander, *AheadStore, ReviewKey
 	store := TownAheadStore(f.town, "gastown")
 	store.Now = l.Now
 	l.Ahead = store
-	l.ReuseExpiry = time.Hour
 	return f, l, store, reuseLandKey(t, f, l, wt)
 }
 
