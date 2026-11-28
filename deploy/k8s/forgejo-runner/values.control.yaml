@@ -20,9 +20,13 @@ runnerStorage: 1Gi
 runnerResources:
   cpu: "1"
   memory: 1Gi
+# The engine's limit is 12 CPUs and cpuQuota holds a job at 8: the operator raised
+# the limit from 8 on 2026-11-27 because the engine was throttled while the node had
+# idle CPU, and 8 keeps a job's memory use as it was (gt-k5427r).
 dindResources:
-  cpu: "8"
+  cpu: "12"
   memory: 12Gi
 dindRequests:
   cpu: "4"
   memory: 8Gi
+cpuQuota: "8"

@@ -1034,7 +1034,7 @@ func TestTownClusterDriftExits2ForEachInputItCannotRead(t *testing.T) {
 }
 
 // The gate runner's live objects a cluster in step holds: the control render with
-// the fields the API server fills in, the dind cpu limit 8 of
+// the fields the API server fills in, the dind cpu limit 12 of
 // values.control.yaml, and config.yml at the capacity 2 the control values name.
 // They are not derived from the render at test time, so a change to a template
 // constant or the values makes the compare report the difference instead of the
@@ -1155,8 +1155,8 @@ func driftRecordedAnswer(t *testing.T, answer update.RunFunc, recorded map[strin
 }
 
 // driftControlRunner is the control cluster's values, held to the dind CPU the case
-// names on both the limit and the request, so a test renders a runner that differs
-// from the record.
+// names on the limit, the request and the quota, so a test renders a runner that
+// differs from the record.
 func driftControlRunner(t *testing.T, dindCPU string) forgejorunner.Values {
 	t.Helper()
 	v, err := forgejorunner.ControlValues()
@@ -1166,6 +1166,7 @@ func driftControlRunner(t *testing.T, dindCPU string) forgejorunner.Values {
 	if dindCPU != "" {
 		v.DindResources.CPU = dindCPU
 		v.DindRequests.CPU = dindCPU
+		v.CPUQuota = dindCPU
 	}
 	return v
 }
@@ -1201,9 +1202,9 @@ func TestTownClusterDriftHoldsARunnerInStep(t *testing.T) {
 }
 
 // TestTownClusterDriftReportsTheGateRunnersDindShareAndItsQuota holds the recorded
-// cluster's dind request of 4 and limit of 8 to a render of 6 for both, which is one
+// cluster's dind request of 4 and limit of 12 to a render of 6 for both, which is one
 // line for the cpu request and one for the limit, and the changed line of
-// config.yml, whose quota is that same limit, as a '-' and a '+' line.
+// config.yml, whose quota the render holds at 6, as a '-' and a '+' line.
 func TestTownClusterDriftReportsTheGateRunnersDindShareAndItsQuota(t *testing.T) {
 	t.Parallel()
 	recorded := driftRunnerRecorded(t)
@@ -1222,7 +1223,7 @@ func TestTownClusterDriftReportsTheGateRunnersDindShareAndItsQuota(t *testing.T)
 		t.Fatalf("exit = %d, want 1 (err: %v); printed:\n%s", got, err, out.String())
 	}
 	wantLines := []string{
-		deploymentLine + driftWantDifference(t, "spec.template.spec.initContainers[name=dind].resources.limits.cpu", "6", "8"),
+		deploymentLine + driftWantDifference(t, "spec.template.spec.initContainers[name=dind].resources.limits.cpu", "6", "12"),
 		deploymentLine + driftWantDifference(t, "spec.template.spec.initContainers[name=dind].resources.requests.cpu", "6", "4"),
 		configLine + "data.config.yml:",
 		configLine + "-     CI_CPU_QUOTA: '8'",
