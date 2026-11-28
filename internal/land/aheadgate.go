@@ -7,10 +7,19 @@ import (
 
 // AheadGate is one candidate the landing worker gated ahead of its turn: the
 // bead, head and base it was built on, the merged commit, and the gate's
-// verdict. It is held in memory only (gt-6ivh2m).
+// verdict. It is held in memory only (gt-6ivh2m). Worktree is the build's
+// worktree; it is a pointer so AheadGate stays comparable.
 type AheadGate struct {
 	Bead, Head, Base, Merged string
 	Result                   CandidateResult
+	Worktree                 *AheadWorktree
+}
+
+// AheadWorktree is the worktree a car gated ahead was built in. Remove deletes
+// that worktree and the build's identity directory, the cleanup the build made
+// (gt-sbk8z3).
+type AheadWorktree struct {
+	Remove func()
 }
 
 // AheadSlot holds at most one car gated ahead of its turn. The zero value is

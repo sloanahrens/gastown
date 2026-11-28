@@ -159,20 +159,24 @@ func (l *Lander) takeGateAhead(ctx context.Context, g Repo, issue *beads.Issue, 
 		return nil, nil, nil
 	}
 	if gate.Result.Err != nil {
-		l.gateAheadRemoval(g, "")()
+		gate.Worktree.Remove()
 		l.Candidate.Discard(context.WithoutCancel(ctx), w, gate.Result)
 		l.logf("%s: gate-ahead: discarded", w.BeadID)
 		return nil, nil, nil
 	}
-	// The build's identity directory is not carried by AheadGate, so it is not
-	// removed here; this landing takes a fresh land-* directory for its logs.
 	parent, err := os.MkdirTemp(l.WorkRoot, landDirPrefix+"*")
 	if err != nil {
-		l.gateAheadRemoval(g, "")()
+		gate.Worktree.Remove()
 		return nil, nil, &InfraError{Stage: "worktree", Err: err}
 	}
 	dir := l.landWorktreePath(gateAheadMergeSlot)
-	cleanup := l.gateAheadRemoval(g, parent)
+	// The build's identity directory goes with its worktree, and this landing's
+	// own directory goes at the landing's end, so the adopted car leaves no run
+	// directory behind.
+	cleanup := func() {
+		gate.Worktree.Remove()
+		_ = os.RemoveAll(parent)
+	}
 	wt := l.openLanding(dir, env)
 	patchID, err := wt.PatchID(base, gate.Merged)
 	if err != nil {
@@ -183,21 +187,4 @@ func (l *Lander) takeGateAhead(ctx context.Context, g Repo, issue *beads.Issue, 
 	stored := gate.Result
 	return &car{w: w, issue: issue, g: g, wt: wt, base: base, merged: gate.Merged, patchID: patchID, dir: dir,
 		landingID: filepath.Base(parent), stored: &stored}, cleanup, nil
-}
-
-// gateAheadRemoval is the cleanup of the slot 1 worktree a car gated ahead was
-// built in, and of parent, the landing's identity directory, when set. It takes
-// gitMu for the git work, as addWorktree's cleanup does.
-func (l *Lander) gateAheadRemoval(g Repo, parent string) func() {
-	dir := l.landWorktreePath(gateAheadMergeSlot)
-	return func() {
-		l.gitMu.Lock()
-		defer l.gitMu.Unlock()
-		_ = g.WorktreeRemove(dir, true)
-		_ = os.RemoveAll(dir)
-		_ = g.WorktreePrune()
-		if parent != "" {
-			_ = os.RemoveAll(parent)
-		}
-	}
 }
