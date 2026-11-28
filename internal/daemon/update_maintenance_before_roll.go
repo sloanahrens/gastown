@@ -71,7 +71,9 @@ func (r *rollMaintenance) Start(context.Context) error {
 
 func (r *rollMaintenance) Running() bool { return r.d.maintenanceGCRunning.Load() }
 
-// Wait waits one poll step; the bound ends the loop, and a canceled context ends it within one step.
+// Wait waits one poll step. The loop that calls it checks the context and the
+// bound before every step, so a canceled context ends the step at its next
+// check; the wait itself only sleeps.
 func (r *rollMaintenance) Wait(context.Context) { r.d.clk().Sleep(rollMaintenancePoll) }
 
 func (r *rollMaintenance) Now() time.Time { return r.d.clk().Now() }
