@@ -141,6 +141,59 @@ func TestDrainRecordQueue(t *testing.T) {
 	}
 }
 
+// TestDrainRecordQueueNotesPresentByText: the drain tells a queued notes
+// record from one its bead already carries by the record's own text, so a
+// second, different refusal of one kind on one head is still written; an entry
+// under the old head-and-kind key keeps the head-and-kind rule (gt-qvzun2).
+func TestDrainRecordQueueNotesPresentByText(t *testing.T) {
+	t.Parallel()
+	first := land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Kind: "gate", Reason: "first refusal", Branch: branch, Target: "main", MR: "gt-abc", Head: noteHead})
+	second := land.FormatRejectionNote(land.RejectionNote{Attempt: 2, Kind: "gate", Reason: "second refusal", Branch: branch, Target: "main", MR: "gt-abc", Head: noteHead})
+	elsewhere := land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Kind: "gate", Reason: "a refusal elsewhere", Branch: branch, Target: "main", MR: "gt-abc", Head: tipHead})
+	newKey := land.PendingRecord{Bead: "gt-abc", Kind: land.RecordKindNotes, Key: noteHead + " gate 0123456789abcdef", Text: second}
+	oldKey := land.PendingRecord{Bead: "gt-abc", Kind: land.RecordKindNotes, Key: noteHead + " gate", Text: second}
+	cases := []struct {
+		name  string
+		rec   land.PendingRecord
+		notes string
+		want  int // copies of rec.Text the notes carry after the pass
+	}{
+		{"new key, only another refusal of the same head and kind present", newKey, first, 1},
+		{"new key, its text present", newKey, first + "\n" + second, 1},
+		{"old key, a block of that head and kind present", oldKey, first, 0},
+		{"old key, no block of that head and kind", oldKey, elsewhere, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.bd.Seed(beads.Issue{ID: "gt-abc", Title: "work", Status: "hooked", Type: "task", Assignee: "gastown/polecats/opal", Notes: tc.notes})
+			var logs []string
+			h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+			q := &land.RecordQueue{Path: filepath.Join(queueDir(t), "records.jsonl")}
+			if err := q.Enqueue(tc.rec); err != nil {
+				t.Fatal(err)
+			}
+			h.w.Records = q
+			h.w.Pass(context.Background())
+			recs, err := q.Pending()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(recs) != 0 {
+				t.Fatalf("queue holds %d record(s); want the drained record removed: %v", len(recs), logs)
+			}
+			issue, err := h.bd.Show("gt-abc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Count(issue.Notes, tc.rec.Text); got != tc.want {
+				t.Errorf("the notes carry the queued text %d time(s); want %d: %q", got, tc.want, issue.Notes)
+			}
+		})
+	}
+}
+
 // TestDrainRecordQueueFaults: an unreadable queue is logged and the pass goes
 // on; a refused removal leaves the record queued, its note already on the bead
 // (gt-qa5ge8).
