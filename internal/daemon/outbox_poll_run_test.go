@@ -45,6 +45,7 @@ func startOutboxPollRun(t *testing.T) *outboxPollRun {
 	// touches the tmux socket directory, and the probes reach the network.
 	d.disabledPatrols = map[string]bool{
 		"landing_infra":    true,
+		"reconciler":       true,
 		"resource_sampler": true,
 		"spec_dispatch":    true,
 	}
