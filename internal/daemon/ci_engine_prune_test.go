@@ -1599,15 +1599,42 @@ func TestCIEngineBuildCachePruneArgvUsesADuration(t *testing.T) {
 // TestCIEngineBuildCachePruneKeepsStorage: the build cache prune keeps at most the
 // configured size: its argv holds the age filter, then the keep flag the engine's
 // gt-85weve record names (--reserved-space), then the size; a keep setting the
-// patrol cannot read prunes nothing.
+// patrol cannot read prunes nothing. The size spelling is pinned for the default
+// 10GB, which is not a whole MiB, so it goes through the byte branch rather than
+// being rounded up to a megabyte count docker would read as MiB.
 func TestCIEngineBuildCachePruneKeepsStorage(t *testing.T) {
 	t.Parallel()
 	t.Run("argv holds the keep flag and size after the age filter", func(t *testing.T) {
 		t.Parallel()
-		got := ciEngineBuildCachePruneArgv(6*time.Hour, 10<<30)
-		want := []string{"docker", "builder", "prune", "-af", "--filter", "until=6h", "--reserved-space", "10240MB"}
-		if !slices.Equal(got, want) {
-			t.Fatalf("build cache prune argv = %q, want %q", got, want)
+		for _, tc := range []struct {
+			name      string
+			keepBytes int64
+			wantSize  string
+		}{
+			{
+				name:      "whole megabytes spell in MB",
+				keepBytes: 10 << 30,
+				wantSize:  "10240MB",
+			},
+			{
+				name:      "3 GiB is a whole number of MiB",
+				keepBytes: 3 << 30,
+				wantSize:  "3072MB",
+			},
+			{
+				name:      "the default 10GB is not a whole MiB and spells in bytes",
+				keepBytes: 10000000000,
+				wantSize:  "10000000000B",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				got := ciEngineBuildCachePruneArgv(6*time.Hour, tc.keepBytes)
+				want := []string{"docker", "builder", "prune", "-af", "--filter", "until=6h", "--reserved-space", tc.wantSize}
+				if !slices.Equal(got, want) {
+					t.Fatalf("build cache prune argv = %q, want %q", got, want)
+				}
+			})
 		}
 	})
 	t.Run("a refused keep setting prunes nothing", func(t *testing.T) {
