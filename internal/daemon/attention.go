@@ -536,7 +536,9 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 	// (gt-0h4i0).
 	auditShare := budget / attentionAuditShareDivisor
 	auditCtx, auditCancel := context.WithTimeout(ctx, auditShare)
+	auditStarted := d.clk().Now()
 	wrote, err := src.auditResolvedRiskFails(auditCtx)
+	auditTook := d.clk().Since(auditStarted)
 	auditOut := auditCtx.Err()
 	auditCancel()
 	for _, w := range wrote {
@@ -552,6 +554,13 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 		d.logger.Printf("attention: auditing resolved risk-path FAILs: %v", err)
 	}
 	state := d.attentionTick(ctx, src, prev, acks, now)
+	// A tick whose context is done by the time its collectors return reports
+	// how much of its budget the audit before them spent, so an overrun names
+	// that cost and not only the collectors' (gt-254it3). The line is logged
+	// whether the audit wrote its lines or failed.
+	if line := attentionAuditLine(ctx.Err(), auditTook); line != "" {
+		d.logger.Printf("%s", line)
+	}
 	d.lastAttention = &attentionCache{state: state, reworkNotes: src.reworkNotes, diskWarnBeats: src.diskWarnBeats, forgejoProbeFails: src.forgejoProbeFails, repeatedAt: src.repeatedAt, backlogSamples: src.backlogSamples, riskSkipped: src.riskSkipped, auditNext: src.auditNext, escalationLogs: src.escalationLogs}
 	if len(src.tips.Rigs) == 0 {
 		return
