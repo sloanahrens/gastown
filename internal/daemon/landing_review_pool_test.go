@@ -240,6 +240,9 @@ func TestReviewPoolWiringOffLeavesTheWorker(t *testing.T) {
 			if worker.Stored != nil {
 				t.Fatalf("pool off for the rig gave the Worker Stored %+v; want nil so no stored verdict is swept", worker.Stored)
 			}
+			if worker.PruneStored != nil {
+				t.Fatalf("pool off for the rig gave the Worker a PruneStored; want nil so no store is pruned")
+			}
 		})
 	}
 }
@@ -420,9 +423,9 @@ func TestReviewPoolWiringOnSetsTheWorker(t *testing.T) {
 			if got, want := landingLog.String(), "probe: 1\n"; got != want {
 				t.Fatalf("Pool.Logf wrote %q to the landing log; want %q", got, want)
 			}
-			// Only the two pool fields may move: with them and the injected
-			// log cleared, the Worker must be the one the daemon built.
-			worker.Stored, worker.Pool, worker.Logf = nil, nil, nil
+			// Only the pool fields may move: with them and the injected log
+			// cleared, the Worker must be the one the daemon built.
+			worker.Stored, worker.PruneStored, worker.Pool, worker.Logf = nil, nil, nil, nil
 			if want := reviewPoolTestWorker(); !reflect.DeepEqual(worker, want) {
 				t.Fatalf("wiring changed more than the pool fields:\ngot  %+v\nwant %+v", worker, want)
 			}
@@ -430,6 +433,39 @@ func TestReviewPoolWiringOnSetsTheWorker(t *testing.T) {
 				t.Fatalf("wiring logged %q; want nothing", got)
 			}
 		})
+	}
+}
+
+// TestReviewPoolWiringPrune pins that a listed rig's Worker gets the rig
+// store's Prune as PruneStored, so it drops a record the store holds for a bead
+// that is not awaiting landing (gt-vlecqo).
+func TestReviewPoolWiringPrune(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{logger: discardLogger}
+	lander := reviewPoolTestLander()
+	lander.TownRoot = t.TempDir()
+	worker := reviewPoolTestWorker()
+	env, _ := reviewPoolTestOMConfig(t, func() (string, error) { return "/sentinel/home", nil })
+	cfg := &config.LandingWorkerConfig{ReviewPool: &config.ReviewPoolConfig{Rigs: []string{"gastown"}}}
+	if err := d.wireReviewPool("gastown", cfg, lander, worker, "/sentinel/reviews", env); err != nil {
+		t.Fatalf("wireReviewPool: %v", err)
+	}
+	if worker.PruneStored == nil {
+		t.Fatal("the pool is on for the rig but the Worker got no PruneStored")
+	}
+
+	store := land.TownAheadStore(lander.TownRoot, "gastown")
+	rec := land.AheadRecord{Bead: "gt-drop", Head: strings.Repeat("a", 40), Outcome: "verdict",
+		Verdict: land.Verdict{Verdict: land.VerdictApprove}}
+	if err := store.Put(rec); err != nil {
+		t.Fatalf("seed gt-drop's record: %v", err)
+	}
+	removed, err := worker.PruneStored(map[string]bool{})
+	if err != nil || removed != 1 {
+		t.Fatalf("PruneStored = (%d, %v); want the record of the unkept bead", removed, err)
+	}
+	if _, ok, err := store.Get("gt-drop"); err != nil || ok {
+		t.Fatalf("gt-drop Get = (ok %v, err %v); want it pruned", ok, err)
 	}
 }
 
