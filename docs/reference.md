@@ -256,6 +256,22 @@ stored. Ahead reviews count as landing passes: a landing hold, a runner roll's
 landing wait and the shutdown drain start no new review, and wait for the reviews
 already running, which end within om's timeout.
 
+**Gate ahead (`patrols.landing_worker.gate_ahead`).** Gate ahead builds and gates
+a second landing candidate while the front candidate is still gating, for the
+rigs the block lists (gt-9xy0jh, gt-cy4tbe).
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `patrols.landing_worker.gate_ahead.rigs` | none | The rigs that gate ahead. A rig not listed keeps the serial path, so the default leaves gate ahead off everywhere. |
+| `patrols.landing_worker.gate_ahead.min_ready` | `2` | How many ready candidates the board must hold, counting the front one, before a second is gated ahead; a value below `2` reads as `2`. |
+
+While the front candidate gates, the next bead in landing order is built on the
+front's merge and gated too. The single lane still makes every write, and a car
+whose base is no longer the target is discarded. The keys are read when the
+daemon starts, so a change needs a daemon restart. Switching it on also needs
+the gate runner's capacity at 2, so both gate jobs run at once; switching it off
+puts the capacity back to 1.
+
 See [Integration Branches](concepts/integration-branches.md) for integration branch details.
 
 **Container opt-in and the container-gate slot (`gt done`'s gate).** Container-backed
