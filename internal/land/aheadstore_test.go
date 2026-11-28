@@ -991,3 +991,119 @@ func TestAheadStoreDeleteRemovesUnderTheStoreLock(t *testing.T) {
 	}
 	assertNoRecord(t, town, "gt-abc")
 }
+
+// TestAheadStorePrune: Prune deletes and counts the records of beads keep does
+// not name and keeps the rest, treats a missing directory as nothing to do,
+// leaves what is not a record, joins a failed delete with the ones that worked,
+// and returns a store path it cannot reach.
+func TestAheadStorePrune(t *testing.T) {
+	t.Parallel()
+
+	t.Run("deletes unkept records and keeps the rest", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		for _, bead := range []string{"gt-aaa", "gt-bbb", "gt-ccc"} {
+			seedAheadRecord(t, town, aheadTestRecord(bead, aheadTestHead))
+		}
+		store := TownAheadStore(town, "gastown")
+		removed, err := store.Prune(map[string]bool{"gt-bbb": true})
+		if err != nil || removed != 2 {
+			t.Fatalf("Prune = (%d, %v), want (2, nil)", removed, err)
+		}
+		if _, ok, err := store.Get("gt-bbb"); err != nil || !ok {
+			t.Errorf("kept bead Get = (ok %v, err %v), want its record", ok, err)
+		}
+		assertNoRecord(t, town, "gt-aaa")
+		assertNoRecord(t, town, "gt-ccc")
+	})
+
+	t.Run("a missing directory is no error", func(t *testing.T) {
+		t.Parallel()
+		if removed, err := TownAheadStore(t.TempDir(), "gastown").Prune(nil); err != nil || removed != 0 {
+			t.Errorf("Prune = (%d, %v), want (0, nil)", removed, err)
+		}
+	})
+
+	t.Run("leaves what is not a record", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		dir := filepath.Dir(aheadTestPath(town, "gastown", "gt-abc"))
+		seedAheadRecord(t, town, aheadTestRecord("gt-abc", aheadTestHead))
+		left := []string{
+			filepath.Join(dir, "notes.txt"),    // another name
+			filepath.Join(dir, "gt-dir.json"),  // a directory
+			filepath.Join(dir, "gt-link.json"), // a symlink
+		}
+		if err := os.WriteFile(left[0], []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(left[1], 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(left[0], left[2]); err != nil {
+			t.Fatal(err)
+		}
+		removed, err := TownAheadStore(town, "gastown").Prune(nil)
+		if err != nil || removed != 1 {
+			t.Fatalf("Prune = (%d, %v), want (1, nil): only gt-abc.json is a record", removed, err)
+		}
+		for _, path := range left {
+			if _, err := os.Lstat(path); err != nil {
+				t.Errorf("Prune did not leave %s: %v", path, err)
+			}
+		}
+		assertNoRecord(t, town, "gt-abc")
+	})
+
+	t.Run("a failed delete is joined and the rest still go", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		for _, bead := range []string{"gt-aaa", "gt-bbb", "gt-ccc"} {
+			seedAheadRecord(t, town, aheadTestRecord(bead, aheadTestHead))
+		}
+		removeErr := errors.New("read-only filesystem")
+		store := TownAheadStore(town, "gastown")
+		store.removeFile = func(path string) error {
+			if filepath.Base(path) == "gt-bbb.json" {
+				return removeErr
+			}
+			return os.Remove(path)
+		}
+		removed, err := store.Prune(nil)
+		if !errors.Is(err, removeErr) || removed != 2 {
+			t.Fatalf("Prune = (%d, %v), want (2, the failed delete's error)", removed, err)
+		}
+		if _, err := os.Lstat(aheadTestPath(town, "gastown", "gt-bbb")); err != nil {
+			t.Errorf("the record whose delete failed is gone: %v", err)
+		}
+		assertNoRecord(t, town, "gt-aaa")
+		assertNoRecord(t, town, "gt-ccc")
+	})
+
+	t.Run("an unreadable directory is an error", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		// A regular file where the rig's directory must be: reading it is
+		// "not a directory", not the "nothing to prune" answer.
+		rigDir := filepath.Dir(aheadTestPath(town, "gastown", "gt-abc"))
+		if err := os.MkdirAll(filepath.Dir(rigDir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(rigDir, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := TownAheadStore(town, "gastown").Prune(nil); err == nil {
+			t.Error("Prune with a file where the store directory must be returned nil, want an error")
+		}
+	})
+
+	t.Run("a bad rig or town root is an error", func(t *testing.T) {
+		t.Parallel()
+		if _, err := TownAheadStore(t.TempDir(), "../gastown").Prune(nil); err == nil {
+			t.Error("Prune with an invalid rig returned nil, want an error")
+		}
+		if _, err := (AheadStore{Rig: "gastown"}).Prune(nil); err == nil {
+			t.Error("Prune with no town root returned nil, want an error")
+		}
+	})
+}
