@@ -613,10 +613,52 @@ func TestEstimateNeighborDeadline(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Estimate error = %v, want %v", err, context.Canceled)
 		}
+		if want := "embed input: " + context.Canceled.Error(); !strings.Contains(err.Error(), want) {
+			t.Fatalf("Estimate error = %q, want it to name the input that did not answer (%q)", err, want)
+		}
 		if got.Points != 0 || got.Rung != "" || got.Hash != "" || len(got.Inputs) != 0 {
 			t.Fatalf("Estimate = %+v, want no result", got)
 		}
 	})
+}
+
+// TestEstimateEndedContextKeepsUnnamedInput: when the context ended on a run
+// where the embed input answered, or where an earlier estimate's embed value
+// was reused, the refusal keeps today's text and names no input: no input
+// failed to answer.
+func TestEstimateEndedContextKeepsUnnamedInput(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		deps func(cancel context.CancelFunc) Deps
+	}{
+		{"the embed input answered", func(cancel context.CancelFunc) Deps {
+			cancel()
+			return workingDeps()
+		}},
+		{"an earlier estimate's embed value was reused", func(cancel context.CancelFunc) Deps {
+			cancel()
+			deps := workingDeps()
+			deps.Prior = func(string, string) (PriorMinutes, bool) {
+				return PriorMinutes{Embed: 7}, true
+			}
+			return deps
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			_, err := Estimate(ctx, tt.deps(cancel), sampleBead())
+			if want := "storypoints/estimate: context canceled"; err == nil || err.Error() != want {
+				t.Fatalf("Estimate error = %v, want today's text %q", err, want)
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("Estimate error = %v, want %v", err, context.Canceled)
+			}
+		})
+	}
 }
 
 func TestEstimateNearestLimit(t *testing.T) {
