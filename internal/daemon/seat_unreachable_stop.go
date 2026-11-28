@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/agentpause"
@@ -196,9 +198,16 @@ func (d *Daemon) seatUnreachableOriginHolds(seat overrunSeat) (string, bool, err
 // seatUnreachableSandboxOnOrigin proves, from inside the sandbox, that origin's
 // tip of branch holds every commit the seat's clone does: it fetches the branch
 // there and asks whether the clone's HEAD is an ancestor of what it fetched. A
-// seat with no sandbox record has nothing to lose and answers true. Any failure
-// to run either call, including a clone that is ahead (merge-base exits 1), is
-// an unproven answer carried as an error, never a proof: the caller keeps the sandbox (gt-35ihg5).
+// seat with no sandbox record has nothing to lose and answers true.
+//
+// merge-base exits 1 when HEAD is not an ancestor and 128 (or fails to run) for
+// anything else, and the runner folds every exit into one error, so a failure is
+// checked against the clone's own count: rev-list counts the commits HEAD holds
+// beyond the fetched tip, and only a positive count is the ahead clone
+// errCloneAhead names. A zero count, a rev-list that fails, or any other failure
+// is a comparison that could not be made, carried as a plain error, so the
+// caller never words it as an ahead clone. Every failing case is unproven and the
+// caller keeps the sandbox (gt-35ihg5, gt-wyudma).
 func (d *Daemon) seatUnreachableSandboxOnOrigin(seat overrunSeat, branch string) (bool, error) {
 	sb, err := d.overrunSandboxSession(seat)
 	if err != nil {
@@ -228,17 +237,42 @@ func (d *Daemon) seatUnreachableSandboxOnOrigin(seat overrunSeat, branch string)
 		return false, fmt.Errorf("sandbox %s: fetch of origin's %s failed: %w", sb.Session, branch, err)
 	}
 	if _, err := run(rec.WorkDir, "merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"); err != nil {
-		// merge-base exits 1 for "not an ancestor" and otherwise for a failure
-		// the runner folds into the same error, so both are unproven and the
-		// caller keeps the sandbox; errCloneAhead names the one the caller
-		// words as an ahead clone.
-		return false, fmt.Errorf("sandbox %s: %w: %v", sb.Session, errCloneAhead, err)
+		return false, sandboxCompareWithOriginError(sb.Session, rec.WorkDir, run, err)
 	}
 	return true, nil
 }
 
-// errCloneAhead marks a sandbox clone whose HEAD is not shown to be on origin's
-// tip: it holds commits origin does not, or the comparison could not run.
+// sandboxCompareWithOriginError words a failed merge-base from what rev-list
+// counts: the commits HEAD holds that the fetched tip does not. A positive count
+// is the ahead clone errCloneAhead names, so the caller words it as one; a zero
+// count, a count that is not a number, or a rev-list that fails to run leaves the
+// comparison unproven, and the plain error the caller words as "could not be
+// compared" keeps it from claiming the clone holds commits origin lacks
+// (gt-wyudma).
+func sandboxCompareWithOriginError(
+	sessionName, workDir string,
+	run func(dir string, args ...string) ([]byte, error),
+	mergeBaseErr error,
+) error {
+	out, err := run(workDir, "rev-list", "--count", "FETCH_HEAD..HEAD")
+	if err != nil {
+		return fmt.Errorf("sandbox %s: HEAD could not be compared with origin's tip: merge-base failed (%v) and rev-list failed (%v)",
+			sessionName, mergeBaseErr, err)
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return fmt.Errorf("sandbox %s: HEAD could not be compared with origin's tip: rev-list answered no commit count", sessionName)
+	}
+	if count > 0 {
+		return fmt.Errorf("sandbox %s: %w: rev-list counts %d commit(s) beyond origin's tip", sessionName, errCloneAhead, count)
+	}
+	return fmt.Errorf("sandbox %s: HEAD could not be compared with origin's tip: merge-base failed (%v) but rev-list counts no commit beyond it",
+		sessionName, mergeBaseErr)
+}
+
+// errCloneAhead marks a sandbox clone that holds commits origin's tip does not:
+// the comparison ran and counted them. A comparison that failed does not wrap it
+// (gt-wyudma).
 var errCloneAhead = errors.New("the clone's head is not on origin's tip")
 
 // seatUnreachableReleaseSandbox deletes the gateway sandbox the seat ran in and
