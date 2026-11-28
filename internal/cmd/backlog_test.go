@@ -120,6 +120,7 @@ good: 1 stale bead (P2 1)
 }
 
 func TestBacklogDigestRefusesAMalformedRigsRegistry(t *testing.T) {
+	t.Parallel()
 	town := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(town, "mayor"), 0o755); err != nil {
 		t.Fatal(err)
@@ -135,6 +136,7 @@ func TestBacklogDigestRefusesAMalformedRigsRegistry(t *testing.T) {
 }
 
 func TestBacklogDigestRefusesOutsideATown(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	err := runBacklogDigestFrom(&out, func() (string, error) {
 		return "", errors.New("no workspace")
