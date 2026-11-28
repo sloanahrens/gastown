@@ -907,6 +907,74 @@ func TestOverrunPassBudgetStops(t *testing.T) {
 	}
 }
 
+// TestOverrunPassBudgetEdges: a pass whose next read would begin at exactly the budget does not
+// start it, and the seats the budget leaves unread are not judged. Each seat's two timed reads
+// advance the fake clock 5 s each, 10 s a seat, so against the 60 s interval less its 10 s
+// margin (50 s) the reads would begin at 0, 10, 20, 30, 40 and 50 s: five run, not six. The
+// seats are slung past the nudge threshold, so a seat the loop judged would be marked; the 15
+// the budget left unread are not (gt-5ke9ft).
+func TestOverrunPassBudgetEdges(t *testing.T) {
+	t.Parallel()
+	const (
+		seatCount = 20
+		readSeats = 5 // the reads that begin before the 50 s budget
+	)
+	seats := make([]overrunSeat, seatCount)
+	for i := range seats {
+		seats[i] = overrunSeat{Rig: "gastown", Polecat: fmt.Sprintf("e%02d", i), Bead: fmt.Sprintf("gt-edge%02d", i)}
+	}
+	d, buf := newOverrunDaemon(t, false)
+	// Past the nudge threshold, so an unread seat the loop judged would be marked.
+	f := newOverrunFake(defaultOverrunGuardNudgeAfter+time.Minute, seats...)
+	read := 0
+	// Each timed read advances the shared clock 5 s, so a seat costs 10 s and the next
+	// seat's read would begin 10 s later.
+	f.escalationAnsweredAt = func(overrunSeat) (time.Time, error) {
+		read++
+		f.now = f.now.Add(5 * time.Second)
+		return time.Time{}, nil
+	}
+	f.gateRunning = func(overrunSeat) (bool, error) {
+		f.now = f.now.Add(5 * time.Second)
+		return false, nil
+	}
+	s := f.seams()
+	// The fake clock is shared, so the reads run one at a time.
+	s.readPoolSize = 1
+	s.passDone = func(stats passStats) { d.logger.Printf("%s", overrunPassLine(stats)) }
+	runPoolBounded(t, "the pass", 1, 1, func(int) { d.runOverrunGuard(s) })
+
+	if read != readSeats {
+		t.Errorf("%d seats read, want %d: the read that would begin at exactly 50 s is not started", read, readSeats)
+	}
+	if log := buf.String(); !strings.Contains(log, "15 seats not reached") {
+		t.Errorf("the pass line does not name the 15 seats not reached:\n%s", log)
+	}
+
+	marked := map[string]bool{}
+	for _, who := range f.nudges {
+		marked[who] = true
+	}
+	stopped := map[string]bool{}
+	for _, who := range f.stops {
+		stopped[who] = true
+	}
+	for i, seat := range seats {
+		who := seat.Rig + "/" + seat.Polecat
+		if i < readSeats {
+			// The control: the reached seats are past the threshold, so a pass that
+			// judged no seat at all cannot pass for one that judged only these.
+			if !marked[who] {
+				t.Errorf("the reached seat %s was not marked, so the threshold was not exercised", who)
+			}
+			continue
+		}
+		if marked[who] || stopped[who] {
+			t.Errorf("the unreached seat %s was judged; a seat the budget left unread is not nudged or stopped", who)
+		}
+	}
+}
+
 // TestOverrunPassBudgetResumes: a pass the budget cuts after 5 of 20 seats leaves the next pass
 // to start its reads at the first seat not reached, and a pass that reaches every seat leaves
 // the next to start at the first seat. The order is the order the escalation-answer reads are
