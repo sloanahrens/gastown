@@ -84,6 +84,10 @@ const (
 	// completed for over 12 hours, so the next go command may pay a full trim
 	// (gt-a0sewj).
 	KindHostGoCacheTrim Kind = "host-gocache-trim"
+	// KindHostDesktopPrune: the Docker Desktop cleanup has failed or has not
+	// completed for over 72 hours, so Docker Desktop is not being cleaned
+	// (gt-xweapi).
+	KindHostDesktopPrune Kind = "host-desktop-prune"
 	// KindHostForgejo: the town's Forgejo has not answered its health endpoint
 	// for several heartbeats in a row (gt-gg9hv.36).
 	KindHostForgejo Kind = "host-forgejo"
@@ -304,7 +308,8 @@ func Kinds() []Kind {
 		KindSlotHeld, KindSlotDeadHolder, KindBDSlow, KindTierSweepRed,
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
-		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostForgejo, KindHostForgejoBackup, KindHostProbe,
+		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune,
+		KindHostForgejo, KindHostForgejoBackup, KindHostProbe,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
