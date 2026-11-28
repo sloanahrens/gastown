@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -751,11 +750,22 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 				if tt.kubeErr != nil {
 					return "", 0, tt.kubeErr
 				}
-				key, err := liveGetKey(program, args)
-				if err != nil {
-					t.Errorf("the apply's re-read made a call the fake cannot place: %v", err)
-					return "", 1, err
+				// Read the get's resource and namespace, never an argument's position.
+				resource, namespace := "", ""
+				for i := 0; i+1 < len(args); i++ {
+					switch args[i] {
+					case "get":
+						resource = args[i+1]
+					case "-n":
+						namespace = args[i+1]
+					}
 				}
+				kind, name, ok := strings.Cut(resource, "/")
+				if program != "kubectl" || !ok || namespace == "" {
+					t.Errorf("the apply's re-read made the call %q %q, which the fake cannot place", program, args)
+					return "", 1, errors.New("the fake cannot place the call " + strings.Join(args, " "))
+				}
+				key := kind + "/" + namespace + "/" + name
 				version, ok := tt.live[key]
 				if !ok {
 					t.Errorf("the apply's re-read read %q, which the row's live map does not answer", key)
@@ -775,36 +785,6 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 			}
 		})
 	}
-}
-
-// liveGetKey rebuilds the plan key a kubectl get reads, from the resource after
-// "get" and the namespace after "-n", as "kind/namespace/name" or a cluster-scoped
-// "kind/name", so a fake answer is keyed by the call's meaning rather than an
-// argument's position (gt-j1qe29).
-func liveGetKey(program string, args []string) (string, error) {
-	if program != "kubectl" {
-		return "", fmt.Errorf("the runner ran %q, not kubectl", program)
-	}
-	resource, namespace, read := "", "", false
-	for i := 0; i+1 < len(args); i++ {
-		switch args[i] {
-		case "get":
-			resource, read = args[i+1], true
-		case "-n":
-			namespace = args[i+1]
-		}
-	}
-	if !read {
-		return "", fmt.Errorf("the call %q names no get", args)
-	}
-	if namespace == "" {
-		return resource, nil
-	}
-	kind, object, ok := strings.Cut(resource, "/")
-	if !ok {
-		return "", fmt.Errorf("the get names %q, not kind/name", resource)
-	}
-	return kind + "/" + namespace + "/" + object, nil
 }
 
 // TestTownDeployerStepsRollback: the verified plan calls the rollback code once
