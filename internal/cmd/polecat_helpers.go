@@ -339,10 +339,9 @@ type dryRunSafetyReads struct {
 // in the verdict a normal nuke would reach.
 //
 // result is the safety check the caller already ran for this target: the detail
-// lines below are live reads for the human (agent bead, MR, git state), and the
-// verdict is that one result, handed over rather than recomputed, so the
-// preview header, this listing and the "Would refuse N of M" count cannot
-// disagree (gt-y6mhx).
+// lines below are live reads for the human (agent bead, MR, git state) except
+// the Hook line, which is written from this result, so the preview header, this
+// listing and the "Would refuse N of M" count cannot disagree (gt-y6mhx).
 func displayDryRunSafetyCheck(target polecatTarget, result *SafetyCheckResult) {
 	displayDryRunSafetyCheckTo(os.Stdout, target, result, dryRunSafetyReads{})
 }
@@ -361,7 +360,7 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 	fmt.Fprintf(w, "\n  Safety checks:\n")
 	polecatInfo, infoErr := getPolecat(target.polecatName)
 	agentBeadID := polecatBeadIDForRig(target.r, target.rigName, target.polecatName)
-	agentIssue, fields, err := beads.GetAgentBead(bd, agentBeadID)
+	_, fields, err := beads.GetAgentBead(bd, agentBeadID)
 
 	// Check 1: cleanup status or fallback git state
 	if err != nil || fields == nil {
@@ -392,20 +391,7 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 			fmt.Fprintf(w, "    - Cleanup status: %s\n", style.Warning.Render(statusText))
 		}
 
-		hookBead := agentIssue.HookBead
-		if hookBead == "" {
-			hookBead = fields.HookBead
-		}
-		if hookBead != "" {
-			hookedIssue, err := bd.Show(hookBead)
-			if err == nil && hookedIssue != nil && hookedIssue.Status == "closed" {
-				fmt.Fprintf(w, "    - Hook: %s (%s, closed - stale)\n", style.Warning.Render("stale"), hookBead)
-			} else {
-				fmt.Fprintf(w, "    - Hook: %s (%s)\n", style.Error.Render("has work"), hookBead)
-			}
-		} else {
-			fmt.Fprintf(w, "    - Hook: %s\n", style.Success.Render("empty"))
-		}
+		writeDryRunHookLine(w, result)
 
 		if fields.ActiveMR != "" {
 			sourceHint := agentSourceIssueHint("", fields)
