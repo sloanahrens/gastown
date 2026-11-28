@@ -79,6 +79,24 @@ func TestSpecContentionWaitAnUnreadableScheduleDoesNotHold(t *testing.T) {
 	}
 }
 
+// A retry_at that does not parse spends the schedule even beside a valid first
+// and attempts count, and a spent record holds nothing: the bead is slung with
+// no skip (gt-ugooyv).
+func TestSpecContentionWaitBadRetryAt(t *testing.T) {
+	t.Parallel()
+	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
+	spec.Metadata = []byte(`{"` + specdispatch.ContentionFirstKey + `":"` +
+		specTestNow.Add(-10*time.Second).UTC().Format(time.RFC3339) + `","` +
+		specdispatch.ContentionAttemptsKey + `":1,"` +
+		specdispatch.ContentionRetryAtKey + `":"soon"}`)
+	f := newFakeSpecTown(spec)
+	r := runSpecDispatchCycle(f.env())
+
+	if len(f.slung) != 1 || f.slung[0] != "gt-a" || len(r.Skipped) != 0 {
+		t.Fatalf("slung %v skipped %+v, want gt-a slung: an unparseable retry_at beside a valid first is spent and holds nothing", f.slung, r.Skipped)
+	}
+}
+
 // The wait is read from the fresh bead, not the candidate read: a loss written
 // between the two reads holds the bead.
 func TestSpecContentionWaitTheFreshReadHolds(t *testing.T) {
