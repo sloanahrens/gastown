@@ -1806,6 +1806,10 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result) (Finding
 		return Finding{}, false
 	}
 	now := s.o.Now()
+	// This guard stays even though revivePushed, tried first at both call
+	// sites, applies the same one: revivePushed returns before its check for a
+	// seat quiet under reviveQuiet, so a seat quiet between escalationGrace and
+	// reviveQuiet reaches this rule with no earlier heartbeat check (gt-1ee3wu).
 	if why, held := s.reviveHeldByHeartbeat(rig, name, now); held {
 		f.Outcome, f.Detail = OutcomeSkipped, why
 		return f, true
