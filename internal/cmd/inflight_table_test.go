@@ -2,7 +2,8 @@ package cmd
 
 import "testing"
 
-// TestInFlightTable fails if gt sling is renamed; gt spec sling and gt unsling are not listed.
+// TestInFlightTable fails if a listed command is renamed; gt spec sling and gt
+// unsling are not listed.
 func TestInFlightTable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -10,6 +11,10 @@ func TestInFlightTable(t *testing.T) {
 		want bool
 	}{
 		{[]string{"sling"}, true},
+		{[]string{"done"}, true},
+		{[]string{"session", "restart"}, true},
+		{[]string{"polecat", "nuke"}, true},
+		{[]string{"land", "takeover"}, true},
 		{[]string{"spec", "sling"}, false},
 		{[]string{"unsling"}, false},
 	} {
