@@ -2161,6 +2161,51 @@ func TestDiskMaintenanceBuiltTargetAppliesUnderThePluginLock(t *testing.T) {
 	}
 }
 
+// TestDiskMaintenancePatrolTargetsAreGuarded pins that the patrol builds the
+// registry target alone, and that its config carries the push lock and the
+// in-flight reader. A due target runs on a busy tick (gt-pc65u7), so a target
+// needs its own guard before it may join; this test fails until the map's one
+// target has both.
+func TestDiskMaintenancePatrolTargetsAreGuarded(t *testing.T) {
+	t.Parallel()
+	// A port nothing listens on: building a target reaches nothing.
+	env := map[string]string{"POLECAT_IMAGE_REGISTRY": "127.0.0.1:1"}
+	getenv := func(key string) string { return env[key] }
+
+	town := t.TempDir()
+	d := &Daemon{config: &Config{TownRoot: town}}
+	targets, err := d.diskMaintenanceTargets(agentconfig.DiskMaintenanceModeApply, getenv, func() (string, error) { return t.TempDir(), nil })
+	if err != nil {
+		t.Fatalf("building the targets: %v", err)
+	}
+	if len(targets) != 1 {
+		t.Errorf("the patrol built %d targets, want the registry alone", len(targets))
+	}
+	if targets["registry"] == nil {
+		t.Fatal("the patrol built no registry target")
+	}
+
+	cfg, err := polecatimage.ConfigFromEnv(func(key string) string {
+		if key == "POLECAT_IMAGE_TOWN_ROOT" {
+			return town
+		}
+		return getenv(key)
+	})
+	if err != nil {
+		t.Fatalf("reading the plugin config: %v", err)
+	}
+	regCfg, err := d.diskMaintRegistryConfig(agentconfig.DiskMaintenanceModeApply, cfg, t.TempDir(), getenv)
+	if err != nil {
+		t.Fatalf("building the registry config: %v", err)
+	}
+	if regCfg.Lock == nil {
+		t.Error("the registry config has no Lock, so a delete could race an image push")
+	}
+	if regCfg.PushInFlight == nil {
+		t.Error("the registry config has no PushInFlight reader, so the collect would always be recorded as skipped")
+	}
+}
+
 // TestDiskMaintenanceRefusesAnUnknownMode: a mode the patrol cannot act on runs
 // nothing, says why, and is not retried every tick — the decode refuses one,
 // and a config built in code must not read as an apply.
