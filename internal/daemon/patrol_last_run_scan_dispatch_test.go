@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -62,34 +61,17 @@ func TestPatrolLastRunScanDispatchFieldsRecord(t *testing.T) {
 	}
 }
 
-// scanRecorderDaemon is a daemon whose patrol_scan is on and whose town has no
-// rigs to scan, on the given fake clock. bdPath names a path that does not
-// exist, so a tick that uses the real host's gate check fails it without
-// starting a tool, and the rogue-bd walk is dated to now so it is not due.
-func scanRecorderDaemon(t *testing.T, clock clockwork.Clock) *Daemon {
-	t.Helper()
-	d := &Daemon{
-		config: &Config{TownRoot: t.TempDir()},
-		logger: log.New(io.Discard, "", 0),
-		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-			PatrolScan: &PatrolScanConfig{Enabled: true},
-		}},
-		bdPath: filepath.Join(t.TempDir(), "no-such-bd"),
-		clock:  clock,
-	}
-	d.rogueBDRun.record(d.clk().Now())
-	return d
-}
-
 // hostWith is the tick's host with every gate check returning err (nil answers).
 func hostWith(d *Daemon, err error) *patrolScanHost {
 	return &patrolScanHost{d: d, gateCheck: func(string, string) (string, error) { return "", err }}
 }
 
-// TestPatrolLastRunScanDispatchRecordsAScan pins gt-xittvy: a runPatrolScan
-// whose gate checks answered records patrol_scan in patrol_last_run.json, and
-// one whose every check failed records nothing, so gt jobs sees a pass that did
-// its work as run and a pass that reached no database as due.
+// TestPatrolLastRunScanDispatchRecordsAScan pins gt-xittvy and gt-obqc4k: a
+// runPatrolScan whose gate checks answered records patrol_scan in
+// patrol_last_run.json before the housekeeping tail, so a restart during the
+// tail does not lose the run, and one whose every check failed records nothing
+// and still runs the tail, so gt jobs sees a pass that did its work as run and
+// a pass that reached no database as due.
 func TestPatrolLastRunScanDispatchRecordsAScan(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -102,17 +84,52 @@ func TestPatrolLastRunScanDispatchRecordsAScan(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			clock := clockwork.NewFakeClockAt(time.Date(2026, 11, 26, 6, 45, 0, 0, time.UTC))
-			d := scanRecorderDaemon(t, clock)
+			// A held sandbox whose seat is gone, so the tail's record walk runs
+			// to its first host-seam call, the gateway existence question.
+			r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true})
+			d := r.host.d
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				PatrolScan: &PatrolScanConfig{Enabled: true},
+			}}
+			clock := d.clock.(*clockwork.FakeClock)
+			start := clock.Now()
+			// The rogue-bd walk is dated to now, so it is not due and the tick
+			// starts no tool.
+			d.rogueBDRun.record(start)
 			// Each gate check moves the fake clock on, as a real check takes
 			// time, so the run's record must be the instant the pass began, not
 			// the instant it finished.
-			host := &patrolScanHost{d: d, gateCheck: func(string, string) (string, error) {
+			r.host.gateCheck = func(string, string) (string, error) {
 				clock.Advance(40 * time.Second)
 				return "", tc.gateErr
-			}}
-			start := clock.Now()
-			d.runPatrolScanOn(host)
+			}
+			// Observe the persisted record from inside the tail: it must already
+			// be there, or a restart during the tail loses the run.
+			exists := r.host.sandboxExists
+			var firstAt time.Time
+			var firstOK bool
+			var firstErr error
+			r.host.sandboxExists = func(gateway, name string) (bool, error) {
+				firstAt, firstOK, firstErr = loadPatrolLastRun(r.town, "patrol_scan")
+				return exists(gateway, name)
+			}
+
+			d.runPatrolScanOn(r.host)
+
+			if firstErr != nil {
+				t.Fatalf("loadPatrolLastRun at the record walk's first host-seam call: %v", firstErr)
+			}
+			if firstOK != tc.want {
+				t.Errorf("patrol_scan recorded at the record walk's first host-seam call = %v, want %v", firstOK, tc.want)
+			}
+			if firstOK && !firstAt.Equal(start) {
+				t.Errorf("patrol_scan at the record walk's first host-seam call = %v, want the pass's start instant %v", firstAt, start)
+			}
+			// The tail runs either way: even a failed tick's record walk ends
+			// the held sandbox.
+			if want := []string{"copy", "delete"}; !slices.Equal(r.order, want) {
+				t.Errorf("the tail's sandbox record walk made %v, want %v", r.order, want)
+			}
 
 			at, ok, err := loadPatrolLastRun(d.config.TownRoot, "patrol_scan")
 			if err != nil {

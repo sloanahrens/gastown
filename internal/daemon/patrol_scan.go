@@ -199,17 +199,19 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 	ghChecks := d.patrolScanGHGates(env, rigs)
 	checks.attempted += ghChecks.attempted
 	checks.answered += ghChecks.answered
+	// The scans and gate checks are done, so record the run before the
+	// housekeeping tail: a daemon restart during the tail must not lose a run
+	// that did the tick's work (gt-obqc4k). gt jobs reads the row as never_run
+	// until one is (gt-xittvy); the early returns above, and a tick whose every
+	// gate check failed, are not runs. The tail still runs for a failed tick.
+	if checks.allFailed() {
+		d.logger.Printf("patrol_scan: every gate check failed; not recording the run")
+	} else {
+		d.recordPatrolRun(&d.patrolScanRun, "patrol_scan", started)
+	}
 	d.patrolScanRogueBD()
 	env.patrolScanSandboxRecords()
 	env.dropMovedOnKeptSeats()
-	// The tick reached its end, so record the run: gt jobs reads the row as
-	// never_run until one is (gt-xittvy). The early returns above, and a tick
-	// whose every gate check failed, are not runs.
-	if checks.allFailed() {
-		d.logger.Printf("patrol_scan: every gate check failed; not recording the run")
-		return
-	}
-	d.recordPatrolRun(&d.patrolScanRun, "patrol_scan", started)
 }
 
 // gateCheckTally counts the gate checks one tick attempted and how many
