@@ -1092,9 +1092,10 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 		return unknown("liveness", res.Err)
 	case liveness.Alive:
+		memo := &workMemo{}
 		// A live seat that pushed its branch and then went quiet has
 		// finished its work and lost its turn (revivePushed).
-		if f, ok := s.revivePushed(rig, name, res); ok {
+		if f, ok := s.revivePushed(rig, name, res, memo); ok {
 			return f, true
 		}
 		// A live seat whose model stream was cut before it pushed idles at its
@@ -1115,7 +1116,8 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		// A stall on a pushed branch, on a cut model stream, or after an answered
 		// escalation is the same finished or waiting work, only quieter, so the
 		// revival is tried before the stall is reported (gt-1ytjck).
-		if f, ok := s.revivePushed(rig, name, res); ok {
+		memo := &workMemo{}
+		if f, ok := s.revivePushed(rig, name, res, memo); ok {
 			return f, true
 		}
 		if f, ok := s.reviveCut(rig, name, res); ok {
@@ -1615,8 +1617,9 @@ func revivalReason(bead, head string, quiet time.Duration) string {
 // polecat, and one inside gt done is skipped. A submitted bead, a bead held
 // from dispatch, and a bead whose status is not an assigned one are left alone;
 // a read that fails is Unknown and nothing is acted on; the supervisor's
-// refusal is OutcomeRefused, as for every other restart.
-func (s *Scanner) revivePushed(rig, name string, res liveness.Result) (Finding, bool) {
+// refusal is OutcomeRefused, as for every other restart. The seat's work is
+// read through memo, the tick's one read for that seat (gt-1ee3wu).
+func (s *Scanner) revivePushed(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
 	f := Finding{Kind: "seat", Subject: name}
 	if res.QuietFor < reviveQuiet {
 		return Finding{}, false
@@ -1626,7 +1629,7 @@ func (s *Scanner) revivePushed(rig, name string, res liveness.Result) (Finding, 
 		f.Outcome, f.Detail = OutcomeSkipped, why
 		return f, true
 	}
-	work, err := s.reviveWork(rig, name)
+	work, err := s.reviveWork(rig, name, memo)
 	if err != nil {
 		f.Outcome, f.Detail = OutcomeUnknown, "quiet seat's work unreadable: "+err.Error()
 		return f, true
@@ -1686,7 +1689,7 @@ func (s *Scanner) reviveCut(rig, name string, res liveness.Result) (Finding, boo
 		f.Outcome, f.Detail = OutcomeSkipped, why
 		return f, true
 	}
-	work, err := s.reviveWork(rig, name)
+	work, err := s.reviveWork(rig, name, &workMemo{})
 	if err != nil {
 		if !quietEnough {
 			return Finding{}, false
@@ -1807,7 +1810,7 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result) (Finding
 		f.Outcome, f.Detail = OutcomeSkipped, why
 		return f, true
 	}
-	work, err := s.reviveWork(rig, name)
+	work, err := s.reviveWork(rig, name, &workMemo{})
 	if err != nil {
 		f.Outcome, f.Detail = OutcomeUnknown, "quiet seat's work unreadable: "+err.Error()
 		return f, true
@@ -1879,12 +1882,35 @@ func (s *Scanner) reviveHeldByHeartbeat(rig, name string, now time.Time) (string
 	return "", false
 }
 
+// workMemo holds one seat's work read for a tick and the error of that read.
+// The tick opens one per seat, and the revive rules sharing it ask AssignedWork
+// once between them rather than once each (gt-1ee3wu).
+type workMemo struct {
+	read bool
+	work *Work
+	err  error
+}
+
+// memoWork returns the seat's work and the error of reading it, asking
+// env.AssignedWork on the memo's first call and answering every later call with
+// that first read's work and error. A failed first read is the memo's answer
+// too: the tick turns it into Unknown and acts on nothing, and a second read
+// inside the same tick could not answer where the first did not.
+func (s *Scanner) memoWork(memo *workMemo, rig, name string) (*Work, error) {
+	if !memo.read {
+		memo.read = true
+		memo.work, memo.err = s.env.AssignedWork(rig, name)
+	}
+	return memo.work, memo.err
+}
+
 // reviveWork returns the work bead a quiet live seat may be revived for: an
 // assigned bead that is not submitted, in an assigned status, and not held from
 // dispatch. It returns nil when the rule does not apply, and an error when the
-// bead cannot be read.
-func (s *Scanner) reviveWork(rig, name string) (*Work, error) {
-	work, err := s.env.AssignedWork(rig, name)
+// bead cannot be read. The read is taken through memo, so rules sharing a memo
+// for one seat read the bead once between them.
+func (s *Scanner) reviveWork(rig, name string, memo *workMemo) (*Work, error) {
+	work, err := s.memoWork(memo, rig, name)
 	if err != nil {
 		return nil, err
 	}
