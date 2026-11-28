@@ -3226,7 +3226,7 @@ func TestSpecLintCommandExitCodes(t *testing.T) {
 		{"refused", `[{"id":"gt-no","issue_type":"bug","status":"open","description":"## Goal\nx"}]`, "gt-no: spec lint refused: ## Constraints: section missing", 1},
 		{"planning", `[{"id":"gt-pl","issue_type":"task","status":"open","labels":["needs-planning"],"description":"` + jsonEscape(specTestDescription) + `","acceptance_criteria":"- [ ] a"}]`, "gt-pl: spec needs planning: label needs-planning", 2},
 		{"not a work bead", `[{"id":"gt-epic","issue_type":"epic","status":"open","description":"` + jsonEscape(specTestDescription) + `","acceptance_criteria":"- [ ] a"}]`, "gt-epic: spec lint refused: not a work bead: type epic", 1},
-		{"unreadable bead", "", "gt-gone: spec lint refused: bead: bead gt-gone not found", 1},
+		{"unreadable bead", "", "gt-gone: spec lint refused: bead: bead gt-gone not found: issue not found", 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3234,7 +3234,8 @@ func TestSpecLintCommandExitCodes(t *testing.T) {
 			var spec specdispatch.Spec
 			var showErr error
 			if tc.json == "" {
-				showErr = fmt.Errorf("bead %s not found", beadID)
+				// A bead bd says does not exist: carry the sentinel (gt-hplot6).
+				showErr = fmt.Errorf("bead %s not found: %w", beadID, beads.ErrNotFound)
 			} else {
 				var issues []beads.Issue
 				if err := json.Unmarshal([]byte(tc.json), &issues); err != nil {
@@ -3270,6 +3271,42 @@ func TestSpecLintCommandExitCodes(t *testing.T) {
 			}
 			if !strings.Contains(stderr, "run gt spec lint "+beadID+" again.") {
 				t.Errorf("stderr is missing the re-lint command:\n%s", stderr)
+			}
+		})
+	}
+}
+
+// TestSpecLintBeadReadFailure pins that only bd saying the bead does not exist
+// refuses a bead read: any other failed read is the lint failing — "failed",
+// exit 1, no skeleton — because it never learned what the bead says (gt-hplot6).
+func TestSpecLintBeadReadFailure(t *testing.T) {
+	t.Parallel()
+	tmpl := specHintTemplate(t)
+	cases := []struct {
+		name     string
+		readErr  error
+		wantLine string
+		wantSk   bool
+	}{
+		{"store did not answer", fmt.Errorf("show gt-gone: %w", beads.ErrStoreUnavailable), "gt-gone: spec lint failed: bead: bead gt-gone could not be read: show gt-gone: the database behind bd did not answer", false},
+		{"bd said not found", fmt.Errorf("show gt-gone: %w", beads.ErrNotFound), "gt-gone: spec lint refused: bead: bead gt-gone not found: show gt-gone: issue not found", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec, showErr := showSpecWith(nil, "gt-gone", func(string) (*beads.Issue, error) { return nil, tc.readErr })
+			if showErr == nil {
+				t.Fatal("showSpecWith returned no error for a failed read")
+			}
+			var out, errOut bytes.Buffer
+			err := specLint(&out, &errOut, "gt-gone", spec, showErr, tmpl, nil, false)
+			if code, _ := IsSilentExit(err); code != 1 {
+				t.Fatalf("exit code = %d, want 1 (%v)", code, err)
+			}
+			if got := strings.TrimSpace(out.String()); got != tc.wantLine {
+				t.Errorf("output = %q, want %q", got, tc.wantLine)
+			}
+			if got := strings.Contains(errOut.String(), "## Goal"); got != tc.wantSk {
+				t.Errorf("skeleton printed = %v, want %v (stderr: %q)", got, tc.wantSk, errOut.String())
 			}
 		})
 	}
@@ -3349,7 +3386,8 @@ func TestSpecLintJSONReport(t *testing.T) {
 				}
 				beadID, spec = issues[0].ID, specFromIssue(&issues[0])
 			} else {
-				showErr = fmt.Errorf("bead %s not found", beadID)
+				// A bead bd says does not exist: carry the sentinel (gt-hplot6).
+				showErr = fmt.Errorf("bead %s not found: %w", beadID, beads.ErrNotFound)
 			}
 			var out, errOut bytes.Buffer
 			err := specLint(&out, &errOut, beadID, spec, showErr, tmpl, nil, true)
