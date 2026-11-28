@@ -31,13 +31,14 @@ func (d *Daemon) shutdownDrainBound() time.Duration {
 // marker makes townflight refuse a listed command, the shutdown-drain hold stops
 // the landing workers from starting a pass and makes a pass in flight stop
 // claiming beads, and the spec-sling set stops every sling from starting.
-// The landing step and the slings already in flight are waited for, together,
-// up to ShutdownDrainBound: a sling's kill would come from the cancel the caller
-// makes after this returns, so waiting here lets it finish (gt-d4jrdc). It
-// returns the second shutdown signal when one arrives during the wait, or nil
-// when both ended or the bound elapsed. The caller cancels the daemon context
-// only after this returns, so the cancel never cuts a landing step or a sling
-// short.
+// The landing step, the slings and the listed commands already in flight are
+// waited for, together, up to ShutdownDrainBound: a sling's kill would come from
+// the cancel the caller makes after this returns, so waiting here lets it finish
+// (gt-d4jrdc), and a listed command run through the Mac wrapper is not cut with
+// the container (gt-wdgf9p). It returns the second shutdown signal when one
+// arrives during the wait, or nil when all ended or the bound elapsed. The
+// caller cancels the daemon context only after this returns, so the cancel never
+// cuts a landing step or a sling short.
 func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 	d.draining.Store(true)
 	// A marker that cannot be written is logged and the drain goes on: a
@@ -45,6 +46,9 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 	if err := townflight.StartDrain(d.config.TownRoot); err != nil {
 		d.logger.Printf("draining for shutdown: could not mark the town draining, so a listed command may still start: %v", err)
 	}
+	// With the marker written above, a command that starts after this list is
+	// refused, so the list is the one the drain waits on.
+	_, commandsDone := d.awaitCommands()
 	// The holds are taken before the in-flight counts are read: a pass or a sling
 	// that starts after its hold is refused, and one that ends in between wakes
 	// its channel, so neither is missed (landing_hold.go, spec_slings.go stop).
@@ -56,7 +60,7 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 	if d.onDrainHold != nil {
 		d.onDrainHold()
 	}
-	if !landing && len(slings) == 0 {
+	if !landing && len(slings) == 0 && commandsDone == nil {
 		d.logger.Println("draining for shutdown: no landing pass in flight")
 		return nil
 	}
@@ -74,7 +78,7 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 	}
 	timer := time.NewTimer(bound)
 	defer timer.Stop()
-	for landingDone != nil || slingsDone != nil {
+	for landingDone != nil || slingsDone != nil || commandsDone != nil {
 		select {
 		case <-landingDone:
 			landingDone = nil
@@ -82,6 +86,9 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 		case <-slingsDone:
 			slingsDone = nil
 			d.logger.Println("draining for shutdown: slings in flight finished")
+		case <-commandsDone:
+			commandsDone = nil
+			d.logger.Println("draining for shutdown: commands in flight finished")
 		case <-timer.C:
 			if landingDone != nil {
 				d.logger.Printf("draining for shutdown: landing pass still in flight after %s; shutting down without it", bound)
