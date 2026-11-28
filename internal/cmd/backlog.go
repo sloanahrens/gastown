@@ -62,13 +62,19 @@ func init() {
 }
 
 func runBacklogDigestCmd(cmd *cobra.Command, args []string) error {
-	townRoot, err := workspace.FindFromCwdOrError()
+	return runBacklogDigestFrom(cmd.OutOrStdout(), workspace.FindFromCwdOrError, time.Now())
+}
+
+// runBacklogDigestFrom is runBacklogDigestCmd's body with the workspace lookup
+// injected, so the "not in a workspace" refusal has a test needing no chdir.
+func runBacklogDigestFrom(out io.Writer, find func() (string, error), now time.Time) error {
+	townRoot, err := find()
 	if err != nil {
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
-	return runBacklogDigest(cmd.OutOrStdout(), func() ([]backlogRig, error) {
+	return runBacklogDigest(out, func() ([]backlogRig, error) {
 		return readBacklogRigs(townRoot, readRigBeads)
-	}, time.Now())
+	}, now)
 }
 
 // backlogRig is one rig's open beads, or the error that kept them unreadable.

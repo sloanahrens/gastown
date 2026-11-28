@@ -119,6 +119,34 @@ good: 1 stale bead (P2 1)
 	}
 }
 
+func TestBacklogDigestRefusesAMalformedRigsRegistry(t *testing.T) {
+	town := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(town, "mayor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(town, "mayor", "rigs.json"), `{"rigs":`)
+	_, err := readBacklogRigs(town, func(string) ([]*beads.Issue, error) {
+		t.Fatal("read a rig after the registry failed to load")
+		return nil, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "loading rigs config") {
+		t.Fatalf("error = %v, want a loading rigs config error", err)
+	}
+}
+
+func TestBacklogDigestRefusesOutsideATown(t *testing.T) {
+	var out bytes.Buffer
+	err := runBacklogDigestFrom(&out, func() (string, error) {
+		return "", errors.New("no workspace")
+	}, backlogTestNow)
+	if err == nil || !strings.Contains(err.Error(), "not in a Gas Town workspace") {
+		t.Fatalf("error = %v, want a not in a Gas Town workspace error", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("printed %q, want nothing", out.String())
+	}
+}
+
 // TestBacklogDigestRefusesAnUnreadableOrEmptyTown: a rig list that cannot be
 // read, and a town with no rigs, are both refused with nothing printed; an
 // empty registry is not a clean backlog.
