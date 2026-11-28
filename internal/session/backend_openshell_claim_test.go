@@ -79,7 +79,11 @@ func TestOpenshellHalfMadeClaimRefuses(t *testing.T) {
 			must(t, os.WriteFile(filepath.Join(town, ".runtime"), nil, 0o600))
 		}, true},
 		{"lock cannot be opened", session, "locking the sandbox claim", func(t *testing.T, town string) {
-			must(t, os.MkdirAll(sandboxClaimLockPath(town, session), 0o755))
+			// A lock path that is a symlink to itself fails the open with a link
+			// loop on macOS as well as Linux; a directory there fails only on Linux.
+			must(t, os.MkdirAll(SandboxRegistryDir(town), 0o755))
+			lockPath := sandboxClaimLockPath(town, session)
+			must(t, os.Symlink(lockPath, lockPath))
 		}, true},
 		{"claim cannot be written", session, "writing the sandbox claim", func(t *testing.T, town string) {
 			must(t, os.MkdirAll(sandboxClaimPath(town, session), 0o755))

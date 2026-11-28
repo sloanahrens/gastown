@@ -70,7 +70,10 @@ func TestOpenshellHalfMadeTake(t *testing.T) {
 		{name: "bad session name", session: "../gt-box", wantErr: "bad session name", noProbe: true},
 		{name: "lock cannot be opened", setup: func(t *testing.T, town string) func() {
 			writeClaim(t, town, session, `{"session":"gt-box","gateway":"gw-one"}`)
-			must(t, os.MkdirAll(sandboxClaimLockPath(town, session), 0o755))
+			// A lock path that is a symlink to itself fails the open with a link
+			// loop on macOS as well as Linux; a directory there fails only on Linux.
+			lockPath := sandboxClaimLockPath(town, session)
+			must(t, os.Symlink(lockPath, lockPath))
 			return nil
 		}, wantErr: "locking the sandbox claim", present: true, noProbe: true},
 	}
