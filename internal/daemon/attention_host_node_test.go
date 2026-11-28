@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"math"
 	"strings"
@@ -46,7 +47,9 @@ func nodeDiskPatrol(kubeContext string) *DaemonPatrolConfig {
 }
 
 // nodeDiskDaemon is a daemon whose kubectl calls run through cli and whose
-// environment is fixed, so the test reads no host state.
+// environment is fixed, so the test reads no host state. The pressure read is
+// fixed too: a failed read's line reads n/a unless the test gives its own seam,
+// and no test reads the host's pressure file.
 func nodeDiskDaemon(t *testing.T, cli *fakeCLI, patrols *DaemonPatrolConfig) *Daemon {
 	t.Helper()
 	d := &Daemon{
@@ -57,6 +60,7 @@ func nodeDiskDaemon(t *testing.T, cli *fakeCLI, patrols *DaemonPatrolConfig) *Da
 	d.execCmd = cli.run
 	d.diskMaint.getenv = func(string) string { return "" }
 	d.diskMaint.environ = func() []string { return []string{"PATH=/usr/bin", "HOME=/home/polecat"} }
+	d.readCPUPSI = func(string) ([]byte, error) { return nil, fs.ErrNotExist }
 	return d
 }
 
@@ -768,18 +772,27 @@ func TestNodeDiskFailedReadLogsItsElapsedTime(t *testing.T) {
 // A failed node disk read's line names the bound that ended it: the tick
 // deadline when the caller's context is done, else the read's, else neither
 // (gt-6sjv94). The tick is checked first because the run derives from it.
+// The line also carries the control VM's CPU pressure from the seam, so the
+// failure joins the pressure it ran under (gt-i702n5); a pressure the seam
+// cannot deliver reads n/a.
 func TestNodeDiskFailedReadLogsItsBound(t *testing.T) {
 	t.Parallel()
 	const node = "colima-gt-control"
 	now := time.Date(2026, 11, 10, 15, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name  string
-		end   string // the context the fake kubectl ends: "tick", "read", or ""
-		bound string // the bound the failure line must name
+		name    string
+		end     string // the context the fake kubectl ends: "tick", "read", or ""
+		bound   string // the bound the failure line must name
+		psi     string // the pressure file text the seam returns
+		psiErr  error  // the seam's read error
+		wantPSI string // the pressure the failure line must name
 	}{
-		{name: "the tick deadline ended the read", end: "tick", bound: "tick deadline"},
-		{name: "the read deadline ended the read", end: "read", bound: "read deadline"},
-		{name: "no deadline ended the read", end: "", bound: "neither"},
+		{name: "the tick deadline ended the read", end: "tick", bound: "tick deadline",
+			psi: "some avg10=33.29 avg60=37.74 avg300=35.26 total=1\n", wantPSI: "33.29/37.74"},
+		{name: "the read deadline ended the read", end: "read", bound: "read deadline",
+			psiErr: fs.ErrNotExist, wantPSI: "n/a"},
+		{name: "no deadline ended the read", end: "", bound: "neither",
+			psi: "full avg10=1.00 avg60=0.50 avg300=0.10 total=9\n", wantPSI: "n/a"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -808,6 +821,11 @@ func TestNodeDiskFailedReadLogsItsBound(t *testing.T) {
 				runCancels = append(runCancels, cancel)
 				return ctx, cancel
 			}
+			readPath := ""
+			d.readCPUPSI = func(path string) ([]byte, error) {
+				readPath = path
+				return []byte(tt.psi), tt.psiErr
+			}
 
 			reads, err := d.controlNodeDisk(tick)
 			if err != nil {
@@ -819,6 +837,12 @@ func TestNodeDiskFailedReadLogsItsBound(t *testing.T) {
 			line := strings.TrimSpace(logs.String())
 			if want := "bound: " + tt.bound; !strings.Contains(line, want) {
 				t.Errorf("log line = %q, want it to name %q", line, want)
+			}
+			if want := "cpu_psi=" + tt.wantPSI; !strings.Contains(line, want) {
+				t.Errorf("log line = %q, want it to carry %q", line, want)
+			}
+			if readPath != specDispatchPressurePath {
+				t.Errorf("pressure read path = %q, want %q", readPath, specDispatchPressurePath)
 			}
 		})
 	}
