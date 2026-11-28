@@ -546,6 +546,7 @@ func TestDispatchableWaitingIgnoresReasonsSpecDispatchWrites(t *testing.T) {
 		"unresolved blocker":         specdispatch.SkipBlocked + "gt-aaaaa (deferred)",
 		"split route":                specdispatch.SkipSplitOver + "estimated 20.0 min at or over the 15-minute trigger",
 		"not started":                specSlingNotStartedReason + "one is already running for it",
+		"landing queue":              specdispatch.SkipLandingQueue + " 2 ahead for gastown",
 	} {
 		if dispatchableSkip(reason) {
 			t.Errorf("%s: %q counts as dispatchable", name, reason)
