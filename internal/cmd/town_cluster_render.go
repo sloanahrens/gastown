@@ -715,7 +715,11 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 	if err := d.render(&stream, m); err != nil {
 		return fmt.Errorf("cannot encode the manifests, and no file was written: %w", err)
 	}
-	objects, err := applyObjects(stream.Bytes(), yaml.Marshal, m.Static)
+	ownSecretKeys := make([]applyKey, len(m.Secrets))
+	for i, s := range m.Secrets {
+		ownSecretKeys[i] = applyKey{kind: secretKind, name: s.Metadata.Name, namespace: s.Metadata.Namespace}
+	}
+	objects, err := applyObjects(stream.Bytes(), yaml.Marshal, m.Static, ownSecretKeys)
 	if err != nil {
 		return err
 	}
@@ -1081,15 +1085,23 @@ var staticApplyRank = applyRank["ServiceAccount"]
 // `kubectl create secret` fail with AlreadyExists, so they are created from the
 // operator's files. A static document is kept — the static Secret among them,
 // which carries no data and the cluster fills in — as the bytes it was reviewed
-// in, since an apply sends the document, not a placeholder. marshal re-encodes
-// each of the render's own documents' nodes; the render passes yaml.Marshal.
-func applyObjects(stream []byte, marshal func(any) ([]byte, error), static []k8s.StaticObject) ([]applyObject, error) {
+// in, since an apply sends the document, not a placeholder. A stream Secret
+// whose key is both the render's own and a static document's is refused: the
+// static bytes applied in its place would make the operator's
+// `kubectl create secret` fail the same way. ownSecrets names the render's own
+// Secrets, so the caller passes m.Secrets' keys. marshal re-encodes each of the
+// render's own documents' nodes; the render passes yaml.Marshal.
+func applyObjects(stream []byte, marshal func(any) ([]byte, error), static []k8s.StaticObject, ownSecrets []applyKey) ([]applyObject, error) {
 	// The static set is the authority on which document is static: a key here
 	// is a reviewed document, so it is applied rather than read as a Secret to
 	// create from a file.
 	staticDocs := make(map[applyKey]k8s.StaticObject, len(static))
 	for _, object := range static {
 		staticDocs[applyKey{kind: object.Kind, name: object.Name, namespace: object.Namespace}] = object
+	}
+	own := make(map[applyKey]struct{}, len(ownSecrets))
+	for _, ownKey := range ownSecrets {
+		own[ownKey] = struct{}{}
 	}
 	var out []applyObject
 	dec := yaml.NewDecoder(bytes.NewReader(stream))
@@ -1112,7 +1124,11 @@ func applyObjects(stream []byte, marshal func(any) ([]byte, error), static []k8s
 		if err := doc.Decode(&head); err != nil {
 			return nil, fmt.Errorf("reading a rendered document's kind: %w", err)
 		}
-		staticObject, isStatic := staticDocs[applyKey{kind: head.Kind, name: head.Metadata.Name, namespace: head.Metadata.Namespace}]
+		key := applyKey{kind: head.Kind, name: head.Metadata.Name, namespace: head.Metadata.Namespace}
+		staticObject, isStatic := staticDocs[key]
+		if _, collision := own[key]; isStatic && collision {
+			return nil, fmt.Errorf("the rendered manifests hold %s, which is also a Secret the render writes, so the static bytes would stand in for it", staticObjectLabel(staticObject))
+		}
 		if head.Kind == "Secret" && !isStatic {
 			continue
 		}
