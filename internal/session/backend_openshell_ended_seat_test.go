@@ -97,12 +97,14 @@ func TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName(t *testing.T) {
 	if rec.Branch != openshellTestBranch || rec.WorkDir != openshellTestWorkDir {
 		t.Errorf("record = %+v, want the new run's branch and work dir", rec)
 	}
-	entries, err := os.ReadDir(SandboxRegistryDir(town))
+	// The claim's lock file stays beside the record by design (gt-5dw70j), so the
+	// count is of records, which the listing reads.
+	names, err := SandboxSessions(town)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 {
-		t.Errorf("registry holds %d records, want one for the seat name", len(entries))
+	if len(names) != 1 {
+		t.Errorf("registry holds %d records, want one for the seat name", len(names))
 	}
 }
 
