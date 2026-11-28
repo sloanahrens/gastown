@@ -31,6 +31,9 @@ const (
 	cacheTrimLogName = "cache-trim.log"
 	// cacheTrimStatsName is the file that records what a trim saw and took.
 	cacheTrimStatsName = "cache-trim-stats.log"
+	// workDirName is the directory run.go's stableWorkDir puts the sweeps'
+	// clones under: claim bytes that are never a trim's to remove (gt-410jh4).
+	workDirName = "work"
 )
 
 // CacheTrim is the trim a run ends with: the shared cache claim's root, the
@@ -119,15 +122,17 @@ func clearCacheTrim(dir string) error {
 // trimSweepCache brings the shared cache claim under its cap. The runner calls it
 // at the end of every Job that writes its result, so a Job that fails before the
 // result is written does not trim, and a claim already under the cap lists its
-// files and removes nothing. It lists the two cache trees, plans the removals with
+// files and removes nothing. It measures the claim's work directory, whose bytes
+// reduce the cap the caches are planned against, plans the removals with
 // cachevol.PlanTrim under its Now clock, and removes what the plan names.
 //
 // It returns what the trim saw, planned, removed and took for the run's one stats
-// line, nil when the claim cannot be listed or planned. A listing that is partial
-// removes nothing: a cache tree the claim lacks, or a directory the walk cannot
-// list, makes the cap unverifiable, so the error names that directory. A trim that
-// is not wired, a cap of zero or less, a removal that fails and a plan that cannot
-// reach the cap are all returned, so a claim the run could not trim is not trimmed.
+// line, nil when the claim cannot be measured, listed or planned. A listing that
+// is partial removes nothing: a cache tree the claim lacks, or a directory the
+// walk cannot list, makes the cap unverifiable, so the error names that
+// directory. A trim that is not wired, a cap of zero or less, a removal that
+// fails and a plan that cannot reach the cap are all returned, so a claim the
+// run could not trim is not trimmed.
 func trimSweepCache(trim *CacheTrim) (*cacheTrimStats, error) {
 	switch {
 	case trim == nil:
@@ -155,14 +160,21 @@ func trimSweepCache(trim *CacheTrim) (*cacheTrimStats, error) {
 		// A claim that is not mounted has nothing to trim, and nothing to record.
 		return nil, nil
 	}
+	// The work directory's bytes come out of the cap the caches are brought under.
+	workBytes, err := workClaimBytes(claim)
+	if err != nil {
+		return nil, fmt.Errorf("the cap on the cache claim %s is not verified, so nothing was removed: %w", trim.Root, err)
+	}
 	listing, err := listClaim(claim)
 	if err != nil {
 		return nil, fmt.Errorf("the cap on the cache claim %s is not verified, so nothing was removed: %w", trim.Root, err)
 	}
+	// The plan never holds a work entry, so the work directory is never removed.
+	cacheCap := max(trim.CapBytes-workBytes, 0)
 	// Another Job on the node may be building against the module cache while
 	// this run ends, so PlanTrim's cautious case leaves that cache alone.
 	now := trim.Now()
-	plan, err := cachevol.PlanTrim(listing, trim.CapBytes, true, now)
+	plan, err := cachevol.PlanTrim(listing, cacheCap, true, now)
 	var young int64
 	if err == nil {
 		// The plan and the young figure share one clock, so PlanTrim's zero-time
@@ -172,7 +184,17 @@ func trimSweepCache(trim *CacheTrim) (*cacheTrimStats, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the cache claim %s is not planned, so nothing was removed: %w", trim.Root, err)
 	}
-	stats := &cacheTrimStats{Total: plan.Total, Planned: len(plan.Removals), Young: young, Protected: plan.Protected, Over: plan.OverBytes, Cap: trim.CapBytes}
+	// The claim's bytes left after the planned removals, the work directory
+	// included, against the cap the claim is held to. The figure is computed
+	// from the plan rather than taken from plan.OverBytes because a work
+	// directory that leaves the caches no share leaves plan.Overflow false when
+	// the caches are empty.
+	var planned int64
+	for _, removal := range plan.Removals {
+		planned += removal.Size
+	}
+	over := max(plan.Total-planned+workBytes-trim.CapBytes, 0)
+	stats := &cacheTrimStats{Total: plan.Total, Planned: len(plan.Removals), Young: young, Protected: plan.Protected, Over: over, Cap: trim.CapBytes}
 	var errs []error
 	for _, removal := range plan.Removals {
 		stats.PlannedBytes += removal.Size
@@ -189,8 +211,8 @@ func trimSweepCache(trim *CacheTrim) (*cacheTrimStats, error) {
 			errs = append(errs, err)
 		}
 	}
-	if plan.Overflow {
-		errs = append(errs, &cacheOverCapError{OverBytes: plan.OverBytes, CapBytes: trim.CapBytes})
+	if over > 0 {
+		errs = append(errs, &cacheOverCapError{OverBytes: over, CapBytes: trim.CapBytes})
 	}
 	stats.Elapsed = trim.Now().Sub(start)
 	return stats, errors.Join(errs...)
@@ -288,6 +310,54 @@ func listClaim(claim fs.FS) ([]cachevol.Entry, error) {
 		listing = append(listing, files...)
 	}
 	return listing, nil
+}
+
+// workClaimBytes is the bytes under the claim's work directory, the space the
+// clones there take from the cap before the caches may use it. A claim with no
+// work entry holds no clone: it is not walked, so no link out of the claim is
+// read, and it contributes nothing. A work entry that is not a directory cannot
+// be measured and is refused, as is a walk or stat failure, since either leaves
+// the cap unverified and nothing is removed. A symlink inside the work directory
+// counts at the link's own length: that is the space the link takes on the
+// claim, while its target is counted where it lies if that is in the claim and
+// takes none of it if it is not.
+func workClaimBytes(claim fs.FS) (int64, error) {
+	top, err := fs.ReadDir(claim, ".")
+	if err != nil {
+		return 0, fmt.Errorf("listing the claim root: %w", err)
+	}
+	present := false
+	for _, e := range top {
+		if e.Name() != workDirName {
+			continue
+		}
+		if !e.IsDir() {
+			return 0, fmt.Errorf("%s is not a directory", workDirName)
+		}
+		present = true
+	}
+	if !present {
+		return 0, nil
+	}
+	var total int64
+	err = fs.WalkDir(claim, workDirName, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		total += info.Size()
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("measuring %s: %w", workDirName, err)
+	}
+	return total, nil
 }
 
 // listCacheTree is one cache tree's regular files as PlanTrim's entries. The
