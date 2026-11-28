@@ -366,6 +366,10 @@ var notDispatchableReasons = []string{
 	// peer-hold answer the overlap guard reads carries its own prefix, since a
 	// peer's hold is not a line this rule classifies (gt-mz7v7).
 	specdispatch.SkipBlocked,
+	// A candidate the landing gate holds waits on its rig's landing queue to
+	// drain, which a free seat does not change; counting it would read a held
+	// rig as the dispatcher's standoff (gt-e08761).
+	specdispatch.SkipLandingQueue,
 }
 
 func dispatchableSkip(reason string) bool {

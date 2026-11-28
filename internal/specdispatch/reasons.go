@@ -48,4 +48,8 @@ const (
 	// SkipLiveSeat starts LiveSeatHold's reason for a bead a live sandbox
 	// record's branch still names; the seat follows (gt-712i5k).
 	SkipLiveSeat = "live sandbox seat: "
+	// SkipLandingQueue starts the spec tick's skip reason for a candidate its
+	// rig's landing gate holds while the landing queue drains; the gate's
+	// reason follows it (gt-e08761).
+	SkipLandingQueue = "landing queue:"
 )
