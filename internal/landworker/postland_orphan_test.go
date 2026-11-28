@@ -113,6 +113,21 @@ func pollWithin(t *testing.T, r *PostLandRunner, ctx context.Context) {
 	}
 }
 
+// assertNoAlarm: at the test clock the runner raises no alarm for the entry.
+// The entry has waited at most PostLandOrphanAfter + PostLandOrphanAskEvery,
+// well under PostLandStatusDefaultTimeout, so an Unknown item here means the
+// entry was marked when it should not have been.
+func assertNoAlarm(t *testing.T, r *PostLandRunner, now time.Time) {
+	t.Helper()
+	alarms, err := r.Alarms(now)
+	if err != nil {
+		t.Fatalf("deriving the alarms at %v: %v", now, err)
+	}
+	if len(alarms.Unknown) != 0 {
+		t.Fatalf("alarms at %v = %+v, want no Unknown item", now, alarms)
+	}
+}
+
 func TestPostLandOrphanAsk(t *testing.T) {
 	t.Parallel()
 	pl := PostLand{BeadID: "gt-abc", Commit: "abc1234567890", Target: "main"}
@@ -544,6 +559,7 @@ func TestPostLandOrphanLiveRun(t *testing.T) {
 	if len(left) != 1 || !left[0].OrphanedAt.IsZero() || left[0].OrphanRun != "" {
 		t.Fatalf("pending = %+v, want the entry unmarked for a live run", left)
 	}
+	assertNoAlarm(t, r, clk.Now())
 	if logs := v.logText(); strings.Contains(logs, "orphaned at ") {
 		t.Fatalf("a live run was logged as orphaned:\n%s", logs)
 	}
@@ -601,6 +617,7 @@ func TestPostLandOrphanErrorLeavesUnmarked(t *testing.T) {
 	if logs := v.logText(); !strings.Contains(logs, "the entry keeps waiting") {
 		t.Fatalf("logs do not say the entry keeps waiting:\n%s", logs)
 	}
+	assertNoAlarm(t, r, clk.Now())
 
 	clk.Advance(PostLandOrphanAskEvery)
 	pollWithin(t, r, ctx)
@@ -611,6 +628,7 @@ func TestPostLandOrphanErrorLeavesUnmarked(t *testing.T) {
 	if left := pendingOf(t, store); len(left) != 1 || !left[0].OrphanedAt.IsZero() {
 		t.Fatalf("pending = %+v, want the entry still unmarked while the seam errors", left)
 	}
+	assertNoAlarm(t, r, clk.Now())
 }
 
 // TestPostLandOrphanGreenDecided: a green read at the orphan window decides the
