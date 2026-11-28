@@ -1109,9 +1109,13 @@ type Daemon struct {
 	// single-flight guard and cycle count (gt-4k3fj.5, spec_dispatch.go), and
 	// specDispatchHold remembers the town hold the ticker last saw so a
 	// parked dispatcher is logged once per hold (gt-y6ovz).
+	// specDispatchHeldAt is when the ticker last returned on that hold, the
+	// grace attention reads after the hold lifts (gt-87ot1n); nil until then,
+	// and a restart forgets it.
 	specDispatchRunning atomic.Bool
 	specDispatchCycles  sync.WaitGroup
 	specDispatchHold    dispatch.HoldLatch
+	specDispatchHeldAt  atomic.Pointer[time.Time]
 
 	// specSplitRunning / specSplitCycles are the spec_split step's single-flight
 	// guard and cycle count (spec_split_step.go, gt-tal4li): the step runs its

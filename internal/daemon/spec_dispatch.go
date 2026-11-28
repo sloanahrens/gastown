@@ -208,6 +208,8 @@ type specDispatchTickRun struct {
 // nothing.
 func (d *Daemon) triggerSpecDispatch() bool {
 	if reason := d.specDispatchTownHold(); reason != "" {
+		heldAt := d.clk().Now()
+		d.specDispatchHeldAt.Store(&heldAt)
 		if d.specDispatchHold.Changed(reason) {
 			d.logger.Printf("spec_dispatch: not ticking: %s", reason)
 		}

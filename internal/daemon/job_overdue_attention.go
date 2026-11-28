@@ -51,6 +51,11 @@ var jobOverdueWakeJobs = map[string]bool{
 // specDispatchJobName is the job list's row for the spec dispatcher patrol.
 const specDispatchJobName = "spec_dispatch"
 
+// jobOverdueHoldGrace is how long after a town hold lifts the spec dispatcher
+// may take to record a run before its lapsed cadence reads as overdue. It
+// matches the least grace of internal/jobs (gt-87ot1n).
+const jobOverdueHoldGrace = 10 * time.Minute
+
 // JobListSource lists the town's maintenance jobs at now. It is nil until the
 // daemon's start code sets it; the collector then raises nothing.
 var JobListSource func(townRoot string, now time.Time) ([]JobReading, error)
@@ -66,7 +71,8 @@ var JobListSource func(townRoot string, now time.Time) ([]JobReading, error)
 // overdue (gt-9r7i8p). A spec_dispatch reading that has not failed raises
 // nothing while an operator hold parks its ticker: the hold stops the tick on
 // purpose, so the job's lapsed cadence is the hold and not a fault
-// (gt-h3s6hc). With no source wired it raises nothing.
+// (gt-h3s6hc), and for jobOverdueHoldGrace after the hold lifts (gt-87ot1n).
+// With no source wired it raises nothing.
 func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item, error) {
 	if s.jobList == nil {
 		return nil, nil
@@ -86,6 +92,9 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 			continue
 		}
 		if jobOverdueHeldDispatch(r, s.dispatchHold) {
+			continue
+		}
+		if jobOverdueHeldDispatchAfterGrace(r, s.dispatchHeldAt, s.now) {
 			continue
 		}
 		if !jobOverdueRaises(r) {
@@ -129,6 +138,23 @@ func jobOverdueHeldDispatch(r JobReading, hold func() string) bool {
 		return false
 	}
 	return hold != nil && hold() != ""
+}
+
+// jobOverdueHeldDispatchAfterGrace reports whether one reading is the spec
+// dispatcher's, its last run is from before the town hold, and now is still
+// inside jobOverdueHoldGrace after the hold lifted: the last run ages by the
+// whole length of the hold, so this tail is the hold, not a fault (gt-87ot1n).
+// A failed reading still raises, a nil or zero held time skips nothing, and a
+// run recorded after the lift is judged as today.
+func jobOverdueHeldDispatchAfterGrace(r JobReading, heldAt func() time.Time, now time.Time) bool {
+	if r.Name != specDispatchJobName || r.Outcome == jobOutcomeFailed || heldAt == nil {
+		return false
+	}
+	held := heldAt()
+	if held.IsZero() || !r.LastRun.Before(held) {
+		return false
+	}
+	return !now.After(held.Add(jobOverdueHoldGrace))
 }
 
 // jobOverdueSummary is the item's text: a newest failed run says so and when

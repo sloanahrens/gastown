@@ -431,6 +431,9 @@ type attentionSources struct {
 	// (attention_dispatch_idle.go).
 	dispatchIdle func() dispatchIdleStatus
 	dispatchHold func() string
+	// dispatchHeldAt is when the spec dispatcher's ticker last returned on the
+	// town hold, zero when never held (gt-87ot1n).
+	dispatchHeldAt func() time.Time
 	// birdReports is the last bird_reports check's items, or nil when the
 	// patrol is off (bird_reports.go).
 	birdReports func() []attention.Item
@@ -1117,6 +1120,12 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	s.overseer = d.productionOverseerReads()
 	s.dispatchIdle = d.dispatchIdle.Status
 	s.dispatchHold = d.specDispatchTownHold
+	s.dispatchHeldAt = func() time.Time {
+		if held := d.specDispatchHeldAt.Load(); held != nil {
+			return *held
+		}
+		return time.Time{}
+	}
 	// A patrol that is off raises nothing, so its items clear rather than
 	// outliving the setting that asked for them.
 	if d.isPatrolActive("bird_reports") {

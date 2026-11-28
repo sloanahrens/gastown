@@ -238,6 +238,63 @@ func TestJobOverdueHeldDispatch(t *testing.T) {
 	}
 }
 
+// After a town hold lifts the spec dispatcher's last run is from before the
+// hold, so it reads overdue by the whole length of the hold. Within the grace
+// that matches the least grace of internal/jobs that is the hold's tail and
+// raises nothing; past it, for a run recorded after the lift, a failed
+// reading, and a nil or zero held time, the job raises as today (gt-87ot1n).
+func TestJobOverdueAfterHold(t *testing.T) {
+	t.Parallel()
+	at := func(ts time.Time) func() time.Time { return func() time.Time { return ts } }
+	spec := JobReading{Name: specDispatchJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: time.Minute}
+	failed, after := spec, spec
+	failed.Outcome = jobOutcomeFailed
+	after.LastRun = jobOverdueNow.Add(-30 * time.Second)
+	other := JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: time.Minute}
+	for _, tc := range []struct {
+		name   string
+		heldAt func() time.Time
+		job    JobReading
+		want   bool
+	}{
+		{"one minute after the hold", at(jobOverdueNow.Add(-time.Minute)), spec, false},
+		{"eleven minutes after the hold", at(jobOverdueNow.Add(-11 * time.Minute)), spec, true},
+		{"a run recorded after the lift", at(jobOverdueNow.Add(-time.Minute)), after, true},
+		{"zero held time", at(time.Time{}), spec, true},
+		{"nil dispatchHeldAt", nil, spec, true},
+		{"failed reading", at(jobOverdueNow.Add(-time.Minute)), failed, true},
+		{"another job is not skipped", at(jobOverdueNow.Add(-time.Minute)), other, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			f.src.dispatchHeldAt = tc.heldAt
+			if items := jobOverdueItems(t, f, []JobReading{tc.job}); (len(items) == 1) != tc.want {
+				t.Fatalf("items = %+v, want raise=%v", items, tc.want)
+			}
+		})
+	}
+}
+
+// The daemon records the time its ticker returned on the town hold, and the
+// attention sources it builds read that same time: the skip is wired to the
+// hold the dispatcher honours (gt-87ot1n).
+func TestJobOverdueAfterHoldWiring(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, jobOverdueNow)
+	writeOperatorHold(t, f.d.config.TownRoot)
+	if f.d.triggerSpecDispatch() {
+		t.Fatal("a tick started under the operator hold")
+	}
+	src := f.d.attentionSources(jobOverdueNow)
+	if src.dispatchHeldAt == nil {
+		t.Fatal("dispatchHeldAt is not wired")
+	}
+	if got := src.dispatchHeldAt(); !got.Equal(jobOverdueNow) {
+		t.Errorf("dispatchHeldAt = %v, want the hold tick's time %v", got, jobOverdueNow)
+	}
+}
+
 // With no list source wired the collector raises nothing and no error: only
 // the daemon start code's wiring (gt-poy10l) can supply the list.
 func TestJobOverdueAttentionSource(t *testing.T) {
