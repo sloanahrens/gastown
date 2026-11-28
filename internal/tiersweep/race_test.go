@@ -341,14 +341,15 @@ func raceRepo(testFiles, goMods []string) *fakeRepo {
 	return repo
 }
 
-// TestRacePackageList covers the race tier's package list: every root-module
-// test package RacePackages finds, in its order, less raceExcluded. A listing
-// that cannot be read is an error, while no test file is an empty list.
+// TestRacePackageList covers the race tier's root-module package list: every
+// package RacePackages finds, in its order, less raceExcluded, with the nested
+// modules returned beside it. A listing that cannot be read is an error, while
+// no test file is an empty list.
 //
 //testpolicy:allow parallel — swaps the package-level raceExcluded that racePackageList reads, so no parallel test may run beside it
 func TestRacePackageList(t *testing.T) {
 	t.Run("the production exclusion list drops nothing", func(t *testing.T) {
-		got, err := racePackageList(&Sweep{Src: raceRepo([]string{"alpha/a_test.go", "beta/b_test.go"}, nil)})
+		got, _, err := racePackageList(&Sweep{Src: raceRepo([]string{"alpha/a_test.go", "beta/b_test.go"}, nil)})
 		if err != nil {
 			t.Fatalf("racePackageList() error = %v, want nil", err)
 		}
@@ -357,7 +358,7 @@ func TestRacePackageList(t *testing.T) {
 		}
 	})
 	t.Run("two tracked test dirs give both packages", func(t *testing.T) {
-		got, err := racePackageList(&Sweep{Src: raceRepo([]string{"zeta/z_test.go", "pkg.go", "alpha/a_test.go"}, nil)})
+		got, _, err := racePackageList(&Sweep{Src: raceRepo([]string{"zeta/z_test.go", "pkg.go", "alpha/a_test.go"}, nil)})
 		if err != nil {
 			t.Fatalf("racePackageList() error = %v, want nil", err)
 		}
@@ -366,7 +367,7 @@ func TestRacePackageList(t *testing.T) {
 		}
 	})
 	t.Run("a test in a nested module is left out", func(t *testing.T) {
-		got, err := racePackageList(&Sweep{Src: raceRepo([]string{"alpha/a_test.go", "tracker/y_test.go"}, []string{"tracker/go.mod"})})
+		got, _, err := racePackageList(&Sweep{Src: raceRepo([]string{"alpha/a_test.go", "tracker/y_test.go"}, []string{"tracker/go.mod"})})
 		if err != nil {
 			t.Fatalf("racePackageList() error = %v, want nil", err)
 		}
@@ -377,7 +378,7 @@ func TestRacePackageList(t *testing.T) {
 	t.Run("an unreadable module listing is an error", func(t *testing.T) {
 		repo := baseRepo()
 		repo.listErr[". */go.mod"] = errors.New("git listing: boom")
-		_, err := racePackageList(&Sweep{Src: repo})
+		_, _, err := racePackageList(&Sweep{Src: repo})
 		if err == nil || !strings.Contains(err.Error(), "list nested modules") || !strings.Contains(err.Error(), "boom") {
 			t.Fatalf("racePackageList() error = %v, want it to name the read and its cause", err)
 		}
@@ -385,13 +386,13 @@ func TestRacePackageList(t *testing.T) {
 	t.Run("an unreadable test listing is an error", func(t *testing.T) {
 		repo := baseRepo()
 		repo.listErr[". *_test.go"] = errors.New("git listing: boom")
-		_, err := racePackageList(&Sweep{Src: repo})
+		_, _, err := racePackageList(&Sweep{Src: repo})
 		if err == nil || !strings.Contains(err.Error(), "list test files") || !strings.Contains(err.Error(), "boom") {
 			t.Fatalf("racePackageList() error = %v, want it to name the read and its cause", err)
 		}
 	})
 	t.Run("no test file is an empty list", func(t *testing.T) {
-		got, err := racePackageList(&Sweep{Src: baseRepo()})
+		got, _, err := racePackageList(&Sweep{Src: baseRepo()})
 		if err != nil {
 			t.Fatalf("racePackageList() error = %v, want nil", err)
 		}
@@ -407,7 +408,7 @@ func TestRacePackageList(t *testing.T) {
 			//testpolicy:allow no-global-swap — restores the exclusion list for later tests
 			raceExcluded = nil
 		})
-		got, err := racePackageList(&Sweep{Src: repo})
+		got, _, err := racePackageList(&Sweep{Src: repo})
 		if err != nil {
 			t.Fatalf("racePackageList() error = %v, want nil", err)
 		}
@@ -415,6 +416,66 @@ func TestRacePackageList(t *testing.T) {
 			t.Errorf("racePackageList() = %q, want %q", got, want)
 		}
 	})
+}
+
+// TestRaceTierRunsNestedModulesInTheirDirectory: Race() runs each nested
+// module's test packages in the module's own directory with packages relative
+// to it, so ./tracker/store is not run as a root package and a race there
+// turns the sweep RED; a module with no test file adds no command (gt-6f3jls).
+func TestRaceTierRunsNestedModulesInTheirDirectory(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		goMods []string
+		files  []string
+		// want is each go test call, as "dir pkg", in order.
+		want []string
+	}{
+		{"a nested module's test runs in its own directory", []string{"tracker/go.mod"},
+			[]string{"a/a_test.go", "tracker/store/x_test.go"}, []string{". ./internal/cmd", ". ./a", "tracker ./store"}},
+		{"a module with no test file adds no command", []string{"empty/go.mod", "tracker/go.mod"},
+			[]string{"a/a_test.go"}, []string{". ./internal/cmd", ". ./a"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeTier{}
+			s := raceSweep(t, fake)
+			s.Src = raceRepo(c.files, c.goMods)
+			if line, red := s.Race(); red {
+				t.Fatalf("Race() = %q, RED; want GREEN", line)
+			}
+			if got := fake.testRuns(); !slices.Equal(got, c.want) {
+				t.Errorf("Race() ran %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestRaceModulePackages covers one nested module's test directories: relative
+// to the module (./store for tracker/store), with the module root as ./ and
+// testdata, vendor, non-test and other modules' files left out.
+func TestRaceModulePackages(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		files  []string
+		module string
+		want   []string
+	}{
+		{"root and subdirectory", []string{"tracker/go.mod", "tracker/x_test.go", "tracker/store/x_test.go"}, "tracker", []string{"./", "./store"}},
+		{"another module's file is left out", []string{"tracker/go.mod", "tracker/x_test.go", "plugins/p_test.go"}, "tracker", []string{"./"}},
+		{"testdata and vendor are left out", []string{"tracker/go.mod", "tracker/x_test.go", "tracker/testdata/t_test.go", "tracker/vendor/v/v_test.go"}, "tracker", []string{"./"}},
+		{"a non-test file is left out", []string{"tracker/go.mod", "tracker/x.go"}, "tracker", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RaceModulePackages(c.files, c.module); !slices.Equal(got, c.want) {
+				t.Errorf("RaceModulePackages(%q, %q) = %q, want %q", c.files, c.module, got, c.want)
+			}
+		})
+	}
 }
 
 // TestRaceRunsWithPackages covers the race tier's table with the all-packages

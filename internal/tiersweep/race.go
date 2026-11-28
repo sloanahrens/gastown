@@ -1,7 +1,9 @@
 package tiersweep
 
 import (
+	"cmp"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,6 +27,8 @@ var raceLabelRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 type raceRun struct {
 	pkgs []string
 	args []string
+	// dir is the directory the entry's go test runs in; empty is the root.
+	dir string
 	// label keeps two entries on one package's log and resume key apart.
 	label string
 	// pooled starts the entry's serial.txt packages on the pool too, set per
@@ -32,51 +36,78 @@ type raceRun struct {
 	pooled bool
 }
 
-// raceRuns is the race tier's fixed entries; raceRunsWithPackages adds the one
-// that covers every listed package.
+// raceRuns is the race tier's fixed entries; raceRunsWithPackages adds the
+// entry for every listed package.
 var raceRuns = []raceRun{{pkgs: []string{racePkg}, args: raceArgs, label: "integration-walk"}}
 
-// raceExcluded names the race tier's packages that are not run. It is empty:
-// a test race is a defect to fix, never a skip, and an entry needs a bead and
-// a reason.
+// raceExcluded names the root module's packages that are not run. It is
+// empty: a test race is a defect to fix, never a skip, and an entry needs a
+// bead and a reason.
 var raceExcluded []string
 
-// racePackageList lists the root module's test packages the race tier runs:
-// every package RacePackages finds, less raceExcluded. The nested modules are
-// read as planIntegration reads them, so a test in a nested module never
-// enters the root race run. A listing that cannot be read is an error naming
-// the read, not an empty list: an empty list would pass without a run.
+// racePackageList lists what the race tier runs: the root module's test
+// packages RacePackages finds, less raceExcluded, and each nested module's
+// test packages, relative to that module. The nested modules are read as
+// planIntegration reads them, so a test in a nested module never enters the
+// root race run. A listing that cannot be read is an error naming the read,
+// not an empty list: an empty list would pass without a run.
 // raceRunsWithPackages is its caller.
-func racePackageList(s *Sweep) ([]string, error) {
+func racePackageList(s *Sweep) ([]string, []moduleRun, error) {
 	goMods, err := s.Src.LsFiles(".", "*/go.mod")
 	if err != nil {
-		return nil, fmt.Errorf("list nested modules: %w", err)
+		return nil, nil, fmt.Errorf("list nested modules: %w", err)
 	}
 	files, err := s.Src.LsFiles(".", "*_test.go")
 	if err != nil {
-		return nil, fmt.Errorf("list test files: %w", err)
+		return nil, nil, fmt.Errorf("list test files: %w", err)
 	}
 	pkgs := RacePackages(slices.Concat(files, goMods))
 	if len(raceExcluded) > 0 {
 		pkgs = slices.DeleteFunc(pkgs, func(pkg string) bool { return slices.Contains(raceExcluded, pkg) })
 	}
-	return pkgs, nil
+	var mods []moduleRun
+	for _, m := range NestedModules(goMods) {
+		if p := RaceModulePackages(files, m); len(p) > 0 {
+			mods = append(mods, moduleRun{dir: m, pkgs: p})
+		}
+	}
+	return pkgs, mods, nil
 }
 
-// raceRunsWithPackages is the race tier's table with one entry added: raceRuns
-// followed by every package racePackageList lists, under -race, labeled
-// all-packages. It builds a new table, so raceRuns is neither changed nor
-// appended to and a second call sees the same table. A listing that cannot be
-// read is returned as the error, never as a table missing its entry.
+// RaceModulePackages returns the directories of one nested module's test
+// packages relative to that module (./store for tracker/store), leaving out
+// files under testdata/ or vendor/ and every file outside the module. The
+// result is sorted bytewise and holds each directory once.
+func RaceModulePackages(files []string, module string) []string {
+	var dirs []string
+	for _, f := range files {
+		if dir := path.Dir(f); strings.HasSuffix(f, "_test.go") && !inTestdataOrVendor(f) &&
+			(dir == module || strings.HasPrefix(dir, module+"/")) {
+			dirs = append(dirs, "./"+strings.TrimPrefix(strings.TrimPrefix(dir, module), "/"))
+		}
+	}
+	return sortedUnique(dirs)
+}
+
+// raceRunsWithPackages is the race tier's table with the listed entries added:
+// raceRuns, then the root module's packages under -race labeled all-packages,
+// then one entry per nested module run in the module's own directory. It
+// builds a new table, so raceRuns is neither changed nor appended to and a
+// second call sees the same table. A listing that cannot be read is returned
+// as the error, never as a table missing its entries.
 func raceRunsWithPackages(s *Sweep) ([]raceRun, error) {
-	pkgs, err := racePackageList(s)
+	pkgs, mods, err := racePackageList(s)
 	if err != nil {
 		return nil, err
 	}
-	// This entry's serial.txt packages run alone: compiling them beside the
+	// The root entry's serial.txt packages run alone: compiling them beside the
 	// others under -race ran the sweep runner out of memory, and the compiler
 	// was killed on ./internal/cmd (gt-hhvw3f).
-	return append(slices.Clone(raceRuns), raceRun{pkgs: pkgs, args: []string{"-race"}, label: "all-packages"}), nil
+	runs := append(slices.Clone(raceRuns), raceRun{pkgs: pkgs, args: []string{"-race"}, label: "all-packages"})
+	for _, m := range mods {
+		runs = append(runs, raceRun{pkgs: m.pkgs, args: []string{"-race"}, dir: m.dir})
+	}
+	return runs, nil
 }
 
 // Race runs the race tier, raceRunsWithPackages' table, and returns its summary
@@ -123,7 +154,7 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 		if run.label != "" && !raceLabelRE.MatchString(run.label) {
 			return raceRefusal(s, fmt.Sprintf("label %q is not [A-Za-z0-9._-]+", run.label), elapsed())
 		}
-		name := run.pkgs[0]
+		name := packageName(cmp.Or(run.dir, "."), run.pkgs[0])
 		if run.label != "" {
 			name += "~" + run.label
 		}
@@ -152,7 +183,7 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 	for _, run := range runs {
 		runner.Label = run.label
 		runner.Pooled = run.pooled
-		c := runner.Tier(TierRace, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), run.args, run.pkgs)
+		c := runner.Tier(TierRace, cmp.Or(run.dir, "."), slotPrefix(s.Opts.Nice, s.Opts.NoSlot), run.args, run.pkgs)
 		passed += c.Passed
 		failed += c.Failed
 		skipped += c.Skipped
