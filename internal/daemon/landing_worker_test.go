@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -2305,6 +2306,12 @@ func throttleKubectl(argvs *[][]string) cmdRunFunc {
 	}
 }
 
+// argvEndsWith reports whether argv ends with exactly want, and false when
+// argv is shorter than want rather than slicing out of bounds.
+func argvEndsWith(argv, want []string) bool {
+	return len(argv) >= len(want) && slices.Equal(argv[len(argv)-len(want):], want)
+}
+
 // TestLandingWorkerGateRecorderIsSet: the candidate gate a Forgejo rig builds
 // records each finished run, and the row's throttle is read through the control
 // cluster's kubectl.
@@ -2333,8 +2340,33 @@ func TestLandingWorkerGateRecorderIsSet(t *testing.T) {
 		}
 	}
 	wantRead := runnerThrottleArgs(runnerPod)
-	if !slices.Equal(argvs[1][len(argvs[1])-len(wantRead):], wantRead) {
-		t.Errorf("kubectl argv %q does not end with the read into the named runner pod", argvs[1])
+	if !argvEndsWith(argvs[1], wantRead) {
+		t.Errorf("kubectl argv %q does not end with the read into the named runner pod %q", argvs[1], wantRead)
+	}
+}
+
+// TestLandingWorkerGateRecorderArgvSuffix: argvEndsWith tells a suffix that
+// matches from one that does not, and a short argv is a false rather than a
+// panic.
+func TestLandingWorkerGateRecorderArgvSuffix(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+		want []string
+		ends bool
+	}{
+		{name: "argv shorter than want", argv: []string{"kubectl", "exec"}, want: []string{"exec", "pod", "cat"}, ends: false},
+		{name: "argv ending in want", argv: []string{"kubectl", "-n", "forgejo", "exec", "pod", "cat"}, want: []string{"exec", "pod", "cat"}, ends: true},
+		{name: "argv of enough length ending in something else", argv: []string{"kubectl", "-n", "forgejo", "exec", "other", "cat"}, want: []string{"exec", "pod", "cat"}, ends: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := argvEndsWith(tt.argv, tt.want); got != tt.ends {
+				t.Errorf("argvEndsWith(%q, %q) = %v, want %v", tt.argv, tt.want, got, tt.ends)
+			}
+		})
 	}
 }
 
@@ -2360,13 +2392,14 @@ func TestLandingWorkerGateRecorderWithoutControlClusterLeavesCountersUnmeasured(
 
 // TestLandingWorkerGateRecorderKubectlFailureLeavesCountersUnmeasured: a kubectl
 // that fails still appends the row, with the counters at -1, and its stderr
-// stays out of the recorded row.
+// stays out of the recorded row and the gate run log.
 func TestLandingWorkerGateRecorderKubectlFailureLeavesCountersUnmeasured(t *testing.T) {
 	t.Parallel()
+	const stderr = "error: unable to connect"
 	gate, townRoot := recorderLanding(t, &config.TierSweepRunnerConfig{
 		Backend: config.TierSweepRunnerKubernetes, Context: "control"},
 		func(*exec.Cmd) ([]byte, []byte, error) {
-			return nil, []byte("error: unable to connect"), errors.New("exit status 1")
+			return nil, []byte(stderr), errors.New("exit status 1")
 		})
 	gate.Recorder(land.GateRun{Rig: "testrig", Bead: "gt-a", SHA: "c0ffee", Passed: true})
 	runs := gateRunRecorderRows(t, townRoot)
@@ -2375,6 +2408,20 @@ func TestLandingWorkerGateRecorderKubectlFailureLeavesCountersUnmeasured(t *test
 	}
 	if p, th, us := runs[0].RunnerPeriods, runs[0].RunnerThrottled, runs[0].RunnerThrottledUsec; p != -1 || th != -1 || us != -1 {
 		t.Errorf("counters = (%d, %d, %d), want all -1 after a failed kubectl", p, th, us)
+	}
+	row, err := json.Marshal(runs[0])
+	if err != nil {
+		t.Fatalf("marshal the recorded row: %v", err)
+	}
+	if bytes.Contains(row, []byte(stderr)) {
+		t.Errorf("the recorded row %s carries kubectl's stderr %q; want it unrecorded", row, stderr)
+	}
+	logged, err := os.ReadFile(filepath.Join(townRoot, ".runtime", "metrics", "gate-runs.jsonl"))
+	if err != nil {
+		t.Fatalf("read the gate run log: %v", err)
+	}
+	if bytes.Contains(logged, []byte(stderr)) {
+		t.Errorf("the gate run log carries kubectl's stderr %q; want it unrecorded", stderr)
 	}
 }
 
