@@ -78,6 +78,15 @@ func (l *Lander) finishCar(ctx context.Context, c *car, res Result, verdict Verd
 	}
 	l.logf("%s: landed %s on %s/%s (patch-id %s)", w.BeadID, shortSHA(merged), remote, w.Target, shortSHA(patchID))
 
+	// A landed bead's stored review is spent, and nothing expires it: leaving it
+	// keeps one record per bead forever (gt-eq5nky). A failed delete is logged
+	// and changes nothing else, so the landing stays landed.
+	if l.Ahead != nil {
+		if err := l.Ahead.Delete(w.BeadID); err != nil {
+			l.logf("%s: deleting the stored review failed: %v", w.BeadID, err)
+		}
+	}
+
 	if l.DeferBookkeeping {
 		// The ref and the landings line are the record a crash must not lose;
 		// the bead half reads the record back, so it is the later pass's work.
