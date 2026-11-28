@@ -125,6 +125,12 @@ func persistentPreRun(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Listed commands join their town's in-flight list before running, so a
+	// daemon drain waits for them; a draining town refuses the command here.
+	if err := holdInFlight(cmd, args, detectTownRootFromCwd); err != nil {
+		return err
+	}
+
 	// Town-running commands refuse to start on a town config file that does
 	// not parse (gt-fcxe9.10) or against a bd whose schema level or JSON
 	// contract gt does not know (gt-7iwy0.1). Read-only commands skip this
