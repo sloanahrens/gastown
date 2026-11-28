@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -119,6 +120,58 @@ func TestPatrolScanCutsSweep(t *testing.T) {
 	}
 	if at, ok, err := loadPatrolLastRun(town, "patrol_scan"); err != nil || ok || !d.patrolScanRun.last().IsZero() {
 		t.Errorf("the sweep recorded patrol_scan: disk %v, %v (err %v); want none", at, ok, err)
+	}
+}
+
+// TestPatrolScanCutsTrigger: a free flag runs one sweep and the sweep releases
+// the flag; a held flag and an inactive patrol run none (gt-pgdyvf). Each case
+// runs in a synctest bubble, so synctest.Wait joins the sweep goroutine that
+// patrolScanCycles tracks without a wall-clock wait.
+func TestPatrolScanCutsTrigger(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		active bool
+		held   bool
+		swept  bool
+	}{
+		{name: "free flag", active: true, swept: true},
+		{name: "held flag", active: true, held: true},
+		{name: "inactive patrol", active: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				town := t.TempDir()
+				registerTestRigs(t, town, map[string]string{"alpha": "al"})
+				// alpha's polecats path is a file, so the sweep cannot list it
+				// and logs the error: a sweep that ran is visible in the log.
+				mustMkdirAll(t, filepath.Join(town, "alpha"))
+				writeFile(t, filepath.Join(town, "alpha", "polecats"), "")
+				var buf bytes.Buffer
+				d := &Daemon{
+					config: &Config{TownRoot: town},
+					logger: log.New(&buf, "", 0),
+					patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+						PatrolScan: &PatrolScanConfig{Enabled: tc.active},
+					}},
+				}
+				d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) {
+					return &beads.Issue{ID: id}, nil
+				}
+				d.patrolScanRunning.Store(tc.held)
+
+				d.triggerPatrolScanCuts()
+				synctest.Wait()
+
+				if got, want := strings.Contains(buf.String(), "patrol_scan: alpha: error: "), tc.swept; got != want {
+					t.Errorf("log = %q; swept alpha = %v, want %v", buf.String(), got, want)
+				}
+				if got := d.patrolScanRunning.Load(); got != tc.held {
+					t.Errorf("patrolScanRunning = %v after the trigger, want %v: the sweep releases the flag it took and leaves a held one alone", got, tc.held)
+				}
+			})
+		})
 	}
 }
 

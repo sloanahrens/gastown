@@ -36,6 +36,23 @@ func (d *Daemon) patrolScanCuts(h *patrolScanHost) {
 	d.sweepCuts(h, d.getPatrolRigs("patrol_scan"))
 }
 
+// triggerPatrolScanCuts runs one cut sweep on its own goroutine, under
+// patrolScanRunning, so a cut seat is revived between patrol passes. It does
+// nothing when the patrol is inactive; a held flag skips the sweep with no log
+// line. The goroutine is counted in patrolScanCycles (gt-pgdyvf).
+func (d *Daemon) triggerPatrolScanCuts() {
+	if !d.isPatrolActive("patrol_scan") {
+		return
+	}
+	d.patrolScanCycles.Add(1)
+	go func() {
+		defer d.patrolScanCycles.Done()
+		runUnderPatrolScanFlag(&d.patrolScanRunning, func() {
+			d.patrolScanCuts(&patrolScanHost{d: d})
+		})
+	}()
+}
+
 // sweepCuts runs the cut check over rigs through eachCutRig and logs each
 // report, so a rig that cannot be listed does not stop the next. The scanner is
 // built as patrolScanSeat's. It records no patrol run: the caller guards the
