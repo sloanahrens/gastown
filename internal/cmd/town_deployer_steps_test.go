@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -190,6 +191,54 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 			t.Error("newRealSteps does not wire the rollback code")
 		}
 	})
+}
+
+// TestTownDeployerStepsLiveKey: splitLiveVersionKey returns the three parts of
+// <kind>/<namespace>/<name>, and a key of another shape or with a kind,
+// namespace or name that cannot be one is an error quoting the key with no
+// parts returned (gt-jk0q0v).
+func TestTownDeployerStepsLiveKey(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, key                string
+		kind, namespace, resName string
+		wantErr                  bool
+	}{
+		{"a good key", "deployment/gt-system/gt-daemon", "deployment", "gt-system", "gt-daemon", false},
+		{"two parts", "deployment/gt-daemon", "", "", "", true},
+		{"four parts", "deployment/gt-system/gt-daemon/x", "", "", "", true},
+		{"an empty key", "", "", "", "", true},
+		{"a kind that is a flag", "-deployment/gt-system/gt-daemon", "", "", "", true},
+		{"an empty kind", "/gt-system/gt-daemon", "", "", "", true},
+		{"a namespace that is not a DNS label", "deployment/GT/gt-daemon", "", "", "", true},
+		{"an empty namespace", "deployment//gt-daemon", "", "", "", true},
+		{"a name that is not a resource name", "deployment/gt-system/-gt-daemon", "", "", "", true},
+		{"an empty name", "deployment/gt-system/", "", "", "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			kind, namespace, name, err := splitLiveVersionKey(tt.key)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("splitLiveVersionKey(%q) = %q, %q, %q, want an error", tt.key, kind, namespace, name)
+				}
+				if !strings.Contains(err.Error(), strconv.Quote(tt.key)) {
+					t.Errorf("splitLiveVersionKey(%q) = %v, want it to quote the key", tt.key, err)
+				}
+				if kind != "" || namespace != "" || name != "" {
+					t.Errorf("splitLiveVersionKey(%q) = %q, %q, %q beside its error, want no parts", tt.key, kind, namespace, name)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("splitLiveVersionKey(%q) = %v", tt.key, err)
+			}
+			if kind != tt.kind || namespace != tt.namespace || name != tt.resName {
+				t.Errorf("splitLiveVersionKey(%q) = %q, %q, %q, want %q, %q, %q", tt.key, kind, namespace, name, tt.kind, tt.namespace, tt.resName)
+			}
+		})
+	}
 }
 
 // TestTownDeployerStepsApplyRefuses: Apply refuses a changed file byte, another
