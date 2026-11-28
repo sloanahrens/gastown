@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/session"
@@ -118,5 +119,39 @@ func TestPatrolScanCutsSweep(t *testing.T) {
 	}
 	if at, ok, err := loadPatrolLastRun(town, "patrol_scan"); err != nil || ok || !d.patrolScanRun.last().IsZero() {
 		t.Errorf("the sweep recorded patrol_scan: disk %v, %v (err %v); want none", at, ok, err)
+	}
+}
+
+// TestPatrolScanCutsAll: an active patrol sweeps its rigs, and an inactive
+// patrol and a nil config read no seat (gt-rzaxho).
+func TestPatrolScanCutsAll(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		on, cfg bool
+		name    string
+	}{
+		{true, true, "active patrol"},
+		{false, true, "inactive patrol"},
+		{true, false, "nil config"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			registerTestRigs(t, town, map[string]string{"alpha": "al"})
+			// alpha is a file: listing its polecats fails, so a swept rig logs.
+			if err := os.WriteFile(filepath.Join(town, "alpha"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&buf, "", 0), patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: tc.on}}}}
+			if !tc.cfg {
+				d.config = nil
+			}
+			d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
+			d.patrolScanCuts(&patrolScanHost{d: d})
+			if got, want := buf.String(), "patrol_scan: alpha: error: listing polecats:"; strings.Contains(got, want) != (tc.on && tc.cfg) {
+				t.Errorf("log = %q; swept alpha = %v, want %v", got, strings.Contains(got, want), tc.on && tc.cfg)
+			}
+		})
 	}
 }
