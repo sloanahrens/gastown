@@ -399,12 +399,19 @@ the revoked value until it restarts.
 
 The restore below was rehearsed against the nightly archive written on
 2026-11-18, into a scratch pair. It restores the dump; it does not rehearse the
-cluster volume.
+cluster volume. That archive predates the bundle layout: restore it with the
+steps below, skipping "The bundle layout". The bundle layout's steps are not
+rehearsed.
 
 The nightly host job runs the dump inside the forgejo pod and writes
-`forgejo-dump-<ts>.tar.gz`. The archive holds `app.ini`, the repositories, the
-data directory and `forgejo-db.sql`: treat it as sensitive as the live data.
-`app.ini` in a standard Forgejo configuration holds the application secrets; the
+`forgejo-dump-<ts>.tar.gz`. Before the switch the archive holds `app.ini`, the
+repositories, the data directory and `forgejo-db.sql`. After the switch it holds
+`app.ini`, the data directory and `forgejo-db.sql`, and no repositories or
+package data; beside it, `forgejo-repos-<ts>/` holds `manifest.json`,
+`<owner>/<name>.bundle` for each non-empty repository and
+`<owner>/<name>.config.tar.gz` (that repository's git config and `hooks/`) for
+every repository. Treat either archive as sensitive as the live data. `app.ini`
+in a standard Forgejo configuration holds the application secrets; the
 rehearsal did not read those values.
 
 Find the SQL entry from the archive's listing rather than by extracting the
@@ -421,6 +428,24 @@ listed.
 Restore into a scratch PostgreSQL 17 and a scratch Forgejo 16.0.5, never into
 the live pair. Put the scratch pair on a network with no route out, and run
 Forgejo with mirrors, cron, Actions, mail and SSH off.
+
+### The bundle layout
+
+These steps are not rehearsed. Load the database as "The database" describes
+below, then restore the repositories from `forgejo-repos-<ts>/`, in this order:
+
+1. Clone each bundle: `git clone --mirror <bundle>
+   <repositories>/<owner>/<name>.git`.
+2. Initialize each repository the manifest marks empty: `git init --bare
+   <repositories>/<owner>/<name>.git`.
+3. Extract each settings archive into its repository:
+   `tar -xzf <archive> -C <repositories>/<owner>/<name>.git`, which replaces
+   the `config` the clone wrote.
+4. Regenerate the hooks: `forgejo admin regenerate hooks`.
+
+A restored `config` can hold mirror remotes and their credentials: treat the
+restored set as sensitive. The no-route-out rule above for the scratch pair
+applies.
 
 ### The database
 
