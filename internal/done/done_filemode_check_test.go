@@ -180,9 +180,10 @@ func envHome(home string) func(string) string {
 	}
 }
 
-// seatHome stages TASK.md's boxes and the outbox result under a private home;
-// marker is MODE's contents, empty for no marker, "/" for a directory there.
-func seatHome(t *testing.T, marker string, boxes []taskfile.Box, result outbox.Result) string {
+// seatWork stages a file-mode seat root under a private temp dir and returns
+// the worktree under its sandbox town root that a run submits from; marker is
+// MODE's contents, empty for no marker, "/" for a directory there.
+func seatWork(t *testing.T, marker string, boxes []taskfile.Box, result outbox.Result) string {
 	t.Helper()
 	files := map[string]string{
 		".gt/task/TASK.md":                seatTaskText(boxes...),
@@ -195,40 +196,38 @@ func seatHome(t *testing.T, marker string, boxes []taskfile.Box, result outbox.R
 	default:
 		files[".gt/task/"+taskfile.ModeFile] = marker
 	}
-	return filepath.Dir(filepath.Dir(seatDir(t, files)))
+	root := filepath.Dir(filepath.Dir(seatDir(t, files)))
+	return filepath.Join(root, taskfile.SeatTownDir, "work")
 }
 
-// TestNoBeadAccessDoneRefusesUntickedBoxBeforeRebase drives submitForLanding
-// with a private home: a file-mode seat with one unticked box is refused, and
-// named, before the rebase and the gate; every box ticked submits; a seat with
-// no marker submits reading no TASK.md; an unreadable marker, an unreachable
-// task directory and an unnameable home refuse (gt-kqa840).
-func TestNoBeadAccessDoneRefusesUntickedBoxBeforeRebase(t *testing.T) {
+// TestNoBeadAccessDoneRootFromWorktree drives submitForLanding with a worktree
+// under a private file-mode seat root: a seat with one unticked box is refused,
+// and named, before the rebase and the gate even though the run's HOME names a
+// markerless directory; every box ticked submits; a worktree with no marker
+// above it submits reading no TASK.md; an unreadable marker refuses; and a run
+// with no worktree path refuses before the rebase (gt-ubbo9f).
+func TestNoBeadAccessDoneRootFromWorktree(t *testing.T) {
 	t.Parallel()
 	boxes := []taskfile.Box{{Text: "one"}, {Text: "two"}}
 	seat := func(marker string, ticked ...int) string {
-		return seatHome(t, marker, boxes, outbox.Result{Ticked: ticked})
+		return seatWork(t, marker, boxes, outbox.Result{Ticked: ticked})
 	}
-	unreachable := func() string {
-		home := testutil.PrivateTempDir(t)
-		must(t, os.MkdirAll(filepath.Join(home, ".gt"), 0o700))
-		must(t, os.Symlink(filepath.Join(home, ".gt", "task"), filepath.Join(home, ".gt", "task")))
-		return home
-	}
-	for name, tc := range map[string]struct{ home, want string }{
-		"one unticked box refuses before the rebase": {home: seat(taskfile.ModeFiles, 0), want: "- [ ] two"},
-		"every box ticked submits":                   {home: seat(taskfile.ModeFiles, 0, 1)},
-		"no marker reads dolt mode and no TASK.md":   {home: seat("")},
-		"an unreadable marker refuses":               {home: seat("/"), want: "bead access is unknown"},
-		"an unreachable task directory refuses":      {home: unreachable(), want: "task directory"},
-		"a home the run cannot name refuses":         {home: "", want: "cannot name the seat's home"},
+	for name, tc := range map[string]struct{ worktree, want string }{
+		"one unticked box in the worktree's seat refuses before the rebase": {worktree: seat(taskfile.ModeFiles, 0), want: "- [ ] two"},
+		"every box ticked submits":                                    {worktree: seat(taskfile.ModeFiles, 0, 1)},
+		"no marker above the worktree reads dolt mode and no TASK.md": {worktree: seat("")},
+		"an unreadable marker refuses":                                {worktree: seat("/"), want: "cannot be read"},
+		"a run with no worktree refuses before the rebase":            {worktree: "", want: "absolute"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := newSubmitHarness(t)
 			// Behind the target, so a rebase would move the head if it ran.
 			h.repo.behind = 1
-			h.r.env = envHome(tc.home)
+			h.r.cwd = tc.worktree
+			// HOME names a directory with no marker: only the worktree can
+			// tell this run it sits in a file-mode seat.
+			h.r.env = envHome(t.TempDir())
 			if err := h.submit(); tc.want == "" {
 				if err != nil {
 					t.Fatalf("submit: %v", err)
