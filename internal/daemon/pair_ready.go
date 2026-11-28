@@ -599,23 +599,30 @@ func pairReadyCommitItem(kind attention.Kind) bool {
 		kind == attention.KindImagesFailed || kind == attention.KindImagesUnknown
 }
 
-// goListUnreadOnce drops the unreadable item the go list streak raised when the
-// rig's own scan already raised an images-unknown item: both come from the one run
-// list failing, and one outage is one alert. A rig whose scan raised none keeps it,
-// so an unreadable streak never reads as a healthy rig.
+// goListUnreadOnce drops a streak item whose key a scanned item already carries,
+// and the unreadable item the go list streak raised when the rig's own scan
+// already raised an images-unknown item: both come from the one run list
+// failing, and one outage is one alert. The key is what the queue tells items by,
+// so dropping by key here keeps the pass to one item per key by construction and
+// does not lean on the queue's first-wins rule. A rig whose scan raised neither
+// keeps the item, so an unreadable streak never reads as a healthy rig.
 func goListUnreadOnce(scanned, streak []attention.Item) []attention.Item {
+	keys := make(map[string]bool, len(scanned))
+	unknown := false
 	for _, it := range scanned {
+		keys[it.Key] = true
 		if it.Kind == attention.KindImagesUnknown {
-			var out []attention.Item
-			for _, s := range streak {
-				if s.Kind != attention.KindDeployPairUnreadable {
-					out = append(out, s)
-				}
-			}
-			return out
+			unknown = true
 		}
 	}
-	return streak
+	var out []attention.Item
+	for _, s := range streak {
+		if keys[s.Key] || (unknown && s.Kind == attention.KindDeployPairUnreadable) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // pairReadyKeptItem reports whether an item the check holds is one it rebuilds

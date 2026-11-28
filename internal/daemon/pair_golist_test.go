@@ -267,20 +267,52 @@ func TestPairGoListDegradedCollectorIsRegistered(t *testing.T) {
 	t.Fatalf("no collector is registered for %s", attention.KindDeployPairGoListDegraded)
 }
 
-// TestPairGoListUnreadOnce: the streak's unreadable item is dropped when the rig's
-// scan already raised an images-unknown item for the same failing run list, and
-// kept when the scan raised none; the degraded item is never dropped.
+// TestPairGoListUnreadOnce: the pass emits one item per key, so the streak's
+// unreadable item is dropped when a scanned item already carries its key, or
+// when the rig's scan raised an images-unknown item for the same failing run
+// list; the streak's item is kept when the scan raised neither, and the degraded
+// item is never dropped.
 func TestPairGoListUnreadOnce(t *testing.T) {
 	t.Parallel()
-	unread := pairReadyUnreadableItem("gastown", errors.New("x"))
+	unread := pairReadyUnreadableItem("gastown", errors.New("listing the images builds failed"))
+	scanUnread := pairReadyUnreadableItem("gastown", errors.New("the green scan failed"))
 	degraded := attention.Item{Key: "k", Kind: attention.KindDeployPairGoListDegraded}
 	unknown := attention.Item{Key: "u", Kind: attention.KindImagesUnknown}
 
-	if got := goListUnreadOnce([]attention.Item{unknown}, []attention.Item{degraded, unread}); !slices.Equal(got, []attention.Item{degraded}) {
-		t.Errorf("with an unknown item the streak items = %+v, want only the degraded item", got)
+	tests := []struct {
+		name    string
+		scanned []attention.Item
+		streak  []attention.Item
+		want    []attention.Item
+	}{
+		{
+			name:    "a scanned item of the same key is the one kept",
+			scanned: []attention.Item{scanUnread},
+			streak:  []attention.Item{degraded, unread},
+			want:    []attention.Item{scanUnread, degraded},
+		},
+		{
+			name:    "an images-unknown item from the scan drops the streak's unreadable item",
+			scanned: []attention.Item{unknown},
+			streak:  []attention.Item{degraded, unread},
+			want:    []attention.Item{unknown, degraded},
+		},
+		{
+			name:   "a scan that raised neither keeps the streak's unreadable item",
+			streak: []attention.Item{degraded, unread},
+			want:   []attention.Item{degraded, unread},
+		},
 	}
-	if got := goListUnreadOnce(nil, []attention.Item{unread}); !slices.Equal(got, []attention.Item{unread}) {
-		t.Errorf("with no unknown item the streak items = %+v, want the unreadable item kept", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// The pass appends the streak's items after the scanned ones, so the
+			// row asserts the emitted items, not only the helper's answer.
+			got := append(append([]attention.Item{}, tt.scanned...), goListUnreadOnce(tt.scanned, tt.streak)...)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("the pass emitted %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
 
