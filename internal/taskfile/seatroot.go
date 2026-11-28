@@ -27,12 +27,14 @@ func FindSeatRoot(dir string) (string, error) {
 		markerPath := filepath.Join(cur, marker)
 		data, err := os.ReadFile(markerPath)
 		switch {
-		case err == nil && strings.TrimSpace(string(data)) == ModeFiles:
-			rel, relErr := filepath.Rel(cur, dir)
-			if relErr != nil || (rel != SeatTownDir && !strings.HasPrefix(rel, SeatTownDir+string(filepath.Separator))) {
-				return "", fmt.Errorf("%s holds a file-mode marker but %s is not under its sandbox town root, so the marker belongs to another run", markerPath, dir)
+		case err == nil:
+			if strings.TrimSpace(string(data)) == ModeFiles {
+				rel, relErr := filepath.Rel(cur, dir)
+				if relErr != nil || (rel != SeatTownDir && !strings.HasPrefix(rel, SeatTownDir+string(filepath.Separator))) {
+					return "", fmt.Errorf("%s holds a file-mode marker but %s is not under its sandbox town root, so the marker belongs to another run", markerPath, dir)
+				}
+				return cur, nil
 			}
-			return cur, nil
 		case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR): // a path component that is a file holds no marker
 		default:
 			return "", fmt.Errorf("the file-mode marker %s cannot be read, so the caller cannot tell whether it writes a bead or its outbox: %w", markerPath, err)

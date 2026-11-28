@@ -22,6 +22,7 @@ func TestFindSeatRootFindsTheFilesSeat(t *testing.T) {
 		{"the sandbox town root itself", ModeFiles, "", "gt", ".", "", false},
 		{"the nearest of two files seats", ModeFiles, ModeFiles, "gt/gt/work", "gt", "", false},
 		{"a closer marker naming another mode", ModeFiles, "dolt", "gt/work", ".", "", false},
+		// The walk reaches the filesystem root: this row assumes no seat marker above the temp dir.
 		{"no seat in any ancestor", "", "", "plain/dir", "", "", false},
 		{"a marker that cannot be read", "", "", "gt/gastown", "", "cannot be read", true},
 		{"a files marker whose town does not hold dir", ModeFiles, "", "elsewhere", "", "sandbox town root", false},
