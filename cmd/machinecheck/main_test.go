@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/testutil"
@@ -49,5 +51,32 @@ func TestJudgeFailsAStdoutProblemOnACleanRun(t *testing.T) {
 				t.Errorf("judge(%s, %q) = %+v, want a failure: %v", tc.mode, tc.stdout, got, tc.fails)
 			}
 		})
+	}
+}
+
+// TestJudgedRunPrintsByName: a judged run is printed with its command and mode, so it sits beside
+// the skipped runs (gt-674he8).
+func TestJudgedRunPrintsByName(t *testing.T) {
+	t.Parallel()
+	if got, want := judgedLine("gt status --json"), "machinecheck: ok gt status --json"; got != want {
+		t.Errorf("judged run printed %q, want %q", got, want)
+	}
+}
+
+// TestVerdictFailsBelowTheFloor: fewer judged runs than the floor fail naming judged and floor, the
+// floor passes, and a failed run still fails (gt-674he8).
+func TestVerdictFailsBelowTheFloor(t *testing.T) {
+	t.Parallel()
+	below := verdict(judgedFloor-1, 0)
+	if below == nil || !strings.Contains(below.Error(), strconv.Itoa(judgedFloor-1)) || !strings.Contains(below.Error(), strconv.Itoa(judgedFloor)) {
+		t.Errorf("verdict below the floor = %v, want it naming %d judged and floor %d", below, judgedFloor-1, judgedFloor)
+	}
+	for _, tc := range []struct {
+		judged, failed int
+		fails          bool
+	}{{judgedFloor, 0, false}, {judgedFloor, 1, true}, {0, 0, true}} {
+		if err := verdict(tc.judged, tc.failed); (err != nil) != tc.fails {
+			t.Errorf("verdict(%d, %d) = %v, want error: %v", tc.judged, tc.failed, err, tc.fails)
+		}
 	}
 }
