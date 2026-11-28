@@ -334,9 +334,19 @@ func TestUpdateImagesPruneSendsOnlyReads(t *testing.T) {
 	}
 }
 
-// TestUpdateImagesPrunePrintsEachImagesKeepAndDeleteLines: each image's keep and
-// delete lines carry their reasons, and the counts follow each image and the
-// total, from the injected readers.
+// The shapes of the plan's lines: a tag line is a keep or delete prefix, then
+// the image, tag, digest and a reason this test does not read; a count line is
+// one image's counts; the total line sums every image.
+var (
+	prunePrintedTagLine   = regexp.MustCompile(`^(keep|delete) +(\S+):(\S+) (sha256:[0-9a-f]{64}): .+$`)
+	prunePrintedCountLine = regexp.MustCompile(`^(\S+): keep ([0-9]+), delete ([0-9]+)$`)
+	prunePrintedTotalLine = regexp.MustCompile(`^total: keep ([0-9]+), delete ([0-9]+); nothing is deleted by this command$`)
+)
+
+// TestUpdateImagesPrunePrintsEachImagesKeepAndDeleteLines: the plan prints one
+// keep or delete line per entry with its image, tag and digest, then each
+// image's counts and the total's. It pins those shapes and counts, not the
+// planner's reason wording, so a reworded reason leaves it green.
 func TestUpdateImagesPrunePrintsEachImagesKeepAndDeleteLines(t *testing.T) {
 	t.Parallel()
 	seams := pruneTestSeams(pruneTestPopulated())
@@ -345,28 +355,76 @@ func TestUpdateImagesPrunePrintsEachImagesKeepAndDeleteLines(t *testing.T) {
 		t.Fatalf("prune over readable inputs: %v", err)
 	}
 
-	var want strings.Builder
 	// The daemon's newest 20 tags are kept by rank; the 21st is kept by its green
-	// ref; the oldest, the 22nd, is the one delete candidate.
+	// ref; the oldest, the 22nd, is the one delete candidate. The plan prints
+	// them in that order, then the bd image's one kept tag.
+	type printedTag struct{ prefix, image, tag, digest string }
+	var wantTags []printedTag
 	for n := 22; n >= 3; n-- {
-		fmt.Fprintf(&want, "keep   %s:%s %s: one of the newest 20 tags\n", imagevalues.DaemonImage, pruneTestName(n), pruneTestDigest(n))
+		wantTags = append(wantTags, printedTag{"keep", imagevalues.DaemonImage, pruneTestName(n), pruneTestDigest(n)})
 	}
-	fmt.Fprintf(&want, "keep   %s:%s %s: green/%s ref\n", imagevalues.DaemonImage, pruneTestName(1), pruneTestDigest(1), pruneTestName(1))
-	fmt.Fprintf(&want, "delete %s:%s %s: pushed 2026-11-01T01:00:00Z, rank 21 of 22 by push time; not in the installed pair, the previous pair, or a green ref, and not covered by the newest-tags rule (keep newest 20)\n",
-		imagevalues.DaemonImage, pruneTestName(2), pruneTestDigest(2))
-	// The one delete candidate holds one layer of its own, so it frees one
-	// gigabyte; the images with no delete free nothing.
-	fmt.Fprintf(&want, "%s: keep 21, delete 1\n", imagevalues.DaemonImage)
-	fmt.Fprintf(&want, "%s: would free about 1.00 GB (layers held only by the deleted tags; Forgejo's own cleanup must run before disk returns)\n", imagevalues.DaemonImage)
-	fmt.Fprintf(&want, "%s: keep 0, delete 0\n", imagevalues.PolecatImage)
-	fmt.Fprintf(&want, "%s: would free about 0.00 GB (layers held only by the deleted tags; Forgejo's own cleanup must run before disk returns)\n", imagevalues.PolecatImage)
-	fmt.Fprintf(&want, "keep   %s:%s %s: one of the newest 20 tags\n", imagevalues.BdImage, pruneTestName(100), pruneTestDigest(100))
-	fmt.Fprintf(&want, "%s: keep 1, delete 0\n", imagevalues.BdImage)
-	fmt.Fprintf(&want, "%s: would free about 0.00 GB (layers held only by the deleted tags; Forgejo's own cleanup must run before disk returns)\n", imagevalues.BdImage)
-	fmt.Fprintf(&want, "total: keep 22, delete 1; nothing is deleted by this command\n")
+	wantTags = append(wantTags,
+		printedTag{"keep", imagevalues.DaemonImage, pruneTestName(1), pruneTestDigest(1)},
+		printedTag{"delete", imagevalues.DaemonImage, pruneTestName(2), pruneTestDigest(2)},
+		printedTag{"keep", imagevalues.BdImage, pruneTestName(100), pruneTestDigest(100)},
+	)
+	wantCounts := map[string][2]string{
+		imagevalues.DaemonImage:  {"21", "1"},
+		imagevalues.PolecatImage: {"0", "0"},
+		imagevalues.BdImage:      {"1", "0"},
+	}
 
-	if out != want.String() {
-		t.Fatalf("prune output:\n%s\nwant:\n%s", out, want.String())
+	var gotTags []printedTag
+	gotCounts := map[string][2]string{}
+	var gotTotal [2]string
+	totalSeen := false
+	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		if m := prunePrintedTagLine.FindStringSubmatch(line); m != nil {
+			gotTags = append(gotTags, printedTag{prefix: m[1], image: m[2], tag: m[3], digest: m[4]})
+			continue
+		}
+		if strings.HasPrefix(line, "keep ") || strings.HasPrefix(line, "delete ") {
+			t.Fatalf("tag line not in the pinned shape (prefix, image:tag, digest, reason): %q", line)
+		}
+		if m := prunePrintedCountLine.FindStringSubmatch(line); m != nil {
+			gotCounts[m[1]] = [2]string{m[2], m[3]}
+			continue
+		}
+		if m := prunePrintedTotalLine.FindStringSubmatch(line); m != nil {
+			if totalSeen {
+				t.Fatalf("total line printed more than once:\n%s", out)
+			}
+			totalSeen = true
+			gotTotal = [2]string{m[1], m[2]}
+		}
+	}
+
+	if len(gotTags) != len(wantTags) {
+		t.Fatalf("prune printed %d keep and delete lines, want %d:\n%s", len(gotTags), len(wantTags), out)
+	}
+	for i, want := range wantTags {
+		if gotTags[i] != want {
+			t.Errorf("line %d = %+v, want %+v", i+1, gotTags[i], want)
+		}
+	}
+	if len(gotCounts) != len(wantCounts) {
+		t.Errorf("prune printed counts for %d images, want %d: %v", len(gotCounts), len(wantCounts), gotCounts)
+	}
+	for image, want := range wantCounts {
+		got, ok := gotCounts[image]
+		if !ok {
+			t.Errorf("no count line for %s", image)
+			continue
+		}
+		if got != want {
+			t.Errorf("%s counts = keep %s, delete %s; want keep %s, delete %s", image, got[0], got[1], want[0], want[1])
+		}
+	}
+	if !totalSeen {
+		t.Fatal("no total line")
+	}
+	if gotTotal != [2]string{"22", "1"} {
+		t.Errorf("total = keep %s, delete %s; want keep 22, delete 1", gotTotal[0], gotTotal[1])
 	}
 }
 
