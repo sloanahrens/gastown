@@ -667,16 +667,50 @@ func (b *showFailsOnce) Show(id string) (*beads.Issue, error) {
 	return b.Beads.Show(id)
 }
 
+// remoteCandidate is the fixture's candidate gate with the remote writes the
+// real gate makes: Run leaves the branch it built on the fixture's origin, as
+// CandidateGate.push does, and Discard removes it, as the forge does when
+// CandidateGate.Discard asks. A test reads the branch where it lives, so a
+// refusal that skips the delete leaves it visible.
+type remoteCandidate struct {
+	*gateCandidate
+	f *landFixture
+}
+
+func (c *remoteCandidate) Run(ctx context.Context, wt Repo, dir string, w Work, head string) CandidateResult {
+	res := c.gateCandidate.Run(ctx, wt, dir, w, head)
+	if res.Pushed {
+		c.f.git.SetRef(c.f.t, c.f.origin, "refs/heads/"+res.Branch, res.SHA)
+	}
+	return res
+}
+
+func (c *remoteCandidate) Discard(_ context.Context, _ Work, res CandidateResult) {
+	if res.Pushed {
+		c.f.git.DeleteRef(c.f.t, c.f.origin, "refs/heads/"+res.Branch)
+	}
+}
+
+// originCandidate is the commit the fixture's remote holds for the candidate
+// branch the gate pushed, "" once a refusal discarded it.
+func (f *landFixture) originCandidate() string {
+	return f.refAt(f.origin, "refs/heads/"+f.work.Candidate())
+}
+
 // TestLandRefusesABeadClosedAfterTheCandidateIsBuilt: the candidate build and
 // the review take minutes, and a bead closed or stripped of gt:ready-to-land in
 // that time (a withdrawal, gt-fpvvbc) must not merge. The bead is read again at
-// the merge step, and a read that fails refuses the merge too (gt-b3zpjb).
+// the merge step, a read that fails refuses the merge too, and a refusal
+// discards the candidate branch the gate pushed so no land/<bead> is left to be
+// swept (gt-b3zpjb). A bead still ready merges, and its candidate branch stays
+// the merged one.
 func TestLandRefusesABeadClosedAfterTheCandidateIsBuilt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		flip func(f *landFixture)
-		want string // "" leaves the beads fixture's own reader
+		name  string
+		flip  func(f *landFixture)
+		want  string // the refusal's text; "" when the bead stays ready
+		merge bool   // the bead is still open and labelled: the landing goes through
 	}{
 		{name: "the bead is closed", want: "bead closed", flip: func(f *landFixture) {
 			if err := f.bd.ForceCloseWithReason("withdrawn", "gt-abc"); err != nil {
@@ -693,11 +727,13 @@ func TestLandRefusesABeadClosedAfterTheCandidateIsBuilt(t *testing.T) {
 			_ = f.bd.ForceCloseWithReason("withdrawn", "gt-abc")
 		}},
 		{name: "the re-read fails", want: "re-read", flip: func(*landFixture) {}},
+		{name: "the bead is still ready", merge: true, flip: func(*landFixture) {}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newLandFixture(t)
 			l := f.lander()
+			l.Candidate = &remoteCandidate{gateCandidate: &gateCandidate{f: f}, f: f}
 			reader := &showFailsOnce{Beads: f.bd}
 			l.Beads = reader
 			// The gate runs while the candidate is built, after every readiness check.
@@ -706,10 +742,28 @@ func TestLandRefusesABeadClosedAfterTheCandidateIsBuilt(t *testing.T) {
 				reader.armed = tc.name == "the re-read fails"
 				return GateResult{Passed: true, Steps: []StepResult{{Name: "test"}}}
 			}
-			merger := &fakeMerger{}
+			merger := &fakeMerger{fn: func(req MergeRequest) error {
+				// Stand in for the server-side fast-forward: the target's tip
+				// becomes the candidate.
+				f.git.SetRef(t, f.origin, "refs/heads/main", req.Head)
+				return nil
+			}}
 			l.Merger = merger
 
-			_, err := l.Land(context.Background(), f.work)
+			res, err := l.Land(context.Background(), f.work)
+			if tc.merge {
+				if err != nil {
+					t.Fatalf("Land = %v; a bead still ready must land", err)
+				}
+				if len(merger.calls) != 1 {
+					t.Fatalf("the merger ran %d time(s), want once", len(merger.calls))
+				}
+				if got := f.originCandidate(); got != res.LandedCommit {
+					t.Fatalf("origin %s = %s, want the merged %s: the landed candidate is not discarded",
+						f.work.Candidate(), got, res.LandedCommit)
+				}
+				return
+			}
 			if err == nil || !errors.Is(err, ErrNotReady) && tc.name != "the re-read fails" {
 				t.Fatalf("Land = %v, want ErrNotReady", err)
 			}
@@ -718,6 +772,14 @@ func TestLandRefusesABeadClosedAfterTheCandidateIsBuilt(t *testing.T) {
 			}
 			if len(merger.calls) != 0 {
 				t.Errorf("the merger ran %d time(s) on a bead that must not land", len(merger.calls))
+			}
+			// A failed re-read is infrastructure, not a withdrawal: the retry
+			// reuses the branch, so it is not discarded.
+			if tc.name == "the re-read fails" {
+				return
+			}
+			if got := f.originCandidate(); got != "" {
+				t.Errorf("origin %s = %s; the refusal must discard the candidate branch", f.work.Candidate(), got)
 			}
 		})
 	}
