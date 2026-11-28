@@ -52,6 +52,11 @@ type Kubectl struct {
 	// Tool is the tool the doctor checks for in the container: the name the
 	// wrapper was invoked as. Launch does not check it; the exec runs it.
 	Tool string
+	// Revision is the wrapper's build revision, passed to the walk-up script as a
+	// positional word: a call that runs the tool records it in the pod's town when
+	// it differs from the revision on file. Empty writes nothing; no production
+	// caller sets it yet.
+	Revision string
 	// Shell runs the kubectl command lines.
 	Shell Shell
 	// LookPath finds kubectl on PATH. Nil refuses: an unwired check is not a pass.
@@ -421,7 +426,14 @@ func (k Kubectl) checkTool(pod string) error {
 // in GT_CALLER_CWD, since the tool reads its identity there and the process
 // directory is only an ancestor. Every directory crosses as a positional parameter,
 // so a path holding a space or a quote stays one word.
-const podWalkUpScript = `target=$1; root=$2; caller=$3; shift 3
+//
+// The fourth parameter is the wrapper's build revision: a call that runs the tool
+// records it before the tool, at .runtime/gt-wrap/revision under the town root, when
+// it differs from the text there, and a failed write prints one line saying so and
+// leaves the tool's argv, directory and exit status alone. An empty revision writes
+// nothing; every refusal comes first, so a refused call runs no tool and records
+// nothing.
+const podWalkUpScript = `target=$1; root=$2; caller=$3; rev=$4; shift 4
 refuse() { echo "gtwrap: $1, so the tool did not run" >&2; exit 125; }
 case $target in
   "$root"|"$root"/*) ;;
@@ -446,6 +458,16 @@ if [ "$d" != "$target" ]; then
   export GT_CALLER_CWD
 fi
 cd "$d" 2>/dev/null || refuse "cannot enter $d"
+revfile=$root/.runtime/gt-wrap/revision
+if [ -n "$rev" ] && [ "$(cat "$revfile" 2>/dev/null)" != "$rev" ]; then
+  tmp=$revfile.tmp.$$
+  if [ ! -d "$revfile" ] && mkdir -p "${revfile%/*}" 2>/dev/null && ( printf '%s\n' "$rev" > "$tmp" ) 2>/dev/null && mv -f "$tmp" "$revfile" 2>/dev/null; then
+    :
+  else
+    rm -f "$tmp" 2>/dev/null
+    echo "gtwrap: the wrapper revision was not recorded" >&2
+  fi
+fi
 exec "$@"`
 
 // watchdogScript runs the tool as a child and kills it when the caller's stdin
@@ -484,8 +506,10 @@ func watchdogWrap(tool []string) []string {
 // assignments travel as an env command's arguments, since kubectl exec forwards no
 // environment; the Dolt host is set last so a forwarded value cannot override it.
 // The shell then walks up from dir to the nearest directory the pod has, and runs
-// the tool there. A call that follows a stream runs under the stdin watchdog, so
-// the tool ends when kubectl's stdin closes; every other call keeps its argv.
+// the tool there. The wrapper's revision follows the caller's directory as the
+// walk-up's fourth parameter, before the tool (see podWalkUpScript). A call that
+// follows a stream runs under the stdin watchdog, so the tool ends when kubectl's
+// stdin closes; every other call keeps its argv.
 func (k Kubectl) execArgv(pod string, call Call, dir string) []string {
 	argv := k.kubectlArgv("-n", k.Namespace, "exec")
 	argv = append(argv, stdioFlags(call)...)
@@ -498,7 +522,7 @@ func (k Kubectl) execArgv(pod string, call Call, dir string) []string {
 		argv = append(argv, entry)
 	}
 	argv = append(argv, doltHostVar+"="+doltHostGateway)
-	argv = append(argv, "sh", "-c", podWalkUpScript, "sh", dir, k.podRoot(), call.Dir)
+	argv = append(argv, "sh", "-c", podWalkUpScript, "sh", dir, k.podRoot(), call.Dir, k.Revision)
 	tool := call.Argv
 	if isFollowCall(tool) {
 		// isFollowCall passes only a gt call, which names a command, so the
