@@ -45,7 +45,7 @@ func TestTownClusterRenderCloudInputMounts(t *testing.T) {
 			t.Errorf("no read-only mount of %s at %s in %+v", in.volume, in.path, pod.Containers[0].VolumeMounts)
 		}
 		if k := slices.IndexFunc(pod.Containers[0].Env, func(e k8sdaemon.EnvVar) bool { return e.Name == in.env }); k < 0 || pod.Containers[0].Env[k].Value != in.path {
-			t.Errorf("daemon env %s = %+v, want %q", in.env, pod.Containers[0].Env, in.path)
+			t.Errorf("daemon env %s = %d entries, want %q", in.env, len(pod.Containers[0].Env), in.path)
 		}
 		pod.Volumes = slices.DeleteFunc(pod.Volumes, func(v k8sdaemon.Volume) bool { return v.Name == in.volume })
 		pod.Containers[0].VolumeMounts = slices.DeleteFunc(pod.Containers[0].VolumeMounts, func(m k8sdaemon.VolumeMount) bool { return m.MountPath == in.path })
