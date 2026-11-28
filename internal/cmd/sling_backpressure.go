@@ -159,6 +159,22 @@ func (g slingBackpressure) ceiling(townRoot, rigName string) (ready, limit int, 
 	return ready, limit, nil
 }
 
+// landingHold answers that question for the spec dispatcher as a skip-line
+// sentence: empty when the guard is off or the queue is not over its limit,
+// otherwise "gastown has 23 beads waiting to land (> 8)" (gt-2jr9t0). Unlike
+// check, a read error is returned rather than failed open: "" with a nil
+// error would read as room to dispatch.
+func (g slingBackpressure) landingHold(townRoot, rigName string) (string, error) {
+	ready, limit, err := g.ceiling(townRoot, rigName)
+	if err != nil {
+		return "", err
+	}
+	if ready <= limit {
+		return "", nil
+	}
+	return fmt.Sprintf("%s has %d beads waiting to land (> %d)", rigName, ready, limit), nil
+}
+
 // countReadyToLand counts the rig's work beads waiting for the landing
 // worker: open beads labeled gt:ready-to-land. It replaced the ready-MR count
 // when the merge queue was deleted (gt-v4ssj.6); the landing worker drains
