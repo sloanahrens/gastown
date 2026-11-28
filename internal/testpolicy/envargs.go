@@ -25,9 +25,10 @@ var failureMethods = map[string]bool{"Fatal": true, "Fatalf": true, "Error": tru
 var envArgNames = map[string]bool{"env": true, "environ": true, "cmdEnv": true, "gotEnv": true}
 
 // ScanEnvArgs parses every *_test.go under root/internal and root/cmd, build tags
-// included, and reports failure args that print an environment; an unreadable file errors.
-// A file that holds neither "env" nor "Env" is skipped unparsed, since every name the
-// scan flags holds one; a syntax error in such a file is left to the compile.
+// included, and reports failure args that print an environment: a name, a selector
+// whose last name is Env, or os.Environ(). An unreadable file errors. A file that
+// holds neither "env" nor "Env" is skipped unparsed, since every expression the scan
+// flags holds one; a syntax error in such a file is left to the compile.
 func ScanEnvArgs(root string) ([]Violation, error) {
 	fset, vs := token.NewFileSet(), []Violation{}
 	for _, sub := range []string{"cmd", "internal"} {
@@ -102,11 +103,14 @@ func envArgsFile(fset *token.FileSet, f *ast.File) []Violation {
 }
 
 // envArg reports whether e names an environment directly: os.Environ(), a plain
-// identifier named for one, or a fmt.Sprintf carrying one. Nothing else is.
+// identifier named for one, a selector whose last name is Env, or a fmt.Sprintf
+// carrying one. Nothing else is.
 func envArg(e ast.Expr, imp map[string]string) (token.Pos, bool) {
 	switch e := e.(type) {
 	case *ast.Ident:
 		return e.Pos(), envArgNames[e.Name]
+	case *ast.SelectorExpr:
+		return e.Pos(), e.Sel.Name == "Env"
 	case *ast.CallExpr:
 		sel, ok := e.Fun.(*ast.SelectorExpr)
 		if !ok {
