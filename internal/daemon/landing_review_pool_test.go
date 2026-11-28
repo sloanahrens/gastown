@@ -219,9 +219,6 @@ func TestReviewPoolWiringOffLeavesTheWorker(t *testing.T) {
 		{name: "rig not listed", cfg: &config.LandingWorkerConfig{
 			ReviewPool: &config.ReviewPoolConfig{Rigs: []string{"other"}},
 		}},
-		{name: "unparseable reuse_expiry", cfg: &config.LandingWorkerConfig{
-			ReviewPool: &config.ReviewPoolConfig{Rigs: []string{"gastown"}, ReuseExpiryStr: "soon"},
-		}},
 		{name: "max_concurrent out of range", cfg: &config.LandingWorkerConfig{
 			ReviewPool: &config.ReviewPoolConfig{Rigs: []string{"gastown"}, MaxConcurrent: 9},
 		}},
@@ -254,12 +251,6 @@ func TestReviewPoolWiringBadConfigStaysOff(t *testing.T) {
 		pool    *config.ReviewPoolConfig
 		wantKey string
 	}{
-		{name: "unparseable expiry", wantKey: "reuse_expiry",
-			pool: &config.ReviewPoolConfig{Rigs: []string{"gastown"}, ReuseExpiryStr: "soon"}},
-		{name: "non-positive expiry", wantKey: "reuse_expiry",
-			pool: &config.ReviewPoolConfig{Rigs: []string{"gastown"}, ReuseExpiryStr: "0s"}},
-		{name: "expiry over the maximum", wantKey: "reuse_expiry",
-			pool: &config.ReviewPoolConfig{Rigs: []string{"gastown"}, ReuseExpiryStr: "48h"}},
 		{name: "max_concurrent out of range", wantKey: "max_concurrent",
 			pool: &config.ReviewPoolConfig{Rigs: []string{"gastown"}, MaxConcurrent: 9}},
 	}
@@ -295,22 +286,14 @@ func TestReviewPoolWiringBadConfigStaysOff(t *testing.T) {
 func TestReviewPoolWiringOnSetsTheLander(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name       string
-		pool       *config.ReviewPoolConfig
-		wantOn     bool
-		wantExpiry time.Duration
+		name   string
+		pool   *config.ReviewPoolConfig
+		wantOn bool
 	}{
 		{
-			name:       "listed rig gets the default expiry",
-			pool:       &config.ReviewPoolConfig{Rigs: []string{"gastown"}},
-			wantOn:     true,
-			wantExpiry: 45 * time.Minute,
-		},
-		{
-			name:       "listed rig gets its configured expiry",
-			pool:       &config.ReviewPoolConfig{Rigs: []string{"other", "gastown"}, ReuseExpiryStr: "20m"},
-			wantOn:     true,
-			wantExpiry: 20 * time.Minute,
+			name:   "listed rig is on",
+			pool:   &config.ReviewPoolConfig{Rigs: []string{"gastown"}},
+			wantOn: true,
 		},
 		{
 			name: "rig not listed gets neither",
@@ -343,9 +326,6 @@ func TestReviewPoolWiringOnSetsTheLander(t *testing.T) {
 				if lander.Ahead != nil {
 					t.Fatalf("rig not listed got Ahead %+v; want nil", lander.Ahead)
 				}
-				if lander.ReuseExpiry != 0 {
-					t.Fatalf("rig not listed got ReuseExpiry %v; want 0", lander.ReuseExpiry)
-				}
 				if lander.OMConfigPath != "" {
 					t.Fatalf("rig not listed got OMConfigPath %q; want empty", lander.OMConfigPath)
 				}
@@ -354,17 +334,15 @@ func TestReviewPoolWiringOnSetsTheLander(t *testing.T) {
 				if !reflect.DeepEqual(lander.Ahead, wantAhead) {
 					t.Fatalf("Ahead = %+v; want the gastown store under the Lander's town %+v", lander.Ahead, wantAhead)
 				}
-				if lander.ReuseExpiry != tc.wantExpiry {
-					t.Fatalf("ReuseExpiry = %v; want %v", lander.ReuseExpiry, tc.wantExpiry)
-				}
 				if lander.OMConfigPath != wantOMConfig {
 					t.Fatalf("OMConfigPath = %q; want %q", lander.OMConfigPath, wantOMConfig)
 				}
 				// Only the pool fields may move: with them cleared, the
 				// Lander must be the one the daemon built. Lander holds a mutex,
-				// so the reset happens in place rather than on a copy.
+				// so the reset happens in place rather than on a copy. The
+				// Lander is built with no reuse window, so a wiring that set one
+				// would leave a difference this comparison catches.
 				lander.Ahead = nil
-				lander.ReuseExpiry = 0
 				lander.OMConfigPath = ""
 				if want := reviewPoolTestLander(); !reflect.DeepEqual(lander, want) {
 					t.Fatalf("wiring changed more than the pool fields:\ngot  %+v\nwant %+v", lander, want)

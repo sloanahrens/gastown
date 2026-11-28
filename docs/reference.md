@@ -245,16 +245,18 @@ when nothing om depends on has changed (gt-m0s4td, gt-vwrg30).
 |-----|---------|-------------|
 | `patrols.landing_worker.review_pool.rigs` | none | The rigs the pool is on for. A rig not listed lands exactly as before, so the default leaves the pool off everywhere. |
 | `patrols.landing_worker.review_pool.max_concurrent` | `3` | How many reviews run at once, `1` to `8`. |
-| `patrols.landing_worker.review_pool.reuse_expiry` | `45m` | How long a stored verdict stays reusable, at most `24h`. |
+| `patrols.landing_worker.review_pool.reuse_expiry` | — | Ignored. Delete the key by hand. |
 
-The keys are read when the daemon starts, so a change needs a daemon restart; a
-value it cannot use leaves the pool off and logs why rather than reading as on,
-and that check runs for every rig, so a bad value is never silent. A landing that
-reused a stored review appends `om reused (<cost>, <age> old)` to its stage line,
-where cost is what om took when it ran and age is how long ago its verdict was
-stored. Ahead reviews count as landing passes: a landing hold, a runner roll's
-landing wait and the shutdown drain start no new review, and wait for the reviews
-already running, which end within om's timeout.
+The block is read when the daemon starts, so a change needs a daemon restart; a
+`max_concurrent` it cannot use leaves the pool off and logs why rather than
+reading as on, and that check runs for every rig, so a bad value is never
+silent. A stored verdict never expires by age: it is reused until its head,
+patch, om version or config, review input, base ancestry or a touched path
+moves. A landing that reused a stored review appends `om reused (<cost>, <age>
+old)` to its stage line, where cost is what om took when it ran and age is how
+long ago its verdict was stored. Ahead reviews count as landing passes: a
+landing hold, a runner roll's landing wait and the shutdown drain start no new
+review, and wait for the reviews already running, which end within om's timeout.
 
 **Gate ahead (`patrols.landing_worker.gate_ahead`).** Gate ahead builds and gates
 a second landing candidate while the front candidate is still gating, for the
