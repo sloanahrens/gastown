@@ -1224,8 +1224,19 @@ func poolAssignedWorkEvidence(bd assignedIssueLookup, rigName, polecatName strin
 // submitted assignment is deliberately not held work here — that seat mid-landing
 // is counted by poolLandingSessions from the seat's own record, and both reads
 // counting it would fill two seats with one polecat (gt-xmcyk).
+//
+// A done seat whose assignment is submitted is the landing worker's, so the
+// assignment is handed to the shared classifier as submitted work rather than
+// as an active-work blocker: without that, the blocker outranks the submitted
+// arm and a seat that finished gt done reads NEEDS_RECOVERY (gt-580aor). A
+// failed push or merge request, or a hook reference that still names work,
+// keeps today's reading.
 func poolSeatWorkFacts(facts *polecat.WorkstateFacts, hd polecat.HookBeadDisposition, assigned polecatActiveWorkEvidence) (held bool) {
 	if assigned.BlocksCleanup {
+		if assigned.Submitted && facts.State == polecat.StateDone && !facts.PushFailed && !facts.MRFailed && hd.Blocker == "" {
+			facts.HookBeadSubmitted = true
+			return false
+		}
 		facts.ActiveWorkBlocker = assigned.Blocker
 		facts.ActiveWorkCountsTowardCapacity = assigned.CountsTowardCapacity
 		return !assigned.Submitted
