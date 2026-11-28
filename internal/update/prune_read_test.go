@@ -14,7 +14,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/forgejo"
@@ -1030,6 +1032,107 @@ func TestPruneReadDigestMissing(t *testing.T) {
 		}
 		if len(fake.methods) != 0 {
 			t.Errorf("sent %d requests with no Digest seam, want none", len(fake.methods))
+		}
+	})
+}
+
+// pruneBlockUntil blocks a fake read until ch is closed, or the test ends.
+func pruneBlockUntil(t *testing.T, ch <-chan struct{}) {
+	select {
+	case <-ch:
+	case <-t.Context().Done():
+	}
+}
+
+// pruneWaitDone returns the error readDigests reported, failing if it never returns.
+func pruneWaitDone(t *testing.T, done <-chan error) error {
+	select {
+	case err := <-done:
+		return err
+	case <-t.Context().Done():
+		t.Fatal("readDigests did not return")
+		return nil
+	}
+}
+
+// TestPruneReadDigestsAreBounded holds that digest reads run at once up to
+// pruneDigestWorkers and never past it: every read in flight blocks on release,
+// so the count at the barrier over more tags than the constant is how many run.
+func TestPruneReadDigestsAreBounded(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		tags := make([]PruneTag, 2*pruneDigestWorkers+1)
+		release := make(chan struct{})
+		var active atomic.Int64
+		read := func(PruneTag) (string, error) {
+			active.Add(1)
+			pruneBlockUntil(t, release)
+			active.Add(-1)
+			return pruneDigest("a"), nil
+		}
+		done := make(chan error, 1)
+		go func() { _, err := readDigests(tags, read); done <- err }()
+		synctest.Wait()
+		if got := active.Load(); got != int64(pruneDigestWorkers) {
+			t.Fatalf("%d digest reads ran at once over %d tags, want exactly %d", got, len(tags), pruneDigestWorkers)
+		}
+		close(release)
+		if err := pruneWaitDone(t, done); err != nil {
+			t.Fatalf("readDigests() error = %v", err)
+		}
+	})
+}
+
+// TestPruneReadDigestsErrorOrder holds that with two failing tags the error
+// reported is the first in listing order, even when the later tag fails first.
+func TestPruneReadDigestsErrorOrder(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		tags := []PruneTag{{Name: "earlier"}, {Name: "later"}}
+		earlier, later := make(chan struct{}), make(chan struct{})
+		read := func(tag PruneTag) (string, error) {
+			hold := earlier
+			if tag.Name == "later" {
+				hold = later
+			}
+			pruneBlockUntil(t, hold)
+			return "", fmt.Errorf("reading %s failed", tag.Name)
+		}
+		done := make(chan error, 1)
+		go func() { _, err := readDigests(tags, read); done <- err }()
+		synctest.Wait()
+		close(later) // the later tag fails first
+		synctest.Wait()
+		close(earlier)
+		if want, err := "reading earlier failed", pruneWaitDone(t, done); err == nil || err.Error() != want {
+			t.Fatalf("readDigests() error = %v, want %q", err, want)
+		}
+	})
+}
+
+// TestPruneReadDigestsStopsAfterFailure holds that no tag starts after one has
+// failed: every read fails at once, so over a longer list the read closure runs
+// only the pruneDigestWorkers tags already started.
+func TestPruneReadDigestsStopsAfterFailure(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		tags := make([]PruneTag, 2*pruneDigestWorkers+1)
+		fail := make(chan struct{})
+		var calls atomic.Int64
+		read := func(PruneTag) (string, error) {
+			calls.Add(1)
+			pruneBlockUntil(t, fail)
+			return "", fmt.Errorf("reading a tag failed")
+		}
+		done := make(chan error, 1)
+		go func() { _, err := readDigests(tags, read); done <- err }()
+		synctest.Wait()
+		close(fail)
+		if err := pruneWaitDone(t, done); err == nil {
+			t.Fatal("readDigests() error = nil, want the failing tag's")
+		}
+		if got := calls.Load(); got != int64(pruneDigestWorkers) {
+			t.Fatalf("readDigests read %d tags over %d with %d failing at once, want %d: no tag starts after a failure", got, len(tags), pruneDigestWorkers, pruneDigestWorkers)
 		}
 	})
 }

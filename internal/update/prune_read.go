@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/forgejo"
@@ -25,6 +27,9 @@ const (
 	prunePackagesMaxPages = 200
 	// prunePackagesMaxBytes bounds one packages page answer.
 	prunePackagesMaxBytes = 4 << 20
+	// pruneDigestWorkers bounds digest reads in flight: four concurrent requests
+	// overlap a registry round trip's latency without bursting the registry.
+	pruneDigestWorkers = 4
 	// pruneReasonReadBytes bounds how much of a refused answer's body is read
 	// for its reason, so a huge body is never loaded to report a status.
 	pruneReasonReadBytes = 512
@@ -222,6 +227,46 @@ func (r PruneRegistryReader) imageTags(ctx context.Context, user, token, image s
 		tags[i].Digest = digest
 	}
 	return tags, nil
+}
+
+// readDigests reads the digest of each tag with at most pruneDigestWorkers
+// reads in flight, returns the digests in listing order, and starts no tag
+// after one read fails. read gives the message for a tag it cannot read. The
+// error returned is the first failing tag in listing order, not the first to
+// finish: an earlier tag's failure is the one the caller reports. No digests
+// are returned with an error.
+func readDigests(tags []PruneTag, read func(PruneTag) (string, error)) ([]string, error) {
+	digests := make([]string, len(tags))
+	errs := make([]error, len(tags))
+	var next atomic.Int64
+	var stopped atomic.Bool
+	var wg sync.WaitGroup
+	for range min(pruneDigestWorkers, len(tags)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for !stopped.Load() {
+				i := int(next.Add(1)) - 1
+				if i >= len(tags) {
+					return
+				}
+				digest, err := read(tags[i])
+				if err != nil {
+					errs[i] = err
+					stopped.Store(true)
+					return
+				}
+				digests[i] = digest
+			}
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return digests, nil
 }
 
 // endpointDoer is the Doer a listing page is sent through. A *http.Client is
