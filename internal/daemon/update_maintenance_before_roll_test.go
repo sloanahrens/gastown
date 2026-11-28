@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -39,6 +40,8 @@ func newMaintenanceRollRig(t *testing.T) *maintenanceRollRig {
 	}
 	live := false
 	r.d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true, Shadow: &live}
+	// production passes the daemon's context; this one is set the same way.
+	r.d.ctx = context.Background()
 	f := withGCFakes(t, r.d)
 	f.sizes, f.serverDBs = map[string]gcMeasure{"hq": {mib, mib}}, []string{"hq"}
 	r.d.clock = instantSleepClock{r.clock}
@@ -79,10 +82,12 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 					return nil, errors.New("server databases unreadable")
 				}
 			}},
-		{name: "a cycle already running defers", want: update.MaintenanceDeferred,
+		{name: "a cycle already running declines the start and defers", want: update.MaintenanceDeferred,
 			setup: func(r *maintenanceRollRig) { r.d.maintenanceGCRunning.Store(true) }},
-		{name: "a shadow patrol starts nothing", want: update.MaintenanceDone,
+		{name: "a shadow patrol declines the start and defers", want: update.MaintenanceDeferred,
 			setup: func(r *maintenanceRollRig) { shadow := true; r.d.patrolConfig.Patrols.Reconciler.Shadow = &shadow }},
+		{name: "a disabled patrol is not live and starts nothing", want: update.MaintenanceDone,
+			setup: func(r *maintenanceRollRig) { r.d.disabledPatrols = map[string]bool{"reconciler": true} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

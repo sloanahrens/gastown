@@ -17,12 +17,8 @@ const rollMaintenancePoll = 10 * time.Second
 
 // maintenanceBeforeRoll runs the maintenance due before the pod's roll, inside bound,
 // logs the outcome, keeps it for the attention item (gt-b3dag7), and lets the roll
-// launch on every outcome.
+// launch on every outcome. ctx is the daemon's, which New sets before Run starts.
 func (d *Daemon) maintenanceBeforeRoll(ctx context.Context, bound time.Duration) update.MaintenanceOutcome {
-	// Run always sets d.ctx; the fallback is for a Daemon a test builds.
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	out := update.MaintenanceBeforeRoll(ctx, &rollMaintenance{d: d}, bound)
 	d.logger.Printf("update: maintenance before the roll: %s", out.Outcome)
 	d.rollMaintMu.Lock()
@@ -38,19 +34,26 @@ func (d *Daemon) lastRollMaintenance() (update.MaintenanceOutcome, bool) {
 	return d.rollMaint, d.rollMaintSet
 }
 
-// rollMaintenance is update.MaintenanceSeams over the daemon's reconciler: the live
-// patrol's duties, reconcilerStartCycle to start them, and maintenanceGCRunning.
+// rollMaintenance is update.MaintenanceSeams over the daemon's reconciler: live while
+// the patrol is active, Due over its duties, Start through reconcilerStartCycle (which
+// declines in shadow, standby or while a cycle runs), and maintenanceGCRunning.
 type rollMaintenance struct {
 	d   *Daemon
 	obs []reconcile.Observation // what Due judged, which Start acts on
 }
 
 func (r *rollMaintenance) Live() bool {
-	return r.d.isPatrolActive("reconciler") && !r.d.reconcilerShadow()
+	return r.d.isPatrolActive("reconciler")
 }
 
 // Due judges the duties now; one the pass could not read is an error, never nothing due.
+// A shadow patrol declines every start, so Due answers true without reading duties the
+// cycle cannot act on: Start then answers deferred, so a roll that skipped maintenance
+// does not read as done to the attention item.
 func (r *rollMaintenance) Due(ctx context.Context) (bool, error) {
+	if r.d.reconcilerShadow() {
+		return true, nil
+	}
 	r.obs = r.d.observeDuties(ctx, r.d.clk().Now())
 	for _, o := range r.obs {
 		if o.Verdict == reconcile.VerdictUnknown && o.Err != nil {
