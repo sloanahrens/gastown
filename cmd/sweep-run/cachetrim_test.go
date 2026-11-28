@@ -995,6 +995,7 @@ func TestCacheTrimWorkBytes(t *testing.T) {
 		{"a claim with no work directory is unchanged", map[string]int{"gocache/old": 40, "gocache/new": 40, "gomodcache/mod": 100}, nil, 300, []string{"gocache/new", "gocache/old", "gomodcache/mod"}, ""},
 		{"a work directory larger than the cap leaves the caches no share", map[string]int{"gocache/old": 40, "gocache/new": 40, "gomodcache/mod": 100, "work/gastown-integration/clone": 400}, nil, 300, []string{"gomodcache/mod", "work/gastown-integration/clone"}, "still 200 bytes over its 300-byte cap"},
 		{"a work directory that cannot be walked removes nothing", nil, faultyClaim{MapFS: fakeClaim(map[string]*fstest.MapFile{"gocache/old": fakeFile(40, base), "work/sub/file": fakeFile(10, base)}), dirs: map[string]error{"work/sub": fs.ErrPermission}}, 1, nil, "measuring work:"},
+		{"a work file whose stat fails removes nothing", nil, faultyClaim{MapFS: fakeClaim(map[string]*fstest.MapFile{"gocache/old": fakeFile(40, base), "work/sub/file": fakeFile(10, base)}), stats: map[string]error{"work/sub/file": fs.ErrPermission}}, 1, nil, "measuring work:"},
 		{"a regular file named work removes nothing", map[string]int{"gocache/old": 40, "gomodcache/mod": 100, "work": 40}, nil, 1, []string{"gocache/old", "gomodcache/mod", "work"}, "work is not a directory"},
 		{"a symlink named work removes nothing", nil, fakeClaim(map[string]*fstest.MapFile{"gocache/old": fakeFile(40, base), "work": {Mode: fs.ModeSymlink, Data: []byte("target")}}), 1, nil, "work is not a directory"},
 	}
