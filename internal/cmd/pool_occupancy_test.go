@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -217,6 +218,35 @@ func TestPoolOccupancyAgreesAcrossTheThreeReaders(t *testing.T) {
 				t.Errorf("pool check refuses on total = %v, recount = %v: they refuse at different totals", poolCheckRefusesOnTotal, recountRefusesOnTotal)
 			}
 		})
+	}
+}
+
+// TestPoolOccupancyAdmittedTotal pins the town total an admitted sling's pool
+// check reads to the roster's held count. The check admits b while the town has
+// one seat to spare; lowered to exactly the roster's total, the same check
+// refuses and prints the roster's number as held. Between the two the total is
+// bracketed: admission at held+1 and refusal at held leave only held.
+func TestPoolOccupancyAdmittedTotal(t *testing.T) {
+	t.Parallel()
+	sessions := agreementFixture()
+	now := time.Now()
+	held := 0
+	for _, n := range specRosterFrom(sessions, nil).Live {
+		held += n
+	}
+	if held != 5 {
+		t.Fatalf("roster holds %d seats, want the fixture's 5", held)
+	}
+	seats := map[string]config.SeatConfig{"a": {Cap: 4}, "b": {Cap: 2}}
+
+	openPool := &config.PolecatPool{Seats: seats, MaxTotal: intPtr(held + 1)}
+	if _, reason, refused, _ := choosePoolAgent(openPool, "b", sessions, now); refused || !strings.HasPrefix(reason, "pool: seat 2/2 -> b") {
+		t.Fatalf("pool check for b = refused %v, %q; want admitted at seat 2/2", refused, reason)
+	}
+
+	atTotal := &config.PolecatPool{Seats: seats, MaxTotal: intPtr(held)}
+	if _, reason, refused, _ := choosePoolAgent(atTotal, "b", sessions, now); !refused || !strings.HasPrefix(reason, fmt.Sprintf("pool: total full (%d/%d", held, held)) {
+		t.Errorf("pool check at max_total %d = refused %v, %q; want a refusal naming %d/%d", held, refused, reason, held, held)
 	}
 }
 
