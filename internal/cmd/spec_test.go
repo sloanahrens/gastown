@@ -1195,6 +1195,55 @@ func TestSpecDispatchPerTickLimit(t *testing.T) {
 	}
 }
 
+// A rig whose landing queue is full is skipped before the per-tick limit, so
+// the devops bead behind two gastown beads still takes the tick's one slot and
+// each gastown bead carries the landing-queue line, unwritten (gt-e08761).
+// Without the gate the first gastown bead takes the slot.
+func TestSpecTickLandingQueue(t *testing.T) {
+	t.Parallel()
+	f := newFakeSpecTown(cleanSpec("gt-a", 2, "2026-09-29T10:00:00Z"), cleanSpec("gt-b", 2, "2026-09-29T10:01:00Z"), cleanSpec("gt-c", 2, "2026-09-29T10:02:00Z"))
+	f.rigOf = map[string]string{"gt-c": "devops"}
+	env := f.env()
+	env.PerTick = 1
+	env.LandingHold = func(rig string) (string, error) {
+		if rig == "gastown" {
+			return "3 ready-to-land beads", nil
+		}
+		return "", nil
+	}
+	r := runSpecDispatchCycle(env)
+	if len(f.slung) != 1 || f.slung[0] != "gt-c" {
+		t.Fatalf("slung %v, want only the devops bead gt-c", f.slung)
+	}
+	if len(r.Skipped) != 2 {
+		t.Fatalf("skipped %+v, want the two held gastown beads", r.Skipped)
+	}
+	for _, s := range r.Skipped {
+		if !strings.Contains(s.Line, specdispatch.SkipLandingQueue+" 3 ready-to-land beads") {
+			t.Errorf("%s: line %q, want the landing-queue line", s.Bead, s.Line)
+		}
+		if len(f.labels[s.Bead]) != 0 || len(f.notes[s.Bead]) != 0 {
+			t.Errorf("%s: a held bead was written: labels %v notes %v", s.Bead, f.labels[s.Bead], f.notes[s.Bead])
+		}
+	}
+}
+
+// An unreadable landing queue holds nothing: the candidate is slung and the
+// gate's notice reaches the report (gt-e08761).
+func TestSpecTickLandingQueueReadFailure(t *testing.T) {
+	t.Parallel()
+	f := newFakeSpecTown(cleanSpec("gt-d", 2, "2026-09-29T10:00:00Z"))
+	env := f.env()
+	env.LandingHold = func(string) (string, error) { return "", errors.New("bd list: refused") }
+	r := runSpecDispatchCycle(env)
+	if len(f.slung) != 1 || f.slung[0] != "gt-d" {
+		t.Fatalf("slung %v, want gt-d: an unreadable queue holds nothing", f.slung)
+	}
+	if n := strings.Join(r.Notices, "\n"); !strings.Contains(n, "cannot read the landing queue, dispatching without the limit: bd list: refused") {
+		t.Errorf("notices %q, want the landing queue's read notice", r.Notices)
+	}
+}
+
 // A tick with no free seat slings nothing, so it reads no candidate's
 // children: the per-tick limit holds each candidate back before the children
 // read (gt-myexrt).

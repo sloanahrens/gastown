@@ -2386,6 +2386,9 @@ type specDispatchEnv struct {
 	// the walk runs under (gt-r6lb5v). Nil reads RigHold, which holds more, so
 	// the walk skips more beads, never fewer.
 	HeldRigHold func(rig string) string
+	// LandingHold gives the reason a rig's landing queue holds its candidates,
+	// and the error a failed read returns (gt-e08761); nil holds nothing.
+	LandingHold func(rig string) (string, error)
 	// RevertInFlight is the revert the rig's red-main owner has building or
 	// queued, from the state the landing worker writes; nil is none. It holds
 	// that rig's red-main beads, never any other bead (gt-zkdwt).
@@ -3036,6 +3039,8 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 	env.Reads.setPhase(specPhaseCandidates)
 	candidatesAt := env.Now()
 	candidateSteps := &specCandidateSteps{now: env.Now}
+	// One landing gate per tick: a held rig costs one read (gt-e08761).
+	landing := newSpecLandingGate(env.LandingHold)
 	for _, c := range read.Candidates {
 		id := c.Spec.ID
 		// A sling of an earlier tick is still running for this bead: it may not
@@ -3071,6 +3076,18 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		// (gt-vty1v).
 		if hold := env.RigHold(c.Rig); hold != "" {
 			report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Line: fmt.Sprintf("%s: %s %s", id, specdispatch.SkipRigHold, hold)})
+			continue
+		}
+		// A rig whose landing queue is full is skipped before the per-tick
+		// limit below, so its candidates do not spend the slots the other
+		// rigs' candidates want; nothing is written (gt-e08761). An unreadable
+		// queue holds nothing and reports one notice per rig (specLandingGate).
+		reason, notice := landing.hold(c.Rig, full.Labels)
+		if notice != "" {
+			report.Notices = append(report.Notices, notice)
+		}
+		if reason != "" {
+			report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Line: fmt.Sprintf("%s: %s %s", id, specdispatch.SkipLandingQueue, reason)})
 			continue
 		}
 		// A live sandbox record whose branch still names this bead is a seat
