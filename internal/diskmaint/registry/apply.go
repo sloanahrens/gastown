@@ -30,7 +30,10 @@ var errNotRun = errors.New("registry apply: the lock returned without running th
 const actionDelete = "delete-manifest"
 
 // Apply carries out a plan: it deletes each named manifest by digest, keeps
-// going when one delete fails, and records the run as one ledger line.
+// going when one delete fails, and records the run as one ledger line. The line
+// carries how long the run took and the target's size, measured before the
+// first delete and again after the collect, both inside the lock; a size read
+// that fails is recorded in the line's errors and leaves its field absent.
 //
 // The deletes run inside Config.Lock — the lock every push holds — so a delete
 // cannot race a push. A lock another run holds defers the whole run: nothing is
@@ -38,37 +41,52 @@ const actionDelete = "delete-manifest"
 // Config.Lock nil means the caller already holds the lock.
 //
 // A refused plan, and an empty one, have nothing to delete: Apply records that
-// and returns before taking the lock.
+// and returns before taking the lock, so it reads no size.
 func (t *Target) Apply(ctx context.Context, plan diskmaint.Plan) (diskmaint.Result, error) {
 	result := diskmaint.Result{Target: t.Name()}
 	if t.cfg.Ledger == nil {
 		return result, errNoLedger
 	}
+	started := time.Now()
 	if t.collectOnly && !allCollectActions(plan.Actions) {
 		// A collect-only target makes no deletes, so a plan that asks for one
 		// is refused before the lock is taken, and the refusal is recorded.
 		err := fmt.Errorf("%s apply: the plan holds an action that is not %s", collectTarget, actionCollect)
-		return result, errors.Join(err, t.record(plan, result, []string{err.Error()}))
+		return result, errors.Join(err, t.record(plan, result, []string{err.Error()}, started, nil, nil))
 	}
 	if plan.Refused != "" || len(plan.Actions) == 0 {
-		return result, t.record(plan, result, nil)
+		return result, t.record(plan, result, nil, started, nil, nil)
 	}
 
 	var errs []string
+	var before, after *int64
 	var stopped error
 	ran := false
 	body := func(ctx context.Context) error {
 		ran = true
 		if t.collectOnly {
+			// A collect-only target has no size to read: its Measure refuses,
+			// so the line records the duration alone.
 			errs = t.gc(ctx, &result)
 			return nil
 		}
-		errs, stopped = t.deleteAll(ctx, plan.Actions, &result)
+		var note string
+		before, note = t.measureBytes(ctx, "before")
+		if note != "" {
+			errs = append(errs, note)
+		}
+		var deleteErrs []string
+		deleteErrs, stopped = t.deleteAll(ctx, plan.Actions, &result)
+		errs = append(errs, deleteErrs...)
 		// The collect reclaims what deletes freed, so it is due only when one
 		// succeeded; a run that deleted nothing leaves the collect to the
 		// registry-collect target.
 		if len(result.Done) > 0 {
 			errs = append(errs, t.gc(ctx, &result)...)
+		}
+		after, note = t.measureBytes(ctx, "after")
+		if note != "" {
+			errs = append(errs, note)
 		}
 		return nil
 	}
@@ -88,7 +106,7 @@ func (t *Target) Apply(ctx context.Context, plan diskmaint.Plan) (diskmaint.Resu
 		errs = append(errs, "lock: "+lockErr.Error())
 		err = errors.Join(err, lockErr)
 	}
-	if recErr := t.record(plan, result, errs); recErr != nil {
+	if recErr := t.record(plan, result, errs, started, before, after); recErr != nil {
 		err = errors.Join(err, recErr)
 	}
 	return result, err
@@ -147,18 +165,39 @@ func actionRef(action diskmaint.Action) (repo, digest string, err error) {
 	return repo, digest, nil
 }
 
-// record appends the run's one ledger line.
-func (t *Target) record(plan diskmaint.Plan, result diskmaint.Result, errs []string) error {
+// measureBytes reads the target's size for the ledger line's bytes_before or
+// bytes_after field, returning the line to record when the read fails. A failed
+// read leaves the field absent and changes nothing the run does: the sizes are a
+// record, not a gate on the deletes. A caller's context that is already done
+// reads no size, since the request could not complete and the run is over.
+func (t *Target) measureBytes(ctx context.Context, when string) (size *int64, errLine string) {
+	if ctx.Err() != nil {
+		return nil, ""
+	}
+	m, err := t.Measure(ctx)
+	if err != nil {
+		return nil, "bytes " + when + ": " + err.Error()
+	}
+	return &m.Used, ""
+}
+
+// record appends the run's one ledger line, with how long the run took and the
+// sizes it read (nil for a size the run did not read).
+func (t *Target) record(plan diskmaint.Plan, result diskmaint.Result, errs []string, started time.Time, before, after *int64) error {
+	durationMS := time.Since(started).Milliseconds()
 	err := t.cfg.Ledger.Append(diskmaint.LedgerEntry{
-		TS:         time.Now().UTC(),
-		Target:     t.Name(),
-		Mode:       "apply",
-		Planned:    len(plan.Actions),
-		Done:       len(result.Done),
-		BytesFreed: result.BytesFreed,
-		Refused:    plan.Refused,
-		Deferred:   result.Deferred,
-		Errors:     errs,
+		TS:          time.Now().UTC(),
+		Target:      t.Name(),
+		Mode:        "apply",
+		Planned:     len(plan.Actions),
+		Done:        len(result.Done),
+		BytesFreed:  result.BytesFreed,
+		DurationMS:  &durationMS,
+		BytesBefore: before,
+		BytesAfter:  after,
+		Refused:     plan.Refused,
+		Deferred:    result.Deferred,
+		Errors:      errs,
 	})
 	if err != nil {
 		return fmt.Errorf("record the apply: %w", err)

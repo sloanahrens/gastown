@@ -19,9 +19,17 @@ type LedgerEntry struct {
 	Planned    int       `json:"planned"`
 	Done       int       `json:"done"`
 	BytesFreed int64     `json:"bytes_freed"`
-	Refused    string    `json:"refused,omitempty"`
-	Deferred   string    `json:"deferred,omitempty"`
-	Errors     []string  `json:"errors,omitempty"`
+	// DurationMS is how long the run took. BytesBefore and BytesAfter are the
+	// bytes Measure reported for the target, read before the first delete and
+	// after the collect; they are not the disk the target used. A run that took
+	// no reading, or whose reading failed, leaves its field nil, which the JSON
+	// omits; a measured zero is a reading and is written.
+	DurationMS  *int64   `json:"duration_ms,omitempty"`
+	BytesBefore *int64   `json:"bytes_before,omitempty"`
+	BytesAfter  *int64   `json:"bytes_after,omitempty"`
+	Refused     string   `json:"refused,omitempty"`
+	Deferred    string   `json:"deferred,omitempty"`
+	Errors      []string `json:"errors,omitempty"`
 }
 
 // Ledger is an append-only JSON-lines record of maintenance runs; it is the

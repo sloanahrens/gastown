@@ -15,20 +15,39 @@ import (
 	"github.com/steveyegge/gastown/internal/diskmaint"
 )
 
-// recordingRegistry serves DELETE requests and records each ref it received, so
-// a test can see exactly which deletes a run sent, in what order, and can make
-// chosen ones fail.
+// recordingRegistry serves the read calls a Measure makes and the DELETEs a
+// plan names, so a test can see exactly which deletes a run sent, in what order,
+// can make chosen ones fail, and can see the size Measure read around them.
 type recordingRegistry struct {
 	mu      sync.Mutex
 	deletes []string
 	status  map[string]int // "repo@digest" -> the status to answer with
+	held    map[string][]TagInfo
 }
 
 func newRecordingRegistry(status map[string]int) *recordingRegistry {
-	return &recordingRegistry{status: status}
+	// RepoMain is present with no tags: Measure reads it whether or not the
+	// catalog lists it, so the default fake answers that read quietly.
+	return &recordingRegistry{status: status, held: map[string][]TagInfo{RepoMain: nil}}
+}
+
+// holding gives the registry one more tagged manifest, which a Measure read sees
+// until a delete drops it.
+func (r *recordingRegistry) holding(tag, digest string, size int64) *recordingRegistry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.held[RepoMain] = append(r.held[RepoMain], TagInfo{Repo: RepoMain, Tag: tag, Digest: digest, Bytes: size})
+	return r
 }
 
 func (r *recordingRegistry) handler(w http.ResponseWriter, req *http.Request) {
+	if req.Method == http.MethodGet {
+		// The plan tests' fake registry already serves the reads Measure makes.
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		newFakeRegistry(r.held).handler(w, req)
+		return
+	}
 	repo, digest, ok := splitManifestPath(req.URL.Path)
 	if req.Method != http.MethodDelete || !ok {
 		http.NotFound(w, req)
@@ -43,6 +62,11 @@ func (r *recordingRegistry) handler(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(code)
 		return
 	}
+	// The manifest is gone, so a Measure read after the deletes sees the
+	// smaller registry.
+	r.mu.Lock()
+	r.held[repo] = slices.DeleteFunc(r.held[repo], func(ti TagInfo) bool { return ti.Digest == digest })
+	r.mu.Unlock()
 	w.WriteHeader(http.StatusAccepted)
 }
 
@@ -205,7 +229,9 @@ func TestApplyRunsInsideTheLock(t *testing.T) {
 	steps := &stepLog{}
 	cfg := applyConfig(t, reg, ledgerPath(t))
 	cfg.HTTP = &http.Client{Transport: roundTrip(func(w http.ResponseWriter, r *http.Request) {
-		steps.add("delete")
+		if r.Method == http.MethodDelete {
+			steps.add("delete")
+		}
 		reg.handler(w, r)
 	})}
 	cfg.Lock = func(ctx context.Context, fn func(context.Context) error) error {
@@ -286,6 +312,85 @@ func TestApplyWritesALedgerLine(t *testing.T) {
 	}
 }
 
+// TestApplyRecordsTheRegistrySizeAroundTheDeletes pins where the two Measure
+// reads sit: the first before any delete, the second after them, so the line
+// says what the run found and what it left.
+func TestApplyRecordsTheRegistrySizeAroundTheDeletes(t *testing.T) {
+	t.Parallel()
+	reg := newRecordingRegistry(nil).
+		holding("c000001", dg("a1"), 400).
+		holding("c000002", dg("a2"), 600)
+	path := ledgerPath(t)
+
+	if _, err := NewTarget(applyConfig(t, reg, path)).Apply(context.Background(), deletePlan(refInRepo("a1"))); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	entry := readLedger(t, path)[0]
+	if entry.DurationMS == nil || *entry.DurationMS < 0 {
+		t.Fatalf("duration_ms = %v, want the run's duration", entry.DurationMS)
+	}
+	if entry.BytesBefore == nil || *entry.BytesBefore != 1000 {
+		t.Fatalf("bytes_before = %v, want the 1000 bytes held before the delete", entry.BytesBefore)
+	}
+	if entry.BytesAfter == nil || *entry.BytesAfter != 600 {
+		t.Fatalf("bytes_after = %v, want the 600 bytes the delete left", entry.BytesAfter)
+	}
+}
+
+// TestApplyRecordsAFailedSizeReadAndDeletesAnyway drives each size read failing
+// in turn: the field that read would have filled stays absent, one error line
+// names the read, and the plan's delete runs either way.
+func TestApplyRecordsAFailedSizeReadAndDeletesAnyway(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name            string
+		failAfterDelete bool   // fail the read after the deletes, not the one before
+		read            string // the read the line must name
+	}{
+		{"before the deletes", false, "bytes before"},
+		{"after the deletes", true, "bytes after"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := newRecordingRegistry(nil)
+			path := ledgerPath(t)
+			cfg := applyConfig(t, reg, path)
+			deleted := false
+			cfg.HTTP = &http.Client{Transport: roundTrip(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodDelete {
+					deleted = true
+					reg.handler(w, r)
+					return
+				}
+				if deleted == tc.failAfterDelete {
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				reg.handler(w, r)
+			})}
+			ref := refInRepo("a1")
+			if _, err := NewTarget(cfg).Apply(context.Background(), deletePlan(ref)); err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			if got := reg.deleted(); !slices.Equal(got, []string{ref}) {
+				t.Fatalf("deletes = %v, want the plan's delete %v despite the failed read", got, ref)
+			}
+			entry := readLedger(t, path)[0]
+			if !mentions(entry.Errors, tc.read) {
+				t.Fatalf("ledger errors = %v, want the failed read named %q", entry.Errors, tc.read)
+			}
+			beforeFailed := tc.read == "bytes before"
+			if (entry.BytesBefore == nil) != beforeFailed {
+				t.Fatalf("bytes_before = %v, want absent = %v", entry.BytesBefore, beforeFailed)
+			}
+			if (entry.BytesAfter == nil) != !beforeFailed {
+				t.Fatalf("bytes_after = %v, want absent = %v", entry.BytesAfter, !beforeFailed)
+			}
+		})
+	}
+}
+
 func TestApplyOfRefusedPlanDoesNothing(t *testing.T) {
 	t.Parallel()
 	// The second plan also carries an action: a refusal is a decision not to
@@ -323,6 +428,9 @@ func TestApplyOfRefusedPlanDoesNothing(t *testing.T) {
 			if entry.Refused != plan.Refused || entry.Planned != len(tc.actions) || entry.Done != 0 {
 				t.Fatalf("ledger = %+v, want the refusal recorded with nothing done", entry)
 			}
+			if entry.BytesBefore != nil || entry.BytesAfter != nil {
+				t.Fatalf("ledger sizes = %v/%v, want none for a refused plan", entry.BytesBefore, entry.BytesAfter)
+			}
 		})
 	}
 }
@@ -338,8 +446,8 @@ func TestApplyOfEmptyPlanRecordsIt(t *testing.T) {
 	if got := reg.deleted(); len(got) != 0 {
 		t.Fatalf("deletes = %v, want none", got)
 	}
-	if entry := readLedger(t, path)[0]; entry.Planned != 0 || entry.Done != 0 {
-		t.Fatalf("ledger = %+v, want a line for the run with nothing planned", entry)
+	if entry := readLedger(t, path)[0]; entry.Planned != 0 || entry.Done != 0 || entry.BytesBefore != nil || entry.BytesAfter != nil {
+		t.Fatalf("ledger = %+v, want a line for the run with nothing planned and no sizes", entry)
 	}
 }
 
@@ -532,7 +640,14 @@ func TestApplyCollectOnlyRecordsAFailedCollect(t *testing.T) {
 		t.Fatal("result.Collected = true; the collect command failed")
 	}
 	want := []string{"collect: registry container is not running"}
-	if entry := readLedger(t, path)[0]; !slices.Equal(entry.Errors, want) {
+	entry := readLedger(t, path)[0]
+	if !slices.Equal(entry.Errors, want) {
 		t.Fatalf("ledger errors = %v, want %v", entry.Errors, want)
+	}
+	if entry.BytesBefore != nil || entry.BytesAfter != nil {
+		t.Fatalf("ledger sizes = %v/%v, want none: a collect-only target has no Measure", entry.BytesBefore, entry.BytesAfter)
+	}
+	if entry.DurationMS == nil {
+		t.Fatal("ledger duration_ms = nil; a collect-only run still records its duration")
 	}
 }

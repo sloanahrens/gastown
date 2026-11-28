@@ -47,7 +47,9 @@ func TestGarbageCollectRunsOnlyAfterASuccessfulDelete(t *testing.T) {
 		return nil, nil
 	})
 	cfg.HTTP = &http.Client{Transport: roundTrip(func(w http.ResponseWriter, r *http.Request) {
-		steps.add("delete")
+		if r.Method == http.MethodDelete {
+			steps.add("delete")
+		}
 		reg.handler(w, r)
 	})}
 
