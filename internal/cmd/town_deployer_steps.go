@@ -197,10 +197,17 @@ func (s *realSteps) LiveVersions(ctx context.Context, plan clusterapproval.Plan)
 	return live, nil
 }
 
-// ReadRecord is a later bead's; until it is wired it refuses, so a request that
-// needs it is answered failed, not acted on unchecked.
-func (s *realSteps) ReadRecord(context.Context, string) (clusterapproval.Record, error) {
-	return clusterapproval.Record{}, errors.New("gt town deployer steps: no approval record read is wired, so no plan is approved")
+// ReadRecord reads the broker's approval record for proposalID only for the
+// owner recordOwner looks up: the gt-forge account's uid and the gt-deployer
+// group's gid are the ids the record and its directory must hold. A failed
+// lookup is returned with no record read, and readApproval's result is returned
+// unchanged.
+func (s *realSteps) ReadRecord(_ context.Context, proposalID string) (clusterapproval.Record, error) {
+	uid, gid, err := s.recordOwner()
+	if err != nil {
+		return clusterapproval.Record{}, err
+	}
+	return s.readApproval(uid, gid, proposalID)
 }
 
 // splitLiveVersionKey reads a plan's Versions key — <kind>/<namespace>/<name> —
@@ -254,7 +261,7 @@ func readLiveVersion(ctx context.Context, kube update.RunFunc, kubeconfig, key s
 // the gid of the group they must be in, each looked up by name. A lookup that
 // fails and an id that is not a non-negative whole number are errors naming the
 // account or group, with no ids returned; a failed account lookup ends the call
-// before the group is looked up. Nothing calls it yet.
+// before the group is looked up.
 func (s *realSteps) recordOwner() (uid, gid int, err error) {
 	lookupUser := s.lookupUser
 	if lookupUser == nil {
