@@ -15,6 +15,9 @@ func TestPoolReconcile(t *testing.T) {
 	live := poolSession{name: "gt-live", agent: "a", sandbox: "gt-live"}
 	deadHooked := poolSession{name: "dead/gt/ember", agent: "a", sandbox: "gt-ember", deadHooked: true}
 	claim := poolSession{name: "pool-claim/x", agent: "a", claim: true}
+	// landing sets sandbox on purpose. A landing seat has none by kind, but
+	// poolReconcile skips one whatever the field holds, so this row proves the
+	// landing flag, not an empty name, keeps its sandbox uncounted.
 	landing := poolSession{name: "landing/gt/pike", agent: "a", sandbox: "gt-pike", landing: true}
 	parked := poolSession{name: "gt-parked", agent: "a", sandbox: "gt-parked", parkedStale: true}
 	tests := []struct {

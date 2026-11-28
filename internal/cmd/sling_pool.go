@@ -72,7 +72,9 @@ type poolSession struct {
 	// own name, and the session name a dead-hooked seat no longer has (its name
 	// carries dead/ instead). Empty for a claim or a landing seat, which has no
 	// sandbox by kind. The pool reconciliation compares it with the gateway's
-	// listing (pool_reconcile.go).
+	// listing (pool_reconcile.go), and skips a claim or a landing seat whatever
+	// this field holds, so such a seat is never counted and a running sandbox of
+	// its name is uncounted.
 	sandbox string
 	// rig and polecat name the seat this session runs, parsed from the session's
 	// GT_ROLE. Empty for a claim or a landing seat, which name no live polecat.
