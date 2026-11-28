@@ -41,6 +41,11 @@ type Timing struct {
 	// could read it. With more than one job it covers the whole container,
 	// since the jobs share it.
 	Cgroup *CgroupSample `json:"cgroup,omitempty"`
+	// MemPeakBytes is the largest memory reading the container reached while
+	// the package ran, when the run sampled it. With more than one job it
+	// covers the whole container, since the jobs share it. Left out when the
+	// run sampled nothing or the sample's stop failed.
+	MemPeakBytes int64 `json:"mem_peak_bytes,omitempty"`
 }
 
 // kindTest is the kind of a slow test's line in timings.jsonl.

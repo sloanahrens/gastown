@@ -91,6 +91,13 @@ type Runner struct {
 	// Nil, or a read that fails, leaves the package's timing line without a
 	// cgroup key; neither changes whether the package passed.
 	Sample func() (CgroupSample, error)
+	// Peak, when not nil, starts sampling the container's memory for one
+	// package's command and returns stop, which ends the sampling and reports
+	// the largest reading in bytes. Nil, or a stop that fails, leaves the line's
+	// mem_peak_bytes key out and changes no verdict; the failure is named on
+	// Stderr once per run, as a failed Sample is. With more than one job the
+	// value covers the whole container, since the jobs share it.
+	Peak func() (stop func() (int64, error))
 	// Jobs is how many packages run at once. Zero or one runs them one at a
 	// time in list order; more runs them on that many workers (gt-0rtgc).
 	Jobs int
@@ -231,6 +238,11 @@ type packageResult struct {
 	// cgroupErr is a failure to read the counters around the command. It leaves
 	// cgroup nil and never changes whether the package passed.
 	cgroupErr error
+	// memPeak is the largest memory reading the container reached while the
+	// command ran, in bytes; memPeakErr a failure of that read, which leaves the
+	// key off the line and never changes whether the package passed.
+	memPeak    int64
+	memPeakErr error
 }
 
 // tasks resolves each package's fate before anything runs. A skipped package
@@ -404,12 +416,20 @@ func (r *Runner) runPackage(tier, dir string, prefix, args []string, t *task, be
 	}
 	argv = append(argv, t.pkg)
 	start := r.now()
+	stopPeak := func() (int64, error) { return 0, nil }
+	if r.Peak != nil {
+		stopPeak = r.Peak()
+	}
 	end := measureCgroup(r.Sample)
 	beganOnce()
 	code, tests, logErr := r.execLogged(t.json, dir, argv, f)
+	memPeak, memPeakErr := stopPeak()
+	if memPeakErr != nil {
+		memPeak = 0
+	}
 	closeErr := f.Close()
 	cgroup, cgroupErr := end()
-	return packageResult{ran: true, code: code, start: start, log: log, closeErr: closeErr, logErr: logErr, tests: tests, cgroup: cgroup, cgroupErr: cgroupErr}
+	return packageResult{ran: true, code: code, start: start, log: log, closeErr: closeErr, logErr: logErr, tests: tests, cgroup: cgroup, cgroupErr: cgroupErr, memPeak: memPeak, memPeakErr: memPeakErr}
 }
 
 // createLog opens one package's log: the injected seam when a test names one, a
@@ -495,6 +515,7 @@ func (r *Runner) report(tier string, t *task) {
 	r.addTiming(tier, t.name, res)
 	r.addSlowTests(tier, t.name, res.tests)
 	r.cgroup.report(r.Stderr, res.cgroupErr)
+	r.cgroup.report(r.Stderr, res.memPeakErr)
 	r.reportLog(tier, t)
 }
 
@@ -567,13 +588,14 @@ func (r *Runner) addTiming(tier, name string, res packageResult) {
 		return
 	}
 	r.Timings.Add(Timing{
-		Tier:    tier,
-		Package: name,
-		WallMS:  r.now().Sub(res.start).Milliseconds(),
-		TestMS:  r.testElapsed(res.log),
-		Exit:    res.code,
-		Start:   res.start.Format(time.RFC3339Nano),
-		Cgroup:  res.cgroup,
+		Tier:         tier,
+		Package:      name,
+		WallMS:       r.now().Sub(res.start).Milliseconds(),
+		TestMS:       r.testElapsed(res.log),
+		Exit:         res.code,
+		Start:        res.start.Format(time.RFC3339Nano),
+		Cgroup:       res.cgroup,
+		MemPeakBytes: res.memPeak,
 	})
 }
 
