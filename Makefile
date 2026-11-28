@@ -692,6 +692,9 @@ tier-check:
 #
 # A commit that changes a go.mod or go.sum file must explain it in a
 # "Rationale:" line (internal/presubmit/cmd/gomodrationale, gt-b9j3o.6).
+#
+# The cost of the importers presubmit selects is measured and unbounded;
+# docs/testing.md, "The gate", gives the figures (gt-c72kxc).
 # PRESUBMIT_BASE is the ref the branch is compared against.
 PRESUBMIT_BASE ?= origin/main
 presubmit: LINT_RUNNER_FLAGS := --allow-serial-runners
