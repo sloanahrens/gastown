@@ -184,12 +184,16 @@ func trimSweepCache(trim *CacheTrim) (*cacheTrimStats, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the cache claim %s is not planned, so nothing was removed: %w", trim.Root, err)
 	}
-	// A work directory larger than the whole cap leaves the caches no share, so
-	// the excess the clamp dropped is added back for the claim's over figure.
-	over := plan.OverBytes
-	if plan.Overflow && workBytes > trim.CapBytes {
-		over += workBytes - trim.CapBytes
+	// The claim's bytes left after the planned removals, the work directory
+	// included, against the cap the claim is held to. The figure is computed
+	// from the plan rather than taken from plan.OverBytes because a work
+	// directory that leaves the caches no share leaves plan.Overflow false when
+	// the caches are empty.
+	var planned int64
+	for _, removal := range plan.Removals {
+		planned += removal.Size
 	}
+	over := max(plan.Total-planned+workBytes-trim.CapBytes, 0)
 	stats := &cacheTrimStats{Total: plan.Total, Planned: len(plan.Removals), Young: young, Protected: plan.Protected, Over: over, Cap: trim.CapBytes}
 	var errs []error
 	for _, removal := range plan.Removals {
@@ -207,7 +211,7 @@ func trimSweepCache(trim *CacheTrim) (*cacheTrimStats, error) {
 			errs = append(errs, err)
 		}
 	}
-	if plan.Overflow {
+	if over > 0 {
 		errs = append(errs, &cacheOverCapError{OverBytes: over, CapBytes: trim.CapBytes})
 	}
 	stats.Elapsed = trim.Now().Sub(start)
@@ -311,10 +315,12 @@ func listClaim(claim fs.FS) ([]cachevol.Entry, error) {
 // workClaimBytes is the bytes under the claim's work directory, the space the
 // clones there take from the cap before the caches may use it. A claim with no
 // work entry holds no clone: it is not walked, so no link out of the claim is
-// read, and the trim runs as before the directory existed. A work entry that is
-// not a directory cannot be measured and is refused, as is a walk or stat
-// failure, since either leaves the cap unverified and nothing is removed
-// (gt-410jh4).
+// read, and it contributes nothing. A work entry that is not a directory cannot
+// be measured and is refused, as is a walk or stat failure, since either leaves
+// the cap unverified and nothing is removed. A symlink inside the work directory
+// counts at the link's own length: that is the space the link takes on the
+// claim, while its target is counted where it lies if that is in the claim and
+// takes none of it if it is not.
 func workClaimBytes(claim fs.FS) (int64, error) {
 	top, err := fs.ReadDir(claim, ".")
 	if err != nil {
