@@ -16,8 +16,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/clusterapproval"
+	"github.com/steveyegge/gastown/internal/deployerinbox"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -325,6 +327,73 @@ func TestTownDeployerStepsRecordOwner(t *testing.T) {
 	})
 }
 
+// TestTownDeployerStepsReadApproval: readApproval returns the broker's record
+// from the approvals directory, answers deployerinbox.ErrNoApproval when no
+// record is there, and reports an approvals path that is a file as a different
+// error naming the path; every failure comes with a zero Record (gt-dfkhxx).
+func TestTownDeployerStepsReadApproval(t *testing.T) {
+	t.Parallel()
+	want := clusterapproval.Record{
+		Act:        clusterapproval.ActApplyPlan,
+		Cluster:    clusterapproval.ClusterControl,
+		PlanSHA256: strings.Repeat("a1", 32),
+		ProposalID: stepsProposalID,
+		ApprovedAt: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
+		ExpiresAt:  time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC),
+	}
+
+	t.Run("the record in the approvals directory is returned", func(t *testing.T) {
+		t.Parallel()
+		dir := writeStepsApprovals(t)
+
+		rec, err := (&realSteps{approvals: dir}).readApproval(os.Getuid(), os.Getgid(), stepsProposalID)
+
+		if err != nil || rec != want {
+			t.Errorf("readApproval = %+v, %v; want the broker's record %+v", rec, err, want)
+		}
+	})
+
+	t.Run("a missing record is ErrNoApproval with no record", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name string
+			dir  string
+		}{
+			{"an approvals directory holding no record", stepsApprovalsDir(t)},
+			{"no approvals directory", filepath.Join(stepsTempDir(t), "approvals")},
+		} {
+			rec, err := (&realSteps{approvals: tc.dir}).readApproval(os.Getuid(), os.Getgid(), stepsProposalID)
+
+			if !errors.Is(err, deployerinbox.ErrNoApproval) {
+				t.Errorf("%s: readApproval = %v, want ErrNoApproval", tc.name, err)
+			}
+			if rec != (clusterapproval.Record{}) {
+				t.Errorf("%s: readApproval returned %+v beside its error, want no record", tc.name, rec)
+			}
+		}
+	})
+
+	t.Run("an approvals path that is a file is a different error naming the path", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(stepsTempDir(t), "approvals")
+		if err := os.WriteFile(dir, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		rec, err := (&realSteps{approvals: dir}).readApproval(os.Getuid(), os.Getgid(), stepsProposalID)
+
+		if err == nil || !strings.Contains(err.Error(), dir) {
+			t.Errorf("readApproval over a file = %v, want an error naming the path %s", err, dir)
+		}
+		if errors.Is(err, deployerinbox.ErrNoApproval) {
+			t.Errorf("readApproval over a file = %v, want an error that is not ErrNoApproval: an unreadable path is not an absent record", err)
+		}
+		if rec != (clusterapproval.Record{}) {
+			t.Errorf("readApproval returned %+v beside its error, want no record", rec)
+		}
+	})
+}
+
 // TestTownDeployerStepsProposalID: WriteProposal writes a proposal only under an
 // id of twelve lower-case hex characters: an id with a path separator, an
 // upper-case one and a short one are refused, naming the id and writing nothing,
@@ -538,4 +607,62 @@ func writeStepsRealPlan(t *testing.T, dir string) clusterapproval.Plan {
 		t.Fatal(err)
 	}
 	return clusterapproval.Plan{Cluster: record.Cluster, SHA256: record.ID, Phases: []string{"policy", "workloads"}, Versions: map[string]string{"deployment/gt-system/gt-daemon": "7"}}
+}
+
+// stepsProposalID is the id of the approval record the read test writes.
+const stepsProposalID = "0123456789ab"
+
+// stepsRecordJSON is a valid approval record for stepsProposalID.
+func stepsRecordJSON() string {
+	return `{"act":"apply-plan","cluster":"control","plan_sha256":"` + strings.Repeat("a1", 32) +
+		`","proposal_id":"` + stepsProposalID + `","approved_at":"2026-11-18T12:00:00Z","expires_at":"2026-11-18T18:00:00Z"}`
+}
+
+// stepsTempDir is t.TempDir with its symlinks resolved: macOS keeps the temp
+// tree under /var, a symlink the approval reader refuses.
+func stepsTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// stepsApprovalsDir makes the approvals directory with the exact 0750 the
+// reader requires, in the test's group, and returns it.
+func stepsApprovalsDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(stepsTempDir(t), "approvals")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	//testpolicy:allow no-exec-files — the target is the approvals directory: the reader requires 0750, whose owner-execute bit is the directory search bit
+	if err := os.Chmod(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	// macOS gives a new file its parent directory's group, which is group 0 under /private/tmp.
+	if err := os.Chown(dir, -1, os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// writeStepsApprovals writes the broker's record into the approvals directory
+// with the exact 0640 the reader requires, in the test's group, and returns the
+// directory.
+func writeStepsApprovals(t *testing.T) string {
+	t.Helper()
+	dir := stepsApprovalsDir(t)
+	file := filepath.Join(dir, stepsProposalID+".json")
+	if err := os.WriteFile(file, []byte(stepsRecordJSON()), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(file, -1, os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

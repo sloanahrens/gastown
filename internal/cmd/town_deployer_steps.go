@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/clusterapproval"
 	"github.com/steveyegge/gastown/internal/deployercred"
+	"github.com/steveyegge/gastown/internal/deployerinbox"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -152,6 +153,23 @@ func (s *realSteps) Apply(ctx context.Context, name string, verified clusterappr
 		return fmt.Errorf("gt town deployer steps: the plan %q on disk is %s, but %s is verified, so nothing is applied", name, full, verified.SHA256)
 	}
 	return s.apply(ctx, s.kube, io.Discard, dir, filepath.Join(s.approvals, id+".json"), s.kubeconfigs)
+}
+
+// readApproval reads the broker's approval record for proposalID from the
+// approvals directory beside the inbox, never from a path under --state; the
+// directory and record must be owned by uid and held in group gid. A record the
+// broker has not written, or an approvals directory that is not there, is
+// deployerinbox.ErrNoApproval, the sentinel for "not approved yet"; any other
+// unreadable path is an error naming it, with a zero Record.
+func (s *realSteps) readApproval(uid, gid int, proposalID string) (clusterapproval.Record, error) {
+	record, err := clusterapproval.ReadRecord(deployercred.Disk{}, uid, gid, s.approvals, proposalID)
+	if errors.Is(err, clusterapproval.ErrNoApproval) {
+		return clusterapproval.Record{}, fmt.Errorf("gt town deployer steps: the approval record %s is not there: %w", proposalID, deployerinbox.ErrNoApproval)
+	}
+	if err != nil {
+		return clusterapproval.Record{}, fmt.Errorf("gt town deployer steps: cannot read the approval record %s in %s: %w", proposalID, s.approvals, err)
+	}
+	return record, nil
 }
 
 // LiveVersions and ReadRecord are bead gt-fxl8ab's; until they land each
