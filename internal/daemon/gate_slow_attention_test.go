@@ -91,3 +91,43 @@ func TestGateSlowAttentionFailedRead(t *testing.T) {
 		t.Errorf("the failed read is not logged; log: %q", logs.String())
 	}
 }
+
+// TestGateSlowAttentionCollectOneItemPerSlowRig: a run log naming two slow rigs,
+// gastown twice over the window and beads once, raises exactly one item per
+// slow rig, so a rig an extra run names is not raised twice.
+func TestGateSlowAttentionCollectOneItemPerSlowRig(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC))
+	appendRun := func(rig string) {
+		t.Helper()
+		if err := land.AppendGateRun(f.d.config.TownRoot, gateSlowRun(rig, true, 400, 120)); err != nil {
+			t.Fatalf("appending a %s gate run: %v", rig, err)
+		}
+	}
+	for i := 0; i < gateSlowWindow; i++ {
+		appendRun("gastown")
+	}
+	for i := 0; i < gateSlowWindow; i++ {
+		appendRun("beads")
+	}
+	// gastown runs once more after beads, so the log names it twice even though
+	// its newest gateSlowWindow runs are still all over the tier bar.
+	appendRun("gastown")
+
+	items, err := f.src.collectGateSlow(context.Background())
+	if err != nil {
+		t.Fatalf("collectGateSlow: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("collectGateSlow returned %d items, want one per slow rig (2): %+v", len(items), items)
+	}
+	raised := make(map[string]int)
+	for _, it := range items {
+		raised[it.Key]++
+	}
+	for _, key := range []string{"gate-slow:gastown", "gate-slow:beads"} {
+		if raised[key] != 1 {
+			t.Errorf("item %q raised %d times, want exactly once; items: %+v", key, raised[key], items)
+		}
+	}
+}
