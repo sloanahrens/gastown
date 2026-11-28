@@ -562,7 +562,7 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 	// note says; the once-only dedupe is refuseDiskMaintenance's.
 	dec := evaluatePatrolDue(d.config.TownRoot, diskMaintenancePatrol, d.diskMaintenanceRun.last(), now, maintenanceCycleGap)
 	if dec.warn != "" {
-		errs = append(errs, errors.New(dec.warn))
+		errs = append(errs, diskMaintWarning(dec.warn))
 	}
 	due.daily = dec.due
 	return due, errs
@@ -846,13 +846,24 @@ func (d *Daemon) diskMaintenanceTrim(ctx context.Context, mode string) {
 	d.diskMaintSchedule.record(diskMaintCacheTrimName, s.now())
 }
 
+// diskMaintWarning is a last-run record the patrol cannot read: the pass still runs on one.
+type diskMaintWarning string
+
+func (w diskMaintWarning) Error() string { return string(w) }
+
 // refuseDiskMaintenance reports, once rather than on every tick, a setting the
-// patrol cannot act on or a last-run record it cannot read: the first runs
-// nothing, and the second still runs the pass and says so. The line names the
-// reason alone, since one of the two does run.
+// patrol cannot act on or a last-run record it cannot read (diskMaintWarning):
+// the first runs nothing and says so, and the second runs the pass, so its line
+// names the reason alone.
 func (d *Daemon) refuseDiskMaintenance(err error) {
-	if d.diskMaintSchedule.firstRefusal(err.Error()) {
+	if !d.diskMaintSchedule.firstRefusal(err.Error()) {
+		return
+	}
+	var warning diskMaintWarning
+	if errors.As(err, &warning) {
 		d.logger.Printf("disk_maintenance: %v", err)
+	} else {
+		d.logger.Printf("disk_maintenance: not running: %v", err)
 	}
 }
 

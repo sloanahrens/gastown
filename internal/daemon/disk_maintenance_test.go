@@ -324,6 +324,9 @@ func TestDiskMaintenanceCorruptLastRunIsLoggedOnceAndThePassRuns(t *testing.T) {
 	if got := strings.Count(logs.String(), "last-run state unreadable"); got != 1 {
 		t.Fatalf("logged the corrupt record %d times, want 1: %q", got, logs.String())
 	}
+	if got := strings.Count(logs.String(), "not running"); got != 0 {
+		t.Errorf("the corrupt-record run said the pass is not running %d times: %q", got, logs.String())
+	}
 
 	now = now.Add(maintenanceCycleGap) // the gap passed, so the record is read again
 	d.runDiskMaintenance()
