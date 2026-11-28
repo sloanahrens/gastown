@@ -197,12 +197,14 @@ is refused the same way, since Secrets stay operator-created. A plan whose only
 differences are container image digests and the gastown.dev/polecat-image
 annotation is refused, naming the gt-update Job (Role gt-update) that rolls an
 image; revisit that refusal after the first five deployer applies. A phase P file
-is listed only when a document other than the static Secret differs from the
-cluster's, and then the id names it too; a document of a phase P kind the render
-writes itself is phase P and compared the way a static object is. A rendered
-Secret or Pod is left out of plan.json, the id, the phase counts and the dry
-runs; the plan prints one line per omitted object saying it is not planned and is
-applied by hand. A plan that fails before that leaves no plan.json.
+is listed only when a document other than the static Secret or a ServiceAccount
+differs from the cluster's, and then the id names it too; a document of a phase P
+kind the render writes itself is phase P and compared the way a static object is.
+A static ServiceAccount in the render's namespace is phase W, whose certificate
+writes ServiceAccounts there; one in another namespace is left out of plan.json,
+the id, the phase counts and the dry runs, as a rendered Secret or Pod is. The
+plan prints one line per omitted object saying it is not planned and is applied
+by hand. A plan that fails before that leaves no plan.json.
 
 Each phase takes its kubeconfig from its own flag: phase P --policy-kubeconfig,
 the deployer-policy certificate, and phase W --apply-kubeconfig, the
@@ -463,28 +465,34 @@ func planSecretTarget(object k8s.StaticObject) (driftTarget, error) {
 
 // planStaticDifferences is the drift compare's lines for the static objects, in
 // the render's order, each prefixed by the resource as the drift command prints
-// it, and whether a target other than a Secret differs. Every target is
-// read even after one differs, so a failed read refuses the plan. The static
-// Secret is compared and its lines returned, but its differences alone never make
-// the plan list phase P: the plan leaves the Secret out, so runTownClusterPlan
-// lists phase P only for a difference in an object it plans.
-func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) error, kube update.RunFunc, targets []driftTarget) ([]string, bool, error) {
+// it, and two answers: whether a target other than a Secret differs, which the
+// image-roll refusal reads, and whether a target other than a Secret or a
+// ServiceAccount differs, which decides phase P. Every target is
+// read even after one differs, so a failed read refuses the plan. The Secret's
+// and the ServiceAccounts' lines are returned, but their differences alone never
+// make the plan list phase P: the plan leaves the Secret out, and the
+// ServiceAccounts are phase W in the render's namespace or left to the hand
+// apply, so phase P holds no document of either kind.
+func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) error, kube update.RunFunc, targets []driftTarget) ([]string, bool, bool, error) {
 	d := clusterDriftDeps{render: clusterRenderDeps{encode: encode}, kubectl: kube}
 	var lines []string
-	differs := false
+	var differs, phasePDiffers bool
 	for _, target := range targets {
 		diff, err := target.differences(ctx, d)
 		if err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
+		// The Secret is left out, and a ServiceAccount is phase W or the hand
+		// apply's, so neither difference alone lists phase P.
 		if len(diff) > 0 && target.kind != secretKind {
 			differs = true
+			phasePDiffers = phasePDiffers || target.kind != serviceAccountKind
 		}
 		for _, line := range diff {
 			lines = append(lines, planDiffLine(target.resource, line))
 		}
 	}
-	return lines, differs, nil
+	return lines, differs, phasePDiffers, nil
 }
 
 // runTownClusterPlan renders the recorded flags' desired set with
@@ -494,15 +502,18 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // The plan takes the file set, its apply order and its bytes
 // from the render's own writes, so the id names exactly what the render wrote; the
 // render's own output is dropped. A file is phase P when its bytes are one of the
-// static set's or its kind is one phase P holds, the admission policies and their
-// bindings, the RBAC objects, the priority classes and Namespaces, since apply
-// refuses those kinds in phase W. Phase P is listed only when a document other
-// than the static Secret differs from the cluster's, the render's own documents of
-// those kinds compared the way the static set's are: when none does, plan.json and
-// the id name the workloads alone, and the phases line names only W. A rendered
-// Secret or Pod is left out of plan.json, the id, the counts and the dry runs, and
-// printed as not planned, since apply refuses a Secret and the Pods are for by-hand
-// use. A phase with files whose
+// static set's and its kind is not ServiceAccount, or its kind is one phase P
+// holds, the admission policies and their bindings, the RBAC objects, the
+// priority classes and Namespaces, since apply refuses those kinds in phase W; a
+// static ServiceAccount in the render's namespace is phase W. Phase P is listed
+// only when a document other than the static Secret or a ServiceAccount differs
+// from the cluster's, the render's own documents of those kinds compared the way
+// the static set's are: when none does, plan.json and the id name the workloads
+// alone, and the phases line names only W. A rendered Secret or Pod is left out
+// of plan.json, the id, the counts and the dry runs, and so is a static
+// ServiceAccount outside the render's namespace; each is printed as not planned,
+// since apply refuses a Secret and the Pods are for by-hand use. A phase with
+// files whose
 // kubeconfig flag is missing (phaseKubeconfig) is refused. Each file is then sent
 // as a server-side dry run under its phase's kubeconfig, its output recorded on
 // the file in plan.json; a dry run that fails for any file ends the plan non-zero
@@ -532,6 +543,12 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	f, root, err := planRecordedFlags(d.findTown, outDir)
 	if err != nil {
 		return err
+	}
+	// The render's namespace decides which static ServiceAccounts phase W may
+	// write, resolved as the render resolves it.
+	renderNamespace := f.namespace
+	if renderNamespace == "" {
+		renderNamespace = k8sdaemon.DefaultNamespace
 	}
 	var names []string
 	var bodies [][]byte
@@ -587,7 +604,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if unreviewed != "" {
 		return fmt.Errorf("gt town cluster plan: the plan holds %s, which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written", unreviewed)
 	}
-	differences, differs, err := planStaticDifferences(ctx, d.encode, kube, targets)
+	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, kube, targets)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
@@ -599,12 +616,15 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if err != nil {
 		return err
 	}
-	lines, renderedDiffers, err := planStaticDifferences(ctx, d.encode, kube, renderedTargets)
+	lines, renderedDiffers, _, err := planStaticDifferences(ctx, d.encode, kube, renderedTargets)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
 	differences = append(differences, lines...)
 	differs = differs || renderedDiffers
+	// Every rendered target is a document of a phase P kind, so its difference
+	// lists phase P too.
+	phasePDiffers = phasePDiffers || renderedDiffers
 	files := make([]planFile, 0, len(names))
 	record := planRecord{Cluster: cluster, Files: make([]planRecordFile, 0, len(names))}
 	counts := map[string]int{}
@@ -615,12 +635,15 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	var deployments, comparable, rolls int
 	// A rendered Secret or Pod is left out of plan.json, the id, the counts and the
 	// dry runs. The Secret is still compared above; a Pod is the render's own, for
-	// by-hand use. Each is named in the output so an operator knows it is not
-	// planned.
+	// by-hand use. So is a static ServiceAccount outside the render's namespace:
+	// phase W's certificate writes none there, so the hand apply does. Each is
+	// named in the output so an operator knows it is not planned.
 	var omitted []string
 	for i, name := range names {
 		read := reads[i]
-		if read.Kind == secretKind || read.Kind == "Pod" {
+		staticDoc := staticDocs[string(bodies[i])]
+		if read.Kind == secretKind || read.Kind == "Pod" ||
+			(staticDoc && read.Kind == serviceAccountKind && read.Namespace != renderNamespace) {
 			label := read.Kind + " " + read.Name
 			if read.Namespace != "" {
 				label = read.Kind + " " + read.Namespace + "/" + read.Name
@@ -628,13 +651,15 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 			omitted = append(omitted, label+" is not planned and is applied by hand")
 			continue
 		}
+		// A static ServiceAccount in the render's namespace is phase W, which
+		// writes ServiceAccounts there; every other static document is phase P.
 		phase := planPhaseWorkloads
-		if staticDocs[string(bodies[i])] || planPhasePKind(read.Kind) {
+		if (staticDoc && read.Kind != serviceAccountKind) || planPhasePKind(read.Kind) {
 			phase = planPhaseStatic
 		}
 		// With no phase P document differing, they change nothing, so phase P is
 		// dropped from plan.json and from the id together.
-		if phase == planPhaseStatic && !differs {
+		if phase == planPhaseStatic && !phasePDiffers {
 			continue
 		}
 		files = append(files, planFile{Name: name, Data: bodies[i]})
