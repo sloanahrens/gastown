@@ -326,6 +326,46 @@ func TestSquashDecideRefusalLogsAWarning(t *testing.T) {
 	}
 }
 
+// TestSquashCheckFutureLastRunRaisesAlert is the bead's box: a database whose
+// recorded last run lies ahead of the check's clock cannot have its gate judged
+// by any number of retries, so the check logs its warning and raises one alert
+// under that database's own key, with the message naming only the database, and
+// starts no run. Deleting the alert call leaves no open escalation, so the row
+// fails without it (gt-uia6nj).
+func TestSquashCheckFutureLastRunRaisesAlert(t *testing.T) {
+	t.Parallel()
+	d, _, logs := squashDueDaemon(t)
+	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+	calls := 0
+	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
+	// The run record the check's gate reads is two days after its clock: past
+	// the skew Decide allows, so the gate cannot be judged.
+	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
+	}); err != nil {
+		t.Fatalf("writing the future last run: %v", err)
+	}
+
+	d.runScheduledMaintenance()
+
+	if calls != 0 {
+		t.Errorf("a future last run started %d runs, want 0", calls)
+	}
+	got := logs.String()
+	if !strings.Contains(got, "squash: WARNING: gt: doltsquash: the last run is in the future") {
+		t.Errorf("the refused decision did not log a WARNING: %q", got)
+	}
+	const key = "squash:last-run-future:gt"
+	rec := d.notify().(*notifyfake.Recorder)
+	open := rec.OpenEscalations(key)
+	if len(open) != 1 {
+		t.Fatalf("a future last run left %d open %q alerts, want 1: %+v", len(open), key, rec.Escalations())
+	}
+	if want := "the squash check cannot judge the gate of gt: its last run is recorded ahead of the clock"; open[0].Reason != want {
+		t.Errorf("alert reason = %q, want %q", open[0].Reason, want)
+	}
+}
+
 // TestSquashP95IsNearestRank pins the rank the p95 reads: ceil(95% of N) from
 // the bottom, so the nineteenth of twenty samples is the p95, not the twentieth.
 // The samples are given slowest first, so the sort is what puts them in rank.

@@ -111,6 +111,12 @@ const (
 	// held are gone, and every database's gate is held for squashResetHold from
 	// the stamp (gt-cbm58l).
 	squashStateResetAlertKey = "squash:state-reset"
+
+	// squashLastRunFutureAlertKeyPrefix names the alert a database whose last
+	// recorded run is ahead of the check's clock raises. One key per database:
+	// the fault is that database's record, so it must not merge with another
+	// database's alert or with the town-wide state alert (gt-uia6nj).
+	squashLastRunFutureAlertKeyPrefix = "squash:last-run-future:"
 	// squashResetHold is how long the stamp holds every database's gate: the gate's own
 	// interval, which squashCheckInterval follows too, so the two cannot drift apart.
 	squashResetHold = doltsquash.RunInterval
@@ -422,6 +428,15 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 		if err != nil {
 			undecided = true
 			d.logger.Printf("squash: WARNING: %s: %v — the check did not decide", db, err)
+			// A last run ahead of the clock cannot be repaired by the next
+			// check: the record the gate reads stays ahead for as long as it
+			// stands, so the database stays undecided with only a warning line
+			// to show for it. The alert names the database and no timestamp
+			// value, so a standing record produces the same text every check.
+			if errors.Is(err, doltsquash.ErrLastRunInFuture) {
+				d.escalateAlert(squashLastRunFutureAlertKey(db), "squash", fmt.Sprintf(
+					"the squash check cannot judge the gate of %s: its last run is recorded ahead of the clock", db))
+			}
 			continue
 		}
 		reason := dec.Reason
@@ -1450,6 +1465,14 @@ func squashDeferAlertMessage(db string, held time.Duration) string {
 // hyphen before it reaches this entry's path.
 func squashAlertedClockKey(db string) string {
 	return "squash-alerted:" + db
+}
+
+// squashLastRunFutureAlertKey is the alert key for db's recorded last run
+// lying ahead of the check's clock. db is a name config.ParseSquash accepted,
+// so it holds only letters, digits, underscore and hyphen before it reaches
+// this key (gt-uia6nj).
+func squashLastRunFutureAlertKey(db string) string {
+	return squashLastRunFutureAlertKeyPrefix + db
 }
 
 // raiseSquashDeferAlert raises the deferral alert for db when the gc flag has
