@@ -1,0 +1,11 @@
+2026-11-27T21:03:36.1645901Z Runner 14b9572a-0fbc-4368-ac6b-63af30a5f49c (version:v13.2.0) received task 28133 of job gate, triggered by event: push
+2026-11-27T21:03:36.1683248Z workflow prepared
+2026-11-27T21:03:36.2205219Z 🚀  Start image=ci-base:latest
+2026-11-27T21:03:36.2550242Z   🐳  docker create image=ci-base:latest platform=linux/arm64 entrypoint=["tail" "-f" "/dev/null"] cmd=[] network="host"
+2026-11-27T21:03:36.8224314Z   🐳  docker run image=ci-base:latest platform=linux/arm64 entrypoint=["tail" "-f" "/dev/null"] cmd=[] network="host"
+2026-11-27T21:03:37.0028438Z   🐳  docker exec cmd=[chown -R 1000:1000 /workspace/owner/gastown] user=0 workdir=
+2026-11-27T21:03:37.0584154Z   ☁️  git fetch 'https://data.forgejo.org/actions/checkout' # ref=v4
+2026-11-27T21:03:37.9159825Z ⚙️ [runner]: could not fetch remote 'origin': error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502\nfatal: expected 'acknowledgments': exit status 128
+2026-11-27T21:03:37.9166770Z skipping post step for 'actions/checkout@v4'; step was not executed
+2026-11-27T21:03:37.9167595Z 🏁  Job failed
+2026-11-27T21:03:38.0347826Z could not fetch remote 'origin': error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502\nfatal: expected 'acknowledgments': exit status 128

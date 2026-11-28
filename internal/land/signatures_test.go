@@ -35,6 +35,23 @@ func TestInfraSignaturesMatch(t *testing.T) {
 			want:  "the run ended without judging the work",
 		},
 		{
+			name:  "a failed run whose whole log could not fetch an action never started",
+			facts: gateFacts{RunStatus: candidateRunFailure, Log: actionFetchFailureFixture(t), LogWhole: true},
+			want:  "the runner could not fetch an action before the first step",
+		},
+		{
+			name:  "a step marker beside the fetch failure text judged the work",
+			facts: gateFacts{RunStatus: candidateRunFailure, Log: actionFetchFailureFixture(t) + runMainMarker + "\n", LogWhole: true},
+		},
+		{
+			name:  "a truncated log that could not fetch an action cannot say a step never started",
+			facts: gateFacts{RunStatus: candidateRunFailure, Log: actionFetchFailureFixture(t), LogWhole: false},
+		},
+		{
+			name:  "a run still going that could not fetch an action is the work's red",
+			facts: gateFacts{RunStatus: forgejo.RunStatusRunning, Log: actionFetchFailureFixture(t), LogWhole: true},
+		},
+		{
 			name:  "a failed run whose whole log has no step marker never started",
 			facts: gateFacts{RunStatus: candidateRunFailure, Log: startFailureFixture(t), LogWhole: true},
 			want:  "the runner failed before the first step: the job log carries no step marker (image pull or container start failure)",
@@ -53,7 +70,7 @@ func TestInfraSignaturesMatch(t *testing.T) {
 		},
 		{
 			name:  "a run still going is the work's red",
-			facts: gateFacts{RunStatus: "running"},
+			facts: gateFacts{RunStatus: forgejo.RunStatusRunning},
 		},
 		{
 			name:  "no run at all is the work's red",
@@ -161,6 +178,14 @@ func normalJobFixture(t *testing.T) string {
 func startFailureFixture(t *testing.T) string {
 	t.Helper()
 	return fixture(t, "start-failure.log")
+}
+
+// actionFetchFailureFixture is the captured action-fetch log: the container was
+// created, then the runner could not fetch an action and stopped before any
+// step, with no step marker in the log (gt-t8m6ro).
+func actionFetchFailureFixture(t *testing.T) string {
+	t.Helper()
+	return fixture(t, "action-fetch-failure.log")
 }
 
 func fixture(t *testing.T, name string) string {
