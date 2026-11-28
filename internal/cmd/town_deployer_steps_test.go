@@ -3,6 +3,8 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -61,16 +63,16 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		t.Parallel()
 		state, approvals := t.TempDir(), "/d/state/approvals"
 		s := &realSteps{state: state, approvals: approvals, kubeconfigs: kubeconfigs}
-		verified := clusterapproval.Plan{Cluster: clusterapproval.ClusterControl, SHA256: strings.Repeat("a1", 32), Phases: []string{"workloads"}}
+		verified := writeStepsRealPlan(t, filepath.Join(state, name))
 		_, id, err := clusterapproval.NewProposal(verified)
 		if err != nil {
 			t.Fatalf("the verified plan is not a proposal: %v", err)
 		}
 		var calls int
-		var dir, approval string
+		var gotDir, approval string
 		var got planFlags
 		s.apply = func(_ context.Context, _ update.RunFunc, _ io.Writer, d, a string, f planFlags) error {
-			calls, dir, approval, got = calls+1, d, a, f
+			calls, gotDir, approval, got = calls+1, d, a, f
 			return sentinel
 		}
 
@@ -79,8 +81,8 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		if err != sentinel {
 			t.Fatalf("Apply = %v, want the apply code's error unchanged", err)
 		}
-		if calls != 1 || dir != filepath.Join(state, name) || approval != filepath.Join(approvals, id+".json") || got != kubeconfigs {
-			t.Errorf("the apply code ran %d times at %q with approval %q and %+v, want once at %q with %q and %+v", calls, dir, approval, got, filepath.Join(state, name), filepath.Join(approvals, id+".json"), kubeconfigs)
+		if calls != 1 || gotDir != filepath.Join(state, name) || approval != filepath.Join(approvals, id+".json") || got != kubeconfigs {
+			t.Errorf("the apply code ran %d times at %q with approval %q and %+v, want once at %q with %q and %+v", calls, gotDir, approval, got, filepath.Join(state, name), filepath.Join(approvals, id+".json"), kubeconfigs)
 		}
 	})
 
@@ -190,6 +192,63 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 	})
 }
 
+// TestTownDeployerStepsApplyRefuses: Apply refuses a changed file byte, another
+// plan's digest and an unreadable plan with no apply call, and applies the verified plan (gt-61x4wp).
+func TestTownDeployerStepsApplyRefuses(t *testing.T) {
+	t.Parallel()
+	kubeconfigs := planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: "/d/apply.kubeconfig"}
+	name, deployment := "2026-11-19-first", "02-deployment-gt-daemon.yaml"
+	// steps is the steps over state; an Apply that returns sentinel reached its apply code.
+	sentinel := errors.New("the apply code ran")
+	steps := func(state string) *realSteps {
+		s := &realSteps{state: state, kubeconfigs: kubeconfigs}
+		s.apply = func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error { return sentinel }
+		return s
+	}
+	t.Run("a matching plan reaches the apply code", func(t *testing.T) {
+		state := t.TempDir()
+		verified := writeStepsRealPlan(t, filepath.Join(state, name))
+		if err := steps(state).Apply(context.Background(), name, verified, nil); err != sentinel {
+			t.Errorf("Apply = %v, want the apply code's error unchanged", err)
+		}
+	})
+	t.Run("a changed file byte refuses and names the file", func(t *testing.T) {
+		state := t.TempDir()
+		dir := filepath.Join(state, name)
+		verified := writeStepsRealPlan(t, dir)
+		if err := os.WriteFile(filepath.Join(dir, deployment), []byte("kind: Deployment\nmetadata:\n  name: gt-daemon\n  namespace: gt-system\n  labels:\n    x: y\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		err := steps(state).Apply(context.Background(), name, verified, nil)
+		if err == nil || errors.Is(err, sentinel) || !strings.Contains(err.Error(), deployment) || !strings.Contains(err.Error(), "does not match") {
+			t.Errorf("Apply over a changed byte = %v, want a refusal naming the file and no apply", err)
+		}
+	})
+	t.Run("a verified digest of another plan refuses naming both", func(t *testing.T) {
+		state := t.TempDir()
+		verified := writeStepsRealPlan(t, filepath.Join(state, name))
+		disk := verified.SHA256
+		other, _ := planIDFor(verified.Cluster, []planFile{{Name: "01-priorityclass-x.yaml", Data: []byte("kind: PriorityClass\nmetadata:\n  name: y\n")}})
+		verified.SHA256 = other
+		err := steps(state).Apply(context.Background(), name, verified, nil)
+		if err == nil || errors.Is(err, sentinel) || !strings.Contains(err.Error(), disk) || !strings.Contains(err.Error(), other) {
+			t.Errorf("Apply over the disk plan %s as %s = %v, want a refusal naming both and no apply", disk, other, err)
+		}
+	})
+	t.Run("an unreadable plan refuses", func(t *testing.T) {
+		for _, drop := range []string{planFileName, deployment} {
+			state := t.TempDir()
+			verified := writeStepsRealPlan(t, filepath.Join(state, name))
+			if err := os.Remove(filepath.Join(state, name, drop)); err != nil {
+				t.Fatal(err)
+			}
+			if err := steps(state).Apply(context.Background(), name, verified, nil); err == nil || errors.Is(err, sentinel) {
+				t.Errorf("Apply without %s = %v, want a refusal and no apply", drop, err)
+			}
+		}
+	})
+}
+
 // TestTownDeployerStepsRollback: the verified plan calls the rollback code once
 // with the deployer-apply kubeconfig and its error is returned unchanged; a plan
 // directory holding another digest or no plan record undoes nothing (gt-ws27qr).
@@ -288,4 +347,36 @@ func writeStepsPlan(t *testing.T, dir, id string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "02-deployment-gt-daemon.yaml"), []byte("kind: Deployment\nmetadata:\n  name: gt-daemon\n  namespace: gt-system\n"), 0o644)
+}
+
+// writeStepsRealPlan writes in dir the plan the plan code leaves: a static
+// document and a held Deployment, plan.json hashing each file's own bytes and
+// carrying the id those files make, so the plan on disk is the plan its id names.
+func writeStepsRealPlan(t *testing.T, dir string) clusterapproval.Plan {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := []planFile{
+		{Name: "01-priorityclass-x.yaml", Data: []byte("kind: PriorityClass\nmetadata:\n  name: x\n")},
+		{Name: "02-deployment-gt-daemon.yaml", Data: []byte("kind: Deployment\nmetadata:\n  name: gt-daemon\n  namespace: gt-system\n")},
+	}
+	record := planRecord{Cluster: clusterapproval.ClusterControl, Files: []planRecordFile{
+		{Name: files[0].Name, Phase: planPhaseStatic, DryRun: "ok"},
+		{Name: files[1].Name, Phase: planPhaseWorkloads, ResourceVersion: "7", DryRun: "ok"},
+	}}
+	for i, file := range files {
+		sum := sha256.Sum256(file.Data)
+		record.Files[i].SHA256 = hex.EncodeToString(sum[:])
+		if err := os.WriteFile(filepath.Join(dir, file.Name), file.Data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record.ID, _ = planIDFor(record.Cluster, files)
+	if data, err := json.Marshal(record); err != nil {
+		t.Fatal(err)
+	} else if err := os.WriteFile(filepath.Join(dir, planFileName), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return clusterapproval.Plan{Cluster: record.Cluster, SHA256: record.ID, Phases: []string{"policy", "workloads"}, Versions: map[string]string{"deployment/gt-system/gt-daemon": "7"}}
 }
