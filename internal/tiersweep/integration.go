@@ -65,6 +65,10 @@ type Sweep struct {
 	// command, so its line records what the container spent while it ran. Run
 	// sets it from the host's CgroupDir; nil samples nothing.
 	Sample func() (CgroupSample, error)
+	// Peak starts a watch on the container's memory around each package's
+	// command, so a race line records the largest reading it reached. Run sets it
+	// from the host's CgroupDir and Tick; nil watches nothing (gt-0hbpc5).
+	Peak func() (stop func() (int64, error))
 	// Walls is the previous run's wall time per tier and package, keyed by
 	// TimingsKey. Run sets it from TIER_SWEEP_TIMINGS before the first package
 	// starts; nil starts the packages in list order.
