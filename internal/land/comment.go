@@ -161,21 +161,27 @@ func VerdictCommentQueued(comments []beads.Comment, rec PendingRecord) bool {
 // commentReviewLogFailure writes on the work bead that its om verdict is not
 // in the reviews log, so the rework table's undercount traces to the verdict it
 // lacks rather than to a daemon log line alone. It is fail-soft and bounded
-// like commentVerdict: it never returns an error and never changes the landing,
-// and a bead write that outlasts commentTimeout costs the landing that long at
-// most. The goroutine it leaves behind reports into a buffered channel, so it
-// ends when the write does and holds nothing meanwhile.
+// like commentVerdict: it never returns an error and never changes the landing
+// (gt-u4xrr).
 func (l *Lander) commentReviewLogFailure(w Work, rec ReviewRecord, appendErr error) {
 	text := fmt.Sprintf("om %s %.2f (attempt %d) is not in the reviews log: %s",
 		rec.Verdict, rec.Score, rec.Attempt, elideMiddle(NoteField(appendErr.Error()), reviewErrorReasonMax))
+	l.commentBounded(w.BeadID, text, "the failed reviews-log append")
+}
+
+// commentBounded writes text on bead id and gives up after commentTimeout, so a
+// landing the gate and the review already decided never waits long on a bead
+// write. what names the text in both log lines; a write that fails or outlasts
+// the budget is logged and dropped.
+func (l *Lander) commentBounded(id, text, what string) {
 	done := make(chan error, 1)
-	go func() { done <- l.Beads.AddComment(w.BeadID, text) }()
+	go func() { done <- l.Beads.AddComment(id, text) }()
 	select {
 	case err := <-done:
 		if err != nil {
-			l.logf("%s: could not comment the failed reviews-log append on the bead (%v); the landing is unaffected", w.BeadID, err)
+			l.logf("%s: could not comment %s on the bead (%v); the landing is unaffected", id, what, err)
 		}
 	case <-time.After(commentTimeout):
-		l.logf("%s: commenting the failed reviews-log append on the bead did not finish in %s; the landing is unaffected", w.BeadID, commentTimeout)
+		l.logf("%s: commenting %s on the bead did not finish in %s; the landing is unaffected", id, what, commentTimeout)
 	}
 }
