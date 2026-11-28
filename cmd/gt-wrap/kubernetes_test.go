@@ -251,7 +251,7 @@ func TestConfigPodTownRoot(t *testing.T) {
 			t.Fatalf("the caller's directory argument is %q, want %q", got, dir)
 		}
 		if got := argv[len(argv)-4]; got != "" {
-			t.Fatalf("the revision word is %q, want empty: the wrapper sets no revision yet", got)
+			t.Fatalf("the revision word is %q, want empty: this harness's target sets no revision", got)
 		}
 	})
 	t.Run("an absent key keeps the compiled-in root", func(t *testing.T) {
