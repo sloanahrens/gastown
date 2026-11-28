@@ -6,9 +6,10 @@ import (
 
 // OnCandidateBuilt is the lander's CandidateBuilt hook: it hands the bead
 // nextGateAhead names after front to GateAhead, and records it on a true
-// return. With GateAhead nil it reads nothing (gt-i1xebx). It gates nothing
-// while the worker is draining or MainRed is nil or reports true, and logs
-// each such refusal once (gt-dys3rs).
+// return, counting the acceptance so a landing that re-gates the same bead is
+// still seen as one that gated (gt-i1xebx, gt-9rhpfd). With GateAhead nil it
+// reads nothing. It gates nothing while the worker is draining or MainRed is
+// nil or reports true, and logs each such refusal once (gt-dys3rs).
 func (w *Worker) OnCandidateBuilt(front land.Work, merged string) {
 	if w.GateAhead == nil {
 		return
@@ -33,5 +34,6 @@ func (w *Worker) OnCandidateBuilt(front land.Work, merged string) {
 		return
 	}
 	w.gatedAhead = next.BeadID
+	w.gates++
 	w.logf("gated %s ahead while %s lands", next.BeadID, front.BeadID)
 }
