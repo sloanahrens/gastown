@@ -338,14 +338,27 @@ func (d *Daemon) runRigLandingWorker(lw *landingWorkers, rigName string, interva
 		return
 	}
 	d.logger.Printf("landing_worker: %s: worker started", rigName)
-	d.landingWorkerLoop(rigName, interval, w.Pass)
+	d.landingWorkerLoopWith(rigName, interval, w.Pass, gateAheadSlot(w))
 }
 
-// landingWorkerLoop passes, then waits the interval, until the daemon stops
-// or the patrol is disabled. The first pass runs as the loop starts, so a
-// daemon restarted for an upgrade resumes landing without waiting out an
-// interval (gt-fzwcd).
+// landingWorkerLoop is landingWorkerLoopWith with no gate-ahead slot: the loop
+// of a rig whose gate_ahead switch is off. runRigLandingWorker supplies a
+// listed rig's slot.
 func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass func(context.Context) landworker.Report) {
+	d.landingWorkerLoopWith(rigName, interval, pass, nil)
+}
+
+// landingWorkerLoopWith is landingWorkerLoop for a rig whose gate-ahead switch
+// is on: gateAhead is its slot (nil when the switch is off). The slot is
+// closed when the loop stops, so no run outlives the worker that started it,
+// and after every pass returns, before the pass count is given back, so a hold
+// taken between passes never reports the rig idle while a car from the last
+// pass is still running (gt-cii46a).
+//
+// The first pass runs as the loop starts, so a daemon restarted for an upgrade
+// resumes landing without waiting out an interval (gt-fzwcd).
+func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, pass func(context.Context) landworker.Report, gateAhead *land.AheadSlot) {
+	defer gateAhead.Close()
 	skipLogged := ""
 	// landedSinceQuiet makes an idle pass readable as the drain: main moved
 	// under the installed binary and the queue has now emptied, the quiet
@@ -373,6 +386,11 @@ func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass 
 			pruneLandingLogs(d.landingLogRoot(rigName), time.Now())
 			d.landingStates.beginPass(rigName)
 			rep := pass(d.ctx)
+			// Close the gate-ahead run the pass may have left behind, and wait
+			// for it to end, before the pass count is given back: a hold taken
+			// between passes reports the rig idle at once, so a car left over
+			// from the pass must not still be running (gt-cii46a).
+			gateAhead.Close()
 			d.landingStates.endPass(rigName)
 			d.landingPassEnded()
 			if rep != (landworker.Report{}) {
