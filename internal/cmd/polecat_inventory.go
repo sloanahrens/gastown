@@ -466,6 +466,12 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 		item.Issue = activeWorkEvidence.AssignedIssue
 		if activeWorkEvidence.RequiresRestart || activeWorkEvidence.CountsTowardCapacity {
 			switch {
+			case running && item.State == polecat.StateDone && activeWorkEvidence.Submitted && !facts.PushFailed && !facts.MRFailed:
+				// A done agent_state outranks the listed session: a sandbox
+				// stays listed after gt done, so a listed session alone does
+				// not make a finished seat a worker (gt-fuyk2b). A failed push
+				// or MR keeps it working below — gt done never delivered it.
+				item.State = polecat.StateSubmitted
 			case running:
 				item.State = polecat.StateWorking
 			case activeWorkEvidence.Submitted:
