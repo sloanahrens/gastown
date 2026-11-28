@@ -239,8 +239,8 @@ gap, and the alerts raise the failure.
 The patrol also trims the Go build cache the CI gate jobs fill on the control
 cluster. The cache is the named volume `ci-gocache`, under `/var/lib/docker` in
 the `dind` container of the `forgejo-runner` deployment in the `forgejo`
-namespace. The trim runs on its own interval (`ci_cache_trim_interval`) in any
-window and does not wait for the town to be quiet, as the shared cache claim's
+namespace. The trim runs on its own interval (`ci_cache_trim_interval`) at any
+hour and does not wait for the town to be quiet, as the shared cache claim's
 trim does, so a landing pass in flight does not hold it off.
 
 - The four settings sit under `patrols.disk_maintenance`:
