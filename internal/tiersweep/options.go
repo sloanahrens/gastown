@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Name is the command's name: the binary, and the prefix of every line it
@@ -156,6 +157,9 @@ type Host struct {
 	// CgroupDir is the directory the container's cgroup counters are read from.
 	// Empty samples nothing, so a fake host opts out by leaving it out.
 	CgroupDir string
+	// Tick starts a ticker firing every d, and returns its channel and the stop
+	// function. Nil starts none: a fake host that leaves it out watches nothing.
+	Tick func(every time.Duration) (<-chan time.Time, func())
 	// Rename renames a file, as os.Rename does: it puts the temp file over
 	// TIER_SWEEP_TIMINGS, so a reader never sees a torn file. A nil Rename takes
 	// os.Rename in Run.
@@ -192,6 +196,13 @@ var ProcessHost = Host{
 	Remove:     os.Remove,
 	RemoveAll:  os.RemoveAll, ReadDir: os.ReadDir, Lstat: os.Lstat,
 	CgroupDir: "/sys/fs/cgroup",
+	Tick:      newTicker,
+}
+
+// newTicker is time.NewTicker as Host.Tick takes it.
+func newTicker(every time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(every)
+	return t.C, t.Stop
 }
 
 // ParseOptions resolves one tier-sweep command line and the environment it
