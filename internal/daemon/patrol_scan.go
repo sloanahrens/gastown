@@ -179,6 +179,10 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 	ledger := patrolscan.NewFileLedger(patrolscan.LedgerPath(d.config.TownRoot), 7*24*time.Hour)
 	scanner := patrolscan.New(env, ledger, d.patrolScanRunOptions(env))
 	rigs := d.getPatrolRigs("patrol_scan")
+	// The run is dated when the pass began, not when it ended: the record is
+	// what the next pass's due check counts from, so recording the end would
+	// add the whole pass to the interval every time.
+	started := d.clk().Now()
 	for _, rigName := range rigs {
 		if d.ctx != nil && d.ctx.Err() != nil {
 			return
@@ -205,7 +209,7 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 		d.logger.Printf("patrol_scan: every gate check failed; not recording the run")
 		return
 	}
-	d.recordPatrolRun(&d.patrolScanRun, "patrol_scan", d.clk().Now())
+	d.recordPatrolRun(&d.patrolScanRun, "patrol_scan", started)
 }
 
 // gateCheckTally counts the gate checks one tick attempted and how many

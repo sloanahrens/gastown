@@ -105,14 +105,14 @@ func TestPatrolLastRunScanDispatchRecordsAScan(t *testing.T) {
 			clock := clockwork.NewFakeClockAt(time.Date(2026, 11, 26, 6, 45, 0, 0, time.UTC))
 			d := scanRecorderDaemon(t, clock)
 			// Each gate check moves the fake clock on, as a real check takes
-			// time, so the run's record must be the instant it read, not the
-			// instant the tick started.
+			// time, so the run's record must be the instant the pass began, not
+			// the instant it finished.
 			host := &patrolScanHost{d: d, gateCheck: func(string, string) (string, error) {
 				clock.Advance(40 * time.Second)
 				return "", tc.gateErr
 			}}
+			start := clock.Now()
 			d.runPatrolScanOn(host)
-			want := clock.Now()
 
 			at, ok, err := loadPatrolLastRun(d.config.TownRoot, "patrol_scan")
 			if err != nil {
@@ -121,8 +121,8 @@ func TestPatrolLastRunScanDispatchRecordsAScan(t *testing.T) {
 			if ok != tc.want {
 				t.Fatalf("patrol_scan recorded a run at %v: recorded = %v, want %v", at, ok, tc.want)
 			}
-			if ok && !at.Equal(want) {
-				t.Errorf("patrol_scan last run = %v, want the fake clock's instant %v", at, want)
+			if ok && !at.Equal(start) {
+				t.Errorf("patrol_scan last run = %v, want the pass's start instant %v", at, start)
 			}
 		})
 	}
