@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -668,7 +669,7 @@ func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 	t.Run("a matching plan reaches the apply code", func(t *testing.T) {
 		state := t.TempDir()
 		verified := writeStepsRealPlan(t, filepath.Join(state, name))
-		if err := steps(state).Apply(context.Background(), name, verified, nil); err != sentinel {
+		if err := steps(state).Apply(context.Background(), name, verified, verified.Versions); err != sentinel {
 			t.Errorf("Apply = %v, want the apply code's error unchanged", err)
 		}
 	})
@@ -711,8 +712,9 @@ func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 
 // TestTownDeployerStepsApplyLive: Apply re-reads the plan's live versions after
 // the plan check and refuses, with no apply call, a version that moved, a
-// verified key the re-read lacks, a key the verify did not hold and a failed
-// re-read; equal maps reach the apply code, nil and empty included (gt-j1qe29).
+// verified key the re-read lacks, a key the verify did not hold, a failed
+// re-read and a disagreeing key with no name; equal maps reach the apply code,
+// nil and empty included (gt-j1qe29).
 func TestTownDeployerStepsApplyLive(t *testing.T) {
 	t.Parallel()
 	const kubeconfig, daemon, web, plan = "/d/apply.kubeconfig", "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web", "2026-11-19-first"
@@ -729,6 +731,7 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 		{"a moved version refuses", nil, map[string]string{daemon: "8"}, map[string]string{daemon: "7"}, nil, daemon, 1},
 		{"a verified key the re-read lacks refuses", nil, map[string]string{daemon: "7"}, map[string]string{daemon: "7", web: "9"}, nil, web, 1},
 		{"a key the verify did not hold refuses", map[string]string{daemon: "7", web: "9"}, map[string]string{daemon: "7", web: "9"}, map[string]string{daemon: "7"}, nil, web, 2},
+		{"a key with no name refuses without quoting one", map[string]string{}, nil, map[string]string{"": "7"}, nil, "the live versions moved since the verify", 0},
 		{"a failed re-read is wrapped", nil, nil, map[string]string{daemon: "7"}, errors.New("the cluster is unreachable"), "re-read the live versions", 1},
 		{"equal maps reach the apply code", nil, map[string]string{daemon: "7"}, map[string]string{daemon: "7"}, nil, "", 1},
 		{"a plan naming nothing applies with a nil map", map[string]string{}, nil, nil, nil, "", 0},
@@ -743,12 +746,22 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 			}
 			calls := 0
 			s := &realSteps{state: state, kubeconfigs: kubeconfigs}
-			s.kube = func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+			s.kube = func(_ context.Context, _ string, _ []string, program string, args ...string) (string, int, error) {
 				calls++
 				if tt.kubeErr != nil {
 					return "", 0, tt.kubeErr
 				}
-				return `{"metadata":{"resourceVersion":"` + tt.live[args[3]] + `"}}`, 0, nil
+				key, err := liveGetKey(program, args)
+				if err != nil {
+					t.Errorf("the apply's re-read made a call the fake cannot place: %v", err)
+					return "", 1, err
+				}
+				version, ok := tt.live[key]
+				if !ok {
+					t.Errorf("the apply's re-read read %q, which the row's live map does not answer", key)
+					return "", 1, errors.New("the fake holds no version for " + key)
+				}
+				return `{"metadata":{"resourceVersion":"` + version + `"}}`, 0, nil
 			}
 			s.apply = func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error { return sentinel }
 			err := s.Apply(context.Background(), plan, verified, tt.verified)
@@ -762,6 +775,36 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 			}
 		})
 	}
+}
+
+// liveGetKey rebuilds the plan key a kubectl get reads, from the resource after
+// "get" and the namespace after "-n", as "kind/namespace/name" or a cluster-scoped
+// "kind/name", so a fake answer is keyed by the call's meaning rather than an
+// argument's position (gt-j1qe29).
+func liveGetKey(program string, args []string) (string, error) {
+	if program != "kubectl" {
+		return "", fmt.Errorf("the runner ran %q, not kubectl", program)
+	}
+	resource, namespace, read := "", "", false
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "get":
+			resource, read = args[i+1], true
+		case "-n":
+			namespace = args[i+1]
+		}
+	}
+	if !read {
+		return "", fmt.Errorf("the call %q names no get", args)
+	}
+	if namespace == "" {
+		return resource, nil
+	}
+	kind, object, ok := strings.Cut(resource, "/")
+	if !ok {
+		return "", fmt.Errorf("the get names %q, not kind/name", resource)
+	}
+	return kind + "/" + namespace + "/" + object, nil
 }
 
 // TestTownDeployerStepsRollback: the verified plan calls the rollback code once

@@ -160,12 +160,17 @@ func (s *realSteps) Apply(ctx context.Context, name string, verified clusterappr
 		return fmt.Errorf("gt town deployer steps: cannot re-read the live versions before applying %q: %w", name, err)
 	}
 	if !maps.Equal(verifiedLive, live) {
-		return fmt.Errorf("gt town deployer steps: the live version of %q moved since the verify, so nothing is applied", liveVersionKey(verifiedLive, live))
+		if key := liveVersionKey(verifiedLive, live); key != "" {
+			return fmt.Errorf("gt town deployer steps: the live version of %q moved since the verify, so nothing is applied", key)
+		}
+		return fmt.Errorf("gt town deployer steps: the live versions moved since the verify, so nothing is applied")
 	}
 	return s.apply(ctx, s.kube, io.Discard, dir, filepath.Join(s.approvals, id+".json"), s.kubeconfigs)
 }
 
-// liveVersionKey names one key the two maps disagree on, the same one each time.
+// liveVersionKey names one key the two maps disagree on, the same one each time,
+// and returns the empty string when every key that disagrees has an empty name:
+// the refusal then quotes no key rather than an empty one.
 func liveVersionKey(verifiedLive, live map[string]string) string {
 	keys := slices.Sorted(maps.Keys(verifiedLive))
 	for _, key := range slices.Sorted(maps.Keys(live)) {
@@ -175,7 +180,9 @@ func liveVersionKey(verifiedLive, live map[string]string) string {
 	}
 	for _, key := range keys {
 		if version, ok := live[key]; !ok || version != verifiedLive[key] {
-			return key
+			if key != "" {
+				return key
+			}
 		}
 	}
 	return ""
