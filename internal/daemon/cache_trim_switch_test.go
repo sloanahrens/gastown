@@ -576,6 +576,71 @@ func TestCacheTrimLateResultMalformedParks(t *testing.T) {
 	}
 }
 
+// TestCacheTrimLateFailureNamesTheLogAndTheDeadline pins that a trim Job a pass
+// left pending and the controller then failed says why it is read late: the
+// Job's last log line, or that its logs hold no line, and, when the Job passed
+// its activeDeadlineSeconds, the deadline it carried. A failed status read, a
+// status that disagrees and any other reason name no deadline. Every case still
+// records one failed run, clears the mark, parks the claim and deletes nothing.
+func TestCacheTrimLateFailureNamesTheLogAndTheDeadline(t *testing.T) {
+	t.Parallel()
+	const (
+		head = `{"items":[{"kind":"Job","metadata":{"name":"` + cacheTrimJob + `","namespace":"` + cacheTrimNamespace + `",` +
+			`"labels":{"app.kubernetes.io/name":"polecat-cache-trim","app.kubernetes.io/managed-by":"gt"}},"status":` +
+			`{"conditions":[{"type":"Failed","status":"True"}]}}]}`
+		line    = "trim-list write refused: no space left\n"
+		colon   = "the trim Job " + cacheTrimJob + " failed: trim-list write refused: no space left after a pass left it pending"
+		noLine  = "the trim Job " + cacheTrimJob + " failed; its logs hold no line after a pass left it pending"
+		expired = colon + ": the Job failed: it passed its activeDeadlineSeconds of 10m0s"
+	)
+	notFailed := cliReply{stdout: cacheTrimDeadlineJobJSON(0, 0, "")}
+	replies := func(logLine string, status cliReply) map[string]cliReply {
+		return map[string]cliReply{cacheTrimExistingVerb: {stdout: head},
+			cacheTrimFailWaitTrimLogVerb: {stdout: logLine}, cacheTrimFailWaitPlanLogVerb: {stdout: logLine},
+			cacheTrimJobStateVerb: status}
+	}
+	for _, tc := range []struct {
+		name           string
+		replies        map[string]cliReply
+		want           string
+		appendDeadline bool
+	}{
+		{"the Job's last log line", replies(line, notFailed), colon, false},
+		{"a log that holds no line", replies("", notFailed), noLine, false},
+		{"a Job that passed its deadline", replies(line, cliReply{stdout: cacheTrimDeadlineJobJSON(600, 1, "DeadlineExceeded")}), expired, true},
+		{"a status that disagrees", replies(line, cliReply{stdout: `{"status":{"conditions":[{"type":"Complete","status":"True"}]}}`}), colon, false},
+		{"another failure reason", replies(line, cliReply{stdout: cacheTrimDeadlineJobJSON(600, 1, "BackoffLimitExceeded")}), colon, false},
+		{"a status read that fails", replies(line, cliReply{stderr: "Error from server: forbidden", code: 1}), colon, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", tc.replies)
+			f.d.cacheTrimSetPending(cacheTrimNamespace, cacheTrimClaimName, true)
+			if viaJob(t, f, true, map[string]string{}) {
+				t.Fatalf("%s: a late failed Job = true, want false; log: %s", tc.name, f.log.String())
+			}
+			if got := f.log.String(); !strings.Contains(got, tc.want) {
+				t.Errorf("%s: the log lacks %q; log: %s", tc.name, tc.want, got)
+			}
+			if !tc.appendDeadline && strings.Contains(f.log.String(), "the Job failed") {
+				t.Errorf("%s: the message appends the deadline line the status did not report; log: %s", tc.name, f.log.String())
+			}
+			if runs := f.jobRuns(t); len(runs) != 1 || runs[0].Outcome != cacheTrimRunFailed {
+				t.Errorf("%s: the ledger holds %+v, want one failed run", tc.name, runs)
+			}
+			if !f.d.cacheTrimParked(cacheTrimNamespace, cacheTrimClaimName) {
+				t.Errorf("%s: the claim is not parked", tc.name)
+			}
+			if f.d.cacheTrimIsPending(cacheTrimNamespace, cacheTrimClaimName) {
+				t.Errorf("%s: the failed late read left the mark set", tc.name)
+			}
+			if applied := f.applied(t); len(applied) != 0 {
+				t.Errorf("%s: the failure applied %v; want nothing before the Job is deleted", tc.name, applied)
+			}
+		})
+	}
+}
+
 // TestCacheTrimSwitchRaisesWhenTheDiskStaysFull pins the replacement for the
 // over-the-cap alert the claim Job route cannot raise (it measures nothing): after
 // a finished trim, a sandbox disk at or over the early trim percent raises one
