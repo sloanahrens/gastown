@@ -283,6 +283,11 @@ const (
 	// binary embeds, so the binary runs a workflow older or newer than the
 	// town's copy and the overseer reconciles the two (gt-glqv7r).
 	KindFormulasStale Kind = "formulas-stale"
+	// KindStaleWrapper: the build revision the Mac wrapper records is absent,
+	// unstamped, missing from the town's repository, or behind the town's
+	// wrapper-source commits, so the town cannot tell whether the installed
+	// wrapper matches its build (gt-rdzf9x).
+	KindStaleWrapper Kind = "stale-wrapper"
 	// KindSeatEndNoRecord: a seat's end found neither its SEAT-END comment nor
 	// a transcript copy, so the work it did has no usage record, and the marker
 	// it left stands until a SEAT-END comment naming the seat appears
@@ -317,6 +322,7 @@ func Kinds() []Kind {
 		KindBdGatewayRefusals,
 		KindMainUnknown,
 		KindFormulasStale,
+		KindStaleWrapper,
 		KindRedHoldHeld,
 		KindSeatEndNoRecord,
 	}

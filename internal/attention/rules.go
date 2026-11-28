@@ -308,6 +308,12 @@ const (
 	// running binary embeds: the binary runs one workflow and the town's
 	// readers see another until the two are reconciled (gt-glqv7r).
 	RuleFormulasStale = "formulas.stale"
+
+	// RuleStaleWrapper is the build revision the Mac wrapper records when none
+	// is recorded, the recorded one is unstamped, the town's repository lacks
+	// it, or the town has moved past it: the two cannot be matched, and a
+	// gt-wrap install brings the wrapper up to the build (gt-rdzf9x).
+	RuleStaleWrapper = "wrapper.stale"
 )
 
 var (
@@ -569,6 +575,10 @@ var ruleFlags = map[string]RuleFlags{
 	// the binary runs is not the one the town's readers see: no run rewrites
 	// the file itself, so the overseer is woken to reconcile them (gt-glqv7r).
 	RuleFormulasStale: flagsWake,
+	// A wrapper the town cannot match to its build may run older code on the
+	// host, and nothing updates it by itself: the overseer is woken to run a
+	// gt-wrap install (gt-rdzf9x).
+	RuleStaleWrapper: flagsWake,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -683,6 +693,7 @@ var kindRules = map[Kind]string{
 	KindBDGatewayUnreachable:          RuleBDGatewayUnreachable,
 	KindMainUnknown:                   RuleMainUnknown,
 	KindFormulasStale:                 RuleFormulasStale,
+	KindStaleWrapper:                  RuleStaleWrapper,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under

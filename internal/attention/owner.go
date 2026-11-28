@@ -260,6 +260,10 @@ var ruleOwners = map[string]Owner{
 	// town's own file to reconcile with the binary: the overseer moves one
 	// side or re-reads why they diverged before a person is woken (gt-glqv7r).
 	RuleFormulasStale: OwnerOverseer,
+	// A Mac wrapper the town cannot match to its build is the town's own
+	// install to refresh: the overseer runs a gt-wrap install or reads why the
+	// wrapper records no commit before a person is woken (gt-rdzf9x).
+	RuleStaleWrapper: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:
