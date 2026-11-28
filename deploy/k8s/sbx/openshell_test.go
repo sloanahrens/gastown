@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/steveyegge/gastown/deploy/k8s"
 )
 
 const openshellFixturePath = "testdata/openshell-trimmed.yaml"
@@ -50,6 +55,13 @@ spec:
   ports:
     - port: 50051
 `
+
+const (
+	openshellUnnamedServiceDoc     = "apiVersion: v1\nkind: Service\nmetadata:\n  name: openshell-gateway\nspec:\n  ports:\n    - port: 50051\n"
+	openshellUnnamedStatefulSetDoc = "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: openshell\nspec:\n  serviceName: openshell\n  template:\n    spec:\n      containers:\n        - name: openshell\n"
+	openshellNamedServiceDoc       = "apiVersion: v1\nkind: Service\nmetadata:\n  name: elsewhere\n  namespace: other\nspec:\n  ports:\n    - port: 50051\n"
+	openshellClusterRoleDoc        = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: openshell-reader\n"
+)
 
 // certgenJobDoc is the hook Job with podSpec as its spec.template.spec.
 func certgenJobDoc(podSpec string) string {
@@ -193,6 +205,68 @@ func TestOpenShellChartHoldsNoSecret(t *testing.T) {
 	}
 }
 
+// The render fills a missing metadata.namespace with the release namespace in
+// the object and the document; a named document keeps its bytes, and a
+// cluster-scoped object gets none.
+func TestOpenShellChartFillsAMissingNamespace(t *testing.T) {
+	t.Parallel()
+	var calls []runnerCall
+	raw := chartOf(certgenJobDoc(certgenPodSpec), openshellUnnamedStatefulSetDoc,
+		openshellUnnamedServiceDoc, openshellNamedServiceDoc, openshellClusterRoleDoc)
+	chart, err := OpenShell(context.Background(), outputRunner(&calls, raw, nil), "chart", "values.yaml")
+	if err != nil {
+		t.Fatalf("OpenShell(): %v", err)
+	}
+	objects := make(map[string]k8s.StaticObject, len(chart.Objects))
+	for _, object := range chart.Objects {
+		objects[object.Kind+"/"+object.Name] = object
+	}
+	for _, key := range []string{"Service/openshell-gateway", "StatefulSet/openshell"} {
+		object, ok := objects[key]
+		if !ok {
+			t.Fatalf("Objects = %+v, want %s", chart.Objects, key)
+		}
+		if object.Namespace != openshellName {
+			t.Errorf("%s Namespace = %q, want %q", key, object.Namespace, openshellName)
+		}
+		if metadata, ok := decodeDoc(t, object.Doc)["metadata"].(map[string]any); !ok || metadata["namespace"] != openshellName {
+			t.Errorf("%s document metadata = %v, want namespace %q", key, metadata, openshellName)
+		}
+	}
+	var gateway statefulSetDoc
+	if err := yaml.Unmarshal(objects["StatefulSet/openshell"].Doc, &gateway); err != nil {
+		t.Fatalf("parsing the sized StatefulSet: %v", err)
+	}
+	want := map[string]string{"cpu": gatewayCPU, "memory": gatewayMemory}
+	for _, container := range gateway.Spec.Template.Spec.Containers {
+		if !maps.Equal(container.Resources.Requests, want) || !maps.Equal(container.Resources.Limits, want) {
+			t.Errorf("container %s resources = %v/%v, want %v", container.Name, container.Resources.Requests, container.Resources.Limits, want)
+		}
+	}
+	if named := objects["Service/elsewhere"]; named.Namespace != "other" ||
+		!bytes.Equal(named.Doc, []byte(strings.TrimSpace(openshellNamedServiceDoc))) {
+		t.Errorf("Service elsewhere = %+v doc %q, want namespace other and its own bytes", named, named.Doc)
+	}
+	if role, ok := objects["ClusterRole/openshell-reader"]; !ok || role.Namespace != "" || !role.Cluster {
+		t.Fatalf("ClusterRole openshell-reader = %+v, want cluster-scoped with no namespace", role)
+	} else if metadata, ok := decodeDoc(t, role.Doc)["metadata"].(map[string]any); !ok || metadata["namespace"] != nil {
+		t.Errorf("ClusterRole document metadata = %v, want no namespace", metadata)
+	}
+}
+
+// A document the render cannot re-encode to fill its namespace is refused,
+// naming the object, with no chart returned.
+func TestOpenShellChartRefusesAnUnencodableDocument(t *testing.T) {
+	t.Parallel()
+	chart, err := parseChartWith([]byte(openshellUnnamedServiceDoc), func(any) ([]byte, error) { return nil, errors.New("planted failure") })
+	if err == nil || !strings.Contains(err.Error(), "Service openshell-gateway") || !strings.Contains(err.Error(), "planted failure") {
+		t.Fatalf("parseChartWith() = %+v, %v; want a refusal naming the Service and the encoder's error", chart, err)
+	}
+	if chart.Objects != nil || chart.Secrets != nil || chart.Hooks != nil {
+		t.Errorf("parseChartWith() returned %+v beside the error", chart)
+	}
+}
+
 // Every input the render cannot read, and every document it cannot place, is
 // refused with no chart returned.
 func TestOpenShellChartRefusals(t *testing.T) {
@@ -216,7 +290,6 @@ func TestOpenShellChartRefusals(t *testing.T) {
 		{"no kind", "apiVersion: v1\nmetadata:\n  name: x\n  namespace: openshell\n", false, "chart", "values.yaml", "no kind"},
 		{"no metadata.name", "apiVersion: v1\nkind: Service\nmetadata:\n  namespace: openshell\n", false, "chart", "values.yaml", "no metadata.name"},
 		{"a kind the chart does not carry", "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: x\n  namespace: openshell\n", false, "chart", "values.yaml", "kind Ingress"},
-		{"a namespaced kind with no namespace", "apiVersion: v1\nkind: Service\nmetadata:\n  name: x\n", false, "chart", "values.yaml", "metadata.namespace"},
 		{"every document dropped", "apiVersion: v1\nkind: Secret\nmetadata:\n  name: one\n  namespace: openshell\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: two\n  namespace: openshell\n", false, "chart", "values.yaml", "no object to apply"},
 	}
 	for _, row := range rows {

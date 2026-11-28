@@ -41,8 +41,7 @@ const (
 
 // openshellObjectScopes maps the kinds this render accepts to whether each is
 // cluster-scoped. A kind missing here is refused rather than read as namespaced:
-// a namespaced document with no metadata.namespace would otherwise render into
-// whatever namespace the applier's context holds.
+// its scope is unknown, so the render cannot place it.
 var openshellObjectScopes = map[string]bool{
 	"Namespace":                true,
 	"CustomResourceDefinition": true,
@@ -78,8 +77,8 @@ type Runner func(ctx context.Context, name string, args ...string) ([]byte, erro
 // of the Secrets that must never be applied, and the hook objects it dropped.
 type Chart struct {
 	// Objects are the chart's documents in helm output order, without hook
-	// documents or Secrets, with the gateway StatefulSet's document re-encoded
-	// to carry its Guaranteed resources.
+	// documents or Secrets, each namespaced one carrying its namespace, with the
+	// gateway StatefulSet's document re-encoded to carry its Guaranteed resources.
 	Objects []k8s.StaticObject
 	// Secrets names every Secret left out of Objects in helm output order,
 	// followed by the three certificate Secrets the certgen Job creates:
@@ -156,6 +155,12 @@ func checkPathArg(what, path string) error {
 // parseChart splits helm's output into documents, dropping the hooks and the
 // Secrets and collecting the certgen Job's Secret names.
 func parseChart(out []byte) (Chart, error) {
+	return parseChartWith(out, yaml.Marshal)
+}
+
+// parseChartWith is parseChart over an injected encoder, so a test can fail the
+// re-encode that fills a missing namespace.
+func parseChartWith(out []byte, marshal func(any) ([]byte, error)) (Chart, error) {
 	docs := splitDocuments(out)
 	if len(docs) == 0 {
 		return Chart{}, errors.New("helm template printed no document")
@@ -167,7 +172,7 @@ func parseChart(out []byte) (Chart, error) {
 		if err != nil {
 			return Chart{}, fmt.Errorf("document %d: %w", i+1, err)
 		}
-		object, err := readChartObject(doc, node)
+		object, err := readChartObject(doc, node, marshal)
 		if err != nil {
 			return Chart{}, fmt.Errorf("document %d: %w", i+1, err)
 		}
@@ -301,8 +306,10 @@ func setGatewayResources(container *yaml.Node) {
 }
 
 // readChartObject reads one document's object and checks the fields the render
-// needs to place it.
-func readChartObject(doc []byte, node *yaml.Node) (k8s.StaticObject, error) {
+// needs to place it. A namespaced object with no metadata.namespace gets the
+// release namespace in the returned object and in its re-encoded document, so
+// the plan never depends on the applier's context namespace.
+func readChartObject(doc []byte, node *yaml.Node, marshal func(any) ([]byte, error)) (k8s.StaticObject, error) {
 	root := node.Content[0]
 	apiVersion := scalarValue(root, "apiVersion")
 	kind := scalarValue(root, "kind")
@@ -321,21 +328,24 @@ func readChartObject(doc []byte, node *yaml.Node) (k8s.StaticObject, error) {
 	if !known {
 		return k8s.StaticObject{}, fmt.Errorf("kind %s is not one the OpenShell %s render places", kind, ChartVersion)
 	}
-	if !cluster && namespace == "" {
-		return k8s.StaticObject{}, fmt.Errorf("namespaced %s %s has no metadata.namespace", kind, name)
+	if cluster {
+		namespace = ""
+	} else if namespace == "" {
+		setMappingNode(metadata, "namespace", scalarNode(openshellName))
+		filled, err := marshal(node)
+		if err != nil {
+			return k8s.StaticObject{}, fmt.Errorf("namespaced %s %s has no metadata.namespace and cannot be re-encoded with namespace %s: %w", kind, name, openshellName, err)
+		}
+		doc, namespace = bytes.TrimSpace(filled), openshellName
 	}
-	object := k8s.StaticObject{
+	return k8s.StaticObject{
 		APIVersion: apiVersion,
 		Kind:       kind,
 		Name:       name,
 		Namespace:  namespace,
 		Cluster:    cluster,
 		Doc:        doc,
-	}
-	if cluster {
-		object.Namespace = ""
-	}
-	return object, nil
+	}, nil
 }
 
 // hasHookAnnotation reports whether the document is a helm hook. The annotation

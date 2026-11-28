@@ -52,7 +52,7 @@ also the order the set and the plan list the files in:
 2. The `openshell` Namespace (`openshellNamespace`).
 3. The PriorityClasses from `deploy/k8s/priority-classes.yaml`, through `k8s.SbxStatic` (`deploy/k8s/sbx_static.go`).
 4. The other agent-sandbox objects, in manifest order. The controller Deployment is patched here.
-5. The OpenShell chart's objects: `helm template` output with the hook documents and the Secrets removed (`deploy/k8s/sbx/openshell.go`). The gateway StatefulSet is re-encoded Guaranteed at 500m CPU and 1Gi memory.
+5. The OpenShell chart's objects: `helm template` output with the hook documents and the Secrets removed (`deploy/k8s/sbx/openshell.go`). A namespaced object whose document names no namespace gets `openshell`, the release namespace, written into its document (`readChartObject`). The gateway StatefulSet is re-encoded Guaranteed at 500m CPU and 1Gi memory.
 6. The static Services `openshell-nodeport`, `control-plane`, `dolt`, `forgejo` and `tracker`, then the PersistentVolumeClaim `gt-cache` (`sbxStaticOrder` in `render.go`; sources `deploy/k8s/kind/gateway-nodeport.yaml`, `deploy/k8s/values/kind/control-plane-services.yaml` and `deploy/k8s/gt-cache/claim.yaml`).
 7. The ConfigMap `gt-bootstrap` in `openshell`, last. Its `helm` key holds the chart version and the SHA-256 of the values file.
 
