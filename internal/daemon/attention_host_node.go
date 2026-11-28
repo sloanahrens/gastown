@@ -276,14 +276,14 @@ func (d *Daemon) recordNodeDiskReads(reads []hostNodeRead) {
 // readNodeDisk reads one node's image filesystem: its stats summary through the
 // control context, parsed.
 //
-// A read that fails logs one line with the node and how long the read ran, so
-// the next failure says where the time went (gt-23pd25). A read that succeeds
-// logs nothing: the figures are recorded, not logged.
+// A read that fails logs one line with the node, how long the read ran and the
+// bound that ended it (gt-23pd25, gt-6sjv94), so the next failure says where
+// the time went and which limit cut it. A read that succeeds logs nothing.
 func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name string) (hostNodeDisk, error) {
 	start := d.clk().Now()
-	ctx, cancel := d.hostNodeReadContext(ctx)
+	runCtx, cancel := d.hostNodeReadContext(ctx)
 	defer cancel()
-	summary, _, err := d.ciCacheTrimKubectlRun(ctx, kubeconfig, kubeContext,
+	summary, _, err := d.ciCacheTrimKubectlRun(runCtx, kubeconfig, kubeContext,
 		"get", "--raw", "/api/v1/nodes/"+name+"/proxy/stats/summary")
 	if err == nil {
 		disk, parseErr := parseNodeStatsImageFs(summary)
@@ -294,8 +294,22 @@ func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name
 	} else {
 		err = fmt.Errorf("reading the stats summary: %w", err)
 	}
-	d.logger.Printf("control node disk %s: the summary read failed after %s", name, d.clk().Now().Sub(start))
+	d.logger.Printf("control node disk %s: the summary read failed after %s (bound: %s)", name, d.clk().Now().Sub(start), nodeDiskReadBound(ctx, runCtx))
 	return hostNodeDisk{}, err
+}
+
+// nodeDiskReadBound names the bound that ended a failed node disk read: the
+// tick deadline when the caller's context is done, else the read's, else
+// neither. The tick is checked first because the run's context derives from it,
+// so a tick deadline leaves both done (gt-6sjv94).
+func nodeDiskReadBound(tick, read context.Context) string {
+	if tick.Err() != nil {
+		return "tick deadline"
+	}
+	if read.Err() != nil {
+		return "read deadline"
+	}
+	return "neither"
 }
 
 // hostNodeReadContext bounds one kubectl run of the node-disk read with its own
