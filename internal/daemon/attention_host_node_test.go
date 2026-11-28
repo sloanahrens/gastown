@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -699,6 +700,68 @@ func TestNodeDiskFailedSummaryDropsTheNodeNames(t *testing.T) {
 	}
 	if listings != 2 {
 		t.Errorf("listings = %d, want the names listed again after the failure", listings)
+	}
+}
+
+// A failed node summary read logs one line naming the node and how long the
+// read ran, so the next failure shows what it waited on (gt-23pd25). A read
+// that succeeds logs no such line.
+func TestNodeDiskFailedReadLogsItsElapsedTime(t *testing.T) {
+	t.Parallel()
+	const node = "colima-gt-control"
+	now := time.Date(2026, 11, 10, 15, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		reply   cliReply
+		elapsed time.Duration
+		wantLog bool
+	}{
+		{"read fails", cliReply{code: 1}, 7 * time.Second, true},
+		{"summary cannot be parsed", cliReply{stdout: "{"}, 3 * time.Second, true},
+		{"read succeeds", cliReply{stdout: nodeSummary(node, 100, 80)}, 5 * time.Second, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fc := clockwork.NewFakeClockAt(now)
+			cli := newFakeCLIFor(func(c cliCall) cliReply {
+				if cacheTrimVerb(c.args) == "get nodes -o name" {
+					return cliReply{stdout: "node/" + node + "\n"}
+				}
+				fc.Advance(tt.elapsed)
+				return tt.reply
+			})
+			var logs bytes.Buffer
+			d := nodeDiskDaemon(t, cli, nodeDiskPatrol(ciCacheTestContext))
+			d.logger = log.New(&logs, "", 0)
+			d.clock = fc
+
+			reads, err := d.controlNodeDisk(context.Background())
+			if err != nil {
+				t.Fatalf("controlNodeDisk: %v", err)
+			}
+			if len(reads) != 1 {
+				t.Fatalf("reads = %+v, want the one node", reads)
+			}
+			var about []string
+			for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+				if strings.Contains(line, node) {
+					about = append(about, line)
+				}
+			}
+			if !tt.wantLog {
+				if len(about) != 0 {
+					t.Errorf("log lines naming the node = %q, want none for a successful read", about)
+				}
+				return
+			}
+			if len(about) != 1 {
+				t.Fatalf("log lines naming the node = %q, want exactly one", about)
+			}
+			if !strings.Contains(about[0], tt.elapsed.String()) {
+				t.Errorf("log line = %q, want it to name the elapsed time %s", about[0], tt.elapsed)
+			}
+		})
 	}
 }
 

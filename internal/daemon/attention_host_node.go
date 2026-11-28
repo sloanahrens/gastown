@@ -275,15 +275,27 @@ func (d *Daemon) recordNodeDiskReads(reads []hostNodeRead) {
 
 // readNodeDisk reads one node's image filesystem: its stats summary through the
 // control context, parsed.
+//
+// A read that fails logs one line with the node and how long the read ran, so
+// the next failure says where the time went (gt-23pd25). A read that succeeds
+// logs nothing: the figures are recorded, not logged.
 func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name string) (hostNodeDisk, error) {
+	start := d.clk().Now()
 	ctx, cancel := d.hostNodeReadContext(ctx)
 	defer cancel()
 	summary, _, err := d.ciCacheTrimKubectlRun(ctx, kubeconfig, kubeContext,
 		"get", "--raw", "/api/v1/nodes/"+name+"/proxy/stats/summary")
-	if err != nil {
-		return hostNodeDisk{}, fmt.Errorf("reading the stats summary: %w", err)
+	if err == nil {
+		disk, parseErr := parseNodeStatsImageFs(summary)
+		if parseErr == nil {
+			return disk, nil
+		}
+		err = parseErr
+	} else {
+		err = fmt.Errorf("reading the stats summary: %w", err)
 	}
-	return parseNodeStatsImageFs(summary)
+	d.logger.Printf("control node disk %s: the summary read failed after %s", name, d.clk().Now().Sub(start))
+	return hostNodeDisk{}, err
 }
 
 // hostNodeReadContext bounds one kubectl run of the node-disk read with its own
