@@ -2,8 +2,8 @@
 // rules that only a run can see (docs/testing.md, "The rules"):
 //
 //   - no goroutine a test started may still be running when the tests end;
-//   - no test starts an external tool (refusedTools) found on PATH, whether
-//     the test runs it or the code under test does.
+//   - no test starts an external tool (refusedTools), whether the test runs it
+//     or the code under test does, and whether or not the host has that tool.
 //
 // A package whose TestMain runs testutil.HermeticMain gets the checks from
 // the harness. Every other package's unit-tier TestMain calls Main:

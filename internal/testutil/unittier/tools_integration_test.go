@@ -14,7 +14,7 @@ import (
 // the run.
 func TestIntegrationRefusingToolRecordsAndFails(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeRefusingTools(dir, nil, func(string) (string, error) { return "", nil }); err != nil {
+	if err := writeRefusingTools(dir, nil); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(dir+"/tmux", "-L", "x", "kill-server")
