@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"unicode/utf8"
 
@@ -23,7 +24,8 @@ const podExecStderrBuffer = 8192
 
 // productionPodExec is the real podExec: it runs argv with exec.CommandContext,
 // stdin set from the bytes, and returns what the child printed on stdout, kept
-// apart from stderr, and its exit status. Stderr is never parsed and never mixed
+// apart from stderr, and its exit status. A cluster-client argv outside a pod
+// carries the control cluster's context first (gt-uixpds). Stderr is never parsed and never mixed
 // into the reply: update.RunFunc returns both combined, and a kubectl warning
 // there would corrupt the one-word replies of the landing-hold scripts. It is
 // kept apart, and only its last podExecStderrTail bytes, scrubbed, reach an error.
@@ -35,12 +37,23 @@ const podExecStderrBuffer = 8192
 // command, with the stderr tail when there is one. On success the stderr is
 // dropped and the reply is clean.
 func productionPodExec(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error) {
-	if len(argv) == 0 {
-		return nil, 0, errors.New("no argv to run")
+	command, err := podExecCommand(os.Getenv, argv)
+	if err != nil {
+		return nil, 0, err
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Stdin = bytes.NewReader(stdin)
-	return collectPodExec(ctx, cmd, argv[0], (*exec.Cmd).Run)
+	return collectPodExec(ctx, cmd, command[0], (*exec.Cmd).Run)
+}
+
+// podExecCommand is the command productionPodExec would run for argv: a
+// cluster-client argv is pinned through runnerKubeContextArgs (gt-uixpds), and an
+// empty argv is refused. It builds no process, so a test starts none.
+func podExecCommand(getenv func(string) string, argv []string) ([]string, error) {
+	if len(argv) == 0 {
+		return nil, errors.New("no argv to run")
+	}
+	return append([]string{argv[0]}, runnerKubeContextArgs(getenv, argv[0], argv[1:])...), nil
 }
 
 // collectPodExec points cmd's stdout at its own buffer and stderr at a tailWriter,

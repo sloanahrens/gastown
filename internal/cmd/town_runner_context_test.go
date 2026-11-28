@@ -73,3 +73,35 @@ func TestRunnerKubeContextRun(t *testing.T) {
 		})
 	}
 }
+
+// TestRunnerKubeContextPodExec: the command productionPodExec would run for a
+// cluster-client argv outside a pod names runnerRollKubeContext first; inside a
+// pod it is unchanged, and an empty argv is refused before a command is built.
+// podExecCommand builds it without starting a process.
+func TestRunnerKubeContextPodExec(t *testing.T) {
+	t.Parallel()
+	pod := []string{"kubectl", "exec", "-i", podRunDeployment, "--", "cat"}
+	cases := []struct {
+		name       string
+		vars       map[string]string
+		argv, want []string
+		refused    bool
+	}{
+		{"a cluster client outside a pod", nil, pod, append([]string{"kubectl", "--context", runnerRollKubeContext}, pod[1:]...), false},
+		{"a cluster client inside a pod", map[string]string{podEnv: "10.20.30.40"}, pod, pod, false},
+		{"an empty argv", nil, nil, nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := podExecCommand(runnerKubeContextGetenv(tc.vars), tc.argv)
+			if tc.refused {
+				if err == nil || got != nil {
+					t.Errorf("empty argv = %q, %v, want a refusal before a command is built", got, err)
+				}
+			} else if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("command = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
