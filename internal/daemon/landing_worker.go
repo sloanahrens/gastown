@@ -958,6 +958,9 @@ func (d *Daemon) newRigLandingWorker(rigName string) (*landworker.Worker, error)
 	// A rig the switch lists hands its bookkeeping to the queue; one it does not
 	// keeps the inline path with the Lander and Worker built above (gt-libhdq).
 	d.wireBookQueue(rigName, cfg, lander, w)
+	// A rig the depth-2 switch lists gates a candidate ahead of its turn; one it
+	// does not keeps the Lander and Worker built above (gt-cy4tbe).
+	d.wireGateAhead(rigName, cfg, lander, w)
 	return w, nil
 }
 
