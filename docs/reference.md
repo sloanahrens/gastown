@@ -550,7 +550,8 @@ A bead with no text has no estimate, and a canceled run has none either.
 **Settings.** In `daemon.json`, under `patrols.spec_dispatch.story_points`:
 
 - `embedder_url` is the ollama server; the embedder posts to `<url>/api/embed`.
-  Unset, the embedding input is skipped.
+  Each request sets `keep_alive` to four hours, so the model stays loaded between
+  estimates. Unset, the embedding input is skipped.
 - `embedder_model` is required with `embedder_url`. The checked-in weights were
   fitted on `qwen3-embedding:4b-q8_0`. A URL with no model refuses the run.
 - `shadow` turns on the estimate that runs before each sling. It is off by
