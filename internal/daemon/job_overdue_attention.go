@@ -48,6 +48,9 @@ var jobOverdueWakeJobs = map[string]bool{
 	"dolt_backup": true,
 }
 
+// specDispatchJobName is the job list's row for the spec dispatcher patrol.
+const specDispatchJobName = "spec_dispatch"
+
 // JobListSource lists the town's maintenance jobs at now. It is nil until the
 // daemon's start code sets it; the collector then raises nothing.
 var JobListSource func(townRoot string, now time.Time) ([]JobReading, error)
@@ -60,7 +63,10 @@ var JobListSource func(townRoot string, now time.Time) ([]JobReading, error)
 // A list that cannot be read raises one item keyed jobOverdueListKey naming
 // the failure, and no error, so the item clears on the next tick the list
 // reads. A job patrolOff reports off raises nothing: it is switched off, not
-// overdue (gt-9r7i8p). With no source wired it raises nothing.
+// overdue (gt-9r7i8p). A spec_dispatch reading that has not failed raises
+// nothing while an operator hold parks its ticker: the hold stops the tick on
+// purpose, so the job's lapsed cadence is the hold and not a fault
+// (gt-h3s6hc). With no source wired it raises nothing.
 func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item, error) {
 	if s.jobList == nil {
 		return nil, nil
@@ -77,6 +83,9 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 	var out []attention.Item
 	for _, r := range readings {
 		if s.patrolOff != nil && s.patrolOff(r.Name) {
+			continue
+		}
+		if jobOverdueHeldDispatch(r, s.dispatchHold) {
 			continue
 		}
 		if !jobOverdueRaises(r) {
@@ -107,6 +116,19 @@ func jobOverdueRaises(r JobReading) bool {
 		return false
 	}
 	return false
+}
+
+// jobOverdueHeldDispatch reports whether one reading is the spec dispatcher's
+// while an operator hold parks the ticker. A held tick returns before it
+// records a run, so the job's last run ages past its cadence with nothing
+// having gone wrong: the hold asked for the quiet, so the job is not overdue
+// (gt-h3s6hc). A failed reading still raises, and a nil hold or an empty hold
+// reason is no hold.
+func jobOverdueHeldDispatch(r JobReading, hold func() string) bool {
+	if r.Name != specDispatchJobName || r.Outcome == jobOutcomeFailed {
+		return false
+	}
+	return hold != nil && hold() != ""
 }
 
 // jobOverdueSummary is the item's text: a newest failed run says so and when
