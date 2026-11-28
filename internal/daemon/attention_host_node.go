@@ -6,7 +6,8 @@ package daemon
 // the kubelet evicts on: the image filesystem, which holds the container
 // runtime's store and the local-path claims. That figure is node.runtime.imageFs
 // in the node's stats summary, read through the control cluster's kubectl, the
-// way the cache trims read it.
+// way the cache trims read it; a daemon pod on a one-node control cluster reads
+// the pod's own root instead (gt-bzlk5g).
 
 import (
 	"context"
@@ -226,8 +227,12 @@ func parseControlNodeNames(out []byte) ([]string, error) {
 // readings are still returned, so each node is ruled on its own figures.
 // Only a failed listing fails the whole read.
 //
+// A daemon running as a pod in a one-node control cluster reads that node from
+// the pod's own root instead of its summary; every other case reads each node's
+// summary (gt-bzlk5g).
+//
 // The node names are listed once per controlNodeNameReuse and held between
-// ticks; every tick reads each node's summary fresh. A tick in which any node's
+// ticks; every tick reads each node fresh. A tick in which any node's
 // read fails drops the held names, so a node that left the cluster is not read
 // again for the rest of the window.
 //
@@ -261,16 +266,24 @@ func (d *Daemon) controlNodeDisk(ctx context.Context) ([]hostNodeRead, error) {
 		}
 		d.controlNodes.hold(kubeContext, names, now)
 	}
+	// A daemon pod on a one-node control cluster reads that node's own root (gt-bzlk5g).
+	podRoot := d.podMode && len(names) == 1
 	reads := make([]hostNodeRead, 0, len(names))
 	failed := false
 	for _, name := range names {
-		n, err := d.readNodeDisk(ctx, kubeconfig, kubeContext, name)
-		if err != nil {
+		var disk hostNodeDisk
+		var readErr error
+		if podRoot {
+			disk, readErr = d.readPodRootDisk(name)
+		} else {
+			disk, readErr = d.readNodeDisk(ctx, kubeconfig, kubeContext, name)
+		}
+		if readErr != nil {
 			failed = true
-			reads = append(reads, hostNodeRead{hostNodeDisk: hostNodeDisk{Node: name}, Err: err})
+			reads = append(reads, hostNodeRead{hostNodeDisk: hostNodeDisk{Node: name}, Err: readErr})
 			continue
 		}
-		reads = append(reads, hostNodeRead{hostNodeDisk: n})
+		reads = append(reads, hostNodeRead{hostNodeDisk: disk})
 	}
 	if failed {
 		d.controlNodes.forget()
@@ -329,6 +342,24 @@ func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name
 	d.logger.Printf("control node disk %s: the summary read failed after %s (bound: %s, cpu_psi=%s)",
 		name, d.clk().Now().Sub(start), nodeDiskReadBound(ctx, runCtx), d.specDispatchCPUPSI())
 	return hostNodeDisk{}, err
+}
+
+// readPodRootDisk reads the pod's own root as the control node's image
+// filesystem, for the one-node cluster the daemon pod runs in (gt-bzlk5g).
+// nodeDiskSpace replaces util.GetDiskSpace in a test; nil reads the host
+// filesystem. A read that fails logs one line naming the node and returns the
+// error, and is never retried through the summary.
+func (d *Daemon) readPodRootDisk(name string) (hostNodeDisk, error) {
+	space := d.nodeDiskSpace
+	if space == nil {
+		space = util.GetDiskSpace
+	}
+	disk, err := podRootDisk(name, space)
+	if err != nil {
+		d.logger.Printf("control node disk %s: the pod root read failed: %v", name, err)
+		return hostNodeDisk{}, err
+	}
+	return disk, nil
 }
 
 // nodeDiskReadBound names the bound that ended a failed node disk read: the
