@@ -351,9 +351,9 @@ func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass 
 // landingWorkerLoopWith is landingWorkerLoop for a rig whose gate-ahead switch
 // is on: gateAhead is its slot (nil when the switch is off). The slot is
 // closed when the loop stops, so no run outlives the worker that started it,
-// and when a drain holds passes off during a pass, before the pass count a
-// drain's idle is read from is given back, so the drain never reports the rig
-// idle while a run is in flight (gt-cii46a).
+// and after every pass returns, before the pass count is given back, so a hold
+// taken between passes never reports the rig idle while a car from the last
+// pass is still running (gt-cii46a).
 //
 // The first pass runs as the loop starts, so a daemon restarted for an upgrade
 // resumes landing without waiting out an interval (gt-fzwcd).
@@ -386,12 +386,11 @@ func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, p
 			pruneLandingLogs(d.landingLogRoot(rigName), time.Now())
 			d.landingStates.beginPass(rigName)
 			rep := pass(d.ctx)
-			// A drain went on while the pass ran: cancel the gate-ahead run it
-			// left behind and wait for it to end before the pass count is given
-			// back, so the hold's idle reads a rig with no run in flight.
-			if d.landingHolds.held() {
-				gateAhead.Close()
-			}
+			// Close the gate-ahead run the pass may have left behind, and wait
+			// for it to end, before the pass count is given back: a hold taken
+			// between passes reports the rig idle at once, so a car left over
+			// from the pass must not still be running (gt-cii46a).
+			gateAhead.Close()
 			d.landingStates.endPass(rigName)
 			d.landingPassEnded()
 			if rep != (landworker.Report{}) {

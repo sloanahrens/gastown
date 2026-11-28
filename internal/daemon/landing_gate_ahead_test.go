@@ -56,6 +56,14 @@ func blockedCar(t *testing.T, slot *land.AheadSlot, release <-chan struct{}) <-c
 	return runDone
 }
 
+// foreignLander is a Worker's Lander the daemon did not build, so gateAheadSlot
+// must read no gate-ahead slot from it.
+type foreignLander struct{}
+
+func (foreignLander) Land(context.Context, land.Work) (land.Result, error) {
+	return land.Result{}, nil
+}
+
 // TestWireGateAhead drives the daemon's own rig construction: a rig the
 // gate_ahead switch lists comes back with the slot, the CandidateBuilt hook and
 // the Worker's GateAhead, GateAheadMin and MainRed wired, while a rig it does
@@ -226,5 +234,61 @@ func TestWireGateAhead(t *testing.T) {
 				t.Fatal("the worker did not stop after the daemon context was cancelled")
 			}
 		})
+	})
+
+	t.Run("a pass that returns with no hold leaves no car and ends its run", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d, w, _ := buildWorker(t, []string{"gastown"}, 3)
+			slot := landerOf(t, w).Ahead2
+			cancel := gateAheadLoopFixture(t, d)
+			// The run ends as soon as it is cancelled, so the pass's close has
+			// nothing to wait for: a pass that closes the slot empties it before
+			// the loop reaches its interval.
+			release := make(chan struct{})
+			close(release)
+			runDone := blockedCar(t, slot, release)
+			stopped := make(chan struct{})
+			go func() {
+				defer close(stopped)
+				d.landingWorkerLoopWith("gastown", time.Hour, func(context.Context) landworker.Report {
+					return landworker.Report{}
+				}, slot)
+			}()
+			// The loop ran its pass, closed the slot and reached its interval;
+			// every goroutine in the bubble is now blocked.
+			synctest.Wait()
+			if _, _, _, held := slot.Pending(); held {
+				t.Error("the pass returned with a car still in the slot")
+			}
+			select {
+			case <-runDone:
+			default:
+				t.Fatal("the pass returned before the gate-ahead run ended")
+			}
+			cancel()
+			synctest.Wait()
+			select {
+			case <-stopped:
+			default:
+				t.Fatal("the worker did not stop after the daemon context was cancelled")
+			}
+		})
+	})
+
+	t.Run("gateAheadSlot reports a slot only for the daemon's Lander", func(t *testing.T) {
+		t.Parallel()
+		_, listed, _ := buildWorker(t, []string{"gastown"}, 3)
+		if got, want := gateAheadSlot(listed), landerOf(t, listed).Ahead2; got != want {
+			t.Errorf("gateAheadSlot for the listed rig = %p, want the Lander's slot %p", got, want)
+		}
+		_, unlisted, _ := buildWorker(t, []string{"longeye"}, 3)
+		if got := gateAheadSlot(unlisted); got != nil {
+			t.Errorf("gateAheadSlot for the unlisted rig = %p, want nil", got)
+		}
+		foreign := &landworker.Worker{Lander: foreignLander{}}
+		if got := gateAheadSlot(foreign); got != nil {
+			t.Errorf("gateAheadSlot for a foreign Lander = %p, want nil", got)
+		}
 	})
 }
