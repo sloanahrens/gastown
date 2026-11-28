@@ -173,9 +173,9 @@ func TrimListPaths(root string, capBytes int64, sandboxesRunning bool, now time.
 	}
 	if len(plan.Removals) == 0 {
 		if plan.Overflow {
-			return nil, fmt.Errorf("the claim at %s is %d bytes over its %d-byte cap and no removal the rules allow closes it", root, plan.OverBytes, capBytes)
+			return nil, fmt.Errorf("the claim at %s is %d bytes over its %d-byte cap %s", root, plan.OverBytes, capBytes, cachevol.TrimNothingRemovableOverCap)
 		}
-		return nil, fmt.Errorf("the claim at %s is under its %d-byte cap: nothing to trim", root, capBytes)
+		return nil, fmt.Errorf("the claim at %s is under its %d-byte cap: %s", root, capBytes, cachevol.TrimNothingRemovableUnderCap)
 	}
 	paths := make([]string, 0, len(plan.Removals))
 	for _, r := range plan.Removals {
