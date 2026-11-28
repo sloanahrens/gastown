@@ -431,4 +431,18 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 	default:
 		fmt.Fprintf(w, "    - Verdict: %s\n", style.Success.Render("clear"))
 	}
+	writeDryRunVerdictReasons(w, result)
+}
+
+// writeDryRunVerdictReasons prints why the dry-run verdict refuses, one line per
+// safety check reason, so the reader does not have to guess which check blocked
+// (gt-h6mszi). The verdict, not the reasons slice, decides: a clear verdict
+// prints nothing.
+func writeDryRunVerdictReasons(w io.Writer, result *SafetyCheckResult) {
+	if !result.Blocked {
+		return
+	}
+	for _, reason := range result.Reasons {
+		fmt.Fprintf(w, "      - %s\n", reason)
+	}
 }

@@ -60,3 +60,41 @@ func dryRunVerdictTarget(t *testing.T) polecatTarget {
 	t.Helper()
 	return polecatTarget{rigName: "gastown", polecatName: "ember", r: &rig.Rig{Name: "gastown", Path: t.TempDir()}}
 }
+
+// A refusing verdict prints the reasons the safety check found, so the reader
+// does not have to guess which check blocked; a clear verdict prints none
+// (gt-h6mszi).
+func TestDryRunReasons(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		result  *SafetyCheckResult
+		want    []string
+		notWant []string
+	}{
+		{"blocked prints every reason", &SafetyCheckResult{Blocked: true, Reasons: []string{"has 2 unpushed commit(s)", "has open MR (mr-1)"}}, []string{"has 2 unpushed commit(s)", "has open MR (mr-1)"}, nil},
+		{"reusable prints its reason", &SafetyCheckResult{Blocked: true, Reusable: true, Reasons: []string{"cleanup_status=<missing>"}}, []string{"cleanup_status=<missing>"}, nil},
+		{"clear prints none", &SafetyCheckResult{Reasons: []string{"stray reason"}}, nil, []string{"stray reason"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			displayDryRunSafetyCheckTo(&out, dryRunVerdictTarget(t), tt.result, dryRunSafetyReads{
+				get: func(string) (*polecat.Polecat, error) { return nil, errors.New("no such polecat") },
+				bd:  beadsfake.New(),
+			})
+			text := out.String()
+			for _, want := range tt.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("dry-run listing lacks reason %q:\n%s", want, text)
+				}
+			}
+			for _, notWant := range tt.notWant {
+				if strings.Contains(text, notWant) {
+					t.Errorf("dry-run listing prints %q under a clear verdict:\n%s", notWant, text)
+				}
+			}
+		})
+	}
+}
