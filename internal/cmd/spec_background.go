@@ -3,7 +3,9 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
+	"os"
 	"strings"
 	"time"
 
@@ -420,18 +422,20 @@ type specSlingMake func(c specCandidate, resume string, seat specdispatch.SeatCh
 // the child becomes a reader of the tick's design/notes cache: cacheOwner is
 // the daemon whose tick wrote the file, so the duplicate check reads it instead
 // of showing every pool bead itself (gt-nebs9). An empty owner is a child no
-// daemon started, which reads no cache.
+// daemon started, which reads no cache. The sling's phases go to stderr, so a
+// sling killed at its bound leaves the phases it finished (gt-38ckgn).
 func specSlingEnv(townRoot, cacheOwner string, traces *specSlingTraces) specDispatchEnv {
-	return specSlingEnvWith(townRoot, cacheOwner, traces,
+	return specSlingEnvWith(townRoot, cacheOwner, traces, os.Stderr,
 		func(c specCandidate, resume string, seat specdispatch.SeatChoice, trace *session.SandboxTrace, staleSeats *specStaleSeats) (string, error) {
 			return slingSpec(townRoot, c, resume, seat, nil, trace, newRigDockedMemo(nil), staleSeats.get(), townRegistry().PrefixForRig)
 		})
 }
 
-// specSlingEnvWith is specSlingEnv with the sling itself passed in: the env
-// builds each Sling call's trace, hands it and the job's one gateway listing to
-// makeSling, then adds the trace's line to traces. Name and error pass through.
-func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, makeSling specSlingMake) specDispatchEnv {
+// specSlingEnvWith is specSlingEnv with the sling itself and the writer its
+// phase lines go to passed in: the env builds each Sling call's trace with
+// newSpecSlingTrace, hands it and the job's one gateway listing to makeSling,
+// then adds the trace's line to traces. Name and error pass through.
+func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, phaseW io.Writer, makeSling specSlingMake) specDispatchEnv {
 	specDetailCache.Store(specSlingDetailCacheFor(townRoot, cacheOwner))
 	recordLockTimeout, clearLockTimeout := specLockTimeoutCounter(townRoot)
 	recordContention, clearContention := specContentionStore(townRoot)
@@ -453,7 +457,9 @@ func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, make
 			return beads.New(resolveBeadDirFromTownRoot(townRoot, id))
 		}),
 		Sling: func(c specCandidate, resume string, seat specdispatch.SeatChoice) (string, error) {
-			trace := session.NewSandboxTrace(time.Now)
+			// Each phase is written to phaseW as it ends, so a sling killed at
+			// its bound leaves the phases it finished (gt-38ckgn).
+			trace := newSpecSlingTrace(time.Now, phaseW)
 			name, err := makeSling(c, resume, seat, trace, staleSeats)
 			traces.add(specSlingTraceLine(c.Spec.ID, seat.Agent, trace, err))
 			return name, err
