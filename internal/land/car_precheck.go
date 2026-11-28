@@ -61,10 +61,10 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 	}
 
 	// A stored-only pass consumes a stored answer and nothing else. A stored
-	// conflict that cannot answer for this landing — another head, or one dated
-	// after now — is deleted here, before the target fetch and the merge, and
-	// the pass ends; only a conflict for this head goes on to the merge, which
-	// decides whether it is still there (gt-1yvte7).
+	// conflict that cannot answer for this landing — another head, an undated
+	// record, or one dated after now — is deleted here, before the target fetch
+	// and the merge, and the pass ends; only a conflict for this head goes on to
+	// the merge, which decides whether it is still there (gt-1yvte7).
 	storedConflict, err := l.storedOnlyConflictBeforeMerge(w)
 	if err != nil {
 		return nil, Result{}, err

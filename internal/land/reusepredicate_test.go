@@ -106,6 +106,19 @@ func TestVerdictReusePredicateAge(t *testing.T) {
 	}
 }
 
+// TestVerdictReusePredicateUndated: a record with no review time is refused as
+// "undated" by its own check, before the future check: a zero date is neither
+// old nor future, so without that check it would be reused (gt-81wlri). Removing
+// the zero check turns this red with a reuse.
+func TestVerdictReusePredicateUndated(t *testing.T) {
+	t.Parallel()
+	rec, cur := reuseTestRecord(), reuseTestKey()
+	rec.ReviewedAt = time.Time{}
+	if got := ReuseMiss(nil, rec, cur, "", nil, reuseTestNow()); got != missUndated {
+		t.Errorf("ReuseMiss = %q, want %q for a record with no ReviewedAt", got, missUndated)
+	}
+}
+
 // TestVerdictReusePredicateFutureDated: a record dated after now is a miss, and one
 // dated exactly now is reusable.
 func TestVerdictReusePredicateFutureDated(t *testing.T) {

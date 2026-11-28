@@ -323,11 +323,12 @@ func TestVerdictReuseStoredOnlyConflictGone(t *testing.T) {
 }
 
 // TestVerdictReuseStoredOnlyConflictStale: a stored conflict that cannot answer
-// for this landing — another head, or a record dated after now — is deleted and
-// ends the pass with ErrNoStoredVerdict before it cuts a worktree or merges. A
-// record that cannot be read is kept and ends the pass with the same sentinel;
-// a failed delete is infrastructure, not "nothing to consume" (gt-1yvte7).
-// Merging before the answer turns each row into a conflict rejection instead.
+// for this landing — another head, an undated record, or one dated after now —
+// is deleted and ends the pass with ErrNoStoredVerdict before it cuts a worktree
+// or merges. A record that cannot be read is kept and ends the pass with the
+// same sentinel; a failed delete is infrastructure, not "nothing to consume"
+// (gt-1yvte7). Merging before the answer turns each row into a conflict
+// rejection instead; an undated record that answers turns the undated row red.
 func TestVerdictReuseStoredOnlyConflictStale(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -342,6 +343,7 @@ func TestVerdictReuseStoredOnlyConflictStale(t *testing.T) {
 		kept    bool
 	}{
 		{name: "another head", editRecord: func(rec *AheadRecord) { rec.Head = strings.Repeat("cd", 20) }},
+		{name: "an undated record", editRecord: func(rec *AheadRecord) { rec.ReviewedAt = time.Time{} }},
 		{name: "a record dated after now", editRecord: func(rec *AheadRecord) {
 			rec.ReviewedAt = rec.ReviewedAt.Add(time.Hour)
 		}},
