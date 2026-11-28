@@ -637,6 +637,41 @@ func TestNoBeadAccessNoteRefusesAMarkerOutsideItsTownRoot(t *testing.T) {
 	}
 }
 
+// Both refusals the shared walk can return reach the verbs with the same
+// "not writing the outbox:" prefix the verbs' own refusals carry, so a seat's
+// operator reads one message shape whichever check refused (gt-qeidgp).
+func TestSeatRootRefusalKeepsPrefix(t *testing.T) {
+	t.Parallel()
+	// Each row names where the walk starts and whether to put a directory
+	// where the marker belongs, which cannot be read as its content.
+	for _, tc := range []struct {
+		name       string
+		dir        func(root string) string
+		unreadable bool
+	}{
+		{"an unreadable marker", func(root string) string { return filepath.Join(root, "gt", "work") }, true},
+		{"a marker outside the town root", func(root string) string { return filepath.Join(root, "work") }, false},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := newNoteSeat(t, "gt-own1")
+			if tc.unreadable {
+				marker := filepath.Join(root, seatTaskPath, taskfile.ModeFile)
+				if err := os.RemoveAll(marker); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(marker, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := seatRoot(tc.dir(root)); err == nil || !strings.HasPrefix(err.Error(), "not writing the outbox:") {
+				t.Errorf("seatRoot(%q) = %v, want a refusal beginning \"not writing the outbox:\"", tc.name, err)
+			}
+		})
+	}
+}
+
 // The archive stages its marker only above the town root. A marker naming
 // another mode inside the seat's town tree is not the archive's, and it must
 // not turn a file-mode seat's writes back into bead writes (gt-w9male).

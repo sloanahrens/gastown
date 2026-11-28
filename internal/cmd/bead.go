@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -560,16 +559,14 @@ func ownBeadWrite(seat *seatOutbox, verb, id string) error {
 }
 
 // seatTaskPath and seatTaskFilePath are the task directory and task file under
-// a seat's root, which the runtime archive stages at .gt/task
-// (internal/session's runtimeTaskDir and runtimeTaskFile; escalate's
-// seatTaskDirName and seatTaskFile name the same entries inside .gt).
-// seatTownDir is the sandbox town root under that root: the archive lays its
-// checkout out at <root>/gt (internal/session's sandboxTownRoot is
-// "/sandbox/gt").
+// a seat's root; seatTownDir is the sandbox town root under that root. They are
+// the walk's own names (taskfile.SeatTaskDir and taskfile.SeatTownDir), so the
+// entries these tests read cannot drift from what taskfile.FindSeatRoot looks
+// for. seatTaskFile is the TASK.md name escalate reads inside that directory.
 const (
-	seatTaskPath     = ".gt/" + seatTaskDirName
+	seatTaskPath     = taskfile.SeatTaskDir
 	seatTaskFilePath = seatTaskPath + "/" + seatTaskFile
-	seatTownDir      = "gt"
+	seatTownDir      = taskfile.SeatTownDir
 )
 
 // seatOutbox is the outbox of a seat in file mode: the one bead it may write
@@ -581,55 +578,17 @@ type seatOutbox struct {
 	dir string
 }
 
-// findSeatRoot returns the root of the file-mode seat whose worktree holds dir:
-// the nearest ancestor whose runtime archive marker reads taskfile.ModeFiles, or
-// "" when there is none, which is every caller outside a sandbox. The archive
-// stages the marker only for files mode, so a marker naming another value is
-// not the archive's and the walk goes on: stopping at one inside dir's town
-// tree would let a file there turn a file-mode seat's writes back into bead
-// writes.
-//
-// Two states are errors rather than a fall-through to a bead write, which file
-// mode forbids (gt-w9male). A marker that cannot be read leaves the mode
-// unknown, so the caller refuses instead of assuming dolt mode. A files marker
-// whose root does not hold dir under its sandbox town root is some other run's
-// left-over and not this caller's seat: the archive stages the checkout at
-// <root>/gt, so a marker anywhere else cannot be the seat holding dir.
-func findSeatRoot(dir string) (string, error) {
-	marker := filepath.Join(seatTaskPath, taskfile.ModeFile)
-	for cur := dir; ; {
-		markerPath := filepath.Join(cur, marker)
-		data, err := os.ReadFile(markerPath)
-		switch {
-		case err == nil:
-			if strings.TrimSpace(string(data)) == taskfile.ModeFiles {
-				if !inSeatTown(cur, dir) {
-					return "", fmt.Errorf("not writing the outbox: %s holds a file-mode marker but %s is not under its sandbox town root, so the marker belongs to another run", markerPath, dir)
-				}
-				return cur, nil
-			}
-		case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
-			// No marker at cur; a component of the path being a file is no
-			// marker either.
-		default:
-			return "", fmt.Errorf("not writing the outbox: the file-mode marker %s cannot be read, so the caller cannot tell whether it writes a bead or its outbox: %w", markerPath, err)
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return "", nil
-		}
-		cur = parent
-	}
-}
-
-// inSeatTown reports whether dir is inside root's sandbox town root, the
-// checkout the runtime archive stages at <root>/gt.
-func inSeatTown(root, dir string) bool {
-	rel, err := filepath.Rel(root, dir)
+// seatRoot returns the file-mode seat root above dir through the shared walk,
+// taskfile.FindSeatRoot. A refusal from that walk is prefixed so it reads as
+// the outbox refusals the verbs in this package make: file mode forbids a
+// fall-through to a bead write, so the caller must not take a refusal here for
+// "not a seat" (gt-w9male).
+func seatRoot(dir string) (string, error) {
+	root, err := taskfile.FindSeatRoot(dir)
 	if err != nil {
-		return false
+		return "", fmt.Errorf("not writing the outbox: %w", err)
 	}
-	return rel == seatTownDir || strings.HasPrefix(rel, seatTownDir+string(filepath.Separator))
+	return root, nil
 }
 
 // fileOutbox returns the outbox the caller's seat writes, or nil when the
@@ -640,7 +599,7 @@ func (v *beadVerbs) fileOutbox() (*seatOutbox, error) {
 	if v.seatDir == nil {
 		return nil, nil
 	}
-	root, err := findSeatRoot(v.seatDir())
+	root, err := seatRoot(v.seatDir())
 	if err != nil {
 		return nil, err
 	}
