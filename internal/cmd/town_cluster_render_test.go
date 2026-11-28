@@ -1372,8 +1372,9 @@ func TestTownClusterRenderRefusesWithoutADigestOrAShare(t *testing.T) {
 
 // TestTownClusterRenderRefusesWhenAnInputOrStepFails drives each failure the
 // render reads from the host or writes through: a town, environment or manifest
-// it cannot read, and a build, encode or write step that fails. Each refusal
-// names the step and writes nothing.
+// it cannot read, a build, encode or write step that fails, and a rendered
+// Secret that shares a static document's key. Each refusal names what failed and
+// writes nothing.
 func TestTownClusterRenderRefusesWhenAnInputOrStepFails(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1468,6 +1469,28 @@ func TestTownClusterRenderRefusesWhenAnInputOrStepFails(t *testing.T) {
 				}
 			},
 			cause: "did not write",
+		},
+		{
+			name: "the render's own Secret shares a static key",
+			mutate: func(_ *testing.T, _ string, d *clusterRenderDeps) {
+				d.build = func(v k8sdaemon.Values) (k8sdaemon.Manifests, error) {
+					m, err := k8sdaemon.Build(v)
+					if err != nil {
+						return m, err
+					}
+					name := k8sdaemon.SecretNamePrefix + "om-daemon-token"
+					doc := "kind: Secret\nmetadata:\n  name: " + name +
+						"\n  namespace: " + k8sdaemon.DefaultNamespace + "\n"
+					m.Static = append(m.Static, k8s.StaticObject{
+						Kind:      secretKind,
+						Name:      name,
+						Namespace: k8sdaemon.DefaultNamespace,
+						Doc:       []byte(doc),
+					})
+					return m, nil
+				}
+			},
+			cause: "Secret " + k8sdaemon.DefaultNamespace + "/" + k8sdaemon.SecretNamePrefix + "om-daemon-token",
 		},
 		{
 			name: "seed helper refuses",
@@ -1645,7 +1668,7 @@ func TestApplyObjectsRefusesWhatItCannotOrder(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := applyObjects([]byte(tt.stream), tt.marshal, nil)
+			_, err := applyObjects([]byte(tt.stream), tt.marshal, nil, nil)
 			if err == nil || !strings.Contains(err.Error(), tt.cause) {
 				t.Fatalf("applyObjects = %v, want a refusal naming %q", err, tt.cause)
 			}
@@ -1671,7 +1694,7 @@ func TestApplyObjectsRanksTheTrackerBackupClaimWithTheCronJob(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			stream := "kind: PersistentVolumeClaim\nmetadata:\n  name: " + tt.claim + "\n"
-			objects, err := applyObjects([]byte(stream), yaml.Marshal, nil)
+			objects, err := applyObjects([]byte(stream), yaml.Marshal, nil, nil)
 			if err != nil {
 				t.Fatalf("applyObjects: %v", err)
 			}
@@ -1698,7 +1721,7 @@ func TestApplyObjectsKeepsTheStaticSet(t *testing.T) {
 		Namespace: "gt-sweeps",
 		Doc:       []byte(reviewed),
 	}}
-	objects, err := applyObjects([]byte(stream), yaml.Marshal, static)
+	objects, err := applyObjects([]byte(stream), yaml.Marshal, static, nil)
 	if err != nil {
 		t.Fatalf("applyObjects: %v", err)
 	}
@@ -1713,6 +1736,66 @@ func TestApplyObjectsKeepsTheStaticSet(t *testing.T) {
 	}
 	if got := objects[0].rank; got != staticApplyRank {
 		t.Errorf("the static Secret's rank = %d, want %d", got, staticApplyRank)
+	}
+}
+
+// TestApplyObjectsRefusesAStaticKeyCollision holds the split's refusal: when a
+// stream Secret's key is both the render's own and a static document's, applying
+// the static bytes would stand in for the Secret the operator creates from its
+// files, so the render is refused with the key named (gt-9ji9np). A stream with
+// no collision keeps the static bytes as before.
+func TestApplyObjectsRefusesAStaticKeyCollision(t *testing.T) {
+	t.Parallel()
+	reviewed := "kind: Secret\nmetadata:\n  name: sweep-runner-token\n  namespace: gt-sweeps\ntype: kubernetes.io/service-account-token\n"
+	static := []k8s.StaticObject{{
+		Kind:      secretKind,
+		Name:      "sweep-runner-token",
+		Namespace: "gt-sweeps",
+		Doc:       []byte(reviewed),
+	}}
+	tests := []struct {
+		name       string
+		stream     string
+		ownSecrets []applyKey
+		cause      string
+		wantKept   int
+	}{
+		{
+			name:       "a render Secret sharing a static key is refused",
+			stream:     reviewed,
+			ownSecrets: []applyKey{{kind: secretKind, name: "sweep-runner-token", namespace: "gt-sweeps"}},
+			cause:      "Secret gt-sweeps/sweep-runner-token",
+		},
+		{
+			name:       "no collision applies the static bytes",
+			stream:     reviewed,
+			ownSecrets: []applyKey{{kind: secretKind, name: "daemon-openshell", namespace: "gt"}},
+			wantKept:   1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			objects, err := applyObjects([]byte(tt.stream), yaml.Marshal, static, tt.ownSecrets)
+			if tt.cause != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.cause) {
+					t.Fatalf("applyObjects = %v, want a refusal naming %q", err, tt.cause)
+				}
+				if objects != nil {
+					t.Fatalf("applyObjects returned %d objects with the refusal, want none", len(objects))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("applyObjects: %v", err)
+			}
+			if len(objects) != tt.wantKept {
+				t.Fatalf("applyObjects kept %d objects, want %d", len(objects), tt.wantKept)
+			}
+			if got := string(objects[0].body); got != reviewed {
+				t.Fatalf("the static Secret's bytes = %q, want the reviewed document %q", got, reviewed)
+			}
+		})
 	}
 }
 
