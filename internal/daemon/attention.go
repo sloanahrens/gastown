@@ -576,7 +576,16 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 // tick re-derives the same transitions rather than losing them.
 func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev attention.State, acks attention.Acks, now time.Time) attention.State {
 	src.prev = prev
-	observed := collectAttention(ctx, prev, src.collectors(), d.logger.Printf)
+	collectors, slowest := timeAttentionCollectors(src.collectors(), d.clk())
+	observed := collectAttention(ctx, prev, collectors, d.logger.Printf)
+	// A tick whose context is done by the time its collectors return names the
+	// runs that did start, so a slow tick says which collectors spent the
+	// budget and not only what was skipped (gt-y5g5rt). A tick inside its
+	// budget logs nothing here: the line reports an overrun, not every tick's
+	// timing.
+	if ctx.Err() != nil {
+		d.logger.Printf("attention: slowest collectors: %s", slowest())
+	}
 	res := attention.Reconcile(prev, observed, acks, now)
 	var beats int
 	var promoted []attention.Event
