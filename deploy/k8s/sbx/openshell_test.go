@@ -61,6 +61,9 @@ const (
 	openshellUnnamedStatefulSetDoc = "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: openshell\nspec:\n  serviceName: openshell\n  template:\n    spec:\n      containers:\n        - name: openshell\n"
 	openshellNamedServiceDoc       = "apiVersion: v1\nkind: Service\nmetadata:\n  name: elsewhere\n  namespace: other\nspec:\n  ports:\n    - port: 50051\n"
 	openshellClusterRoleDoc        = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: openshell-reader\n"
+	// openshellNetworkPolicyDoc is the NetworkPolicy the pinned chart renders
+	// by default, with no metadata.namespace so the render fills one.
+	openshellNetworkPolicyDoc = "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: openshell-sandbox-ssh\nspec:\n  podSelector: {}\n"
 )
 
 // certgenJobDoc is the hook Job with podSpec as its spec.template.spec.
@@ -251,6 +254,34 @@ func TestOpenShellChartFillsAMissingNamespace(t *testing.T) {
 		t.Fatalf("ClusterRole openshell-reader = %+v, want cluster-scoped with no namespace", role)
 	} else if metadata, ok := decodeDoc(t, role.Doc)["metadata"].(map[string]any); !ok || metadata["namespace"] != nil {
 		t.Errorf("ClusterRole document metadata = %v, want no namespace", metadata)
+	}
+}
+
+// The chart's default NetworkPolicy is a namespaced object this render keeps,
+// and its document gets the release namespace like any other namespaced one.
+// Without the kind's row in openshellObjectScopes the render refuses the chart.
+func TestOpenShellChartAcceptsANetworkPolicy(t *testing.T) {
+	t.Parallel()
+	var calls []runnerCall
+	raw := chartOf(certgenJobDoc(certgenPodSpec), gatewayStatefulSetDoc(gatewayPod), openshellNetworkPolicyDoc)
+	chart, err := OpenShell(context.Background(), outputRunner(&calls, raw, nil), "chart", "values.yaml")
+	if err != nil {
+		t.Fatalf("OpenShell(): %v", err)
+	}
+	objects := make(map[string]k8s.StaticObject, len(chart.Objects))
+	for _, object := range chart.Objects {
+		objects[object.Kind+"/"+object.Name] = object
+	}
+	const key = "NetworkPolicy/openshell-sandbox-ssh"
+	policy, ok := objects[key]
+	if !ok {
+		t.Fatalf("Objects = %+v, want %s", chart.Objects, key)
+	}
+	if policy.Namespace != openshellName || policy.Cluster {
+		t.Errorf("%s = namespace %q cluster %v, want namespace %q and not cluster-scoped", key, policy.Namespace, policy.Cluster, openshellName)
+	}
+	if metadata, ok := decodeDoc(t, policy.Doc)["metadata"].(map[string]any); !ok || metadata["namespace"] != openshellName {
+		t.Errorf("%s document metadata = %v, want namespace %q", key, metadata, openshellName)
 	}
 }
 

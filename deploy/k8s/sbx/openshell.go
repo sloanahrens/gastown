@@ -53,6 +53,7 @@ var openshellObjectScopes = map[string]bool{
 	"ConfigMap":                false,
 	"Secret":                   false,
 	"Service":                  false,
+	"NetworkPolicy":            false,
 	"StatefulSet":              false,
 	"Deployment":               false,
 	"Job":                      false,

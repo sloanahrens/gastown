@@ -158,7 +158,7 @@ var sbxDeployerWant = func() []string {
 	for _, ns := range []string{"openshell", "agent-sandbox-system"} {
 		applyRole, applyBinding := "Role/"+ns+"/gt-sbx-deployer-apply", "RoleBinding/"+ns+"/gt-sbx-deployer-apply"
 		lines = append(lines, applyRole, applyBinding, applyBinding+" Role/gt-sbx-deployer-apply User/gt-deployer-apply")
-		for _, res := range []string{"core/serviceaccounts", "core/services", "core/persistentvolumeclaims", "core/configmaps", "apps/deployments", "apps/statefulsets", "batch/jobs", "rbac.authorization.k8s.io/roles", "rbac.authorization.k8s.io/rolebindings"} {
+		for _, res := range []string{"core/serviceaccounts", "core/services", "core/persistentvolumeclaims", "core/configmaps", "apps/deployments", "apps/statefulsets", "batch/jobs", "networking.k8s.io/networkpolicies", "rbac.authorization.k8s.io/roles", "rbac.authorization.k8s.io/rolebindings"} {
 			for _, verb := range write {
 				lines = append(lines, applyRole+" "+res+" "+verb)
 			}
