@@ -45,6 +45,8 @@ func TestPoolSandboxlessFilter(t *testing.T) {
 	keeper := poolSession{name: "landing/r/host", agent: "host", rig: "r", polecat: "host", landing: true}
 	dead := poolSession{name: "dead/r/p", agent: "sandbox", rig: "r", polecat: "p", deadHooked: true, runsNothing: true}
 	deadWorking := poolSession{name: "dead/r/p", agent: "sandbox", rig: "r", polecat: "p", deadHooked: true}
+	submittedDead := poolSession{name: "dead/r/p", agent: "sandbox", rig: "r", polecat: "p", deadHooked: true, runsNothing: true, deadClass: "idle-submitted"}
+	submittedDeadWorking := poolSession{name: "dead/r/p", agent: "sandbox", rig: "r", polecat: "p", deadHooked: true, deadClass: "idle-submitted"}
 	live := poolSession{name: "r/p", agent: "sandbox", rig: "r", polecat: "p"}
 	claim := poolSession{name: "pool-claim/c", agent: "sandbox", rig: "r", polecat: "p", claim: true}
 	sandbox := func(a string) bool { return a == "sandbox" }
@@ -59,8 +61,8 @@ func TestPoolSandboxlessFilter(t *testing.T) {
 		keep bool
 	}{
 		{"landing sandbox seat with no record is dropped", landing, sandbox, noRecord, false},
-		{"landing sandbox seat with a record is kept", landing, sandbox, hasRecord, true},
-		{"record read error keeps the seat", landing, sandbox, errRecord, true},
+		{"landing sandbox seat with a record is dropped", landing, sandbox, hasRecord, false},
+		{"landing sandbox seat with a record read error is dropped", landing, sandbox, errRecord, false},
 		{"host agent keeps the seat", landing, func(string) bool { return false }, noRecord, true},
 		{"non-landing seat is kept", poolSession{name: "r", agent: "sandbox", rig: "r", polecat: "p"}, sandbox, noRecord, true},
 		{"seat naming no rig or polecat is kept", poolSession{name: "landing//", agent: "sandbox", landing: true}, sandbox, noRecord, true},
@@ -69,6 +71,9 @@ func TestPoolSandboxlessFilter(t *testing.T) {
 		{"dead sandbox seat that runs nothing with no record is dropped", dead, sandbox, noRecord, false},
 		{"dead sandbox seat that runs nothing with a record is kept", dead, sandbox, hasRecord, true},
 		{"dead sandbox seat that runs nothing with a record read error is kept", dead, sandbox, errRecord, true},
+		{"submitted dead sandbox seat with a record is dropped", submittedDead, sandbox, hasRecord, false},
+		{"submitted dead sandbox seat that does not run nothing is kept", submittedDeadWorking, sandbox, hasRecord, true},
+		{"submitted dead seat of a host agent is kept", submittedDead, func(string) bool { return false }, hasRecord, true},
 		{"dead sandbox seat that does not run nothing is kept", deadWorking, sandbox, noRecord, true},
 		{"live session is kept", live, sandbox, noRecord, true},
 		{"claim is kept", claim, sandbox, noRecord, true},

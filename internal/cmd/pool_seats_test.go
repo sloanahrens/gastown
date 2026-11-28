@@ -2025,10 +2025,11 @@ func TestRosterLogsTheProbedWorktreeCount(t *testing.T) {
 	}
 }
 
-// TestPoolSandboxlessCount pins the switch-on: a submitted sandbox seat whose
-// sandbox record is gone holds no pool slot, and the same seat with a record
-// still counts (gt-z276ne). It reads through the production count, so the
-// filter has to be wired into that count, not merely exist beside it.
+// TestPoolSandboxlessCount pins the switch-on: a submitted sandbox seat holds
+// no pool slot, whether or not its sandbox record exists, because the cap
+// bounds running agents (gt-z276ne, gt-nmqgwt). It reads through the production
+// count, so the filter has to be wired into that count, not merely exist beside
+// it.
 func TestPoolSandboxlessCount(t *testing.T) {
 	t.Parallel()
 	const settings = `{"type":"town-settings","version":1,"sandboxes":{"p":{"image":"i","policy":"p"}},"polecat_pool":{"seats":{"sandbox":{"cap":1,"backend":"openshell","sandbox":"p"},"host":{"cap":1}}}}`
@@ -2039,7 +2040,7 @@ func TestPoolSandboxlessCount(t *testing.T) {
 		want   string
 	}{
 		{"submitted sandbox seat with no record is not counted", false, ""},
-		{"submitted sandbox seat with a record is counted", true, "landing/gastown/p"},
+		{"submitted sandbox seat with a record is not counted", true, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -2069,7 +2070,9 @@ func TestPoolSandboxlessCount(t *testing.T) {
 
 // TestPoolSandboxlessKeeps pins which seats the production count keeps
 // (gt-yoyiio): a finished dead sandbox seat that runs nothing with no record is
-// dropped; held work, a failed state read and a corrupt registry record count.
+// dropped; held work, a failed state read and a dead seat that did not submit
+// count even when the registry record cannot be read. A seat that did submit is
+// dropped without reading its record (gt-nmqgwt).
 func TestPoolSandboxlessKeeps(t *testing.T) {
 	t.Parallel()
 	const settings = `{"type":"town-settings","version":1,"sandboxes":{"p":{"image":"i","policy":"p"}},"polecat_pool":{"seats":{"sandbox":{"cap":1,"backend":"openshell","sandbox":"p"}}}}`
@@ -2077,6 +2080,10 @@ func TestPoolSandboxlessKeeps(t *testing.T) {
 	held := deadSeatRead(false)
 	held.HookHeld = true
 	submitted := func(t *testing.T, town string) { writeLandingSeatOnAgent(t, town, "gastown", "p", "gt-p", "sandbox") }
+	corrupt := func(t *testing.T, town string) {
+		submitted(t, town)
+		writeProfileFile(t, filepath.Join(session.SandboxRegistryDir(town), "zz-corrupt.json"), "{not json")
+	}
 	cases := []struct {
 		name    string
 		stage   func(*testing.T, string)
@@ -2093,11 +2100,10 @@ func TestPoolSandboxlessKeeps(t *testing.T) {
 		{"a seat whose state read fails is counted",
 			submitted, &fakeLister{sessions: map[string]map[string]string{"gt-p": {"GT_ROLE": "gastown/polecats/p"}}},
 			poolSeatState{}, errors.New("state unavailable"), nil, "gt-p"},
-		{"a submitted sandbox seat is counted when the registry holds a corrupt record and none that names it",
-			func(t *testing.T, town string) {
-				submitted(t, town)
-				writeProfileFile(t, filepath.Join(session.SandboxRegistryDir(town), "zz-corrupt.json"), "{not json")
-			}, &fakeLister{}, deadSeatRead(true), nil, submittedWork("gt-p"), "landing/gastown/p"},
+		{"a dead sandbox seat of another class that runs nothing is counted when the registry holds a corrupt record and none that names it",
+			corrupt, &fakeLister{}, deadSeatRead(false), nil, nil, "dead/gastown/p"},
+		{"a submitted sandbox seat is not counted when the registry holds a corrupt record and none that names it",
+			corrupt, &fakeLister{}, deadSeatRead(true), nil, submittedWork("gt-p"), ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
