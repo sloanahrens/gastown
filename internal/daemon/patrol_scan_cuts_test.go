@@ -4,10 +4,18 @@ import (
 	"bytes"
 	"context"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/patrolscan"
+	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // TestPatrolScanCutsEachRig: a nil context checks every rig in order, no rigs
@@ -64,5 +72,51 @@ func TestPatrolScanCutsLog(t *testing.T) {
 	want := "patrol_scan: gastown: seat furiosa: restarted\npatrol_scan: gastown: error: listing polecats: boom\n"
 	if got := loud.String(); got != want {
 		t.Fatalf("a report with a finding and an error logged %q, want %q (no summary line)", got, want)
+	}
+}
+
+// TestPatrolScanCutsSweep: a sweep logs the rig it cannot list and still
+// revives and logs the next rig's old cut seat, recording no patrol run (gt-4eehyd).
+func TestPatrolScanCutsSweep(t *testing.T) {
+	t.Parallel()
+	const rig, name = "myr", "mycat"
+	d, logs := newOverrunDaemon(t, false)
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	d.clock = clockwork.NewFakeClockAt(now)
+	d.prefixRegistryFn = rigPrefixes(rig)
+	d.readSandboxRecord = func(_ string, s string) (session.SandboxRecord, bool, error) {
+		return session.SandboxRecord{Session: s, Rig: rig, Polecat: name}, s == rig+"-"+name, nil
+	}
+	d.sandboxStreamCutAtFn = func(string, session.SandboxRecord) (bool, time.Time, error) {
+		return true, now.Add(-6 * time.Minute), nil
+	}
+	var restarts []string
+	d.restartSeatFn = func(s supervisor.Seat) error { restarts = append(restarts, s.SessionName()); return nil }
+	d.notifier = notifyfake.New()
+	b := newWorkBD(t)
+	b.seed("gt-cutwork", "in_progress", now)
+	d.openWorkBeads = b.open
+	town := d.config.TownRoot
+	// alpha's polecats path is a file, so the earlier rig cannot be listed.
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(town, rig, "polecats", name), 0o755))
+	must(os.MkdirAll(filepath.Join(town, "alpha"), 0o755))
+	must(os.WriteFile(filepath.Join(town, "alpha", "polecats"), nil, 0o644))
+
+	d.sweepCuts(&patrolScanHost{d: d}, []string{"alpha", rig})
+
+	if len(restarts) != 1 || restarts[0] != rig+"-"+name {
+		t.Fatalf("restarts = %v, want only %s/%s revived", restarts, rig, name)
+	}
+	if got := logs.String(); !strings.Contains(got, "patrol_scan: alpha: error: listing polecats:") ||
+		!strings.Contains(got, "patrol_scan: "+rig+": seat "+name+": revived (patrol scan: revived gt-cutwork") {
+		t.Errorf("sweep log = %q, want the alpha listing error and %s/%s revived", got, rig, name)
+	}
+	if at, ok, err := loadPatrolLastRun(town, "patrol_scan"); err != nil || ok || !d.patrolScanRun.last().IsZero() {
+		t.Errorf("the sweep recorded patrol_scan: disk %v, %v (err %v); want none", at, ok, err)
 	}
 }
