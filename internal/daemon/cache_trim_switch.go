@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
 // cacheTrimClaimViaJob trims one claim through the claim Job and nothing else:
@@ -101,6 +102,18 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 				d.cacheTrimSetPending(namespace, claim.ClaimName, true)
 			}
 			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: the trim Job %s is still running; its result is read at the next pass", claim.ClaimName, namespace, cacheTrimJobName(claim.ClaimName))
+			return true
+		}
+		// The plan step's verdict that the rules allow no removal is a trim that
+		// removed nothing, not a failed trim: the Job ran and its counts are zero.
+		// The run is recorded as ok, its mark spent and the claim's item decided
+		// by the disk, and the claim is not parked (gt-chyp33).
+		if apply && cachevol.TrimNothingRemovable(err.Error()) {
+			d.cacheTrimRecordRun(cacheTrimRun{claim: claim.ClaimName, namespace: namespace, started: started, outcome: cacheTrimRunOK,
+				trimmed: &removed, absent: &absent, kept: &kept})
+			d.cacheTrimSetPending(namespace, claim.ClaimName, false)
+			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: nothing may be removed: %v", claim.ClaimName, namespace, err)
+			d.cacheTrimDiskItem(claim.ClaimName, namespace)
 			return true
 		}
 		d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: failed: %v", claim.ClaimName, namespace, err)
