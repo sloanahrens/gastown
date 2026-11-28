@@ -711,6 +711,58 @@ func TestImagePinDurabilityHTTPRedirect(t *testing.T) {
 	}
 }
 
+// TestImagePinDurabilityHTTPPlainHost drives the acceptance case: a host the
+// caller lists in PlainHosts is asked over http, token request included, and
+// every other host over https; a realm or a redirect that leaves a listed host
+// for another host is refused (gt-ex30sp).
+func TestImagePinDurabilityHTTPPlainHost(t *testing.T) {
+	t.Parallel()
+	digest := digestFor(0x58)
+	path := "/v2/oci/docker/manifests/" + digest
+	cases := []struct {
+		name     string
+		hosts    []string
+		realm    string
+		redirect string
+		scheme   string
+		want     string // the refusal text; empty when the read must succeed
+	}{
+		{name: "a listed host", hosts: []string{"example.test"}, realm: "http://example.test/token", scheme: "http"},
+		{name: "another host", hosts: []string{"forgejo:3000"}, realm: "https://example.test/token", scheme: httpScheme},
+		{name: "a realm on another host", hosts: []string{"example.test"}, realm: "http://elsewhere.test/token", scheme: "http", want: "same host over http"},
+		{name: "a realm over https", hosts: []string{"example.test"}, realm: "https://example.test/token", scheme: "http", want: "same host over http"},
+		{name: "a redirect to another host", hosts: []string{"example.test"}, realm: "http://example.test/token", redirect: "http://elsewhere.test" + path, scheme: "http", want: "is refused"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := newFakeHttp()
+			challenge := http.Header{}
+			challenge.Set("WWW-Authenticate", `Bearer realm="`+tc.realm+`",service="`+httpService+`"`)
+			retry := hAnswer{status: http.StatusOK, body: `{}`}
+			if tc.redirect != "" {
+				retry = hAnswer{status: http.StatusFound, header: locationHeader(tc.redirect)}
+			}
+			fake.answer(http.MethodGet, path, hAnswer{status: http.StatusUnauthorized, header: challenge}, retry)
+			fake.answer(http.MethodGet, "/token", hAnswer{status: http.StatusOK, body: `{"token":"tok-abc123"}`})
+
+			reg := HTTP{Client: &http.Client{Transport: fake}, PlainHosts: tc.hosts}
+			_, _, err := reg.Manifest(context.Background(), httpRepo, digest)
+			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("Manifest = error %v, want it to carry %q", err, tc.want)
+			}
+			if tc.want == "" && err != nil {
+				t.Fatalf("Manifest = error %v, want the challenge answered", err)
+			}
+			for _, seen := range fake.seen {
+				if !strings.HasPrefix(seen.url, tc.scheme+"://example.test/") {
+					t.Errorf("a request went to %q, want every request over %s to example.test", seen.url, tc.scheme)
+				}
+			}
+		})
+	}
+}
+
 // boundTransport records the deadline the client puts on each request and
 // answers 200, so a test reads the bound without waiting for it.
 type boundTransport struct {
