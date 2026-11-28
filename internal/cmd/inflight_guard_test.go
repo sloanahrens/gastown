@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/townflight"
+	"github.com/steveyegge/gastown/internal/workspace"
 )
 
 func TestInFlightGuard(t *testing.T) { //testpolicy:allow parallel — the cwd is the input under test, so no other test may run beside it
@@ -38,5 +39,26 @@ func TestInFlightGuard(t *testing.T) { //testpolicy:allow parallel — the cwd i
 	}
 	if err := holdInFlight(sling, []string{"bead-3"}, func() string { return town }); !errors.Is(err, townflight.ErrDraining) {
 		t.Fatalf("holdInFlight while draining = %v, want ErrDraining", err)
+	}
+}
+
+// TestInFlightGuardPreRunRefusesWhileDraining: persistentPreRun refuses a listed
+// command in the town its cwd walk finds while that town drains, before the
+// town gate runs.
+func TestInFlightGuardPreRunRefusesWhileDraining(t *testing.T) { //testpolicy:allow parallel — the cwd is the input under test, so no other test may run beside it
+	town := daemonTown(t)
+	if err := os.MkdirAll(filepath.Join(town, filepath.Dir(workspace.PrimaryMarker)), 0o755); err != nil {
+		t.Fatalf("creating marker dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(town, workspace.PrimaryMarker), nil, 0o600); err != nil {
+		t.Fatalf("writing %s: %v", workspace.PrimaryMarker, err)
+	}
+	t.Chdir(town) //testpolicy:allow no-chdir — the cwd is the input under test: the pre-run walk must find this town above it
+	if err := townflight.StartDrain(town); err != nil {
+		t.Fatalf("StartDrain: %v", err)
+	}
+	sling := lookupCommand(rootCmd, []string{"sling"})
+	if err := persistentPreRun(sling, []string{"bead-1", "rig"}); !errors.Is(err, townflight.ErrDraining) {
+		t.Fatalf("persistentPreRun while draining = %v, want ErrDraining", err)
 	}
 }
