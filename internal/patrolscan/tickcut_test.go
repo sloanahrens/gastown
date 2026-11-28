@@ -1,0 +1,112 @@
+package patrolscan
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/liveness"
+)
+
+// assessedDated counts Assess calls so a test shows TickCut takes no sample (gt-h7q5h5).
+type assessedDated struct {
+	*datedCutFake
+	assessed int
+}
+
+func (f *assessedDated) Assess(rig, p string) liveness.Result {
+	f.assessed++
+	return f.datedCutFake.Assess(rig, p)
+}
+
+// tickCutCase is one TickCut scenario; setup may change the fake before the tick.
+type tickCutCase struct {
+	name   string
+	dater  bool
+	setup  func(*fakeEnv, *cutFake, *datedCutFake)
+	want   Outcome // "" = no finding
+	detail string
+	reads  int // StreamCutAt calls a dated host allows
+}
+
+// runTickCut runs each case against a cut record six minutes old.
+func runTickCut(t *testing.T, cases []tickCutCase) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			base := newFake()
+			liveQuiet(base, "ruby", 0)
+			cut := &cutFake{fakeEnv: base, cut: map[string]bool{"ruby": true}, cutErr: map[string]error{}}
+			dated := &datedCutFake{cutFake: cut, cutAt: map[string]time.Time{"ruby": now.Add(-6 * time.Minute)}}
+			if tc.setup != nil {
+				tc.setup(base, cut, dated)
+			}
+			env := &assessedDated{datedCutFake: dated}
+			s := scanner(base, nil)
+			if tc.dater {
+				s.env = env
+			} else {
+				s.env = cut
+			}
+			r := s.TickCut("gastown", "ruby")
+			if r.Rig != "gastown" || r.Checked != 1 {
+				t.Fatalf("report rig=%q checked=%d, want gastown/1", r.Rig, r.Checked)
+			}
+			if got := len(base.restarts) == 1 && base.restarts[0] == "ruby"; got != (tc.want == OutcomeRevived) {
+				t.Fatalf("restarts = %v, want one exactly when revived; report %v", base.restarts, r.Lines())
+			}
+			if tc.want == "" && len(r.Findings) != 0 {
+				t.Fatalf("findings = %v, want none; report %v", r.Findings, r.Lines())
+			}
+			if tc.want != "" {
+				if f := seatFinding(t, r, "ruby"); f.Outcome != tc.want || !strings.Contains(f.Detail, tc.detail) {
+					t.Fatalf("finding = %q %q, want %q with %q; report %v", f.Outcome, f.Detail, tc.want, tc.detail, r.Lines())
+				}
+			}
+			if tc.dater && (dated.reads != tc.reads || env.assessed != 0) {
+				t.Fatalf("StreamCutAt/Assess = %d/%d, want %d/0; a cut read takes no liveness sample", dated.reads, env.assessed, tc.reads)
+			}
+		})
+	}
+}
+
+// gt-h7q5h5: TickCut revives a seat whose cut record is older than reviveQuiet
+// from its age alone, with no liveness sample; a younger cut, an intact stream
+// and a host without StreamCutDater restart nothing.
+func TestTickCutRevives(t *testing.T) {
+	t.Parallel()
+	runTickCut(t, []tickCutCase{
+		{"cut older than reviveQuiet revives", true, nil, OutcomeRevived, "model stream was cut", 1},
+		{"cut younger than reviveQuiet is left", true, func(_ *fakeEnv, _ *cutFake, d *datedCutFake) {
+			d.cutAt["ruby"] = now.Add(-2 * time.Minute)
+		}, "", "", 1},
+		{"intact stream is left", true, func(_ *fakeEnv, c *cutFake, _ *datedCutFake) { c.cut["ruby"] = false }, "", "", 1},
+		{"host without StreamCutDater revives nothing", false, nil, "", "", 0},
+	})
+}
+
+// gt-h7q5h5: TickCut leaves a held, submitted or unreadable intent record
+// alone, the unreadable one as Unknown; a failed stream read stays Unknown.
+func TestTickCutLeaves(t *testing.T) {
+	t.Parallel()
+	runTickCut(t, []tickCutCase{
+		{"parked intent is silent", true, func(e *fakeEnv, _ *cutFake, _ *datedCutFake) {
+			e.intents["ruby"] = intent.Record{Desired: intent.DesiredPark}
+		}, "", "", 0},
+		{"frozen intent is silent", true, func(e *fakeEnv, _ *cutFake, _ *datedCutFake) {
+			e.intents["ruby"] = intent.Record{Frozen: true}
+		}, "", "", 0},
+		{"submitted intent is silent", true, func(e *fakeEnv, _ *cutFake, _ *datedCutFake) {
+			e.intents["ruby"] = intent.Record{Desired: intent.DesiredSubmitted}
+		}, "", "", 0},
+		{"unreadable intent is Unknown", true, func(e *fakeEnv, _ *cutFake, _ *datedCutFake) {
+			e.intentErr["ruby"] = errors.New("intent: permission denied")
+		}, OutcomeUnknown, "intent record unreadable", 0},
+		{"unreadable stream is Unknown", true, func(_ *fakeEnv, c *cutFake, _ *datedCutFake) {
+			c.cutErr["ruby"] = errors.New("transcript: sandbox unreachable")
+		}, OutcomeUnknown, "model stream unreadable", 1},
+	})
+}
