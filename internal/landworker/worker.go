@@ -329,8 +329,11 @@ type Worker struct {
 	// fallback to listing the board is logged once for the run of failures,
 	// not once per idle pass (gt-5obd1).
 	stampUnreadable bool
-	// gatedAhead is the bead GateAhead last accepted (gt-i1xebx).
+	// gatedAhead is the bead GateAhead last accepted; gates counts the
+	// acceptances, so a landing that re-gates the same bead still reads as one
+	// that gated (gt-i1xebx, gt-9rhpfd).
 	gatedAhead string
+	gates      int
 	// passCtx is the context of the pass in progress; nil outside one.
 	passCtx context.Context
 }
@@ -646,6 +649,11 @@ func (w *Worker) landReady(ctx context.Context) Report {
 	// so a kept record is not landed stored-only every round (gt-9nco9r). A new
 	// head for the bead is its own pair and is swept once (gt-k5s380).
 	swept := make(map[string]bool)
+	// prefer names the bead the landing finished just before gated ahead. The
+	// next choice takes it while the fresh list still holds it unhandled, so
+	// it lands before a bead that became ready later, a P0 included; the
+	// choice spends it, and a return ends it with this call (gt-9rhpfd).
+	var prefer string
 	for {
 		if ctx.Err() != nil {
 			return rep
@@ -663,7 +671,10 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		if ctx.Err() != nil || w.draining() {
 			return rep
 		}
-		issue := nextReady(issues, handled)
+		issue := nextChoice(issues, handled, prefer)
+		// The preference is spent by the choice it took, whether or not the
+		// fresh list still held the bead it named (gt-9rhpfd).
+		prefer = ""
 		if issue == nil {
 			return rep
 		}
@@ -731,8 +742,16 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		if !w.waitForReview(ctx, issue) {
 			return rep
 		}
+		// Read before the landing: the landing's gate-ahead hook raises gates,
+		// and a landed front that gated a bead leaves it for the next choice.
+		// A refused landing, or one that gated nothing, leaves no preference,
+		// so an earlier record is never used (gt-9rhpfd).
+		landedBefore, gatesBefore := rep.Landed, w.gates
 		w.process(ctx, issue, &rep)
 		w.rememberOutcome(issue)
+		if rep.Landed > landedBefore && w.gates != gatesBefore {
+			prefer = w.gatedAhead
+		}
 		// A landing takes minutes, and a bead made ready while it ran must land
 		// in this pass's order, not after every bead the pass listed first: the
 		// fresh list is read after each attempt (gt-wgvu6p). The bookkeeping
@@ -748,7 +767,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		// are reviewed without a queue (gt-20kjw5). The bead about to be landed
 		// is left out, since its review would be spent on a landing now due.
 		landing := ""
-		if next := nextReady(issues, handled); next != nil {
+		if next := nextChoice(issues, handled, prefer); next != nil {
 			landing = next.ID
 		}
 		w.offerReview(ctx, issues, landing)
@@ -2376,6 +2395,20 @@ func nextReady(issues []*beads.Issue, handled map[string]bool) *beads.Issue {
 		}
 	}
 	return nil
+}
+
+// nextChoice names the bead the pass chooses next: prefer, the bead the
+// landing just before it gated ahead, while the fresh list still holds it
+// unhandled, and otherwise nextReady's first (gt-9rhpfd).
+func nextChoice(issues []*beads.Issue, handled map[string]bool, prefer string) *beads.Issue {
+	if prefer != "" {
+		for _, issue := range issues {
+			if issue != nil && issue.ID == prefer && !handled[handledKey(issue)] {
+				return issue
+			}
+		}
+	}
+	return nextReady(issues, handled)
 }
 
 func short(sha string) string {
