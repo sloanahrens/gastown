@@ -225,15 +225,20 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 
 // writeHeldSeats prints the seats a count holds under its line when the count
 // is above cap, through the formatter the tick line names its held seats with,
-// so a reading of 9/8 says which nine seats it is (gt-f4wwm7). At or under the
-// cap it prints nothing, so a reading inside every cap keeps the page it had.
+// so a reading of 9/8 says which nine seats it is (gt-f4wwm7). An above-cap
+// count with no held entries says the list is unavailable, since printing
+// nothing there reads as no overage (gt-1cdpal). At or under the cap it prints
+// nothing, so a reading inside every cap keeps the page it had.
 func writeHeldSeats(w io.Writer, n, cap int, held []specdispatch.HeldSeat) {
 	if n <= cap {
 		return
 	}
-	if list := specdispatch.HeldSeatList(held); list != "" {
-		fmt.Fprintf(w, "  held: %s\n", list)
+	list := specdispatch.HeldSeatList(held)
+	if list == "" {
+		fmt.Fprintln(w, "  held: list unavailable")
+		return
 	}
+	fmt.Fprintf(w, "  held: %s\n", list)
 }
 
 // heldFor is the seats the count took on agent: the page lists a seat above its
