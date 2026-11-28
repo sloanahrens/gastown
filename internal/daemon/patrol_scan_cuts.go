@@ -53,6 +53,22 @@ func (d *Daemon) triggerPatrolScanCuts() {
 	}()
 }
 
+// patrolScanCheckDue runs one patrol_scan check that is not the boot scan: the
+// full pass when startFullPass starts one, and otherwise one cut sweep, so a
+// cut seat is revived between patrol passes (gt-op46n0).
+func patrolScanCheckDue(startFullPass func() bool, sweepCuts func()) {
+	if !startFullPass() {
+		sweepCuts()
+	}
+}
+
+// triggerPatrolScanCheckDue runs one patrol_scan check on the daemon's own
+// triggers: the due gate starts the full pass, and a check that starts nothing
+// sweeps the cuts (gt-op46n0).
+func (d *Daemon) triggerPatrolScanCheckDue() {
+	patrolScanCheckDue(d.triggerPatrolScanIfDue, d.triggerPatrolScanCuts)
+}
+
 // sweepCuts runs the cut check over rigs through eachCutRig and logs each
 // report, so a rig that cannot be listed does not stop the next. The scanner is
 // built as patrolScanSeat's. It records no patrol run: the caller guards the

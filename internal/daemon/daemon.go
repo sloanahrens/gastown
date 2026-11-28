@@ -3158,7 +3158,7 @@ func (d *Daemon) Run() (err error) {
 			if !d.isShutdownInProgress() {
 				runPatrolScanCheck(&d.patrolScanBooted,
 					func() { d.triggerPatrolScan() },
-					func() { d.triggerPatrolScanIfDue() })
+					func() { d.triggerPatrolScanCheckDue() })
 			}
 
 		case <-escalationCloseChan:
