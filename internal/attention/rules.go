@@ -65,6 +65,10 @@ const (
 	// is stale or its newest run failed, so the freshness arithmetic is the
 	// alarm (gt-a0sewj).
 	RuleHostGoCacheTrim = "host.gocache_trim_stale"
+	// RuleHostDesktopPrune is the Docker Desktop cleanup duty's rule: the newest
+	// run failed or the last good one is over 72 hours old, so Docker Desktop
+	// is not being cleaned (gt-xweapi).
+	RuleHostDesktopPrune = "host.desktop_prune_stale"
 	// RuleTierSweepStuck is the tier sweep's own key: the guard's cycle, not a
 	// tier's verdict (gt-gg9hv.37).
 	RuleTierSweepStuck = "tier_sweep.stuck"
@@ -351,6 +355,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A stale or failed trim costs the next go command a full trim, not the
 	// town: the queue records it for the overseer's next look (gt-a0sewj).
 	RuleHostGoCacheTrim: flagsAsk,
+	// A Docker Desktop cleanup that failed or went stale costs disk, not the
+	// town: the queue records it for the overseer's next look (gt-xweapi).
+	RuleHostDesktopPrune: flagsAsk,
 	// A Forgejo that does not answer its health endpoint is every landing
 	// stopped: the candidate gate waits on a CI verdict that cannot come.
 	RuleHostForgejoDown: flagsWake,
@@ -638,6 +645,7 @@ var kindRules = map[Kind]string{
 	KindScheduledGate:                 RuleScheduledGate,
 	KindHostMem:                       RuleHostMemLow,
 	KindHostGoCacheTrim:               RuleHostGoCacheTrim,
+	KindHostDesktopPrune:              RuleHostDesktopPrune,
 	KindHostForgejo:                   RuleHostForgejoDown,
 	KindHostForgejoBackup:             RuleHostForgejoBackup,
 	KindConfigEnvShadowed:             RuleConfigEnvShadowed,

@@ -53,6 +53,9 @@ var ruleOwners = map[string]Owner{
 	// The Go cache trim is the town's own maintenance to restart or repair
 	// before a person is woken (gt-a0sewj).
 	RuleHostGoCacheTrim: OwnerOverseer,
+	// The Docker Desktop cleanup is the town's own maintenance to restart or
+	// repair before a person is woken (gt-xweapi).
+	RuleHostDesktopPrune: OwnerOverseer,
 	// A failed or stale dump is the town's own backup to rerun and verify
 	// before a person is woken (gt-q8nbzp).
 	RuleHostForgejoBackup: OwnerOverseer,
