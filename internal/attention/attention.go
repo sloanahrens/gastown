@@ -244,8 +244,8 @@ const (
 	// served by its registry, so the pin names an image the registry can no
 	// longer hand out (gt-kyomsc).
 	KindImagePinsDeadLayer Kind = "image-pins-dead-layer"
-	// KindGateSlow: the newest gate runs of a rig were all over their tier bar,
-	// or all pole-bound (gt-l0t2tg).
+	// KindGateSlow: the newest gate runs of a rig were all over their tier bar
+	// (gt-l0t2tg).
 	KindGateSlow Kind = "gate-slow"
 	// KindGateRunLog: the last append to the gate-run log failed, a write or a
 	// rotation error, and no later append has succeeded (gt-nwea8n).

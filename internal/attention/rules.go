@@ -261,9 +261,8 @@ const (
 	// fetch until someone re-pins it (gt-kyomsc).
 	RuleImagePinsDeadLayer = "image_pins.dead_layer"
 
-	// RuleGateSlow is a rig whose last gate runs were all over the tier bar or
-	// all pole-bound: the overseer reads the pole package and the tier seconds
-	// (gt-l0t2tg).
+	// RuleGateSlow is a rig whose last gate runs were all over the tier bar: the
+	// overseer reads the pole package and the tier seconds (gt-l0t2tg).
 	RuleGateSlow = "gate.slow"
 
 	// RuleGateRunLog is a gate-run log whose last append failed: every gate run

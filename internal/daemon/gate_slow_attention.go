@@ -8,25 +8,16 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// gateSlowWindow is how many of a rig's newest gate runs must all be slow before
-// the queue says so, and gateSlowPoleShare is the share of the tier wall the
-// longest package may take before a run is pole-bound (gt-023r2e).
+// gateSlowWindow is how many of a rig's newest gate runs must all be over the
+// tier bar before the queue says so (gt-023r2e).
 const (
-	gateSlowWindow    = 3
-	gateSlowPoleShare = 0.4
-	gateSlowPrefix    = "gate-slow:" // keys every gate-slow item, so a failed read keeps only them
+	gateSlowWindow = 3
+	gateSlowPrefix = "gate-slow:" // keys every gate-slow item, so a failed read keeps only them
 )
 
-// gateSlowPoleBound reports whether run's longest package took more than its
-// share of the tier wall. A run with no tier seconds is never pole-bound.
-func gateSlowPoleBound(run land.GateRun) bool {
-	return run.TierS > 0 && run.PoleS > gateSlowPoleShare*run.TierS
-}
-
 // gateSlowItems returns rig's gate-slow item, or none. It holds when the rig's
-// last gateSlowWindow runs were all over their tier bar, or all pole-bound. runs
-// is in log order, oldest first. The item names the newest run's pole package
-// and tier seconds.
+// last gateSlowWindow runs were all over their tier bar. runs is in log order,
+// oldest first. The item names the newest run's pole package and tier seconds.
 func gateSlowItems(runs []land.GateRun, rig string) []attention.Item {
 	var mine []land.GateRun
 	for _, r := range runs {
@@ -38,19 +29,12 @@ func gateSlowItems(runs []land.GateRun, rig string) []attention.Item {
 		return nil
 	}
 	last := mine[len(mine)-gateSlowWindow:]
-	allOver, allPole := true, true
 	for _, r := range last {
-		allOver = allOver && r.Over
-		allPole = allPole && gateSlowPoleBound(r)
-	}
-	if !allOver && !allPole {
-		return nil
+		if !r.Over {
+			return nil
+		}
 	}
 	newest := last[len(last)-1]
-	reason := "pole-bound"
-	if allOver {
-		reason = "over the tier bar"
-	}
 	pole := newest.PolePkg
 	if pole == "" {
 		pole = "unknown"
@@ -60,8 +44,8 @@ func gateSlowItems(runs []land.GateRun, rig string) []attention.Item {
 		Key:      gateSlowPrefix + rig,
 		Severity: attention.SeverityMedium,
 		Rig:      rig,
-		Summary: fmt.Sprintf("%s: the last %d gate runs were %s; tier %.0fs, pole %s %.0fs",
-			rig, gateSlowWindow, reason, newest.TierS, pole, newest.PoleS),
+		Summary: fmt.Sprintf("%s: the last %d gate runs were over the tier bar; tier %.0fs, pole %s %.0fs",
+			rig, gateSlowWindow, newest.TierS, pole, newest.PoleS),
 	}}
 }
 
