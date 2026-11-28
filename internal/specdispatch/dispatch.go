@@ -173,7 +173,7 @@ func Eligible(s Spec, maxPriority int) (bool, string) {
 	// missing) would otherwise sling work the landing worker already owns. The
 	// hold reads the block, the half that survives (gt-kr5xv).
 	if s.SubmittedForLanding {
-		return false, "submitted for landing"
+		return false, "submitted for landing (live READY TO LAND block in the notes)"
 	}
 	// The shared hold rule, over the bead's own fields. A decision recorded
 	// there — a routing label, gt:needs-human (the old spelling of
@@ -215,10 +215,23 @@ func stateRefusal(s Spec) string {
 	return ""
 }
 
-// ReportableRefusal reports whether Eligible refuses s because its type is one
-// the dispatcher does not take.
+// ReportableRefusal reports whether Eligible's refusal of s is the board read's
+// skip line though s wears no board-carried label: a type the dispatcher does
+// not take, or a live READY TO LAND block with no excluded label (gt-jr5elm,
+// gt-sm6ds0). A label-held or state-refused bead stays a silent drop.
 func ReportableRefusal(s Spec) bool {
-	return stateRefusal(s) == "" && !IsDispatchType(s.Type)
+	if stateRefusal(s) != "" {
+		return false
+	}
+	if !IsDispatchType(s.Type) {
+		return true
+	}
+	for _, l := range excludedLabels {
+		if s.HasLabel(l) {
+			return false
+		}
+	}
+	return s.SubmittedForLanding
 }
 
 // Order sorts candidates deterministically: priority (P0 first), then

@@ -5835,7 +5835,9 @@ func specCandidatesDropping(townRoot string, maxPriority int, board specBoard, r
 			// what holds the bead, so the tick log and the dry run say so
 			// rather than leaving the bead an unexplained absence (gt-k1g3e).
 			// A type refusal is reported too, for the same reason: the operator
-			// filed the bead expecting a seat (gt-jr5elm). A backlog priority
+			// filed the bead expecting a seat (gt-jr5elm). So is a live READY
+			// TO LAND block with no excluded label, so a withdrawn submission
+			// is not an unexplained absence (gt-sm6ds0). A backlog priority
 			// refusal is not, or it would print a line for every backlog bead on
 			// every tick.
 			if ok, why := specdispatch.Eligible(s, maxPriority); !ok {
