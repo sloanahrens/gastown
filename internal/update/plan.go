@@ -42,9 +42,9 @@ type PlanOptions struct {
 }
 
 // podMaintenanceReason is the maintenance step's reason for a pod target: the
-// maintenance cycle belongs to the host, where the Dolt server and its data
-// directories are, and the pod has neither.
-const podMaintenanceReason = "the daemon runs as a pod: its Dolt maintenance runs on the host"
+// daemon runs the due maintenance cycle itself, over SQL, before it launches a
+// roll (gt-tiwems), so the roll has none left to do.
+const podMaintenanceReason = "the daemon ran its due maintenance before launching this roll"
 
 // podDrainReason is the drain and lift steps' reason for a pod target: a pod's
 // daemon finishes its landing step and starts nothing new when it is stopped
