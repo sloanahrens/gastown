@@ -135,14 +135,18 @@ func embedReplying(t *testing.T, model, text string, status int, reply string) *
 			t.Errorf("request is %s %s, want POST /api/embed", r.Method, r.URL.Path)
 		}
 		var got struct {
-			Model string   `json:"model"`
-			Input []string `json:"input"`
+			Model     string   `json:"model"`
+			Input     []string `json:"input"`
+			KeepAlive string   `json:"keep_alive"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 			t.Errorf("request body is not JSON: %v", err)
 		}
 		if got.Model != model || len(got.Input) != 1 || got.Input[0] != text {
 			t.Errorf("request is model %q input %q, want model %q input [%q]", got.Model, got.Input, model, text)
+		}
+		if got.KeepAlive != "4h" {
+			t.Errorf("request keep_alive = %q, want %q", got.KeepAlive, "4h")
 		}
 		return &http.Response{
 			StatusCode: status,

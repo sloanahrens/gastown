@@ -24,6 +24,12 @@ const embedTextLimit = 6000
 // cannot exhaust memory.
 const maxEmbedReply = 1 << 20
 
+// embedKeepAlive is how long ollama keeps the embed model in memory after a
+// request. The 8.9 GB model stays loaded up to that long, so an estimate after
+// an ordinary quiet gap meets a loaded model instead of a cold load that can
+// outlast the lint's bound and is thrown away when the client gives up.
+const embedKeepAlive = "4h"
+
 // Embedder turns a bead's section text into the vector the embedding ridge
 // reads.
 type Embedder interface {
@@ -74,8 +80,9 @@ type OllamaEmbedder struct {
 
 // embedRequest is the body POSTed to /api/embed.
 type embedRequest struct {
-	Model string   `json:"model"`
-	Input []string `json:"input"`
+	Model     string   `json:"model"`
+	Input     []string `json:"input"`
+	KeepAlive string   `json:"keep_alive"`
 }
 
 // embedReply is the part of the /api/embed reply this code reads.
@@ -92,8 +99,8 @@ func (e OllamaEmbedder) Embed(ctx context.Context, text string) ([]float32, erro
 	if e.HTTP == nil {
 		return nil, errors.New("storypoints: embedder has no HTTP client, so it will not send a request")
 	}
-	// The request holds a model name and one string, so its JSON cannot fail to encode.
-	body, _ := json.Marshal(embedRequest{Model: e.Model, Input: []string{text}})
+	// The request holds only strings, so its JSON cannot fail to encode.
+	body, _ := json.Marshal(embedRequest{Model: e.Model, Input: []string{text}, KeepAlive: embedKeepAlive})
 	ctx, cancel := context.WithTimeout(ctx, e.Timeout)
 	defer cancel()
 	// JoinPath keeps a trailing slash on the configured URL from doubling the
