@@ -645,18 +645,18 @@ environment knobs and one key under `daemon` in `settings/config.json`:
 | `POLECAT_IMAGE_REGISTRY_KEEP` | `5` | the newest per-commit tags kept by the plugin's retention, `gt maint` and the patrol |
 | `POLECAT_IMAGE_REGISTRY_PRUNE` | `dry-run` | the `polecat-image` plugin only: `off`, `dry-run` or `apply` |
 | `POLECAT_CACHE_CAP` | `10GB` | the size each per-rig cache volume is trimmed under, and the size the patrol trims the shared cache claim under (`internal/daemon/cache_trim.go`) |
-| `daemon.patrols.disk_maintenance` | disabled; once enabled, `{"interval": "daily", "window": "04:30", "mode": "dry_run"}` (`mode` may be `apply`) | the daemon patrol |
+| `daemon.patrols.disk_maintenance` | disabled; once enabled, `{"interval": "daily", "window": "04:30", "mode": "dry_run"}` (`mode` may be `apply`). The daily pass is due when its last recorded run is 20 hours old or there is none, at any hour; `window` is still accepted and ignored | the daemon patrol |
 | `daemon.patrols.overseer_report.stale_crew` | off; `true` adds a `STALE CREW CLONES` section to each overseer report, listing the crew clones not fetched in a day, oldest fetch first. Needs `overseer_report.enabled`. Read only: nothing is fetched | the overseer_report patrol (`internal/daemon/overseer_report.go`, the same list as `gt crew stale`) |
 | `daemon.patrols.rebuild_hm` | off; `{"enabled": true}` installs the hm origin's main when the hm-skew reading says the installed hm is behind it on a code path. Builds in `.runtime/hm-src`, renames the build over the installed hm, and keeps the old one as `hm.prev` beside it. An install whose `hm version` does not print the built commit is refused and the installed hm stays. Failures escalate under the job's own key `hm-rebuild` at MEDIUM; a failed rollback escalates at HIGH | the rebuild_hm patrol (`internal/daemon/rebuild_hm.go`) |
 
 A `targets` entry gives one target a cadence of its own, such as
-`{"registry": {"interval": "2h"}}`; a target without one runs in the daily
-window. An
+`{"registry": {"interval": "2h"}}`; a target without one runs with the daily
+pass. An
 interval that is not a Go duration of at least a minute, or a target name the
 patrol does not know, is refused when the config is read.
 
-`cache_trim_interval` sets how often the shared cache claim is trimmed, in any
-window; it defaults to `15m` when empty. A value that is not a Go duration of at
+`cache_trim_interval` sets how often the shared cache claim is trimmed, at any
+hour; it defaults to `15m` when empty. A value that is not a Go duration of at
 least a minute is refused when the config is read.
 
 `cache_trim_early_percent` runs the shared cache trim before its interval when
@@ -665,7 +665,7 @@ from `50` to `95`, and a value outside that range is refused when the config is
 read. The early run starts no sooner than fifteen minutes after the last trim
 began, and a sandbox disk reading that fails runs no trim.
 
-`actions_retention` prunes Forgejo Actions runs once per daily window, after
+`actions_retention` prunes Forgejo Actions runs once per daily pass, after
 the targets, for each rig the landing worker serves. A run is deleted only when
 it is older than `days` (default `30`), is not among the newest `keep_newest`
 of its repository (default `200`), has ended, and is not on the green/ ref of

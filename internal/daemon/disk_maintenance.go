@@ -1,17 +1,18 @@
 package daemon
 
-// disk_maintenance is the town's registry prune: in the configured quiet window
-// it plans every maintenance target and, when the mode is apply, applies the
-// plan under the polecat-image lock so a delete never races an image push
+// disk_maintenance is the town's registry prune: once the daily pass is due it
+// plans every maintenance target and, when the mode is apply, applies the plan
+// under the polecat-image lock so a delete never races an image push
 // (gt-dl4nv.15).
 //
-// A target may set a cadence of its own and then runs on that interval in any
-// window, while the rest keep the daily pass (gt-z6qre.17). The shared Go cache
-// trim is on the same footing: it runs on cache_trim_interval (15m by default) in
-// any window, not in the daily pass (gt-gg9hv.24.2). Between those runs, a tick
-// reads the disks and trims early when the sandbox disk is at or over
-// cache_trim_early_percent, no sooner than fifteen minutes after the last trim
-// began (gt-gg9hv.43).
+// The daily pass is due by the age of its last recorded run, 20 hours, at any
+// hour: there is no nightly window (operator ruling 2026-11-23, gt-lkucfk). A
+// target may set a cadence of its own and then runs on that interval too, while
+// the rest keep the daily pass (gt-z6qre.17). The shared Go cache trim is on the
+// same footing: it runs on cache_trim_interval (15m by default), not in the daily
+// pass (gt-gg9hv.24.2). Between those runs, a tick reads the disks and trims
+// early when the sandbox disk is at or over cache_trim_early_percent, no sooner
+// than fifteen minutes after the last trim began (gt-gg9hv.43).
 //
 // The patrol is opt-in twice over. It runs only when
 // daemon.patrols.disk_maintenance.enabled is true, and it changes nothing
@@ -47,10 +48,14 @@ import (
 )
 
 const (
-	// diskMaintCheckInterval is how often the daemon asks whether the window is
-	// open. Five minutes catches a one-hour window at every tick without
+	// diskMaintCheckInterval is how often the daemon asks whether the daily pass
+	// is due. Five minutes catches a pass whose gap ran out between ticks without
 	// waking the loop for anything else.
 	diskMaintCheckInterval = 5 * time.Minute
+
+	// diskMaintenancePatrol is the patrol's name in the shared last-run record:
+	// the pass writes its completion here and gt jobs reads it as the same row.
+	diskMaintenancePatrol = "disk_maintenance"
 
 	// diskMaintRunTimeout bounds one pass: the reads and deletes are HTTP and
 	// one pod listing against the town's own registry, so a pass still running
@@ -122,7 +127,7 @@ const (
 // in tests through Daemon.diskMaint. Each nil field is the production
 // behavior (see diskMaintenanceSeams).
 type diskMaintSeams struct {
-	// now is the clock the window and the once-per-day rule are read by.
+	// now is the clock the due check and the once-per-gap rule are read by.
 	now func() time.Time
 	// targets builds the maintenance targets a pass plans; nil is the town's
 	// registry, built the way gt maint builds it.
@@ -256,9 +261,11 @@ func diskMaintenanceSettings(cfg *DaemonPatrolConfig) *DiskMaintenanceConfig {
 	return cfg.Patrols.DiskMaintenance
 }
 
-// diskMaintenanceWindow returns the HH:MM start of the patrol's quiet window.
-// An empty setting is the default window rather than no window: a town that
-// enabled the patrol without repeating the default still gets one.
+// diskMaintenanceWindow returns the HH:MM the patrol's window setting names.
+// The setting is still accepted and no longer selects anything: the daily pass
+// is due by the age of its last run, at any hour (gt-lkucfk). The daemon's
+// startup line names it so an operator can see what the town still sets, and
+// nothing reads it to decide a run.
 func diskMaintenanceWindow(cfg *DaemonPatrolConfig) string {
 	if c := diskMaintenanceSettings(cfg); c != nil && c.Window != "" {
 		return c.Window
@@ -319,7 +326,7 @@ func diskMaintenanceModeOrDefault(cfg *DaemonPatrolConfig) string {
 // diskMaintSchedule is the patrol's state between ticks: when each target with
 // a cadence of its own last concluded a run, when a failed run asks for a
 // retry, the lines already said, and the settings the patrol has already
-// refused to schedule. All of it is in memory, as the daily window's own
+// refused to schedule. All of it is in memory, as the daily pass's settle
 // marker is, so a restarted daemon runs each target once rather than
 // inheriting a deadline it never met.
 type diskMaintSchedule struct {
@@ -461,18 +468,19 @@ func (s *diskMaintSchedule) firstRefusal(key string) bool {
 }
 
 // diskMaintDue is the work one tick found: the targets with a cadence of their
-// own that are due now, and whether the daily window's targets are due.
+// own that are due now, and whether the daily pass's targets are due.
 type diskMaintDue struct {
 	// interval is the due target names with a cadence of their own, sorted.
 	interval []string
 	// scheduled is every target name given a cadence, due or not: it runs on
-	// that cadence and never on the daily window.
+	// that cadence and never on the daily pass.
 	scheduled map[string]bool
-	// daily is whether the targets without a cadence are due: the window is
-	// open and the day's pass has not concluded.
+	// daily is whether the targets without a cadence are due: the daily pass's
+	// last recorded run is maintenanceCycleGap old or older (or there is none)
+	// and no pass has settled since within the gap.
 	daily bool
-	// cacheTrim is whether the cache trim's interval is due. It runs in any
-	// window, and the daily window does not run it.
+	// cacheTrim is whether the cache trim's interval is due. It runs at any
+	// hour, and the daily pass does not run it.
 	cacheTrim bool
 }
 
@@ -482,7 +490,7 @@ func (due diskMaintDue) empty() bool {
 }
 
 // selection returns the built targets this tick runs, sorted. A target with a
-// cadence runs only when the cadence is due; the daily window never reaches it.
+// cadence runs only when the cadence is due; the daily pass never reaches it.
 func (due diskMaintDue) selection(targets map[string]diskmaint.Target) []string {
 	names := make([]string, 0, len(targets))
 	for name := range targets {
@@ -500,21 +508,22 @@ func (due diskMaintDue) selection(targets map[string]diskmaint.Target) []string 
 }
 
 // diskMaintenanceDue decides what this tick runs. A target with its own cadence
-// is due from its own last run and ignores the window; a target without one
-// keeps the window and its one run a day (gt-z6qre.17).
+// is due from its own last run and ignores the daily pass; a target without one
+// is due with the daily pass: when its last recorded run is maintenanceCycleGap
+// old or older, or there is none, whatever the hour (gt-lkucfk).
 //
-// The errors are settings the patrol cannot act on: a target name it does not
-// know, or a cadence it cannot schedule. Decoding refuses them from the config
-// file, and this is the same refusal for a config built in code: the target
-// runs nothing rather than quietly on a clock the town never asked for
-// (gt-kdbzb).
+// The errors are settings the patrol cannot act on — a target name it does not
+// know, or a cadence it cannot schedule — and a warning that the last-run record
+// is unreadable. Decoding refuses the bad settings from the config file, and
+// this is the same refusal for a config built in code: the target runs nothing
+// rather than quietly on a clock the town never asked for (gt-kdbzb).
 func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 	pc := d.patrol()
 	due := diskMaintDue{scheduled: map[string]bool{}}
 	var errs []error
 	if cfg := diskMaintenanceSettings(pc); cfg != nil {
 		for _, name := range slices.Sorted(maps.Keys(cfg.Targets)) {
-			// A target given a cadence never runs on the daily window, whether
+			// A target given a cadence never runs on the daily pass, whether
 			// that cadence is due or unreadable: falling back would run it on a
 			// clock the town never asked for.
 			if cfg.Targets[name].Interval != "" {
@@ -526,14 +535,14 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 				continue
 			}
 			if every == 0 {
-				continue // no cadence: the daily window decides
+				continue // no cadence: the daily pass decides
 			}
 			if last := d.diskMaintSchedule.lastRunAt(name); last.IsZero() || now.Sub(last) >= every {
 				due.interval = append(due.interval, name)
 			}
 		}
 	}
-	// The cache trim is due from its own last run in any window, at the full
+	// The cache trim is due from its own last run at any hour, at the full
 	// interval whether that run reached a verdict or failed. A malformed
 	// setting is refused and the trim runs nothing, as a target's would
 	// (gt-gg9hv.24.2, gt-wkjdql).
@@ -542,19 +551,20 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 	} else if d.diskMaintSchedule.cacheTrimDue(now, every) {
 		due.cacheTrim = true
 	}
+	// The settle marker is in memory, so a pass that refused whole is not
+	// repeated for the gap, and a restart may run it once more. A deferred
+	// apply never settles, so it stays due on the next tick.
 	if !shouldRunMaintenanceCycle(now, d.diskMaintenanceSettledAt()) {
 		return due, errs
 	}
-	window := diskMaintenanceWindow(pc)
-	if isInMaintenanceWindow(now, window) {
-		due.daily = true
-		return due, errs
+	// The daily pass is due by the age of its last good run, whatever the clock
+	// says. A corrupt record is worth one line and leaves the pass due, as its
+	// note says; the once-only dedupe is refuseDiskMaintenance's.
+	dec := evaluatePatrolDue(d.config.TownRoot, diskMaintenancePatrol, d.diskMaintenanceRun.last(), now, maintenanceCycleGap)
+	if dec.warn != "" {
+		errs = append(errs, diskMaintWarning(dec.warn))
 	}
-	if _, _, err := maintenanceWindowBounds(now, window); err != nil {
-		// A window that does not parse never opens, so the patrol would
-		// otherwise be a silent skip forever.
-		errs = append(errs, err)
-	}
+	due.daily = dec.due
 	return due, errs
 }
 
@@ -836,16 +846,29 @@ func (d *Daemon) diskMaintenanceTrim(ctx context.Context, mode string) {
 	d.diskMaintSchedule.record(diskMaintCacheTrimName, s.now())
 }
 
-// refuseDiskMaintenance says why a setting the patrol cannot schedule runs
-// nothing, once rather than on every tick.
+// diskMaintWarning is a last-run record the patrol cannot read: the pass still runs on one.
+type diskMaintWarning string
+
+func (w diskMaintWarning) Error() string { return string(w) }
+
+// refuseDiskMaintenance reports, once rather than on every tick, a setting the
+// patrol cannot act on or a last-run record it cannot read (diskMaintWarning):
+// the first runs nothing and says so, and the second runs the pass, so its line
+// names the reason alone.
 func (d *Daemon) refuseDiskMaintenance(err error) {
-	if d.diskMaintSchedule.firstRefusal(err.Error()) {
+	if !d.diskMaintSchedule.firstRefusal(err.Error()) {
+		return
+	}
+	var warning diskMaintWarning
+	if errors.As(err, &warning) {
+		d.logger.Printf("disk_maintenance: %v", err)
+	} else {
 		d.logger.Printf("disk_maintenance: not running: %v", err)
 	}
 }
 
-// settleDiskMaintenanceWindow records that this window's pass is over, so the
-// next tick does not repeat it; the once-a-day gap is measured from here. It
+// settleDiskMaintenanceWindow records that the due pass is over, so the next
+// tick does not repeat it; the once-per-gap wait is measured from here. It
 // records no last run: a pass that refused whole (concludeDiskMaintenance) was
 // settled without running, and gt jobs must not read it as run.
 func (d *Daemon) settleDiskMaintenanceWindow(now time.Time) {
@@ -868,10 +891,10 @@ func (d *Daemon) settleDiskMaintenanceWindow(now time.Time) {
 // or overdue, which is the loud signal a failing job must give. The failure
 // itself is in the log lines of the target.
 func (d *Daemon) recordDiskMaintenanceRun(now time.Time) {
-	d.recordPatrolRun(&d.diskMaintenanceRun, "disk_maintenance", now)
+	d.recordPatrolRun(&d.diskMaintenanceRun, diskMaintenancePatrol, now)
 }
 
-// diskMaintenanceSettledAt is when the patrol last settled a window; the zero
+// diskMaintenanceSettledAt is when the patrol last settled a due pass; the zero
 // time when it has none, which reads as due.
 func (d *Daemon) diskMaintenanceSettledAt() time.Time {
 	if at := d.diskMaintSettled.Load(); at != 0 {
@@ -889,7 +912,7 @@ func (d *Daemon) diskMaintenanceSettledAt() time.Time {
 // The pass reads two clocks and keeps them apart. now is the tick's instant,
 // when the due decision was taken: the policy and the alerts are read at it.
 // Every instant the pass stores — the trim's next due, a target's last run,
-// the window's settle — is a clock read taken when the run it reports was
+// the pass's settle — is a clock read taken when the run it reports was
 // reached, because a run that takes minutes must not shorten the wait before
 // the next one (gt-ummt9). The tick's now is never stored as a conclusion.
 func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDue) {
@@ -974,11 +997,11 @@ func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDu
 		}
 	}
 	if deferred {
-		d.logger.Printf("disk_maintenance: apply deferred; the window stays open for another try")
+		d.logger.Printf("disk_maintenance: apply deferred; the pass stays due for another try")
 		return
 	}
 	if due.daily {
-		// The Actions retention step runs once per window, after the targets
+		// The Actions retention step runs once per daily pass, after the targets
 		// have concluded. A deferred pass returns above and leaves it to the
 		// retry, so a held lock never repeats the listing (gt-573420).
 		d.runActionsRetention(s.now(), apply)
@@ -1001,8 +1024,8 @@ func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDu
 // concludeDiskMaintenance settles the targets due this tick without running
 // them, for a pass that refused whole: a failed read concludes a run as a plan
 // does, and retrying it on every tick would be a line and a build apiece.
-// concluded is the instant the pass reached its refusal, and the window's
-// settle and every record it writes name that one instant.
+// concluded is the instant the pass reached its refusal, and the pass's settle
+// and every record it writes name that one instant.
 func (d *Daemon) concludeDiskMaintenance(concluded time.Time, due diskMaintDue) {
 	if due.daily {
 		d.settleDiskMaintenanceWindow(concluded)
@@ -1026,7 +1049,7 @@ const (
 	diskMaintTargetPlanFailed
 	// diskMaintTargetFailed: the apply returned an error.
 	diskMaintTargetFailed
-	// diskMaintTargetDeferred: the apply deferred; the window stays open for a retry.
+	// diskMaintTargetDeferred: the apply deferred; the pass stays due for a retry.
 	diskMaintTargetDeferred
 )
 
