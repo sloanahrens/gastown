@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,6 +20,8 @@ import (
 
 // TestTownDeployerServeCommand: serve is registered under gt town deployer, takes no
 // arguments, marks four flags required, and hands the run their values (gt-p1ej8c).
+// It drives the wrapper with a fixed deployer user, so the user check that runs
+// before the request is satisfied without reading the host's identity.
 func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel — it drives the process-wide serve command and the serveSteps seam init registers once
 	found, _, err := townDeployerCmd.Find([]string{"serve"})
 	if err != nil || found != townDeployerServeCmd || found.Use != "serve" {
@@ -47,7 +51,8 @@ func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel �
 	if err := found.Flags().Parse([]string{"--once", "--as-user", "deployer", "--inbox", inbox, "--answers", answers, "--state", state}); err != nil {
 		t.Fatalf("parsing the flags: %v", err)
 	}
-	if err := found.RunE(found, nil); err != nil {
+	host := townDeployerServeHost{getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000")}
+	if err := runTownDeployerServeWithHost(found, host); err != nil {
 		t.Fatalf("gt town deployer serve = %v", err)
 	}
 	if steps.calls != 1 {
@@ -64,7 +69,7 @@ func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel �
 // TestTownDeployerServeCommandFlagErrors: a flag read that fails is an error naming that flag.
 func TestTownDeployerServeCommandFlagErrors(t *testing.T) {
 	t.Parallel()
-	names := []string{"once", "inbox", "answers", "state"}
+	names := []string{"once", "as-user", "inbox", "answers", "state"}
 	for i, missing := range names {
 		t.Run("reading --"+missing, func(t *testing.T) {
 			t.Parallel()
@@ -82,6 +87,75 @@ func TestTownDeployerServeCommandFlagErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestTownDeployerServeRefusesUser: serve refuses inside a pod and when the
+// running user is not --as-user, by the rule the deployer credential commands
+// follow (gt-5wyd9y), before it reads the inbox (gt-n0zcwa). The inbox named
+// here does not exist, so a run that reached it would fail naming the inbox.
+func TestTownDeployerServeRefusesUser(t *testing.T) { //testpolicy:allow parallel — the last subtest drives the process-wide serveSteps seam
+	tests := []struct {
+		name    string
+		asUser  string
+		getenv  func(string) string
+		current func() (*user.User, error)
+		wantErr string
+	}{
+		{name: "inside a pod", asUser: "deployer", getenv: func(string) string { return "10.20.30.40" }, current: deployerUser("deployer", "1000"), wantErr: "refuses inside a pod, where " + podEnv + " is set"},
+		{name: "another running user", asUser: "deployer", getenv: func(string) string { return "" }, current: deployerUser("alice", "1001"), wantErr: `runs as "alice", not --as-user "deployer"`},
+		{name: "no --as-user", asUser: "", getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000"), wantErr: "needs --as-user"},
+		{name: "the running user cannot be read", asUser: "deployer", getenv: func(string) string { return "" }, current: func() (*user.User, error) { return nil, errors.New("no user") }, wantErr: "reading the user"},
+	}
+	for _, tc := range tests {
+		t.Run("refuses "+tc.name+" and reads no inbox", func(t *testing.T) {
+			// The inbox does not exist, so a check that ran after the inbox was
+			// read would report the inbox instead of the user.
+			root := t.TempDir()
+			inbox := filepath.Join(root, "no-such-inbox")
+			answers := filepath.Join(root, "answers")
+			state := filepath.Join(root, "state")
+			cmd := serveCmdWithValues(t, "--once", "--as-user", tc.asUser, "--inbox", inbox, "--answers", answers, "--state", state)
+			host := townDeployerServeHost{getenv: tc.getenv, current: tc.current}
+
+			err := runTownDeployerServeWithHost(cmd, host)
+
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("gt town deployer serve = %v, want a refusal containing %q", err, tc.wantErr)
+			}
+		})
+	}
+
+	t.Run("runs as --as-user", func(t *testing.T) {
+		inbox, answers, state := newServeTestDirs(t)
+		writeServeRequest(t, inbox, serveOlderID)
+		steps := &serveFakeSteps{}
+		serveSteps = steps                     //testpolicy:allow no-global-swap — serveSteps is the production steps seam gt-1afrbd fills, and the run reads the steps only from it
+		t.Cleanup(func() { serveSteps = nil }) //testpolicy:allow no-global-swap — restores the seam set above
+		cmd := serveCmdWithValues(t, "--once", "--as-user", "deployer", "--inbox", inbox, "--answers", answers, "--state", state)
+		cmd.SetOut(new(bytes.Buffer))
+		host := townDeployerServeHost{getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000")}
+
+		if err := runTownDeployerServeWithHost(cmd, host); err != nil {
+			t.Fatalf("gt town deployer serve = %v", err)
+		}
+		if steps.calls != 1 {
+			t.Errorf("the steps planned %d times, want 1: the right user is not refused", steps.calls)
+		}
+	})
+}
+
+// serveCmdWithValues builds a command carrying serve's flags, parsed from args.
+func serveCmdWithValues(t *testing.T, args ...string) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("once", false, "")
+	for _, name := range []string{"as-user", "inbox", "answers", "state"} {
+		cmd.Flags().String(name, "", "")
+	}
+	if err := cmd.Flags().Parse(args); err != nil {
+		t.Fatalf("parsing the flags: %v", err)
+	}
+	return cmd
 }
 
 // serveReadAnswer decodes the answer published for id.

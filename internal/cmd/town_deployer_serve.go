@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
@@ -29,6 +30,10 @@ steps, write the answer into --answers and move the request into <state>/done.
 A request that is not valid is refused without a step: it is answered refused
 and moved into <state>/rejected, and the run exits non-zero.
 
+The command runs only as the deployer user named by --as-user, and never inside
+a pod: the inbox, answers and state are the host's directories, and the deployer
+user owns them.
+
 Examples:
   gt town deployer serve --once --as-user deployer --inbox ~deployer/.gt/deployer/inbox --answers ~deployer/.gt/deployer/answers --state ~deployer/.gt/deployer/state`,
 	Args: cobra.NoArgs,
@@ -48,17 +53,50 @@ func init() {
 }
 
 func runTownDeployerServe(cmd *cobra.Command, _ []string) error {
+	return runTownDeployerServeWithHost(cmd, townDeployerServeHost{
+		getenv:  os.Getenv,
+		current: user.Current,
+	})
+}
+
+// townDeployerServeHost is what the serve command reads about the host to check
+// the running user: the environment and the account. Production fills it from os
+// and os/user; a test fills it with a fixed user, so no test reads the
+// developer's own identity. The seams are struct fields, not package-level
+// variables, which the rig's test policy forbids steering a unit test with.
+type townDeployerServeHost struct {
+	getenv  func(string) string
+	current func() (*user.User, error)
+}
+
+// runTownDeployerServeWithHost reads the flags and refuses a pod and a running
+// user other than --as-user before the run touches the inbox, by the rule the
+// deployer credential commands follow (gt-5wyd9y, gt-n0zcwa).
+func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost) error {
 	once, err := cmd.Flags().GetBool("once")
 	if err != nil {
 		return fmt.Errorf("reading --once: %w", err)
 	}
-	values := make(map[string]string, 3)
-	for _, name := range []string{"inbox", "answers", "state"} {
+	values := make(map[string]string, 4)
+	for _, name := range []string{"as-user", "inbox", "answers", "state"} {
 		v, err := cmd.Flags().GetString(name)
 		if err != nil {
 			return fmt.Errorf("reading --%s: %w", name, err)
 		}
 		values[name] = v
+	}
+	if values["as-user"] == "" {
+		return errors.New("gt town deployer serve needs --as-user: the deployer's directories are held by the deployer user")
+	}
+	if host.getenv(podEnv) != "" {
+		return fmt.Errorf("gt town deployer serve refuses inside a pod, where %s is set: the deployer's inbox, answers and state are the host's directories", podEnv)
+	}
+	u, err := host.current()
+	if err != nil {
+		return fmt.Errorf("reading the user gt town deployer serve runs as: %w", err)
+	}
+	if u.Username != values["as-user"] {
+		return fmt.Errorf("gt town deployer serve runs as %q, not --as-user %q: the deployer's directories are held by the deployer user", u.Username, values["as-user"])
 	}
 	return runTownDeployerServeIn(cmd.Context(), townDeployerServeEnv{
 		once:    once,
