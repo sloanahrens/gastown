@@ -7,10 +7,13 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 // poolOccupancyFixture holds one seat of each state the pool counts, on agent
@@ -95,11 +98,45 @@ func agreementFixture() []poolSession {
 	}
 }
 
+// agreementSeams renders agreementFixture into the two reads specRecountSeatFor
+// uses: the live seats as a session listing, and the seats with no session (the
+// dead-hooked, the mid-landing and the claim) as the snapshot a tick's roster
+// keeps. A live seat's agent is the intent record the town read answers.
+func agreementSeams(t *testing.T, town string) (sessionLister, poolSeatSnapshot) {
+	t.Helper()
+	listed := map[string]map[string]string{}
+	var kept []poolSession
+	for _, s := range agreementFixture() {
+		if s.deadHooked || s.landing || s.claim {
+			kept = append(kept, s)
+			continue
+		}
+		polecat := strings.TrimPrefix(s.name, "gt-")
+		writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: polecat}, town, intent.Record{Agent: s.agent})
+		listed[s.name] = map[string]string{"GT_ROLE": "gastown/polecats/" + polecat}
+	}
+	return &fakeLister{sessions: listed}, poolSeatSnapshot{sessions: kept}
+}
+
+// agreementRecountSeats is agreementFixture as the sling's recount counts it:
+// every seat but the claim, which a sling appends from its ledger under the
+// seat-decision lock instead of reading through snapshotOccupied.
+func agreementRecountSeats() []poolSession {
+	var out []poolSession
+	for _, s := range agreementFixture() {
+		if !s.claim {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // TestPoolOccupancyAgreesAcrossTheThreeReaders reads one fixture through the
 // tick roster, the sling's recount and the pool check. The three give the same
 // per-agent and total count, and the recount and the pool check refuse on the
 // same total: a full seat (a at its cap of 4) while the town has room, and a
-// full town (5 held of max_total 5).
+// full town (5 held of max_total 5). The sling's recount is driven through the
+// closure a sling calls (specRecountSeatFor), not only specRecountOf beneath it.
 func TestPoolOccupancyAgreesAcrossTheThreeReaders(t *testing.T) {
 	t.Parallel()
 	sessions := agreementFixture()
@@ -125,6 +162,25 @@ func TestPoolOccupancyAgreesAcrossTheThreeReaders(t *testing.T) {
 	}
 	if _, reason, refused, _ := choosePoolAgent(openPool, "b", sessions, now); refused || !strings.HasPrefix(reason, "pool: seat 2/2 -> b") {
 		t.Errorf("pool check for b = refused %v, %q; want admitted at seat 2/2", refused, reason)
+	}
+
+	// The sling calls the closure specRecountSeatFor, which reads its sessions
+	// through snapshotOccupied instead of taking the fixture slice. Its own read
+	// holds the live, mid-landing and dead-hooked seats; a claim is not in it,
+	// because a sling appends its ledger's claims under the seat-decision lock,
+	// so the closure counts what specRecountOf counts over the same seats.
+	town := t.TempDir()
+	writeTestRigsConfig(t, town, "gastown")
+	listed, seats := agreementSeams(t, town)
+	var snap atomic.Pointer[poolSeatSnapshot]
+	snap.Store(&seats)
+	recount := specRecountSeatFor(town, openPool, func() sessionLister { return listed }, &snap, func() time.Time { return now })
+	got, err := recount("a")
+	if err != nil {
+		t.Fatalf("recount for a: %v", err)
+	}
+	if want := specRecountOf(openPool, "a", agreementRecountSeats()); got != want {
+		t.Errorf("closure recount for a = %+v, want specRecountOf over the fixture = %+v", got, want)
 	}
 
 	cases := []struct {
