@@ -64,6 +64,9 @@ type WorkstateInput struct {
 	// design, the landing worker needs it — so without this the classifier
 	// reads a submitted seat as a seat still holding work.
 	HookBeadSubmitted bool
+	// HookHandedBack reports that the caller knows the still-set hook bead was
+	// handed back, so the hook-still-set predicate does not fire (gt-4145ui).
+	HookHandedBack bool
 	// LandingRecorded reports that the seat's submitted work is recorded as
 	// landed (SubmissionLanded). Such a seat no longer counts toward capacity:
 	// its work is on the target and it waits only for its sandbox to end
@@ -336,8 +339,9 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 	}
 	// A submitted hook is set by design — the landing worker needs it — so it
 	// is never hook-still-set, even on the paths that reach this predicate with
-	// the flag set (a submitted seat whose push or MR failed, above).
-	if in.HookBead != "" && !in.PartialSpawnWithoutDurableHook && !in.HookBeadSubmitted {
+	// the flag set (a submitted seat whose push or MR failed, above); a hook
+	// the caller reports as handed back is the same case (gt-4145ui).
+	if in.HookBead != "" && !in.PartialSpawnWithoutDurableHook && !in.HookBeadSubmitted && !in.HookHandedBack {
 		block("hook-still-set", "has work on hook ("+in.HookBead+")", true)
 	}
 	if in.PushFailed {
@@ -672,6 +676,9 @@ type WorkstateFacts struct {
 	// HookBeadSubmitted comes from ClassifyHookBead on the same lookup that
 	// produced HookBeadTerminal — see WorkstateInput.HookBeadSubmitted.
 	HookBeadSubmitted bool
+	// HookHandedBack reports that the seat's hook bead was handed back; see
+	// WorkstateInput.HookHandedBack (gt-4145ui).
+	HookHandedBack bool
 	// LandingRecorded is SubmissionLanded for the seat, set by the caller that
 	// read the seat's intent record and landing log (gt-jhz3t0); see
 	// WorkstateInput.LandingRecorded.
@@ -781,6 +788,7 @@ func NewWorkstateInput(f WorkstateFacts) WorkstateInput {
 	input := WorkstateInput{
 		State:                          f.State,
 		HookBeadSubmitted:              f.HookBeadSubmitted,
+		HookHandedBack:                 f.HookHandedBack,
 		LandingRecorded:                f.LandingRecorded,
 		CleanupStatus:                  f.CleanupStatus,
 		PartialSpawnWithoutDurableHook: f.PartialSpawnWithoutDurableHook,
