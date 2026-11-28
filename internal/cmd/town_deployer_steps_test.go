@@ -155,9 +155,6 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 	t.Run("the steps of later beads refuse until they are wired", func(t *testing.T) {
 		t.Parallel()
 		s := &realSteps{}
-		if _, err := s.LiveVersions(context.Background(), clusterapproval.Plan{}); err == nil || !strings.Contains(err.Error(), "live versions") {
-			t.Errorf("LiveVersions = %v, want a refusal naming the live versions", err)
-		}
 		if _, err := s.ReadRecord(context.Background(), "0123456789ab"); err == nil || !strings.Contains(err.Error(), "approval record") {
 			t.Errorf("ReadRecord = %v, want a refusal naming the approval record", err)
 		}
@@ -318,6 +315,96 @@ func TestTownDeployerStepsLiveObject(t *testing.T) {
 					t.Errorf("the cluster was read %v, want %v", got, tt.wantGet)
 				}
 			})
+		}
+	})
+}
+
+// TestTownDeployerStepsLiveVersions: LiveVersions reads every key of the plan
+// with one get through the apply kubeconfig and returns the key to version map;
+// an empty kubeconfig and one that is not a path give an error and a nil map
+// with no call, the first key whose read fails ends the read with a nil map, and
+// a plan with no versions is an empty map (gt-awk1iw).
+func TestTownDeployerStepsLiveVersions(t *testing.T) {
+	t.Parallel()
+	const kubeconfig, daemon, web = "/d/apply.kubeconfig", "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web"
+	plan := clusterapproval.Plan{Versions: map[string]string{daemon: "7", web: "9"}}
+	answers := map[string]string{"deployment/gt-daemon": `{"metadata":{"resourceVersion":"7"}}`, "deployment/gt-web": `{"metadata":{"resourceVersion":"9"}}`}
+	steps := func(kubeconfig string, kube update.RunFunc) *realSteps {
+		return &realSteps{kubeconfigs: planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: kubeconfig}, kube: kube}
+	}
+
+	t.Run("every key is read with a get through the apply kubeconfig", func(t *testing.T) {
+		t.Parallel()
+		var calls int
+		s := steps(kubeconfig, func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+			calls++
+			want := []string{"--kubeconfig", kubeconfig, "get", args[3], "-n", "gt-system", "--ignore-not-found", "-o", "json"}
+			if name != "kubectl" || !slices.Equal(args, want) {
+				return "", 1, errors.New("an unexpected kubectl call")
+			}
+			return answers[args[3]], 0, nil
+		})
+
+		got, err := s.LiveVersions(context.Background(), plan)
+
+		if err != nil || !maps.Equal(got, plan.Versions) {
+			t.Fatalf("LiveVersions = %v, %v; want the plan's versions %v", got, err, plan.Versions)
+		}
+		if calls != len(plan.Versions) {
+			t.Errorf("the cluster was read %d times, want one get per object (%d)", calls, len(plan.Versions))
+		}
+	})
+
+	t.Run("an unreadable map is an error and a nil map", func(t *testing.T) {
+		t.Parallel()
+		for _, tt := range []struct {
+			name, kubeconfig, fail string
+			want                   []string
+			calls                  int
+		}{
+			{"no apply kubeconfig", "", "", []string{"no apply kubeconfig"}, 0},
+			{"a kubeconfig that is not a path", "-evil", "", []string{"not a path"}, 0},
+			{"the first key's read fails", kubeconfig, "deployment/gt-daemon", []string{daemon, kubeconfig}, 1},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				calls := 0
+				s := steps(tt.kubeconfig, func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+					calls++
+					if args[3] == tt.fail {
+						return "", 0, errors.New("the read failed")
+					}
+					return answers[args[3]], 0, nil
+				})
+
+				got, err := s.LiveVersions(context.Background(), plan)
+
+				if err == nil || got != nil {
+					t.Fatalf("LiveVersions = %v, %v; want an error and a nil map", got, err)
+				}
+				for _, want := range tt.want {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("LiveVersions = %v, want it to name %q", err, want)
+					}
+				}
+				if calls != tt.calls {
+					t.Errorf("the cluster was read %d times, want %d", calls, tt.calls)
+				}
+			})
+		}
+	})
+
+	t.Run("a plan with no versions is an empty map and no error", func(t *testing.T) {
+		t.Parallel()
+		s := steps(kubeconfig, func(context.Context, string, []string, string, ...string) (string, int, error) {
+			t.Error("the cluster was read for a plan naming no object")
+			return "", 0, nil
+		})
+
+		got, err := s.LiveVersions(context.Background(), clusterapproval.Plan{})
+
+		if err != nil || got == nil || len(got) != 0 {
+			t.Fatalf("LiveVersions = %v, %v; want an empty map and no error", got, err)
 		}
 	})
 }
