@@ -158,3 +158,35 @@ func TestListEscalationsAcrossRigsFailedStoreNamesIt(t *testing.T) {
 		t.Errorf("got the partial list %v, want none", got)
 	}
 }
+
+// TestListEscalationsAcrossRigsReadsASharedStoreOnce holds gt-euehux: two
+// routes that resolve to one store read it once. The merge by id hides a
+// double read from the listed beads, so this counts the per-store reads the
+// escalationStoreRead seam sees instead. The town names two prefixes for one
+// rig directory; without the seen guard in escalationStores the same rig store
+// is read twice and the merge still returns the same ids.
+func TestListEscalationsAcrossRigsReadsASharedStoreOnce(t *testing.T) {
+	townRoot, _ := townWithRoutes(t)
+	routes := `{"prefix":"hq-","path":"."}` + "\n" +
+		`{"prefix":"gt-","path":"gastown/mayor/rig"}` + "\n" +
+		`{"prefix":"gg-","path":"gastown/mayor/rig"}` + "\n"
+	if err := os.WriteFile(filepath.Join(townRoot, ".beads", "routes.jsonl"), []byte(routes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	counts := map[string]int{}
+	prev := escalationStoreRead
+	t.Cleanup(func() { escalationStoreRead = prev })
+	escalationStoreRead = func(_ *Beads, s escalationStore, _ string) ([]*Issue, error) {
+		counts[s.BeadsDir]++
+		return nil, nil
+	}
+
+	if _, err := ListEscalationsAcrossRigs(New(townRoot)); err != nil {
+		t.Fatalf("ListEscalationsAcrossRigs: %v", err)
+	}
+	rigStore := filepath.Join(townRoot, "gastown", "mayor", "rig", ".beads")
+	if got := counts[rigStore]; got != 1 {
+		t.Errorf("read the shared store %s %d times, want once: two routes resolve to it (per-store reads: %v)", rigStore, got, counts)
+	}
+}
