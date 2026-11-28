@@ -299,6 +299,9 @@ type attentionSources struct {
 	// gatewayUnreachable is the bd_gateway.unreachable collector; nil leaves
 	// that read a no-op, as a daemon with no gateway configured has it.
 	gatewayUnreachable *gatewayUnreachableCollector
+	// staleWrapper is the stale-wrapper collector the stale-wrapper read runs;
+	// nil leaves that read a no-op until the daemon builds one (gt-autq32).
+	staleWrapper *staleWrapperCollector
 	// landingState reads the rig's in-flight landing, the landing-stuck
 	// collector's subject.
 	landingState func(rig string) landingState
@@ -929,6 +932,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindBdGatewayRefusals, collect: s.collectGatewayRefusals},
 		// A town formula that differs from the binary's (gt-u661sv).
 		{kind: attention.KindFormulasStale, collect: s.collectFormulasStale},
+		// The build revision the Mac wrapper records, once the daemon builds
+		// that collector; nil raises nothing until then (gt-autq32).
+		{kind: attention.KindStaleWrapper, collect: s.collectStaleWrapper},
 		// The maintenance outcome the pre-roll step last kept (gt-b3dag7).
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
 	}, s.questionCollectors()...)
@@ -1050,6 +1056,17 @@ func (s *attentionSources) collectBDGatewayCap(ctx context.Context) ([]attention
 		return nil, nil
 	}
 	return s.gatewayCap.collect(ctx)
+}
+
+// collectStaleWrapper runs the stale-wrapper collector this source holds. A nil
+// collector raises nothing and reads no error, as a daemon that has not built
+// one yet. A failed read or judge is returned unchanged for the queue to treat
+// as a failed collector, so the previous item stands (gt-autq32).
+func (s *attentionSources) collectStaleWrapper(ctx context.Context) ([]attention.Item, error) {
+	if s.staleWrapper == nil {
+		return nil, nil
+	}
+	return s.staleWrapper.collect(ctx)
 }
 
 // gatewayStatsRead reads the bd gateway's counters through the workspace
