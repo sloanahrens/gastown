@@ -210,6 +210,57 @@ func TestLandRetriesOMReviewOnceThenRejects(t *testing.T) {
 	}
 }
 
+// TestLandNoVerdictReplyOnTheBead: each no-verdict om attempt's reply lands on
+// the work bead, so it outlives the pod's temp files (gt-w6jjxh).
+func TestLandNoVerdictReplyOnTheBead(t *testing.T) {
+	t.Parallel()
+	const first = ": raw reply: the diff was read, then the reply stops mid-file"
+	const retry = ": raw reply: the backend printed prose and no verdict line"
+	for _, tc := range []struct {
+		name     string
+		retryErr error
+		want     []string
+	}{
+		{"two no-verdict attempts are rejected as before", omReplyError(retry), []string{first, retry}},
+		{"a no-verdict attempt then an approve lands", nil, []string{first}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			f.review.fn = func(string) (Verdict, error) {
+				if len(f.review.calls) == 1 {
+					return Verdict{}, omReplyError(first)
+				}
+				return Verdict{Verdict: VerdictApprove, Score: 0.9}, tc.retryErr
+			}
+			l := f.lander()
+			l.ReviewErrorRejects = true
+			res, err := l.Land(context.Background(), f.work)
+			if tc.retryErr != nil {
+				f.assertRejected(t, err, RejectReview, LabelNeedsOverseer)
+			} else if err != nil || f.originMain() != res.LandedCommit {
+				t.Fatalf("Land: %v; origin/main = %s, want the landed commit %s", err, f.originMain(), res.LandedCommit)
+			}
+			got := slices.DeleteFunc(commentTexts(f.beadComments()),
+				func(s string) bool { return !strings.HasPrefix(s, "no-verdict om reply, attempt ") })
+			if len(got) != len(tc.want) {
+				t.Fatalf("%d no-verdict reply comment(s) on the bead, want %d: %q", len(got), len(tc.want), got)
+			}
+			for i, reply := range tc.want {
+				opens := fmt.Sprintf("no-verdict om reply, attempt %d ", i+1)
+				if !strings.HasPrefix(got[i], opens) || !strings.Contains(got[i], reply) {
+					t.Errorf("comment %d = %q, want %q and then %q", i, got[i], opens, reply)
+				}
+			}
+		})
+	}
+}
+
+// omReplyError is an execution error shaped like one OMReviewer builds (gt-jrprii).
+func omReplyError(reply string) error {
+	return &omExecutionError{msg: ErrOMExecution.Error() + ": exited 2" + reply, reply: reply}
+}
+
 // TestLandDoesNotRetryANonExecutionOMError: a timeout is not a malformed
 // generation, and a second run would only spend the om budget on it.
 func TestLandDoesNotRetryANonExecutionOMError(t *testing.T) {

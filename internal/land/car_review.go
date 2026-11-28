@@ -104,6 +104,9 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 			// is read from the landing's clock, so a test can fix it.
 			usageStart := l.now()
 			verdict, reviewErr = l.review(omCtx, in)
+			// Each no-verdict attempt's reply goes on the bead, the first here and
+			// the retry below, so it outlives the pod's temp files (gt-w6jjxh).
+			l.commentNoVerdictReply(w, 1, reviewErr)
 			// One flaky om run must not cost an escalation and a hand review
 			// (gt-q241r): an execution error on an ordinary tree is retried once,
 			// inside this same om stage. A timeout, an infra error and a verdict
@@ -114,6 +117,7 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 			if omRetried {
 				l.logf("%s: om review returned no verdict (%s); retrying once", w.BeadID, reviewErrorReason(reviewErr))
 				verdict, reviewErr = l.review(omCtx, in)
+				l.commentNoVerdictReply(w, 2, reviewErr)
 			}
 			if reviewErr == nil {
 				verdict = l.rescoreBorderline(omCtx, verdict, in)
