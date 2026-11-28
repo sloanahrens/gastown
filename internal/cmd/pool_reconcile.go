@@ -165,8 +165,12 @@ func poolReconcileNotesOf(r poolReconciled, seatOf func(sandbox string) (rig, po
 }
 
 // poolDispositionWord is a seat's disposition as `gt polecat list` names it: the
-// reuse status when the state carries one, else the verdict.
+// reuse status when the state carries one, else the verdict. A SUBMITTED seat is
+// the one word that differs, printing "landing": its work waits to land.
 func poolDispositionWord(d polecat.WorkstateDisposition) string {
+	if d.Verdict == polecat.WorkstateVerdictSubmitted {
+		return specdispatch.SeatStateLanding
+	}
 	if d.ReuseStatus != "" {
 		return d.ReuseStatus
 	}

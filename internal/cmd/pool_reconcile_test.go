@@ -139,6 +139,30 @@ func TestPoolReconcileNotesOfNamesEachSeatWithItsDisposition(t *testing.T) {
 	}
 }
 
+// TestPoolReconcileSubmittedWord: a SUBMITTED seat prints "landing" as the one
+// word that differs from `gt polecat list`; every other disposition is unchanged.
+func TestPoolReconcileSubmittedWord(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		d    polecat.WorkstateDisposition
+		want string
+	}{
+		{"submitted with a reuse status is landing", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSubmitted, ReuseStatus: "idle-submitted"}, "landing"},
+		{"needs-recovery with a reuse status prints that status", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, ReuseStatus: "idle-recovery-needed"}, "idle-recovery-needed"},
+		{"needs-recovery with no reuse status prints its verdict", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery}, polecat.WorkstateVerdictNeedsRecovery},
+		{"an empty disposition is unknown", polecat.WorkstateDisposition{}, poolDispositionUnknown},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := poolDispositionWord(tc.d); got != tc.want {
+				t.Errorf("poolDispositionWord(%+v) = %q, want %q", tc.d, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestPoolReconcileReadsNotesFailsClosedOnTheListing is the reads: a gateway
 // listing that cannot be read is the unavailable note, never an empty
 // comparison, and a read set with no census prints nothing at all.
