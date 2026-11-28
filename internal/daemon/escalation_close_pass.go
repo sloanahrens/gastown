@@ -1,6 +1,9 @@
 package daemon
 
-import "sync/atomic"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // runEscalationClosePass runs the standalone escalation-close pass when the
 // patrol_scan patrol is active and the patrol_scan flag is free. It returns
@@ -17,15 +20,30 @@ func runEscalationClosePass(flag *atomic.Bool, active func() bool, run func(), l
 	return true
 }
 
+// escalationCloseWanted reports whether the escalation-close pass may run now.
+// It yields to a due patrol_scan pass, which runs the same nudge at its end, so
+// the yield loses nothing; without it the close pass takes the shared flag and
+// the due pass skips a whole check (gt-832yyv).
+func (d *Daemon) escalationCloseWanted(now time.Time) bool {
+	if !d.isPatrolActive("patrol_scan") {
+		return false
+	}
+	if d.patrolScanDue(now).due {
+		d.logger.Printf("escalation_close: skipped, the patrol_scan pass is due")
+		return false
+	}
+	return true
+}
+
 // triggerEscalationClosePass runs one escalation-close pass on its own
 // goroutine, so a pass that resumes seats cannot hold the daemon's loop
-// (gt-tfbail). The call binds the live daemon's own flag, patrol check, run
+// (gt-tfbail). The call binds the live daemon's own flag, wanted gate, run
 // closure and logger, so no unit test drives it: a live daemon shows
 // "escalation_close:" lines in its log between patrol_scan ticks.
 func (d *Daemon) triggerEscalationClosePass() {
 	go func() {
 		runEscalationClosePass(&d.patrolScanRunning,
-			func() bool { return d.isPatrolActive("patrol_scan") },
+			func() bool { return d.escalationCloseWanted(time.Now()) },
 			d.escalationCloseRun(),
 			d.logger.Printf)
 	}()
