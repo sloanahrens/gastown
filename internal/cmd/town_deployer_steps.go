@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -172,12 +173,32 @@ func (s *realSteps) readApproval(uid, gid int, proposalID string) (clusterapprov
 	return record, nil
 }
 
-// LiveVersions and ReadRecord are bead gt-fxl8ab's; until they land each
-// refuses, so a request that needs one is answered failed, not acted on unchecked.
-func (s *realSteps) LiveVersions(context.Context, clusterapproval.Plan) (map[string]string, error) {
-	return nil, errors.New("gt town deployer steps: no live versions read is wired, so the plan cannot be verified")
+// LiveVersions reads the live resourceVersion of every object the plan names,
+// one namespaced get each through the deployer's apply kubeconfig, and returns
+// the key to version map. An empty apply kubeconfig, and one
+// checkClusterKubeconfig refuses, are errors with no call; the first key whose
+// read fails ends the read with a nil map; a plan with no versions is an empty map.
+func (s *realSteps) LiveVersions(ctx context.Context, plan clusterapproval.Plan) (map[string]string, error) {
+	kubeconfig := s.kubeconfigs.applyKubeconfig
+	if kubeconfig == "" {
+		return nil, errors.New("gt town deployer steps: no apply kubeconfig is wired, so no live version was read")
+	}
+	if err := checkClusterKubeconfig(kubeconfig); err != nil {
+		return nil, fmt.Errorf("gt town deployer steps: %w", err)
+	}
+	live := make(map[string]string, len(plan.Versions))
+	for _, key := range slices.Sorted(maps.Keys(plan.Versions)) {
+		version, err := readLiveVersion(ctx, s.kube, kubeconfig, key)
+		if err != nil {
+			return nil, err
+		}
+		live[key] = version
+	}
+	return live, nil
 }
 
+// ReadRecord is a later bead's; until it is wired it refuses, so a request that
+// needs it is answered failed, not acted on unchecked.
 func (s *realSteps) ReadRecord(context.Context, string) (clusterapproval.Record, error) {
 	return clusterapproval.Record{}, errors.New("gt town deployer steps: no approval record read is wired, so no plan is approved")
 }
@@ -208,7 +229,6 @@ func splitLiveVersionKey(key string) (kind, namespace, name string, err error) {
 // sends no get; a read that fails or exits non-zero (naming the key and the
 // kubeconfig), an object the cluster does not hold and an answer with no
 // resourceVersion are each an error naming the key, with an empty version.
-// Nothing calls it yet.
 func readLiveVersion(ctx context.Context, kube update.RunFunc, kubeconfig, key string) (string, error) {
 	kind, namespace, name, err := splitLiveVersionKey(key)
 	if err != nil {
