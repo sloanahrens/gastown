@@ -86,7 +86,9 @@ func (s *realSteps) WriteProposal(_ context.Context, _ string, proposal []byte, 
 }
 
 // Apply applies the plan named name under the approval record the plan's own
-// proposal id names, and returns the apply code's error unchanged.
+// proposal id names, and returns the apply code's error unchanged. It applies
+// only the plan verified: each file's bytes are checked against the record on
+// disk, and the full id those bytes make against verified.SHA256.
 func (s *realSteps) Apply(ctx context.Context, name string, verified clusterapproval.Plan, _ map[string]string) error {
 	dir, err := s.planDir(name)
 	if err != nil {
@@ -97,6 +99,22 @@ func (s *realSteps) Apply(ctx context.Context, name string, verified clusterappr
 	_, id, err := clusterapproval.NewProposal(verified)
 	if err != nil {
 		return fmt.Errorf("gt town deployer steps: the verified plan has no proposal id: %w", err)
+	}
+	record, _, err := loadApplyPlan(dir, s.kubeconfigs)
+	if err != nil {
+		return err
+	}
+	checked, err := checkApplyPlanFiles(dir, record)
+	if err != nil {
+		return err
+	}
+	var files []planFile
+	for _, file := range checked {
+		files = append(files, planFile{Name: file.file.Name, Data: file.data})
+	}
+	// record.ID is only what plan.json says; the id compared is the bytes' own.
+	if full, _ := planIDFor(record.Cluster, files); full != verified.SHA256 {
+		return fmt.Errorf("gt town deployer steps: the plan %q on disk is %s, but %s is verified, so nothing is applied", name, full, verified.SHA256)
 	}
 	return s.apply(ctx, s.kube, io.Discard, dir, filepath.Join(s.approvals, id+".json"), s.kubeconfigs)
 }
