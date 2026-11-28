@@ -21,6 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
+	"github.com/steveyegge/gastown/internal/manifestdata"
 	"github.com/steveyegge/gastown/internal/metrics"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/slot"
@@ -300,7 +301,8 @@ type attentionSources struct {
 	// that read a no-op, as a daemon with no gateway configured has it.
 	gatewayUnreachable *gatewayUnreachableCollector
 	// staleWrapper is the stale-wrapper collector the stale-wrapper read runs;
-	// nil leaves that read a no-op until the daemon builds one (gt-autq32).
+	// the pod's daemon builds it, and a host daemon leaves it nil because the
+	// wrapper revision file exists only under the pod's town root (gt-xz1bwr).
 	staleWrapper *staleWrapperCollector
 	// landingState reads the rig's in-flight landing, the landing-stuck
 	// collector's subject.
@@ -932,8 +934,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindBdGatewayRefusals, collect: s.collectGatewayRefusals},
 		// A town formula that differs from the binary's (gt-u661sv).
 		{kind: attention.KindFormulasStale, collect: s.collectFormulasStale},
-		// The build revision the Mac wrapper records, once the daemon builds
-		// that collector; nil raises nothing until then (gt-autq32).
+		// The build revision the Mac wrapper records; the pod's daemon builds
+		// the collector, and a host daemon's nil raises nothing (gt-autq32,
+		// gt-xz1bwr).
 		{kind: attention.KindStaleWrapper, collect: s.collectStaleWrapper},
 		// The maintenance outcome the pre-roll step last kept (gt-b3dag7).
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
@@ -1067,6 +1070,23 @@ func (s *attentionSources) collectStaleWrapper(ctx context.Context) ([]attention
 		return nil, nil
 	}
 	return s.staleWrapper.collect(ctx)
+}
+
+// staleWrapperSource builds the stale-wrapper collector from the pod's wrapper
+// revision file, the gastown bare repository that holds the town's wrapper
+// history, and this build's commit. A host daemon returns nil, since only the
+// pod carries the Mac wrapper's record and a nil collector raises nothing
+// (gt-xz1bwr).
+func (d *Daemon) staleWrapperSource() *staleWrapperCollector {
+	if !d.containerMode {
+		return nil
+	}
+	path := filepath.Join(d.config.TownRoot, manifestdata.WrapperRevisionFile)
+	return &staleWrapperCollector{
+		read:    func(context.Context) ([]byte, error) { return os.ReadFile(path) },
+		history: git.NewGit(constants.RigBareRepoPath(filepath.Join(d.config.TownRoot, "gastown"))),
+		own:     d.buildCommit(),
+	}
 }
 
 // gatewayStatsRead reads the bd gateway's counters through the workspace
@@ -1334,6 +1354,10 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		d.gatewayUnreachable.mu.Unlock()
 		s.gatewayUnreachable = &d.gatewayUnreachable
 	}
+	// Only the pod carries the Mac wrapper's revision, so only the pod's
+	// daemon builds this collector; a host daemon's nil raises nothing
+	// (gt-xz1bwr).
+	s.staleWrapper = d.staleWrapperSource()
 	// The extract read walks the town's .runtime/metrics, where the daily run
 	// writes one directory per day (internal/metrics/extract.go).
 	s.metricsExtract = func(now time.Time) (metricsExtractRead, error) {
