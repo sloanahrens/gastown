@@ -355,7 +355,14 @@ func trimPathsRun(args []string, stdout, stderr io.Writer, w trimPathsFS) int {
 // with a reason on stderr means nothing was written: the list is refused whole or written whole, so
 // the trim container never reads a list the writer did not vouch for. The clock is required for the
 // same reason: a plan at the pod's own time would judge ages by a time the Job's builder never saw.
+// A run whose claim was listed prints the plan line before its result or its refusal (gt-5oc0n1).
 func trimListWriteMain(args []string, stdout, stderr io.Writer) int {
+	return trimListWriteRun(args, stdout, stderr, filepath.Walk, time.Now)
+}
+
+// trimListWriteRun answers trimListWriteMain over walk and clock, so a test plants the listing and
+// pins each measured span.
+func trimListWriteRun(args []string, stdout, stderr io.Writer, walk fileWalk, clock func() time.Time) int {
 	flags := flag.NewFlagSet("trim-list-write", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	root := flags.String("root", cachevol.SeedCacheRoot, "the shared cache claim the trim plans and writes its list in")
@@ -380,7 +387,10 @@ func trimListWriteMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "trim-list-write: --now needs the clock the Job was built at, as an RFC 3339 time")
 		return 3
 	}
-	paths, err := TrimListPaths(*root, cap, sandboxes > 0, now, filepath.Walk)
+	paths, line, err := trimListPlan(*root, cap, sandboxes > 0, now, walk, clock)
+	if line != "" {
+		fmt.Fprintln(stdout, line)
+	}
 	var digest string
 	if err == nil {
 		digest, err = writeTrimListInto(*root, paths)

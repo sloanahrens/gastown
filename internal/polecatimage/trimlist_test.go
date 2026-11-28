@@ -919,3 +919,78 @@ func TestTrimListMainRefusesAClaimItCannotRead(t *testing.T) {
 		t.Errorf("stderr = %q, want the reason", stderr.String())
 	}
 }
+
+// trimListClock answers each Now with the next stamp, the last repeating, so four readings pin the
+// listing's two measured spans exactly.
+type trimListClock struct{ stamps []time.Time }
+
+func (c *trimListClock) Now() time.Time {
+	now := c.stamps[0]
+	if len(c.stamps) > 1 {
+		c.stamps = c.stamps[1:]
+	}
+	return now
+}
+
+// TestTrimPlanLine: the plan step prints what it listed and how long the walk and the header reads
+// took, before its result or its refusal; a claim it cannot list prints no line.
+func TestTrimPlanLine(t *testing.T) {
+	t.Parallel()
+	plantFile := func(when time.Time) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			plantCacheFile(t, filepath.Join(root, cachevol.SeedBuildCacheDir, "a"), 100, when)
+		}
+	}
+	plantAction := func(t *testing.T, root string) {
+		plantBuildAction(t, filepath.Join(root, filepath.FromSlash(trimListAction)), trimListActionID, trimListOutputID, testTime)
+	}
+	tests := []struct {
+		name     string
+		plant    func(t *testing.T, root string)
+		missing  bool
+		cap      string
+		wantLine string
+		wantCode int
+		wantErr  string
+	}{
+		{"a plan with removals", plantAction, false, "0", "plan files=1 total_bytes=175 planned_bytes=175 protected_bytes=0 young_bytes=0 over_bytes=0 headers=1 walk_ms=150 header_ms=1050", 0, ""},
+		{"under the cap", plantFile(testTime), false, "1000", "plan files=1 total_bytes=100 planned_bytes=0 protected_bytes=0 young_bytes=0 over_bytes=0 headers=0 walk_ms=150 header_ms=1050", 3, "nothing to trim"},
+		{"over the cap with nothing removable", plantFile(trimListNow()), false, "50", "plan files=1 total_bytes=100 planned_bytes=0 protected_bytes=100 young_bytes=100 over_bytes=50 headers=0 walk_ms=150 header_ms=1050", 3, "no removal the rules allow"},
+		{"a claim it cannot list", nil, true, "0", "", 3, "the claim at"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			if tc.missing {
+				root = filepath.Join(root, "no-claim")
+			}
+			if tc.plant != nil {
+				tc.plant(t, root)
+			}
+			clock := &trimListClock{stamps: []time.Time{testTime, testTime.Add(150 * time.Millisecond), testTime.Add(200 * time.Millisecond), testTime.Add(1250 * time.Millisecond)}}
+			var out, errOut bytes.Buffer
+			if code := trimListWriteRun(trimListWriteArgs(root, tc.cap, "0"), &out, &errOut, filepath.Walk, clock.Now); code != tc.wantCode {
+				t.Fatalf("trim-list-write = %d, want %d (stderr %q)", code, tc.wantCode, errOut.String())
+			}
+			lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+			if tc.wantLine == "" && strings.Contains(out.String(), "plan ") {
+				t.Errorf("printed %q for a claim it never listed, want no plan line", out.String())
+			}
+			if tc.wantLine != "" && lines[0] != tc.wantLine {
+				t.Errorf("the plan line is %q, want %q", lines[0], tc.wantLine)
+			}
+			if tc.wantErr != "" && !strings.Contains(errOut.String(), tc.wantErr) {
+				t.Errorf("stderr = %q, want it to name %q", errOut.String(), tc.wantErr)
+			}
+			if tc.wantCode == 0 && (len(lines) != 2 || !strings.HasPrefix(lines[1], "wrote 1 paths ")) {
+				t.Errorf("stdout = %q, want the plan line and then the result line", out.String())
+			}
+		})
+	}
+	// A listed claim judged at the zero time prints no line: the young-bytes figure refuses that clock.
+	_, line, err := trimListPlan(t.TempDir(), 50, false, time.Time{}, filepath.Walk, func() time.Time { return testTime })
+	if err == nil || line != "" || !strings.Contains(err.Error(), "the young build-cache figure needs") {
+		t.Errorf("a zero-clock plan returned line %q and err %v, want the young-bytes refusal and no line", line, err)
+	}
+}

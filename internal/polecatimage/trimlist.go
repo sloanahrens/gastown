@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/polecat/cachevol"
@@ -154,6 +155,13 @@ func writeTrimListInto(root string, paths []string) (digest string, err error) {
 	return WriteTrimList(paths, rootTrimListFiles{root: r, path: root})
 }
 
+// trimPlanSpans is what a listing measured: the build-cache headers it read and the two spans between
+// the clock's readings, the walk of both cache trees and the header reads.
+type trimPlanSpans struct {
+	Headers          int
+	Walk, HeaderRead time.Duration
+}
+
 // TrimListPaths is PlanTrim's removal list for the claim at root, the list a claim-carried trim's init
 // container writes into the claim before the Job's trim container reads it.
 //
@@ -163,25 +171,40 @@ func writeTrimListInto(root string, paths []string) (digest string, err error) {
 // claim that came under its cap, or lost the module cache to a running sandbox, after the caller built
 // the Job is refused here rather than trimmed with nothing to do.
 func TrimListPaths(root string, capBytes int64, sandboxesRunning bool, now time.Time, walk fileWalk) ([]string, error) {
-	listing, err := claimListing(root, walk)
+	paths, _, err := trimListPlan(root, capBytes, sandboxesRunning, now, walk, noClock)
+	return paths, err
+}
+
+// noClock is a caller that prints no plan line: it reads no clock, so every span it measures is zero.
+func noClock() time.Time { return time.Time{} }
+
+// trimListPlan is TrimListPaths and the plan line it prints, empty when the claim could not be listed
+// or planned. PlanTrim and YoungBuildBytes refuse the same clock, the zero time, so one check answers both.
+func trimListPlan(root string, capBytes int64, sandboxesRunning bool, now time.Time, walk fileWalk, clock func() time.Time) ([]string, string, error) {
+	listing, spans, err := claimListingAt(root, walk, clock)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	plan, err := cachevol.PlanTrim(listing, capBytes, sandboxesRunning, now)
-	if err != nil {
-		return nil, err
-	}
-	if len(plan.Removals) == 0 {
-		if plan.Overflow {
-			return nil, fmt.Errorf("the claim at %s is %d bytes over its %d-byte cap %s", root, plan.OverBytes, capBytes, cachevol.TrimNothingRemovableOverCap)
-		}
-		return nil, fmt.Errorf("the claim at %s is under its %d-byte cap: %s", root, capBytes, cachevol.TrimNothingRemovableUnderCap)
+	plan, planErr := cachevol.PlanTrim(listing, capBytes, sandboxesRunning, now)
+	young, youngErr := cachevol.YoungBuildBytes(listing, now)
+	if err = errors.Join(planErr, youngErr); err != nil {
+		return nil, "", err
 	}
 	paths := make([]string, 0, len(plan.Removals))
+	var planned int64
 	for _, r := range plan.Removals {
 		paths = append(paths, r.Path)
+		planned += r.Size
 	}
-	return paths, nil
+	line := fmt.Sprintf("plan files=%d total_bytes=%d planned_bytes=%d protected_bytes=%d young_bytes=%d over_bytes=%d headers=%d walk_ms=%d header_ms=%d",
+		len(listing), plan.Total, planned, plan.Protected, young, plan.OverBytes, spans.Headers, spans.Walk.Milliseconds(), spans.HeaderRead.Milliseconds())
+	if len(plan.Removals) == 0 {
+		if plan.Overflow {
+			return nil, line, fmt.Errorf("the claim at %s is %d bytes over its %d-byte cap %s", root, plan.OverBytes, capBytes, cachevol.TrimNothingRemovableOverCap)
+		}
+		return nil, line, fmt.Errorf("the claim at %s is under its %d-byte cap: %s", root, capBytes, cachevol.TrimNothingRemovableUnderCap)
+	}
+	return paths, line, nil
 }
 
 // The names trim-list prints for the two caches a listing entry can belong to. A reader maps them
@@ -240,19 +263,26 @@ const claimListingHeaderWorkers = 16
 // the one figure PlanTrim orders by, and the walk is the same one the cache trim takes. Each action
 // file carries the -d path its header names, so the plan removes a pair together (gt-udrvfw).
 func claimListing(root string, walk fileWalk) ([]cachevol.Entry, error) {
+	entries, _, err := claimListingAt(root, walk, noClock)
+	return entries, err
+}
+
+// claimListingAt answers claimListing, filling spans with the headers read and the two spans by clock.
+func claimListingAt(root string, walk fileWalk, clock func() time.Time) ([]cachevol.Entry, trimPlanSpans, error) {
 	// The claim root itself is checked first: a root that is gone or is a symlink would have the walk
 	// of both cache trees answer "no files", which plans a trim of nothing for a claim that is there.
 	info, err := os.Lstat(root)
 	if err != nil {
-		return nil, fmt.Errorf("the claim at %s: %w", root, err)
+		return nil, trimPlanSpans{}, fmt.Errorf("the claim at %s: %w", root, err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("the claim at %s is a symlink, not a directory", root)
+		return nil, trimPlanSpans{}, fmt.Errorf("the claim at %s is a symlink, not a directory", root)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("the claim at %s is not a directory", root)
+		return nil, trimPlanSpans{}, fmt.Errorf("the claim at %s is not a directory", root)
 	}
 
+	walkStart := clock()
 	var listing []cachevol.Entry
 	for _, c := range []struct {
 		dir   string
@@ -266,12 +296,12 @@ func claimListing(root string, walk fileWalk) ([]cachevol.Entry, error) {
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
-			return nil, fmt.Errorf("listing %s: %w", c.dir, err)
+			return nil, trimPlanSpans{}, fmt.Errorf("listing %s: %w", c.dir, err)
 		}
 		for _, f := range files {
 			rel, err := filepath.Rel(root, f.path)
 			if err != nil {
-				return nil, fmt.Errorf("the claim path %s: %w", f.path, err)
+				return nil, trimPlanSpans{}, fmt.Errorf("the claim path %s: %w", f.path, err)
 			}
 			listing = append(listing, cachevol.Entry{
 				Path:  filepath.ToSlash(rel),
@@ -282,10 +312,21 @@ func claimListing(root string, walk fileWalk) ([]cachevol.Entry, error) {
 			})
 		}
 	}
-	if err := readBuildOutputs(listing, func(entryPath string) (io.ReadCloser, error) {
-		return os.Open(filepath.Join(root, filepath.FromSlash(entryPath)))
-	}, claimListingHeaderWorkers); err != nil {
-		return nil, err
+	walkDone := clock()
+
+	// The pool opens only an action file's header, so a successful open is one header read.
+	var headers atomic.Int64
+	headerStart := clock()
+	err = readBuildOutputs(listing, func(entryPath string) (io.ReadCloser, error) {
+		f, err := os.Open(filepath.Join(root, filepath.FromSlash(entryPath)))
+		if err == nil {
+			headers.Add(1)
+		}
+		return f, err
+	}, claimListingHeaderWorkers)
+	headerDone := clock()
+	if err != nil {
+		return nil, trimPlanSpans{}, err
 	}
-	return listing, nil
+	return listing, trimPlanSpans{Headers: int(headers.Load()), Walk: walkDone.Sub(walkStart), HeaderRead: headerDone.Sub(headerStart)}, nil
 }
