@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -249,6 +250,49 @@ func (s AheadStore) Delete(bead string) error {
 	return nil
 }
 
+// Prune deletes the record of every bead in this rig's store that keep does not
+// name, and answers how many records it deleted. A missing store directory is
+// nothing to prune. A failed delete does not stop the others: the errors are
+// joined. Anything in the directory that is not a record the store wrote is left
+// alone: another name, a directory, a symlink.
+func (s AheadStore) Prune(keep map[string]bool) (removed int, err error) {
+	dir, err := s.storeDir()
+	if err != nil {
+		return 0, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("reading review-ahead store directory: %w", err)
+	}
+	var errs []error
+	for _, entry := range entries {
+		bead, ok := aheadRecordBead(entry)
+		if !ok || keep[bead] {
+			continue
+		}
+		if delErr := s.Delete(bead); delErr != nil {
+			errs = append(errs, delErr)
+			continue
+		}
+		removed++
+	}
+	return removed, errors.Join(errs...)
+}
+
+// aheadRecordBead answers the bead whose record entry names, when entry is a
+// regular file named <bead>.json. ok is false for anything else the directory
+// holds: another name, a directory, a symlink.
+func aheadRecordBead(entry os.DirEntry) (string, bool) {
+	stem, isJSON := strings.CutSuffix(entry.Name(), ".json")
+	if !isJSON || !validComponent(stem) || !entry.Type().IsRegular() {
+		return "", false
+	}
+	return stem, true
+}
+
 // rejecting reports whether rec's review refuses the head it judged: a
 // conflict, a request_changes, or an approval its findings block.
 func (rec AheadRecord) rejecting() bool {
@@ -315,14 +359,23 @@ func (rec AheadRecord) refuseToStore() error {
 // path is the bead's record file. The rig and the bead each stand for one path
 // component, so an id that climbs out of the store is refused, not written elsewhere.
 func (s AheadStore) path(bead string) (string, error) {
+	dir, err := s.storeDir()
+	if err != nil {
+		return "", err
+	}
+	if !validComponent(bead) {
+		return "", fmt.Errorf("review-ahead store: invalid bead %q", bead)
+	}
+	return filepath.Join(dir, bead+".json"), nil
+}
+
+// storeDir is the directory holding this rig's records.
+func (s AheadStore) storeDir() (string, error) {
 	if s.TownRoot == "" {
 		return "", errors.New("review-ahead store: no town root configured")
 	}
 	if !validComponent(s.Rig) {
 		return "", fmt.Errorf("review-ahead store: invalid rig %q", s.Rig)
 	}
-	if !validComponent(bead) {
-		return "", fmt.Errorf("review-ahead store: invalid bead %q", bead)
-	}
-	return filepath.Join(constants.TownRuntimePath(s.TownRoot), "landings", "review-ahead", s.Rig, bead+".json"), nil
+	return filepath.Join(constants.TownRuntimePath(s.TownRoot), "landings", "review-ahead", s.Rig), nil
 }
