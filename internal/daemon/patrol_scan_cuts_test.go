@@ -2,11 +2,46 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"log"
+	"slices"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/patrolscan"
 )
+
+// TestPatrolScanCutsEachRig: a nil context checks every rig in order, no rigs
+// check nothing, and a cancel during the first check ends the walk after it
+// (gt-41squ4).
+func TestPatrolScanCutsEachRig(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nil context", func(t *testing.T) {
+		var got []string
+		(&Daemon{}).eachCutRig([]string{"alpha", "beta", "gamma"}, func(rig string) { got = append(got, rig) })
+		if want := []string{"alpha", "beta", "gamma"}; !slices.Equal(got, want) {
+			t.Fatalf("checked %v, want %v", got, want)
+		}
+	})
+	t.Run("no rigs", func(t *testing.T) {
+		calls := 0
+		(&Daemon{}).eachCutRig(nil, func(string) { calls++ })
+		if calls != 0 {
+			t.Fatalf("made %d checks, want none", calls)
+		}
+	})
+	t.Run("cancel during first check", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		var got []string
+		(&Daemon{ctx: ctx}).eachCutRig([]string{"alpha", "beta", "gamma"}, func(rig string) {
+			got = append(got, rig)
+			cancel()
+		})
+		if want := []string{"alpha"}; !slices.Equal(got, want) {
+			t.Fatalf("checked %v, want %v", got, want)
+		}
+	})
+}
 
 // TestPatrolScanCutsLog: a quiet report logs nothing, and a finding and an
 // error log their two lines without the summary. (gt-ntva1l)
