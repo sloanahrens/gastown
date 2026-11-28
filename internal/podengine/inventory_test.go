@@ -1063,6 +1063,22 @@ func checkDispositions(root string, rows []engineRow) []string {
 		default:
 			problems = append(problems, fmt.Sprintf("%s: %q is not one of kube-api, mac-job, container-off, gated, degrades, needs-engine", where, fields[0]))
 		}
+		if fields[0] != "kube-api" && fields[0] != "mac-job" {
+			problems = append(problems, evidenceLineProblems(where, r.Evidence)...)
+		}
+	}
+	return problems
+}
+
+// evidenceLineProblems refuses a line number in the evidence of a row nothing
+// checks against the tree: a number no test reads goes stale and then misleads
+// the person who follows it, so the evidence names the file and the function
+// instead. The kube-api and mac-job rows are exempt, because citationProblems
+// reads the lines their evidence cites.
+func evidenceLineProblems(where, evidence string) []string {
+	var problems []string
+	for _, cite := range citeRE.FindAllString(evidence, -1) {
+		problems = append(problems, fmt.Sprintf("%s: the evidence cites %s, but nothing checks that line; cite the function, not a line", where, cite))
 	}
 	return problems
 }
@@ -1998,18 +2014,18 @@ func TestDispositionRules(t *testing.T) {
 		evidence    string
 		want        string
 	}{
-		{name: "blank", disposition: "", evidence: "`internal/x/x.go:3`", want: "blank"},
-		{name: "deferred", disposition: "deferred", evidence: "`internal/x/x.go:3`", want: `"deferred"`},
-		{name: "unknown", disposition: "unknown", evidence: "`internal/x/x.go:3`", want: `"unknown"`},
-		{name: "needs-engine without a bead", disposition: "needs-engine", evidence: "`internal/x/x.go:3`", want: "bead id"},
-		{name: "needs-engine with a word", disposition: "needs-engine later", evidence: "`internal/x/x.go:3`", want: "not a bead id"},
-		{name: "container-off with an unknown step", disposition: "container-off mystery-step", evidence: "`internal/x/x.go:3`", want: "audit"},
-		{name: "gated without a citation", disposition: "gated when the flag is set", evidence: "`internal/x/x.go:3`", want: "file:line citation"},
-		{name: "gated without a condition", disposition: "gated internal/x/x.go:3", evidence: "`internal/x/x.go:3`", want: "condition in words"},
-		{name: "gated citing a line past the end", disposition: "gated internal/x/x.go:99 when X", evidence: "`internal/x/x.go:3`", want: "the file has"},
-		{name: "gated on a line that does not hold its condition", disposition: `gated internal/x/x.go:4 when prog == "git"`, evidence: "`internal/x/x.go:3`", want: "does not hold the gate's condition"},
-		{name: "gated without the word when", disposition: `gated internal/x/x.go:4 prog == "docker"`, evidence: "`internal/x/x.go:3`", want: `wants "when"`},
-		{name: "degrades without an effect", disposition: "degrades internal/x/x.go:3", evidence: "`internal/x/x.go:3`", want: "effect in words"},
+		{name: "blank", disposition: "", evidence: "`internal/x/x.go`", want: "blank"},
+		{name: "deferred", disposition: "deferred", evidence: "`internal/x/x.go`", want: `"deferred"`},
+		{name: "unknown", disposition: "unknown", evidence: "`internal/x/x.go`", want: `"unknown"`},
+		{name: "needs-engine without a bead", disposition: "needs-engine", evidence: "`internal/x/x.go`", want: "bead id"},
+		{name: "needs-engine with a word", disposition: "needs-engine later", evidence: "`internal/x/x.go`", want: "not a bead id"},
+		{name: "container-off with an unknown step", disposition: "container-off mystery-step", evidence: "`internal/x/x.go`", want: "audit"},
+		{name: "gated without a citation", disposition: "gated when the flag is set", evidence: "`internal/x/x.go`", want: "file:line citation"},
+		{name: "gated without a condition", disposition: "gated internal/x/x.go:3", evidence: "`internal/x/x.go`", want: "condition in words"},
+		{name: "gated citing a line past the end", disposition: "gated internal/x/x.go:99 when X", evidence: "`internal/x/x.go`", want: "the file has"},
+		{name: "gated on a line that does not hold its condition", disposition: `gated internal/x/x.go:4 when prog == "git"`, evidence: "`internal/x/x.go`", want: "does not hold the gate's condition"},
+		{name: "gated without the word when", disposition: `gated internal/x/x.go:4 prog == "docker"`, evidence: "`internal/x/x.go`", want: `wants "when"`},
+		{name: "degrades without an effect", disposition: "degrades internal/x/x.go:3", evidence: "`internal/x/x.go`", want: "effect in words"},
 		{name: "mac-job without an entry point", disposition: "mac-job", evidence: "no citation here", want: "cites no file:line"},
 		{name: "mac-job with an argument", disposition: "mac-job later", evidence: "`internal/x/x.go:3`", want: "takes no argument"},
 		{name: "mac-job for a function the daemon calls", disposition: "mac-job", evidence: "`internal/x/x.go:3`", want: "internal/daemon calls Run"},
@@ -2056,6 +2072,55 @@ func TestDispositionRules(t *testing.T) {
 			t.Fatalf("a daemon-package row was accepted as mac-job: %v", problems)
 		}
 	})
+}
+
+// TestEvidenceHasNoLineNumberWhereNothingChecksIt refuses a file:line in the
+// Evidence cell of a row nothing checks against the tree, and accepts it where
+// citationProblems reads the line: the kube-api and mac-job rows (gt-a1fks9).
+func TestEvidenceHasNoLineNumberWhereNothingChecksIt(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		disposition string
+		evidence    string
+		want        string
+	}{
+		{name: "gated", disposition: "gated internal/x/x.go:4 when docker", evidence: "`internal/x/x.go:3`", want: "not a line"},
+		{name: "degrades", disposition: "degrades internal/x/x.go:4 the call is logged", evidence: "`internal/x/x.go:3`", want: "not a line"},
+		{name: "container-off", disposition: "container-off tier_sweep", evidence: "`internal/x/x.go:3`", want: "not a line"},
+		{name: "needs-engine", disposition: "needs-engine gt-wgr6ck", evidence: "`internal/x/x.go:3`", want: "not a line"},
+		{name: "kube-api", disposition: "kube-api", evidence: "`internal/x/x.go:3`"},
+		{name: "mac-job", disposition: "mac-job", evidence: "`internal/x/x.go:3`"},
+		{name: "a path alone", disposition: "gated internal/x/x.go:4 when docker", evidence: "`internal/x/x.go`"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := fixtureTree(t, map[string]string{
+				"internal/x/x.go": "package x\n\nfunc Run() {\n\texec.Command(\"docker\", \"ps\")\n}\n",
+				engineDoc:         renderEngineDoc(engineRow{File: "internal/x/x.go", Symbol: "Run", Line: 4, Source: `exec.Command("docker", "ps")`, Asks: "ps", Disposition: tc.disposition, Evidence: tc.evidence}),
+			})
+			doc, err := parseEngineDoc(filepath.Join(root, engineDoc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			problems := checkDispositions(root, doc.Rows)
+			if tc.want == "" {
+				if len(problems) != 0 {
+					t.Fatalf("checkDispositions refused a row it accepts: %v", problems)
+				}
+				return
+			}
+			if len(problems) != 1 {
+				t.Fatalf("checkDispositions gave %d problems, want 1: %v", len(problems), problems)
+			}
+			if !strings.HasPrefix(problems[0], "row 7 (") {
+				t.Fatalf("the failure does not name the row: %q", problems[0])
+			}
+			if !strings.Contains(problems[0], tc.want) {
+				t.Fatalf("the failure does not say why: %q, want %q", problems[0], tc.want)
+			}
+		})
+	}
 }
 
 // TestTierSweepGateIsTheRegistrySetting checks the document's tier sweep rows
