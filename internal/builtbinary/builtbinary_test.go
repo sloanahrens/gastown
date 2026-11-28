@@ -2,11 +2,13 @@ package builtbinary
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/testutil/unittier"
 )
 
 var elf, machO = []byte{0x7f, 'E', 'L', 'F', 2, 1, 1, 0}, []byte{0xcf, 0xfa, 0xed, 0xfe, 0x07, 0, 0, 1}
@@ -92,3 +94,4 @@ func TestFindFailsWithoutList(t *testing.T) {
 		})
 	}
 }
+func TestMain(m *testing.M) { os.Exit(unittier.Main(m)) }

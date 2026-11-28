@@ -25,8 +25,7 @@ func Find(r Reader, base, head string) ([]string, error) {
 	}
 	var found []string
 	for _, f := range files {
-		segs := strings.Split(f.Path, "/")
-		if slices.Contains(segs[:len(segs)-1], "testdata") {
+		if strings.Contains("/"+f.Path, "/testdata/") {
 			continue
 		}
 		data, err := r.BlobBytes(f.Blob)
@@ -43,14 +42,12 @@ func Find(r Reader, base, head string) ([]string, error) {
 
 // executablePrefixes are the first bytes of an ELF and the five Mach-O magics.
 var executablePrefixes = [][]byte{
-	{0x7f, 'E', 'L', 'F'},
-	{0xfe, 0xed, 0xfa, 0xce}, {0xfe, 0xed, 0xfa, 0xcf},
+	{0x7f, 'E', 'L', 'F'}, {0xfe, 0xed, 0xfa, 0xce}, {0xfe, 0xed, 0xfa, 0xcf},
 	{0xce, 0xfa, 0xed, 0xfe}, {0xcf, 0xfa, 0xed, 0xfe}, {0xca, 0xfe, 0xba, 0xbe},
 }
 
 // isExecutable reports an ELF or Mach-O prefix or a PE image: "MZ" and a zero byte in its first 512 bytes.
 func isExecutable(data []byte) bool {
-	has := func(p []byte) bool { return bytes.HasPrefix(data, p) }
-	return slices.ContainsFunc(executablePrefixes, has) ||
+	return slices.ContainsFunc(executablePrefixes, func(p []byte) bool { return bytes.HasPrefix(data, p) }) ||
 		bytes.HasPrefix(data, []byte("MZ")) && bytes.IndexByte(data[:min(len(data), 512)], 0) >= 0
 }
