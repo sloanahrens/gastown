@@ -64,6 +64,9 @@ func TestReadRigs(t *testing.T) {
 				if err == nil {
 					t.Fatalf("ReadRigs = %v, %v, <nil>, want an error", unparked, parked)
 				}
+				if unparked != nil || parked != nil {
+					t.Fatalf("ReadRigs = %v, %v on error, want two nil lists", unparked, parked)
+				}
 				if tc.notInErr != "" && strings.Contains(err.Error(), tc.notInErr) {
 					t.Fatalf("error carries the file's contents %q: %v", tc.notInErr, err)
 				}
