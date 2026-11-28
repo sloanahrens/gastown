@@ -310,6 +310,27 @@ var ErrOMTimeout = errors.New("om review timed out")
 // the error also carries the head of om's saved raw reply (gt-v8ontb).
 var ErrOMExecution = errors.New("om review execution error")
 
+// omExecutionError is ErrOMExecution's error for one run: the message it always
+// carried, and the raw reply that run saved (gt-jrprii).
+type omExecutionError struct {
+	msg   string
+	reply string
+}
+
+func (e *omExecutionError) Error() string { return e.msg }
+
+func (e *omExecutionError) Unwrap() error { return ErrOMExecution }
+
+// OMRawReply is the raw reply text the execution error appended for err's run,
+// found through any wrapping; "" for another error, a nil error, or no saved reply (gt-jrprii).
+func OMRawReply(err error) string {
+	var e *omExecutionError
+	if errors.As(err, &e) {
+		return e.reply
+	}
+	return ""
+}
+
 const rawReplyHeadMax = 2048
 
 // omRawDir is where om saves an unparseable reply; OMReviewer.RawDir overrides
@@ -641,8 +662,12 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 		return Verdict{}, fmt.Errorf("om review did not run: %w", runErr)
 	}
 	if code != 0 && code != 1 {
-		return Verdict{}, fmt.Errorf("%w: exited %d: %s%s", ErrOMExecution, code,
-			strings.TrimSpace(lastLines(buf.String(), 10)), rawReplyText(rawDir, start))
+		reply := rawReplyText(rawDir, start)
+		return Verdict{}, &omExecutionError{
+			msg: fmt.Sprintf("%s: exited %d: %s%s", ErrOMExecution, code,
+				strings.TrimSpace(lastLines(buf.String(), 10)), reply),
+			reply: reply,
+		}
 	}
 	data, err := os.ReadFile(outPath) //nolint:gosec // G304: path is the temp file created above
 	if err != nil || len(bytes.TrimSpace(data)) == 0 {
