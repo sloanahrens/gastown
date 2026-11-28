@@ -732,3 +732,31 @@ func TestPlanTrimProtectedIsZeroWithoutAFloorStop(t *testing.T) {
 		t.Errorf("Protected = %d under the cap and %d past the floor, want 0", under.Protected, past.Protected)
 	}
 }
+
+// TestCacheTrimNothingRemovable pins the reader the daemon uses to tell a trim Job's verdict that
+// nothing may be removed from a trim that failed: the plan step's name followed by one of its two
+// reasons is the verdict, while the same words without the name, and the plan step's other errors,
+// are not.
+func TestCacheTrimNothingRemovable(t *testing.T) {
+	t.Parallel()
+	const plan = "trim-list-write: the claim at /cache "
+	tests := []struct {
+		name string
+		msg  string
+		want bool
+	}{
+		{"over the cap", "the trim Job gt-cache-trim failed: " + plan + "is 19091966761 bytes over its 10737418240-byte cap and no removal the rules allow closes it", true},
+		{"under the cap", "the trim Job gt-cache-trim failed: " + plan + "is under its 10737418240-byte cap: nothing to trim; PARKED", true},
+		{"the over-cap reason without the plan step's name", "the claim at /cache is 19091966761 bytes over its 10737418240-byte cap and no removal the rules allow closes it", false},
+		{"the under-cap reason without the plan step's name", "the claim at /cache is under its 10737418240-byte cap: nothing to trim", false},
+		{"another plan-step error", "the trim Job gt-cache-trim failed: " + plan + "is not a directory", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := TrimNothingRemovable(tc.msg); got != tc.want {
+				t.Errorf("TrimNothingRemovable(%q) = %v, want %v", tc.msg, got, tc.want)
+			}
+		})
+	}
+}

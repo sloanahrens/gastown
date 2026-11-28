@@ -248,6 +248,31 @@ func BuildCacheInUse(rel string, mtime, now time.Time) bool {
 	return ok && claimRelative(rel) && strings.HasPrefix(rel, dir+"/") && withinAgeFloor(mtime, now)
 }
 
+// The two reasons the plan step gives when the rules allow no removal: over the cap with nothing
+// the rules allow closing it, or already under the cap. TrimListPaths builds its refusals from
+// these and TrimNothingRemovable reads them back from the Job's message, so the two cannot drift.
+const (
+	// TrimNothingRemovableOverCap ends the plan's refusal of a claim it cannot bring under its cap.
+	TrimNothingRemovableOverCap = "and no removal the rules allow closes it"
+	// TrimNothingRemovableUnderCap ends the plan's refusal of a claim already under its cap.
+	TrimNothingRemovableUnderCap = "nothing to trim"
+)
+
+// trimListWritePrefix is how the plan step names itself on stderr before its reason.
+const trimListWritePrefix = "trim-list-write: "
+
+// TrimNothingRemovable reports whether a failed trim Job's message is the plan step's verdict that
+// the rules allow no removal, rather than a trim that failed: the message holds the plan step's
+// name followed by one of the two reasons it gives for that verdict. Any other failure is not this.
+func TrimNothingRemovable(msg string) bool {
+	i := strings.Index(msg, trimListWritePrefix)
+	if i < 0 {
+		return false
+	}
+	reason := msg[i+len(trimListWritePrefix):]
+	return strings.Contains(reason, TrimNothingRemovableOverCap) || strings.Contains(reason, TrimNothingRemovableUnderCap)
+}
+
 // sortedLRU is the entries of one cache, least recently used first, ties broken by path.
 func sortedLRU(listing []Entry, c Cache) []Entry {
 	var out []Entry
