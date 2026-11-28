@@ -40,12 +40,18 @@ func (e Entry) Age() string {
 }
 
 // RigDigest is one rig's stale beads, oldest first, and their count by priority.
+// Beads holds at most maxListed of them; Count and ByPriority cover every stale
+// bead of the rig.
 type RigDigest struct {
 	Rig        string
 	Count      int
 	ByPriority map[int]int
 	Beads      []Entry
 }
+
+// maxListed is the most beads one rig lists. The count by priority is not
+// capped: a rig with 25 stale beads lists 20 and counts 25.
+const maxListed = 20
 
 // Digest is the digest of every rig given, in the order given.
 type Digest struct {
@@ -54,8 +60,9 @@ type Digest struct {
 
 // Build keeps, per rig, the open work beads (task, bug or feature; not a crew
 // seat's bead) last updated more than days ago, and counts them by priority.
-// now is a parameter: Build reads no clock. A bead with no update time is
-// listed as the oldest, never skipped.
+// Each rig lists at most maxListed of them, the oldest first; the count and the
+// count by priority cover every stale bead. now is a parameter: Build reads no
+// clock. A bead with no update time is listed as the oldest, never skipped.
 func Build(rigs []RigBeads, now time.Time, days int) Digest {
 	d := Digest{Rigs: make([]RigDigest, 0, len(rigs))}
 	for _, r := range rigs {
@@ -88,6 +95,9 @@ func Build(rigs []RigBeads, now time.Time, days int) Digest {
 			}
 			return strings.Compare(a.ID, b.ID)
 		})
+		if len(rd.Beads) > maxListed {
+			rd.Beads = rd.Beads[:maxListed]
+		}
 		d.Rigs = append(d.Rigs, rd)
 	}
 	return d
