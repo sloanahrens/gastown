@@ -89,11 +89,14 @@ func takeDeadClaim(townRoot, session, gateway string) (*sandboxClaim, bool, erro
 		return nil, false, fmt.Errorf("bad session name %q", session)
 	}
 	path := sandboxClaimPath(townRoot, session)
-	if _, err := os.Stat(path); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, false, nil
-		}
-		return nil, false, fmt.Errorf("reading the sandbox claim %s: %w", path, err)
+	// A missing claim file is the answer "nothing to take"; any other stat
+	// failure is returned (gt-cqa7p9).
+	_, statErr := os.Stat(path)
+	if errors.Is(statErr, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if statErr != nil {
+		return nil, false, fmt.Errorf("reading the sandbox claim %s: %w", path, statErr)
 	}
 	lockPath := sandboxClaimLockPath(townRoot, session)
 	lock := flock.New(lockPath)
