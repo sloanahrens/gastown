@@ -765,6 +765,65 @@ func TestNodeDiskFailedReadLogsItsElapsedTime(t *testing.T) {
 	}
 }
 
+// A failed node disk read's line names the bound that ended it: the tick
+// deadline when the caller's context is done, else the read's, else neither
+// (gt-6sjv94). The tick is checked first because the run derives from it.
+func TestNodeDiskFailedReadLogsItsBound(t *testing.T) {
+	t.Parallel()
+	const node = "colima-gt-control"
+	now := time.Date(2026, 11, 10, 15, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name  string
+		end   string // the context the fake kubectl ends: "tick", "read", or ""
+		bound string // the bound the failure line must name
+	}{
+		{name: "the tick deadline ended the read", end: "tick", bound: "tick deadline"},
+		{name: "the read deadline ended the read", end: "read", bound: "read deadline"},
+		{name: "no deadline ended the read", end: "", bound: "neither"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tick, cancelTick := context.WithCancel(context.Background())
+			defer cancelTick()
+			var runCancels []context.CancelFunc
+			cli := newFakeCLIFor(func(c cliCall) cliReply {
+				if cacheTrimVerb(c.args) == "get nodes -o name" {
+					return cliReply{stdout: "node/" + node + "\n"}
+				}
+				switch tt.end {
+				case "tick":
+					cancelTick()
+				case "read":
+					runCancels[len(runCancels)-1]()
+				}
+				return cliReply{code: 1}
+			})
+			var logs bytes.Buffer
+			d := nodeDiskDaemon(t, cli, nodeDiskPatrol(ciCacheTestContext))
+			d.logger = log.New(&logs, "", 0)
+			d.clock = clockwork.NewFakeClockAt(now)
+			d.hostNodeReadContextFn = func(p context.Context) (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancel(p)
+				runCancels = append(runCancels, cancel)
+				return ctx, cancel
+			}
+
+			reads, err := d.controlNodeDisk(tick)
+			if err != nil {
+				t.Fatalf("controlNodeDisk: %v", err)
+			}
+			if len(reads) != 1 || reads[0].Err == nil {
+				t.Fatalf("reads = %+v, want the node's own failed read", reads)
+			}
+			line := strings.TrimSpace(logs.String())
+			if want := "bound: " + tt.bound; !strings.Contains(line, want) {
+				t.Errorf("log line = %q, want it to name %q", line, want)
+			}
+		})
+	}
+}
+
 // The control node's read comes through the daemon's own probe and its item
 // reaches the state file, so the collector is wired into the tick.
 func TestAttentionHostNodeDiskIsRegistered(t *testing.T) {
