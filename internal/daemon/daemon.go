@@ -2656,6 +2656,10 @@ func (d *Daemon) Run() (err error) {
 		d.logger.Printf("Scheduled maintenance ticker started (check interval %v, window %s)", interval, window)
 	}
 
+	// reconcilerChan is the reconciler patrol's tick channel. It stays nil when
+	// no ticker feeds it, and a case on a nil channel never fires (gt-ymvyot).
+	var reconcilerChan <-chan time.Time
+
 	// Start the disk_maintenance ticker if configured. It plans the town's
 	// registry in its own quiet window, once a day, and any target with a
 	// cadence of its own on that cadence; it prunes nothing unless the mode is
@@ -2997,6 +3001,13 @@ func (d *Daemon) Run() (err error) {
 			// and dispatches a dolt_gc('--full') cycle for the databases due.
 			if !d.isShutdownInProgress() {
 				d.runScheduledMaintenance()
+			}
+
+		case <-reconcilerChan:
+			// Reconciler — one pass judges the town's duties and starts a
+			// maintenance cycle for the ones due (reconciler.go).
+			if !d.isShutdownInProgress() {
+				d.runReconciler()
 			}
 
 		case <-diskMaintChan:
