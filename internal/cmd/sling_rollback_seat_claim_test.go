@@ -26,8 +26,9 @@ func (f *rollbackFixture) seedSeatAgentBead(t *testing.T, rigName, polecatName, 
 // TestSlingRollbackLeavesASeatAnotherSlingHolds: the agent bead a spawn writes
 // names the bead that spawn was for. When it names a different bead, another
 // sling has claimed the seat since, so the deferred sling's rollback must not
-// release the claim, reset the slot or remove the sandbox and branch under it
-// (gt-7izlwj).
+// reset the slot or remove the sandbox and branch under it (gt-7izlwj). Its
+// own seat claim still goes back: a claim belongs to one spawn, so releasing
+// it cannot drop the sling that holds the seat (gt-tnoa6f).
 func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -52,8 +53,8 @@ func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 				Branch: "polecat/Toast/gt-ug7zed", FreshSpawn: true, BranchCreated: true,
 			}, "gastown", tc.beadID, "")
 
-			if f.seats != 0 {
-				t.Errorf("released the seat claim of a seat another sling holds: %d", f.seats)
+			if f.seats != 1 {
+				t.Errorf("seat claims released = %d, want 1 (this spawn's own claim)", f.seats)
 			}
 			if len(f.sb.removed) != 0 || len(f.sb.branches) != 0 {
 				t.Errorf("removed the sandbox or branch of another sling's seat: sandbox %v, branches %v", f.sb.removed, f.sb.branches)
