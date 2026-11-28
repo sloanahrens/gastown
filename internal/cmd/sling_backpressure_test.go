@@ -105,6 +105,35 @@ func TestLandingCeiling(t *testing.T) {
 	}
 }
 
+// TestLandingHold pins the dispatcher's hold reason (gt-2jr9t0).
+func TestLandingHold(t *testing.T) {
+	t.Parallel()
+	queueErr := errors.New("landing queue unavailable")
+	tests := []struct {
+		name      string
+		maxReady  int
+		mrs       []*beads.Issue
+		listerErr error
+		want      string
+		wantErr   error
+	}{
+		{name: "over the limit names rig, count and limit", maxReady: 8, mrs: readyMRs(9), want: "gastown has 9 beads waiting to land (> 8)"},
+		{name: "at the limit holds nothing", maxReady: 8, mrs: readyMRs(8)},
+		{name: "a limit of zero holds nothing", mrs: readyMRs(9)},
+		{name: "a failing read returns its error", maxReady: 8, listerErr: queueErr, wantErr: queueErr},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot, rigName := backpressureTown(t, tt.maxReady)
+			got, err := backpressureGuard(&fakeDispatchMRLister{mrs: tt.mrs, err: tt.listerErr}).landingHold(townRoot, rigName)
+			if got != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Fatalf("landingHold() = %q, %v; want %q, %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
 // TestCheckSlingBackpressure drives the refusal, every way through it, and the
 // two cases where the guard must not even read the queue (gt-xidg, A3).
 func TestCheckSlingBackpressure(t *testing.T) {
