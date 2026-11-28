@@ -130,9 +130,10 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 // Job completed after its wait ended: its result line is read and recorded the
 // way a finished trim's is. A Job still running is left to cacheTrimApply, which
 // refuses the apply as pending, and so is a Job that did not complete. A Job the
-// controller marked Failed parks the claim, as a failed read does. It reports
-// false when the Job's state or result line cannot be read: the run is recorded
-// as failed, the claim parked and its mark cleared, like any other failure. A
+// controller marked Failed parks the claim with the Job's last log line or, when
+// its logs hold none, that note, and a passed deadline; it reports false when
+// the Job's state or result line cannot be read: the run is recorded as failed,
+// the claim parked and its mark cleared, like any other failure. A
 // failure the daemon's shutdown cut short is not a trim failure: it reports ok
 // and skip true, records, parks and raises nothing and leaves the mark for the
 // restart.
@@ -172,7 +173,12 @@ func (d *Daemon) cacheTrimLateResult(ctx context.Context, kubeconfig string, cla
 	// completed after failing a pod, or sits between two retries, has failed pods
 	// and no such condition, and is read below or left to the apply.
 	if failed[jobName] {
-		return fail(fmt.Errorf("the trim Job %s failed after a pass left it pending", jobName))
+		// Both reads run here, before the apply deletes the Job as stale.
+		err := fmt.Errorf("%w after a pass left it pending", d.cacheTrimFailedJobError(ctx, kubeconfig, namespace, jobName))
+		if jobFailed, reason, deadline := d.cacheTrimJobFailed(ctx, kubeconfig, namespace, jobName); jobFailed && reason == cacheTrimJobDeadlineExceeded {
+			err = fmt.Errorf("%w: %s", err, cacheTrimFailedLine(reason, deadline))
+		}
+		return fail(err)
 	}
 	if running[jobName] || !completed[jobName] {
 		return true, false
