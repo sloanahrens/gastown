@@ -44,6 +44,8 @@ func TestGoCommentOnly(t *testing.T) {
 		{"an unchanged directive beside a changed comment", "package x\n\n//export Foo\n// old note\nfunc Foo() {}\n", "package x\n\n//export Foo\n// new note\nfunc Foo() {}\n", true, ""},
 		// A file importing "C" has comments that may be C code.
 		{"a file importing C is false although only a comment changed", "package x\n\n/* old */\nimport \"C\"\n\nvar A = 1\n", "package x\n\n/* new */\nimport \"C\"\n\nvar A = 1\n", false, ""},
+		{"a raw-string import of C is false although only a comment changed", "package x\n\n/* old */\nimport `C`\n\nvar A = 1\n", "package x\n\n/* new */\nimport `C`\n\nvar A = 1\n", false, ""},
+		{"an escaped import of C is false although only a comment changed", "package x\n\n/* old */\nimport \"\\x43\"\n\nvar A = 1\n", "package x\n\n/* new */\nimport \"\\x43\"\n\nvar A = 1\n", false, ""},
 		{"a C string that is not an import leaves a comment edit true", "package x\n\nvar S = \"C\" // old\n", "package x\n\nvar S = \"C\" // new\n", true, ""},
 		// A source that cannot be read is an error, not a verdict.
 		{"an unparsable package clause at the base", "package\n", "package x\n", false, "x.go: base"},

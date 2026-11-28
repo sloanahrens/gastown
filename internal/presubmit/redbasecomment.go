@@ -6,6 +6,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -39,14 +40,17 @@ func GoCommentOnly(path string, base, head []byte) (bool, error) {
 
 // sourceSignature returns one source's signature and whether it imports "C".
 func sourceSignature(path, side string, src []byte) ([]tokenItem, bool, error) {
-	// ImportsOnly stops after the imports, so a body-only parse error is not
-	// refused here; the scanner pass below still reports syntax it cannot tokenize.
+	// ImportsOnly stops after the imports, so a syntax error in a body is not
+	// detected here, and the scanner below reports lexical errors only.
 	parsed, err := parser.ParseFile(token.NewFileSet(), path, src, parser.ImportsOnly)
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: %s: %w", path, side, err)
 	}
 	for _, imp := range parsed.Imports {
-		if imp.Path.Value == `"C"` {
+		// Unquote as the go tool does, so a raw-string or escaped "C" is found;
+		// a path that does not unquote is no import of C.
+		unquoted, err := strconv.Unquote(imp.Path.Value)
+		if err == nil && unquoted == "C" {
 			return nil, true, nil
 		}
 	}
