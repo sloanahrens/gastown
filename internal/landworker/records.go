@@ -1,7 +1,9 @@
 package landworker
 
 import (
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
@@ -48,11 +50,8 @@ func (w *Worker) writeQueuedRecord(rec land.PendingRecord) bool {
 	var err error
 	switch rec.Kind {
 	case land.RecordKindNotes:
-		// Every rejection block is read, not the last: a note followed by a newer
-		// block is still on the bead, so it is not written twice.
 		var issue *beads.Issue
-		if issue, err = w.Beads.Show(rec.Bead); err == nil && !slices.ContainsFunc(land.Rejections(issue.Notes),
-			func(r land.RejectionNote) bool { return r.Head+" "+r.Kind == rec.Key }) {
+		if issue, err = w.Beads.Show(rec.Bead); err == nil && !notesRecordPresent(issue.Notes, rec) {
 			err = w.Beads.AppendNotes(rec.Bead, rec.Text)
 		}
 	case land.RecordKindComment:
@@ -74,3 +73,25 @@ func (w *Worker) writeQueuedRecord(rec land.PendingRecord) bool {
 	}
 	return true
 }
+
+// notesRecordPresent reports whether notes already carry rec. A new-key entry
+// is present when the notes hold its text, so a second, different refusal of
+// one kind on one head is still written. An entry queued under the old key,
+// "<head> <kind>", is present when the notes carry any rejection block of that
+// head and kind, as before the key named its text (gt-qvzun2). Every block is
+// read, not the last: a note followed by a newer block is still on the bead.
+func notesRecordPresent(notes string, rec land.PendingRecord) bool {
+	if oldNotesKey(rec.Key) {
+		return slices.ContainsFunc(land.Rejections(notes),
+			func(r land.RejectionNote) bool { return r.Head+" "+r.Kind == rec.Key })
+	}
+	return strings.Contains(notes, rec.Text)
+}
+
+// oldNotesKeyRE matches a rejection note's old idempotency key: exactly a
+// head, one space and a kind. The newer key adds a digest of the note text as
+// a third field (gt-m2sqqq), so it never matches and is judged by its text.
+var oldNotesKeyRE = regexp.MustCompile(`^[0-9a-fA-F]+ \S+$`)
+
+// oldNotesKey reports whether key is an old-key rejection note record.
+func oldNotesKey(key string) bool { return oldNotesKeyRE.MatchString(key) }
