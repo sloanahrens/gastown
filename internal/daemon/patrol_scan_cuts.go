@@ -26,6 +26,16 @@ func (d *Daemon) logPatrolCutReport(report patrolscan.Report) {
 	}
 }
 
+// patrolScanCuts sweeps every rig the patrol_scan covers through the cut
+// check, so a cut seat is revived between passes; it reads no rig when the
+// patrol is off or d.config is nil. The caller owns patrolScanRunning (gt-rzaxho).
+func (d *Daemon) patrolScanCuts(h *patrolScanHost) {
+	if !d.isPatrolActive("patrol_scan") || d.config == nil {
+		return
+	}
+	d.sweepCuts(h, d.getPatrolRigs("patrol_scan"))
+}
+
 // sweepCuts runs the cut check over rigs through eachCutRig and logs each
 // report, so a rig that cannot be listed does not stop the next. The scanner is
 // built as patrolScanSeat's. It records no patrol run: the caller guards the
