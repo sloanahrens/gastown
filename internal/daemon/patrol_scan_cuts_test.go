@@ -207,3 +207,46 @@ func TestPatrolScanCutsAll(t *testing.T) {
 		})
 	}
 }
+
+// TestPatrolScanCutsCheck pins the check a patrol_scan tick that is not the
+// boot scan runs (gt-op46n0): a due check starts only the full pass, and a check
+// that starts no full pass runs one cut sweep.
+func TestPatrolScanCutsCheck(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a due check starts only the full pass", func(t *testing.T) {
+		t.Parallel()
+		swept := false
+		patrolScanCheckDue(func() bool { return true }, func() { swept = true })
+		if swept {
+			t.Error("a due check ran the cut sweep, want only the full pass")
+		}
+	})
+
+	t.Run("a check that is not due runs the sweep", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			town := t.TempDir()
+			registerTestRigs(t, town, map[string]string{"alpha": "al"})
+			// alpha's polecats path is a file, so the sweep cannot list it and
+			// logs the error: a sweep that ran is visible in the log.
+			mustMkdirAll(t, filepath.Join(town, "alpha"))
+			writeFile(t, filepath.Join(town, "alpha", "polecats"), "")
+			savePatrolLastRunForTest(t, town, time.Now())
+			var buf bytes.Buffer
+			d := &Daemon{
+				config: &Config{TownRoot: town},
+				logger: log.New(&buf, "", 0),
+				patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+					PatrolScan: &PatrolScanConfig{Enabled: true}}},
+			}
+			d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
+			d.triggerPatrolScanCheckDue()
+			synctest.Wait()
+			if got := buf.String(); !strings.Contains(got, "patrol_scan: not due") ||
+				!strings.Contains(got, "patrol_scan: alpha: error: listing polecats:") {
+				t.Errorf("log = %q, want the not-due line and the cut sweep's alpha error", got)
+			}
+		})
+	})
+}
