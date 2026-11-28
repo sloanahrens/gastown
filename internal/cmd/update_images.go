@@ -269,16 +269,16 @@ func newUpdateImagesPruneCmd(seams updateImagesSeams) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "prune",
 		Short: "Print the registry retention plan for the gastown images; --apply deletes a capped number of its tags",
-		Long: `Print the registry retention plan for the gastown images; --apply deletes a capped number of its tags.
+		Long: fmt.Sprintf(`Print the registry retention plan for the gastown images; --apply deletes a capped number of its tags.
 
 The plan reads the digest install's record for the installed and previous
 pairs, the registry's tags of the daemon, polecat and bd images, and the green
 refs of the image rig. For each image it prints every tag the plan keeps and
 every tag it would delete, one line each with its reason, then the counts.
 
-A tag is kept when its digest is the installed or previous pair's, when its
-name is a green ref's, or when it is one of the newest 20 tags of its image by
-push time. A tag that shares a digest with a kept tag is kept too.
+A tag is kept by the retention planner's rules, documented on PlanPrune in
+internal/update/prune.go; one of them keeps each image's newest %d tags by
+push time.
 
 For each image it then prints the bytes a delete would free: the layers held
 only by its deleted tags, each counted once. The figure is additional output;
@@ -302,7 +302,7 @@ With --apply, --registry-token-file <path> reads the registry bot's credential
 from that file instead of the config directory, so the run can be made by hand
 on a machine that holds the file. The file is read before any request; a missing
 or unreadable file refuses the run, naming the file and never a value. The flag
-is refused without --apply.`,
+is refused without --apply.`, updateImagesPruneKeepNewest),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

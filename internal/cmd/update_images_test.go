@@ -2068,3 +2068,33 @@ func TestUpdateImagesPruneErrorsPrefixOnce(t *testing.T) {
 		})
 	}
 }
+
+// TestUpdateImagesPruneHelp: the prune help takes the kept-tag count from
+// updateImagesPruneKeepNewest, so the help and the plan cannot disagree, and it
+// points at PlanPrune's doc comment in internal/update/prune.go for the keep
+// rules instead of restating them.
+func TestUpdateImagesPruneHelp(t *testing.T) {
+	t.Parallel()
+	var help string
+	for _, sub := range newUpdateImagesCmd(updateImagesSeams{}).Commands() {
+		if sub.Name() == "prune" {
+			help = sub.Long
+		}
+	}
+	if help == "" {
+		t.Fatal("gt update images has no prune subcommand help")
+	}
+	if want := fmt.Sprintf("newest %d tags", updateImagesPruneKeepNewest); !strings.Contains(help, want) {
+		t.Errorf("help does not say %q:\n%s", want, help)
+	}
+	for _, pointer := range []string{"PlanPrune", "internal/update/prune.go"} {
+		if !strings.Contains(help, pointer) {
+			t.Errorf("help does not point at %q for the keep rules:\n%s", pointer, help)
+		}
+	}
+	for _, restated := range []string{"installed or previous pair's", "shares a digest with a kept tag"} {
+		if strings.Contains(help, restated) {
+			t.Errorf("help restates the keep rule %q instead of leaving it to PlanPrune:\n%s", restated, help)
+		}
+	}
+}
