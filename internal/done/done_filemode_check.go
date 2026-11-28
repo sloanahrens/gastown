@@ -31,6 +31,24 @@ func refuseUntickedSeatDir(taskDir string) error {
 	})
 }
 
+// refuseUntickedSeatWork is the seat-file check judged from the worktree the
+// submit runs in: it finds the file-mode seat root above worktree and judges
+// that seat's task directory. No seat root above is dolt mode, which reads no
+// file; a path that is empty or not absolute cannot be searched, so it refuses.
+func refuseUntickedSeatWork(worktree string) error {
+	if worktree == "" || !filepath.IsAbs(worktree) {
+		return fmt.Errorf("cannot submit: the worktree %q is not an absolute path, so the seat check cannot find the seat from it", worktree)
+	}
+	root, err := taskfile.FindSeatRoot(worktree)
+	if err != nil {
+		return fmt.Errorf("cannot submit: the seat check cannot tell whether this worktree has a seat: %w", err)
+	}
+	if root == "" {
+		return nil
+	}
+	return refuseUntickedSeatDir(filepath.Join(root, taskfile.SeatTaskDir))
+}
+
 // seatDirFiles is file mode's TASK.md and outbox result.json (internal/cmd's fileOutbox).
 type seatDirFiles struct{ task, result string }
 

@@ -271,3 +271,47 @@ func TestNoBeadAccessSeatDirRefusal(t *testing.T) {
 		})
 	}
 }
+
+// TestNoBeadAccessWorktreeSeat: a worktree under a file-mode seat root is
+// judged through that seat's task directory, while a worktree with no seat root
+// above it is dolt mode and reads the TASK.md staged under it not at all.
+func TestNoBeadAccessWorktreeSeat(t *testing.T) {
+	t.Parallel()
+	const mode, task, result = ".gt/task/" + taskfile.ModeFile, ".gt/task/TASK.md", outbox.Dir + "/" + outbox.ResultFile
+	text := seatTaskText(taskfile.Box{Text: "one"}, taskfile.Box{Text: "two"})
+	seatTicks := func(ticked ...int) map[string]string {
+		return map[string]string{mode: taskfile.ModeFiles, task: text, result: string(outbox.Encode(seatBeadID, outbox.Result{Ticked: ticked}))}
+	}
+	work := filepath.Join(taskfile.SeatTownDir, "work")
+	for name, tc := range map[string]struct {
+		files    map[string]string
+		worktree string // relative to the seat root
+		want     string
+	}{
+		"an unticked box refuses and is named":                    {files: seatTicks(0), worktree: work, want: "- [ ] two"},
+		"every box ticked returns nil":                            {files: seatTicks(0, 1), worktree: work},
+		"a root that does not hold the worktree under gt refuses": {files: seatTicks(0), worktree: "work", want: "not under its sandbox town root"},
+		"an unreadable marker refuses":                            {files: map[string]string{mode + "/": "", task: text}, worktree: work, want: "cannot be read"},
+		"no seat root above reads dolt mode and no TASK.md":       {files: map[string]string{filepath.Join(work, task): text}, worktree: work},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := filepath.Dir(filepath.Dir(seatDir(t, tc.files)))
+			err := refuseUntickedSeatWork(filepath.Join(root, tc.worktree))
+			if (err != nil) != (tc.want != "") || err != nil && !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("refuseUntickedSeatWork = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestNoBeadAccessWorktreePath: an empty and a relative worktree refuse before
+// any walk, so the check never reads a path it cannot resolve.
+func TestNoBeadAccessWorktreePath(t *testing.T) {
+	t.Parallel()
+	for _, worktree := range []string{"", "relative/work"} {
+		if err := refuseUntickedSeatWork(worktree); err == nil || !strings.Contains(err.Error(), "absolute") {
+			t.Errorf("refuseUntickedSeatWork(%q) = %v, want an absolute-path refusal", worktree, err)
+		}
+	}
+}
