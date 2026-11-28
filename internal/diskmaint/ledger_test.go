@@ -96,10 +96,58 @@ func TestLedgerWritesJSONLine(t *testing.T) {
 			t.Errorf("ledger line has no %q key: %s", key, data)
 		}
 	}
-	for _, key := range []string{"refused", "deferred", "errors"} {
+	for _, key := range []string{"refused", "deferred", "errors", "duration_ms", "bytes_before", "bytes_after"} {
 		if _, ok := raw[key]; ok {
-			t.Errorf("empty %q must be omitted: %s", key, data)
+			t.Errorf("unset %q must be omitted: %s", key, data)
 		}
+	}
+}
+
+// TestLedgerWritesAMeasuredZero pins that a zero the run measured is a reading,
+// not an unknown: the fields are pointers, so a measured zero is written while a
+// field with no reading stays out of the line.
+func TestLedgerWritesAMeasuredZero(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "ledger.jsonl")
+	zero := int64(0)
+	entry := LedgerEntry{TS: time.Unix(0, 0).UTC(), Target: "registry", Mode: "apply",
+		DurationMS: &zero, BytesBefore: &zero, BytesAfter: &zero}
+	if err := NewLedger(path, 1<<20).Append(entry); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("ledger line is not one JSON object: %v", err)
+	}
+	for _, key := range []string{"duration_ms", "bytes_before", "bytes_after"} {
+		if _, ok := raw[key]; !ok {
+			t.Errorf("a measured zero must be written as %q: %s", key, data)
+		}
+	}
+}
+
+// TestLedgerDecodesALineWithoutTheRunFields pins that a line written before the
+// duration and size fields existed still decodes, leaving them absent.
+func TestLedgerDecodesALineWithoutTheRunFields(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "ledger.jsonl")
+	old := `{"ts":"2026-11-27T00:00:00Z","target":"registry","mode":"apply","planned":2,"done":1,"bytes_freed":100}`
+	if err := os.WriteFile(path, []byte(old+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewLedger(path, 1<<20).Tail(1)
+	if err != nil {
+		t.Fatalf("tail of an old line: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("tail = %d entries, want the one old line", len(got))
+	}
+	if e := got[0]; e.Done != 1 || e.BytesFreed != 100 || e.DurationMS != nil || e.BytesBefore != nil || e.BytesAfter != nil {
+		t.Fatalf("decoded %+v, want the old fields read and the new ones absent", e)
 	}
 }
 
