@@ -31,14 +31,24 @@ func gateAheadLoopFixture(t *testing.T, d *Daemon) context.CancelFunc {
 }
 
 // blockedCar starts a car in slot whose run ends only once the test closes
-// release, and reports the channel the run closes as it returns.
+// release, and reports the channel the run closes as it returns. Both of the
+// run's waits take the test's context as a second case, so a test that fails
+// before releasing the run still ends it.
 func blockedCar(t *testing.T, slot *land.AheadSlot, release <-chan struct{}) <-chan struct{} {
 	t.Helper()
 	runDone := make(chan struct{})
 	if !slot.Start(context.Background(), "gt-b", "head-b", "base-a", func(runCtx context.Context, _ func(string)) (land.AheadGate, error) {
-		<-runCtx.Done()
-		<-release
-		close(runDone)
+		select {
+		case <-runCtx.Done():
+		case <-t.Context().Done():
+			return land.AheadGate{}, nil
+		}
+		select {
+		case <-release:
+			close(runDone)
+		case <-t.Context().Done():
+			return land.AheadGate{}, nil
+		}
 		return land.AheadGate{}, nil
 	}, nil) {
 		t.Fatal("the slot refused the car")
@@ -136,24 +146,27 @@ func TestWireGateAhead(t *testing.T) {
 
 	t.Run("stopping the worker closes the slot and ends its run", func(t *testing.T) {
 		t.Parallel()
-		d, w, _ := buildWorker(t, []string{"gastown"}, 3)
-		slot := landerOf(t, w).Ahead2
-		release := make(chan struct{})
-		close(release)
-		runDone := blockedCar(t, slot, release)
-		// The fixture's patrol is off, so the loop's stop is its return at the
-		// top: it must not return before the run it closes ends.
-		d.landingWorkerLoopWith("gastown", time.Hour, func(context.Context) landworker.Report {
-			return landworker.Report{}
-		}, slot)
-		select {
-		case <-runDone:
-		default:
-			t.Fatal("the stop returned before the gate-ahead run ended")
-		}
-		if _, _, _, held := slot.Pending(); held {
-			t.Error("the stopped worker left a car in the slot")
-		}
+		synctest.Test(t, func(t *testing.T) {
+			d, w, _ := buildWorker(t, []string{"gastown"}, 3)
+			slot := landerOf(t, w).Ahead2
+			release := make(chan struct{})
+			close(release)
+			runDone := blockedCar(t, slot, release)
+			// The fixture's patrol is off, so the loop's stop is its return at the
+			// top: it must not return before the run it closes ends.
+			d.landingWorkerLoopWith("gastown", time.Hour, func(context.Context) landworker.Report {
+				return landworker.Report{}
+			}, slot)
+			synctest.Wait()
+			select {
+			case <-runDone:
+			default:
+				t.Fatal("the stop returned before the gate-ahead run ended")
+			}
+			if _, _, _, held := slot.Pending(); held {
+				t.Error("the stopped worker left a car in the slot")
+			}
+		})
 	})
 
 	t.Run("a drain reports the rig idle only after the slot is closed", func(t *testing.T) {
@@ -176,7 +189,17 @@ func TestWireGateAhead(t *testing.T) {
 				defer close(stopped)
 				d.landingWorkerLoopWith("gastown", time.Hour, pass, slot)
 			}()
-			idle := <-idleCh
+			// Each wait settles the bubble, then reads without blocking. The
+			// run stays in the slot until release is closed, so a drain that
+			// gave the pass count back before closing it reports the rig idle
+			// at the first idle read.
+			synctest.Wait()
+			var idle <-chan struct{}
+			select {
+			case idle = <-idleCh:
+			default:
+				t.Fatal("the pass never took the drain's hold")
+			}
 			synctest.Wait()
 			select {
 			case <-idle:
@@ -184,15 +207,24 @@ func TestWireGateAhead(t *testing.T) {
 			default:
 			}
 			close(release)
-			<-runDone
 			synctest.Wait()
+			select {
+			case <-runDone:
+			default:
+				t.Fatal("the gate-ahead run did not end after release was closed")
+			}
 			select {
 			case <-idle:
 			default:
 				t.Fatal("the drain did not report the rig idle after the gate-ahead run ended")
 			}
 			cancel()
-			<-stopped
+			synctest.Wait()
+			select {
+			case <-stopped:
+			default:
+				t.Fatal("the worker did not stop after the daemon context was cancelled")
+			}
 		})
 	})
 }
