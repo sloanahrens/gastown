@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -239,6 +240,89 @@ func TestTownDeployerStepsLiveKey(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestTownDeployerStepsRecordOwner: recordOwner asks for the gt-forge account
+// and the gt-deployer group by name and returns both ids; an account or group
+// that is not known, a lookup that fails and an id that is not a non-negative
+// whole number are each an error naming it with no ids, and a failed account
+// stops the call before the group lookup (gt-ijb6pv).
+func TestTownDeployerStepsRecordOwner(t *testing.T) {
+	t.Parallel()
+	t.Run("the owner is the gt-forge account and the gt-deployer group", func(t *testing.T) {
+		t.Parallel()
+		var accounts, groups []string
+		s := &realSteps{
+			lookupUser: func(name string) (*user.User, error) {
+				accounts = append(accounts, name)
+				return &user.User{Uid: "4021"}, nil
+			},
+			lookupGroup: func(name string) (*user.Group, error) {
+				groups = append(groups, name)
+				return &user.Group{Gid: "3001"}, nil
+			},
+		}
+
+		uid, gid, err := s.recordOwner()
+
+		if err != nil || uid != 4021 || gid != 3001 {
+			t.Fatalf("recordOwner = %d, %d, %v; want 4021, 3001", uid, gid, err)
+		}
+		if !slices.Equal(accounts, []string{"gt-forge"}) || !slices.Equal(groups, []string{"gt-deployer"}) {
+			t.Errorf("the lookups asked for accounts %q and groups %q, want gt-forge and gt-deployer", accounts, groups)
+		}
+	})
+	t.Run("a lookup or an id that cannot name the owner or group is an error naming it", func(t *testing.T) {
+		t.Parallel()
+		accountOK := func(string) (*user.User, error) { return &user.User{Uid: "4021"}, nil }
+		groupOK := func(string) (*user.Group, error) { return &user.Group{Gid: "3001"}, nil }
+		tests := []struct {
+			name        string
+			lookupUser  func(string) (*user.User, error)
+			lookupGroup func(string) (*user.Group, error)
+			want        []string
+			groupLooked bool
+		}{
+			{"the account is not known", func(name string) (*user.User, error) { return nil, user.UnknownUserError(name) }, groupOK, []string{"gt-forge"}, false},
+			{"the account lookup fails", func(string) (*user.User, error) { return nil, errors.New("the directory service is down") }, groupOK, []string{"gt-forge", "directory service"}, false},
+			{"the account id is not a number", func(string) (*user.User, error) { return &user.User{Uid: "staff"}, nil }, groupOK, []string{"gt-forge", "staff"}, false},
+			{"the account id is negative", func(string) (*user.User, error) { return &user.User{Uid: "-1"}, nil }, groupOK, []string{"gt-forge", "-1"}, false},
+			{"the group is not known", accountOK, func(name string) (*user.Group, error) { return nil, user.UnknownGroupError(name) }, []string{"gt-deployer"}, true},
+			{"the group lookup fails", accountOK, func(string) (*user.Group, error) { return nil, errors.New("the directory service is down") }, []string{"gt-deployer", "directory service"}, true},
+			{"the group id is not a number", accountOK, func(string) (*user.Group, error) { return &user.Group{Gid: "wheel"}, nil }, []string{"gt-deployer", "wheel"}, true},
+			{"the group id is negative", accountOK, func(string) (*user.Group, error) { return &user.Group{Gid: "-1"}, nil }, []string{"gt-deployer", "-1"}, true},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				groupLooked := false
+				s := &realSteps{
+					lookupUser: tt.lookupUser,
+					lookupGroup: func(name string) (*user.Group, error) {
+						groupLooked = true
+						return tt.lookupGroup(name)
+					},
+				}
+
+				uid, gid, err := s.recordOwner()
+
+				if err == nil {
+					t.Fatalf("recordOwner = %d, %d, nil; want an error", uid, gid)
+				}
+				for _, want := range tt.want {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("recordOwner = %v, want it to name %q", err, want)
+					}
+				}
+				if uid != 0 || gid != 0 {
+					t.Errorf("recordOwner = %d, %d beside its error, want zero ids", uid, gid)
+				}
+				if groupLooked != tt.groupLooked {
+					t.Errorf("the group was looked up %v, want %v", groupLooked, tt.groupLooked)
+				}
+			})
+		}
+	})
 }
 
 // TestTownDeployerStepsProposalID: WriteProposal writes a proposal only under an

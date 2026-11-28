@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,9 +19,18 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
+// recordOwnerAccount and recordOwnerGroup are the account that writes the
+// approval records and the group the record and its directory must be in. Both
+// are looked up by name, never taken from the process's own ids.
+const (
+	recordOwnerAccount = "gt-forge"
+	recordOwnerGroup   = "gt-deployer"
+)
+
 // realSteps is deployerinbox.Steps over the real plan, apply and rollback code:
 // each plan is a directory under the runner's state, and the runs take the
-// deployer's own kubeconfigs. render, apply and rollback are the test's seams.
+// deployer's own kubeconfigs. render, apply, rollback and the two record-owner
+// lookups are the test's seams.
 type realSteps struct {
 	state       string // the runner's --state
 	proposals   string // where WriteProposal writes
@@ -29,6 +40,11 @@ type realSteps struct {
 	render      func(context.Context, update.RunFunc, io.Writer, string, planFlags) error
 	apply       func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error
 	rollback    func(context.Context, update.RunFunc, io.Writer, string, string) error
+
+	// lookupUser and lookupGroup resolve the record's owner account and group
+	// by name; nil is os/user's Lookup and LookupGroup. Tests set them.
+	lookupUser  func(string) (*user.User, error)
+	lookupGroup func(string) (*user.Group, error)
 }
 
 // newRealSteps is the steps `gt town deployer serve` runs unless a test injects
@@ -167,6 +183,49 @@ func splitLiveVersionKey(key string) (kind, namespace, name string, err error) {
 		return "", "", "", fmt.Errorf("gt town deployer steps: %q: %w", key, err)
 	}
 	return kind, namespace, name, nil
+}
+
+// recordOwner is the uid of the account that writes the approval records and
+// the gid of the group they must be in, each looked up by name. A lookup that
+// fails and an id that is not a non-negative whole number are errors naming the
+// account or group, with no ids returned; a failed account lookup ends the call
+// before the group is looked up. Nothing calls it yet.
+func (s *realSteps) recordOwner() (uid, gid int, err error) {
+	lookupUser := s.lookupUser
+	if lookupUser == nil {
+		lookupUser = user.Lookup
+	}
+	account, err := lookupUser(recordOwnerAccount)
+	if err != nil {
+		return 0, 0, fmt.Errorf("gt town deployer steps: cannot look up the account %s: %w", recordOwnerAccount, err)
+	}
+	uid, err = recordID(recordOwnerAccount, account.Uid)
+	if err != nil {
+		return 0, 0, err
+	}
+	lookupGroup := s.lookupGroup
+	if lookupGroup == nil {
+		lookupGroup = user.LookupGroup
+	}
+	group, err := lookupGroup(recordOwnerGroup)
+	if err != nil {
+		return 0, 0, fmt.Errorf("gt town deployer steps: cannot look up the group %s: %w", recordOwnerGroup, err)
+	}
+	gid, err = recordID(recordOwnerGroup, group.Gid)
+	if err != nil {
+		return 0, 0, err
+	}
+	return uid, gid, nil
+}
+
+// recordID reads an account's or group's id as a number. Text that is not a
+// non-negative whole number is an error naming the account or group, not an id.
+func recordID(name, id string) (int, error) {
+	n, err := strconv.Atoi(id)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("gt town deployer steps: the id %q of %s is not a uid or gid", id, name)
+	}
+	return n, nil
 }
 
 // Rollback undoes name only while the plan on disk is the one verified, and
