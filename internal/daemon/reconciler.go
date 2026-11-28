@@ -14,7 +14,8 @@ import (
 // it judged for dutyObservations to read, logs one line for each duty it finds
 // due or overdue and one for each unknown duty, writes them to the duty state
 // record the jobs list reads, then records its completion time, which is what
-// the patrol's due-ness check reads.
+// the patrol's due-ness check reads, then starts a maintenance cycle when a duty
+// is due (reconcilerStartCycle).
 func (d *Daemon) runReconciler() {
 	if !d.isPatrolActive("reconciler") {
 		return
@@ -40,6 +41,7 @@ func (d *Daemon) runReconciler() {
 	d.logUnknown(obs)
 	d.recordDutyState(now, obs, limits)
 	d.recordPatrolRun(&d.reconcilerRun, "reconciler", now)
+	d.reconcilerStartCycle(now, d.dutyObservations())
 }
 
 // logWouldRun logs one line for each duty a pass finds due or overdue: the
