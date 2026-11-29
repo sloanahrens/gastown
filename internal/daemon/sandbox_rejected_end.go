@@ -41,6 +41,29 @@ func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 	return name, true
 }
 
+// endRejectedSeatSandbox ends a rejected seat's held sandbox at the rejection,
+// so its record does not outlive the rejection and hold up the seat's next
+// dispatch. rejectedSeatRecord answers the record only when the seat's session
+// is not live, and deleteHeldSandbox then deletes the sandbox under the seat
+// lock with rejectedBranchEnd, which ends it only while the record still names
+// the rejected branch and removes the record on success. A keep writes one log
+// line naming the seat and the reason; no kept record is written and no host
+// directory is removed. Not yet called (gt-l6ekgh).
+func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch string) {
+	rec, ok := h.rejectedSeatRecord(rig, name)
+	if !ok {
+		return // the seat keeps its record for the patrol, with its own reason
+	}
+	dropped, why := h.deleteHeldSandbox(h.sessionName(rig, name), rec, h.rejectedBranchEnd(branch))
+	if why != "" {
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: kept its held sandbox: %s", rig, name, why)
+		return
+	}
+	if dropped {
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: deleted its held sandbox at the rejection", rig, name)
+	}
+}
+
 // rejectedSeatRecord answers whether a rejected seat has a sandbox record the
 // patrol may judge now: that record and true only when no session is live and
 // the record reads. A live session, an unanswerable probe and an unreadable
