@@ -23,7 +23,10 @@ import (
 // kind, name and namespace declares the same fields and it carries no data or
 // stringData: the name or the declared fields alone are not enough, since a
 // Secret may reuse the reviewed one's identity with a field, or a value, the
-// operator never reviewed.
+// operator never reviewed. The guard reads the kind each document itself
+// declares rather than the object's Kind field, which a caller may have set from
+// elsewhere, and falls back to that field only when the document names no
+// readable kind.
 //
 // Secrets stay operator-created: the reviewed static Secret carries no data, the
 // cluster fills it in, and the plan creates no Secret's values. So a Secret
@@ -43,21 +46,26 @@ func planUnreviewedStaticSecret(static []k8s.StaticObject, reviewedStatic func()
 	}
 	reviewedSecrets := make(map[applyKey]map[string]any, len(reviewed))
 	for _, object := range reviewed {
-		if object.Kind != secretKind {
+		kind := planObjectKind(object)
+		if kind != secretKind {
 			continue
 		}
+		object.Kind = kind
 		// A reviewed Secret that carries data or stringData, or whose document
 		// cannot be read, is not recorded: nothing can be shown to match it, so a
 		// plan copy of it is refused below.
 		if declared, carried := planSecretFields(object); declared != nil && len(carried) == 0 {
-			reviewedSecrets[applyKey{kind: object.Kind, name: object.Name, namespace: object.Namespace}] = declared
+			reviewedSecrets[applyKey{kind: kind, name: object.Name, namespace: object.Namespace}] = declared
 		}
 	}
 	for _, object := range static {
-		if object.Kind != secretKind {
+		kind := planObjectKind(object)
+		if kind != secretKind {
 			continue
 		}
-		reviewedDeclared, known := reviewedSecrets[applyKey{kind: object.Kind, name: object.Name, namespace: object.Namespace}]
+		// The refusal names the kind the document declares, not the object's field.
+		object.Kind = kind
+		reviewedDeclared, known := reviewedSecrets[applyKey{kind: kind, name: object.Name, namespace: object.Namespace}]
 		declared, carried := planSecretFields(object)
 		switch {
 		case !known:
@@ -69,6 +77,21 @@ func planUnreviewedStaticSecret(static []k8s.StaticObject, reviewedStatic func()
 		}
 	}
 	return "", nil
+}
+
+// planObjectKind is the kind a static object's document declares in place of the
+// object's Kind field, which a caller may have set from elsewhere. A document
+// that cannot be read, or declares no kind, falls back to the object's Kind
+// field, so a Secret-labeled document whose fields cannot be read is still
+// judged a Secret and refused.
+func planObjectKind(object k8s.StaticObject) string {
+	var body map[string]any
+	if err := yaml.Unmarshal(object.Doc, &body); err == nil {
+		if kind, _ := body["kind"].(string); kind != "" {
+			return kind
+		}
+	}
+	return object.Kind
 }
 
 // planSecretFields is a Secret document's declared fields, its document without

@@ -2572,6 +2572,40 @@ func TestClusterShapePlanRefuseSecretDocUnreadableSet(t *testing.T) {
 	}
 }
 
+// TestClusterShapePlanRefuseSecretDocJudgesDocumentKind: the guard reads the kind
+// a document declares, not the object's Kind field: a Secret document labeled
+// ConfigMap refuses as a Secret, and the reviewed Secret labeled ConfigMap still
+// passes.
+func TestClusterShapePlanRefuseSecretDocJudgesDocumentKind(t *testing.T) {
+	t.Parallel()
+	reviewedDoc := []byte("apiVersion: v1\nkind: Secret\nmetadata:\n  name: sweep-runner-token\n  namespace: gt-sweeps\ntype: Opaque\n")
+	plantedDoc := []byte("apiVersion: v1\nkind: Secret\nmetadata:\n  name: planted-secret\n  namespace: gt\ntype: Opaque\n")
+	reviewed := k8s.StaticObject{Kind: secretKind, Name: "sweep-runner-token", Namespace: "gt-sweeps", Doc: reviewedDoc}
+	reviewedAsConfigMap := reviewed
+	reviewedAsConfigMap.Kind = "ConfigMap"
+	cases := []struct {
+		name     string
+		static   k8s.StaticObject
+		reviewed k8s.StaticObject
+		want     string
+	}{
+		{"a Secret document labeled ConfigMap refuses as a Secret", k8s.StaticObject{Kind: "ConfigMap", Name: "planted-secret", Namespace: "gt", Doc: plantedDoc}, reviewed, "Secret gt/planted-secret"},
+		{"a Secret-labeled unreadable document still refuses", k8s.StaticObject{Kind: secretKind, Name: "planted-secret", Namespace: "gt", Doc: []byte("kind: [")}, reviewed, "Secret gt/planted-secret"},
+		{"the reviewed Secret labeled ConfigMap still passes", reviewed, reviewedAsConfigMap, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := planUnreviewedStaticSecret([]k8s.StaticObject{tc.static}, func() ([]k8s.StaticObject, error) {
+				return []k8s.StaticObject{tc.reviewed}, nil
+			})
+			if err != nil || got != tc.want {
+				t.Fatalf("planUnreviewedStaticSecret = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 // plantMountedSecret answers the render with the daemon Deployment mounting one
 // more of the render's own Secrets and returns a reader of its name.
 func plantMountedSecret(t *testing.T, d clusterRenderDeps) (clusterRenderDeps, func() string) {
