@@ -157,6 +157,11 @@ const (
 	omSeverityMinor    = "minor"
 )
 
+// omSeverityInfo is the severity om gives a finding it decided not to fix. It
+// blocks and counts as nothing, but a below-bar follow-up approval may carry it
+// beside the minors (gt-rta88o).
+const omSeverityInfo = "info"
+
 // omSeverity is a finding's severity as every reader of it compares the field:
 // om pads it and shifts its case, and readers that disagreed about that would
 // disagree about which findings refuse a landing.
@@ -705,11 +710,10 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	r.storeVerdict(in, data, argv)
 	v.Flags = slices.Sorted(slices.Values(flagNames(argv)))
 	// The rig's own threshold at base decides too: an approve scored below it is
-	// a request for changes, whatever om's exit code said.
-	if v.Verdict == VerdictApprove && v.Score < bar {
-		v.Verdict = VerdictRequestChanges
-		v.Summary = strings.TrimSpace(fmt.Sprintf("score %.2f is below the rig's .om.json threshold %.2f. %s", v.Score, bar, v.Summary))
-	}
+	// a request for changes, whatever om's exit code said, unless the review
+	// carried --followup and om found nothing above minor or info. The rule is
+	// applyBar's, which a reused verdict takes too (gt-rta88o).
+	v = applyBar(v, bar, followupFlag)
 	return v, nil
 }
 

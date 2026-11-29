@@ -54,7 +54,7 @@ func TestVerdictReuseApplyBar(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := applyBar(tc.in, tc.bar)
+			got := applyBar(tc.in, tc.bar, false)
 			if got.Verdict != tc.want || got.Summary != tc.wantSum {
 				t.Fatalf("applyBar = %q %q, want %q %q", got.Verdict, got.Summary, tc.want, tc.wantSum)
 			}
@@ -78,7 +78,7 @@ func TestVerdictReuseApplyBarMatchesReviewOnce(t *testing.T) {
 	if inline.Verdict != VerdictRequestChanges {
 		t.Fatalf("reviewOnce verdict = %q, want %q: the scenario is not below the bar", inline.Verdict, VerdictRequestChanges)
 	}
-	reused := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Summary: "looks fine"}, 0.8)
+	reused := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Summary: "looks fine"}, 0.8, false)
 	if reused.Verdict != inline.Verdict || reused.Summary != inline.Summary {
 		t.Fatalf("applyBar = %q %q, reviewOnce = %q %q", reused.Verdict, reused.Summary, inline.Verdict, inline.Summary)
 	}

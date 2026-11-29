@@ -13,7 +13,9 @@ import (
 // hit is true only when the store has a record, its outcome is a verdict,
 // ReuseMiss finds nothing against the work's current key, and the rig's bar at
 // base can be read. On a hit the verdict goes through applyBar against today's
-// bar, so a stored approve below it comes back as request_changes (gt-dz7a2d).
+// bar, so a stored approve below it comes back as request_changes, unless the
+// input is a follow-up (in.FollowUp) approved with only minor and info
+// findings, the same exception reviewOnce makes (gt-dz7a2d, gt-rta88o).
 // rec is that record, so a caller reads the verdict and a miss can name the
 // record it refused. key is the work's current key whenever it could be
 // computed, hit or miss.
@@ -67,7 +69,7 @@ func (l *Lander) reuseAhead(ctx context.Context, g, wt Repo, w Work, in ReviewIn
 		l.logf("%s: the stored review is not reused: the rig's bar at %s could not be read (%v)", w.BeadID, shortSHA(base), err)
 		return rec, key, false, err
 	}
-	rec.Verdict = applyBar(rec.Verdict, bar)
+	rec.Verdict = applyBar(rec.Verdict, bar, in.FollowUp)
 	return rec, key, true, nil
 }
 
