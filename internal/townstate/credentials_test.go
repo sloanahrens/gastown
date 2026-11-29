@@ -268,6 +268,44 @@ func TestFindCredentialsReadsYAMLLines(t *testing.T) {
 	})
 }
 
+// A TOML or INI assignment in text that is not valid JSON is a finding when the
+// last dotted segment of its key is a credential name and its value, quotes
+// stripped, is a secret: a bare key with a space before the =, and a quoted key
+// (either quote) beside = or the YAML-style colon (gt-ssxz66). The first row is
+// the leak the rule closes; removing the tomlLine loop makes it read nil, which
+// is what shows the row covers the rule. A rule names the key, never the value.
+func TestFindCredentialsReadsTOMLAndINI(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"the leak: a bare key with spaces around the =", "password = \"hunter2\"\n", []string{"toml:password"}},
+		{"the same under a [db] table", "[db]\npassword = \"hunter2\"\n", []string{"toml:password"}},
+		{"a double-quoted key beside the =", "\"password\" = \"hunter2\"\n", []string{"toml:password"}},
+		{"a double-quoted key beside the colon", "\"password\": hunter2\n", []string{"yaml:password"}},
+		{"a single-quoted key beside the colon", "'password': hunter2\n", []string{"yaml:password"}},
+		{"an empty value is clean", "password = \"\"\n", nil},
+		{"an environment reference is clean", "password = \"${PW}\"\n", nil},
+		{"a token count is clean", "max_tokens = 4000\n", nil},
+		{"a _file name is clean", "password_file = \"/run/x\"\n", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := FindCredentials([]byte(c.in))
+			if !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("FindCredentials(%q) = %q, want %q", c.in, got, c.want)
+			}
+			for _, rule := range got {
+				if strings.Contains(rule, "hunter2") {
+					t.Fatalf("rule %q holds the secret value", rule)
+				}
+			}
+		})
+	}
+}
+
 // A block scalar under a credential name is judged by its body, not its header
 // (gt-ultan3). The body is the value: a secret body is a finding for every header
 // form, and an empty, reference-only or comment-only body is clean. The body ends
