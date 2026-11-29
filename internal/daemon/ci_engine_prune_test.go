@@ -2286,8 +2286,10 @@ func TestCIEnginePruneCapPassFailureUnreadSizeSkipsWithoutFailing(t *testing.T) 
 
 // TestCIEnginePruneVerdictNamesBothFigures: when the cap prune runs, the verdict line
 // names the age prune's reclaimed figure and the cap prune's, and the ledger's build
-// cache bytes are their sum. When the cap prune does not run, the line ends at the age
-// prune's figure alone.
+// cache bytes are their sum. It also records the data root's size before and after and
+// each pass's reclaimed bytes under the four size keys, with the figures the line
+// names. When the cap prune does not run, the line ends at the age prune's figure
+// alone.
 func TestCIEnginePruneVerdictNamesBothFigures(t *testing.T) {
 	t.Parallel()
 	t.Run("the cap prune runs", func(t *testing.T) {
@@ -2315,6 +2317,19 @@ func TestCIEnginePruneVerdictNamesBothFigures(t *testing.T) {
 		if got := runs[0].Stats["build_cache_bytes"]; got != 4_000_000_000 {
 			t.Errorf("recorded build_cache_bytes = %d, want the age prune's and the cap prune's sum 4000000000", got)
 		}
+		for key, want := range map[string]int64{
+			"data_root_bytes_before": int64(40) << 30,
+			"data_root_bytes_after":  int64(10) << 30,
+			"cache_reclaimed_bytes":  1_000_000_000,
+			"cap_reclaimed_bytes":    3_000_000_000,
+		} {
+			if human := polecatimage.Human(want); !strings.Contains(line, human) {
+				t.Errorf("the verdict line does not name %s, the figure %s records:\n%s", human, key, line)
+			}
+			if got, ok := runs[0].Stats[key]; !ok || got != want {
+				t.Errorf("recorded %s = %d (present %t), want %d", key, got, ok, want)
+			}
+		}
 	})
 	t.Run("the cap prune's total is unreadable", func(t *testing.T) {
 		t.Parallel()
@@ -2340,6 +2355,9 @@ func TestCIEnginePruneVerdictNamesBothFigures(t *testing.T) {
 		}
 		if got := runs[0].Stats["build_cache_bytes"]; got != 1_000_000_000 {
 			t.Errorf("recorded build_cache_bytes = %d, want the age prune's figure alone 1000000000", got)
+		}
+		if got, ok := runs[0].Stats["cap_reclaimed_bytes"]; ok {
+			t.Errorf("recorded cap_reclaimed_bytes = %d for a total it could not read, want no key", got)
 		}
 	})
 	t.Run("the cap prune does not run", func(t *testing.T) {
@@ -2757,16 +2775,20 @@ func TestCIEnginePresenceArgv(t *testing.T) {
 
 // TestCIEnginePruneRecordsRun: every run of the engine prune appends exactly one
 // run to the town's job ledger, stamped with the daemon's clock, the plan's counts,
-// the bytes the build cache step reclaimed and the next due one interval on. A run
+// the data root's size before and after, the bytes each build cache step reclaimed
+// and the next due one interval on, with no key for a size it did not read. A run
 // that reached its verdict is "ok"; a step that failed is "failed"; a build cache
 // step that reclaimed nothing while docker reported reclaimable cache records the
-// empty outcome; a dry run records its plan with no build cache figure; and a
+// empty outcome; a dry run records its plan and no build cache figure; and a
 // listing the run could not read records "failed" with no counts.
 func TestCIEnginePruneRecordsRun(t *testing.T) {
 	t.Parallel()
 	// The default ci_engine_prune_interval the fixture's empty setting takes.
 	const every = time.Hour
-	counts := map[string]int64{"containers": 1, "images": 1, "volumes": 1}
+	// The listing's data root is 40 GiB and the fixture's du answers 10 GiB.
+	const beforeBytes, afterBytes = int64(40) << 30, int64(10) << 30
+	sized := map[string]int64{"containers": 1, "images": 1, "volumes": 1, "data_root_bytes_before": beforeBytes}
+	applied := map[string]int64{"containers": 1, "images": 1, "volumes": 1, "data_root_bytes_before": beforeBytes, "data_root_bytes_after": afterBytes}
 	for name, tc := range map[string]struct {
 		mode        string
 		remove      engineRemoveAnswers
@@ -2782,7 +2804,7 @@ func TestCIEnginePruneRecordsRun(t *testing.T) {
 				replaceEngineReply(f, "--max-used-space", cliReply{stdout: "Total:\t0B\n"})
 			},
 			wantOutcome: ciEngineOutcomeOK,
-			wantStats:   map[string]int64{"containers": 1, "images": 1, "volumes": 1, "build_cache_bytes": 2_000_000_000},
+			wantStats:   map[string]int64{"containers": 1, "images": 1, "volumes": 1, "data_root_bytes_before": beforeBytes, "data_root_bytes_after": afterBytes, "build_cache_bytes": 2_000_000_000, "cache_reclaimed_bytes": 2_000_000_000, "cap_reclaimed_bytes": 0},
 		},
 		"a step that fails is failed": {
 			mode: agentconfig.DiskMaintenanceModeApply,
@@ -2790,14 +2812,14 @@ func TestCIEnginePruneRecordsRun(t *testing.T) {
 				replaceEngineReply(f, "-- docker builder prune", cliReply{code: 1, stderr: "Cannot connect to the Docker daemon"})
 			},
 			wantOutcome: ciEngineOutcomeFailed,
-			wantStats:   counts,
+			wantStats:   applied,
 		},
 		"a removal docker leaves in place is failed": {
 			mode:        agentconfig.DiskMaintenanceModeApply,
 			remove:      engineRemoveAnswers{short: true},
 			setup:       func(*ciCacheFixture) {},
 			wantOutcome: ciEngineOutcomeFailed,
-			wantStats:   map[string]int64{"containers": 1, "images": 1, "volumes": 1, "build_cache_bytes": 0},
+			wantStats:   map[string]int64{"containers": 1, "images": 1, "volumes": 1, "data_root_bytes_before": beforeBytes, "data_root_bytes_after": afterBytes, "build_cache_bytes": 0, "cache_reclaimed_bytes": 0},
 		},
 		"a build cache step that reclaims nothing over reclaimable cache is the empty outcome": {
 			mode: agentconfig.DiskMaintenanceModeApply,
@@ -2806,7 +2828,14 @@ func TestCIEnginePruneRecordsRun(t *testing.T) {
 				replaceEngineReply(f, "-- docker builder prune", cliReply{stdout: "Total:\t0B\n"})
 			},
 			wantOutcome: "",
-			wantStats:   map[string]int64{"containers": 1, "images": 1, "volumes": 1, "build_cache_bytes": 0},
+			wantStats:   map[string]int64{"containers": 1, "images": 1, "volumes": 1, "data_root_bytes_before": beforeBytes, "data_root_bytes_after": afterBytes, "build_cache_bytes": 0, "cache_reclaimed_bytes": 0, "cap_reclaimed_bytes": 0},
+		},
+		"a size it could not read keeps the figures read before the failure": {
+			mode:        agentconfig.DiskMaintenanceModeApply,
+			remove:      engineRemoveAnswers{duFail: true},
+			setup:       func(*ciCacheFixture) {},
+			wantOutcome: ciEngineOutcomeFailed,
+			wantStats:   map[string]int64{"containers": 1, "images": 1, "volumes": 1, "data_root_bytes_before": beforeBytes, "build_cache_bytes": 0, "cache_reclaimed_bytes": 0},
 		},
 		"a total the run could not read records no build cache figure": {
 			mode: agentconfig.DiskMaintenanceModeApply,
@@ -2815,13 +2844,13 @@ func TestCIEnginePruneRecordsRun(t *testing.T) {
 				replaceEngineReply(f, "-- docker builder prune", cliReply{stdout: "Total: lots\n"})
 			},
 			wantOutcome: ciEngineOutcomeOK,
-			wantStats:   counts,
+			wantStats:   applied,
 		},
 		"a dry run records its plan and no build cache figure": {
 			mode:        agentconfig.DiskMaintenanceModeDryRun,
 			setup:       func(*ciCacheFixture) {},
 			wantOutcome: ciEngineOutcomeOK,
-			wantStats:   counts,
+			wantStats:   sized,
 		},
 		"a listing the run could not read is failed with no counts": {
 			mode: agentconfig.DiskMaintenanceModeApply,

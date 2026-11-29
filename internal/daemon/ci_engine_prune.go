@@ -1201,10 +1201,13 @@ func ciEngineReasonLine(s string) string { return strings.SplitN(s, "\n", 2)[0] 
 // ciEnginePrune runs the engine prune once and reports whether it reached a
 // verdict, and why when it did not: the first line of the error or the refusal
 // sentence the run logs, which the attention item carries. Every run, whatever
-// path it takes, is appended to the job ledger: the plan's counts, the bytes the
-// build cache steps reclaimed (the cap prune's too, when it ran) and how the run
-// ended, with the next due at one interval from its end. A run that cannot list the engine or plan from the
-// listing removes nothing and says why. Right before the image command it re-reads
+// path it takes, is appended to the job ledger: the plan's counts, the data
+// root's size before and after, the bytes the age prune reclaimed (the cap
+// prune's too, when it ran) and how the run ended, with the next due at one
+// interval from its end. A size the run did not read is left out of the ledger
+// rather than recorded as zero, and a run that fails after a read keeps the
+// figures it had. A run that cannot list the engine or plan from the listing
+// removes nothing and says why. Right before the image command it re-reads
 // what the containers use and drops the planned images one now references; a
 // re-read that fails removes no image and fails the run after the other kinds have
 // run. Once it removes, every kind and the build cache prune run whatever an
@@ -1284,6 +1287,9 @@ func (d *Daemon) ciEnginePrune(ctx context.Context, runner ciCacheRunner, mode s
 		d.ciEnginePruneLogf(runner, "listing", ": %v; nothing pruned", err)
 		return false, ciEngineReasonLine(err.Error())
 	}
+	// The size before is recorded as soon as it is read, so a refused plan or a
+	// later failed step keeps the figure.
+	stats["data_root_bytes_before"] = *listing.DataRootKiB * 1024
 	// A failed running-task read plans no orphan and fails nothing else.
 	running, readErr := s.runningTasks(ctx)
 	if readErr != nil {
@@ -1297,7 +1303,7 @@ func (d *Daemon) ciEnginePrune(ctx context.Context, runner ciCacheRunner, mode s
 		return false, ciEngineReasonLine(fmt.Sprintf("the listing could not be planned: %v", err))
 	}
 
-	before := polecatimage.Human(*listing.DataRootKiB * 1024)
+	before := polecatimage.Human(stats["data_root_bytes_before"])
 	// The ledger's stats keep the totals the plan found, as they did before the cap
 	// moved ahead of the dry run's exit; the run's lines count what the cap leaves.
 	stats["containers"] = int64(len(plan.containers))
@@ -1338,7 +1344,7 @@ func (d *Daemon) ciEnginePrune(ctx context.Context, runner ciCacheRunner, mode s
 		}
 		d.ciEngineLogf(runner, " dry_run: would remove %s, of %s, and prune build cache (not sized in a dry run); nothing removed%s",
 			counts, before, orphanVerdict)
-		// The build cache step did not run, so no build_cache_bytes is recorded.
+		// The build cache step did not run, so no build cache figure is recorded.
 		outcome = ciEngineOutcomeOK
 		return true, ""
 	}
@@ -1408,6 +1414,7 @@ func (d *Daemon) ciEnginePrune(ctx context.Context, runner ciCacheRunner, mode s
 		cache = verdict
 		if reclaimedKnown {
 			stats["build_cache_bytes"] = reclaimed
+			stats["cache_reclaimed_bytes"] = reclaimed
 		}
 	}
 	// The cap prune follows the age prune when the cache is still over the keep size:
@@ -1427,6 +1434,7 @@ func (d *Daemon) ciEnginePrune(ctx context.Context, runner ciCacheRunner, mode s
 			cache += ", " + capText
 			if capKnown {
 				stats["build_cache_bytes"] += capReclaimed
+				stats["cap_reclaimed_bytes"] = capReclaimed
 			}
 			// The zero-reclaim WARN is raised only when the cap prune also reclaimed
 			// nothing: the age prune alone reclaiming 0 is not enough while the cap
@@ -1442,8 +1450,9 @@ func (d *Daemon) ciEnginePrune(ctx context.Context, runner ciCacheRunner, mode s
 		d.ciEnginePruneLogf(runner, "size unreadable", ": the data root's size after could not be read: %v; the run is retried", err)
 		return false, ciEngineReasonLine(fmt.Sprintf("the data root's size after could not be read: %v", err))
 	}
+	stats["data_root_bytes_after"] = afterKiB * 1024
 	if failed {
-		d.ciEngineLogf(runner, ": a removal failed; the engine is %s, from %s; %s; the run is retried", polecatimage.Human(afterKiB*1024), before, cache)
+		d.ciEngineLogf(runner, ": a removal failed; the engine is %s, from %s; %s; the run is retried", polecatimage.Human(stats["data_root_bytes_after"]), before, cache)
 		return false, reason
 	}
 	outcome = ciEngineOutcomeOK
@@ -1453,7 +1462,7 @@ func (d *Daemon) ciEnginePrune(ctx context.Context, runner ciCacheRunner, mode s
 		outcome = ""
 	}
 	d.ciEngineLogf(runner, ": removed %s, %s to %s; %s%s",
-		counts, before, polecatimage.Human(afterKiB*1024), cache, orphanVerdict)
+		counts, before, polecatimage.Human(stats["data_root_bytes_after"]), cache, orphanVerdict)
 	return true, ""
 }
 
