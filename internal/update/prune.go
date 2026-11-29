@@ -52,7 +52,9 @@ type PruneTag struct {
 
 // PruneInput is the listing the planner decides on. Images maps an image name
 // to its tags. Installed and Previous are the digest install's pairs, the
-// ImageRecord Current and Previous. Green holds the sha12 of every
+// ImageRecord Current and Previous. Live maps a digest to the <Kind>/<name> of
+// a live workload that names it: a tag with one of them is kept as running, and
+// a digest no listed tag has is ignored. Green holds the sha12 of every
 // green/<sha12> ref. KeepNewest is the number of newest tags kept per image by
 // push time. KeepDigests is the set of digests the operator names with
 // --keep-digest: a tag with one of them is kept whatever the other rules say,
@@ -62,6 +64,7 @@ type PruneInput struct {
 	Images      map[string][]PruneTag
 	Installed   ImagePair
 	Previous    ImagePair
+	Live        map[string]string
 	Green       map[string]bool
 	KeepNewest  int
 	KeepDigests map[string]bool
@@ -84,11 +87,12 @@ type PrunePlan struct {
 
 // PlanPrune decides which tags of the three gastown images to keep and which
 // are delete candidates. A tag is kept, in priority order, when its digest is
-// named by a keep digest, the installed pair's or the previous pair's, when its
-// name is a green ref's sha12, or when it is one of the newest KeepNewest tags
-// of its image. A tag that shares a digest with a kept tag is kept too.
-// Everything else is a delete candidate. It returns ErrPruneRefused, and an
-// empty plan, on any input it cannot decide on.
+// named by a keep digest, the installed pair's, the previous pair's, or a live
+// workload's, when its name is a green ref's sha12, or when it is one of the
+// newest KeepNewest tags of its image. A tag that shares a digest with a kept
+// tag is kept too, and a live digest no listed tag has is ignored. Everything
+// else is a delete candidate. It returns ErrPruneRefused, and an empty plan, on
+// any input it cannot decide on.
 func PlanPrune(in PruneInput) (PrunePlan, error) {
 	if in.KeepNewest < 0 {
 		return PrunePlan{}, fmt.Errorf("%w: the newest-tags count is %d", ErrPruneRefused, in.KeepNewest)
@@ -140,6 +144,14 @@ func PlanPrune(in PruneInput) (PrunePlan, error) {
 		slices.SortFunc(tags, newestFirst)
 		for rank, t := range tags {
 			reason := keepReason(image, t, rank, in.KeepNewest, pinned, in.Green, bdUnknown)
+			// A running workload takes the tag it names off the delete list,
+			// outranking the green refs and the newest-tags rule, but not the
+			// pairs install itself holds (gt-xhkc7n).
+			if _, isPinned := pinned[t.Digest]; !isPinned {
+				if kind, ok := in.Live[t.Digest]; ok {
+					reason = "run by " + kind
+				}
+			}
 			if in.KeepDigests[t.Digest] {
 				matched[t.Digest] = true
 				reason = pruneKeepDigestReason
@@ -204,7 +216,7 @@ func keepReason(image string, t PruneTag, rank, keepNewest int, pinned map[strin
 // deleteReason says why t is a delete candidate, from its own place in the
 // image's listing, so every candidate carries its push time and rank.
 func deleteReason(t PruneTag, rank, total, keepNewest int) string {
-	return fmt.Sprintf("pushed %s, rank %d of %d by push time; not in the installed pair, the previous pair, or a green ref, and not covered by the newest-tags rule (keep newest %d)",
+	return fmt.Sprintf("pushed %s, rank %d of %d by push time; not in the installed pair, the previous pair, or a live workload, and not a green ref or covered by the newest-tags rule (keep newest %d)",
 		t.PushedAt.UTC().Format(time.RFC3339), rank+1, total, keepNewest)
 }
 
