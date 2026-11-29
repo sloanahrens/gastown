@@ -1,0 +1,81 @@
+# The Forgejo registry tag pruning CronJob (gt-gebkrh). Hand-applied: the overseer
+# applies it and switches it on after the operator has seen a dry-run listing.
+#
+# REPLACE-WITH-DAEMON-DIGEST is the daemon image digest, written in the image and in
+# --keep-digest. The overseer replaces both; a placeholder deletes nothing, since the
+# command refuses a malformed --keep-digest.
+#
+# Only this CronJob mounts the delete token. The town claim is read-only except
+# .runtime/jobs, where the run writes its ledger. Whether the mounts suffice in a Job
+# is for the overseer's dry run to show.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gt-registry-prune
+  namespace: gt
+spec:
+  schedule: '0 * * * *'
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: prune
+              image: forgejo:3000/bot-registry/gastown-daemon@sha256:REPLACE-WITH-DAEMON-DIGEST
+              command:
+                - gt
+              args:
+                - update
+                - images
+                - prune
+                - --apply
+                - --max
+                - "30"
+                - --if-older-than
+                - 24h
+                - --registry-token-file
+                - /run/gt/registry-delete/token
+                - --keep-digest
+                - sha256:REPLACE-WITH-DAEMON-DIGEST
+              workingDir: /Users/sloan/gt
+              env:
+                - name: XDG_CONFIG_HOME
+                  value: /run/gt/xdg
+                - name: GIT_CONFIG_COUNT
+                  value: "1"
+                - name: GIT_CONFIG_KEY_0
+                  value: credential.http://forgejo:3000.helper
+                - name: GIT_CONFIG_VALUE_0
+                  value: '!gt git-credential-forgejo --host forgejo:3000 --token-file /run/gt/xdg/gt/forgejo-viewer.env'
+              volumeMounts:
+                - name: town-state
+                  mountPath: /Users/sloan/gt
+                  readOnly: true
+                - name: town-state
+                  mountPath: /Users/sloan/gt/.runtime/jobs
+                  subPath: .runtime/jobs
+                - name: viewer-token
+                  mountPath: /run/gt/xdg/gt/forgejo-viewer.env
+                  subPath: forgejo-viewer.env
+                  readOnly: true
+                - name: registry-delete
+                  mountPath: /run/gt/registry-delete
+                  readOnly: true
+          volumes:
+            - name: town-state
+              persistentVolumeClaim:
+                claimName: town-state
+            - name: viewer-token
+              secret:
+                secretName: daemon-forgejo-viewer.env
+                defaultMode: 256
+            - name: registry-delete
+              secret:
+                secretName: gt-registry-delete
+                defaultMode: 256
