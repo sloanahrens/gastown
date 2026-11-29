@@ -7,11 +7,10 @@ import (
 )
 
 // A gc tick refused while a squash run holds maintenanceGCRunning names the
-// squash run and its database. One refused while a gc cycle holds it keeps the
-// present line (gt-bsanyx).
+// squash run and its database, and one refused while a gc cycle holds it names
+// the cycle (gt-bsanyx, gt-iukjfo).
 func TestMaintenanceGCRefusedNames(t *testing.T) {
 	t.Parallel()
-	const gcCycleLine = "scheduled_maintenance: previous gc cycle still running — skipping this tick"
 	tests := []struct {
 		name   string
 		holder string
@@ -23,8 +22,9 @@ func TestMaintenanceGCRefusedNames(t *testing.T) {
 			want:   "scheduled_maintenance: the maintenance flag is held by squash run of hq — skipping this tick",
 		},
 		{
-			name: "gc cycle hold keeps the present line",
-			want: gcCycleLine,
+			name:   "gc cycle hold names the gc cycle",
+			holder: "gc cycle",
+			want:   "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick",
 		},
 	}
 	for _, tt := range tests {

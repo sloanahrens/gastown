@@ -79,7 +79,9 @@ func reconcilerCycleFixes(duty string, townStateRootErr error) bool {
 // reconcilerCycleWanted names, and reports whether it dispatched one. It holds
 // maintenanceGCRunning from the list through the dispatch: releasing it before
 // dispatchMaintenanceGC lets another starter take it and reports a cycle that
-// never ran (gt-5x01ng). A failed list releases it and starts nothing.
+// never ran (gt-5x01ng). While it holds the flag it names itself in
+// maintenanceFlagHolder, as startMaintenanceGC does. A failed list clears the
+// name, releases the flag and starts nothing.
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
 	duties := d.reconcilerCycleWanted(now, obs)
 	if len(duties) == 0 {
@@ -88,8 +90,10 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		return false
 	}
+	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
 	databases, localDataDir, err := d.reconcilerCycleList()
 	if err != nil {
+		d.maintenanceFlagHolder.CompareAndSwap(maintenanceGCHolder, "")
 		d.maintenanceGCRunning.Store(false)
 		d.logger.Printf("reconciler: no maintenance cycle: %v", err)
 		return false
