@@ -78,23 +78,6 @@ func readPatrolLastRunFile(townRoot string) (patrolLastRunState, error) {
 	return state, nil
 }
 
-// ReadPatrolRunningSince returns when the pass in flight for a patrol started,
-// as the persisted start marker records it, or the zero time when none is
-// running. A marker older than daemonStarted was left by a previous daemon
-// process whose pass never ended, so it reads as not running. A missing file or
-// entry reads as not running; an unreadable file is an error, as is a marker
-// whose daemonStarted is zero (see runningSinceOf).
-func ReadPatrolRunningSince(townRoot, patrol string, daemonStarted time.Time) (time.Time, error) {
-	state, err := readPatrolLastRunFile(townRoot)
-	if errors.Is(err, fs.ErrNotExist) {
-		return time.Time{}, nil
-	}
-	if err != nil {
-		return time.Time{}, err
-	}
-	return runningSinceOf(state, patrol, daemonStarted)
-}
-
 // runningSinceOf picks a patrol's pass start out of a record read once. The
 // daemon start is needed only to tell a marker this daemon wrote from one a
 // previous daemon left, so a patrol with no marker reads as not running whatever
@@ -173,7 +156,7 @@ func (m *patrolLastRunMemory) last() time.Time {
 // recordStart keeps when the pass in flight started, so a patrol that is
 // running can be told from one that is merely overdue. A pass that never
 // records its completion leaves the mark set until the process ends; the
-// persisted entry outlives the process, and ReadPatrolRunningSince discounts it.
+// persisted entry outlives the process, and runningSinceOf discounts it.
 func (m *patrolLastRunMemory) recordStart(at time.Time) {
 	m.mu.Lock()
 	m.runningSince = at.Round(0)
