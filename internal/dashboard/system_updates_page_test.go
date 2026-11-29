@@ -3,8 +3,10 @@ package dashboard
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The System updates pane draws the feed's joined section: one row per landed
@@ -506,6 +508,51 @@ func sweepTableLine(t *testing.T, dom *pageDOM, line int) []drawn {
 	return cells
 }
 
+// renderSystemUpdatesAt draws the pane at a fixed clock: the when cells are
+// dated against the clock the render is handed rather than the wall clock, so a
+// test pins the day boundary (gt-h698cz).
+func renderSystemUpdatesAt(t *testing.T, dom *pageDOM, now time.Time, state map[string]any) {
+	t.Helper()
+
+	js, err := json.Marshal(state)
+	if err != nil {
+		t.Fatalf("encoding the reading: %v", err)
+	}
+	if _, err := dom.vm.RunString("renderSystemUpdates(" + string(js) + ", " + strconv.FormatInt(now.UnixMilli(), 10) + ")"); err != nil {
+		t.Fatalf("drawing the pane at the fixed clock: %v", err)
+	}
+}
+
+// The when cell dates its sweep against the clock the render is handed, not the
+// wall clock, so a row drawn on its own day is from today even when the run
+// starts at any moment: the test pins both sides of a local midnight. Read just
+// before that midnight the row is today and draws only its time; read just
+// after it, the same row keeps the day it was drawn for (gt-h698cz).
+func TestSystemUpdatesWhenCellToday(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	midnight := time.Date(2026, 1, 16, 0, 0, 0, 0, time.Local)
+	before, after := midnight.Add(-30*time.Second), midnight.Add(30*time.Second)
+	stamp := before.UTC().Format(time.RFC3339)
+	clockOnly := pageExpr(t, dom, `clock("`+stamp+`").slice(0, 5)`)
+	dated := pageExpr(t, dom, `new Date("`+stamp+`").toLocaleDateString([], {month: "short", day: "numeric"}) + " " + clock("`+stamp+`").slice(0, 5)`)
+	state := sweepTableState(systemUpdatesSources{}, []any{sweepTableSweep(stamp, "aaaa11112222", 60)})
+	for _, tc := range []struct {
+		name string
+		now  time.Time
+		want string
+	}{
+		{"read just before local midnight", before, clockOnly},
+		{"read just after local midnight", after, dated},
+	} {
+		renderSystemUpdatesAt(t, dom, tc.now, state)
+		if got := sweepTableLine(t, dom, 1)[0].Text; got != tc.want {
+			t.Errorf("%s: the when cell reads %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // The pane draws the section's sweeps as a table under the sweep block and
 // above its commit rows (gt-8a819i): one line per sweep, newest first, with the
 // when, the commit, the three tier verdicts and the total, and a dash for a
@@ -514,8 +561,15 @@ func TestSystemUpdatesSweepTable(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
-	today := pageExpr(t, dom, "new Date().toISOString()")
-	dom.call(t, "renderSystemUpdates", sweepTableState(systemUpdatesSources{}, sweepTableSweeps(today)))
+	// The fixture's today sweep and the clock the pane draws at are the same
+	// fixed instant, so the row is from today whatever day the run happens on and
+	// the expectation cannot straddle local midnight (gt-h698cz).
+	today := "2026-03-04T09:12:00Z"
+	now, err := time.Parse(time.RFC3339, today)
+	if err != nil {
+		t.Fatalf("the fixture's today stamp: %v", err)
+	}
+	renderSystemUpdatesAt(t, dom, now, sweepTableState(systemUpdatesSources{}, sweepTableSweeps(today)))
 
 	if got := dom.element(t, "systemupdates").Kids; got != 2 {
 		t.Fatalf("the pane drew %d lines, want the table and the one commit row", got)
@@ -534,14 +588,14 @@ func TestSystemUpdatesSweepTable(t *testing.T) {
 
 	// A when-cell is the sweep's time on the viewer's clock, with the date unless
 	// the sweep is from today. The expected text is built from the page's own
-	// Date and clock, not from the function under test, so it holds in any zone.
+	// clock, not from the function under test, so it holds in any zone.
 	clockOf := func(iso string) string { return pageExpr(t, dom, `clock("`+iso+`").slice(0, 5)`) }
 	dated := func(iso string) string {
 		return pageExpr(t, dom, `new Date("`+iso+`").toLocaleDateString([], {month: "short", day: "numeric"})`) + " " + clockOf(iso)
 	}
 	// The stamps are the fixture's own. Line 3's is not a real time, so it draws a
-	// dash and has no title; a run that straddles local midnight would read the
-	// first sweep as not from today.
+	// dash and has no title; the first sweep is dated against the fixed clock
+	// above, so it reads as today wherever the run starts.
 	var stamps []string
 	for _, row := range sweepTableSweeps(today) {
 		stamps = append(stamps, row.(map[string]any)["at"].(string))

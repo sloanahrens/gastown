@@ -3210,11 +3210,14 @@ function systemUpdateSweepBlock(sweep) {
 
 // systemUpdateSweepWhen is a sweep's at as the table draws it: the viewer's
 // 24-hour clock, with the date when the sweep is not from today, since the list
-// spans days (gt-8a819i); a stamp that is not a real time draws a dash.
-function systemUpdateSweepWhen(at) {
+// spans days (gt-8a819i); a stamp that is not a real time draws a dash. now is
+// the clock the row is dated against, in epoch milliseconds, so a caller can
+// pass a fixed time; it defaults to the page's own clock (gt-h698cz).
+function systemUpdateSweepWhen(at, now) {
   if (!systemUpdateTimeSet(at)) return "–";
   const d = new Date(at);
-  const day = d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString([], {month: "short", day: "numeric"}) + " ";
+  const today = new Date(now == null ? Date.now() : now).toDateString();
+  const day = d.toDateString() === today ? "" : d.toLocaleDateString([], {month: "short", day: "numeric"}) + " ";
   return day + clock(at).slice(0, 5);
 }
 
@@ -3236,8 +3239,9 @@ function systemUpdateSweepVerdict(stages, tier) {
 // the record lost. An unread sweep source draws no table, and neither does a
 // reading with no sweeps: an unread section is not one that says there were
 // none. The failed packages of a RED sweep get their own line under it
-// (systemUpdateSweepFailedLines).
-function systemUpdateSweepsTable(su) {
+// (systemUpdateSweepFailedLines). now is the clock as systemUpdateSweepWhen
+// takes it (gt-h698cz).
+function systemUpdateSweepsTable(su, now) {
   if (!su || systemUpdateStageUnknown(su, "sweep")) return null;
   const sweeps = su.sweeps || [];
   if (!sweeps.length) return null;
@@ -3250,7 +3254,7 @@ function systemUpdateSweepsTable(su) {
   table.append(head);
   for (const row of sweeps) {
     const tr = el("tr");
-    const when = el("td", "title", systemUpdateSweepWhen(row.at));
+    const when = el("td", "title", systemUpdateSweepWhen(row.at, now));
     if (systemUpdateTimeSet(row.at)) when.title = row.at + " · " + age(row.at) + " ago";
     tr.append(when);
     const sha = String(row.sha || "");
@@ -3389,7 +3393,9 @@ function systemUpdateLastGreenLine(su) {
   return el("div", "surow sulastgreen", "last green " + sha + when + " · " + ahead);
 }
 
-function renderSystemUpdates(s) {
+// now is the clock as systemUpdateSweepWhen takes it, handed down so a caller
+// can pass a fixed time (gt-h698cz).
+function renderSystemUpdates(s, now) {
   const su = s.system_updates, banner = systemUpdateBannerRoll(su, Date.now());
   const sweep = su && su.now && su.now.sweep;
   // The sweep source may fail while an older Now block still names a running
@@ -3402,7 +3408,7 @@ function renderSystemUpdates(s) {
   if (sweep && !sweepUnknown) for (const line of systemUpdateSweepBlock(sweep)) box.append(line);
   const lastGreen = su && systemUpdateLastGreenLine(su);
   if (lastGreen) box.append(lastGreen);
-  for (const line of systemUpdateSweepsTable(su) || []) box.append(line);
+  for (const line of systemUpdateSweepsTable(su, now) || []) box.append(line);
   for (const line of systemUpdateSweepFailedLines(su)) box.append(line);
   if (!rows.length) { paintSystemUpdatesIcon(chips); box.append(el("div", "empty", su ? "no landed commits yet" : "reading the system updates…")); $("systemupdatesnote").textContent = ""; return; }
   for (const row of rows) {
