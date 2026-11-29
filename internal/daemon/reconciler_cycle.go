@@ -98,6 +98,7 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 		d.logger.Printf("reconciler: no maintenance cycle: %v", err)
 		return false
 	}
+	d.holdDuties(duties)
 	d.dispatchMaintenanceGC(databases, time.Time{}, nil, localDataDir)
 	d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
 	return true
