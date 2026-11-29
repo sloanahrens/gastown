@@ -166,10 +166,15 @@ func TestImageBuildRecordRecordsAPassImageRuns(t *testing.T) {
 func TestImageBuildRecordFailureLeavesThePairItemsUnchanged(t *testing.T) {
 	t.Parallel()
 	fx := newPairFixture(t)
-	fx.api.runErr = errors.New("the run list is unreadable")
 	var logs bytes.Buffer
 	rec := &Daemon{config: &Config{TownRoot: fx.town}, logger: log.New(&logs, "", 0)}
-	fx.check.record = func(rigs []pairReadyRig) { rec.recordImageBuilds(context.Background(), rigs) }
+	fx.check.record = func(rigs []pairReadyRig) {
+		failing := slices.Clone(rigs)
+		for i := range failing {
+			failing[i].API = &fakePairAPI{runErr: errors.New("the run list is unreadable")}
+		}
+		rec.recordImageBuilds(context.Background(), failing)
+	}
 	fx.run(pairT0)
 	fx.check.waitRecording()
 	items := fx.check.observed()
@@ -236,8 +241,7 @@ func TestImageBuildRecordWiredByThePairCheckStep(t *testing.T) {
 	}
 }
 
-// TestImageBuildRecordLogsUnopenableLedger: an unopenable ledger is logged and
-// nothing is recorded (gt-m4duk5).
+// TestImageBuildRecordLogsUnopenableLedger: an unopenable ledger is logged (gt-m4duk5).
 func TestImageBuildRecordLogsUnopenableLedger(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer

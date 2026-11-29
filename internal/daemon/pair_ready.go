@@ -421,8 +421,7 @@ func (c *pairReadyCheck) run(ctx context.Context, townRoot string, now time.Time
 }
 
 // startRecording runs the recorder in its own goroutine, so the pass returns
-// without waiting for it (gt-m4duk5). A recording still in flight is not
-// joined, since two would read every rig's runs twice.
+// without waiting for it (gt-m4duk5); a recording in flight is not joined.
 func (c *pairReadyCheck) startRecording(rigs []pairReadyRig, logf func(string, ...any)) {
 	c.mu.Lock()
 	if c.recording {
@@ -445,8 +444,7 @@ func (c *pairReadyCheck) startRecording(rigs []pairReadyRig, logf func(string, .
 	}()
 }
 
-// waitRecording blocks until the recording goroutine returns. Its owner calls
-// it to keep a recording from outliving what it was started for.
+// waitRecording blocks until the recording goroutine returns (gt-m4duk5).
 func (c *pairReadyCheck) waitRecording() {
 	c.recordWG.Wait()
 }
@@ -1542,8 +1540,7 @@ func (p pairReadyTagReader) TagDigest(ctx context.Context, image, tag string) (s
 }
 
 // checkPairReady is the pair check's heartbeat step. It runs within its own
-// budget, and a failed read never changes the state a rig held. Beside the
-// check it runs each image rig's recording in its own goroutine (gt-m4duk5).
+// budget, and a failed read never changes the state a rig held.
 func (d *Daemon) checkPairReady() {
 	parent := d.ctx
 	if parent == nil {
