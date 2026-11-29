@@ -901,7 +901,21 @@ func buildAllRigSeats(rigs []*rig.Rig, build rigSeatBuilder) [][]polecatSeat {
 	return rigSeats
 }
 
+// polecatListRigArgNote names a rig argument that --all discards, so
+// `gt polecat list <rig> --all` does not read as a filtered list. The rows
+// still cover every rig: operator runbooks run this with --json and filter on
+// .rig, so the note goes to stderr and the command never filters or refuses.
+func polecatListRigArgNote(all bool, args []string) string {
+	if !all || len(args) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("--all lists every rig; the rig argument %s is ignored", args[0])
+}
+
 func runPolecatList(cmd *cobra.Command, args []string) error {
+	if note := polecatListRigArgNote(polecatListAll, args); note != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), note)
+	}
 	var rigs []*rig.Rig
 
 	if polecatListAll {

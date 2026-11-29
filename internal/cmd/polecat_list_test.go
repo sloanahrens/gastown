@@ -429,3 +429,28 @@ func TestFilterPolecatNames(t *testing.T) {
 		t.Errorf("filterPolecatNames(nope) = %v, want none", got)
 	}
 }
+
+// TestPolecatListRigArgNote covers the note runPolecatList writes to stderr
+// when --all discards a rig argument, and its absence whenever none is
+// discarded: a bare --all and a bare rig both list what they say.
+func TestPolecatListRigArgNote(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		all  bool
+		args []string
+		want string
+	}{
+		{"all with a rig", true, []string{"gastown"}, "--all lists every rig; the rig argument gastown is ignored"},
+		{"all alone", true, nil, ""},
+		{"rig alone", false, []string{"gastown"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := polecatListRigArgNote(tc.all, tc.args); got != tc.want {
+				t.Errorf("polecatListRigArgNote(%v, %v) = %q, want %q", tc.all, tc.args, got, tc.want)
+			}
+		})
+	}
+}
