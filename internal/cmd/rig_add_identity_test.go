@@ -5,11 +5,13 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // recordIdentity is a create func that records the bead step in the event slice.
-func recordIdentity(events *[]string, err error) func() error {
-	return func() error { *events = append(*events, "create"); return err }
+func recordIdentity(events *[]string, err error) func() (*beads.Issue, error) {
+	return func() (*beads.Issue, error) { *events = append(*events, "create"); return nil, err }
 }
 
 func TestRigAddIdentityOrder(t *testing.T) {

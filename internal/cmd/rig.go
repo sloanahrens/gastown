@@ -511,18 +511,13 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 	// Route registration is handled inside AddRig, before agent bead creation, to
 	// avoid "no route found" warnings (#1424). The rig identity bead is created
 	// from the rig root, where the rig's beads live (gt-3lvcjz.17), after the
-	// gateway step, so a gateway has the database when the bead is written
-	// (gt-vk8kt4).
-	var createIdentity func() error
+	// gateway workspace step (gt-vk8kt4), so the push to the gateway is attempted
+	// first.
+	var createIdentity func() (*beads.Issue, error)
 	if prefix := newRig.Config.Prefix; prefix != "" {
 		beadsWorkDir := filepath.Join(townRoot, name)
-		createIdentity = func() error {
-			_, err := beads.CreateRigBead(beads.New(beadsWorkDir), name, &beads.RigFields{Repo: gitURL, Prefix: prefix, State: beads.RigStateActive})
-			if err != nil {
-				return err
-			}
-			fmt.Printf("  Created rig identity bead: %s\n", beads.RigBeadIDWithPrefix(prefix, name))
-			return nil
+		createIdentity = func() (*beads.Issue, error) {
+			return beads.CreateRigBead(beads.New(beadsWorkDir), name, &beads.RigFields{Repo: gitURL, Prefix: prefix, State: beads.RigStateActive})
 		}
 	}
 
