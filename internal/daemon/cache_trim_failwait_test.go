@@ -563,7 +563,8 @@ func TestCacheTrimWaitFailureNamesTheDeadline(t *testing.T) {
 // failed Job's error names when its two streams fill the log in the order that
 // used to lose the verdict: the refusal printed before the plan line is still
 // the verdict, so an under-cap claim is recorded ok and left unparked, while a
-// plan log with no refusal line names its last line and parks the claim.
+// plan log with no refusal line names its last line and parks the claim, as
+// does one that cannot be read, which names no line.
 func TestCacheTrimNothingRemovableLineOrder(t *testing.T) {
 	t.Parallel()
 	const (
@@ -571,20 +572,24 @@ func TestCacheTrimNothingRemovableLineOrder(t *testing.T) {
 		refusal  = "trim-list-write: the claim at /cache is under its 10737418240-byte cap: nothing to trim"
 		tail     = "the claim could not be listed"
 	)
+	unreadable := cliReply{stderr: "Error from server: pod is not found\n", code: 1}
 	for _, tc := range []struct {
-		name, plan, outcome, named string
-		ok                         bool
+		name, outcome, named string
+		plan                 cliReply
+		ok                   bool
 	}{
-		{"the refusal printed before the plan line", refusal + "\n" + planLine + "\n", cacheTrimRunOK, "", true},
-		{"no refusal line names the last line", "reading the claim\n" + tail + "\n", cacheTrimRunFailed,
-			"failed: the trim Job " + cacheTrimJob + " failed: " + tail, false},
+		{"the refusal printed before the plan line", cacheTrimRunOK, "", cliReply{stdout: refusal + "\n" + planLine + "\n"}, true},
+		{"no refusal line names the last line", cacheTrimRunFailed,
+			"the trim Job " + cacheTrimJob + " failed: " + tail, cliReply{stdout: "reading the claim\n" + tail + "\n"}, false},
+		{"an unreadable plan log names no line", cacheTrimRunFailed,
+			"the trim Job " + cacheTrimJob + " failed; its logs hold no line", unreadable, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newCacheTrimFixture(t, "", map[string]cliReply{
 				cacheTrimFailWaitFailedVerb:  {},
 				cacheTrimFailWaitTrimLogVerb: {stdout: "\n"},
-				cacheTrimFailWaitPlanLogVerb: {stdout: tc.plan},
+				cacheTrimFailWaitPlanLogVerb: tc.plan,
 			})
 			held := cacheTrimFailWaitHold(t, f, cacheTrimFailWaitCompleteVerb)
 			if ok := viaJob(t, f, true, map[string]string{}); ok != tc.ok {
