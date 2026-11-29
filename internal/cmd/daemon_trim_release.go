@@ -30,7 +30,8 @@ directory, which the daemon's next trim pass reads and removes, freeing the
 park it honors. The command talks to no daemon and restarts nothing. A claim
 that is not parked is unaffected: the next pass removes the stray request and
 releases nothing.`,
-		Args: cobra.ExactArgs(1),
+		Args:         cobra.ExactArgs(1),
+		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			namespace, claim, err := parseDaemonTrimReleaseClaim(args[0])
 			if err != nil {

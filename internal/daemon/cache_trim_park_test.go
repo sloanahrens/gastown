@@ -25,7 +25,7 @@ func newCacheTrimParkDaemon(t *testing.T, logs io.Writer) *Daemon {
 // would leave for the claim.
 func writeCacheTrimUnparkRequest(t *testing.T, d *Daemon) string {
 	t.Helper()
-	path := cacheTrimUnparkPath(d.config.TownRoot, cacheTrimNamespace, cacheTrimClaimName)
+	path := CacheTrimUnparkPath(d.config.TownRoot, cacheTrimNamespace, cacheTrimClaimName)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("create the request directory: %v", err)
 	}
@@ -171,6 +171,31 @@ func TestCacheTrimUnparkReleasesAParkedClaim(t *testing.T) {
 	}
 }
 
+// TestCacheTrimUnparkReadsTheRequestTheCommandWrites pins that the command and
+// the daemon share one path: `gt daemon trim-release` writes its empty request
+// at CacheTrimUnparkPath, and a request left there with the command's own
+// permissions frees a parked claim (gt-i65tt0).
+func TestCacheTrimUnparkReadsTheRequestTheCommandWrites(t *testing.T) {
+	t.Parallel()
+	var logs strings.Builder
+	d := newCacheTrimParkDaemon(t, &logs)
+	d.cacheTrimPark(cacheTrimNamespace, cacheTrimClaimName, errors.New("applying the trim Job: the server refused"))
+	path := CacheTrimUnparkPath(d.config.TownRoot, cacheTrimNamespace, cacheTrimClaimName)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create the request directory as the command does: %v", err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatalf("write the request as the command does: %v", err)
+	}
+
+	if d.cacheTrimParked(cacheTrimNamespace, cacheTrimClaimName) {
+		t.Fatal("the claim is still parked after the command's request at its path")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the request %s was not removed: err = %v", path, err)
+	}
+}
+
 // TestCacheTrimUnparkKeepsTheParkWhenTheRequestSurvives pins the refusals: no
 // request, one that cannot be removed (a non-empty directory at its path) and
 // one that cannot be read (a regular file where its directory belongs, so stat
@@ -208,7 +233,7 @@ func TestCacheTrimUnparkKeepsTheParkWhenTheRequestSurvives(t *testing.T) {
 			var logs strings.Builder
 			d := newCacheTrimParkDaemon(t, &logs)
 			d.cacheTrimPark(cacheTrimNamespace, cacheTrimClaimName, errors.New("applying the trim Job: the server refused"))
-			path := cacheTrimUnparkPath(d.config.TownRoot, cacheTrimNamespace, cacheTrimClaimName)
+			path := CacheTrimUnparkPath(d.config.TownRoot, cacheTrimNamespace, cacheTrimClaimName)
 			if tc.prepare != nil {
 				tc.prepare(t, path)
 			}
