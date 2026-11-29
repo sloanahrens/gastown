@@ -26,9 +26,10 @@ var envArgNames = map[string]bool{"env": true, "environ": true, "cmdEnv": true, 
 
 // ScanEnvArgs parses every *_test.go under root/internal and root/cmd, build tags
 // included, and reports failure args that print an environment: a name, a selector
-// whose last name is Env, or os.Environ(). An unreadable file errors. A file that
-// holds neither "env" nor "Env" is skipped unparsed, since every expression the scan
-// flags holds one; a syntax error in such a file is left to the compile.
+// whose last name is Env, or a call to Environ on any receiver. An unreadable file
+// errors. A file that holds neither "env" nor "Env" is skipped unparsed, since
+// every expression the scan flags holds one; a syntax error in such a file is left
+// to the compile.
 func ScanEnvArgs(root string) ([]Violation, error) {
 	fset, vs := token.NewFileSet(), []Violation{}
 	for _, sub := range []string{"cmd", "internal"} {
@@ -102,9 +103,9 @@ func envArgsFile(fset *token.FileSet, f *ast.File) []Violation {
 	return vs
 }
 
-// envArg reports whether e names an environment directly: os.Environ(), a plain
-// identifier named for one, a selector whose last name is Env, or a fmt.Sprintf
-// carrying one. Nothing else is.
+// envArg reports whether e names an environment directly: a call to Environ on
+// any receiver, a plain identifier named for one, a selector whose last name is
+// Env, or a fmt.Sprintf carrying one. Nothing else is.
 func envArg(e ast.Expr, imp map[string]string) (token.Pos, bool) {
 	switch e := e.(type) {
 	case *ast.Ident:
@@ -116,18 +117,16 @@ func envArg(e ast.Expr, imp map[string]string) (token.Pos, bool) {
 		if !ok {
 			return token.NoPos, false
 		}
+		if sel.Sel.Name == "Environ" {
+			return e.Pos(), true
+		}
 		x, ok := sel.X.(*ast.Ident)
-		if !ok || x.Obj != nil {
+		if !ok || x.Obj != nil || imp[x.Name] != "fmt" || sel.Sel.Name != "Sprintf" {
 			return token.NoPos, false
 		}
-		switch imp[x.Name] + "." + sel.Sel.Name {
-		case "os.Environ":
-			return e.Pos(), true
-		case "fmt.Sprintf":
-			for _, arg := range e.Args {
-				if pos, bad := envArg(arg, imp); bad {
-					return pos, true
-				}
+		for _, arg := range e.Args {
+			if pos, bad := envArg(arg, imp); bad {
+				return pos, true
 			}
 		}
 	}
