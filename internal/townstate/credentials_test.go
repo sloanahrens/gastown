@@ -290,6 +290,7 @@ func TestFindCredentialsReadsYAMLFlowMapping(t *testing.T) {
 		{"an environment reference flow value is clean", "{password: ${PW}}\n", nil},
 		{"a flow pair that is not a credential is clean", "{retries: 3}\n", nil},
 		{"a flow set under a credential key is still read as a scalar", "password: {hunter2}\n", []string{"yaml:password"}},
+		{"a credential key whose flow mapping has no credential pair is still a finding", "password: {user: bob}\n", []string{"yaml:password"}},
 		{"a pair with no key is not read", "{: hunter2}\n", nil},
 	}
 	for _, c := range cases {

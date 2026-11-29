@@ -675,11 +675,12 @@ func FindCredentials(data []byte) []string {
 			}
 			continue
 		}
-		// A value that is itself a flow mapping is judged pair by pair, not as a
-		// scalar, so a credential pair under a non-credential outer key is read.
+		// A value that is itself a flow mapping has its pairs judged too, so a
+		// credential pair under a non-credential outer key is read. The outer key is
+		// still judged below as a scalar, as before, so a credential key whose value
+		// is a flow mapping stays a finding (gt-z2ecny).
 		if rules, isFlow := flowMappingSecrets(raw); isFlow {
 			found = append(found, rules...)
-			continue
 		}
 		value := yamlValue(raw)
 		if credentialName(name) && isSecret(name, value) {
