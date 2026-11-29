@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -312,6 +313,106 @@ func TestReadMaintenanceGCStateRefusesLinksAndAnOversizeFile(t *testing.T) {
 				t.Fatalf("err = %v, want a refusal naming %q", err, c.wantErr)
 			}
 		})
+	}
+}
+
+// readUnderHangGuard runs read under within's hang guard. A cleanup releases an
+// open the read left blocked on a FIFO at path, so a bug that drops O_NONBLOCK
+// fails the row instead of hanging the test binary.
+func readUnderHangGuard[T any](t *testing.T, path string, read func() (T, error)) (T, error) {
+	t.Helper()
+	type result struct {
+		val T
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		val, err := read()
+		done <- result{val, err}
+	}()
+	t.Cleanup(func() {
+		if w, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			w.Close()
+		}
+	})
+	r := within(t, 5*time.Second, "read", done)
+	return r.val, r.err
+}
+
+func TestReadMaintenanceGCStateFile(t *testing.T) {
+	t.Parallel()
+	valid := []byte(`{"last_gc":{}}`)
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("Mkfifo: %v", err)
+	}
+	oversize := filepath.Join(dir, "oversize")
+	if err := os.WriteFile(oversize, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(oversize, maintenanceGCStateMaxBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	regular := filepath.Join(dir, "regular")
+	if err := os.WriteFile(regular, valid, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	subdir := filepath.Join(dir, "subdir")
+	if err := os.Mkdir(subdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ name, path, want string }{
+		{"a FIFO", fifo, fifo + " is a FIFO"},
+		{"a directory", subdir, subdir + " is a directory"},
+		{"a file one byte past the bound", oversize, strconv.Itoa(int(maintenanceGCStateMaxBytes)) + "-byte bound"},
+		{"a regular file", regular, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			data, err := readUnderHangGuard(t, c.path, func() ([]byte, error) {
+				return readMaintenanceGCStateFile(c.path)
+			})
+			if c.want == "" {
+				if err != nil || !bytes.Equal(data, valid) {
+					t.Fatalf("read = %q, %v, want %q and nil", data, err, valid)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "unparseable") {
+				t.Fatalf("err = %v, want a refusal holding %q, not unparseable", err, c.want)
+			}
+			if c.path == fifo {
+				if fi, lerr := os.Lstat(fifo); lerr != nil || fi.Mode()&os.ModeNamedPipe == 0 {
+					t.Fatalf("the FIFO is gone or no longer a pipe: %v, %v", fi, lerr)
+				}
+			}
+		})
+	}
+	if _, err := readMaintenanceGCStateFile(filepath.Join(dir, "missing")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing path err = %v, want fs.ErrNotExist", err)
+	}
+}
+
+// TestReadMaintenanceGCStateRefusesAFIFO drives the state read through its
+// production call site: a FIFO at the state path is refused by the read's own
+// Stat and left in place, where by-name os.ReadFile would block on the open.
+func TestReadMaintenanceGCStateRefusesAFIFO(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	path := maintenanceGCStatePath(town)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatalf("Mkfifo: %v", err)
+	}
+	_, err := readUnderHangGuard(t, path, func() (maintenanceGCState, error) {
+		return readMaintenanceGCState(town)
+	})
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "FIFO") || errors.Is(err, errMaintenanceGCStateUnparseable) {
+		t.Fatalf("read = %v, want the non-regular refusal naming the path and FIFO, not unparseable", err)
 	}
 }
 
