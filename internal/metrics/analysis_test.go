@@ -995,13 +995,78 @@ func TestPanelWeeklyReportsARowItCannotRead(t *testing.T) {
 	t.Parallel()
 
 	var reported []string
-	got := panelWeekly([]Row{{"week": "2026-10-05", "rig": "gastown", "attempts": "not a number"}},
+	got := panelWeekly([]Row{{"week": "2026-10-05", "rig": "gastown", "attempts": "not a number"}}, analyseNow,
 		func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) })
 	if len(got) != 0 {
 		t.Errorf("panelWeekly = %+v, want no trend from a row it cannot read", got)
 	}
 	if len(reported) == 0 || !strings.Contains(reported[0], "weekly") {
 		t.Errorf("panelWeekly reported %v, want one line naming the weekly trend's failure", reported)
+	}
+}
+
+// panelWeekLandings is n landings in one rig's week, enough for the weekly
+// builder to call the week thick.
+func panelWeekLandings(week string, n int) []Row {
+	rows := make([]Row, 0, n)
+	for i := 0; i < n; i++ {
+		rows = append(rows, Row{
+			"bead":                    fmt.Sprintf("gt-w%02d", i),
+			"rig":                     "gastown",
+			"week":                    week,
+			"attempts":                "1",
+			"rejected_before_landing": "0",
+			"manual_rescue":           "0",
+			"unreadable":              "0",
+		})
+	}
+	return rows
+}
+
+// TestPanelWeeklyMarksTheWeekInProgress marks a week whose seventh day has not
+// ended at now, and only that week: a week ending exactly at now is complete,
+// and so is an older one. A six-day span would leave the Sunday row unmarked.
+func TestPanelWeeklyMarksTheWeekInProgress(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		week string
+		now  time.Time
+		want bool
+	}{
+		{"a week whose last day is today is partial", "2026-11-23", time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), true},
+		{"a week ending after now is partial", "2026-11-23", time.Date(2026, 11, 29, 23, 59, 0, 0, time.UTC), true},
+		{"a week ending exactly at now is complete", "2026-11-23", time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), false},
+		{"an older week is complete", "2026-11-16", time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := panelWeekly(panelWeekLandings(tc.week, 10), tc.now, func(string, ...any) {})
+			want := PanelWeek{Week: tc.week, Landings: 10, Partial: tc.want}
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("panelWeekly = %+v, want one thick week %+v", got, want)
+			}
+		})
+	}
+}
+
+// TestPanelWeeklyLeavesOutAWeekItCannotDate refuses a week label that is no
+// calendar day: it can neither be placed against now nor called complete, so
+// the panel drops it and the report line names it rather than drawing it as
+// finished.
+func TestPanelWeeklyLeavesOutAWeekItCannotDate(t *testing.T) {
+	t.Parallel()
+
+	var reported []string
+	got := panelWeekly(panelWeekLandings("not-a-date", 10), analyseNow,
+		func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) })
+	if len(got) != 0 {
+		t.Errorf("panelWeekly = %+v, want no row from a week it cannot date", got)
+	}
+	if len(reported) == 0 || !strings.Contains(reported[0], "not-a-date") {
+		t.Errorf("panelWeekly reported %v, want one line naming the undatable week", reported)
 	}
 }
 
