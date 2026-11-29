@@ -457,7 +457,13 @@ func (w *Worker) bead(id string) *beadState {
 // write to the bead lifts the hold (gt-5phoiv).
 func (w *Worker) parked(id string) bool {
 	st := w.state[id]
-	return st != nil && st.parked && w.now().Before(st.until)
+	if st == nil || !st.parked || !w.now().Before(st.until) {
+		if st != nil {
+			st.parked = false // a park whose time ran out is no hold (gt-5nhzhw)
+		}
+		return false
+	}
+	return true
 }
 
 func (w *Worker) outcomeMemo() *outcomeMemos {
@@ -703,19 +709,17 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		if beads.HasLabel(issue, LabelLandingRetry) {
 			err := w.Beads.Update(issue.ID, beads.UpdateOptions{RemoveLabels: []string{LabelLandingRetry}})
 			if err != nil {
+				// The retry has not started: count and raise it, not log it (gt-5nhzhw).
 				w.logf("%s: removing %s: %v; the park stands and the next pass tries the label again", issue.ID, LabelLandingRetry, err)
-				rep.Skipped++
+				w.escalate(issue.ID, "retry-label", fmt.Sprintf("Landing worker: %s carries %s, but removing the label failed (%s); the retry has not started and the next pass tries the label again. No rework is needed.", issue.ID, LabelLandingRetry, errorLine(err)))
+				rep.Failed++
 				continue
 			}
-			// The run is dropped whole, so a field added later starts at
-			// zero; the annotations the bead already carries outlive it as
-			// they do any other run, except the infrastructure notice, which
-			// the new run posts again (gt-46bh2y).
-			st := w.state[issue.ID]
-			delete(w.state, issue.ID)
-			if st != nil && len(st.annotated) > 0 {
-				delete(st.annotated, "infra")
-				w.bead(issue.ID).annotated = st.annotated
+			// A parked bead's run is ended here; on an unparked bead the label
+			// comes off and the run the pass is working with stays (gt-5nhzhw).
+			if w.parked(issue.ID) {
+				w.endFailureRun(issue.ID)
+				delete(w.bead(issue.ID).annotated, "infra")
 			}
 			w.outcomeMemo().forget(issue.ID)
 		}

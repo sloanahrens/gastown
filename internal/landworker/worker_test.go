@@ -1767,3 +1767,45 @@ func TestPassLandingRetryLabelWriteFailureKeepsThePark(t *testing.T) {
 		t.Fatalf("the pass after the write recovered attempted gt-abc %d times; want the retry", n)
 	}
 }
+
+// TestPassLandingRetryLabelWriteFailureIsReported: the failed write is counted and raised (gt-5nhzhw).
+func TestPassLandingRetryLabelWriteFailureIsReported(t *testing.T) {
+	t.Parallel()
+	ctx := waitCtx(t)
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
+		t.Fatal(err)
+	}
+	raised := make(chan string, 1)
+	h.w.Escalate = func(_, _, message string) { raised <- message }
+	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
+	if rep := h.w.Pass(context.Background()); rep.Failed != 1 {
+		t.Fatalf("report %v; want the failed label write counted as a failure, not a skip", rep)
+	}
+	if got := recvBounded(t, ctx, raised, "the failed label write's escalation"); !strings.Contains(got, LabelLandingRetry) {
+		t.Fatalf("escalation %q; want it to name %s", got, LabelLandingRetry)
+	}
+}
+
+// TestPassRetryLabelLeavesAnUnparkedRunAlone: the label leaves an unparked run alone (gt-5nhzhw).
+func TestPassRetryLabelLeavesAnUnparkedRunAlone(t *testing.T) {
+	t.Parallel()
+	ctx := waitCtx(t)
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	cleared := make(chan string, 1)
+	h.w.FailingEscalate = func(string, string) {}
+	h.w.FailingClear = func(beadID string) { cleared <- beadID }
+	h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, pushRefusedErr() }
+	h.w.Pass(context.Background())
+	h.now = h.now.Add(infraParkWait + time.Minute)
+	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
+		t.Fatal(err)
+	}
+	h.lander.fn = nil
+	h.w.Pass(context.Background())
+	if got := recvBounded(t, ctx, cleared, "the landing's FailingClear"); got != "gt-abc" {
+		t.Fatalf("cleared %q; want the landing to close the run's escalation", got)
+	}
+}
