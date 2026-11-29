@@ -2,10 +2,17 @@ package townreboot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/steveyegge/gastown/internal/vmstart"
 )
+
+// exitCoder is the error a failed command carries when it exited non-zero, as
+// *exec.ExitError does.
+type exitCoder interface {
+	ExitCode() int
+}
 
 // registryProfile is the VM whose Lima forward must own the Mac's registry
 // port; the control VM's node-local forwarder binds the same port, so only one
@@ -36,15 +43,40 @@ func RegistryCheck(run Runner) Check {
 			if owner.Profile == registryProfile && owner.Healthy {
 				return Result{OK: true, Detail: registryProfile + " owns port 5001 and answers"}
 			}
-			return Result{Detail: registryDetail(owner), Fix: registryFix}
+			held := false
+			if owner.Profile == "" && !owner.Healthy {
+				// The owner read gives the same value for a free port and for a
+				// listener it cannot name, so the port is read again (gt-cfj6f7).
+				held, err = listenerHeld(ctx, run)
+				if err != nil {
+					return Result{Detail: fmt.Sprintf("read the registry forward: %v", err)}
+				}
+			}
+			return Result{Detail: registryDetail(owner, held), Fix: registryFix}
 		},
 	}
 }
 
-// registryDetail names the owner the read found. An empty profile is a
-// listener for neither VM, or none at all; the registry's answer tells the two
-// apart, so a port that answers is never reported as nothing listening.
-func registryDetail(owner vmstart.Owner) string {
+// listenerHeld reports whether any process listens on the registry port. lsof
+// exits 1 when nothing matches, which is a free port; any other failure is an
+// error, so an unreadable port is never reported as free (gt-cfj6f7).
+func listenerHeld(ctx context.Context, run Runner) (bool, error) {
+	_, err := run(ctx, "lsof", "-nP", "-iTCP:5001", "-sTCP:LISTEN", "-Fp")
+	if err == nil {
+		return true, nil
+	}
+	var coded exitCoder
+	if errors.As(err, &coded) && coded.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, fmt.Errorf("read the listener on port 5001: %w", err)
+}
+
+// registryDetail names the owner the read found. held says whether any listener
+// holds the port. It is read only when the owner has no profile and the registry
+// does not answer; in that state a free port is the one that reads as nothing
+// listening.
+func registryDetail(owner vmstart.Owner, held bool) string {
 	switch {
 	case owner.Profile == registryProfile:
 		return registryProfile + " owns port 5001 but the registry does not answer"
@@ -52,6 +84,8 @@ func registryDetail(owner vmstart.Owner) string {
 		return owner.Profile + " owns port 5001"
 	case owner.Healthy:
 		return "no gt-sbx or gt-control forward owns port 5001"
+	case held:
+		return "an unidentified listener holds port 5001 and does not answer"
 	}
 	return "nothing listens on port 5001"
 }

@@ -23,15 +23,23 @@ const registryCommand = "ssh -S /Users/me/.colima/_lima/colima-gt-sbx/ssh.sock -
 type registryResponse struct {
 	lsofOut, psOut, curlOut string
 	lsofErr, psErr, curlErr error
+	// relistErr fails the second lsof read, the one that runs only when the
+	// owner read names no VM and the registry does not answer.
+	relistErr error
 }
 
 // registryFake is a Runner that records every call and answers lsof, ps and
-// curl from resp.
+// curl from resp; the second lsof call answers relistErr when it is set.
 func registryFake(calls *[][]string, resp registryResponse) Runner {
+	lsofCalls := 0
 	return func(_ context.Context, name string, args ...string) ([]byte, error) {
 		*calls = append(*calls, append([]string{name}, args...))
 		switch name {
 		case "lsof":
+			lsofCalls++
+			if lsofCalls == 2 && resp.relistErr != nil {
+				return nil, resp.relistErr
+			}
 			return []byte(resp.lsofOut), resp.lsofErr
 		case "ps":
 			return []byte(resp.psOut), resp.psErr
@@ -86,6 +94,17 @@ func TestRebootCheckNetworkRegistryRows(t *testing.T) {
 			resp:       &registryResponse{lsofOut: "p6000\n", psOut: "/usr/local/bin/registry-proxy", curlOut: "200"},
 			wantDetail: "no gt-sbx or gt-control forward owns port 5001",
 			wantFix:    "gt town vms start",
+		},
+		{
+			name:       "an unidentified listener does not answer",
+			resp:       &registryResponse{lsofOut: "p6000\n", psOut: "/usr/local/bin/registry-proxy", curlOut: "000", curlErr: curlDead},
+			wantDetail: "an unidentified listener holds port 5001 and does not answer",
+			wantFix:    "gt town vms start",
+		},
+		{
+			name:       "the listener re-read fails",
+			resp:       &registryResponse{lsofErr: noListener, curlOut: "000", curlErr: curlDead, relistErr: errors.New("lsof: operation not permitted")},
+			wantDetail: "read the registry forward: read the listener on port 5001: lsof: operation not permitted",
 		},
 		{
 			name:       "the listener read fails",
