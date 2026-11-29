@@ -312,9 +312,10 @@ func estopHold(townRoot, rig string) string {
 
 // RigHold is OperatorHold plus the holds that cover one rig, for a dispatcher
 // that knows which rig it is about to sling into: the rig's ESTOP
-// (<town>/ESTOP.<rig>) and the operator's dispatch hold on its registry entry
-// (townconfig.DispatchHeldReason). An empty rig answers for the town, and the
-// town-wide holds win because they are checked first.
+// (<town>/ESTOP.<rig>), the daemon's red hold for that rig (RigRedHold) and the
+// operator's dispatch hold on its registry entry (townconfig.DispatchHeldReason).
+// An empty rig answers for the town, and the town-wide holds win because they
+// are checked first.
 func RigHold(townRoot, rig string) string {
 	return RigHoldIgnoring(townRoot, rig)
 }
@@ -322,8 +323,9 @@ func RigHold(townRoot, rig string) string {
 // RigHoldIgnoring is RigHold with the town-wide hold sources named in ignore
 // left out, by the names HoldView gives them. A tick whose only town-wide hold
 // is the operator hold file passes OperatorHoldSource, and still stops at the
-// rig's own holds: its ESTOP and its dispatch hold (gt-r6lb5v). A town-wide
-// source that is not named still holds first, and so does a missing town root.
+// rig's own holds: its ESTOP, its red hold and its dispatch hold (gt-r6lb5v,
+// gt-y1wgc0). A town-wide source that is not named still holds first, and so
+// does a missing town root.
 func RigHoldIgnoring(townRoot, rig string, ignore ...string) string {
 	for _, source := range holdView(townRoot, ring.TownKey(os.Getenv), time.Now(), noRigs).Sources {
 		if source.Reason != "" && !slices.Contains(ignore, source.Name) {
@@ -334,6 +336,9 @@ func RigHoldIgnoring(townRoot, rig string, ignore ...string) string {
 		return ""
 	}
 	if reason := estopHold(townRoot, rig); reason != "" {
+		return reason
+	}
+	if reason := RigRedHold(townRoot, rig); reason != "" {
 		return reason
 	}
 	return townconfig.DispatchHeldReason(townRoot, rig)
