@@ -36,6 +36,9 @@ type trimPathsFS struct {
 	open func(root string) (trimRoot, error)
 	// now is the clock a removal judges a file's age by.
 	now func() time.Time
+	// clock is the clock the run's elapsed time is measured by, read around the removal so a test
+	// reads an exact span.
+	clock func() time.Time
 }
 
 // diskTrimPathsFS is the filesystem of the container that runs the trim Job: the claim at its mount
@@ -58,13 +61,14 @@ func diskTrimPathsFS() trimPathsFS {
 		resolve: filepath.EvalSymlinks,
 		open:    openClaimRoot,
 		now:     time.Now,
+		clock:   time.Now,
 	}
 }
 
-// trimRoot is the claim root a trim-paths run holds: modTime reads a target's time and close releases it.
+// trimRoot is the claim root a trim-paths run holds: stat reads a target's time and size, close releases it.
 type trimRoot struct {
-	modTime func(rel string) (time.Time, error)
-	close   func() error
+	stat  func(rel string) (time.Time, int64, error)
+	close func() error
 }
 
 // openClaimRoot opens the claim root a run holds, so a directory swapped out of the claim fails the read.
@@ -73,12 +77,12 @@ func openClaimRoot(root string) (trimRoot, error) {
 	if err != nil {
 		return trimRoot{}, err
 	}
-	return trimRoot{func(rel string) (time.Time, error) {
+	return trimRoot{func(rel string) (time.Time, int64, error) {
 		info, err := r.Lstat(rel)
 		if err != nil {
-			return time.Time{}, err
+			return time.Time{}, 0, err
 		}
-		return info.ModTime(), nil
+		return info.ModTime(), info.Size(), nil
 	}, r.Close}, nil
 }
 
@@ -99,11 +103,12 @@ func removeInRoot(root, rel string) (err error) {
 }
 
 // TrimPathsResult is what one trim-paths run did: how many of the listed files it removed, how many
-// were already gone, and how many a seat used since the listing, which the age floor keeps.
+// were already gone, how many a seat used since the listing, which the age floor keeps, and the bytes of the removed files.
 type TrimPathsResult struct {
-	Removed int
-	Absent  int
-	Kept    int
+	Removed      int
+	Absent       int
+	Kept         int
+	RemovedBytes int64
 }
 
 // RemoveTrimPaths removes every path the shard mounts under listDir list, relative to root.
@@ -304,12 +309,13 @@ func removeTargets(realRoot string, targets []string, gone int, w trimPathsFS) (
 	failed, firstPath := 0, ""
 	var firstErr error
 	for _, target := range targets {
-		kept, err := removeTarget(r, realRoot, target, w)
+		kept, size, err := removeTarget(r, realRoot, target, w)
 		switch {
 		case err == nil && kept:
 			res.Kept++
 		case err == nil:
 			res.Removed++
+			res.RemovedBytes += size
 		case errors.Is(err, fs.ErrNotExist):
 			res.Absent++
 		default:
@@ -325,23 +331,26 @@ func removeTargets(realRoot string, targets []string, gone int, w trimPathsFS) (
 	return res, nil
 }
 
-// removeTarget removes one resolved target, unless the build-cache age floor keeps it. The time is read
-// at the moment of removal, not at the listing, so a file a seat used since the listing is kept. A
-// time that cannot be read is an error, never a removal; a file gone before its time is read comes
-// back as fs.ErrNotExist and counts as absent.
-func removeTarget(r trimRoot, realRoot, target string, w trimPathsFS) (bool, error) {
+// removeTarget removes one resolved target, unless the build-cache age floor keeps it, and returns the
+// bytes it removed, the size the check read before. The time is read at the moment of removal, so a
+// file a seat used since the listing is kept. A time that cannot be read is an error, never a removal;
+// a file gone before its time is read comes back as fs.ErrNotExist and counts as absent.
+func removeTarget(r trimRoot, realRoot, target string, w trimPathsFS) (bool, int64, error) {
 	rel, err := filepath.Rel(realRoot, target)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
-	mtime, err := r.modTime(rel)
+	mtime, size, err := r.stat(rel)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	if cachevol.BuildCacheInUse(rel, mtime, w.now()) {
-		return true, nil
+		return true, 0, nil
 	}
-	return false, w.remove(realRoot, rel)
+	if err := w.remove(realRoot, rel); err != nil {
+		return false, 0, err
+	}
+	return false, size, nil
 }
 
 // trimShardPaths is every path the mounted shards list, in shard order: shard i is the directory

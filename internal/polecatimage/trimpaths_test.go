@@ -35,6 +35,8 @@ type fakeTrimFS struct {
 	removed    []string
 	opens      int
 	openErr    error
+	clockStep  time.Duration
+	clockReads int
 }
 
 func newFakeTrimFS() *fakeTrimFS {
@@ -94,21 +96,32 @@ func (f *fakeTrimFS) fs() trimPathsFS {
 			}
 			f.opens++
 			return trimRoot{
-				modTime: func(rel string) (time.Time, error) {
+				stat: func(rel string) (time.Time, int64, error) {
 					name := filepath.Join(root, rel)
 					if err, ok := f.modErr[name]; ok {
-						return time.Time{}, err
+						return time.Time{}, 0, err
 					}
 					if at, ok := f.mtimes[name]; ok {
-						return at, nil
+						return at, int64(len(f.files[name])), nil
 					}
-					return fakeTrimNow.Add(-24 * time.Hour), nil
+					return fakeTrimNow.Add(-24 * time.Hour), int64(len(f.files[name])), nil
 				},
 				close: func() error { return nil },
 			}, nil
 		},
 		now: func() time.Time { return fakeTrimNow },
+		clock: func() time.Time {
+			at := fakeTrimNow.Add(time.Duration(f.clockReads) * f.clockStep)
+			f.clockReads++
+			return at
+		},
 	}
+}
+
+// lastTrimLine is the last line of the helper's stdout, where the daemon reads its counts.
+func lastTrimLine(s string) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	return lines[len(lines)-1]
 }
 
 // addShard plants one mounted shard: the file the ConfigMap's key becomes, beside the kubelet's
@@ -538,7 +551,7 @@ func TestTrimPathsRunReportsAKeptFile(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("trimPathsRun = %d, want 0 (%s)", code, errOut.String())
 	}
-	if got := strings.TrimSpace(out.String()); got != "removed 0 absent 0 kept 1" {
+	if got := lastTrimLine(out.String()); got != "removed 0 absent 0 kept 1" {
 		t.Errorf("trimPathsRun printed %q, want %q", got, "removed 0 absent 0 kept 1")
 	}
 }
@@ -675,8 +688,11 @@ func TestTrimPathsRunReadsAClaimCarriedList(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("trimPathsRun = %d, want 0 (%s)", code, errOut.String())
 	}
-	if got := strings.TrimSpace(out.String()); got != "removed 1 absent 0 kept 0" {
+	if got := lastTrimLine(out.String()); got != "removed 1 absent 0 kept 0" {
 		t.Errorf("trimPathsRun printed %q, want %q", got, "removed 1 absent 0 kept 0")
+	}
+	if got, want := strings.SplitN(out.String(), "\n", 2)[0], "removal removed_bytes=0 elapsed_ms=0"; got != want {
+		t.Errorf("claim route printed %q first, want %q", got, want)
 	}
 	want := []string{"/cache/" + cachevol.TrimClaimListPath, "/cache/" + cachevol.TrimClaimDigestPath, "/cache/gocache/one"}
 	if !reflect.DeepEqual(f.removed, want) {
@@ -856,7 +872,7 @@ func TestTrimPathsRunRemovesTheMountedList(t *testing.T) {
 	if want := []string{"/cache/gocache/ab/one"}; !reflect.DeepEqual(f.removed, want) {
 		t.Errorf("removed %v, want %v", f.removed, want)
 	}
-	if got := strings.TrimSpace(out.String()); got != "removed 1 absent 0 kept 0" {
+	if got := lastTrimLine(out.String()); got != "removed 1 absent 0 kept 0" {
 		t.Errorf("trimPathsRun printed %q, want %q", got, "removed 1 absent 0 kept 0")
 	}
 }
@@ -895,11 +911,53 @@ func TestTrimPathsRunReportsTheCountsOfAFailedRun(t *testing.T) {
 	if code != 3 {
 		t.Fatalf("trimPathsRun = %d, want 3 (%s)", code, errOut.String())
 	}
-	if got := strings.TrimSpace(out.String()); got != "removed 1 absent 1 kept 0" {
+	if got := lastTrimLine(out.String()); got != "removed 1 absent 1 kept 0" {
 		t.Errorf("trimPathsRun printed %q, want the counts %q", got, "removed 1 absent 1 kept 0")
 	}
 	if !strings.Contains(errOut.String(), "1 of 3") {
 		t.Errorf("stderr = %q, want the one failed removal of three", errOut.String())
+	}
+}
+
+// TestTrimRemovalLineReportsWhatItRemoved pins the shard route's removal line: the bytes of the file
+// it removed and its spanned time, printed before the result line, which stays last. The absent and
+// kept files add no bytes; the claim route's line is checked in its own test.
+func TestTrimRemovalLineReportsWhatItRemoved(t *testing.T) {
+	t.Parallel()
+	f := newFakeTrimFS()
+	f.files["/cache/gocache/removed"] = strings.Repeat("x", 100)
+	f.mtimes["/cache/gocache/kept"] = fakeTrimNow.Add(-5 * time.Minute)
+	f.modErr["/cache/gocache/absent"] = fs.ErrNotExist
+	f.clockStep = 7 * time.Millisecond
+	f.addShard("/trim", 0, "gocache/removed", "gocache/kept", "gocache/absent")
+	var out, errOut bytes.Buffer
+	if code := trimPathsRun([]string{"--root", "/cache", "--list", "/trim", "--shards", "1"}, &out, &errOut, f.fs()); code != 0 {
+		t.Fatalf("trimPathsRun = %d, want 0 (%s)", code, errOut.String())
+	}
+	if got, want := out.String(), "removal removed_bytes=100 elapsed_ms=7\nremoved 1 absent 1 kept 1\n"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}
+
+// TestTrimRemovalLineOnAFailedRunReportsBytesSoFar pins the bytes removed so far on a failed run.
+func TestTrimRemovalLineOnAFailedRunReportsBytesSoFar(t *testing.T) {
+	t.Parallel()
+	f := newFakeTrimFS()
+	f.files["/cache/gocache/one"] = strings.Repeat("x", 10)
+	f.files["/cache/gocache/two"] = strings.Repeat("x", 20)
+	f.removeErr["/cache/gocache/two"] = errors.New("device or resource busy")
+	f.clockStep = 3 * time.Millisecond
+	f.addShard("/trim", 0, "gocache/one", "gocache/two")
+	var out, errOut bytes.Buffer
+	code := trimPathsRun([]string{"--root", "/cache", "--list", "/trim", "--shards", "1"}, &out, &errOut, f.fs())
+	if code != 3 {
+		t.Fatalf("trimPathsRun = %d, want 3 (%s)", code, errOut.String())
+	}
+	if got, want := out.String(), "removal removed_bytes=10 elapsed_ms=3\nremoved 1 absent 0 kept 0\n"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	if !strings.Contains(errOut.String(), "1 of 2") {
+		t.Errorf("stderr = %q, want the failed removal", errOut.String())
 	}
 }
 
