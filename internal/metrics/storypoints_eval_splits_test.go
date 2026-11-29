@@ -110,13 +110,12 @@ func TestStoryPointsEvalSplits(t *testing.T) {
 	if want := splitTableRow("blended", "10", "5.00", "5.00", "0.00", "n/a", "10", `.*`, `.*`); !want.MatchString(rounds) {
 		t.Errorf("by review rounds = %q, want a blended row %v", rounds, want)
 	}
-	// A group under five test rows prints its count and no figures: no row
-	// scores the four rows of the 3+ rounds group.
-	if want := splitTableRow("blended", "4", `.*`); want.MatchString(rounds) {
-		t.Errorf("by review rounds = %q, want no figures for the four-row group", rounds)
-	}
-	if want := "3+ rounds: 4 test rows\n    under 5 test rows, so no figures"; !strings.Contains(rounds, want) {
-		t.Errorf("by review rounds = %q, want %q", rounds, want)
+	// A group under five test rows prints its count and no figures: the body of
+	// the four-row group, up to the next group's heading, is the under-five
+	// line alone, so a shape, embed, jev or constant row printed there fails as
+	// the blended row alone once did not.
+	if got, want := splitGroupBody(t, rounds, "  3+ rounds: 4 test rows", "  no rounds recorded: "), "    under 5 test rows, so no figures\n"; got != want {
+		t.Errorf("by review rounds = %q, want the 3+ rounds group to hold %q alone, got %q", rounds, want, got)
 	}
 	if want := "no rounds recorded: 1 test row\n    under 5 test rows, so no figures"; !strings.Contains(rounds, want) {
 		t.Errorf("by review rounds = %q, want the unrecorded row counted apart from one round", rounds)
@@ -141,8 +140,10 @@ func TestStoryPointsEvalSplits(t *testing.T) {
 	if want := splitTableRow("blended", "10", "5.00", "5.00", "0.00", "n/a", "10", `.*`, `.*`); !want.MatchString(seats) {
 		t.Errorf("by seat class = %q, want a blended row %v", seats, want)
 	}
-	if want := "  (no seat class): 1 test row\n    under 5 test rows, so no figures"; !strings.Contains(seats, want) {
-		t.Errorf("by seat class = %q, want the seatless row counted alone", seats)
+	// The (no seat class) group is under five too: its body, up to the flash
+	// group's heading, is the under-five line alone.
+	if got, want := splitGroupBody(t, seats, "  (no seat class): 1 test row", "  flash: "), "    under 5 test rows, so no figures\n"; got != want {
+		t.Errorf("by seat class = %q, want the (no seat class) group to hold %q alone, got %q", seats, want, got)
 	}
 }
 
@@ -163,6 +164,24 @@ func section(t *testing.T, text, from, to string) string {
 		t.Fatalf("out = %q, want the section %q after %q", text, to, from)
 	}
 	return before
+}
+
+// splitGroupBody is the text one group of a split prints: the lines after its
+// count line and before the next group's heading. A missing heading fails the
+// test, since a group the split did not print is the failure the caller is
+// looking for; so does a missing next heading, since the body would then run
+// into text the caller cannot account for.
+func splitGroupBody(t *testing.T, text, heading, next string) string {
+	t.Helper()
+	_, after, ok := strings.Cut(text, heading+"\n")
+	if !ok {
+		t.Fatalf("text = %q, want the group %q", text, heading)
+	}
+	body, _, ok := strings.Cut(after, next)
+	if !ok {
+		t.Fatalf("text = %q, want the group %q after %q", text, next, heading)
+	}
+	return body
 }
 
 // TestStoryPointsEvalSplitsShortPart: a test part under storyPointsEvalMinTest
