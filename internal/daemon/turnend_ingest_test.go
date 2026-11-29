@@ -10,6 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 )
 
 func turnEndIngestAt(minute int) time.Time {
@@ -111,6 +112,69 @@ func TestTurnEndSlungBeadFails(t *testing.T) {
 			tc.seed(t, town, seat)
 			if got, err := slungBeadOfSeat(town, seat, tc.show); err == nil || got != nil {
 				t.Fatalf("slungBeadOfSeat(%q) = %+v, %v; want nil, error", seat, got, err)
+			}
+		})
+	}
+}
+
+// seedSlungAt files the seat's record slung on bead at at, so a later note applies.
+func seedSlungAt(t *testing.T, town string, seat intent.Seat, bead string, at time.Time) {
+	if err := intent.RecordSlungBead(town, seat, bead, patrolscan.Actor, at); err != nil {
+		t.Fatalf("seed the slung bead: %v", err)
+	}
+}
+
+// TestTurnEndIngestApplyWrites: this seat's TURN END note on its slung bead reaches the record.
+func TestTurnEndIngestApplyWrites(t *testing.T) {
+	t.Parallel()
+	town, seat, ended := t.TempDir(), intent.Seat{Rig: "gastown", Role: "polecat", Name: "furiosa"}, turnEndIngestAt(5)
+	seedSlungAt(t, town, seat, "gt-abc", turnEndIngestAt(0))
+	show := func(string) (*beads.Issue, error) {
+		return &beads.Issue{ID: "gt-abc", Notes: land.FormatTurnEndNote(land.TurnEndNote{Seat: seat.String(), State: "COMPLETE", Exit: "0", Cleanup: "dirty", Ended: ended})}, nil
+	}
+	if err := ingestTurnEnd(town, seat, seat.String(), show, turnEndIngestAt(9)); err != nil {
+		t.Fatalf("ingestTurnEnd = %v, want nil", err)
+	}
+	rec, err := intent.Read(town, seat)
+	if err != nil {
+		t.Fatalf("read the record: %v", err)
+	}
+	if rec.TurnState != "COMPLETE" || rec.ExitType != "0" || rec.CleanupStatus != "dirty" || rec.LastWorkBead != "gt-abc" ||
+		!rec.TurnEndedAt.Equal(ended) || rec.Actor != patrolscan.Actor {
+		t.Fatalf("record = %+v, want the note's facts, TurnEndedAt %s and actor %q", rec, ended, patrolscan.Actor)
+	}
+}
+
+// TestTurnEndIngestApplyFails: a failed bead read and a failed record write are returned.
+func TestTurnEndIngestApplyFails(t *testing.T) {
+	t.Parallel()
+	seat := intent.Seat{Rig: "gastown", Role: "polecat", Name: "furiosa"}
+	for _, tc := range []struct {
+		name  string
+		setup func(*testing.T, string)
+		show  func(string) (*beads.Issue, error)
+	}{
+		{"bead read", func(*testing.T, string) {}, func(string) (*beads.Issue, error) { return nil, errors.New("store unreachable") }},
+		{"record write", func(t *testing.T, town string) {
+			// A regular file where the intent lock directory belongs fails the
+			// update before its write, after the slung-bead read succeeds.
+			if err := os.RemoveAll(filepath.Join(town, ".runtime", "locks")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(town, ".runtime", "locks"), []byte("not a directory"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, func(string) (*beads.Issue, error) {
+			return &beads.Issue{ID: "gt-abc", Notes: land.FormatTurnEndNote(land.TurnEndNote{Seat: seat.String(), State: "COMPLETE", Ended: turnEndIngestAt(5)})}, nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			seedSlungAt(t, town, seat, "gt-abc", turnEndIngestAt(0))
+			tc.setup(t, town)
+			if err := ingestTurnEnd(town, seat, seat.String(), tc.show, turnEndIngestAt(9)); err == nil {
+				t.Fatal("ingestTurnEnd = nil, want an error")
 			}
 		})
 	}
