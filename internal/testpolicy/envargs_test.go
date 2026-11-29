@@ -50,6 +50,8 @@ func TestEnvArgsRule(t *testing.T) {
 		"errorf identifier":                   {`t.Errorf("env = %v", env)`, 1},
 		"logf identifier":                     {`t.Logf("%v", env)`, 1},
 		"environ call":                        {`t.Fatalf("%v", os.Environ())`, 1},
+		"method named EnvironNames":           {`t.Errorf("%v", cmd.EnvironNames())`, 0},
+		"len of Environ call":                 {`t.Errorf("%v", len(cmd.Environ()))`, 0},
 		"sprintf identifier":                  {`t.Errorf("%s", fmt.Sprintf("%v", env))`, 1},
 		"message names a key only":            {`t.Errorf("env has %d entries", 2)`, 0},
 		"another variable":                    {`got := []string{"A=1"}; t.Errorf("%v", got)`, 0},
