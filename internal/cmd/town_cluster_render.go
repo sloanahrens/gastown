@@ -127,7 +127,16 @@ type clusterRenderFlags struct {
 	// The cloud reports and releases host directories the pod mounts read-only, empty by default (gt-9gcfj3).
 	cloudReportsHostPath  string
 	cloudReleasesHostPath string
-	dashboard             bool
+	// mountedSecrets names the optional daemon Secrets the render is told to
+	// mount, by the names resolveSecretMounts takes (hm-config,
+	// deepseek-balance-key and cloud-check-key). Nothing resolves it yet: the
+	// render records it, and bead gt-2w39no makes the mounts read it.
+	mountedSecrets []string
+	// mountedSecretsGiven is whether --mounted-secrets was named at all, so an
+	// explicit empty list stays apart from a flag that was never given; the
+	// render that resolves the mounts reads the two differently (gt-2w39no).
+	mountedSecretsGiven bool
+	dashboard           bool
 	// dashboardClaudeDir and daemonClaudeDir are the retired Mac-directory
 	// mounts. The flags stay registered so naming one is refused with the rows
 	// that replaced it, never read as an unknown flag; validate refuses either
@@ -329,6 +338,8 @@ func init() {
 		"the host directory the cloud patrol writes its reports to, mounted read-only at the same path in the pod; empty mounts nothing, and the cloud step reads the Postgres source")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.cloudReleasesHostPath, "cloud-releases-host-path", "",
 		"the host directory the release bot writes its ledger to, mounted read-only at the same path in the pod; empty mounts nothing, and the cloud step reads the Postgres source")
+	townClusterRenderCmd.Flags().StringSliceVar(&clusterRender.mountedSecrets, "mounted-secrets", nil,
+		"the optional daemon Secrets to mount, a comma list of "+secretMountHMConfig+", "+secretMountDeepSeek+" and "+secretMountCloudCheck+"; the render records it, an explicit empty list records as given, and nothing resolves it yet (bead gt-2w39no)")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.dashboard, "dashboard", false,
 		"also write the dashboard's Service and Deployment beside the daemon's; the secrets manifest must name "+k8sdaemon.ViewerTokenFile+" (a live render only)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardClaudeDir, "dashboard-claude-dir", "",
@@ -383,6 +394,7 @@ func init() {
 
 func runTownClusterRender(cmd *cobra.Command, _ []string) error {
 	clusterRender.daemonBdGatewayURLSet = cmd.Flags().Changed("daemon-bd-gateway-url")
+	clusterRender.mountedSecretsGiven = cmd.Flags().Changed("mounted-secrets")
 	d := realClusterRenderDeps(cmd.OutOrStdout())
 	// A recorded value is a default: the parsed flag set answers which flags the
 	// operator gave, and those win over the file.
@@ -529,6 +541,14 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 	}
 	if !named("bd-gateway-replicas") {
 		f.bdGatewayReplicas = r.bdGatewayReplicas
+	}
+	// --mounted-secrets is a list, so it cannot sit in texts: an unnamed flag
+	// takes the recorded list and its given bit together, so a record of an
+	// explicit empty list replays as given and a record of an unnamed flag
+	// replays as unset.
+	if !named("mounted-secrets") {
+		f.mountedSecrets = slices.Clone(r.mountedSecrets)
+		f.mountedSecretsGiven = r.mountedSecretsGiven
 	}
 	switches := []struct {
 		flag string

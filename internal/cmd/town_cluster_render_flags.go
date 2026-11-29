@@ -79,6 +79,11 @@ type renderFlagsRecord struct {
 	SbxManifests string `json:"sbx_manifests,omitempty"`
 	SbxChart     string `json:"sbx_chart,omitempty"`
 	SbxValues    string `json:"sbx_values,omitempty"`
+	// MountedSecrets is the --mounted-secrets list as given. The tag has no
+	// omitempty, so a nil list (the flag was not named) writes null and an
+	// empty list (named with no names) writes []; loadRenderFlags answers the
+	// flag's given bit from that difference.
+	MountedSecrets []string `json:"mounted_secrets"`
 }
 
 // renderFlagsFile is the record as the file's JSON decodes into it. Its cap,
@@ -140,6 +145,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		SbxManifests:                  f.sbxManifests,
 		SbxChart:                      f.sbxChart,
 		SbxValues:                     f.sbxValues,
+		MountedSecrets:                f.mountedSecrets,
 	}
 }
 
@@ -190,6 +196,10 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		sbxManifests:  r.SbxManifests,
 		sbxChart:      r.SbxChart,
 		sbxValues:     r.SbxValues,
+		// The file holds the list and not a separate given bit: a null list is a
+		// flag that was not named, and [] is a flag given with no names.
+		mountedSecrets:      r.MountedSecrets,
+		mountedSecretsGiven: r.MountedSecrets != nil,
 	}
 }
 

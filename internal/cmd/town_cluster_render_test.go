@@ -3287,6 +3287,15 @@ func filledRenderFlagsRecord(t *testing.T) renderFlagsRecord {
 			field.SetBool(true)
 		case reflect.Int:
 			field.SetInt(7)
+		case reflect.Slice:
+			// A list flag such as --mounted-secrets: one element, so a replay
+			// that drops the list differs from this rather than matching empty.
+			if field.Type().Elem().Kind() != reflect.String {
+				t.Fatalf("renderFlagsRecord.%s is a %s, which this test cannot fill", value.Type().Field(i).Name, field.Type())
+			}
+			one := reflect.MakeSlice(field.Type(), 1, 1)
+			one.Index(0).SetString(strings.ToLower(value.Type().Field(i).Name))
+			field.Set(one)
 		default:
 			t.Fatalf("renderFlagsRecord.%s is a %s, which this test cannot fill", value.Type().Field(i).Name, field.Kind())
 		}
@@ -3331,7 +3340,7 @@ func TestRenderFlagsWithRecordedCoversTheFlagStruct(t *testing.T) {
 	if err != nil {
 		t.Fatalf("withRecorded with nothing named: %v", err)
 	}
-	if got == full {
+	if reflect.DeepEqual(got, full) {
 		return
 	}
 	fullValue, gotValue := reflect.ValueOf(full), reflect.ValueOf(got)
@@ -3350,6 +3359,10 @@ func TestRenderFlagsWithRecordedCoversTheFlagStruct(t *testing.T) {
 		case reflect.Int:
 			if want.Int() != g.Int() {
 				t.Errorf("withRecorded drops %s: nothing was named, so the record's %d should be the replay's, got %d", name, want.Int(), g.Int())
+			}
+		case reflect.Slice:
+			if !reflect.DeepEqual(want.Interface(), g.Interface()) {
+				t.Errorf("withRecorded drops %s: nothing was named, so the record's %v should be the replay's, got %v", name, want.Interface(), g.Interface())
 			}
 		}
 	}
