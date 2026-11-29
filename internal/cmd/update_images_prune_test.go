@@ -247,6 +247,7 @@ func pruneTestSeams(reg *pruneTestRegistry) updateImagesSeams {
 			return map[string]bool{pruneTestName(1): true}, nil
 		},
 		PlanPrune:        update.PlanPrune,
+		PruneLive:        func(context.Context) (map[string]string, error) { return nil, nil },
 		PruneCredentials: func() (string, string, error) { return testUpdateImagesUser, testUpdateImagesToken, nil },
 		PruneJobLedger:   func(string) (updateImagesPruneRuns, error) { return &pruneTestRuns{}, nil },
 		Now:              func() time.Time { return time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC) },
@@ -709,6 +710,9 @@ func TestUpdateImagesPruneDigestWired(t *testing.T) {
 // did not make.
 func TestUpdateImagesPruneRefusesAnUnwiredSeam(t *testing.T) {
 	t.Parallel()
+	if err := validateUpdateImagesPruneSeams(productionUpdateImagesSeams()); err != nil {
+		t.Fatalf("the production seams are not fully wired: %v", err)
+	}
 	cases := []struct {
 		name  string
 		unset func(s *updateImagesSeams)
@@ -720,6 +724,7 @@ func TestUpdateImagesPruneRefusesAnUnwiredSeam(t *testing.T) {
 		{"digest install record", func(s *updateImagesSeams) { s.PruneLedger = nil }},
 		{"green refs reader", func(s *updateImagesSeams) { s.PruneGreen = nil }},
 		{"retention planner", func(s *updateImagesSeams) { s.PlanPrune = nil }},
+		{"live workload reader", func(s *updateImagesSeams) { s.PruneLive = nil }},
 		{"registry bot credential", func(s *updateImagesSeams) { s.PruneCredentials = nil }},
 		{"job ledger", func(s *updateImagesSeams) { s.PruneJobLedger = nil }},
 		{"clock", func(s *updateImagesSeams) { s.Now = nil }},
@@ -735,6 +740,93 @@ func TestUpdateImagesPruneRefusesAnUnwiredSeam(t *testing.T) {
 			}
 			if out != "" || len(reg.methods) != 0 {
 				t.Fatalf("prune read or printed with a seam unwired: %d requests, output %q", len(reg.methods), out)
+			}
+		})
+	}
+}
+
+// TestUpdateImagesPruneKeepsLiveWorkloadDigests: a tag whose digest a live
+// workload of the gt namespace names is kept with the workload's Kind/name as
+// its reason, and an apply deletes the other candidates while leaving that tag
+// alone.
+func TestUpdateImagesPruneKeepsLiveWorkloadDigests(t *testing.T) {
+	t.Parallel()
+	const liveKind = "Deployment/trackerd"
+	t.Run("the dry run keeps the live digest", func(t *testing.T) {
+		t.Parallel()
+		seams := pruneTestSeams(pruneTestPopulated())
+		seams.PruneLive = func(context.Context) (map[string]string, error) {
+			return map[string]string{pruneTestDigest(2): liveKind}, nil
+		}
+		out, err := runUpdateImagesPruneCmd(t, seams)
+		if err != nil {
+			t.Fatalf("prune over a live read: %v", err)
+		}
+		// Tag 2 is the oldest but one and the fixture's only delete candidate; a
+		// live workload naming its digest moves it to the keep list.
+		want := fmt.Sprintf(" %s:%s %s: run by %s\n", imagevalues.DaemonImage, pruneTestName(2), pruneTestDigest(2), liveKind)
+		if !strings.Contains(out, want) {
+			t.Fatalf("prune output has no %q line:\n%s", strings.TrimSpace(want), out)
+		}
+		if strings.Contains(out, "delete "+imagevalues.DaemonImage+":"+pruneTestName(2)+" ") {
+			t.Fatalf("prune printed a delete line for the live tag:\n%s", out)
+		}
+	})
+	t.Run("an apply deletes the other candidates", func(t *testing.T) {
+		t.Parallel()
+		reg := pruneTestApplyPopulated(25)
+		seams := pruneTestSeams(reg)
+		seams.PruneLive = func(context.Context) (map[string]string, error) {
+			return map[string]string{pruneTestDigest(3): liveKind}, nil
+		}
+		if _, err := runUpdateImagesPruneCmd(t, seams, "--apply", "--max", "3"); err != nil {
+			t.Fatalf("prune --apply over a live read: %v", err)
+		}
+		// Tag 3, which the cap would otherwise reach, is kept by its live workload.
+		wantDeletes := []string{
+			pruneTestDeletePath(imagevalues.DaemonImage, pruneTestName(5)),
+			pruneTestDeletePath(imagevalues.DaemonImage, pruneTestName(4)),
+			pruneTestDeletePath(imagevalues.DaemonImage, pruneTestName(2)),
+		}
+		if !slices.Equal(reg.deletes, wantDeletes) {
+			t.Fatalf("deletes = %v, want %v", reg.deletes, wantDeletes)
+		}
+	})
+}
+
+// TestUpdateImagesPruneRefusesWhenLiveWorkloadsCannotBeRead: a live read that
+// fails ends the plan, so a dry run prints no keep or delete line and an apply
+// prints no deleted line and sends no DELETE.
+func TestUpdateImagesPruneRefusesWhenLiveWorkloadsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	liveErr := errors.New("kubectl: the API server is unreachable")
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"dry run", nil},
+		{"apply", []string{"--apply"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneTestApplyPopulated(25)
+			seams := pruneTestSeams(reg)
+			seams.PruneLive = func(context.Context) (map[string]string, error) {
+				return nil, liveErr
+			}
+			out, err := runUpdateImagesPruneCmd(t, seams, tc.args...)
+			if err == nil {
+				t.Fatal("prune exited zero over an unreadable live workload set")
+			}
+			if !strings.Contains(err.Error(), liveErr.Error()) {
+				t.Fatalf("prune error = %v, want it to carry the live read's error", err)
+			}
+			if out != "" {
+				t.Fatalf("prune printed a plan over an unreadable live workload set:\n%s", out)
+			}
+			if len(reg.deletes) != 0 {
+				t.Fatalf("prune --apply deleted %v over an unreadable live workload set", reg.deletes)
 			}
 		})
 	}
