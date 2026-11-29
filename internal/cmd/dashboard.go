@@ -205,11 +205,10 @@ daemon's reports (reports) on /api/state and their routes; the Cost panel joins
 the deep review's runs to its usage, and no panel draws the rest. gt overseer
 beat and gt overseer log write the heartbeat and journal.
 
-The Birds panel lists the daily reports the town's birds leave for the operator:
-one row per bird with a report under <town>/.runtime/<bird>/reports, from its
-daily.json, with the daily.html page beside it openable from the row. A summary
-older than 26 hours is marked stale. The panel reads those files and writes
-nothing.
+The birds' daily reports are served, though no panel draws them: /api/birds
+answers the rows from the runtime directory each bird writes under, and
+/birds/<bird>/<file> serves one bird's page from that directory. The dashboard
+reads those files and writes nothing.
 
 The Attention panel is the one list of what waits on a decision or an action:
 the town's open escalation beads, the open overseer questions and the attention
@@ -590,7 +589,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		ReportsDir:     dashboardReportsDir(townRoot),
 		Birds:          func() []dashboard.BirdReport { return birds.Read(time.Now()) },
 		BirdsDir:       dashboardRuntimeDir(townRoot),
-		BirdsEvery:     60 * time.Second,
 		Questions:      func() *dashboard.Questions { return questions.read(time.Now()) },
 		Overseer:       func() *dashboard.Overseer { return overseerPane.read(time.Now()) },
 		DeepReview:     func() *dashboard.DeepReview { return deepReview.read(time.Now()) },

@@ -233,9 +233,6 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.cfg.Reports != nil {
 		start(h.cfg.ReportsEvery, h.pollReports)
 	}
-	if h.cfg.Birds != nil {
-		start(h.cfg.BirdsEvery, h.pollBirds)
-	}
 	if h.cfg.Questions != nil {
 		start(h.cfg.QuestionsEvery, h.pollQuestions)
 	}
@@ -1088,30 +1085,6 @@ func (h *Hub) pollReports() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.state.Reports = rep
-	h.publishLocked()
-}
-
-// pollBirds reads the birds' daily reports for the Reports page's list. A nil
-// answer is a read that failed — the reader had no answer to give — so the rows
-// it last read stay in the state and the read is flagged, and the pane ages them
-// instead of drawing an empty list (gt-q6h8e). Any other answer, including one
-// with no rows, is the reader's own: the runtime directory was read and no bird
-// has written a report, so the rows the state held are replaced and the birds
-// that went away stop being drawn.
-func (h *Hub) pollBirds() {
-	if h.cfg.Birds == nil {
-		return
-	}
-	rows := h.cfg.Birds()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if rows == nil {
-		h.readFailedLocked(SourceBirds, h.cfg.BirdsEvery)
-		h.publishLocked()
-		return
-	}
-	h.state.Birds = rows
-	h.readOKLocked(SourceBirds, h.cfg.BirdsEvery)
 	h.publishLocked()
 }
 

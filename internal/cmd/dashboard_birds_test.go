@@ -38,27 +38,29 @@ func TestDashboardBirdsRuntimeDir(t *testing.T) {
 	}
 }
 
-// gt dashboard's help says what its Birds panel reads, in the whole paragraph
-// the command shows.
+// gt dashboard's help says where the birds' reports are served, in the whole
+// paragraph the command shows.
 func TestDashboardBirdsHelpParagraph(t *testing.T) {
 	t.Parallel()
 
-	const want = `The Birds panel lists the daily reports the town's birds leave for the operator:
-one row per bird with a report under <town>/.runtime/<bird>/reports, from its
-daily.json, with the daily.html page beside it openable from the row. A summary
-older than 26 hours is marked stale. The panel reads those files and writes
-nothing.`
+	const want = `The birds' daily reports are served, though no panel draws them: /api/birds
+answers the rows from the runtime directory each bird writes under, and
+/birds/<bird>/<file> serves one bird's page from that directory. The dashboard
+reads those files and writes nothing.`
 	var found []string
 	for _, para := range strings.Split(dashboardCmd.Long, "\n\n") {
 		if strings.Contains(para, "Birds panel") {
+			t.Errorf("gt dashboard's help still describes a Birds panel:\n%s", para)
+		}
+		if strings.Contains(para, "/api/birds") {
 			found = append(found, para)
 		}
 	}
 	if len(found) != 1 {
-		t.Fatalf("gt dashboard's help has %d paragraphs about its Birds panel, want 1", len(found))
+		t.Fatalf("gt dashboard's help has %d paragraphs about the birds' routes, want 1", len(found))
 	}
 	if found[0] != want {
-		t.Errorf("gt dashboard's Birds paragraph reads:\n%s\nwant:\n%s", found[0], want)
+		t.Errorf("gt dashboard's birds paragraph reads:\n%s\nwant:\n%s", found[0], want)
 	}
 }
 
