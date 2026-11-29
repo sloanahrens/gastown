@@ -318,6 +318,11 @@ const (
 	// it, or the town has moved past it: the two cannot be matched, and a
 	// gt-wrap install brings the wrapper up to the build (gt-rdzf9x).
 	RuleStaleWrapper = "wrapper.stale"
+
+	// RuleDutyFailed is a reconciler duty parked after a failed cycle: it
+	// starts no cycle until the overseer acknowledges the failure, so the
+	// maintenance it owed does not run (gt-79mljv).
+	RuleDutyFailed = "reconciler.duty_failed"
 )
 
 var (
@@ -586,6 +591,10 @@ var ruleFlags = map[string]RuleFlags{
 	// host, and nothing updates it by itself: the overseer is woken to run a
 	// gt-wrap install (gt-rdzf9x).
 	RuleStaleWrapper: flagsWake,
+	// A parked duty runs no cycle until someone acknowledges it, so the
+	// maintenance it owed stays stopped: the overseer is woken to read the
+	// failure and release the duty (gt-79mljv).
+	RuleDutyFailed: flagsWake,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -702,6 +711,7 @@ var kindRules = map[Kind]string{
 	KindMainUnknown:                   RuleMainUnknown,
 	KindFormulasStale:                 RuleFormulasStale,
 	KindStaleWrapper:                  RuleStaleWrapper,
+	KindDutyFailed:                    RuleDutyFailed,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under

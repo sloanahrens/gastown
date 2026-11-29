@@ -297,6 +297,10 @@ const (
 	// it left stands until a SEAT-END comment naming the seat appears
 	// (gt-oa16rk).
 	KindSeatEndNoRecord Kind = "seat-end-no-record"
+	// KindDutyFailed: a reconciler duty is parked after a failed cycle, so it
+	// starts no cycle until the overseer acknowledges the failure and that
+	// part of the maintenance stays stopped (gt-79mljv).
+	KindDutyFailed Kind = "duty-failed"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -330,6 +334,7 @@ func Kinds() []Kind {
 		KindStaleWrapper,
 		KindRedHoldHeld,
 		KindSeatEndNoRecord,
+		KindDutyFailed,
 	}
 }
 

@@ -267,6 +267,10 @@ var ruleOwners = map[string]Owner{
 	// install to refresh: the overseer runs a gt-wrap install or reads why the
 	// wrapper records no commit before a person is woken (gt-rdzf9x).
 	RuleStaleWrapper: OwnerOverseer,
+	// A duty parked after a failed cycle is the town's own maintenance to look
+	// at: the overseer reads the failure and releases the duty before a person
+	// is woken (gt-79mljv).
+	RuleDutyFailed: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:
