@@ -1591,18 +1591,20 @@ func sourceReadLiterals(f *ast.File) []string {
 	return out
 }
 
-// uncoveredSourceReads scans every _test.go under internal/ in fsys for a read of
-// an existing Go file of ANOTHER package (internal/x/y.go, ../x/y.go from the
-// test's directory, or a Join that builds one). It returns "test file: path" for
-// each one no guard in guards selects for that test's package, and separately for
-// each such read in a file tagged //go:build integration: presubmit's unit tests do
-// not run those and changed.go leaves them out on purpose (lint covers them), so
-// they are exempt, and listed so the exemption cannot silently grow (gt-bdxcct).
+// uncoveredSourceReads scans every _test.go under internal/ and deploy/ in fsys for
+// a read of an existing Go file of ANOTHER package (internal/x/y.go, ../x/y.go from
+// the test's directory, or a Join that builds one). A pair is keyed by the test's
+// own directory, so a test under deploy/<pkg> needs an entry for deploy/<pkg>
+// (gt-k4pezr). It returns "test file: path" for each one no guard in guards
+// selects for that test's package, and separately for each such read in a file
+// tagged //go:build integration: presubmit's unit tests do not run those and
+// changed.go leaves them out on purpose (lint covers them), so they are exempt,
+// and listed so the exemption cannot silently grow (gt-bdxcct).
 // Only an entry with a judges predicate covers a read: an always entry runs the
 // tests it names, never the reading test, so it covers nothing (gt-mzwho4).
 // An error other than a missing target stops the scan.
 func uncoveredSourceReads(fsys fs.FS, guards []treeWideGuard) (uncovered, exempt []string, err error) {
-	err = fs.WalkDir(fsys, "internal", func(file string, d fs.DirEntry, err error) error {
+	scan := func(file string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(file, "_test.go") {
 			return err
 		}
@@ -1644,7 +1646,12 @@ func uncoveredSourceReads(fsys fs.FS, guards []treeWideGuard) (uncovered, exempt
 			}
 		}
 		return nil
-	})
+	}
+	for _, top := range []string{"internal", "deploy"} {
+		if err = fs.WalkDir(fsys, top, scan); err != nil {
+			break
+		}
+	}
 	return uncovered, exempt, err
 }
 
@@ -1683,12 +1690,14 @@ func TestTreeWideGuardsCoverEverySourceReadingTest(t *testing.T) {
 		t.Errorf("integration-tier reads exempt from the guard table = %q, want exactly %q (a new one needs a guard entry or a reason here)", exempt, wantExempt)
 	}
 	// tree is a fixture with one reader test (src is the whole file), a file of its
-	// own package and a file of another.
+	// own package and a file of another. The deploy/ test reads nothing; it keeps the
+	// deploy/ walk root present, so a row with no deploy read is not an error.
 	tree := func(src string) fstest.MapFS {
 		return fstest.MapFS{
-			"internal/reader/r_test.go": {Data: []byte(src)},
-			"internal/reader/own.go":    {Data: []byte("package reader\n")},
-			"internal/other/o.go":       {Data: []byte("package other\n")},
+			"internal/reader/r_test.go":   {Data: []byte(src)},
+			"internal/reader/own.go":      {Data: []byte("package reader\n")},
+			"internal/other/o.go":         {Data: []byte("package other\n")},
+			"deploy/k8s/daemon/d_test.go": {Data: []byte("package daemon\n")},
 		}
 	}
 	const pk = "package reader\n"
@@ -1719,6 +1728,37 @@ func TestTreeWideGuardsCoverEverySourceReadingTest(t *testing.T) {
 		if err != nil || !slices.Equal(got, tc.want) || !slices.Equal(gotExempt, tc.wantExempt) {
 			t.Errorf("%s: uncovered = %q, exempt = %q, err %v; want %q and %q", tc.name, got, gotExempt, err, tc.want, tc.wantExempt)
 		}
+	}
+	// A test under deploy/ reads the same way. Its pair is keyed by deploy/k8s/daemon,
+	// so only an entry for that package covers it: the production table's
+	// TestClaudeDirGoneGuard entry does, and an entry for an internal package does not.
+	deployTree := func(src string) fstest.MapFS {
+		return fstest.MapFS{
+			"deploy/k8s/daemon/d_test.go": {Data: []byte(src)},
+			"internal/other/o.go":         {Data: []byte("package other\n")},
+		}
+	}
+	deployRead := "package daemon\n\nfunc f() { os.ReadFile(\"../../../internal/other/o.go\") }\n"
+	deployPair := []string{"deploy/k8s/daemon/d_test.go: internal/other/o.go"}
+	otherPkg := []treeWideGuard{{pkg: "internal/reader", judges: func(rel string) bool { return rel == "internal/other/o.go" }}}
+	for _, tc := range []struct {
+		name   string
+		guards []treeWideGuard
+		want   []string
+	}{
+		{"a deploy test's read with no entry", nil, deployPair},
+		{"the same read with the production table", treeWideGuards, nil},
+		{"the same read with an entry for an internal package", otherPkg, deployPair},
+	} {
+		got, _, err := uncoveredSourceReads(deployTree(deployRead), tc.guards)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: uncovered = %q, err %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+	// A tree with no deploy/ root is a refusal, not a clean scan of nothing.
+	noDeploy := fstest.MapFS{"internal/other/o.go": {Data: []byte("package other\n")}}
+	if _, _, err := uncoveredSourceReads(noDeploy, nil); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a tree with no deploy/ root: err = %v, want the missing root, not a clean scan", err)
 	}
 	denied := permissionDeniedFS{tree(pk + "func f() { os.ReadFile(\"../other/o.go\") }\n")}
 	if _, _, err := uncoveredSourceReads(denied, nil); !errors.Is(err, fs.ErrPermission) {

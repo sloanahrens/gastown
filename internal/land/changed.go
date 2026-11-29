@@ -487,6 +487,19 @@ var treeWideGuards = []treeWideGuard{
 		removal: true,
 	},
 	{
+		// TestClaudeDirGoneGuard walks internal/ and deploy/ for the two retired
+		// flag names, so a non-test Go file under either root can break it: one
+		// that names a flag, or the deletion of the refusal's file. The source-read
+		// scan cannot see that file's read (it is a constant passed through
+		// FromSlash), so this entry is what judges it (gt-k4pezr).
+		pkg:   "deploy/k8s/daemon",
+		tests: []string{"TestClaudeDirGoneGuard"},
+		judges: func(rel string) bool {
+			return nonTestGo(rel) && (strings.HasPrefix(rel, "internal/") || strings.HasPrefix(rel, "deploy/"))
+		},
+		removal: true,
+	},
+	{
 		// TestPolecatImageRecipe and TestPolecatImagePluginDocMatchesTheRecipe
 		// read the Makefile's polecat-image recipe and the plugin doc an agent
 		// runs that recipe from (gt-gg9hv.33).
