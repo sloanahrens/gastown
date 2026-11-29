@@ -64,6 +64,23 @@ func TestPostLandWorkflowContextIsTheRigSetting(t *testing.T) {
 	}
 }
 
+// TestPostLandWorkflowRunsOnTheGateRunner holds the check job to the ci-base
+// label: no other label has a runner whose caches the job can write (gt-bhi0cn).
+func TestPostLandWorkflowRunsOnTheGateRunner(t *testing.T) {
+	t.Parallel()
+	var doc struct {
+		Jobs map[string]struct {
+			RunsOn string `yaml:"runs-on"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(postLandWorkflowData(t), &doc); err != nil {
+		t.Fatalf("parsing this repo's post-land workflow: %v", err)
+	}
+	if got := doc.Jobs["check"].RunsOn; got != "ci-base" {
+		t.Fatalf("the post-land check job runs on %q, want ci-base", got)
+	}
+}
+
 // TestPostLandWorkflowKeepsHistoryAndTags holds the committed post-land
 // workflow to the full-history checkout and a tags fetch, which the shell
 // tier's git describe needs (gt-b14yam).
