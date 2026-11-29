@@ -76,8 +76,9 @@ in-cluster Service, http://bd-gateway.<namespace>.svc:7440, unless
 no gateway, and takes no default URL. The update Job takes its gateway URL from the
 daemon's BD_GATEWAY_URL.
 
-The image values file is read from under --dir, where imagevalues places it;
-a missing file is refused, since a render needs a digest. A live render also
+The image values file is read from under --dir, where imagevalues places it
+(--dir defaults to <town>/gastown, the town's own checkout); a missing file is
+refused, since a render needs a digest. A live render also
 writes that pair to the town's own values file, where the pair-ready check
 reads the running commit, and prints the one kubectl line that copies it into
 the daemon pod's town copy. The line is printed, never run. A rehearsal writes
@@ -304,7 +305,7 @@ func realClusterRenderDeps(out io.Writer) clusterRenderDeps {
 
 func init() {
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dir, "dir", "",
-		"the repo directory holding the image values file (see imagevalues) and deploy/daemon/secrets.yaml (required)")
+		"the repo directory holding the image values file (see imagevalues) and deploy/daemon/secrets.yaml (default <town>/gastown, the town's own checkout)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.out, "out", "",
 		"the directory the manifests are written to; it must be empty or absent (required)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.namespace, "namespace", "",
@@ -433,13 +434,12 @@ func (f clusterRenderFlags) validate() error {
 	switch {
 	// The two Mac-directory mounts are retired, so their flags are refused here,
 	// ahead of every other check: the operator hears why the flag is gone rather
-	// than a missing --dir. Each message names the rows that replaced the mount.
+	// than the next flag's error. Each message names the rows that replaced the
+	// mount.
 	case f.dashboardClaudeDir != "":
 		return errors.New("--dashboard-claude-dir is retired: the dashboard reads cost_samples and usage_records rows, so it mounts no Mac directory; drop the flag")
 	case f.daemonClaudeDir != "":
 		return errors.New("--daemon-claude-dir is retired: the daemon reads cost_samples and usage_records rows, so it mounts no Mac directory; drop the flag")
-	case strings.TrimSpace(f.dir) == "":
-		return errors.New("--dir is required: name the repo directory that holds the image values file (see imagevalues)")
 	case strings.TrimSpace(f.out) == "":
 		return errors.New("--out is required: name the directory the manifests are written to, empty or absent")
 	case strings.TrimSpace(f.cpu) == "":
@@ -667,9 +667,10 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 	}
 	// A run with either record flag needs the town before its flags resolve: the
 	// record is under the town root, and --use-recorded fills --dir, --out and the
-	// rest from it. Every other run reaches the town below, after the flags and the
-	// image pair are checked, so a wrong flag or a missing pair is the refusal an
-	// operator hears about rather than a workspace error that hides it.
+	// rest from it. An ordinary run reaches the town once its flags are checked: a
+	// run that names no --dir resolves that default from the town before the image
+	// pair is read, and a run that names one reads the pair first, so a wrong flag
+	// is refused before either is read.
 	var memoRoot string
 	var haveTown bool
 	findTown := func() (string, error) {
@@ -729,6 +730,17 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 	}
 	if err := checkOutDir(f.out); err != nil {
 		return err
+	}
+	// A run that names no --dir reads the town's own checkout: <town>/gastown is
+	// the directory imagevalues.PathIn names under the town, where the render also
+	// writes the running values file. The lookup runs only here, after the flags
+	// are checked, so a bad flag is the refusal heard before the town is read.
+	if strings.TrimSpace(f.dir) == "" {
+		root, err := findTown()
+		if err != nil {
+			return err
+		}
+		f.dir = filepath.Join(root, "gastown")
 	}
 	v, pair, townRoot, err := clusterRenderValues(d, f, findTown)
 	if err != nil {
@@ -855,10 +867,12 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 // clusterRenderValues builds the daemon's Values from f and the reads d makes of
 // the host, and returns them with the image pair it loaded and the town root it
 // read them against. It is the one place the command's flags become Values.
-// findTown is the run's memoized lookup, called where the run would call it:
-// after the flags and the image pair, so a wrong flag or a missing pair is the
-// refusal heard first. The caller takes the root from the return, so the render
-// never looks the town up a second time.
+// findTown is the run's memoized lookup, called where the run would call it: a
+// run with no --dir has already resolved that default from the town, so the same
+// root answers here; a run that named --dir reads the pair first. A wrong flag or
+// a missing pair is the refusal heard before the town's daemon.env or secrets
+// manifest. The caller takes the root from the return, so the render never looks
+// the town up a second time.
 func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown func() (string, error)) (k8sdaemon.Values, imagevalues.Values, string, error) {
 	pair, ok, err := imagevalues.LoadIn(f.dir)
 	if err != nil {

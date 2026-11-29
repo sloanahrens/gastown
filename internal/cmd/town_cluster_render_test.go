@@ -1303,11 +1303,6 @@ func TestTownClusterRenderRefusesWithoutADigestOrAShare(t *testing.T) {
 			cause:  "--confirm-container-stopped",
 		},
 		{
-			name:   "missing dir",
-			mutate: func(_ *testing.T, f *clusterRenderFlags) { f.dir = "" },
-			cause:  "--dir is required",
-		},
-		{
 			name:   "missing out",
 			mutate: func(_ *testing.T, f *clusterRenderFlags) { f.out = "" },
 			cause:  "--out is required",
@@ -1373,6 +1368,128 @@ func TestTownClusterRenderRefusesWithoutADigestOrAShare(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestClusterRenderDirDefault drives how the render learns its repo directory.
+// A run that names no --dir reads the town's own checkout at <town>/gastown and
+// writes the same objects as a run that names that directory; a run that names a
+// directory reads that one; a recording run keeps the resolved path; and a run
+// with neither a directory nor a town refuses the workspace error.
+func TestClusterRenderDirDefault(t *testing.T) {
+	t.Parallel()
+
+	// writeCheckedOutPair writes the image pair and the secrets manifest a render
+	// reads under dir, and returns the pair.
+	writeCheckedOutPair := func(t *testing.T, dir, commit string) imagevalues.Values {
+		t.Helper()
+		pair := imagevalues.Values{
+			Daemon:  clusterRenderDaemonDigest,
+			Polecat: clusterRenderDaemonDigest,
+			Commit:  commit,
+		}
+		if err := imagevalues.Write(imagevalues.PathIn(dir), pair); err != nil {
+			t.Fatalf("writing the values file under %s: %v", dir, err)
+		}
+		writeClusterRenderManifest(t, dir, clusterRenderSecretsManifest)
+		return pair
+	}
+
+	t.Run("no dir reads the town's gastown directory", func(t *testing.T) {
+		t.Parallel()
+		town := clusterRenderTestTown(t)
+		townDir := filepath.Join(town, "gastown")
+		writeCheckedOutPair(t, townDir, strings.Repeat("a", 40))
+
+		defaulted := clusterRenderFixture(t)
+		defaulted.dir = ""
+		defaulted.out = filepath.Join(t.TempDir(), "defaulted")
+		if err := runClusterRender(clusterRenderDepsAt(t, town, io.Discard), defaulted); err != nil {
+			t.Fatalf("render with no --dir: %v", err)
+		}
+
+		named := defaulted
+		named.dir = townDir
+		named.out = filepath.Join(t.TempDir(), "named")
+		if err := runClusterRender(clusterRenderDepsAt(t, town, io.Discard), named); err != nil {
+			t.Fatalf("render with --dir %s: %v", townDir, err)
+		}
+
+		got, want := dirNames(t, defaulted.out), dirNames(t, named.out)
+		if !slices.Equal(got, want) {
+			t.Fatalf("no --dir wrote %q, --dir %s wrote %q; want the same objects", got, townDir, want)
+		}
+		for _, name := range want {
+			gotBody, err := os.ReadFile(filepath.Join(defaulted.out, name))
+			if err != nil {
+				t.Fatalf("reading %s from the no --dir render: %v", name, err)
+			}
+			wantBody, err := os.ReadFile(filepath.Join(named.out, name))
+			if err != nil {
+				t.Fatalf("reading %s from the --dir render: %v", name, err)
+			}
+			if !bytes.Equal(gotBody, wantBody) {
+				t.Errorf("%s differs between the no --dir and --dir renders", name)
+			}
+		}
+	})
+
+	t.Run("a given dir is used as is", func(t *testing.T) {
+		t.Parallel()
+		town := clusterRenderTestTown(t)
+		// The town's own checkout holds a different commit, so a render that
+		// ignored --dir and read it would name the wrong one.
+		writeCheckedOutPair(t, filepath.Join(town, "gastown"), strings.Repeat("b", 40))
+		givenDir := filepath.Join(t.TempDir(), "checkout")
+		givenPair := writeCheckedOutPair(t, givenDir, strings.Repeat("c", 40))
+
+		f := clusterRenderFixture(t)
+		f.dir = givenDir
+		var out bytes.Buffer
+		if err := runClusterRender(clusterRenderDepsAt(t, town, &out), f); err != nil {
+			t.Fatalf("render with --dir %s: %v", givenDir, err)
+		}
+		if !strings.Contains(out.String(), "Values: commit "+givenPair.Commit) {
+			t.Errorf("render with --dir %s printed %q, want the commit %s that directory holds", givenDir, out.String(), givenPair.Commit)
+		}
+	})
+
+	t.Run("the record keeps the resolved dir", func(t *testing.T) {
+		t.Parallel()
+		town := clusterRenderTestTown(t)
+		townDir := filepath.Join(town, "gastown")
+		writeCheckedOutPair(t, townDir, strings.Repeat("a", 40))
+
+		f := clusterRenderFixture(t)
+		f.dir = ""
+		d := clusterRenderDepsAt(t, town, io.Discard)
+		d.record = clusterRenderRecordOptions{record: true}
+		if err := runClusterRender(d, f); err != nil {
+			t.Fatalf("the recording render with no --dir: %v", err)
+		}
+		recordPath := renderFlagsPathIn(town)
+		rec, ok, err := loadRenderFlags(recordPath)
+		if err != nil {
+			t.Fatalf("reading the recorded flags: %v", err)
+		}
+		if !ok {
+			t.Fatalf("the render recorded no flags at %s", recordPath)
+		}
+		if rec.dir != townDir {
+			t.Errorf("recorded --dir = %q, want the resolved %q", rec.dir, townDir)
+		}
+	})
+
+	t.Run("no dir and no town refuses", func(t *testing.T) {
+		t.Parallel()
+		f := clusterRenderFixture(t)
+		f.dir = ""
+		d := clusterRenderTestDeps(t, io.Discard)
+		d.findTown = failing("no town")
+		err := runClusterRender(d, f)
+		if err == nil || !strings.Contains(err.Error(), "not in a Gas Town workspace") {
+			t.Fatalf("render with no --dir and no town = %v, want a refusal naming the workspace", err)
+		}
+	})
 }
 
 // TestTownClusterRenderRefusesWhenAnInputOrStepFails drives each failure the
