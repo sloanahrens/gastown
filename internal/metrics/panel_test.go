@@ -55,8 +55,8 @@ func panelGoldenResults() []TargetResult {
 }
 
 // panelGoldenMeta is the context the golden panel records: the coverage, the
-// trend, the columns the table lacked and the days the split covered, beside the
-// targets.
+// trend, the estimate bands, the columns the table lacked and the days the
+// split covered, beside the targets.
 func panelGoldenMeta() PanelMeta {
 	return PanelMeta{
 		Items:         412,
@@ -67,6 +67,13 @@ func panelGoldenMeta() PanelMeta {
 		},
 		Events: []PanelEvent{
 			{Date: "2026-10-10", What: "flash seats replaced by Sonnet seats"},
+		},
+		EstimateBands: []PanelBand{
+			{Band: "6 min or under", Landings: 18, RejectedShare: 0.25, Thin: true},
+			{Band: "6 to 8", Landings: 34, RejectedShare: 0.125, OverrunShare: 0.0625},
+			{Band: "8 to 10", Landings: 52, RejectedShare: 0.5, OverrunShare: 0.125},
+			{Band: "10 to 12", Landings: 41, RejectedShare: 0.75, OverrunShare: 0.25},
+			{Band: "over 12", Landings: 27, RejectedShare: 0.375, OverrunShare: 0.125, Thin: true},
 		},
 		MissingColumns: []string{"seat class", "polecat minutes"},
 		Split: PanelSplit{
@@ -489,6 +496,20 @@ func TestBuildPanelWritesTheSeriesAsLists(t *testing.T) {
 		if !bytes.Contains(got, []byte(want)) {
 			t.Errorf("a panel with no series writes %s, want it to contain %s", got, want)
 		}
+	}
+}
+
+// TestBuildPanelWritesNoBandsAsAList writes a panel with no estimate bands an
+// empty list, so the page draws estimate_bands as a list and never as a null.
+func TestBuildPanelWritesNoBandsAsAList(t *testing.T) {
+	t.Parallel()
+
+	got, err := json.Marshal(BuildPanel(nil, PanelMeta{}, panelGoldenNow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(got, []byte(`"estimate_bands":[]`)) {
+		t.Errorf("a panel with no bands writes no empty estimate_bands list: %s", got)
 	}
 }
 

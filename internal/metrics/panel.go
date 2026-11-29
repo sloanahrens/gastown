@@ -87,15 +87,17 @@ type PanelEras struct {
 
 // PanelMeta is the panel's context outside its targets: how many landings the
 // analysis read, how many hours of snapshots it joined, the weekly series, the
-// regime events, the columns the table lacked and the days the split covered.
-// Weekly reads oldest first and BuildPanel keeps the newest of it. Events need
-// no order from the caller: BuildPanel establishes the order it writes, so a
-// caller may hand it all of history in any order.
+// regime events, the estimate bands, the columns the table lacked and the days
+// the split covered. Weekly reads oldest first and BuildPanel keeps the newest
+// of it. Events need no order from the caller: BuildPanel establishes the order
+// it writes, so a caller may hand it all of history in any order.
 type PanelMeta struct {
 	Items         int
 	SnapshotHours int
 	Weekly        []PanelWeek
 	Events        []PanelEvent
+	// EstimateBands is the landings each estimate band took, narrowest first.
+	EstimateBands []PanelBand
 	// MissingColumns names the landings columns the analysis needed and the
 	// table lacked, in the words the page draws, so the pane can say why a
 	// target is not testable. Nil when the table carried every one.
@@ -131,11 +133,15 @@ type Panel struct {
 	HoldoutEras map[string]int `json:"holdout_eras,omitempty"`
 	// UnknownEras counts the landings whose landed_at names no instant; they sit
 	// on neither side of the split. EraCuts names where each era cut came from.
-	UnknownEras int           `json:"unknown_eras,omitempty"`
-	EraCuts     string        `json:"era_cuts,omitempty"`
-	Weekly      []PanelWeek   `json:"weekly"`
-	Events      []PanelEvent  `json:"events"`
-	Targets     []PanelTarget `json:"targets"`
+	UnknownEras int          `json:"unknown_eras,omitempty"`
+	EraCuts     string       `json:"era_cuts,omitempty"`
+	Weekly      []PanelWeek  `json:"weekly"`
+	Events      []PanelEvent `json:"events"`
+	// EstimateBands is the landings each estimate band took, narrowest first,
+	// so the page can draw the estimate profile beside the verdicts. It is a
+	// list, never null.
+	EstimateBands []PanelBand   `json:"estimate_bands"`
+	Targets       []PanelTarget `json:"targets"`
 }
 
 // PanelTarget is one target's line in the panel. A skipped target carries its
@@ -182,8 +188,13 @@ func Verdict(t TargetResult, minPositives int) string {
 
 // BuildPanel builds the panel for results in the order given, with each
 // target's verdict from Verdict under MangoMinSupport, generated_at stamped
-// from now in UTC, and the newest of the meta's weekly series and events.
+// from now in UTC, the newest of the meta's weekly series and events, and the
+// meta's estimate bands as a list.
 func BuildPanel(results []TargetResult, meta PanelMeta, now time.Time) Panel {
+	bands := meta.EstimateBands
+	if bands == nil {
+		bands = []PanelBand{}
+	}
 	p := Panel{
 		SchemaVersion:  panelSchema,
 		GeneratedAt:    now.UTC().Format(time.RFC3339),
@@ -192,6 +203,7 @@ func BuildPanel(results []TargetResult, meta PanelMeta, now time.Time) Panel {
 		MissingColumns: meta.MissingColumns,
 		Weekly:         newest(meta.Weekly, panelWeeklyMax),
 		Events:         newest(panelEventList(meta.Events), panelEventsMax),
+		EstimateBands:  bands,
 		Targets:        make([]PanelTarget, 0, len(results)),
 	}
 	if !meta.Split.Train.empty() {

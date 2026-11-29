@@ -33,6 +33,40 @@
       "what": "flash seats replaced by Sonnet seats"
     }
   ],
+  "estimate_bands": [
+    {
+      "band": "6 min or under",
+      "landings": 18,
+      "rejected_share": 0.25,
+      "overrun_share": 0,
+      "thin": true
+    },
+    {
+      "band": "6 to 8",
+      "landings": 34,
+      "rejected_share": 0.125,
+      "overrun_share": 0.0625
+    },
+    {
+      "band": "8 to 10",
+      "landings": 52,
+      "rejected_share": 0.5,
+      "overrun_share": 0.125
+    },
+    {
+      "band": "10 to 12",
+      "landings": 41,
+      "rejected_share": 0.75,
+      "overrun_share": 0.25
+    },
+    {
+      "band": "over 12",
+      "landings": 27,
+      "rejected_share": 0.375,
+      "overrun_share": 0.125,
+      "thin": true
+    }
+  ],
   "targets": [
     {
       "target": "rejected_before_landing",
