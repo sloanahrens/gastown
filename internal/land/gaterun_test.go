@@ -397,18 +397,24 @@ func TestParseGateRunLogBoundsTheText(t *testing.T) {
 	}
 }
 
+// slowTestsLog is a tierwall report of n slow tests, example.test/p1..pn named Test1..Testn in
+// log order, so the cap boundary tests share one builder.
+func slowTestsLog(n int) string {
+	var b strings.Builder
+	b.WriteString("2026-11-19T10:02:00Z tierwall: slow tests\n")
+	for i := 1; i <= n; i++ {
+		s := strconv.Itoa(i)
+		b.WriteString("2026-11-19T10:02:00Z tierwall:   example.test/p" + s + " Test" + s + " 1s\n")
+	}
+	return b.String()
+}
+
 // TestParseGateRunLogBoundsTheSlowTests: the parser keeps the first 200 slow tests in log order and
 // counts the rest in SlowTestsDropped, so a report of 5,000 slow tests costs a bounded row.
 func TestParseGateRunLogBoundsTheSlowTests(t *testing.T) {
 	t.Parallel()
-	var b strings.Builder
-	b.WriteString("2026-11-19T10:02:00Z tierwall: slow tests\n")
-	for i := 1; i <= 5000; i++ {
-		n := strconv.Itoa(i)
-		b.WriteString("2026-11-19T10:02:00Z tierwall:   example.test/p" + n + " Test" + n + " 1s\n")
-	}
 
-	got := ParseGateRunLog(b.String())
+	got := ParseGateRunLog(slowTestsLog(5000))
 	if len(got.SlowTests) != gateRunSlowTestsMax {
 		t.Fatalf("SlowTests = %d, want %d", len(got.SlowTests), gateRunSlowTestsMax)
 	}
@@ -433,14 +439,8 @@ func TestParseGateRunLogSlowTestsUnderCap(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(strconv.Itoa(tc.n), func(t *testing.T) {
 			t.Parallel()
-			var b strings.Builder
-			b.WriteString("2026-11-19T10:02:00Z tierwall: slow tests\n")
-			for i := 1; i <= tc.n; i++ {
-				n := strconv.Itoa(i)
-				b.WriteString("2026-11-19T10:02:00Z tierwall:   example.test/p" + n + " Test" + n + " 1s\n")
-			}
 
-			got := ParseGateRunLog(b.String())
+			got := ParseGateRunLog(slowTestsLog(tc.n))
 			if len(got.SlowTests) != tc.n {
 				t.Fatalf("SlowTests = %d, want all %d", len(got.SlowTests), tc.n)
 			}
@@ -452,6 +452,24 @@ func TestParseGateRunLogSlowTestsUnderCap(t *testing.T) {
 				t.Errorf("last slow test = %+v, want example.test/p%s Test%s", l, last, last)
 			}
 		})
+	}
+}
+
+// TestParseGateRunLogSlowTestsOneOverTheCap: a log with one slow test past gateRunSlowTestsMax
+// keeps the first gateRunSlowTestsMax in log order and reports SlowTestsDropped 1.
+func TestParseGateRunLogSlowTestsOneOverTheCap(t *testing.T) {
+	t.Parallel()
+
+	got := ParseGateRunLog(slowTestsLog(gateRunSlowTestsMax + 1))
+	if len(got.SlowTests) != gateRunSlowTestsMax {
+		t.Fatalf("SlowTests = %d, want %d", len(got.SlowTests), gateRunSlowTestsMax)
+	}
+	if got.SlowTestsDropped != 1 {
+		t.Errorf("SlowTestsDropped = %d, want 1", got.SlowTestsDropped)
+	}
+	last := strconv.Itoa(gateRunSlowTestsMax)
+	if l := got.SlowTests[gateRunSlowTestsMax-1]; l.Pkg != "example.test/p"+last || l.Test != "Test"+last {
+		t.Errorf("last kept slow test = %+v, want example.test/p%s Test%s", l, last, last)
 	}
 }
 
