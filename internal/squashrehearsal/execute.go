@@ -6,11 +6,14 @@ import (
 	"time"
 )
 
-// startRecord is the run record's start line: address, database and keep days, no token.
+// startRecord is the run record's start line: address, database, keep days and
+// the bd program and workspace the steps run against, no token.
 type startRecord struct {
-	Address  string `json:"address"`
-	Database string `json:"database"`
-	KeepDays int    `json:"keep_days"`
+	Address     string `json:"address"`
+	Database    string `json:"database"`
+	KeepDays    int    `json:"keep_days"`
+	BD          string `json:"bd"`
+	BDWorkspace string `json:"bd_workspace"`
 }
 
 // recordOpener is OpenRecord's signature, so a test can replace the record's
@@ -18,8 +21,10 @@ type startRecord struct {
 type recordOpener func(path string, now func() time.Time) (write func(kind string, data any) error, close func() error, err error)
 
 // Execute rehearses c over env bound to c.MaxRuntime: it connects, writes the
-// record's start line, runs Plan's steps and the end line, and joins every
-// error. A refused connect creates no record; an existing one runs no step.
+// record's start line, wraps Plan's steps in proven bd traffic and runs them
+// with the end line, and joins every error. A refused connect creates no
+// record; an existing one runs no step; a refused bd prepare ends the run with
+// an error end line and no step.
 func Execute(ctx context.Context, c Config, env Env) error {
 	return execute(ctx, c, env, OpenRecord)
 }
@@ -38,6 +43,10 @@ func execute(ctx context.Context, c Config, env Env, openRecord recordOpener) er
 	if err != nil {
 		return errors.Join(err, db.Close())
 	}
-	startErr := write("start", startRecord{Address: c.Target.Addr, Database: c.Target.Database, KeepDays: c.KeepDays})
-	return errors.Join(startErr, RunSteps(ctx, Plan(NewEngine(c, db, env)), now, write), closeRecord(), db.Close())
+	startErr := write("start", startRecord{Address: c.Target.Addr, Database: c.Target.Database, KeepDays: c.KeepDays, BD: c.BD, BDWorkspace: c.BDWorkspace})
+	steps, bdErr := withBD(ctx, c, env, Plan(NewEngine(c, db, env)))
+	if bdErr != nil {
+		return errors.Join(startErr, bdErr, write("end", endRecord{Error: bdErr.Error()}), closeRecord(), db.Close())
+	}
+	return errors.Join(startErr, RunSteps(ctx, steps, now, write), closeRecord(), db.Close())
 }
