@@ -163,6 +163,33 @@ func TestPolecatDirectiveRuleHeadings(t *testing.T) {
 	}
 }
 
+// TestPolecatDirectiveRule3NamesTheArtifactTest pins gt-vunczd: rule 3 tells a
+// seat to test a YAML, CEL, regex or Dockerfile guard by running it, never a Go
+// copy of its logic. It reads rule 3's own section, so the same sentence in
+// another rule does not satisfy it.
+func TestPolecatDirectiveRule3NamesTheArtifactTest(t *testing.T) {
+	t.Parallel()
+	text := readDirective(t, "polecat.md")
+	const heading = "\n## 3. Test the branch that refuses, not only the happy path\n"
+	start := strings.Index(text, heading)
+	if start < 0 {
+		t.Fatal("polecat.md has no rule 3 titled \"Test the branch that refuses, not only the happy path\"")
+	}
+	body := text[start+len(heading):]
+	end := strings.Index(body, "\n## ")
+	if end < 0 {
+		t.Fatal("rule 3 has no following `## ` heading")
+	}
+	rule := body[:end]
+	const sentence = "A YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic (gt-dsyh4t)."
+	if !strings.Contains(rule, sentence) {
+		t.Errorf("rule 3 lacks the sentence %q", sentence)
+	}
+	if strings.Contains(rule, "a guard no test turns red is the most common reason a head is rejected") {
+		t.Error("rule 3 still carries the guard-mutation rejection tail")
+	}
+}
+
 // TestPolecatDirectiveRules5To8AreShort pins gt-4ggmwj: rules 5, 6 and 8 each
 // hold their one-line body exactly, so a rewrite that drops a quoted om phrase,
 // which internal/metrics classifies a rejection by, fails here.
