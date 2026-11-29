@@ -524,12 +524,11 @@ func TestOverrunStop_RefusedSaveIsRetriedOnTheNextTick(t *testing.T) {
 	}
 }
 
-// A refused save is retried on the next tick and, when it never clears, parks
-// the seat once on the cap tick: stopped, sandbox kept, the reason in the
-// hand-back note, no hand-back on later ticks. A rescue push origin refuses too
-// and a push that fails without a diverged origin each count as a refused save
-// on every attempt (gt-xfza4j).
-func TestOverrunSaveRescue_RefusedSaveParksAfterTheCap(t *testing.T) {
+// A refused save, a plain push error or a refused rescue push, is retried on
+// the next tick and, when it never clears, parks the seat once on the cap tick:
+// stopped, sandbox kept, the reason in the hand-back note, no hand-back on later
+// ticks. Each attempt counts as a refused save (gt-xfza4j).
+func TestOverrunSave_RefusedSaveParksAfterTheCap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name     string
