@@ -333,9 +333,9 @@ func (e *embedCounter) Embed(context.Context, string) ([]float32, error) {
 }
 
 // TestEstimateReusesPriorMinutes: a bead whose text an earlier estimate priced
-// re-estimates to the same minutes, and the embedder is not called again. The
-// prior's Jev minutes are not read: a Jev minutes value in the prior does not
-// bring a Jev input into the blend.
+// with the same weights re-estimates to the same minutes, and the embedder is
+// not called again. The prior's Jev minutes are not read: a Jev minutes value in
+// the prior does not bring a Jev input into the blend.
 func TestEstimateReusesPriorMinutes(t *testing.T) {
 	t.Parallel()
 	issue := sampleBead()
@@ -346,7 +346,7 @@ func TestEstimateReusesPriorMinutes(t *testing.T) {
 		if id != issue.ID || hash != SectionHash(issue) {
 			return PriorMinutes{}, false
 		}
-		return PriorMinutes{Embed: 12, Jev: 8}, true
+		return PriorMinutes{Embed: 12, Jev: 8, WeightsVersion: storypoints.Default().Version()}, true
 	}
 	first, err := Estimate(context.Background(), deps, issue)
 	if err != nil {
@@ -401,6 +401,36 @@ func TestEstimateIgnoresAbsentPrior(t *testing.T) {
 			}
 			if got.res.Embedding == nil {
 				t.Fatal("Embedding is nil; the estimate built its embed input")
+			}
+		})
+	}
+}
+
+// TestEstimateIgnoresPriorOfOtherWeights: a prior made with other weights, or
+// with no recorded weights version, is no prior. The embedder is asked as with
+// no prior and the minutes match an estimate without one, so a reweighted model
+// never reuses minutes it did not make.
+func TestEstimateIgnoresPriorOfOtherWeights(t *testing.T) {
+	t.Parallel()
+	base := estimateCounted(t, nil)
+	cases := []struct {
+		name    string
+		version string
+	}{
+		{"other version", "runtime v1"},
+		{"empty version", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			prior := func(string, string) (PriorMinutes, bool) {
+				return PriorMinutes{Embed: 12, Jev: 8, WeightsVersion: tc.version}, true
+			}
+			got := estimateCounted(t, prior)
+			if got.res.Minutes != base.res.Minutes {
+				t.Fatalf("minutes = %v, want %v as with no prior", got.res.Minutes, base.res.Minutes)
+			}
+			if got.embedCalls != 1 {
+				t.Fatalf("embedder calls = %d, want one embed as with no prior", got.embedCalls)
 			}
 		})
 	}
@@ -513,7 +543,9 @@ func TestEstimateSkippedInputs(t *testing.T) {
 func TestEstimateNoteNamesNoJev(t *testing.T) {
 	t.Parallel()
 	prior, fresh := workingDeps(), workingDeps()
-	prior.Prior = func(string, string) (PriorMinutes, bool) { return PriorMinutes{Embed: 12, Jev: 8}, true }
+	prior.Prior = func(string, string) (PriorMinutes, bool) {
+		return PriorMinutes{Embed: 12, Jev: 8, WeightsVersion: storypoints.Default().Version()}, true
+	}
 	for _, deps := range []Deps{prior, fresh} {
 		got, err := Estimate(context.Background(), deps, sampleBead())
 		if err != nil {
@@ -640,7 +672,7 @@ func TestEstimateEndedContextKeepsUnnamedInput(t *testing.T) {
 			cancel()
 			deps := workingDeps()
 			deps.Prior = func(string, string) (PriorMinutes, bool) {
-				return PriorMinutes{Embed: 7}, true
+				return PriorMinutes{Embed: 7, WeightsVersion: storypoints.Default().Version()}, true
 			}
 			return deps
 		}},
