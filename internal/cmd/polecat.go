@@ -3314,6 +3314,10 @@ type nukeDeps struct {
 	// and, if so, the tip of its branch on origin. nil: the production read,
 	// wired where the preserve step runs.
 	SeatOrigin nukeSeatOrigin
+	// RemoveSandbox removes the sandbox a nuked seat held and its registry
+	// record, for the seat Step 1's Stop does not reach. nil:
+	// polecat.RemoveStoppedSandbox over the rig's town root.
+	RemoveSandbox func(sessionID string) error
 	// ForgetKept removes the nuked seat's kept sandbox-seat record. nil: the
 	// daemon's removal under the rig's town root.
 	ForgetKept func(rig, name string) error
@@ -3651,6 +3655,18 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 					NukeAcknowledgeUnpreservedFlag, branchToDelete)
 			}
 		}
+	}
+
+	// Step 2.76: Remove the sandbox the seat held and its registry record, the
+	// seat Step 1's Stop leaves behind: Stop removes only an errored sandbox,
+	// so a finished seat kept both and the dispatcher held it (gt-mex8vo). It
+	// runs whatever Stop returned, after the preserve step that can stop the
+	// nuke, and before the molecule burn and the worktree removal. Its failure
+	// stops the nuke before both, leaving them for a retry, unless --force with
+	// --acknowledge-unpreserved lets it proceed.
+	if err := removeNukedSeatSandbox(deps.RemoveSandbox, beads.FindTownRoot(r.Path), rigName, polecatName,
+		polecatSessionNameIn(rigName, polecatName), opts.Force, opts.AcknowledgeUnpreserved, out); err != nil {
+		return err
 	}
 
 	// Step 2.8: Burn any molecule attached to the polecat's hooked work bead.

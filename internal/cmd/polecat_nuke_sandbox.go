@@ -14,7 +14,8 @@ import (
 // takes, because the sandbox may hold the seat's only unpushed commits. remove
 // is the injection seam; nil is polecat.RemoveStoppedSandbox over townRoot,
 // which pushes those commits before it deletes and does nothing with no record.
-// The nuke calls this step once gt-mex8vo wires it.
+// The nuke calls this step after its preserve step and before it burns the
+// molecule or removes the worktree.
 func removeNukedSeatSandbox(remove func(sessionID string) error, townRoot, rigName, polecatName, sessionName string,
 	force, acknowledged bool, out io.Writer) error {
 	if remove == nil {

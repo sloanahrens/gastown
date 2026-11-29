@@ -114,6 +114,7 @@ func preserveDeps(f *nukeE2E, seat nukeSeatOrigin, preserve func(string) (preser
 		SurvivingWork: func(string) (string, error) { return "", nil },
 		MoleculeBeads: f.store,
 		SeatOrigin:    seat,
+		RemoveSandbox: nukeNoSandboxRemoval,
 		Preserve:      preserve,
 		Out:           out,
 	}, out
