@@ -68,7 +68,7 @@ jobs:
       - name: preflight
         run: |
           if ! command -v go >/dev/null 2>&1; then
-            echo "images: the ci-base runner has no go, so the preflight cannot run" >&2
+            echo "images: the ci-aux runner has no go, so the preflight cannot run" >&2
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -260,7 +260,7 @@ jobs:
             -tag "$TAG" \
             -sha "$SHA"
       # Runs last, even after a failed step, so the login's token does not stay
-      # in the Docker config for the next job on a persistent ci-base runner.
+      # in the Docker config for the next job on a persistent ci-aux runner.
       # It runs only when the login step succeeded: a run that died before the
       # login has no login to undo, and a logout that fails after a login does
       # fail the step.

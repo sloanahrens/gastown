@@ -259,17 +259,17 @@ The Claude seats (`sbx-haiku`), the om reviews, the overseer and the birds run o
 
 Forgejo is the town's own git forge. It stores the repositories, runs pull requests, runs Actions workflows, and hosts a container registry. Its data is a claim in the control cluster; its database is the Postgres on Docker Desktop.
 
-The *Forgejo runner* executes workflows. It runs beside a docker-in-docker container so a workflow can build images. Workflows ask for the runner label `ci-base`, an image with Go and the tools the gate needs. Three workflow files matter:
+A *Forgejo runner* executes workflows. The town runs two, each beside its own docker-in-docker container so a workflow can build images. The *gate runner* takes the label `ci-base` and runs two jobs at a time. The *aux runner* takes the label `ci-aux` and runs one job at a time, so the post-land check and the image build queue behind each other and not behind a landing gate. Both labels name the same job image, with Go and the tools the gate needs. Each runner's capacity and sizes are in `deploy/k8s/forgejo-runner/` (`values.control.yaml` and `values.aux.yaml`). Three workflow files matter:
 
-| Workflow | Runs on | What it does |
+| Workflow | Triggered by | What it does |
 |---|---|---|
-| `ci` (`gate.yml`) | a push to `land/**` | Runs `make gate` on the merge candidate. Its result is one of the two required statuses, `ci / gate (push)`. The landing bot posts the other, `om / review`, on the candidate commit. |
-| `post-land` | a push to `main` | Runs the post-land check on the landed commit. The landing worker reads its result as the rig's verdict on `main`. |
-| `images` | a push to `green/**` | Builds the daemon, polecat and bd gateway images at the same commit and labels each. |
+| `ci` (`gate.yml`) | a push to `land/**` | Runs `make gate` on the merge candidate, on `ci-base`. Its result is one of the two required statuses, `ci / gate (push)`. The landing bot posts the other, `om / review`, on the candidate commit. |
+| `post-land` | a push to `main` | Runs the post-land check on the landed commit, on `ci-aux`. The landing worker reads its result as the rig's verdict on `main`. |
+| `images` | a push to `green/**` | Builds the daemon, polecat and bd gateway images at the same commit and labels each, on `ci-aux`. |
 
 The workflow files in Forgejo are protected: only a human account may change them (see [The security model](#the-security-model)). The reviewed text of the `images` workflow lives in `deploy/ci/` and a person copies it into place.
 
-The runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner and holds landings while it runs: it takes the landing hold, `landing.hold`, and releases it on every exit, so no landing pass starts during the roll. The daemon pod has no container engine, and [the pod engine design](design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
+Each runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner (`--runner aux` names the other) and holds landings while it runs: it takes the landing hold, `landing.hold`, and releases it on every exit, so no landing pass starts during the roll. The daemon pod has no container engine, and [the pod engine design](design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
 
 ### Tier sweep Jobs
 

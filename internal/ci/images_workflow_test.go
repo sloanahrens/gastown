@@ -788,9 +788,9 @@ func TestImagesWorkflowNamesTheSharedImageConstants(t *testing.T) {
 	}
 }
 
-// TestImagesWorkflowRunsOneJobOnCIBase holds the runner rule: one job named
-// images on the ci-base label.
-func TestImagesWorkflowRunsOneJobOnCIBase(t *testing.T) {
+// TestImagesWorkflowRunsOneJobOnCIAux holds the runner rule: one job named
+// images on the ci-aux label.
+func TestImagesWorkflowRunsOneJobOnCIAux(t *testing.T) {
 	t.Parallel()
 	wf := loadWorkflow(t)
 	jobs := object(t, wf["jobs"], "jobs")
