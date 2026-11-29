@@ -10,7 +10,7 @@ binary or the go tool, and it does not set a package-level variable, production
 or test, to steer behaviour. The process runner, the filesystem and the clock
 are injected seams the test scripts.
 
-Source: test standard, rules 4 and 8 (~/.claude/docs/standards/test-engineering.md).
+Source: test standard, rules 4 and 8 (docs/standards/test-engineering.md).
 
 ## Testable logic is Go, not a script
 

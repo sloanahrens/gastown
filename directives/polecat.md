@@ -23,7 +23,7 @@
 - 2026-09-23 claude-9a8: an interrupt is a delivery artifact, not an operator stop (town policy section).
 - 2026-10-12 gt-3vgbi: no subagents, except the scheduled deep-review slices (town policy section, dated 2026-10-12).
 - 2026-10-14 gt-3vgbi: scratch files stay out of the worktree (town policy section, dated 2026-10-14).
-- 2026-10-23 gt-3vgbi: tests are engineered, not accumulated (town policy section, dated 2026-10-23; full standard in ~/.claude/docs/standards/test-engineering.md).
+- 2026-10-23 gt-3vgbi: tests are engineered, not accumulated (town policy section, dated 2026-10-23; full standard in docs/standards/test-engineering.md).
 - 2026-10-26 gt-3vgbi: tests stay hermetic, and no new shell scripts (town policy sections, dated 2026-10-26).
 - 2026-10-24 gt-3vgbi: no new scripts for testable logic (town policy section, dated 2026-10-24).
 - 2026-10-26 gt-3vgbi: the twelve rules in "What om rejects" were written from the day's om rejections; each cites its example bead (rules 1-12, unchanged).
@@ -50,7 +50,7 @@ gt bead note gt-abc 'the retry never resets its counter'
 
 ## Tests
 
-Full standard: `~/.claude/docs/standards/test-engineering.md`. om flags a breach as major, a new slow test as a finding.
+Full standard: `docs/standards/test-engineering.md`. om flags a breach as major, a new slow test as a finding.
 
 - One reason to fail per test. Assert behaviour (outputs, errors, exit codes, files), not source text or an implementation field.
 - A unit test is in-process: no subprocess, executable file, Go tool, network or package-level variable set to steer behaviour; inject the runner, filesystem and clock. It never reads the live town tree (`~/gt`), the host environment or HOME: build under `t.TempDir()`.
