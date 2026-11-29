@@ -778,6 +778,108 @@ func TestReviewLogScrubRewriteTokenAtEveryOffsetAroundTheLineLimit(t *testing.T)
 	}
 }
 
+// scrubRowLine is one record's log line without its terminator.
+func scrubRowLine(t *testing.T, rec ReviewRecord) []byte {
+	t.Helper()
+	return bytes.TrimSuffix(scrubTestLogBytes(t, rec), []byte("\n"))
+}
+
+// scrubPadTo pads line with trailing spaces, which JSON reads as whitespace, to
+// exactly n bytes, so a decodable row can sit past the scrub's byte bound.
+func scrubPadTo(t *testing.T, line []byte, n int) []byte {
+	t.Helper()
+	if n < len(line) {
+		t.Fatalf("padding a %d-byte line to %d bytes", len(line), n)
+	}
+	return append(slices.Clone(line), bytes.Repeat([]byte(" "), n-len(line))...)
+}
+
+// TestReviewLogScrubAPaddedRowPastTheLineLimitTakesTheRawScan: the bound is on
+// the raw line, so a decodable row padded past it with trailing space is counted
+// Oversize, not Rows, and still takes both scans: the claim walk first, then the
+// raw scan over what it leaves, so a token of a claim and one outside every claim
+// are replaced. A row at the limit is not oversize and one byte over is; a row
+// past the limit even trimmed is only raw-scanned; and a padded row whose claim
+// holds an escaped token is skipped, listed and kept byte for byte, with no raw
+// scan (gt-upvhqj).
+func TestReviewLogScrubAPaddedRowPastTheLineLimitTakesTheRawScan(t *testing.T) {
+	t.Parallel()
+	token := scrubTestFamilies["aws"]
+	other := scrubTestFamilies["slack"]
+	// A non-claim token: the claim walk reads a finding's claim, never its title.
+	probe := scrubRowLine(t, ReviewRecord{BeadID: "gt-pad1", Rig: "gastown", Verdict: VerdictApprove,
+		FindingText: []ReviewFindingText{{ID: "f-1", Title: "the key " + token, Claim: "the retry counter never resets"}}})
+	claimAndOther := scrubRowLine(t, ReviewRecord{BeadID: "gt-pad3", Rig: "gastown", Verdict: VerdictApprove,
+		FindingText: []ReviewFindingText{{ID: "f-1", Title: "the key " + other, Claim: "it logs " + token}}})
+	escaped := scrubRowLine(t, ReviewRecord{BeadID: "gt-pad4", Rig: "gastown", Verdict: VerdictApprove,
+		FindingText: []ReviewFindingText{{ID: "f-1", Title: "the key " + other, Claim: "it logs " + token}}})
+	escaped = bytes.Replace(escaped, []byte(token), []byte(scrubEscapedToken(token)), 1)
+	rows := []struct {
+		name      string
+		line      []byte
+		delta     int // raw length minus the limit, unless beyond: 0 is at it, 1 is one byte over
+		beyond    bool
+		oversize  int
+		rows      int
+		changed   int
+		words     int
+		beads     []string
+		skipped   int
+		skipBeads []string
+		replace   []string
+	}{
+		{"padded past the limit", probe, 30, false, 1, 0, 1, 1, []string{"gt-pad1"}, 0, nil, []string{token}},
+		{"at the limit", probe, 0, false, 0, 1, 0, 0, nil, 0, nil, nil},
+		{"one byte over", probe, 1, false, 1, 0, 1, 1, []string{"gt-pad1"}, 0, nil, []string{token}},
+		{"claim token and one beside it", claimAndOther, 30, false, 1, 0, 1, 2, []string{"gt-pad3"}, 0, nil, []string{token, other}},
+		{"escaped claim token beside a token", escaped, 30, false, 1, 0, 0, 0, nil, 1, []string{"gt-pad4"}, nil},
+		{"past the limit even trimmed", escaped, 30, true, 1, 0, 1, 1, nil, 0, nil, []string{other}},
+	}
+	for _, row := range rows {
+		for _, apply := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s apply=%v", row.name, apply), func(t *testing.T) {
+				t.Parallel()
+				limit := len(row.line) + 8
+				if row.beyond {
+					limit = len(row.line) - 1
+				}
+				before := append(scrubPadTo(t, row.line, limit+row.delta), '\n')
+				logf, path := writeScrubTestLog(t, before)
+				logf.lineLimit = limit
+				res, err := logf.Scrub(apply)
+				if err != nil {
+					t.Fatalf("Scrub(%v): %v", apply, err)
+				}
+				if res.Oversize != row.oversize || res.Rows != row.rows || res.RowsChanged != row.changed || res.Words != row.words {
+					t.Errorf("Oversize=%d Rows=%d RowsChanged=%d Words=%d, want %d, %d, %d and %d",
+						res.Oversize, res.Rows, res.RowsChanged, res.Words, row.oversize, row.rows, row.changed, row.words)
+				}
+				if !slices.Equal(res.Beads, row.beads) {
+					t.Errorf("Beads = %v, want %v", res.Beads, row.beads)
+				}
+				if res.Skipped != row.skipped || !slices.Equal(res.SkippedBeads, row.skipBeads) {
+					t.Errorf("Skipped=%d SkippedBeads=%v, want %d and %v", res.Skipped, res.SkippedBeads, row.skipped, row.skipBeads)
+				}
+				assertNoScrubToken(t, fmt.Sprintf("%+v", res), token)
+				assertNoScrubToken(t, fmt.Sprintf("%+v", res), other)
+				after, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("reading the log: %v", err)
+				}
+				want := before
+				if apply {
+					for _, tok := range row.replace {
+						want = bytes.ReplaceAll(want, []byte(tok), []byte(redactedWord))
+					}
+				}
+				if !bytes.Equal(after, want) {
+					t.Errorf("the log is %q, want %q", after, want)
+				}
+			})
+		}
+	}
+}
+
 // scrubEscapedRow is one row's raw line whose claim holds token with one byte
 // written as a JSON escape: it decodes to the token, and the raw line does not
 // hold it.
