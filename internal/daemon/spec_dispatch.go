@@ -374,6 +374,7 @@ func (d *Daemon) runSpecDispatchUnder(bound time.Duration) {
 	// tick runs no phase, so it has no timing to name.
 	took := ""
 	probed := ""
+	var notStarted map[string]bool
 	if r, perr := parseSpecDispatchReport(out); perr == nil {
 		now := d.clk().Now()
 		// A held tick decided nothing and carries no roster, so it observes no
@@ -399,15 +400,16 @@ func (d *Daemon) runSpecDispatchUnder(bound time.Duration) {
 			}
 			// The tick has returned; its slings run on from here, and the next
 			// tick does not wait for them (gt-5h70s). Each sling's outcome
-			// returns to this tick's counts (gt-pk2q8).
-			d.startSpecSlings(r.Pending, r.seq)
+			// returns to this tick's counts (gt-pk2q8). A job it refuses here
+			// loses the tick's "started in the background" line (gt-z0ra6l).
+			notStarted = d.startSpecSlings(r.Pending, r.seq)
 		}
 	} else {
 		// A report nothing can read says nothing about the town: the run of
 		// idle ticks ends rather than carrying over the tick (gt-icmdq).
 		d.dispatchIdle.Reset()
 	}
-	for _, line := range d.formatSpecDispatchReport(out) {
+	for _, line := range d.formatSpecDispatchReportNotStarted(out, notStarted) {
 		d.logger.Printf("spec_dispatch: %s", line)
 	}
 	if took != "" {
@@ -866,6 +868,14 @@ func parseSpecDispatchReport(out []byte) (specDispatchTickReport, error) {
 // also logged on its own 'deferred:' line, outside the tick line's cap, so a
 // deferral past the cap still reads with its bead and reason (gt-4wcqd).
 func (d *Daemon) formatSpecDispatchReport(out []byte) []string {
+	return d.formatSpecDispatchReportNotStarted(out, nil)
+}
+
+// formatSpecDispatchReportNotStarted renders a tick's JSON as log lines, but
+// leaves out the dispatched entry of each bead in notStarted: the tick writes
+// that entry before the daemon refuses the job, so it would report a sling that
+// never started (gt-z0ra6l). Every other line is unchanged.
+func (d *Daemon) formatSpecDispatchReportNotStarted(out []byte, notStarted map[string]bool) []string {
 	r, err := parseSpecDispatchReport(out)
 	if err != nil {
 		return []string{fmt.Sprintf("unparseable tick output (%v)", err)}
@@ -874,10 +884,16 @@ func (d *Daemon) formatSpecDispatchReport(out []byte) []string {
 		return []string{"held: " + r.Hold}
 	}
 	lines := []string{specDispatchTickLine(r)}
+	for _, e := range r.Dispatched {
+		if notStarted[e.Bead] {
+			continue
+		}
+		lines = append(lines, "dispatched: "+e.Line)
+	}
 	for _, group := range []struct {
 		name    string
 		entries []specDispatchTickEntry
-	}{{"dispatched", r.Dispatched}, {"refused", r.Refused}, {"planning", r.Planning}, {"bypassed", r.Bypassed}, {"failed", r.Failed}, {"deferred", r.Deferred}} {
+	}{{"refused", r.Refused}, {"planning", r.Planning}, {"bypassed", r.Bypassed}, {"failed", r.Failed}, {"deferred", r.Deferred}} {
 		for _, e := range group.entries {
 			lines = append(lines, group.name+": "+e.Line)
 		}
