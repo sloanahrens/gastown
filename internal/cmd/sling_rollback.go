@@ -180,6 +180,14 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		// belongs to one spawn, so releasing it cannot drop the other sling's
 		// seat, and left on disk it shadows a free seat until its TTL (gt-t8q5).
 		s.releaseSeat(spawnInfo)
+		// The seat now serves another sling's bead, but this sling's own bead
+		// may still be hooked to it. It belongs to this failed sling, not to
+		// the other, so it goes back too; only the seat's slot, sandbox and
+		// branch stay with the sling that holds them (gt-t04zom).
+		if beadID == "" || beadID == heldBead {
+			return
+		}
+		s.giveBackWork(spawnInfo, beadID, hookWorkDir, false)
 		return
 	}
 
@@ -193,20 +201,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 
 	// Give the work back first: the sandbox removal below resets a fresh
 	// polecat's agent bead, and a kept sandbox needs its slot reset here.
-	// Work that survives on a branch goes back to its pre-sling holder rather
-	// than being released (the shared work-survival rule).
-	rel := s.newReleaser(townRoot, hookWorkDir)
-	restored, restoreErr := restoreOriginalHoldIfWorkSurvivesWith(rel, s.survivingWork, townRoot, spawnInfo.AgentID(), beadID, spawnInfo.originalHold)
-	if restoreErr != nil {
-		// The restore failed, so the bead is still hooked to the polecat being
-		// removed. Fall through and release it instead of dropping it from
-		// release and leaving it wedged (gt-34z9v).
-		fmt.Printf("  %s Restore failed, releasing instead: %v\n", style.Dim.Render("Warning:"), restoreErr)
-	}
-	if restored {
-		beadID = ""
-	}
-	releasePolecatWork(rel, spawnInfo.AgentID(), beadID, !spawnInfo.FreshSpawn)
+	s.giveBackWork(spawnInfo, beadID, hookWorkDir, !spawnInfo.FreshSpawn)
 
 	if spawnInfo.FreshSpawn {
 		if sandbox, err := s.openSandbox(townRoot, rigName); err != nil {
@@ -232,6 +227,26 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		fmt.Printf("  %s Kept branch %s (not created by this sling)\n",
 			style.Dim.Render("○"), spawnInfo.Branch)
 	}
+}
+
+// giveBackWork hands a failed sling's bead back: work that survives on a
+// branch returns to its pre-sling holder rather than being released (the
+// shared work-survival rule). Both writes are guarded on this seat still
+// holding the bead, so a bead that moved is left alone. resetSlot is the
+// caller's: a fresh spawn's sandbox removal resets the agent bead itself.
+func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookWorkDir string, resetSlot bool) {
+	rel := s.newReleaser(s.townRoot, hookWorkDir)
+	restored, restoreErr := restoreOriginalHoldIfWorkSurvivesWith(rel, s.survivingWork, s.townRoot, spawnInfo.AgentID(), beadID, spawnInfo.originalHold)
+	if restoreErr != nil {
+		// The restore failed, so the bead is still hooked to the polecat being
+		// removed. Fall through and release it instead of dropping it from
+		// release and leaving it wedged (gt-34z9v).
+		fmt.Printf("  %s Restore failed, releasing instead: %v\n", style.Dim.Render("Warning:"), restoreErr)
+	}
+	if restored {
+		beadID = ""
+	}
+	releasePolecatWork(rel, spawnInfo.AgentID(), beadID, resetSlot)
 }
 
 // seatHeldBead is the bead the agent bead of seat rigName/polecatName says its
