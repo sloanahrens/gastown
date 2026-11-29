@@ -6,7 +6,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
+
+	"github.com/steveyegge/gastown/internal/testpolicy/vetsummary"
 )
 
 // runnerTaskLine is the first line of a gate job log, as Forgejo's runner writes it.
@@ -151,12 +154,12 @@ func TestParseGateRunLogVet(t *testing.T) {
 	}{
 		{
 			name: "sub-minute wall",
-			log:  "2026-11-19T10:02:40Z integration vet: 79 packages in 2 modules type-check with -tags integration in 12.3s\r\n",
+			log:  "2026-11-19T10:02:40Z " + vetsummary.Line(79, 2, 12300*time.Millisecond) + "\r\n",
 			want: 12.3,
 		},
 		{
 			name: "minute and seconds",
-			log:  "2026-11-19T10:02:40Z integration vet: 79 packages in 2 modules type-check with -tags integration in 1m5.8s\n",
+			log:  "2026-11-19T10:02:40Z " + vetsummary.Line(79, 2, 65800*time.Millisecond) + "\n",
 			want: 65.8,
 		},
 		{
@@ -214,7 +217,7 @@ func TestParseGateRunLogVet(t *testing.T) {
 // vet_s, the key gate-runs.jsonl holds.
 func TestParseGateRunLogVetJSON(t *testing.T) {
 	t.Parallel()
-	log := "2026-11-19T10:02:40Z integration vet: 79 packages in 2 modules type-check with -tags integration in 1m5.8s\n"
+	log := "2026-11-19T10:02:40Z " + vetsummary.Line(79, 2, 65800*time.Millisecond) + "\n"
 	b, err := json.Marshal(ParseGateRunLog(log))
 	if err != nil {
 		t.Fatalf("marshal gate run: %v", err)
