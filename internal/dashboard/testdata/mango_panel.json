@@ -34,6 +34,16 @@
       "what": "flash seats replaced by Sonnet seats"
     }
   ],
+  "era_marks": [
+    {
+      "date": "2026-10-29",
+      "what": "runtime era: sandbox"
+    },
+    {
+      "date": "2026-11-10",
+      "what": "runtime era: pod"
+    }
+  ],
   "estimate_bands": [
     {
       "band": "6 min or under",

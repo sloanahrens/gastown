@@ -90,15 +90,19 @@ type PanelEras struct {
 
 // PanelMeta is the panel's context outside its targets: how many landings the
 // analysis read, how many hours of snapshots it joined, the weekly series, the
-// regime events, the estimate bands, the columns the table lacked and the days
-// the split covered. Weekly reads oldest first and BuildPanel keeps the newest
-// of it. Events need no order from the caller: BuildPanel establishes the order
-// it writes, so a caller may hand it all of history in any order.
+// regime events, the runtime-era marks, the estimate bands, the columns the
+// table lacked and the days the split covered. Weekly reads oldest first and
+// BuildPanel keeps the newest of it. Events need no order from the caller:
+// BuildPanel establishes the order it writes, so a caller may hand it all of
+// history in any order.
 type PanelMeta struct {
 	Items         int
 	SnapshotHours int
 	Weekly        []PanelWeek
 	Events        []PanelEvent
+	// EraMarks are the trend's runtime-era marks, oldest first, as EraMarks
+	// returns them. BuildPanel writes them as given; nil writes an empty list.
+	EraMarks []PanelEvent
 	// EstimateBands is the landings each estimate band took, narrowest first.
 	EstimateBands []PanelBand
 	// MissingColumns names the landings columns the analysis needed and the
@@ -140,6 +144,9 @@ type Panel struct {
 	EraCuts     string       `json:"era_cuts,omitempty"`
 	Weekly      []PanelWeek  `json:"weekly"`
 	Events      []PanelEvent `json:"events"`
+	// EraMarks are the runtime-era marks the trend is drawn with, oldest first,
+	// beside the regime events. It is a list, never null.
+	EraMarks []PanelEvent `json:"era_marks"`
 	// EstimateBands is the landings each estimate band took, narrowest first,
 	// so the page can draw the estimate profile beside the verdicts. It is a
 	// list, never null.
@@ -192,11 +199,15 @@ func Verdict(t TargetResult, minPositives int) string {
 // BuildPanel builds the panel for results in the order given, with each
 // target's verdict from Verdict under MangoMinSupport, generated_at stamped
 // from now in UTC, the newest of the meta's weekly series and events, and the
-// meta's estimate bands as a list.
+// meta's era marks and estimate bands, each a list even when empty.
 func BuildPanel(results []TargetResult, meta PanelMeta, now time.Time) Panel {
 	bands := meta.EstimateBands
 	if bands == nil {
 		bands = []PanelBand{}
+	}
+	marks := meta.EraMarks
+	if marks == nil {
+		marks = []PanelEvent{}
 	}
 	p := Panel{
 		SchemaVersion:  panelSchema,
@@ -206,6 +217,7 @@ func BuildPanel(results []TargetResult, meta PanelMeta, now time.Time) Panel {
 		MissingColumns: meta.MissingColumns,
 		Weekly:         newest(meta.Weekly, panelWeeklyMax),
 		Events:         newest(panelEventList(meta.Events), panelEventsMax),
+		EraMarks:       marks,
 		EstimateBands:  bands,
 		Targets:        make([]PanelTarget, 0, len(results)),
 	}
