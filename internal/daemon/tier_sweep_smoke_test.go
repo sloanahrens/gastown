@@ -42,39 +42,63 @@ func TestClassifySweepSmoke(t *testing.T) {
 	}
 }
 
-// TestSweepSmokeLaunch pins the record each launch gives, that one launch runs
-// over the first stage the runner takes at the main tip, and that a launch
-// which cannot be rendered fails before it launches (gt-d7qez9). The launch
-// writes no result, so a smoke that waited for one trips the hang guard.
-func TestSweepSmokeLaunch(t *testing.T) { t.Parallel(); testSweepSmokeLaunch(t, false) }
+// sweepSmokeCase is one launch the smoke is run against: the daemon state it
+// starts from, the launch it is given, and what the record, the launch count
+// and the stop count must then be. detailSet says the Detail must only be
+// non-empty: its text is the sweeprunner validator's, not this test's, so the
+// row does not pin it (gt-d7qez9).
+type sweepSmokeCase struct {
+	name      string
+	setup     func(*Daemon)
+	launch    tierSweepLaunch
+	tiers     string
+	detailSet bool
+	stops     int
+	want      sweepSmokeRecord
+}
 
-// TestSweepSmokeLaunchStops also pins that the launch's stop runs once a
-// non-busy launch returns, and never for a busy one: it created nothing, and
-// its stop could end a run the smoke did not start (gt-d7qez9).
-func TestSweepSmokeLaunchStops(t *testing.T) { t.Parallel(); testSweepSmokeLaunch(t, true) }
-
-func testSweepSmokeLaunch(t *testing.T, checkStops bool) {
+// TestSweepSmokeLaunch pins the record each launch gives, the stop count it
+// carries, that one launch runs over the first stage the runner takes at the
+// main tip, and that a launch which cannot be rendered fails before it launches
+// (gt-d7qez9). The launch writes no result, so a smoke that waited for one
+// trips the hang guard.
+func TestSweepSmokeLaunch(t *testing.T) {
+	t.Parallel()
 	now := atHour(time.Now(), 15)
-	for _, tc := range []struct {
-		name      string
-		setup     func(*Daemon)
-		launch    tierSweepLaunch
-		tiers     string
-		detailHas string
-		stops     int
-		want      sweepSmokeRecord
-	}{
-		{"started", nil, tierSweepLaunch{exitCode: 0}, "shell", "", 1, sweepSmokeRecord{Time: now, Outcome: "started"}},
-		{"busy", nil, tierSweepLaunch{exitCode: -1, err: &sweeprunner.ActiveJob{Name: "sweep-gastown-abc"}}, "shell", "", 0, sweepSmokeRecord{Time: now, Outcome: "busy"}},
-		{"declined", nil, tierSweepLaunch{exitCode: -1, declined: true}, "shell", "", 1, sweepSmokeRecord{Time: now, Outcome: "declined"}},
-		{"failed", nil, tierSweepLaunch{exitCode: -1, err: errors.New("killed\nmore")}, "shell", "", 1, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "killed"}},
-		{"host shell skipped", func(d *Daemon) { d.patrolConfig.Patrols.TierSweep.Runner.Shell = false }, tierSweepLaunch{exitCode: 0}, "integration,race", "", 1, sweepSmokeRecord{Time: now, Outcome: "started"}},
+	runSweepSmokeCases(t, now, []sweepSmokeCase{
+		{"started", nil, tierSweepLaunch{exitCode: 0}, "shell", false, 1, sweepSmokeRecord{Time: now, Outcome: "started"}},
+		{"busy", nil, tierSweepLaunch{exitCode: -1, err: &sweeprunner.ActiveJob{Name: "sweep-gastown-abc"}}, "shell", false, 0, sweepSmokeRecord{Time: now, Outcome: "busy"}},
+		{"declined", nil, tierSweepLaunch{exitCode: -1, declined: true}, "shell", false, 1, sweepSmokeRecord{Time: now, Outcome: "declined"}},
+		{"failed", nil, tierSweepLaunch{exitCode: -1, err: errors.New("killed\nmore")}, "shell", false, 1, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "killed"}},
+		{"host shell skipped", func(d *Daemon) { d.patrolConfig.Patrols.TierSweep.Runner.Shell = false }, tierSweepLaunch{exitCode: 0}, "integration,race", false, 1, sweepSmokeRecord{Time: now, Outcome: "started"}},
 		{"main unreadable", func(d *Daemon) {
 			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return "", errors.New("boom") }
-		}, tierSweepLaunch{}, "", "", 0, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "boom"}},
-		{"runner cannot render", func(d *Daemon) { d.patrolConfig.Patrols.TierSweep.Runner.CPUs = 0 }, tierSweepLaunch{}, "", "cpus", 0, sweepSmokeRecord{Time: now, Outcome: "failed"}},
-		{"no runner", func(d *Daemon) { d.patrolConfig.Patrols.TierSweep.Runner = nil }, tierSweepLaunch{}, "", "", 0, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "no runner is configured for the rig's sweep"}},
-	} {
+		}, tierSweepLaunch{}, "", false, 0, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "boom"}},
+		{"runner cannot render", func(d *Daemon) { d.patrolConfig.Patrols.TierSweep.Runner.CPUs = 0 }, tierSweepLaunch{}, "", true, 0, sweepSmokeRecord{Time: now, Outcome: "failed"}},
+		{"no runner", func(d *Daemon) { d.patrolConfig.Patrols.TierSweep.Runner = nil }, tierSweepLaunch{}, "", false, 0, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "no runner is configured for the rig's sweep"}},
+	})
+}
+
+// TestSweepSmokeLaunchStops keeps its own -run name proving the stop contract:
+// it runs the started case through the same harness as the table, so a smoke
+// that skips its stop fails the stop count here too (gt-d7qez9).
+func TestSweepSmokeLaunchStops(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	runSweepSmokeCases(t, now, []sweepSmokeCase{{
+		name:   "started",
+		launch: tierSweepLaunch{exitCode: 0},
+		tiers:  "shell",
+		stops:  1,
+		want:   sweepSmokeRecord{Time: now, Outcome: "started"},
+	}})
+}
+
+// runSweepSmokeCases runs each case on a temp-town daemon whose runner takes the
+// shell stage at runnerTestSHA, and asserts the record, the launch and the stop
+// count together.
+func runSweepSmokeCases(t *testing.T, now time.Time, cases []sweepSmokeCase) {
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			// A temp-town daemon whose runner takes the shell stage at runnerTestSHA.
@@ -113,9 +137,16 @@ func testSweepSmokeLaunch(t *testing.T, checkStops bool) {
 			case <-time.After(10 * time.Second): //testpolicy:allow no-sleep — a hang guard only: the launch writes no result, so a smoke that waits for one fails here rather than hanging the test
 				t.Fatal("sweepSmokeLaunch waited for the run's result")
 			}
-			if rec.Time != tc.want.Time || rec.Outcome != tc.want.Outcome ||
-				tc.detailHas == "" && rec.Detail != tc.want.Detail || tc.detailHas != "" && !strings.Contains(rec.Detail, tc.detailHas) {
-				t.Errorf("sweepSmokeLaunch = %+v, want %+v (detail contains %q)", rec, tc.want, tc.detailHas)
+			detailOK := rec.Detail == tc.want.Detail
+			if tc.detailSet {
+				detailOK = rec.Detail != ""
+			}
+			if rec.Time != tc.want.Time || rec.Outcome != tc.want.Outcome || !detailOK {
+				if tc.detailSet {
+					t.Errorf("sweepSmokeLaunch = %+v, want outcome %q with a non-empty detail", rec, tc.want.Outcome)
+				} else {
+					t.Errorf("sweepSmokeLaunch = %+v, want %+v", rec, tc.want)
+				}
 			}
 			if (launches == 1) != (tc.tiers != "") || strings.Join(st.tiers, ",") != tc.tiers || launches == 1 && st.tested != runnerTestSHA {
 				t.Errorf("launches = %d, stage %+v; want the launch of tiers %q at the main tip, or none", launches, st, tc.tiers)
@@ -127,7 +158,7 @@ func testSweepSmokeLaunch(t *testing.T, checkStops bool) {
 				filepath.Base(launched.OutDir) != launched.RunID) {
 				t.Errorf("smoke launched run %q writing to %q, want a run of its own named beside the sweep's", launched.RunID, launched.OutDir)
 			}
-			if checkStops && stops != tc.stops {
+			if stops != tc.stops {
 				t.Errorf("stop ran %d times, want %d", stops, tc.stops)
 			}
 		})
