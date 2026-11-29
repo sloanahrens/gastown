@@ -1296,7 +1296,9 @@ function paintAges(r, now) {
   const dispatchedSec = p.slung ? (now - new Date(p.slung).getTime()) / 1000 : null;
   const since = p.state_since ? (now - new Date(p.state_since).getTime()) / 1000 : dispatchedSec;
   const quiet = p.has_session && p.last_active ? (now - new Date(p.last_active).getTime()) / 1000 : null;
-  const silent = quiet != null ? " · its session last printed " + fmtDur(quiet) + " ago" : "";
+  // A time from the seat's heartbeat is its last gt or bd command, not the last
+  // output its session printed, so the tooltip names the clock it read (gt-stfbdl).
+  const silent = quiet != null ? " · " + (p.last_active_by === "heartbeat" ? "its last gt command was " : "its session last printed ") + fmtDur(quiet) + " ago" : "";
   const stuck = p.state === "spawning" && since > SPAWN_LONG ? "still spawning after " + fmtDur(since) : "";
   const dispatched = dispatchedSec == null ? "" : " · dispatched " + fmtDur(dispatchedSec) + " ago";
   const stateTip = "in " + p.state + (since == null ? "" : " for " + fmtDur(since));

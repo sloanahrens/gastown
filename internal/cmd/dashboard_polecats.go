@@ -294,6 +294,7 @@ func buildDashPolecats(in dashPolecatInputs) []dashboard.Polecat {
 			p.HasSession = true
 			if at, ok := in.Heartbeats[s.Session]; ok && !at.IsZero() {
 				p.LastActive = &at
+				p.LastActiveBy = "heartbeat"
 			}
 		}
 		var labels []string

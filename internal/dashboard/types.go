@@ -155,7 +155,12 @@ type Polecat struct {
 	Hooked     *time.Time `json:"hooked,omitempty"`
 	HasSession bool       `json:"has_session"`
 	LastActive *time.Time `json:"last_active,omitempty"`
-	QuietSec   int64      `json:"quiet_sec,omitempty"`
+	// LastActiveBy names the clock LastActive came from when that clock is not
+	// the seat's output: "heartbeat" is its last gt or bd command, which the page
+	// must not read as the session having printed recently (gt-stfbdl). Empty
+	// for a time read from tmux.
+	LastActiveBy string `json:"last_active_by,omitempty"`
+	QuietSec     int64  `json:"quiet_sec,omitempty"`
 	// RigParked marks a polecat whose rig is parked. A parked rig is stood down
 	// on purpose: its polecats are not dispatch targets, and a stalled one is
 	// the expected condition, not an alarm.
