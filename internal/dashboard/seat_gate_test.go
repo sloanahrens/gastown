@@ -53,3 +53,29 @@ func TestReadSeatGate(t *testing.T) {
 		})
 	}
 }
+
+// TestValidStateBeadID is the one rule for a bead id that names a state file:
+// it refuses an empty id and any id with a directory part, and accepts a plain
+// bead id.
+func TestValidStateBeadID(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		bead string
+		want bool
+	}{
+		{name: "plain bead id", bead: "gt-abc123", want: true},
+		{name: "empty", bead: "", want: false},
+		{name: "slash", bead: "gt/abc", want: false},
+		{name: "leading slash", bead: "/gt-abc", want: false},
+		{name: "backslash", bead: `gt\abc`, want: false},
+		{name: "directory part", bead: "../gt-abc", want: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := ValidStateBeadID(c.bead); got != c.want {
+				t.Errorf("ValidStateBeadID(%q) = %v; want %v", c.bead, got, c.want)
+			}
+		})
+	}
+}
