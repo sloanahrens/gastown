@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -67,15 +68,31 @@ func TestOverrunPassStartMarker(t *testing.T) {
 
 	t.Run("the guard's goroutine marks its pass", func(t *testing.T) {
 		t.Parallel()
-		d := passDaemon(t)
-		d.triggerOverrunGuard()
-		waitFlagClear(t, &d.overrunGuardRunning)
-		if d.overrunGuardRun.last().IsZero() {
-			t.Fatal("triggering the guard recorded no completion, so no pass ran")
-		}
-		if got := d.overrunGuardRun.RunningSince(); !got.IsZero() {
-			t.Errorf("RunningSince after the guard's pass = %v, want zero", got)
-		}
+		// The pass runs on its own goroutine, as the trigger starts it, but over
+		// the fake seams the sibling pass tests use: its cycle reads no rig, seat
+		// or bead, and the only file it writes is this subtest's town dir. The
+		// trigger hard-codes the production seams, so its own due-ness and its
+		// flag release stay covered by TestOverrunGuardFailedSaveSuppressesTheRerun.
+		synctest.Test(t, func(t *testing.T) {
+			d := passDaemon(t)
+			f := newOverrunFake(0)
+			var during time.Time
+			go d.runOverrunGuardPass(func() {
+				during = d.overrunGuardRun.RunningSince()
+				d.runOverrunGuard(f.seams())
+			})
+			// The bubble joins the pass goroutine, so the wait is not wall-clock.
+			synctest.Wait()
+			if during.IsZero() {
+				t.Fatal("RunningSince inside the goroutine's pass = zero, want the pass start")
+			}
+			if d.overrunGuardRun.last().IsZero() {
+				t.Fatal("the goroutine's pass recorded no completion, so no pass ran")
+			}
+			if got := d.overrunGuardRun.RunningSince(); !got.IsZero() {
+				t.Errorf("RunningSince after the guard's pass = %v, want zero", got)
+			}
+		})
 	})
 }
 
@@ -86,7 +103,7 @@ func TestOverrunPassStartMarker(t *testing.T) {
 func TestOverrunPassStartMarkerFile(t *testing.T) {
 	t.Parallel()
 
-	t.Run("a started pass writes running_since and its end removes it", func(t *testing.T) {
+	t.Run("a started pass writes its start and its end removes it", func(t *testing.T) {
 		t.Parallel()
 		d := passDaemon(t)
 		root := d.config.TownRoot
@@ -101,7 +118,7 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 			t.Fatalf("ReadPatrolRunningSince inside the pass: %v", duringErr)
 		}
 		if during.IsZero() {
-			t.Fatal("running_since inside a started pass = zero, want the pass start in the file")
+			t.Fatal("the pass start inside a started pass = zero, want the start in the file")
 		}
 		runs, err := ReadPatrolLastRuns(root)
 		if err != nil {
@@ -117,12 +134,12 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 		if !got.IsZero() {
 			t.Errorf("running_since after the pass = %v, want the entry removed", got)
 		}
-		data, err := os.ReadFile(filepath.Join(root, "daemon", "patrol_last_run.json"))
+		state, err := readPatrolLastRunFile(root)
 		if err != nil {
-			t.Fatalf("read patrol_last_run.json after the pass: %v", err)
+			t.Fatalf("read the last-run record after the pass: %v", err)
 		}
-		if strings.Contains(string(data), "running_since") {
-			t.Errorf("patrol_last_run.json after the pass still carries running_since:\n%s", data)
+		if since, ok := state.RunningSince["overrun_guard"]; ok {
+			t.Errorf("the last-run record after the pass still carries a start for overrun_guard: %v", since)
 		}
 	})
 
