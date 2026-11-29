@@ -440,6 +440,13 @@ func (c *pairReadyCheck) startRecording(rigs []pairReadyRig, logf func(string, .
 			c.recording = false
 			c.mu.Unlock()
 		}()
+		// A panic in record is logged here and does not reach the daemon, and
+		// the flag is still cleared, so the next due pass records again (gt-m4duk5).
+		defer func() {
+			if v := recover(); v != nil {
+				logf("deploy pair check: image build recording panicked: %v", v)
+			}
+		}()
 		record(rigs)
 	}()
 }

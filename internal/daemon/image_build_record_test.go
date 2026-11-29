@@ -229,6 +229,36 @@ func TestImageBuildRecordRunsBesideThePass(t *testing.T) {
 	})
 }
 
+// TestImageBuildRecordPanicIsLoggedAndRecordsAgain: a recorder that panics is
+// logged by the check, the pass's items stay unchanged, and the next due pass
+// records again (gt-m4duk5).
+func TestImageBuildRecordPanicIsLoggedAndRecordsAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		fx := newPairFixture(t)
+		var calls atomic.Int32
+		fx.check.record = func([]pairReadyRig) {
+			if calls.Add(1) == 1 {
+				panic("boom")
+			}
+		}
+		fx.run(pairT0)
+		fx.check.waitRecording()
+		items := fx.check.observed()
+		if len(items) != 1 || items[0].Kind != attention.KindDeployPairReady || items[0].Key != "deploy-pair-ready:gastown:"+pairGreen12 {
+			t.Fatalf("items after a panicking recording = %v, want the pass's one pair-ready item", items)
+		}
+		if want := []string{"deploy pair check: image build recording panicked: boom"}; !slices.Equal(fx.logs, want) {
+			t.Fatalf("check logged %q, want %q", fx.logs, want)
+		}
+		fx.run(pairT0.Add(pairReadyInterval))
+		fx.check.waitRecording()
+		if got := calls.Load(); got != 2 {
+			t.Fatalf("recordings after a panic = %d, want 2: the next due pass must record again", got)
+		}
+	})
+}
+
 // TestImageBuildRecordWiredByThePairCheckStep: the heartbeat step hands the
 // check its recorder, so a due pass records the images runs (gt-m4duk5).
 func TestImageBuildRecordWiredByThePairCheckStep(t *testing.T) {
@@ -249,5 +279,43 @@ func TestImageBuildRecordLogsUnopenableLedger(t *testing.T) {
 	d.recordImageBuilds(context.Background(), nil)
 	if want := "image build records: imagelog: town root is empty\n"; logs.String() != want {
 		t.Fatalf("logged %q, want %q", logs.String(), want)
+	}
+}
+
+// TestImageBuildRecordSkipsARigThatDidNotResolve: a rig with Err set or with no
+// API is not collected, and the resolved rig beside it is (gt-m4duk5). Each
+// unresolved rig holds a run, so collecting it would show in the ledger.
+func TestImageBuildRecordSkipsARigThatDidNotResolve(t *testing.T) {
+	t.Parallel()
+	fx := newPairFixture(t)
+	const resolvedRun, unresolvedRun int64 = 42, 43
+	rigs := []pairReadyRig{
+		{Rig: "alpha", Owner: pairOwner, Repo: pairRepo, API: imageRunsFake(unresolvedRun), Err: errors.New("alpha did not resolve")},
+		{Rig: "beta", Owner: pairOwner, Repo: pairRepo},
+		{Rig: "gastown", Owner: pairOwner, Repo: pairRepo, API: imageRunsFake(resolvedRun)},
+	}
+	rec := &Daemon{config: &Config{TownRoot: fx.town}, logger: log.New(io.Discard, "", 0)}
+	rec.recordImageBuilds(context.Background(), rigs)
+	ledger, err := imagelog.NewLedger(fx.town)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen, _, err := ledger.Seen(resolvedRun); err != nil || !seen {
+		t.Fatalf("ledger holds run %d = %v, %v; want seen: the resolved rig was not collected", resolvedRun, seen, err)
+	}
+	if seen, _, err := ledger.Seen(unresolvedRun); err != nil || seen {
+		t.Fatalf("ledger holds run %d = %v, %v; want unseen: a rig that did not resolve was collected", unresolvedRun, seen, err)
+	}
+}
+
+// imageRunsFake answers one images run of the pair's green commit, with its job,
+// as a viewer API does.
+func imageRunsFake(runID int64) *fakePairAPI {
+	return &fakePairAPI{
+		runs: []forgejo.ActionRun{{
+			ID: runID, Status: "success", WorkflowID: pairReadyImagesWorkflow,
+			CommitSHA: pairGreen, Started: "2026-11-29T05:00:00Z",
+		}},
+		jobs: map[int64][]forgejo.ActionRunJob{runID: {{ID: 7, RunID: runID}}},
 	}
 }
