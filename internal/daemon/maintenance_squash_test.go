@@ -2376,54 +2376,6 @@ func TestSquashCheckUnreadableReadingsDoNotTrip(t *testing.T) {
 	}
 }
 
-// TestSquashDoltExecReportsAFailedRead drives the two read failures a result
-// set can report through Exec, the call site the check reads through: a value
-// it cannot scan, and a driver error after the last row.
-func TestSquashDoltExecReportsAFailedRead(t *testing.T) {
-	t.Parallel()
-	cases := map[string]func(*squashFakeServer){
-		// driver.Value is any at compile time, so the fake can hand back a
-		// value the text scanner refuses.
-		"a value that cannot be scanned": func(s *squashFakeServer) { s.rowValue = struct{}{} },
-		"a driver error after the last row": func(s *squashFakeServer) {
-			s.nextErr = errors.New("read failed")
-		},
-	}
-	for name, set := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			server := &squashFakeServer{count: "1"}
-			set(server)
-			db := sql.OpenDB(squashFakeConnector{server: server})
-			defer db.Close()
-
-			if _, err := (squashDoltExec{conn: db}).Exec(context.Background(), "SELECT 1"); err == nil {
-				t.Error("Exec returned no error for a failed read")
-			}
-		})
-	}
-}
-
-// TestSquashRowsRefusesAClosedResultSet drives the column read's failure, which
-// a result set Exec opened itself cannot report: it is only closed before the
-// read when the read gets one that is already closed.
-func TestSquashRowsRefusesAClosedResultSet(t *testing.T) {
-	t.Parallel()
-	db := sql.OpenDB(squashFakeConnector{server: &squashFakeServer{count: "1"}})
-	defer db.Close()
-	rows, err := db.QueryContext(context.Background(), "SELECT 1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := rows.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := squashRows(rows); err == nil {
-		t.Error("squashRows read a closed result set")
-	}
-}
-
 // squashItemDaemon is a daemon the next tick finds due, with the backup its
 // trigger needs written and an escalate seam that records the items a run
 // raises.
@@ -3967,7 +3919,6 @@ type squashFakeServer struct {
 	count        string
 	countRecords int
 	rowValue     driver.Value
-	nextErr      error
 	// width is the column count of a branch catalog read (a statement naming
 	// dolt_branches; a catalog record holds a name and a tip, so 2). Every other
 	// statement answers one column, and an unset width (0) is one column too.
@@ -4040,14 +3991,13 @@ func (c squashFakeConn) QueryContext(_ context.Context, query string, _ []driver
 	if c.server.width > 0 && strings.Contains(query, "dolt_branches") {
 		width = c.server.width
 	}
-	return &squashFakeRows{rows: c.server.rowsFor(query), width: width, nextErr: c.server.nextErr}, nil
+	return &squashFakeRows{rows: c.server.rowsFor(query), width: width}, nil
 }
 
 type squashFakeRows struct {
-	rows    [][]driver.Value
-	width   int
-	n       int
-	nextErr error
+	rows  [][]driver.Value
+	width int
+	n     int
 }
 
 // Columns is width wide, as the server set it for this statement.
@@ -4059,9 +4009,6 @@ func (r *squashFakeRows) Close() error { return nil }
 
 func (r *squashFakeRows) Next(dest []driver.Value) error {
 	if r.n >= len(r.rows) {
-		if r.nextErr != nil {
-			return r.nextErr
-		}
 		return io.EOF
 	}
 	copy(dest, r.rows[r.n])

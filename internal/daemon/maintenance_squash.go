@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -578,7 +577,7 @@ func (d *Daemon) runSquashDatabase(ctx context.Context, db string, cut time.Time
 	defer cancel()
 	started := m.now()
 	res, err := m.squashRun(runCtx, doltsquash.RunInput{
-		Exec:    squashDoltExec{conn: conn},
+		Exec:    doltsquash.SQLExec{Conn: conn},
 		Marker:  &squashMarker{path: squashMarkerPath(d.config.TownRoot)},
 		Clock:   d.clk(),
 		Sleeper: d.clk(),
@@ -632,7 +631,7 @@ func (d *Daemon) recoverSquashDatabase(ctx context.Context, db string, now time.
 	runCtx, cancel := context.WithTimeout(ctx, settings.MaxRuntime)
 	defer cancel()
 	return doltsquash.RecoverOnly(runCtx, doltsquash.RecoverInput{
-		Exec:   squashDoltExec{conn: conn},
+		Exec:   doltsquash.SQLExec{Conn: conn},
 		Marker: &squashMarker{path: squashMarkerPath(d.config.TownRoot)},
 		Cut:    now.Add(-time.Duration(settings.KeepDays) * 24 * time.Hour),
 	})
@@ -1150,7 +1149,7 @@ func (d *Daemon) readSquashInputs(ctx context.Context, db string, now time.Time)
 	}
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
-	ex := squashDoltExec{conn: conn}
+	ex := doltsquash.SQLExec{Conn: conn}
 
 	r.inputs.QueryP95 = squashQueryP95(ctx, ex, d.maintenance().now)
 
@@ -1315,56 +1314,6 @@ func squashP95(samples []time.Duration) time.Duration {
 	slices.Sort(sorted)
 	rank := (squashP95Percent*len(sorted) + 99) / 100
 	return sorted[rank-1]
-}
-
-// squashDoltExec is doltsquash's Exec over one database's daemon Dolt
-// connection: one statement per call, and every row returned as strings in the
-// engine's shape. A NULL value reads as the empty string; the statements this
-// slice sends are a COUNT(*), which is never NULL, and reads whose round trip
-// is only timed, so a later reader selecting a nullable column must treat an
-// empty value as absent.
-type squashDoltExec struct {
-	conn *sql.DB
-}
-
-// Exec runs one statement and returns the rows it produced.
-func (e squashDoltExec) Exec(ctx context.Context, statement string) (doltsquash.Rows, error) {
-	rows, err := e.conn.QueryContext(ctx, statement)
-	if err != nil {
-		return doltsquash.Rows{}, err
-	}
-	defer rows.Close()
-	return squashRows(rows)
-}
-
-// squashRows reads an open result set into the engine's shape. It takes the
-// result set rather than the statement so a result set that is already closed,
-// which is the one way the column read fails, is reachable from a test.
-func squashRows(rows *sql.Rows) (doltsquash.Rows, error) {
-	columns, err := rows.Columns()
-	if err != nil {
-		return doltsquash.Rows{}, err
-	}
-	values := make([]sql.NullString, len(columns))
-	scan := make([]any, len(columns))
-	for i := range values {
-		scan[i] = &values[i]
-	}
-	data := make([][]string, 0)
-	for rows.Next() {
-		if err := rows.Scan(scan...); err != nil {
-			return doltsquash.Rows{}, err
-		}
-		record := make([]string, len(columns))
-		for i, v := range values {
-			record[i] = v.String
-		}
-		data = append(data, record)
-	}
-	if err := rows.Err(); err != nil {
-		return doltsquash.Rows{}, err
-	}
-	return doltsquash.Rows{Columns: columns, Data: data}, nil
 }
 
 // squashBranchList names the branches of a recovery for its log line, or "none".
