@@ -3,8 +3,10 @@ package daemon
 import (
 	"errors"
 	"log"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/session"
@@ -157,6 +159,94 @@ func TestRejectedSeatRecordKeepsTheSeatForThePatrol(t *testing.T) {
 			_, answered := f.host.rejectedSeatRecord(endRig, endPolecat)
 			if answered || !strings.Contains(logs.String(), endRig+"/"+endPolecat) || !strings.Contains(logs.String(), tt.want) || strings.Count(logs.String(), "\n") != 1 {
 				t.Errorf("rejectedSeatRecord answered %v; log = %q, want false and one line naming %s/%s with %q", answered, logs.String(), endRig, endPolecat, tt.want)
+			}
+		})
+	}
+}
+
+// A rejected seat whose session has ended and whose held sandbox's ended
+// marker is set has that sandbox deleted at the rejection, with its record:
+// the record is younger than sandboxRecordGrace, so it is the rejection, not
+// the patrol, that ends it, and the log says the delete happened there
+// (gt-l6ekgh).
+func TestRejectedSeatSandboxIsDeletedWhenItsSeatHasEnded(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	f.seedAgent() // its agent bead hooks nothing
+	sessionName := f.host.sessionName(endRig, endPolecat)
+	if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
+		Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "gw1",
+		Branch: endBranch, CreatedAt: time.Now().Add(-time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+
+	f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch)
+
+	if want := []string{sessionName}; !reflect.DeepEqual(f.deleted, want) {
+		t.Fatalf("sandboxes deleted at the rejection = %v, want %v", f.deleted, want)
+	}
+	if _, ok, err := session.ReadSandboxRecord(f.town, sessionName); err != nil || ok {
+		t.Errorf("sandbox record after the rejection: read %v with error %v, want it removed", ok, err)
+	}
+	got := logs.String()
+	if !strings.Contains(got, endRig+"/"+endPolecat) || !strings.Contains(got, "deleted its held sandbox at the rejection") {
+		t.Errorf("log = %q, want a line naming %s/%s and the delete at the rejection", got, endRig, endPolecat)
+	}
+}
+
+// A rejected seat keeps its held sandbox for the patrol when its record names
+// another branch or its session is still live: no deleter runs, the record
+// stays, and the log names the seat. A branch mismatch also names both branches,
+// so an operator can see the sandbox is a later seat's (gt-l6ekgh).
+func TestRejectedSeatSandboxIsKeptForThePatrol(t *testing.T) {
+	t.Parallel()
+	const otherBranch = "polecat/agate/gt-other+x1"
+	tests := []struct {
+		name         string
+		recBranch    string
+		live         bool
+		wantBothRefs bool
+	}{
+		{"a record naming another branch", otherBranch, false, true},
+		{"a live session", endBranch, true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.seedAgent() // its agent bead hooks nothing
+			sessionName := f.host.sessionName(endRig, endPolecat)
+			if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
+				Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "gw1",
+				Branch: tt.recBranch, CreatedAt: time.Now(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tt.live {
+				f.host.d.tmux.(*fakeTmux).addSession(sessionName, "claude", testEpoch)
+			}
+			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
+
+			f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch)
+
+			if len(f.deleted) != 0 {
+				t.Errorf("sandboxes deleted = %v, want none for the patrol", f.deleted)
+			}
+			if _, ok, err := session.ReadSandboxRecord(f.town, sessionName); err != nil || !ok {
+				t.Errorf("sandbox record after the rejection: read %v with error %v, want it kept", ok, err)
+			}
+			got := logs.String()
+			if !strings.Contains(got, endRig+"/"+endPolecat) {
+				t.Errorf("log = %q, want it naming %s/%s", got, endRig, endPolecat)
+			}
+			if tt.wantBothRefs && (!strings.Contains(got, otherBranch) || !strings.Contains(got, endBranch)) {
+				t.Errorf("log = %q, want it naming both branches %q and %q", got, otherBranch, endBranch)
 			}
 		})
 	}
