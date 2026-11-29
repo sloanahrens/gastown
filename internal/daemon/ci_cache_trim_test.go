@@ -28,6 +28,9 @@ import (
 	"github.com/steveyegge/gastown/internal/polecatimage"
 )
 
+// ciCacheTrimNoReason is the tests' name for the fixed sentence diskMaintNoReason.
+const ciCacheTrimNoReason = diskMaintNoReason
+
 const (
 	// ciCacheTestContext is the control cluster context the fixture's runner names.
 	ciCacheTestContext = "gt-control"

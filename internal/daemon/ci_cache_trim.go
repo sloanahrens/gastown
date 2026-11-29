@@ -181,10 +181,6 @@ func (d *Daemon) ciCacheDueVolumes(r ciCacheRunner, now time.Time, every time.Du
 	return due
 }
 
-// ciCacheTrimNoReason is the fixed sentence a failed volume's attention item must
-// not carry: each failure names its own reason instead (gt-u8n4tx, gt-u6garf).
-const ciCacheTrimNoReason = "the run reached no verdict: its reason is the patrol's disk_maintenance log line at that time"
-
 // ciCacheFailDue concludes each volume in due as a failed run of r: the volume's
 // next attempt is its normal cadence, a full interval after concluded, and its failure
 // raises one attention item keyed to that volume, carrying why (gt-76cz9d, gt-x7hl2a).
