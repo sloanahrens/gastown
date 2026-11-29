@@ -854,6 +854,16 @@ type Scanner struct {
 	o       Options
 	reapEnv ReapEnv
 	spanEnv SpanEnv
+	// escalations is the one escalation read made for a rig (polecatEscalations).
+	escalations escalationsRead
+}
+
+// escalationsRead is what the escalation read answered, and for which rig.
+type escalationsRead struct {
+	read   bool
+	rig    string
+	raised []Escalation
+	err    error
 }
 
 // New returns a Scanner with defaults filled in.
@@ -1843,7 +1853,7 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result, memo *wo
 	if !agent.StoppedOnEscalated() {
 		return Finding{}, false
 	}
-	raised, err := s.env.PolecatEscalations(rig)
+	raised, err := s.polecatEscalations(rig)
 	if err != nil {
 		f.Outcome, f.Detail = OutcomeUnknown, "escalations unreadable: "+err.Error()
 		return f, true
@@ -1873,6 +1883,18 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result, memo *wo
 	}
 	quiet := res.QuietFor.Round(time.Second)
 	return s.reviveRestart(rig, name, work, now, quiet, answeredReason(work.ID, answer, quiet)), true
+}
+
+// polecatEscalations returns rig's escalation list and its read error. The first
+// call for a rig asks env.PolecatEscalations and later calls for that rig answer
+// with that read, so the seats one pass judges share it. A call for another rig
+// reads again: the list belongs to one rig (gt-ryj7ud).
+func (s *Scanner) polecatEscalations(rig string) ([]Escalation, error) {
+	if !s.escalations.read || s.escalations.rig != rig {
+		s.escalations = escalationsRead{read: true, rig: rig}
+		s.escalations.raised, s.escalations.err = s.env.PolecatEscalations(rig)
+	}
+	return s.escalations.raised, s.escalations.err
 }
 
 // reviveHeldByHeartbeat is the heartbeat guard both revival rules apply first:
