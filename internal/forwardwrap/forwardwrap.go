@@ -9,15 +9,24 @@ package forwardwrap
 // It forwards the port to the first Running pod labeled
 // app.kubernetes.io/name=<service> in the background, and starts a matching
 // wait --for=delete that kills the forward, so a pod replaced by a roll ends
-// the script. It waits for the forward, not for the watcher, then exits 1, so
-// a forward that ends by itself also ends the script and launchd's KeepAlive
-// restarts it to resolve a new pod.
+// the script. A forward that ends first also ends the script: it kills the
+// watcher and the wait it started, so no process outlives the script, and
+// launchd's KeepAlive restarts it to resolve a new pod. Both the pod's
+// deletion and the forward's own end exit 1.
 // When the get finds no pod, it names the selector on stderr and exits 1
 // before starting a forward.
 const Script = `pod=$("$1" --context="$2" --namespace="$3" get pods -l "app.kubernetes.io/name=$4" --field-selector=status.phase=Running -o name | head -n 1)
 [ -n "$pod" ] || { echo "no Running pod for app.kubernetes.io/name=$4" >&2; exit 1; }
 "$1" --context="$2" --namespace="$3" port-forward --address="$5" "$pod" "$6":"$6" &
 p=$!
-{ "$1" --context="$2" --namespace="$3" wait --for=delete "$pod" --timeout=8760h; kill "$p"; } &
+{ trap 'kill "$w" 2>/dev/null; exit' TERM
+"$1" --context="$2" --namespace="$3" wait --for=delete "$pod" --timeout=8760h &
+w=$!
+wait "$w"
+kill "$p"
+} &
+t=$!
 wait "$p"
+kill "$t" 2>/dev/null
+wait "$t" 2>/dev/null
 exit 1`

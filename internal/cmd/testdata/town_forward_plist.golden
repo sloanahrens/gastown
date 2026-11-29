@@ -12,8 +12,16 @@
 [ -n &quot;$pod&quot; ] || { echo &quot;no Running pod for app.kubernetes.io/name=$4&quot; &gt;&amp;2; exit 1; }
 &quot;$1&quot; --context=&quot;$2&quot; --namespace=&quot;$3&quot; port-forward --address=&quot;$5&quot; &quot;$pod&quot; &quot;$6&quot;:&quot;$6&quot; &amp;
 p=$!
-{ &quot;$1&quot; --context=&quot;$2&quot; --namespace=&quot;$3&quot; wait --for=delete &quot;$pod&quot; --timeout=8760h; kill &quot;$p&quot;; } &amp;
+{ trap &apos;kill &quot;$w&quot; 2&gt;/dev/null; exit&apos; TERM
+&quot;$1&quot; --context=&quot;$2&quot; --namespace=&quot;$3&quot; wait --for=delete &quot;$pod&quot; --timeout=8760h &amp;
+w=$!
+wait &quot;$w&quot;
+kill &quot;$p&quot;
+} &amp;
+t=$!
 wait &quot;$p&quot;
+kill &quot;$t&quot; 2&gt;/dev/null
+wait &quot;$t&quot; 2&gt;/dev/null
 exit 1</string>
 		<string>sh</string>
 		<string>/opt/homebrew/bin/kubectl</string>
