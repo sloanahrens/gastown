@@ -191,6 +191,65 @@ func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
 	}
 }
 
+// TestMetricsRunCensusFileReadsBack is gt-nphfsu's acceptance: with the real
+// writer (the command's own writeCensus, beads.WriteCensusSink) and
+// --census-path set, the run leaves a file that beads.ReadCensusSink reads
+// back, holding the rows the run's bd calls made. The hour is a stub that runs
+// the two bd reads itself, so no real hour runs and the command writes the rows
+// those reads counted to the flag's file.
+//
+//testpolicy:allow parallel — the census counts bd calls process-wide, so no parallel test may share the process mid-run
+func TestMetricsRunCensusFileReadsBack(t *testing.T) {
+	town := t.TempDir()
+	censusPath := filepath.Join(town, "plugin_census_town-metrics.txt")
+
+	// The census counts bd calls process-wide, so a row an earlier test left
+	// would otherwise join the run's snapshot. This test is sequential, so
+	// nothing else is counting between the reset and the command's snapshot.
+	beads.CensusSnapshotAndReset()
+	t.Cleanup(func() { beads.CensusSnapshotAndReset() })
+
+	// The two reads the hour makes are the file's two rows. The fake answers
+	// them in-process, and the census counts each the way it counts a live call.
+	store, _ := censustest.FakeBD(town, nil)
+
+	cmd := newMetricsRunCmd(
+		func() (string, error) { return town, nil },
+		func(context.Context, io.Writer, string, metricsHourOptions) error {
+			if _, err := store.List(beads.ListOptions{}); err != nil {
+				return err
+			}
+			_, err := store.Ready()
+			return err
+		},
+	)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--census-path", censusPath})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("gt metrics run: %v", err)
+	}
+
+	rows, err := beads.ReadCensusSink(censusPath)
+	if err != nil {
+		t.Fatalf("read the census file the run left: %v", err)
+	}
+	// The rows sort by count then verb: the run's one list call, then its one
+	// ready call.
+	if len(rows) != 2 {
+		t.Fatalf("census file holds %d rows (%+v), want the run's 2 calls", len(rows), rows)
+	}
+	if rows[0].Verb != "list" || rows[0].Count != 1 {
+		t.Errorf("census file row 0 = %+v, want the run's one list call", rows[0])
+	}
+	if rows[1].Verb != "ready" || rows[1].Count != 1 {
+		t.Errorf("census file row 1 = %+v, want the run's one ready call", rows[1])
+	}
+	if total := beads.CensusRowsTotal(rows); total != 2 {
+		t.Errorf("census file total = %d, want the run's 2 calls", total)
+	}
+}
+
 // The hour runs the snapshot, the regime step, the analysis and the weekly
 // story-points job in that order, every step runs even when an earlier one
 // fails, and the snapshot's error is the one reported when several fail.
