@@ -439,6 +439,28 @@ func waitEscalation(t *testing.T, ch <-chan string, what string) string {
 	}
 }
 
+// TestPassStaleParkDoesNotHoldALaterBackoff: a run-out park holds nothing (gt-5nhzhw).
+func TestPassStaleParkDoesNotHoldALaterBackoff(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	h.lander.fn = func(n int, _ land.Work) (land.Result, error) {
+		if n == 1 {
+			return land.Result{}, pushRefusedErr()
+		}
+		return land.Result{}, &land.InfraError{Stage: "read-back", Err: land.ErrReadBack}
+	}
+	h.w.Pass(context.Background())
+	h.now = h.now.Add(infraParkWait + time.Minute)
+	h.w.Pass(context.Background())
+	h.now = h.now.Add(time.Minute)
+	h.reseedRow(t, "gt-abc", "2026-09-30T13:00:00Z")
+	h.w.Pass(context.Background())
+	if n := h.landedTimes("gt-abc"); n != 3 {
+		t.Fatalf("gt-abc was attempted %d times; want the backoff to end at the row write after the park ran out", n)
+	}
+}
+
 // landedTimes counts the landing attempts the fake lander saw for id.
 func (h *harness) landedTimes(id string) int {
 	n := 0

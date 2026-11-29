@@ -1767,3 +1767,25 @@ func TestPassLandingRetryLabelWriteFailureKeepsThePark(t *testing.T) {
 		t.Fatalf("the pass after the write recovered attempted gt-abc %d times; want the retry", n)
 	}
 }
+
+// TestPassRetryLabelLandsANeverParkedBead: a bead the operator labelled before
+// any failure has no run to end, so the label comes off and the bead lands in
+// the same pass (gt-5nhzhw).
+func TestPassRetryLabelLandsANeverParkedBead(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
+		t.Fatal(err)
+	}
+	if rep := h.w.Pass(context.Background()); rep.Landed != 1 {
+		t.Fatalf("report %v; want the never-parked labelled bead to land in the pass that removes the label", rep)
+	}
+	bead, err := h.bd.Show("gt-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if beads.HasLabel(bead, LabelLandingRetry) {
+		t.Fatalf("gt-abc still carries %s; want it removed", LabelLandingRetry)
+	}
+}
