@@ -457,6 +457,17 @@ func TestStoryPointsDriftAttentionRefusesAMeasurableReadingWithNoNumber(t *testi
 // reading whose interval has an end that is not a number, or a Lo above its Hi,
 // raises the unreadable item naming the field and no drift item; a drift item
 // already held stays beside it (gt-jo1lnr).
+//
+// Rows that fail when a check in driftIntervalFault is removed:
+//   - the Lo NaN check: "a NaN Lo" and "a NaN Lo with a drift item held", since the
+//     rank rule then reads Hi 0.47 as under the bar and raises a drift item;
+//   - the Hi NaN check: "a NaN Hi" and "a NaN Hi with a drift item held", since NaN
+//     is not under the bar, so nothing is raised or the held item is dropped;
+//   - the Hi infinity check: "a +Inf Hi", since +Inf is not under the bar either;
+//   - the ordering check: "a Lo above Hi", since the rank rule reads Hi 0.35 as
+//     under the bar and raises a drift item.
+//
+// No row pins the infinity check on Lo.
 func TestStoryPointsDriftAttentionRefusesAnIntervalThatIsNotAnInterval(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

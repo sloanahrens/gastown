@@ -2017,8 +2017,7 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 // holds uncommitted or unpushed work. The landing offers it through the bead's
 // assignee, and the real keepReason must keep it with the cleanup_status
 // reason, leaving its host directories - the only host copy of that work -
-// where they are. With keepReason's cleanup-status rule removed the same seat
-// is removed and this test fails (gt-123qat).
+// where they are (gt-123qat).
 func TestTakeoverSeatEndKeepsAnUncommittedOrUnpushedDoneSeat(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
