@@ -53,7 +53,8 @@ func registryFake(calls *[][]string, resp registryResponse) Runner {
 // TestRebootCheckNetworkRegistryRows pins the registry check's findings: OK
 // only when the gt-sbx forward owns port 5001 and the registry answers; every
 // other owner, including nothing listening and a read error, is a not-OK row
-// that names what was found and the start fix (gt-yrcdtw).
+// that names what was found and the start fix; and no row runs a write verb or
+// file redirect of the expanded set (gt-yrcdtw, gt-40i6it).
 func TestRebootCheckNetworkRegistryRows(t *testing.T) {
 	t.Parallel()
 	noListener := exitStatus(1)
@@ -141,6 +142,11 @@ func TestRebootCheckNetworkRegistryRows(t *testing.T) {
 			}
 			if row.Fix != tt.wantFix {
 				t.Errorf("Fix = %q, want %q", row.Fix, tt.wantFix)
+			}
+			// The registry check only reads: over the expanded scan no call it
+			// ran may carry a write verb or a file redirect (gt-40i6it).
+			if verb, call, found := firstWrite(calls); found {
+				t.Errorf("registry read ran the write %q in %q", verb, call)
 			}
 		})
 	}
