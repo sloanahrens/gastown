@@ -149,10 +149,34 @@ func TestAttentionSeatWorkKeepsTheSeatOnError(t *testing.T) {
 	}
 }
 
+// statusWorkBeads is the bd stand-in the tests drive production's
+// attentionSeatWork through: it answers a list by the status asked for, and
+// only for the assignee asked for, so a read for the wrong seat or status
+// finds nothing rather than the fixture's beads.
+type statusWorkBeads struct {
+	byStatus map[string][]*beads.Issue
+}
+
+func (s statusWorkBeads) Show(string) (*beads.Issue, error) {
+	return nil, errors.New("statusWorkBeads answers no show")
+}
+
+func (s statusWorkBeads) List(opts beads.ListOptions) ([]*beads.Issue, error) {
+	var out []*beads.Issue
+	for _, issue := range s.byStatus[opts.Status] {
+		if issue.Assignee == opts.Assignee {
+			out = append(out, issue)
+		}
+	}
+	return out, nil
+}
+
 // gt-kd866f: collectPolecatStall raises no item for a quiet seat whose only
-// bead is submitted for landing. It drives the collector through the same
-// helper production uses, so dropping the submitted-work filter turns the
-// item back on.
+// bead is submitted for landing. It wires seatWork to the daemon's
+// attentionSeatWork and its bd reads to a status-keyed reader, so the whole
+// production chain — the collector, attentionSeatWork, assignedWork's query
+// and seatHoldsOpenWork's submitted-work filter — runs, and removing the
+// filter or the call to it turns the item back on.
 func TestPolecatStallSkipsSubmittedWork(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
@@ -168,23 +192,20 @@ func TestPolecatStallSkipsSubmittedWork(t *testing.T) {
 		}}, nil
 	}
 
-	submitted := &beads.Issue{Status: "hooked", Labels: []string{land.LabelReadyToLand}}
-	byStatus := map[string][]*beads.Issue{"hooked": {submitted}}
-	f.src.seatWork = func(rig, name string) (bool, error) {
-		if rig != attentionRig || name != "opal" {
-			t.Fatalf("seatWork(%q, %q), want the fixture seat", rig, name)
-		}
-		return seatHoldsOpenWork(func(status string) ([]*beads.Issue, error) {
-			return byStatus[status], nil
-		})
-	}
+	assignee := attentionRig + "/polecats/opal"
+	bd := statusWorkBeads{byStatus: map[string][]*beads.Issue{
+		"hooked": {{ID: "gt-sub1", Status: "hooked", Assignee: assignee, Labels: []string{land.LabelReadyToLand}}},
+	}}
+	f.d.openWorkBeads = func([]string, time.Duration) workBeadReader { return bd }
+	f.src.seatWork = f.d.attentionSeatWork
+
 	if items := f.collect(t, f.src.collectPolecatStall); len(items) != 0 {
 		t.Fatalf("items = %+v, want none for a seat whose only bead is submitted for landing", items)
 	}
 
 	// The same seat with a plain bead is still a stall: the filter is what
 	// cleared the item, not the seat going quiet.
-	byStatus["hooked"] = []*beads.Issue{{Status: "hooked"}}
+	bd.byStatus["hooked"] = []*beads.Issue{{ID: "gt-work1", Status: "hooked", Assignee: assignee}}
 	items := f.collect(t, f.src.collectPolecatStall)
 	if len(items) != 1 {
 		t.Fatalf("items = %+v, want one stall for a seat holding plain work", items)
