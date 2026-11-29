@@ -66,6 +66,8 @@ func TestPostLandWorkflowContextIsTheRigSetting(t *testing.T) {
 
 // TestPostLandWorkflowRunsOnTheAuxRunner holds the check job to the ci-aux
 // label, which keeps it off the runner the landing gate queues on (gt-kgdb8o).
+// That runner's cache volumes must be writable by the job user; this test
+// cannot see them, and docs/architecture.md says how they are set (gt-n23opk).
 func TestPostLandWorkflowRunsOnTheAuxRunner(t *testing.T) {
 	t.Parallel()
 	var doc struct {
