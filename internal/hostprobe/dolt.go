@@ -57,9 +57,10 @@ type DoltBucket struct {
 // the UTC ten-minute bucket of its stamp under its connectionDb, over a window
 // of buckets ending with the bucket that holds now.
 //
-// A line of another message, a line whose time cannot be read, and a line
-// outside the window are skipped; a failed read or a bucket count below one is
-// an error, never a result of zeros that a reader would take for a quiet host.
+// A line of another message and a line outside the window are skipped. A
+// conflict line whose time cannot be read is an error, because skipping it
+// would report a format change as a quiet host; so are a failed read and a
+// bucket count below one.
 func ParseDoltConflicts(r io.Reader, now time.Time, buckets int) (DoltConflicts, error) {
 	if buckets < 1 {
 		return DoltConflicts{}, fmt.Errorf("parse dolt conflicts: %d buckets, want at least 1", buckets)
@@ -75,14 +76,14 @@ func ParseDoltConflicts(r io.Reader, now time.Time, buckets int) (DoltConflicts,
 
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 0, 64<<10), doltMaxLine)
-	for s.Scan() {
+	for lineno := 1; s.Scan(); lineno++ {
 		line := s.Text()
 		if !strings.Contains(line, doltConflictMsg) || !strings.Contains(line, doltConflictError) {
 			continue
 		}
 		at, ok := doltLineStamp(line)
 		if !ok {
-			continue
+			return DoltConflicts{}, fmt.Errorf("parse dolt conflicts: line %d is a conflict with no readable time", lineno)
 		}
 		// A stamp before the first bucket truncates to bucket 0 in an integer
 		// division, so the bound is checked before the index is computed.
@@ -109,8 +110,8 @@ func ParseDoltConflicts(r io.Reader, now time.Time, buckets int) (DoltConflicts,
 }
 
 // doltLineStamp reads a conflict line's own stamp. A stamp that does not parse
-// reports false, so the caller skips the line rather than counting it in the
-// bucket of whatever time it could guess.
+// reports false, and the caller refuses the line rather than counting it in the
+// bucket of whatever time it could guess or dropping it from the count.
 func doltLineStamp(line string) (time.Time, bool) {
 	m := doltLineTime.FindStringSubmatch(line)
 	if m == nil {
