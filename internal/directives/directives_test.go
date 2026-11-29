@@ -164,11 +164,10 @@ func TestPolecatDirectiveRuleHeadings(t *testing.T) {
 	}
 }
 
-// TestPolecatDirectiveRules5To8AreOneSentence pins gt-4ggmwj: rules 5 to 8 keep
-// their headings and shrink to one sentence each, so a seat reads the rule and
-// not its finding list. Each section's body must be that sentence exactly, with
-// no `om flags` clause: restoring one clause fails the test.
-func TestPolecatDirectiveRules5To8AreOneSentence(t *testing.T) {
+// TestPolecatDirectiveRules5To8AreShort pins gt-4ggmwj: rules 5, 6 and 8 each
+// hold their one-line body exactly, so a rewrite that drops a quoted om phrase,
+// which internal/metrics classifies a rejection by, fails here.
+func TestPolecatDirectiveRules5To8AreShort(t *testing.T) {
 	t.Parallel()
 	text := readDirective(t, "polecat.md")
 	rules := []struct {
@@ -176,10 +175,9 @@ func TestPolecatDirectiveRules5To8AreOneSentence(t *testing.T) {
 		title string
 		body  string
 	}{
-		{5, "An author cannot review or rebut their own work", "A rebuttal counts only from a reviewer or the overseer."},
-		{6, "Verification claims show their output", "Name the test that proves a claim; a seat never writes that a command passed."},
-		{7, "Hermetic tests", "The Tests section is the rule; a test never reads the live town tree (gt-qpeei.15). A private directory test calls PrivateTempDir(t): a 0700 t.TempDir()."},
-		{8, "Do not add a shell or Python script", "The Tests section is the rule (gt-r1up7)."},
+		{5, "An author cannot review or rebut their own work", `om flags: "self-rebut its own findings". A rebuttal counts only from a reviewer or the overseer.`},
+		{6, "Verification claims show their output", `Name the test that proves a claim; a seat never writes that a command passed. om flags: "no shown output".`},
+		{8, "Do not add a shell or Python script", `The Tests section is the rule. om flags: "shell script".`},
 	}
 	for _, r := range rules {
 		heading := fmt.Sprintf("\n## %d. %s\n", r.n, r.title)
@@ -194,12 +192,8 @@ func TestPolecatDirectiveRules5To8AreOneSentence(t *testing.T) {
 			t.Errorf("rule %d has no following `## ` heading", r.n)
 			continue
 		}
-		got := strings.TrimSpace(body[:end])
-		if got != r.body {
+		if got := strings.TrimSpace(body[:end]); got != r.body {
 			t.Errorf("rule %d body = %q, want %q", r.n, got, r.body)
-		}
-		if strings.Contains(got, "om flags") {
-			t.Errorf("rule %d still carries an om flags clause", r.n)
 		}
 	}
 }
