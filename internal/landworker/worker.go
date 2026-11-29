@@ -176,6 +176,13 @@ type Worker struct {
 	// daemon removes a sandbox seat's host directories here (gt-sefzt). nil
 	// skips it.
 	AfterLanded func(w land.Work)
+	// AfterRejected runs once for a refusal the worker recorded on the bead —
+	// a rework refusal, or a human refusal whose record was written — so the
+	// caller can end the author seat the refusal leaves behind without a
+	// landing (gt-x98zm9). It does not run for a superseded refusal, a refusal
+	// whose record failed to write, or a landing. A human refusal keeps its
+	// ready label, so a later pass reads it and calls this again. nil skips it.
+	AfterRejected func(w land.Work)
 	// AgentBeadID names the agent bead a polecat's seat wrote its agent on,
 	// which the worker reads to record the agent each landing ran on
 	// (gt-mukgk.6). The prefix is the town's, so the caller supplies the id;
@@ -1681,6 +1688,9 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 			return
 		}
 		w.endFailureRun(work.BeadID)
+		if w.AfterRejected != nil {
+			w.AfterRejected(work)
+		}
 		if w.Reverts != nil && w.Reverts.RevertRejected(work, rej) {
 			return
 		}
@@ -1708,6 +1718,9 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 			return
 		}
 		w.endFailureRun(work.BeadID)
+		if w.AfterRejected != nil {
+			w.AfterRejected(work)
+		}
 		// The bead keeps its ready label until someone acts on the refusal,
 		// so it is re-read on the wait a human refusal gets rather than on
 		// every pass (gt-r9pj9).
