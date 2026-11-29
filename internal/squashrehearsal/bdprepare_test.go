@@ -9,61 +9,17 @@ import (
 	"time"
 )
 
-// TestSquashRehearseBDPrepare: prepareBD returns traffic only after bd proved the scratch server.
+// TestSquashRehearseBDPrepare: prepareBD returns traffic only after bd proved
+// the scratch server; a refused open or failed proof fails with no bd write.
 func TestSquashRehearseBDPrepare(t *testing.T) {
 	t.Parallel()
 	const token = "abcdefgh"
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	cases := []struct {
-		name     string
-		bd       string
-		proofOut string
-		wantErr  string
+		name, bd, proofOut string
+		check              func(t *testing.T, tr Traffic, err error, calls [][]string, ticks <-chan time.Time)
 	}{
-		{name: "proven scratch", bd: "/usr/bin/bd", proofOut: `{"data":[{"Marker":"` + scratchMarker + token + `"}]}`},
-		{name: "refused open", wantErr: "bd program is empty"},
-		{name: "failed proof", bd: "/usr/bin/bd", proofOut: `{"data":[]}`, wantErr: "no SHOW DATABASES row holds"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			var calls [][]string
-			var marker string
-			run := func(_ context.Context, _ []string, _ string, args ...string) ([]byte, error) {
-				calls = append(calls, slices.Clone(args))
-				switch args[1] {
-				case "sql":
-					return []byte(tc.proofOut), nil
-				case "create":
-					return []byte(`{"data":{"id":"gt-1"}}`), nil
-				case "comments":
-					if args[2] == "add" {
-						marker = args[3]
-						return []byte(`{}`), nil
-					}
-					return []byte(`{"data":[{"text":"` + marker + `"}]}`), nil
-				}
-				return nil, nil
-			}
-			env := Env{Clock: fixedClock{now: now}, BDProgram: func(string) BDRunner { return run },
-				BDTicks: func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }}
-			c := Config{Target: Target{Addr: "127.0.0.1:4406", Database: "rehearsal_1", Token: token},
-				BD: tc.bd, BDWorkspace: filepath.Join(t.TempDir(), "ws")}
-			tr, err := prepareBD(t.Context(), c, env)
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("prepareBD() = %v, want an error containing %q", err, tc.wantErr)
-				}
-				if tc.bd == "" && len(calls) != 0 {
-					t.Fatalf("refused open made bd calls %q, want none", calls)
-				}
-				for _, call := range calls {
-					if call[1] == "create" {
-						t.Fatalf("failed prepare made bd calls %q, want no write", calls)
-					}
-				}
-				return
-			}
+		{"proven scratch", "/usr/bin/bd", `{"data":[{"Marker":"` + scratchMarker + token + `"}]}`, func(t *testing.T, tr Traffic, err error, calls [][]string, ticks <-chan time.Time) {
 			if err != nil {
 				t.Fatalf("prepareBD() = %v, want nil", err)
 			}
@@ -77,9 +33,59 @@ func TestSquashRehearseBDPrepare(t *testing.T) {
 			if err := tr.Verify(t.Context(), w); err != nil {
 				t.Fatalf("verify of round 7 = %v, want bd's verification", err)
 			}
-			if ticks, _ := tr.Ticks(); ticks == nil {
-				t.Fatal("traffic has no tick source")
+			if got, _ := tr.Ticks(); got != ticks {
+				t.Fatalf("traffic's tick source is not the env's")
 			}
+		}},
+		{"refused open", "", "", refuseBDPrepare("bd program is empty", 0)},
+		{"failed proof", "/usr/bin/bd", `{"data":[]}`, refuseBDPrepare("no SHOW DATABASES row holds", 1)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var calls [][]string
+			var marker string
+			wantTicks := make(chan time.Time)
+			run := func(_ context.Context, _ []string, _ string, args ...string) ([]byte, error) {
+				calls = append(calls, slices.Clone(args))
+				switch args[1] {
+				case "sql":
+					return []byte(tc.proofOut), nil
+				case "create":
+					return []byte(`{"data":{"id":"gt-1"}}`), nil
+				case "comments":
+					if args[2] == "add" {
+						marker = args[4]
+						return []byte(`{}`), nil
+					}
+					return []byte(`{"data":[{"text":"` + marker + `"}]}`), nil
+				}
+				return nil, nil
+			}
+			env := Env{Clock: fixedClock{now: now}, BDProgram: func(string) BDRunner { return run },
+				BDTicks: func() (<-chan time.Time, func()) { return wantTicks, func() {} }}
+			c := Config{Target: Target{Addr: "127.0.0.1:4406", Database: "rehearsal_1", Token: token},
+				BD: tc.bd, BDWorkspace: filepath.Join(t.TempDir(), "ws")}
+			tr, err := prepareBD(t.Context(), c, env)
+			tc.check(t, tr, err, calls, wantTicks)
 		})
+	}
+}
+
+// refuseBDPrepare is the check for a refused prepare: an error holding want,
+// exactly wantCalls bd calls, and none of them a create.
+func refuseBDPrepare(want string, wantCalls int) func(*testing.T, Traffic, error, [][]string, <-chan time.Time) {
+	return func(t *testing.T, _ Traffic, err error, calls [][]string, _ <-chan time.Time) {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("prepareBD() = %v, want an error containing %q", err, want)
+		}
+		if len(calls) != wantCalls {
+			t.Fatalf("bd calls = %q, want %d", calls, wantCalls)
+		}
+		for _, call := range calls {
+			if call[1] == "create" {
+				t.Fatalf("refused prepare made bd calls %q, want no write", calls)
+			}
+		}
 	}
 }
