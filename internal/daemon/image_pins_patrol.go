@@ -328,11 +328,12 @@ func (d *Daemon) readImagePinsFile(ctx context.Context) ([]byte, error) {
 }
 
 // readImagePinTips reads every pin's source tip and its lag, through the town's
-// Forgejo and git, then fills each trailing pin's Age through the same git. A
-// compare that cannot be built is the read's error: a tick with no compare
-// cannot tell a fresh pin from a trailing one, so it reports that rather than a
-// file of fresh pins. A failed read comes back as its last good state until its
-// failures pass imagePinHoldTicks, so one failed read raises no item.
+// Forgejo and git, then fills each trailing pin's Age and the time it has
+// trailed through the same git. A compare that cannot be built is the read's
+// error: a tick with no compare cannot tell a fresh pin from a trailing one, so
+// it reports that rather than a file of fresh pins. A failed read comes back as
+// its last good state until its failures pass imagePinHoldTicks, so one failed
+// read raises no item.
 //
 // The file is parsed once, here, and each pin is read from that parse: a second
 // parse would resolve the {owner} placeholder again (gt-wdg0a3).
@@ -357,7 +358,9 @@ func (d *Daemon) readImagePinTips(ctx context.Context, data []byte) ([]ImagePinS
 	for _, pin := range pins {
 		urls[pin.Name] = pin.URL
 	}
-	fillImagePinAges(states, func(name string) string { return urls[name] }, d.imagePinsAge(ctx), d.logger)
+	urlOf := func(name string) string { return urls[name] }
+	fillImagePinAges(states, urlOf, d.imagePinsAge(ctx), d.logger)
+	fillImagePinBehindSince(states, urlOf, d.imagePinsBehindSince(ctx), d.logger)
 	d.logImagePinReads(states, d.clk().Now().Sub(start))
 	d.holdFailedImagePins(states)
 	return states, nil
@@ -443,6 +446,31 @@ func fillImagePinAges(states []ImagePinState, urlOf func(name string) string, ag
 			continue
 		}
 		st.Age = age
+	}
+}
+
+// fillImagePinBehindSince fills each trailing pin's BehindSince from sinceOf: a
+// state read without error whose Tip differs from its Pin is asked, at the URL
+// urlOf names for it. A pin at its tip has trailed nothing, and a state with an
+// Err is already unreadable, so neither makes a call. A failed since read is
+// that pin's AgeErr with no BehindSince, logged once through logger: the time
+// is missing, while the pin's commit count still reads (gt-wubekc).
+func fillImagePinBehindSince(states []ImagePinState, urlOf func(name string) string, sinceOf func(url, pin, tip string) (time.Time, error), logger *log.Logger) {
+	for i := range states {
+		st := &states[i]
+		if st.Err != nil || st.Tip == st.Pin {
+			continue
+		}
+		since, err := sinceOf(urlOf(st.Name), st.Pin, st.Tip)
+		if err != nil {
+			st.AgeErr = err
+			// A BehindSince left on the state is cleared with the failure, so a
+			// time from an earlier read cannot pass as this one's.
+			st.BehindSince = time.Time{}
+			logger.Printf("image_pins: since when image pin %s has trailed its source could not be read: %v", st.Name, err)
+			continue
+		}
+		st.BehindSince = since
 	}
 }
 

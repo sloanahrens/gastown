@@ -73,13 +73,18 @@ type ImagePinState struct {
 	// read. A pin at its tip has not aged against it, so Age files nothing
 	// there however the field reads.
 	Age time.Duration
+	// BehindSince is the oldest committer time among the commits the pin trails
+	// its source tip by, zero where it was not read. A pin at its tip has
+	// trailed nothing, so it carries no time (gt-wubekc).
+	BehindSince time.Time
 	// Err is the read failure for this pin. Its distance from the tip is
 	// unknown, so the planner never files on it, whatever Behind holds.
 	Err error
-	// AgeErr is the age read's failure for this pin, recorded by
-	// fillImagePinAges. The pin's commit count and tip were read, so the
-	// planner's commit-count rules still apply to it, and it raises an
-	// image-pins-unreadable item naming the age it could not read (gt-0hb3sx).
+	// AgeErr is a read failure the pin's commit count survives: fillImagePinAges
+	// records the age's, and fillImagePinBehindSince the behind-since read's. The
+	// pin's commit count and tip were read, so the planner's commit-count rules
+	// still apply to it, and it raises an image-pins-unreadable item for the
+	// pin (gt-0hb3sx, gt-wubekc).
 	AgeErr error
 	// LacksFloor marks a bd pin whose own commit does not hold the samples
 	// build, read when that commit is not its source's tip (gt-o2hvs3). It is

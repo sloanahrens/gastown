@@ -1680,6 +1680,8 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 			return []byte("3\n"), nil, nil
 		case slices.Contains(cmd.Args, "show"):
 			return []byte("100\n518500\n"), nil, nil
+		case slices.Contains(cmd.Args, "log"):
+			return []byte("100\n"), nil, nil
 		}
 		return nil, nil, nil
 	}
@@ -1688,7 +1690,11 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readImagePinTips: %v", err)
 	}
-	want := ImagePinState{Name: "devops", Pin: pinsReadDevopsCommit, Tip: pinsReadDevopsTip, Behind: 3, Total: pinsReadDevopsTotal, Age: 6 * 24 * time.Hour}
+	want := ImagePinState{
+		Name: "devops", Pin: pinsReadDevopsCommit, Tip: pinsReadDevopsTip,
+		Behind: 3, Total: pinsReadDevopsTotal, Age: 6 * 24 * time.Hour,
+		BehindSince: time.Unix(100, 0),
+	}
 	if len(states) != 4 || states[3] != want {
 		t.Fatalf("the read = %+v, want its four pins with devops as %+v: the patrol must count it through its path count seam", states, want)
 	}
@@ -1859,12 +1865,12 @@ func TestReadImagePinTipsFillsTheAgeThroughTheProductionRead(t *testing.T) {
 	if want := 99900 * time.Second; shows != 1 || len(states) != 4 || states[3].Err != nil || states[3].Age != want {
 		t.Fatalf("the read = %+v with %d age read(s), want its four pins, devops alone aged %v, one age read", states, shows, want)
 	}
-	// Devops's count and its age read each fetch, and the age read's fetch is
-	// the last one: it must fetch devops's own URL as the file names it, never
-	// a fixed URL or another pin's (gt-svlajt).
+	// Devops's count, its age read and its behind-since read each fetch, and
+	// each must fetch devops's own URL as the file names it, never a fixed URL
+	// or another pin's (gt-svlajt, gt-wubekc).
 	wantURL := pinsReadPinURL("devops")
-	if len(fetches) != 2 || fetches[0] != wantURL || fetches[1] != wantURL {
-		t.Fatalf("the pin fetches = %v, want devops's own URL %s for its count and its age read, never another pin's", fetches, wantURL)
+	if len(fetches) != 3 || fetches[0] != wantURL || fetches[1] != wantURL || fetches[2] != wantURL {
+		t.Fatalf("the pin fetches = %v, want devops's own URL %s for its count, its age read and its behind-since read, never another pin's", fetches, wantURL)
 	}
 	// A file the parser refuses is the read's error, before any git.
 	if _, err := d.readImagePinTips(context.Background(), []byte("bd "+pinsReadPinURL("beads")+" "+pinsReadBDCommit+"\n")); err == nil || !strings.Contains(err.Error(), "missing pin") {
