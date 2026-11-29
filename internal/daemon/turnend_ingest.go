@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/patrolscan"
@@ -23,6 +24,19 @@ func ingestTurnEnd(townRoot string, s intent.Seat, actorSeat string, show func(i
 		return nil
 	}
 	return intent.IngestTurnEnd(townRoot, s, e, ended, patrolscan.Actor, now)
+}
+
+// ingestSeatTurnEnd brings polecat name's intent record in rig up to the TURN
+// END note the seat left on the bead it was slung on, read from rig's database
+// and dated by the daemon's clock. A failure is logged with the seat and the
+// error and goes no further: AgentRecord reports a record left out of date.
+func (h *patrolScanHost) ingestSeatTurnEnd(rig, name string) {
+	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
+	who := rig + "/polecats/" + name
+	err := ingestTurnEnd(h.town(), seat, who, h.readBeads(rig).Show, h.d.clk().Now())
+	if err != nil && h.d.logger != nil {
+		h.d.logger.Printf("patrol_scan: %s: turn end not ingested: %v", who, err)
+	}
 }
 
 // turnEndFromBead answers the turn facts issue's notes record for actorSeat as
