@@ -487,7 +487,7 @@ func TestNodeImagePruneKubeDeleteNotFoundIsSuccess(t *testing.T) {
 		err := kubectlNodePrune{dir: t.TempDir(), run: run}.Delete(context.Background(), job)
 
 		require.NoError(t, err)
-		assert.Contains(t, gotArgs, "--ignore-not-found", "kubectl delete fails on a missing Job without --ignore-not-found")
+		assert.Equal(t, []string{"-n", "gt", "delete", "job", job, "--ignore-not-found", "--wait=true"}, gotArgs, "kubectl delete fails on a missing Job without --ignore-not-found")
 	})
 
 	t.Run("non-zero exit", func(t *testing.T) {
