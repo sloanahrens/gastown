@@ -3845,12 +3845,13 @@ func tierSweepProgressMissing(stderr []byte) bool {
 // Progress step, and writes that step's stdout as progress.json in spec.OutDir.
 // A plan with no Progress step, which is every plan the Docker backend renders,
 // has nothing to copy: it returns nil and writes nothing. So does a step that
-// failed because the run has not written progress.json yet (gt-u1gd0r), or
-// because its pod is not yet scheduled onto a host (gt-oqdxd5): the next poll
-// reads it. A failed step for any other reason, or stdout that is not a JSON
-// object, is returned wrapped and leaves the record the last poll stored as it
-// was. A failed step's error carries the last lines of the stderr it printed,
-// so the caller's log names what failed.
+// failed because the run has not written progress.json yet (gt-u1gd0r), because
+// its pod is not yet scheduled onto a host (gt-oqdxd5), or because its runner
+// container is not started yet (gt-pxiy82): the next poll reads it. A failed
+// step for any other reason, or stdout that is not a JSON object, is returned
+// wrapped and leaves the record the last poll stored as it was. A failed step's
+// error carries the last lines of the stderr it printed, so the caller's log
+// names what failed.
 func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.Spec) error {
 	cfg := tierSweepRunnerConfig(d.patrol())
 	if cfg == nil {
@@ -3883,6 +3884,11 @@ func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.S
 		if tierSweepProgressUnscheduled(stderr) {
 			return nil
 		}
+		// A pod whose runner container has not started yet refuses the exec the
+		// same way: nothing is stored and the next poll reads it (gt-pxiy82).
+		if tierSweepProgressNoContainer(stderr) {
+			return nil
+		}
 		// The error names the read's own failure, so the caller's log does not
 		// stop at the exit status. The stderr is cut to its last
 		// tierSweepProgressStderrBytes bytes at a character boundary, then
@@ -3913,6 +3919,24 @@ func tierSweepProgressUnscheduled(stderr []byte) bool {
 	)
 	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
 		if strings.Contains(line, upgrade) && strings.Contains(line, unscheduled) {
+			return true
+		}
+	}
+	return false
+}
+
+// tierSweepProgressNoContainer reports whether a failed progress read's stderr
+// says the runner container of the pod it reads is not started yet. One stderr
+// line must hold both the upgrade phrase and the runner's container name,
+// compared without regard to case, so a missing container of another name is
+// still the read's failure (gt-pxiy82).
+func tierSweepProgressNoContainer(stderr []byte) bool {
+	const (
+		upgrade   = "unable to upgrade connection"
+		container = `container not found ("runner")`
+	)
+	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
+		if strings.Contains(line, upgrade) && strings.Contains(line, container) {
 			return true
 		}
 	}
