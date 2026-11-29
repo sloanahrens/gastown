@@ -7,19 +7,22 @@ package daemon
 //
 // The disk_maintenance patrol runs this trim on its own interval
 // (ci_cache_trim_interval), in any window and whether or not the town is busy,
-// as the shared cache trim does (gt-gg9hv.48). Each volume in ciCacheVolumes keeps
-// its own interval, so a failure on one volume does not move another's cadence
-// (gt-4q3qfb). Each run lists the runner's pod once, then execs once per
-// volume that is due, in table order, into the pod's dind container. ci-gocache
-// is trimmed by the least-recently-used program: the entries older than both
-// ci_cache_max_age and the floor, then the oldest above the floor while the
-// volume is over its cap of ci_gocache_cap_bytes. A capped volume (ci-npm) gets
-// the age removal only while it is over its cap; at or under the cap the script
-// removes nothing. ci-gomod is capped the same way, but its entries
-// are whole module directories under pkg/mod and never single files: a module with
-// files missing breaks the next build. Its script removes a module directory whole,
-// by the directory's time, and never touches pkg/mod/cache. Each exec reports the
-// volume's size before and after. Nothing outside a table root is named by an exec.
+// as the shared cache trim does (gt-gg9hv.48). A pass trims the gate runner's
+// volumes and then the aux runner's, each runner's volumes due on that runner's
+// own schedule keys, so a failure on one runner does not stop the other. Each
+// volume in ciCacheVolumes keeps its own interval, so a failure on one volume
+// does not move another's cadence (gt-4q3qfb). Each run lists the runner's
+// pod once, then execs once per volume that is due, in table order, into the
+// pod's dind container. ci-gocache is trimmed by the least-recently-used
+// program: the entries older than both ci_cache_max_age and the floor, then
+// the oldest above the floor while the volume is over its cap of
+// ci_gocache_cap_bytes. A capped volume (ci-npm) gets the age removal only
+// while it is over its cap; at or under the cap the script removes nothing.
+// ci-gomod is capped the same way, but its entries are whole module directories
+// under pkg/mod and never single files: a module with files missing breaks the
+// next build. Its script removes a module directory whole, by the directory's
+// time, and never touches pkg/mod/cache. Each exec reports the volume's size
+// before and after. Nothing outside a table root is named by an exec.
 //
 // Dry run is the patrol's default, as for every maintenance target: the exec runs
 // a script that lists what it would remove and removes nothing.
@@ -52,8 +55,9 @@ const (
 	ciCacheContainer  = "dind"
 	ciCachePodLabel   = "app.kubernetes.io/name=" + ciCacheDeployment
 
-	// ciCacheAuxDeployment is the aux runner's Deployment (gt-juwsv6), in the same
-	// namespace and container. No pass runs over it yet.
+	// ciCacheAuxDeployment is the aux runner's Deployment (gt-juwsv6), the second
+	// engine every pass trims after the gate runner, in the same namespace and
+	// container.
 	ciCacheAuxDeployment = "forgejo-runner-aux"
 
 	// ciCacheDindMount is where the dind container mounts its data claim: the
@@ -181,6 +185,17 @@ func (d *Daemon) ciCacheDueVolumes(r ciCacheRunner, now time.Time, every time.Du
 	return due
 }
 
+// ciCacheAnyDue reports whether any runner's trim has a volume due at now: a
+// volume due on one runner's own schedule dispatches the pass without the other.
+func (d *Daemon) ciCacheAnyDue(now time.Time, every time.Duration) bool {
+	for _, r := range ciCacheRunners {
+		if len(d.ciCacheDueVolumes(r, now, every)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // ciCacheFailDue concludes each volume in due as a failed run of r: the volume's
 // next attempt is its normal cadence, a full interval after concluded, and its failure
 // raises one attention item keyed to that volume, carrying why (gt-76cz9d, gt-x7hl2a).
@@ -202,8 +217,15 @@ type ciCacheRunner struct {
 // ciCacheGateRunner is the gate runner, the one every pass runs over.
 var ciCacheGateRunner = ciCacheRunner{namespace: ciCacheNamespace, deployment: ciCacheDeployment, container: ciCacheContainer}
 
-// ciCacheAuxRunner is the aux runner (gt-juwsv6). A pass does not run over it yet.
+// ciCacheAuxRunner is the aux runner (gt-juwsv6), the second engine the pass
+// trims after the gate runner.
 var ciCacheAuxRunner = ciCacheRunner{namespace: ciCacheNamespace, deployment: ciCacheAuxDeployment, container: ciCacheContainer}
+
+// ciCacheRunners are the runners one pass trims, in order: the gate runner
+// first, so its calls and keys are the ones they have always been, then the aux
+// runner. Within the pass each runner's volumes are due on that runner's own
+// schedule keys, so a failure on one runner never moves the other's cadence.
+var ciCacheRunners = []ciCacheRunner{ciCacheGateRunner, ciCacheAuxRunner}
 
 // podLabel selects the runner's pods by the app.kubernetes.io/name label its
 // Deployment stamps on them.
@@ -767,7 +789,10 @@ func (d *Daemon) runCICacheTrimTick() {
 		d.refuseDiskMaintenance(err)
 		return
 	}
-	if len(d.ciCacheDueVolumes(ciCacheGateRunner, now, every)) == 0 {
+	// A due volume on any runner dispatches the pass; the pass then trims each
+	// runner's volumes that are due under that runner's own schedule keys, so an
+	// aux volume due alone is trimmed without waiting for a gate volume.
+	if !d.ciCacheAnyDue(now, every) {
 		return
 	}
 	mode, err := diskMaintenanceMode(pc)
@@ -784,10 +809,11 @@ func (d *Daemon) runCICacheTrimTick() {
 	})
 }
 
-// runCICacheTrimPass is the pass the tick dispatches, over the gate runner alone.
-// ciCacheTrim reads each volume's due check again when it starts: a run that
-// concluded after the tick's decision has spent the interval, so the trim must not
-// run a second time in it.
+// runCICacheTrimPass is the pass the tick dispatches: the gate runner's volumes
+// first, then the aux runner's. ciCacheTrim reads each volume's due check again
+// when it starts: a run that concluded after the tick's decision has spent the
+// interval, so the trim must not run a second time in it. A failure on one
+// runner is reported under that runner and does not stop the other.
 func (d *Daemon) runCICacheTrimPass(mode string) {
 	ctx, cancel := d.diskMaintenanceContext()
 	defer cancel()
@@ -795,7 +821,9 @@ func (d *Daemon) runCICacheTrimPass(mode string) {
 		d.refuseDiskMaintenance(err)
 		return
 	}
-	d.ciCacheTrim(ctx, mode, ciCacheGateRunner)
+	for _, r := range ciCacheRunners {
+		d.ciCacheTrim(ctx, mode, r)
+	}
 }
 
 // ciCacheTrim runs one pass over the volumes of runner r that are due and reports
