@@ -2947,7 +2947,8 @@ func TestCIEnginePruneRunnerNamesItsRun(t *testing.T) {
 			t.Parallel()
 			f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engListing(t, nil, nil, nil), engineRemoveAnswers{})
 			// The fixture holds the aux runner's key out of these tests' span; record
-			// both as never run so this runner is due and the other's reads empty.
+			// both keys as never run so this runner's pass is due and neither key
+			// keeps the fixture's hold.
 			f.d.diskMaintSchedule.record(tc.runner.pruneName(), time.Time{})
 			f.d.diskMaintSchedule.record(tc.other, time.Time{})
 			f.d.runCIEnginePrunePass(tc.runner, agentconfig.DiskMaintenanceModeApply)
@@ -3013,9 +3014,20 @@ func TestCIEnginePruneRunnerNamesItsAttentionItem(t *testing.T) {
 	}
 }
 
+// holdCICacheTrim records the gate runner's trim volumes as just concluded, so the
+// CI cache trim's tick dispatches no pass inside an engine prune test: its pod list
+// and execs stay out of the passes the test counts. The fixture holds the aux
+// runner's volumes the same way.
+func holdCICacheTrim(f *ciCacheFixture) {
+	for _, v := range ciCacheVolumes {
+		f.d.diskMaintSchedule.record(ciCacheVolumeSchedule(v), f.now)
+	}
+}
+
 // engineRunnerGroups splits the fixture's calls into one group per engine prune
 // pass, in the order the passes ran: a group starts at the pod list that selects a
-// runner's pods.
+// runner's pods. The tests using it hold the CI cache trim's volumes, whose pod
+// list would otherwise open a group of its own.
 func engineRunnerGroups(f *ciCacheFixture) [][]cliCall {
 	var groups [][]cliCall
 	for _, c := range f.cli.recorded() {
@@ -3060,6 +3072,7 @@ func TestCIEnginePruneTickPrunesBothRunners(t *testing.T) {
 	f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, listing, engineRemoveAnswers{})
 	// The gate runner is due from the fixture; the aux runner has never run.
 	f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
+	holdCICacheTrim(f)
 	f.tick()
 	f.drain()
 
@@ -3109,6 +3122,7 @@ func TestCIEnginePruneTickRunsOnlyTheDueRunner(t *testing.T) {
 	// The fixture makes the gate runner due; hold it and free the aux runner.
 	f.d.diskMaintSchedule.record(ciCacheGateRunner.pruneName(), f.now)
 	f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
+	holdCICacheTrim(f)
 	f.tick()
 	f.drain()
 
@@ -3149,6 +3163,7 @@ func TestCIEnginePruneTickOneRunnerFailure(t *testing.T) {
 				return answer(c)
 			}
 			f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
+			holdCICacheTrim(f)
 			f.tick()
 			f.drain()
 
