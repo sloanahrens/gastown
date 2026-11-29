@@ -16,7 +16,7 @@ import (
 
 // ScrubResult is what one scrub of the review log did, or would do.
 type ScrubResult struct {
-	// Rows counts the log's lines that decode as a record.
+	// Rows counts the log's lines within the byte bound that decode as a record.
 	Rows int
 	// RowsChanged counts the rows whose finding text held a token-shaped word.
 	RowsChanged int
@@ -24,8 +24,10 @@ type ScrubResult struct {
 	Words int
 	// Beads lists the bead of each changed row, never a value.
 	Beads []string
-	// Oversize counts the lines past the scrub's byte bound, copied through
-	// unexamined.
+	// Oversize counts the lines whose raw bytes pass the scrub's byte bound. A
+	// decodable one that is within the bound once trimmed still takes the claim
+	// walk and the raw scan, and Rows counts it not (gt-upvhqj); any other is
+	// only raw-scanned.
 	Oversize int
 	// Skipped and SkippedBeads report the decodable rows the scrub cannot
 	// rewrite, because a flagged word of a claim is not in the raw line (a
@@ -37,20 +39,21 @@ type ScrubResult struct {
 
 // ScrubPlan reports what a scrub of the log would rewrite, without writing
 // (gt-uxee5k, part 1): it runs scrubClaim's walk over each row's finding_text
-// claim and counts each flagged word in the raw line. A line that is not a JSON
-// object is passed over, and one past the scrub's byte bound is left unexamined
-// and counted in Oversize. The result carries each changed row's bead id and
-// never a claim's text, and every error names the file only. The log is opened
-// for reading alone.
+// claim and counts each flagged word in the raw line. A line past the bound on
+// its raw bytes is counted in Oversize: a decodable one padded within the bound
+// still has its claims walked and its other token runs scanned (gt-upvhqj), and
+// any other is only raw-scanned. The result carries each changed row's bead id
+// and never a claim's text, and every error names the file only. The log is
+// opened for reading alone.
 func (f *ReviewsFile) ScrubPlan() (ScrubResult, error) { return f.scrub(false) }
 
 // Scrub is ScrubPlan that, with apply true and at least one changed row, writes
 // the rewritten log through the replace seam in the file's own mode (gt-9h1asy,
 // part 2): each flagged word in a changed row's raw line becomes redactedWord, so
 // every other byte of the line stays, and a line that is not a JSON object or is
-// past the bound is copied through. The write is atomic, so a replace error
-// leaves the original log, and a second run finds nothing. With apply false
-// nothing is written.
+// past the bound even trimmed is only raw-scanned. The write is atomic, so a
+// replace error leaves the original log, and a second run finds nothing. With
+// apply false nothing is written.
 func (f *ReviewsFile) Scrub(apply bool) (ScrubResult, error) { return f.scrub(apply) }
 
 func (f *ReviewsFile) scrub(apply bool) (ScrubResult, error) {
@@ -80,11 +83,45 @@ func (f *ReviewsFile) scrub(apply bool) (ScrubResult, error) {
 		}
 		kept = append(kept, append(out[:len(out):len(out)], term...))
 	}
+	// recordSkipped counts a row the scrub cannot rewrite and lists it by its
+	// bead's safe id, or "line N" when it has none; both scan paths share the
+	// one label rule (gt-btleae).
+	recordSkipped := func(lineNo int, rec ReviewRecord) {
+		label := fmt.Sprintf("line %d", lineNo)
+		if rec.BeadID != "" {
+			label = safeBeadID(rec.BeadID)
+		}
+		res.Skipped++
+		res.SkippedBeads = append(res.SkippedBeads, label)
+	}
 	lineNo := 0
 	err = scanScrubLines(fh, func(line, term []byte) {
 		lineNo++
-		if len(bytes.TrimSpace(line)) > limit {
+		if len(line) > limit {
 			res.Oversize++
+			// A record padded past the bound but within it once trimmed still
+			// holds claims: walk them, then raw-scan what the walk leaves, so a
+			// token of a claim and one beside it are both replaced. A row the walk
+			// cannot finish is skipped and not raw-scanned (gt-upvhqj).
+			if len(bytes.TrimSpace(line)) <= limit && isJSONObject(line) {
+				var rec ReviewRecord
+				if json.Unmarshal(line, &rec) == nil {
+					scrubbed, words, missing := scrubRawLine(line, rec)
+					if missing > 0 {
+						recordSkipped(lineNo, rec)
+						kept = append(kept, append(line[:len(line):len(line)], term...))
+						return
+					}
+					out, more := scrubRawBytes(scrubbed)
+					if words+more > 0 {
+						res.RowsChanged++
+						res.Words += words + more
+						res.Beads = append(res.Beads, safeBeadID(rec.BeadID))
+					}
+					kept = append(kept, append(out[:len(out):len(out)], term...))
+					return
+				}
+			}
 			keepRaw(line, term)
 			return
 		}
@@ -96,12 +133,7 @@ func (f *ReviewsFile) scrub(apply bool) (ScrubResult, error) {
 		res.Rows++
 		scrubbed, words, missing := scrubRawLine(line, rec)
 		if missing > 0 {
-			label := fmt.Sprintf("line %d", lineNo)
-			if rec.BeadID != "" {
-				label = safeBeadID(rec.BeadID)
-			}
-			res.Skipped++
-			res.SkippedBeads = append(res.SkippedBeads, label)
+			recordSkipped(lineNo, rec)
 			kept = append(kept, append(line[:len(line):len(line)], term...))
 			return
 		}
