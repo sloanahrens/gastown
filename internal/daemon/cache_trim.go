@@ -990,16 +990,26 @@ func (d *Daemon) cacheTrimWaitJob(ctx context.Context, kubeconfig, namespace, jo
 // carries, in characters.
 const cacheTrimFailLineLimit = 200
 
+// cacheTrimPlanLogLines is how many of the plan container's last log lines the
+// failed Job's error reads: the plan step prints its plan line on stdout and its
+// refusal on stderr, and a container log keeps neither stream's order (gt-cciguw).
+const cacheTrimPlanLogLines = 5
+
+// cacheTrimPlanRefusalPrefix starts the plan step's refusal, the prefix
+// cachevol.TrimNothingRemovable reads its reason after.
+const cacheTrimPlanRefusalPrefix = "trim-list-write: "
+
 // cacheTrimFailedJobError is the error for a trim Job whose failed condition
 // answered. It names the last line of the trim container's log. A trim container
 // that never started, because the plan init container failed, has no log, so the
-// plan container's last line is named instead. A log that holds no line, or
+// plan container's log is named instead: the last line holding the plan step's
+// refusal when one does, otherwise its last line. A log that holds no line, or
 // cannot be read, still fails the Job: the error says so, and carries no kubectl
 // output.
 func (d *Daemon) cacheTrimFailedJobError(ctx context.Context, kubeconfig, namespace, jobName string) error {
 	line := d.cacheTrimLogLine(ctx, kubeconfig, namespace, jobName, "trim")
 	if line == "" {
-		line = d.cacheTrimLogLine(ctx, kubeconfig, namespace, jobName, "plan")
+		line = d.cacheTrimPlanLogLine(ctx, kubeconfig, namespace, jobName)
 	}
 	if line == "" {
 		return fmt.Errorf("the trim Job %s failed; its logs hold no line", jobName)
@@ -1016,7 +1026,32 @@ func (d *Daemon) cacheTrimLogLine(ctx context.Context, kubeconfig, namespace, jo
 	if err != nil {
 		return ""
 	}
-	line := cacheTrimPrintable(lastLine(string(out)))
+	return cacheTrimFailLine(lastLine(string(out)))
+}
+
+// cacheTrimPlanLogLine returns the line of the plan container's log the failed
+// Job's error names: the last line holding cacheTrimPlanRefusalPrefix, or the
+// log's last line when none does. It is cleaned and cut like the trim
+// container's, and is "" when the log cannot be read or holds no line.
+func (d *Daemon) cacheTrimPlanLogLine(ctx context.Context, kubeconfig, namespace, jobName string) string {
+	out, err := d.cacheTrimKubectl(ctx, kubeconfig, "logs", "job/"+jobName, "-n", namespace, "-c", "plan", "--tail="+strconv.Itoa(cacheTrimPlanLogLines))
+	if err != nil {
+		return ""
+	}
+	line := lastLine(string(out))
+	for _, l := range strings.Split(string(out), "\n") {
+		if strings.Contains(l, cacheTrimPlanRefusalPrefix) {
+			line = strings.TrimSpace(l)
+		}
+	}
+	return cacheTrimFailLine(line)
+}
+
+// cacheTrimFailLine is one chosen log line as the failed Job's error carries
+// it: its control characters replaced by spaces, cut at cacheTrimFailLineLimit
+// characters.
+func cacheTrimFailLine(line string) string {
+	line = cacheTrimPrintable(line)
 	if r := []rune(line); len(r) > cacheTrimFailLineLimit {
 		line = string(r[:cacheTrimFailLineLimit])
 	}
