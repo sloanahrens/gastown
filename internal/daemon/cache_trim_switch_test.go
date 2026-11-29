@@ -1653,6 +1653,40 @@ func TestCacheTrimReadDue(t *testing.T) {
 	}
 }
 
+// TestCacheTrimReadDueKeptWhenAnotherClaimConcludes pins that a conclusion
+// clears only the concluding claim's read time: after one claim is left pending
+// and another claim on the same trim concludes, the trim is still due at the
+// first claim's Job deadline, so a second claim's finished trim cannot spend the
+// first claim's read (gt-aeovm2).
+func TestCacheTrimReadDueKeptWhenAnotherClaimConcludes(t *testing.T) {
+	t.Parallel()
+	f := newCacheTrimFixture(t, "", map[string]cliReply{
+		cacheTrimClaimJobWaitVerb: {stderr: "error: timed out waiting for the condition", code: 1},
+		cacheTrimJobStateVerb:     {stdout: `{"status":{"active":1}}`},
+	})
+	// The fixture pins the interval at two hours, well past either claim's read
+	// time, so only a read time can make the trim due then.
+	f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow)
+	// Claim A is left pending: its read time is armed.
+	if !viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("a pending Job = false, want true; log: %s", f.log.String())
+	}
+	readAt := cacheTrimReadAt(diskMaintNow)
+	// Claim B then runs to a finished verdict. Its own run armed no read time,
+	// so the clear it triggers must leave claim A's time alone.
+	other := cacheTrimClaim{ClaimName: "gt-other-cache"}
+	if !f.d.cacheTrimClaimViaJob(context.Background(), "/kubeconfig", other,
+		"gastown-polecat:dev", cacheTrimNamespace, 1<<30, true, map[string]string{}) {
+		t.Fatalf("claim B's finished Job = false, want true; log: %s", f.log.String())
+	}
+	if cacheTrimDueAt(t, f, readAt.Add(-time.Second)) {
+		t.Errorf("the trim is due a second before claim A's read time")
+	}
+	if !cacheTrimDueAt(t, f, readAt) {
+		t.Errorf("claim B's conclusion cleared the read time claim A's pending Job armed")
+	}
+}
+
 // TestCacheTrimReadDueNotRecordedByOtherRuns pins that a dry run, a finished run
 // and a failed run record no read time.
 func TestCacheTrimReadDueNotRecordedByOtherRuns(t *testing.T) {
