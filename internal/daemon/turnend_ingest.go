@@ -11,13 +11,27 @@ import (
 	"github.com/steveyegge/gastown/internal/patrolscan"
 )
 
-// ingestTurnEnd brings seat s's intent record up to actorSeat's TURN END note
+// ingestTurnEnd brings seat s's intent record up to actorSeat's TURN END notes
 // on the bead s was slung on, returning a failed bead read or record write so
 // the caller logs it; with no slung bead or no matching note it changes nothing.
+//
+// The seat's last block that records a turn is ingested first, then its last
+// block, each under that block's own Ended, so a later cleanup-only block a
+// gt done wrote when it failed early adds its status without hiding the turn it
+// followed. Neither call is given the other block's facts or time: passing
+// turnEndApplies again would rewrite a State and Exit already ingested and undo
+// a later host write. Ended has second precision, so of two blocks in one second
+// only the first call applies; a repeat of one block is ignored by the same
+// guard, since its Ended does not advance.
 func ingestTurnEnd(townRoot string, s intent.Seat, actorSeat string, show func(id string) (*beads.Issue, error), now time.Time) error {
 	issue, err := slungBeadOfSeat(townRoot, s, show)
 	if err != nil {
 		return err
+	}
+	if e, ended, ok := turnFactsFromBead(issue, actorSeat); ok {
+		if err := intent.IngestTurnEnd(townRoot, s, e, ended, patrolscan.Actor, now); err != nil {
+			return err
+		}
 	}
 	e, ended, ok := turnEndFromBead(issue, actorSeat)
 	if !ok {
