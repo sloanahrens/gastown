@@ -3681,6 +3681,10 @@ function renderOM(s) {
     // The rework fold reads the review log, not the om records, so a failed or
     // absent om read must not take it or its unreadable alarm with it (gt-ddxrq).
     omRework(box, s.rework);
+    // The weekly trend reads the Mango panel, not the om records, so a failed
+    // om read draws it too, and it stays the body's last block (gt-6611bi).
+    const unreadableTrend = omWeeklyTrend(s.mango);
+    if (unreadableTrend) box.append(unreadableTrend);
     $("omnote").textContent = "";
     $("omnote").title = "";
     return;
@@ -3825,6 +3829,11 @@ function renderOM(s) {
   }
   const scored = day && day.avg_score != null ? day : wins.find(w => w.avg_score != null);
   fold("Scores" + (scored ? " · avg " + scored.avg_score.toFixed(2) : ""), openOMScores, v => { openOMScores = v; }, ...scoreKids);
+
+  // The body ends with the weekly rejected-share trend, drawn from the Mango
+  // panel rather than the om records (gt-6611bi).
+  const weeklyTrend = omWeeklyTrend(s.mango);
+  if (weeklyTrend) box.append(weeklyTrend);
 }
 
 // omConfig is the reviewer's own configuration — the model, the depth, the
@@ -6437,8 +6446,9 @@ const PANES = {
   mango: {sec: "mango", body: ["mango"], read: s => s.mango, draw: s => renderMango(s)},
   // The om note and its rework fold both carry the review log's figures, so a
   // rework reading that moves draws the pane even when the om read has not
-  // changed (gt-bz0pn, gt-ddxrq).
-  om: {sec: "om", body: ["om"], read: s => [s.om, s.rework, readInput(s, "om")], draw: s => renderOM(s)},
+  // changed (gt-bz0pn, gt-ddxrq). The body's weekly trend reads the Mango panel,
+  // so a push that moves only s.mango redraws the pane too (gt-6611bi).
+  om: {sec: "om", body: ["om"], read: s => [s.om, s.rework, readInput(s, "om"), s.mango], draw: s => renderOM(s)},
   events: {sec: "events", body: ["events"], read: s => s.alerts, draw: s => renderEvents(s)},
 };
 const PANE_NAMES = Object.keys(PANES);
