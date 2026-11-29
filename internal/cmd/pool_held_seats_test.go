@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
@@ -69,5 +70,48 @@ func TestWriteHeldSeats(t *testing.T) {
 				t.Errorf("writeHeldSeats(%q, %d, %d) wrote %q, want %q", tt.key, tt.n, tt.cap, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestPoolSeatMapHeldScopes is gt-e6i442 at the page: a seat above its own cap
+// and the town above max_total both print a held line, and each line names its
+// own scope over the seats that count holds. renderPoolSeatMap passes the scope
+// to writeHeldSeats at two call sites, so one scope passed twice or the two
+// swapped prints the wrong label, or the wrong seats, under a count and fails
+// here.
+func TestPoolSeatMapHeldScopes(t *testing.T) {
+	t.Parallel()
+	root := poolTestTown(t, `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"},"deepseek-flash":{"command":"claude"}},`+
+		`"polecat_pool":{"seats":{"claude-sonnet":{"cap":2},"deepseek-flash":{"cap":5}},"max_total":3}}`, "")
+	writeTestRigsConfig(t, root, "gastown")
+	ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seat := func(agent, name string) poolSession {
+		return poolSession{name: "gt-" + name, agent: agent, rig: "gastown", polecat: name}
+	}
+	live := poolLiveForWith(root, func(*config.PolecatPool) ([]poolSession, error) {
+		return []poolSession{
+			seat("claude-sonnet", "a"), seat("claude-sonnet", "b"), seat("claude-sonnet", "c"),
+			seat("deepseek-flash", "d"),
+		}, nil
+	})
+
+	var out bytes.Buffer
+	if err := runPoolSeatMapShow(&out, root, ts, poolTestNow, live); err != nil {
+		t.Fatal(err)
+	}
+	page := out.String()
+	for _, c := range []struct {
+		count string
+		want  string
+	}{
+		{"claude-sonnet", "held (claude-sonnet): gastown/a:session, gastown/b:session, gastown/c:session"},
+		{"total", "held (total): gastown/a:session, gastown/b:session, gastown/c:session, gastown/d:session"},
+	} {
+		if got := poolTestShowLineAfter(page, c.count); got != c.want {
+			t.Errorf("line after %q = %q, want %q:\n%s", c.count, got, c.want, page)
+		}
 	}
 }
