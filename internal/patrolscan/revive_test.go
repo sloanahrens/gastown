@@ -1088,3 +1088,53 @@ func TestReviveReadsEscalationsAgainEachTick(t *testing.T) {
 		t.Fatalf("PolecatEscalations rigs = %q, want one read per pass", got)
 	}
 }
+
+// gt-aku1c8: the dead ESCALATED branch reads the escalation list through the
+// tick's one read (Scanner.polecatEscalations), so a tick holding dead stopped
+// seats and a quiet live one asks once, not once per dead seat. Answered, every
+// dead seat is held on its open escalation; failed, every dead seat is Unknown
+// "escalations unreadable".
+func TestReviveDeadSeatsShareEscalationRead(t *testing.T) {
+	t.Parallel()
+	for _, fail := range []bool{false, true} {
+		t.Run(fmt.Sprint("fail=", fail), func(t *testing.T) {
+			t.Parallel()
+			base := newFake()
+			var raised []Escalation
+			// The dead seats are unnamedStop's setup, one per seat: stopped on
+			// ESCALATED, record older than the unnamed-escalation grace, with an
+			// escalation naming each seat's bead so no unnamed filing is owed.
+			for _, p := range []string{"opal", "quartz"} {
+				stoppedOnEscalation(base, p)
+				rec := base.agents[p]
+				rec.UpdatedAt = now.Add(-unnamedEscalationGrace - time.Minute)
+				base.agents[p] = rec
+				raised = append(raised, Escalation{ID: "hq-" + p, EscalatedBy: "gastown/polecats/" + p,
+					RelatedBead: "gt-" + p, Title: "gt-" + p + ": a decision", Open: true})
+			}
+			liveQuietStoppedOnEscalation(base, "ruby", 10*time.Minute)
+			base.polecats = []string{"opal", "quartz", "ruby"}
+			base.raised = raised
+			if fail {
+				base.raisedErr = errors.New("bd list escalations: connection refused")
+			}
+			wrap := &escalationReadFake{fakeEnv: base}
+			s := scanner(base, nil)
+			s.env = wrap
+
+			r := s.Tick("gastown")
+
+			if len(wrap.reads) != 1 {
+				t.Fatalf("PolecatEscalations calls = %v, want one for two dead stopped seats and a quiet live one; report %v", wrap.reads, r.Lines())
+			}
+			if !fail {
+				return
+			}
+			for _, p := range []string{"opal", "quartz"} {
+				if f := seatFinding(t, r, p); f.Outcome != OutcomeUnknown || !strings.Contains(f.Detail, "escalations unreadable") {
+					t.Errorf("%s: outcome %q detail %q, want unknown escalations unreadable; report %v", p, f.Outcome, f.Detail, r.Lines())
+				}
+			}
+		})
+	}
+}
