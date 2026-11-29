@@ -328,6 +328,9 @@ func TestRedHoldChangeLine(t *testing.T) {
 	red := func(since time.Time, detail string) dispatch.RedHoldReason {
 		return dispatch.RedHoldReason{Kind: dispatch.RedHoldSweepRed, Since: since, Detail: detail}
 	}
+	scoped := func(rig string) dispatch.RedHoldReason {
+		return dispatch.RedHoldReason{Kind: dispatch.RedHoldSweepRed, Rig: rig, Since: at}
+	}
 	tests := []struct {
 		name       string
 		prev, next dispatch.RedHoldRecord
@@ -340,6 +343,9 @@ func TestRedHoldChangeLine(t *testing.T) {
 		{"one kind to none clears it", rec(red(at, "")), rec(), "red hold: cleared"},
 		{"a changed Since is silent", rec(red(at, "")), rec(red(at.Add(time.Hour), "")), ""},
 		{"a changed Detail is silent", rec(red(at, "old")), rec(red(at, "new")), ""},
+		{"a scope change alone rewrites the record", rec(red(at, "")), rec(scoped("gastown")), "red hold: set: sweep-red (gastown)"},
+		{"a second rig on a held kind rewrites the record", rec(scoped("alpha")), rec(scoped("alpha"), scoped("beta")), "red hold: set: sweep-red (alpha), sweep-red (beta)"},
+		{"an unchanged label stays silent", rec(scoped("alpha")), rec(scoped("alpha")), ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
