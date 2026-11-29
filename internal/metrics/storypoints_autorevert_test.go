@@ -112,12 +112,34 @@ func TestStoryPointsAutoRevertJudgesEdges(t *testing.T) {
 			t.Errorf("verdict = %+v, %v; want it kept", v, err)
 		}
 	})
+	// The predicted minutes rise with the boxes, so the predicted ranks are 1..5. The actual
+	// minutes rank 4,1,2,3,5: the Pearson of the ranks is 4/sqrt(10*10), exactly the bar. The
+	// first-round margin has no such row, since its 1e-9 slack makes an exact tie unreachable.
+	t.Run("a rank correlation at the bar keeps the adoption", func(t *testing.T) {
+		t.Parallel()
+		atBar := []float64{4, 1, 2, 3, 5}
+		v, err := judgeStoryPointsAdoption(autoRevertSamples(t, 5, true, good, inverted, func(i int, _, _ float64) float64 { return atBar[i-1] }), good, inverted, autoRevertAdoptedAt)
+		if err != nil || v.Revert || v.Waits {
+			t.Errorf("verdict = %+v, %v; want it kept at the bar", v, err)
+		}
+	})
 	t.Run("samples at or before the adoption are not counted", func(t *testing.T) {
 		t.Parallel()
 		old := autoRevertSamples(t, 12, true, inverted, good, rising)
 		v, err := judgeStoryPointsAdoption(old, inverted, good, autoRevertAdoptedAt.Add(24*time.Hour))
 		if err != nil || !v.Waits || v.Revert {
 			t.Errorf("verdict = %+v, %v; want it to wait: no sample since", v, err)
+		}
+	})
+	t.Run("samples landed at exactly the adoption are not counted", func(t *testing.T) {
+		t.Parallel()
+		at := autoRevertSamples(t, 9, true, inverted, good, rising)
+		for i := range at {
+			at[i].LandedAt = autoRevertAdoptedAt
+		}
+		v, err := judgeStoryPointsAdoption(at, inverted, good, autoRevertAdoptedAt)
+		if err != nil || !v.Waits || v.Revert {
+			t.Errorf("verdict = %+v, %v; want it to wait: none landed after the adoption", v, err)
 		}
 	})
 	t.Run("no samples wait and name why", func(t *testing.T) {
