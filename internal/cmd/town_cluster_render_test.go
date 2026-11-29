@@ -3511,3 +3511,61 @@ func TestRenderFlagsWithRecordedKeepsWhatWasNamed(t *testing.T) {
 		t.Errorf("--dir = %q, want the unnamed flag's recorded /recorded", got.dir)
 	}
 }
+
+// TestClusterRenderMountedSecrets is the --mounted-secrets list the render reads
+// (gt-2w39no). A given list mounts exactly its names, and the render probes none
+// of the three host files: the towns here have no derived hm config, so a list
+// that named hm-config would be refused if the render still probed for it.
+func TestClusterRenderMountedSecrets(t *testing.T) {
+	t.Parallel()
+	optional := []string{k8sdaemon.HMConfigSecretName, k8sdaemon.DeepSeekBalanceSecretName, k8sdaemon.CloudCheckKeySecretName}
+	probed := []string{
+		filepath.FromSlash(k8sdaemon.HMConfigSource),
+		k8sdaemon.DeepSeekBalanceFile,
+		k8sdaemon.CloudCheckKeyFile,
+	}
+	// noProbe stands for lstat in the render and fails the test on any read of
+	// one of the three host files a given list must not look at.
+	noProbe := func(t *testing.T) func(string) (fs.FileInfo, error) {
+		return func(path string) (fs.FileInfo, error) {
+			for _, p := range probed {
+				if strings.HasSuffix(path, p) {
+					t.Errorf("the render probed %s, but a given --mounted-secrets probes nothing", path)
+				}
+			}
+			return os.Lstat(path)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		listed []string
+		mounts []string
+	}{
+		{"hm-config mounts its Secret alone", []string{"hm-config"}, []string{k8sdaemon.HMConfigSecretName}},
+		{"deepseek-balance-key mounts its Secret alone", []string{"deepseek-balance-key"}, []string{k8sdaemon.DeepSeekBalanceSecretName}},
+		{"an empty list mounts none", []string{}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := clusterRenderFixture(t)
+			f.mountedSecrets = tc.listed
+			f.mountedSecretsGiven = true
+			// The town has no derived hm config: a given list must not need one.
+			town := t.TempDir()
+			var buf bytes.Buffer
+			deps := clusterRenderTestDeps(t, &buf)
+			deps.findTown = func() (string, error) { return town, nil }
+			deps.lstat = noProbe(t)
+			if err := runClusterRender(deps, f); err != nil {
+				t.Fatalf("render with --mounted-secrets %q: %v", tc.listed, err)
+			}
+			body := deploymentBody(t, f.out)
+			for _, name := range optional {
+				want := slices.Contains(tc.mounts, name)
+				if got := strings.Contains(body, "secretName: "+name); got != want {
+					t.Errorf("the Deployment mounts %s = %t with --mounted-secrets %q, want %t:\n%s", name, got, tc.listed, want, body)
+				}
+			}
+		})
+	}
+}
