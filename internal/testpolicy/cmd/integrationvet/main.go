@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/testpolicy"
+	"github.com/steveyegge/gastown/internal/testpolicy/vetsummary"
 	"github.com/steveyegge/gastown/internal/util"
 )
 
@@ -120,7 +121,7 @@ func runWith(ctx context.Context, args []string, out io.Writer, run runner, newS
 		fmt.Fprintf(report, "integration vet: FAILED in %d of %d modules after %s\n", failed, len(results), wall)
 		return 1
 	}
-	fmt.Fprintf(report, "integration vet: %d packages in %d modules type-check with -tags integration in %s\n", len(pkgs), len(results), wall)
+	fmt.Fprintf(report, "%s\n", vetsummary.Line(len(pkgs), len(results), wall))
 	return 0
 }
 
