@@ -11,6 +11,9 @@ import (
 const lockDatabase = "squash_rehearsal_lock"
 
 // ServerMarker is doltsquash.Marker as a database on the scratch server.
+// Ctx is required: Hold and Release send through it.
+// A run that dies between Hold and Release leaves squash_rehearsal_lock on
+// the scratch server for a person to drop.
 type ServerMarker struct {
 	Ctx  context.Context
 	Exec doltsquash.Exec
