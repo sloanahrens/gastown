@@ -1631,10 +1631,11 @@ func TestCICacheTrimVolumesRunInTableOrderAndOneFailureDoesNotStopTheNext(t *tes
 }
 
 // TestCICacheTrimCappedScriptReportsAndRemovesNothingUnderTheCap: the capped
-// volume's exec carries its cap in KiB. A reply at or under the cap is a verdict
-// that raises no item; a reply over the cap that removed nothing raises the
-// volume's item. That the script removes nothing at or under the cap is the
-// integration tier's: it runs the script.
+// volume's exec carries its cap in KiB, and the pass records exactly one exec
+// into the volume. A reply at or under the cap is a verdict that raises no item;
+// a reply over the cap that removed nothing raises the volume's item. That the
+// script removes nothing at or under the cap is the integration tier's: it runs
+// the script.
 func TestCICacheTrimCappedScriptReportsAndRemovesNothingUnderTheCap(t *testing.T) {
 	t.Parallel()
 	const capKiB = ciCacheNpmCapKiB
@@ -1657,19 +1658,22 @@ func TestCICacheTrimCappedScriptReportsAndRemovesNothingUnderTheCap(t *testing.T
 				t.Fatalf("the pass returned false for a reply that parses:\n%s", f.logs.String())
 			}
 
-			var npm []string
+			// Every recorded call that names the volume's root, read past
+			// kubectl's own prefix (TestCICacheTrimArgv's subject). The pass
+			// records one, the capped program at the cap: a second exec naming the
+			// root, or one built another way, fails the case. Keeping only the last
+			// call whose args carried the root, as this scan did before, left a
+			// second exec into the volume unnoticed when it ran first.
+			var npmExecs [][]string
 			for _, c := range f.execs() {
 				if slices.Contains(c.args, npmRoot) {
-					npm = c.args
+					npmExecs = append(npmExecs, c.args[4:])
 				}
-			}
-			if npm == nil {
-				t.Fatalf("the pass ran no exec into the %s volume", ciCacheNpmVolume)
 			}
 			want := []string{"exec", "-n", ciCacheNamespace, ciCacheTestPod, "-c", ciCacheContainer, "--",
 				"sh", "-c", ciCacheCappedTrimScript, "ci-cache-trim", npmRoot, ciCacheTestMinutes, ciCacheTestNpmCapKiB}
-			if !slices.Equal(npm[4:], want) {
-				t.Errorf("npm exec argv = %q\nwant %q", npm[4:], want)
+			if len(npmExecs) != 1 || !slices.Equal(npmExecs[0], want) {
+				t.Errorf("the execs into the %s volume = %q\nwant exactly one, %q", ciCacheNpmVolume, npmExecs, want)
 			}
 
 			items := f.d.cacheTrimNoOp.observed()
