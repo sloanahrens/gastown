@@ -18,6 +18,8 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/ci/imagelog"
 	"github.com/steveyegge/gastown/internal/forgejo"
+	"github.com/steveyegge/gastown/internal/imagevalues"
+	"github.com/steveyegge/gastown/internal/pincheck"
 )
 
 func TestImageBuildRecordCallsEachRigOnce(t *testing.T) {
@@ -317,5 +319,75 @@ func imageRunsFake(runID int64) *fakePairAPI {
 			CommitSHA: pairGreen, Started: "2026-11-29T05:00:00Z",
 		}},
 		jobs: map[int64][]forgejo.ActionRunJob{runID: {{ID: 7, RunID: runID}}},
+	}
+}
+
+// sizesRegistry answers the manifest ImageSizes asks for, recording the repo
+// and ref it asked; it reads no blob.
+type sizesRegistry struct{ body, repo, ref string }
+
+func (r *sizesRegistry) Manifest(_ context.Context, repo, ref string) ([]byte, string, error) {
+	r.repo, r.ref = repo, ref
+	return []byte(r.body), "", nil
+}
+
+func (*sizesRegistry) BlobExists(context.Context, string, string) (bool, error) {
+	return false, errors.New("the size reader reads no blob")
+}
+
+// TestImageBuildSizesSizesTheImageAtItsDigest: the reader sizes an image at its
+// digest in the rig's registry, and the manifest's figures come back (gt-idxad0).
+func TestImageBuildSizesSizesTheImageAtItsDigest(t *testing.T) {
+	t.Parallel()
+	reg := imagevalues.Registry{Scheme: "https", Host: "forgejo.test:3000", Owner: "bot-registry"}
+	digest := "sha256:" + strings.Repeat("c", 64)
+	first := "sha256:" + strings.Repeat("a", 64)
+	second := "sha256:" + strings.Repeat("b", 64)
+	read := &sizesRegistry{
+		body: `{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[` +
+			`{"digest":"` + first + `","size":100},{"digest":"` + second + `","size":250}]}`,
+	}
+	reader := imageBuildSizes{reg: reg, read: read}
+	got, err := reader.Sizes(context.Background(), "mango", digest, nil)
+	if err != nil {
+		t.Fatalf("Sizes: %v", err)
+	}
+	if wantRepo, wantRef := "forgejo.test:3000/bot-registry/mango", digest; read.repo != wantRepo || read.ref != wantRef {
+		t.Fatalf("read %q at %q, want %q at %q", read.repo, read.ref, wantRepo, wantRef)
+	}
+	if !slices.Equal(got.Layers, []string{first, second}) || got.Size != 350 || got.NewBytes != 350 {
+		t.Fatalf("Sizes = %+v, want size 350, new 350, layers %v", got, []string{first, second})
+	}
+}
+
+// TestImageBuildSizesReadsAPlainRegistryOverHTTPOnly: the reader lists the
+// rig's own host in PlainHosts only when the registry's scheme is http (gt-idxad0).
+func TestImageBuildSizesReadsAPlainRegistryOverHTTPOnly(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		scheme string
+		want   []string
+	}{
+		{name: "an http registry reads its own host over plain http", scheme: "http", want: []string{"forgejo.test:3000"}},
+		{name: "an https registry lists no plain host", scheme: "https", want: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := imagevalues.Registry{Scheme: tc.scheme, Host: "forgejo.test:3000", Owner: "bot-registry"}
+			built := imageBuildImageReader(reg)
+			reader, ok := built.(imageBuildSizes)
+			if !ok {
+				t.Fatalf("imageBuildImageReader returned %T, want imageBuildSizes", built)
+			}
+			read, ok := reader.read.(pincheck.HTTP)
+			if !ok {
+				t.Fatalf("the reader reads through %T, want pincheck.HTTP", reader.read)
+			}
+			if !slices.Equal(read.PlainHosts, tc.want) {
+				t.Fatalf("PlainHosts = %q, want %q", read.PlainHosts, tc.want)
+			}
+		})
 	}
 }
