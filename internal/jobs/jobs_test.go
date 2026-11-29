@@ -189,6 +189,40 @@ func TestJobsState(t *testing.T) {
 	}
 }
 
+// TestJobsNullPatrolEntry is om minor gt-tqda8p: a null patrol entry decodes
+// to the zero entry, which is how the daemon reads it, so its row reads
+// no_cadence; a string entry is not an object, fails to decode, and its row
+// reads unknown.
+func TestJobsNullPatrolEntry(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		patrols string
+		want    State
+	}{
+		{
+			name:    "a null patrol entry reads no_cadence",
+			patrols: `{"job":null}`,
+			want:    StateNoCadence,
+		},
+		{
+			name:    "a string patrol entry reads unknown",
+			patrols: `{"job":"1h"}`,
+			want:    StateUnknown,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeMayorDaemon(t, root, c.patrols)
+			job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: "job", Kind: config.DaemonStepPatrol}}, "job")
+			if job.State != c.want {
+				t.Errorf("State = %q, want %q", job.State, c.want)
+			}
+		})
+	}
+}
+
 // TestJobsLastRunIsADirectory is om minor gt-tqda8p: a last-run record whose
 // path is a directory is a read error, not a missing record, so every cadenced
 // job row reads unknown; a missing record would leave them never_run.
