@@ -36,9 +36,11 @@ var (
 	jsonMember = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"[ \t\r\n]*:[ \t\r\n]*"((?:[^"\\]|\\.)*)"`)
 	// yamlLine matches a mapping entry in text that is not valid JSON: an
 	// optional list marker and a key, a colon and a space, then the rest of the
-	// line as the value. The key starts with a letter or underscore, so a JSON
-	// member, whose key is quoted, is left to jsonMember.
-	yamlLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*:[ \t]+(.*)$`)
+	// line as the value. The value is optional, so an entry whose value is on the
+	// lines below it (gt-ffr5ej) matches too, with group 2 unset. The key starts
+	// with a letter or underscore, so a JSON member, whose key is quoted, is left
+	// to jsonMember.
+	yamlLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*:(?:[ \t]+(.*))?\r?$`)
 	// tomlLine matches a TOML or INI assignment in text that is not valid JSON: a
 	// quoted key beside = or :, or a bare key beside = with a space before it, and
 	// the rest of the line as the value. A bare key needs the space so a NAME=value
@@ -167,6 +169,47 @@ func blockScalarSecret(key string, body []string) bool {
 		return false
 	}
 	return isSecret(key, strings.Join(body, "\n"))
+}
+
+// listItem returns the text of a block sequence item (- value) and whether line is
+// one. A bare dash is an item with no text.
+func listItem(line string) (string, bool) {
+	if line == "-" {
+		return "", true
+	}
+	if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "-\t") {
+		return strings.TrimSpace(line[1:]), true
+	}
+	return "", false
+}
+
+// emptyEntrySecret reports whether a mapping entry under a credential name, whose
+// value is not on its own line, holds a secret in the body below it (gt-ffr5ej). A
+// list body is judged item by item, each item as a value, and an item that is itself
+// a mapping entry is left to its own line. Any other body is a plain scalar, judged
+// by its first non-comment line, and a first line that is a mapping entry is a nested
+// mapping, left to its own lines. A body of comments, references or nothing is clean.
+func emptyEntrySecret(key string, body []string) bool {
+	first := ""
+	for _, line := range body {
+		if !strings.HasPrefix(line, "#") {
+			first = line
+			break
+		}
+	}
+	if _, ok := listItem(first); ok {
+		for _, line := range body {
+			item, ok := listItem(line)
+			if ok && !yamlLine.MatchString(line) && isSecret(key, yamlValue(item)) {
+				return true
+			}
+		}
+		return false
+	}
+	if first == "" || yamlLine.MatchString(first) {
+		return false
+	}
+	return isSecret(key, yamlValue(first))
 }
 
 // splitNameWords splits a name into lower-case words at an underscore, a hyphen
@@ -556,7 +599,19 @@ func FindCredentials(data []byte) []string {
 	for _, loc := range yamlLine.FindAllSubmatchIndex(data, -1) {
 		key := string(data[loc[2]:loc[3]])
 		name := lastSegment(key)
-		raw := string(data[loc[4]:loc[5]])
+		var raw string
+		if loc[4] >= 0 {
+			raw = string(data[loc[4]:loc[5]])
+		}
+		// An entry with no value on its own line, or only a comment, has its value in
+		// the lines indented below it, as YAML reads it. That body is judged under a
+		// credential name, from the end of the key's line (gt-ffr5ej).
+		if v := strings.TrimSpace(raw); v == "" || v[0] == '#' {
+			if credentialName(name) && emptyEntrySecret(name, blockScalarBody(data, loc[1], loc[2]-loc[0])) {
+				found = append(found, "yaml:"+key)
+			}
+			continue
+		}
 		// A block scalar header (| or >) opens a value made of the lines below it,
 		// indented deeper than the key. The header alone is not a verdict: that
 		// body is judged as the value, so a clean block under a credential name

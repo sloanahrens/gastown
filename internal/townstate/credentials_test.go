@@ -398,6 +398,55 @@ func TestFindCredentialsYAMLBlockScalarBodyEdges(t *testing.T) {
 	}
 }
 
+// A mapping entry under a credential name whose value is on the lines below it
+// (gt-ffr5ej) is judged by that body. The first row is the leak: a plain scalar on
+// the next line under an empty key was never read, so the secret was clean. A plain
+// scalar is judged by its first non-comment line and a list by every item. A body of
+// references, comments or nothing is clean, and a nested mapping is left to its own
+// lines. The rule names the key only. Removing the body read turns the first row nil.
+func TestFindCredentialsYAMLEmptyEntryBody(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"the leak: a plain scalar on the next line under an empty key", "password:\n  hunter2\n", []string{"yaml:password"}},
+		{"a list of secrets on the lines below an empty key", "passwords:\n  - hunter2\n", []string{"yaml:passwords"}},
+		{"a comment after the empty key is still an empty key", "password: # rotate\n  hunter2\n", []string{"yaml:password"}},
+		{"trailing spaces after the empty key are still an empty key", "password:   \n  hunter2\n", []string{"yaml:password"}},
+		{"a comment line before the secret is skipped", "password:\n  # rotate me\n  hunter2\n", []string{"yaml:password"}},
+		{"a list item after a comment line is judged", "passwords:\n  # first\n  - hunter2\n", []string{"yaml:passwords"}},
+		{"every list item is judged", "passwords:\n  - ${A}\n  - hunter2\n", []string{"yaml:passwords"}},
+		{"a quoted scalar on the next line is a finding", "password:\n  \"hunter2\"\n", []string{"yaml:password"}},
+		{"a reference on the next line is clean", "password:\n  ${DOLT_PASSWORD}\n", nil},
+		{"a list of references is clean", "passwords:\n  - ${A}\n  - ${B}\n", nil},
+		{"a comment-only body is clean", "password:\n  # rotate me\n", nil},
+		{"an empty body is clean", "password:\n", nil},
+		{"an empty body before a sibling is clean", "password:\nprefix: gt\n", nil},
+		{"a nested mapping under a credential name is left to its own lines", "credentials:\n  user: alice\n", nil},
+		{"a nested mapping's credential key is a finding on its own line", "credentials:\n  token: abc123\n", []string{"yaml:token"}},
+		{"a list item that is a mapping entry is left to its own line", "passwords:\n  - name: x\n", nil},
+		{"a sibling key at the key's indent is not read as body", "password:\ntoken: abc123\n", []string{"yaml:token"}},
+		{"a secret body ends at the dedent of a nested key", "dolt:\n  password:\n    hunter2\n  token: abc123\n", []string{"yaml:password", "yaml:token"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := FindCredentials([]byte(c.in))
+			if !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("FindCredentials(%q) = %q, want %q", c.in, got, c.want)
+			}
+		})
+	}
+	t.Run("a rule names the key and never the body", func(t *testing.T) {
+		for _, rule := range FindCredentials([]byte("password:\n  hunter2\npasswords:\n  - hunter2\n")) {
+			if strings.Contains(rule, "hunter2") {
+				t.Fatalf("rule %q holds a body line", rule)
+			}
+		}
+	})
+}
+
 // TestFlaggedContentRefusesYAMLCredential walks the new rule through a caller:
 // FlaggedContent is the check the export and the backup archive verifier share,
 // so a YAML config must be omitted there, not only found by FindCredentials. It
@@ -413,6 +462,7 @@ func TestFlaggedContentRefusesYAMLCredential(t *testing.T) {
 		{"an indented nested key", "dolt:\n  password: hunter2\n"},
 		{"a quoted token", "token: \"abc123\"\n"},
 		{"a block scalar secret", "password: |\n  hunter2\n"},
+		{"a secret on the line below an empty key", "password:\n  hunter2\n"},
 	}
 	for _, c := range refused {
 		t.Run(c.name, func(t *testing.T) {
