@@ -93,10 +93,24 @@ func TestGoCacheTrimCollectRefusedFileKeepsTheRule(t *testing.T) {
 	}
 }
 
-// A host without the read raises nothing: not publishing is nothing to say, not a failure.
-func TestGoCacheTrimCollectNoSourceRaisesNothing(t *testing.T) {
+// TestGoCacheTrimCollectOutsideContainerMode: the host outside container mode
+// cannot read the trim state, so the registered collector raises the probe item
+// naming why and keeps the trim item an earlier tick raised.
+func TestGoCacheTrimCollectOutsideContainerMode(t *testing.T) {
 	t.Parallel()
-	if items := gocacheCollect(t, &attentionSources{host: healthyHost()}); len(items) != 0 {
-		t.Fatalf("items = %+v, want none from a host with no reading", items)
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	host := attentionHostProbes(t.TempDir(), func(string) string { return "" }, nil, nil)
+	s := &attentionSources{host: host, now: now}
+	s.prev = attention.State{Items: []attention.Item{{Key: attention.RuleHostGoCacheTrim, Kind: attention.KindHostGoCacheTrim, Summary: "held"}}}
+	st := attention.State{Items: gocacheCollect(t, s)}
+	probe, ok := attention.Find(st, hostProbeFailedPrefix+hostProbeGoCache)
+	if !ok || probe.Kind != attention.KindHostProbe || probe.Severity != attention.SeverityLow {
+		t.Fatalf("probe item = %+v (found %v), want a low host-probe item", probe, ok)
+	}
+	if !strings.Contains(probe.Summary, errGoCacheTrimNotPublished.Error()) {
+		t.Errorf("probe summary = %q, want the sentinel named", probe.Summary)
+	}
+	if kept, ok := attention.Find(st, attention.RuleHostGoCacheTrim); len(st.Items) != 2 || !ok || kept.Summary != "held" {
+		t.Errorf("items = %+v, want the held rule beside the probe item", st.Items)
 	}
 }
