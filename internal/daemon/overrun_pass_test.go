@@ -96,6 +96,22 @@ func TestOverrunPassStartMarker(t *testing.T) {
 	})
 }
 
+// runningSinceFromFile is the file-backed read the health tick performs:
+// healthSources.Ticks reads the whole record once and asks runningSinceOf. The
+// start-marker test below reads through those same two seams, so removing the
+// single-call wrapper another bead deletes (gt-jcdmm7) leaves the test intact.
+// A missing record reads as no pass running, as that wrapper did.
+func runningSinceFromFile(townRoot, patrol string, daemonStarted time.Time) (time.Time, error) {
+	state, err := readPatrolLastRunFile(townRoot)
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return runningSinceOf(state, patrol, daemonStarted)
+}
+
 // TestOverrunPassStartMarkerFile: a pass persists its start to
 // patrol_last_run.json while it runs, and its completion removes the entry. A
 // start older than the daemon's own start reads as not running, so a pass a
@@ -111,11 +127,11 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 		var during time.Time
 		var duringErr error
 		d.runOverrunGuardPass(func() {
-			during, duringErr = ReadPatrolRunningSince(root, "overrun_guard", before)
+			during, duringErr = runningSinceFromFile(root, "overrun_guard", before)
 		})
 
 		if duringErr != nil {
-			t.Fatalf("ReadPatrolRunningSince inside the pass: %v", duringErr)
+			t.Fatalf("runningSinceFromFile inside the pass: %v", duringErr)
 		}
 		if during.IsZero() {
 			t.Fatal("the pass start inside a started pass = zero, want the start in the file")
@@ -127,9 +143,9 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 		if runs["overrun_guard"].IsZero() {
 			t.Fatal("the pass recorded no completion, so its end never cleared the marker")
 		}
-		got, err := ReadPatrolRunningSince(root, "overrun_guard", before)
+		got, err := runningSinceFromFile(root, "overrun_guard", before)
 		if err != nil {
-			t.Fatalf("ReadPatrolRunningSince after the pass: %v", err)
+			t.Fatalf("runningSinceFromFile after the pass: %v", err)
 		}
 		if !got.IsZero() {
 			t.Errorf("running_since after the pass = %v, want the entry removed", got)
@@ -151,17 +167,17 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 			t.Fatalf("savePatrolRunningSince: %v", err)
 		}
 
-		got, err := ReadPatrolRunningSince(root, "overrun_guard", old.Add(time.Hour))
+		got, err := runningSinceFromFile(root, "overrun_guard", old.Add(time.Hour))
 		if err != nil {
-			t.Fatalf("ReadPatrolRunningSince with a later daemon start: %v", err)
+			t.Fatalf("runningSinceFromFile with a later daemon start: %v", err)
 		}
 		if !got.IsZero() {
 			t.Errorf("running_since %v from before the daemon started = %v, want not running", old, got)
 		}
 
-		got, err = ReadPatrolRunningSince(root, "overrun_guard", old.Add(-time.Hour))
+		got, err = runningSinceFromFile(root, "overrun_guard", old.Add(-time.Hour))
 		if err != nil {
-			t.Fatalf("ReadPatrolRunningSince with an earlier daemon start: %v", err)
+			t.Fatalf("runningSinceFromFile with an earlier daemon start: %v", err)
 		}
 		if !got.Equal(old) {
 			t.Errorf("running_since from after the daemon started = %v, want %v", got, old)
@@ -174,8 +190,8 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 		if err := savePatrolRunningSince(root, "overrun_guard", time.Now()); err != nil {
 			t.Fatalf("savePatrolRunningSince: %v", err)
 		}
-		if _, err := ReadPatrolRunningSince(root, "overrun_guard", time.Time{}); err == nil {
-			t.Error("ReadPatrolRunningSince with no daemon start = nil error, want an error")
+		if _, err := runningSinceFromFile(root, "overrun_guard", time.Time{}); err == nil {
+			t.Error("runningSinceFromFile with no daemon start = nil error, want an error")
 		}
 	})
 
@@ -189,9 +205,9 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 		if err := os.WriteFile(path, []byte("{not json"), 0644); err != nil {
 			t.Fatalf("write corrupt file: %v", err)
 		}
-		_, err := ReadPatrolRunningSince(root, "overrun_guard", time.Now())
+		_, err := runningSinceFromFile(root, "overrun_guard", time.Now())
 		if !errors.Is(err, ErrPatrolLastRunCorrupt) {
-			t.Errorf("ReadPatrolRunningSince on a corrupt file: err = %v, want ErrPatrolLastRunCorrupt", err)
+			t.Errorf("runningSinceFromFile on a corrupt file: err = %v, want ErrPatrolLastRunCorrupt", err)
 		}
 	})
 
@@ -203,12 +219,24 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 		if err := os.MkdirAll(patrolLastRunPath(root), 0755); err != nil {
 			t.Fatalf("mkdir: %v", err)
 		}
-		_, err := ReadPatrolRunningSince(root, "overrun_guard", time.Now())
+		_, err := runningSinceFromFile(root, "overrun_guard", time.Now())
 		if err == nil {
-			t.Error("ReadPatrolRunningSince on an unreadable file = nil error, want an error")
+			t.Error("runningSinceFromFile on an unreadable file = nil error, want an error")
 		}
 		if errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("ReadPatrolRunningSince on an unreadable file: err = %v, want a read error, not a missing file", err)
+			t.Errorf("runningSinceFromFile on an unreadable file: err = %v, want a read error, not a missing file", err)
+		}
+	})
+
+	t.Run("a town with no record reads as not running", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		got, err := runningSinceFromFile(root, "overrun_guard", time.Now())
+		if err != nil {
+			t.Fatalf("runningSinceFromFile with no record: %v", err)
+		}
+		if !got.IsZero() {
+			t.Errorf("running_since with no record = %v, want not running", got)
 		}
 	})
 }
