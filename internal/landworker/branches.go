@@ -358,7 +358,9 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 			}
 		}
 	}
-	return w.sweepQueue[:min(sweepBatchSize, len(w.sweepQueue))]
+	// A copy, so a caller editing its answer cannot overwrite or reorder the
+	// queue it is taking from.
+	return slices.Clone(w.sweepQueue[:min(sweepBatchSize, len(w.sweepQueue))])
 }
 
 // sweepLeftoverBranches deletes a bead's polecat branch on origin and in the

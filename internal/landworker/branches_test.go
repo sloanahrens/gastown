@@ -1319,7 +1319,9 @@ func TestSweepPartialBatchKeepsANilEntry(t *testing.T) {
 	}
 }
 
-// queueRefs seeds n polecat refs gt-q00 onwards plus one that names no bead.
+// queueRefs seeds n polecat refs gt-q00 onwards plus a polecat ref that names
+// no bead, and returns the sweepable ones as the listing answers them: name
+// and the hash origin points at.
 func (h *harness) queueRefs(n int) []RemoteRef {
 	if h.remote.remoteRefs == nil {
 		h.remote.remoteRefs = map[string]string{}
@@ -1327,26 +1329,50 @@ func (h *harness) queueRefs(n int) []RemoteRef {
 	h.remote.remoteRefs["refs/heads/polecat/opal/a"] = headFor("a")
 	refs := make([]RemoteRef, 0, n)
 	for i := 0; i < n; i++ {
-		ref := RemoteRef{Name: fmt.Sprintf("refs/heads/polecat/opal/gt-q%02d+x1", i)}
-		h.remote.remoteRefs[ref.Name] = headFor(ref.Name)
-		refs = append(refs, ref)
+		name := fmt.Sprintf("refs/heads/polecat/opal/gt-q%02d+x1", i)
+		h.remote.remoteRefs[name] = headFor(name)
+		refs = append(refs, RemoteRef{Name: name, Hash: headFor(name)})
 	}
 	return refs
 }
 
+// unfilteredRemote hands a listing a ref the polecat prefix would not have
+// returned, so a test can prove the queue drops a name that is no polecat
+// branch rather than trusting the listing's filter (gt-jb5nz7).
+type unfilteredRemote struct {
+	*fakeRemote
+	extra []RemoteRef
+}
+
+func (r *unfilteredRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
+	refs, err := r.fakeRemote.ListRemoteRefs(prefix)
+	if err != nil {
+		return nil, err
+	}
+	return append(refs, r.extra...), nil
+}
+
 // TestSweepQueueAnswersFiveAtATime: one listing answers the first five
 // sweepable refs in listing order, the next call the next five with no
-// listing, and the ref that is no polecat branch is never queued (gt-jb5nz7).
+// listing, and a name that is no polecat branch is never queued (gt-jb5nz7).
 func TestSweepQueueAnswersFiveAtATime(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	listing := h.queueRefs(12)
+	h.w.Remote = &unfilteredRemote{fakeRemote: h.remote, extra: []RemoteRef{{Name: "refs/heads/main", Hash: headFor("main")}}}
 	for _, want := range [][2]int{{0, 5}, {5, 10}} {
 		got := h.w.sweepQueueDue()
 		if !slices.Equal(got, listing[want[0]:want[1]]) || h.remote.listCalls != 1 {
 			t.Fatalf("answer %v with %d listings; want %v from one", got, h.remote.listCalls, listing[want[0]:want[1]])
 		}
+		got[0].Name = "refs/heads/polecat/opal/tampered"
+		if h.w.sweepQueue[0] != listing[want[0]] {
+			t.Fatalf("the queue head %v changed with the answer; want %v", h.w.sweepQueue[0], listing[want[0]])
+		}
 		h.w.sweepQueue = h.w.sweepQueue[len(got):]
+	}
+	if !slices.Equal(h.w.sweepQueue, listing[10:]) {
+		t.Fatalf("queue %v; want the remaining polecat refs %v and no refs/heads/main", h.w.sweepQueue, listing[10:])
 	}
 }
 
