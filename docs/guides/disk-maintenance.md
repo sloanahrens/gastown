@@ -376,6 +376,15 @@ same `dry_run` default as the targets above.
   directory is checked again before it is removed. A listing or size failure
   removes nothing; a remove failure stops the run and logs the directory's name.
 
+## The registry prune CronJob
+
+`gt-registry-prune` (`deploy/k8s/registry-prune.yaml`) is the only object that
+mounts the delete token, Secret `gt-registry-delete`. It ships suspended: the
+overseer creates the Secret and fills the digest, the operator's dry run without
+`--apply` comes next, then `suspend: false`. The way back is `suspend: true`.
+A failed run parks until a hand run; Forgejo's package cleanup frees the bytes
+(gt-4kzxht).
+
 ## Rollback
 
 A wrong delete costs a rebuild, not data: any per-commit image is rebuilt from
