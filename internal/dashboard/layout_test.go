@@ -21,14 +21,15 @@ func TestPaneColumns(t *testing.T) {
 	for _, tc := range []struct {
 		pane, col, before, after string
 	}{
-		{"attentionnote", "left", "", "costnote"},
-		{"activitynote", "left", "eventsnote", "costnote"},
-		{"costnote", "left", "attentionnote", "rigsnote"},
-		{"rigsnote", "left", "costnote", "systemupdatesnote"},
+		{"attentionnote", "left", "", "rigsnote"},
+		{"activitynote", "left", "eventsnote", "rigsnote"},
+		{"rigsnote", "left", "activitynote", "systemupdatesnote"},
 		{"systemupdatesnote", "left", "rigsnote", "beadsnote"},
 		// The Beads pane sits directly under the System updates pane
 		// (TestBeadsPaneSitsDirectlyUnderSystemUpdates reads the exact order).
-		{"beadsnote", "left", "systemupdatesnote", ""},
+		{"beadsnote", "left", "systemupdatesnote", "costnote"},
+		// The Cost pane is the left column's last, under Beads (gt-z8ko31).
+		{"costnote", "left", "beadsnote", ""},
 		// The Polecats note is not a column pane: it sits in the Landings block
 		// (TestPolecatsIsInLandingsBetweenItsFiguresAndRows).
 		{"machnote", "right", "", "cloudnote"},
