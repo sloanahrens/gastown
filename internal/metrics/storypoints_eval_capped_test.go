@@ -114,3 +114,53 @@ func TestStoryPointsEvalCappedShortPart(t *testing.T) {
 		t.Errorf("out = %q, want no capped table for a short test part", text)
 	}
 }
+
+// TestStoryPointsEvalCappedTableKeepsTheFit: the constant predictor is fitted on
+// the uncapped training part, so a training median above the cap keeps the same
+// fitted value in the capped table. The training part is 70 rows at 100 minutes
+// (median 100, above the 90-minute cap); the test part is the newest 30 rows at
+// 120 minutes. The base constant misses by |100-120| = 20 minutes. The capped
+// table scores the test actuals capped at 90, so the same fit misses by
+// |100-90| = 10 minutes. A fit taken from the capped training part would be 90,
+// and the capped constant would miss by 0.
+func TestStoryPointsEvalCappedTableKeepsTheFit(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	rows := make([]EvalRow, 0, 100)
+	for i := 0; i < 100; i++ {
+		minutes := 100.0
+		if i >= 70 {
+			minutes = 120
+		}
+		rows = append(rows, EvalRow{
+			Bead:           fmt.Sprintf("gt-%02d", i),
+			LandedAt:       day.AddDate(0, 0, i),
+			ActualMinutes:  minutes,
+			BlendedMinutes: minutes,
+		})
+	}
+	report := newEvalReport(rows, EvalCounts{}, time.Time{})
+	base := constantStatsOf(t, report.Base)
+	capped := constantStatsOf(t, report.Capped)
+	if base.N != 30 || capped.N != 30 {
+		t.Fatalf("constant scored N = %d base, %d capped, want 30 each", base.N, capped.N)
+	}
+	if base.MAE != 20 {
+		t.Errorf("base constant MAE = %v, want 20 (fit 100 against actuals 120)", base.MAE)
+	}
+	if capped.MAE != 10 {
+		t.Errorf("capped constant MAE = %v, want 10 (fit 100 against capped actuals 90)", capped.MAE)
+	}
+}
+
+// constantStatsOf returns the constant predictor's row from a table.
+func constantStatsOf(t *testing.T, stats []PredictorStats) PredictorStats {
+	t.Helper()
+	for _, s := range stats {
+		if s.Name == predictorConstant {
+			return s
+		}
+	}
+	t.Fatalf("stats = %v, want a %s row", stats, predictorConstant)
+	return PredictorStats{}
+}
