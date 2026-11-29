@@ -127,9 +127,9 @@ func TestPageRedrawsAPaneWhenOnlyItsReadStatusChanged(t *testing.T) {
 	t.Run("the Polecats pane", func(t *testing.T) {
 		t.Parallel()
 
-		dom := newPageDOM(t)
+		dom := newPageDOMOpening(t, "polecats")
 		if dom.fold(t, "polecats").Collapsed {
-			t.Fatal("the polecats section starts open")
+			t.Fatal("the polecats section is open here, so its body is what a push draws")
 		}
 		// Every stamp is the test's, and the seat carries no age of its own, so
 		// the readings below differ in one field: the status of the seats read.
@@ -174,7 +174,7 @@ func TestPageRedrawsAFailedPaneWhenItsReasonChanged(t *testing.T) {
 	t.Run("the Polecats pane", func(t *testing.T) {
 		t.Parallel()
 
-		dom := newPageDOM(t)
+		dom := newPageDOMOpening(t, "polecats")
 		reading := func(why string) map[string]any {
 			s := workState([]any{}, workQueueReading(3, 0, 0, 0))
 			s["summary_at"] = stamp

@@ -20,11 +20,11 @@ import (
 // saved choice. The list is a constant in the page's script and the operator's
 // to edit; this test pins what the bead asked for, and the rest of this file
 // reads the page's own list rather than assuming it.
-var foldDefaultOpen = []string{"polecats", "landings"}
+var foldDefaultOpen = []string{"news", "landings"}
 
 // newPageDOMOpening is a page whose reader has opened the named sections by
 // hand: a saved choice is the page's own way to start a section open, now that
-// only Landings opens by default (gt-bqxpz).
+// only News and Landings open by default (gt-bqxpz, gt-jh34cr).
 func newPageDOMOpening(t *testing.T, keys ...string) *pageDOM {
 	t.Helper()
 
@@ -317,23 +317,25 @@ func TestFoldChoiceFromBeforeTheKeysStillApplies(t *testing.T) {
 // The Work section the split removed saved its fold under the key "work" and
 // under its old heading text. Neither applies to Polecats or Beads, so a reader
 // who had folded the old panel still gets the two new panels' own defaults:
-// Polecats open, Beads closed (gt-sfpm6, gt-lpo20).
+// both start closed (gt-sfpm6, gt-lpo20, gt-jh34cr).
 func TestFoldOldSavedWorkFoldDoesNotHideThePolecatsAndBeadsPanels(t *testing.T) {
 	t.Parallel()
 
-	// A reader who folded the old Work panel: Polecats still starts open.
+	// A reader who folded the old Work panel: Polecats starts closed by its own
+	// default; the old entry neither opens nor closes it.
 	folded := newPageDOMStoring(t, map[string]string{
 		"gt-fold":      `{"work":true}`,
 		"gt-collapsed": `{"Work":true,"Work queue":true}`,
 	})
-	wantFold(t, folded.fold(t, "polecats"), "polecats", false)
+	wantFold(t, folded.fold(t, "polecats"), "polecats", true)
 
-	// A reader who had the old Work panel open: Beads still starts closed by
-	// its own default, so the removed panel's open choice does not reach it.
+	// A reader who had the old Work panel open: neither new panel takes that
+	// choice; each starts closed by its own default.
 	opened := newPageDOMStoring(t, map[string]string{
 		"gt-fold":      `{"work":false}`,
 		"gt-collapsed": `{"Work":false,"Work queue":false}`,
 	})
+	wantFold(t, opened.fold(t, "polecats"), "polecats", true)
 	wantFold(t, opened.fold(t, "beads"), "beads", true)
 
 	// Beads' own key still wins over the old names.
@@ -403,9 +405,9 @@ func TestFoldSummaryComesFromTheReading(t *testing.T) {
 
 	// The reader folds the sections first: the summary is what a closed section
 	// says when a reading arrives behind it, not something a toggle recomputes.
-	// Polecats starts open and Beads closed, so only Polecats needs a click.
+	// Polecats and Beads start closed, so only Attention, opened here, needs a
+	// click.
 	dom := newPageDOMOpening(t, "attention")
-	dom.press(t, "polecats", "click")
 	dom.press(t, "attention", "click")
 	// Cost starts closed on every load (gt-7swd8): no click needed.
 
@@ -473,7 +475,7 @@ func TestFoldClosedSectionKeepsUpWithTheReading(t *testing.T) {
 	}
 	dom := newPageDOM(t)
 	requests := pageNumber(t, dom, "__fetches.length")
-	dom.press(t, "polecats", "click") // closed by the reader
+	// Polecats starts closed, so the reading below is drawn behind it.
 	callWork(t, dom, read("angharad"))
 	first := dom.element(t, "polecats")
 	if first.Kids == 0 {
@@ -485,9 +487,9 @@ func TestFoldClosedSectionKeepsUpWithTheReading(t *testing.T) {
 		t.Fatalf("a closed section's body stopped following the reading: %q", second.Text)
 	}
 
-	dom.press(t, "polecats", "click") // opened again
+	dom.press(t, "polecats", "click") // opened
 	if dom.fold(t, "polecats").Collapsed {
-		t.Error("the polecats section did not open again")
+		t.Error("the polecats section did not open")
 	}
 	if got := dom.fold(t, "polecats").Summary; got != "" {
 		t.Errorf("the opened polecats section still shows the summary %q", got)
@@ -518,8 +520,10 @@ func TestFoldSetupRunTwiceFoldsOnce(t *testing.T) {
 		t.Fatalf("the polecats header holds %s carets after setup ran twice, want 1", carets)
 	}
 
+	// Polecats starts closed, so one press opens it; a second handler would
+	// close it again on the same click (gt-jh34cr).
 	dom.press(t, "polecats", "click")
-	wantFold(t, dom.fold(t, "polecats"), "polecats", true)
+	wantFold(t, dom.fold(t, "polecats"), "polecats", false)
 }
 
 // With every owner chip switched off the Attention panel says so, and so does
@@ -540,18 +544,19 @@ func TestFoldAttentionSummaryWhenEveryOwnerChipIsOff(t *testing.T) {
 	}
 }
 
-// Polecats starts open and Beads starts closed for a reader with no saved
-// choice: the grid's two new panels take different defaults, and a choice the
-// reader saved still wins over either (gt-lpo20).
-func TestPolecatsOpenBeadsClosedByDefault(t *testing.T) {
+// Polecats and Beads both start closed for a reader with no saved choice, and a
+// choice the reader saved still wins over either (gt-lpo20, gt-jh34cr).
+func TestPolecatsAndBeadsStartClosedByDefault(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
-	wantFold(t, dom.fold(t, "polecats"), "polecats", false)
+	wantFold(t, dom.fold(t, "polecats"), "polecats", true)
 	wantFold(t, dom.fold(t, "beads"), "beads", true)
 
 	beadsOpen := newPageDOMStoring(t, map[string]string{"gt-fold": `{"beads":false}`})
 	wantFold(t, beadsOpen.fold(t, "beads"), "beads", false)
+	polecatsOpen := newPageDOMStoring(t, map[string]string{"gt-fold": `{"polecats":false}`})
+	wantFold(t, polecatsOpen.fold(t, "polecats"), "polecats", false)
 	polecatsClosed := newPageDOMStoring(t, map[string]string{"gt-fold": `{"polecats":true}`})
 	wantFold(t, polecatsClosed.fold(t, "polecats"), "polecats", true)
 }
@@ -583,9 +588,12 @@ func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 	}
 
 	dom := newPageDOM(t)
+	// Polecats starts closed, so the reader opens it to read the table with its
+	// summary beside its note (gt-jh34cr).
+	dom.press(t, "polecats", "click")
 	renderWorkReading(t, dom, workState(pcs, q))
 
-	// Polecats starts open: its summary and its note share the header.
+	// The opened Polecats header shows its summary and its note together.
 	if got, want := dom.fold(t, "polecats").Summary, "1 working · 5 need a look · 17 idle"; got != want {
 		t.Errorf("the open polecats header reads %q, want %q", got, want)
 	}

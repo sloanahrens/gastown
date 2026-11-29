@@ -133,7 +133,9 @@ func TestTheLandingsTableHeadsTheSeatTablesColumns(t *testing.T) {
 	st["polecats"] = []any{
 		seat("gastown", "dag", "working", "gt-held", "a held bead", "deepseek-flash", time.Minute),
 	}
-	dom := newPageDOM(t)
+	// Polecats starts closed and a push leaves a closed body undrawn, so open it
+	// to read the table it heads.
+	dom := newPageDOMOpening(t, "polecats")
 	renderWorkReading(t, dom, st)
 
 	read := func(table string) []string {
