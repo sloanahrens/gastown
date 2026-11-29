@@ -155,11 +155,6 @@ func TestImagePinsTick(t *testing.T) {
 				if labels := store.created[0].Labels; !slices.Contains(labels, imagePinsRefreshLabel) {
 					t.Errorf("filed labels = %v, want %s among them", labels, imagePinsRefreshLabel)
 				}
-				// The filed bead says when its tips were read: the tick hands the
-				// filer the same clock read it gave the planner.
-				if want := "These tips were read at " + now.UTC().Format(time.RFC3339); !strings.Contains(store.created[0].Description, want) {
-					t.Errorf("filed description does not name the patrol's clock %q:\n%s", want, store.created[0].Description)
-				}
 			}
 			if got := tickItemNames(items); !slices.Equal(got, tt.wantItems) {
 				t.Errorf("items = %v, want %v", got, tt.wantItems)
@@ -169,6 +164,31 @@ func TestImagePinsTick(t *testing.T) {
 					counts.pins, counts.tips, counts.open, counts.plan, counts.file, wantFiles)
 			}
 		})
+	}
+}
+
+// TestImagePinsPatrolNamesWhenTheTipsWereRead: the refresh bead the tick files
+// says when its tips were read, at the tick's one clock read, the instant it
+// also hands the planner, so a seat can tell a tip from the one it would find an
+// hour later (gt-fcsoy8). The name carries the patrol prefix because the
+// assertion sat in TestImagePinsTick's table, and the filing change's gate
+// pattern, -run
+// 'TestImagePinsRefreshBead|TestImagePinsFileRefreshBead|TestImagePinsPatrol',
+// selects a table by its own name, so it never ran there (gt-5autio).
+func TestImagePinsPatrolNamesWhenTheTipsWereRead(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	store := &refreshStore{}
+	pins := []ImagePinState{refreshPin("bd", pinBD, tipBD, imagePinsFileBehind)}
+	if _, _, err := runImagePinsTick(context.Background(), tickSeams(&tickCounts{}, now, pins, nil, store)); err != nil {
+		t.Fatalf("runImagePinsTick: %v", err)
+	}
+	if len(store.created) != 1 {
+		t.Fatalf("beads filed = %d, want the one a pin %d behind asks for", len(store.created), imagePinsFileBehind)
+	}
+	want := "These tips were read at " + now.UTC().Format(time.RFC3339)
+	if desc := store.created[0].Description; !strings.Contains(desc, want) {
+		t.Errorf("filed description does not name the patrol's clock %q:\n%s", want, desc)
 	}
 }
 
