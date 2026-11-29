@@ -106,11 +106,10 @@ type PruneRegistryReader struct {
 	Doer PruneDoer
 	// Credentials returns the viewer's login and token. Neither reaches an error.
 	Credentials func() (user, token string, err error)
-	// Digest reads the digest the registry holds for image at tag, through the
-	// viewer's credential. The packages listing carries no digest, so each tag's
-	// digest comes from here. found is false when the registry holds no such
-	// tag. A nil Digest is an error. Up to pruneDigestWorkers reads run at once, so
-	// Digest must be safe for concurrent calls.
+	// Digest reads the registry's digest for image at tag, through the viewer's
+	// credential (the packages listing carries none); found is false when the
+	// registry holds no such tag and a nil Digest is an error. It runs up to
+	// pruneDigestWorkers times at once, so it must be safe for concurrent calls.
 	Digest func(ctx context.Context, user, token, image, tag string) (digest string, found bool, err error)
 }
 

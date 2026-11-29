@@ -1236,3 +1236,34 @@ func TestPruneReadTagsReadInParallel(t *testing.T) {
 		}
 	})
 }
+
+// TestPruneReadTagsErrorOrder holds that imageTags reports the first failing
+// tag in listing order, not the first read to finish: the later tag fails first.
+func TestPruneReadTagsErrorOrder(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		body, want, _ := pruneTagListing(pruneDigestWorkers)
+		earlier, later := make(chan struct{}), make(chan struct{})
+		reg := pruneGastownReader(body, len(want), func(_ context.Context, _, _, _, tag string) (string, bool, error) {
+			switch tag {
+			case want[1].Name:
+				pruneBlockUntil(t, earlier)
+				return "", false, errors.New("earlier refused")
+			case want[3].Name:
+				pruneBlockUntil(t, later)
+				return "", false, errors.New("later refused")
+			}
+			return pruneDigest("a"), true, nil
+		})
+		done := make(chan error, 1)
+		go func() { _, err := reg.Images(context.Background()); done <- err }()
+		synctest.Wait()
+		close(later) // the later tag fails first
+		synctest.Wait()
+		close(earlier)
+		wantErr := `reading the gastown-daemon tag "t01"'s digest from the registry: earlier refused`
+		if err := pruneWaitDone(t, done); err == nil || err.Error() != wantErr {
+			t.Fatalf("Images() error = %v, want %q", err, wantErr)
+		}
+	})
+}
