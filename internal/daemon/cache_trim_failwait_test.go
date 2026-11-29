@@ -17,7 +17,7 @@ const (
 	cacheTrimFailWaitCompleteVerb = "wait --for=condition=complete job/" + cacheTrimJob + " -n " + cacheTrimNamespace + " --timeout=1200s"
 	cacheTrimFailWaitFailedVerb   = "wait --for=condition=failed job/" + cacheTrimJob + " -n " + cacheTrimNamespace + " --timeout=1200s"
 	cacheTrimFailWaitTrimLogVerb  = "logs job/" + cacheTrimJob + " -n " + cacheTrimNamespace + " -c trim --tail=1"
-	cacheTrimFailWaitPlanLogVerb  = "logs job/" + cacheTrimJob + " -n " + cacheTrimNamespace + " -c plan --tail=1"
+	cacheTrimFailWaitPlanLogVerb  = "logs job/" + cacheTrimJob + " -n " + cacheTrimNamespace + " -c plan --tail=5"
 )
 
 // heldLeg is a kubectl call the fixture holds, as a wait on a condition the Job
@@ -554,6 +554,51 @@ func TestCacheTrimWaitFailureNamesTheDeadline(t *testing.T) {
 			want := "cache trim " + cacheTrimJob + ": " + tc.want + "; the trim is left for the next run"
 			if logged := f.log.String(); !strings.Contains(logged, want) {
 				t.Errorf("the log = %q; want it to hold %q", logged, want)
+			}
+		})
+	}
+}
+
+// TestCacheTrimNothingRemovableLineOrder pins the plan container log line the
+// failed Job's error names when its two streams fill the log in the order that
+// used to lose the verdict: the refusal printed before the plan line is still
+// the verdict, so an under-cap claim is recorded ok and left unparked, while a
+// plan log with no refusal line names its last line and parks the claim.
+func TestCacheTrimNothingRemovableLineOrder(t *testing.T) {
+	t.Parallel()
+	const (
+		planLine = "plan files=2583027 total_bytes=10736849839 planned_bytes=0"
+		refusal  = "trim-list-write: the claim at /cache is under its 10737418240-byte cap: nothing to trim"
+		tail     = "the claim could not be listed"
+	)
+	for _, tc := range []struct {
+		name, plan, outcome, named string
+		ok                         bool
+	}{
+		{"the refusal printed before the plan line", refusal + "\n" + planLine + "\n", cacheTrimRunOK, "", true},
+		{"no refusal line names the last line", "reading the claim\n" + tail + "\n", cacheTrimRunFailed,
+			"failed: the trim Job " + cacheTrimJob + " failed: " + tail, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", map[string]cliReply{
+				cacheTrimFailWaitFailedVerb:  {},
+				cacheTrimFailWaitTrimLogVerb: {stdout: "\n"},
+				cacheTrimFailWaitPlanLogVerb: {stdout: tc.plan},
+			})
+			held := cacheTrimFailWaitHold(t, f, cacheTrimFailWaitCompleteVerb)
+			if ok := viaJob(t, f, true, map[string]string{}); ok != tc.ok {
+				t.Errorf("the pass = %v, want %v; log: %s", ok, tc.ok, f.log.String())
+			}
+			held.await(t)
+			if parked := f.d.cacheTrimParked(cacheTrimNamespace, cacheTrimClaimName); parked != !tc.ok {
+				t.Errorf("parked = %v, want %v; log: %s", parked, !tc.ok, f.log.String())
+			}
+			if runs := f.jobRuns(t); len(runs) != 1 || runs[0].Outcome != tc.outcome {
+				t.Errorf("the ledger holds %+v, want one run with outcome %q", runs, tc.outcome)
+			}
+			if tc.named != "" && !strings.Contains(f.log.String(), tc.named) {
+				t.Errorf("the log lacks %q; log: %s", tc.named, f.log.String())
 			}
 		})
 	}
