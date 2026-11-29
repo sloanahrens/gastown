@@ -66,6 +66,9 @@ const (
 	// updateImagesPrunePeriod is how long an ok run schedules before the next
 	// apply is due.
 	updateImagesPrunePeriod = 24 * time.Hour
+	// updateImagesPruneTailRuns is how many of the job's newest runs an apply
+	// reads from the ledger, across its live file and the rotated one.
+	updateImagesPruneTailRuns = 10000
 )
 
 // updateImagesSeams are the subcommand's dependencies: the town's registry,
@@ -90,6 +93,19 @@ type updateImagesSeams struct {
 	// PruneCredentials is the registry bot's login and token, which the prune's
 	// delete requests carry; production reads the registry role's token file.
 	PruneCredentials func() (user, token string, err error)
+	// PruneJobLedger opens the town's job ledger an apply reads its runs from
+	// before any request; production is jobledger.NewLedger.
+	PruneJobLedger func(townRoot string) (updateImagesPruneRuns, error)
+	// Now is the clock an apply run is timed by once it records its run; the
+	// apply reads no time yet. Production is time.Now.
+	Now func() time.Time
+}
+
+// updateImagesPruneRuns is the job ledger as the prune uses it; production is
+// *jobledger.Ledger.
+type updateImagesPruneRuns interface {
+	Tail(job string, n int) ([]jobledger.Run, error)
+	Append(run jobledger.Run) error
 }
 
 // productionUpdateImagesSeams wires the real town, registry, viewer credential
@@ -115,6 +131,10 @@ func updateImagesSeamsWithTokenPath(tokenPath func(role string) (string, error))
 		// The delete requests need the bot that may write packages, not the
 		// read-only viewer the plan's reads use.
 		PruneCredentials: pruneCredentialReader(tokenPath),
+		PruneJobLedger: func(townRoot string) (updateImagesPruneRuns, error) {
+			return jobledger.NewLedger(townRoot)
+		},
+		Now: time.Now,
 	}
 }
 
@@ -359,11 +379,13 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 }
 
 // runUpdateImagesPruneApply deletes the plan's candidates, at most maxDeletes of
-// them. A negative maxDeletes is refused before any read. The registry bot's
-// credential is read before the plan, so a run whose credential file is missing
-// makes no request; a plan that fails ends the run before any delete. The
-// deleted lines print as each delete succeeds, and the skipped lines and counts
-// print even when a delete fails, so a run that stops names what it changed.
+// them. A negative maxDeletes is refused before any read. The job ledger is
+// read before the credential, so a ledger that cannot be opened or read refuses
+// the run with no request sent. The registry bot's credential is read before
+// the plan, so a run whose credential file is missing makes no request; a plan
+// that fails ends the run before any delete. The deleted lines print as each
+// delete succeeds, and the skipped lines and counts print even when a delete
+// fails, so a run that stops names what it changed.
 func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxDeletes int) error {
 	ctx := cmd.Context()
 	// A negative --max is refused before any read, so a mistyped flag sends no
@@ -377,6 +399,15 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	townRoot, err := seams.FindTownRoot()
 	if err != nil {
 		return fmt.Errorf("gt update images prune: finding the town root: %w", err)
+	}
+	// The job ledger is read before the credential and any request: a ledger
+	// that cannot be opened or read sends nothing.
+	ledger, err := seams.PruneJobLedger(townRoot)
+	if err != nil {
+		return fmt.Errorf("gt update images prune: opening the job ledger: %w", err)
+	}
+	if _, err := ledger.Tail(updateImagesPruneJob, updateImagesPruneTailRuns); err != nil {
+		return fmt.Errorf("gt update images prune: reading the job ledger: %w", err)
 	}
 	user, token, err := seams.PruneCredentials()
 	if err != nil {
@@ -543,6 +574,10 @@ func validateUpdateImagesPruneSeams(s updateImagesSeams) error {
 		return errors.New("no retention planner is wired")
 	case s.PruneCredentials == nil:
 		return errors.New("no registry bot credential reader is wired")
+	case s.PruneJobLedger == nil:
+		return errors.New("no job ledger is wired")
+	case s.Now == nil:
+		return errors.New("no clock is wired")
 	}
 	return nil
 }

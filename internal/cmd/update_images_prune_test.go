@@ -147,6 +147,18 @@ type pruneTestLedger struct {
 // Read returns the record, or the error the test set.
 func (l pruneTestLedger) Read() (update.ImageRecord, error) { return l.rec, l.err }
 
+// pruneTestRuns is the job ledger an apply reads its tail from: the tail fails
+// with the error the test set, and no run is in it.
+type pruneTestRuns struct {
+	err error
+}
+
+// Tail returns no runs, or the error the test set.
+func (l pruneTestRuns) Tail(string, int) ([]jobledger.Run, error) { return nil, l.err }
+
+// Append takes no run: no apply appends to the fake ledger yet.
+func (l pruneTestRuns) Append(jobledger.Run) error { return nil }
+
 // pruneTestName and pruneTestDigest are the tag name and manifest digest of the
 // n-th tag a fixture makes.
 func pruneTestName(n int) string { return fmt.Sprintf("%012x", n) }
@@ -220,6 +232,8 @@ func pruneTestSeams(reg *pruneTestRegistry) updateImagesSeams {
 		},
 		PlanPrune:        update.PlanPrune,
 		PruneCredentials: func() (string, string, error) { return testUpdateImagesUser, testUpdateImagesToken, nil },
+		PruneJobLedger:   func(string) (updateImagesPruneRuns, error) { return pruneTestRuns{}, nil },
+		Now:              func() time.Time { return time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC) },
 	}
 }
 
@@ -617,6 +631,8 @@ func TestUpdateImagesPruneRefusesAnUnwiredSeam(t *testing.T) {
 		{"green refs reader", func(s *updateImagesSeams) { s.PruneGreen = nil }},
 		{"retention planner", func(s *updateImagesSeams) { s.PlanPrune = nil }},
 		{"registry bot credential", func(s *updateImagesSeams) { s.PruneCredentials = nil }},
+		{"job ledger", func(s *updateImagesSeams) { s.PruneJobLedger = nil }},
+		{"clock", func(s *updateImagesSeams) { s.Now = nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -776,6 +792,68 @@ func TestUpdateImagesPruneApplyRefusesBeforeAnyDelete(t *testing.T) {
 				t.Fatalf("refusal made %d registry requests before it refused: %v", len(reg.methods), reg.methods)
 			}
 		})
+	}
+}
+
+// TestUpdateImagesPruneApplyRefusesAnUnreadableLedger: an apply whose job ledger
+// cannot be opened or read refuses before the credential and before any
+// registry request, and the refusal names the ledger. The credential reader
+// fails, so a credential read ahead of the ledger would name the credential.
+func TestUpdateImagesPruneApplyRefusesAnUnreadableLedger(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		setup func(s *updateImagesSeams)
+	}{
+		{"ledger cannot be opened", func(s *updateImagesSeams) {
+			s.PruneJobLedger = func(string) (updateImagesPruneRuns, error) {
+				return nil, errors.New("ledger unopenable")
+			}
+		}},
+		{"ledger cannot be read", func(s *updateImagesSeams) {
+			s.PruneJobLedger = func(string) (updateImagesPruneRuns, error) {
+				return pruneTestRuns{err: errors.New("ledger unreadable")}, nil
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneTestApplyPopulated(25)
+			seams := pruneTestSeams(reg)
+			seams.PruneCredentials = func() (string, string, error) {
+				return "", "", errors.New("credential read first")
+			}
+			tc.setup(&seams)
+			out, err := runUpdateImagesPruneCmd(t, seams, "--apply")
+			if err == nil || !strings.Contains(err.Error(), "job ledger") {
+				t.Fatalf("prune --apply refusal does not name the job ledger: %v", err)
+			}
+			if out != "" {
+				t.Fatalf("prune --apply printed output over a refusal:\n%s", out)
+			}
+			if len(reg.methods) != 0 {
+				t.Fatalf("prune --apply made %d registry requests before the ledger refused: %v", len(reg.methods), reg.methods)
+			}
+		})
+	}
+}
+
+// TestUpdateImagesPrunePlanReadsNoLedger: a plan without --apply reads no job
+// ledger, so a ledger that cannot be read does not stop the plan.
+func TestUpdateImagesPrunePlanReadsNoLedger(t *testing.T) {
+	t.Parallel()
+	reg := pruneTestPopulated()
+	seams := pruneTestSeams(reg)
+	seams.PruneJobLedger = func(string) (updateImagesPruneRuns, error) {
+		return pruneTestRuns{err: errors.New("ledger unreadable")}, nil
+	}
+	out, err := runUpdateImagesPruneCmd(t, seams)
+	if err != nil {
+		t.Fatalf("plan refused over a ledger it never reads: %v", err)
+	}
+	if out == "" {
+		t.Fatal("plan printed no lines")
 	}
 }
 
