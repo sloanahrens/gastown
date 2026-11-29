@@ -531,10 +531,10 @@ func (h *Hub) answerState(ctx context.Context) State {
 	for !h.healthReadSince(start) {
 		select {
 		case <-ctx.Done():
-			return h.State()
+			return unreadHealth(h.State())
 		case <-timeout:
 			h.logBoundWait()
-			return h.State()
+			return unreadHealth(h.State())
 		case _, ok := <-frames:
 			if ok {
 				continue
@@ -549,7 +549,19 @@ func (h *Hub) answerState(ctx context.Context) State {
 			frames = sub.C
 		}
 	}
-	return h.State()
+	return unreadHealth(h.State())
+}
+
+// unreadHealth names the health of a state whose health reader has never run:
+// /api/state answers "unknown" and "health not read yet" rather than a blank
+// verdict and line. A read that ran and failed carries its own verdict, which
+// this leaves alone.
+func unreadHealth(st State) State {
+	if st.Health.ReadAt.IsZero() && st.Health.Verdict == "" {
+		st.Health.Verdict = "unknown"
+		st.Health.Line = "health not read yet"
+	}
+	return st
 }
 
 // logBoundWait writes the one line a /api/state wait that ended by apiStateBound
