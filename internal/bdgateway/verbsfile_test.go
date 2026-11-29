@@ -220,6 +220,105 @@ func TestStaleGapFailures(t *testing.T) {
 	}
 }
 
+// bdPrimeFlagsSnapshot is the bd command tree the prime row was read from:
+// internal/cmdtree/bd-command-tree.json, bd 1.2.2 at beads
+// b9f68260ed2a494972fe8aa922b6408a91905f0c. primeAllowFlags is recorded from
+// the same tree.
+const bdPrimeFlagsSnapshot = "b9f68260ed2a494972fe8aa922b6408a91905f0c"
+
+// primeAllowFlags are the prime flags the row leaves allowed. --export and
+// --stealth write or change local state, so they are the row's flags_refused.
+var primeAllowFlags = []string{
+	"full", "hook-json", "max-memories", "max-memory-chars",
+	"mcp", "memories-only", "no-memories",
+}
+
+// TestVerbsFilePrimeFlagsMatchCommandTree: the prime row's allowed and refused
+// flags together are the flags the bd tree records for prime at the snapshot
+// the row was read from, so a bd upgrade that adds, renames or drops one fails
+// at the gate instead of reaching the gateway unclassified (gt-pjzv1k).
+func TestVerbsFilePrimeFlagsMatchCommandTree(t *testing.T) {
+	t.Parallel()
+	p := loadDeployPolicy(t)
+	v, ok := p.verbs["prime"]
+	if !ok {
+		t.Fatal(`deploy/bd/verbs.json does not list "prime"`)
+	}
+	_, snap, err := cmdtree.LoadBdTree()
+	if err != nil {
+		t.Fatalf("LoadBdTree: %v", err)
+	}
+	if snap.Commit != bdPrimeFlagsSnapshot {
+		t.Fatalf("the command tree is bd %s, but the prime row was recorded from %s: re-check prime's flags against the new tree and update the row and primeAllowFlags together", snap.Commit, bdPrimeFlagsSnapshot)
+	}
+	var treeFlags []string
+	for _, c := range snap.Commands {
+		if c.Path == "prime" {
+			treeFlags = append(treeFlags, c.Flags...)
+		}
+	}
+	if len(treeFlags) == 0 {
+		t.Fatalf("bd %s records no flags for prime, so this check would compare nothing", bdPrimeFlagsSnapshot)
+	}
+	want := append(append([]string(nil), primeAllowFlags...), v.FlagsRefused...)
+	sort.Strings(want)
+	sort.Strings(treeFlags)
+	if !slices.Equal(want, treeFlags) {
+		t.Errorf("prime's flags = %v, want bd %s's %v", want, bdPrimeFlagsSnapshot, treeFlags)
+	}
+}
+
+// TestVerbsFilePrime: the file the gateway image ships serves bd prime as a
+// read verb, so the Mac's bd shim and the beads plugin hooks that run
+// `bd prime` stop failing with "verb not allowlisted" (gt-pjzv1k). prime's
+// reading flags stay allowed; --export and --stealth are the two that write or
+// change local state, so they are refused for every token class. memories
+// stays off the list, so allowing prime does not widen the read surface past
+// it.
+func TestVerbsFilePrime(t *testing.T) {
+	t.Parallel()
+	p := loadDeployPolicy(t)
+	cases := []struct {
+		name     string
+		class    TokenClass
+		argv     []string
+		wantErr  error
+		wantVerb string
+	}{
+		{"read token primes", TokenRead, []string{"prime"}, nil, "prime"},
+		{"read token primes in full", TokenRead, []string{"prime", "--full"}, nil, "prime"},
+		{"daemon token primes in full", TokenDaemon, []string{"prime", "--full"}, nil, "prime"},
+		{"operator token primes memories-only", TokenOperator, []string{"prime", "--memories-only"}, nil, "prime"},
+
+		{"read token cannot export prime output", TokenRead, []string{"prime", "--export"}, ErrFlagRefused, ""},
+		{"daemon token cannot export prime output", TokenDaemon, []string{"prime", "--export"}, ErrFlagRefused, ""},
+		{"operator token cannot export prime output", TokenOperator, []string{"prime", "--export"}, ErrFlagRefused, ""},
+		{"read token cannot stealth", TokenRead, []string{"prime", "--stealth"}, ErrFlagRefused, ""},
+		{"daemon token cannot stealth", TokenDaemon, []string{"prime", "--stealth"}, ErrFlagRefused, ""},
+		{"operator token cannot stealth", TokenOperator, []string{"prime", "--stealth"}, ErrFlagRefused, ""},
+
+		{"memories stays refused", TokenOperator, []string{"memories"}, ErrVerbNotAllowed, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v, err := p.Authorize(tc.class, tc.argv)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("Authorize(%q, %q) = %v, want %v", tc.class, tc.argv, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Authorize(%q, %q) = %v, want it allowed", tc.class, tc.argv, err)
+			}
+			if v.Name() != tc.wantVerb || v.Class != ClassRead {
+				t.Errorf("Authorize(%q, %q) matched %q (%s), want %q (read)", tc.class, tc.argv, v.Name(), v.Class, tc.wantVerb)
+			}
+		})
+	}
+}
+
 // TestAuthorizeSample: the file the gateway image ships allows bd sample add
 // for the daemon and operator classes only, bd sample list for every class,
 // and still refuses a verb the file does not name.
