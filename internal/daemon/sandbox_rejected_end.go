@@ -40,3 +40,26 @@ func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 	}
 	return name, true
 }
+
+// rejectedSeatRecord answers whether a rejected seat has a sandbox record the
+// patrol may judge now: that record and true only when no session is live and
+// the record reads. A live session, an unanswerable probe and an unreadable
+// record answer false and log why; no record answers false and logs nothing (gt-a6dc64).
+func (h *patrolScanHost) rejectedSeatRecord(rig, name string) (session.SandboxRecord, bool) {
+	sessionName := h.sessionName(rig, name)
+	live, err := h.sandboxSeatSessionLive(sessionName)
+	switch {
+	case err != nil:
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot ask tmux whether its session is live, so its record is not read: %v", rig, name, err)
+		return session.SandboxRecord{}, false
+	case live:
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: its session is still live, so its record is not read", rig, name)
+		return session.SandboxRecord{}, false
+	}
+	rec, ok, err := h.d.readSandboxRecordFor(h.town(), sessionName)
+	if err != nil {
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: its sandbox record cannot be read: %v", rig, name, err)
+		return session.SandboxRecord{}, false
+	}
+	return rec, ok
+}

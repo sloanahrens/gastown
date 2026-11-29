@@ -1,6 +1,9 @@
 package daemon
 
 import (
+	"errors"
+	"log"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/land"
@@ -101,6 +104,59 @@ func TestRejectedSandboxSeatNamesThePolecat(t *testing.T) {
 			if got != tt.want || ok != tt.wantOK {
 				t.Errorf("rejectedSandboxSeat(%q, branch %q worker %q) = %q, %v, want %q, %v",
 					endRig, tt.branch, tt.worker, got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+// A rejected seat with no live session answers its readable record; a seat with no record answers false, and neither logs (gt-a6dc64).
+func TestRejectedSeatRecordAnswersTheSeatsRecord(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	if got, ok := f.host.rejectedSeatRecord(endRig, endPolecat); got != (session.SandboxRecord{}) || ok {
+		t.Errorf("rejectedSeatRecord = %+v, %v; want no record and false", got, ok)
+	}
+	rec := session.SandboxRecord{Session: "gt-agate", Rig: endRig, Polecat: endPolecat, Gateway: "gw1"}
+	f.host.d.readSandboxRecord = func(string, string) (session.SandboxRecord, bool, error) { return rec, true, nil }
+	if got, ok := f.host.rejectedSeatRecord(endRig, endPolecat); got != rec || !ok {
+		t.Errorf("rejectedSeatRecord = %+v, %v; want the seat's record", got, ok)
+	}
+	if logs.Len() != 0 {
+		t.Errorf("logged %q, want nothing", logs.String())
+	}
+}
+
+// A rejected seat whose session is live, unaskable, or whose record cannot be
+// read answers false and logs one line naming the seat and that row's reason.
+func TestRejectedSeatRecordKeepsTheSeatForThePatrol(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		live  bool
+		probe error
+		want  string
+	}{
+		{"a live session", true, nil, "its session is still live"},
+		{"a session probe error", false, errors.New("timed out"), "cannot ask tmux whether its session is live"},
+		{"a record that cannot be read", false, nil, "its sandbox record cannot be read"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newSeatEndFake(t)
+			if tt.live {
+				f.host.d.tmux.(*fakeTmux).addSession(f.host.sessionName(endRig, endPolecat), "claude", testEpoch)
+			}
+			f.host.d.tmux.(*fakeTmux).hasErr = tt.probe
+			f.host.d.readSandboxRecord = func(string, string) (session.SandboxRecord, bool, error) {
+				return session.SandboxRecord{}, false, errors.New("bad json")
+			}
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
+			_, answered := f.host.rejectedSeatRecord(endRig, endPolecat)
+			if answered || !strings.Contains(logs.String(), endRig+"/"+endPolecat) || !strings.Contains(logs.String(), tt.want) || strings.Count(logs.String(), "\n") != 1 {
+				t.Errorf("rejectedSeatRecord answered %v; log = %q, want false and one line naming %s/%s with %q", answered, logs.String(), endRig, endPolecat, tt.want)
 			}
 		})
 	}
