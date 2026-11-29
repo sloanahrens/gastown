@@ -114,6 +114,29 @@ func TestPolecatSelfReviewIsThePreSubmitChecklist(t *testing.T) {
 	}
 }
 
+// TestPolecatSelfReviewItem9CarriesTheScopeAndTierChecks pins gt-kz8cei: item
+// 9 of the self-review step holds the two checks the directive's "Before gt
+// done" list has and the step lacked, so that list can become a pointer
+// without losing them. It fails on a formula whose item 9 lacks either check.
+func TestPolecatSelfReviewItem9CarriesTheScopeAndTierChecks(t *testing.T) {
+	t.Parallel()
+	step := decodePolecatWork(t).step(t, "self-review")
+
+	item9 := collapse(numberedItem(t, step, 9))
+	for _, want := range []string{
+		// A go.mod change states its reason in the commit body.
+		"go.mod changes carry a Rationale line",
+		// The search is repo-wide, so it reaches integration-tagged files in
+		// packages the diff does not touch.
+		"grep -rl 'go:build integration' --include='*.go' .",
+		"every package, not only the one you changed",
+	} {
+		if !strings.Contains(item9, want) {
+			t.Errorf("item 9 lacks %q:\n%s", want, item9)
+		}
+	}
+}
+
 // TestSelfReviewContradictionItem pins gt-emsjtj: when an acceptance box and a
 // Constraint cannot both hold, the seat stops and escalates naming both, rather
 // than inventing an exemption, allowlist row or special case that lets each
