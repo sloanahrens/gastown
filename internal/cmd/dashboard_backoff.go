@@ -9,8 +9,9 @@ import (
 )
 
 // dashBackoff reads every rig's landing backoff snapshot and turns each bead
-// the landing worker is retrying into a Landings row. A landing that keeps
-// failing was otherwise visible only in daemon.log (gt-fn9e6.44).
+// the landing worker parked into a Landings row. A landing that was parked
+// after repeated failures was otherwise visible only in daemon.log
+// (gt-fn9e6.44).
 type dashBackoff struct {
 	townRoot string
 
@@ -23,7 +24,7 @@ func newDashBackoff(townRoot string) *dashBackoff {
 	return &dashBackoff{townRoot: townRoot, stamps: map[string]fileStamp{}}
 }
 
-// get returns one row per failing landing, re-reading only the files whose
+// get returns one row per parked landing, re-reading only the files whose
 // size or modification time moved.
 func (b *dashBackoff) get() []dashboard.LandingRow {
 	b.mu.Lock()
@@ -81,12 +82,13 @@ func backoffRows(rig string, snap landings.BackoffState) []dashboard.LandingRow 
 	return rows
 }
 
-// withBackoffRows puts the landings that are failing in backoff above the
+// withBackoffRows puts the landings that are parked in backoff above the
 // day's rows, like the ones running now: a landing that is not clearing is
 // not one of the day's results either. It names each bead's title the way the
 // rows it joins are named, and its submitter the way a rejected row's is: a
-// failing landing is one the worker keeps retrying, and the branch it was
-// submitted on is on the submission record, not on the bead (gt-gclus).
+// parked landing is one the worker stopped retrying until the cause is fixed,
+// and the branch it was submitted on is on the submission record, not on the
+// bead (gt-gclus).
 func withBackoffRows(rows, backoff []dashboard.LandingRow, title, who func(rig, bead string) string) []dashboard.LandingRow {
 	if len(backoff) == 0 {
 		return rows
