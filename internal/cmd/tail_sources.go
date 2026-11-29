@@ -1467,6 +1467,12 @@ type tailDeploys struct {
 	mu      sync.Mutex
 	records map[string]*tailDeployRecord
 	order   []string // first-seen order, which for landed beads is landing order
+
+	// firstReadInProgress hides the summary until the first daemon-log read
+	// settles on one that started the source; firstReadSettled keeps it from
+	// coming back. A tracker fed by observe alone never sets either (gt-cpr9eh).
+	firstReadInProgress bool
+	firstReadSettled    bool
 }
 
 // tailShipStaging answers what a rig's staging workflow has done with a landed
@@ -1575,6 +1581,26 @@ func (t *tailDeploys) logCutoff(runCutoff time.Time) time.Time {
 		}
 	}
 	return cut
+}
+
+// startFirstRead marks the first daemon-log read in progress until one settles.
+func (t *tailDeploys) startFirstRead() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.firstReadSettled {
+		t.firstReadInProgress = true
+	}
+}
+
+// finishFirstRead settles the mark when the poll's read started the source; a
+// failed first read stays in progress (gt-cpr9eh).
+func (t *tailDeploys) finishFirstRead(started bool) {
+	if !started {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.firstReadInProgress, t.firstReadSettled = false, true
 }
 
 func (t *tailDeploys) record(bead string) *tailDeployRecord {
@@ -1819,6 +1845,9 @@ func (t *tailDeploys) snapshot() tailDeploySummary {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.firstReadInProgress {
+		return s
+	}
 	now := t.now()
 	since := now.Add(-tailDeployWindow)
 	var mins []float64
@@ -1901,6 +1930,7 @@ type tailDeploySource struct {
 }
 
 func (s *tailDeploySource) Poll() []tailLine {
+	s.track.startFirstRead()
 	lines := s.inner.Poll()
 	out := make([]tailLine, 0, len(lines))
 	for _, ln := range lines {
@@ -1912,7 +1942,10 @@ func (s *tailDeploySource) Poll() []tailLine {
 		}
 		out = append(out, ln)
 	}
-	return append(out, s.track.observe(lines)...)
+	deployed := s.track.observe(lines)
+	// A summary read during the replay would count half the log (gt-cpr9eh).
+	s.track.finishFirstRead(s.inner.started)
+	return append(out, deployed...)
 }
 
 // tailGitAncestry answers the tracker's ancestry question in the town's rig

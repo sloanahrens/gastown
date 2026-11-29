@@ -1119,6 +1119,62 @@ func TestTailDeploySource_PrintsTheDeployedLineInItsWindow(t *testing.T) {
 	}
 }
 
+// TestTailDeploySourceFirstReadHidesTheSummary: the summary stays zero while the
+// first daemon-log read replays, and after a failed first read until a later
+// poll reads the file; later polls publish as before (gt-cpr9eh).
+func TestTailDeploySourceFirstReadHidesTheSummary(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "daemon.log")
+	appendFile(t, logPath,
+		"2026/09/30 08:00:00 spec_dispatch: dispatched: gt-1: slung to gastown/opal on x (seat 1/3)\n"+
+			"2026/09/30 08:05:00 landing_worker: [land] gt-1: landed 1111aaaa on origin/main (patch-id 9e)\n"+
+			"2026/09/30 08:10:00 upgrade-restart: running 2222bbbb covers marker 2222bbbb; cleared\n")
+
+	var duringGits []tailDeploySummary
+	var track *tailDeploys
+	ancestry := func(string, string) (bool, bool) {
+		duringGits = append(duringGits, track.snapshot())
+		return true, true
+	}
+	from := at("2026-09-30T13:30:00Z")
+	track = newTailDeploys(fixedNow, ancestry, from)
+	s := &tailDeploySource{inner: &daemonSource{dir: dir, cutoff: track.logCutoff(from), loc: tailTestLoc, now: fixedNow}, track: track, from: from}
+	s.Poll()
+	if len(duringGits) != 1 || duringGits[0] != (tailDeploySummary{}) {
+		t.Fatalf("snapshot during the first poll = %+v; want the zero summary", duringGits)
+	}
+	if snap := track.snapshot(); snap.Landed != 1 || snap.Waiting != 0 {
+		t.Fatalf("snapshot after the first poll = %+v; want gt-1 counted and deployed", snap)
+	}
+
+	// A later poll's ancestry check sees the figures: the state is set once.
+	appendFile(t, logPath,
+		"2026/09/30 08:15:00 spec_dispatch: dispatched: gt-2: slung to gastown/opal on x (seat 1/3)\n"+
+			"2026/09/30 08:20:00 landing_worker: [land] gt-2: landed 3333cccc on origin/main (patch-id 9f)\n"+
+			"2026/09/30 08:25:00 upgrade-restart: running 2222bbbb covers marker 2222bbbb; cleared\n")
+	s.Poll()
+	if len(duringGits) != 2 || duringGits[1] == (tailDeploySummary{}) {
+		t.Fatalf("snapshot during a later poll = %+v; want the figures", duringGits)
+	}
+
+	// A first read that cannot open daemon.log stays in progress: a fed landing
+	// stays hidden until a poll reads the file.
+	empty := t.TempDir()
+	other := newTailDeploys(fixedNow, fakeTailAncestry("4444dddd 5555eeee"), from)
+	failing := &tailDeploySource{inner: &daemonSource{dir: empty, cutoff: other.logCutoff(from), loc: tailTestLoc, now: fixedNow}, track: other, from: from}
+	failing.Poll()
+	other.observe([]tailLine{daemonAt("2026-09-30T13:05:00Z", "landing_worker: [land] gt-3: landed 4444dddd on origin/main (patch-id aa)")})
+	if snap := other.snapshot(); snap != (tailDeploySummary{}) {
+		t.Fatalf("snapshot after a failed first read = %+v; want the zero summary", snap)
+	}
+	appendFile(t, filepath.Join(empty, "daemon.log"), "2026/09/30 08:20:00 hm witness started\n")
+	failing.Poll()
+	if snap := other.snapshot(); snap.Landed != 1 || snap.Waiting != 1 {
+		t.Fatalf("snapshot after a later read = %+v; want the fed landing counted and waiting", snap)
+	}
+}
+
 // TestWatchSource_AttentionEventsWithRuleFieldsMergeUnchanged is the golden for
 // gt-0f3nd: the rule, handled and wake keys an attention event now carries are
 // ignored by the watch source, so the same events print the same lines and
