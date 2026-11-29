@@ -112,13 +112,20 @@ func (s *attentionSources) collectStoryPointsDrift(context.Context) ([]attention
 	if reading.LongMeasurable {
 		auc = fmt.Sprintf("; AUC for over 20 minutes %.2f (95%% interval %.2f to %.2f)", reading.LongAUC, reading.LongLo, reading.LongHi)
 	}
+	// The AUC clause ends the summary, after the weights, and is always present:
+	// it names the AUC's 95% interval against the bar when it was measured, and
+	// says it was not measurable when it was not, so the reader can tell them apart.
+	aucClause := "; AUC over 20-minute beads: not measurable"
+	if reading.LongMeasurable {
+		aucClause = fmt.Sprintf("; AUC over 20-minute beads: %.2f to %.2f (under %.2f)", reading.LongLo, math.Floor(reading.LongHi*100)/100, storyPointsLongAUCBar)
+	}
 	return []attention.Item{{
 		Key:      storyPointsDriftKey,
 		Kind:     attention.KindStoryPointsDrift,
 		Severity: attention.SeverityMedium,
 		Summary: fmt.Sprintf(
-			"story points estimate drift: the 95%% interval %.2f to %.2f of the rank correlation %.2f over the last %d landings of the %s extract lies wholly under %.2f%s; weights %s",
-			reading.Lo, math.Floor(reading.Hi*100)/100, reading.Rho, read.Drift.N, filepath.Base(read.Dir), storyPointsDriftBar, auc, read.Weights),
+			"story points estimate drift: the 95%% interval %.2f to %.2f of the rank correlation %.2f over the last %d landings of the %s extract lies wholly under %.2f%s; weights %s%s",
+			reading.Lo, math.Floor(reading.Hi*100)/100, reading.Rho, read.Drift.N, filepath.Base(read.Dir), storyPointsDriftBar, auc, read.Weights, aucClause),
 	}}, nil
 }
 
