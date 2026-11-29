@@ -184,11 +184,14 @@ func TestRedHoldEvalSweepTriggers(t *testing.T) {
 			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "gastown: 2 red cycles"}}},
 		{"no result holds as sweep-no-result", []redHoldSweep{{Rig: "gastown", RedCycles: 3, NoResult: true}}, nil,
 			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepNoResult, Since: now, Detail: "gastown: 3 red cycles"}}},
-		{"rigs of one kind share one reason in input order", []redHoldSweep{{Rig: "gastown", RedCycles: 3}, {Rig: "other", RedCycles: 2}}, nil,
-			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "gastown: 3 red cycles, other: 2 red cycles"}}},
+		{"gastown holds the town and another rig holds itself", []redHoldSweep{{Rig: "gastown", RedCycles: 3}, {Rig: "other", RedCycles: 2}}, nil,
+			[]dispatch.RedHoldReason{
+				{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "gastown: 3 red cycles"},
+				{Kind: dispatch.RedHoldSweepRed, Rig: "other", Since: now, Detail: "other: 2 red cycles"},
+			}},
 		{"kinds come out sorted", []redHoldSweep{{Rig: "gastown", RedCycles: 2}, {Rig: "other", RedCycles: 2, NoResult: true}}, nil,
 			[]dispatch.RedHoldReason{
-				{Kind: dispatch.RedHoldSweepNoResult, Since: now, Detail: "other: 2 red cycles"},
+				{Kind: dispatch.RedHoldSweepNoResult, Rig: "other", Since: now, Detail: "other: 2 red cycles"},
 				{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "gastown: 2 red cycles"},
 			}},
 		{"a held kind keeps its Since", []redHoldSweep{{Rig: "gastown", RedCycles: 2}},
@@ -203,6 +206,62 @@ func TestRedHoldEvalSweepTriggers(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRedHoldEvalRigScope pins the sweep reason's scope: a red sweep of a rig
+// other than gastown holds that rig only, a gastown sweep still holds the town,
+// and only a reason of the same kind and rig keeps its Since.
+func TestRedHoldEvalRigScope(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	held := now.Add(-time.Hour)
+	tests := []struct {
+		name   string
+		sweeps []redHoldSweep
+		prev   []dispatch.RedHoldReason
+		want   []dispatch.RedHoldReason
+	}{
+		{"a red sweep of another rig holds that rig", []redHoldSweep{{Rig: "devops", RedCycles: 2}}, nil,
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: now, Detail: "devops: 2 red cycles"}}},
+		{"a no-result sweep of another rig holds that rig", []redHoldSweep{{Rig: "devops", RedCycles: 3, NoResult: true}}, nil,
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepNoResult, Rig: "devops", Since: now, Detail: "devops: 3 red cycles"}}},
+		{"a red sweep of gastown holds the town", []redHoldSweep{{Rig: "gastown", RedCycles: 2}}, nil,
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "gastown: 2 red cycles"}}},
+		{"gastown and another rig red under one kind give two reasons, town first", []redHoldSweep{{Rig: "devops", RedCycles: 2}, {Rig: "gastown", RedCycles: 3}}, nil,
+			[]dispatch.RedHoldReason{
+				{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "gastown: 3 red cycles"},
+				{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: now, Detail: "devops: 2 red cycles"},
+			}},
+		{"a rig keeps its own Since", []redHoldSweep{{Rig: "devops", RedCycles: 2}},
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: held}},
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: held, Detail: "devops: 2 red cycles"}}},
+		{"a town reason does not take another rig's Since", []redHoldSweep{{Rig: "gastown", RedCycles: 2}},
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: held}},
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "gastown: 2 red cycles"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := evalRedHold(redHoldInputs{Sweeps: tt.sweeps}, now, dispatch.RedHoldRecord{Reasons: tt.prev})
+			if !reflect.DeepEqual(got.Reasons, tt.want) {
+				t.Errorf("reasons = %+v, want %+v", got.Reasons, tt.want)
+			}
+		})
+	}
+
+	t.Run("the published record holds only that rig", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		src := redHoldSources{Rigs: []string{"gastown", "devops"}, Read: func(rig string) (tierSweepState, error) {
+			if rig == "devops" {
+				return tierSweepState{RedCycles: redHoldSweepCycles}, nil
+			}
+			return tierSweepState{}, nil
+		}, Now: func() time.Time { return now }}
+		require.NoError(t, runRedHold(townRoot, src, map[string]bool{}, func(string, ...any) {}))
+		require.Empty(t, dispatch.RedHold(townRoot), "another rig's red sweep leaves the town open")
+		require.NotEmpty(t, dispatch.RigRedHold(townRoot, "devops"), "another rig's red sweep holds that rig")
+		require.Empty(t, dispatch.RigRedHold(townRoot, "gastown"), "a rig with no reason of its own is open")
+	})
 }
 
 func TestRedHoldEvalMainRed(t *testing.T) {
@@ -225,7 +284,7 @@ func TestRedHoldEvalMainRed(t *testing.T) {
 			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldMainRed, Since: held}},
 			[]dispatch.RedHoldReason{
 				{Kind: dispatch.RedHoldMainRed, Since: held, Detail: "main red: gastown"},
-				{Kind: dispatch.RedHoldSweepRed, Since: now, Detail: "other: 2 red cycles"},
+				{Kind: dispatch.RedHoldSweepRed, Rig: "other", Since: now, Detail: "other: 2 red cycles"},
 			}},
 	}
 	for _, tt := range tests {

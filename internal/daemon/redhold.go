@@ -158,18 +158,38 @@ func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 	return in, unknown
 }
 
-// evalRedHold returns the reasons that hold dispatch: one per kind, sorted by
-// kind, each keeping prev's Since when the kind already held and taking now when
-// new. A sweep under redHoldSweepCycles contributes nothing; at or above it is
-// sweep-no-result when unread, sweep-red otherwise, with Detail naming every rig.
-// Waiting at or above redHoldBehind is behind-main; an unread count keeps prev's
-// behind-main reason. An OldestGreenAt older than redHoldGreenStale is
-// green-stale, and the zero time is unknown and adds nothing.
-// An UpdateOutcome other than "", "ok" or "running" is roll-failed; ImagesRetries
-// at or above tierSweepImagesRetryMax is images-failed; any PairStuck sha is
-// pair-stuck; any MainRed rig is main-red, with Detail naming every rig.
+// redHoldGroup is one kind's reasons at one scope: rig is "" for the town, and a
+// rig name for a hold that covers only that rig.
+type redHoldGroup struct {
+	kind   string
+	rig    string
+	detail []string
+}
+
+// evalRedHold returns the reasons that hold dispatch: one per kind and scope,
+// sorted by kind then scope with the town scope first, each keeping prev's Since
+// when the same kind and scope already held and taking now when new. A sweep of a
+// rig other than rebuildGTSourceRig holds only that rig; a gastown sweep holds
+// the town, as does every other trigger. A sweep under redHoldSweepCycles
+// contributes nothing; at or above it is sweep-no-result when unread, sweep-red
+// otherwise, with Detail naming every rig. Waiting at or above redHoldBehind is
+// behind-main; an unread count keeps prev's behind-main reason. An OldestGreenAt
+// older than redHoldGreenStale is green-stale, and the zero time is unknown and
+// adds nothing. An UpdateOutcome other than "", "ok" or "running" is roll-failed;
+// ImagesRetries at or above tierSweepImagesRetryMax is images-failed; any
+// PairStuck sha is pair-stuck; any MainRed rig is main-red, with Detail naming
+// every rig.
 func evalRedHold(in redHoldInputs, now time.Time, prev dispatch.RedHoldRecord) dispatch.RedHoldRecord {
-	details := map[string][]string{}
+	groups := map[[2]string]*redHoldGroup{}
+	add := func(kind, rig, detail string) {
+		key := [2]string{kind, rig}
+		g := groups[key]
+		if g == nil {
+			g = &redHoldGroup{kind: kind, rig: rig}
+			groups[key] = g
+		}
+		g.detail = append(g.detail, detail)
+	}
 	for _, s := range in.Sweeps {
 		if s.RedCycles < redHoldSweepCycles {
 			continue
@@ -178,46 +198,61 @@ func evalRedHold(in redHoldInputs, now time.Time, prev dispatch.RedHoldRecord) d
 		if s.NoResult {
 			kind = dispatch.RedHoldSweepNoResult
 		}
-		details[kind] = append(details[kind], fmt.Sprintf("%s: %d red cycles", s.Rig, s.RedCycles))
+		rig := s.Rig
+		if rig == rebuildGTSourceRig {
+			rig = ""
+		}
+		add(kind, rig, fmt.Sprintf("%s: %d red cycles", s.Rig, s.RedCycles))
 	}
 	if in.WaitingUnread {
 		for _, r := range prev.Reasons {
 			if r.Kind == dispatch.RedHoldBehindMain {
-				details[r.Kind] = []string{r.Detail}
+				add(r.Kind, "", r.Detail)
 			}
 		}
 	} else if in.Waiting >= redHoldBehind {
-		details[dispatch.RedHoldBehindMain] = []string{fmt.Sprintf("%d landings behind main", in.Waiting)}
+		add(dispatch.RedHoldBehindMain, "", fmt.Sprintf("%d landings behind main", in.Waiting))
 	}
 	if age := now.Sub(in.OldestGreenAt); !in.OldestGreenAt.IsZero() && age > redHoldGreenStale {
-		details[dispatch.RedHoldGreenStale] = []string{fmt.Sprintf("no green sweep for %dh", int(age.Hours()))}
+		add(dispatch.RedHoldGreenStale, "", fmt.Sprintf("no green sweep for %dh", int(age.Hours())))
 	}
 	if o := in.UpdateOutcome; o != "" && o != "ok" && o != "running" {
-		details[dispatch.RedHoldRollFailed] = []string{fmt.Sprintf("update %s at %s", o, redHoldShort(in.UpdateTarget))}
+		add(dispatch.RedHoldRollFailed, "", fmt.Sprintf("update %s at %s", o, redHoldShort(in.UpdateTarget)))
 	}
 	if in.ImagesRetries >= tierSweepImagesRetryMax {
-		details[dispatch.RedHoldImagesFailed] = []string{fmt.Sprintf("images build failed %d times", in.ImagesRetries)}
+		add(dispatch.RedHoldImagesFailed, "", fmt.Sprintf("images build failed %d times", in.ImagesRetries))
 	}
 	if len(in.MainRed) > 0 {
-		details[dispatch.RedHoldMainRed] = []string{"main red: " + strings.Join(in.MainRed, ", ")}
+		add(dispatch.RedHoldMainRed, "", "main red: "+strings.Join(in.MainRed, ", "))
 	}
 	if len(in.PairStuck) > 0 {
 		shas := make([]string, len(in.PairStuck))
 		for i, sha := range in.PairStuck {
 			shas[i] = redHoldShort(sha)
 		}
-		details[dispatch.RedHoldPairStuck] = []string{"stuck pair: " + strings.Join(shas, ", ")}
+		add(dispatch.RedHoldPairStuck, "", "stuck pair: "+strings.Join(shas, ", "))
 	}
+	keys := make([][2]string, 0, len(groups))
+	for key := range groups {
+		keys = append(keys, key)
+	}
+	slices.SortFunc(keys, func(a, b [2]string) int {
+		if c := strings.Compare(a[0], b[0]); c != 0 {
+			return c
+		}
+		return strings.Compare(a[1], b[1])
+	})
 	var reasons []dispatch.RedHoldReason
-	for _, kind := range slices.Sorted(maps.Keys(details)) {
+	for _, key := range keys {
+		g := groups[key]
 		since := now
 		for _, r := range prev.Reasons {
-			if r.Kind == kind {
+			if r.Kind == g.kind && r.Rig == g.rig {
 				since = r.Since
 				break
 			}
 		}
-		reasons = append(reasons, dispatch.RedHoldReason{Kind: kind, Since: since, Detail: strings.Join(details[kind], ", ")})
+		reasons = append(reasons, dispatch.RedHoldReason{Kind: g.kind, Rig: g.rig, Since: since, Detail: strings.Join(g.detail, ", ")})
 	}
 	return dispatch.RedHoldRecord{Reasons: reasons}
 }
