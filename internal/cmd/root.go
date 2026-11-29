@@ -27,7 +27,7 @@ var rootCmd = &cobra.Command{
 	Short:             "Gas Town - Multi-agent workspace manager",
 	Version:           Version,
 	Long:              "", // Updated in init() based on GT_COMMAND
-	PersistentPreRunE: persistentPreRun,
+	PersistentPreRunE: persistentPreRunE(persistentPreRun),
 }
 
 func init() {
@@ -96,6 +96,26 @@ var branchCheckExemptCommands = map[string]bool{
 	"bird":        true, // Runs claude; a branch warning before every session is noise (gt-qipl5)
 
 	"git-credential-forgejo": true, // Its stdout is git's credential answer; nothing else may reach it (gt-dhjz6)
+}
+
+// persistentPreRunE wraps body, the root pre-run, with the gt-li1y8b rule: a
+// command that fails after its flags and arguments parsed prints its error and
+// no usage block, while a mistake in the command line keeps the block. Cobra
+// reports an unknown flag or an Args validator's refusal before this runs, but
+// checks required flags and flag groups after it, so those two checks run first,
+// while the block still prints, and only then is it silenced. A check a command
+// makes inside its RunE, an argument count included, prints its error alone.
+func persistentPreRunE(body func(*cobra.Command, []string) error) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := cmd.ValidateRequiredFlags(); err != nil {
+			return err
+		}
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return err
+		}
+		cmd.SilenceUsage = true
+		return body(cmd, args)
+	}
 }
 
 // persistentPreRun runs before every command.
@@ -392,10 +412,14 @@ func buildCommandPath(cmd *cobra.Command) string {
 // cobra shows help and exits 0 for a missing or unknown subcommand like
 // "gt mol foobar", so a typo'd formula step "succeeds" and a misnamed
 // "gt tap guard" hook allows every tool call (gt-fcxe9.6). It fails with
-// exit status 2, which a Claude Code PreToolUse hook treats as block; cobra
-// prints the error and the parent's usage to stderr.
+// exit status 2, which a Claude Code PreToolUse hook treats as block.
 // TestParentCommandsAreNotHelpOnly enforces it on the whole tree.
 func requireSubcommand(cmd *cobra.Command, args []string) error {
+	// A typo'd subcommand is a mistake in the command line, so its usage
+	// block stays; the root pre-run silences the block before this runs
+	// (gt-li1y8b). This overrides a parent's own SilenceUsage: no parent that
+	// uses this RunE opts out.
+	cmd.SilenceUsage = false
 	return &ExitCodeError{Code: 2, Err: subcommandError(cmd, args)}
 }
 

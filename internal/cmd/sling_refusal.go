@@ -9,20 +9,20 @@ import (
 	"github.com/steveyegge/gastown/internal/sling"
 )
 
-// silenceUsageOnFailure keeps cobra from printing gt sling's whole usage block
-// after a failure that is not a mistyped invocation. A refusal is the command
-// working — the bead is fine and simply not this sling's to take — and its own
-// text already carries the reason and the remediation; a runtime failure has
-// its reason in the error. Cobra's usage block otherwise follows the reason and
-// buries it, and an automatic dispatcher that logs only the last line of a
-// failed sling then shows no cause at all (gt-fudap, gt-thnbp).
+// silenceUsageOnFailure sets whether cobra prints gt sling's usage block after
+// a failure. A refusal is the command working — the bead is fine and simply not
+// this sling's to take — and its own text already carries the reason and the
+// remediation; a runtime failure has its reason in the error. Cobra's usage
+// block otherwise follows the reason and buries it, and an automatic
+// dispatcher that logs only the last line of a failed sling then shows no cause
+// at all (gt-fudap, gt-thnbp). It sets the flag both ways: the root pre-run
+// silences every command before it runs, so a mistyped sling has to turn the
+// usage block back on (gt-li1y8b).
 func silenceUsageOnFailure(cmd *cobra.Command, err error) {
 	if cmd == nil || err == nil {
 		return
 	}
-	if isSlingRefusal(err) || !isSlingUsageError(err) {
-		cmd.SilenceUsage = true
-	}
+	cmd.SilenceUsage = isSlingRefusal(err) || !isSlingUsageError(err)
 }
 
 // slingUsageError marks a failure that is the command being mistyped — a
