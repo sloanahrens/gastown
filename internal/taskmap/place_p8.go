@@ -29,5 +29,6 @@ func init() {
 		Entry{Path: "daemon start", Group: "host", Use: "Use this when the daemon is not running, after a reboot or a stop, and the town's agents should be supervised again.", Check: "gt daemon status exits 0"},
 		Entry{Path: "daemon status", Group: "host", Use: "Use this to check whether the daemon is running and whether it still runs the binary now on disk, before you blame a command on the daemon.", Check: "the exit code is 0 when the daemon runs and 3 when it does not"},
 		Entry{Path: "daemon stop", Group: "host", Use: "Use this when the daemon must stay quiet, such as during maintenance, and you will start it again yourself.", Check: "gt daemon status exits 3"},
+		Entry{Path: "daemon trim-release", Group: "host", Use: "Use this when a cache trim is parked and you want the daemon to free it at its next trim pass without restarting the daemon.", Check: "the command prints that the claim is released at the daemon's next trim pass"},
 	)
 }
