@@ -268,9 +268,10 @@ func TestOpenShellOpsDeleteRemovesTheSandboxAndItsRecord(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 	// The sandbox holds no transcript, so the copy lists it and downloads
-	// nothing; the seat's peak row is read before the sandbox goes.
+	// nothing; its denial lines and peak row are read before it goes.
 	want := [][]string{
 		{"openshell", "sandbox", "exec", "-n", openshellTestSession, "--no-tty", "--no-login-shell", "--", "find", sandboxProjectsDir, "-type", "f", "-name", "*.jsonl", "-printf", `%T@ %s %p\n`},
+		{"openshell", "logs", openshellTestSession, "--since", "24h", "--source", "sandbox", "-n", "2000"},
 		sandboxExec(seatPeakArgv...),
 		{"openshell", "sandbox", "delete", openshellTestSession},
 	}
