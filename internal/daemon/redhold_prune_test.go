@@ -12,9 +12,9 @@ import (
 
 // TestRedHoldPruneRigs pins the scoped prune: a reason of a rig the sweep no
 // longer lists is dropped, a town reason, a swept rig's reason and the whole
-// record under an empty rig list stay. It also pins that the step prunes before
-// an unreadable sweep record returns, so a removed rig is released anyway, and
-// that a failed prune write returns its error with the record unchanged.
+// record under an empty rig list stay. It also pins that the step prunes even
+// while a sweep record is unread, so a removed rig is released anyway, and that
+// a failed prune write returns its error with the record unchanged.
 func TestRedHoldPruneRigs(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
@@ -62,8 +62,8 @@ func TestRedHoldPruneRigs(t *testing.T) {
 		require.NoError(t, runRedHold(townRoot, src, map[string]bool{}, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }))
 		got, err := dispatch.ReadRedHold(townRoot)
 		require.NoError(t, err)
-		require.Equal(t, []dispatch.RedHoldReason{scoped("alpha")}, got.Reasons, "the removed rig is released; the unreadable sweep keeps the rest")
-		require.Equal(t, []string{"red hold: set: sweep-red (alpha)", "red hold: sweep record unreadable for gastown; keeping the previous state"}, logs)
+		require.Empty(t, got.Reasons, "the removed rig is released and alpha's stale reason drops on its green read")
+		require.Equal(t, []string{"red hold: set: sweep-red (alpha)", "red hold: sweep record unreadable for gastown; keeping that rig's previous reasons", "red hold: cleared"}, logs)
 	})
 
 	t.Run("a failed prune write releases nothing", func(t *testing.T) {
