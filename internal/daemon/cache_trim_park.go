@@ -57,12 +57,13 @@ func (d *Daemon) cacheTrimPark(namespace, claim string, cause error) {
 	d.logger.Printf("disk_maintenance: cache trim %s in %s: %s; PARKED until the daemon restarts or a release request frees it", claim, namespace, line)
 }
 
-// cacheTrimUnparkPath is <town>/.runtime/cache-trim-unpark/<namespace>.<claim>:
-// the release request a person's command writes for one parked claim. Names are
-// DNS-1123 labels, so neither component can carry a path separator and the join
-// stays inside the directory. The daemon builds it only from the claim it is
-// judging, never from a listing of the directory.
-func cacheTrimUnparkPath(townRoot, namespace, claim string) string {
+// CacheTrimUnparkPath is <town>/.runtime/cache-trim-unpark/<namespace>.<claim>:
+// the release request `gt daemon trim-release` writes for one parked claim, and
+// the path cacheTrimParked reads. Names are DNS-1123 labels, so neither
+// component can carry a path separator and the join stays inside the directory.
+// The daemon builds it only from the claim it is judging, never from a listing
+// of the directory.
+func CacheTrimUnparkPath(townRoot, namespace, claim string) string {
 	return filepath.Join(townRoot, ".runtime", "cache-trim-unpark", namespace+"."+claim)
 }
 
@@ -83,7 +84,7 @@ func (d *Daemon) cacheTrimParked(namespace, claim string) bool {
 	d.cacheTrimParksMu.Lock()
 	defer d.cacheTrimParksMu.Unlock()
 	key := cacheTrimParkKey(namespace, claim)
-	path := cacheTrimUnparkPath(d.config.TownRoot, namespace, claim)
+	path := CacheTrimUnparkPath(d.config.TownRoot, namespace, claim)
 	if _, err := os.Stat(path); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: the release request %s could not be read: %v", claim, namespace, path, err)
