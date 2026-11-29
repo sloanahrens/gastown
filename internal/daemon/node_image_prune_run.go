@@ -42,7 +42,7 @@ func runNodeImagePrune(ctx context.Context, kube nodePruneKube, name, image stri
 	if err != nil {
 		return nodePruneReport{}, fmt.Errorf("node-prune: build the job manifest: %w", err)
 	}
-	if err := kube.Apply(ctx, manifest); err != nil {
+	if err = kube.Apply(ctx, manifest); err != nil {
 		applyErr := fmt.Errorf("node-prune: apply job %s: %w", name, err)
 		return nodePruneReport{}, deleteNodePruneJob(ctx, kube, name, applyErr)
 	}
@@ -51,11 +51,11 @@ func runNodeImagePrune(ctx context.Context, kube nodePruneKube, name, image stri
 		return nodePruneReport{}, deleteNodePruneJob(ctx, kube, name, err)
 	}
 	rep, parseErr := parseNodePruneLog(out)
-	if err := deleteNodePruneJob(ctx, kube, name, parseErr); err != nil {
+	if delErr := deleteNodePruneJob(ctx, kube, name, parseErr); delErr != nil {
 		if parseErr == nil {
-			err = &nodePruneLogReadError{err: err}
+			delErr = &nodePruneLogReadError{err: delErr}
 		}
-		return rep, err
+		return rep, delErr
 	}
 	return rep, nil
 }
