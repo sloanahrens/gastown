@@ -3619,3 +3619,65 @@ func TestClusterRenderMountedSecrets(t *testing.T) {
 		}
 	})
 }
+
+// TestClusterRenderMountedSecretsUnset pins what an unset --mounted-secrets
+// keeps (gt-laomiu): the render probes the three host files as it did before
+// the flag, renders when the derived hm config is present, and still refuses
+// when it is absent. How a given list resolves is TestClusterRenderMountedSecrets
+// (gt-2w39no); both read the unset path through the same render.
+func TestClusterRenderMountedSecretsUnset(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		// town is the host root the render reads: the one clusterRenderTestTown
+		// builds carries the derived hm config the compose write leaves, and a
+		// bare t.TempDir does not.
+		town    func(t *testing.T) string
+		wantErr string
+	}{
+		{"a present derived hm config probes the host and renders", clusterRenderTestTown, ""},
+		{"an absent derived hm config probes the host and is refused", func(t *testing.T) string { return t.TempDir() }, "the derived hm config is absent at"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := clusterRenderFixture(t)
+			town := tc.town(t)
+			var buf bytes.Buffer
+			deps := clusterRenderTestDeps(t, &buf)
+			deps.findTown = func() (string, error) { return town, nil }
+			// Record every host path the render asks lstat about, and answer as
+			// the host would.
+			var probed []string
+			deps.lstat = func(path string) (fs.FileInfo, error) {
+				probed = append(probed, path)
+				return os.Lstat(path)
+			}
+			err := runClusterRender(deps, f)
+			// An unset flag asks about the three host files in the render's
+			// order (the cloud check key, the DeepSeek balance key, then the
+			// derived hm config), and asks nothing else through lstat.
+			wantProbed := []string{
+				filepath.Join(f.configDir, k8sdaemon.CloudCheckKeyFile),
+				filepath.Join(f.configDir, k8sdaemon.DeepSeekBalanceFile),
+				filepath.Join(town, filepath.FromSlash(k8sdaemon.HMConfigSource)),
+			}
+			if !slices.Equal(probed, wantProbed) {
+				t.Errorf("the render probed %q, want %q", probed, wantProbed)
+			}
+			if tc.wantErr == "" {
+				// With the derived hm config present, the unset flag still
+				// renders rather than refusing.
+				if err != nil {
+					t.Fatalf("render with an unset --mounted-secrets: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("an unset --mounted-secrets with no derived hm config: error = %v, want a refusal naming %q", err, tc.wantErr)
+			}
+			if got := outState(f.out); got != "absent" {
+				t.Errorf("the refused render left --out %s, want it untouched", got)
+			}
+		})
+	}
+}
