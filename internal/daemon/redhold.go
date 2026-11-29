@@ -30,11 +30,15 @@ const redHoldBehind = 100
 // before dispatch is held.
 const redHoldGreenStale = 3 * time.Hour
 
-// redHoldSweep is one rig's sweep history, and whether its last result was unread.
+// redHoldSweep is one rig's sweep history, the newest date its green tip was
+// proven, and whether its last result was unread.
 type redHoldSweep struct {
 	Rig       string
 	RedCycles int
 	NoResult  bool
+	// GreenAt is the newer of the rig's LastGreenAt and LastGreenConfirmedAt; the
+	// zero time means the rig has proven no green tip.
+	GreenAt time.Time
 }
 
 // redHoldInputs is what the triggers decide from.
@@ -118,9 +122,10 @@ type redHoldSources struct {
 // redHoldInputsOf converts every rig's sweep record into the evaluator's inputs.
 // A rig whose record could not be read is left out of the inputs, keeping its
 // prior state, and named in the second value in Rigs order so the caller can log
-// it. OldestGreenAt is the oldest of each rig's newer LastGreenAt and
-// LastGreenConfirmedAt, zero when any rig has neither; ImagesRetries is the
-// largest count across the known rigs.
+// it. Each sweep carries its rig's newer LastGreenAt and LastGreenConfirmedAt as
+// GreenAt, zero when the rig has neither; OldestGreenAt is the oldest of them,
+// zero when any rig has neither; ImagesRetries is the largest count across the
+// known rigs.
 func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 	var in redHoldInputs
 	var unknown []string
@@ -133,13 +138,6 @@ func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 			unknown = append(unknown, rig)
 			continue
 		}
-		in.Sweeps = append(in.Sweeps, s)
-		// A count recorded for another tip reads as zero retries.
-		retries := 0
-		if st.LastGreenSHA != "" && st.ImagesRetrySHA == st.LastGreenSHA {
-			retries = st.ImagesRetries
-		}
-		in.ImagesRetries = max(in.ImagesRetries, retries)
 		// LastGreenAt dates the cycle that proved the tip, so it never moves while
 		// main idles; LastGreenConfirmedAt dates the last skip that found the tip
 		// unchanged. The newer of the two is when the green tip was last proven or
@@ -148,6 +146,14 @@ func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 		if st.LastGreenConfirmedAt.After(greenAt) {
 			greenAt = st.LastGreenConfirmedAt
 		}
+		s.GreenAt = greenAt
+		in.Sweeps = append(in.Sweeps, s)
+		// A count recorded for another tip reads as zero retries.
+		retries := 0
+		if st.LastGreenSHA != "" && st.ImagesRetrySHA == st.LastGreenSHA {
+			retries = st.ImagesRetries
+		}
+		in.ImagesRetries = max(in.ImagesRetries, retries)
 		if greenAt.IsZero() {
 			oldest, noGreen = time.Time{}, true
 		} else if !noGreen && (oldest.IsZero() || greenAt.Before(oldest)) {

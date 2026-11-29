@@ -121,6 +121,35 @@ func TestRedHoldInputsOf(t *testing.T) {
 	}
 }
 
+// TestRedHoldInputsGreenAt pins that each sweep input carries its own newest
+// green date, so a per-rig staleness check reads one rig without the town's
+// oldest (gt-3dos7q).
+func TestRedHoldInputsGreenAt(t *testing.T) {
+	t.Parallel()
+	proven := time.Unix(1_700_000_000, 0).UTC()
+	confirmed := proven.Add(time.Hour)
+	tests := []struct {
+		name string
+		st   tierSweepState
+		want time.Time
+	}{
+		{"a later skip confirmation is the newer date", tierSweepState{LastGreenAt: proven, LastGreenConfirmedAt: confirmed}, confirmed},
+		{"a later green cycle is the newer date", tierSweepState{LastGreenAt: confirmed, LastGreenConfirmedAt: proven}, confirmed},
+		{"a green cycle alone dates the sweep", tierSweepState{LastGreenAt: proven}, proven},
+		{"neither date leaves the sweep undated", tierSweepState{}, time.Time{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			src := redHoldSources{Rigs: []string{"alpha"}, Read: func(string) (tierSweepState, error) { return tt.st, nil }}
+			in, unknown := redHoldInputsOf(src)
+			require.Empty(t, unknown)
+			require.Len(t, in.Sweeps, 1)
+			require.Equal(t, tt.want, in.Sweeps[0].GreenAt)
+		})
+	}
+}
+
 // TestRedHoldInputsCountsASkipAsGreen pins that a rig's green date is the newer
 // of the sweep's last green and its skip confirmation, so a green tip that idles
 // while the sweep skips it keeps reading green; a rig with neither date reads
