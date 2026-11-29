@@ -150,9 +150,10 @@ func newUpdateJobRig(t *testing.T, cfg *config.UpdateConfig) *updateJobRig {
 	}
 	d.openGitFn = func(dir string) daemonGit { return world.Open(dir).(daemonGit) }
 	d.podMode = true
-	// The daemon was built from the commit the values file names, the normal
-	// state; a test that models a partial roll sets its own build commit.
-	d.fullBuildCommitFn = func() (string, error) { return commits[1], nil }
+	// The rig sets no build commit, like a build that records none: runningCommit
+	// reads the values file, which names commits[1]. A test that needs the daemon's
+	// own commit sets it with setBuildCommit.
+	d.fullBuildCommitFn = func() (string, error) { return "", errors.New("the rig sets no build commit") }
 	// Nothing in this rig reads the host's environment or a resolver: the gateway
 	// URL is empty unless a test sets one, and a lookup is a test's fake.
 	d.getenv = func(string) string { return "" }
@@ -178,6 +179,12 @@ func newUpdateJobRig(t *testing.T, cfg *config.UpdateConfig) *updateJobRig {
 		bare: bare, git: world.Open(bare).(pairReadyGit), commits: commits, clock: clock,
 		remote: remote, main: main,
 	}
+}
+
+// setBuildCommit gives the daemon a build commit of its own, the state the rig
+// leaves absent, so runningCommit reads it instead of the values file.
+func (r *updateJobRig) setBuildCommit(commit string) {
+	r.d.fullBuildCommitFn = func() (string, error) { return commit, nil }
 }
 
 // runningRefs is the daemon and polecat references writeRunningImages records.
@@ -653,6 +660,7 @@ func TestTriggerPodUpdateNeverStartsAJobForThePairTheDaemonRuns(t *testing.T) {
 			t.Parallel()
 			r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
 			running := r.commits[1]
+			r.setBuildCommit(running)
 			writeRunningImages(t, r.town, r.commits[0])
 			r.pairFor(t, running, true, true)
 			writeRunningImages(t, r.town, tt.atDecision(r))
@@ -724,6 +732,21 @@ func TestRunningCommitFallsBackToTheValuesFileWhenTheBuildIsNotAFullSha(t *testi
 			assert.Equal(t, values, got, "the values file's commit was not used")
 		})
 	}
+}
+
+// TestUpdateJobRigSetsNoBuildCommit: the shared rig leaves the build commit
+// unset, so runningCommit reads the values file and not one commit every test
+// using the rig shares. A test that needs the daemon's own commit sets it.
+func TestUpdateJobRigSetsNoBuildCommit(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, nil)
+
+	_, err := r.d.fullBuildCommit()
+	require.Error(t, err, "the rig set a build commit")
+
+	got, err := r.d.runningCommit()
+	require.NoError(t, err)
+	assert.Equal(t, r.commits[1], got, "runningCommit did not read the values file")
 }
 
 // TestUpdateJobCreatesNothingWithOneImageMissing: a commit with only one of its
@@ -890,7 +913,7 @@ func TestUpdateJobNewerPairLaunchesItsOwnJob(t *testing.T) {
 	// both pair-ready commits are ahead of the running one, and the newest is the
 	// roll's target.
 	writeRunningImages(t, r.town, r.commits[0])
-	r.d.fullBuildCommitFn = func() (string, error) { return r.commits[0], nil }
+	r.setBuildCommit(r.commits[0])
 	older := r.commits[1]
 	olderName := "gt-update-" + older[:12]
 	r.cluster.made[olderName] = []byte("earlier")
