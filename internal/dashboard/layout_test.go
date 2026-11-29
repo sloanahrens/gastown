@@ -87,6 +87,28 @@ func TestNoFeedPanel(t *testing.T) {
 	}
 }
 
+// The Birds panel is gone from the page: no birds or birdsnote element and no
+// fold under the birds key (gt-3oto5z). The Beads pane is the positive control:
+// a lookup that found nothing would pass the absence checks.
+func TestNoBirdsPanel(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	if got := pageExpr(t, dom, `document.getElementById("beads") !== null`); got != "true" {
+		t.Fatal("the stub's element lookup finds no #beads, so the absence checks below prove nothing")
+	}
+	for _, id := range []string{"birds", "birdsnote"} {
+		if got := pageExpr(t, dom, `document.getElementById(`+quoteJS(id)+`) === null`); got != "true" {
+			t.Errorf("the page still has #%s", id)
+		}
+	}
+	for _, key := range dom.foldKeys(t) {
+		if key == "birds" {
+			t.Error("the page still folds a section under the key \"birds\"")
+		}
+	}
+}
+
 // The entry frame is still a sign the stream is alive: a stream that carries
 // only entry frames restarts the watchdog's clock and is never replaced. The
 // backlog frame is covered by TestANamedEventRestartsTheWatchdog (gt-069f5).
@@ -106,19 +128,19 @@ func TestEntryFramesRestartTheWatchdog(t *testing.T) {
 }
 
 // A reader's saved folds may still name sections the page has dropped (feed,
-// overseer, tiersweep): they are ignored, and the sections that remain keep
-// their saved choice and their defaults (gt-069f5, gt-gfglv0).
+// overseer, tiersweep, birds): they are ignored, and the sections that remain
+// keep their saved choice and their defaults (gt-069f5, gt-gfglv0, gt-3oto5z).
 func TestSavedFoldsNamingRemovedSectionsAreIgnored(t *testing.T) {
 	t.Parallel()
 
-	dom := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"feed":false,"overseer":false,"tiersweep":false,"landings":true,"birds":false}`})
+	dom := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"feed":false,"overseer":false,"tiersweep":false,"birds":false,"landings":true,"machine":false}`})
 	wantFold(t, dom.fold(t, "landings"), "landings", true)
-	wantFold(t, dom.fold(t, "birds"), "birds", false)
+	wantFold(t, dom.fold(t, "machine"), "machine", false)
 	wantFold(t, dom.fold(t, "rigs"), "rigs", true)
 
 	// A save that names only the dropped sections reads every section the way a
 	// reader with no saved choice does.
-	onlyDropped := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"feed":false,"overseer":false}`})
+	onlyDropped := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"feed":false,"overseer":false,"tiersweep":false,"birds":false}`})
 	fresh := newPageDOM(t)
 	for _, key := range fresh.foldKeys(t) {
 		if got, want := onlyDropped.fold(t, key), fresh.fold(t, key); !reflect.DeepEqual(got, want) {
