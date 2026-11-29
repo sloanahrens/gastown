@@ -358,11 +358,11 @@ func TestStreamListEventsDrawTheSameRowsAsTheWholeState(t *testing.T) {
 		first.Write(f)
 	}
 
-	// Beads starts closed and a closed section's body is skipped on a push, so
-	// both windows open it to compare the rows it draws.
-	split := newPageDOMOpening(t, "beads")
+	// Beads and Polecats start closed and a closed section's body is skipped on a
+	// push, so both windows open them to compare the rows they draw.
+	split := newPageDOMOpening(t, "beads", "polecats")
 	deliverFrames(t, split, first.String())
-	whole := newPageDOMOpening(t, "beads")
+	whole := newPageDOMOpening(t, "beads", "polecats")
 	deliverStream(t, whole, "state", mustJSONString(t, h.State()))
 
 	assertSameDrawing := func(when string) {

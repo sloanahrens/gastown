@@ -81,7 +81,9 @@ func TestPolecatsIsInLandingsBetweenItsFiguresAndRows(t *testing.T) {
 	t.Parallel()
 
 	st := landingsSeatsState(t)
-	dom := newPageDOM(t)
+	// Polecats starts closed and a push leaves a closed body undrawn, so the
+	// reader opens it to see (and this test to read) the seats.
+	dom := newPageDOMOpening(t, "polecats")
 	renderWorkReading(t, dom, st)
 
 	kinds := landingsBodyKinds(t, dom)
@@ -105,7 +107,7 @@ func TestPolecatsIsInLandingsBetweenItsFiguresAndRows(t *testing.T) {
 
 	fold := dom.fold(t, "polecats")
 	if fold.Collapsed {
-		t.Error("the Polecats section starts collapsed, want it open for a reader with no saved choice")
+		t.Error("the opened Polecats section is collapsed, want it drawn with its seats")
 	}
 	if fold.Summary != "1 working · 1 idle" {
 		t.Errorf("the Polecats header reads %q, want the summary the old pane header showed", fold.Summary)
@@ -152,7 +154,7 @@ func TestThePolecatsSectionKeepsItsFoldAcrossALandingsRedraw(t *testing.T) {
 	t.Parallel()
 
 	st := landingsSeatsState(t)
-	dom := newPageDOM(t)
+	dom := newPageDOMOpening(t, "polecats")
 	renderWorkReading(t, dom, st)
 	dom.press(t, "polecats", "click")
 	wantFold(t, dom.fold(t, "polecats"), "polecats", true)
@@ -191,13 +193,22 @@ func TestTheStandalonePolecatsPaneIsGone(t *testing.T) {
 	}
 }
 
-// TestThePolecatsSectionCollapsesAndIsRememberedInLandings reads the section's
-// fold after a reader closes it and a reload: the same key the other sections
-// use, saved in gt-fold, so the choice holds across a reload.
+// TestThePolecatsSectionCollapsesAndIsRememberedInLandings opens the section
+// from the closed default, reads the table it draws, then closes it and
+// reloads: the same key the other sections use, saved in gt-fold, so the choice
+// holds across a reload (gt-jh34cr).
 func TestThePolecatsSectionCollapsesAndIsRememberedInLandings(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
+	// Polecats starts closed, so the reader's press is what opens and draws it.
+	dom.press(t, "polecats", "click")
+	wantFold(t, dom.fold(t, "polecats"), "polecats", false)
+	renderWorkReading(t, dom, landingsSeatsState(t))
+	if rows := workRows(t, dom); len(rows) != 3 {
+		t.Errorf("the opened Polecats section drew %d rows, want a header and two seats", len(rows))
+	}
+
 	dom.press(t, "polecats", "click")
 	wantFold(t, dom.fold(t, "polecats"), "polecats", true)
 	if got := dom.storage(t)["gt-fold"]; !regexp.MustCompile(`"polecats":\s*true`).MatchString(got) {
