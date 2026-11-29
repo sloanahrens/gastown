@@ -8,17 +8,16 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 )
 
 const (
 	dockerfileName = "Dockerfile.bd"
 
-	// composeFile is the compose unit the gateway runs under, from this
-	// package's directory: the file whose --verbs value names where the image
-	// must carry its policy file.
-	composeFile = "../data/docker-compose.yml"
+	// composeVerbsPath is the --verbs value the data compose unit passed to the
+	// bd gateway: where inside the image its policy file must reach. The unit no
+	// longer starts the gateway, so the path is held here instead of read from
+	// the compose file.
+	composeVerbsPath = "/etc/bdgw/verbs.json"
 )
 
 // numericNonRootUser is a USER instruction naming a uid, or uid:gid, above zero.
@@ -67,34 +66,6 @@ func shimInstructions(lines []string) []string {
 	return out
 }
 
-// composeVerbsPath returns the --verbs value the compose unit starts the
-// gateway with: the path inside the image its policy file must reach.
-func composeVerbsPath(t *testing.T) string {
-	t.Helper()
-	raw, err := os.ReadFile(composeFile)
-	if err != nil {
-		t.Fatalf("reading %s: %v", composeFile, err)
-	}
-	var unit struct {
-		Services struct {
-			BD struct {
-				Command []string `yaml:"command"`
-			} `yaml:"bd"`
-		} `yaml:"services"`
-	}
-	if err := yaml.Unmarshal(raw, &unit); err != nil {
-		t.Fatalf("%s is not valid YAML: %v", composeFile, err)
-	}
-	cmd := unit.Services.BD.Command
-	for i := 0; i+1 < len(cmd); i++ {
-		if cmd[i] == "--verbs" {
-			return cmd[i+1]
-		}
-	}
-	t.Fatalf("%s: the bd service's command has no --verbs value", composeFile)
-	return ""
-}
-
 func TestDockerfileBdShape(t *testing.T) {
 	t.Parallel()
 	lines := readInstructions(t)
@@ -104,7 +75,7 @@ func TestDockerfileBdShape(t *testing.T) {
 		{"the real bd is bd on PATH", "RUN ln -sf /usr/local/bin/bd.real /usr/local/bin/bd"},
 		{"the gateway is copied in", "COPY --chmod=0755 bdgw /usr/local/bin/bdgw"},
 		{"the policy directory is traversable by the non-root user", "RUN mkdir -p /etc/bdgw && chmod 0755 /etc/bdgw"},
-		{"the policy file is copied where the compose unit reads it", "COPY --chmod=0444 verbs.json " + composeVerbsPath(t)},
+		{"the policy file is copied at the compose unit's --verbs path", "COPY --chmod=0444 verbs.json " + composeVerbsPath},
 		{"the workspace parent is owned by the gateway user", "RUN mkdir -p /var/lib/bdgw && chown 65532:65532 /var/lib/bdgw"},
 		{"the workspace root keeps its /ws name", "RUN ln -s /var/lib/bdgw/ws /ws"},
 		{"the user is the gateway uid", "USER 65532:65532"},
@@ -120,7 +91,7 @@ func TestDockerfileBdShape(t *testing.T) {
 		// A COPY that creates /etc/bdgw gives it the copied file's mode, 0444,
 		// and the non-root user cannot traverse it.
 		dirAt := indexOf(lines, "RUN mkdir -p /etc/bdgw && chmod 0755 /etc/bdgw")
-		copyAt := indexOf(lines, "COPY --chmod=0444 verbs.json "+composeVerbsPath(t))
+		copyAt := indexOf(lines, "COPY --chmod=0444 verbs.json "+composeVerbsPath)
 		if dirAt < 0 || copyAt < 0 {
 			t.Fatalf("%s has no policy directory line (%d) or policy COPY line (%d), want both", dockerfileName, dirAt, copyAt)
 		}
