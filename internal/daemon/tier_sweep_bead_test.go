@@ -830,6 +830,9 @@ func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 			}
 			dir := t.TempDir()
 			if !tc.missing {
+				// The fixture log is keyed by pkg, the one unit these rows read a
+				// log for; a reason row names no log, so its file is written and
+				// never opened, whatever tier the row carries.
 				if err := os.WriteFile(filepath.Join(dir, tiersweep.LogName("integration", pkg)), []byte(tc.log), 0o600); err != nil {
 					t.Fatal(err)
 				}
@@ -838,6 +841,9 @@ func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 			d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
 
+			// A runner-written reason reaches FailedNames split on spaces, as the
+			// sweep's record writes it (gt-q07xgn tracks collapsing it); a list
+			// that opens with no unit reads as one reason whole.
 			red := map[string]tierSweepTierResult{
 				tier: {Verdict: tierSweepRed, Passed: 9, Failed: 1, FailedNames: strings.Fields(unit), Log: stageLog, LogDir: dir},
 			}
@@ -1388,8 +1394,9 @@ func TestTierSweepBead_ShellCheckCommandIsTheStageCommand(t *testing.T) {
 // When the sweep could not name a unit it files the reason instead ("no
 // verdict line (exit 1)"). That reason is its own explanation, not a package
 // or a script, so the bead's prose names the tier: a polecat reading "Fix the
-// failure in no verdict line (exit 1)" learns nothing it can act on. Only the
-// prose is asked to leave it out; the failing-tests block quotes it (gt-2oyrcq).
+// failure in no verdict line (exit 1)" learns nothing it can act on. The
+// failing-tests block quotes it once as the sweep's reason; the prose on either
+// side of that quote still names the tier (gt-2oyrcq).
 func TestTierSweepBead_StandInUnitNamesTheTier(t *testing.T) {
 	t.Parallel()
 	for _, unit := range []string{tierSweepNoName, "no verdict line (exit 1)", "no verdict line", "timeout"} {
@@ -1407,7 +1414,14 @@ func TestTierSweepBead_StandInUnitNamesTheTier(t *testing.T) {
 			if v := lintTierSweepBead(opts); !v.Clean() {
 				t.Fatalf("the stand-in bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), description)
 			}
-			if _, prose, _ := strings.Cut(description, "## "); strings.Contains(prose, unit) {
+			// The failing-tests block quotes the stand-in once, as the sweep's
+			// reason; the prose on either side of that one quote must name the
+			// tier instead of reading the reason as a unit (gt-2oyrcq). Cutting
+			// at the quote is what lets the check fail: a subject that leaked the
+			// stand-in into the sections sits after it.
+			reason := "no test names: the sweep named no failing unit; its reason is: " + unit
+			before, after, _ := strings.Cut(description, reason)
+			if strings.Contains(before, unit) || strings.Contains(after, unit) {
 				t.Errorf("the bead's prose quotes the stand-in %q as a unit:\n%s", unit, description)
 			}
 			if !strings.Contains(description, "the integration tier") {
