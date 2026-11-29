@@ -132,6 +132,47 @@ Three facts drive everything below.
   successful landing. A Forgejo gate needs the candidate to have a name CI can
   see, which is why the design introduces `land/<bead>`.
 
+## The landing record
+
+The landings line carries these fields:
+
+- `sp_estimate`, the bead's `sp:` estimate read from the bead as it landed. A
+  bead with no estimate writes no field. A failed read writes no field, and the
+  landing stands.
+- `added_lines` and `files_changed`, summed from `git diff --numstat --no-renames`
+  over base..landed. A diff that cannot be read leaves both at zero and is
+  logged. The landing stands.
+- `om_rounds`, the highest attempt the reviews ledger holds for the bead when
+  the record is written, read through the ledger's own reader. A ledger that
+  cannot be read logs one line and writes no field. The landing stands.
+
+When the bead carries an `sp:` estimate and the polecat time is exact, the
+worker also writes an `sp-actual:N` label from that time. A lower or upper
+bound, an absent time, a value `storypoints.FromMinutes` rejects, and a bead
+with no estimate all skip the label. Each skip is logged. A failed label write
+is logged and leaves the landing as it is.
+
+### A rejection
+
+A rejection note the bead write cannot append is kept in
+`<town>/.runtime/landings/records.jsonl`. Each landing pass writes the kept notes
+once bd answers. It drops a note the bead already carries. It leaves in place a
+note that still fails.
+
+A comment or test-style minor becomes one note on the landing's bead. The other
+minor findings of an approved landing go in one follow-up bead per source file
+and UTC day. An open bead takes more findings while it is open. The feed
+de-duplicates against earlier beads. It pauses while the open count is at
+`merge_queue.followup_backpressure` (40 by default). A follow-up's own landing
+files none.
+
+Before a minor finding becomes a bead it meets the skip policy. A finding whose
+title names a comment that the lessons table classes as a comment claim is
+skipped as `doc-nit`. So is a finding whose title asks for a typo, spelling,
+grammar or wording fix. One under `.forgejo/workflows/` is skipped as
+`protected-path`, because an agent push may not change a workflow file. The feed
+logs each skip and its reason.
+
 ## What changes, decision by decision
 
 One subsection per epic decision, naming the code it lands in. "New" means the

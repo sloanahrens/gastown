@@ -243,6 +243,46 @@ addresses: `http://192.168.5.2:7440` and `http://bd-gateway.gt.svc:7440`. The
 policy `deploy/k8s/bd-gateway-service-admission.yaml` holds the `bd-gateway`
 Service to ClusterIP with no external address, so nothing wider is admitted.
 
+#### What the Job does
+
+When the images workflow has published a green commit's daemon and polecat
+images as a pair, and the pair is newer than the running commit, the attention
+queue gains a *deploy-pair-ready* item.
+
+Before the check calls a pair ready, it reads the bd commit the green commit's
+`deploy/daemon/image-pins` names. It compares the schema level that commit
+carries with the level the live database has migrated to. A pair whose pin
+carries another level raises a *deploy-pair-skew* item naming the pin and both
+levels, because the daemon the roll would start is refused at its startup
+handshake. A level the check cannot read raises a *deploy-pair-unreadable* item
+in place of *deploy-pair-ready*, naming the commit and the read error. That item
+clears when the level reads again, and an unverified pair never reads as one
+whose levels agree.
+
+The Job's init container records the pair's digests in
+`.runtime/update/images.yaml`. Its `update` container moves up to three
+Deployments. The bd gateway's moves first, when the cluster has one and the pair
+names its image, because a gateway change runs with the previous daemon for one
+roll. The daemon's moves next. Its container takes the daemon image. Its pod
+template takes the polecat image annotation. The dashboard's moves last, when
+the cluster has one. The Job waits for each rollout, so the daemon is not
+patched until the gateway is new and Ready. A step that fails, the gateway's
+included, puts the recorded previous pair back on all three Deployments. The
+run then verifies the installed build and the town's health.
+
+After an ok run on a pod, the run writes the pair, with its commit line, into
+the town's own `<town>/gastown/deploy/values/images.yaml`. That is the running
+values file the pair-ready check reads. The values file holds digests, never
+tags, so the pod runs exactly the commit the file names. `gt update images --bd`
+also records the digest of the bd gateway image built for that commit under a
+`bd:` key. A pod roll refuses a values file without that key, because the town's
+copy of the file names the compose unit's bd image. The pair check compares the
+gateway image too when both pairs name one.
+
+The daemon's polecat-image step publishes the polecat image to the registry the
+town's `daemon.env` names, `localhost:5001/gastown-polecat:dev` here, when it
+builds a new image or resumes a publish that did not finish.
+
 #### Proof before the switch is turned on
 
 Turn `patrols.update.enabled` on in a pod only after one roll has run by hand
