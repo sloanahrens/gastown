@@ -17,11 +17,11 @@ import (
 	"time"
 )
 
-// The daily analysis: one run a day rebuilds the mango binary when its source
-// moved, runs the extract, joins the landings to the snapshots and the peaks,
-// runs the mango stage over the three targets and publishes the panel the
-// dashboard reads. The stamp is written last, so a run that fails anywhere
-// leaves the last good panel and stamp in place and the next run retries.
+// The daily analysis: one run a day runs the extract, joins the landings to the
+// snapshots and the peaks, runs the mango stage over the targets when the box
+// search is set, and publishes the panel the dashboard reads. The stamp is
+// written last, so a run that fails anywhere leaves the last good panel and
+// stamp in place and the next run retries.
 
 const (
 	// DailyEvery is the interval a daily run's period covers: DuePeriod names
@@ -122,9 +122,10 @@ type AnalysisOptions struct {
 	// is mangoBuildTarget.
 	BuildTarget string
 	// BoxSearch, when set, rebuilds mango from MangoGitDir's origin/main before
-	// the mango stage (ensureMango). Zero means off: no git archive and no go
-	// build run, and the stage uses the binary already at MangoBin. The operator
-	// parked the box search as a quarterly offline re-run (gt-3w21le).
+	// the mango stage (ensureMango) and runs the stage over the targets. Zero
+	// means off: no git archive, no go build and no mango command run, and the
+	// panel's targets is an empty list. The operator parked the box search as a
+	// quarterly offline re-run (gt-3w21le, gt-maf1kh).
 	BoxSearch bool
 	// LookPath finds go on PATH: the build runs only when it is found, so a
 	// daemon image with no toolchain uses the binary it carries. Nil is the
@@ -258,8 +259,9 @@ func (p *analysisPhases) end(phase string) {
 // RunAnalysis runs the daily analysis when its stamp is older than DueAfter, and
 // publishes panel.json, the joined landings and the stamp into
 // <town>/.runtime/metrics/latest. A run that is not due returns Ran false and
-// no error. It rebuilds mango (ensureMango) only when AnalysisOptions.BoxSearch
-// is set; otherwise the mango stage uses the binary already at MangoBin.
+// no error. It rebuilds mango (ensureMango) and runs the mango stage only when
+// AnalysisOptions.BoxSearch is set; otherwise no mango command runs and the
+// panel's targets is an empty list.
 //
 // A failed step returns its error with the old panel.json and the old stamp
 // still in place, so the failure costs the next run's retry rather than a day
@@ -354,7 +356,14 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	cuts := o.EraCuts(env)
 	eras := SplitByEra(joined, cuts)
 	phases.end("join")
-	targets, split, err := analyseTargets(ctx, env, o, joinHeader, eras, explainOnly)
+	// With the box search off no mango command runs and the panel's targets is
+	// an empty list. The split's dates come from the join, so the panel still
+	// names them either way.
+	targets := []TargetResult{}
+	split := panelSplit(eras.Train, eras.Holdout)
+	if o.BoxSearch {
+		targets, split, err = analyseTargets(ctx, env, o, joinHeader, eras, explainOnly)
+	}
 	phases.end("targets")
 	if err != nil {
 		return res, err

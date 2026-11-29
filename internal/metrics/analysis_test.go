@@ -1562,6 +1562,64 @@ func TestAnalysisBoxSearchBuild(t *testing.T) {
 	}
 }
 
+// TestAnalysisBoxSearchTargets holds the box search option to the mango stage:
+// with it off the run records no ingest or explore command and the published
+// panel's targets is an empty list, and with it on the stage runs both over the
+// targets.
+func TestAnalysisBoxSearchTargets(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		boxSearch bool
+		wantRun   bool
+	}{
+		{"the box search off: no ingest or explore, and no targets", false, false},
+		{"the box search on: the ingest and explore commands run", true, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town, dayDir := analysisTown(t)
+			opts := analysisOptions(town)
+			opts.BoxSearch = tc.boxSearch
+			env, calls := analysisEnv(t, town, dayDir, nil)
+
+			res, err := RunAnalysis(context.Background(), env, opts)
+			if err != nil {
+				t.Fatalf("RunAnalysis: %v", err)
+			}
+			if !res.Ran {
+				t.Fatal("RunAnalysis was not due on a town with no stamp")
+			}
+			ingested := indexOf(*calls, "ingest") >= 0
+			explored := indexOf(*calls, "explore") >= 0
+			if ingested != tc.wantRun || explored != tc.wantRun {
+				t.Fatalf("mango ingest ran = %v, explore ran = %v, want both %v (calls: %v)", ingested, explored, tc.wantRun, *calls)
+			}
+			raw, err := os.ReadFile(filepath.Join(res.Dir, panelName))
+			if err != nil {
+				t.Fatalf("panel.json: %v", err)
+			}
+			var published Panel
+			if err := json.Unmarshal(raw, &published); err != nil {
+				t.Fatalf("panel.json does not parse: %v", err)
+			}
+			if tc.wantRun {
+				if len(published.Targets) != len(mangoTargets) {
+					t.Errorf("panel.json targets = %d rows, want every target: %d", len(published.Targets), len(mangoTargets))
+				}
+				return
+			}
+			if !bytes.Contains(raw, []byte(`"targets": []`)) {
+				t.Errorf("panel.json = %s, want targets written as an empty list", raw)
+			}
+			if published.Targets == nil || len(published.Targets) != 0 {
+				t.Errorf("panel.json targets = %+v, want an empty list", published.Targets)
+			}
+		})
+	}
+}
+
 // TestEnsureMango holds the build to a host with go on PATH. Without go the
 // binary at MangoBin is used as it is, and a missing one is an error naming
 // its platform path; with go the build writes into that path.
@@ -1699,8 +1757,12 @@ func TestAnalyseSkipsTargetsUnderMinimumSupport(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
 	env, calls := analysisEnv(t, town, dayDir, nil)
+	opts := analysisOptions(town)
+	// This test expects the mango stage over the targets, so it opts the box
+	// search in.
+	opts.BoxSearch = true
 
-	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	res, err := RunAnalysis(context.Background(), env, opts)
 	if err != nil {
 		t.Fatalf("RunAnalysis: %v", err)
 	}

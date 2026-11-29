@@ -51,8 +51,8 @@ func TestMetricsAnalysePrintsTheReceiptOfWhatItDid(t *testing.T) {
 		if err := os.MkdirAll(day, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		// A header and no rows: a day with no landings, so the mango stage has
-		// no target to run and the panel still publishes.
+		// A header and no rows: the daily options leave the box search off, so
+		// the panel publishes with no target rows.
 		if err := os.WriteFile(filepath.Join(day, "landings.csv"), []byte("bead,rig,landed_at\r\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +67,7 @@ func TestMetricsAnalysePrintsTheReceiptOfWhatItDid(t *testing.T) {
 		if err := runMetricsAnalyse(context.Background(), &out, env, analysisPaths(town)); err != nil {
 			t.Fatalf("runMetricsAnalyse: %v", err)
 		}
-		want := "analyse " + analyseNow.Format(time.RFC3339) + ": 0 landings, 2 targets -> " +
+		want := "analyse " + analyseNow.Format(time.RFC3339) + ": 0 landings, 0 targets -> " +
 			filepath.Join(town, ".runtime", "metrics", "latest", "panel.json") + "\n"
 		if got := out.String(); got != want || strings.Count(got, "\n") != 1 {
 			t.Fatalf("receipt = %q, want %q", got, want)
@@ -185,7 +185,7 @@ func TestRunMetricsAnalyseNeedsNoSourceCheckout(t *testing.T) {
 		if err := runMetricsAnalyse(context.Background(), &out, fakeAnalyseEnv(t, town), analysisPaths(town)); err != nil {
 			t.Fatalf("runMetricsAnalyse on a town with no gt source checkout: %v", err)
 		}
-		want := "analyse " + analyseNow.Format(time.RFC3339) + ": 0 landings, 2 targets -> " +
+		want := "analyse " + analyseNow.Format(time.RFC3339) + ": 0 landings, 0 targets -> " +
 			filepath.Join(town, ".runtime", "metrics", "latest", "panel.json") + "\n"
 		if got := out.String(); got != want {
 			t.Fatalf("receipt = %q, want %q", got, want)
@@ -256,8 +256,8 @@ func analyseTown(t *testing.T) string {
 	if err := os.MkdirAll(day, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// A header and no rows: no landing is old enough to train on, so the mango
-	// stage never reaches its binary.
+	// A header and no rows: the daily options leave the box search off, so the
+	// mango stage never reaches its binary.
 	if err := os.WriteFile(filepath.Join(day, "landings.csv"), []byte("bead,rig,landed_at\r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -277,9 +277,8 @@ func writeAnalyseStamp(t *testing.T, town string, at time.Time) {
 }
 
 // fakeAnalyseEnv answers a run's reads of the town: the clock is analyseNow,
-// the files are the test's, and the commands are stubs. The mango head and the
-// build run through RunEnv; the stage would run the binary, and no landing on
-// this day is old enough to train it, so Run fails the run if it is asked.
+// the files are the test's, and the commands are stubs. The daily options leave
+// the box search off, so no mango command runs; Run fails the run if it is asked.
 func fakeAnalyseEnv(t *testing.T, town string) metrics.Env {
 	t.Helper()
 	return metrics.Env{
