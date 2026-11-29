@@ -1604,6 +1604,107 @@ func TestSquashRunFreesBothGuardsWhenTheRunPanics(t *testing.T) {
 	assertSquashMaintMuFree(t, d)
 }
 
+// TestSquashRunHolder pins the holder name the squash run leaves on the gc flag
+// (gt-w4xl61): it names its database while it holds the flag, and the name is
+// empty once the run returns, panics included, and after a take refused by a
+// Dolt task.
+func TestSquashRunHolder(t *testing.T) {
+	t.Parallel()
+	const want = "squash run of gt"
+	failed := errors.New("doltsquash: the catch-up: read failed")
+	cases := map[string]struct {
+		runErr     error
+		panics     bool
+		holdReader bool
+		wantErr    error
+		wantCalls  int
+	}{
+		"a completed run":        {wantCalls: 1},
+		"a failed run":           {runErr: failed, wantErr: failed, wantCalls: 1},
+		"a run that panics":      {panics: true, wantCalls: 1},
+		"refused by a Dolt task": {holdReader: true, wantErr: errSquashDoltTaskInFlight},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, _ := squashDueDaemon(t)
+			var calls int
+			var during string
+			d.maint.squashRun = func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error) {
+				calls++
+				during, _ = d.maintenanceFlagHolder.Load().(string)
+				if tc.panics {
+					panic("the engine panicked")
+				}
+				return doltsquash.RunResult{}, tc.runErr
+			}
+			if tc.holdReader {
+				release, ok := d.tryDoltTask("doctor_dog")
+				if !ok {
+					t.Fatal("the Dolt task could not take the read side")
+				}
+				defer release()
+			}
+
+			var err error
+			panicked := false
+			func() {
+				defer func() { panicked = recover() != nil }()
+				_, err = d.runSquashDatabaseExclusive(context.Background(), "gt", squashTestNow, &agentconfig.SquashSettings{MaxRuntime: time.Minute})
+			}()
+			if panicked != tc.panics || !errors.Is(err, tc.wantErr) || calls != tc.wantCalls {
+				t.Fatalf("panicked=%v, returned %v after %d run(s); want panicked=%v, %v after %d", panicked, err, calls, tc.panics, tc.wantErr, tc.wantCalls)
+			}
+			if tc.wantCalls == 1 && during != want {
+				t.Errorf("the run named the flag's holder %q, want %q", during, want)
+			}
+			if after, _ := d.maintenanceFlagHolder.Load().(string); after != "" {
+				t.Errorf("the holder %q outlived the run", after)
+			}
+		})
+	}
+}
+
+// TestSquashRunLeavesAnotherHoldersName pins that the squash run's clear never
+// erases a name another holder set (gt-w4xl61): a run that ends, and a run the
+// gc flag refuses, each leave the other holder's name in place.
+func TestSquashRunLeavesAnotherHoldersName(t *testing.T) {
+	t.Parallel()
+	const other = "maintenance gc cycle"
+	cases := map[string]struct {
+		flagHeld  bool
+		wantErr   error
+		wantCalls int
+	}{
+		"a run that ends":           {wantCalls: 1},
+		"a run the gc flag refuses": {flagHeld: true, wantErr: errSquashGCRunning},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, _ := squashDueDaemon(t)
+			var calls int
+			d.maint.squashRun = func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error) {
+				calls++
+				d.maintenanceFlagHolder.Store(other)
+				return doltsquash.RunResult{}, nil
+			}
+			if tc.flagHeld {
+				d.maintenanceGCRunning.Store(true)
+				d.maintenanceFlagHolder.Store(other)
+			}
+
+			_, err := d.runSquashDatabaseExclusive(context.Background(), "gt", squashTestNow, &agentconfig.SquashSettings{MaxRuntime: time.Minute})
+			if !errors.Is(err, tc.wantErr) || calls != tc.wantCalls {
+				t.Fatalf("returned %v after %d run(s), want %v after %d", err, calls, tc.wantErr, tc.wantCalls)
+			}
+			if after, _ := d.maintenanceFlagHolder.Load().(string); after != other {
+				t.Errorf("the holder is %q, want the other holder's %q kept", after, other)
+			}
+		})
+	}
+}
+
 // TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree is the flag box: a call
 // refused by a held gc flag returns before doltMaintMu is taken, so the flag's
 // holder takes the mutex itself, and the flag stays the holder's until it

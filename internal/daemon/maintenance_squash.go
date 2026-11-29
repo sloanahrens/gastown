@@ -540,12 +540,18 @@ var errSquashDoltTaskInFlight = errors.New("a daemon Dolt task or the gc holds t
 // cycle or Dolt task runs beside the squash: the gc takes the side per database
 // and Dolt tasks hold its read side through tryDoltTask. A held flag or mutex
 // returns an error and starts nothing; each is released by the take that ended,
-// so a deferred run never frees a cycle's flag (gt-g0lds7).
+// so a deferred run never frees a cycle's flag (gt-g0lds7). While it holds the
+// flag it names itself in maintenanceFlagHolder (gt-w4xl61).
 func (d *Daemon) runSquashDatabaseExclusive(ctx context.Context, db string, cut time.Time, settings *agentconfig.SquashSettings) (doltsquash.RunResult, error) {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		return doltsquash.RunResult{}, errSquashGCRunning
 	}
 	defer d.maintenanceGCRunning.Store(false)
+	holder := "squash run of " + db
+	d.maintenanceFlagHolder.Store(holder)
+	// The clear is a compare-and-swap so a name another holder set is never
+	// erased. Defers run last-in first-out, so it runs before the release above.
+	defer d.maintenanceFlagHolder.CompareAndSwap(holder, "")
 	if !d.doltMaintMu.TryLock() {
 		return doltsquash.RunResult{}, errSquashDoltTaskInFlight
 	}
