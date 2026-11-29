@@ -869,8 +869,8 @@ func TestHMSkewDroppedEscalationIsLoggedAndRetried(t *testing.T) {
 	d.hmSkewOnce()
 
 	esc := rec.Escalations()
-	if len(esc) != maxEscalationRetries+1 {
-		t.Fatalf("escalations = %d, want the %d failed attempts and the retry on the next reading", len(esc), maxEscalationRetries)
+	if len(esc) != 2 {
+		t.Fatalf("escalations = %d, want the 1 failed attempt and the retry on the next reading", len(esc))
 	}
 	if last := esc[len(esc)-1]; last.Err != nil {
 		t.Errorf("the retry on the next reading failed too: %v", last.Err)

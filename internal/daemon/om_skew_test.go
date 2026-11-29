@@ -419,8 +419,8 @@ func TestOMSkewDroppedEscalationRetries(t *testing.T) {
 	d.omSkewOnce()
 
 	got := rec.Escalations()
-	if len(got) != maxEscalationRetries+1 {
-		t.Fatalf("escalations = %d, want the %d failed attempts and the retry on the next check", len(got), maxEscalationRetries)
+	if len(got) != 2 {
+		t.Fatalf("escalations = %d, want the 1 failed attempt and the retry on the next check", len(got))
 	}
 	if got[len(got)-1].Err != nil {
 		t.Errorf("the retry after the drop failed too: %v", got[len(got)-1].Err)

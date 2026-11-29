@@ -2423,14 +2423,6 @@ func TestDefaultEscalationTimeout(t *testing.T) {
 	}
 }
 
-// TestMaxEscalationRetries verifies the retry budget.
-func TestMaxEscalationRetries(t *testing.T) {
-	t.Parallel()
-	if maxEscalationRetries != 1 {
-		t.Errorf("maxEscalationRetries = %d, want 1", maxEscalationRetries)
-	}
-}
-
 // TestEscalateMakesOneAttempt verifies that a notifier that fails its first call
 // gives the returned error after exactly one attempt: no retry, no time passing on
 // the daemon's clock, and one escalation_dropped feed line holding the message
@@ -2477,6 +2469,38 @@ func TestEscalateMakesOneAttempt(t *testing.T) {
 	}
 	if len(dropped) != 1 || dropped[0]["message"] != "test failed" {
 		t.Errorf("escalation_dropped lines = %v, want one holding the message", dropped)
+	}
+}
+
+// TestEscalateCancelledBaseSendsNothing: the pass that owns the send has
+// already ended, so escalateAlertSeverityCtx abandons it before reaching the
+// notifier. Nothing is recorded and no escalation_dropped line is written: the
+// alert's state is left for the next pass to decide, rather than spent on a
+// send nobody is waiting for (gt-gg9hv.48).
+func TestEscalateCancelledBaseSendsNothing(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	rec := notifyfake.New()
+	d := &Daemon{
+		logger:   log.New(io.Discard, "", 0),
+		config:   &Config{TownRoot: townRoot},
+		notifier: rec,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := d.escalateAlertSeverityCtx(ctx, "HIGH", "k", "main_branch_test", "test failed"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("escalateAlertSeverityCtx = %v, want context.Canceled", err)
+	}
+	if got := rec.Escalations(); len(got) != 0 {
+		t.Errorf("escalations = %d, want none: a canceled caller sends nothing", len(got))
+	}
+	data, err := os.ReadFile(filepath.Join(townRoot, ".events.jsonl"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("read events: %v", err)
+	}
+	if strings.Contains(string(data), events.TypeEscalationDropped) {
+		t.Errorf("events hold an escalation_dropped line:\n%s", data)
 	}
 }
 
@@ -2605,11 +2629,9 @@ func TestEscalate_TimedOutAttemptsAreLoggedAsTimeouts(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("escalateAlertErr = %v, want the wrapped deadline", err)
 	}
-	for attempt := 1; attempt <= maxEscalationRetries; attempt++ {
-		want := fmt.Sprintf("escalate(main_branch_test): attempt %d/%d timed out after %s", attempt, maxEscalationRetries, defaultEscalationTimeout)
-		if !strings.Contains(logs.String(), want) {
-			t.Errorf("log lacks %q:\n%s", want, logs.String())
-		}
+	want := fmt.Sprintf("escalate(main_branch_test): attempt 1/1 timed out after %s", defaultEscalationTimeout)
+	if !strings.Contains(logs.String(), want) {
+		t.Errorf("log lacks %q:\n%s", want, logs.String())
 	}
 	if strings.Contains(logs.String(), "failed:") {
 		t.Errorf("a timed-out attempt was logged as an ordinary failure:\n%s", logs.String())
