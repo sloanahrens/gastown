@@ -17,7 +17,8 @@ const unnamedEscalationNotesTail = 300
 // FileUnnamedEscalation implements patrolscan.UnnamedEscalationFiler (gt-7046im): it raises the
 // escalation a seat should have filed when it stopped on ESCALATED, naming the seat, the bead, the
 // work it pushed and what to do. A delivery error is returned wrapped with the seat and the bead;
-// the tick reports it in the seat's detail and tries again on the next tick.
+// the tick reports it in the seat's detail, and the next tick calls again while the failure stands
+// (a state re-read, not a timer): escalateAlertErr makes one attempt.
 func (h *patrolScanHost) FileUnnamedEscalation(rig, name, bead string) error {
 	message := fmt.Sprintf("%s/%s exited ESCALATED on %s but filed no escalation naming it: %s; read its last notes (bd show %s, gt peek %s/%s), then answer, or nuke the seat and re-sling the bead. %s",
 		rig, name, bead, h.unnamedPushed(rig, name), bead, rig, name, h.unnamedNotes(rig, bead))
