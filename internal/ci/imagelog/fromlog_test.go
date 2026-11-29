@@ -29,7 +29,7 @@ func TestRecordFromLog(t *testing.T) {
 	}
 }
 
-// TestRecordFromLogRefuses: a log a parser refuses gives that parser's error and no record.
+// TestRecordFromLogRefuses: a log a parser refuses gives the run's record with that parser's error text and no layers or times.
 func TestRecordFromLogRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, log, want string }{
@@ -38,8 +38,9 @@ func TestRecordFromLogRefuses(t *testing.T) {
 		{"build times", "2026-11-27T18:00:00Z ##[group]images\n2026-11-27T18:00:01Z #0 building with \"default\" instance\n2026-11-27T18:00:02Z #1 [1/1] RUN true\n#1 DONE 2s\n2026-11-27T18:00:03Z #2 naming to forgejo:3000/bot-registry/gastown-daemon:green-abc 0.0s done", "has no DONE line with a readable timestamp"},
 	} {
 		rec, err := imagelog.FromLog(imagelog.Record{RunID: 8124, Status: "failure"}, tc.log)
-		if err == nil || !strings.Contains(err.Error(), tc.want) || !reflect.DeepEqual(rec, imagelog.Record{}) {
-			t.Errorf("%s: FromLog = %+v, %v; want no record and an error containing %q", tc.name, rec, err, tc.want)
+		if err != nil || !strings.Contains(rec.Error, tc.want) || rec.RunID != 8124 || rec.Status != "failure" ||
+			rec.Layers != nil || !reflect.DeepEqual(rec.Times, imagelog.Times{}) || rec.BuildTimes != nil {
+			t.Errorf("%s: FromLog = %+v, %v; want a nil error and a record whose Error contains %q with no layers or times", tc.name, rec, err, tc.want)
 		}
 	}
 }
