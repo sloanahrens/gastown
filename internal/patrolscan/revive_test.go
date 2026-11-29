@@ -2,6 +2,7 @@ package patrolscan
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -901,5 +902,83 @@ func TestReviveChainReadsWorkOnce(t *testing.T) {
 	}
 	if len(base.restarts) != 0 {
 		t.Fatalf("restarts = %v, want none: no push, no cut and no escalation; report %v", base.restarts, r.Lines())
+	}
+}
+
+// escalationReadFake records the rig of each escalation read a tick makes.
+type escalationReadFake struct {
+	*fakeEnv
+	reads []string
+}
+
+func (f *escalationReadFake) PolecatEscalations(rig string) ([]Escalation, error) {
+	f.reads = append(f.reads, rig)
+	return f.fakeEnv.PolecatEscalations(rig)
+}
+
+// gt-ryj7ud: a tick over several quiet stopped seats makes one escalation read,
+// not one per seat. Answered, each answered seat is restarted; failed, each seat
+// is Unknown "escalations unreadable" and none is restarted.
+func TestReviveReadsEscalationsOnce(t *testing.T) {
+	t.Parallel()
+	for _, fail := range []bool{false, true} {
+		t.Run(fmt.Sprint("fail=", fail), func(t *testing.T) {
+			t.Parallel()
+			base := newFake()
+			var raised []Escalation
+			for _, p := range []string{"opal", "quartz", "ruby"} {
+				liveQuietStoppedOnEscalation(base, p, 10*time.Minute)
+				e := answeredEscalation("hq-"+p, 6*time.Minute)
+				e.EscalatedBy, e.RelatedBead = "gastown/polecats/"+p, "gt-"+p
+				raised = append(raised, e)
+			}
+			base.polecats = []string{"opal", "quartz", "ruby"}
+			base.raised = raised
+			if fail {
+				base.raisedErr = errors.New("bd list escalations: connection refused")
+			}
+			wrap := &escalationReadFake{fakeEnv: base}
+			s := scanner(base, nil)
+			s.env = wrap
+
+			r := s.Tick("gastown")
+
+			if len(wrap.reads) != 1 {
+				t.Fatalf("PolecatEscalations calls = %v, want one for three quiet stopped seats; report %v", wrap.reads, r.Lines())
+			}
+			if fail {
+				if len(base.restarts) != 0 {
+					t.Errorf("restarts = %v, want none while the list is unreadable", base.restarts)
+				}
+				for _, p := range base.polecats {
+					if f := seatFinding(t, r, p); f.Outcome != OutcomeUnknown || !strings.Contains(f.Detail, "escalations unreadable") {
+						t.Errorf("%s: outcome %q detail %q, want unknown escalations unreadable; report %v", p, f.Outcome, f.Detail, r.Lines())
+					}
+				}
+				return
+			}
+			if got := strings.Join(base.restarts, ","); got != "opal,quartz,ruby" {
+				t.Fatalf("restarts = %q, want every answered seat restarted; report %v", got, r.Lines())
+			}
+		})
+	}
+}
+
+// gt-ryj7ud: one Scanner ticks every rig of a pass and the escalation list is
+// one rig's, so a tick for a second rig reads that rig's list.
+func TestReviveEscalationsReadPerRig(t *testing.T) {
+	t.Parallel()
+	base := newFake()
+	liveQuietStoppedOnEscalation(base, "ruby", 10*time.Minute)
+	base.raised = []Escalation{answeredEscalation("hq-7", 6*time.Minute)}
+	wrap := &escalationReadFake{fakeEnv: base}
+	s := scanner(base, nil)
+	s.env = wrap
+
+	s.Tick("gastown")
+	s.Tick("otherrig")
+
+	if got := strings.Join(wrap.reads, ","); got != "gastown,otherrig" {
+		t.Fatalf("PolecatEscalations rigs = %q, want one read for each rig", got)
 	}
 }
