@@ -13,7 +13,8 @@ import (
 // TestTickEffRigsWithPolecatDirs: polecats in two of five rigs, an empty polecat
 // directory in one and none in two, answer those two in the list's order (the
 // list is out of name order); a directory that cannot be listed keeps its rig
-// and returns its error.
+// and returns its error naming that rig and the polecats path it could not
+// list.
 func TestTickEffRigsWithPolecatDirs(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -35,6 +36,14 @@ func TestTickEffRigsWithPolecatDirs(t *testing.T) {
 	got, err := rigsWithPolecatDirs(town, []string{"gone", "beaver", "quiet", "gastown", "empty", "broken"})
 	if err == nil {
 		t.Fatalf("rigsWithPolecatDirs error = nil, want the broken rig's listing error")
+	}
+	// The rig is named outside the path, and the path that could not be listed
+	// is named too: the path alone holds a "broken" segment, so matching the
+	// rig name anywhere in the text would pass even when the wrapper drops it.
+	errText := err.Error()
+	wantPath := filepath.Join(town, "broken", "polecats")
+	if !strings.Contains(errText, "listing polecats in broken") || !strings.Contains(errText, wantPath) {
+		t.Errorf("rigsWithPolecatDirs error = %q, want it to name the broken rig and its polecats path %q", errText, wantPath)
 	}
 	if want := []string{"beaver", "gastown", "broken"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("rigsWithPolecatDirs = %v, want %v", got, want)
