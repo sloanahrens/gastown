@@ -442,3 +442,37 @@ func TestJobOverdueOffKeeps(t *testing.T) {
 		})
 	}
 }
+
+// TestJobListFromPassesTownRoot pins that the job list the daemon hands the
+// collector reads the daemon's own town root at the tick's time. The list is
+// passed in as a parameter, so the test never assigns JobListSource.
+func TestJobListFromPassesTownRoot(t *testing.T) {
+	t.Parallel()
+	const townRoot = "/gt/job-town"
+	d := &Daemon{config: &Config{TownRoot: townRoot}}
+	var gotRoot string
+	var gotNow time.Time
+	read := d.jobListFrom(func(root string, now time.Time) ([]JobReading, error) {
+		gotRoot, gotNow = root, now
+		return nil, nil
+	})
+	if _, err := read(jobOverdueNow); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if gotRoot != townRoot {
+		t.Errorf("list saw town root %q, want %q", gotRoot, townRoot)
+	}
+	if !gotNow.Equal(jobOverdueNow) {
+		t.Errorf("list saw now %v, want %v", gotNow, jobOverdueNow)
+	}
+}
+
+// TestJobListFromNilListStaysNil pins that a daemon with no job list source
+// wired gets no list at all, so the job-overdue collector raises nothing.
+func TestJobListFromNilListStaysNil(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{config: &Config{TownRoot: "/gt/job-town"}}
+	if read := d.jobListFrom(nil); read != nil {
+		t.Errorf("jobListFrom(nil) = non-nil, want nil")
+	}
+}
