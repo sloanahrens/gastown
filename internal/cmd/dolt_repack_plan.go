@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/daemon"
 )
 
@@ -20,6 +21,7 @@ func runDoltRepackPlan(w io.Writer, repo string, run func(argv ...string) ([]byt
 }
 
 // printRepackPlan writes the plan a person reads before the repack; it runs nothing.
+// A due plan's command line quotes each word so a person can paste it into a shell.
 func printRepackPlan(w io.Writer, repo string, plan daemon.RepackPlan) error {
 	due := "no"
 	if plan.Due {
@@ -28,7 +30,12 @@ func printRepackPlan(w io.Writer, repo string, plan daemon.RepackPlan) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "due: %s\nreason: %s\n", due, plan.Reason)
 	if plan.Due {
-		fmt.Fprintf(&b, "%s\n", strings.Join(append([]string{"git", "-C", repo}, plan.Args...), " "))
+		argv := append([]string{"git", "-C", repo}, plan.Args...)
+		quoted := make([]string, len(argv))
+		for i, word := range argv {
+			quoted[i] = config.ShellQuote(word)
+		}
+		fmt.Fprintf(&b, "%s\n", strings.Join(quoted, " "))
 	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("write repack plan: %w", err)
