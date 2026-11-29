@@ -1694,14 +1694,10 @@ function timeAxis(t0, t1) {
   return a;
 }
 
-// backoffDetail is a failing landing's run of failures, its next retry and the
-// last error's first line.
+// backoffDetail is a parked landing's run of failures and the last error's
+// first line.
 function backoffDetail(r) {
   const parts = [(r.failures || 0) + " in a row"];
-  if (r.next_try) {
-    const inSecs = (new Date(r.next_try) - Date.now()) / 1000;
-    parts.push(inSecs > 0 ? "next try in " + fmtDur(inSecs) : "retrying now");
-  }
   if (r.detail) parts.push(r.detail);
   return parts.join(" · ");
 }
@@ -2145,7 +2141,7 @@ function landingRejectPill(n, landed, stateHasPill) {
 }
 
 // landingStateCell is the Landings table's State column: the pill a landing
-// wears — queued, running, rejected and why, failing at which stage, no review
+// wears — queued, running, rejected and why, parked at which stage, no review
 // or an om error — and on its hover the detail the row used to print on a second
 // line (gt-ultode). A landed landing whose review approved it draws no state
 // pill, as it drew none beside its id, so a refusal count it carries is the
@@ -2156,7 +2152,7 @@ function landingStateCell(r) {
   const c = el("span", "lstate");
   if (r.outcome === "running") { const g = el("span", "tag live", "running"); g.title = "merged; the worker is gating the merged tree and running the om review"; c.append(g); }
   else if (r.outcome === "rejected") { const g = el("span", "tag badc", "rejected · " + (r.kind || "?")); g.title = r.detail || ""; c.append(g); }
-  else if (r.outcome === "backoff") { const g = el("span", "tag badc", "failing · " + (r.stage || "?")); g.title = "the landing worker keeps retrying this landing and losing; the stage is where the last attempt failed · " + backoffDetail(r); c.append(g); }
+  else if (r.outcome === "backoff") { const g = el("span", "tag badc", "parked · " + (r.stage || "?")); g.title = "not retried until the cause is fixed and the daemon restarts, or the bead is labeled gt:landing-retry; the stage is where the last attempt failed · " + backoffDetail(r); c.append(g); }
   else if (r.verdict === "skipped") c.append(el("span", "tag", "no review"));
   else if (r.verdict === "error") { const g = el("span", "tag warnc", "om error"); g.title = r.detail || ""; c.append(g); }
   const rej = landingRejectPill(r.reject_count, r.outcome === "landed", c.children.length > 0);
@@ -2200,7 +2196,7 @@ const LT_COLS = [
   ["Polecat", "who built it: the polecat, or the crew member whose branch it was"],
   ["Model", "the model the landing's polecat seat ran; hover for the whole agent name"],
   ["Bead", "the bead, its priority and its title; hover for the whole title, the commit and the stage times"],
-  ["State", "what the landing is doing: queued, running, rejected and why, failing at which stage, or om's verdict; hover for the detail"],
+  ["State", "what the landing is doing: queued, running, rejected and why, parked at which stage, or om's verdict; hover for the detail"],
   ["Polecat time", "the time the bead's polecat seats spent hooked on it, read from the spans log; hover for each attempt, + marks a reading that may understate the time, and ≤ one read from the bead's dispatch, which may overstate it"],
   ["Points", "estimate → actual: the estimate is the bead's sp: label; the actual is points, the polecat minutes rounded to the nearest Fibonacci number (none for a lower-bound, upper-bound or unmeasured time); a dash is a side with no figure", 1],
   ["Score", "om's score", 1],
@@ -2322,7 +2318,7 @@ function landingTable(s, names, rows, waiting) {
     else if (r.ship_pending) { ship.textContent = "pending"; ship.title = appRig ? "landed; waiting for the staging deploy" : "landed; waiting for the restart that installs it"; }
     else ship.textContent = "–";
     tr.append(ship);
-    // A rejected or failing row's detail rides the row as well as its State
+    // A rejected or parked row's detail rides the row as well as its State
     // pill, so a reader who hovers the row reads why without hunting the pill.
     if (r.outcome === "rejected" && r.detail) tr.title = r.detail;
     else if (r.outcome === "backoff") tr.title = backoffDetail(r);
@@ -2333,7 +2329,7 @@ function landingTable(s, names, rows, waiting) {
   // height, the header row stays put, as the Work panel's beads table does (gt-1kttu).
   const lrows = el("div", "lrows");
   lrows.append(tbl);
-  wrap.append(el("div", "k title", "landings: waiting to land first, then the ones running now and the ones failing in backoff, then every finished landing in the last 24 hours (newest first; hover a bead for its title, commit and stage times)"), lrows);
+  wrap.append(el("div", "k title", "landings: waiting to land first, then the ones running now and the ones parked in backoff, then every finished landing in the last 24 hours (newest first; hover a bead for its title, commit and stage times)"), lrows);
   if (more) wrap.append(el("div", "empty", "and " + more + " more waiting to land — see the Queue pane's “Waiting to land” tab"));
   return wrap;
 }

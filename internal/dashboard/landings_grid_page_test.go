@@ -15,7 +15,7 @@ import (
 
 // landingsOutcomes is a reading with every outcome the table draws: a bead
 // waiting to land, the landing the worker is running, one it rejected, one
-// failing in backoff and one it landed. Every row carries a priority and a
+// parked in backoff and one it landed. Every row carries a priority and a
 // title except the running and queued ones, whose feeds have neither.
 func landingsOutcomes(now time.Time) map[string]any {
 	at := func(m int) string { return now.Add(-time.Duration(m) * time.Minute).Format(time.RFC3339) }
@@ -34,7 +34,7 @@ func landingsOutcomes(now time.Time) map[string]any {
 					"detail": "the gate failed: TestTheThing"},
 				map[string]any{"at": at(8), "bead": "gt-failing", "rig": "gastown", "outcome": "backoff",
 					"stage": "om", "failures": 3, "polecat": "dag", "priority": 3, "title": "a failing bead",
-					"detail": "the review timed out"},
+					"detail": "the review timed out", "next_try": now.Add(5 * time.Minute).Format(time.RFC3339)},
 				map[string]any{"at": at(5), "bead": "gt-landed", "rig": "gastown", "outcome": "landed",
 					"polecat": "dag", "priority": 4, "title": "a landed bead", "agent": "deepseek-flash",
 					"commit": "abc123", "score": 0.86, "gate_secs": 42.0, "om_secs": 61.0, "ship_secs": 180.0},
@@ -257,7 +257,7 @@ func TestEveryLandingsFigureSurvivesTheOneLine(t *testing.T) {
 	}
 }
 
-// A rejected or failing row keeps its detail, which used to be a second line:
+// A rejected or parked row keeps its detail, which used to be a second line:
 // it reads on the State pill's hover and on the row's hover, so nothing the row
 // explained is dropped when the line goes (gt-ultode).
 func TestRejectedAndFailingRowsKeepTheirDetailOnHover(t *testing.T) {
@@ -299,13 +299,54 @@ func TestRejectedAndFailingRowsKeepTheirDetailOnHover(t *testing.T) {
 		t.Errorf("the rejected row's hover reads %q, want the refusal detail", rejected.Row)
 	}
 
-	failing := rows[3]
-	if !strings.Contains(failing.Pill.Text, "failing · om") {
-		t.Errorf("the failing row's State pill reads %q, want the stage it failed at", failing.Pill.Text)
+	parked := rows[3]
+	if !strings.Contains(parked.Pill.Text, "parked · om") {
+		t.Errorf("the parked row's State pill reads %q, want the stage it was parked at", parked.Pill.Text)
+	}
+	for _, want := range []string{"not retried until the cause is fixed", "daemon restarts", "gt:landing-retry"} {
+		if !strings.Contains(parked.Pill.Title, want) {
+			t.Errorf("the parked row's State pill hover reads %q, want it to say %q", parked.Pill.Title, want)
+		}
 	}
 	for _, want := range []string{"3 in a row", "the review timed out"} {
-		if !strings.Contains(failing.Pill.Title, want) || !strings.Contains(failing.Row, want) {
-			t.Errorf("the failing row's detail reads %q / %q, want it to keep %q on the pill and the row", failing.Pill.Title, failing.Row, want)
+		if !strings.Contains(parked.Pill.Title, want) || !strings.Contains(parked.Row, want) {
+			t.Errorf("the parked row's detail reads %q / %q, want it to keep %q on the pill and the row", parked.Pill.Title, parked.Row, want)
+		}
+	}
+}
+
+// A backoff row that carries next_try names no next try and no retrying: the
+// landing is parked, not retried on a timer (gt-r7gui3). The shared reading's
+// backoff row carries next_try for this.
+func TestParkedRowNamesNoRetry(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 31, 16, 0, 0, 0, time.Local)
+	p := newPageDOM(t)
+	p.call(t, "renderTrend", landingsOutcomes(now))
+
+	v, err := p.vm.RunString(`JSON.stringify((function () {
+  var tbl = __find(document.getElementById("trend"), ".ltable"), tr = tbl.children[4];
+  function part(e) { return e ? {text: e.textContent, title: e.title || ""} : null; }
+  return {row: tr.title || "", pill: part(__find(tr.children[4], ".tag"))};
+})())`)
+	if err != nil {
+		t.Fatalf("reading the drawn parked row: %v", err)
+	}
+	var got struct {
+		Row  string `json:"row"`
+		Pill drawn  `json:"pill"`
+	}
+	if err := json.Unmarshal([]byte(v.String()), &got); err != nil {
+		t.Fatalf("reading the drawn parked row: %v", err)
+	}
+	if !strings.Contains(got.Pill.Text, "parked · om") {
+		t.Errorf("the parked row's State pill reads %q, want it to name the stage", got.Pill.Text)
+	}
+	whole := strings.ToLower(got.Pill.Text + " " + got.Pill.Title + " " + got.Row)
+	for _, banned := range []string{"next try", "retrying"} {
+		if strings.Contains(whole, banned) {
+			t.Errorf("the parked row reads %q / %q / %q, want no %q text on the pill or the row", got.Pill.Text, got.Pill.Title, got.Row, banned)
 		}
 	}
 }
