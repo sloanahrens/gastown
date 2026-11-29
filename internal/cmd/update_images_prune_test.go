@@ -147,17 +147,26 @@ type pruneTestLedger struct {
 // Read returns the record, or the error the test set.
 func (l pruneTestLedger) Read() (update.ImageRecord, error) { return l.rec, l.err }
 
-// pruneTestRuns is the job ledger an apply reads its tail from: the tail fails
-// with the error the test set, and no run is in it.
+// pruneTestRuns is the job ledger an apply reads its tail from and appends its
+// run to: Tail answers the runs or the error the test set, and Append keeps
+// each run or returns appendErr.
 type pruneTestRuns struct {
-	err error
+	runs      []jobledger.Run
+	err       error
+	appendErr error
+	appended  []jobledger.Run
 }
 
-// Tail returns no runs, or the error the test set.
-func (l pruneTestRuns) Tail(string, int) ([]jobledger.Run, error) { return nil, l.err }
+// Tail returns the runs the test set, or its error.
+func (l *pruneTestRuns) Tail(string, int) ([]jobledger.Run, error) { return l.runs, l.err }
 
-// Append takes no run: no apply appends to the fake ledger yet.
-func (l pruneTestRuns) Append(jobledger.Run) error { return nil }
+// Append keeps the run, or returns appendErr.
+func (l *pruneTestRuns) Append(run jobledger.Run) error {
+	if l.appendErr == nil {
+		l.appended = append(l.appended, run)
+	}
+	return l.appendErr
+}
 
 // pruneTestName and pruneTestDigest are the tag name and manifest digest of the
 // n-th tag a fixture makes.
@@ -232,7 +241,7 @@ func pruneTestSeams(reg *pruneTestRegistry) updateImagesSeams {
 		},
 		PlanPrune:        update.PlanPrune,
 		PruneCredentials: func() (string, string, error) { return testUpdateImagesUser, testUpdateImagesToken, nil },
-		PruneJobLedger:   func(string) (updateImagesPruneRuns, error) { return pruneTestRuns{}, nil },
+		PruneJobLedger:   func(string) (updateImagesPruneRuns, error) { return &pruneTestRuns{}, nil },
 		Now:              func() time.Time { return time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC) },
 	}
 }
@@ -812,7 +821,7 @@ func TestUpdateImagesPruneApplyRefusesAnUnreadableLedger(t *testing.T) {
 		}},
 		{"ledger cannot be read", func(s *updateImagesSeams) {
 			s.PruneJobLedger = func(string) (updateImagesPruneRuns, error) {
-				return pruneTestRuns{err: errors.New("ledger unreadable")}, nil
+				return &pruneTestRuns{err: errors.New("ledger unreadable")}, nil
 			}
 		}},
 	}
@@ -846,7 +855,7 @@ func TestUpdateImagesPrunePlanReadsNoLedger(t *testing.T) {
 	reg := pruneTestPopulated()
 	seams := pruneTestSeams(reg)
 	seams.PruneJobLedger = func(string) (updateImagesPruneRuns, error) {
-		return pruneTestRuns{err: errors.New("ledger unreadable")}, nil
+		return &pruneTestRuns{err: errors.New("ledger unreadable")}, nil
 	}
 	out, err := runUpdateImagesPruneCmd(t, seams)
 	if err != nil {
@@ -1004,6 +1013,74 @@ func TestUpdateImagesPruneApplyFailedDeleteKeepsTheProgress(t *testing.T) {
 	}
 	if want := "deleted 1, skipped 1 (deleted tags, not freed bytes)"; lines[2] != want {
 		t.Fatalf("counts line = %q, want %q", lines[2], want)
+	}
+}
+
+// TestUpdateImagesPruneApplyRecordsItsRun: every apply that reaches the deletes
+// appends one run, ok when nothing was skipped or refused and failed after a
+// refused delete, which keeps the last ok run's due. A plan appends none, and an
+// append that fails after the deletes exits non-zero, keeping an apply error.
+func TestUpdateImagesPruneApplyRecordsItsRun(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	goodDue := now.Add(-2 * time.Hour)
+	lastGood := jobledger.Run{Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeOK, NextDue: &goodDue}
+	cases := []struct {
+		name      string
+		args      []string
+		runs      []jobledger.Run
+		deleteTag string
+		appendErr error
+		wantKept  int
+		wantOK    bool
+		wantDue   time.Time
+		deleted   int64
+		wantErr   string
+	}{
+		{"a clean apply appends one ok run", []string{"--apply"}, nil, "", nil, 1, true, now.Add(updateImagesPrunePeriod), 4, ""},
+		{"a failed delete appends a failed run with the last ok due", []string{"--apply"}, []jobledger.Run{lastGood}, pruneTestName(4), nil, 1, false, goodDue, 1, "delete " + imagevalues.DaemonImage},
+		{"a plan records none", nil, nil, "", nil, 0, false, time.Time{}, 0, ""},
+		{"an append that fails exits non-zero", []string{"--apply"}, nil, "", errors.New("ledger unwritable"), 0, false, time.Time{}, 4, "recording the run in the job ledger"},
+		{"an append that fails keeps the delete error", []string{"--apply"}, nil, pruneTestName(4), errors.New("ledger unwritable"), 0, false, time.Time{}, 1, "delete " + imagevalues.DaemonImage},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneTestApplyPopulated(25)
+			if tc.deleteTag != "" {
+				reg.deleteStatusByTag = map[string]int{imagevalues.DaemonImage + ":" + tc.deleteTag: http.StatusInternalServerError}
+			}
+			ledger := &pruneTestRuns{runs: tc.runs, appendErr: tc.appendErr}
+			seams := pruneTestSeams(reg)
+			seams.PruneJobLedger = func(string) (updateImagesPruneRuns, error) { return ledger, nil }
+			seams.Now = func() time.Time { return now }
+			_, err := runUpdateImagesPruneCmd(t, seams, tc.args...)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("prune exited non-zero: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("prune error = %v, want it to name %q", err, tc.wantErr)
+			}
+			if tc.args != nil && len(reg.deletes) == 0 {
+				t.Fatal("an apply that appends its run sent no delete")
+			}
+			if len(ledger.appended) != tc.wantKept {
+				t.Fatalf("kept %d runs, want %d", len(ledger.appended), tc.wantKept)
+			}
+			if tc.wantKept != 1 {
+				return
+			}
+			run := ledger.appended[0]
+			if (run.Outcome == updateImagesPruneOutcomeOK) != tc.wantOK {
+				t.Errorf("outcome = %q, want ok %v", run.Outcome, tc.wantOK)
+			}
+			if run.NextDue == nil || !run.NextDue.Equal(tc.wantDue) {
+				t.Errorf("next due = %v, want %v", run.NextDue, tc.wantDue)
+			}
+			if run.Stats["deleted"] != tc.deleted {
+				t.Errorf("deleted stat = %d, want %d", run.Stats["deleted"], tc.deleted)
+			}
+		})
 	}
 }
 
