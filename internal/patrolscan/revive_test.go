@@ -723,20 +723,27 @@ func TestReviveCutDatedGuardsRunBeforeTheRead(t *testing.T) {
 
 // gt-hd29ip: the Alive tick runs reviveCut after revivePushed and before
 // reviveAnswered, so a cut seat is restarted and a pushed one is revived first.
+// gt-qmf0d3: a stream that cannot be read no longer skips an answered
+// escalation, while an unreadable work record is still returned at once.
 func TestReviveCutTickAliveCallsTheRule(t *testing.T) {
 	t.Parallel()
+	streamErr := errors.New("transcript: sandbox unreachable")
 	cases := []struct {
-		name           string
-		pushed         string
-		escalated, cut bool
-		want           Outcome // "" = no finding
-		detail         string
+		name      string
+		pushed    string
+		escalated bool
+		cut       bool
+		cutErr    error
+		want      Outcome // "" = no finding
+		detail    string
 	}{
-		{"cut stream, nothing pushed", "", false, true, OutcomeRevived, "model stream was cut"},
-		{"cut stream and a pushed branch: revivePushed first", "abc1234", false, true, OutcomeRevived, "abc1234"},
-		{"cut stream after an answered escalation: reviveCut first", "", true, true, OutcomeRevived, "model stream was cut"},
-		{"stream not cut", "", false, false, "", ""},
-		{"stream not cut, answered escalation: reviveAnswered restarts", "", true, false, OutcomeRevived, "hq-7"},
+		{name: "cut stream, nothing pushed", cut: true, want: OutcomeRevived, detail: "model stream was cut"},
+		{name: "cut stream and a pushed branch: revivePushed first", pushed: "abc1234", cut: true, want: OutcomeRevived, detail: "abc1234"},
+		{name: "cut stream after an answered escalation: reviveCut first", escalated: true, cut: true, want: OutcomeRevived, detail: "model stream was cut"},
+		{name: "stream not cut", want: ""},
+		{name: "stream not cut, answered escalation: reviveAnswered restarts", escalated: true, want: OutcomeRevived, detail: "hq-7"},
+		{name: "stream unreadable after an answered escalation: reviveAnswered still restarts", escalated: true, cut: true, cutErr: streamErr, want: OutcomeRevived, detail: "hq-7"},
+		{name: "stream unreadable, no escalation: the Unknown is returned", cut: true, cutErr: streamErr, want: OutcomeUnknown, detail: "model stream unreadable"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -748,8 +755,12 @@ func TestReviveCutTickAliveCallsTheRule(t *testing.T) {
 				liveQuietStoppedOnEscalation(base, "ruby", 10*time.Minute)
 				base.raised = []Escalation{answeredEscalation("hq-7", 6*time.Minute)}
 			}
+			cutErr := map[string]error{}
+			if tc.cutErr != nil {
+				cutErr["ruby"] = tc.cutErr
+			}
 			s := scanner(base, nil)
-			s.env = &cutFake{fakeEnv: base, cut: map[string]bool{"ruby": tc.cut}}
+			s.env = &cutFake{fakeEnv: base, cut: map[string]bool{"ruby": tc.cut}, cutErr: cutErr}
 			r := s.Tick("gastown")
 			f := seatFinding(t, r, "ruby")
 			restarted := len(base.restarts) > 0
@@ -758,6 +769,48 @@ func TestReviveCutTickAliveCallsTheRule(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gt-qmf0d3: only the failed model-stream read is held for reviveAnswered. The
+// Unknown from an unreadable work record is returned at once, so reviveAnswered
+// never runs for it — an answered escalation may pass a bad stream, but never a
+// work read the seat cannot be restarted from. In the tick revivePushed runs
+// first and reports the same work error, so this calls the helper directly; the
+// heartbeat spy proves reviveAnswered stays out: reviveCutMemo's own guard reads
+// it once, and a run of reviveAnswered would read it a second time.
+func TestReviveCutThenAnsweredReturnsUnreadableWorkAtOnce(t *testing.T) {
+	t.Parallel()
+	base := newFake()
+	liveQuietStoppedOnEscalation(base, "ruby", 10*time.Minute)
+	base.raised = []Escalation{answeredEscalation("hq-7", 6*time.Minute)}
+	base.workErr["ruby"] = errors.New("bd list: connection refused")
+	env := &heartbeatSpy{cutFake: &cutFake{fakeEnv: base, cut: map[string]bool{"ruby": true}, cutErr: map[string]error{}}}
+	s := scanner(base, nil)
+	s.env = env
+
+	f, ok := s.reviveCutThenAnswered("gastown", "ruby", base.verdicts["ruby"], &workMemo{})
+
+	if !ok || f.Outcome != OutcomeUnknown || !strings.Contains(f.Detail, "work unreadable") {
+		t.Fatalf("finding = %q %q ok=%v, want Unknown work unreadable", f.Outcome, f.Detail, ok)
+	}
+	if len(base.restarts) != 0 {
+		t.Fatalf("restarts = %v, want none", base.restarts)
+	}
+	if env.beats != 1 {
+		t.Fatalf("heartbeat read %d times, want 1 (reviveCutMemo's guard only); reviveAnswered must not run", env.beats)
+	}
+}
+
+// heartbeatSpy counts Heartbeat calls so a test can tell whether the rule after
+// reviveCut ran.
+type heartbeatSpy struct {
+	*cutFake
+	beats int
+}
+
+func (f *heartbeatSpy) Heartbeat(rig, p string) *Heartbeat {
+	f.beats++
+	return f.cutFake.Heartbeat(rig, p)
 }
 
 // gt-1ytjck: the Stalled tick runs reviveCut after revivePushed and before
