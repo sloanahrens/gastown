@@ -483,27 +483,6 @@ button.arow-head:hover{background:#19212b}
 .aprel{margin-left:auto;color:var(--dim);overflow-wrap:anywhere}
 .ccsection{flex:0 0 auto;white-space:nowrap;color:var(--dim)}
 .cctext{min-width:0;overflow-wrap:anywhere}
-/* The Birds panel: one row per bird, its name and the pages it wrote on one
-   line with the age of its summary at the right, and the summary under them.
-   A stale row carries the amber the digest marks an overdue report with. */
-.brow{padding:4px 0;border-top:1px solid var(--line)}
-.brow:first-child{border-top:0}
-.bhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.bhead .bname{font-weight:600}
-.bhead a{color:var(--blue);text-decoration:none;font-size:11px}
-.bhead a.bname{color:inherit;font-size:inherit}
-.bhead a:hover{text-decoration:underline}
-.bhead .bage{margin-left:auto;color:var(--dim);white-space:nowrap}
-.bpages{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:2px;font-size:11px}
-.bpages a{color:var(--blue);text-decoration:none;overflow-wrap:anywhere}
-.bpages a:hover{text-decoration:underline}
-.brow .bsum{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.needsyou{margin-top:6px;border-top:1px solid var(--line);padding-top:4px}
-.nysum{cursor:pointer;color:var(--dim);font-size:11px}
-.nygroup{margin:4px 0 0 8px}
-.nybird{font-weight:600}
-.nyq{margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
-.nyr{margin-left:12px;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere}
 .arow .qrec,.arow .qheld{color:var(--dim);display:block;margin:2px 0}
 .arow .qtext{display:block;margin:2px 0}
 .qage{color:var(--dim)}
@@ -559,7 +538,6 @@ a.hrow:hover{background:#19212b}
 
 <div class="grid">
   <div class="col">
-    <section data-fold="birds" data-default-collapsed><h2>Birds <span class="r" id="birdsnote"></span></h2><div class="body" id="birds"></div></section>
     <section data-fold="attention"><h2>Attention <span class="chips" id="attentionchips"></span> <span class="r" id="attentionnote"></span></h2><div class="body" id="attention"></div></section>
     <section id="eventssec" data-fold="events" data-default-collapsed><h2>EVENTS <span class="chips" id="eventschips"></span> <span class="r" id="eventsnote"></span></h2><div class="body" id="events"></div></section>
     <section id="activitysec" data-fold="activity" data-default-collapsed><h2>Town activity <span class="r" id="activitynote"></span></h2><div class="body" id="activity"></div></section>
@@ -2544,188 +2522,6 @@ function renderCloud(s) {
     if (open) box.append(el("div", "cfull", f.detail || ""));
   }
   if (c.more) box.append(el("div", "empty", "and " + c.more + " more"));
-}
-
-// The Birds panel draws the birds' daily reports, one row each: the bird's name
-// and the pages it wrote, the age of the summary it left and, when the reader
-// knows it, when the bird was last active, the summary itself, and the bird's
-// own ask for the operator as a badge. What a row shows is the sidecar the
-// reader read, so a summary holding markup goes through el() and
-// reads as that text; the name is itself the link to the bird's report, and the
-// "report" and "previous" links beside it open the two pages in a new tab. The
-// previous link carries when that page was written, so its label never has to
-// claim it is yesterday's.
-//
-// The reader's verdicts are drawn rather than smoothed over: a stale row
-// carries the amber the digest marks an overdue report with and says STALE
-// beside the age of its last report, a row in error or withheld carries its
-// note in the alarm red and no summary, and a list with no rows names that
-// state instead of drawing nothing. A stale report's ask is days old, so it
-// keeps no "needs the operator" badge and does not count in the heading's need
-// count: the heading says what the operator has to answer today (gt-59ft9w).
-// The heading's note ages the read, so rows kept through a failed read are
-// drawn as the last reading they are (gt-q6h8e).
-//
-// The rows keep the reader's order within each group, with the stale reporters
-// moved after the fresh ones: a reporter a day behind is still worth reading,
-// but never in place of one that wrote today. The row the reader marks as the
-// town's headline leads them all, stale or not (gt-gm9lq, gt-5c4df). The panel
-// is a section of its own and the first one, and it starts closed, so its
-// heading note carries the bird count and the need-you count for the operator
-// who does not open it (gt-0g6z9, gt-gm9lq).
-function drawBirds(box, s) {
-  const r = readOf(s, "birds"), note = $("birdsnote");
-  paintsRead(box, note, r);
-  const all = s.birds || [];
-  // A row is stale when the flag or the state says so, so a feed from a reader
-  // that set only one of them still reads as stale rather than as current.
-  const isStale = b => !!b.stale || b.state === "stale";
-  // The reader marks the town's headline report, so the page names no reporter.
-  const rest = all.filter(b => !b.headline);
-  const rows = all.filter(b => b.headline)
-    .concat(rest.filter(b => !isStale(b)), rest.filter(isStale));
-  // The counts sit in the note, which the closed panel's header shows as its
-  // summary line, so a closed panel still says whether anything waits. A stale
-  // report's ask is not counted: it is what the report asked days ago, not what
-  // waits on the operator now.
-  const need = all.filter(b => b.needs_operator && !isStale(b)).length;
-  note.textContent = readCaption(r, [
-    all.length ? all.length + (all.length === 1 ? " bird" : " birds") : null,
-    all.length ? need + " need you" : null,
-    r && r.ageSec != null ? "read " + fmtDur(r.ageSec) + " ago" : null,
-  ]);
-  if (!rows.length) {
-    box.append(el("div", r && r.error ? "badc" : "empty", r && r.error ? "the birds read failed" : "no bird has written a daily report yet"));
-    return;
-  }
-  for (const b of rows) {
-    const row = el("div", "brow" + (isStale(b) ? " warnc" : ""));
-    const head = el("div", "bhead");
-    // The bird name is the one the reader validated before it built a path,
-    // and the route checks it again before it opens anything: every link is
-    // joined from that name and the path is never decoded from free text.
-    const birdName = el(b.has_page ? "a" : "span", "bname", b.bird || "–");
-    if (b.has_page) {
-      birdName.href = "/birds/" + b.bird + "/daily.html";
-      birdName.target = "_blank";
-      birdName.rel = "noopener";
-    }
-    head.append(birdName);
-    if (b.has_page) {
-      const page = el("a", "bpage", "report");
-      page.href = "/birds/" + b.bird + "/daily.html";
-      page.target = "_blank";
-      page.rel = "noopener";
-      head.append(page);
-    }
-    if (b.has_prev) {
-      // The page before this one may be days old, so its label names no day;
-      // its own written age, when the reader has one, goes in the hover.
-      const prev = el("a", "bprev", "previous");
-      prev.href = "/birds/" + b.bird + "/daily.prev.html";
-      prev.target = "_blank";
-      prev.rel = "noopener";
-      if (b.prev_written) prev.title = "written " + age(b.prev_written) + " ago";
-      head.append(prev);
-    }
-    if (isStale(b)) head.append(el("span", "badge warnc", "STALE"));
-    else if (b.needs_operator) head.append(el("span", "badge warnc", "needs the operator"));
-    // The report's age is when the bird last wrote, which is not whether it is
-    // still working: a bird writes a daily report only when asked, so its age
-    // says nothing on its own. The row also gives when the bird was last
-    // active, when the reader has that, in the same muted age (gt-j1e6s9).
-    const ages = [];
-    if (b.written) ages.push("written " + age(b.written) + " ago");
-    if (b.last_active) ages.push("last active " + age(b.last_active) + " ago");
-    if (ages.length) head.append(el("span", "bage", ages.join(" · ")));
-    row.append(head);
-    if (b.state === "error" || b.state === "withheld") row.append(el("div", "badc", b.note || b.state));
-    else if (b.summary) row.append(el("div", "bsum", b.summary));
-    // The bird's topic pages, newest first, as links to the same sandboxed route.
-    // The server lists only the names its route serves. The name is encoded as one
-    // path segment, so a link stays in the bird's directory even for a name it
-    // does not serve. The title is text, and a row with no pages draws nothing.
-    const pages = b.pages || [];
-    if (pages.length) {
-      const list = el("div", "bpages");
-      for (const p of pages) {
-        const a = el("a", "", p.title || p.name);
-        a.href = "/birds/" + b.bird + "/" + encodeURIComponent(p.name);
-        a.target = "_blank";
-        a.rel = "noopener";
-        if (p.mtime) a.title = "written " + new Date(p.mtime).toLocaleString();
-        list.append(a);
-      }
-      row.append(list);
-    }
-    box.append(row);
-  }
-  // The decisions the reporters put to the operator, in one list under the
-  // rows so they are answered in one place. The group of the reporter that
-  // wrote most recently comes first, because its question is the one the day
-  // is about. The list starts open when a reporter has an item to put, so the
-  // operator meets the question without opening anything, and it is left out
-  // whole when no reporter has a decision to show. A reporter whose every item
-  // was withheld still gets its group: the item's text is gone, so the note
-  // that one was withheld is all the operator would otherwise never see.
-  const asks = rows.filter(b => (b.decision_items && b.decision_items.length) ||
-                                (b.decision_items_withheld && b.decision_items_withheld.length));
-  // A stale reporter's group sorts after every fresh one, whatever it wrote
-  // last: its question may be days old, and a fresh group is the one the day is
-  // about (gt-9t6lr).
-  asks.sort((a, b) => {
-    if (isStale(a) !== isStale(b)) return isStale(a) ? 1 : -1;
-    const at = a.written ? new Date(a.written).getTime() : 0;
-    const bt = b.written ? new Date(b.written).getTime() : 0;
-    if (at !== bt) return bt - at;
-    return a.bird < b.bird ? -1 : a.bird > b.bird ? 1 : 0;
-  });
-  if (asks.length) {
-    // The count is the items the operator can answer from a fresh report; a
-    // stale reporter's are named apart, so the header does not call an old
-    // question as urgent as a new one.
-    const count = list => list.reduce((n, b) => n + (b.decision_items || []).length, 0);
-    const total = count(asks.filter(b => !isStale(b)));
-    const staleTotal = count(asks.filter(isStale));
-    // A list holding only withheld decisions says how many were withheld
-    // rather than "Needs you (0)".
-    const held = asks.reduce((n, b) => n + (b.decision_items_withheld || []).length, 0);
-    const needs = el("details", "needsyou");
-    needs.open = true;
-    needs.append(el("summary", "nysum", total || staleTotal ?
-      "Needs you (" + total + (staleTotal ? ", " + staleTotal + " stale" : "") + ")" :
-      "Needs you (" + held + " withheld)"));
-    for (const b of asks) {
-      const group = el("div", "nygroup");
-      group.append(el("div", "nybird", b.bird || "–"));
-      if (isStale(b)) {
-        const d = b.written ? new Date(b.written) : null;
-        group.append(el("div", "warnc", d ? "stale: last report " + d.toLocaleDateString([], {month: "short", day: "numeric"}) + " " + clock(b.written).slice(0, 5) : "stale: no report time"));
-      }
-      for (const it of b.decision_items || []) {
-        group.append(el("div", "nyq", it.question || ""));
-        if (it.recommendation) group.append(el("div", "nyr", "→ " + it.recommendation));
-      }
-      for (const why of b.decision_items_withheld || []) {
-        group.append(el("div", "badc", "withheld: a decision item looks like it holds a secret (" + why + ")"));
-      }
-      needs.append(group);
-    }
-    box.append(needs);
-  }
-}
-
-// renderBirds draws the Birds section: its own top-level panel, closed on a
-// fresh load, so the heading's counts say whether anything waits before the
-// operator opens it, while the fold key keeps it open once they do. A closed
-// section's body is a detached box for the length of a push, and the note is a
-// real element either way, so a panel the operator closed still ages its read
-// on its heading (gt-quuq5, gt-0g6z9, gt-gm9lq).
-function renderBirds(s) {
-  if (pushSkip("birds", s)) return;
-  const box = $("birds");
-  box.replaceChildren();
-  drawBirds(box, s);
 }
 
 // The Deploys block draws the deploy workflows' runs — a release and a
@@ -6457,7 +6253,6 @@ const PANES = {
   update: {read: s => s.update, draw: s => renderUpdate(s)},
   healthmark: {read: s => s.deploys, draw: s => renderHealthMark(s)},
   attention: {sec: "attention", body: ["attention"], read: s => [s.attention, s.questions], draw: s => renderAttention(s)},
-  birds: {sec: "birds", body: ["birds"], read: s => [s.birds, readInput(s, "birds")], draw: s => renderBirds(s)},
   cost: {sec: "cost", body: ["cost"], read: s => [s.spend, s.spend_reason, s.spend_hours_reason, s.usage, s.cost_providers, s.cloud, s.cost_charts, s.jev_spend, s.deepreview, readInput(s, "spend")], draw: s => renderCost(s)},
   rigs: {sec: "rigs", body: ["rigs"], read: s => [s.rigs, s.queue, readInput(s, "queue")], draw: s => renderRigs(s)},
   // The work pane's own key holds the list's filters and the rows a reader has
@@ -6544,7 +6339,7 @@ function openSection(key) {
 function renderAll() {
   if (!state) return;
   pushBegin(state);
-  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderBirds(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderMango(state); renderOM(state); renderEvents(state); pushCommit(); }
+  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderMango(state); renderOM(state); renderEvents(state); pushCommit(); }
   finally { pushEnd(); }
   paintFolds(state);
 }
@@ -6907,7 +6702,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) last
 // pane's reading, so the tick redraws the panes whose drawing carries one from
 // the reading the page already holds — forced past the push's skip, and still
 // leaving a closed section's body alone (gt-quuq5).
-setInterval(() => { if (state) { pushBegin(state, true); try { renderStrip(state); renderPolecats(state); renderBeads(state); renderForgejo(state); renderNews(state); renderHold(state); renderUpdate(state); renderRigs(state); renderMachine(state); renderDisk(state); renderCost(state); renderOM(state); renderJev(state); renderDolt(state); renderBirds(state); renderAttention(state); renderCloud(state); renderDeploys(state); renderTrend(state); renderMango(state); renderSystemUpdates(state); renderJobs(state); renderEvents(state); paintActivityNote(); pushCommit(); } finally { pushEnd(); } paintFolds(state); } }, 15000);
+setInterval(() => { if (state) { pushBegin(state, true); try { renderStrip(state); renderPolecats(state); renderBeads(state); renderForgejo(state); renderNews(state); renderHold(state); renderUpdate(state); renderRigs(state); renderMachine(state); renderDisk(state); renderCost(state); renderOM(state); renderJev(state); renderDolt(state); renderAttention(state); renderCloud(state); renderDeploys(state); renderTrend(state); renderMango(state); renderSystemUpdates(state); renderJobs(state); renderEvents(state); paintActivityNote(); pushCommit(); } finally { pushEnd(); } paintFolds(state); } }, 15000);
 </script>
 </body>
 </html>

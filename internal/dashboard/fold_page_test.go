@@ -645,16 +645,16 @@ func TestFoldStateIsRemembered(t *testing.T) {
 
 	dom := newPageDOM(t)
 	dom.press(t, "landings", "click") // closes the default-open panel
-	dom.press(t, "birds", "click")    // opens a default-closed one
+	dom.press(t, "rigs", "click")     // opens a default-closed one
 	stored := dom.storage(t)
 	var saved map[string]bool
 	if err := json.Unmarshal([]byte(stored["gt-fold-2"]), &saved); err != nil {
 		t.Fatalf("the page's saved folds: %v (storage: %v)", err, stored)
 	}
-	if !saved["landings"] || saved["birds"] {
-		t.Errorf("the page saved %v, want landings:true and birds:false", saved)
+	if !saved["landings"] || saved["rigs"] {
+		t.Errorf("the page saved %v, want landings:true and rigs:false", saved)
 	}
 	again := newPageDOMStoring(t, stored)
 	wantFold(t, again.fold(t, "landings"), "landings", true)
-	wantFold(t, again.fold(t, "birds"), "birds", false)
+	wantFold(t, again.fold(t, "rigs"), "rigs", false)
 }

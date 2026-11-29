@@ -41,7 +41,7 @@ func pageColumnKeys(t *testing.T) (left, right []string) {
 // the Beads tests take the pane above Beads from it instead of restating that
 // pair.
 func beadsPageColumns() (left, right []string) {
-	return []string{"birds", "attention", "events", "activity", "rigs", "jobs", "systemupdates", "beads", "cost"},
+	return []string{"attention", "events", "activity", "rigs", "jobs", "systemupdates", "beads", "cost"},
 		[]string{"news", "machine", "cloud", "forgejo", "om", "jev", "dolt", "mango"}
 }
 
