@@ -94,10 +94,10 @@ type updateImagesSeams struct {
 	// delete requests carry; production reads the registry role's token file.
 	PruneCredentials func() (user, token string, err error)
 	// PruneJobLedger opens the town's job ledger an apply reads its runs from
-	// before any request; production is jobledger.NewLedger.
+	// before any request and appends its run to; production is jobledger.NewLedger.
 	PruneJobLedger func(townRoot string) (updateImagesPruneRuns, error)
-	// Now is the clock an apply run is timed by once it records its run; the
-	// apply reads no time yet. Production is time.Now.
+	// Now is the clock an apply run is timed by: it is read when the deletes
+	// start and again when the run is appended. Production is time.Now.
 	Now func() time.Time
 }
 
@@ -385,7 +385,8 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 // the plan, so a run whose credential file is missing makes no request; a plan
 // that fails ends the run before any delete. The deleted lines print as each
 // delete succeeds, and the skipped lines and counts print even when a delete
-// fails, so a run that stops names what it changed.
+// fails, so a run that stops names what it changed. Every run that reaches the
+// deletes appends its run; an append that fails keeps an apply error alongside.
 func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxDeletes int) error {
 	ctx := cmd.Context()
 	// A negative --max is refused before any read, so a mistyped flag sends no
@@ -406,8 +407,18 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	if err != nil {
 		return fmt.Errorf("gt update images prune: opening the job ledger: %w", err)
 	}
-	if _, err := ledger.Tail(updateImagesPruneJob, updateImagesPruneTailRuns); err != nil {
+	runs, err := ledger.Tail(updateImagesPruneJob, updateImagesPruneTailRuns)
+	if err != nil {
 		return fmt.Errorf("gt update images prune: reading the job ledger: %w", err)
+	}
+	// The tail is oldest first, so a backwards scan finds the newest ok run, whose
+	// due a failed run keeps.
+	var lastGood *jobledger.Run
+	for i := len(runs) - 1; i >= 0; i-- {
+		if runs[i].Outcome == updateImagesPruneOutcomeOK {
+			lastGood = &runs[i]
+			break
+		}
 	}
 	user, token, err := seams.PruneCredentials()
 	if err != nil {
@@ -433,10 +444,17 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 		fmt.Fprintf(cmd.OutOrStdout(), "deleted %s:%s\n", e.Image, e.Tag)
 		return nil
 	}
+	started := seams.Now()
 	res, applyErr := update.ApplyPrune(ctx, plan, maxDeletes, recheck, del)
 	// The result is written first: a delete that fails still leaves the skipped
 	// lines and the counts printed for the deletes that already succeeded.
 	writeUpdateImagesPruneApply(cmd.OutOrStdout(), res)
+	// A run is ok only when nothing was skipped or refused. The append follows
+	// the deletes, so its failure joins an apply error rather than hiding it.
+	run := updateImagesPruneRun(started, seams.Now(), applyErr == nil && !res.Failed, lastGood, res)
+	if err := ledger.Append(run); err != nil {
+		return fmt.Errorf("gt update images prune: recording the run in the job ledger: %w", errors.Join(applyErr, err))
+	}
 	if applyErr != nil {
 		return fmt.Errorf("gt update images prune: %w", applyErr)
 	}
