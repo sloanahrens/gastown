@@ -533,8 +533,9 @@ func TestIntegrationLandCandidatePushesPastTrackedPrePush(t *testing.T) {
 // every push cannot keep refs/landed/<bead> off the remote, and a pod lands a
 // rig whose pre-push runs `bd hooks run` (gt-m0eiwk). The second subtest is the
 // fence's control: the same push through a generic WithoutLocalHooks handle
-// still runs that hook and fails, so the first case passes because the read
-// handle asks for hook-free calls, not because the hook never ran.
+// still runs that hook and fails, so the first case passes because the handle
+// the landed-ref push runs through asks for hook-free calls, not because the
+// hook never ran.
 func TestIntegrationLandLandedRefPushesPastTrackedPrePush(t *testing.T) {
 	f := newRealLandFixture(t)
 	prePushHookOnMain(t, f, "#!/bin/sh\nexit 1\n")
