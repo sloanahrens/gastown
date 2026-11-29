@@ -1661,6 +1661,42 @@ func TestCallLogSentinelNamedActor(t *testing.T) {
 	}
 }
 
+// TestCallLogSentinelNamedActorNoSlot: a named sentinel actor takes no slot of
+// the maxActorKeys cap. With the map already at the cap, an actor the caller
+// names "(none)" still counts under its own key, and a further distinct name
+// counts under (other) (gt-2amphc).
+func TestCallLogSentinelNamedActorNoSlot(t *testing.T) {
+	t.Parallel()
+	opts := testOptions(t)
+	if err := os.Chmod(opts.Dir, 0o700); err != nil {
+		t.Fatalf("chmod %s: %v", opts.Dir, err)
+	}
+	l, err := newCallLog(opts, func([]byte) error { return nil })
+	if err != nil {
+		t.Fatalf("newCallLog: %v", err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	for i := 0; i < maxActorKeys; i++ {
+		l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: fmt.Sprintf("actor%02d", i), Argv: []string{"list"}})
+	}
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: noneActor, Argv: []string{"list"}})
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: fmt.Sprintf("actor%02d", maxActorKeys), Argv: []string{"list"}})
+	if err := l.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	got := l.Stats().Actors
+	if want := (ActorStats{Reads: 1}); got[namedNoneActor] != want {
+		t.Errorf("actor %s = %+v, want %+v; the sentinel-named actor took a cap slot", namedNoneActor, got[namedNoneActor], want)
+	}
+	if want := (ActorStats{Reads: 1}); got[otherActor] != want {
+		t.Errorf("actor %s = %+v, want %+v", otherActor, got[otherActor], want)
+	}
+	if len(got) != maxActorKeys+2 {
+		t.Errorf("kept %d actor keys, want %d", len(got), maxActorKeys+2)
+	}
+}
+
 // TestCallLogRefusalCodes: each of the gateway's ten refusal codes is logged
 // and counted as written, and any other refusal value is logged as the fixed
 // placeholder (unknown), which Stats counts under its own key, not (other).
