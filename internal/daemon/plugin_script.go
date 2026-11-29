@@ -475,11 +475,20 @@ func (d *Daemon) startScriptPlugin(p *plugin.Plugin, recorder runRecorder) {
 			},
 			onSuccess: d.clearPluginFailure,
 			logf:      d.logger.Printf,
+			census:    d.pluginCensusHook(townRoot),
 		})
 		if p.Name == cloudCheckPlugin {
 			d.checkCloudDSN()
 		}
 	}()
+}
+
+// pluginCensusHook returns the census hook a finished script run calls to log
+// the bd census line from the file its child wrote under townRoot (gt-ngeejy).
+func (d *Daemon) pluginCensusHook(townRoot string) func(plugin string) {
+	return func(plugin string) {
+		logPluginCensus(townRoot, plugin, d.logger.Printf)
+	}
 }
 
 // writeScriptLog keeps the last run's output tail on disk next to the
