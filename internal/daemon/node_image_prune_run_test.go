@@ -161,6 +161,34 @@ func TestNodeImagePruneRunMalformedLogIsAnError(t *testing.T) {
 	}
 }
 
+// TestNodeImagePruneRunMalformedLogAndDeleteFailure feeds the run the cut log of
+// TestNodeImagePruneRunMalformedLogIsAnError and refuses the Job's delete too. The
+// error names the log and the delete, the report is the zero report, and the calls
+// end in Delete.
+func TestNodeImagePruneRunMalformedLogAndDeleteFailure(t *testing.T) {
+	t.Parallel()
+
+	cut := "node-prune: would remove sha256:bbb gastown-polecat created 2026-11-20T03:00:00Z\n" +
+		"node-prune: dry run planned 2 images"
+	kube := &fakeKube{fail: "Delete", list: []byte(jsonList(jsonDeployment("gt-daemon", digestN("a")))), logs: []byte(cut)}
+	rep, err := runNodeImagePrune(context.Background(), kube, "node-prune-cut", "gt-bd:1", 2, false)
+	if err == nil {
+		t.Fatalf("runNodeImagePrune(cut log, refused delete) error = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "the log does not end in a newline") {
+		t.Errorf("error = %q, want it to name the log", err)
+	}
+	if !strings.Contains(err.Error(), "delete job") {
+		t.Errorf("error = %q, want it to name the delete", err)
+	}
+	if !zeroNodePruneReport(rep) {
+		t.Errorf("report = %+v, want the zero report for a log that does not parse", rep)
+	}
+	if got, want := strings.Join(kube.calls, " "), "ListJSON Apply WaitComplete Logs Delete"; got != want {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+}
+
 // TestNodeImagePruneRunFailsClosedBeforeTheJob refuses each step before the Job is
 // applied: a failed list, a refused spare list and a refused manifest. Each run ends
 // with an error naming its step, and Apply is never called.
