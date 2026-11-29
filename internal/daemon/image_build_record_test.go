@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jonboulle/clockwork"
 )
 
 func TestImageBuildRecordCallsEachRigOnce(t *testing.T) {
@@ -69,6 +72,49 @@ func TestImageBuildRecordLogsEachRigFailureOnce(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "beta") {
 		t.Fatalf("logged %q, want no mention of beta, which succeeded", logs.String())
+	}
+}
+
+func TestImageBuildRecordLogsRepeatedRigFailureOncePerHour(t *testing.T) {
+	t.Parallel()
+	fc := clockwork.NewFakeClockAt(time.Date(2026, time.November, 29, 5, 0, 0, 0, time.UTC))
+	collect := func(string) error { return errors.New("alpha runs unreadable") }
+	var logs bytes.Buffer
+	d := &Daemon{logger: log.New(&logs, "", 0), clock: fc}
+	d.collectImageBuildRecords([]string{"alpha"}, collect)
+	fc.Advance(30 * time.Minute)
+	d.collectImageBuildRecords([]string{"alpha"}, collect)
+	fc.Advance(30 * time.Minute)
+	d.collectImageBuildRecords([]string{"alpha"}, collect)
+	lines := strings.Split(strings.TrimSuffix(logs.String(), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("logged %d lines %q, want 2: the first failure, then the one an hour on", len(lines), logs.String())
+	}
+}
+
+func TestImageBuildRecordHourlyLogIsKeyedByRig(t *testing.T) {
+	t.Parallel()
+	fc := clockwork.NewFakeClockAt(time.Date(2026, time.November, 29, 5, 0, 0, 0, time.UTC))
+	errAlpha := errors.New("alpha runs unreadable")
+	errBeta := errors.New("beta registry refused")
+	collect := func(rig string) error {
+		if rig == "alpha" {
+			return errAlpha
+		}
+		return errBeta
+	}
+	var logs bytes.Buffer
+	d := &Daemon{logger: log.New(&logs, "", 0), clock: fc}
+	d.collectImageBuildRecords([]string{"alpha"}, collect)
+	fc.Advance(10 * time.Minute)
+	d.collectImageBuildRecords([]string{"alpha", "beta"}, collect)
+	lines := strings.Split(strings.TrimSuffix(logs.String(), "\n"), "\n")
+	want := []string{
+		"image build records: image rig alpha: alpha runs unreadable",
+		"image build records: image rig beta: beta registry refused",
+	}
+	if !slices.Equal(lines, want) {
+		t.Fatalf("logged %q, want %q: alpha's repeat is held back, beta's first failure is logged", lines, want)
 	}
 }
 

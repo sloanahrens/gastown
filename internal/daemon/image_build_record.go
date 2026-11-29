@@ -6,7 +6,9 @@ type imageBuildCollect func(rig string) error
 
 // collectImageBuildRecords runs collect once for each of rigs, in order. A rig
 // whose collect fails does not stop the next one, and each failure is logged as
-// one line naming the rig: the daemon tick has no caller to return it to. A nil
+// one line naming the rig: the daemon tick has no caller to return it to. A rig
+// whose failure repeats is logged once an hour per rig, through the hourly log
+// kept in greenRefs, so a persisting failure does not fill the daemon log. A nil
 // collect is logged and no rig is tried, so the gap shows in the log.
 func (d *Daemon) collectImageBuildRecords(rigs []string, collect imageBuildCollect) {
 	if collect == nil {
@@ -14,8 +16,16 @@ func (d *Daemon) collectImageBuildRecords(rigs []string, collect imageBuildColle
 		return
 	}
 	for _, rig := range rigs {
-		if err := collect(rig); err != nil {
+		err := collect(rig)
+		if err == nil {
+			continue
+		}
+		if d.greenRefs.due(rig, imageBuildCollectReason, d.clk().Now()) {
 			d.logger.Printf("image build records: image rig %s: %v", rig, err)
 		}
 	}
 }
+
+// imageBuildCollectReason keys a rig's collect failure in the hourly log. It is
+// its own key, so it never holds back a green ref line for the same rig.
+const imageBuildCollectReason = "image build records collect"
