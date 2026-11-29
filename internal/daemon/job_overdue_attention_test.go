@@ -293,6 +293,45 @@ func TestJobOverdueAfterHold(t *testing.T) {
 	}
 }
 
+// A daemon that has just started has not had time to record the spec
+// dispatcher's run, so a spec_dispatch reading whose last run is from before
+// the start raises nothing inside jobOverdueHoldGrace after it: the lapsed
+// cadence is the restart, not a fault. Past the grace, for a run recorded after
+// the start, a failed reading, another job's reading, and a nil or zero start
+// the job raises as today (gt-mgdb77).
+func TestJobOverdueAfterStart(t *testing.T) {
+	t.Parallel()
+	at := func(ts time.Time) func() time.Time { return func() time.Time { return ts } }
+	spec := JobReading{Name: specDispatchJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: time.Minute}
+	failed, after := spec, spec
+	failed.Outcome = jobOutcomeFailed
+	after.LastRun = jobOverdueNow.Add(-30 * time.Second)
+	other := JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: time.Minute}
+	for _, tc := range []struct {
+		name      string
+		startedAt func() time.Time
+		job       JobReading
+		want      bool
+	}{
+		{"one minute after the start", at(jobOverdueNow.Add(-time.Minute)), spec, false},
+		{"eleven minutes after the start", at(jobOverdueNow.Add(-11 * time.Minute)), spec, true},
+		{"a run recorded after the start", at(jobOverdueNow.Add(-time.Minute)), after, true},
+		{"zero start time", at(time.Time{}), spec, true},
+		{"nil daemonStartedAt", nil, spec, true},
+		{"failed reading", at(jobOverdueNow.Add(-time.Minute)), failed, true},
+		{"another job is not skipped", at(jobOverdueNow.Add(-time.Minute)), other, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			f.src.daemonStartedAt = tc.startedAt
+			if items := jobOverdueItems(t, f, []JobReading{tc.job}); (len(items) == 1) != tc.want {
+				t.Fatalf("items = %+v, want raise=%v", items, tc.want)
+			}
+		})
+	}
+}
+
 // The daemon records the time its ticker returned on the town hold, and the
 // attention sources it builds read that same time: the skip is wired to the
 // hold the dispatcher honours (gt-87ot1n).
