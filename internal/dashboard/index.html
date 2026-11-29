@@ -308,99 +308,11 @@ button.jvfold:hover{color:var(--text)}
 .jvretire{margin-top:2px;overflow-wrap:anywhere}
 section[data-fold="jev.batteries"]>.body{overflow-x:auto}
 @media (max-width:640px){.jvbar{width:100px}.jvtable td,.jvearn td{overflow-wrap:anywhere}}
-/* A Mango row is a multi-line block, so every cell aligns to its top and only
-   the first body row drops the rule under the header. */
-.mgtable td{vertical-align:top;padding:6px 10px 6px 0;border-top:1px solid var(--line)}
-.mgtable tbody tr:first-child td{border-top:0}
-.mgbig{font-size:20px;font-weight:700;line-height:1.2;white-space:nowrap}
-/* The rate cell stacks the rate with its baseline, lift and group count, so its
-   four line boxes are most of a row's height. The three secondary lines take
-   the chips' 11px, since at 12px the longest baseline breaks to three lines,
-   and a 1.2 line box, since the page's 1.45 leading would stand the cell at
-   133px — past the 120px a row may take (gt-g4vif). */
-.mgrates{line-height:1.2}
-.mgof{font-size:12px;font-weight:400;color:var(--dim)}
-.mgvs,.mggroup{color:var(--dim);font-size:11px}
-.mglift{color:var(--green);font-size:11px;font-weight:700}
-.jvstale .mglift{color:var(--dim)}
-.jvchip.jvthin{border-style:dashed}
-.mgbar{position:relative;width:120px;max-width:100%;height:16px;margin-top:3px}
-.mgtrack,.mgci,.mgbase,.mgdot{position:absolute}
-.mgtrack{left:0;right:0;top:7px;height:2px;background:var(--line)}
-.mgci{top:5px;height:6px;border-radius:3px;background:var(--teal);opacity:.45}
-.mgbase{top:0;height:16px;border-left:1px dashed var(--dim)}
-.mgdot{top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--teal)}
-.mgevidence .jvchip{margin:0 4px 2px 0}
-.mgfold{margin-top:4px;font-size:12px}
-.mgfold summary{cursor:pointer;color:var(--dim)}
-.mgcond{display:flex;gap:8px;padding:1px 0}
-.mgcond.jvstale{color:var(--dim)}
-.mgcondshare{color:var(--dim)}
-.mgcondtag{font-style:italic}
-.mgnot{color:var(--dim);padding:6px 0;border-top:1px solid var(--line)}
-.mgnot .jvchip{margin-right:8px}
-.mgnotlabel{color:var(--text);font-weight:700;margin-right:8px}
-.mgnot.jvstale .mgnotlabel{color:var(--dim)}
-.mgnotpos{margin-right:8px}
-.mgnotwhy{overflow-wrap:anywhere}
-.mgfoot{color:var(--dim);padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-/* The Mango table takes its column widths from the shares below, not from what
-   its cells hold, so a long target label or condition wraps inside its own
-   column and the row never widens past the panel. The box carries the panel's
-   longest prose — a condition runs to 240 characters — so it takes the widest
-   column, and a prose cell wraps so no word crosses the panel's right edge
-   (gt-6q7zj). The rate takes a share as wide as the evidence's, enough for
-   "vs 24.3% across all recent landings" to read in two lines, and the interval
-   takes the narrowest, since it draws a bar and no text (gt-g4vif). A chip is
-   one token and keeps to one line, and the verdict column also keeps a floor
-   in em as wide as its chip; a target name wraps between words and inside a
-   word only when that word is longer than its column. The interval header
-   draws in a column narrower than its word, so it clips inside its own cell
-   and the whole word rides in the cell's title (gt-c6ge9). */
-.mgtable{table-layout:fixed;width:100%}
-.mgtable .mgc-target{width:11%}
-.mgtable .mgc-verdict{width:14%}
-.mgtable .mgc-rate{width:22%}
-.mgtable .mgc-interval{width:6%}
-.mgtable .mgc-evidence{width:23%}
-.mgtable .mgc-box{width:24%}
-.mgtable td:last-child{padding-right:0}
-.mgtable th.mgc-interval{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mgtable .jvchip,.mgtable .mgbox,.mgtable .mgvs,.mgtable .mglift,.mgtable .mggroup,.mgtable .mgcondtext,.mgtable .mgcondshare,.mgtable .mgcondtag,.mgtable td.badc,.mgtable td.empty{overflow-wrap:anywhere}
-.mgtable td.jvname{overflow-wrap:break-word}
-.mgtable td.mgverdict .jvchip{white-space:nowrap;overflow-wrap:normal}
-.mgtable td.jvname,.mgtable .jvchip,.mgtable .mgcondtext,.mgtable .mgcondshare,.mgtable .mgcondtag,.mgtable .mgbig{white-space:normal}
-.mgtable .mgcond{flex-wrap:wrap}
-/* The panel draws in the dashboard's left column, a few hundred pixels wide,
-   where six columns of prose are too narrow to hold their words. At or below
-   760px each target row draws as a block of lines: the name beside its verdict,
-   the rate beside its interval bar, the evidence fold beside the best box. The
-   header row is clipped off the page rather than removed, so assistive
-   technology still reads each cell's column through its role and data-label,
-   and each stacked line shows that name as its small label (gt-c6ge9). */
-#mangosec{container-type:inline-size}
-@container (max-width: 760px) {
-  .mgtable,.mgtable tbody{display:block;width:auto}
-  .mgtable thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .mgtable tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px;row-gap:2px;padding:8px 0;border-top:1px solid var(--line)}
-  .mgtable tbody tr:first-child{padding-top:0;border-top:0}
-  .mgtable tbody td{display:block;width:auto;padding:0;border-top:0}
-  .mgtable tbody td:empty{display:none}
-  .mgtable tbody td.jvname{grid-area:1/1}
-  .mgtable tbody td.mgverdict{grid-area:1/2}
-  .mgtable tbody td.mgrates{grid-area:2/1}
-  .mgtable tbody td.mginterval{grid-area:2/2}
-  .mgtable tbody td.mgevidence{grid-area:3/1}
-  .mgtable tbody td.mgbox{grid-area:3/2}
-  .mgtable tbody td.mgrates::before,.mgtable tbody td.mginterval::before,.mgtable tbody td.mgevidence::before,.mgtable tbody td.mgbox::before{content:attr(data-label);display:block;font-size:11px;line-height:1.2;color:var(--dim)}
-}
-/* The Mango panel's weekly trend. The chart is an inline SVG on a fixed
+/* The om review panel's weekly trend. The chart is an inline SVG on a fixed
    viewBox, so it scales with the panel instead of redrawing at each width. */
 .mgt{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
-.mgt.jvstale{color:var(--dim)}
 .mgthead{font-size:12px;font-weight:700;color:var(--dim)}
 .mgchart{display:block;width:100%;height:auto;margin-top:4px}
-.mgtcap{color:var(--dim);font-size:11px;margin-top:2px;overflow-wrap:anywhere}
 /* One row per landed commit in the System updates pane: the sha, then its stage
    chips in pipeline order. A stage that never ran keeps the dim token. */
 .surow{display:flex;gap:4px;align-items:center;flex-wrap:wrap;padding:2px 0}
@@ -555,7 +467,6 @@ a.hrow:hover{background:#19212b}
     <section data-fold="om"><h2>om review <span class="r" id="omnote"></span></h2><div class="body" id="om"></div></section>
     <section id="jevsec" data-fold="jev" data-default-collapsed hidden><h2>JEV · <span class="r" id="jevnote"></span></h2><div class="body" id="jev"></div></section>
     <section id="doltsec" data-fold="dolt" data-default-collapsed hidden><h2>Dolt · <span class="r" id="doltnote"></span></h2><div class="body" id="dolt"></div></section>
-    <section id="mangosec" data-fold="mango" data-default-collapsed hidden><h2>Mango · <span class="r" id="mangonote"></span></h2><div class="body" id="mango"></div></section>
   </div>
 </div>
 <!-- Below the grid, full width: Landings, the pane the operator reads daily. Its
@@ -1963,9 +1874,9 @@ function renderTrend(s) {
   const est = estimateDayRows(t.estimate_days || []);
   if (est) lhbody.append(est);
 
-  // The Mango panel's estimate bands sit under the daily line: the rejected and
-  // overrun shares by estimate size over the panel's last 28 days. A panel with
-  // no readable bands draws nothing (gt-cvz9fl).
+  // The estimate bands sit under the daily line: the rejected and overrun
+  // shares by estimate size over the analysis's last 28 days. A state with no
+  // readable bands draws nothing (gt-cvz9fl).
   const bands = estimateBandRows(s.mango);
   if (bands) lhbody.append(bands);
 
@@ -3681,8 +3592,8 @@ function renderOM(s) {
     // The rework fold reads the review log, not the om records, so a failed or
     // absent om read must not take it or its unreadable alarm with it (gt-ddxrq).
     omRework(box, s.rework);
-    // The weekly trend reads the Mango panel, not the om records, so a failed
-    // om read draws it too, and it stays the body's last block (gt-6611bi).
+    // The weekly trend reads the Mango analysis, not the om records, so a
+    // failed om read draws it too, and it stays the body's last block (gt-6611bi).
     const unreadableTrend = omWeeklyTrend(s.mango);
     if (unreadableTrend) box.append(unreadableTrend);
     $("omnote").textContent = "";
@@ -3831,7 +3742,7 @@ function renderOM(s) {
   fold("Scores" + (scored ? " · avg " + scored.avg_score.toFixed(2) : ""), openOMScores, v => { openOMScores = v; }, ...scoreKids);
 
   // The body ends with the weekly rejected-share trend, drawn from the Mango
-  // panel rather than the om records (gt-6611bi).
+  // analysis rather than the om records (gt-6611bi).
   const weeklyTrend = omWeeklyTrend(s.mango);
   if (weeklyTrend) box.append(weeklyTrend);
 }
@@ -4888,247 +4799,8 @@ function doltTable(d) {
   return table;
 }
 
-// MG_WORDS gives the title line a word to count each verdict by, where a target
-// row keeps the panel's own word; MG_MEANING says what a verdict means for the
-// chip's tooltip in Mango's terms, not the Jev panel's labels.
-const MG_WORDS = {earning: "earning", "no-signal": "no-signal", "not-yet": "not checkable"};
-const MG_MEANING = {
-  earning: "enough positives and a signal replicated on the holdout",
-  "no-signal": "enough positives, nothing beyond the base rate",
-  "not-yet": "too few positives, or none in the holdout, to check",
-};
-
-// renderMango draws the Mango panel. A not-yet target is not a verdict to line up
-// with the others, so it leaves the table for a line of its own. A missing or
-// unreadable panel draws no target rows: the last analysis would pass as current.
-// Every string is the reader's, already stripped and capped, and is set with
-// textContent only.
-function renderMango(s) {
-  if (pushSkip("mango", s)) return;
-  const sec = $("mangosec"), box = $("mango"), note = $("mangonote");
-  const m = s.mango;
-  box.replaceChildren();
-  note.className = "r"; note.textContent = ""; note.title = "";
-  sec.hidden = !m;
-  if (!m) return;
-  const stale = m.state === "stale";
-  const read = m.state === "fresh" || stale;
-  if (read) {
-    const c = m.counts || {};
-    const parts = [m.items + (m.items === 1 ? " landing" : " landings"), m.snapshot_hours + " snapshot hours", m.generated_at ? "analysed " + age(m.generated_at) + " ago" : "analysis age unknown", m.note];
-    note.append(document.createTextNode(parts.join(" · ")));
-    const counts = {earning: c.earning || 0, "no-signal": c.no_signal || 0, "not-yet": c.not_yet || 0};
-    for (const v of JV_VERDICTS) note.append(document.createTextNode(" "), jevChip(v, counts[v] + " " + MG_WORDS[v], MG_MEANING[v]));
-    if (stale) note.className = "r warnc";
-  } else {
-    note.className = m.state === "error" ? "r badc" : "r";
-    note.textContent = m.note;
-  }
-
-  const table = el("table", "jvtable mgtable");
-  // The stacked layout sets display on the table's parts, which some browsers
-  // read as dropping their table roles, so the roles are stated (gt-c6ge9).
-  table.setAttribute("role", "table");
-  const head = el("tr");
-  // The header row names each column so the stylesheet can give that column a
-  // share of the row; a fixed-layout table reads its widths from this row. The
-  // interval column is narrower than the word it heads, so the cell clips what
-  // it cannot draw and the word rides in a title (gt-c6ge9).
-  const intervalHead = el("th", "mgc-interval", "interval");
-  intervalHead.setAttribute("title", "interval");
-  head.append(el("th", "mgc-target", "target"), el("th", "mgc-verdict", "verdict"), el("th", "mgc-rate", "rate"), intervalHead, el("th", "mgc-evidence", "evidence"), el("th", "mgc-box", "best box"));
-  const thead = document.createElement("thead"); thead.append(head); table.append(thead);
-  const body = document.createElement("tbody"); table.append(body);
-  box.append(table);
-
-  const col = el("tr", stale ? "jvstale" : "");
-  col.append(el("td", "jvname", "collection"), el("td"), el("td", "n"), el("td", "n"), el("td", "n"), el("td", m.state === "error" ? "badc" : "empty", m.note));
-  body.append(col);
-  if (!read) return;
-  const unchecked = [];
-  for (const t of m.targets || []) {
-    // A target the panel could not check is not a verdict to line up with the
-    // others; it goes under the table as one line saying why.
-    if (t.verdict === "not-yet") unchecked.push(t);
-    else body.append(mangoRow(t, stale));
-  }
-  for (const t of unchecked) box.append(mangoUnchecked(t, stale));
-  const foot = mangoFooter(m);
-  if (foot) box.append(foot);
-  const trend = mangoTrend(m, stale);
-  if (trend) box.append(trend);
-}
-
-// mangoFooter says what the table cannot: the landings columns the analysis
-// needed and the table lacked, the days the train and holdout split covers,
-// and which targets had no box found. A target the panel could not check is
-// not named as boxless here: it was never searched, and its own line says why.
-// A panel that carries none of these facts draws no footer at all.
-function mangoFooter(m) {
-  const parts = [];
-  const cols = (Array.isArray(m.missing_columns) ? m.missing_columns : []).filter(c => typeof c === "string" && c);
-  if (cols.length) parts.push("the table lacks " + cols.join(", "));
-  // Both ends of a side are its range; half a range is not drawn.
-  const span = s => (s && typeof s.from === "string" && typeof s.to === "string" && s.from && s.to) ? (s.from === s.to ? s.from : s.from + " to " + s.to) : "";
-  // Each side's landings by runtime era, earliest era first, so the footer names
-  // the regimes the verdicts were measured across.
-  const eras = c => ["pre-sandbox", "sandbox", "pod", "unknown"].filter(e => c && typeof c[e] === "number" && c[e] > 0).map(e => e + " " + c[e]).join(", ");
-  const withEras = (label, s, c) => s ? label + " " + s + (eras(c) ? " (" + eras(c) + ")" : "") : "";
-  const train = withEras("train", span(m.train), m.train_eras), holdout = withEras("holdout", span(m.holdout), m.holdout_eras);
-  if (train) parts.push(train);
-  if (holdout) parts.push(holdout);
-  const boxless = (Array.isArray(m.targets) ? m.targets : [])
-    .filter(t => t && t.verdict !== "not-yet" && !t.best_box)
-    .map(t => t.label || t.target)
-    .filter(n => typeof n === "string" && n);
-  if (boxless.length) parts.push("no box found for " + boxless.join(", "));
-  if (!parts.length) return null;
-  const line = el("div", "mgfoot");
-  line.textContent = parts.join(" · ");
-  return line;
-}
-
-// mangoTrend draws the rejected-share trend under the panel's targets: a line
-// with a dot and the share at each week, the week and its landings under the
-// dot, and each regime event as a vertical marker against the day it happened,
-// labelled with what changed. A panel the writer gave no weekly series gets no
-// trend block, so an older panel still renders. Fewer than two weeks is not a
-// trend the page can draw, and its heading says so rather than leaving a blank
-// chart under the targets.
-function mangoTrend(m, stale) {
-  if (!Array.isArray(m.weekly)) return null;
-  const block = el("div", "mgt" + (stale ? " jvstale" : ""));
-  const head = el("div", "mgthead");
-  block.append(head);
-  const DAYMS = 864e5;
-  const day = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
-  // The reader drops a week it cannot place or whose share is not a proportion;
-  // the page makes the same check so a state that skipped the reader cannot
-  // draw a point at NaN, which an SVG renders as nothing at all.
-  const weeks = m.weekly.filter(w => w && typeof w.week === "string" && Number.isFinite(day(w.week)) && Number.isFinite(w.rejected_share));
-  if (weeks.length < 2) {
-    head.textContent = "not enough weeks yet";
-    return block;
-  }
-  head.textContent = "Rejected before landing, by week";
-
-  // The side margins leave room for a week label centred on either end of the
-  // span and for the share scale's labels on the left. Label rows are 14 units
-  // apart at 11 units of type, and the plot starts 52 units down, so the third
-  // row's baseline clears it.
-  const W = 700, left = 44, right = W - 44, baseTop = 52, baseBottom = 132, rowPx = 14;
-  // The x span runs from the first week to a week past the last one, so the
-  // newest dot is not drawn against the right edge; an event outside the span
-  // has no x on the trend and is left out.
-  const first = day(weeks[0].week), last = day(weeks[weeks.length - 1].week) + 7 * DAYMS;
-  const span = Math.max(DAYMS, last - first);
-  const xAt = d => left + (d - first) / span * (right - left);
-
-  const marks = (m.events || []).filter(e => { const d = day(e.date); return d >= first && d <= last; }).sort((a, b) => day(a.date) - day(b.date));
-
-  // The page's font is monospace, so a label's width is its character count
-  // times the advance at font-size 11 (0.6em, 6.6px): an estimate that
-  // under-measures lays two labels on one row whose text then runs together,
-  // and the viewBox scales the whole chart as one piece, so the page width
-  // cannot part them (gt-ejvpk).
-  const charPx = 6.6, labelGap = 8, chartPad = 2;
-  // The viewBox clips anything past its edge, so a label is cut to the width it
-  // is measured at, at a word boundary and with an ellipsis, rather than losing
-  // its end where no one can see it was cut.
-  const labelChars = 60;
-  const labelText = what => {
-    if (what.length <= labelChars) return what;
-    const cut = what.slice(0, labelChars - 1);
-    const space = cut.lastIndexOf(" ");
-    return (space > labelChars / 2 ? cut.slice(0, space) : cut).trimEnd() + "…";
-  };
-
-  // An event's label sits right of its marker, and left of it when the text
-  // would pass the plot's right edge and the left side holds the whole label.
-  // Each label takes the first row whose extents its own does not touch, so two
-  // events close in time sit on separate rows instead of overprinting; when
-  // every row is taken a new one is added. The clamp is the guard that keeps a
-  // label's end inside the box the viewBox clips at.
-  const rows = [];
-  const touches = (used, iv) => used.some(u => u[0] < iv[1] && iv[0] < u[1]);
-  const placed = marks.map(e => {
-    const x = xAt(day(e.date));
-    const shown = labelText(String(e.what || ""));
-    const width = shown.length * charPx + labelGap;
-    const flip = x + 4 + width > right && x - 4 - width >= chartPad;
-    const at = flip ? x - 4 : Math.min(x + 4, W - chartPad - width);
-    const ext = flip ? [at - width, at] : [at, at + width];
-    let row = 0;
-    while (row < rows.length && touches(rows[row], ext)) row++;
-    (rows[row] = rows[row] || []).push(ext);
-    return {x, shown, anchor: flip ? "end" : "start", at, row};
-  });
-
-  // Three rows fit above the plot in the chart's base height; each row past
-  // them lengthens the chart by one row's worth, so the plot keeps its own size
-  // and every label keeps its space above it (gt-ejvpk).
-  const extra = Math.max(0, rows.length - 3) * rowPx;
-  const H = 170 + extra, top = baseTop + extra, bottom = baseBottom + extra;
-  let peak = 0;
-  for (const w of weeks) peak = Math.max(peak, w.rejected_share);
-  // The share axis runs from 0 to the largest share rounded up to the next five
-  // points, and never shorter than 20% so a quiet trend is not drawn as a spike.
-  // The epsilon keeps a share already on a five-point mark from rounding up.
-  const step = 0.05;
-  const yMax = Math.max(0.2, Math.round(Math.ceil(peak / step - 1e-9) * step * 100) / 100);
-  const yAt = share => bottom - (share / yMax) * (bottom - top);
-
-  const svg = svgEl("svg", {viewBox: "0 0 " + W + " " + H, class: "mgchart", role: "img",
-    "aria-label": "Rejected share by week: " + weeks.length + " weeks from " + weeks[0].week.slice(5) + " to " + weeks[weeks.length - 1].week.slice(5) + ", with " + marks.length + (marks.length === 1 ? " regime event" : " regime events")});
-
-  // The 10% and 20% marks are labelled dotted gridlines, so a share reads as a
-  // height against a scale rather than as a point on a bare line.
-  for (const tick of [0.1, 0.2]) {
-    const y = yAt(tick);
-    svg.append(svgEl("line", {x1: left, x2: right, y1: y.toFixed(1), y2: y.toFixed(1), class: "mgtgrid", stroke: "currentColor", "stroke-dasharray": "2 3", "stroke-opacity": "0.35"}));
-    const label = svgEl("text", {x: left - 6, y: (y + 3).toFixed(1), "text-anchor": "end", class: "mgtytick", fill: "currentColor", "font-size": "11", "fill-opacity": "0.6"});
-    label.textContent = Math.round(tick * 100) + "%";
-    svg.append(label);
-  }
-  svg.append(svgEl("line", {x1: left, x2: right, y1: bottom, y2: bottom, class: "mgtaxis", stroke: "currentColor", "stroke-opacity": "0.4"}));
-
-  const pts = weeks.map(w => ({x: xAt(day(w.week)), y: yAt(w.rejected_share), w}));
-  svg.append(svgEl("polyline", {points: pts.map(p => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" "), fill: "none", stroke: "var(--teal)", "stroke-width": "1.5", class: "mgtline"}));
-  for (const p of pts) {
-    svg.append(svgEl("circle", {cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "3", class: "mgtdot", fill: "var(--teal)"}));
-    const pct = svgEl("text", {x: p.x.toFixed(1), y: (p.y - 7).toFixed(1), "text-anchor": "middle", class: "mgtpct", fill: "currentColor", "font-size": "11", stroke: "var(--panel)", "stroke-width": "3", "paint-order": "stroke", "stroke-linejoin": "round"});
-    pct.textContent = jevPct(p.w.rejected_share);
-    svg.append(pct);
-    const wk = svgEl("text", {x: p.x.toFixed(1), y: String(H - 14), "text-anchor": "middle", class: "mgtwk", fill: "currentColor", "font-size": "11", "fill-opacity": "0.7"});
-    wk.textContent = "wk of " + p.w.week.slice(5) + " (" + p.w.landings + ")";
-    svg.append(wk);
-  }
-
-  // Each label is haloed in the panel's colour, so a dashed marker that runs
-  // under its text is cut under the word rather than running through it. A
-  // label sits 4 units off its own marker, so the marker under it is usually a
-  // neighbouring event's; a long label pushed back inside the plot's right edge
-  // can start left of its own marker, and that marker is cut too.
-  for (const {x, shown, anchor, at, row} of placed) {
-    svg.append(svgEl("line", {x1: x.toFixed(1), x2: x.toFixed(1), y1: top, y2: bottom, class: "mgtmark", stroke: "currentColor", "stroke-dasharray": "3 3", "stroke-opacity": "0.55"}));
-    const label = svgEl("text", {x: at.toFixed(1), y: String(11 + row * rowPx), "text-anchor": anchor, class: "mgtwhat", fill: "currentColor", "font-size": "11", "fill-opacity": "0.8", stroke: "var(--panel)", "stroke-width": "3", "paint-order": "stroke", "stroke-linejoin": "round"});
-    label.textContent = shown;
-    svg.append(label);
-  }
-  block.append(svg);
-
-  // The caption names the number of weeks the chart holds: a fixed count would
-  // misstate a series that is not four weeks long.
-  const countWords = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-  const count = countWords[weeks.length] || String(weeks.length);
-  const cap = el("div", "mgtcap");
-  cap.textContent = "Landings per week in brackets. " + count.charAt(0).toUpperCase() + count.slice(1) + " weeks is too few to say what caused the rise; dashed lines mark when a regime changed.";
-  block.append(cap);
-  return block;
-}
-
 // omWeeklyTrend draws the rejected-share trend the om review panel is to show
-// under its figures: the same chart mangoTrend draws. A line carries a dot and
+// under its figures. A line carries a dot and
 // the week's share above it, the week and its landings sit under the dot, and
 // the 10% and 20% marks are labeled dotted gridlines. A week the writer
 // flagged partial has not had its seven days, so its dot is left hollow and
@@ -5144,8 +4816,8 @@ function omWeeklyTrend(m) {
   block.append(head);
   const DAYMS = 864e5;
   const day = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
-  // The same check mangoTrend makes: a week the page cannot place or whose
-  // share is not a proportion is dropped rather than drawn at NaN.
+  // A week the page cannot place or whose share is not a proportion is
+  // dropped rather than drawn at NaN.
   const weeks = (Array.isArray(m.weekly) ? m.weekly : []).filter(w => w && typeof w.week === "string" && Number.isFinite(day(w.week)) && Number.isFinite(w.rejected_share));
   if (weeks.length < 2) {
     head.textContent = "no weekly series yet";
@@ -5153,8 +4825,8 @@ function omWeeklyTrend(m) {
   }
   head.textContent = "Rejected before landing, by week";
 
-  // The size and the plot's edges are mangoTrend's, so the two drawings read as
-  // one chart. The era marks' labels take the rows above the plot, and each row
+  // The chart's size and the plot's edges are fixed, so every drawing of this
+  // trend reads as one chart. The era marks' labels take the rows above the plot, and each row
   // past the first three lengthens the chart so the plot keeps its own size.
   const W = 700, left = 44, right = W - 44, baseTop = 52, baseBottom = 132, rowPx = 14;
   // The x span runs to a week past the last week, so the newest dot is not
@@ -5164,7 +4836,7 @@ function omWeeklyTrend(m) {
   const xAt = d => left + (d - first) / span * (right - left);
 
   // Each era cut is a marker on its day, labeled with what changed. The
-  // placement is mangoTrend's: a label is measured at 6.6 units a character,
+  // placement is fixed: a label is measured at 6.6 units a character,
   // takes the first row whose extent it does not touch, flips left at the
   // plot's right edge, and is cut to 60 characters at a word boundary, so two
   // labels never overprint.
@@ -5245,122 +4917,6 @@ function omWeeklyTrend(m) {
   }
   block.append(svg);
   return block;
-}
-
-// mangoRow draws one checkable target as a row of the panel's table, so its
-// cells stay under the columns the collection row sets.
-function mangoRow(t, stale) {
-  const tr = el("tr", stale ? "jvstale" : "");
-  tr.setAttribute("role", "row");
-  // The label is the panel's plain-words title; a target it has no title for
-  // shows its id, so a target added to the analysis still draws a row.
-  tr.append(mgCell(el("td", "jvname", t.label || t.target), "target"));
-
-  const verdict = el("td", "mgverdict");
-  // A verdict this page does not know keeps the panel's word and stays dim, so
-  // it never wears a counted verdict's colour.
-  verdict.append(jevChip(t.verdict, t.verdict, MG_MEANING[t.verdict] || "a verdict this page does not know"));
-  // A thin box's rate rests on too few positives to read as a measurement; the
-  // chip names the count it rests on.
-  if (t.thin) verdict.append(el("span", "jvchip jvthin", "thin n=" + t.holdout_n));
-  tr.append(mgCell(verdict, "verdict"));
-
-  tr.append(mgCell(mangoRates(t), "rate"));
-  tr.append(mgCell(mangoInterval(t), "interval"));
-  tr.append(mgCell(mangoEvidence(t), "evidence"));
-  tr.append(mgCell(el("td", "mgbox", t.best_box || "-"), "best box"));
-  return tr;
-}
-
-// mgCell names a body cell's column on the cell itself, so the stacked layout
-// can print the name above a line whose column is no longer visible above it
-// (gt-c6ge9).
-function mgCell(td, label) {
-  td.setAttribute("data-label", label);
-  td.setAttribute("role", "cell");
-  return td;
-}
-
-// mangoRates draws the rate beside the baseline it is measured against. A rate
-// or baseline the panel did not report is a dash, never a zero. A baseline of
-// zero makes the lift a division by zero rather than a large effect, so it is
-// left out.
-function mangoRates(t) {
-  const td = el("td", "mgrates");
-  const pct = v => v == null ? "-" : jevPct(v);
-  const big = el("div", "mgbig");
-  big.append(el("span", "", pct(t.holdout_rate)));
-  // An older panel carries no holdout positives, so the group's count is the
-  // rate's own "of N" and the numerator is not drawn.
-  if (t.holdout_rate != null && t.holdout_positives == null && t.holdout_n) big.append(el("span", "mgof", " of " + t.holdout_n));
-  td.append(big);
-  td.append(el("div", "mgvs", "vs " + pct(t.baseline) + " across all recent landings"));
-  if (t.baseline > 0 && t.holdout_rate != null) td.append(el("div", "mglift", (t.holdout_rate / t.baseline).toFixed(1) + "x as likely"));
-  if (t.holdout_positives != null) td.append(el("div", "mggroup", t.holdout_positives + " of " + t.holdout_n + " recent landings in the group"));
-  return td;
-}
-
-// mangoInterval draws the box's interval on a 0..100% track. A panel that
-// carried no interval, or only one bound, draws no bar: a range the writer did
-// not measure is not drawn.
-function mangoInterval(t) {
-  const td = el("td", "mginterval");
-  if (t.ci_low == null || t.ci_high == null || t.ci_high < t.ci_low) return td;
-  const at = v => (v * 100).toFixed(1) + "%";
-  const bar = el("div", "mgbar");
-  bar.setAttribute("role", "img");
-  bar.setAttribute("aria-label", (t.holdout_rate == null ? "no rate" : jevPct(t.holdout_rate)) + ", interval " + jevPct(t.ci_low) + " to " + jevPct(t.ci_high));
-  bar.append(el("div", "mgtrack"));
-  if (t.baseline != null) {
-    const base = el("div", "mgbase"); base.style.left = at(t.baseline); bar.append(base);
-  }
-  const ci = el("div", "mgci"); ci.style.left = at(t.ci_low); ci.style.width = at(t.ci_high - t.ci_low); bar.append(ci);
-  if (t.holdout_rate != null) {
-    const dot = el("div", "mgdot"); dot.style.left = at(t.holdout_rate); bar.append(dot);
-  }
-  td.append(bar);
-  return td;
-}
-
-// mangoEvidence draws the box's conditions so a reader can see what the box was
-// built from: the ones that narrow the group as chips, the rest only in a closed
-// fold, greyed and marked, where they cost no row space. A target from an older
-// panel carries no conditions, so its best box stands in for them in the fold.
-function mangoEvidence(t) {
-  const td = el("td", "mgevidence");
-  const conds = t.conditions || [];
-  for (const c of conds) if (c.narrows) td.append(el("span", "jvchip mgcondchip", c.text + " " + jevPct(c.share) + " of landings"));
-  const fold = el("details", "mgfold");
-  fold.append(el("summary", "", "how it was found"));
-  const list = el("div", "mgcondlist");
-  for (const c of conds) {
-    const row = el("div", "mgcond" + (c.narrows ? "" : " jvstale"));
-    row.append(el("span", "mgcondtext", c.text), el("span", "mgcondshare", jevPct(c.share) + " of landings"));
-    if (!c.narrows) row.append(el("span", "mgcondtag", "doesn't narrow"));
-    list.append(row);
-  }
-  if (!conds.length) list.append(el("div", "mgbox", t.best_box || "-"));
-  fold.append(list);
-  td.append(fold);
-  return td;
-}
-
-// mangoUnchecked draws a target the panel could not check as one line under the
-// table. The reason is the line's whole use, so a word the page has no sentence
-// for is still drawn as the panel's own word; a skipped target from an older
-// panel carries no reason key, and too few positives is that writer's only skip.
-function mangoUnchecked(t, stale) {
-  const line = el("div", "mgnot" + (stale ? " jvstale" : ""));
-  line.append(el("span", "jvchip jv-notyet", "not checkable"), el("span", "mgnotlabel", t.label || t.target), el("span", "mgnotpos", t.positives + (t.positives === 1 ? " positive" : " positives")));
-  let why = "";
-  if (t.reason === "few_positives") why = "too few positives to check";
-  else if (t.reason === "no_holdout_positives") {
-    why = "no positives in the recent landings to check it on";
-    if (t.last_positive) why += ", its last positive was " + t.last_positive;
-  } else if (t.reason) why = "a reason this page does not know: " + t.reason;
-  else if (t.skipped) why = "too few positives to check";
-  if (why) line.append(el("span", "mgnotwhy", why));
-  return line;
 }
 
 // costBarChart draws one of the Cost panel's charts from its data, which the
@@ -6443,11 +5999,10 @@ const PANES = {
   jobs: {sec: "jobs", body: ["jobs"], read: s => [s.jobs, readInput(s, "jobs")], draw: s => renderJobs(s)},
   jev: {sec: "jev", body: ["jev"], read: s => [s.jev_scorecard, s.jev_summary, s.jev_spend, readInput(s, "jev_scorecard")], draw: s => renderJev(s)},
   dolt: {sec: "dolt", body: ["dolt"], read: s => [s.dolt, readInput(s, "dolt")], draw: s => renderDolt(s)},
-  mango: {sec: "mango", body: ["mango"], read: s => s.mango, draw: s => renderMango(s)},
   // The om note and its rework fold both carry the review log's figures, so a
   // rework reading that moves draws the pane even when the om read has not
-  // changed (gt-bz0pn, gt-ddxrq). The body's weekly trend reads the Mango panel,
-  // so a push that moves only s.mango redraws the pane too (gt-6611bi).
+  // changed (gt-bz0pn, gt-ddxrq). The body's weekly trend reads the Mango
+  // analysis, so a push that moves only s.mango redraws the pane too (gt-6611bi).
   om: {sec: "om", body: ["om"], read: s => [s.om, s.rework, readInput(s, "om"), s.mango], draw: s => renderOM(s)},
   events: {sec: "events", body: ["events"], read: s => s.alerts, draw: s => renderEvents(s)},
 };
@@ -6510,7 +6065,7 @@ function openSection(key) {
 function renderAll() {
   if (!state) return;
   pushBegin(state);
-  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderMango(state); renderOM(state); renderEvents(state); pushCommit(); }
+  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderOM(state); renderEvents(state); pushCommit(); }
   finally { pushEnd(); }
   paintFolds(state);
 }
@@ -6873,7 +6428,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) last
 // pane's reading, so the tick redraws the panes whose drawing carries one from
 // the reading the page already holds — forced past the push's skip, and still
 // leaving a closed section's body alone (gt-quuq5).
-setInterval(() => { if (state) { pushBegin(state, true); try { renderStrip(state); renderPolecats(state); renderBeads(state); renderForgejo(state); renderNews(state); renderHold(state); renderUpdate(state); renderRigs(state); renderMachine(state); renderDisk(state); renderCost(state); renderOM(state); renderJev(state); renderDolt(state); renderAttention(state); renderCloud(state); renderDeploys(state); renderTrend(state); renderMango(state); renderSystemUpdates(state); renderJobs(state); renderEvents(state); paintActivityNote(); pushCommit(); } finally { pushEnd(); } paintFolds(state); } }, 15000);
+setInterval(() => { if (state) { pushBegin(state, true); try { renderStrip(state); renderPolecats(state); renderBeads(state); renderForgejo(state); renderNews(state); renderHold(state); renderUpdate(state); renderRigs(state); renderMachine(state); renderDisk(state); renderCost(state); renderOM(state); renderJev(state); renderDolt(state); renderAttention(state); renderCloud(state); renderDeploys(state); renderTrend(state); renderSystemUpdates(state); renderJobs(state); renderEvents(state); paintActivityNote(); pushCommit(); } finally { pushEnd(); } paintFolds(state); } }, 15000);
 </script>
 </body>
 </html>

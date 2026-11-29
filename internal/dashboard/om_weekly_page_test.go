@@ -9,13 +9,13 @@ import (
 )
 
 // omWeeklyDraw runs omWeeklyTrend over the panel and appends the block it
-// returns under #mango, so the Mango helpers read its parts back.
+// returns under #om, so the trend helpers read its parts back.
 func omWeeklyDraw(t *testing.T, dom *pageDOM, m any) bool {
 	t.Helper()
 
 	v, err := dom.vm.RunString(`(() => {
 		const b = omWeeklyTrend(` + mustJSONString(t, m) + `);
-		if (b) __byId["mango"].append(b);
+		if (b) __byId["om"].append(b);
 		return Boolean(b);
 	})()`)
 	if err != nil {
@@ -147,8 +147,8 @@ func TestOMWeeklyTrendDrawsNothingForAMissingOrErroredPanel(t *testing.T) {
 			if omWeeklyDraw(t, dom, tc.m) {
 				t.Error("omWeeklyTrend drew a block for a panel with no series")
 			}
-			if kids := dom.element(t, "mango").Kids; kids != 0 {
-				t.Errorf("the panel's box holds %d children, want nothing drawn", kids)
+			if kids := dom.element(t, "om").Kids; kids != 0 {
+				t.Errorf("the om body holds %d children, want nothing drawn", kids)
 			}
 		})
 	}
@@ -207,8 +207,8 @@ func TestOMWeeklyMarkers(t *testing.T) {
 	if dashes := mangoAttrs(t, dom, "mgtmark", "stroke-dasharray"); len(dashes) != 2 || dashes[0] != "3 3" || dashes[1] != "3 3" {
 		t.Errorf("the era markers are dashed %q, want the dashed style on both", dashes)
 	}
-	// The x span runs from the first week to a week past the last, the same
-	// span mangoTrend uses, so each marker stands on its era cut's day.
+	// The x span runs from the first week to a week past the last, so each
+	// marker stands on its era cut's day.
 	first := time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)
 	for i, date := range []string{"2026-10-10", "2026-10-11"} {
 		d, err := time.Parse("2006-01-02", date)
@@ -279,8 +279,8 @@ func omLastChild(t *testing.T, dom *pageDOM) drawn {
 	return dom.descend(t, "om", box.Kids-1)
 }
 
-// omMangoWeeks is the Mango panel the om body draws its weekly trend from: one
-// fresh panel carrying the given weeks.
+// omMangoWeeks is the Mango analysis the om body draws its weekly trend from:
+// one fresh reading carrying the given weeks.
 func omMangoWeeks(weeks ...map[string]any) map[string]any {
 	m := mangoPageState(MangoFresh, "fresh")
 	m["weekly"] = weeks
@@ -289,7 +289,7 @@ func omMangoWeeks(weeks ...map[string]any) map[string]any {
 
 // The om review body ends with the weekly rejected-share trend, and it draws
 // that trend even when the om records could not be read, because the trend
-// reads the Mango panel rather than the om records. A push that moves only
+// reads the Mango analysis rather than the om records. A push that moves only
 // s.mango must redraw the pane: leaving s.mango out of the pane's read list
 // makes the second push skip the pane and leaves the first reading on screen.
 func TestOMWeeklyInPanel(t *testing.T) {
@@ -314,7 +314,7 @@ func TestOMWeeklyInPanel(t *testing.T) {
 			t.Errorf("the body's last block reads %q, want the weekly trend's heading", last.Text)
 		}
 		if !strings.Contains(last.Text, "wk of 10-12 (34)") {
-			t.Errorf("the body's last block reads %q, want the weeks the Mango panel carries", last.Text)
+			t.Errorf("the body's last block reads %q, want the weeks the Mango analysis carries", last.Text)
 		}
 	})
 

@@ -1360,7 +1360,7 @@ func TestJevScorecardNoCacheIsNotAFailedRead(t *testing.T) {
 }
 
 // The JEV panel starts folded until it is opened, and is drawn on every
-// render. Its column is pinned by TestJevAndMangoSitUnderOMReview.
+// render. Its column is pinned by TestJevSitsUnderOMReview.
 func TestJevPanelFoldsUntilOpened(t *testing.T) {
 	t.Parallel()
 

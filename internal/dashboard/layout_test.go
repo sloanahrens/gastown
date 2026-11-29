@@ -36,8 +36,7 @@ func TestPaneColumns(t *testing.T) {
 		{"cloudnote", "right", "machnote", "forgejonote"},
 		{"forgejonote", "right", "cloudnote", "omnote"},
 		{"omnote", "right", "forgejonote", "jevnote"},
-		{"jevnote", "right", "omnote", "mangonote"},
-		{"mangonote", "right", "jevnote", ""},
+		{"jevnote", "right", "omnote", ""},
 	} {
 		got := left
 		other := right
@@ -149,10 +148,9 @@ func TestSavedFoldsNamingRemovedSectionsAreIgnored(t *testing.T) {
 	}
 }
 
-// Jev and Mango sit in the right-hand column directly under om review, Jev first
-// and Mango after it, and keep their hidden and collapsed-by-default behaviour
-// (gt-069f5).
-func TestJevAndMangoSitUnderOMReview(t *testing.T) {
+// Jev sits in the right-hand column directly under om review and keeps its
+// hidden and collapsed-by-default behaviour (gt-069f5).
+func TestJevSitsUnderOMReview(t *testing.T) {
 	t.Parallel()
 
 	cols := strings.Split(string(indexHTML), `<div class="col">`)
@@ -161,21 +159,19 @@ func TestJevAndMangoSitUnderOMReview(t *testing.T) {
 	}
 	right := cols[2]
 	at := func(needle string) int { return strings.Index(right, needle) }
-	om, jev, mango := at(`data-fold="om"`), at(`id="jevsec"`), at(`id="mangosec"`)
-	if om < 0 || jev < 0 || mango < 0 {
-		t.Fatalf("the right column holds om review at %d, Jev at %d and Mango at %d, want all three", om, jev, mango)
+	om, jev := at(`data-fold="om"`), at(`id="jevsec"`)
+	if om < 0 || jev < 0 {
+		t.Fatalf("the right column holds om review at %d and Jev at %d, want both", om, jev)
 	}
-	if !(om < jev && jev < mango) {
-		t.Errorf("the right column orders om review (%d), Jev (%d), Mango (%d), want om then Jev then Mango", om, jev, mango)
+	if !(om < jev) {
+		t.Errorf("the right column orders om review (%d) and Jev (%d), want om then Jev", om, jev)
 	}
-	if strings.Contains(cols[1], `id="jevsec"`) || strings.Contains(cols[1], `id="mangosec"`) {
-		t.Error("Jev or Mango is still in the left column too")
+	if strings.Contains(cols[1], `id="jevsec"`) {
+		t.Error("Jev is still in the left column too")
 	}
-	for _, id := range []string{"jevsec", "mangosec"} {
-		tag := right[at(`id="`+id+`"`):]
-		tag = tag[:strings.Index(tag, ">")]
-		if !strings.Contains(tag, "data-default-collapsed") || !strings.Contains(tag, " hidden") {
-			t.Errorf("%s lost its collapsed-by-default or hidden attribute: %s", id, tag)
-		}
+	tag := right[at(`id="jevsec"`):]
+	tag = tag[:strings.Index(tag, ">")]
+	if !strings.Contains(tag, "data-default-collapsed") || !strings.Contains(tag, " hidden") {
+		t.Errorf("jevsec lost its collapsed-by-default or hidden attribute: %s", tag)
 	}
 }
