@@ -1636,9 +1636,6 @@ func TestCallLogSentinelNamedKey(t *testing.T) {
 func TestCallLogSentinelNamedActor(t *testing.T) {
 	t.Parallel()
 	opts := testOptions(t)
-	if err := os.Chmod(opts.Dir, 0o700); err != nil {
-		t.Fatalf("chmod %s: %v", opts.Dir, err)
-	}
 	l, err := newCallLog(opts, func([]byte) error { return nil })
 	if err != nil {
 		t.Fatalf("newCallLog: %v", err)
@@ -1668,14 +1665,10 @@ func TestCallLogSentinelNamedActor(t *testing.T) {
 func TestCallLogSentinelNamedActorNoSlot(t *testing.T) {
 	t.Parallel()
 	opts := testOptions(t)
-	if err := os.Chmod(opts.Dir, 0o700); err != nil {
-		t.Fatalf("chmod %s: %v", opts.Dir, err)
-	}
 	l, err := newCallLog(opts, func([]byte) error { return nil })
 	if err != nil {
 		t.Fatalf("newCallLog: %v", err)
 	}
-	t.Cleanup(func() { _ = l.Close() })
 	for i := 0; i < maxActorKeys; i++ {
 		l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: fmt.Sprintf("actor%02d", i), Argv: []string{"list"}})
 	}
