@@ -173,20 +173,22 @@ func (f *pinsGit) run(dir string, args ...string) ([]byte, error) {
 }
 
 // pinTable fills every answer a healthy pin takes: its origin/main, the
-// ancestry test, the commit count, and the two committer times, with the pin's
-// commit pinAge older than main's tip.
-func (f *pinsGit) pinTable(pin, main string, behind int, pinAge time.Duration) {
+// ancestry test, the commit count, main's tip time, and the oldest commit main
+// has that the pin lacks, older than the tip by trailed, so the pin has trailed
+// its source for trailed.
+func (f *pinsGit) pinTable(pin, main string, behind int, trailed time.Duration) {
 	f.answer[pinsTestDir+" rev-parse --verify origin/main^{commit}"] = main + "\n"
 	f.answer[pinsTestDir+" merge-base --is-ancestor "+pin+" "+main] = ""
 	f.answer[pinsTestDir+" rev-list --count "+pin+".."+main] = strconv.Itoa(behind) + "\n"
 	f.answer[pinsTestDir+" show -s --format=%ct "+main] = strconv.FormatInt(pinsMainAt.Unix(), 10) + "\n"
-	f.answer[pinsTestDir+" show -s --format=%ct "+pin] = strconv.FormatInt(pinsMainAt.Add(-pinAge).Unix(), 10) + "\n"
+	f.answer[pinsTestDir+" log --format=%ct "+pin+".."+main] = strconv.FormatInt(pinsMainAt.Add(-trailed).Unix(), 10) + "\n"
 }
 
 // TestCheckPinsRefusesAStalePin drives each bound with a fake git: a pin at main
 // passes silently, a pin inside both bounds passes with one note, and a pin
-// ahead or diverged, 41 commits behind, or 8 days older than main's tip is the
-// pin-drift guard's error naming the rig, pin, main and the line to edit.
+// ahead or diverged, 41 commits behind, or whose oldest missing commit is 8 days
+// older than main's tip is the pin-drift guard's error naming the rig, pin, main
+// and the line to edit.
 func TestCheckPinsRefusesAStalePin(t *testing.T) {
 	t.Parallel()
 	pin := Pin{Name: "bd", URL: testPinURL("beads"), Commit: pinsTestPin}
@@ -244,9 +246,9 @@ func TestCheckPinsRefusesAStalePin(t *testing.T) {
 			wantErr: []string{"pin-drift guard:", "rig bd pin " + pinsTestPin[:12], "is 41 commits behind main " + pinsTestMain[:12], "over the 40-commit bound", edit},
 		},
 		{
-			name:    "a pin more than 7 days older than main's tip",
+			name:    "a pin that has trailed main's tip by more than 7 days",
 			setup:   func(f *pinsGit) { f.pinTable(pinsTestPin, pinsTestMain, 3, MaxPinAge+24*time.Hour) },
-			wantErr: []string{"pin-drift guard:", "older than main's tip", "over the " + MaxPinAge.String() + " bound", edit},
+			wantErr: []string{"pin-drift guard:", "the oldest commit it lacks is " + (MaxPinAge + 24*time.Hour).String() + " older than main's tip", "over the " + MaxPinAge.String() + " bound", edit},
 		},
 		{
 			name:    "an origin/main that cannot be read",
@@ -269,7 +271,7 @@ func TestCheckPinsRefusesAStalePin(t *testing.T) {
 			wantErr: []string{"pin-drift guard:", "cannot count the commits to main"},
 		},
 		{
-			name: "a pin commit time that cannot be read",
+			name: "a main tip time that cannot be read",
 			setup: func(f *pinsGit) {
 				f.answer[pinsTestDir+" rev-parse --verify origin/main^{commit}"] = pinsTestMain + "\n"
 				f.answer[pinsTestDir+" merge-base --is-ancestor "+pinsTestPin+" "+pinsTestMain] = ""
@@ -278,20 +280,20 @@ func TestCheckPinsRefusesAStalePin(t *testing.T) {
 			wantErr: []string{"pin-drift guard:", "cannot read the commit times"},
 		},
 		{
-			name: "a main commit time that cannot be read",
+			name: "an oldest missing commit time that cannot be read",
 			setup: func(f *pinsGit) {
 				f.answer[pinsTestDir+" rev-parse --verify origin/main^{commit}"] = pinsTestMain + "\n"
 				f.answer[pinsTestDir+" merge-base --is-ancestor "+pinsTestPin+" "+pinsTestMain] = ""
 				f.answer[pinsTestDir+" rev-list --count "+pinsTestPin+".."+pinsTestMain] = "3\n"
-				f.answer[pinsTestDir+" show -s --format=%ct "+pinsTestPin] = strconv.FormatInt(pinsMainAt.Unix(), 10) + "\n"
+				f.answer[pinsTestDir+" show -s --format=%ct "+pinsTestMain] = strconv.FormatInt(pinsMainAt.Unix(), 10) + "\n"
 			},
 			wantErr: []string{"pin-drift guard:", "cannot read the commit times"},
 		},
 		{
-			name: "a commit time that is not a number",
+			name: "a main tip time that is not a number",
 			setup: func(f *pinsGit) {
 				f.pinTable(pinsTestPin, pinsTestMain, 3, time.Hour)
-				f.answer[pinsTestDir+" show -s --format=%ct "+pinsTestPin] = "yesterday\n"
+				f.answer[pinsTestDir+" show -s --format=%ct "+pinsTestMain] = "yesterday\n"
 			},
 			wantErr: []string{"pin-drift guard:", "cannot read the commit times"},
 		},
@@ -350,6 +352,43 @@ func TestCheckPinsRefusesAStalePin(t *testing.T) {
 	}
 }
 
+// TestCheckPinsAgeCountsTimeTrailed: the age bound measures how long the pin
+// has trailed main, not how old its own commit is. A pin whose commit is nine
+// days old but whose oldest missing commit is minutes old passes, and one whose
+// oldest missing commit is eight days older than the tip is refused.
+func TestCheckPinsAgeCountsTimeTrailed(t *testing.T) {
+	t.Parallel()
+	pin := Pin{Name: "bd", URL: testPinURL("beads"), Commit: pinsTestPin}
+	mainOf := func(Pin) (string, error) { return pinsTestDir, nil }
+	for _, tc := range []struct {
+		name    string
+		trailed time.Duration
+		wantErr bool
+	}{
+		{"a nine-day-old commit that has trailed for minutes passes", 5 * time.Minute, false},
+		{"an oldest missing commit eight days older than the tip is refused", MaxPinAge + 24*time.Hour, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPinsGit()
+			f.pinTable(pinsTestPin, pinsTestMain, 3, tc.trailed)
+			// The pin's own commit is nine days old, so a guard that aged the pin
+			// by it would refuse the first case.
+			f.answer[pinsTestDir+" show -s --format=%ct "+pinsTestPin] = strconv.FormatInt(pinsMainAt.Add(-9*24*time.Hour).Unix(), 10) + "\n"
+			notes, err := CheckPins([]Pin{pin}, mainOf, pinsTestPath, f.run)
+			if !tc.wantErr {
+				if err != nil || len(notes) != 1 {
+					t.Fatalf("CheckPins (trailed %s) = %v, %v; want one note", tc.trailed, notes, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "oldest commit it lacks") {
+				t.Fatalf("CheckPins (trailed %s) = %v, %v; want the age refusal", tc.trailed, notes, err)
+			}
+		})
+	}
+}
+
 // devopsInputs is what the image builds from the devops repository, written out
 // independently of PinInputPaths so a drifted list leaves the fake git with no
 // answer for the path-limited count.
@@ -368,8 +407,8 @@ func inputCountKey() string {
 
 // devopsCounts fills the answers a devops pin takes: pinTable's, plus the count
 // over its build inputs.
-func devopsCounts(f *pinsGit, behind, touching int, pinAge time.Duration) {
-	f.pinTable(pinsTestPin, pinsTestMain, behind, pinAge)
+func devopsCounts(f *pinsGit, behind, touching int, trailed time.Duration) {
+	f.pinTable(pinsTestPin, pinsTestMain, behind, trailed)
 	f.answer[inputCountKey()] = strconv.Itoa(touching) + "\n"
 	for _, tool := range devopsToolDirs {
 		f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" "+tool+"/"] = tool + "/main.go\n"

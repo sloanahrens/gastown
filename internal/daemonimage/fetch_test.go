@@ -169,7 +169,8 @@ func TestFetchSourceKeepsACheckoutFlagExactly(t *testing.T) {
 
 // staleGuard is what the pin-drift guard reads for a fetched source: whether the
 // tip fetch fails, whether the tip cannot be read, and the shape of the pin
-// against the tip.
+// against the tip. age is how long the pin has trailed the tip: the oldest
+// commit the tip has that the pin lacks is that far older than the tip.
 type staleGuard struct {
 	tip         string
 	tipFetchErr error
@@ -233,10 +234,9 @@ func guardGit(run *fakeRunner, inner bdbuild.Git, g *staleGuard) bdbuild.Git {
 			return []byte(args[len(args)-1] + "main.go\n"), nil
 		case args[0] == "show" && strings.HasSuffix(args[len(args)-1], ".go"):
 			return []byte("package main\n"), nil
+		case len(args) == 3 && args[0] == "log" && args[1] == "--format=%ct":
+			return []byte(strconv.FormatInt(g.now.Add(-g.age).Unix(), 10) + "\n"), nil
 		case args[0] == "show":
-			if args[len(args)-1] == pin {
-				return []byte(strconv.FormatInt(g.now.Add(-g.age).Unix(), 10) + "\n"), nil
-			}
 			return []byte(strconv.FormatInt(g.now.Unix(), 10) + "\n"), nil
 		}
 		return inner(dir, args...)
@@ -349,9 +349,9 @@ func TestFetchedPinsAreStalenessChecked(t *testing.T) {
 			want:  []string{"pin-drift guard:", "rig bd pin", "is 41 commits behind", "over the 40-commit bound"},
 		},
 		{
-			name:  "a pin more than 7 days older than the fetched tip",
+			name:  "a pin that has trailed the fetched tip by more than 7 days",
 			guard: staleGuard{behind: 3, age: MaxPinAge + 24*time.Hour},
-			want:  []string{"pin-drift guard:", "rig bd pin", "older than main's tip", "over the " + MaxPinAge.String() + " bound"},
+			want:  []string{"pin-drift guard:", "rig bd pin", "oldest commit it lacks", "older than main's tip", "over the " + MaxPinAge.String() + " bound"},
 		},
 		{
 			name:  "a tip fetch that fails",

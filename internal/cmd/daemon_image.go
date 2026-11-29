@@ -159,7 +159,8 @@ flag that is named keeps that checkout, and the checkout must hold its pin.
 Without --apply it validates the flags, prints the pins and the commands it would
 run and runs none, writes nothing and reaches no network. With --apply the
 pin-drift guard refuses a pin that is not an ancestor of its source's main, more
-than 40 commits behind it, or more than 7 days older than its tip; a fetched
+than 40 commits behind it, or whose oldest missing commit is more than 7 days
+older than its tip; a fetched
 source's main tip is fetched from the same pin URL for that check. A path that is
 a canonical clone (.../mayor/rig) is refused for --out and every source: the
 build adds worktrees to its sources.
