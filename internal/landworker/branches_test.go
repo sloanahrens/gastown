@@ -1131,6 +1131,19 @@ func sweepFixture(t *testing.T, n int) *harness {
 	return h
 }
 
+// passUntilSwept runs passes until the sweep's queue is empty: one pass judges
+// at most sweepBatchSize branches (gt-j06rsg).
+func (h *harness) passUntilSwept(ctx context.Context) {
+	h.t.Helper()
+	for i := 0; i < 20; i++ {
+		h.w.Pass(ctx)
+		if len(h.w.sweepQueue) == 0 {
+			return
+		}
+	}
+	h.t.Fatalf("the sweep queue %v did not drain in 20 passes", h.w.sweepQueue)
+}
+
 // TestSweepReadsBeadsInOneBatch: the sweep reads its branches' beads with one
 // ShowMultiple and no Show, leaves a bead with a landing record out of the
 // batch, and falls back to one Show per branch for a store without ShowMultiple
@@ -1139,16 +1152,16 @@ func sweepFixture(t *testing.T, n int) *harness {
 func TestSweepReadsBeadsInOneBatch(t *testing.T) {
 	t.Parallel()
 	const branches = 10
-	t.Run("one batch and no show", func(t *testing.T) {
+	t.Run("one batch per slice and no show", func(t *testing.T) {
 		t.Parallel()
 		h := sweepFixture(t, branches)
 		store := &batchStore{Beads: h.bd, fake: h.bd}
 		h.w.Beads = store
 
-		h.w.Pass(context.Background())
+		h.passUntilSwept(context.Background())
 
-		if len(store.batches) != 1 || len(store.batches[0]) != branches || len(store.shows) != 0 {
-			t.Errorf("batches %v and shows %v, want one batch of %d ids and no show", store.batches, store.shows, branches)
+		if len(store.batches) != 2 || len(store.batches[0])+len(store.batches[1]) != branches || len(store.shows) != 0 {
+			t.Errorf("batches %v and shows %v, want two slice batches of %d ids and no show", store.batches, store.shows, branches)
 		}
 		if len(h.remote.deleted) != branches {
 			t.Errorf("deleted %d branches, want %d", len(h.remote.deleted), branches)
@@ -1161,18 +1174,18 @@ func TestSweepReadsBeadsInOneBatch(t *testing.T) {
 		store := &batchStore{Beads: h.bd, fake: h.bd}
 		h.w.Beads = store
 
-		h.w.Pass(context.Background())
+		h.passUntilSwept(context.Background())
 
 		// The startup repair reads the record's bead in a batch of its own; the
-		// sweep's batch is the one of the other nine.
-		sweep := 0
+		// sweep's batches are the slices of the other nine.
+		swept := 0
 		for _, b := range store.batches {
-			if len(b) == branches-1 && !slices.Contains(b, "gt-sw03") {
-				sweep++
+			if !slices.Contains(b, "gt-sw03") {
+				swept += len(b)
 			}
 		}
-		if sweep != 1 || len(store.shows) != 0 {
-			t.Errorf("batches %v and shows %v, want one sweep batch of the nine beads without a landing record and no show", store.batches, store.shows)
+		if swept != branches-1 || len(store.shows) != 0 {
+			t.Errorf("batches %v and shows %v, want the nine beads without a landing record in slice batches and no show", store.batches, store.shows)
 		}
 	})
 	t.Run("a store without ShowMultiple reads one at a time", func(t *testing.T) {
@@ -1181,7 +1194,7 @@ func TestSweepReadsBeadsInOneBatch(t *testing.T) {
 		store := &perRecordStore{Beads: h.bd, fake: h.bd}
 		h.w.Beads = store
 
-		h.w.Pass(context.Background())
+		h.passUntilSwept(context.Background())
 
 		if len(store.shows) != branches || len(h.remote.deleted) != branches {
 			t.Errorf("shows %d, deleted %d, want %d each", len(store.shows), len(h.remote.deleted), branches)
@@ -1192,7 +1205,7 @@ func TestSweepReadsBeadsInOneBatch(t *testing.T) {
 		h := sweepFixture(t, branches)
 		h.files.err = errors.New("the landings file cannot be read")
 
-		h.w.Pass(context.Background())
+		h.passUntilSwept(context.Background())
 
 		if len(h.remote.deleted) != 0 {
 			t.Errorf("deleted %v, want every branch kept while the landings file cannot be read", h.remote.deleted)
@@ -1204,10 +1217,10 @@ func TestSweepReadsBeadsInOneBatch(t *testing.T) {
 		store := &batchStore{Beads: h.bd, fake: h.bd, batchErr: errors.New("bd show: context deadline exceeded")}
 		h.w.Beads = store
 
-		h.w.Pass(context.Background())
+		h.passUntilSwept(context.Background())
 
-		if len(store.batches) != 1 || len(store.shows) != branches || len(h.remote.deleted) != branches {
-			t.Errorf("batches %d, shows %d, deleted %d, want 1, %d and %d", len(store.batches), len(store.shows), len(h.remote.deleted), branches, branches)
+		if len(store.batches) != 2 || len(store.shows) != branches || len(h.remote.deleted) != branches {
+			t.Errorf("batches %d, shows %d, deleted %d, want 2, %d and %d", len(store.batches), len(store.shows), len(h.remote.deleted), branches, branches)
 		}
 	})
 }
@@ -1409,6 +1422,56 @@ func TestSweepQueueListsOnlyWhenEmptyAndDue(t *testing.T) {
 	h.now = h.now.Add(2 * time.Hour)
 	if got := len(h.w.sweepQueueDue()); got != 5 || h.remote.listCalls != 3 {
 		t.Fatalf("after the interval: answered %d with %d listings; want 5 from a new listing", got, h.remote.listCalls)
+	}
+}
+
+// TestSweepJudgesOneSlicePerPass: twelve branches take three passes — five,
+// five and two — from one listing, and a fourth pass inside the interval judges
+// nothing (gt-j06rsg).
+func TestSweepJudgesOneSlicePerPass(t *testing.T) {
+	t.Parallel()
+	h := sweepFixture(t, 12)
+	var judged []int
+	for i := 0; i < 3; i++ {
+		before := len(h.remote.deleted)
+		h.w.Pass(context.Background())
+		judged = append(judged, len(h.remote.deleted)-before)
+	}
+	h.w.Pass(context.Background())
+	if want := []int{5, 5, 2}; !slices.Equal(judged, want) || len(h.remote.deleted) != 12 || h.remote.listCalls != 1 {
+		t.Fatalf("passes judged %v then %d deleted from %d listings; want %v, 12 and one", judged, len(h.remote.deleted), h.remote.listCalls, want)
+	}
+}
+
+// TestSweepSliceStopsOnDrain: a worker that starts draining, or whose context
+// ends, judges no further branch and keeps the rest of the slice queued for a
+// later pass (gt-j06rsg).
+func TestSweepSliceStopsOnDrain(t *testing.T) {
+	t.Parallel()
+	for name, stop := range map[string]func(*harness) context.Context{
+		"a worker that starts draining": func(h *harness) context.Context {
+			h.w.Draining = func() bool { return len(h.remote.deleted) > 0 }
+			return context.Background()
+		},
+		"a context that ends": func(h *harness) context.Context {
+			ctx, cancel := context.WithCancel(context.Background())
+			h.remote.beforeDelete = func(string) { cancel() }
+			return ctx
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := sweepFixture(t, 3)
+			h.w.Pass(stop(h))
+			if len(h.remote.deleted) != 1 || len(h.w.sweepQueue) != 2 {
+				t.Fatalf("deleted %v with queue %v; want the one judged branch and the two it left queued", h.remote.deleted, h.w.sweepQueue)
+			}
+			h.w.Draining, h.remote.beforeDelete = nil, nil
+			h.w.Pass(context.Background())
+			if len(h.remote.deleted) != 3 || len(h.w.sweepQueue) != 0 {
+				t.Fatalf("deleted %v with queue %v; want the next pass to judge the remaining two", h.remote.deleted, h.w.sweepQueue)
+			}
+		})
 	}
 }
 

@@ -314,6 +314,8 @@ const leftoverBranchMinAge = time.Hour
 // since the last one. The first pass of a worker run sweeps whatever the
 // interval, because the run starts after a restart and a restart is what
 // leaves a just-landed bead's branches behind.
+// A non-empty queue sweeps past the interval; sweptAt is stamped by the
+// queue's listing and by the pass's end (gt-j06rsg).
 func (w *Worker) sweepIfDue(ctx context.Context) {
 	if w.WatchTarget == "" || ctx.Err() != nil {
 		return
@@ -322,12 +324,11 @@ func (w *Worker) sweepIfDue(ctx context.Context) {
 	if interval <= 0 {
 		interval = DefaultSweepInterval
 	}
-	now := w.now()
-	if !w.sweptAt.IsZero() && now.Sub(w.sweptAt) < interval {
+	if len(w.sweepQueue) == 0 && !w.sweptAt.IsZero() && w.now().Sub(w.sweptAt) < interval {
 		return
 	}
-	w.sweptAt = now
 	w.sweepLeftoverBranches(ctx)
+	w.sweptAt = w.now()
 }
 
 // sweepBatchSize is how many queued leftover branches one sweep pass answers.
@@ -369,6 +370,8 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 // restart in that window, a bead closed without a landing, and branches
 // pushed as transport before the Forgejo cut-over keep their branch forever
 // (gt-xz4ir, gt-4j1pl).
+// It judges one slice of the queue sweepQueueDue answers, so a pass holds the
+// landing worker for a slice; the refs after it stay queued (gt-j06rsg).
 //
 // Deleting is the riskier half, so a branch goes only when every rule holds:
 // its bead is closed or has a landing record, its work is provably on the
@@ -379,17 +382,16 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 // rule. Best effort throughout, like reapBeadBranches: a failed list, fetch,
 // check or delete is logged and the pass goes on.
 func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
-	refs, err := w.Remote.ListRemoteRefs(polecatRefPrefix)
-	if err != nil {
-		w.logf("sweeping the leftover polecat branches: listing: %v", err)
+	slice := w.sweepQueueDue()
+	if len(slice) == 0 {
 		return
 	}
-	// The beads of the branches with no landing record are read in one batch: one
-	// show per branch was about a hundred sequential reads after every start.
-	// A store that cannot batch, or a batch that fails, leaves the map empty and
-	// sweepBeadDone reads one at a time as before (gt-f5os6z).
+	// The beads of this slice's branches with no landing record are read in one
+	// batch: one show per branch was about a hundred sequential reads after
+	// every start. A store that cannot batch, or a batch that fails, leaves the
+	// map empty and sweepBeadDone reads one at a time as before (gt-f5os6z).
 	var ids []string
-	for _, ref := range refs {
+	for _, ref := range slice {
 		bead := beadForBranch(strings.TrimPrefix(ref.Name, "refs/heads/"))
 		if landed, _ := w.sweepLanded(bead); bead == "" || landed || slices.Contains(ids, bead) {
 			continue
@@ -398,10 +400,15 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
 	}
 	batch, _ := w.showMultiple(ids)
 	deleted := 0
-	for _, ref := range refs {
-		if ctx.Err() != nil {
-			return
+	for _, ref := range slice {
+		// A draining worker is about to restart and a done context has no time
+		// left, so the branches after this one stay queued for the next pass.
+		if ctx.Err() != nil || w.draining() {
+			break
 		}
+		// Judged, whatever the outcome below, so the next pass answers what
+		// follows it on the queue.
+		w.sweepQueue = w.sweepQueue[1:]
 		branch := strings.TrimPrefix(ref.Name, "refs/heads/")
 		bead := beadForBranch(branch)
 		if bead == "" {
