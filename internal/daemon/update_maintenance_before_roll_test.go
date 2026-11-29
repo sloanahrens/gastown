@@ -65,6 +65,23 @@ func newMaintenanceRollRig(t *testing.T) *maintenanceRollRig {
 	return r
 }
 
+// parkDueDuties writes the duty record a pass would write, then parks every
+// duty in it, so the pre-roll Start carries the parks forward and no due duty
+// may start a cycle.
+func parkDueDuties(t *testing.T, r *maintenanceRollRig) {
+	t.Helper()
+	now := r.d.clk().Now()
+	obs := r.d.observeDuties(r.d.ctx, now)
+	if err := WriteDutyState(r.d.config.TownRoot, now, obs, nil); err != nil {
+		t.Fatalf("seed the duty record: %v", err)
+	}
+	for _, o := range obs {
+		if err := ParkDuty(r.d.config.TownRoot, o.Duty, now.Add(-time.Hour), "it failed"); err != nil {
+			t.Fatalf("park %s: %v", o.Duty, err)
+		}
+	}
+}
+
 // TestDaemonMaintenanceBeforeRoll: a due duty starts the maintenance cycle
 // before the Job is launched; every outcome is logged, kept for the attention
 // item, and the Job still launches.
@@ -72,37 +89,43 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
-		setup      func(r *maintenanceRollRig)
+		setup      func(t *testing.T, r *maintenanceRollRig)
 		want       string
 		wantDetail string
 		wantStart  bool
 		wantAlert  bool
+		wantRecord bool
 	}{
-		{name: "a due duty runs the cycle before the Job", want: update.MaintenanceDone, wantStart: true, wantAlert: true},
+		{name: "no duty record: Start writes it and runs the cycle", want: update.MaintenanceDone, wantStart: true, wantAlert: true, wantRecord: true},
 		{name: "a cycle still running at the bound times out", want: update.MaintenanceTimedOut, wantStart: true,
-			setup: func(r *maintenanceRollRig) { r.holdCycle = true }},
-		{name: "an unreadable backup root fails", want: update.MaintenanceFailed, setup: func(r *maintenanceRollRig) {
+			setup: func(_ *testing.T, r *maintenanceRollRig) { r.holdCycle = true }},
+		{name: "an unreadable backup root fails", want: update.MaintenanceFailed, setup: func(_ *testing.T, r *maintenanceRollRig) {
 			r.d.maint.backupRoot = func() (string, error) { return "", errors.New("backup root unreadable") }
 		}},
 		{name: "an unreadable database listing fails naming the duty", want: update.MaintenanceFailed, wantDetail: "duty: ",
-			setup: func(r *maintenanceRollRig) {
+			setup: func(_ *testing.T, r *maintenanceRollRig) {
 				r.d.maint.serverDatabases = func(*Daemon) ([]string, error) {
 					return nil, errors.New("server databases unreadable")
 				}
 			}},
 		{name: "a cycle already running declines the start and defers", want: update.MaintenanceDeferred,
-			setup: func(r *maintenanceRollRig) { r.d.maintenanceGCRunning.Store(true) }},
+			setup: func(_ *testing.T, r *maintenanceRollRig) { r.d.maintenanceGCRunning.Store(true) }},
+		{name: "a parked due duty starts nothing and defers", want: update.MaintenanceDeferred,
+			setup: func(t *testing.T, r *maintenanceRollRig) { parkDueDuties(t, r) }},
 		{name: "a shadow patrol is not live and starts nothing", want: update.MaintenanceDone, wantDetail: "not live",
-			setup: func(r *maintenanceRollRig) { shadow := true; r.d.patrolConfig.Patrols.Reconciler.Shadow = &shadow }},
+			setup: func(_ *testing.T, r *maintenanceRollRig) {
+				shadow := true
+				r.d.patrolConfig.Patrols.Reconciler.Shadow = &shadow
+			}},
 		{name: "a disabled patrol is not live and starts nothing", want: update.MaintenanceDone,
-			setup: func(r *maintenanceRollRig) { r.d.disabledPatrols = map[string]bool{"reconciler": true} }},
+			setup: func(_ *testing.T, r *maintenanceRollRig) { r.d.disabledPatrols = map[string]bool{"reconciler": true} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			r := newMaintenanceRollRig(t)
 			if tt.setup != nil {
-				tt.setup(r)
+				tt.setup(t, r)
 			}
 			r.d.triggerUpdate()
 
@@ -124,6 +147,14 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 			}
 			if tt.wantStart && r.jobsAtCycleStart != 0 {
 				t.Errorf("cycle dispatched with %d update Job(s) already created, want 0", r.jobsAtCycleStart)
+			}
+			if tt.wantRecord {
+				state, err := ReadDutyState(r.d.config.TownRoot)
+				if err != nil {
+					t.Errorf("read the duty record Start wrote: %v", err)
+				} else if state.find(config.ReconcilerDutyBackup) == nil {
+					t.Errorf("duty record names %+v, want the backup duty Start judged due", state.Duties)
+				}
 			}
 			// Only a cycle that runs reaches the town-state step's alert; every
 			// row that runs none must stay silent.
