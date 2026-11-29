@@ -380,13 +380,13 @@ const notFoundReplyText = `Error:   × code: 'Some requested entity was not foun
 // openshellTestVerb is the verb of one openshell argv: the subcommand after the
 // "sandbox" noun, and logs, whose argv has no noun.
 func openshellTestVerb(argv []string) string {
+	if len(argv) > 1 && argv[0] == "openshell" && argv[1] == "logs" {
+		return "logs"
+	}
 	for i, a := range argv {
 		if a == "sandbox" && i+1 < len(argv) {
 			return argv[i+1]
 		}
-	}
-	if len(argv) > 1 && argv[0] == "openshell" && argv[1] == "logs" {
-		return "logs"
 	}
 	return ""
 }
