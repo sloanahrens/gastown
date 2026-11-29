@@ -394,6 +394,45 @@ func TestWriteTownHealth_CarriesTheLandingPassesInFlight(t *testing.T) {
 	}
 }
 
+// TestTownHealthNoDaemonPassesUnknown: a health source built with no daemon
+// counted no landing passes, so the report reads them unknown rather than as a
+// known quiet town; a daemon with no pass in flight is still a known zero
+// (gt-184ka0, gt-a4j7df).
+func TestTownHealthNoDaemonPassesUnknown(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	th := townhealth.DefaultThresholds()
+
+	for _, tt := range []struct {
+		name      string
+		src       *healthSources
+		wantKnown bool
+	}{
+		{name: "no daemon", src: &healthSources{}, wantKnown: false},
+		{name: "daemon with no pass in flight", src: &healthSources{d: &Daemon{}}, wantKnown: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			in := tt.src.inputs(now, th, nil)
+			if in.LandingPasses != 0 {
+				t.Errorf("inputs carry %d passes, want 0", in.LandingPasses)
+			}
+			// Compute the passes from what the source answered, without the
+			// other sources: the report's passes come from the count and the
+			// unknown flag alone.
+			r := townhealth.Compute(context.Background(), townhealth.Inputs{
+				Now: now, LandingPasses: in.LandingPasses, PassesUnknown: in.PassesUnknown,
+			})
+			if r.PassesKnown != tt.wantKnown {
+				t.Errorf("report PassesKnown = %v, want %v", r.PassesKnown, tt.wantKnown)
+			}
+			if r.LandingPasses != 0 {
+				t.Errorf("report carries %d passes, want 0", r.LandingPasses)
+			}
+		})
+	}
+}
+
 // A rig with no post_land_command never runs a post-landing check, so its
 // lack of a verdict is n/a rather than UNKNOWN; configuring the command makes
 // the missing verdict an open question again. Both read the rig's own
