@@ -9,9 +9,8 @@ import (
 
 // TestCacheTrimNoRetryAfterAFailedTrim pins the rule this bead removed the
 // 15-minute retry for: a trim that returns false records its conclusion at the
-// full interval like one that reached a verdict. No retry time is left behind,
-// nothing is due at the old retry instant, and the trim next runs one interval
-// after it failed (gt-wkjdql).
+// full interval like one that reached a verdict, and the trim next runs one
+// interval after it failed (gt-wkjdql, gt-euhewc).
 func TestCacheTrimNoRetryAfterAFailedTrim(t *testing.T) {
 	t.Parallel()
 	d, _, _ := diskMaintTestDaemon(t)
@@ -27,17 +26,14 @@ func TestCacheTrimNoRetryAfterAFailedTrim(t *testing.T) {
 	if got := runs.Load(); got != 1 {
 		t.Fatalf("trimmed %d times at the first tick, want 1", got)
 	}
-	if got := d.diskMaintSchedule.retryAtOf(diskMaintCacheTrimName); !got.IsZero() {
-		t.Fatalf("cache trim retry at = %v, want none: a failed trim asks for no retry", got)
-	}
 	if got, want := d.diskMaintSchedule.lastRunAt(diskMaintCacheTrimName), diskMaintNow; !got.Equal(want) {
 		t.Fatalf("cache trim last run = %v, want the failed run's conclusion %v: a failed trim records the full-interval verdict", got, want)
 	}
 
-	now = diskMaintNow.Add(cacheTrimRetryInterval) // 05:00: the retry the failure used to ask for
+	now = diskMaintNow.Add(time.Hour) // 05:45: an hour into the interval
 	d.runDiskMaintenance()
 	if got := runs.Load(); got != 1 {
-		t.Errorf("trimmed %d times at the old retry instant, want 1: a failed trim is not due before the interval", got)
+		t.Errorf("trimmed %d times an hour into the interval, want 1: a failed trim is not due before the interval", got)
 	}
 
 	now = diskMaintNow.Add(2*time.Hour - time.Minute) // 06:44

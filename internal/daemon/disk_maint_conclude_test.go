@@ -25,9 +25,9 @@ func diskMaintCheckReason(t *testing.T, why, want string) {
 }
 
 // TestDiskMaintConcludeFailureRaisesOnceAndSchedulesTheFullInterval pins
-// gt-q9gvmy: a failed conclusion records the full interval, leaves no retry
-// time, and raises one item naming the label, the time and the why; a second
-// consecutive failure raises nothing more.
+// gt-q9gvmy: a failed conclusion records the full interval and raises one item
+// naming the label, the time and the why; a second consecutive failure raises
+// nothing more.
 func TestDiskMaintConcludeFailureRaisesOnceAndSchedulesTheFullInterval(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
@@ -38,9 +38,6 @@ func TestDiskMaintConcludeFailureRaisesOnceAndSchedulesTheFullInterval(t *testin
 
 	if got := d.diskMaintSchedule.lastRunAt(name); !got.Equal(diskMaintNow) {
 		t.Errorf("last run = %v, want the failed conclusion %v", got, diskMaintNow)
-	}
-	if got := d.diskMaintSchedule.retryAtOf(name); !got.IsZero() {
-		t.Errorf("retry at = %v, want none: a failure asks for no retry", got)
 	}
 	open := f.notify.OpenEscalations(diskMaintFailedKey(name))
 	if len(open) != 1 {
