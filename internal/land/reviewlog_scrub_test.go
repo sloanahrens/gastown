@@ -965,6 +965,78 @@ func TestReviewLogScrubRewritesARowWithThePlainTokenInTwoClaims(t *testing.T) {
 	}
 }
 
+// TestReviewLogScrubPaddedTwoTokenAndTwoCopyRows: a padded row whose claim holds
+// one token and whose title holds another is rewritten, both replaced, counted as
+// one changed row and listed once; a padded row holding a token plain in one claim
+// and escape-written in another, beside a non-claim token, is skipped, listed and
+// kept byte for byte, so its non-claim token is not raw-scanned (gt-23vc48).
+func TestReviewLogScrubPaddedTwoTokenAndTwoCopyRows(t *testing.T) {
+	t.Parallel()
+	token := scrubTestFamilies["aws"]
+	other := scrubTestFamilies["slack"]
+	// A title is no claim, so a token there is a non-claim token.
+	twoToken := scrubRowLine(t, ReviewRecord{BeadID: "gt-pad5", Rig: "gastown", Verdict: VerdictApprove,
+		FindingText: []ReviewFindingText{{ID: "f-1", Title: "the key " + other, Claim: "it logs " + token}}})
+	twoCopy := scrubRowLine(t, ReviewRecord{BeadID: "gt-pad6", Rig: "gastown", Verdict: VerdictApprove,
+		FindingText: []ReviewFindingText{
+			{ID: "f-1", Title: "the key " + other, Claim: "it logs " + token},
+			{ID: "f-2", Claim: "and " + token}}})
+	twoCopy = bytes.Replace(twoCopy, []byte("and "+token), []byte("and "+scrubEscapedToken(token)), 1)
+	rows := []struct {
+		name      string
+		line      []byte
+		changed   int
+		words     int
+		beads     []string
+		skipped   int
+		skipBeads []string
+		replace   []string
+	}{
+		{"claim token and a non-claim title token", twoToken, 1, 2, []string{"gt-pad5"}, 0, nil, []string{token, other}},
+		{"plain and escaped claim copies beside a non-claim token", twoCopy, 0, 0, nil, 1, []string{"gt-pad6"}, nil},
+	}
+	for _, row := range rows {
+		for _, apply := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s apply=%v", row.name, apply), func(t *testing.T) {
+				t.Parallel()
+				limit := len(row.line) + 8
+				before := append(scrubPadTo(t, row.line, limit+30), '\n')
+				logf, path := writeScrubTestLog(t, before)
+				logf.lineLimit = limit
+				res, err := logf.Scrub(apply)
+				if err != nil {
+					t.Fatalf("Scrub(%v): %v", apply, err)
+				}
+				if res.Oversize != 1 || res.Rows != 0 || res.RowsChanged != row.changed || res.Words != row.words {
+					t.Errorf("Oversize=%d Rows=%d RowsChanged=%d Words=%d, want 1, 0, %d and %d",
+						res.Oversize, res.Rows, res.RowsChanged, res.Words, row.changed, row.words)
+				}
+				if !slices.Equal(res.Beads, row.beads) {
+					t.Errorf("Beads = %v, want %v", res.Beads, row.beads)
+				}
+				if res.Skipped != row.skipped || !slices.Equal(res.SkippedBeads, row.skipBeads) {
+					t.Errorf("Skipped=%d SkippedBeads=%v, want %d and %v", res.Skipped, res.SkippedBeads, row.skipped, row.skipBeads)
+				}
+				assertNoScrubToken(t, fmt.Sprintf("%+v", res), token)
+				assertNoScrubToken(t, fmt.Sprintf("%+v", res), other)
+				after, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("reading the log: %v", err)
+				}
+				want := before
+				if apply {
+					for _, tok := range row.replace {
+						want = bytes.ReplaceAll(want, []byte(tok), []byte(redactedWord))
+					}
+				}
+				if !bytes.Equal(after, want) {
+					t.Errorf("the log is %q, want %q", after, want)
+				}
+			})
+		}
+	}
+}
+
 // TestScrubRawLineCountsAMissingWordWhenTheOutputDoesNotDecode: a line whose
 // replacements leave it undecodable is refused as a missing word, never passed
 // as clean. Scrub only passes decodable lines, so the branch is driven directly
