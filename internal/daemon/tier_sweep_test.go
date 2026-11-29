@@ -4148,9 +4148,11 @@ func TestTierSweepFileRed_LeavesShapedAndClaimedBeadsAlone(t *testing.T) {
 }
 
 // TestTierSweepStages_ResolveInPicksTheTreesCommand: each stage runs the Go
-// command where the checked-out tree ships its directory, the rig's own script
-// where it does not, and no command where the tree ships neither (gt-j0wki). A
-// stage that always picks the Go command fails the script rows.
+// command where the checked-out tree ships its directory, then cmd/tier-sweep
+// where the tree ships that, then the rig's own script, and no command where the
+// tree ships none of them (gt-j0wki). A stage that always picks the Go command
+// fails the script rows; a shell stage that ignores the tree's cmd/tier-sweep
+// fails the tier-command rows (gt-su8oa2).
 func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 	t.Parallel()
 	const (
@@ -4158,6 +4160,7 @@ func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 		tierDir   = "cmd/tier-sweep"
 		script    = "scripts/tier-sweep.sh"
 		goShell   = "go run ./internal/shelltier/cmd/shelltier --all --budget 10m"
+		goTierSh  = "go run ./cmd/tier-sweep shell"
 		goTiers   = "go run ./cmd/tier-sweep integration race"
 		scriptSh  = "bash scripts/tier-sweep.sh shell"
 		scriptInt = "bash scripts/tier-sweep.sh integration race"
@@ -4173,6 +4176,8 @@ func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 	}{
 		{name: "go tree, shell", has: treeWith(shellDir, tierDir, script), stage: 0, want: goShell, wantOK: true},
 		{name: "go tree, integration race", has: treeWith(shellDir, tierDir, script), stage: 1, want: goTiers, wantOK: true},
+		{name: "tier command tree, shell", has: treeWith(tierDir), stage: 0, want: goTierSh, wantOK: true},
+		{name: "tier command and script tree, shell runs the command", has: treeWith(tierDir, script), stage: 0, want: goTierSh, wantOK: true},
 		{name: "script tree, shell", has: treeWith(script), stage: 0, want: scriptSh, wantOK: true},
 		{name: "script tree, integration race", has: treeWith(script), stage: 1, want: scriptInt, wantOK: true},
 		{name: "tree with only the shell Go dir, integration falls to the script", has: treeWith(shellDir, script), stage: 1, want: scriptInt, wantOK: true},
@@ -4186,6 +4191,12 @@ func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 			}
 			return false, nil
 		}, stage: 1, wantErr: statErr},
+		{name: "shell stage, unreadable tier-command check", has: func(_, rel string) (bool, error) {
+			if rel == tierDir {
+				return false, statErr
+			}
+			return false, nil
+		}, stage: 0, wantErr: statErr},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
