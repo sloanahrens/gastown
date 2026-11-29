@@ -112,6 +112,12 @@ const (
 	// deadline, and the read wants that state (gt-aeovm2).
 	cacheTrimReadMargin = time.Minute
 
+	// cacheTrimReadWindow is how long a reached read time keeps the trim due. A
+	// claim no pass gets to read (gone from the cluster, or a pass that stops
+	// before it) must not leave the trim due on every tick until a restart; past
+	// the window the interval decides.
+	cacheTrimReadWindow = 15 * time.Minute
+
 	// cacheTrimEarlyReadFailedKey is the allowLog key of the early check's
 	// read-failed line, said once per gap (gt-gg9hv.43).
 	cacheTrimEarlyReadFailedKey = "cache trim early: sandbox disk read failed"
@@ -401,7 +407,7 @@ func (s *diskMaintSchedule) trimDue(name string, now time.Time, every time.Durat
 		return !now.Before(retry)
 	}
 	for _, read := range s.readAt[name] {
-		if !read.IsZero() && !now.Before(read) {
+		if !read.IsZero() && !now.Before(read) && now.Before(read.Add(cacheTrimReadWindow)) {
 			return true
 		}
 	}
@@ -422,13 +428,13 @@ func (s *diskMaintSchedule) recordStart(name string, at time.Time) {
 
 // recordReadAt keeps when the named trim's claim may first have its pending Job
 // read, and keeps an earlier time already held for that claim: two pending runs
-// of one claim must not push the read past the first Job's deadline
-// (gt-aeovm2).
+// of one claim must not push the read past the first Job's deadline. A held time
+// the new one is a whole window past is spent, and is replaced (gt-aeovm2).
 func (s *diskMaintSchedule) recordReadAt(name, claim string, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at = at.Round(0)
-	if read, held := s.readAt[name][claim]; held && read.Before(at) {
+	if read, held := s.readAt[name][claim]; held && read.Before(at) && at.Before(read.Add(cacheTrimReadWindow)) {
 		return
 	}
 	if s.readAt == nil {

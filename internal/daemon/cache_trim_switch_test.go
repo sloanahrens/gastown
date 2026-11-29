@@ -1749,3 +1749,66 @@ func TestCacheTrimReadDueSurvivesAPassThatDoesNotRead(t *testing.T) {
 		})
 	}
 }
+
+// TestCacheTrimReadDueEndsWithTheWindow pins that a read time nothing reads keeps
+// the trim due for the window only, and that a later pending run then arms its
+// own time rather than keeping the spent one.
+func TestCacheTrimReadDueEndsWithTheWindow(t *testing.T) {
+	t.Parallel()
+	now := diskMaintNow
+	f := newCacheTrimFixture(t, "", map[string]cliReply{
+		cacheTrimClaimJobWaitVerb: {stderr: "error: timed out waiting for the condition", code: 1},
+		cacheTrimJobStateVerb:     {stdout: `{"status":{"active":1}}`},
+	})
+	f.d.diskMaint.now = func() time.Time { return now }
+	f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow)
+	if !viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("a pending Job = false, want true; log: %s", f.log.String())
+	}
+	readAt := cacheTrimReadAt(diskMaintNow)
+	if !cacheTrimDueAt(t, f, readAt.Add(cacheTrimReadWindow-time.Second)) {
+		t.Errorf("the trim is not due inside the read window")
+	}
+	if cacheTrimDueAt(t, f, readAt.Add(cacheTrimReadWindow)) {
+		t.Errorf("a read time nothing read still makes the trim due past its window")
+	}
+	now = diskMaintNow.Add(cacheTrimReadWindow)
+	if !viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("a later pending Job = false, want true; log: %s", f.log.String())
+	}
+	if !cacheTrimDueAt(t, f, cacheTrimReadAt(now)) {
+		t.Errorf("a later pending run kept the spent read time instead of arming its own")
+	}
+}
+
+// cacheTrimCompletedJobJSON is the pending claim's Job, which then completed.
+var cacheTrimCompletedJobJSON = strings.Replace(cacheTrimFailedJobJSON, `"type":"Failed"`, `"type":"Complete"`, 1)
+
+// TestCacheTrimReadDueSpentByALateRead pins that a pass which reads the earlier
+// Job's completed result spends its read time, so the Job that same pass leaves
+// pending arms its own deadline.
+func TestCacheTrimReadDueSpentByALateRead(t *testing.T) {
+	t.Parallel()
+	now := diskMaintNow
+	f := newCacheTrimFixture(t, "", map[string]cliReply{
+		cacheTrimClaimJobWaitVerb: {stderr: "error: timed out waiting for the condition", code: 1},
+		cacheTrimJobStateVerb:     {stdout: `{"status":{"active":1}}`},
+		cacheTrimClaimJobLogVerb:  {stdout: "removed 2 absent 0 kept 0\n"},
+	})
+	f.d.diskMaint.now = func() time.Time { return now }
+	f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow)
+	if !viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("a pending Job = false, want true; log: %s", f.log.String())
+	}
+	now = diskMaintNow.Add(10 * time.Minute)
+	f.setOverride(cacheTrimExistingVerb, cliReply{stdout: cacheTrimCompletedJobJSON})
+	if !viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("the late read's pass = false, want true; log: %s", f.log.String())
+	}
+	if cacheTrimDueAt(t, f, cacheTrimReadAt(diskMaintNow)) {
+		t.Errorf("the late read did not spend the earlier Job's read time")
+	}
+	if !cacheTrimDueAt(t, f, cacheTrimReadAt(now)) {
+		t.Errorf("the new pending Job armed no read time of its own")
+	}
+}
