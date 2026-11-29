@@ -1095,6 +1095,12 @@ func (d *Daemon) maintenanceDataDir() string {
 // by the week alone.
 func (d *Daemon) startMaintenanceGC(databases []string, windowEnd time.Time, request *update.RequestFile, localDataDir bool) {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
+		// A squash run names itself as the holder after its take of the flag, so
+		// a refusal in the window before that store keeps the gc-cycle line.
+		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
+			d.logger.Printf("scheduled_maintenance: the maintenance flag is held by %s — skipping this tick", holder)
+			return
+		}
 		d.logger.Printf("scheduled_maintenance: previous gc cycle still running — skipping this tick")
 		return
 	}
