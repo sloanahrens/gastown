@@ -149,7 +149,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 
 	runnerTargets, err := realRunnerDriftTargets()
 	if err != nil {
-		t.Fatalf("rendering the gate runner: %v", err)
+		t.Fatalf("rendering the runners: %v", err)
 	}
 	runner := map[string]any{}
 	for _, target := range runnerTargets {
@@ -1441,20 +1441,25 @@ func TestTownClusterDriftRefusesAnUnreadableGateRunner(t *testing.T) {
 	}
 }
 
-// TestTownClusterDriftRefusesARunnerItCannotRender holds a runner render that
-// refuses to the unreadable exit status, before any cluster read.
+// TestTownClusterDriftRefusesARunnerItCannotRender holds the control runner's
+// values file refusing to the unreadable exit status, before any cluster read.
 func TestTownClusterDriftRefusesARunnerItCannotRender(t *testing.T) {
 	t.Parallel()
 	d, out, _ := driftTestSeams(t, nil)
 	d.runner = func() ([]driftTarget, error) {
-		return nil, errors.New("values.control.yaml: capacity: want a job count of zero or more")
+		return bothRunnersDriftTargets(
+			func() (forgejorunner.Values, error) {
+				return forgejorunner.Values{}, errors.New("values.control.yaml: capacity: want a job count of zero or more")
+			},
+			forgejorunner.AuxValues, forgejorunner.Build,
+		)
 	}
 	d.kubectl = driftNoRead(t)
 	err := runClusterDrift(context.Background(), d)
 	if got := driftExit(err); got != driftExitUnreadable {
 		t.Fatalf("exit = %d, want %d (err: %v); printed:\n%s", got, driftExitUnreadable, err, out.String())
 	}
-	if want := "cannot render the gate runner to compare"; !strings.Contains(err.Error(), want) {
+	if want := "reading the control cluster's runner values"; !strings.Contains(err.Error(), want) {
 		t.Errorf("error %q does not hold %q", err, want)
 	}
 	if got := driftLines(out); got != nil {
@@ -1464,7 +1469,7 @@ func TestTownClusterDriftRefusesARunnerItCannotRender(t *testing.T) {
 
 // TestTownClusterDriftRefusesAnAuxRunnerItCannotRender holds an aux values file
 // that cannot be decoded and an aux build that refuses to the unreadable exit
-// status, naming the aux runner, before any cluster read (gt-xdutdk).
+// status through both runners' render, naming the aux runner (gt-xdutdk).
 func TestTownClusterDriftRefusesAnAuxRunnerItCannotRender(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1484,8 +1489,11 @@ func TestTownClusterDriftRefusesAnAuxRunnerItCannotRender(t *testing.T) {
 		{
 			name:   "the aux render refuses",
 			values: forgejorunner.AuxValues,
-			build: func(forgejorunner.Values) (forgejorunner.Manifests, error) {
-				return forgejorunner.Manifests{}, errors.New("the dind share is empty")
+			build: func(v forgejorunner.Values) (forgejorunner.Manifests, error) {
+				if v.Name != "" { // only the aux values name a runner
+					return forgejorunner.Manifests{}, errors.New("the dind share is empty")
+				}
+				return forgejorunner.Build(v)
 			},
 			want: "rendering the aux runner",
 		},
@@ -1494,14 +1502,16 @@ func TestTownClusterDriftRefusesAnAuxRunnerItCannotRender(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			d, out, _ := driftTestSeams(t, nil)
-			d.runner = func() ([]driftTarget, error) { return auxRunnerDriftTargetsFrom(tc.values, tc.build) }
+			d.runner = func() ([]driftTarget, error) {
+				return bothRunnersDriftTargets(forgejorunner.ControlValues, tc.values, tc.build)
+			}
 			d.kubectl = driftNoRead(t)
 			err := runClusterDrift(context.Background(), d)
 			if got := driftExit(err); got != driftExitUnreadable {
 				t.Fatalf("exit = %d, want %d (err: %v); printed:\n%s", got, driftExitUnreadable, err, out.String())
 			}
-			if !strings.Contains(err.Error(), tc.want) || driftLines(out) != nil {
-				t.Errorf("error %q, printed %q: want an error holding %q and no line", err, driftLines(out), tc.want)
+			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "cannot render the runners to compare") || driftLines(out) != nil {
+				t.Errorf("error %q, printed %q: want an error holding %q and the neutral runner wrap, and no line", err, driftLines(out), tc.want)
 			}
 		})
 	}
@@ -1509,7 +1519,7 @@ func TestTownClusterDriftRefusesAnAuxRunnerItCannotRender(t *testing.T) {
 
 // TestTownClusterDriftRefusesADepsWithoutTheRunnerRender holds a deps value that
 // never got its runner seam to the unreadable exit status: a run that cannot
-// render the runner is never a cluster in step, and it does not panic.
+// render the runners is never a cluster in step, and it does not panic.
 func TestTownClusterDriftRefusesADepsWithoutTheRunnerRender(t *testing.T) {
 	t.Parallel()
 	d, out, _ := driftTestSeams(t, nil)
@@ -1519,7 +1529,7 @@ func TestTownClusterDriftRefusesADepsWithoutTheRunnerRender(t *testing.T) {
 	if got := driftExit(err); got != driftExitUnreadable {
 		t.Fatalf("exit = %d, want %d (err: %v); printed:\n%s", got, driftExitUnreadable, err, out.String())
 	}
-	if want := "no render of the gate runner is wired"; !strings.Contains(err.Error(), want) {
+	if want := "no render of the runners is wired"; !strings.Contains(err.Error(), want) {
 		t.Errorf("error %q does not hold %q", err, want)
 	}
 }

@@ -29,8 +29,8 @@ var townClusterDriftCmd = &cobra.Command{
 	Short: "Report the live objects' differences from the render, ignoring image rolls",
 	Long: `Render the daemon's Deployment, and the dashboard's, trackerd's and the bd
 gateway's when the recorded flags name each, from the flags the last live render
-recorded and the image values file. Render the gate runner's Deployment and its
-ConfigMap from the checked-in control values. The Services, the claims, the
+recorded and the image values file. Render each runner's Deployment and its
+ConfigMap from its checked-in values. The Services, the claims, the
 ServiceAccount and the tracker backup CronJob are compared beside the
 Deployments, each one the flags render. Read each live object through kubectl
 and print every field the render names and the live object carries
@@ -99,8 +99,8 @@ func driftDepsFor(out io.Writer, f clusterDriftFlags) clusterDriftDeps {
 }
 
 // clusterDriftDeps is what a drift run takes from the host: the render's own
-// seams for the town, the values file and the manifests, the gate runner's
-// render, the hand-applied objects' targets from the embedded documents, the
+// seams for the town, the values file and the manifests, the runners' render,
+// the hand-applied objects' targets from the embedded documents, the
 // embedded static set, the Forgejo server's manifest objects, the checked-in
 // exceptions file and the run's clock, the kubectl runner that reads the live
 // objects, and where it prints.
@@ -176,12 +176,12 @@ func (d clusterDriftDeps) forgejoManifestObjects() ([]map[string]any, error) {
 	return d.forgejo()
 }
 
-// runnerTargets is the gate runner's targets through the seam. A deps value built
+// runnerTargets is both runners' targets through the seam. A deps value built
 // without one fails the run instead of panicking on the call: a run that cannot
-// render the runner must not report a cluster in step.
+// render the runners must not report a cluster in step.
 func (d clusterDriftDeps) runnerTargets() ([]driftTarget, error) {
 	if d.runner == nil {
-		return nil, errors.New("no render of the gate runner is wired, so the runner cannot be compared")
+		return nil, errors.New("no render of the runners is wired, so they cannot be compared")
 	}
 	return d.runner()
 }
@@ -190,15 +190,25 @@ func (d clusterDriftDeps) runnerTargets() ([]driftTarget, error) {
 // aux checked-in values, each built into the Deployment and the ConfigMap the
 // compare reads, so the aux runner cannot drift unseen (gt-pkz70c, gt-xdutdk).
 func realRunnerDriftTargets() ([]driftTarget, error) {
-	targets, err := runnerDriftTargetsFrom(forgejorunner.ControlValues, forgejorunner.Build)
+	return bothRunnersDriftTargets(forgejorunner.ControlValues, forgejorunner.AuxValues, forgejorunner.Build)
+}
+
+// bothRunnersDriftTargets builds both runners' targets from their values and the
+// shared build; a refusal from either is an error, never a target list that
+// silently skips a runner.
+func bothRunnersDriftTargets(
+	control, aux func() (forgejorunner.Values, error),
+	build func(forgejorunner.Values) (forgejorunner.Manifests, error),
+) ([]driftTarget, error) {
+	targets, err := runnerDriftTargetsFrom(control, build)
 	if err != nil {
 		return nil, err
 	}
-	aux, err := auxRunnerDriftTargetsFrom(forgejorunner.AuxValues, forgejorunner.Build)
+	auxTargets, err := auxRunnerDriftTargetsFrom(aux, build)
 	if err != nil {
 		return nil, err
 	}
-	return append(targets, aux...), nil
+	return append(targets, auxTargets...), nil
 }
 
 // auxRunnerDriftTargetsFrom builds the aux runner's targets from values and
@@ -253,7 +263,7 @@ func runnerDriftTargets(m forgejorunner.Manifests) []driftTarget {
 const driftExitUnreadable = 2
 
 // runClusterDrift compares each rendered object, the flags' Deployments and the
-// gate runner's Deployment and ConfigMap, with the live one, prints every
+// runners' Deployments and ConfigMaps, with the live one, prints every
 // difference, and returns a silent exit 1 when it found one. Every input it
 // cannot read ends the run with driftExitUnreadable and an error naming what it
 // could not read, never 0, since an unread object is not one in step.
@@ -344,7 +354,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	// exist whether or not the recorded flags name them.
 	runnerTargets, err := d.runnerTargets()
 	if err != nil {
-		return fmt.Errorf("cannot render the gate runner to compare: %w", err)
+		return fmt.Errorf("cannot render the runners to compare: %w", err)
 	}
 	targets = append(targets, runnerTargets...)
 	// The Services, the claims, the ServiceAccount and the backup CronJob follow
