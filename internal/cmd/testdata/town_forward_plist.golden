@@ -19,6 +19,7 @@ wait &quot;$w&quot;
 kill &quot;$p&quot;
 } &amp;
 t=$!
+trap &apos;kill &quot;$t&quot; &quot;$p&quot; 2&gt;/dev/null; wait &quot;$t&quot; 2&gt;/dev/null; wait &quot;$p&quot; 2&gt;/dev/null; exit 1&apos; TERM
 wait &quot;$p&quot;
 kill &quot;$t&quot; 2&gt;/dev/null
 wait &quot;$t&quot; 2&gt;/dev/null

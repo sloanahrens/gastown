@@ -44,6 +44,7 @@ type wrapperRun struct {
 	out    *bufio.Reader // the wrapper's stdout, read with readLine
 	errOut *bufio.Reader // the wrapper's stderr, read with readLine
 	exited chan error    // the wrapper's Run error, sent once it ends
+	pid    int           // the wrapper's process, for a signal to it alone
 	// endForward ends the fake forward; it closes the FIFO exactly once.
 	endForward func() error
 	// endWait ends the fake wait, which kills the forward. Call it only after
@@ -143,6 +144,7 @@ func startWrapper(t *testing.T, get string) *wrapperRun {
 		out:    bufio.NewReader(stdoutR),
 		errOut: bufio.NewReader(stderrR),
 		exited: exited,
+		pid:    cmd.Process.Pid,
 		endForward: func() error {
 			forwardEnded = true
 			return holdF.Close()
@@ -201,6 +203,48 @@ func TestIntegrationForwardWrapper(t *testing.T) {
 	// ending the watcher closes it.
 	if line, err := readLine(run.ctx, run.out); err == nil || !errors.Is(err, io.EOF) {
 		t.Errorf("the wrapper's stdout after its one forward = %q, %v; want end of file", line, err)
+	}
+}
+
+// TestIntegrationForwardWrapperEndsOnTerm runs Script against the fake client
+// and sends TERM to the wrapper process alone, as launchd's stop or a reinstall
+// does. The wrapper must kill the watcher and the forward, wait for both, and end
+// non-zero, closing its stdout: the fake wait still blocks on its FIFO when the
+// signal arrives, so nothing but the wrapper can end it.
+func TestIntegrationForwardWrapperEndsOnTerm(t *testing.T) {
+	run := startWrapper(t, "")
+
+	forward := "--context=ctx --namespace=ns port-forward --address=127.0.0.1 pod/gt-dashboard-7f9c2 8080:8080"
+	if line, err := readLine(run.ctx, run.out); err != nil {
+		t.Fatalf("the wrapper started no forward: %v", err)
+	} else if line != forward {
+		t.Errorf("the wrapper started %q, want %q", line, forward)
+	}
+	const watcher = "--context=ctx --namespace=ns wait --for=delete pod/gt-dashboard-7f9c2 --timeout=8760h"
+	if line, err := readLine(run.ctx, run.errOut); err != nil {
+		t.Fatalf("the wrapper started no watcher: %v", err)
+	} else if line != watcher {
+		t.Errorf("the wrapper's watcher ran %q, want %q", line, watcher)
+	}
+	if err := syscall.Kill(run.pid, syscall.SIGTERM); err != nil {
+		t.Fatalf("send TERM to the wrapper: %v", err)
+	}
+	select {
+	case err := <-run.exited:
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+			t.Errorf("the wrapper ended %v; want exit status 1 after TERM", err)
+		}
+	case <-run.ctx.Done():
+		t.Fatalf("the wrapper did not exit after TERM: %v", run.ctx.Err())
+	}
+	// TERM never ended the fake wait, so the watcher subshell and its wait child
+	// hold the wrapper's stdout open unless the wrapper ended them. Under a
+	// wrapper that traps TERM only in the watcher, the signal to the wrapper
+	// alone leaves both running and this read waits until the bound instead of
+	// reaching end of file.
+	if line, err := readLine(run.ctx, run.out); err == nil || !errors.Is(err, io.EOF) {
+		t.Errorf("the wrapper's stdout after TERM = %q, %v; want end of file", line, err)
 	}
 }
 
