@@ -2131,8 +2131,13 @@ func TestCICacheTrimGocacheNoopFailedTrimKeepsTheRun(t *testing.T) {
 func TestCICacheTrimGocacheNoopSummaryNamesTheFloor(t *testing.T) {
 	t.Parallel()
 	const (
-		capKiB  = 40 << 20 // KiB: the default ci_gocache_cap_bytes
-		overCap = 45 << 20
+		overCap = 45 << 20 // KiB: 45 GiB, the volume's size after the trim
+
+		// wantSummary is the text the operator reads, with its numbers written out:
+		// the figure left (45 GiB), the default ci_gocache_cap_bytes (40 GiB) and
+		// the LRU floor in minutes (75). It is not built from the constants, so a
+		// wrong constant turns this red.
+		wantSummary = "ci-gocache holds 45.0GB, over its cap of 40.0GB: what is left was written inside the last 75 minutes, which the trim keeps"
 	)
 
 	t.Run("the raised item names the figure left, the cap and the floor", func(t *testing.T) {
@@ -2147,10 +2152,8 @@ func TestCICacheTrimGocacheNoopSummaryNamesTheFloor(t *testing.T) {
 		if got := noopKeys(items); !slices.Equal(got, []string{ciCacheNoOpKey}) {
 			t.Fatalf("items = %v, want one item keyed %q for ci-gocache", got, ciCacheNoOpKey)
 		}
-		want := fmt.Sprintf("%s holds %s, over its cap of %s: what is left was written inside the last %d minutes, which the trim keeps",
-			ciCacheGocacheVolume, polecatimage.Human(overCap*1024), polecatimage.Human(capKiB*1024), ciCacheLRUFloorMinutes)
-		if items[0].Summary != want {
-			t.Errorf("summary = %q, want %q", items[0].Summary, want)
+		if items[0].Summary != wantSummary {
+			t.Errorf("summary = %q, want %q", items[0].Summary, wantSummary)
 		}
 	})
 
@@ -2169,10 +2172,8 @@ func TestCICacheTrimGocacheNoopSummaryNamesTheFloor(t *testing.T) {
 		if got := noopKeys(items); !slices.Equal(got, []string{ciCacheNoOpKey}) {
 			t.Fatalf("items = %v, want one item keyed %q for ci-gocache", got, ciCacheNoOpKey)
 		}
-		want := fmt.Sprintf("%s holds %s, over its cap of %s: what is left was written inside the last %d minutes, which the trim keeps",
-			ciCacheGocacheVolume, polecatimage.Human(overCap*1024), polecatimage.Human(capKiB*1024), ciCacheLRUFloorMinutes)
-		if items[0].Summary != want {
-			t.Errorf("summary = %q, want %q", items[0].Summary, want)
+		if items[0].Summary != wantSummary {
+			t.Errorf("summary = %q, want %q", items[0].Summary, wantSummary)
 		}
 	})
 
