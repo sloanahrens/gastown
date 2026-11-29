@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
+	daemonfiles "github.com/steveyegge/gastown/deploy/daemon"
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/deploy/k8s/sbx"
@@ -265,6 +266,12 @@ type clusterRenderDeps struct {
 	// a test supplies a failing read to drive the guard's refusal of a set it
 	// cannot read, since the embedded FS has no failing seam of its own.
 	reviewedStatic func() ([]k8s.StaticObject, error)
+	// embeddedSecretsManifestOnMissing is whether a --dir with no
+	// deploy/daemon/secrets.yaml renders the manifest deploy/daemon embeds
+	// instead of refusing. Only `gt town cluster render` sets it: a roll or a
+	// drift compare must not apply or compare a manifest the checkout does not
+	// hold, so every other caller leaves it false (gt-1m5sy4).
+	embeddedSecretsManifestOnMissing bool
 }
 
 // realClusterRenderDeps is the host's. The environment is the one the compose
@@ -396,6 +403,10 @@ func runTownClusterRender(cmd *cobra.Command, _ []string) error {
 	clusterRender.daemonBdGatewayURLSet = cmd.Flags().Changed("daemon-bd-gateway-url")
 	clusterRender.mountedSecretsGiven = cmd.Flags().Changed("mounted-secrets")
 	d := realClusterRenderDeps(cmd.OutOrStdout())
+	// The embedded fallback belongs to this command alone: a roll or a drift
+	// compare reads the same values, and neither may use a manifest the
+	// checkout does not hold (gt-1m5sy4).
+	d.embeddedSecretsManifestOnMissing = true
 	// A recorded value is a default: the parsed flag set answers which flags the
 	// operator gave, and those win over the file.
 	d.record = clusterRenderRecord
@@ -866,6 +877,13 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	}
 	manifestPath := filepath.Join(f.dir, secretsManifestRelPath)
 	data, err := d.readFile(manifestPath)
+	// A render may run in a checkout with no secrets.yaml, so with
+	// embeddedSecretsManifestOnMissing a manifest that does not exist reads the
+	// copy deploy/daemon embeds. Only fs.ErrNotExist falls back: a manifest that
+	// is present but unreadable refuses for every caller (gt-1m5sy4).
+	if d.embeddedSecretsManifestOnMissing && errors.Is(err, fs.ErrNotExist) {
+		data, err = daemonfiles.SecretsManifest, nil
+	}
 	if err != nil {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("reading the secrets manifest %s: %w", manifestPath, err)
 	}
