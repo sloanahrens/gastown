@@ -156,7 +156,9 @@ func newEvalReport(rows []EvalRow, counts EvalCounts, since time.Time) evalRepor
 	report.Base = evalStats(train, test)
 	report.Bands = evalBands(test)
 	report.Declared = evalDeclaredBuckets(test)
-	report.Capped = evalStats(capEvalRows(train), capEvalRows(test))
+	// The capped table fits its constant on the uncapped training part and caps
+	// only the actuals it scores, so the cap changes the measurement alone.
+	report.Capped = evalStats(train, capEvalRows(test))
 	report.ByRounds = evalRoundSplits(train, test)
 	report.BySeat = evalSeatSplits(train, test)
 	return report
