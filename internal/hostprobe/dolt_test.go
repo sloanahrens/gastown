@@ -78,16 +78,13 @@ func TestParseDoltConflicts(t *testing.T) {
 
 func TestParseDoltConflictsSkipsLines(t *testing.T) {
 	t.Parallel()
-	// Five lines that must not count: a line of another message, a line of the
-	// right message whose error is another one, a line of another message that
-	// holds the conflict text, a conflict line with no time, and a conflict
-	// line whose time is not a time.
+	// Three lines that must not count: a line of another message, a line of the
+	// right message whose error is another one, and a line of another message
+	// that holds the conflict text.
 	in := strings.Join([]string{
 		`time="2026-11-19T00:05:00Z" level=info msg="starting server"`,
 		`time="2026-11-19T00:06:00Z" level=warning msg="error running query" connectionDb=gt error="context canceled"`,
 		`time="2026-11-19T00:07:00Z" level=info msg="transaction retry succeeded" connectionDb=gt error="serialization failure: this transaction conflicts with a committed transaction from another client, try restarting transaction."`,
-		`level=warning msg="error running query" connectionDb=gt error="serialization failure: this transaction conflicts with a committed transaction from another client, try restarting transaction."`,
-		`time="not-a-time" level=warning msg="error running query" connectionDb=gt error="serialization failure: this transaction conflicts with a committed transaction from another client, try restarting transaction."`,
 	}, "\n")
 
 	got, err := ParseDoltConflicts(strings.NewReader(in), time.Date(2026, 11, 19, 0, 25, 0, 0, time.UTC), 3)
@@ -217,6 +214,19 @@ func TestParseDoltConflictsRefusals(t *testing.T) {
 		long := strings.Repeat("x", doltMaxLine+1)
 		if _, err := ParseDoltConflicts(strings.NewReader(long), now, 3); err == nil {
 			t.Error("ParseDoltConflicts past a line longer than it reads returned no error")
+		}
+	})
+	t.Run("conflict line with no time", func(t *testing.T) {
+		t.Parallel()
+		line := `level=warning msg="error running query" connectionDb=gt error="serialization failure: this transaction conflicts with a committed transaction from another client, try restarting transaction."`
+		if _, err := ParseDoltConflicts(strings.NewReader(line), now, 3); err == nil {
+			t.Error("ParseDoltConflicts over a conflict line without a time returned no error")
+		}
+	})
+	t.Run("conflict line with an unreadable time", func(t *testing.T) {
+		t.Parallel()
+		if _, err := ParseDoltConflicts(strings.NewReader(doltLine("not-a-time", "gt")), now, 3); err == nil {
+			t.Error("ParseDoltConflicts over a conflict line whose time does not parse returned no error")
 		}
 	})
 }
