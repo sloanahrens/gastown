@@ -30,7 +30,7 @@ func TestMetricsRunSkipsAnHourWhenAnotherRunHoldsTheLock(t *testing.T) {
 	defer held.Release()
 
 	var out bytes.Buffer
-	if err := runMetricsHour(context.Background(), &out, town); err != nil {
+	if err := runMetricsHour(context.Background(), &out, town, metricsHourOptions{}); err != nil {
 		t.Fatalf("runMetricsHour with the lock held: %v", err)
 	}
 	got := out.String()
@@ -39,6 +39,69 @@ func TestMetricsRunSkipsAnHourWhenAnotherRunHoldsTheLock(t *testing.T) {
 	}
 	if _, err := os.Stat(metrics.SnapshotPath(town)); !os.IsNotExist(err) {
 		t.Errorf("a snapshot was appended while the lock was held (stat err = %v)", err)
+	}
+}
+
+// TestMetricsRunCensusFlag is gt-ltvcz2's acceptance: --census-path reaches the
+// hour's options, and a run without it leaves the field empty. The hour is a stub
+// that records the options the command built, so no hour runs.
+func TestMetricsRunCensusFlag(t *testing.T) {
+	t.Parallel()
+	errNoTown := errors.New("no town here")
+	tests := []struct {
+		name    string
+		args    []string
+		findErr error
+		want    string
+	}{
+		{
+			name: "the flag's value reaches the options",
+			args: []string{"--census-path", "daemon/plugin_census_town-metrics.txt"},
+			want: "daemon/plugin_census_town-metrics.txt",
+		},
+		{name: "no flag leaves the field empty", args: []string{}},
+		{name: "a town it cannot find runs no hour", args: []string{}, findErr: errNoTown},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			var gotTown []string
+			var gotOpts []metricsHourOptions
+			cmd := newMetricsRunCmd(
+				func() (string, error) { return town, tc.findErr },
+				func(_ context.Context, _ io.Writer, hourTown string, opts metricsHourOptions) error {
+					gotTown = append(gotTown, hourTown)
+					gotOpts = append(gotOpts, opts)
+					return nil
+				},
+			)
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			cmd.SetArgs(tc.args)
+			err := cmd.Execute()
+			if tc.findErr != nil {
+				if !errors.Is(err, tc.findErr) {
+					t.Fatalf("err = %v, want the town lookup's error %v", err, tc.findErr)
+				}
+				if len(gotOpts) != 0 {
+					t.Fatalf("the hour ran %d times, want none without a town", len(gotOpts))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("gt metrics run: %v", err)
+			}
+			if len(gotOpts) != 1 {
+				t.Fatalf("the hour ran %d times, want once", len(gotOpts))
+			}
+			if gotTown[0] != town {
+				t.Errorf("the hour ran in %q, want %q", gotTown[0], town)
+			}
+			if gotOpts[0].CensusPath != tc.want {
+				t.Errorf("hour options CensusPath = %q, want %q", gotOpts[0].CensusPath, tc.want)
+			}
+		})
 	}
 }
 

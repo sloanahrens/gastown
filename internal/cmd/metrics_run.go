@@ -17,13 +17,26 @@ import (
 )
 
 func init() {
-	metricsCmd.AddCommand(metricsRunCmd)
+	metricsCmd.AddCommand(newMetricsRunCmd(workspace.FindFromCwdOrError, runMetricsHour))
 }
 
-var metricsRunCmd = &cobra.Command{
-	Use:   "run",
-	Short: "Run one town-metrics hour: snapshot, install regime events, Jev dataset refresh, then analyse, and the weekly story-point retrain, under the single-flight lock",
-	Long: `Takes <town>/.runtime/town-metrics.lock, then runs the snapshot, records the
+// metricsHourOptions are the hour's inputs that come from the run command's
+// flags, so a run names its census file without the hour reading the command.
+type metricsHourOptions struct {
+	// CensusPath is where the run's bd census rows belong; the empty string names
+	// no file.
+	CensusPath string
+}
+
+// newMetricsRunCmd builds `gt metrics run` over the town lookup and the hour it
+// starts. A test supplies both, so it reads the options the flags become and runs
+// no hour.
+func newMetricsRunCmd(findTown func() (string, error), runHour func(context.Context, io.Writer, string, metricsHourOptions) error) *cobra.Command {
+	var censusPath string
+	cmd := &cobra.Command{
+		Use:   "run",
+		Short: "Run one town-metrics hour: snapshot, install regime events, Jev dataset refresh, then analyse, and the weekly story-point retrain, under the single-flight lock",
+		Long: `Takes <town>/.runtime/town-metrics.lock, then runs the snapshot, records the
 install receipts the regime log does not hold, the Jev dataset refresh once in
 each period the analysis is due, and the analysis, passing the receipts through.
 It then retrains the story-point weights and adopts the proposal when a week has
@@ -38,14 +51,17 @@ retrain or adoption that fails, a last-run stamp it cannot read, or a town it
 cannot wire, fails the command too.
 
 This is the one entry point the daemon's town-metrics plugin calls.`,
-	Args: cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, _ []string) error {
-		town, err := workspace.FindFromCwdOrError()
-		if err != nil {
-			return err
-		}
-		return runMetricsHour(cmd.Context(), cmd.OutOrStdout(), town)
-	},
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			town, err := findTown()
+			if err != nil {
+				return err
+			}
+			return runHour(cmd.Context(), cmd.OutOrStdout(), town, metricsHourOptions{CensusPath: censusPath})
+		},
+	}
+	cmd.Flags().StringVar(&censusPath, "census-path", "", "Path for the run's bd census rows")
+	return cmd
 }
 
 // townMetricsActor is who the hour records the install regime events under. It
@@ -61,6 +77,8 @@ const datasetStampName = "datasets.stamp"
 // functions below; a test passes fakes, so the hour's order and its error
 // precedence are driven without the snapshot's probes or the analysis's commands.
 type metricsHourSteps struct {
+	// opts are the hour's inputs from the run command's flags.
+	opts     metricsHourOptions
 	snapshot func(context.Context, io.Writer, string) error
 	regime   func(io.Writer, string) error
 	// analyse runs the daily analysis. beforeRun is called once, before the
@@ -130,8 +148,10 @@ func weeklyAutoAdoptReader(town string) func() (bool, error) {
 // runMetricsHour is one hour of the plugin: the lock, then the steps in order.
 // The snapshot's failure is the one reported when several fail, because the
 // hour's record is the snapshot.
-func runMetricsHour(ctx context.Context, out io.Writer, town string) error {
-	return runMetricsHourWith(ctx, out, town, hostMetricsHourSteps())
+func runMetricsHour(ctx context.Context, out io.Writer, town string, opts metricsHourOptions) error {
+	steps := hostMetricsHourSteps()
+	steps.opts = opts
+	return runMetricsHourWith(ctx, out, town, steps)
 }
 
 // runMetricsHourWith is runMetricsHour over steps. The dataset refresh is the
