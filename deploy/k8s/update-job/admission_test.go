@@ -960,10 +960,12 @@ func TestUpdateAdmissionPolicy(t *testing.T) {
 	}
 	// The update container admits the renderer's six arguments, or those six and a
 	// trailing --from-daemon, and neither a shorter list nor another seventh
-	// argument; the images container admits no trailing argument. These rows judge
-	// the Go model of the Job check. No test evaluates the policy's CEL: the
-	// comparison above holds the manifest to the expression the model is written
-	// beside.
+	// argument nor an eighth; the images container admits no trailing argument.
+	// These rows judge the Go model of the Job check. No test evaluates the policy's
+	// CEL: the comparison above holds the manifest to the expression the model is
+	// written beside, and TestUpdateAdmissionArgsClauseMatchesRenderer holds each
+	// container's deployed validation to the whole expression the renderer builds,
+	// so its args clause equals the one built from the container's own arguments.
 	for _, r := range []struct {
 		name      string
 		container func(*Job) *Container
@@ -975,6 +977,8 @@ func TestUpdateAdmissionPolicy(t *testing.T) {
 			edit: func(a []string) []string { return append(slices.Clone(a), "--from-daemon") }},
 		{name: "six and another seventh argument", container: admissionTestUpdate,
 			edit: func(a []string) []string { return append(slices.Clone(a), "--extra") }, want: `argument 6 is "--extra"`},
+		{name: "six, --from-daemon and another argument", container: admissionTestUpdate,
+			edit: func(a []string) []string { return append(slices.Clone(a), "--from-daemon", "--extra") }, want: "has 8 arguments"},
 		{name: "five arguments", container: admissionTestUpdate,
 			edit: func(a []string) []string { return slices.Clone(a[:5]) }, want: "has 5 arguments"},
 		{name: "the images container with a trailing --from-daemon", container: admissionTestImages,
@@ -1364,6 +1368,20 @@ var updateAdmissionRefusals = []updateAdmissionRefusal{
 		want: "validation 4",
 	},
 	{
+		name: "a seventh argument matched by any value",
+		edit: func(t *testing.T, docs []admissionDoc) []admissionDoc {
+			size := "(size(c.args) == 6 || (size(c.args) == 7 && c.args[6] == '--from-daemon'))"
+			expr := admissionText(docs[0].Spec.Validations[3].Expression)
+			if !strings.Contains(expr, size) {
+				t.Fatalf("the container validation does not carry the args size test %q", size)
+			}
+			docs[0].Spec.Validations[3].Expression = strings.Replace(expr, size,
+				"(size(c.args) == 6 || size(c.args) >= 7)", 1)
+			return docs
+		},
+		want: "validation 4",
+	},
+	{
 		name: "a seventh environment variable admitted",
 		edit: func(t *testing.T, docs []admissionDoc) []admissionDoc {
 			docs[0].Spec.Validations[3].Expression = strings.Replace(docs[0].Spec.Validations[3].Expression,
@@ -1668,6 +1686,13 @@ func TestUpdateAdmissionJobRefusesAnotherJob(t *testing.T) {
 			want: "arguments",
 		},
 		{
+			name: "eight arguments",
+			edit: func(j *Job) {
+				j.Spec.Template.Spec.Containers[0].Args = append(j.Spec.Template.Spec.Containers[0].Args, "--from-daemon", "--extra")
+			},
+			want: "has 8 arguments",
+		},
+		{
 			name: "an added environment variable",
 			edit: func(j *Job) {
 				j.Spec.Template.Spec.Containers[0].Env = append(j.Spec.Template.Spec.Containers[0].Env, EnvVar{Name: "EXTRA", Value: "x"})
@@ -1788,6 +1813,99 @@ func admissionPolicyValidationText(t *testing.T, i int) string {
 		t.Fatalf("the policy holds %d validations, want one at %d", len(policy.Spec.Validations), i+1)
 	}
 	return admissionText(policy.Spec.Validations[i].Expression)
+}
+
+// admissionPolicyValidationNaming returns the deployed policy's validation whose
+// expression names marker, with its whitespace collapsed, and fails unless exactly
+// one does. A test that holds one validation to the renderer finds it by what it
+// pins, not by its position, so reordering the validations leaves it on the one it
+// means.
+func admissionPolicyValidationNaming(t *testing.T, marker string) string {
+	t.Helper()
+	policy, problems := admissionDocNamed(loadUpdateAdmission(t), "ValidatingAdmissionPolicy")
+	if len(problems) > 0 {
+		t.Fatalf("%s", strings.Join(problems, "; "))
+	}
+	var found []string
+	for _, v := range policy.Spec.Validations {
+		if strings.Contains(admissionText(v.Expression), marker) {
+			found = append(found, admissionText(v.Expression))
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("the policy holds %d validations naming %q, want exactly 1", len(found), marker)
+	}
+	return found[0]
+}
+
+// admissionValidationNaming returns the whitespace-collapsed expression in
+// validations whose text names marker, and fails unless exactly one does. It is the
+// renderer's side of admissionPolicyValidationNaming, so a test compares the
+// deployed validation to the one the renderer builds for the same container, found
+// by what each pins rather than by its position.
+func admissionValidationNaming(t *testing.T, validations []string, marker string) string {
+	t.Helper()
+	var found []string
+	for _, v := range validations {
+		if strings.Contains(admissionText(v), marker) {
+			found = append(found, admissionText(v))
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("the renderer builds %d validations naming %q, want exactly 1", len(found), marker)
+	}
+	return found[0]
+}
+
+// admissionValidationEqual reports whether a deployed validation equals the
+// renderer's expectation: the whole whitespace-collapsed text, not a clause inside
+// it, so an expression that wraps a clause in a disjunction is unequal.
+func admissionValidationEqual(got, want string) bool {
+	return admissionText(got) == admissionText(want)
+}
+
+// TestUpdateAdmissionArgsClauseMatchesRenderer requires the update container's
+// deployed validation to equal, whitespace aside, the whole expression
+// admissionValidations builds from the renderer's own arguments plus the one
+// trailing --from-daemon, and the images init container's to equal the expression
+// built from its arguments with no trailing one. Equality over the whole validation,
+// not containment of the args clause, is what pins the manifest: a policy that
+// admits another seventh value, another count or a widened args clause equals
+// neither expression. A copy of each validation with its expected args clause
+// wrapped in a disjunction must compare unequal, so a containment check would fail
+// here.
+func TestUpdateAdmissionArgsClauseMatchesRenderer(t *testing.T) {
+	t.Parallel()
+	expected := admissionValidations(t)
+	update, images := updateContainer(admissionValues()), imagesContainer(admissionValues())
+	for _, r := range []struct {
+		name     string
+		marker   string
+		args     []string
+		trailing []string
+	}{
+		{name: "the update container", marker: "c.name == " + celString(t, ContainerName),
+			args: update.Args, trailing: []string{"--from-daemon"}},
+		{name: "the images init container", marker: "c.name == " + celString(t, InitContainerName),
+			args: images.Args},
+	} {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			want := admissionValidationNaming(t, expected, r.marker)
+			got := admissionPolicyValidationNaming(t, r.marker)
+			if !admissionValidationEqual(got, want) {
+				t.Errorf("%s: the deployed validation is %q, want the expression the renderer builds %q", r.name, got, want)
+			}
+			clause := admissionText(admissionArgsExpr(t, r.args, r.trailing...))
+			if !strings.Contains(got, clause) {
+				t.Fatalf("%s: the deployed validation does not carry the args expression %q: %q", r.name, clause, got)
+			}
+			widened := strings.Replace(got, clause, "("+clause+" || size(c.args) >= 7)", 1)
+			if admissionValidationEqual(widened, want) {
+				t.Errorf("%s: the comparison admits a validation whose args clause is widened with a disjunction: %q", r.name, widened)
+			}
+		})
+	}
 }
 
 // TestUpdateAdmissionPolicyRefusesGatewayMutations holds the gateway Job to the
