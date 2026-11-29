@@ -16,6 +16,8 @@ import (
 // host dolt.log has not been written since the Dolt server moved into its
 // container (gt-3ktm5u): a file older than doltLogStaleAfter names its age and
 // the command that reads the container's own log; a fresh file names nothing.
+// The rows at the threshold and at each day and hour rollover pin doltLogAge's
+// singular and boundary branches (gt-wtgtn9).
 func TestDoltLogStaleNotice(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -39,8 +41,46 @@ func TestDoltLogStaleNotice(t *testing.T) {
 			want:      []string{"3 hours ago", "docker logs gt-dolt"},
 		},
 		{
+			name:      "exactly one hour stale is stale and names the singular hour",
+			modTime:   now.Add(-time.Hour),
+			container: "gt-dolt",
+			want:      []string{"1 hour ago"},
+			refuse:    "1 hours",
+		},
+		{
+			name:      "one hour fifty-nine minutes stale names the singular hour",
+			modTime:   now.Add(-(2*time.Hour - time.Minute)),
+			container: "gt-dolt",
+			want:      []string{"1 hour ago"},
+			refuse:    "1 hours",
+		},
+		{
+			name:      "exactly two hours stale names the plural hours",
+			modTime:   now.Add(-2 * time.Hour),
+			container: "gt-dolt",
+			want:      []string{"2 hours ago"},
+		},
+		{
+			name:      "twenty-three hours stale names hours",
+			modTime:   now.Add(-23 * time.Hour),
+			container: "gt-dolt",
+			want:      []string{"23 hours ago"},
+		},
+		{
+			name:      "exactly one day stale names the singular day",
+			modTime:   now.Add(-24 * time.Hour),
+			container: "gt-dolt",
+			want:      []string{"1 day ago"},
+			refuse:    "1 days",
+		},
+		{
 			name:      "five minutes fresh prints no notice",
 			modTime:   now.Add(-5 * time.Minute),
+			container: "gt-dolt",
+		},
+		{
+			name:      "fifty-nine minutes fresh prints no notice",
+			modTime:   now.Add(-59 * time.Minute),
 			container: "gt-dolt",
 		},
 		{
