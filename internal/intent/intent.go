@@ -165,6 +165,11 @@ type Record struct {
 	// clears it, so a new session on the seat never inherits it.
 	SandboxOwed bool `json:"sandbox_owed,omitempty"`
 
+	// The sling facts: SlungBead, SlungAt and TurnEndedAt. MarkSlung clears them.
+	SlungBead   string    `json:"slung_bead,omitempty"`
+	SlungAt     time.Time `json:"slung_at,omitempty"`
+	TurnEndedAt time.Time `json:"turn_ended_at,omitempty"`
+
 	// Revived is when patrol scan last revived the seat for each work bead,
 	// keyed by bead id (RecordRevived, gt-k6t2b3). It is its own field because
 	// LastAction is one slot that every supervisor action overwrites, and the
@@ -347,8 +352,29 @@ func MarkSlung(townRoot string, s Seat, agent, actor string, now time.Time) erro
 		// The finished-turn facts describe the session that ended, so they go
 		// with it: a reader must never see the previous turn's "done" on the
 		// seat's new one. LastWorkBead is what the seat did, not what it is
-		// doing, and stays.
+		// doing, and stays. The slung bead and turn end go with it too.
+		r.SlungBead, r.SlungAt, r.TurnEndedAt = "", time.Time{}, time.Time{}
 		r.TurnState, r.ExitType, r.CleanupStatus = "", "", ""
+		r.Actor, r.UpdatedAt = actor, now.UTC()
+		return nil
+	})
+	return err
+}
+
+// RecordSlungBead records the bead a sling starts the seat's session on, so a
+// reader can name a working or escalated seat's bead before submission. An
+// empty or blank bead is refused with nothing written; a held record is left
+// as it is. Otherwise SlungBead and SlungAt are set and TurnEndedAt zeroed.
+func RecordSlungBead(townRoot string, s Seat, bead, actor string, now time.Time) error {
+	bead = strings.TrimSpace(bead)
+	if bead == "" {
+		return errors.New("recording the slung bead: empty bead id")
+	}
+	_, err := Update(townRoot, s, func(r *Record) error {
+		if r.Held() {
+			return nil
+		}
+		r.SlungBead, r.SlungAt, r.TurnEndedAt = bead, now.UTC(), time.Time{}
 		r.Actor, r.UpdatedAt = actor, now.UTC()
 		return nil
 	})
