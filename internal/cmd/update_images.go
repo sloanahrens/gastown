@@ -96,8 +96,8 @@ type updateImagesSeams struct {
 	// PruneJobLedger opens the town's job ledger an apply reads its runs from
 	// before any request and appends its run to; production is jobledger.NewLedger.
 	PruneJobLedger func(townRoot string) (updateImagesPruneRuns, error)
-	// Now is the clock an apply run is timed by: it is read when the deletes
-	// start and again when the run is appended. Production is time.Now.
+	// Now is the clock an apply run is timed by: it is read before the due
+	// check and again when the run is appended. Production is time.Now.
 	Now func() time.Time
 }
 
@@ -336,9 +336,12 @@ on a machine that holds the file. The file is read before any request; a missing
 or unreadable file refuses the run, naming the file and never a value. The flag
 is refused without --apply.
 
-With --apply, --if-older-than <duration> sets when the next apply is due: an ok
-run is due that long after it ends, 24h without the flag. The flag needs --apply
-and a positive duration; a zero or negative value is refused.`, updateImagesPruneKeepNewest),
+With --apply, --if-older-than <duration> sets when an apply is due: an ok run is
+due that long after it ends, 24h without the flag. With the flag an apply runs
+only when the last ok run ended longer ago than that: a younger ok run prints one
+line and exits zero, and a newest run that failed exits non-zero, naming the run,
+until a person runs the command without the flag. It needs --apply and a positive
+duration; a zero or negative value is refused.`, updateImagesPruneKeepNewest),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -398,8 +401,9 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 // runUpdateImagesPruneApply deletes the plan's candidates, at most maxDeletes of
 // them. A negative maxDeletes is refused before any read. The job ledger is
 // read before the credential, so a ledger that cannot be opened or read refuses
-// the run with no request sent. The registry bot's credential is read before
-// the plan, so a run whose credential file is missing makes no request; a plan
+// the run with no request sent. With --if-older-than a run that is not due, or
+// that follows a failed run, parks before the credential. The registry bot's
+// credential is read before the plan, so a missing file makes no request; a plan
 // that fails ends the run before any delete. The deleted lines print as each
 // delete succeeds, and the skipped lines and counts print even when a delete
 // fails, so a run that stops names what it changed. Every run that reaches the
@@ -428,13 +432,30 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	if err != nil {
 		return fmt.Errorf("gt update images prune: reading the job ledger: %w", err)
 	}
-	// The tail is oldest first, so a backwards scan finds the newest ok run, whose
-	// due a failed run keeps.
-	var lastGood *jobledger.Run
+	// The tail is oldest first: the newest run decides whether a failure parks
+	// the job, and the newest ok run carries the due a failed run keeps.
+	var newest, lastGood *jobledger.Run
 	for i := len(runs) - 1; i >= 0; i-- {
+		if newest == nil {
+			newest = &runs[i]
+		}
 		if runs[i].Outcome == updateImagesPruneOutcomeOK {
 			lastGood = &runs[i]
 			break
+		}
+	}
+	started := seams.Now()
+	// A newest failed run parks the job, and a young ok run is not due, before the
+	// credential is read; without the flag neither applies.
+	if ifOlderThan > 0 {
+		if newest != nil && newest.Outcome != updateImagesPruneOutcomeOK {
+			return fmt.Errorf("gt update images prune: the newest recorded run of %s failed, ending %s; nothing is deleted until a person runs the command without --if-older-than",
+				updateImagesPruneJob, newest.EndedAt.Format(time.RFC3339))
+		}
+		if lastGood != nil && started.Sub(lastGood.EndedAt) < ifOlderThan {
+			fmt.Fprintf(cmd.OutOrStdout(), "the last ok run of %s ended %s ago, younger than --if-older-than %s; nothing deleted\n",
+				updateImagesPruneJob, started.Sub(lastGood.EndedAt).Round(time.Second), ifOlderThan)
+			return nil
 		}
 	}
 	user, token, err := seams.PruneCredentials()
@@ -461,7 +482,6 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 		fmt.Fprintf(cmd.OutOrStdout(), "deleted %s:%s\n", e.Image, e.Tag)
 		return nil
 	}
-	started := seams.Now()
 	res, applyErr := update.ApplyPrune(ctx, plan, maxDeletes, recheck, del)
 	// The result is written first: a delete that fails still leaves the skipped
 	// lines and the counts printed for the deletes that already succeeded.
