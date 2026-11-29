@@ -363,6 +363,66 @@ func TestPruneRefusesAKeepDigestNoTagHas(t *testing.T) {
 	}
 }
 
+func TestPlanPruneKeepsALiveDigest(t *testing.T) {
+	t.Parallel()
+	images := map[string][]PruneTag{
+		"gastown-daemon": {
+			pruneTag("dold1111111a", "sha256:d-live", 1),
+			pruneTag("dold2222222b", "sha256:d-live", 0),
+		},
+	}
+	live := map[string]string{"sha256:d-live": "Deployment/trackerd"}
+	plan, err := PlanPrune(PruneInput{Installed: pruneInstalled, Live: live, Images: images})
+	if err != nil {
+		t.Fatalf("PlanPrune: %v", err)
+	}
+	wantPruneKeys(t, "Keep", plan.Keep, "gastown-daemon/dold1111111a", "gastown-daemon/dold2222222b")
+	wantPruneKeys(t, "Delete", plan.Delete)
+	for _, tag := range []string{"dold1111111a", "dold2222222b"} {
+		if got := pruneReason(t, plan.Keep, "gastown-daemon", tag); got != "run by Deployment/trackerd" {
+			t.Errorf("live tag %s reason = %q, want %q", tag, got, "run by Deployment/trackerd")
+		}
+	}
+	// The same listing with no live workload lists both tags for delete.
+	plan, err = PlanPrune(PruneInput{Installed: pruneInstalled, Images: images})
+	if err != nil {
+		t.Fatalf("PlanPrune with a nil live map: %v", err)
+	}
+	wantPruneKeys(t, "Delete", plan.Delete, "gastown-daemon/dold1111111a", "gastown-daemon/dold2222222b")
+}
+
+func TestPlanPruneLiveDigestOrderAndUnmatched(t *testing.T) {
+	t.Parallel()
+	live := map[string]string{
+		pruneInstalled.Daemon: "StatefulSet/core",
+		"sha256:d-live":       "CronJob/gt-update",
+		"sha256:d-unused":     "Deployment/gone",
+	}
+	plan, err := PlanPrune(PruneInput{
+		Installed: pruneInstalled,
+		Live:      live,
+		Green:     map[string]bool{"dgreen111111a": true},
+		Images: map[string][]PruneTag{
+			"gastown-daemon": {
+				pruneTag("dpair111111a", pruneInstalled.Daemon, 0),
+				pruneTag("dgreen111111a", "sha256:d-live", 1),
+				pruneTag("dold2222222b", "sha256:d-old", 2),
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PlanPrune: %v, a live digest no tag has must not refuse the plan", err)
+	}
+	wantPruneKeys(t, "Keep", plan.Keep, "gastown-daemon/dpair111111a", "gastown-daemon/dgreen111111a")
+	wantPruneKeys(t, "Delete", plan.Delete, "gastown-daemon/dold2222222b")
+	if got := pruneReason(t, plan.Keep, "gastown-daemon", "dpair111111a"); got != "installed pair" {
+		t.Errorf("pair tag also named by a workload reason = %q, want %q", got, "installed pair")
+	}
+	if got := pruneReason(t, plan.Keep, "gastown-daemon", "dgreen111111a"); got != "run by CronJob/gt-update" {
+		t.Errorf("green tag also named by a workload reason = %q, want %q", got, "run by CronJob/gt-update")
+	}
+}
+
 func TestCheckPruneKeepDigestRefusesMalformedValues(t *testing.T) {
 	t.Parallel()
 	hex64 := strings.Repeat("b", 64)
