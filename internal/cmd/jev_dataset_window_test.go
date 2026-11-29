@@ -131,6 +131,91 @@ func TestReadJevAllTimeMarker(t *testing.T) {
 	}
 }
 
+// writeJevAllTimeMarker records the export's time as one UTC RFC 3339 line that
+// readJevAllTimeMarker reads back. The directory is created when absent; a
+// write that cannot land returns an error naming the path and leaves no partial
+// file behind.
+func TestWriteJevAllTimeMarker(t *testing.T) {
+	t.Parallel()
+	// 09:30:15.5 at UTC+2 is 07:30:15.5 UTC.
+	when := time.Date(2026, 11, 29, 9, 30, 15, 500000000, time.FixedZone("UTC+2", 2*60*60))
+
+	t.Run("creates an absent directory and reads back the same instant", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "missing", "dataset")
+		if err := writeJevAllTimeMarker(dir, when); err != nil {
+			t.Fatalf("writeJevAllTimeMarker(%s): %v", dir, err)
+		}
+		got, err := readJevAllTimeMarker(dir)
+		if err != nil {
+			t.Fatalf("readJevAllTimeMarker(%s): %v", dir, err)
+		}
+		if !got.Equal(when) {
+			t.Errorf("readJevAllTimeMarker(%s) = %v, want the instant %v", dir, got, when)
+		}
+	})
+
+	t.Run("writes one UTC RFC 3339 line", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		if err := writeJevAllTimeMarker(dir, when); err != nil {
+			t.Fatalf("writeJevAllTimeMarker(%s): %v", dir, err)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, jevAllTimeMarkerName))
+		if err != nil {
+			t.Fatalf("read the all-time marker: %v", err)
+		}
+		if want := "2026-11-29T07:30:15.5Z\n"; string(data) != want {
+			t.Errorf("marker bytes = %q, want %q", data, want)
+		}
+	})
+
+	t.Run("a directory path that is a file returns an error and leaves the file as it was", func(t *testing.T) {
+		t.Parallel()
+		blocker := filepath.Join(t.TempDir(), "dataset")
+		if err := os.WriteFile(blocker, []byte("keep"), 0o600); err != nil {
+			t.Fatalf("write the blocking file: %v", err)
+		}
+		err := writeJevAllTimeMarker(blocker, when)
+		if err == nil {
+			t.Fatalf("writeJevAllTimeMarker(%s) error = nil, want an error", blocker)
+		}
+		if !strings.Contains(err.Error(), blocker) {
+			t.Errorf("error %q does not name the directory %s", err, blocker)
+		}
+		data, err := os.ReadFile(blocker)
+		if err != nil {
+			t.Fatalf("read the blocking file: %v", err)
+		}
+		if string(data) != "keep" {
+			t.Errorf("blocking file = %q after a refused write, want it unchanged as %q", data, "keep")
+		}
+	})
+
+	t.Run("a marker path that is a directory returns an error and leaves no temp file", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		marker := filepath.Join(dir, jevAllTimeMarkerName)
+		if err := os.Mkdir(marker, 0o700); err != nil {
+			t.Fatalf("make the marker a directory: %v", err)
+		}
+		err := writeJevAllTimeMarker(dir, when)
+		if err == nil {
+			t.Fatalf("writeJevAllTimeMarker(%s) error = nil, want an error", dir)
+		}
+		if !strings.Contains(err.Error(), marker) {
+			t.Errorf("error %q does not name the marker path %s", err, marker)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read the dataset directory: %v", err)
+		}
+		if len(entries) != 1 || entries[0].Name() != jevAllTimeMarkerName {
+			t.Errorf("dataset directory holds %d entries after a refused write, want only the marker directory", len(entries))
+		}
+	})
+}
+
 // writeJevAllTimeMarkerFile puts content at the marker path in dir, the layout
 // readJevAllTimeMarker reads.
 func writeJevAllTimeMarkerFile(t *testing.T, dir, content string) {

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/atomicfile"
 )
 
 // jevDatasetWindow is how far back the hourly dataset refresh reads: the last
@@ -55,4 +57,22 @@ func readJevAllTimeMarker(dir string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("parsing the all-time marker %s: %w", path, err)
 	}
 	return t, nil
+}
+
+// writeJevAllTimeMarker records t as the time of the last all-time dataset
+// export in dir: one UTC RFC 3339 line that readJevAllTimeMarker reads back. It
+// creates dir when absent and replaces the marker atomically, so a reader sees
+// the old time or the new one, never a partial line.
+func writeJevAllTimeMarker(dir string, t time.Time) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("creating the dataset directory %s: %w", dir, err)
+	}
+	path := filepath.Join(dir, jevAllTimeMarkerName)
+	// RFC3339Nano keeps any sub-second part, so the marker reads back as the
+	// same instant that was written.
+	line := t.UTC().Format(time.RFC3339Nano) + "\n"
+	if err := atomicfile.WriteFile(path, []byte(line), 0o644); err != nil {
+		return fmt.Errorf("writing the all-time marker %s: %w", path, err)
+	}
+	return nil
 }
