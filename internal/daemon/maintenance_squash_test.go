@@ -2448,15 +2448,24 @@ func TestSquashLedgerRedactsAPathEmbeddedToken(t *testing.T) {
 // straddles the rune cut: 243 two-byte runes put the token at rune 243, so it
 // spans rune ledgerErrorLimit. Redaction runs before the cut,
 // so no "ghp_" prefix survives, the line is at most ledgerErrorLimit runes, and
-// cutting by runes keeps it valid UTF-8. A cut taken before the scrub keeps only
-// ten of the token's characters, which with the cut's "..." is still shorter
-// than the secret rule's minimum, so the "ghp_" prefix fails this row.
+// cutting by runes keeps it valid UTF-8. A cut taken before the scrub keeps ten
+// of the token's characters, "ghp_" included, so both the prefix check and the
+// window scan below fail on that line.
 func TestSquashLedgerRedactsATokenAcrossTheCut(t *testing.T) {
 	t.Parallel()
-	msg := strings.Repeat("é", 243) + squashJoinedToken() + strings.Repeat("é", 40)
+	tok := squashJoinedToken()
+	msg := strings.Repeat("é", 243) + tok + strings.Repeat("é", 40)
 	e := newSquashLedgerEntry("gt", squashTestNow, squashTestNow, doltsquash.RunResult{}, errors.New(msg))
 	if strings.Contains(e.Error, "ghp_") {
 		t.Errorf("the ledger line holds the token's prefix: %q", e.Error)
+	}
+	// A cut that keeps part of the token keeps some ten-character run of it,
+	// prefix included, whatever the prefix check sees.
+	for i := 0; i+10 <= len(tok); i++ {
+		if window := tok[i : i+10]; strings.Contains(e.Error, window) {
+			t.Errorf("the ledger line holds %q, ten characters of the token from offset %d: %q", window, i, e.Error)
+			break
+		}
 	}
 	if n := utf8.RuneCountInString(e.Error); n > ledgerErrorLimit {
 		t.Errorf("the ledger line holds %d runes, want at most %d", n, ledgerErrorLimit)
@@ -2897,6 +2906,7 @@ func TestSquashItemFailedRunNamesTheFailureAndTheState(t *testing.T) {
 		d, server, escalations := squashItemDaemon(t)
 		// An empty branch catalog is the state no row of the recovery table
 		// names, so the run refuses to touch the database.
+		server.width = 2
 		server.script = func(statement string) ([][]driver.Value, bool) {
 			if strings.HasPrefix(statement, "SELECT name, hash FROM dolt_branches") {
 				return [][]driver.Value{}, true
@@ -3156,6 +3166,7 @@ func TestSquashRecoverSeamDefaultCallsRecoverOnlyWithTheCut(t *testing.T) {
 	const mainTip = "0123456789abcdefghijklmnopqrstuv"
 	const workTip = "vutsrqponmlkjihgfedcba9876543210"
 	catalogReads := 0
+	server.width = 2 // a catalog record is a name and a tip
 	server.script = func(statement string) ([][]driver.Value, bool) {
 		switch {
 		case strings.Contains(statement, "dolt_branches"):
@@ -3676,6 +3687,10 @@ type squashFakeServer struct {
 	countRecords int
 	rowValue     driver.Value
 	nextErr      error
+	// width is the column count of a branch catalog read (a statement naming
+	// dolt_branches; a catalog record holds a name and a tip, so 2). Every other
+	// statement answers one column, and an unset width (0) is one column too.
+	width int
 	// script answers a statement a case names; no match falls back to rowsFor,
 	// so a case can send a branch catalog the built answer never holds.
 	script func(statement string) ([][]driver.Value, bool)
@@ -3740,23 +3755,23 @@ func (c squashFakeConn) QueryContext(_ context.Context, query string, _ []driver
 	if c.server.queryErr != nil {
 		return nil, c.server.queryErr
 	}
-	return &squashFakeRows{rows: c.server.rowsFor(query), nextErr: c.server.nextErr}, nil
+	width := 1
+	if c.server.width > 0 && strings.Contains(query, "dolt_branches") {
+		width = c.server.width
+	}
+	return &squashFakeRows{rows: c.server.rowsFor(query), width: width, nextErr: c.server.nextErr}, nil
 }
 
 type squashFakeRows struct {
 	rows    [][]driver.Value
+	width   int
 	n       int
 	nextErr error
 }
 
-// Columns is as wide as the rows: a branch catalog's record holds a name and a
-// tip, and a single column would drop the tip before the reader sees it.
+// Columns is width wide, as the server set it for this statement.
 func (r *squashFakeRows) Columns() []string {
-	width := 1
-	if len(r.rows) > 0 {
-		width = len(r.rows[0])
-	}
-	return make([]string, width)
+	return make([]string, r.width)
 }
 
 func (r *squashFakeRows) Close() error { return nil }
