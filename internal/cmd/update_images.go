@@ -90,6 +90,9 @@ type updateImagesSeams struct {
 	PruneGreen func(ctx context.Context, townRoot string) (map[string]bool, error)
 	// PlanPrune decides the retention plan; production is update.PlanPrune.
 	PlanPrune func(in update.PruneInput) (update.PrunePlan, error)
+	// PruneLive reads the digests the gt namespace's live workloads run, keyed
+	// by digest to the <Kind>/<name> that runs it; production is pruneLiveReader.
+	PruneLive func(ctx context.Context) (map[string]string, error)
 	// PruneCredentials is the registry bot's login and token, which the prune's
 	// delete requests carry; production reads the registry role's token file.
 	PruneCredentials func() (user, token string, err error)
@@ -128,6 +131,9 @@ func updateImagesSeamsWithTokenPath(tokenPath func(role string) (string, error))
 		},
 		PruneGreen: productionPruneGreen,
 		PlanPrune:  update.PlanPrune,
+		// The prune keeps the digest each live workload of the gt namespace
+		// runs, so deleting a tag never stops a running workload.
+		PruneLive: pruneLiveReader(maintExecRun),
 		// The delete requests need the bot that may write packages, not the
 		// read-only viewer the plan's reads use.
 		PruneCredentials: pruneCredentialReader(tokenPath),
@@ -305,8 +311,9 @@ func newUpdateImagesPruneCmd(seams updateImagesSeams) *cobra.Command {
 		Long: fmt.Sprintf(`Print the registry retention plan for the gastown images; --apply deletes a capped number of its tags.
 
 The plan reads the digest install's record for the installed and previous
-pairs, the registry's tags of the daemon, polecat and bd images, and the green
-refs of the image rig. For each image it prints every tag the plan keeps and
+pairs, the registry's tags of the daemon, polecat and bd images, the live
+workloads of the gt namespace, and the green refs of the image rig. For each
+image it prints every tag the plan keeps and
 every tag it would delete, one line each with its reason, then the counts.
 
 A tag is kept by the retention planner's rules, documented on PlanPrune in
@@ -613,6 +620,12 @@ func planUpdateImagesPruneAt(ctx context.Context, seams updateImagesSeams, townR
 	if err != nil {
 		return update.PrunePlan{}, update.PruneRegistryReader{}, err
 	}
+	// The live workloads are read before the plan: a reader that fails ends the
+	// run with no plan, so no tag is judged without knowing what is running.
+	live, err := seams.PruneLive(ctx)
+	if err != nil {
+		return update.PrunePlan{}, update.PruneRegistryReader{}, err
+	}
 	keep := map[string]bool{}
 	for _, d := range keepDigests {
 		keep[d] = true
@@ -621,6 +634,7 @@ func planUpdateImagesPruneAt(ctx context.Context, seams updateImagesSeams, townR
 		Images:      tags,
 		Installed:   installed,
 		Previous:    previous,
+		Live:        live,
 		Green:       green,
 		KeepNewest:  updateImagesPruneKeepNewest,
 		KeepDigests: keep,
@@ -650,6 +664,8 @@ func validateUpdateImagesPruneSeams(s updateImagesSeams) error {
 		return errors.New("no green refs reader is wired")
 	case s.PlanPrune == nil:
 		return errors.New("no retention planner is wired")
+	case s.PruneLive == nil:
+		return errors.New("no live workload reader is wired")
 	case s.PruneCredentials == nil:
 		return errors.New("no registry bot credential reader is wired")
 	case s.PruneJobLedger == nil:
