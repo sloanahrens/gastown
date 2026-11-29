@@ -217,9 +217,10 @@ func TestDoltPageDrawsCellsAsTextAndAnEmptySectionAsALine(t *testing.T) {
 
 // The Dolt panel says which of its states it is in, and none of them is a blank:
 // a hub with no reader and no read leaves the section out, a read that failed
-// with no panel says so in red, and a panel the hub kept says above its sections
+// with no panel says so in red, a read that went stale or has not happened says
+// which of the two it is, and a panel the hub kept says above its sections
 // whether the read behind it failed or went stale rather than passing for
-// current (gt-055sfu).
+// current (gt-055sfu, gt-pqck0c).
 func TestDoltPageSaysWhenTheReadFailed(t *testing.T) {
 	t.Parallel()
 
@@ -254,6 +255,18 @@ func TestDoltPageSaysWhenTheReadFailed(t *testing.T) {
 			state:     map[string]any{"reads": map[string]any{"dolt": map[string]any{"at": "2026-11-20T14:00:00Z", "every_sec": 300, "error": true, "stale": true}}},
 			noteText:  "unavailable — the read failed",
 			noteClass: "r badc",
+		},
+		{
+			name:      "a read that has not happened and no panel",
+			state:     map[string]any{"reads": map[string]any{"dolt": map[string]any{"at": "", "every_sec": 300}}},
+			noteText:  "unavailable — the read has not happened yet",
+			noteClass: "r warnc",
+		},
+		{
+			name:      "a read that went stale and no panel",
+			state:     map[string]any{"reads": map[string]any{"dolt": map[string]any{"at": "2026-11-20T14:00:00Z", "every_sec": 300}}},
+			noteText:  "unavailable — the read went stale",
+			noteClass: "r warnc",
 		},
 		{
 			name:      "a failed read that kept the last panel",
