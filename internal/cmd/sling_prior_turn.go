@@ -18,11 +18,11 @@ func ingestPriorTurn(townRoot string, seat intent.Seat, show func(id string) (*b
 	}
 }
 
-// markSlungKeepingPriorTurn starts a session on the seat the way MarkSlung
+// markSlungKeepingPriorTurn records the sling on the seat the way MarkSlung
 // does, but not before the prior turn end is ingested: MarkSlung clears the
-// slung bead and the turn facts, and the prior turn's note can only be found
-// through the slung bead it names. A failed ingest only warns, and so does a
-// failed MarkSlung.
+// slung bead and the turn facts, and the prior turn's note is found through
+// the slung bead it names. A failed ingest only warns, and so does a failed
+// MarkSlung.
 func markSlungKeepingPriorTurn(townRoot string, seat intent.Seat, agent string, show func(id string) (*beads.Issue, error), now time.Time, warn func(format string, args ...any)) {
 	ingestPriorTurn(townRoot, seat, show, now, warn)
 	if err := intent.MarkSlung(townRoot, seat, agent, "gt sling", now); err != nil {

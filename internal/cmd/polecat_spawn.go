@@ -1388,7 +1388,7 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 	// supervised restart — is still counted per agent by the dispatcher's
 	// roster (gt-2q283). An empty agent is the role default and is recorded as
 	// no agent at all, which that reader falls back to anyway. The seat's prior
-	// turn end is ingested first: it is found through the slung bead this call
+	// turn end is ingested first: it is found through the slung bead MarkSlung
 	// clears, and it is what keeps LastWorkBead naming the bead the seat last
 	// finished (gt-5rqwba).
 	markSlungKeepingPriorTurn(townRoot, seat, s.agent, beads.New(r.Path).Show, time.Now(), style.PrintWarning)
