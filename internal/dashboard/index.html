@@ -5113,14 +5113,15 @@ function mangoTrend(m, stale) {
 }
 
 // omWeeklyTrend draws the rejected-share trend the om review panel is to show
-// under its figures: the same chart mangoTrend draws without the regime
-// markers. A line carries a dot and the week's share above it, the week and its
-// landings sit under the dot, and the 10% and 20% marks are labelled dotted
-// gridlines. A week the writer flagged partial has not had its seven days, so
-// its dot is left hollow and its label says partial rather than reading as a
-// settled share. A missing or errored panel has no series to draw and draws
-// nothing; fewer than two weeks is not a trend, and the heading says so rather
-// than leaving a blank chart.
+// under its figures: the same chart mangoTrend draws. A line carries a dot and
+// the week's share above it, the week and its landings sit under the dot, and
+// the 10% and 20% marks are labeled dotted gridlines. A week the writer
+// flagged partial has not had its seven days, so its dot is left hollow and
+// its label says partial rather than reading as a settled share. Each entry of
+// the panel's era_marks is a dashed marker labeled with what changed; the
+// panel's install events are not drawn. A missing or errored panel has no
+// series to draw and draws nothing; fewer than two weeks is not a trend, and
+// the heading says so rather than leaving a blank chart.
 function omWeeklyTrend(m) {
   if (!m || m.state === "missing" || m.state === "error") return null;
   const block = el("div", "mgt");
@@ -5138,13 +5139,47 @@ function omWeeklyTrend(m) {
   head.textContent = "Rejected before landing, by week";
 
   // The size and the plot's edges are mangoTrend's, so the two drawings read as
-  // one chart; with no markers there are no label rows above the plot.
-  const W = 700, left = 44, right = W - 44, top = 52, bottom = 132, H = 170;
+  // one chart. The era marks' labels take the rows above the plot, and each row
+  // past the first three lengthens the chart so the plot keeps its own size.
+  const W = 700, left = 44, right = W - 44, baseTop = 52, baseBottom = 132, rowPx = 14;
   // The x span runs to a week past the last week, so the newest dot is not
   // drawn against the right edge.
   const first = day(weeks[0].week), last = day(weeks[weeks.length - 1].week) + 7 * DAYMS;
   const span = Math.max(DAYMS, last - first);
   const xAt = d => left + (d - first) / span * (right - left);
+
+  // Each era cut is a marker on its day, labeled with what changed. The
+  // placement is mangoTrend's: a label is measured at 6.6 units a character,
+  // takes the first row whose extent it does not touch, flips left at the
+  // plot's right edge, and is cut to 60 characters at a word boundary, so two
+  // labels never overprint.
+  const charPx = 6.6, labelGap = 8, chartPad = 2, labelChars = 60;
+  const labelText = what => {
+    if (what.length <= labelChars) return what;
+    const cut = what.slice(0, labelChars - 1);
+    const space = cut.lastIndexOf(" ");
+    return (space > labelChars / 2 ? cut.slice(0, space) : cut).trimEnd() + "…";
+  };
+  const marks = (Array.isArray(m.era_marks) ? m.era_marks : [])
+    .filter(e => e && typeof e.date === "string" && Number.isFinite(day(e.date)))
+    .filter(e => { const d = day(e.date); return d >= first && d <= last; })
+    .sort((a, b) => day(a.date) - day(b.date));
+  const rows = [];
+  const touches = (used, iv) => used.some(u => u[0] < iv[1] && iv[0] < u[1]);
+  const placed = marks.map(e => {
+    const x = xAt(day(e.date));
+    const shown = labelText(String(e.what || ""));
+    const width = shown.length * charPx + labelGap;
+    const flip = x + 4 + width > right && x - 4 - width >= chartPad;
+    const at = flip ? x - 4 : Math.min(x + 4, W - chartPad - width);
+    const ext = flip ? [at - width, at] : [at, at + width];
+    let row = 0;
+    while (row < rows.length && touches(rows[row], ext)) row++;
+    (rows[row] = rows[row] || []).push(ext);
+    return {x, shown, anchor: flip ? "end" : "start", at, row};
+  });
+  const extra = Math.max(0, rows.length - 3) * rowPx;
+  const H = 170 + extra, top = baseTop + extra, bottom = baseBottom + extra;
 
   let peak = 0;
   for (const w of weeks) peak = Math.max(peak, w.rejected_share);
@@ -5182,6 +5217,16 @@ function omWeeklyTrend(m) {
     const wk = svgEl("text", {x: p.x.toFixed(1), y: String(H - 14), "text-anchor": "middle", class: "mgtwk", fill: "currentColor", "font-size": "11", "fill-opacity": "0.7"});
     wk.textContent = "wk of " + p.w.week.slice(5) + " (" + p.w.landings + ")" + (hollow ? " · partial" : "");
     svg.append(wk);
+  }
+
+  // Each marker runs from the plot's top to its bottom on its era cut's day,
+  // and its label is haloed in the panel's color, so the marker under the text
+  // is cut under the word rather than running through it.
+  for (const {x, shown, anchor, at, row} of placed) {
+    svg.append(svgEl("line", {x1: x.toFixed(1), x2: x.toFixed(1), y1: top, y2: bottom, class: "mgtmark", stroke: "currentColor", "stroke-dasharray": "3 3", "stroke-opacity": "0.55"}));
+    const label = svgEl("text", {x: at.toFixed(1), y: String(11 + row * rowPx), "text-anchor": anchor, class: "mgtwhat", fill: "currentColor", "font-size": "11", "fill-opacity": "0.8", stroke: "var(--panel)", "stroke-width": "3", "paint-order": "stroke", "stroke-linejoin": "round"});
+    label.textContent = shown;
+    svg.append(label);
   }
   block.append(svg);
   return block;
