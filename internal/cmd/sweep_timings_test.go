@@ -43,7 +43,7 @@ func TestSweepTimingsWrite(t *testing.T) {
 	}{
 		{"no runner", run, "sweep output root", &config.DaemonPatrolConfig{Patrols: &config.PatrolsConfig{TierSweep: &config.TierSweepConfig{}}}},
 		{"missing run", "gastown-missing", "read run timings", cfg},
-		{"empty run", "", "not one path segment", cfg},
+		{"run with a separator", "gastown/../x", "not one path segment", cfg},
 	}
 	for _, tt := range refusals {
 		t.Run(tt.name, func(t *testing.T) {
