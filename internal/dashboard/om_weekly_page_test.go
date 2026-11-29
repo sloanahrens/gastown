@@ -267,3 +267,121 @@ func TestOMWeeklyMarkers(t *testing.T) {
 		}
 	})
 }
+
+// omLastChild reads the om body's last child, the block the render closed with.
+func omLastChild(t *testing.T, dom *pageDOM) drawn {
+	t.Helper()
+
+	box := dom.element(t, "om")
+	if box.Kids == 0 {
+		t.Fatal("the om body holds no element")
+	}
+	return dom.descend(t, "om", box.Kids-1)
+}
+
+// omMangoWeeks is the Mango panel the om body draws its weekly trend from: one
+// fresh panel carrying the given weeks.
+func omMangoWeeks(weeks ...map[string]any) map[string]any {
+	m := mangoPageState(MangoFresh, "fresh")
+	m["weekly"] = weeks
+	return m
+}
+
+// The om review body ends with the weekly rejected-share trend, and it draws
+// that trend even when the om records could not be read, because the trend
+// reads the Mango panel rather than the om records. A push that moves only
+// s.mango must redraw the pane: leaving s.mango out of the pane's read list
+// makes the second push skip the pane and leaves the first reading on screen.
+func TestOMWeeklyInPanel(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the body ends with the weekly block", func(t *testing.T) {
+		t.Parallel()
+
+		s := omPanelState(nil, nil, "")
+		s["mango"] = omMangoWeeks(
+			mangoPageWeek("2026-10-05", 27, 0.25),
+			mangoPageWeek("2026-10-12", 34, 0.125),
+		)
+		dom := newPageDOM(t)
+		dom.call(t, "renderOM", s)
+
+		last := omLastChild(t, dom)
+		if !hasClass(last, "mgt") {
+			t.Fatalf("the om body ends with %q wearing %q, want the weekly block last", last.Text, last.Class)
+		}
+		if !strings.Contains(last.Text, "Rejected before landing, by week") {
+			t.Errorf("the body's last block reads %q, want the weekly trend's heading", last.Text)
+		}
+		if !strings.Contains(last.Text, "wk of 10-12 (34)") {
+			t.Errorf("the body's last block reads %q, want the weeks the Mango panel carries", last.Text)
+		}
+	})
+
+	t.Run("the block still draws when the om read failed", func(t *testing.T) {
+		t.Parallel()
+
+		s := map[string]any{
+			"reads": map[string]any{"om": map[string]any{
+				"at": "2026-11-29T16:00:00Z", "every_sec": 60, "error": true, "stale": true,
+			}},
+			"mango": omMangoWeeks(
+				mangoPageWeek("2026-10-05", 27, 0.25),
+				mangoPageWeek("2026-10-12", 34, 0.125),
+			),
+		}
+		dom := newPageDOM(t)
+		dom.call(t, "renderOM", s)
+
+		if got := dom.descend(t, "om", 0).Text; got != "unavailable — the om records could not be read" {
+			t.Fatalf("the body opens with %q, want the failed read's line", got)
+		}
+		last := omLastChild(t, dom)
+		if !hasClass(last, "mgt") {
+			t.Fatalf("the om body ends with %q wearing %q after a failed read, want the weekly block last", last.Text, last.Class)
+		}
+		if !strings.Contains(last.Text, "Rejected before landing, by week") {
+			t.Errorf("the body's last block reads %q after a failed read, want the weekly trend's heading", last.Text)
+		}
+	})
+
+	t.Run("a push that changes only s.mango redraws the pane", func(t *testing.T) {
+		t.Parallel()
+
+		first := omPanelState(nil, nil, "")
+		first["mango"] = omMangoWeeks(
+			mangoPageWeek("2026-09-07", 10, 0.10),
+			mangoPageWeek("2026-09-14", 12, 0.20),
+		)
+		second := omPanelState(nil, nil, "")
+		second["mango"] = omMangoWeeks(
+			mangoPageWeek("2026-10-05", 27, 0.25),
+			mangoPageWeek("2026-10-12", 34, 0.125),
+		)
+
+		dom := newPageDOM(t)
+		// The om section starts closed, and a push leaves a closed section's
+		// body alone; open it so both pushes draw into #om itself.
+		dom.press(t, "om", "click")
+		push := func(s map[string]any) {
+			t.Helper()
+
+			expr := "(function () { var s = " + mustJSONString(t, s) +
+				"; pushBegin(s, false); try { renderOM(s); pushCommit(); } finally { pushEnd(); } return true; })()"
+			if _, err := dom.vm.RunString(expr); err != nil {
+				t.Fatalf("pushing a reading: %v", err)
+			}
+		}
+
+		push(first)
+		if got := omLastChild(t, dom).Text; !strings.Contains(got, "wk of 09-07 (10)") {
+			t.Fatalf("the first push draws %q, want the first reading's weeks", got)
+		}
+
+		push(second)
+		got := omLastChild(t, dom).Text
+		if !strings.Contains(got, "wk of 10-12 (34)") || strings.Contains(got, "wk of 09-07 (10)") {
+			t.Errorf("after a push that changes only s.mango the body reads %q, want the second reading's weeks: the pane skipped a reading it draws from", got)
+		}
+	})
+}
