@@ -368,6 +368,10 @@ func archiveRunFailure(databases []string, err error) (map[string]bool, map[stri
 // the archive unrun for days (gt-3b4iou). A misconfigured directory, batch
 // bound or budget is a failure: it does not stop the backup, and it skips the
 // gc of every database.
+//
+// A run with no new commit dates the newest commit file as its own last good
+// result, so the duty is not due; a run that wrote one, failed or left work
+// behind dates nothing and the duty stays due (gt-h8dkz2).
 func (d *Daemon) maintenanceArchive(databases []string) (map[string]bool, map[string]archiveDatabaseOutcome) {
 	dir, err := d.maintenanceArchiveDir()
 	if err != nil {
@@ -499,6 +503,17 @@ func (d *Daemon) maintenanceArchive(databases []string) (map[string]bool, map[st
 				"Each keeps its previous watermark, so the next run exports those rows again. "+
 				"The gc of those databases is skipped until their archive completes. Archiving to %s.",
 			len(failed), strings.Join(failed, "\n"), dir))
+	}
+	// A run that wrote a commit file or left work behind dates nothing: a
+	// written file dates itself, and an unfinished run has no result to record.
+	clean := len(failed) == 0 && len(unarchived) == 0
+	for _, o := range outcomes {
+		clean = clean && o.commits.archived == 0
+	}
+	if clean {
+		if err := touchNewestCommitArchive(dir, s.now(), os.Chtimes); err != nil {
+			d.logger.Printf("scheduled_maintenance: archive: %v — archived no commits, result not dated", err)
+		}
 	}
 	return unarchived, outcomes
 }
