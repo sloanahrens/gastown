@@ -159,6 +159,7 @@ const (
 	cacheTrimStatTrimmedFiles = "trimmed_files"
 	cacheTrimStatAbsentFiles  = "absent_files"
 	cacheTrimStatKeptFiles    = "kept_files"
+	cacheTrimStatCapBytes     = "cap_bytes"
 )
 
 // errCacheTrimNoContext is the preflight's refusal for a kubeconfig that parses
@@ -722,6 +723,9 @@ type cacheTrimRun struct {
 	absent    *int64
 	kept      *int64
 	after     *int64
+	// stats are the figures a finished Job's logs report and the cap it trimmed
+	// to, merged into the entry's Stats; a figure no log reported is absent.
+	stats map[string]int64
 }
 
 // cacheTrimRecordRun appends one claim trim to the town's job ledger. The
@@ -743,6 +747,9 @@ func (d *Daemon) cacheTrimRecordRun(run cacheTrimRun) {
 	}
 	if run.after != nil {
 		stats[cacheTrimStatBytesAfter] = *run.after
+	}
+	for name, value := range run.stats {
+		stats[name] = value
 	}
 	ended := d.diskMaintenanceSeams().now()
 	entry := jobledger.Run{
@@ -1712,6 +1719,33 @@ func (d *Daemon) cacheTrimRemovedCounts(ctx context.Context, kubeconfig, namespa
 		return 0, 0, 0, fmt.Errorf("reading the removal Job's log: %w", err)
 	}
 	return cacheTrimParseRemoved(string(out))
+}
+
+// cacheTrimJobStats reads a finished claim trim Job's plan and trim container
+// logs and returns the figures cacheTrimPlanStats and cacheTrimRemovalStats read
+// and the cap the run trimmed to. A log it cannot read or a line that does not
+// parse leaves that line's stats out and logs which and why; the run is still
+// recorded with what it did read, so an image printing neither line neither fails
+// nor parks a run. The trim log is read again for its removal line.
+func (d *Daemon) cacheTrimJobStats(ctx context.Context, kubeconfig, namespace, jobName string, capBytes int64) map[string]int64 {
+	stats := map[string]int64{cacheTrimStatCapBytes: capBytes}
+	for _, step := range []struct {
+		container, which string
+		parse            func(string) (map[string]int64, error)
+	}{{"plan", "plan line", cacheTrimPlanStats}, {"trim", "removal line", cacheTrimRemovalStats}} {
+		out, err := d.cacheTrimKubectl(ctx, kubeconfig, "logs", "job/"+jobName, "-n", namespace, "-c", step.container)
+		if err != nil {
+			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: the %s log could not be read; its stats are left out of the run: %v", jobName, namespace, step.container, err)
+			continue
+		}
+		got, err := step.parse(string(out))
+		if err != nil {
+			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: the %s's stats are left out of the run: %v", jobName, namespace, step.which, err)
+			continue
+		}
+		maps.Copy(stats, got)
+	}
+	return stats
 }
 
 // cacheTrimParseRemoved reads the removal Job's result line -- "removed N

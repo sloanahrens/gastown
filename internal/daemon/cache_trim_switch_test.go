@@ -228,6 +228,86 @@ func TestCacheTrimSwitchRecordsTheRun(t *testing.T) {
 	}
 }
 
+// cacheTrimClaimPlanLogVerb is the read of the plan (init) container log cacheTrimPlanStats parses.
+const cacheTrimClaimPlanLogVerb = "logs job/" + cacheTrimJob + " -n " + cacheTrimNamespace + " -c plan"
+
+// cacheTrimStatsTrimLog is the trim container's log TestCacheTrimStatsRecorded
+// reads: the removal line, then the result line the counts are read from last.
+const cacheTrimStatsTrimLog = goodTrimRemovalLine + cacheTrimResultLine
+
+const cacheTrimResultLine = "removed 4 absent 1 kept 2\n"
+
+// TestCacheTrimStatsRecorded pins that a finished run and a late-read run each
+// record the plan line's stats, the removal line's stats and cap_bytes in the
+// ledger, and that a Job whose logs hold neither line is recorded ok with none of
+// those line stats, logging which line and why and parking nothing.
+func TestCacheTrimStatsRecorded(t *testing.T) {
+	t.Parallel()
+	wantStats := maps.Clone(goodTrimPlanStats)
+	maps.Copy(wantStats, map[string]int64{"removed_bytes": 40, "removal_ms": 25, "cap_bytes": 1 << 30})
+	for _, tc := range []struct {
+		name        string
+		mark        bool
+		success     bool
+		wantRemoval bool
+		plan        cliReply
+		trimLog     string
+		wantLog     []string
+	}{
+		{name: "a finished run records both lines", success: true, plan: cliReply{stdout: goodTrimPlanLine}, trimLog: cacheTrimStatsTrimLog},
+		{name: "a late-read run records both lines", mark: true, success: true, plan: cliReply{stdout: goodTrimPlanLine}, trimLog: cacheTrimStatsTrimLog},
+		{name: "an image printing neither line records ok without the line stats", plan: cliReply{}, trimLog: cacheTrimResultLine,
+			wantLog: []string{"the plan line's stats are left out of the run", "the removal line's stats are left out of the run"}},
+		{name: "an unreadable plan log records ok without the plan stats", wantRemoval: true, trimLog: cacheTrimStatsTrimLog,
+			plan:    cliReply{stderr: "error: container plan is not valid", code: 1},
+			wantLog: []string{"the plan log could not be read; its stats are left out of the run"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", map[string]cliReply{
+				cacheTrimExistingVerb:     {stdout: cacheTrimCompletedJSON},
+				cacheTrimClaimJobLogVerb:  {stdout: tc.trimLog},
+				cacheTrimClaimPlanLogVerb: tc.plan,
+			})
+			if tc.mark {
+				f.d.cacheTrimSetPending(cacheTrimNamespace, cacheTrimClaimName, true)
+			}
+			if !viaJob(t, f, true, map[string]string{}) {
+				t.Fatalf("the pass = false, want true; log: %s", f.log.String())
+			}
+			runs := f.jobRuns(t)
+			if len(runs) == 0 || runs[0].Outcome != cacheTrimRunOK {
+				t.Fatalf("the ledger holds %+v, want an ok run first; log: %s", runs, f.log.String())
+			}
+			stats := runs[0].Stats
+			if tc.success {
+				for name, value := range wantStats {
+					if got, present := stats[name]; !present || got != value {
+						t.Errorf("the run's %s = %d (present %v), want %d", name, got, present, value)
+					}
+				}
+				return
+			}
+			for name := range goodTrimPlanStats {
+				if _, present := stats[name]; present {
+					t.Errorf("the run recorded plan stat %s with no readable plan line: %v", name, stats)
+				}
+			}
+			if _, present := stats["removed_bytes"]; present != tc.wantRemoval {
+				t.Errorf("the run's removed_bytes present = %v, want %v; stats %v", present, tc.wantRemoval, stats)
+			}
+			if f.d.cacheTrimParked(cacheTrimNamespace, cacheTrimClaimName) {
+				t.Error("a Job without its line stats parked the claim")
+			}
+			for _, want := range tc.wantLog {
+				if !strings.Contains(f.log.String(), want) {
+					t.Errorf("the log lacks %q; log: %s", want, f.log.String())
+				}
+			}
+		})
+	}
+}
+
 // TestCacheTrimSwitchRecordsNoRunOnADryRunAndAFailedRunOnAnUnreadableResult pins that a dry run records no
 // run, and that a Job whose result cannot be read records a failed run and never
 // an ok run with zero counts.

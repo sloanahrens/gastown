@@ -77,7 +77,7 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 	// Job is deleted and the new one applied, so its result is not lost.
 	if apply {
 		// A skipped late read applies no Job; a failed one ends the pass.
-		if ok, skip := d.cacheTrimLateResult(ctx, kubeconfig, claim, namespace, started); skip || !ok {
+		if ok, skip := d.cacheTrimLateResult(ctx, kubeconfig, claim, namespace, capBytes, started); skip || !ok {
 			return skip
 		}
 	}
@@ -135,7 +135,8 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 		return true
 	}
 	run := cacheTrimRun{claim: claim.ClaimName, namespace: namespace, started: started, outcome: cacheTrimRunOK,
-		trimmed: &removed, absent: &absent, kept: &kept}
+		trimmed: &removed, absent: &absent, kept: &kept,
+		stats: d.cacheTrimJobStats(ctx, kubeconfig, namespace, cacheTrimJobName(claim.ClaimName), capBytes)}
 	d.cacheTrimRecordRun(run)
 	d.cacheTrimSetPending(namespace, claim.ClaimName, false)
 	// A success is logged every time: the once-an-hour hold of cacheTrimLogf is for
@@ -164,7 +165,7 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 // result whose Job completed after its wait and then outlives a daemon restart is
 // not read late; that loss is the accepted cost of recording each Job once, and
 // persisting the mark is gt-d4cxyx.
-func (d *Daemon) cacheTrimLateResult(ctx context.Context, kubeconfig string, claim cacheTrimClaim, namespace string, started time.Time) (ok, skip bool) {
+func (d *Daemon) cacheTrimLateResult(ctx context.Context, kubeconfig string, claim cacheTrimClaim, namespace string, capBytes int64, started time.Time) (ok, skip bool) {
 	// Only a claim a pass left pending has a result to read late: a Job that
 	// finished inside its own pass was recorded then, and is not recorded again.
 	if !d.cacheTrimIsPending(namespace, claim.ClaimName) {
@@ -208,7 +209,8 @@ func (d *Daemon) cacheTrimLateResult(ctx context.Context, kubeconfig string, cla
 		return fail(err)
 	}
 	d.cacheTrimRecordRun(cacheTrimRun{claim: claim.ClaimName, namespace: namespace, started: started, outcome: cacheTrimRunOK,
-		trimmed: &removed, absent: &absent, kept: &kept})
+		trimmed: &removed, absent: &absent, kept: &kept,
+		stats: d.cacheTrimJobStats(ctx, kubeconfig, namespace, jobName, capBytes)})
 	d.logger.Printf("disk_maintenance: cache trim %s in %s: the earlier trim Job %s completed after its wait; recorded: removed %d absent %d kept %d", claim.ClaimName, namespace, jobName, removed, absent, kept)
 	// The late trim finished too, so it makes the same decision as a finished
 	// apply: a stale item goes when the disk it left reads under the percent.
