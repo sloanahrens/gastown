@@ -315,6 +315,179 @@ func TestJevDatasetHourWindow(t *testing.T) {
 	}
 }
 
+// hourMarkerLines and hourMarkerLabels are the fixture log for the marker tests:
+// one answer 28 days and 12 hours back, which every window the tests read keeps,
+// and one 29 days and 12 hours back, which a window starting 29 days back leaves out.
+func hourMarkerLines(now time.Time) []string {
+	return []string{
+		`{"ts":"` + now.Add(-(28*24+12)*time.Hour).Format(time.RFC3339) + `","id":"recent","answers":{"needs":{"noul":0.9}}}`,
+		`{"ts":"` + now.Add(-(29*24+12)*time.Hour).Format(time.RFC3339) + `","id":"old","answers":{"needs":{"noul":0.2}}}`,
+	}
+}
+
+func hourMarkerLabels() map[string]map[scorecard.QuestionID]bool {
+	return map[string]map[scorecard.QuestionID]bool{
+		"recent": {"needs": true},
+		"old":    {"needs": false},
+	}
+}
+
+// anyErrContains reports whether one of errs has sub in its message.
+func anyErrContains(errs []error, sub string) bool {
+	for _, err := range errs {
+		if strings.Contains(err.Error(), sub) {
+			return true
+		}
+	}
+	return false
+}
+
+// The hour records its time as the all-time marker only when the export read
+// all time and returned no failures. A clean all-time hour writes now; a hour
+// that reads a window, or had a failed battery, leaves the marker as it was; a
+// marker that cannot be written is named in the failures. A corrupt marker that
+// a clean all-time hour rewrites is still named, since it was read as corrupt.
+func TestJevDatasetHourMarker(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	stale := now.Add(-8 * 24 * time.Hour)
+	tests := []struct {
+		name         string
+		marker       string // the marker's line before the hour; "" writes none
+		markerIsDir  bool   // the marker path is a directory, so it cannot be read or written
+		batteries    []string
+		wantMarker   time.Time // the marker's time after the hour, unless markerIsDir
+		wantFailures []string  // a substring each failure must name, one failure each
+	}{
+		{
+			name:       "a clean all-time export writes the marker at now",
+			wantMarker: now,
+		},
+		{
+			name:       "a clean all-time export over a week-old marker writes now",
+			marker:     stale.Format(time.RFC3339),
+			wantMarker: now,
+		},
+		{
+			name:       "a windowed hour leaves a two-day-old marker as it was",
+			marker:     now.Add(-2 * 24 * time.Hour).Format(time.RFC3339),
+			wantMarker: now.Add(-2 * 24 * time.Hour),
+		},
+		{
+			name:         "an all-time hour with a failed battery leaves a week-old marker as it was",
+			marker:       stale.Format(time.RFC3339),
+			batteries:    []string{scorecard.FixtureBattery, "nosuch"},
+			wantMarker:   stale,
+			wantFailures: []string{"unknown battery"},
+		},
+		{
+			name:         "a corrupt marker is repaired by a clean all-time export and still named",
+			marker:       "not a time",
+			wantMarker:   now,
+			wantFailures: []string{"parsing the all-time marker"},
+		},
+		{
+			name:         "a marker that cannot be written names the write as a failure",
+			markerIsDir:  true,
+			wantFailures: []string{"reading the all-time marker", "writing the all-time marker"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if err := scorecard.WriteFixture(town, hourMarkerLines(now), hourMarkerLabels()); err != nil {
+				t.Fatal(err)
+			}
+			dir := dataset.Dir(town)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatalf("make the dataset directory: %v", err)
+			}
+			switch {
+			case tt.markerIsDir:
+				if err := os.Mkdir(filepath.Join(dir, jevAllTimeMarkerName), 0o700); err != nil {
+					t.Fatalf("make the marker a directory: %v", err)
+				}
+			case tt.marker != "":
+				writeJevAllTimeMarkerFile(t, dir, tt.marker+"\n")
+			}
+			batteries := tt.batteries
+			if batteries == nil {
+				batteries = []string{scorecard.FixtureBattery}
+			}
+
+			_, failures := jevDatasetHourFor(context.Background(), town, batteries, func() time.Time { return now })
+
+			if len(failures) != len(tt.wantFailures) {
+				t.Errorf("failures = %v, want %d naming %q", failures, len(tt.wantFailures), tt.wantFailures)
+			}
+			for _, sub := range tt.wantFailures {
+				if !anyErrContains(failures, sub) {
+					t.Errorf("failures = %v, want one naming %q", failures, sub)
+				}
+			}
+			if tt.markerIsDir {
+				return
+			}
+			got, err := readJevAllTimeMarker(dir)
+			if err != nil {
+				t.Fatalf("readJevAllTimeMarker(%s): %v", dir, err)
+			}
+			if !got.Equal(tt.wantMarker) {
+				t.Errorf("marker after the hour = %v, want %v", got, tt.wantMarker)
+			}
+		})
+	}
+}
+
+// The hour after a clean all-time export, one day on, reads the 30-day window
+// from the marker that export wrote: the answer 29 days and 12 hours back, which
+// the all-time hour kept, is left out, and the windowed hour leaves the marker at
+// the export's time. Without the marker write the second hour would read all time
+// and keep both answers.
+func TestJevDatasetHourMarkerNextHourWindow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	town := t.TempDir()
+	if err := scorecard.WriteFixture(town, hourMarkerLines(now), hourMarkerLabels()); err != nil {
+		t.Fatal(err)
+	}
+	batteries := []string{scorecard.FixtureBattery}
+	dir := dataset.Dir(town)
+	csvPath := filepath.Join(dir, "fixture.needs.csv")
+
+	_, failures := jevDatasetHourFor(context.Background(), town, batteries, func() time.Time { return now })
+	if len(failures) != 0 {
+		t.Fatalf("first hour failures = %v, want none", failures)
+	}
+	if got, err := readJevAllTimeMarker(dir); err != nil || !got.Equal(now) {
+		t.Fatalf("marker after the all-time hour = %v, %v, want %v", got, err, now)
+	}
+	data, err := os.ReadFile(csvPath)
+	if err != nil {
+		t.Fatalf("read the first hour's CSV: %v", err)
+	}
+	if rows := strings.Split(strings.TrimSpace(string(data)), "\n")[1:]; len(rows) != 2 {
+		t.Fatalf("all-time hour CSV has %d rows, want 2 (both answers):\n%s", len(rows), data)
+	}
+
+	next := now.Add(24 * time.Hour)
+	_, failures = jevDatasetHourFor(context.Background(), town, batteries, func() time.Time { return next })
+	if len(failures) != 0 {
+		t.Fatalf("next hour failures = %v, want none", failures)
+	}
+	data, err = os.ReadFile(csvPath)
+	if err != nil {
+		t.Fatalf("read the next hour's CSV: %v", err)
+	}
+	if rows := strings.Split(strings.TrimSpace(string(data)), "\n")[1:]; len(rows) != 1 {
+		t.Errorf("next hour CSV has %d rows, want 1 (the 30-day window keeps only the recent answer):\n%s", len(rows), data)
+	}
+	if got, err := readJevAllTimeMarker(dir); err != nil || !got.Equal(now) {
+		t.Errorf("marker after the windowed hour = %v, %v, want it unchanged at %v", got, err, now)
+	}
+}
+
 // The enabled batteries are the ones whose patrol the town turned on, in
 // health's table order, so the refresh covers what health reports as running.
 func TestEnabledJevBatteriesFollowsThePatrolConfig(t *testing.T) {
