@@ -965,3 +965,68 @@ func TestSquashRunClearsTheDeferral(t *testing.T) {
 		})
 	}
 }
+
+// TestSquashDeferAlertClearsAtTheRunsEnd pins what ends a deferral: a marked
+// database sends one clear and loses its stamp and mark, an unmarked one sends
+// none, and a refused clear keeps both and is sent again (gt-4ji3nf).
+func TestSquashDeferAlertClearsAtTheRunsEnd(t *testing.T) {
+	t.Parallel()
+	refused := errors.New("gt escalate clear: exit status 1")
+	tests := []struct {
+		name        string
+		marked      bool // stamps the alerted mark, as a raised alert does
+		refuseClear bool // the notifier refuses the first clear
+		wantClears  int  // clear attempts across both calls
+	}{
+		{name: "a marked database sends one clear", marked: true, wantClears: 1},
+		{name: "an unmarked database sends no clear", wantClears: 0},
+		{name: "a refused clear is owed and sent again", marked: true, refuseClear: true, wantClears: 2},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, _ := squashDueDaemon(t)
+			dir := alertClockPath(d.config.TownRoot)
+			stampSquashDefer(t, dir, squashDeferClockKey("gt"), squashTestNow)
+			if tc.marked {
+				stampSquashDefer(t, dir, squashAlertedClockKey("gt"), squashTestNow.Add(24*time.Hour))
+			}
+			recorder := d.notifier.(*notifyfake.Recorder)
+			if tc.refuseClear {
+				recorder.Fail(notifyfake.KindClear, refused)
+			}
+			err := d.endSquashDeferral("gt")
+			if tc.refuseClear {
+				if !errors.Is(err, refused) || !strings.Contains(err.Error(), `"gt"`) {
+					t.Fatalf("endSquashDeferral(\"gt\") err = %v, want the refused error naming the database", err)
+				}
+				if got := d.squashDeferredSince("gt"); !got.Equal(squashTestNow) {
+					t.Fatalf("squashDeferredSince(\"gt\") after the refused clear = %v, want %v kept", got, squashTestNow)
+				}
+				if _, mark := (alertClock{dir: dir}).last(squashAlertedClockKey("gt")); !mark {
+					t.Fatalf("the refused clear removed the alerted mark")
+				}
+				recorder.Fail(notifyfake.KindClear, nil)
+				err = d.endSquashDeferral("gt")
+			}
+			if err != nil {
+				t.Fatalf("endSquashDeferral(\"gt\"): %v", err)
+			}
+			clears := recorder.Clears()
+			if len(clears) != tc.wantClears {
+				t.Fatalf("clear attempts = %d, want %d: %+v", len(clears), tc.wantClears, clears)
+			}
+			for _, clear := range clears {
+				if len(clear.Fingerprints) != 1 || clear.Fingerprints[0] != "squash:gc-flag-held:gt" {
+					t.Fatalf("clear = %+v, want the single key squash:gc-flag-held:gt", clear)
+				}
+			}
+			if got := d.squashDeferredSince("gt"); !got.IsZero() {
+				t.Errorf("squashDeferredSince(\"gt\") after the calls = %v, want the stamp removed", got)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, squashAlertedClockKey("gt"))); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("squash-alerted:gt after the calls: err = %v, want the mark removed", err)
+			}
+		})
+	}
+}

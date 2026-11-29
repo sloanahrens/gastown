@@ -1385,6 +1385,21 @@ func (d *Daemon) clearSquashDeferred(db string) error {
 	return nil
 }
 
+// endSquashDeferral ends db's squash deferral: a database whose alerted mark
+// reads as set sends one clear of its alert, so a run that ends closes it before
+// its next deferral starts. clearSquashDeferred then removes the deferral stamp
+// and the mark. A refused clear names db, leaves both standing and is tried
+// again by the next end (gt-4ji3nf).
+func (d *Daemon) endSquashDeferral(db string) error {
+	clock := alertClock{dir: alertClockPath(d.config.TownRoot)}
+	if _, alerted := clock.last(squashAlertedClockKey(db)); alerted {
+		if err := d.clearAlertsErr("the squash deferral ended", "squash:gc-flag-held:"+db); err != nil {
+			return fmt.Errorf("ending the squash deferral of %q: %w", db, err)
+		}
+	}
+	return d.clearSquashDeferred(db)
+}
+
 // squashDeferAlertAfter is how long the gc flag may defer a database's squash
 // checks before the alert is raised: a day. The two holders of the flag release
 // it by deferring and run far shorter than a day, so a day of deferrals means
