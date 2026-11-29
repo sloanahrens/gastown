@@ -1049,6 +1049,46 @@ func syncPodFromPlan(t *testing.T, plan Plan, spec Spec) Pod {
 	return Pod{}
 }
 
+// TestSweepReaderRunsAsTheRunnerUser holds the reader pod to the runner's user,
+// because a unit log the runner wrote owner-only is otherwise unreadable to the
+// copy, and the sync pod to root, where it chowns the tree the host copy leaves
+// (gt-axm4r7).
+func TestSweepReaderRunsAsTheRunnerUser(t *testing.T) {
+	t.Parallel()
+	spec := goldenSpec()
+	plan, err := Kubernetes{}.Render(spec)
+	if err != nil {
+		t.Fatalf("rendering the golden spec: %v", err)
+	}
+	var reader Pod
+	if plan.Poll == nil || len(plan.Poll.Collect) == 0 || json.Unmarshal(plan.Poll.Collect[0].Stdin, &reader) != nil {
+		t.Fatal("the plan renders no reader pod, so the run's logs are never copied out")
+	}
+	for _, tc := range []struct {
+		name  string
+		pod   Pod
+		user  int64
+		mount bool
+	}{
+		{"reader", reader, runnerUser, true},
+		{"sync", syncPodFromPlan(t, plan, spec), 0, false},
+	} {
+		if len(tc.pod.Spec.Containers) != 1 {
+			t.Fatalf("the %s pod renders %d containers, want one", tc.name, len(tc.pod.Spec.Containers))
+		}
+		c := tc.pod.Spec.Containers[0]
+		if sc := c.SecurityContext; sc == nil || sc.RunAsUser == nil || *sc.RunAsUser != tc.user ||
+			sc.AllowPrivilegeEscalation == nil || *sc.AllowPrivilegeEscalation {
+			t.Errorf("the %s container's securityContext is %+v, want user %d with escalation refused", tc.name, c.SecurityContext, tc.user)
+		}
+		if tc.mount {
+			if want := (VolumeMount{Name: outVolume, MountPath: OutputDir, ReadOnly: true}); !slices.Equal(c.VolumeMounts, []VolumeMount{want}) {
+				t.Errorf("the reader's mounts = %+v, want the claim read-only at %s", c.VolumeMounts, OutputDir)
+			}
+		}
+	}
+}
+
 // TestK8sPollCopiesTheResultOutOfTheClaim holds the copy-out to its reader: the
 // reader pod mounts the output claim read-only at the runner's output directory,
 // it ends at its deadline, and the copy lands result.json in the host directory
