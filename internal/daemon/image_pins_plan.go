@@ -83,8 +83,8 @@ type ImagePinState struct {
 	// AgeErr is a read failure the pin's commit count survives: fillImagePinAges
 	// records the age's, and fillImagePinBehindSince the behind-since read's. The
 	// pin's commit count and tip were read, so the planner's commit-count rules
-	// still apply to it, and it raises an image-pins-unreadable item naming the
-	// read it could not make (gt-0hb3sx, gt-wubekc).
+	// still apply to it, and it raises an image-pins-unreadable item for the
+	// pin (gt-0hb3sx, gt-wubekc).
 	AgeErr error
 	// LacksFloor marks a bd pin whose own commit does not hold the samples
 	// build, read when that commit is not its source's tip (gt-o2hvs3). It is

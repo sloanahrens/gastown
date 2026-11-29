@@ -464,8 +464,8 @@ func fillImagePinBehindSince(states []ImagePinState, urlOf func(name string) str
 		since, err := sinceOf(urlOf(st.Name), st.Pin, st.Tip)
 		if err != nil {
 			st.AgeErr = err
-			// A BehindSince left on the state is cleared with the failure, so
-			// the planner cannot file on a time this read did not take.
+			// A BehindSince left on the state is cleared with the failure, so a
+			// time from an earlier read cannot pass as this one's.
 			st.BehindSince = time.Time{}
 			logger.Printf("image_pins: since when image pin %s has trailed its source could not be read: %v", st.Name, err)
 			continue
