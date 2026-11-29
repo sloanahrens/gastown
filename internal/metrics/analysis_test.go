@@ -518,6 +518,8 @@ func TestAnalysePublishesThePanelOverTheRunners(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
 	opts := analysisOptions(town)
+	// This test expects the mango archive and build, so it opts the box search in.
+	opts.BoxSearch = true
 	var extracts []extractCall
 	opts.Extract = analysisExtract(dayDir, &extracts)
 	env, calls := analysisEnv(t, town, dayDir, nil)
@@ -1375,12 +1377,13 @@ func TestAnalyseFailedStepKeepsTheOldPanelAndStamp(t *testing.T) {
 		name        string
 		fail        string // the argv[0] or argv[1] the fake host refuses
 		failExtract bool   // the extract seam refuses
+		boxSearch   bool   // the row expects the mango build, so the box search is on
 		detail      string
 	}{
-		{"a mango build that cannot find go", "go", false, "mango build"},
-		{"a mango build that fails", "build-fails", false, "mango build"},
-		{"an extract that fails", "", true, "extract"},
-		{"an archive that fails", "archive-fails", false, "mango archive"},
+		{"a mango build that cannot find go", "go", false, true, "mango build"},
+		{"a mango build that fails", "build-fails", false, true, "mango build"},
+		{"an extract that fails", "", true, false, "extract"},
+		{"an archive that fails", "archive-fails", false, true, "mango archive"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1404,6 +1407,7 @@ func TestAnalyseFailedStepKeepsTheOldPanelAndStamp(t *testing.T) {
 			})
 
 			opts := analysisOptions(town)
+			opts.BoxSearch = tc.boxSearch
 			if tc.failExtract {
 				opts.Extract = func(context.Context, string, string) (string, error) {
 					return "", errors.New("no such extract")
@@ -1487,6 +1491,8 @@ func TestAnalyseRebuildsMangoOnlyWhenItsHeadMoved(t *testing.T) {
 			t.Parallel()
 			town, dayDir := analysisTown(t)
 			opts := analysisOptions(town)
+			// Every row expects the rebuild decision, so the box search is on.
+			opts.BoxSearch = true
 			writeTownFile(t, filepath.Join(filepath.Dir(opts.MangoBin), mangoShaName), tc.recorded+"\n")
 			writeTownFile(t, opts.MangoBin, "binary\n")
 			if !tc.binary {
@@ -1508,6 +1514,49 @@ func TestAnalyseRebuildsMangoOnlyWhenItsHeadMoved(t *testing.T) {
 			}
 			if got := strings.TrimSpace(string(sha)); got != analysisHead {
 				t.Errorf("mango.sha = %q, want the head %s the analysis ran against", got, analysisHead)
+			}
+		})
+	}
+}
+
+// TestAnalysisBoxSearchBuild holds the box search option to the work it gates:
+// with it off the run records no git archive and no go build, and with it on it
+// records both.
+func TestAnalysisBoxSearchBuild(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		boxSearch bool
+		wantBuild bool
+	}{
+		{"the box search off: no archive and no go build", false, false},
+		{"the box search on: the archive and the go build", true, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town, dayDir := analysisTown(t)
+			opts := analysisOptions(town)
+			opts.BoxSearch = tc.boxSearch
+			env, calls := analysisEnv(t, town, dayDir, nil)
+
+			res, err := RunAnalysis(context.Background(), env, opts)
+			if err != nil {
+				t.Fatalf("RunAnalysis: %v", err)
+			}
+			if !res.Ran {
+				t.Fatal("RunAnalysis was not due on a town with no stamp")
+			}
+			archived := indexOf(*calls, "archive") >= 0
+			built := callWith(*calls, "go") != nil
+			if archived != tc.wantBuild || built != tc.wantBuild {
+				t.Fatalf("git archive ran = %v, go build ran = %v, want both %v (calls: %v)", archived, built, tc.wantBuild, *calls)
+			}
+			if !tc.wantBuild {
+				return
+			}
+			if _, err := os.Stat(filepath.Join(filepath.Dir(opts.MangoBin), mangoShaName)); err != nil {
+				t.Errorf("mango.sha after the build: %v", err)
 			}
 		})
 	}
@@ -1618,6 +1667,8 @@ func TestAnalyseBuildsMangoInItsModuleDirectory(t *testing.T) {
 			t.Parallel()
 			town, dayDir := analysisTown(t)
 			opts := analysisOptions(town)
+			// The test reads the build's argv, so the box search is on.
+			opts.BoxSearch = true
 			if tc.tweak != nil {
 				tc.tweak(&opts)
 			}

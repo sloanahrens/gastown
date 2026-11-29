@@ -121,6 +121,11 @@ type AnalysisOptions struct {
 	// BuildTarget is the package go build compiles inside BuildModuleDir; empty
 	// is mangoBuildTarget.
 	BuildTarget string
+	// BoxSearch, when set, rebuilds mango from MangoGitDir's origin/main before
+	// the mango stage (ensureMango). Zero means off: no git archive and no go
+	// build run, and the stage uses the binary already at MangoBin. The operator
+	// parked the box search as a quarterly offline re-run (gt-3w21le).
+	BoxSearch bool
 	// LookPath finds go on PATH: the build runs only when it is found, so a
 	// daemon image with no toolchain uses the binary it carries. Nil is the
 	// host's PATH.
@@ -236,8 +241,9 @@ type analysisPhases struct {
 }
 
 // newAnalysisPhases starts the first phase's clock. RunAnalysis calls it after
-// it refuses a nil Env.Now and after ensureMango and the docs directory, so a
-// first run's mango build and setup stay out of the extract's line.
+// it refuses a nil Env.Now, after the box search's ensureMango when BoxSearch is
+// set, and after the docs directory, so a first run's mango build and setup stay
+// out of the extract's line.
 func newAnalysisPhases(env Env, reportf func(format string, args ...any)) *analysisPhases {
 	return &analysisPhases{now: env.Now, reportf: reportf, start: env.Now()}
 }
@@ -252,7 +258,8 @@ func (p *analysisPhases) end(phase string) {
 // RunAnalysis runs the daily analysis when its stamp is older than DueAfter, and
 // publishes panel.json, the joined landings and the stamp into
 // <town>/.runtime/metrics/latest. A run that is not due returns Ran false and
-// no error.
+// no error. It rebuilds mango (ensureMango) only when AnalysisOptions.BoxSearch
+// is set; otherwise the mango stage uses the binary already at MangoBin.
 //
 // A failed step returns its error with the old panel.json and the old stamp
 // still in place, so the failure costs the next run's retry rather than a day
@@ -301,8 +308,10 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		o.BeforeRun(ctx, DuePeriod(stamp, now, o.Every))
 	}
 
-	if err := ensureMango(ctx, env, o); err != nil {
-		return res, err
+	if o.BoxSearch {
+		if err := ensureMango(ctx, env, o); err != nil {
+			return res, err
+		}
 	}
 	docs := filepath.Join(dir, docsName)
 	if err := os.MkdirAll(docs, 0o755); err != nil {
