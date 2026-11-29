@@ -1204,6 +1204,16 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		}
 		return time.Time{}
 	}
+	// The start time comes from the state file the running daemon writes at
+	// startup, the same source townhealth reads; a missing or unreadable state
+	// is an unknown start, which skips nothing (gt-h9gvol).
+	s.daemonStartedAt = func() time.Time {
+		st, err := LoadState(d.config.TownRoot)
+		if err != nil {
+			return time.Time{}
+		}
+		return st.StartedAt
+	}
 	// A patrol that is off raises nothing, so its items clear rather than
 	// outliving the setting that asked for them.
 	if d.isPatrolActive("bird_reports") {
