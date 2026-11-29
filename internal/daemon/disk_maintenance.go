@@ -94,14 +94,6 @@ const (
 	// (gt-gg9hv.24.6).
 	diskMaintSandboxContext = diskmaint.SandboxContext
 
-	// cacheTrimRetryInterval is when a trim that could not reach a verdict is
-	// tried again, for the schedules that keep a retry: the CI cache volume
-	// trim, the engine prune and the sweep-run prune (gt-gg9hv.24.6). The
-	// shared cache trim records a failure at the full interval like a verdict
-	// and leaves a failed claim to the park rather than to a timer (gt-o3jzx7,
-	// gt-wkjdql).
-	cacheTrimRetryInterval = 15 * time.Minute
-
 	// cacheTrimEarlyMinGap is how long after a trim began before the early check
 	// may run another. It counts from the start, so a trim that ran long does not
 	// make the next one due the moment it ends (gt-gg9hv.43).
@@ -335,15 +327,13 @@ func diskMaintenanceModeOrDefault(cfg *DaemonPatrolConfig) string {
 }
 
 // diskMaintSchedule is the patrol's state between ticks: when each target with
-// a cadence of its own last concluded a run, when a failed run asks for a
-// retry, the lines already said, and the settings the patrol has already
-// refused to schedule. All of it is in memory, as the daily pass's settle
-// marker is, so a restarted daemon runs each target once rather than
-// inheriting a deadline it never met.
+// a cadence of its own last concluded a run, the lines already said, and the
+// settings the patrol has already refused to schedule. All of it is in memory,
+// as the daily pass's settle marker is, so a restarted daemon runs each target
+// once rather than inheriting a deadline it never met.
 type diskMaintSchedule struct {
 	mu      sync.Mutex
 	lastRun map[string]time.Time
-	retryAt map[string]time.Time
 	// started is when each trim last began, which the early check's gap counts
 	// from (gt-gg9hv.43).
 	started map[string]time.Time
@@ -375,16 +365,6 @@ func (s *diskMaintSchedule) record(name string, at time.Time) {
 		s.lastRun = make(map[string]time.Time)
 	}
 	s.lastRun[name] = at.Round(0)
-	// A verdict replaces a failed run's retry: the interval runs from now.
-	delete(s.retryAt, name)
-}
-
-// retryAtOf is when a failed run asked to be tried again; the zero time when
-// it asked for none.
-func (s *diskMaintSchedule) retryAtOf(name string) time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.retryAt[name]
 }
 
 // cacheTrimDue reports whether the cache trim is due at now: the interval runs
@@ -395,17 +375,14 @@ func (s *diskMaintSchedule) cacheTrimDue(now time.Time, every time.Duration) boo
 	return s.trimDue(diskMaintCacheTrimName, now, every)
 }
 
-// trimDue reports whether the trim named name is due at now, under the rule the
-// trims with a schedule of their own use: a failed run's retry comes first, then
-// any pending claim Job's read time, and otherwise the interval runs from the
-// last verdict (gt-gg9hv.57). The read time only ever makes the trim due sooner
-// (gt-aeovm2).
+// trimDue reports whether the trim named name is due at now: a pending claim
+// Job's read time makes it due, and otherwise the interval runs from the last
+// conclusion, whether the run reached a verdict or failed, so a failure is tried
+// again on the trim's normal cadence and not before (gt-gg9hv.57, gt-euhewc).
+// The read time only ever makes the trim due sooner (gt-aeovm2).
 func (s *diskMaintSchedule) trimDue(name string, now time.Time, every time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if retry := s.retryAt[name]; !retry.IsZero() {
-		return !now.Before(retry)
-	}
 	for _, read := range s.readAt[name] {
 		if !read.IsZero() && !now.Before(read) && now.Before(read.Add(cacheTrimReadWindow)) {
 			return true
@@ -462,36 +439,20 @@ func (s *diskMaintSchedule) clearReadAt(name, claim string) {
 	}
 }
 
-// earlyTrimDue reports whether the named trim may run early at now: no failed
-// run's retry is pending, and a run began more than gap ago. A pending retry is
-// the trim's own next run, and a run that has not concluded may still have its
-// Job running, so neither is pre-empted. A trim with no recorded start has no
-// run to be early against, and its interval decides (gt-gg9hv.43).
+// earlyTrimDue reports whether the named trim may run early at now: a run began
+// more than gap ago, so two early trims are at least gap apart. A trim with no
+// recorded start has no run to be early against, and its interval decides
+// (gt-gg9hv.43).
 func (s *diskMaintSchedule) earlyTrimDue(name string, now time.Time, gap time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.retryAt[name].IsZero() {
-		return false
-	}
 	start := s.started[name]
 	return !start.IsZero() && now.Sub(start) > gap
 }
 
-// recordRetry keeps the time a failed run asks to be tried again. The last
-// verdict is left as it was: if this failure clears, the interval still counts
-// from the last run that concluded.
-func (s *diskMaintSchedule) recordRetry(name string, at time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.retryAt == nil {
-		s.retryAt = make(map[string]time.Time)
-	}
-	s.retryAt[name] = at.Round(0)
-}
-
 // allowLog reports whether the line key may be logged at now, and remembers
-// it: the same line is said once per window, so a trim that fails on every
-// retry is one line an hour rather than one every fifteen minutes. Entries
+// it: the same line is said once per window, so a trim that fails on every run
+// is one line an hour rather than one per run. Entries
 // past the window are dropped, so the set holds only the lines it still
 // suppresses.
 func (s *diskMaintSchedule) allowLog(key string, now time.Time, window time.Duration) bool {

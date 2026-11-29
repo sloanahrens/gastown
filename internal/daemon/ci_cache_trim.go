@@ -8,8 +8,8 @@ package daemon
 // The disk_maintenance patrol runs this trim on its own interval
 // (ci_cache_trim_interval), in any window and whether or not the town is busy,
 // as the shared cache trim does (gt-gg9hv.48). Each volume in ciCacheVolumes keeps
-// its own interval and retry, so a failure on one volume does not move another's
-// cadence (gt-4q3qfb). Each run lists the runner's pod once, then execs once per
+// its own interval, so a failure on one volume does not move another's cadence
+// (gt-4q3qfb). Each run lists the runner's pod once, then execs once per
 // volume that is due, in table order, into the pod's dind container. ci-gocache
 // is trimmed by the least-recently-used program: the entries older than both
 // ci_cache_max_age and the floor, then the oldest above the floor while the
@@ -230,8 +230,8 @@ func (r ciCacheRunner) trimTag() string {
 	return " (" + r.deployment + ")"
 }
 
-// volumeSchedule is the schedule key v's last verdict and retry are kept under
-// for r. Each volume has its own, so one volume's failure does not move another
+// volumeSchedule is the schedule key v's last verdict is kept under for r.
+// Each volume has its own, so one volume's failure does not move another
 // volume's cadence (gt-4q3qfb), and each runner's are its own.
 func (r ciCacheRunner) volumeSchedule(v ciCacheVolume) string {
 	return r.trimName() + "/" + v.name
