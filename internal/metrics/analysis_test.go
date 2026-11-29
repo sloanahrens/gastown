@@ -51,6 +51,35 @@ func TestDue(t *testing.T) {
 	}
 }
 
+// A zero DueAfter follows the interval the caller set: one hourly tick before
+// Every, or Every itself when it is an hour or less, so Every alone keeps the
+// tick. Both zero is the daily run's own DailyDueAfter, and an explicit
+// DueAfter is kept as set.
+func TestAnalysisOptionsDueAfterFollowsEvery(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		every    time.Duration
+		dueAfter time.Duration
+		want     time.Duration
+	}{
+		{"every two hours defaults to one hour", 2 * time.Hour, 0, time.Hour},
+		{"every thirty minutes defaults to thirty minutes", 30 * time.Minute, 0, 30 * time.Minute},
+		{"every one hour defaults to one hour", time.Hour, 0, time.Hour},
+		{"both zero is the daily run's due threshold", 0, 0, DailyDueAfter},
+		{"an explicit due-after is kept", 2 * time.Hour, 45 * time.Minute, 45 * time.Minute},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := AnalysisOptions{Every: tc.every, DueAfter: tc.dueAfter}.withDefaults().DueAfter
+			if got != tc.want {
+				t.Fatalf("withDefaults with Every %s and DueAfter %s has DueAfter %s, want %s", tc.every, tc.dueAfter, got, tc.want)
+			}
+		})
+	}
+}
+
 // DuePeriod names the interval of Every containing now: two hours in one
 // interval share a name, and the hour past its end is a new period.
 func TestDuePeriod(t *testing.T) {
