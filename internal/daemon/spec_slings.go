@@ -303,11 +303,15 @@ func (d *Daemon) specTickArgs() ([]string, error) {
 // At most specSlingInFlightCap jobs run at once (gt-16pqa). A job past the cap
 // is queued, still in the in-flight set so the next tick leaves its bead and
 // seat alone, and runs when a running sling frees its slot; nothing is dropped.
-func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) {
+//
+// It returns the beads whose refused jobs it could name, so the caller drops
+// the tick's "started in the background" line for them (gt-z0ra6l).
+func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) map[string]bool {
 	// A cap nothing can read starts nothing: the cap is the bound every sling
 	// runs under, and an unknown bound must not be guessed in its place
 	// (gt-16pqa).
 	limit, capErr := d.specSlingInFlightCap()
+	notStarted := map[string]bool{}
 	for _, raw := range jobs {
 		var f specSlingFlight
 		f.tickSeq = tickSeq
@@ -327,12 +331,14 @@ func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) {
 			reason := "the patrol config could not be read, so max_in_flight is unknown: " + capErr.Error()
 			d.logger.Printf("spec_dispatch: %s: sling not started: %s", f.Bead, reason)
 			d.feedSpecSlingOutcome(f, specSlingNotStarted, specSlingNotStartedEntry(f.Bead, reason))
+			notStarted[f.Bead] = true
 			continue
 		}
 		if d.upgradeRestartDrains() {
 			reason := "an upgrade restart is pending; the bead stays ready for the next tick after it"
 			d.logger.Printf("spec_dispatch: %s: sling not started: %s", f.Bead, reason)
 			d.feedSpecSlingOutcome(f, specSlingNotStarted, specSlingNotStartedEntry(f.Bead, reason))
+			notStarted[f.Bead] = true
 			continue
 		}
 		f.job = raw
@@ -340,6 +346,7 @@ func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) {
 			reason := err.Error()
 			d.logger.Printf("spec_dispatch: %s: sling not started: %s", f.Bead, reason)
 			d.feedSpecSlingOutcome(f, specSlingNotStarted, specSlingNotStartedEntry(f.Bead, reason))
+			notStarted[f.Bead] = true
 			continue
 		}
 		d.startQueuedSpecSlings(limit)
@@ -347,6 +354,7 @@ func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) {
 	if queued := d.specSlings.queuedBeads(); len(queued) > 0 {
 		d.logger.Printf("spec_dispatch: %d sling(s) queued behind max_in_flight %d: %s", len(queued), limit, strings.Join(queued, ", "))
 	}
+	return notStarted
 }
 
 // startQueuedSpecSlings starts a chain per free slot and returns once no slot

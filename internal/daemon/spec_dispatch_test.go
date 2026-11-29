@@ -234,6 +234,55 @@ func TestSpecDispatchTickLogsAFailedSling(t *testing.T) {
 	}
 }
 
+// A sling the daemon refuses at hand-off is not also reported as started: the
+// tick wrote its 'dispatched ... started in the background' line when it handed
+// the job over, and the daemon's refusal came after it (gt-z0ra6l).
+func TestSpecDispatchRefusedSlingIsNotLoggedDispatched(t *testing.T) {
+	t.Parallel()
+
+	// The drain has stopped the sling set, so the pending job is refused with
+	// the shutdown as its reason: only the 'sling not started' line is left.
+	t.Run("refused", func(t *testing.T) {
+		t.Parallel()
+		fake := newFakeCLI(func([]string) cliReply {
+			return cliReply{stdout: string(wireOut(plannedTick(slingJob("gt-a", "claude-sonnet"))))}
+		})
+		logger, lines := lineLogger()
+		d := specDispatchFake(t, fake, logger)
+		d.specSlings.stop()
+
+		d.runSpecDispatch()
+
+		got := lines()
+		if n := countContaining(got, "gt-a: sling not started: the daemon is shutting down"); n != 1 {
+			t.Errorf("not-started lines = %d, want one naming the shutdown: %v", n, got)
+		}
+		if n := countContaining(got, "dispatched: gt-a:", "started in the background"); n != 0 {
+			t.Errorf("dispatched lines = %d, want none for the refused sling: %v", n, got)
+		}
+	})
+
+	// A job the daemon enqueues is a sling it started, so the tick's line stands.
+	t.Run("enqueued", func(t *testing.T) {
+		t.Parallel()
+		fake := newFakeCLI(func(args []string) cliReply {
+			if len(args) > 1 && args[1] == "sling" {
+				return cliReply{stdout: string(wireOut(`{"dispatched":[{"bead":"gt-a","line":"gt-a: slung to gastown/p on claude-sonnet"}]}`))}
+			}
+			return cliReply{stdout: string(wireOut(plannedTick(slingJob("gt-a", "claude-sonnet"))))}
+		})
+		logger, lines := lineLogger()
+		d := specDispatchFake(t, fake, logger)
+
+		d.runSpecDispatch()
+		waitSlings(t, d)
+
+		if n := countContaining(lines(), "dispatched: gt-a:", "started in the background"); n != 1 {
+			t.Errorf("dispatched lines = %d, want the tick's line for the enqueued sling: %v", n, lines())
+		}
+	})
+}
+
 // A dry run decides without slinging: the daemon asks the tick for --dry-run,
 // reads the beads it would sling as next, and logs neither a 'deferred:' nor a
 // 'failed:' line, because it takes those from the report's deferred and failed
