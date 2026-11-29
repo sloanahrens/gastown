@@ -1,6 +1,6 @@
-// Command gt-hostload appends one host load line and then one CPU line to
-// per-day files, for a launchd job that runs it once a minute (gt-emjwp9,
-// gt-fjznor).
+// Command gt-hostload appends one host load line, one CPU line and one
+// half-open connections line to per-day files, for a launchd job that runs it
+// once a minute (gt-emjwp9, gt-fjznor, gt-ztq31s).
 package main
 
 import (
@@ -34,8 +34,8 @@ func sysctl(timeout time.Duration, name string, args ...string) (string, error) 
 // sysctlTimeout bounds each sysctl read; the CPU reads keep their own bounds.
 const sysctlTimeout = 5 * time.Second
 
-// run appends the load line and then the CPU line to dir's day files and
-// returns 0, or names each failing step in one stderr line and returns 1.
+// run appends the load, CPU and half-open lines to dir's day files and returns
+// 0, or names each failing step in one stderr line and returns 1.
 func run(args []string, stderr io.Writer, now func() time.Time, read func(timeout time.Duration, name string, args ...string) (string, error)) int {
 	fs := flag.NewFlagSet("gt-hostload", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -77,6 +77,9 @@ func run(args []string, stderr io.Writer, now func() time.Time, read func(timeou
 	if err := hostload.Append(filepath.Join(*dir, "cpu"), t, hostload.CPULine(t, rec)); err != nil {
 		fmt.Fprintf(stderr, "gt-hostload: cpu append: %v\n", err)
 		return 1
+	}
+	if step, err := appendHalfOpen(read, *dir, t); err != nil {
+		return fail(stderr, step, err)
 	}
 	if len(errs) > 0 {
 		return 1
