@@ -951,6 +951,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindStaleWrapper, collect: s.collectStaleWrapper},
 		// The maintenance outcome the pre-roll step last kept (gt-b3dag7).
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
+		// One item per parked reconciler duty, the alert its failed cycle
+		// raises until the overseer acknowledges it (gt-uk2n37).
+		{kind: attention.KindDutyFailed, collect: s.collectDutyFailed},
 	}, s.questionCollectors()...)
 }
 
