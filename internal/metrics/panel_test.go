@@ -56,14 +56,16 @@ func panelGoldenResults() []TargetResult {
 
 // panelGoldenMeta is the context the golden panel records: the coverage, the
 // trend, the estimate bands, the columns the table lacked and the days the
-// split covered, beside the targets.
+// split covered, beside the targets. The trend's newest week is partial, so the
+// golden carries that key present there and, by omitempty, absent on the week
+// before it.
 func panelGoldenMeta() PanelMeta {
 	return PanelMeta{
 		Items:         412,
 		SnapshotHours: 168,
 		Weekly: []PanelWeek{
 			{Week: "2026-10-05", Landings: 27, RejectedShare: 0.25},
-			{Week: "2026-10-12", Landings: 34, RejectedShare: 0.125},
+			{Week: "2026-10-12", Landings: 34, RejectedShare: 0.125, Partial: true},
 		},
 		Events: []PanelEvent{
 			{Date: "2026-10-10", What: "flash seats replaced by Sonnet seats"},
