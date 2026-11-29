@@ -34,8 +34,11 @@ const ciCacheTrimNoReason = diskMaintNoReason
 const (
 	// ciCacheTestContext is the control cluster context the fixture's runner names.
 	ciCacheTestContext = "gt-control"
-	// ciCacheTestPod is the runner pod the fixture's pod list holds.
+	// ciCacheTestPod is the gate runner pod the fixture's pod list holds.
 	ciCacheTestPod = "forgejo-runner-7d9f8c-abcde"
+	// ciCacheTestAuxPod is the aux runner pod the fixture's aux pod list holds,
+	// named apart so a test tells the two runners' execs apart.
+	ciCacheTestAuxPod = "forgejo-runner-aux-7d9f8c-abcde"
 	// ciCacheTestMinutes is the fixture's ci_cache_max_age, 12h, in minutes.
 	ciCacheTestMinutes = "720"
 	// ciCacheTestGocacheRoot is the ci-gocache volume's root, spelled out so the
@@ -57,8 +60,20 @@ var ciCacheTestStart = time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
 // next attempt, after a verdict or a failure, is this far after its conclusion.
 const ciCacheTestEvery = time.Hour
 
+// ciCacheAuxHeld is how far past the fixture's first instant the aux runner's
+// volumes are recorded: beyond every instant a test's clock reaches, so the
+// aux runner is not due unless a test records it due itself.
+const ciCacheAuxHeld = 1000 * time.Hour
+
 // ciCachePodsRunningJSON is one runner pod whose dind container is running.
 const ciCachePodsRunningJSON = `{"items":[{"metadata":{"name":"` + ciCacheTestPod + `"},` +
+	`"status":{"containerStatuses":[` +
+	`{"name":"runner","state":{"running":{"startedAt":"2026-11-06T01:00:00Z"}}},` +
+	`{"name":"dind","state":{"running":{"startedAt":"2026-11-06T01:00:00Z"}}}]}}]}`
+
+// ciCacheAuxPodsRunningJSON is the aux runner's pod list: one pod, named apart
+// from the gate runner's, whose dind container is running.
+const ciCacheAuxPodsRunningJSON = `{"items":[{"metadata":{"name":"` + ciCacheTestAuxPod + `"},` +
 	`"status":{"containerStatuses":[` +
 	`{"name":"runner","state":{"running":{"startedAt":"2026-11-06T01:00:00Z"}}},` +
 	`{"name":"dind","state":{"running":{"startedAt":"2026-11-06T01:00:00Z"}}}]}}]}`
@@ -89,14 +104,20 @@ type ciCacheFixture struct {
 	notify *notifyfake.Recorder
 	// pending holds the passes the patrol dispatched and the test has not run.
 	pending []func()
-	// pods is the reply the pod list gets. exec is the reply the exec into the
-	// ci-gocache volume gets, and npmExec and gomodExec the ones into the ci-npm
-	// and ci-gomod volumes; each exec is answered by the root it names.
-	pods      cliReply
-	exec      cliReply
-	npmExec   cliReply
-	gomodExec cliReply
-	stats     cliReply // the cache program's stats read; absent by default
+	// pods is the reply the gate runner's pod list gets, and auxPods the aux
+	// runner's. exec is the reply the exec into the ci-gocache volume gets, and
+	// npmExec and gomodExec the ones into the ci-npm and ci-gomod volumes; each
+	// exec is answered by the root it names. execPod, when it names a pod, makes
+	// that pod's execs answer with execPodReply instead, so a test fails one
+	// runner's execs while the other runner's stay well.
+	pods         cliReply
+	auxPods      cliReply
+	exec         cliReply
+	npmExec      cliReply
+	gomodExec    cliReply
+	stats        cliReply // the cache program's stats read; absent by default
+	execPod      string
+	execPodReply cliReply
 }
 
 // newCICacheFixture builds the fixture for mode: a running runner pod and a
@@ -112,6 +133,7 @@ func newCICacheFixture(t *testing.T, mode string) *ciCacheFixture {
 		now:       ciCacheTestStart,
 		notify:    notifyfake.New(),
 		pods:      cliReply{stdout: ciCachePodsRunningJSON},
+		auxPods:   cliReply{stdout: ciCacheAuxPodsRunningJSON},
 		exec:      ciCacheGocacheExecReply(mode, 40<<20, 3, 10<<20),
 		npmExec:   ciCacheReply(512<<10, 0, 512<<10),
 		gomodExec: ciCacheReply(512<<10, 0, 512<<10),
@@ -121,8 +143,14 @@ func newCICacheFixture(t *testing.T, mode string) *ciCacheFixture {
 		verb := cacheTrimVerb(c.args)
 		switch {
 		case strings.HasPrefix(verb, "get pods "):
+			if slices.Contains(c.args, ciCacheAuxRunner.podLabel()) {
+				return f.auxPods
+			}
 			return f.pods
 		case strings.HasPrefix(verb, "exec "):
+			if f.execPod != "" && slices.Contains(c.args, f.execPod) {
+				return f.execPodReply
+			}
 			switch {
 			case slices.Contains(c.args, ciCacheProgStatsPath):
 				return f.stats
@@ -179,6 +207,13 @@ func newCICacheFixture(t *testing.T, mode string) *ciCacheFixture {
 	// The sweep-runs prune is held the same way (gt-hhxczt).
 	patrol.Patrols.DiskMaintenance.SweepRunsPruneInterval = "1000h"
 	d.diskMaintSchedule.record(sweepRunsPruneName, ciCacheTestStart)
+	// The aux runner's volumes are held not due, recorded a thousand hours past
+	// the fixture's first instant, beyond any instant a test's clock reaches, so
+	// a test that drives the gate runner counts its calls and execs alone. A test
+	// of the aux runner records them due itself (dueAux).
+	for _, v := range ciCacheVolumes {
+		d.diskMaintSchedule.record(ciCacheAuxRunner.volumeSchedule(v), ciCacheTestStart.Add(ciCacheAuxHeld))
+	}
 	d.diskMaint.dispatch = func(fn func()) { f.pending = append(f.pending, fn) }
 	f.d = d
 	return f
@@ -232,6 +267,25 @@ func (f *ciCacheFixture) tickAFloorLater() {
 	f.now = f.now.Add((ciCacheLRUFloorMinutes + 1) * time.Minute)
 	f.tick()
 	f.drain()
+}
+
+// dueAux records the aux runner's volumes as never run, so they are due at the
+// fixture's clock; the fixture holds them not due otherwise.
+func (f *ciCacheFixture) dueAux() {
+	for _, v := range ciCacheVolumes {
+		f.d.diskMaintSchedule.record(ciCacheAuxRunner.volumeSchedule(v), time.Time{})
+	}
+}
+
+// podExecs returns the recorded execs that went into pod, in call order.
+func (f *ciCacheFixture) podExecs(pod string) []cliCall {
+	var out []cliCall
+	for _, c := range f.execs() {
+		if slices.Contains(c.args, pod) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // execs returns the exec calls the fixture recorded.
@@ -351,6 +405,9 @@ func TestCICacheTrimNamesItsRunner(t *testing.T) {
 		t.Run(tc.runner.deployment, func(t *testing.T) {
 			t.Parallel()
 			f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+			// The fixture holds the aux runner not due for a tick-driven test;
+			// this one drives the runner it names directly, so it is made due.
+			f.dueAux()
 			// ci-npm over its cap with nothing removed raises the runner's no-op item.
 			f.npmExec = ciCacheReply(2<<20, 0, 2<<20)
 			if ok := f.d.ciCacheTrim(context.Background(), agentconfig.DiskMaintenanceModeApply, tc.runner); !ok {
@@ -396,7 +453,12 @@ func TestCICacheTrimNamesItsFailureItem(t *testing.T) {
 		t.Run(tc.runner.deployment, func(t *testing.T) {
 			t.Parallel()
 			f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
-			f.pods = cliReply{stdout: ciCachePodsDindWaitingJSON}
+			f.dueAux()
+			if tc.runner == ciCacheGateRunner {
+				f.pods = cliReply{stdout: ciCachePodsDindWaitingJSON}
+			} else {
+				f.auxPods = cliReply{stdout: ciCachePodsDindWaitingJSON}
+			}
 
 			if _, err := f.d.ciCacheTrimPod(context.Background(), tc.runner, "kubeconfig", ciCacheTestContext); !errors.Is(err, errCICacheTrimNotRunning) {
 				t.Errorf("the not-running error does not unwrap to the sentinel: %v", err)
@@ -413,6 +475,158 @@ func TestCICacheTrimNamesItsFailureItem(t *testing.T) {
 			}
 			if open := f.notify.OpenEscalations(diskMaintFailedKey(tc.other.volumeSchedule(v))); len(open) != 0 {
 				t.Errorf("the other runner's key has %d item(s), want none", len(open))
+			}
+		})
+	}
+}
+
+// TestCICacheTrimPassTrimsBothRunners: a due pass trims the gate runner's
+// volumes and then the aux runner's, each pod listed once and each volume execed
+// into its own runner's pod in table order. The gate runner's schedule keys and
+// log lines stay exactly what they were; the aux runner's carry its deployment.
+func TestCICacheTrimPassTrimsBothRunners(t *testing.T) {
+	t.Parallel()
+	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+	f.dueAux()
+	f.tick()
+	f.drain()
+
+	// Each runner's pod is listed once, the gate runner's first.
+	var listed []string
+	for _, c := range f.callsWith("get pods ") {
+		for _, label := range []string{ciCacheGateRunner.podLabel(), ciCacheAuxRunner.podLabel()} {
+			if slices.Contains(c.args, label) {
+				listed = append(listed, label)
+			}
+		}
+	}
+	if want := []string{ciCacheGateRunner.podLabel(), ciCacheAuxRunner.podLabel()}; !slices.Equal(listed, want) {
+		t.Fatalf("pod listings = %q, want %q", listed, want)
+	}
+
+	// Each runner's pod gets one exec per volume, in table order.
+	wantVolumes := []string{ciCacheGocacheVolume, ciCacheNpmVolume, ciCacheGomodVolume}
+	for _, tc := range []struct{ runner, pod string }{
+		{ciCacheGateRunner.deployment, ciCacheTestPod},
+		{ciCacheAuxRunner.deployment, ciCacheTestAuxPod},
+	} {
+		var got []string
+		for _, c := range f.podExecs(tc.pod) {
+			for _, v := range ciCacheVolumes {
+				if slices.Contains(c.args, v.root) {
+					got = append(got, v.name)
+				}
+			}
+		}
+		if !slices.Equal(got, wantVolumes) {
+			t.Errorf("%s's execs = %q, want %q", tc.runner, got, wantVolumes)
+		}
+	}
+
+	// The gate runner's keys are exactly the ones it had before the aux runner
+	// joined; each runner's volumes are concluded under its own keys.
+	for _, v := range ciCacheVolumes {
+		if got, want := ciCacheVolumeSchedule(v), ciCacheTrimName+"/"+v.name; got != want {
+			t.Errorf("the gate runner's %s key = %q, want %q", v.name, got, want)
+		}
+		for _, r := range ciCacheRunners {
+			if got := f.d.diskMaintSchedule.lastRunAt(r.volumeSchedule(v)); !got.Equal(f.now) {
+				t.Errorf("%s's %s last run = %v, want %v", r.deployment, v.name, got, f.now)
+			}
+			if got := f.notify.OpenEscalations(diskMaintFailedKey(r.volumeSchedule(v))); len(got) != 0 {
+				t.Errorf("%s's %s raised %d item(s), want none", r.deployment, v.name, len(got))
+			}
+		}
+	}
+	// The gate runner's removal line is the line it has always written; the aux
+	// runner's carries its tag.
+	for _, want := range []string{
+		"ci cache trim: ci-gocache: removed ",
+		"ci cache trim (" + ciCacheAuxDeployment + "): ci-gocache: removed ",
+	} {
+		if !strings.Contains(f.logs.String(), want) {
+			t.Errorf("no removal line carrying %q:\n%s", want, f.logs.String())
+		}
+	}
+}
+
+// TestCICacheTrimOneRunnerFailureDoesNotStopTheOther: a missing pod or a failed
+// exec on either runner is a failure reported under that runner's keys, and the
+// other runner's volumes are still trimmed in the same pass.
+func TestCICacheTrimOneRunnerFailureDoesNotStopTheOther(t *testing.T) {
+	t.Parallel()
+	failedExec := cliReply{stderr: "error: unable to upgrade connection\n", code: 1}
+	cases := []struct {
+		name   string
+		setup  func(f *ciCacheFixture)
+		failed ciCacheRunner
+		other  ciCacheRunner
+	}{
+		{
+			name:   "the gate runner's pod is missing",
+			setup:  func(f *ciCacheFixture) { f.pods = cliReply{stdout: ciCachePodsDindWaitingJSON} },
+			failed: ciCacheGateRunner, other: ciCacheAuxRunner,
+		},
+		{
+			name:   "the aux runner's pod is missing",
+			setup:  func(f *ciCacheFixture) { f.auxPods = cliReply{stdout: ciCachePodsDindWaitingJSON} },
+			failed: ciCacheAuxRunner, other: ciCacheGateRunner,
+		},
+		{
+			name: "the gate runner's exec fails",
+			setup: func(f *ciCacheFixture) {
+				f.execPod, f.execPodReply = ciCacheTestPod, failedExec
+			},
+			failed: ciCacheGateRunner, other: ciCacheAuxRunner,
+		},
+		{
+			name: "the aux runner's exec fails",
+			setup: func(f *ciCacheFixture) {
+				f.execPod, f.execPodReply = ciCacheTestAuxPod, failedExec
+			},
+			failed: ciCacheAuxRunner, other: ciCacheGateRunner,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+			f.dueAux()
+			tc.setup(f)
+			f.tick()
+			f.drain()
+
+			// The failed runner reports its gocache volume under its own key.
+			v := ciCacheVolumes[0]
+			open := f.notify.OpenEscalations(diskMaintFailedKey(tc.failed.volumeSchedule(v)))
+			if len(open) != 1 || !strings.Contains(open[0].Title, "CI cache trim"+tc.failed.trimTag()+" of "+v.name) {
+				t.Fatalf("%s's item = %+v, want one under its own key", tc.failed.deployment, open)
+			}
+
+			// The other runner reached a verdict: every volume execed into its
+			// pod, its schedules concluded, and none of its keys raised an item.
+			pod := ciCacheTestPod
+			if tc.other == ciCacheAuxRunner {
+				pod = ciCacheTestAuxPod
+			}
+			var got []string
+			for _, c := range f.podExecs(pod) {
+				for _, vol := range ciCacheVolumes {
+					if slices.Contains(c.args, vol.root) {
+						got = append(got, vol.name)
+					}
+				}
+			}
+			if want := []string{ciCacheGocacheVolume, ciCacheNpmVolume, ciCacheGomodVolume}; !slices.Equal(got, want) {
+				t.Errorf("%s's execs = %q, want %q: a failure on %s stopped it", tc.other.deployment, got, want, tc.failed.deployment)
+			}
+			for _, vol := range ciCacheVolumes {
+				if got := f.d.diskMaintSchedule.lastRunAt(tc.other.volumeSchedule(vol)); !got.Equal(f.now) {
+					t.Errorf("%s's %s last run = %v, want %v", tc.other.deployment, vol.name, got, f.now)
+				}
+				if got := f.notify.OpenEscalations(diskMaintFailedKey(tc.other.volumeSchedule(vol))); len(got) != 0 {
+					t.Errorf("%s raised %d item(s), want none: its trim reached a verdict", tc.other.deployment, len(got))
+				}
 			}
 		})
 	}
