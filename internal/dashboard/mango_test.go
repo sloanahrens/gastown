@@ -728,7 +728,7 @@ func TestMangoReadsTheWeeklySeriesAndEvents(t *testing.T) {
 	}
 	want := []MangoWeek{
 		{Week: "2026-10-05", Landings: 27, RejectedShare: 0.25},
-		{Week: "2026-10-12", Landings: 34, RejectedShare: 0.125},
+		{Week: "2026-10-12", Landings: 34, RejectedShare: 0.125, Partial: true},
 	}
 	if !reflect.DeepEqual(m.Weekly, want) {
 		t.Errorf("the weekly series reads %+v, want %+v", m.Weekly, want)
@@ -736,6 +736,152 @@ func TestMangoReadsTheWeeklySeriesAndEvents(t *testing.T) {
 	wantEvents := []MangoEvent{{Date: "2026-10-10", What: "flash seats replaced by Sonnet seats"}}
 	if !reflect.DeepEqual(m.Events, wantEvents) {
 		t.Errorf("the events read %+v, want %+v", m.Events, wantEvents)
+	}
+}
+
+// The fixture's partial week reads as partial and the complete one does not:
+// the flag reaches the page's payload as `partial` only on the week the writer
+// marked, and a complete week leaves the key out. Guards the `Partial: w.Partial`
+// copy in mangoWeeks, the Partial json tag on MangoWeek, and the input tag on
+// mangoWeek. Removing the copy makes the partial week read as complete, so its
+// row and payload entry go red.
+func TestReadMangoWeeksCarryThePartialFlag(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ReadMango(mangoFixture(t, string(raw)), mangoNow)
+	if m.State != MangoFresh {
+		t.Fatalf("state %q note %q", m.State, m.Note)
+	}
+	want := []MangoWeek{
+		{Week: "2026-10-05", Landings: 27, RejectedShare: 0.25},
+		{Week: "2026-10-12", Landings: 34, RejectedShare: 0.125, Partial: true},
+	}
+	if !reflect.DeepEqual(m.Weekly, want) {
+		t.Errorf("the weekly series reads %+v, want %+v", m.Weekly, want)
+	}
+
+	b, err := json.Marshal(m.Weekly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var weeks []map[string]any
+	if err := json.Unmarshal(b, &weeks); err != nil {
+		t.Fatal(err)
+	}
+	if len(weeks) != 2 {
+		t.Fatalf("%d weeks in the payload, want 2", len(weeks))
+	}
+	if got, ok := weeks[0]["partial"]; ok {
+		t.Errorf("a complete week carries partial=%v in the payload, want the key absent", got)
+	}
+	if got, ok := weeks[1]["partial"]; !ok || got != true {
+		t.Errorf("the partial week carries partial=%v (present=%v), want true", got, ok)
+	}
+}
+
+// The fixture's two runtime-era marks read oldest first, a panel without the
+// key or no panel at all hands the page an empty list that marshals as
+// `"era_marks":[]`, and a mark whose date is not a calendar day is dropped on
+// its own. Guards the `m.EraMarks = mangoEvents(p.EraMarks)` assignment, the
+// EraMarks initializer in ReadMango, and the reuse of mangoEvents' day check.
+func TestReadMangoEraMarks(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ReadMango(mangoFixture(t, string(raw)), mangoNow)
+	if m.State != MangoFresh {
+		t.Fatalf("state %q note %q", m.State, m.Note)
+	}
+	want := []MangoEvent{
+		{Date: "2026-10-29", What: "runtime era: sandbox"},
+		{Date: "2026-11-10", What: "runtime era: pod"},
+	}
+	if !reflect.DeepEqual(m.EraMarks, want) {
+		t.Errorf("era marks read %+v, want the fixture's two oldest first: %+v", m.EraMarks, want)
+	}
+
+	plain := mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+	for _, tc := range []struct{ name, panel string }{
+		{"a panel without the key", plain},
+		{"no panel at all", ""},
+	} {
+		m := ReadMango(mangoFixture(t, tc.panel), mangoNow)
+		if m.EraMarks == nil || len(m.EraMarks) != 0 {
+			t.Errorf("%s: era marks read %+v, want an empty list", tc.name, m.EraMarks)
+		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), `"era_marks":[]`) {
+			t.Errorf("%s: the payload has no empty era_marks list: %s", tc.name, b)
+		}
+	}
+
+	p := mangoPanelMap(mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+	p["era_marks"] = []map[string]any{
+		mangoEventRow("2026-13-01", "dropped"),
+		mangoEventRow("2026-10-29", "kept"),
+	}
+	m = ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
+	if len(m.EraMarks) != 1 || m.EraMarks[0].What != "kept" {
+		t.Errorf("era marks read %+v, want only the one with a calendar-day date", m.EraMarks)
+	}
+}
+
+// The reader gives the era marks the same rules as the regime events: a what
+// with invisible runes is stripped and cut at the free-text cap, and a list over
+// the event cap keeps its newest marks. Guards that ReadMango passes p.EraMarks
+// through mangoEvents rather than copying it straight.
+func TestReadMangoEraMarksUseTheEventRules(t *testing.T) {
+	t.Parallel()
+
+	hostile := "bell:\x07 esc:\x1b[31m rlo:‮ invisible:​ <b>bold</b> " + strings.Repeat("é", 130)
+	p := mangoPanelMap(mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+	p["era_marks"] = []map[string]any{mangoEventRow("2026-10-29", hostile)}
+	m := ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
+	if len(m.EraMarks) != 1 {
+		t.Fatalf("%d era marks, want the one kept", len(m.EraMarks))
+	}
+	what := m.EraMarks[0].What
+	for _, r := range what {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			t.Errorf("an era mark's what kept the invisible rune %U: %q", r, what)
+		}
+	}
+	if !strings.HasPrefix(what, "bell: esc:[31m rlo: invisible: <b>bold</b> ") {
+		t.Errorf("an era mark's what lost text it should have kept: %q", what)
+	}
+	if n := len([]rune(what)); n < mangoFreeTextMax || n > mangoFreeTextMax+1 {
+		t.Errorf("an era mark's what is %d runes, want the %d-rune cap applied: %q", n, mangoFreeTextMax, what)
+	}
+
+	day := func(i int) string {
+		return time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, i).Format(mangoDayLayout)
+	}
+	var marks []map[string]any
+	for i := 0; i < mangoEventsMax+1; i++ {
+		marks = append(marks, mangoEventRow(day(i), "mark"))
+	}
+	p = mangoPanelMap(mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+	p["era_marks"] = marks
+	m = ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
+	if len(m.EraMarks) != mangoEventsMax {
+		t.Fatalf("%d era marks, want the %d-mark cap", len(m.EraMarks), mangoEventsMax)
+	}
+	if got := m.EraMarks[len(m.EraMarks)-1].Date; got != day(mangoEventsMax) {
+		t.Errorf("the kept era marks end at %s, want the newest %s", got, day(mangoEventsMax))
 	}
 }
 
@@ -1260,8 +1406,9 @@ func mangoFirstObject(t *testing.T, v any) map[string]any {
 
 // The page payload names the new keys as the writer's file does, so the reader
 // and the page speak one schema. Guards the json tags on Mango.Weekly,
-// MangoWeek, MangoEvent, MangoBand, MangoTarget.Conditions, MangoCondition,
-// MangoTarget.LastPositive, Mango.MissingColumns, Mango.Train and Mango.Holdout.
+// MangoWeek, MangoEvent, Mango.EraMarks, MangoBand, MangoTarget.Conditions,
+// MangoCondition, MangoTarget.LastPositive, Mango.MissingColumns, Mango.Train
+// and Mango.Holdout.
 func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	t.Parallel()
 
@@ -1269,8 +1416,11 @@ func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	row["conditions"] = []map[string]any{mangoConditionRow("attempts in [3, 4]", 0.4, true)}
 	row["last_positive"] = "2026-10-20"
 	p := mangoPanelMap(mangoNow.Format(time.RFC3339), row)
-	p["weekly"] = []map[string]any{mangoWeekRow("2026-10-05", 27, 0.25)}
+	partialWeek := mangoWeekRow("2026-10-05", 27, 0.25)
+	partialWeek["partial"] = true
+	p["weekly"] = []map[string]any{partialWeek}
 	p["events"] = []map[string]any{mangoEventRow("2026-10-10", "flash seats")}
+	p["era_marks"] = []map[string]any{mangoEventRow("2026-10-29", "runtime era: sandbox")}
 	p["estimate_bands"] = []map[string]any{mangoBandRow("6 to 8", 34, 0.125, 0.0625, true)}
 	p["missing_columns"] = []string{"seat class"}
 	p["train"] = map[string]any{"from": "2026-09-05", "to": "2026-10-17"}
@@ -1296,9 +1446,10 @@ func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 			}
 		}
 	}
-	keys("the panel", payload, "weekly", "events", "estimate_bands", "missing_columns", "train", "holdout")
-	keys("a week", mangoFirstObject(t, payload["weekly"]), "week", "landings", "rejected_share")
+	keys("the panel", payload, "weekly", "events", "era_marks", "estimate_bands", "missing_columns", "train", "holdout")
+	keys("a week", mangoFirstObject(t, payload["weekly"]), "week", "landings", "rejected_share", "partial")
 	keys("an event", mangoFirstObject(t, payload["events"]), "date", "what")
+	keys("an era mark", mangoFirstObject(t, payload["era_marks"]), "date", "what")
 	keys("a band", mangoFirstObject(t, payload["estimate_bands"]),
 		"band", "landings", "rejected_share", "overrun_share", "thin")
 	keys("the train span", mangoObject(t, payload["train"]), "from", "to")
