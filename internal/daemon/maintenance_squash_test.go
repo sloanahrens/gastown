@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -78,25 +79,63 @@ func squashTickDaemon(t *testing.T, squash *agentconfig.SquashConfig) (*Daemon, 
 	return d, server, &escalations, logs
 }
 
+// squashDoltName matches a dolt function or table name a statement names, so
+// the classifier can tell the ones a read may use from the ones that write.
+var squashDoltName = regexp.MustCompile(`(?i)\bdolt_[a-z0-9_]+`)
+
 // squashDestructiveSent reports whether the server was sent a statement that is
 // not a read. A refused, untakeable or held run may add harmless reads, so the
-// tests assert this instead of an exact count; anything but a SELECT or a SHOW
-// is a statement such a run must never send. Each query is split at its
-// semicolons and every statement is judged, so a multi-statement string cannot
-// pass on the word it opens with.
+// tests assert this instead of an exact count. The check is a default-deny
+// allowlist: a read opens with SELECT or SHOW as a whole word, holds no
+// semicolon except one at its very end, and a SELECT names only the dolt
+// functions the squash reads with. Dolt exposes DOLT_GC, DOLT_RESET and
+// DOLT_BRANCH as SELECT-callable functions as well as procedures, so the
+// function name decides, not the word the statement opens with.
 func squashDestructiveSent(queries []string) bool {
 	for _, q := range queries {
-		for _, statement := range strings.Split(q, ";") {
-			fields := strings.Fields(statement)
-			if len(fields) == 0 {
-				continue
-			}
-			switch strings.ToUpper(fields[0]) {
-			case "SELECT", "SHOW":
-			default:
-				return true
+		if !squashQueryIsRead(q) {
+			return true
+		}
+	}
+	return false
+}
+
+// squashQueryIsRead judges one query as one statement: a query holding more
+// than one statement is never a read.
+func squashQueryIsRead(query string) bool {
+	statement := strings.TrimSpace(query)
+	if strings.HasSuffix(statement, ";") {
+		statement = strings.TrimSpace(strings.TrimSuffix(statement, ";"))
+	}
+	if statement == "" {
+		return true
+	}
+	opening := strings.ToUpper(statement)
+	selecting := strings.HasPrefix(opening, "SELECT ")
+	if !selecting && !strings.HasPrefix(opening, "SHOW ") {
+		return false
+	}
+	if strings.Contains(statement, ";") {
+		return false
+	}
+	if selecting {
+		for _, name := range squashDoltName.FindAllString(statement, -1) {
+			if !squashReadDoltName(name) {
+				return false
 			}
 		}
+	}
+	return true
+}
+
+// squashReadDoltName reports whether name is a dolt function or system table
+// the squash reads with; every other dolt_ name is a procedure or table that
+// writes.
+func squashReadDoltName(name string) bool {
+	switch strings.ToLower(name) {
+	case "dolt_hashof", "dolt_hashof_table", "dolt_hashof_db",
+		"dolt_log", "dolt_branches", "dolt_ignore", "dolt_rebase":
+		return true
 	}
 	return false
 }
@@ -2168,6 +2207,23 @@ func TestSquashRecordDestructiveStatementIsNotARead(t *testing.T) {
 		"an update":                       {[]string{"SELECT COUNT(*) FROM dolt_rebase", "UPDATE dolt_rebase SET action = 'squash'"}, true},
 		"a call":                          {[]string{"CALL DOLT_CHECKOUT('main')"}, true},
 		"a read and a call in one string": {[]string{"SELECT name FROM dolt_branches; CALL DOLT_CHECKOUT('main')"}, true},
+
+		// Dolt exposes its write procedures as SELECT-callable functions too.
+		"a SELECT-callable gc":            {[]string{"SELECT dolt_gc()"}, true},
+		"a SELECT-callable reset":         {[]string{"SELECT DOLT_RESET('--hard')"}, true},
+		"a SELECT-callable branch delete": {[]string{"SELECT DOLT_BRANCH('-D','x')"}, true},
+		// A second statement must not ride in on the word the string opens with.
+		"a multi-statement string": {[]string{"SELECT 1; DROP TABLE t"}, true},
+		// The opening word needs a boundary after it.
+		"a SELECT prefix without a boundary": {[]string{"SELECTED"}, true},
+		"a SHOW prefix without a boundary":   {[]string{"SHOWCASE"}, true},
+
+		// The squash's own reads stay reads.
+		"a read hash":            {[]string{"SELECT dolt_hashof('main')"}, false},
+		"a read table hash":      {[]string{"SELECT dolt_hashof_table('t')"}, false},
+		"a read log count":       {[]string{"SELECT COUNT(*) FROM dolt_log('main')"}, false},
+		"a read of the branches": {[]string{"SELECT name, hash FROM dolt_branches ORDER BY name"}, false},
+		"a trailing semicolon":   {[]string{"SELECT 1;"}, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
