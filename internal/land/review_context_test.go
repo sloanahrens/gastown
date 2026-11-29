@@ -134,3 +134,58 @@ func TestReviewBeadWarnsNamingEachFlagAnOlderOMLacks(t *testing.T) {
 		}
 	}
 }
+
+// omHelpWithFollowup is the help of an om that takes --followup beside the bead
+// flag (gt-iaum4k).
+const omHelpWithFollowup = omHelpWithBead + "  --followup      the diff is a follow-up fix\n"
+
+// TestOMReviewFollowupFlag runs a review through ReviewBead with a fake om and
+// reads back the argv and the warnings. --followup rides the argv when the bead
+// is a follow-up fix and the installed om's help lists the flag, probed the way
+// --round is. Each row's input carries no other optional input, so FollowUp is
+// the only reason the help is read (gt-iaum4k).
+func TestOMReviewFollowupFlag(t *testing.T) {
+	t.Parallel()
+	const lacks = "om does not take --followup; review runs without it"
+	for _, tc := range []struct {
+		name     string
+		followUp bool
+		help     string
+		want     bool
+		warnings int
+	}{
+		{"follow-up fix, om lists the flag", true, omHelpWithFollowup, true, 0},
+		{"follow-up fix, om help lacks the flag", true, omHelpWithBead, false, 1},
+		{"follow-up fix, help probe fails", true, "", false, 0},
+		{"not a follow-up fix, om lists the flag", false, omHelpWithFollowup, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stub := &contextOM{t: t, help: tc.help}
+			var warnings []string
+			r := OMReviewer{OutDir: t.TempDir(), run: stub.run}
+			_, err := r.ReviewBead(context.Background(), ReviewInput{Repo: baseRepo{},
+				Dir: t.TempDir(), Base: "aaa", Head: "bbb", BeadID: "gt-abc", FollowUp: tc.followUp,
+				Logf: func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) },
+			})
+			if err != nil {
+				t.Fatalf("ReviewBead: %v", err)
+			}
+			if stub.argv == nil {
+				t.Fatal("om was never run")
+			}
+			if got := slices.Contains(stub.argv, "--followup"); got != tc.want {
+				t.Errorf("argv carries --followup = %v, want %v: %v", got, tc.want, stub.argv)
+			}
+			named := 0
+			for _, w := range warnings {
+				if strings.Contains(w, lacks) {
+					named++
+				}
+			}
+			if named != tc.warnings {
+				t.Errorf("warnings saying %q = %d, want %d; warnings: %q", lacks, named, tc.warnings, warnings)
+			}
+		})
+	}
+}

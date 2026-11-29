@@ -535,6 +535,65 @@ func TestVerdictReuseDigestRefusesUnknownKind(t *testing.T) {
 	}
 }
 
+// omHelpWithEveryFlagAndFollowup is omHelpWithEveryFlag plus --followup: the help
+// of an om that takes the follow-up flag too (gt-iaum4k).
+const omHelpWithEveryFlagAndFollowup = omHelpWithEveryFlag + "  --followup              the diff is a follow-up fix\n"
+
+// TestVerdictReuseExpectedFlagsFollowup pins --followup in ExpectedReviewFlags to
+// the argv a review is run with: the flag is expected exactly when the bead is a
+// follow-up fix, and the expected set equals the flags of the argv and of the
+// verdict, with the bar and round set or cleared (gt-iaum4k).
+func TestVerdictReuseExpectedFlagsFollowup(t *testing.T) {
+	t.Parallel()
+	op := &config.OperatorConfig{}
+	for _, tc := range []struct {
+		name     string
+		followUp bool
+		round    int
+		bar      float64
+	}{
+		{"follow-up fix alone", true, 0, 0},
+		{"follow-up fix with the bar and round", true, 1, 0.7},
+		{"not a follow-up fix", false, 1, 0.7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			issue := &beads.Issue{ID: "gt-abc"}
+			if tc.followUp {
+				issue.Labels = []string{FollowUpLabel}
+			}
+			omJSON := ""
+			if tc.bar > 0 {
+				omJSON = fmt.Sprintf(`{"threshold":%v}`, tc.bar)
+			}
+			in := BuildReviewInput(issue, nil, op, "", "", "base", "head", "polecat/x/gt-abc", t.TempDir(), baseRepo{omJSON: omJSON})
+			in.BriefText, in.PolicyText, in.RoundsText = "", "", ""
+			in.Round = tc.round
+			stub := &contextOM{t: t, help: omHelpWithEveryFlagAndFollowup}
+			r := OMReviewer{OutDir: t.TempDir(), run: stub.run}
+			v, err := r.ReviewBead(context.Background(), in)
+			if err != nil {
+				t.Fatalf("ReviewBead: %v", err)
+			}
+			if stub.argv == nil {
+				t.Fatal("om was never run")
+			}
+			want := flagNames(stub.argv)
+			slices.Sort(want)
+			got := ExpectedReviewFlags(in, tc.bar)
+			if !slices.Equal(got, want) {
+				t.Errorf("ExpectedReviewFlags() = %q, want the argv's flags %q", got, want)
+			}
+			if !slices.Equal(got, v.Flags) {
+				t.Errorf("ExpectedReviewFlags() = %q, want the verdict's flags %q", got, v.Flags)
+			}
+			if slices.Contains(got, "--followup") != tc.followUp {
+				t.Errorf("ExpectedReviewFlags() = %q; --followup present = %v, want %v", got, !tc.followUp, tc.followUp)
+			}
+		})
+	}
+}
+
 // TestVerdictReuseDigestCoversEveryField is the guard on ReviewInput: every
 // exported field outside reviewDigestExcluded changes the digest when it is
 // cleared, so a field added later is digested, refused or fails this test, never

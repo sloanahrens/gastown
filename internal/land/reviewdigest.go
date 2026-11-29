@@ -18,10 +18,12 @@ import (
 // bead's acceptance text, --context-file when it carries the accepted-risk
 // record, --bead-file when it carries the work-item file, --policy-file when it
 // carries the town-policy block, and --rounds-file when it carries the rounds
-// ledger. Whether the installed om takes a flag is a run-time question its help
-// probe answers, so a run whose probe refuses --threshold, --round,
-// --criteria-file, --context-file, --bead-file, --policy-file or --rounds-file
-// carries fewer flags, and Verdict.Flags records the set it ran with. Any
+// ledger, and --followup when in.FollowUp is true (gt-iaum4k). Whether the
+// installed om takes a flag is a run-time question its help probe answers, so a
+// run whose probe refuses --threshold, --round, --criteria-file, --context-file,
+// --bead-file, --policy-file, --rounds-file or --followup carries fewer flags
+// (an om without --followup runs a follow-up review without it), and
+// Verdict.Flags records the set it ran with. Any
 // mismatch against the list a stored review ran with is a reuse miss, not a
 // near match: the key's InputDigest covers these flags
 // (gt-0lys4u), and ReuseMiss compares every key field for equality, so a flag
@@ -54,6 +56,9 @@ func ExpectedReviewFlags(in ReviewInput, bar float64) []string {
 	}
 	if in.RoundsText != "" {
 		flags = append(flags, "--rounds-file")
+	}
+	if in.FollowUp {
+		flags = append(flags, "--followup")
 	}
 	slices.Sort(flags)
 	return flags
