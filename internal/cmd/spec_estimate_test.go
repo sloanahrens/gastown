@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1239,9 +1240,22 @@ func (s *specEstimatePriorStub) run(_ context.Context, deps estimate.Deps, issue
 	return r, nil
 }
 
+// specEstimateCountingEmbedder counts the embedder calls a run makes. It
+// answers every call with an error, so a run that asks it again records a
+// skipped embed input and no number from the embedder.
+type specEstimateCountingEmbedder struct {
+	calls int
+}
+
+func (e *specEstimateCountingEmbedder) Embed(context.Context, string) ([]float32, error) {
+	e.calls++
+	return nil, errors.New("the embedder was asked for text the log already has")
+}
+
 // TestSpecEstimateForceReusesLoggedMinutes: a forced re-estimate of text whose
-// latest note already names its hash hands the estimator the logged embed and
-// Jev minutes, so it returns the minutes the earlier estimate logged.
+// latest note already names its hash runs the real estimator, which reuses the
+// embed minutes the log recorded for that hash: the embedder is not asked, and
+// the estimate's embed minutes are the logged ones.
 func TestSpecEstimateForceReusesLoggedMinutes(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1250,27 +1264,39 @@ func TestSpecEstimateForceReusesLoggedMinutes(t *testing.T) {
 	if err := db.AddComment("gt-est", "SP ESTIMATE v1 sp:5 rung:all hash:"+hash); err != nil {
 		t.Fatal(err)
 	}
+	w := storypoints.Default()
 	embed, jev := 4.0, 2.3
-	if err := estlog.Append(town, estlog.Record{BeadID: "gt-est", DescriptionHash: hash, Minutes: estlog.Minutes{Embed: &embed, Jev: &jev}, BlendedMinutes: 6.3}); err != nil {
+	if err := estlog.Append(town, estlog.Record{BeadID: "gt-est", DescriptionHash: hash, WeightsVersion: w.Version(), Minutes: estlog.Minutes{Embed: &embed, Jev: &jev}, BlendedMinutes: 6.3}); err != nil {
 		t.Fatalf("append the logged estimate: %v", err)
 	}
-	prior := func(beadID, h string) (estimate.PriorMinutes, bool) {
-		if beadID != "gt-est" || h != hash {
-			return estimate.PriorMinutes{}, false
-		}
-		return estimate.PriorMinutes{Embed: embed, Jev: jev}, true
+	emb := &specEstimateCountingEmbedder{}
+	var got estimate.Result
+	calls := 0
+	run := specEstimateRunner{
+		Estimate: func(ctx context.Context, deps estimate.Deps, issue *beads.Issue) (estimate.Result, error) {
+			calls++
+			r, err := estimate.Estimate(ctx, deps, issue)
+			got = r
+			return r, err
+		},
+		Deps: func() (estimate.Deps, error) {
+			return estimate.Deps{TownRoot: town, Weights: &w, Embedder: emb, Prior: specEstimatePrior(town, io.Discard)}, nil
+		},
 	}
-	stub := &specEstimatePriorStub{}
-	run := specEstimateRunner{Estimate: stub.run, Deps: func() (estimate.Deps, error) { return estimate.Deps{TownRoot: town, Prior: prior}, nil }}
 	var out bytes.Buffer
 	if err := runSpecEstimateOn(&out, "gt-est", db, specEstimateOpts{Force: true}, run); err != nil {
 		t.Fatalf("runSpecEstimateOn: %v", err)
 	}
-	if stub.calls != 1 || !stub.priorWired {
-		t.Fatalf("estimate calls = %d, prior wired = %v: a forced re-estimate must reuse the log", stub.calls, stub.priorWired)
+	if calls != 1 || emb.calls != 0 {
+		t.Fatalf("estimate calls = %d, embedder calls = %d: a forced re-estimate must reuse the logged embed minutes", calls, emb.calls)
 	}
-	if got := specEstimateLabelsOn(t, db); !strings.Contains(out.String(), "gt-est: sp:5 rung:all minutes:6.3") || !slices.Contains(got, "sp-minutes:6.3") {
-		t.Errorf("output = %q, labels = %v, want the logged estimate", out.String(), got)
+	if got.ComponentMinutes.Embed == nil || *got.ComponentMinutes.Embed != embed {
+		t.Fatalf("embed minutes = %v, want the logged %v", got.ComponentMinutes.Embed, embed)
+	}
+	minutes := strconv.FormatFloat(specEstimateMinutes(got.Minutes), 'f', -1, 64)
+	wantLine := "gt-est: sp:" + strconv.Itoa(got.Points) + " rung:" + got.Rung + " minutes:" + minutes
+	if labels := specEstimateLabelsOn(t, db); !strings.Contains(out.String(), wantLine) || !slices.Contains(labels, "sp-minutes:"+minutes) {
+		t.Errorf("output = %q, labels = %v, want the estimate the run returned, %q", out.String(), labels, wantLine)
 	}
 }
 
