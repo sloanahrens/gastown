@@ -3,6 +3,7 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -125,4 +126,110 @@ func TestAlertClockStampPermissions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAlertClockRefusesAnUnsafeKey: a key that could name a file outside the
+// clock's directory, or no file at all, is refused before anything is written,
+// and a refused key reads as never raised even when a valid stamp sits where
+// the key would resolve. A colon is a legal file name and is stored under the
+// key as given.
+func TestAlertClockRefusesAnUnsafeKey(t *testing.T) {
+	t.Parallel()
+
+	raised := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
+	line := raised.Format(time.RFC3339) + "\n"
+
+	tests := []struct {
+		name string
+		key  string
+		// planted is a path under the test's base holding a valid stamp, where
+		// a read that follows the key would find one.
+		planted string
+		// wantFile is the only entry the clock writes; empty means refused.
+		wantFile string
+	}{
+		{"a key with a slash is refused", "squash/defer", "alert-clock/squash/defer", ""},
+		{"a key that climbs out of the directory is refused", "../escaped", "escaped", ""},
+		{"a key with a backslash is refused", `squash\defer`, `alert-clock/squash\defer`, ""},
+		{"the parent directory is refused", "..", "", ""},
+		{"the directory itself is refused", ".", "", ""},
+		{"an empty key is refused", "", "", ""},
+		{"a colon in a per-rig key is stored under that key", "followup-backpressure:gastown", "", "followup-backpressure:gastown"},
+		{"a colon in a squash key is stored under that key", "squash-defer:gt", "", "squash-defer:gt"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			base := t.TempDir()
+			dir := filepath.Join(base, "alert-clock")
+			c := alertClock{dir: dir}
+			if tc.planted != "" {
+				p := filepath.Join(base, tc.planted)
+				if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+					t.Fatalf("creating the planted directory: %v", err)
+				}
+				if err := os.WriteFile(p, []byte(line), 0o600); err != nil {
+					t.Fatalf("writing the planted stamp: %v", err)
+				}
+			}
+
+			before := alertClockTree(t, base)
+			err := c.stamp(tc.key, raised)
+			got, ok := c.last(tc.key)
+
+			if tc.wantFile == "" {
+				if err == nil {
+					t.Fatalf("stamp(%q) = nil, want an error", tc.key)
+				}
+				if ok {
+					t.Errorf("last(%q) = %v, want never raised", tc.key, got)
+				}
+				if after := alertClockTree(t, base); !slices.Equal(after, before) {
+					t.Errorf("stamp(%q) changed the tree to %v, want %v", tc.key, after, before)
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("stamp(%q): %v", tc.key, err)
+			}
+			if !ok || !got.Equal(raised) {
+				t.Errorf("last(%q) = %v, %v; want %v, true", tc.key, got, ok, raised)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatalf("reading the clock directory: %v", err)
+			}
+			var names []string
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			if !slices.Equal(names, []string{tc.wantFile}) {
+				t.Errorf("clock entries = %v, want only %q", names, tc.wantFile)
+			}
+		})
+	}
+}
+
+// alertClockTree lists every path under root relative to it, so a test can
+// tell whether a call created or wrote anything under that root.
+func alertClockTree(t *testing.T, root string) []string {
+	t.Helper()
+	var paths []string
+	err := filepath.WalkDir(root, func(p string, _ os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		paths = append(paths, rel)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking %s: %v", root, err)
+	}
+	return paths
 }
