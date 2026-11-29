@@ -15,13 +15,28 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/steveyegge/gastown/internal/clusterapproval"
 	"github.com/steveyegge/gastown/internal/deployerinbox"
 )
 
+// serveCtxKey marks the command's context, so a test can see it reach the plan step.
+type serveCtxKey struct{}
+
+// serveCtxSteps is serveFakeSteps that also records the context its plan step ran under.
+type serveCtxSteps struct {
+	serveFakeSteps
+	ctx context.Context
+}
+
+func (f *serveCtxSteps) Plan(ctx context.Context, id string) (clusterapproval.Plan, error) {
+	f.ctx = ctx
+	return f.serveFakeSteps.Plan(ctx, id)
+}
+
 // TestTownDeployerServeCommand: serve is registered under gt town deployer, takes no
-// arguments, marks four flags required, and hands the run their values (gt-p1ej8c).
-// It drives the wrapper with a fixed deployer user, so the user check that runs
-// before the request is satisfied without reading the host's identity.
+// arguments, marks four flags required, and hands the run their values and the command's
+// context (gt-p1ej8c). It drives the wrapper with a fixed deployer user, so the user check
+// that runs before the request is satisfied without reading the host's identity.
 func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel â€” it drives the process-wide serve command and the serveSteps seam init registers once
 	found, _, err := townDeployerCmd.Find([]string{"serve"})
 	if err != nil || found != townDeployerServeCmd || found.Use != "serve" {
@@ -39,13 +54,17 @@ func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel â€
 	// The run is handed the flags' values: the request answers and --state/done takes it.
 	inbox, answers, state := newServeTestDirs(t)
 	writeServeRequest(t, inbox, serveOlderID)
-	steps := &serveFakeSteps{}
+	steps := &serveCtxSteps{}
 	serveSteps = steps //testpolicy:allow no-global-swap â€” serveSteps is the production steps seam gt-1afrbd fills, and the run reads the steps only from it
 	var out bytes.Buffer
 	found.SetOut(&out)
+	prevCtx := found.Context()
+	ctx := context.WithValue(context.Background(), serveCtxKey{}, "serve-run")
+	found.SetContext(ctx)
 	t.Cleanup(func() {
 		serveSteps = nil //testpolicy:allow no-global-swap â€” restores the seam set above
 		found.SetOut(nil)
+		found.SetContext(prevCtx)
 		found.Flags().VisitAll(func(f *pflag.Flag) { _ = f.Value.Set(f.DefValue) })
 	})
 	if err := found.Flags().Parse([]string{"--once", "--as-user", "deployer", "--inbox", inbox, "--answers", answers, "--state", state}); err != nil {
@@ -57,6 +76,9 @@ func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel â€
 	}
 	if steps.calls != 1 {
 		t.Errorf("the steps planned %d times, want 1: --once reached the run", steps.calls)
+	}
+	if steps.ctx == nil || steps.ctx.Value(serveCtxKey{}) != "serve-run" {
+		t.Errorf("the plan step ran under %v, want the command's context: the run was not handed it", steps.ctx)
 	}
 	if got := serveNames(t, filepath.Join(state, "done")); !slices.Equal(got, []string{serveOlderID + ".json"}) {
 		t.Errorf("done holds %v, want the request: --state reached the run", got)
