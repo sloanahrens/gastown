@@ -443,6 +443,47 @@ func TestSquashCheckClearsARepairedLastRunAlert(t *testing.T) {
 	}
 }
 
+// TestSquashCheckKeepsAStillFutureLastRunAlert is the bead's box: a last run
+// still ahead of the clock on the second check is refused the same way, so the
+// check raises the alert again and leaves it open rather than judging it away.
+// A clear that fires on every check closes it on the second one, so the row
+// fails without the err==nil guard around the clear (gt-flbhyo).
+func TestSquashCheckKeepsAStillFutureLastRunAlert(t *testing.T) {
+	t.Parallel()
+	d, _, _ := squashDueDaemon(t)
+	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+	calls := 0
+	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
+	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
+	}); err != nil {
+		t.Fatalf("writing the future last run: %v", err)
+	}
+	step, err := d.squashStep()
+	if err != nil || step == nil {
+		t.Fatalf("the squash step did not build: step=%v err=%v", step, err)
+	}
+	const key = "squash:last-run-future:gt"
+	rec := d.notify().(*notifyfake.Recorder)
+
+	d.runSquashCheck(step, squashTestNow)
+	if open := rec.OpenEscalations(key); len(open) != 1 {
+		t.Fatalf("a future last run left %d open %q alerts before the second check, want 1: %+v", len(open), key, rec.Escalations())
+	}
+
+	d.runSquashCheck(step, squashTestNow)
+	open := rec.OpenEscalations(key)
+	if len(open) != 1 {
+		t.Fatalf("a still-future last run left %d open %q alerts after the second check, want 1: %+v", len(open), key, rec.Escalations())
+	}
+	if open[0].Occurrences != 2 {
+		t.Errorf("the second check did not raise the alert again: occurrences = %d, want 2", open[0].Occurrences)
+	}
+	if calls != 0 {
+		t.Errorf("a still-future last run started %d runs, want 0", calls)
+	}
+}
+
 // TestSquashCheckNonFutureRefusalKeepsTheFutureAlert drives the other branch the
 // clear must not take: a Decide refusal that is not ErrLastRunInFuture (a keep
 // window out of bounds) did not judge the database's gate, so the future-run
