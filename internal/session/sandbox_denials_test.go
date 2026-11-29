@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -288,5 +289,66 @@ func TestSeatDenialsPruneFailureWarns(t *testing.T) {
 	}
 	if body, err := os.ReadFile(filepath.Join(archive, openshellTestSession+"-"+now.UTC().Format("20060102T150405Z")+"-denials.log")); err != nil || string(body) != seatDenied+"\n" {
 		t.Fatalf("denial file = %q, %v; want it written despite the failed prune", body, err)
+	}
+}
+
+// TestSeatDenialsSavedBeforeTheSandboxDelete: a recorded seat's delete reads
+// its log after the transcript copy and before the peak read, and the denial
+// lines outlive the sandbox (gt-dsahzw).
+func TestSeatDenialsSavedBeforeTheSandboxDelete(t *testing.T) {
+	t.Parallel()
+	fake := &sandbox.Fake{Reply: map[string]string{"logs": seatDenied + "\n"}}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+	b.now = func() time.Time { return time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC) }
+	writeOpsRecord(t, b)
+	if err := b.Delete(openshellTestSession); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	calls := fake.Calls()
+	logs, del := callIndex(calls, "logs"), deleteCallIndex(calls)
+	peak := slices.IndexFunc(calls, func(c []string) bool { return slices.Equal(c, sandboxExec(seatPeakArgv...)) })
+	if !(logs < peak && peak < del) {
+		t.Fatalf("openshell calls = %v, want the log read before the peak read and the delete after it", calls)
+	}
+	if body, err := os.ReadFile(filepath.Join(seatDenialsArchive(b), openshellTestSession+"-"+b.now().UTC().Format("20060102T150405Z")+"-denials.log")); err != nil || string(body) != seatDenied+"\n" {
+		t.Fatalf("archived denial lines = %q, %v; want %q", body, err, seatDenied+"\n")
+	}
+}
+
+// TestSeatDenialsAfterAFailedStep: a failed log read warns and the delete goes
+// on with stopOnCopyFailure set and unset; a stopped copy reads no log (gt-dsahzw).
+func TestSeatDenialsAfterAFailedStep(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, verb string
+		stop       bool
+	}{
+		{"failed log read, stopOnCopyFailure set", "logs", true},
+		{"failed log read, stopOnCopyFailure unset", "logs", false},
+		{"failed transcript copy, stopOnCopyFailure set", "exec", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &sandbox.Fake{
+				Err:    map[string]error{tt.verb: errors.New("exit status 1")},
+				Stderr: map[string]string{tt.verb: "connection refused"},
+			}
+			b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+			warnings := seatPeakWarnings(b)
+			err := b.deleteSeatSandbox(seatDenialRecord, seatSandboxDelete{stopOnCopyFailure: tt.stop})
+			calls := fake.Calls()
+			if tt.verb == "exec" {
+				if err == nil || callIndex(calls, "logs") >= 0 || deleteCallIndex(calls) >= 0 {
+					t.Fatalf("deleteSeatSandbox = %v, calls = %v; want the stopped copy returned before the log read and the delete", err, calls)
+				}
+				return
+			}
+			if err != nil || deleteCallIndex(calls) < 0 {
+				t.Fatalf("deleteSeatSandbox = %v, calls = %v; want the sandbox deleted", err, calls)
+			}
+			if len(*warnings) != 1 || !strings.Contains((*warnings)[0], openshellTestSession) || !strings.Contains((*warnings)[0], "denial lines") {
+				t.Fatalf("warnings = %q, want one naming the sandbox and its denial lines", *warnings)
+			}
+		})
 	}
 }

@@ -607,8 +607,8 @@ type seatSandboxDelete struct {
 }
 
 // deleteSeatSandbox deletes the sandbox rec describes: the seat's transcripts
-// are saved first, then the seat's peak row is read, then the sandbox is
-// deleted, and its tracker token ends when d.revoke. It is the one delete
+// are saved first, then its denial lines, then its peak row is read, then the
+// sandbox is deleted, and its token ends when d.revoke. It is the one delete
 // sequence the three recorded-seat callers share (Delete, the patrol's record
 // delete and createOrReplaceEndedSeat); the caller removes the record
 // afterwards. A failed delete returns *sandboxDeleteFailed, so a caller with
@@ -621,6 +621,11 @@ func (b *openshellBackend) deleteSeatSandbox(rec SandboxRecord, d seatSandboxDel
 		}
 	} else {
 		b.copySeatTranscripts(rec)
+	}
+	// The denial lines are saved before the sandbox goes: the log they are read
+	// from goes with it. A failure is only warned, never returned (gt-dsahzw).
+	if err := b.saveSeatDenials(rec); err != nil {
+		b.warn("%v", err)
 	}
 	// The peak row is read last, as close to the delete as the sequence allows:
 	// memory.peak is a high-water mark and cpu.stat a running total, so the

@@ -73,7 +73,7 @@ func TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName(t *testing.T) {
 
 	// The exec before the delete is the seat's peak read: it is taken once the
 	// transcript copy is done and before the sandbox goes (gt-wi50nw).
-	want := []string{"create", "get", "exec", "exec", "download", "exec", "delete", "create"}
+	want := []string{"create", "get", "exec", "exec", "download", "logs", "exec", "delete", "create"}
 	got := verbsOf(gw.calls)
 	if len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("first calls = %q, want %q (the held sandbox must be saved and deleted before the second create)", got, want)
@@ -377,8 +377,12 @@ func (g *replacedSeatGateway) run(_ context.Context, argv []string, _ []byte, _ 
 // it and CLI.Exists reads it.
 const notFoundReplyText = `Error:   × code: 'Some requested entity was not found', message: "sandbox not found"`
 
-// openshellTestVerb is the verb of one openshell argv.
+// openshellTestVerb is the verb of one openshell argv: the subcommand after the
+// "sandbox" noun, and logs, whose argv has no noun.
 func openshellTestVerb(argv []string) string {
+	if len(argv) > 1 && argv[0] == "openshell" && argv[1] == "logs" {
+		return "logs"
+	}
 	for i, a := range argv {
 		if a == "sandbox" && i+1 < len(argv) {
 			return argv[i+1]
