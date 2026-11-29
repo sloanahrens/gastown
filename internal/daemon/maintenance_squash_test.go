@@ -858,6 +858,183 @@ func TestSquashArchiveBudgetShortOfTheCutDefersTheRun(t *testing.T) {
 	}
 }
 
+// TestSquashArchiveThroughDateAtTheCutStartsTheRun pins the pre-pass boundary:
+// a recorded through-date covers the cut from the instant it is equal to it. At
+// the cut the pass is skipped and the run starts; one nanosecond short the pass
+// runs, ends at its bound with the date still short, and leaves the run
+// waiting. Reading the cut as "after the cut" runs the pass for the first row
+// (its zero reads fail), and reading a nanosecond short as covered starts the
+// run for the second.
+func TestSquashArchiveThroughDateAtTheCutStartsTheRun(t *testing.T) {
+	t.Parallel()
+	cut := squashTestNow.AddDate(0, 0, -7)
+	cases := map[string]struct {
+		through time.Time
+		commits []archiveCommit
+		runs    bool
+	}{
+		"exactly at the cut": {
+			through: cut,
+			runs:    true,
+		},
+		"one nanosecond short": {
+			// A commit at the watermark's own date moves its hash set, so the
+			// full batch is not a no-progress stop; the per-cycle bound then
+			// ends the pass with the date a nanosecond short of the cut.
+			through: cut.Add(-time.Nanosecond),
+			commits: []archiveCommit{
+				{Hash: "b1", Committer: "gastown/crew/overseer", Date: cut.Add(-time.Nanosecond), Message: "at the watermark"},
+			},
+			runs: false,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, logs := squashDueDaemon(t)
+			writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+			seedSquashArchiveThrough(t, d, tc.through)
+			fake := withSquashArchive(t, d, t.TempDir(), tc.commits, 1)
+			d.maint.archiveMaxBatches = 1
+			var runs int
+			scriptSquashRun(d, &runs, doltsquash.RunResult{}, nil)
+
+			d.runScheduledMaintenance()
+
+			got := logs.String()
+			if tc.runs {
+				if fake.reads != 0 {
+					t.Errorf("the pass read dolt_log %d time(s) for an archive through the cut itself", fake.reads)
+				}
+				if runs != 1 {
+					t.Errorf("the run started %d time(s) on an archive through the cut itself, want 1: %q", runs, got)
+				}
+				if !strings.Contains(got, "squash: gt: the history archive is through "+
+					cut.UTC().Format(time.RFC3339)+", past the cut") {
+					t.Errorf("the check did not say the archive at the cut covered it: %q", got)
+				}
+				return
+			}
+			if fake.reads == 0 {
+				t.Errorf("the pass did not run for an archive through a nanosecond before the cut: %q", got)
+			}
+			if runs != 0 {
+				t.Errorf("a run started on an archive a nanosecond short of the cut: %q", got)
+			}
+			want := "squash: gt: the run waits for the next day's check: the history archive is through " +
+				tc.through.UTC().Format(time.RFC3339) + ", short of the cut " + cut.UTC().Format(time.RFC3339)
+			if !strings.Contains(got, want) {
+				t.Errorf("the short archive was not deferred naming its through-date and the cut: %q", got)
+			}
+		})
+	}
+}
+
+// TestSquashArchiveBudgetStopAtTheCutStartsTheRun pins the post-pass boundary:
+// the pass stopped on its budget, but the watermark it recorded on the way sits
+// exactly at the cut, which covers it; a nanosecond short does not, and the run
+// waits naming both dates. Reading the cut as "after the cut" defers the first
+// row, and reading a nanosecond short as covered starts the run for the second.
+func TestSquashArchiveBudgetStopAtTheCutStartsTheRun(t *testing.T) {
+	t.Parallel()
+	cut := squashTestNow.AddDate(0, 0, -7)
+	cases := map[string]struct {
+		newest time.Time
+		runs   bool
+	}{
+		"exactly at the cut":   {newest: cut, runs: true},
+		"one nanosecond short": {newest: cut.Add(-time.Nanosecond), runs: false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, logs := squashDueDaemon(t)
+			writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+			seedSquashArchiveThrough(t, d, cut.Add(-2*time.Hour))
+			d.patrolConfig.Patrols.ScheduledMaintenance.ArchiveBudget = "10m"
+			// One commit per full batch: the second batch records the case's
+			// date, and the budget ends the pass there.
+			withSquashArchive(t, d, t.TempDir(), []archiveCommit{
+				{Hash: "p1", Committer: "gastown/crew/overseer", Date: cut.Add(-time.Hour), Message: "behind"},
+				{Hash: "p2", Committer: "gastown/crew/overseer", Date: tc.newest, Message: "at the boundary"},
+			}, 1)
+			clock := squashTestNow
+			d.maint.now = func() time.Time { return clock }
+			batch := 0
+			read := d.maint.archiveRead
+			d.maint.archiveRead = func(ctx context.Context, dm *Daemon, db string, archived map[string]struct{}) ([]archiveCommit, error) {
+				out, err := read(ctx, dm, db, archived)
+				// The budget runs out once the batch that records the case's
+				// date is read.
+				batch++
+				if batch >= 2 {
+					clock = squashTestNow.Add(11 * time.Minute)
+				}
+				return out, err
+			}
+			var runs int
+			scriptSquashRun(d, &runs, doltsquash.RunResult{}, nil)
+
+			d.runScheduledMaintenance()
+
+			got := logs.String()
+			if !strings.Contains(got, "scheduled_maintenance: archive gt dolt_log: stopped at the cycle's 10m0s archive_budget, still behind") {
+				t.Errorf("the commit export did not stop on its budget: %q", got)
+			}
+			if tc.runs {
+				if runs != 1 {
+					t.Errorf("the run started %d time(s) on an archive recorded at the cut under a budget stop, want 1: %q", runs, got)
+				}
+				if !strings.Contains(got, "squash: gt: the history archive is through "+
+					cut.UTC().Format(time.RFC3339)+", past the cut") {
+					t.Errorf("the check did not say the archive at the cut covered it: %q", got)
+				}
+				return
+			}
+			if runs != 0 {
+				t.Errorf("a run started on an archive a nanosecond short of the cut after a budget stop: %q", got)
+			}
+			want := "squash: gt: the run waits for the next day's check: the history archive is through " +
+				tc.newest.UTC().Format(time.RFC3339) + ", short of the cut " + cut.UTC().Format(time.RFC3339)
+			if !strings.Contains(got, want) {
+				t.Errorf("the budget-stopped archive was not deferred naming its through-date and the cut: %q", got)
+			}
+		})
+	}
+}
+
+// TestSquashArchiveAtTheCutTakesNoScheduledPassGuard: a through-date at the cut
+// returns from squashArchiveToCut before the pass's guard, so the check never
+// consults it. The guard is held here, and the check still reaches the run: the
+// run's own take of the flag is what defers it. A step that asked the guard
+// would name the scheduled archive pass instead, as it does for a zero
+// through-date in TestSquashArchiveWaitsForTheScheduledPass.
+func TestSquashArchiveAtTheCutTakesNoScheduledPassGuard(t *testing.T) {
+	t.Parallel()
+	d, _, logs := squashDueDaemon(t)
+	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+	cut := squashTestNow.AddDate(0, 0, -7)
+	seedSquashArchiveThrough(t, d, cut)
+	fake := withSquashArchive(t, d, t.TempDir(), nil, 0)
+	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
+		t.Fatal("the maintenance gc flag was already held")
+	}
+	defer d.maintenanceGCRunning.Store(false)
+
+	d.runScheduledMaintenance()
+
+	got := logs.String()
+	if fake.reads != 0 {
+		t.Errorf("the pass ran beside the held flag for an archive through the cut: %d read(s)", fake.reads)
+	}
+	if strings.Contains(got, "the scheduled archive pass is running") {
+		t.Errorf("the archive step consulted the scheduled-pass guard for an archive through the cut: %q", got)
+	}
+	if !strings.Contains(got, "squash: gt: the maintenance gc flag is held — the run waits for the next check") {
+		t.Errorf("the check did not reach the run for an archive through the cut: %q", got)
+	}
+}
+
 // TestSquashArchiveFailedExportDefersTheRunNamingTheError: a commit export that
 // failed with its through-date behind the cut does not cover it. At the seam the
 // result is not Reached and the error carries the export's own error; through
