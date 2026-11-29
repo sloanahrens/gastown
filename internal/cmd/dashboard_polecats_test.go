@@ -546,23 +546,29 @@ func TestBuildDashPolecatsSandboxSeatLiveness(t *testing.T) {
 
 // A running sandbox seat's last activity is its session heartbeat, so the quiet
 // warning can fire for the seats that do the work. Without a heartbeat it stays
-// unknown, and a seat not running is never clocked by one (gt-09j5gz).
+// unknown, and a seat not running is never clocked by one (gt-09j5gz). The row
+// names the heartbeat as LastActiveBy so the page does not read the time as its
+// session's last output; a tmux-clocked seat keeps the label empty (gt-stfbdl).
 func TestBuildDashPolecatsSandboxActivity(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	beat := now.Add(-20 * time.Minute)
+	tmuxAt := now.Add(-time.Minute)
 	cap1 := polecat.WorkstateDisposition{CountsTowardCapacity: true}
 	tests := []struct {
 		name      string
 		live      bool // the seat's session is running (the item's SessionRunning)
 		beats     map[string]time.Time
+		sessions  map[string]time.Time // the host tmux's clock for the seat's session
 		wantSess  bool
 		wantAfter time.Time // the LastActive the row carries; zero means nil
+		wantBy    string    // the clock LastActive came from
 	}{
-		{"running seat with a heartbeat is clocked by it", true, map[string]time.Time{"gt-ember": beat}, true, beat},
-		{"running seat without a heartbeat entry is unclocked", true, map[string]time.Time{"gt-other": beat}, true, time.Time{}},
-		{"running seat with a zero heartbeat is unclocked", true, map[string]time.Time{"gt-ember": {}}, true, time.Time{}},
-		{"seat not running gets no heartbeat clock", false, map[string]time.Time{"gt-ember": beat}, false, time.Time{}},
+		{"running seat with a heartbeat is clocked by it", true, map[string]time.Time{"gt-ember": beat}, nil, true, beat, "heartbeat"},
+		{"running seat without a heartbeat entry is unclocked", true, map[string]time.Time{"gt-other": beat}, nil, true, time.Time{}, ""},
+		{"running seat with a zero heartbeat is unclocked", true, map[string]time.Time{"gt-ember": {}}, nil, true, time.Time{}, ""},
+		{"seat not running gets no heartbeat clock", false, map[string]time.Time{"gt-ember": beat}, nil, false, time.Time{}, ""},
+		{"seat the host tmux clocks keeps its time and no beat label", true, map[string]time.Time{"gt-ember": beat}, map[string]time.Time{"gt-ember": tmuxAt}, true, tmuxAt, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -572,7 +578,8 @@ func TestBuildDashPolecatsSandboxActivity(t *testing.T) {
 			s := dashSeat{Rig: "gastown", Name: "ember", Session: "gt-ember", Item: item,
 				Issue: &beads.Issue{ID: "gt-1", Title: "one"}, Sandbox: dashSandboxSeat{Seat: true, Sampled: true},
 				HookedAt: now.Add(-8 * time.Minute)}
-			got := buildDashPolecats(dashPolecatInputs{Now: now, SessionsKnown: true, Seats: []dashSeat{s}, Heartbeats: tt.beats})
+			got := buildDashPolecats(dashPolecatInputs{Now: now, SessionsKnown: true, Seats: []dashSeat{s},
+				Heartbeats: tt.beats, Sessions: tt.sessions})
 			if len(got) != 1 {
 				t.Fatalf("rows = %d, want 1", len(got))
 			}
@@ -584,6 +591,9 @@ func TestBuildDashPolecatsSandboxActivity(t *testing.T) {
 				t.Errorf("LastActive = %v, want nil", *got[0].LastActive)
 			case !tt.wantAfter.IsZero() && (got[0].LastActive == nil || !got[0].LastActive.Equal(tt.wantAfter)):
 				t.Errorf("LastActive = %v, want %v", got[0].LastActive, tt.wantAfter)
+			}
+			if got[0].LastActiveBy != tt.wantBy {
+				t.Errorf("LastActiveBy = %q, want %q", got[0].LastActiveBy, tt.wantBy)
 			}
 		})
 	}
@@ -605,6 +615,9 @@ func TestBuildDashPolecatsTmuxTimeWins(t *testing.T) {
 		Heartbeats: map[string]time.Time{"gt-ember": beat}})
 	if len(got) != 1 || got[0].LastActive == nil || !got[0].LastActive.Equal(tmuxAt) {
 		t.Fatalf("row = %+v, want LastActive = the tmux time %v", got, tmuxAt)
+	}
+	if got[0].LastActiveBy != "" {
+		t.Errorf("LastActiveBy = %q, want empty for a tmux clock", got[0].LastActiveBy)
 	}
 }
 
@@ -688,11 +701,17 @@ func TestDashboardPolecatsReadsHeartbeatsOnlyForSandboxSeats(t *testing.T) {
 	if got := rows["ember"].LastActive; got == nil || !got.Equal(beat) {
 		t.Errorf("ember LastActive = %v, want its heartbeat %v", got, beat)
 	}
+	if got := rows["ember"].LastActiveBy; got != "heartbeat" {
+		t.Errorf("ember LastActiveBy = %q, want heartbeat", got)
+	}
 	if got := rows["cinder"].LastActive; got != nil {
 		t.Errorf("cinder LastActive = %v, want nil without a heartbeat", *got)
 	}
 	if got := rows["forge"].LastActive; got == nil || !got.Equal(tmuxAt) {
 		t.Errorf("forge LastActive = %v, want the tmux time %v", got, tmuxAt)
+	}
+	if got := rows["forge"].LastActiveBy; got != "" {
+		t.Errorf("forge LastActiveBy = %q, want empty for a tmux clock", got)
 	}
 	if got := rows["quill"].LastActive; got != nil {
 		t.Errorf("quill LastActive = %v, want nil for a seat not running", *got)
