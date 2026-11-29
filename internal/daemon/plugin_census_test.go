@@ -18,8 +18,8 @@ func TestPluginCensusLine(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	if err := beads.WriteCensusSink(dispatch.PluginCensusPath(town, "town-metrics"), []beads.CensusRow{
-		{Verb: "comments", Caller: "cmd.metricsHour", Count: 2903},
-		{Verb: "list", Caller: "cmd.snapshot", Count: 7},
+		{Verb: "comments", Caller: "metricsHour", Count: 2903},
+		{Verb: "list", Caller: "snapshot", Count: 7},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestPluginCensusLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := beads.WriteCensusSink(dispatch.PluginCensusPath(town, "remove-fails"), []beads.CensusRow{
-		{Verb: "comments", Caller: "cmd.metricsHour", Count: 5},
+		{Verb: "comments", Caller: "metricsHour", Count: 5},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestPluginCensusLine(t *testing.T) {
 		kept                bool
 		removeErr           error
 	}{
-		{plugin: "town-metrics", want: "Handler: bd census (plugin town-metrics): total=2910 top: comments@cmd.metricsHour=2903 list@cmd.snapshot=7", wantLines: 1},
+		{plugin: "town-metrics", want: "Handler: bd census (plugin town-metrics): total=2910 top: comments@metricsHour=2903 list@snapshot=7", wantLines: 1},
 		{plugin: "unreadable", want: "unreadable at " + dispatch.PluginCensusPath(town, "unreadable"), wantLines: 1, kept: true},
 		{plugin: "missing", wantLines: 0},
 		{plugin: "remove-fails", want: "read but not removed", want2: "total=5", wantLines: 2, kept: true, removeErr: errors.New("device busy")},
