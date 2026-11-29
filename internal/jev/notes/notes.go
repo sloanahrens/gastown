@@ -1,13 +1,13 @@
-// Package notes is the advisory weekly read of the town's memory notes and
-// handbook. A pass reads each markdown file in the memory directory and the
-// operator handbook, asks Jev whether the text still describes the town, whether
-// it relies on something that is gone, and what kind of thing, and appends one
-// line per file to a log. The same pass gives each file a mechanical label that
-// Jev's answers are scored against: the backticked repo paths, gt/bd/hm
-// subcommands and flags, and config keys the text names are checked against the
-// rig's main tree in the submission battery's bare clone and against the
-// installed binaries' --help, with no Jev call. It never edits or deletes a
-// note: the log is the only thing it writes.
+// Package notes is the advisory weekly read of the town's memory notes. A
+// pass reads each markdown file in the memory directory, asks Jev whether the
+// text still describes the town, whether it relies on something that is gone,
+// and what kind of thing, and appends one line per file to a log. The same
+// pass gives each file a mechanical label that Jev's answers are scored
+// against: the backticked repo paths, gt/bd/hm subcommands and flags, and
+// config keys the text names are checked against the rig's main tree in the
+// submission battery's bare clone and against the installed binaries' --help,
+// with no Jev call. It never edits or deletes a note: the log is the only
+// thing it writes.
 //
 // A file is asked about again only when its content hash changes or 30 days
 // pass, read from the log's own lines. A call that got no reply does not count,
@@ -48,15 +48,12 @@ const (
 	MaxTextRunes = 12000
 )
 
-// The families of file a pass reads.
-const (
-	SourceMemory   = "memory"
-	SourceHandbook = "handbook"
-)
+// SourceMemory is the family of file a pass reads: the memory notes.
+const SourceMemory = "memory"
 
 // File is one markdown file the pass reads.
 type File struct {
-	// Source is SourceMemory or SourceHandbook; Name is the file's base name.
+	// Source is SourceMemory; Name is the file's base name.
 	Source string
 	Name   string
 	// Path is where the file is read from.
@@ -271,8 +268,7 @@ type state struct {
 
 // sourceNames say what a Source is in the state.
 var sourceNames = map[string]string{
-	SourceMemory:   "memory note",
-	SourceHandbook: "operator handbook",
+	SourceMemory: "memory note",
 }
 
 func buildState(d due, now time.Time) state {

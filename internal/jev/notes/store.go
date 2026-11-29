@@ -39,8 +39,8 @@ type Line struct {
 	// TS is when the line was logged. A file is not asked again until AskAgain
 	// has passed since this time, unless its Hash changes.
 	TS time.Time `json:"ts"`
-	// Source is the family the file belongs to, SourceMemory or SourceHandbook,
-	// and File its name within it.
+	// Source is the family the file belongs to, SourceMemory, and File its name
+	// within it.
 	Source string `json:"source"`
 	File   string `json:"file"`
 	// Hash is HashContent of the file's text when it was asked about.

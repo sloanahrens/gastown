@@ -51,9 +51,8 @@ type Settings struct {
 // usage ledger under the Caller name, the submission battery's bare clone,
 // fetched under the clone's fetch lock, the installed binaries' --help and the
 // cap read from the same ledger. The files are the memory directory's
-// markdown under the Claude config dir the sessions run with and the operator
-// handbook under the home directory. warnings receives the ledger's own
-// warnings and may be nil.
+// markdown under the Claude config dir the sessions run with. warnings receives
+// the ledger's own warnings and may be nil.
 func Open(townRoot string, s Settings, warnings io.Writer) (*Pass, error) {
 	capUSD := s.MaxUSDPerDay
 	if capUSD == 0 {
@@ -95,11 +94,7 @@ func listNotes(getenv func(string) string, userHome func() (string, error), town
 	if err != nil {
 		return nil, fmt.Errorf("finding the Claude config dir: %w", err)
 	}
-	home, err := userHome()
-	if err != nil {
-		return nil, fmt.Errorf("finding the home directory: %w", err)
-	}
-	return listFiles(configDir, home, townRoot)
+	return listFiles(configDir, townRoot)
 }
 
 // memoryDir is the memory directory of the sessions run from townRoot, under
@@ -113,17 +108,9 @@ func memoryDir(configDir, townRoot string) (string, error) {
 	return filepath.Join(project, "memory"), nil
 }
 
-// handbookPath is the operator handbook under the home directory home. The
-// handbook is the operator's /gastown command in the slash-commands checkout,
-// not per-town session config, so it stays under home when CLAUDE_CONFIG_DIR
-// moves the memory directory.
-func handbookPath(home string) string {
-	return filepath.Join(home, ".claude", "commands", "gastown.md")
-}
-
-// listFiles lists the markdown files in the memory directory and the handbook.
-// A missing directory or handbook is no files, not an error.
-func listFiles(configDir, home, townRoot string) ([]File, error) {
+// listFiles lists the markdown files in the memory directory. A missing
+// directory is no files, not an error.
+func listFiles(configDir, townRoot string) ([]File, error) {
 	var files []File
 	dir, err := memoryDir(configDir, townRoot)
 	if err != nil {
@@ -138,17 +125,13 @@ func listFiles(configDir, home, townRoot string) ([]File, error) {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
-		// Follow a link, as the handbook path below does: the operator may keep
-		// a note elsewhere and link it in. The target must be a markdown note
-		// too, so a link named .md cannot send some other file to Jev.
+		// Follow a link: the operator may keep a note elsewhere and link it in.
+		// The target must be a markdown note too, so a link named .md cannot
+		// send some other file to Jev.
 		if !isNoteFile(path) {
 			continue
 		}
 		files = append(files, File{Source: SourceMemory, Name: e.Name(), Path: path})
-	}
-	handbook := handbookPath(home)
-	if info, err := os.Stat(handbook); err == nil && info.Mode().IsRegular() {
-		files = append(files, File{Source: SourceHandbook, Name: filepath.Base(handbook), Path: handbook})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].key() < files[j].key() })
 	return files, nil
