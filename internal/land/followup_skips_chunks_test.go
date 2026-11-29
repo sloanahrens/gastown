@@ -1,6 +1,7 @@
 package land
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,34 @@ func skippedN(n, fileLen int) []FollowupSkipped {
 		out = append(out, FollowupSkipped{Class: "behaviour", File: fmt.Sprintf("%0*d", fileLen, i), Reason: "doc-nit", Fingerprint: fmt.Sprintf("om-fp:%012d", i)})
 	}
 	return out
+}
+
+// findingOfSize returns a skipped finding that skipChunks counts as n bytes. The File
+// field is padded to reach n, and the helper checks the count it reached, so a field
+// added to FollowupSkipped moves the padding instead of the rows (gt-2f93yl).
+func findingOfSize(t *testing.T, n int) FollowupSkipped {
+	t.Helper()
+	s := FollowupSkipped{Class: "behaviour", File: "x", Reason: "doc-nit", Fingerprint: "om-fp:sized"}
+	// Each character of File adds one byte to the marshalled finding.
+	pad := n - countedBytes(t, s) + 1
+	if pad < 1 {
+		t.Fatalf("a finding cannot count as %d bytes", n)
+	}
+	s.File = strings.Repeat("x", pad)
+	if got := countedBytes(t, s); got != n {
+		t.Fatalf("finding counts %d bytes, want %d", got, n)
+	}
+	return s
+}
+
+// countedBytes is the size skipChunks charges a finding: its marshalled JSON and a newline.
+func countedBytes(t *testing.T, s FollowupSkipped) int {
+	t.Helper()
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(raw) + 1
 }
 
 // TestFollowupSkipsChunksSplit: a record whose findings fit one line is one line;
@@ -38,6 +67,56 @@ func TestFollowupSkipsChunksSplit(t *testing.T) {
 			t.Parallel()
 			in := skippedN(tc.n, 20)
 			chunks, err := skipChunks(in, tc.limit)
+			if err != nil {
+				t.Fatalf("skipChunks: %v", err)
+			}
+			var sizes []int
+			var joined []FollowupSkipped
+			for _, c := range chunks {
+				sizes = append(sizes, len(c))
+				joined = append(joined, c...)
+			}
+			if !reflect.DeepEqual(sizes, tc.wantChunks) || !reflect.DeepEqual(joined, in) {
+				t.Errorf("chunks of %v with findings %v, want %v holding the record's findings in order", sizes, joined, tc.wantChunks)
+			}
+		})
+	}
+	// The byte boundaries at the real limit: a finding of exactly room bytes fills a chunk
+	// alone and one byte more is refused; two findings share a chunk while they sum to
+	// room or less, and split once they sum past it (gt-2f93yl).
+	room := maxReviewLineBytes - maxReviewLineBytes/4
+	half := room / 2
+	for _, tc := range []struct {
+		name       string
+		sizes      []int
+		wantChunks []int
+		wantErr    bool
+	}{
+		{"one finding of exactly room bytes", []int{room}, []int{1}, false},
+		{"one finding of room plus one bytes", []int{room + 1}, nil, true},
+		{"two findings summing to room", []int{half, room - half}, []int{2}, false},
+		{"two findings summing to room plus one", []int{half, room - half + 1}, []int{1, 1}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var in []FollowupSkipped
+			for _, n := range tc.sizes {
+				in = append(in, findingOfSize(t, n))
+			}
+			chunks, err := skipChunks(in, maxReviewLineBytes)
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "does not fit a review line") {
+					t.Fatalf("skipChunks = %v, want the oversize finding refused", err)
+				}
+				f := reviewsFileIn(t)
+				if err := f.AppendSkipsChunked(FollowupSkipsRecord{BeadID: "gt-abc", Rig: "gastown", Findings: in}); err == nil {
+					t.Fatal("AppendSkipsChunked = nil, want the oversize finding refused")
+				}
+				if _, statErr := os.Stat(f.Path); !os.IsNotExist(statErr) {
+					t.Errorf("the file exists (%v): a refused finding was written", statErr)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("skipChunks: %v", err)
 			}
