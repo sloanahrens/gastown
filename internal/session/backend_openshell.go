@@ -863,6 +863,18 @@ func divergenceOf(g pushGit, branch, local, remote string) (divergence, error) {
 func (b *openshellBackend) Name() string     { return BackendOpenShell }
 func (b *openshellBackend) Tmux() *tmux.Tmux { return b.tmux }
 
+// pushFailed is Prepare's failed push: git's reason, however many lines it
+// prints, joined on one line as refusalLine joins it. Unwrap is the cause.
+type pushFailed struct {
+	branch string
+	cause  error
+}
+
+func (e *pushFailed) Error() string {
+	return "pushing " + e.branch + " to forgejo: " + refusalLine(e.cause.Error())
+}
+func (e *pushFailed) Unwrap() error { return e.cause }
+
 // Prepare makes the sandbox for spec.Session and fills it: the branch goes to
 // Forgejo, the sandbox is created and ready, the town skeleton and the
 // runtime files are extracted, the clone is made and the record is written.
@@ -957,7 +969,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	if err := spec.Trace.Phase("push", func() error {
 		return b.push(filepath.Join(spec.TownRoot, spec.Rig, ".repo.git"), spec.Branch)
 	}); err != nil {
-		return nil, fmt.Errorf("pushing %s to forgejo: %w", spec.Branch, err)
+		return nil, &pushFailed{branch: spec.Branch, cause: err}
 	}
 
 	stage, err := b.stageDir()
