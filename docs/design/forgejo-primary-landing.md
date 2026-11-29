@@ -173,6 +173,39 @@ grammar or wording fix. One under `.forgejo/workflows/` is skipped as
 `protected-path`, because an agent push may not change a workflow file. The feed
 logs each skip and its reason.
 
+## What protects the workflow files
+
+Forgejo's branch rules do not cover a new branch that adds a workflow file. A
+workflow file decides what runs on a runner. The town therefore installs a
+pre-receive hook, `20-gt-protect-workflows`, in Forgejo itself. It reads lists
+that sit beside it:
+
+- the repositories it protects;
+- the accounts allowed to change workflow files (the human);
+- the landing bot, which may fast-forward `main` with a workflow change, so a
+  reviewed branch can land;
+- the account that publishes `green/**` refs;
+- the polecat account, which may push workflow edits only to `polecat/` and
+  `land/` refs.
+
+For any other pusher, it refuses any push that touches `.forgejo/workflows/`,
+`.gitea/workflows/` or `.github/workflows/` in a protected repository. A pusher
+it cannot identify counts as not on the list.
+
+## Operator-only acts
+
+[The security model](../architecture.md#the-security-model) lists the acts a
+person keeps. Some of them run through the *auth broker*, `gt-approve`, which
+runs as its own macOS user, `gt-forge`. Each run is for one named rule. The
+broker mints one token for it. The operator types the confirmation. The broker
+revokes the token when the run ends. The run is logged.
+
+The rules in use cover Forgejo provisioning and resync, the cutover and probe
+programs, and the sources secret.
+
+The Mac's default Forgejo credential is the landing bot's, which the hook
+refuses.
+
 ## What changes, decision by decision
 
 One subsection per epic decision, naming the code it lands in. "New" means the
