@@ -294,3 +294,63 @@ func TestReconcilerCycleReadFails(t *testing.T) {
 		})
 	}
 }
+
+// TestMaintenanceGCReconcilerCycleNamesItself pins that a cycle the reconciler
+// starts names itself in the maintenance flag's holder (gt-iukjfo): a gc tick
+// refused beside it names the cycle, the name clears when the cycle ends, and a
+// failed database list clears it before the flag is released.
+func TestMaintenanceGCReconcilerCycleNamesItself(t *testing.T) {
+	t.Parallel()
+	overdueBackup := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+
+	t.Run("a reconciler cycle's hold names the cycle", func(t *testing.T) {
+		t.Parallel()
+		d, f, logs, _ := reconcilerStartDaemon(t, nil)
+		f.sizes = map[string]gcMeasure{"hq": {mib, mib}}
+		// Capture the dispatched body so the flag stays held while the test
+		// refuses a tick beside it.
+		var cycle func()
+		d.maint.dispatch = func(fn func()) { cycle = fn }
+
+		if !d.reconcilerStartCycle(gcTestNow, overdueBackup) {
+			t.Fatal("reconcilerStartCycle() = false, want it to start a cycle")
+		}
+		if cycle == nil {
+			t.Fatal("reconcilerStartCycle dispatched no cycle")
+		}
+
+		logs.Reset()
+		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+		want := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
+		if got := strings.TrimSpace(logs.String()); got != want {
+			t.Errorf("the refused tick logged %q, want %q", got, want)
+		}
+
+		cycle()
+		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
+			t.Errorf("the holder %q outlived the cycle", holder)
+		}
+		if d.maintenanceGCRunning.Load() {
+			t.Error("the flag is still held after the cycle ended")
+		}
+	})
+
+	t.Run("a failed list clears the holder", func(t *testing.T) {
+		t.Parallel()
+		d, _, _, _ := reconcilerStartDaemon(t, func(d *Daemon) {
+			d.maint.gcDatabases = func(string) ([]string, error) {
+				return nil, errors.New("the lister failed")
+			}
+		})
+
+		if d.reconcilerStartCycle(gcTestNow, overdueBackup) {
+			t.Fatal("reconcilerStartCycle() = true, want false on a failed list")
+		}
+		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
+			t.Errorf("the holder %q survived a failed list", holder)
+		}
+		if d.maintenanceGCRunning.Load() {
+			t.Error("the flag is still held after a failed list")
+		}
+	})
+}

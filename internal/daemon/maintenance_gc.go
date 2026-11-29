@@ -1105,8 +1105,9 @@ func (d *Daemon) startMaintenanceGC(databases []string, windowEnd time.Time, req
 			d.logger.Printf("scheduled_maintenance: the maintenance flag is held by %s — skipping this tick", holder)
 			return
 		}
-		// An unnamed take (the catch-up backup, the archive pass) never stores a
-		// name, so its hold reads as another maintenance task.
+		// An unnamed take (the catch-up backup, the catch-up gc, the archive
+		// request, the standby path, the archive pass) never stores a name, so
+		// its hold reads as another maintenance task.
 		d.logger.Printf("scheduled_maintenance: the maintenance flag is held by another maintenance task — skipping this tick")
 		return
 	}
