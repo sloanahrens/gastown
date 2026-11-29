@@ -109,6 +109,42 @@ func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	}
 }
 
+// TestNoBeadAccessOutboxPollRunDispatches pins Run's dispatch side: a tick Run
+// takes from the outbox poll channel starts the poll, so a regression that
+// drops the case never reaches the seam (gt-n03cyd).
+func TestNoBeadAccessOutboxPollRunDispatches(t *testing.T) {
+	t.Parallel()
+	r := startOutboxPollRun(t)
+	var calls atomic.Int32
+	ran := make(chan struct{}, 1)
+	r.d.outboxPollTick = func(context.Context) error {
+		calls.Add(1)
+		ran <- struct{}{}
+		return nil
+	}
+	bounded, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	select {
+	case <-r.asked:
+	case <-bounded.Done():
+		t.Fatal("Run never asked for the outbox poll's ticker: the start path does not wire it in")
+	}
+	select {
+	case r.ticks <- time.Now():
+	case <-bounded.Done():
+		t.Fatal("Run never took the tick sent on the outbox poll channel")
+	}
+	select {
+	case <-ran:
+	case <-bounded.Done():
+		t.Fatal("the tick Run took never reached the outbox poll's seam")
+	}
+	r.stop(t)
+	if got := calls.Load(); got != 1 {
+		t.Errorf("the seam ran %d times after one tick, want exactly once", got)
+	}
+}
+
 // TestNoBeadAccessOutboxPollRunStopsItsTicker pins Run's shutdown side: after
 // Run returns, the ticker it started is stopped exactly once (gt-8688iv).
 func TestNoBeadAccessOutboxPollRunStopsItsTicker(t *testing.T) {
