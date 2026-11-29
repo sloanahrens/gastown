@@ -1690,6 +1690,36 @@ func TestCallLogSentinelNamedActorNoSlot(t *testing.T) {
 	}
 }
 
+// TestCallLogSentinelNamedActorCap pins the sentinel-named actor at the actor
+// cap: with maxActorKeys named actors kept, a call whose actor the caller names
+// "(none)" counts under its own key, and the (other) overflow bucket stays empty
+// (gt-ydztac).
+func TestCallLogSentinelNamedActorCap(t *testing.T) {
+	t.Parallel()
+	l, err := newCallLog(testOptions(t), func([]byte) error { return nil })
+	if err != nil {
+		t.Fatalf("newCallLog: %v", err)
+	}
+	for i := 0; i < maxActorKeys; i++ {
+		l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: fmt.Sprintf("actor%02d", i), Argv: []string{"list"}})
+	}
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: noneActor, Argv: []string{"list"}})
+	if err := l.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	got := l.Stats().Actors
+	if want := (ActorStats{Reads: 1}); got[namedNoneActor] != want {
+		t.Errorf("actor %s = %+v, want %+v; the sentinel-named actor lost its own key at the cap", namedNoneActor, got[namedNoneActor], want)
+	}
+	if s, ok := got[otherActor]; ok {
+		t.Errorf("actor %s = %+v, want the bucket absent when only the sentinel-named actor follows the cap", otherActor, s)
+	}
+	if want := maxActorKeys + 1; len(got) != want {
+		t.Errorf("kept %d actor keys, want %d", len(got), want)
+	}
+}
+
 // TestCallLogRefusalCodes: each of the gateway's ten refusal codes is logged
 // and counted as written, and any other refusal value is logged as the fixed
 // placeholder (unknown), which Stats counts under its own key, not (other).
