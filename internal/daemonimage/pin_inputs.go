@@ -1,9 +1,13 @@
 package daemonimage
 
-// devopsInputPaths is what the daemon image builds from the devops repository
-// (tools.go, build.go): the three commands, the packages they import, the
-// cloud-check file staged beside cloudcheck, and the module files. A change
-// outside this list cannot reach the image (gt-f3rjtl).
+// devopsInputPaths is what the daemon image builds from the devops repository:
+// the three commands, the packages they import, the cloud-check file staged
+// beside cloudcheck, and the module files. TestDevopsInputPaths enforces only
+// that the list holds the command packages and the cloud-check file that
+// tools.go names (devopsBuildPaths). The packages the commands import and the
+// module files are kept by hand: when cmd/reporter, cmd/release-reporter or
+// cmd/cloudcheck changes its imports, read them in the devops repository and
+// update this list (gt-f3rjtl).
 var devopsInputPaths = []string{
 	"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "internal/forgeowner", "internal/ledgerdb",
 	"pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "go.mod", "go.sum",
