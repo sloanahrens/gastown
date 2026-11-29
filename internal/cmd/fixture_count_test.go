@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // countTree measures one fixture tree: the regular files and directories below
@@ -76,4 +77,46 @@ func TestCountTree(t *testing.T) {
 			t.Fatal("countTree on a path that does not exist = nil error, want the walk error")
 		}
 	})
+}
+
+// TestFixtureCount reports what one fixture builder costs to materialise and
+// remove: the tree countTree measures, the build time and the removal time.
+// Each row builds once into the t.TempDir() the builder makes for itself, then
+// removes that tree. The callers literal is the number of fakeModule(t, ...)
+// call sites in internal/cmd on origin/main: git grep -o 'fakeModule(t,'.
+func TestFixtureCount(t *testing.T) {
+	rows := []struct {
+		name    string
+		build   func(t *testing.T) string
+		callers int
+	}{
+		{
+			name:    "fakeModule",
+			build:   func(t *testing.T) string { return fakeModule(t, "gastown/refinery/rig") },
+			callers: 70,
+		},
+	}
+	for _, row := range rows {
+		buildStart := time.Now()
+		root := row.build(t)
+		buildMS := time.Since(buildStart).Milliseconds()
+
+		files, dirs, bytes, err := countTree(root)
+		if err != nil {
+			t.Fatalf("%s: countTree(%q): %v", row.name, root, err)
+		}
+		if files == 0 || dirs == 0 {
+			t.Fatalf("%s: built %q with %d files and %d dirs; want a populated tree",
+				row.name, root, files, dirs)
+		}
+
+		removeStart := time.Now()
+		if err := os.RemoveAll(root); err != nil {
+			t.Fatalf("%s: remove %q: %v", row.name, root, err)
+		}
+		removeMS := time.Since(removeStart).Milliseconds()
+
+		t.Logf("%s: files=%d dirs=%d bytes=%d build=%dms remove=%dms callers=%d",
+			row.name, files, dirs, bytes, buildMS, removeMS, row.callers)
+	}
 }
