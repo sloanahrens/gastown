@@ -1606,28 +1606,37 @@ func rigFollowupBudgetPercent(rigPath string) (int, error) {
 // until the open count falls, and a landing rate is not a news rate (gt-4ty22).
 const followupBackpressureAlertEvery = 24 * time.Hour
 
+// followupBackpressureClockPath is the alert clock's directory for the feed's
+// backpressure item: <town>/.runtime/followup-backpressure, one entry per rig,
+// so the day's slot survives a daemon roll (gt-eyxn3n).
+func followupBackpressureClockPath(townRoot string) string {
+	return filepath.Join(townRoot, ".runtime", "followup-backpressure")
+}
+
 // followupBackpressureAlert is the feed's low attention item for one rig: the
 // findings merge_queue.followup_backpressure held back, escalated at most once
-// a day. The record lives here rather than on the lander, which holds no state
-// between landings, and the mutex covers the feed's goroutine outliving the
-// timeout that abandoned it (gt-4ty22).
+// a day. The day's record is the alert clock's entry for the rig, not the
+// closure's memory, so a daemon roll does not raise the item again. The mutex
+// makes the read and the stamp one step, and the feed's goroutine can outlive
+// the timeout that abandoned it (gt-4ty22).
 func (d *Daemon) followupBackpressureAlert(rigName string) func(message string) {
 	var mu sync.Mutex
-	var last time.Time
 	key := "followup-backpressure:" + rigName
 	return func(message string) {
-		now := d.clk().Now()
+		clock := alertClock{dir: followupBackpressureClockPath(d.config.TownRoot)}
 		mu.Lock()
-		raised := !last.IsZero() && now.Sub(last) < followupBackpressureAlertEvery
-		if !raised {
-			last = now
-		}
+		due, err := clock.due(rigName, d.clk().Now(), followupBackpressureAlertEvery)
 		mu.Unlock()
-		if raised {
+		// A day that cannot be stamped still raises: the item is the only record
+		// of what the bound held back, so the failure is logged and the item
+		// goes out (gt-eyxn3n).
+		if err != nil {
+			d.logger.Printf("landing_worker: %s: the follow-up backpressure day was not recorded: %v", rigName, err)
+		}
+		if !due {
 			return
 		}
-		// The item is the only record of what the bound held back, so a
-		// delivery that failed keeps the day's slot and is logged rather than
+		// A delivery that failed keeps the day's slot and is logged rather than
 		// dropped (gt-4ty22).
 		if err := d.escalateAlertSeverity("low", key, "landing_worker", message); err != nil {
 			d.logger.Printf("landing_worker: %s: the follow-up backpressure item was not raised: %v", rigName, err)
