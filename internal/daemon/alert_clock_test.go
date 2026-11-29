@@ -212,6 +212,88 @@ func TestAlertClockRefusesAnUnsafeKey(t *testing.T) {
 	}
 }
 
+// TestAlertClockDue covers the once-per-window rule: an item never raised is
+// due and stamped; a raise inside the window is not due and leaves the stamp
+// alone; a raise a full window after the stamp is due again. A stamp that
+// cannot be written still reports due with the write error, so the caller
+// raises the item and logs the failure rather than suppressing it.
+func TestAlertClockDue(t *testing.T) {
+	t.Parallel()
+
+	const (
+		key   = "followup-backpressure"
+		every = 24 * time.Hour
+	)
+	raised := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
+
+	type call struct {
+		after   time.Duration // offset from raised
+		wantDue bool
+		wantErr bool
+		// wantStamp is the instant the clock holds after the call; zero means
+		// nothing is stamped.
+		wantStamp time.Time
+	}
+
+	tests := []struct {
+		name       string
+		unwritable bool
+		calls      []call
+	}{
+		{
+			name: "first call is due and stamps, 23 hours later is not due and does not stamp, 24 hours after the stamp is due",
+			calls: []call{
+				{after: 0, wantDue: true, wantStamp: raised},
+				{after: 23 * time.Hour, wantDue: false, wantStamp: raised},
+				{after: 24 * time.Hour, wantDue: true, wantStamp: raised.Add(24 * time.Hour)},
+			},
+		},
+		{
+			name:       "an unwritable directory is due with the write error and nothing is stamped",
+			unwritable: true,
+			calls: []call{
+				{after: 0, wantDue: true, wantErr: true},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := filepath.Join(t.TempDir(), "alert-clock")
+			if tc.unwritable {
+				// A regular file at the clock's path makes the directory create fail.
+				if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
+					t.Fatalf("writing the blocking file: %v", err)
+				}
+			}
+			c := alertClock{dir: dir}
+
+			for i, step := range tc.calls {
+				now := raised.Add(step.after)
+				due, err := c.due(key, now, every)
+				if due != step.wantDue {
+					t.Fatalf("call %d: due(%v) = %v, want %v", i, now, due, step.wantDue)
+				}
+				if (err != nil) != step.wantErr {
+					t.Fatalf("call %d: due(%v) error = %v, want an error: %v", i, now, err, step.wantErr)
+				}
+
+				got, ok := c.last(key)
+				if step.wantStamp.IsZero() {
+					if ok {
+						t.Fatalf("call %d: clock holds %v, want nothing stamped", i, got)
+					}
+					continue
+				}
+				if !ok || !got.Equal(step.wantStamp) {
+					t.Fatalf("call %d: clock holds %v (stamped %v), want %v", i, got, ok, step.wantStamp)
+				}
+			}
+		})
+	}
+}
+
 // alertClockTree lists every path under root relative to it, so a test can
 // tell whether a call created or wrote anything under that root.
 func alertClockTree(t *testing.T, root string) []string {
