@@ -523,14 +523,11 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 
 	// With a bd gateway configured, initialize the rig's database through bd.real
 	// in a temporary workspace and push the town copy, so the rig is usable through
-	// the gateway at once. Either step's failure is a warning; the rig add stands.
+	// the gateway at once. A gateway failure is a warning; the identity bead error
+	// finishes the command after the remaining steps (gt-40865m).
 	gatewayErr, identityErr := processRigAddWorkspace(os.Getenv).runWithIdentity(cmd.Context(), townRoot, name, newRig.Config.Prefix, createIdentity)
 	if gatewayErr != nil {
 		fmt.Printf("  %s Bd gateway: %v\n", style.Warning.Render("!"), gatewayErr)
-	}
-	if identityErr != nil {
-		// Non-fatal: rig is functional without the identity bead
-		fmt.Printf("  %s Could not create rig identity bead: %v\n", style.Warning.Render("!"), identityErr)
 	}
 
 	// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
@@ -580,7 +577,7 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 	fmt.Printf("  gt crew add <name> --rig %s   # Create your personal workspace\n", name)
 	fmt.Printf("  cd %s/crew/<name>              # Start working\n", filepath.Join(townRoot, name))
 
-	return nil
+	return rigAddFinish(name, beads.RigBeadIDWithPrefix(newRig.Config.Prefix, name), identityErr)
 }
 
 // GetRigLED returns the LED indicator for a rig based on session and operational state.
@@ -1150,10 +1147,12 @@ func runRigAdopt(_ *cobra.Command, args []string) error {
 		fmt.Printf("  Run 'gt doctor fix rig-database' to repair if needed.\n")
 	}
 
-	// Create rig identity bead if prefix is set
+	// Create rig identity bead if prefix is set. An existing bead is left alone;
+	// a failed create finishes the command after the remaining steps (gt-40865m).
+	rigBeadID := beads.RigBeadIDWithPrefix(result.BeadsPrefix, name)
+	var identityErr error
 	if result.BeadsPrefix != "" {
 		bd := beads.New(rigPath)
-		rigBeadID := beads.RigBeadIDWithPrefix(result.BeadsPrefix, name)
 
 		// Check if bead already exists
 		if _, err := bd.Show(rigBeadID); err != nil {
@@ -1163,7 +1162,7 @@ func runRigAdopt(_ *cobra.Command, args []string) error {
 				State:  beads.RigStateActive,
 			}
 			if _, err := beads.CreateRigBead(bd, name, fields); err != nil {
-				fmt.Printf("  %s Could not create rig identity bead: %v\n", style.Warning.Render("!"), err)
+				identityErr = err
 			} else {
 				fmt.Printf("  %s Created rig identity bead: %s\n", style.Success.Render("✓"), rigBeadID)
 			}
@@ -1190,7 +1189,7 @@ func runRigAdopt(_ *cobra.Command, args []string) error {
 		fmt.Printf("  Default branch: %s\n", result.DefaultBranch)
 	}
 
-	return nil
+	return rigAddFinish(name, rigBeadID, identityErr)
 }
 
 // resetMailRole returns the role whose mail a reset clears: the --role value

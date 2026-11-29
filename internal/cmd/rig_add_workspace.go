@@ -100,6 +100,16 @@ func (w rigAddWorkspace) runWithIdentity(ctx context.Context, townRoot, rig, pre
 	return gatewayErr, identityErr
 }
 
+// rigAddFinish turns the identity bead error into the command's error. The rig is
+// added either way, but the daemon reads the bead for the rig's status, so a
+// failed bead fails the command and names the fix that creates it (gt-40865m).
+func rigAddFinish(rig, beadID string, identityErr error) error {
+	if identityErr == nil {
+		return nil
+	}
+	return fmt.Errorf("rig %s: creating rig identity bead %s: %w; run 'gt doctor fix rig-beads-exist' to create it", rig, beadID, identityErr)
+}
+
 // unwiredRigAddStep names the first nil seam, so the refusal says what is missing.
 func unwiredRigAddStep(w rigAddWorkspace) string {
 	switch {
