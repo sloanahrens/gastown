@@ -466,6 +466,10 @@ type attentionSources struct {
 	// storyPointsAdoptions reads the weekly story-points adoptions log
 	// (gt-g2dgme); nil raises nothing.
 	storyPointsAdoptions func() ([]storyPointsAdoptionLine, error)
+	// storyPointsWeeklyFailed reads the record of a weekly run that spent the
+	// week on a failure, nil when there is none (attention_story_points_drift.go);
+	// nil raises nothing.
+	storyPointsWeeklyFailed func() (*storyPointsWeeklyFailure, error)
 	// metricsExtract reads the town's daily metrics extract at a tick's time:
 	// the newest day directory and its footer's gaps
 	// (metrics_extract_attention.go).
@@ -912,6 +916,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// The story point estimator's drift over the newest extract's landings,
 		// and the measure that could not be read (gt-my0o23).
 		{kind: attention.KindStoryPointsDrift, collect: s.collectStoryPointsDrift},
+		// The weekly run's spent week, raised while its record stands under the
+		// same kind as the drift items (gt-zfkiez).
+		{kind: attention.KindStoryPointsDrift, collect: s.collectStoryPointsWeeklyFailed},
 		// The image pins patrol's last tick (gt-01lcq2): a pin at the stale
 		// bound, a read that failed (the whole tick's included), and the
 		// refresh bead it filed still unlanded. Separate entries for the
@@ -1327,6 +1334,9 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	}
 	s.storyPointsAdoptions = func() ([]storyPointsAdoptionLine, error) {
 		return readStoryPointsAdoptionLog(storyPointsAdoptionLogPath(d.config.TownRoot))
+	}
+	s.storyPointsWeeklyFailed = func() (*storyPointsWeeklyFailure, error) {
+		return readStoryPointsWeeklyFailure(filepath.Join(d.config.TownRoot, ".runtime", "storypoints", "weekly.failed"))
 	}
 	// The refusal window outlives the tick, so it is the Daemon's. The stats
 	// read exists only when a gateway is configured: a town without one raises

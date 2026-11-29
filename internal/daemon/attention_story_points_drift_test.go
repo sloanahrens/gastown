@@ -1,9 +1,11 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -951,4 +953,175 @@ func countKind(items []attention.Item, kind attention.Kind) int {
 		}
 	}
 	return n
+}
+
+// weeklyFailedAt is the time the weekly run in the weekly failure cases spent its
+// week, and weeklyFailedLine the error's first line it recorded.
+var (
+	weeklyFailedAt   = time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)
+	weeklyFailedLine = "read adoptions.jsonl: unexpected end of JSON input"
+)
+
+// weeklyFailedRig is the fixture with the weekly record answering read.
+func weeklyFailedRig(t *testing.T, read func() (*storyPointsWeeklyFailure, error)) *attentionFixture {
+	t.Helper()
+	f := newAttentionFixture(t, driftTick)
+	f.src.storyPointsWeeklyFailed = read
+	return f
+}
+
+// writeWeeklyFailedFile writes content as the record at path, its directory first.
+func writeWeeklyFailedFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestStoryPointsWeeklyFailureRaisesOneItemNamingTheTimeAndLine: a record raises one
+// medium item of the drift kind whose summary names the time and the line. The
+// tick runs the whole queue, so an unregistered collector raises nothing here.
+func TestStoryPointsWeeklyFailureRaisesOneItemNamingTheTimeAndLine(t *testing.T) {
+	t.Parallel()
+	f := weeklyFailedRig(t, func() (*storyPointsWeeklyFailure, error) {
+		return &storyPointsWeeklyFailure{At: weeklyFailedAt, Line: weeklyFailedLine}, nil
+	})
+	it := itemByKey(t, f.tick(t, driftTick), storyPointsWeeklyFailedKey)
+	if it.Kind != attention.KindStoryPointsDrift || it.Severity != attention.SeverityMedium {
+		t.Errorf("kind %v severity %v, want the drift kind at medium", it.Kind, it.Severity)
+	}
+	for _, want := range []string{"2026-11-15T09:00:00Z", "adoptions.jsonl"} {
+		if !strings.Contains(it.Summary, want) {
+			t.Errorf("summary = %q, want it to name %q", it.Summary, want)
+		}
+	}
+}
+
+// TestStoryPointsWeeklyFailureClearsWhenTheRecordIsGone: the next tick with the
+// record gone drops the item under the same key, and the events log it raised then
+// cleared.
+func TestStoryPointsWeeklyFailureClearsWhenTheRecordIsGone(t *testing.T) {
+	t.Parallel()
+	var rec *storyPointsWeeklyFailure
+	f := weeklyFailedRig(t, func() (*storyPointsWeeklyFailure, error) { return rec, nil })
+	rec = &storyPointsWeeklyFailure{At: weeklyFailedAt, Line: weeklyFailedLine}
+	first := f.tick(t, driftTick)
+	itemByKey(t, first, storyPointsWeeklyFailedKey)
+
+	rec = nil
+	second := f.tickFrom(t, first, driftTick.Add(time.Minute))
+	if it, ok := attention.Find(second, storyPointsWeeklyFailedKey); ok {
+		t.Fatalf("item %+v still held after the record is gone", it)
+	}
+	events := storyPointEvents(t, f, storyPointsWeeklyFailedKey)
+	if len(events) != 2 || events[0].State != attention.EventNew || events[1].State != attention.EventCleared {
+		t.Errorf("events = %+v, want a raised then a cleared line", events)
+	}
+}
+
+// TestStoryPointsWeeklyFailureRaisesTheUnreadableSummaryWhenTheReadFails: a record
+// that cannot be read raises the same key with a summary saying so.
+func TestStoryPointsWeeklyFailureRaisesTheUnreadableSummaryWhenTheReadFails(t *testing.T) {
+	t.Parallel()
+	f := weeklyFailedRig(t, func() (*storyPointsWeeklyFailure, error) {
+		return nil, errors.New("read weekly.failed: permission denied")
+	})
+	it := itemByKey(t, f.tick(t, driftTick), storyPointsWeeklyFailedKey)
+	if !strings.Contains(it.Summary, "cannot be read") {
+		t.Errorf("summary = %q, want it to say the record cannot be read", it.Summary)
+	}
+}
+
+// TestStoryPointsWeeklyFailureRaisesNothingWithNoReadSeam: a hand-built sources
+// value with no weekly read raises nothing, as the shared fixture does.
+func TestStoryPointsWeeklyFailureRaisesNothingWithNoReadSeam(t *testing.T) {
+	t.Parallel()
+	f := weeklyFailedRig(t, nil)
+	if items := f.collect(t, f.src.collectStoryPointsWeeklyFailed); len(items) != 0 {
+		t.Errorf("items = %+v, want none", items)
+	}
+}
+
+// TestStoryPointsWeeklyFailureLeavesTheDriftItemsAlone: a failing drift and an
+// unreadable record share the drift kind and each keeps its own key.
+func TestStoryPointsWeeklyFailureLeavesTheDriftItemsAlone(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, driftTick)
+	f.src.storyPointsDrift = func(time.Time) (metrics.StoryPointsDriftRead, error) {
+		return driftReading(0.42, true, "v1"), nil
+	}
+	f.src.storyPointsWeeklyFailed = func() (*storyPointsWeeklyFailure, error) {
+		return nil, errors.New("read weekly.failed: is a directory")
+	}
+	st := f.tick(t, driftTick)
+	itemByKey(t, st, storyPointsDriftKey)
+	itemByKey(t, st, storyPointsWeeklyFailedKey)
+	if n := countKind(st.Items, attention.KindStoryPointsDrift); n != 2 {
+		t.Errorf("items of the drift kind = %d, want 2: %+v", n, st.Items)
+	}
+}
+
+// TestStoryPointsWeeklyFailureIsWiredToTheTownRecord: the production sources read
+// the record under the town's storypoints state.
+func TestStoryPointsWeeklyFailureIsWiredToTheTownRecord(t *testing.T) {
+	t.Parallel()
+	d, _, _ := patrolReloadTown(t)
+	writeWeeklyFailedFile(t, filepath.Join(d.config.TownRoot, ".runtime", "storypoints", "weekly.failed"),
+		"2026-11-15T09:00:00Z\n"+weeklyFailedLine+"\n")
+	s := d.attentionSources(driftTick)
+	if s.storyPointsWeeklyFailed == nil {
+		t.Fatal("the production sources carry no weekly record read")
+	}
+	items, err := s.collectStoryPointsWeeklyFailed(context.Background())
+	if err != nil || len(items) != 1 || !strings.Contains(items[0].Summary, "adoptions.jsonl") {
+		t.Errorf("items = %+v, err = %v, want one item naming adoptions.jsonl", items, err)
+	}
+}
+
+// TestStoryPointsWeeklyFailureReadRows: the record is the time on the first line
+// and the error's first line after it. A missing file is no failure; a first line
+// that is no time, and a path that is a directory, are refused.
+func TestStoryPointsWeeklyFailureReadRows(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		content string
+		missing bool
+		dir     bool
+		wantErr bool
+	}{
+		{name: "the first two lines are read", content: "2026-11-15T09:00:00Z\n" + weeklyFailedLine + "\nmore\n"},
+		{name: "a missing file is no failure", missing: true},
+		{name: "a first line that is no time is refused", content: "not a time\nboom\n", wantErr: true},
+		{name: "a directory is refused", dir: true, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "weekly.failed")
+			switch {
+			case tc.dir:
+				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case !tc.missing:
+				writeWeeklyFailedFile(t, path, tc.content)
+			}
+			got, err := readStoryPointsWeeklyFailure(path)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, want an error %v", err, tc.wantErr)
+			}
+			if tc.missing || tc.wantErr {
+				if got != nil {
+					t.Errorf("record = %+v, want none", got)
+				}
+				return
+			}
+			if got == nil || !got.At.Equal(weeklyFailedAt) || got.Line != weeklyFailedLine {
+				t.Errorf("record = %+v, want the time and the first error line", got)
+			}
+		})
+	}
 }
