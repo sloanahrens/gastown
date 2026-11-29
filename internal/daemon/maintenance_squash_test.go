@@ -1822,6 +1822,69 @@ func TestSquashRunLeavesAnotherHoldersName(t *testing.T) {
 	}
 }
 
+// TestMaintenanceGCFlagHolderNamesTheCycle pins that the gc cycle names itself
+// in the maintenance flag's holder (gt-iukjfo): a tick it refuses names the
+// cycle, a hold no one named reads as another maintenance task, and the name is
+// gone once the cycle returns.
+func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
+	t.Parallel()
+	// startHeldCycle starts a cycle and captures its dispatched body instead of
+	// running it, so the flag stays held while the test looks at it.
+	startHeldCycle := func(t *testing.T) (*Daemon, *bytes.Buffer, func()) {
+		t.Helper()
+		d, logs := gcTestDaemon(t)
+		withGCFakes(t, d)
+		var cycle func()
+		d.maint.dispatch = func(fn func()) { cycle = fn }
+		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+		if cycle == nil {
+			t.Fatal("startMaintenanceGC dispatched no cycle")
+		}
+		return d, logs, cycle
+	}
+
+	t.Run("a gc cycle's hold names the cycle", func(t *testing.T) {
+		t.Parallel()
+		d, logs, _ := startHeldCycle(t)
+
+		logs.Reset()
+		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+
+		want := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
+		if got := strings.TrimSpace(logs.String()); got != want {
+			t.Errorf("refused tick logged %q, want %q", got, want)
+		}
+	})
+
+	t.Run("an unnamed hold reads as another maintenance task", func(t *testing.T) {
+		t.Parallel()
+		d, logs := gcTestDaemon(t)
+		// A take that stores no name, such as the catch-up backup.
+		d.maintenanceGCRunning.Store(true)
+
+		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+
+		want := "scheduled_maintenance: the maintenance flag is held by another maintenance task — skipping this tick"
+		if got := strings.TrimSpace(logs.String()); got != want {
+			t.Errorf("refused tick logged %q, want %q", got, want)
+		}
+	})
+
+	t.Run("the holder clears when the cycle ends", func(t *testing.T) {
+		t.Parallel()
+		d, _, cycle := startHeldCycle(t)
+
+		cycle()
+
+		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
+			t.Errorf("the holder %q outlived the cycle", holder)
+		}
+		if d.maintenanceGCRunning.Load() {
+			t.Error("the flag is still held after the cycle ended")
+		}
+	})
+}
+
 // TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree is the flag box: a call
 // refused by a held gc flag returns before doltMaintMu is taken, so the flag's
 // holder takes the mutex itself, and the flag stays the holder's until it

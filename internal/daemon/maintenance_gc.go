@@ -47,6 +47,10 @@ import (
 // call. It never flattens, never rewrites a commit, never pushes.
 
 const (
+	// maintenanceGCHolder is the name a gc cycle leaves in maintenanceFlagHolder
+	// while it holds maintenanceGCRunning.
+	maintenanceGCHolder = "gc cycle"
+
 	// maintenanceGCWeekly is the routine full-gc interval per database,
 	// short of seven days by a window's slack so a weekly run does not drift
 	// a day later each week.
@@ -1072,10 +1076,12 @@ func (d *Daemon) maintenanceDataDir() string {
 	return filepath.Join(d.config.TownRoot, ".dolt-data")
 }
 
-// startMaintenanceGC dispatches a gc cycle unless one is already running. The
-// cycle's completion time is handed back through maintenanceGCFinishedAt and
-// folded into lastMaintenanceRun on the loop goroutine; a deferred cycle
-// leaves it untouched so the next 5-minute tick retries.
+// startMaintenanceGC dispatches a gc cycle unless one is already running. While
+// the cycle holds the flag it names itself in maintenanceFlagHolder, so a tick
+// it refuses can say who holds it. The cycle's completion time is handed back
+// through maintenanceGCFinishedAt and folded into lastMaintenanceRun on the
+// loop goroutine; a deferred cycle leaves it untouched so the next 5-minute
+// tick retries.
 //
 // windowEnd is when the current maintenance window closes; a deferral is
 // recorded against it and counted toward the skipped-window streak once it
@@ -1095,15 +1101,16 @@ func (d *Daemon) maintenanceDataDir() string {
 // by the week alone.
 func (d *Daemon) startMaintenanceGC(databases []string, windowEnd time.Time, request *update.RequestFile, localDataDir bool) {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
-		// A squash run names itself as the holder after its take of the flag, so
-		// a refusal in the window before that store keeps the gc-cycle line.
 		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
 			d.logger.Printf("scheduled_maintenance: the maintenance flag is held by %s — skipping this tick", holder)
 			return
 		}
-		d.logger.Printf("scheduled_maintenance: previous gc cycle still running — skipping this tick")
+		// An unnamed take (the catch-up backup, the archive pass) never stores a
+		// name, so its hold reads as another maintenance task.
+		d.logger.Printf("scheduled_maintenance: the maintenance flag is held by another maintenance task — skipping this tick")
 		return
 	}
+	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
 	d.dispatchMaintenanceGC(databases, windowEnd, request, localDataDir)
 }
 
@@ -1132,10 +1139,11 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 
 	d.maintenance().dispatch(func() {
 		defer func() {
-			// Clear the id before clearing the flag: a tick that starts a new
-			// cycle once the flag is clear must not have its id erased by this
-			// cycle's cleanup.
+			// Clear the id and the holder before clearing the flag: a tick
+			// that starts a new cycle once the flag is clear must not have its
+			// id or name erased by this cycle's cleanup.
 			d.maintenanceGCRequestRunID.Store("")
+			d.maintenanceFlagHolder.CompareAndSwap(maintenanceGCHolder, "")
 			d.maintenanceGCRunning.Store(false)
 		}()
 		// A deferral has no window to be counted against when none is

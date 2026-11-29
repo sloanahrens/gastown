@@ -870,10 +870,11 @@ type Daemon struct {
 	// maintenanceGCRunning is set while a scheduled_maintenance gc cycle runs
 	// on its own goroutine; it blocks a second cycle and an upgrade-restart.
 	maintenanceGCRunning atomic.Bool
-	// maintenanceFlagHolder names the holder of maintenanceGCRunning while a
-	// squash run holds it ("squash run of <db>"), empty otherwise. The run
-	// sets it after its take of the flag and clears it before the release
-	// (runSquashDatabaseExclusive).
+	// maintenanceFlagHolder names the holder of maintenanceGCRunning: "gc
+	// cycle" while a cycle holds it, "squash run of <db>" while a squash run
+	// holds it, and empty while an unnamed take holds it. Each holder stores
+	// the name after its take of the flag and clears it before the release
+	// (startMaintenanceGC, runSquashDatabaseExclusive).
 	maintenanceFlagHolder atomic.Value // string
 	// maintenanceGCRequestRunID is the run id of the update job's maintenance
 	// request the in-flight cycle answers, empty for a scheduled cycle. A tick
