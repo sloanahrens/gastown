@@ -85,9 +85,10 @@ func (b *openshellBackend) pushWork(rec SandboxRecord) error {
 // non-fast-forward. The clone fetches origin's head and classifies it against
 // its own (branchRelation). An origin head that holds the clone's commits
 // already loses nothing, so the stop goes on. A clone head that is ahead means
-// the refusal is stale, so the plain push runs again. A diverged branch keeps
-// the sandbox, and its error names the heads that differ. Nothing is forced
-// (gt-0361s2).
+// the refusal is stale, so the plain push runs again. A diverged branch whose
+// own commits are all on origin under other shas loses nothing, so the stop
+// goes on too (gt-625g6c). Any other diverged branch keeps the sandbox, and its
+// error names the heads that differ. Nothing is forced (gt-0361s2).
 func (b *openshellBackend) refusedPush(ctx context.Context, rec SandboxRecord, dir, branch string, pushErr error) error {
 	if _, err := b.cloneGit(ctx, rec, dir, "fetch", "origin", branch); err != nil {
 		return fmt.Errorf("pushing %s: %w; fetching origin's head to compare failed: %v", branch, pushErr, err)
@@ -114,6 +115,12 @@ func (b *openshellBackend) refusedPush(ctx context.Context, rec SandboxRecord, d
 		if _, err := b.cloneGit(ctx, rec, dir, "push", "origin", branch); err != nil {
 			return fmt.Errorf("pushing %s: %w", branch, err)
 		}
+		return nil
+	}
+	// A rebased clone holds its own commits under shas origin's branch never
+	// saw; when they are all there by patch identity, nothing is lost.
+	if b.onOriginByPatch(ctx, rec, dir, local, remote) {
+		fmt.Fprintf(os.Stderr, "branch %s: local %s, origin %s: local commits are on origin by patch identity; nothing to push\n", branch, local, remote)
 		return nil
 	}
 	d, err := b.divergenceIn(ctx, rec, dir, branch, local, remote)
