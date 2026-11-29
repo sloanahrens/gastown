@@ -8,11 +8,14 @@ import (
 	"github.com/steveyegge/gastown/internal/ci/imagelog"
 )
 
-// jobLog is an excerpt of a real images job log: two builds, so two blocks.
+// jobLog is an excerpt of a real images job log: two builds, so two blocks,
+// each naming its image.
 const jobLog = `2026-11-27T18:00:00.345678901Z #0 building with "default" instance using docker driver
 2026-11-27T18:00:00.567890123Z #1 DONE 0.0s
+2026-11-27T18:00:00.600000001Z #2 naming to forgejo:3000/bot-registry/gastown-daemon:green-abc 0.0s done
 2026-11-27T18:00:02.234567890Z #0 building with "default" instance using docker driver
-2026-11-27T18:00:02.456789012Z #1 DONE 0.0s`
+2026-11-27T18:00:02.456789012Z #1 DONE 0.0s
+2026-11-27T18:00:02.600000003Z #2 naming to forgejo:3000/bot-registry/gastown-daemon:green-abc 0.0s done`
 
 // line builds the wanted Line for a numbered log line, so the tests compare
 // parsed fields and never a formatted string.
@@ -34,10 +37,12 @@ func TestBlocks(t *testing.T) {
 		{
 			line(t, 1, "2026-11-27T18:00:00.345678901Z", `#0 building with "default" instance using docker driver`),
 			line(t, 2, "2026-11-27T18:00:00.567890123Z", "#1 DONE 0.0s"),
+			line(t, 3, "2026-11-27T18:00:00.600000001Z", "#2 naming to forgejo:3000/bot-registry/gastown-daemon:green-abc 0.0s done"),
 		},
 		{
-			line(t, 3, "2026-11-27T18:00:02.234567890Z", `#0 building with "default" instance using docker driver`),
-			line(t, 4, "2026-11-27T18:00:02.456789012Z", "#1 DONE 0.0s"),
+			line(t, 4, "2026-11-27T18:00:02.234567890Z", `#0 building with "default" instance using docker driver`),
+			line(t, 5, "2026-11-27T18:00:02.456789012Z", "#1 DONE 0.0s"),
+			line(t, 6, "2026-11-27T18:00:02.600000003Z", "#2 naming to forgejo:3000/bot-registry/gastown-daemon:green-abc 0.0s done"),
 		},
 	}
 	if err != nil {
@@ -54,6 +59,9 @@ func TestBlocks(t *testing.T) {
 			if w := want[i][j]; got.Num != w.Num || got.Text != w.Text || !got.Stamp.Equal(w.Stamp) {
 				t.Errorf("block %d line %d = %+v, want %+v", i, j, got, w)
 			}
+		}
+		if b.Image != "gastown-daemon" {
+			t.Errorf("block %d image = %q, want %q", i, b.Image, "gastown-daemon")
 		}
 	}
 }
@@ -97,6 +105,37 @@ func TestBlockImageRefusesABlockThatNamesNone(t *testing.T) {
 	}
 }
 
+// TestBlockImageNamesEdgeForms drives the repository name out of each reference
+// shape a naming line can carry: a host with a port, a host-less tag, a bare
+// name, a digest and a tag with a digest. Each block names one image; a cut
+// that keeps the tag or the digest, or that keeps the owner, turns its row red.
+func TestBlockImageNamesEdgeForms(t *testing.T) {
+	t.Parallel()
+	const log = `2026-11-27T18:00:00.000000001Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:00.000000002Z #2 naming to forgejo:3000/bot-registry/alpha:green-abc 0.0s done
+2026-11-27T18:00:01.000000001Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:01.000000002Z #2 naming to beta:green-abc 0.0s done
+2026-11-27T18:00:02.000000001Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:02.000000002Z #2 naming to bot-registry/gamma 0.0s done
+2026-11-27T18:00:03.000000001Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:03.000000002Z #2 naming to forgejo:3000/bot-registry/delta@sha256:abc123 0.0s done
+2026-11-27T18:00:04.000000001Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:04.000000002Z #2 naming to forgejo:3000/bot-registry/epsilon:green-abc@sha256:abc123 0.0s done`
+	blocks, err := imagelog.Blocks(log)
+	if err != nil {
+		t.Fatalf("Blocks: %v", err)
+	}
+	want := []string{"alpha", "beta", "gamma", "delta", "epsilon"}
+	if len(blocks) != len(want) {
+		t.Fatalf("Blocks returned %d blocks, want %d", len(blocks), len(want))
+	}
+	for i, w := range want {
+		if blocks[i].Image != w {
+			t.Errorf("block %d image = %q, want %q", i, blocks[i].Image, w)
+		}
+	}
+}
+
 // TestBlocksRefusesALogWithNoBuild drives the refusal: a log that never opens a
 // build block is an error, not an empty block list.
 func TestBlocksRefusesALogWithNoBuild(t *testing.T) {
@@ -114,18 +153,22 @@ func TestBlocksKeepsAnUnstampedLine(t *testing.T) {
 	t.Parallel()
 	const log = `2026-11-27T18:00:00.345678901Z #0 building with "default" instance using docker driver
 
-##[group]Run docker image prune`
+##[group]Run docker image prune
+2026-11-27T18:00:01.000000001Z #2 naming to forgejo:3000/bot-registry/gastown-daemon:green-abc 0.0s done`
 	blocks, err := imagelog.Blocks(log)
 	if err != nil {
 		t.Fatalf("Blocks: %v", err)
 	}
-	if len(blocks) != 1 || len(blocks[0].Lines) != 3 {
-		t.Fatalf("Blocks returned %d blocks, want one of 3 lines", len(blocks))
+	if len(blocks) != 1 || len(blocks[0].Lines) != 4 {
+		t.Fatalf("Blocks returned %d blocks, want one of 4 lines", len(blocks))
 	}
 	for i, want := range []string{"", "##[group]Run docker image prune"} {
 		got := blocks[0].Lines[i+1]
 		if !got.Stamp.IsZero() || got.Text != want {
 			t.Errorf("line %d = %+v, want Text %q and no Stamp", got.Num, got, want)
 		}
+	}
+	if blocks[0].Image != "gastown-daemon" {
+		t.Errorf("block image = %q, want %q", blocks[0].Image, "gastown-daemon")
 	}
 }

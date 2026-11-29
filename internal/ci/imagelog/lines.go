@@ -45,7 +45,9 @@ func Blocks(log string) ([]Block, error) {
 	return blocks, nil
 }
 
-// event cuts a BuildKit event line into its "#N" step key and the rest, a shape echoed output cannot forge.
+// event cuts a BuildKit event line into its "#N" step key and the rest. It
+// checks only that the first word starts with "#", so text a build step echoes
+// that starts with "#" still reads as an event.
 func event(text string) (key, rest string, ok bool) {
 	key, rest, ok = strings.Cut(text, " ")
 	if !ok || !strings.HasPrefix(key, "#") {
