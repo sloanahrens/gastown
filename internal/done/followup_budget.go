@@ -65,8 +65,10 @@ func numstatPaths(out string) ([]string, error) {
 // the follow-up budget: a nit filed by the post-landing feed stays a nit
 // instead of growing into a rework (gt-3der6d). The refusal names each path
 // the change touches, because the overseer splits an over-budget bead by file
-// and there is no waiver. A nil issue, a bead without land.FollowUpLabel, and
-// a diff within both limits are not over budget.
+// and there is no waiver, and it asks for an escalation naming the bead before
+// the ESCALATED run end, because a seat that only ends ESCALATED raises
+// nothing and goes unheard (gt-f1mj9p). A nil issue, a bead without
+// land.FollowUpLabel, and a diff within both limits are not over budget.
 func followupBudgetError(issue *beads.Issue, added, files int, paths []string, maxAdded, maxFiles int) error {
 	if issue == nil || !beads.HasLabel(issue, land.FollowUpLabel) {
 		return nil
@@ -84,8 +86,10 @@ func followupBudgetError(issue *beads.Issue, added, files int, paths []string, m
 		"A follow-up bead fixes one finding from a passing review, and a change past "+
 		"its budget is a rework the finding did not ask for. Escalate the finding you "+
 		"could not fix in budget instead of expanding the change:\n"+
+		"  gt escalate -s medium \"%s: follow-up over the diff budget\"\n"+
+		"Then end the run:\n"+
 		"  gt done --status ESCALATED\n"+
 		"Put that file list and the finding in the bead's notes. The overseer splits "+
 		"the bead by file; there is no waiver, so this change is not submitted whole.",
-		added, files, maxAdded, maxFiles, touched.String())
+		added, files, maxAdded, maxFiles, touched.String(), issue.ID)
 }
