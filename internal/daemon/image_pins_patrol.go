@@ -550,24 +550,37 @@ func (d *Daemon) imagePinsPathCount(ctx context.Context) PinPathCount {
 	}
 }
 
+// imagePinsFetchPair is the read imagePinsAge and its second caller share: it
+// refuses a pin or tip that is not 40 lowercase hex before any git call, creates
+// the patrol's scratch repository when it is missing, and fetches the source's
+// main into that repository's pin-tip ref, filtered to no blobs. It answers the
+// scratch repository for the caller's own git read.
+func (d *Daemon) imagePinsFetchPair(ctx context.Context, url, pin, tip string) (string, error) {
+	repo := imagePinsScratchRepo(d.config.TownRoot)
+	// Both shas are refused before any git call: they reach the caller's git read.
+	if !pinShaForm.MatchString(pin) {
+		return "", fmt.Errorf("git show -s --format=%%ct: pin %q is not a full 40-character lowercase hex sha", pin)
+	}
+	if !pinShaForm.MatchString(tip) {
+		return "", fmt.Errorf("git show -s --format=%%ct: tip %q is not a full 40-character lowercase hex sha", tip)
+	}
+	if err := d.imagePinsEnsureScratch(ctx, repo); err != nil {
+		return "", err
+	}
+	if _, err := d.imagePinsGit(ctx, repo, "fetch", "--filter=blob:none", url, "+main:refs/gt/pin-tip"); err != nil {
+		return "", err
+	}
+	return repo, nil
+}
+
 // imagePinsAge is the production age read: the tip's committer time minus the
 // pin's, fetched the way imagePinsPathCount fetches. A pin or tip that is not 40
 // lowercase hex is refused before any git call. A failed git call, a non-numeric
 // answer or a negative age (the pin newer than its tip) is an error (gt-qi51ka).
 func (d *Daemon) imagePinsAge(ctx context.Context) func(url, pin, tip string) (time.Duration, error) {
-	repo := imagePinsScratchRepo(d.config.TownRoot)
 	return func(url, pin, tip string) (time.Duration, error) {
-		// Both shas are refused before any git call: they reach git show below.
-		if !pinShaForm.MatchString(pin) {
-			return 0, fmt.Errorf("git show -s --format=%%ct: pin %q is not a full 40-character lowercase hex sha", pin)
-		}
-		if !pinShaForm.MatchString(tip) {
-			return 0, fmt.Errorf("git show -s --format=%%ct: tip %q is not a full 40-character lowercase hex sha", tip)
-		}
-		if err := d.imagePinsEnsureScratch(ctx, repo); err != nil {
-			return 0, err
-		}
-		if _, err := d.imagePinsGit(ctx, repo, "fetch", "--filter=blob:none", url, "+main:refs/gt/pin-tip"); err != nil {
+		repo, err := d.imagePinsFetchPair(ctx, url, pin, tip)
+		if err != nil {
 			return 0, err
 		}
 		out, err := d.imagePinsGit(ctx, repo, "show", "-s", "--format=%ct", pin, tip)
