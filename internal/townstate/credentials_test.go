@@ -268,6 +268,46 @@ func TestFindCredentialsReadsYAMLLines(t *testing.T) {
 	})
 }
 
+// A single-line YAML flow mapping is read pair by pair: each key: value inside
+// the braces is judged by the same name and value rules a line entry uses, and
+// the rule names the pair's key, never the value (gt-z2ecny). The first row is
+// the leak: an outer key that is not a credential name hides a credential pair,
+// so without the flow split it reads nil. A flow value that is empty or an
+// environment reference is clean.
+func TestFindCredentialsReadsYAMLFlowMapping(t *testing.T) {
+	t.Parallel()
+	const token = "ghp_" + "abcdef0123"
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"the leak: a credential pair under a name that is not one", "creds: {password: hunter2}\n", []string{"yaml:password"}},
+		{"a bare flow mapping with no outer key", "{password: hunter2}\n", []string{"yaml:password"}},
+		{"one credential pair beside a clean one", "{user: bob, token: " + token + "}\n", []string{"yaml:token"}},
+		{"a quoted key stays a JSON member, not a flow key", "{user: bob, \"password\": \"hunter2\"}\n", []string{"json:password"}},
+		{"an empty flow value is clean", "{password: \"\"}\n", nil},
+		{"an environment reference flow value is clean", "{password: ${PW}}\n", nil},
+		{"a flow pair that is not a credential is clean", "{retries: 3}\n", nil},
+		{"a flow set under a credential key is still read as a scalar", "password: {hunter2}\n", []string{"yaml:password"}},
+		{"a credential key whose flow mapping has no credential pair is still a finding", "password: {user: bob}\n", []string{"yaml:password"}},
+		{"a pair with no key is not read", "{: hunter2}\n", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := FindCredentials([]byte(c.in))
+			if !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("FindCredentials(%q) = %q, want %q", c.in, got, c.want)
+			}
+			for _, rule := range got {
+				if strings.Contains(rule, "hunter2") || strings.Contains(rule, token) {
+					t.Fatalf("rule %q holds a value", rule)
+				}
+			}
+		})
+	}
+}
+
 // A TOML or INI assignment in text that is not valid JSON is a finding when the
 // last dotted segment of its key is a credential name and its value, quotes
 // stripped, is a secret: a bare key with a space before the =, and a quoted key

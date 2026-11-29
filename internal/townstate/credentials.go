@@ -41,6 +41,10 @@ var (
 	// with a letter or underscore, so a JSON member, whose key is quoted, is left
 	// to jsonMember.
 	yamlLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*:(?:[ \t]+(.*))?\r?$`)
+	// flowLine matches a line whose whole content, after an optional list marker,
+	// opens a flow mapping. A mapping's value on the key's own line is yamlLine's
+	// group 2 instead, so the two paths never read the same braces (gt-z2ecny).
+	flowLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?(\{.*)$`)
 	// tomlLine matches a TOML or INI assignment in text that is not valid JSON: a
 	// quoted key beside = or :, or a bare key beside = with a space before it, and
 	// the rest of the line as the value. A bare key needs the space so a NAME=value
@@ -210,6 +214,54 @@ func emptyEntrySecret(key string, body []string) bool {
 		return false
 	}
 	return isSecret(key, yamlValue(first))
+}
+
+// flowMappingSecrets judges a single-line YAML flow mapping: the text between its
+// opening { and matching }, split on commas into key: value pairs, each judged as
+// a line entry is under the pair's key. ok is false when line is not a flow
+// mapping (or holds no pair), so the caller reads it as a scalar. The closing
+// brace is matched by depth, so an environment reference's braces do not end the
+// value; nested mappings are out of scope, so a pair splits on its first colon
+// (gt-z2ecny).
+func flowMappingSecrets(line string) (rules []string, ok bool) {
+	s := strings.TrimSpace(line)
+	if !strings.HasPrefix(s, "{") {
+		return nil, false
+	}
+	depth, end := 0, -1
+	for i := 0; i < len(s) && end < 0; i++ {
+		switch s[i] {
+		case '{':
+			depth++
+		case '}':
+			if depth--; depth == 0 {
+				end = i
+			}
+		}
+	}
+	if end < 0 {
+		return nil, false
+	}
+	for _, pair := range strings.Split(s[1:end], ",") {
+		k, v, isPair := strings.Cut(pair, ":")
+		if !isPair {
+			continue
+		}
+		ok = true
+		key := strings.TrimSpace(k)
+		// Only a bare key is read here; a quoted one is a JSON member, which
+		// jsonMember reads, and reading it twice would rename its rule.
+		if key == "" {
+			continue
+		}
+		if c := key[0]; c != '_' && !(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') {
+			continue
+		}
+		if name := lastSegment(key); credentialName(name) && isSecret(name, yamlValue(v)) {
+			rules = append(rules, "yaml:"+key)
+		}
+	}
+	return rules, ok
 }
 
 // splitNameWords splits a name into lower-case words at an underscore, a hyphen
@@ -570,8 +622,9 @@ func stringStart(data []byte, end int) int {
 // exempt, a string value that is a URL with a userinfo password is a json:key finding
 // under any key, and a token-shaped word in any other string value is a value:shape
 // finding. Anything else is scanned for
-// NAME=value, "key": "value", a TOML or INI key = value entry and a YAML name: value
-// entry, whose last dotted segment decides the name; an env value or a quoted JSON
+// NAME=value, "key": "value", a TOML or INI key = value entry, a YAML name: value
+// entry and each pair of a single-line YAML flow mapping, whose last dotted segment
+// decides the name; an env value or a quoted JSON
 // member that is a URL with a userinfo password is a finding under env:name or
 // json:key as well. Every word of that text, comment lines included, is also judged
 // by shape, one value:shape finding per word.
@@ -622,9 +675,23 @@ func FindCredentials(data []byte) []string {
 			}
 			continue
 		}
+		// A value that is itself a flow mapping has its pairs judged too, so a
+		// credential pair under a non-credential outer key is read. The outer key is
+		// still judged below as a scalar, as before, so a credential key whose value
+		// is a flow mapping stays a finding (gt-z2ecny).
+		if rules, isFlow := flowMappingSecrets(raw); isFlow {
+			found = append(found, rules...)
+		}
 		value := yamlValue(raw)
 		if credentialName(name) && isSecret(name, value) {
 			found = append(found, "yaml:"+key)
+		}
+	}
+	// A line that is a whole flow mapping has no key for yamlLine, so its pairs
+	// are read here (gt-z2ecny).
+	for _, m := range flowLine.FindAllSubmatch(data, -1) {
+		if rules, isFlow := flowMappingSecrets(string(m[1])); isFlow {
+			found = append(found, rules...)
 		}
 	}
 	for _, loc := range tomlLine.FindAllSubmatchIndex(data, -1) {
