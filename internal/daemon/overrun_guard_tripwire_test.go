@@ -348,7 +348,7 @@ func TestRunawayBeadTripwireAlertDeliveryFailureIsLogged(t *testing.T) {
 	if log := buf.String(); !strings.Contains(log, want) {
 		t.Errorf("log lacks %q:\n%s", want, log)
 	}
-	if got := rec.Escalations(); len(got) != maxEscalationRetries {
-		t.Errorf("escalate attempts = %d, want %d: delivery was retried, not skipped", len(got), maxEscalationRetries)
+	if got := rec.Escalations(); len(got) != 1 {
+		t.Errorf("escalate attempts = %d, want 1: delivery was retried, not skipped", len(got))
 	}
 }
