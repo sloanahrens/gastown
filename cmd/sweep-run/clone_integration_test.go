@@ -98,6 +98,35 @@ func TestIntegrationGitCloneChecksOutACommitOnlyARemoteTrackingRefHolds(t *testi
 	}
 }
 
+// TestIntegrationGitCloneNamesTheSweptCommitAsOriginMain: the clone's origin/main is
+// the source repository's refs/heads/main, which can be older than the commit the sweep
+// was given. cloneWith must name the swept commit as origin/main in the work tree, and
+// leave the clone's local main branch where the clone put it.
+func TestIntegrationGitCloneNamesTheSweptCommitAsOriginMain(t *testing.T) {
+	t.Parallel()
+	repo, work := t.TempDir(), filepath.Join(t.TempDir(), "work")
+	runGitIn(t, repo, "init", "--quiet")
+	runGitIn(t, repo, "-c", "user.email=sweep-run@example.invalid", "-c", "user.name=sweep-run", "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "-m", "landed")
+	runGitIn(t, repo, "branch", "-M", "main")
+	mainSHA := strings.TrimSpace(runGitIn(t, repo, "rev-parse", "refs/heads/main"))
+	runGitIn(t, repo, "checkout", "--quiet", "-b", "swept")
+	runGitIn(t, repo, "-c", "user.email=sweep-run@example.invalid", "-c", "user.name=sweep-run", "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "-m", "swept")
+	want := strings.TrimSpace(runGitIn(t, repo, "rev-parse", "HEAD"))
+	runGitIn(t, repo, "checkout", "--quiet", "main")
+	if mainSHA == want {
+		t.Fatalf("refs/heads/main is the swept commit: the fixture does not reproduce the bug")
+	}
+	if err := gitClone(repo, want, work); err != nil {
+		t.Fatalf("gitClone: %v", err)
+	}
+	if got := strings.TrimSpace(runGitIn(t, work, "rev-parse", "refs/remotes/origin/main")); got != want {
+		t.Errorf("origin/main is %s, want the swept commit %s", got, want)
+	}
+	if got := strings.TrimSpace(runGitIn(t, work, "rev-parse", "refs/heads/main")); got != mainSHA {
+		t.Errorf("the clone's local main is %s, want the source's %s", got, mainSHA)
+	}
+}
+
 // TestIntegrationGitCloneReadsARepositoryWhoseQuotedPathNeedsTheShell clones, with
 // the real git, a repository whose path holds a space and a single quote: the
 // upload-pack command carrying the safe.directory exception goes through a
