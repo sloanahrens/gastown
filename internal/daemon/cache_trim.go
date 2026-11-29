@@ -823,7 +823,13 @@ func (d *Daemon) cacheTrimApply(ctx context.Context, kubeconfig, namespace, jobN
 	// of, and applying over it is refused because its template is immutable. A
 	// Job whose pods cannot pull its image is the exception: nothing it runs is
 	// in progress, so it is deleted below and reported (gt-yduowj).
+	//
+	// A running Job named otherwise is not this claim's run: it answers its own
+	// sentinel, so no pending mark arms the late read against a Job that never
+	// ran for the claim. The own Job wins whatever the listing order, and
+	// nothing is applied or deleted while either runs (gt-wza1zr).
 	stuck := map[string]string{}
+	ownRunning, otherRunning := false, ""
 	for _, o := range stale {
 		if o.Kind != "Job" || !running[o.Name] {
 			continue
@@ -832,10 +838,22 @@ func (d *Daemon) cacheTrimApply(ctx context.Context, kubeconfig, namespace, jobN
 		if err != nil {
 			return false, fmt.Errorf("reading the pods of the earlier trim Job %s: %w", o.Name, err)
 		}
-		if !ok {
-			return false, fmt.Errorf("the earlier trim Job %s is still running; its pods mount the claim, so it is left to finish: %w", o.Name, errCacheTrimJobPending)
+		if ok {
+			stuck[o.Name] = image
+			continue
 		}
-		stuck[o.Name] = image
+		switch {
+		case o.Name == jobName:
+			ownRunning = true
+		case otherRunning == "":
+			otherRunning = o.Name
+		}
+	}
+	switch {
+	case ownRunning:
+		return false, fmt.Errorf("the earlier trim Job %s is still running; its pods mount the claim, so it is left to finish: %w", jobName, errCacheTrimJobPending)
+	case otherRunning != "":
+		return false, fmt.Errorf("another trim Job %s is still running; the pass applies and deletes nothing: %w", otherRunning, errCacheTrimOtherJobRunning)
 	}
 	for _, object := range stale {
 		kind := strings.ToLower(object.Kind)
