@@ -171,14 +171,31 @@ func runJevDatasetAll(ctx context.Context, w io.Writer, d jevDatasetDeps, f jevD
 }
 
 // jevDatasetHour is the hour's dataset refresh: every question of every enabled
-// battery over all time, into the default dataset directory. It returns how many
-// were written and the failures for the hour to log, one line each.
+// battery into the default dataset directory, over the window the last all-time
+// export picks. It returns how many were written and the failures for the hour
+// to log, one line each.
 func jevDatasetHour(ctx context.Context, townRoot string) (int, []error) {
 	cfg, err := daemon.ReadPatrolConfig(townRoot)
 	if err != nil {
 		return 0, []error{fmt.Errorf("reading the patrol config: %w", err)}
 	}
-	return exportAllJevDatasets(ctx, townRoot, dataset.Dir(townRoot), enabledJevBatteries(cfg), time.Time{})
+	return jevDatasetHourFor(ctx, townRoot, enabledJevBatteries(cfg), time.Now)
+}
+
+// jevDatasetHourFor is jevDatasetHour over the batteries named, on the clock now,
+// so a test fixes both: the clock decides whether the hour reads the last 30
+// days or all time. The window follows the time of the last all-time export
+// read from the dataset directory. A marker that cannot be read or parsed is
+// the zero time, so the hour exports all time and the marker error is one of the
+// failures: a broken marker costs a full export and a line, never a silent skip.
+func jevDatasetHourFor(ctx context.Context, townRoot string, batteries []string, now func() time.Time) (int, []error) {
+	out := dataset.Dir(townRoot)
+	lastAllTime, markerErr := readJevAllTimeMarker(out)
+	written, failures := exportAllJevDatasets(ctx, townRoot, out, batteries, jevDatasetFrom(now(), lastAllTime))
+	if markerErr != nil {
+		failures = append(failures, markerErr)
+	}
+	return written, failures
 }
 
 // enabledJevBatteries names the batteries the town turned on, in health's table

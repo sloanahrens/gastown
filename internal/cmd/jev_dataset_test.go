@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/daemon"
+	"github.com/steveyegge/gastown/internal/jev/dataset"
 	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
@@ -220,6 +221,97 @@ func TestJevDatasetHourRefusesAnUnreadablePatrolConfig(t *testing.T) {
 	}
 	if len(failures) != 1 || !strings.Contains(failures[0].Error(), "reading the patrol config") {
 		t.Errorf("failures = %v, want one naming the patrol config", failures)
+	}
+}
+
+// The hour picks its window from the age of the last all-time export: a marker
+// younger than a week reads the last 30 days, one older than a week or absent
+// reads all time. The log has one answer an hour inside 30 days and one an hour
+// past it, so the 30-day read exports the first and the all-time read exports
+// both, which pins the window's start. A marker that cannot be read is the zero
+// time, so it too reads all time and names itself in the failures rather than
+// being skipped silently.
+func TestJevDatasetHourWindow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	lines := []string{
+		`{"ts":"` + now.Add(-(30*24*time.Hour - time.Hour)).Format(time.RFC3339) + `","id":"fresh","answers":{"needs":{"noul":0.9}}}`,
+		`{"ts":"` + now.Add(-(30*24*time.Hour + time.Hour)).Format(time.RFC3339) + `","id":"stale","answers":{"needs":{"noul":0.2}}}`,
+	}
+	labels := map[string]map[scorecard.QuestionID]bool{
+		"fresh": {"needs": true},
+		"stale": {"needs": false},
+	}
+	tests := []struct {
+		name           string
+		marker         string // the marker's line; "" writes no marker
+		wantRows       int
+		wantFailures   int
+		wantMarkerPath bool
+	}{
+		{
+			name:     "a marker 2 days old reads the last 30 days",
+			marker:   now.Add(-2 * 24 * time.Hour).Format(time.RFC3339),
+			wantRows: 1,
+		},
+		{
+			name:     "a marker 8 days old reads all time",
+			marker:   now.Add(-8 * 24 * time.Hour).Format(time.RFC3339),
+			wantRows: 2,
+		},
+		{
+			name:     "no marker reads all time",
+			wantRows: 2,
+		},
+		{
+			name:           "a corrupt marker reads all time and names itself in the failures",
+			marker:         "not a time",
+			wantRows:       2,
+			wantFailures:   1,
+			wantMarkerPath: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if err := scorecard.WriteFixture(town, lines, labels); err != nil {
+				t.Fatal(err)
+			}
+			dir := dataset.Dir(town)
+			if tt.marker != "" {
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatalf("make the dataset directory: %v", err)
+				}
+				writeJevAllTimeMarkerFile(t, dir, tt.marker+"\n")
+			}
+
+			written, failures := jevDatasetHourFor(context.Background(), town, []string{scorecard.FixtureBattery}, func() time.Time { return now })
+
+			if written != 1 {
+				t.Errorf("written = %d, want 1 (the needs dataset)", written)
+			}
+			if len(failures) != tt.wantFailures {
+				t.Errorf("failures = %v, want %d", failures, tt.wantFailures)
+			}
+			markerPath := filepath.Join(dir, jevAllTimeMarkerName)
+			var named bool
+			for _, err := range failures {
+				if strings.Contains(err.Error(), markerPath) {
+					named = true
+				}
+			}
+			if named != tt.wantMarkerPath {
+				t.Errorf("failures %v name the marker path %s: got %t, want %t", failures, markerPath, named, tt.wantMarkerPath)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "fixture.needs.csv"))
+			if err != nil {
+				t.Fatalf("read the exported CSV: %v", err)
+			}
+			if rows := strings.Split(strings.TrimSpace(string(data)), "\n")[1:]; len(rows) != tt.wantRows {
+				t.Errorf("CSV has %d rows, want %d: the 30-day read keeps only the answer an hour inside the window, all time keeps both:\n%s", len(rows), tt.wantRows, data)
+			}
+		})
 	}
 }
 
