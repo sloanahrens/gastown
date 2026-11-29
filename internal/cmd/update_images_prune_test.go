@@ -1305,6 +1305,65 @@ func TestUpdateImagesPruneRunIfOlderThanSetsTheDue(t *testing.T) {
 	}
 }
 
+// TestUpdateImagesPruneApplyIfOlderThanGatesOnRuns: with --if-older-than a young
+// ok run prints one line and exits zero, and a newest failed run exits non-zero
+// naming it; a due run or no recorded run applies; without the flag neither applies.
+func TestUpdateImagesPruneApplyIfOlderThanGatesOnRuns(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	at := func(outcome string, age time.Duration) jobledger.Run {
+		return jobledger.Run{Job: updateImagesPruneJob, Outcome: outcome, StartedAt: now.Add(-age - time.Minute), EndedAt: now.Add(-age)}
+	}
+	young, older := at(updateImagesPruneOutcomeOK, 5*time.Minute), at(updateImagesPruneOutcomeOK, 4*time.Hour)
+	failed, olderFailed := at(updateImagesPruneOutcomeFailed, 2*time.Minute), at(updateImagesPruneOutcomeFailed, 6*time.Hour)
+	gated := []string{"--apply", "--if-older-than=2h"}
+	cases := []struct {
+		name string
+		args []string
+		runs []jobledger.Run
+		// gated: stops before the credential reader, which the test makes fail.
+		gated, young bool
+		deletes      int
+	}{
+		{"young ok run is not due", gated, []jobledger.Run{young}, true, true, 0},
+		{"due ok run applies", gated, []jobledger.Run{older}, false, false, 4},
+		{"failed newest under a young ok run parks", gated, []jobledger.Run{young, failed}, true, false, 0},
+		{"failed newest with no ok run parks", gated, []jobledger.Run{failed}, true, false, 0},
+		{"an older failed run does not park", gated, []jobledger.Run{olderFailed, young}, true, true, 0},
+		{"no recorded run applies", gated, nil, false, false, 4},
+		{"no flag gates nothing", []string{"--apply"}, []jobledger.Run{young, failed}, false, false, 4},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneTestApplyPopulated(25)
+			ledger := &pruneTestRuns{runs: tc.runs}
+			seams := pruneTestSeams(reg)
+			seams.PruneJobLedger = func(string) (updateImagesPruneRuns, error) { return ledger, nil }
+			seams.Now = func() time.Time { return now }
+			if tc.gated {
+				seams.PruneCredentials = func() (string, string, error) { return "", "", errors.New("credential read before the due check") }
+			}
+			out, err := runUpdateImagesPruneCmd(t, seams, tc.args...)
+			switch {
+			case tc.young:
+				if lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n"); err != nil || len(lines) != 1 || !strings.Contains(lines[0], "younger than --if-older-than") {
+					t.Fatalf("a young ok run: err %v, output %q, want one not-due line", err, out)
+				}
+			case tc.gated:
+				if want := failed.EndedAt.Format(time.RFC3339); err == nil || !strings.Contains(err.Error(), want) || out != "" {
+					t.Fatalf("a newest failed run: err %v, output %q, want a refusal naming %s", err, out, want)
+				}
+			case err != nil:
+				t.Fatalf("prune --apply: %v", err)
+			}
+			if len(reg.deletes) != tc.deletes || tc.gated && (len(reg.methods) != 0 || len(ledger.appended) != 0) {
+				t.Fatalf("deletes %v, requests %d, recorded %d, want %d deletes and no request or run for a gated one", reg.deletes, len(reg.methods), len(ledger.appended), tc.deletes)
+			}
+		})
+	}
+}
+
 // TestUpdateImagesPruneIfOlderThanRefusesBeforeAnyRequest: --if-older-than
 // without --apply, and a zero or negative age, each exit non-zero with the
 // refusal's own text, before any registry request and before any delete. A zero
