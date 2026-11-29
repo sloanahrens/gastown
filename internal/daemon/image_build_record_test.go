@@ -2,14 +2,22 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"log"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
+
+	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/ci/imagelog"
+	"github.com/steveyegge/gastown/internal/forgejo"
 )
 
 func TestImageBuildRecordCallsEachRigOnce(t *testing.T) {
@@ -126,5 +134,116 @@ func TestImageBuildRecordLogsNilCollectorAndRunsNoRig(t *testing.T) {
 	lines := strings.Split(strings.TrimSuffix(logs.String(), "\n"), "\n")
 	if len(lines) != 1 || !strings.Contains(lines[0], "no collector") {
 		t.Fatalf("logged %q, want one line saying there is no collector", logs.String())
+	}
+}
+
+// TestImageBuildRecordRecordsAPassImageRuns: a due pass records the finished
+// images run of the rig it resolved, through that rig's viewer client (gt-m4duk5).
+func TestImageBuildRecordRecordsAPassImageRuns(t *testing.T) {
+	t.Parallel()
+	fx := newPairFixture(t)
+	const runID int64 = 42
+	fx.api.runs = []forgejo.ActionRun{{
+		ID: runID, Status: "success", WorkflowID: pairReadyImagesWorkflow,
+		CommitSHA: pairGreen, Started: "2026-11-29T05:00:00Z",
+	}}
+	fx.api.jobs = map[int64][]forgejo.ActionRunJob{runID: {{ID: 7, RunID: runID}}}
+	rec := &Daemon{config: &Config{TownRoot: fx.town}, logger: log.New(io.Discard, "", 0)}
+	fx.check.record = func(rigs []pairReadyRig) { rec.recordImageBuilds(context.Background(), rigs) }
+	fx.run(pairT0)
+	fx.check.waitRecording()
+	ledger, err := imagelog.NewLedger(fx.town)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen, _, err := ledger.Seen(runID); err != nil || !seen {
+		t.Fatalf("ledger holds run %d = %v, %v; want seen: the pass recorded nothing", runID, seen, err)
+	}
+}
+
+// TestImageBuildRecordFailureLeavesThePairItemsUnchanged: a failed recording is
+// logged by the recorder and leaves the pass's items and own log unchanged (gt-m4duk5).
+func TestImageBuildRecordFailureLeavesThePairItemsUnchanged(t *testing.T) {
+	t.Parallel()
+	fx := newPairFixture(t)
+	fx.api.runErr = errors.New("the run list is unreadable")
+	var logs bytes.Buffer
+	rec := &Daemon{config: &Config{TownRoot: fx.town}, logger: log.New(&logs, "", 0)}
+	fx.check.record = func(rigs []pairReadyRig) { rec.recordImageBuilds(context.Background(), rigs) }
+	fx.run(pairT0)
+	fx.check.waitRecording()
+	items := fx.check.observed()
+	if len(items) != 1 || items[0].Kind != attention.KindDeployPairReady || items[0].Key != "deploy-pair-ready:gastown:"+pairGreen12 {
+		t.Fatalf("items after a failed recording = %v, want the pass's one pair-ready item", items)
+	}
+	if len(fx.logs) != 0 {
+		t.Fatalf("the pair check logged %q, want nothing: a recording failure is not the check's", fx.logs)
+	}
+	if want := "image build records: image rig gastown: imagelog: list runs of town/gastown: the run list is unreadable\n"; logs.String() != want {
+		t.Fatalf("recorder logged %q, want %q", logs.String(), want)
+	}
+}
+
+// TestImageBuildRecordRunsBesideThePass: a due pass returns while its recording
+// is still held, a second due pass starts no second recording and logs that it
+// skipped one, and a pass after the recorder returns records again (gt-m4duk5).
+// Reaching synctest.Wait at all proves the pass returned while it was held.
+func TestImageBuildRecordRunsBesideThePass(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		fx := newPairFixture(t)
+		release := make(chan struct{})
+		var calls atomic.Int32
+		fx.check.record = func([]pairReadyRig) {
+			calls.Add(1)
+			select {
+			case <-release:
+			case <-t.Context().Done():
+			}
+		}
+		fx.run(pairT0)
+		synctest.Wait()
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("recordings after one due pass = %d, want 1", got)
+		}
+		fx.run(pairT0.Add(pairReadyInterval))
+		synctest.Wait()
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("recordings after a second due pass = %d, want 1: one recording at a time", got)
+		}
+		if want := "deploy pair check: image build recording still running, skipped this pass"; !slices.Contains(fx.logs, want) {
+			t.Fatalf("check logged %q, want %q", fx.logs, want)
+		}
+		close(release)
+		synctest.Wait()
+		fx.run(pairT0.Add(2 * pairReadyInterval))
+		synctest.Wait()
+		if got := calls.Load(); got != 2 {
+			t.Fatalf("recordings after the held one returned = %d, want 2", got)
+		}
+	})
+}
+
+// TestImageBuildRecordWiredByThePairCheckStep: the heartbeat step hands the
+// check its recorder, so a due pass records the images runs (gt-m4duk5).
+func TestImageBuildRecordWiredByThePairCheckStep(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, clock: clockwork.NewFakeClockAt(pairT0), logger: log.New(io.Discard, "", 0)}
+	d.pairReady.next = pairT0.Add(time.Hour) // not due: no production rigs are resolved
+	d.checkPairReady()
+	if d.pairReady.record == nil {
+		t.Fatal("checkPairReady did not wire the check's image build recorder")
+	}
+}
+
+// TestImageBuildRecordLogsUnopenableLedger: an unopenable ledger is logged and
+// nothing is recorded (gt-m4duk5).
+func TestImageBuildRecordLogsUnopenableLedger(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	d := &Daemon{config: &Config{}, logger: log.New(&logs, "", 0)}
+	d.recordImageBuilds(context.Background(), nil)
+	if want := "image build records: imagelog: town root is empty\n"; logs.String() != want {
+		t.Fatalf("logged %q, want %q", logs.String(), want)
 	}
 }
