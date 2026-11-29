@@ -2,6 +2,7 @@ package intent
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -86,7 +87,11 @@ func TestIngestTurnEndUnreadable(t *testing.T) {
 func TestIngestTurnEndLocked(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	must(t, os.MkdirAll(polecat.lockPath(town), 0o755))
+	lockPath := polecat.lockPath(town)
+	must(t, os.MkdirAll(filepath.Dir(lockPath), 0o755))
+	// A self-pointing link makes the open fail for every uid on Linux and macOS
+	// alike; a directory fails it only on Linux.
+	must(t, os.Symlink(lockPath, lockPath))
 	if err := IngestTurnEnd(town, polecat, TurnEnd{CleanupStatus: "clean"}, ingestSlung, "bead note", ingestSlung); err == nil {
 		t.Fatal("IngestTurnEnd without the record lock = nil, want an error")
 	}
