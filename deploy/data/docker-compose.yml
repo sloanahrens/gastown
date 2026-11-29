@@ -1,11 +1,10 @@
-# The town's data unit on the Mac: Dolt and the bd gateway, one compose project
-# (gt-data). The design is docs/design/bd-container.md, "The compose unit".
+# The town's data unit on the Mac: Dolt alone, one compose project (gt-data).
+# `docker compose` for this project starts only the dolt service.
 #
-# The file holds no secret: the gateway reads its tracker token from the token
-# directory. The image references and host paths come from the environment
-# that starts the unit (gt dolt start), and the file names each variable it
-# reads. Those without a default stop compose when unset, so no data goes to a
-# path nobody chose.
+# The file holds no secret. The image reference and host paths come from the
+# environment that starts the unit (gt dolt start), and the file names each
+# variable it reads. Those without a default stop compose when unset, so no data
+# goes to a path nobody chose.
 name: gt-data
 
 services:
@@ -33,42 +32,5 @@ services:
       timeout: 5s
       retries: 5
 
-  bd:
-    image: ${BD_IMAGE:?set BD_IMAGE to a digest reference name@sha256:<digest>}
-    container_name: gt-bd
-    restart: unless-stopped
-    depends_on:
-      dolt:
-        condition: service_healthy
-    # The image's entrypoint is bdgw serve; these are its flags.
-    command:
-      - --tokens-dir
-      - /run/bdgw/tokens
-      - --verbs
-      - /etc/bdgw/verbs.json
-      - --log-dir
-      - /var/log/bdgw
-      - --workspace
-      - /var/lib/bdgw/ws
-    environment:
-      HOME: /home/bdgw
-      TRACKER_URL: "${GT_TRACKER_URL:-}"
-      TRACKER_TOKEN_FILE: /run/bdgw/tokens/tracker
-    labels:
-      org.gastown.keep: "true"
-    ports:
-      - "127.0.0.1:7440:7440"
-    volumes:
-      - "${GT_BD_TOKEN_DIR:?set GT_BD_TOKEN_DIR to the gateway token directory}:/run/bdgw/tokens:ro"
-      - bd-logs:/var/log/bdgw
-    mem_limit: 1g
-    cpus: 1
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/bdgw", "ready", "--tokens-dir", "/run/bdgw/tokens", "--verbs", "/etc/bdgw/verbs.json", "--workspace", "/var/lib/bdgw/ws"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
 volumes:
   dolt-var:
-  bd-logs:
