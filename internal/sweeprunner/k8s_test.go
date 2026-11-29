@@ -76,6 +76,42 @@ func TestRenderJobDindIsANativeSidecar(t *testing.T) {
 	}
 }
 
+// TestSweepDNSOnlyOnTheJobPod holds the Forgejo search domain to the Job's pod,
+// which fetches a rig's private module by the bare name, and to no other pod.
+func TestSweepDNSOnlyOnTheJobPod(t *testing.T) {
+	t.Parallel()
+	plan, err := Kubernetes{}.Render(goldenSpec())
+	if err != nil {
+		t.Fatalf("rendering the golden spec: %v", err)
+	}
+	if got := plan.Job.Spec.Template.Spec.DNSConfig; got == nil || !slices.Equal(got.Searches, []string{forgejoSearchDomain}) {
+		t.Fatalf("the Job pod's dnsConfig = %+v, want the search domain %q", got, forgejoSearchDomain)
+	}
+	pods := 0
+	for _, step := range planSteps(plan) {
+		if len(step.Stdin) == 0 {
+			continue
+		}
+		var doc struct {
+			Kind string         `json:"kind"`
+			Spec map[string]any `json:"spec"`
+		}
+		if err := json.Unmarshal(step.Stdin, &doc); err != nil {
+			t.Fatalf("a document the plan applies does not parse: %v", err)
+		}
+		if doc.Kind != "Pod" {
+			continue
+		}
+		pods++
+		if _, ok := doc.Spec["dnsConfig"]; ok {
+			t.Errorf("the %q pod document carries a dnsConfig, want none", doc.Kind)
+		}
+	}
+	if pods != 2 {
+		t.Errorf("the plan applies %d Pod documents, want the sync and the reader", pods)
+	}
+}
+
 // TestDindCPUsShareRendersTheSidecarAndTheRunner holds the sidecar's CPU share
 // to the Spec's DindCPUs and the runner to the pod total less it: a Spec that
 // names none keeps the default 2, and one whose share leaves the runner nothing

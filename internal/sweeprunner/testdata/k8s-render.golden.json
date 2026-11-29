@@ -169,7 +169,12 @@
             "name": "dind-data",
             "emptyDir": {}
           }
-        ]
+        ],
+        "dnsConfig": {
+          "searches": [
+            "forgejo.svc.cluster.local"
+          ]
+        }
       }
     }
   }
