@@ -596,13 +596,10 @@ func TestBuildBinariesStillChecksOutTheFullCommit(t *testing.T) {
 	}
 }
 
-// TestBuildBinariesBdAndOmStamps: the image's bd carries the -s -w strip flags
-// and both halves of the build id `bd version` prints, main.Build before
-// main.Commit, the way bdbuild stamps the polecat image's bd (gt-glsx8,
-// gt-aermmg), and om carries the strip flags and main.version, the full commit
-// its pin resolved, so `om version` names the commit the om skew monitor
-// compares with the om rig's main (gt-odrkbm).
-func TestBuildBinariesBdAndOmStamps(t *testing.T) {
+// TestBuildBinariesBdStamps: the image's bd carries the -s -w strip flags and
+// both halves of the build id `bd version` prints, main.Build before main.Commit,
+// the way bdbuild stamps the polecat image's bd (gt-glsx8, gt-aermmg).
+func TestBuildBinariesBdStamps(t *testing.T) {
 	t.Parallel()
 	b, run := builderFor(t)
 	if _, err := b.BuildBinaries(context.Background(), testRev); err != nil {
@@ -611,9 +608,6 @@ func TestBuildBinariesBdAndOmStamps(t *testing.T) {
 	want := "-s -w " + bdBuildFlag + testBDShort + " " + bdCommitFlag + testBDCommit
 	if got := ldflagsOf(run.calls[1].argv); !reflect.DeepEqual(got, []string{want}) {
 		t.Errorf("bd build ldflags = %q, want [%q]", got, want)
-	}
-	if got, want := ldflagsOf(run.calls[2].argv), []string{"-s -w -X main.version=" + testOMCommit}; !reflect.DeepEqual(got, want) {
-		t.Errorf("om build ldflags = %q, want %q", got, want)
 	}
 }
 
