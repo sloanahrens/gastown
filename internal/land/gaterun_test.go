@@ -424,6 +424,37 @@ func TestParseGateRunLogBoundsTheSlowTests(t *testing.T) {
 	}
 }
 
+// TestParseGateRunLogSlowTestsUnderCap: a log with 199 slow tests, under the cap, and one with 200,
+// at it, keeps every test in log order and reports SlowTestsDropped 0. Only a test past
+// gateRunSlowTestsMax is dropped; a cap lowered to 199 turns the 200 row red.
+func TestParseGateRunLogSlowTestsUnderCap(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ n int }{{199}, {200}}
+	for _, tc := range tests {
+		t.Run(strconv.Itoa(tc.n), func(t *testing.T) {
+			t.Parallel()
+			var b strings.Builder
+			b.WriteString("2026-11-19T10:02:00Z tierwall: slow tests\n")
+			for i := 1; i <= tc.n; i++ {
+				n := strconv.Itoa(i)
+				b.WriteString("2026-11-19T10:02:00Z tierwall:   example.test/p" + n + " Test" + n + " 1s\n")
+			}
+
+			got := ParseGateRunLog(b.String())
+			if len(got.SlowTests) != tc.n {
+				t.Fatalf("SlowTests = %d, want all %d", len(got.SlowTests), tc.n)
+			}
+			if got.SlowTestsDropped != 0 {
+				t.Errorf("SlowTestsDropped = %d, want 0", got.SlowTestsDropped)
+			}
+			last := strconv.Itoa(tc.n)
+			if l := got.SlowTests[tc.n-1]; l.Pkg != "example.test/p"+last || l.Test != "Test"+last {
+				t.Errorf("last slow test = %+v, want example.test/p%s Test%s", l, last, last)
+			}
+		})
+	}
+}
+
 // TestParseGateRunLogChecks reads the branch checks' timings: "gate: check <name> <seconds>s"
 // adds one entry, a name is cut like the other copied text, the first line for a name wins, and
 // a malformed, overflowing or past-the-cap line adds nothing. A record with no checks omits the
