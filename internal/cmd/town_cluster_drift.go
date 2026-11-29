@@ -186,11 +186,37 @@ func (d clusterDriftDeps) runnerTargets() ([]driftTarget, error) {
 	return d.runner()
 }
 
-// realRunnerDriftTargets is the gate runner's render: the control cluster's
-// checked-in values, built into the Deployment and the ConfigMap the compare
-// reads (gt-pkz70c).
+// realRunnerDriftTargets is both runners' render: the control cluster's and the
+// aux checked-in values, each built into the Deployment and the ConfigMap the
+// compare reads, so the aux runner cannot drift unseen (gt-pkz70c, gt-xdutdk).
 func realRunnerDriftTargets() ([]driftTarget, error) {
-	return runnerDriftTargetsFrom(forgejorunner.ControlValues, forgejorunner.Build)
+	targets, err := runnerDriftTargetsFrom(forgejorunner.ControlValues, forgejorunner.Build)
+	if err != nil {
+		return nil, err
+	}
+	aux, err := auxRunnerDriftTargetsFrom(forgejorunner.AuxValues, forgejorunner.Build)
+	if err != nil {
+		return nil, err
+	}
+	return append(targets, aux...), nil
+}
+
+// auxRunnerDriftTargetsFrom builds the aux runner's targets from values and
+// build. A values file it cannot decode, or a build that refuses, is an error
+// naming the aux runner rather than a target list that silently skips it.
+func auxRunnerDriftTargetsFrom(
+	values func() (forgejorunner.Values, error),
+	build func(forgejorunner.Values) (forgejorunner.Manifests, error),
+) ([]driftTarget, error) {
+	v, err := values()
+	if err != nil {
+		return nil, fmt.Errorf("reading the aux runner's values: %w", err)
+	}
+	m, err := build(v)
+	if err != nil {
+		return nil, fmt.Errorf("rendering the aux runner: %w", err)
+	}
+	return runnerDriftTargets(m), nil
 }
 
 // runnerDriftTargetsFrom builds the runner's targets from values and build. A
@@ -314,8 +340,8 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	if m.BdGatewayDeployment.Kind != "" {
 		targets = append(targets, deploymentTarget(k8sdaemon.BdGatewayName, m.BdGatewayDeployment))
 	}
-	// The runner is rendered from the checked-in control values, so its targets
-	// exist whether or not the recorded flags name it.
+	// The runners are rendered from their checked-in values, so their targets
+	// exist whether or not the recorded flags name them.
 	runnerTargets, err := d.runnerTargets()
 	if err != nil {
 		return fmt.Errorf("cannot render the gate runner to compare: %w", err)
