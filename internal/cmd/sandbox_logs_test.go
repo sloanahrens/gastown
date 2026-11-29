@@ -98,7 +98,7 @@ func TestSandboxLogs(t *testing.T) {
 		t.Errorf("stdout = %q, want the gateway's text unchanged %q", out.String(), lines)
 	}
 	calls := fake.Calls()
-	want := []string{"openshell", "-g", "gw1", "logs", sandboxLogsTestSeat, "--since", "5m", "--source", "sandbox"}
+	want := []string{"openshell", "-g", "gw1", "logs", sandboxLogsTestSeat, "--since", "5m", "--source", "sandbox", "-n", "2000"}
 	if len(calls) != 1 || !slices.Equal(calls[0], want) {
 		t.Errorf("gateway calls = %q, want one %q", calls, want)
 	}

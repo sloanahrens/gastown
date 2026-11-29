@@ -432,9 +432,14 @@ func (c *CLI) Download(ctx context.Context, name, remote, localDir string) error
 	return err
 }
 
+// logsLineLimit is the lines Logs asks for. openshell logs returns 200 lines
+// unless -n says otherwise, and the gateway keeps at most 2000 recent lines per
+// sandbox, so 2000 is all there is (gt-n50hel).
+const logsLineLimit = 2000
+
 // Logs returns the sandbox-source log lines from the last since.
 func (c *CLI) Logs(ctx context.Context, name string, since time.Duration) (string, error) {
-	a := c.argv("logs", name, "--since", formatSince(since), "--source", "sandbox")
+	a := c.argv("logs", name, "--since", formatSince(since), "--source", "sandbox", "-n", strconv.Itoa(logsLineLimit))
 	stdout, _, err := c.run(ctx, callTimeout, "logs", a, nil, nil)
 	return string(stdout), err
 }

@@ -374,7 +374,7 @@ func TestLogsArgv(t *testing.T) {
 			if got != "line1\nline2\n" {
 				t.Errorf("logs = %q", got)
 			}
-			wantCall(t, f, "openshell", "-g", "openshell", "logs", "n", "--since", tt.want, "--source", "sandbox")
+			wantCall(t, f, "openshell", "-g", "openshell", "logs", "n", "--since", tt.want, "--source", "sandbox", "-n", "2000")
 		})
 	}
 }
