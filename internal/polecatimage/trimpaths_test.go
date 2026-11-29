@@ -1198,3 +1198,49 @@ func TestRemoveTrimPathsOnDiskRemovesAFileUnderTheClaim(t *testing.T) {
 		t.Errorf("the unlisted neighbour was removed: %v", err)
 	}
 }
+
+// TestRemoveTrimPathsDiskKeepsAYoungFileAndRemovesAnOldFile runs the helper through the disk
+// filesystem on a real claim tree, so the age floor judges the modification time the file carries
+// rather than one a fake supplies: a file modified inside the floor is kept and stays on disk, one
+// older than the floor is removed, and the counts say so (gt-tzwhyi).
+func TestRemoveTrimPathsDiskKeepsAYoungFileAndRemovesAnOldFile(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	claim := filepath.Join(base, "claim")
+	listDir := filepath.Join(base, "list")
+	now := testTime
+	young := plantCacheFile(t, filepath.Join(claim, cachevol.SeedBuildCacheDir, "ab", "young"), 10, now.Add(-5*time.Minute))
+	old := plantCacheFile(t, filepath.Join(claim, cachevol.SeedBuildCacheDir, "ab", "old"), 10, now.Add(-3*time.Hour))
+	if err := os.MkdirAll(filepath.Join(listDir, "0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	list, err := json.Marshal([]string{
+		cachevol.SeedBuildCacheDir + "/ab/young",
+		cachevol.SeedBuildCacheDir + "/ab/old",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(listDir, "0", cachevol.TrimShardKey), list, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// the clock is the run's now func, not a sleep: the files are planted around the instant it reads
+	w := diskTrimPathsFS()
+	w.now = func() time.Time { return now }
+	res, err := RemoveTrimPaths(claim, listDir, 1, w)
+	if err != nil {
+		t.Fatalf("RemoveTrimPaths: %v", err)
+	}
+	if res.Removed != 1 || res.Kept != 1 || res.Absent != 0 {
+		t.Errorf("result = %+v, want the old file removed and the young one kept", res)
+	}
+	if res.RemovedBytes != 10 {
+		t.Errorf("removed bytes = %d, want the 10 bytes of the removed file", res.RemovedBytes)
+	}
+	if !existsFile(young) {
+		t.Error("the file modified inside the age floor was removed")
+	}
+	if existsFile(old) {
+		t.Error("the file older than the age floor is still there")
+	}
+}
