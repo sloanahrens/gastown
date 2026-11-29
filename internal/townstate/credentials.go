@@ -39,6 +39,13 @@ var (
 	// line as the value. The key starts with a letter or underscore, so a JSON
 	// member, whose key is quoted, is left to jsonMember.
 	yamlLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*:[ \t]+(.*)$`)
+	// tomlLine matches a TOML or INI assignment in text that is not valid JSON: a
+	// quoted key beside = or :, or a bare key beside = with a space before it, and
+	// the rest of the line as the value. A bare key needs the space so a NAME=value
+	// line stays the env rule, and a bare key's colon is left to yamlLine. Group 1
+	// is a double-quoted key, 2 a single-quoted one, 3 the separator and 4 its
+	// value; 5 is a bare key and 6 its value (gt-ssxz66).
+	tomlLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?(?:(?:"([^"]+)"|'([^']+)')[ \t]*([=:])[ \t]*(.*)|([A-Za-z_][A-Za-z0-9_.-]*)[ \t]+=[ \t]*(.*))$`)
 	// blockScalarHeader matches the header of a literal (|) or folded (>) block
 	// scalar: an indentation digit and a chomping sign in either order, and an
 	// optional trailing comment. The value is the body below it, so the header
@@ -520,10 +527,11 @@ func stringStart(data []byte, end int) int {
 // exempt, a string value that is a URL with a userinfo password is a json:key finding
 // under any key, and a token-shaped word in any other string value is a value:shape
 // finding. Anything else is scanned for
-// NAME=value, "key": "value" and a YAML name: value entry, whose last dotted segment
-// decides the name; an env value or a quoted JSON member that is a URL with a userinfo
-// password is a finding under env:name or json:key as well. Every word of that text,
-// comment lines included, is also judged by shape, one value:shape finding per word.
+// NAME=value, "key": "value", a TOML or INI key = value entry and a YAML name: value
+// entry, whose last dotted segment decides the name; an env value or a quoted JSON
+// member that is a URL with a userinfo password is a finding under env:name or
+// json:key as well. Every word of that text, comment lines included, is also judged
+// by shape, one value:shape finding per word.
 func FindCredentials(data []byte) []string {
 	var found []string
 	if hits, err := jsonHits(data); err == nil {
@@ -563,6 +571,32 @@ func FindCredentials(data []byte) []string {
 		if credentialName(name) && isSecret(name, value) {
 			found = append(found, "yaml:"+key)
 		}
+	}
+	for _, loc := range tomlLine.FindAllSubmatchIndex(data, -1) {
+		var key string
+		var sep byte
+		var raw string
+		switch {
+		case loc[2] >= 0: // a double-quoted key
+			key, sep, raw = string(data[loc[2]:loc[3]]), data[loc[6]], string(data[loc[8]:loc[9]])
+		case loc[4] >= 0: // a single-quoted key
+			key, sep, raw = string(data[loc[4]:loc[5]]), data[loc[6]], string(data[loc[8]:loc[9]])
+		default: // a bare key, which only the = form matches
+			key, sep, raw = string(data[loc[10]:loc[11]]), '=', string(data[loc[12]:loc[13]])
+		}
+		name := lastSegment(key)
+		if !credentialName(name) {
+			continue
+		}
+		value, _ := yamlValue(raw)
+		if !isSecret(name, value) {
+			continue
+		}
+		rule := "toml:" + key
+		if sep == ':' {
+			rule = "yaml:" + key
+		}
+		found = append(found, rule)
 	}
 	// Every word of every line is judged by shape, comment lines included, so a
 	// token is a finding wherever it sits in text that is not JSON (gt-xgijpb).
