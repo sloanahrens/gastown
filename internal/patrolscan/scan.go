@@ -1100,7 +1100,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 		// A live seat whose model stream was cut before it pushed idles at its
 		// prompt, with no pushed branch for revivePushed to resume (gt-hd29ip).
-		if f, ok := s.reviveCut(rig, name, res); ok {
+		if f, ok := s.reviveCutMemo(rig, name, res, memo); ok {
 			return f, true
 		}
 		// A live seat that stopped on an escalation of its own and went quiet
@@ -1120,7 +1120,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		if f, ok := s.revivePushed(rig, name, res, memo); ok {
 			return f, true
 		}
-		if f, ok := s.reviveCut(rig, name, res); ok {
+		if f, ok := s.reviveCutMemo(rig, name, res, memo); ok {
 			return f, true
 		}
 		if f, ok := s.reviveAnswered(rig, name, res, memo); ok {
@@ -1649,11 +1649,12 @@ func (s *Scanner) revivePushed(rig, name string, res liveness.Result, memo *work
 	return s.reviveRestart(rig, name, work, now, quiet, revivalReason(work.ID, head, quiet)), true
 }
 
-// reviveCut restarts a LIVE seat whose model stream was cut before it pushed:
+// reviveCutMemo restarts a LIVE seat whose model stream was cut before it pushed:
 // its transcript's last complete user-or-assistant record is a cut stream, so
 // it matches neither revivePushed (no pushed branch) nor reviveAnswered (no
 // escalation), and the pane idles at its prompt until the overrun guard stops it at 20 minutes. It
 // asks the optional StreamCutter extension; a host without it has no such rule.
+// The seat's work is read through memo, the tick's one read for that seat (gt-ph0tc2).
 //
 // A host that implements StreamCutDater also dates the cut, and the seat's
 // quiet time is the larger of res.QuietFor and the cut record's age, so a cut
@@ -1667,7 +1668,7 @@ func (s *Scanner) revivePushed(rig, name string, res liveness.Result, memo *work
 // the seat's quiet time. The guards run before the read, so a guarded seat costs
 // no backend read; a seat quiet under reviveQuiet that a guard holds is left
 // silent, as when the quiet gate ran first.
-func (s *Scanner) reviveCut(rig, name string, res liveness.Result) (Finding, bool) {
+func (s *Scanner) reviveCutMemo(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
 	cutter, ok := s.env.(StreamCutter)
 	if !ok {
 		return Finding{}, false
@@ -1689,7 +1690,7 @@ func (s *Scanner) reviveCut(rig, name string, res liveness.Result) (Finding, boo
 		f.Outcome, f.Detail = OutcomeSkipped, why
 		return f, true
 	}
-	work, err := s.reviveWork(rig, name, &workMemo{})
+	work, err := s.reviveWork(rig, name, memo)
 	if err != nil {
 		if !quietEnough {
 			return Finding{}, false
@@ -1725,6 +1726,12 @@ func (s *Scanner) reviveCut(rig, name string, res liveness.Result) (Finding, boo
 	quietFor := quiet.Round(time.Second)
 	reason := fmt.Sprintf("patrol scan: revived %s after %s quiet: its model stream was cut and the seat never resumed; the preserved worktree resumes the bead", work.ID, quietFor)
 	return s.reviveRestart(rig, name, work, now, quietFor, reason), true
+}
+
+// reviveCut is reviveCutMemo with a memo of its own, for a caller whose tick
+// reads no other rule's work: TickCut checks one seat between passes.
+func (s *Scanner) reviveCut(rig, name string, res liveness.Result) (Finding, bool) {
+	return s.reviveCutMemo(rig, name, res, &workMemo{})
 }
 
 // cutAge is how long before now the cut record at was written. A zero time,
