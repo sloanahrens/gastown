@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-11-29 gt-huq04b: rule 14 tells a seat to write US spelling in code, comments and strings and names the gate's misspell lint, since the gate's lint is the only check a seat that builds and lints nothing meets; paid for by deleting the four named example texts (rule 1's example line, rules 11, 12 and 14's example tails), rendered size 12,844 to 12,743 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-0covib: the "Before gt done" section is one line pointing at the formula's self-review step; the intro, eleven numbered checks and closing line are cut.
 - 2026-11-27 gt-82g9zr: rule 9 says await the overseer if refused, not past twice (same length): the spec lint's declared-lines line is advice only, never a refusal, and gt done is the gate (seventeen rules).
 - 2026-11-23 gt-r4cnk2: rule 7 sends a test that needs a private directory to PrivateTempDir(t) (internal/testutil), a t.TempDir() at 0700, because a CI job can run under an open umask while a seat's sandbox does not and internal/testpolicy refuses a per-test 0o700 chmod; the rule names no chmod; paid for by trimming rule 7's om flags to their three phrases, rendered size 14,412 to 14,411 and the ceiling lowered.
@@ -71,7 +72,6 @@ A failed, unreadable or unwired input must stop, refuse or escalate, never pass 
 - a refusal that returns what a healthy answer returns (0, nil, exit 0, SKIPPED, GREEN);
 - a guard whose input is not wired defaults to allow ("PushInFlight gate is a constant false"): unknown denies;
 - an error dropped (`_ =`), only logged, or reported as "skipped" where the caller has to act.
-- Example: gt-42ulv (critical). A missing red-main status read as green. Fix: return the error, or record the state as unknown and escalate.
 
 ## 2. Each criterion needs a test that fails without it
 
@@ -119,12 +119,12 @@ A test runs the production function that makes the call, so deleting the call tu
 ## 11. Keep secrets out of errors and logs
 
 Never put captured output in an error or log: name the rule and the command, since output can hold a secret. A credential is never on a command line or in a failure message.
-- om flags: an error that echoes captured command output (`fmt.Errorf("failed: %s", out)`). Example: gt-tpg0p.35.
+- om flags: an error that echoes captured command output (`fmt.Errorf("failed: %s", out)`).
 
 ## 12. Finish what the bead names, and wire it
 
 Every Goal clause and box is implemented and reachable: a new function, flag or field has a production caller, a table has every row the Goal lists, and a fix changes production code (a pin test alone is a finding).
-- om flags: "Goal's refusal conditions ... are not implemented"; "has no in-tree caller". Example: gt-gojo0.
+- om flags: "Goal's refusal conditions ... are not implemented"; "has no in-tree caller".
 
 ## 13. State, order, locks and timeouts
 
@@ -134,7 +134,8 @@ Anything cached, held or waited on has an owner and an end: state read once is r
 ## 14. Docs and comments say what the code does
 
 Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text.
-- om flags: "comment claims a walk that does not exist"; "placeholder template". Examples: gt-6fqye, gt-uljn1.
+- Write US spelling in code, comments and strings: the gate's lint fails `cancelled`, `behaviour`, `labelled`.
+- om flags: "comment claims a walk that does not exist"; "placeholder template".
 
 ## 15. Rework: answer every open finding
 

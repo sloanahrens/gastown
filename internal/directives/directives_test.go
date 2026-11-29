@@ -247,6 +247,26 @@ func TestPolecatDirectiveLineLimitIsACap(t *testing.T) {
 	}
 }
 
+// TestPolecatDirectiveUSSpelling holds rule 14 to its US spelling bullet in
+// rule 14's own section, so the same words in another rule fail it. A gastown
+// seat builds and lints nothing, so misspell first runs in the landing gate,
+// and the directive is the seat's only warning (gt-huq04b).
+func TestPolecatDirectiveUSSpelling(t *testing.T) {
+	t.Parallel()
+	text := readDirective(t, "polecat.md")
+	start := strings.Index(text, "\n## 14. Docs and comments say what the code does\n")
+	end := strings.Index(text[start+1:], "\n## 15.")
+	if start < 0 || end < 0 {
+		t.Fatalf("polecat.md has no rule 14 section: heading at %d, rule 15 at %d", start, end)
+	}
+	rule := text[start : start+1+end]
+	for _, clause := range []string{"Write US spelling in code, comments and strings", "the gate's lint"} {
+		if !strings.Contains(rule, clause) {
+			t.Errorf("rule 14 lacks the US spelling clause %q", clause)
+		}
+	}
+}
+
 // TestPolecatDirectiveContradictionRule pins gt-hkllkj: rule 9 of the rendered
 // polecat directive carries the formula's contradiction rule -- when an
 // acceptance box and a Constraint cannot both hold, the seat escalates rather
