@@ -377,6 +377,85 @@ func TestClusterShapeDriftPolicyRefusesAnUnreadableEmbed(t *testing.T) {
 	}
 }
 
+// TestClusterShapeDriftPolicyComparesLabelsAndAnnotations holds the metadata labels
+// and annotations a document names to the live object: a label or annotation the
+// document names must be held with its value, and a label only the live object
+// carries is not drift (gt-cd1iso).
+func TestClusterShapeDriftPolicyComparesLabelsAndAnnotations(t *testing.T) {
+	t.Parallel()
+	const file = "deploy/k8s/test.yaml"
+	const raw = `apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: gt-drift-labels
+  labels:
+    reviewed: "true"
+  annotations:
+    gt/owner: town
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+`
+	cases := []struct {
+		name   string
+		mutate func(t *testing.T, live map[string]any)
+		// path is the one field the compare prints, or empty when the object is in step.
+		path string
+	}{
+		{name: "a label and an annotation the document names, both held"},
+		{
+			name: "a live label with another value",
+			mutate: func(t *testing.T, live map[string]any) {
+				t.Helper()
+				driftObjectAt(live, "metadata", "labels")["reviewed"] = "false"
+			},
+			path: "metadata.labels.reviewed",
+		},
+		{
+			name: "a live object missing the document's annotation",
+			mutate: func(t *testing.T, live map[string]any) {
+				t.Helper()
+				delete(driftObjectAt(live, "metadata", "annotations"), "gt/owner")
+			},
+			path: "metadata.annotations.gt/owner",
+		},
+		{
+			name: "a live label the document does not name",
+			mutate: func(t *testing.T, live map[string]any) {
+				t.Helper()
+				driftObjectAt(live, "metadata", "labels")["team"] = "gt"
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			targets, err := policyDriftTargetsFrom([]policyTargetSpec{{file: file, raw: []byte(raw), kind: clusterRoleKind, name: "gt-drift-labels", cluster: true}})
+			if err != nil {
+				t.Fatalf("building the target: %v", err)
+			}
+			d, _, _ := driftTestSeams(t, nil)
+			d.kubectl = func(_ context.Context, _ string, _ []string, _ string, _ ...string) (string, int, error) {
+				return driftLiveAnswer(t, targets[0].object, tc.mutate), 0, nil
+			}
+			lines, err := targets[0].differences(context.Background(), d)
+			if err != nil {
+				t.Fatalf("comparing the object: %v", err)
+			}
+			if tc.path == "" {
+				if len(lines) != 0 {
+					t.Errorf("printed %q for an object in step, want none", lines)
+				}
+				return
+			}
+			if len(lines) != 1 || !strings.HasPrefix(lines[0], tc.path+": rendered ") {
+				t.Errorf("printed %q, want one line at %s", lines, tc.path)
+			}
+		})
+	}
+}
+
 // policyLiveName is the live object's metadata.name.
 func policyLiveName(live map[string]any) string {
 	metadata, ok := live["metadata"].(map[string]any)
