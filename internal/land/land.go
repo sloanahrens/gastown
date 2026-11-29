@@ -2,6 +2,8 @@ package land
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -2311,6 +2313,20 @@ func (l *Lander) rejectionAlreadyRecorded(issue *beads.Issue, w Work, rej *Rejec
 	return true, nil
 }
 
+// noteRecordKey is the queue key of a rejection note: its head, its kind, and
+// the first eight bytes of a sha256 of the note's fixed text (gt-m2sqqq). The
+// attempt number and the gate log path (its file name carries the time the gate
+// ran) differ between two passes of one refusal, so both are left out: a repeat
+// pass keys the same, and a second, different refusal of the same kind on the
+// same head keys apart. reason is the refusal's own reason, before the attempt
+// ceiling decorates it.
+func noteRecordKey(head string, note RejectionNote, reason string) string {
+	fixed := note
+	fixed.Attempt, fixed.GateLog, fixed.Reason = 0, "", reason
+	sum := sha256.Sum256([]byte(FormatRejectionNote(fixed)))
+	return head + " " + note.Kind + " " + hex.EncodeToString(sum[:8])
+}
+
 // reject writes rej to the work bead and returns it. A rejection whose block
 // an earlier pass already wrote and then failed to finish is completed, never
 // recorded twice: appending a second identical block would burn a rework
@@ -2406,7 +2422,7 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 		if err := l.Beads.AppendNotes(w.BeadID, text); err != nil {
 			rej.RecordErr = fmt.Errorf("appending the rejection note: %w", err)
 			l.logf("%s: could not append the rejection note (%v)", w.BeadID, err)
-			if qerr := l.queueRecord(PendingRecord{Bead: w.BeadID, Kind: RecordKindNotes, Key: w.Head + " " + kind, Text: text}); qerr != nil {
+			if qerr := l.queueRecord(PendingRecord{Bead: w.BeadID, Kind: RecordKindNotes, Key: noteRecordKey(w.Head, note, rej.Reason), Text: text}); qerr != nil {
 				rej.RecordErr = fmt.Errorf("%w; queueing it for a later pass failed: %v", rej.RecordErr, qerr)
 				l.logf("%s: could not queue the rejection note for a later pass (%v)", w.BeadID, qerr)
 			}
