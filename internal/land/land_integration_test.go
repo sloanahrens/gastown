@@ -318,19 +318,21 @@ func TestIntegrationLandTrackedHookRevert(t *testing.T) {
 // branch is pushed through land.RevertGit, so that push runs with the target's
 // hooks off, a push's pre-push included, and it lands in a rig whose tracked
 // pre-push can never succeed in the pod (gt-gd5egc). A plain handle's push of
-// the same shape is refused by that hook first, so a revert push that is green
-// did not get there by never running the hook.
+// the same shape is refused by that hook first, and the control requires the
+// hook's own refusal text, so a revert push that is green did not get there by
+// never running the hook.
 func TestIntegrationRevertPushesPastTrackedPrePush(t *testing.T) {
 	t.Parallel()
 
+	const refused = "gt-gd5egc: the tracked pre-push refused this push"
 	f := newRealLandFixture(t)
-	f.base = prePushHookOnMain(t, f, "#!/bin/sh\nexit 1\n")
+	f.base = prePushHookOnMain(t, f, "#!/bin/sh\necho '"+refused+"'\nexit 1\n")
 	dir := filepath.Join(t.TempDir(), "wt")
 	if err := git.NewGit(f.repo).WorktreeAddDetached(dir, f.base); err != nil {
 		t.Fatalf("worktree at %s: %v", f.base, err)
 	}
-	if err := git.NewGit(dir).Push("origin", "HEAD:refs/heads/revert/plain", false); err == nil {
-		t.Fatal("a plain handle's push under a pre-push that always exits 1 = nil error, want the hook's refusal")
+	if err := git.NewGit(dir).Push("origin", "HEAD:refs/heads/revert/plain", false); err == nil || !strings.Contains(err.Error(), refused) {
+		t.Fatalf("a plain handle's push under the refusing pre-push = %v, want the hook's refusal %q, so the control proves the hook ran", err, refused)
 	}
 	branch := "revert/gt-gd5egc-abcd1234"
 	wt := RevertGit(dir)
@@ -550,4 +552,73 @@ func TestIntegrationLandLandedRefPushesPastTrackedPrePush(t *testing.T) {
 			t.Fatal("push through WithoutLocalHooks under the refusing pre-push = nil error, want the hook's refusal")
 		}
 	})
+}
+
+// beadsDirProbe makes a handle's git child record the BEADS_DIR it inherited.
+// It puts a git-remote-probe helper on PATH that writes the value and refuses
+// the read, so a handle whose calls run hook-free can still be shown to carry
+// BEADS_DIR into the git process it runs. The returned record and URL are for
+// recordedBeadsDir.
+func beadsDirProbe(t *testing.T) (record, url string) {
+	t.Helper()
+	dir := t.TempDir()
+	record = filepath.Join(dir, "beads-dir")
+	helper := filepath.Join(dir, "git-remote-probe")
+	body := "#!/bin/sh\nprintf '%s' \"$BEADS_DIR\" > \"$GT_BEADS_PROBE_RECORD\"\nexit 1\n"
+	if err := os.WriteFile(helper, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GT_BEADS_PROBE_RECORD", record)
+	return record, "probe::repository"
+}
+
+// recordedBeadsDir drives a remote read through g so the probe's helper runs,
+// then returns the BEADS_DIR that child recorded. The read itself is expected
+// to fail: the helper refuses it, and the record is the assertion. A stale
+// record is removed first, so the value read is this call's.
+func recordedBeadsDir(t *testing.T, g Repo, record, url string) string {
+	t.Helper()
+	if err := os.Remove(record); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if _, err := g.ListRemoteRefsWithHashes(url, "refs/landed/"); err == nil {
+		t.Fatal("the probe's remote read = nil error, want the helper's refusal")
+	}
+	b, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatalf("the git child did not record BEADS_DIR: %v", err)
+	}
+	return string(b)
+}
+
+// TestIntegrationLandHandlesCarryTheBeadsDir: the candidate and read handles
+// still export the rig's BEADS_DIR to the git process, though their calls run
+// hook-free so no hook reads it (gt-xg33gs, gt-5nmfx4, gt-m0eiwk). Each
+// control records none with no BeadsDir, so the configured case is not passing
+// on an inherited variable.
+func TestIntegrationLandHandlesCarryTheBeadsDir(t *testing.T) {
+	t.Setenv("BEADS_DIR", "")
+	f := newRealLandFixture(t)
+	dir := candidateWorktree(t, f)
+	record, url := beadsDirProbe(t)
+	l := f.lander()
+	for _, h := range []struct {
+		name string
+		open func() Repo
+	}{
+		{"candidate handle", func() Repo { return l.openLanding(dir, nil) }},
+		{"read handle", func() Repo { return l.open(f.repo) }},
+	} {
+		t.Run(h.name, func(t *testing.T) {
+			l.BeadsDir = filepath.Join(f.town, ".beads")
+			if got := recordedBeadsDir(t, h.open(), record, url); got != l.BeadsDir {
+				t.Fatalf("with a configured BeadsDir the %s's git child saw BEADS_DIR = %q, want %q", h.name, got, l.BeadsDir)
+			}
+			l.BeadsDir = ""
+			if got := recordedBeadsDir(t, h.open(), record, url); got != "" {
+				t.Fatalf("with no BeadsDir the %s's git child saw BEADS_DIR = %q, want none", h.name, got)
+			}
+		})
+	}
 }
