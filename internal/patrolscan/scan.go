@@ -1122,15 +1122,13 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 		// A stall on a pushed branch, on a cut model stream, or after an answered
 		// escalation is the same finished or waiting work, only quieter, so the
-		// revival is tried before the stall is reported (gt-1ytjck).
+		// revival is tried before the stall is reported (gt-1ytjck). An unreadable
+		// model stream is held for reviveAnswered, as in the Alive branch (gt-x6wnaz).
 		memo := &workMemo{}
 		if f, ok := s.revivePushed(rig, name, res, memo); ok {
 			return f, true
 		}
-		if f, ok, _ := s.reviveCutMemo(rig, name, res, memo); ok {
-			return f, true
-		}
-		if f, ok := s.reviveAnswered(rig, name, res, memo); ok {
+		if f, ok := s.reviveCutThenAnswered(rig, name, res, memo); ok {
 			return f, true
 		}
 		// Reported only: a stall on work that is not over is a long turn,

@@ -815,19 +815,28 @@ func (f *heartbeatSpy) Heartbeat(rig, p string) *Heartbeat {
 
 // gt-1ytjck: the Stalled tick runs reviveCut after revivePushed and before
 // reviveAnswered, so a cut stalled seat is restarted and a pushed one revived first.
+//
+// gt-x6wnaz: the Stalled tick holds an unreadable model stream for reviveAnswered,
+// as the Alive tick does. An answered escalation restarts the seat; with none the
+// held Unknown is reported.
 func TestReviveCutTickStalledCallsTheRule(t *testing.T) {
 	t.Parallel()
+	streamErr := errors.New("transcript: sandbox unreachable")
 	cases := []struct {
-		name           string
-		pushed         string
-		escalated, cut bool
-		want           Outcome
-		detail         string
+		name      string
+		pushed    string
+		escalated bool
+		cut       bool
+		cutErr    error
+		want      Outcome
+		detail    string
 	}{
-		{"cut stream, nothing pushed", "", false, true, OutcomeRevived, "model stream was cut"},
-		{"cut and pushed: revivePushed first", "abc1234", false, true, OutcomeRevived, "abc1234"},
-		{"cut after an answered escalation: reviveCut first", "", true, true, OutcomeRevived, "model stream was cut"},
-		{"stream not cut: the stall is reported", "", false, false, OutcomeStalled, "no progress"},
+		{name: "cut stream, nothing pushed", cut: true, want: OutcomeRevived, detail: "model stream was cut"},
+		{name: "cut and pushed: revivePushed first", pushed: "abc1234", cut: true, want: OutcomeRevived, detail: "abc1234"},
+		{name: "cut after an answered escalation: reviveCut first", escalated: true, cut: true, want: OutcomeRevived, detail: "model stream was cut"},
+		{name: "stream not cut: the stall is reported", want: OutcomeStalled, detail: "no progress"},
+		{name: "stream unreadable after an answered escalation: reviveAnswered still restarts", escalated: true, cut: true, cutErr: streamErr, want: OutcomeRevived, detail: "hq-7"},
+		{name: "stream unreadable, no escalation: the Unknown is returned", cut: true, cutErr: streamErr, want: OutcomeUnknown, detail: "model stream unreadable"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -840,8 +849,12 @@ func TestReviveCutTickStalledCallsTheRule(t *testing.T) {
 			}
 			base.verdicts["ruby"] = liveness.Result{Verdict: liveness.Stalled, Reason: "no progress", QuietFor: reviveQuiet}
 			base.pushed["ruby"] = tc.pushed
+			cutErr := map[string]error{}
+			if tc.cutErr != nil {
+				cutErr["ruby"] = tc.cutErr
+			}
 			s := scanner(base, nil)
-			s.env = &cutFake{fakeEnv: base, cut: map[string]bool{"ruby": tc.cut}}
+			s.env = &cutFake{fakeEnv: base, cut: map[string]bool{"ruby": tc.cut}, cutErr: cutErr}
 			r := s.Tick("gastown")
 			f := seatFinding(t, r, "ruby")
 			if restarted := len(base.restarts) > 0; restarted != (tc.want == OutcomeRevived) || f.Outcome != tc.want || !strings.Contains(f.Detail, tc.detail) {
