@@ -393,9 +393,6 @@ func (s *healthSources) Ticks() ([]townhealth.Tick, error) {
 // the last read found, so a pass in flight that stays undatable is logged once
 // rather than on every heartbeat (gt-gg176y).
 func (s *healthSources) logUnknownTicks(patrols []string) {
-	if s.d == nil {
-		return
-	}
 	prev := s.d.ticksUnknown
 	now := make(map[string]bool, len(patrols))
 	for _, p := range patrols {
