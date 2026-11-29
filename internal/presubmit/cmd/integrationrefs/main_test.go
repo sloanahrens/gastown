@@ -62,7 +62,8 @@ func TestRunReportsTheCountsOnANoHitRun(t *testing.T) {
 }
 
 // TestRunCountsAHitAndStillExitsZero: a tagged test that names a changed
-// declaration is counted in the summary, and a hit does not fail the run.
+// declaration is counted in the summary, listed with that name, and a hit does
+// not fail the run.
 func TestRunCountsAHitAndStillExitsZero(t *testing.T) {
 	t.Parallel()
 	git := &fakeGit{
@@ -77,7 +78,50 @@ func TestRunCountsAHitAndStillExitsZero(t *testing.T) {
 	if code := run(nil, &out, git.run); code != 0 {
 		t.Errorf("run = %d, want 0 for a hit: %s", code, out.String())
 	}
-	want := "integrationrefs: judged 1 changed declaration(s) and 1 integration-tagged file(s)\n"
+	want := "integrationrefs: judged 1 changed declaration(s) and 1 integration-tagged file(s)\n" +
+		"pkg/a_test.go: Changed\n" +
+		"not run by the gate or presubmit\n" +
+		"a tagged test in another directory is not checked\n"
+	if out.String() != want {
+		t.Errorf("report = %q, want %q", out.String(), want)
+	}
+}
+
+// TestRunListsOneLinePerTaggedFile: two names in one file and one in another
+// print one line per file, grouped by Test in the order the library returns
+// them, then the closing lines (gt-qcojg9).
+func TestRunListsOneLinePerTaggedFile(t *testing.T) {
+	t.Parallel()
+	git := &fakeGit{
+		diff: "diff --git a/pkg/a.go b/pkg/a.go\n" +
+			"--- a/pkg/a.go\n" +
+			"+++ b/pkg/a.go\n" +
+			"@@ -0,0 +3 @@\n" +
+			"+func Alpha() {}\n" +
+			"@@ -0,0 +5 @@\n" +
+			"+func Beta() {}\n" +
+			"diff --git a/pkg2/b.go b/pkg2/b.go\n" +
+			"--- a/pkg2/b.go\n" +
+			"+++ b/pkg2/b.go\n" +
+			"@@ -0,0 +3 @@\n" +
+			"+func Gamma() {}\n",
+		grep: "pkg/a_test.go\x00pkg2/b_test.go\x00",
+		files: map[string]string{
+			"pkg/a.go":       "package p\n\nfunc Alpha() {}\n\nfunc Beta() {}\n",
+			"pkg2/b.go":      "package q\n\nfunc Gamma() {}\n",
+			"pkg/a_test.go":  "//go:build integration\n\npackage p\n\nfunc TestX() { Alpha(); Beta() }\n",
+			"pkg2/b_test.go": "//go:build integration\n\npackage q\n\nfunc TestY() { Gamma() }\n",
+		},
+	}
+	var out bytes.Buffer
+	if code := run(nil, &out, git.run); code != 0 {
+		t.Errorf("run = %d, want 0 for a hit: %s", code, out.String())
+	}
+	want := "integrationrefs: judged 3 changed declaration(s) and 2 integration-tagged file(s)\n" +
+		"pkg/a_test.go: Alpha, Beta\n" +
+		"pkg2/b_test.go: Gamma\n" +
+		"not run by the gate or presubmit\n" +
+		"a tagged test in another directory is not checked\n"
 	if out.String() != want {
 		t.Errorf("report = %q, want %q", out.String(), want)
 	}
