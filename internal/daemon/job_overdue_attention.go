@@ -51,9 +51,10 @@ var jobOverdueWakeJobs = map[string]bool{
 // specDispatchJobName is the job list's row for the spec dispatcher patrol.
 const specDispatchJobName = "spec_dispatch"
 
-// jobOverdueHoldGrace is how long after a town hold lifts the spec dispatcher
-// may take to record a run before its lapsed cadence reads as overdue. It
-// matches the least grace of internal/jobs (gt-87ot1n).
+// jobOverdueHoldGrace is how long the spec dispatcher may take to record a run
+// before its lapsed cadence reads as overdue, counted from the town hold that
+// lifted and from the daemon that started: the last run ages by the hold or the
+// restart. It matches the least grace of internal/jobs (gt-87ot1n).
 const jobOverdueHoldGrace = 10 * time.Minute
 
 // JobListSource lists the town's maintenance jobs at now. It is nil until the
@@ -82,8 +83,8 @@ func (d *Daemon) jobListFrom(list func(townRoot string, now time.Time) ([]JobRea
 // overdue (gt-9r7i8p). A spec_dispatch reading that has not failed raises
 // nothing while an operator hold parks its ticker: the hold stops the tick on
 // purpose, so the job's lapsed cadence is the hold and not a fault
-// (gt-h3s6hc), and for jobOverdueHoldGrace after the hold lifts (gt-87ot1n).
-// With no source wired it raises nothing.
+// (gt-h3s6hc), and for jobOverdueHoldGrace after the hold lifts (gt-87ot1n) or
+// after the daemon starts (gt-mgdb77). With no source wired it raises nothing.
 func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item, error) {
 	if s.jobList == nil {
 		return nil, nil
@@ -106,6 +107,9 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 			continue
 		}
 		if jobOverdueHeldDispatchAfterGrace(r, s.dispatchHeldAt, s.now) {
+			continue
+		}
+		if jobOverdueSpecDispatchAfterStart(r, s.daemonStartedAt, s.now) {
 			continue
 		}
 		if !jobOverdueRaises(r) {
@@ -166,6 +170,25 @@ func jobOverdueHeldDispatchAfterGrace(r JobReading, heldAt func() time.Time, now
 		return false
 	}
 	return !now.After(held.Add(jobOverdueHoldGrace))
+}
+
+// jobOverdueSpecDispatchAfterStart reports whether one reading is the spec
+// dispatcher's, its last run is from before the daemon started, and now is
+// still inside jobOverdueHoldGrace after that start: the new daemon has not had
+// time to record a run, so its lapsed cadence is the restart, not a fault
+// (gt-mgdb77). A failed reading still raises, a nil or zero start skips
+// nothing, and a run recorded after the start is judged as today. Each restart
+// opens the grace again, so this rule alone does not report a dispatcher that
+// stays dead across restarts closer together than jobOverdueHoldGrace.
+func jobOverdueSpecDispatchAfterStart(r JobReading, startedAt func() time.Time, now time.Time) bool {
+	if r.Name != specDispatchJobName || r.Outcome == jobOutcomeFailed || startedAt == nil {
+		return false
+	}
+	start := startedAt()
+	if start.IsZero() || !r.LastRun.Before(start) {
+		return false
+	}
+	return !now.After(start.Add(jobOverdueHoldGrace))
 }
 
 // jobOverdueSummary is the item's text: a newest failed run says so and when

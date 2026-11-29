@@ -439,6 +439,9 @@ type attentionSources struct {
 	// dispatchHeldAt is when the spec dispatcher's ticker last returned on the
 	// town hold, zero when never held (gt-87ot1n).
 	dispatchHeldAt func() time.Time
+	// daemonStartedAt is when this daemon started, the zero time when unknown;
+	// the spec dispatcher cannot record a run before then (gt-mgdb77).
+	daemonStartedAt func() time.Time
 	// birdReports is the last bird_reports check's items, or nil when the
 	// patrol is off (bird_reports.go).
 	birdReports func() []attention.Item
