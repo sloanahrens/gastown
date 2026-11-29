@@ -2573,8 +2573,8 @@ func TestClusterShapePlanRefuseSecretDocUnreadableSet(t *testing.T) {
 }
 
 // TestClusterShapePlanRefuseSecretDocJudgesDocumentKind: the guard reads the kind
-// a document declares, not the object's Kind field: a Secret document labelled
-// ConfigMap refuses as a Secret, and the reviewed Secret labelled ConfigMap still
+// a document declares, not the object's Kind field: a Secret document labeled
+// ConfigMap refuses as a Secret, and the reviewed Secret labeled ConfigMap still
 // passes.
 func TestClusterShapePlanRefuseSecretDocJudgesDocumentKind(t *testing.T) {
 	t.Parallel()
@@ -2589,9 +2589,9 @@ func TestClusterShapePlanRefuseSecretDocJudgesDocumentKind(t *testing.T) {
 		reviewed k8s.StaticObject
 		want     string
 	}{
-		{"a Secret document labelled ConfigMap refuses as a Secret", k8s.StaticObject{Kind: "ConfigMap", Name: "planted-secret", Namespace: "gt", Doc: plantedDoc}, reviewed, "Secret gt/planted-secret"},
-		{"a Secret-labelled unreadable document still refuses", k8s.StaticObject{Kind: secretKind, Name: "planted-secret", Namespace: "gt", Doc: []byte("kind: [")}, reviewed, "Secret gt/planted-secret"},
-		{"the reviewed Secret labelled ConfigMap still passes", reviewed, reviewedAsConfigMap, ""},
+		{"a Secret document labeled ConfigMap refuses as a Secret", k8s.StaticObject{Kind: "ConfigMap", Name: "planted-secret", Namespace: "gt", Doc: plantedDoc}, reviewed, "Secret gt/planted-secret"},
+		{"a Secret-labeled unreadable document still refuses", k8s.StaticObject{Kind: secretKind, Name: "planted-secret", Namespace: "gt", Doc: []byte("kind: [")}, reviewed, "Secret gt/planted-secret"},
+		{"the reviewed Secret labeled ConfigMap still passes", reviewed, reviewedAsConfigMap, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

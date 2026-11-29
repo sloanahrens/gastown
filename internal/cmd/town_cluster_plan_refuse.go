@@ -82,7 +82,7 @@ func planUnreviewedStaticSecret(static []k8s.StaticObject, reviewedStatic func()
 // planObjectKind is the kind a static object's document declares in place of the
 // object's Kind field, which a caller may have set from elsewhere. A document
 // that cannot be read, or declares no kind, falls back to the object's Kind
-// field, so a Secret-labelled document whose fields cannot be read is still
+// field, so a Secret-labeled document whose fields cannot be read is still
 // judged a Secret and refused.
 func planObjectKind(object k8s.StaticObject) string {
 	var body map[string]any
