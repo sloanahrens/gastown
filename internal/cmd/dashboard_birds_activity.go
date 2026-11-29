@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,8 +21,9 @@ type birdActivity struct {
 	now  func() time.Time
 	logf func(string, ...any)
 
-	mu    sync.Mutex
-	cache map[string]birdActivityAnswer
+	mu       sync.Mutex
+	cache    map[string]birdActivityAnswer
+	lastFail lastText
 }
 
 type birdActivityAnswer struct {
@@ -70,8 +72,10 @@ func (l *lastText) fresh(msg string) bool {
 }
 
 // read asks the store once. A missing bead is a normal answer and is not
-// logged; any other failure is logged, so a dead store is visible rather than
-// read as a quiet bird.
+// logged. A read error is logged only when its text differs from the last one
+// logged: a dead store stays visible, while one outage seen through many birds
+// is one line. The compared text drops the bead id for that reason; the store's
+// error names the bead it asked about.
 func (a *birdActivity) read(bird string) (time.Time, bool) {
 	id := "gt-" + bird
 	issue, err := a.show(id)
@@ -79,7 +83,9 @@ func (a *birdActivity) read(bird string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	if err != nil {
-		a.logf("dashboard: handoff bead %s read failed: %v", id, err)
+		if a.lastFail.fresh(strings.ReplaceAll(err.Error(), id, "")) {
+			a.logf("dashboard: handoff bead %s read failed: %v", id, err)
+		}
 		return time.Time{}, false
 	}
 	if issue == nil {

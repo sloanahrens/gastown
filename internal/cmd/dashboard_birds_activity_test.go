@@ -153,6 +153,40 @@ func TestDashboardBirdActivityUnparsedTimeAnswersFalse(t *testing.T) {
 	}
 }
 
+// A failed read is logged once per distinct error text, not once per refresh:
+// the same outage after the cache lapses, or seen through another bird, adds no
+// line while a different text adds one (gt-78y67n).
+func TestDashboardBirdActivityLogsOnce(t *testing.T) {
+	t.Parallel()
+	text := "connection refused"
+	r := newBirdActivityRig(func(id string) (*beads.Issue, error) {
+		// The store names the bead it asked about, as bd's own error does.
+		return nil, fmt.Errorf("bd show %s --json: %s", id, text)
+	})
+	r.a.Last("dunlin")
+	if len(r.logs) != 1 {
+		t.Fatalf("logs after the first failure = %q, want one line", r.logs)
+	}
+	r.now = r.now.Add(birdActivityTTL + time.Second)
+	r.a.Last("dunlin")
+	if len(r.logs) != 1 {
+		t.Fatalf("logs after the same text past the cache = %q, want still one line", r.logs)
+	}
+	r.a.Last("rictus")
+	if len(r.logs) != 1 {
+		t.Fatalf("logs after another bird meets the same text = %q, want still one line", r.logs)
+	}
+	text = "deadline exceeded"
+	r.now = r.now.Add(birdActivityTTL + time.Second)
+	r.a.Last("dunlin")
+	if len(r.logs) != 2 {
+		t.Fatalf("logs after a different text = %q, want two lines", r.logs)
+	}
+	if !strings.Contains(r.logs[1], "deadline exceeded") {
+		t.Errorf("second log = %q, want it to name the different failure", r.logs[1])
+	}
+}
+
 // A failure text is fresh when it differs from the last one fresh was given
 // (gt-pll1zh).
 func TestLastTextReportsOnlyNewText(t *testing.T) {
