@@ -1971,7 +1971,7 @@ func specLintReworkAdvice(s specdispatch.Spec, read func(rig string) ([]land.Lan
 	if err != nil {
 		return "the rework rate could not be read: " + err.Error()
 	}
-	share, n := land.ReworkRate(recs, points)
+	share, n, _ := land.ReworkRate(recs, points)
 	line, _ := reworkAdvice(points, share, n)
 	return strings.TrimPrefix(line, "advice: ")
 }
