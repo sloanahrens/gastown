@@ -282,10 +282,10 @@ func (p *NamePool) Load() error {
 	if p.OverflowNext < p.MaxSize+1 {
 		p.OverflowNext = p.MaxSize + 1
 	}
-	if loaded.MaxSize > 0 {
-		p.MaxSize = loaded.MaxSize
-	}
 
+	// MaxSize is not restored from the state file: the limit the pool was built
+	// with (configured, or DefaultPoolSize) wins, so a changed setting applies
+	// on the next load.
 	return nil
 }
 
