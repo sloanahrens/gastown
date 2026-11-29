@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doltpause"
+	"github.com/steveyegge/gastown/internal/doltsquash"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/slot"
@@ -753,17 +754,7 @@ func (d *Daemon) workingPolecats() ([]string, error) {
 
 // --- the gc call -------------------------------------------------------------------
 
-// doltGCArchiveLevelArg is the argument every gc call passes, so the gc writes
-// no archive files. Measured under gt-k3u2e on restored backups: the gc with
-// archive compression on peaks at 22.6 GiB, and with this argument at 7.1 GiB
-// in the same time, for an old generation about 30% larger. A manual call
-// writes archive files unless it passes this, whatever the server config says.
-const doltGCArchiveLevelArg = "--archive-level=0"
-
-// doltGCFullSQL is the statement doltGCFull runs.
-const doltGCFullSQL = "CALL dolt_gc('--full', '" + doltGCArchiveLevelArg + "')"
-
-// doltGCFull runs doltGCFullSQL on db through the running server. The
+// doltGCFull runs doltsquash.GCFullStatement on db through the running server. The
 // connection's read timeout matches the gc bound; compactorOpenDB's 30s would
 // cut a slow gc off mid-flight.
 func (d *Daemon) doltGCFull(ctx context.Context, db string) error {
@@ -780,7 +771,7 @@ func (d *Daemon) doltGCFull(ctx context.Context, db string) error {
 	// ExecContext: the procedure reports failure as a SQL error, and its
 	// status row carries nothing more. TestIntegrationDoltGCFullAgainstRealServer
 	// runs this on a server.
-	if _, err := conn.ExecContext(ctx, doltGCFullSQL); err != nil {
+	if _, err := conn.ExecContext(ctx, doltsquash.GCFullStatement); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return fmt.Errorf("dolt_gc --full: timeout: %w", err)
 		}
