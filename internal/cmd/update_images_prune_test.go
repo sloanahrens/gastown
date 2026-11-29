@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/jobledger"
@@ -336,8 +338,32 @@ func TestUpdateImagesPruneFailsClosedOnAnUnreadableInput(t *testing.T) {
 	}
 }
 
+// pruneTestFlagSet is one of the four flag sets a cobra command can show: its
+// own, the flags local to it, the flags it inherits, and the flags it persists
+// to its children.
+type pruneTestFlagSet struct {
+	kind string
+	set  *pflag.FlagSet
+}
+
+// pruneTestFlagSets lists every flag set a command can show, so a check looks in
+// all of them. LocalFlags and InheritedFlags merge persistent flags into the
+// command's flag set on first use; TestMain's presortCommandTree does that merge
+// for the whole command tree before any test runs, so parallel callers only read.
+func pruneTestFlagSets(c *cobra.Command) []pruneTestFlagSet {
+	return []pruneTestFlagSet{
+		{"Flags", c.Flags()},
+		{"LocalFlags", c.LocalFlags()},
+		{"InheritedFlags", c.InheritedFlags()},
+		{"PersistentFlags", c.PersistentFlags()},
+	}
+}
+
 // TestUpdateImagesPruneSendsOnlyReads: with no flag the command makes only GET
-// requests to the registry, whatever delete candidates its plan holds.
+// requests to the registry, whatever delete candidates its plan holds, and the
+// registered `gt update images prune` chain offers no flag that authorises a
+// delete. It walks the chain the package registers, prune up to the root, so a
+// deletion flag added as a persistent flag on an ancestor is seen too.
 func TestUpdateImagesPruneSendsOnlyReads(t *testing.T) {
 	t.Parallel()
 	reg := pruneTestApplyPopulated(25)
@@ -355,6 +381,56 @@ func TestUpdateImagesPruneSendsOnlyReads(t *testing.T) {
 	}
 	if len(reg.deletes) != 0 {
 		t.Fatalf("prune without --apply deleted %v", reg.deletes)
+	}
+
+	// Resolve the command the user types, not a detached one built for the test,
+	// so inherited flags exist on the chain.
+	prune, rest, err := rootCmd.Traverse([]string{"update", "images", "prune"})
+	if err != nil {
+		t.Fatalf("rootCmd.Traverse(update images prune): %v", err)
+	}
+	if len(rest) != 0 {
+		t.Fatalf("rootCmd.Traverse(update images prune) left %v unresolved", rest)
+	}
+	if prune.Name() != "prune" {
+		t.Fatalf("rootCmd.Traverse(update images prune) reached %q, want prune", prune.Name())
+	}
+
+	// One row per forbidden name: no command from prune up to the root shows a
+	// flag named delete or yes in any of its flag sets, so no ancestor can smuggle
+	// a deletion flag past the command's own.
+	for _, tc := range []struct{ name string }{
+		{"delete"},
+		{"yes"},
+	} {
+		for c := prune; c != nil; c = c.Parent() {
+			for _, fs := range pruneTestFlagSets(c) {
+				if f := fs.set.Lookup(tc.name); f != nil {
+					t.Errorf("%s %s shows --%s; only --apply may authorise a delete", c.CommandPath(), fs.kind, f.Name)
+				}
+			}
+		}
+	}
+
+	// --apply is prune's one gated deletion flag, added by gt-67z80k. The overseer
+	// decision on gt-jtpvh1 (11-29) made it prune's own local flag rather than a
+	// forbidden name, so the test pins it here: present and local on prune, and
+	// declared by no ancestor nor inherited or persisted by prune.
+	if prune.LocalFlags().Lookup("apply") == nil {
+		t.Error("prune local flags do not declare --apply, its gated deletion flag")
+	}
+	for c := prune.Parent(); c != nil; c = c.Parent() {
+		for _, fs := range pruneTestFlagSets(c) {
+			if f := fs.set.Lookup("apply"); f != nil {
+				t.Errorf("%s %s shows --apply; it must be prune's own local flag", c.CommandPath(), fs.kind)
+			}
+		}
+	}
+	if prune.InheritedFlags().Lookup("apply") != nil {
+		t.Error("prune inherits --apply; it must be prune's own local flag")
+	}
+	if prune.PersistentFlags().Lookup("apply") != nil {
+		t.Error("prune persists --apply to its children; it must be its own local flag")
 	}
 }
 
