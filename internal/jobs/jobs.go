@@ -481,6 +481,11 @@ func readCadences(townRoot string) (cadences map[string]cadenceEntry, source str
 			Interval *string         `json:"interval"`
 			Enabled  json.RawMessage `json:"enabled"`
 		}
+		// A null entry decodes to the zero entry with no error: JSON null
+		// leaves a struct untouched. It has no interval and no enabled key,
+		// which is how the daemon reads it, so its row reads no_cadence. A
+		// string or other non-object entry fails to decode, so the entry is
+		// bad and its row reads unknown.
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			cadences[name] = cadenceEntry{bad: true}
 			continue
