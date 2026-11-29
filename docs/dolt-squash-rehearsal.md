@@ -34,11 +34,25 @@ The `--token` value names the marker database `squash_scratch_<token>`, which is
 ## 4. Run the rehearsal
 
 ```bash
+BD=/absolute/path/to/bd   # before the first run, read "The bd check" below
+BDWS="$ROOT/bd-workspace"
 go build ./cmd/gt-squash-rehearse
-./gt-squash-rehearse --addr "127.0.0.1:$PORT" --database "$DB" --token "$TOKEN" --record "$ROOT/record.json"
+./gt-squash-rehearse --addr "127.0.0.1:$PORT" --database "$DB" --token "$TOKEN" --record "$ROOT/record.json" \
+  --bd "$BD" --bd-workspace "$BDWS"
 ```
 
 `--keep-days` defaults to 7 and `--max-runtime` to 2h; the first interrupt or SIGTERM cancels. A clean run exits 0; a failed one exits 1, naming the record path and its error on stderr.
+
+### The bd check
+
+bd traffic runs before, once per tick during and once after the `squash` step, proving a write still lands and reads back while the squash renames main; it reaches only the scratch server (gt-b1iwpa). Choose both in step 4:
+
+- `BD`: the absolute path of a real bd program built from, or copied at, the version the town's bd gateway runs. Not the Mac's `bd` on `PATH` when it forwards to the town: the rehearsal refuses any program whose own `SHOW DATABASES` lacks `squash_scratch_$TOKEN`. Record `"$BD" --version` on gt-b1iwpa.
+- `BDWS`: a path that does not exist yet, under `~/gt/.runtime`. The tool creates it, refusing one that exists, with a `.beads` naming only the target; step 5 removes it with `$ROOT`.
+
+The `squash` step's `result` records the check: `traffic.Writes` holds one entry per surviving round with `Round`, `ID`, `Marker`, `Started` and `Millis`; `traffic.During` counts the rounds that ran while the squash renamed main; `traffic.Failures` holds each failed call, with bd's output withheld; `lost` names each write whose marker `Verify` did not read back. The run is clean only with no failure, `During` above 0 and nothing `lost`. Copy the end line's `clean` value, the counts and any failure lines to gt-b1iwpa.
+
+Unproven until the first run: that this bd opens the restored database (its schema migration gate and project id), and that its answers hold the JSON the tool parses (`data.ID`, `data[].Text`, the `SHOW DATABASES` rows). Not covered: a call that overlapped the rename instant exactly, long-lived sessions, and the town's bd gateway.
 
 ## Recording
 
@@ -58,7 +72,7 @@ docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}}' "$NAME"
 
 `memory.peak` is the peak since the container started and includes page cache, so it reads higher than the anonymous memory figures in [Dolt storage](design/dolt-storage.md); `oom_kill` in `memory.events` must be 0 and the inspected `OOMKilled` must be false. `memory.peak` is unproven in this engine.
 
-The record file is one JSON line per fact; `kind` is `start`, `step` or `end`, and a `step` line's `data` names its step in `name` (`squash`, `after-swap`, `retain`, `gc`) with `millis`, `result` and an `error` on failure. The `squash` step's `result` holds:
+The record file is one JSON line per fact; `kind` is `start`, `step` or `end`, and a `step` line's `data` names its step in `name` (`squash`, `after-swap`, `retain`, `gc`) with `millis`, `result` and an `error` on failure. The `squash` step's `result.squash` holds:
 
 - `Before` and `Verified`: main's `Tip`, `Commits` and per-table `Rows` and `Hash` under `Tables`, read before the rebase and again at the verified tip.
 - `Summary.Rebase`, `Summary.Catchup` and `Summary.Swap`: how long each phase took, in nanoseconds on the run's clock.
@@ -77,7 +91,7 @@ rm -rf "$ROOT"
 - A positional argument; a target that is not a `127.0.0.1` or `::1` host with a digits-only port from 1 to 65535; port 3307; a database name outside letters, digits, `_` and `-`; a token outside 8 to 32 lowercase letters or digits; keep-days below 1; a max-runtime of 0 or less; a non-absolute record, bd or bd-workspace path. A refused line exits 2 before connecting and creates no record.
 - A server whose `SHOW DATABASES` holds no `squash_scratch_<token>` database: the tool sends that one statement and closes the connection.
 - A record path that exists or whose directory is missing; a second run on the same server, whose run marker `squash_rehearsal_lock` cannot be created; a run that held or whose swap conflicted; retention that kept the old branches; a gc with no after-swap record.
-- It drives no bd traffic: `--bd` and `--bd-workspace` are parsed, and no step starts bd.
+- A missing or empty `--bd` or `--bd-workspace`, a `--bd-workspace` that already exists, or a bd whose `SHOW DATABASES` lacks `squash_scratch_<token>`: the run writes an error end line and no step runs.
 
 ## What is unproven until the first run
 
