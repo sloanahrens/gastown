@@ -1944,6 +1944,33 @@ func TestParseTierSweepSummaries(t *testing.T) {
 	if in.Verdict != tierSweepGreen || in.Passed != 29 || len(in.FailedNames) != 0 {
 		t.Errorf("integration = %+v", in)
 	}
+
+	// A runner-written reason is a sentence, not a list of units: the record
+	// keeps it whole, and keeps it whole even past the bead-name clip, so what
+	// reads the record sees the runner's reason rather than one name per word
+	// (gt-q07xgn). The sentence starts with "no", which is not a unit.
+	t.Run("a runner-written reason stays one name", func(t *testing.T) {
+		const reason = "no summary line was written by the runner before it exited 1 with a log directory the host could not write to for the devops tier"
+		got := parseTierSweepSummaries("tier-sweep: devops RED passed=0 failed=11 skipped=0 failed: " + reason)
+		ts, ok := got["devops"]
+		if !ok {
+			t.Fatalf("summaries = %+v, want the devops verdict", got)
+		}
+		if len(ts.FailedNames) != 1 || ts.FailedNames[0] != reason {
+			t.Errorf("failed names = %q, want the reason whole as one name", ts.FailedNames)
+		}
+	})
+
+	// A failed group that opens with a unit is still the unit list the script
+	// writes, split on spaces.
+	t.Run("a unit list still splits on spaces", func(t *testing.T) {
+		got := parseTierSweepSummaries("tier-sweep: integration RED passed=9 failed=2 skipped=0 failed: ./internal/cmd ./internal/other")
+		ts := got["integration"]
+		want := []string{"./internal/cmd", "./internal/other"}
+		if !slices.Equal(ts.FailedNames, want) {
+			t.Errorf("failed names = %q, want %q", ts.FailedNames, want)
+		}
+	})
 }
 
 // The summary line's "(logs <dir>)" group is the directory the script wrote

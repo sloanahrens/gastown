@@ -4331,6 +4331,12 @@ func tierSweepLineNamesTier(line, tier string) bool {
 // kept in LogDir as well as Log: the caller replaces Log with the path of the
 // stage log it writes, and the unit logs are only findable through the
 // directory (gt-j6vlz).
+//
+// The failed group is a space-separated list of units, or a runner-written
+// reason such as "no summary line in the log". When its first word is not a
+// unit (tierSweepBeadUnit refuses it), the reason is kept whole as one name
+// rather than one name per word (gt-q07xgn); the same reading tierSweepBeadNames
+// files by (gt-d6zc1s).
 func parseTierSweepSummaries(output string) map[string]tierSweepTierResult {
 	out := map[string]tierSweepTierResult{}
 	for _, line := range strings.Split(output, "\n") {
@@ -4344,12 +4350,28 @@ func parseTierSweepSummaries(output string) map[string]tierSweepTierResult {
 			Verdict:     m[2],
 			Passed:      passed,
 			Failed:      failed,
-			FailedNames: strings.Fields(m[6]),
+			FailedNames: tierSweepFailedNames(m[6]),
 			Log:         m[7],
 			LogDir:      m[7],
 		}
 	}
 	return out
+}
+
+// tierSweepFailedNames reads a summary line's failed group. Units are split on
+// spaces as the summary writes them; a group whose first word is not a unit is
+// one runner-written reason, its words rejoined by single spaces and kept
+// unclipped so the record holds the sentence the runner wrote. An empty group
+// has no names.
+func tierSweepFailedNames(group string) []string {
+	words := strings.Fields(group)
+	if len(words) == 0 {
+		return nil
+	}
+	if _, ok := tierSweepBeadUnit(words[0]); !ok {
+		return []string{strings.Join(words, " ")}
+	}
+	return words
 }
 
 // tierSweepStageReported reads the verdicts one stage's output reported. The
