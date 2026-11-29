@@ -24,8 +24,8 @@
 # Only the client binary reaches the image below, so a sandbox gets a CLI and
 # no daemon (gt-9lmam). TestPolecatImageInstallsDockerCLIPinned keeps this digest
 # equal to SweepDindImage's.
-ARG DOCKER_CLI_DIGEST=sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
-FROM data.forgejo.org/oci/docker@${DOCKER_CLI_DIGEST} AS docker-cli
+ARG DOCKER_CLI_DIGEST=sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc
+FROM forgejo:3000/bot-registry/docker-mirror@${DOCKER_CLI_DIGEST} AS docker-cli
 
 # GNU Make 4.4.1 built from source: Ubuntu's Make 4.3 fails inside OpenShell
 # sandboxes because its recipe child calls setresuid/setresgid with unchanged

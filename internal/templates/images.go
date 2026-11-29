@@ -46,26 +46,36 @@ const (
 	// the URL it changes.
 	ClaudeCLIURLFormat = "https://downloads.claude.ai/claude-code-releases/%s/linux-arm64/claude"
 
-	// dockerImageDigest is the digest of the dind tag's image index, the one
-	// digest DindImage and SweepDindImage are both built from, so moving the pin
-	// edits it once here. deploy/polecat/Dockerfile's DOCKER_CLI_DIGEST ARG moves
-	// with it: TestPolecatImageInstallsDockerCLIPinned holds that ARG equal to
-	// SweepDindImage.
+	// dockerImageDigest is the upstream digest of the dind tag's image index,
+	// the engine DindImage runs. SweepDindImage names the town's copy of that
+	// image (sweepDockerImageDigest); gt-1mhhh8 moves this pin there too.
 	dockerImageDigest = "sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
+
+	// sweepDockerImageDigest is the digest of docker-mirror's image index in the
+	// town registry: the same docker CLI image as dockerImageDigest, copied
+	// there so an upstream deletion cannot stop image builds (gt-ah4ui7). The
+	// mirror holds linux/amd64 and linux/arm64 only — upstream had already lost
+	// its other platforms' blobs — so the copy's digest differs from the
+	// upstream one (gt-mkz6uw). A re-pin pushes the platforms to docker-mirror
+	// before the digest changes, and takes the digest that push prints:
+	//
+	//	crane index filter --insecure <upstream>@<digest> --platform linux/amd64 --platform linux/arm64 -t forgejo:3000/bot-registry/docker-mirror:<first 8 of the upstream digest>
+	sweepDockerImageDigest = "sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc"
 
 	// DindImage is the Docker engine the daemon's tier sweep drives, pinned by
 	// digest rather than tag so a restart runs the engine the ladder proved.
-	// It is built from dockerImageDigest, the same digest SweepDindImage names
-	// (gt-3we5ru).
+	// It is built from dockerImageDigest; SweepDindImage has its own pin until
+	// gt-1mhhh8 moves the daemon's engine to the mirror too (gt-3we5ru).
 	DindImage = "data.forgejo.org/oci/docker@" + dockerImageDigest
 
 	// SweepDindImage is the Docker engine the sweep runner's sidecar runs, and the
 	// image the polecat image's docker client is copied from (gt-2u79h). It is
-	// pinned by the digest of the dind tag's image index, so the client and the
-	// engine are one build. DindImage is the daemon's own engine and is built
-	// from the same dockerImageDigest. Moving this pin means reading the tag's
-	// index digest from the registry again and editing dockerImageDigest.
-	SweepDindImage = "data.forgejo.org/oci/docker@" + dockerImageDigest
+	// the town's mirror of the dind image, so the client and the engine are one
+	// build and an upstream deletion cannot stop image builds (gt-ah4ui7).
+	// deploy/polecat/Dockerfile's DOCKER_CLI_DIGEST ARG moves with it:
+	// TestPolecatImageInstallsDockerCLIPinned holds that ARG equal to
+	// SweepDindImage.
+	SweepDindImage = "forgejo:3000/bot-registry/docker-mirror@" + sweepDockerImageDigest
 
 	// DoltServerImage is the Dolt SQL server the scratch project runs, at the
 	// version DoltVersion names, so the scratch town's Dolt and the daemon
