@@ -131,6 +131,41 @@ func TestDiskMaintGrowthSpacingSurvivesRestart(t *testing.T) {
 	}
 }
 
+// TestDiskMaintGrowthRestartAppendsPastFiveMinutes: a fresh daemon whose ring's
+// newest sample is six minutes old appends the pass's sample, so the restart
+// seeding does not hold a disk past the five-minute spacing: the ring ends with
+// the prior sample and the pass's new one.
+func TestDiskMaintGrowthRestartAppendsPastFiveMinutes(t *testing.T) {
+	t.Parallel()
+	d, _, f := diskMaintTestDaemon(t)
+	f.readings = diskMaintGrowthReadings()
+	ring := diskMaintGrowthRing(d, "sandbox")
+	if err := os.MkdirAll(filepath.Dir(ring), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prior := diskMaintNow.Add(-6 * time.Minute)
+	if err := growth.Append(ring, growth.Sample{At: prior, UsedBytes: 40, TotalBytes: 100}, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	d.readAndApplyDiskAlerts(context.Background(), diskMaintNow)
+
+	got, err := growth.Read(ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("sandbox ring after a restarted pass = %+v, want the prior sample and the pass's new one", got)
+	}
+	if !got[0].At.Equal(prior) {
+		t.Errorf("first ring sample at %v, want the prior one at %v", got[0].At, prior)
+	}
+	want := growth.Sample{At: diskMaintNow, UsedBytes: 50, TotalBytes: 100}
+	if !got[1].At.Equal(want.At) || got[1].UsedBytes != want.UsedBytes || got[1].TotalBytes != want.TotalBytes {
+		t.Errorf("pass's ring sample = %+v, want %+v", got[1], want)
+	}
+}
+
 // TestDiskMaintGrowthUnreadableRingStaysDue: a ring whose only line growth.Read
 // cannot parse seeds no last-sample time, so the disk is due on its first pass:
 // the pass appends one sample to the ring, and the corrupt line is not a reason
