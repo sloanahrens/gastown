@@ -181,9 +181,25 @@ func dashPolecatState(item polecatInventoryItem, hasWork, ready, kept bool, labe
 		// they do not read it as recovery yet (gt-915m14).
 		return dashboard.StateSpawning, "inside its spawn grace"
 	case d.NeedsRecovery:
+		if d.Reason == "cleanup-unknown" && item.GitStateSource != polecat.GitStateSourceLive {
+			return dashboard.StateRecovery, dashUnmeasuredGitReason(item)
+		}
 		return dashboard.StateRecovery, d.Reason
 	}
 	return dashboard.StateIdle, ""
+}
+
+// dashUnmeasuredGitReason says why a finished seat with no recorded cleanup
+// status reads recovery and names the command that measures its git state: a
+// probe that never ran (or failed) cannot clear the missing status, so the seat
+// is not reusable, and the bare cleanup-unknown hint would not say that its git
+// facts are simply unmeasured (gt-bk2wkh). A measured seat keeps its own reason.
+func dashUnmeasuredGitReason(item polecatInventoryItem) string {
+	why := strings.TrimSpace(item.GitStateReason)
+	if why == "" {
+		why = "no worktree path to probe"
+	}
+	return fmt.Sprintf("git state not measured (%s); gt polecat check-recovery %s/%s reads it live", why, item.Rig, item.Name)
 }
 
 // dashPersonState names the person a person label points at, so the row says
