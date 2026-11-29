@@ -202,6 +202,9 @@ func (s *healthSources) inputs(now time.Time, th townhealth.Thresholds, prev *to
 	return townhealth.Inputs{
 		LandingPaused: s.d.landingPausedReason(),
 		LandingPasses: s.d.landingPassCount(),
+		// A source with no daemon counted no passes, so the report reads them
+		// unknown instead of as a known quiet town (gt-184ka0).
+		PassesUnknown: s.d == nil,
 		Now:           now, Thresholds: th, Prev: prev, DaemonStarted: s.daemonStarted(),
 		Dolt: s, ExecTax: s, Load: s, Heartbeat: s, Ticks: s, Landings: s, Escalations: s, Slots: s,
 		Backups: s, Mains: s, Promotions: s, Config: s, NeedsHuman: s, Seats: s, Dispatch: s,
