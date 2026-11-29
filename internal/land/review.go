@@ -214,8 +214,9 @@ type ReviewInput struct {
 	// omitted: no history, or a ledger that could not be read.
 	RoundsText string
 	// FollowUp is true when the work bead wears FollowUpLabel, so the diff is a
-	// follow-up fix (BuildReviewInput). Only the input digest reads it so far:
-	// the om flag that carries it is wired by gt-iaum4k.
+	// follow-up fix (BuildReviewInput). It is passed to om as --followup when the
+	// installed om's help lists the flag (gt-iaum4k); the input digest and the
+	// expected flags read it too.
 	FollowUp bool
 	// Logf receives the reviewer's warning lines; nil drops them.
 	Logf func(format string, args ...any)
@@ -539,12 +540,13 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	// (gt-yl7n4). One probe answers both, so a bead carrying both texts pays for
 	// one help read.
 	// The brief, policy and rounds flags (gt-3l5qy) ride the same one probe, and
-	// so does --threshold (gt-uhuw9).
+	// so do --threshold (gt-uhuw9) and --followup (gt-iaum4k): a review whose
+	// only optional input is a follow-up fix still probes.
 	newFlags := in.BriefText != "" || in.PolicyText != "" || in.RoundsText != "" || in.Round > 0
 	criteriaPath, contextPath := "", ""
 	briefPath, policyPath, roundsPath := "", "", ""
 	help, probed := "", false
-	if in.CriteriaText != "" || in.AcceptedRisksText != "" || newFlags || bar > 0 {
+	if in.CriteriaText != "" || in.AcceptedRisksText != "" || newFlags || bar > 0 || in.FollowUp {
 		help, probed = r.omReviewHelp(ctx, in, path, run)
 	}
 	if in.CriteriaText != "" {
@@ -570,6 +572,13 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	roundFlag := in.Round > 0 && probed && omHelpListsFlag(help, "--round")
 	if in.Round > 0 && probed && !roundFlag {
 		r.warnf(in, "om does not take --round; review runs without the round number")
+	}
+	// --followup tells om the diff is a follow-up fix (gt-iaum4k). It takes no
+	// value. An om whose help does not list it runs the review without it, and
+	// the landing logs one warning for the review.
+	followupFlag := in.FollowUp && probed && omHelpListsFlag(help, "--followup")
+	if in.FollowUp && probed && !followupFlag {
+		r.warnf(in, "om does not take --followup; review runs without it")
 	}
 	// Every file is a temp file on every path out of the attempt, not only a
 	// successful one.
@@ -649,6 +658,9 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	}
 	if roundFlag {
 		argv = append(argv, "--round", strconv.Itoa(in.Round))
+	}
+	if followupFlag {
+		argv = append(argv, "--followup")
 	}
 	// A raw reply outlives a run, so one older than this attempt is another om's;
 	// the clock is truncated so a coarse mtime cannot push a fresh file back.
