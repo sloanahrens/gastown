@@ -1039,9 +1039,8 @@ function renderStrip(s) {
 // The models line opens the seat table and the model-per-role table the strip's
 // seats fact carries the counts of, and starts closed so the top of the page is
 // one line until somebody asks for the detail. It keeps its own store: the
-// panes' folds are keyed by their titles in gt-collapsed (setupCollapse), where
-// a stored true means collapsed, and a key of its own needs no reader to invert
-// it.
+// panes' folds are saved under FOLD_KEY (setupCollapse), where a stored true
+// means collapsed, and a key of its own needs no reader to invert it.
 const MODELS_OPEN_KEY = "gt-models-open";
 let modelsOpen = false;
 try { modelsOpen = localStorage.getItem(MODELS_OPEN_KEY) === "1"; } catch (e) {}
@@ -6630,8 +6629,10 @@ function reconnectStream(failed) {
 initAlerts();
 // FOLD_KEY is where each section's fold is remembered: one map of the section's
 // own key to true when it is closed, so a retitled panel keeps the operator's
-// choice and every section folds the same way (gt-5de3i).
-const FOLD_KEY = "gt-fold";
+// choice and every section folds the same way (gt-5de3i). The key was reset once
+// so every reader starts on the defaults below; the entries saved under the
+// earlier keys are not read (gt-3qvtgu).
+const FOLD_KEY = "gt-fold-2";
 // FOLD_DEFAULT_OPEN is the sections a reader with no saved choice sees open;
 // every other section starts closed. A pane that opts out with
 // data-default-collapsed starts closed whatever this holds. This list is the
@@ -6711,15 +6712,6 @@ function foldSave(key, closed) {
   saved[key] = !!closed;
   try { localStorage.setItem(FOLD_KEY, JSON.stringify(saved)); } catch (e) {}
 }
-// foldLegacyTitle is the name a section's choice was saved under before it had
-// a key: the heading's first text run, or the whole heading where the first
-// child is an element with no text of its own.
-function foldLegacyTitle(head) {
-  return String(((head.firstChild && head.firstChild.textContent) || head.textContent) || "").trim();
-}
-function foldLegacySaved(title) {
-  try { return (JSON.parse(localStorage.getItem("gt-collapsed") || "{}") || {})[title]; } catch (e) { return undefined; }
-}
 // folds is every section the page made foldable, so a reading that arrives
 // after the page loaded repaints each section's summary line without reopening
 // it. A closed section keeps its body and its render function keeps drawing
@@ -6739,8 +6731,6 @@ function paintFolds(s) { for (const f of folds) f.paint(s); }
 //               open too, beside the note, rather than standing in for the note
 //               only while it is closed
 //   defaultOpen whether a reader with no saved choice sees it open
-//   legacy      the title its choice was saved under before keys existed, so
-//               an entry written then still applies
 //   alwaysClosed whether it starts closed on every load, a saved choice or not
 //   onToggle    called with the section's closed state after a reader opens or
 //               closes it
@@ -6766,8 +6756,7 @@ function foldable(root, opts) {
   head.setAttribute("role", "button");
   head.tabIndex = 0;
   const saved = foldStore();
-  const remembered = saved[key] !== undefined ? saved[key]
-    : (opts.legacy ? foldLegacySaved(opts.legacy) : undefined);
+  const remembered = saved[key];
   // A pane that opts out with data-default-collapsed starts closed whatever the
   // default list says, until the reader opens it.
   const defaultOpen = !!opts.defaultOpen && !root.hasAttribute("data-default-collapsed");
@@ -6836,7 +6825,6 @@ function setupCollapse() {
       summaryAlways: FOLD_SUMMARY_ALWAYS.indexOf(key) >= 0,
       defaultOpen: FOLD_DEFAULT_OPEN.indexOf(key) >= 0,
       alwaysClosed: FOLD_ALWAYS_CLOSED.indexOf(key) >= 0,
-      legacy: foldLegacyTitle(head),
       onToggle: FOLD_ON_TOGGLE[key],
     });
   });

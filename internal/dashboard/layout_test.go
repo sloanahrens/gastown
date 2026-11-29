@@ -111,14 +111,14 @@ func TestEntryFramesRestartTheWatchdog(t *testing.T) {
 func TestSavedFoldsNamingRemovedSectionsAreIgnored(t *testing.T) {
 	t.Parallel()
 
-	dom := newPageDOMStoring(t, map[string]string{"gt-fold": `{"feed":false,"overseer":false,"tiersweep":false,"landings":true,"birds":false}`})
+	dom := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"feed":false,"overseer":false,"tiersweep":false,"landings":true,"birds":false}`})
 	wantFold(t, dom.fold(t, "landings"), "landings", true)
 	wantFold(t, dom.fold(t, "birds"), "birds", false)
 	wantFold(t, dom.fold(t, "rigs"), "rigs", true)
 
 	// A save that names only the dropped sections reads every section the way a
 	// reader with no saved choice does.
-	onlyDropped := newPageDOMStoring(t, map[string]string{"gt-fold": `{"feed":false,"overseer":false}`})
+	onlyDropped := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"feed":false,"overseer":false}`})
 	fresh := newPageDOM(t)
 	for _, key := range fresh.foldKeys(t) {
 		if got, want := onlyDropped.fold(t, key), fresh.fold(t, key); !reflect.DeepEqual(got, want) {
