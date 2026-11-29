@@ -113,8 +113,8 @@ func TestMetricsRunCensusFlag(t *testing.T) {
 
 // TestMetricsRunCensusCallsTheWriter is gt-unau01's acceptance: with
 // --census-path set, writeCensus is called once with that path and the snapshot
-// the hour's own bd calls made, whether the hour succeeded or failed, and a
-// failed hour and a failed write are both reported (gt-vy6709). writeCensus is
+// the hour's own bd calls made, whether the hour succeeded or failed, and after
+// a failed hour the hour's error is the one reported (gt-ojdn7c). writeCensus is
 // the package variable the command reads, so the test replaces it and reads the
 // rows where the command hands them over instead of from a file.
 //
@@ -135,16 +135,18 @@ func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
 	errHour := errors.New("the hour failed")
 	errWrite := errors.New("census sink refused")
 	tests := []struct {
-		name      string
-		hourErr   error
-		writeErr  error
-		wantErrs  []error
-		wantCalls int
+		name     string
+		hourErr  error
+		writeErr error
+		wantErrs []error
+		// wantAbsent is an error the run must not carry; nil when the row has none.
+		wantAbsent error
+		wantCalls  int
 	}{
 		{name: "the writer takes the flag's path and the run's snapshot", wantCalls: 1},
 		{name: "a failed write fails the run", writeErr: errWrite, wantErrs: []error{errWrite}, wantCalls: 1},
 		{name: "a failed hour still writes and returns its own error", hourErr: errHour, wantErrs: []error{errHour}, wantCalls: 1},
-		{name: "a failed hour and a failed write report both", hourErr: errHour, writeErr: errWrite, wantErrs: []error{errHour, errWrite}, wantCalls: 1},
+		{name: "a failed hour and a failed write report the hour's error only", hourErr: errHour, writeErr: errWrite, wantErrs: []error{errHour}, wantAbsent: errWrite, wantCalls: 1},
 	}
 	old := writeCensus
 	//testpolicy:allow no-global-swap — restores the writer the subtests replaced
@@ -182,6 +184,9 @@ func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
 				if !errors.Is(err, want) {
 					t.Fatalf("gt metrics run: err = %v, want it to carry %v", err, want)
 				}
+			}
+			if tc.wantAbsent != nil && errors.Is(err, tc.wantAbsent) {
+				t.Fatalf("gt metrics run: err = %v, want it not to carry %v", err, tc.wantAbsent)
 			}
 			if len(calls) != tc.wantCalls {
 				t.Fatalf("writeCensus ran %d times, want %d", len(calls), tc.wantCalls)
@@ -242,6 +247,61 @@ func TestMetricsRunCensusFailingHour(t *testing.T) {
 	}
 	if len(rows) != 1 || rows[0].Verb != "list" || rows[0].Count != 1 {
 		t.Errorf("census file rows = %+v, want the failed hour's one list call", rows)
+	}
+}
+
+// TestMetricsRunCensusWriteError is gt-ojdn7c's acceptance: a census write that
+// fails after a good hour is the run's failure, and after a failed hour the
+// hour's error is the run's one report — the write's failure is not carried
+// beside it. writeCensus is the package variable the command reads, so the test
+// replaces it and makes every write the row's failure.
+//
+//testpolicy:allow parallel — the test replaces the census writer package variable, so no parallel test may share the process mid-run
+func TestMetricsRunCensusWriteError(t *testing.T) {
+	town := t.TempDir()
+	censusPath := filepath.Join(town, "plugin_census_town-metrics.txt")
+	errHour := errors.New("the hour failed")
+	errWrite := errors.New("census sink refused")
+	tests := []struct {
+		name    string
+		hourErr error
+		wantErr error
+		// wantAbsent is an error the run must not carry; nil when the row has none.
+		wantAbsent error
+	}{
+		{name: "a failed write after a good hour fails the run", wantErr: errWrite},
+		{name: "a failed write after a failed hour leaves the hour's error alone", hourErr: errHour, wantErr: errHour, wantAbsent: errWrite},
+	}
+	old := writeCensus
+	//testpolicy:allow no-global-swap — restores the writer the subtests replaced
+	t.Cleanup(func() { writeCensus = old })
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			//testpolicy:allow no-global-swap — writeCensus is the command's writer seam; replacing it is the behaviour under test
+			writeCensus = func(string, []beads.CensusRow) error {
+				calls++
+				return errWrite
+			}
+
+			cmd := newMetricsRunCmd(
+				func() (string, error) { return town, nil },
+				func(context.Context, io.Writer, string, metricsHourOptions) error { return tc.hourErr },
+			)
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			cmd.SetArgs([]string{"--census-path", censusPath})
+			err := cmd.Execute()
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("gt metrics run: err = %v, want it to carry %v", err, tc.wantErr)
+			}
+			if tc.wantAbsent != nil && errors.Is(err, tc.wantAbsent) {
+				t.Fatalf("gt metrics run: err = %v, want it not to carry %v", err, tc.wantAbsent)
+			}
+			if calls != 1 {
+				t.Errorf("writeCensus ran %d times, want the write whatever the hour returned", calls)
+			}
+		})
 	}
 }
 
