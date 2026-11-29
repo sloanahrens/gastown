@@ -175,7 +175,7 @@ func TestNodeImagePruneRunMalformedLogAndDeleteFailure(t *testing.T) {
 	if err == nil {
 		t.Fatalf("runNodeImagePrune(cut log, refused delete) error = nil, want an error")
 	}
-	if !strings.Contains(err.Error(), "log") {
+	if !strings.Contains(err.Error(), "the log does not end in a newline") {
 		t.Errorf("error = %q, want it to name the log", err)
 	}
 	if !strings.Contains(err.Error(), "delete job") {
