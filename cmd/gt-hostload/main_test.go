@@ -23,6 +23,7 @@ var at = time.Date(2026, 11, 20, 16, 24, 0, 0, time.UTC)
 type sampler struct {
 	load, ncpu, top, ps string
 	fail                string
+	net                 string
 }
 
 func (s *sampler) read(_ time.Duration, name string, args ...string) (string, error) {
@@ -38,12 +39,23 @@ func (s *sampler) read(_ time.Duration, name string, args ...string) (string, er
 		text = s.top
 	case "ps":
 		text = s.ps
+	case "netstat":
+		text = s.net
 	}
 	if step == s.fail {
 		return "", errors.New("read failed")
 	}
 	return text, nil
 }
+
+// netstatSample is `netstat -an -p tcp`: SYN_SENT rows to 10.0.0.2.443 (two)
+// and 203.0.113.9.80 (one), and an ESTABLISHED row the count skips (gt-ztq31s).
+const netstatSample = `Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)
+tcp4       0      0  192.168.1.5.52001      10.0.0.2.443           SYN_SENT
+tcp4       0      0  192.168.1.5.52002      10.0.0.2.443           SYN_SENT
+tcp6       0      0  2001:db8::5.52003      203.0.113.9.80         SYN_SENT
+tcp4       0      0  192.168.1.5.52004      10.0.0.2.443           ESTABLISHED
+`
 
 // full answers every read a run makes with the samples; fail names the one step whose read fails instead (gt-phge44).
 func full(fail string) *sampler {
@@ -52,6 +64,7 @@ func full(fail string) *sampler {
 		ncpu: "24\n",
 		top:  topReadSample,
 		ps:   procsSample,
+		net:  netstatSample,
 		fail: fail,
 	}
 }
@@ -185,5 +198,57 @@ func TestHostLoadRunRefuses(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
 		t.Errorf("dir = %v, %v: want only a-file, so no partial day file", entries, err)
+	}
+}
+
+// TestHostLoadHalfOpen: a full run appends the half-open line to halfopen/.
+// Each refusal returns 1 with one line naming its step and keeps the load and
+// CPU lines (gt-ztq31s).
+func TestHostLoadHalfOpen(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var stderr bytes.Buffer
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("run = %d, stderr %q: want 0 and nothing", code, stderr.String())
+	}
+	half, err := os.ReadFile(filepath.Join(dir, "halfopen", "2026-11-20.log"))
+	if want := "2026-11-20T16:24:00Z half_open=3 dests=10.0.0.2.443*2,203.0.113.9.80*1\n"; err != nil || string(half) != want {
+		t.Errorf("halfopen file = %q, %v: want %q", half, err, want)
+	}
+	noHeader := full("")
+	noHeader.net = "tcp4 0 0 192.168.1.5.52001 10.0.0.2.443 SYN_SENT\n"
+	for _, c := range []struct {
+		name, step string
+		read       func(time.Duration, string, ...string) (string, error)
+		blockDir   bool
+	}{
+		{"failed netstat read", "netstat", full("netstat").read, false},
+		{"netstat text without a Proto header", "netstat", noHeader.read, false},
+		{"halfopen path is a file", "halfopen append", full("").read, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if c.blockDir {
+				if err := os.WriteFile(filepath.Join(dir, "halfopen"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var stderr bytes.Buffer
+			if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, c.read); code != 1 {
+				t.Errorf("run = %d, want 1", code)
+			}
+			if want := "gt-hostload: " + c.step + ": "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
+				t.Errorf("stderr = %q, want one line starting %q", stderr.String(), want)
+			}
+			load, err := os.ReadFile(filepath.Join(dir, "2026-11-20.log"))
+			if want := "2026-11-20T16:24:00Z load1=21.53 load5=22.70 load15=21.14 ncpu=24\n"; err != nil || string(load) != want {
+				t.Errorf("load file = %q, %v: want %q", load, err, want)
+			}
+			cpu, err := os.ReadFile(filepath.Join(dir, "cpu", "2026-11-20.log"))
+			if want := "2026-11-20T16:24:00Z idle=6.68 mem_used=135291469824 mem_compressor=42949672960 sbx_cpu_s=- control_cpu_s=- docker_cpu_s=- scanner_cpu_s=125.25\n"; err != nil || string(cpu) != want {
+				t.Errorf("cpu file = %q, %v: want %q", cpu, err, want)
+			}
+		})
 	}
 }
