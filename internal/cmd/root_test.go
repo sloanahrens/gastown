@@ -1,10 +1,111 @@
 package cmd
 
 import (
+	"bytes"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 )
+
+// usageProbeRoot builds a fresh root whose only pre-run is the rule's seam,
+// persistentPreRunE around a fake body, over one throwaway subcommand: a test
+// reads cobra's output without the real pre-run or its process state
+// (gt-li1y8b). bodyCalls counts the body's runs.
+func usageProbeRoot(t *testing.T, setup func(*testing.T, *cobra.Command), runE func(*cobra.Command, []string) error) (root, probe *cobra.Command, out *bytes.Buffer, bodyCalls *int) {
+	t.Helper()
+	calls := 0
+	root = &cobra.Command{
+		Use: "gt",
+		PersistentPreRunE: persistentPreRunE(func(*cobra.Command, []string) error {
+			calls++
+			return nil
+		}),
+	}
+	probe = &cobra.Command{Use: "version", RunE: runE}
+	if setup != nil {
+		setup(t, probe)
+	}
+	root.AddCommand(probe)
+	out = &bytes.Buffer{}
+	root.SetOut(out)
+	root.SetErr(out)
+	return root, probe, out, &calls
+}
+
+// TestRootSilencesUsageAfterParse pins the root rule gt-li1y8b set: a command
+// that fails after its arguments parsed prints its error and no usage block,
+// and a mistake in the command line keeps the usage block. Cobra reports an
+// unknown flag or a wrong argument count before the root pre-run, but checks
+// required flags and flag groups after it, so the pre-run runs those checks
+// itself first.
+func TestRootSilencesUsageAfterParse(t *testing.T) {
+	t.Parallel()
+
+	refused := errors.New("probe: refused after its arguments parsed")
+	runE := func(*cobra.Command, []string) error { return refused }
+
+	requiredFlag := func(t *testing.T, c *cobra.Command) {
+		t.Helper()
+		c.Flags().String("needed", "", "")
+		if err := c.MarkFlagRequired("needed"); err != nil {
+			t.Fatalf("marking --needed required: %v", err)
+		}
+	}
+	exclusiveFlags := func(t *testing.T, c *cobra.Command) {
+		t.Helper()
+		c.Flags().String("one", "", "")
+		c.Flags().String("two", "", "")
+		c.MarkFlagsMutuallyExclusive("one", "two")
+	}
+
+	cases := []struct {
+		name      string
+		args      []string
+		setup     func(*testing.T, *cobra.Command)
+		wantUsage bool
+	}{
+		{name: "a RunE failure prints its error and no usage"},
+		{name: "an unknown flag keeps the usage", args: []string{"--no-such-flag"}, wantUsage: true},
+		{name: "a missing required flag keeps the usage", setup: requiredFlag, wantUsage: true},
+		{name: "conflicting flags keep the usage", args: []string{"--one=a", "--two=b"}, setup: exclusiveFlags, wantUsage: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _, out, bodyCalls := usageProbeRoot(t, tc.setup, runE)
+			root.SetArgs(append([]string{"version"}, tc.args...))
+			if err := root.Execute(); err == nil {
+				t.Fatal("Execute() = nil, want the probe's failure")
+			}
+			if got := strings.Contains(out.String(), "Usage:"); got != tc.wantUsage {
+				t.Errorf("usage block printed = %v, want %v; output:\n%s", got, tc.wantUsage, out)
+			}
+			// The wrapper runs the body only once the command line is valid.
+			if got, want := *bodyCalls > 0, !tc.wantUsage; got != want {
+				t.Errorf("pre-run body called = %v, want %v", got, want)
+			}
+			if !tc.wantUsage && !strings.Contains(out.String(), refused.Error()) {
+				t.Errorf("output does not hold the failure %q:\n%s", refused, out)
+			}
+		})
+	}
+
+	// A typo'd subcommand is a command-line mistake too: requireSubcommand
+	// turns the usage block back on, so the parent's usage prints under the
+	// error (gt-li1y8b).
+	t.Run("a typo'd subcommand keeps the parent's usage", func(t *testing.T) {
+		root, parent, out, _ := usageProbeRoot(t, nil, requireSubcommand)
+		parent.AddCommand(&cobra.Command{Use: "child", Run: func(*cobra.Command, []string) {}})
+		root.SetArgs([]string{"version", "chidl"})
+		if err := root.Execute(); err == nil {
+			t.Fatal("a typo'd subcommand = success, want exit status 2")
+		}
+		if !strings.Contains(out.String(), "Usage:") {
+			t.Errorf("a typo'd subcommand printed no usage block:\n%s", out)
+		}
+	})
+}
 
 func TestCheckHelpFlag(t *testing.T) {
 	t.Parallel()

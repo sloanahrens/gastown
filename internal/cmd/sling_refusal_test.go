@@ -62,24 +62,29 @@ func TestIsSlingRefusal(t *testing.T) {
 // follows a sling failure only when the command was mistyped. A runtime failure
 // (the store unreachable, the daemon restarting) and a refusal both print their
 // one error line, so a caller that keeps only the last line reads the cause.
+// The flag is set both ways, because the root pre-run silences every command
+// before it runs (gt-li1y8b).
 func TestSilenceUsageOnFailure(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name       string
+		already    bool // SilenceUsage when the run starts
 		err        error
 		wantSilent bool
 	}{
-		{"nil", nil, false},
-		{"runtime failure", errors.New("dial tcp 127.0.0.1:3307: connection refused"), true},
-		{"wrapped runtime failure", fmt.Errorf("spawning polecat: %w", errors.New("daemon restarting")), true},
-		{"refusal", &poolBackpressureError{Reason: "gastown pool at capacity"}, true},
-		{"flag misuse", slingUsageErrorf("--branch and --pr are mutually exclusive"), false},
-		{"wrapped flag misuse", fmt.Errorf("sling: %w", slingUsageErrorf("--crew requires a rig target")), false},
-		{"merge flag misuse", &slingUsageError{err: errors.New("invalid --merge value")}, false},
+		{"nil", false, nil, false},
+		{"runtime failure", false, errors.New("dial tcp 127.0.0.1:3307: connection refused"), true},
+		{"wrapped runtime failure", false, fmt.Errorf("spawning polecat: %w", errors.New("daemon restarting")), true},
+		{"refusal", false, &poolBackpressureError{Reason: "gastown pool at capacity"}, true},
+		{"flag misuse", false, slingUsageErrorf("--branch and --pr are mutually exclusive"), false},
+		{"wrapped flag misuse", false, fmt.Errorf("sling: %w", slingUsageErrorf("--crew requires a rig target")), false},
+		{"merge flag misuse", false, &slingUsageError{err: errors.New("invalid --merge value")}, false},
+		{"flag misuse after the root pre-run silenced the command", true, slingUsageErrorf("--crew requires a rig target"), false},
 	}
 	for _, tc := range cases {
 		cmd := &cobra.Command{Use: "sling"}
+		cmd.SilenceUsage = tc.already
 		silenceUsageOnFailure(cmd, tc.err)
 		if cmd.SilenceUsage != tc.wantSilent {
 			t.Errorf("%s: SilenceUsage = %v, want %v", tc.name, cmd.SilenceUsage, tc.wantSilent)
