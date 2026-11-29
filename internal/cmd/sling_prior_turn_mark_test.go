@@ -1,9 +1,9 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,7 +37,7 @@ func TestSlingPriorTurnMarkKept(t *testing.T) {
 // with the seat and the error instead of stopping the sling.
 func TestSlingPriorTurnMarkWarns(t *testing.T) {
 	t.Parallel()
-	t.Run("unreadable and unwritable record", func(t *testing.T) {
+	t.Run("unreadable record", func(t *testing.T) {
 		t.Parallel()
 		town, seat := t.TempDir(), slungSeat
 		if err := os.MkdirAll(seat.Path(town), 0o755); err != nil {
@@ -49,20 +49,25 @@ func TestSlingPriorTurnMarkWarns(t *testing.T) {
 			t.Fatalf("warnings = %v, want one for the ingest and one for MarkSlung, each naming the seat %s", said, seat)
 		}
 	})
-	t.Run("failed bead read does not stop MarkSlung", func(t *testing.T) {
+	t.Run("unwritable record", func(t *testing.T) {
 		t.Parallel()
 		town, seat := t.TempDir(), slungSeat
 		if err := intent.RecordSlungBead(town, seat, "gt-abc", "gt sling", priorTurnAt(0)); err != nil {
 			t.Fatalf("seed the slung bead: %v", err)
 		}
-		var said []string
-		markSlungKeepingPriorTurn(town, seat, "deepseek-flash", func(string) (*beads.Issue, error) { return nil, errors.New("store unreachable") }, priorTurnAt(9), func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
-		rec, err := intent.Read(town, seat)
-		if err != nil || rec.Agent != "deepseek-flash" {
-			t.Fatalf("record = %+v, err %v, want the agent recorded after the failed read", rec, err)
+		// The record reads, but its lock cannot be made, so only the write
+		// fails. The slung bead carries no note, so the ingest writes nothing.
+		locks := filepath.Join(town, ".runtime", "locks")
+		if err := os.RemoveAll(locks); err != nil {
+			t.Fatalf("clear the lock dir: %v", err)
 		}
-		if len(said) != 1 || !strings.Contains(said[0], seat.String()) || !strings.Contains(said[0], "store unreachable") {
-			t.Fatalf("warnings = %v, want one naming the seat %s and the error", said, seat)
+		if err := os.WriteFile(locks, nil, 0o644); err != nil {
+			t.Fatalf("make the lock dir unusable: %v", err)
+		}
+		var said []string
+		markSlungKeepingPriorTurn(town, seat, "deepseek-flash", func(string) (*beads.Issue, error) { return &beads.Issue{ID: "gt-abc"}, nil }, priorTurnAt(9), func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+		if len(said) != 1 || !strings.Contains(said[0], seat.String()) || !strings.Contains(said[0], "intent lock") {
+			t.Fatalf("warnings = %v, want one naming the seat %s and its failed write", said, seat)
 		}
 	})
 }
