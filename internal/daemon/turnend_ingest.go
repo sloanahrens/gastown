@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -24,4 +25,26 @@ func turnEndFromBead(issue *beads.Issue, actorSeat string) (intent.TurnEnd, time
 		CleanupStatus: note.Cleanup,
 		WorkBead:      issue.ID,
 	}, note.Ended, true
+}
+
+// slungBeadOfSeat answers the bead s's intent record names as the one it was
+// slung on, read through show. A record that names no bead answers nil, nil
+// without a bead read. An unreadable record, a show error or a nil issue is an
+// error, so a caller never reads a failed read as a seat slung on nothing.
+func slungBeadOfSeat(townRoot string, s intent.Seat, show func(id string) (*beads.Issue, error)) (*beads.Issue, error) {
+	rec, err := intent.Read(townRoot, s)
+	if err != nil {
+		return nil, fmt.Errorf("read the intent record of %s: %w", s, err)
+	}
+	if rec.SlungBead == "" {
+		return nil, nil
+	}
+	issue, err := show(rec.SlungBead)
+	if err != nil {
+		return nil, fmt.Errorf("show the slung bead %s of %s: %w", rec.SlungBead, s, err)
+	}
+	if issue == nil {
+		return nil, fmt.Errorf("the slung bead %s of %s reads as no bead", rec.SlungBead, s)
+	}
+	return issue, nil
 }
