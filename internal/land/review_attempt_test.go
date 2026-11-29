@@ -59,7 +59,7 @@ func TestLogRoundsKeepsThePolecatRoundsUnderATakeover(t *testing.T) {
 		Verdict{Verdict: VerdictRequestChanges, Findings: []Finding{{ID: "F1", Severity: "major"}}})
 	rounds := renderedOf(t, &RoundsLedger{OutDir: dir, Bead: "gt-x"}, 0)
 	if len(rounds) != 4 || rounds[0].Head != "p1" || rounds[1].Head != "p2" || rounds[2].Head != "p3" || rounds[3].Head != "crewhead" {
-		t.Fatalf("rounds = %+v, want the polecat's rounds kept and the crew's round 1 added", rounds)
+		t.Fatalf("rounds = %+v, want four rounds with heads p1, p2, p3, crewhead in order", rounds)
 	}
 	// The findings stay with the round that raised them: the polecat's rounds
 	// carry none, and the takeover's round carries its F1.
