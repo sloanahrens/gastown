@@ -15,34 +15,37 @@ import (
 // cached-package fields from the run's job log; the other fields are set by whatever records the
 // run, not by the parser.
 type GateRun struct {
-	TS                  time.Time        `json:"ts"`
-	Rig                 string           `json:"rig"`
-	Bead                string           `json:"bead"`
-	SHA                 string           `json:"sha"`
-	RunID               string           `json:"run_id"`
-	QueueS              float64          `json:"queue_s"`
-	RunS                float64          `json:"run_s"`
-	SetupS              float64          `json:"setup_s"`
-	LintS               float64          `json:"lint_s"`
-	BuildS              float64          `json:"build_s"`
-	UnitWallS           float64          `json:"unit_wall_s"`
-	VetS                float64          `json:"vet_s"`
-	TierS               float64          `json:"tier_s"`
-	TierBarS            float64          `json:"tier_bar_s"`
-	Over                bool             `json:"over"`
-	PolePkg             string           `json:"pole_pkg"`
-	PoleS               float64          `json:"pole_s"`
-	Packages            []GateRunPackage `json:"packages"`
-	PackageCount        int              `json:"package_count"`
-	SlowTests           []GateRunTest    `json:"slow_tests"`
-	NumCPU              int              `json:"num_cpu"`
-	GOMAXPROCS          int              `json:"gomaxprocs"`
-	Cgroup              string           `json:"cgroup"`
-	Passed              bool             `json:"passed"`
-	RunningRuns         int              `json:"running_runs"`
-	RunnerPeriods       int64            `json:"runner_periods"`
-	RunnerThrottled     int64            `json:"runner_throttled"`
-	RunnerThrottledUsec int64            `json:"runner_throttled_usec"`
+	TS           time.Time        `json:"ts"`
+	Rig          string           `json:"rig"`
+	Bead         string           `json:"bead"`
+	SHA          string           `json:"sha"`
+	RunID        string           `json:"run_id"`
+	QueueS       float64          `json:"queue_s"`
+	RunS         float64          `json:"run_s"`
+	SetupS       float64          `json:"setup_s"`
+	LintS        float64          `json:"lint_s"`
+	BuildS       float64          `json:"build_s"`
+	UnitWallS    float64          `json:"unit_wall_s"`
+	VetS         float64          `json:"vet_s"`
+	TierS        float64          `json:"tier_s"`
+	TierBarS     float64          `json:"tier_bar_s"`
+	Over         bool             `json:"over"`
+	PolePkg      string           `json:"pole_pkg"`
+	PoleS        float64          `json:"pole_s"`
+	Packages     []GateRunPackage `json:"packages"`
+	PackageCount int              `json:"package_count"`
+	SlowTests    []GateRunTest    `json:"slow_tests"`
+	// SlowTestsDropped is the count of slow tests a capped row left out of SlowTests. Nothing
+	// sets it yet: the cap in the parser is a later bead.
+	SlowTestsDropped    int    `json:"slow_tests_dropped"`
+	NumCPU              int    `json:"num_cpu"`
+	GOMAXPROCS          int    `json:"gomaxprocs"`
+	Cgroup              string `json:"cgroup"`
+	Passed              bool   `json:"passed"`
+	RunningRuns         int    `json:"running_runs"`
+	RunnerPeriods       int64  `json:"runner_periods"`
+	RunnerThrottled     int64  `json:"runner_throttled"`
+	RunnerThrottledUsec int64  `json:"runner_throttled_usec"`
 
 	Checks map[string]float64 `json:"checks,omitempty"`
 
@@ -55,6 +58,10 @@ type GateRun struct {
 // package (366 on 2026-11-22, 64 bytes each, 96% of a 24 KB row) and nothing reads the list back;
 // the pole is read from the full list before the cut, and PackageCount says how many there were.
 const gateRunPackagesKept = 20
+
+// gateRunSlowTestsMax is how many slow tests a row keeps. A later bead applies it to SlowTests
+// and counts the rest in SlowTestsDropped; nothing reads it yet.
+const gateRunSlowTestsMax = 200
 
 // gateRunChecksKept is how many branch checks a row stores: the names it saw first.
 const gateRunChecksKept = 32
