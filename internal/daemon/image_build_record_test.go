@@ -7,8 +7,6 @@ import (
 	"errors"
 	"io"
 	"log"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -399,9 +397,21 @@ func TestImageBuildSizesReadsAPlainRegistryOverHTTPOnly(t *testing.T) {
 	}
 }
 
+// fakeImageSizes sizes each image at its digest from a table, in process: it
+// reads no registry and opens no socket. A digest it does not hold is refused.
+type fakeImageSizes map[string]imagelog.Sizes
+
+func (f fakeImageSizes) Sizes(_ context.Context, _, digest string, _ []string) (imagelog.Sizes, error) {
+	sizes, ok := f[digest]
+	if !ok {
+		return imagelog.Sizes{}, errors.New("fakeImageSizes: no manifest at " + digest)
+	}
+	return sizes, nil
+}
+
 // TestImageBuildRecordSizesARunsPushedImages: a pair check pass records its
 // resolved rig's successful images run with the size of each image the run's
-// log names, read through the rig's registry (gt-l3msvj).
+// log names, sized through the rig's image reader (gt-l3msvj).
 func TestImageBuildRecordSizesARunsPushedImages(t *testing.T) {
 	t.Parallel()
 	fx := newPairFixture(t)
@@ -416,27 +426,15 @@ func TestImageBuildRecordSizesARunsPushedImages(t *testing.T) {
 	}}
 	fx.api.jobs = map[int64][]forgejo.ActionRunJob{runID: {{ID: 7, RunID: runID}}}
 	fx.api.logs = map[int64]string{7: "IMAGE daemon green " + daemonDigest + "\nIMAGE polecat green " + polecatDigest + "\n"}
-	manifests := map[string]string{
-		"/v2/" + pairOwner + "/" + imagevalues.DaemonImage + "/manifests/" + daemonDigest:   `{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[{"digest":"` + daemonLayer + `","size":120}]}`,
-		"/v2/" + pairOwner + "/" + imagevalues.PolecatImage + "/manifests/" + polecatDigest: `{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[{"digest":"` + polecatLayer + `","size":100}]}`,
+	images := fakeImageSizes{
+		daemonDigest:  {Size: 120, NewBytes: 120, Layers: []string{daemonLayer}},
+		polecatDigest: {Size: 100, NewBytes: 100, Layers: []string{polecatLayer}},
 	}
-	//testpolicy:allow no-network — the rig's registry read is the subject: the fake registry answers in-process on loopback, and the daemon sizes its manifests through the production reader
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, ok := manifests[r.URL.Path]
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
-		_, _ = io.WriteString(w, body)
-	}))
-	t.Cleanup(srv.Close)
-	registry := imagevalues.Registry{Scheme: "http", Host: strings.TrimPrefix(srv.URL, "http://"), Owner: pairOwner}
 	rec := &Daemon{config: &Config{TownRoot: fx.town}, logger: log.New(io.Discard, "", 0)}
 	fx.check.record = func(rigs []pairReadyRig) {
 		sized := slices.Clone(rigs)
 		for i := range sized {
-			sized[i].Images = registry
+			sized[i].imageReader = images
 		}
 		rec.recordImageBuilds(context.Background(), sized)
 	}

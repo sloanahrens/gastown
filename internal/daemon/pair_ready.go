@@ -214,6 +214,10 @@ type pairReadyRig struct {
 	// collector sizes each image a run pushed anonymously at its digest, which
 	// the viewer's tag reader does not do.
 	Images imagevalues.Registry
+	// imageReader, when set, sizes the rig's pushed images in place of the
+	// registry reader built from Images. Production leaves it nil; a test sets it
+	// to an in-process fake so no registry is read.
+	imageReader imagelog.ImageReader
 	// Git is the rig's bare clone, which judges whether a green commit is newer
 	// than the running one without a Forgejo call. A rig the daemon has no clone
 	// for has nil, and every green is compared through the API instead.
@@ -1594,7 +1598,11 @@ func (d *Daemon) recordImageBuilds(ctx context.Context, rigs []pairReadyRig) {
 	}
 	d.collectImageBuildRecords(names, func(rig string) error {
 		r := byRig[rig]
-		return imagelog.CollectSized(ctx, r.API, ledger, r.Owner, r.Repo, imageBuildImageReader(r.Images))
+		images := r.imageReader
+		if images == nil {
+			images = imageBuildImageReader(r.Images)
+		}
+		return imagelog.CollectSized(ctx, r.API, ledger, r.Owner, r.Repo, images)
 	})
 }
 
