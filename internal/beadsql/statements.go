@@ -131,6 +131,9 @@ func declared(text string) Query { return Query{text: text} }
 // read through `bd sql`).
 func SchemaLevel() Query { return declared(SchemaLevelQuery) }
 
+// ShowDatabases reads the databases the server serves, so a caller proves which server bd reaches.
+func ShowDatabases() Query { return declared("SHOW DATABASES") }
+
 // IssueCount counts the issues table: closed issues included, wisps (their
 // own table) not. `bd count` hides infrastructure types, so it does not
 // answer this.
