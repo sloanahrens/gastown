@@ -63,7 +63,8 @@ type Deps struct {
 	NeighborMinutes func(rig, id string) (float64, bool)
 	// Prior returns the component minutes an earlier estimate of the bead
 	// recorded for the same SectionHash. A nil Prior, or ok false, estimates as
-	// usual, and so does a Prior with either minutes value not valid.
+	// usual, and so does a Prior with either minutes value not valid, or whose
+	// WeightsVersion is not the estimate's weights version.
 	Prior func(beadID, hash string) (PriorMinutes, bool)
 }
 
@@ -73,6 +74,11 @@ type Deps struct {
 type PriorMinutes struct {
 	Embed float64
 	Jev   float64
+	// WeightsVersion is Result.WeightsVersion of the estimate that recorded the
+	// minutes. Embed is reused only when it equals the weights version the
+	// current estimate uses; empty never matches, so a prior with no version is
+	// not reused.
+	WeightsVersion string
 }
 
 // Skip names an input the estimate could not use and why.
@@ -190,7 +196,7 @@ func estimateWith(ctx context.Context, deps Deps, issue *beads.Issue, blend func
 
 	// An unchanged bead reuses the embed minutes its earlier estimate recorded,
 	// so the embedder is not asked again.
-	if prior, ok := reusablePrior(deps, issue, hash); ok {
+	if prior, ok := reusablePrior(deps, issue, hash, weights.Version()); ok {
 		in.EmbedMinutes = &prior.Embed
 		componentMinutes.Embed = &prior.Embed
 	} else {
@@ -379,15 +385,20 @@ func writeHashField(h hash.Hash, name, value string) {
 }
 
 // reusablePrior returns the embed minutes an earlier estimate recorded for this
-// bead text, when deps.Prior answers ok with a valid embed value. A nil Prior, a
-// miss, or an invalid embed value estimates as usual. The Jev minutes in the
-// prior are not read: the estimate does not ask Jev (gt-xzzbgv).
-func reusablePrior(deps Deps, issue *beads.Issue, hash string) (PriorMinutes, bool) {
+// bead text, when deps.Prior answers ok with a valid embed value made with the
+// weights version the estimate uses (version). A nil Prior, a miss, an invalid
+// embed value, or a prior whose weights version is empty or differs estimates
+// as usual. The Jev minutes in the prior are not read: the estimate does not ask
+// Jev (gt-xzzbgv).
+func reusablePrior(deps Deps, issue *beads.Issue, hash, version string) (PriorMinutes, bool) {
 	if deps.Prior == nil {
 		return PriorMinutes{}, false
 	}
 	prior, ok := deps.Prior(issue.ID, hash)
 	if !ok || !storypoints.ValidMinutes(prior.Embed) {
+		return PriorMinutes{}, false
+	}
+	if prior.WeightsVersion == "" || prior.WeightsVersion != version {
 		return PriorMinutes{}, false
 	}
 	return prior, true
