@@ -2513,8 +2513,14 @@ func (m *Manager) ReuseIdlePolecat(name string, opts AddOptions) (*Polecat, erro
 		return nil, err
 	}
 	defer func() { _ = fl.Unlock() }()
-	// The reuse writes this seat's agent bead (createAgentBeadWithRetry below),
-	// so no read of it later in the sling may come from the memo.
+	// The seat listing read this seat's agent bead before the lock, so the memo
+	// may hold a copy from before another sling's claim. Drop it here, under the
+	// lock and before the first read below, so the claim check sees the claim
+	// (gt-8pks9o).
+	m.forgetAgentBead(m.agentBeadID(name))
+	// The reuse reads the bead before it writes it (createAgentBeadWithRetry
+	// below); forget that read when the reuse returns, so a later read in the
+	// sling sees the write.
 	defer m.forgetAgentBead(m.agentBeadID(name))
 
 	if !m.exists(name) {
