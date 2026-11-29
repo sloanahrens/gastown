@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-11-29 gt-4gny4c: rules 15 and 16 shrink to the bead's wording; rule 15's om flags bullet goes and rule 16 keeps its. Rendered size 12,615 to 12,303 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-4ggmwj: rules 5, 6 and 8 each shrink to one line, keeping the om flags phrases a rejection is classified by; rule 7 is unchanged. Rendered size 12,743 to 12,615 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-huq04b: rule 14 tells a seat to write US spelling in code, comments and strings and names the gate's misspell lint, since the gate's lint is the only check a seat that builds and lints nothing meets; paid for by deleting the four named example texts (rule 1's example line, rules 11, 12 and 14's example tails), rendered size 12,844 to 12,743 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-0covib: the "Before gt done" section is one line pointing at the formula's self-review step; the intro, eleven numbered checks and closing line are cut.
@@ -140,12 +141,11 @@ Re-read every comment, doc or help line you add against the code. No line number
 
 ## 15. Rework: answer every open finding
 
-A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it, including those marked "still open": om repeats them. Rework is where new defects appear: after every edit re-read your added lines against every other rule, not only the lines a finding named. Never loosen a test or a limit to land the fix. If a finding is wrong, say why on the bead with evidence.
-- om flags: "still open", "claimed resolved but not changed by the diff", "ratchet floor lowered".
+A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it, including those marked "still open": om repeats them. Rework adds new defects: after every edit re-read your added lines against every rule, not only the lines a finding named. Never loosen a test or a limit to land the fix. If a finding is wrong, say why on the bead with evidence.
 
 ## 16. One workspace per answer
 
-Code that builds a view, a total, a bill or a limit for one workspace checks that every record it reads names that workspace: the cap, the spend records, the usage export, the seat and storage rows, the token counts. List the records that enter before you write the check, and test each with a record from another workspace and with an empty workspace id; both are refused, never summed or copied. A missing registry, prefix or map is an error, never the default workspace.
+Code that builds a view, total, bill or limit for one workspace checks that every record it reads names that workspace, and tests a record from another workspace and an empty id: both refused, never summed. A missing registry or prefix is an error, never the default workspace.
 - om flags: "another workspace's", "empty id matches", "falls back to the default prefix". Examples: gt-6f4mk, gt-1sriy.
 
 ## 17. Run the tier the gate skips
