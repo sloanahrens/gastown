@@ -1,0 +1,21 @@
+# The read-only ServiceAccount the registry prune Job runs as (gt-3x5kja): it
+# lists the workloads whose images it keeps, so this grants get and list on four
+# kinds. The overseer applies it by hand, beside the suspended prune CronJob.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: gt-registry-prune, namespace: gt}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: gt-registry-prune, namespace: gt}
+rules:
+  - {apiGroups: ["apps"], resources: ["deployments"], verbs: ["get", "list"]}
+  - {apiGroups: ["batch"], resources: ["cronjobs", "jobs"], verbs: ["get", "list"]}
+  - {apiGroups: [""], resources: ["pods"], verbs: ["get", "list"]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: gt-registry-prune, namespace: gt}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: gt-registry-prune}
+subjects:
+  - {kind: ServiceAccount, name: gt-registry-prune, namespace: gt}
