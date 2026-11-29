@@ -5112,6 +5112,81 @@ function mangoTrend(m, stale) {
   return block;
 }
 
+// omWeeklyTrend draws the rejected-share trend the om review panel is to show
+// under its figures: the same chart mangoTrend draws without the regime
+// markers. A line carries a dot and the week's share above it, the week and its
+// landings sit under the dot, and the 10% and 20% marks are labelled dotted
+// gridlines. A week the writer flagged partial has not had its seven days, so
+// its dot is left hollow and its label says partial rather than reading as a
+// settled share. A missing or errored panel has no series to draw and draws
+// nothing; fewer than two weeks is not a trend, and the heading says so rather
+// than leaving a blank chart.
+function omWeeklyTrend(m) {
+  if (!m || m.state === "missing" || m.state === "error") return null;
+  const block = el("div", "mgt");
+  const head = el("div", "mgthead");
+  block.append(head);
+  const DAYMS = 864e5;
+  const day = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  // The same check mangoTrend makes: a week the page cannot place or whose
+  // share is not a proportion is dropped rather than drawn at NaN.
+  const weeks = (Array.isArray(m.weekly) ? m.weekly : []).filter(w => w && typeof w.week === "string" && Number.isFinite(day(w.week)) && Number.isFinite(w.rejected_share));
+  if (weeks.length < 2) {
+    head.textContent = "no weekly series yet";
+    return block;
+  }
+  head.textContent = "Rejected before landing, by week";
+
+  // The size and the plot's edges are mangoTrend's, so the two drawings read as
+  // one chart; with no markers there are no label rows above the plot.
+  const W = 700, left = 44, right = W - 44, top = 52, bottom = 132, H = 170;
+  // The x span runs to a week past the last week, so the newest dot is not
+  // drawn against the right edge.
+  const first = day(weeks[0].week), last = day(weeks[weeks.length - 1].week) + 7 * DAYMS;
+  const span = Math.max(DAYMS, last - first);
+  const xAt = d => left + (d - first) / span * (right - left);
+
+  let peak = 0;
+  for (const w of weeks) peak = Math.max(peak, w.rejected_share);
+  // The share axis runs to the largest share rounded up to the next five
+  // points, and never shorter than 20% so a quiet trend is not drawn as a
+  // spike. The epsilon keeps a share already on a mark from rounding up.
+  const step = 0.05;
+  const yMax = Math.max(0.2, Math.round(Math.ceil(peak / step - 1e-9) * step * 100) / 100);
+  const yAt = share => bottom - (share / yMax) * (bottom - top);
+
+  const svg = svgEl("svg", {viewBox: "0 0 " + W + " " + H, class: "mgchart", role: "img",
+    "aria-label": "Rejected share by week: " + weeks.length + " weeks from " + weeks[0].week.slice(5) + " to " + weeks[weeks.length - 1].week.slice(5)});
+
+  for (const tick of [0.1, 0.2]) {
+    const y = yAt(tick);
+    svg.append(svgEl("line", {x1: left, x2: right, y1: y.toFixed(1), y2: y.toFixed(1), class: "mgtgrid", stroke: "currentColor", "stroke-dasharray": "2 3", "stroke-opacity": "0.35"}));
+    const label = svgEl("text", {x: left - 6, y: (y + 3).toFixed(1), "text-anchor": "end", class: "mgtytick", fill: "currentColor", "font-size": "11", "fill-opacity": "0.6"});
+    label.textContent = Math.round(tick * 100) + "%";
+    svg.append(label);
+  }
+  svg.append(svgEl("line", {x1: left, x2: right, y1: bottom, y2: bottom, class: "mgtaxis", stroke: "currentColor", "stroke-opacity": "0.4"}));
+
+  const pts = weeks.map(w => ({x: xAt(day(w.week)), y: yAt(w.rejected_share), w}));
+  svg.append(svgEl("polyline", {points: pts.map(p => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" "), fill: "none", stroke: "var(--teal)", "stroke-width": "1.5", class: "mgtline"}));
+  for (const p of pts) {
+    // A partial week's share is still moving, so its dot is hollow: a filled
+    // dot would read as settled as the complete weeks beside it.
+    const hollow = !!p.w.partial;
+    svg.append(hollow
+      ? svgEl("circle", {cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "3", class: "mgtdot mgtpartial", fill: "none", stroke: "var(--teal)", "stroke-width": "1.5"})
+      : svgEl("circle", {cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "3", class: "mgtdot", fill: "var(--teal)"}));
+    const pct = svgEl("text", {x: p.x.toFixed(1), y: (p.y - 7).toFixed(1), "text-anchor": "middle", class: "mgtpct", fill: "currentColor", "font-size": "11", stroke: "var(--panel)", "stroke-width": "3", "paint-order": "stroke", "stroke-linejoin": "round"});
+    pct.textContent = jevPct(p.w.rejected_share);
+    svg.append(pct);
+    const wk = svgEl("text", {x: p.x.toFixed(1), y: String(H - 14), "text-anchor": "middle", class: "mgtwk", fill: "currentColor", "font-size": "11", "fill-opacity": "0.7"});
+    wk.textContent = "wk of " + p.w.week.slice(5) + " (" + p.w.landings + ")" + (hollow ? " · partial" : "");
+    svg.append(wk);
+  }
+  block.append(svg);
+  return block;
+}
+
 // mangoRow draws one checkable target as a row of the panel's table, so its
 // cells stay under the columns the collection row sets.
 function mangoRow(t, stale) {
