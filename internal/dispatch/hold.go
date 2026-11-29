@@ -71,7 +71,8 @@ func BootHold(townRoot string) string {
 // dispatch, or "" when the file does not exist. A file that cannot be read or
 // parsed, or that names no reasons, holds fail closed: the daemon's answer
 // cannot be ruled out, and a file a dead daemon left is removed by hand
-// (daemon/red-hold under the town root).
+// (daemon/red-hold under the town root). A reason whose Rig is set holds that
+// rig only, so a record of only rig reasons leaves the town open (gt-kk2n8r).
 func RedHold(townRoot string) string {
 	if townRoot == "" {
 		return "no town root to read the red hold from; treating as held"
@@ -88,13 +89,19 @@ func RedHold(townRoot string) string {
 	if len(rec.Reasons) == 0 {
 		return redHoldUnreadable(fmt.Errorf("%s names no reasons", path))
 	}
-	kinds := make([]string, len(rec.Reasons))
-	oldest := rec.Reasons[0].Since
-	for i, reason := range rec.Reasons {
-		kinds[i] = reason.Kind
-		if reason.Since.Before(oldest) {
+	var kinds []string
+	var oldest time.Time
+	for _, reason := range rec.Reasons {
+		if reason.Rig != "" {
+			continue // a rig's reason holds that rig only, not the town (gt-kk2n8r)
+		}
+		if len(kinds) == 0 || reason.Since.Before(oldest) {
 			oldest = reason.Since
 		}
+		kinds = append(kinds, reason.Kind)
+	}
+	if len(kinds) == 0 {
+		return ""
 	}
 	return fmt.Sprintf("red hold: %s since %s (%s)",
 		strings.Join(kinds, ", "), oldest.UTC().Format(time.RFC3339), path)

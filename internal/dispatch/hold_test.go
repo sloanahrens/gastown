@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOperatorHold_NoHoldFile_AllowsDispatch(t *testing.T) {
@@ -218,5 +219,59 @@ func TestRigHold_UnreadableRegistryHolds(t *testing.T) {
 	}
 	if reason := RigHold(townRoot, "gastown"); !strings.Contains(reason, "treating as held") {
 		t.Errorf("RigHold on a broken registry = %q, want a fail-closed hold", reason)
+	}
+}
+
+// TestRedHold_RigReasonsOnly: a record of only rig reasons leaves the town
+// open, in RedHold and OperatorHold alike; a mixed record holds it and names
+// the town kinds only, with the oldest town Since; no reasons still holds.
+func TestRedHold_RigReasonsOnly(t *testing.T) {
+	t.Parallel()
+	// The Rig values are the shape gt-li99ic writes: it is the switch-on that
+	// sets Rig on a non-gastown sweep reason, so this reader is tested ahead of
+	// its producer and the town is unchanged until that lands (gt-kk2n8r).
+	townSince := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
+	older := townSince.Add(-time.Hour)
+	tests := []struct {
+		name    string
+		reasons []RedHoldReason
+		raw     string // written verbatim instead, to present an empty reasons list
+		want    string // "" is open; "unreadable" is the fail-closed wording
+	}{
+		{"rig reasons only", []RedHoldReason{{Kind: RedHoldSweepRed, Rig: "devops", Since: older}}, "", ""},
+		{"mixed", []RedHoldReason{
+			{Kind: RedHoldSweepRed, Rig: "devops", Since: older}, // older; must not set the town Since
+			{Kind: RedHoldMainRed, Since: townSince},
+		}, "", "red hold: main-red since 2026-11-20T09:30:00Z"},
+		{"no reasons holds", nil, `{"reasons":[]}`, "unreadable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			if tt.raw != "" {
+				writeRedHoldRaw(t, townRoot, tt.raw)
+			} else {
+				writeRedHold(t, townRoot, RedHoldRecord{Reasons: tt.reasons})
+			}
+			reason := RedHold(townRoot)
+			if got := operatorHold(townRoot, testKey, time.Now()); got != reason {
+				t.Fatalf("operatorHold = %q, want RedHold's %q", got, reason)
+			}
+			switch tt.want {
+			case "":
+				if reason != "" {
+					t.Fatalf("RedHold = %q, want the town open", reason)
+				}
+			case "unreadable":
+				if !strings.Contains(reason, "red hold unreadable") {
+					t.Fatalf("RedHold = %q, want the fail-closed wording", reason)
+				}
+			default:
+				if !strings.HasPrefix(reason, tt.want) || strings.Contains(reason, "devops") || !strings.Contains(reason, RedHoldPath(townRoot)) {
+					t.Fatalf("RedHold = %q, want prefix %q, no rig name and the path", reason, tt.want)
+				}
+			}
+		})
 	}
 }
