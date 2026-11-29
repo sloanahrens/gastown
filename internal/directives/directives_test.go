@@ -164,6 +164,40 @@ func TestPolecatDirectiveRuleHeadings(t *testing.T) {
 	}
 }
 
+// TestPolecatDirectiveRules5To8AreShort pins gt-4ggmwj: rules 5, 6 and 8 each
+// hold their one-line body exactly, so a rewrite that drops a quoted om phrase,
+// which internal/metrics classifies a rejection by, fails here.
+func TestPolecatDirectiveRules5To8AreShort(t *testing.T) {
+	t.Parallel()
+	text := readDirective(t, "polecat.md")
+	rules := []struct {
+		n     int
+		title string
+		body  string
+	}{
+		{5, "An author cannot review or rebut their own work", `om flags: "self-rebut its own findings". A rebuttal counts only from a reviewer or the overseer.`},
+		{6, "Verification claims show their output", `Name the test that proves a claim; a seat never writes that a command passed. om flags: "no shown output".`},
+		{8, "Do not add a shell or Python script", `The Tests section is the rule. om flags: "shell script".`},
+	}
+	for _, r := range rules {
+		heading := fmt.Sprintf("\n## %d. %s\n", r.n, r.title)
+		start := strings.Index(text, heading)
+		if start < 0 {
+			t.Errorf("polecat.md has no rule %d titled %q", r.n, r.title)
+			continue
+		}
+		body := text[start+len(heading):]
+		end := strings.Index(body, "\n## ")
+		if end < 0 {
+			t.Errorf("rule %d has no following `## ` heading", r.n)
+			continue
+		}
+		if got := strings.TrimSpace(body[:end]); got != r.body {
+			t.Errorf("rule %d body = %q, want %q", r.n, got, r.body)
+		}
+	}
+}
+
 // TestPolecatDirectiveRule16HasItsBody pins gt-2iro9's review findings: the
 // heading count passes with rule 16 empty or cut to a fragment, so this test
 // reads the rule's own section and requires each clause the rule rests on, and
