@@ -27,15 +27,15 @@ func refreshMainOf(p Pin) (string, error) { return refreshSourceDir(p.Name), nil
 
 // refreshAnswers is the git answers a healthy source takes: its origin/main is
 // its tip, its pin is an ancestor of the tip, the pin is behind by behind
-// commits, and its commit is pinAge older than the tip's.
-func refreshAnswers(name, pin string, behind int, pinAge time.Duration) map[string]string {
+// commits, and the oldest commit the pin lacks is older than the tip by trailed.
+func refreshAnswers(name, pin string, behind int, trailed time.Duration) map[string]string {
 	dir, tip := refreshSourceDir(name), refreshTip[name]
 	return map[string]string{
 		dir + " rev-parse --verify origin/main^{commit}":     tip + "\n",
 		dir + " merge-base --is-ancestor " + pin + " " + tip: "",
 		dir + " rev-list --count " + pin + ".." + tip:        strconv.Itoa(behind) + "\n",
 		dir + " show -s --format=%ct " + tip:                 strconv.FormatInt(pinsMainAt.Unix(), 10) + "\n",
-		dir + " show -s --format=%ct " + pin:                 strconv.FormatInt(pinsMainAt.Add(-pinAge).Unix(), 10) + "\n",
+		dir + " log --format=%ct " + pin + ".." + tip:        strconv.FormatInt(pinsMainAt.Add(-trailed).Unix(), 10) + "\n",
 	}
 }
 
@@ -67,7 +67,8 @@ func TestRefreshPinsMovesOnlyTheStalePins(t *testing.T) {
 	}
 }
 
-// refreshPlan plans one om pin behind its tip by behind commits and age older.
+// refreshPlan plans one om pin behind its tip by behind commits and trailing by
+// age.
 func refreshPlan(t *testing.T, behind int, age time.Duration) ([]PinChange, error) {
 	t.Helper()
 	pin := Pin{Name: "om", URL: testPinURL("organic-mechanic"), Commit: pinOMCommit}
@@ -76,9 +77,9 @@ func refreshPlan(t *testing.T, behind int, age time.Duration) ([]PinChange, erro
 }
 
 // TestRefreshPinsMovesAPinWithinTwoDaysOfTheAgeBound drives the age clause: a
-// pin under PinRefreshBehind commits behind moves once its commit is
-// PinRefreshAge or more older than the tip's, two days inside the MaxPinAge
-// bound the guard refuses at.
+// pin under PinRefreshBehind commits behind moves once its oldest missing
+// commit is PinRefreshAge or more older than the tip's, two days inside the
+// MaxPinAge bound the guard refuses at.
 func TestRefreshPinsMovesAPinWithinTwoDaysOfTheAgeBound(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -177,12 +178,12 @@ func TestRefreshPinsRefusesWhatItCannotPlace(t *testing.T) {
 			wantErr: []string{"bd", "cannot count"},
 		},
 		{
-			name:   "a commit time that cannot be read",
+			name:   "an oldest missing commit time that cannot be read",
 			source: "om",
-			breakIt: func(g *pinsGit, dir, pin, _ string) {
-				g.errs[dir+" show -s --format=%ct "+pin] = errors.New("bad object")
+			breakIt: func(g *pinsGit, dir, pin, tip string) {
+				g.errs[dir+" log --format=%ct "+pin+".."+tip] = errors.New("bad object")
 			},
-			wantErr: []string{"om", "cannot read its commit time"},
+			wantErr: []string{"om", "cannot read how long it trails"},
 		},
 		{
 			name:    "a source with no checkout",
@@ -195,7 +196,7 @@ func TestRefreshPinsRefusesWhatItCannotPlace(t *testing.T) {
 			t.Parallel()
 			answer := make(map[string]string)
 			for _, p := range pins {
-				// Every pin trails under PinRefreshBehind, so its commit time is read.
+				// Every pin trails under PinRefreshBehind, so its age is read.
 				for k, v := range refreshAnswers(p.Name, p.Commit, 5, time.Hour) {
 					answer[k] = v
 				}

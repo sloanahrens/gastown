@@ -237,8 +237,9 @@ flags, prints the pins and the commands it would run, ends with
 `dry run: nothing was run. Pass --apply to build.`, and writes nothing. Read
 that output, then run the same command with `--apply`. With `--apply` the
 pin-drift guard compares each pin with its source's `origin/main` and refuses a
-pin that is not an ancestor of it, more than 40 commits behind it, or more than
-7 days older than its tip (the `MaxPinBehind` and `MaxPinAge` constants in
+pin that is not an ancestor of it, more than 40 commits behind it, or whose
+oldest missing commit is more than 7 days older than its tip (the `MaxPinBehind`
+and `MaxPinAge` constants in
 `internal/daemonimage/pins.go`), naming the pin and the line to edit. A source that
 has a checkout is read from it; a fetched source's main tip is the one fetched
 from its pin URL above, and a tip that cannot be fetched or read is a refusal.

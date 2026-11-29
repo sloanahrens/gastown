@@ -2,7 +2,7 @@
 # Each commit is the commit `gt daemon image` builds that source at. Each URL is
 # the rig's Forgejo remote, without a credential. {owner} is expanded from forge.owner; see config.ForgeOwnerPlaceholder.
 # The pin-drift guard refuses a pin that is not an ancestor of the source's origin/main, more than 40 commits
-# behind it, or more than 7 days older than its tip.
+# behind it, or whose oldest missing commit is more than 7 days older than its tip.
 # A pin bump moves only the source revision a pin names. No docs/architecture.md
 # section records a pinned revision, so a bump changes no section.
 bd http://forgejo:3000/{owner}/beads.git 5a9e88be2e27f2f44387913ab8be7b88314bb943

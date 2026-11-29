@@ -31,10 +31,12 @@ type Pin struct {
 }
 
 // MaxPinBehind and MaxPinAge bound how far a pin may trail its source's
-// origin/main: more commits behind, or an older commit relative to main's tip,
-// is a stale pin the guard refuses. Forty commits is a day or two of a live
-// rig's main; seven days is long enough that no active rig's pin sits there by
-// accident.
+// origin/main: more commits behind, or a pin whose oldest missing commit is
+// more than seven days older than main's tip, is a stale pin the guard refuses.
+// Forty commits is a day or two of a live rig's main; seven days of trailing is
+// long enough that no active rig's pin sits there by accident. The pin's own
+// commit date does not age it: the age bound measures the oldest committer time
+// among the commits main gained since the pin.
 const (
 	MaxPinBehind = 40
 	MaxPinAge    = 7 * 24 * time.Hour
@@ -142,9 +144,9 @@ type MainOf func(pin Pin) (dir string, err error)
 // CheckPins is the pin-drift check: each pin is compared with its source
 // checkout's origin/main, read through git and never fetched. A pin at main is
 // fine; a pin that is not an ancestor of main, more than MaxPinBehind commits
-// behind it, or whose commit is more than MaxPinAge older than main's tip is a
-// "pin-drift guard:" error naming the rig, the pin, main and the line to edit.
-// A pin inside both bounds passes with one note.
+// behind it, or whose oldest missing commit is more than MaxPinAge older than
+// main's tip is a "pin-drift guard:" error naming the rig, the pin, main and the
+// line to edit. A pin inside both bounds passes with one note.
 func CheckPins(pins []Pin, mainOf MainOf, pinsPath string, git bdbuild.Git) (notes []string, err error) {
 	return checkPins(pins, mainOf, pinsPath, git, execGoList)
 }
@@ -214,10 +216,10 @@ func checkFetchedPin(git bdbuild.Git, goList goListRunner, notes io.Writer, dir 
 // checkPinAgainstMain applies the three pin-drift rules to one pin: a pin at
 // main passes silently; one that is not an ancestor of main, more than
 // MaxPinBehind commits behind it counting only the commits that touch its inputs
-// (every commit, for a source with no input list), or whose commit is more than
-// MaxPinAge older than main's tip is refused; one inside both bounds passes with
-// one note. The note and each refusal print both the commits it is behind main by
-// and how many of them touch its inputs.
+// (every commit, for a source with no input list), or whose oldest missing
+// commit is more than MaxPinAge older than main's tip is refused; one inside
+// both bounds passes with one note. The note and each refusal print both the
+// commits it is behind main by and how many of them touch its inputs.
 func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin Pin, main, pinsPath string) (notes []string, err error) {
 	if pin.Commit == main {
 		return nil, nil
@@ -247,7 +249,7 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 		return nil, fmt.Errorf("pin-drift guard: rig %s pin %s: cannot read the commit times against main %s in %s (%v): fetch or fix that checkout, then rerun", pin.Name, short(pin.Commit), short(main), dir, err)
 	}
 	if age > MaxPinAge {
-		return nil, fmt.Errorf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, and its commit is %s older than main's tip, over the %s bound: %s", pin.Name, short(pin.Commit), behind, short(main), touching, age.Round(time.Hour), MaxPinAge, pinEdit(pin, pinsPath, main))
+		return nil, fmt.Errorf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, and the oldest commit it lacks is %s older than main's tip, over the %s bound: %s", pin.Name, short(pin.Commit), behind, short(main), touching, age.Round(time.Hour), MaxPinAge, pinEdit(pin, pinsPath, main))
 	}
 	if len(PinInputPaths(pin.Name)) != 0 {
 		gaps, err := inputClosureGaps(git, dir, main)
@@ -304,18 +306,21 @@ func commitsBehind(git bdbuild.Git, dir, pin, main string, paths ...string) (int
 	return n, nil
 }
 
-// commitAge is how much older pin's commit is than main's tip, from the two
-// commits' times, so the check does not depend on when it runs.
+// commitAge is how long the pin has trailed main, so the check does not depend
+// on when it runs: main's tip time minus the oldest committer time among the
+// commits main has that the pin lacks. A quiet source does not age its pin by
+// the pin's own commit date; a pin that has trailed main for less than the bound
+// passes however old its own commit is.
 func commitAge(git bdbuild.Git, dir, pin, main string) (time.Duration, error) {
-	pinTime, err := commitTime(git, dir, pin)
-	if err != nil {
-		return 0, err
-	}
 	mainTime, err := commitTime(git, dir, main)
 	if err != nil {
 		return 0, err
 	}
-	return mainTime.Sub(pinTime), nil
+	oldest, err := oldestMissingCommitTime(git, dir, pin, main)
+	if err != nil {
+		return 0, err
+	}
+	return mainTime.Sub(oldest), nil
 }
 
 // commitTime reads commit's committer time from git.
