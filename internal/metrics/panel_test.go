@@ -55,10 +55,10 @@ func panelGoldenResults() []TargetResult {
 }
 
 // panelGoldenMeta is the context the golden panel records: the coverage, the
-// trend, the estimate bands, the columns the table lacked and the days the
-// split covered, beside the targets. The trend's newest week is partial, so the
-// golden carries that key present there and, by omitempty, absent on the week
-// before it.
+// trend, the regime events, the runtime-era marks, the estimate bands, the
+// columns the table lacked and the days the split covered, beside the targets.
+// The trend's newest week is partial, so the golden carries that key present
+// there and, by omitempty, absent on the week before it.
 func panelGoldenMeta() PanelMeta {
 	return PanelMeta{
 		Items:         412,
@@ -69,6 +69,10 @@ func panelGoldenMeta() PanelMeta {
 		},
 		Events: []PanelEvent{
 			{Date: "2026-10-10", What: "flash seats replaced by Sonnet seats"},
+		},
+		EraMarks: []PanelEvent{
+			{Date: "2026-10-29", What: "runtime era: sandbox"},
+			{Date: "2026-11-10", What: "runtime era: pod"},
 		},
 		EstimateBands: []PanelBand{
 			{Band: "6 min or under", Landings: 18, RejectedShare: 0.25, Thin: true},
@@ -498,6 +502,21 @@ func TestBuildPanelWritesTheSeriesAsLists(t *testing.T) {
 		if !bytes.Contains(got, []byte(want)) {
 			t.Errorf("a panel with no series writes %s, want it to contain %s", got, want)
 		}
+	}
+}
+
+// TestBuildPanelWritesNoEraMarksAsAList writes a panel with no runtime-era
+// marks an empty list, so the page draws era_marks as a list and never as a
+// null.
+func TestBuildPanelWritesNoEraMarksAsAList(t *testing.T) {
+	t.Parallel()
+
+	got, err := json.Marshal(BuildPanel(nil, PanelMeta{}, panelGoldenNow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(got, []byte(`"era_marks":[]`)) {
+		t.Errorf("a panel with no era marks writes no empty era_marks list: %s", got)
 	}
 }
 
