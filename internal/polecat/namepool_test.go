@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -210,6 +211,68 @@ func TestNamePool_SaveLoad(t *testing.T) {
 
 	if overflowName2 != "5" {
 		t.Errorf("expected 5 (OverflowNext persisted), got %s", overflowName2)
+	}
+}
+
+func TestNamePool_LoadKeepsBuiltLimit(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		savedLimit int
+		builtLimit int
+	}{
+		{name: "saved limit higher than built", savedLimit: 50, builtLimit: 2},
+		{name: "saved limit lower than built", savedLimit: 2, builtLimit: 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tmpDir := t.TempDir()
+			saved := NewNamePoolWithConfig(tmpDir, "testrig", "mad-max", nil, tt.savedLimit)
+			if err := saved.Save(); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+
+			pool := NewNamePoolWithConfig(tmpDir, "testrig", "mad-max", nil, tt.builtLimit)
+			if err := pool.Load(); err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+
+			themed := BuiltinThemes["mad-max"]
+			for i := 0; i < tt.builtLimit; i++ {
+				name, err := pool.Allocate()
+				if err != nil {
+					t.Fatalf("Allocate %d: %v", i+1, err)
+				}
+				if name != themed[i] {
+					t.Fatalf("allocation %d = %q, want themed name %q", i+1, name, themed[i])
+				}
+			}
+			name, err := pool.Allocate()
+			if err != nil {
+				t.Fatalf("Allocate past the limit: %v", err)
+			}
+			if n, convErr := strconv.Atoi(name); convErr != nil || n < tt.builtLimit+1 {
+				t.Fatalf("allocation past the limit = %q, want an overflow number %d or higher", name, tt.builtLimit+1)
+			}
+
+			drawable, err := pool.DrawableNames()
+			if err != nil {
+				t.Fatalf("DrawableNames: %v", err)
+			}
+			want := make(map[string]bool)
+			for _, theme := range themed[:tt.builtLimit] {
+				want[theme] = true
+			}
+			if len(drawable) != tt.builtLimit {
+				t.Fatalf("DrawableNames = %v, want the %d theme names of the built limit", drawable, tt.builtLimit)
+			}
+			for _, got := range drawable {
+				if !want[got] {
+					t.Fatalf("DrawableNames lists %q, which is outside the built limit of %d", got, tt.builtLimit)
+				}
+			}
+		})
 	}
 }
 
