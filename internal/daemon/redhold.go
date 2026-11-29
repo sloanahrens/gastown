@@ -340,7 +340,7 @@ func redHoldShort(id string) string {
 // other trigger still reads. Each outage is logged once until it reads again;
 // unreadLog holds those across heartbeats and is non-nil. A lift request lifts
 // the hold and is recorded when the evaluation is clear; otherwise it is refused,
-// with the kinds still holding recorded and logged.
+// with the labels still holding recorded and logged.
 func runRedHold(townRoot string, src redHoldSources, unreadLog map[string]bool, logf func(format string, args ...any)) error {
 	in, unknown := redHoldInputsOf(src)
 	prev, err := dispatch.ReadRedHold(townRoot)
@@ -463,9 +463,10 @@ func liftRedHold(townRoot string, req dispatch.LiftRequest, at time.Time, logf f
 }
 
 // refuseRedHoldLift answers a request the evaluation did not grant: it publishes
-// the refusal with the kinds still holding, logs it and clears the request. A
-// refusal that cannot be published, or a request that cannot be cleared, returns
-// with the request in place, so the next heartbeat refuses again.
+// the refusal with the labels still holding, each naming its rig when set, logs
+// the refusal and clears the request. A refusal that cannot be published, or a
+// request that cannot be cleared, returns with the request in place, so the next
+// heartbeat refuses again.
 func refuseRedHoldLift(townRoot string, next dispatch.RedHoldRecord, at time.Time, clearLift func(townRoot string) error, logf func(format string, args ...any)) error {
 	still := redHoldKinds(next)
 	if err := dispatch.WriteRefusal(townRoot, dispatch.LiftRefusal{At: at, Still: still}); err != nil {
@@ -499,9 +500,10 @@ func appendRedHoldLift(townRoot string, at time.Time, reason, by string) error {
 }
 
 // redHoldChangeLine says what the daemon logs when the red hold changes: "" when
-// the kind set is unchanged, 'red hold: set: <sorted kinds>' when next holds a
+// the label set is unchanged, 'red hold: set: <sorted labels>' when next holds a
 // different set, and 'red hold: cleared' when none remain. Since and Detail do
-// not count, so a reason that merely refreshed them logs nothing.
+// not count, so a reason that merely refreshed them logs nothing; a reason that
+// moved to another rig does, because its label does.
 func redHoldChangeLine(prev, next dispatch.RedHoldRecord) string {
 	prevKinds, nextKinds := redHoldKinds(prev), redHoldKinds(next)
 	if slices.Equal(prevKinds, nextKinds) {
@@ -513,11 +515,13 @@ func redHoldChangeLine(prev, next dispatch.RedHoldRecord) string {
 	return "red hold: set: " + strings.Join(nextKinds, ", ")
 }
 
-// redHoldKinds returns the record's distinct kinds, sorted.
+// redHoldKinds returns the record's distinct labels, sorted. A label is the kind
+// and, when the reason names one, its rig (dispatch.RedHoldReason.Label), so the
+// same kind on another scope is a different label.
 func redHoldKinds(rec dispatch.RedHoldRecord) []string {
 	seen := make(map[string]bool, len(rec.Reasons))
 	for _, r := range rec.Reasons {
-		seen[r.Kind] = true
+		seen[r.Label()] = true
 	}
 	return slices.Sorted(maps.Keys(seen))
 }
