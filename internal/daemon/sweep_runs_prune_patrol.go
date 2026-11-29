@@ -85,6 +85,21 @@ func sweepRunsTreeBytes(fsys sweepRunsFileSystem, dir string) (int64, error) {
 	return total, nil
 }
 
+// sweepRunsSizeRemovals is the total size of the planned removals' run trees,
+// read through fsys. A tree that cannot be sized is an error naming it, so a
+// removal is refused rather than counted small.
+func sweepRunsSizeRemovals(fsys sweepRunsFileSystem, removals []sweepRunsDirectory) (int64, error) {
+	var total int64
+	for _, r := range removals {
+		bytes, err := sweepRunsTreeBytes(fsys, r.path)
+		if err != nil {
+			return 0, fmt.Errorf("cannot size %s: %w", r.path, err)
+		}
+		total += bytes
+	}
+	return total, nil
+}
+
 func (osSweepRunsFS) Lstat(path string) (fs.FileInfo, error) { return os.Lstat(path) }
 
 func (osSweepRunsFS) RemoveAll(path string) error { return os.RemoveAll(path) }

@@ -821,3 +821,113 @@ func TestSweepRunsPruneRigSwappedForSymlink(t *testing.T) {
 		t.Errorf("swapped rig logged %q, want the apply stopped before anything is removed", logs.String())
 	}
 }
+
+// recordingSweepRunsFS records every directory the helper lists, so a test can
+// assert which trees it reached.
+type recordingSweepRunsFS struct {
+	*fakeSweepRunsFS
+	listed []string
+}
+
+func (f *recordingSweepRunsFS) ReadDir(dir string) ([]fs.DirEntry, error) {
+	f.listed = append(f.listed, dir)
+	return f.fakeSweepRunsFS.ReadDir(dir)
+}
+
+// sweepRunsSizingTree is a rig with two planned run trees, of 300 and 500 bytes,
+// and one kept run of 1000 bytes that sizing the planned removals must not read.
+func sweepRunsSizingTree() (*fakeSweepRunsFS, []sweepRunsDirectory) {
+	fsys := newFakeSweepRunsFS()
+	rig := filepath.Join("town", "sweep-runs", "gastown")
+	kept := filepath.Join(rig, sweepRunsName("gastown", "0a1b2c3d"))
+	first := filepath.Join(rig, sweepRunsName("gastown", "1a1b2c3d"))
+	second := filepath.Join(rig, sweepRunsName("gastown", "2a1b2c3d"))
+	fsys.dir(rig, sweepRunsNow)
+	fsys.dir(kept, sweepRunsNow)
+	fsys.file(filepath.Join(kept, "out.log"), 1000, sweepRunsNow)
+	fsys.dir(first, sweepRunsNow)
+	fsys.file(filepath.Join(first, "out.log"), 300, sweepRunsNow)
+	fsys.dir(filepath.Join(first, "logs"), sweepRunsNow)
+	fsys.file(filepath.Join(first, "logs", "empty.log"), 0, sweepRunsNow)
+	fsys.dir(second, sweepRunsNow)
+	fsys.file(filepath.Join(second, "out.log"), 500, sweepRunsNow)
+	removals := []sweepRunsDirectory{
+		{label: "gastown/" + filepath.Base(first), rigPath: rig, path: first},
+		{label: "gastown/" + filepath.Base(second), rigPath: rig, path: second},
+	}
+	return fsys, removals
+}
+
+// TestSweepRunsSizeRemovalsTotalsThePlannedTrees: the total is the bytes of the
+// planned trees, nested files included, and the kept run is not counted.
+func TestSweepRunsSizeRemovalsTotalsThePlannedTrees(t *testing.T) {
+	t.Parallel()
+	fsys, removals := sweepRunsSizingTree()
+	total, err := sweepRunsSizeRemovals(fsys, removals)
+	if err != nil {
+		t.Fatalf("sizing planned removals: %v", err)
+	}
+	if total != 800 {
+		t.Errorf("total = %d, want 800: the two planned trees' bytes", total)
+	}
+}
+
+// TestSweepRunsSizeRemovalsReadsOnlyThePlannedTrees: every directory the helper
+// lists is inside a planned tree, so the kept run is never read.
+func TestSweepRunsSizeRemovalsReadsOnlyThePlannedTrees(t *testing.T) {
+	t.Parallel()
+	fsys, removals := sweepRunsSizingTree()
+	rec := &recordingSweepRunsFS{fakeSweepRunsFS: fsys}
+	if _, err := sweepRunsSizeRemovals(rec, removals); err != nil {
+		t.Fatalf("sizing planned removals: %v", err)
+	}
+	for _, dir := range rec.listed {
+		planned := false
+		for _, r := range removals {
+			if dir == r.path || strings.HasPrefix(dir, r.path+string(filepath.Separator)) {
+				planned = true
+			}
+		}
+		if !planned {
+			t.Errorf("the helper listed %s, outside the planned removals", dir)
+		}
+	}
+	if len(rec.listed) == 0 {
+		t.Error("the helper listed no directory at all")
+	}
+}
+
+// TestSweepRunsSizeRemovalsUnreadable: a planned tree that cannot be read is an
+// error naming that tree, and a total of 0, so it is refused rather than counted
+// small. Each row is a different unreadable part of the tree.
+func TestSweepRunsSizeRemovalsUnreadable(t *testing.T) {
+	t.Parallel()
+	cases := map[string]func(fsys *fakeSweepRunsFS, first string){
+		"the planned run cannot be listed": func(fsys *fakeSweepRunsFS, first string) {
+			fsys.readErr[first] = fs.ErrPermission
+		},
+		"a directory inside the run cannot be listed": func(fsys *fakeSweepRunsFS, first string) {
+			fsys.readErr[filepath.Join(first, "logs")] = fs.ErrPermission
+		},
+		"a file inside the run cannot be stat'd": func(fsys *fakeSweepRunsFS, first string) {
+			fsys.infoErr[filepath.Join(first, "out.log")] = fs.ErrPermission
+		},
+	}
+	for name, breakTree := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fsys, removals := sweepRunsSizingTree()
+			breakTree(fsys, removals[0].path)
+			total, err := sweepRunsSizeRemovals(fsys, removals)
+			if err == nil {
+				t.Fatalf("sizing an unreadable tree returned %d and no error", total)
+			}
+			if !strings.Contains(err.Error(), removals[0].path) {
+				t.Errorf("error %q does not name the unreadable tree %s", err, removals[0].path)
+			}
+			if total != 0 {
+				t.Errorf("total = %d with an error, want 0", total)
+			}
+		})
+	}
+}
