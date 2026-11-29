@@ -122,10 +122,10 @@ type RealEnvOptions struct {
 	// consulted, and a caller that wants the workspace level names it here.
 	WorkspaceRoot func() (string, error)
 	// DocsDir is where the digest and regime-events.json live; empty is
-	// TOWN_METRICS_DOCS, else Home/.claude/docs/metrics.
+	// TOWN_METRICS_DOCS, else <town>/.runtime/metrics-docs.
 	DocsDir string
-	// Home is the directory the town and docs defaults join to when their own
-	// options and settings name none; empty is HomeDir's.
+	// Home is the directory the town's last default, Home/gt, joins to when
+	// its own options and settings name none; empty is HomeDir's.
 	Home string
 	// HomeDir finds the home directory Home leaves to it; nil is the process's
 	// own home.
@@ -187,7 +187,7 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 		return real, fmt.Errorf("real env: %w", err)
 	}
 	real.Town = town
-	real.DocsDir = docsDir(opts.DocsDir, getenv(envDocs), home)
+	real.DocsDir = docsDir(opts.DocsDir, getenv(envDocs), town)
 	runtime := filepath.Join(town, ".runtime")
 	cacheDir := filepath.Join(runtime, "metrics", "cache")
 
@@ -528,24 +528,16 @@ func townRoot(town, fromEnv, home string, findWorkspace func() (string, error)) 
 }
 
 // docsDir is _docs_dir: the directory named, else the environment's, else
-// home/.claude/docs/metrics.
-//
-// It is deliberately not moved under a town resolved from the workspace
-// (gt-kjm3g8): docs/metrics.md names ~/.claude/docs/metrics as where the
-// operator writes regime-events.json, which report and backtest read, and that
-// is not <town>/.claude/docs/metrics. So an on-demand report or backtest in the
-// daemon pod reads /root/.claude/docs/metrics unless TOWN_METRICS_DOCS names
-// the operator's directory; the scheduled hour runs `gt metrics run` (snapshot
-// and analysis), which writes under <town>/.runtime/metrics and never reads
-// this directory.
-func docsDir(docs, fromEnv, home string) string {
+// town/.runtime/metrics-docs, where the digest and regime-events.json live
+// beside the town's other metrics state. town is the root townRoot resolved.
+func docsDir(docs, fromEnv, town string) string {
 	if docs != "" {
 		return docs
 	}
 	if fromEnv != "" {
 		return fromEnv
 	}
-	return filepath.Join(home, ".claude", "docs", "metrics")
+	return filepath.Join(town, ".runtime", "metrics-docs")
 }
 
 // homeDir is the home directory townRoot, docsDir and the bead listing join
