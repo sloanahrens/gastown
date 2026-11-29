@@ -574,18 +574,45 @@ func newRigLander(rigPath, townRoot string) *land.Lander {
 	}
 }
 
-// landingRemoteGitAt opens the base handle a rig's landing worker builds its
-// remote on: landingRemoteGitFn's when a test set one, else the rig repository
-// with the config-read retry.
+// landingRemoteGitAt opens the base handle a rig's other daemon reads go
+// through (the path-touched feed): landingRemoteGitFn's when a test set one,
+// else the rig repository with the config-read retry. The landing worker's
+// remote is built by landingRemoteGitAtWith, which is where a test runner
+// reaches it.
 func (d *Daemon) landingRemoteGitAt(dir string) *git.Git {
 	if d.landingRemoteGitFn != nil {
 		return d.landingRemoteGitFn(dir)
 	}
-	return git.NewGit(dir).WithConfigReadRetry()
+	return d.landingRemoteGitAtWith(dir, nil)
 }
 
-// newRigLandingWorker wires the production collaborators for one rig.
+// landingRemoteGitAtWith opens the rig repository's handle on dir for a landing
+// worker's remote, running every git call through runGit; a nil runGit is
+// NewGit, the real git on PATH, so production is unchanged. The handle keeps
+// the config-read retry.
+func (d *Daemon) landingRemoteGitAtWith(dir string, runGit git.ExecFunc) *git.Git {
+	return git.NewGitWithExec(dir, runGit).WithConfigReadRetry()
+}
+
+// newRigLandingWorker wires the production collaborators for one rig, with the
+// real git for its remote.
 func (d *Daemon) newRigLandingWorker(rigName string) (*landworker.Worker, error) {
+	return d.newRigLandingWorkerWithExec(rigName, nil)
+}
+
+// newRigLandingWorkerWithExec is newRigLandingWorker with the git runner a
+// test hands the landing remote's handle; nil is production, the real git. The
+// seam is wider than a one-line change on purpose: the test calls this
+// function, so the remote it asserts on is built by landingRemoteGitAtWith,
+// the production construction, rather than by a handle the test built itself.
+func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc) (*landworker.Worker, error) {
+	// A runner beside the whole-handle seam would be silently replaced: the
+	// handle seam returns a finished *git.Git the runner never reaches, and the
+	// test would assert on a construction production does not run. Refuse it
+	// rather than let either one win by ordering.
+	if runGit != nil && d.landingRemoteGitFn != nil {
+		return nil, fmt.Errorf("rig %q: a git runner and landingRemoteGitFn are both set, and the handle seam would replace the runner", rigName)
+	}
 	pc := d.patrol()
 	townRoot := d.config.TownRoot
 	// A rejected gate keeps its whole job log under the town runtime (gt-wwqx8),
@@ -880,7 +907,7 @@ func (d *Daemon) newRigLandingWorker(rigName string) (*landworker.Worker, error)
 		TownRoot:   townRoot,
 		HumanActor: human.Name,
 		Beads:      bd,
-		Remote:     gitRemote{g: d.landingRemoteGitAt(repo).WithoutAllHooks(), remote: landingRemote, lock: lander.WithGitLock},
+		Remote:     gitRemote{g: d.landingRemoteGitAtWith(repo, runGit).WithoutAllHooks(), remote: landingRemote, lock: lander.WithGitLock},
 		Lander:     lander,
 		Records:    records,
 		Landings:   landings,
