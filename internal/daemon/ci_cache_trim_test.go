@@ -2154,6 +2154,28 @@ func TestCICacheTrimGocacheNoopSummaryNamesTheFloor(t *testing.T) {
 		}
 	})
 
+	t.Run("an lru volume over its cap after removals still names the floor", func(t *testing.T) {
+		t.Parallel()
+		f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+		// The volume wrote faster than its cap, so the trim removed files and the
+		// volume is still over the cap afterwards: the reading that says the floor
+		// kept the writes.
+		f.exec = ciCacheReply(overCap, 4, overCap)
+		f.tick()
+		f.drain()
+		f.tickAFloorLater()
+
+		items := f.d.cacheTrimNoOp.observed()
+		if got := noopKeys(items); !slices.Equal(got, []string{ciCacheNoOpKey}) {
+			t.Fatalf("items = %v, want one item keyed %q for ci-gocache", got, ciCacheNoOpKey)
+		}
+		want := fmt.Sprintf("%s holds %s, over its cap of %s: what is left was written inside the last %d minutes, which the trim keeps",
+			ciCacheGocacheVolume, polecatimage.Human(overCap*1024), polecatimage.Human(capKiB*1024), ciCacheLRUFloorMinutes)
+		if items[0].Summary != want {
+			t.Errorf("summary = %q, want %q", items[0].Summary, want)
+		}
+	})
+
 	t.Run("a volume that is not lru keeps its old summary", func(t *testing.T) {
 		t.Parallel()
 		const (
