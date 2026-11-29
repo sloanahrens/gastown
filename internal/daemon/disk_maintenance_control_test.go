@@ -101,6 +101,7 @@ func diskMaintControlDaemon(t *testing.T, cfg *DaemonPatrolConfig, k *controlKub
 	cfg.Patrols.DiskMaintenance.CICacheTrimInterval = "1000h"
 	for _, v := range ciCacheVolumes {
 		d.diskMaintSchedule.record(ciCacheVolumeSchedule(v), diskMaintNow)
+		d.diskMaintSchedule.record(ciCacheAuxRunner.volumeSchedule(v), diskMaintNow)
 	}
 	// The CI engine prune is held the same way: its failed run raises an item too
 	// (gt-3e23rz).

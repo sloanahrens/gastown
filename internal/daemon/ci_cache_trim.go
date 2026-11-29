@@ -9,20 +9,20 @@ package daemon
 // (ci_cache_trim_interval), in any window and whether or not the town is busy,
 // as the shared cache trim does (gt-gg9hv.48). A pass trims the gate runner's
 // volumes and then the aux runner's, each runner's volumes due on that runner's
-// own schedule keys, so a failure on one runner does not stop the other. Each volume
-// in ciCacheVolumes keeps its own interval, so a failure on one volume does not
-// move another's cadence (gt-4q3qfb). Each run lists the runner's pod once, then
-// execs once per volume that is due, in table order, into the pod's dind
-// container. ci-gocache
-// is trimmed by the least-recently-used program: the entries older than both
-// ci_cache_max_age and the floor, then the oldest above the floor while the
-// volume is over its cap of ci_gocache_cap_bytes. A capped volume (ci-npm) gets
-// the age removal only while it is over its cap; at or under the cap the script
-// removes nothing. ci-gomod is capped the same way, but its entries
-// are whole module directories under pkg/mod and never single files: a module with
-// files missing breaks the next build. Its script removes a module directory whole,
-// by the directory's time, and never touches pkg/mod/cache. Each exec reports the
-// volume's size before and after. Nothing outside a table root is named by an exec.
+// own schedule keys, so a failure on one runner does not stop the other. Each
+// volume in ciCacheVolumes keeps its own interval, so a failure on one volume
+// does not move another's cadence (gt-4q3qfb). Each run lists the runner's
+// pod once, then execs once per volume that is due, in table order, into the
+// pod's dind container. ci-gocache is trimmed by the least-recently-used
+// program: the entries older than both ci_cache_max_age and the floor, then
+// the oldest above the floor while the volume is over its cap of
+// ci_gocache_cap_bytes. A capped volume (ci-npm) gets the age removal only
+// while it is over its cap; at or under the cap the script removes nothing.
+// ci-gomod is capped the same way, but its entries are whole module directories
+// under pkg/mod and never single files: a module with files missing breaks the
+// next build. Its script removes a module directory whole, by the directory's
+// time, and never touches pkg/mod/cache. Each exec reports the volume's size
+// before and after. Nothing outside a table root is named by an exec.
 //
 // Dry run is the patrol's default, as for every maintenance target: the exec runs
 // a script that lists what it would remove and removes nothing.
@@ -55,8 +55,9 @@ const (
 	ciCacheContainer  = "dind"
 	ciCachePodLabel   = "app.kubernetes.io/name=" + ciCacheDeployment
 
-	// ciCacheAuxDeployment is the aux runner's Deployment (gt-juwsv6), in the same
-	// namespace and container. No pass runs over it yet.
+	// ciCacheAuxDeployment is the aux runner's Deployment (gt-juwsv6), the second
+	// engine every pass trims after the gate runner, in the same namespace and
+	// container.
 	ciCacheAuxDeployment = "forgejo-runner-aux"
 
 	// ciCacheDindMount is where the dind container mounts its data claim: the
@@ -182,6 +183,17 @@ func (d *Daemon) ciCacheDueVolumes(r ciCacheRunner, now time.Time, every time.Du
 		}
 	}
 	return due
+}
+
+// ciCacheAnyDue reports whether any runner's trim has a volume due at now: a
+// volume due on one runner's own schedule dispatches the pass without the other.
+func (d *Daemon) ciCacheAnyDue(now time.Time, every time.Duration) bool {
+	for _, r := range ciCacheRunners {
+		if len(d.ciCacheDueVolumes(r, now, every)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ciCacheFailDue concludes each volume in due as a failed run of r: the volume's
@@ -777,9 +789,10 @@ func (d *Daemon) runCICacheTrimTick() {
 		d.refuseDiskMaintenance(err)
 		return
 	}
-	// The gate runner's due check dispatches the pass; the pass then trims each
-	// runner's volumes that are due under that runner's own schedule keys.
-	if len(d.ciCacheDueVolumes(ciCacheGateRunner, now, every)) == 0 {
+	// A due volume on any runner dispatches the pass; the pass then trims each
+	// runner's volumes that are due under that runner's own schedule keys, so an
+	// aux volume due alone is trimmed without waiting for a gate volume.
+	if !d.ciCacheAnyDue(now, every) {
 		return
 	}
 	mode, err := diskMaintenanceMode(pc)

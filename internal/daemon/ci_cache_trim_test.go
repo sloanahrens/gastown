@@ -550,6 +550,29 @@ func TestCICacheTrimPassTrimsBothRunners(t *testing.T) {
 	}
 }
 
+// TestCICacheTrimAuxAloneDispatchesAPass: an aux-only due dispatches the pass,
+// which trims the aux runner; the gate runner, not due, gets no exec.
+func TestCICacheTrimAuxAloneDispatchesAPass(t *testing.T) {
+	t.Parallel()
+	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+	// The gate runner's volumes concluded at the fixture's start, so none is due;
+	// the aux runner's are recorded due.
+	for _, v := range ciCacheVolumes {
+		f.d.diskMaintSchedule.record(ciCacheVolumeSchedule(v), ciCacheTestStart)
+	}
+	f.dueAux()
+	f.tick()
+	f.drain()
+	if got := f.podExecs(ciCacheTestPod); len(got) != 0 {
+		t.Errorf("the gate runner, not due, got %d execs, want 0", len(got))
+	}
+	for _, v := range ciCacheVolumes {
+		if n := volumeExecs(f, v.name); n != 1 {
+			t.Errorf("the aux runner's %s got %d execs, want 1: an aux-only due did not trim", v.name, n)
+		}
+	}
+}
+
 // TestCICacheTrimOneRunnerFailureDoesNotStopTheOther: a missing pod or a failed
 // exec on either runner is a failure reported under that runner's keys, and the
 // other runner's volumes are still trimmed in the same pass.
