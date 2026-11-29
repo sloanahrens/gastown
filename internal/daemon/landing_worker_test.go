@@ -1119,10 +1119,12 @@ func TestGitRemoteDeleteLocalBranch(t *testing.T) {
 	}
 }
 
-// The worker's remote is built as production builds it, and a branch delete it
-// sends is a push: the delete's argv carries `-c core.hooksPath=/dev/null`
-// ahead of push, so a rig's tracked pre-push that chains `bd hooks run` cannot
-// fail every delete in a pod whose bd gateway refuses that verb (gt-kq221z).
+// The worker's remote is built as production builds it, by the runner reaching
+// landingRemoteGitAtWith through newRigLandingWorkerWithExec rather than a
+// handle the test builds itself. A branch delete it sends is a push: the
+// delete's argv carries `-c core.hooksPath=/dev/null` ahead of push, so a rig's
+// tracked pre-push that chains `bd hooks run` cannot fail every delete in a pod
+// whose bd gateway refuses that verb (gt-kq221z).
 func TestLandingWorkerRemoteBranchDeleteRunsWithHooksOff(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1132,15 +1134,13 @@ func TestLandingWorkerRemoteBranchDeleteRunsWithHooksOff(t *testing.T) {
 	d := newForgejoPromoteDaemon(t, townRoot, "")
 
 	var calls [][]string
-	d.landingRemoteGitFn = func(dir string) *git.Git {
-		return git.NewGitWithExec(dir, func(c git.ExecCall) (string, string, error) {
-			calls = append(calls, c.Args())
-			return "", "", nil
-		})
+	runGit := func(c git.ExecCall) (string, string, error) {
+		calls = append(calls, c.Args())
+		return "", "", nil
 	}
-	w, err := d.newRigLandingWorker("gastown")
+	w, err := d.newRigLandingWorkerWithExec("gastown", runGit)
 	if err != nil {
-		t.Fatalf("newRigLandingWorker: %v", err)
+		t.Fatalf("newRigLandingWorkerWithExec: %v", err)
 	}
 	remote, ok := w.Remote.(gitRemote)
 	if !ok {
@@ -1162,6 +1162,29 @@ func TestLandingWorkerRemoteBranchDeleteRunsWithHooksOff(t *testing.T) {
 		}
 	}
 	t.Fatalf("no push recorded through the worker's remote; calls = %q", calls)
+}
+
+// A worker built with a test runner refuses the whole-handle seam beside it:
+// landingRemoteGitFn returns a finished handle the runner never reaches, so
+// honouring it would silently drop the runner and the test would assert on a
+// construction production does not run.
+func TestNewRigLandingWorkerRefusesARunnerBesideTheHandleSeam(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
+	writeRigsJSON(t, townRoot, []string{"gastown"})
+	d := newForgejoPromoteDaemon(t, townRoot, "")
+
+	runGit := func(c git.ExecCall) (string, string, error) {
+		return "", "", nil
+	}
+	d.landingRemoteGitFn = func(dir string) *git.Git {
+		return git.NewGitWithExec(dir, runGit)
+	}
+	w, err := d.newRigLandingWorkerWithExec("gastown", runGit)
+	if err == nil {
+		t.Fatalf("newRigLandingWorkerWithExec with a runner beside landingRemoteGitFn = %v, nil; want the rig refused so the runner is not silently dropped", w)
+	}
 }
 
 // A direct push is seen on origin only: the post-land run fetches the target
