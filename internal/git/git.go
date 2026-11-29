@@ -1339,9 +1339,40 @@ func (g *Git) FetchPrune(remote string) error {
 // GC runs git gc with its default prune window. --prune=now is not used: it
 // can delete objects a concurrent git process in the same repository is
 // still writing.
+//
+// A partial clone is gc'd with repack.writeBitmaps=false: a reachability
+// bitmap covers the full closure of the objects it indexes, blobs included,
+// and a blob:none clone does not hold most blobs (gt-4rdv2g). Every other
+// repository keeps the plain command.
 func (g *Git) GC() error {
-	_, err := g.run("gc", "--quiet")
+	promisor, err := g.hasPromisorRemote()
+	if err != nil {
+		return err
+	}
+	if promisor {
+		_, err = g.run("-c", "repack.writeBitmaps=false", "gc", "--quiet")
+		return err
+	}
+	_, err = g.run("gc", "--quiet")
 	return err
+}
+
+// hasPromisorRemote reports whether a remote has remote.<name>.promisor set
+// to true, the setting a partial clone carries. git config exits 1 when no
+// key matches, which means no promisor remote; any other failure is returned,
+// so a repository whose setting cannot be read is never gc'd with the flags
+// for a clone it may not be.
+func (g *Git) hasPromisorRemote() (bool, error) {
+	out, err := g.run("config", "--get-regexp", `^remote\..*\.promisor$`)
+	if err != nil && exitCode(err) != 1 {
+		return false, err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 && fields[1] == "true" {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // RemoteQueryTimeout is the bound on read-only remote queries (ls-remote and
