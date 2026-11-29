@@ -497,9 +497,9 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 			}
 			continue
 		}
-		// Any other outcome of the run ends the deferral (gt-2o03sg). A clear that
-		// fails leaves the stamp standing, so the check is due again.
-		if err := d.clearSquashDeferred(db); err != nil {
+		// Any other outcome of the run ends the deferral (gt-2o03sg), clearing its
+		// raised alert; a refused clear leaves the stamp standing, so the check is due again.
+		if err := d.endSquashDeferral(db); err != nil {
 			undecided = true
 			d.logger.Printf("squash: WARNING: %s: %v", db, err)
 		}
