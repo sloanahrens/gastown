@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-11-29 gt-vunczd: rule 3 says a YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic; paid for by cutting rule 3's guard-mutation rejection tail and the example beads in rules 16 and 17, rendered size 12,303 to 12,288 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-4gny4c: rules 15 and 16 shrink to the bead's wording; rule 15's om flags bullet goes and rule 16 keeps its. Rendered size 12,615 to 12,303 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-4ggmwj: rules 5, 6 and 8 each shrink to one line, keeping the om flags phrases a rejection is classified by; rule 7 is unchanged. Rendered size 12,743 to 12,615 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-huq04b: rule 14 tells a seat to write US spelling in code, comments and strings and names the gate's misspell lint, since the gate's lint is the only check a seat that builds and lints nothing meets; paid for by deleting the four named example texts (rule 1's example line, rules 11, 12 and 14's example tails), rendered size 12,844 to 12,743 and the ceiling lowered (seventeen rules).
@@ -82,7 +83,7 @@ Every acceptance box needs a test that is red when the behaviour is removed. Mut
 
 ## 3. Test the branch that refuses, not only the happy path
 
-Every error or refusal branch in the diff has a test that drives it: one table row per refusal, each asserting the error. Mutate each new guard before `gt done`; a guard no test turns red is the most common reason a head is rejected.
+Every error or refusal branch in the diff has a test that drives it: one table row per refusal, each asserting the error. Mutate each new guard before `gt done`. A YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic (gt-dsyh4t).
 - om flags: "failing branch has no assertion", "alarm and refusal branches lack tests".
 
 ## 4. Untrusted input is not trusted by its prefix, its text or its shape
@@ -146,12 +147,12 @@ A bead that comes back has a MERGE REJECTION block in its notes. Fix every findi
 ## 16. One workspace per answer
 
 Code that builds a view, total, bill or limit for one workspace checks that every record it reads names that workspace, and tests a record from another workspace and an empty id: both refused, never summed. A missing registry or prefix is an error, never the default workspace.
-- om flags: "another workspace's", "empty id matches", "falls back to the default prefix". Examples: gt-6f4mk, gt-1sriy.
+- om flags: "another workspace's", "empty id matches", "falls back to the default prefix".
 
 ## 17. Run the tier the gate skips
 
 `make gate` runs the unit tier only; docs/testing.md says what it runs. When your diff changes a function, type or fixture that a file tagged `//go:build integration` uses, in your package or a caller's, run those packages with `go test -tags integration ./<pkg>/...` and paste the result, or write "not run: <reason>" in the bead notes. A package whose tests need a container is "not run: container": the landing worker runs the container suites on the merged tree. Never call a change tested on the gate's result alone.
-- om flags: "integration-tagged callers not run", "gate does not exercise this change". Example: gt-26dvk.
+- om flags: "integration-tagged callers not run", "gate does not exercise this change".
 
 # Before gt done
 
