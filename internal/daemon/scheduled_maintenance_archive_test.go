@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1728,10 +1729,24 @@ func TestCommitArchiveQueryLeavesTheRestForTheNextRun(t *testing.T) {
 	}
 }
 
+// archiveEngineMu lets one test at a time use an in-process engine: building one
+// rewrites go-mysql-server's global status variables, which every other engine's
+// session and queries read (gt-4rc7yf).
+var archiveEngineMu sync.Mutex
+
+// holdArchiveEngine takes archiveEngineMu until t ends. It is registered before
+// the engine's own cleanup, so the engine is closed while the lock is still held.
+func holdArchiveEngine(t *testing.T) {
+	t.Helper()
+	archiveEngineMu.Lock()
+	t.Cleanup(archiveEngineMu.Unlock)
+}
+
 // newCommitArchiveEngine builds an in-memory go-mysql-server engine with a gt
 // database and the dolt_log table the commit archive query reads.
 func newCommitArchiveEngine(t *testing.T) (*gmssql.Context, *sqle.Engine) {
 	t.Helper()
+	holdArchiveEngine(t)
 	db := memory.NewDatabase("gt")
 	pro := memory.NewDBProvider(db)
 	session := memory.NewSession(gmssql.NewBaseSession(), pro)
@@ -2132,6 +2147,7 @@ func TestArchiveTightensAnExistingLooseDirectory(t *testing.T) {
 // database and the events table the archive query reads.
 func newEventsArchiveEngine(t *testing.T) (*gmssql.Context, *sqle.Engine) {
 	t.Helper()
+	holdArchiveEngine(t)
 	db := memory.NewDatabase("gt")
 	pro := memory.NewDBProvider(db)
 	session := memory.NewSession(gmssql.NewBaseSession(), pro)
