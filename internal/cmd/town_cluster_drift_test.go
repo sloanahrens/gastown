@@ -43,6 +43,7 @@ func driftTestSeams(t *testing.T, adjust func(*clusterRenderFlags)) (clusterDrif
 		runner:        realRunnerDriftTargets,
 		policyTargets: policyDriftTargets,
 		staticObjects: k8s.Static,
+		forgejo:       func() ([]map[string]any, error) { return nil, nil },
 		exceptions:    func() []byte { return k8s.DriftExceptionsYAML },
 		now:           driftExceptionsNow,
 		out:           out,

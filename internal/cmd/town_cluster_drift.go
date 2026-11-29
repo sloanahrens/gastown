@@ -363,6 +363,18 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		}
 		differed = differed || absent || len(unexplained) > 0
 	}
+	// The Forgejo server's objects are read beside the rest, with the exceptions
+	// loaded above: a difference there is the same exit 1, and an object that
+	// cannot be read ends the run as unreadable (gt-soum17).
+	forgejoObjects, err := d.forgejoManifestObjects()
+	if err != nil {
+		return fmt.Errorf("cannot read the Forgejo server's manifest objects to compare: %w", err)
+	}
+	forgejoDiffered, err := compareForgejoDrift(ctx, d, forgejoObjects, exceptions)
+	if err != nil {
+		return err
+	}
+	differed = differed || forgejoDiffered
 	// The not-compared lines print after every difference, and never count as
 	// one: a Secret whose data the cluster fills is named, not drift.
 	for _, line := range notCompared {
