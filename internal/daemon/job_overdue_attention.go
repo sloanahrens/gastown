@@ -158,13 +158,17 @@ func jobOverdueHeldDispatchAfterGrace(r JobReading, heldAt func() time.Time, now
 }
 
 // jobOverdueSummary is the item's text: a newest failed run says so and when
-// it ran; an overdue job names its last run age and cadence.
+// it ran; an overdue job names its last run age and cadence, or says no run is
+// recorded when its last run is the zero time (gt-03w0mb).
 func jobOverdueSummary(r JobReading, now time.Time) string {
 	if r.Outcome == jobOutcomeFailed {
 		if r.LastRun.IsZero() {
 			return fmt.Sprintf("maintenance job %s failed: no run time recorded", r.Name)
 		}
 		return fmt.Sprintf("maintenance job %s failed: last run %s ago", r.Name, parkedAge(now.Sub(r.LastRun)))
+	}
+	if r.LastRun.IsZero() {
+		return fmt.Sprintf("maintenance job %s is overdue: no run recorded, cadence %s", r.Name, r.Cadence)
 	}
 	return fmt.Sprintf("maintenance job %s is overdue: last run %s ago, cadence %s",
 		r.Name, parkedAge(now.Sub(r.LastRun)), r.Cadence)

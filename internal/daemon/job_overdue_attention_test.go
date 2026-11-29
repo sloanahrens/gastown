@@ -58,6 +58,19 @@ func TestJobOverdueAttention(t *testing.T) {
 	if items := jobOverdueItems(t, f, []JobReading{ranAgain}); len(items) != 0 {
 		t.Errorf("a job that ran again still raises %+v, want the item cleared", items)
 	}
+
+	// An overdue job with no recorded run has the zero last-run time: its
+	// summary names no run time and keeps its cadence, not an age since year 1
+	// (gt-03w0mb).
+	neverRun := JobReading{Name: "cache_trim", State: "overdue", Cadence: time.Hour}
+	items = jobOverdueItems(t, f, []JobReading{neverRun})
+	if len(items) != 1 {
+		t.Fatalf("items = %+v, want one for the overdue job with no run", items)
+	}
+	const wantSummary = "maintenance job cache_trim is overdue: no run recorded, cadence 1h0m0s"
+	if items[0].Summary != wantSummary {
+		t.Errorf("summary = %q, want %q", items[0].Summary, wantSummary)
+	}
 }
 
 // The wake key is raised only for the jobs of jobOverdueWakeJobs, and only
