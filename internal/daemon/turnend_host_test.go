@@ -54,6 +54,61 @@ func TestTurnEndHostLogsFailure(t *testing.T) {
 	}
 }
 
+// TestTurnEndHostAgentRecord: one AgentRecord read brings the seat's record up
+// to its TURN END note before the shadow compares, so the record holds the
+// note's facts, no disagreement is logged, and the bead's values are returned.
+func TestTurnEndHostAgentRecord(t *testing.T) {
+	t.Parallel()
+	seat := intent.Seat{Rig: turnEndHostRig, Role: constants.RolePolecat, Name: turnEndHostName}
+	who := turnEndHostRig + "/polecats/" + turnEndHostName
+	ended := turnEndIngestAt(5)
+	fields := beads.AgentFields{
+		RoleType:        constants.RolePolecat,
+		Rig:             turnEndHostRig,
+		AgentState:      "done",
+		ExitType:        "COMPLETED",
+		CleanupStatus:   "clean",
+		LastSourceIssue: "gt-abc",
+	}
+	town := t.TempDir()
+	bd := newWorkBD(t)
+	// The bead the seat was slung on, and the agent bead mirroring the same
+	// turn: the note, once ingested, agrees with it on every compared fact.
+	bd.db.Seed(beads.Issue{ID: "gt-abc", Notes: land.FormatTurnEndNote(land.TurnEndNote{
+		Seat: who, State: "done", Exit: "COMPLETED", Cleanup: "clean", Ended: ended})})
+	bd.db.Seed(beads.Issue{
+		ID:          beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, turnEndHostRig), turnEndHostRig, turnEndHostName),
+		Description: beads.FormatAgentDescription(turnEndHostName, &fields),
+	})
+	var logs strings.Builder
+	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), clock: clockwork.NewFakeClockAt(turnEndIngestAt(9))}
+	d.openWorkBeads = bd.open
+	seedSlungAt(t, town, seat, "gt-abc", turnEndIngestAt(0))
+	h := &patrolScanHost{d: d}
+	forgetAgentBeadShadow(who)
+	t.Cleanup(func() { forgetAgentBeadShadow(who) })
+
+	got, err := h.AgentRecord(turnEndHostRig, turnEndHostName)
+	if err != nil {
+		t.Fatalf("AgentRecord: %v", err)
+	}
+	want := patrolscan.AgentRecord{State: "done", ExitType: "COMPLETED", CleanupStatus: "clean", LastSourceIssue: "gt-abc"}
+	if got != want {
+		t.Fatalf("AgentRecord = %+v, want the bead's %+v", got, want)
+	}
+	rec, err := intent.Read(town, seat)
+	if err != nil {
+		t.Fatalf("read the record: %v", err)
+	}
+	if rec.TurnState != "done" || rec.ExitType != "COMPLETED" || rec.CleanupStatus != "clean" ||
+		rec.LastWorkBead != "gt-abc" || !rec.TurnEndedAt.Equal(ended) || rec.Actor != patrolscan.Actor {
+		t.Fatalf("record = %+v, want the note's facts, TurnEndedAt %s and actor %q", rec, ended, patrolscan.Actor)
+	}
+	if logs.String() != "" {
+		t.Fatalf("logged %q, want no shadow disagreement: the record holds the note's facts", logs.String())
+	}
+}
+
 // TestTurnEndHostNoLogger: a host whose daemon has no logger does not panic.
 func TestTurnEndHostNoLogger(t *testing.T) {
 	t.Parallel()

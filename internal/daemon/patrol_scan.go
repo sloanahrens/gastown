@@ -714,8 +714,10 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 // and the cleanup status gt done wrote beside it. One read answers all three,
 // since they are one record of how the last turn ended.
 //
-// It also reads the seat's intent record and logs where the two disagree
-// (shadowAgentRecord, gt-8adi4i). The bead's values are what it returns.
+// It first brings the seat's intent record up to its TURN END note
+// (ingestSeatTurnEnd, gt-ril4va), then reads the record and logs where the two
+// disagree (shadowAgentRecord, gt-8adi4i), so the comparison measures what the
+// host's record really holds. The bead's values are what it returns.
 func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, error) {
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 	issue, err := h.readBeads(rig).Show(id)
@@ -743,6 +745,7 @@ func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, 
 			rec.HookBead = f.HookBead
 		}
 	}
+	h.ingestSeatTurnEnd(rig, name)
 	h.shadowAgentRecord(rig, name, rec)
 	return rec, nil
 }
