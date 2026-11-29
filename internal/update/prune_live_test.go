@@ -42,9 +42,11 @@ func TestPruneLiveDigestsReadsEveryWorkloadKind(t *testing.T) {
 		liveObject("Job", "update", liveImage("gastown-bd", "c"), "{}"),
 		// A Pod whose only container is an init container still names its digest.
 		`{"kind":"Pod","metadata":{"name":"runner"},"spec":{"initContainers":[{"image":"`+liveImage("gastown-daemon", "d")+`"}]}}`,
-		// One digest named by two objects reports the first in sorted order.
-		liveObject("CronJob", "zeta", liveImage("gastown-daemon", "f"), "{}"),
+		// One digest named by two objects reports the first in sorted order,
+		// not the first listed: "Deployment/alpha" is listed first but sorts
+		// after "CronJob/zeta", so first-seen and sorted order differ.
 		liveObject("Deployment", "alpha", liveImage("gastown-daemon", "f"), "{}"),
+		liveObject("CronJob", "zeta", liveImage("gastown-daemon", "f"), "{}"),
 		// Non-gastown images, tagged or digested, are absent.
 		liveObject("Pod", "web", liveImage("nginx", "e"), "{}"),
 		liveObject("Pod", "tagged", "registry:5000/bot/nginx:latest", "{}"),
