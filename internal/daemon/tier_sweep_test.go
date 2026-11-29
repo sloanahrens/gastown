@@ -1791,8 +1791,11 @@ func TestTierSweepUnfiledRedIsEscalated(t *testing.T) {
 		t.Fatal("no escalation for a red unit with no bead")
 	}
 	e := call.Escalation
-	if e.Fingerprint != "tier-sweep-red-unfiled:gastown:integration:./internal/x" || e.Source != "tier_sweep" {
-		t.Errorf("key %q source %q, want the unfiled-red key under tier_sweep", e.Fingerprint, e.Source)
+	if e.Fingerprint != "tier-sweep-red-unfiled:gastown:integration:./internal/x" {
+		t.Errorf("key %q, want the unfiled-red key under tier_sweep", e.Fingerprint)
+	}
+	if !strings.HasPrefix(e.Description, "tier_sweep: tier sweep (gastown)") {
+		t.Errorf("title = %q, want the tier_sweep source and the rig", e.Description)
 	}
 	if first, _, _ := strings.Cut(e.Reason, "\n"); !strings.HasPrefix(first, "tier sweep (gastown)") {
 		t.Errorf("first line = %q, want the sweep and the rig", first)
@@ -1802,8 +1805,14 @@ func TestTierSweepUnfiledRedIsEscalated(t *testing.T) {
 			t.Errorf("reason lacks %q:\n%s", want, e.Reason)
 		}
 	}
-	if strings.Contains(e.Reason, "bd create --title=") || len(bd.created) != 1 || logs.Len() >= 1000 {
-		t.Errorf("command line carried, Create calls %d, log %d bytes; want not, one, under 1000", len(bd.created), logs.Len())
+	if strings.Contains(e.Reason, "bd create --title=") {
+		t.Errorf("reason carries the command line, want only the refusal tail:\n%s", e.Reason)
+	}
+	if len(bd.created) != 1 {
+		t.Errorf("Create calls = %d, want one", len(bd.created))
+	}
+	if logs.Len() >= 1000 {
+		t.Errorf("log entry = %d bytes, want under 1000", logs.Len())
 	}
 }
 
