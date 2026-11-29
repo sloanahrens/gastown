@@ -403,28 +403,39 @@ func TestGuardSelects(t *testing.T) {
 	}
 }
 
-// TestGuardSelectsAVMStartChangeRunsTheImageRegistryGuard: a non-test Go file
-// under internal/vmstart is input to TestImageRegistryBaseNotPrependedInSource,
-// which walks the whole internal/ tree, so presubmit runs it (gt-9grbnj).
-func TestGuardSelectsAVMStartChangeRunsTheImageRegistryGuard(t *testing.T) {
+// TestGuardSelectsTheImageRegistryGuard: a non-test Go file under
+// internal/vmstart is input to TestImageRegistryBaseNotPrependedInSource, which
+// walks the whole internal/ tree, so presubmit runs it; a docs-only diff is no
+// input of the guard, so presubmit leaves it out (gt-9grbnj).
+func TestGuardSelectsTheImageRegistryGuard(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
-	got, err := GuardSelects("M\x00internal/vmstart/registry.go\x00", hasGo)
-	if err != nil {
-		t.Fatalf("GuardSelects: %v", err)
-	}
-	for _, s := range got {
-		if s.Package != "internal/config" {
-			continue
-		}
-		for _, name := range s.Tests {
-			if name == "TestImageRegistryBaseNotPrependedInSource" {
-				return
+	const guard = "TestImageRegistryBaseNotPrependedInSource"
+	for _, tc := range []struct {
+		name string
+		diff string
+		want bool
+	}{
+		{"a non-test Go file under internal/vmstart", "M\x00internal/vmstart/registry.go\x00", true},
+		{"a docs-only change", unguarded, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := GuardSelects(tc.diff, hasGo)
+			if err != nil {
+				t.Fatalf("GuardSelects(%q): %v", tc.diff, err)
 			}
-		}
-		t.Fatalf("%s tests = %v; want TestImageRegistryBaseNotPrependedInSource among them", s.Package, s.Tests)
+			selected := false
+			for _, s := range got {
+				if s.Package == "internal/config" && slices.Contains(s.Tests, guard) {
+					selected = true
+				}
+			}
+			if selected != tc.want {
+				t.Errorf("GuardSelects(%q) = %v; internal/config carries %s = %v, want %v", tc.diff, got, guard, selected, tc.want)
+			}
+		})
 	}
-	t.Fatalf("GuardSelects = %v; want internal/config among them", got)
 }
 
 // TestGuardSelectsATierSweepChangeRunsTheSweeprunnerShapeGuard: the daemon's
@@ -518,22 +529,6 @@ func TestGuardSelectsKeepsEveryEntryOfAPackageWithNoAlwaysEntry(t *testing.T) {
 	sort.Strings(want)
 	if got := selection(sel, "internal/cmd"); !slices.Equal(got, want) {
 		t.Errorf("GuardSelects(Makefile) internal/cmd tests = %v, want every entry's %v", got, want)
-	}
-}
-
-// TestGuardSelectsADocsOnlyChangeSkipsTheImageRegistryGuard: a docs-only diff
-// is no input of the internal/config guard, so presubmit leaves it out.
-func TestGuardSelectsADocsOnlyChangeSkipsTheImageRegistryGuard(t *testing.T) {
-	t.Parallel()
-	hasGo := func(string) bool { return true }
-	got, err := GuardSelects(unguarded, hasGo)
-	if err != nil {
-		t.Fatalf("GuardSelects: %v", err)
-	}
-	for _, s := range got {
-		if s.Package == "internal/config" {
-			t.Fatalf("GuardSelects(%q) = %v; want no internal/config guard", unguarded, got)
-		}
 	}
 }
 
