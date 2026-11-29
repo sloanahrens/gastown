@@ -40,6 +40,31 @@ go build ./cmd/gt-squash-rehearse
 
 `--keep-days` defaults to 7 and `--max-runtime` to 2h; the first interrupt or SIGTERM cancels. A clean run exits 0; a failed one exits 1, naming the record path and its error on stderr.
 
+## Recording
+
+Run these before step 5 removes the container. Stream stats for the whole of step 4, and read the database size before it starts and after it ends:
+
+```bash
+docker stats "$NAME" > "$ROOT/docker-stats.txt" &   # start before step 4, stop it after
+docker exec "$NAME" du -sk "/var/lib/dolt/$DB"      # before step 4, and again after it
+```
+
+Then, once the tool has exited, read the cgroup peak and events and inspect the container:
+
+```bash
+docker exec "$NAME" cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
+docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}}' "$NAME"
+```
+
+`memory.peak` is the peak since the container started and includes page cache, so it reads higher than the anonymous memory figures in [Dolt storage](design/dolt-storage.md); `oom_kill` in `memory.events` must be 0 and the inspected `OOMKilled` must be false. `memory.peak` is unproven in this engine.
+
+The record file is one JSON line per fact; `kind` is `start`, `step` or `end`, and a `step` line's `data` names its step in `name` (`squash`, `after-swap`, `retain`, `gc`) with `millis`, `result` and an `error` on failure. The `squash` step's `result` holds:
+
+- `Before` and `Verified`: main's `Tip`, `Commits` and per-table `Rows` and `Hash` under `Tables`, read before the rebase and again at the verified tip.
+- `Summary.Rebase`, `Summary.Catchup` and `Summary.Swap`: how long each phase took, in nanoseconds on the run's clock.
+
+The `after-swap` step's `result` is that record after the swap, and the `gc` step's `result.record` is it after the gc. A killed run keeps the lines it wrote and can leave the database `squash_rehearsal_lock`; restore afresh for the next run.
+
 ## 5. Remove the container and the data
 
 ```bash
