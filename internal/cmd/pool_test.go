@@ -1059,3 +1059,36 @@ func TestPoolLiveForWithAFailedSeatReadIsNotOK(t *testing.T) {
 		t.Errorf("a failed seat read counted seats: total %d, live %v", live.total, live.live)
 	}
 }
+
+// TestPoolShowSaysWhatTheLiveFigureCounts is gt-on6b9b: a seat line printing a
+// live figure beside a no-session figure says what that figure counts, once,
+// before the read line; any other page keeps the page it had.
+func TestPoolShowSaysWhatTheLiveFigureCounts(t *testing.T) {
+	t.Parallel()
+	root := poolTestTown(t, `{"type":"town-settings","version":1,"agents":{"deepseek-flash":{"command":"claude"}},"polecat_pool":{"seats":{"deepseek-flash":{"cap":3}}}}`, "")
+	ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const line = "live = counted seats other than those with no session; it includes seats mid-landing and sling claims, so it is not a count of running sessions"
+	for _, c := range []struct {
+		name string
+		live poolShowLive
+		want int
+	}{
+		{"a live figure beside a no-session figure", poolShowLive{live: map[string]int{"deepseek-flash": 3}, dead: map[string]int{"deepseek-flash": 1}, total: 3, ok: true}, 1},
+		{"counts with no split", poolShowLive{live: map[string]int{"deepseek-flash": 3}, total: 3, ok: true}, 0},
+		{"an occupancy that was not read", poolShowLive{dead: map[string]int{"deepseek-flash": 1}}, 0},
+		{"counts that do not add up", poolShowLive{live: map[string]int{"deepseek-flash": 1}, dead: map[string]int{"deepseek-flash": 2}, ok: true}, 0},
+	} {
+		var out bytes.Buffer
+		if err := runPoolSeatMapShow(&out, root, ts, poolTestNow, c.live); err != nil {
+			t.Fatal(err)
+		}
+		page := out.String()
+		i, r := strings.Index(page, line), strings.Index(page, "\nread: ")
+		if got := strings.Count(page, line); got != c.want || (c.want > 0 && (i < 0 || i > r)) {
+			t.Errorf("%s: live line printed %d times at %d, read line at %d, want %d before it:\n%s", c.name, got, i, r, c.want, page)
+		}
+	}
+}

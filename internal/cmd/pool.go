@@ -216,6 +216,11 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 	for _, note := range live.reconcile.Lines() {
 		fmt.Fprintf(w, "  %s\n", note)
 	}
+	// A seat's live figure is the counted seats less those with no session, so
+	// it counts seats mid-landing and sling claims: say so before the read line (gt-on6b9b).
+	if live.printedLiveBesideNoSession(v.seats) {
+		fmt.Fprintln(w, "live = counted seats other than those with no session; it includes seats mid-landing and sling claims, so it is not a count of running sessions")
+	}
 	keys := "polecat_pool.seats, max_total"
 	if v.timezone != "" {
 		keys += ", timezone " + v.timezone
@@ -271,6 +276,18 @@ func (l poolShowLive) seatCount(agent string, cap int) string {
 		count += " (" + n + ")"
 	}
 	return count
+}
+
+// A seat line prints a live figure beside a no-session figure when the read
+// found seats with no session on it and the counts add up; a failed read, or a
+// count that does not add up, prints no live figure (gt-on6b9b).
+func (l poolShowLive) printedLiveBesideNoSession(seats []config.Seat) bool {
+	for _, s := range seats {
+		if n := l.dead[s.Agent]; l.ok && n > 0 && n <= l.live[s.Agent] {
+			return true
+		}
+	}
+	return false
 }
 
 // totalCount is the town's occupancy against max_total, which may be absent.
