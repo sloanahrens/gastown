@@ -131,6 +131,33 @@ func TestDiskMaintGrowthSpacingSurvivesRestart(t *testing.T) {
 	}
 }
 
+// TestDiskMaintGrowthUnreadableRingStaysDue: a ring whose only line growth.Read
+// cannot parse seeds no last-sample time, so the disk is due on its first pass:
+// the pass appends one sample to the ring, and the corrupt line is not a reason
+// to hold the disk back.
+func TestDiskMaintGrowthUnreadableRingStaysDue(t *testing.T) {
+	t.Parallel()
+	d, _, f := diskMaintTestDaemon(t)
+	f.readings = diskMaintGrowthReadings()
+	ring := diskMaintGrowthRing(d, "sandbox")
+	if err := os.MkdirAll(filepath.Dir(ring), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ring, []byte("not a sample\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d.readAndApplyDiskAlerts(context.Background(), diskMaintNow)
+
+	got, err := growth.Read(ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[0].At.Equal(diskMaintNow) {
+		t.Fatalf("sandbox ring after a pass over an unreadable ring = %+v, want one sample at %v", got, diskMaintNow)
+	}
+}
+
 // TestDiskMaintGrowthSkipsReadingsItCannotUse: a reading that carries an error,
 // or names no byte count, appends nothing for its disk, and the other disk's
 // reading still appends.
