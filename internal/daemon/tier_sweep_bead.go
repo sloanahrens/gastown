@@ -721,12 +721,18 @@ func tierSweepClip(line string, n int) string {
 // unit whose logs name no test and no finding says why, so the bead never leaves
 // a red package without a reason (gt-1comao). The no-test-name line is left out
 // for the shell tier, whose logs are not a go test stream, and for a unit a
-// finding already explains.
-func tierSweepFailuresBlock(tier string, red tierSweepUnitRed) string {
+// finding already explains. A unit that is the sweep's own reason, not a package
+// or script, has no unit log, so an integration or race bead quotes it (gt-2oyrcq).
+func tierSweepFailuresBlock(tier, unit string, red tierSweepUnitRed) string {
 	if red.Mixed {
 		return "This unit ran both tagged and untagged in this tier, so its failures are not one run's: read the tier log for them."
 	}
 	if len(red.Failures) == 0 {
+		if tier == tiersweep.TierIntegration || tier == tiersweep.TierRace {
+			if _, ok := tierSweepBeadUnit(unit); !ok && len(red.Findings) == 0 {
+				return "no test names: the sweep named no failing unit; its reason is: " + unit
+			}
+		}
 		switch {
 		case tier == tiersweep.TierShell || len(red.Findings) > 0:
 			return ""
@@ -886,7 +892,7 @@ func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl spe
 	// The failing tests and the findings follow the one-line detail, so a polecat
 	// that cannot read the host's unit log still has the names it must re-run and
 	// learns what tripped the cap (gt-1comao, gt-j6vlz).
-	for _, block := range []string{tierSweepFailuresBlock(tier, red), tierSweepFindingsBlock(red)} {
+	for _, block := range []string{tierSweepFailuresBlock(tier, unit, red), tierSweepFindingsBlock(red)} {
 		if block != "" {
 			detail += "\n\n" + block
 		}

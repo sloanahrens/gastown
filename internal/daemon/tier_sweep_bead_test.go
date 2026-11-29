@@ -770,14 +770,20 @@ func TestTierSweepBead_ListsEachFailingPackagesTests(t *testing.T) {
 // A unit whose logs name no failing test says why, rather than leaving the bead
 // without a reason. A unit whose log is not on disk says that instead. A unit a
 // slowcheck finding explains names no test and needs no such line (gt-1comao).
+// A unit that is the sweep's own reason, not a package or script, has no unit
+// log, so an integration or race bead quotes it (gt-2oyrcq); the shell tier keeps its text.
 func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/alpha"
+	const reason = "no summary line (exit 2): sweep-run: boom"
 	for _, tc := range []struct {
 		name    string
+		tier    string
+		unit    string
 		log     string
 		missing bool
 		want    string
+		absent  string
 	}{
 		{
 			name: "a log with no --- FAIL line",
@@ -794,9 +800,34 @@ func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 			log:  "slowcheck: the harness gave up before it named one\n",
 			want: "",
 		},
+		{
+			name:   "a reason instead of a unit",
+			unit:   reason,
+			want:   "no test names: the sweep named no failing unit; its reason is: " + reason,
+			absent: "the unit's log could not be read",
+		},
+		{
+			name:   "a reason on the race tier",
+			tier:   "race",
+			unit:   reason,
+			want:   "no test names: the sweep named no failing unit; its reason is: " + reason,
+			absent: "the unit's log could not be read",
+		},
+		{
+			name: "a reason on the shell tier",
+			tier: "shell",
+			unit: reason,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			tier, unit := tc.tier, tc.unit
+			if tier == "" {
+				tier = "integration"
+			}
+			if unit == "" {
+				unit = pkg
+			}
 			dir := t.TempDir()
 			if !tc.missing {
 				if err := os.WriteFile(filepath.Join(dir, tiersweep.LogName("integration", pkg)), []byte(tc.log), 0o600); err != nil {
@@ -808,7 +839,7 @@ func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
 
 			red := map[string]tierSweepTierResult{
-				"integration": {Verdict: tierSweepRed, Passed: 9, Failed: 1, FailedNames: []string{pkg}, Log: stageLog, LogDir: dir},
+				tier: {Verdict: tierSweepRed, Passed: 9, Failed: 1, FailedNames: strings.Fields(unit), Log: stageLog, LogDir: dir},
 			}
 			d.tierSweepRecordBeads("gastown", "abc1234", red)
 
@@ -821,12 +852,15 @@ func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 			}
 			if tc.want == "" {
 				if strings.Contains(opts.Description, "no test names:") {
-					t.Errorf("a finding explains the red, but the bead says no test names:\n%s", opts.Description)
+					t.Errorf("the bead says no test names:\n%s", opts.Description)
 				}
 				return
 			}
 			if !strings.Contains(opts.Description, tc.want) {
 				t.Errorf("description lacks %q:\n%s", tc.want, opts.Description)
+			}
+			if tc.absent != "" && strings.Contains(opts.Description, tc.absent) {
+				t.Errorf("description holds %q, want it left out:\n%s", tc.absent, opts.Description)
 			}
 		})
 	}
@@ -1354,7 +1388,8 @@ func TestTierSweepBead_ShellCheckCommandIsTheStageCommand(t *testing.T) {
 // When the sweep could not name a unit it files the reason instead ("no
 // verdict line (exit 1)"). That reason is its own explanation, not a package
 // or a script, so the bead's prose names the tier: a polecat reading "Fix the
-// failure in no verdict line (exit 1)" learns nothing it can act on.
+// failure in no verdict line (exit 1)" learns nothing it can act on. Only the
+// prose is asked to leave it out; the failing-tests block quotes it (gt-2oyrcq).
 func TestTierSweepBead_StandInUnitNamesTheTier(t *testing.T) {
 	t.Parallel()
 	for _, unit := range []string{tierSweepNoName, "no verdict line (exit 1)", "no verdict line", "timeout"} {
@@ -1372,8 +1407,8 @@ func TestTierSweepBead_StandInUnitNamesTheTier(t *testing.T) {
 			if v := lintTierSweepBead(opts); !v.Clean() {
 				t.Fatalf("the stand-in bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), description)
 			}
-			if strings.Contains(description, unit) {
-				t.Errorf("description quotes the stand-in %q as a unit:\n%s", unit, description)
+			if _, prose, _ := strings.Cut(description, "## "); strings.Contains(prose, unit) {
+				t.Errorf("the bead's prose quotes the stand-in %q as a unit:\n%s", unit, description)
 			}
 			if !strings.Contains(description, "the integration tier") {
 				t.Errorf("description does not name the tier in place of the stand-in:\n%s", description)
