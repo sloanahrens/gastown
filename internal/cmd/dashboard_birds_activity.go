@@ -49,6 +49,26 @@ func (a *birdActivity) Last(bird string) (time.Time, bool) {
 	return last, ok
 }
 
+// lastText remembers the last error text it was given. It holds only that text,
+// so a stream of distinct failures cannot grow it. The caller guards it with
+// birdActivity's mutex; the type has no lock.
+type lastText struct {
+	text string
+	seen bool
+}
+
+// fresh reports whether msg differs from the last text fresh was given, and
+// records it. The first text is fresh, a repeat is not, a different text is,
+// and an earlier text coming back is fresh again.
+func (l *lastText) fresh(msg string) bool {
+	if l.seen && l.text == msg {
+		return false
+	}
+	l.text = msg
+	l.seen = true
+	return true
+}
+
 // read asks the store once. A missing bead is a normal answer and is not
 // logged; any other failure is logged, so a dead store is visible rather than
 // read as a quiet bird.
