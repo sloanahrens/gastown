@@ -78,6 +78,9 @@ const (
 
 	// tierSweepBeadNameLen caps a joined reason's name: its title and its open-bead key are that cut.
 	tierSweepBeadNameLen = 120
+
+	// tierSweepAcceptanceNamesBytes caps the names one acceptance item joins, so the bead fits the bd gateway (gt-r1vex4).
+	tierSweepAcceptanceNamesBytes = 8192
 )
 
 // tierSweepUnitRE is what a failing unit from a summary line must look like
@@ -503,6 +506,36 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 	return red
 }
 
+// tierSweepBoundNames returns the leading names whose joined text fits limit
+// bytes, and the count in all: whole names only, none when the first is over (gt-r1vex4).
+func tierSweepBoundNames(names []string, sep string, limit int) ([]string, int) {
+	used := 0
+	for i, name := range names {
+		if i > 0 {
+			used += len(sep)
+		}
+		used += len(name)
+		if used > limit {
+			return names[:i], len(names)
+		}
+	}
+	return names, len(names)
+}
+
+// tierSweepCheckNames is the tests a Go unit's check re-runs, each named once (gt-k2lz3g).
+func tierSweepCheckNames(red tierSweepUnitRed) []string {
+	names := append([]string(nil), red.Names...)
+	for _, f := range red.Failures {
+		names = append(names, f.Name)
+	}
+	for _, line := range red.Findings {
+		if name, ok := tierSweepFindingTest(line); ok {
+			names = append(names, name)
+		}
+	}
+	return tierSweepUnique(names)
+}
+
 // tierSweepUnique drops repeats while keeping the log's order.
 func tierSweepUnique(names []string) []string {
 	if len(names) == 0 {
@@ -547,16 +580,8 @@ func tierSweepCheckCommand(tier, unit, ranCmd string, red tierSweepUnitRed) stri
 	// stage log holds summary lines alone, so its red names only the unit log
 	// names (gt-k2lz3g). A finding names its test in its own line, so the filter
 	// it earns is the one a FAIL line earns. A test with several is named once.
-	names := append([]string(nil), red.Names...)
-	for _, f := range red.Failures {
-		names = append(names, f.Name)
-	}
-	for _, line := range red.Findings {
-		if name, ok := tierSweepFindingTest(line); ok {
-			names = append(names, name)
-		}
-	}
-	names = tierSweepUnique(names)
+	// A first name over the bead's cap yields no command, so the caller falls back to the log.
+	names, _ := tierSweepBoundNames(tierSweepCheckNames(red), "|", tierSweepAcceptanceNamesBytes)
 	if len(names) == 0 {
 		return ""
 	}
@@ -628,8 +653,12 @@ func tierSweepDockerName(unit string, docker []string) (string, bool) {
 // passes having run nothing (gt-rtwca).
 func tierSweepDockerAcceptanceItem(pkg string, red tierSweepUnitRed) string {
 	item := fmt.Sprintf("- [ ] The unit tier for `%s` passes: `GT_TEST_DOCKER=0 go test %s` passes on a worktree rebased onto main.", pkg, pkg)
-	if len(red.Names) > 0 {
-		item += fmt.Sprintf(" The sweep saw `%s` fail: read the failure from this bead, fix it, and land.", strings.Join(red.Names, "`, `"))
+	names, total := tierSweepBoundNames(red.Names, "`, `", tierSweepAcceptanceNamesBytes)
+	if len(names) > 0 {
+		item += fmt.Sprintf(" The sweep saw `%s` fail: read the failure from this bead, fix it, and land.", strings.Join(names, "`, `"))
+	}
+	if len(names) < total {
+		item += fmt.Sprintf(" The check names the first %d of %d failing tests.", len(names), total)
 	}
 	return item
 }
@@ -648,6 +677,9 @@ func tierSweepAcceptanceItem(tier, unit string, ts tierSweepTierResult, red tier
 	if cmd := tierSweepCheckCommand(tier, unit, tierSweepRecordCommand(tier, ts), red); cmd != "" {
 		item := "- [ ] `" + cmd + "` passes on a worktree rebased onto main."
 		if tier != "shell" {
+			if kept, total := tierSweepBoundNames(tierSweepCheckNames(red), "|", tierSweepAcceptanceNamesBytes); len(kept) < total {
+				item += fmt.Sprintf(" The check names the first %d of %d failing tests.", len(kept), total)
+			}
 			// A -run filter taken from a log line can match no test, and go test
 			// then passes having run nothing; the item says what that output means
 			// so a worker does not tick a box nothing was run for.
