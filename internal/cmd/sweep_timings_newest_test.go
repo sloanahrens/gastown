@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
@@ -19,12 +20,22 @@ func TestSweepTimingsNewest(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	const rig, emptyRig = "gastown", "empty-rig"
-	for _, run := range []struct{ id, body string }{{"run-old", "{}\n"}, {"run-new", "{\"tier\":\"unit\"}\n"}} {
+	// The newest run is the one with the later mtime, so the test sets both: two
+	// writes back to back can share one, and the tie goes to the last run id.
+	older := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	for _, run := range []struct {
+		id, body string
+		mod      time.Time
+	}{{"run-old", "{}\n", older}, {"run-new", "{\"tier\":\"unit\"}\n", older.Add(time.Minute)}} {
 		dir := filepath.Join(root, rig, run.id, sweeprunner.LogsDirName)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, tiersweep.TimingsName), []byte(run.body), 0o600); err != nil {
+		file := filepath.Join(dir, tiersweep.TimingsName)
+		if err := os.WriteFile(file, []byte(run.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(file, run.mod, run.mod); err != nil {
 			t.Fatal(err)
 		}
 	}
