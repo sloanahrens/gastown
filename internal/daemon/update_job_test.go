@@ -212,8 +212,8 @@ func writeRunningImages(t *testing.T, town, commit string) {
 }
 
 // TestRunningImages: runningImages reads both references of the running values
-// file, answers absent with no error when there is no file, and returns a file it
-// cannot read as an error, never as absent.
+// file, answers absent with no error when there is no file, and returns malformed
+// content or an unreadable path as an error, never as absent.
 func TestRunningImages(t *testing.T) {
 	t.Parallel()
 	daemon, polecat := runningRefs()
@@ -234,10 +234,23 @@ func TestRunningImages(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, ok)
 	})
-	t.Run("unreadable values file is a wrapped error", func(t *testing.T) {
+	t.Run("malformed values file is a wrapped error", func(t *testing.T) {
 		t.Parallel()
 		r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
 		require.NoError(t, os.WriteFile(imagevalues.PathIn(filepath.Join(r.town, "gastown")), []byte("daemon: [\n"), 0o600))
+		_, ok, err := r.d.runningImages()
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "read the running images: ")
+		assert.False(t, ok)
+	})
+	t.Run("a values path that is a directory is a wrapped error", func(t *testing.T) {
+		t.Parallel()
+		r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+		path := imagevalues.PathIn(filepath.Join(r.town, "gastown"))
+		// A directory at the path fails the read for every uid, unlike a 0o000
+		// file, which root reads anyway.
+		require.NoError(t, os.Remove(path))
+		require.NoError(t, os.Mkdir(path, 0o755))
 		_, ok, err := r.d.runningImages()
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "read the running images: ")
