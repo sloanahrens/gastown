@@ -1895,7 +1895,7 @@ func TestSquashRunInFlightRefusesAGCCycle(t *testing.T) {
 	if dispatched != 0 {
 		t.Errorf("a gc cycle was dispatched %d time(s) while a squash run was in flight", dispatched)
 	}
-	if !strings.Contains(logs.String(), "scheduled_maintenance: previous gc cycle still running — skipping this tick") {
+	if !strings.Contains(logs.String(), "scheduled_maintenance: the maintenance flag is held by squash run of gt — skipping this tick") {
 		t.Errorf("the gc cycle did not name the squash run as the reason it was refused: %q", logs.String())
 	}
 
