@@ -1052,3 +1052,39 @@ func TestReviveEscalationsReadPerRig(t *testing.T) {
 		t.Fatalf("PolecatEscalations rigs = %q, want one read for each rig", got)
 	}
 }
+
+// gt-4sm0bu: the escalation read lasts one pass. After a failed read the next
+// Tick asks again, and so does a TickSeat on the same Scanner.
+func TestReviveReadsEscalationsAgainEachTick(t *testing.T) {
+	t.Parallel()
+	base := newFake()
+	liveQuietStoppedOnEscalation(base, "ruby", 10*time.Minute)
+	liveQuietStoppedOnEscalation(base, "opal", 10*time.Minute)
+	opal := answeredEscalation("hq-8", 6*time.Minute)
+	opal.EscalatedBy, opal.RelatedBead = "gastown/polecats/opal", "gt-opal"
+	base.raised = []Escalation{answeredEscalation("hq-7", 6*time.Minute), opal}
+	base.polecats = []string{"ruby"}
+	failure := errors.New("bd list escalations: connection refused")
+	base.raisedErr = failure
+	wrap := &escalationReadFake{fakeEnv: base}
+	s := scanner(base, nil)
+	s.env = wrap
+
+	r := s.Tick("gastown")
+	if f := seatFinding(t, r, "ruby"); f.Outcome != OutcomeUnknown {
+		t.Fatalf("first tick outcome = %q, want %q while the list is unreadable", f.Outcome, OutcomeUnknown)
+	}
+	base.raisedErr = nil
+	r = s.Tick("gastown")
+	if got := strings.Join(base.restarts, ","); got != "ruby" {
+		t.Fatalf("restarts after the second tick = %q, want ruby on the list read then; report %v", got, r.Lines())
+	}
+	base.raisedErr = failure
+	r = s.TickSeat("gastown", "opal")
+	if f := seatFinding(t, r, "opal"); f.Outcome != OutcomeUnknown || !strings.Contains(f.Detail, "escalations unreadable") {
+		t.Fatalf("TickSeat outcome %q detail %q, want unknown escalations unreadable", f.Outcome, f.Detail)
+	}
+	if got := strings.Join(wrap.reads, ","); got != "gastown,gastown,gastown" {
+		t.Fatalf("PolecatEscalations rigs = %q, want one read per pass", got)
+	}
+}

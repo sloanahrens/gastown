@@ -984,6 +984,10 @@ func (r Report) Lines() []string {
 
 // Tick scans one rig once.
 func (s *Scanner) Tick(rig string) Report {
+	// The escalation read is shared by the seats of one pass, not held across
+	// passes: a read that failed would otherwise be answered from the cache
+	// forever, and the next tick would never ask again (gt-4sm0bu).
+	s.escalations = escalationsRead{}
 	r := Report{Rig: rig}
 	polecats, err := s.env.Polecats(rig)
 	if err != nil {
@@ -1039,6 +1043,9 @@ func (s *Scanner) Tick(rig string) Report {
 // so a caller that names one seat gets that seat's answer and nothing about the
 // rest of the rig.
 func (s *Scanner) TickSeat(rig, name string) Report {
+	// The escalation read belongs to this pass alone, as in Tick: a failed
+	// read is asked again by the next pass (gt-4sm0bu).
+	s.escalations = escalationsRead{}
 	r := Report{Rig: rig, Checked: 1}
 	if f, ok := s.seat(rig, name); ok {
 		r.Findings = append(r.Findings, f)
