@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/metrics"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
@@ -27,6 +28,12 @@ type metricsHourOptions struct {
 	// no file.
 	CensusPath string
 }
+
+// writeCensus writes the run's bd census rows to path, the per-run file the
+// daemon folds into its census line. It is a variable so a test sees the rows
+// the command hands over without a file; production is beads.WriteCensusSink
+// (gt-unau01).
+var writeCensus = beads.WriteCensusSink
 
 // newMetricsRunCmd builds `gt metrics run` over the town lookup and the hour it
 // starts. A test supplies both, so it reads the options the flags become and runs
@@ -57,7 +64,16 @@ This is the one entry point the daemon's town-metrics plugin calls.`,
 			if err != nil {
 				return err
 			}
-			return runHour(cmd.Context(), cmd.OutOrStdout(), town, metricsHourOptions{CensusPath: censusPath})
+			if err := runHour(cmd.Context(), cmd.OutOrStdout(), town, metricsHourOptions{CensusPath: censusPath}); err != nil {
+				return err
+			}
+			// A run without the flag writes nothing (gt-zqtpir): the live
+			// daemon calls the command that way until its wrapper passes a
+			// path, and beads.WriteCensusSink fails on an empty path.
+			if censusPath == "" {
+				return nil
+			}
+			return writeCensus(censusPath, beads.CensusSnapshotAndReset())
 		},
 	}
 	cmd.Flags().StringVar(&censusPath, "census-path", "", "Path for the run's bd census rows")
