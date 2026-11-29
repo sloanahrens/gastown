@@ -579,9 +579,14 @@ func normalizeConfiguredDoltEnvFor(base []string, townRoot string, inContainer b
 
 // DoltEndpointEnvKeys are the environment variables gt exports to name the
 // Dolt endpoint for the bd it starts. gt itself never reads them. A startup
-// boundary unsets all of them before exporting ConfiguredDoltEnv.
-// GT_DOLT_HOST and GT_DOLT_PORT are not exported: nothing reads them
-// (gt-y3pgh.9).
+// boundary unsets every listed key before exporting ConfiguredDoltEnv, which
+// fills each from the town's endpoint, so the list names endpoint variables
+// only: BD_GATEWAY_URL and BD_GATEWAY_TOKEN_FILE are deliberately absent,
+// because listed they would be unset and then re-exported as the endpoint's
+// port, or dropped when the town has no endpoint. The gateway variables reach
+// the child through the inherited environment, which gt-wrap reads in forwarder
+// mode (gt-lvkfjf). GT_DOLT_HOST and GT_DOLT_PORT are not exported: nothing
+// reads them (gt-y3pgh.9).
 var DoltEndpointEnvKeys = []string{"BEADS_DOLT_SERVER_HOST", "BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"}
 
 // ConfiguredDoltEnv returns the Dolt endpoint variables a startup boundary
