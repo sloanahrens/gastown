@@ -875,6 +875,12 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	if spec.Rig == "" || spec.Polecat == "" || spec.Branch == "" || spec.RepoURL == "" {
 		return nil, fmt.Errorf("sandbox %s: spec needs rig, polecat, branch and repo URL", spec.Session)
 	}
+	// A detached worktree's branch reads as HEAD, and a push of HEAD in the
+	// rig's bare repo pushes that repo's own HEAD, the default branch
+	// (gt-i6watn). Refused here, before anything is pushed or created.
+	if spec.Branch == "HEAD" {
+		return nil, fmt.Errorf("sandbox %s: branch is HEAD: the seat's worktree is on no branch, so there is nothing to push", spec.Session)
+	}
 	// The record's workspace id, resolved before anything is pushed or
 	// created: a workspace map this town cannot read leaves nothing behind
 	// (plan row M5).
