@@ -18,9 +18,7 @@ Write the page as HTML to daily.html, build the sidecar with jq, and pipe both t
   jq -n --arg bird "<NAME>" --arg written_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg title "<the report's headline>" --arg summary "<the report in three sentences>" \
     '{bird:$bird,written_at:$written_at,title:$title,summary:$summary,needs_operator:false,decisions:0}' > sidecar.json
   jq -n --rawfile page daily.html --slurpfile sidecar sidecar.json \
-    '{bird:"<NAME>",page:$page,sidecar:$sidecar[0]}' | kubectl --context colima-gt-control -n gt exec -i "$(kubectl --context colima-gt-control -n gt get pods -l app.kubernetes.io/name=daemon --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')" -c daemon -- gt report publish --bird <NAME>
-
-Run the publish command in the daemon pod, not with the Mac's gt: the Mac's gt writes under the Mac's .runtime, and the daemon and the dashboard read reports from the pod's .runtime, so a report the Mac's gt publishes never reaches them. The -i sends the document to the pod's stdin; without it the pod receives an empty document and writes nothing. Once the gt-yjzepk wrapper is installed on the Mac, return to plain gt report publish --bird <NAME> in the pipeline above, and drop the kubectl part.
+    '{bird:"<NAME>",page:$page,sidecar:$sidecar[0]}' | gt report publish --bird <NAME>
 
 The publisher writes <RUNTIME_DIR>/reports/<NAME>/daily.html and daily.json, keeps the page it replaced as daily.prev.html, and prints the two paths and their sizes. It refuses a page over 1 MB, a sidecar over 16 KiB or one the reader would not accept, and names the field it refused: fix that field and pipe the document again.
 

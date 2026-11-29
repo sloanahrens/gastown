@@ -210,53 +210,30 @@ func TestReportHelpLeavesTheLayoutToReportdir(t *testing.T) {
 	}
 }
 
-// reportPodPublishStep is the publish step a Mac caller runs in the daemon
-// container. The daily request and the publish help both carry it, and this
-// test holds them to the same text.
-const reportPodPublishStep = `kubectl --context colima-gt-control -n gt exec -i "$(kubectl --context colima-gt-control -n gt get pods -l app.kubernetes.io/name=daemon --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')" -c daemon -- gt report publish --bird <NAME>`
-
-// TestReportPodPublishStepIsInTheRequestAndHelp asserts the pod-side publish
-// step is in the daily request a Mac bird follows and in the publish help, so a
-// Mac caller reads the same command in both.
-func TestReportPodPublishStepIsInTheRequestAndHelp(t *testing.T) {
+// TestReportPublishStepIsPlainGT asserts the daily request ends its publish
+// pipeline in the plain gt report publish command and the help points at the
+// request: the Mac wrapper forwards that command into the town, so neither text
+// carries the cluster context or an exec into the daemon pod any more.
+func TestReportPublishStepIsPlainGT(t *testing.T) {
 	t.Parallel()
 	docPath := filepath.Join("..", "..", "docs", "birds", "daily-request.md")
 	doc, err := os.ReadFile(docPath)
 	if err != nil {
 		t.Fatalf("reading %s: %v", docPath, err)
 	}
-	if !strings.Contains(string(doc), reportPodPublishStep) {
-		t.Errorf("%s does not carry the pod publish step with exec -i and --bird", docPath)
+	const pipelineEnd = `'{bird:"<NAME>",page:$page,sidecar:$sidecar[0]}' | gt report publish --bird <NAME>`
+	if !strings.Contains(string(doc), pipelineEnd) {
+		t.Errorf("%s does not end the publish pipeline in the plain gt report publish command", docPath)
 	}
-	if !strings.Contains(reportPublishCmd.Long, reportPodPublishStep) {
-		t.Errorf("gt report publish help does not name the pod publish step:\n%s", reportPublishCmd.Long)
+	if !strings.Contains(reportPublishCmd.Long, "docs/birds/daily-request.md") {
+		t.Errorf("gt report publish help does not name docs/birds/daily-request.md:\n%s", reportPublishCmd.Long)
 	}
-}
-
-// TestReportPublishHelpPointsAtTheRequest asserts the help that copies the pod
-// publish step also points at the request it comes from, so a reader of the
-// help can find the reasoning and the return-to-plain-gt rule there.
-func TestReportPublishHelpPointsAtTheRequest(t *testing.T) {
-	t.Parallel()
-	const pointer = "The request in docs/birds/daily-request.md gives the same step"
-	if !strings.Contains(reportPublishCmd.Long, pointer) {
-		t.Errorf("gt report publish help does not point at docs/birds/daily-request.md:\n%s", reportPublishCmd.Long)
-	}
-}
-
-// TestDailyRequestSaysWhyThePodAndWhenItReturns asserts the daily request names
-// the wrapper bead that ends the pod step, so a Mac bird knows when to publish
-// with plain gt again.
-func TestDailyRequestSaysWhyThePodAndWhenItReturns(t *testing.T) {
-	t.Parallel()
-	docPath := filepath.Join("..", "..", "docs", "birds", "daily-request.md")
-	doc, err := os.ReadFile(docPath)
-	if err != nil {
-		t.Fatalf("reading %s: %v", docPath, err)
-	}
-	for _, want := range []string{"the Mac's gt", "gt-yjzepk", "return to plain gt report publish"} {
-		if !strings.Contains(string(doc), want) {
-			t.Errorf("%s does not contain %q, which says why the pod is used and when the step returns to plain gt", docPath, want)
+	for _, gone := range []string{"colima-gt-control", "exec -i"} {
+		if strings.Contains(string(doc), gone) {
+			t.Errorf("%s still carries %q, the pod step the wrapper replaced", docPath, gone)
+		}
+		if strings.Contains(reportPublishCmd.Long, gone) {
+			t.Errorf("gt report publish help still carries %q, the pod step the wrapper replaced:\n%s", gone, reportPublishCmd.Long)
 		}
 	}
 }
