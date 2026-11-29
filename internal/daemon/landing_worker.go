@@ -2164,9 +2164,20 @@ func (r gitRemote) ListRemoteRefs(prefix string) ([]landworker.RemoteRef, error)
 
 // BranchLandedOn is the leftover sweep's merge test: it brings the branch
 // and the target into the rig repository, then asks whether the branch's own
-// commit is on the target by reachability or by patch-id.
+// commit is on the target by reachability or by patch-id. A commit the
+// repository already holds needs no branch fetch, so a sweep of hundreds of
+// branches fetches only the ones it lacks (gt-k3s82p).
 func (r gitRemote) BranchLandedOn(target, branch, commit string) (bool, error) {
-	for _, b := range []string{branch, target} {
+	// A failing read is an error before anything is fetched, never "lacks it".
+	exists, err := r.g.RefExists(commit + "^{commit}")
+	if err != nil {
+		return false, err
+	}
+	branches := []string{target}
+	if !exists {
+		branches = []string{branch, target}
+	}
+	for _, b := range branches {
 		refspec := fmt.Sprintf("+refs/heads/%s:refs/remotes/%s/%s", b, r.remote, b)
 		if err := r.underLock(func() error {
 			return r.g.FetchRefspecWithTimeout(r.remote, refspec, landingRemoteFetchTimeout)
@@ -2174,12 +2185,13 @@ func (r gitRemote) BranchLandedOn(target, branch, commit string) (bool, error) {
 			return false, fmt.Errorf("fetching %s: %w", b, err)
 		}
 	}
-	// A commit the repository still lacks after the fetch was never pushed
-	// under this name, or the branch moved since it was listed: not proven
-	// landed, and not an error either, as Contains reads it.
-	exists, err := r.g.RefExists(commit + "^{commit}")
-	if err != nil || !exists {
-		return false, err
+	if !exists {
+		// A commit the repository still lacks after the fetches was never
+		// pushed under this name, or the branch moved since it was listed:
+		// not proven landed, and not an error either, as Contains reads it.
+		if exists, err = r.g.RefExists(commit + "^{commit}"); err != nil || !exists {
+			return false, err
+		}
 	}
 	return r.g.CommitLandedOnTarget(r.remote, target, commit), nil
 }

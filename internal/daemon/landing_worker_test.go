@@ -1046,6 +1046,97 @@ func TestGitRemoteBranchLandedOn(t *testing.T) {
 	}
 }
 
+const sweepBranch = "polecat/opal/gt-abc+x1"
+const sweepTargetFetch = "+refs/heads/main:refs/remotes/origin/main"
+const sweepBranchFetch = "+refs/heads/" + sweepBranch + ":refs/remotes/origin/" + sweepBranch
+
+var errSweepExistenceRead = errors.New("rev-parse --verify failed")
+
+// sweepRemote is BranchLandedOn's git surface: the refs the repository holds,
+// what it fetched, and one existence read it fails.
+type sweepRemote struct {
+	landingRemoteGit
+	held       map[string]bool
+	fetches    []string
+	lockHeld   bool
+	unheld     bool
+	failOnRead int // the 1-based existence read that fails, 0 for none
+	reads      int
+}
+
+func (p *sweepRemote) FetchRefspecWithTimeout(_, refspec string, _ time.Duration) error {
+	p.fetches = append(p.fetches, refspec)
+	p.unheld = p.unheld || !p.lockHeld
+	return nil
+}
+
+func (p *sweepRemote) RefExists(ref string) (bool, error) {
+	if p.reads++; p.failOnRead != 0 && p.reads == p.failOnRead {
+		return false, errSweepExistenceRead
+	}
+	return p.held[ref], nil
+}
+
+func (p *sweepRemote) CommitLandedOnTarget(string, string, string) bool { return true }
+
+// BranchLandedOn fetches only the target for a commit the rig repository
+// holds, and the branch before it for one it lacks, each under the git lock.
+func TestGitRemoteBranchLandedOnFetchesOnlyAMissingBranch(t *testing.T) {
+	t.Parallel()
+	seed, tip := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	for _, tt := range []struct {
+		name, commit string
+		held         map[string]bool
+		want         []string
+	}{
+		{"held commit", seed, map[string]bool{seed + "^{commit}": true}, []string{sweepTargetFetch}},
+		{"missing commit", tip, nil, []string{sweepBranchFetch, sweepTargetFetch}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			probe := &sweepRemote{held: tt.held}
+			r := gitRemote{g: probe, remote: "origin", lock: func(fn func() error) error {
+				probe.lockHeld = true
+				defer func() { probe.lockHeld = false }()
+				return fn()
+			}}
+			if _, err := r.BranchLandedOn("main", sweepBranch, tt.commit); err != nil {
+				t.Fatalf("BranchLandedOn = %v", err)
+			}
+			if !slices.Equal(probe.fetches, tt.want) || probe.unheld {
+				t.Errorf("fetches = %v (unheld %v), want %v with the git lock held", probe.fetches, probe.unheld, tt.want)
+			}
+		})
+	}
+}
+
+// BranchLandedOn returns a failing existence read as an error and fetches
+// nothing before the first one; a commit the fetches still do not bring is not
+// landed, and no error (gt-k3s82p).
+func TestGitRemoteBranchLandedOnMissingCommit(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		failRead int
+		wantErr  bool
+		want     []string
+	}{
+		{"first read fails", 1, true, nil},
+		{"read after the fetches fails", 2, true, []string{sweepBranchFetch, sweepTargetFetch}},
+		{"absent after the fetches", 0, false, []string{sweepBranchFetch, sweepTargetFetch}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			probe := &sweepRemote{failOnRead: tt.failRead}
+			on, err := gitRemote{g: probe, remote: "origin"}.BranchLandedOn("main", sweepBranch, strings.Repeat("e", 40))
+			if errors.Is(err, errSweepExistenceRead) != tt.wantErr || (!tt.wantErr && (err != nil || on)) {
+				t.Fatalf("BranchLandedOn = %v, %v; want the existence read's error %v", on, err, tt.wantErr)
+			}
+			if !slices.Equal(probe.fetches, tt.want) {
+				t.Errorf("fetches = %v, want %v", probe.fetches, tt.want)
+			}
+		})
+	}
+}
+
 // gitRemote reaps a landed branch from the rig repository itself, and refuses
 // the three it must: a branch that is not at the commit the reap proved, and
 // the branches a worktree — or the repository's own HEAD — has checked out
