@@ -330,8 +330,9 @@ func TestRenderDeploymentRecreates(t *testing.T) {
 }
 
 // TestRenderDeploymentTerminationGrace drives the grace period the kubelet gives
-// the pod before it sends SIGKILL. It reads the rendered object and the golden,
-// not a struct field, so a builder that drops the setting fails here.
+// the pod before it sends SIGKILL. Each row reads one object, the rendered
+// Deployment or the golden, not a struct field, so a builder that drops the
+// setting, or a golden that loses it, fails here.
 func TestRenderDeploymentTerminationGrace(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, goldenValues())
@@ -343,9 +344,6 @@ func TestRenderDeploymentTerminationGrace(t *testing.T) {
 	if err := yaml.Unmarshal(buf.Bytes(), &rendered); err != nil {
 		t.Fatalf("decoding the rendered Deployment: %v", err)
 	}
-	if got := renderedPodSpec(t, rendered)["terminationGracePeriodSeconds"]; got != 660 {
-		t.Errorf("rendered terminationGracePeriodSeconds = %v (%T), want 660", got, got)
-	}
 
 	path := filepath.Join("testdata", "deployment.yaml")
 	raw, err := os.ReadFile(path)
@@ -356,9 +354,29 @@ func TestRenderDeploymentTerminationGrace(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &golden); err != nil {
 		t.Fatalf("decoding %s: %v", path, err)
 	}
-	if got := renderedPodSpec(t, golden)["terminationGracePeriodSeconds"]; got != 660 {
-		t.Errorf("%s sets terminationGracePeriodSeconds = %v (%T), want 660", path, got, got)
+
+	tests := []struct {
+		name string
+		doc  map[string]any
+	}{
+		{name: "rendered Deployment", doc: rendered},
+		{name: "golden", doc: golden},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := renderedPodSpec(t, tc.doc)["terminationGracePeriodSeconds"]; got != 660 {
+				t.Errorf("%s terminationGracePeriodSeconds = %v (%T), want 660", tc.name, got, got)
+			}
+		})
+	}
+}
+
+// shutdownBeforeGrace reports whether the runner's shutdown wait ends strictly
+// before the kubelet's grace period does. An equal pair is refused: the SIGKILL
+// would land as the wait ends, so the runner would not exit on its own.
+func shutdownBeforeGrace(shutdown, grace time.Duration) bool {
+	return shutdown < grace
 }
 
 // TestRenderConfigShutdownTimeout drives the runner's shutdown wait and the job
@@ -379,9 +397,23 @@ func TestRenderConfigShutdownTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ShutdownTimeout %q does not parse: %v", ShutdownTimeout, err)
 	}
-	grace := time.Duration(TerminationGrace) * time.Second
-	if shutdown >= grace {
-		t.Errorf("ShutdownTimeout %s is not shorter than TerminationGrace %s: the kubelet would SIGKILL before the runner's wait ends", shutdown, grace)
+	tests := []struct {
+		name     string
+		shutdown time.Duration
+		grace    time.Duration
+		want     bool
+	}{
+		{name: "shipped constants: the wait ends before the grace", shutdown: shutdown, grace: time.Duration(TerminationGrace) * time.Second, want: true},
+		{name: "an equal pair is refused", shutdown: 10 * time.Minute, grace: 10 * time.Minute, want: false},
+		{name: "a longer wait is refused", shutdown: 11 * time.Minute, grace: 10 * time.Minute, want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := shutdownBeforeGrace(tc.shutdown, tc.grace); got != tc.want {
+				t.Errorf("shutdownBeforeGrace(%s, %s) = %t, want %t", tc.shutdown, tc.grace, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1268,9 +1300,9 @@ func TestBuildRefusesInvalidValues(t *testing.T) {
 	}
 }
 
-// TestDindCPUShare drives the engine's CPU share: the default is the 8 cores the
-// live gate runner runs with, and a Values override still reaches both the
-// requests and the limits.
+// TestDindCPUShare drives the engine's CPU share: the default matches the
+// rendered gate runner engine share, and a Values override still reaches both
+// the requests and the limits.
 func TestDindCPUShare(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
