@@ -1,11 +1,60 @@
 package daemon
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/dashboard"
 )
+
+// TestOverrunStatePath pins the state-file bead-id rule: overrunStatePath
+// refuses the ids dashboard.ValidStateBeadID refuses, with the error text it
+// returns today, and builds <town>/.runtime/overrun-guard/<bead>.json for the
+// rest.
+func TestOverrunStatePath(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+
+	tests := []struct {
+		name    string
+		bead    string
+		wantErr bool
+	}{
+		{"plain id", "gt-abc12", false},
+		{"empty id", "", true},
+		{"slash", "a/b", true},
+		{"trailing slash", "a/", true},
+		{"absolute path", "/abs/gt-1", true},
+		{"backslash", `a\b`, true},
+		{"parent", "../escape", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path, err := overrunStatePath(town, tt.bead)
+			// The rule is the dashboard's, not a copy: the exported predicate
+			// must agree with the path builder on every row.
+			if valid := dashboard.ValidStateBeadID(tt.bead); valid == tt.wantErr {
+				t.Fatalf("ValidStateBeadID(%q) = %v, but the row wants an error = %v", tt.bead, valid, tt.wantErr)
+			}
+			if tt.wantErr {
+				want := fmt.Sprintf("overrun guard: invalid bead id %q", tt.bead)
+				if err == nil || err.Error() != want {
+					t.Fatalf("overrunStatePath(%q) = %q, %v; want error %q", tt.bead, path, err, want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("overrunStatePath(%q): %v", tt.bead, err)
+			}
+			if want := filepath.Join(town, ".runtime", "overrun-guard", tt.bead+".json"); path != want {
+				t.Errorf("overrunStatePath(%q) = %q, want %q", tt.bead, path, want)
+			}
+		})
+	}
+}
 
 func TestDecideOverrun(t *testing.T) {
 	t.Parallel()
