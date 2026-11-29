@@ -25,7 +25,9 @@ func cacheTrimRemovalStats(log string) (map[string]int64, error) {
 // cacheTrimHelperStats returns the fields of log's one line whose first word is
 // kind under their ledger keys. It refuses, with a nil map, any other count of
 // such lines, a cut final line, and a field missing, repeated, unknown or not a
-// non-negative int64 in decimal digits; the error quotes 80 runes at most.
+// non-negative int64 in decimal digits. The error quotes the matched line's
+// first 80 runes and nothing else from the log: a reason names only a field
+// from the parser's own table, never a raw field or value.
 func cacheTrimHelperStats(log, kind string, fields []cacheTrimStatsField) (map[string]int64, error) {
 	lines := strings.Split(log, "\n")
 	var found []string
@@ -49,14 +51,14 @@ func cacheTrimHelperStats(log, kind string, fields []cacheTrimStatsField) (map[s
 		name, value, ok := strings.Cut(raw, "=")
 		f, known := byName[name]
 		if !ok || !known {
-			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("has the unknown or malformed field %q", raw))
+			return nil, cacheTrimStatsRefuse(kind, found[0], "has an unknown or malformed field")
 		}
 		if _, dup := got[f.ledger]; dup {
-			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("repeats the field %q", name))
+			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("repeats the field %q", f.line))
 		}
 		n, err := strconv.ParseInt(value, 10, 64)
 		if !allDigits(value) || err != nil {
-			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("has field %q that is not a non-negative int64: %q", name, value))
+			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("has field %q that is not a non-negative int64", f.line))
 		}
 		got[f.ledger] = n
 	}
