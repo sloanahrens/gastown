@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,18 +80,22 @@ func TestDataUnitDoctorPsRunsTheComposeUnit(t *testing.T) {
 	}
 }
 
-// TestDataUnitDoctorPsRefusesWithoutBdKey: a unit whose values file names no bd
-// image is refused before docker runs, as gt dolt start refuses it.
-func TestDataUnitDoctorPsRefusesWithoutBdKey(t *testing.T) {
+// TestDataUnitDoctorPsReadsWithoutBdKey: a values file with no bd key is read
+// through docker, not refused, since the unit starts only Dolt. A values file
+// that cannot be read is still refused before docker runs.
+func TestDataUnitDoctorPsReadsWithoutBdKey(t *testing.T) {
 	t.Parallel()
 	townRoot := composeTown(t, "")
 	var calls []composeCall
-	_, err := doltComposePsFor(fakeComposeDeps(townRoot, &calls, nil, nil))(townRoot)
-	if err == nil || !strings.Contains(err.Error(), "no bd key") {
-		t.Fatalf("status reader = %v, want the no-bd-key refusal", err)
+	if _, err := doltComposePsFor(fakeComposeDeps(townRoot, &calls, nil, nil))(townRoot); err != nil || len(calls) != 1 {
+		t.Fatalf("no bd key: err = %v, docker calls = %d; want the unit read once", err, len(calls))
 	}
-	if len(calls) != 0 {
-		t.Errorf("docker calls = %d, want 0 when the unit is refused", len(calls))
+	if err := os.Remove(filepath.Join(townRoot, "gastown", "deploy", "values", "images.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	calls = nil
+	if _, err := doltComposePsFor(fakeComposeDeps(townRoot, &calls, nil, nil))(townRoot); err == nil || !strings.Contains(err.Error(), "images.yaml") || len(calls) != 0 {
+		t.Fatalf("no values file: err = %v, docker calls = %d; want a refusal naming it and no call", err, len(calls))
 	}
 }
 
