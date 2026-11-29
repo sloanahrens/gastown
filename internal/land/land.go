@@ -2168,9 +2168,15 @@ const reviewErrorReasonMax = 200
 // bound keeps both ends, because an om error opens with the command that failed
 // and closes with the backend's own stderr while the middle is boilerplate: the
 // head-only cut this replaced kept a config warning and dropped the cause
-// (gt-hhid7).
+// (gt-hhid7). An execution error ends with the raw reply it saved, which rides
+// its own bead comment, so that reply is taken out first: kept as the tail it
+// would crowd out the stderr line that is the cause (gt-6h06uh).
 func reviewErrorReason(err error) string {
-	return elideMiddle(NoteField(err.Error()), reviewErrorReasonMax)
+	text := err.Error()
+	if reply := OMRawReply(err); reply != "" {
+		text = strings.TrimSuffix(text, reply)
+	}
+	return elideMiddle(NoteField(text), reviewErrorReasonMax)
 }
 
 // elideMiddle shortens s to at most max runes by dropping from the middle,
