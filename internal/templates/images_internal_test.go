@@ -1,40 +1,36 @@
 package templates
 
-import (
-	"regexp"
-	"strings"
-	"testing"
-)
+import "testing"
 
-var dockerImageDigestRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
-// TestImagePinDurabilityDindImagesShareTheDigest is a table over the two
-// references built from dockerImageDigest: each ends in the digest that one
-// constant names, and both name the same engine, so moving the pin is one edit.
+// TestImagePinDurabilityDindImagesArePinned is a table over the two engine
+// references: each equals the full reference its own repository and digest
+// name. The sweep sidecar's reference is the town's mirror (gt-mkz6uw), while
+// the daemon's engine keeps the upstream one until gt-1mhhh8 moves it too.
 //
-// Mutation: give either reference a digest of its own, or move one and not the
-// other, and a row goes red.
-func TestImagePinDurabilityDindImagesShareTheDigest(t *testing.T) {
+// Mutation: point either reference at another repository or digest, and its
+// row goes red.
+func TestImagePinDurabilityDindImagesArePinned(t *testing.T) {
 	t.Parallel()
-
-	if !dockerImageDigestRE.MatchString(dockerImageDigest) {
-		t.Errorf("dockerImageDigest = %q, want sha256: and 64 lower-case hex digits", dockerImageDigest)
-	}
 
 	tests := []struct {
 		name string
 		ref  string
+		want string
 	}{
-		{"DindImage", DindImage},
-		{"SweepDindImage", SweepDindImage},
+		{
+			name: "DindImage",
+			ref:  DindImage,
+			want: "data.forgejo.org/oci/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c",
+		},
+		{
+			name: "SweepDindImage",
+			ref:  SweepDindImage,
+			want: "forgejo:3000/bot-registry/docker-mirror@sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc",
+		},
 	}
 	for _, tt := range tests {
-		if !strings.HasSuffix(tt.ref, "@"+dockerImageDigest) {
-			t.Errorf("%s = %q, want it to end in the digest dockerImageDigest names, %q", tt.name, tt.ref, dockerImageDigest)
+		if tt.ref != tt.want {
+			t.Errorf("%s = %q, want the pinned reference %q", tt.name, tt.ref, tt.want)
 		}
-	}
-
-	if DindImage != SweepDindImage {
-		t.Errorf("DindImage = %q and SweepDindImage = %q name different engines; want both built from dockerImageDigest", DindImage, SweepDindImage)
 	}
 }

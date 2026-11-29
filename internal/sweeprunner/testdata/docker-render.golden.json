@@ -35,7 +35,7 @@
       "gt-sweep-dind-seed:/seed:ro",
       "--volume",
       "gt-sweep-dind-data-gastown-4f2a9c1e-mvv8asko:/var/lib/docker",
-      "data.forgejo.org/oci/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c",
+      "forgejo:3000/bot-registry/docker-mirror@sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc",
       "-c",
       "[ -n \"$(ls -A /seed)\" ] || { echo \"the seed volume gt-sweep-dind-seed is empty: run sweep-seed\" \u003e\u00262; exit 1; }; cp -a /seed/. /var/lib/docker/"
     ]
@@ -56,7 +56,7 @@
       "DOCKER_TLS_CERTDIR=",
       "--volume",
       "gt-sweep-dind-data-gastown-4f2a9c1e-mvv8asko:/var/lib/docker",
-      "data.forgejo.org/oci/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c",
+      "forgejo:3000/bot-registry/docker-mirror@sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc",
       "dockerd",
       "--host=tcp://127.0.0.1:2375",
       "--tls=false"
