@@ -8,18 +8,41 @@ Numbers that change (how many agents may run at once, which versions are install
 
 ## Contents
 
-1. [The idea in one page](#the-idea-in-one-page)
-2. [The machines](#the-machines)
-3. [The control plane](#the-control-plane)
-4. [The data plane](#the-data-plane)
-5. [The agents](#the-agents)
-6. [Rigs and repositories](#rigs-and-repositories)
-7. [The life of a piece of work](#the-life-of-a-piece-of-work)
-8. [Attention: how the town asks for a human](#attention-how-the-town-asks-for-a-human)
-9. [The security model](#the-security-model)
-10. [Future work](#future-work)
-11. [Reading the live town](#reading-the-live-town)
-12. [Terms](#terms)
+1. [The town in ten lines](#the-town-in-ten-lines)
+2. [The idea in one page](#the-idea-in-one-page)
+3. [The machines](#the-machines)
+4. [The control plane](#the-control-plane)
+5. [The data plane](#the-data-plane)
+6. [The agents](#the-agents)
+7. [Rigs and repositories](#rigs-and-repositories)
+8. [The life of a piece of work](#the-life-of-a-piece-of-work)
+9. [Attention: how the town asks for a human](#attention-how-the-town-asks-for-a-human)
+10. [The security model](#the-security-model)
+11. [Future work](#future-work)
+12. [Reading the live town](#reading-the-live-town)
+13. [Terms](#terms)
+
+## The town in ten lines
+
+1. A piece of work is a bead, a record in Dolt that agents read and write with `bd`.
+2. The spec dispatcher slings a shaped bead to a polecat in a sandbox.
+3. `gt done` marks the polecat's branch ready to land, and it never pushes `main`.
+4. The landing worker builds `land/<bead>`, a merge candidate of `main`.
+5. `main` accepts the candidate only when two statuses are green on it: `ci / gate (push)`, from `make gate` run by CI, and `om / review`, from om.
+6. The merge is pinned to the candidate commit, and the rig's post-land check then runs on `main`.
+7. When `daemon.patrols.tier_sweep.enabled` is set, the tier sweep runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit, it publishes that commit as `green/<sha12>`.
+8. The `images` workflow builds the daemon, polecat and bd gateway images for that commit, a roll Job installs them, and GitHub receives the green commit by fast-forward.
+9. The Mac holds no town. Its `gt`, `bd`, `om` and `hm` run in the daemon pod through `gt-wrap`, except the calls its config runs natively on the Mac.
+10. What a machine cannot decide goes to the attention queue, where a person looks.
+
+### Where to read more
+
+- [Forgejo-primary landing](design/forgejo-primary-landing.md): the landing path on Forgejo, from the candidate branch to the merge.
+- [The daemon pod's container engine](design/pod-engine.md): every Docker call the daemon reaches, and the answer the pod gives to each.
+- [Escalation protocol](design/escalation.md): severities, `gt escalate`, and how an escalation becomes an attention item.
+- [Scheduler architecture](design/scheduler.md): config-driven, capacity-controlled polecat dispatch.
+- [Local round](design/local-round.md): historical; the operator retired it on 2026-11-14.
+- [Non-sandbox polecat inventory](design/non-sandbox-polecats.md): the code that can still run a polecat on the host, outside the sandboxes.
 
 ## The idea in one page
 
@@ -246,6 +269,8 @@ The *Forgejo runner* executes workflows. It runs beside a docker-in-docker conta
 
 The workflow files in Forgejo are protected: only a human account may change them (see [The security model](#the-security-model)). The reviewed text of the `images` workflow lives in `deploy/ci/` and a person copies it into place.
 
+The runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner and holds landings while it runs: it takes the landing hold, `landing.hold`, and releases it on every exit, so no landing pass starts during the roll. The daemon pod has no container engine, and [the pod engine design](design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
+
 ### Tier sweep Jobs
 
 `make gate` is the fast gate every landing runs: lint, the build, the unit tier, and the integration vet that type-checks the packages the integration tag adds files to. The integration tests themselves, the shell tests and the race detector are too slow or too heavy for it. The *tier sweep* runs them as Kubernetes Jobs in the `gt-sweeps` namespace, one cycle an hour by default. The setting `daemon.patrols.tier_sweep.interval` sets another interval; the code default is one hour (`internal/daemon/tier_sweep.go`). Each Job reports one summary line that the daemon parses. A package runs in a tier sweep when the change touched one of its trigger paths or when the daily run is due. When one sweep cycle covers every tier green, the daemon publishes that commit as a `green/<sha12>` branch, which starts the `images` workflow and enables promotion to GitHub.
@@ -280,6 +305,8 @@ flowchart LR
 - **The JSONL export.** On a timer the daemon can export beads as plain text into a git repository. It is a passive copy for recovery and inspection, not a sync channel.
 - **history-man's Postgres.** `hm` indexes beads, docs, review verdicts and commit messages into a Postgres with vector search, so an agent can ask "what did we decide about this" and get ranked sources.
 - **Forgejo's Postgres.** Holds Forgejo's own data: users, pull requests, Actions runs.
+
+The bd gateway runs `bd` calls for its callers over HTTP, so the daemon sends its calls there when `BD_GATEWAY_URL` is set. The gateway checks each call's token class and verb, and it writes each call to a call log. Its design, including the cutover from the Mac's container to the cluster Deployment, is in [the bd container design](design/bd-container.md).
 
 Git history itself lives in each rig's bare repository (`<rig>/.repo.git`) on the town-state claim, and on Forgejo.
 
@@ -430,9 +457,9 @@ sequenceDiagram
 
 **3. Work.** A polecat in a sandbox reads its task, edits files in its worktree, runs the gate commands the task names and writes tests. The task is the bead in `dolt` mode and `TASK.md` in `files` mode. It talks to the town only through git and its bead access ([Bead access](#bead-access)).
 
-**4. `gt done`.** The polecat rebases onto the current `main`, runs the gate locally, pushes its branch, and marks the bead ready to land. It does not merge. The polecat's part of the work is finished. The branch push is leased. When origin's tip is not an ancestor of the local head — an earlier dispatch pushed the branch and the seat then rebased or reworked it — `gt done` compares the two change-sets first. The same work rebased, a rework on top of origin's commits, and a rebase whose conflict resolution kept origin's own lines in the files `main` rewrote are pushed over the lease. Origin work absent locally is real divergence: `gt done` refuses, pushes nothing, and prints both tips (gt-bf5x, gt-d8rpw0). It also refuses, before pushing, a branch that adds an executable file (ELF, Mach-O or PE), naming each path, since a later commit that deletes the binary leaves it in the branch history and the branch must be rebuilt from the base with only the source changes (gt-a2g6rq).
+**4. `gt done`.** The polecat rebases onto the current `main`, runs the gate locally, pushes its branch, and marks the bead ready to land. It does not merge. The polecat's part of the work is finished. The branch push is leased. When origin's tip is not an ancestor of the local head — an earlier dispatch pushed the branch and the seat then rebased or reworked it — `gt done` compares the two change-sets first. The same work rebased, a rework on top of origin's commits, and a rebase whose conflict resolution kept origin's own lines in the files `main` rewrote are pushed over the lease. Origin work absent locally is real divergence: `gt done` refuses, pushes nothing, and prints both tips. It also refuses, before pushing, a branch that adds an executable file (ELF, Mach-O or PE), naming each path, since a later commit that deletes the binary leaves it in the branch history and the branch must be rebuilt from the base with only the source changes.
 
-**5. Landing.** The landing worker takes the first ready bead of its rig in queue order and builds a *merge candidate*: it merges the branch into a throwaway worktree of `main`. The queue puts a P0 first, then the earliest submission, then the lower priority number, then the bead id. The result is pushed as `land/<bead>`. This is what the gate runs on, so the gate sees exactly what would become `main`, not the polecat's pre-rebase view. The landing is a squash: one commit on `main` per bead. Before it lands a bead, it waits for that bead's own ahead review of the head it is about to land, and reuses that verdict instead of starting a second om run (gt-m9gfv9). Its range checks also refuse a branch that adds an executable file, so a built binary never reaches a review (gt-rbhdsc).
+**5. Landing.** The landing worker takes the first ready bead of its rig in queue order and builds a *merge candidate*: it merges the branch into a throwaway worktree of `main`. The queue puts a P0 first, then the earliest submission, then the lower priority number, then the bead id. The result is pushed as `land/<bead>`. This is what the gate runs on, so the gate sees exactly what would become `main`, not the polecat's pre-rebase view. The landing is a squash: one commit on `main` per bead. Before it lands a bead, it waits for that bead's own ahead review of the head it is about to land, and reuses that verdict instead of starting a second om run. Its range checks also refuse a branch that adds an executable file, so a built binary never reaches a review.
 
 **6. The gate.** The `ci` workflow runs on `land/**` on a clean runner and runs `make gate` (lint, then the fast tests and the integration vet). The gate's status is the required `ci / gate (push)`, one of the two statuses branch protection requires. The other is `om / review`. A red gate is a rejection. Nothing lands on a red candidate.
 
@@ -442,7 +469,7 @@ sequenceDiagram
 
 **9. Rejection.** The landing worker writes a rejection on the bead with the findings. The bead goes back for rework. A bead rejected twice raises a *rejected twice* item in the attention queue. The overseer decides what the seat does next. A landing refused `land.MaxReworkAttempts` times for one kind of reason is escalated instead of reworked again. The overseer takes the bead over. The minor findings of an approved landing become follow-up beads labeled `om-followup`, unless the skip policy drops them. The queue for a note the bead write could not take, the follow-up bundling and the skip policy are in [the rejection record](design/forgejo-primary-landing.md#a-rejection).
 
-**10. Post-land.** After the merge, the `post-land` workflow runs on `main` and posts a status. The landing worker reads it as the rig's verdict on its own `main`. A red verdict raises a *red main* item in the attention queue, and a red run whose sole landing since the last green commit can have moved what failed is reverted through the landing worker. That revert's commit and its push of `revert/<bead>-<sha>` run with every git hook off, a push's pre-push included, since the pod refuses the tracked pre-push's `bd` call and the hook can never pass there (`land.RevertGit`, gt-gd5egc). A landing whose bookkeeping is deferred stores its revert call to run at the next pass, on the worker's own goroutine (gt-dci9k8).
+**10. Post-land.** After the merge, the `post-land` workflow runs on `main` and posts a status. The landing worker reads it as the rig's verdict on its own `main`. A red verdict raises a *red main* item in the attention queue, and a red run whose sole landing since the last green commit can have moved what failed is reverted through the landing worker. That revert's commit and its push of `revert/<bead>-<sha>` run with every git hook off, a push's pre-push included, since the pod refuses the tracked pre-push's `bd` call and the hook can never pass there (`land.RevertGit`). A landing whose bookkeeping is deferred stores its revert call to run at the next pass, on the worker's own goroutine.
 
 **11. The tier sweep and the green ref.** The tier sweep runs the slow tiers one cycle an hour by default; `daemon.patrols.tier_sweep.interval` sets another interval. When one cycle shows every tier green for a commit, the daemon publishes `green/<sha12>` on Forgejo.
 
@@ -453,7 +480,7 @@ sequenceDiagram
 What the Job does not do is change a Deployment's spec: an environment variable, a probe, a mount or a resource. That path is the deployer's, and these are the commands on main that carry it:
 
 - **Drift.** `gt town cluster drift` renders the daemon's Deployment, and the dashboard's, trackerd's and the bd gateway's when the recorded flags name each, from the flags a live render recorded (`gt town cluster render --record-flags`) and the image values file, and the gate runner's Deployment and its ConfigMap from the checked-in control values. It compares the Services, the claims, the ServiceAccount and the tracker backup CronJob beside them, and the static control-cluster set — the admission policies and their bindings, the priority classes, the Roles and bindings, and the reviewed Secret among them — with the documents embedded from `deploy/k8s` at the commit the binary was built from. Each live object is read through kubectl, and every field the render names and the live object carries differently is printed. An image roll is not a difference: container images, the polecat-image and restartedAt annotations, and the fields the API server fills are skipped. The exit status is the answer: 0 for a cluster in step, 1 for a difference, 2 for an input it could not read, since an unread object is never one in step. Each difference prints one line with a JSON path and a fingerprint of each side, never a value, because a spec can hold a secret; a Secret is never read and prints one line saying it is not compared, since the cluster fills its data.
-- **The drift patrol.** Off until `daemon.patrols.cluster_drift.enabled` is set, the patrol runs that compare once per 15 minutes and retries nothing. An answer with a difference raises `cluster.drift`; a read that failed raises `cluster.drift_unreadable`, and a failed read keeps the last readable difference rather than clearing it; a clean answer raises neither and clears both. Inside the 3 minutes after the daemon starts it holds the previous heartbeat's items, so a roll raises nothing new. On main no code outside tests assigns the daemon's compare — `clusterDriftRun` in `internal/daemon/cluster_drift_patrol.go` answers that none is wired — so an enabled patrol raises only `cluster.drift_unreadable`, and wiring the compare is bead gt-v49mtr. Until it lands the collector raises no `cluster.drift`; a wired compare's answer is what the collector would turn into `cluster.drift`, naming the objects whose lines differ, or into `cluster.drift_unreadable` for a failed read.
+- **The drift patrol.** Off until `daemon.patrols.cluster_drift.enabled` is set, the patrol runs that compare once per 15 minutes and retries nothing. An answer with a difference raises `cluster.drift`; a read that failed raises `cluster.drift_unreadable`, and a failed read keeps the last readable difference rather than clearing it; a clean answer raises neither and clears both. Inside the 3 minutes after the daemon starts it holds the previous heartbeat's items, so a roll raises nothing new. On main no code outside tests assigns the daemon's compare — `clusterDriftRun` in `internal/daemon/cluster_drift_patrol.go` answers that none is wired — so an enabled patrol raises only `cluster.drift_unreadable`, and wiring the compare is open work listed under Future work. Until it lands the collector raises no `cluster.drift`; a wired compare's answer is what the collector would turn into `cluster.drift`, naming the objects whose lines differ, or into `cluster.drift_unreadable` for a failed read.
 - **Plan.** `gt town cluster plan` renders the desired set, the static set included, from the flags the last live render recorded into an empty `--out`, reads the cluster with get only, and sends each file as a server-side dry run; nothing is applied. It prints the short form of the plan's id and writes `plan.json` with the full id, each file's phase and SHA-256, the dry run's output, and the revision the cluster holds for each Deployment and StatefulSet. Phase P holds the static set except the Secret and the ServiceAccounts and every admission, RBAC, priority class and Namespace document the render writes itself, each compared with its live object the way a static object is, when a document other than the Secret or a ServiceAccount differs; phase W holds the workloads and the static ServiceAccounts in the render's namespace, which the apply certificate writes; a rendered Secret or Pod, and a static ServiceAccount outside the render's namespace, are left out of `plan.json`, the id, the phase counts and the dry runs, and printed as not planned and applied by hand; phase P takes `--policy-kubeconfig` and phase W `--apply-kubeconfig`, and a phase with files and no kubeconfig flag is refused. A plan whose only differences are image digests and the `gastown.dev/polecat-image` annotation is refused, naming the gt-update Job that owns an image roll.
 - **Apply.** `gt town cluster apply` checks that the approval record authorizes this plan id, for this cluster, inside its window, re-reads the Deployments, then applies phase P before phase W, the bd gateway ahead of the daemon, the dashboard and trackerd, and waits for each Deployment's rollout and Available condition before the next object. Phase W refuses, on every cluster, the admission policies and their bindings (validating and mutating), and the ClusterRoles and ClusterRoleBindings; it refuses a Role or RoleBinding on every cluster but gt-sbx. Which cluster applies is the plan record's, never a flag's, and an empty one is judged as the control cluster. Before the first apply it prints a `kubectl rollout undo` line for every Deployment it writes, with the revision `plan.json` records, and never runs one; a Deployment with no recorded revision refuses with nothing applied.
 - **The ledger.** Whatever the outcome, an apply appends one line to `apply-ledger.jsonl` beside the approval record: the time, the plan, the objects in apply order, and the result — `applied`, `refused` or `partial`. A ledger line that cannot be written fails the run rather than being dropped.
@@ -551,6 +578,7 @@ These are stated plans and open questions, not running systems.
 - **Retiring `<rig>/mayor/rig`.** Each rig used to keep a working clone under `mayor/rig` that held its beads directory, directives and plugin source. These are moving to the bare repository, `<rig>/.beads`, `<town>/directives` and a build checkout under `.runtime/`. Until the work is complete a rig may still hold the old directory.
 
 - **Rolling Deployment specs.** The update Job moves images but not Deployment specs. The plan is to record the render flags beside `images.yaml`, report drift against the live objects, and let the Job apply a render when only environment, image, annotation, resource and probe fields differ, raising an attention item for any other difference (beads `gt-uzllg0`, `gt-67hb1x`, `gt-py6f37` and `gt-k4ldi8`).
+- **The drift compare.** `clusterDriftRun` in `internal/daemon/cluster_drift_patrol.go` answers that no compare is wired on main, so the drift patrol cannot raise `cluster.drift` until one is. It is tracked as gt-v49mtr.
 - **Polecats with no bead access.** This is the planned end state of `files` mode: a sandbox seat holds no route to Dolt and runs no `bd` or `gt` call that reads or writes a bead. The task arrives as a file at spawn, and the result leaves as an outbox the host validates and applies. It is tracked from `gt-1m0kb`.
 
 Dolt, the Postgres databases and the retrieval models stay on the Mac by the operator's rule. That rule belongs to the local era. Open question, not a plan: when the town moves to the cloud, where Dolt, Postgres and the retrieval models live is undecided (`~/.claude` bead `claude-q3f.12`). The deploy values already separate a `cloud` environment from the local one (`deploy/k8s/values/cloud`), so the manifests name an environment in one place.
@@ -576,6 +604,8 @@ Facts that change are read, not written down.
 ## Terms
 
 - **Bead.** A tracked unit of work in the Dolt database, read and written with `bd`.
+- **bd gateway.** The service that runs `bd` calls for callers over HTTP, checking each call's token class and verb.
+- **gt-wrap.** The Mac's wrapper for `gt`, `bd`, `om` and `hm` (`cmd/gt-wrap`). It runs each call in the daemon pod with `kubectl exec`, except the calls its config runs natively.
 - **Shaped bead.** A bead with the sections that let an agent build it alone.
 - **Rig.** A project the town works on, with its own bare repository and beads database.
 - **Polecat.** An agent that builds one bead in a sandbox and ends with `gt done`.
@@ -584,9 +614,12 @@ Facts that change are read, not written down.
 - **Bird.** A long-lived named Claude session with a handoff bead.
 - **Landing.** The daemon's merge of finished work onto `main`.
 - **Merge candidate.** The merged tree pushed as `land/<bead>` for the gate to judge.
+- **Landing hold.** The `landing.hold` file at the town root. While it exists, no new landing pass starts, and the pass in flight finishes.
 - **Gate.** The fast test, integration-vet and lint run (`make gate`) that every candidate must pass.
 - **Tier sweep.** The run of the slow test tiers, one cycle an hour by default. `daemon.patrols.tier_sweep.interval` sets another interval.
 - **Green ref.** The `green/<sha12>` branch published when a whole sweep cycle is green.
 - **Promotion.** The fast-forward push of a green commit to GitHub.
+- **Deploy pair.** The daemon and polecat image digests built from one green commit, plus the bd gateway's digest when one was built. `deploy/values/images.yaml` records them.
+- **Roll.** The move of the cluster to a deploy pair. The `gt-update-<sha12>` Job moves the bd gateway, the daemon and the dashboard in that order. `gt town cluster roll` and `gt town runner roll` are the attended commands for the daemon namespace and the gate runner.
 - **Attention queue.** The derived list of conditions that need a human.
 - **Hold and ESTOP.** The files that stop dispatch. Owned by the overseer (hold) and the operator (ESTOP).
