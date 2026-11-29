@@ -1681,9 +1681,9 @@ func TestCacheTrimReadDueNotRecordedByOtherRuns(t *testing.T) {
 	}
 }
 
-// TestCacheTrimReadDueSurvivesAPassThatDoesNotRead pins that the read time is
-// cleared only by a pass that reads the Job: a pass that returns before the read
-// and a dry-run pass leave it as it was.
+// TestCacheTrimReadDueSurvivesAPassThatDoesNotRead pins that a pass which returns
+// before the read, and a dry-run pass, leave the read time as it was: only a
+// pass that reaches the pending Job spends it.
 func TestCacheTrimReadDueSurvivesAPassThatDoesNotRead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
