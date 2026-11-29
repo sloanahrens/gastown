@@ -1533,3 +1533,27 @@ func TestServeLogPerPodRefuses(t *testing.T) {
 		})
 	}
 }
+
+// TestServeLogPerPodRefusesThroughRunServe: a refused --log-per-pod reaches the
+// operator through runServe's body, as "bdgw serve: <error>" on stderr with the
+// exitFailed code. The config constructor gives the body an empty hostname,
+// which runServe's real constructor cannot. A body that swallowed serve's error
+// returns exitOK with empty stderr and fails both checks.
+func TestServeLogPerPodRefusesThroughRunServe(t *testing.T) {
+	t.Parallel()
+	newConfig := func() *serveConfig {
+		sc := logPerPodServeConfig(t)
+		sc.home = t.TempDir()
+		sc.hostname = func() (string, error) { return "", nil }
+		return sc
+	}
+	var stderr bytes.Buffer
+	if got := runServeWith([]string{"--log-per-pod"}, &stderr, newConfig); got != exitFailed {
+		t.Errorf("runServeWith = %d, want exitFailed (%d); stderr %q", got, exitFailed, stderr.String())
+	}
+	for _, want := range []string{"bdgw serve:", "--log-per-pod"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr lacks %q: %q", want, stderr.String())
+		}
+	}
+}
