@@ -1630,6 +1630,37 @@ func TestCallLogSentinelNamedKey(t *testing.T) {
 	}
 }
 
+// TestCallLogSentinelNamedActor: an actor the caller names "(none)" or "(other)"
+// counts under its own key, so the (none) bucket holds only the call that named
+// no actor and the (other) bucket holds no call at all (gt-2amphc).
+func TestCallLogSentinelNamedActor(t *testing.T) {
+	t.Parallel()
+	opts := testOptions(t)
+	if err := os.Chmod(opts.Dir, 0o700); err != nil {
+		t.Fatalf("chmod %s: %v", opts.Dir, err)
+	}
+	l, err := newCallLog(opts, func([]byte) error { return nil })
+	if err != nil {
+		t.Fatalf("newCallLog: %v", err)
+	}
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: "(none)", Argv: []string{"list"}})
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: "(other)", Argv: []string{"list"}})
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Argv: []string{"list"}})
+	if err := l.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	got := l.Stats().Actors
+	want := map[string]ActorStats{
+		noneActor:       {Reads: 1},
+		namedNoneActor:  {Reads: 1},
+		namedOtherActor: {Reads: 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Actors = %+v, want %+v (overflow bucket %s must be absent)", got, want, otherActor)
+	}
+}
+
 // TestCallLogRefusalCodes: each of the gateway's ten refusal codes is logged
 // and counted as written, and any other refusal value is logged as the fixed
 // placeholder (unknown), which Stats counts under its own key, not (other).

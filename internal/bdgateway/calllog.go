@@ -522,14 +522,19 @@ func sentinelNamedKey(actor string) (string, bool) {
 
 // countActor counts one call under its actor: a read or a write by write, and a
 // conflict too when conflict is set. An empty actor counts under noneActor, and
-// a named actor that would be the maxActorKeys+1st counts under otherActor. The
-// actor is the bounded value the line carries (boundText: control characters
-// stripped, cut to maxFieldBytes), so two longer names that share that prefix
-// share one counter (gt-s0u1v5). The caller holds l.mu.
+// a named actor that would be the maxActorKeys+1st counts under otherActor. An
+// actor named like a sentinel counts under its own key, which takes no slot of
+// the maxActorKeys cap (gt-2amphc). The actor is the bounded value the line
+// carries (boundText: control characters stripped, cut to maxFieldBytes), so
+// two longer names that share that prefix share one counter (gt-s0u1v5). The
+// caller holds l.mu.
 func (l *CallLog) countActor(actor string, write, conflict bool) {
 	key := actor
 	_, known := l.actors[key]
+	sentinelKey, sentinel := sentinelNamedKey(actor)
 	switch {
+	case sentinel:
+		key = sentinelKey
 	case key == "":
 		key = noneActor
 	case known:
