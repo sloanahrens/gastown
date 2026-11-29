@@ -397,6 +397,33 @@ func TestParseGateRunLogBoundsTheText(t *testing.T) {
 	}
 }
 
+// TestParseGateRunLogBoundsTheSlowTests: the parser keeps the first 200 slow tests in log order and
+// counts the rest in SlowTestsDropped, so a report of 5,000 slow tests costs a bounded row.
+func TestParseGateRunLogBoundsTheSlowTests(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString("2026-11-19T10:02:00Z tierwall: slow tests\n")
+	for i := 1; i <= 5000; i++ {
+		n := strconv.Itoa(i)
+		b.WriteString("2026-11-19T10:02:00Z tierwall:   example.test/p" + n + " Test" + n + " 1s\n")
+	}
+
+	got := ParseGateRunLog(b.String())
+	if len(got.SlowTests) != gateRunSlowTestsMax {
+		t.Fatalf("SlowTests = %d, want %d", len(got.SlowTests), gateRunSlowTestsMax)
+	}
+	if got.SlowTestsDropped != 4800 {
+		t.Errorf("SlowTestsDropped = %d, want 4800", got.SlowTestsDropped)
+	}
+	first, last := got.SlowTests[0], got.SlowTests[gateRunSlowTestsMax-1]
+	if first.Pkg != "example.test/p1" || first.Test != "Test1" {
+		t.Errorf("first slow test = %+v, want example.test/p1 Test1", first)
+	}
+	if last.Pkg != "example.test/p200" || last.Test != "Test200" {
+		t.Errorf("last kept slow test = %+v, want example.test/p200 Test200", last)
+	}
+}
+
 // TestParseGateRunLogChecks reads the branch checks' timings: "gate: check <name> <seconds>s"
 // adds one entry, a name is cut like the other copied text, the first line for a name wins, and
 // a malformed, overflowing or past-the-cap line adds nothing. A record with no checks omits the

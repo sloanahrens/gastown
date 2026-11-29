@@ -35,8 +35,7 @@ type GateRun struct {
 	Packages     []GateRunPackage `json:"packages"`
 	PackageCount int              `json:"package_count"`
 	SlowTests    []GateRunTest    `json:"slow_tests"`
-	// SlowTestsDropped is the count of slow tests a capped row left out of SlowTests. Nothing
-	// sets it yet: the cap in the parser is a later bead.
+	// SlowTestsDropped is the count of slow tests a capped row left out of SlowTests.
 	SlowTestsDropped    int    `json:"slow_tests_dropped"`
 	NumCPU              int    `json:"num_cpu"`
 	GOMAXPROCS          int    `json:"gomaxprocs"`
@@ -59,8 +58,8 @@ type GateRun struct {
 // the pole is read from the full list before the cut, and PackageCount says how many there were.
 const gateRunPackagesKept = 20
 
-// gateRunSlowTestsMax is how many slow tests a row keeps. A later bead applies it to SlowTests
-// and counts the rest in SlowTestsDropped; nothing reads it yet.
+// gateRunSlowTestsMax is how many slow tests a row keeps. The parser keeps the first in log
+// order and counts the rest in SlowTestsDropped.
 const gateRunSlowTestsMax = 200
 
 // gateRunChecksKept is how many branch checks a row stores: the names it saw first.
@@ -125,13 +124,14 @@ type gateSeriesLine struct {
 // ("Runner <id> ... received task <n> ...") to the first lint line, lint to the build line and
 // build to the unit tier line; the verdict line gives the unit wall and passed. The integration
 // vet's summary line gives its wall in seconds as VetS, and each "gate: check <name> <seconds>s"
-// line adds one branch check's seconds to Checks. The tierwall report gives the tier,
-// packages, slow tests, CPUs and pole; a "(cached)" ok line and a tierwall series line marked
-// cached each count one cached package. A missing marker, or a stage that does not run forward,
-// leaves its field zero, a tierwall line, a vet duration, a check line or a series line it
-// cannot read is skipped rather than read as a value, and a line without a leading RFC3339
-// timestamp is skipped. Each text field it copies is cut to gateRunTextMax bytes on a rune
-// boundary.
+// line adds one branch check's seconds to Checks. The tierwall report gives the tier, the
+// gateRunPackagesKept slowest packages with a count of the rest, the first gateRunSlowTestsMax
+// slow tests with a count of the rest, CPUs and pole; a "(cached)" ok line and a tierwall series
+// line marked cached each count one cached package. A missing marker, or a stage that does not
+// run forward, leaves its field zero, a tierwall line, a vet duration, a check line or a series
+// line it cannot read is skipped rather than read as a value, and a line without a leading
+// RFC3339 timestamp is skipped. Each text field it copies is cut to gateRunTextMax bytes on a
+// rune boundary.
 func ParseGateRunLog(log string) GateRun {
 	var run GateRun
 	var task, lint, build, unit time.Time
@@ -237,7 +237,11 @@ func (w *gateTierwall) parse(run *GateRun, msg string) {
 	if w.slow {
 		if m := tierwallSlowRE.FindStringSubmatch(msg); m != nil {
 			if s, ok := gateSecs(m[3]); ok {
-				run.SlowTests = append(run.SlowTests, GateRunTest{Pkg: m[1], Test: m[2], S: s})
+				if len(run.SlowTests) >= gateRunSlowTestsMax {
+					run.SlowTestsDropped++
+				} else {
+					run.SlowTests = append(run.SlowTests, GateRunTest{Pkg: m[1], Test: m[2], S: s})
+				}
 			}
 			return
 		}
