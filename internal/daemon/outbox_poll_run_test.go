@@ -108,3 +108,21 @@ func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 		t.Errorf("Run asked for the ticker %d more times, want once", got)
 	}
 }
+
+// TestNoBeadAccessOutboxPollRunStopsItsTicker pins Run's shutdown side: after
+// Run returns, the ticker it started is stopped exactly once (gt-8688iv).
+func TestNoBeadAccessOutboxPollRunStopsItsTicker(t *testing.T) {
+	t.Parallel()
+	r := startOutboxPollRun(t)
+	bounded, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	select {
+	case <-r.asked:
+	case <-bounded.Done():
+		t.Fatal("Run never asked for the outbox poll's ticker: the start path does not wire it in")
+	}
+	r.stop(t)
+	if got := r.stops.Load(); got != 1 {
+		t.Errorf("Run called the outbox poll ticker's stop %d times on its return, want exactly once", got)
+	}
+}
