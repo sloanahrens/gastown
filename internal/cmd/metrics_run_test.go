@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/censustest"
 	"github.com/steveyegge/gastown/internal/metrics"
 )
 
@@ -44,28 +46,31 @@ func TestMetricsRunSkipsAnHourWhenAnotherRunHoldsTheLock(t *testing.T) {
 
 // TestMetricsRunCensusFlag is gt-ltvcz2's acceptance: --census-path reaches the
 // hour's options, and a run without it leaves the field empty. The hour is a stub
-// that records the options the command built, so no hour runs.
+// that records the options the command built, so no hour runs. The flagged run's
+// path is under a temp dir, so the census file the command writes after the stub
+// hour lands there and not in the checkout.
 func TestMetricsRunCensusFlag(t *testing.T) {
 	t.Parallel()
 	errNoTown := errors.New("no town here")
 	tests := []struct {
-		name    string
-		args    []string
-		findErr error
-		want    string
+		name          string
+		setCensusPath bool
+		findErr       error
 	}{
-		{
-			name: "the flag's value reaches the options",
-			args: []string{"--census-path", "daemon/plugin_census_town-metrics.txt"},
-			want: "daemon/plugin_census_town-metrics.txt",
-		},
-		{name: "no flag leaves the field empty", args: []string{}},
-		{name: "a town it cannot find runs no hour", args: []string{}, findErr: errNoTown},
+		{name: "the flag's value reaches the options", setCensusPath: true},
+		{name: "no flag leaves the field empty"},
+		{name: "a town it cannot find runs no hour", findErr: errNoTown},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
+			var args []string
+			want := ""
+			if tc.setCensusPath {
+				want = filepath.Join(t.TempDir(), "plugin_census_town-metrics.txt")
+				args = []string{"--census-path", want}
+			}
 			var gotTown []string
 			var gotOpts []metricsHourOptions
 			cmd := newMetricsRunCmd(
@@ -78,7 +83,7 @@ func TestMetricsRunCensusFlag(t *testing.T) {
 			)
 			cmd.SetOut(&bytes.Buffer{})
 			cmd.SetErr(&bytes.Buffer{})
-			cmd.SetArgs(tc.args)
+			cmd.SetArgs(args)
 			err := cmd.Execute()
 			if tc.findErr != nil {
 				if !errors.Is(err, tc.findErr) {
@@ -98,8 +103,89 @@ func TestMetricsRunCensusFlag(t *testing.T) {
 			if gotTown[0] != town {
 				t.Errorf("the hour ran in %q, want %q", gotTown[0], town)
 			}
-			if gotOpts[0].CensusPath != tc.want {
-				t.Errorf("hour options CensusPath = %q, want %q", gotOpts[0].CensusPath, tc.want)
+			if gotOpts[0].CensusPath != want {
+				t.Errorf("hour options CensusPath = %q, want %q", gotOpts[0].CensusPath, want)
+			}
+		})
+	}
+}
+
+// TestMetricsRunCensusCallsTheWriter is gt-unau01's acceptance: after a
+// successful hour with --census-path set, writeCensus is called once with that
+// path and the snapshot the hour's own bd calls made. writeCensus is the package
+// variable the command reads, so the test replaces it and reads the rows where
+// the command hands them over instead of from a file.
+//
+//testpolicy:allow parallel — the test replaces the census writer package variable, so no parallel test may share the process mid-run
+func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
+	town := t.TempDir()
+	censusPath := filepath.Join(town, "plugin_census_town-metrics.txt")
+
+	// The census counts bd calls process-wide, so a row an earlier test left
+	// would otherwise join this run's snapshot. This test is sequential, so
+	// nothing else is counting between the reset and the command's snapshot.
+	beads.CensusSnapshotAndReset()
+	t.Cleanup(func() { beads.CensusSnapshotAndReset() })
+
+	// The run's own bd read is the row its snapshot must carry.
+	store, _ := censustest.FakeBD(town, nil)
+
+	errHour := errors.New("the hour failed")
+	errWrite := errors.New("census sink refused")
+	tests := []struct {
+		name      string
+		hourErr   error
+		writeErr  error
+		wantErr   error
+		wantCalls int
+	}{
+		{name: "the writer takes the flag's path and the run's snapshot", wantCalls: 1},
+		{name: "a failed write fails the run", writeErr: errWrite, wantErr: errWrite, wantCalls: 1},
+		{name: "a failed hour is returned and the writer is not called", hourErr: errHour, wantErr: errHour},
+	}
+	old := writeCensus
+	//testpolicy:allow no-global-swap — restores the writer the subtests replaced
+	t.Cleanup(func() { writeCensus = old })
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			beads.CensusSnapshotAndReset()
+			if _, err := store.List(beads.ListOptions{}); err != nil {
+				t.Fatalf("count the run's bd read: %v", err)
+			}
+			type censusCall struct {
+				path string
+				rows []beads.CensusRow
+			}
+			var calls []censusCall
+			//testpolicy:allow no-global-swap — writeCensus is the command's writer seam; replacing it is the behaviour under test
+			writeCensus = func(path string, rows []beads.CensusRow) error {
+				calls = append(calls, censusCall{path: path, rows: rows})
+				return tc.writeErr
+			}
+
+			cmd := newMetricsRunCmd(
+				func() (string, error) { return town, nil },
+				func(context.Context, io.Writer, string, metricsHourOptions) error { return tc.hourErr },
+			)
+			var out bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+			cmd.SetArgs([]string{"--census-path", censusPath})
+			err := cmd.Execute()
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("gt metrics run: err = %v, want %v", err, tc.wantErr)
+			}
+			if len(calls) != tc.wantCalls {
+				t.Fatalf("writeCensus ran %d times, want %d", len(calls), tc.wantCalls)
+			}
+			if tc.wantCalls == 0 {
+				return
+			}
+			if calls[0].path != censusPath {
+				t.Errorf("writeCensus path = %q, want %q", calls[0].path, censusPath)
+			}
+			if rows := calls[0].rows; len(rows) != 1 || rows[0].Verb != "list" || rows[0].Count != 1 {
+				t.Errorf("writeCensus rows = %+v, want the run's one list call", rows)
 			}
 		})
 	}
