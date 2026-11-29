@@ -78,6 +78,9 @@ all polecats with their states:
   - done: Completed work, waiting for cleanup
   - stuck: Needs assistance
 
+A filled ● marks a listed session; for a sandbox seat its record exists in the
+sandbox registry and the tmux inside it is not asked.
+
 Examples:
   gt polecat list greenplace
   gt polecat list --all
@@ -491,11 +494,13 @@ type PolecatListItem struct {
 	CountsTowardCapacity bool     `json:"counts_toward_capacity"`
 	ReuseStatus          string   `json:"reuse_status,omitempty"`
 	Blockers             []string `json:"blockers,omitempty"`
-	SessionRunning       bool     `json:"session_running"`
-	Zombie               bool     `json:"zombie,omitempty"`
-	Foreign              bool     `json:"foreign,omitempty"`
-	BeadLookupFailed     bool     `json:"bead_lookup_failed,omitempty"`
-	SessionName          string   `json:"session_name,omitempty"`
+	// SessionRunning is true when the seat's session is listed: for a sandbox
+	// seat its record exists in the sandbox registry and tmux inside is not asked (gt-kxlgzr).
+	SessionRunning   bool   `json:"session_running"`
+	Zombie           bool   `json:"zombie,omitempty"`
+	Foreign          bool   `json:"foreign,omitempty"`
+	BeadLookupFailed bool   `json:"bead_lookup_failed,omitempty"`
+	SessionName      string `json:"session_name,omitempty"`
 }
 
 // effectivePolecatState returns the observable state used by polecat list output.
@@ -912,6 +917,18 @@ func polecatListRigArgNote(all bool, args []string) string {
 	return fmt.Sprintf("--all lists every rig; the rig argument %s is ignored", args[0])
 }
 
+// polecatListRunningLegend returns the legend line `gt polecat list` appends
+// when a row prints the filled session mark: the session is listed, and for a
+// sandbox seat its record exists while the tmux inside is not asked (gt-kxlgzr).
+func polecatListRunningLegend(rows []PolecatListItem) string {
+	for _, p := range rows {
+		if p.SessionRunning {
+			return style.Success.Render("●") + " = session listed; for a sandbox seat its record exists and the session itself was not asked"
+		}
+	}
+	return ""
+}
+
 func runPolecatList(cmd *cobra.Command, args []string) error {
 	if note := polecatListRigArgNote(polecatListAll, args); note != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), note)
@@ -1032,6 +1049,9 @@ func runPolecatList(cmd *cobra.Command, args []string) error {
 		} else if p.Foreign && p.SessionName != "" {
 			fmt.Printf("    %s\n", style.Dim.Render("session: "+p.SessionName+" (no worktree, no bead — foreign session)"))
 		}
+	}
+	if legend := polecatListRunningLegend(allPolecats); legend != "" {
+		fmt.Printf("\n%s\n", style.Dim.Render(legend))
 	}
 
 	return nil
