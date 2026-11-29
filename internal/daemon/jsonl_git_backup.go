@@ -73,18 +73,13 @@ const (
 	// before it is judged anyway (gt-5tpas2).
 	defaultSpikeGrowthCap = 2000
 
-	// defaultEscalationTimeout is the per-attempt timeout for the gt escalate
-	// child process.  Kept at 60 s so that, even under slot-starvation or
+	// defaultEscalationTimeout is the timeout for the gt escalate child
+	// process.  Kept at 60 s so that, even under slot-starvation or
 	// Dolt contention (the conditions that produced the gt-tlwv drops on
 	// 2026-09-16), the child has enough wall-clock to acquire the slot and
 	// complete the Dolt write.  Each call makes one attempt: a failure is
 	// returned, and the caller's next tick raises the same key again.
 	defaultEscalationTimeout = 60 * time.Second
-
-	// maxEscalationRetries is the number of delivery attempts per call: one. A
-	// retry on a timer is a defect (operator, 2026-11-20): the error is returned
-	// and the drop is logged to the feed (escalation_dropped), not slept on.
-	maxEscalationRetries = 1
 
 	// gitPostBufferBytes raises http.postBuffer above git's 1 MB default on the
 	// offsite backup repo. JSONL exports accumulate across many unpushed
@@ -2168,99 +2163,64 @@ func (d *Daemon) escalateAlertSeverity(severity, key, source, message string) er
 }
 
 // escalateAlertSeverityCtx is escalateAlertSeverity under a caller's context.
+// It makes one attempt: a retry on a timer is a defect (operator, 2026-11-20),
+// so a failure is returned and its drop is logged to the feed, not slept on.
 func (d *Daemon) escalateAlertSeverityCtx(base context.Context, severity, key, source, message string) error {
 	title := escalationTitle(source, message)
 
-	var lastErr error
-	for attempt := 0; attempt < maxEscalationRetries; attempt++ {
-		if err := base.Err(); err != nil {
-			// The pass that owns this send has ended. Abandoning it leaves the
-			// alert's state for the next pass to decide again, rather than
-			// spending the retries on a send nobody is waiting for (gt-gg9hv.48).
-			return err
-		}
-		ctx, cancel := context.WithTimeout(base, defaultEscalationTimeout)
-		err := d.notify().Escalate(ctx, notify.Escalation{
-			Severity:    severity,
-			Description: title,
-			Reason:      message,
-			Fingerprint: key,
+	if err := base.Err(); err != nil {
+		// The pass that owns this send has ended. Abandoning it leaves the
+		// alert's state for the next pass to decide again, rather than spending
+		// the one attempt on a send nobody is waiting for (gt-gg9hv.48).
+		return err
+	}
+	ctx, cancel := context.WithTimeout(base, defaultEscalationTimeout)
+	err := d.notify().Escalate(ctx, notify.Escalation{
+		Severity:    severity,
+		Description: title,
+		Reason:      message,
+		Fingerprint: key,
+	})
+	cancel()
+
+	// A timed-out attempt is logged as a timeout rather than an ordinary
+	// failure (gt-tlwv).
+	if errors.Is(err, context.DeadlineExceeded) {
+		d.logger.Printf("escalate(%s): attempt 1/1 timed out after %s — %s",
+			source, defaultEscalationTimeout, message)
+		_ = events.LogFeedTo(d.config.TownRoot, events.TypeEscalationDropped, "daemon", map[string]interface{}{
+			"source":  source,
+			"error":   "context deadline exceeded",
+			"title":   title,
+			"message": message, // include the full message on the drop
 		})
-		lastErr = err
-
-		// A timed-out attempt is retried like any other failure, but logged
-		// as a timeout (gt-tlwv).
-		if errors.Is(err, context.DeadlineExceeded) {
-			d.logger.Printf("escalate(%s): attempt %d/%d timed out after %s — %s",
-				source, attempt+1, maxEscalationRetries, defaultEscalationTimeout, message)
-			cancel()
-
-			// If this was the last attempt, log to feed as fallback.
-			if attempt == maxEscalationRetries-1 {
-				_ = events.LogFeedTo(d.config.TownRoot, events.TypeEscalationDropped, "daemon", map[string]interface{}{
-					"source":  source,
-					"error":   "context deadline exceeded",
-					"title":   title,
-					"message": message, // include the full message on final drop
-				})
-			}
-
-			// Back-off before the next retry (exponential: 1 s, 2 s).
-			if attempt < maxEscalationRetries-1 {
-				backoff := time.Duration(attempt+1) * time.Second
-				d.logger.Printf("escalate(%s): retrying in %s …", source, backoff)
-				d.clk().Sleep(backoff)
-			}
-			continue
-		}
-		cancel()
-
-		if err == nil {
-			return nil // success
-		}
-
-		// The error carries gt's output, or "<no output>" when a killed
-		// process flushed nothing.
-		errMsg := err.Error()
-
-		d.logger.Printf("escalate(%s): attempt %d/%d failed: %s — dropped message: %s",
-			source, attempt+1, maxEscalationRetries, errMsg, message)
-
-		// If this was the last attempt, log to feed as fallback.
-		if attempt == maxEscalationRetries-1 {
-			_ = events.LogFeedTo(d.config.TownRoot, events.TypeEscalationDropped, "daemon", map[string]interface{}{
-				"source":  source,
-				"error":   err.Error(),
-				"title":   title,
-				"message": message, // include the full message on final drop
-			})
-		}
-
-		// Back-off before the next retry (exponential: 1 s, 2 s).
-		if attempt < maxEscalationRetries-1 {
-			backoff := time.Duration(attempt+1) * time.Second
-			d.logger.Printf("escalate(%s): retrying in %s …", source, backoff)
-			d.clk().Sleep(backoff)
-		}
+		return err
+	}
+	if err == nil {
+		return nil
 	}
 
-	if lastErr == nil {
-		// Unreachable in practice: every path that does not return nil above
-		// recorded an error. A caller that branches on delivery must still get an
-		// answer rather than a bare nil door out.
-		lastErr = fmt.Errorf("gt escalate %s did not report success", key)
-	}
-	return lastErr
+	// The error carries gt's output, or "<no output>" when a killed
+	// process flushed nothing.
+	d.logger.Printf("escalate(%s): attempt 1/1 failed: %s — dropped message: %s",
+		source, err.Error(), message)
+	_ = events.LogFeedTo(d.config.TownRoot, events.TypeEscalationDropped, "daemon", map[string]interface{}{
+		"source":  source,
+		"error":   err.Error(),
+		"title":   title,
+		"message": message, // include the full message on the drop
+	})
+	return err
 }
 
 // clearAlerts auto-closes the escalations for the given keys, because the
 // conditions they describe no longer hold (gt-vwry).
 //
-// Unlike escalateAlert this does not retry: an escalation that fails to send
-// loses an alert nobody has seen yet, while a clear that fails leaves an alert
-// open for one more cycle, and the next cycle clears it again. A patrol reader
-// clears on every healthy pass, so the ordinary case is "nothing to clear" —
-// `gt escalate clear` treats that as success rather than an error.
+// An escalation that fails to send loses an alert nobody has seen yet, while a
+// clear that fails leaves an alert open for one more cycle, and the next cycle
+// clears it again. A patrol reader clears on every healthy pass, so the
+// ordinary case is "nothing to clear" — `gt escalate clear` treats that as
+// success rather than an error.
 //
 // Callers clear the key for the condition they just re-checked, and only that
 // key. A blanket "cycle was fine, close everything" would close alerts whose

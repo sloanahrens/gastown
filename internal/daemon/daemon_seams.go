@@ -104,8 +104,10 @@ func (s daemonSeams) runHeartbeatStep(d *Daemon, step heartbeatStep) {
 	step.run(d)
 }
 
-// escalateUpgrade raises an upgrade-restart alert. The real escalation
-// retries for minutes under load, so it runs off the heartbeat.
+// escalateUpgrade raises an upgrade-restart alert. The escalation makes one
+// delivery attempt, which waits on the gt escalate child for up to the
+// escalation timeout and puts a failure's drop in the feed; it runs off the
+// heartbeat so that wait holds nothing else up.
 func (s daemonSeams) escalateUpgrade(d *Daemon, key, msg string) {
 	if s.upgradeEscalate != nil {
 		s.upgradeEscalate(d, key, msg)

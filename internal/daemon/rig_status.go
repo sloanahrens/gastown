@@ -222,8 +222,8 @@ const escalationQueueDepth = 8
 // A rig's raise and clear must not overtake each other. A clear that lands after
 // a later raise closes the alert for a rig that is still failing, and a raise
 // that lands after a clear leaves a healthy rig with an open alert; both calls
-// are subprocess work (a raise retries gt escalate up to maxEscalationRetries
-// times) that runs off the caller's goroutine, so nothing else orders them.
+// are subprocess work (a raise makes one attempt at gt escalate) that runs off
+// the caller's goroutine, so nothing else orders them.
 // Work is queued in the order the cache asked for it, which is the order the
 // conditions occurred in.
 func (c *rigOperationalCache) enqueueEscalation(rigName string, logf func(string, ...interface{}), work func()) {
