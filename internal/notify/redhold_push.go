@@ -112,15 +112,15 @@ func oldestRedHoldSince(reasons []dispatch.RedHoldReason) time.Time {
 	return oldest
 }
 
-// redHoldPushLine is the text line: the hold's age, hold:red, then the kinds
-// holding dispatch.
+// redHoldPushLine is the text line: the hold's age, hold:red, then the reasons
+// holding dispatch, each naming its rig when it is scoped to one.
 func redHoldPushLine(since time.Time, reasons []dispatch.RedHoldReason, now time.Time) string {
-	kinds := make([]string, len(reasons))
+	labels := make([]string, len(reasons))
 	for i, r := range reasons {
-		kinds[i] = r.Kind
+		labels[i] = r.Label()
 	}
 	return fmt.Sprintf("Red hold unacknowledged for %s: %s %s",
-		ageText(now.Sub(since)), redHoldAckKey, strings.Join(kinds, ", "))
+		ageText(now.Sub(since)), redHoldAckKey, strings.Join(labels, ", "))
 }
 
 // PushRedHold is one pass against townRoot, reading the red hold, the acks, the

@@ -117,6 +117,28 @@ func TestRedHoldPushText(t *testing.T) {
 	}
 }
 
+// Both the text and the email name the rig of a rig-scoped reason, and a town
+// reason of the same kind stays bare, so both appear (gt-rjlrgd).
+func TestRedHoldPushLineNamesRig(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-3 * time.Hour)
+	f := &redHoldPushFake{hold: dispatch.RedHoldRecord{Reasons: []dispatch.RedHoldReason{
+		{Kind: dispatch.RedHoldSweepRed, Since: since},
+		{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: since},
+	}}}
+	if err := f.run("imessage").Run(now); err != nil {
+		t.Fatalf("Run = %v", err)
+	}
+	const want = "Red hold unacknowledged for 3h: hold:red sweep-red, sweep-red (devops)"
+	if got := strings.Join(f.texts, "\n"); got != want {
+		t.Errorf("texts = %q, want %q", got, want)
+	}
+	if got := strings.Join(f.mails, "\n"); got != want {
+		t.Errorf("mails = %q, want %q", got, want)
+	}
+}
+
 // A failed send leaves the marker for the next pass, and a failed marker write or
 // an unreadable input is an error, never a pass that looks clean.
 func TestRedHoldPushFailures(t *testing.T) {
