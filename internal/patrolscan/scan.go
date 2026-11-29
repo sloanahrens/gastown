@@ -1281,7 +1281,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 			// here — the tick reaches it with no work and clears it there
 			// (finishedExitEvidence).
 			v, err := SeatEscalationHold(agent, rig, name, work.ID, func() ([]Escalation, error) {
-				return s.env.PolecatEscalations(rig)
+				return s.polecatEscalations(rig)
 			})
 			if err != nil {
 				return unknown("escalations unreadable", err)
