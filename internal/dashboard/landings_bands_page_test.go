@@ -192,3 +192,83 @@ func TestLandingsBandsBandNameIsText(t *testing.T) {
 		t.Errorf("the band name holds %d child elements, want none: it was drawn as markup", name.Kids)
 	}
 }
+
+// landingsBandsPaneState is one Landings reading: a day's landing row, one
+// day-by-day estimate row, and the Mango panel the hub sends beside them. Two
+// states built from it differ only where a test changes the panel.
+func landingsBandsPaneState(mango map[string]any) map[string]any {
+	s := trendState(nil, nil)
+	s["trend"].(map[string]any)["estimate_days"] = []any{
+		map[string]any{"day": "2026-11-26", "n": 5, "median_ratio": 1.1, "within_25": 0.6},
+	}
+	s["mango"] = mango
+	return s
+}
+
+// The Landings body draws the estimate-band block under the day block, and a
+// push that changes only the Mango panel redraws the pane (gt-cvz9fl).
+func TestLandingsBandsInPanel(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	pushState(t, dom, landingsBandsPaneState(landingsBandsFive()))
+
+	// The band block follows the day block in the Landings body, and it is the
+	// block estimateBandRows draws, not an empty box.
+	raw := pageExpr(t, dom, `(function () {
+		var d = -1, b = -1, i = 0, text = "";
+		__walk(__byId["trend"], function (c) {
+			if (d < 0 && __cls(c, "estdays")) d = i;
+			if (b < 0 && __cls(c, "estbands")) { b = i; text = c.textContent; }
+			i++;
+		});
+		return JSON.stringify({day: d, bands: b, text: text});
+	})()`)
+	var got struct {
+		Day   int    `json:"day"`
+		Bands int    `json:"bands"`
+		Text  string `json:"text"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("reading the Landings body %q: %v", raw, err)
+	}
+	if got.Day < 0 || got.Bands < 0 {
+		t.Fatalf("the Landings body drew the day block at %d and the band block at %d, want both", got.Day, got.Bands)
+	}
+	if got.Bands < got.Day {
+		t.Errorf("the band block is drawn at %d, before the day block at %d", got.Bands, got.Day)
+	}
+	if !strings.Contains(got.Text, "rejected before landing") {
+		t.Errorf("the band block reads %q, want estimateBandRows' title", got.Text)
+	}
+
+	// A push whose only change is the Mango panel redraws the pane: the landing
+	// rows are new elements rather than the ones the first push drew.
+	n, compare := drawnTrendRows(t, dom)
+	if n != 2 {
+		t.Fatalf("the first push drew %d rows, want a header and the landed row", n)
+	}
+	after := landingsBandsState(MangoFresh,
+		mangoBandRow("3 to 4", 12, 0.083, 0, false),
+		mangoBandRow("5", 40, 0.10, 0.05, false),
+		mangoBandRow("6 to 8", 34, 0.125, 0.0625, false),
+		mangoBandRow("9 to 12", 21, 0.25, 0.20, false),
+		mangoBandRow("13+", 4, 0.333, 0, true),
+	)
+	pushState(t, dom, landingsBandsPaneState(after))
+	now, replaced := compare()
+	if now != n {
+		t.Errorf("the second push left %d rows, want the %d a drawn table has", now, n)
+	}
+	if replaced == 0 {
+		t.Error("a push that changed only the Mango panel left the Landings rows in place, want a redraw")
+	}
+
+	// A panel estimateBandRows refuses leaves the block out altogether, rather
+	// than drawing an empty one under the day line.
+	missing := newPageDOM(t)
+	pushState(t, missing, landingsBandsPaneState(landingsBandsState(MangoMissing, mangoBandRow("5", 10, 0.1, 0, false))))
+	if blocks := pageNumber(t, missing, `(function () { var n = 0; __walk(__byId["trend"], function (c) { if (__cls(c, "estbands")) n++; }); return n; })()`); blocks != 0 {
+		t.Errorf("a missing Mango panel drew %d estimate-band blocks, want none", blocks)
+	}
+}

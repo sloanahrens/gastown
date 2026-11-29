@@ -1963,6 +1963,12 @@ function renderTrend(s) {
   const est = estimateDayRows(t.estimate_days || []);
   if (est) lhbody.append(est);
 
+  // The Mango panel's estimate bands sit under the daily line: the rejected and
+  // overrun shares by estimate size over the panel's last 28 days. A panel with
+  // no readable bands draws nothing (gt-cvz9fl).
+  const bands = estimateBandRows(s.mango);
+  if (bands) lhbody.append(bands);
+
   // The gate, om and load readings are one compact stats line each, off the
   // same reading the chart above draws.
   const stageLines = [stageSummary("gate", stages.map(p => p.gate_secs)), stageSummary("om", stages.map(p => p.om_secs))].filter(Boolean);
@@ -6415,7 +6421,7 @@ const PANES = {
   // drew rather than one the panel's key says is current.
   polecats: {sec: "polecats", body: ["polecats"], read: s => [s.polecats, s.summary, s.summary_at, readInput(s, "seats")], draw: s => renderPolecats(s, true)},
   beads: {sec: "beads", body: ["beads"], read: s => [s.queue, s.dispatch, readInput(s, "queue")], draw: s => renderBeads(s, true)},
-  trend: {sec: "landings", body: ["trend"], read: s => [s.trend, s.queue, s.om, s.followups, trendSeats(s.polecats)], draw: s => renderTrend(s)},
+  trend: {sec: "landings", body: ["trend"], read: s => [s.trend, s.queue, s.om, s.followups, trendSeats(s.polecats), s.mango], draw: s => renderTrend(s)},
   news: {sec: "news", body: ["news"], read: s => s.news, draw: s => renderNews(s)},
   machine: {sec: "machine", body: ["machine"], read: s => [s.machine, s.loads, readInput(s, "machine")], draw: s => renderMachine(s)},
   cloud: {sec: "cloud", body: ["cloud"], read: s => s.cloud, draw: s => renderCloud(s)},
