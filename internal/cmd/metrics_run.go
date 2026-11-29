@@ -69,7 +69,8 @@ This is the one entry point the daemon's town-metrics plugin calls.`,
 			}
 			// A run without the flag writes nothing (gt-zqtpir): the live
 			// daemon calls the command that way until its wrapper passes a
-			// path, and beads.WriteCensusSink fails on an empty path.
+			// path, and WriteCensusSink on an empty path would first open its
+			// temp file in the working directory, then fail the rename.
 			if censusPath == "" {
 				return nil
 			}
