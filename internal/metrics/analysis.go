@@ -349,6 +349,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		Items:          len(joined),
 		SnapshotHours:  snapshotHours(snaps),
 		Weekly:         weekly,
+		EstimateBands:  panelBands(joined, now),
 		Events:         panelEvents(env, o.Reportf),
 		MissingColumns: panelMissingColumns(joinHeader),
 		Split:          split,
@@ -586,6 +587,14 @@ func panelWeekly(landings []Row, reportf func(format string, args ...any)) []Pan
 		series = append(series, PanelWeek{Week: row.Week, Landings: row.Landings, RejectedShare: *row.RejectedShare})
 	}
 	return series
+}
+
+// panelBands is the panel's estimate bands, counted over the joined landings so
+// the bands and the landings the panel publishes are the same rows. The builder
+// reports no error: a row it cannot read counts for no band, so the bands are
+// never the reason the day's panel fails to publish.
+func panelBands(joined []Row, now time.Time) []PanelBand {
+	return BuildEstimateBands(joined, now)
 }
 
 // panelEvents is the regime events the panel marks, as the reader returns them;
