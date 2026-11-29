@@ -150,6 +150,10 @@ type AnalysisOptions struct {
 	// the town. It is required when Extract is nil: nil refuses the run, and
 	// BdGatewayNone is the explicit opt-out. Ignored when Extract is set.
 	BdGateway BdGatewayCheck
+	// EraCuts reads the runtime-era cuts the split and the panel's marks are
+	// made under; nil is readEraCuts. readEraCuts answers from the backfill
+	// constants for every town, so a town without a cut needs its own reader.
+	EraCuts func(Env) EraCuts
 }
 
 // withDefaults fills the zero fields with the daily run's values.
@@ -179,6 +183,9 @@ func (o AnalysisOptions) withDefaults() AnalysisOptions {
 	}
 	if o.Reportf == nil {
 		o.Reportf = log.Printf
+	}
+	if o.EraCuts == nil {
+		o.EraCuts = readEraCuts
 	}
 	return o
 }
@@ -335,7 +342,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	joinHeader, joined, cov := Join(columns, rows, snaps, o.MaxAge)
 	joinHeader, joined = JoinPeaks(joinHeader, joined, peaks)
 	weekly := panelWeekly(joined, now, o.Reportf)
-	cuts := readEraCuts(env)
+	cuts := o.EraCuts(env)
 	eras := SplitByEra(joined, cuts)
 	phases.end("join")
 	targets, split, err := analyseTargets(ctx, env, o, joinHeader, eras, explainOnly)
