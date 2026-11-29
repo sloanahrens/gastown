@@ -1680,6 +1680,8 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 			return []byte("3\n"), nil, nil
 		case slices.Contains(cmd.Args, "show"):
 			return []byte("100\n518500\n"), nil, nil
+		case slices.Contains(cmd.Args, "log"):
+			return []byte("100\n"), nil, nil
 		}
 		return nil, nil, nil
 	}
@@ -1688,7 +1690,11 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readImagePinTips: %v", err)
 	}
-	want := ImagePinState{Name: "devops", Pin: pinsReadDevopsCommit, Tip: pinsReadDevopsTip, Behind: 3, Total: pinsReadDevopsTotal, Age: 6 * 24 * time.Hour}
+	want := ImagePinState{
+		Name: "devops", Pin: pinsReadDevopsCommit, Tip: pinsReadDevopsTip,
+		Behind: 3, Total: pinsReadDevopsTotal, Age: 6 * 24 * time.Hour,
+		BehindSince: time.Unix(100, 0),
+	}
 	if len(states) != 4 || states[3] != want {
 		t.Fatalf("the read = %+v, want its four pins with devops as %+v: the patrol must count it through its path count seam", states, want)
 	}
