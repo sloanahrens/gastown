@@ -187,6 +187,10 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 		if d.ctx != nil && d.ctx.Err() != nil {
 			return
 		}
+		// Read each slung seat's agent record before the tick judges the rig's
+		// seats, so a turn that ended is recorded before the seat can be slung
+		// again (gt-0e4kqg).
+		d.readSlungSeats(env, rigName)
 		report := scanner.Tick(rigName)
 		d.endPatrolRestartScan(rigName)
 		for _, line := range report.Lines() {
