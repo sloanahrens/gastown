@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gofrs/flock"
 
@@ -4652,9 +4653,26 @@ func tierSweepFileRed(d *Daemon, bd tierSweepBeadStore, rig, tier, name, sha str
 		Description: description,
 		Acceptance:  acceptance,
 	}); err != nil {
-		d.logger.Printf("tier_sweep: %s: filing a bead for %s %s: %v", rig, tier, name, err)
+		// bd puts the refusal after the command line, so only the tail is
+		// carried; cutting on a rune boundary keeps it valid UTF-8 (gt-i5026t).
+		tail := err.Error()
+		if len(tail) > tierSweepErrorTailLimit {
+			tail = tail[len(tail)-tierSweepErrorTailLimit:]
+			for len(tail) > 0 && !utf8.RuneStart(tail[0]) {
+				tail = tail[1:]
+			}
+		}
+		d.logger.Printf("tier_sweep: %s: filing a bead for %s %s at %s: no task is open for this red unit; create refused: %s",
+			rig, tier, name, shortSHA(sha), tail)
+		d.escalateAlert(fmt.Sprintf("tier-sweep-red-unfiled:%s:%s:%s", rig, tier, name), "tier_sweep",
+			fmt.Sprintf("tier sweep (%s): the %s unit %s at %s has no bead\nno task is open for this red unit: the bead create was refused\ntier log: %s\ncreate refused: %s",
+				rig, tier, name, shortSHA(sha), ts.Log, tail))
 	}
 }
+
+// tierSweepErrorTailLimit bounds the error text a refused filing carries, since
+// bd writes the refusal last, after the command line (gt-i5026t).
+const tierSweepErrorTailLimit = 500
 
 // tierSweepCloseGreen closes the open beads a GREEN tier no longer needs. A
 // bead a polecat has claimed is left to its owner: closing it would pull the

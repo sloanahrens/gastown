@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/attention"
@@ -229,10 +230,14 @@ type tierSweepFakeBeads struct {
 	comments []string
 	closed   []string
 	updated  map[string]beads.UpdateOptions
+	err      error
 }
 
 func (b *tierSweepFakeBeads) Create(opts beads.CreateOptions) (*beads.Issue, error) {
 	b.created = append(b.created, opts)
+	if b.err != nil {
+		return nil, b.err
+	}
 	return &beads.Issue{ID: fmt.Sprintf("gt-new-%d", len(b.created)), Title: opts.Title}, nil
 }
 
@@ -1755,6 +1760,82 @@ func TestTierSweepFileRed_ClaimedBead(t *testing.T) {
 				t.Errorf("closed = %v, want the %s bead left to its polecat on green", bd.closed, status)
 			}
 		})
+	}
+}
+
+// redFilingEscalation runs the red sweep for ./internal/x through bd and
+// returns the escalation it raised, if any, with the daemon's log.
+func redFilingEscalation(t *testing.T, bd tierSweepBeadStore, logPath string) (*notifyfake.Call, *bytes.Buffer) {
+	t.Helper()
+	d, _, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+	d.tierSweepRecordBeads("gastown", "abc123def456", map[string]tierSweepTierResult{
+		"integration": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"./internal/x"}, Log: logPath},
+	})
+	esc := d.notifier.(*notifyfake.Recorder).Escalations()
+	if len(esc) > 1 {
+		t.Fatalf("escalations = %+v, want at most one", esc)
+	}
+	if len(esc) == 0 {
+		return nil, logs
+	}
+	return &esc[0], logs
+}
+
+// A red unit left with no bead leaves no open task, so its log line and one escalation carry the refusal (gt-i5026t).
+func TestTierSweepUnfiledRedIsEscalated(t *testing.T) {
+	t.Parallel()
+	bd := &tierSweepFakeBeads{err: errors.New("bd create --title=" + strings.Repeat("x", 120*1024) + "\nrefusing: title too long")}
+	call, logs := redFilingEscalation(t, bd, "var/log/tier-sweep/gastown-integration.log")
+	if call == nil {
+		t.Fatal("no escalation for a red unit with no bead")
+	}
+	e := call.Escalation
+	if e.Fingerprint != "tier-sweep-red-unfiled:gastown:integration:./internal/x" || e.Source != "tier_sweep" {
+		t.Errorf("key %q source %q, want the unfiled-red key under tier_sweep", e.Fingerprint, e.Source)
+	}
+	if first, _, _ := strings.Cut(e.Reason, "\n"); !strings.HasPrefix(first, "tier sweep (gastown)") {
+		t.Errorf("first line = %q, want the sweep and the rig", first)
+	}
+	for _, want := range []string{"integration", "./internal/x", "abc123de", "var/log/tier-sweep/gastown-integration.log", "no task is open for this red unit", "title too long"} {
+		if !strings.Contains(e.Reason, want) {
+			t.Errorf("reason lacks %q:\n%s", want, e.Reason)
+		}
+	}
+	if strings.Contains(e.Reason, "bd create --title=") || len(bd.created) != 1 || logs.Len() >= 1000 {
+		t.Errorf("command line carried, Create calls %d, log %d bytes; want not, one, under 1000", len(bd.created), logs.Len())
+	}
+}
+
+// bd writes the arguments first, so this 500-byte cut lands inside a rune; the
+// tail the escalation carries is still valid UTF-8 (gt-i5026t).
+func TestTierSweepErrorTailKeepsRunesWhole(t *testing.T) {
+	t.Parallel()
+	errText := "bd create: " + strings.Repeat("é", 60_000) + "x"
+	call, _ := redFilingEscalation(t, &tierSweepFakeBeads{err: errors.New(errText)}, "")
+	if call == nil {
+		t.Fatal("no escalation for a red unit with no bead")
+	}
+	_, tail, carried := strings.Cut(call.Escalation.Reason, "create refused: ")
+	if !carried || !utf8.ValidString(tail) || len(tail) > 500 || !strings.HasSuffix(errText, tail) {
+		t.Errorf("tail = %q (%d bytes), want valid UTF-8, at most 500 bytes, ending the error", tail, len(tail))
+	}
+}
+
+// A filed bead or an open one commented on is the unit's task, so neither
+// raises the unfiled-red escalation (gt-i5026t).
+func TestTierSweepFiledRedRaisesNothing(t *testing.T) {
+	t.Parallel()
+	open := &byStatusBeads{byStatus: map[string][]*beads.Issue{
+		"open": {{ID: "gt-open", Title: tierSweepBeadPrefix("gastown", "integration") + "./internal/x"}},
+	}}
+	for _, bd := range []tierSweepBeadStore{&tierSweepFakeBeads{}, open} {
+		if call, _ := redFilingEscalation(t, bd, ""); call != nil {
+			t.Errorf("escalation = %+v, want none when the red unit has its bead", call)
+		}
+	}
+	if len(open.comments) != 1 {
+		t.Errorf("comments = %v, want one still-red comment", open.comments)
 	}
 }
 
