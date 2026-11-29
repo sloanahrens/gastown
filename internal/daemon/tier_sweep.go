@@ -3860,7 +3860,9 @@ func tierSweepProgressMissing(stderr []byte) bool {
 // has nothing to copy: it returns nil and writes nothing. So does a step that
 // failed because the run has not written progress.json yet (gt-u1gd0r), because
 // its pod is not yet scheduled onto a host (gt-oqdxd5), or because its runner
-// container is not started yet (gt-pxiy82): the next poll reads it. A failed
+// container is not started yet (gt-pxiy82): the next poll reads it. So does a
+// step that failed because its pod already completed successfully (gt-95haa0):
+// the status read that follows takes the verdict. A failed
 // step for any other reason, or stdout that is not a JSON object, is returned
 // wrapped and leaves the record the last poll stored as it was. A failed step's
 // error carries the last lines of the stderr it printed, so the caller's log
@@ -3900,6 +3902,12 @@ func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.S
 		// A pod whose runner container has not started yet refuses the exec the
 		// same way: nothing is stored and the next poll reads it (gt-pxiy82).
 		if tierSweepProgressNoContainer(stderr) {
+			return nil
+		}
+		// A short run can succeed between the status read and this one, leaving
+		// a pod that is done and answers no exec: nothing is stored and the
+		// status read that follows takes the verdict (gt-95haa0).
+		if tierSweepProgressPodSucceeded(stderr) {
 			return nil
 		}
 		// The error names the read's own failure, so the caller's log does not
@@ -3950,6 +3958,24 @@ func tierSweepProgressNoContainer(stderr []byte) bool {
 	)
 	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
 		if strings.Contains(line, upgrade) && strings.Contains(line, container) {
+			return true
+		}
+	}
+	return false
+}
+
+// tierSweepProgressPodSucceeded reports whether a failed progress read's stderr
+// says the pod it reads has already completed successfully. One stderr line must
+// hold both the completed-pod phrase and the succeeded phase, compared without
+// regard to case, so a pod that completed in another phase is still the read's
+// failure (gt-95haa0).
+func tierSweepProgressPodSucceeded(stderr []byte) bool {
+	const (
+		completed = "cannot exec into a container in a completed pod"
+		succeeded = "current phase is succeeded"
+	)
+	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
+		if strings.Contains(line, completed) && strings.Contains(line, succeeded) {
 			return true
 		}
 	}
