@@ -61,12 +61,6 @@ const (
 	// bound, in runes.
 	mangoFreeTextMax = 120
 
-	// The footer's caps: one missing column's name, and how many the footer
-	// names. The analysis needs a handful of columns, so a panel naming more is
-	// not the writer's.
-	mangoColumnNameMax     = 40
-	mangoMissingColumnsMax = 8
-
 	// mangoDayLayout is the writer's date format for a week, an event and a
 	// target's last positive: a calendar day with no time of day.
 	mangoDayLayout = "2006-01-02"
@@ -116,28 +110,15 @@ var errMangoOversize = errors.New("mango: panel over the size cap")
 // the writer's own: a panel from another shape is this reader's error state,
 // not a set of fields to rename here.
 type mangoPanel struct {
-	SchemaVersion int    `json:"schema_version"`
-	GeneratedAt   string `json:"generated_at"`
-	Items         int    `json:"items"`
-	SnapshotHours int    `json:"snapshot_hours"`
-	// MissingColumns and the split's spans are the writer's additive footer
-	// keys: a panel from before they existed carries none.
-	MissingColumns []string       `json:"missing_columns"`
-	Train          *mangoSpan     `json:"train"`
-	Holdout        *mangoSpan     `json:"holdout"`
-	TrainEras      map[string]int `json:"train_eras"`
-	HoldoutEras    map[string]int `json:"holdout_eras"`
-	Weekly         []mangoWeek    `json:"weekly"`
-	Events         []mangoEvent   `json:"events"`
-	EraMarks       []mangoEvent   `json:"era_marks"`
-	EstimateBands  []mangoBand    `json:"estimate_bands"`
-	Targets        []mangoTarget  `json:"targets"`
-}
-
-// mangoSpan is one side of the split's day range as the file writes it.
-type mangoSpan struct {
-	From string `json:"from"`
-	To   string `json:"to"`
+	SchemaVersion int           `json:"schema_version"`
+	GeneratedAt   string        `json:"generated_at"`
+	Items         int           `json:"items"`
+	SnapshotHours int           `json:"snapshot_hours"`
+	Weekly        []mangoWeek   `json:"weekly"`
+	Events        []mangoEvent  `json:"events"`
+	EraMarks      []mangoEvent  `json:"era_marks"`
+	EstimateBands []mangoBand   `json:"estimate_bands"`
+	Targets       []mangoTarget `json:"targets"`
 }
 
 // mangoWeek is one week of the panel's trend as the file writes it: the landings
@@ -269,21 +250,6 @@ type MangoEvent struct {
 	What string `json:"what"`
 }
 
-// MangoSpan is one side of the split's day range as the page draws it: both
-// ends are calendar days, since a lone end is not a range.
-type MangoSpan struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-}
-
-// MangoCounts is how many targets carry each verdict, which is the panel's
-// title line.
-type MangoCounts struct {
-	Earning  int `json:"earning"`
-	NoSignal int `json:"no_signal"`
-	NotYet   int `json:"not_yet"`
-}
-
 // Mango is the town-metrics panel as the page draws it: when the analysis ran,
 // whether that is stale, the landings and snapshot hours it covered, and one row
 // per target.
@@ -299,19 +265,6 @@ type Mango struct {
 	// hours of snapshots joined to them.
 	Items         int `json:"items"`
 	SnapshotHours int `json:"snapshot_hours"`
-	// MissingColumns names the landings columns the analysis needed and the
-	// table lacked, in the page's words, so the pane's footer can say why a
-	// target is not testable. Empty when the table carried every column.
-	MissingColumns []string `json:"missing_columns,omitempty"`
-	// Train and Holdout are the day ranges the split cut, absent when the panel
-	// carried no usable range for that side.
-	Train   *MangoSpan `json:"train,omitempty"`
-	Holdout *MangoSpan `json:"holdout,omitempty"`
-	// TrainEras and HoldoutEras count each side's landings by runtime era, so
-	// the footer names the regimes each side was drawn from. Absent when the
-	// panel carried none.
-	TrainEras   map[string]int `json:"train_eras,omitempty"`
-	HoldoutEras map[string]int `json:"holdout_eras,omitempty"`
 	// Weekly is the rejected-share trend, oldest first, and Events the regime
 	// changes drawn against it. EraMarks is the trend's runtime-era marks,
 	// oldest first. All three are empty lists, never null, on a panel that
@@ -323,7 +276,6 @@ type Mango struct {
 	// empty list, never null, on a panel that carried none.
 	EstimateBands []MangoBand   `json:"estimate_bands"`
 	Targets       []MangoTarget `json:"targets"`
-	Counts        MangoCounts   `json:"counts"`
 }
 
 // ReadMango returns the town-metrics panel in dir as it stands at now. A panel
@@ -366,55 +318,20 @@ func ReadMango(dir string, now time.Time) *Mango {
 	}
 	// The rows are built off to the side so a panel the reader rejects leaves
 	// the error state empty: an error that carried part of the file would hand
-	// out coverage and counts from a panel it could not use.
-	targets, counts, note := mangoTargets(p.Targets)
+	// out coverage and rows from a panel it could not use.
+	targets, note := mangoTargets(p.Targets)
 	if note != "" {
 		m.State, m.Note = MangoError, note
 		return m
 	}
 	m.GeneratedAt = &gen
 	m.Items, m.SnapshotHours = p.Items, p.SnapshotHours
-	m.MissingColumns = mangoColumnNames(p.MissingColumns)
-	m.Train, m.Holdout = mangoSpanOf(p.Train), mangoSpanOf(p.Holdout)
-	m.TrainEras, m.HoldoutEras = p.TrainEras, p.HoldoutEras
 	m.Weekly, m.Events = mangoWeeks(p.Weekly), mangoEvents(p.Events)
 	m.EraMarks = mangoEvents(p.EraMarks)
 	m.EstimateBands = mangoEstimateBands(p.EstimateBands)
-	m.Targets, m.Counts = targets, counts
+	m.Targets = targets
 	m.State, m.Note = mangoFreshness(gen, now)
 	return m
-}
-
-// mangoColumnNames builds the footer's missing-column names: each stripped and
-// capped like every other string from the panel, a blank one dropped since it
-// names nothing, and the list capped so a panel from another hand cannot fill
-// the footer.
-func mangoColumnNames(in []string) []string {
-	out := make([]string, 0, len(in))
-	for _, c := range in {
-		name := cloudText(c, mangoColumnNameMax)
-		if name == "" {
-			continue
-		}
-		out = append(out, name)
-		if len(out) == mangoMissingColumnsMax {
-			break
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// mangoSpanOf is one side of the split's day range when both ends are calendar
-// days, and nil otherwise: a lone end is not a range, and the page omits the
-// dates rather than drawing half of them.
-func mangoSpanOf(in *mangoSpan) *MangoSpan {
-	if in == nil || !mangoDay(in.From) || !mangoDay(in.To) {
-		return nil
-	}
-	return &MangoSpan{From: in.From, To: in.To}
 }
 
 // mangoFreshness names a panel the reader could use by its generation time: fresh
@@ -427,16 +344,15 @@ func mangoFreshness(gen, now time.Time) (state, note string) {
 	return MangoFresh, "fresh"
 }
 
-// mangoTargets builds the page's rows and verdict counts from the panel's, each
-// string stripped and capped by cloudText, the package's cleaner for another
-// process's text (cloud.go). A verdict the page does not know returns its note,
-// and the caller reads the panel as an error: an unknown word is not a target to
-// draw as any of the three the page knows, and the rows built before it must not
-// outlive the rejection. An optional key the reader cannot place is dropped
-// instead: it costs the row that one field and leaves the panel readable.
-func mangoTargets(in []mangoTarget) ([]MangoTarget, MangoCounts, string) {
+// mangoTargets builds the page's rows from the panel's, each string stripped and
+// capped by cloudText, the package's cleaner for another process's text
+// (cloud.go). A verdict the page does not know returns its note, and the caller
+// reads the panel as an error: an unknown word is not a target to draw as any of
+// the three the page knows, and the rows built before it must not outlive the
+// rejection. An optional key the reader cannot place is dropped instead: it costs
+// the row that one field and leaves the panel readable.
+func mangoTargets(in []mangoTarget) ([]MangoTarget, string) {
 	rows := make([]MangoTarget, 0, len(in))
-	var counts MangoCounts
 	for _, t := range in {
 		row := MangoTarget{
 			Target:      cloudText(t.Target, mangoTargetMax),
@@ -458,18 +374,13 @@ func mangoTargets(in []mangoTarget) ([]MangoTarget, MangoCounts, string) {
 			row.LastPositive = t.LastPositive
 		}
 		switch row.Verdict {
-		case MangoEarning:
-			counts.Earning++
-		case MangoNoSignal:
-			counts.NoSignal++
-		case MangoNotYet:
-			counts.NotYet++
+		case MangoEarning, MangoNoSignal, MangoNotYet:
 		default:
-			return nil, MangoCounts{}, fmt.Sprintf("unknown target verdict %q", row.Verdict)
+			return nil, fmt.Sprintf("unknown target verdict %q", row.Verdict)
 		}
 		rows = append(rows, row)
 	}
-	return rows, counts, ""
+	return rows, ""
 }
 
 // mangoHoldoutPositives is the box's holdout positives when they are a count the
