@@ -150,8 +150,10 @@ type beadsConfigSetting struct {
 // beadsConfigSettings returns the top-level scalar settings of a bd
 // config.yaml, with each value as yaml gives it: unquoted, comment removed. A
 // key whose value is a mapping is a nested table, not a single setting, so it
-// is skipped. A file that does not parse is an error: an unreadable settings
-// file must not read as one with no settings.
+// is skipped. A null value (key:, key: ~, key: null) is no value, so it is
+// given as the empty string, never as the literal text "~" or "null". A file
+// that does not parse is an error: an unreadable settings file must not read
+// as one with no settings.
 func beadsConfigSettings(content string) ([]beadsConfigSetting, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(content), &doc); err != nil {
@@ -170,7 +172,11 @@ func beadsConfigSettings(content string) ([]beadsConfigSetting, error) {
 		if key.Kind != yaml.ScalarNode || value.Kind != yaml.ScalarNode {
 			continue
 		}
-		settings = append(settings, beadsConfigSetting{Key: key.Value, Value: value.Value})
+		v := value.Value
+		if value.Tag == "!!null" {
+			v = ""
+		}
+		settings = append(settings, beadsConfigSetting{Key: key.Value, Value: v})
 	}
 	return settings, nil
 }
