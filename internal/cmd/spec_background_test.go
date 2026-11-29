@@ -623,6 +623,65 @@ func TestSpecInFlightAddedKeepsASlingWhoseBeadHasNoAssigneeYet(t *testing.T) {
 	}
 }
 
+// The show seam is the only source of an assignee, and the memo spends one read
+// per bead however often the tick asks for it (gt-q18zv7).
+func TestSpecSlingAssigneesReadsEachBeadOnce(t *testing.T) {
+	t.Parallel()
+	assignees := map[string]string{
+		"gt-a": "gastown/polecats/furiosa",
+		"gt-b": "gastown/crew/owl",
+	}
+	var reads []string
+	show := func(bead string) (specdispatch.Spec, error) {
+		reads = append(reads, bead)
+		return specdispatch.Spec{Assignee: assignees[bead]}, nil
+	}
+	assignee := specSlingAssignees(show)
+
+	for _, want := range []struct{ bead, assignee string }{
+		{"gt-a", "gastown/polecats/furiosa"},
+		{"gt-b", "gastown/crew/owl"},
+		{"gt-a", "gastown/polecats/furiosa"},
+	} {
+		if got := assignee(want.bead); got != want.assignee {
+			t.Errorf("assignee(%q) = %q, want %q", want.bead, got, want.assignee)
+		}
+	}
+	if want := []string{"gt-a", "gt-b"}; !slices.Equal(reads, want) {
+		t.Errorf("show reads = %v, want each bead once (%v)", reads, want)
+	}
+}
+
+// A read that fails yields no assignee even though the Spec it came with names
+// one, and the failure is memoized too: the sling is added once the tick
+// (gt-q18zv7).
+func TestSpecSlingAssigneesTreatsAReadErrorAsNoAssignee(t *testing.T) {
+	t.Parallel()
+	reads := 0
+	show := func(string) (specdispatch.Spec, error) {
+		reads++
+		return specdispatch.Spec{Assignee: "gastown/polecats/furiosa"}, errors.New("bd show: unreadable")
+	}
+	assignee := specSlingAssignees(show)
+
+	for i := range 2 {
+		if got := assignee("gt-a"); got != "" {
+			t.Errorf("call %d: assignee(gt-a) = %q, want no assignee for a failed read", i+1, got)
+		}
+	}
+	if reads != 1 {
+		t.Errorf("show reads = %d, want the failed read memoized to one", reads)
+	}
+}
+
+// Without a show seam there is nothing to read an assignee from (gt-q18zv7).
+func TestSpecSlingAssigneesWithoutAShowSeamHasNoAssignee(t *testing.T) {
+	t.Parallel()
+	if got := specSlingAssignees(nil)("gt-a"); got != "" {
+		t.Errorf("assignee(gt-a) with no show seam = %q, want none", got)
+	}
+}
+
 func withNote(s specdispatch.Spec, note string) specdispatch.Spec {
 	s.Notes = note
 	return s
