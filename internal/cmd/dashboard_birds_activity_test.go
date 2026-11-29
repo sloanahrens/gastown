@@ -153,6 +153,34 @@ func TestDashboardBirdActivityUnparsedTimeAnswersFalse(t *testing.T) {
 	}
 }
 
+// A failure text is fresh when it differs from the last one fresh was given
+// (gt-pll1zh).
+func TestLastTextReportsOnlyNewText(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		texts []string
+		fresh []bool
+	}{
+		{"first text is fresh", []string{"bd show: connection refused"}, []bool{true}},
+		{"a repeat is not fresh", []string{"bd show: connection refused", "bd show: connection refused"}, []bool{true, false}},
+		{"a different text is fresh", []string{"bd show: connection refused", "bd show: deadline exceeded"}, []bool{true, true}},
+		{"the earlier text again is fresh", []string{"bd show: connection refused", "bd show: deadline exceeded", "bd show: connection refused"}, []bool{true, true, true}},
+		{"an empty text is fresh first and a repeat after", []string{"", ""}, []bool{true, false}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var l lastText
+			for i, msg := range tc.texts {
+				if got := l.fresh(msg); got != tc.fresh[i] {
+					t.Errorf("fresh(%q) = %v, want %v", msg, got, tc.fresh[i])
+				}
+			}
+		})
+	}
+}
+
 // The hub the command builds puts each bird's last activity on its row. dunlin's
 // handoff bead was updated two hours ago, so its row carries that time; rictus
 // has no handoff bead, so its row carries none (gt-o5bifr). The fake store
