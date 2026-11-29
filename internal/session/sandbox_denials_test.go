@@ -3,6 +3,9 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -151,5 +154,139 @@ func TestSeatDenialsReadsTheSeatLog(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// seatDenied is one denial line in the shape openshell logs print.
+const seatDenied = "[1775014132.690] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(64) -> httpbin.org:443 [policy:- engine:opa]"
+
+// seatDenialRecord is the test seat's record.
+var seatDenialRecord = SandboxRecord{Session: openshellTestSession, Rig: openshellTestRig, Polecat: openshellTestPolecat}
+
+// seatDenialsBackend is a backend whose logs read answers reply, or fails with
+// err, whose clock is at, and which records its warnings.
+func seatDenialsBackend(t *testing.T, reply string, err error, at time.Time) (*openshellBackend, *[]string) {
+	t.Helper()
+	fake := &sandbox.Fake{Reply: map[string]string{"logs": reply}, Err: map[string]error{"logs": err}}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+	b.now = func() time.Time { return at }
+	warnings := &[]string{}
+	b.warnf = func(format string, args ...any) { *warnings = append(*warnings, fmt.Sprintf(format, args...)) }
+	return b, warnings
+}
+
+// seatDenialsArchive is the archive directory of the test seat.
+func seatDenialsArchive(b *openshellBackend) string {
+	return SandboxTranscriptArchiveDir(b.townRoot, openshellTestRig, openshellTestPolecat)
+}
+
+// TestSeatDenialsSavesTheDenialLines: saveSeatDenials writes the picked lines
+// under <session>-<UTC time>-denials.log, and a log with no denial line writes
+// nothing and makes no directory (gt-bettng).
+func TestSeatDenialsSavesTheDenialLines(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)
+	name := openshellTestSession + "-20261129T010203Z-denials.log"
+	for _, tt := range []struct {
+		name, log string
+		write     bool
+	}{
+		{"denial line", seatDenied + "\n", true},
+		{"allowed line only", "[x] [OCSF ] NET:OPEN ALLOWED /usr/bin/git\n", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, _ := seatDenialsBackend(t, tt.log, nil, at)
+			if err := b.saveSeatDenials(seatDenialRecord); err != nil {
+				t.Fatalf("saveSeatDenials() error = %v, want nil", err)
+			}
+			body, err := os.ReadFile(filepath.Join(seatDenialsArchive(b), name))
+			if tt.write && (err != nil || string(body) != tt.log) {
+				t.Fatalf("archived denial lines = %q, %v; want %q", body, err, tt.log)
+			}
+			if !tt.write {
+				if _, err := os.Stat(seatDenialsArchive(b)); !os.IsNotExist(err) {
+					t.Errorf("a log with no denial line made the archive directory (%v)", err)
+				}
+			}
+		})
+	}
+}
+
+// TestSeatDenialsErrors: a failed read is returned as seatDenialLines returns
+// it, and a failed mkdir or write is returned naming the sandbox (gt-bettng).
+func TestSeatDenialsErrors(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)
+	name := openshellTestSession + "-20261129T010203Z-denials.log"
+	readErr := errors.New("exit status 1")
+	tests := []struct {
+		name, want string
+		logErr     error
+		obstruct   func(t *testing.T, archive string)
+	}{
+		{"a failed read", "reading its denial lines", readErr, nil},
+		{"a failed mkdir", "creating the denial archive directory failed", nil, func(t *testing.T, archive string) {
+			if err := os.MkdirAll(filepath.Dir(archive), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(archive, nil, 0o644); err != nil { // a file where the seat's directory belongs
+				t.Fatal(err)
+			}
+		}},
+		{"a failed write", "writing its denial lines to the archive failed", nil, func(t *testing.T, archive string) {
+			if err := os.MkdirAll(filepath.Join(archive, name), 0o755); err != nil { // a directory where the file belongs
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, _ := seatDenialsBackend(t, seatDenied+"\n", tt.logErr, at)
+			if tt.obstruct != nil {
+				tt.obstruct(t, seatDenialsArchive(b))
+			}
+			var direct error
+			if tt.logErr != nil {
+				_, direct = b.seatDenialLines(seatDenialRecord)
+			}
+			err := b.saveSeatDenials(seatDenialRecord)
+			if err == nil || (direct != nil && err.Error() != direct.Error()) {
+				t.Fatalf("saveSeatDenials() error = %v, want %q returned", err, tt.want)
+			}
+			if !strings.Contains(err.Error(), openshellTestSession) || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error %q does not hold the sandbox and %q", err, tt.want)
+			}
+		})
+	}
+}
+
+// TestSeatDenialsPruneFailureWarns: a failed prune is warned once naming the
+// sandbox, the save still succeeds, and the denial file is written (gt-bettng).
+func TestSeatDenialsPruneFailureWarns(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	b, warnings := seatDenialsBackend(t, seatDenied+"\n", nil, now)
+	archive := seatDenialsArchive(b)
+	old := filepath.Join(archive, "old.jsonl")
+	if err := os.MkdirAll(archive, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(old, now.Add(-2*sandboxTranscriptKeep), now.Add(-2*sandboxTranscriptKeep)); err != nil {
+		t.Fatal(err)
+	}
+	b.archiveFS = (&failingArchiveFS{removeFail: map[string]bool{old: true}}).fs()
+	if err := b.saveSeatDenials(seatDenialRecord); err != nil {
+		t.Fatalf("a failed prune failed the save: %v", err)
+	}
+	if len(*warnings) != 1 || !strings.Contains((*warnings)[0], openshellTestSession) || !strings.Contains((*warnings)[0], "pruning the transcript archive failed") {
+		t.Fatalf("warnings = %q, want one naming the sandbox and the failed prune", *warnings)
+	}
+	if body, err := os.ReadFile(filepath.Join(archive, openshellTestSession+"-"+now.UTC().Format("20060102T150405Z")+"-denials.log")); err != nil || string(body) != seatDenied+"\n" {
+		t.Fatalf("denial file = %q, %v; want it written despite the failed prune", body, err)
 	}
 }
