@@ -41,6 +41,14 @@ type SingleUseEnv interface {
 	SandboxSeat(rig, polecat string) (bool, error)
 }
 
+// StaleHookEnv is the optional half of ReapEnv the reap pass clears a dead
+// seat's stale hook with before it reads the recovery verdict.
+type StaleHookEnv interface {
+	// ClearStaleHook clears polecat's stale agent-bead hook, reporting whether
+	// it did. An error leaves the hook alone.
+	ClearStaleHook(rig, polecat string) (bool, error)
+}
+
 // TrimEnv is the optional half of ReapEnv the directory-cap trim needs. The
 // reap pass leaves a reusable seat alone: that is a rig's capacity, and a
 // quiet skip is how a healthy pool reads. A rig at its polecat directory cap is
@@ -135,6 +143,17 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 		return Finding{}, false // the seat pass owns a seat with live work
 	}
 
+	// A dead seat's hook can outlive its work: the bead went back, went to
+	// another seat or closed, so check-recovery reads NEEDS_RECOVERY for a seat
+	// whose only trouble is the stale hook. Clear it first, so the verdict
+	// judges the seat as it now is (gt-i1vjpv). A dry run changes nothing.
+	if !s.o.Reap.DryRun {
+		if sh, ok := s.reapEnv.(StaleHookEnv); ok {
+			if _, err := sh.ClearStaleHook(rig, name); err != nil {
+				return unknown("stale hook not cleared", err)
+			}
+		}
+	}
 	rv, err := s.reapEnv.Recovery(rig, name)
 	if err != nil {
 		return unknown("recovery verdict unreadable", err)
