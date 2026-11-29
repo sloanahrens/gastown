@@ -23,8 +23,10 @@ func TestIntegrationExecRunnerReturnsStdout(t *testing.T) {
 	}
 }
 
-// A failing exit is an *exec.ExitError carrying the exit status, and the child's
-// stdout is neither returned nor part of the error text (gt-gr4dmu).
+// A failing exit is an *exec.ExitError carrying the exit status; the child's
+// stdout is returned beside the error and never in its text, because output can
+// hold a secret. CheckDNS reads a failed lookup's resolv.conf from it, so it
+// must survive a non-zero exit (gt-gr4dmu).
 func TestIntegrationExecRunnerFailingExitCarriesNoOutput(t *testing.T) {
 	t.Parallel()
 	out, err := execRunner(context.Background(), "sh", "-c", "printf secret-stdout; exit 3")
@@ -35,8 +37,8 @@ func TestIntegrationExecRunnerFailingExitCarriesNoOutput(t *testing.T) {
 	if got := exitErr.ExitCode(); got != 3 {
 		t.Errorf("execRunner(exit 3) exit code = %d, want 3", got)
 	}
-	if len(out) != 0 {
-		t.Errorf("execRunner(exit 3) stdout = %q, want none on a failing exit", out)
+	if got := string(out); got != "secret-stdout" {
+		t.Errorf("execRunner(exit 3) stdout = %q, want %q returned beside the error", got, "secret-stdout")
 	}
 	if strings.Contains(err.Error(), "secret-stdout") {
 		t.Errorf("execRunner(exit 3) error %q carries the child's stdout", err)
