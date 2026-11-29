@@ -1,9 +1,11 @@
 # Spec dispatcher
 
 The spec dispatcher (gt-4k3fj.5) turns a spec bead into a running polecat
-without an operator or mayor in the loop. A spec is a work bead written against
-the D10 template (`~/.claude/docs/agents/spec-template.md`), usually by
-`/workorder`.
+without an operator or mayor in the loop. A spec is a work bead with the
+sections the lint checks — Goal, Constraints, Out of scope, Gate and Size
+unless a template file supplies its own list — an acceptance list, and a Size
+Change line when the lint's budget setting asks for one; `/workorder` usually
+writes it.
 
 ## Shape is a property of every work bead
 
@@ -92,11 +94,12 @@ Exit 0 means clean. Exit 1 means refused. Exit 2 means the spec needs planning:
 label `needs-planning`, a Size that says planning, or more than six
 acceptance items. `--json` does not change the exit codes.
 
-The required `## ` sections are the template file's when that file exists:
-`daemon.patrols.spec_dispatch.template` in `settings/config.json`, else
-`~/.claude/docs/agents/spec-template.md`. With no template file, or one
-carrying no `## ` heading, the built-in Goal, Constraints, Out of scope, Gate
-and Size are checked instead.
+The required `## ` sections come from, in order, the file named by
+`daemon.patrols.spec_dispatch.template` in `settings/config.json`; with that
+key unset, `~/.claude/docs/agents/spec-template.md` when the file exists and
+carries `## ` headings; otherwise the built-in Goal, Constraints, Out of
+scope, Gate and Size. A named file that is missing or carries no `## ` heading
+falls back to the built-in list too.
 
 ## `gt spec dispatch`
 
