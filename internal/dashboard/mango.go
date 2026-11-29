@@ -51,8 +51,14 @@ const (
 	mangoWeeklyMax     = 26
 	mangoEventsMax     = 16
 
-	// mangoFreeTextMax caps a condition's text and an event's what, the two
-	// strings the page draws whose length the writer does not bound, in runes.
+	// mangoEstimateBandsMax caps the estimate profile at the writer's five
+	// bands, narrowest first. A band past the cap is not one the analysis
+	// measured, so the page draws the first five and no more.
+	mangoEstimateBandsMax = 5
+
+	// mangoFreeTextMax caps a condition's text, an event's what and an estimate
+	// band's name, the strings the page draws whose length the writer does not
+	// bound, in runes.
 	mangoFreeTextMax = 120
 
 	// The footer's caps: one missing column's name, and how many the footer
@@ -123,6 +129,7 @@ type mangoPanel struct {
 	HoldoutEras    map[string]int `json:"holdout_eras"`
 	Weekly         []mangoWeek    `json:"weekly"`
 	Events         []mangoEvent   `json:"events"`
+	EstimateBands  []mangoBand    `json:"estimate_bands"`
 	Targets        []mangoTarget  `json:"targets"`
 }
 
@@ -138,6 +145,17 @@ type mangoWeek struct {
 	Week          string  `json:"week"`
 	Landings      int     `json:"landings"`
 	RejectedShare float64 `json:"rejected_share"`
+}
+
+// mangoBand is one estimate band as the file writes it: the band's name, the
+// landings it took, the shares of them rejected before landing and reaching the
+// overrun stop, and whether its landings are too few for the shares to read.
+type mangoBand struct {
+	Band          string  `json:"band"`
+	Landings      int     `json:"landings"`
+	RejectedShare float64 `json:"rejected_share"`
+	OverrunShare  float64 `json:"overrun_share"`
+	Thin          bool    `json:"thin"`
 }
 
 // mangoEvent is one regime event the trend is marked with, as the file writes
@@ -225,6 +243,17 @@ type MangoWeek struct {
 	RejectedShare float64 `json:"rejected_share"`
 }
 
+// MangoBand is one estimate band as the page draws it: the band's name, the
+// landings it took, the shares of them rejected before landing and reaching the
+// overrun stop, and whether its landings are thin.
+type MangoBand struct {
+	Band          string  `json:"band"`
+	Landings      int     `json:"landings"`
+	RejectedShare float64 `json:"rejected_share"`
+	OverrunShare  float64 `json:"overrun_share"`
+	Thin          bool    `json:"thin,omitempty"`
+}
+
 // MangoEvent is one regime change the trend is marked with: the day and what
 // changed.
 type MangoEvent struct {
@@ -278,17 +307,26 @@ type Mango struct {
 	// Weekly is the rejected-share trend, oldest first, and Events the regime
 	// changes drawn against it. Both are empty lists, never null, on a panel
 	// that carried neither.
-	Weekly  []MangoWeek   `json:"weekly"`
-	Events  []MangoEvent  `json:"events"`
-	Targets []MangoTarget `json:"targets"`
-	Counts  MangoCounts   `json:"counts"`
+	Weekly []MangoWeek  `json:"weekly"`
+	Events []MangoEvent `json:"events"`
+	// EstimateBands is the estimate profile, narrowest band first. It is an
+	// empty list, never null, on a panel that carried none.
+	EstimateBands []MangoBand   `json:"estimate_bands"`
+	Targets       []MangoTarget `json:"targets"`
+	Counts        MangoCounts   `json:"counts"`
 }
 
 // ReadMango returns the town-metrics panel in dir as it stands at now. A panel
 // that is not there reads as missing, one the reader cannot use as error, and
 // one generated more than mangoStale before now as stale.
 func ReadMango(dir string, now time.Time) *Mango {
-	m := &Mango{At: now, Targets: []MangoTarget{}, Weekly: []MangoWeek{}, Events: []MangoEvent{}}
+	m := &Mango{
+		At:            now,
+		Targets:       []MangoTarget{},
+		Weekly:        []MangoWeek{},
+		Events:        []MangoEvent{},
+		EstimateBands: []MangoBand{},
+	}
 	raw, err := readRegularCloudFile(filepath.Join(dir, mangoPanelFile), mangoPanelMaxBytes, errMangoOversize)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -329,6 +367,7 @@ func ReadMango(dir string, now time.Time) *Mango {
 	m.Train, m.Holdout = mangoSpanOf(p.Train), mangoSpanOf(p.Holdout)
 	m.TrainEras, m.HoldoutEras = p.TrainEras, p.HoldoutEras
 	m.Weekly, m.Events = mangoWeeks(p.Weekly), mangoEvents(p.Events)
+	m.EstimateBands = mangoEstimateBands(p.EstimateBands)
 	m.Targets, m.Counts = targets, counts
 	m.State, m.Note = mangoFreshness(gen, now)
 	return m
@@ -523,6 +562,32 @@ func mangoEvents(in []mangoEvent) []MangoEvent {
 	}
 	if len(out) > mangoEventsMax {
 		out = out[len(out)-mangoEventsMax:]
+	}
+	return out
+}
+
+// mangoEstimateBands builds the page's estimate profile from the panel's: a row
+// whose shares are not proportions or whose landings are negative is dropped,
+// since it is not a count the writer measured, and the rest keep the writer's
+// numbers with their name stripped and capped like every other panel string.
+// The writer orders the bands narrowest first, so a list over the cap keeps the
+// first five.
+func mangoEstimateBands(in []mangoBand) []MangoBand {
+	out := make([]MangoBand, 0, len(in))
+	for _, b := range in {
+		if b.Landings < 0 || !mangoFraction(b.RejectedShare) || !mangoFraction(b.OverrunShare) {
+			continue
+		}
+		out = append(out, MangoBand{
+			Band:          cloudText(b.Band, mangoFreeTextMax),
+			Landings:      b.Landings,
+			RejectedShare: b.RejectedShare,
+			OverrunShare:  b.OverrunShare,
+			Thin:          b.Thin,
+		})
+		if len(out) == mangoEstimateBandsMax {
+			break
+		}
 	}
 	return out
 }
