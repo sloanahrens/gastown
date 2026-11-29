@@ -4993,8 +4993,13 @@ function renderDolt(s) {
   if (!p && !r) return;
   if (!p) {
     const failed = !!(r && r.error);
+    // A read with no data is a failure, a read that has not happened yet, or
+    // one that went stale; readOf's never flag (neverRead) keeps the last two
+    // apart. The failure is answered first, so an empty stamp on an error still
+    // reads as the failure it is.
+    const never = !!(r && r.never);
     note.className = "r " + (failed ? "badc" : "warnc");
-    note.textContent = "unavailable — " + (failed ? "the read failed" : "the read went stale");
+    note.textContent = "unavailable — " + (failed ? "the read failed" : never ? "the read has not happened yet" : "the read went stale");
     return;
   }
   const sections = p.sections || [];
