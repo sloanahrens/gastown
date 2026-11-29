@@ -675,7 +675,7 @@ func TestCostChartFoldsDailyOpenHourlyClosedEachSavedUnderItsKey(t *testing.T) {
 	if got := foldClosed(t, dom, "cost.hourly"); got {
 		t.Error("Hourly spend did not open on a click")
 	}
-	saved := dom.storage(t)["gt-fold"]
+	saved := dom.storage(t)["gt-fold-2"]
 	if !strings.Contains(saved, `"cost.hourly":false`) || strings.Contains(saved, "cost.daily") {
 		t.Errorf("the choice is saved as %q, want the hourly key alone", saved)
 	}

@@ -195,7 +195,7 @@ func TestTheStandalonePolecatsPaneIsGone(t *testing.T) {
 
 // TestThePolecatsSectionCollapsesAndIsRememberedInLandings opens the section
 // from the closed default, reads the table it draws, then closes it and
-// reloads: the same key the other sections use, saved in gt-fold, so the choice
+// reloads: the same key the other sections use, saved in gt-fold-2, so the choice
 // holds across a reload (gt-jh34cr).
 func TestThePolecatsSectionCollapsesAndIsRememberedInLandings(t *testing.T) {
 	t.Parallel()
@@ -211,8 +211,8 @@ func TestThePolecatsSectionCollapsesAndIsRememberedInLandings(t *testing.T) {
 
 	dom.press(t, "polecats", "click")
 	wantFold(t, dom.fold(t, "polecats"), "polecats", true)
-	if got := dom.storage(t)["gt-fold"]; !regexp.MustCompile(`"polecats":\s*true`).MatchString(got) {
-		t.Errorf("gt-fold holds %q after the reader closed the Polecats section, want polecats true", got)
+	if got := dom.storage(t)["gt-fold-2"]; !regexp.MustCompile(`"polecats":\s*true`).MatchString(got) {
+		t.Errorf("gt-fold-2 holds %q after the reader closed the Polecats section, want polecats true", got)
 	}
 	reloaded := newPageDOMStoring(t, dom.storage(t))
 	wantFold(t, reloaded.fold(t, "polecats"), "polecats", true)

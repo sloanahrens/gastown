@@ -36,7 +36,7 @@ func newPageDOMOpening(t *testing.T, keys ...string) *pageDOM {
 	if err != nil {
 		t.Fatalf("saving the opened sections: %v", err)
 	}
-	return newPageDOMStoring(t, map[string]string{"gt-fold": string(raw)})
+	return newPageDOMStoring(t, map[string]string{"gt-fold-2": string(raw)})
 }
 
 // foldIsDefaultOpen reports whether key is one of the sections the page opens.
@@ -257,14 +257,14 @@ func TestFoldPaneThatOptsOutStaysClosed(t *testing.T) {
 func TestFoldSavedChoiceWinsOverTheDefault(t *testing.T) {
 	t.Parallel()
 
-	dom := newPageDOMStoring(t, map[string]string{"gt-fold": `{"landings":true,"rigs":false}`})
+	dom := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"landings":true,"rigs":false}`})
 	wantFold(t, dom.fold(t, "landings"), "landings", true) // the default is open
 	wantFold(t, dom.fold(t, "rigs"), "rigs", false)        // the default is closed
 
 	dom.press(t, "rigs", "click")
 	stored := dom.storage(t)
 	var fold map[string]bool
-	if err := json.Unmarshal([]byte(stored["gt-fold"]), &fold); err != nil {
+	if err := json.Unmarshal([]byte(stored["gt-fold-2"]), &fold); err != nil {
 		t.Fatalf("the page's saved folds: %v (storage: %v)", err, stored)
 	}
 	if !fold["rigs"] {
@@ -282,68 +282,46 @@ func TestFoldCostStartsClosedOnEveryLoad(t *testing.T) {
 	t.Parallel()
 
 	for _, saved := range []string{`{}`, `{"cost":false}`, `{"cost":true}`} {
-		dom := newPageDOMStoring(t, map[string]string{"gt-fold": saved})
+		dom := newPageDOMStoring(t, map[string]string{"gt-fold-2": saved})
 		wantFold(t, dom.fold(t, "cost"), "cost", true)
 		// the other panels still follow their own lists
 		wantFold(t, dom.fold(t, "landings"), "landings", false)
 		wantFold(t, dom.fold(t, "rigs"), "rigs", true)
 	}
 
-	dom := newPageDOMStoring(t, map[string]string{"gt-fold": `{"cost":false}`})
+	dom := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"cost":false}`})
 	dom.press(t, "cost", "click")
 	wantFold(t, dom.fold(t, "cost"), "cost", false)
 	dom.press(t, "cost", "click")
 	wantFold(t, dom.fold(t, "cost"), "cost", true)
 }
 
-// A choice saved before the sections had keys — in gt-collapsed, under the
-// heading's own text — still applies where the new key says nothing, so a
-// reader who folded a pane yesterday finds it folded today.
-func TestFoldChoiceFromBeforeTheKeysStillApplies(t *testing.T) {
+// The fold key was reset once, so a browser still holding the pre-reset entries
+// — the old gt-fold map, where true closed a section, and the even older
+// gt-collapsed titles — reads every section exactly as a browser with nothing
+// saved. A choice made before the reset neither opens a panel the new defaults
+// close nor closes Landings, which the new defaults open (gt-3qvtgu).
+func TestFoldSavedChoicesFromBeforeTheResetAreIgnored(t *testing.T) {
 	t.Parallel()
 
-	legacy := newPageDOMStoring(t, map[string]string{"gt-collapsed": `{"Polecats":true,"Rigs":false}`})
-	wantFold(t, legacy.fold(t, "polecats"), "polecats", true) // the legacy entry read it closed
-	wantFold(t, legacy.fold(t, "rigs"), "rigs", false)        // the legacy entry read it open
-
-	// A new key with a choice of its own is the one that counts.
-	both := newPageDOMStoring(t, map[string]string{
-		"gt-collapsed": `{"Polecats":true}`,
-		"gt-fold":      `{"polecats":false}`,
+	before := newPageDOMStoring(t, map[string]string{
+		"gt-fold":      `{"landings":true,"polecats":false,"beads":false,"rigs":false,"cost":false}`,
+		"gt-collapsed": `{"Landings":true,"Polecats":true,"Rigs":false}`,
 	})
-	wantFold(t, both.fold(t, "polecats"), "polecats", false)
-}
-
-// The Work section the split removed saved its fold under the key "work" and
-// under its old heading text. Neither applies to Polecats or Beads, so a reader
-// who had folded the old panel still gets the two new panels' own defaults:
-// both start closed (gt-sfpm6, gt-lpo20, gt-jh34cr).
-func TestFoldOldSavedWorkFoldDoesNotHideThePolecatsAndBeadsPanels(t *testing.T) {
-	t.Parallel()
-
-	// A reader who folded the old Work panel: Polecats starts closed by its own
-	// default; the old entry neither opens nor closes it.
-	folded := newPageDOMStoring(t, map[string]string{
-		"gt-fold":      `{"work":true}`,
-		"gt-collapsed": `{"Work":true,"Work queue":true}`,
-	})
-	wantFold(t, folded.fold(t, "polecats"), "polecats", true)
-
-	// A reader who had the old Work panel open: neither new panel takes that
-	// choice; each starts closed by its own default.
-	opened := newPageDOMStoring(t, map[string]string{
-		"gt-fold":      `{"work":false}`,
-		"gt-collapsed": `{"Work":false,"Work queue":false}`,
-	})
-	wantFold(t, opened.fold(t, "polecats"), "polecats", true)
-	wantFold(t, opened.fold(t, "beads"), "beads", true)
-
-	// Beads' own key still wins over the old names.
-	own := newPageDOMStoring(t, map[string]string{
-		"gt-fold":      `{"work":true,"beads":false}`,
-		"gt-collapsed": `{"Work":true,"Work queue":true}`,
-	})
-	wantFold(t, own.fold(t, "beads"), "beads", false)
+	fresh := newPageDOM(t)
+	for _, key := range before.foldKeys(t) {
+		got, err := json.Marshal(before.fold(t, key))
+		if err != nil {
+			t.Fatalf("reading the %s section: %v", key, err)
+		}
+		want, err := json.Marshal(fresh.fold(t, key))
+		if err != nil {
+			t.Fatalf("reading the fresh page's %s section: %v", key, err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("the %s section reads %s with the pre-reset entries saved, want the fresh page's %s", key, got, want)
+		}
+	}
 }
 
 // Storage that throws — private mode, a locked-down browser — leaves the page
@@ -553,11 +531,11 @@ func TestPolecatsAndBeadsStartClosedByDefault(t *testing.T) {
 	wantFold(t, dom.fold(t, "polecats"), "polecats", true)
 	wantFold(t, dom.fold(t, "beads"), "beads", true)
 
-	beadsOpen := newPageDOMStoring(t, map[string]string{"gt-fold": `{"beads":false}`})
+	beadsOpen := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"beads":false}`})
 	wantFold(t, beadsOpen.fold(t, "beads"), "beads", false)
-	polecatsOpen := newPageDOMStoring(t, map[string]string{"gt-fold": `{"polecats":false}`})
+	polecatsOpen := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"polecats":false}`})
 	wantFold(t, polecatsOpen.fold(t, "polecats"), "polecats", false)
-	polecatsClosed := newPageDOMStoring(t, map[string]string{"gt-fold": `{"polecats":true}`})
+	polecatsClosed := newPageDOMStoring(t, map[string]string{"gt-fold-2": `{"polecats":true}`})
 	wantFold(t, polecatsClosed.fold(t, "polecats"), "polecats", true)
 }
 
@@ -670,7 +648,7 @@ func TestFoldStateIsRemembered(t *testing.T) {
 	dom.press(t, "birds", "click")    // opens a default-closed one
 	stored := dom.storage(t)
 	var saved map[string]bool
-	if err := json.Unmarshal([]byte(stored["gt-fold"]), &saved); err != nil {
+	if err := json.Unmarshal([]byte(stored["gt-fold-2"]), &saved); err != nil {
 		t.Fatalf("the page's saved folds: %v (storage: %v)", err, stored)
 	}
 	if !saved["landings"] || saved["birds"] {
