@@ -22,10 +22,10 @@ func cacheTrimRemovalStats(log string) (map[string]int64, error) {
 	return cacheTrimHelperStats(log, "removal", cacheTrimRemovalStatsFields)
 }
 
-// cacheTrimHelperStats returns the fields of log's one line starting with kind
-// under their ledger keys. It refuses, with a nil map, any other count of such
-// lines, a cut final line, and a field missing, repeated, unknown or not a
-// non-negative number; the error quotes at most 80 runes of the line.
+// cacheTrimHelperStats returns the fields of log's one line whose first word is
+// kind under their ledger keys. It refuses, with a nil map, any other count of
+// such lines, a cut final line, and a field missing, repeated, unknown or not a
+// non-negative int64 in decimal digits; the error quotes 80 runes at most.
 func cacheTrimHelperStats(log, kind string, fields []cacheTrimStatsField) (map[string]int64, error) {
 	lines := strings.Split(log, "\n")
 	var found []string
@@ -55,8 +55,8 @@ func cacheTrimHelperStats(log, kind string, fields []cacheTrimStatsField) (map[s
 			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("repeats the field %q", name))
 		}
 		n, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || n < 0 {
-			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("has field %q that is not a non-negative number: %q", name, value))
+		if !allDigits(value) || err != nil {
+			return nil, cacheTrimStatsRefuse(kind, found[0], fmt.Sprintf("has field %q that is not a non-negative int64: %q", name, value))
 		}
 		got[f.ledger] = n
 	}
