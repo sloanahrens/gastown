@@ -49,11 +49,6 @@ type redHoldInputs struct {
 	// WaitingUnread marks the count unread: behind-main keeps its previous
 	// reason and every other trigger still reads.
 	WaitingUnread bool
-	// OldestGreenAt is the oldest green date across the swept rigs, where a rig's
-	// green date is the newer of LastGreenAt and LastGreenConfirmedAt so a skip on
-	// an unchanged green tip refreshes it; the zero time means unknown and
-	// triggers nothing.
-	OldestGreenAt time.Time
 	// UpdateOutcome is the last update run's outcome; "", "ok" and "running"
 	// are healthy and anything else holds as roll-failed.
 	UpdateOutcome string
@@ -123,14 +118,12 @@ type redHoldSources struct {
 // A rig whose record could not be read is left out of the inputs, keeping its
 // prior state, and named in the second value in Rigs order so the caller can log
 // it. Each sweep carries its rig's newer LastGreenAt and LastGreenConfirmedAt as
-// GreenAt, zero when the rig has neither; OldestGreenAt is the oldest of them,
-// zero when any rig has neither; ImagesRetries is the largest count across the
-// known rigs.
+// GreenAt, zero when the rig has neither; there is no town-wide oldest date, so
+// green staleness is judged per sweep and one undated rig hides no other
+// (gt-xhnnm1). ImagesRetries is the largest count across the known rigs.
 func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 	var in redHoldInputs
 	var unknown []string
-	var oldest time.Time
-	noGreen := false
 	for _, rig := range src.Rigs {
 		st, err := src.Read(rig)
 		s, ok := redHoldSweepOf(rig, st, err)
@@ -154,13 +147,7 @@ func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 			retries = st.ImagesRetries
 		}
 		in.ImagesRetries = max(in.ImagesRetries, retries)
-		if greenAt.IsZero() {
-			oldest, noGreen = time.Time{}, true
-		} else if !noGreen && (oldest.IsZero() || greenAt.Before(oldest)) {
-			oldest = greenAt
-		}
 	}
-	in.OldestGreenAt = oldest
 	return in, unknown
 }
 
@@ -178,10 +165,12 @@ type redHoldGroup struct {
 // rig other than rebuildGTSourceRig holds only that rig; a gastown sweep holds
 // the town, as does every other trigger. A sweep under redHoldSweepCycles
 // contributes nothing; at or above it is sweep-no-result when unread, sweep-red
-// otherwise, with Detail naming every rig. Waiting at or above redHoldBehind is
-// behind-main; an unread count keeps prev's behind-main reason. An OldestGreenAt
-// older than redHoldGreenStale is green-stale, and the zero time is unknown and
-// adds nothing. An UpdateOutcome other than "", "ok" or "running" is roll-failed;
+// otherwise, with Detail naming every rig. A sweep whose GreenAt is older than
+// redHoldGreenStale is green-stale at the same scope, its Detail prefixed with
+// the rig name for a rig other than gastown; the zero GreenAt is unknown and
+// adds nothing, so one undated rig hides no other (gt-xhnnm1). Waiting at or
+// above redHoldBehind is behind-main; an unread count keeps prev's behind-main
+// reason. An UpdateOutcome other than "", "ok" or "running" is roll-failed;
 // ImagesRetries at or above tierSweepImagesRetryMax is images-failed; any
 // PairStuck sha is pair-stuck; any MainRed rig is main-red, with Detail naming
 // every rig.
@@ -197,6 +186,15 @@ func evalRedHold(in redHoldInputs, now time.Time, prev dispatch.RedHoldRecord) d
 		g.detail = append(g.detail, detail)
 	}
 	for _, s := range in.Sweeps {
+		if age := now.Sub(s.GreenAt); !s.GreenAt.IsZero() && age > redHoldGreenStale {
+			detail := fmt.Sprintf("no green sweep for %dh", int(age.Hours()))
+			rig := ""
+			if s.Rig != rebuildGTSourceRig {
+				rig = s.Rig
+				detail = s.Rig + ": " + detail
+			}
+			add(dispatch.RedHoldGreenStale, rig, detail)
+		}
 		if s.RedCycles < redHoldSweepCycles {
 			continue
 		}
@@ -218,9 +216,6 @@ func evalRedHold(in redHoldInputs, now time.Time, prev dispatch.RedHoldRecord) d
 		}
 	} else if in.Waiting >= redHoldBehind {
 		add(dispatch.RedHoldBehindMain, "", fmt.Sprintf("%d landings behind main", in.Waiting))
-	}
-	if age := now.Sub(in.OldestGreenAt); !in.OldestGreenAt.IsZero() && age > redHoldGreenStale {
-		add(dispatch.RedHoldGreenStale, "", fmt.Sprintf("no green sweep for %dh", int(age.Hours())))
 	}
 	if o := in.UpdateOutcome; o != "" && o != "ok" && o != "running" {
 		add(dispatch.RedHoldRollFailed, "", fmt.Sprintf("update %s at %s", o, redHoldShort(in.UpdateTarget)))
