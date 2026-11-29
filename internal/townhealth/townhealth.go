@@ -690,6 +690,12 @@ type DispatchRecord struct {
 	// Unlike the operator's Hold it reports a fault elsewhere in the town,
 	// so the field reads RED the moment one stands (gt-xq3s9u).
 	RedHold string
+	// RigRedHold names the labels of rig-scoped red hold reasons, comma
+	// separated; empty while none stands. It holds automatic dispatch for the
+	// named rigs only, so the field reads RED only where it would otherwise
+	// be green, never over the town-wide RedHold or a worse verdict
+	// (gt-4g0rlu).
+	RigRedHold string
 	// Parked names why the dispatcher is not ticking at all — the seat
 	// settings it reads every tick could not be read — and is empty while
 	// reads work. A parked ticker runs no tick to record, so without this
@@ -1603,6 +1609,10 @@ func withFailedLabels(f Field, n int) Field {
 // line keeps its spacing where every other value is compacted (gt-xq3s9u).
 const redHoldPrefix = "held by red hold ("
 
+// rigRedHoldPrefix begins the dispatcher value that names the rig-scoped red
+// hold labels (gt-4g0rlu).
+const rigRedHoldPrefix = "rig held("
+
 // dispatchField judges the dispatcher's own state; dispatch adds the beads the
 // spec-dispatch-failed label holds out of the queue to whatever it returns.
 func dispatchField(in Inputs, rec DispatchRecord, ticks []DispatchTick, win time.Duration) Field {
@@ -1615,6 +1625,26 @@ func dispatchField(in Inputs, rec DispatchRecord, ticks []DispatchTick, win time
 			Value:  redHoldPrefix + rec.RedHold + ")",
 			Detail: "the red hold stands: " + rec.RedHold}
 	}
+	f := dispatchOwnState(in, rec, ticks, win)
+	// A rig-scoped red hold stops automatic dispatch for the named rigs alone
+	// (gt-kk2n8r), so it reddens an otherwise green field while the town hold
+	// above and a worse verdict keep saying what they say (gt-4g0rlu).
+	if rec.RigRedHold != "" && f.Verdict == Green {
+		f.Verdict = Red
+		f.Value = rigRedHoldPrefix + rec.RigRedHold + ")"
+		f.Detail = "the rig red hold stands: " + rec.RigRedHold
+		// The operator's hold still stands behind the fault, and the field
+		// keeps its reason (gt-4g0rlu).
+		if rec.Hold != "" {
+			f.Detail += "; operator hold: " + rec.Hold
+		}
+	}
+	return f
+}
+
+// dispatchOwnState judges the dispatcher without either red hold, which
+// dispatchField applies around it.
+func dispatchOwnState(in Inputs, rec DispatchRecord, ticks []DispatchTick, win time.Duration) Field {
 	if rec.Hold != "" {
 		return Field{Name: FieldDispatch, Tag: Recorded, Verdict: Green, Value: "held", Detail: rec.Hold}
 	}
