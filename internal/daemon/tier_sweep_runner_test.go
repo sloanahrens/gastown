@@ -2056,7 +2056,8 @@ func TestTierSweepRunnerCollect(t *testing.T) {
 // Progress step's stdout is stored as progress.json in the run's output
 // directory. A plan with no Progress step writes nothing, and so does a read
 // that fails because the run has not written the record yet, or because its pod
-// is not scheduled onto a host yet. A step that fails for any other reason, or
+// is not scheduled onto a host yet, its runner container is not started yet, or
+// the pod has already succeeded. A step that fails for any other reason, or
 // prints what is not a JSON object, leaves the record
 // the last poll stored. A failed step's error carries the stderr it printed,
 // cut to its last 200 bytes.
@@ -2089,6 +2090,12 @@ func TestTierSweepRunnerProgress(t *testing.T) {
 		{name: "the runner-container phrases match without regard to case", failStep: true, progressErr: []byte("Error: Unable To Upgrade Connection: Container Not Found (\"Runner\")\n"), wantExec: true, wantFile: earlier},
 		{name: "a container-not-found naming another container is still returned", failStep: true, progressErr: []byte("error: unable to upgrade connection: container not found (\"sidecar\")\n"), wantExec: true, wantErr: true, wantErrText: "container not found", wantFile: earlier},
 		{name: "the container-not-found phrase alone is still returned", failStep: true, progressErr: []byte("error: container not found (\"runner\")\n"), wantExec: true, wantErr: true, wantErrText: "container not found", wantFile: earlier},
+		{name: "a read of a pod that already succeeded is not a failure", failStep: true, progressErr: []byte("error: cannot exec into a container in a completed pod; current phase is Succeeded\n"), wantExec: true, wantFile: earlier},
+		{name: "the succeeded-pod phrases match without regard to case", failStep: true, progressErr: []byte("Error: Cannot Exec Into A Container In A Completed Pod; Current Phase Is Succeeded\n"), wantExec: true, wantFile: earlier},
+		{name: "a completed pod in the failed phase is still returned", failStep: true, progressErr: []byte("error: cannot exec into a container in a completed pod; current phase is Failed\n"), wantExec: true, wantErr: true, wantErrText: "current phase is Failed", wantFile: earlier},
+		{name: "the completed-pod phrase alone is still returned", failStep: true, progressErr: []byte("error: cannot exec into a container in a completed pod\n"), wantExec: true, wantErr: true, wantErrText: "completed pod", wantFile: earlier},
+		{name: "the succeeded phase alone is still returned", failStep: true, progressErr: []byte("error: current phase is Succeeded\n"), wantExec: true, wantErr: true, wantErrText: "current phase is Succeeded", wantFile: earlier},
+		{name: "the completed-pod and succeeded phrases on separate lines are still returned", failStep: true, progressErr: []byte("error: cannot exec into a container in a completed pod\nerror: current phase is Succeeded\n"), wantExec: true, wantErr: true, wantErrText: "completed pod", wantFile: earlier},
 		{name: "an upgrade failure naming another cause is still returned", failStep: true, progressErr: []byte("error: unable to upgrade connection: 404 Not Found\n"), wantExec: true, wantErr: true, wantErrText: "404 Not Found", wantFile: earlier},
 		{name: "the two unscheduled-pod phrases on separate lines are still returned", failStep: true, progressErr: []byte("error: unable to upgrade connection\nerror: pod gt-sweep-w-gastown does not have a host assigned\n"), wantExec: true, wantErr: true, wantErrText: "unable to upgrade connection", wantFile: earlier},
 		{name: "a failure naming another missing file is still returned", failStep: true, progressErr: []byte("error: stat /etc/kubernetes/admin.conf: no such file or directory\n"), wantExec: true, wantErr: true, wantErrText: "no such file or directory", wantFile: earlier},
