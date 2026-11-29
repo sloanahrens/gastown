@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-11-29 gt-0covib: the "Before gt done" section is one line pointing at the formula's self-review step; the intro, eleven numbered checks and closing line are cut.
 - 2026-11-27 gt-82g9zr: rule 9 says await the overseer if refused, not past twice (same length): the spec lint's declared-lines line is advice only, never a refusal, and gt done is the gate (seventeen rules).
 - 2026-11-23 gt-r4cnk2: rule 7 sends a test that needs a private directory to PrivateTempDir(t) (internal/testutil), a t.TempDir() at 0700, because a CI job can run under an open umask while a seat's sandbox does not and internal/testpolicy refuses a per-test 0o700 chmod; the rule names no chmod; paid for by trimming rule 7's om flags to their three phrases, rendered size 14,412 to 14,411 and the ceiling lowered.
 - 2026-11-23 gt-hkllkj: rule 9 carries the contradiction rule -- an acceptance box and a Constraint that cannot both hold means STOP and escalate naming both, never an exemption, allowlist row or special case -- naming mol-polecat-work item 10 as authoritative; paid for by trimming rule 9's own om flags and line-limit wording, rendered size 14,418 to 14,412 and the ceiling lowered (seventeen rules).
@@ -152,18 +153,4 @@ Code that builds a view, a total, a bill or a limit for one workspace checks tha
 
 # Before gt done
 
-Run these on your added lines, in the order om rejects most. `D` below stands for `git diff -U0 origin/main...HEAD`, run as written with the pipe after it.
-
-1. Errors (rule 1): `D -- '*.go' | grep -nE '^\+.*(_ = |, _ :?= )'`, and read every added `if err != nil` branch. Each hit returns, wraps or escalates.
-2. Wiring (12): `D -- '*.go' | grep -E '^\+func '`, then `grep -rn <name>` for a caller outside tests. Compare with your plan.
-3. Red without the code (2, 3, 10): each added refusal branch and call has a test row; delete the guard or call, run its `-run` test, see it fail, restore.
-4. Docs and comments (14): `D | grep -nE '^\+\s*(//|#|\*|-)'`; read each line against the code.
-5. State and bounds (13): name what ends each cache, lock, retry, timeout or reset you added.
-6. Input (4): each caller or file value reaching a path, argv or request is validated first.
-7. Test hygiene (7, 8): `D -- '*_test.go' | grep -nE '^\+.*(time\.Sleep|time\.After|Setenv|Getenv|UserHomeDir|/tmp|exec\.Command)'` is empty or justified.
-8. Secrets (11): no added error or log line prints captured output, a token or a password.
-9. Scope (9): `git diff --stat origin/main...HEAD` lists only files your Constraints name; go.mod changes carry a Rationale line.
-10. Workspace (16): for each record type the diff reads for one workspace, make the check rule 16 names and grep the diff for its workspace field: `D | grep -nE '^\+.*[Ww]orkspace'`; a read with no check is a question.
-11. Tier (17): apply rule 17 to every integration-tagged file your diff reaches, in any package, not only the one you changed: `grep -rl 'go:build integration' --include='*.go' .` lists them.
-
-Tick each acceptance box only after its test exists.
+Run your formula's self-review step on your added lines (its checks run in the order om rejects most) and tick each acceptance box only after its test exists.
