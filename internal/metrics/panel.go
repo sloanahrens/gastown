@@ -44,11 +44,14 @@ const (
 const panelDateLen = 10
 
 // PanelWeek is one week of the panel's trend: the landings that week across
-// every rig and the share rejected before they landed.
+// every rig and the share rejected before they landed. Partial marks a week
+// whose seven days are not over at the analysis's now, so the page draws its
+// share as still moving; it is absent when the week is complete.
 type PanelWeek struct {
 	Week          string  `json:"week"`
 	Landings      int     `json:"landings"`
 	RejectedShare float64 `json:"rejected_share"`
+	Partial       bool    `json:"partial,omitempty"`
 }
 
 // PanelEvent is one regime event the trend is marked with: the day the regime

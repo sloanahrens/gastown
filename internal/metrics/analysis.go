@@ -334,7 +334,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 
 	joinHeader, joined, cov := Join(columns, rows, snaps, o.MaxAge)
 	joinHeader, joined = JoinPeaks(joinHeader, joined, peaks)
-	weekly := panelWeekly(joined, o.Reportf)
+	weekly := panelWeekly(joined, now, o.Reportf)
 	eras := SplitByEra(joined, readEraCuts(env))
 	phases.end("join")
 	targets, split, err := analyseTargets(ctx, env, o, joinHeader, eras, explainOnly)
@@ -568,12 +568,14 @@ func snapshotHours(snaps []Record) int {
 }
 
 // panelWeekly is the panel's trend: the town's own weeks, the thin ones and the
-// ones no rejected share could be read from left out. A builder error goes on
-// the analysis's report line and leaves the series empty, the same policy as
-// panelEvents' file, so a trend the panel cannot draw costs the trend rather
-// than the day's panel. The builder sorts its rows oldest first, so BuildPanel
-// keeps the newest of them.
-func panelWeekly(landings []Row, reportf func(format string, args ...any)) []PanelWeek {
+// ones no rejected share could be read from left out. Each week whose seven
+// days run past now is marked partial. A builder error goes on the analysis's
+// report line and leaves the series empty, the same policy as panelEvents'
+// file, so a trend the panel cannot draw costs the trend rather than the day's
+// panel. A week label the panel cannot date is left out and named on the same
+// line, since it can neither be placed nor called complete. The builder sorts
+// its rows oldest first, so BuildPanel keeps the newest of them.
+func panelWeekly(landings []Row, now time.Time, reportf func(format string, args ...any)) []PanelWeek {
 	rows, err := BuildWeekly(landings, nil, nil, nil, nil, nil)
 	if err != nil {
 		reportf("metrics: %v; the panel carries no weekly trend", err)
@@ -584,7 +586,19 @@ func panelWeekly(landings []Row, reportf func(format string, args ...any)) []Pan
 		if row.Rig != "ALL" || row.Thin || row.RejectedShare == nil {
 			continue
 		}
-		series = append(series, PanelWeek{Week: row.Week, Landings: row.Landings, RejectedShare: *row.RejectedShare})
+		start, err := time.Parse(time.DateOnly, row.Week)
+		if err != nil {
+			reportf("metrics: week %q names no calendar day: %v; the panel leaves it out", row.Week, err)
+			continue
+		}
+		series = append(series, PanelWeek{
+			Week:          row.Week,
+			Landings:      row.Landings,
+			RejectedShare: *row.RejectedShare,
+			// The week is partial until its seventh day ends: a week ending
+			// exactly at now is complete.
+			Partial: start.AddDate(0, 0, 7).After(now),
+		})
 	}
 	return series
 }
