@@ -439,6 +439,11 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 			}
 			continue
 		}
+		// Decide answered for this database, so a future-run alert raised for it
+		// stands down on this check. A refusal of another kind (a keep window out
+		// of bounds) did not judge the gate, so it leaves the alert open: the
+		// record may still lie ahead of the clock (gt-pjfwt9).
+		d.clearAlerts(fmt.Sprintf("the squash check judged the last run of %s", db), squashLastRunFutureAlertKey(db))
 		reason := dec.Reason
 		if !dec.Due {
 			d.logger.Printf("squash: %s: %s (%s)", db, reason, readings.describe())

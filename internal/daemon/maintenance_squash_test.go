@@ -366,6 +366,82 @@ func TestSquashCheckFutureLastRunRaisesAlert(t *testing.T) {
 	}
 }
 
+// TestSquashCheckClearsARepairedLastRunAlert is the bead's box: a database whose
+// last run lay ahead of the clock has its alert raised, and once the record is
+// repaired the next check gets an answer from Decide, so the alert clears on
+// that check. Removing the clear leaves the first alert open, so the row fails
+// without it (gt-pjfwt9).
+func TestSquashCheckClearsARepairedLastRunAlert(t *testing.T) {
+	t.Parallel()
+	d, _, _ := squashDueDaemon(t)
+	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+	calls := 0
+	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
+	setLastRun := func(at time.Time) {
+		if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+			st.Squash["gt"] = squashRunRecord{LastRun: at, Outcome: squashOutcomeCompleted}
+		}); err != nil {
+			t.Fatalf("writing the gt last run: %v", err)
+		}
+	}
+	step, err := d.squashStep()
+	if err != nil || step == nil {
+		t.Fatalf("the squash step did not build: step=%v err=%v", step, err)
+	}
+	const key = "squash:last-run-future:gt"
+	rec := d.notify().(*notifyfake.Recorder)
+
+	setLastRun(squashTestNow.Add(48 * time.Hour))
+	d.runSquashCheck(step, squashTestNow)
+	if open := rec.OpenEscalations(key); len(open) != 1 {
+		t.Fatalf("a future last run left %d open %q alerts before the repair, want 1: %+v", len(open), key, rec.Escalations())
+	}
+
+	setLastRun(squashTestNow.Add(-time.Hour))
+	d.runSquashCheck(step, squashTestNow)
+	if open := rec.OpenEscalations(key); len(open) != 0 {
+		t.Errorf("a repaired last run left %d open %q alerts, want 0: %+v", len(open), key, open)
+	}
+}
+
+// TestSquashCheckNonFutureRefusalKeepsTheFutureAlert drives the other branch the
+// clear must not take: a Decide refusal that is not ErrLastRunInFuture (a keep
+// window out of bounds) did not judge the database's gate, so the future-run
+// alert stays open. Clearing on any refusal would close it while the recorded
+// last run is still ahead of the clock, so the row fails without the err==nil
+// guard (gt-pjfwt9).
+func TestSquashCheckNonFutureRefusalKeepsTheFutureAlert(t *testing.T) {
+	t.Parallel()
+	d, _, _ := squashDueDaemon(t)
+	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+	calls := 0
+	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
+	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
+	}); err != nil {
+		t.Fatalf("writing the future last run: %v", err)
+	}
+	step, err := d.squashStep()
+	if err != nil || step == nil {
+		t.Fatalf("the squash step did not build: step=%v err=%v", step, err)
+	}
+	const key = "squash:last-run-future:gt"
+	rec := d.notify().(*notifyfake.Recorder)
+
+	d.runSquashCheck(step, squashTestNow)
+	if open := rec.OpenEscalations(key); len(open) != 1 {
+		t.Fatalf("the future last run left %d open %q alerts, want 1: %+v", len(open), key, rec.Escalations())
+	}
+
+	// The tick cannot reach this refusal, because ParseSquash bounds keep_days
+	// first, so the test calls the check with settings the bounds would refuse.
+	refusing := &squashStep{settings: &agentconfig.SquashSettings{Databases: []string{"gt"}, KeepDays: 0}}
+	d.runSquashCheck(refusing, squashTestNow)
+	if open := rec.OpenEscalations(key); len(open) != 1 {
+		t.Errorf("a non-future Decide refusal left %d open %q alerts, want the 1 it raised: %+v", len(open), key, rec.Escalations())
+	}
+}
+
 // TestSquashP95IsNearestRank pins the rank the p95 reads: ceil(95% of N) from
 // the bottom, so the nineteenth of twenty samples is the p95, not the twentieth.
 // The samples are given slowest first, so the sort is what puts them in rank.
