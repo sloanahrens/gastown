@@ -222,6 +222,81 @@ func TestRigHold_UnreadableRegistryHolds(t *testing.T) {
 	}
 }
 
+// TestRigHold_RigRedHold: a reason whose Rig is set holds that rig through
+// RigHold and through RigHoldIgnoring with the operator hold file ignored,
+// while another rig and the empty rig stay open. A rig ESTOP is answered
+// before the red hold, and an unreadable record holds fail closed (gt-kk2n8r).
+//
+// The assertions for the rig's reason run with no operator hold file: that
+// town-wide source answers before the rig checks, so its presence would hide
+// the rig's reason.
+func TestRigHold_RigRedHold(t *testing.T) {
+	t.Parallel()
+	rigReason := RedHoldRecord{Reasons: []RedHoldReason{{
+		Kind:  RedHoldSweepRed,
+		Rig:   "devops",
+		Since: time.Date(2026, 11, 20, 10, 30, 0, 0, time.UTC),
+	}}}
+
+	t.Run("the rig's own reason holds only that rig", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		writeRedHold(t, townRoot, rigReason)
+		if reason := RigHold(townRoot, "devops"); !strings.Contains(reason, "red hold (devops): sweep-red") {
+			t.Errorf("RigHold(devops) = %q, want the rig's red hold", reason)
+		}
+		if reason := RigHold(townRoot, "gastown"); reason != "" {
+			t.Errorf("RigHold(gastown) = %q; another rig's red hold must not hold it", reason)
+		}
+		if reason := RigHold(townRoot, ""); reason != "" {
+			t.Errorf("RigHold with no rig = %q; a rig-scoped reason never holds the town", reason)
+		}
+	})
+
+	t.Run("ignoring the operator hold file still stops at the rig's reason", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		writeRedHold(t, townRoot, rigReason)
+		if err := os.WriteFile(filepath.Join(townRoot, HoldFileName), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if reason := RigHold(townRoot, "devops"); !strings.Contains(reason, "operator dispatch hold present") {
+			t.Fatalf("RigHold(devops) = %q; the operator hold file answers first in this state", reason)
+		}
+		if reason := RigHoldIgnoring(townRoot, "devops", OperatorHoldSource); !strings.Contains(reason, "red hold (devops): sweep-red") {
+			t.Errorf("RigHoldIgnoring(devops) ignoring the operator hold = %q, want the rig's red hold", reason)
+		}
+	})
+
+	t.Run("a rig ESTOP is answered before the red hold", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		writeRedHold(t, townRoot, rigReason)
+		if err := os.WriteFile(filepath.Join(townRoot, "ESTOP.devops"), []byte("manual\t2026-11-20T10:00:00Z\tt\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if reason := RigHold(townRoot, "devops"); !strings.Contains(reason, "ESTOP.devops") {
+			t.Errorf("RigHold(devops) = %q, want the rig ESTOP named before the red hold", reason)
+		}
+	})
+
+	// holdView's town-wide "red hold" source parses the same file and answers
+	// before the rig checks, so the plain RigHold assertion alone cannot reach
+	// RigRedHold's fail-closed branch. The second assertion ignores that source
+	// to show the branch itself holds.
+	t.Run("an unreadable record holds fail closed", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		writeRedHoldRaw(t, townRoot, "{not json")
+		if reason := RigHold(townRoot, "devops"); !strings.Contains(reason, "red hold unreadable") || !strings.Contains(reason, "treating as held") {
+			t.Errorf("RigHold on an unreadable red hold = %q, want the fail-closed wording", reason)
+		}
+		if reason := RigHoldIgnoring(townRoot, "devops", "red hold"); !strings.Contains(reason, "red hold unreadable") {
+			t.Errorf("RigHoldIgnoring(devops) ignoring the town red hold = %q, want RigRedHold's fail-closed answer", reason)
+		}
+	})
+}
+
 // TestRedHold_RigReasonsOnly: a record of only rig reasons leaves the town
 // open, in RedHold and OperatorHold alike; a mixed record holds it and names
 // the town kinds only, with the oldest town Since; no reasons still holds.
