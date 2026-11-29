@@ -111,11 +111,12 @@ func TestMetricsRunCensusFlag(t *testing.T) {
 	}
 }
 
-// TestMetricsRunCensusCallsTheWriter is gt-unau01's acceptance: after a
-// successful hour with --census-path set, writeCensus is called once with that
-// path and the snapshot the hour's own bd calls made. writeCensus is the package
-// variable the command reads, so the test replaces it and reads the rows where
-// the command hands them over instead of from a file.
+// TestMetricsRunCensusCallsTheWriter is gt-unau01's acceptance: with
+// --census-path set, writeCensus is called once with that path and the snapshot
+// the hour's own bd calls made, whether the hour succeeded or failed, and a
+// failed hour and a failed write are both reported (gt-vy6709). writeCensus is
+// the package variable the command reads, so the test replaces it and reads the
+// rows where the command hands them over instead of from a file.
 //
 //testpolicy:allow parallel — the test replaces the census writer package variable, so no parallel test may share the process mid-run
 func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
@@ -137,12 +138,13 @@ func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
 		name      string
 		hourErr   error
 		writeErr  error
-		wantErr   error
+		wantErrs  []error
 		wantCalls int
 	}{
 		{name: "the writer takes the flag's path and the run's snapshot", wantCalls: 1},
-		{name: "a failed write fails the run", writeErr: errWrite, wantErr: errWrite, wantCalls: 1},
-		{name: "a failed hour is returned and the writer is not called", hourErr: errHour, wantErr: errHour},
+		{name: "a failed write fails the run", writeErr: errWrite, wantErrs: []error{errWrite}, wantCalls: 1},
+		{name: "a failed hour still writes and returns its own error", hourErr: errHour, wantErrs: []error{errHour}, wantCalls: 1},
+		{name: "a failed hour and a failed write report both", hourErr: errHour, writeErr: errWrite, wantErrs: []error{errHour, errWrite}, wantCalls: 1},
 	}
 	old := writeCensus
 	//testpolicy:allow no-global-swap — restores the writer the subtests replaced
@@ -173,8 +175,13 @@ func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
 			cmd.SetErr(&out)
 			cmd.SetArgs([]string{"--census-path", censusPath})
 			err := cmd.Execute()
-			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("gt metrics run: err = %v, want %v", err, tc.wantErr)
+			if len(tc.wantErrs) == 0 && err != nil {
+				t.Fatalf("gt metrics run: %v", err)
+			}
+			for _, want := range tc.wantErrs {
+				if !errors.Is(err, want) {
+					t.Fatalf("gt metrics run: err = %v, want it to carry %v", err, want)
+				}
 			}
 			if len(calls) != tc.wantCalls {
 				t.Fatalf("writeCensus ran %d times, want %d", len(calls), tc.wantCalls)
@@ -189,6 +196,52 @@ func TestMetricsRunCensusCallsTheWriter(t *testing.T) {
 				t.Errorf("writeCensus rows = %+v, want the run's one list call", rows)
 			}
 		})
+	}
+}
+
+// TestMetricsRunCensusFailingHour is gt-vy6709's acceptance: a failing hour with
+// --census-path still writes the census file, holding the rows the failed hour's
+// own bd calls made, and the command returns the hour's error. The real writer is
+// in place, so the test reads the rows back from the file the run left.
+//
+//testpolicy:allow parallel — the census counts bd calls process-wide, so no parallel test may share the process mid-run
+func TestMetricsRunCensusFailingHour(t *testing.T) {
+	// The census counts bd calls process-wide, so a row an earlier test left
+	// would otherwise join this run's snapshot. This test is sequential, so
+	// nothing else is counting between the reset and the command's snapshot.
+	beads.CensusSnapshotAndReset()
+	t.Cleanup(func() { beads.CensusSnapshotAndReset() })
+
+	town := t.TempDir()
+	censusPath := filepath.Join(town, "plugin_census_town-metrics.txt")
+
+	// The failed hour's one bd read is the row its census file must carry.
+	store, _ := censustest.FakeBD(town, nil)
+	errHour := errors.New("the hour failed")
+
+	cmd := newMetricsRunCmd(
+		func() (string, error) { return town, nil },
+		func(context.Context, io.Writer, string, metricsHourOptions) error {
+			if _, err := store.List(beads.ListOptions{}); err != nil {
+				return err
+			}
+			return errHour
+		},
+	)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--census-path", censusPath})
+	err := cmd.Execute()
+	if !errors.Is(err, errHour) {
+		t.Fatalf("gt metrics run: err = %v, want the failing hour's error %v", err, errHour)
+	}
+
+	rows, readErr := beads.ReadCensusSink(censusPath)
+	if readErr != nil {
+		t.Fatalf("the failing hour left no census file to read: %v", readErr)
+	}
+	if len(rows) != 1 || rows[0].Verb != "list" || rows[0].Count != 1 {
+		t.Errorf("census file rows = %+v, want the failed hour's one list call", rows)
 	}
 }
 

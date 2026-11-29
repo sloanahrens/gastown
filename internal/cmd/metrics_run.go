@@ -64,17 +64,20 @@ This is the one entry point the daemon's town-metrics plugin calls.`,
 			if err != nil {
 				return err
 			}
-			if err := runHour(cmd.Context(), cmd.OutOrStdout(), town, metricsHourOptions{CensusPath: censusPath}); err != nil {
-				return err
-			}
+			hourErr := runHour(cmd.Context(), cmd.OutOrStdout(), town, metricsHourOptions{CensusPath: censusPath})
 			// A run without the flag writes nothing (gt-zqtpir): the live
 			// daemon calls the command that way until its wrapper passes a
 			// path, and WriteCensusSink on an empty path would first open its
 			// temp file in the working directory, then fail the rename.
 			if censusPath == "" {
-				return nil
+				return hourErr
 			}
-			return writeCensus(censusPath, beads.CensusSnapshotAndReset())
+			// The census lands whatever the hour returned (gt-vy6709): the rows
+			// are the hour's own bd calls, and a failed hour's calls belong to
+			// the daemon's census as much as a good hour's. The hour's error is
+			// still returned, beside a failed write rather than in its place.
+			writeErr := writeCensus(censusPath, beads.CensusSnapshotAndReset())
+			return errors.Join(hourErr, writeErr)
 		},
 	}
 	cmd.Flags().StringVar(&censusPath, "census-path", "", "Path for the run's bd census rows")
