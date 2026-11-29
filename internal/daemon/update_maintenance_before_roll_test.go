@@ -61,6 +61,12 @@ func newMaintenanceRollRig(t *testing.T) *maintenanceRollRig {
 			fn()
 		}
 	}
+	// The reconciler pass writes the duty record before it starts a cycle, and
+	// the pre-roll step reads it, so the fixture holds the duties it judges due.
+	now := r.d.clk().Now()
+	if err := WriteDutyState(r.d.config.TownRoot, now, r.d.observeDuties(r.d.ctx, now), nil); err != nil {
+		t.Fatalf("seed the duty record: %v", err)
+	}
 	r.pairFor(t, r.commits[2], true, true)
 	return r
 }

@@ -76,7 +76,10 @@ func reconcilerCycleFixes(duty string, townStateRootErr error) bool {
 }
 
 // reconcilerStartCycle starts a maintenance cycle for the due duties
-// reconcilerCycleWanted names, and reports whether it dispatched one. It holds
+// reconcilerCycleWanted names that reconcilerStartable may start, and reports
+// whether it dispatched one. The observations keep their verdict, so a parked
+// duty still reads due in the record. It releases acknowledged parks before it
+// reads them; a failed release is logged and its parks stand. It holds
 // maintenanceGCRunning from the list through the dispatch: releasing it before
 // dispatchMaintenanceGC lets another starter take it and reports a cycle that
 // never ran (gt-5x01ng). While it holds the flag it names itself in
@@ -84,6 +87,17 @@ func reconcilerCycleFixes(duty string, townStateRootErr error) bool {
 // name, releases the flag and starts nothing.
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
 	duties := d.reconcilerCycleWanted(now, obs)
+	if len(duties) == 0 {
+		return false
+	}
+	if err := d.releaseAckedDuties(); err != nil {
+		d.logger.Printf("reconciler: %v", err)
+	}
+	duties, err := d.reconcilerStartable(duties)
+	if err != nil {
+		d.logger.Printf("reconciler: no maintenance cycle: %v", err)
+		return false
+	}
 	if len(duties) == 0 {
 		return false
 	}

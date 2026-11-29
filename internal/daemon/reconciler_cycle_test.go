@@ -193,6 +193,9 @@ func reconcilerStartDaemon(t *testing.T, setup func(d *Daemon)) (*Daemon, *gcFak
 	t.Helper()
 	d, logs := gcTestDaemon(t)
 	f := withGCFakes(t, d)
+	// The pass writes the duty record before it starts a cycle, so the start
+	// reads the duties the pass just judged.
+	seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 	live := false
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 		Reconciler: &config.ReconcilerConfig{Enabled: true, Shadow: &live},
