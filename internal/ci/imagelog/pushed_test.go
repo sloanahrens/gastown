@@ -46,7 +46,10 @@ func int64p(v int64) *int64 { return &v }
 // sized once, and an extra entry if a NOIMAGE, a four-field line that is not
 // IMAGE, a five-field line, a bare IMAGE or an unknown kind were read as a
 // push. The refused row would hold figures for the daemon, or drop the
-// polecat's, if the reader's error were not kept on that image alone.
+// polecat's, if the reader's error were not kept on that image alone. The
+// refused-newest row would take the refused record's empty layers as the
+// baseline if layersOf did not skip a record that holds none. The malformed row
+// would hold a daemon figure if a digest were not checked.
 func TestSizePushed(t *testing.T) {
 	t.Parallel()
 	d, p, b := testDigest("1"), testDigest("2"), testDigest("3") // the digests of the pushed images
@@ -111,6 +114,40 @@ func TestSizePushed(t *testing.T) {
 				{Name: imagevalues.DaemonImage, Error: refused.Error()},
 				sized(imagevalues.PolecatImage, 15, 12, la, lb),
 			},
+		},
+		{
+			name: "a newest older record refused for the image gives way to the older one that holds layers",
+			log:  "IMAGE daemon green " + d + "\n",
+			earlier: earlierImages{
+				{RunID: 3, Images: []PushedImage{{Name: imagevalues.DaemonImage, Layers: layers(la)}}},
+				{RunID: 4, Images: []PushedImage{{Name: imagevalues.DaemonImage, Error: refused.Error()}}},
+			},
+			reader: pushedReader{
+				layers: map[string][]string{d: layers(la, lb)},
+				bytes:  map[string]int64{la: 5, lb: 12},
+			},
+			runID: 5,
+			want:  []PushedImage{sized(imagevalues.DaemonImage, 17, 12, la, lb)},
+		},
+		{
+			name: "no earlier record leaves the whole size new",
+			log:  "IMAGE polecat green " + p + "\n",
+			reader: pushedReader{
+				layers: map[string][]string{p: layers(lp)},
+				bytes:  map[string]int64{lp: 40},
+			},
+			runID: 5,
+			want:  []PushedImage{sized(imagevalues.PolecatImage, 40, 40, lp)},
+		},
+		{
+			name: "a digest that is not sha256 followed by 64 lowercase hex names no push",
+			log:  "IMAGE daemon green sha256:abc\nIMAGE polecat green " + p + "\n",
+			reader: pushedReader{
+				layers: map[string][]string{p: layers(lp)},
+				bytes:  map[string]int64{lp: 40},
+			},
+			runID: 5,
+			want:  []PushedImage{sized(imagevalues.PolecatImage, 40, 40, lp)},
 		},
 	}
 	for _, tc := range cases {

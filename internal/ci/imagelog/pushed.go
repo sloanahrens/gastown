@@ -21,8 +21,10 @@ type ImageReader interface {
 type earlierImages []Record
 
 // layersOf answers image's layer digests in the newest record whose run is
-// older than runID, or nil when no such record holds the image: with none, the
-// image's bytes are all new.
+// older than runID and whose image holds layers, or nil when no such record
+// holds the image: with none, the image's bytes are all new. A record whose
+// manifest was refused holds no layers, so it does not replace an older
+// record's baseline.
 func (e earlierImages) layersOf(image string, runID int64) []string {
 	var layers []string
 	newest, found := int64(0), false
@@ -31,7 +33,7 @@ func (e earlierImages) layersOf(image string, runID int64) []string {
 			continue
 		}
 		for _, entry := range rec.Images {
-			if entry.Name != image {
+			if entry.Name != image || len(entry.Layers) == 0 {
 				continue
 			}
 			layers, newest, found = entry.Layers, rec.RunID, true
@@ -72,14 +74,15 @@ func sizePushed(ctx context.Context, images ImageReader, log string, earlier ear
 type pushed struct{ kind, digest string }
 
 // pushedImages answers the images a job log names as pushed, in the log's
-// order: each line of exactly four fields whose first is IMAGE, the workflow's
-// "IMAGE <kind> <tag> <digest>". The tag is not read, since the image is sized
-// by its digest; NOIMAGE and any other line names no push.
+// order: each line of exactly four fields whose first is IMAGE and whose last
+// is a valid digest, the workflow's "IMAGE <kind> <tag> <digest>". The tag is
+// not read, since the image is sized by its digest; NOIMAGE, a line with a
+// malformed digest and any other line names no push.
 func pushedImages(log string) []pushed {
 	var out []pushed
 	for _, l := range readLines(log) {
 		fields := strings.Fields(l.Text)
-		if len(fields) == 4 && fields[0] == "IMAGE" {
+		if len(fields) == 4 && fields[0] == "IMAGE" && imagevalues.ValidDigest(fields[3]) {
 			out = append(out, pushed{kind: fields[1], digest: fields[3]})
 		}
 	}

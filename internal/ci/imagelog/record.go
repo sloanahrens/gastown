@@ -7,7 +7,7 @@ import (
 
 // Record is one images run as the ledger holds it: the run, the layers and
 // times its log parsed to, the figures of the images a successful run pushed,
-// and the parser's error text when the log was refused (gt-uv2d3h, gt-m12l2b).
+// and the parser's error text when the log was refused (gt-uv2d3h).
 type Record struct {
 	RunID      int64         `json:"run_id"`
 	Commit     string        `json:"commit"`
