@@ -1074,15 +1074,13 @@ func (d *Daemon) ciCacheTrimMeasure(mode string, r ciCacheRunner, v ciCacheVolum
 			return
 		}
 	}
-	var summary string
-	if v.lru {
-		// The lru volume's floor is what stops its trim: over the cap, every file
-		// older than the floor was already selected, so what is left was written
-		// inside the last floor minutes. The summary names the floor rather than the
-		// max age, which does not apply to that program.
-		summary = fmt.Sprintf("%s%s holds %s, over its cap of %s: what is left was written inside the last %d minutes, which the trim keeps",
-			v.name, r.trimTag(), polecatimage.Human(after), polecatimage.Human(threshold), ciCacheLRUFloorMinutes)
-	} else {
+	// The lru volume's floor is what stops its trim: over the cap, every file
+	// older than the floor was already selected, so what is left was written
+	// inside the last floor minutes. The summary names the floor rather than the
+	// max age, which does not apply to that program.
+	summary := fmt.Sprintf("%s%s holds %s, over its cap of %s: what is left was written inside the last %d minutes, which the trim keeps",
+		v.name, r.trimTag(), polecatimage.Human(after), polecatimage.Human(threshold), ciCacheLRUFloorMinutes)
+	if !v.lru {
 		summary = fmt.Sprintf("CI cache trim"+r.trimTag()+" of %s removed no %s while the volume holds %s, over its cap of %s: nothing there is older than the max age, or the trim is not reaching it",
 			v.name, v.unit(), polecatimage.Human(after), polecatimage.Human(threshold))
 	}
