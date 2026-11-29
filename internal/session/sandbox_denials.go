@@ -3,6 +3,8 @@ package session
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -63,4 +65,36 @@ func (b *openshellBackend) seatDenialLines(rec SandboxRecord) (string, error) {
 		return "", fmt.Errorf("sandbox %s: reading its denial lines: %w", rec.Session, err)
 	}
 	return sandboxDenialLines(log), nil
+}
+
+// saveSeatDenials writes rec's denial lines into the seat's transcript archive
+// as <session>-<UTC time>-denials.log, so they age out with its transcripts. A
+// log with no denial line writes nothing and makes no directory. A failed read,
+// mkdir or write is returned naming the sandbox; a failed prune is only warned.
+func (b *openshellBackend) saveSeatDenials(rec SandboxRecord) error {
+	lines, err := b.seatDenialLines(rec)
+	if err != nil {
+		return err
+	}
+	if lines == "" {
+		return nil
+	}
+	// seatDenialLines answers only for a plain rig, polecat and session, so the
+	// name below holds no path separator.
+	dir := SandboxTranscriptArchiveDir(b.townRoot, rec.Rig, rec.Polecat)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("sandbox %s: creating the denial archive directory failed: %w", rec.Session, err)
+	}
+	now := b.clock()
+	name := rec.Session + "-" + now.UTC().Format("20060102T150405Z") + "-denials.log"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(lines), 0o644); err != nil {
+		return fmt.Errorf("sandbox %s: writing its denial lines to the archive failed: %w", rec.Session, err)
+	}
+	// The denial lines share the transcript archive, so it is pruned by age and
+	// size here exactly as saveSeatTranscripts prunes it.
+	archiveRoot := filepath.Dir(filepath.Dir(dir))
+	if err := pruneTranscriptArchiveWith(b.archiveFSOrReal(), archiveRoot, now, sandboxTranscriptKeep, sandboxTranscriptArchiveCap); err != nil {
+		b.warn("sandbox %s: pruning the transcript archive failed: %v", rec.Session, err)
+	}
+	return nil
 }
