@@ -51,11 +51,11 @@ func runNodeImagePrune(ctx context.Context, kube nodePruneKube, name, image stri
 		return nodePruneReport{}, deleteNodePruneJob(ctx, kube, name, err)
 	}
 	rep, parseErr := parseNodePruneLog(out)
-	if err := deleteNodePruneJob(ctx, kube, name, parseErr); err != nil {
+	if delErr := deleteNodePruneJob(ctx, kube, name, parseErr); delErr != nil {
 		if parseErr == nil {
-			err = &nodePruneLogReadError{err: err}
+			delErr = &nodePruneLogReadError{err: delErr}
 		}
-		return rep, err
+		return rep, delErr
 	}
 	return rep, nil
 }
