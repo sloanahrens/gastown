@@ -1607,7 +1607,10 @@ func TestSquashRunFreesBothGuardsWhenTheRunPanics(t *testing.T) {
 // TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree is the flag box: a call
 // refused by a held gc flag returns before doltMaintMu is taken, so the flag's
 // holder takes the mutex itself, and the flag stays the holder's until it
-// releases it.
+// releases it. The test holds doltMaintMu's write side before the call: a call
+// that takes the mutex before it checks the flag finds it held and returns
+// errSquashDoltTaskInFlight, even when it would release the mutex at once, so
+// the error check fails for it (gt-ejurd4).
 func TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree(t *testing.T) {
 	t.Parallel()
 	d, _, _ := squashDueDaemon(t)
@@ -1617,8 +1620,10 @@ func TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree(t *testing.T) {
 		t.Fatal("the maintenance gc flag was already held")
 	}
 	defer d.maintenanceGCRunning.Store(false)
+	d.doltMaintMu.Lock() // the test's own hold: the refused call must not need the mutex
 
 	_, err := d.runSquashDatabaseExclusive(context.Background(), "gt", squashTestNow, &agentconfig.SquashSettings{MaxRuntime: time.Minute})
+	d.doltMaintMu.Unlock()
 	if !errors.Is(err, errSquashGCRunning) {
 		t.Fatalf("returned %v, want %v", err, errSquashGCRunning)
 	}
@@ -1626,10 +1631,7 @@ func TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree(t *testing.T) {
 		t.Errorf("the refused call started %d run(s)", calls)
 	}
 
-	if !d.doltMaintMu.TryLock() {
-		t.Fatal("the refused call left doltMaintMu held")
-	}
-	d.doltMaintMu.Unlock()
+	assertSquashMaintMuFree(t, d)
 	if !d.maintenanceGCRunning.Load() {
 		t.Fatal("the refused call released the gc flag it did not take")
 	}
