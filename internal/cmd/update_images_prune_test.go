@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,8 +44,10 @@ type pruneTestTag struct {
 
 // pruneTestRegistry is the registry an injected HTTP client answers for. It
 // serves the packages listing from tags, and each tag's manifest, and it records
-// every request, so a test sees what the command sent.
+// every request, so a test sees what the command sent. Its digest reads run in
+// parallel, so RoundTrip holds mu for the whole answer.
 type pruneTestRegistry struct {
+	mu      sync.Mutex
 	tags    map[string][]pruneTestTag
 	status  map[string]int
 	methods []string
@@ -69,6 +72,8 @@ type pruneTestRegistry struct {
 // RoundTrip answers a packages listing request for the image its q names, a
 // manifest read for the tag its path names, and a packages API delete.
 func (f *pruneTestRegistry) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.methods = append(f.methods, req.Method)
 	f.paths = append(f.paths, req.URL.Path)
 	if req.Method == http.MethodDelete {

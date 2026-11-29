@@ -106,10 +106,10 @@ type PruneRegistryReader struct {
 	Doer PruneDoer
 	// Credentials returns the viewer's login and token. Neither reaches an error.
 	Credentials func() (user, token string, err error)
-	// Digest reads the digest the registry holds for image at tag, through the
-	// viewer's credential. The packages listing carries no digest, so each tag's
-	// digest comes from here. found is false when the registry holds no such
-	// tag. A nil Digest is an error.
+	// Digest reads the registry's digest for image at tag, through the viewer's
+	// credential (the packages listing carries none); found is false when the
+	// registry holds no such tag and a nil Digest is an error. It runs up to
+	// pruneDigestWorkers times at once, so it must be safe for concurrent calls.
 	Digest func(ctx context.Context, user, token, image, tag string) (digest string, found bool, err error)
 }
 
@@ -214,17 +214,23 @@ func (r PruneRegistryReader) imageTags(ctx context.Context, user, token, image s
 	case seen > total:
 		return nil, fmt.Errorf("the Forgejo packages listing for %s changed while it was read: %d packages read against a total of %d", image, seen, total)
 	}
-	for i := range tags {
-		digest, found, err := r.Digest(ctx, user, token, image, tags[i].Name)
+	digests, err := readDigests(tags, func(tag PruneTag) (string, error) {
+		digest, found, err := r.Digest(ctx, user, token, image, tag.Name)
 		switch {
 		case err != nil:
-			return nil, fmt.Errorf("reading the %s tag %q's digest from the registry: %w", image, tags[i].Name, err)
+			return "", fmt.Errorf("reading the %s tag %q's digest from the registry: %w", image, tag.Name, err)
 		case !found:
-			return nil, fmt.Errorf("the registry holds no digest for the %s tag %q, so the plan cannot read every tag", image, tags[i].Name)
+			return "", fmt.Errorf("the registry holds no digest for the %s tag %q, so the plan cannot read every tag", image, tag.Name)
 		case !imagevalues.ValidDigest(digest):
-			return nil, fmt.Errorf("the registry's digest for the %s tag %q is not sha256:<64 lowercase hex>", image, tags[i].Name)
+			return "", fmt.Errorf("the registry's digest for the %s tag %q is not sha256:<64 lowercase hex>", image, tag.Name)
 		}
-		tags[i].Digest = digest
+		return digest, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range tags {
+		tags[i].Digest = digests[i]
 	}
 	return tags, nil
 }
