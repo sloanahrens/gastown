@@ -1,6 +1,7 @@
 package imagelog_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,45 @@ func TestBlocks(t *testing.T) {
 				t.Errorf("block %d line %d = %+v, want %+v", i, j, got, w)
 			}
 		}
+	}
+}
+
+// TestBlockImage drives the naming over a log with a repository export and a
+// client export: skipping a naming line, or missing the client export, turns a row red.
+func TestBlockImage(t *testing.T) {
+	t.Parallel()
+	const log = `2026-11-27T18:00:00.345678901Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:03.456789012Z #2 naming to forgejo:3000/bot-registry/gastown-daemon:green-abc 0.0s done
+2026-11-27T18:00:10.345678901Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:12.456789012Z #4 exporting to client directory`
+	blocks, err := imagelog.Blocks(log)
+	if err != nil {
+		t.Fatalf("Blocks: %v", err)
+	}
+	want := []string{"gastown-daemon", "mango"}
+	if len(blocks) != len(want) {
+		t.Fatalf("Blocks returned %d blocks, want %d", len(blocks), len(want))
+	}
+	for i, w := range want {
+		if blocks[i].Image != w {
+			t.Errorf("block %d image = %q, want %q", i, blocks[i].Image, w)
+		}
+	}
+}
+
+// TestBlockImageRefusesABlockThatNamesNone drives the refusal: a block with no
+// naming line and no client export is an error naming its first line, never an
+// empty image.
+func TestBlockImageRefusesABlockThatNamesNone(t *testing.T) {
+	t.Parallel()
+	const log = `2026-11-27T18:00:00.345678901Z #0 building with "default" instance using docker driver
+2026-11-27T18:00:00.567890123Z #1 DONE 0.0s`
+	blocks, err := imagelog.Blocks(log)
+	if err == nil {
+		t.Fatalf("Blocks answered %d blocks for a block that names no image", len(blocks))
+	}
+	if want := "line 1"; !strings.Contains(err.Error(), want) {
+		t.Errorf("Blocks error = %q, want it to name %q", err, want)
 	}
 }
 
