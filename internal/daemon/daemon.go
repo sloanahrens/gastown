@@ -1592,6 +1592,11 @@ type Daemon struct {
 	// (gt-m4ubr4).
 	dutyObsMu sync.Mutex
 	dutyObs   []reconcile.Observation
+	// unrecordedDuties records the duties whose park could not be written, behind
+	// unrecordedMu so a caller adding to the set does not race one reading it
+	// (gt-h480gt).
+	unrecordedMu     sync.Mutex
+	unrecordedDuties map[string]bool
 	// landingWorkerRun is the rig workers' last completed pass. They pass every
 	// minute but recorded no run, so gt jobs read the row as never_run
 	// (gt-zv3ndb).
