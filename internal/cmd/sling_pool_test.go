@@ -2294,6 +2294,9 @@ func TestSlingNeverNamesASubmittedSeat(t *testing.T) {
 				if err != nil {
 					t.Fatalf("the seat is free once its landing is recorded: got %q (%s) %v", agent, reason, err)
 				}
+				if agent != claimAgent {
+					t.Fatalf("the seat is free once its landing is recorded, so the sling is handed %s: got %q (%s)", claimAgent, agent, reason)
+				}
 				return
 			}
 			if !errors.Is(err, errPoolBackpressure) || !strings.Contains(reason, "pool: full (1/1)") {
