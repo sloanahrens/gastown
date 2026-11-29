@@ -540,7 +540,7 @@ func TestSpecSlingHoldStopsAPlannedSlingIntoaHeldRig(t *testing.T) {
 
 // A running sling adds one to its agent's live count whether or not the roster
 // shows its session yet: the seat may be counted twice until the sling returns,
-// which holds back a sling and never adds one.
+// which holds back a sling while the roster still shows the seat.
 func TestSpecLiveWithInFlight(t *testing.T) {
 	t.Parallel()
 	live := map[string]int{"claude-sonnet": 1}
@@ -553,6 +553,29 @@ func TestSpecLiveWithInFlight(t *testing.T) {
 	}
 	if got := specLiveWithInFlight(nil, specSlingSeats{}, nil); got != nil {
 		t.Errorf("nothing in flight = %v, want the roster's map as it is", got)
+	}
+	// A sling specInFlightAdded drops adds no count: with no count for that agent
+	// in the roster, the agent reads 0 and the tick may admit more slings than
+	// the roster justifies (om cf30c266b5a1).
+	for _, tc := range []struct {
+		name  string
+		seats specSlingSeats
+	}{
+		{"hooked on that agent", specSlingSeats{
+			Hooked: map[string]bool{specHookedKey("claude-sonnet", "gt-a"): true},
+		}},
+		{"assignee a live seat", specSlingSeats{
+			Live:     map[string]bool{"gastown/capable": true},
+			Assignee: func(string) string { return "gastown/polecats/capable" },
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			inFlight := []specInFlight{{Bead: "gt-a", Rig: "gastown", Agent: "claude-sonnet"}}
+			if got := specLiveWithInFlight(map[string]int{}, tc.seats, inFlight)["claude-sonnet"]; got != 0 {
+				t.Errorf("live claude-sonnet = %d, want 0: the dropped sling's seat has no roster count", got)
+			}
+		})
 	}
 }
 

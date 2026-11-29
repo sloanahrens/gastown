@@ -190,11 +190,12 @@ func specSlingAssignees(show func(beadID string) (specdispatch.Spec, error)) fun
 
 // specInFlightAdded is the running slings that add a seat: those whose bead no
 // roster seat hooks and whose assignee names no live seat. Either one makes the
-// sling that seat, which the roster already counts, so adding it would count one
-// polecat twice (gt-75fma5, gt-7vmtta). A sling that matches neither is still
-// added: it is filling a seat the roster cannot show yet. A seat whose hook could
-// not be read carries no bead in Hooked, so a sling for that bead is added as
-// before.
+// sling that seat, so adding it would count one polecat twice when the roster
+// counts that seat (gt-75fma5, gt-7vmtta). Dropping it adds no count, so a
+// roster that holds no count for the seat leaves its agent below the seats it
+// fills. A sling that matches neither is still added: it is filling a seat the
+// roster cannot show yet. A seat whose hook could not be read carries no bead in
+// Hooked, so a sling for that bead is added as before.
 func specInFlightAdded(inFlight []specInFlight, seats specSlingSeats) []specInFlight {
 	if len(inFlight) == 0 {
 		return nil
@@ -213,8 +214,11 @@ func specInFlightAdded(inFlight []specInFlight, seats specSlingSeats) []specInFl
 // adds a seat (specInFlightAdded) added to its agent: the sling is filling a
 // seat the roster may not show yet. A seat the roster shows without naming the
 // sling's bead — its hook not recorded yet — is still counted twice until the
-// sling returns; that errs toward fewer slings, never more, and the sling is
-// the slow part either way.
+// sling returns; that errs toward fewer slings, and the sling is the slow part
+// either way. A sling specInFlightAdded drops adds nothing, so a roster that
+// holds no count for that seat returns its agent's count unraised — 0 when the
+// roster counts the agent nowhere — and the tick may admit more slings than the
+// roster justifies (om cf30c266b5a1).
 func specLiveWithInFlight(live map[string]int, seats specSlingSeats, inFlight []specInFlight) map[string]int {
 	extra := specInFlightByAgent(specInFlightAdded(inFlight, seats))
 	if extra == nil {
