@@ -508,37 +508,34 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 	}
 	// rigs.json is saved atomically inside AddRig; no separate save needed here.
 
-	// Route registration is now handled inside AddRig (before agent bead creation)
-	// to avoid "no route found" warnings (#1424). The rig identity bead is
-	// created from the rig root, where the rig's beads live (gt-3lvcjz.17).
-	var beadsWorkDir string
-	if newRig.Config.Prefix != "" {
-		beadsWorkDir = filepath.Join(townRoot, name)
-	}
-
-	// Create rig identity bead
-	if newRig.Config.Prefix != "" && beadsWorkDir != "" {
-		bd := beads.New(beadsWorkDir)
-		fields := &beads.RigFields{
-			Repo:   gitURL,
-			Prefix: newRig.Config.Prefix,
-			State:  beads.RigStateActive,
-		}
-		if _, err := beads.CreateRigBead(bd, name, fields); err != nil {
-			// Non-fatal: rig is functional without the identity bead
-			fmt.Printf("  %s Could not create rig identity bead: %v\n", style.Warning.Render("!"), err)
-		} else {
-			rigBeadID := beads.RigBeadIDWithPrefix(newRig.Config.Prefix, name)
-			fmt.Printf("  Created rig identity bead: %s\n", rigBeadID)
+	// Route registration is handled inside AddRig, before agent bead creation, to
+	// avoid "no route found" warnings (#1424). The rig identity bead is created
+	// from the rig root, where the rig's beads live (gt-3lvcjz.17), after the
+	// gateway step, so a gateway has the database when the bead is written
+	// (gt-vk8kt4).
+	var createIdentity func() error
+	if prefix := newRig.Config.Prefix; prefix != "" {
+		beadsWorkDir := filepath.Join(townRoot, name)
+		createIdentity = func() error {
+			_, err := beads.CreateRigBead(beads.New(beadsWorkDir), name, &beads.RigFields{Repo: gitURL, Prefix: prefix, State: beads.RigStateActive})
+			if err != nil {
+				return err
+			}
+			fmt.Printf("  Created rig identity bead: %s\n", beads.RigBeadIDWithPrefix(prefix, name))
+			return nil
 		}
 	}
 
 	// With a bd gateway configured, initialize the rig's database through bd.real
 	// in a temporary workspace and push the town copy, so the rig is usable through
-	// the gateway at once. A failure is reported; the rig add stands and the
-	// daemon's reconcile converges a failed push (docs/design/bd-container.md, G8b).
-	if err := processRigAddWorkspace(os.Getenv).run(cmd.Context(), townRoot, name, newRig.Config.Prefix); err != nil {
-		fmt.Printf("  %s Bd gateway: %v\n", style.Warning.Render("!"), err)
+	// the gateway at once. Either step's failure is a warning; the rig add stands.
+	gatewayErr, identityErr := processRigAddWorkspace(os.Getenv).runWithIdentity(cmd.Context(), townRoot, name, newRig.Config.Prefix, createIdentity)
+	if gatewayErr != nil {
+		fmt.Printf("  %s Bd gateway: %v\n", style.Warning.Render("!"), gatewayErr)
+	}
+	if identityErr != nil {
+		// Non-fatal: rig is functional without the identity bead
+		fmt.Printf("  %s Could not create rig identity bead: %v\n", style.Warning.Render("!"), identityErr)
 	}
 
 	// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).

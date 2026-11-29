@@ -85,6 +85,17 @@ func (w rigAddWorkspace) run(ctx context.Context, townRoot, rig, prefix string) 
 	return nil
 }
 
+// runWithIdentity runs the gateway workspace step and then create, returning each
+// error separately. A gateway add has the database when the bead is written;
+// a failed bead never hides a failed push, and a nil create skips the bead step.
+func (w rigAddWorkspace) runWithIdentity(ctx context.Context, townRoot, rig, prefix string, create func() error) (gatewayErr, identityErr error) {
+	gatewayErr = w.run(ctx, townRoot, rig, prefix)
+	if create != nil {
+		identityErr = create()
+	}
+	return gatewayErr, identityErr
+}
+
 // unwiredRigAddStep names the first nil seam, so the refusal says what is missing.
 func unwiredRigAddStep(w rigAddWorkspace) string {
 	switch {
