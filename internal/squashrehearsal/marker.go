@@ -26,7 +26,7 @@ func (m *ServerMarker) Hold() error {
 	return nil
 }
 
-// Release drops the lock database, even after Ctx is cancelled.
+// Release drops the lock database, even after Ctx is canceled.
 func (m *ServerMarker) Release() error {
 	if !m.held {
 		return nil
