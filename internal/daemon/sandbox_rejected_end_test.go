@@ -3,6 +3,7 @@ package daemon
 import (
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -69,6 +70,37 @@ func TestRejectedBranchEndKeepsTheSandbox(t *testing.T) {
 			}
 			if copied != 0 || deleted != 0 {
 				t.Errorf("end steps: copied %d, deleted %d, want neither", copied, deleted)
+			}
+		})
+	}
+}
+
+// The seat a rejected work belongs to is the Worker's own name, and no seat at
+// all for a crew branch, an empty or blank Worker, or a name no sandbox seat may
+// hold: a rejection never deletes a sandbox that is not the rejected seat's
+// (gt-q9hdm3).
+func TestRejectedSandboxSeatNamesThePolecat(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		branch string
+		worker string
+		want   string
+		wantOK bool
+	}{
+		{"a polecat branch with a valid worker", endBranch, endPolecat, endPolecat, true},
+		{"a crew branch", "crew/" + endPolecat + "/gt-n4xq8+x1", endPolecat, "", false},
+		{"an empty worker", endBranch, "", "", false},
+		{"a blank worker", endBranch, "  ", "", false},
+		{"a name CheckSandboxSeatNames refuses", endBranch, "../" + endPolecat, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := rejectedSandboxSeat(endRig, land.Work{Branch: tt.branch, Worker: tt.worker})
+			if got != tt.want || ok != tt.wantOK {
+				t.Errorf("rejectedSandboxSeat(%q, branch %q worker %q) = %q, %v, want %q, %v",
+					endRig, tt.branch, tt.worker, got, ok, tt.want, tt.wantOK)
 			}
 		})
 	}

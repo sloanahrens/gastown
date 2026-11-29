@@ -3,6 +3,9 @@ package daemon
 import (
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/authorkind"
+	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -22,4 +25,18 @@ func (h *patrolScanHost) rejectedBranchEnd(branch string) func(caller, name stri
 		}
 		return h.endHeldSandboxCopyingOutbox(caller, name, rec)
 	}
+}
+
+// rejectedSandboxSeat names the polecat seat a rejected work belongs to: the
+// trimmed Worker, and true only while it passes the guard startSandboxSeatEnd
+// applies before it names a step by the seat — a non-empty worker that is one
+// safe path segment, on a branch that is not a crew's. A crew branch, an empty
+// worker and a worker no seat name may hold each answer "" and false, because
+// the landing is not that seat's to end. Not yet called (gt-q9hdm3).
+func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
+	name := strings.TrimSpace(w.Worker)
+	if name == "" || polecat.CheckSandboxSeatNames(rigName, name) != nil || strings.HasPrefix(w.Branch, authorkind.CrewPrefix) {
+		return "", false
+	}
+	return name, true
 }
