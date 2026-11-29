@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
@@ -313,6 +315,10 @@ var squashRecordFloor = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 // read whole. Both are plain errors, not errMaintenanceGCStateUnparseable: a
 // write replaces the path for that sentinel, which must not happen to a link or
 // to a file too large to be the daemon's (gt-3niiii).
+//
+// The bytes are then read through one opened file (readMaintenanceGCStateFile),
+// whose Stat refuses a non-regular file and judges the size on the same
+// descriptor the read uses, not by name (gt-rqv6o1).
 func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	st := maintenanceGCState{
 		PostGCBytes:             map[string]int64{},
@@ -338,7 +344,7 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	if fi.Size() > maintenanceGCStateMaxBytes {
 		return st, fmt.Errorf("%s is %d bytes, past the %d-byte bound on the state file", maintenanceGCStateFileName, fi.Size(), maintenanceGCStateMaxBytes)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readMaintenanceGCStateFile(path)
 	if err != nil {
 		return st, err
 	}
@@ -404,6 +410,48 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	st.LastUpdateAlertRunID = parsed.LastUpdateAlertRunID
 	st.StateResetAt, st.StateResetCopy = parsed.StateResetAt, parsed.StateResetCopy
 	return st, nil
+}
+
+// readMaintenanceGCStateFile reads the file at path through one opened
+// descriptor. O_NOFOLLOW refuses a symlink swapped in after the caller's lstat
+// and O_NONBLOCK stops a FIFO swapped in there from holding the open under
+// maintenanceGCStateMu; Stat runs on that descriptor, so the file judged is the
+// file read. A failed open or Stat is returned as is, and neither refusal wraps
+// errMaintenanceGCStateUnparseable, so a write replaces neither file (gt-rqv6o1).
+func readMaintenanceGCStateFile(path string) ([]byte, error) {
+	var data []byte
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err == nil {
+		defer f.Close()
+		fi, statErr := f.Stat()
+		switch {
+		case statErr != nil:
+			err = statErr
+		case !fi.Mode().IsRegular():
+			err = nonRegularStateFile(path, fi.Mode())
+		case fi.Size() > maintenanceGCStateMaxBytes:
+			err = fmt.Errorf("%s is %d bytes, past the %d-byte bound on the state file", maintenanceGCStateFileName, fi.Size(), maintenanceGCStateMaxBytes)
+		default:
+			data, err = io.ReadAll(f)
+		}
+	}
+	return data, err
+}
+
+// nonRegularStateFile reports a state path that is not a regular file, naming
+// the path and the type: a symbolic link, a FIFO, a directory, or otherwise not
+// a regular file, refused before anything is read from it.
+func nonRegularStateFile(path string, mode fs.FileMode) error {
+	kind := "not a regular file"
+	switch {
+	case mode&os.ModeSymlink != 0:
+		kind = "a symbolic link"
+	case mode&os.ModeNamedPipe != 0:
+		kind = "a FIFO"
+	case mode.IsDir():
+		kind = "a directory"
+	}
+	return fmt.Errorf("%s is %s; the state file must be a regular file", path, kind)
 }
 
 // updateMaintenanceGCState applies fn to the state under the write lock and
