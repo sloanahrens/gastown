@@ -455,9 +455,15 @@ Apply **Push as you go** after each commit.
 git diff --stat origin/{{base_branch}}...HEAD
 # Only files named in your Constraints for {{issue}} should appear
 ```
+   go.mod changes carry a Rationale line in the commit body. Then list every
+   `//go:build integration` file in the tree, in every package, not only the
+   one you changed:
+```bash
+grep -rl 'go:build integration' --include='*.go' .
+```
    Name near the top of the commit body (om reads commit bodies, not bead
-   notes) each `//go:build integration` file your diff reaches, the test row
-   for each behaviour it adds, and the input or branch that row asserts.
+   notes) each file it lists that your diff reaches, the test row for each
+   behaviour it adds, and the input or branch that row asserts.
 
 If you accidentally modified unrelated files, remove those changes.
 
