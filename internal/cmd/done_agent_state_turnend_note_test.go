@@ -50,6 +50,32 @@ func TestTurnEndNoteFromCmdWrites(t *testing.T) {
 	}
 }
 
+// A close the bead refuses fatally leaves through the deferred retry write,
+// which records the exit type and cleanup status with an empty state: the
+// note carries those facts and nothing claims the turn finished (gt-lu937g).
+func TestTurnEndNoteFromCmdRetryWrite(t *testing.T) {
+	t.Parallel()
+	townRoot := doneBatchTown(t)
+	db := beadsfake.New(beadsfake.WithPrefix("gt"))
+	// gt:keep marks a bead automated completion must not close, so the close
+	// is refused fatally and the state write never reaches its final record.
+	db.Seed(doneAgentBead(), beads.Issue{ID: "gt-base-123", Title: "Base bead", Status: string(beads.StatusHooked), Labels: []string{"gt:keep"}})
+	env := doneIntentEnv(t, db, new([]string))
+	if _, err := updateAgentStateOnDoneIn(env, filepath.Join(townRoot, "gastown"), townRoot, done.ExitCompleted, "gt-base-123", pendingForExit(done.ExitCompleted)); err == nil {
+		t.Fatal("gt done closed a gt:keep bead: want the fatal close refusal that drives the retry write")
+	}
+	bead, err := db.Show("gt-base-123")
+	if err != nil {
+		t.Fatalf("show the hooked bead: %v", err)
+	}
+	note, ok := land.ParseTurnEndNote(bead.Notes, "gastown/polecats/nux")
+	note.Ended = time.Time{}
+	want := land.TurnEndNote{Seat: "gastown/polecats/nux", Exit: done.ExitCompleted, Cleanup: "clean"}
+	if !ok || note != want || strings.Count(bead.Notes, land.TurnEndMarker) != 1 {
+		t.Fatalf("retry write wants one TURN END with empty State and exit/cleanup %+v:\n%s", want, bead.Notes)
+	}
+}
+
 // Only a polecat with a work bead gets the note: a crew run has no seat and a
 // turn with no work bead writes nowhere, so neither touches the store.
 func TestTurnEndNoteFromCmdSkipped(t *testing.T) {

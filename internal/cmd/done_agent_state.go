@@ -213,6 +213,11 @@ func (e doneStateEnv) recordTurnEnd(townRoot string, roleInfo RoleInfo, turnEnd 
 // recordTurnEndNote appends the TURN END block to the work bead the turn was
 // on, the way the ESCALATED RUN END write does, even when the intent write
 // failed: the note is then the only copy (gt-lu937g).
+//
+// The deferred retry write reaches here with an empty State and a set Exit: it
+// records the attempt's exit type and cleanup status for a turn the session is
+// still up to retry, so a reader does not take it as a finished turn. An empty
+// State is a defined case of this design, not a cleanup-only note (gt-t5dwjm).
 func (e doneStateEnv) recordTurnEndNote(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd) {
 	if roleInfo.Role != RolePolecat || turnEnd.WorkBead == "" {
 		return
