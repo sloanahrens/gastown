@@ -9,8 +9,8 @@ import (
 )
 
 // Env is a rehearsal's seams: the opener, clock and sleeper, the traffic
-// ticker, and Run, Retain and Record with the signatures of doltsquash's Run,
-// Retain and RecordBefore.
+// ticker, the bd runner, and Run, Retain and Record with the signatures of
+// doltsquash's Run, Retain and RecordBefore.
 type Env struct {
 	Open    Opener
 	Clock   doltsquash.Clock
@@ -18,9 +18,11 @@ type Env struct {
 	// BDTicks returns the channel of ticks that drive traffic at main, and the
 	// stop that ends them.
 	BDTicks func() (<-chan time.Time, func())
-	Run     func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error)
-	Retain  func(context.Context, doltsquash.Exec, time.Time, time.Time) (doltsquash.RetainResult, error)
-	Record  func(context.Context, doltsquash.Exec) (doltsquash.Before, error)
+	// BDProgram returns the runner for the bd program at path.
+	BDProgram func(path string) BDRunner
+	Run       func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error)
+	Retain    func(context.Context, doltsquash.Exec, time.Time, time.Time) (doltsquash.RetainResult, error)
+	Record    func(context.Context, doltsquash.Exec) (doltsquash.Before, error)
 }
 
 // recordFresh reads main's BEFORE record over a new proven handle: a read must
