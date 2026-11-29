@@ -12,7 +12,7 @@ import (
 // output, one unix second per line, blank lines ignored (gt-hjzqdt). A non-number
 // line and output with no time are errors that never quote the output.
 func oldestCommitTime(out []byte) (time.Time, error) {
-	var times []int64
+	oldest, found := int64(0), false
 	for i, line := range strings.Split(string(out), "\n") {
 		if line = strings.TrimSpace(line); line == "" {
 			continue
@@ -21,10 +21,12 @@ func oldestCommitTime(out []byte) (time.Time, error) {
 		if err != nil {
 			return time.Time{}, fmt.Errorf("image pins oldest commit time: git log line %d is not a unix time in seconds", i+1)
 		}
-		times = append(times, sec)
+		if !found || sec < oldest {
+			oldest, found = sec, true
+		}
 	}
-	if len(times) == 0 {
+	if !found {
 		return time.Time{}, errors.New("image pins oldest commit time: git log answered no committer time")
 	}
-	return time.Unix(min(times...), 0), nil
+	return time.Unix(oldest, 0), nil
 }
