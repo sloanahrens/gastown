@@ -60,6 +60,17 @@ const jobOverdueHoldGrace = 10 * time.Minute
 // daemon's start code sets it; the collector then raises nothing.
 var JobListSource func(townRoot string, now time.Time) ([]JobReading, error)
 
+// jobListFrom binds the daemon's town root into list, so the collector reads
+// the jobs of the town the daemon runs in. A nil list stays nil: the collector
+// then raises nothing.
+func (d *Daemon) jobListFrom(list func(townRoot string, now time.Time) ([]JobReading, error)) func(time.Time) ([]JobReading, error) {
+	if list == nil {
+		return nil
+	}
+	root := d.config.TownRoot
+	return func(now time.Time) ([]JobReading, error) { return list(root, now) }
+}
+
 // collectJobOverdue raises one item per job jobOverdueRaises admits; its key
 // (jobOverdueKey) names the job, so one job has one item however many ticks it
 // stays overdue or failed, and a job both overdue and failed raises one item,

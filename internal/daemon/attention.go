@@ -1181,10 +1181,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	if d.isPatrolActive("bird_reports") {
 		s.birdReports = d.birdReportStale.observed
 	}
-	if list := JobListSource; list != nil {
-		root := d.config.TownRoot
-		s.jobList = func(now time.Time) ([]JobReading, error) { return list(root, now) }
-	}
+	s.jobList = d.jobListFrom(JobListSource)
 	// A duty row is not a patrol of its own: the reconciler writes it, so it
 	// is off exactly when the reconciler patrol is off (gt-ubzyds).
 	s.patrolOff = func(name string) bool {
