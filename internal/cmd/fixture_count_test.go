@@ -82,8 +82,9 @@ func TestCountTree(t *testing.T) {
 // TestFixtureCount reports what one fixture builder costs to materialise and
 // remove: the tree countTree measures, the build time and the removal time.
 // Each row builds once into the t.TempDir() the builder makes for itself, then
-// removes that tree. The callers literal is the number of fakeModule(t, ...)
-// call sites in internal/cmd on origin/main: git grep -o 'fakeModule(t,'.
+// removes that tree. The callers literal is the number of the builder's call
+// sites in internal/cmd as the row's bead measured them: git grep -o
+// 'fakeModule(t,' or git grep -o 'newPolecatTestTown(t)'.
 func TestFixtureCount(t *testing.T) {
 	rows := []struct {
 		name    string
@@ -95,6 +96,7 @@ func TestFixtureCount(t *testing.T) {
 			build:   func(t *testing.T) string { return fakeModule(t, "gastown/refinery/rig") },
 			callers: 70,
 		},
+		{name: "newPolecatTestTown", build: func(t *testing.T) string { return newPolecatTestTown(t).root }, callers: 31},
 	}
 	for _, row := range rows {
 		buildStart := time.Now()
