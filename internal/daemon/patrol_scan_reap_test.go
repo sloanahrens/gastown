@@ -490,6 +490,7 @@ func TestReapHostRefusesUncoveredRig(t *testing.T) {
 	t.Parallel()
 	gt := newFakeCLI(func([]string) cliReply { return cliReply{stdout: readGolden(t)} })
 	h := reapHost(t, enabledCleanup("gastown"), nil, gt)
+	wantErr := h.reapNotCovered("beads").Error()
 	for name, err := range map[string]error{
 		"Recovery":  func() error { _, e := h.Recovery("beads", "onyx"); return e }(),
 		"IdleSince": func() error { _, e := h.IdleSince("beads", "onyx"); return e }(),
@@ -501,6 +502,8 @@ func TestReapHostRefusesUncoveredRig(t *testing.T) {
 	} {
 		if err == nil {
 			t.Errorf("%s answered for an uncovered rig without error", name)
+		} else if err.Error() != wantErr {
+			t.Errorf("%s refused an uncovered rig with %q, want %q", name, err, wantErr)
 		}
 	}
 	if len(gt.recorded()) != 0 {
@@ -811,11 +814,11 @@ func TestSandboxSeatKind(t *testing.T) {
 		if err == nil {
 			t.Fatal("SandboxSeat answered for an uncovered rig")
 		}
+		if want := h.reapNotCovered("beads").Error(); err.Error() != want {
+			t.Errorf("SandboxSeat refused an uncovered rig with %q, want %q", err, want)
+		}
 		if got {
 			t.Error("SandboxSeat = true for an uncovered rig")
 		}
 	})
 }
-
-// The host must satisfy the half the pure pass type-asserts, so a reap sees it.
-var _ patrolscan.SingleUseEnv = (*patrolScanHost)(nil)
