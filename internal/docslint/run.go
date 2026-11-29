@@ -52,6 +52,7 @@ func checks() []check {
 		{"status headers", func(f FS, _ int) ([]Finding, error) { return CheckStatusHeaders(f) }},
 		{"status conflicts", func(f FS, _ int) ([]Finding, error) { return CheckStatusConflict(f) }},
 		{"stray markup", func(f FS, _ int) ([]Finding, error) { return CheckStrayMarkup(f) }},
+		{"mermaid charts", func(f FS, _ int) ([]Finding, error) { return CheckMermaid(f) }},
 		{"polecat main push", func(f FS, _ int) ([]Finding, error) { return CheckPolecatMainPush(f) }},
 		{"word ceiling", func(f FS, ceiling int) ([]Finding, error) { return CheckWordCeiling(f, ceiling) }},
 	}
