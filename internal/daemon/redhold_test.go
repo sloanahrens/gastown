@@ -162,6 +162,9 @@ func TestRedHoldInputsCountsASkipAsGreen(t *testing.T) {
 	stale := func(hours string) []dispatch.RedHoldReason {
 		return []dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Since: now, Detail: "no green sweep for " + hours}}
 	}
+	staleRig := func(rig, hours string) []dispatch.RedHoldReason {
+		return []dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Rig: rig, Since: now, Detail: rig + ": no green sweep for " + hours}}
+	}
 	tests := []struct {
 		name   string
 		rigs   []string
@@ -178,11 +181,11 @@ func TestRedHoldInputsCountsASkipAsGreen(t *testing.T) {
 			map[string]tierSweepState{"gastown": {LastGreenAt: now.Add(-4 * time.Hour), LastGreenConfirmedAt: now.Add(-5 * time.Hour)}}, stale("4h")},
 		{"a red tip keeps its sweep reason however fresh the confirmation", []string{"gastown"},
 			map[string]tierSweepState{"gastown": {RedCycles: 2, LastGreenAt: now.Add(-4 * time.Hour), LastGreenConfirmedAt: now.Add(-5 * time.Minute)}}, sweepRed},
-		{"the oldest rig still dates a hold through its confirmation", []string{"alpha", "beta"},
+		{"a fresh rig does not freshen a stale one", []string{"alpha", "beta"},
 			map[string]tierSweepState{
 				"alpha": {LastGreenAt: now.Add(-4 * time.Hour), LastGreenConfirmedAt: now.Add(-5 * time.Minute)},
 				"beta":  {LastGreenAt: now.Add(-4 * time.Hour)},
-			}, stale("4h")},
+			}, staleRig("beta", "4h")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -293,6 +296,71 @@ func TestRedHoldEvalRigScope(t *testing.T) {
 	})
 }
 
+// TestRedHoldEvalGreenStaleScope pins that green staleness is judged per sweep
+// at the sweep reason's scope: a stale gastown sweep holds the town, a stale
+// other rig's sweep holds that rig only, and an undated rig adds nothing and
+// hides no other rig (gt-xhnnm1).
+func TestRedHoldEvalGreenStaleScope(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	held := now.Add(-time.Hour)
+	townStale := []dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Since: now, Detail: "no green sweep for 4h"}}
+	rigStale := func(rig string) []dispatch.RedHoldReason {
+		return []dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Rig: rig, Since: now, Detail: rig + ": no green sweep for 4h"}}
+	}
+	tests := []struct {
+		name   string
+		sweeps []redHoldSweep
+		prev   []dispatch.RedHoldReason
+		want   []dispatch.RedHoldReason
+	}{
+		{"a stale gastown sweep holds the town", []redHoldSweep{{Rig: "gastown", GreenAt: now.Add(-4 * time.Hour)}}, nil, townStale},
+		{"a stale other rig's sweep holds that rig only", []redHoldSweep{{Rig: "devops", GreenAt: now.Add(-4 * time.Hour)}}, nil, rigStale("devops")},
+		{"a fresh sweep holds nothing", []redHoldSweep{{Rig: "gastown", GreenAt: now.Add(-time.Hour)}}, nil, nil},
+		{"an undated sweep adds nothing", []redHoldSweep{{Rig: "gastown"}}, nil, nil},
+		{"an undated rig hides no other rig's stale hold", []redHoldSweep{{Rig: "devops", GreenAt: now.Add(-4 * time.Hour)}, {Rig: "beta"}}, nil, rigStale("devops")},
+		{"stale gastown and a stale rig give town then rig, town first", []redHoldSweep{{Rig: "devops", GreenAt: now.Add(-4 * time.Hour)}, {Rig: "gastown", GreenAt: now.Add(-4 * time.Hour)}}, nil,
+			[]dispatch.RedHoldReason{
+				{Kind: dispatch.RedHoldGreenStale, Since: now, Detail: "no green sweep for 4h"},
+				{Kind: dispatch.RedHoldGreenStale, Rig: "devops", Since: now, Detail: "devops: no green sweep for 4h"},
+			}},
+		{"a held green-stale keeps its own Since", []redHoldSweep{{Rig: "devops", GreenAt: now.Add(-4 * time.Hour)}},
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Rig: "devops", Since: held}},
+			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Rig: "devops", Since: held, Detail: "devops: no green sweep for 4h"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := evalRedHold(redHoldInputs{Sweeps: tt.sweeps}, now, dispatch.RedHoldRecord{Reasons: tt.prev})
+			if !reflect.DeepEqual(got.Reasons, tt.want) {
+				t.Errorf("reasons = %+v, want %+v", got.Reasons, tt.want)
+			}
+		})
+	}
+
+	t.Run("the published record holds only the stale rig", func(t *testing.T) {
+		t.Parallel()
+		stale, fresh := tierSweepState{LastGreenAt: now.Add(-4 * time.Hour)}, tierSweepState{LastGreenAt: now.Add(-time.Hour)}
+		hold := func(t *testing.T, states map[string]tierSweepState) string {
+			townRoot := t.TempDir()
+			src := redHoldSources{Rigs: []string{"gastown", "devops"}, Read: func(rig string) (tierSweepState, error) {
+				return states[rig], nil
+			}, Now: func() time.Time { return now }}
+			require.NoError(t, runRedHold(townRoot, src, map[string]bool{}, func(string, ...any) {}))
+			return townRoot
+		}
+
+		rig := hold(t, map[string]tierSweepState{"gastown": fresh, "devops": stale})
+		require.Empty(t, dispatch.RedHold(rig), "a stale other rig leaves the town open")
+		require.NotEmpty(t, dispatch.RigRedHold(rig, "devops"), "a stale other rig holds that rig")
+		require.Empty(t, dispatch.RigRedHold(rig, "gastown"), "a fresh rig has no reason of its own")
+
+		town := hold(t, map[string]tierSweepState{"gastown": stale, "devops": fresh})
+		require.NotEmpty(t, dispatch.RedHold(town), "a stale gastown holds the town")
+		require.Empty(t, dispatch.RigRedHold(town, "gastown"), "a town hold is not a rig-only hold")
+		require.Empty(t, dispatch.RigRedHold(town, "devops"), "a fresh rig has no reason of its own")
+	})
+}
+
 func TestRedHoldEvalMainRed(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1_700_000_000, 0).UTC()
@@ -339,12 +407,12 @@ func TestRedHoldEvalDriftTriggers(t *testing.T) {
 	}{
 		{"the threshold number behind main holds", redHoldInputs{Waiting: 100}, nil, []dispatch.RedHoldReason{behind}},
 		{"one landing under the threshold holds nothing", redHoldInputs{Waiting: 99}, nil, nil},
-		{"a green sweep older than the window holds", redHoldInputs{OldestGreenAt: now.Add(-3*time.Hour - time.Minute)}, nil,
+		{"a green sweep older than the window holds", redHoldInputs{Sweeps: []redHoldSweep{{Rig: "gastown", GreenAt: now.Add(-3*time.Hour - time.Minute)}}}, nil,
 			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Since: now, Detail: "no green sweep for 3h"}}},
-		{"a green sweep inside the window holds nothing", redHoldInputs{OldestGreenAt: now.Add(-2*time.Hour - 59*time.Minute)}, nil, nil},
-		{"an unknown green time holds nothing", redHoldInputs{}, nil, nil},
+		{"a green sweep inside the window holds nothing", redHoldInputs{Sweeps: []redHoldSweep{{Rig: "gastown", GreenAt: now.Add(-2*time.Hour - 59*time.Minute)}}}, nil, nil},
+		{"an unknown green time holds nothing", redHoldInputs{Sweeps: []redHoldSweep{{Rig: "gastown"}}}, nil, nil},
 		{"both drift reasons sort with the sweep reasons and keep their Since",
-			redHoldInputs{Sweeps: []redHoldSweep{{Rig: "gastown", RedCycles: 2}}, Waiting: 100, OldestGreenAt: now.Add(-4 * time.Hour)},
+			redHoldInputs{Sweeps: []redHoldSweep{{Rig: "gastown", RedCycles: 2, GreenAt: now.Add(-4 * time.Hour)}}, Waiting: 100},
 			[]dispatch.RedHoldReason{{Kind: dispatch.RedHoldSweepRed, Since: sweepSince}, {Kind: dispatch.RedHoldGreenStale, Since: greenSince}},
 			[]dispatch.RedHoldReason{
 				behind,
@@ -469,12 +537,16 @@ func TestRedHoldStepSetsThenClears(t *testing.T) {
 }
 
 // TestRedHoldStepDriftFeedsInputs pins that the step hands the evaluator the
-// waiting count and the oldest green sweep across the known rigs.
+// waiting count and each rig's own green sweep, so a stale rig holds without
+// the others and an undated rig hides no other.
 func TestRedHoldStepDriftFeedsInputs(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1_700_000_000, 0).UTC()
 	behind := []dispatch.RedHoldReason{{Kind: dispatch.RedHoldBehindMain, Since: now, Detail: "100 landings behind main"}}
-	stale := []dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Since: now, Detail: "no green sweep for 4h"}}
+	stale := func(rig string) []dispatch.RedHoldReason {
+		return []dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Rig: rig, Since: now, Detail: rig + ": no green sweep for 4h"}}
+	}
+	townStale := []dispatch.RedHoldReason{{Kind: dispatch.RedHoldGreenStale, Since: now, Detail: "no green sweep for 4h"}}
 	old := tierSweepState{LastGreenAt: now.Add(-4 * time.Hour)}
 	count := func(n int) func() (int, error) { return func() (int, error) { return n, nil } }
 	tests := []struct {
@@ -485,8 +557,9 @@ func TestRedHoldStepDriftFeedsInputs(t *testing.T) {
 		want   []dispatch.RedHoldReason
 	}{
 		{"waiting at the threshold holds behind-main", []string{"gastown"}, map[string]tierSweepState{"gastown": {}}, count(100), behind},
-		{"the oldest green sweep 4 hours old holds green-stale", []string{"alpha", "beta"}, map[string]tierSweepState{"alpha": {LastGreenAt: now.Add(-time.Hour)}, "beta": old}, nil, stale},
-		{"a known rig with no green sweep leaves the time unknown", []string{"alpha", "beta"}, map[string]tierSweepState{"alpha": old, "beta": {}}, nil, nil},
+		{"a stale rig 4 hours old holds that rig only", []string{"alpha", "beta"}, map[string]tierSweepState{"alpha": {LastGreenAt: now.Add(-time.Hour)}, "beta": old}, nil, stale("beta")},
+		{"a stale gastown holds the town", []string{"gastown", "beta"}, map[string]tierSweepState{"gastown": old, "beta": {LastGreenAt: now.Add(-time.Hour)}}, nil, townStale},
+		{"one rig undated and another stale: the stale rig holds and the undated adds nothing", []string{"alpha", "beta"}, map[string]tierSweepState{"alpha": old, "beta": {}}, nil, stale("alpha")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
