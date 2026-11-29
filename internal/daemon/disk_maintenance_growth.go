@@ -92,3 +92,22 @@ func lastRingSample(path string) (time.Time, bool) {
 	}
 	return samples[len(samples)-1].At, true
 }
+
+// seedDiskGrowthLast sets name's last-sample time from the final sample of its
+// ring, so a restarted daemon keeps the five-minute spacing. It does nothing when
+// last already has an entry for name, or when the ring cannot be read. The
+// caller holds diskGrowth.mu; this method does not lock it.
+func (d *Daemon) seedDiskGrowthLast(name string) {
+	if _, ok := d.diskGrowth.last[name]; ok {
+		return
+	}
+	path := filepath.Join(d.config.TownRoot, ".runtime", diskGrowthDir, diskGrowthRings[name]+".jsonl")
+	at, ok := lastRingSample(path)
+	if !ok {
+		return
+	}
+	if d.diskGrowth.last == nil {
+		d.diskGrowth.last = map[string]time.Time{}
+	}
+	d.diskGrowth.last[name] = at
+}

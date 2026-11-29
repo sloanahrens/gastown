@@ -238,6 +238,83 @@ func TestDiskMaintGrowthLastRingSample(t *testing.T) {
 	}
 }
 
+// TestDiskMaintGrowthSeedLast: seedDiskGrowthLast sets a disk's last-sample time
+// from the final sample of its ring when the disk has no entry yet. An entry
+// already there is left alone, and a missing or unreadable ring leaves the disk
+// out of last.
+func TestDiskMaintGrowthSeedLast(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 11, 26, 4, 0, 0, 0, time.UTC)
+	cases := map[string]struct {
+		ring   func(t *testing.T, path string)
+		preset time.Time
+		want   time.Time
+		ok     bool
+	}{
+		"a ring with a newest sample seeds the disk": {
+			ring: func(t *testing.T, path string) {
+				t.Helper()
+				for _, at := range []time.Time{base, base.Add(5 * time.Minute)} {
+					if err := growth.Append(path, growth.Sample{At: at, UsedBytes: 1, TotalBytes: 10}, 0); err != nil {
+						t.Fatal(err)
+					}
+				}
+			},
+			want: base.Add(5 * time.Minute),
+			ok:   true,
+		},
+		"an existing entry is left alone": {
+			ring: func(t *testing.T, path string) {
+				t.Helper()
+				if err := growth.Append(path, growth.Sample{At: base.Add(5 * time.Minute), UsedBytes: 1, TotalBytes: 10}, 0); err != nil {
+					t.Fatal(err)
+				}
+			},
+			preset: base.Add(time.Minute),
+			want:   base.Add(time.Minute),
+			ok:     true,
+		},
+		"a missing ring leaves the disk out": {},
+		"an unreadable ring leaves the disk out": {
+			// A directory where the ring file belongs: it opens, but reading it fails.
+			ring: func(t *testing.T, path string) {
+				t.Helper()
+				if err := os.Mkdir(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, _ := diskMaintTestDaemon(t)
+			path := diskMaintGrowthRing(d, "sandbox")
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.ring != nil {
+				tc.ring(t, path)
+			}
+			if !tc.preset.IsZero() {
+				d.diskGrowth.last = map[string]time.Time{diskMaintDiskColima: tc.preset}
+			}
+
+			d.diskGrowth.mu.Lock()
+			d.seedDiskGrowthLast(diskMaintDiskColima)
+			d.diskGrowth.mu.Unlock()
+
+			got, ok := d.diskGrowth.last[diskMaintDiskColima]
+			if ok != tc.ok {
+				t.Fatalf("disk has a last-sample time = %v, want %v (time %v)", ok, tc.ok, got)
+			}
+			if !got.Equal(tc.want) {
+				t.Errorf("last-sample time = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // diskMaintFingerprints is the sorted fingerprints of the escalations a test's
 // notifier received.
 func diskMaintFingerprints(f *diskMaintFakes) []string {
