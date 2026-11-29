@@ -188,8 +188,9 @@ func doneTurnEndSeat(roleInfo RoleInfo) (intent.Seat, error) {
 }
 
 // recordTurnEnd writes the turn's end to the seat's intent record, the record
-// the supervisor reads before Dolt and that the agent bead mirrors (ADR 0003).
-// Every caller makes this write before the agent-bead write of the same facts.
+// the supervisor reads before Dolt and that the agent bead mirrors (ADR 0003),
+// and to the TURN END block on the work bead (gt-lu937g). Every caller makes
+// this write before the agent-bead write of the same facts.
 //
 // A failed write is reported the way a failed agent-bead write is and never
 // stops gt done: the agent-bead write after it, and the rest of the run, are
@@ -205,6 +206,27 @@ func (e doneStateEnv) recordTurnEnd(townRoot string, roleInfo RoleInfo, turnEnd 
 	}
 	if err := intent.MarkTurnEnded(townRoot, seat, turnEnd, "gt done", time.Now()); err != nil {
 		e.warnf("couldn't record the turn's end in the intent record of %s: %v", seat, err)
+	}
+	e.recordTurnEndNote(townRoot, roleInfo, turnEnd)
+}
+
+// recordTurnEndNote appends the TURN END block to the work bead the turn was
+// on, the way the ESCALATED RUN END write does, even when the intent write
+// failed: the note is then the only copy (gt-lu937g).
+func (e doneStateEnv) recordTurnEndNote(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd) {
+	if roleInfo.Role != RolePolecat || turnEnd.WorkBead == "" {
+		return
+	}
+	noteBd, _, _ := done.RoutedIssueBeadsIn(filepath.Join(townRoot, roleInfo.Rig), turnEnd.WorkBead, e.sourceOpener())
+	note := land.FormatTurnEndNote(land.TurnEndNote{
+		Seat:    roleInfo.ActorString(),
+		State:   turnEnd.TurnState,
+		Exit:    turnEnd.ExitType,
+		Cleanup: turnEnd.CleanupStatus,
+		Ended:   time.Now(),
+	})
+	if err := noteBd.AppendNotes(turnEnd.WorkBead, note); err != nil {
+		e.warnf("could not append the turn end note to %s: %v — the host will not see this turn end", turnEnd.WorkBead, err)
 	}
 }
 
