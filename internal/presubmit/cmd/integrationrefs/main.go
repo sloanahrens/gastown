@@ -2,8 +2,10 @@
 // changed directories name a declaration the branch changed (gt-9p2wh7). The
 // gate compiles those tests but never runs them, so the check is information:
 // it prints one summary line on every run, so a run that judged nothing reads as
-// that rather than as silence. A hit does not fail the run. The Makefile hands it
-// the branch's base; internal/presubmit reads the branch's diff and judges it.
+// that rather than as silence, then each tagged file with the names it uses and
+// a closing line saying the gate runs none of them. A hit does not fail the run.
+// The Makefile hands it the branch's base; internal/presubmit reads the branch's
+// diff and judges it.
 package main
 
 import (
@@ -12,6 +14,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/presubmit"
 )
@@ -40,7 +43,33 @@ func run(args []string, w io.Writer, git presubmit.Runner) int {
 		return 1
 	}
 	fmt.Fprintf(w, "integrationrefs: judged %d changed declaration(s) and %d integration-tagged file(s)\n", res.Declarations, res.TaggedFiles)
+	// The list and its closing lines print only with a hit, so a clean run stays
+	// the one summary line.
+	if len(res.Refs) > 0 {
+		for _, line := range refLines(res.Refs) {
+			fmt.Fprintln(w, line)
+		}
+		fmt.Fprintln(w, "not run by the gate or presubmit")
+		fmt.Fprintln(w, res.Note)
+	}
 	return 0
+}
+
+// refLines renders refs as one line per test file. The library appends a ref per
+// name in file order, so consecutive refs naming the same Test are that file's.
+func refLines(refs []presubmit.IntegrationRef) []string {
+	var lines []string
+	for i := 0; i < len(refs); {
+		j := i
+		var names []string
+		for j < len(refs) && refs[j].Test == refs[i].Test {
+			names = append(names, refs[j].Name)
+			j++
+		}
+		lines = append(lines, refs[i].Test+": "+strings.Join(names, ", "))
+		i = j
+	}
+	return lines
 }
 
 // gitOutput runs git in the working directory. Standard error reaches the
