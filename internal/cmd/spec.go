@@ -5954,10 +5954,12 @@ func specTimedOutRetriesFrom(b beads.Client, now time.Time) (specRetryDue, error
 // specRetryTimedOutSling clears the labels a failed sling left on a bead the
 // dispatcher retries by itself. A bead killed at its bound loses the failed
 // label; the timeout label and the kill count stay, so the next kill counts on
-// from them (gt-vaivp). A bead held under a spent contention schedule loses
-// both that label and the failed one, and the schedule goes with them: its
-// pause is over, so the bead starts its next run as if it had never contended
-// (gt-5udj56).
+// from them (gt-vaivp). A bead held under an exhausted contention schedule (a
+// readable record whose window has passed) loses both that label and the failed
+// one, and the schedule goes with them: its pause is over, so the bead starts
+// its next run as if it had never contended (gt-5udj56). The caller passes a
+// contention bead only once its readable record's retry time has passed; a
+// record that cannot be read stays held and is not cleared here.
 func specRetryTimedOutSling(rigPath, beadID string) error {
 	return specRetryTimedOutSlingFrom(beads.NewPinned(beads.ResolveBeadsDir(rigPath)), beadID)
 }
