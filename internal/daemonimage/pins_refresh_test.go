@@ -75,10 +75,11 @@ func refreshPlan(t *testing.T, behind int, age time.Duration) ([]PinChange, erro
 	return PlanPinRefresh([]Pin{pin}, refreshMainOf, (&pinsGit{answer: answer, errs: map[string]error{}}).run)
 }
 
-// TestRefreshPinsMovesAPinWithinADayOfTheAgeBound drives the age clause: a pin
-// under PinRefreshBehind commits behind moves once its commit is PinRefreshAge
-// or more older than the tip's.
-func TestRefreshPinsMovesAPinWithinADayOfTheAgeBound(t *testing.T) {
+// TestRefreshPinsMovesAPinWithinTwoDaysOfTheAgeBound drives the age clause: a
+// pin under PinRefreshBehind commits behind moves once its commit is
+// PinRefreshAge or more older than the tip's, two days inside the MaxPinAge
+// bound the guard refuses at.
+func TestRefreshPinsMovesAPinWithinTwoDaysOfTheAgeBound(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		age  time.Duration
