@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,9 @@ import (
 // attaches must not follow a Location to another scheme or host.
 type HTTP struct {
 	Client *http.Client
+	// PlainHosts are the host:port entries read over http instead of https:
+	// the town's own registry among them, while every other host stays https.
+	PlainHosts []string
 }
 
 // HTTP reads the same interface Check reads, so a caller passes it where a
@@ -31,10 +35,10 @@ type HTTP struct {
 var _ Registry = (*HTTP)(nil)
 
 const (
-	// httpScheme is the only scheme a registry is read over: the token a
-	// challenge issues is a credential, so neither it nor the request carrying
-	// it crosses a network in clear text.
-	httpScheme = "https"
+	// httpsScheme is the scheme a host is read over unless the caller lists it
+	// in HTTP.PlainHosts: the token a challenge issues is a credential, so it
+	// only travels in clear text to the caller's own host.
+	httpsScheme = "https"
 	// httpTimeout bounds one request when the injected client names no timeout
 	// of its own, so a registry that never answers cannot hold a pin check open
 	// past the caller's budget.
@@ -69,6 +73,15 @@ var (
 	bearerSchemePattern = regexp.MustCompile(`(?i)\bbearer\s+`)
 )
 
+// scheme is the scheme a read asks host over: http when PlainHosts lists it,
+// https otherwise.
+func (h HTTP) scheme(host string) string {
+	if slices.Contains(h.PlainHosts, host) {
+		return "http"
+	}
+	return httpsScheme
+}
+
 // Manifest reads the manifest or index at ref in repo, asking the challenge's
 // realm for an anonymous token when the registry answers 401.
 func (h HTTP) Manifest(ctx context.Context, repo, ref string) ([]byte, string, error) {
@@ -79,7 +92,7 @@ func (h HTTP) Manifest(ctx context.Context, repo, ref string) ([]byte, string, e
 	if !imagevalues.ValidDigest(ref) && !tagPattern.MatchString(ref) {
 		return nil, "", fmt.Errorf("pincheck: the manifest reference %q in %s is neither a digest nor a tag", ref, repo)
 	}
-	u := &url.URL{Scheme: httpScheme, Host: host, Path: "/v2/" + name + "/manifests/" + ref}
+	u := &url.URL{Scheme: h.scheme(host), Host: host, Path: "/v2/" + name + "/manifests/" + ref}
 	resp, err := h.do(ctx, http.MethodGet, u, name, httpAccept)
 	if err != nil {
 		return nil, "", err
@@ -108,7 +121,7 @@ func (h HTTP) BlobExists(ctx context.Context, repo, digest string) (bool, error)
 	if !imagevalues.ValidDigest(digest) {
 		return false, fmt.Errorf("pincheck: the blob digest %q in %s is not sha256:<64 lowercase hex>", digest, repo)
 	}
-	u := &url.URL{Scheme: httpScheme, Host: host, Path: "/v2/" + name + "/blobs/" + digest}
+	u := &url.URL{Scheme: h.scheme(host), Host: host, Path: "/v2/" + name + "/blobs/" + digest}
 	resp, err := h.do(ctx, http.MethodHead, u, name, "")
 	if err != nil {
 		return false, err
@@ -143,7 +156,7 @@ func (h HTTP) do(ctx context.Context, method string, u *url.URL, name, accept st
 	if err != nil {
 		return nil, err
 	}
-	token, err := h.token(ctx, client, challenge, name)
+	token, err := h.token(ctx, client, challenge, name, u.Scheme, u.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -276,15 +289,19 @@ func splitAuthParams(s string) []string {
 }
 
 // token asks the challenge's realm for an anonymous token scoped to name and
-// answers it. The realm must be https, because the token would otherwise cross
-// the network in clear text, and the token is never written to an error.
-func (h HTTP) token(ctx context.Context, client *http.Client, ch challenge, name string) (string, error) {
+// answers it. A read over https takes its realm over https from any host, as
+// Docker Hub's auth host is another; a read over http takes it from the same
+// host over http. The token is never written to an error.
+func (h HTTP) token(ctx context.Context, client *http.Client, ch challenge, name, reqScheme, reqHost string) (string, error) {
 	realm, err := url.Parse(ch.realm)
 	if err != nil || realm.Host == "" {
 		return "", fmt.Errorf("pincheck: the registry's Bearer challenge names the realm %q, not a URL", ch.realm)
 	}
-	if realm.Scheme != httpScheme {
+	if reqScheme == httpsScheme && realm.Scheme != httpsScheme {
 		return "", fmt.Errorf("pincheck: the registry's Bearer challenge names the realm %q; a token is asked for over https only", ch.realm)
+	}
+	if reqScheme != httpsScheme && (realm.Scheme != reqScheme || realm.Host != reqHost) {
+		return "", fmt.Errorf("pincheck: the registry's Bearer challenge names the realm %q; a registry read over http takes its token from the same host over http", ch.realm)
 	}
 	query := realm.Query()
 	query.Set("service", ch.service)

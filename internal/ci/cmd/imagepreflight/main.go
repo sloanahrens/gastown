@@ -40,13 +40,14 @@ const (
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, exec.LookPath, func() (string, error) {
 		return jqVersion("jq")
-	}, pincheck.HTTP{}))
+	}, func(plainHosts []string) pincheck.Registry { return pincheck.HTTP{PlainHosts: plainHosts} }))
 }
 
 // run is the command, with the tool lookup, the version read and the registry
 // injected so a test drives every branch of it without starting a tool or
-// opening a socket.
-func run(args []string, stdout, stderr io.Writer, lookPath func(string) (string, error), version func() (string, error), registry pincheck.Registry) int {
+// opening a socket. newRegistry builds the read from the hosts listed over
+// http, so a test reads what -host lists.
+func run(args []string, stdout, stderr io.Writer, lookPath func(string) (string, error), version func() (string, error), newRegistry func([]string) pincheck.Registry) int {
 	fs := flag.NewFlagSet("imagepreflight", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	sha := fs.String("sha", "", "GITHUB_SHA, the green commit the job builds every image at")
@@ -68,10 +69,14 @@ func run(args []string, stdout, stderr io.Writer, lookPath func(string) (string,
 		fmt.Fprintf(stderr, "imagepreflight: opening %s: %v\n", *envOut, err)
 		return 1
 	}
+	var hosts []string
+	if *host != "" {
+		hosts = []string{*host}
+	}
 	green, err := preflight.Check(preflight.Options{
 		LookPath:    lookPath,
 		Version:     version,
-		PinCheck:    pinCheck(registry),
+		PinCheck:    pinCheck(newRegistry(hosts)),
 		SHA:         *sha,
 		MangoURL:    *mangoURL,
 		MangoCommit: *mangoCommit,

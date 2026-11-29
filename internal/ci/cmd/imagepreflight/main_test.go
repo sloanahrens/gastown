@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,6 +33,11 @@ const (
 
 // installed answers the tool lookup with a hit for every tool.
 func installed(string) (string, error) { return "/usr/local/bin/tool", nil }
+
+// plainRegistry is the registry factory the tests that do not drive -host pass.
+func plainRegistry(reg pincheck.Registry) func([]string) pincheck.Registry {
+	return func([]string) pincheck.Registry { return reg }
+}
 
 // jobArgs is the command line the workflow passes for a passing job.
 func jobArgs(envPath string) []string {
@@ -140,7 +146,7 @@ func TestRunAcceptsTheGreenCommit(t *testing.T) {
 	envPath := filepath.Join(t.TempDir(), envFile)
 	var stdout, stderr strings.Builder
 
-	if code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, fakeRegistry{}); code != 0 {
+	if code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, plainRegistry(fakeRegistry{})); code != 0 {
 		t.Fatalf("run exited %d, stderr %q", code, stderr.String())
 	}
 	got, err := os.ReadFile(envPath)
@@ -164,7 +170,7 @@ func TestRunRefusesWhatThePreflightRefuses(t *testing.T) {
 
 	code := run(jobArgs(envPath), &stdout, &stderr, installed, func() (string, error) {
 		return "jq-1.6", nil
-	}, fakeRegistry{})
+	}, plainRegistry(fakeRegistry{}))
 	if code == 0 {
 		t.Fatalf("run passed with another jq, stdout %q", stdout.String())
 	}
@@ -203,12 +209,56 @@ func TestRunRefusesACommandLineWithoutTheEnvFile(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr strings.Builder
 
-	code := run([]string{"-sha", green}, &stdout, &stderr, installed, greenVersion, fakeRegistry{})
+	code := run([]string{"-sha", green}, &stdout, &stderr, installed, greenVersion, plainRegistry(fakeRegistry{}))
 	if code == 0 {
 		t.Fatalf("run passed without -env-out, stdout %q", stdout.String())
 	}
 	if !strings.Contains(stderr.String(), "-env-out") {
 		t.Errorf("the command wrote %q to stderr, want it to name -env-out", stderr.String())
+	}
+}
+
+// TestRunListsItsHostOverPlainHTTP holds the -host rule: the command lists its
+// -host value as a host to read over http, nothing when the flag is empty, and
+// an empty flag still refuses the Mango URL as main does (gt-ex30sp).
+func TestRunListsItsHostOverPlainHTTP(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		host    string
+		want    []string
+		refusal string // the stderr the run refuses with; empty when the run passes
+	}{
+		{"the workflow's host", forgejo, []string{forgejo}, ""},
+		{"an empty host", "", nil, "the read-only token is only given to the Forgejo host"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			var stdout, stderr strings.Builder
+			envPath := filepath.Join(t.TempDir(), envFile)
+			code := run([]string{"-sha", green, "-mango-url", mangoURL, "-mango-commit", mango, "-host", tc.host, "-env-out", envPath},
+				&stdout, &stderr, installed, greenVersion, func(hosts []string) pincheck.Registry {
+					got = hosts
+					return fakeRegistry{}
+				})
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("the command listed the hosts %q over http, want %q", got, tc.want)
+			}
+			if tc.refusal == "" {
+				if code != 0 {
+					t.Fatalf("run exited %d, stderr %q", code, stderr.String())
+				}
+				return
+			}
+			if code == 0 {
+				t.Fatalf("run passed with an empty -host, stdout %q", stdout.String())
+			}
+			if !strings.Contains(stderr.String(), tc.refusal) {
+				t.Errorf("the command wrote %q to stderr, want it to name %q", stderr.String(), tc.refusal)
+			}
+		})
 	}
 }
 
@@ -220,7 +270,7 @@ func TestRunRefusesAnEnvFileItCannotOpen(t *testing.T) {
 	var stdout, stderr strings.Builder
 	envPath := filepath.Join(t.TempDir(), "absent", envFile)
 
-	if code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, fakeRegistry{}); code == 0 {
+	if code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, plainRegistry(fakeRegistry{})); code == 0 {
 		t.Fatalf("run passed with an environment file it could not open, stdout %q", stdout.String())
 	}
 	if !strings.Contains(stderr.String(), envPath) {
@@ -279,7 +329,7 @@ func TestImagePinDurabilityRefusesADeadLayer(t *testing.T) {
 			envPath := filepath.Join(t.TempDir(), envFile)
 			var stdout, stderr strings.Builder
 
-			code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, tc.reg)
+			code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, plainRegistry(tc.reg))
 			got, err := os.ReadFile(envPath)
 			if err != nil {
 				t.Fatalf("reading the environment file: %v", err)
@@ -328,7 +378,7 @@ func TestImagePinDurabilityRefusesARegistryThatDoesNotAnswer(t *testing.T) {
 			envPath := filepath.Join(t.TempDir(), envFile)
 			var stdout, stderr strings.Builder
 
-			code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, tc.reg)
+			code := run(jobArgs(envPath), &stdout, &stderr, installed, greenVersion, plainRegistry(tc.reg))
 			if code == 0 {
 				t.Fatalf("run exited 0 with a registry that does not answer, stdout %q", stdout.String())
 			}
