@@ -593,6 +593,72 @@ func TestStoryPointsDriftAttentionClearsTheUnreadableItemOnTheNextGoodRead(t *te
 	}
 }
 
+// TestStoryPointsDriftAttentionTickSequenceKeepsEachKeyApart: one run of five
+// ticks drives the collector's two items through their whole sequence and reads
+// the events each key leaves behind, so a change that lets either key clear the
+// other fails here though every single-tick row passes. Tick 1 raises the drift
+// item; ticks 2 and 3 raise the unreadable item on a NaN Hi while the drift item
+// stays held; tick 4 clears the unreadable item on a healthy failing reading
+// while the drift item stays; tick 5 clears the drift item on a passing reading.
+func TestStoryPointsDriftAttentionTickSequenceKeepsEachKeyApart(t *testing.T) {
+	t.Parallel()
+	reads := map[time.Time]metrics.StoryPointsDriftRead{
+		driftTick:                      driftReadingWithInterval(0.42, 0.35, 0.47, "v1"),
+		driftTick.Add(time.Minute):     driftReadingWithInterval(0.42, 0.35, math.NaN(), "v1"),
+		driftTick.Add(2 * time.Minute): driftReadingWithInterval(0.42, 0.35, math.NaN(), "v1"),
+		driftTick.Add(3 * time.Minute): driftReadingWithInterval(0.42, 0.35, 0.47, "v1"),
+		driftTick.Add(4 * time.Minute): driftReadingWithInterval(0.42, 0.35, 0.5, "v1"),
+	}
+	f := driftRig(t, func(at time.Time) (metrics.StoryPointsDriftRead, error) {
+		read, ok := reads[at]
+		if !ok {
+			t.Fatalf("the tick at %v has no reading", at)
+		}
+		return read, nil
+	})
+
+	// driftKeys is the drift kind's item keys after one tick, in the order
+	// Reconcile sorts them.
+	driftKeys := func(st attention.State) string {
+		var keys []string
+		for _, it := range st.Items {
+			if it.Kind == attention.KindStoryPointsDrift {
+				keys = append(keys, it.Key)
+			}
+		}
+		return strings.Join(keys, ",")
+	}
+	both := storyPointsDriftKey + "," + storyPointsDriftUnreadableKey
+	want := []string{storyPointsDriftKey, both, both, storyPointsDriftKey, ""}
+
+	st := f.tick(t, driftTick)
+	if got := driftKeys(st); got != want[0] {
+		t.Fatalf("tick 1 keys = %q, want %q", got, want[0])
+	}
+	for i := 1; i < len(want); i++ {
+		st = f.tickFrom(t, st, driftTick.Add(time.Duration(i)*time.Minute))
+		if got := driftKeys(st); got != want[i] {
+			t.Fatalf("tick %d keys = %q, want %q", i+1, got, want[i])
+		}
+	}
+
+	var driftEvents []attention.Event
+	for _, e := range f.events(t) {
+		if e.Class == attention.KindStoryPointsDrift {
+			driftEvents = append(driftEvents, e)
+		}
+	}
+	if len(driftEvents) != 4 {
+		t.Fatalf("events of the drift kind = %+v, want four: one raised and one cleared for each key", driftEvents)
+	}
+	for _, key := range []string{storyPointsDriftKey, storyPointsDriftUnreadableKey} {
+		events := storyPointEvents(t, f, key)
+		if len(events) != 2 || events[0].State != attention.EventNew || events[1].State != attention.EventCleared {
+			t.Errorf("%s events = %+v, want a raised then a cleared line", key, events)
+		}
+	}
+}
+
 // TestStoryPointsDriftAttentionIsWiredAndRegistered: the production sources
 // carry the read, the read reaches the town's own extract, and the collector is
 // one of the queue's.
