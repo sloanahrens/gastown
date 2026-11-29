@@ -1280,8 +1280,18 @@ func TestImagePinsPathCountFailedUnshallowIsAnError(t *testing.T) {
 		}
 		return []byte("1\n"), nil, nil
 	})
-	if !errors.Is(err, boom) || n != 0 || err == nil || err.Error() != "git fetch: git exited 128: "+fatal {
-		t.Fatalf("the path count after a failed unshallow = %d, %v; want no count and git fetch's error carrying %q", n, err, fatal)
+	if !errors.Is(err, boom) || n != 0 || err == nil {
+		t.Fatalf("the path count after a failed unshallow = %d, %v; want no count and git fetch's error", n, err)
+	}
+	// The error's substance is the contract, not its wrap's punctuation
+	// (gt-nvd7jd): it names the call and carries git's first stderr line only,
+	// so the pin reports a refusal and never the URL a fuller stderr can repeat.
+	msg := err.Error()
+	if !strings.Contains(msg, "git fetch") || !strings.Contains(msg, fatal) {
+		t.Fatalf("the path count after a failed unshallow = %q; want git fetch's error carrying %q", msg, fatal)
+	}
+	if strings.Contains(msg, "hint: more") {
+		t.Errorf("the error %q carries git's stderr past its first line", msg)
 	}
 	if revListRan {
 		t.Error("rev-list ran after the unshallow failed; want the error and no count from a shallow boundary commit")
