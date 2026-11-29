@@ -453,8 +453,8 @@ func TestRebootCheckNetworkDNSReadOnly(t *testing.T) {
 // shell keyword, in bash -lc, and behind a wrapper (sudo, env, timeout, nice)
 // whatever its option values; a file redirect (>, &>, >>, >|) and sed -i are
 // writes, while a /dev/null redirect, a descriptor duplication, a plain sed
-// read, a verb passed as an argument and the argv CheckDNS runs are not
-// (gt-40i6it).
+// read and a verb passed as an argument are not (gt-40i6it). The read DNS
+// actually runs is scanned by TestRebootCheckNetworkDNSReadOnly.
 func TestRebootCheckNetworkDNSWritesAnywhere(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -524,17 +524,4 @@ func TestRebootCheckNetworkDNSWritesAnywhere(t *testing.T) {
 			t.Errorf("splitShellCommands(%q) = %q, want one command", script, got)
 		}
 	})
-	// The read CheckDNS composes must pass the scan, captured from a healthy run
-	// so the test reads the production command rather than a copy of it.
-	healthy := map[string]dnsResponse{"gt-control": {out: answeringConf + lookupAnswer}, "gt-sbx": {out: answeringConf + lookupAnswer}}
-	var calls [][]string
-	dnsRow(dnsRunner(&calls, healthy))
-	if len(calls) != len(dnsProfiles) {
-		t.Fatalf("runner calls = %q, want one read per profile %q", calls, dnsProfiles)
-	}
-	for _, call := range calls {
-		if verb, found := writesAnywhere(call); found {
-			t.Errorf("writesAnywhere found %q in the read CheckDNS runs: %q", verb, call)
-		}
-	}
 }
