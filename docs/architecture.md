@@ -37,7 +37,7 @@ flowchart LR
     D --> A["Polecats<br/>agents in sandboxes"]
     A -->|"gt done"| L["Landing worker<br/>gate, review, merge"]
     L --> M["main on Forgejo"]
-    M --> G["GitHub<br/>after a green sweep"]
+    M -->|"green commit only"| G["GitHub<br/>after a green sweep"]
     L -.->|"rejection"| B
     D -.->|"patrols"| Q["Attention queue<br/>asks a human"]
     Q -.-> P
@@ -52,12 +52,13 @@ flowchart TB
     subgraph MAC["The Mac (macOS)"]
         direction TB
         SESS["Agent sessions<br/>overseer, birds, crew<br/>(claude in terminals)"]
-        LAUNCHD["launchd jobs<br/>colima VMs,<br/>stats and spend watchers"]
-        TUN["Port 3000<br/>(Colima SSH forward to Forgejo)"]
+        LAUNCHD["launchd jobs<br/>com.gastown.colima-vms,<br/>com.gastown.forward-bd-gateway,<br/>com.gastown.forward-trackerd,<br/>com.gastown.openshell-gateway (retired),<br/>stats and spend watchers"]
+        TUN["Colima SSH forwarding<br/>port 3000 to Forgejo"]
         RET["hm retrieval models<br/>embedder and reranker<br/>(ollama, llama-server)"]
 
         subgraph DD["Docker Desktop containers"]
             DOLT[("gt-dolt<br/>Dolt SQL server :3307")]
+            BD["gt-bd<br/>bd gateway at 127.0.0.1:7440"]
             FPG[("forgejo-db<br/>Postgres for Forgejo")]
             HMPG[("hm-postgres<br/>pgvector for history-man")]
             TRK[("tracker-tracker-db-1<br/>Postgres for the tracker")]
@@ -65,7 +66,7 @@ flowchart TB
 
         subgraph CTRL["Colima VM gt-control (k3s)"]
             direction TB
-            NSGT["namespace gt<br/>daemon, dashboard"]
+            NSGT["namespace gt<br/>daemon, dashboard, bd-gateway"]
             NSFJ["namespace forgejo<br/>Forgejo, Forgejo runner"]
             NSSW["namespace gt-sweeps<br/>tier sweep Jobs"]
         end
@@ -79,8 +80,9 @@ flowchart TB
 
     CLOUD["Colima profile cloud<br/>owned by the gt-cloud macOS user<br/>patrol and release bot"]
 
-    SESS --> DOLT
-    NSGT --> DOLT
+    SESS -->|"through gt-wrap"| BD
+    NSGT -->|"through gt-wrap"| BD
+    BD --> DOLT
     NSFJ --> FPG
     POLE -->|"host alias"| DOLT
     POLE -->|"host alias :3000"| TUN
@@ -111,6 +113,8 @@ flowchart TB
         DAEMON["Deployment: daemon<br/>1 replica, strategy Recreate"]
         SOCAT["two socat relays<br/>(registry, OpenShell gateway)"]
         DASH["Deployment: dashboard<br/>same image, read-only page"]
+        BDG["Deployment: bd-gateway<br/>serves bd calls over HTTP"]
+        UPD["Job: update<br/>rolls the images, started by the daemon"]
         TS[("PVC town-state<br/>the one copy of the town")]
         LW[("PVC landing-work<br/>scratch for landings")]
         DB[("PVC dolt-backup")]
@@ -133,6 +137,9 @@ flowchart TB
     DAEMON --> DB
     DAEMON --> SECRETS
     DASH --> TS
+    DAEMON -->|"bd calls"| BDG
+    DASH -->|"bd calls"| BDG
+    DAEMON -->|"creates"| UPD
     DAEMON -->|"git push, PR merge, status"| FORGEJO
     RUNNER -->|"runs CI workflows"| FORGEJO
     DAEMON -->|"creates"| JOBS
@@ -344,8 +351,10 @@ flowchart TB
     R["rig/"] --> RG[".repo.git<br/>the shared bare repository"]
     R --> RB[".beads/<br/>config and metadata for bd"]
     R --> RS["settings/<br/>rig settings"]
+    RS --> RJ["config.json"]
+    R --> RD[".gastown/directives/<br/>role directives for this rig"]
     R --> RC["crew/name/<br/>worktrees for people and birds"]
-    R --> RP["polecats/name/<br/>sandbox worktrees"]
+    R --> RP["polecats/name/<br/>sandbox worktree; the live clone is inside the sandbox"]
 ```
 
 ## The life of a piece of work
