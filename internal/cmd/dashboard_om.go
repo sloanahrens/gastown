@@ -84,17 +84,24 @@ var (
 	// than every running row.
 	omMergeRe  = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \[land\] (\S+): merged (?:([0-9a-f]+) onto \S+ \(([0-9a-f]+)\) as ([0-9a-f]+))?`)
 	omLandedRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \[land\] (\S+): (?:landed|already landed as) `)
-	// omInfraFailedRe ends a merge too. A pass that stops on an infrastructure
-	// failure (gate, review, push, merge pull request) logs no [land] line:
-	// the worker's infraFailure logs "<rig>: <bead>: landing failed (N in a
-	// row, next try in D): ..." instead, and nothing else would close the
-	// merge the pass began (gt-7lcem).
+	// omInfraFailedRe and omParkedRe end a merge too. A pass that stops on an
+	// infrastructure failure (gate, review, push, merge pull request) logs no
+	// [land] line: the worker's infraFailure logs "<rig>: <bead>: <stage>
+	// failed, PARKED until ..." instead, and nothing else would close the merge
+	// the pass began (gt-7lcem). The stage may hold spaces ("reading the branch
+	// tip"), so the rule matches any stage up to the PARKED wording. The older
+	// "landing failed (N in a row, next try in D)" line predates the park
+	// wording; old logs still carry it, so it is read too.
 	omInfraFailedRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \S+: (\S+): landing failed \(`)
+	omParkedRe      = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \S+: (\S+): .+ failed, PARKED until `)
 )
 
-// infraFailedMarker is what the worker's line for a failed landing pass carries
-// after the bead; scanLog keeps a line that has it.
-const infraFailedMarker = ": landing failed ("
+// infraFailedMarker and parkedMarker are what the worker's lines for a failed
+// landing pass carry after the bead; scanLog keeps a line that has one.
+const (
+	infraFailedMarker = ": landing failed ("
+	parkedMarker      = " failed, PARKED until "
+)
 
 // omStage is one gated merge's stage timings, off a "stages:" log line. A
 // stage the line does not name is nil. OM is the review's own time: a reused
@@ -122,8 +129,8 @@ type omRejection struct {
 // omMerge is one landing in flight, off a "merged" log line: the moment the
 // worker began gating a bead's merged tree, and the three commits the line
 // names — the branch head, the target's tip it merged onto, and the merge
-// candidate om reviews. Done is set by a later landed or rejected line for the
-// bead, or by a daemon start, after which the merge is no longer live.
+// candidate om reviews. Done is set by a later landed, rejected or failed line
+// for the bead, or by a daemon start, after which the merge is no longer live.
 type omMerge struct {
 	At   time.Time
 	Bead string
@@ -828,7 +835,8 @@ func (r *omReader) scanCurrent() error {
 // tests and no time parsing.
 func omWantedLine(line string) bool {
 	return strings.Contains(line, "[land]") || strings.Contains(line, infraFailedMarker) ||
-		strings.Contains(line, dispatchTickMarker) || strings.Contains(line, daemonStartMarker)
+		strings.Contains(line, parkedMarker) || strings.Contains(line, dispatchTickMarker) ||
+		strings.Contains(line, daemonStartMarker)
 }
 
 // wantedLine reports whether a line can matter: one with a rule, or one that
@@ -863,7 +871,7 @@ func (r *omReader) parseLogLine(line string) {
 		r.endAllMerges()
 		return
 	}
-	if !strings.Contains(line, "[land]") && !strings.Contains(line, infraFailedMarker) {
+	if !strings.Contains(line, "[land]") && !strings.Contains(line, infraFailedMarker) && !strings.Contains(line, parkedMarker) {
 		return
 	}
 	if at.IsZero() {
@@ -878,6 +886,10 @@ func (r *omReader) parseLogLine(line string) {
 		return
 	}
 	if m := omInfraFailedRe.FindStringSubmatch(line); m != nil {
+		r.endMerge(m[2], at)
+		return
+	}
+	if m := omParkedRe.FindStringSubmatch(line); m != nil {
 		r.endMerge(m[2], at)
 		return
 	}
