@@ -201,14 +201,14 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 			state += ", pinned-only"
 		}
 		fmt.Fprintf(w, "%-*s  %s  %s\n", width, s.Agent, live.seatCount(s.Agent, s.Cap), state)
-		writeHeldSeats(w, live.live[s.Agent], s.Cap, live.heldFor(s.Agent))
+		writeHeldSeats(w, s.Agent, live.live[s.Agent], s.Cap, live.heldFor(s.Agent))
 	}
 	if len(v.seats) == 0 {
 		fmt.Fprintln(w, "no seats: polecat_pool.seats is empty, so the dispatcher spawns nothing; gt pool set <agent>=<cap> adds one")
 	}
 	fmt.Fprintf(w, "%-*s  %s\n", width, "total", live.totalCount(v.maxTotal))
 	if v.maxTotal != nil {
-		writeHeldSeats(w, live.total, *v.maxTotal, live.held)
+		writeHeldSeats(w, "total", live.total, *v.maxTotal, live.held)
 	}
 	// The gateway's running sandboxes against the counted seats, in the same
 	// notes the tick line appends: one line each, and nothing for a clean
@@ -233,17 +233,18 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 // so a reading of 9/8 says which nine seats it is (gt-f4wwm7). An above-cap
 // count with no held entries says the list is unavailable, since printing
 // nothing there reads as no overage (gt-1cdpal). At or under the cap it prints
-// nothing, so a reading inside every cap keeps the page it had.
-func writeHeldSeats(w io.Writer, n, cap int, held []specdispatch.HeldSeat) {
+// nothing, so a reading inside every cap keeps the page it had. The list
+// carries the scope it was given, a seat's agent or "total" (gt-e6i442).
+func writeHeldSeats(w io.Writer, scope string, n, cap int, held []specdispatch.HeldSeat) {
 	if n <= cap {
 		return
 	}
 	list := specdispatch.HeldSeatList(held)
 	if list == "" {
-		fmt.Fprintln(w, "  held: list unavailable")
+		fmt.Fprintf(w, "  held (%s): list unavailable\n", scope)
 		return
 	}
-	fmt.Fprintf(w, "  held: %s\n", list)
+	fmt.Fprintf(w, "  held (%s): %s\n", scope, list)
 }
 
 // heldFor is the seats the count took on agent: the page lists a seat above its
