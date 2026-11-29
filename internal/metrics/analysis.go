@@ -24,8 +24,8 @@ import (
 // leaves the last good panel and stamp in place and the next run retries.
 
 const (
-	// DailyEvery is how often the analysis is due: a stamp younger than it
-	// means the last run is still current.
+	// DailyEvery is the interval a daily run's period covers: DuePeriod names
+	// the period by it. A run is due once its stamp is DailyDueAfter old.
 	DailyEvery = 24 * time.Hour
 	// DailyDueAfter is when the daily run is due, one hourly tick before it is
 	// 24h old: the plugin ticks hourly and the stamp is written when a run
@@ -128,7 +128,8 @@ type AnalysisOptions struct {
 	// Every is the stamp's interval; zero is DailyEvery.
 	Every time.Duration
 	// DueAfter is how old the stamp must be for the run to be due; zero is
-	// DailyDueAfter.
+	// Every minus one hour, or Every when Every is an hour or less, which is
+	// DailyDueAfter for the default Every.
 	DueAfter time.Duration
 	// MaxAge is the oldest snapshot the join accepts; zero is JoinMaxAge.
 	MaxAge time.Duration
@@ -166,7 +167,12 @@ func (o AnalysisOptions) withDefaults() AnalysisOptions {
 		o.Every = DailyEvery
 	}
 	if o.DueAfter == 0 {
-		o.DueAfter = DailyDueAfter
+		// One hourly tick before Every, so the run keeps its hour; an hour or
+		// less leaves no tick to wait for, so it is due at Every.
+		o.DueAfter = o.Every
+		if o.Every > time.Hour {
+			o.DueAfter = o.Every - time.Hour
+		}
 	}
 	if o.MaxAge == 0 {
 		o.MaxAge = JoinMaxAge
