@@ -1147,6 +1147,81 @@ func TestStoryPointsWeeklyFailureRecordsTheSpentWeek(t *testing.T) {
 	}
 }
 
+// TestStoryPointsWeeklyRunRecordsItsFailure: a run that completes with a decision
+// removes the weekly.failed an earlier spent week left, and a run with none left
+// succeeds. A weekly.failed that cannot be written is joined to the failure that
+// spent the week, and one that cannot be removed is returned with the week
+// spent (gt-2qlgse).
+func TestStoryPointsWeeklyRunRecordsItsFailure(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		failed  func(t *testing.T, failedPath string)    // lays out weekly.failed before the run; nil leaves none
+		spendBy func(t *testing.T, fix trainTestFixture) // the step that fails the run; nil completes it
+		refuse  map[string]error                         // the store write that fails
+		wantErr []string                                 // what the returned error names; nil for none
+	}{
+		{
+			name: "a completed run after a failure removes weekly.failed",
+			failed: func(t *testing.T, failedPath string) {
+				writeAt(t, failedPath, weeklyNow.Add(-8*24*time.Hour).Format(time.RFC3339)+"\nembedder unreachable\n")
+			},
+		},
+		{
+			name: "a completed run with no weekly.failed succeeds",
+		},
+		{
+			name:    "a failed weekly.failed write is joined to the failure",
+			spendBy: refuseAdoptions,
+			refuse:  map[string]error{storyPointsWeeklyFailedName: errors.New("no space left on device")},
+			wantErr: []string{"adoptions.jsonl", "weekly.failed", "no space left on device"},
+		},
+		{
+			name: "a weekly.failed that cannot be removed is returned with the week spent",
+			failed: func(t *testing.T, failedPath string) {
+				// A directory holding a file cannot be removed, so the clear fails.
+				writeAt(t, filepath.Join(failedPath, "held"), "held\n")
+			},
+			wantErr: []string{"weekly.failed", "could not be cleared", "the week is spent"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fix := newTrainTestFixture(t, trainTestBeads(90, 1, true))
+			writeWeeklyLastRun(t, fix.town, weeklyNow.Add(-8*24*time.Hour))
+			failedPath := filepath.Join(filepath.Dir(storyPointsWeeklyStampPath(fix.town)), storyPointsWeeklyFailedName)
+			if tc.failed != nil {
+				tc.failed(t, failedPath)
+			}
+			if tc.spendBy != nil {
+				tc.spendBy(t, fix)
+			}
+			var out strings.Builder
+			c := weeklyCommands(t, fix, &out, weeklyNow, weeklyBase(t), trainTestEmbedder{})
+			c.StoryPointsAutoAdopt = true
+			if tc.refuse != nil {
+				c.storyPointsStore.Write = (&memoryWeeklyStore{refuse: tc.refuse}).Write
+			}
+			err := c.RunStoryPointsWeekly(context.Background())
+			if tc.wantErr == nil {
+				if err != nil {
+					t.Fatalf("RunStoryPointsWeekly: %v", err)
+				}
+				if _, serr := os.Stat(failedPath); !errors.Is(serr, os.ErrNotExist) {
+					t.Errorf("weekly.failed is still there after a completed run (stat err = %v)", serr)
+				}
+				return
+			}
+			for _, want := range tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("err = %v, want it to name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 // firstPassLine is rec as one log line, which is what the review and landing
 // logs carry.
 func firstPassLine(t *testing.T, rec any) string {

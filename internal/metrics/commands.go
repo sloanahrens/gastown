@@ -477,7 +477,8 @@ const storyPointsWeeklyFailedName = "weekly.failed"
 //
 // A decision — the proposal adopted, the rule's rejection with its reason, or a
 // retrain that has too few rows to fit — is stored as the week's last run, so
-// the week is spent however it was decided. A step that failed is written on the
+// the week is spent however it was decided, and clears the weekly.failed an
+// earlier spent week left beside the stamp. A step that failed is written on the
 // line and returned as the run's error so the hour exits non-zero, except for the
 // two failures that leave the week unspent for the next hour: an extract that has
 // not run for the day yet is an expected wait — its line is written and the run
@@ -592,7 +593,8 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 		if err := c.recordStoryPointsWeeklyRun(stampPath, now); err != nil {
 			return err
 		}
-		return c.receipt("story points weekly: skipped: %v", err)
+		return errors.Join(c.clearStoryPointsWeeklyFailed(stampPath),
+			c.receipt("story points weekly: skipped: %v", err))
 	}
 	// The adoption step's own line is the decision, reason and file; the week's
 	// line is that decision under the weekly run's name. The holdout's first-round
@@ -633,8 +635,9 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 	if err := c.recordStoryPointsWeeklyRun(stampPath, now); err != nil {
 		return err
 	}
-	return c.receipt("story points weekly: %s",
-		strings.TrimPrefix(strings.TrimSpace(decision.String()), storyPointsAdoptReceipt))
+	return errors.Join(c.clearStoryPointsWeeklyFailed(stampPath),
+		c.receipt("story points weekly: %s",
+			strings.TrimPrefix(strings.TrimSpace(decision.String()), storyPointsAdoptReceipt)))
 }
 
 // writeStoryPointsWeeklyProgress writes the cache's hits, misses and path to
@@ -764,6 +767,19 @@ func (c Commands) recordStoryPointsWeeklyFailed(stampPath string, now time.Time,
 	}); werr != nil {
 		return fmt.Errorf("story points weekly: record the failure in %s: %w",
 			filepath.Join(dir, storyPointsWeeklyFailedName), werr)
+	}
+	return nil
+}
+
+// clearStoryPointsWeeklyFailed removes weekly.failed beside the stamp once a run
+// completes with a decision, so a recovered town stops showing the failure an
+// earlier spent week left. No file is no failure to clear. A file that cannot be
+// removed is returned: the week is already spent, and the error says so, since
+// the failure would otherwise keep showing on a run that succeeded.
+func (c Commands) clearStoryPointsWeeklyFailed(stampPath string) error {
+	path := filepath.Join(filepath.Dir(stampPath), storyPointsWeeklyFailedName)
+	if err := c.storyPointsStore.withHost().Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("story points weekly: the week is spent, but the failure in %s could not be cleared: %w", path, err)
 	}
 	return nil
 }
