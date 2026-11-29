@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
 // overrunAction is what the overrun guard does for one seat on one tick.
@@ -496,7 +498,7 @@ type overrunState struct {
 // overrunStatePath is <town>/.runtime/overrun-guard/<bead>.json. A bead id
 // that could leave that directory is an error.
 func overrunStatePath(townRoot, bead string) (string, error) {
-	if bead == "" || bead != filepath.Base(bead) || strings.ContainsAny(bead, `/\`) {
+	if !dashboard.ValidStateBeadID(bead) {
 		return "", fmt.Errorf("overrun guard: invalid bead id %q", bead)
 	}
 	return filepath.Join(townRoot, ".runtime", "overrun-guard", bead+".json"), nil
