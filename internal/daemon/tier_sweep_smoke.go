@@ -80,6 +80,12 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 			how = "; run removed"
 		}
 		d.logger.Print(line + how)
+		// The step output is the only place a failed launch's own message is
+		// kept: the outcome line carries the error's first line alone, which
+		// said only "the run did not start" (gt-gwis6l).
+		if rec.Outcome == "failed" && l.output != "" {
+			d.logger.Print("tier-sweep start-up launch smoke: " + rig + ": run " + runID + " failed; last lines:\n" + lastLines(l.output))
+		}
 	}
 	return rec
 }
