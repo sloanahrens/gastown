@@ -78,6 +78,9 @@ func TestIngestTurnEndUnreadable(t *testing.T) {
 	if err := IngestTurnEnd(town, polecat, TurnEnd{CleanupStatus: "clean"}, ingestSlung.Add(time.Hour), "bead note", ingestSlung); err == nil {
 		t.Fatal("IngestTurnEnd on an unreadable record = nil, want an error")
 	}
+	if after, err := os.ReadFile(polecat.Path(town)); err != nil || string(after) != "{not json" {
+		t.Fatalf("unreadable record was rewritten: %s (read error %v)", after, err)
+	}
 }
 
 func TestIngestTurnEndLocked(t *testing.T) {

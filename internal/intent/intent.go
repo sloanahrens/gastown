@@ -315,19 +315,16 @@ func turnEndApplies(r *Record, ended time.Time) bool {
 	return !r.SlungAt.IsZero() && ended.After(r.SlungAt) && ended.After(r.TurnEndedAt)
 }
 
-// IngestTurnEnd records a bead note's turn end once, writing only when the seat
-// was slung and ended is later than both SlungAt and TurnEndedAt: a note from
-// an earlier run of a reused seat name changes nothing. A note naming TurnState
-// or ExitType writes the four turn facts as MarkTurnEnded does, otherwise only
-// the cleanup status; TurnEndedAt becomes ended either way, held record included.
+// IngestTurnEnd records a bead note's turn end once: only when the seat was
+// slung and ended is after SlungAt and TurnEndedAt, writing MarkTurnEnded's
+// four facts (or the cleanup status alone) and TurnEndedAt, held record included.
 func IngestTurnEnd(townRoot string, s Seat, e TurnEnd, ended time.Time, actor string, now time.Time) error {
-	// Read first: Update's fail-closed record would hide an unparseable file
-	// as a note that finds no sling.
-	if _, err := Read(townRoot, s); err != nil {
-		return err
-	}
 	_, err := Update(townRoot, s, func(r *Record) error {
-		// A sling or turn end may have landed since the read above.
+		// Update reads a broken record as the held one, so check it again
+		// under the lock: an unreadable record is an error, not a no-op.
+		if _, err := Read(townRoot, s); err != nil {
+			return err
+		}
 		if !turnEndApplies(r, ended) {
 			return errTurnEndIgnored
 		}
