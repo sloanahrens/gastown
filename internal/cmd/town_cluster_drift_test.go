@@ -77,8 +77,9 @@ func driftTestRendered(t *testing.T, d clusterDriftDeps, flags clusterRenderFlag
 
 // driftAnswering answers each kubectl read with the live form of the object the
 // run rendered, then applies mutate to each object the flags render. The
-// runner's objects come from the control values, as the run's own render does,
-// and carry no mutation, since a case's mutation names a flag-rendered object.
+// runners' objects come from their checked-in values, as the run's own render
+// does, and carry no mutation, since a case's mutation names a flag-rendered
+// object.
 func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T, map[string]any)) update.RunFunc {
 	t.Helper()
 	objects := map[string]any{}
@@ -148,7 +149,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 
 	runnerTargets, err := realRunnerDriftTargets()
 	if err != nil {
-		t.Fatalf("rendering the gate runner: %v", err)
+		t.Fatalf("rendering the runners: %v", err)
 	}
 	runner := map[string]any{}
 	for _, target := range runnerTargets {
@@ -453,6 +454,8 @@ func TestTownClusterDriftComparesTrackerdAndTheBdGateway(t *testing.T) {
 		"deployment/" + k8sdaemon.BdGatewayName,
 		"deployment/" + forgejorunner.Name,
 		"configmap/" + forgejorunner.Name + "-config",
+		"deployment/" + forgejorunner.Name + "-aux",
+		"configmap/" + forgejorunner.Name + "-aux-config",
 		"service/" + k8sdaemon.ForgejoName,
 		"service/" + k8sdaemon.DashboardName,
 		"service/" + k8sdaemon.TrackerName,
@@ -602,6 +605,8 @@ func TestTownClusterDriftReadsOnlyTheObjectsTheFlagsRender(t *testing.T) {
 		"deployment/" + k8sdaemon.DashboardName,
 		"deployment/" + forgejorunner.Name,
 		"configmap/" + forgejorunner.Name + "-config",
+		"deployment/" + forgejorunner.Name + "-aux",
+		"configmap/" + forgejorunner.Name + "-aux-config",
 		"service/" + k8sdaemon.ForgejoName,
 		"service/" + k8sdaemon.DashboardName,
 		"persistentvolumeclaim/" + k8sdaemon.TownStateClaim,
@@ -1325,6 +1330,36 @@ func TestTownClusterDriftReportsEachRunnerDifference(t *testing.T) {
 	}
 }
 
+// TestTownClusterDriftReportsAnAuxRunnerDifference holds the live aux Deployment's
+// replicas to two against the render's one, so the compare names
+// deployment/forgejo-runner-aux and the second runner cannot drift unseen
+// (gt-xdutdk).
+func TestTownClusterDriftReportsAnAuxRunnerDifference(t *testing.T) {
+	t.Parallel()
+	d, out, town := driftTestSeams(t, nil)
+	m := driftTestRendered(t, d, driftTestFlags(t, town))
+	auxValues, err := forgejorunner.AuxValues()
+	if err != nil {
+		t.Fatalf("reading the aux runner's values: %v", err)
+	}
+	aux := mustBuildRunner(t, auxValues)
+	resource := "deployment/" + auxValues.Name
+	answer := driftAnswering(t, m, nil)
+	d.kubectl = func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+		if len(args) > 1 && args[1] == resource {
+			return driftLiveAnswer(t, aux.Deployment, func(_ *testing.T, live map[string]any) { driftObjectAt(live, "spec")["replicas"] = 2 }), 0, nil
+		}
+		return answer(ctx, dir, env, name, args...)
+	}
+	if err := runClusterDrift(context.Background(), d); driftExit(err) != 1 {
+		t.Fatalf("exit = %d, want 1 (err: %v); printed:\n%s", driftExit(err), err, out.String())
+	}
+	want := append([]string{resource + ": " + driftWantDifference(t, "spec.replicas", 1, 2)}, driftSecretLines(t)...)
+	if got := driftLines(out); !slices.Equal(got, want) {
+		t.Errorf("printed\n%q\nwant\n%q", got, want)
+	}
+}
+
 // mustBuildRunner renders v's runner manifests, failing the test when they
 // cannot be built.
 func mustBuildRunner(t *testing.T, v forgejorunner.Values) forgejorunner.Manifests {
@@ -1406,20 +1441,25 @@ func TestTownClusterDriftRefusesAnUnreadableGateRunner(t *testing.T) {
 	}
 }
 
-// TestTownClusterDriftRefusesARunnerItCannotRender holds a runner render that
-// refuses to the unreadable exit status, before any cluster read.
+// TestTownClusterDriftRefusesARunnerItCannotRender holds the control runner's
+// values file refusing to the unreadable exit status, before any cluster read.
 func TestTownClusterDriftRefusesARunnerItCannotRender(t *testing.T) {
 	t.Parallel()
 	d, out, _ := driftTestSeams(t, nil)
 	d.runner = func() ([]driftTarget, error) {
-		return nil, errors.New("values.control.yaml: capacity: want a job count of zero or more")
+		return bothRunnersDriftTargets(
+			func() (forgejorunner.Values, error) {
+				return forgejorunner.Values{}, errors.New("values.control.yaml: capacity: want a job count of zero or more")
+			},
+			forgejorunner.AuxValues, forgejorunner.Build,
+		)
 	}
 	d.kubectl = driftNoRead(t)
 	err := runClusterDrift(context.Background(), d)
 	if got := driftExit(err); got != driftExitUnreadable {
 		t.Fatalf("exit = %d, want %d (err: %v); printed:\n%s", got, driftExitUnreadable, err, out.String())
 	}
-	if want := "cannot render the gate runner to compare"; !strings.Contains(err.Error(), want) {
+	if want := "reading the control cluster's runner values"; !strings.Contains(err.Error(), want) {
 		t.Errorf("error %q does not hold %q", err, want)
 	}
 	if got := driftLines(out); got != nil {
@@ -1427,9 +1467,59 @@ func TestTownClusterDriftRefusesARunnerItCannotRender(t *testing.T) {
 	}
 }
 
+// TestTownClusterDriftRefusesAnAuxRunnerItCannotRender holds an aux values file
+// that cannot be decoded and an aux build that refuses to the unreadable exit
+// status through both runners' render, naming the aux runner (gt-xdutdk).
+func TestTownClusterDriftRefusesAnAuxRunnerItCannotRender(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		values func() (forgejorunner.Values, error)
+		build  func(forgejorunner.Values) (forgejorunner.Manifests, error)
+		want   string
+	}{
+		{
+			name: "the aux values cannot be read",
+			values: func() (forgejorunner.Values, error) {
+				return forgejorunner.Values{}, errors.New("values.aux.yaml: capacity: want a job count of zero or more")
+			},
+			build: forgejorunner.Build,
+			want:  "reading the aux runner's values",
+		},
+		{
+			name:   "the aux render refuses",
+			values: forgejorunner.AuxValues,
+			build: func(v forgejorunner.Values) (forgejorunner.Manifests, error) {
+				if v.Name != "" { // only the aux values name a runner
+					return forgejorunner.Manifests{}, errors.New("the dind share is empty")
+				}
+				return forgejorunner.Build(v)
+			},
+			want: "rendering the aux runner",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, out, _ := driftTestSeams(t, nil)
+			d.runner = func() ([]driftTarget, error) {
+				return bothRunnersDriftTargets(forgejorunner.ControlValues, tc.values, tc.build)
+			}
+			d.kubectl = driftNoRead(t)
+			err := runClusterDrift(context.Background(), d)
+			if got := driftExit(err); got != driftExitUnreadable {
+				t.Fatalf("exit = %d, want %d (err: %v); printed:\n%s", got, driftExitUnreadable, err, out.String())
+			}
+			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "cannot render the runners to compare") || driftLines(out) != nil {
+				t.Errorf("error %q, printed %q: want an error holding %q and the neutral runner wrap, and no line", err, driftLines(out), tc.want)
+			}
+		})
+	}
+}
+
 // TestTownClusterDriftRefusesADepsWithoutTheRunnerRender holds a deps value that
 // never got its runner seam to the unreadable exit status: a run that cannot
-// render the runner is never a cluster in step, and it does not panic.
+// render the runners is never a cluster in step, and it does not panic.
 func TestTownClusterDriftRefusesADepsWithoutTheRunnerRender(t *testing.T) {
 	t.Parallel()
 	d, out, _ := driftTestSeams(t, nil)
@@ -1439,7 +1529,7 @@ func TestTownClusterDriftRefusesADepsWithoutTheRunnerRender(t *testing.T) {
 	if got := driftExit(err); got != driftExitUnreadable {
 		t.Fatalf("exit = %d, want %d (err: %v); printed:\n%s", got, driftExitUnreadable, err, out.String())
 	}
-	if want := "no render of the gate runner is wired"; !strings.Contains(err.Error(), want) {
+	if want := "no render of the runners is wired"; !strings.Contains(err.Error(), want) {
 		t.Errorf("error %q does not hold %q", err, want)
 	}
 }
