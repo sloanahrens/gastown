@@ -25,6 +25,19 @@ func TestSquashRehearseConfig(t *testing.T) {
 			t.Fatalf("ParseConfig(valid) = %+v, want %+v", cfg, want)
 		}
 	})
+	t.Run("bd flags", func(t *testing.T) {
+		t.Parallel()
+		bd := filepath.Join(t.TempDir(), "bd")
+		work := filepath.Join(t.TempDir(), "work")
+		args := append(append([]string{}, valid...), "--bd", bd, "--bd-workspace", work)
+		cfg, err := ParseConfig(args, new(bytes.Buffer))
+		if err != nil {
+			t.Fatalf("ParseConfig(valid+bd flags) = %v, want nil", err)
+		}
+		if cfg.BD != bd || cfg.BDWorkspace != work {
+			t.Fatalf("BD=%q BDWorkspace=%q, want %q and %q", cfg.BD, cfg.BDWorkspace, bd, work)
+		}
+	})
 	cases := []struct{ name, arg, wantErr string }{
 		{"parse error", "--keep-days=nope", "invalid value"},
 		{"positional", "extra", "unexpected positional argument"},
@@ -32,6 +45,8 @@ func TestSquashRehearseConfig(t *testing.T) {
 		{"max-runtime zero", "--max-runtime=0s", "is not above 0"},
 		{"record empty", "--record=", "is not an absolute path"},
 		{"record relative", "--record=out.json", "is not an absolute path"},
+		{"bd relative", "--bd=bd", `bd "bd" is not an absolute path`},
+		{"bd-workspace relative", "--bd-workspace=work", `bd-workspace "work" is not an absolute path`},
 		{"live target", "--addr=127.0.0.1:3307", "is the live server's port"},
 	}
 	for _, tc := range cases {
