@@ -1,6 +1,14 @@
 package cmd
 
-import "time"
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
 
 // jevDatasetWindow is how far back the hourly dataset refresh reads: the last
 // 30 days, which keeps the hour's export small.
@@ -21,4 +29,30 @@ func jevDatasetFrom(now, lastAllTime time.Time) time.Time {
 		return time.Time{}
 	}
 	return now.Add(-jevDatasetWindow)
+}
+
+// jevAllTimeMarkerName is the file, under the dataset directory, that records
+// the time of the last all-time export.
+const jevAllTimeMarkerName = "all-time-at"
+
+// readJevAllTimeMarker returns the time of the last all-time dataset export
+// recorded in dir. A missing marker means no all-time export has ever run: the
+// zero time and no error. A marker that cannot be read or parsed is the zero
+// time and an error naming its path, so the hour treats it as never done.
+func readJevAllTimeMarker(dir string) (time.Time, error) {
+	path := filepath.Join(dir, jevAllTimeMarkerName)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("reading the all-time marker %s: %w", path, err)
+	}
+	// The marker is one RFC 3339 line, so the terminator is trimmed before the
+	// parse rather than read as a corrupt time.
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parsing the all-time marker %s: %w", path, err)
+	}
+	return t, nil
 }
