@@ -28,13 +28,14 @@ func jobOverdueItems(t *testing.T, f *attentionFixture, readings []JobReading) [
 	return items
 }
 
-// An overdue job raises one item keyed by its name and naming its last run age
-// and its cadence; the same job on the next tick, run again, raises none.
+// An overdue wake job raises one item under the wake key, naming its last run
+// age and cadence and resolving through attention.RuleFor to job.overdue_wake;
+// the same job on the next tick, run again, raises none (gt-obe5qp).
 func TestJobOverdueAttention(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
 
-	overdue := JobReading{Name: "cache_trim", State: "overdue", LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
+	overdue := JobReading{Name: "dolt_gc", State: "overdue", LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
 	items := jobOverdueItems(t, f, []JobReading{
 		overdue,
 		{Name: "dolt_backup", State: "ok", LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 24 * time.Hour},
@@ -43,10 +44,13 @@ func TestJobOverdueAttention(t *testing.T) {
 		t.Fatalf("items = %+v, want one for the overdue job only", items)
 	}
 	it := items[0]
-	if it.Key != "job-overdue:cache_trim" || it.Kind != attention.KindJobOverdue || it.Severity != attention.SeverityLow {
-		t.Errorf("item = %+v, want a low job-overdue item keyed job-overdue:cache_trim", it)
+	if want := jobOverdueWakePrefix + "dolt_gc"; it.Key != want || it.Kind != attention.KindJobOverdue || it.Severity != attention.SeverityLow {
+		t.Errorf("item = %+v, want a low job-overdue item keyed the wake key %q", it, want)
 	}
-	for _, want := range []string{"cache_trim", "3h0m", "1h0m0s"} {
+	if rule := attention.RuleFor(it); rule != attention.RuleJobOverdueWake {
+		t.Errorf("RuleFor(%q) = %q, want %q", it.Key, rule, attention.RuleJobOverdueWake)
+	}
+	for _, want := range []string{"dolt_gc", "3h0m", "1h0m0s"} {
 		if !strings.Contains(it.Summary, want) {
 			t.Errorf("summary %q does not name %q", it.Summary, want)
 		}
