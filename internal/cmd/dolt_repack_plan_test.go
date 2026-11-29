@@ -24,7 +24,8 @@ func TestPrintRepackPlan(t *testing.T) {
 		t.Errorf("due output = %q, want %q", got, want)
 	}
 	out.Reset()
-	if err := printRepackPlan(&out, repo, daemon.RepackPlan{Reason: "10 loose objects"}); err != nil {
+	// Same Args as the due plan: a not-due plan must print no command line.
+	if err := printRepackPlan(&out, repo, daemon.RepackPlan{Reason: "10 loose objects", Args: due.Args}); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := out.String(), "due: no\nreason: 10 loose objects\n"; got != want {
@@ -32,6 +33,46 @@ func TestPrintRepackPlan(t *testing.T) {
 	}
 	if err := printRepackPlan(failingWriter{}, repo, due); err == nil {
 		t.Error("write error = nil, want one")
+	}
+}
+
+func TestPrintRepackPlanQuotes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		repo string
+		args []string
+		want string
+	}{
+		{
+			name: "repo path with a space",
+			repo: "/town/dolt archive/git",
+			args: []string{"gc"},
+			want: "git -C '/town/dolt archive/git' gc\n",
+		},
+		{
+			name: "repo path with a dollar sign and a semicolon",
+			repo: "/town/$archive;rm/git",
+			args: []string{"gc"},
+			want: "git -C '/town/$archive;rm/git' gc\n",
+		},
+		{
+			name: "argument with an embedded single quote",
+			repo: "/town/git",
+			args: []string{"--prune=it's.old"},
+			want: "git -C /town/git '--prune=it'\\''s.old'\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := printRepackPlan(&out, tt.repo, daemon.RepackPlan{Due: true, Reason: "r", Args: tt.args}); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := out.String(), "due: yes\nreason: r\n"+tt.want; got != want {
+				t.Errorf("output = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
