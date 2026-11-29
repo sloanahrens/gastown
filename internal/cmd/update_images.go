@@ -66,6 +66,12 @@ const (
 	// updateImagesPrunePeriod is how long an ok run schedules before the next
 	// apply is due without --if-older-than.
 	updateImagesPrunePeriod = 24 * time.Hour
+	// updateImagesPruneDueSlack is how long past its --if-older-than age an ok
+	// run records as its next due, so a scheduled run is never overdue before
+	// it is allowed to start. The CronJob in deploy/k8s/registry-prune.yaml
+	// starts hourly and a Job has activeDeadlineSeconds 900, so a run allowed at
+	// time t has ended by t plus this.
+	updateImagesPruneDueSlack = time.Hour + 15*time.Minute
 	// updateImagesPruneTailRuns is how many of the job's newest runs an apply
 	// reads from the ledger, across its live file and the rotated one.
 	updateImagesPruneTailRuns = 10000
@@ -354,8 +360,11 @@ With --apply, --if-older-than <duration> sets when an apply is due: an ok run is
 due that long after it ends, 24h without the flag. With the flag an apply runs
 only when the last ok run ended longer ago than that: a younger ok run prints one
 line and exits zero, and a newest run that failed exits non-zero, naming the run,
-until a person runs the command without the flag. It needs --apply and a positive
-duration; a zero or negative value is refused.`, updateImagesPruneKeepNewest),
+until a person runs the command without the flag. An ok run records as its next
+due its end plus that age plus the scheduling slack, so the recorded time is the
+deadline by which the next scheduled run must have ended, not the first time one
+may start. It needs --apply and a positive duration; a zero or negative value is
+refused.`, updateImagesPruneKeepNewest),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -365,7 +374,7 @@ duration; a zero or negative value is refused.`, updateImagesPruneKeepNewest),
 	c.Flags().BoolVar(&apply, "apply", false, "Delete the plan's tags, at most --max of them")
 	c.Flags().IntVar(&maxDeletes, "max", updateImagesPruneMaxDefault, "With --apply, the most tags one run deletes")
 	c.Flags().StringVar(&registryTokenFile, "registry-token-file", "", "With --apply, read the registry bot's credential from this file instead of the config directory")
-	c.Flags().DurationVar(&ifOlderThan, "if-older-than", 0, "With --apply, an ok run is next due this long after it ends (default 24h)")
+	c.Flags().DurationVar(&ifOlderThan, "if-older-than", 0, "With --apply, an ok run is due this long after it ends (default 24h); its recorded next due adds the scheduling slack")
 	c.Flags().StringArrayVar(&keepDigests, "keep-digest", nil, "Keep the tag whose manifest digest is this sha256:<hex>; repeats")
 	return c
 }
@@ -534,10 +543,12 @@ func writeUpdateImagesPruneApply(w io.Writer, res update.PruneApplyResult) {
 }
 
 // updateImagesPruneRun is the job ledger run one prune apply records. An ok run
-// is due ifOlderThan after it ends, or a day when that is zero; a failed run
-// keeps the due time the last ok run set, because a failure must not push back
-// the retry the schedule expects. With no ok run, or one that set no due time, a
-// failed run is due at its own end (gt-ery4np).
+// is due ifOlderThan after it ends, or a day when that is zero, plus
+// updateImagesPruneDueSlack, so its recorded time is the deadline by which the
+// next scheduled run must have ended rather than the first time one may start.
+// A failed run keeps the due time the last ok run set, because a failure must not
+// push back the retry the schedule expects. With no ok run, or one that set no
+// due time, a failed run is due at its own end (gt-ery4np).
 func updateImagesPruneRun(started, ended time.Time, ok bool, ifOlderThan time.Duration, lastGood *jobledger.Run, res update.PruneApplyResult) jobledger.Run {
 	run := jobledger.Run{
 		Job:       updateImagesPruneJob,
@@ -556,7 +567,7 @@ func updateImagesPruneRun(started, ended time.Time, ok bool, ifOlderThan time.Du
 		if ifOlderThan <= 0 {
 			ifOlderThan = updateImagesPrunePeriod
 		}
-		due = ended.Add(ifOlderThan)
+		due = ended.Add(ifOlderThan + updateImagesPruneDueSlack)
 	case lastGood != nil && lastGood.NextDue != nil:
 		due = *lastGood.NextDue
 	}

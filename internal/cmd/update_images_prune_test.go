@@ -1210,8 +1210,8 @@ func TestUpdateImagesPruneApplyRecordsItsRun(t *testing.T) {
 		deleted   int64
 		wantErr   string
 	}{
-		{"a clean apply appends one ok run", []string{"--apply"}, nil, "", nil, 1, true, now.Add(updateImagesPrunePeriod), 4, ""},
-		{"--if-older-than sets the ok run's due", []string{"--apply", "--if-older-than=2h"}, nil, "", nil, 1, true, now.Add(2 * time.Hour), 4, ""},
+		{"a clean apply appends one ok run", []string{"--apply"}, nil, "", nil, 1, true, now.Add(updateImagesPrunePeriod + updateImagesPruneDueSlack), 4, ""},
+		{"--if-older-than sets the ok run's due", []string{"--apply", "--if-older-than=2h"}, nil, "", nil, 1, true, now.Add(2*time.Hour + updateImagesPruneDueSlack), 4, ""},
 		{"a failed delete appends a failed run with the last ok due", []string{"--apply"}, []jobledger.Run{lastGood}, pruneTestName(4), nil, 1, false, goodDue, 1, "delete " + imagevalues.DaemonImage},
 		{"a plan records none", nil, nil, "", nil, 0, false, time.Time{}, 0, ""},
 		{"an append that fails exits non-zero", []string{"--apply"}, nil, "", errors.New("ledger unwritable"), 0, false, time.Time{}, 4, "recording the run in the job ledger"},
@@ -1395,10 +1395,10 @@ func TestUpdateImagesPruneApplyProductionCredential(t *testing.T) {
 	}
 }
 
-// TestUpdateImagesPruneRun: an ok apply run is due a day after it ends and
-// carries the deleted and skipped counts; a failed run keeps the due time the
-// last ok run set, and falls back to its own end when there is no ok run or the
-// ok run set none.
+// TestUpdateImagesPruneRun: an ok apply run is due a day plus the scheduling
+// slack after it ends and carries the deleted and skipped counts; a failed run
+// keeps the due time the last ok run set, and falls back to its own end when
+// there is no ok run or the ok run set none.
 func TestUpdateImagesPruneRun(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
@@ -1416,8 +1416,8 @@ func TestUpdateImagesPruneRun(t *testing.T) {
 		want     string
 		wantDue  time.Time
 	}{
-		{"ok is due a day after its end", true, nil, updateImagesPruneOutcomeOK, ended.Add(updateImagesPrunePeriod)},
-		{"ok overrides an earlier ok run's due", true, lastGood, updateImagesPruneOutcomeOK, ended.Add(updateImagesPrunePeriod)},
+		{"ok is due a day plus the slack after its end", true, nil, updateImagesPruneOutcomeOK, ended.Add(updateImagesPrunePeriod + updateImagesPruneDueSlack)},
+		{"ok overrides an earlier ok run's due", true, lastGood, updateImagesPruneOutcomeOK, ended.Add(updateImagesPrunePeriod + updateImagesPruneDueSlack)},
 		{"failed keeps the last ok run's due", false, lastGood, updateImagesPruneOutcomeFailed, lastGoodDue},
 		{"failed over an ok run with no due", false, &jobledger.Run{Outcome: updateImagesPruneOutcomeOK}, updateImagesPruneOutcomeFailed, ended},
 		{"failed with no last ok run", false, nil, updateImagesPruneOutcomeFailed, ended},
@@ -1454,7 +1454,8 @@ func TestUpdateImagesPruneRun(t *testing.T) {
 }
 
 // TestUpdateImagesPruneRunIfOlderThanSetsTheDue: an ok run is due the
-// --if-older-than age after it ends, and a day after it with no age given.
+// --if-older-than age plus the scheduling slack after it ends, and a day plus
+// the slack after it with no age given.
 func TestUpdateImagesPruneRunIfOlderThanSetsTheDue(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
@@ -1464,8 +1465,8 @@ func TestUpdateImagesPruneRunIfOlderThanSetsTheDue(t *testing.T) {
 		age  time.Duration
 		want time.Duration
 	}{
-		{"the flag's age after the end", 2 * time.Hour, 2 * time.Hour},
-		{"a day with no flag", 0, updateImagesPrunePeriod},
+		{"the flag's age plus the slack after the end", 2 * time.Hour, 2*time.Hour + updateImagesPruneDueSlack},
+		{"a day plus the slack with no flag", 0, updateImagesPrunePeriod + updateImagesPruneDueSlack},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
