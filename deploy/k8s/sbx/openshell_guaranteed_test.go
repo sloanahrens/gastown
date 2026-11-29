@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -62,22 +63,40 @@ type statefulSetDoc struct {
 	} `yaml:"spec"`
 }
 
-// fixtureDoc returns the fixture's document of the given kind.
-func fixtureDoc(t *testing.T, kind string) []byte {
+// fixtureDoc returns the fixture's document of the given kind and name, and
+// fails the test when the fixture holds none.
+func fixtureDoc(t *testing.T, kind, name string) []byte {
 	t.Helper()
-	for _, doc := range splitDocuments(readChartFixture(t)) {
+	doc, err := findFixtureDoc(readChartFixture(t), kind, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// findFixtureDoc returns the document of raw whose kind and metadata.name are
+// the given ones.
+func findFixtureDoc(raw []byte, kind, name string) ([]byte, error) {
+	for _, doc := range splitDocuments(raw) {
 		var header struct {
-			Kind string `yaml:"kind"`
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
 		}
 		if err := yaml.Unmarshal(doc, &header); err != nil {
-			t.Fatalf("parsing a fixture document: %v", err)
+			return nil, fmt.Errorf("parsing a fixture document: %w", err)
 		}
-		if header.Kind == kind {
-			return doc
+		if header.Kind == kind && header.Metadata.Name == name {
+			return doc, nil
 		}
 	}
-	t.Fatalf("the fixture holds no %s", kind)
-	return nil
+	return nil, fmt.Errorf("the fixture holds no %s named %s", kind, name)
+}
+
+// serviceNamed is a Service named name, so a fixture can hold two of one kind.
+func serviceNamed(name string) string {
+	return "apiVersion: v1\nkind: Service\nmetadata:\n  name: " + name + "\n  namespace: openshell\nspec:\n  ports:\n    - port: 50051"
 }
 
 func decodeDoc(t *testing.T, doc []byte) map[string]any {
@@ -141,6 +160,38 @@ func TestOpenShellGuaranteed(t *testing.T) {
 		t.Fatalf("Objects = %+v, want the gateway StatefulSet", chart.Objects)
 	}
 
+	t.Run("a fixture document is found by its kind and name", func(t *testing.T) {
+		t.Parallel()
+		raw := []byte(chartOf(serviceNamed("first"), serviceNamed("second")))
+		rows := []struct {
+			name string
+			kind string
+			want string
+		}{
+			{"second", "Service", serviceNamed("second")},
+			{"first", "Service", serviceNamed("first")},
+			{"absent", "Service", ""},
+		}
+		for _, row := range rows {
+			doc, err := findFixtureDoc(raw, row.kind, row.name)
+			if row.want == "" {
+				if err == nil || !strings.Contains(err.Error(), row.kind) || !strings.Contains(err.Error(), row.name) {
+					t.Errorf("findFixtureDoc(%s %s) = %q, %v; want a refusal naming both", row.kind, row.name, doc, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatalf("findFixtureDoc(%s %s): %v", row.kind, row.name, err)
+			}
+			if !bytes.Equal(doc, []byte(row.want)) {
+				t.Errorf("findFixtureDoc(%s %s) = %q, want %q", row.kind, row.name, doc, row.want)
+			}
+		}
+		if _, err := findFixtureDoc([]byte("kind: [\n"), "Service", "first"); err == nil || !strings.Contains(err.Error(), "parsing a fixture document") {
+			t.Errorf("findFixtureDoc(an undecodable document) = %v; want a refusal saying it does not parse", err)
+		}
+	})
+
 	t.Run("every container is Guaranteed", func(t *testing.T) {
 		t.Parallel()
 		var gateway statefulSetDoc
@@ -164,7 +215,7 @@ func TestOpenShellGuaranteed(t *testing.T) {
 
 	t.Run("nothing else changes", func(t *testing.T) {
 		t.Parallel()
-		original := decodeDoc(t, fixtureDoc(t, "StatefulSet"))
+		original := decodeDoc(t, fixtureDoc(t, "StatefulSet", gatewayStatefulSet))
 		patched := decodeDoc(t, chart.Objects[index].Doc)
 		for _, body := range []map[string]any{original, patched} {
 			stripResources(t, body)
@@ -176,7 +227,7 @@ func TestOpenShellGuaranteed(t *testing.T) {
 			if object.Kind == "StatefulSet" {
 				continue
 			}
-			if want := fixtureDoc(t, object.Kind); !bytes.Equal(object.Doc, want) {
+			if want := fixtureDoc(t, object.Kind, object.Name); !bytes.Equal(object.Doc, want) {
 				t.Errorf("%s %s was rewritten", object.Kind, object.Name)
 			}
 		}
