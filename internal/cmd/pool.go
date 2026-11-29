@@ -525,6 +525,11 @@ func poolLiveFor(townRoot string) poolShowLive {
 // spent two bd calls on every polecat directory, so show scaled with the number
 // of polecats (gt-lj299). The count is the same; the calls are a few per rig.
 func poolLiveForBatch(townRoot string, lister sessionLister, storeFor func(dir string) beads.Client) poolShowLive {
+	// A sandboxed seat's GT_ROLE cannot be read through the sandbox (the
+	// dashboard's pod has no openshell gateway), so the lister answers it from
+	// the seat's sandbox record and the seat is counted live rather than left
+	// to the dead-hooked walk (gt-6kt14o).
+	lister = recordRoleLister{sessionLister: lister, townRoot: townRoot}
 	batch := newPoolSeatBatch(townRoot,
 		func(rigName string) beads.Client { return storeFor(filepath.Join(townRoot, rigName)) },
 		func(bd beads.Client, id string) (*beads.Issue, error) { return bd.Show(id) })
