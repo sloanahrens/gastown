@@ -3704,3 +3704,72 @@ func TestRejectQueuesTheNote(t *testing.T) {
 		})
 	}
 }
+
+// TestRecordQueueKeysNotesByTextDigest: a rejection note whose one write fails
+// is queued under its head, its kind and a digest of its text, so a second,
+// different refusal of one kind on one head is a second entry. The same refusal
+// again, with a new gate log or at the next attempt, is still one entry, and an
+// entry queued under the old head-and-kind key stays queued beside a new one
+// (gt-m2sqqq). Each row drives reject, the production call that queues the note.
+func TestRecordQueueKeysNotesByTextDigest(t *testing.T) {
+	t.Parallel()
+	type refusal struct {
+		reason  string
+		gateLog string
+		// lanePrior: the bead already carries a gate block on this lane, so this
+		// refusal is the next attempt of the same refusal.
+		lanePrior bool
+	}
+	cases := []struct {
+		name     string
+		refusals []refusal
+		oldKey   bool // an entry under the old "<head> <kind>" key is queued first
+		want     int
+	}{
+		{"the same refusal twice is one entry", []refusal{{reason: "r"}, {reason: "r"}}, false, 1},
+		{"a repeat pass with a new gate log is the same refusal", []refusal{{reason: "r", gateLog: "/logs/a-1.log"}, {reason: "r", gateLog: "/logs/a-2.log"}}, false, 1},
+		{"the next attempt of the same refusal is the same entry", []refusal{{reason: "r"}, {reason: "r", lanePrior: true}}, false, 1},
+		{"a different refusal of the same kind and head is a second entry", []refusal{{reason: "r1"}, {reason: "r2"}}, false, 2},
+		{"an old-key entry stays queued beside a new refusal", []refusal{{reason: "r"}}, true, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			l := f.lander()
+			l.Beads = &flakyNoteBeads{Fake: f.bd, fails: len(c.refusals)}
+			q := queueAt(t, false)
+			l.Records = &q
+			oldKey := f.work.Head + " " + string(RejectGate)
+			if c.oldKey {
+				if err := q.Enqueue(PendingRecord{Bead: f.work.BeadID, Kind: RecordKindNotes, Key: oldKey, Text: "an earlier block"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			prior := FormatRejectionNote(RejectionNote{Attempt: 1, Kind: string(RejectGate), Branch: f.work.Branch, Reason: "earlier"})
+			for _, r := range c.refusals {
+				issue := *f.bead()
+				if r.lanePrior {
+					issue.Notes = prior
+				}
+				rej := &Rejection{Kind: RejectGate, Rework: true, Reason: r.reason, GateLog: r.gateLog}
+				if err := l.reject(context.Background(), &issue, f.work, rej, nil); err != rej {
+					t.Fatalf("reject(%q) = %v; want the rejection", r.reason, err)
+				}
+			}
+			got, err := q.Pending()
+			if err != nil || len(got) != c.want {
+				t.Fatalf("Pending = %d record(s), %v; want %d:\n%+v", len(got), err, c.want, got)
+			}
+			if c.oldKey {
+				kept := false
+				for _, rec := range got {
+					kept = kept || (rec.Key == oldKey && rec.Text == "an earlier block")
+				}
+				if !kept {
+					t.Errorf("the old-key entry %q is gone from the queue: %+v", oldKey, got)
+				}
+			}
+		})
+	}
+}
