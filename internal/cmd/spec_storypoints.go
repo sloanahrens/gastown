@@ -197,12 +197,12 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 	if earlier.Minutes > 0 && earlier.Minutes < splitOver {
 		hold += specSplitHysteresis
 	}
-	if rung == "shape" || minutes < hold {
+	if specSplitRungWeak(rung) || minutes < hold {
 		// A shape-only estimate is the weakest rung and is never acted on; an
 		// estimate under the trigger is a bead the seat can take. A shape-only
 		// bead at or over the trigger records the rung as the reason it was
 		// slung (gt-l04nj0).
-		if rung == "shape" {
+		if specSplitRungWeak(rung) {
 			if line := specSPSlung(env, beadID, latest, earlier.Minutes, minutes, specSPSlungShape); line != "" {
 				res.Errors = append(res.Errors, line)
 			}
@@ -318,7 +318,7 @@ func specSplitVerdict(answer specStoryPointAnswer) (minutes float64, rung, reaso
 		return 0, "", "the estimate records no reason"
 	case answer.outcome.Rung == "" || answer.outcome.Rung == "none":
 		return 0, "", "the estimate records no rung"
-	case answer.outcome.Rung != "shape" && !specSplitRungActs(answer.outcome.Rung):
+	case !specSplitRungWeak(answer.outcome.Rung) && !specSplitRungActs(answer.outcome.Rung):
 		return 0, "", fmt.Sprintf("the estimate's rung %q is not one the route reads", answer.outcome.Rung)
 	case math.IsNaN(answer.outcome.Minutes) || math.IsInf(answer.outcome.Minutes, 0) || answer.outcome.Minutes <= 0:
 		return 0, "", "the estimate records no minutes"
@@ -370,9 +370,10 @@ func specSplitLabelStale(labels []string, trigger float64) bool {
 // a bead on: a split label recorded at shape is stale whatever minutes it
 // carries. shape-embed is not weak. It is the normal rung since the 2026-11-24
 // operator decision (gt-gl12sr), so a split label recorded there is kept by the
-// stale-label drop. The rung is named here rather than read from
-// specSplitRungActs, so the route's next rung decision does not move which
-// labels count as stale (gt-ie2ehm).
+// stale-label drop. The route reads this same check wherever it sets a
+// shape-only estimate aside, so the weak rung is named in one place. The rung is
+// named here rather than read from specSplitRungActs, so the route's next rung
+// decision does not move which labels count as stale (gt-ie2ehm).
 func specSplitRungWeak(rung string) bool {
 	switch rung {
 	case "shape":
@@ -481,7 +482,7 @@ func specSplitHeldLine(beadID string, labels []string, trigger float64) string {
 		}
 	}
 	estimate := fmt.Sprintf("estimated %s min (sp:%d, rung %s)", specMinutesText(minutes), points, rung)
-	if trigger <= 0 || rung == "shape" || minutes < trigger {
+	if trigger <= 0 || specSplitRungWeak(rung) || minutes < trigger {
 		return fmt.Sprintf("%s: %salready labeled for splitting; %s", beadID, specdispatch.SkipSplitOver, estimate)
 	}
 	return fmt.Sprintf("%s: %s%s, at or over the %s-minute trigger; held for splitting",
