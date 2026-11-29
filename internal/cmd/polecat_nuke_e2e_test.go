@@ -50,6 +50,11 @@ const (
 // (polecat_preserve_test.go).
 func nukeE2EHostSeat(string) (string, bool, error) { return "", false, nil }
 
+// nukeNoSandboxRemoval is the sandbox-removal stand-in for a nuke test that does
+// not exercise the step: it reads no registry, so the test never reaches the
+// production default. The step itself is pinned in polecat_nuke_sandbox_test.go.
+func nukeNoSandboxRemoval(string) error { return nil }
+
 // releaserCall is one entry in the stub's log: what the nuke asked for, and
 // whether the polecat sandbox was already gone when it asked. The second half
 // is what makes the order observable: the release lands before removal, the
@@ -171,7 +176,7 @@ func (f *nukeE2E) nuke(survives func(beadID string) (string, error), opts nukePo
 		},
 	}
 	sessions := &noSession{}
-	opts.Deps = &nukeDeps{Sessions: sessions, Releaser: releaser, SurvivingWork: survives, MoleculeBeads: f.store, SeatOrigin: nukeE2EHostSeat, ForgetKept: f.forgetKept, Out: &f.out}
+	opts.Deps = &nukeDeps{Sessions: sessions, Releaser: releaser, SurvivingWork: survives, MoleculeBeads: f.store, SeatOrigin: nukeE2EHostSeat, RemoveSandbox: nukeNoSandboxRemoval, ForgetKept: f.forgetKept, Out: &f.out}
 
 	r := &rig.Rig{Name: nukeE2ERig, Path: f.rigPath}
 	mgr := polecat.NewManagerWithStore(r, nil, nil, townRegistry(), f.store)
@@ -338,6 +343,7 @@ func TestNukeFromInsideTheWorktreeRefusesBeforeTouchingAnything(t *testing.T) {
 			Releaser:      releaser,
 			SurvivingWork: func(string) (string, error) { return "", nil },
 			MoleculeBeads: f.store,
+			RemoveSandbox: nukeNoSandboxRemoval,
 			// The refusal the Manager's check gives for a shell in the
 			// worktree, without moving the test process there.
 			ShellCheck: func(string) error { return polecat.ErrShellInWorktree },
@@ -441,6 +447,7 @@ func TestNukeRefusedByPreserveGateKeepsTheMolecule(t *testing.T) {
 			SurvivingWork: func(string) (string, error) { return "", nil },
 			MoleculeBeads: mol,
 			SeatOrigin:    nukeE2EHostSeat,
+			RemoveSandbox: nukeNoSandboxRemoval,
 			Preserve: func(string) (preserveOutcome, error) {
 				return preserveOutcome{}, errors.New("fetch origin before nuke: origin unreachable")
 			},
@@ -495,6 +502,7 @@ func TestNukeThatProceedsBurnsTheMolecule(t *testing.T) {
 			SurvivingWork: func(string) (string, error) { return "", nil },
 			MoleculeBeads: mol,
 			SeatOrigin:    nukeE2EHostSeat,
+			RemoveSandbox: nukeNoSandboxRemoval,
 			Preserve: func(string) (preserveOutcome, error) {
 				return preserveOutcome{RemoteRef: "origin/" + nukeE2EBranch, AlreadyThere: true}, nil
 			},
@@ -599,9 +607,10 @@ func TestNukeOfAMissingPolecatFails(t *testing.T) {
 			r := &rig.Rig{Name: nukeE2ERig, Path: f.rigPath}
 			mgr := polecat.NewManagerWithStore(r, nil, nil, townRegistry(), f.store)
 			err := nukePolecatFullWithOptions(nukeE2EPolecat, nukeE2ERig, mgr, r, nukePolecatOptions{Deps: &nukeDeps{
-				Sessions:   seatStop{err: tc.stop},
-				SeatOrigin: nukeE2EHostSeat,
-				ReadHook:   func() string { return "" },
+				Sessions:      seatStop{err: tc.stop},
+				SeatOrigin:    nukeE2EHostSeat,
+				RemoveSandbox: nukeNoSandboxRemoval,
+				ReadHook:      func() string { return "" },
 				ResetAgentBead: func(rigName, polecatName string) error {
 					return resetSeatAgentBead(polecatBeadIDForRig(r, rigName, polecatName), tc.reset)
 				},

@@ -102,7 +102,7 @@ func TestIntegrationPolecatNukeHookedWorkRealGitAndBd(t *testing.T) {
 			// sandbox-seat preserve answers are pinned by the unit tier
 			// (gt-0wyoc0).
 			if err := nukePolecatFullWithOptions(w.polecatName, w.rigName, w.mgr, w.rig, nukePolecatOptions{
-				Deps: &nukeDeps{SeatOrigin: nukeE2EHostSeat},
+				Deps: &nukeDeps{SeatOrigin: nukeE2EHostSeat, RemoveSandbox: nukeNoSandboxRemoval},
 			}); err != nil {
 				t.Fatalf("nukePolecatFullWithOptions: %v", err)
 			}
