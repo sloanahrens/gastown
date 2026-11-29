@@ -1,13 +1,15 @@
 # The Forgejo registry tag pruning CronJob (gt-gebkrh). Hand-applied: the overseer
-# applies it and switches it on after the operator has seen a dry-run listing.
+# applies it, with deploy/k8s/registry-prune-rbac.yaml beside it, and switches it on
+# after the operator has seen a dry-run listing.
 #
 # REPLACE-WITH-DAEMON-DIGEST is the daemon image digest, written in the image and in
 # --keep-digest. The overseer replaces both; a placeholder deletes nothing, since the
 # command refuses a malformed --keep-digest.
 #
 # Only this CronJob mounts the delete token. The town claim is read-only except
-# .runtime/jobs, where the run writes its ledger. Whether the mounts suffice in a Job
-# is for the overseer's dry run to show.
+# .runtime/jobs, where the run writes its ledger. The pod runs as the read-only
+# ServiceAccount gt-registry-prune and mounts its token, so kubectl reads the live
+# workloads whose images the prune keeps.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -23,7 +25,8 @@ spec:
       activeDeadlineSeconds: 900
       template:
         spec:
-          automountServiceAccountToken: false
+          serviceAccountName: gt-registry-prune
+          automountServiceAccountToken: true
           restartPolicy: Never
           containers:
             - name: prune

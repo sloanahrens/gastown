@@ -379,11 +379,18 @@ same `dry_run` default as the targets above.
 ## The registry prune CronJob
 
 `gt-registry-prune` (`deploy/k8s/registry-prune.yaml`) is the only object that
-mounts the delete token, Secret `gt-registry-delete`. It ships suspended: the
-overseer creates the Secret and fills the digest, the operator's dry run without
-`--apply` comes next, then `suspend: false`. The way back is `suspend: true`.
-A failed run parks until a hand run; Forgejo's package cleanup frees the bytes
-(gt-4kzxht).
+mounts the delete token, Secret `gt-registry-delete`. It runs as the read-only
+ServiceAccount `gt-registry-prune` with its token mounted, so `kubectl` reads
+the live workloads whose images the run keeps: every image that a Deployment,
+CronJob, unfinished Job or unfinished Pod of `gt` names is kept. The overseer
+applies `deploy/k8s/registry-prune-rbac.yaml` (created by bead gt-3x5kja) with
+the CronJob. The image must be one that holds the live-workload read. A failed
+read fails the run. Sandbox clusters are not read.
+
+It ships suspended: the overseer creates the Secret and fills the digest, the
+operator's dry run without `--apply` comes next, then `suspend: false`. The way
+back is `suspend: true`. A failed run parks until a hand run; Forgejo's package
+cleanup frees the bytes (gt-4kzxht).
 
 ## Rollback
 
