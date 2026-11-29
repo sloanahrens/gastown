@@ -880,7 +880,7 @@ func TestRunKeepsTheResultWhenCleanupFails(t *testing.T) {
 
 // TestCloneWithReportsGitFailures: the clone the result records is the one this
 // file builds (safe.directory for the read-only mount on the upload-pack process, a
-// transport clone, the sha fetched from origin, a detached checkout), and a step that fails is the error
+// transport clone, the sha fetched from origin, a detached checkout, the commit named origin/main), and a step that fails is the error
 // the run reports rather than a tree the sweep would test at the wrong commit.
 func TestCloneWithReportsGitFailures(t *testing.T) {
 	t.Parallel()
@@ -910,7 +910,14 @@ func TestCloneWithReportsGitFailures(t *testing.T) {
 			fails: func(args []string) bool { return args[0] == "checkout" },
 			out:   "fatal: reference is not a tree",
 			want:  "git checkout " + testSHA + ": fatal: reference is not a tree",
-			calls: 3,
+			calls: 3, // the update-ref is not run on a tree that was not checked out
+		},
+		{
+			name:  "the update-ref",
+			fails: func(args []string) bool { return args[0] == "update-ref" },
+			out:   "fatal: cannot lock ref 'refs/remotes/origin/main'",
+			want:  "git update-ref " + testSHA + ": fatal: cannot lock ref 'refs/remotes/origin/main'",
+			calls: 4,
 		},
 	}
 	for _, tc := range cases {
@@ -934,9 +941,10 @@ func TestCloneWithReportsGitFailures(t *testing.T) {
 			if got, want := strings.Join(calls[0], " "), "clone --no-local --upload-pack git -c safe.directory='/repo.git' upload-pack /repo.git /work"; got != want {
 				t.Errorf("clone ran %q, want %q", got, want)
 			}
-			if tc.calls > 2 {
-				if got, want := strings.Join(calls[2], " "), "checkout --detach "+testSHA; got != want {
-					t.Errorf("checkout ran %q, want %q", got, want)
+			wantCalls := []string{"checkout --detach " + testSHA, "update-ref refs/remotes/origin/main " + testSHA}
+			for i := 2; i < tc.calls && i-2 < len(wantCalls); i++ {
+				if got := strings.Join(calls[i], " "); got != wantCalls[i-2] {
+					t.Errorf("git call %d ran %q, want %q", i, got, wantCalls[i-2])
 				}
 			}
 		})
@@ -945,8 +953,8 @@ func TestCloneWithReportsGitFailures(t *testing.T) {
 
 // TestCloneFetchesTheShaAfterTheCloneAndBeforeTheCheckout pins the order a sweep's
 // tree is made in, and the directory each step runs in: the clone runs where no
-// tree exists yet, and the fetch and the checkout run in the work tree the clone made.
-// Dropping the fetch leaves two calls and turns this red.
+// tree exists yet, and the fetch, the checkout and the update-ref run in the work tree the clone made.
+// Dropping the update-ref leaves three calls and turns this red.
 func TestCloneFetchesTheShaAfterTheCloneAndBeforeTheCheckout(t *testing.T) {
 	t.Parallel()
 	type call struct {
@@ -961,13 +969,14 @@ func TestCloneFetchesTheShaAfterTheCloneAndBeforeTheCheckout(t *testing.T) {
 	if err := cloneWith(run, "/repo.git", testSHA, "/work"); err != nil {
 		t.Fatalf("cloneWith: %v", err)
 	}
-	if len(calls) != 3 {
-		t.Fatalf("git ran %d times, want 3 (clone, fetch, checkout): %q", len(calls), calls)
+	if len(calls) != 4 {
+		t.Fatalf("git ran %d times, want 4 (clone, fetch, checkout, update-ref): %q", len(calls), calls)
 	}
 	wantArgs := []string{
 		"clone --no-local --upload-pack git -c safe.directory='/repo.git' upload-pack /repo.git /work",
 		"fetch --upload-pack git -c safe.directory='/repo.git' upload-pack origin -- " + testSHA,
 		"checkout --detach " + testSHA,
+		"update-ref refs/remotes/origin/main " + testSHA,
 	}
 	for i, want := range wantArgs {
 		if got := strings.Join(calls[i].args, " "); got != want {
@@ -1927,7 +1936,7 @@ func equal(got, want []string) bool {
 }
 
 // TestCloneAcceptsAFullSHA256ObjectName: a 64-digit lower-case hex name is a full
-// object name git prints, so it passes the check and reaches the fetch and checkout.
+// object name git prints, so it passes the check and reaches the fetch, checkout and update-ref.
 func TestCloneAcceptsAFullSHA256ObjectName(t *testing.T) {
 	t.Parallel()
 	sha256 := strings.Repeat("ab", 32)
@@ -1939,11 +1948,14 @@ func TestCloneAcceptsAFullSHA256ObjectName(t *testing.T) {
 	if err := cloneWith(run, "/repo.git", sha256, "/work"); err != nil {
 		t.Fatalf("cloneWith of a SHA-256 name: %v", err)
 	}
-	if len(calls) != 3 {
-		t.Fatalf("git ran %d times, want 3 (clone, fetch, checkout): %q", len(calls), calls)
+	if len(calls) != 4 {
+		t.Fatalf("git ran %d times, want 4 (clone, fetch, checkout, update-ref): %q", len(calls), calls)
 	}
 	if got, want := strings.Join(calls[2], " "), "checkout --detach "+sha256; got != want {
 		t.Errorf("checkout ran %q, want %q", got, want)
+	}
+	if got, want := strings.Join(calls[3], " "), "update-ref refs/remotes/origin/main "+sha256; got != want {
+		t.Errorf("update-ref ran %q, want %q", got, want)
 	}
 }
 

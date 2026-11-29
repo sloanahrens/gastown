@@ -851,6 +851,10 @@ var fullSHAPattern = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 // comes from origin whichever ref holds it: the clone takes no refs/remotes/* as
 // refs (gt-2jhtv).
 //
+// The clone's origin/main is the bare repository's refs/heads/main, which need not be
+// the swept commit (the repository keeps landed main elsewhere), so the last step names
+// the swept commit as origin/main in the work tree. The clone's local main branch stays.
+//
 // The mount can be owned by another user, and git refuses to read a repository it
 // does not trust. The exception has to reach the git upload-pack process the
 // transport clone starts to read it: a command-line "-c safe.directory" on the clone
@@ -869,6 +873,9 @@ func cloneWith(run gitRunner, repo, sha, work string) error {
 	}
 	if code, out := run(work, "checkout", "--detach", sha); code != 0 {
 		return fmt.Errorf("git checkout %s: %s", sha, out)
+	}
+	if code, out := run(work, "update-ref", "refs/remotes/origin/main", sha); code != 0 {
+		return fmt.Errorf("git update-ref %s: %s", sha, out)
 	}
 	return nil
 }
