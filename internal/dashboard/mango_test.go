@@ -739,6 +739,154 @@ func TestMangoReadsTheWeeklySeriesAndEvents(t *testing.T) {
 	}
 }
 
+// mangoBandRow is one estimate band as the writer writes it.
+func mangoBandRow(band string, landings int, rejected, overrun float64, thin bool) map[string]any {
+	return map[string]any{
+		"band": band, "landings": landings,
+		"rejected_share": rejected, "overrun_share": overrun, "thin": thin,
+	}
+}
+
+// The fixture's five estimate bands read through the page with every field
+// intact, a panel without the key hands the page an empty list, and a row the
+// reader cannot place is dropped on its own: a share outside 0..1, negative
+// landings, or a sixth band past the cap. Guards the
+// `m.EstimateBands = mangoEstimateBands(p.EstimateBands)` assignment in
+// ReadMango, the EstimateBands initializer, the proportion and landings checks
+// in mangoEstimateBands, its five-band break, and
+// `cloudText(b.Band, mangoFreeTextMax)`.
+func TestReadMangoEstimateBands(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ReadMango(mangoFixture(t, string(raw)), mangoNow)
+	if m.State != MangoFresh {
+		t.Fatalf("state %q note %q", m.State, m.Note)
+	}
+	want := []MangoBand{
+		{Band: "6 min or under", Landings: 18, RejectedShare: 0.25, OverrunShare: 0, Thin: true},
+		{Band: "6 to 8", Landings: 34, RejectedShare: 0.125, OverrunShare: 0.0625},
+		{Band: "8 to 10", Landings: 52, RejectedShare: 0.5, OverrunShare: 0.125},
+		{Band: "10 to 12", Landings: 41, RejectedShare: 0.75, OverrunShare: 0.25},
+		{Band: "over 12", Landings: 27, RejectedShare: 0.375, OverrunShare: 0.125, Thin: true},
+	}
+	if !reflect.DeepEqual(m.EstimateBands, want) {
+		t.Errorf("estimate bands read %+v, want the fixture's five: %+v", m.EstimateBands, want)
+	}
+
+	// A panel without the key reads as an empty list, and one the reader never
+	// read still hands the page a list: estimate_bands marshals as [] rather
+	// than null.
+	plain := mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+	for _, tc := range []struct{ name, panel string }{
+		{"a panel without the key", plain},
+		{"no panel at all", ""},
+	} {
+		m := ReadMango(mangoFixture(t, tc.panel), mangoNow)
+		if m.EstimateBands == nil || len(m.EstimateBands) != 0 {
+			t.Errorf("%s: estimate bands read %+v, want an empty list", tc.name, m.EstimateBands)
+		}
+		if b, err := json.Marshal(m); err != nil {
+			t.Fatal(err)
+		} else if !strings.Contains(string(b), `"estimate_bands":[]`) {
+			t.Errorf("%s: the payload has no empty estimate_bands list: %s", tc.name, b)
+		}
+	}
+
+	panelWithBands := func(bands ...map[string]any) string {
+		p := mangoPanelMap(mangoNow.Format(time.RFC3339),
+			mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		p["estimate_bands"] = bands
+		return mangoJSON(t, p)
+	}
+	oneBand := func(mutate func(row map[string]any)) string {
+		row := mangoBandRow("6 to 8", 34, 0.125, 0.0625, false)
+		mutate(row)
+		return panelWithBands(row)
+	}
+	wantDropped := func(t *testing.T, m *Mango) {
+		if len(m.EstimateBands) != 0 {
+			t.Errorf("estimate bands read %+v, want none", m.EstimateBands)
+		}
+	}
+	hostile := "bell:\x07 esc:\x1b[31m rlo:‮ invisible:​ <b>bold</b> " + strings.Repeat("é", 130)
+	for _, tc := range []struct {
+		name  string
+		panel string
+		want  func(t *testing.T, m *Mango)
+	}{
+		{"a rejected share above one", oneBand(func(row map[string]any) { row["rejected_share"] = 1.01 }), wantDropped},
+		{"a rejected share below zero", oneBand(func(row map[string]any) { row["rejected_share"] = -0.01 }), wantDropped},
+		{"an overrun share above one", oneBand(func(row map[string]any) { row["overrun_share"] = 1.01 }), wantDropped},
+		{"negative landings", oneBand(func(row map[string]any) { row["landings"] = -1 }), wantDropped},
+		{
+			name: "shares at the bounds are proportions",
+			panel: oneBand(func(row map[string]any) {
+				row["landings"], row["rejected_share"], row["overrun_share"] = 0, 0, 1
+			}),
+			want: func(t *testing.T, m *Mango) {
+				if got := m.EstimateBands; len(got) != 1 ||
+					got[0].RejectedShare != 0 || got[0].OverrunShare != 1 {
+					t.Errorf("a band at the bounds reads %+v, want it kept", got)
+				}
+			},
+		},
+		{
+			name: "a sixth band is cut",
+			panel: func() string {
+				var bands []map[string]any
+				for i := 0; i <= mangoEstimateBandsMax; i++ {
+					bands = append(bands, mangoBandRow("band", i, 0.25, 0.125, false))
+				}
+				return panelWithBands(bands...)
+			}(),
+			want: func(t *testing.T, m *Mango) {
+				if len(m.EstimateBands) != mangoEstimateBandsMax {
+					t.Fatalf("%d bands, want the %d-band cap", len(m.EstimateBands), mangoEstimateBandsMax)
+				}
+				if last := m.EstimateBands[mangoEstimateBandsMax-1].Landings; last != mangoEstimateBandsMax-1 {
+					t.Errorf("the kept bands end at the %dth, want the first %d", last, mangoEstimateBandsMax)
+				}
+			},
+		},
+		{
+			name:  "a band name is stripped and capped",
+			panel: oneBand(func(row map[string]any) { row["band"] = hostile }),
+			want: func(t *testing.T, m *Mango) {
+				if len(m.EstimateBands) != 1 {
+					t.Fatalf("%d bands, want the one kept", len(m.EstimateBands))
+				}
+				name := m.EstimateBands[0].Band
+				for _, r := range name {
+					if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+						t.Errorf("a band name kept the invisible rune %U: %q", r, name)
+					}
+				}
+				if !strings.HasPrefix(name, "bell: esc:[31m rlo: invisible: <b>bold</b> ") {
+					t.Errorf("a band name lost text it should have kept: %q", name)
+				}
+				if n := len([]rune(name)); n < mangoFreeTextMax || n > mangoFreeTextMax+1 {
+					t.Errorf("a band name is %d runes, want the %d-rune cap applied: %q", n, mangoFreeTextMax, name)
+				}
+			},
+		},
+	} {
+		m := ReadMango(mangoFixture(t, tc.panel), mangoNow)
+		if m.State != MangoFresh {
+			t.Errorf("%s: state %q note %q, want %q", tc.name, m.State, m.Note, MangoFresh)
+			continue
+		}
+		if m.Items != 412 || m.SnapshotHours != 168 {
+			t.Errorf("%s: the drop took the panel's coverage: %+v", tc.name, m)
+		}
+		tc.want(t, m)
+	}
+}
+
 // A panel from the writer before the trend keys existed reads as before, and
 // one the reader never read still hands the page an empty list: weekly and
 // events marshal as [] rather than null, and a target carries neither
@@ -1112,7 +1260,7 @@ func mangoFirstObject(t *testing.T, v any) map[string]any {
 
 // The page payload names the new keys as the writer's file does, so the reader
 // and the page speak one schema. Guards the json tags on Mango.Weekly,
-// MangoWeek, MangoEvent, MangoTarget.Conditions, MangoCondition,
+// MangoWeek, MangoEvent, MangoBand, MangoTarget.Conditions, MangoCondition,
 // MangoTarget.LastPositive, Mango.MissingColumns, Mango.Train and Mango.Holdout.
 func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	t.Parallel()
@@ -1123,6 +1271,7 @@ func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	p := mangoPanelMap(mangoNow.Format(time.RFC3339), row)
 	p["weekly"] = []map[string]any{mangoWeekRow("2026-10-05", 27, 0.25)}
 	p["events"] = []map[string]any{mangoEventRow("2026-10-10", "flash seats")}
+	p["estimate_bands"] = []map[string]any{mangoBandRow("6 to 8", 34, 0.125, 0.0625, true)}
 	p["missing_columns"] = []string{"seat class"}
 	p["train"] = map[string]any{"from": "2026-09-05", "to": "2026-10-17"}
 	p["holdout"] = map[string]any{"from": "2026-10-17", "to": "2026-10-24"}
@@ -1147,9 +1296,11 @@ func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 			}
 		}
 	}
-	keys("the panel", payload, "weekly", "events", "missing_columns", "train", "holdout")
+	keys("the panel", payload, "weekly", "events", "estimate_bands", "missing_columns", "train", "holdout")
 	keys("a week", mangoFirstObject(t, payload["weekly"]), "week", "landings", "rejected_share")
 	keys("an event", mangoFirstObject(t, payload["events"]), "date", "what")
+	keys("a band", mangoFirstObject(t, payload["estimate_bands"]),
+		"band", "landings", "rejected_share", "overrun_share", "thin")
 	keys("the train span", mangoObject(t, payload["train"]), "from", "to")
 	target := mangoFirstObject(t, payload["targets"])
 	keys("a target", target, "conditions", "last_positive")
