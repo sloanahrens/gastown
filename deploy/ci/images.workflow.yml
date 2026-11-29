@@ -60,7 +60,7 @@ env:
 
 jobs:
   images:
-    runs-on: ci-base
+    runs-on: ci-aux
     steps:
       # The one shell that runs before the checkout, and so before the
       # repository's Go code exists: it only asks whether go is there. The

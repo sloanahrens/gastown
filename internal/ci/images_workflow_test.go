@@ -798,8 +798,8 @@ func TestImagesWorkflowRunsOneJobOnCIBase(t *testing.T) {
 		t.Fatalf("the workflow has %d jobs, want only images: %v", len(jobs), jobs)
 	}
 	job := object(t, jobs["images"], "the images job")
-	if got := text(t, job["runs-on"], "the images job's runs-on"); got != "ci-base" {
-		t.Fatalf("the images job runs on %q, want ci-base", got)
+	if got := text(t, job["runs-on"], "the images job's runs-on"); got != "ci-aux" {
+		t.Fatalf("the images job runs on %q, want ci-aux", got)
 	}
 }
 
