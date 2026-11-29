@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"io"
 	"log"
 	"reflect"
 	"strings"
@@ -249,5 +250,49 @@ func TestRejectedSeatSandboxIsKeptForThePatrol(t *testing.T) {
 				t.Errorf("log = %q, want it naming both branches %q and %q", got, otherBranch, endBranch)
 			}
 		})
+	}
+}
+
+// A rejected polecat's seat end runs off the landing's goroutine through the
+// seat-end accounting: the seam is called once with the rig, the worker and the
+// branch, while a crew branch and a stopping daemon start nothing (gt-i1hxzr).
+func TestStartRejectedSandboxEndNamesTheSeat(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		work land.Work
+		stop bool
+		want []string
+	}{
+		{"a polecat's work", land.Work{Worker: endPolecat, Branch: endBranch}, false, []string{endRig + "|" + endPolecat + "|" + endBranch}},
+		{"a crew branch", land.Work{Worker: endPolecat, Branch: "crew/" + endPolecat + "/gt-n4xq8+x1"}, false, nil},
+		{"a stopping daemon", land.Work{Worker: endPolecat, Branch: endBranch}, true, nil},
+	}
+	for _, tt := range tests {
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+		if tt.stop {
+			d.beginSandboxSeatEndStop()
+		}
+		var calls []string
+		d.endRejectedSandbox = func(rig, name, branch string) { calls = append(calls, rig+"|"+name+"|"+branch) }
+		d.startRejectedSandboxEnd(endRig, tt.work)
+		waitSeatEndCycles(t, d)
+		if !reflect.DeepEqual(calls, tt.want) {
+			t.Errorf("%s: seam calls = %v, want %v", tt.name, calls, tt.want)
+		}
+	}
+}
+
+// With no seam the rejected end runs sandboxSeatEndHost().endRejectedSeatSandbox:
+// a rejected seat with no sandbox record finishes and nothing panics (gt-i1hxzr).
+func TestRejectedSandboxEndDefaultsToTheSeatEndHost(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	f.host.d.startRejectedSandboxEnd(endRig, land.Work{Worker: endPolecat, Branch: endBranch})
+	waitSeatEndCycles(t, f.host.d)
+	if got := logs.String(); strings.Contains(got, "panicked") {
+		t.Errorf("log = %q, want no panic line for a seat with no sandbox record", got)
 	}
 }

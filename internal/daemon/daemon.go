@@ -491,6 +491,10 @@ type Daemon struct {
 	// record the seats it was asked to end.
 	endSandboxSeat func(rig, name string, landing sandboxSeatLanding) bool
 
+	// endRejectedSandbox ends a rejected seat's held sandbox at the rejection;
+	// nil runs sandboxSeatEndHost().endRejectedSeatSandbox (gt-i1hxzr).
+	endRejectedSandbox func(rig, name, branch string)
+
 	// rulesCursorAt reads the stamp of the jev_rules battery's cursor (see
 	// readRulesCursor) when set; nil reads it with battery.ReadCursor. A seam
 	// for the unit tier, and for the unreadable cursor a real file need not
