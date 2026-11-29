@@ -25,7 +25,7 @@ on:
 
 jobs:
   check:
-    runs-on: ci-aux
+    runs-on: ci-base
     steps:
       - uses: actions/checkout@v4
         with:

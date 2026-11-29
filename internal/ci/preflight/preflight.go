@@ -84,7 +84,7 @@ func Check(o Options) (Green, error) {
 		}
 	}
 	if len(missing) > 0 {
-		return Green{}, fmt.Errorf("preflight: the ci-aux runner is missing: %s", strings.Join(missing, " "))
+		return Green{}, fmt.Errorf("preflight: the ci-base runner is missing: %s", strings.Join(missing, " "))
 	}
 	// jq --version prints its version and nothing else, so naming it in the
 	// error is the diagnostic and carries no other output.
