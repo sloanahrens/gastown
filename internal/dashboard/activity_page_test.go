@@ -3,6 +3,7 @@ package dashboard
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -365,5 +366,38 @@ func TestActivityNoteAgeMovesOnTheTick(t *testing.T) {
 	advanceTimers(t, dom, 15000)
 	if got := activityHeaderNote(t, dom); got != "1 row · newest 15s ago" {
 		t.Errorf("after the tick the header reads %q, want %q", got, "1 row · newest 15s ago")
+	}
+}
+
+// The activity pane draws a row with one of the at-* classes ACTIVITY_CLASS
+// names, and the page's stylesheet gives each class its colour from a page
+// token. A renamed token or a dropped rule would draw the pane in the wrong
+// colour while every driving test above stays green, so pin the mapping here.
+func TestActivityClassColours(t *testing.T) {
+	t.Parallel()
+
+	// One row per class the pane draws: the class, and the page token its rule
+	// colours it with.
+	cases := []struct{ class, token string }{
+		{"at-failure", "--red"},
+		{"at-warning", "--amber"},
+		{"at-success", "--green"},
+		{"at-landing", "--teal"},
+		{"at-dispatch", "--blue"},
+		{"at-restart", "--violet"},
+		{"at-plain", "--text"},
+	}
+	src := string(indexHTML)
+	for _, tc := range cases {
+		// The rule's body, matched from `.class` to its closing brace. The brace
+		// after the class name keeps `.at-plain` from matching `.at-plainly`.
+		rule := regexp.MustCompile(`\.` + regexp.QuoteMeta(tc.class) + `\s*\{([^}]*)\}`).FindStringSubmatch(src)
+		if rule == nil {
+			t.Errorf("index.html has no rule for .%s", tc.class)
+			continue
+		}
+		if want := "color:var(" + tc.token + ")"; !strings.Contains(rule[1], want) {
+			t.Errorf("the .%s rule does not set %s: %q", tc.class, want, rule[0])
+		}
 	}
 }
