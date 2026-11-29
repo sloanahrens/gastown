@@ -98,29 +98,23 @@ func pageStyle(t *testing.T) string {
 		t.Fatal("index.html has no style block")
 	}
 	css := page[open+len("<style>") : close]
-	for {
+	for strings.Contains(css, "/*") {
 		start := strings.Index(css, "/*")
-		if start < 0 {
-			return css
-		}
 		end := strings.Index(css[start:], "*/")
 		if end < 0 {
 			return css
 		}
 		css = css[:start] + css[start+end+2:]
 	}
+	return css
 }
 
 // withoutMediaBlocks returns css with every @media block removed, braces
 // matched, so a rule nested in one cannot be read as a top-level rule.
 func withoutMediaBlocks(css string) string {
 	var out strings.Builder
-	for {
+	for strings.Contains(css, "@media") {
 		at := strings.Index(css, "@media")
-		if at < 0 {
-			out.WriteString(css)
-			return out.String()
-		}
 		out.WriteString(css[:at])
 		depth, end := 0, -1
 		for i := at; i < len(css) && end < 0; i++ {
@@ -139,6 +133,8 @@ func withoutMediaBlocks(css string) string {
 		}
 		css = css[end:]
 	}
+	out.WriteString(css)
+	return out.String()
 }
 
 // cssDecls returns the declarations the page's stylesheet sets on class, keyed
