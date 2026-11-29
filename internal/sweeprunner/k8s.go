@@ -575,7 +575,9 @@ func renderClaim(spec Spec, name, storage string) *Claim {
 
 // renderReader is the pod that copies the result out of the claim once the Job
 // has ended: it mounts the claim read-only and sleeps, so kubectl can copy from
-// it, and it ends at the deadline whether or not a teardown removed it.
+// it, and it ends at the deadline whether or not a teardown removed it. It runs
+// as the runner's user, because a unit log the runner wrote owner-only is
+// otherwise unreadable to the copy, which arrives without it (gt-axm4r7).
 func renderReader(spec Spec) *Pod {
 	share := ResourceList{CPU: readerCPU, Memory: readerMemory}
 	return &Pod{
@@ -592,7 +594,7 @@ func renderReader(spec Spec) *Pod {
 				Image:           spec.Image,
 				Command:         []string{"sleep", strconv.Itoa(readerLifetimeSeconds)},
 				Resources:       &Resources{Requests: share, Limits: share},
-				SecurityContext: &SecurityContext{AllowPrivilegeEscalation: boolPtr(false)},
+				SecurityContext: &SecurityContext{RunAsUser: int64Ptr(runnerUser), AllowPrivilegeEscalation: boolPtr(false)},
 				VolumeMounts:    []VolumeMount{{Name: outVolume, MountPath: OutputDir, ReadOnly: true}},
 			}},
 			Volumes: []Volume{{Name: outVolume, PersistentVolumeClaim: &ClaimRef{ClaimName: OutClaimName(spec), ReadOnly: true}}},
