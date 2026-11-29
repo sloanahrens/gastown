@@ -379,10 +379,10 @@ func TestPlanImagePinsStaleAndUnreadableItemsNameTheirPin(t *testing.T) {
 	}
 }
 
-// TestPlanImagePinsFilesAPinWithinADayOfTheAgeBound: a pin whose commit is old
-// enough against its tip files even under the commit threshold, so a
-// low-traffic source is refreshed before the guard's age bound.
-func TestPlanImagePinsFilesAPinWithinADayOfTheAgeBound(t *testing.T) {
+// TestPlanImagePinsFilesAPinWithinTwoDaysOfTheAgeBound: a pin whose commit is
+// old enough against its tip files even under the commit threshold, so a
+// low-traffic source is refreshed two days before the guard's age bound.
+func TestPlanImagePinsFilesAPinWithinTwoDaysOfTheAgeBound(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	// Behind stays under imagePinsFileBehind: only the age can file this pin.
