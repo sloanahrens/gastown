@@ -107,9 +107,8 @@ func diskMaintTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *diskMaintFakes)
 	}
 	d.diskMaintSchedule.record(sweepRunsPruneName, diskMaintNow)
 	// The engine prune runs over both runners, each on its own schedule key
-	// (gt-a7aijx). The aux runner's run is recorded a thousand hours ahead so it is
-	// not due in these tests' span: a test that names a kubernetes runner runs no
-	// aux pass unless it deletes the key.
+	// (gt-a7aijx); hold the aux runner's past these tests' span so they run no aux
+	// pass unless a test records its key never run.
 	d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), diskMaintNow.Add(1000*time.Hour))
 	d.maint.quiet = func(*Daemon) (bool, string) { return f.quiet, f.quietWhy }
 	d.diskMaint.now = func() time.Time { return diskMaintNow }

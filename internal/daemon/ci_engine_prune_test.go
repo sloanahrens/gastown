@@ -2946,10 +2946,10 @@ func TestCIEnginePruneRunnerNamesItsRun(t *testing.T) {
 		t.Run(tc.runner.deployment, func(t *testing.T) {
 			t.Parallel()
 			f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engListing(t, nil, nil, nil), engineRemoveAnswers{})
-			// The fixture holds the aux runner's key out of these tests' span; clear
-			// both keys so this runner is due and the other's schedule reads empty.
-			delete(f.d.diskMaintSchedule.lastRun, tc.runner.pruneName())
-			delete(f.d.diskMaintSchedule.lastRun, tc.other)
+			// The fixture holds the aux runner's key out of these tests' span; record
+			// both as never run so this runner is due and the other's reads empty.
+			f.d.diskMaintSchedule.record(tc.runner.pruneName(), time.Time{})
+			f.d.diskMaintSchedule.record(tc.other, time.Time{})
 			f.d.runCIEnginePrunePass(tc.runner, agentconfig.DiskMaintenanceModeApply)
 
 			if lists := f.callsWith("get pods "); len(lists) != 1 || !slices.Contains(lists[0].args, tc.runner.podLabel()) {
@@ -2999,7 +2999,7 @@ func TestCIEnginePruneRunnerNamesItsAttentionItem(t *testing.T) {
 			f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engListing(t, nil, nil, nil), engineRemoveAnswers{})
 			f.pods = cliReply{stdout: ciCachePodsDindWaitingJSON}
 			// The fixture holds the aux runner's key out of these tests' span.
-			delete(f.d.diskMaintSchedule.lastRun, tc.runner.pruneName())
+			f.d.diskMaintSchedule.record(tc.runner.pruneName(), time.Time{})
 			f.d.runCIEnginePrunePass(tc.runner, agentconfig.DiskMaintenanceModeApply)
 
 			items := enginePruneItems(f)
@@ -3059,7 +3059,7 @@ func TestCIEnginePruneTickPrunesBothRunners(t *testing.T) {
 	)
 	f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, listing, engineRemoveAnswers{})
 	// The gate runner is due from the fixture; the aux runner has never run.
-	delete(f.d.diskMaintSchedule.lastRun, ciCacheAuxRunner.pruneName())
+	f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
 	f.tick()
 	f.drain()
 
@@ -3108,7 +3108,7 @@ func TestCIEnginePruneTickRunsOnlyTheDueRunner(t *testing.T) {
 	f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engineFailureListing(t), engineRemoveAnswers{})
 	// The fixture makes the gate runner due; hold it and free the aux runner.
 	f.d.diskMaintSchedule.record(ciCacheGateRunner.pruneName(), f.now)
-	delete(f.d.diskMaintSchedule.lastRun, ciCacheAuxRunner.pruneName())
+	f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
 	f.tick()
 	f.drain()
 
@@ -3148,7 +3148,7 @@ func TestCIEnginePruneTickOneRunnerFailure(t *testing.T) {
 				}
 				return answer(c)
 			}
-			delete(f.d.diskMaintSchedule.lastRun, ciCacheAuxRunner.pruneName())
+			f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
 			f.tick()
 			f.drain()
 
