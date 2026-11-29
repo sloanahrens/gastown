@@ -13,8 +13,9 @@ import (
 // .runtime/imagebuilds/runs.jsonl.
 type Ledger struct {
 	path string
-	// write is a seam so a test can fail the write, which a full disk would not arrange hermetically.
-	write func(f *os.File, b []byte) (int, error)
+	// write and closeFile are seams so a test can fail the write or the close, which a full disk would not arrange hermetically.
+	write     func(f *os.File, b []byte) (int, error)
+	closeFile func(f *os.File) error
 }
 
 // NewLedger returns the run ledger of the town at townRoot.
@@ -23,8 +24,9 @@ func NewLedger(townRoot string) (*Ledger, error) {
 		return nil, errors.New("imagelog: town root is empty")
 	}
 	return &Ledger{
-		path:  filepath.Join(constants.TownRuntimePath(townRoot), "imagebuilds", "runs.jsonl"),
-		write: (*os.File).Write,
+		path:      filepath.Join(constants.TownRuntimePath(townRoot), "imagebuilds", "runs.jsonl"),
+		write:     (*os.File).Write,
+		closeFile: (*os.File).Close,
 	}, nil
 }
 
@@ -44,5 +46,8 @@ func (l *Ledger) Append(r Record) error {
 		f.Close()
 		return fmt.Errorf("imagelog: write %s: %w", l.path, err)
 	}
-	return f.Close()
+	if err := l.closeFile(f); err != nil {
+		return fmt.Errorf("imagelog: close %s: %w", l.path, err)
+	}
+	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/constants"
@@ -70,6 +71,21 @@ func TestLedgerAppendRefusals(t *testing.T) {
 		}
 		if err := l.Append(Record{RunID: 1}); err == nil {
 			t.Fatal("Append returned no error; want the open failure")
+		}
+	})
+	t.Run("refused close is an error naming the ledger", func(t *testing.T) {
+		t.Parallel()
+		l, _ := newTestLedger(t)
+		l.closeFile = func(f *os.File) error {
+			f.Close()
+			return errors.New("close refused")
+		}
+		err := l.Append(Record{RunID: 1})
+		if err == nil {
+			t.Fatal("Append returned no error after a refused close; want an error")
+		}
+		if !strings.Contains(err.Error(), l.path) {
+			t.Errorf("error = %q, want it to name %s", err, l.path)
 		}
 	})
 }
