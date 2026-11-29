@@ -26,6 +26,11 @@ func CallTimeRecord(d time.Duration) {
 
 // CallTimeSnapshotAndReset returns the calls recorded since the last reset, the
 // total time they took and the slowest of them, and zeroes all three.
+//
+// The three counters are swapped one after another, not together, so a call
+// recorded between two of the swaps is split: its count lands in this window
+// and its time in the next, or the reverse. That is accepted because the totals
+// are advisory; no lock makes the snapshot atomic.
 func CallTimeSnapshotAndReset() (calls int, total, slowest time.Duration) {
 	calls = int(callTimeCalls.Swap(0))
 	total = time.Duration(callTimeTotal.Swap(0))
