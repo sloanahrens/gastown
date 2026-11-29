@@ -73,6 +73,46 @@ func TestBeadsConfigDriftCheckMatchingValuesOK(t *testing.T) {
 	}
 }
 
+// TestBeadsConfigDriftCheckNullSettingNotDrift: a setting written as a YAML
+// null (key:, key: ~, key: null) is no value, and bd reports an unset setting
+// as the empty string, so it is not drift.
+func TestBeadsConfigDriftCheckNullSettingNotDrift(t *testing.T) {
+	t.Parallel()
+	for _, setting := range []string{"events-journal:", "events-journal: ~", "events-journal: null"} {
+		t.Run(setting, func(t *testing.T) {
+			t.Parallel()
+			town, gf, bd, _ := trackedConfigRig(t, setting+"\n")
+
+			res := NewBeadsConfigDriftCheck().Run(withGit(bd.ctx(town), gf))
+			if res.Status != StatusOK {
+				t.Fatalf("status = %v, want ok: %+v", res.Status, res)
+			}
+		})
+	}
+}
+
+// TestBeadsConfigDriftCheckNullSettingDiffersFromSetValue: a null tracked value
+// is compared as the empty string, not skipped, so a live value that is set is
+// still a difference.
+func TestBeadsConfigDriftCheckNullSettingDiffersFromSetValue(t *testing.T) {
+	t.Parallel()
+	town, gf, bd, beadsDir := trackedConfigRig(t, "events-journal: ~\n")
+	if err := bd.db(filepath.Dir(beadsDir)).ConfigSet("events-journal", "true"); err != nil {
+		t.Fatal(err)
+	}
+
+	res := NewBeadsConfigDriftCheck().Run(withGit(bd.ctx(town), gf))
+	if res.Status != StatusWarning {
+		t.Fatalf("status = %v, want warning: %+v", res.Status, res)
+	}
+	joined := strings.Join(res.Details, "\n")
+	for _, want := range []string{"events-journal", `tracked ""`, `live "true"`} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("details = %q, want %q named", joined, want)
+		}
+	}
+}
+
 // TestBeadsConfigDriftCheckSkipsNestedKeys: a top-level key whose value is a
 // mapping (external_projects) is not a scalar setting and is not compared.
 func TestBeadsConfigDriftCheckSkipsNestedKeys(t *testing.T) {
