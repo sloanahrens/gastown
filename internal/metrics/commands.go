@@ -658,10 +658,13 @@ func (c Commands) writeStoryPointsWeeklyProgress(cachePath string, cached *story
 // returned too, so the hour exits non-zero rather than reporting a run that
 // retrained nothing as a success. Any other failure spends the week: it is
 // recorded as the week's last run, returned to the hour, and the line names the
-// failure and says the week is spent. A week that cannot be recorded stays open,
-// so the next hour tries again, and the error says so. The wait's line is the
-// only report of it, so a line that cannot be written is returned; the other
-// lines' write errors are joined to their failures, so neither is lost.
+// failure and says the week is spent. The failure is written beside the stamp,
+// so the next read knows which step spent the week; a failure file that cannot
+// be written is joined to the error and leaves the line and the week as they
+// were. A week that cannot be recorded stays open, so the next hour tries
+// again, and the error says so. The wait's line is the only report of it, so
+// a line that cannot be written is returned; the other lines' write errors
+// are joined to their failures, so neither is lost.
 func (c Commands) weeklyFailure(env Env, outDir, stampPath string, now time.Time, err error) error {
 	failure := fmt.Errorf("story points weekly: failed: %w", err)
 	if weeklyRetryable(err) {
@@ -684,7 +687,10 @@ func (c Commands) weeklyFailure(env Env, outDir, stampPath string, now time.Time
 		return errors.Join(failure, fmt.Errorf("the week could not be spent: %w", rerr),
 			c.receipt("%v; the week could not be recorded, so the next hour tries again", failure))
 	}
-	return errors.Join(failure, c.receipt("%v; the week is spent, the next run is in %s", failure, StoryPointsWeeklyEvery))
+	// A failed write is joined, so the hour exits on both failures.
+	fwerr := c.recordStoryPointsWeeklyFailed(stampPath, now, err)
+	return errors.Join(failure, fwerr,
+		c.receipt("%v; the week is spent, the next run is in %s", failure, StoryPointsWeeklyEvery))
 }
 
 // now is the clock the weekly run reads: Now when the caller set one, the wall
