@@ -1319,6 +1319,99 @@ func TestSweepPartialBatchKeepsANilEntry(t *testing.T) {
 	}
 }
 
+// queueRefs seeds n polecat refs gt-q00 onwards plus a polecat ref that names
+// no bead, and returns the sweepable ones as the listing answers them: name
+// and the hash origin points at.
+func (h *harness) queueRefs(n int) []RemoteRef {
+	if h.remote.remoteRefs == nil {
+		h.remote.remoteRefs = map[string]string{}
+	}
+	h.remote.remoteRefs["refs/heads/polecat/opal/a"] = headFor("a")
+	refs := make([]RemoteRef, 0, n)
+	for i := 0; i < n; i++ {
+		name := fmt.Sprintf("refs/heads/polecat/opal/gt-q%02d+x1", i)
+		h.remote.remoteRefs[name] = headFor(name)
+		refs = append(refs, RemoteRef{Name: name, Hash: headFor(name)})
+	}
+	return refs
+}
+
+// unfilteredRemote hands a listing a ref the polecat prefix would not have
+// returned, so a test can prove the queue drops a name that is no polecat
+// branch rather than trusting the listing's filter (gt-jb5nz7).
+type unfilteredRemote struct {
+	*fakeRemote
+	extra []RemoteRef
+}
+
+func (r *unfilteredRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
+	refs, err := r.fakeRemote.ListRemoteRefs(prefix)
+	if err != nil {
+		return nil, err
+	}
+	return append(refs, r.extra...), nil
+}
+
+// TestSweepQueueAnswersFiveAtATime: one listing answers the first five
+// sweepable refs in listing order, the next call the next five with no
+// listing, and a name that is no polecat branch is never queued (gt-jb5nz7).
+func TestSweepQueueAnswersFiveAtATime(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	listing := h.queueRefs(12)
+	h.w.Remote = &unfilteredRemote{fakeRemote: h.remote, extra: []RemoteRef{{Name: "refs/heads/main", Hash: headFor("main")}}}
+	for _, want := range [][2]int{{0, 5}, {5, 10}} {
+		got := h.w.sweepQueueDue()
+		if !slices.Equal(got, listing[want[0]:want[1]]) || h.remote.listCalls != 1 {
+			t.Fatalf("answer %v with %d listings; want %v from one", got, h.remote.listCalls, listing[want[0]:want[1]])
+		}
+		got[0].Name = "refs/heads/polecat/opal/tampered"
+		if h.w.sweepQueue[0] != listing[want[0]] {
+			t.Fatalf("the queue head %v changed with the answer; want %v", h.w.sweepQueue[0], listing[want[0]])
+		}
+		h.w.sweepQueue = h.w.sweepQueue[len(got):]
+	}
+	if !slices.Equal(h.w.sweepQueue, listing[10:]) {
+		t.Fatalf("queue %v; want the remaining polecat refs %v and no refs/heads/main", h.w.sweepQueue, listing[10:])
+	}
+}
+
+// TestSweepQueueListsOnlyWhenEmptyAndDue: an empty queue inside the interval
+// answers none; refs remaining are answered past it without relisting; once
+// empty and past it a listing happens; a failed listing is logged and waits.
+func TestSweepQueueListsOnlyWhenEmptyAndDue(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.queueRefs(12)
+	var logs []string
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	h.w.sweptAt = h.now.Add(-10 * time.Minute)
+	if got := h.w.sweepQueueDue(); len(got) != 0 || h.remote.listCalls != 0 {
+		t.Fatalf("inside the interval: answered %d with %d listings; want none", len(got), h.remote.listCalls)
+	}
+	h.now = h.now.Add(2 * time.Hour)
+	if got := h.w.sweepQueueDue(); len(got) != 5 || h.remote.listCalls != 1 {
+		t.Fatalf("due sweep: answered %d with %d listings; want 5 from one", len(got), h.remote.listCalls)
+	}
+	h.now = h.now.Add(2 * time.Hour)
+	if got := h.w.sweepQueueDue(); len(got) != 5 || h.remote.listCalls != 1 {
+		t.Fatalf("refs remaining: answered %d with %d listings; want 5 without relisting", len(got), h.remote.listCalls)
+	}
+	h.w.sweepQueue = nil
+	h.remote.listErr = errors.New("origin unreachable")
+	if got := h.w.sweepQueueDue(); len(got) != 0 || !logged(logs, "origin unreachable") {
+		t.Fatalf("failed listing: answered %d, logs %q; want none and the failure named", len(got), logs)
+	}
+	h.remote.listErr = nil
+	if got := h.w.sweepQueueDue(); len(got) != 0 || h.remote.listCalls != 2 {
+		t.Fatalf("after a failed listing: answered %d with %d listings; want none and no relisting", len(got), h.remote.listCalls)
+	}
+	h.now = h.now.Add(2 * time.Hour)
+	if got := len(h.w.sweepQueueDue()); got != 5 || h.remote.listCalls != 3 {
+		t.Fatalf("after the interval: answered %d with %d listings; want 5 from a new listing", got, h.remote.listCalls)
+	}
+}
+
 // TestSweepPartialBatchKeepsAnEmptyStatus: a batch entry whose status is empty
 // says nothing about the bead, and an unknown status never licenses a delete.
 // Counting an empty status done deletes the branch (gt-vnktef).

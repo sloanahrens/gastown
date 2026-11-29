@@ -330,6 +330,39 @@ func (w *Worker) sweepIfDue(ctx context.Context) {
 	w.sweepLeftoverBranches(ctx)
 }
 
+// sweepBatchSize is how many queued leftover branches one sweep pass answers.
+const sweepBatchSize = 5
+
+// sweepQueueDue answers the next batch of leftover polecat branches to judge.
+// It lists origin only when the queue is empty and the interval since the last
+// listing has passed (the first call always lists), keeping the refs
+// beadForBranch accepts; the caller takes answered refs off, and a failed
+// listing is logged, queues nothing and waits the interval.
+func (w *Worker) sweepQueueDue() []RemoteRef {
+	if len(w.sweepQueue) == 0 {
+		interval := w.SweepInterval
+		if interval <= 0 {
+			interval = DefaultSweepInterval
+		}
+		if now := w.now(); w.sweptAt.IsZero() || now.Sub(w.sweptAt) >= interval {
+			w.sweptAt = now
+			refs, err := w.Remote.ListRemoteRefs(polecatRefPrefix)
+			if err != nil {
+				w.logf("queueing the leftover polecat branches: listing: %v", err)
+				return nil
+			}
+			for _, ref := range refs {
+				if beadForBranch(strings.TrimPrefix(ref.Name, "refs/heads/")) != "" {
+					w.sweepQueue = append(w.sweepQueue, ref)
+				}
+			}
+		}
+	}
+	// A copy, so a caller editing its answer cannot overwrite or reorder the
+	// queue it is taking from.
+	return slices.Clone(w.sweepQueue[:min(sweepBatchSize, len(w.sweepQueue))])
+}
+
 // sweepLeftoverBranches deletes a bead's polecat branch on origin and in the
 // rig repository for work that is finished and landed, whatever left them
 // there: reapBeadBranches runs only in the moment right after a landing, so a
