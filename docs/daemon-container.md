@@ -3,10 +3,10 @@
 The live daemon is a pod: the `daemon` Deployment in the control cluster (see
 `docs/architecture.md` and `deploy/k8s/daemon/daemon.go`). No launchd job runs
 it. The design and plan notes are in git history (see CHANGELOG).
-This page is the operator's runbook for a scratch town: the ladder of checks,
-one section per rung, and the procedure for fetching the daemon image, which
-the L1 section gives. Run a rung only after the one before it is recorded
-green. The list below is a summary.
+This page holds the live daemon's Deployment and the operator's runbook for a
+scratch town: the ladder of checks, one section per rung, and the procedure for
+fetching the daemon image, which the L1 section gives. Run a rung only after the
+one before it is recorded green. The list below is a summary of the runbook.
 
 - L1, below: a scratch town's daemon starts in a container and stays healthy for
   30 minutes. Nothing in it touches the live daemon.
@@ -15,6 +15,26 @@ green. The list below is a summary.
   provable; see that section's first paragraph.
 - [Restoring the town configuration](#restoring-the-town-configuration), when a
   claim has lost its configuration.
+
+## The daemon Deployment
+
+The Deployment runs one replica with the `Recreate` strategy, so two daemons never write the same town. It carries no shutdown hook. On `SIGTERM` the pod gets a grace period long enough to finish the landing it is in.
+
+`DoltBackupHostPath` mounts the host's Dolt backup directory read-write in place of the `dolt-backup` claim (`Values` in `deploy/k8s/daemon/daemon.go`). It must be the path the Dolt container writes. `TownStateBackupHostPath` mounts the host's town-state archive directory read-write at that same path, so a copy the daemon writes under it lands in the host's directory. A rehearsal, the pod that proves a restore, refuses `DoltBackupHostPath`. It mounts the town-state directory read-only, because it reads the archives and never writes them. The render refuses a `TownStateBackupHostPath` that is not absolute, is not clean, or is another mount's path.
+
+With `--daemon-bd-gateway-url` the daemon's bd forwarder points at the bd gateway. The Deployment carries `BD_GATEWAY_URL` and `BD_GATEWAY_TOKEN_FILE`, and it mounts the daemon-class token Secret `bd-gateway-daemon` read-only at `/run/gt/bd-gateway`. The render names that Secret and never creates it, so the operator creates the Secret before the apply. No token value reaches a manifest. The dashboard's read-class Secret is its own, as [the dashboard](architecture.md#the-dashboard) describes. Without the flag the Deployment is unchanged.
+
+A values file that names a bd image also renders the gateway's push Service. The Service is `bd-gateway-push` on port 7441, and it publishes the gateway pod before it is ready. The same render points the daemon and the dashboard at the Service with `BD_GATEWAY_PUSH_URL`. The `bd-gateway` Service keeps publishing ready pods only, so a `bd` exec never reaches a gateway whose workspace is not ready. The update Job carries neither the push URL nor a seventh environment name, because the admission policy pins six. The Service admission policy (`deploy/k8s/bd-gateway-service-admission.yaml`) admits exactly `bd-gateway-push` on port 7441. It admits nothing else that selects the gateway pods. The render refuses a push URL unless the policy is in the same render through `Values.IncludeStatic`, or the values file attests it is applied through `Values.BdGatewayServicePolicyApplied`. With `Values.BdGatewayDoltCredentialSecret` set, the gateway Deployment copies that Secret's `credentials` key at 0600 into a pod-owned emptyDir, mounts the copy read-only at `/run/bdgw/dolt`, and runs `bdgw serve` and its readiness probe with `--dolt-credential-file=/run/bdgw/dolt/credentials`. Unset, the Deployment renders as before. The render names that Secret and never creates it, as with the gateway tokens ([Secrets](architecture.md#secrets)). The gateway container takes a CPU request and no CPU limit from `--bd-gateway-cpu-request`, which defaults to 1 core (`bdGatewayResources` in `deploy/k8s/daemon/bdgateway_workload.go`), so it is Burstable and is not throttled under contention. An explicit empty value renders no resources block. A value that is not whole cores or millicores is refused.
+
+The daemon container also carries `STORYPOINTS_EMBED_URL`, the host's Ollama at the name the pod reaches the host by (`StorypointsEmbedURL` in `deploy/k8s/daemon/daemon.go`). The weekly story-points retrain embeds through it. Without it the retrain reads its own default, the process loopback, which in the pod is the pod itself, so the run fails. The dashboard carries none, because it runs no retrain. A pod with no hostAlias carries none, because that name resolves in the pod only through the alias.
+
+The render writes the eight static control-cluster manifests `deploy/k8s` embeds when `Values.IncludeStatic` is set (`deploy/k8s/daemon/daemon.go`). It writes them right after the ServiceAccount, with the cluster-scoped objects first, so the admission policies exist before the Services they judge. It refuses a namespaced document outside the render's own namespace, the sweep's namespace or Forgejo's. Every decision reads the document's bytes rather than the metadata struct beside them, because those bytes are what an apply sends. Two deployer credentials, `deployer-apply` and `deployer-policy`, and a read supplement are defined in `deploy/k8s/deployer-rbac.yaml`, whose header says what each reaches. The certificates of both carry the group `gt-deployers`, and that group, not either role, is what the supplement binds. The gt-sbx cluster applies its own static set, which `SbxStatic` in `deploy/k8s` returns in apply order: the same four priority classes first, then the four control-plane Services, the gateway's NodePort Service and the shared cache claim. The gt-sbx render names the objects the cluster creates itself (`Set.Runtime`, the system namespaces and the `system:` and `kubeadm:` prefixes), so the compare does not report them as extra.
+
+The gt-sbx cluster's desired set is `deploy/k8s/sbx.Render`'s: that static set, the pinned OpenShell chart, and the agent-sandbox release, whose v1.0.7 manifest is refused unless its bytes hash to `AgentSandboxSHA256`. The render applies `up.sh`'s two patches to the controller Deployment: the core-pool nodeSelector, and requests equal to limits on every container and init container (`deploy/k8s/sbx/agentsandbox.go`). The apply order, the ignored runtime objects, the Secrets and the bootstrap boundary are in [the gt-sbx desired set](design/k8s-sandboxes.md#the-gt-sbx-desired-set). On a cluster with a deployed openshell release, a rerun of `up.sh` leaves the priority classes, the agent-sandbox manifest with its patches, the gateway NodePort and the control-plane Services to the deployer, which applies them from an approved plan. `up.sh` applies the priority classes and the agent-sandbox manifest only on the first install. It applies the NodePort and control-plane Services only while the install is unfinished: no deployed release, or no `gt-bootstrap` marker.
+
+The deployer user makes its client certificate on the host, not from a Secret. `gt town deployer csr` writes the key into a directory the deployer user owns at 0700, and it prints the request an operator signs. `gt town deployer kubeconfig` stores the signed certificate beside the key and writes a kubeconfig that names the certificate and key by path with the cluster CA embedded, so the private key is never copied into a second file. Both commands refuse inside a pod or as a user other than `--as-user`. The kubeconfig refuses the admin context name, so it never shadows the operator's (`internal/cmd/town_deployer.go`).
+
+The daemon is granted the right to start the pod update's Job, so the roll outlives the pod it replaces. Through that Job it reaches the update ServiceAccount's grants and every Secret in `gt`, and it can run any image the nodes pull. The reason it is accepted is in the header of `deploy/k8s/update-rbac.yaml`. What bounds it is in the header of `deploy/k8s/update-admission.yaml`.
 
 ## Restoring the town configuration
 
