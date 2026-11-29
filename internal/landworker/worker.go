@@ -34,6 +34,9 @@ type Remote interface {
 	// Contains fetches target and reports whether commit is reachable from
 	// origin/<target>.
 	Contains(target, commit string) (bool, error)
+	// FetchTarget fetches origin's target into the rig repository, the one
+	// fetch a sweep of many branches shares instead of fetching it per branch.
+	FetchTarget(target string) error
 	// ListRemoteRefs returns origin's refs whose names start with prefix,
 	// each with the commit it points at.
 	ListRemoteRefs(prefix string) ([]RemoteRef, error)

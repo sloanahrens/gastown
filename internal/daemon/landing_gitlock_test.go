@@ -142,6 +142,7 @@ func TestLandingGitLock(t *testing.T) {
 		writes []string
 	}{
 		{"Contains", func(r gitRemote) error { _, err := r.Contains("main", head); return err }, []string{"fetch"}},
+		{"FetchTarget", func(r gitRemote) error { return r.FetchTarget("main") }, []string{"fetch"}},
 		{"BranchLandedOn", func(r gitRemote) error { _, err := r.BranchLandedOn("main", "polecat/x", head); return err }, []string{"fetch"}},
 		{"DeleteRemoteBranchIfAt", func(r gitRemote) error { return r.DeleteRemoteBranchIfAt("polecat/x", head) }, []string{"delete remote"}},
 		{"DeleteLocalBranch", func(r gitRemote) error { _, err := r.DeleteLocalBranch("polecat/x", head); return err }, []string{"delete local"}},
