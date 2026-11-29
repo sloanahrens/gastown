@@ -15,12 +15,19 @@ import (
 // the checkout: go test runs in the package directory, two levels down.
 const dir = "../../directives"
 
+// formulaPath is mol-polecat-work, read from this package's place in the
+// checkout: internal/directives is a sibling of internal/formula.
+const formulaPath = "../formula/formulas/mol-polecat-work.formula.toml"
+
 // changelogLine is one entry of a directive's changelog: a date, a bead id and
 // what changed (gt-dabdh).
 var changelogLine = regexp.MustCompile(`^- \d{4}-\d{2}-\d{2} [a-z]+-[a-z0-9.]+: \S`)
 
 // ruleHeading matches "## N. Title" for a numbered rule.
 var ruleHeading = regexp.MustCompile(`^## (\d+)\. \S`)
+
+// numberedCheck matches a numbered checklist line, "1. ...".
+var numberedCheck = regexp.MustCompile(`^\d+\. \S`)
 
 func readDirective(t *testing.T, name string) string {
 	t.Helper()
@@ -321,45 +328,57 @@ func TestPolecatDirectivePrivateTempDir(t *testing.T) {
 	}
 }
 
-// TestPolecatDirectiveChecklistPointsAtRule17 pins gt-qgum2's rework: line 11
-// of the "Before gt done" checklist is the checklist's caller of rule 17. It
-// points at the rule instead of restating its command, and its search covers
-// integration-tagged files in every package, as the rule's caller scope does.
-func TestPolecatDirectiveChecklistPointsAtRule17(t *testing.T) {
+// TestPolecatDirectiveChecklistPointsAtTheFormula pins gt-0covib: the "Before
+// gt done" section is one line pointing at the formula's self-review step. A
+// restored numbered check restates a check in the directive, and a pointer the
+// formula does not define would send a seat nowhere.
+func TestPolecatDirectiveChecklistPointsAtTheFormula(t *testing.T) {
 	t.Parallel()
 	text := readDirective(t, "polecat.md")
-	start := strings.Index(text, "\n# Before gt done\n")
+	const heading = "\n# Before gt done\n"
+	start := strings.Index(text, heading)
 	if start < 0 {
-		t.Fatal("polecat.md has no \"# Before gt done\" checklist")
+		t.Fatal("polecat.md has no \"# Before gt done\" section")
 	}
-	var line11 string
-	for _, l := range strings.Split(text[start:], "\n") {
-		if strings.HasPrefix(l, "11. ") {
-			line11 = l
-			break
+	var lines []string
+	for _, l := range strings.Split(text[start+len(heading):], "\n") {
+		if strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
 		}
 	}
-	if line11 == "" {
-		t.Fatal("the \"Before gt done\" checklist has no line 11")
-	}
-	t.Run("points at rule 17 without restating its command", func(t *testing.T) {
+	t.Run("is one unnumbered line naming the formula's self-review step", func(t *testing.T) {
 		t.Parallel()
-		if !strings.Contains(line11, "rule 17") {
-			t.Errorf("checklist line 11 does not point at rule 17: %q", line11)
+		if len(lines) != 1 {
+			t.Fatalf("the \"# Before gt done\" section has %d non-blank lines, want 1: %q", len(lines), lines)
 		}
-		if strings.Contains(line11, "-tags integration") {
-			t.Errorf("checklist line 11 restates rule 17's command instead of pointing at it: %q", line11)
+		if numberedCheck.MatchString(lines[0]) {
+			t.Errorf("the \"# Before gt done\" line is a numbered check: %q", lines[0])
+		}
+		if !strings.Contains(lines[0], "formula's self-review step") {
+			t.Errorf("the \"# Before gt done\" line does not point at the formula's self-review step: %q", lines[0])
 		}
 	})
-	t.Run("searches every package, not the changed one", func(t *testing.T) {
+	t.Run("points at a step the formula defines", func(t *testing.T) {
 		t.Parallel()
-		if !strings.Contains(line11, "go:build integration") {
-			t.Errorf("checklist line 11 does not search for integration-tagged files: %q", line11)
+		data, err := os.ReadFile(formulaPath)
+		if err != nil {
+			t.Fatalf("read the mol-polecat-work formula: %v", err)
 		}
-		if strings.Contains(line11, "<pkg>") {
-			t.Errorf("checklist line 11 searches only the changed package, not callers in other packages: %q", line11)
+		if _, ok := formulaStep(string(data), "self-review"); !ok {
+			t.Error("the formula has no self-review step for the directive line to point at")
 		}
 	})
+}
+
+// formulaStep returns the [[steps]] block of a formula whose id is id, and
+// false when the formula has none.
+func formulaStep(content, id string) (string, bool) {
+	for _, block := range strings.Split(content, "[[steps]]") {
+		if strings.Contains(block, "\nid = \""+id+"\"\n") {
+			return block, true
+		}
+	}
+	return "", false
 }
 
 // TestPolecatDirectiveDropsLocalRound pins gt-dpl81b: the operator retired the
