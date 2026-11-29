@@ -633,6 +633,9 @@ func (r *doneRun) intentSeat() (intent.Seat, error) {
 // write of the same facts, so a reader never sees the mirror ahead of the
 // record.
 //
+// The same facts are appended to the work bead's notes, the copy the host can
+// read when the seat's town, and the record in it, is gone.
+//
 // A failed write is reported the way a failed agent-bead write is and never
 // stops the run: the writes after it are still owed.
 func (r *doneRun) recordTurnEndInIntent(e intent.TurnEnd) {
@@ -646,6 +649,35 @@ func (r *doneRun) recordTurnEndInIntent(e intent.TurnEnd) {
 	}
 	if err := intent.MarkTurnEnded(r.townRoot, seat, e, "gt done", time.Now()); err != nil {
 		r.warnf("couldn't record the turn's end in the intent record of %s: %v", seat, err)
+	}
+	r.appendTurnEndNote(e)
+}
+
+// appendTurnEndNote appends the turn's end to the work bead's notes, the copy
+// the host reads when the seat's sandbox town — and the intent record in it —
+// is gone. It writes nothing for an empty bead id. A failed write warns,
+// naming the bead and the consequence, and never stops the run.
+func (r *doneRun) appendTurnEndNote(e intent.TurnEnd) {
+	if e.WorkBead == "" {
+		return
+	}
+	bd := r.runEndAppender
+	if bd == nil {
+		open := r.openSource
+		if open == nil {
+			open = OpenSourceStore
+		}
+		bd, _, _ = RoutedIssueBeadsIn(r.cwd, e.WorkBead, open)
+	}
+	note := land.FormatTurnEndNote(land.TurnEndNote{
+		Seat:    fmt.Sprintf("%s/polecats/%s", r.rigName, r.polecatName),
+		State:   e.TurnState,
+		Exit:    e.ExitType,
+		Cleanup: e.CleanupStatus,
+		Ended:   r.nowTime(),
+	})
+	if err := bd.AppendNotes(e.WorkBead, note); err != nil {
+		r.warnf("couldn't append the turn end to %s: %v — the host will not see this turn end", e.WorkBead, err)
 	}
 }
 
@@ -1032,6 +1064,10 @@ type doneRun struct {
 	// bead in; nil is beads.ForAgentBead(beads.New(<town>/<rig>)), the rig
 	// directory the write still resolves through when the worktree is gone.
 	agentBD beads.Client
+	// runEndAppender appends the turn-end note to the work bead; nil opens the
+	// store that bead routes to through openSource, so a test can name a fake
+	// without the run carrying one in production.
+	runEndAppender RunEndAppender
 	// gateNote is what the local gate cost, rendered for the READY TO LAND
 	// note's Gate line by runDoneLocalGate (gt-7o5cql).
 	gateNote string
@@ -2231,8 +2267,9 @@ func NotifyDoneEscalated(bd beads.Client, issueID string) {
 	fmt.Printf("%s Recorded escalation on %s\n", style.Bold.Render("✓"), issueID)
 }
 
-// RunEndAppender is the write RecordEscalatedRunEnd needs from a bead store;
-// beads.Client satisfies it. A caller's narrower fake can satisfy it too.
+// RunEndAppender is the write RecordEscalatedRunEnd and the turn-end note need
+// from a bead store; beads.Client satisfies it. A caller's narrower fake can
+// satisfy it too.
 type RunEndAppender interface {
 	AppendNotes(id, note string) error
 }
