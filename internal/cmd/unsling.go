@@ -251,8 +251,11 @@ func unslingHook(cmd *cobra.Command, agentID, townRoot, targetAgent, targetBeadI
 	// Log unhook event
 	_ = events.LogFeedTo(townRoot, events.TypeUnhook, agentID, events.UnhookPayload(hookedBeadID))
 
-	fmt.Printf("%s Work removed from hook\n", style.Bold.Render("✓"))
-	fmt.Printf("  Agent %s hook cleared (was: %s)\n", agentID, hookedBeadID)
+	// Say only what unsling did: it released the work bead. It does not write
+	// the agent bead, so the old "hook cleared" line overstated the release
+	// and read as a free seat (gt-bi57a3).
+	fmt.Fprintf(cmd.OutOrStdout(), "%s Released work bead %s from agent %s; the agent bead is not changed\n",
+		style.Bold.Render("✓"), hookedBeadID, agentID)
 
 	return nil
 }
