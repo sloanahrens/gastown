@@ -216,6 +216,30 @@ func TestIntegrationPresubmitRunsTheIntegrationVetFailsTheTarget(t *testing.T) {
 	}
 }
 
+// TestIntegrationPresubmitListsIntegrationRefs checks that presubmit runs the
+// integration refs list, and that the list is advisory: the line carries the
+// guard that prints the WARNING and lets presubmit continue when the command
+// fails.
+// Mutation: delete the presubmit recipe line that runs
+// ./internal/presubmit/cmd/integrationrefs, and the recipe has no such line, so
+// the presence check goes red; remove the line's `|| echo "presubmit: WARNING:
+// the integration refs list could not be read; ..." >&2` guard, and the
+// advisory check goes red, since a failing command would then fail presubmit.
+func TestIntegrationPresubmitListsIntegrationRefs(t *testing.T) {
+	recipe, err := presubmitRecipe(makefileText(t, repoRoot(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const run = "go run ./internal/presubmit/cmd/integrationrefs -base $(PRESUBMIT_BASE)"
+	if lineOf(recipe, run) == 0 {
+		t.Fatalf("presubmit does not run the integration refs list (%s)\n%s", run, recipe)
+	}
+	const advisory = run + ` || echo "presubmit: WARNING: the integration refs list could not be read; it is advisory and presubmit continues" >&2`
+	if lineOf(recipe, advisory) == 0 {
+		t.Fatalf("the integration refs list is not advisory: its line has no WARNING guard, so a failing command fails presubmit\nwant the line to contain %s\n%s", advisory, recipe)
+	}
+}
+
 // TestIntegrationTestIntegrationFailingTrackerTestFailsTheTarget checks
 // "test-integration: a failing tracker integration test fails the target and
 // names the module".
