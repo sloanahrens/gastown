@@ -259,8 +259,10 @@ The data plane is where facts live. Five stores matter.
 
 ```mermaid
 flowchart LR
-    BD["bd command<br/>(every agent)"] --> DOLT[("Dolt server :3307<br/>one database per rig<br/>plus a town database")]
-    DAEMON["daemon"] --> DOLT
+    BD["bd command<br/>(every agent)"] --> BDGW["bd gateway<br/>serves bd calls over HTTP"]
+    DAEMON["daemon"] -->|"bd calls, when BD_GATEWAY_URL is set"| BDGW
+    DAEMON -->|"maintenance, such as gc and backup"| DOLT
+    BDGW --> DOLT[("Dolt server :3307<br/>one database per rig<br/>plus a town database")]
     DOLT -->|"nightly"| BK[("Dolt backups<br/>one dated directory per night")]
     DAEMON -->|"ticker, if configured"| JSONL[("JSONL export<br/>in a git repository")]
     HMSYNC["hm sync"] --> DOLT
@@ -291,12 +293,17 @@ flowchart TB
         POL["polecats<br/>build one bead each"]
     end
     subgraph PROG["Programs, not agents"]
+        LW["landing worker<br/>gate, review, merge"]
         OM["om<br/>code reviewer"]
         HM["hm<br/>history search"]
     end
-    OV -->|"vets, releases, merges policy"| BIRDS
-    BIRDS -->|"file shaped beads"| POL
-    POL -->|"gt done"| OM
+    BEADS[("beads<br/>shaped work beads")]
+    OV -->|"directs, reviews, releases"| BIRDS
+    BIRDS -->|"file shaped beads"| BEADS
+    BEADS -->|"spec dispatcher slings"| POL
+    POL -->|"gt done"| LW
+    CREW -->|"gt done"| LW
+    LW -->|"review"| OM
     BIRDS --> HM
     OV --> HM
 ```
@@ -471,6 +478,7 @@ flowchart LR
         C3["tier sweep red,<br/>host disk and memory,<br/>slow database"]
         C4["overseer silent,<br/>dispatch idle,<br/>questions,<br/>stale holds"]
         C5["escalations<br/>filed by agents"]
+        C6["a green commit's image pair<br/>ready to roll"]
     end
     COLLECT --> REC["Reconcile<br/>keep first_seen,<br/>drop what cleared"]
     REC --> Q[("Attention queue")]
