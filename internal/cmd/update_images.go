@@ -298,6 +298,7 @@ func newUpdateImagesPruneCmd(seams updateImagesSeams) *cobra.Command {
 	var maxDeletes int
 	var registryTokenFile string
 	var ifOlderThan time.Duration
+	var keepDigests []string
 	c := &cobra.Command{
 		Use:   "prune",
 		Short: "Print the registry retention plan for the gastown images; --apply deletes a capped number of its tags",
@@ -311,6 +312,12 @@ every tag it would delete, one line each with its reason, then the counts.
 A tag is kept by the retention planner's rules, documented on PlanPrune in
 internal/update/prune.go; one of them keeps each image's newest %d tags by
 push time.
+
+--keep-digest sha256:<hex> keeps the tag whose manifest digest it names, whatever
+the other rules say; the flag repeats. Each value must be sha256: and 64 lowercase
+hex digits, or the run is refused before any request. A digest no listed tag of
+the three images has refuses the run. The plan gives such a tag the reason "named
+by --keep-digest".
 
 For each image it then prints the bytes a delete would free: the layers held
 only by its deleted tags, each counted once. The figure is additional output;
@@ -345,13 +352,14 @@ duration; a zero or negative value is refused.`, updateImagesPruneKeepNewest),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runUpdateImagesPrune(cmd, seams, apply, maxDeletes, registryTokenFile, ifOlderThan)
+			return runUpdateImagesPrune(cmd, seams, apply, maxDeletes, registryTokenFile, ifOlderThan, keepDigests)
 		},
 	}
 	c.Flags().BoolVar(&apply, "apply", false, "Delete the plan's tags, at most --max of them")
 	c.Flags().IntVar(&maxDeletes, "max", updateImagesPruneMaxDefault, "With --apply, the most tags one run deletes")
 	c.Flags().StringVar(&registryTokenFile, "registry-token-file", "", "With --apply, read the registry bot's credential from this file instead of the config directory")
 	c.Flags().DurationVar(&ifOlderThan, "if-older-than", 0, "With --apply, an ok run is next due this long after it ends (default 24h)")
+	c.Flags().StringArrayVar(&keepDigests, "keep-digest", nil, "Keep the tag whose manifest digest is this sha256:<hex>; repeats")
 	return c
 }
 
@@ -360,8 +368,9 @@ duration; a zero or negative value is refused.`, updateImagesPruneKeepNewest),
 // succeed. A --registry-token-file given replaces the apply run's registry bot
 // credential with that file's; the flag is refused without apply, since nothing
 // else reads a credential with write access. --if-older-than is refused without
-// apply, and a zero or negative age is refused, before any request.
-func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply bool, maxDeletes int, registryTokenFile string, ifOlderThan time.Duration) error {
+// apply, and a zero or negative age is refused, before any request. Each
+// --keep-digest value is checked the same way, before any request.
+func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply bool, maxDeletes int, registryTokenFile string, ifOlderThan time.Duration, keepDigests []string) error {
 	// The flag is read by whether it was given, never by its value: an operator
 	// whose --registry-token-file expands to an empty path is refused, not
 	// quietly handed the config directory's credential instead.
@@ -383,10 +392,15 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 			return fmt.Errorf("gt update images prune: %w: --if-older-than %s is not a positive duration", update.ErrPruneApplyRefused, ifOlderThan)
 		}
 	}
-	if apply {
-		return runUpdateImagesPruneApply(cmd, seams, maxDeletes, ifOlderThan)
+	for _, d := range keepDigests {
+		if err := update.CheckPruneKeepDigest(d); err != nil {
+			return fmt.Errorf("gt update images prune: %w", err)
+		}
 	}
-	plan, reader, err := planUpdateImagesPrune(cmd.Context(), seams)
+	if apply {
+		return runUpdateImagesPruneApply(cmd, seams, maxDeletes, ifOlderThan, keepDigests)
+	}
+	plan, reader, err := planUpdateImagesPrune(cmd.Context(), seams, keepDigests)
 	if err != nil {
 		return fmt.Errorf("gt update images prune: %w", err)
 	}
@@ -408,7 +422,7 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 // delete succeeds, and the skipped lines and counts print even when a delete
 // fails, so a run that stops names what it changed. Every run that reaches the
 // deletes appends its run; an append that fails keeps an apply error alongside.
-func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxDeletes int, ifOlderThan time.Duration) error {
+func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxDeletes int, ifOlderThan time.Duration, keepDigests []string) error {
 	ctx := cmd.Context()
 	// A negative --max is refused before any read, so a mistyped flag sends no
 	// request at all.
@@ -469,7 +483,7 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	if err := registry.Validate(); err != nil {
 		return fmt.Errorf("gt update images prune: %w", err)
 	}
-	plan, _, err := planUpdateImagesPruneAt(ctx, seams, townRoot)
+	plan, _, err := planUpdateImagesPruneAt(ctx, seams, townRoot, keepDigests)
 	if err != nil {
 		return fmt.Errorf("gt update images prune: %w", err)
 	}
@@ -547,7 +561,8 @@ func updateImagesPruneRun(started, ended time.Time, ok bool, ifOlderThan time.Du
 // retention over them. Every read is a GET to the registry or the forge. A read
 // or plan that fails returns its error and no plan. The reader comes back with
 // the plan, so the bytes step reads the manifests through the same wiring.
-func planUpdateImagesPrune(ctx context.Context, seams updateImagesSeams) (update.PrunePlan, update.PruneRegistryReader, error) {
+// keepDigests are the --keep-digest values, already checked by the caller.
+func planUpdateImagesPrune(ctx context.Context, seams updateImagesSeams, keepDigests []string) (update.PrunePlan, update.PruneRegistryReader, error) {
 	if err := validateUpdateImagesPruneSeams(seams); err != nil {
 		return update.PrunePlan{}, update.PruneRegistryReader{}, err
 	}
@@ -555,13 +570,13 @@ func planUpdateImagesPrune(ctx context.Context, seams updateImagesSeams) (update
 	if err != nil {
 		return update.PrunePlan{}, update.PruneRegistryReader{}, fmt.Errorf("finding the town root: %w", err)
 	}
-	return planUpdateImagesPruneAt(ctx, seams, townRoot)
+	return planUpdateImagesPruneAt(ctx, seams, townRoot, keepDigests)
 }
 
 // planUpdateImagesPruneAt is planUpdateImagesPrune over a town root already
 // found, so an --apply run reads the town once for its plan and its deletes. Its
 // callers validate the seams first.
-func planUpdateImagesPruneAt(ctx context.Context, seams updateImagesSeams, townRoot string) (update.PrunePlan, update.PruneRegistryReader, error) {
+func planUpdateImagesPruneAt(ctx context.Context, seams updateImagesSeams, townRoot string, keepDigests []string) (update.PrunePlan, update.PruneRegistryReader, error) {
 	installed, previous, err := update.ReadPrunePairs(seams.PruneLedger(townRoot))
 	if err != nil {
 		return update.PrunePlan{}, update.PruneRegistryReader{}, err
@@ -598,12 +613,17 @@ func planUpdateImagesPruneAt(ctx context.Context, seams updateImagesSeams, townR
 	if err != nil {
 		return update.PrunePlan{}, update.PruneRegistryReader{}, err
 	}
+	keep := map[string]bool{}
+	for _, d := range keepDigests {
+		keep[d] = true
+	}
 	plan, err := seams.PlanPrune(update.PruneInput{
-		Images:     tags,
-		Installed:  installed,
-		Previous:   previous,
-		Green:      green,
-		KeepNewest: updateImagesPruneKeepNewest,
+		Images:      tags,
+		Installed:   installed,
+		Previous:    previous,
+		Green:       green,
+		KeepNewest:  updateImagesPruneKeepNewest,
+		KeepDigests: keep,
 	})
 	if err != nil {
 		return update.PrunePlan{}, update.PruneRegistryReader{}, err

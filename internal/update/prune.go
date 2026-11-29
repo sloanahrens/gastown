@@ -4,14 +4,16 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"time"
 )
 
 // ErrPruneRefused is returned by PlanPrune when an input it cannot decide on
 // fails closed: a tag with no name, digest or push time, an installed pair with
-// no daemon or polecat digest, or a negative newest-tags count. The plan then
-// lists no deletions.
+// no daemon or polecat digest, a negative newest-tags count, or a keep digest
+// that no listed tag has. The plan then lists no deletions.
 var ErrPruneRefused = errors.New("the retention plan refuses this input")
 
 // pruneImages are the only image names the planner decides for, in the order
@@ -20,6 +22,24 @@ var ErrPruneRefused = errors.New("the retention plan refuses this input")
 var pruneImages = [...]string{"gastown-daemon", "gastown-polecat", "gastown-bd"}
 
 const pruneBdImage = "gastown-bd"
+
+// pruneKeepDigestPattern is the form a --keep-digest value must take: the
+// sha256 digest a tag's manifest reports, lowercase.
+var pruneKeepDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// pruneKeepDigestReason is the reason a tag whose digest a keep digest names
+// is kept for.
+const pruneKeepDigestReason = "named by --keep-digest"
+
+// CheckPruneKeepDigest refuses a --keep-digest value that is not a sha256 digest
+// in the form a tag's manifest reports. A caller checks each value before it
+// sends a request.
+func CheckPruneKeepDigest(digest string) error {
+	if !pruneKeepDigestPattern.MatchString(digest) {
+		return fmt.Errorf("%w: --keep-digest %q is not sha256: and 64 lowercase hex digits", ErrPruneRefused, digest)
+	}
+	return nil
+}
 
 // PruneTag is one tag of an image in the registry listing. The tag's name is
 // the sha12 its build was tagged with. Digest is the manifest the tag points
@@ -34,13 +54,17 @@ type PruneTag struct {
 // to its tags. Installed and Previous are the digest install's pairs, the
 // ImageRecord Current and Previous. Green holds the sha12 of every
 // green/<sha12> ref. KeepNewest is the number of newest tags kept per image by
-// push time. Bd on either pair may be empty, as ImagePair allows.
+// push time. KeepDigests is the set of digests the operator names with
+// --keep-digest: a tag with one of them is kept whatever the other rules say,
+// and a digest no listed tag has refuses the plan. Bd on either pair may be
+// empty, as ImagePair allows.
 type PruneInput struct {
-	Images     map[string][]PruneTag
-	Installed  ImagePair
-	Previous   ImagePair
-	Green      map[string]bool
-	KeepNewest int
+	Images      map[string][]PruneTag
+	Installed   ImagePair
+	Previous    ImagePair
+	Green       map[string]bool
+	KeepNewest  int
+	KeepDigests map[string]bool
 }
 
 // PruneEntry is one tag the plan keeps or deletes, with the reason.
@@ -60,11 +84,11 @@ type PrunePlan struct {
 
 // PlanPrune decides which tags of the three gastown images to keep and which
 // are delete candidates. A tag is kept, in priority order, when its digest is
-// the installed pair's or the previous pair's, when its name is a green ref's
-// sha12, or when it is one of the newest KeepNewest tags of its image. A tag
-// that shares a digest with a kept tag is kept too. Everything else is a delete
-// candidate. It returns ErrPruneRefused, and an empty plan, on any input it
-// cannot decide on.
+// named by a keep digest, the installed pair's or the previous pair's, when its
+// name is a green ref's sha12, or when it is one of the newest KeepNewest tags
+// of its image. A tag that shares a digest with a kept tag is kept too.
+// Everything else is a delete candidate. It returns ErrPruneRefused, and an
+// empty plan, on any input it cannot decide on.
 func PlanPrune(in PruneInput) (PrunePlan, error) {
 	if in.KeepNewest < 0 {
 		return PrunePlan{}, fmt.Errorf("%w: the newest-tags count is %d", ErrPruneRefused, in.KeepNewest)
@@ -105,6 +129,7 @@ func PlanPrune(in PruneInput) (PrunePlan, error) {
 		reason string
 	}
 	var verdicts []verdict
+	matched := map[string]bool{}
 	for _, image := range pruneImages {
 		tags := slices.Clone(in.Images[image])
 		for _, t := range tags {
@@ -114,13 +139,23 @@ func PlanPrune(in PruneInput) (PrunePlan, error) {
 		}
 		slices.SortFunc(tags, newestFirst)
 		for rank, t := range tags {
+			reason := keepReason(image, t, rank, in.KeepNewest, pinned, in.Green, bdUnknown)
+			if in.KeepDigests[t.Digest] {
+				matched[t.Digest] = true
+				reason = pruneKeepDigestReason
+			}
 			verdicts = append(verdicts, verdict{
 				image:  image,
 				tag:    t,
 				rank:   rank,
 				total:  len(tags),
-				reason: keepReason(image, t, rank, in.KeepNewest, pinned, in.Green, bdUnknown),
+				reason: reason,
 			})
+		}
+	}
+	for _, d := range slices.Sorted(maps.Keys(in.KeepDigests)) {
+		if !matched[d] {
+			return PrunePlan{}, fmt.Errorf("%w: --keep-digest %s matches no tag of the three images", ErrPruneRefused, d)
 		}
 	}
 
