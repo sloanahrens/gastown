@@ -355,6 +355,61 @@ func TestNodeImagePruneKubeWaitDeadlineError(t *testing.T) {
 	}
 }
 
+// TestNodeImagePruneKubeCallerDeadline: a caller whose own deadline ends before the
+// call's limit gets an error that wraps context.DeadlineExceeded and names neither the
+// limit nor "did not finish within its", for WaitComplete, Logs and Delete. The
+// caller's context is already expired and the exec reports the deadline, so nothing
+// waits and no clock is read.
+func TestNodeImagePruneKubeCallerDeadline(t *testing.T) {
+	t.Parallel()
+	const job = "node-prune-abc123"
+
+	tests := []struct {
+		name     string
+		call     func(k kubectlNodePrune, ctx context.Context) error
+		wantVerb string
+		wantBnd  string
+	}{
+		{
+			name:     "WaitComplete",
+			call:     func(k kubectlNodePrune, ctx context.Context) error { return k.WaitComplete(ctx, job) },
+			wantVerb: "kubectl wait",
+			wantBnd:  "1020s",
+		},
+		{
+			name: "Logs",
+			call: func(k kubectlNodePrune, ctx context.Context) error {
+				_, err := k.Logs(ctx, job)
+				return err
+			},
+			wantVerb: "kubectl logs",
+			wantBnd:  "120s",
+		},
+		{
+			name:     "Delete",
+			call:     func(k kubectlNodePrune, ctx context.Context) error { return k.Delete(ctx, job) },
+			wantVerb: "kubectl delete",
+			wantBnd:  "120s",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+			defer cancel()
+			run := func(context.Context, string, []string, string, ...string) (string, int, error) {
+				return "", -1, context.DeadlineExceeded
+			}
+			err := tt.call(kubectlNodePrune{dir: t.TempDir(), run: run}, expired)
+
+			require.Error(t, err)
+			assert.ErrorIs(t, err, context.DeadlineExceeded)
+			assert.Contains(t, err.Error(), tt.wantVerb)
+			assert.NotContains(t, err.Error(), "did not finish within its")
+			assert.NotContains(t, err.Error(), tt.wantBnd)
+		})
+	}
+}
+
 // TestNodeImagePruneKubeWaitErrors: a non-zero exit of WaitComplete, Logs or Delete is
 // an error naming the verb, the exit status and the head of kubectl's answer
 // (gt-d4zhkq), and a run that fails to start is an error naming the verb.

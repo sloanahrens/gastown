@@ -37,7 +37,7 @@ const nodePruneWaitTimeout = (nodeImagePruneDeadlineSec+60)*time.Second + 60*tim
 // nodePruneCallTimeout bounds the Logs and Delete calls of a node-prune run.
 const nodePruneCallTimeout = 120 * time.Second
 
-// kubectlNodePrune is the cluster seam a node-prune run drives.
+// The assertion checks that kubectlNodePrune satisfies nodePruneKube.
 var _ nodePruneKube = kubectlNodePrune{}
 
 // nodePruneErrHeadMax bounds how much of kubectl's answer an error carries.
@@ -150,14 +150,19 @@ func (k kubectlNodePrune) Apply(ctx context.Context, manifest []byte) error {
 }
 
 // runBounded runs one kubectl call under a deadline of limit. A call that outlives it
-// was killed and is an error naming the verb and the limit. update.ExecRun reports a
-// killed process as its own error, not ctx.Err(), so the deadline's state is read too.
+// was killed and is an error naming the verb and the limit. A deadline the exec reports
+// while the caller's own context has ended is the caller's, so it wraps the deadline
+// without naming the limit. update.ExecRun reports a killed process as its own error,
+// not ctx.Err(), so the bound's state is read too.
 func (k kubectlNodePrune) runBounded(ctx context.Context, limit time.Duration, verb string, args ...string) (string, int, error) {
 	bounded, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	out, exit, err := k.run(bounded, "", nil, "kubectl", args...)
 	if err == nil {
 		return out, exit, nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil {
+		return "", -1, fmt.Errorf("kubectl %s ended when the caller's context did: %w", verb, err)
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(bounded.Err(), context.DeadlineExceeded) {
 		return "", -1, fmt.Errorf("kubectl %s did not finish within its %ds deadline: %w", verb, int64(limit/time.Second), context.DeadlineExceeded)
@@ -175,8 +180,11 @@ func (k kubectlNodePrune) runBounded(ctx context.Context, limit time.Duration, v
 // answer (gt-d4zhkq). A Job that reaches neither condition is an error naming both,
 // and the deadline error keeps the bound's text.
 func (k kubectlNodePrune) WaitComplete(ctx context.Context, name string) error {
-	bounded, cancel := context.WithTimeout(ctx, nodePruneWaitTimeout)
-	defer cancel()
+	// The waits take the caller's context, not one already carrying this call's bound,
+	// so runBounded reads the caller's own deadline when it names one. stop cancels the
+	// other wait once the first has decided.
+	waits, stop := context.WithCancel(ctx)
+	defer stop()
 	timeout := "--timeout=" + strconv.Itoa(nodeImagePruneDeadlineSec+60) + "s"
 
 	type waitResult struct {
@@ -187,7 +195,7 @@ func (k kubectlNodePrune) WaitComplete(ctx context.Context, name string) error {
 	}
 	results := make(chan waitResult, 2)
 	wait := func(condition string) {
-		out, exit, err := k.runBounded(bounded, nodePruneWaitTimeout, "wait", "-n", nodeImagePruneNamespace, "wait", "--for=condition="+condition, "job/"+name, timeout)
+		out, exit, err := k.runBounded(waits, nodePruneWaitTimeout, "wait", "-n", nodeImagePruneNamespace, "wait", "--for=condition="+condition, "job/"+name, timeout)
 		results <- waitResult{condition: condition, out: out, exit: exit, err: err}
 	}
 	go wait("complete")
@@ -205,8 +213,8 @@ func (k kubectlNodePrune) WaitComplete(ctx context.Context, name string) error {
 	first := <-results
 	if first.err == nil && first.exit == 0 {
 		// The Job reached the condition this wait asked for. The other kubectl is
-		// canceled through the bound and waited for, so none outlives this call.
-		cancel()
+		// canceled and waited for, so none outlives this call.
+		stop()
 		<-results
 		return decide(first)
 	}
