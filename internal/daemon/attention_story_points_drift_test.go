@@ -185,7 +185,7 @@ func TestStoryPointsDriftAttentionSummaryNamesTheInterval(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("items = %+v, want one", items)
 	}
-	const want = "story points estimate drift: the 95% interval 0.17 to 0.47 of the rank correlation 0.31 over the last 100 landings of the 2026-11-14 extract lies wholly under 0.50; weights v1"
+	const want = "story points estimate drift: the 95% interval 0.17 to 0.47 of the rank correlation 0.31 over the last 100 landings of the 2026-11-14 extract lies wholly under 0.50; weights v1; AUC over 20-minute beads: not measurable"
 	if got := items[0].Summary; got != want {
 		t.Errorf("summary = %q, want %q", got, want)
 	}
@@ -204,8 +204,39 @@ func TestStoryPointsDriftAttentionSummaryNamesTheAUC(t *testing.T) {
 		read metrics.StoryPointsDriftRead
 		want string
 	}{
-		{"with an AUC", withAUC, rank + "; AUC for over 20 minutes 0.58 (95% interval 0.44 to 0.63); weights v1"},
-		{"with no AUC", driftReadingWithInterval(0.31, 0.17, 0.47, "v1"), rank + "; weights v1"},
+		{"with an AUC", withAUC, rank + "; AUC for over 20 minutes 0.58 (95% interval 0.44 to 0.63); weights v1; AUC over 20-minute beads: 0.44 to 0.63 (under 0.65)"},
+		{"with no AUC", driftReadingWithInterval(0.31, 0.17, 0.47, "v1"), rank + "; weights v1; AUC over 20-minute beads: not measurable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := driftRig(t, func(time.Time) (metrics.StoryPointsDriftRead, error) {
+				return tc.read, nil
+			})
+			items := f.collect(t, f.src.collectStoryPointsDrift)
+			if len(items) != 1 {
+				t.Fatalf("items = %+v, want one", items)
+			}
+			if got := items[0].Summary; got != tc.want {
+				t.Errorf("summary = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestStoryPointsDriftAttentionSummaryNamesTheAUCClause: the summary ends with
+// the AUC for beads over 20 minutes, its interval against storyPointsLongAUCBar
+// with the upper end rounded down as the rank interval's is, and says so when the
+// AUC was not measurable (gt-b6ojm2).
+func TestStoryPointsDriftAttentionSummaryNamesTheAUCClause(t *testing.T) {
+	t.Parallel()
+	const rank = "story points estimate drift: the 95% interval 0.10 to 0.40 of the rank correlation 0.25 over the last 100 landings of the 2026-11-14 extract lies wholly under 0.50"
+	for _, tc := range []struct {
+		name string
+		read metrics.StoryPointsDriftRead
+		want string
+	}{
+		{"with a measurable AUC 0.58 to 0.6449", driftReadingWithAUC(0.25, 0.10, 0.40, 0.58, 0.6449), rank + "; AUC for over 20 minutes 0.61 (95% interval 0.58 to 0.64); weights v1; AUC over 20-minute beads: 0.58 to 0.64 (under 0.65)"},
+		{"with no AUC measured", driftReadingWithInterval(0.25, 0.10, 0.40, "v1"), rank + "; weights v1; AUC over 20-minute beads: not measurable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
