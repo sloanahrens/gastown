@@ -896,19 +896,27 @@ func TestSquashDeferAlertAtTheSite(t *testing.T) {
 }
 
 // TestSquashRunClearsTheDeferral pins the run's outcome after a deferral: the
-// run's clear takes the stamp, and a clear that fails keeps it and makes the
-// check due again (gt-2o03sg).
+// run's clear takes the stamp, a raised alert is cleared through it, and a clear
+// that fails keeps the stamp and makes the check due again (gt-2o03sg, gt-passlc).
 func TestSquashRunClearsTheDeferral(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
+		alerted    bool      // stamps the alerted mark before the run, as a raised alert does
 		blockClear bool      // a directory with a child where the alerted mark goes
 		wantStamp  time.Time // squashDeferredSince("gt") after the run
 		wantLog    string
+		wantClears int // clear calls the run's end sends: one for an alerted database
 	}{
 		{
 			name:      "a run clears the deferral's stamp",
 			wantStamp: time.Time{},
+		},
+		{
+			name:       "a run on an alerted database sends one clear",
+			alerted:    true,
+			wantStamp:  time.Time{},
+			wantClears: 1,
 		},
 		{
 			name:       "a clear that fails keeps the stamp and the check is due again",
@@ -936,6 +944,9 @@ func TestSquashRunClearsTheDeferral(t *testing.T) {
 			}
 			d.maintenanceGCRunning.Store(false)
 
+			if tc.alerted {
+				stampSquashDefer(t, alertClockPath(d.config.TownRoot), squashAlertedClockKey("gt"), squashTestNow.Add(24*time.Hour))
+			}
 			if tc.blockClear {
 				entry := filepath.Join(alertClockPath(d.config.TownRoot), squashAlertedClockKey("gt"))
 				if err := os.MkdirAll(entry, 0o700); err != nil {
@@ -958,6 +969,15 @@ func TestSquashRunClearsTheDeferral(t *testing.T) {
 			}
 			if got := d.squashDeferredSince("gt"); !got.Equal(tc.wantStamp) {
 				t.Fatalf("squashDeferredSince(\"gt\") after the run = %v, want %v", got, tc.wantStamp)
+			}
+			var deferClears int
+			for _, clear := range d.notifier.(*notifyfake.Recorder).Clears() {
+				if len(clear.Fingerprints) == 1 && clear.Fingerprints[0] == "squash:gc-flag-held:gt" {
+					deferClears++
+				}
+			}
+			if deferClears != tc.wantClears {
+				t.Fatalf("clears of squash:gc-flag-held:gt = %d, want %d", deferClears, tc.wantClears)
 			}
 			if due := evaluatePatrolDue(d.config.TownRoot, squashCheckPatrol, d.squashCheckRun.last(), fake.Now().Add(squashCheckRetryAfter+time.Minute), squashCheckInterval); due.due != tc.blockClear {
 				t.Errorf("due again after the retry delay = %t, want %t", due.due, tc.blockClear)
