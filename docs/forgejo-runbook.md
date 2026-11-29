@@ -400,8 +400,9 @@ the revoked value until it restarts.
 The restore below was rehearsed against the nightly archive written on
 2026-11-18, into a scratch pair. It restores the dump; it does not rehearse the
 cluster volume. That archive predates the bundle layout: restore it with the
-steps below, skipping "The bundle layout". The bundle layout's steps are not
-rehearsed.
+steps below, skipping "The bundle layout". The bundle layout was rehearsed on
+2026-11-28, with the corrections and the push check under "The bundle layout"
+and "What a good restore shows".
 
 The nightly host job runs the dump inside the forgejo pod and writes
 `forgejo-dump-<ts>.tar.gz`. Before the switch the archive holds `app.ini`, the
@@ -431,8 +432,11 @@ Forgejo with mirrors, cron, Actions, mail and SSH off.
 
 ### The bundle layout
 
-These steps are not rehearsed. Load the database as "The database" describes
-below, then restore the repositories from `forgejo-repos-<ts>/`, in this order:
+Rehearsed on 2026-11-28. The archive came from `gt-mac-watch forgejo-backup`
+run from devops 323498d3, and the scratch pair was PostgreSQL 17.11 and
+Forgejo 16.0.5 on a network with no route out, with mirrors, cron, Actions,
+mail and SSH off. Load the database as "The database" describes below, then
+restore the repositories from `forgejo-repos-<ts>/`, in this order:
 
 1. Clone each bundle: `git clone --mirror <bundle>
    <repositories>/<owner>/<name>.git`.
@@ -442,6 +446,19 @@ below, then restore the repositories from `forgejo-repos-<ts>/`, in this order:
    `tar -xzf <archive> -C <repositories>/<owner>/<name>.git`, which replaces
    the `config` the clone wrote.
 4. Regenerate the hooks: `forgejo admin regenerate hooks`.
+
+The trial's database load gave the same counts as "The database" below (19 then
+388 expected errors, 128 of 128 tables, 0 data errors) in 435 s at load about
+28. It then restored 15 repositories this way in 24 s, and every restored
+`config` equalled its archive.
+
+Two corrections came out of the trial. Both apply to every restore:
+
+- Extract and copy the data tree without a restrictive umask. The hook list
+  files must stay mode 644 and the hooks 755, or pushes are refused.
+- Do not run Forgejo from a macOS bind mount; use a docker volume. On the bind
+  mount `test -x` answers yes for a 644 file, so pre-receive refuses every
+  push.
 
 A restored `config` can hold mirror remotes and their credentials: treat the
 restored set as sensitive. The no-route-out rule above for the scratch pair
@@ -496,6 +513,11 @@ The dump omits the `forgejo_version` and `forgejo_migration` tables. Forgejo
 
 `healthz` passes, every repository clones over HTTP with `--mirror`, and the
 ref counts equal the live ones, except in what moved since the dump.
+
+The 2026-11-28 bundle-layout trial also passed a push: with the hooks running,
+a push to a restored repository was accepted. Its `healthz`, its 15 of 15 HTTP
+clones and its ref counts met the checks above, except for one repository that
+took landings after the dump.
 
 ### Timings, 2026-11-18
 
