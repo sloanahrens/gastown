@@ -463,9 +463,9 @@ func TestTownClusterRenderStaticFlag(t *testing.T) {
 }
 
 // TestTownClusterRenderStaticSecretLines holds the static Secret to the render's
-// two treatments: it is written as the document the operator applies, and no
+// two treatments: it is written as the reviewed document byte for byte, and no
 // create line names it, since the render has no operator file to create it from
-// (gt-lz5nv1).
+// (gt-lz5nv1, gt-9ji9np).
 func TestTownClusterRenderStaticSecretLines(t *testing.T) {
 	t.Parallel()
 	f := clusterRenderFixture(t)
@@ -487,15 +487,20 @@ func TestTownClusterRenderStaticSecretLines(t *testing.T) {
 	if len(staticSecrets) == 0 {
 		t.Fatal("the static set holds no Secret, so this test cannot see one")
 	}
-	written := make(map[string]bool, len(staticSecrets))
+	written := make(map[string]string, len(staticSecrets))
 	for _, file := range writtenFiles(t, f.out) {
-		written[file.key] = true
+		written[file.key] = file.body
 	}
 	lines := createLines(out.String())
 	for _, object := range staticSecrets {
 		key := object.Kind + "/" + object.Namespace + "/" + object.Name
-		if !written[key] {
+		body, ok := written[key]
+		if !ok {
 			t.Errorf("--include-static wrote no file for the static %s", key)
+			continue
+		}
+		if body != string(object.Doc) {
+			t.Errorf("the static %s was written as bytes that differ from the reviewed document:\n got: %q\nwant: %q", key, body, object.Doc)
 		}
 		for _, line := range lines {
 			if strings.Contains(line, object.Name) {
