@@ -17,3 +17,16 @@ func ingestPriorTurn(townRoot string, seat intent.Seat, show func(id string) (*b
 		warn("sling: ingesting the prior turn end of seat %s: %v", seat, err)
 	}
 }
+
+// markSlungKeepingPriorTurn ingests the prior turn end, then records the sling
+// with MarkSlung. MarkSlung clears the slung bead the ingest finds that note
+// through, so this order keeps LastWorkBead naming the bead the seat last
+// finished (gt-5rqwba). In startSession the bead read is one Show through the
+// sling's own store, bounded by bd's subprocess timeout; a failed ingest and a
+// failed MarkSlung each only warn.
+func markSlungKeepingPriorTurn(townRoot string, seat intent.Seat, agent string, show func(id string) (*beads.Issue, error), now time.Time, warn func(format string, args ...any)) {
+	ingestPriorTurn(townRoot, seat, show, now, warn)
+	if err := intent.MarkSlung(townRoot, seat, agent, "gt sling", now); err != nil {
+		warn("sling: recording the agent for seat %s: %v", seat, err)
+	}
+}
