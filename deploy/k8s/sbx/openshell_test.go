@@ -209,13 +209,12 @@ func TestOpenShellChartHoldsNoSecret(t *testing.T) {
 }
 
 // The render fills a missing metadata.namespace with the release namespace in
-// the object and the document; a named document keeps its bytes, and a
-// cluster-scoped object gets none.
+// the object and the document; a cluster-scoped object gets none.
 func TestOpenShellChartFillsAMissingNamespace(t *testing.T) {
 	t.Parallel()
 	var calls []runnerCall
 	raw := chartOf(certgenJobDoc(certgenPodSpec), openshellUnnamedStatefulSetDoc,
-		openshellUnnamedServiceDoc, openshellNamedServiceDoc, openshellClusterRoleDoc)
+		openshellUnnamedServiceDoc, openshellClusterRoleDoc)
 	chart, err := OpenShell(context.Background(), outputRunner(&calls, raw, nil), "chart", "values.yaml")
 	if err != nil {
 		t.Fatalf("OpenShell(): %v", err)
@@ -246,14 +245,72 @@ func TestOpenShellChartFillsAMissingNamespace(t *testing.T) {
 			t.Errorf("container %s resources = %v/%v, want %v", container.Name, container.Resources.Requests, container.Resources.Limits, want)
 		}
 	}
-	if named := objects["Service/elsewhere"]; named.Namespace != "other" ||
-		!bytes.Equal(named.Doc, []byte(strings.TrimSpace(openshellNamedServiceDoc))) {
-		t.Errorf("Service elsewhere = %+v doc %q, want namespace other and its own bytes", named, named.Doc)
-	}
 	if role, ok := objects["ClusterRole/openshell-reader"]; !ok || role.Namespace != "" || !role.Cluster {
 		t.Fatalf("ClusterRole openshell-reader = %+v, want cluster-scoped with no namespace", role)
 	} else if metadata, ok := decodeDoc(t, role.Doc)["metadata"].(map[string]any); !ok || metadata["namespace"] != nil {
 		t.Errorf("ClusterRole document metadata = %v, want no namespace", metadata)
+	}
+}
+
+// clusterRoleNamedNamespaceDoc is the cluster-scoped ClusterRole with a
+// metadata.namespace written, which Kubernetes ignores on a cluster-scoped kind.
+const clusterRoleNamedNamespaceDoc = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: openshell-reader\n  namespace: other\n"
+
+// A namespaced document naming a namespace other than the release namespace is
+// refused, with the error naming the kind, the name and both namespaces: the
+// applier would place it outside the release. A document in the release
+// namespace and a cluster-scoped kind still parse.
+func TestReadChartObjectRefusesAForeignNamespace(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name, doc string
+		wantErr   string
+		wantNS    string
+		wantClus  bool
+	}{
+		{
+			"a foreign namespace",
+			openshellNamedServiceDoc,
+			`namespaced Service elsewhere names namespace "other", not the release namespace "openshell"`,
+			"", false,
+		},
+		{
+			"the release namespace",
+			openshellServiceDoc,
+			"", openshellName, false,
+		},
+		{
+			"a cluster-scoped kind naming a namespace",
+			clusterRoleNamedNamespaceDoc,
+			"", "", true,
+		},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			doc := []byte(strings.TrimSpace(row.doc))
+			node, err := documentNode(doc)
+			if err != nil {
+				t.Fatalf("documentNode(): %v", err)
+			}
+			object, err := readChartObject(doc, node, yaml.Marshal)
+			if row.wantErr != "" {
+				if err == nil {
+					t.Fatalf("readChartObject() = %+v, nil error; want a refusal naming %s", object, row.wantErr)
+				}
+				if !strings.Contains(err.Error(), row.wantErr) {
+					t.Errorf("error %q does not name %s", err, row.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("readChartObject() = %+v, %v; want the document parsed", object, err)
+			}
+			if object.Namespace != row.wantNS || object.Cluster != row.wantClus {
+				t.Errorf("readChartObject() = namespace %q cluster %v, want namespace %q cluster %v",
+					object.Namespace, object.Cluster, row.wantNS, row.wantClus)
+			}
+		})
 	}
 }
 
@@ -321,6 +378,7 @@ func TestOpenShellChartRefusals(t *testing.T) {
 		{"no kind", "apiVersion: v1\nmetadata:\n  name: x\n  namespace: openshell\n", false, "chart", "values.yaml", "no kind"},
 		{"no metadata.name", "apiVersion: v1\nkind: Service\nmetadata:\n  namespace: openshell\n", false, "chart", "values.yaml", "no metadata.name"},
 		{"a kind the chart does not carry", "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: x\n  namespace: openshell\n", false, "chart", "values.yaml", "kind Ingress"},
+		{"a namespaced object in another namespace", "apiVersion: v1\nkind: Service\nmetadata:\n  name: x\n  namespace: other\n", false, "chart", "values.yaml", "not the release namespace"},
 		{"every document dropped", "apiVersion: v1\nkind: Secret\nmetadata:\n  name: one\n  namespace: openshell\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: two\n  namespace: openshell\n", false, "chart", "values.yaml", "no object to apply"},
 	}
 	for _, row := range rows {
