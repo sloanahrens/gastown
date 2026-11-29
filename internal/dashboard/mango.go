@@ -129,6 +129,7 @@ type mangoPanel struct {
 	HoldoutEras    map[string]int `json:"holdout_eras"`
 	Weekly         []mangoWeek    `json:"weekly"`
 	Events         []mangoEvent   `json:"events"`
+	EraMarks       []mangoEvent   `json:"era_marks"`
 	EstimateBands  []mangoBand    `json:"estimate_bands"`
 	Targets        []mangoTarget  `json:"targets"`
 }
@@ -141,10 +142,14 @@ type mangoSpan struct {
 
 // mangoWeek is one week of the panel's trend as the file writes it: the landings
 // that week across every rig and the share of them rejected before landing.
+// Partial marks a week whose seven days were not over at the analysis's now, so
+// the page draws its share as still moving; the writer leaves the key out when
+// the week is complete.
 type mangoWeek struct {
 	Week          string  `json:"week"`
 	Landings      int     `json:"landings"`
 	RejectedShare float64 `json:"rejected_share"`
+	Partial       bool    `json:"partial"`
 }
 
 // mangoBand is one estimate band as the file writes it: the band's name, the
@@ -236,11 +241,14 @@ type MangoCondition struct {
 }
 
 // MangoWeek is one week of the panel's trend: the landings that week and the
-// share of them rejected before landing.
+// share of them rejected before landing. Partial marks a week whose seven days
+// are not over, whose share is still moving; it is absent when the week is
+// complete.
 type MangoWeek struct {
 	Week          string  `json:"week"`
 	Landings      int     `json:"landings"`
 	RejectedShare float64 `json:"rejected_share"`
+	Partial       bool    `json:"partial,omitempty"`
 }
 
 // MangoBand is one estimate band as the page draws it: the band's name, the
@@ -305,10 +313,12 @@ type Mango struct {
 	TrainEras   map[string]int `json:"train_eras,omitempty"`
 	HoldoutEras map[string]int `json:"holdout_eras,omitempty"`
 	// Weekly is the rejected-share trend, oldest first, and Events the regime
-	// changes drawn against it. Both are empty lists, never null, on a panel
-	// that carried neither.
-	Weekly []MangoWeek  `json:"weekly"`
-	Events []MangoEvent `json:"events"`
+	// changes drawn against it. EraMarks is the trend's runtime-era marks,
+	// oldest first. All three are empty lists, never null, on a panel that
+	// carried none.
+	Weekly   []MangoWeek  `json:"weekly"`
+	Events   []MangoEvent `json:"events"`
+	EraMarks []MangoEvent `json:"era_marks"`
 	// EstimateBands is the estimate profile, narrowest band first. It is an
 	// empty list, never null, on a panel that carried none.
 	EstimateBands []MangoBand   `json:"estimate_bands"`
@@ -325,6 +335,7 @@ func ReadMango(dir string, now time.Time) *Mango {
 		Targets:       []MangoTarget{},
 		Weekly:        []MangoWeek{},
 		Events:        []MangoEvent{},
+		EraMarks:      []MangoEvent{},
 		EstimateBands: []MangoBand{},
 	}
 	raw, err := readRegularCloudFile(filepath.Join(dir, mangoPanelFile), mangoPanelMaxBytes, errMangoOversize)
@@ -367,6 +378,7 @@ func ReadMango(dir string, now time.Time) *Mango {
 	m.Train, m.Holdout = mangoSpanOf(p.Train), mangoSpanOf(p.Holdout)
 	m.TrainEras, m.HoldoutEras = p.TrainEras, p.HoldoutEras
 	m.Weekly, m.Events = mangoWeeks(p.Weekly), mangoEvents(p.Events)
+	m.EraMarks = mangoEvents(p.EraMarks)
 	m.EstimateBands = mangoEstimateBands(p.EstimateBands)
 	m.Targets, m.Counts = targets, counts
 	m.State, m.Note = mangoFreshness(gen, now)
@@ -531,16 +543,21 @@ func mangoConditions(in []mangoCondition) []MangoCondition {
 
 // mangoWeeks builds the page's trend from the panel's: a row whose week is not a
 // calendar day, whose landings are negative or whose share is not a proportion
-// is dropped, and the rest keep the writer's oldest-first order. A list over the
-// cap keeps its newest weeks, since the newest is the end of the trend the page
-// draws.
+// is dropped, and the rest keep the writer's oldest-first order and its partial
+// flag. A list over the cap keeps its newest weeks, since the newest is the end
+// of the trend the page draws.
 func mangoWeeks(in []mangoWeek) []MangoWeek {
 	out := make([]MangoWeek, 0, len(in))
 	for _, w := range in {
 		if !mangoDay(w.Week) || w.Landings < 0 || !mangoFraction(w.RejectedShare) {
 			continue
 		}
-		out = append(out, MangoWeek{Week: w.Week, Landings: w.Landings, RejectedShare: w.RejectedShare})
+		out = append(out, MangoWeek{
+			Week:          w.Week,
+			Landings:      w.Landings,
+			RejectedShare: w.RejectedShare,
+			Partial:       w.Partial,
+		})
 	}
 	if len(out) > mangoWeeklyMax {
 		out = out[len(out)-mangoWeeklyMax:]
