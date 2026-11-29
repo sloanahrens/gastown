@@ -1000,7 +1000,7 @@ func TestSpecDispatchTickCancelledByShutdownIsNotAFailure(t *testing.T) {
 	d.runSpecDispatch()
 
 	got := lines()
-	const want = "spec_dispatch: tick canceled by the shutdown after 55s; its slings, if any, were waited for by the drain"
+	const want = "spec_dispatch: tick canceled by the shutdown after 55s (exit status 1: signal: terminated); its slings, if any, were waited for by the drain"
 	if n := countContaining(got, want); n != 1 {
 		t.Errorf("canceled line = %d, want one %q: %v", n, want, got)
 	}
@@ -1016,24 +1016,48 @@ func TestSpecDispatchTickCancelledByShutdownIsNotAFailure(t *testing.T) {
 }
 
 // A tick whose command is cut by the daemon context's cancellation is the
-// shutdown ending it, not a failure (gt-qd4wbi).
+// shutdown ending it, not a failure (gt-qd4wbi): the line names the command's
+// own error, and the idle streak the failed path would reset stays where it
+// was (gt-3pdpjj).
 func TestSpecDispatchTickCancelledByACancelledContextIsNotAFailure(t *testing.T) {
 	t.Parallel()
-	fake := newFakeCLI(func([]string) cliReply { return cliReply{code: 1, stderr: "signal: killed"} })
+	clock := clockwork.NewFakeClockAt(time.Date(2026, 11, 23, 20, 4, 0, 0, time.UTC))
+	const idle = `{"roster": "claude-sonnet 0/2", "candidates": 1,
+		"skipped": [{"bead": "gt-a", "rig": "gastown", "line": "gt-a: clean, seats full"}]}`
+	canceled := false
+	fake := newFakeCLI(func([]string) cliReply {
+		if canceled {
+			clock.Advance(55 * time.Second)
+			return cliReply{code: 1, stderr: "signal: killed"}
+		}
+		return cliReply{stdout: string(wireOut(idle))}
+	})
 	logger, lines := lineLogger()
 	d := specDispatchFake(t, fake, logger)
+	d.clock = clock
 	ctx, cancel := context.WithCancel(context.Background())
 	d.ctx = ctx
-	cancel()
 
+	d.runSpecDispatch()
+	streak := d.dispatchIdle.Status().Streak
+	if streak != 1 {
+		t.Fatalf("idle streak after one idle tick = %d, want 1: %v", streak, lines())
+	}
+
+	canceled = true
+	cancel()
 	d.runSpecDispatch()
 
 	got := lines()
-	if n := countContaining(got, "spec_dispatch: tick canceled by the shutdown after"); n != 1 {
-		t.Errorf("canceled lines = %d, want one: %v", n, got)
+	const want = "spec_dispatch: tick canceled by the shutdown after 55s (exit status 1: signal: killed); its slings, if any, were waited for by the drain"
+	if n := countContaining(got, want); n != 1 {
+		t.Errorf("canceled line = %d, want one %q: %v", n, want, got)
 	}
 	if n := countContaining(got, "spec_dispatch: tick failed"); n != 0 {
 		t.Errorf("failure lines = %d, want none: %v", n, got)
+	}
+	if after := d.dispatchIdle.Status().Streak; after != streak {
+		t.Errorf("idle streak after the canceled tick = %d, want %d: the failure path's reset must not run: %v", after, streak, got)
 	}
 }
 

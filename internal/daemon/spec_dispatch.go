@@ -344,9 +344,11 @@ func (d *Daemon) runSpecDispatchUnder(bound time.Duration) {
 		// cancels the context the command runs under. Such a tick did not fail,
 		// so it logs as the shutdown ending it and the failure path does not
 		// run: that path's idle-streak reset is an input to the dispatch-idle
-		// alert, and a shutdown cancel must not move it (gt-qd4wbi).
+		// alert, and a shutdown cancel must not move it (gt-qd4wbi). The line
+		// names the command's own error too, since a cancel carries the signal
+		// or exit status that ended it (gt-3pdpjj).
 		if d.draining.Load() || d.shuttingDown() {
-			d.logger.Printf("spec_dispatch: tick canceled by the shutdown after %s; its slings, if any, were waited for by the drain", elapsed)
+			d.logger.Printf("spec_dispatch: tick canceled by the shutdown after %s (%v); its slings, if any, were waited for by the drain", elapsed, err)
 			// A canceled tick stopped before its report too, so its hooked
 			// lines are still the only record of the slings it made: log them
 			// here as the failed path does, then return without its
