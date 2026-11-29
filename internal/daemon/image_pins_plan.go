@@ -43,7 +43,9 @@ const (
 	// count never catches still lands a refresh before the guard refuses the
 	// build (gt-263ppi). Both read the age from committer times, as Age does.
 	// The margin is two days, not one: the refresh must land, not just be
-	// filed, inside it.
+	// filed, inside it. The same bound is how long a pin may have trailed its
+	// source's tip, however few commits behind it is and however new the tip
+	// is, so a source that moves in bursts files too (gt-4bsghy).
 	imagePinsFileAge = daemonimage.MaxPinAge - 48*time.Hour
 	// imagePinsStaleKey and imagePinsUnreadableKey are the per-pin items this
 	// planner raises. Each names its pin in ImagePinItem.Pin.
@@ -131,7 +133,9 @@ type ImagePinPlan struct {
 // threshold so the refresh lands before the guard; a pin that is not at its tip
 // also files once its commit is imagePinsFileAge older than the tip, whatever
 // its count, and a pin whose own commit lacks the samples build files at once.
-// A pin whose read failed never files and is named in Unreadable,
+// A pin whose oldest trailed commit is imagePinsFileAge before now files too,
+// however few commits it trails and however new the tip. A pin whose read
+// failed never files and is named in Unreadable,
 // and raises image-pins-unreadable carrying its read error:
 // its distance is unknown, so it is never treated as fresh. A pin whose age read failed keeps its count rules and
 // raises image-pins-unreadable naming its unreadable age. A pin
@@ -176,10 +180,12 @@ func PlanImagePins(pins []ImagePinState, open *ImagePinRefreshBead, now time.Tim
 		}
 		// A source that moves rarely ages past the guard's bound with few
 		// commits behind it, so an old commit files too; a pin at its tip has
-		// not aged against it. A bd pin whose own commit lacks the samples build
-		// files whatever its count and age (gt-o2hvs3). Err was handled above, so
-		// a failed read never reaches this rule.
-		if pin.Behind >= imagePinsFileBehind || (pin.Tip != pin.Pin && pin.Age >= imagePinsFileAge) || pin.LacksFloor {
+		// not aged against it. A pin that has trailed its source for the same
+		// age files however new the tip, so a source that moves in bursts is
+		// not missed by both clocks. A bd pin whose own commit lacks the samples
+		// build files whatever its count and age (gt-o2hvs3). Err was handled
+		// above, so a failed read never reaches this rule.
+		if pin.Behind >= imagePinsFileBehind || (pin.Tip != pin.Pin && pin.Age >= imagePinsFileAge) || pin.LacksFloor || pinTrailedTooLong(pin, now) {
 			plan.File = append(plan.File, pin)
 		}
 	}
@@ -211,6 +217,15 @@ func pinBehindPhrase(pin ImagePinState) string {
 		return fmt.Sprintf("%d touching its inputs of %d behind", pin.Behind, pin.Total)
 	}
 	return fmt.Sprintf("%d commits behind", pin.Behind)
+}
+
+// pinTrailedTooLong is whether a pin has trailed its source's tip for
+// imagePinsFileAge by now: the oldest commit it trails was committed at least
+// that long before now, so the pin files however few commits it trails and
+// however new the tip is. A zero BehindSince is a read that did not happen, so
+// it files nothing (gt-4bsghy).
+func pinTrailedTooLong(pin ImagePinState, now time.Time) bool {
+	return !pin.BehindSince.IsZero() && now.Sub(pin.BehindSince) >= imagePinsFileAge
 }
 
 // unreadableSummary is the image-pins-unreadable item for a pin whose read
