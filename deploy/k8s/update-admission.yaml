@@ -136,7 +136,7 @@ spec:
         c.name == 'update' &&
         c.image.matches('^forgejo:3000/bot-registry/gastown-daemon@sha256:[0-9a-f]{64}$') &&
         c.command == ['gt'] &&
-        size(c.args) == 6 &&
+        (size(c.args) == 6 || (size(c.args) == 7 && c.args[6] == '--from-daemon')) &&
         c.args[0] == 'update' &&
         c.args[1] == '--images' &&
         c.args[2] == '/Users/sloan/gt/.runtime/update/images.yaml' &&

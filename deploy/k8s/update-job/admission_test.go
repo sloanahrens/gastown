@@ -110,10 +110,22 @@ func celList(t *testing.T, vs []string) string {
 
 // admissionArgsExpr pins every argument to the renderer's, except the one slot the
 // caller chooses: an argument matching commitRE (the green commit) is bound to the
-// full-sha shape rather than to one commit.
-func admissionArgsExpr(t *testing.T, args []string) string {
+// full-sha shape rather than to one commit. A trailing argument, when the container
+// admits one, follows the renderer's: the size test holds the length to the
+// renderer's or the renderer's plus the trailing ones and binds each trailing slot
+// by index, so the renderer's pins appear once and the size test guards the index.
+func admissionArgsExpr(t *testing.T, args []string, trailing ...string) string {
 	t.Helper()
-	parts := []string{fmt.Sprintf("size(c.args) == %d", len(args))}
+	size := fmt.Sprintf("size(c.args) == %d", len(args))
+	if len(trailing) > 0 {
+		extra := make([]string, len(trailing))
+		for i, a := range trailing {
+			extra[i] = fmt.Sprintf("c.args[%d] == %s", len(args)+i, celString(t, a))
+		}
+		size = fmt.Sprintf("(size(c.args) == %d || (size(c.args) == %d && %s))",
+			len(args), len(args)+len(trailing), strings.Join(extra, " && "))
+	}
+	parts := []string{size}
 	for i, a := range args {
 		if commitRE.MatchString(a) {
 			parts = append(parts, fmt.Sprintf("c.args[%d].matches('^[0-9a-f]{40}$')", i))
@@ -210,15 +222,16 @@ func admissionEnvMountsExpr(t *testing.T, v Values, c Container) string {
 // envFrom, no ports, no elevation, no hook or probe, and then either the gateway-off
 // or the gateway-on environment and mounts. The disjunction is parenthesized whole,
 // because && binds tighter than || and an unwrapped branch would admit a container
-// that skipped every pin before it.
-func admissionContainerExpr(t *testing.T, off, on Values, container func(Values) Container) string {
+// that skipped every pin before it. A trailing argument is admitted after the
+// renderer's, for the update container only.
+func admissionContainerExpr(t *testing.T, off, on Values, container func(Values) Container, trailing ...string) string {
 	t.Helper()
 	offC, onC := container(off), container(on)
 	return strings.Join([]string{
 		"c.name == " + celString(t, offC.Name),
 		"c.image.matches(" + celString(t, admissionImagePattern()) + ")",
 		"c.command == [" + celList(t, offC.Command) + "]",
-		admissionArgsExpr(t, offC.Args),
+		admissionArgsExpr(t, offC.Args, trailing...),
 		"!has(c.envFrom)",
 		"!has(c.ports)",
 		admissionNoElevationExpr(),
@@ -324,7 +337,7 @@ func admissionValidations(t *testing.T) []string {
 			"(!has(object.spec.template.spec.hostPID) || !object.spec.template.spec.hostPID) && " +
 			"(!has(object.spec.template.spec.hostIPC) || !object.spec.template.spec.hostIPC)",
 		"size(object.spec.template.spec.containers) == 1 && " +
-			"object.spec.template.spec.containers.all(c, " + admissionContainerExpr(t, v, gateway, updateContainer) + ")",
+			"object.spec.template.spec.containers.all(c, " + admissionContainerExpr(t, v, gateway, updateContainer, "--from-daemon") + ")",
 		"has(object.spec.template.spec.initContainers) && " +
 			"size(object.spec.template.spec.initContainers) == 1 && " +
 			"object.spec.template.spec.initContainers.all(c, " + admissionContainerExpr(t, v, gateway, imagesContainer) + ")",
@@ -618,22 +631,31 @@ func admissionJobMountProblems(got, want Container) []string {
 	return problems
 }
 
-// admissionJobArgsProblems holds the Job's arguments to the shape the policy pins:
-// every argument equal to the renderer's, but a green-commit slot any full sha.
+// admissionJobArgsProblems holds the Job's arguments to the renderer's: every
+// argument equal to the renderer's, but a green-commit slot any full sha. The
+// policy also admits one trailing --from-daemon on the update container, which the
+// renderer does not add yet (gt-itsj0s).
 func admissionJobArgsProblems(got, want Container) []string {
-	if len(got.Args) != len(want.Args) {
+	var problems []string
+	args := got.Args
+	if want.Name == "update" && len(args) == len(want.Args)+1 {
+		if last := args[len(want.Args)]; last != "--from-daemon" {
+			problems = append(problems, fmt.Sprintf("container %q has %d arguments and argument %d is %q, want %q", got.Name, len(got.Args), len(want.Args), last, "--from-daemon"))
+		}
+		args = args[:len(want.Args)]
+	}
+	if len(args) != len(want.Args) {
 		return []string{fmt.Sprintf("container %q has %d arguments, want the renderer's %d", got.Name, len(got.Args), len(want.Args))}
 	}
-	var problems []string
 	for i, w := range want.Args {
 		if commitRE.MatchString(w) {
-			if !commitRE.MatchString(got.Args[i]) {
-				problems = append(problems, fmt.Sprintf("container %q argument %d is %q, want a full lowercase sha", got.Name, i, got.Args[i]))
+			if !commitRE.MatchString(args[i]) {
+				problems = append(problems, fmt.Sprintf("container %q argument %d is %q, want a full lowercase sha", got.Name, i, args[i]))
 			}
 			continue
 		}
-		if got.Args[i] != w {
-			problems = append(problems, fmt.Sprintf("container %q argument %d is %q, want %q", got.Name, i, got.Args[i], w))
+		if args[i] != w {
+			problems = append(problems, fmt.Sprintf("container %q argument %d is %q, want %q", got.Name, i, args[i], w))
 		}
 	}
 	return problems
@@ -936,7 +958,48 @@ func TestUpdateAdmissionPolicy(t *testing.T) {
 			}
 		})
 	}
+	// The update container admits the renderer's six arguments, or those six and a
+	// trailing --from-daemon, and neither a shorter list nor another seventh
+	// argument; the images container admits no trailing argument. These rows judge
+	// the Go model of the Job check. No test evaluates the policy's CEL: the
+	// comparison above holds the manifest to the expression the model is written
+	// beside.
+	for _, r := range []struct {
+		name      string
+		container func(*Job) *Container
+		edit      func([]string) []string
+		want      string // a problem the check must report; "" admits the Job
+	}{
+		{name: "the renderer's six arguments", container: admissionTestUpdate, edit: slices.Clone[[]string]},
+		{name: "six and --from-daemon", container: admissionTestUpdate,
+			edit: func(a []string) []string { return append(slices.Clone(a), "--from-daemon") }},
+		{name: "six and another seventh argument", container: admissionTestUpdate,
+			edit: func(a []string) []string { return append(slices.Clone(a), "--extra") }, want: `argument 6 is "--extra"`},
+		{name: "five arguments", container: admissionTestUpdate,
+			edit: func(a []string) []string { return slices.Clone(a[:5]) }, want: "has 5 arguments"},
+		{name: "the images container with a trailing --from-daemon", container: admissionTestImages,
+			edit: func(a []string) []string { return append(slices.Clone(a), "--from-daemon") }, want: `container "images" has`},
+	} {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			job := mustBuild(t, admissionValues()).Job
+			job.Metadata.Name = JobNamePrefix + "0123456789ab"
+			c := r.container(&job)
+			c.Args = r.edit(c.Args)
+			got := strings.Join(updateAdmissionJobProblems(job, admissionValues()), "; ")
+			if r.want == "" && got != "" {
+				t.Errorf("the Job is refused, want it admitted: %s", got)
+			}
+			if r.want != "" && !strings.Contains(got, r.want) {
+				t.Errorf("problems = %q, want one containing %q", got, r.want)
+			}
+		})
+	}
 }
+
+func admissionTestUpdate(job *Job) *Container { return &job.Spec.Template.Spec.Containers[0] }
+
+func admissionTestImages(job *Job) *Container { return &job.Spec.Template.Spec.InitContainers[0] }
 
 // TestUpdateAdmissionVolumeExprNamesEveryVolume holds the deployed volume
 // validation to one exists clause per renderer volume in each render's branch, so
