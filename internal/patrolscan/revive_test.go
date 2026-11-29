@@ -842,12 +842,16 @@ func TestReviveCutTickStalledCallsTheRule(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			base := newFake()
+			quiet := reviveQuiet
+			if tc.escalated {
+				quiet = 10 * time.Minute
+			}
 			liveQuiet(base, "ruby", reviveQuiet)
 			if tc.escalated {
-				liveQuietStoppedOnEscalation(base, "ruby", reviveQuiet)
+				liveQuietStoppedOnEscalation(base, "ruby", quiet)
 				base.raised = []Escalation{answeredEscalation("hq-7", 6*time.Minute)}
 			}
-			base.verdicts["ruby"] = liveness.Result{Verdict: liveness.Stalled, Reason: "no progress", QuietFor: reviveQuiet}
+			base.verdicts["ruby"] = liveness.Result{Verdict: liveness.Stalled, Reason: "no progress", QuietFor: quiet}
 			base.pushed["ruby"] = tc.pushed
 			cutErr := map[string]error{}
 			if tc.cutErr != nil {
