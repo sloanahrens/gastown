@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// pruneLayer is a layer of digest d and compressed size n bytes, read.
+// pruneLayer returns a layer of digest d with compressed size n bytes, the size marked as read.
 func pruneLayer(d string, n int64) prunedLayer {
 	return prunedLayer{Digest: d, Size: n, SizeKnown: true}
 }
