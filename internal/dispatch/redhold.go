@@ -30,11 +30,22 @@ const (
 )
 
 // RedHoldReason is one failure holding automatic dispatch, with the beads that cure it.
+// An empty Rig holds the whole town; a set Rig holds only that rig (gt-kk2n8r).
 type RedHoldReason struct {
 	Kind      string    `json:"kind"`
+	Rig       string    `json:"rig,omitempty"`
 	Since     time.Time `json:"since"`
 	Detail    string    `json:"detail,omitempty"`
 	CureBeads []string  `json:"cure_beads,omitempty"`
+}
+
+// Label names the reason for a person: the kind, and the rig it holds when one
+// is set, as "sweep-red (devops)".
+func (r RedHoldReason) Label() string {
+	if r.Rig == "" {
+		return r.Kind
+	}
+	return r.Kind + " (" + r.Rig + ")"
 }
 
 // RedHoldRecord is every reason automatic dispatch is held right now.

@@ -88,6 +88,55 @@ func TestRedHoldFileEmptyRemoves(t *testing.T) {
 	}
 }
 
+// TestRedHoldRigField: a reason's rig survives WriteRedHold then ReadRedHold;
+// a record written without the field reads with an empty Rig, which holds the town.
+func TestRedHoldRigField(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	want := RedHoldReason{Kind: RedHoldSweepRed, Rig: "devops", Since: time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)}
+	if err := WriteRedHold(townRoot, RedHoldRecord{Reasons: []RedHoldReason{want}}); err != nil {
+		t.Fatalf("WriteRedHold: %v", err)
+	}
+	rec, err := ReadRedHold(townRoot)
+	if err != nil {
+		t.Fatalf("ReadRedHold: %v", err)
+	}
+	if len(rec.Reasons) != 1 || !reflect.DeepEqual(rec.Reasons[0], want) {
+		t.Fatalf("ReadRedHold = %+v, want the written reason %+v", rec.Reasons, want)
+	}
+
+	old := t.TempDir()
+	writeRedHoldRaw(t, old, `{"reasons":[{"kind":"main-red","since":"2026-11-20T09:30:00Z"}]}`)
+	rec, err = ReadRedHold(old)
+	if err != nil {
+		t.Fatalf("ReadRedHold of a record without the field: %v", err)
+	}
+	if len(rec.Reasons) != 1 || rec.Reasons[0].Rig != "" {
+		t.Fatalf("ReadRedHold of a record without the field = %+v, want an empty Rig", rec.Reasons)
+	}
+}
+
+// TestRedHoldLabel: Label names the rig only when one is set.
+func TestRedHoldLabel(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		reason RedHoldReason
+		want   string
+	}{
+		{"town-wide", RedHoldReason{Kind: RedHoldMainRed}, "main-red"},
+		{"one rig", RedHoldReason{Kind: RedHoldSweepRed, Rig: "devops"}, "sweep-red (devops)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tt.reason.Label(); got != tt.want {
+				t.Fatalf("Label = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // writeRedHold publishes rec the way the daemon does.
 func writeRedHold(t *testing.T, townRoot string, rec RedHoldRecord) {
 	t.Helper()
