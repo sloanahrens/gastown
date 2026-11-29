@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"errors"
-	"strings"
 	"testing"
 )
 
