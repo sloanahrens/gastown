@@ -735,6 +735,38 @@ func TestAnalysisPublishesEraMarks(t *testing.T) {
 	}
 }
 
+// TestAnalysisPublishesNoEraMarksAsAnEmptyList runs the analysis over a town
+// whose cuts name no instant and checks the published panel.json holds an empty
+// era_marks list, not null and not an absent key. readEraCuts names both cuts
+// from the backfill constants for every town, so the row hands the analysis a
+// reader that names none.
+func TestAnalysisPublishesNoEraMarksAsAnEmptyList(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	opts := analysisOptions(town)
+	opts.EraCuts = func(Env) EraCuts { return EraCuts{} }
+
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(res.Dir, panelName))
+	if err != nil {
+		t.Fatalf("panel.json: %v", err)
+	}
+	if !bytes.Contains(raw, []byte(`"era_marks": []`)) {
+		t.Errorf("panel.json = %s, want era_marks written as an empty list", raw)
+	}
+	var published Panel
+	if err := json.Unmarshal(raw, &published); err != nil {
+		t.Fatalf("panel.json does not parse: %v", err)
+	}
+	if published.EraMarks == nil || len(published.EraMarks) != 0 {
+		t.Errorf("panel.json era_marks = %+v, want an empty list", published.EraMarks)
+	}
+}
+
 // TestAnalyseTargetsReturnsTheMangoFailure drives the branch that stops the run
 // when the mango stage over one target fails: no panel is built, and the error
 // names the target whose stage stopped.
