@@ -325,9 +325,24 @@ func TestPolecatPathGuardFollowsSymlinks(t *testing.T) {
 func TestPolecatPathGuardCommonWork(t *testing.T) {
 	t.Parallel()
 	p := newPolecatTestTown(t)
-	link := filepath.Join(p.town, "work") // the production shape, sandboxCommonWork
+	// Production puts the seat's common work path at the town root's work
+	// entry (sandboxCommonWork, /sandbox/gt/work), a link to the seat's real
+	// worktree. Build it from the town root the fixture's environment names,
+	// and check it resolves to the worktree GT_POLECAT_PATH keeps.
+	link := filepath.Join(p.env["GT_TOWN_ROOT"], "work")
 	if err := os.Symlink(p.worktree, link); err != nil {
 		t.Fatalf("linking %s to the worktree: %v", link, err)
+	}
+	target, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		t.Fatalf("resolving the common work link %s: %v", link, err)
+	}
+	worktree, err := filepath.EvalSymlinks(p.env["GT_POLECAT_PATH"])
+	if err != nil {
+		t.Fatalf("resolving GT_POLECAT_PATH: %v", err)
+	}
+	if target != worktree {
+		t.Fatalf("the common work link resolves to %q, want the worktree GT_POLECAT_PATH names, %q", target, worktree)
 	}
 
 	// Concatenated, never filepath.Join'd: Join cleans lexically, dropping the
@@ -346,8 +361,7 @@ func TestPolecatPathGuardCommonWork(t *testing.T) {
 		{"write under the link", link, "Write", fileInput(filepath.Join(link, "internal", "new.go")), false},
 		{"bash write under the link", link, "Bash", commandInput("cp a.go " + filepath.Join(link, "internal", "new.go")), false},
 		{"write relative to the link", link, "Write", fileInput("internal/relative.go"), false},
-		{"the link and .. spelled toward a sibling", link, "Write", fileInput(link + sep + ".." + sep + "polecats" + sep + p.other + sep + p.rig + sep + "x.go"), true},
-		{".. out of the worktree into the sibling", link, "Write", fileInput(link + sep + out + "x.go"), true},
+		{"the link and .. spelled toward a sibling", link, "Write", fileInput(link + sep + ".." + sep + ".." + sep + p.other + sep + p.rig + sep + "x.go"), true},
 		{"relative escape from the link", link, "Write", fileInput(out + "x.go"), true},
 		{"absolute sibling path from the link", link, "Write", fileInput(filepath.Join(p.sibling, "internal.go")), true},
 		{"bash into the sibling from the link", link, "Bash", commandInput("cp a.go " + filepath.Join(p.sibling, "new.go")), true},
