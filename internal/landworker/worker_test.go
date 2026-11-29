@@ -390,6 +390,93 @@ func TestPassRejectionSkipsTheAfterLandedHook(t *testing.T) {
 	}
 }
 
+// TestPassRejectionRunsTheAfterRejectedHook: a refusal the worker records on
+// the bead calls the hook once with the refused work, so a caller can end the
+// author seat the refusal leaves behind (gt-x98zm9); a nil hook is skipped.
+func TestPassRejectionRunsTheAfterRejectedHook(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		rej    *land.Rejection
+		revert bool
+	}{
+		{"rework", &land.Rejection{Kind: land.RejectGate, Reason: "gate failed", Rework: true}, false},
+		{"rework revert", &land.Rejection{Kind: land.RejectConflict, Reason: "conflict", Rework: true}, true},
+		{"human", &land.Rejection{Kind: land.RejectReview, Reason: "no verdict"}, false},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.seedReady(t, "gt-abc")
+			if tc.revert {
+				h.w.Reverts = &fakeRevertHooks{isRevert: true}
+			}
+			var got []land.Work
+			h.w.AfterRejected = func(w land.Work) { got = append(got, w) }
+			h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, tc.rej }
+			if rep := h.w.Pass(context.Background()); rep.Rejected != 1 {
+				t.Fatalf("report %v; want one rejection", rep)
+			}
+			if len(got) != 1 {
+				t.Fatalf("after-rejected hooks %d; want one call", len(got))
+			}
+			if got[0] != h.lander.calls[0] {
+				t.Fatalf("after-rejected hook got %+v; want the refused work %+v", got[0], h.lander.calls[0])
+			}
+		})
+	}
+	t.Run("nil hook", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.Rejection{Kind: land.RejectGate, Reason: "gate failed", Rework: true}
+		}
+		if rep := h.w.Pass(context.Background()); rep.Rejected != 1 {
+			t.Fatalf("report %v; want one rejection with no after-rejected hook", rep)
+		}
+	})
+}
+
+// TestPassSkipsTheAfterRejectedHook: a refusal the worker did not record on
+// the bead leaves the author seat alone, so a superseded refusal, a refusal
+// whose record failed to write, and a landing never call the hook (gt-x98zm9).
+func TestPassSkipsTheAfterRejectedHook(t *testing.T) {
+	t.Parallel()
+	recordErr := errors.New("bd down")
+	for _, tc := range []struct {
+		name string
+		rej  *land.Rejection // nil lands
+		land bool
+	}{
+		{"superseded rework", &land.Rejection{Kind: land.RejectGate, Reason: "gate failed", Rework: true, Superseded: true, RecordErr: recordErr}, false},
+		{"superseded human", &land.Rejection{Kind: land.RejectReview, Reason: "no verdict", Superseded: true, RecordErr: recordErr}, false},
+		{"rework record failed", &land.Rejection{Kind: land.RejectConflict, Reason: "conflict", Rework: true, RecordErr: recordErr}, false},
+		{"human record failed", &land.Rejection{Kind: land.RejectReview, Reason: "no verdict", RecordErr: recordErr}, false},
+		{"landing", nil, true},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.seedReady(t, "gt-abc")
+			var calls int
+			h.w.AfterRejected = func(land.Work) { calls++ }
+			if tc.rej != nil {
+				h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, tc.rej }
+			}
+			rep := h.w.Pass(context.Background())
+			if tc.land && rep.Landed != 1 || !tc.land && rep.Rejected != 1 {
+				t.Fatalf("report %v; want the landing or rejection the row names", rep)
+			}
+			if calls != 0 {
+				t.Fatalf("after-rejected hook ran %d times; want none", calls)
+			}
+		})
+	}
+}
+
 // A landing whose record is left unfinished has not yet proved itself, so the
 // after-landing hook waits. The repair pass that finishes the record runs it,
 // once (gt-sefzt).
