@@ -231,6 +231,38 @@ func TestParseGateRunLogVetJSON(t *testing.T) {
 	}
 }
 
+// TestGateRunSlowTestsDropped: a row's slow_tests_dropped key decodes into SlowTestsDropped and
+// marshals back under the same key; a row without the key decodes to 0.
+func TestGateRunSlowTestsDropped(t *testing.T) {
+	t.Parallel()
+	var run GateRun
+	if err := json.Unmarshal([]byte(`{"slow_tests_dropped":7}`), &run); err != nil {
+		t.Fatalf("unmarshal gate run: %v", err)
+	}
+	if run.SlowTestsDropped != 7 {
+		t.Errorf("SlowTestsDropped = %d, want 7", run.SlowTestsDropped)
+	}
+	b, err := json.Marshal(run)
+	if err != nil {
+		t.Fatalf("marshal gate run: %v", err)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal(b, &rec); err != nil {
+		t.Fatalf("unmarshal marshalled gate run: %v", err)
+	}
+	if got, ok := rec["slow_tests_dropped"]; !ok || got != float64(7) {
+		t.Errorf("marshalled slow_tests_dropped = %v (present %v), want 7: %s", got, ok, b)
+	}
+
+	var none GateRun
+	if err := json.Unmarshal([]byte(`{"sha":"abc"}`), &none); err != nil {
+		t.Fatalf("unmarshal gate run without the key: %v", err)
+	}
+	if none.SlowTestsDropped != 0 {
+		t.Errorf("SlowTestsDropped without the key = %d, want 0", none.SlowTestsDropped)
+	}
+}
+
 // TestParseGateRunLogOverAndCached reads an OVER tier line and counts the packages go test served
 // from its result cache: a timed ok line is not one.
 func TestParseGateRunLogOverAndCached(t *testing.T) {
