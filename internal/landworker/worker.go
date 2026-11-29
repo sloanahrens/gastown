@@ -101,6 +101,11 @@ const ReworkComment = "rebase onto main and re-gate"
 // park and run, and lands the bead on that same pass (gt-46bh2y).
 const LabelLandingRetry = "gt:landing-retry"
 
+// RetryLabelLane is the escalation lane for LabelLandingRetry: a removal that
+// fails raises there, so the bead is not left parked with only a log line, and
+// a removal that succeeds clears it (gt-h0ecma).
+const RetryLabelLane = "retry-label"
+
 // Defaults for the worker's timing.
 const (
 	DefaultLandTimeout = 90 * time.Minute
@@ -266,6 +271,10 @@ type Worker struct {
 	// FailingClear, when set, closes that escalation: the bead landed or was
 	// rejected, so its run of failures is over.
 	FailingClear func(beadID string)
+	// RetryLabelClear, when set, closes the escalation raised in RetryLabelLane
+	// when the retry label could not be removed: a later removal succeeded, so
+	// the operator's retry went through. The daemon keys it to that lane.
+	RetryLabelClear func(beadID string)
 	// FailingEscalateAfter is how many consecutive failures at any stage on
 	// one bead raise a single escalation; 0 means
 	// DefaultFailingEscalateAfter.
@@ -708,9 +717,20 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		if beads.HasLabel(issue, LabelLandingRetry) {
 			err := w.Beads.Update(issue.ID, beads.UpdateOptions{RemoveLabels: []string{LabelLandingRetry}})
 			if err != nil {
+				// The operator's retry has not started and the bead is left
+				// parked, so this is a failed pass and an alarm, not a skip
+				// (gt-h0ecma).
 				w.logf("%s: removing %s: %v; the park stands and the next pass tries the label again", issue.ID, LabelLandingRetry, err)
-				rep.Skipped++
+				rep.Failed++
+				w.escalate(issue.ID, RetryLabelLane, fmt.Sprintf(
+					"Landing of %s: the %s label could not be removed (%v), so the operator's retry has not started and the bead stays parked; the next pass tries the label again.",
+					issue.ID, LabelLandingRetry, err))
 				continue
+			}
+			if w.RetryLabelClear != nil {
+				// A removal that went through closes any raise the failures
+				// left in this lane.
+				w.alertAsync(issue.ID, func() { w.RetryLabelClear(issue.ID) })
 			}
 			// A parked bead's run is ended here; on an unparked bead the label
 			// comes off and the run the pass is working with stays (gt-5nhzhw).

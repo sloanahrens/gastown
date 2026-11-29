@@ -1789,3 +1789,42 @@ func TestPassRetryLabelLandsANeverParkedBead(t *testing.T) {
 		t.Fatalf("gt-abc still carries %s; want it removed", LabelLandingRetry)
 	}
 }
+
+// TestPassRetryLabelRemovalFailureEscalatesAndClears: a retry label that
+// cannot be removed is a failed pass, not a skip, and raises the retry-label
+// escalation; the next removal that succeeds clears it (gt-h0ecma).
+func TestPassRetryLabelRemovalFailureEscalatesAndClears(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := waitCtx(t)
+	raised := make(chan string, 2)
+	cleared := make(chan string, 2)
+	h.w.Escalate = func(beadID, lane, _ string) { raised <- beadID + "#" + lane }
+	h.w.RetryLabelClear = func(beadID string) { cleared <- beadID }
+
+	store := h.w.Beads
+	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
+	if rep := h.w.Pass(context.Background()); rep.Failed != 1 {
+		t.Fatalf("report %v; want the failed label removal counted as one failure", rep)
+	}
+	if got := recvBounded(t, ctx, raised, "the retry-label escalation"); got != "gt-abc#"+RetryLabelLane {
+		t.Fatalf("escalation %q; want gt-abc under the %s lane", got, RetryLabelLane)
+	}
+	if n := h.landedTimes("gt-abc"); n != 0 {
+		t.Fatalf("gt-abc attempted %d times; a failed label removal must not land it", n)
+	}
+
+	// The next pass removes the label, and that clears the alarm the failure
+	// raised.
+	h.w.Beads = store
+	if rep := h.w.Pass(context.Background()); rep.Landed != 1 {
+		t.Fatalf("report %v; want the recovered removal to land the bead", rep)
+	}
+	if got := recvBounded(t, ctx, cleared, "the clear after a successful removal"); got != "gt-abc" {
+		t.Fatalf("cleared %q; want gt-abc", got)
+	}
+}
