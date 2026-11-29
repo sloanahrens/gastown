@@ -1629,14 +1629,46 @@ func pollLines(t *testing.T, client CandidateStatus) int {
 	return strings.Count(log.String(), "has not reported")
 }
 
-// TestCandidateGatePollLogsEveryFifthRead: seven silent reads then a pass write
-// the poll line on the first read and the sixth (gt-72qo4k).
+// pollReadLog is the gate's log writer for a position check: each poll line
+// records the status read count at the moment it is written, so a test reads
+// the cadence by which silent read wrote the line (gt-72qo4k).
+type pollReadLog struct {
+	client *fakeForgejo
+	reads  []int
+}
+
+func (p *pollReadLog) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), "has not reported") {
+		p.client.mu.Lock()
+		defer p.client.mu.Unlock()
+		p.reads = append(p.reads, p.client.polls)
+	}
+	return len(b), nil
+}
+
+// TestCandidateGatePollLogsEveryFifthRead: ten silent reads then a pass. The
+// poll line is written on silent reads 1 and 6 and on no other: a fourth-read
+// cadence would also write it on 5 and 9, which a line count cannot tell apart
+// (gt-72qo4k).
 func TestCandidateGatePollLogsEveryFifthRead(t *testing.T) {
 	t.Parallel()
 	pending := status(forgejo.StatePending, "ci / gate (push)")
-	statuses := append(slices.Repeat([]forgejo.CommitStatus{pending}, 7), status(forgejo.StateSuccess, "ci / gate (push)"))
-	if got := pollLines(t, &fakeForgejo{statuses: statuses}); got != 2 {
-		t.Fatalf("%d poll line(s) for seven silent reads, want 2 (the first and the sixth)", got)
+	statuses := append(slices.Repeat([]forgejo.CommitStatus{pending}, 10), status(forgejo.StateSuccess, "ci / gate (push)"))
+	client := &fakeForgejo{statuses: statuses}
+	f := newLandFixture(t)
+	sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
+	log := &pollReadLog{client: client}
+	gate := fastGate(client)
+	gate.Out = log
+	res := gate.Run(context.Background(), f.git.Open(f.repo), writeGateWorkflow(t, gateWorkflowYAML), f.work, sha)
+	if res.State != CandidatePassed {
+		t.Fatalf("state = %v, want passed", res.State)
+	}
+	if client.polls != 11 {
+		t.Fatalf("%d status reads, want ten silent reads and the pass on the eleventh", client.polls)
+	}
+	if !slices.Equal(log.reads, []int{1, 6}) {
+		t.Fatalf("poll line written on status reads %v, want [1 6]: the first silent read and the sixth, and no other", log.reads)
 	}
 }
 
