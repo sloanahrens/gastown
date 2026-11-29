@@ -106,6 +106,10 @@ func diskMaintTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *diskMaintFakes)
 		notifier:     f.notify,
 	}
 	d.diskMaintSchedule.record(sweepRunsPruneName, diskMaintNow)
+	// The engine prune runs over both runners, each on its own schedule key
+	// (gt-a7aijx); hold the aux runner's past these tests' span so they run no aux
+	// pass unless a test records its key never run.
+	d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), diskMaintNow.Add(1000*time.Hour))
 	d.maint.quiet = func(*Daemon) (bool, string) { return f.quiet, f.quietWhy }
 	d.diskMaint.now = func() time.Time { return diskMaintNow }
 	d.diskMaint.getenv = func(key string) string { return f.env[key] }

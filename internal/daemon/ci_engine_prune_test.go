@@ -2946,6 +2946,11 @@ func TestCIEnginePruneRunnerNamesItsRun(t *testing.T) {
 		t.Run(tc.runner.deployment, func(t *testing.T) {
 			t.Parallel()
 			f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engListing(t, nil, nil, nil), engineRemoveAnswers{})
+			// The fixture holds the aux runner's key out of these tests' span; record
+			// both keys as never run so this runner's pass is due and neither key
+			// keeps the fixture's hold.
+			f.d.diskMaintSchedule.record(tc.runner.pruneName(), time.Time{})
+			f.d.diskMaintSchedule.record(tc.other, time.Time{})
 			f.d.runCIEnginePrunePass(tc.runner, agentconfig.DiskMaintenanceModeApply)
 
 			if lists := f.callsWith("get pods "); len(lists) != 1 || !slices.Contains(lists[0].args, tc.runner.podLabel()) {
@@ -2994,6 +2999,8 @@ func TestCIEnginePruneRunnerNamesItsAttentionItem(t *testing.T) {
 			t.Parallel()
 			f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engListing(t, nil, nil, nil), engineRemoveAnswers{})
 			f.pods = cliReply{stdout: ciCachePodsDindWaitingJSON}
+			// The fixture holds the aux runner's key out of these tests' span.
+			f.d.diskMaintSchedule.record(tc.runner.pruneName(), time.Time{})
 			f.d.runCIEnginePrunePass(tc.runner, agentconfig.DiskMaintenanceModeApply)
 
 			items := enginePruneItems(f)
@@ -3002,6 +3009,204 @@ func TestCIEnginePruneRunnerNamesItsAttentionItem(t *testing.T) {
 			}
 			if open := engineAlerts(f).OpenEscalations(diskMaintFailedKey(tc.other)); len(open) != 0 {
 				t.Errorf("the other runner's key has %d open item(s), want none", len(open))
+			}
+		})
+	}
+}
+
+// holdCICacheTrim records the gate runner's trim volumes as just concluded, so the
+// CI cache trim's tick dispatches no pass inside an engine prune test: its pod list
+// and execs stay out of the passes the test counts. The fixture holds the aux
+// runner's volumes the same way.
+func holdCICacheTrim(f *ciCacheFixture) {
+	for _, v := range ciCacheVolumes {
+		f.d.diskMaintSchedule.record(ciCacheVolumeSchedule(v), f.now)
+	}
+}
+
+// engineRunnerGroups splits the fixture's calls into one group per engine prune
+// pass, in the order the passes ran: a group starts at the pod list that selects a
+// runner's pods. The tests using it hold the CI cache trim's volumes, whose pod
+// list would otherwise open a group of its own.
+func engineRunnerGroups(f *ciCacheFixture) [][]cliCall {
+	var groups [][]cliCall
+	for _, c := range f.cli.recorded() {
+		if strings.HasPrefix(cacheTrimVerb(c.args), "get pods ") {
+			groups = append(groups, nil)
+		}
+		if len(groups) > 0 {
+			groups[len(groups)-1] = append(groups[len(groups)-1], c)
+		}
+	}
+	return groups
+}
+
+// engineGroupDockerIDs returns the ids the group's docker calls with the given
+// verb name were given, in call order.
+func engineGroupDockerIDs(group []cliCall, verb string) []string {
+	var ids []string
+	for _, c := range group {
+		if strings.Contains(cacheTrimVerb(c.args)+" ", "-- docker "+verb+" ") {
+			ids = append(ids, engineDockerIDs(c.args)...)
+		}
+	}
+	return ids
+}
+
+// TestCIEnginePruneTickPrunesBothRunners: a tick with both runners due runs one
+// pass over each, in the runners' order. Each lists its own runner's pods, removes
+// the old objects and keeps ci-base, and records its run under its own key.
+func TestCIEnginePruneTickPrunesBothRunners(t *testing.T) {
+	t.Parallel()
+	listing := engListing(t,
+		[]map[string]any{engCtr('4', 'e', "exited", 100*time.Hour)},
+		[]map[string]any{
+			// Both are past the age the prune would remove an image at: only the
+			// ci-base rule keeps them, on each runner's engine.
+			engImg('a', 200*time.Hour, []string{"sha256:layer-a"}, "ci-base:latest"),
+			engImg('b', 300*time.Hour, []string{"sha256:layer-b"}, "ci-base:jq17"),
+			engImg('e', 100*time.Hour, []string{"sha256:layer-c"}, "gastown-daemon:ci-1"),
+		},
+		[]map[string]any{engVol(engHex64('1'), 30*time.Hour)},
+	)
+	f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, listing, engineRemoveAnswers{})
+	// The gate runner is due from the fixture; the aux runner has never run.
+	f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
+	holdCICacheTrim(f)
+	f.tick()
+	f.drain()
+
+	groups := engineRunnerGroups(f)
+	if len(groups) != len(ciEnginePruneRunners) {
+		t.Fatalf("engine prune passes = %d, want one per runner (%d):\n%s", len(groups), len(ciEnginePruneRunners), f.logs.String())
+	}
+	ledger, err := jobledger.NewLedger(f.d.config.TownRoot)
+	if err != nil {
+		t.Fatalf("opening the job ledger: %v", err)
+	}
+	for i, runner := range ciEnginePruneRunners {
+		group := groups[i]
+		if len(group) == 0 {
+			t.Errorf("pass %d made no call", i)
+			continue
+		}
+		if !slices.Contains(group[0].args, runner.podLabel()) {
+			t.Errorf("pass %d starts with %v, want the pod list selecting %q", i, group[0].args, runner.podLabel())
+		}
+		ids := engineGroupDockerIDs(group, "rmi")
+		if !slices.Contains(ids, engImageID('e')) {
+			t.Errorf("%s removed no unused image: rmi ids %v", runner.deployment, ids)
+		}
+		for _, kept := range []string{engImageID('a'), engImageID('b')} {
+			if slices.Contains(ids, kept) {
+				t.Errorf("%s removed ci-base image %s", runner.deployment, kept)
+			}
+		}
+		if run, ok, err := ledger.Last(runner.pruneName()); err != nil || !ok {
+			t.Errorf("%s recorded no run: ok=%v err=%v", runner.deployment, ok, err)
+		} else if run.Outcome != ciEngineOutcomeOK {
+			t.Errorf("%s outcome = %q, want %q", runner.deployment, run.Outcome, ciEngineOutcomeOK)
+		}
+		if last := f.d.diskMaintSchedule.lastRunAt(runner.pruneName()); !last.Equal(f.now) {
+			t.Errorf("%s last run = %v, want %v", runner.deployment, last, f.now)
+		}
+	}
+}
+
+// TestCIEnginePruneTickRunsOnlyTheDueRunner: each runner is due on its own
+// schedule, so a tick where only the aux runner is due prunes it and leaves the
+// gate runner's engine alone.
+func TestCIEnginePruneTickRunsOnlyTheDueRunner(t *testing.T) {
+	t.Parallel()
+	f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engineFailureListing(t), engineRemoveAnswers{})
+	// The fixture makes the gate runner due; hold it and free the aux runner.
+	f.d.diskMaintSchedule.record(ciCacheGateRunner.pruneName(), f.now)
+	f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
+	holdCICacheTrim(f)
+	f.tick()
+	f.drain()
+
+	groups := engineRunnerGroups(f)
+	if len(groups) != 1 {
+		t.Fatalf("engine prune passes = %d, want the one the aux runner's due time calls for:\n%s", len(groups), f.logs.String())
+	}
+	if !slices.Contains(groups[0][0].args, ciCacheAuxRunner.podLabel()) {
+		t.Errorf("the pass lists %v, want the aux runner's pods", groups[0][0].args)
+	}
+	ledger, err := jobledger.NewLedger(f.d.config.TownRoot)
+	if err != nil {
+		t.Fatalf("opening the job ledger: %v", err)
+	}
+	if _, ok, err := ledger.Last(ciCacheAuxRunner.pruneName()); err != nil || !ok {
+		t.Errorf("the aux runner recorded no run: ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := ledger.Last(ciEnginePruneName); err != nil || ok {
+		t.Errorf("the gate runner recorded a run it was not due for: ok=%v err=%v", ok, err)
+	}
+}
+
+// TestCIEnginePruneTickOneRunnerFailure: one runner's pod being down fails that
+// runner's pass, reported under its own key and label, while the other runner's
+// engine is still pruned and records its own verdict.
+func TestCIEnginePruneTickOneRunnerFailure(t *testing.T) {
+	t.Parallel()
+	for _, failing := range ciEnginePruneRunners {
+		t.Run(failing.deployment, func(t *testing.T) {
+			t.Parallel()
+			f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engineFailureListing(t), engineRemoveAnswers{})
+			// Only the failing runner's pod list reports its dind container down.
+			answer := f.cli.answer
+			f.cli.answer = func(c cliCall) cliReply {
+				if strings.HasPrefix(cacheTrimVerb(c.args), "get pods ") && slices.Contains(c.args, failing.podLabel()) {
+					return cliReply{stdout: ciCachePodsDindWaitingJSON}
+				}
+				return answer(c)
+			}
+			f.d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), time.Time{})
+			holdCICacheTrim(f)
+			f.tick()
+			f.drain()
+
+			groups := engineRunnerGroups(f)
+			if len(groups) != len(ciEnginePruneRunners) {
+				t.Fatalf("engine prune passes = %d, want one per runner (%d):\n%s", len(groups), len(ciEnginePruneRunners), f.logs.String())
+			}
+			ledger, err := jobledger.NewLedger(f.d.config.TownRoot)
+			if err != nil {
+				t.Fatalf("opening the job ledger: %v", err)
+			}
+			for i, runner := range ciEnginePruneRunners {
+				ids := engineGroupDockerIDs(groups[i], "rmi")
+				if runner == failing {
+					if len(ids) != 0 {
+						t.Errorf("%s removed ids %v, want nothing from a pass that reached no engine", runner.deployment, ids)
+					}
+				} else if !slices.Contains(ids, engImageID('e')) {
+					t.Errorf("%s removed no unused image: rmi ids %v", runner.deployment, ids)
+				}
+				run, ok, err := ledger.Last(runner.pruneName())
+				if err != nil || !ok {
+					t.Errorf("%s recorded no run: ok=%v err=%v", runner.deployment, ok, err)
+					continue
+				}
+				if runner == failing && run.Outcome != ciEngineOutcomeFailed {
+					t.Errorf("%s outcome = %q, want %q", runner.deployment, run.Outcome, ciEngineOutcomeFailed)
+				}
+				if runner != failing && run.Outcome != ciEngineOutcomeOK {
+					t.Errorf("%s outcome = %q, want %q", runner.deployment, run.Outcome, ciEngineOutcomeOK)
+				}
+			}
+			items := enginePruneItems(f)
+			if len(items) != 1 || !strings.Contains(items[0].Escalation.Description, "disk maintenance CI engine prune"+failing.logTag()+" did not reach a verdict") {
+				t.Errorf("escalations = %+v, want one under the %s runner's label", items, failing.deployment)
+			}
+			if open := engineAlerts(f).OpenEscalations(diskMaintFailedKey(failing.pruneName())); len(open) != 1 {
+				t.Errorf("%s has %d open item(s), want the one its failure raises", failing.deployment, len(open))
+			}
+			for _, runner := range ciEnginePruneRunners {
+				if runner != failing && len(engineAlerts(f).OpenEscalations(diskMaintFailedKey(runner.pruneName()))) != 0 {
+					t.Errorf("%s has an open item, want none", runner.deployment)
+				}
 			}
 		})
 	}
