@@ -880,3 +880,26 @@ func TestReviveReadsWorkOnce(t *testing.T) {
 		t.Fatalf("AssignedWork calls = %d (%v), want 1 for one quiet seat; the revive rules share the tick's memo", got, env.workReads)
 	}
 }
+
+// gt-ph0tc2, piece 3 of 3: reviveCut reads the seat's work through the tick's
+// memo too, so the whole Alive revive chain (revivePushed, reviveCut,
+// reviveAnswered) reads AssignedWork once for a quiet seat. The host is a
+// StreamCutter that reports no cut, so reviveCut reaches its work read and
+// revives nothing; the seat has no pushed branch and no escalation, so the
+// chain restarts nothing.
+func TestReviveChainReadsWorkOnce(t *testing.T) {
+	t.Parallel()
+	base := newFake()
+	liveQuiet(base, "ruby", 10*time.Minute)
+	s := scanner(base, nil)
+	s.env = &cutFake{fakeEnv: base}
+
+	r := s.Tick("gastown")
+
+	if got := len(base.workReads); got != 1 {
+		t.Fatalf("AssignedWork calls = %d (%v), want 1 for one quiet seat across revivePushed, reviveCut and reviveAnswered; report %v", got, base.workReads, r.Lines())
+	}
+	if len(base.restarts) != 0 {
+		t.Fatalf("restarts = %v, want none: no push, no cut and no escalation; report %v", base.restarts, r.Lines())
+	}
+}
