@@ -96,6 +96,41 @@ func TestDiskMaintGrowthSpacesSamplesFiveMinutes(t *testing.T) {
 	}
 }
 
+// TestDiskMaintGrowthSpacingSurvivesRestart: a daemon that starts with a ring
+// whose newest sample is two minutes old appends nothing for that disk on its
+// first pass, so a restart does not break the five-minute spacing. The other
+// disk, with no ring yet, still appends, which shows the pass ran.
+func TestDiskMaintGrowthSpacingSurvivesRestart(t *testing.T) {
+	t.Parallel()
+	d, _, f := diskMaintTestDaemon(t)
+	f.readings = diskMaintGrowthReadings()
+	ring := diskMaintGrowthRing(d, "sandbox")
+	if err := os.MkdirAll(filepath.Dir(ring), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prior := diskMaintNow.Add(-2 * time.Minute)
+	if err := growth.Append(ring, growth.Sample{At: prior, UsedBytes: 40, TotalBytes: 100}, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	d.readAndApplyDiskAlerts(context.Background(), diskMaintNow)
+
+	got, err := growth.Read(ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[0].At.Equal(prior) {
+		t.Fatalf("sandbox ring after a restarted pass = %+v, want only the prior sample at %v", got, prior)
+	}
+	control, err := growth.Read(diskMaintGrowthRing(d, "control"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(control) != 1 {
+		t.Fatalf("control ring holds %d samples, want its own one", len(control))
+	}
+}
+
 // TestDiskMaintGrowthSkipsReadingsItCannotUse: a reading that carries an error,
 // or names no byte count, appends nothing for its disk, and the other disk's
 // reading still appends.

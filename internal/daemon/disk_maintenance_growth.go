@@ -55,6 +55,9 @@ func (d *Daemon) recordDiskGrowth(now time.Time, readings []disks.Reading) {
 		if _, kept := diskGrowthRings[r.Name]; !kept || r.Err != nil || r.TotalBytes <= 0 {
 			continue
 		}
+		// A restarted daemon has no last-sample time yet: take it from the ring
+		// so the spacing below still holds across the restart.
+		d.seedDiskGrowthLast(r.Name)
 		if last, ok := d.diskGrowth.last[r.Name]; ok && now.Sub(last) < diskGrowthSampleEvery {
 			continue
 		}
