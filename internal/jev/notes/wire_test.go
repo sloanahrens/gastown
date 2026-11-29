@@ -21,9 +21,6 @@ func TestMemoryDirNamesTheProjectFromTheTownRoot(t *testing.T) {
 	if want := "/cfg/projects/-Users-user-gt/memory"; err != nil || got != want {
 		t.Errorf("memoryDir = %q, %v; want %q, nil", got, err, want)
 	}
-	if got, want := handbookPath("/Users/user"), "/Users/user/.claude/commands/gastown.md"; got != want {
-		t.Errorf("handbookPath = %q, want %q", got, want)
-	}
 }
 
 // A non-ASCII letter in the town root stays in the project directory name: the
@@ -97,19 +94,18 @@ func TestListNotesHonorsClaudeConfigDir(t *testing.T) {
 	}
 	writeNote(t, filepath.Join(stale, "stale-note.md"))
 
-	// The handbook is the operator's, not the town's config: it stays under
-	// home and is still read.
-	writeNote(t, handbookPath(home))
+	// The operator handbook under home is not a memory note: it is not read.
+	writeNote(t, filepath.Join(home, ".claude", "commands", "gastown.md"))
 
 	files, err := listNotes(getenvFor(configDir), func() (string, error) { return home, nil }, town)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := noteNames(files), []string{"gastown.md", "live-note.md"}; !reflect.DeepEqual(got, want) {
+	if got, want := noteNames(files), []string{"live-note.md"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %v, want %v", got, want)
 	}
-	if len(files) == 2 && files[1].Path != live {
-		t.Errorf("note path = %q, want %q", files[1].Path, live)
+	if len(files) == 1 && files[0].Path != live {
+		t.Errorf("note path = %q, want %q", files[0].Path, live)
 	}
 }
 
@@ -133,8 +129,8 @@ func TestListNotesFallsBackToHome(t *testing.T) {
 	}
 }
 
-// ListFiles reads the memory directory's markdown and the handbook, in name
-// order, and nothing else.
+// ListFiles reads the memory directory's markdown, in name order, and nothing
+// else: the operator handbook under home is not listed.
 func TestListFiles(t *testing.T) {
 	t.Parallel()
 	configDir, home, town := t.TempDir(), t.TempDir(), "/town/gt"
@@ -143,11 +139,11 @@ func TestListFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, body := range map[string]string{
-		filepath.Join(mem, "b-note.md"):       "b",
-		filepath.Join(mem, "a-note.md"):       "a",
-		filepath.Join(mem, "notes.txt"):       "not markdown",
-		filepath.Join(mem, "sub", "inner.md"): "in a subdirectory",
-		handbookPath(home):                    "handbook",
+		filepath.Join(mem, "b-note.md"):                          "b",
+		filepath.Join(mem, "a-note.md"):                          "a",
+		filepath.Join(mem, "notes.txt"):                          "not markdown",
+		filepath.Join(mem, "sub", "inner.md"):                    "in a subdirectory",
+		filepath.Join(home, ".claude", "commands", "gastown.md"): "handbook",
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -156,7 +152,7 @@ func TestListFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	files, err := listFiles(configDir, home, town)
+	files, err := listFiles(configDir, town)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,17 +160,16 @@ func TestListFiles(t *testing.T) {
 	for _, f := range files {
 		got = append(got, f.key())
 	}
-	if want := []string{"handbook/gastown.md", "memory/a-note.md", "memory/b-note.md"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"memory/a-note.md", "memory/b-note.md"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %v, want %v", got, want)
 	}
 }
 
-// A note the operator symlinked into the memory directory is read, the way the
-// handbook path follows its links. Before the fix the directory read's type
-// check dropped it with no log line.
+// A note the operator symlinked into the memory directory is read. Before the
+// fix the directory read's type check dropped it with no log line.
 func TestListFilesFollowsSymlinkedNotes(t *testing.T) {
 	t.Parallel()
-	configDir, home, town := t.TempDir(), t.TempDir(), "/town/gt"
+	configDir, town := t.TempDir(), "/town/gt"
 	mem, err := memoryDir(configDir, town)
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +187,7 @@ func TestListFilesFollowsSymlinkedNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	files, err := listFiles(configDir, home, town)
+	files, err := listFiles(configDir, town)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +203,7 @@ func TestListFilesFollowsSymlinkedNotes(t *testing.T) {
 // a markdown note too: a link to any other file is no note.
 func TestListFilesSkipsSymlinkToNonMarkdownFile(t *testing.T) {
 	t.Parallel()
-	configDir, home, town := t.TempDir(), t.TempDir(), "/town/gt"
+	configDir, town := t.TempDir(), "/town/gt"
 	mem, err := memoryDir(configDir, town)
 	if err != nil {
 		t.Fatal(err)
@@ -224,7 +219,7 @@ func TestListFilesSkipsSymlinkToNonMarkdownFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	files, err := listFiles(configDir, home, town)
+	files, err := listFiles(configDir, town)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +231,7 @@ func TestListFilesSkipsSymlinkToNonMarkdownFile(t *testing.T) {
 // Neither directory existing is no files, not an error.
 func TestListFilesWithNothingThere(t *testing.T) {
 	t.Parallel()
-	files, err := listFiles(t.TempDir(), t.TempDir(), "/town/gt")
+	files, err := listFiles(t.TempDir(), "/town/gt")
 	if err != nil || len(files) != 0 {
 		t.Errorf("ListFiles = %v, %v; want none", files, err)
 	}
