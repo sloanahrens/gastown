@@ -1,6 +1,8 @@
 package imagelog
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -61,6 +63,48 @@ func (l *Ledger) Append(r Record) error {
 		return fmt.Errorf("imagelog: close %s: %w", l.path, err)
 	}
 	return nil
+}
+
+// Seen reports whether a record of runID is in the live file or the rotated .1
+// file, and how many lines of the two it could not decode. A torn or misshapen
+// line is counted and matches nothing. A file that cannot be read is an error;
+// a file that does not exist holds nothing. The live file is read first, so a
+// rotation between the two reads leaves the record in .1 for the second read.
+func (l *Ledger) Seen(runID int64) (bool, int, error) {
+	seen, torn := false, 0
+	for _, path := range []string{l.path, l.path + ".1"} {
+		data, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, 0, fmt.Errorf("imagelog: read %s: %w", path, err)
+		}
+		fileSeen, fileTorn := scanRuns(data, runID)
+		seen = seen || fileSeen
+		torn += fileTorn
+	}
+	return seen, torn, nil
+}
+
+// scanRuns reports whether a line of data records runID, and counts the
+// non-empty lines that do not decode to a record with a run_id.
+func scanRuns(data []byte, runID int64) (bool, int) {
+	seen, torn := false, 0
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		var r struct {
+			RunID *int64 `json:"run_id"`
+		}
+		if err := json.Unmarshal(line, &r); err != nil || r.RunID == nil {
+			torn++
+			continue
+		}
+		seen = seen || *r.RunID == runID
+	}
+	return seen, torn
 }
 
 func (l *Ledger) rotate(line []byte) error {

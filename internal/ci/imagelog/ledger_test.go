@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -155,6 +156,97 @@ func TestLedgerRotate(t *testing.T) {
 		}
 		if live, err := os.ReadFile(l.path); err != nil || !bytes.Equal(live, Record{RunID: 1}.Line()) {
 			t.Errorf("live ledger = %q (%v) after a refused stat, want it unchanged", live, err)
+		}
+	})
+}
+
+// TestLedgerSeen: a run is seen in the live file or the rotated .1 file, an unknown run is not,
+// a torn or misshapen line is counted and matches nothing without hiding its neighbours,
+// a file that cannot be read is an error, and a missing ledger holds nothing.
+func TestLedgerSeen(t *testing.T) {
+	t.Parallel()
+	t.Run("a record in the rotated file is seen and an unknown run id is not", func(t *testing.T) {
+		t.Parallel()
+		l, _ := newTestLedger(t)
+		old := Record{RunID: 1}
+		if err := l.Append(old); err != nil {
+			t.Fatalf("Append(old): %v", err)
+		}
+		l.maxBytes = int64(len(old.Line())) - 1 // the next append moves the old record to .1
+		if err := l.Append(Record{RunID: 2}); err != nil {
+			t.Fatalf("Append(new): %v", err)
+		}
+		for _, tc := range []struct {
+			runID int64
+			want  bool
+		}{{1, true}, {2, true}, {3, false}} {
+			seen, torn, err := l.Seen(tc.runID)
+			if err != nil || seen != tc.want || torn != 0 {
+				t.Errorf("Seen(%d) = %v, %d torn, %v; want %v, 0 torn, nil", tc.runID, seen, torn, err, tc.want)
+			}
+		}
+	})
+	t.Run("a missing ledger holds nothing", func(t *testing.T) {
+		t.Parallel()
+		l, _ := newTestLedger(t)
+		seen, torn, err := l.Seen(1)
+		if err != nil || seen || torn != 0 {
+			t.Errorf("Seen on a missing ledger = %v, %d torn, %v; want false, 0 torn, nil", seen, torn, err)
+		}
+	})
+	t.Run("a torn line is counted and skipped without hiding its neighbours", func(t *testing.T) {
+		t.Parallel()
+		l, _ := newTestLedger(t)
+		data := append(Record{RunID: 1}.Line(), `{"run_id":2,"commit":"4ea7`+"\n"...)
+		data = append(data, Record{RunID: 3}.Line()...)
+		if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(l.path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			runID int64
+			want  bool
+		}{{1, true}, {2, false}, {3, true}} {
+			seen, torn, err := l.Seen(tc.runID)
+			if err != nil || seen != tc.want || torn != 1 {
+				t.Errorf("Seen(%d) = %v, %d torn, %v; want %v, 1 torn, nil", tc.runID, seen, torn, err, tc.want)
+			}
+		}
+	})
+	t.Run("a line with no run id matches nothing, not even run 0", func(t *testing.T) {
+		t.Parallel()
+		l, _ := newTestLedger(t)
+		data := []byte("{}\nnull\n{\"run_id\":\"4\"}\n")
+		if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(l.path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, runID := range []int64{0, 4} {
+			seen, torn, err := l.Seen(runID)
+			if err != nil || seen || torn != 3 {
+				t.Errorf("Seen(%d) = %v, %d torn, %v; want false, 3 torn, nil", runID, seen, torn, err)
+			}
+		}
+	})
+	t.Run("an unreadable file is an error that names it", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct{ name, suffix string }{{"live file", ""}, {"rotated file", ".1"}} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				l, _ := newTestLedger(t)
+				path := l.path + tc.suffix
+				if err := os.MkdirAll(path, 0o755); err != nil { // a directory cannot be read as a file
+					t.Fatal(err)
+				}
+				seen, torn, err := l.Seen(1)
+				if err == nil || !strings.Contains(err.Error(), path) || seen || torn != 0 {
+					t.Errorf("Seen = %v, %d torn, %v; want false, 0 torn, and an error naming %s", seen, torn, err, path)
+				}
+			})
 		}
 	})
 }
