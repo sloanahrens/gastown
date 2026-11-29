@@ -1020,7 +1020,9 @@ func TestSplitLabelStaleDropFailures(t *testing.T) {
 }
 
 // TestSplitLabelStaleDryRun: a dry run removes nothing and says the label is
-// stale, on the board read's held list and on a label that landed after it.
+// stale, on the board read's held list and on a label that landed after it. A
+// weak-rung label is stale whatever its minutes, so the dry run reports it as
+// dropped and still writes nothing.
 func TestSplitLabelStaleDryRun(t *testing.T) {
 	t.Parallel()
 	t.Run("board read", func(t *testing.T) {
@@ -1070,6 +1072,40 @@ func TestSplitLabelStaleDryRun(t *testing.T) {
 		}
 		if notices := splitStaleNotices(step.Notices); len(notices) != 1 {
 			t.Fatalf("notices = %q, want one saying the label is stale", step.Notices)
+		}
+		if !slices.Contains(f.specs["gt-a"].Labels, specdispatch.SplitLabel) || len(f.unlabels) != 0 || len(f.notes) != 0 {
+			t.Errorf("a dry run wrote: labels %v removals %v notes %v", f.specs["gt-a"].Labels, f.unlabels, f.notes)
+		}
+	})
+	t.Run("a weak rung after the board read", func(t *testing.T) {
+		t.Parallel()
+		held := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
+		held.Labels = []string{"sp:8", "sp-rung:shape", "sp-minutes:12.8", specdispatch.SplitLabel}
+		f := newFakeSpecTown(held)
+		env := f.env()
+		env.StoryPointSplitOver = 10
+		env.DryRun = true
+		step := specStoryPointStep(env, "gt-a", held)
+
+		// The label is reported as dropped, so no hold is written for it.
+		if step.Hold != "" {
+			t.Fatalf("hold = %q, want a weak-rung label reported as dropped and nothing held", step.Hold)
+		}
+		notices := splitStaleNotices(step.Notices)
+		if len(notices) != 1 {
+			t.Fatalf("notices = %q, want one saying the weak-rung label is stale", step.Notices)
+		}
+		for _, want := range []string{"rung shape", "a dry run drops nothing"} {
+			if !strings.Contains(notices[0], want) {
+				t.Errorf("notice %q lacks %q", notices[0], want)
+			}
+		}
+		// A weak rung is stale by itself, not for minutes under the trigger, so
+		// the notice names the rung and does not restate the 12.8 minutes.
+		for _, refuse := range []string{"12.8", "trigger"} {
+			if strings.Contains(notices[0], refuse) {
+				t.Errorf("notice %q claims %q, which a weak rung does not stand up", notices[0], refuse)
+			}
 		}
 		if !slices.Contains(f.specs["gt-a"].Labels, specdispatch.SplitLabel) || len(f.unlabels) != 0 || len(f.notes) != 0 {
 			t.Errorf("a dry run wrote: labels %v removals %v notes %v", f.specs["gt-a"].Labels, f.unlabels, f.notes)
