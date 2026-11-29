@@ -155,15 +155,24 @@ func squashBackupRoot(t *testing.T, d *Daemon) string {
 // manifest finished at finished, and its gt directory holding size bytes.
 func writeSquashBackup(t *testing.T, root string, started, finished time.Time, size int) {
 	t.Helper()
+	writeSquashBackupFor(t, root, []string{"gt"}, started, finished, size)
+}
+
+// writeSquashBackupFor is writeSquashBackup for a night holding every database
+// in dbs, each with its own directory of size bytes.
+func writeSquashBackupFor(t *testing.T, root string, dbs []string, started, finished time.Time, size int) {
+	t.Helper()
 	dir := doltbackup.Dir(root, finished)
-	if err := os.MkdirAll(filepath.Join(dir, "gt"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "gt", "data"), make([]byte, size), 0o644); err != nil {
-		t.Fatal(err)
+	for _, db := range dbs {
+		if err := os.MkdirAll(filepath.Join(dir, db), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, db, "data"), make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	data, err := json.Marshal(doltbackup.Manifest{
-		Started: started, Finished: finished, Databases: []string{"gt"}, Method: "test",
+		Started: started, Finished: finished, Databases: dbs, Method: "test",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -402,6 +411,73 @@ func TestSquashCheckFutureLastRunRaisesAlert(t *testing.T) {
 	}
 	if want := "the squash check cannot judge the gate of gt: its last run is recorded ahead of the clock"; open[0].Reason != want {
 		t.Errorf("alert reason = %q, want %q", open[0].Reason, want)
+	}
+}
+
+// TestSquashCheckFutureLastRunKeepsOneAlert is this bead's box: gt's refusal
+// ends at gt, so the database after it is decided and runs on that check, and
+// the next day's check does the same. Both checks raise gt's alert and both
+// carry the same per-database key, so one alert stands open. Making the
+// ErrLastRunInFuture branch return instead of continue stops the check at gt,
+// so hq is never decided or run and the calls count and its due lines fall to
+// zero, which fails this row (gt-n6ynqv).
+func TestSquashCheckFutureLastRunKeepsOneAlert(t *testing.T) {
+	t.Parallel()
+	small := int64(100)
+	d, _, _, logs := squashTickDaemon(t, &agentconfig.SquashConfig{
+		Enabled: true, Databases: []string{"gt", "hq"}, TriggerBackupBytes: &small,
+	})
+	d.clock = clockwork.NewFakeClockAt(squashTestNow)
+	// Both databases' archives cover the cut, so the healthy database reaches
+	// its run rather than waiting on an archive pass.
+	for _, db := range []string{"gt", "hq"} {
+		if err := recordArchiveWatermark(d.config.TownRoot, db, ArchiveWatermark{Date: squashTestNow.Add(-time.Hour), Hashes: []string{"seed"}}, squashTestNow); err != nil {
+			t.Fatalf("seeding the archive's through-date for %s: %v", db, err)
+		}
+	}
+	root := squashBackupRoot(t, d)
+	writeSquashBackupFor(t, root, []string{"gt", "hq"}, squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+	calls := 0
+	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
+	// The run record the check's gate reads is two days after its clock: past
+	// the skew Decide allows, so gt's gate cannot be judged on either check.
+	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
+	}); err != nil {
+		t.Fatalf("writing the future last run: %v", err)
+	}
+	step, err := d.squashStep()
+	if err != nil || step == nil {
+		t.Fatalf("the squash step did not build: step=%v err=%v", step, err)
+	}
+	const key = "squash:last-run-future:gt"
+	rec := d.notify().(*notifyfake.Recorder)
+
+	d.runSquashCheck(step, squashTestNow)
+	// The next day's check runs after that night's backup, so hq's backup is
+	// fresh and the 24-hour gate its first run set has passed.
+	writeSquashBackupFor(t, root, []string{"gt", "hq"}, squashTestNow.Add(18*time.Hour), squashTestNow.Add(18*time.Hour+7*time.Second), 1<<20)
+	d.runSquashCheck(step, squashTestNow.Add(24*time.Hour))
+
+	if calls != 2 {
+		t.Errorf("the check started %d runs for hq over two checks, want 2", calls)
+	}
+	open := rec.OpenEscalations(key)
+	if len(open) != 1 {
+		t.Fatalf("two checks left %d open %q alerts, want 1: %+v", len(open), key, rec.Escalations())
+	}
+	if open[0].Occurrences != 2 {
+		t.Errorf("the future last run raised %d alerts over two checks, want 2: %+v", open[0].Occurrences, open[0])
+	}
+	if want := "the squash check cannot judge the gate of gt: its last run is recorded ahead of the clock"; open[0].Reason != want {
+		t.Errorf("alert reason = %q, want %q", open[0].Reason, want)
+	}
+	got := logs.String()
+	if n := strings.Count(got, "squash: hq: due: backup bytes over the limit"); n != 2 {
+		t.Errorf("hq was decided due %d times over two checks, want 2: %q", n, got)
+	}
+	if n := strings.Count(got, "squash: hq: the run finished"); n != 2 {
+		t.Errorf("hq ran %d times over two checks, want 2: %q", n, got)
 	}
 }
 
