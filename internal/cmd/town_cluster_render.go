@@ -347,7 +347,7 @@ func init() {
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.cloudReleasesHostPath, "cloud-releases-host-path", "",
 		"the host directory the release bot writes its ledger to, mounted read-only at the same path in the pod; empty mounts nothing, and the cloud step reads the Postgres source")
 	townClusterRenderCmd.Flags().StringSliceVar(&clusterRender.mountedSecrets, "mounted-secrets", nil,
-		"the optional daemon Secrets to mount, a comma list of "+secretMountHMConfig+", "+secretMountDeepSeek+" and "+secretMountCloudCheck+"; the render records it, an explicit empty list records as given, and nothing resolves it yet (bead gt-2w39no)")
+		"the optional daemon Secrets to mount, a comma list of "+secretMountHMConfig+", "+secretMountDeepSeek+" and "+secretMountCloudCheck+"; given, the render mounts exactly these names and probes no host file, and an explicit empty list mounts none; unset, the render probes the host as before; a given list is for a live render, since a rehearsal mounts none of the three")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.dashboard, "dashboard", false,
 		"also write the dashboard's Service and Deployment beside the daemon's; the secrets manifest must name "+k8sdaemon.ViewerTokenFile+" (a live render only)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardClaudeDir, "dashboard-claude-dir", "",
@@ -935,6 +935,14 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	hmConfig, deepSeekBalanceKey, cloudCheckKey, err := resolveSecretMounts(f.mountedSecrets, f.mountedSecretsGiven, probe)
 	if err != nil {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", err
+	}
+	// A rehearsal mounts none of the three: it runs beside the live pod and
+	// carries no live credential (withDefaults clears the cloud check and
+	// DeepSeek keys, and the values refuse the hm config). A given list that
+	// names one is refused here rather than silently dropped, so a list never
+	// claims a mount the rehearsal does not make (gt-2w39no).
+	if f.rehearsal && f.mountedSecretsGiven && (hmConfig || deepSeekBalanceKey || cloudCheckKey) {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("--mounted-secrets %q: a rehearsal mounts none of the three optional Secrets (%s, %s, %s); drop the flag or render the live pod without --rehearsal", strings.Join(f.mountedSecrets, ","), secretMountHMConfig, secretMountDeepSeek, secretMountCloudCheck)
 	}
 	// A pod whose hm mounts no config reads its defaults, which name the pod's
 	// own loopback, so it reaches neither the town's database nor the host's

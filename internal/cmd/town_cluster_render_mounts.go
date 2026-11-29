@@ -22,24 +22,28 @@ const (
 // When given is true, listed is the mount list: each name in it is mounted and
 // no other is, probe is never called, and a name that is not one of the three
 // or that is listed twice is an error. When given is false, listed is ignored
-// and each name's answer is probe(name); a probe error is returned, and a nil
-// probe is an error because no answer can be read. Every error returns false
-// for all three answers.
+// and each name's answer is probe(name), asked cloud-check-key first, then
+// deepseek-balance-key, then hm-config: the order the render read the host in
+// before the mounts went through one function, so an unreadable config
+// directory is refused naming the cloud check key as it was before. A probe
+// error is returned, and a nil probe is an error because no answer can be read.
+// Every error returns false for all three answers.
 func resolveSecretMounts(listed []string, given bool, probe func(name string) (bool, error)) (hm, deepseek, cloud bool, err error) {
 	names := []string{secretMountHMConfig, secretMountDeepSeek, secretMountCloudCheck}
 	if !given {
 		if probe == nil {
 			return false, false, false, errors.New("no probe was given for the optional Secret mounts, so the render cannot tell which to mount")
 		}
-		var answers [3]bool
-		for i, name := range names {
+		probeOrder := []string{secretMountCloudCheck, secretMountDeepSeek, secretMountHMConfig}
+		answers := make(map[string]bool, len(probeOrder))
+		for _, name := range probeOrder {
 			mounted, probeErr := probe(name)
 			if probeErr != nil {
 				return false, false, false, fmt.Errorf("the probe of the %q Secret failed, so the render cannot tell whether to mount it: %w", name, probeErr)
 			}
-			answers[i] = mounted
+			answers[name] = mounted
 		}
-		return answers[0], answers[1], answers[2], nil
+		return answers[secretMountHMConfig], answers[secretMountDeepSeek], answers[secretMountCloudCheck], nil
 	}
 	for i, name := range listed {
 		if !slices.Contains(names, name) {

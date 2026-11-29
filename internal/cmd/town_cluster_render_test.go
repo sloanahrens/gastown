@@ -3515,7 +3515,9 @@ func TestRenderFlagsWithRecordedKeepsWhatWasNamed(t *testing.T) {
 // TestClusterRenderMountedSecrets is the --mounted-secrets list the render reads
 // (gt-2w39no). A given list mounts exactly its names, and the render probes none
 // of the three host files: the towns here have no derived hm config, so a list
-// that named hm-config would be refused if the render still probed for it.
+// that named hm-config would be refused if the render still probed for it. A
+// rehearsal mounts none of the three, so a given list naming one is refused, and
+// an unset flag still refuses an absent derived hm config.
 func TestClusterRenderMountedSecrets(t *testing.T) {
 	t.Parallel()
 	optional := []string{k8sdaemon.HMConfigSecretName, k8sdaemon.DeepSeekBalanceSecretName, k8sdaemon.CloudCheckKeySecretName}
@@ -3568,4 +3570,52 @@ func TestClusterRenderMountedSecrets(t *testing.T) {
 			}
 		})
 	}
+
+	// A rehearsal mounts none of the three optional Secrets, so a given list that
+	// names one is refused rather than quietly dropped: a list must never claim a
+	// mount the rehearsal does not make.
+	t.Run("a given list in a rehearsal is refused", func(t *testing.T) {
+		t.Parallel()
+		f := clusterRenderFixture(t)
+		f.rehearsal = true
+		f.forgeHost = ""
+		f.confirmStopped = false
+		f.namespace = "gt-rehearsal"
+		f.mountedSecrets = []string{"deepseek-balance-key"}
+		f.mountedSecretsGiven = true
+		var buf bytes.Buffer
+		deps := clusterRenderTestDeps(t, &buf)
+		deps.lstat = noProbe(t)
+		err := runClusterRender(deps, f)
+		if err == nil {
+			t.Fatal("a rehearsal given --mounted-secrets=deepseek-balance-key rendered, want a refusal")
+		}
+		for _, want := range []string{`"deepseek-balance-key"`, "a rehearsal mounts none"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("the refusal %q does not carry %q", err, want)
+			}
+		}
+		if got := outState(f.out); got != "absent" {
+			t.Errorf("the refused render left --out %s, want it untouched", got)
+		}
+	})
+
+	// An unset flag probes the host as it always has, so a live render with no
+	// derived hm config is still refused rather than written a pod that cannot
+	// reach the town.
+	t.Run("an unset flag still refuses an absent derived hm config", func(t *testing.T) {
+		t.Parallel()
+		f := clusterRenderFixture(t)
+		town := t.TempDir()
+		var buf bytes.Buffer
+		deps := clusterRenderTestDeps(t, &buf)
+		deps.findTown = func() (string, error) { return town, nil }
+		err := runClusterRender(deps, f)
+		if err == nil || !strings.Contains(err.Error(), "the derived hm config is absent at") {
+			t.Fatalf("an unset --mounted-secrets with no derived hm config: error = %v, want the hm config refusal", err)
+		}
+		if got := outState(f.out); got != "absent" {
+			t.Errorf("the refused render left --out %s, want it untouched", got)
+		}
+	})
 }
