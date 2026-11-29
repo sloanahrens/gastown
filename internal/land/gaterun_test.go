@@ -409,9 +409,10 @@ func slowTestsLog(n int) string {
 	return b.String()
 }
 
-// TestParseGateRunLogBoundsTheSlowTests: the parser keeps the first 200 slow tests in log order and
-// counts the rest in SlowTestsDropped, so a report of 5,000 slow tests costs a bounded row.
-func TestParseGateRunLogBoundsTheSlowTests(t *testing.T) {
+// TestParseGateRunLogSlowTestsFarOverTheCap: a log of 5,000 slow tests, far past
+// gateRunSlowTestsMax, keeps the first gateRunSlowTestsMax in log order and counts the other
+// 4,800 into SlowTestsDropped, so a report that size costs a bounded row.
+func TestParseGateRunLogSlowTestsFarOverTheCap(t *testing.T) {
 	t.Parallel()
 
 	got := ParseGateRunLog(slowTestsLog(5000))
