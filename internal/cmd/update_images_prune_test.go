@@ -594,7 +594,7 @@ func pruneListLines(out string) string {
 func TestUpdateImagesPruneDigestWired(t *testing.T) {
 	t.Parallel()
 	reg := pruneTestPopulated()
-	plan, _, err := planUpdateImagesPrune(context.Background(), pruneTestSeams(reg))
+	plan, _, err := planUpdateImagesPrune(context.Background(), pruneTestSeams(reg), nil)
 	if err != nil {
 		t.Fatalf("planUpdateImagesPrune() error = %v", err)
 	}
@@ -1392,6 +1392,81 @@ func TestUpdateImagesPruneIfOlderThanRefusesBeforeAnyRequest(t *testing.T) {
 			}
 			if len(reg.methods) != 0 || len(reg.deletes) != 0 {
 				t.Fatalf("prune %v made %d requests and %d deletes before it refused", tc.args, len(reg.methods), len(reg.deletes))
+			}
+		})
+	}
+}
+
+// TestUpdateImagesPruneKeepDigestKeepsItsTag: a tag whose digest --keep-digest
+// names is kept whatever the other rules say. The fixture's one delete candidate
+// is the 21st newest daemon tag, and a run that names its digest prints it as a
+// keep line with the flag as its reason, and deletes nothing in --apply.
+func TestUpdateImagesPruneKeepDigestKeepsItsTag(t *testing.T) {
+	t.Parallel()
+	candidate := pruneTestName(2)
+	keepLine := fmt.Sprintf("%-6s %s:%s %s: named by --keep-digest\n", "keep", imagevalues.DaemonImage, candidate, pruneTestDigest(2))
+
+	t.Run("plan prints it as kept", func(t *testing.T) {
+		t.Parallel()
+		out, err := runUpdateImagesPruneCmd(t, pruneTestSeams(pruneTestPopulated()), "--keep-digest", pruneTestDigest(2))
+		if err != nil {
+			t.Fatalf("prune --keep-digest: %v\n%s", err, out)
+		}
+		if !strings.Contains(out, keepLine) {
+			t.Fatalf("prune output lacks the keep line %q:\n%s", keepLine, out)
+		}
+		if !strings.Contains(out, imagevalues.DaemonImage+": keep 22, delete 0\n") {
+			t.Fatalf("prune output does not count the tag as kept:\n%s", out)
+		}
+	})
+
+	t.Run("apply deletes nothing", func(t *testing.T) {
+		t.Parallel()
+		reg := pruneTestPopulated()
+		out, err := runUpdateImagesPruneCmd(t, pruneTestSeams(reg), "--apply", "--keep-digest", pruneTestDigest(2))
+		if err != nil {
+			t.Fatalf("prune --apply --keep-digest: %v\n%s", err, out)
+		}
+		if len(reg.deletes) != 0 {
+			t.Fatalf("deletes = %v, want none: the kept digest's tag %s is protected", reg.deletes, candidate)
+		}
+	})
+}
+
+// TestUpdateImagesPruneKeepDigestRefusesBeforeAnyDelete: a --keep-digest value
+// that is malformed, or that no listed tag has, refuses the run with no line
+// printed and no delete sent, in the plan and in --apply.
+func TestUpdateImagesPruneKeepDigestRefusesBeforeAnyDelete(t *testing.T) {
+	t.Parallel()
+	noTag := "sha256:" + strings.Repeat("0", 64)
+	cases := []struct {
+		name string
+		args []string
+		// noRequest is true for a value refused before any request is sent.
+		noRequest bool
+	}{
+		{"malformed, plan", []string{"--keep-digest", "sha256:ABC"}, true},
+		{"malformed, apply", []string{"--apply", "--keep-digest", "sha256:ABC"}, true},
+		{"malformed, one of two", []string{"--keep-digest", pruneTestDigest(2), "--keep-digest", "2222"}, true},
+		{"no tag has it, plan", []string{"--keep-digest", noTag}, false},
+		{"no tag has it, apply", []string{"--apply", "--keep-digest", noTag}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneTestPopulated()
+			out, err := runUpdateImagesPruneCmd(t, pruneTestSeams(reg), tc.args...)
+			if err == nil {
+				t.Fatalf("prune %v exited zero over a refused --keep-digest:\n%s", tc.args, out)
+			}
+			if out != "" {
+				t.Fatalf("prune printed output after a refusal:\n%s", out)
+			}
+			if len(reg.deletes) != 0 {
+				t.Fatalf("deletes = %v, want none after a refusal", reg.deletes)
+			}
+			if tc.noRequest && len(reg.methods) != 0 {
+				t.Fatalf("requests = %v, want none for a value refused before any request", reg.paths)
 			}
 		})
 	}

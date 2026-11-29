@@ -315,3 +315,84 @@ func TestPruneIgnoresAnUnreadableTagOfAnotherName(t *testing.T) {
 	}
 	wantPruneKeys(t, "Delete", plan.Delete, "gastown-daemon/dstale1111111")
 }
+
+// pruneFlagDigest is a digest a test names with --keep-digest, in the form the
+// flag accepts.
+var pruneFlagDigest = "sha256:" + strings.Repeat("a", 64)
+
+func TestPruneKeepsADigestNamedByTheFlag(t *testing.T) {
+	t.Parallel()
+	in := PruneInput{
+		Installed:   pruneInstalled,
+		KeepNewest:  1,
+		KeepDigests: map[string]bool{pruneFlagDigest: true},
+		Images: map[string][]PruneTag{
+			"gastown-daemon": {
+				pruneTag("dnew1111111a", "sha256:d-new", 2),
+				pruneTag("dflag222222b", pruneFlagDigest, 1),
+				pruneTag("dgone333333c", "sha256:d-gone", 0),
+			},
+		},
+	}
+	plan, err := PlanPrune(in)
+	if err != nil {
+		t.Fatalf("PlanPrune: %v", err)
+	}
+	wantPruneKeys(t, "Keep", plan.Keep, "gastown-daemon/dnew1111111a", "gastown-daemon/dflag222222b")
+	wantPruneKeys(t, "Delete", plan.Delete, "gastown-daemon/dgone333333c")
+	if got := pruneReason(t, plan.Keep, "gastown-daemon", "dflag222222b"); !strings.Contains(got, "--keep-digest") {
+		t.Errorf("flagged tag reason = %q, want it to name --keep-digest", got)
+	}
+}
+
+func TestPruneRefusesAKeepDigestNoTagHas(t *testing.T) {
+	t.Parallel()
+	in := PruneInput{
+		Installed:   pruneInstalled,
+		KeepDigests: map[string]bool{pruneFlagDigest: true},
+		Images: map[string][]PruneTag{
+			"gastown-daemon": {pruneTag("dstale1111111", "sha256:d-stale", 0)},
+		},
+	}
+	plan, err := PlanPrune(in)
+	if !errors.Is(err, ErrPruneRefused) {
+		t.Fatalf("PlanPrune error = %v, want ErrPruneRefused", err)
+	}
+	if len(plan.Keep) != 0 || len(plan.Delete) != 0 {
+		t.Errorf("plan after a refusal = keep %v, delete %v, want none", plan.Keep, plan.Delete)
+	}
+}
+
+func TestCheckPruneKeepDigestRefusesMalformedValues(t *testing.T) {
+	t.Parallel()
+	hex64 := strings.Repeat("b", 64)
+	tests := []struct {
+		name   string
+		digest string
+		wantOK bool
+	}{
+		{"well formed", "sha256:" + hex64, true},
+		{"no sha256 prefix", hex64, false},
+		{"wrong algorithm", "sha512:" + hex64, false},
+		{"uppercase hex", "sha256:" + strings.Repeat("B", 64), false},
+		{"63 hex digits", "sha256:" + strings.Repeat("b", 63), false},
+		{"65 hex digits", "sha256:" + strings.Repeat("b", 65), false},
+		{"non-hex character", "sha256:" + strings.Repeat("g", 64), false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := CheckPruneKeepDigest(tt.digest)
+			if tt.wantOK {
+				if err != nil {
+					t.Fatalf("CheckPruneKeepDigest(%q) = %v, want nil", tt.digest, err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrPruneRefused) {
+				t.Fatalf("CheckPruneKeepDigest(%q) = %v, want ErrPruneRefused", tt.digest, err)
+			}
+		})
+	}
+}
