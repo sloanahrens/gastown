@@ -1160,9 +1160,9 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 		// the history archive before the gc it has to survive. The archive only
 		// reads, so nothing the town is doing defers it (gt-3b4iou); the gc's
 		// own quiet guard still holds for the write. The per-database
-		// outcomes are the archive request path's; the cycle's gc decisions need
-		// only the unarchived set.
-		unarchived, _ := d.maintenanceArchive(databases)
+		// outcomes also tell the park whether the step failed; the cycle's gc
+		// decisions need only the unarchived set.
+		unarchived, outcomes := d.maintenanceArchive(databases)
 		// Backup next (maintenance_backup.go); the gc only runs once the
 		// night's backup is on disk, and only over the databases it holds
 		// (gcWindowBackedUp).
@@ -1171,7 +1171,10 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 		// (scheduled_maintenance.go): it runs whether or not the Dolt backup
 		// above succeeded, since that failure leaves the town's configuration
 		// with no other off-pod copy (gt-5dgbcy).
-		d.runTownStateBackupStep(d.maintenance().now())
+		town := d.runTownStateBackupStep(d.maintenance().now())
+		// Park the duties whose own step failed before the cycle ends, so a
+		// deferred or interrupted gc still reports them (gt-ebtwbh).
+		d.reconcilerParkSteps(archiveStepFailure(unarchived, outcomes), town)
 		if res.outcome == gcOutcomeCompleted {
 			gcDatabases := d.gcDatabasesAfterArchive(databases, unarchived)
 			res = d.gcWindowBackedUp(gcDatabases, res.backedUp, dataDir, localDataDir)
