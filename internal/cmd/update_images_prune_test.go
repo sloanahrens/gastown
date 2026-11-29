@@ -1038,6 +1038,7 @@ func TestUpdateImagesPruneApplyRecordsItsRun(t *testing.T) {
 		wantErr   string
 	}{
 		{"a clean apply appends one ok run", []string{"--apply"}, nil, "", nil, 1, true, now.Add(updateImagesPrunePeriod), 4, ""},
+		{"--if-older-than sets the ok run's due", []string{"--apply", "--if-older-than=2h"}, nil, "", nil, 1, true, now.Add(2 * time.Hour), 4, ""},
 		{"a failed delete appends a failed run with the last ok due", []string{"--apply"}, []jobledger.Run{lastGood}, pruneTestName(4), nil, 1, false, goodDue, 1, "delete " + imagevalues.DaemonImage},
 		{"a plan records none", nil, nil, "", nil, 0, false, time.Time{}, 0, ""},
 		{"an append that fails exits non-zero", []string{"--apply"}, nil, "", errors.New("ledger unwritable"), 0, false, time.Time{}, 4, "recording the run in the job ledger"},
@@ -1250,7 +1251,7 @@ func TestUpdateImagesPruneRun(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			run := updateImagesPruneRun(started, ended, tc.ok, tc.lastGood, res)
+			run := updateImagesPruneRun(started, ended, tc.ok, 0, tc.lastGood, res)
 			if run.Job != updateImagesPruneJob {
 				t.Errorf("job = %q, want %q", run.Job, updateImagesPruneJob)
 			}
@@ -1274,6 +1275,64 @@ func TestUpdateImagesPruneRun(t *testing.T) {
 			}
 			if len(run.Stats) != 2 {
 				t.Errorf("stats has %d keys, want deleted and skipped only: %v", len(run.Stats), run.Stats)
+			}
+		})
+	}
+}
+
+// TestUpdateImagesPruneRunIfOlderThanSetsTheDue: an ok run is due the
+// --if-older-than age after it ends, and a day after it with no age given.
+func TestUpdateImagesPruneRunIfOlderThanSetsTheDue(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	ended := started.Add(5 * time.Minute)
+	cases := []struct {
+		name string
+		age  time.Duration
+		want time.Duration
+	}{
+		{"the flag's age after the end", 2 * time.Hour, 2 * time.Hour},
+		{"a day with no flag", 0, updateImagesPrunePeriod},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			run := updateImagesPruneRun(started, ended, true, tc.age, nil, update.PruneApplyResult{})
+			if run.NextDue == nil || !run.NextDue.Equal(ended.Add(tc.want)) {
+				t.Fatalf("next due = %v, want %v", run.NextDue, ended.Add(tc.want))
+			}
+		})
+	}
+}
+
+// TestUpdateImagesPruneIfOlderThanRefusesBeforeAnyRequest: --if-older-than
+// without --apply, and a zero or negative age, each exit non-zero with the
+// refusal's own text, before any registry request and before any delete. A zero
+// given by hand is refused, not read as not given.
+func TestUpdateImagesPruneIfOlderThanRefusesBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		args     []string
+		wantText string
+	}{
+		{"flag without apply", []string{"--if-older-than=2h"}, "--if-older-than is read only with --apply"},
+		{"zero with apply", []string{"--apply", "--if-older-than=0s"}, "--if-older-than 0s is not a positive duration"},
+		{"negative with apply", []string{"--apply", "--if-older-than=-1h"}, "--if-older-than -1h0m0s is not a positive duration"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneTestApplyPopulated(25)
+			out, err := runUpdateImagesPruneCmd(t, pruneTestSeams(reg), tc.args...)
+			if err == nil || !strings.Contains(err.Error(), tc.wantText) {
+				t.Fatalf("prune %v error = %v, want it to say %q", tc.args, err, tc.wantText)
+			}
+			if out != "" {
+				t.Fatalf("prune %v printed output over a refusal:\n%s", tc.args, out)
+			}
+			if len(reg.methods) != 0 || len(reg.deletes) != 0 {
+				t.Fatalf("prune %v made %d requests and %d deletes before it refused", tc.args, len(reg.methods), len(reg.deletes))
 			}
 		})
 	}
