@@ -8,6 +8,13 @@ import (
 	"time"
 )
 
+// ValidStateBeadID reports whether bead can name a state file: it is not empty,
+// equals its filepath.Base and holds no slash or backslash, so joining it under
+// a directory cannot leave that directory.
+func ValidStateBeadID(bead string) bool {
+	return bead != "" && bead == filepath.Base(bead) && !strings.ContainsAny(bead, `/\`)
+}
+
 // readSeatGate is the gate time the overrun guard has charged a seat's current
 // sling: gate_spent, in the nanoseconds a duration marshals to, from
 // <runtimeDir>/overrun-guard/<bead>.json. ok is false when the file is missing,
@@ -16,7 +23,7 @@ import (
 // must handle. A zero gate is a valid answer: the guard's omitempty leaves the
 // key out.
 func readSeatGate(runtimeDir, bead string) (time.Duration, bool) {
-	if bead == "" || bead != filepath.Base(bead) || strings.ContainsAny(bead, `/\`) {
+	if !ValidStateBeadID(bead) {
 		return 0, false
 	}
 	data, err := os.ReadFile(filepath.Join(runtimeDir, "overrun-guard", bead+".json"))
