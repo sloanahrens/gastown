@@ -51,7 +51,7 @@ func newRedHoldCmdWith(findTownRoot func() (string, error), env func(string) str
 				return err
 			}
 			for _, r := range rec.Reasons {
-				line := r.Kind + " since " + r.Since.Format(time.RFC3339)
+				line := r.Label() + " since " + r.Since.Format(time.RFC3339)
 				if r.Detail != "" {
 					line += " " + r.Detail
 				}

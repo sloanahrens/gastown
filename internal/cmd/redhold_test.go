@@ -132,6 +132,42 @@ func TestRedHoldCmdStatusJSON(t *testing.T) {
 	}
 }
 
+func TestRedHoldCmdStatusNamesRig(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	rec := dispatch.RedHoldRecord{Reasons: []dispatch.RedHoldReason{
+		{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)},
+	}}
+	if err := dispatch.WriteRedHold(root, rec); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("text", func(t *testing.T) {
+		t.Parallel()
+		got, err := redHoldTestRun(t, root)
+		if err != nil {
+			t.Fatalf("exit %d, want 0: %v", exitCodeForError(err), err)
+		}
+		want := "sweep-red (devops) since 2026-11-20T12:00:00Z\n"
+		if got != want {
+			t.Errorf("output = %q, want %q", got, want)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		t.Parallel()
+		got, err := redHoldTestRun(t, root, "--json")
+		if err != nil {
+			t.Fatalf("exit %d, want 0: %v", exitCodeForError(err), err)
+		}
+		var back dispatch.RedHoldRecord
+		if err := json.Unmarshal([]byte(got), &back); err != nil {
+			t.Fatalf("output %q does not decode: %v", got, err)
+		}
+		if len(back.Reasons) != 1 || back.Reasons[0].Rig != "devops" {
+			t.Errorf("record = %+v, want one reason naming rig \"devops\"", back)
+		}
+	})
+}
+
 func TestRedHoldCmdStatusWriteError(t *testing.T) {
 	t.Parallel()
 	for _, root := range []string{t.TempDir(), redHoldTestHeldTown(t)} {
