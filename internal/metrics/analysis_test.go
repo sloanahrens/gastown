@@ -702,6 +702,39 @@ func TestAnalysisPublishesEstimateBands(t *testing.T) {
 	}
 }
 
+// TestAnalysisPublishesEraMarks runs the analysis over a town whose regime log
+// holds both platform moves on days the backfill constants do not name, and
+// checks the panel.json it publishes holds the two runtime-era marks from the
+// log, oldest first. The marks' days differ from the constants', so an empty
+// EraMarks on the panel meta, or one filled from the constants, fails the row.
+func TestAnalysisPublishesEraMarks(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	writeTownFile(t, filepath.Join(town, regimeEventsRuntimeDir, regimeEventsJSONLName),
+		regimeLogLine("2026-10-30T06:00:00Z", "platform", regimeSandboxMoveReason)+
+			regimeLogLine("2026-11-11T09:00:00Z", "platform", regimePodMoveReason))
+	env, _ := analysisEnv(t, town, dayDir, nil)
+
+	if _, err := RunAnalysis(context.Background(), env, analysisOptions(town)); err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	panelRaw, err := os.ReadFile(filepath.Join(town, ".runtime", "metrics", analysisDirName, panelName))
+	if err != nil {
+		t.Fatalf("panel.json: %v", err)
+	}
+	var published Panel
+	if err := json.Unmarshal(panelRaw, &published); err != nil {
+		t.Fatalf("panel.json does not parse: %v", err)
+	}
+	want := []PanelEvent{
+		{Date: "2026-10-30", What: "runtime era: sandbox"},
+		{Date: "2026-11-11", What: "runtime era: pod"},
+	}
+	if !reflect.DeepEqual(published.EraMarks, want) {
+		t.Errorf("panel.json era_marks = %+v, want the log's two cuts as marks, oldest first: %+v", published.EraMarks, want)
+	}
+}
+
 // TestAnalyseTargetsReturnsTheMangoFailure drives the branch that stops the run
 // when the mango stage over one target fails: no panel is built, and the error
 // names the target whose stage stopped.

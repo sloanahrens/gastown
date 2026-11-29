@@ -335,7 +335,8 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	joinHeader, joined, cov := Join(columns, rows, snaps, o.MaxAge)
 	joinHeader, joined = JoinPeaks(joinHeader, joined, peaks)
 	weekly := panelWeekly(joined, now, o.Reportf)
-	eras := SplitByEra(joined, readEraCuts(env))
+	cuts := readEraCuts(env)
+	eras := SplitByEra(joined, cuts)
 	phases.end("join")
 	targets, split, err := analyseTargets(ctx, env, o, joinHeader, eras, explainOnly)
 	phases.end("targets")
@@ -351,6 +352,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		Weekly:         weekly,
 		EstimateBands:  panelBands(joined, now),
 		Events:         panelEvents(env, o.Reportf),
+		EraMarks:       EraMarks(cuts),
 		MissingColumns: panelMissingColumns(joinHeader),
 		Split:          split,
 		SplitEras:      panelEras(eras),
