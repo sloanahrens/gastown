@@ -736,3 +736,32 @@ func TestPostLandStatusCoveredEntryRaisesNothing(t *testing.T) {
 		})
 	}
 }
+
+// TestPostLandStatusCoveredOrphanClears: a green on a descendant clears an
+// orphaned entry's item; with no descendant green the item stays (gt-qr1msg).
+func TestPostLandStatusCoveredOrphanClears(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	check := func(t *testing.T, newer *forgejo.CombinedStatus, drops bool) {
+		o := newOrderedStatus(t, "", redSHA, newerSHA)
+		o.status(redSHA, pending())
+		o.status(newerSHA, newer)
+		o.run.RunEnded = (&orphanSeam{end: RunEnd{Run: 11205, Status: "pending", Ended: true}}).ask
+		o.run.Trigger(ctx, landOf("gt-cul", redSHA))
+		o.clk.Advance(PostLandOrphanAfter)
+		o.poll(ctx) // the entry is marked orphaned, raising its item at once
+		if alarms, err := o.run.Alarms(o.clk.Now()); err != nil || !slices.ContainsFunc(alarms.Unknown, func(u PostLandUnknown) bool { return u.SHA == redSHA }) {
+			t.Fatalf("before the green: alarms %+v (%v), want the item raised", alarms, err)
+		}
+		o.run.Trigger(ctx, landOf("gt-new", newerSHA))
+		o.later()
+		o.poll(ctx)
+		alarms, err := o.run.Alarms(o.clk.Now())
+		raised := slices.ContainsFunc(alarms.Unknown, func(u PostLandUnknown) bool { return u.SHA == redSHA })
+		if err != nil || raised == drops || strings.Contains(o.logText(), "its run ended without a verdict") != drops {
+			t.Fatalf("after the poll: raised %v (%v), want dropped %v:\n%s", raised, err, drops, o.logText())
+		}
+	}
+	t.Run("a descendant green clears it", func(t *testing.T) { t.Parallel(); check(t, green(), true) })
+	t.Run("no descendant green keeps it", func(t *testing.T) { t.Parallel(); check(t, pending(), false) })
+}

@@ -704,8 +704,9 @@ func (p *PostLandRunner) checkOrphan(ctx context.Context, e *PendingPostLand, re
 	return ""
 }
 
-// coveredByGreen drops the canceled entries a green on a descendant covers (gt-82n9ew).
-// The log lines are returned for the caller to write once the save lands.
+// coveredByGreen drops the entries a green on a descendant covers: a canceled
+// read (gt-82n9ew) or one whose run was found ended with the status still
+// pending (gt-qr1msg). The caller logs the returned lines once the save lands.
 func (p *PostLandRunner) coveredByGreen(green string, entries []PendingPostLand) ([]PendingPostLand, []string) {
 	if green == "" || p.IsAncestor == nil {
 		return entries, nil
@@ -713,7 +714,8 @@ func (p *PostLandRunner) coveredByGreen(green string, entries []PendingPostLand)
 	var lines []string
 	kept := make([]PendingPostLand, 0, len(entries))
 	for _, e := range entries {
-		if e.LastState != "canceled" {
+		orphaned := !e.OrphanedAt.IsZero()
+		if e.LastState != "canceled" && !orphaned {
 			kept = append(kept, e)
 			continue
 		}
@@ -722,7 +724,11 @@ func (p *PostLandRunner) coveredByGreen(green string, entries []PendingPostLand)
 		case err != nil:
 			lines = append(lines, fmt.Sprintf("covering %s (%s) by %s: %s; the entry keeps waiting", short(e.Land.Commit), e.Land.by(), short(green), sanitizeStatusText(err.Error())))
 		case covered:
-			lines = append(lines, fmt.Sprintf("dropping the pending verdict for %s (%s): its run was canceled and the newer commit %s passed", short(e.Land.Commit), e.Land.by(), short(green)))
+			why := "its run was canceled"
+			if orphaned {
+				why = "its run ended without a verdict"
+			}
+			lines = append(lines, fmt.Sprintf("dropping the pending verdict for %s (%s): %s and the newer commit %s passed", short(e.Land.Commit), e.Land.by(), why, short(green)))
 			continue
 		}
 		kept = append(kept, e)
