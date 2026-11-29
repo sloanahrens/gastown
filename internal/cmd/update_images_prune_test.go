@@ -21,6 +21,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
+	"github.com/steveyegge/gastown/internal/jobledger"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -1062,5 +1063,63 @@ func TestUpdateImagesPruneApplyProductionCredential(t *testing.T) {
 	}
 	if user != "registry-bot" || token != "registry-token" {
 		t.Fatalf("prune credential = %q/%q, want the registry bot's", user, token)
+	}
+}
+
+// TestUpdateImagesPruneRun: an ok apply run is due a day after it ends and
+// carries the deleted and skipped counts; a failed run keeps the due time the
+// last ok run set, and falls back to its own end when there is no ok run or the
+// ok run set none.
+func TestUpdateImagesPruneRun(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	ended := started.Add(5 * time.Minute)
+	lastGoodDue := ended.Add(-3 * time.Hour)
+	lastGood := &jobledger.Run{Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeOK, NextDue: &lastGoodDue}
+	res := update.PruneApplyResult{
+		Deleted: []update.PruneEntry{{Image: "gastown", Tag: "abc"}, {Image: "bd", Tag: "def"}},
+		Skipped: []update.PruneSkip{{Entry: update.PruneEntry{Image: "polecat", Tag: "ghi"}}},
+	}
+	cases := []struct {
+		name     string
+		ok       bool
+		lastGood *jobledger.Run
+		want     string
+		wantDue  time.Time
+	}{
+		{"ok is due a day after its end", true, nil, updateImagesPruneOutcomeOK, ended.Add(updateImagesPrunePeriod)},
+		{"ok overrides an earlier ok run's due", true, lastGood, updateImagesPruneOutcomeOK, ended.Add(updateImagesPrunePeriod)},
+		{"failed keeps the last ok run's due", false, lastGood, updateImagesPruneOutcomeFailed, lastGoodDue},
+		{"failed over an ok run with no due", false, &jobledger.Run{Outcome: updateImagesPruneOutcomeOK}, updateImagesPruneOutcomeFailed, ended},
+		{"failed with no last ok run", false, nil, updateImagesPruneOutcomeFailed, ended},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			run := updateImagesPruneRun(started, ended, tc.ok, tc.lastGood, res)
+			if run.Job != updateImagesPruneJob {
+				t.Errorf("job = %q, want %q", run.Job, updateImagesPruneJob)
+			}
+			if !run.StartedAt.Equal(started) || !run.EndedAt.Equal(ended) {
+				t.Errorf("run spans %v to %v, want %v to %v", run.StartedAt, run.EndedAt, started, ended)
+			}
+			if run.Outcome != tc.want {
+				t.Errorf("outcome = %q, want %q", run.Outcome, tc.want)
+			}
+			if run.NextDue == nil {
+				t.Fatalf("next due is nil, want %v", tc.wantDue)
+			}
+			if !run.NextDue.Equal(tc.wantDue) {
+				t.Errorf("next due = %v, want %v", run.NextDue, tc.wantDue)
+			}
+			if got, ok := run.Stats["deleted"]; !ok || got != 2 {
+				t.Errorf("deleted stat = %d (present %v), want 2", got, ok)
+			}
+			if got, ok := run.Stats["skipped"]; !ok || got != 1 {
+				t.Errorf("skipped stat = %d (present %v), want 1", got, ok)
+			}
+			if len(run.Stats) != 2 {
+				t.Errorf("stats has %d keys, want deleted and skipped only: %v", len(run.Stats), run.Stats)
+			}
+		})
 	}
 }

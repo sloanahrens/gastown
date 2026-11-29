@@ -22,6 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/imagevalues"
+	"github.com/steveyegge/gastown/internal/jobledger"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/update"
@@ -55,6 +56,16 @@ const (
 	// updateImagesPruneMaxDefault is the most tags one --apply run deletes when
 	// --max names no other limit.
 	updateImagesPruneMaxDefault = 30
+	// updateImagesPruneJob is the job ledger job a prune apply records its run
+	// under.
+	updateImagesPruneJob = "registry_images_prune"
+	// updateImagesPruneOutcomeOK and updateImagesPruneOutcomeFailed are the
+	// outcomes a prune apply run records.
+	updateImagesPruneOutcomeOK     = "ok"
+	updateImagesPruneOutcomeFailed = "failed"
+	// updateImagesPrunePeriod is how long an ok run schedules before the next
+	// apply is due.
+	updateImagesPrunePeriod = 24 * time.Hour
 )
 
 // updateImagesSeams are the subcommand's dependencies: the town's registry,
@@ -413,6 +424,34 @@ func writeUpdateImagesPruneApply(w io.Writer, res update.PruneApplyResult) {
 		fmt.Fprintf(w, "skipped %s:%s: %v\n", s.Entry.Image, s.Entry.Tag, s.Err)
 	}
 	fmt.Fprintf(w, "deleted %d, skipped %d (deleted tags, not freed bytes)\n", len(res.Deleted), len(res.Skipped))
+}
+
+// updateImagesPruneRun is the job ledger run one prune apply records. An ok run
+// is due a day after it ends; a failed run keeps the due time the last ok run
+// set, because a failure must not push back the retry the schedule expects. With
+// no ok run, or one that set no due time, a failed run is due at its own end
+// (gt-ery4np).
+func updateImagesPruneRun(started, ended time.Time, ok bool, lastGood *jobledger.Run, res update.PruneApplyResult) jobledger.Run {
+	run := jobledger.Run{
+		Job:       updateImagesPruneJob,
+		StartedAt: started,
+		EndedAt:   ended,
+		Outcome:   updateImagesPruneOutcomeFailed,
+		Stats: map[string]int64{
+			"deleted": int64(len(res.Deleted)),
+			"skipped": int64(len(res.Skipped)),
+		},
+	}
+	due := ended
+	switch {
+	case ok:
+		run.Outcome = updateImagesPruneOutcomeOK
+		due = ended.Add(updateImagesPrunePeriod)
+	case lastGood != nil && lastGood.NextDue != nil:
+		due = *lastGood.NextDue
+	}
+	run.NextDue = &due
+	return run
 }
 
 // planUpdateImagesPrune reads the three inputs the planner decides on and plans
