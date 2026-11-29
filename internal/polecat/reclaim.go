@@ -54,12 +54,6 @@ func brokenIdleReclaimAgentBlocker(fields *beads.AgentFields, worktreeStructural
 	if strings.TrimSpace(fields.ActiveMR) != "" {
 		return "active_mr=" + fields.ActiveMR
 	}
-	if fields.PushFailed {
-		return "push_failed=true"
-	}
-	if fields.MRFailed {
-		return "mr_failed=true"
-	}
 	if strings.TrimSpace(fields.Branch) == "" {
 		return "branch=<missing>"
 	}

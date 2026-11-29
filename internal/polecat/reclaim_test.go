@@ -92,8 +92,8 @@ func TestBrokenIdleReclaimAgentBlocker(t *testing.T) {
 		{name: "dirty cleanup blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.CleanupStatus = string(CleanupUncommitted); return f }, want: "cleanup_status=has_uncommitted"},
 		{name: "hook blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.HookBead = "gt-work"; return f }, want: "hook_bead=gt-work"},
 		{name: "active mr blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.ActiveMR = "gt-mr"; return f }, want: "active_mr=gt-mr"},
-		{name: "push failed blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.PushFailed = true; return f }, want: "push_failed=true"},
-		{name: "mr failed blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.MRFailed = true; return f }, want: "mr_failed=true"},
+		{name: "push failed does not block", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.PushFailed = true; return f }, want: ""},
+		{name: "mr failed does not block", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.MRFailed = true; return f }, want: ""},
 		{name: "missing branch blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.Branch = ""; return f }, want: "branch=<missing>"},
 	}
 
