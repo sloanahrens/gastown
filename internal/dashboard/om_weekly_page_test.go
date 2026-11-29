@@ -1,8 +1,11 @@
 package dashboard
 
 import (
+	"fmt"
+	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 // omWeeklyDraw runs omWeeklyTrend over the panel and appends the block it
@@ -149,4 +152,118 @@ func TestOMWeeklyTrendDrawsNothingForAMissingOrErroredPanel(t *testing.T) {
 			}
 		})
 	}
+}
+
+// eraLabelExtent reads one era label back as the span its text covers at the
+// chart's 6.6-units-a-character estimate, so a test measures a label the way
+// the page places it.
+func eraLabelExtent(t *testing.T, x, anchor, text string) (lo, hi float64) {
+	t.Helper()
+
+	w := float64(len([]rune(text))) * 6.6
+	at := mustFloat(t, x)
+	if anchor == "end" {
+		return at - w, at
+	}
+	return at, at + w
+}
+
+// The om trend draws one dashed marker per era mark and none for the panel's
+// install events: a panel with two era cuts and fifteen install events draws
+// two markers, each on its cut's day, with labels that never overprint.
+// Reading m.events instead of m.era_marks draws fifteen and turns the marker
+// count red.
+func TestOMWeeklyMarkers(t *testing.T) {
+	t.Parallel()
+
+	weeks := []map[string]any{
+		mangoPageWeek("2026-10-05", 27, 0.25),
+		mangoPageWeek("2026-10-12", 34, 0.125),
+		mangoPageWeek("2026-10-19", 21, 0.30),
+		mangoPageWeek("2026-10-26", 18, 0.15),
+	}
+	eraMarks := []map[string]any{
+		mangoPageEvent("2026-10-10", "the sandbox era began and every seat moved to a container"),
+		mangoPageEvent("2026-10-11", "the pods replaced the sandboxes and the image was rebuilt"),
+	}
+	installs := make([]map[string]any, 0, 15)
+	for i := 0; i < 15; i++ {
+		installs = append(installs, mangoPageEvent(fmt.Sprintf("2026-10-%02d", 6+i), fmt.Sprintf("install event %d", i+1)))
+	}
+
+	dom := newPageDOM(t)
+	m := mangoPageState(MangoFresh, "fresh")
+	m["weekly"] = weeks
+	m["era_marks"] = eraMarks
+	m["events"] = installs
+	if !omWeeklyDraw(t, dom, m) {
+		t.Fatal("omWeeklyTrend drew no block for a fresh panel with four weeks")
+	}
+
+	xs := mangoAttrs(t, dom, "mgtmark", "x1")
+	if len(xs) != 2 {
+		t.Fatalf("the trend draws %d era markers for two era marks and fifteen events, want two", len(xs))
+	}
+	if dashes := mangoAttrs(t, dom, "mgtmark", "stroke-dasharray"); len(dashes) != 2 || dashes[0] != "3 3" || dashes[1] != "3 3" {
+		t.Errorf("the era markers are dashed %q, want the dashed style on both", dashes)
+	}
+	// The x span runs from the first week to a week past the last, the same
+	// span mangoTrend uses, so each marker stands on its era cut's day.
+	first := time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)
+	for i, date := range []string{"2026-10-10", "2026-10-11"} {
+		d, err := time.Parse("2006-01-02", date)
+		if err != nil {
+			t.Fatalf("reading the era date %q: %v", date, err)
+		}
+		wantX := 44 + float64(d.Sub(first))/float64(28*24*time.Hour)*(656-44)
+		if got := mustFloat(t, xs[i]); math.Abs(got-wantX) > 0.05 {
+			t.Errorf("the marker for %s is at x=%.1f, want x=%.1f on its day", date, got, wantX)
+		}
+	}
+
+	texts := mangoTexts(t, dom, "mgtwhat")
+	lxs := mangoAttrs(t, dom, "mgtwhat", "x")
+	lys := mangoAttrs(t, dom, "mgtwhat", "y")
+	anchors := mangoAttrs(t, dom, "mgtwhat", "text-anchor")
+	if len(texts) != 2 || len(lxs) != 2 || len(lys) != 2 || len(anchors) != 2 {
+		t.Fatalf("the trend draws %d era labels, want one per era mark (2)", len(texts))
+	}
+	for _, want := range []string{eraMarks[0]["what"].(string), eraMarks[1]["what"].(string)} {
+		if !strings.Contains(strings.Join(texts, "|"), want) {
+			t.Errorf("the era labels %q have no %q", texts, want)
+		}
+	}
+	// Two labels that would cover each other on one row must take separate
+	// rows; drawn over one another, their text runs together on screen.
+	for i := 0; i < len(texts); i++ {
+		for j := i + 1; j < len(texts); j++ {
+			if lys[i] != lys[j] {
+				continue
+			}
+			li, hi := eraLabelExtent(t, lxs[i], anchors[i], texts[i])
+			lj, hj := eraLabelExtent(t, lxs[j], anchors[j], texts[j])
+			if li < hj && lj < hi {
+				t.Errorf("the era labels %q and %q share the row at y=%s and cover the same text, want distinct rows or non-touching labels", texts[i], texts[j], lys[i])
+			}
+		}
+	}
+
+	t.Run("no era marks draws no markers", func(t *testing.T) {
+		t.Parallel()
+
+		dom := newPageDOM(t)
+		empty := mangoPageState(MangoFresh, "fresh")
+		empty["weekly"] = weeks
+		empty["era_marks"] = []map[string]any{}
+		empty["events"] = installs
+		if !omWeeklyDraw(t, dom, empty) {
+			t.Fatal("omWeeklyTrend drew no block for a fresh panel with four weeks")
+		}
+		if got := mangoAttrs(t, dom, "mgtmark", "x1"); len(got) != 0 {
+			t.Errorf("the trend draws %d markers with no era marks and fifteen events, want none", len(got))
+		}
+		if got := mangoAttrs(t, dom, "mgtwhat", "x"); len(got) != 0 {
+			t.Errorf("the trend labels %d era marks with none present, want none", len(got))
+		}
+	})
 }
