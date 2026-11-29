@@ -71,3 +71,15 @@ func (c alertClock) stamp(key string, at time.Time) error {
 	}
 	return nil
 }
+
+// due reports whether key should be raised at now: it is due when it was never
+// raised or was last raised every or more before now. A due item is stamped
+// with now; a raise inside the window leaves the stamp alone. A stamp that
+// cannot be written still reports due, with the write error, so the caller
+// raises the item and logs the failure rather than suppressing the alert.
+func (c alertClock) due(key string, now time.Time, every time.Duration) (bool, error) {
+	if at, ok := c.last(key); ok && now.Sub(at) < every {
+		return false, nil
+	}
+	return true, c.stamp(key, now)
+}
