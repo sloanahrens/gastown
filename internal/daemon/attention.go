@@ -1120,7 +1120,8 @@ func (d *Daemon) gatewayStatsRead(ctx context.Context) (bdgateway.GatewayStats, 
 // reason, keyed hold:red whatever the reason count. A missing file or an empty
 // record raises none. A file that cannot be read raises its own item, so the
 // failure shows rather than passing as no hold; it returns no error, so the
-// keep-previous path never runs for this kind.
+// keep-previous path never runs for this kind. When every reason names a rig,
+// only those rigs are held, so the summary opens by naming them (gt-13nl11).
 func (s *attentionSources) collectRedHold(context.Context) ([]attention.Item, error) {
 	rec, err := dispatch.ReadRedHold(s.d.config.TownRoot)
 	var summary string
@@ -1130,18 +1131,32 @@ func (s *attentionSources) collectRedHold(context.Context) ([]attention.Item, er
 	case len(rec.Reasons) == 0:
 		return nil, nil
 	default:
-		var kinds []string
+		var kinds, rigs []string
+		heldRig := map[string]bool{}
+		holdsTown := false
 		var details strings.Builder
 		for _, r := range rec.Reasons {
-			kinds = append(kinds, r.Kind)
+			kinds = append(kinds, r.Label())
+			switch {
+			case r.Rig == "":
+				holdsTown = true
+			case !heldRig[r.Rig]:
+				heldRig[r.Rig] = true
+				rigs = append(rigs, r.Rig)
+			}
 			if r.Detail != "" {
-				details.WriteString("; " + r.Kind + ": " + r.Detail)
+				details.WriteString("; " + r.Label() + ": " + r.Detail)
 			}
 			if len(r.CureBeads) > 0 {
 				details.WriteString(" (cure: " + strings.Join(r.CureBeads, ", ") + ")")
 			}
 		}
-		summary = "dispatch held by the red hold: " + strings.Join(kinds, ", ") + details.String()
+		prefix := "dispatch held by the red hold: "
+		if !holdsTown {
+			sort.Strings(rigs)
+			prefix = "dispatch to " + strings.Join(rigs, ", ") + " held by the red hold: "
+		}
+		summary = prefix + strings.Join(kinds, ", ") + details.String()
 	}
 	return []attention.Item{{Key: "hold:red", Kind: attention.KindRedHoldHeld,
 		Severity: attention.SeverityHigh, Summary: summary}}, nil

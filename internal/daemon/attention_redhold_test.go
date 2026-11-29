@@ -60,6 +60,57 @@ func TestRedHoldAttentionReportsAnUnreadableFile(t *testing.T) {
 	assert.Contains(t, items[0].Summary, "red hold unreadable")
 }
 
+// TestRedHoldAttentionNamesRigs: a hold whose every reason names a rig opens by
+// naming the distinct rigs, sorted, so a person reads which rigs are held; a
+// hold with any town-wide reason opens as before, with the rig shown as a label
+// on the reason it scopes.
+func TestRedHoldAttentionNamesRigs(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name    string
+		reasons []dispatch.RedHoldReason
+		want    string
+	}{
+		{
+			name: "every reason names its rig",
+			reasons: []dispatch.RedHoldReason{
+				{Kind: dispatch.RedHoldSweepRed, Rig: "widget", Detail: "the sweep failed"},
+				{Kind: dispatch.RedHoldSweepNoResult, Rig: "devops", Detail: "no result"},
+				{Kind: dispatch.RedHoldGreenStale, Rig: "devops", Detail: "no green sweep for 30h"},
+			},
+			want: "dispatch to devops, widget held by the red hold: " +
+				"sweep-red (widget), sweep-no-result (devops), green-stale (devops)" +
+				"; sweep-red (widget): the sweep failed" +
+				"; sweep-no-result (devops): no result" +
+				"; green-stale (devops): no green sweep for 30h",
+		},
+		{
+			name: "one town reason holds the town",
+			reasons: []dispatch.RedHoldReason{
+				{Kind: dispatch.RedHoldMainRed, Detail: "main is red"},
+				{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Detail: "the sweep failed"},
+			},
+			want: "dispatch held by the red hold: main-red, sweep-red (devops)" +
+				"; main-red: main is red" +
+				"; sweep-red (devops): the sweep failed",
+		},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: DefaultConfig(t.TempDir())}
+			require.NoError(t, dispatch.WriteRedHold(d.config.TownRoot, dispatch.RedHoldRecord{
+				Reasons: row.reasons,
+			}))
+
+			items, err := (&attentionSources{d: d}).collectRedHold(context.Background())
+			require.NoError(t, err)
+			require.Len(t, items, 1)
+			assert.Equal(t, row.want, items[0].Summary)
+		})
+	}
+}
+
 // TestRedHoldAttentionIsCollected: the collectors table has an entry for the
 // kind, so the item the collector builds is raised at all.
 func TestRedHoldAttentionIsCollected(t *testing.T) {
