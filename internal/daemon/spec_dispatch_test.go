@@ -1177,6 +1177,35 @@ func TestSpecDispatchTickLogsTheControlVMCPUPSI(t *testing.T) {
 			text: "some avg10=many avg60=37.74 avg300=35.26 total=1\n",
 			want: "cpu_psi=n/a",
 		},
+		{
+			// A percentage cannot be below zero: a negative average is a
+			// damaged file, not a pressure to print (gt-gomy4q).
+			name: "a some line whose avg10 is negative",
+			text: "some avg10=-1.00 avg60=37.74 avg300=35.26 total=1\n",
+			want: "cpu_psi=n/a",
+		},
+		{
+			name: "a some line whose avg60 is NaN",
+			text: "some avg10=33.29 avg60=nan avg300=35.26 total=1\n",
+			want: "cpu_psi=n/a",
+		},
+		{
+			name: "a some line whose avg10 is infinite",
+			text: "some avg10=inf avg60=37.74 avg300=35.26 total=1\n",
+			want: "cpu_psi=n/a",
+		},
+		{
+			name: "a some line whose avg60 is out of range",
+			text: "some avg10=33.29 avg60=1e999 avg300=35.26 total=1\n",
+			want: "cpu_psi=n/a",
+		},
+		{
+			// The tick takes one sample: the file is read once and its
+			// values are what the line carries (gt-gomy4q).
+			name: "a some line read once for the tick",
+			text: "some avg10=1.00 avg60=2.00 avg300=3.00 total=4\n",
+			want: "cpu_psi=1.00/2.00",
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -1184,7 +1213,9 @@ func TestSpecDispatchTickLogsTheControlVMCPUPSI(t *testing.T) {
 			logger, lines := lineLogger()
 			d := specDispatchFake(t, fake, logger)
 			readPath := ""
+			reads := 0
 			d.readCPUPSI = func(path string) ([]byte, error) {
+				reads++
 				readPath = path
 				return []byte(c.text), c.err
 			}
@@ -1193,6 +1224,9 @@ func TestSpecDispatchTickLogsTheControlVMCPUPSI(t *testing.T) {
 
 			if readPath != specDispatchPressurePath {
 				t.Errorf("pressure read path = %q, want %q", readPath, specDispatchPressurePath)
+			}
+			if reads != 1 {
+				t.Errorf("pressure reads over one tick = %d, want exactly 1", reads)
 			}
 			var took []string
 			for _, line := range lines() {
