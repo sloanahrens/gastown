@@ -377,6 +377,9 @@ type scriptRunHooks struct {
 	onFailure func(p *plugin.Plugin, res scriptResult)
 	onSuccess func(p *plugin.Plugin)
 	logf      func(format string, args ...any)
+	// census is called once for every finished run, whatever its outcome;
+	// nil when the daemon records no census.
+	census func(plugin string)
 }
 
 // completeScriptRun records the result and, on failure, escalates it with
@@ -393,6 +396,11 @@ type scriptRunHooks struct {
 // plugin — a failure record would spend the plugin's cooldown and a failure
 // escalation would report the shutdown as the plugin's fault (gt-7uyfc).
 func completeScriptRun(p *plugin.Plugin, res scriptResult, h scriptRunHooks) {
+	// Deferred, not called in-line: an aborted or deferred run returns early,
+	// and every outcome calls census exactly once, after the run's other hooks.
+	if h.census != nil {
+		defer h.census(p.Name)
+	}
 	if res.aborted {
 		h.logf("Handler: script plugin %s aborted (daemon shutting down); no run recorded", p.Name)
 		return

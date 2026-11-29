@@ -578,6 +578,59 @@ func TestCompleteScriptRun_DeferralRequiresOptIn(t *testing.T) {
 	}
 }
 
+// Every finished run — success, failure, skipped, deferred or aborted — calls
+// the census hook once, with the plugin's name, after the run's other hooks.
+// The deferred run and the aborted run are the branches that matter: both
+// return before the recording code, so only a call deferred at entry reaches
+// them. A nil hook is allowed, since nothing sets the field until the daemon
+// wires its logger to it.
+func TestScriptCensusHook(t *testing.T) {
+	t.Parallel()
+	p := &plugin.Plugin{Name: "x", RigName: "gastown", Path: "/p", Execution: &plugin.Execution{AllowDeferredExit: true}}
+	var cited []string
+	last, ranAfter := "", ""
+	hooks := scriptRunHooks{
+		record:    func(plugin.PluginRunRecord) error { last = "record"; return nil },
+		onFailure: func(*plugin.Plugin, scriptResult) { last = "failure" },
+		onSuccess: func(*plugin.Plugin) { last = "success" },
+		logf:      func(string, ...any) { last = "log" },
+		census: func(name string) {
+			cited = append(cited, name)
+			ranAfter = last
+		},
+	}
+	for _, c := range []struct {
+		outcome string
+		res     scriptResult
+		before  string // the last hook that ran before census
+	}{
+		{"success", scriptResult{exitCode: 0, output: "fine"}, "success"},
+		{"failure", scriptResult{exitCode: 2, output: "boom"}, "failure"},
+		{"skipped", scriptResult{exitCode: 0, output: "[plugin-result skipped]"}, "success"},
+		{"deferred", scriptResult{exitCode: scriptExitDeferred}, "log"},
+		{"aborted", scriptResult{aborted: true, exitCode: -1, err: errors.New("signal: killed")}, "log"},
+	} {
+		cited, last, ranAfter = nil, "", ""
+		completeScriptRun(p, c.res, hooks)
+		if !slices.Equal(cited, []string{"x"}) {
+			t.Errorf("%s: census calls = %v, want exactly [x]", c.outcome, cited)
+		}
+		if ranAfter != c.before {
+			t.Errorf("%s: census ran after %q, want after the other hooks (%q)", c.outcome, ranAfter, c.before)
+		}
+	}
+
+	hooks.census = nil
+	cited, last = nil, ""
+	completeScriptRun(p, scriptResult{exitCode: 0, output: "fine"}, hooks)
+	if len(cited) != 0 {
+		t.Errorf("nil census hook was called: %v", cited)
+	}
+	if last != "success" {
+		t.Errorf("a nil census hook must not disturb the run's other hooks: last=%q", last)
+	}
+}
+
 // fakeRecorder is a runRecorder. It guards its records with a mutex: the
 // daemon calls it from the script's goroutine while the test reads it.
 type fakeRecorder struct {
