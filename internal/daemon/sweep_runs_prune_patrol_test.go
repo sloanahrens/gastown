@@ -257,6 +257,44 @@ func TestSweepRunsPruneDryRunLogsOneLineAndRemovesNothing(t *testing.T) {
 	}
 }
 
+// TestSweepRunsPruneSizesOnlyPlanned: the patrol plans from the run names and
+// modification times, then sizes only the directories it will remove. A kept
+// run's tree is never listed, and the logged bytes are the removed trees' size.
+func TestSweepRunsPruneSizesOnlyPlanned(t *testing.T) {
+	t.Parallel()
+	f := newSweepRunsFixture(t, agentconfig.DiskMaintenanceModeDryRun, 2)
+	planned := f.rigTree()
+	rec := &recordingSweepRunsFS{fakeSweepRunsFS: f.fsys}
+	f.d.diskMaint.sweepRunsFS = rec
+	f.d.runSweepRunsPruneTick()
+
+	rig := filepath.Join(f.root, "gastown")
+	kept := []string{
+		filepath.Join(rig, sweepRunsName("gastown", "3a1b2c3d")),
+		filepath.Join(rig, sweepRunsName("gastown", "4a1b2c3d")),
+	}
+	for _, dir := range rec.listed {
+		for _, k := range kept {
+			if dir == k || strings.HasPrefix(dir, k+string(filepath.Separator)) {
+				t.Errorf("the patrol read the kept run's tree at %s", dir)
+			}
+		}
+	}
+	// Each planned tree is read, so the test cannot pass by reading nothing.
+	for _, p := range planned {
+		if !slices.Contains(rec.listed, p) {
+			t.Errorf("the planned run %s was not sized", p)
+		}
+	}
+	want := "disk_maintenance: sweep runs prune dry_run: would remove 3 directories, 3.0 GB, keeping 2: " +
+		"gastown/" + sweepRunsName("gastown", "0a1b2c3d") + ", " +
+		"gastown/" + sweepRunsName("gastown", "1a1b2c3d") + ", " +
+		"gastown/" + sweepRunsName("gastown", "2a1b2c3d")
+	if lines := f.logLines(); len(lines) != 1 || lines[0] != want {
+		t.Errorf("dry run line:\n got %q\nwant %q", lines, want)
+	}
+}
+
 // TestSweepRunsPruneApplyRemovesOnlyPlannedDirectories: an apply removes exactly
 // the planned directories. A file, a symlink, and a directory the sweep did not
 // write are never removed, even under a run-shaped name.

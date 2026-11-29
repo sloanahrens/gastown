@@ -186,8 +186,9 @@ type sweepRunsDirectory struct {
 	bytes   int64
 }
 
-// sweepRunsPrune plans every rig's run directories and, in apply mode, removes
-// the planned ones. It reports whether the run reached a verdict and, when it did
+// sweepRunsPrune plans every rig's run directories from their names and
+// modification times, sizes only the planned removals, and, in apply mode,
+// removes them. It reports whether the run reached a verdict and, when it did
 // not, the failure it logged: the error's message or the refusal's sentence, which
 // the failure item cuts to its first line. A listing, size or check that fails
 // refuses the run before anything is removed; a remove error stops it at that
@@ -213,7 +214,8 @@ func (d *Daemon) sweepRunsPrune(mode string, keep int, minAge time.Duration) (bo
 	}
 
 	// Every rig is planned before anything is removed, so a failure in any one
-	// refuses the whole run.
+	// refuses the whole run. The plan needs only each run's name and modification
+	// time, so a kept run's tree is not read.
 	var removals []sweepRunsDirectory
 	kept := 0
 	for _, rig := range rigs {
@@ -234,11 +236,7 @@ func (d *Daemon) sweepRunsPrune(mode string, keep int, minAge time.Duration) (bo
 			if err != nil {
 				return d.sweepRunsPruneRefuse("stat", fmt.Sprintf("cannot read %s: %v", filepath.Join(rigDir, child.Name()), err))
 			}
-			bytes, err := sweepRunsTreeBytes(fsys, filepath.Join(rigDir, child.Name()))
-			if err != nil {
-				return d.sweepRunsPruneRefuse("size", fmt.Sprintf("cannot size %s: %v", filepath.Join(rigDir, child.Name()), err))
-			}
-			entries = append(entries, sweepRunEntry{Name: child.Name(), ModTime: info.ModTime(), Bytes: bytes})
+			entries = append(entries, sweepRunEntry{Name: child.Name(), ModTime: info.ModTime()})
 		}
 		plan := planSweepRunsPrune(entries, now, keep, minAge)
 		kept += len(entries) - len(plan.Skipped) - len(plan.Remove)
@@ -247,14 +245,20 @@ func (d *Daemon) sweepRunsPrune(mode string, keep int, minAge time.Duration) (bo
 				label:   rig.Name() + "/" + r.Name,
 				rigPath: rigDir,
 				path:    filepath.Join(rigDir, r.Name),
-				bytes:   r.Bytes,
 			})
 		}
 	}
 
+	// Only the planned removals are sized, and the lines state their total. A tree
+	// that cannot be sized refuses the run before anything is removed.
 	var total int64
-	for _, r := range removals {
-		total += r.bytes
+	for i := range removals {
+		bytes, err := sweepRunsSizeRemovals(fsys, removals[i:i+1])
+		if err != nil {
+			return d.sweepRunsPruneRefuse("size", err.Error())
+		}
+		removals[i].bytes = bytes
+		total += bytes
 	}
 	if mode != agentconfig.DiskMaintenanceModeApply {
 		d.logger.Printf("disk_maintenance: sweep runs prune dry_run: would remove %s, keeping %d%s",
