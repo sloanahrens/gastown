@@ -21,6 +21,21 @@ func splitRows(n int) []Row {
 	return rows
 }
 
+// varyingRows is splitRows with every header column but landed_at set to a value
+// that differs between neighbouring rows, so no column is constant over a train
+// of two or more rows. Blank predictors would all be dropped as constant.
+func varyingRows(n int, header []string) []Row {
+	rows := splitRows(n)
+	for i, r := range rows {
+		for _, c := range header {
+			if c != "landed_at" {
+				r[c] = fmt.Sprintf("%s-%d", c, i%2)
+			}
+		}
+	}
+	return rows
+}
+
 func TestSplitByDateMatchesThePythonSplit(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -156,11 +171,57 @@ func TestPrepareDropsEachRule(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := Prepare(tc.header, SplitByEra(splitRows(3), defaultEraCuts()), tc.explain, tc.target)
+			p := Prepare(tc.header, SplitByEra(varyingRows(3, tc.header), defaultEraCuts()), tc.explain, tc.target)
 			if got := strings.Join(p.Predictors, ","); got != strings.Join(tc.predictor, ",") {
 				t.Errorf("predictors = %s, want %s", got, strings.Join(tc.predictor, ","))
 			}
 		})
+	}
+}
+
+// TestPrepareDropsConstantColumns: a predictor every training row reads the same
+// way, blank included, is dropped and named in ConstantColumns in sorted order.
+// A column with one value among blanks varies and is kept. A column constant in
+// train is dropped even though the holdout varies it, because the search learns
+// only from train. The header order differs from the sorted order, so a sort
+// that is missing fails the constant-columns row.
+func TestPrepareDropsConstantColumns(t *testing.T) {
+	t.Parallel()
+	header := []string{"same", "vary", "one", "blank", "holdout"}
+	split := EraSplit{
+		Train: []Row{
+			{"same": "gastown", "vary": "a", "one": "1", "holdout": "x"},
+			{"same": "gastown", "vary": "b", "holdout": "x"},
+			{"same": "gastown", "vary": "a", "holdout": "x"},
+		},
+		Holdout: []Row{
+			{"same": "gastown", "vary": "a", "holdout": "y"},
+		},
+	}
+	p := Prepare(header, split, nil, "rejected_before_landing")
+	if got, want := strings.Join(p.ConstantColumns, ","), "blank,holdout,same"; got != want {
+		t.Errorf("constant columns = %s, want %s", got, want)
+	}
+	if got, want := strings.Join(p.Predictors, ","), "vary,one"; got != want {
+		t.Errorf("predictors = %s, want %s", got, want)
+	}
+	if got, want := strings.Join(p.Columns, ","), "vary,one,rejected_before_landing"; got != want {
+		t.Errorf("columns = %s, want %s", got, want)
+	}
+}
+
+// TestPrepareKeepsEveryColumnWhenTrainIsEmpty: no training row reads any column
+// the same way, so an empty train drops nothing; the holdout alone cannot make a
+// column constant.
+func TestPrepareKeepsEveryColumnWhenTrainIsEmpty(t *testing.T) {
+	t.Parallel()
+	split := EraSplit{Holdout: []Row{{"rig": "gastown", "route": "a"}, {"rig": "gastown", "route": "b"}}}
+	p := Prepare([]string{"rig", "route"}, split, nil, "rejected_before_landing")
+	if got := strings.Join(p.Predictors, ","); got != "rig,route" {
+		t.Errorf("predictors = %s, want rig,route", got)
+	}
+	if len(p.ConstantColumns) != 0 {
+		t.Errorf("constant columns = %v, want none", p.ConstantColumns)
 	}
 }
 
@@ -175,6 +236,7 @@ func TestPrepareBuildsPredictorsFromTheExtractHeader(t *testing.T) {
 	// the extract does not compare an estimate's write time with the dispatch, so
 	// an estimate written after dispatch can reach a predictor. Only the report
 	// applies that check (it scores on sp_estimated_at, which is explain-only).
+	// The rows vary every header column, so none is dropped as constant.
 	const predictors = "rig,route,manual_rescue,type,priority,shaped,label_count,om_threshold,dominant_model,jev_fits20,jev_size,sp,sp_rung,sp_minutes,runtime_era,unknown_metric"
 	tests := []struct {
 		target string
@@ -186,7 +248,7 @@ func TestPrepareBuildsPredictorsFromTheExtractHeader(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.target, func(t *testing.T) {
 			t.Parallel()
-			p := Prepare(header, SplitByEra(splitRows(10), defaultEraCuts()), explainOnlyColumns, tc.target)
+			p := Prepare(header, SplitByEra(varyingRows(10, header), defaultEraCuts()), explainOnlyColumns, tc.target)
 			if got := strings.Join(p.Predictors, ","); got != tc.want {
 				t.Errorf("predictors = %s, want %s", got, tc.want)
 			}
