@@ -910,6 +910,13 @@ func (d *Daemon) newRigLandingWorker(rigName string) (*landworker.Worker, error)
 			d.clearAlerts(fmt.Sprintf("the landing of %s on %s is off the failing list", beadID, rigName),
 				failingLandingKey(rigName, beadID))
 		},
+		// A retry label that could not come off raised its alarm on the bead's
+		// retry-label lane; the pass that removes it closes that lane's key,
+		// which FailingClear's key does not reach (gt-5nhzhw).
+		RetryLabelClear: func(beadID string) {
+			d.clearAlerts(fmt.Sprintf("the retry label on %s in %s came off", beadID, rigName),
+				landingLaneKey(bd, beadID, "retry-label"))
+		},
 		Draining: d.landingPassDraining,
 		Active: func(id string) {
 			// The Active callback is the landing-stuck item's clock: a bead

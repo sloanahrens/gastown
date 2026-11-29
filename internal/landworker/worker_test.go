@@ -1788,24 +1788,52 @@ func TestPassLandingRetryLabelWriteFailureIsReported(t *testing.T) {
 	}
 }
 
-// TestPassRetryLabelLeavesAnUnparkedRunAlone: the label leaves an unparked run alone (gt-5nhzhw).
-func TestPassRetryLabelLeavesAnUnparkedRunAlone(t *testing.T) {
+// TestPassLandingRetryLabelWriteRecoveryClosesTheEscalation: a failed label
+// removal raises the retry-label alarm, and the pass that takes the label off
+// closes it (gt-5nhzhw).
+func TestPassLandingRetryLabelWriteRecoveryClosesTheEscalation(t *testing.T) {
 	t.Parallel()
 	ctx := waitCtx(t)
 	h := newHarness(t)
 	h.seedReady(t, "gt-abc")
-	cleared := make(chan string, 1)
-	h.w.FailingEscalate = func(string, string) {}
-	h.w.FailingClear = func(beadID string) { cleared <- beadID }
-	h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, pushRefusedErr() }
-	h.w.Pass(context.Background())
-	h.now = h.now.Add(infraParkWait + time.Minute)
 	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
 		t.Fatal(err)
 	}
-	h.lander.fn = nil
+	raised := make(chan string, 1)
+	h.w.Escalate = func(_, _, message string) { raised <- message }
+	cleared := make(chan string, 1)
+	h.w.RetryLabelClear = func(beadID string) { cleared <- beadID }
+	store := h.w.Beads
+	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
 	h.w.Pass(context.Background())
-	if got := recvBounded(t, ctx, cleared, "the landing's FailingClear"); got != "gt-abc" {
-		t.Fatalf("cleared %q; want the landing to close the run's escalation", got)
+	recvBounded(t, ctx, raised, "the failed label write's escalation")
+
+	// The write recovers, so this pass takes the label off and lands the bead.
+	h.w.Beads = store
+	h.w.Pass(context.Background())
+	if got := recvBounded(t, ctx, cleared, "the retry-label alarm's clear"); got != "gt-abc" {
+		t.Fatalf("cleared %q; want the retry-label alarm for gt-abc closed", got)
+	}
+}
+
+// TestPassRetryLabelLandsANeverParkedBead: a bead the operator labelled before
+// any failure has no run to end, so the label comes off and the bead lands in
+// the same pass (gt-5nhzhw).
+func TestPassRetryLabelLandsANeverParkedBead(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
+		t.Fatal(err)
+	}
+	if rep := h.w.Pass(context.Background()); rep.Landed != 1 {
+		t.Fatalf("report %v; want the never-parked labelled bead to land in the pass that removes the label", rep)
+	}
+	bead, err := h.bd.Show("gt-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if beads.HasLabel(bead, LabelLandingRetry) {
+		t.Fatalf("gt-abc still carries %s; want it removed", LabelLandingRetry)
 	}
 }
