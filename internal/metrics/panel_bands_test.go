@@ -153,3 +153,97 @@ func TestEstimateBandOf(t *testing.T) {
 		})
 	}
 }
+
+// bandRowsAt is n landing rows of the same estimate and outcome, all inside
+// the window, for a case stated by its landing count.
+func bandRowsAt(n int, minutes string) []Row {
+	rows := make([]Row, n)
+	for i := range rows {
+		rows[i] = bandRow(minutes, bandAt(-48*time.Hour), "0", "0")
+	}
+	return rows
+}
+
+func TestBuildEstimateBands(t *testing.T) {
+	t.Parallel()
+	t.Run("counts and shares of a fixture across all five bands", func(t *testing.T) {
+		t.Parallel()
+		rows := []Row{
+			// band 0: 4 landings, 1 rejected, 2 overrun
+			bandRow("5", bandAt(-48*time.Hour), "1", "1"),
+			bandRow("6", bandAt(-48*time.Hour), "0", "1"),
+			bandRow("4", bandAt(-48*time.Hour), "0", "0"),
+			bandRow("0.5", bandAt(-48*time.Hour), "0", "0"),
+			// band 1: 5 landings, 2 rejected, 0 overrun
+			bandRow("7", bandAt(-48*time.Hour), "1", "0"),
+			bandRow("8", bandAt(-48*time.Hour), "1", "0"),
+			bandRow("6.1", bandAt(-48*time.Hour), "0", "0"),
+			bandRow("7.5", bandAt(-48*time.Hour), "0", "0"),
+			bandRow("8", bandAt(-48*time.Hour), "0", "0"),
+			// band 2: 2 landings, 0 rejected, 1 overrun
+			bandRow("9", bandAt(-48*time.Hour), "0", "1"),
+			bandRow("10", bandAt(-48*time.Hour), "0", "0"),
+			// band 3: 4 landings, 4 rejected, 2 overrun
+			bandRow("11", bandAt(-48*time.Hour), "1", "1"),
+			bandRow("12", bandAt(-48*time.Hour), "1", "1"),
+			bandRow("10.5", bandAt(-48*time.Hour), "1", "0"),
+			bandRow("11", bandAt(-48*time.Hour), "1", "0"),
+			// band 4: none counted; each row is skipped by estimateBandOf
+			bandRow("13", bandAt(-29*24*time.Hour), "1", "1"),
+			bandRow("fast", bandAt(-48*time.Hour), "1", "1"),
+			bandRow("14", bandAt(time.Hour), "1", "1"),
+		}
+		got := BuildEstimateBands(rows, bandNow)
+		want := []PanelBand{
+			{Band: "6 min or under", Landings: 4, RejectedShare: 0.25, OverrunShare: 0.5, Thin: true},
+			{Band: "6 to 8", Landings: 5, RejectedShare: 0.4, OverrunShare: 0, Thin: true},
+			{Band: "8 to 10", Landings: 2, RejectedShare: 0, OverrunShare: 0.5, Thin: true},
+			{Band: "10 to 12", Landings: 4, RejectedShare: 1, OverrunShare: 0.5, Thin: true},
+			{Band: "over 12", Landings: 0, RejectedShare: 0, OverrunShare: 0, Thin: true},
+		}
+		if len(got) != len(want) {
+			t.Fatalf("got %d bands, want %d", len(got), len(want))
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("band %d = %+v, want %+v", i, got[i], want[i])
+			}
+		}
+	})
+
+	t.Run("empty input gives five zero bands, all thin", func(t *testing.T) {
+		t.Parallel()
+		got := BuildEstimateBands(nil, bandNow)
+		if len(got) != len(estimateBandNames) {
+			t.Fatalf("got %d bands, want %d", len(got), len(estimateBandNames))
+		}
+		for i, b := range got {
+			want := PanelBand{Band: estimateBandNames[i], Thin: true}
+			if b != want {
+				t.Errorf("band %d = %+v, want %+v", i, b, want)
+			}
+		}
+	})
+
+	thinTests := []struct {
+		name     string
+		landings int
+		wantThin bool
+	}{
+		{name: "29 landings in a band is thin", landings: 29, wantThin: true},
+		{name: "30 landings in a band is not thin", landings: 30, wantThin: false},
+	}
+	for _, tt := range thinTests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// band 1 ("6 to 8") takes minutes 7
+			got := BuildEstimateBands(bandRowsAt(tt.landings, "7"), bandNow)
+			if got[1].Landings != tt.landings {
+				t.Fatalf("Landings = %d, want %d", got[1].Landings, tt.landings)
+			}
+			if got[1].Thin != tt.wantThin {
+				t.Errorf("Thin = %v, want %v", got[1].Thin, tt.wantThin)
+			}
+		})
+	}
+}
