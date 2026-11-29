@@ -42,7 +42,7 @@ func pageColumnKeys(t *testing.T) (left, right []string) {
 // pair.
 func beadsPageColumns() (left, right []string) {
 	return []string{"attention", "events", "activity", "rigs", "jobs", "systemupdates", "beads", "cost"},
-		[]string{"news", "machine", "cloud", "forgejo", "om", "jev", "dolt", "mango"}
+		[]string{"news", "machine", "cloud", "forgejo", "om", "jev", "dolt"}
 }
 
 // paneAbove is the key directly before key in panes. It fails the test when
