@@ -49,12 +49,34 @@ func turnEndFromBead(issue *beads.Issue, actorSeat string) (intent.TurnEnd, time
 	if !ok {
 		return intent.TurnEnd{}, time.Time{}, false
 	}
+	e, ended := turnEndOfNote(issue.ID, note)
+	return e, ended, true
+}
+
+// turnFactsFromBead answers the turn facts issue's notes record for actorSeat as
+// intent.TurnEnd plus the note's time, skipping a later cleanup-only block that
+// records no turn; a nil issue or no recording block for it is false.
+func turnFactsFromBead(issue *beads.Issue, actorSeat string) (intent.TurnEnd, time.Time, bool) {
+	if issue == nil {
+		return intent.TurnEnd{}, time.Time{}, false
+	}
+	note, ok := land.ParseTurnFactsNote(issue.Notes, actorSeat)
+	if !ok {
+		return intent.TurnEnd{}, time.Time{}, false
+	}
+	e, ended := turnEndOfNote(issue.ID, note)
+	return e, ended, true
+}
+
+// turnEndOfNote carries note's turn facts onto the intent.TurnEnd of work bead
+// plus the note's time, the conversion both bead readers share.
+func turnEndOfNote(workBead string, note land.TurnEndNote) (intent.TurnEnd, time.Time) {
 	return intent.TurnEnd{
 		TurnState:     note.State,
 		ExitType:      note.Exit,
 		CleanupStatus: note.Cleanup,
-		WorkBead:      issue.ID,
-	}, note.Ended, true
+		WorkBead:      workBead,
+	}, note.Ended
 }
 
 // slungBeadOfSeat answers the bead s's intent record names as the one it was
