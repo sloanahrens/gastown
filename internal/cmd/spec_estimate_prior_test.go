@@ -64,6 +64,38 @@ func TestSpecEstimatePriorWithoutJev(t *testing.T) {
 	}
 }
 
+// TestSpecEstimatePriorWeightsVersion: the prior carries the weights version of
+// the newest matching record, so the estimate reuses Embed only for the weights
+// it was made with. The older record is appended last, so only its Time, not
+// its append order, can name the version that comes back.
+func TestSpecEstimatePriorWeightsVersion(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	embed := 12.0
+	newer := specPriorRecord(base.Add(time.Hour), &embed, nil)
+	newer.WeightsVersion = "embedded v1"
+	older := specPriorRecord(base, &embed, nil)
+	older.WeightsVersion = "runtime v1"
+	townRoot := specPriorLog(t, newer, older)
+	got, ok := specEstimatePrior(townRoot, io.Discard)("gt-prior", "hash-a")
+	if !ok || got.WeightsVersion != "embedded v1" {
+		t.Fatalf("prior = %+v, ok = %v, want the newest record's weights version embedded v1", got, ok)
+	}
+}
+
+// TestSpecEstimatePriorWithoutWeightsVersion: a record with embed minutes and no
+// weights_version is still a prior, with an empty WeightsVersion that the
+// estimate never reuses.
+func TestSpecEstimatePriorWithoutWeightsVersion(t *testing.T) {
+	t.Parallel()
+	embed := 12.0
+	townRoot := specPriorLog(t, specPriorRecord(time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC), &embed, nil))
+	got, ok := specEstimatePrior(townRoot, io.Discard)("gt-prior", "hash-a")
+	if want := (estimate.PriorMinutes{Embed: 12}); !ok || got != want {
+		t.Fatalf("prior = %+v, ok = %v, want %+v: a record with no weights version is still a prior", got, ok, want)
+	}
+}
+
 func TestSpecEstimatePriorAbsent(t *testing.T) {
 	t.Parallel()
 	jev := 8.0
