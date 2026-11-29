@@ -991,6 +991,59 @@ func TestRespawnCounts_CorruptStateFileIsAnError(t *testing.T) {
 	}
 }
 
+// TestRespawnCounts_NullRecordIsAnError: a state that holds a null record for a
+// bead is an error naming the bead, and no list. Skipping the record would let
+// the panel show a bead the state file tracks as never respawned (gt-34xb8p).
+func TestRespawnCounts_NullRecordIsAnError(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	writeRespawnStateFile(t, respawnStatePath(townRoot), &beadRespawnState{
+		Beads: map[string]*beadRespawnRecord{
+			"bead-1": {BeadID: "bead-1", Count: 1},
+			"bead-2": nil,
+		},
+	})
+
+	counts, err := RespawnCounts(townRoot)
+	if err == nil {
+		t.Fatalf("RespawnCounts = %+v, nil error, want a null-record error", counts)
+	}
+	if !strings.Contains(err.Error(), "bead-2") {
+		t.Errorf("error %q does not name the bead with the null record", err)
+	}
+	if counts != nil {
+		t.Errorf("RespawnCounts returned %+v alongside its error, want no list", counts)
+	}
+}
+
+// TestRespawnCounts_CorruptSettingsFileIsAnError: a settings file that will not
+// parse is an error, never the compiled-in default shown under the panel's claim
+// that its limit is the one the sling blocks on (gt-34xb8p).
+func TestRespawnCounts_CorruptSettingsFileIsAnError(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	writeRespawnStateFile(t, respawnStatePath(townRoot), &beadRespawnState{
+		Beads: map[string]*beadRespawnRecord{
+			"bead-1": {BeadID: "bead-1", Count: 1},
+		},
+	})
+	settingsPath := config.TownSettingsPath(townRoot)
+	if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settingsPath, []byte(`{"operational":`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	counts, err := RespawnCounts(townRoot)
+	if err == nil {
+		t.Fatalf("RespawnCounts = %+v, nil error, want the settings parse error", counts)
+	}
+	if counts != nil {
+		t.Errorf("RespawnCounts returned %+v alongside its error, want no list", counts)
+	}
+}
+
 // TestRespawnCounts_UnreadableStateFileIsAnError: a file that cannot be read is
 // an error too. The state path is a directory here, which fails the open for
 // every user, root included, where a permission bit may not (gt-6ttbf0).
@@ -1029,8 +1082,9 @@ func TestRespawnCounts_UnlockableStateIsAnError(t *testing.T) {
 	}
 }
 
-// TestRespawnCounts_LeavesStateFileByteIdentical: the panel's read writes
-// nothing, so it cannot re-arm a bead's budget or rewrite the file (gt-6ttbf0).
+// TestRespawnCounts_LeavesStateFileByteIdentical: the panel's read never
+// rewrites the counts file, so it cannot re-arm a bead's budget. Taking the
+// lock still creates the runtime directory and lock file (gt-6ttbf0).
 func TestRespawnCounts_LeavesStateFileByteIdentical(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
