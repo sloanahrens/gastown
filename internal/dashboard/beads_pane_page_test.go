@@ -37,10 +37,11 @@ func pageColumnKeys(t *testing.T) (left, right []string) {
 }
 
 // beadsPageColumns is the grid's column order as the operator laid it out
-// (gt-70ortp). It is the one place this file pins where a pane sits: the Beads
-// tests take the pane above Beads from it instead of restating that pair.
+// (gt-70ortp, gt-z8ko31). It is the one place this file pins where a pane sits:
+// the Beads tests take the pane above Beads from it instead of restating that
+// pair.
 func beadsPageColumns() (left, right []string) {
-	return []string{"birds", "attention", "events", "activity", "cost", "rigs", "jobs", "systemupdates", "beads"},
+	return []string{"birds", "attention", "events", "activity", "rigs", "jobs", "systemupdates", "beads", "cost"},
 		[]string{"news", "machine", "cloud", "forgejo", "om", "jev", "dolt", "mango"}
 }
 

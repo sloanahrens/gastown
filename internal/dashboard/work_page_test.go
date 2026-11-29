@@ -1171,10 +1171,11 @@ func TestWorkQueueHelpStaysOpenAcrossRedraw(t *testing.T) {
 }
 
 // TestBeadsIsAGridPanelAndLandingsStaysLast reads the embedded page: Beads is an
-// ordinary panel of the dashboard's grid, the left column's last section below
-// System updates, with no .pair wrapper or rule left, and Landings still the page's
-// last block. The Polecats half moved into the Landings block
-// (TestPolecatsIsInLandingsBetweenItsFiguresAndRows) (gt-sfpm6, gt-vcr3z, gt-lpo20).
+// ordinary panel of the dashboard's grid, under System updates, with no .pair
+// wrapper or rule left; Cost follows Beads as the left column's last section, and
+// Landings is still the page's last block. The Polecats half moved into the
+// Landings block (TestPolecatsIsInLandingsBetweenItsFiguresAndRows)
+// (gt-sfpm6, gt-vcr3z, gt-lpo20, gt-z8ko31).
 func TestBeadsIsAGridPanelAndLandingsStaysLast(t *testing.T) {
 	t.Parallel()
 
@@ -1195,8 +1196,11 @@ func TestBeadsIsAGridPanelAndLandingsStaysLast(t *testing.T) {
 	for _, tc := range []struct {
 		key, before string
 		column      string
+		last        bool
 	}{
-		{"beads", "systemupdates", cols[1]},
+		{"beads", "systemupdates", cols[1], false},
+		// Cost moved below Beads and ends the left column (gt-z8ko31).
+		{"cost", "beads", cols[1], true},
 	} {
 		at := strings.Index(tc.column, `data-fold="`+tc.key+`"`)
 		if at < 0 {
@@ -1206,7 +1210,7 @@ func TestBeadsIsAGridPanelAndLandingsStaysLast(t *testing.T) {
 		if before := strings.Index(tc.column, `data-fold="`+tc.before+`"`); before < 0 || before > at {
 			t.Errorf("the %s section does not follow the %s section in its column", tc.key, tc.before)
 		}
-		if strings.Contains(tc.column[at:], "<section") {
+		if tc.last && strings.Contains(tc.column[at:], "<section") {
 			t.Errorf("the %s section is not the last section of its column", tc.key)
 		}
 		if got := strings.Count(page, `data-fold="`+tc.key+`"`); got != 1 {
