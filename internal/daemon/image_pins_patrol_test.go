@@ -423,10 +423,8 @@ func TestImagePinsPatrolIsOffUnlessEnabled(t *testing.T) {
 		})
 	}
 
-	d := &Daemon{
-		patrolConfig:    &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: true}}},
-		disabledPatrols: map[string]bool{"image_pins": true},
-	}
+	d := imagePinsTestDaemon(t, io.Discard)
+	d.disabledPatrols = map[string]bool{"image_pins": true}
 	if d.isPatrolActive("image_pins") {
 		t.Error("isPatrolActive says image_pins runs: a town that disabled it runs no tick")
 	}
@@ -467,10 +465,7 @@ func TestStartImagePinsTicker(t *testing.T) {
 	var intervals []time.Duration
 	ticks := make(chan time.Time)
 	stops := 0
-	d := &Daemon{
-		config: &Config{TownRoot: t.TempDir()},
-		logger: log.New(io.Discard, "", 0),
-	}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 	d.newImagePinsTicker = func(interval time.Duration) (<-chan time.Time, func()) {
 		intervals = append(intervals, interval)
 		return ticks, func() { stops++ }
@@ -508,11 +503,7 @@ func TestStartImagePinsTicker(t *testing.T) {
 
 	// The production ticker, with no seam: the patrol still gets a channel and
 	// a stop func, so Run's defer has a real ticker to stop.
-	plain := &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
-		logger:       log.New(io.Discard, "", 0),
-		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: true}}},
-	}
+	plain := imagePinsTestDaemon(t, io.Discard)
 	channel, stop = plain.startImagePinsTicker()
 	if channel == nil || stop == nil {
 		t.Fatal("the patrol started no ticker without a ticker seam")
@@ -520,15 +511,20 @@ func TestStartImagePinsTicker(t *testing.T) {
 	stop()
 }
 
+// imagePinsTestDaemonFor builds a Daemon over cfg, logging to logged. It holds
+// the only Daemon literal in this file, so a field these tests set is set in
+// one place; cfg may be nil for a test that needs no town root.
+func imagePinsTestDaemonFor(cfg *Config, logged io.Writer) *Daemon {
+	return &Daemon{config: cfg, logger: log.New(logged, "", 0)}
+}
+
 // imagePinsTestDaemon is a daemon whose image_pins tick reads the test's seams.
 func imagePinsTestDaemon(t *testing.T, logged io.Writer) *Daemon {
 	t.Helper()
-	return &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
-		logger:       log.New(logged, "", 0),
-		clock:        clockwork.NewFakeClockAt(time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)),
-		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: true}}},
-	}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, logged)
+	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC))
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: true}}}
+	return d
 }
 
 // TestTriggerImagePinsTicksThroughTheTownSeams is the patrol's wiring test
@@ -578,7 +574,7 @@ func TestTriggerImagePinsOffBuildsNoSeams(t *testing.T) {
 	}
 	d.triggerImagePins()
 
-	noConfig := &Daemon{config: nil, logger: log.New(io.Discard, "", 0)}
+	noConfig := imagePinsTestDaemonFor(nil, io.Discard)
 	noConfig.newImagePinsSeams = func(context.Context) imagePinsTickSeams {
 		t.Error("a daemon with no config built the town's seams")
 		return imagePinsTickSeams{}
@@ -1010,7 +1006,7 @@ func TestReadImagePinsFile(t *testing.T) {
 	if err := os.WriteFile(path, tickPinsFile, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		return checkout, nil
 	}
@@ -1069,7 +1065,7 @@ func TestImagePinsCompareRefusesATownWithNoForgejo(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(town, "mayor", "town.json"), []byte(tc.townJSON), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
+			d := imagePinsTestDaemonFor(&Config{TownRoot: town}, io.Discard)
 			cmp, err := d.imagePinsCompare()
 			if err == nil {
 				t.Fatal("a town whose rigs name no Forgejo built a compare")
@@ -1091,7 +1087,7 @@ func TestImagePinsCompareRefusesATownWithNoForgejo(t *testing.T) {
 // compare reports it, instead of reading the file back at zero lag (gt-01lcq2).
 func TestReadImagePinTipsRefusesWithoutACompare(t *testing.T) {
 	t.Parallel()
-	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 	pins, err := d.readImagePinTips(context.Background(), tickPinsFile)
 	if err == nil {
 		t.Fatalf("readImagePinTips = %+v, want the compare's refusal", pins)
@@ -1154,7 +1150,7 @@ func TestImagePinsTipGit(t *testing.T) {
 			ctx, cancel := tt.ctx()
 			defer cancel()
 			var argv []string
-			d := &Daemon{logger: log.New(io.Discard, "", 0)}
+			d := imagePinsTestDaemonFor(nil, io.Discard)
 			d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
 				argv = cmd.Args
 				return tt.answer, []byte("fatal: could not read"), tt.runErr
@@ -1189,7 +1185,7 @@ func TestImagePinsTipGit(t *testing.T) {
 // devops pin, with run answering git, and returns its answer and error.
 func imagePinsPathCountResult(t *testing.T, run cmdRunFunc) (int, error) {
 	t.Helper()
-	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 	d.execCmd = run
 	return d.imagePinsPathCount(context.Background())(pinsReadPinURL("devops"), pinsReadDevopsCommit, pinsReadDevopsTip, []string{"cmd/"})
 }
@@ -1205,7 +1201,7 @@ func TestImagePinsPathCountRunsFilteredFetchThenRevList(t *testing.T) {
 	url, pin, tip := pinsReadPinURL("devops"), pinsReadDevopsCommit, pinsReadDevopsTip
 	paths := []string{"cmd/", "deploy/"}
 	var argv [][]string
-	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: town}, io.Discard)
 	d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
 		argv = append(argv, cmd.Args)
 		if slices.Contains(cmd.Args, "--is-shallow-repository") {
@@ -1420,7 +1416,7 @@ func TestImagePinsPathCountRefusesANegativeCount(t *testing.T) {
 // returns its answer, its error, and how many git calls it made.
 func imagePinsPathCountCalled(t *testing.T, pin, tip string) (int, int, error) {
 	t.Helper()
-	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 	calls := 0
 	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) {
 		calls++
@@ -2150,7 +2146,7 @@ func TestImagePinsAgeRunsFetchThenShowAndReturnsTipMinusPin(t *testing.T) {
 	repo := imagePinsScratchRepo(town)
 	url, pin, tip := pinsReadPinURL("devops"), pinsReadDevopsCommit, pinsReadDevopsTip
 	var argv [][]string
-	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: town}, io.Discard)
 	d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
 		argv = append(argv, cmd.Args)
 		if slices.Contains(cmd.Args, "fetch") {
@@ -2190,7 +2186,7 @@ func TestImagePinsAgeRefusesAShaThatIsNotFullHex(t *testing.T) {
 		for _, side := range []struct{ name, pin, tip string }{{"pin", tt.sha, pinsReadDevopsTip}, {"tip", pinsReadDevopsCommit, tt.sha}} {
 			t.Run(tt.name+" as the "+side.name, func(t *testing.T) {
 				t.Parallel()
-				d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+				d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 				d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) {
 					t.Error("git ran for a sha that is not 40 lowercase hex")
 					return []byte("100\n518500\n"), nil, nil
@@ -2224,7 +2220,7 @@ func TestImagePinsAgeErrorsOnAFailedOrNonNumericAnswer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			calls := 0
-			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+			d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 			d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
 				calls++
 				if tt.fails != "" && slices.Contains(cmd.Args, tt.fails) {
@@ -2281,7 +2277,7 @@ type bdCallRecord struct {
 func TestImagePinsBeadsOpensTheGTSourceRigDatabase(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
-	d := &Daemon{config: &Config{TownRoot: townRoot}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: townRoot}, io.Discard)
 	var calls []bdCallRecord
 	d.imagePinsBeadRunner = func(_ context.Context, dir string, env, args []string) ([]byte, []byte, error) {
 		calls = append(calls, bdCallRecord{dir: dir, env: env, args: args})
@@ -2314,7 +2310,7 @@ func TestImagePinsBeadsRoutesWithTheRigsBeadsDir(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	writeImagePinsTownDolt(t, townRoot, `,"dolt":{"host":"127.0.0.8","port":4507}`)
-	d := &Daemon{config: &Config{TownRoot: townRoot}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: townRoot}, io.Discard)
 	var calls []bdCallRecord
 	d.imagePinsBeadRunner = func(_ context.Context, dir string, env, args []string) ([]byte, []byte, error) {
 		calls = append(calls, bdCallRecord{dir: dir, env: env, args: args})
@@ -2408,7 +2404,7 @@ func TestImagePinsScratchRepo_IsCreatedOnceAndNeverTheLandingRepo(t *testing.T) 
 				}
 			}
 			var argv [][]string
-			d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
+			d := imagePinsTestDaemonFor(&Config{TownRoot: town}, io.Discard)
 			d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
 				argv = append(argv, cmd.Args)
 				if slices.Contains(cmd.Args, "--is-shallow-repository") {
@@ -2482,7 +2478,7 @@ func TestImagePinsScratchRepoRefusesAFailedCreate(t *testing.T) {
 // prepared.
 func imagePinsPathCountResultIn(t *testing.T, town string, run cmdRunFunc) (int, error) {
 	t.Helper()
-	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
+	d := imagePinsTestDaemonFor(&Config{TownRoot: town}, io.Discard)
 	d.execCmd = run
 	return d.imagePinsPathCount(context.Background())(pinsReadPinURL("devops"), pinsReadDevopsCommit, pinsReadDevopsTip, []string{"cmd/"})
 }
@@ -2516,7 +2512,7 @@ func TestImagePinsReadDoesNotHoldARefusal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var logs strings.Builder
-			d := &Daemon{logger: log.New(&logs, "", 0)}
+			d := imagePinsTestDaemonFor(nil, &logs)
 			for i, st := range tc.seq {
 				states := []ImagePinState{st}
 				d.holdFailedImagePins(states)
