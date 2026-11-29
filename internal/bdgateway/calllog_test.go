@@ -654,6 +654,48 @@ func TestCallConflictLogStats(t *testing.T) {
 	}
 }
 
+// TestCallConflictLogStatsJSON: the /v1/stats JSON carries conflict_verbs only
+// when a conflict was counted. TestCallConflictLogStats compares the struct, so
+// a wrong omitempty tag passes there; marshaling pins the key's absence and
+// presence.
+func TestCallConflictLogStatsJSON(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		conflict bool
+		want     bool
+	}{
+		{name: "no conflict omits the key", conflict: false, want: false},
+		{name: "a conflict carries the key", conflict: true, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			opts := testOptions(t)
+			l, err := NewCallLog(opts)
+			if err != nil {
+				t.Fatalf("NewCallLog: %v", err)
+			}
+			l.Log(CallRecord{Class: "daemon", Caller: "a", Argv: []string{"update", "gt-a"}, Conflict: tt.conflict})
+			if err := l.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			body, err := json.Marshal(l.Stats())
+			if err != nil {
+				t.Fatalf("Marshal Stats: %v", err)
+			}
+			var got map[string]json.RawMessage
+			if err := json.Unmarshal(body, &got); err != nil {
+				t.Fatalf("decode Stats JSON: %v", err)
+			}
+			_, present := got["conflict_verbs"]
+			if present != tt.want {
+				t.Errorf("conflict_verbs present = %v, want %v: %s", present, tt.want, body)
+			}
+		})
+	}
+}
+
 // TestCallActorStatsCounts: Stats counts each counted call as a read or a write
 // under its actor, adds a conflict to the actor that had one, and moves nothing
 // for a call LogUncounted records.
