@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/diskmaint/disks"
 	"github.com/steveyegge/gastown/internal/jobledger"
+	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
 // viaJobWithin runs cacheTrimClaimViaJob on the fixture's claim and returns its
@@ -1578,5 +1580,138 @@ func TestCacheTrimIsPendingLoadErrorIsLoggedOnce(t *testing.T) {
 	fresh.cacheTrimIsPending("beta", "claim-b")
 	if got := strings.Count(f.log.String(), "reading the pending marks"); got != 1 {
 		t.Errorf("the load failure is logged %d times, want once; log: %s", got, f.log)
+	}
+}
+
+// cacheTrimDueAt reports whether the tick finds the cache trim due at now.
+func cacheTrimDueAt(t *testing.T, f *cacheTrimFixture, now time.Time) bool {
+	t.Helper()
+	due, errs := f.d.diskMaintenanceDue(now)
+	if len(errs) != 0 {
+		t.Fatalf("the tick refused: %v", errs)
+	}
+	return due.cacheTrim
+}
+
+// cacheTrimReadAt is when a pending claim Job that began at start may be read:
+// the start, the Job's deadline and the margin.
+func cacheTrimReadAt(start time.Time) time.Time {
+	return start.Add(cachevol.TrimClaimJobDeadlineSeconds*time.Second + cacheTrimReadMargin)
+}
+
+// cacheTrimFailedJobJSON is the pending claim's Job, which the controller then
+// marked Failed.
+const cacheTrimFailedJobJSON = `{"items":[{"kind":"Job","metadata":{"name":"` + cacheTrimJob + `","namespace":"` + cacheTrimNamespace + `",` +
+	`"labels":{"app.kubernetes.io/name":"polecat-cache-trim","app.kubernetes.io/managed-by":"gt"}},` +
+	`"status":{"conditions":[{"type":"Failed","status":"True"}]}}]}`
+
+// TestCacheTrimReadDue pins that a pending apply run makes the trim due at the
+// run's start plus the Job's deadline plus the margin and not a second before,
+// that a conclusion recorded inside the interval keeps the read time and an
+// interval due sooner still runs, and that a pass which reads the Job to a
+// verdict clears the read time.
+func TestCacheTrimReadDue(t *testing.T) {
+	t.Parallel()
+	now := diskMaintNow
+	f := newCacheTrimFixture(t, "", map[string]cliReply{
+		cacheTrimClaimJobWaitVerb: {stderr: "error: timed out waiting for the condition", code: 1},
+		cacheTrimJobStateVerb:     {stdout: `{"status":{"active":1}}`},
+	})
+	f.d.diskMaint.now = func() time.Time { return now }
+	// The last conclusion's interval runs out a minute before the read time.
+	f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow.Add(-90*time.Minute))
+	if !viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("a pending Job = false, want true; log: %s", f.log.String())
+	}
+	readAt := cacheTrimReadAt(diskMaintNow)
+	if !cacheTrimDueAt(t, f, diskMaintNow.Add(30*time.Minute)) {
+		t.Errorf("an interval due sooner did not run")
+	}
+	// A conclusion inside the interval leaves the read time to make it due.
+	f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow)
+	if cacheTrimDueAt(t, f, readAt.Add(-time.Second)) {
+		t.Errorf("the trim is due a second before the read time")
+	}
+	if !cacheTrimDueAt(t, f, readAt) {
+		t.Errorf("the trim is not due at the read time")
+	}
+	// A second pending run starts later and must not push the read time out.
+	now = diskMaintNow.Add(10 * time.Minute)
+	if !viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("a second pending Job = false, want true; log: %s", f.log.String())
+	}
+	if !cacheTrimDueAt(t, f, readAt) {
+		t.Errorf("a later pending run pushed the read time past the first Job's deadline")
+	}
+	// A pass that reads the Job to a failed verdict clears the read time.
+	f.setOverride(cacheTrimExistingVerb, cliReply{stdout: cacheTrimFailedJobJSON})
+	if viaJob(t, f, true, map[string]string{}) {
+		t.Fatalf("a failed Job = true, want false; log: %s", f.log.String())
+	}
+	if cacheTrimDueAt(t, f, readAt) {
+		t.Errorf("the pass read the Job but did not clear the read time")
+	}
+}
+
+// TestCacheTrimReadDueNotRecordedByOtherRuns pins that a dry run, a finished run
+// and a failed run record no read time.
+func TestCacheTrimReadDueNotRecordedByOtherRuns(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		apply   bool
+		replies map[string]cliReply
+		want    bool
+	}{
+		{"a dry run", false, nil, true},
+		{"a finished run", true, map[string]cliReply{cacheTrimClaimJobLogVerb: {stdout: "removed 2 absent 0 kept 0\n"}}, true},
+		{"a failed run", true, map[string]cliReply{cacheTrimClaimJobLogVerb: {stdout: ""}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", tc.replies)
+			f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow)
+			if got := viaJob(t, f, tc.apply, map[string]string{}); got != tc.want {
+				t.Fatalf("%s: the pass = %v, want %v; log: %s", tc.name, got, tc.want, f.log.String())
+			}
+			if cacheTrimDueAt(t, f, cacheTrimReadAt(diskMaintNow)) {
+				t.Errorf("%s recorded a read time", tc.name)
+			}
+		})
+	}
+}
+
+// TestCacheTrimReadDueSurvivesAPassThatDoesNotRead pins that the read time is
+// cleared only by a pass that reads the Job: a pass that returns before the read
+// and a dry-run pass leave it as it was.
+func TestCacheTrimReadDueSurvivesAPassThatDoesNotRead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		mode  string
+		setup func(*cacheTrimFixture)
+	}{
+		{"a pass that returns before the read", agentconfig.DiskMaintenanceModeApply, func(f *cacheTrimFixture) {
+			f.setOverride(cacheTrimPreflightVerb, cliReply{stderr: "error: no configuration has been provided", code: 2})
+		}},
+		{"a dry-run pass", agentconfig.DiskMaintenanceModeDryRun, func(*cacheTrimFixture) {}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", map[string]cliReply{
+				cacheTrimClaimJobWaitVerb: {stderr: "error: timed out waiting for the condition", code: 1},
+				cacheTrimJobStateVerb:     {stdout: `{"status":{"active":1}}`},
+			})
+			if !viaJob(t, f, true, map[string]string{}) {
+				t.Fatalf("a pending Job = false, want true; log: %s", f.log.String())
+			}
+			readAt := cacheTrimReadAt(diskMaintNow)
+			f.d.diskMaint.now = func() time.Time { return readAt }
+			tc.setup(f)
+			f.d.diskMaintenanceTrim(context.Background(), tc.mode)
+			if !cacheTrimDueAt(t, f, readAt) {
+				t.Errorf("the pass cleared a read time it did not read")
+			}
+		})
 	}
 }
