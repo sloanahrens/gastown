@@ -330,6 +330,8 @@ type Worker struct {
 	// sweptAt is when the leftover-branch sweep last ran; zero on the run's
 	// first pass, which sweeps.
 	sweptAt time.Time
+	// sweepQueue holds the refs a listing found, in listing order, until the caller takes them off.
+	sweepQueue []RemoteRef
 	// sweepLogged are the leftover branches the sweep has already reported
 	// this run: one line per branch, not one per hour.
 	sweepLogged map[string]bool
