@@ -77,14 +77,14 @@ func lastSegment(name string) string {
 	return name
 }
 
-// yamlValue returns the value of a mapping entry and whether it was quoted: a
-// quoted string without its quotes, or the text up to a trailing # comment. A
-// line in a block scalar is read like any other, so a continuation line shaped
-// like an entry is a finding on its own.
-func yamlValue(raw string) (value string, quoted bool) {
+// yamlValue returns the value of a mapping entry: a quoted string without its
+// quotes, or the text up to a trailing # comment. A line in a block scalar is
+// read like any other, so a continuation line shaped like an entry is a finding
+// on its own.
+func yamlValue(raw string) string {
 	v := strings.TrimSpace(raw)
 	if v == "" {
-		return "", false
+		return ""
 	}
 	if q := v[0]; q == '"' || q == '\'' {
 		for i := 1; i < len(v); i++ {
@@ -93,10 +93,10 @@ func yamlValue(raw string) (value string, quoted bool) {
 				continue
 			}
 			if v[i] == q {
-				return v[1:i], true
+				return v[1:i]
 			}
 		}
-		return v[1:], true
+		return v[1:]
 	}
 	for i := 0; i < len(v); i++ {
 		if v[i] == '#' && (i == 0 || v[i-1] == ' ' || v[i-1] == '\t') {
@@ -104,7 +104,7 @@ func yamlValue(raw string) (value string, quoted bool) {
 			break
 		}
 	}
-	return strings.TrimSpace(v), false
+	return strings.TrimSpace(v)
 }
 
 // blockScalarBody returns the trimmed, non-blank lines of the body of a block
@@ -567,7 +567,7 @@ func FindCredentials(data []byte) []string {
 			}
 			continue
 		}
-		value, _ := yamlValue(raw)
+		value := yamlValue(raw)
 		if credentialName(name) && isSecret(name, value) {
 			found = append(found, "yaml:"+key)
 		}
@@ -588,7 +588,7 @@ func FindCredentials(data []byte) []string {
 		if !credentialName(name) {
 			continue
 		}
-		value, _ := yamlValue(raw)
+		value := yamlValue(raw)
 		if !isSecret(name, value) {
 			continue
 		}
