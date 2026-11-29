@@ -51,18 +51,23 @@ func TestBuildReviewInput(t *testing.T) {
 	repo := baseRepo{}
 
 	for _, tc := range []struct {
-		name  string
-		notes string
-		prior []Finding
-		round int
+		name     string
+		notes    string
+		prior    []Finding
+		round    int
+		labels   []string
+		followUp bool
 	}{
-		{"no notes", "", nil, 1},
-		{"one MERGE REJECTION", oneRejection, []Finding{{ID: "f-1", Severity: "major", Path: "internal/land/a.go", Line: 7, Title: "the count runs twice"}}, 2},
-		{"two MERGE REJECTIONS", twoRejections, []Finding{{ID: "f-2", Severity: "minor", Path: "internal/land/b.go", Line: 9, Title: "the label is stale"}}, 3},
+		{"no notes", "", nil, 1, nil, false},
+		{"one MERGE REJECTION", oneRejection, []Finding{{ID: "f-1", Severity: "major", Path: "internal/land/a.go", Line: 7, Title: "the count runs twice"}}, 2, nil, false},
+		{"two MERGE REJECTIONS", twoRejections, []Finding{{ID: "f-2", Severity: "minor", Path: "internal/land/b.go", Line: 9, Title: "the label is stale"}}, 3, nil, false},
+		{"a follow-up fix", "", nil, 1, []string{FollowUpLabel}, true},
+		{"a follow-up fix beside other labels", "", nil, 1, []string{"sp:8", FollowUpLabel}, true},
+		{"a label that only resembles it", "", nil, 1, []string{FollowUpLabel + "-old"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			issue := &beads.Issue{ID: "gt-abc", Description: description, Notes: tc.notes}
+			issue := &beads.Issue{ID: "gt-abc", Description: description, Notes: tc.notes, Labels: tc.labels}
 			got := BuildReviewInput(issue, comments, op, "accepted risk text", "rounds text", "base-sha", "head-sha", "polecat/x/gt-abc", "/work", repo)
 			want := ReviewInput{
 				Dir: "/work", Base: "base-sha", Head: "head-sha", Repo: repo, BeadID: "gt-abc",
@@ -73,6 +78,7 @@ func TestBuildReviewInput(t *testing.T) {
 				PolicyText:        policy.PolicyBlock(),
 				Round:             tc.round,
 				RoundsText:        "rounds text",
+				FollowUp:          tc.followUp,
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("BuildReviewInput =\n%#v\nwant\n%#v", got, want)

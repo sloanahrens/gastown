@@ -549,6 +549,7 @@ func TestVerdictReuseDigestCoversEveryField(t *testing.T) {
 	in.PolicyText = "# Landing policy"
 	in.PriorFindings = []Finding{{ID: "gt-abc.1", Severity: "major", Path: "x.go", Line: 9, Title: "x"}}
 	in.Round = 1
+	in.FollowUp = true
 	flags := []string{"-C", "--base", "--head", "--out"}
 	const om = `{"threshold":0.8}`
 	const target = "main"

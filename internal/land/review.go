@@ -213,6 +213,10 @@ type ReviewInput struct {
 	// --rounds-file when it accepts the flag (gt-3l5qy). Empty means the flag is
 	// omitted: no history, or a ledger that could not be read.
 	RoundsText string
+	// FollowUp is true when the work bead wears FollowUpLabel, so the diff is a
+	// follow-up fix (BuildReviewInput). Only the input digest reads it so far:
+	// the om flag that carries it is wired by gt-iaum4k.
+	FollowUp bool
 	// Logf receives the reviewer's warning lines; nil drops them.
 	Logf func(format string, args ...any)
 
