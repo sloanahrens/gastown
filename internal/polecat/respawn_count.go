@@ -317,8 +317,10 @@ type RespawnCount struct {
 
 // RespawnCounts returns every tracked bead's respawn count, sorted by count then
 // bead id, for the panel that lists the beads at the respawn limit (gt-6ttbf0).
-// It takes the same lock as ShouldBlockRespawn and writes nothing; a state it
-// cannot read is an error, never an empty list.
+// It takes the same lock as ShouldBlockRespawn, so on a town that holds no
+// respawn state it creates the runtime directory and the lock file; the counts
+// file itself is never written, and a state it cannot read is an error, never an
+// empty list.
 func RespawnCounts(townRoot string) ([]RespawnCount, error) {
 	respawnMu.Lock()
 	defer respawnMu.Unlock()
@@ -333,11 +335,20 @@ func RespawnCounts(townRoot string) ([]RespawnCount, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit := config.LoadOperationalConfig(townRoot).GetRecoveryConfig().MaxBeadRespawnsV()
+	// A settings file that will not parse is an error, not the compiled-in
+	// limit: the panel presents Limit as the count the sling blocks on, and a
+	// default shown as the configured one is a wrong answer, not a fallback.
+	cfg, err := config.LoadOperationalConfigChecked(townRoot)
+	if err != nil {
+		return nil, fmt.Errorf("reading the respawn limit: %w", err)
+	}
+	limit := cfg.GetRecoveryConfig().MaxBeadRespawnsV()
 	counts := make([]RespawnCount, 0, len(state.Beads))
 	for id, rec := range state.Beads {
+		// A null record is a state the panel cannot report: dropping it shows
+		// that bead as never respawned, the row a town with no counts gives.
 		if rec == nil {
-			continue
+			return nil, fmt.Errorf("respawn state %s: no record for bead %s", beadRespawnStateFile(townRoot), id)
 		}
 		counts = append(counts, RespawnCount{
 			Bead:    id,
