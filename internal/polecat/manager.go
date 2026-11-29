@@ -1811,15 +1811,6 @@ func (m *Manager) removeWithOptionsLocked(name string, opts RemoveOptions) error
 		}
 	}
 
-	// Even nuclear mode must not delete worktrees with pending MRs unless
-	// --force explicitly accepts that risk. Use the shared classifier so removal
-	// fails closed the same way recovery/listing do.
-	if !opts.Force {
-		if activeMR, blocker := m.ActiveMRRemovalBlocker(name); blocker != "" {
-			return fmt.Errorf("cannot remove polecat %s: MR %s is still pending in merge queue (%s)\nThe landing worker lands the MR; clean up after it merges\nUse --force to override (risks data loss)", name, activeMR, blocker)
-		}
-	}
-
 	// A refused removal must change nothing, so the shell check runs before the
 	// agent bead is reset and the work beads are released: otherwise a refusal
 	// leaves a "nuked" agent bead and an open, unassigned work bead that can be
@@ -2050,43 +2041,6 @@ func (m *Manager) warnf(format string, args ...any) {
 		return
 	}
 	style.PrintWarning(format, args...)
-}
-
-// ActiveMRRemovalBlocker returns the pending active-MR reason that should block
-// non-force polecat removal. It reads agent metadata from the town agent-bead
-// store, then classifies the MR/source through the normal rig beads reader.
-func (m *Manager) ActiveMRRemovalBlocker(name string) (string, string) {
-	agentID := m.agentBeadID(name)
-	_, fields, err := beads.GetAgentBead(m.agentBeads(), agentID)
-	if err != nil {
-		return "<unknown>", fmt.Sprintf("agent_lookup_error: %v", err)
-	}
-	if fields == nil {
-		return "", ""
-	}
-	activeMR := strings.TrimSpace(fields.ActiveMR)
-	if activeMR == "" {
-		return "", ""
-	}
-	return activeMR, activeMRRemovalBlocker(m.beads, fields)
-}
-
-func activeMRRemovalBlocker(reader IssueReader, fields *beads.AgentFields) string {
-	if fields == nil || strings.TrimSpace(fields.ActiveMR) == "" {
-		return ""
-	}
-	sourceHint := strings.TrimSpace(fields.LastSourceIssue)
-	if sourceHint == "" {
-		sourceHint = strings.TrimSpace(fields.HookBead)
-	}
-	assessment := AssessActiveMR(reader, ActiveMRInput{ActiveMR: fields.ActiveMR, SourceIssueHint: sourceHint})
-	if !assessment.Pending {
-		return ""
-	}
-	if assessment.Reason != "" {
-		return assessment.Reason
-	}
-	return fmt.Sprintf("active_mr=%s status=pending", strings.TrimSpace(fields.ActiveMR))
 }
 
 // ReclaimBrokenIdlePolecat removes a structurally broken idle sandbox before any

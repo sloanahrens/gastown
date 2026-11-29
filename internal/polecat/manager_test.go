@@ -3526,6 +3526,28 @@ func TestRemoveKeepsTheIntentRecordWhenTheRemovalIsRefused(t *testing.T) {
 	}
 }
 
+// An active_mr on an agent bead does not refuse a removal: nothing writes the
+// field since the merge queue was deleted (UpdateAgentActiveMR has no non-test
+// caller), so a value left there is not evidence of work still in flight
+// (gt-otrb2p). The MR id names no issue, which is the fail-closed case the old
+// blocker refused on; removal still refuses uncommitted or unpushed work
+// through the cleanup-status check above this one.
+func TestRemoveIgnoresActiveMR(t *testing.T) {
+	t.Parallel()
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
+		f.ActiveMR = "gt-mr-nowhere"
+	})
+
+	if err := mgr.Remove("toast", false); err != nil {
+		t.Fatalf("Remove of a clean polecat naming an active_mr = %v, want success", err)
+	}
+
+	if _, err := os.Stat(mgr.polecatDir("toast")); !os.IsNotExist(err) {
+		t.Fatalf("polecat dir survived removal, stat err=%v", err)
+	}
+}
+
 // writeRoutes writes a town route table, the way gt install writes
 // routes.jsonl.
 func writeRoutes(t *testing.T, townRoot string, lines ...string) {

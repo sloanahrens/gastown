@@ -3454,9 +3454,6 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	if err := shellCheck(polecatName); err != nil {
 		return err
 	}
-	if err := checkNukeActiveMRSafety(mgr, polecatName, rigName, opts.Force); err != nil {
-		return err
-	}
 
 	// Step 1: Kill tmux session unconditionally to prevent ghost sessions
 	// when IsRunning fails to detect the session.
@@ -3879,20 +3876,6 @@ func formatActorIdentity(roleInfo RoleInfo) string {
 	default:
 		return string(roleInfo.Role)
 	}
-}
-
-type activeMRRemovalChecker interface {
-	ActiveMRRemovalBlocker(name string) (activeMR, blocker string)
-}
-
-func checkNukeActiveMRSafety(checker activeMRRemovalChecker, polecatName, rigName string, force bool) error {
-	if force || checker == nil {
-		return nil
-	}
-	if activeMR, blocker := checker.ActiveMRRemovalBlocker(polecatName); blocker != "" {
-		return fmt.Errorf("cannot nuke %s/%s: MR %s is still pending in merge queue (%s)\nThe landing worker lands the MR; clean up after it merges\nUse --force to override (risks data loss)", rigName, polecatName, activeMR, blocker)
-	}
-	return nil
 }
 
 func resetPolecatAgentBeadForReuse(r *rig.Rig, rigName, polecatName string) {
