@@ -556,3 +556,90 @@ func TestPolecatNukeWarnsWhenTheKeptRecordCannotBeRemoved(t *testing.T) {
 		t.Errorf("the nuke's output = %q, want a warning naming the kept record and the error", got)
 	}
 }
+
+// newNukeE2EMissingSeat is newNukeE2E for a seat reaped before its nuke: the
+// polecat directory is gone, so removal answers ErrPolecatNotFound.
+func newNukeE2EMissingSeat(t *testing.T) *nukeE2E {
+	t.Helper()
+	f := newNukeE2E(t)
+	if err := os.RemoveAll(filepath.Join(f.rigPath, "polecats", nukeE2EPolecat)); err != nil {
+		t.Fatalf("removing the polecat seat: %v", err)
+	}
+	return f
+}
+
+// seatStop is a session stopper answering with err.
+type seatStop struct{ err error }
+
+func (s seatStop) Stop(string, bool) error { return s.err }
+
+// TestNukeOfAMissingPolecatFails pins that a nuke with no session, no worktree
+// and no agent bead reports what is missing instead of "Nuked 1 polecat(s)".
+// Any one of the three still present keeps today's success, and so does a reset
+// that failed for a reason other than not-found.
+func TestNukeOfAMissingPolecatFails(t *testing.T) {
+	t.Parallel()
+	missing := func() error { return beads.ErrNotFound }
+	for _, tc := range []struct {
+		name    string
+		stop    error
+		reset   func() error
+		wantErr bool
+	}{
+		{"no session, no worktree, no agent bead", polecat.ErrSessionNotFound, missing, true},
+		{"agent bead present", polecat.ErrSessionNotFound, func() error { return nil }, false},
+		{"session killed", nil, missing, false},
+		{"agent bead reset failed for another reason", polecat.ErrSessionNotFound, func() error { return errors.New("bd unavailable") }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newNukeE2EMissingSeat(t)
+			forgot := false
+			f.forgetKept = func(string, string) error { forgot = true; return nil }
+			r := &rig.Rig{Name: nukeE2ERig, Path: f.rigPath}
+			mgr := polecat.NewManagerWithStore(r, nil, nil, townRegistry(), f.store)
+			err := nukePolecatFullWithOptions(nukeE2EPolecat, nukeE2ERig, mgr, r, nukePolecatOptions{Deps: &nukeDeps{
+				Sessions:   seatStop{err: tc.stop},
+				SeatOrigin: nukeE2EHostSeat,
+				ReadHook:   func() string { return "" },
+				ResetAgentBead: func(rigName, polecatName string) error {
+					return resetSeatAgentBead(polecatBeadIDForRig(r, rigName, polecatName), tc.reset)
+				},
+				ForgetKept: f.forgetKept,
+				Out:        &f.out,
+			}})
+			if !forgot {
+				t.Errorf("the kept sandbox-seat record was not forgotten: cleanup runs before the verdict")
+			}
+			if !tc.wantErr {
+				if err != nil {
+					t.Fatalf("nuke = %v, want success", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("nuke succeeded, want the all-absent error")
+			}
+			for _, want := range []string{nukeE2ERig + "/" + nukeE2EPolecat, "no session", "no worktree", "no agent bead"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("nuke error = %q, want it naming %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+// TestResetSeatAgentBeadReportsItsError pins that a reset failure comes back
+// wrapped with the bead id, so the nuke can tell a missing agent bead from any
+// other error; a successful reset returns nil.
+func TestResetSeatAgentBeadReportsItsError(t *testing.T) {
+	t.Parallel()
+	const id = "gastown/polecats/onyx"
+	err := resetSeatAgentBead(id, func() error { return beads.ErrNotFound })
+	if !errors.Is(err, beads.ErrNotFound) || !strings.Contains(err.Error(), "resetting agent bead "+id) {
+		t.Errorf("reset error = %v, want it wrapping ErrNotFound and naming %s", err, id)
+	}
+	if err := resetSeatAgentBead(id, func() error { return nil }); err != nil {
+		t.Errorf("reset error = %v, want nil", err)
+	}
+}
