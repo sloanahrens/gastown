@@ -203,6 +203,13 @@ func imagePinsAgeDays(age time.Duration) int {
 	return int((age + 12*time.Hour) / (24 * time.Hour))
 }
 
+// imagePinsTrailedDays is the whole days a pin's oldest trailed commit is
+// before filedAt. The caller holds pinTrailedTooLong, so BehindSince is a read
+// time here, and the fraction of a day still in progress is not counted.
+func imagePinsTrailedDays(pin ImagePinState, filedAt time.Time) int {
+	return int(filedAt.Sub(pin.BehindSince) / (24 * time.Hour))
+}
+
 // imagePinsAgeBoundDays is the drift guard's age bound in whole days, so the
 // goal names the bound the guard refuses a pin over.
 const imagePinsAgeBoundDays = int(daemonimage.MaxPinAge / (24 * time.Hour))
@@ -212,7 +219,8 @@ const imagePinsAgeBoundDays = int(daemonimage.MaxPinAge / (24 * time.Hour))
 // hour, gt-fcsoy8), and the commit columns a seat edits to move it by hand. A
 // pin whose commit is at or past imagePinsFileAge says how old it is, because
 // its commit count alone does not show how near the guard's age bound it sits
-// (gt-yroxx2).
+// (gt-yroxx2). A pin that has trailed its source for that age says how many
+// whole days it has trailed, however new its tip (gt-4bsghy).
 // The apply command, which needs checkouts a seat does not have, follows under
 // its own heading and is never the instruction.
 func imagePinsRefreshGoal(pins []ImagePinState, filedAt time.Time) string {
@@ -223,6 +231,9 @@ func imagePinsRefreshGoal(pins []ImagePinState, filedAt time.Time) string {
 		line := fmt.Sprintf("- %s: pinned at %s; its source's origin/main is %s, %s", pin.Name, pin.Pin, pin.Tip, pinBehindPhrase(pin))
 		if pin.Age >= imagePinsFileAge {
 			line += fmt.Sprintf(", and its commit is %d days older than its tip, near the guard's %d-day bound", imagePinsAgeDays(pin.Age), imagePinsAgeBoundDays)
+		}
+		if pinTrailedTooLong(pin, filedAt) {
+			line += fmt.Sprintf(", and it has trailed its source's origin/main for %d days", imagePinsTrailedDays(pin, filedAt))
 		}
 		line += fmt.Sprintf(". Set the %s commit column in deploy/daemon/image-pins", pin.Name)
 		if seed, ok := imagePinsSeedLines[pin.Name]; ok {
