@@ -1110,12 +1110,9 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 		// A live seat whose model stream was cut before it pushed idles at its
 		// prompt, with no pushed branch for revivePushed to resume (gt-hd29ip).
-		if f, ok := s.reviveCutMemo(rig, name, res, memo); ok {
-			return f, true
-		}
-		// A live seat that stopped on an escalation of its own and went quiet
-		// after it was closed never read the answer (reviveAnswered).
-		if f, ok := s.reviveAnswered(rig, name, res, memo); ok {
+		// An unreadable model stream must not skip an answered escalation, so the
+		// two rules run through one helper (gt-qmf0d3).
+		if f, ok := s.reviveCutThenAnswered(rig, name, res, memo); ok {
 			return f, true
 		}
 		return Finding{}, false
@@ -1130,7 +1127,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		if f, ok := s.revivePushed(rig, name, res, memo); ok {
 			return f, true
 		}
-		if f, ok := s.reviveCutMemo(rig, name, res, memo); ok {
+		if f, ok, _ := s.reviveCutMemo(rig, name, res, memo); ok {
 			return f, true
 		}
 		if f, ok := s.reviveAnswered(rig, name, res, memo); ok {
@@ -1678,14 +1675,17 @@ func (s *Scanner) revivePushed(rig, name string, res liveness.Result, memo *work
 // the seat's quiet time. The guards run before the read, so a guarded seat costs
 // no backend read; a seat quiet under reviveQuiet that a guard holds is left
 // silent, as when the quiet gate ran first.
-func (s *Scanner) reviveCutMemo(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
+// The third return, streamUnknown, is true only when the Unknown is the failed
+// model-stream read, so a caller can hold that one case while returning every
+// other finding at once.
+func (s *Scanner) reviveCutMemo(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool, bool) {
 	cutter, ok := s.env.(StreamCutter)
 	if !ok {
-		return Finding{}, false
+		return Finding{}, false, false
 	}
 	dater, dated := s.env.(StreamCutDater)
 	if !dated && res.QuietFor < reviveQuiet {
-		return Finding{}, false
+		return Finding{}, false, false
 	}
 	f := Finding{Kind: "seat", Subject: name}
 	now := s.o.Now()
@@ -1695,21 +1695,21 @@ func (s *Scanner) reviveCutMemo(rig, name string, res liveness.Result, memo *wor
 	quietEnough := res.QuietFor >= reviveQuiet
 	if why, held := s.reviveHeldByHeartbeat(rig, name, now); held {
 		if !quietEnough {
-			return Finding{}, false
+			return Finding{}, false, false
 		}
 		f.Outcome, f.Detail = OutcomeSkipped, why
-		return f, true
+		return f, true, false
 	}
 	work, err := s.reviveWork(rig, name, memo)
 	if err != nil {
 		if !quietEnough {
-			return Finding{}, false
+			return Finding{}, false, false
 		}
 		f.Outcome, f.Detail = OutcomeUnknown, "quiet seat's work unreadable: "+err.Error()
-		return f, true
+		return f, true, false
 	}
 	if work == nil {
-		return Finding{}, false
+		return Finding{}, false, false
 	}
 	// The cut is read after the guards, so a guarded seat costs no backend read.
 	// A failed read is Unknown whatever the seat's quiet time: a cut whose time
@@ -1728,20 +1728,40 @@ func (s *Scanner) reviveCutMemo(rig, name string, res liveness.Result, memo *wor
 	}
 	if cutErr != nil {
 		f.Outcome, f.Detail = OutcomeUnknown, "model stream unreadable: "+cutErr.Error()
-		return f, true
+		return f, true, true
 	}
 	if !cut || quiet < reviveQuiet {
-		return Finding{}, false
+		return Finding{}, false, false
 	}
 	quietFor := quiet.Round(time.Second)
 	reason := fmt.Sprintf("patrol scan: revived %s after %s quiet: its model stream was cut and the seat never resumed; the preserved worktree resumes the bead", work.ID, quietFor)
-	return s.reviveRestart(rig, name, work, now, quietFor, reason), true
+	return s.reviveRestart(rig, name, work, now, quietFor, reason), true, false
+}
+
+// reviveCutThenAnswered runs reviveCut before reviveAnswered in the Alive
+// branch. A failed model-stream read is the one Unknown it holds: an answered
+// escalation means a decision was made and the seat resumes, so reviveAnswered
+// runs with its own guards and its finding wins when it has one; otherwise the
+// held Unknown is returned. Every other reviveCut finding — a skip, a restart,
+// or the Unknown from an unreadable seat work record — is returned at once and
+// reviveAnswered does not run, so an unreadable work record is reported exactly
+// as it was before (gt-qmf0d3).
+func (s *Scanner) reviveCutThenAnswered(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
+	f, ok, streamUnknown := s.reviveCutMemo(rig, name, res, memo)
+	if ok && !streamUnknown {
+		return f, true
+	}
+	if a, ok := s.reviveAnswered(rig, name, res, memo); ok {
+		return a, true
+	}
+	return f, ok
 }
 
 // reviveCut is reviveCutMemo with a memo of its own, for a caller whose tick
 // reads no other rule's work: TickCut checks one seat between passes.
 func (s *Scanner) reviveCut(rig, name string, res liveness.Result) (Finding, bool) {
-	return s.reviveCutMemo(rig, name, res, &workMemo{})
+	f, ok, _ := s.reviveCutMemo(rig, name, res, &workMemo{})
+	return f, ok
 }
 
 // cutAge is how long before now the cut record at was written. A zero time,
