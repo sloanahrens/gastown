@@ -1,0 +1,152 @@
+package dashboard
+
+import (
+	"strings"
+	"testing"
+)
+
+// omWeeklyDraw runs omWeeklyTrend over the panel and appends the block it
+// returns under #mango, so the Mango helpers read its parts back.
+func omWeeklyDraw(t *testing.T, dom *pageDOM, m any) bool {
+	t.Helper()
+
+	v, err := dom.vm.RunString(`(() => {
+		const b = omWeeklyTrend(` + mustJSONString(t, m) + `);
+		if (b) __byId["mango"].append(b);
+		return Boolean(b);
+	})()`)
+	if err != nil {
+		t.Fatalf("drawing the om weekly trend: %v", err)
+	}
+	return v.ToBoolean()
+}
+
+// The om trend draws the rejected share as a line with a dot and its percent at
+// each week, the week and its landings under the dot, the labelled 10% and 20%
+// gridlines, and the heading.
+func TestOMWeeklyTrendDrawsTheLineDotsAndLabels(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	m := mangoPageState(MangoFresh, "fresh")
+	m["weekly"] = []map[string]any{
+		mangoPageWeek("2026-10-05", 27, 0.25),
+		mangoPageWeek("2026-10-12", 34, 0.125),
+		mangoPageWeek("2026-10-19", 21, 0.30),
+	}
+	if !omWeeklyDraw(t, dom, m) {
+		t.Fatal("omWeeklyTrend drew no block for a fresh panel with three weeks")
+	}
+	if got := mangoTexts(t, dom, "mgthead"); len(got) != 1 || got[0] != "Rejected before landing, by week" {
+		t.Errorf("the heading reads %q, want the trend's heading", got)
+	}
+	if lines := mangoAttrs(t, dom, "mgtline", "points"); len(lines) != 1 || len(strings.Fields(lines[0])) != 3 {
+		t.Errorf("the line is drawn as %v, want one line through three weeks", lines)
+	}
+	if got := mangoAttrs(t, dom, "mgtdot", "cx"); len(got) != 3 {
+		t.Errorf("the trend draws %d dots, want one per week", len(got))
+	}
+	pcts := strings.Join(mangoTexts(t, dom, "mgtpct"), "|")
+	for _, want := range []string{"25.0%", "12.5%", "30.0%"} {
+		if !strings.Contains(pcts, want) {
+			t.Errorf("the point labels %q have no %q", pcts, want)
+		}
+	}
+	wks := strings.Join(mangoTexts(t, dom, "mgtwk"), "|")
+	for _, want := range []string{"wk of 10-05 (27)", "wk of 10-12 (34)", "wk of 10-19 (21)"} {
+		if !strings.Contains(wks, want) {
+			t.Errorf("the week labels %q have no %q", wks, want)
+		}
+	}
+	if got := strings.Join(mangoTexts(t, dom, "mgtytick"), "|"); got != "10%|20%" {
+		t.Errorf("the gridline labels read %q, want the 10%% and 20%% marks", got)
+	}
+}
+
+// A partial week is drawn as a hollow dot labelled partial; a complete week
+// beside it keeps a filled dot and no such label. Drawing the partial week
+// filled fails the fill row.
+func TestOMWeeklyTrendDrawsThePartialWeekHollowAndLabelled(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	m := mangoPageState(MangoFresh, "fresh")
+	partial := mangoPageWeek("2026-10-12", 34, 0.125)
+	partial["partial"] = true
+	m["weekly"] = []map[string]any{mangoPageWeek("2026-10-05", 27, 0.25), partial}
+	if !omWeeklyDraw(t, dom, m) {
+		t.Fatal("omWeeklyTrend drew no block for two weeks")
+	}
+	if got := mangoAttrs(t, dom, "mgtpartial", "fill"); len(got) != 1 || got[0] != "none" {
+		t.Errorf("the partial week's dot is filled %q, want a hollow dot (fill none)", got)
+	}
+	if got := mangoAttrs(t, dom, "mgtpartial", "stroke"); len(got) != 1 || got[0] != "var(--teal)" {
+		t.Errorf("the partial week's dot is stroked %q, want the line's teal outline", got)
+	}
+	if fills := mangoAttrs(t, dom, "mgtdot", "fill"); len(fills) != 2 || fills[0] != "var(--teal)" {
+		t.Errorf("the complete week's dot is filled %v, want the solid teal dot", fills)
+	}
+	wks := mangoTexts(t, dom, "mgtwk")
+	if len(wks) != 2 || !strings.Contains(wks[1], "partial") || strings.Contains(wks[0], "partial") {
+		t.Errorf("the week labels read %q, want only the partial week's label to say partial", wks)
+	}
+}
+
+// Under two placeable weeks the block carries the saying and no chart.
+func TestOMWeeklyTrendSaysNoWeeklySeriesYet(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		weekly any
+	}{
+		{"no weekly key", nil},
+		{"one week", []map[string]any{mangoPageWeek("2026-10-05", 27, 0.25)}},
+		{"a week with no share", []map[string]any{mangoPageWeek("2026-10-05", 27, 0.25), {"week": "2026-10-12", "landings": 34}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dom := newPageDOM(t)
+			m := mangoPageState(MangoFresh, "fresh")
+			if tc.weekly != nil {
+				m["weekly"] = tc.weekly
+			}
+			if !omWeeklyDraw(t, dom, m) {
+				t.Fatal("omWeeklyTrend drew no block")
+			}
+			if got := mangoTexts(t, dom, "mgthead"); len(got) != 1 || got[0] != "no weekly series yet" {
+				t.Errorf("the heading reads %q, want %q", got, "no weekly series yet")
+			}
+			if got := mangoElements(t, dom, "mgchart"); len(got) != 0 {
+				t.Errorf("the block draws %d charts under two weeks, want none", len(got))
+			}
+		})
+	}
+}
+
+// A missing, errored or absent panel has no series to draw.
+func TestOMWeeklyTrendDrawsNothingForAMissingOrErroredPanel(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		m    any
+	}{
+		{"no panel", nil},
+		{"missing panel", mangoPageState(MangoMissing, "no panel")},
+		{"errored panel", mangoPageState(MangoError, "the panel is not valid JSON")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dom := newPageDOM(t)
+			if omWeeklyDraw(t, dom, tc.m) {
+				t.Error("omWeeklyTrend drew a block for a panel with no series")
+			}
+			if kids := dom.element(t, "mango").Kids; kids != 0 {
+				t.Errorf("the panel's box holds %d children, want nothing drawn", kids)
+			}
+		})
+	}
+}
