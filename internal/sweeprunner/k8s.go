@@ -180,6 +180,9 @@ const (
 	// partDigestLength is how much of a sanitized name part's digest the name
 	// carries: enough that two ids a label cannot tell apart stay apart.
 	partDigestLength = 8
+
+	// forgejoSearchDomain lets a rig's private module resolve by bare name (gt-gmt1zq).
+	forgejoSearchDomain = "forgejo.svc.cluster.local"
 )
 
 // Job is a sweep run as the document kubectl applies: a batch/v1 Job whose pod
@@ -233,6 +236,16 @@ type PodSpec struct {
 	InitContainers               []Container  `json:"initContainers,omitempty"`
 	Containers                   []Container  `json:"containers"`
 	Volumes                      []Volume     `json:"volumes"`
+
+	// DNSConfig adds search domains to the cluster's own; a nil value renders
+	// no dnsConfig, as the sync and reader pods do.
+	DNSConfig *DNSConfig `json:"dnsConfig,omitempty"`
+}
+
+// DNSConfig is a pod's extra DNS search domains, which the kubelet appends to
+// the paths it generates from the pod's DNS policy, so the cluster's come first.
+type DNSConfig struct {
+	Searches []string `json:"searches,omitempty"`
 }
 
 // Toleration is the pod's tolerance of a node taint, as the API reads it. The
@@ -728,6 +741,10 @@ func renderJob(spec Spec) (*Job, error) {
 				InitContainers:        initContainers,
 				Containers:            containers,
 				Volumes:               volumes,
+				// The sweep's namespace is not Forgejo's: only the Job pod adds
+				// that search domain, and the sync and reader pods render none
+				// (gt-gmt1zq).
+				DNSConfig: &DNSConfig{Searches: []string{forgejoSearchDomain}},
 			}},
 		},
 	}, nil
