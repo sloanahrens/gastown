@@ -80,10 +80,12 @@ type renderFlagsRecord struct {
 	SbxChart     string `json:"sbx_chart,omitempty"`
 	SbxValues    string `json:"sbx_values,omitempty"`
 	// MountedSecrets is the --mounted-secrets list as given. The tag has no
-	// omitempty, so a nil list (the flag was not named) writes null and an
-	// empty list (named with no names) writes []; loadRenderFlags answers the
-	// flag's given bit from that difference.
+	// omitempty, so a nil list writes null and an empty list writes [].
 	MountedSecrets []string `json:"mounted_secrets"`
+	// MountedSecretsGiven is whether the flag was named at all, written apart
+	// from the list so an explicit empty list replays as given without relying
+	// on the list's nil-ness.
+	MountedSecretsGiven bool `json:"mounted_secrets_given"`
 }
 
 // renderFlagsFile is the record as the file's JSON decodes into it. Its cap,
@@ -95,6 +97,7 @@ type renderFlagsFile struct {
 	BdGatewayMaxConcurrent *int    `json:"bd_gateway_max_concurrent"`
 	BdGatewayReplicas      *int    `json:"bd_gateway_replicas"`
 	Cluster                *string `json:"cluster"`
+	MountedSecretsGiven    *bool   `json:"mounted_secrets_given"`
 	// The two retired Mac-directory flags (gt-ja7otj). A file written before the
 	// mounts were removed still carries their keys; they are decoded here only so
 	// DisallowUnknownFields reads the record instead of refusing it, and their
@@ -146,6 +149,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		SbxChart:                      f.sbxChart,
 		SbxValues:                     f.sbxValues,
 		MountedSecrets:                f.mountedSecrets,
+		MountedSecretsGiven:           f.mountedSecretsGiven,
 	}
 }
 
@@ -191,15 +195,13 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		daemonBdGatewayURLSet:         r.DaemonBdGatewayURL != "",
 		// A file written before the flag was recorded has no key for it, and false
 		// is what such a record meant: the flag's default.
-		includeStatic: r.IncludeStatic,
-		cluster:       r.Cluster,
-		sbxManifests:  r.SbxManifests,
-		sbxChart:      r.SbxChart,
-		sbxValues:     r.SbxValues,
-		// The file holds the list and not a separate given bit: a null list is a
-		// flag that was not named, and [] is a flag given with no names.
+		includeStatic:       r.IncludeStatic,
+		cluster:             r.Cluster,
+		sbxManifests:        r.SbxManifests,
+		sbxChart:            r.SbxChart,
+		sbxValues:           r.SbxValues,
 		mountedSecrets:      r.MountedSecrets,
-		mountedSecretsGiven: r.MountedSecrets != nil,
+		mountedSecretsGiven: r.MountedSecretsGiven,
 	}
 }
 
@@ -263,6 +265,14 @@ func loadRenderFlags(path string) (clusterRenderFlags, bool, error) {
 	r.Cluster = clusterControl
 	if f.Cluster != nil {
 		r.Cluster = *f.Cluster
+	}
+	// A record written by the build that recorded the list but not the given
+	// bit has no key for it. A non-nil list in such a record is an explicit
+	// empty list or a named list, so the flag was given: the list's nil-ness is
+	// the only evidence there is.
+	r.MountedSecretsGiven = r.MountedSecrets != nil
+	if f.MountedSecretsGiven != nil {
+		r.MountedSecretsGiven = *f.MountedSecretsGiven
 	}
 	return r.flags(), true, nil
 }

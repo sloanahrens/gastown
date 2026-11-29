@@ -125,8 +125,8 @@ func TestMountedSecretsFlagRecorded(t *testing.T) {
 			if !slices.Equal(recorded, tc.listed) {
 				t.Errorf("the record's mounted_secrets = %v, want the flag's %v", recorded, tc.listed)
 			}
-			// The list's nil-ness carries the flag's given bit: the file must write
-			// null for a flag that was not named and [] for one given empty.
+			// The list keeps the two apart too: the file must write null for a flag
+			// that was not named and [] for one given empty.
 			want := "null, an unnamed flag"
 			if tc.listed != nil {
 				want = "[] (an explicit empty list)"
@@ -177,6 +177,79 @@ func TestMountedSecretsFlagRecorded(t *testing.T) {
 	})
 }
 
+// TestMountedSecretsFlagEmptyListRecorded: the record writes the given bit of
+// --mounted-secrets beside its list, so an explicit empty list replays as given
+// and an unnamed flag as unset (gt-vxyq05). A record the gt-y8nrv8 build wrote
+// has no given key, and its list alone answers the bit.
+func TestMountedSecretsFlagEmptyListRecorded(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		// listed and given are the flag's two fields as the render holds them.
+		listed []string
+		given  bool
+		// legacy drops the given key from the written record, as the gt-y8nrv8
+		// build wrote it.
+		legacy bool
+	}{
+		{"a named list", []string{secretMountHMConfig, secretMountCloudCheck}, true, false},
+		{"an explicit empty list", []string{}, true, false},
+		{"an unnamed flag", nil, false, false},
+		{"a given flag with no list", nil, true, false},
+		{"a legacy record of an empty list", []string{}, true, true},
+		{"a legacy record of null", nil, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := renderFlagsFixture()
+			f.mountedSecrets, f.mountedSecretsGiven = tc.listed, tc.given
+			path := filepath.Join(t.TempDir(), "render-flags.json")
+			if err := saveRenderFlags(path, f); err != nil {
+				t.Fatalf("saveRenderFlags: %v", err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(data, &raw); err != nil {
+				t.Fatalf("decoding the recorded flags: %v", err)
+			}
+			if tc.legacy {
+				delete(raw, "mounted_secrets_given")
+				if data, err = json.Marshal(raw); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				var written bool
+				if err := json.Unmarshal(raw["mounted_secrets_given"], &written); err != nil || written != tc.given {
+					t.Errorf("the record's mounted_secrets_given = %s, want %t: the given bit is written beside the list", raw["mounted_secrets_given"], tc.given)
+				}
+			}
+			loaded, ok, err := loadRenderFlags(path)
+			if err != nil || !ok {
+				t.Fatalf("loadRenderFlags = (%t, %v), want the record", ok, err)
+			}
+			if loaded.mountedSecretsGiven != tc.given {
+				t.Errorf("loadRenderFlags mountedSecretsGiven = %t, want %t", loaded.mountedSecretsGiven, tc.given)
+			}
+			if (loaded.mountedSecrets == nil) != (tc.listed == nil) || !slices.Equal(loaded.mountedSecrets, tc.listed) {
+				t.Errorf("loadRenderFlags mountedSecrets = %v, want %v", loaded.mountedSecrets, tc.listed)
+			}
+			replay, err := (clusterRenderFlags{}).withRecorded(loaded, func(string) bool { return false })
+			if err != nil {
+				t.Fatalf("withRecorded: %v", err)
+			}
+			if replay.mountedSecretsGiven != tc.given {
+				t.Errorf("the replay is given %t, want %t: a given list mounts its names and an unnamed flag probes as today", replay.mountedSecretsGiven, tc.given)
+			}
+		})
+	}
+}
+
 // renderFlagBool is one boolean flag of the render: its field name and the
 // accessors a test drives it by. The flag struct's fields are unexported, so a
 // reflection loop cannot set them.
@@ -199,6 +272,7 @@ func renderFlagBooleans() []renderFlagBool {
 		{"tracker", func(f clusterRenderFlags) bool { return f.tracker }, func(f *clusterRenderFlags, v bool) { f.tracker = v }},
 		{"trackerBackup", func(f clusterRenderFlags) bool { return f.trackerBackup }, func(f *clusterRenderFlags, v bool) { f.trackerBackup = v }},
 		{"includeStatic", func(f clusterRenderFlags) bool { return f.includeStatic }, func(f *clusterRenderFlags, v bool) { f.includeStatic = v }},
+		{"mountedSecretsGiven", func(f clusterRenderFlags) bool { return f.mountedSecretsGiven }, func(f *clusterRenderFlags, v bool) { f.mountedSecretsGiven = v }},
 	}
 }
 
@@ -558,6 +632,7 @@ var renderFlagRecordNames = map[string]string{
 	"cloudReportsHostPath":          "CloudReportsHostPath",
 	"cloudReleasesHostPath":         "CloudReleasesHostPath",
 	"mountedSecrets":                "MountedSecrets",
+	"mountedSecretsGiven":           "MountedSecretsGiven",
 	"dashboard":                     "Dashboard",
 	"bdGatewayServicePolicyApplied": "BdGatewayServicePolicyApplied",
 	"bdGatewayURL":                  "BdGatewayURL",
@@ -588,7 +663,6 @@ func TestRenderFlagsRecordCoversTheFlagStruct(t *testing.T) {
 	// with the reason it need not.
 	notRecorded := map[string]string{
 		"daemonBdGatewayURLSet": "derived: whether the flag was named, which a non-empty recorded URL already answers on load",
-		"mountedSecretsGiven":   "derived: an explicit empty list is recorded as [] and an unnamed flag as null, so load answers the bit from the recorded list (the record's own given-bool field is bead gt-vxyq05)",
 		"dashboardClaudeDir":    "retired: the flag is refused, so a replay never carries it (gt-ja7otj)",
 		"daemonClaudeDir":       "retired: the flag is refused, so a replay never carries it (gt-ja7otj)",
 		"helm":                  "gt-sbx input: the record holds it once the gt-sbx record bead lands (gt-2bj447)",
