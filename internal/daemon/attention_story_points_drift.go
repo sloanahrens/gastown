@@ -2,9 +2,14 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
+	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/metrics"
@@ -163,4 +168,60 @@ func storyPointsDriftUnreadableItem(reason string) attention.Item {
 		Severity: attention.SeverityMedium,
 		Summary:  "story points drift cannot be read: " + reason,
 	}
+}
+
+// storyPointsWeeklyFailedKey is the item raised while a weekly run's spent week
+// stands on a failure; it shares the drift kind (gt-zfkiez).
+const storyPointsWeeklyFailedKey = "storypoints-weekly:failed"
+
+// storyPointsWeeklyFailure is the weekly run's record of a spent week: the time
+// it was spent and the error's first line (recordStoryPointsWeeklyFailed).
+type storyPointsWeeklyFailure struct {
+	At   time.Time
+	Line string
+}
+
+// readStoryPointsWeeklyFailure reads the record at path, nil when there is none.
+// A first line that is not an RFC 3339 time is an error, as is any read error
+// but a missing file: a record not read is not a record of no failure.
+func readStoryPointsWeeklyFailure(path string) (*storyPointsWeeklyFailure, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	first, rest, _ := strings.Cut(string(data), "\n")
+	at, err := time.Parse(time.RFC3339, first)
+	if err != nil {
+		return nil, fmt.Errorf("%s: the first line is not a time", path)
+	}
+	line, _, _ := strings.Cut(rest, "\n")
+	return &storyPointsWeeklyFailure{At: at, Line: line}, nil
+}
+
+// collectStoryPointsWeeklyFailed raises one medium item naming the time the weekly
+// run spent its week and that failure's first line, and drops it when the record
+// is gone. A record that cannot be read raises the same key saying so.
+func (s *attentionSources) collectStoryPointsWeeklyFailed(context.Context) ([]attention.Item, error) {
+	if s.storyPointsWeeklyFailed == nil {
+		return nil, nil
+	}
+	failure, err := s.storyPointsWeeklyFailed()
+	var summary string
+	switch {
+	case err != nil:
+		summary = "the weekly story points failure record cannot be read: " + err.Error()
+	case failure == nil:
+		return nil, nil
+	default:
+		summary = fmt.Sprintf("the weekly story points run failed at %s: %s", failure.At.Format(time.RFC3339), failure.Line)
+	}
+	return []attention.Item{{
+		Key:      storyPointsWeeklyFailedKey,
+		Kind:     attention.KindStoryPointsDrift,
+		Severity: attention.SeverityMedium,
+		Summary:  summary,
+	}}, nil
 }
