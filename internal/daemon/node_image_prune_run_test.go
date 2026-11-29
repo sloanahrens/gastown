@@ -90,26 +90,28 @@ func TestNodeImagePruneRunDry(t *testing.T) {
 }
 
 // TestNodeImagePruneRunStopsAtFailure refuses one step at a time. Each refusal
-// returns an error and no step after it runs, except the Job's delete once the apply
-// was attempted; a bad listing or image never reaches Apply. A refusal before the
-// log is read returns the zero report; the refused delete keeps the log's report.
+// returns an error naming the step, and no step after it runs, except the Job's
+// delete once the apply was attempted; a bad listing or image never reaches Apply.
+// A refusal before the log is read returns the zero report; the refused delete
+// keeps the log's report.
 func TestNodeImagePruneRunStopsAtFailure(t *testing.T) {
 	t.Parallel()
 
 	good := []byte(jsonList(jsonDeployment("gt-daemon", digestN("a"))))
 	for _, tc := range []struct {
-		name, fail, calls string
-		list              []byte
-		emptyImage        bool
-		keepsReport       bool
+		name, fail, calls, step string
+		list                    []byte
+		emptyImage              bool
+		keepsReport             bool
+		beforeTheJob            bool
 	}{
-		{name: "list refused", fail: "ListJSON", calls: "ListJSON", list: good},
-		{name: "listing has no items", calls: "ListJSON", list: []byte(`{"kind":"List","items":[]}`)},
-		{name: "empty image", calls: "ListJSON", list: good, emptyImage: true},
-		{name: "apply refused", fail: "Apply", calls: "ListJSON Apply Delete", list: good},
-		{name: "wait refused", fail: "WaitComplete", calls: "ListJSON Apply WaitComplete Delete", list: good},
-		{name: "logs refused", fail: "Logs", calls: "ListJSON Apply WaitComplete Logs Delete", list: good},
-		{name: "delete refused", fail: "Delete", calls: "ListJSON Apply WaitComplete Logs Delete", list: good, keepsReport: true},
+		{name: "list refused", fail: "ListJSON", calls: "ListJSON", list: good, step: "list the gt namespace", beforeTheJob: true},
+		{name: "listing has no items", calls: "ListJSON", list: []byte(`{"kind":"List","items":[]}`), step: "work out the spare digests", beforeTheJob: true},
+		{name: "empty image", calls: "ListJSON", list: good, emptyImage: true, step: "build the job manifest", beforeTheJob: true},
+		{name: "apply refused", fail: "Apply", calls: "ListJSON Apply Delete", list: good, step: "apply job"},
+		{name: "wait refused", fail: "WaitComplete", calls: "ListJSON Apply WaitComplete Delete", list: good, step: "wait for job"},
+		{name: "logs refused", fail: "Logs", calls: "ListJSON Apply WaitComplete Logs Delete", list: good, step: "read the log of job"},
+		{name: "delete refused", fail: "Delete", calls: "ListJSON Apply WaitComplete Logs Delete", list: good, keepsReport: true, step: "delete job"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -122,6 +124,12 @@ func TestNodeImagePruneRunStopsAtFailure(t *testing.T) {
 			rep, err := runNodeImagePrune(context.Background(), kube, "node-prune-x", image, 2, false)
 			if err == nil {
 				t.Fatalf("runNodeImagePrune error = nil, want a refusal")
+			}
+			if !strings.Contains(err.Error(), tc.step) {
+				t.Errorf("error = %q, want it to name the step %q", err, tc.step)
+			}
+			if tc.beforeTheJob && (slices.Contains(kube.calls, "Apply") || kube.sent != nil) {
+				t.Errorf("calls = %q, want Apply not called before the Job is applied", strings.Join(kube.calls, " "))
 			}
 			if tc.keepsReport {
 				if rep.Planned != 2 || len(rep.Lines) != 2 {
@@ -189,37 +197,22 @@ func TestNodeImagePruneRunMalformedLogAndDeleteFailure(t *testing.T) {
 	}
 }
 
-// TestNodeImagePruneRunFailsClosedBeforeTheJob refuses each step before the Job is
-// applied: a failed list, a refused spare list and a refused manifest. Each run ends
-// with an error naming its step, and Apply is never called.
+// TestNodeImagePruneRunFailsClosedBeforeTheJob refuses a list whose Deployment has
+// no containers: the error names the spare step and Apply is never called.
 func TestNodeImagePruneRunFailsClosedBeforeTheJob(t *testing.T) {
 	t.Parallel()
 
-	good := []byte(jsonList(jsonDeployment("gt-daemon", digestN("a"))))
-	for _, tc := range []struct {
-		name, fail, image, step string
-		list                    []byte
-	}{
-		{name: "list refused", fail: "ListJSON", list: good, image: "gt-bd:1", step: "list the gt namespace"},
-		{name: "spare list refused", list: []byte(`{"kind":"List","items":[]}`), image: "gt-bd:1", step: "work out the spare digests"},
-		{name: "deployment with no containers refused", list: []byte(`{"kind":"List","items":[{"kind":"Deployment","metadata":{"name":"gt-daemon"},"spec":{"template":{"spec":{"containers":[]}}}}]}`), image: "gt-bd:1", step: "work out the spare digests"},
-		{name: "manifest refused", list: good, image: "", step: "build the job manifest"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			kube := &fakeKube{fail: tc.fail, list: tc.list, logs: []byte(nodePruneLogDry)}
-			_, err := runNodeImagePrune(context.Background(), kube, "node-prune-x", tc.image, 2, false)
-			if err == nil {
-				t.Fatalf("runNodeImagePrune error = nil, want a refusal")
-			}
-			if !strings.Contains(err.Error(), tc.step) {
-				t.Errorf("error = %q, want it to name the step %q", err, tc.step)
-			}
-			if slices.Contains(kube.calls, "Apply") || kube.sent != nil {
-				t.Errorf("calls = %q, want Apply not called", strings.Join(kube.calls, " "))
-			}
-		})
+	noContainers := []byte(`{"kind":"List","items":[{"kind":"Deployment","metadata":{"name":"gt-daemon"},"spec":{"template":{"spec":{"containers":[]}}}}]}`)
+	kube := &fakeKube{list: noContainers, logs: []byte(nodePruneLogDry)}
+	_, err := runNodeImagePrune(context.Background(), kube, "node-prune-x", "gt-bd:1", 2, false)
+	if err == nil {
+		t.Fatalf("runNodeImagePrune error = nil, want a refusal")
+	}
+	if !strings.Contains(err.Error(), "work out the spare digests") {
+		t.Errorf("error = %q, want it to name the step %q", err, "work out the spare digests")
+	}
+	if slices.Contains(kube.calls, "Apply") || kube.sent != nil {
+		t.Errorf("calls = %q, want Apply not called", strings.Join(kube.calls, " "))
 	}
 }
 
