@@ -1392,6 +1392,10 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 		style.PrintWarning("could not record the agent for %s/%s: %v", s.RigName, s.PolecatName, err)
 	}
 
+	// The bead this session is for, on the seat's intent record: a reader names
+	// a working or escalated seat's bead from it before submission (gt-f5rov3).
+	recordSlungBead(townRoot, seat, s.HookBead, time.Now(), style.PrintWarning)
+
 	// Start session
 	t := tmux.NewTmux()
 	// A start over a dead session is a Respawn and a failed startup's kill a
