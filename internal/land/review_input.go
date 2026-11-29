@@ -31,5 +31,6 @@ func BuildReviewInput(issue *beads.Issue, comments []beads.Comment, op *config.O
 		PolicyText:        policy.PolicyBlock(),
 		Round:             reviewAttempt(issue.Notes, branch),
 		RoundsText:        roundsText,
+		FollowUp:          beads.HasLabel(issue, FollowUpLabel),
 	}
 }
