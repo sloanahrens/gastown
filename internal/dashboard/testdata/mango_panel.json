@@ -24,7 +24,8 @@
     {
       "week": "2026-10-12",
       "landings": 34,
-      "rejected_share": 0.125
+      "rejected_share": 0.125,
+      "partial": true
     }
   ],
   "events": [
