@@ -121,6 +121,85 @@ func TestDashPolecatStateInsideSpawnGrace(t *testing.T) {
 	}
 }
 
+// TestDashPolecatStateUnmeasured: a finished seat whose recorded cleanup_status
+// is missing reads recovery, and when no live probe measured its git state the
+// row says so and names the command that reads it live instead of repeating the
+// bare cleanup-unknown hint. A seat a live probe measured keeps its own reason
+// (gt-bk2wkh).
+func TestDashPolecatStateUnmeasured(t *testing.T) {
+	t.Parallel()
+	// A done seat with no assigned work reaches the cleanup-status predicate;
+	// an empty CleanupStatus is the missing record the rule is about.
+	done := func(cleanup string) *beads.AgentFields {
+		return &beads.AgentFields{AgentState: string(beads.AgentStateDone), CleanupStatus: cleanup}
+	}
+	probing := func(s polecat.LiveGitState) polecatInventoryEnv {
+		return polecatInventoryEnv{
+			WorktreePath: filepath.Join("/rig", "polecats", "topaz", "gastown"),
+			probe:        func(string, bool) polecat.LiveGitState { return s },
+		}
+	}
+	const notMeasured = "git state not measured ("
+	for _, tc := range []struct {
+		name   string
+		fields *beads.AgentFields
+		env    polecatInventoryEnv
+		state  string
+		reason string // "" means the unmeasured text must not appear
+	}{
+		{
+			name:   "no worktree path to probe",
+			fields: done(""),
+			state:  dashboard.StateRecovery,
+			reason: notMeasured + "no worktree path to probe); gt polecat check-recovery gastown/topaz reads it live",
+		},
+		{
+			name:   "a failed probe names its cause",
+			fields: done(""),
+			env:    probing(polecat.LiveGitState{Source: polecat.GitStateSourceUnknown, FailedReason: "git_state=unknown: rev-parse failed"}),
+			state:  dashboard.StateRecovery,
+			reason: notMeasured + "git_state=unknown: rev-parse failed); gt polecat check-recovery gastown/topaz reads it live",
+		},
+		{
+			name:   "a live clean probe is reusable",
+			fields: done(""),
+			env:    probing(polecat.LiveGitState{Source: polecat.GitStateSourceLive}),
+			state:  dashboard.StateIdle,
+		},
+		{
+			name:   "a measured dirty seat keeps git-dirty",
+			fields: done(string(polecat.CleanupClean)),
+			env:    probing(polecat.LiveGitState{Source: polecat.GitStateSourceLive, Dirty: true}),
+			state:  dashboard.StateRecovery,
+			reason: "git-dirty",
+		},
+		{
+			name:   "a measured seat keeps cleanup-unknown",
+			fields: done(""),
+			env:    probing(polecat.LiveGitState{Source: polecat.GitStateSourceLive, Dirty: true}),
+			state:  dashboard.StateRecovery,
+			reason: "cleanup-unknown",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			item := buildPolecatInventoryItem("gastown", "topaz", tc.fields, nil, polecatSessionSet{}, tc.env)
+			state, reason := dashPolecatState(item, false, false, false, nil)
+			if state != tc.state {
+				t.Fatalf("state = %q, want %q (disposition %+v)", state, tc.state, item.Disposition)
+			}
+			switch {
+			case tc.reason == "":
+				if strings.Contains(reason, notMeasured) {
+					t.Errorf("reason = %q; a measured reusable seat must not read as unmeasured", reason)
+				}
+			case reason != tc.reason:
+				t.Errorf("reason = %q, want %q", reason, tc.reason)
+			}
+		})
+	}
+}
+
 func TestBuildDashPolecats(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.UTC)
