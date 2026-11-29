@@ -285,6 +285,9 @@ func censusRow(token string) (CensusRow, bool) {
 		// A timed row prints its milliseconds after the count; refusing the
 		// suffix would make every record the daemon writes read as torn.
 		text, found := strings.CutSuffix(value[slash+1:], "ms")
+		// The renderer writes the suffix only for a timed row, so a /0ms row is
+		// one it never produces; the parser accepts it on purpose, since
+		// refusing it would make a record read as torn for no gain (gt-c7zgft).
 		ms, err := strconv.ParseInt(text, 10, 64)
 		if !found || err != nil || ms < 0 {
 			return CensusRow{}, false

@@ -255,6 +255,19 @@ func TestParseCensusLineReadsWhatTheLoggerWrites(t *testing.T) {
 			t.Errorf("row %+v did not name a caller", row)
 		}
 	}
+
+	// The renderer omits the suffix at zero milliseconds, so /0ms is a row it
+	// never writes, but the parser accepts the form on purpose (gt-c7zgft).
+	zero, ok := ParseCensusLine("2026/10/30 12:36:00 bd census: total=3 window=60s top: list@x=3/0ms")
+	if !ok {
+		t.Fatal("parser rejected a zero-ms row")
+	}
+	if len(zero.Rows) != 1 {
+		t.Fatalf("zero-ms line has %d rows, want 1", len(zero.Rows))
+	}
+	if row := zero.Rows[0]; row.Count != 3 || row.Ms != 0 {
+		t.Errorf("zero-ms row = %+v, want count 3 and 0ms", row)
+	}
 }
 
 // TestParseCensusLineRejectsWhatItCannotTrust: a line holding no record, a
