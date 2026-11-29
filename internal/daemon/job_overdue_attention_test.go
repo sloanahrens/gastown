@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -327,6 +329,51 @@ func TestJobOverdueAfterStart(t *testing.T) {
 			f.src.daemonStartedAt = tc.startedAt
 			if items := jobOverdueItems(t, f, []JobReading{tc.job}); (len(items) == 1) != tc.want {
 				t.Fatalf("items = %+v, want raise=%v", items, tc.want)
+			}
+		})
+	}
+}
+
+// The attention sources are built with the daemon's start time read from the
+// state file it writes at startup, the same source townhealth reads: a saved
+// start is answered, and a missing or unparsable state is the zero time, which
+// skips nothing (gt-h9gvol).
+func TestJobOverdueAfterStartWiring(t *testing.T) {
+	t.Parallel()
+	startedAt := jobOverdueNow.Add(-time.Hour)
+	for _, tc := range []struct {
+		name  string
+		write func(t *testing.T, root string)
+		want  time.Time
+	}{
+		{"saved state", func(t *testing.T, root string) {
+			t.Helper()
+			if err := SaveState(root, &State{StartedAt: startedAt}); err != nil {
+				t.Fatal(err)
+			}
+		}, startedAt},
+		{"no state file", func(*testing.T, string) {}, time.Time{}},
+		{"unparsable state", func(t *testing.T, root string) {
+			t.Helper()
+			file := StateFile(root)
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("{"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, time.Time{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			tc.write(t, f.d.config.TownRoot)
+			src := f.d.attentionSources(jobOverdueNow)
+			if src.daemonStartedAt == nil {
+				t.Fatal("daemonStartedAt is not wired")
+			}
+			if got := src.daemonStartedAt(); !got.Equal(tc.want) {
+				t.Errorf("daemonStartedAt = %v, want %v", got, tc.want)
 			}
 		})
 	}
