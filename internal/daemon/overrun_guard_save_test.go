@@ -1666,19 +1666,23 @@ func TestOverrunSaveGaveUpText_ParkedItemSaysTheStepIsUnknown(t *testing.T) {
 }
 
 // TestOverrunSaveGaveUpText_ParkedItemIsUnchangedWhenTheSaveDidNotGiveUp: a
-// parked seat whose state records a failure but no give-up keeps today's item.
+// parked seat whose state records a failure but no give-up keeps today's item,
+// the one a parked seat in the zero state gets.
 func TestOverrunSaveGaveUpText_ParkedItemIsUnchangedWhenTheSaveDidNotGiveUp(t *testing.T) {
 	t.Parallel()
+	want := parkedItemSummary(t, overrunState{Bead: "gt-aaa11"}, nil)
 	summary := parkedItemSummary(t, overrunState{Bead: "gt-aaa11", SaveFailure: "remote unreachable", SaveStage: "push"}, nil)
-	if strings.Contains(summary, "UNSAVED WORK") {
-		t.Errorf("summary = %q, want no UNSAVED WORK for a save that did not give up", summary)
+	if summary != want {
+		t.Errorf("summary = %q, want the zero-state parked seat's item %q", summary, want)
 	}
 }
 
 // TestOverrunSaveGaveUpText_ParkedItemWithUnreadableStateSaysSo: a parked seat
 // whose stop state or sandbox record cannot be read says so after today's text,
-// which never stands in for an unreadable state; a seat with no bead has no
-// state to read and keeps today's item.
+// which never stands in for an unreadable state; a host seat has no sandbox
+// record but its work is known to be in its worktree, so it names that worktree
+// and not an unknown status; a seat with no bead has no state to read and keeps
+// today's item.
 func TestOverrunSaveGaveUpText_ParkedItemWithUnreadableStateSaysSo(t *testing.T) {
 	t.Parallel()
 	gaveUp := overrunState{Bead: "gt-aaa11", Branch: stopSeat.Branch, SaveGaveUp: true, SaveFailure: "remote unreachable", SaveStage: "push"}
@@ -1688,19 +1692,23 @@ func TestOverrunSaveGaveUpText_ParkedItemWithUnreadableStateSaysSo(t *testing.T)
 		st    overrunState
 		tweak func(d *Daemon)
 		want  string
+		not   string
 	}{
 		{"a state file that does not parse", overrunState{Bead: "gt-aaa11"}, func(d *Daemon) {
 			path, _ := overrunStatePath(d.config.TownRoot, "gt-aaa11")
 			if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-		}, "UNSAVED WORK status unknown: parse overrun state"},
+		}, "UNSAVED WORK status unknown: parse overrun state", ""},
 		{"a sandbox record that cannot be read", gaveUp, func(d *Daemon) {
 			d.readSandboxRecord = func(string, string) (session.SandboxRecord, bool, error) {
 				return session.SandboxRecord{}, false, errors.New("record unreadable")
 			}
-		}, "UNSAVED WORK status unknown: record unreadable"},
-		{"a seat with no bead", overrunState{}, nil, ""},
+		}, "UNSAVED WORK status unknown: record unreadable", ""},
+		{"a host seat has no sandbox record but a known worktree", gaveUp, func(d *Daemon) {
+			d.prefixRegistryFn = func() *session.PrefixRegistry { return session.NewPrefixRegistry() }
+		}, "may exist only in its worktree", "status unknown"},
+		{"a seat with no bead", overrunState{}, nil, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1713,6 +1721,9 @@ func TestOverrunSaveGaveUpText_ParkedItemWithUnreadableStateSaysSo(t *testing.T)
 			}
 			if !strings.Contains(got, tc.want) || !strings.Contains(got, "gt polecat check-recovery") || got == today {
 				t.Errorf("summary = %q, want today's text and %q, and not today's text alone", got, tc.want)
+			}
+			if tc.not != "" && strings.Contains(got, tc.not) {
+				t.Errorf("summary = %q, want no %q", got, tc.not)
 			}
 		})
 	}

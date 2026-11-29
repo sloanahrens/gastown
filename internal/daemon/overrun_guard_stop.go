@@ -2374,11 +2374,17 @@ func (s *attentionSources) collectOverrunParkedSeats(_ context.Context) ([]atten
 	return out, nil
 }
 
+// errHostSeat is overrunUnsavedWorkLocation's error for a seat with no sandbox
+// record: it is a host seat, so its work is in its worktree. The hand-back note
+// prints it as it always did; the parked-seat item names the worktree instead.
+var errHostSeat = errors.New("the seat has no sandbox record, so it is a host seat")
+
 // overrunParkedUnsavedText is what the parked-seat item adds when the seat's
 // save gave up: the same UNSAVED WORK sentence as the hand-back note. A stop
 // state or a sandbox location that cannot be read says so, never today's text
-// alone, which says nothing of unsaved work. Empty for a save that did not give
-// up.
+// alone, which says nothing of unsaved work. A host seat has no sandbox record,
+// but its work is known to be in its worktree, so it says where that work is
+// rather than that its status is unknown. Empty for a save that did not give up.
 func (d *Daemon) overrunParkedUnsavedText(rig, polecat, bead string) string {
 	st, err := readOverrunState(d.config.TownRoot, bead)
 	if err != nil {
@@ -2389,6 +2395,9 @@ func (d *Daemon) overrunParkedUnsavedText(rig, polecat, bead string) string {
 	}
 	sessionName, workDir, err := d.overrunUnsavedWorkLocation(overrunSeat{Rig: rig, Polecat: polecat})
 	if err != nil {
+		if errors.Is(err, errHostSeat) {
+			return ". UNSAVED WORK: the seat's work may exist only in its worktree: do not remove it"
+		}
 		return ". UNSAVED WORK status unknown: " + err.Error()
 	}
 	return ". " + overrunUnsavedWorkText(st, sessionName, workDir, st.Branch, polecat, bead)
@@ -2402,14 +2411,14 @@ func overrunGuardParked(rec intent.Record) bool {
 	return !rec.Frozen && rec.Desired == intent.DesiredPark && rec.PausedBy == overrunActor && !rec.PausedAt.IsZero()
 }
 
-// overrunUnsavedWorkLocation is the sandbox session and clone of seat's work, from its record; an error says why it is unknown.
+// overrunUnsavedWorkLocation is the sandbox session and clone of seat's work, from its record; an error says why it is unknown, or is errHostSeat for a seat with no sandbox record whose work is in its worktree.
 func (d *Daemon) overrunUnsavedWorkLocation(seat overrunSeat) (session, workDir string, err error) {
 	sb, err := d.overrunSandboxSession(seat)
 	if err != nil {
 		return "", "", err
 	}
 	if sb.Session == "" {
-		return "", "", errors.New("the seat has no sandbox record, so it is a host seat")
+		return "", "", errHostSeat
 	}
 	rec, sandboxed := sb.Record, true
 	if !sb.Read {
