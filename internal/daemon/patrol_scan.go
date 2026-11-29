@@ -955,8 +955,10 @@ func (h *patrolScanHost) gitProbe() func(string) polecat.LiveGitState {
 
 // ClearStuckExit resets the seat's agent bead to idle and removes the exit
 // type gt done's ESCALATED or DEFERRED exit wrote beside it (updateAgentStateOnDone
-// writes stuck for every exit but COMPLETED). The write is guarded on the
-// record still reading as the exit the tick decided on, so a seat something else has moved on
+// writes stuck for every exit but COMPLETED). It clears the same two facts
+// from the seat's intent record first, so a reader of the record does not still
+// see the stuck exit. The write is guarded on the record still reading as the
+// exit the tick decided on, so a seat something else has moved on
 // (a fresh sling, a human) is left to it rather than overwritten with idle.
 func (h *patrolScanHost) ClearStuckExit(rig, name, wantExit string) (bool, error) {
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
@@ -978,6 +980,12 @@ func (h *patrolScanHost) ClearStuckExit(rig, name, wantExit string) (bool, error
 	if !strings.EqualFold(strings.TrimSpace(state), "stuck") ||
 		!strings.EqualFold(strings.TrimSpace(exit), strings.TrimSpace(wantExit)) {
 		return false, nil
+	}
+	// The intent record carries the same two facts: a reader would still see
+	// the stuck exit. Clearing it before the bead leaves the bead stuck when
+	// this fails, so the next call retries both.
+	if err := intent.ClearTurnEnd(h.town(), supervisor.IntentSeat(h.seat(rig, name)), wantExit, patrolscan.Actor, h.d.clk().Now()); err != nil {
+		return false, fmt.Errorf("clearing the intent record of %s: %w", id, err)
 	}
 	idle, cleared := string(beads.AgentStateIdle), ""
 	if err := beads.UpdateAgentDescriptionFields(bd, id, beads.AgentFieldUpdates{AgentState: &idle, ExitType: &cleared}); err != nil {

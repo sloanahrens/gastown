@@ -343,6 +343,33 @@ func IngestTurnEnd(townRoot string, s Seat, e TurnEnd, ended time.Time, actor st
 	return err
 }
 
+// errClearTurnEndNoMatch makes Update skip the write when the record does not
+// read as the stuck exit being cleared.
+var errClearTurnEndNoMatch = errors.New("stuck exit does not match the record")
+
+// ClearTurnEnd zeroes TurnState and ExitType when the record still reads as the
+// stuck exit the daemon cleared; TurnEndedAt stays, so a later note with the
+// same ended time does not restore them. Any other record, and an absent one, is
+// not written; an unreadable record is an error.
+func ClearTurnEnd(townRoot string, s Seat, exit, actor string, now time.Time) error {
+	_, err := Update(townRoot, s, func(r *Record) error {
+		// Update reads a broken record as held, so catch it under the lock.
+		if _, err := Read(townRoot, s); err != nil {
+			return err
+		}
+		if !strings.EqualFold(strings.TrimSpace(r.TurnState), "stuck") || !strings.EqualFold(strings.TrimSpace(r.ExitType), strings.TrimSpace(exit)) {
+			return errClearTurnEndNoMatch
+		}
+		r.TurnState, r.ExitType = "", ""
+		r.Actor, r.UpdatedAt = actor, now.UTC()
+		return nil
+	})
+	if errors.Is(err, errClearTurnEndNoMatch) {
+		return nil
+	}
+	return err
+}
+
 // ClearSubmitted returns a submitted seat to run when new work is dispatched
 // to it. A seat in any other state is left as it is.
 func ClearSubmitted(townRoot string, s Seat, actor string, now time.Time) error {
