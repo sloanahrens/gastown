@@ -27,7 +27,7 @@ func TestPollMangoHoldsThePanelInTheStatePayload(t *testing.T) {
 	if st.Mango == nil || st.Mango.State != MangoFresh {
 		t.Fatalf("the state payload holds %+v, want the fresh panel", st.Mango)
 	}
-	if len(st.Mango.Targets) != 1 || st.Mango.Counts.Earning != 1 {
+	if len(st.Mango.Targets) != 1 {
 		t.Errorf("the panel in the payload reads %+v, want its one earning target", st.Mango)
 	}
 }

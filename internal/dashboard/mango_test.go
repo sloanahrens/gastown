@@ -3,7 +3,6 @@ package dashboard
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -82,8 +81,7 @@ func mangoTargetMap(target string, positives int, verdict, box string) map[strin
 }
 
 // The panel the writer produces — the file in testdata, built from the plan's
-// own example — reads fresh, with its rows, its counts and what the analysis
-// covered.
+// own example — reads fresh, with its rows and what the analysis covered.
 func TestMangoReadsTheCollectedPanel(t *testing.T) {
 	t.Parallel()
 
@@ -101,9 +99,6 @@ func TestMangoReadsTheCollectedPanel(t *testing.T) {
 	if m.Items != 412 || m.SnapshotHours != 168 {
 		t.Errorf("items %d snapshot hours %d, want 412 and 168", m.Items, m.SnapshotHours)
 	}
-	if want := (MangoCounts{Earning: 1, NoSignal: 1, NotYet: 1}); m.Counts != want {
-		t.Errorf("counts %+v, want %+v", m.Counts, want)
-	}
 	if len(m.Targets) != 3 {
 		t.Fatalf("%d targets, want 3", len(m.Targets))
 	}
@@ -114,38 +109,6 @@ func TestMangoReadsTheCollectedPanel(t *testing.T) {
 	}
 	if got := m.Targets[2]; !got.Skipped || got.Verdict != MangoNotYet || got.BestBox != "" {
 		t.Errorf("a skipped target reads %+v", got)
-	}
-}
-
-// The panel's era counts reach the page for each side of the split, and a panel
-// from before they existed reads with none.
-func TestMangoReadsTheEraCounts(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m := ReadMango(mangoFixture(t, string(raw)), mangoNow); m.TrainEras != nil || m.HoldoutEras != nil {
-		t.Errorf("a panel with no era counts reads train %v holdout %v, want none", m.TrainEras, m.HoldoutEras)
-	}
-
-	var panel map[string]any
-	if err := json.Unmarshal(raw, &panel); err != nil {
-		t.Fatal(err)
-	}
-	panel["train_eras"] = map[string]int{"pre-sandbox": 10, "pod": 209}
-	panel["holdout_eras"] = map[string]int{"pod": 90}
-	withEras, err := json.Marshal(panel)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := ReadMango(mangoFixture(t, string(withEras)), mangoNow)
-	if want := map[string]int{"pre-sandbox": 10, "pod": 209}; !maps.Equal(m.TrainEras, want) {
-		t.Errorf("train eras %v, want %v", m.TrainEras, want)
-	}
-	if want := map[string]int{"pod": 90}; !maps.Equal(m.HoldoutEras, want) {
-		t.Errorf("holdout eras %v, want %v", m.HoldoutEras, want)
 	}
 }
 
@@ -207,58 +170,6 @@ func TestMangoReadsTheNewTargetKeys(t *testing.T) {
 	}
 }
 
-// The footer's facts — the columns the table lacks and the days each side of
-// the split covered — reach the page as the writer wrote them, each string
-// stripped and capped, and an end the page cannot place leaves no range rather
-// than half of one (review F8).
-func TestMangoReadsTheFooterFacts(t *testing.T) {
-	t.Parallel()
-
-	p := mangoPanelMap(mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, ""))
-	p["missing_columns"] = []string{"  seat class  ", "   ", "polecat minutes"}
-	p["train"] = map[string]any{"from": "2026-09-05", "to": "2026-10-17"}
-	p["holdout"] = map[string]any{"from": "2026-10-17", "to": "not a day"}
-	m := ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	if want := []string{"seat class", "polecat minutes"}; !reflect.DeepEqual(m.MissingColumns, want) {
-		t.Errorf("missing columns = %v, want %v with the blank one dropped", m.MissingColumns, want)
-	}
-	if m.Train == nil || *m.Train != (MangoSpan{From: "2026-09-05", To: "2026-10-17"}) {
-		t.Errorf("train = %+v, want 2026-09-05..2026-10-17", m.Train)
-	}
-	if m.Holdout != nil {
-		t.Errorf("holdout = %+v, want no range when one end is not a calendar day", m.Holdout)
-	}
-}
-
-// The footer's column list is bounded: a panel from another hand naming more
-// columns than the analysis needs, or a name longer than the page draws, is
-// trimmed rather than handed to the pane as it came.
-func TestMangoCapsTheMissingColumnNames(t *testing.T) {
-	t.Parallel()
-
-	names := make([]string, mangoMissingColumnsMax+3)
-	names[0] = strings.Repeat("x", mangoColumnNameMax+10)
-	for i := 1; i < len(names); i++ {
-		names[i] = fmt.Sprintf("column %d", i)
-	}
-	p := mangoPanelMap(mangoNow.Format(time.RFC3339))
-	p["missing_columns"] = names
-	m := ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	if len(m.MissingColumns) != mangoMissingColumnsMax {
-		t.Fatalf("%d missing columns, want the cap of %d", len(m.MissingColumns), mangoMissingColumnsMax)
-	}
-	if got := m.MissingColumns[0]; !strings.HasSuffix(got, "…") || len([]rune(got)) > mangoColumnNameMax+1 {
-		t.Errorf("a long column name %q is not clipped to the page's width", got)
-	}
-}
-
 // A panel from the writer before these keys existed reads exactly as it did:
 // every row is the keys it always had, and the new keys are absent from the
 // page's payload rather than present as zeroes the page would draw.
@@ -281,12 +192,6 @@ func TestMangoReadsAPanelWithoutTheNewKeys(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("a panel without the new keys reads %+v, want %+v", got, want)
 	}
-	if m.Counts != (MangoCounts{NoSignal: 1}) {
-		t.Errorf("counts %+v", m.Counts)
-	}
-	if m.MissingColumns != nil || m.Train != nil || m.Holdout != nil {
-		t.Errorf("a panel without the footer keys reads %v %v %v, want none", m.MissingColumns, m.Train, m.Holdout)
-	}
 
 	b, err := json.Marshal(got)
 	if err != nil {
@@ -299,6 +204,52 @@ func TestMangoReadsAPanelWithoutTheNewKeys(t *testing.T) {
 	for _, key := range []string{"label", "holdout_positives", "ci_low", "ci_high", "thin", "reason"} {
 		if _, ok := payload[key]; ok {
 			t.Errorf("an absent %q reached the page's payload: %s", key, b)
+		}
+	}
+}
+
+// A panel that still carries the footer keys the reader no longer knows reads
+// without error, and the page payload no longer names them: the reader ignores
+// a retired key rather than failing the panel over it or passing it through.
+func TestReadMangoIgnoresTheRetiredFooterKeys(t *testing.T) {
+	t.Parallel()
+
+	golden, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	minimal := mangoPanelMap(mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+	minimal["missing_columns"] = []string{"seat class"}
+	minimal["train"] = map[string]any{"from": "2026-09-05", "to": "2026-10-17"}
+	minimal["holdout"] = map[string]any{"from": "2026-10-17", "to": "2026-10-24"}
+	minimal["train_eras"] = map[string]int{"pod": 209}
+	minimal["holdout_eras"] = map[string]int{"pod": 90}
+
+	for _, tc := range []struct {
+		name  string
+		panel string
+	}{
+		{"the golden panel", string(golden)},
+		{"a panel of only the retired keys", mangoJSON(t, minimal)},
+	} {
+		m := ReadMango(mangoFixture(t, tc.panel), mangoNow)
+		if m.State != MangoFresh {
+			t.Errorf("%s: state %q note %q, want %q", tc.name, m.State, m.Note, MangoFresh)
+			continue
+		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(b, &payload); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"counts", "missing_columns", "train", "holdout", "train_eras", "holdout_eras"} {
+			if _, ok := payload[key]; ok {
+				t.Errorf("%s: the payload still names the retired %q: %s", tc.name, key, b)
+			}
 		}
 	}
 }
@@ -424,9 +375,6 @@ func TestMangoDropsOptionalKeysItCannotPlace(t *testing.T) {
 			got.HoldoutN != 49 || got.HoldoutRate != 0.42 || got.Verdict != MangoNoSignal {
 			t.Errorf("%s: the drop took the rest of the row: %+v", tc.name, got)
 		}
-		if m.Counts != (MangoCounts{NoSignal: 1}) {
-			t.Errorf("%s: counts %+v", tc.name, m.Counts)
-		}
 		tc.want(t, got)
 	}
 }
@@ -530,10 +478,10 @@ func TestMangoNamesEveryStateItCannotRead(t *testing.T) {
 			t.Errorf("%s: targets are null in the page's payload", tc.name)
 		}
 		// Nothing the reader rejected reaches the page's fields: a state it
-		// cannot read carries no coverage, no rows and no counts from the file
-		// it could not use.
+		// cannot read carries no coverage and no rows from the file it could
+		// not use.
 		if m.GeneratedAt != nil || m.Items != 0 || m.SnapshotHours != 0 ||
-			len(m.Targets) != 0 || m.Counts != (MangoCounts{}) {
+			len(m.Targets) != 0 {
 			t.Errorf("%s: an unread state carries panel data: %+v", tc.name, m)
 		}
 	}
@@ -598,8 +546,8 @@ func TestMangoStripsAndCapsPanelText(t *testing.T) {
 	}
 	// The verdict is the writer's word, so the page's comparison is made against
 	// the lowercased form.
-	if row.Verdict != MangoEarning || m.Counts.Earning != 1 {
-		t.Errorf("an upper-cased verdict reads %+v with counts %+v", row, m.Counts)
+	if row.Verdict != MangoEarning {
+		t.Errorf("an upper-cased verdict reads %+v", row)
 	}
 }
 
@@ -1407,8 +1355,7 @@ func mangoFirstObject(t *testing.T, v any) map[string]any {
 // The page payload names the new keys as the writer's file does, so the reader
 // and the page speak one schema. Guards the json tags on Mango.Weekly,
 // MangoWeek, MangoEvent, Mango.EraMarks, MangoBand, MangoTarget.Conditions,
-// MangoCondition, MangoTarget.LastPositive, Mango.MissingColumns, Mango.Train
-// and Mango.Holdout.
+// MangoCondition and MangoTarget.LastPositive.
 func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	t.Parallel()
 
@@ -1422,9 +1369,6 @@ func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	p["events"] = []map[string]any{mangoEventRow("2026-10-10", "flash seats")}
 	p["era_marks"] = []map[string]any{mangoEventRow("2026-10-29", "runtime era: sandbox")}
 	p["estimate_bands"] = []map[string]any{mangoBandRow("6 to 8", 34, 0.125, 0.0625, true)}
-	p["missing_columns"] = []string{"seat class"}
-	p["train"] = map[string]any{"from": "2026-09-05", "to": "2026-10-17"}
-	p["holdout"] = map[string]any{"from": "2026-10-17", "to": "2026-10-24"}
 	m := ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
 	if m.State != MangoFresh {
 		t.Fatalf("state %q note %q", m.State, m.Note)
@@ -1446,13 +1390,12 @@ func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 			}
 		}
 	}
-	keys("the panel", payload, "weekly", "events", "era_marks", "estimate_bands", "missing_columns", "train", "holdout")
+	keys("the panel", payload, "weekly", "events", "era_marks", "estimate_bands")
 	keys("a week", mangoFirstObject(t, payload["weekly"]), "week", "landings", "rejected_share", "partial")
 	keys("an event", mangoFirstObject(t, payload["events"]), "date", "what")
 	keys("an era mark", mangoFirstObject(t, payload["era_marks"]), "date", "what")
 	keys("a band", mangoFirstObject(t, payload["estimate_bands"]),
 		"band", "landings", "rejected_share", "overrun_share", "thin")
-	keys("the train span", mangoObject(t, payload["train"]), "from", "to")
 	target := mangoFirstObject(t, payload["targets"])
 	keys("a target", target, "conditions", "last_positive")
 	keys("a condition", mangoFirstObject(t, target["conditions"]), "text", "share", "narrows")
