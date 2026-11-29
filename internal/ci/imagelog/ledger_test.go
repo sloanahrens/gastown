@@ -143,12 +143,18 @@ func TestLedgerRotate(t *testing.T) {
 			t.Errorf("live ledger = %q after a refused rotation, want it unchanged %q", live, old.Line())
 		}
 	})
-	t.Run("a stat failure is an error", func(t *testing.T) {
+	t.Run("a stat failure is an error and leaves the live file unchanged", func(t *testing.T) {
 		t.Parallel()
 		l, _ := newTestLedger(t)
+		if err := l.Append(Record{RunID: 1}); err != nil {
+			t.Fatalf("Append(old): %v", err)
+		}
 		l.stat = func(string) (os.FileInfo, error) { return nil, errors.New("stat refused") }
-		if err := l.Append(Record{RunID: 1}); err == nil {
+		if err := l.Append(Record{RunID: 2}); err == nil {
 			t.Fatal("Append returned no error after a refused stat; want an error")
+		}
+		if live, err := os.ReadFile(l.path); err != nil || !bytes.Equal(live, Record{RunID: 1}.Line()) {
+			t.Errorf("live ledger = %q (%v) after a refused stat, want it unchanged", live, err)
 		}
 	})
 }

@@ -13,7 +13,7 @@ import (
 const maxLedgerBytes = 4 << 20
 
 // Ledger appends one Record per images run to the town's run file,
-// .runtime/imagebuilds/runs.jsonl.
+// .runtime/imagebuilds/runs.jsonl. One process writes the ledger; a rotation replaces .1 on purpose, and maxBytes <= 0 turns rotation off.
 type Ledger struct {
 	path     string
 	maxBytes int64
@@ -63,8 +63,6 @@ func (l *Ledger) Append(r Record) error {
 	return nil
 }
 
-// rotate moves a non-empty live file that line would push past maxBytes to .1.
-// A missing file, an empty file, or one that still fits is left in place.
 func (l *Ledger) rotate(line []byte) error {
 	info, err := l.stat(l.path)
 	if errors.Is(err, os.ErrNotExist) {
