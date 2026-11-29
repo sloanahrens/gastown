@@ -223,7 +223,7 @@ The *Forgejo runner* executes workflows. It runs beside a docker-in-docker conta
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `ci` (`gate.yml`) | a push to `land/**` | Runs `make gate` on the merge candidate. Its result is the required status `ci / gate (push)`. |
+| `ci` (`gate.yml`) | a push to `land/**` | Runs `make gate` on the merge candidate. Its result is one of the two required statuses, `ci / gate (push)`. The landing bot posts the other, `om / review`, on the candidate commit. |
 | `post-land` | a push to `main` | Runs the post-land check on the landed commit. The landing worker reads its result as the rig's verdict on `main`. |
 | `images` | a push to `green/**` | Builds the daemon, polecat and bd gateway images at the same commit and labels each. |
 
@@ -369,7 +369,7 @@ sequenceDiagram
     P->>B: read the bead, work in a worktree
     P->>F: push branch polecat/name/bead
     P->>B: gt done (rebase, local gate, mark ready to land)
-    L->>B: pick the oldest ready bead of the rig
+    L->>B: pick the first ready bead: P0 first, then earliest submitted, then priority, then id
     L->>L: merge the branch into a throwaway worktree of main
     L->>F: push the merge candidate as land/bead
     F->>R: ci workflow on land/**
@@ -381,6 +381,7 @@ sequenceDiagram
         L->>B: write the rejection on the bead, hand it back
         B-->>P: rework (a polecat picks it up again)
     else gate green and review approves
+        L->>F: status om / review
         L->>F: open PR land/bead to main, merge pinned to the candidate commit
         L->>B: record the landing, close the bead
     end
@@ -392,6 +393,7 @@ sequenceDiagram
     L->>F: publish green/sha12
     F->>R: images workflow builds daemon, polecat and bd gateway images at that commit
     L->>G: fast-forward GitHub main to the green commit
+    L->>L: roll the cluster to the new image pair
 ```
 
 ### The steps in words
@@ -404,13 +406,13 @@ sequenceDiagram
 
 **4. `gt done`.** The polecat rebases onto the current `main`, runs the gate locally, pushes its branch, and marks the bead ready to land. It does not merge. The polecat's part of the work is finished. The branch push is leased. When origin's tip is not an ancestor of the local head — an earlier dispatch pushed the branch and the seat then rebased or reworked it — `gt done` compares the two change-sets first. The same work rebased, a rework on top of origin's commits, and a rebase whose conflict resolution kept origin's own lines in the files `main` rewrote are pushed over the lease. Origin work absent locally is real divergence: `gt done` refuses, pushes nothing, and prints both tips (gt-bf5x, gt-d8rpw0). It also refuses, before pushing, a branch that adds an executable file (ELF, Mach-O or PE), naming each path, since a later commit that deletes the binary leaves it in the branch history and the branch must be rebuilt from the base with only the source changes (gt-a2g6rq).
 
-**5. Landing.** The landing worker picks the oldest ready bead of a rig and builds a *merge candidate*: it merges the branch into a throwaway worktree of `main`. The result is pushed as `land/<bead>`. This is what the gate runs on, so the gate sees exactly what would become `main`, not the polecat's pre-rebase view. The landing is a squash: one commit on `main` per bead. Before it lands a bead, it waits for that bead's own ahead review of the head it is about to land, and reuses that verdict instead of starting a second om run (gt-m9gfv9). Its range checks also refuse a branch that adds an executable file, so a built binary never reaches a review (gt-rbhdsc).
+**5. Landing.** The landing worker takes the first ready bead of its rig in queue order and builds a *merge candidate*: it merges the branch into a throwaway worktree of `main`. The queue puts a P0 first, then the earliest submission, then the lower priority number, then the bead id. The result is pushed as `land/<bead>`. This is what the gate runs on, so the gate sees exactly what would become `main`, not the polecat's pre-rebase view. The landing is a squash: one commit on `main` per bead. Before it lands a bead, it waits for that bead's own ahead review of the head it is about to land, and reuses that verdict instead of starting a second om run (gt-m9gfv9). Its range checks also refuse a branch that adds an executable file, so a built binary never reaches a review (gt-rbhdsc).
 
-**6. The gate.** The `ci` workflow runs on `land/**` on a clean runner and runs `make gate` (lint, then the fast tests and the integration vet). The required status `ci / gate (push)` must be green. A red gate is a rejection. Nothing lands on a red candidate.
+**6. The gate.** The `ci` workflow runs on `land/**` on a clean runner and runs `make gate` (lint, then the fast tests and the integration vet). The gate's status is the required `ci / gate (push)`, one of the two statuses branch protection requires. The other is `om / review`. A red gate is a rejection. Nothing lands on a red candidate.
 
-**7. Review.** om reads the same range and returns a verdict. The landing worker posts the verdict, and the merge goes through only for an approval. A change to a path on the risk list carries a risk-path label. It is never a hold: the landing proceeds, and the item stays in the attention queue until a human has reviewed it. When the overseer has reviewed the exact head in place of om, a note on the bead names that head, om is skipped for it and the landing records `om skipped (overseer-reviewed)`.
+**7. Review.** om reads the same range and returns a verdict. After the gate passes, the landing bot posts that verdict to the candidate commit as the status `om / review`. The merge goes through only for an approval. A change to a path on the risk list carries a risk-path label. It is never a hold: the landing proceeds, and the item stays in the attention queue until a human has reviewed it. When the overseer has reviewed the exact head in place of om, a note on the bead names that head, om is skipped for it and the landing records `om skipped (overseer-reviewed)`.
 
-**8. Merge.** The landing worker opens a pull request from `land/<bead>` to `main` and merges it pinned to the candidate commit, so a push that arrives meanwhile cannot slip in. It reads the tip of `main` back, deletes the bead's stored ahead review (nothing else ever removes it, gt-eq5nky), and then records the landing three ways: a block on the bead, a line in the rig's append-only landings file, and the bead's close. A delete that fails is logged with the bead and the error, and the landing stands. The landings-file line carries the bead's `sp:` estimate, read from the bead as it lands; an estimate the bead lacks, or a read that fails, leaves the field out of the line and the landing stands. The line also carries the landed diff's added lines and file count, summed from `git diff --numstat --no-renames` over base..landed; a diff that cannot be read leaves both zero and is logged, and the landing stands (gt-8ldz1g). It also carries the om review rounds the bead took: the highest attempt `reviews.jsonl` holds for the bead when the record is written, read through the ledger's own reader; a ledger that cannot be read logs one line and leaves the field out, and the landing stands (gt-hx18i9). When the bead carries an `sp:` estimate and the landing's polecat time is exact, it also writes an `sp-actual:N` label from that time; a skip or a failed label write is logged and leaves the landing as it is. If the target moved while the gate ran, the candidate is rebuilt and the landing retried. A merge refused with a 405 is for a human, never retried.
+**8. Merge.** The landing worker opens a pull request from `land/<bead>` to `main` and merges it pinned to the candidate commit, so a push that arrives meanwhile cannot slip in. The merge needs both required statuses green on that commit, `ci / gate (push)` and `om / review`. It reads the tip of `main` back, deletes the bead's stored ahead review (nothing else ever removes it, gt-eq5nky), and then records the landing three ways: a block on the bead, a line in the rig's append-only landings file, and the bead's close. A delete that fails is logged with the bead and the error, and the landing stands. The landings-file line carries the bead's `sp:` estimate, read from the bead as it lands; an estimate the bead lacks, or a read that fails, leaves the field out of the line and the landing stands. The line also carries the landed diff's added lines and file count, summed from `git diff --numstat --no-renames` over base..landed; a diff that cannot be read leaves both zero and is logged, and the landing stands (gt-8ldz1g). It also carries the om review rounds the bead took: the highest attempt `reviews.jsonl` holds for the bead when the record is written, read through the ledger's own reader; a ledger that cannot be read logs one line and leaves the field out, and the landing stands (gt-hx18i9). When the bead carries an `sp:` estimate and the landing's polecat time is exact, it also writes an `sp-actual:N` label from that time; a skip or a failed label write is logged and leaves the landing as it is. If the target moved while the gate ran, the candidate is rebuilt and the landing retried. A merge refused with a 405 is for a human, never retried.
 
 **9. Rejection.** A rejection is written on the bead with the findings and the bead goes back for rework. A rejection note the bead write still cannot make after its retries is kept in `<town>/.runtime/landings/records.jsonl` (gt-r2rmz6). Each landing pass writes the kept records once bd answers, dropping one the bead already carries and leaving one that still fails (gt-qa5ge8). A bead rejected twice raises a *rejected twice* item in the attention queue, and the overseer decides what the seat does next. A landing refused `land.MaxReworkAttempts` times for one kind of reason is not reworked again: it is escalated, and the overseer takes the bead over. The minor findings of a landing om approved become *follow-up* beads (label `om-followup`): a comment or test-style minor becomes one note on the landing's bead instead, and the rest go in one bead per package and UTC day, appended to while that bead is open, de-duplicated against earlier ones and paused while too many are open; a follow-up's own landing files none. Before a minor finding becomes a bead it meets the skip policy: a finding whose title names a comment that the lessons table classes as a comment claim, or whose title asks for a typo, spelling, grammar or wording fix, is skipped as `doc-nit`; one under `.forgejo/workflows/` is skipped as `protected-path`, because an agent push may not change a workflow file; the feed logs each skip and its reason (gt-4qbe1w).
 
@@ -482,7 +484,7 @@ flowchart TB
     subgraph TOWN["Town services"]
         BOT["Bot identities<br/>landing, viewer, polecat, registry"]
         HOOK["Forgejo pre-receive hook<br/>protects workflow files"]
-        PROT["Branch protection<br/>required status, pinned merge"]
+        PROT["Branch protection<br/>ci / gate (push) and om / review,<br/>pinned merge"]
     end
     subgraph HUMAN["Human-only"]
         WF["Change a CI workflow"]
@@ -492,6 +494,7 @@ flowchart TB
     POL -->|"limited token"| BOT
     BIRD --> BOT
     BOT --> PROT
+    BOT -->|"posts om / review"| PROT
     BOT -. "blocked" .-> WF
     HOOK --> WF
     BIRD -. "no access" .-> ADMIN
@@ -503,7 +506,7 @@ flowchart TB
 
 **The workflow-protect hook.** A workflow file decides what runs on a runner, and some runners hold powerful keys. Forgejo's branch rules do not cover a new branch that adds a workflow file, so the town installs a pre-receive hook, `20-gt-protect-workflows`, in Forgejo itself. It reads lists that sit beside it: the repositories it protects, the accounts allowed to change workflow files (the human), the landing bot (which may fast-forward `main` with a workflow change, so a reviewed branch can land), the account that publishes `green/**` refs, and the polecat account (which may push workflow edits only to `polecat/` and `land/` refs). For any other pusher, it refuses any push that touches `.forgejo/workflows/`, `.gitea/workflows/` or `.github/workflows/` in a protected repository. A pusher it cannot identify counts as not on the list.
 
-**Branch protection.** `main` accepts a change only through a pull request from `land/<bead>` with the required status `ci / gate (push)` green. The merge is pinned to the candidate commit. An agent's direct push to `main` is detected and raises a *direct push* item.
+**Branch protection.** `main` accepts a change only through a pull request from `land/<bead>` with both required statuses green, `ci / gate (push)` and `om / review`. The merge is pinned to the candidate commit. An agent's direct push to `main` is detected and raises a *direct push* item.
 
 **Guards against silent failure.** Safety checks return one of three answers: pass, fail or unknown. A check that could not read its input never reports pass. This rule closes the old class of defects where "could not check" looked the same as "checked and fine".
 
