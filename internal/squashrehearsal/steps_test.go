@@ -42,11 +42,21 @@ func TestSquashRehearseSteps(t *testing.T) {
 			if got := strings.Join(ran, ","); got != tc.want {
 				t.Fatalf("ran %q, want %q", got, tc.want)
 			}
-			if end.Clean != (tc.fail == "") || !strings.HasPrefix(end.Error, tc.fail) {
-				t.Fatalf("end record = %+v, want clean=%v", end, tc.fail == "")
+			if end.Clean != (tc.fail == "") {
+				t.Fatalf("end record clean = %v, want %v", end.Clean, tc.fail == "")
 			}
-			if err != nil && (tc.wantErr == "" || !strings.Contains(err.Error(), tc.wantErr)) {
+			if tc.fail == "" {
+				if end.Error != "" {
+					t.Fatalf("end record error = %q, want empty", end.Error)
+				}
+			} else if !strings.Contains(end.Error, tc.fail+" failed") {
+				t.Fatalf("end record error = %q, want it to contain %q", end.Error, tc.fail+" failed")
+			}
+			if (err != nil) != (tc.wantErr != "") {
 				t.Fatalf("RunSteps() = %v, want error containing %q", err, tc.wantErr)
+			}
+			if err != nil && !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("RunSteps() error = %q, want it to contain %q", err, tc.wantErr)
 			}
 		})
 	}
