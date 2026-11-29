@@ -252,7 +252,7 @@ func (s *healthSources) Dispatch() (townhealth.DispatchRecord, error) {
 	rec := townhealth.DispatchRecord{Active: s.d.isPatrolActive("spec_dispatch")}
 	if s.d.config != nil {
 		rec.Hold = dispatch.OperatorHold(s.d.config.TownRoot)
-		rec.RedHold = redHoldKindsLine(s.d.config.TownRoot)
+		rec.RedHold, rec.RigRedHold = redHoldKindsLines(s.d.config.TownRoot)
 	}
 	// A parked ticker records no tick, so the field would otherwise read it
 	// as a dispatcher gone silent (spec_seats.go, gt-jdnab).
@@ -261,20 +261,30 @@ func (s *healthSources) Dispatch() (townhealth.DispatchRecord, error) {
 	return rec, nil
 }
 
-// redHoldKindsLine names the kinds the red hold file stands for, in the file's
-// order and comma separated. No file is "", and a file that cannot be read or
-// parsed is "unreadable": the kinds cannot be shown, and an empty string would
-// read as no hold at all.
-func redHoldKindsLine(townRoot string) string {
+// redHoldKindsLines names the reasons the red hold file stands for, in the
+// file's order and comma separated, split by scope (gt-k2jghp). When any
+// reason holds the whole town, town names every reason's label -- a rig label
+// names its rig, so none is lost from the health line -- and rig is "". When
+// every reason names a rig, town is "" and rig names their labels. No file is
+// "", and a file that cannot be read or parsed is "unreadable" with no rig:
+// the reasons cannot be shown, and an empty string would read as no hold at all.
+func redHoldKindsLines(townRoot string) (town, rig string) {
 	rec, err := dispatch.ReadRedHold(townRoot)
 	if err != nil {
-		return "unreadable"
+		return "unreadable", ""
 	}
-	kinds := make([]string, len(rec.Reasons))
+	labels := make([]string, len(rec.Reasons))
+	townHolds := false
 	for i, r := range rec.Reasons {
-		kinds[i] = r.Kind
+		labels[i] = r.Label()
+		if r.Rig == "" {
+			townHolds = true
+		}
 	}
-	return strings.Join(kinds, ", ")
+	if townHolds {
+		return strings.Join(labels, ", "), ""
+	}
+	return "", strings.Join(labels, ", ")
 }
 
 func (s *healthSources) townRoot() string { return s.d.config.TownRoot }
