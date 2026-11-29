@@ -74,10 +74,15 @@ This is the one entry point the daemon's town-metrics plugin calls.`,
 			}
 			// The census lands whatever the hour returned (gt-vy6709): the rows
 			// are the hour's own bd calls, and a failed hour's calls belong to
-			// the daemon's census as much as a good hour's. The hour's error is
-			// still returned, beside a failed write rather than in its place.
+			// the daemon's census as much as a good hour's. After a good hour a
+			// failed write fails the run (gt-ojdn7c). After a failed hour the
+			// hour's error is the one reported, as it is when several steps
+			// fail, so the write's failure is not carried beside it.
 			writeErr := writeCensus(censusPath, beads.CensusSnapshotAndReset())
-			return errors.Join(hourErr, writeErr)
+			if hourErr != nil {
+				return hourErr
+			}
+			return writeErr
 		},
 	}
 	cmd.Flags().StringVar(&censusPath, "census-path", "", "Path for the run's bd census rows")
