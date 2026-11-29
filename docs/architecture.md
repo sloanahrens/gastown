@@ -198,7 +198,9 @@ The table leaves out the detail that does not fit a row. These notes keep it, on
 - **Jev readers.** Each reader is opt-in, and each pass pays for Jev calls. Each reader logs what Jev answers and acts on none of it. `jev_scorecard` refreshes its cached scorecard instead. The `jev_dispatch` pass checks the day's spend before each Jev call, and it stops once the cap is spent (`internal/jev/dispatch/dispatch.go`).
 - **hm sync.** The program it runs is named by `daemon.patrols.hm_sync.command`, `hm` by default. A sync that fails is logged, and the next interval tries again (`internal/daemon/hm_sync.go`).
 
-The Deployment runs one replica with the `Recreate` strategy, so two daemons never write the same town, and the daemon reaches bd through the gateway when the render names one. The pod update runs as a Job that outlives the pod it replaces. The render detail is in [the daemon container doc](daemon-container.md#the-daemon-deployment).
+The Deployment runs one replica with the `Recreate` strategy, so two daemons never write the same town. When the render names a bd gateway, the daemon reaches bd through it. The pod update runs as a Job that outlives the pod it replaces. The render detail is in [the daemon container doc](daemon-container.md#the-daemon-deployment).
+
+The render also emits the `bd-gateway-push` Service, which publishes the gateway pod before it is ready. A push URL is refused unless the Service's admission policy is in the same render, through `Values.IncludeStatic`, or the values file attests it is applied, through `Values.BdGatewayServicePolicyApplied`.
 
 ### The town-state claim
 
