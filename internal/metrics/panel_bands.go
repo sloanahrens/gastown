@@ -54,3 +54,44 @@ func estimateBandOf(row Row, now time.Time) (band int, rejected, overrun, ok boo
 	}
 	return band, row["rejected_before_landing"] == "1", row["reached_overrun_stop"] == "1", true
 }
+
+// panelBandThinBelow is the landing count under which a band is thin: its
+// shares rest on too few landings to read.
+const panelBandThinBelow = 30
+
+// BuildEstimateBands counts the landings each estimate band takes from rows and
+// the shares of those landings rejected before landing and reaching the overrun
+// stop. It returns all five bands in estimateBandNames order, empty bands
+// included. A row estimateBandOf skips counts for no band, so it adds nothing
+// to a share. Each share is 0 when its band has no landings.
+func BuildEstimateBands(rows []Row, now time.Time) []PanelBand {
+	landings := make([]int, len(estimateBandNames))
+	rejected := make([]int, len(estimateBandNames))
+	overrun := make([]int, len(estimateBandNames))
+	for _, row := range rows {
+		band, rej, ovr, ok := estimateBandOf(row, now)
+		if !ok {
+			continue
+		}
+		landings[band]++
+		if rej {
+			rejected[band]++
+		}
+		if ovr {
+			overrun[band]++
+		}
+	}
+	bands := make([]PanelBand, len(estimateBandNames))
+	for i, name := range estimateBandNames {
+		bands[i] = PanelBand{
+			Band:     name,
+			Landings: landings[i],
+			Thin:     landings[i] < panelBandThinBelow,
+		}
+		if landings[i] > 0 {
+			bands[i].RejectedShare = float64(rejected[i]) / float64(landings[i])
+			bands[i].OverrunShare = float64(overrun[i]) / float64(landings[i])
+		}
+	}
+	return bands
+}
