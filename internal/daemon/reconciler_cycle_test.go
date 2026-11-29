@@ -193,9 +193,6 @@ func reconcilerStartDaemon(t *testing.T, setup func(d *Daemon)) (*Daemon, *gcFak
 	t.Helper()
 	d, logs := gcTestDaemon(t)
 	f := withGCFakes(t, d)
-	// The pass writes the duty record before it starts a cycle, so the start
-	// reads the duties the pass just judged.
-	seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 	live := false
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 		Reconciler: &config.ReconcilerConfig{Enabled: true, Shadow: &live},
@@ -234,6 +231,7 @@ func TestReconcilerCycleStartsWhenDue(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			d, f, _, seen := reconcilerStartDaemon(t, nil)
+			seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 			f.sizes = map[string]gcMeasure{"hq": {mib, mib}, "gastown": {mib, mib}}
 			f.serverDBs = []string{"gastown", "hq"}
 			d.maint.gcExternal = func(*Daemon) (bool, string) { return tt.external, "stub" }
@@ -280,6 +278,7 @@ func TestReconcilerCycleReadFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			d, _, logs, seen := reconcilerStartDaemon(t, tt.fail)
+			seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 			d.maint.gcExternal = func(*Daemon) (bool, string) { return tt.external, "stub" }
 
 			if d.reconcilerStartCycle(gcTestNow, overdueBackup) {
@@ -309,6 +308,7 @@ func TestMaintenanceGCReconcilerCycleNamesItself(t *testing.T) {
 	t.Run("a reconciler cycle's hold names the cycle", func(t *testing.T) {
 		t.Parallel()
 		d, f, logs, _ := reconcilerStartDaemon(t, nil)
+		seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 		f.sizes = map[string]gcMeasure{"hq": {mib, mib}}
 		// Capture the dispatched body so the flag stays held while the test
 		// refuses a tick beside it.
@@ -345,6 +345,7 @@ func TestMaintenanceGCReconcilerCycleNamesItself(t *testing.T) {
 				return nil, errors.New("the lister failed")
 			}
 		})
+		seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 
 		if d.reconcilerStartCycle(gcTestNow, overdueBackup) {
 			t.Fatal("reconcilerStartCycle() = true, want false on a failed list")

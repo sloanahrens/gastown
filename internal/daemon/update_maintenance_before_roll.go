@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/reconcile"
 	"github.com/steveyegge/gastown/internal/update"
 )
@@ -35,9 +36,9 @@ func (d *Daemon) lastRollMaintenance() (update.MaintenanceOutcome, bool) {
 }
 
 // rollMaintenance is update.MaintenanceSeams over the daemon's reconciler: live while
-// the patrol is active and not shadow, Due over its duties, Start through
-// reconcilerStartCycle (which declines while the town stands by or a cycle runs), and
-// maintenanceGCRunning.
+// the patrol is active and not shadow, Due over its duties, Start writing the duty
+// record then starting through reconcilerStartCycle (which declines while the town
+// stands by or a cycle runs), and maintenanceGCRunning.
 type rollMaintenance struct {
 	d   *Daemon
 	obs []reconcile.Observation // what Due judged, which Start acts on
@@ -62,9 +63,17 @@ func (r *rollMaintenance) Due(ctx context.Context) (bool, error) {
 	return len(reconcilerDueDuties(r.obs, rootErr)) > 0, nil
 }
 
-// Start starts the cycle for the duties Due judged; false is the daemon declining it.
+// Start writes the duty record Due judged, as the reconciler pass writes it
+// before it starts, then starts the cycle for those duties; false is the daemon
+// declining it.
 func (r *rollMaintenance) Start(context.Context) error {
-	if !r.d.reconcilerStartCycle(r.d.clk().Now(), r.obs) {
+	now := r.d.clk().Now()
+	var rc *config.ReconcilerConfig
+	if pc := r.d.patrol(); pc != nil && pc.Patrols != nil {
+		rc = pc.Patrols.Reconciler
+	}
+	r.d.recordDutyState(now, r.obs, dutyLimits(rc, r.obs))
+	if !r.d.reconcilerStartCycle(now, r.obs) {
 		return update.ErrMaintenanceDeferred
 	}
 	return nil
