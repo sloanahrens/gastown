@@ -144,6 +144,66 @@ func TestCollectSizesPushedImages(t *testing.T) {
 	}
 }
 
+// neverImages is an ImageReader that fails the test if it is asked to size an image.
+type neverImages struct{ t *testing.T }
+
+func (n neverImages) Sizes(_ context.Context, image, digest string, _ []string) (Sizes, error) {
+	n.t.Errorf("sized %s at %s, want no manifest read for a failed run", image, digest)
+	return Sizes{}, nil
+}
+
+// TestCollectRecordsAnUnreadableImage: an image whose manifest the reader refuses is recorded with that error and no
+// figures, while the run's other image keeps its figures; a failed run's log names an image, but the reader is not
+// asked to size it.
+func TestCollectRecordsAnUnreadableImage(t *testing.T) {
+	t.Parallel()
+	dD, dP := testDigest("1"), testDigest("2")
+	ld := testDigest("d")
+	refusal := errors.New("the registry answered HTTP 500")
+	images := pushedReader{
+		layers: map[string][]string{dP: {ld}},
+		bytes:  map[string]int64{ld: 40},
+		errs:   map[string]error{dD: refusal},
+	}
+	l, _ := newTestLedger(t)
+	src := &sizedSource{
+		collectSource: collectSource{runs: []forgejo.ActionRun{collectRun(7)}},
+		logs:          map[int64]string{7: "IMAGE daemon green " + dD + "\nIMAGE polecat green " + dP + "\n"},
+	}
+	if err := CollectSized(context.Background(), src, l, "gastownhall", "gastown", images); err != nil {
+		t.Fatalf("CollectSized run 7: %v", err)
+	}
+	recs := ledgerRecords(t, l)
+	if got := recordIDs(recs); !slices.Equal(got, []int64{7}) {
+		t.Fatalf("ledger holds runs %v, want [7]: a refused manifest still records its run", got)
+	}
+	want := []PushedImage{
+		{Name: imagevalues.DaemonImage, Error: refusal.Error()},
+		{Name: imagevalues.PolecatImage, Size: int64p(40), NewBytes: int64p(40), Layers: []string{ld}},
+	}
+	if got := recs[0].Images; !reflect.DeepEqual(got, want) {
+		t.Errorf("run 7 images = %+v, want %+v", got, want)
+	}
+
+	t.Run("a failed run reads no manifest", func(t *testing.T) {
+		t.Parallel()
+		failed := collectRun(7)
+		failed.Status = "failure"
+		src := &sizedSource{
+			collectSource: collectSource{runs: []forgejo.ActionRun{failed}},
+			logs:          map[int64]string{7: "IMAGE daemon green " + dD + "\n"},
+		}
+		l, _ := newTestLedger(t)
+		if err := CollectSized(context.Background(), src, l, "gastownhall", "gastown", neverImages{t}); err != nil {
+			t.Fatalf("CollectSized: %v", err)
+		}
+		recs := ledgerRecords(t, l)
+		if len(recs) != 1 || recs[0].Images != nil {
+			t.Fatalf("ledger = %+v, want the failed run recorded with no image figures", recs)
+		}
+	})
+}
+
 // TestCollectErrors: a failed read or record is returned, and a failed run does not stop the others.
 func TestCollectErrors(t *testing.T) {
 	t.Parallel()
