@@ -65,7 +65,13 @@ func bindServe(fs *flag.FlagSet, sc *serveConfig) {
 }
 
 func runServe(args []string, stderr io.Writer) int {
-	sc := newServeConfig()
+	return runServeWith(args, stderr, newServeConfig)
+}
+
+// runServeWith is runServe's body. newConfig builds the config the flags bind
+// onto, so a test replaces the hostname seam; runServe passes newServeConfig.
+func runServeWith(args []string, stderr io.Writer, newConfig func() *serveConfig) int {
+	sc := newConfig()
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	bindServe(fs, sc)
