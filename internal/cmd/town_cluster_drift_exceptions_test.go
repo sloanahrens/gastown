@@ -211,3 +211,39 @@ func TestClusterDriftExceptionsFilter(t *testing.T) {
 		}
 	})
 }
+
+// TestClusterDriftExceptionsFilterObjectDrift feeds the lines objectDrift prints
+// through filterExplained, so the cut at ": rendered " is held to the format the
+// compare writes and not to a line a test wrote by hand (gt-cnbzde). The exception
+// names spec.replicas; the strategy line, a second difference, stays unexplained.
+func TestClusterDriftExceptionsFilterObjectDrift(t *testing.T) {
+	t.Parallel()
+	const object = "Deployment/gt/daemon"
+	rendered := driftRendered()
+	live := driftLive(rendered)
+	live["spec"].(map[string]any)["replicas"] = 2
+	live["spec"].(map[string]any)["strategy"].(map[string]any)["type"] = "RollingUpdate"
+	lines, err := objectDrift("Deployment", rendered, live)
+	if err != nil {
+		t.Fatalf("objectDrift(Deployment): %v", err)
+	}
+	replicas := driftWantLine(t, "spec.replicas", driftPrints, 1, 2)
+	strategy := driftWantLine(t, "spec.strategy.type", driftPrints, "Recreate", "RollingUpdate")
+	if want := []string{replicas, strategy}; !slices.Equal(lines, want) {
+		t.Fatalf("objectDrift lines = %q, want %q", lines, want)
+	}
+	exceptions := []driftException{{
+		Object:  object,
+		Path:    "spec.replicas",
+		Reason:  "the operator scales the live Deployment by hand",
+		Owner:   "overseer",
+		Expires: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+	}}
+	unexplained, explained := filterExplained(lines, object, exceptions)
+	if !slices.Equal(explained, []string{replicas}) {
+		t.Errorf("explained = %q, want the replicas line", explained)
+	}
+	if !slices.Equal(unexplained, []string{strategy}) {
+		t.Errorf("unexplained = %q, want the strategy line", unexplained)
+	}
+}
