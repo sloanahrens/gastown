@@ -98,7 +98,8 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 		t.Run(tt.exit, func(t *testing.T) {
 			t.Parallel()
 			db := beadsfake.New(beadsfake.WithPrefix("gt"))
-			db.Seed(seededAgentBead())
+			// The turn's end is also appended to the work bead's notes.
+			db.Seed(seededAgentBead(), beads.Issue{ID: "gt-work", Title: "work"})
 			var warned []string
 			r := intentRecordRun(t, db, &warned)
 
