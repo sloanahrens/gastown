@@ -67,6 +67,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/bdskew"
+	"github.com/steveyegge/gastown/internal/ci/imagelog"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/daemonimage"
@@ -274,6 +275,14 @@ type pairReadyCheck struct {
 	skew *pairReadySkewReads
 	// skewCache remembers the guard's reads of immutable commits across passes.
 	skewCache *pairReadySkewCache
+	// record, when set, records each resolved rig's finished images runs once a
+	// due pass has stored its items, in its own goroutine (gt-m4duk5).
+	record func(rigs []pairReadyRig)
+	// recording reports whether a recording goroutine is still running. A pass
+	// that finds it set skips its recording, so two recordings never overlap.
+	recording bool
+	// recordWG tracks the recording goroutine, so its owner can wait for it.
+	recordWG sync.WaitGroup
 }
 
 // pairReadySkewCache remembers what the skew guard reads from commits, whose
@@ -400,10 +409,51 @@ func (c *pairReadyCheck) run(ctx context.Context, townRoot string, now time.Time
 		out[pairReadyTownState] = []attention.Item{pairReadyRefusalUnreadableItem(refused.err)}
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.held = out
 	c.fails = next
 	c.failed = nextFailed
+	c.mu.Unlock()
+	// The items are stored before anything records, so a slow or failing
+	// recording cannot hold them back or change them (gt-m4duk5).
+	if c.record != nil {
+		c.startRecording(list, logf)
+	}
+}
+
+// startRecording runs the recorder in its own goroutine, so the pass returns
+// without waiting for it (gt-m4duk5); a recording in flight is not joined.
+func (c *pairReadyCheck) startRecording(rigs []pairReadyRig, logf func(string, ...any)) {
+	c.mu.Lock()
+	if c.recording {
+		c.mu.Unlock()
+		logf("deploy pair check: image build recording still running, skipped this pass")
+		return
+	}
+	c.recording = true
+	record := c.record
+	c.mu.Unlock()
+	c.recordWG.Add(1)
+	go func() {
+		defer c.recordWG.Done()
+		defer func() {
+			c.mu.Lock()
+			c.recording = false
+			c.mu.Unlock()
+		}()
+		// A panic in record is logged here and does not reach the daemon, and
+		// the flag is still cleared, so the next due pass records again (gt-m4duk5).
+		defer func() {
+			if v := recover(); v != nil {
+				logf("deploy pair check: image build recording panicked: %v", v)
+			}
+		}()
+		record(rigs)
+	}()
+}
+
+// waitRecording blocks until the recording goroutine returns (gt-m4duk5).
+func (c *pairReadyCheck) waitRecording() {
+	c.recordWG.Wait()
 }
 
 // skewPass is one pass's skew guard: its reads and the level the database was
@@ -1506,7 +1556,40 @@ func (d *Daemon) checkPairReady() {
 	ctx, cancel := context.WithTimeout(parent, pairReadyBudget)
 	defer cancel()
 	d.pairReady.runningCommit = d.runningCommit
+	d.pairReady.record = func(rigs []pairReadyRig) {
+		// The daemon's context, not the bounded one run cancels on return (gt-m4duk5).
+		bounded, stop := context.WithTimeout(parent, pairReadyBudget)
+		defer stop()
+		d.recordImageBuilds(bounded, rigs)
+	}
 	d.pairReady.run(ctx, d.config.TownRoot, d.clk().Now(), d.productionPairReadyRigs, d.logger.Printf)
+}
+
+// recordImageBuilds records every resolved rig's finished images runs through
+// the viewer's client built for it, so each run reaches the town's ledger
+// without a change to the images workflow (gt-m4duk5). A rig that did not
+// resolve is skipped, since the pair check already raises its unreadable item.
+// An unopenable ledger is logged and records nothing; a rig's collect failure
+// is logged once an hour by collectImageBuildRecords and never fails the check.
+func (d *Daemon) recordImageBuilds(ctx context.Context, rigs []pairReadyRig) {
+	ledger, err := imagelog.NewLedger(d.config.TownRoot)
+	if err != nil {
+		d.logger.Printf("image build records: %v", err)
+		return
+	}
+	byRig := make(map[string]pairReadyRig, len(rigs))
+	names := make([]string, 0, len(rigs))
+	for _, r := range rigs {
+		if r.Err != nil || r.API == nil {
+			continue
+		}
+		byRig[r.Rig] = r
+		names = append(names, r.Rig)
+	}
+	d.collectImageBuildRecords(names, func(rig string) error {
+		r := byRig[rig]
+		return imagelog.Collect(ctx, r.API, ledger, r.Owner, r.Repo)
+	})
 }
 
 // productionPairReadyRigs resolves every image rig: its repository and Forgejo
