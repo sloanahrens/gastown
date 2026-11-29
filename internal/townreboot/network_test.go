@@ -175,30 +175,30 @@ func shellCommandFlag(arg string) bool {
 }
 
 // writesAnywhere reports the first write verb or file redirect in argv and true
-// when it found one. Each argument is read as a command word, and the string
-// after a -c flag is read as a script, so a repair composed into the sh -c
-// string cannot pass the read-only tests unseen (gt-40i6it).
+// when it found one. The string after a -c flag is read as a shell script. The
+// argv head and the element after each "--" are command words; other elements
+// are data, unless a wrapper command makes them command words (gt-40i6it).
 func writesAnywhere(argv []string) (string, bool) {
 	for i, arg := range argv {
 		if i+1 < len(argv) && shellCommandFlag(arg) {
 			if verb, found := writesInScript(argv[i+1]); found {
 				return verb, found
 			}
-			continue
 		}
-		if verb, found := writeFirstWord(arg); found {
-			return verb, found
+		if i == 0 || argv[i-1] == "--" {
+			if verb, found := writesAtCommand(argv[i:]); found {
+				return verb, found
+			}
 		}
 	}
 	return "", false
 }
 
-// writesInScript reports the first write in one sh -c string: a command whose
-// first word is a write verb, or one that redirects output to a file other than
-// /dev/null.
+// writesInScript reports the first write in one sh -c string: a command that
+// runs a write verb, or one that redirects output to a file other than /dev/null.
 func writesInScript(script string) (string, bool) {
 	for _, command := range splitShellCommands(script) {
-		if verb, found := writeFirstWord(command); found {
+		if verb, found := writesInCommand(strings.Fields(command)); found {
 			return verb, found
 		}
 		if verb, found := fileRedirect(command); found {
@@ -208,13 +208,25 @@ func writesInScript(script string) (string, bool) {
 	return "", false
 }
 
-// splitShellCommands splits a shell string on ;, &&, ||, |, & and newlines,
-// one command per part (gt-40i6it).
+// splitShellCommands splits a shell string into one command per part, at ;, &&,
+// ||, |, &, newlines and the ( ) and { } of a subshell or brace group. A | after
+// > is the >| redirect and an & before > is the &> redirect, so both stay with
+// their command (gt-40i6it).
 func splitShellCommands(script string) []string {
 	var commands []string
 	start := 0
 	for i := 0; i < len(script); i++ {
-		if script[i] != ';' && script[i] != '|' && script[i] != '&' && script[i] != '\n' {
+		switch script[i] {
+		case '|':
+			if i > 0 && script[i-1] == '>' {
+				continue
+			}
+		case '&':
+			if i+1 < len(script) && script[i+1] == '>' {
+				continue
+			}
+		case ';', '\n', '(', ')', '{', '}':
+		default:
 			continue
 		}
 		commands = append(commands, script[start:i])
@@ -223,26 +235,57 @@ func splitShellCommands(script string) []string {
 	return append(commands, script[start:])
 }
 
-// writeFirstWord reports the first word of one shell command when it is a write
-// verb. A leading env, sudo, sudo's own flags and a VAR=value assignment are
-// prefixes, not the command (gt-40i6it).
-func writeFirstWord(command string) (string, bool) {
-	words := strings.Fields(command)
+// shellKeywords open a compound command or negate one, so the command word is
+// the word after them (gt-40i6it).
+var shellKeywords = map[string]bool{
+	"if": true, "then": true, "else": true, "elif": true, "do": true,
+	"while": true, "until": true, "!": true,
+}
+
+// wrapperCommands run another command from their own arguments, so a write verb
+// can sit after an option value; every later word is read as a command
+// (gt-40i6it).
+var wrapperCommands = map[string]bool{
+	"sudo": true, "env": true, "timeout": true, "nice": true, "nohup": true,
+}
+
+// writesInCommand reports the write one shell command runs: the words before its
+// command word are shell keywords and VAR=value assignments, which are skipped.
+func writesInCommand(words []string) (string, bool) {
 	i := 0
-	for i < len(words) {
-		w := words[i]
-		if w != "env" && w != "sudo" && !strings.HasPrefix(w, "-") && !isAssignment(w) {
-			break
-		}
+	for i < len(words) && (shellKeywords[words[i]] || isAssignment(words[i])) {
 		i++
 	}
-	if i == len(words) {
+	return writesAtCommand(words[i:])
+}
+
+// writesAtCommand reports the write when words run from a command position. The
+// first word is the command: a write verb, or sed -i, is a write. A wrapper
+// command makes every later word a command too, so an option value such as the
+// 5 of timeout 5 cannot hide the verb the wrapper runs (gt-40i6it).
+func writesAtCommand(words []string) (string, bool) {
+	if len(words) == 0 {
 		return "", false
 	}
-	if writeVerbs[words[i]] {
-		return words[i], true
+	if verb, found := writeVerbAt(words); found {
+		return verb, found
 	}
-	if words[i] == "sed" && sedInPlace(words[i:]) {
+	if wrapperCommands[words[0]] {
+		for j := 1; j < len(words); j++ {
+			if verb, found := writeVerbAt(words[j:]); found {
+				return verb, found
+			}
+		}
+	}
+	return "", false
+}
+
+// writeVerbAt reports the write words[0] runs: a write verb, or sed in place.
+func writeVerbAt(words []string) (string, bool) {
+	if writeVerbs[words[0]] {
+		return words[0], true
+	}
+	if words[0] == "sed" && sedInPlace(words) {
 		return "sed", true
 	}
 	return "", false
@@ -282,9 +325,9 @@ func isAssignment(w string) bool {
 }
 
 // fileRedirect reports the output redirect of one shell command when it writes
-// a file other than /dev/null; an empty target such as >&2 duplicates a
-// descriptor and writes nothing, and a read's 2>/dev/null stays allowed
-// (gt-40i6it).
+// a file other than /dev/null: >, >> or the >| clobber. An empty target such as
+// >&2 duplicates a descriptor and writes nothing, and a read's 2>/dev/null stays
+// allowed (gt-40i6it).
 func fileRedirect(command string) (string, bool) {
 	for i := 0; i < len(command); i++ {
 		if command[i] != '>' {
@@ -294,6 +337,9 @@ func fileRedirect(command string) (string, bool) {
 		j := i + 1
 		if j < len(command) && command[j] == '>' {
 			op = ">>"
+			j++
+		} else if j < len(command) && command[j] == '|' {
+			op = ">|"
 			j++
 		}
 		for j < len(command) && (command[j] == ' ' || command[j] == '\t') {
@@ -402,10 +448,12 @@ func TestRebootCheckNetworkDNSReadOnly(t *testing.T) {
 }
 
 // TestRebootCheckNetworkDNSWritesAnywhere pins writesAnywhere, the scan the
-// read-only test runs: it finds a write verb at an argv head, after sh -c, after
-// each shell separator, in bash -lc and behind an env, sudo or VAR=value
-// prefix; a file redirect and sed -i are writes, while a /dev/null redirect, a
-// descriptor duplication, a plain sed read and the argv CheckDNS runs are not
+// read-only test runs: it finds a write verb at an argv head or after a "--",
+// after sh -c, after each shell separator, subshell or brace group, behind a
+// shell keyword, in bash -lc, and behind a wrapper (sudo, env, timeout, nice)
+// whatever its option values; a file redirect (>, &>, >>, >|) and sed -i are
+// writes, while a /dev/null redirect, a descriptor duplication, a plain sed
+// read, a verb passed as an argument and the argv CheckDNS runs are not
 // (gt-40i6it).
 func TestRebootCheckNetworkDNSWritesAnywhere(t *testing.T) {
 	t.Parallel()
@@ -433,6 +481,27 @@ func TestRebootCheckNetworkDNSWritesAnywhere(t *testing.T) {
 		{name: "in a redirect to /dev/null", argv: []string{"sh", "-c", "cat /etc/resolv.conf 2>/dev/null"}},
 		{name: "in a descriptor duplication", argv: []string{"sh", "-c", "cat /etc/resolv.conf 2>&1"}},
 		{name: "in sed without -i", argv: []string{"sh", "-c", "sed -n 1p /etc/resolv.conf"}},
+		{name: "behind if", argv: []string{"sh", "-c", "if rm /etc/resolv.conf; then cat /etc/resolv.conf; fi"}, wantVerb: "rm", wantFound: true},
+		{name: "behind then", argv: []string{"sh", "-c", "if true; then mv a b; fi"}, wantVerb: "mv", wantFound: true},
+		{name: "behind do", argv: []string{"sh", "-c", "while read l; do cp $l /etc/resolv.conf; done"}, wantVerb: "cp", wantFound: true},
+		{name: "behind while", argv: []string{"sh", "-c", "while kill 1; do :; done"}, wantVerb: "kill", wantFound: true},
+		{name: "behind !", argv: []string{"sh", "-c", "! rm /etc/resolv.conf"}, wantVerb: "rm", wantFound: true},
+		{name: "in a subshell", argv: []string{"sh", "-c", "(cat /etc/resolv.conf; rm /etc/resolv.conf)"}, wantVerb: "rm", wantFound: true},
+		{name: "in a brace group", argv: []string{"sh", "-c", "{ cat /etc/resolv.conf; rm /etc/resolv.conf; }"}, wantVerb: "rm", wantFound: true},
+		{name: "in a > redirect with no space", argv: []string{"sh", "-c", "echo nameserver 192.168.5.2 >/etc/resolv.conf"}, wantVerb: "> /etc/resolv.conf", wantFound: true},
+		{name: "in an &> redirect with no space", argv: []string{"sh", "-c", "cat /etc/resolv.conf &>/etc/resolv.conf"}, wantVerb: "> /etc/resolv.conf", wantFound: true},
+		{name: "in an &> redirect", argv: []string{"sh", "-c", "cat /etc/resolv.conf &> /etc/resolv.conf"}, wantVerb: "> /etc/resolv.conf", wantFound: true},
+		{name: "in a >| redirect", argv: []string{"sh", "-c", "echo nameserver 192.168.5.2 >| /etc/resolv.conf"}, wantVerb: ">| /etc/resolv.conf", wantFound: true},
+		{name: "in a >| redirect with no space", argv: []string{"sh", "-c", "echo nameserver 192.168.5.2 >|/etc/resolv.conf"}, wantVerb: ">| /etc/resolv.conf", wantFound: true},
+		{name: "behind sudo's option value in sh -c", argv: []string{"sh", "-c", "sudo -u root rm /etc/resolv.conf"}, wantVerb: "rm", wantFound: true},
+		{name: "behind sudo's option value in argv", argv: []string{"sudo", "-u", "root", "rm", "/etc/resolv.conf"}, wantVerb: "rm", wantFound: true},
+		{name: "behind timeout's duration", argv: []string{"timeout", "5", "rm", "/etc/resolv.conf"}, wantVerb: "rm", wantFound: true},
+		{name: "behind nice's option value", argv: []string{"nice", "-n", "5", "rm", "/etc/resolv.conf"}, wantVerb: "rm", wantFound: true},
+		{name: "after -- in colima ssh", argv: []string{"colima", "ssh", "-p", "gt-sbx", "--", "rm", "/etc/resolv.conf"}, wantVerb: "rm", wantFound: true},
+		{name: "a verb as an argument", argv: []string{"cat", "rm"}},
+		{name: "a verb as an argument after --", argv: []string{"colima", "ssh", "-p", "gt-sbx", "--", "cat", "rm"}},
+		{name: "a verb as a $0 after sh -c", argv: []string{"sh", "-c", "cat /etc/resolv.conf", "rm"}},
+		{name: "a wrapper's arguments that are not verbs", argv: []string{"timeout", "5", "getent", "hosts", "github.com"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -446,6 +515,15 @@ func TestRebootCheckNetworkDNSWritesAnywhere(t *testing.T) {
 			}
 		})
 	}
+	// The | of >| is a redirect, not a pipe, so the splitter keeps the redirect
+	// and its target in one command; split there, the target is never read.
+	t.Run("a >| redirect is not split at its |", func(t *testing.T) {
+		t.Parallel()
+		script := "echo nameserver 192.168.5.2 >| /etc/resolv.conf"
+		if got := splitShellCommands(script); len(got) != 1 {
+			t.Errorf("splitShellCommands(%q) = %q, want one command", script, got)
+		}
+	})
 	// The read CheckDNS composes must pass the scan, captured from a healthy run
 	// so the test reads the production command rather than a copy of it.
 	healthy := map[string]dnsResponse{"gt-control": {out: answeringConf + lookupAnswer}, "gt-sbx": {out: answeringConf + lookupAnswer}}
