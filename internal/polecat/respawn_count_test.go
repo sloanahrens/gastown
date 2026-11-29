@@ -902,6 +902,44 @@ func TestRespawnCounts_ListsSortedWithAtLimit(t *testing.T) {
 	}
 }
 
+// TestRespawnCounts_UsesConfiguredLimit: the panel's Limit and AtLimit come from
+// the town's settings/config.json, not the compiled-in default. A town that
+// raises max_bead_respawns must see its own limit, and a bead at the default
+// count must not read as blocked (gt-6ttbf0, gt-tio7xn).
+func TestRespawnCounts_UsesConfiguredLimit(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+
+	configured := config.DefaultRecoveryMaxBeadRespawns + 2
+	settings := config.NewTownSettings()
+	settings.Operational = &config.OperationalConfig{
+		Recovery: &config.RecoveryThresholds{MaxBeadRespawns: &configured},
+	}
+	if err := config.SaveTownSettings(config.TownSettingsPath(townRoot), settings); err != nil {
+		t.Fatalf("SaveTownSettings: %v", err)
+	}
+
+	writeRespawnStateFile(t, respawnStatePath(townRoot), &beadRespawnState{
+		Beads: map[string]*beadRespawnRecord{
+			"bead-past-default":  {BeadID: "bead-past-default", Count: config.DefaultRecoveryMaxBeadRespawns},
+			"bead-at-configured": {BeadID: "bead-at-configured", Count: configured},
+		},
+	})
+
+	counts, err := RespawnCounts(townRoot)
+	if err != nil {
+		t.Fatalf("RespawnCounts: %v", err)
+	}
+
+	want := []RespawnCount{
+		{Bead: "bead-past-default", Count: config.DefaultRecoveryMaxBeadRespawns, Limit: configured},
+		{Bead: "bead-at-configured", Count: configured, Limit: configured, AtLimit: true},
+	}
+	if !reflect.DeepEqual(counts, want) {
+		t.Errorf("RespawnCounts = %+v, want %+v", counts, want)
+	}
+}
+
 // TestRespawnCounts_SortsByCountFirst: the count orders the list ahead of the
 // id. Eight beads in shuffled counts, so a listing that leaves them in the
 // state map's iteration order cannot pass by chance (gt-6ttbf0).
