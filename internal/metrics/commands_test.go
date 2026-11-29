@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/land"
 )
@@ -945,6 +947,94 @@ func TestWriteBacktestReportsEachFailure(t *testing.T) {
 			_, err := WriteBacktest(tc.env, town.outDir(), town.real.DocsDir)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want it to hold %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestRecordStoryPointsWeeklyFailed: the record of a run that spent the week is
+// the time and the error's first line, written beside the stamp through the
+// weekly store seam; a store that cannot write returns its error instead of the
+// failure going unrecorded silently.
+func TestRecordStoryPointsWeeklyFailed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 5, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		err  error
+		// layOut prepares the stamp's directory when the row drives the
+		// directory's own refusal; it returns the stamp path to use.
+		layOut func(t *testing.T, stampPath string) string
+		// store replaces the in-memory store when the row drives its refusal.
+		store func(dir, name string, write func(io.Writer) error) error
+		// want is the content the row writes; empty when the row refuses.
+		want    string
+		wantErr string
+	}{
+		{
+			name: "an error naming adoptions.jsonl is recorded with the time",
+			err:  errors.New("read the adoptions log adoptions.jsonl: permission denied"),
+			want: "2026-11-29T05:00:00Z\nread the adoptions log adoptions.jsonl: permission denied\n",
+		},
+		{
+			name: "a multi-line error keeps only its first line",
+			err:  errors.New("the retrain failed\nbuilt 0 rows from 3"),
+			want: "2026-11-29T05:00:00Z\nthe retrain failed\n",
+		},
+		{
+			name: "a store that cannot write returns its error",
+			err:  errors.New("the extract cannot be dated"),
+			store: func(string, string, func(io.Writer) error) error {
+				return errors.New("no space left on device")
+			},
+			wantErr: "no space left on device",
+		},
+		{
+			name: "the failure has nowhere to be recorded",
+			err:  errors.New("the extract cannot be dated"),
+			layOut: func(t *testing.T, stampPath string) string {
+				// A file where the story-points directory goes: the record's
+				// directory cannot be made.
+				if err := os.WriteFile(filepath.Dir(stampPath), nil, 0o644); err != nil {
+					t.Fatalf("lay out a file in place of the story-points directory: %v", err)
+				}
+				return stampPath
+			},
+			wantErr: "create",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stampPath := filepath.Join(t.TempDir(), "storypoints", storyPointsWeeklyStampName)
+			path := stampPath
+			if tc.layOut != nil {
+				path = tc.layOut(t, stampPath)
+			}
+			var gotDir, gotName string
+			var got strings.Builder
+			c := Commands{storyPointsStore: storyPointsStore{Write: func(dir, name string, write func(io.Writer) error) error {
+				gotDir, gotName = dir, name
+				return write(&got)
+			}}}
+			if tc.store != nil {
+				c.storyPointsStore.Write = tc.store
+			}
+			err := c.recordStoryPointsWeeklyFailed(path, now, tc.err)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want it to name %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("recordStoryPointsWeeklyFailed: %v", err)
+			}
+			if want := filepath.Dir(stampPath); gotDir != want || gotName != storyPointsWeeklyFailedName {
+				t.Errorf("wrote %s/%s, want %s/%s", gotDir, gotName, want, storyPointsWeeklyFailedName)
+			}
+			if got.String() != tc.want {
+				t.Errorf("content = %q, want %q", got.String(), tc.want)
 			}
 		})
 	}

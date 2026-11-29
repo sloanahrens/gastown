@@ -460,6 +460,10 @@ func weeklyBudgetEnded(parent, budgetCtx context.Context) bool {
 // the time the weekly retrain and adoption last reached a decision.
 const storyPointsWeeklyStampName = "weekly.stamp"
 
+// storyPointsWeeklyFailedName is the file beside the stamp that holds the
+// failure of a run that spent the week: the time and the error's first line.
+const storyPointsWeeklyFailedName = "weekly.failed"
+
 // RunStoryPointsWeekly is the hour's weekly story-points job: when a week has
 // passed since the last retrain reached a decision it runs the retrain and then,
 // the adoption: by the stronger rule with StoryPointsAutoAdopt on, by the rank rule alone with it off.
@@ -733,6 +737,27 @@ func (c Commands) recordStoryPointsWeeklyRun(stampPath string, now time.Time) er
 		return err
 	}); err != nil {
 		return fmt.Errorf("story points weekly: record the last run in %s: %w", stampPath, err)
+	}
+	return nil
+}
+
+// recordStoryPointsWeeklyFailed writes the failure of a run that spent the week
+// beside the stamp: the time the week was spent and the error's first line, the
+// part that names the step. It records a failure rather than the week's
+// decision, so it is written after recordStoryPointsWeeklyRun; a failure to
+// write it is returned for the caller to join to the failure it already has.
+func (c Commands) recordStoryPointsWeeklyFailed(stampPath string, now time.Time, err error) error {
+	dir := filepath.Dir(stampPath)
+	if mkerr := os.MkdirAll(dir, 0o755); mkerr != nil {
+		return fmt.Errorf("story points weekly: create %s: %w", dir, mkerr)
+	}
+	line, _, _ := strings.Cut(err.Error(), "\n")
+	if werr := c.storyPointsStore.withHost().Write(dir, storyPointsWeeklyFailedName, func(w io.Writer) error {
+		_, werr := io.WriteString(w, now.Format(time.RFC3339)+"\n"+line+"\n")
+		return werr
+	}); werr != nil {
+		return fmt.Errorf("story points weekly: record the failure in %s: %w",
+			filepath.Join(dir, storyPointsWeeklyFailedName), werr)
 	}
 	return nil
 }
