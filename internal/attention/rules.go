@@ -718,6 +718,11 @@ var kindRules = map[Kind]string{
 // job.overdue_wake; every other job-overdue key is the info record (gt-obe5qp).
 const jobOverdueWakePrefix = "job-overdue:wake:"
 
+// JobOverdueWakePrefix is the key prefix a job that missed two cadences raises
+// under job.overdue_wake, so the daemon that builds the key and the rule that
+// reads it share one value (gt-liofkr).
+const JobOverdueWakePrefix = jobOverdueWakePrefix
+
 // RuleFor is the rule id of an item. A disk collector's key is its rule
 // (host.disk_warn or host.disk_crit, host.node_disk_warn or
 // host.node_disk_crit), a job-overdue item whose key starts with

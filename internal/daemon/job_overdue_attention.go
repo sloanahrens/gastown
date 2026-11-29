@@ -35,9 +35,9 @@ const (
 // queue never reads a broken read as a list with no overdue jobs (gt-1ytq9f).
 const jobOverdueListKey = "job-overdue:list"
 
-// jobOverdueWakePrefix is the key prefix attention.RuleFor reads as
-// RuleJobOverdueWake; the job's name follows it (gt-toiff6, gt-obe5qp).
-const jobOverdueWakePrefix = "job-overdue:wake:"
+// jobOverdueWakePrefix is attention's wake key prefix, so the daemon that
+// builds the key and the rule that reads it cannot drift (gt-liofkr).
+const jobOverdueWakePrefix = attention.JobOverdueWakePrefix
 
 // jobOverdueWakeJobs is the named table of maintenance jobs whose lapsed
 // cadence the town cannot wait for: each raises the wake key once it has
