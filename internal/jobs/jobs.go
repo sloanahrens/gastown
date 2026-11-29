@@ -120,8 +120,9 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 
 // List returns one Job per daemon step in config.DaemonSteps, one for the
 // nightly Dolt backup, the Dolt gc row when the daemon has recorded one, one
-// per node in the node disk record and one per target in the disk maintenance
-// ledger, judged at now. A row named in the run ledger
+// per node in the node disk record, one per target in the disk maintenance
+// ledger and the registry prune's row once the run ledger holds one of its runs,
+// judged at now. A row named in the run ledger
 // takes its newest run's outcome, stats and time and its recent runs from there.
 // An unreadable patrol config is an error, because no cadence can be trusted, as
 // is an empty town root. An unreadable last-run record, update history, backup
@@ -166,6 +167,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	jobs = append(jobs, doltArchiveRows(townRoot, now)...)
 	jobs = append(jobs, nodeDiskRows(townRoot, now)...)
 	jobs = append(jobs, diskmaintRows(opts.diskmaintLedgerFS(townRoot), now)...)
+	jobs = append(jobs, registryPruneRows(townRoot, now)...)
 	return withLedger(townRoot, jobs, now)
 }
 
