@@ -3283,6 +3283,12 @@ type nukeDeps struct {
 	// ForgetKept removes the nuked seat's kept sandbox-seat record. nil: the
 	// daemon's removal under the rig's town root.
 	ForgetKept func(rig, name string) error
+	// ResetAgentBead resets the seat's agent bead for reuse when its worktree is
+	// already gone. nil: resetPolecatAgentBeadForReuse, which reads bd.
+	ResetAgentBead func(rigName, polecatName string) error
+	// ReadHook reads a seat with no polecat record's hook_bead from its agent
+	// bead. nil: bd, through readAgentHookBeadFn.
+	ReadHook func() string
 	// Out receives the nuke's own step lines (session, preserve, worktree,
 	// branch); the helpers it calls keep their writers. nil: os.Stdout.
 	Out io.Writer
@@ -3455,6 +3461,17 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		return err
 	}
 
+	resetAgentBead := deps.ResetAgentBead
+	if resetAgentBead == nil {
+		resetAgentBead = func(rigName, polecatName string) error {
+			return resetPolecatAgentBeadForReuse(r, rigName, polecatName)
+		}
+	}
+	readHook := deps.ReadHook
+	if readHook == nil {
+		readHook = func() string { return readAgentHookBeadFn(r, rigName, polecatName) }
+	}
+
 	// Step 1: Kill tmux session unconditionally to prevent ghost sessions
 	// when IsRunning fails to detect the session.
 	//
@@ -3468,8 +3485,12 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	if sessMgr == nil {
 		sessMgr = supervisedPolecatSessions(tmux.NewTmux(), r, "polecat nuke", operatorActor("gt polecat nuke"))
 	}
+	// sessionAbsent and worktreeAbsent, with a not-found agent bead, mean the
+	// polecat was gone before this nuke: there was nothing to nuke (gt-g7nf8x).
+	var sessionAbsent, worktreeAbsent bool
 	if err := sessMgr.Stop(polecatName, true); err != nil {
-		if !errors.Is(err, polecat.ErrSessionNotFound) {
+		sessionAbsent = errors.Is(err, polecat.ErrSessionNotFound)
+		if !sessionAbsent {
 			fmt.Fprintf(out, "  %s session kill failed: %v\n", style.Warning.Render("⚠"), err)
 		}
 	} else {
@@ -3636,10 +3657,11 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		releaser,
 		survives,
 		rigName, polecatName, infoForHook,
-		func() string { return readAgentHookBeadFn(r, rigName, polecatName) },
+		readHook,
 	)
 
 	// Step 3: Delete worktree (nuclear=true to bypass safety checks for stale polecats)
+	var resetErr error
 	if err := mgr.RemoveWithOptions(polecatName, polecat.RemoveOptions{
 		Force:   opts.Force,
 		Nuclear: true,
@@ -3647,7 +3669,8 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	}); err != nil {
 		if errors.Is(err, polecat.ErrPolecatNotFound) {
 			fmt.Fprintf(out, "  %s worktree already gone\n", style.Dim.Render("○"))
-			resetPolecatAgentBeadForReuse(r, rigName, polecatName)
+			worktreeAbsent = true
+			resetErr = resetAgentBead(rigName, polecatName)
 		} else {
 			return fmt.Errorf("worktree removal failed: %w", err)
 		}
@@ -3711,6 +3734,13 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// cycles, etc. accumulate across sessions and pollute bd ready/list (hq-6161m).
 	if opts.PurgeClosedEphemerals {
 		purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path))
+	}
+
+	// A seat with no session, no worktree and no agent bead was gone before this
+	// nuke: name what is missing instead of reporting "Nuked 1 polecat(s)". A
+	// reset that failed for any other reason keeps today's success.
+	if sessionAbsent && worktreeAbsent && errors.Is(resetErr, beads.ErrNotFound) {
+		return fmt.Errorf("no polecat %s/%s: no session, no worktree, no agent bead", rigName, polecatName)
 	}
 
 	// gt-7kr: destruction left no audit trail — nuke never emitted a feed
@@ -3878,14 +3908,23 @@ func formatActorIdentity(roleInfo RoleInfo) string {
 	}
 }
 
-func resetPolecatAgentBeadForReuse(r *rig.Rig, rigName, polecatName string) {
+func resetPolecatAgentBeadForReuse(r *rig.Rig, rigName, polecatName string) error {
 	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
-	bd := beads.New(r.Path)
-	if err := beads.ResetAgentBeadForReuse(bd, agentBeadID, "nuked"); err != nil {
+	return resetSeatAgentBead(agentBeadID, func() error {
+		return beads.ResetAgentBeadForReuse(beads.New(r.Path), agentBeadID, "nuked")
+	})
+}
+
+// resetSeatAgentBead resets an agent bead for reuse and prints the outcome. The
+// reset is injected so a unit test can drive both answers without bd; the error
+// is returned because its not-found answer says whether the bead existed.
+func resetSeatAgentBead(agentBeadID string, reset func() error) error {
+	if err := reset(); err != nil {
 		fmt.Printf("  %s agent bead not found or already cleaned\n", style.Dim.Render("○"))
-	} else {
-		fmt.Printf("  %s reset agent bead %s\n", style.Success.Render("✓"), agentBeadID)
+		return fmt.Errorf("resetting agent bead %s: %w", agentBeadID, err)
 	}
+	fmt.Printf("  %s reset agent bead %s\n", style.Success.Render("✓"), agentBeadID)
+	return nil
 }
 
 // nukeCleanupMolecules burns any molecule attached to a work bead during polecat nuke.
