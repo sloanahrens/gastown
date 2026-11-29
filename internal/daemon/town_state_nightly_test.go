@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"errors"
@@ -164,6 +165,63 @@ func TestTownStateNightlyArchiveMode(t *testing.T) {
 				t.Errorf("archive mode = %04o, want 0600", got)
 			}
 		})
+	}
+}
+
+// TestTownStateNightlyArchiveReplacesLargerStale is the acceptance box: the
+// night reuses a partial a dead daemon left, so an archive longer than tonight's
+// export must end where the export ends and keep none of its stale tail. The
+// export's digest covers the bytes it writes, so the file on disk must be
+// exactly those bytes. A fresh export of the same town gives the stream's length
+// and digest: the gzip stream is a function of the town's contents alone, so any
+// byte past that length is stale.
+func TestTownStateNightlyArchiveReplacesLargerStale(t *testing.T) {
+	t.Parallel()
+	town, now := nightlyTestTown(t), nightlyTestNow()
+	d := nightlyTestDaemon(town, new(strings.Builder))
+
+	fresh := filepath.Join(t.TempDir(), townbackup.ArchiveName)
+	_, freshDigest, err := d.exportTownStateArchive(fresh, os.Chmod)
+	if err != nil {
+		t.Fatalf("exportTownStateArchive: %v", err)
+	}
+	freshInfo, err := os.Stat(fresh)
+	if err != nil {
+		t.Fatalf("stat the fresh archive: %v", err)
+	}
+
+	partial := townbackup.PartialDir(t.TempDir(), now)
+	if err := os.MkdirAll(partial, 0o700); err != nil {
+		t.Fatalf("creating the partial %s: %v", partial, err)
+	}
+	archive := filepath.Join(partial, townbackup.ArchiveName)
+	// Bytes tonight's export never writes: a stale archive larger than the new
+	// stream, so an open without O_TRUNC leaves this tail behind the new bytes.
+	stale := bytes.Repeat([]byte{0x00}, 512<<10)
+	if freshInfo.Size() >= int64(len(stale)) {
+		t.Fatalf("the fresh export is %d bytes, not smaller than the %d-byte stale fill", freshInfo.Size(), len(stale))
+	}
+	if err := os.WriteFile(archive, stale, 0o600); err != nil {
+		t.Fatalf("writing the stale archive: %v", err)
+	}
+
+	_, digest, err := d.exportTownStateArchive(archive, os.Chmod)
+	if err != nil {
+		t.Fatalf("exportTownStateArchive over the stale archive: %v", err)
+	}
+	if digest != freshDigest {
+		t.Errorf("export digest = %q, want the fresh export's %q", digest, freshDigest)
+	}
+	info, err := os.Stat(archive)
+	if err != nil {
+		t.Fatalf("stat the archive: %v", err)
+	}
+	if info.Size() != freshInfo.Size() {
+		t.Errorf("archive length = %d bytes, want the %d the export's digest covers: the stale tail is still there",
+			info.Size(), freshInfo.Size())
+	}
+	if got := nightlyTestFileSum(t, archive); got != digest {
+		t.Errorf("archive sha256 = %q, want the export's digest %q", got, digest)
 	}
 }
 
