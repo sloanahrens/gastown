@@ -105,13 +105,14 @@ const redHoldMainRedKey = "\x00mainred"
 type redHoldSources struct {
 	Rigs       []string
 	Read       func(rig string) (tierSweepState, error)
-	Waiting    func() (int, error)                            // nil means no count
-	Update     func() (outcome, target string, err error)     // nil means no outcome
-	PairStuck  func() []string                                // nil means no pairs
-	MainState  func(rig string) (landworker.MainState, error) // nil means no main-red read
-	RevertOpen func(rig, beadID string) (bool, error)         // nil means the revert cannot be proven over
-	ClearLift  func(townRoot string) error                    // nil means dispatch.ClearLift
-	Now        func() time.Time                               // nil means time.Now
+	Waiting    func() (int, error)                                     // nil means no count
+	Update     func() (outcome, target string, err error)              // nil means no outcome
+	PairStuck  func() []string                                         // nil means no pairs
+	MainState  func(rig string) (landworker.MainState, error)          // nil means no main-red read
+	RevertOpen func(rig, beadID string) (bool, error)                  // nil means the revert cannot be proven over
+	Write      func(townRoot string, rec dispatch.RedHoldRecord) error // publishes the pruned record; nil means dispatch.WriteRedHold
+	ClearLift  func(townRoot string) error                             // nil means dispatch.ClearLift
+	Now        func() time.Time                                        // nil means time.Now
 }
 
 // redHoldInputsOf converts every rig's sweep record into the evaluator's inputs.
@@ -333,9 +334,27 @@ func redHoldShort(id string) string {
 	return id
 }
 
+// redHoldPruneRigs drops the reasons of a rig that is no longer swept and keeps
+// town reasons and swept rigs' reasons. An empty rigs list returns rec unchanged,
+// so a failed rig listing never opens a hold.
+func redHoldPruneRigs(rec dispatch.RedHoldRecord, rigs []string) dispatch.RedHoldRecord {
+	if len(rigs) == 0 {
+		return rec
+	}
+	var kept []dispatch.RedHoldReason
+	for _, r := range rec.Reasons {
+		if r.Rig != "" && !slices.Contains(rigs, r.Rig) {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	rec.Reasons = kept
+	return rec
+}
+
 // runRedHold evaluates the sweep sources and publishes the red hold, writing the
 // record and logging the change once. An unreadable sweep record, update state,
-// main-red read or lift request leaves the file untouched, so it never clears a
+// main-red read or lift request leaves the rest untouched, so it never clears a
 // hold; an unread waiting count keeps only its behind-main reason and every
 // other trigger still reads. Each outage is logged once until it reads again;
 // unreadLog holds those across heartbeats and is non-nil. A lift request lifts
@@ -346,6 +365,19 @@ func runRedHold(townRoot string, src redHoldSources, unreadLog map[string]bool, 
 	prev, err := dispatch.ReadRedHold(townRoot)
 	if err != nil {
 		return fmt.Errorf("read red hold: %w", err)
+	}
+	// A removed rig is released even when a source below cannot be read.
+	pruned := redHoldPruneRigs(prev, src.Rigs)
+	if line := redHoldChangeLine(prev, pruned); line != "" {
+		write := src.Write
+		if write == nil {
+			write = dispatch.WriteRedHold
+		}
+		if err := write(townRoot, pruned); err != nil {
+			return fmt.Errorf("write pruned red hold: %w", err)
+		}
+		logf("%s", line)
+		prev = pruned
 	}
 	// Forget the rigs that read again, so a later outage logs anew; the waiting
 	// count, the update state and the main-red read are forgotten below.
