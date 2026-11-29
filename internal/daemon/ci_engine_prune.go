@@ -1136,10 +1136,28 @@ func ciEnginePruneSettings(cfg *DaemonPatrolConfig) (every, imageAge, unusedAge 
 	return every, imageAge, unusedAge, keepBytes, repoList, maxPerKind, nil
 }
 
+// ciEnginePruneRunners are the runners one engine prune pass covers, in the order
+// it covers them: the gate runner, then the aux runner. Each runner's due check,
+// ledger name, log lines and attention key are its own, so one runner's schedule
+// or failure never decides another's.
+var ciEnginePruneRunners = []ciCacheRunner{ciCacheGateRunner, ciCacheAuxRunner}
+
+// ciEnginePruneDue reports whether any runner the engine prune covers is due, so a
+// tick that finds one due dispatches the pass for both and the pass skips the one
+// that is not.
+func (d *Daemon) ciEnginePruneDue(now time.Time, every time.Duration) bool {
+	for _, r := range ciEnginePruneRunners {
+		if d.diskMaintSchedule.trimDue(r.pruneName(), now, every) {
+			return true
+		}
+	}
+	return false
+}
+
 // runCIEnginePruneTick is the engine prune's own tick. It runs before the quiet
 // guard and on its own interval, as the CI cache trim does. Its single-flight
-// guard keeps one pass in flight, and the pass re-reads the due check when it
-// starts.
+// guard keeps one pass in flight, and the pass runs over the runners in turn,
+// re-reading each one's due check as it starts.
 func (d *Daemon) runCIEnginePruneTick() {
 	pc := d.patrol()
 	s := d.diskMaintenanceSeams()
@@ -1157,7 +1175,7 @@ func (d *Daemon) runCIEnginePruneTick() {
 		d.refuseDiskMaintenance(err)
 		return
 	}
-	if !d.diskMaintSchedule.trimDue(ciCacheGateRunner.pruneName(), now, every) {
+	if !d.ciEnginePruneDue(now, every) {
 		return
 	}
 	mode, err := diskMaintenanceMode(pc)
@@ -1170,7 +1188,11 @@ func (d *Daemon) runCIEnginePruneTick() {
 	}
 	s.dispatch(func() {
 		defer d.ciEnginePruneRunning.Store(false)
-		d.runCIEnginePrunePass(ciCacheGateRunner, mode)
+		// A runner's pass records its own verdict and returns, so one runner's
+		// failure does not keep the next from running.
+		for _, r := range ciEnginePruneRunners {
+			d.runCIEnginePrunePass(r, mode)
+		}
 	})
 }
 

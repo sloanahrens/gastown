@@ -204,6 +204,11 @@ func newCICacheFixture(t *testing.T, mode string) *ciCacheFixture {
 	// the trim above is (gt-i02983).
 	patrol.Patrols.DiskMaintenance.CIEnginePruneInterval = "1000h"
 	d.diskMaintSchedule.record(ciEnginePruneName, ciCacheTestStart)
+	// The aux runner's engine prune has its own schedule key, and the engine prune
+	// runs over both runners (gt-a7aijx). Its run is recorded a thousand hours
+	// ahead so it is not due in these tests' span: a test that wants the aux pass
+	// deletes the key.
+	d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), ciCacheTestStart.Add(1000*time.Hour))
 	// The sweep-runs prune is held the same way (gt-hhxczt).
 	patrol.Patrols.DiskMaintenance.SweepRunsPruneInterval = "1000h"
 	d.diskMaintSchedule.record(sweepRunsPruneName, ciCacheTestStart)
