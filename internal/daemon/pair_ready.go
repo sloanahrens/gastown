@@ -210,6 +210,10 @@ type pairReadyRig struct {
 	// Registry is the image registry. Its Owner is the account the images are
 	// published under, which may differ from the repository's owner.
 	Registry pairReadyRegistry
+	// Images is the rig's registry as the image build recorder reads it: the
+	// collector sizes each image a run pushed anonymously at its digest, which
+	// the viewer's tag reader does not do.
+	Images imagevalues.Registry
 	// Git is the rig's bare clone, which judges whether a green commit is newer
 	// than the running one without a Forgejo call. A rig the daemon has no clone
 	// for has nil, and every green is compared through the API instead.
@@ -1567,10 +1571,12 @@ func (d *Daemon) checkPairReady() {
 
 // recordImageBuilds records every resolved rig's finished images runs through
 // the viewer's client built for it, so each run reaches the town's ledger
-// without a change to the images workflow (gt-m4duk5). A rig that did not
-// resolve is skipped, since the pair check already raises its unreadable item.
-// An unopenable ledger is logged and records nothing; a rig's collect failure
-// is logged once an hour by collectImageBuildRecords and never fails the check.
+// without a change to the images workflow (gt-m4duk5), and sizes each image a
+// successful run pushed through the rig's own registry (gt-l3msvj). A rig that
+// did not resolve is skipped, since the pair check already raises its unreadable
+// item. An unopenable ledger is logged and records nothing; a rig's collect
+// failure is logged once an hour by collectImageBuildRecords and never fails the
+// check.
 func (d *Daemon) recordImageBuilds(ctx context.Context, rigs []pairReadyRig) {
 	ledger, err := imagelog.NewLedger(d.config.TownRoot)
 	if err != nil {
@@ -1588,7 +1594,7 @@ func (d *Daemon) recordImageBuilds(ctx context.Context, rigs []pairReadyRig) {
 	}
 	d.collectImageBuildRecords(names, func(rig string) error {
 		r := byRig[rig]
-		return imagelog.Collect(ctx, r.API, ledger, r.Owner, r.Repo)
+		return imagelog.CollectSized(ctx, r.API, ledger, r.Owner, r.Repo, imageBuildImageReader(r.Images))
 	})
 }
 
@@ -1772,6 +1778,7 @@ func pairReadyRigFrom(name string, fc *config.ForgejoConfig, resolveErr error, t
 	out.Owner, out.Repo = owner, repo
 	out.API = api
 	out.Registry = pairReadyTagReader{reg: reg, user: user, token: token}
+	out.Images = reg
 	return out
 }
 

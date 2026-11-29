@@ -3,9 +3,14 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -17,6 +22,8 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/ci/imagelog"
+	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/pincheck"
@@ -389,5 +396,89 @@ func TestImageBuildSizesReadsAPlainRegistryOverHTTPOnly(t *testing.T) {
 				t.Fatalf("PlainHosts = %q, want %q", read.PlainHosts, tc.want)
 			}
 		})
+	}
+}
+
+// TestImageBuildRecordSizesARunsPushedImages: a pair check pass records its
+// resolved rig's successful images run with the size of each image the run's
+// log names, read through the rig's registry (gt-l3msvj).
+func TestImageBuildRecordSizesARunsPushedImages(t *testing.T) {
+	t.Parallel()
+	fx := newPairFixture(t)
+	const runID int64 = 42
+	daemonDigest := "sha256:" + strings.Repeat("d", 64)
+	polecatDigest := "sha256:" + strings.Repeat("e", 64)
+	daemonLayer := "sha256:" + strings.Repeat("a", 64)
+	polecatLayer := "sha256:" + strings.Repeat("b", 64)
+	fx.api.runs = []forgejo.ActionRun{{
+		ID: runID, Status: "success", WorkflowID: pairReadyImagesWorkflow,
+		CommitSHA: pairGreen, Started: "2026-11-29T05:00:00Z",
+	}}
+	fx.api.jobs = map[int64][]forgejo.ActionRunJob{runID: {{ID: 7, RunID: runID}}}
+	fx.api.logs = map[int64]string{7: "IMAGE daemon green " + daemonDigest + "\nIMAGE polecat green " + polecatDigest + "\n"}
+	manifests := map[string]string{
+		"/v2/" + pairOwner + "/" + imagevalues.DaemonImage + "/manifests/" + daemonDigest:   `{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[{"digest":"` + daemonLayer + `","size":120}]}`,
+		"/v2/" + pairOwner + "/" + imagevalues.PolecatImage + "/manifests/" + polecatDigest: `{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[{"digest":"` + polecatLayer + `","size":100}]}`,
+	}
+	//testpolicy:allow no-network — the rig's registry read is the subject: the fake registry answers in-process on loopback, and the daemon sizes its manifests through the production reader
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, ok := manifests[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	registry := imagevalues.Registry{Scheme: "http", Host: strings.TrimPrefix(srv.URL, "http://"), Owner: pairOwner}
+	rec := &Daemon{config: &Config{TownRoot: fx.town}, logger: log.New(io.Discard, "", 0)}
+	fx.check.record = func(rigs []pairReadyRig) {
+		sized := slices.Clone(rigs)
+		for i := range sized {
+			sized[i].Images = registry
+		}
+		rec.recordImageBuilds(context.Background(), sized)
+	}
+	fx.run(pairT0)
+	fx.check.waitRecording()
+	data, err := os.ReadFile(filepath.Join(constants.TownRuntimePath(fx.town), "imagebuilds", "runs.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(data), "\n"); n != 1 {
+		t.Fatalf("ledger holds %d lines %q, want one record", n, data)
+	}
+	var got struct {
+		Images []struct {
+			Name     string `json:"name"`
+			Size     *int64 `json:"size"`
+			NewBytes *int64 `json:"new_bytes"`
+		} `json:"images"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Images) != 2 ||
+		got.Images[0].Name != imagevalues.DaemonImage || got.Images[0].Size == nil || *got.Images[0].Size != 120 || got.Images[0].NewBytes == nil || *got.Images[0].NewBytes != 120 ||
+		got.Images[1].Name != imagevalues.PolecatImage || got.Images[1].Size == nil || *got.Images[1].Size != 100 || got.Images[1].NewBytes == nil || *got.Images[1].NewBytes != 100 {
+		t.Fatalf("recorded images %+v, want %s sized 120 and %s sized 100, all of it new", got.Images, imagevalues.DaemonImage, imagevalues.PolecatImage)
+	}
+}
+
+// TestImageBuildRecordCarriesTheRigsRegistry: a rig resolved from its settings
+// carries its registry as the image build recorder reads it, so the collector
+// sizes each pushed image through the rig's own registry (gt-l3msvj).
+func TestImageBuildRecordCarriesTheRigsRegistry(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeViewerTokenFile(t, dir, "FORGEJO_USER=viewer-bot\nFORGEJO_TOKEN=viewer-token-never-logged\n")
+	got := pairReadyRigFrom("gastown", &config.ForgejoConfig{RemoteURL: "https://forgejo.example.com/town/gastown.git", RegistryOwner: "bot-registry"}, nil, dir, nil)
+	if got.Err != nil {
+		t.Fatalf("pairReadyRigFrom: %v", got.Err)
+	}
+	want := imagevalues.Registry{Scheme: "https", Host: "forgejo.example.com", Owner: "bot-registry"}
+	if got.Images != want {
+		t.Fatalf("Images = %+v, want %+v: the recorder would size through the wrong registry", got.Images, want)
 	}
 }
