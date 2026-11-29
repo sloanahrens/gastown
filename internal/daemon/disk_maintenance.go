@@ -107,6 +107,17 @@ const (
 	// make the next one due the moment it ends (gt-gg9hv.43).
 	cacheTrimEarlyMinGap = 15 * time.Minute
 
+	// cacheTrimReadMargin is the minute past a pending claim Job's deadline
+	// before its verdict is read: the controller marks the Job failed at the
+	// deadline, and the read wants that state (gt-aeovm2).
+	cacheTrimReadMargin = time.Minute
+
+	// cacheTrimReadWindow is how long a reached read time keeps the trim due. A
+	// claim no pass gets to read (gone from the cluster, or a pass that stops
+	// before it) must not leave the trim due on every tick until a restart; past
+	// the window the interval decides.
+	cacheTrimReadWindow = 15 * time.Minute
+
 	// cacheTrimEarlyReadFailedKey is the allowLog key of the early check's
 	// read-failed line, said once per gap (gt-gg9hv.43).
 	cacheTrimEarlyReadFailedKey = "cache trim early: sandbox disk read failed"
@@ -336,6 +347,11 @@ type diskMaintSchedule struct {
 	// started is when each trim last began, which the early check's gap counts
 	// from (gt-gg9hv.43).
 	started map[string]time.Time
+	// readAt is when a pending claim Job's verdict may first be read, keyed by
+	// trim name and then by claim (namespace/claim), which makes the trim due
+	// before its interval runs out (gt-aeovm2). A trim is due once any claim's
+	// time is reached, and a conclusion clears only the claim it concluded.
+	readAt  map[string]map[string]time.Time
 	logged  map[string]time.Time
 	refused map[string]bool
 }
@@ -380,13 +396,22 @@ func (s *diskMaintSchedule) cacheTrimDue(now time.Time, every time.Duration) boo
 }
 
 // trimDue reports whether the trim named name is due at now, under the rule the
-// trims with a schedule of their own use: a failed run's retry comes first, and
-// otherwise the interval runs from the last verdict (gt-gg9hv.57).
+// trims with a schedule of their own use: a failed run's retry comes first, then
+// any pending claim Job's read time, and otherwise the interval runs from the
+// last verdict (gt-gg9hv.57). The read time only ever makes the trim due sooner
+// (gt-aeovm2).
 func (s *diskMaintSchedule) trimDue(name string, now time.Time, every time.Duration) bool {
-	if retry := s.retryAtOf(name); !retry.IsZero() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if retry := s.retryAt[name]; !retry.IsZero() {
 		return !now.Before(retry)
 	}
-	last := s.lastRunAt(name)
+	for _, read := range s.readAt[name] {
+		if !read.IsZero() && !now.Before(read) && now.Before(read.Add(cacheTrimReadWindow)) {
+			return true
+		}
+	}
+	last := s.lastRun[name]
 	return last.IsZero() || now.Sub(last) >= every
 }
 
@@ -399,6 +424,42 @@ func (s *diskMaintSchedule) recordStart(name string, at time.Time) {
 		s.started = make(map[string]time.Time)
 	}
 	s.started[name] = at.Round(0)
+}
+
+// recordReadAt keeps when the named trim's claim may first have its pending Job
+// read, and keeps an earlier time already held for that claim: two pending runs
+// of one claim must not push the read past the first Job's deadline. A held time
+// the new one is a whole window past is spent, and is replaced (gt-aeovm2).
+func (s *diskMaintSchedule) recordReadAt(name, claim string, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at = at.Round(0)
+	if read, held := s.readAt[name][claim]; held && read.Before(at) && at.Before(read.Add(cacheTrimReadWindow)) {
+		return
+	}
+	if s.readAt == nil {
+		s.readAt = make(map[string]map[string]time.Time)
+	}
+	if s.readAt[name] == nil {
+		s.readAt[name] = make(map[string]time.Time)
+	}
+	s.readAt[name][claim] = at
+}
+
+// clearReadAt drops one claim's pending read time under the named trim, once
+// that claim's read is spent or its trim concluded without it. Another claim's
+// time is left as it was: one claim's conclusion says nothing about a Job a
+// different claim has pending. A read that still finds the Job running keeps the
+// time, so the verdict is read at the deadline rather than re-recorded from a
+// later pass's start (gt-aeovm2).
+func (s *diskMaintSchedule) clearReadAt(name, claim string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	reads := s.readAt[name]
+	delete(reads, claim)
+	if len(reads) == 0 {
+		delete(s.readAt, name)
+	}
 }
 
 // earlyTrimDue reports whether the named trim may run early at now: no failed
