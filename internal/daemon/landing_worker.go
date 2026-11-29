@@ -2150,6 +2150,14 @@ func (r gitRemote) Contains(target, commit string) (bool, error) {
 	return r.g.IsAncestor(commit, r.remote+"/"+target)
 }
 
+// FetchTarget brings the target into the rig repository, the one fetch a
+// sweep of many branches shares instead of fetching it per branch (gt-18ivaz).
+func (r gitRemote) FetchTarget(target string) error {
+	return r.underLock(func() error {
+		return r.g.FetchRefspecWithTimeout(r.remote, fmt.Sprintf("+refs/heads/%s:refs/remotes/%s/%s", target, r.remote, target), landingRemoteFetchTimeout)
+	})
+}
+
 func (r gitRemote) ListRemoteRefs(prefix string) ([]landworker.RemoteRef, error) {
 	refs, err := r.g.ListRemoteRefsWithHashes(r.remote, prefix)
 	if err != nil {

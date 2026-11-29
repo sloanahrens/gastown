@@ -1062,12 +1062,13 @@ type sweepRemote struct {
 	unheld     bool
 	failOnRead int // the 1-based existence read that fails, 0 for none
 	reads      int
+	fetchErr   error
 }
 
 func (p *sweepRemote) FetchRefspecWithTimeout(_, refspec string, _ time.Duration) error {
 	p.fetches = append(p.fetches, refspec)
 	p.unheld = p.unheld || !p.lockHeld
-	return nil
+	return p.fetchErr
 }
 
 func (p *sweepRemote) RefExists(ref string) (bool, error) {
@@ -1134,6 +1135,30 @@ func TestGitRemoteBranchLandedOnMissingCommit(t *testing.T) {
 				t.Errorf("fetches = %v, want %v", probe.fetches, tt.want)
 			}
 		})
+	}
+}
+
+// FetchTarget brings the target into the rig repository for a sweep of many
+// branches: exactly one fetch of the target's refspec, under the git lock, and
+// the fetch's error returned (gt-18ivaz).
+func TestGitRemoteFetchTarget(t *testing.T) {
+	t.Parallel()
+	probe := &sweepRemote{}
+	r := gitRemote{g: probe, remote: "origin", lock: func(fn func() error) error {
+		probe.lockHeld = true
+		defer func() { probe.lockHeld = false }()
+		return fn()
+	}}
+	if err := r.FetchTarget("main"); err != nil {
+		t.Fatalf("FetchTarget = %v", err)
+	}
+	if !slices.Equal(probe.fetches, []string{sweepTargetFetch}) || probe.unheld {
+		t.Errorf("fetches = %v (unheld %v), want %v with the git lock held", probe.fetches, probe.unheld, sweepTargetFetch)
+	}
+
+	fetchErr := errors.New("fetch failed")
+	if err := (gitRemote{g: &sweepRemote{fetchErr: fetchErr}, remote: "origin"}).FetchTarget("main"); !errors.Is(err, fetchErr) {
+		t.Errorf("FetchTarget with a failing fetch = %v, want the fetch error", err)
 	}
 }
 

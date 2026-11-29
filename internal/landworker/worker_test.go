@@ -86,6 +86,8 @@ func (r *fakeRemote) Contains(_, commit string) (bool, error) {
 	return r.contains[commit], nil
 }
 
+func (r *fakeRemote) FetchTarget(string) error { return nil }
+
 func (r *fakeRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
 	r.listCalls++
 	if r.listErr != nil {
