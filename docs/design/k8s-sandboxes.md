@@ -38,6 +38,11 @@ The town cluster has a control plane and two workers, `core` and `sandbox`; the 
 - **Ports.** Someone else may already listen on a port; `up.sh` refuses a busy gateway port and never signals the other process.
 - **Image GC.** kind's kubelet garbage-collects no images by default, which once filled the VM's disk (gt-ppgga). Read `deploy/k8s/kind/cluster.yaml` for the thresholds before changing the kubelet's image GC; it applies to every node, so a rebuilt cluster prunes unused images from its first start.
 - **NetworkPolicy lag.** kindnet enforces ingress and egress policy a few seconds after it is applied; OpenShell creates policies before it starts the workload, so this does not affect it.
+- **VM inotify limit.** `up.sh` sets `fs.inotify.max_user_instances` in the sandbox VM to 1024 (`inotify_min` in `deploy/k8s/kind/up.sh`). Every run reads the limit and raises it when it is lower, and a read or write that fails stops the run. A rebuilt VM starts at the kernel's 128, which containerd's OOM watches exhaust. A seat's OOM kill then has no exit code.
+
+## VM DNS after a Mac reboot
+
+A Mac reboot can leave a Colima VM's resolver pointing at an address that no longer answers. `internal/vmstart` reads `/etc/resolv.conf` and runs a bounded lookup. When the lookup fails, it backs the file up to `/etc/resolv.conf.bak-<UTC stamp>`, points it at the Lima gateway `192.168.5.2`, and restarts what reads the resolver once at start-up. On `gt-control` that is `coredns` in the `kube-system` namespace. On `gt-sbx` it is the kind node containers.
 
 ## The gt-sbx desired set
 
@@ -128,7 +133,7 @@ The deployer does not apply these. Each is run by `deploy/k8s/kind/up.sh` or `do
 - **The metrics-server patch:** `up.sh` applies the pinned manifest and patches its args. Its object names are in the runtime list above.
 - **local-path storage:** kind creates it, and it is in the runtime list above.
 - **The sandbox policy,** `deploy/k8s/policy/kind.yaml`. The gateway takes it per sandbox create. It is not a cluster object (`StaticExcluded` in `deploy/k8s/static.go`).
-- **Sandbox profiles and providers:** created on the gateway through the CLI, not as cluster objects and not in the render. `up.sh --register-town` runs `cmd/openshell-providers`, which creates the `deepseek` and `forgejo-polecat` providers from the key files under `~/.config/gt`; it does not create the `anthropic-oauth` provider or the per-seat `forgejo-seat-NAME` providers. The provider state is in `docs/openshell-gateway.md`. Beads `gt-g08vr` and `gt-ujzas` track the profile and provider work.
+- **Sandbox profiles and providers:** created on the gateway through the CLI, not as cluster objects and not in the render. `up.sh --register-town` runs `cmd/openshell-providers`, which creates the `deepseek` and `forgejo-polecat` providers from the key files under `~/.config/gt`. A provider the gateway already has is left alone. It does not create the `anthropic-oauth` provider or the per-seat `forgejo-seat-NAME` providers. The provider state is in `docs/openshell-gateway.md`.
 
 `up.sh` also applies the PriorityClasses (`up.sh`, before the metrics-server step), `gateway-nodeport.yaml` and `control-plane-services.yaml`, and the render places the same objects. The PriorityClasses apply only on a first install (no deployed openshell release). The gateway NodePort and the control-plane Services apply only while the install is unfinished: a first install, or a run that finds no `gt-bootstrap` marker because an earlier run stopped before writing it. On a deployed cluster that has the marker, `up.sh` leaves all three to the deployer from an approved plan.
 

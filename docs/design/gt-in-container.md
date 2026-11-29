@@ -70,6 +70,14 @@ A `bd` entry may name only `hooks`, and only `bd hooks run` runs natively: the b
 
 Only `om`, `bd` and `gt` are accepted; a `native` key naming any other tool refuses the file. A `path` that is empty, relative, unreadable or not an executable file refuses the native call with one line naming `native.<tool>.path`, and the call does not fall back to the target. `--doctor` for a configured tool prints `native: <path> (exists)`, or `native: "<path>" (not runnable): <reason>` and exits 1.
 
+## The claim manifest
+
+The paths the claim holds are listed in a manifest in the repository, `deploy/daemon/town-state.yaml`. The list says which paths belong to the daemon, which to other owners and which are never copied. Tests hold the render of the cluster objects to that manifest, so the volume and the code cannot disagree about what is in it.
+
+The same manifest tags the rows a backup export carries with `backup: true`, beside the `rollback: true` rows. That small, named set is what a restore needs, in place of the whole daemon-owned set. A row may carry the tag whatever its owner, because the shared `settings`, `<rig>/settings` and `<rig>/directives` rows are part of a restore. Before changing a tag, read `Entry.Backup` and `Manifest.Backup()` in `internal/manifestdata/manifest.go`, which hold the set's one definition. An export takes the set from there rather than restating it.
+
+The claim carries each rig's bare repository (`<rig>/.repo.git`), not a canonical clone. `<rig>/mayor/rig` is retired, so the manifest has no row for it, and the seed and export carry none. `gt town state verify` reports a clone a tree still holds as information until the operator removes it with `gt rig retire-mayor`.
+
 ## The one town copy (2026-11-11)
 
 Decided by the operator at 10:35 on 2026-11-11: the persistent claim is the one town copy, and the Mac stops being a town. The Mac keeps no town of its own; its `gt`, `bd`, `om` and `hm` reach the one copy through the kubernetes target. The daemon has run in the control cluster since 2026-11-10.
