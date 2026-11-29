@@ -1,8 +1,10 @@
 package dispatch
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -348,5 +350,57 @@ func TestRedHold_RigReasonsOnly(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestHoldView_RigRedHold: the view lists a rig a red hold names as "rig red
+// hold <rig>", once per rig in sorted order, and says not clear without
+// holding the town. A failed rig listing keeps them listed; no red hold file
+// adds none (gt-hghgda).
+func TestHoldView_RigRedHold(t *testing.T) {
+	t.Parallel()
+	since := time.Date(2026, 11, 20, 10, 30, 0, 0, time.UTC)
+	record := RedHoldRecord{Reasons: []RedHoldReason{
+		{Kind: RedHoldSweepRed, Rig: "om", Since: since},
+		{Kind: RedHoldSweepRed, Rig: "devops", Since: since},
+		{Kind: RedHoldSweepNoResult, Rig: "om", Since: since.Add(time.Hour)},
+	}}
+	want := []string{"rig red hold devops", "rig red hold om"}
+	tests := []struct {
+		name   string
+		lister rigLister
+		parts  []string // strings the Summary must carry
+	}{
+		{"two rigs are listed in order", listRigESTOPs,
+			[]string{"not clear:", "red hold (devops)", "red hold (om)", "the town itself is not held"}},
+		{"a failed rig listing keeps them", func(string) ([]string, error) { return nil, errors.New("denied") },
+			[]string{"denied", "red hold (devops)", "red hold (om)"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			writeRedHold(t, townRoot, record)
+			state := holdView(townRoot, testKey, time.Now(), tt.lister)
+			var names []string
+			for _, source := range state.Rigs {
+				names = append(names, source.Name)
+			}
+			if !slices.Equal(names, want) {
+				t.Fatalf("rig holds = %q, want %q", names, want)
+			}
+			if reason := state.Held(); reason != "" {
+				t.Errorf("Held() = %q, want \"\": a rig red hold holds its rig only", reason)
+			}
+			summary := state.Summary()
+			for _, part := range tt.parts {
+				if !strings.Contains(summary, part) {
+					t.Errorf("summary = %q, want %q", summary, part)
+				}
+			}
+		})
+	}
+	if state := viewOf(t.TempDir(), time.Now()); len(state.Rigs) != 0 || state.Summary() != "clear" {
+		t.Errorf("view with no red hold file = %+v, summary %q; want no rig holds and clear", state.Rigs, state.Summary())
 	}
 }

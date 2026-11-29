@@ -151,13 +151,15 @@ type HoldSource struct {
 type HoldState struct {
 	// Sources are the town-wide holds, in the order OperatorHold checks them.
 	Sources []HoldSource
-	// Rigs are the rig ESTOPs the town directory lists that are active. A rig
-	// ESTOP holds its own rig (RigHold), not the town, so Held does not read
-	// it; Summary does.
+	// Rigs are the holds that cover one rig: the rig red holds the daemon's
+	// record names, and the rig ESTOPs the town directory lists. A rig hold
+	// applies to its own rig (RigHold), not the town, so Held does not read it;
+	// Summary does.
 	Rigs []HoldSource
 	// RigsNote says why the rig ESTOPs are unknown rather than listed: the
 	// town root is missing, or the town directory cannot be read. "" when
-	// Rigs is the complete listing.
+	// Rigs is the complete listing. A set RigsNote does not hide the rig red
+	// holds, which are read without the town directory.
 	RigsNote string
 }
 
@@ -173,15 +175,16 @@ func (s HoldState) Held() string {
 }
 
 // Summary is one line for the operator. It is the held reason when a
-// town-wide hold holds. It says clear only when Held is "" and no rig ESTOP
-// is active and the rig listing is complete, so "clear" always means
-// OperatorHold would return "". An active rig ESTOP reads as not clear, with
-// the note that the town itself is open.
+// town-wide hold holds. It says clear only when Held is "" and no rig hold is
+// active and the rig listing is complete, so "clear" always means
+// OperatorHold would return "". A rig hold reads as not clear, with the note
+// that the town itself is open; a failed listing that still lists a rig red
+// hold names both.
 func (s HoldState) Summary() string {
 	if reason := s.Held(); reason != "" {
 		return reason
 	}
-	if s.RigsNote != "" {
+	if s.RigsNote != "" && len(s.Rigs) == 0 {
 		return "not clear: " + s.RigsNote
 	}
 	if len(s.Rigs) > 0 {
@@ -189,15 +192,18 @@ func (s HoldState) Summary() string {
 		for _, rig := range s.Rigs {
 			reasons = append(reasons, rig.Reason)
 		}
+		if s.RigsNote != "" {
+			return "not clear: " + s.RigsNote + "; " + strings.Join(reasons, "; ")
+		}
 		return "not clear: " + strings.Join(reasons, "; ") + "; the town itself is not held"
 	}
 	return "clear"
 }
 
 // HoldView reports the hold sources the dispatcher reads for townRoot right
-// now: each town-wide hold, and each rig ESTOP the town directory lists. Every
-// call reads the paths again; nothing is cached. The Summary it gives is clear
-// only when OperatorHold would return "".
+// now: each town-wide hold, each rig red hold, and each rig ESTOP the town
+// directory lists. Every call reads the paths again; nothing is cached. The
+// Summary it gives is clear only when OperatorHold would return "".
 func HoldView(townRoot string) HoldState {
 	return holdView(townRoot, ring.TownKey(os.Getenv), time.Now(), listRigESTOPs)
 }
@@ -252,6 +258,24 @@ func holdView(townRoot string, key ring.KeyFunc, now time.Time, rigs rigLister) 
 		{Name: "boot hold", Reason: BootHold(townRoot)},
 		{Name: "red hold", Reason: RedHold(townRoot)},
 		{Name: "Ring", Reason: ring.Hold(townRoot, key, now)},
+	}
+	// Read the rig red holds before the directory listing, so a listing that
+	// fails does not drop a rig the daemon's record holds (gt-hghgda). A read
+	// error adds nothing here: the "red hold" source above reports it.
+	if rec, err := ReadRedHold(townRoot); err == nil {
+		var held []string
+		for _, reason := range rec.Reasons {
+			if reason.Rig != "" {
+				held = append(held, reason.Rig)
+			}
+		}
+		slices.Sort(held)
+		for _, rig := range slices.Compact(held) {
+			state.Rigs = append(state.Rigs, HoldSource{
+				Name:   "rig red hold " + rig,
+				Reason: RigRedHold(townRoot, rig),
+			})
+		}
 	}
 	names, err := rigs(townRoot)
 	if err != nil {
