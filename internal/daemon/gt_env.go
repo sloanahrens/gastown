@@ -33,6 +33,13 @@ func daemonGTEnv(base []string) []string {
 // environment that sets any of them names an endpoint as a whole, and that
 // endpoint is used whole: its host with the town's port would name a server
 // neither meant (gt-8txy8).
+//
+// BD_GATEWAY_URL and BD_GATEWAY_TOKEN_FILE are deliberately absent. They name a
+// gateway, not a Dolt server, and they reach the bd child through the inherited
+// environment, which gtwrap reads in forwarder mode. Listed here, they would
+// make a daemon environment that names only a gateway count as naming an
+// endpoint: pluginChildEnv would skip the town's endpoint resolution and start
+// bd against the wrong server.
 var doltEndpointKeys = []string{"BEADS_DOLT_SERVER_HOST", "BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"}
 
 // pluginChildEnv returns the environment a script-type plugin child runs
