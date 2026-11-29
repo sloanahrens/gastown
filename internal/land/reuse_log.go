@@ -75,13 +75,35 @@ func (l *Lander) commentReused(w Work, v Verdict, rec AheadRecord) bool {
 
 // applyBar applies the rig's bar to v: an approve scored below bar becomes a
 // request for changes, with the summary prefix reviewOnce writes. Any other
-// verdict is returned unchanged. reviewOnce keeps its own copy of this rule,
-// and TestVerdictReuseApplyBarMatchesReviewOnce pins the two together, so a
-// reused verdict is judged the way a fresh one is.
-func applyBar(v Verdict, bar float64) Verdict {
-	if v.Verdict == VerdictApprove && v.Score < bar {
-		v.Verdict = VerdictRequestChanges
-		v.Summary = strings.TrimSpace(fmt.Sprintf("score %.2f is below the rig's .om.json threshold %.2f. %s", v.Score, bar, v.Summary))
+// verdict is returned unchanged. A follow-up review that om approved below the
+// bar is kept when every finding is minor or info: om approves a follow-up fix
+// on minors alone at any score, and the landing must not refuse what the
+// reviewer accepted (gt-rta88o). followup says the review carried --followup;
+// reviewOnce passes whether its argv did and reuseAhead passes in.FollowUp.
+// reviewOnce and reuseAhead both call this, so a reused verdict is judged the
+// way a fresh one is and TestVerdictReuseApplyBarMatchesReviewOnce pins them.
+func applyBar(v Verdict, bar float64, followup bool) Verdict {
+	if v.Verdict != VerdictApprove || v.Score >= bar {
+		return v
 	}
+	if followup && onlyMinorOrInfoFindings(v.Findings) {
+		return v
+	}
+	v.Verdict = VerdictRequestChanges
+	v.Summary = strings.TrimSpace(fmt.Sprintf("score %.2f is below the rig's .om.json threshold %.2f. %s", v.Score, bar, v.Summary))
 	return v
+}
+
+// onlyMinorOrInfoFindings reports whether every finding is one a follow-up
+// approval below the bar may stand on: a minor, info, or nothing. A major, a
+// critical, or a severity this review does not know refuses the land (gt-rta88o).
+func onlyMinorOrInfoFindings(findings []Finding) bool {
+	for _, f := range findings {
+		switch omSeverity(f.Severity) {
+		case omSeverityMinor, omSeverityInfo:
+		default:
+			return false
+		}
+	}
+	return true
 }
