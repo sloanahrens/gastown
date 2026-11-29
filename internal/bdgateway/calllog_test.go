@@ -1630,6 +1630,66 @@ func TestCallLogSentinelNamedKey(t *testing.T) {
 	}
 }
 
+// TestCallLogSentinelNamedActor: an actor the caller names "(none)" or "(other)"
+// counts under its own key, so the (none) bucket holds only the call that named
+// no actor and the (other) bucket holds no call at all (gt-2amphc).
+func TestCallLogSentinelNamedActor(t *testing.T) {
+	t.Parallel()
+	opts := testOptions(t)
+	l, err := newCallLog(opts, func([]byte) error { return nil })
+	if err != nil {
+		t.Fatalf("newCallLog: %v", err)
+	}
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: "(none)", Argv: []string{"list"}})
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: "(other)", Argv: []string{"list"}})
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Argv: []string{"list"}})
+	if err := l.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	got := l.Stats().Actors
+	want := map[string]ActorStats{
+		noneActor:       {Reads: 1},
+		namedNoneActor:  {Reads: 1},
+		namedOtherActor: {Reads: 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Actors = %+v, want %+v (overflow bucket %s must be absent)", got, want, otherActor)
+	}
+}
+
+// TestCallLogSentinelNamedActorNoSlot: a named sentinel actor takes no slot of
+// the maxActorKeys cap. With the map already at the cap, an actor the caller
+// names "(none)" still counts under its own key, and a further distinct name
+// counts under (other) (gt-2amphc).
+func TestCallLogSentinelNamedActorNoSlot(t *testing.T) {
+	t.Parallel()
+	opts := testOptions(t)
+	l, err := newCallLog(opts, func([]byte) error { return nil })
+	if err != nil {
+		t.Fatalf("newCallLog: %v", err)
+	}
+	for i := 0; i < maxActorKeys; i++ {
+		l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: fmt.Sprintf("actor%02d", i), Argv: []string{"list"}})
+	}
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: noneActor, Argv: []string{"list"}})
+	l.Log(CallRecord{Class: "daemon", Caller: "c", Actor: fmt.Sprintf("actor%02d", maxActorKeys), Argv: []string{"list"}})
+	if err := l.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	got := l.Stats().Actors
+	if want := (ActorStats{Reads: 1}); got[namedNoneActor] != want {
+		t.Errorf("actor %s = %+v, want %+v; the sentinel-named actor took a cap slot", namedNoneActor, got[namedNoneActor], want)
+	}
+	if want := (ActorStats{Reads: 1}); got[otherActor] != want {
+		t.Errorf("actor %s = %+v, want %+v", otherActor, got[otherActor], want)
+	}
+	if len(got) != maxActorKeys+2 {
+		t.Errorf("kept %d actor keys, want %d", len(got), maxActorKeys+2)
+	}
+}
+
 // TestCallLogRefusalCodes: each of the gateway's ten refusal codes is logged
 // and counted as written, and any other refusal value is logged as the fixed
 // placeholder (unknown), which Stats counts under its own key, not (other).
