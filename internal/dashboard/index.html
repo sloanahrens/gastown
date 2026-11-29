@@ -1789,6 +1789,41 @@ function estimateDayRows(days) {
   return box;
 }
 
+// estimateBandRows draws the rejected and overrun shares by estimate band, so a
+// reader can see which estimate sizes fail before landing and overrun the stop.
+// A band whose landings are too few for its shares to read is dimmed and says
+// so, rather than lending those shares a weight they do not have; the figures
+// carry no colour verdict of their own, since the band is a profile, not a
+// threshold. A state with no panel, an unreadable one, or no landings at all
+// draws nothing, and a stale analysis says so beside the title (gt-ymqctj).
+function estimateBandRows(m) {
+  if (!m || m.state === "error" || m.state === "missing") return null;
+  const bands = Array.isArray(m.estimate_bands) ? m.estimate_bands : [];
+  if (!bands.some(b => b && b.landings > 0)) return null;
+  const box = el("div", "estbands");
+  box.append(el("div", "k title", "rejected before landing and overrun stops, by estimate (last 28 days)"));
+  if (m.state === "stale") box.append(el("div", "empty", "analysis " + (m.note || "stale")));
+  for (const b of bands) {
+    // A band the reader could not build is not a row: skip it rather than throw
+    // and blank the block, and treat a missing count or share as zero.
+    if (!b || typeof b !== "object") continue;
+    const n = b.landings || 0;
+    const row = el("div", "ebrow" + (b.thin ? " dmute" : ""));
+    row.append(
+      el("span", "", String(b.band || "")),
+      document.createTextNode(" · "),
+      el("span", "", n + (n === 1 ? " landing" : " landings")),
+      document.createTextNode(" · "),
+      el("span", "", "rejected " + Math.round((b.rejected_share || 0) * 100) + "%"),
+      document.createTextNode(" · "),
+      el("span", "", "overrun " + Math.round((b.overrun_share || 0) * 100) + "%")
+    );
+    if (b.thin) row.append(document.createTextNode(" · "), el("span", "", "few landings"));
+    box.append(row);
+  }
+  return box;
+}
+
 // landingsPauseNote says the overseer's landing hold stands and why, or that the
 // hold is unknown because the health report could not be read. Polecats keep
 // working under the hold, so the note says so.
