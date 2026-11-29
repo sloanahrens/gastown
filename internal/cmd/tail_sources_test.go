@@ -1810,3 +1810,57 @@ func TestRejectedBeadFieldsLeavesWhatTheBeadDoesNotCarry(t *testing.T) {
 		}
 	})
 }
+
+// TestTailDefaultViewGolden pins the default view over one fixed run of the
+// stream. It is the golden the events source's removal took with it: the
+// routine daemon line is gone while the checkpoint refusal that shares its
+// prefix survives, an agent bead's open update and a wisp stay hidden, a
+// second comment row for the same bead written a second later folds, three
+// updates of one bead fold into one line carrying the last status and the
+// count, a repeated townhealth line and a repeated spec tick latch, and the
+// events cursor and the operator's own actor are trimmed before the line
+// renders (gt-ysuu89, gt-gxlcpp).
+func TestTailDefaultViewGolden(t *testing.T) {
+	t.Parallel()
+	const quietTick = "spec_dispatch: tick: 4 candidate(s), roster deepseek-flash 0/3, 0 dispatched, 0 refused, 0 planning, 4 skipped, 0 failed, 0 held by the failed label; skipped: gt-a (unshaped: ## Gate)"
+	ln := func(ts, rig, kind, text string) tailLine {
+		return tailLine{At: at(ts), Rig: rig, Kind: kind, Text: text}
+	}
+	lines := []tailLine{
+		ln("2026-09-30T13:50:00Z", "town", tailKindDaemon, "Heartbeat complete (#531)"),
+		ln("2026-09-30T13:50:01Z", "town", tailKindDaemon, "checkpoint_dog: refusing checkpoint in gastown: main is red"),
+		ln("2026-09-30T13:50:02Z", "gastown", tailKindEvents, "update gt-gastown-polecat-opal status=open actor=daemon seq=7"),
+		ln("2026-09-30T13:50:03Z", "gastown", tailKindEvents, "create gt-wisp-c3w9 status=open actor=daemon seq=8"),
+		ln("2026-09-30T13:50:04Z", "gastown", tailKindEvents, "comment gt-2 actor=daemon seq=10"),
+		ln("2026-09-30T13:50:05Z", "gastown", tailKindEvents, "comment gt-2 actor=gastown/polecats/opal seq=11"),
+		ln("2026-09-30T13:50:06Z", "gastown", tailKindEvents, "close gt-3 status=closed actor=Test Operator seq=30"),
+		ln("2026-09-30T13:50:07Z", "gastown", tailKindEvents, "update gt-4 status=in_progress actor=gastown/polecats/opal seq=40"),
+		ln("2026-09-30T13:50:09Z", "gastown", tailKindEvents, "update gt-4 status=in_progress actor=gastown/polecats/opal seq=41"),
+		ln("2026-09-30T13:50:11Z", "gastown", tailKindEvents, "update gt-4 status=open actor=gastown/polecats/opal seq=42"),
+		ln("2026-09-30T13:50:12Z", "town", tailKindDaemon, "townhealth: RED tick 4ms ago: exec-tax=133ms/exec needs-human=1"),
+		ln("2026-09-30T13:50:17Z", "town", tailKindDaemon, "townhealth: RED tick 3m0s ago: exec-tax=187ms/exec needs-human=1"),
+		ln("2026-09-30T13:50:22Z", "town", tailKindDaemon, "townhealth: RED tick 9ms ago: exec-tax=133ms/exec needs-human=2"),
+		ln("2026-09-30T13:50:27Z", "town", tailKindDaemon, quietTick),
+		ln("2026-09-30T13:50:32Z", "town", tailKindDaemon, quietTick),
+		ln("2026-09-30T13:50:37Z", "town", tailKindDaemon, "spec_dispatch: tick: 5 candidate(s), roster deepseek-flash 1/3, 1 dispatched, 0 refused, 0 planning, 4 skipped, 0 failed, 0 held by the failed label"),
+		ln("2026-09-30T13:50:42Z", "gastown", tailKindLandings, "landed gt-5 polecat/opal/gt-5 -> main commit=55555555 patch=66666666 gate=pass om=approve/0.94 route=worker"),
+		{At: at("2026-09-30T13:50:47Z"), Rig: tailKindWatch, Kind: tailKindWatch, Class: tailClassWarning, Text: "queue-stuck: nothing has landed in 20m"},
+	}
+	view := newTailView(tailTestLoc, tailViewOptions{gitUser: "Test Operator", now: fixedNow})
+	var out strings.Builder
+	for _, l := range view.foldUpdates(mergeTail(lines), true) {
+		shown, ok := view.Show(l)
+		if !ok {
+			continue
+		}
+		out.WriteString(view.renderLine(shown))
+		out.WriteByte('\n')
+	}
+	golden, err := os.ReadFile(filepath.Join("testdata", "tail_default_view.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != string(golden) {
+		t.Fatalf("default view differs from testdata/tail_default_view.golden:\n%s", out.String())
+	}
+}
