@@ -207,10 +207,10 @@ and a busy tick with nothing due applies the alerts through the alert-only pass
   names the route: `route=claim`, or `route=shards n=<count>` for the ConfigMap
   route. For that route the pass reads the claim's free space with `df -Pk` in
   the same pod the listing came from. A list larger than that room is refused
-  before anything is applied, counts as a failed run, and is retried fifteen
-  minutes later. A `df` that cannot answer leaves the room unknown: the trim
-  still runs, and the pass logs `free space unknown: <reason>` at most once an
-  hour.
+  before anything is applied, counts as a failed run, and is tried again on the
+  trim's normal interval. A `df` that cannot answer leaves the room unknown: the
+  trim still runs, and the pass logs `free space unknown: <reason>` at most once
+  an hour.
 - `dry_run` logs the Job and its shard ConfigMaps; `apply` deletes what an
   earlier run left behind, applies the shards before the Job that mounts them,
   and deletes the shards once the Job has finished. An earlier Job that is
@@ -228,8 +228,8 @@ the trim not due, the patrol reads the sandbox disk, and when it is at or over
 `cache_trim_early_percent` it runs the trim now, once the gap since the last
 trim's start has passed; the default, the range and the gap are in the
 [configuration reference](../reference.md#disk-maintenance). An early run does
-not start while a trim holds its guard or while a failed run's retry is pending.
-Its one log line is `disk_maintenance: cache trim early: sandbox disk <n>% >=
+not start while a trim holds its guard. Its one log line is
+`disk_maintenance: cache trim early: sandbox disk <n>% >=
 <m>%`. A disk reading that fails runs no trim; the patrol logs
 `disk_maintenance: cache trim early: sandbox disk read failed: <error>` once per
 gap, and the alerts raise the failure.
@@ -275,7 +275,7 @@ trim does, so a landing pass in flight does not hold it off.
 - A run that cannot tell what the volume holds is a failed run, never a volume
   with nothing to trim. A missing volume path, a `dind` container that is not
   running, a failed exec and an unreadable reply each log their own line, at most
-  once an hour, and the trim is retried in 15 minutes.
+  once an hour, and the trim is tried again on its normal interval.
 - An applied trim that removes no file while the volume is over
   `ci_cache_warn_bytes` raises one low attention item, keyed `ci-cache-trim-noop`.
   The item means the trim is not reaching what is there, or that nothing is yet
@@ -347,7 +347,7 @@ rest wait for the next run.
 - A run that cannot tell what the engine holds is a failed run and removes nothing:
   a runner pod whose `dind` container is not running, a listing that does not
   decode, an id or time in an unexpected shape, or a failed exec. Each logs its own
-  line, at most once an hour, and the run is retried in 15 minutes.
+  line, at most once an hour, and the run is tried again on its normal interval.
 - What a removal did is read back from docker, not from the command's exit status
   (`docker rmi -f` exits 1 over an image an earlier argument already freed). The
   ids docker printed removed count. For the rest, one `docker <kind> inspect
