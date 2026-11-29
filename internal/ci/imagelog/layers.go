@@ -1,5 +1,7 @@
 package imagelog
 
+import "fmt"
+
 const (
 	// RebuiltFirst and RebuiltAfter are why a layer was rebuilt: the
 	// lowest-numbered rebuilt step of a stage started its chain, and every
@@ -20,6 +22,29 @@ type Image struct {
 type Layer struct {
 	Step
 	Rebuilt string
+}
+
+// ParseLayers answers the log's image builds with their layers, in the log's
+// order; a log that Blocks or a step's verdict refuses, or a build with no
+// layer, is an error and no images come back.
+func ParseLayers(log string) ([]Image, error) {
+	blocks, err := Blocks(log)
+	if err != nil {
+		return nil, err
+	}
+	images := make([]Image, 0, len(blocks))
+	for _, b := range blocks {
+		steps, err := b.Steps()
+		if err != nil {
+			return nil, err
+		}
+		layers := layersOf(steps)
+		if len(layers) == 0 {
+			return nil, fmt.Errorf("imagelog: line %d: the build of %s has no layer step", b.Lines[0].Num, b.Image)
+		}
+		images = append(images, Image{Name: b.Image, Layers: layers})
+	}
+	return images, nil
 }
 
 // layersOf marks each step. Steps arrive in log order, which is the order of
