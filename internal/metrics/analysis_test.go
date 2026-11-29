@@ -653,6 +653,55 @@ func TestAnalysePublishesThePanelOverTheRunners(t *testing.T) {
 	}
 }
 
+// estimateBandMinutes is the sp_minutes each fixture landing carries, by its
+// index modulo five: one value inside each estimate band, narrowest first.
+var estimateBandMinutes = []string{"5", "7", "9", "11", "13"}
+
+// TestAnalysisPublishesEstimateBands runs the analysis over a table whose
+// landings carry sp_minutes and checks the panel.json it publishes holds the
+// five estimate bands. Only the landings inside the bands' 28-day window count:
+// indexes 24 to 43 of the fixture, four to a band, of which indexes 24 to 29
+// are rejected before landing and index 40 reached the overrun stop.
+func TestAnalysisPublishesEstimateBands(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	header, rows := analysisLandings()
+	for i := range rows {
+		rows[i]["sp_minutes"] = estimateBandMinutes[i%len(estimateBandMinutes)]
+	}
+	var csv bytes.Buffer
+	if err := WriteLandings(&csv, header, rows); err != nil {
+		t.Fatal(err)
+	}
+	writeTownFile(t, filepath.Join(dayDir, landingsName), csv.String())
+	opts := analysisOptions(town)
+	var extracts []extractCall
+	opts.Extract = analysisExtract(dayDir, &extracts)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+
+	if _, err := RunAnalysis(context.Background(), env, opts); err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	panelRaw, err := os.ReadFile(filepath.Join(town, ".runtime", "metrics", analysisDirName, panelName))
+	if err != nil {
+		t.Fatalf("panel.json: %v", err)
+	}
+	var published Panel
+	if err := json.Unmarshal(panelRaw, &published); err != nil {
+		t.Fatalf("panel.json does not parse: %v", err)
+	}
+	want := []PanelBand{
+		{Band: "6 min or under", Landings: 4, RejectedShare: 0.25, OverrunShare: 0.25, Thin: true},
+		{Band: "6 to 8", Landings: 4, RejectedShare: 0.25, Thin: true},
+		{Band: "8 to 10", Landings: 4, RejectedShare: 0.25, Thin: true},
+		{Band: "10 to 12", Landings: 4, RejectedShare: 0.25, Thin: true},
+		{Band: "over 12", Landings: 4, RejectedShare: 0.5, Thin: true},
+	}
+	if !reflect.DeepEqual(published.EstimateBands, want) {
+		t.Errorf("panel.json estimate_bands = %+v, want the five bands over the joined landings: %+v", published.EstimateBands, want)
+	}
+}
+
 // TestAnalyseTargetsReturnsTheMangoFailure drives the branch that stops the run
 // when the mango stage over one target fails: no panel is built, and the error
 // names the target whose stage stopped.
