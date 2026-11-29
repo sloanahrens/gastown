@@ -21,6 +21,11 @@ const cacheTrimClaimSlack = 2 * time.Minute
 // result line is read at a later pass, so the claim is not a failed trim.
 var errCacheTrimJobPending = errors.New("the trim Job is still running")
 
+// errCacheTrimOtherJobRunning marks a trim Job not the claim's own running when
+// the pass would apply: it sets no pending mark for a Job that never ran for the
+// claim (gt-wza1zr).
+var errCacheTrimOtherJobRunning = errors.New("another trim Job is running")
+
 // cacheTrimClaimJobRun applies one claim's trim through the claim Job and
 // returns the counts of the files it removed, found absent and kept. A Job
 // whose result line is missing or malformed is an error and never zero counts

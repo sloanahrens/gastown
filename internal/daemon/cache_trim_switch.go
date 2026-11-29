@@ -93,6 +93,13 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: the daemon is shutting down; the trim is left for the restarted daemon", claim.ClaimName, namespace)
 			return true
 		}
+		// Another trim Job running is a verdict too, but not this claim's run: a
+		// pending mark would arm the late read against the claim's own Job, which
+		// never ran, so nothing is marked, recorded or parked (gt-wza1zr).
+		if errors.Is(err, errCacheTrimOtherJobRunning) {
+			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: %v", claim.ClaimName, namespace, err)
+			return true
+		}
 		// A Job still running at the wait's end is a verdict, not a failure: its
 		// result is read at a later pass, so nothing is recorded or parked.
 		if errors.Is(err, errCacheTrimJobPending) {
