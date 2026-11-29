@@ -277,10 +277,15 @@ func (d *Daemon) landingQueueView() *landworker.LandingQueueView {
 
 // startLandingWorkers starts the manager that keeps one worker goroutine per
 // rig. It returns at once; everything stops with d.ctx.
+//
+// It reads landing.hold before starting the manager: a worker's first pass runs
+// as its loop starts (gt-fzwcd), so a hold read only on the heartbeat would
+// come too late for a daemon that starts while the file stands (gt-a5ys86).
 func (d *Daemon) startLandingWorkers() {
 	if d.config == nil || d.ctx == nil {
 		return
 	}
+	d.checkLandingHoldFile()
 	lw := &landingWorkers{running: map[string]bool{}}
 	go d.runLandingWorkerManager(lw)
 }

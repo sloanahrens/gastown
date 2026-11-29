@@ -29,8 +29,10 @@ const landingHoldReasonMax = 120
 // first line, so a file someone pasted a log into is read only to 4 KiB.
 const landingHoldReadMax = 4 << 10
 
-// landingHoldFileState is what the heartbeat last read off the file. Only the
-// heartbeat touches it.
+// landingHoldFileState is what the last read of the file found. Two reads touch
+// it, one after the other: startLandingWorkers reads the file before any
+// landing worker starts, and the heartbeat step reads it again on every
+// heartbeat after that (gt-a5ys86).
 type landingHoldFileState struct {
 	// taken is whether the file's hold is on landingHolds.
 	taken bool
@@ -41,9 +43,12 @@ type landingHoldFileState struct {
 	waiting bool
 }
 
-// checkLandingHoldFile is the heartbeat step that keeps the landing hold the
-// file asks for (gt-ckc93z). It stops no work, only new landing passes, so it
-// is not lifecycle: an e-stopped town still reads it and reports the pause.
+// checkLandingHoldFile keeps the landing hold the file asks for (gt-ckc93z).
+// startLandingWorkers calls it before starting any worker, so a daemon that
+// starts while the file stands starts no pass, and the heartbeat step calls it
+// again on every heartbeat, for a file that appears or goes away later
+// (gt-a5ys86). It stops no work, only new landing passes, so it is not
+// lifecycle: an e-stopped town still reads it and reports the pause.
 func (d *Daemon) checkLandingHoldFile() {
 	open := d.landingHoldOpen
 	if open == nil {
