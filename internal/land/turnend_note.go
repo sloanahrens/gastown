@@ -31,16 +31,40 @@ func FormatTurnEndNote(n TurnEndNote) string {
 // seat. A later block of another seat says nothing about this one; a block with
 // no Seat or an unreadable Ended never matches, so an empty seat matches none.
 func ParseTurnEndNote(notes, seat string) (n TurnEndNote, ok bool) {
+	for _, block := range turnEndBlocks(notes) {
+		if block.Seat == seat {
+			n, ok = block, true
+		}
+	}
+	return n, ok
+}
+
+// ParseTurnFactsNote reads the last TURN END block in notes written by seat
+// that records a turn: State or Exit is not empty. A later cleanup-only block,
+// whose State and Exit are both empty, does not hide the turn before it.
+func ParseTurnFactsNote(notes, seat string) (n TurnEndNote, ok bool) {
+	for _, block := range turnEndBlocks(notes) {
+		if block.Seat == seat && (block.State != "" || block.Exit != "") {
+			n, ok = block, true
+		}
+	}
+	return n, ok
+}
+
+// turnEndBlocks returns every TURN END block in notes that parses, in the
+// order written; a block with no Seat or an unreadable Ended is dropped.
+func turnEndBlocks(notes string) []TurnEndNote {
+	var blocks []TurnEndNote
 	lines := strings.Split(notes, "\n")
 	for i, line := range lines {
 		if strings.TrimSpace(line) != TurnEndMarker {
 			continue
 		}
-		if block, blockOK := parseTurnEndBlock(lines[i+1:]); blockOK && block.Seat == seat {
-			n, ok = block, true
+		if block, ok := parseTurnEndBlock(lines[i+1:]); ok {
+			blocks = append(blocks, block)
 		}
 	}
-	return n, ok
+	return blocks
 }
 
 // parseTurnEndBlock reads one block, ending at the first line with no colon or
