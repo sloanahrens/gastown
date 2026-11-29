@@ -1116,6 +1116,55 @@ func TestDaemonImageCarriesWhatTheAuditExecs(t *testing.T) {
 	}
 }
 
+// imagePluginsCommentProblem returns what is wrong with the comment above
+// imagePlugins in src: every sentence naming hm-sync must say the daemon runs it,
+// because the audit classes it runs-in-container (gt-emcaqo, gt-vjx5dv).
+func imagePluginsCommentProblem(src string) string {
+	m := imagePluginsDecl.FindStringSubmatch(src)
+	if m == nil {
+		return "build.go has no imagePlugins declaration with its comment above it"
+	}
+	text := strings.ToLower(m[1])
+	if !strings.Contains(text, "hm-sync") {
+		return "the imagePlugins comment does not name hm-sync"
+	}
+	for _, sentence := range strings.FieldsFunc(text, func(r rune) bool { return r == '.' || r == ';' }) {
+		if strings.Contains(sentence, "hm-sync") && !strings.Contains(sentence, "script the daemon runs") &&
+			!strings.Contains(sentence, "runs in the container") && !strings.Contains(sentence, "runs in the pod") {
+			return fmt.Sprintf("the imagePlugins comment does not say the daemon runs hm-sync: %q", strings.TrimSpace(sentence))
+		}
+	}
+	return ""
+}
+
+// imagePluginsDecl matches the comment block directly above the imagePlugins declaration.
+var imagePluginsDecl = regexp.MustCompile(`(?m)^((?://[^\n]*\n)+)var imagePlugins = \[\]plugin\{`)
+
+// TestImagePluginsCommentCallsHmSyncADaemonScript checks the comment above
+// imagePlugins in build.go against the audit's hm-sync row: it must say the
+// daemon runs hm-sync, whatever wording a stale claim used (gt-emcaqo, gt-vjx5dv).
+func TestImagePluginsCommentCallsHmSyncADaemonScript(t *testing.T) {
+	t.Parallel()
+	body, err := os.ReadFile(repoFile(t, filepath.Join("internal", "daemonimage", "build.go")))
+	if err != nil {
+		t.Fatalf("reading build.go: %v", err)
+	}
+	const decl = "\nvar imagePlugins = []plugin{\n"
+	// want "" means the comment is right.
+	for _, tc := range []struct{ src, want string }{
+		{string(body), ""},
+		{"// polecat-image and hm-sync run only on the host and are not built here" + decl, "does not say the daemon runs hm-sync"},
+		{"// hm-sync is not built in the image" + decl, "does not say the daemon runs hm-sync"},
+		{"// polecat-image is host-built until a CI job builds it" + decl, "does not name hm-sync"},
+		{decl, "no imagePlugins declaration with its comment"},
+	} {
+		got := imagePluginsCommentProblem(tc.src)
+		if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) {
+			t.Errorf("imagePluginsCommentProblem(%q) = %q, want %q", tc.src, got, tc.want)
+		}
+	}
+}
+
 // TestMissingAuditProgramsNamesTheStep: a runs-in-container row that execs make,
 // on an image without make, is reported with make and the row's name.
 func TestMissingAuditProgramsNamesTheStep(t *testing.T) {

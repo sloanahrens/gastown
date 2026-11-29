@@ -297,8 +297,8 @@ type plugin struct{ name, pkg string }
 // imagePlugins are the plugins the container daemon runs itself, in the order
 // BuildPlugins builds them. The town's plugin directories hold macOS builds the
 // container cannot exec, so the image carries its own linux/arm64 builds.
-// polecat-image and hm-sync run only on the host and are not built here
-// (gt-gg9hv.9).
+// hm-sync is a script the daemon runs, so the image needs no build step for it.
+// polecat-image is host-built until a CI job builds the image (gt-gg9hv.15).
 var imagePlugins = []plugin{
 	{name: "app-promote", pkg: "./plugins/app-promote"},
 	{name: "town-metrics", pkg: "./plugins/town-metrics"},
