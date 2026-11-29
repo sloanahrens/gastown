@@ -72,11 +72,10 @@ func TestDataUnitDoctorPsRunsTheComposeUnit(t *testing.T) {
 			t.Errorf("argv %q does not carry %q", argv, want)
 		}
 	}
-	if got, _ := lastEnv(calls[0].env, "BD_IMAGE"); got != composeRef("gastown-bd") {
-		t.Errorf("BD_IMAGE = %q, want the values file's bd image", got)
-	}
-	if got, _ := lastEnv(calls[0].env, "GT_BD_TOKEN_DIR"); got != filepath.Join(townRoot, ".runtime", "bd-gateway", "tokens") {
-		t.Errorf("GT_BD_TOKEN_DIR = %q, want the town's token directory over the inherited value", got)
+	for _, key := range []string{"BD_IMAGE", "GT_BD_TOKEN_DIR"} {
+		if got, ok := lastEnv(calls[0].env, key); ok {
+			t.Errorf("env carries %s = %q, want neither", key, got)
+		}
 	}
 }
 

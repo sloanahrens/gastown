@@ -36,14 +36,18 @@ const doltComposeWaitSeconds = "120"
 const composeUnitFlag = "compose-unit"
 
 // doltComposeDeps is what the compose path reaches outside the town: the docker
-// call, the environment that call inherits and the backup root. A test supplies
-// fakes, so it runs no docker and reads neither the live environment nor HOME.
+// call, the environment that call inherits, the terminal the start reports on
+// and the backup root. A test supplies fakes, so it runs no docker and reads
+// neither the live environment nor HOME.
 type doltComposeDeps struct {
 	// run runs one docker call with argv and the environment env, and returns
 	// what it wrote to stdout.
 	run        func(argv, env []string) ([]byte, error)
 	environ    func() []string
 	backupRoot func() (string, error)
+	// out is where the start writes its success line, so a test reads that
+	// line without swapping the process stdout.
+	out io.Writer
 }
 
 // doltComposeRealDeps is doltComposeDeps on the real machine.
@@ -51,6 +55,7 @@ func doltComposeRealDeps() doltComposeDeps {
 	return doltComposeDeps{
 		run:        runDoltComposeCommand,
 		environ:    os.Environ,
+		out:        os.Stdout,
 		backupRoot: doltbackup.DefaultRoot,
 	}
 }
@@ -78,15 +83,13 @@ func doltComposeRunError(err error) error {
 	return errors.New("the docker command could not be run")
 }
 
-// doltComposeUnit is what the compose unit runs: its file, and the host paths
-// and bd image the file reads from its environment.
+// doltComposeUnit is what the compose unit runs: its file and the host paths
+// the file reads from its environment.
 type doltComposeUnit struct {
 	file       string
 	dataDir    string
 	backupDir  string
 	configPath string
-	bdImage    string
-	tokenDir   string
 }
 
 // argv is a docker compose call for this unit: the project, the file, then verb.
@@ -95,33 +98,27 @@ func (u doltComposeUnit) argv(verb ...string) []string {
 }
 
 // env is base with the variables the compose file reads from the environment
-// that starts it. Entries appended last win, so the values file's bd image and
-// the town's token directory are the ones compose sees even when base names
-// another.
+// that starts it. Entries appended last win, so the town's paths are the ones
+// compose sees even when base names another.
 func (u doltComposeUnit) env(base []string) []string {
 	return append(append([]string{}, base...),
 		"GT_DOLT_DATA="+u.dataDir,
 		"GT_DOLT_BACKUPS="+u.backupDir,
 		"GT_DOLT_CONFIG="+u.configPath,
-		"BD_IMAGE="+u.bdImage,
-		"GT_BD_TOKEN_DIR="+u.tokenDir,
 	)
 }
 
 // doltComposeUnitFor reads what the compose unit runs for townRoot. It refuses
-// by name when the values file is missing or names no bd image: a unit without
-// the bd service is not the unit the design starts.
+// by name when the values file is missing or does not parse: the town's image
+// record must be readable before the unit starts.
 func doltComposeUnitFor(townRoot string, deps doltComposeDeps) (doltComposeUnit, error) {
 	rig := filepath.Join(townRoot, "gastown")
-	values, ok, err := imagevalues.LoadIn(rig)
+	_, ok, err := imagevalues.LoadIn(rig)
 	if err != nil {
 		return doltComposeUnit{}, fmt.Errorf("reading %s: %w", imagevalues.PathIn(rig), err)
 	}
 	if !ok {
-		return doltComposeUnit{}, fmt.Errorf("no %s: the compose unit takes its bd image from that file, so gt refuses to run it", imagevalues.PathIn(rig))
-	}
-	if values.Bd == "" {
-		return doltComposeUnit{}, fmt.Errorf("%s has no bd key: the compose unit would start without the bd service, so gt refuses to run it", imagevalues.PathIn(rig))
+		return doltComposeUnit{}, fmt.Errorf("no %s: gt refuses to run the compose unit without the town's image record", imagevalues.PathIn(rig))
 	}
 	backup, err := deps.backupRoot()
 	if err != nil {
@@ -133,15 +130,13 @@ func doltComposeUnitFor(townRoot string, deps doltComposeDeps) (doltComposeUnit,
 		dataDir:    dataDir,
 		backupDir:  backup,
 		configPath: filepath.Join(dataDir, "config.yaml"),
-		bdImage:    values.Bd,
-		tokenDir:   doctor.DataUnitTokenDir(townRoot),
 	}, nil
 }
 
-// doltComposeStart brings the compose unit up, with bd started after Dolt is
-// healthy. It refuses while the Dolt pause marker holds, as the old start does,
-// and while the managed config file is absent: compose would bind-mount a
-// missing file into the container as a directory.
+// doltComposeStart brings the compose unit up. It refuses while the Dolt pause
+// marker holds, as the old start does, and while the managed config file is
+// absent: compose would bind-mount a missing file into the container as a
+// directory.
 func doltComposeStart(townRoot string, deps doltComposeDeps) error {
 	if p := doltpause.Current(townRoot, time.Now()); p != nil {
 		return &doltpause.Error{Marker: *p}
@@ -156,8 +151,10 @@ func doltComposeStart(townRoot string, deps doltComposeDeps) error {
 	if _, err := deps.run(u.argv("up", "-d", "--wait", "--wait-timeout", doltComposeWaitSeconds), u.env(deps.environ())); err != nil {
 		return fmt.Errorf("docker compose up for %s: %w", doltComposeProject, err)
 	}
-	fmt.Printf("%s Dolt compose unit %s is up (bd image %s)\n",
-		style.Bold.Render("✓"), doltComposeProject, u.bdImage)
+	if _, err := fmt.Fprintf(deps.out, "%s Dolt compose unit %s is up\n",
+		style.Bold.Render("✓"), doltComposeProject); err != nil {
+		return fmt.Errorf("writing the start's success line: %w", err)
+	}
 	return nil
 }
 

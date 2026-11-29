@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ type composeCall struct {
 
 // composeTestEnviron is the environment the fake deps hand the compose path. It
 // is the only environment those calls inherit, so no test reads the host's.
-var composeTestEnviron = []string{"GT_DOLT_IMAGE=dolt@sha256:" + strings.Repeat("b", 64), "GT_BD_TOKEN_DIR=/tokens"}
+var composeTestEnviron = []string{"GT_DOLT_IMAGE=dolt@sha256:" + strings.Repeat("b", 64)}
 
 // fakeComposeDeps returns deps whose docker call records into calls and writes
 // out to stdout, and whose backup root is a path under townRoot.
@@ -34,6 +35,7 @@ func fakeComposeDeps(townRoot string, calls *[]composeCall, out []byte, runErr e
 			return out, runErr
 		},
 		environ:    func() []string { return composeTestEnviron },
+		out:        io.Discard,
 		backupRoot: func() (string, error) { return filepath.Join(townRoot, "backups"), nil },
 	}
 }
@@ -92,12 +94,11 @@ func lastEnv(env []string, key string) (string, bool) {
 }
 
 // TestDoltComposeStartStop: with the compose unit selected, start and stop hand
-// docker compose the gt-data project, the compose file, and the host paths and
-// bd image the values file names, and nothing else changes the call.
+// docker compose the gt-data project, the compose file, and the host paths the
+// unit runs with, and nothing else changes the call.
 func TestDoltComposeStartStop(t *testing.T) {
 	t.Parallel()
-	bd := composeRef("gastown-bd")
-	townRoot := composeTown(t, bd)
+	townRoot := composeTown(t, composeRef("gastown-bd"))
 	file := filepath.Join(townRoot, "gastown", "deploy", "data", "docker-compose.yml")
 	dataDir := filepath.Join(townRoot, ".dolt-data")
 
@@ -130,38 +131,68 @@ func TestDoltComposeStartStop(t *testing.T) {
 				t.Errorf("%s argv = %q, want %q", tt.name, got, tt.argv)
 			}
 			for key, want := range map[string]string{
-				"BD_IMAGE":        bd,
 				"GT_DOLT_DATA":    dataDir,
 				"GT_DOLT_CONFIG":  filepath.Join(dataDir, "config.yaml"),
 				"GT_DOLT_BACKUPS": filepath.Join(townRoot, "backups"),
 				"GT_DOLT_IMAGE":   "dolt@sha256:" + strings.Repeat("b", 64),
-				// The town's token directory, set over the inherited /tokens.
-				"GT_BD_TOKEN_DIR": filepath.Join(townRoot, ".runtime", "bd-gateway", "tokens"),
 			} {
 				if got, ok := lastEnv(calls[0].env, key); !ok || got != want {
 					t.Errorf("%s env %s = %q (set %v), want %q", tt.name, key, got, ok, want)
+				}
+			}
+			for _, key := range []string{"BD_IMAGE", "GT_BD_TOKEN_DIR"} {
+				if got, ok := lastEnv(calls[0].env, key); ok {
+					t.Errorf("%s env carries %s = %q, want neither", tt.name, key, got)
 				}
 			}
 		})
 	}
 }
 
-// TestDoltComposeNeedsBdKey: a town whose values file names no bd image makes the
-// compose start refuse by name, and hands docker nothing.
-func TestDoltComposeNeedsBdKey(t *testing.T) {
+// TestDoltComposeStartPrintsNoBdImage: the start's success line names the unit
+// and carries no bd image, since the unit starts only Dolt.
+func TestDoltComposeStartPrintsNoBdImage(t *testing.T) {
+	t.Parallel()
+	townRoot := composeTown(t, composeRef("gastown-bd"))
+	var calls []composeCall
+	var out bytes.Buffer
+	deps := fakeComposeDeps(townRoot, &calls, nil, nil)
+	deps.out = &out
+	if err := doltComposeStart(townRoot, deps); err != nil {
+		t.Fatalf("doltComposeStart: %v", err)
+	}
+	got := out.String()
+	if !strings.HasSuffix(got, "Dolt compose unit "+doltComposeProject+" is up\n") {
+		t.Errorf("success line = %q, want it to name the unit %s as up", got, doltComposeProject)
+	}
+	if strings.Contains(got, "bd") {
+		t.Errorf("success line = %q, want no bd image named", got)
+	}
+}
+
+// TestDoltComposeStartReportsASuccessLineWriteFailure: a start whose success
+// line cannot be written is an error, not a silent success.
+func TestDoltComposeStartReportsASuccessLineWriteFailure(t *testing.T) {
+	t.Parallel()
+	townRoot := composeTown(t, composeRef("gastown-bd"))
+	var calls []composeCall
+	deps := fakeComposeDeps(townRoot, &calls, nil, nil)
+	deps.out = composeFailingWriter{}
+	err := doltComposeStart(townRoot, deps)
+	if err == nil || !strings.Contains(err.Error(), "writing the start's success line") {
+		t.Fatalf("doltComposeStart error = %v, want the success-line write failure", err)
+	}
+}
+
+// TestDoltComposeNeedsValuesFile: a town with no values file makes the compose
+// start refuse by name, and hands docker nothing.
+func TestDoltComposeNeedsValuesFile(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
 		setup   func(t *testing.T) string
 		wantMsg string
 	}{
-		{
-			name: "values file without a bd key",
-			setup: func(t *testing.T) string {
-				return composeTown(t, "")
-			},
-			wantMsg: "has no bd key",
-		},
 		{
 			name: "no values file",
 			setup: func(t *testing.T) string {
@@ -193,8 +224,9 @@ func TestDoltComposeNeedsBdKey(t *testing.T) {
 }
 
 // TestDoltComposeRefusesBdTagReference: a values file whose bd line names a tag
-// rather than a digest refuses the start before docker runs. The compose path
-// takes its bd image from that file, so the digest rule holds here too.
+// rather than a digest refuses the start before docker runs. The values file is
+// parsed whole, so a bd line that is not a digest reference is refused even
+// though the unit starts no bd service.
 func TestDoltComposeRefusesBdTagReference(t *testing.T) {
 	t.Parallel()
 	townRoot := composeTown(t, "registry.internal:5000/gt/gastown-bd:latest")
