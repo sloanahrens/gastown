@@ -942,6 +942,13 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 			d.clearAlerts(fmt.Sprintf("the landing of %s on %s is off the failing list", beadID, rigName),
 				failingLandingKey(rigName, beadID))
 		},
+		// A retry label that could not be removed raises in its own lane, so
+		// one successful removal clears exactly that lane's alert rather than
+		// the landing's failing-landing one (gt-h0ecma).
+		RetryLabelClear: func(beadID string) {
+			d.clearAlerts(fmt.Sprintf("the %s label of %s on %s was removed", landworker.LabelLandingRetry, beadID, rigName),
+				landingLaneKey(bd, beadID, landworker.RetryLabelLane))
+		},
 		Draining: d.landingPassDraining,
 		Active: func(id string) {
 			// The Active callback is the landing-stuck item's clock: a bead
