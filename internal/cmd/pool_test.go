@@ -821,14 +821,14 @@ func TestPoolShowNamesEveryHeldSeatAboveTheCap(t *testing.T) {
 	if got, want := poolTestShowLine(page, "deepseek-flash"), "deepseek-flash 9/8 (8 live + 1 with no session) open"; got != want {
 		t.Fatalf("seat line = %q, want %q:\n%s", got, want, page)
 	}
-	held := poolTestShowLine(page, "held:")
-	want := "held: gastown/alpha:session, gastown/bravo:session, gastown/charlie:session, " +
+	held := poolTestShowLine(page, "held")
+	want := "held (deepseek-flash): gastown/alpha:session, gastown/bravo:session, gastown/charlie:session, " +
 		"gastown/delta:session, gastown/echo:session, gastown/foxtrot:session, " +
 		"gastown/golf:landing, gastown/hotel:with no session, pool-claim/c1:claim"
 	if held != want {
 		t.Fatalf("held line = %q, want %q:\n%s", held, want, page)
 	}
-	entries := strings.Split(strings.TrimPrefix(held, "held: "), ", ")
+	entries := strings.Split(strings.TrimPrefix(held, "held (deepseek-flash): "), ", ")
 	if len(entries) != live.live["deepseek-flash"] || len(entries) != 9 {
 		t.Errorf("the list names %d seats, the seat counts %d:\n%s", len(entries), live.live["deepseek-flash"], page)
 	}
@@ -862,7 +862,7 @@ func TestPoolShowSaysNoSessionNotDeadHooked(t *testing.T) {
 	if got, want := poolTestShowLine(page, "a"), "a 2/1 (1 live + 1 with no session (1 working)) open"; got != want {
 		t.Fatalf("seat line = %q, want %q:\n%s", got, want, page)
 	}
-	if got, want := poolTestShowLine(page, "held:"), "held: gastown/hotel:with no session, gt-a:session"; got != want {
+	if got, want := poolTestShowLine(page, "held"), "held (a): gastown/hotel:with no session, gt-a:session"; got != want {
 		t.Fatalf("held line = %q, want %q:\n%s", got, want, page)
 	}
 }
@@ -897,12 +897,12 @@ func TestPoolShowNamesEveryHeldSeatAboveTheTotalCap(t *testing.T) {
 	if got, want := poolTestShowLine(page, "total"), "total 4/3"; got != want {
 		t.Fatalf("total line = %q, want %q:\n%s", got, want, page)
 	}
-	held := poolTestShowLine(page, "held:")
-	want := "held: gastown/a:session, gastown/b:session, gastown/c:session, gastown/d:session"
+	held := poolTestShowLine(page, "held")
+	want := "held (total): gastown/a:session, gastown/b:session, gastown/c:session, gastown/d:session"
 	if held != want {
 		t.Fatalf("held line = %q, want %q:\n%s", held, want, page)
 	}
-	if entries := strings.Split(strings.TrimPrefix(held, "held: "), ", "); len(entries) != live.total {
+	if entries := strings.Split(strings.TrimPrefix(held, "held (total): "), ", "); len(entries) != live.total {
 		t.Errorf("the list names %d seats, the total counts %d:\n%s", len(entries), live.total, page)
 	}
 }

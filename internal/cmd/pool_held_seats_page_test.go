@@ -29,10 +29,11 @@ func poolTestShowLineAfter(page, first string) string {
 
 // TestPoolShowOverCapNoHeldEntries is gt-kzkixc's page-level half: a count
 // reading above its cap while its held list is empty prints
-// "held: list unavailable" under that count's line, for a seat and for the
-// town's total, through the same writeHeldSeats call the page makes for each.
-// A seat at its cap keeps its line bare, so the note marks a reading that
-// disagrees with itself and not every count on the page.
+// "held (<scope>): list unavailable" under that count's line, for a seat and
+// for the town's total, through the same writeHeldSeats call the page makes for
+// each. A seat at its cap keeps its line bare, so the note marks a reading that
+// disagrees with itself and not every count on the page. The scope is the
+// count's own name: a seat's agent, or "total" (gt-e6i442).
 func TestPoolShowOverCapNoHeldEntries(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"},"deepseek-flash":{"command":"claude"}},`+
@@ -72,8 +73,9 @@ func TestPoolShowOverCapNoHeldEntries(t *testing.T) {
 			continue
 		}
 		next := poolTestShowLineAfter(page, c.count)
-		if got := next == "held: list unavailable"; got != c.held {
-			t.Errorf("line after %q = %q; unavailable line = %v, want %v:\n%s", c.wantLine, next, got, c.held, page)
+		wantHeld := "held (" + c.count + "): list unavailable"
+		if got := next == wantHeld; got != c.held {
+			t.Errorf("line after %q = %q; want %q = %v, want %v:\n%s", c.wantLine, next, wantHeld, got, c.held, page)
 		}
 	}
 }
