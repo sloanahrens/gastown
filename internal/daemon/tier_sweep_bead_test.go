@@ -1633,3 +1633,88 @@ func TestTierSweepBead_CheckCommandNamesTheRanCommand(t *testing.T) {
 		})
 	}
 }
+
+// A red run can fail thousands of tests: the filter keeps whole names from the
+// start so the bead fits the gateway's cap, and the item says how many it names (gt-r1vex4).
+func TestTierSweepBead_BoundsTheRunFilter(t *testing.T) {
+	t.Parallel()
+	var body strings.Builder
+	body.WriteString("tier-sweep: race ./internal/cmd~all-packages ...\n")
+	want := make([]string, 2000)
+	for i := range want {
+		want[i] = fmt.Sprintf("TestTierSweepRunFilter%04d", i)
+		body.WriteString("    --- FAIL: " + want[i] + " (0.01s)\n")
+	}
+	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+	d.tierSweepRecordBeads("gastown", "abc1234", map[string]tierSweepTierResult{
+		"race": {Verdict: tierSweepRed, Failed: len(want), FailedNames: []string{"./internal/cmd~all-packages"}, Log: tierSweepWriteTestLog(t, body.String())},
+	})
+	if len(bd.created) != 1 {
+		t.Fatalf("created = %+v, want one bead", bd.created)
+	}
+	opts := bd.created[0]
+	if n := len(opts.Description) + len(opts.Acceptance); n >= 32768 {
+		t.Errorf("description plus acceptance = %d bytes, want under 32768", n)
+	}
+	_, rest, ok := strings.Cut(opts.Description, "-run '^(")
+	if !ok {
+		t.Fatalf("description carries no -run filter:\n%s", opts.Description)
+	}
+	filter, _, ok := strings.Cut(rest, ")$'")
+	if !ok {
+		t.Fatalf("description's -run filter is not closed:\n%s", opts.Description)
+	}
+	got := strings.Split(filter, "|")
+	if len(got) == 0 || len(got) >= len(want) || !slices.Equal(got, want[:len(got)]) {
+		t.Fatalf("filter names %d tests, want a whole prefix of %d", len(got), len(want))
+	}
+	if need := fmt.Sprintf("The check names the first %d of %d failing tests.", len(got), len(want)); !strings.Contains(opts.Acceptance, need) {
+		t.Errorf("acceptance = %q, want %q", opts.Acceptance, need)
+	}
+}
+
+// The container package's name list obeys the same cap and sentence, and one
+// name over the cap leaves a plain package the read-the-log item and a
+// container package no name list (gt-r1vex4).
+func TestTierSweepBead_BoundsTheDockerNamesAndALongName(t *testing.T) {
+	t.Parallel()
+	names := make([]string, 2000)
+	for i := range names {
+		names[i] = fmt.Sprintf("TestDocker%04d", i)
+	}
+	item := tierSweepAcceptanceItem("integration", "untagged:./internal/beads", tierSweepTierResult{},
+		tierSweepUnitRed{Names: names, DockerPkg: "./internal/beads"})
+	_, listed, ok := strings.Cut(item, "The sweep saw `")
+	listed, _, ok = strings.Cut(listed, "` fail:")
+	if !ok {
+		t.Fatalf("acceptance = %q, want the failing names closed", item)
+	}
+	got := strings.Split(listed, "`, `")
+	need := fmt.Sprintf("The check names the first %d of %d failing tests.", len(got), len(names))
+	if len(listed) > tierSweepAcceptanceNamesBytes || got[0] != names[0] || !strings.Contains(item, need) {
+		t.Errorf("acceptance = %q, want at most %d bytes starting at %s and %q", item, tierSweepAcceptanceNamesBytes, names[0], need)
+	}
+	long := "Test" + strings.Repeat("X", tierSweepAcceptanceNamesBytes)
+	over := tierSweepUnitRed{Names: []string{long}}
+	if got := tierSweepAcceptanceItem("integration", "./internal/cmd", tierSweepTierResult{Log: "tier.log"}, over); !strings.HasPrefix(got, "- [ ] Read the tier log (tier.log)") {
+		t.Errorf("plain over-cap item = %q, want the read-the-log item", got)
+	}
+	over.DockerPkg = "./internal/beads"
+	if got := tierSweepAcceptanceItem("integration", "untagged:./internal/beads", tierSweepTierResult{}, over); strings.Contains(got, long) || !strings.Contains(got, "The unit tier for `./internal/beads`") {
+		t.Errorf("container over-cap item = %q, want no name list", got)
+	}
+}
+
+// A list that fits carries every name and no left-out sentence (gt-r1vex4, gt-k2lz3g).
+func TestTierSweepBead_FitsNamesEveryTest(t *testing.T) {
+	t.Parallel()
+	item := tierSweepAcceptanceItem("integration", "./internal/cmd", tierSweepTierResult{},
+		tierSweepUnitRed{Names: []string{"TestAlpha", "TestBeta"}})
+	if !strings.Contains(item, "-run '^(TestAlpha|TestBeta)$'") {
+		t.Errorf("acceptance = %q, want every failing test named", item)
+	}
+	if strings.Contains(item, "The check names the first") {
+		t.Errorf("acceptance = %q, want no left-out sentence for a list that fits", item)
+	}
+}
