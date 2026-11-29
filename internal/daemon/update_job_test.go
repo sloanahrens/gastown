@@ -132,7 +132,12 @@ type updateJobRig struct {
 }
 
 // newUpdateJobRig builds the rig with cfg as the update block and the pod switch
-// on. The running images name commits[1].
+// on. The running images name commits[1]. The rig sets no build commit, so
+// runningCommit reads the values file here. The other test files that build this
+// rig (node_image_prune_test.go, node_image_prune_image_test.go,
+// update_roll_reads_test.go, update_roll_gates_test.go,
+// update_maintenance_before_roll_test.go) name neither fullBuildCommit nor
+// runningCommit.
 func newUpdateJobRig(t *testing.T, cfg *config.UpdateConfig) *updateJobRig {
 	t.Helper()
 	d, logs, launches, _ := newUpdateTriggerTestDaemon(t, cfg)
