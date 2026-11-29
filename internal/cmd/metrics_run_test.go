@@ -14,6 +14,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/censustest"
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/metrics"
 )
 
@@ -248,6 +249,89 @@ func TestMetricsRunCensusFileReadsBack(t *testing.T) {
 	if total := beads.CensusRowsTotal(rows); total != 2 {
 		t.Errorf("census file total = %d, want the run's 2 calls", total)
 	}
+}
+
+// TestMetricsRunCensusNoFlagNoFile is gt-zqtpir's acceptance: a run without
+// --census-path writes no census file, in the working directory or at the
+// plugin's census path, and hands its rows to no writer. The hour is a stub
+// that makes the run's bd read, so no real hour runs.
+//
+//testpolicy:allow parallel — the census counts bd calls process-wide, so no parallel test may share the process mid-run
+func TestMetricsRunCensusNoFlagNoFile(t *testing.T) {
+	// The census counts bd calls process-wide, so a row an earlier test left
+	// would otherwise join this run's snapshot. This test is sequential, so
+	// nothing else is counting between the reset and the command's snapshot.
+	beads.CensusSnapshotAndReset()
+	t.Cleanup(func() { beads.CensusSnapshotAndReset() })
+
+	t.Run("the plugin's census path stays unwritten", func(t *testing.T) {
+		town := t.TempDir()
+		work := t.TempDir()
+		//testpolicy:allow no-chdir — the working directory is one of the two places the run must not write
+		t.Chdir(work)
+
+		store, _ := censustest.FakeBD(town, nil)
+		cmd := newMetricsRunCmd(
+			func() (string, error) { return town, nil },
+			func(context.Context, io.Writer, string, metricsHourOptions) error {
+				_, err := store.List(beads.ListOptions{})
+				return err
+			},
+		)
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs([]string{})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("gt metrics run with no --census-path: %v", err)
+		}
+
+		sink := dispatch.PluginCensusPath(town, "town-metrics")
+		if _, err := os.Stat(sink); !os.IsNotExist(err) {
+			t.Errorf("the run left %s (stat err = %v), want no file", sink, err)
+		}
+		entries, err := os.ReadDir(work)
+		if err != nil {
+			t.Fatalf("read the working directory: %v", err)
+		}
+		if len(entries) != 0 {
+			names := make([]string, len(entries))
+			for i, e := range entries {
+				names[i] = e.Name()
+			}
+			t.Errorf("the working directory holds %v, want no file", names)
+		}
+	})
+
+	t.Run("the writer is never called", func(t *testing.T) {
+		town := t.TempDir()
+		store, _ := censustest.FakeBD(town, nil)
+		old := writeCensus
+		//testpolicy:allow no-global-swap — restores the writer the subtest replaced
+		t.Cleanup(func() { writeCensus = old })
+		calls := 0
+		//testpolicy:allow no-global-swap — writeCensus is the command's writer seam; replacing it is the behaviour under test
+		writeCensus = func(string, []beads.CensusRow) error {
+			calls++
+			return nil
+		}
+
+		cmd := newMetricsRunCmd(
+			func() (string, error) { return town, nil },
+			func(context.Context, io.Writer, string, metricsHourOptions) error {
+				_, err := store.List(beads.ListOptions{})
+				return err
+			},
+		)
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs([]string{})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("gt metrics run with no --census-path: %v", err)
+		}
+		if calls != 0 {
+			t.Errorf("the run called writeCensus %d times, want none", calls)
+		}
+	})
 }
 
 // The hour runs the snapshot, the regime step, the analysis and the weekly
