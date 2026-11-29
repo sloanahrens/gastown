@@ -64,7 +64,7 @@ const (
 	updateImagesPruneOutcomeOK     = "ok"
 	updateImagesPruneOutcomeFailed = "failed"
 	// updateImagesPrunePeriod is how long an ok run schedules before the next
-	// apply is due.
+	// apply is due without --if-older-than.
 	updateImagesPrunePeriod = 24 * time.Hour
 	// updateImagesPruneTailRuns is how many of the job's newest runs an apply
 	// reads from the ledger, across its live file and the rotated one.
@@ -297,6 +297,7 @@ func newUpdateImagesPruneCmd(seams updateImagesSeams) *cobra.Command {
 	var apply bool
 	var maxDeletes int
 	var registryTokenFile string
+	var ifOlderThan time.Duration
 	c := &cobra.Command{
 		Use:   "prune",
 		Short: "Print the registry retention plan for the gastown images; --apply deletes a capped number of its tags",
@@ -333,16 +334,21 @@ With --apply, --registry-token-file <path> reads the registry bot's credential
 from that file instead of the config directory, so the run can be made by hand
 on a machine that holds the file. The file is read before any request; a missing
 or unreadable file refuses the run, naming the file and never a value. The flag
-is refused without --apply.`, updateImagesPruneKeepNewest),
+is refused without --apply.
+
+With --apply, --if-older-than <duration> sets when the next apply is due: an ok
+run is due that long after it ends, 24h without the flag. The flag needs --apply
+and a positive duration; a zero or negative value is refused.`, updateImagesPruneKeepNewest),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runUpdateImagesPrune(cmd, seams, apply, maxDeletes, registryTokenFile)
+			return runUpdateImagesPrune(cmd, seams, apply, maxDeletes, registryTokenFile, ifOlderThan)
 		},
 	}
 	c.Flags().BoolVar(&apply, "apply", false, "Delete the plan's tags, at most --max of them")
 	c.Flags().IntVar(&maxDeletes, "max", updateImagesPruneMaxDefault, "With --apply, the most tags one run deletes")
 	c.Flags().StringVar(&registryTokenFile, "registry-token-file", "", "With --apply, read the registry bot's credential from this file instead of the config directory")
+	c.Flags().DurationVar(&ifOlderThan, "if-older-than", 0, "With --apply, an ok run is next due this long after it ends (default 24h)")
 	return c
 }
 
@@ -350,8 +356,9 @@ is refused without --apply.`, updateImagesPruneKeepNewest),
 // the plan's candidates. Nothing is printed unless every read and the plan
 // succeed. A --registry-token-file given replaces the apply run's registry bot
 // credential with that file's; the flag is refused without apply, since nothing
-// else reads a credential with write access.
-func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply bool, maxDeletes int, registryTokenFile string) error {
+// else reads a credential with write access. --if-older-than is refused without
+// apply, and a zero or negative age is refused, before any request.
+func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply bool, maxDeletes int, registryTokenFile string, ifOlderThan time.Duration) error {
 	// The flag is read by whether it was given, never by its value: an operator
 	// whose --registry-token-file expands to an empty path is refused, not
 	// quietly handed the config directory's credential instead.
@@ -363,8 +370,18 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 			return forgejo.ReadCredentialFile(registryTokenFile)
 		}
 	}
+	// --if-older-than is read by whether it was given, so a zero given by hand is
+	// refused rather than read as "not given".
+	if cmd.Flags().Changed("if-older-than") {
+		switch {
+		case !apply:
+			return fmt.Errorf("gt update images prune: %w: --if-older-than is read only with --apply", update.ErrPruneApplyRefused)
+		case ifOlderThan <= 0:
+			return fmt.Errorf("gt update images prune: %w: --if-older-than %s is not a positive duration", update.ErrPruneApplyRefused, ifOlderThan)
+		}
+	}
 	if apply {
-		return runUpdateImagesPruneApply(cmd, seams, maxDeletes)
+		return runUpdateImagesPruneApply(cmd, seams, maxDeletes, ifOlderThan)
 	}
 	plan, reader, err := planUpdateImagesPrune(cmd.Context(), seams)
 	if err != nil {
@@ -387,7 +404,7 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 // delete succeeds, and the skipped lines and counts print even when a delete
 // fails, so a run that stops names what it changed. Every run that reaches the
 // deletes appends its run; an append that fails keeps an apply error alongside.
-func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxDeletes int) error {
+func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxDeletes int, ifOlderThan time.Duration) error {
 	ctx := cmd.Context()
 	// A negative --max is refused before any read, so a mistyped flag sends no
 	// request at all.
@@ -451,7 +468,7 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	writeUpdateImagesPruneApply(cmd.OutOrStdout(), res)
 	// A run is ok only when nothing was skipped or refused. The append follows
 	// the deletes, so its failure joins an apply error rather than hiding it.
-	run := updateImagesPruneRun(started, seams.Now(), applyErr == nil && !res.Failed, lastGood, res)
+	run := updateImagesPruneRun(started, seams.Now(), applyErr == nil && !res.Failed, ifOlderThan, lastGood, res)
 	if err := ledger.Append(run); err != nil {
 		return fmt.Errorf("gt update images prune: recording the run in the job ledger: %w", errors.Join(applyErr, err))
 	}
@@ -476,11 +493,11 @@ func writeUpdateImagesPruneApply(w io.Writer, res update.PruneApplyResult) {
 }
 
 // updateImagesPruneRun is the job ledger run one prune apply records. An ok run
-// is due a day after it ends; a failed run keeps the due time the last ok run
-// set, because a failure must not push back the retry the schedule expects. With
-// no ok run, or one that set no due time, a failed run is due at its own end
-// (gt-ery4np).
-func updateImagesPruneRun(started, ended time.Time, ok bool, lastGood *jobledger.Run, res update.PruneApplyResult) jobledger.Run {
+// is due ifOlderThan after it ends, or a day when that is zero; a failed run
+// keeps the due time the last ok run set, because a failure must not push back
+// the retry the schedule expects. With no ok run, or one that set no due time, a
+// failed run is due at its own end (gt-ery4np).
+func updateImagesPruneRun(started, ended time.Time, ok bool, ifOlderThan time.Duration, lastGood *jobledger.Run, res update.PruneApplyResult) jobledger.Run {
 	run := jobledger.Run{
 		Job:       updateImagesPruneJob,
 		StartedAt: started,
@@ -495,7 +512,10 @@ func updateImagesPruneRun(started, ended time.Time, ok bool, lastGood *jobledger
 	switch {
 	case ok:
 		run.Outcome = updateImagesPruneOutcomeOK
-		due = ended.Add(updateImagesPrunePeriod)
+		if ifOlderThan <= 0 {
+			ifOlderThan = updateImagesPrunePeriod
+		}
+		due = ended.Add(ifOlderThan)
 	case lastGood != nil && lastGood.NextDue != nil:
 		due = *lastGood.NextDue
 	}
