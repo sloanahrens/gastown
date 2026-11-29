@@ -309,7 +309,9 @@ func setGatewayResources(container *yaml.Node) {
 // readChartObject reads one document's object and checks the fields the render
 // needs to place it. A namespaced object with no metadata.namespace gets the
 // release namespace in the returned object and in its re-encoded document, so
-// the plan never depends on the applier's context namespace.
+// the plan never depends on the applier's context namespace. A namespaced object
+// naming another namespace is refused: applying it would place it outside the
+// release. A cluster-scoped kind is not checked and carries no namespace.
 func readChartObject(doc []byte, node *yaml.Node, marshal func(any) ([]byte, error)) (k8s.StaticObject, error) {
 	root := node.Content[0]
 	apiVersion := scalarValue(root, "apiVersion")
@@ -338,6 +340,8 @@ func readChartObject(doc []byte, node *yaml.Node, marshal func(any) ([]byte, err
 			return k8s.StaticObject{}, fmt.Errorf("namespaced %s %s has no metadata.namespace and cannot be re-encoded with namespace %s: %w", kind, name, openshellName, err)
 		}
 		doc, namespace = bytes.TrimSpace(filled), openshellName
+	} else if namespace != openshellName {
+		return k8s.StaticObject{}, fmt.Errorf("namespaced %s %s names namespace %q, not the release namespace %q", kind, name, namespace, openshellName)
 	}
 	return k8s.StaticObject{
 		APIVersion: apiVersion,
