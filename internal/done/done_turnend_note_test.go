@@ -132,3 +132,55 @@ func TestTurnEndNoteFromDoneAppendFails(t *testing.T) {
 		t.Errorf("agent bead exit_type = %q, want %q: the write after the failed note did not happen", got, ExitCompleted)
 	}
 }
+
+// A run that fails before its turn ends still leaves the cleanup status on the
+// work bead, with State and Exit empty: the host reads the note after the
+// seat's sandbox town is gone, and the turn never ended.
+func TestTurnEndNoteFromDoneCleanup(t *testing.T) {
+	t.Parallel()
+	r, db, warned := turnEndNoteRun(t, "gt-work")
+	r.runEndAppender = db
+	stop := errors.New("push failed")
+
+	if got := r.failWithCleanupStatus(stop, unobservableGit{}, db, intentTestAgentBead, "unpushed"); got != stop {
+		t.Fatalf("failWithCleanupStatus = %v, want the error it already had %v", got, stop)
+	}
+	if len(*warned) != 0 {
+		t.Errorf("a recorded cleanup status warned: %v", *warned)
+	}
+
+	work, err := db.Show("gt-work")
+	if err != nil {
+		t.Fatalf("show the work bead: %v", err)
+	}
+	if got := strings.Count(work.Notes, land.TurnEndMarker); got != 1 {
+		t.Fatalf("work bead holds %d TURN END notes, want 1:\n%s", got, work.Notes)
+	}
+	note, ok := land.ParseTurnEndNote(work.Notes, "gastown/polecats/nux")
+	if !ok {
+		t.Fatalf("the work bead's notes carry no note for the seat:\n%s", work.Notes)
+	}
+	if note.Cleanup != "has_unpushed" || note.State != "" || note.Exit != "" || !note.Ended.Equal(turnEndNoteAt) {
+		t.Errorf("cleanup note = %+v, want cleanup has_unpushed, state and exit empty, ended %v", note, turnEndNoteAt)
+	}
+}
+
+// A failed cleanup-status note append warns with the bead and the consequence,
+// and the failed submission still returns the error it already had.
+func TestTurnEndNoteFromDoneCleanupFails(t *testing.T) {
+	t.Parallel()
+	r, _, warned := turnEndNoteRun(t, "gt-work")
+	r.runEndAppender = failingNotesAppender{err: errors.New("dolt unavailable")}
+	stop := errors.New("push failed")
+
+	if got := r.failWithCleanupStatus(stop, unobservableGit{}, &doneFakeCleanupUpdater{}, intentTestAgentBead, "unpushed"); got != stop {
+		t.Fatalf("failWithCleanupStatus over a failed note append = %v, want the error it already had %v", got, stop)
+	}
+
+	got := strings.Join(*warned, "\n")
+	for _, want := range []string{"gt-work", "the host will not see this turn end"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("warning %q does not name %q", got, want)
+		}
+	}
+}

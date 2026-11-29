@@ -685,6 +685,10 @@ func (r *doneRun) appendTurnEndNote(e intent.TurnEnd) {
 // intent record. It is the write for a run that fails before its turn ends, so
 // the facts MarkTurnEnded records are not known yet: SetCleanupStatus leaves
 // whatever turn facts the record already holds alone.
+//
+// The status is also appended to the work bead's notes, the copy the host can
+// read when the seat's town, and the record in it, is gone. It is the same
+// note the turn end writes, with State and Exit empty: this run never ended.
 func (r *doneRun) recordCleanupStatusInIntent(status string) {
 	seat, err := r.intentSeat()
 	if err != nil {
@@ -697,6 +701,7 @@ func (r *doneRun) recordCleanupStatusInIntent(status string) {
 	if err := intent.SetCleanupStatus(r.townRoot, seat, status, "gt done", time.Now()); err != nil {
 		r.warnf("couldn't record cleanup status %q in the intent record of %s: %v", status, seat, err)
 	}
+	r.appendTurnEndNote(intent.TurnEnd{CleanupStatus: status, WorkBead: r.issueID})
 }
 
 // cleanupStatusToReport is the value selfReportCleanupStatus records: the
