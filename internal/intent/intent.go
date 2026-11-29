@@ -306,6 +306,46 @@ func SetCleanupStatus(townRoot string, s Seat, status, actor string, now time.Ti
 	return err
 }
 
+// errTurnEndIgnored makes Update skip the write when the note does not apply.
+var errTurnEndIgnored = errors.New("turn end does not apply")
+
+// turnEndApplies reports whether a turn that ended at ended may be recorded on
+// r: only a slung seat's turn, later than the sling and any turn end recorded.
+func turnEndApplies(r *Record, ended time.Time) bool {
+	return !r.SlungAt.IsZero() && ended.After(r.SlungAt) && ended.After(r.TurnEndedAt)
+}
+
+// IngestTurnEnd records a bead note's turn end once, writing only when the seat
+// was slung and ended is later than both SlungAt and TurnEndedAt: a note from
+// an earlier run of a reused seat name changes nothing. A note naming TurnState
+// or ExitType writes the four turn facts as MarkTurnEnded does, otherwise only
+// the cleanup status; TurnEndedAt becomes ended either way, held record included.
+func IngestTurnEnd(townRoot string, s Seat, e TurnEnd, ended time.Time, actor string, now time.Time) error {
+	// Read first: Update's fail-closed record would hide an unparseable file
+	// as a note that finds no sling.
+	if _, err := Read(townRoot, s); err != nil {
+		return err
+	}
+	_, err := Update(townRoot, s, func(r *Record) error {
+		// A sling or turn end may have landed since the read above.
+		if !turnEndApplies(r, ended) {
+			return errTurnEndIgnored
+		}
+		if e.TurnState != "" || e.ExitType != "" {
+			r.TurnState, r.ExitType, r.CleanupStatus, r.LastWorkBead = e.TurnState, e.ExitType, e.CleanupStatus, e.WorkBead
+			r.Actor, r.UpdatedAt = actor, now.UTC()
+		} else {
+			r.CleanupStatus = e.CleanupStatus
+		}
+		r.TurnEndedAt = ended.UTC()
+		return nil
+	})
+	if errors.Is(err, errTurnEndIgnored) {
+		return nil
+	}
+	return err
+}
+
 // ClearSubmitted returns a submitted seat to run when new work is dispatched
 // to it. A seat in any other state is left as it is.
 func ClearSubmitted(townRoot string, s Seat, actor string, now time.Time) error {
