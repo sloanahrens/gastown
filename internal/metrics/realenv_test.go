@@ -1127,22 +1127,42 @@ func TestTownRootPrefersWorkspaceOverHome(t *testing.T) {
 	}
 }
 
-func TestRealEnvDocsDefaults(t *testing.T) {
+func TestDocsDirDefaults(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name, docs, fromEnv, home, want string
+		name, docs, fromEnv, town, want string
 	}{
-		{"the argument wins", "/d", "/e", "/h", "/d"},
-		{"the environment next", "", "/e", "/h", "/e"},
-		{"the home's docs last", "", "", "/h", "/h/.claude/docs/metrics"},
+		{"the argument wins", "/d", "/e", "/t", "/d"},
+		{"the environment next", "", "/e", "/t", "/e"},
+		{"the town's metrics-docs last", "", "", "/t", "/t/.runtime/metrics-docs"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := docsDir(tc.docs, tc.fromEnv, tc.home); got != tc.want {
-				t.Errorf("docsDir(%q, %q, %q) = %q, want %q", tc.docs, tc.fromEnv, tc.home, got, tc.want)
+			if got := docsDir(tc.docs, tc.fromEnv, tc.town); got != tc.want {
+				t.Errorf("docsDir(%q, %q, %q) = %q, want %q", tc.docs, tc.fromEnv, tc.town, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestDocsDirDefaultsToTheTownInTheWiring drives RealEnv, the production caller:
+// with no DocsDir option and no TOWN_METRICS_DOCS the digest directory is the
+// resolved town's metrics-docs, even though Home names a different directory.
+func TestDocsDirDefaultsToTheTownInTheWiring(t *testing.T) {
+	t.Parallel()
+	town, home := realFixture(t)
+	runner := &realRunner{answer: realGit(town)}
+	real, err := RealEnv(context.Background(), RealEnvOptions{
+		Today: "smoke", Home: home, Getenv: noEnv, Files: seamFiles{}.seam(), Run: runner.run,
+		BdGateway:     BdGatewayNone,
+		WorkspaceRoot: func() (string, error) { return town, nil },
+	})
+	if err != nil {
+		t.Fatalf("RealEnv: %v", err)
+	}
+	if want := filepath.Join(town, ".runtime", "metrics-docs"); real.DocsDir != want {
+		t.Errorf("DocsDir = %q, want the town's %q", real.DocsDir, want)
 	}
 }
 
