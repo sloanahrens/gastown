@@ -231,6 +231,24 @@ func TestNodePruneDryRunSpares(t *testing.T) {
 	}
 }
 
+// TestNodePruneNullReplyWithoutSpareIsPlanned: crictl prints JSON null for a node with no containers, and with
+// no --spare that reply is read as no containers, not refused. Keeping all five images of each repository
+// (--keep 5) leaves the plan empty: exit 0, a dry-run summary of zero and no would-remove line.
+func TestNodePruneNullReplyWithoutSpareIsPlanned(t *testing.T) {
+	t.Parallel()
+	node := newFakeNode(t, "null", false)
+	code, out, errOut := runNodePrune(node, "--endpoint", nodeEndpoint, "--keep", "5")
+	if code != 0 {
+		t.Fatalf("exit %d, want 0; stderr %q", code, errOut)
+	}
+	if want := "node-prune: dry run planned 0 images\n"; out != want {
+		t.Errorf("stdout %q, want %q", out, want)
+	}
+	if n := node.removals(); n != 0 {
+		t.Errorf("dry run made %d rmi calls, want 0", n)
+	}
+}
+
 // TestNodePruneRefusesAnUnreadablePsReply: a ps reply that is not one of the forms the plan reads (JSON null,
 // an object whose only key is containers, a list or null) cannot say which images a container uses. Read as
 // no containers, it would plan removing images in use, so the node is refused with exit 3, the reason on
@@ -363,35 +381,55 @@ func TestNodePruneApplyRemovesThePlan(t *testing.T) {
 }
 
 // TestNodePruneApplyReportsAFailure: one rmi failing does not stop the others. The failed image is named
-// on stderr, the summary counts it, and the exit status is 3.
+// on stderr, the summary counts it, and the exit status is 3. The planner lists images in --repos order, so
+// the rows run the same plan in the default order and in another; the checks compare sorted lines and ids,
+// never the order the planner chose.
 func TestNodePruneApplyReportsAFailure(t *testing.T) {
 	t.Parallel()
-	plan := []string{
-		imageID("gastown-polecat", 2), imageID("gastown-polecat", 1),
-		imageID("gastown-daemon", 2), imageID("gastown-daemon", 1),
-		imageID("gastown-bd", 2), imageID("gastown-bd", 1),
+	tests := []struct {
+		name  string
+		repos []string
+	}{
+		{"default repository order", nodeRepos},
+		{"repositories listed in another order", []string{"gastown-bd", "gastown-daemon", "gastown-polecat"}},
 	}
-	node := newFakeNode(t, "{}", false)
-	node.failRemove = imageID("gastown-daemon", 2)
-	code, out, errOut := runNodePrune(node, "--endpoint", nodeEndpoint, "--apply")
-	if code != 3 {
-		t.Errorf("exit %d, want 3", code)
-	}
-	var want strings.Builder
-	for _, id := range plan {
-		if id != node.failRemove {
-			want.WriteString("node-prune: removed " + id + "\n")
-		}
-	}
-	want.WriteString("node-prune: applied removed 5 failed 1\n")
-	if out != want.String() {
-		t.Errorf("stdout:\n%s\nwant:\n%s", out, want.String())
-	}
-	if !strings.Contains(errOut, "node-prune: cannot remove "+node.failRemove) {
-		t.Errorf("stderr %q, want the failed image named", errOut)
-	}
-	if got := node.removedIDs(); !slices.Equal(got, plan) {
-		t.Errorf("rmi calls %v, want every planned image %v", got, plan)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			plan := []string{
+				imageID("gastown-polecat", 2), imageID("gastown-polecat", 1),
+				imageID("gastown-daemon", 2), imageID("gastown-daemon", 1),
+				imageID("gastown-bd", 2), imageID("gastown-bd", 1),
+			}
+			node := newFakeNode(t, "{}", false)
+			node.failRemove = imageID("gastown-daemon", 2)
+			code, out, errOut := runNodePrune(node, "--endpoint", nodeEndpoint, "--apply", "--repos", strings.Join(tc.repos, ","))
+			if code != 3 {
+				t.Errorf("exit %d, want 3", code)
+			}
+			wantLines := []string{"node-prune: applied removed 5 failed 1"}
+			for _, id := range plan {
+				if id != node.failRemove {
+					wantLines = append(wantLines, "node-prune: removed "+id)
+				}
+			}
+			gotLines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+			slices.Sort(gotLines)
+			slices.Sort(wantLines)
+			if !slices.Equal(gotLines, wantLines) {
+				t.Errorf("stdout lines %q, want %q in any order", gotLines, wantLines)
+			}
+			if !strings.Contains(errOut, "node-prune: cannot remove "+node.failRemove) {
+				t.Errorf("stderr %q, want the failed image named", errOut)
+			}
+			removed := node.removedIDs()
+			wantIDs := slices.Clone(plan)
+			slices.Sort(removed)
+			slices.Sort(wantIDs)
+			if !slices.Equal(removed, wantIDs) {
+				t.Errorf("rmi calls %v, want every planned image %v in any order", removed, wantIDs)
+			}
+		})
 	}
 }
 
