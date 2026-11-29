@@ -12,14 +12,14 @@ func TestPrintRepackPlan(t *testing.T) {
 	t.Parallel()
 	const repo, reason = "/town/.dolt-archive/git", "8103 loose objects (threshold 2000)"
 	due := daemon.RepackPlan{Due: true, Reason: reason, Args: []string{
-		"-c", "pack.threads=1", "-c", "gc.auto=0", "-c",
-		"pack.windowMemory=256m", "gc", "--prune=2.weeks.ago"}}
+		"-c", "pack.threads=1", "-c", "pack.windowMemory=256m",
+		"repack", "-d", "-q", "--geometric=2"}}
 	var out bytes.Buffer
 	if err := printRepackPlan(&out, repo, due); err != nil {
 		t.Fatal(err)
 	}
 	want := "due: yes\nreason: " + reason + "\ngit -C " + repo + " " +
-		"-c pack.threads=1 -c gc.auto=0 -c pack.windowMemory=256m gc --prune=2.weeks.ago\n"
+		"-c pack.threads=1 -c pack.windowMemory=256m repack -d -q --geometric=2\n"
 	if got := out.String(); got != want {
 		t.Errorf("due output = %q, want %q", got, want)
 	}
@@ -90,7 +90,7 @@ func TestRunDoltRepackPlanPrintsTheCommand(t *testing.T) {
 	}
 	want := "due: yes\n" +
 		"reason: 8103 loose objects (threshold 2000), 512 KiB loose (threshold 1048576 KiB)\n" +
-		"git -C " + repo + " -c pack.threads=1 -c gc.auto=0 -c pack.windowMemory=256m gc --prune=2.weeks.ago\n"
+		"git -C " + repo + " -c pack.threads=1 -c pack.windowMemory=256m repack -d -q --geometric=2\n"
 	if got := out.String(); got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}

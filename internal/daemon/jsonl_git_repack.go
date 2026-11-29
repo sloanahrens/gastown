@@ -12,9 +12,12 @@ const (
 	jsonlRepackLooseKiB   = 1048576
 )
 
-// jsonlRepackArgs follows `git -C <repo>`: one pack thread, auto-gc off and a
-// 256 MiB pack window bound it. --aggressive stays out: the measured run went unbounded.
-var jsonlRepackArgs = []string{"-c", "pack.threads=1", "-c", "gc.auto=0", "-c", "pack.windowMemory=256m", "gc", "--prune=2.weeks.ago"}
+// jsonlRepackArgs follows `git -C <repo>`: --geometric=2 repacks only the packs
+// that are out of proportion, so a repository packed after every write stays
+// cheap to maintain; -d deletes the packs it replaces and -q keeps the daemon
+// log quiet. One pack thread and a 256 MiB pack window bound it. --aggressive
+// stays out: the measured run went unbounded.
+var jsonlRepackArgs = []string{"-c", "pack.threads=1", "-c", "pack.windowMemory=256m", "repack", "-d", "-q", "--geometric=2"}
 
 // RepackPlan is one archive repository's decision. When Due, Args is the
 // bounded repack command to run after `git -C <repo>`; otherwise Args is empty.

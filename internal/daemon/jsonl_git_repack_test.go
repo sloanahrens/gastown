@@ -15,7 +15,7 @@ func countObjects(count, size string) string {
 // threshold, and only then does the plan carry the bounded command.
 func TestRepackPlanThresholds(t *testing.T) {
 	t.Parallel()
-	want := []string{"-c", "pack.threads=1", "-c", "gc.auto=0", "-c", "pack.windowMemory=256m", "gc", "--prune=2.weeks.ago"}
+	want := []string{"-c", "pack.threads=1", "-c", "pack.windowMemory=256m", "repack", "-d", "-q", "--geometric=2"}
 	for _, tc := range []struct {
 		name, output string
 		due          bool
