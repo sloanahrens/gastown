@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/landings"
 	"github.com/steveyegge/gastown/internal/slot"
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
@@ -92,7 +93,9 @@ func TestTownHealthColdStartProcessFields(t *testing.T) {
 // three person fields. Each of them answers here rather than reading UNKNOWN,
 // so this records today's values and names none as a cold-start defect
 // (gt-53pe0n). The fixture's rig names no promote_target, and a town where no
-// rig promotes grows no promote field, so the test pins that absence.
+// rig promotes grows no promote field, so the test pins that absence. Every
+// field here answers, so the NEW and UNKNOWN rows the criterion names are
+// pinned by TestTownHealthColdStartRecordedFieldsNewOrUnknown.
 func TestTownHealthColdStartRecordedFields(t *testing.T) {
 	t.Parallel()
 	in := coldStartHealth(t)
@@ -134,6 +137,71 @@ func TestTownHealthColdStartRecordedFields(t *testing.T) {
 			t.Errorf("promote = %s %s %q, want no promote field: the fixture's rig names no promote_target",
 				f.Verdict, f.Value, f.Detail)
 		}
+	}
+}
+
+// TestTownHealthColdStartRecordedFieldsNewOrUnknown pins the NEW and UNKNOWN
+// rows the recorded-fields criterion names beside green, for the main field: a
+// rig that has not landed reads NEW, so a rig just added does not hold the
+// town back, and a rig that landed with no post-landing verdict stays UNKNOWN
+// rather than hiding a check that recorded nothing (om finding 79b32a51eb45
+// on gt-53pe0n). The table above answers every field its fixture reads, so
+// the two states here had no row there.
+func TestTownHealthColdStartRecordedFieldsNewOrUnknown(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		landed  bool
+		tag     townhealth.Tag
+		verdict townhealth.Verdict
+		value   string
+		detail  string
+	}{
+		{
+			name: "a rig that has not landed reads NEW",
+			tag:  townhealth.New, verdict: townhealth.Green,
+			value: "no landing yet", detail: "no post-landing verdict recorded yet",
+		},
+		{
+			name:   "a landing with no post-landing verdict reads UNKNOWN",
+			landed: true,
+			tag:    townhealth.Unknown, verdict: townhealth.VerdictUnknown,
+			value: "?", detail: "landed, but no post-landing verdict recorded",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+			d, _ := healthTown(t, now)
+			town := d.config.TownRoot
+			// A rig with no post-land check reads its missing verdict as n/a,
+			// so both rows configure one (gt-fn9e6.34).
+			writeTownFile(t, town, filepath.Join("gastown", "settings", "config.json"),
+				`{"type":"rig-settings","version":1,"merge_queue":{"post_land_command":"make gate"}}`)
+			// The fixture records a red verdict, so both rows clear it.
+			if err := os.Remove(RedMainStatePath(town, "gastown")); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.landed {
+				path, err := landings.Path(town, "gastown")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			src := &healthSources{d: d, evidence: townhealth.DefaultThresholds().SeatEvidence}
+			stubHealthProbes(src, town, now)
+			r := townhealth.Compute(context.Background(), src.inputs(now, townhealth.DefaultThresholds(), nil))
+
+			got := healthField(t, r, "main/gastown")
+			if got.Tag != tt.tag || got.Verdict != tt.verdict || got.Value != tt.value || got.Detail != tt.detail {
+				t.Errorf("main/gastown = %s %s %q %q, want %s %s %q %q",
+					got.Tag, got.Verdict, got.Value, got.Detail,
+					tt.tag, tt.verdict, tt.value, tt.detail)
+			}
+		})
 	}
 }
 
