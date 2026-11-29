@@ -211,23 +211,30 @@ func TestOverrunResetWorktree_NeedsOriginToHoldTheBranchTip(t *testing.T) {
 		// wantLog is the refusal the reset logs.
 		wantLog string
 		// recordCalls has the reset ask a handle that records the comparisons,
-		// and the row then asserts it asked git none of them.
+		// and a row without compares then asserts it asked git none of them.
 		recordCalls bool
+		// compares marks a row that drives a comparison with recordCalls set:
+		// the handle must have seen a call. Without that check the zero-call
+		// row above passes when the recording handle was never installed.
+		compares bool
 	}{
-		{"origin lacks the branch", func(*testing.T, *resetWorld) {}, "origin does not hold", false},
-		{"origin holds no branch, so git is asked nothing", func(*testing.T, *resetWorld) {}, "origin does not hold", true},
+		{"origin lacks the branch", func(*testing.T, *resetWorld) {}, "origin does not hold", false, false},
+		{"origin holds no branch, so git is asked nothing", func(*testing.T, *resetWorld) {}, "origin does not hold", true, false},
 		{"origin holds another commit", func(t *testing.T, w *resetWorld) {
 			w.f.Commit(t, w.origin, stopSeat.Branch, "someone else's", map[string]string{"x.txt": "x\n"})
-		}, "origin does not hold", false},
+		}, "origin does not hold", false, false},
+		{"origin holds another commit, so git is asked to compare it", func(t *testing.T, w *resetWorld) {
+			w.f.Commit(t, w.origin, stopSeat.Branch, "someone else's", map[string]string{"x.txt": "x\n"})
+		}, "origin does not hold", true, true},
 		{"origin cannot be asked", func(t *testing.T, w *resetWorld) {
 			w.f.RemoveRemote(t, w.work, "origin")
-		}, "origin does not hold", false},
+		}, "origin does not hold", false, false},
 		{"the worktree holds uncommitted work", func(t *testing.T, w *resetWorld) {
 			if err := w.git().Push("origin", w.tip+":refs/heads/"+stopSeat.Branch, false); err != nil {
 				t.Fatal(err)
 			}
 			writeWorkFiles(t, w.work, map[string]string{"dirty.txt": "unsaved\n"})
-		}, "worktree is", false},
+		}, "worktree is", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -242,8 +249,13 @@ func TestOverrunResetWorktree_NeedsOriginToHoldTheBranchTip(t *testing.T) {
 				t.Fatalf("reset: %v, want nil (nothing to reset is not a failure)", err)
 			}
 
-			if tc.recordCalls && len(rec.calls) != 0 {
-				t.Errorf("reset asked git %v for an origin that holds no branch, want no comparison", rec.calls)
+			if tc.recordCalls {
+				switch {
+				case tc.compares && len(rec.calls) == 0:
+					t.Errorf("reset made no comparison the recording handle saw, so the recording wrapper is not in the path")
+				case !tc.compares && len(rec.calls) != 0:
+					t.Errorf("reset asked git %v for an origin that holds no branch, want no comparison", rec.calls)
+				}
 			}
 			if !strings.Contains(w.log.String(), tc.wantLog) {
 				t.Errorf("log does not carry the refusal %q:\n%s", tc.wantLog, w.log.String())
