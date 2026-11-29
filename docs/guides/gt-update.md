@@ -212,6 +212,10 @@ finds the first and starts nothing.
 - On, a roll is due by the rules above and only when a pair-ready commit is
   ahead of the running commit. A commit with only one of its two images
   published, or one equal to or older than the running commit, starts nothing.
+- The daemon also holds a roll while a `gt-update-*` Job for any commit is
+  still active, while main's tip is red, while main's verdict is unknown, or
+  while main's verdict is still pending past the bound in
+  `internal/daemon/update_job.go`. A read that fails holds the roll too.
 - A Job the cluster already holds for the commit counts as already launched,
   whether it is running, completed or failed. So a commit whose Job failed is
   not rolled again by the daemon. To retry it, delete that Job first:
@@ -227,6 +231,17 @@ The Job's pod runs the commit's images through `gt update images` and then
 the daemon's grant to create Jobs reaches, are in the header of
 `deploy/k8s/update-rbac.yaml`; what bounds the grant is in the header of
 `deploy/k8s/update-admission.yaml`.
+
+The Job's containers set git's credential helper in their environment. Git then
+reads main's tip with the viewer token the Job mounts read-only.
+
+With the daemon's bd gateway configured, the Job also carries `BD_GATEWAY_URL`
+and `BD_GATEWAY_TOKEN_FILE`, and it mounts the daemon-class gateway token Secret
+read-only, so its `bd` answers the pre-swap handshake through the gateway. The
+admission policy `deploy/k8s/update-admission.yaml` pins `BD_GATEWAY_URL` to two
+addresses: `http://192.168.5.2:7440` and `http://bd-gateway.gt.svc:7440`. The
+policy `deploy/k8s/bd-gateway-service-admission.yaml` holds the `bd-gateway`
+Service to ClusterIP with no external address, so nothing wider is admitted.
 
 #### Proof before the switch is turned on
 
