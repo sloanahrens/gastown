@@ -15,6 +15,15 @@ func (c *fakeCallClock) read() time.Time { return c.now }
 
 func (c *fakeCallClock) advance(d time.Duration) { c.now = c.now.Add(d) }
 
+// swapCallClock points the package-level callNow seam at clock for the rest of
+// the test and restores the prior clock when the test ends.
+func swapCallClock(t *testing.T, clock *fakeCallClock) {
+	t.Helper()
+	prior := callNow
+	callNow = clock.read //testpolicy:allow no-global-swap — runBdOnce reads the fake clock through callNow; the next line restores it
+	t.Cleanup(func() { callNow = prior })
+}
+
 // TestCallTimeSeam: each runBdOnce records the time its bd subprocess spends
 // in the call, so the totals follow the subprocess and the --flat retry rather
 // than the clock reads (gt-aibxst, gt-csgn6r, gt-1nk6ij).
@@ -70,11 +79,7 @@ func TestCallTimeSeam(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			resetCallTime(t)
 			clock := &fakeCallClock{now: time.Unix(0, 0)}
-			prior := callNow
-			//testpolicy:allow no-global-swap — restores the clock seam swapped below
-			t.Cleanup(func() { callNow = prior })
-			//testpolicy:allow no-global-swap — the fake clock runBdOnce reads is the swap this test makes
-			callNow = clock.read
+			swapCallClock(t, clock)
 			attempt := 0
 			r := newRecorder(func(args []string) reply {
 				if attempt >= len(tt.durations) {

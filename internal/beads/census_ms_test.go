@@ -71,11 +71,7 @@ func TestTickEffCensusMs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			resetCensus(t)
 			clock := &fakeCallClock{now: time.Unix(0, 0)}
-			prior := callNow
-			//testpolicy:allow no-global-swap — restores the clock seam swapped below
-			t.Cleanup(func() { callNow = prior })
-			//testpolicy:allow no-global-swap — the fake clock runBdOnce reads is the swap this test makes
-			callNow = clock.read
+			swapCallClock(t, clock)
 			next := 0
 			r := newRecorder(func(args []string) reply {
 				if next >= len(tt.calls) {
@@ -115,11 +111,7 @@ func TestTickEffCensusMs(t *testing.T) {
 func TestCensusMsEndAfterResetAddsNoRow(t *testing.T) {
 	resetCensus(t)
 	clock := &fakeCallClock{now: time.Unix(0, 0)}
-	prior := callNow
-	//testpolicy:allow no-global-swap — restores the clock seam swapped below
-	t.Cleanup(func() { callNow = prior })
-	//testpolicy:allow no-global-swap — the fake clock runBdOnce reads is the swap this test makes
-	callNow = clock.read
+	swapCallClock(t, clock)
 	r := newRecorder(func([]string) reply {
 		// The window boundary lands between the call's start and its end.
 		if rows := CensusSnapshotAndReset(); len(rows) != 1 || rows[0].Count != 1 {
@@ -169,11 +161,7 @@ func TestTickEffCensusMsStraddlesReset(t *testing.T) {
 //testpolicy:allow parallel — it swaps the package-level callNow clock, so no test may run beside it
 func TestCensusMsIgnoresAnElapsedTimeThatIsNotPositive(t *testing.T) {
 	clock := &fakeCallClock{now: time.Unix(0, 0)}
-	prior := callNow
-	//testpolicy:allow no-global-swap — restores the clock seam swapped below
-	t.Cleanup(func() { callNow = prior })
-	//testpolicy:allow no-global-swap — the fake clock runBdOnce reads is the swap this test makes
-	callNow = clock.read
+	swapCallClock(t, clock)
 	for _, tc := range []struct {
 		name  string
 		steps []time.Duration // what the clock moves during each call
