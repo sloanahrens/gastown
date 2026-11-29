@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -75,7 +76,8 @@ func TestRunnerRunsTheHourAsGtMetricsRun(t *testing.T) {
 		if gotPath != "/usr/local/bin/gt" {
 			t.Errorf("exec path = %q, want the gt lookPath found", gotPath)
 		}
-		if want := []string{"gt", "metrics", "run"}; !slices.Equal(gotArgv, want) {
+		want := []string{"gt", "metrics", "run", "--census-path", dispatch.PluginCensusPath(town, "town-metrics")}
+		if !slices.Equal(gotArgv, want) {
 			t.Errorf("exec argv = %q, want %q", gotArgv, want)
 		}
 		if !slices.Equal(gotEnv, env) {
@@ -129,6 +131,36 @@ func TestRunnerRunsTheHourAsGtMetricsRun(t *testing.T) {
 			t.Errorf("stderr = %q, want a line naming the program and the error", got)
 		}
 	})
+}
+
+// TestWrapperPassesTheCensusPath is gt-mwnz2a's acceptance: the wrapper hands
+// the child the plugin census path of the town it resolved, so the hour's bd
+// calls reach the daemon's census instead of being counted in a child that
+// writes them nowhere. The town is resolved through production's resolveTown,
+// so the path asserted is the one a real run names.
+func TestWrapperPassesTheCensusPath(t *testing.T) {
+	t.Parallel()
+
+	town := fixtureTown(t)
+	var gotArgv []string
+	r := runner{
+		lookPath: func(string) (string, error) { return "/usr/local/bin/gt", nil },
+		exec: func(_ string, argv, _ []string) error {
+			gotArgv = argv
+			return nil
+		},
+		townRoot: func() (string, error) {
+			return resolveTown(inTown(town), func(string) string { return town }, filepath.Abs)
+		},
+	}
+	var stderr bytes.Buffer
+	if code := r.run(nil, &stderr); code != 0 {
+		t.Fatalf("run() = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	want := []string{"gt", "metrics", "run", "--census-path", dispatch.PluginCensusPath(town, "town-metrics")}
+	if !slices.Equal(gotArgv, want) {
+		t.Errorf("exec argv = %q, want %q", gotArgv, want)
+	}
 }
 
 // TestRunnerRefusesAnHourItCannotPlace pins the placement the hour's record

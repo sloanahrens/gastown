@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -40,13 +41,17 @@ type runner struct {
 	townRoot func() (string, error)
 }
 
-// run replaces this process with `gt metrics run`, forwarding env, and returns
-// the process status only when the exec could not start. A gt that is not on
-// PATH fails the hour rather than skipping it, because a skipped run reads as a
-// clean hour that appended nothing, and an hour placed in no town is the same
-// silent record.
+// run replaces this process with `gt metrics run`, passing the census path the
+// child writes its bd calls to, and returns the process status only when the
+// exec could not start. The child counts its bd calls in its own process, so
+// only the path handed over here makes them reach the daemon's census; without
+// it the hour's calls are counted and written nowhere (gt-mwnz2a). A gt that is
+// not on PATH fails the hour rather than skipping it, because a skipped run
+// reads as a clean hour that appended nothing, and an hour placed in no town is
+// the same silent record.
 func (r runner) run(env []string, stderr io.Writer) int {
-	if _, err := r.townRoot(); err != nil {
+	town, err := r.townRoot()
+	if err != nil {
 		fmt.Fprintf(stderr, "town-metrics: cannot name the town: %v\n", err)
 		return 1
 	}
@@ -55,8 +60,9 @@ func (r runner) run(env []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "town-metrics: cannot find gt: %v\n", err)
 		return 1
 	}
+	argv := []string{"gt", "metrics", "run", "--census-path", dispatch.PluginCensusPath(town, "town-metrics")}
 	// A real exec returns only when it failed.
-	if err := r.exec(path, []string{"gt", "metrics", "run"}, env); err != nil {
+	if err := r.exec(path, argv, env); err != nil {
 		fmt.Fprintf(stderr, "town-metrics: cannot exec %s: %v\n", path, err)
 		return 1
 	}
