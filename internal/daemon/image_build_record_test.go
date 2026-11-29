@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 	"testing"
@@ -26,9 +28,7 @@ func TestImageBuildRecordCallsEachRigOnce(t *testing.T) {
 				return nil
 			}
 			d := &Daemon{}
-			if err := d.collectImageBuildRecords(tc.rigs, collect); err != nil {
-				t.Fatalf("collectImageBuildRecords = %v, want nil", err)
-			}
+			d.collectImageBuildRecords(tc.rigs, collect)
 			if !slices.Equal(got, tc.want) {
 				t.Fatalf("collected %v, want %v", got, tc.want)
 			}
@@ -36,7 +36,7 @@ func TestImageBuildRecordCallsEachRigOnce(t *testing.T) {
 	}
 }
 
-func TestImageBuildRecordContinuesPastFailure(t *testing.T) {
+func TestImageBuildRecordLogsEachRigFailureOnce(t *testing.T) {
 	t.Parallel()
 	errAlpha := errors.New("alpha runs unreadable")
 	errGamma := errors.New("gamma registry refused")
@@ -51,29 +51,34 @@ func TestImageBuildRecordContinuesPastFailure(t *testing.T) {
 		}
 		return nil
 	}
-	d := &Daemon{}
-	err := d.collectImageBuildRecords([]string{"alpha", "beta", "gamma"}, collect)
+	var logs bytes.Buffer
+	d := &Daemon{logger: log.New(&logs, "", 0)}
+	d.collectImageBuildRecords([]string{"alpha", "beta", "gamma"}, collect)
 	if want := []string{"alpha", "beta", "gamma"}; !slices.Equal(got, want) {
 		t.Fatalf("collected %v, want %v: a failed rig must not stop the next", got, want)
 	}
-	if !errors.Is(err, errAlpha) || !errors.Is(err, errGamma) {
-		t.Fatalf("error = %v, want both rig failures joined", err)
+	lines := strings.Split(strings.TrimSuffix(logs.String(), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("logged %d lines %q, want one line per failed rig", len(lines), logs.String())
 	}
-	for _, rig := range []string{"alpha", "gamma"} {
-		if !strings.Contains(err.Error(), "image rig "+rig+":") {
-			t.Fatalf("error = %q, want it to name rig %s", err, rig)
-		}
+	if want := "image build records: image rig alpha: alpha runs unreadable"; lines[0] != want {
+		t.Fatalf("first line = %q, want %q", lines[0], want)
 	}
-	if strings.Contains(err.Error(), "beta") {
-		t.Fatalf("error = %q, want no mention of beta, which succeeded", err)
+	if want := "image build records: image rig gamma: gamma registry refused"; lines[1] != want {
+		t.Fatalf("second line = %q, want %q", lines[1], want)
+	}
+	if strings.Contains(logs.String(), "beta") {
+		t.Fatalf("logged %q, want no mention of beta, which succeeded", logs.String())
 	}
 }
 
-func TestImageBuildRecordRefusesNilCollector(t *testing.T) {
+func TestImageBuildRecordLogsNilCollectorAndRunsNoRig(t *testing.T) {
 	t.Parallel()
-	d := &Daemon{}
-	err := d.collectImageBuildRecords([]string{"alpha"}, nil)
-	if err == nil || !strings.Contains(err.Error(), "collector") {
-		t.Fatalf("collectImageBuildRecords with nil collector = %v, want a refusal naming the collector", err)
+	var logs bytes.Buffer
+	d := &Daemon{logger: log.New(&logs, "", 0)}
+	d.collectImageBuildRecords([]string{"alpha"}, nil)
+	lines := strings.Split(strings.TrimSuffix(logs.String(), "\n"), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "no collector") {
+		t.Fatalf("logged %q, want one line saying there is no collector", logs.String())
 	}
 }
