@@ -1177,6 +1177,7 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 			res = d.gcWindowBackedUp(gcDatabases, res.backedUp, dataDir, localDataDir)
 		}
 		d.logger.Printf("scheduled_maintenance: cycle %s", res.outcome)
+		d.reconcilerCycleEnded(res)
 		if res.outcome == gcOutcomeDeferred {
 			recordDeferral(res.reason, res.pending)
 			return
