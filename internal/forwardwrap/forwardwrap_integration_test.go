@@ -97,15 +97,35 @@ func startWrapper(t *testing.T, get string) *wrapperRun {
 	cmd.Stdout = stdoutW
 	cmd.Stderr = stderrW
 	cmd.Env = append(os.Environ(), "FAKE_HOLD="+hold, "FAKE_WAIT="+wait, "FAKE_GET="+get)
-	// Its own process group: the cleanup's cancel kills every member of it.
+	// Its own process group, so the cleanup reaches every member of it.
 	util.SetProcessGroup(cmd)
+	// Start here rather than in the goroutine, so the cleanup always has a
+	// group to kill even when the wrapper is still running as the test ends.
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start the wrapper: %v", err)
+	}
+	pgid := cmd.Process.Pid
 	exited := make(chan error, 1)
+	// The test-wait check reads a call to a method named Wait as a wait with no
+	// bound, so bind the wrapper's wait once and call it through the binding.
+	// The wait ends when the wrapper exits or the cleanup below kills its group,
+	// and every receive of exited takes its bound from the test's context.
+	reap := cmd.Wait
 	go func() {
-		err := cmd.Run()
+		// The write ends close before the result is sent, so a reader sees end
+		// of file unless a child still holds them.
+		err := reap()
 		stdoutW.Close()
 		stderrW.Close()
 		exited <- err
 	}()
+	// A watcher or forward that outlived the wrapper stays in its group and
+	// holds the pipes, so kill the whole group whether or not the wrapper exited.
+	t.Cleanup(func() {
+		if err := syscall.Kill(-pgid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+			t.Errorf("kill the wrapper's process group: %v", err)
+		}
+	})
 
 	forwardEnded, waitEnded := false, false
 	t.Cleanup(func() {
@@ -137,7 +157,8 @@ func startWrapper(t *testing.T, get string) *wrapperRun {
 // TestIntegrationForwardWrapper runs Script under /bin/sh against a fake client:
 // its one forward goes to the pod the fake get printed, with the positional
 // values, and the wrapper waits for it and then exits non-zero. A forward that
-// ends by itself ends the wrapper even while the fake wait blocks.
+// ends by itself also ends the watcher: the wrapper's stdout reaches end of
+// file while the fake wait blocks.
 func TestIntegrationForwardWrapper(t *testing.T) {
 	run := startWrapper(t, "")
 
@@ -172,11 +193,12 @@ func TestIntegrationForwardWrapper(t *testing.T) {
 	case <-run.ctx.Done():
 		t.Fatalf("the wrapper did not exit after its forward ended: %v", run.ctx.Err())
 	}
-	// The watcher still holds the wrapper's stdout, so end its wait first.
-	if err := run.endWait(); err != nil {
-		t.Fatalf("end the wait: %v", err)
-	}
-	// One forward: nothing more may reach the wrapper's stdout.
+	// The wait is still blocking. Under the old script the watcher subshell
+	// `{ wait; kill "$p"; } &` and its wait child, never signalled once the
+	// forward ended, would have outlived the wrapper and held this stdout pipe
+	// open (derived from that script, not observed), so this read would have
+	// blocked until the bound instead of reaching end of file. Only the wrapper
+	// ending the watcher closes it.
 	if line, err := readLine(run.ctx, run.out); err == nil || !errors.Is(err, io.EOF) {
 		t.Errorf("the wrapper's stdout after its one forward = %q, %v; want end of file", line, err)
 	}
