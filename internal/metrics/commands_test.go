@@ -1040,6 +1040,113 @@ func TestRecordStoryPointsWeeklyFailed(t *testing.T) {
 	}
 }
 
+// memoryWeeklyStore is the weekly run's store seam, writing into a map instead
+// of the host; a name in refuse fails its write instead.
+type memoryWeeklyStore struct {
+	writes map[string]string
+	refuse map[string]error
+}
+
+func (s *memoryWeeklyStore) Write(dir, name string, write func(io.Writer) error) error {
+	if err := s.refuse[name]; err != nil {
+		return err
+	}
+	var buf strings.Builder
+	if err := write(&buf); err != nil {
+		return err
+	}
+	if s.writes == nil {
+		s.writes = map[string]string{}
+	}
+	s.writes[filepath.Join(dir, name)] = buf.String()
+	return nil
+}
+
+// refuseAdoptions lays out an adoptions log that cannot be read.
+func refuseAdoptions(t *testing.T, fix trainTestFixture) {
+	t.Helper()
+	if err := os.MkdirAll(storyPointsAdoptionsPath(fix.town), 0o755); err != nil {
+		t.Fatalf("lay out adoptions.jsonl as a directory: %v", err)
+	}
+}
+
+// TestStoryPointsWeeklyFailureRecordsTheSpentWeek: weeklyFailure writes the
+// failure beside the stamp once the week is spent, so a spent week is read back
+// with the step that spent it. A retryable failure writes nothing; a failure
+// file that cannot be written is joined to the error, line and week unchanged (gt-7hqtcf).
+func TestStoryPointsWeeklyFailureRecordsTheSpentWeek(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		prepare  func(t *testing.T, fix trainTestFixture) // the failure met; the default is the embedder
+		refuse   map[string]error                         // the store write that fails
+		spent    bool                                     // the week is recorded
+		recorded bool                                     // weekly.failed is written
+		wantErr  []string
+	}{
+		{
+			name:     "an unreadable adoptions log is recorded with the time",
+			prepare:  refuseAdoptions,
+			spent:    true,
+			recorded: true,
+			wantErr:  []string{"adoptions.jsonl"},
+		},
+		{
+			name:    "a retryable failure writes nothing",
+			wantErr: []string{"embedder unreachable"},
+		},
+		{
+			name:    "a failure file that cannot be written is joined to the error",
+			prepare: refuseAdoptions,
+			refuse:  map[string]error{storyPointsWeeklyFailedName: errors.New("no space left on device")},
+			spent:   true,
+			wantErr: []string{"adoptions.jsonl", "no space left on device"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fix := newTrainTestFixture(t, trainTestBeads(90, 1, true))
+			writeWeeklyLastRun(t, fix.town, weeklyNow.Add(-8*24*time.Hour))
+			if tc.prepare != nil {
+				tc.prepare(t, fix)
+			}
+			store := &memoryWeeklyStore{refuse: tc.refuse}
+			var out strings.Builder
+			c := weeklyCommands(t, fix, &out, weeklyNow, weeklyBase(t), trainTestEmbedder{fail: !tc.spent})
+			c.storyPointsStore.Write = store.Write
+			err := c.RunStoryPointsWeekly(context.Background())
+			for _, want := range tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("err = %v, want it to name %q", err, want)
+				}
+			}
+			stampPath := storyPointsWeeklyStampPath(fix.town)
+			failedPath := filepath.Join(filepath.Dir(stampPath), storyPointsWeeklyFailedName)
+			if tc.spent {
+				if got, want := store.writes[stampPath], weeklyNow.Format(time.RFC3339)+"\n"; got != want {
+					t.Errorf("weekly.stamp = %q, want the week spent at %q", got, want)
+				}
+				if !strings.Contains(out.String(), "the week is spent") {
+					t.Errorf("out = %q, want the line saying the week is spent", out.String())
+				}
+			}
+			content, ok := store.writes[failedPath]
+			if ok != tc.recorded {
+				t.Fatalf("weekly.failed = %q, written = %v, want %v", content, ok, tc.recorded)
+			}
+			first, rest, _ := strings.Cut(content, "\n")
+			line, _, _ := strings.Cut(rest, "\n")
+			if tc.recorded && (first != weeklyNow.Format(time.RFC3339) || !strings.Contains(line, "adoptions.jsonl")) {
+				t.Errorf("weekly.failed = %q, want the time %s and a line naming adoptions.jsonl", content, weeklyNow.Format(time.RFC3339))
+			}
+			if !tc.spent && len(store.writes) != 0 {
+				t.Errorf("writes = %v, want a retryable failure to write nothing", store.writes)
+			}
+		})
+	}
+}
+
 // firstPassLine is rec as one log line, which is what the review and landing
 // logs carry.
 func firstPassLine(t *testing.T, rec any) string {
