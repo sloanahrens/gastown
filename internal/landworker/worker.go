@@ -266,10 +266,6 @@ type Worker struct {
 	// FailingClear, when set, closes that escalation: the bead landed or was
 	// rejected, so its run of failures is over.
 	FailingClear func(beadID string)
-	// RetryLabelClear, when set, closes the escalation a failed removal of
-	// LabelLandingRetry raised, so the pass that takes the label off does not
-	// leave the alarm standing (gt-5nhzhw).
-	RetryLabelClear func(beadID string)
 	// FailingEscalateAfter is how many consecutive failures at any stage on
 	// one bead raise a single escalation; 0 means
 	// DefaultFailingEscalateAfter.
@@ -708,20 +704,16 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		}
 		// The operator's retry label starts a parked bead on a new run
 		// without a daemon restart. It comes off first: a failed write leaves
-		// it for the next pass and raises an escalation, which the write that
-		// takes the label off closes (gt-46bh2y).
+		// it for the next pass (gt-46bh2y).
 		if beads.HasLabel(issue, LabelLandingRetry) {
 			err := w.Beads.Update(issue.ID, beads.UpdateOptions{RemoveLabels: []string{LabelLandingRetry}})
 			if err != nil {
-				// The retry has not started: count and raise it, not log it (gt-5nhzhw).
 				w.logf("%s: removing %s: %v; the park stands and the next pass tries the label again", issue.ID, LabelLandingRetry, err)
-				w.escalate(issue.ID, "retry-label", fmt.Sprintf("Landing worker: %s carries %s, but removing the label failed (%s); the retry has not started and the next pass tries the label again. No rework is needed.", issue.ID, LabelLandingRetry, errorLine(err)))
-				rep.Failed++
+				rep.Skipped++
 				continue
 			}
 			// A parked bead's run is ended here; on an unparked bead the label
 			// comes off and the run the pass is working with stays (gt-5nhzhw).
-			w.closeRetryLabelEscalation(issue.ID)
 			if w.parked(issue.ID) {
 				w.endFailureRun(issue.ID)
 				delete(w.bead(issue.ID).annotated, "infra")
@@ -1936,18 +1928,6 @@ func (w *Worker) closeFailureRun(beadID string) {
 	if escalated && w.FailingClear != nil {
 		w.alertAsync(beadID, func() { w.FailingClear(beadID) })
 	}
-}
-
-// closeRetryLabelEscalation closes the escalation a failed retry-label
-// removal raised: the pass took the label off, so the retry starts and the
-// alarm is stale. A clear with nothing open is a no-op, so the pass calls it
-// on every successful removal, which also closes an alarm raised before a
-// worker restart (gt-5nhzhw).
-func (w *Worker) closeRetryLabelEscalation(beadID string) {
-	if w.RetryLabelClear == nil {
-		return
-	}
-	w.alertAsync(beadID, func() { w.RetryLabelClear(beadID) })
 }
 
 // countCISilence tracks consecutive candidate-gate silences on one bead and

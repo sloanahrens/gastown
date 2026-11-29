@@ -1768,54 +1768,6 @@ func TestPassLandingRetryLabelWriteFailureKeepsThePark(t *testing.T) {
 	}
 }
 
-// TestPassLandingRetryLabelWriteFailureIsReported: the failed write is counted and raised (gt-5nhzhw).
-func TestPassLandingRetryLabelWriteFailureIsReported(t *testing.T) {
-	t.Parallel()
-	ctx := waitCtx(t)
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
-		t.Fatal(err)
-	}
-	raised := make(chan string, 1)
-	h.w.Escalate = func(_, _, message string) { raised <- message }
-	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
-	if rep := h.w.Pass(context.Background()); rep.Failed != 1 {
-		t.Fatalf("report %v; want the failed label write counted as a failure, not a skip", rep)
-	}
-	if got := recvBounded(t, ctx, raised, "the failed label write's escalation"); !strings.Contains(got, LabelLandingRetry) {
-		t.Fatalf("escalation %q; want it to name %s", got, LabelLandingRetry)
-	}
-}
-
-// TestPassLandingRetryLabelWriteRecoveryClosesTheEscalation: a failed label
-// removal raises the retry-label alarm, and the pass that takes the label off
-// closes it (gt-5nhzhw).
-func TestPassLandingRetryLabelWriteRecoveryClosesTheEscalation(t *testing.T) {
-	t.Parallel()
-	ctx := waitCtx(t)
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
-		t.Fatal(err)
-	}
-	raised := make(chan string, 1)
-	h.w.Escalate = func(_, _, message string) { raised <- message }
-	cleared := make(chan string, 1)
-	h.w.RetryLabelClear = func(beadID string) { cleared <- beadID }
-	store := h.w.Beads
-	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
-	h.w.Pass(context.Background())
-	recvBounded(t, ctx, raised, "the failed label write's escalation")
-
-	// The write recovers, so this pass takes the label off and lands the bead.
-	h.w.Beads = store
-	h.w.Pass(context.Background())
-	if got := recvBounded(t, ctx, cleared, "the retry-label alarm's clear"); got != "gt-abc" {
-		t.Fatalf("cleared %q; want the retry-label alarm for gt-abc closed", got)
-	}
-}
-
 // TestPassRetryLabelLandsANeverParkedBead: a bead the operator labelled before
 // any failure has no run to end, so the label comes off and the bead lands in
 // the same pass (gt-5nhzhw).
