@@ -1661,3 +1661,33 @@ func TestShort(t *testing.T) {
 		}
 	}
 }
+
+// TestComputePassesUnknown: PassesUnknown makes the report read the landing
+// passes as unknown; the zero value keeps them known, with no pass in flight
+// and with some.
+func TestComputePassesUnknown(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name          string
+		passesUnknown bool
+		passes        int
+		wantKnown     bool
+		wantPasses    int
+	}{
+		{"unknown with no pass in flight", true, 0, false, 0},
+		{"known zero by default", false, 0, true, 0},
+		{"known three by default", false, 3, true, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			in := inputs(healthy())
+			in.PassesUnknown = tt.passesUnknown
+			in.LandingPasses = tt.passes
+			r := Compute(context.Background(), in)
+			if r.PassesKnown != tt.wantKnown || r.LandingPasses != tt.wantPasses {
+				t.Errorf("passes %d known %v, want %d known %v", r.LandingPasses, r.PassesKnown, tt.wantPasses, tt.wantKnown)
+			}
+		})
+	}
+}

@@ -743,6 +743,11 @@ type Inputs struct {
 	// LandingPasses is the landing-worker passes in flight; Compute copies it
 	// to the report (gt-u98suh).
 	LandingPasses int
+	// PassesUnknown is true when no source counted the landing-worker passes,
+	// so the report reads them as unknown, not as a known zero. Compute copies
+	// it to the report as the negation of PassesKnown. The zero value keeps the
+	// count known (gt-a4j7df).
+	PassesUnknown bool
 
 	Dolt        Dolt
 	ExecTax     ExecTax
@@ -772,7 +777,7 @@ var errNotWired = errors.New("no source wired")
 // Compute builds the report. It runs every source once, in order, on the
 // calling goroutine.
 func Compute(ctx context.Context, in Inputs) Report {
-	r := Report{At: in.Now, LandingPaused: in.LandingPaused, LandingPasses: in.LandingPasses, PassesKnown: true}
+	r := Report{At: in.Now, LandingPaused: in.LandingPaused, LandingPasses: in.LandingPasses, PassesKnown: !in.PassesUnknown}
 	h, hErr := hostReading(ctx, in)
 	r.Fields = append(r.Fields, dolt(ctx, in))
 	et, ms := execTax(ctx, in, h)
