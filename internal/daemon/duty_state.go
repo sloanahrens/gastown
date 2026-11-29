@@ -51,8 +51,10 @@ func dutyStatePath(townRoot string) string {
 // atomically so a reader sees one whole record or the other. The write holds
 // the record's file lock and carries each duty's park forward from the previous
 // record, so a pass cannot re-enable a duty the operator stopped (gt-64y56r). A
-// previous record that cannot be read fails the write loudly: it may hold a
-// park, so treating it as absent would silently drop one.
+// park outlives a pass that does not observe its duty, so only an
+// acknowledgement releases it (gt-afqoa0). A previous record that cannot be read
+// fails the write loudly: it may hold a park, so treating it as absent would
+// silently drop one.
 func WriteDutyState(townRoot string, at time.Time, obs []reconcile.Observation, limits map[string]time.Duration) error {
 	// An empty root would name a path relative to the process's working
 	// directory, so the record would land somewhere no reader looks.
@@ -69,6 +71,15 @@ func WriteDutyState(townRoot string, at time.Time, obs []reconcile.Observation, 
 		for i := range state.Duties {
 			if old := prior.find(state.Duties[i].Name); old != nil {
 				state.Duties[i].Parked = old.Parked
+			}
+		}
+		// A park outlives a pass that does not observe its duty: a prior parked
+		// record no observation carries is kept, unknown verdict, in prior order.
+		for _, old := range prior.Duties {
+			if old.Parked != nil && state.find(old.Name) == nil {
+				kept := old
+				kept.Verdict = reconcile.VerdictUnknown
+				state.Duties = append(state.Duties, kept)
 			}
 		}
 		return state, nil
