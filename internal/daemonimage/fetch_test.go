@@ -178,7 +178,9 @@ type staleGuard struct {
 	behind      int
 	age         time.Duration
 	now         time.Time
-	fetches     [][]string
+	// fetches is the tip fetches the guard made, in order; a fetch of anything
+	// else is answered without being recorded.
+	fetches [][]string
 }
 
 // fetchedCommit returns the commit run recorded fetching into dir.
@@ -206,7 +208,11 @@ func guardGit(run *fakeRunner, inner bdbuild.Git, g *staleGuard) bdbuild.Git {
 		case args[0] == "status":
 			return nil, nil
 		case args[0] == "fetch":
-			g.fetches = append(g.fetches, append([]string(nil), args...))
+			// Record only the pin-drift guard's tip fetch, so g.fetches is the set
+			// of main tips the guard asked for, not every fetch the fake was given.
+			if args[len(args)-1] == "main:refs/remotes/origin/main" {
+				g.fetches = append(g.fetches, append([]string(nil), args...))
+			}
 			if g.tipFetchErr != nil {
 				return nil, g.tipFetchErr
 			}
@@ -370,6 +376,38 @@ func TestFetchedPinsAreStalenessChecked(t *testing.T) {
 				t.Errorf("refusal = %v, want a refusal, not an unchecked pin", err)
 			}
 		})
+	}
+}
+
+// TestGuardGitRecordsOnlyTheTipFetch: guardGit appends to staleGuard.fetches only
+// the pin-drift guard's tip fetch, the one whose last argument is
+// main:refs/remotes/origin/main. A fetch of anything else into a fetched tree is
+// answered without being recorded, so the count TestFetchedPinsAreStalenessChecked
+// reads is tip fetches, not every fetch the fake was given.
+func TestGuardGitRecordsOnlyTheTipFetch(t *testing.T) {
+	t.Parallel()
+	run := &fakeRunner{}
+	dir := t.TempDir()
+	// The depth-1 source fetch is what makes dir read as a fetched tree.
+	run.calls = append(run.calls, recorded{
+		dir:  dir,
+		argv: []string{"git", "fetch", "--depth", "1", testBDURL, testBDCommit},
+	})
+	guard := &staleGuard{tip: testOtherCommit}
+	git := guardGit(run, run.git(map[string]string{testRev: testRev}), guard)
+
+	if _, err := git(dir, "fetch", "--tags", "origin"); err != nil {
+		t.Fatalf("guardGit answered a fetch that is not the tip fetch with %v", err)
+	}
+	if len(guard.fetches) != 0 {
+		t.Fatalf("guardGit recorded a fetch that is not the tip fetch: %v", guard.fetches)
+	}
+
+	if _, err := git(dir, "fetch", "--depth", strconv.Itoa(MaxPinBehind+1), testBDURL, "main:refs/remotes/origin/main"); err != nil {
+		t.Fatalf("guardGit answered the tip fetch with %v", err)
+	}
+	if len(guard.fetches) != 1 {
+		t.Fatalf("guardGit recorded %d fetches after the tip fetch, want 1: %v", len(guard.fetches), guard.fetches)
 	}
 }
 
