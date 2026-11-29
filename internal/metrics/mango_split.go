@@ -80,6 +80,10 @@ type Prepared struct {
 	// Predictors are the header's columns that survive every drop rule, in
 	// header order.
 	Predictors []string
+	// ConstantColumns are the predictors every training row reads the same way,
+	// blank included, sorted by name. They are in neither Predictors nor
+	// Columns; the landings and snapshot files keep them.
+	ConstantColumns []string
 	// Columns are the columns WriteSplit writes: Predictors then the target.
 	Columns []string
 	// TrainPositives and HoldoutPositives count the rows whose target cell
@@ -99,9 +103,11 @@ type Prepared struct {
 // again here, so every target trains and checks on the same landings.
 //
 // A column is dropped when the sidecar names it explain-only, when it is a
-// target, an identity or the duplicate, or when it defines this target. A
-// header column none of those name is carried as a predictor whether or not
-// this package knows it.
+// target, an identity or the duplicate, or when it defines this target. Of the
+// rest, a column every training row reads the same is dropped too and named in
+// ConstantColumns: the box search learns only from train, so a holdout that
+// varies the column does not keep it. A header column none of those name is
+// carried as a predictor whether or not this package knows it.
 func Prepare(header []string, split EraSplit, explainOnly []string, target string) Prepared {
 	train, holdout := split.Train, split.Holdout
 	drop := make(map[string]bool, len(explainOnly)+len(mangoTargets)+len(mangoIdentity)+len(mangoDuplicate))
@@ -123,13 +129,15 @@ func Prepare(header []string, split EraSplit, explainOnly []string, target strin
 			predictors = append(predictors, c)
 		}
 	}
+	predictors, constant := splitConstant(predictors, train)
 	p := Prepared{
-		Train:      train,
-		Holdout:    holdout,
-		Predictors: predictors,
-		Columns:    append(append([]string{}, predictors...), target),
-		Cuts:       split.Cuts,
-		UnknownEra: split.Unknown,
+		Train:           train,
+		Holdout:         holdout,
+		Predictors:      predictors,
+		ConstantColumns: constant,
+		Columns:         append(append([]string{}, predictors...), target),
+		Cuts:            split.Cuts,
+		UnknownEra:      split.Unknown,
 	}
 	// landed_at sorts as text because the extract writes ISO timestamps.
 	for _, r := range train {
@@ -145,6 +153,33 @@ func Prepare(header []string, split EraSplit, explainOnly []string, target strin
 		}
 	}
 	return p
+}
+
+// splitConstant divides columns into those the rows vary in and those every row
+// reads the same, the constant ones sorted by name. Over no rows nothing is
+// constant, so an empty train drops no column.
+func splitConstant(columns []string, rows []Row) (varying, constant []string) {
+	varying = make([]string, 0, len(columns))
+	for _, c := range columns {
+		if isConstant(rows, c) {
+			constant = append(constant, c)
+		} else {
+			varying = append(varying, c)
+		}
+	}
+	sort.Strings(constant)
+	return varying, constant
+}
+
+// isConstant reports whether rows holds at least one row and every row reads
+// column the same, a blank cell included.
+func isConstant(rows []Row, column string) bool {
+	for _, r := range rows {
+		if r[column] != rows[0][column] {
+			return false
+		}
+	}
+	return len(rows) > 0
 }
 
 // positive reads a target cell as the flag it is: the extract writes the three
