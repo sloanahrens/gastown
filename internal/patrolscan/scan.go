@@ -1105,7 +1105,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 		// A live seat that stopped on an escalation of its own and went quiet
 		// after it was closed never read the answer (reviveAnswered).
-		if f, ok := s.reviveAnswered(rig, name, res); ok {
+		if f, ok := s.reviveAnswered(rig, name, res, memo); ok {
 			return f, true
 		}
 		return Finding{}, false
@@ -1123,7 +1123,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		if f, ok := s.reviveCut(rig, name, res); ok {
 			return f, true
 		}
-		if f, ok := s.reviveAnswered(rig, name, res); ok {
+		if f, ok := s.reviveAnswered(rig, name, res, memo); ok {
 			return f, true
 		}
 		// Reported only: a stall on work that is not over is a long turn,
@@ -1797,8 +1797,9 @@ func (s *Scanner) fileUnnamed(rig, name, bead string, agent AgentRecord, now tim
 // (StoppedOnEscalated, the record SeatEscalationHold gates on), so the
 // town-wide list is not read for a seat whose record says otherwise. A failed
 // read is Unknown and nothing is acted on. It reports ok=false when the rule
-// does not apply.
-func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result) (Finding, bool) {
+// does not apply. The seat's work is read through memo, the tick's one read for
+// that seat (gt-1ee3wu).
+func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
 	f := Finding{Kind: "seat", Subject: name}
 	// A close at or before now-escalationGrace that is after now-QuietFor needs
 	// a quiet longer than the grace, so a shorter quiet cannot fire.
@@ -1814,7 +1815,7 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result) (Finding
 		f.Outcome, f.Detail = OutcomeSkipped, why
 		return f, true
 	}
-	work, err := s.reviveWork(rig, name, &workMemo{})
+	work, err := s.reviveWork(rig, name, memo)
 	if err != nil {
 		f.Outcome, f.Detail = OutcomeUnknown, "quiet seat's work unreadable: "+err.Error()
 		return f, true

@@ -863,3 +863,20 @@ func TestReviveWorkMemoReadsOnce(t *testing.T) {
 		})
 	}
 }
+
+// gt-1ks9i5, piece 2 of 3: reviveAnswered reads the seat's work through the
+// same per-seat memo revivePushed uses, so one tick reads AssignedWork once for
+// a quiet seat rather than once per rule. The seat has no pushed branch and no
+// escalation, so both rules return without acting and the tick's only work read
+// is the shared one.
+func TestReviveReadsWorkOnce(t *testing.T) {
+	t.Parallel()
+	env := newFake()
+	liveQuiet(env, "ruby", 10*time.Minute)
+
+	scanner(env, nil).Tick("gastown")
+
+	if got := len(env.workReads); got != 1 {
+		t.Fatalf("AssignedWork calls = %d (%v), want 1 for one quiet seat; the revive rules share the tick's memo", got, env.workReads)
+	}
+}
