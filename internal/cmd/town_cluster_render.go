@@ -129,14 +129,14 @@ type clusterRenderFlags struct {
 	// The cloud reports and releases host directories the pod mounts read-only, empty by default (gt-9gcfj3).
 	cloudReportsHostPath  string
 	cloudReleasesHostPath string
-	// mountedSecrets names the optional daemon Secrets the render is told to
-	// mount, by the names resolveSecretMounts takes (hm-config,
-	// deepseek-balance-key and cloud-check-key). Nothing resolves it yet: the
-	// render records it, and bead gt-2w39no makes the mounts read it.
+	// mountedSecrets names the optional daemon Secrets the render mounts when it
+	// is given, by the names resolveSecretMounts takes (hm-config,
+	// deepseek-balance-key and cloud-check-key).
 	mountedSecrets []string
 	// mountedSecretsGiven is whether --mounted-secrets was named at all, so an
-	// explicit empty list stays apart from a flag that was never given; the
-	// render that resolves the mounts reads the two differently (gt-2w39no).
+	// explicit empty list stays apart from a flag that was never given: a given
+	// list mounts exactly its names and probes none, and an unset flag probes the
+	// host as it always has (gt-2w39no).
 	mountedSecretsGiven bool
 	dashboard           bool
 	// dashboardClaudeDir and daemonClaudeDir are the retired Mac-directory
@@ -347,7 +347,7 @@ func init() {
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.cloudReleasesHostPath, "cloud-releases-host-path", "",
 		"the host directory the release bot writes its ledger to, mounted read-only at the same path in the pod; empty mounts nothing, and the cloud step reads the Postgres source")
 	townClusterRenderCmd.Flags().StringSliceVar(&clusterRender.mountedSecrets, "mounted-secrets", nil,
-		"the optional daemon Secrets to mount, a comma list of "+secretMountHMConfig+", "+secretMountDeepSeek+" and "+secretMountCloudCheck+"; the render records it, an explicit empty list records as given, and nothing resolves it yet (bead gt-2w39no)")
+		"the optional daemon Secrets to mount, a comma list of "+secretMountHMConfig+", "+secretMountDeepSeek+" and "+secretMountCloudCheck+"; given, the render mounts exactly these names and probes no host file, and an explicit empty list mounts none; unset, the render probes the host as before; a given list is for a live render, since a rehearsal mounts none of the three")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.dashboard, "dashboard", false,
 		"also write the dashboard's Service and Deployment beside the daemon's; the secrets manifest must name "+k8sdaemon.ViewerTokenFile+" (a live render only)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardClaudeDir, "dashboard-claude-dir", "",
@@ -913,29 +913,44 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	}) {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("--dashboard needs the %s entry in %s: the dashboard reads its Forgejo token from that Secret, and a pod that mounts a missing Secret stays in ContainerCreating; no file was written", k8sdaemon.ViewerTokenFile, manifestPath)
 	}
-	cloudCheckKey, err := cloudCheckKeyConfigured(f.configDir, d.lstat)
+	hmConfigPath := filepath.Join(townRoot, filepath.FromSlash(k8sdaemon.HMConfigSource))
+	// probe is today's host read for one optional Secret, used only when no
+	// --mounted-secrets was given. The cloud check key is probed in every render.
+	// A rehearsal reads neither the derived hm config nor the DeepSeek key file,
+	// since it mounts neither (withDefaults clears the DeepSeek key), so their
+	// answers stay false and the files cannot change its manifest. The resolver
+	// asks for the three names only, so a name that is neither the cloud check key
+	// nor the DeepSeek key is the hm config.
+	probe := func(name string) (bool, error) {
+		switch {
+		case name == secretMountCloudCheck:
+			return cloudCheckKeyConfigured(f.configDir, d.lstat)
+		case f.rehearsal:
+			return false, nil
+		case name == secretMountDeepSeek:
+			return deepSeekBalanceKeyConfigured(f.configDir, d.lstat, d.stat)
+		}
+		return hmConfigConfigured(hmConfigPath, d.lstat)
+	}
+	hmConfig, deepSeekBalanceKey, cloudCheckKey, err := resolveSecretMounts(f.mountedSecrets, f.mountedSecretsGiven, probe)
 	if err != nil {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", err
 	}
-	hmConfigPath := filepath.Join(townRoot, filepath.FromSlash(k8sdaemon.HMConfigSource))
-	hmConfig := false
-	// A rehearsal never mounts the DeepSeek balance key (withDefaults clears it),
-	// so the key file cannot change its manifest and the render does not read it.
-	deepSeekBalanceKey := false
-	if !f.rehearsal {
-		if deepSeekBalanceKey, err = deepSeekBalanceKeyConfigured(f.configDir, d.lstat, d.stat); err != nil {
-			return k8sdaemon.Values{}, imagevalues.Values{}, "", err
-		}
-		if hmConfig, err = hmConfigConfigured(hmConfigPath, d.lstat); err != nil {
-			return k8sdaemon.Values{}, imagevalues.Values{}, "", err
-		}
-		// A pod whose hm mounts no config reads its defaults, which name the pod's
-		// own loopback, so it reaches neither the town's database nor the host's
-		// embedder and reranker. The values are refused rather than a pod written
-		// that cannot work (gt-fg6ami).
-		if !hmConfig {
-			return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("the derived hm config is absent at %s: without it the pod's hm reads its defaults, which name the pod's own loopback; run gt daemon compose write first, and no file was written", hmConfigPath)
-		}
+	// A rehearsal mounts none of the three: it runs beside the live pod and
+	// carries no live credential (withDefaults clears the cloud check and
+	// DeepSeek keys, and the values refuse the hm config). A given list that
+	// names one is refused here rather than silently dropped, so a list never
+	// claims a mount the rehearsal does not make (gt-2w39no).
+	if f.rehearsal && f.mountedSecretsGiven && (hmConfig || deepSeekBalanceKey || cloudCheckKey) {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("--mounted-secrets %q: a rehearsal mounts none of the three optional Secrets (%s, %s, %s); drop the flag or render the live pod without --rehearsal", strings.Join(f.mountedSecrets, ","), secretMountHMConfig, secretMountDeepSeek, secretMountCloudCheck)
+	}
+	// A pod whose hm mounts no config reads its defaults, which name the pod's
+	// own loopback, so it reaches neither the town's database nor the host's
+	// embedder and reranker. The values are refused rather than a pod written
+	// that cannot work (gt-fg6ami). A given list names the mounts itself, so this
+	// refusal is for an unset flag only.
+	if !f.mountedSecretsGiven && !f.rehearsal && !hmConfig {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("the derived hm config is absent at %s: without it the pod's hm reads its defaults, which name the pod's own loopback; run gt daemon compose write first, and no file was written", hmConfigPath)
 	}
 	v := k8sdaemon.Values{
 		Namespace:               f.namespace,
