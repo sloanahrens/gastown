@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -358,6 +359,83 @@ func TestPassInfraParkHoldsWhateverTheBeadsUpdatedAt(t *testing.T) {
 		if n := h.landedTimes("gt-other"); n != i+2 {
 			t.Fatalf("after the parked bead's row moved to %s the bead beside it was landed %d times; want once per pass", moved, n)
 		}
+	}
+}
+
+// TestPassInfraParkExpiryStartsANewRun: a failure after the clock passes the
+// park is a new run — counted from one and escalated again — not a silent
+// retry inside the old run (gt-5phoiv).
+func TestPassInfraParkExpiryStartsANewRun(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	escalations := make(chan string, 2)
+	h.w.FailingEscalate = func(_ string, message string) { escalations <- message }
+	h.lander.fn = func(int, land.Work) (land.Result, error) {
+		return land.Result{}, &land.InfraError{Stage: "merge", Err: errors.New("gtwrap: the call sets no BEADS_DIR")}
+	}
+	h.w.Pass(context.Background())
+	if got := waitEscalation(t, escalations, "the first failure"); !strings.Contains(got, "failure 1 in this run") {
+		t.Fatalf("first escalation %q; want failure 1 of the run", got)
+	}
+	h.now = h.now.Add(infraParkWait + time.Minute)
+	h.w.Pass(context.Background())
+	if got := waitEscalation(t, escalations, "the failure after the park ran out"); !strings.Contains(got, "failure 1 in this run") {
+		t.Fatalf("escalation after the park ran out %q; want failure 1 of the new run", got)
+	}
+}
+
+// TestPassLandingRetryLabelEndsTheRunAndClearsThePark: the operator's
+// gt:landing-retry label drops the parked run, leaving no park and landing the
+// bead on the same pass. The one failed attempt wrote one PARKED line naming
+// that label (gt-5phoiv, gt-2q0jwr).
+func TestPassLandingRetryLabelEndsTheRunAndClearsThePark(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-parked")
+	logs := h.captureLogs()
+	h.lander.fn = func(n int, _ land.Work) (land.Result, error) {
+		if n == 1 {
+			return land.Result{}, &land.InfraError{Stage: "merge", Err: errors.New("gtwrap: the call sets no BEADS_DIR")}
+		}
+		return land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp"}, nil
+	}
+	h.w.Pass(context.Background())
+	if !h.w.parked("gt-parked") {
+		t.Fatalf("after its infrastructure failure gt-parked is not parked")
+	}
+	var parked []string
+	for _, line := range *logs {
+		if strings.Contains(line, "PARKED") {
+			parked = append(parked, line)
+		}
+	}
+	if len(parked) != 1 || !strings.Contains(parked[0], LabelLandingRetry) {
+		t.Fatalf("PARKED log lines %q; want one naming %s", parked, LabelLandingRetry)
+	}
+	if err := h.bd.Update("gt-parked", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
+		t.Fatal(err)
+	}
+	h.w.Pass(context.Background())
+	if h.w.parked("gt-parked") || h.landedTimes("gt-parked") != 2 {
+		t.Fatalf("after %s gt-parked stays parked with %d landings; want the park gone and the bead landed",
+			LabelLandingRetry, h.landedTimes("gt-parked"))
+	}
+}
+
+// waitEscalation waits up to ten seconds for one escalation on ch and fails
+// the test naming what it waited for when none arrives, so a missing alert
+// fails the test instead of hanging it.
+func waitEscalation(t *testing.T, ch <-chan string, what string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	select {
+	case got := <-ch:
+		return got
+	case <-ctx.Done():
+		t.Fatalf("%s: no escalation arrived", what)
+		return ""
 	}
 }
 
