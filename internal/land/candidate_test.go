@@ -2118,6 +2118,38 @@ func TestCandidateGateRecordsAPassWithFailedLogRead(t *testing.T) {
 	}
 }
 
+// TestCandidateGateRecordsAPassWithFailedRunRead: a passing gate whose run cannot
+// be read still records Passed, with queue_s and run_s of -1, unmeasured and
+// never 0. The verdict is the gate's, and the failed read is logged (gt-pjdykg).
+func TestCandidateGateRecordsAPassWithFailedRunRead(t *testing.T) {
+	t.Parallel()
+	f := newLandFixture(t)
+	sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
+	client := &fakeForgejo{
+		statuses: []forgejo.CommitStatus{status(forgejo.StateSuccess, "ci / gate (push)")},
+		runsErr:  errors.New("runs unreadable"),
+	}
+	at := time.Date(2026, 11, 19, 10, 3, 0, 0, time.UTC)
+	var recs []GateRun
+	var out strings.Builder
+	gate := fastGate(client)
+	gate.Now = func() time.Time { return at }
+	gate.Out = &out
+	gate.Recorder = func(r GateRun) { recs = append(recs, r) }
+
+	res := gate.Run(context.Background(), f.git.Open(f.repo), writeGateWorkflow(t, gateWorkflowYAML), f.work, sha)
+	if res.Err != nil || res.State != CandidatePassed {
+		t.Fatalf("Run = state %v err %v; want passed with no error: the verdict is the gate's", res.State, res.Err)
+	}
+	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, QueueS: -1, RunS: -1, Passed: true}
+	if len(recs) != 1 || !reflect.DeepEqual(recs[0], want) {
+		t.Fatalf("recorded %+v; want exactly one row %+v", recs, want)
+	}
+	if !strings.Contains(out.String(), "could not be read for its gate record: runs unreadable") {
+		t.Fatalf("output %q; want the failed run read logged", out.String())
+	}
+}
+
 // TestCandidateGateRecordsARed: a red gate records its row whichever read
 // fails, and the verdict stays failed with no error. A log that cannot be read
 // leaves its stage times zero; a run that cannot be read is covered by
