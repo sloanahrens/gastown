@@ -1597,6 +1597,10 @@ type Daemon struct {
 	// (gt-h480gt).
 	unrecordedMu     sync.Mutex
 	unrecordedDuties map[string]bool
+	// heldDuties is the duties the running reconciler cycle was started for;
+	// takeHeldDuties answers it once and clears it. It shares unrecordedMu,
+	// both being reconciler park state (gt-lbpqtj).
+	heldDuties []string
 	// landingWorkerRun is the rig workers' last completed pass. They pass every
 	// minute but recorded no run, so gt jobs read the row as never_run
 	// (gt-zv3ndb).
