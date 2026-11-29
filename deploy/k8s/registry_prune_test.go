@@ -34,7 +34,8 @@ type registryPruneDoc struct {
 				ActiveDeadlineSeconds *int `yaml:"activeDeadlineSeconds"`
 				Template              struct {
 					Spec struct {
-						AutomountServiceAccountToken *bool `yaml:"automountServiceAccountToken"`
+						ServiceAccountName           string `yaml:"serviceAccountName"`
+						AutomountServiceAccountToken *bool  `yaml:"automountServiceAccountToken"`
 						Containers                   []struct {
 							Image        string   `yaml:"image"`
 							Args         []string `yaml:"args"`
@@ -97,8 +98,11 @@ func checkRegistryPrune(d registryPruneDoc) error {
 	if job.ActiveDeadlineSeconds == nil || *job.ActiveDeadlineSeconds != 900 {
 		return errors.New("activeDeadlineSeconds is missing or not 900")
 	}
-	if pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken {
-		return errors.New("automountServiceAccountToken is not false: the pod would mount a ServiceAccount token")
+	if pod.ServiceAccountName != "gt-registry-prune" {
+		return fmt.Errorf("serviceAccountName is %q, want gt-registry-prune", pod.ServiceAccountName)
+	}
+	if pod.AutomountServiceAccountToken == nil || !*pod.AutomountServiceAccountToken {
+		return errors.New("automountServiceAccountToken is not true: the pod would read live workloads without a token")
 	}
 	if len(pod.Containers) != 1 {
 		return fmt.Errorf("pod has %d containers, want the one prune container", len(pod.Containers))
@@ -201,7 +205,10 @@ func TestRegistryPruneRefusesUnsafeManifest(t *testing.T) {
 		{"concurrency Allow", "concurrencyPolicy: Forbid", "concurrencyPolicy: Allow", "concurrencyPolicy"},
 		{"backoffLimit 6", "backoffLimit: 0", "backoffLimit: 6", "backoffLimit"},
 		{"deadline 3600", "activeDeadlineSeconds: 900", "activeDeadlineSeconds: 3600", "activeDeadlineSeconds"},
-		{"token automounted", "automountServiceAccountToken: false", "automountServiceAccountToken: true", "automountServiceAccountToken"},
+		{"token not mounted", "automountServiceAccountToken: true", "automountServiceAccountToken: false", "automountServiceAccountToken"},
+		{"token mount field missing", "          automountServiceAccountToken: true\n", "", "automountServiceAccountToken"},
+		{"missing serviceAccountName", "          serviceAccountName: gt-registry-prune\n", "", "serviceAccountName"},
+		{"another ServiceAccount", "serviceAccountName: gt-registry-prune", "serviceAccountName: gt-other", "serviceAccountName"},
 		{"second container", "          volumes:\n", "            - name: extra\n              image: forgejo:3000/x@sha256:0\n          volumes:\n", "containers"},
 		{"command not prune", "- prune\n", "- purge\n", "update images prune"},
 		{"missing --apply", "- --apply", "- --applied", "--apply"},
