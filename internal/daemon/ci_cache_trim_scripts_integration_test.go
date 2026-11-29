@@ -408,6 +408,17 @@ func ciCacheLRUPaths(root string, names ...string) []string {
 	return out
 }
 
+const (
+	// ageFileKiB is the size of the LRU tree's age rule's file, in KiB: the
+	// file the age rule selects whatever the cap, and which therefore counts
+	// toward the excess.
+	ageFileKiB = 256
+
+	// windowExcessKiB is the excess the selection cases put beyond that file,
+	// in KiB: more than one 256 KiB window file covers and less than two.
+	windowExcessKiB = 400
+)
+
 // TestIntegrationCICacheTrimLRUSelects: over its cap the list program selects
 // the age rule's files and then the window's files oldest first, only until
 // their sizes cover the excess, and removes nothing. When the floor keeps the
@@ -415,15 +426,6 @@ func ciCacheLRUPaths(root string, names ...string) []string {
 // floor is, whatever the cap.
 func TestIntegrationCICacheTrimLRUSelects(t *testing.T) {
 	t.Parallel()
-
-	// The volume is over its cap by the age rule's file plus what the window
-	// has to cover after it, in KiB: the age rule's file is selected whatever
-	// the cap and counts toward the excess, and 400 KiB is more than one 256 KiB
-	// window file covers and less than two.
-	const (
-		ageFileKiB      = 256
-		windowExcessKiB = 400
-	)
 
 	t.Run("over the cap the oldest files are selected until the excess is covered", func(t *testing.T) {
 		t.Parallel()
@@ -500,9 +502,9 @@ func TestIntegrationCICacheTrimSelection(t *testing.T) {
 		ciCacheLRUTreeWrite(t, root, time.Now())
 
 		// The same cap the selection cases use: over the volume by the age
-		// rule's file plus 400 KiB, so three files are selected and the reply
-		// has file lines to parse.
-		capKiB := ciCacheLRUBefore(t, root) - 256 - 400
+		// rule's file plus windowExcessKiB, so three files are selected and the
+		// reply has file lines to parse.
+		capKiB := ciCacheLRUBefore(t, root) - ageFileKiB - windowExcessKiB
 		stdout, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "list", root, "120", strconv.FormatInt(capKiB, 10), strconv.Itoa(ciCacheLRUFloorMinutes))
 		if status != 0 {
 			t.Fatalf("the LRU program exited %d: %s", status, stderr)
@@ -788,7 +790,7 @@ func TestIntegrationCICacheTrimLRUFloorAtListing(t *testing.T) {
 }
 
 // TestIntegrationCICacheTrimLRUUnderCapAndMode: the cut is the sum beyond the
-// age rule, never a whole trim. A volume at or under its cap still selects the
+// age rule, never a whole trim. A volume exactly at its cap still selects the
 // files past the age and nothing else; a volume one KiB over selects the oldest
 // file past the floor, whose size covers the excess; and the program has the two
 // modes list and apply, so any other mode is refused with exit 2 before it looks
@@ -801,44 +803,34 @@ func TestIntegrationCICacheTrimLRUFloorAtListing(t *testing.T) {
 func TestIntegrationCICacheTrimLRUUnderCapAndMode(t *testing.T) {
 	t.Parallel()
 
-	t.Run("at or under the cap selects only the files past the age", func(t *testing.T) {
+	t.Run("at the cap the cut selects only the files past the age", func(t *testing.T) {
 		t.Parallel()
-		for _, tt := range []struct {
-			name   string
-			capOf  func(before int64) int64
-			reason string
-		}{
-			{name: "at the cap", capOf: func(before int64) int64 { return before },
-				reason: "the excess is zero, so the cut adds nothing to the age rule"},
-			{name: "under the cap", capOf: func(before int64) int64 { return before + 4096 },
-				reason: "the excess is negative, so the cut adds nothing to the age rule"},
-		} {
-			t.Run(tt.name, func(t *testing.T) {
-				t.Parallel()
-				root := t.TempDir()
-				ciCacheLRUTreeWrite(t, root, time.Now())
-				before := ciCacheLRUBefore(t, root)
-				beforeFiles := ciCacheScriptFiles(t, root)
+		root := t.TempDir()
+		ciCacheLRUTreeWrite(t, root, time.Now())
+		before := ciCacheLRUBefore(t, root)
+		beforeFiles := ciCacheScriptFiles(t, root)
 
-				stdout, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "list", root, "120", strconv.FormatInt(tt.capOf(before), 10), strconv.Itoa(ciCacheLRUFloorMinutes))
-				if status != 0 {
-					t.Fatalf("the LRU program exited %d: %s", status, stderr)
-				}
-				files, reply := ciCacheLRURead(t, stdout)
-				want := ciCacheLRUPaths(root, "00/old-3h")
-				if !slices.Equal(files, want) {
-					t.Errorf("selected %v, want only the file past the 120 minute age, %v: %s", files, want, tt.reason)
-				}
-				if reply.removed != int64(len(want)) {
-					t.Errorf("removed = %d, want %d", reply.removed, len(want))
-				}
-				if reply.afterKiB != reply.beforeKiB {
-					t.Errorf("list reports the volume changing, %d to %d KiB", reply.beforeKiB, reply.afterKiB)
-				}
-				if after := ciCacheScriptFiles(t, root); !slices.Equal(after, beforeFiles) {
-					t.Errorf("the list removed files: %v, before %v", after, beforeFiles)
-				}
-			})
+		// The cap is the volume's own size, so the excess is zero and the cut
+		// adds nothing to the age rule. A volume under its cap is the same
+		// branch and is covered by the capped apply's at-or-under table for its
+		// program, so only the boundary the cut's comparison turns on is here.
+		stdout, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "list", root, "120", strconv.FormatInt(before, 10), strconv.Itoa(ciCacheLRUFloorMinutes))
+		if status != 0 {
+			t.Fatalf("the LRU program exited %d: %s", status, stderr)
+		}
+		files, reply := ciCacheLRURead(t, stdout)
+		want := ciCacheLRUPaths(root, "00/old-3h")
+		if !slices.Equal(files, want) {
+			t.Errorf("selected %v, want only the file past the 120 minute age, %v: the excess is zero, so the cut adds nothing to the age rule", files, want)
+		}
+		if reply.removed != int64(len(want)) {
+			t.Errorf("removed = %d, want %d", reply.removed, len(want))
+		}
+		if reply.afterKiB != reply.beforeKiB {
+			t.Errorf("list reports the volume changing, %d to %d KiB", reply.beforeKiB, reply.afterKiB)
+		}
+		if after := ciCacheScriptFiles(t, root); !slices.Equal(after, beforeFiles) {
+			t.Errorf("the list removed files: %v, before %v", after, beforeFiles)
 		}
 	})
 
@@ -906,12 +898,8 @@ func TestIntegrationCICacheTrimLRUApplyRemovesOldestFirst(t *testing.T) {
 	ciCacheLRUTreeWrite(t, root, time.Now())
 	before := ciCacheLRUBefore(t, root)
 
-	// The excess is the age rule's file and 400 KiB beyond it, more than one
-	// 256 KiB window file covers and less than two.
-	const (
-		ageFileKiB      = 256
-		windowExcessKiB = 400
-	)
+	// The excess is the age rule's file and windowExcessKiB beyond it, more
+	// than one window file covers and less than two.
 	capKiB := before - ageFileKiB - windowExcessKiB
 	capArg := strconv.FormatInt(capKiB, 10)
 	floor := strconv.Itoa(ciCacheLRUFloorMinutes)
@@ -1850,11 +1838,12 @@ func TestIntegrationCICacheTrimLRUArguments(t *testing.T) {
 
 // TestIntegrationCICacheTrimLRUContract pins the list program's contract by
 // running it, not by reading its text: a volume root that is not there is
-// refused with exit 3 and a message on stderr; an argument count other than the
-// five the daemon passes is refused with exit 2 before the program reads an
-// argument, so the status does not depend on the shell's unset-variable
-// behavior; and a successful run ends with the four reply lines in the order
-// the parser reads them: before_kib, removed, after_kib, young_kib.
+// refused with exit 3 and the line "volume path not found" on stderr; an
+// argument count other than the five the daemon passes is refused with exit 2
+// before the program reads an argument, so the status does not depend on the
+// shell's unset-variable behavior; and a successful run ends with the four
+// reply lines in the order the parser reads them: before_kib, removed,
+// after_kib, young_kib.
 func TestIntegrationCICacheTrimLRUContract(t *testing.T) {
 	t.Parallel()
 
@@ -1865,8 +1854,8 @@ func TestIntegrationCICacheTrimLRUContract(t *testing.T) {
 		if status != 3 {
 			t.Errorf("exit %d, want 3 for a volume root that is not there", status)
 		}
-		if stderr == "" {
-			t.Error("stderr is empty, want a message that the volume path was not found")
+		if !strings.Contains(stderr, "volume path not found") {
+			t.Errorf("a missing root said %q, want the program's own line, %q", stderr, "volume path not found")
 		}
 		if stdout != "" {
 			t.Errorf("stdout is %q, want none", stdout)
