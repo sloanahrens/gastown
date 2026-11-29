@@ -54,6 +54,7 @@ func TestJobsState(t *testing.T) {
 		patrols  string     // mayor/daemon.json patrols object
 		lastRun  *time.Time // nil: no last-run entry for the job
 		runsFile string     // raw last-run file; overrides lastRun when set
+		runsDir  bool       // the last-run record's path is a directory
 		want     State
 	}{
 		{
@@ -102,6 +103,12 @@ func TestJobsState(t *testing.T) {
 			patrols:  `{"job":{"interval":"1h"}}`,
 			runsFile: `{"last_run":`,
 			want:     StateUnknown,
+		},
+		{
+			name:    "last-run record that is a directory is unknown",
+			patrols: `{"job":{"interval":"1h"}}`,
+			runsDir: true,
+			want:    StateUnknown,
 		},
 		{
 			name:    "the daily word on a patrol other than disk_maintenance is unknown",
@@ -164,6 +171,10 @@ func TestJobsState(t *testing.T) {
 			root := t.TempDir()
 			writeMayorDaemon(t, root, c.patrols)
 			switch {
+			case c.runsDir:
+				if err := os.MkdirAll(filepath.Join(root, "daemon", "patrol_last_run.json"), 0o755); err != nil {
+					t.Fatal(err)
+				}
 			case c.runsFile != "":
 				writeFile(t, filepath.Join(root, "daemon", "patrol_last_run.json"), c.runsFile)
 			case c.lastRun != nil:
@@ -175,6 +186,41 @@ func TestJobsState(t *testing.T) {
 				t.Errorf("State = %q, want %q", job.State, c.want)
 			}
 		})
+	}
+}
+
+// TestJobsLastRunIsADirectory is om minor gt-tqda8p: a last-run record whose
+// path is a directory is a read error, not a missing record, so every cadenced
+// job row reads unknown; a missing record would leave them never_run.
+func TestJobsLastRunIsADirectory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeMayorDaemon(t, root, `{"hourly":{"interval":"1h"},"frequent":{"interval":"5m"},"session":{"interval":"2h"}}`)
+	steps := []config.DaemonStep{
+		{Name: "hourly", Kind: config.DaemonStepPatrol},
+		{Name: "frequent", Kind: config.DaemonStepPatrol},
+		{Name: "session", Kind: config.DaemonStepPatrol},
+	}
+	if err := os.MkdirAll(filepath.Join(root, "daemon", "patrol_last_run.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, err := list(root, Options{}, steps, testNow)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for _, s := range steps {
+		j, ok := findJob(jobs, s.Name)
+		if !ok {
+			t.Errorf("no %q row", s.Name)
+			continue
+		}
+		if j.Cadence == 0 {
+			t.Errorf("%s: Cadence = 0, want the configured interval", s.Name)
+		}
+		if j.State != StateUnknown {
+			t.Errorf("%s: State = %q, want unknown for an unreadable last-run record", s.Name, j.State)
+		}
 	}
 }
 
