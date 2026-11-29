@@ -1136,3 +1136,103 @@ func TestPruneReadDigestsStopsAfterFailure(t *testing.T) {
 		}
 	})
 }
+
+// pruneTagListing is a one-page listing of n gastown-daemon tags, t00 onward,
+// each pushed at pruneBase, with the digest the registry holds for each.
+func pruneTagListing(n int) (body string, want []PruneTag, digests map[string]string) {
+	items := make([]string, n)
+	digests = make(map[string]string, n)
+	for i := range n {
+		name := fmt.Sprintf("t%02d", i)
+		items[i] = pruneItem("gastown-daemon", name, pruneBase)
+		digests[name] = fmt.Sprintf("sha256:%064x", i)
+		want = append(want, PruneTag{Name: name, Digest: digests[name], PushedAt: pruneBase})
+	}
+	return "[" + strings.Join(items, ",") + "]", want, digests
+}
+
+// pruneGastownReader is a reader over one gastown-daemon listing page of total
+// packages, body, whose Digest seam is digest.
+func pruneGastownReader(body string, total int, digest func(context.Context, string, string, string, string) (string, bool, error)) PruneRegistryReader {
+	fake := &pruneForgejoFake{answers: map[string][]pruneAnswer{
+		"gastown-daemon": {{status: http.StatusOK, total: strconv.Itoa(total), body: body}},
+	}}
+	return PruneRegistryReader{
+		Base: "https://forgejo.example", Owner: "gastown", Doer: fake,
+		Credentials: func() (string, string, error) { return "viewer", "t", nil },
+		Digest:      digest,
+	}
+}
+
+// TestPruneReadDigestRefusals holds that each way a tag's digest can fail gives
+// the refusal message the listing gave before its digests were read in parallel.
+func TestPruneReadDigestRefusals(t *testing.T) {
+	t.Parallel()
+	body := "[" + pruneItem("gastown-daemon", "d1aaaaaaaaaa", pruneBase) + "]"
+	cases := []struct {
+		name   string
+		digest string
+		found  bool
+		err    error
+		want   string
+	}{
+		{"read fails", "", false, errors.New("registry unreachable"), `reading the gastown-daemon tag "d1aaaaaaaaaa"'s digest from the registry: registry unreachable`},
+		{"registry holds no digest", "", false, nil, `the registry holds no digest for the gastown-daemon tag "d1aaaaaaaaaa", so the plan cannot read every tag`},
+		{"digest is not a digest", "not-a-digest", true, nil, `the registry's digest for the gastown-daemon tag "d1aaaaaaaaaa" is not sha256:<64 lowercase hex>`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneGastownReader(body, 1, func(context.Context, string, string, string, string) (string, bool, error) {
+				return tc.digest, tc.found, tc.err
+			})
+			if _, err := reg.Images(context.Background()); err == nil || err.Error() != tc.want {
+				t.Fatalf("Images() error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestPruneReadTagsKeepOrder holds that imageTags returns its tags in listing
+// order, each with its own digest, over more tags than reads in flight.
+func TestPruneReadTagsKeepOrder(t *testing.T) {
+	t.Parallel()
+	body, want, digests := pruneTagListing(2*pruneDigestWorkers + 1)
+	reg := pruneGastownReader(body, len(want), func(_ context.Context, _, _, _, tag string) (string, bool, error) {
+		return digests[tag], true, nil
+	})
+	got, err := reg.Images(context.Background())
+	if err != nil {
+		t.Fatalf("Images() error = %v", err)
+	}
+	pruneTagsWant(t, "gastown-daemon", got["gastown-daemon"], want)
+}
+
+// TestPruneReadTagsReadInParallel holds that imageTags reads digests through
+// readDigests: over more tags than pruneDigestWorkers, exactly that many reads are
+// in flight at once, where the sequential loop it replaced had one.
+func TestPruneReadTagsReadInParallel(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		n := 2*pruneDigestWorkers + 1
+		body, _, _ := pruneTagListing(n)
+		release := make(chan struct{})
+		var active atomic.Int64
+		reg := pruneGastownReader(body, n, func(context.Context, string, string, string, string) (string, bool, error) {
+			active.Add(1)
+			pruneBlockUntil(t, release)
+			active.Add(-1)
+			return pruneDigest("a"), true, nil
+		})
+		done := make(chan error, 1)
+		go func() { _, err := reg.Images(context.Background()); done <- err }()
+		synctest.Wait()
+		if got := active.Load(); got != int64(pruneDigestWorkers) {
+			t.Fatalf("%d digest reads ran at once over %d tags, want exactly %d", got, n, pruneDigestWorkers)
+		}
+		close(release)
+		if err := pruneWaitDone(t, done); err != nil {
+			t.Fatalf("Images() error = %v", err)
+		}
+	})
+}
