@@ -18,6 +18,7 @@ import (
 	"time"
 )
 
+// ErrNoGateRunRoot is returned by AppendGateRun and ReadGateRuns when the town root is empty.
 var ErrNoGateRunRoot = errors.New("land: the gate run log needs a town root")
 
 func gateRunsPath(townRoot string) string {
@@ -358,6 +359,9 @@ func appendGateRunAt(fsys gateRunFS, townRoot string, r GateRun, limit int64, no
 	}
 	return rotateErr
 }
+
+// ReadGateRuns returns the runs in file order, the count of unparseable non-empty lines, and
+// ErrNoGateRunRoot for an empty root.
 func ReadGateRuns(townRoot string) ([]GateRun, int, error) {
 	return readGateRuns(osGateRunFS{}, townRoot)
 }

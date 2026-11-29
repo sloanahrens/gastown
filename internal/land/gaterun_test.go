@@ -94,7 +94,7 @@ func TestParseGateRunLogPartial(t *testing.T) {
 		{name: "cpus count too large for an int", log: "2026-11-19T10:02:00Z tierwall: cpus: NumCPU=" + strings.Repeat("9", 400) + " GOMAXPROCS=12 cgroup=max\n", want: GateRun{}},
 		{name: "procs count too large for an int", log: "2026-11-19T10:02:00Z tierwall: cpus: NumCPU=16 GOMAXPROCS=" + strings.Repeat("9", 400) + " cgroup=max\n", want: GateRun{}},
 		{name: "two fields whose seconds do not parse", log: "2026-11-19T10:02:00Z tierwall: example.test/a slows\n", want: GateRun{}},
-		{name: "slow test line outside the slow block", log: "2026-11-19T10:02:00Z tierwall: example.test/a TestEarly 6s\n", want: GateRun{}},
+		{name: "slow test line outside the slow block", log: "2026-11-19T10:02:00Z tierwall:   example.test/a TestEarly 6s\n", want: GateRun{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

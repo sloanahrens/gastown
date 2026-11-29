@@ -36,15 +36,16 @@ type GateRun struct {
 	PackageCount int              `json:"package_count"`
 	SlowTests    []GateRunTest    `json:"slow_tests"`
 	// SlowTestsDropped is the count of slow tests a capped row left out of SlowTests.
-	SlowTestsDropped    int    `json:"slow_tests_dropped"`
-	NumCPU              int    `json:"num_cpu"`
-	GOMAXPROCS          int    `json:"gomaxprocs"`
-	Cgroup              string `json:"cgroup"`
-	Passed              bool   `json:"passed"`
-	RunningRuns         int    `json:"running_runs"`
-	RunnerPeriods       int64  `json:"runner_periods"`
-	RunnerThrottled     int64  `json:"runner_throttled"`
-	RunnerThrottledUsec int64  `json:"runner_throttled_usec"`
+	SlowTestsDropped int    `json:"slow_tests_dropped"`
+	NumCPU           int    `json:"num_cpu"`
+	GOMAXPROCS       int    `json:"gomaxprocs"`
+	Cgroup           string `json:"cgroup"`
+	// Passed is false for an explicit FAILED verdict and for a log with no verdict line.
+	Passed              bool  `json:"passed"`
+	RunningRuns         int   `json:"running_runs"`
+	RunnerPeriods       int64 `json:"runner_periods"`
+	RunnerThrottled     int64 `json:"runner_throttled"`
+	RunnerThrottledUsec int64 `json:"runner_throttled_usec"`
 
 	Checks map[string]float64 `json:"checks,omitempty"`
 
@@ -83,12 +84,13 @@ func gateRunText(s string) string {
 	return s[:cut]
 }
 
-// GateRunPackage is one package's wall time; GateRunTest is one slow test's.
+// GateRunPackage is one package's wall time.
 type GateRunPackage struct {
 	Pkg string  `json:"pkg"`
 	S   float64 `json:"s"`
 }
 
+// GateRunTest is one slow test's wall time, under the package that ran it.
 type GateRunTest struct {
 	Pkg  string  `json:"pkg"`
 	Test string  `json:"test"`
