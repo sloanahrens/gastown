@@ -188,10 +188,19 @@ func jevDatasetHour(ctx context.Context, townRoot string) (int, []error) {
 // read from the dataset directory. A marker that cannot be read or parsed is
 // the zero time, so the hour exports all time and the marker error is one of the
 // failures: a broken marker costs a full export and a line, never a silent skip.
+// A clean all-time export, one with no failures, records its time as the marker,
+// so the next hours read the 30-day window until the marker is a week old.
 func jevDatasetHourFor(ctx context.Context, townRoot string, batteries []string, now func() time.Time) (int, []error) {
 	out := dataset.Dir(townRoot)
 	lastAllTime, markerErr := readJevAllTimeMarker(out)
-	written, failures := exportAllJevDatasets(ctx, townRoot, out, batteries, jevDatasetFrom(now(), lastAllTime))
+	at := now()
+	window := jevDatasetFrom(at, lastAllTime)
+	written, failures := exportAllJevDatasets(ctx, townRoot, out, batteries, window)
+	if window.IsZero() && len(failures) == 0 {
+		if err := writeJevAllTimeMarker(out, at); err != nil {
+			failures = append(failures, err)
+		}
+	}
 	if markerErr != nil {
 		failures = append(failures, markerErr)
 	}
