@@ -1,15 +1,22 @@
-package k8s
+package k8s_test
 
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/steveyegge/gastown/deploy/k8s/daemon"
+	updatejob "github.com/steveyegge/gastown/deploy/k8s/update-job"
+	"github.com/steveyegge/gastown/internal/imagevalues"
+	"github.com/steveyegge/gastown/internal/templates"
 )
 
 // registryPruneFile is the checked-in pruning CronJob, read from the package directory.
@@ -142,8 +149,12 @@ func checkRegistryPrune(d registryPruneDoc) error {
 
 func TestRegistryPruneFileIsOneDocument(t *testing.T) {
 	t.Parallel()
-	if docs := splitDocuments(readRegistryPrune(t)); len(docs) != 1 {
-		t.Fatalf("%s holds %d documents, want 1", registryPruneFile, len(docs))
+	dec := yaml.NewDecoder(strings.NewReader(string(readRegistryPrune(t))))
+	if err := dec.Decode(&yaml.Node{}); err != nil {
+		t.Fatalf("%s holds no document: %v", registryPruneFile, err)
+	}
+	if err := dec.Decode(&yaml.Node{}); !errors.Is(err, io.EOF) {
+		t.Fatalf("%s holds more than one document", registryPruneFile)
 	}
 }
 
@@ -217,5 +228,92 @@ func TestRegistryPruneRefusesUnsafeManifest(t *testing.T) {
 				t.Fatalf("check = %v, want a refusal naming %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// registryDeleteProblem returns why obj is refused, or "" when obj is kind and names no gt-registry-delete.
+func registryDeleteProblem(t *testing.T, obj any, kind string) string {
+	raw, err := yaml.Marshal(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch out := string(raw); {
+	case !strings.Contains(out, "kind: "+kind+"\n"):
+		return "it is not a " + kind
+	case strings.Contains(out, "gt-registry-delete"):
+		return "it names Secret gt-registry-delete"
+	}
+	return ""
+}
+
+// daemonValues is goldenValues from deploy/k8s/daemon, which this package cannot import.
+func daemonValues(t *testing.T) daemon.Values {
+	data, err := os.ReadFile(filepath.FromSlash("../daemon/secrets.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := templates.ParseSecretsManifest(data)
+	if err != nil {
+		t.Fatalf("parsing the secrets manifest: %v", err)
+	}
+	return daemon.Values{
+		Secrets:                 manifest.Files,
+		Image:                   "registry.example.com/gt/gastown-daemon@sha256:" + strings.Repeat("0123456789abcdef", 4),
+		ProxyImage:              "registry.example.com/gt/socat@sha256:" + strings.Repeat("fedcba9876543210", 4),
+		CPU:                     "2",
+		Memory:                  "4Gi",
+		OMToken:                 true,
+		ForgeHost:               "forgejo:3000",
+		CloudCheckKey:           true,
+		ConfirmContainerStopped: true,
+		HostGatewayIP:           "192.168.5.2",
+		Dashboard:               true,
+	}
+}
+
+// TestRegistryDeleteSecretIsNamedByNoOtherObject refuses a rendered daemon, dashboard or update Job naming gt-registry-delete.
+func TestRegistryDeleteSecretIsNamedByNoOtherObject(t *testing.T) {
+	t.Parallel()
+	m, err := daemon.Build(daemonValues(t))
+	if err != nil {
+		t.Fatalf("daemon.Build: %v", err)
+	}
+	job, err := updatejob.Build(updatejob.Values{
+		Image:       "forgejo:3000/bot-registry/" + imagevalues.DaemonImage + "@sha256:" + strings.Repeat("0123456789abcdef", 4),
+		GreenCommit: strings.Repeat("ab", 20),
+		MaxRuntime:  2 * time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("updatejob.Build: %v", err)
+	}
+	for _, tc := range []struct {
+		name, kind string
+		obj        any
+	}{
+		{"daemon", "Deployment", m.Deployment},
+		{"dashboard", "Deployment", m.DashboardDeployment},
+		{"update Job", "Job", job.Job},
+	} {
+		if p := registryDeleteProblem(t, tc.obj, tc.kind); p != "" {
+			t.Errorf("the rendered %s: %s", tc.name, p)
+		}
+	}
+}
+
+// TestRegistryDeleteProblemRefusesEachCase runs the refusal on a document that mounts the delete Secret and on one of the wrong kind.
+func TestRegistryDeleteProblemRefusesEachCase(t *testing.T) {
+	t.Parallel()
+	mounted := map[string]any{"kind": "Deployment", "volumes": []any{map[string]any{"secret": map[string]any{"secretName": "gt-registry-delete"}}}}
+	for _, tc := range []struct {
+		name, kind string
+		obj        any
+		want       string
+	}{
+		{"names the Secret", "Deployment", mounted, "it names Secret gt-registry-delete"},
+		{"wrong kind", "Job", map[string]any{"kind": "Deployment"}, "it is not a Job"},
+	} {
+		if got := registryDeleteProblem(t, tc.obj, tc.kind); got != tc.want {
+			t.Errorf("%s: problem = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
