@@ -1,7 +1,6 @@
 package squashrehearsal
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/doltsquash"
@@ -17,7 +16,7 @@ func TestSquashRehearseJudge(t *testing.T) {
 	}{
 		{name: "clean", result: doltsquash.RunResult{}},
 		{name: "held", result: doltsquash.RunResult{Held: true}, wantErr: "the run held, so no step ran"},
-		{name: "conflicted", result: doltsquash.RunResult{Swap: doltsquash.SwapResult{Conflict: &doltsquash.SwapConflict{Commit: "abc123"}}}, wantErr: "the pick of abc123 left conflicts"},
+		{name: "conflicted", result: doltsquash.RunResult{Swap: doltsquash.SwapResult{Conflict: &doltsquash.SwapConflict{Commit: "abc123"}}}, wantErr: doltsquash.SwapConflict{Commit: "abc123"}.String()},
 	}
 	for _, tc := range squash {
 		t.Run("squash/"+tc.name, func(t *testing.T) {
@@ -32,6 +31,7 @@ func TestSquashRehearseJudge(t *testing.T) {
 	}{
 		{name: "dropped", result: doltsquash.RetainResult{Dropped: true}},
 		{name: "not dropped", result: doltsquash.RetainResult{Reason: "held: kept until tomorrow"}, wantErr: "held: kept until tomorrow"},
+		{name: "not dropped without a reason", result: doltsquash.RetainResult{}, wantErr: "the old branches were not dropped"},
 	}
 	for _, tc := range retain {
 		t.Run("retain/"+tc.name, func(t *testing.T) {
@@ -41,13 +41,16 @@ func TestSquashRehearseJudge(t *testing.T) {
 	}
 }
 
-// assertJudge asserts a judgement against wantErr, empty meaning it must pass.
+// assertJudge wants nil for an empty wantErr, else the prefixed exact message.
 func assertJudge(t *testing.T, err error, wantErr string) {
 	t.Helper()
-	if wantErr == "" && err != nil {
-		t.Fatalf("judgement = %v, want nil", err)
+	if wantErr == "" {
+		if err != nil {
+			t.Fatalf("judgement = %v, want nil", err)
+		}
+		return
 	}
-	if wantErr != "" && (err == nil || !strings.Contains(err.Error(), wantErr)) {
-		t.Fatalf("judgement = %v, want error containing %q", err, wantErr)
+	if want := "squash rehearsal: " + wantErr; err == nil || err.Error() != want {
+		t.Fatalf("judgement = %v, want %q", err, want)
 	}
 }
