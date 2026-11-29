@@ -785,9 +785,97 @@ func scrubEscapedRow(t *testing.T, bead, token string) []byte {
 	t.Helper()
 	line := scrubTestLogBytes(t, ReviewRecord{BeadID: bead, Rig: "gastown", Verdict: VerdictApprove,
 		FindingText: []ReviewFindingText{{ID: "f-1", Claim: "it logs " + token}}})
+	return bytes.Replace(line, []byte(token), []byte(scrubEscapedToken(token)), 1)
+}
+
+// scrubEscapedToken is token with its middle byte written as a JSON escape: it
+// decodes to the token, and its raw bytes do not hold the token.
+func scrubEscapedToken(token string) string {
 	mid := len(token) / 2
-	esc := fmt.Sprintf(`\u%04x`, token[mid])
-	return bytes.Replace(line, []byte(token), []byte(token[:mid]+esc+token[mid+1:]), 1)
+	return token[:mid] + fmt.Sprintf(`\u%04x`, token[mid]) + token[mid+1:]
+}
+
+// scrubEscapedCopyRow is one row whose first claim holds token plain and whose
+// second claim holds it with one byte escaped (gt-dbjxrb).
+func scrubEscapedCopyRow(t *testing.T, bead, token string) []byte {
+	t.Helper()
+	line := scrubTestLogBytes(t, ReviewRecord{BeadID: bead, Rig: "gastown", Verdict: VerdictApprove,
+		FindingText: []ReviewFindingText{{ID: "f-1", Claim: "it logs " + token}, {ID: "f-2", Claim: "and " + token}}})
+	return bytes.Replace(line, []byte("and "+token), []byte("and "+scrubEscapedToken(token)), 1)
+}
+
+// TestReviewLogScrubSkippedWhenAnEscapedCopyOutlivesThePlainOne: a row whose
+// claim holds a token plain and another claim holds it escaped is counted
+// Skipped, listed and kept byte for byte, under plan and apply. The plain copy's
+// replacement must not hide the escaped one (gt-dbjxrb).
+func TestReviewLogScrubSkippedWhenAnEscapedCopyOutlivesThePlainOne(t *testing.T) {
+	t.Parallel()
+	token := scrubTestFamilies["aws"]
+	for _, apply := range []bool{false, true} {
+		t.Run(fmt.Sprintf("apply=%v", apply), func(t *testing.T) {
+			t.Parallel()
+			before := scrubEscapedCopyRow(t, "gt-esc3", token)
+			logf, path := writeScrubTestLog(t, before)
+			res, err := logf.Scrub(apply)
+			if err != nil {
+				t.Fatalf("Scrub(%v): %v", apply, err)
+			}
+			if res.Skipped != 1 || !slices.Equal(res.SkippedBeads, []string{"gt-esc3"}) {
+				t.Errorf("Skipped=%d SkippedBeads=%v, want 1 and [gt-esc3]", res.Skipped, res.SkippedBeads)
+			}
+			if res.RowsChanged != 0 || res.Words != 0 {
+				t.Errorf("RowsChanged=%d Words=%d, want 0 and 0: the row is kept", res.RowsChanged, res.Words)
+			}
+			assertNoScrubToken(t, fmt.Sprintf("%+v", res), token)
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("reading the log: %v", err)
+			}
+			if !bytes.Equal(after, before) {
+				t.Error("the log changed, want every byte kept")
+			}
+		})
+	}
+}
+
+// TestReviewLogScrubRewritesARowWithThePlainTokenInTwoClaims: a token written
+// plain in two claims is rewritten, both copies replaced and nothing skipped.
+func TestReviewLogScrubRewritesARowWithThePlainTokenInTwoClaims(t *testing.T) {
+	t.Parallel()
+	token := scrubTestFamilies["aws"]
+	before := scrubTestLogBytes(t, ReviewRecord{BeadID: "gt-esc4", Rig: "gastown", Verdict: VerdictApprove,
+		FindingText: []ReviewFindingText{{ID: "f-1", Claim: "it logs " + token}, {ID: "f-2", Claim: "and " + token}}})
+	logf, path := writeScrubTestLog(t, before)
+	res, err := logf.Scrub(true)
+	if err != nil {
+		t.Fatalf("Scrub(true): %v", err)
+	}
+	if res.Skipped != 0 || res.RowsChanged != 1 || res.Words != 2 {
+		t.Errorf("Skipped=%d RowsChanged=%d Words=%d, want 0, 1 and 2", res.Skipped, res.RowsChanged, res.Words)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading the log: %v", err)
+	}
+	assertNoScrubToken(t, string(after), token)
+	if want := bytes.ReplaceAll(before, []byte(token), []byte(redactedWord)); !bytes.Equal(after, want) {
+		t.Errorf("the log is %q, want %q", after, want)
+	}
+}
+
+// TestScrubRawLineCountsAMissingWordWhenTheOutputDoesNotDecode: a line whose
+// replacements leave it undecodable is refused as a missing word, never passed
+// as clean. Scrub only passes decodable lines, so the branch is driven directly
+// (gt-dbjxrb).
+func TestScrubRawLineCountsAMissingWordWhenTheOutputDoesNotDecode(t *testing.T) {
+	t.Parallel()
+	token := scrubTestFamilies["aws"]
+	rec := ReviewRecord{BeadID: "gt-esc5", FindingText: []ReviewFindingText{{ID: "f-1", Claim: "it logs " + token}}}
+	// The token is a bare value, so the replacement leaves an object that does not decode.
+	line := []byte(`{"bead":"gt-esc5","claim":` + token + `}`)
+	if _, _, missing := scrubRawLine(line, rec); missing != 1 {
+		t.Errorf("missing=%d, want 1: an output that does not decode is a missing word", missing)
+	}
 }
 
 // TestReviewLogScrubSkippedRowsAreCountedListedAndUnchanged: a row whose flagged

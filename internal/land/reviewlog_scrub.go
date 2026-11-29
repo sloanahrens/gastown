@@ -219,8 +219,11 @@ func isJSONObject(line []byte) bool {
 // scrubRawLine replaces in one raw log line each word scrubClaim flags in the
 // row's claims, and reports how many words it replaced and how many the line
 // did not hold when their turn came (a claim JSON escaped a byte of it, or its
-// only plain copy sat inside a longer word already replaced). The caller skips a
-// row with a missing word (gt-btleae).
+// only plain copy sat inside a longer word already replaced). The output must
+// then decode, and no claim of it may still hold a flagged word: a claim with an
+// escaped copy keeps it after the plain copy is replaced, and that is one
+// missing word too (gt-dbjxrb). The caller skips a row with a missing word
+// (gt-btleae).
 func scrubRawLine(line []byte, rec ReviewRecord) ([]byte, int, int) {
 	seen := make(map[string]bool)
 	var words []string
@@ -245,7 +248,22 @@ func scrubRawLine(line []byte, rec ReviewRecord) ([]byte, int, int) {
 		out = bytes.ReplaceAll(out, []byte(w), []byte(redactedWord))
 		n += c
 	}
+	var check ReviewRecord
+	if json.Unmarshal(out, &check) != nil || claimsHoldFlaggedWord(check) {
+		missing++
+	}
 	return out, n, missing
+}
+
+// claimsHoldFlaggedWord reports whether a claim of rec still holds a token-shaped
+// word, which scrubRawLine's replacements left behind.
+func claimsHoldFlaggedWord(rec ReviewRecord) bool {
+	for _, ft := range rec.FindingText {
+		if len(flaggedWords(ft.Claim)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // flaggedWords is scrubClaim's own walk: the token-shaped runs it replaces, in
