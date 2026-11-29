@@ -53,6 +53,8 @@ The overseer applies `deploy/k8s/forgejo-tolerations.yaml`. The Forgejo
 Deployment lives outside every repo. The apply restarts it, a brief Recreate
 outage.
 
+Before rebuilding or applying the Forgejo server itself, read [forgejo-server.md](forgejo-server.md).
+
 Tolerations have no merge key, so a strategic-merge patch replaces the pod's
 whole toleration list. Read the live list first. If it holds any toleration other
 than this one, the patch must carry those too.
