@@ -608,9 +608,6 @@ func TestCICacheTrimGocacheDryRunRefusedReply(t *testing.T) {
 		if strings.Contains(logs, ciCacheGocacheVolume+": would remove") {
 			t.Errorf("a refused volume was reported as a reading:\n%s", logs)
 		}
-		if got := f.d.diskMaintSchedule.retryAtOf(ciCacheVolumeSchedule(ciCacheVolumes[0])); !got.IsZero() {
-			t.Errorf("retry at = %v, want none: a failed run is not retried on a timer", got)
-		}
 	})
 
 	t.Run("a refused file line is logged by its rule and line, never by its path", func(t *testing.T) {
@@ -876,9 +873,9 @@ func TestCICacheTrimSchedule(t *testing.T) {
 }
 
 // TestCICacheTrimFailureRaisesOncePerVolume: a failed trim of one volume records
-// that volume's full interval, asks for no retry and raises one item keyed to
-// that volume; another volume's cadence is not moved, and a success at the full
-// interval clears the item (gt-76cz9d).
+// that volume's full interval and raises one item keyed to that volume; another
+// volume's cadence is not moved, and a success at the full interval clears the
+// item (gt-76cz9d).
 func TestCICacheTrimFailureRaisesOncePerVolume(t *testing.T) {
 	t.Parallel()
 	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
@@ -894,9 +891,6 @@ func TestCICacheTrimFailureRaisesOncePerVolume(t *testing.T) {
 	}
 	if got := f.d.diskMaintSchedule.lastRunAt(ciCacheVolumeSchedule(failed)); !got.Equal(ciCacheTestStart) {
 		t.Errorf("the failed volume's last run = %v, want %v: a failure concludes the run", got, ciCacheTestStart)
-	}
-	if got := f.d.diskMaintSchedule.retryAtOf(ciCacheVolumeSchedule(failed)); !got.IsZero() {
-		t.Errorf("the failed volume asked for a retry at %v, want none: its next attempt is its normal cadence", got)
 	}
 
 	// Each other volume reached a verdict at the same instant and raised none.
@@ -1006,9 +1000,6 @@ func TestCICacheTrimFailuresAreFailedRuns(t *testing.T) {
 			}
 			if n := len(f.d.cacheTrimNoOp.observed()); n != 0 {
 				t.Errorf("a failed run raised %d no-op item(s): a failure is not a reading", n)
-			}
-			if got := f.d.diskMaintSchedule.retryAtOf(ciCacheVolumeSchedule(ciCacheVolumes[0])); !got.IsZero() {
-				t.Errorf("retry at = %v, want none: a failure is not retried on a timer", got)
 			}
 
 			// The same failure at the next attempt, inside the hour, is held to
@@ -1202,9 +1193,6 @@ func TestCICacheTrimRefusesASettingItCannotActOn(t *testing.T) {
 		name   string
 		mutate func(f *ciCacheFixture)
 		want   string
-		// retry is whether the refused run concludes each due volume as a failed
-		// run at the full interval.
-		retry bool
 	}{
 		{
 			name: "a zero interval",
@@ -1239,16 +1227,14 @@ func TestCICacheTrimRefusesASettingItCannotActOn(t *testing.T) {
 			mutate: func(f *ciCacheFixture) {
 				f.d.patrolConfig.Patrols.TierSweep.Runner.Context = ""
 			},
-			want:  "names no control cluster",
-			retry: true,
+			want: "names no control cluster",
 		},
 		{
 			name: "a context that reads as a flag is refused",
 			mutate: func(f *ciCacheFixture) {
 				f.d.patrolConfig.Patrols.TierSweep.Runner.Context = "--kubeconfig=/tmp/x"
 			},
-			want:  "names no control cluster",
-			retry: true,
+			want: "names no control cluster",
 		},
 	}
 	for _, tt := range cases {
@@ -1270,12 +1256,6 @@ func TestCICacheTrimRefusesASettingItCannotActOn(t *testing.T) {
 			}
 			if !strings.Contains(f.logs.String(), tt.want) {
 				t.Errorf("logs do not name the refusal %q:\n%s", tt.want, f.logs.String())
-			}
-			if !tt.retry {
-				return
-			}
-			if got := f.d.diskMaintSchedule.retryAtOf(ciCacheVolumeSchedule(ciCacheVolumes[0])); !got.IsZero() {
-				t.Errorf("retry at = %v, want none: a refused run is not retried on a timer", got)
 			}
 		})
 	}

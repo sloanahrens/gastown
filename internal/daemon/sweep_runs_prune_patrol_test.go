@@ -509,8 +509,7 @@ func TestSweepRunsPrunePassReadsDueAgainWhenItStarts(t *testing.T) {
 }
 
 // TestSweepRunsPruneFailureRaisesOnce: a failed pass records the full interval
-// with no retry time and raises one item, which a second failure keeps and a
-// success clears.
+// and raises one item, which a second failure keeps and a success clears.
 func TestSweepRunsPruneFailureRaisesOnce(t *testing.T) {
 	t.Parallel()
 	f := newSweepRunsFixture(t, agentconfig.DiskMaintenanceModeApply, 2)
@@ -525,8 +524,8 @@ func TestSweepRunsPruneFailureRaisesOnce(t *testing.T) {
 	f.fsys.readErr[f.root] = fs.ErrPermission
 
 	f.d.runSweepRunsPrunePass(agentconfig.DiskMaintenanceModeApply)
-	if last, retry := f.d.diskMaintSchedule.lastRunAt(sweepRunsPruneName), f.d.diskMaintSchedule.retryAtOf(sweepRunsPruneName); !last.Equal(sweepRunsNow) || !retry.IsZero() {
-		t.Errorf("last run %v, retry %v; want %v and no retry", last, retry, sweepRunsNow)
+	if last := f.d.diskMaintSchedule.lastRunAt(sweepRunsPruneName); !last.Equal(sweepRunsNow) {
+		t.Errorf("last run = %v, want the failed pass's conclusion %v", last, sweepRunsNow)
 	}
 	if open := alerts.OpenEscalations(key); len(open) != 1 {
 		t.Fatalf("open items after the failure = %+v, want one", open)

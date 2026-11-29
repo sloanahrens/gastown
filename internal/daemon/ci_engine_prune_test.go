@@ -614,15 +614,12 @@ func enginePruneItems(f *ciCacheFixture) []notifyfake.Call {
 	return items
 }
 
-// engineConcludedAt asserts the engine prune's last run concluded at at, asked
-// for no retry, and left its failure item open.
+// engineConcludedAt asserts the engine prune's last run concluded at at and
+// left its failure item open.
 func engineConcludedAt(t *testing.T, f *ciCacheFixture, at time.Time) {
 	t.Helper()
 	if last := f.d.diskMaintSchedule.lastRunAt(ciEnginePruneName); !last.Equal(at) {
 		t.Errorf("last run = %v, want the conclusion %v", last, at)
-	}
-	if retry := f.d.diskMaintSchedule.retryAtOf(ciEnginePruneName); !retry.IsZero() {
-		t.Errorf("retry at = %v, want none: a failure is not retried on a timer", retry)
 	}
 	if open := engineAlerts(f).OpenEscalations(diskMaintFailedKey(ciEnginePruneName)); len(open) != 1 {
 		t.Errorf("open items = %+v, want the one a failure raises", open)
@@ -1178,9 +1175,9 @@ func TestCIEngineListFailsOnOtherInspectStderr(t *testing.T) {
 }
 
 // TestCIEnginePruneFailureRaisesOnce pins gt-3e23rz: a failed engine prune records
-// the full interval with no retry time and raises one attention item, so the next
-// attempt is the patrol's normal cadence; a second consecutive failure keeps the one
-// item, and a success clears it.
+// the full interval and raises one attention item, so the next attempt is the
+// patrol's normal cadence; a second consecutive failure keeps the one item, and a
+// success clears it.
 func TestCIEnginePruneFailureRaisesOnce(t *testing.T) {
 	t.Parallel()
 	f := newCIEngineFixture(t, agentconfig.DiskMaintenanceModeApply, engListing(t, nil, nil, nil), engineRemoveAnswers{})
@@ -1194,8 +1191,9 @@ func TestCIEnginePruneFailureRaisesOnce(t *testing.T) {
 	f.drain()
 	engineConcludedAt(t, f, ciCacheTestStart)
 
-	// The retry's own instant is not an attempt: the failure waits its full interval.
-	f.at(cacheTrimRetryInterval)
+	// A quarter into the interval is not an attempt: the failure waits its full
+	// interval.
+	f.at(every / 4)
 	f.tick()
 	f.drain()
 	engineConcludedAt(t, f, ciCacheTestStart)

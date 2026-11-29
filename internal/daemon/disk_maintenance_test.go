@@ -855,12 +855,9 @@ func TestDiskMaintAlertOnlyRunsOnABusyTickWithNothingDue(t *testing.T) {
 		t.Errorf("targets built = %d, want 0", got)
 	}
 	// The trim's last run is the one the harness recorded, not a new one, and
-	// no retry or target entry is written either.
+	// no target entry is written either.
 	if got, want := h.d.diskMaintSchedule.lastRunAt(diskMaintCacheTrimName), h.now; !got.Equal(want) {
 		t.Errorf("cache trim last run = %v, want %v untouched", got, want)
-	}
-	if got := h.d.diskMaintSchedule.retryAtOf(diskMaintCacheTrimName); !got.IsZero() {
-		t.Errorf("cache trim retry at = %v, want none", got)
 	}
 	if got := h.d.diskMaintSchedule.lastRunAt("registry"); !got.IsZero() {
 		t.Errorf("registry last run = %v, want none: the alert-only pass records no target", got)
