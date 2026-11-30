@@ -1530,6 +1530,26 @@ func TestSweepRemembersABranchNotMerged(t *testing.T) {
 	}
 }
 
+// TestSweepForgetsABranchGoneFromOrigin: a remembered branch that left origin
+// is forgotten at the next listing, so pushing it again judges it (gt-g7tiv2).
+func TestSweepForgetsABranchGoneFromOrigin(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	const parked = "polecat/opal/gt-nfg+x1"
+	h.seedLeftover(t, parked, "gt-nfg", "closed", false, 2*time.Hour)
+	h.w.Pass(context.Background())
+	delete(h.remote.remoteRefs, "refs/heads/"+parked)
+	h.remote.landed[parked] = true
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	h.remote.remoteRefs["refs/heads/"+parked] = headFor(parked)
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	if !slices.Equal(h.remote.deleted, []string{parked}) {
+		t.Fatalf("deleted %v; want the branch pushed again at the same hash judged and deleted", h.remote.deleted)
+	}
+}
+
 // TestSweepRemembersOnlyNotMerged: a bead read error, an open bead, a failed
 // merge test, a tip too young, an unreadable commit time and a failed delete
 // are no answer, so the branch is judged again next sweep (gt-g7tiv2).
