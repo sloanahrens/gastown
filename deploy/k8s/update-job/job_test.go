@@ -293,6 +293,44 @@ func TestInitRecordsTheImagesAndTheContainerRollsThem(t *testing.T) {
 	}
 }
 
+// TestUpdateContainerFromDaemon holds --from-daemon to the run's source: a Job the
+// daemon starts names it as the update container's seventh argument, and a manual
+// Job renders the six arguments every Job has had. The images init container takes
+// none in either case, so the admission policy's one place for it stays the only
+// one.
+func TestUpdateContainerFromDaemon(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		fromDaemon bool
+		want       []string
+	}{
+		{
+			name:       "daemon run",
+			fromDaemon: true,
+			want:       []string{"update", "--images", ValuesPath, "--pod-in-cluster", "--pod-namespace", "gt", "--from-daemon"},
+		},
+		{
+			name: "manual run",
+			want: []string{"update", "--images", ValuesPath, "--pod-in-cluster", "--pod-namespace", "gt"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			v := goldenValues()
+			v.FromDaemon = tt.fromDaemon
+			m := mustBuild(t, v)
+			if got := containerNamed(t, podOf(m), ContainerName).Args; !slices.Equal(got, tt.want) {
+				t.Errorf("update args = %v, want %v", got, tt.want)
+			}
+			if got := containerNamed(t, podOf(m), InitContainerName).Args; slices.Contains(got, "--from-daemon") {
+				t.Errorf("images args = %v, want no --from-daemon on the init container", got)
+			}
+		})
+	}
+}
+
 // TestUpdateJobBdInitArgsEndWithBd holds the images init container to record the bd
 // gateway image: its args end with --bd with the gateway off and on, and the CronJob's
 // template carries the same args, so a Job the daemon creates from it records bd too.

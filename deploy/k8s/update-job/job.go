@@ -117,6 +117,9 @@ type Values struct {
 	// Secret, so the Job's bd reaches the gateway the pre-swap handshake waits on
 	// (gt-15dkai). Empty renders the Job without a gateway.
 	BdGatewayURL string
+	// FromDaemon records the run's source as the daemon rather than manual, which
+	// the update container names with a trailing --from-daemon.
+	FromDaemon bool
 }
 
 // Manifests is what Build returns: the Job, and the CronJob that carries the same
@@ -237,16 +240,21 @@ func imagesContainer(v Values) Container {
 
 // updateContainer rolls the daemon's and the dashboard's Deployments onto the images
 // the values file records. --pod-in-cluster makes kubectl use the pod's
-// ServiceAccount, so no kubeconfig is mounted.
+// ServiceAccount, so no kubeconfig is mounted. --from-daemon is last because the
+// admission policy admits it only as the seventh argument (deploy/k8s/update-admission.yaml).
 func updateContainer(v Values) Container {
+	args := []string{
+		"update", "--images", ValuesPath,
+		"--pod-in-cluster", "--pod-namespace", v.Namespace,
+	}
+	if v.FromDaemon {
+		args = append(args, "--from-daemon")
+	}
 	return Container{
-		Name:    ContainerName,
-		Image:   v.Image,
-		Command: []string{"gt"},
-		Args: []string{
-			"update", "--images", ValuesPath,
-			"--pod-in-cluster", "--pod-namespace", v.Namespace,
-		},
+		Name:         ContainerName,
+		Image:        v.Image,
+		Command:      []string{"gt"},
+		Args:         args,
 		WorkingDir:   k8sdaemon.TownRootPath,
 		Env:          containerEnv(v),
 		VolumeMounts: mounts(v),
