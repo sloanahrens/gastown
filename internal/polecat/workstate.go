@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 )
 
 const (
@@ -832,6 +833,38 @@ func NewWorkstateInput(f WorkstateFacts) WorkstateInput {
 		input.IgnoreCleanupStatus = ResolveIgnoreCleanupStatus(f.CleanupStatus, f.PartialSpawnWithoutDurableHook, f.WorktreeStructurallyMissing, f.AgentBeadRead, liveGitProbeRan, workTerminal, f.HookBeadSafe, activeMRSafe, gitSafe)
 	}
 	return input
+}
+
+// workstateFactsFromSeat folds a seat's intent-record facts into the work-state
+// facts the decision reads, so the decision asks the record for the seat's work
+// bead and its finished turn instead of the agent bead. The record's work_bead
+// is the bead the decision reads as the hook, and a turn that ended done is
+// StateDone. Any other turn state (stuck, awaiting-gate) leaves the caller's
+// state alone: telling working, idle and a crashed seat apart still needs the
+// live session and the work bead's status, which a finished turn does not
+// record, and wave 2 of the agent-bead retirement changes no decision.
+//
+// A record with neither a turn state nor a work bead is a seat that predates
+// the intent fields, so the agent bead answers exactly as it does today and f
+// comes back unchanged. A record that could not be read is an error with no
+// facts: the decision fails closed instead of reading a bead the record's
+// failure left unverified.
+//
+// The caller classifies the hook bead the returned facts name. The fold may
+// move HookBead to the record's work bead, so a classification made before the
+// fold answers for the agent bead's hook and does not carry over.
+func workstateFactsFromSeat(f WorkstateFacts, facts seatfacts.Facts, readErr error) (WorkstateFacts, error) {
+	if readErr != nil {
+		return WorkstateFacts{}, readErr
+	}
+	if facts.TurnState == "" && facts.WorkBead == "" {
+		return f, nil
+	}
+	f.HookBead = facts.WorkBead
+	if strings.EqualFold(strings.TrimSpace(facts.TurnState), string(StateDone)) {
+		f.State = StateDone
+	}
+	return f, nil
 }
 
 func itoa(n int) string {
