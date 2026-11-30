@@ -1,13 +1,9 @@
 package testpolicy
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 // gateRecipe matches the gate-test target's recipe; it ends at the first
@@ -56,10 +52,7 @@ func gateUmaskProblem(makefile string) string {
 // TestGateUmask holds the Makefile's gate-test recipe to gateUmaskProblem's rule (gt-nmd2xg).
 func TestGateUmask(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(filepath.Join(modroot.Root(t), "Makefile"))
-	if err != nil {
-		t.Fatalf("read the Makefile: %v", err)
-	}
+	data := readMakefile(t)
 	if p := gateUmaskProblem(string(data)); p != "" {
 		t.Fatalf("gate-test: %s\n%s", p, data)
 	}

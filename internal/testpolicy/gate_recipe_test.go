@@ -44,33 +44,44 @@ func gateQuotaProblem(makefile string) string {
 	return ""
 }
 
-// TestGateRecipe pins one cpuquota read whose output is the unit tier's -p
-// width and GOMAXPROCS (gt-4fkvjg).
-func TestGateRecipe(t *testing.T) {
-	t.Parallel()
+// readMakefile returns the repo's Makefile for the gate recipe tests, failing t
+// if it cannot be read.
+func readMakefile(t *testing.T) []byte {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join(modroot.Root(t), "Makefile"))
 	if err != nil {
 		t.Fatalf("read the Makefile: %v", err)
 	}
+	return data
+}
+
+// TestGateRecipe pins one cpuquota read whose output is the unit tier's -p
+// width and GOMAXPROCS (gt-4fkvjg).
+func TestGateRecipe(t *testing.T) {
+	t.Parallel()
+	data := readMakefile(t)
 	if p := gateQuotaProblem(string(data)); p != "" {
 		t.Fatalf("gate-test: %s\n%s", p, data)
 	}
 }
 
-// TestGateRecipeRejectsALiteral fails each refusal gateQuotaProblem makes.
-func TestGateRecipeRejectsALiteral(t *testing.T) {
+// TestGateRecipeRejects fails each refusal gateQuotaProblem makes, asserting
+// each case's own reason.
+func TestGateRecipeRejects(t *testing.T) {
 	t.Parallel()
 	const quota = "q=$$(go run ./internal/testpolicy/cmd/cpuquota)"
-	for _, tc := range []struct{ name, makefile string }{
-		{"literal -p 16", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$q go test -p 16 ./...\n"},
-		{"no quota read", "gate-test:\n\t@GOMAXPROCS=$$q go test -p $$q ./...\n"},
-		{"q reassigned", "gate-test:\n\t@" + quota + "; q=4; GOMAXPROCS=$$q go test -p $$q ./...\n"},
-		{"GOMAXPROCS not from q", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$n go test -p $$q ./...\n"},
-		{"quota after the go test", "gate-test:\n\t@GOMAXPROCS=$$q go test -p $$q ./...; " + quota + "\n"},
-		{"no recipe", "all:\n\t@true\n"},
+	const noRead = "the recipe does not read the CPU quota into a variable exactly once"
+	const notBoth = "the gate-test recipe does not take both GOMAXPROCS and -p from one cpuquota read"
+	for _, tc := range []struct{ name, makefile, want string }{
+		{"literal -p 16", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$q go test -p 16 ./...\n", "the recipe carries a literal width (-p 16)"},
+		{"no quota read", "gate-test:\n\t@GOMAXPROCS=$$q go test -p $$q ./...\n", noRead},
+		{"q reassigned", "gate-test:\n\t@" + quota + "; q=4; GOMAXPROCS=$$q go test -p $$q ./...\n", "the recipe assigns the quota variable more than once"},
+		{"GOMAXPROCS not from q", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$n go test -p $$q ./...\n", notBoth},
+		{"quota after the go test", "gate-test:\n\t@GOMAXPROCS=$$q go test -p $$q ./...; " + quota + "\n", notBoth},
+		{"no recipe", "all:\n\t@true\n", "the Makefile has no gate-test recipe"},
 	} {
-		if p := gateQuotaProblem(tc.makefile); p == "" {
-			t.Errorf("%s: the rule passed a Makefile it must fail", tc.name)
+		if got := gateQuotaProblem(tc.makefile); got != tc.want {
+			t.Errorf("%s: gateQuotaProblem = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
