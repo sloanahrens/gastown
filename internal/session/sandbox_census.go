@@ -16,6 +16,12 @@ import (
 // for such a seat: its sandbox has no server to ask.
 var ErrSeatNotLive = errors.New("sandbox seat is not live: its sandbox is absent from the gateway or not Ready")
 
+// ErrListingEmpty is the listing error for a gateway whose reply names no
+// sandboxes at all. Running wraps it, so a caller that can read an empty listing
+// as "no running sandbox" matches it with errors.Is. A seat probe treats it like
+// any other listing error and takes the per-seat probe.
+var ErrListingEmpty = errors.New("no sandboxes listed")
+
 // SandboxCensus is one sling process's read-once view of the sandbox seats. A
 // sling asks the same questions of every seat in its seat decision and again in
 // its admission, and each question was one openshell process per seat per read.
@@ -94,7 +100,7 @@ func (c *SandboxCensus) listingOf(gateway string) *gatewayListing {
 		// An empty reply is not an answer that no seat exists: the registry
 		// may hold records the gateway has lost track of, and reading absent
 		// would skip their probes.
-		l.err = fmt.Errorf("sandbox listing of gateway %q is empty", gateway)
+		l.err = fmt.Errorf("sandbox listing of gateway %q is empty: %w", gateway, ErrListingEmpty)
 	default:
 		l.rows = make(map[string]string, len(entries))
 		for _, e := range entries {
@@ -119,8 +125,8 @@ func (c *SandboxCensus) seatPhase(gateway, name string) (phase string, listed bo
 
 // Running returns the names of the sandboxes gateway lists as Ready, sorted,
 // from the listing this census reads once per sling. A listing that cannot be
-// read, or that names no sandboxes, is an error: an unknown listing must not
-// read as "no sandbox is running".
+// read is an error, and so is one that names no sandboxes, which wraps
+// ErrListingEmpty: an unknown listing must not read as "no sandbox is running".
 func (c *SandboxCensus) Running(gateway string) ([]string, error) {
 	l := c.listingOf(gateway)
 	if l.err != nil {
