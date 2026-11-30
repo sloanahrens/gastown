@@ -60,9 +60,15 @@ things and nothing more:
    `plugin:town-metrics:failed`, which the next good run closes.
 
 The analysis is a no-op on most hours: it reads a stamp, and a stamp younger
-than a day (gt-xfx1k) ends the run after one line. The timeout is 15m because
-the run that is due also builds mango and explores three targets, where a
+than a day (gt-xfx1k) ends the run after one line. The timeout is 15m; a
 snapshot alone (30s per source, `metrics.SourceTimeout`) finished in 5m.
+
+The hourly analysis leaves the box search off: `gt metrics run` never sets
+`AnalysisOptions.BoxSearch`, so no mango command runs and the panel's `targets`
+is an empty list, while the extract, the join and the stamp still publish. The
+search is the quarterly offline re-run, `gt metrics analyse --box-search`. That
+is the command's only flag, and it has no force flag, so the re-run acts only on
+a run that is due.
 
 Run it directly, from inside the town or with `GT_TOWN_ROOT` set:
 

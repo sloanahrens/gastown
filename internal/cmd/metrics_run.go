@@ -124,15 +124,29 @@ type metricsHourSteps struct {
 
 // hostMetricsHourSteps are the hour's jobs over the town it runs in.
 func hostMetricsHourSteps() metricsHourSteps {
+	return hourlyStepsOver(analysisOptions, metrics.OSEnv, runMetricsAnalyseResult)
+}
+
+// hourlyStepsOver is hostMetricsHourSteps over the analysis parts a test swaps:
+// the town's analysis options, the environment they run in, and the analysis
+// itself. Production passes analysisOptions, metrics.OSEnv and
+// runMetricsAnalyseResult; a test passes the real options builder and a fake
+// run, so it reads the options the hourly run builds without an analysis or a
+// host environment (gt-ltx5e9).
+func hourlyStepsOver(
+	optsFor func(string) metrics.AnalysisOptions,
+	envFor func(string) metrics.Env,
+	run func(context.Context, io.Writer, metrics.Env, metrics.AnalysisOptions) (metrics.AnalysisResult, error),
+) metricsHourSteps {
 	return metricsHourSteps{
 		snapshot: runMetricsSnapshot,
 		regime: func(out io.Writer, town string) error {
-			return recordInstallRegimeEvents(out, metrics.OSEnv(town), townMetricsActor)
+			return recordInstallRegimeEvents(out, envFor(town), townMetricsActor)
 		},
 		analyse: func(ctx context.Context, out io.Writer, town string, beforeRun func(context.Context, string)) (metrics.AnalysisResult, error) {
-			opts := analysisOptions(town)
+			opts := optsFor(town)
 			opts.BeforeRun = beforeRun
-			return runMetricsAnalyseResult(ctx, out, metrics.OSEnv(town), opts)
+			return run(ctx, out, envFor(town), opts)
 		},
 		dataset: jevDatasetHour,
 		weekly: func(ctx context.Context, out io.Writer, town string) error {

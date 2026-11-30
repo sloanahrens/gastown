@@ -1080,3 +1080,46 @@ func TestMetricsRunGapsFooterErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestMetricsRunLeavesBoxSearchOff pins the hourly analysis to the box search
+// off: the options gt metrics run builds leave BoxSearch false, so no mango
+// command runs and the panel's targets is an empty list. The row drives the
+// hourly step's real options builder through a fake analysis run, so setting
+// BoxSearch true in the hourly run turns it red (gt-ltx5e9).
+func TestMetricsRunLeavesBoxSearchOff(t *testing.T) {
+	t.Parallel()
+	const town = "/town"
+	tests := []struct {
+		name    string
+		options func(string) metrics.AnalysisOptions
+	}{
+		{name: "hourly", options: analysisOptions},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var (
+				calls   int
+				gotOpts metrics.AnalysisOptions
+			)
+			steps := hourlyStepsOver(
+				tc.options,
+				func(string) metrics.Env { return metrics.Env{} },
+				func(_ context.Context, _ io.Writer, _ metrics.Env, opts metrics.AnalysisOptions) (metrics.AnalysisResult, error) {
+					calls++
+					gotOpts = opts
+					return metrics.AnalysisResult{}, nil
+				},
+			)
+			if _, err := steps.analyse(context.Background(), io.Discard, town, func(context.Context, string) {}); err != nil {
+				t.Fatalf("the hourly analysis step: %v", err)
+			}
+			if calls != 1 {
+				t.Fatalf("the analysis ran %d times, want once", calls)
+			}
+			if gotOpts.BoxSearch {
+				t.Errorf("BoxSearch = true, want false: the hourly run must keep the box search off")
+			}
+		})
+	}
+}
