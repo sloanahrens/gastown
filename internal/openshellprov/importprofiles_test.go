@@ -21,7 +21,7 @@ const (
 type scriptRunner struct {
 	calls  []string
 	stdins []string
-	reply  func(cmd string) ([]byte, error)
+	reply  func(cmd string) ([]byte, []byte, error)
 }
 
 func (s *scriptRunner) Run(name string, args []string, _ []string, stdin io.Reader) ([]byte, []byte, error) {
