@@ -17,8 +17,14 @@ func brokenIdleReclaimDispositionBlocker(d WorkstateDisposition) string {
 	return ""
 }
 
-// brokenIdleReclaimAgentBlocker checks the agent bead fields for a reason
-// the broken-idle polecat named by fields is not safe to reclaim.
+// brokenIdleReclaimAgentBlocker checks the agent bead fields, and the work
+// bead the seat holds, for a reason the broken-idle polecat named by fields is
+// not safe to reclaim.
+//
+// hookBead is the work bead the seat holds as seatWorkBead answers it from the
+// seat's intent record; the caller passes it rather than leaving the check to
+// read fields.HookBead, so a hook the agent bead no longer mirrors still
+// blocks (gt-vlzitq). An empty hookBead is a seat holding no work.
 //
 // worktreeStructurallyMissing must be the caller's own
 // IsStructuralWorktreeError(VerifyWorktreeExists(...)) proof for this same
@@ -29,7 +35,7 @@ func brokenIdleReclaimDispositionBlocker(d WorkstateDisposition) string {
 // A RECORDED dirty status (has_uncommitted/has_stash/has_unpushed) still
 // blocks unconditionally: that is real, historical evidence of work that is
 // now unrecoverable, not an unresolvable unknown.
-func brokenIdleReclaimAgentBlocker(fields *beads.AgentFields, worktreeStructurallyMissing bool) string {
+func brokenIdleReclaimAgentBlocker(fields *beads.AgentFields, hookBead string, worktreeStructurallyMissing bool) string {
 	if fields == nil {
 		return "agent_fields=<missing>"
 	}
@@ -48,8 +54,8 @@ func brokenIdleReclaimAgentBlocker(fields *beads.AgentFields, worktreeStructural
 			return "cleanup_status=" + string(status)
 		}
 	}
-	if strings.TrimSpace(fields.HookBead) != "" {
-		return "hook_bead=" + fields.HookBead
+	if strings.TrimSpace(hookBead) != "" {
+		return "hook_bead=" + hookBead
 	}
 	if strings.TrimSpace(fields.ActiveMR) != "" {
 		return "active_mr=" + fields.ActiveMR

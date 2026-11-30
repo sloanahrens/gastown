@@ -2,9 +2,13 @@ package polecat
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 func TestBrokenIdleReclaimDispositionBlocker(t *testing.T) {
@@ -80,9 +84,10 @@ func TestBrokenIdleReclaimAgentBlocker(t *testing.T) {
 	}
 
 	tests := []struct {
-		name   string
-		mutate func(*beads.AgentFields) *beads.AgentFields
-		want   string
+		name     string
+		hookBead string
+		mutate   func(*beads.AgentFields) *beads.AgentFields
+		want     string
 	}{
 		{name: "clean idle passes", want: ""},
 		{name: "nil fields block", mutate: func(*beads.AgentFields) *beads.AgentFields { return nil }, want: "agent_fields=<missing>"},
@@ -90,7 +95,7 @@ func TestBrokenIdleReclaimAgentBlocker(t *testing.T) {
 		{name: "done state blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.AgentState = string(beads.AgentStateDone); return f }, want: "agent_state=done"},
 		{name: "missing cleanup blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.CleanupStatus = ""; return f }, want: "cleanup_status=<missing>"},
 		{name: "dirty cleanup blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.CleanupStatus = string(CleanupUncommitted); return f }, want: "cleanup_status=has_uncommitted"},
-		{name: "hook blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.HookBead = "gt-work"; return f }, want: "hook_bead=gt-work"},
+		{name: "hook blocks", hookBead: "gt-work", want: "hook_bead=gt-work"},
 		{name: "active mr blocks", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.ActiveMR = "gt-mr"; return f }, want: "active_mr=gt-mr"},
 		{name: "push failed does not block", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.PushFailed = true; return f }, want: ""},
 		{name: "mr failed does not block", mutate: func(f *beads.AgentFields) *beads.AgentFields { f.MRFailed = true; return f }, want: ""},
@@ -103,7 +108,7 @@ func TestBrokenIdleReclaimAgentBlocker(t *testing.T) {
 			if tt.mutate != nil {
 				fields = tt.mutate(fields)
 			}
-			if got := brokenIdleReclaimAgentBlocker(fields, false); got != tt.want {
+			if got := brokenIdleReclaimAgentBlocker(fields, tt.hookBead, false); got != tt.want {
 				t.Fatalf("brokenIdleReclaimAgentBlocker() = %q, want %q", got, tt.want)
 			}
 		})
@@ -128,9 +133,10 @@ func TestBrokenIdleReclaimAgentBlockerGoneWorktree(t *testing.T) {
 	}
 
 	tests := []struct {
-		name   string
-		mutate func(*beads.AgentFields) *beads.AgentFields
-		want   string
+		name     string
+		hookBead string
+		mutate   func(*beads.AgentFields) *beads.AgentFields
+		want     string
 	}{
 		{name: "missing cleanup no longer blocks once worktree is proven gone", want: ""},
 		{
@@ -144,9 +150,9 @@ func TestBrokenIdleReclaimAgentBlockerGoneWorktree(t *testing.T) {
 			want:   "cleanup_status=has_uncommitted",
 		},
 		{
-			name:   "hook still blocks despite gone worktree",
-			mutate: func(f *beads.AgentFields) *beads.AgentFields { f.HookBead = "gt-work"; return f },
-			want:   "hook_bead=gt-work",
+			name:     "hook still blocks despite gone worktree",
+			hookBead: "gt-work",
+			want:     "hook_bead=gt-work",
 		},
 		{
 			name:   "active mr still blocks despite gone worktree",
@@ -161,9 +167,84 @@ func TestBrokenIdleReclaimAgentBlockerGoneWorktree(t *testing.T) {
 			if tt.mutate != nil {
 				fields = tt.mutate(fields)
 			}
-			if got := brokenIdleReclaimAgentBlocker(fields, true); got != tt.want {
+			if got := brokenIdleReclaimAgentBlocker(fields, tt.hookBead, true); got != tt.want {
 				t.Fatalf("brokenIdleReclaimAgentBlocker() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetireReclaimWorkBead holds ReclaimBrokenIdlePolecat to taking
+// the seat's work bead from its intent record: a record naming the hook blocks
+// the reclaim with the same answer the agent bead's own hook_bead gives, the
+// record decides when the two disagree, and a record with no work bead falls
+// back to the agent bead's hook. The record-only row is red without the
+// change: the reclaim used to read the agent bead alone and remove the seat.
+func TestAgentBeadRetireReclaimWorkBead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		record   *intent.Record
+		hookBead string
+		want     string
+	}{
+		{name: "a hook on the agent bead alone blocks", hookBead: "gt-work", want: "hook_bead=gt-work"},
+		{name: "the record's work bead blocks with the agent bead naming no hook", record: &intent.Record{WorkBead: "gt-work"}, want: "hook_bead=gt-work"},
+		{name: "an agreeing record answers the same hook", record: &intent.Record{WorkBead: "gt-work"}, hookBead: "gt-work", want: "hook_bead=gt-work"},
+		{name: "the record's work bead decides over a different agent hook", record: &intent.Record{WorkBead: "gt-record"}, hookBead: "gt-agent", want: "hook_bead=gt-record"},
+		{name: "a record with no work bead and no agent hook reclaims", record: &intent.Record{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, _, bd, added, _ := canonicalWithPolecats(t, true, "toast")
+			mgr.tmux = newFakeProbe()
+			p := added["toast"]
+			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.HookBead = tt.hookBead })
+			if tt.record != nil {
+				writeSeatRecord(t, mgr, "toast", *tt.record)
+			}
+			if err := os.Remove(filepath.Join(p.ClonePath, ".git")); err != nil {
+				t.Fatalf("break worktree .git: %v", err)
+			}
+			err := mgr.ReclaimBrokenIdlePolecat("toast")
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the reclaim to proceed", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("ReclaimBrokenIdlePolecat error = %v, want %s", err, tt.want)
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetireReclaimUnreadableRecord: an intent record that exists but
+// cannot be parsed refuses the reclaim, because the hook it would name cannot
+// be verified, and the seat stays in place. Red without the change: no record
+// read happens, so the reclaim proceeds on the agent bead alone.
+func TestAgentBeadRetireReclaimUnreadableRecord(t *testing.T) {
+	t.Parallel()
+	mgr, _, _, added, _ := canonicalWithPolecats(t, true, "toast")
+	mgr.tmux = newFakeProbe()
+	p := added["toast"]
+	seat := intentSeat(mgr.rig.Name, "toast")
+	if err := os.MkdirAll(filepath.Dir(seat.Path(mgr.townRoot)), 0o755); err != nil {
+		t.Fatalf("create intent record dir: %v", err)
+	}
+	if err := os.WriteFile(seat.Path(mgr.townRoot), []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("write malformed intent record: %v", err)
+	}
+	if err := os.Remove(filepath.Join(p.ClonePath, ".git")); err != nil {
+		t.Fatalf("break worktree .git: %v", err)
+	}
+	err := mgr.ReclaimBrokenIdlePolecat("toast")
+	if err == nil || !strings.Contains(err.Error(), "malformed intent record") {
+		t.Fatalf("ReclaimBrokenIdlePolecat = %v, want a refusal naming the unreadable record", err)
+	}
+	if _, statErr := os.Stat(mgr.polecatDir("toast")); statErr != nil {
+		t.Fatalf("polecat dir should be preserved after the refused reclaim: %v", statErr)
 	}
 }
