@@ -1560,6 +1560,11 @@ func (l *Lander) Land(ctx context.Context, w Work) (Result, error) {
 	// merge and the record run in finishCar once it passes.
 	rv, err := l.reviewCar(ctx, c)
 	if err != nil {
+		if errors.Is(err, ErrNoStoredVerdict) {
+			// A stored-only pass ends here with nothing to consume: say so, so a
+			// reader of the log can tell it is no longer in flight (gt-li15rj).
+			l.logf("%s: set aside: no stored review to consume; it lands in its own turn", w.BeadID)
+		}
 		return Result{}, err
 	}
 	res = Result{LandedCommit: c.merged, PatchID: c.patchID, Base: p.base,

@@ -453,6 +453,54 @@ func TestVerdictReuseStoredOnlyConflictGoneDeleteFails(t *testing.T) {
 	storedOnlyUntouched(t, f, func() int { return len(f.review.calls) }, writes)
 }
 
+// TestLandStoredOnlyLogsSetAside: a stored-only pass whose store holds no verdict
+// ends after the merge with one line saying so, and returns ErrNoStoredVerdict
+// (gt-li15rj). Dropping the line leaves the dashboard reading the pass as still
+// merging.
+func TestLandStoredOnlyLogsSetAside(t *testing.T) {
+	t.Parallel()
+	f, l, _, _ := reuseLandSetup(t)
+	var out bytes.Buffer
+	l.Out = &out
+	f.work.StoredOnly = true
+	_, err := l.Land(context.Background(), f.work)
+	if !errors.Is(err, ErrNoStoredVerdict) {
+		t.Fatalf("Land error = %v; want ErrNoStoredVerdict", err)
+	}
+	log := out.String()
+	merge := strings.Index(log, "gt-abc: merged")
+	const setAside = "gt-abc: set aside: no stored review to consume; it lands in its own turn"
+	at := strings.Index(log, setAside)
+	if at < 0 {
+		t.Fatalf("log does not carry the set aside line:\n%s", log)
+	}
+	if merge < 0 || at < merge {
+		t.Errorf("set aside at %d does not follow the merge line at %d:\n%s", at, merge, log)
+	}
+	if n := strings.Count(log, "set aside:"); n != 1 {
+		t.Errorf("set aside line logged %d time(s); want 1:\n%s", n, log)
+	}
+}
+
+// TestLandStoredOnlyReviewRejectionLogsNoSetAside: a stored-only pass that ends
+// on a stored request_changes is a review rejection, not a set aside, and logs no
+// set aside line (gt-li15rj). Logging on every reviewCar error turns this red.
+func TestLandStoredOnlyReviewRejectionLogsNoSetAside(t *testing.T) {
+	t.Parallel()
+	f, l, store, key := reuseLandSetup(t)
+	rec := reuseAskRecord(key, f.base, l.now().Add(-time.Minute))
+	rec.Verdict = storedOnlyRejection()
+	storedOnlyPut(t, store, rec)
+	var out bytes.Buffer
+	l.Out = &out
+	f.work.StoredOnly = true
+	_, err := l.Land(context.Background(), f.work)
+	f.assertRejected(t, err, RejectReview, LabelRework)
+	if strings.Contains(out.String(), "set aside") {
+		t.Errorf("a stored review rejection logged a set aside line:\n%s", out.String())
+	}
+}
+
 // TestVerdictReuseStoredOnlyConflictRejectDeleteFails: a stored conflict that
 // still conflicts rejects even when its record cannot be deleted; the failure
 // is logged and the rejection stands, so a store fault cannot keep the author's
