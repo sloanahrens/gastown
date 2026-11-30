@@ -866,6 +866,9 @@ func TestAgentBeadRetireReaperTownRoot(t *testing.T) {
 		wantErr error
 	}{
 		{name: "a found town root", root: "/town", want: "/town"},
+		// workspace.FindFromCwd answers "" with no error when no town exists
+		// (find in internal/workspace/find.go); ErrNotFound is what the
+		// OrError lookups return, which these commands do not call.
 		{name: "no town", root: "", want: ""},
 		{name: "a failed lookup refuses", root: "/ignored", err: failed, want: "", wantErr: failed},
 	}
