@@ -18,9 +18,9 @@ var retireSeat = intent.Seat{Rig: "gastown", Role: "polecat", Name: "ruby"}
 // the wall clock.
 var retireNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
-// TestAgentBeadRetireRead holds Read to the facts its intent record carries,
-// to the zero facts of a seat with no record, and to its fail-closed answer
-// for a record it cannot read.
+// TestAgentBeadRetireRead holds Read to the facts its intent record carries —
+// the record's last write time included — to the zero facts of a seat with no
+// record, and to its fail-closed answer for a record it cannot read.
 func TestAgentBeadRetireRead(t *testing.T) {
 	t.Parallel()
 	end := intent.TurnEnd{
@@ -53,6 +53,7 @@ func TestAgentBeadRetireRead(t *testing.T) {
 				CleanupStatus: "has_unpushed",
 				LastWorkBead:  "gt-last",
 				Desired:       intent.DesiredRun,
+				UpdatedAt:     retireNow,
 			},
 		},
 		{
@@ -62,7 +63,7 @@ func TestAgentBeadRetireRead(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: Facts{WorkBead: "gt-work", Desired: intent.DesiredSubmitted},
+			want: Facts{WorkBead: "gt-work", Desired: intent.DesiredSubmitted, UpdatedAt: retireNow},
 		},
 		{
 			name: "a parked record",
@@ -170,6 +171,11 @@ func TestAgentBeadRetireDisagreements(t *testing.T) {
 		{
 			name: "equal records",
 			f:    equalFacts,
+			a:    equalBead,
+		},
+		{
+			name: "a different updated time",
+			f:    withFacts(equalFacts, func(f *Facts) { f.UpdatedAt = retireNow }),
 			a:    equalBead,
 		},
 		{
