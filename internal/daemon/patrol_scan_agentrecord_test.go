@@ -58,7 +58,7 @@ func TestAgentBeadRetireRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	const rig, seat = "retire", "record-unreadable"
 	readErr := errors.New("the record is not a record")
-	h, _ := agentBeadRetireHost(t, rig, seat, []seatFactsAnswer{{err: readErr}})
+	h, _ := agentBeadRetireHost(t, rig, seat, []seatFactsAnswer{{err: readErr}}, "")
 	got, err := h.AgentRecord(rig, seat)
 	if !errors.Is(err, readErr) {
 		t.Fatalf("AgentRecord error = %v, want the record read's %v", err, readErr)
@@ -84,7 +84,7 @@ func recordFromIntentHost(t *testing.T, rig, name string, facts seatfacts.Facts)
 // TestAgentBeadRetireRecordFromIntent: AgentRecord answers a seat whose
 // intent-record facts can build the record with that record and does not read
 // the agent bead; a seat whose facts cannot answer reads the agent bead and
-// returns its values.
+// returns its values, keeping the bead's hook even when a turn state is recorded.
 func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 	t.Parallel()
 	const rig, name = "retire", "record-from-intent"
@@ -94,14 +94,18 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 		HookBead: "gt-hook", LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}
 	noWork := answer
 	noWork.WorkBead = ""
+	hookKept := agentBeadRetireBead
+	hookKept.HookBead = "gt-hook"
 	tests := []struct {
 		name         string
+		beadHook     string
 		facts        seatfacts.Facts
 		want         patrolscan.AgentRecord
 		wantBeadRead bool
 	}{
 		{name: "facts that answer build the record with no agent bead read", facts: answer, want: fromFacts},
 		{name: "facts that cannot answer read the agent bead", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
+		{name: "a recorded turn state and an empty work bead keep the agent bead's hook", beadHook: "gt-hook", facts: noWork, want: hookKept, wantBeadRead: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,6 +114,7 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 			fields := agentBeadRetireFields
 			fields.Rig = rig
+			fields.HookBead = tc.beadHook
 			bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
 			got, err := h.AgentRecord(rig, name)
 			if err != nil {

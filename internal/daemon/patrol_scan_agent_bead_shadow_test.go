@@ -47,11 +47,12 @@ type seatFactsAnswer struct {
 // for the whole daemon process, so the seat's entries are dropped before and
 // after the test: a line this test's seat logged in another test must not stand
 // in for one it should write here.
-func agentBeadRetireHost(t *testing.T, rig, name string, answers []seatFactsAnswer) (*patrolScanHost, *bytes.Buffer) {
+func agentBeadRetireHost(t *testing.T, rig, name string, answers []seatFactsAnswer, beadHook string) (*patrolScanHost, *bytes.Buffer) {
 	t.Helper()
 	town := t.TempDir()
 	fields := agentBeadRetireFields
 	fields.Rig = rig
+	fields.HookBead = beadHook
 	bd := newWorkBD(t)
 	bd.db.Seed(beads.Issue{
 		ID:          beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, rig), rig, name),
@@ -125,6 +126,8 @@ func TestAgentBeadRetireShadow(t *testing.T) {
 		// answers is what the fake record read returns, one per read, and the
 		// row makes one read for each.
 		answers []seatFactsAnswer
+		// beadHook, when set, is the agent bead's hook the facts hold none of.
+		beadHook string
 		// loggerFromRead is the first read, counting from 1, made with the host's
 		// logger attached; 0 means every read has one. Before it the host has
 		// none, as a host without one would.
@@ -135,6 +138,13 @@ func TestAgentBeadRetireShadow(t *testing.T) {
 			name:    "an agreeing record logs nothing",
 			seat:    "shadow-agreeing",
 			answers: []seatFactsAnswer{{facts: agreeingFacts()}},
+		},
+		{
+			name:     "a bead hook a seat's facts hold none of logs a work_bead disagreement",
+			seat:     "shadow-work-bead",
+			beadHook: "gt-hook",
+			answers:  []seatFactsAnswer{{facts: agreeingFacts()}},
+			want:     line("shadow-work-bead", "work_bead intent= bead=gt-hook"),
 		},
 		{
 			name: "a disagreement logs once however many reads find it",
@@ -210,7 +220,9 @@ func TestAgentBeadRetireShadow(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, logs := agentBeadRetireHost(t, rig, tc.seat, tc.answers)
+			h, logs := agentBeadRetireHost(t, rig, tc.seat, tc.answers, tc.beadHook)
+			wantBead := agentBeadRetireBead
+			wantBead.HookBead = tc.beadHook
 			for read := 1; read <= len(tc.answers); read++ {
 				if read >= tc.loggerFromRead {
 					h.d.logger = log.New(logs, "", 0)
@@ -221,8 +233,8 @@ func TestAgentBeadRetireShadow(t *testing.T) {
 				if err != nil {
 					t.Fatalf("read %d: AgentRecord: %v", read, err)
 				}
-				if got != agentBeadRetireBead {
-					t.Fatalf("read %d: AgentRecord = %+v, want the bead's %+v", read, got, agentBeadRetireBead)
+				if got != wantBead {
+					t.Fatalf("read %d: AgentRecord = %+v, want the bead's %+v", read, got, wantBead)
 				}
 			}
 			if got := logs.String(); got != tc.want {
