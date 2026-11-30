@@ -1501,3 +1501,99 @@ func TestSweepPartialBatchKeepsAnEmptyStatus(t *testing.T) {
 		t.Errorf("shows %v; want no Show for an id the batch answered", store.shows)
 	}
 }
+
+// TestSweepRemembersABranchNotMerged: a branch answered not merged, no error,
+// stays out of the next listing at that hash; a moved head is judged (gt-g7tiv2).
+func TestSweepRemembersABranchNotMerged(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	const parked = "polecat/opal/gt-nmr0+x1"
+	h.seedLeftover(t, parked, "gt-nmr0", "closed", false, 2*time.Hour)
+	store := &batchStore{Beads: h.bd, fake: h.bd}
+	h.w.Beads = store
+	h.w.Pass(context.Background())
+	// Now merged at the same hash: a merge test would delete it, a bead read would show.
+	h.remote.landed[parked] = true
+	reads := len(store.batches) + len(store.shows)
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	if got := len(store.batches) + len(store.shows); got != reads || len(h.remote.deleted) != 0 {
+		t.Fatalf("same hash: %d bead reads, deleted %v; want no bead read and no merge test", got-reads, h.remote.deleted)
+	}
+	moved := headFor(parked + "-moved")
+	h.remote.remoteRefs["refs/heads/"+parked] = moved
+	h.remote.times[moved] = h.now.Add(-2 * time.Hour)
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	if !slices.Equal(h.remote.deleted, []string{parked}) {
+		t.Fatalf("deleted %v; want the moved head judged again and deleted", h.remote.deleted)
+	}
+}
+
+// TestSweepForgetsABranchGoneFromOrigin: a remembered branch that left origin
+// is forgotten at the next listing, so pushing it again judges it (gt-g7tiv2).
+func TestSweepForgetsABranchGoneFromOrigin(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	const parked = "polecat/opal/gt-nfg+x1"
+	h.seedLeftover(t, parked, "gt-nfg", "closed", false, 2*time.Hour)
+	h.w.Pass(context.Background())
+	delete(h.remote.remoteRefs, "refs/heads/"+parked)
+	h.remote.landed[parked] = true
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	h.remote.remoteRefs["refs/heads/"+parked] = headFor(parked)
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	if !slices.Equal(h.remote.deleted, []string{parked}) {
+		t.Fatalf("deleted %v; want the branch pushed again at the same hash judged and deleted", h.remote.deleted)
+	}
+}
+
+// TestSweepRemembersOnlyNotMerged: a bead read error, an open bead, a failed
+// merge test, a tip too young, an unreadable commit time and a failed delete
+// are no answer, so the branch is judged again next sweep (gt-g7tiv2).
+func TestSweepRemembersOnlyNotMerged(t *testing.T) {
+	t.Parallel()
+	const parked = "polecat/opal/gt-nmo+x1"
+	for _, tc := range []struct {
+		name, status, fail string
+		age                time.Duration
+	}{
+		{"a bead read error", "closed", "show", 2 * time.Hour},
+		{"an open bead", "open", "", 2 * time.Hour},
+		{"a merge test error", "closed", "landed", 2 * time.Hour},
+		{"a tip too young", "closed", "", 10 * time.Minute},
+		{"an unreadable commit time", "closed", "time", 2 * time.Hour},
+		{"a failed delete", "closed", "delete", 2 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.seedLeftover(t, parked, "gt-nmo", tc.status, true, tc.age)
+			switch tc.fail {
+			case "show":
+				h.w.Beads = &perRecordStore{Beads: h.bd, fake: h.bd}
+				h.bd.FailWith("show", errors.New("bd show: context deadline exceeded"))
+			case "landed":
+				h.remote.landedErr = errors.New("git cherry: exit 128")
+			case "time":
+				h.remote.timeErr = errors.New("git log: bad object")
+			case "delete":
+				h.remote.deleteErr = map[string]error{parked: errors.New("no lease")}
+			}
+			h.w.Pass(context.Background())
+			if len(h.remote.deleted) != 0 {
+				t.Fatalf("first sweep deleted %v; want the branch kept", h.remote.deleted)
+			}
+			h.remote.landedErr, h.remote.timeErr, h.remote.deleteErr = nil, nil, nil
+			h.bd.FailWith("show", nil)
+			h.bd.Seed(beads.Issue{ID: "gt-nmo", Title: "work", Status: "closed", Type: "task"})
+			h.now = h.now.Add(2 * time.Hour)
+			h.w.Pass(context.Background())
+			if !slices.Equal(h.remote.deleted, []string{parked}) {
+				t.Fatalf("deleted %v; want the next sweep to judge the branch again and delete it", h.remote.deleted)
+			}
+		})
+	}
+}

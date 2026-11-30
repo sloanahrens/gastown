@@ -336,9 +336,10 @@ const sweepBatchSize = 5
 
 // sweepQueueDue answers the next batch of leftover polecat branches to judge.
 // It lists origin only when the queue is empty and the interval since the last
-// listing has passed (the first call always lists), keeping the refs
-// beadForBranch accepts; the caller takes answered refs off, and a failed
-// listing is logged, queues nothing and waits the interval.
+// listing has passed (the first call always lists), forgetting a remembered
+// branch the listing no longer shows, then keeping beadForBranch's refs but
+// one the merge test answered not merged at its hash; the caller takes
+// answered refs off, and a failed listing is logged, queues nothing and waits.
 func (w *Worker) sweepQueueDue() []RemoteRef {
 	if len(w.sweepQueue) == 0 {
 		interval := w.SweepInterval
@@ -352,9 +353,17 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 				w.logf("queueing the leftover polecat branches: listing: %v", err)
 				return nil
 			}
+			seen := make(map[string]bool, len(w.sweepNotMerged))
 			for _, ref := range refs {
-				if beadForBranch(strings.TrimPrefix(ref.Name, "refs/heads/")) != "" {
+				branch := strings.TrimPrefix(ref.Name, "refs/heads/")
+				seen[branch] = true
+				if beadForBranch(branch) != "" && w.sweepNotMerged[branch] != ref.Hash {
 					w.sweepQueue = append(w.sweepQueue, ref)
+				}
+			}
+			for branch := range w.sweepNotMerged {
+				if !seen[branch] {
+					delete(w.sweepNotMerged, branch)
 				}
 			}
 		}
@@ -428,6 +437,12 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
 			continue
 		}
 		if !merged {
+			// The one answer worth remembering: not merged, no error. Nothing
+			// persists, so a restart judges the branch once more.
+			if w.sweepNotMerged == nil {
+				w.sweepNotMerged = map[string]string{}
+			}
+			w.sweepNotMerged[branch] = ref.Hash
 			w.sweepLog(branch, "kept %s: not merged into %s", branch, w.WatchTarget)
 			continue
 		}

@@ -335,6 +335,11 @@ type Worker struct {
 	sweptAt time.Time
 	// sweepQueue holds the refs a listing found, in listing order, until the caller takes them off.
 	sweepQueue []RemoteRef
+	// sweepNotMerged is the hash each leftover branch answered not merged at:
+	// a later listing skips it there until its head moves (gt-g7tiv2). Keyed
+	// on the hash alone because the target moves almost every pass, so a
+	// branch merged onto it another way waits for a new head or a restart.
+	sweepNotMerged map[string]string
 	// sweepLogged are the leftover branches the sweep has already reported
 	// this run: one line per branch, not one per hour.
 	sweepLogged map[string]bool
