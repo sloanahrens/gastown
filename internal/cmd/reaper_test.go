@@ -850,3 +850,69 @@ func TestPurgeReaperDatabaseDryRunAndNonTargetsStaySilent(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentBeadRetireCommandsLookUpTheTownRoot drives the hand-run purge and
+// run commands' town-root lookup with each outcome the bead names: a found root
+// continues, "" (no town) continues without intent protection, and a failed
+// lookup refuses instead of sweeping without it (gt-arefvq). --db names an
+// invalid database, so each command stops before it opens a Dolt connection.
+//
+//testpolicy:allow parallel — the commands read the process working directory (workspace.FindFromCwd) and the --db flag, which t.Chdir and setReaperFlag set for the whole process
+func TestAgentBeadRetireCommandsLookUpTheTownRoot(t *testing.T) {
+	commands := map[string]*cobra.Command{"purge": reaperPurgeCmd, "run": reaperRunCmd}
+	for _, cmd := range commands {
+		setReaperFlag(t, cmd, "db", "bad name!")
+	}
+
+	tests := []struct {
+		name    string
+		setup   func(t *testing.T)
+		wantErr bool
+	}{
+		{
+			name: "a found town root continues",
+			setup: func(t *testing.T) {
+				town := t.TempDir()
+				writeTownFile(t, filepath.Join(town, "mayor", "town.json"), `{"name":"test-town"}`)
+				//testpolicy:allow no-chdir — the town root is the input under test: the commands take no directory argument
+				t.Chdir(town)
+			},
+		},
+		{
+			name: "a town-less run continues",
+			setup: func(t *testing.T) {
+				//testpolicy:allow no-chdir — an empty directory is the no-town input under test
+				t.Chdir(t.TempDir())
+			},
+		},
+		{
+			name: "a failed lookup refuses",
+			setup: func(t *testing.T) {
+				dir := t.TempDir()
+				//testpolicy:allow no-chdir — a removed working directory is the failed-lookup input under test
+				t.Chdir(dir)
+				if err := os.RemoveAll(dir); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.setup(t)
+			for name, cmd := range commands {
+				err := cmd.RunE(cmd, nil)
+				if tt.wantErr {
+					if err == nil || !strings.Contains(err.Error(), "find the town root to read the intent records") {
+						t.Errorf("%s = %v, want the lookup refusal", name, err)
+					}
+					continue
+				}
+				if err != nil {
+					t.Errorf("%s = %v, want it to continue", name, err)
+				}
+			}
+		})
+	}
+}

@@ -464,16 +464,21 @@ func collectAgentReferences(ctx context.Context, db *beadsql.DB, query string, p
 	return nil
 }
 
+// TownRoot is the town whose seats' intent records protect a wisp, a distinct
+// type from the database name beside it so the two cannot be swapped, and its
+// zero value is a town-less run that reads no records (gt-arefvq).
+type TownRoot string
+
 // addIntentWorkBeads adds to set the work beads the seats' intent records under
 // townRoot name. A record that cannot be read is an error, so no sweep acts on
 // a partial set and closes or deletes a wisp a seat still points at
 // (gt-arefvq). An empty townRoot is a town-less run: there are no records to
 // read.
-func addIntentWorkBeads(townRoot string, set map[string]bool) error {
+func addIntentWorkBeads(townRoot TownRoot, set map[string]bool) error {
 	if townRoot == "" {
 		return nil
 	}
-	workBeads, err := IntentWorkBeads(townRoot)
+	workBeads, err := IntentWorkBeads(string(townRoot))
 	if err != nil {
 		return fmt.Errorf("read intent records: %w", err)
 	}
@@ -579,7 +584,7 @@ func hasColumns(ctx context.Context, db *beadsql.DB, table string, columns ...st
 }
 
 // Scan counts reaper candidates in a database without modifying anything.
-func Scan(db *beadsql.DB, townRoot, dbName string, maxAge, purgeAge, mailDeleteAge, staleIssueAge time.Duration) (*ScanResult, error) {
+func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, mailDeleteAge, staleIssueAge time.Duration) (*ScanResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), DefaultQueryTimeout)
 	defer cancel()
 
@@ -716,7 +721,7 @@ func Scan(db *beadsql.DB, townRoot, dbName string, maxAge, purgeAge, mailDeleteA
 // Reap closes stale wisps in a database whose parent molecule is already closed.
 // Candidates are selected with read-only SQL on db; every close goes through
 // w (bd close --force), which may be nil only for a dry run.
-func Reap(db *beadsql.DB, w Writer, townRoot, dbName string, maxAge time.Duration, dryRun bool) (*ReapResult, error) {
+func Reap(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, maxAge time.Duration, dryRun bool) (*ReapResult, error) {
 	if !dryRun && w == nil {
 		return nil, ErrNoWriter
 	}
@@ -897,13 +902,13 @@ func selectIDs(ctx context.Context, db *beadsql.DB, query string, args ...interf
 // report the partial purge instead of a silent zero (gt-2wesb). A chunk that
 // failed on a transient error is retried with backoff first, and
 // RetriedChunks counts the chunks that succeeded only on a retry (gt-ujklm).
-func Purge(db *beadsql.DB, w Writer, townRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool) (*PurgeResult, error) {
+func Purge(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool) (*PurgeResult, error) {
 	return purge(db, w, townRoot, dbName, purgeAge, mailDeleteAge, dryRun, time.Sleep)
 }
 
 // purge is Purge with the wait between delete retries injected, so a test
 // drives the backoff on a fake and never sleeps (gt-ujklm).
-func purge(db *beadsql.DB, w Writer, townRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool, sleep func(time.Duration)) (*PurgeResult, error) {
+func purge(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool, sleep func(time.Duration)) (*PurgeResult, error) {
 	if !dryRun && w == nil {
 		return nil, ErrNoWriter
 	}
@@ -934,7 +939,7 @@ func purge(db *beadsql.DB, w Writer, townRoot, dbName string, purgeAge, mailDele
 // chunk to onFailedChunks, so a partial purge keeps the chunks it could not
 // delete. It adds to *retriedChunks the chunks that succeeded only on a retry
 // (gt-ujklm).
-func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot string, purgeAge time.Duration, dryRun bool, onFailedChunks func([]PurgeChunkFailure), retriedChunks *int, sleep func(time.Duration)) (int, []Anomaly, error) {
+func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot TownRoot, purgeAge time.Duration, dryRun bool, onFailedChunks func([]PurgeChunkFailure), retriedChunks *int, sleep func(time.Duration)) (int, []Anomaly, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 

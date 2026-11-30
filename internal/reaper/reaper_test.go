@@ -24,7 +24,7 @@ import (
 // noTown is the town root a sweep gets in a test with no intent records to
 // protect: the empty string is the town-less path, so the sweep reads none
 // (gt-arefvq).
-const noTown = ""
+const noTown TownRoot = ""
 
 func TestValidateDBName(t *testing.T) {
 	t.Parallel()
@@ -198,7 +198,7 @@ func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	// Scan's preview counts the same set the sweeps write.
-	scan, err := Scan(db, town, "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, TownRoot(town), "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
 		t.Errorf("Scan PurgeCandidates = %d, want 1 (only purged)", scan.PurgeCandidates)
 	}
 
-	res, err := Reap(db, state.writer(), town, "testdb", 24*time.Hour, false)
+	res, err := Reap(db, state.writer(), TownRoot(town), "testdb", 24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Reap: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
 		t.Errorf("reaped status = %q, want closed (nothing references it)", got)
 	}
 
-	pres, err := Purge(db, state.writer(), town, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
+	pres, err := Purge(db, state.writer(), TownRoot(town), "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
@@ -261,21 +261,21 @@ func TestAgentBeadRetireUnreadableIntentRecordStopsSweep(t *testing.T) {
 		{
 			name: "scan",
 			sweep: func(_ *fakeReaperState, db *beadsql.DB) error {
-				_, err := Scan(db, town, "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+				_, err := Scan(db, TownRoot(town), "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 				return err
 			},
 		},
 		{
 			name: "reap",
 			sweep: func(state *fakeReaperState, db *beadsql.DB) error {
-				_, err := Reap(db, state.writer(), town, "testdb", 24*time.Hour, false)
+				_, err := Reap(db, state.writer(), TownRoot(town), "testdb", 24*time.Hour, false)
 				return err
 			},
 		},
 		{
 			name: "purge",
 			sweep: func(state *fakeReaperState, db *beadsql.DB) error {
-				_, err := Purge(db, state.writer(), town, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
+				_, err := Purge(db, state.writer(), TownRoot(town), "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
 				return err
 			},
 		},

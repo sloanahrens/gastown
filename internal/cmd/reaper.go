@@ -564,7 +564,7 @@ Use this to understand the state before deciding what to reap.`,
 				continue
 			}
 
-			result, err := reaper.Scan(db, townRoot, dbName, maxAge, purgeAge, mailAge, staleAge)
+			result, err := reaper.Scan(db, reaper.TownRoot(townRoot), dbName, maxAge, purgeAge, mailAge, staleAge)
 			db.Close()
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "%s: scan error: %v\n", dbName, err)
@@ -690,7 +690,7 @@ Returns the count of reaped wisps. Use --dry-run to preview.`,
 				reapFailures++
 				continue
 			}
-			result, err := reaper.Reap(db, w, townRoot, dbName, maxAge, reaperDryRun)
+			result, err := reaper.Reap(db, w, reaper.TownRoot(townRoot), dbName, maxAge, reaperDryRun)
 			db.Close()
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "%s: reap error: %v\n", dbName, err)
@@ -811,12 +811,9 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 			return err
 		}
 
-		// A town-less hand run stays supported: FindFromCwd reports "" with no
-		// error. A failed lookup refuses rather than read no intent records and
-		// drop their protection (gt-arefvq).
-		townRoot, err := workspace.FindFromCwd()
+		townRoot, err := reaperTownRoot(workspace.FindFromCwd)
 		if err != nil {
-			return fmt.Errorf("find the town root to read the intent records: %w", err)
+			return err
 		}
 
 		databases := reaperDatabaseNames()
@@ -838,6 +835,18 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 			stderr:   os.Stderr,
 		})
 	},
+}
+
+// reaperTownRoot is the town-root lookup the hand-run reaper commands make
+// before their sweep. "" is a town-less run, which sweeps without intent
+// protection; a failed lookup is refused rather than read no records and drop
+// the protection silently (gt-arefvq).
+func reaperTownRoot(find func() (string, error)) (string, error) {
+	townRoot, err := find()
+	if err != nil {
+		return "", fmt.Errorf("find the town root to read the intent records: %w", err)
+	}
+	return townRoot, nil
 }
 
 // reaperPurgeOutcome is one database's purge for `gt reaper purge`: the result
@@ -953,7 +962,7 @@ func purgeReaperDatabase(townRoot, dbName string, purgeAge, mailAge time.Duratio
 		close:     func(db *beadsql.DB) error { return db.Close() },
 		writer:    func() (reaper.Writer, error) { return reaperWriter(dbName) },
 		purge: func(db *beadsql.DB, w reaper.Writer) (*reaper.PurgeResult, error) {
-			return reaper.Purge(db, w, townRoot, dbName, purgeAge, mailAge, reaperDryRun)
+			return reaper.Purge(db, w, reaper.TownRoot(townRoot), dbName, purgeAge, mailAge, reaperDryRun)
 		},
 	})
 }
@@ -1204,12 +1213,9 @@ it by hand.`,
 			return err
 		}
 
-		// A town-less hand run stays supported: FindFromCwd reports "" with no
-		// error. A failed lookup refuses rather than read no intent records and
-		// drop their protection (gt-arefvq).
-		townRoot, err := workspace.FindFromCwd()
+		townRoot, err := reaperTownRoot(workspace.FindFromCwd)
 		if err != nil {
-			return fmt.Errorf("find the town root to read the intent records: %w", err)
+			return err
 		}
 
 		autoCloseDisarmed, autoCloseReason := reaperAutoCloseDisarmed()
@@ -1252,7 +1258,7 @@ it by hand.`,
 			}
 
 			// Scan
-			scanResult, err := reaper.Scan(db, townRoot, dbName, maxAge, purgeAge, mailAge, staleAge)
+			scanResult, err := reaper.Scan(db, reaper.TownRoot(townRoot), dbName, maxAge, purgeAge, mailAge, staleAge)
 			if err != nil {
 				fmt.Printf("%s: scan error: %v\n", dbName, err)
 				db.Close()
@@ -1272,7 +1278,7 @@ it by hand.`,
 			}
 
 			// Reap
-			reapResult, err := reaper.Reap(db, w, townRoot, dbName, maxAge, reaperDryRun)
+			reapResult, err := reaper.Reap(db, w, reaper.TownRoot(townRoot), dbName, maxAge, reaperDryRun)
 			if err != nil {
 				fmt.Printf("%s: reap error: %v\n", dbName, err)
 				openFailures++
@@ -1284,7 +1290,7 @@ it by hand.`,
 			}
 
 			// Purge
-			purgeResult, err := reaper.Purge(db, w, townRoot, dbName, purgeAge, mailAge, reaperDryRun)
+			purgeResult, err := reaper.Purge(db, w, reaper.TownRoot(townRoot), dbName, purgeAge, mailAge, reaperDryRun)
 			if err != nil {
 				fmt.Printf("%s: purge error: %v\n", dbName, err)
 			} else {
