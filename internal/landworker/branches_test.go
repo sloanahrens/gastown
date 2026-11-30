@@ -1475,6 +1475,69 @@ func TestSweepSliceStopsOnDrain(t *testing.T) {
 	}
 }
 
+// TestSweepFetchesTheTargetOncePerSlice: the target is fetched once, before
+// the first merge test, and not at all when no branch reaches one (gt-mcs1uj).
+func TestSweepFetchesTheTargetOncePerSlice(t *testing.T) {
+	t.Parallel()
+	t.Run("a slice judged", func(t *testing.T) {
+		t.Parallel()
+		h := sweepFixture(t, 4)
+		h.w.Pass(context.Background())
+		want := []string{"fetch", "merge", "merge", "merge", "merge"}
+		if h.remote.fetchTargetN != 1 || !slices.Equal(h.remote.events, want) {
+			t.Fatalf("fetches %d, events %v; want one fetch before the four merge tests %v", h.remote.fetchTargetN, h.remote.events, want)
+		}
+	})
+	t.Run("no branch judged", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		for i := 0; i < 4; i++ {
+			bead := fmt.Sprintf("gt-nf%02d", i)
+			h.seedLeftover(t, "polecat/opal/"+bead+"+x1", bead, "open", true, 2*time.Hour)
+		}
+		h.w.Pass(context.Background())
+		if h.remote.fetchTargetN != 0 || len(h.remote.events) != 0 {
+			t.Fatalf("fetches %d, events %v; want no fetch when no branch reaches the merge test", h.remote.fetchTargetN, h.remote.events)
+		}
+	})
+}
+
+// TestSweepTargetFetchFailureJudgesNothing: a failed target fetch judges,
+// deletes and remembers nothing of the slice, which a later sweep re-lists.
+func TestSweepTargetFetchFailureJudgesNothing(t *testing.T) {
+	t.Parallel()
+	h := sweepFixture(t, 3)
+	h.remote.fetchTargetErr = errors.New("fetch: could not read from remote")
+	var logs []string
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+
+	h.w.Pass(context.Background())
+
+	if h.remote.fetchTargetN != 1 {
+		t.Errorf("fetches %d; want the slice's one attempt", h.remote.fetchTargetN)
+	}
+	if len(h.remote.deleted) != 0 || !slices.Equal(h.remote.events, []string{"fetch"}) {
+		t.Errorf("deleted %v, events %v; want no branch judged after the failed fetch", h.remote.deleted, h.remote.events)
+	}
+	if len(h.w.sweepNotMerged) != 0 {
+		t.Errorf("remembered %v; want no branch remembered", h.w.sweepNotMerged)
+	}
+	if len(h.w.sweepQueue) != 0 {
+		t.Errorf("queue %v; want the failed slice off it", h.w.sweepQueue)
+	}
+	if !logged(logs, "fetch: could not read from remote") {
+		t.Errorf("logs %q; want the failed fetch named", logs)
+	}
+
+	h.remote.fetchTargetErr = nil
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+
+	if len(h.remote.deleted) != 3 {
+		t.Fatalf("deleted %v after the fetch recovered; want the later sweep to judge all three", h.remote.deleted)
+	}
+}
+
 // TestSweepPartialBatchKeepsAnEmptyStatus: a batch entry whose status is empty
 // says nothing about the bead, and an unknown status never licenses a delete.
 // Counting an empty status done deletes the branch (gt-vnktef).

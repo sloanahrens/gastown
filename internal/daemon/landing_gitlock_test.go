@@ -143,7 +143,10 @@ func TestLandingGitLock(t *testing.T) {
 	}{
 		{"Contains", func(r gitRemote) error { _, err := r.Contains("main", head); return err }, []string{"fetch"}},
 		{"FetchTarget", func(r gitRemote) error { return r.FetchTarget("main") }, []string{"fetch"}},
-		{"BranchLandedOn", func(r gitRemote) error { _, err := r.BranchLandedOn("main", "polecat/x", head); return err }, []string{"fetch"}},
+		// The sweep fetches the target itself, once per slice, so the merge
+		// test is no ref write for a command the repository already holds
+		// (gt-mcs1uj).
+		{"BranchLandedOn", func(r gitRemote) error { _, err := r.BranchLandedOn("main", "polecat/x", head); return err }, nil},
 		{"DeleteRemoteBranchIfAt", func(r gitRemote) error { return r.DeleteRemoteBranchIfAt("polecat/x", head) }, []string{"delete remote"}},
 		{"DeleteLocalBranch", func(r gitRemote) error { _, err := r.DeleteLocalBranch("polecat/x", head); return err }, []string{"delete local"}},
 	}
