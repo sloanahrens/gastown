@@ -196,7 +196,12 @@ func runDone(cmd *cobra.Command, args []string) error {
 		return submitWithStaleBaseWarning(os.Stderr, seatGit, func() error { return done.Run(opts) })
 	}
 	// A file-mode seat's dolt-mode submission is the push; result.json follows it (gt-5z00qt).
-	if fileMode, err := runDoneFileMode(cwd, doneStatus, push, seatGit, doneTarget, time.Now().UTC()); err != nil || fileMode {
+	return runDoneFileModeOrPush(cwd, doneStatus, push, seatGit, doneTarget, time.Now().UTC())
+}
+
+// runDoneFileModeOrPush runs the file-mode submission, else the dolt push.
+func runDoneFileModeOrPush(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) error {
+	if fileMode, err := runDoneFileMode(cwd, status, push, g, target, now); err != nil || fileMode {
 		return err
 	}
 	return push()
@@ -209,7 +214,8 @@ type doneSeatGit interface {
 }
 
 // runDoneFileMode submits a COMPLETED file-mode exit through push then writes
-// result.json; a refusal returns false beside its error.
+// result.json. handled reports that the seat owns the exit, so the caller skips
+// the dolt push; a refusal returns false beside its error, checked first.
 func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
