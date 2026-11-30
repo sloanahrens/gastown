@@ -92,7 +92,7 @@ func TestDockerfileKeepsGoToolchainAndLint(t *testing.T) {
 					t.Errorf("the Go install RUN lacks %q, so the tarball is neither verified nor unpacked to /usr/local: %q", want, in)
 				}
 			}
-		case strings.Contains(in, `go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"`):
+		case strings.Contains(in, "go install ") && strings.Contains(in, `"github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"`):
 			lintInstall = true
 			if !strings.Contains(in, "rm -rf /root/go /root/.cache") {
 				t.Errorf("the golangci-lint install RUN lacks its `rm -rf /root/go /root/.cache` cleanup: %q", in)

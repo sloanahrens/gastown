@@ -90,7 +90,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Node.js from NodeSource (signing key checked by digest, package version
 # pinned) and the Claude Code CLI at a pinned version (npm verifies the
-# registry's integrity hash for a pinned version).
+# registry's integrity hash for a pinned version). The Node headers
+# /usr/include/node serve only a native addon build, which nothing here does:
+# claude is a prebuilt binary and npm is the install tool. They are deleted in
+# this same RUN, so no layer holds them (gt-grcdef).
 RUN mkdir -p /etc/apt/keyrings \
     && curl -fsSL -o /tmp/nodesource.key https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
     && echo "${NODESOURCE_KEYFILE_DIGEST}  /tmp/nodesource.key" | sha256sum -c - \
@@ -100,7 +103,8 @@ RUN mkdir -p /etc/apt/keyrings \
     && apt-get update && apt-get install -y --no-install-recommends "nodejs=${NODE_VERSION}" \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-    && npm cache clean --force
+    && npm cache clean --force \
+    && rm -rf /usr/include/node
 
 # PostgreSQL 17 server binaries from PGDG for the tracker's integration tests
 # (signing key checked by digest, package version pinned). The package would create
@@ -137,12 +141,16 @@ RUN mkdir -p /etc/apt/keyrings /etc/postgresql-common /etc/postgresql/${PG_MAJOR
          rm -f "$(readlink -f "$lib")" "$lib"; \
        done
 
-# Go from the official tarball, checked against the published digest.
+# Go from the official tarball, checked against the published digest. The test,
+# api, misc and doc trees no build or `go vet` reads, so they are deleted in this
+# RUN: a later `rm` would leave a layer holding them. src and pkg stay, because
+# the toolchain and the standard library need them (gt-grcdef).
 RUN ARCH=$(dpkg --print-architecture) \
     && case "$ARCH" in arm64) SHA="$GO_SHA256_ARM64" ;; amd64) SHA="$GO_SHA256_AMD64" ;; *) echo "unsupported arch $ARCH" >&2; exit 1 ;; esac \
     && curl -fsSL -o /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${ARCH}.tar.gz" \
     && echo "${SHA}  /tmp/go.tgz" | sha256sum -c - \
-    && tar -C /usr/local -xzf /tmp/go.tgz && rm /tmp/go.tgz
+    && tar -C /usr/local -xzf /tmp/go.tgz && rm /tmp/go.tgz \
+    && rm -rf /usr/local/go/test /usr/local/go/api /usr/local/go/misc /usr/local/go/doc
 
 # The Dolt client, at the version the town's server runs (internal/templates/
 # images.go DoltVersion, which TestPolecatImageInstallsDoltPinned keeps equal to
@@ -182,8 +190,9 @@ RUN ln -sf /usr/local/bin/make /usr/bin/make \
 
 # golangci-lint at the version the gastown Makefile pins (GOLANGCI_LINT_VERSION);
 # make lint refuses to run without it, and gt done runs make presubmit. The Go
-# module proxy verifies the module against the checksum database.
-RUN GOBIN=/usr/local/bin GOFLAGS= /usr/local/go/bin/go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" \
+# module proxy verifies the module against the checksum database. -ldflags='-s -w'
+# strips debug sections no linter run reads (gt-grcdef).
+RUN GOBIN=/usr/local/bin GOFLAGS= /usr/local/go/bin/go install -ldflags='-s -w' "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" \
     && rm -rf /root/go /root/.cache
 
 # Unseeded, writable Go cache defaults for pods with no cache claim (the sweep
