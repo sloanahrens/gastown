@@ -192,7 +192,7 @@ RUN ln -sf /usr/local/bin/make /usr/bin/make \
 # make lint refuses to run without it, and gt done runs make presubmit. The Go
 # module proxy verifies the module against the checksum database. -ldflags='-s -w'
 # strips debug sections no linter run reads (gt-grcdef).
-RUN GOBIN=/usr/local/bin GOFLAGS= /usr/local/go/bin/go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" -ldflags='-s -w' \
+RUN GOBIN=/usr/local/bin GOFLAGS= /usr/local/go/bin/go install -ldflags='-s -w' "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" \
     && rm -rf /root/go /root/.cache
 
 # Unseeded, writable Go cache defaults for pods with no cache claim (the sweep

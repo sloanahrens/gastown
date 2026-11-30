@@ -1,8 +1,12 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 // goInstallInstruction returns the Dockerfile's one RUN that unpacks Go from the
@@ -128,11 +132,31 @@ func ldflagsValue(t *testing.T, instr string) string {
 	return rest
 }
 
+// makefileGoLintPin returns the golangci-lint version the gastown Makefile
+// pins, the source the image's ARG must match.
+func makefileGoLintPin(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(modroot.Root(t), "Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		rest, ok := strings.CutPrefix(line, "GOLANGCI_LINT_VERSION ?= ")
+		if ok {
+			return strings.TrimSpace(rest)
+		}
+	}
+	t.Fatal("the gastown Makefile assigns no GOLANGCI_LINT_VERSION")
+	return ""
+}
+
 // TestPolecatImageSlimLintStrip pins that the golangci-lint install links with
 // -s -w, dropping debug sections no linter run reads, and that the version pin
-// the gastown Makefile depends on is unchanged (gt-grcdef).
-// Mutation: drop -s or -w from -ldflags, or change GOLANGCI_LINT_VERSION, and
-// this goes red.
+// the gastown Makefile depends on is unchanged (gt-grcdef). go install takes
+// build flags before the package argument; a -ldflags after it is parsed as
+// another package and the build RUN fails.
+// Mutation: drop -s or -w from -ldflags, move -ldflags after the package
+// argument, or change GOLANGCI_LINT_VERSION, and this goes red.
 func TestPolecatImageSlimLintStrip(t *testing.T) {
 	t.Parallel()
 	install := lintInstallInstruction(t)
@@ -150,6 +174,23 @@ func TestPolecatImageSlimLintStrip(t *testing.T) {
 		}
 	}
 
+	const pkgRef = "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"
+	flagAt := strings.Index(install, "-ldflags=")
+	pkgAt := strings.Index(install, pkgRef)
+	if pkgAt < 0 {
+		t.Fatalf("the golangci-lint install RUN names no package at %q: %q", pkgRef, install)
+	}
+	if flagAt > pkgAt {
+		t.Errorf("the golangci-lint install puts -ldflags after the package argument, where go install reads it as a package: %q", install)
+	}
+
+	// The install command must take the version from the ARG, not repeat a
+	// literal that can drift from the Makefile's pin.
+	const ref = "@${GOLANGCI_LINT_VERSION}"
+	if !strings.Contains(install, ref) {
+		t.Errorf("the golangci-lint install command does not reference %s: %q", ref, install)
+	}
+
 	var pinned string
 	for _, in := range dockerfileInstructions(t) {
 		rest, ok := strings.CutPrefix(in, "ARG GOLANGCI_LINT_VERSION=")
@@ -157,7 +198,7 @@ func TestPolecatImageSlimLintStrip(t *testing.T) {
 			pinned = strings.Trim(rest, `"`)
 		}
 	}
-	if pinned != "v2.13.2" {
-		t.Errorf("GOLANGCI_LINT_VERSION is %q, want v2.13.2: the strip left the pin alone", pinned)
+	if want := makefileGoLintPin(t); pinned != want {
+		t.Errorf("GOLANGCI_LINT_VERSION is %q, want the Makefile's %q: the strip left the pin alone", pinned, want)
 	}
 }
