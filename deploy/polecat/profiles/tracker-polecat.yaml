@@ -29,7 +29,11 @@
 id: tracker-polecat
 display_name: Tracker (polecat seat)
 description: Issue reads and writes on the town's tracker as the seat's own actor
-category: issue_tracking
+# openshell 0.1.5 refuses issue_tracking, the category this profile first named:
+# the 11-30 import stopped at "unsupported provider profile category" (gt-2r0k8p).
+# Its profile lint accepts other, and this file's rules name methods and paths, not
+# the category.
+category: other
 credentials:
   - name: seat_token
     description: Tracker token of the seat whose sandbox carries this provider

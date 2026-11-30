@@ -88,6 +88,42 @@ func readProfile(t *testing.T, file string) profileFile {
 	return p
 }
 
+// gatewayProfileCategories are the profile categories openshell 0.1.5 accepts.
+// Its import refused issue_tracking on 11-30, the category the tracker profile
+// named, and profile lint accepts other (gt-2r0k8p).
+var gatewayProfileCategories = []string{"other", "inference", "source_control", "messaging"}
+
+// TestShippedProfilesNameACategoryTheGatewayAccepts is the table of the
+// profiles in deploy/polecat/profiles: one row per file, whose category must be
+// one the gateway accepts, or the import stops on that file.
+func TestShippedProfilesNameACategoryTheGatewayAccepts(t *testing.T) {
+	t.Parallel()
+	const dir = "../../deploy/polecat/profiles"
+	entries, err := os.ReadDir(dir) // ReadDir is this test's cache input for the file set.
+	if err != nil {
+		t.Fatalf("reading %s: %v", dir, err)
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".yaml") {
+			files = append(files, e.Name())
+		}
+	}
+	if len(files) == 0 {
+		t.Fatalf("%s holds no profile file, so no category was checked", dir)
+	}
+	for _, name := range files {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := readProfile(t, filepath.Join(dir, name))
+			if !slices.Contains(gatewayProfileCategories, p.Category) {
+				t.Errorf("%s names category %q, and the gateway accepts only %s: its import stopped on issue_tracking (gt-2r0k8p)",
+					name, p.Category, strings.Join(gatewayProfileCategories, ", "))
+			}
+		})
+	}
+}
+
 // TestTrackerPolecatProfileMatchesTheForgejoProfileShape checks the tracker
 // profile has the shape forgejo-polecat.yaml has: the same required fields, one
 // credential set out the same way, and endpoints carrying rules. It is a
