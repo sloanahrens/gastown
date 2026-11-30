@@ -195,8 +195,8 @@ func runDone(cmd *cobra.Command, args []string) error {
 }
 
 // runDoneWork runs a non-flags gt done through its seams. submit is the dolt
-// submission (done.Run), the one path that reaches the seat's bead: a
-// file-mode seat returns before it, so the seat makes no bead call (gt-ekxgzt).
+// submission (done.Run), the one path that reaches the seat's bead; a file-mode
+// seat returns before it and makes no bead call (gt-ekxgzt).
 func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, submit func(done.Options) error, now time.Time) error {
 	doltPush := func() error {
 		return submitWithStaleBaseWarning(os.Stderr, seatGit, func() error { return submit(opts) })
@@ -216,20 +216,18 @@ type doneSeatGit interface {
 	CurrentBranch() (string, error)
 	Rev(ref string) (string, error)
 	RemoteDefaultBranch() string
-	// Push puts branch on remote. A file-mode seat has no bead access, so its
-	// submission is this git push rather than the dolt submission.
+	// Push puts branch on remote: a file-mode seat's submission is this push.
 	Push(remote, branch string, force bool) error
-	// FetchRefspecWithTimeout and CountCommitsBehind are the stale-base check
-	// the dolt submission prints before it pushes.
+	// FetchRefspecWithTimeout and CountCommitsBehind are the dolt stale-base check.
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
 	CountCommitsBehind(ref string) (int, error)
 }
 
 // runDoneFileMode submits a COMPLETED file-mode exit: it pushes the seat's
-// branch with git once, then writes result.json. It never runs the dolt
-// submission, whose bead reads and writes a seat without bead access cannot
-// make (gt-ekxgzt). handled reports that the seat owns the exit, so the caller
-// skips the dolt push; a refusal returns false beside its error, checked first.
+// branch with git once, then writes result.json, never running the dolt
+// submission, whose bead calls a seat without bead access cannot make
+// (gt-ekxgzt). handled reports that the seat owns the exit, so the caller skips
+// the dolt push; a refusal returns false beside its error, checked first.
 func runDoneFileMode(cwd, status string, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
@@ -251,12 +249,11 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, target string, now time.
 	}
 	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
 	// SubmitAfterPush runs the push first and the write only after it returns
-	// nil, so branch is set before the write reads it: one branch read for both.
+	// nil, so the branch is set before the write reads it: one branch read.
 	var branch string
 	return true, done.SubmitAfterPush(func() error {
-		// The clone's origin is the remote the seat's clone came from. The push
-		// is a fast-forward: a branch whose origin was rewritten is refused
-		// rather than replaced.
+		// The clone's origin is the remote it came from. The push is a
+		// fast-forward: a branch whose origin was rewritten is refused.
 		pushed, err := g.CurrentBranch()
 		if err != nil {
 			return fmt.Errorf("reading the branch to push: %w", err)
