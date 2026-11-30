@@ -319,15 +319,9 @@ type poolSeatBatch struct {
 	show     func(bd beads.Client, id string) (*beads.Issue, error)
 	// bound is how many rigs readRigs reads at once; zero is poolSeatRigReads.
 	bound int
-	// shadow is where the dead-hooked read's shadow lines go; nil is os.Stderr,
-	// the stream the seat-record warning writes.
-	shadow io.Writer
 
 	mu   sync.Mutex
 	rigs map[string]*rigSeatBatch
-	// shadowed is the seats whose hook the shadow window has compared, so one
-	// seat logs at most once per batch — one occupancy read.
-	shadowed map[string]bool
 }
 
 // poolSeatRigReads is how many rigs the roster reads at once. Dolt answers
@@ -426,11 +420,6 @@ func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 // once more with that bead in place of the agent bead's hook; the batch's lists
 // still answer the agent bead and its assigned work, and the chosen bead is read
 // by id from the batch's held beads or the rig's store (gt-ejojbn).
-//
-// Both branches hold the seat's bead read in hand, so a comparison of the
-// seat's hook needs no second read of the beads: each logs the seat's shadow
-// line before it returns, and shadowSeatHook logs a seat once per batch, so the
-// evidence P1.7 reads comes from this call alone.
 func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState, error) {
 	rb := b.rig(rigName)
 	reads := b.seatReads(rigName)
@@ -438,18 +427,12 @@ func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState,
 	seat, ok := rb.seats[polecatName]
 	rb.seatMu.Unlock()
 	if ok {
-		b.shadowSeatHook(rigName, polecatName, seat.hookBead)
 		return poolPolecatSeatStateFromBeadRead(b.townRoot, rigName, polecatName, reads, rb.store, seat)
 	}
 	seat, bd, err := poolReadSeatBeads(b.townRoot, rigName, polecatName, reads)
 	if err != nil {
 		return poolSeatState{}, err
 	}
-	// The window compares the agent bead's own hook with the record, so it takes
-	// that hook before the work bead replaces it, and logs once the seat is
-	// cached (or its read failed).
-	beadHook := seat.hookBead
-	defer b.shadowSeatHook(rigName, polecatName, beadHook)
 	seat, bd, err = b.seatWorkBeadRead(rigName, polecatName, reads, seat, bd)
 	if err != nil {
 		return poolSeatState{}, err
@@ -506,60 +489,6 @@ func hookBeadAs(read func(bd beads.Client, id string) (*beads.Issue, *beads.Agen
 		chosen.HookBead = hook
 		return issue, &chosen, nil
 	}
-}
-
-// shadowSeatHook logs where a sessionless seat's intent record and its agent
-// bead name different work beads, as `agentbead_shadow: <rig>/<name> hook
-// intent=<v> bead=<v>`. The count reads the record's work_bead since gt-ejojbn;
-// the line is kept as the window's evidence until its own bead removes the
-// logging. The batch logs a seat at most once however often it is asked about
-// it, so the window reads as a set of disagreeing seats rather than a tally of
-// reads.
-//
-// A record that cannot be read is logged rather than skipped: the seat's two
-// sources could not be compared, which is not the same as agreeing. A record
-// that does not exist is not compared at all: Read answers it as the zero
-// facts, and an empty work_bead is not a value a missing file states.
-func (b *poolSeatBatch) shadowSeatHook(rigName, polecatName, beadHook string) {
-	if b.townRoot == "" {
-		return // no town, no record to read against
-	}
-	key := rigName + "/" + polecatName
-	b.mu.Lock()
-	if b.shadowed == nil {
-		b.shadowed = make(map[string]bool)
-	}
-	logged := b.shadowed[key]
-	b.shadowed[key] = true
-	b.mu.Unlock()
-	if logged {
-		return
-	}
-	facts, err := seatfacts.Read(b.townRoot, polecatIntentSeat(rigName, polecatName))
-	if err != nil {
-		fmt.Fprintf(b.shadowOut(), "agentbead_shadow: %s record unreadable, hook not compared: %v\n", key, err)
-		return
-	}
-	if facts.WorkBead == beadHook {
-		return
-	}
-	if facts.WorkBead == "" {
-		// Read answers a missing record as zero facts, so only the file's
-		// existence tells a record that names no work bead from no record.
-		if _, statErr := os.Stat(polecatIntentSeat(rigName, polecatName).Path(b.townRoot)); errors.Is(statErr, os.ErrNotExist) {
-			return
-		}
-	}
-	fmt.Fprintf(b.shadowOut(), "agentbead_shadow: %s hook intent=%s bead=%s\n", key, facts.WorkBead, beadHook)
-}
-
-// shadowOut is where the shadow window writes: the writer a test set, or the
-// stderr the seat-record warning uses.
-func (b *poolSeatBatch) shadowOut() io.Writer {
-	if b.shadow != nil {
-		return b.shadow
-	}
-	return os.Stderr
 }
 
 // landingWork is the poolSeatWorkFunc the landing seats are confirmed with: the
@@ -1230,8 +1159,7 @@ func unrecordedSeatAgent(townRoot string, pool *config.PolecatPool) func(rigName
 // The probe is the expensive half of this read and the list pays one per dead
 // directory as well, so the walk runs each directory's full read at most once
 // per pass. The seat's disposition is its whole read: one answer says whether
-// the seat counts and which work it holds (gt-j8elkb). The agentbead_shadow
-// comparison runs from that full read (gt-9h7c2n). The count returned beside
+// the seat counts and which work it holds (gt-j8elkb). The count returned beside
 // the seats is how many ran the full read, which the roster logs.
 //
 // A seat whose state read fails is not proven free, so it stays counted, and
