@@ -811,9 +811,13 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 			return err
 		}
 
-		// A town-less hand run is supported (reaperTrackerTargets): there is no
-		// town whose intent records it could read.
-		townRoot, _ := workspace.FindFromCwd()
+		// A town-less hand run stays supported: FindFromCwd reports "" with no
+		// error. A failed lookup refuses rather than read no intent records and
+		// drop their protection (gt-arefvq).
+		townRoot, err := workspace.FindFromCwd()
+		if err != nil {
+			return fmt.Errorf("find the town root to read the intent records: %w", err)
+		}
 
 		databases := reaperDatabaseNames()
 
@@ -1200,9 +1204,13 @@ it by hand.`,
 			return err
 		}
 
-		// A town-less hand run is supported (reaperTrackerTargets): there is no
-		// town whose intent records it could read.
-		townRoot, _ := workspace.FindFromCwd()
+		// A town-less hand run stays supported: FindFromCwd reports "" with no
+		// error. A failed lookup refuses rather than read no intent records and
+		// drop their protection (gt-arefvq).
+		townRoot, err := workspace.FindFromCwd()
+		if err != nil {
+			return fmt.Errorf("find the town root to read the intent records: %w", err)
+		}
 
 		autoCloseDisarmed, autoCloseReason := reaperAutoCloseDisarmed()
 

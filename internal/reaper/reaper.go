@@ -741,12 +741,12 @@ func Reap(db *beadsql.DB, w Writer, townRoot, dbName string, maxAge time.Duratio
 	// Exclude agent beads (issue_type='agent') from reaping — they have persistent
 	// identity and should not be closed by the wisp reaper regardless of age.
 	// Exclude live merge-queue wisps (mrWhere) and any wisp a live agent still
-	// references as active_mr or hook_bead, or a seat still names as its work
-	// bead (referencedClause) — age is never
-	// sufficient on its own to close these, since a dormant town can make a live MR
-	// look stale (gt-4okk). Every phase below carries both exclusions, the two
-	// immediate ones included: the protection is about the wisp, not about how it
-	// became a candidate (gt-u0zq0).
+	// references as active_mr or hook_bead, or that a seat still names as its
+	// work bead (referencedClause) — age is never sufficient on its own to
+	// close these, since a dormant town can make a live MR look stale
+	// (gt-4okk). Every phase below carries both exclusions, the two immediate
+	// ones included: the protection is about the wisp, not about how it became
+	// a candidate (gt-u0zq0).
 	// Closed-molecule steps are closed immediately through a separate path, so stale
 	// max-age counts exclude them to keep dry-run and scan counts disjoint.
 	whereClause := fmt.Sprintf(

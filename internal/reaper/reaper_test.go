@@ -21,6 +21,11 @@ import (
 	"github.com/steveyegge/gastown/internal/beadsql"
 )
 
+// noTown is the town root a sweep gets in a test with no intent records to
+// protect: the empty string is the town-less path, so the sweep reads none
+// (gt-arefvq).
+const noTown = ""
+
 func TestValidateDBName(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -177,7 +182,9 @@ func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
 		}
 	}
 
-	old := time.Now().UTC().Add(-48 * time.Hour)
+	// A fixed past instant: the sweeps' cutoffs are now-relative, so these
+	// wisps are stale without the test reading the clock.
+	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
 	state := &fakeReaperState{
 		wisps: map[string]*fakeWisp{
 			"held-open":   {id: "held-open", status: "open", issueType: "task", createdAt: old},
@@ -245,7 +252,8 @@ func TestAgentBeadRetireUnreadableIntentRecordStopsSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	old := time.Now().UTC().Add(-48 * time.Hour)
+	// A fixed past instant, as in the spare test: stale without a clock read.
+	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
 	tests := []struct {
 		name  string
 		sweep func(*fakeReaperState, *beadsql.DB) error
@@ -569,7 +577,7 @@ func TestScanStaleCountIsAtTheThresholdAskedFor(t *testing.T) {
 		mailAge  = 7 * 24 * time.Hour
 	)
 
-	belowFloor, err := Scan(db, t.TempDir(), "hq", maxAge, purgeAge, mailAge, time.Hour)
+	belowFloor, err := Scan(db, noTown, "hq", maxAge, purgeAge, mailAge, time.Hour)
 	if err != nil {
 		t.Fatalf("Scan below the floor: %v", err)
 	}
@@ -584,7 +592,7 @@ func TestScanStaleCountIsAtTheThresholdAskedFor(t *testing.T) {
 			belowFloor.StaleCandidates)
 	}
 
-	atFloor, err := Scan(db, t.TempDir(), "hq", maxAge, purgeAge, mailAge, MinStaleIssueAge)
+	atFloor, err := Scan(db, noTown, "hq", maxAge, purgeAge, mailAge, MinStaleIssueAge)
 	if err != nil {
 		t.Fatalf("Scan at the floor: %v", err)
 	}
@@ -1033,7 +1041,7 @@ func TestScanFlagsStepsOrphanedByADeletedMolecule(t *testing.T) {
 	db := openFakeReaperDB(t, state)
 	t.Cleanup(func() { _ = db.Close() })
 
-	scan, err := Scan(db, t.TempDir(), "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1086,7 +1094,7 @@ func TestClosedMoleculeStepReapBehavior(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1098,7 +1106,7 @@ func TestClosedMoleculeStepReapBehavior(t *testing.T) {
 	}
 
 	beforeDryRun := state.statuses()
-	dryRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, true)
+	dryRun, err := Reap(db, state.writer(), noTown, "testdb", maxAge, true)
 	if err != nil {
 		t.Fatalf("dry-run Reap: %v", err)
 	}
@@ -1116,7 +1124,7 @@ func TestClosedMoleculeStepReapBehavior(t *testing.T) {
 	}
 
 	preRealOps := state.opCounts()
-	realRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false)
+	realRun, err := Reap(db, state.writer(), noTown, "testdb", maxAge, false)
 	if err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
@@ -1181,7 +1189,7 @@ func TestReapExcludesLiveMergeQueueWisps(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1195,7 +1203,7 @@ func TestReapExcludesLiveMergeQueueWisps(t *testing.T) {
 		t.Fatalf("Scan ReapCandidates = %d, want 3", scan.ReapCandidates)
 	}
 
-	if _, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false); err != nil {
+	if _, err := Reap(db, state.writer(), noTown, "testdb", maxAge, false); err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
 
@@ -1260,7 +1268,7 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1268,7 +1276,7 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 		t.Fatalf("Scan MoleculeStepCandidates = %d, want 1 (step-plain): the preview must not promise a close the phase refuses", scan.MoleculeStepCandidates)
 	}
 
-	dryRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, true)
+	dryRun, err := Reap(db, state.writer(), noTown, "testdb", maxAge, true)
 	if err != nil {
 		t.Fatalf("dry-run Reap: %v", err)
 	}
@@ -1277,7 +1285,7 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 			dryRun.MoleculeStepsClosed, dryRun.AbsentParentClosed)
 	}
 
-	realRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false)
+	realRun, err := Reap(db, state.writer(), noTown, "testdb", maxAge, false)
 	if err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
@@ -1322,7 +1330,7 @@ func TestPurgeExcludesLiveAgentReferencedWisps(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	purgeAge := 7 * 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1330,7 +1338,7 @@ func TestPurgeExcludesLiveAgentReferencedWisps(t *testing.T) {
 		t.Fatalf("Scan PurgeCandidates = %d, want 2 (referenced-by-nuked and unreferenced)", scan.PurgeCandidates)
 	}
 
-	purge, err := Purge(db, state.writer(), t.TempDir(), "testdb", purgeAge, 7*24*time.Hour, false)
+	purge, err := Purge(db, state.writer(), noTown, "testdb", purgeAge, 7*24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
@@ -1382,7 +1390,7 @@ func TestAgentReferencesResolvedFromIssuesTable(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1392,7 +1400,7 @@ func TestAgentReferencesResolvedFromIssuesTable(t *testing.T) {
 		t.Fatalf("Scan ReapCandidates = %d, want 3 (nuked-target, stale-orphan, unreferenced)", scan.ReapCandidates)
 	}
 
-	if _, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false); err != nil {
+	if _, err := Reap(db, state.writer(), noTown, "testdb", maxAge, false); err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
 	for _, id := range []string{"active-mr-target", "hook-bead-target"} {
@@ -1434,7 +1442,7 @@ func TestPurgeSparesAgentReferencedWispsFromIssuesTable(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	purgeAge := 7 * 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1442,7 +1450,7 @@ func TestPurgeSparesAgentReferencedWispsFromIssuesTable(t *testing.T) {
 		t.Fatalf("Scan PurgeCandidates = %d, want 1 (unreferenced)", scan.PurgeCandidates)
 	}
 
-	purge, err := Purge(db, state.writer(), t.TempDir(), "testdb", purgeAge, 7*24*time.Hour, false)
+	purge, err := Purge(db, state.writer(), noTown, "testdb", purgeAge, 7*24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
@@ -2397,7 +2405,7 @@ func TestMRProtectionTTLFreshLabelSetStaysProtected(t *testing.T) {
 	defer db.Close()
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -2431,7 +2439,7 @@ func TestMRProtectionTTLExpiredLabelSetBecomesReapable(t *testing.T) {
 	defer db.Close()
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -2440,7 +2448,7 @@ func TestMRProtectionTTLExpiredLabelSetBecomesReapable(t *testing.T) {
 	}
 
 	// And Reap actually closes it.
-	if _, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false); err != nil {
+	if _, err := Reap(db, state.writer(), noTown, "testdb", maxAge, false); err != nil {
 		t.Fatalf("Reap: %v", err)
 	}
 	if got := state.status("expired-cleanup"); got != "closed" {
@@ -2479,7 +2487,7 @@ func TestMRProtectionTTLZeroLabelSetFallsBackToCreatedAt(t *testing.T) {
 	defer db.Close()
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
