@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/seatfacts"
@@ -126,6 +127,69 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 			calls := bd.calls(t)
 			if read := strings.Contains(calls, "show "+id); read != tc.wantBeadRead {
 				t.Fatalf("agent bead read = %v, want %v (reads: %q)", read, tc.wantBeadRead, calls)
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetireEquivalence: for each of the five shapes a turn can end
+// in, the record agentRecordFromFacts builds from the seat's intent facts
+// equals the record AgentRecord reads from the agent bead. Each row seeds the
+// bead with the shape's turn_state, exit_type and cleanup_status, and its
+// hook_bead as the record's work_bead — the design's field map (hook_bead →
+// work_bead) — so the two sources describe the same seat. UpdatedAt is the one
+// field that cannot be equal: each source carries its own last write, and the
+// shadow does not compare it either. Every row pins it and leaves only it out;
+// the other fields are compared exactly, and a row is red if any differs.
+func TestAgentBeadRetireEquivalence(t *testing.T) {
+	t.Parallel()
+	const rig, work, last = "retire", "gt-work", "gt-last"
+	tests := []struct {
+		name    string // the shape, as the goal names it
+		seat    string // the bead name the row seeds
+		state   string // agent_state, which is the record's turn_state
+		exit    string // exit_type
+		cleanup string // cleanup_status
+	}{
+		// done and COMPLETED are the done state with and without the exit type
+		// the completion records; awaiting-gate is the legacy held seat.
+		{name: "done", seat: "equiv-done", state: "done", cleanup: "clean"},
+		{name: "stuck with exit ESCALATED", seat: "equiv-escalated", state: "stuck", exit: "ESCALATED", cleanup: "has_unpushed"},
+		{name: "awaiting-gate", seat: "equiv-awaiting-gate", state: "awaiting-gate", cleanup: "has_uncommitted"},
+		{name: "DEFERRED", seat: "equiv-deferred", state: "stuck", exit: "DEFERRED", cleanup: "has_uncommitted"},
+		{name: "COMPLETED", seat: "equiv-completed", state: "done", exit: "COMPLETED", cleanup: "clean"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			facts := seatfacts.Facts{TurnState: tc.state, ExitType: tc.exit, CleanupStatus: tc.cleanup,
+				WorkBead: work, LastWorkBead: last, UpdatedAt: retireFactsNow}
+			want, ok := agentRecordFromFacts(facts)
+			if !ok {
+				t.Fatalf("agentRecordFromFacts(%+v) answered false, want the shape's record", facts)
+			}
+
+			// Zero facts cannot answer, so AgentRecord reads the seeded bead.
+			h, bd := recordFromIntentHost(t, rig, tc.seat, seatfacts.Facts{})
+			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, tc.seat)
+			fields := beads.AgentFields{RoleType: constants.RolePolecat, Rig: rig, HookBead: work,
+				AgentState: tc.state, ExitType: tc.exit, CleanupStatus: tc.cleanup, LastSourceIssue: last}
+			beadAt := retireFactsNow.Add(time.Minute)
+			bd.db.Seed(beads.Issue{ID: id, UpdatedAt: beadAt.Format(time.RFC3339),
+				Description: beads.FormatAgentDescription(tc.seat, &fields)})
+			got, err := h.AgentRecord(rig, tc.seat)
+			if err != nil {
+				t.Fatalf("AgentRecord: %v", err)
+			}
+
+			// The field that cannot be equal, pinned so dropping it below
+			// does not hide a wrong value.
+			if !got.UpdatedAt.Equal(beadAt) || !want.UpdatedAt.Equal(retireFactsNow) {
+				t.Fatalf("updated_at bead=%v record=%v, want each source's own write", got.UpdatedAt, want.UpdatedAt)
+			}
+			got.UpdatedAt, want.UpdatedAt = time.Time{}, time.Time{}
+			if got != want {
+				t.Fatalf("agent bead record = %+v, intent-facts record = %+v: they differ on a field that must match", got, want)
 			}
 		})
 	}
