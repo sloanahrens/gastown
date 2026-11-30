@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"sort"
 	"strings"
 
@@ -109,7 +110,8 @@ func specRosterPicture(picture string, notes poolReconcileNotes) string {
 // reads its town without a second gateway call.
 type poolReconcileReads struct {
 	// Running returns the names of the sandboxes the gateway lists as Ready. An
-	// error is a listing that could not be read, never an empty list.
+	// error is a listing that could not be read; an empty listing is
+	// session.ErrListingEmpty, which the comparison reads as no running sandbox.
 	Running func() ([]string, error)
 	// SeatOf splits a sandbox name ("<prefix>-<polecat>") into its rig and
 	// polecat through the town's rig registry. ok is false for a name no rig's
@@ -122,12 +124,16 @@ type poolReconcileReads struct {
 // notes is the reconciliation of counted against what the reads answer. A read
 // set with no Running reads nothing and prints nothing (a test's tick, or a
 // wiring that was not passed); a listing that fails is the unavailable note and
-// not an error, so the tick and the page go on.
+// not an error, so the tick and the page go on. An empty listing is no running
+// sandbox, so the comparison still names every counted seat with no sandbox.
 func (r poolReconcileReads) notes(counted []poolSession) poolReconcileNotes {
 	if r.Running == nil {
 		return poolReconcileNotes{}
 	}
 	running, err := r.Running()
+	if errors.Is(err, session.ErrListingEmpty) {
+		running, err = nil, nil
+	}
 	if err != nil {
 		return poolReconcileNotes{Unavailable: true}
 	}

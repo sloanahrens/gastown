@@ -1,21 +1,23 @@
 package session
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 )
 
 // TestSandboxCensusRunning reads the gateway's listing through the census and
 // answers the names it lists as Ready. An empty or failed listing is an error,
-// never an empty list.
+// never an empty list; only the empty listing wraps ErrListingEmpty.
 func TestSandboxCensusRunning(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		listing string
-		listErr int
-		want    []string
-		wantErr bool
+		name      string
+		listing   string
+		listErr   int
+		want      []string
+		wantErr   bool
+		wantEmpty bool
 	}{
 		{
 			name:    "ready sandboxes only, sorted",
@@ -28,12 +30,13 @@ func TestSandboxCensusRunning(t *testing.T) {
 			want:    nil,
 		},
 		{
-			name:    "empty listing is an error",
-			listing: listingOf(map[string]string{}),
-			wantErr: true,
+			name:      "empty listing is an error that wraps ErrListingEmpty",
+			listing:   listingOf(map[string]string{}),
+			wantErr:   true,
+			wantEmpty: true,
 		},
 		{
-			name:    "failed listing is an error",
+			name:    "failed listing is an error that does not wrap ErrListingEmpty",
 			listing: listingOf(map[string]string{"gt-a": "Ready"}),
 			listErr: 1,
 			wantErr: true,
@@ -46,6 +49,9 @@ func TestSandboxCensusRunning(t *testing.T) {
 			got, err := NewSandboxCensus("", gw.run).Running("gw")
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("Running error = %v, want error %v", err, tc.wantErr)
+			}
+			if errors.Is(err, ErrListingEmpty) != tc.wantEmpty {
+				t.Errorf("Running error %v matches ErrListingEmpty = %v, want %v", err, errors.Is(err, ErrListingEmpty), tc.wantEmpty)
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Running = %v, want %v", got, tc.want)

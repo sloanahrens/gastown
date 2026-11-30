@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/session"
 )
 
 // TestPoolReconcile compares fake running sandboxes with fake counted seats.
@@ -186,6 +188,49 @@ func TestPoolReconcileReadsNotesFailsClosedOnTheListing(t *testing.T) {
 	}
 	if reads != 1 {
 		t.Fatalf("the census was read %d times, want exactly 1", reads)
+	}
+}
+
+// TestPoolReconcileReadsNotesReadsAnEmptyListingAsNoRunningSandbox: an empty
+// gateway listing is no running sandbox, so each counted seat is still named as
+// counted without a sandbox. A listing that fails for any other reason is the
+// unavailable note, with or without counted seats.
+func TestPoolReconcileReadsNotesReadsAnEmptyListingAsNoRunningSandbox(t *testing.T) {
+	t.Parallel()
+	ember := poolSession{name: "gt-ember", agent: "a", sandbox: "gt-ember"}
+	empty := fmt.Errorf("sandbox listing of gateway %q is empty: %w", "gw", session.ErrListingEmpty)
+	tests := []struct {
+		name    string
+		err     error
+		counted []poolSession
+		want    []string
+	}{
+		{
+			name: "an empty listing with no counted seat prints no note",
+			err:  empty,
+			want: nil,
+		},
+		{
+			name:    "an empty listing names a counted seat as counted without a sandbox",
+			err:     empty,
+			counted: []poolSession{ember},
+			want:    []string{"counted without a sandbox: gt-ember:unknown"},
+		},
+		{
+			name:    "a listing that fails for another reason is the unavailable note",
+			err:     errors.New("gateway down"),
+			counted: []poolSession{ember},
+			want:    []string{"sandbox listing unavailable"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reads := poolReconcileReads{Running: func() ([]string, error) { return nil, tc.err }}
+			if got := reads.notes(tc.counted).Lines(); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("notes = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
