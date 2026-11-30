@@ -1206,8 +1206,6 @@ it by hand.`,
 // test drives a failed lookup without a working directory (gt-arefvq).
 func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		databases := reaperDatabaseNames()
-
 		maxAge, err := parseReaperAge("--max-age", reaperMaxAge)
 		if err != nil {
 			return err
@@ -1229,6 +1227,10 @@ func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) e
 		if err != nil {
 			return err
 		}
+
+		// Discovery asks the Dolt server, so it comes after the lookup: a refused
+		// run opens no connection.
+		databases := reaperDatabaseNames()
 
 		autoCloseDisarmed, autoCloseReason := reaperAutoCloseDisarmed()
 
