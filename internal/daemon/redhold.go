@@ -161,14 +161,15 @@ type redHoldGroup struct {
 
 // evalRedHold returns the reasons that hold dispatch: one per kind and scope,
 // sorted by kind then scope with the town scope first, each keeping prev's Since
-// when the same kind and scope already held and taking now when new. A sweep of a
-// rig other than rebuildGTSourceRig holds only that rig; a gastown sweep holds
-// the town, as does every other trigger. A sweep under redHoldSweepCycles
-// contributes nothing; at or above it is sweep-no-result when unread, sweep-red
-// otherwise, with Detail naming every rig. A sweep whose GreenAt is older than
-// redHoldGreenStale is green-stale at the same scope, its Detail prefixed with
-// the rig name for a rig other than gastown; the zero GreenAt is unknown and
-// adds nothing, so one undated rig hides no other (gt-xhnnm1). Waiting at or
+// when the same kind and scope already held and taking now when new. A red sweep
+// holds dispatch only when it is gastown's: at or above redHoldSweepCycles it is
+// sweep-no-result when unread, sweep-red otherwise, with Detail naming the rig. A
+// sweep of any other rig adds no red reason, so work keeps flowing there while
+// the dispatcher files its fix tasks (operator ruling 11-29). A sweep whose
+// GreenAt is older than redHoldGreenStale is green-stale at the same scope, its
+// Detail prefixed with the rig name for a rig other than gastown; the zero
+// GreenAt is unknown and adds nothing, so a rig that has never had a green sweep
+// is never paused and one undated rig hides no other (gt-xhnnm1). Waiting at or
 // above redHoldBehind is behind-main; an unread count keeps prev's behind-main
 // reason. An UpdateOutcome other than "", "ok" or "running" is roll-failed;
 // ImagesRetries at or above tierSweepImagesRetryMax is images-failed; any
@@ -195,18 +196,17 @@ func evalRedHold(in redHoldInputs, now time.Time, prev dispatch.RedHoldRecord) d
 			}
 			add(dispatch.RedHoldGreenStale, rig, detail)
 		}
-		if s.RedCycles < redHoldSweepCycles {
+		// A red sweep holds dispatch only when it is gastown's; elsewhere it adds
+		// nothing so work keeps flowing, and the rig pauses only on green-stale
+		// (operator ruling 11-29).
+		if s.RedCycles < redHoldSweepCycles || s.Rig != rebuildGTSourceRig {
 			continue
 		}
 		kind := dispatch.RedHoldSweepRed
 		if s.NoResult {
 			kind = dispatch.RedHoldSweepNoResult
 		}
-		rig := s.Rig
-		if rig == rebuildGTSourceRig {
-			rig = ""
-		}
-		add(kind, rig, fmt.Sprintf("%s: %d red cycles", s.Rig, s.RedCycles))
+		add(kind, "", fmt.Sprintf("%s: %d red cycles", s.Rig, s.RedCycles))
 	}
 	if in.WaitingUnread {
 		for _, r := range prev.Reasons {
