@@ -16,6 +16,14 @@ const gateQuotaCommand = "go run ./internal/testpolicy/cmd/cpuquota"
 var (
 	gateQuotaAssignment = regexp.MustCompile(`(\w+)=\$\$?\(` + regexp.QuoteMeta(gateQuotaCommand) + `\)`)
 	gateLiteralWidth    = regexp.MustCompile(`-p[= ]+[0-9]+|GOMAXPROCS=[0-9]+`)
+	// gateQuotaRefusal matches the case arm that refuses an empty or
+	// non-numeric quota. The empty alternative ('') and the glob *[!0-9]* are
+	// only visible in the raw recipe, and the glob does not match the empty
+	// string, so both are needed (gt-i84ty4).
+	gateQuotaRefusal = regexp.MustCompile(`case\s+\$\$?(\w+)\s+in\s+''\|\*\[!0-9\]\*\)([^\n]*?)(?:;;|esac)`)
+	// gateQuotaExit matches exit 1 as the arm's last command, so an earlier
+	// echo "exit 1" does not stand in for it.
+	gateQuotaExit = regexp.MustCompile(`(?:^|;)\s*exit\s+1\s*$`)
 )
 
 // gateQuotaProblem returns why makefile's gate-test recipe does not read the CPU quota once, take both GOMAXPROCS and -p from it, and refuse an empty or non-numeric quota before the unit tier, or "".
@@ -44,14 +52,13 @@ func gateQuotaProblem(makefile string) string {
 	if !unit.MatchString(shell) {
 		return "the gate-test recipe does not take both GOMAXPROCS and -p from one cpuquota read"
 	}
-	// The raw recipe keeps quotes so the empty alternative ('') stays visible;
-	// the glob *[!0-9]* refuses a non-numeric value but not the empty string.
-	// The exit must sit inside the arm: an exit 1 after its ;; or esac runs as
-	// another command and cannot stop the unit tier (gt-i84ty4).
+	// The raw recipe keeps quotes so the empty alternative ('') stays visible.
+	// The arm's exit must be its last command and sit before the unit tier: an
+	// exit 1 after its ;; or esac runs as another command and cannot stop the
+	// unit tier (gt-i84ty4).
 	raw := gateContinued.ReplaceAllString(gateComment.ReplaceAllString(m[1], ""), "")
-	arm := regexp.MustCompile(`case\s+` + d + q + `\s+in\s+''\|\*\[!0-9\]\*\)([^\n]*?)(?:;;|esac)`)
-	loc := arm.FindStringSubmatchIndex(raw)
-	if loc == nil || !strings.Contains(raw[loc[2]:loc[3]], "exit 1") || strings.Index(raw, "go test -p") < loc[0] {
+	loc := gateQuotaRefusal.FindStringSubmatchIndex(raw)
+	if loc == nil || raw[loc[2]:loc[3]] != q || !gateQuotaExit.MatchString(strings.TrimSpace(raw[loc[4]:loc[5]])) || strings.Index(raw, "go test -p") < loc[0] {
 		return "the gate-test recipe does not refuse an empty or non-numeric quota before the unit tier"
 	}
 	return ""
@@ -80,9 +87,11 @@ func TestGateRecipe(t *testing.T) {
 }
 
 // TestGateRecipeRejects fails each refusal gateQuotaProblem makes, asserting
-// each case's own reason.
+// each case's own reason, and pins that the shipped recipe's own refusal is
+// what the check depends on.
 func TestGateRecipeRejects(t *testing.T) {
 	t.Parallel()
+	data := readMakefile(t)
 	const quota = "q=$$(go run ./internal/testpolicy/cmd/cpuquota)"
 	const noRead = "the recipe does not read the CPU quota into a variable exactly once"
 	const notBoth = "the gate-test recipe does not take both GOMAXPROCS and -p from one cpuquota read"
@@ -100,9 +109,25 @@ func TestGateRecipeRejects(t *testing.T) {
 		{"empty-only check", "gate-test:\n\t@" + quota + "; case $$q in '') exit 1;; esac; GOMAXPROCS=$$q go test -p $$q ./...\n", noNumeric},
 		{"numeric check after the unit tier", "gate-test:\n\t@" + wired + "; case $$q in ''|*[!0-9]*) exit 1;; esac\n", noNumeric},
 		{"empty arm with a later exit 1", "gate-test:\n\t@" + quota + "; case $$q in ''|*[!0-9]*) ;; esac; GOMAXPROCS=$$q go test -p $$q ./... || exit 1\n", noNumeric},
+		{"arm echoes exit 1", "gate-test:\n\t@" + quota + "; case $$q in ''|*[!0-9]*) echo \"exit 1\";; esac; GOMAXPROCS=$$q go test -p $$q ./...\n", noNumeric},
 	} {
 		if got := gateQuotaProblem(tc.makefile); got != tc.want {
 			t.Errorf("%s: gateQuotaProblem = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+	// The shipped recipe's refusal is load-bearing: drop its arm from the real
+	// gate-test recipe and gateQuotaProblem must refuse the result. On a tree
+	// without that arm there is nothing to drop, so this fails there too
+	// (gt-i84ty4).
+	m := gateRecipe.FindStringSubmatch(string(data))
+	if m == nil {
+		t.Fatalf("the Makefile has no gate-test recipe")
+	}
+	without := gateQuotaRefusal.ReplaceAllString(m[1], "")
+	if without == m[1] {
+		t.Fatalf("the shipped gate-test recipe carries no empty or non-numeric quota refusal")
+	}
+	if got := gateQuotaProblem("gate-test:\n" + without); got != noNumeric {
+		t.Errorf("shipped recipe without the quota refusal: gateQuotaProblem = %q, want %q", got, noNumeric)
 	}
 }
