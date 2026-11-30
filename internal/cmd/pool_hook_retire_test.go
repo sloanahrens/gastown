@@ -76,11 +76,11 @@ func TestPoolHookRetirePlumbing(t *testing.T) {
 }
 
 // TestPoolHookRetirePlumbingSources is the git-grep half of gt-hz9wkp: no
-// non-test source names the removed seam, its router field or its batch
-// method.
+// non-test source names the removed seam, its router field, its batch method
+// or gt-uokapw's retired shadow logging.
 func TestPoolHookRetirePlumbingSources(t *testing.T) {
 	t.Parallel()
-	forbidden := []string{"poolHookHeldFor", "batch.hookHeld", "r.hookHeld"}
+	forbidden := []string{"poolHookHeldFor", "batch.hookHeld", "r.hookHeld", "shadowSeatHook", "shadowOut", "shadowed"}
 	for _, path := range poolPackageSources(t) {
 		src, err := os.ReadFile(path)
 		if err != nil {
