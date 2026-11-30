@@ -266,10 +266,12 @@ func TestUpdateFactsReadTheState(t *testing.T) {
 }
 
 // A rollback leaves the running commit a strict ancestor of the target the
-// last run set out to install. updateFacts fills RunningBehindLastTarget only
-// for that case after an ok run; a same commit, a descendant, a failed run and
-// an ancestry it cannot read all leave the fact false, and an unreadable
-// ancestry logs one line naming the two commits.
+// last run set out to install. updateFacts fills RunningBehindLastTarget after
+// an ok run when the ancestor read is true; a whole or seven-plus-character
+// abbreviation of the same commit skips that read and reads false, as do a
+// descendant, a failed run and an ancestry it cannot read, which logs one line
+// naming the two commits. A name shorter than seven characters is not read as
+// the same commit, so the read answers true for its own commit, as before.
 func TestUpdateFactsRunningBehind(t *testing.T) {
 	t.Parallel()
 
@@ -288,6 +290,9 @@ func TestUpdateFactsRunningBehind(t *testing.T) {
 		// running-behind line at all. A non-empty phrase also asserts the line
 		// names both commits.
 		wantLog string
+		// refs adds a ref before the read, so an abbreviation the fake resolves
+		// only as a ref still reaches the ancestor read.
+		refs func(ancestor, descendant string) (ref, id string)
 	}{
 		{
 			name:      "a strict ancestor after an ok run",
@@ -302,6 +307,43 @@ func TestUpdateFactsRunningBehind(t *testing.T) {
 			installed: func(ancestor, _ string) string { return ancestor },
 			target:    func(ancestor, _ string) string { return ancestor },
 			want:      false,
+		},
+		{
+			// An abbreviated name and the full name of one commit are one
+			// commit, not a rollback. No ancestry read runs: the gitfake cannot
+			// resolve an abbreviation, so a read would fail and be logged.
+			name:      "an abbreviated installed name of the same commit is not behind",
+			outcome:   update.OutcomeOK,
+			installed: func(ancestor, _ string) string { return ancestor[:12] },
+			target:    func(ancestor, _ string) string { return ancestor },
+			want:      false,
+		},
+		{
+			name:      "an abbreviated target of the same commit is not behind",
+			outcome:   update.OutcomeOK,
+			installed: func(ancestor, _ string) string { return ancestor },
+			target:    func(ancestor, _ string) string { return ancestor[:12] },
+			want:      false,
+		},
+		{
+			name:      "a seven-digit abbreviation is the same commit",
+			outcome:   update.OutcomeOK,
+			installed: func(ancestor, _ string) string { return ancestor[:7] },
+			target:    func(ancestor, _ string) string { return ancestor },
+			want:      false,
+		},
+		{
+			// The abbreviation floor is seven digits: a shorter name is not
+			// read as the same commit, so the ancestor read decides. The fake
+			// resolves no abbreviation by prefix, so a tag makes the six-digit
+			// name resolve, and the read answers true: a commit is its own
+			// ancestor.
+			name:      "a six-digit name takes the ancestor read",
+			outcome:   update.OutcomeOK,
+			installed: func(ancestor, _ string) string { return ancestor[:6] },
+			target:    func(ancestor, _ string) string { return ancestor },
+			refs:      func(ancestor, _ string) (string, string) { return "refs/tags/" + ancestor[:6], ancestor },
+			want:      true,
 		},
 		{
 			name:      "a descendant is not behind",
@@ -352,6 +394,10 @@ func TestUpdateFactsRunningBehind(t *testing.T) {
 			f.InitRepo(t, source)
 			ancestor := f.Commit(t, source, "main", "base", nil)
 			descendant := f.Commit(t, source, "main", "next", nil)
+			if tt.refs != nil {
+				ref, id := tt.refs(ancestor, descendant)
+				f.SetRef(t, source, ref, id)
+			}
 
 			installed, target := tt.installed(ancestor, descendant), tt.target(ancestor, descendant)
 			d.rebuildGTStaleFn = func(string) *version.StaleBinaryInfo {
