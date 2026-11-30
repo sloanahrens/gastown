@@ -29,12 +29,15 @@ var pruneLiveTestListing = `{"kind":"List","items":[` +
 	`]}`
 
 // TestUpdateImagesPruneLiveReader: the reader runs kubectl with exactly the
-// gt-namespace argv the prune needs, with no environment, and returns the
-// digests the parser reads from its output.
+// gt-namespace argv the prune needs, carrying none of kubectl's config flags
+// (they break the in-cluster config), under a context with a deadline, with no
+// environment, and returns the digests the parser reads from its output.
 func TestUpdateImagesPruneLiveReader(t *testing.T) {
 	t.Parallel()
 	var calls [][]string
-	run := func(_ context.Context, extraEnv []string, name string, args ...string) ([]byte, error) {
+	var readCtx context.Context
+	run := func(ctx context.Context, extraEnv []string, name string, args ...string) ([]byte, error) {
+		readCtx = ctx
 		if len(extraEnv) != 0 {
 			t.Errorf("the read was given %d environment entries, want none", len(extraEnv))
 		}
@@ -46,12 +49,22 @@ func TestUpdateImagesPruneLiveReader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pruneLiveReader: %v", err)
 	}
-	wantArgs := []string{"kubectl", "-n", "gt", "get", "deployment,cronjob,job,pod", "-o", "json", "--request-timeout=30s"}
+	wantArgs := []string{"kubectl", "-n", "gt", "get", "deployment,cronjob,job,pod", "-o", "json"}
 	if len(calls) != 1 {
 		t.Fatalf("kubectl calls = %d, want one", len(calls))
 	}
 	if !slices.Equal(calls[0], wantArgs) {
 		t.Errorf("kubectl argv = %v, want %v", calls[0], wantArgs)
+	}
+	for _, banned := range []string{"--request-timeout", "--context", "--kubeconfig"} {
+		if slices.ContainsFunc(calls[0], func(arg string) bool {
+			return arg == banned || strings.HasPrefix(arg, banned+"=")
+		}) {
+			t.Errorf("kubectl argv carries %s, which breaks kubectl's in-cluster config: %v", banned, calls[0])
+		}
+	}
+	if _, ok := readCtx.Deadline(); !ok {
+		t.Error("the read was given a context with no deadline")
 	}
 	want := map[string]string{
 		pruneLiveTestDigest("a"): "Deployment/daemon",
