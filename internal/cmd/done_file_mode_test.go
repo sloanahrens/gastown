@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
@@ -56,6 +58,11 @@ func (f *fakeDoneSeatGit) Push(string, string, bool) error {
 	f.pushes++
 	return f.pushErr
 }
+
+// The stale-base check runs only on the dolt path; the file-mode rows never
+// reach it, and the dolt-mode control only needs it to answer.
+func (f *fakeDoneSeatGit) FetchRefspecWithTimeout(string, string, time.Duration) error { return nil }
+func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error)                      { return 0, nil }
 
 type doneFileSeatCase struct {
 	marker, status, breakTask string
@@ -153,42 +160,42 @@ func TestNoBeadAccessDoneStopsAFileModeSeatBeforeTheDoltPush(t *testing.T) {
 	}
 }
 
-// noBeadAccessDoneClient is the bead client a file-mode gt done must never
-// reach: every call fails the test. It stands in for done.Run, the dolt
-// submission, which opens the seat's bead store before it pushes (gt-ekxgzt).
-type noBeadAccessDoneClient struct {
+// noBeadAccessDoneStore is the bead store a file-mode gt done must never
+// reach: a bead read fails the test. It wraps a non-nil fake, so a method it
+// does not override answers from the fake instead of panicking on an embedded
+// nil client (gt-ekxgzt).
+type noBeadAccessDoneStore struct {
+	*beadsfake.Fake
 	t     *testing.T
 	calls int
-	beads.Client
 }
 
-func (c *noBeadAccessDoneClient) Show(id string) (*beads.Issue, error) {
-	c.calls++
-	c.t.Errorf("file-mode gt done read bead %q; it must make no bead call", id)
+func (s *noBeadAccessDoneStore) Show(id string) (*beads.Issue, error) {
+	s.calls++
+	s.t.Errorf("file-mode gt done read bead %q; it must make no bead call", id)
 	return nil, nil
 }
 
 // TestNoBeadAccessDoneMakesNoBeadCall: a successful file-mode gt done pushes
 // the seat's branch with git and writes result.json without running the dolt
-// submission, shown with a bead client fake that fails the test on any call
-// (gt-ekxgzt).
+// submission. runDoneWork's submit door stands in for done.Run, the one path
+// that reaches the seat's bead, and its store fake fails the test on any read,
+// so a file-mode run that opened the bead would fail here (gt-ekxgzt).
 func TestNoBeadAccessDoneMakesNoBeadCall(t *testing.T) {
 	t.Parallel()
 	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
 	sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
 	g := &fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
-	bead := &noBeadAccessDoneClient{t: t}
-	// The dolt submission is the seat's one door to its bead. File mode must not
-	// run it, so its client stays untouched.
-	doltPush := func() error {
-		bead.Show(doneFileSeatBead)
+	store := &noBeadAccessDoneStore{Fake: beadsfake.New(), t: t}
+	submit := func(done.Options) error {
+		store.Show(doneFileSeatBead)
 		return nil
 	}
-	if err := runDoneFileModeOrPush(worktree, ExitCompleted, doltPush, g, "", sub.SubmittedAt); err != nil {
-		t.Fatalf("runDoneFileModeOrPush = %v, want the file-mode submission", err)
+	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, submit, sub.SubmittedAt); err != nil {
+		t.Fatalf("runDoneWork = %v, want the file-mode submission", err)
 	}
-	if bead.calls != 0 {
-		t.Fatalf("the dolt submission made %d bead call(s); a file-mode gt done must make no bead call", bead.calls)
+	if store.calls != 0 {
+		t.Fatalf("the dolt submission made %d bead call(s); a file-mode gt done must make no bead call", store.calls)
 	}
 	if g.pushes != 1 {
 		t.Errorf("git push calls = %d, want the seat's branch pushed once", g.pushes)
@@ -203,5 +210,25 @@ func TestNoBeadAccessDoneMakesNoBeadCall(t *testing.T) {
 	}
 	if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != sub.Branch || s.Head != sub.Head || s.Target != sub.Target {
 		t.Errorf("result = status %q, submission %+v, want done with %+v", got.Status, s, sub)
+	}
+}
+
+// TestNoBeadAccessDoneRunsTheSubmissionForADoltSeat: a seat without the
+// file-mode marker runs the injected submit door. It proves the door in
+// TestNoBeadAccessDoneMakesNoBeadCall is the one the dolt path uses; that
+// test's zero bead reads are the file-mode branch skipping it (gt-ekxgzt).
+func TestNoBeadAccessDoneRunsTheSubmissionForADoltSeat(t *testing.T) {
+	t.Parallel()
+	_, worktree := newDoneFileSeat(t, "")
+	submits := 0
+	submit := func(done.Options) error {
+		submits++
+		return nil
+	}
+	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, &fakeDoneSeatGit{}, submit, time.Unix(1, 0)); err != nil {
+		t.Fatalf("runDoneWork = %v, want the dolt submission", err)
+	}
+	if submits != 1 {
+		t.Fatalf("dolt gt done ran the submission %d time(s), want once; the injected door must be the one the dolt path uses", submits)
 	}
 }
