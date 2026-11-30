@@ -251,11 +251,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		h.clearKeptSeat(rig, name)
 		return false
 	}
-	// The end decides on the seat's intent record now (P2.2c of
-	// docs/plans/2026-11-15-agent-bead-retirement-plan.md); the shadow line still
-	// measures the agent bead's hook beside it until gt-04kuto removes it.
-	// Nothing it logs changes what this function returns (gt-xoj72t).
-	h.shadowWorkBead(rig, name, strings.TrimSpace(fields.HookBead))
 	rigPath := filepath.Join(h.town(), rig)
 	var (
 		kept       string

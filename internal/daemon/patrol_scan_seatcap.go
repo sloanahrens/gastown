@@ -10,7 +10,6 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
-	"github.com/steveyegge/gastown/internal/seatfacts"
 )
 
 // The pool's seat cap for a crash restart (gt-02tcp).
@@ -160,35 +159,6 @@ func (h *patrolScanHost) recordedAgent(rig, name string) (string, error) {
 		return "", nil
 	}
 	return strings.TrimSpace(fields.Agent), nil
-}
-
-// shadowWorkBead logs through the Daemon's seatShadowLog latch where a seat's
-// intent record and agent bead disagree about the hook, or the record cannot be
-// read (gt-eyph71).
-func (h *patrolScanHost) shadowWorkBead(rig, name, beadHook string) {
-	if h.d.logger == nil {
-		return
-	}
-	seat := rig + "/" + name
-	// The callers keep deciding on the bead; this line measures the fact that
-	// decision moves onto the record in P2.2 of
-	// docs/plans/2026-11-15-agent-bead-retirement-plan.md, so the two can be
-	// compared first.
-	facts, err := seatfacts.Read(h.town(), intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name})
-	if err != nil {
-		// The read fails closed; returning its error would change what the
-		// shadow measures, so the line is all it answers.
-		h.d.seatShadowLog.logf(h.d.logger.Printf, seat,
-			"agentbead_shadow: %s hook unreadable intent record: %v", seat, err)
-		return
-	}
-	if facts.WorkBead == beadHook {
-		// The agreement ends the latched state, so a recurrence logs again.
-		h.d.seatShadowLog.forget(seat)
-		return
-	}
-	h.d.seatShadowLog.logf(h.d.logger.Printf, seat,
-		"agentbead_shadow: %s hook intent=%s bead=%s", seat, facts.WorkBead, beadHook)
 }
 
 // livePolecatCensus counts the town's live polecat sessions, in total and per
