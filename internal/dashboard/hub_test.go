@@ -466,7 +466,6 @@ func TestHubListEventRowsCarryEveryFieldOfTheirStateRows(t *testing.T) {
 		UpdatedAt: now, BlockedBy: []string{"gt-0"}, RigParked: true,
 	}
 	blocked := bead
-	blocked.Wisp = true
 	h := NewHub(Config{
 		Now: func() time.Time { return now },
 		Trend: func() *Trend {

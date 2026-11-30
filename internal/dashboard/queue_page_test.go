@@ -88,30 +88,37 @@ func TestWorkQueueMarksBeadsHeldByAnAssignee(t *testing.T) {
 	}
 }
 
-// TestWorkQueueHidesWispsOnTheBlockedTab reads the embedded page (gt-q6ed5):
-// dead wisp steps outnumbered the real blocked beads, so the Blocked tab opens
-// with them filtered out. The default is a named constant and the chip carries
-// the count of the wisps in scope. Which rows are wisps is the server's own
-// verdict, read off the row (gt-vcr3z), so the list hides exactly the rows the
-// Work panel's blocked line counts as leaked step wisps.
-func TestWorkQueueHidesWispsOnTheBlockedTab(t *testing.T) {
+// TestStepWispRetireThePageNamesNoLeakedStepWisp reads the embedded page
+// (gt-bpnyfb): there are no steps to leak, so the page carries no leaked step
+// wisp line, split or chip.
+func TestStepWispRetireThePageNamesNoLeakedStepWisp(t *testing.T) {
 	t.Parallel()
 
 	page := string(indexHTML)
-	for _, want := range []string{
-		`const DEFAULT_QWISP = false;`,
-		"let qWisp = DEFAULT_QWISP;",
-		`const isWisp = b => !!b.wisp;`,
-		`chip("wisps", inRig.filter(isWisp).length, qWisp,`,
-		`(qTab !== "blocked" || qWisp || !isWisp(b))`,
+	for _, gone := range []string{
+		"leaked step wisp", "blocked_wisps", "blocked_work",
+		"qWisp", "DEFAULT_QWISP", "isWisp", "wisps chip", "nothing is blocked outside",
 	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("index.html has no %q", want)
+		if strings.Contains(page, gone) {
+			t.Errorf("index.html still names %q", gone)
 		}
 	}
+}
 
-	if want := "nothing is blocked outside"; !strings.Contains(queueListFunc(t), want) {
-		t.Errorf("the empty blocked view no longer names the hidden wisps")
+// TestStepWispRetireTheBlockedTabListsARowTheServerMarkedWisp drives the
+// Blocked tab over a reading that still carries the retired server verdict
+// (gt-bpnyfb): the page no longer reads it, so the row is listed like any
+// other blocked bead and a reintroduced filter would fail here.
+func TestStepWispRetireTheBlockedTabListsARowTheServerMarkedWisp(t *testing.T) {
+	t.Parallel()
+
+	q := queueRead()
+	q["blocked_total"] = 1
+	q["blocked"] = []any{map[string]any{"id": "gt-wisp-4bac0", "title": "Self-review changes", "priority": 2, "rig": "gastown", "wisp": true}}
+	dom := drawQueuePage(t, q)
+	clickQueueChip(t, dom, "Blocked")
+	if got := queueRowIDs(t, dom); !slices.Equal(got, []string{"gt-wisp-4bac0"}) {
+		t.Errorf("the Blocked tab lists %q, want the row listed", got)
 	}
 }
 

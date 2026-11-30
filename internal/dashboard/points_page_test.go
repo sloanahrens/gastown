@@ -155,7 +155,7 @@ func TestTheSeatPointsColumnReadsEstimateThenElapsed(t *testing.T) {
 	delta := seat("gastown", "delta", "idle", "", "", "", 0)
 
 	dom := newPageDOM(t)
-	callWork(t, dom, workState([]any{alpha, bravo, charlie, delta}, workQueueReading(1, 0, 0, 0)))
+	callWork(t, dom, workState([]any{alpha, bravo, charlie, delta}, workQueueReading(1, 0, 0)))
 
 	cells := workCells(t, dom, "wpts")
 	want := []string{"5 · 12m", "– · 3m", "8 · –", ""}
@@ -179,7 +179,7 @@ func TestTheSeatPointsColumnMovesWithTheClock(t *testing.T) {
 	p := seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", 12*time.Minute)
 	p["sp_estimate"] = 5
 	p["slung"], p["last_active"] = base.Add(-12*time.Minute).Format(time.RFC3339), base.Add(-time.Minute).Format(time.RFC3339)
-	st := workState([]any{p}, workQueueReading(1, 0, 0, 0))
+	st := workState([]any{p}, workQueueReading(1, 0, 0))
 	st["summary_at"] = base.Format(time.RFC3339)
 	for _, r := range st["reads"].(map[string]any) {
 		r.(map[string]any)["at"] = base.Format(time.RFC3339)
@@ -218,7 +218,7 @@ func TestThePointsHeadersSayWhatEachFigureIs(t *testing.T) {
 	dom := newPageDOM(t)
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(1, 0, 0, 0)))
+	}, workQueueReading(1, 0, 0)))
 	seatHead := workHeadCell(t, dom, `__byId["polecats"].children.__arr.find(c => String(c.className).split(" ").indexOf("wtable") >= 0)`, 5)
 	if seatHead.Text != "Points" || !strings.Contains(seatHead.Title, "story-point estimate") || !strings.Contains(seatHead.Title, "not points") {
 		t.Errorf("the Polecats Points heading reads %q (%q), want Points with a hover that says what each figure is", seatHead.Text, seatHead.Title)

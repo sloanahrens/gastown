@@ -92,10 +92,6 @@ type QueueBead struct {
 	SkipReason   string    `json:"skip_reason,omitempty"`
 	SkippedSince time.Time `json:"skipped_since,omitzero"`
 	SkipTicks    int       `json:"skip_ticks,omitempty"`
-	// Wisp marks a blocked row that is a leaked molecule step wisp rather than
-	// blocked work (IsLeakedStepWisp). Set on the blocked list, the only list
-	// the page asks the question of.
-	Wisp bool `json:"wisp,omitempty"`
 }
 
 // Queue is the three lists. A list is capped at queueMaxRows rows, and its
@@ -108,13 +104,6 @@ type Queue struct {
 	LandingTotal int         `json:"landing_total"`
 	Blocked      []QueueBead `json:"blocked"`
 	BlockedTotal int         `json:"blocked_total"`
-	// BlockedWork and BlockedWisps split BlockedTotal: the beads waiting on
-	// another bead, and the leaked molecule step wisps sitting in the same
-	// list. Counted over the whole list, before the rows are capped, so the
-	// two always add up to the total (gt-vcr3z). The steps of a molecule a seat
-	// is running are in neither: they are left off the list (IsLiveStep).
-	BlockedWork  int `json:"blocked_work"`
-	BlockedWisps int `json:"blocked_wisps"`
 	// The exact number of beads per store in each list, which the capped rows
 	// above cannot give: the page's filter chips read these.
 	ReadyRigs   map[string]int `json:"ready_rigs"`
@@ -166,22 +155,11 @@ func stepMolecule(id, typ, parent string) (molecule string, ok bool) {
 
 // IsLiveStep reports whether a blocked bead is a step of a molecule a seat is
 // running: live holds the molecules whose work bead a seat holds. Such a step
-// waits on the checklist its polecat is walking, so it is neither blocked work
-// nor a leak, and the queue leaves it off the blocked list.
+// waits on the checklist its polecat is walking, so the queue leaves it off
+// the blocked list.
 func IsLiveStep(id, typ, parent string, live map[string]bool) bool {
 	mol, ok := stepMolecule(id, typ, parent)
 	return ok && live[mol]
-}
-
-// IsLeakedStepWisp reports whether a bead on the blocked list is a leaked
-// molecule step wisp rather than blocked work: molecule step machinery whose
-// work bead is terminal or that no seat holds. Such a step waits on a molecule
-// nothing will ever advance, so nobody is blocked on it. It is the one verdict
-// the blocked list is split by, so the line above the page's list and the
-// list's own filtering cannot disagree (gt-vcr3z, gt-xmys9).
-func IsLeakedStepWisp(id, typ, parent string, live map[string]bool) bool {
-	mol, ok := stepMolecule(id, typ, parent)
-	return ok && !live[mol]
 }
 
 // SortQueueRows orders rows the way the dispatcher takes them: most urgent

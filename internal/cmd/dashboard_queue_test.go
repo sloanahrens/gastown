@@ -307,13 +307,10 @@ func TestQueueReadNamesAnUnreadableStore(t *testing.T) {
 	}
 }
 
-// The blocked list is split into the beads waiting on another bead and the
-// leaked molecule step wisps sitting in the same list (gt-vcr3z): the town's
-// "121 blocked" was mostly wisps no patrol will ever advance, and counting
-// them as blocked work hid the handful the operator is actually blocked on.
-// Each row carries the verdict, so the Work panel's list hides exactly the
-// rows its blocked line counted apart.
-func TestQueueSplitsLeakedStepWispsFromBlockedWork(t *testing.T) {
+// The blocked list renders every blocked bead, whether or not its id names a
+// wisp (gt-bpnyfb): the leaked step wisp classification is a read artifact and
+// is gone, so nothing on the list is dropped for it.
+func TestStepWispRetireTheBlockedListKeepsEveryBlockedBead(t *testing.T) {
 	t.Parallel()
 	st := &fakeQueueStore{blocked: []*beads.Issue{
 		{ID: "gt-real", Title: "waits on another bead", Type: "task", Priority: 2, BlockedBy: []string{"gt-x"}},
@@ -322,23 +319,53 @@ func TestQueueSplitsLeakedStepWispsFromBlockedWork(t *testing.T) {
 		{ID: "gt-wisp-e9i8w", Title: "mol-polecat-work", Type: "molecule", Priority: 2, BlockedBy: []string{"gt-x"}},
 	}}
 	q := queueReaderOver(map[string]dashQueueStore{"hq": st}, "hq").read(time.Now())
-	if q.BlockedTotal != 4 || q.BlockedWork != 1 || q.BlockedWisps != 3 {
-		t.Errorf("blocked = %d work + %d wisps of %d, want 1 work and 3 wisps of 4", q.BlockedWork, q.BlockedWisps, q.BlockedTotal)
+	if q.BlockedTotal != 4 || len(q.Blocked) != 4 {
+		t.Fatalf("blocked = %d rows of %d, want all 4 listed", len(q.Blocked), q.BlockedTotal)
 	}
+	var ids []string
 	for _, row := range q.Blocked {
-		if want := row.ID != "gt-real"; row.Wisp != want {
-			t.Errorf("%s: wisp = %v, want %v", row.ID, row.Wisp, want)
+		ids = append(ids, row.ID)
+	}
+	for _, want := range []string{"gt-real", "gt-wisp-4bac0", "gt-step-1", "gt-wisp-e9i8w"} {
+		if !slices.Contains(ids, want) {
+			t.Errorf("the blocked list leaves out %s: %v", want, ids)
 		}
 	}
 }
 
-// A step counts as leaked only when its molecule's work bead is terminal or no
-// seat holds it (gt-xmys9). The steps of a molecule whose work bead is hooked
-// to a seat are a live checklist: neither listed nor counted as leaked, and
-// not blocked work either. A work bead that is closed, or open with nobody on
-// it, leaves its steps leaked. The line's count and the list's rows come from
-// one verdict, so they agree.
-func TestQueueLeavesALiveMoleculesStepsOutOfTheLeak(t *testing.T) {
+// The queue sends no leaked/work split (gt-bpnyfb): the removed line's fields
+// and the row's wisp verdict are off the wire.
+func TestStepWispRetireTheQueueSendsNoWispSplit(t *testing.T) {
+	t.Parallel()
+	st := &fakeQueueStore{blocked: []*beads.Issue{{ID: "gt-wisp-1", Title: "Self-review changes", Type: "task", BlockedBy: []string{"gt-x"}}}}
+	q := queueReaderOver(map[string]dashQueueStore{"gastown": st}, "gastown").read(time.Now())
+	b, err := json.Marshal(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		BlockedWork  *int             `json:"blocked_work"`
+		BlockedWisps *int             `json:"blocked_wisps"`
+		Blocked      []map[string]any `json:"blocked"`
+	}
+	if err := json.Unmarshal(b, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.BlockedWork != nil || wire.BlockedWisps != nil {
+		t.Errorf("the queue still sends the split: %s", b)
+	}
+	if len(wire.Blocked) != 1 {
+		t.Fatalf("the reading lists %d blocked rows, want 1", len(wire.Blocked))
+	}
+	if _, ok := wire.Blocked[0]["wisp"]; ok {
+		t.Errorf("the blocked row still carries the wisp verdict: %s", b)
+	}
+}
+
+// A blocked step of a molecule a seat is running is the checklist alongside
+// that seat, so it stays off the blocked list; every other blocked bead is
+// listed (gt-bpnyfb).
+func TestStepWispRetireOnlyLiveStepsLeaveTheList(t *testing.T) {
 	t.Parallel()
 	st := &fakeQueueStore{
 		held: []*beads.Issue{
@@ -362,31 +389,27 @@ func TestQueueLeavesALiveMoleculesStepsOutOfTheLeak(t *testing.T) {
 	}
 	q := queueReaderOver(map[string]dashQueueStore{"gastown": st}, "gastown").read(time.Now())
 
-	if q.BlockedTotal != 5 || q.BlockedWork != 1 || q.BlockedWisps != 4 {
-		t.Errorf("blocked = %d work + %d wisps of %d, want 1 work and 4 wisps of 5 (the 4 live steps are in neither)", q.BlockedWork, q.BlockedWisps, q.BlockedTotal)
+	if q.BlockedTotal != 5 || len(q.Blocked) != 5 {
+		t.Fatalf("blocked = %d rows of %d, want the 5 beads no live molecule owns", len(q.Blocked), q.BlockedTotal)
 	}
-	var listedWisps []string
+	var ids []string
 	for _, row := range q.Blocked {
-		if strings.HasPrefix(row.ID, "gt-wisp-l") || row.ID == "gt-wisp-b1" || row.ID == "gt-wisp-live" {
-			t.Errorf("%s belongs to a molecule a seat holds, so it must not be listed", row.ID)
-		}
-		if row.Wisp {
-			listedWisps = append(listedWisps, row.ID)
+		ids = append(ids, row.ID)
+	}
+	for _, gone := range []string{"gt-wisp-live", "gt-wisp-l1", "gt-wisp-l2", "gt-wisp-b1"} {
+		if slices.Contains(ids, gone) {
+			t.Errorf("%s belongs to a molecule a seat holds, so it must not be listed: %v", gone, ids)
 		}
 	}
-	// the line's count and the rows the list marks are one verdict
-	if len(listedWisps) != q.BlockedWisps {
-		t.Errorf("the line counts %d leaked wisps but the list marks %v", q.BlockedWisps, listedWisps)
-	}
-	for _, want := range []string{"gt-wisp-d1", "gt-wisp-d2", "gt-wisp-o1", "gt-wisp-n1"} {
-		if !strings.Contains(strings.Join(listedWisps, " "), want) {
-			t.Errorf("%s is a step of a molecule no seat holds and must be leaked; leaked = %v", want, listedWisps)
+	for _, want := range []string{"gt-real", "gt-wisp-d1", "gt-wisp-d2", "gt-wisp-o1", "gt-wisp-n1"} {
+		if !slices.Contains(ids, want) {
+			t.Errorf("the blocked list leaves out %s: %v", want, ids)
 		}
 	}
 }
 
 // A molecule is live wherever its work bead sits: a step in one store whose
-// work bead is held in another is not leaked.
+// work bead is held in another is not listed as blocked.
 func TestQueueCountsAMoleculeLiveWhicheverStoreHoldsItsWorkBead(t *testing.T) {
 	t.Parallel()
 	hq := &fakeQueueStore{held: []*beads.Issue{
@@ -396,26 +419,25 @@ func TestQueueCountsAMoleculeLiveWhicheverStoreHoldsItsWorkBead(t *testing.T) {
 		{ID: "gt-wisp-f1", Title: "Build", Type: "task", Parent: "gt-wisp-far", BlockedBy: []string{"gt-wisp-far"}},
 	}}
 	q := queueReaderOver(map[string]dashQueueStore{"hq": hq, "gastown": gastown}, "hq", "gastown").read(time.Now())
-	if q.BlockedTotal != 0 || q.BlockedWisps != 0 {
-		t.Errorf("blocked = %d (%d wisps), want 0: the step belongs to a molecule hq's work bead holds", q.BlockedTotal, q.BlockedWisps)
+	if q.BlockedTotal != 0 {
+		t.Errorf("blocked = %d, want 0: the step belongs to a molecule hq's work bead holds", q.BlockedTotal)
 	}
 }
 
-// A store whose held beads cannot be read is named unreadable, not read as if
-// no seat held anything and every live step leaked.
+// A store whose held beads cannot be read is named unreadable and its blocked
+// rows are left off, not read as if no seat held anything.
 func TestQueueNamesAStoreWhoseHeldBeadsFailToRead(t *testing.T) {
 	t.Parallel()
 	st := &fakeQueueStore{heldErr: errors.New("dolt down"), blocked: []*beads.Issue{{ID: "gt-wisp-a", Type: "task", Parent: "gt-wisp-m"}}}
 	q := queueReaderOver(map[string]dashQueueStore{"gastown": st}, "gastown").read(time.Now())
-	if q.BlockedWisps != 0 || len(q.Unreadable) != 1 {
-		t.Errorf("wisps = %d, unreadable = %v", q.BlockedWisps, q.Unreadable)
+	if q.BlockedTotal != 0 || len(q.Unreadable) != 1 {
+		t.Errorf("blocked = %d, unreadable = %v", q.BlockedTotal, q.Unreadable)
 	}
 }
 
-// The split is counted over the whole blocked list, not the capped rows the
-// page is handed: a store with more blocked beads than the list keeps still
-// reports work and wisps that add up to its total (gt-vcr3z).
-func TestQueueSplitsWispsPastTheRowCap(t *testing.T) {
+// The blocked total is counted over the whole list, not the capped rows the
+// page is handed (gt-bpnyfb).
+func TestStepWispRetireBlockedTotalCountsPastTheRowCap(t *testing.T) {
 	t.Parallel()
 	var blocked []*beads.Issue
 	for i := 0; i < 44; i++ {
@@ -423,8 +445,8 @@ func TestQueueSplitsWispsPastTheRowCap(t *testing.T) {
 	}
 	blocked = append(blocked, &beads.Issue{ID: "gt-real", Title: "waits", Type: "task", Priority: 2, BlockedBy: []string{"gt-x"}})
 	q := queueReaderOver(map[string]dashQueueStore{"hq": &fakeQueueStore{blocked: blocked}}, "hq").read(time.Now())
-	if q.BlockedTotal != 45 || q.BlockedWork != 1 || q.BlockedWisps != 44 {
-		t.Errorf("blocked = %d work + %d wisps of %d, want 1 and 44 of 45", q.BlockedWork, q.BlockedWisps, q.BlockedTotal)
+	if q.BlockedTotal != 45 {
+		t.Errorf("blocked total = %d, want 45", q.BlockedTotal)
 	}
 	if len(q.Blocked) >= q.BlockedTotal {
 		t.Errorf("the rows were not capped (%d of %d), so the test proves nothing about counting past the cap", len(q.Blocked), q.BlockedTotal)
