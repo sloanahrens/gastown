@@ -434,6 +434,11 @@ func TestImagePinDurabilityRegistryRef(t *testing.T) {
 			pinned: "postgres:17.11@" + hubDigest,
 			want:   "registry-1.docker.io/library/postgres@" + hubDigest,
 		},
+		{
+			name:   "the scratch forge's dind pin",
+			pinned: templates.ScratchForgeDindImage,
+			want:   "registry-1.docker.io/library/docker@" + pinnedDigest(templates.ScratchForgeDindImage),
+		},
 		{"a pin without a digest", "data.forgejo.org/oci/docker", "", true},
 		{"a pin without a repository", "data.forgejo.org/@" + hubDigest, "", true},
 		{"an empty pin", "", "", true},
