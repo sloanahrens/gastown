@@ -8,10 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
@@ -723,8 +720,8 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 // returns its error before the bead is read, since a seat whose record cannot
 // be read is not a free seat (gt-4g762z). When the record's facts can build the
 // record they are the answer and the agent bead is not read (agentRecordFromFacts,
-// gt-o3ab78). Otherwise the agent bead is the source, its values are what it
-// returns, and the record only shadows it (shadowAgentRecord, gt-8adi4i).
+// gt-o3ab78). Otherwise the agent bead is the source and its values are what it
+// returns.
 func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, error) {
 	h.ingestSeatTurnEnd(rig, name)
 	seat := supervisor.IntentSeat(h.seat(rig, name))
@@ -761,72 +758,7 @@ func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, 
 			rec.HookBead = f.HookBead
 		}
 	}
-	h.shadowAgentRecord(rig, name, rec, facts)
 	return rec, nil
-}
-
-// agentBeadShadowLogPrefix starts every shadow window line, so a reader of the
-// daemon log greps for one marker.
-const agentBeadShadowLogPrefix = "agentbead_shadow: "
-
-// agentBeadShadowKey names one shadow line: the seat, the field the intent
-// record and the agent bead disagree on, and the pair of values they answered
-// with. The values are the ones the line shows, sanitized by
-// sanitizeShadowValue, so a key and its line always name the same pair. They
-// are part of the key so a disagreement logs again when a value changes, while
-// a repeated read of the same one does not (gt-8adi4i).
-type agentBeadShadowKey struct {
-	seat   string
-	field  string
-	intent string
-	bead   string
-}
-
-// agentBeadShadowLogged is what this daemon process has logged. It is package
-// state rather than a field of patrolScanHost because the host lives one tick
-// and the shadow window is read across ticks: one disagreement is one line for
-// the whole run, however many ticks read it. The set grows by one entry per
-// distinct key and is never pruned; the state fields hold a small closed
-// vocabulary and the two bead fields hold bead ids, so its size follows the
-// seats and turns the town has run, not the number of ticks.
-var (
-	agentBeadShadowMu     sync.Mutex
-	agentBeadShadowLogged = map[agentBeadShadowKey]struct{}{}
-)
-
-// logAgentBeadShadow writes one shadow line unless this daemon process has
-// written it already.
-func (h *patrolScanHost) logAgentBeadShadow(key agentBeadShadowKey, line string) {
-	agentBeadShadowMu.Lock()
-	_, seen := agentBeadShadowLogged[key]
-	if !seen {
-		agentBeadShadowLogged[key] = struct{}{}
-	}
-	agentBeadShadowMu.Unlock()
-	if seen {
-		return
-	}
-	h.d.logger.Print(line)
-}
-
-// shadowAgentRecord logs each fact on which the seat's intent record and the
-// agent bead disagree, once per seat, field and value pair in this daemon
-// process (gt-8adi4i). It changes nothing its caller returns: until the window
-// shows the two sources agree, the bead is the source and the record is only
-// observed. facts is the record its caller read, whose own read fails closed.
-//
-// A host with no logger writes nothing and remembers nothing, leaving the
-// entry to the next reader that can write it.
-func (h *patrolScanHost) shadowAgentRecord(rig, name string, bead patrolscan.AgentRecord, facts seatfacts.Facts) {
-	if h.d.logger == nil {
-		return
-	}
-	seat := rig + "/" + name
-	for _, d := range seatfacts.Disagreements(facts, bead) {
-		intentValue, beadValue := sanitizeShadowValue(d.Intent), sanitizeShadowValue(d.Bead)
-		h.logAgentBeadShadow(agentBeadShadowKey{seat: seat, field: d.Field, intent: intentValue, bead: beadValue},
-			agentBeadShadowLogPrefix+fmt.Sprintf("%s %s intent=%s bead=%s", seat, d.Field, intentValue, beadValue))
-	}
 }
 
 // seatFactsReader is seatfacts.Read unless a test substituted a fake: the unit
@@ -836,27 +768,6 @@ func (h *patrolScanHost) seatFactsReader() func(string, intent.Seat) (seatfacts.
 		return h.seatFacts
 	}
 	return seatfacts.Read
-}
-
-// agentBeadShadowValueRunes bounds one logged intent or bead value.
-const agentBeadShadowValueRunes = 200
-
-// sanitizeShadowValue makes an intent or bead value safe for the one log line
-// it is written into: control, line-separator and format characters become a
-// space, and the value is cut to agentBeadShadowValueRunes. Ends are not
-// trimmed — a value that differs only in surrounding space is a disagreement,
-// and the line has to show it.
-func sanitizeShadowValue(s string) string {
-	clean := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) || unicode.Is(unicode.Cf, r) {
-			return ' '
-		}
-		return r
-	}, s)
-	if utf8.RuneCountInString(clean) > agentBeadShadowValueRunes {
-		clean = string([]rune(clean)[:agentBeadShadowValueRunes])
-	}
-	return clean
 }
 
 // PolecatEscalations reads the escalations the rig's polecat seats raised, open

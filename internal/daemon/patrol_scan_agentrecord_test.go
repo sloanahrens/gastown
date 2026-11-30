@@ -16,6 +16,25 @@ import (
 // retireFactsNow is the fixed record write time the rows use.
 var retireFactsNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
+// agentBeadRetireBead is the agent bead the AgentRecord rows read: a finished
+// turn whose state, exit and cleanup the intent record can be held against.
+var agentBeadRetireBead = patrolscan.AgentRecord{
+	State:           "stuck",
+	ExitType:        "DEFERRED",
+	CleanupStatus:   "has_unpushed",
+	LastSourceIssue: "gt-last",
+}
+
+// agentBeadRetireFields is the same bead in the fields the fake beads database
+// answers AgentRecord with.
+var agentBeadRetireFields = beads.AgentFields{
+	RoleType:        constants.RolePolecat,
+	ExitType:        "DEFERRED",
+	CleanupStatus:   "has_unpushed",
+	LastSourceIssue: "gt-last",
+	AgentState:      "stuck",
+}
+
 // TestAgentBeadRetireFromFacts holds agentRecordFromFacts to its contract: a
 // work bead gives a record with every field mapped, and an empty one answers
 // false whatever the turn state, however much a last work bead survives.
@@ -59,7 +78,11 @@ func TestAgentBeadRetireRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	const rig, seat = "retire", "record-unreadable"
 	readErr := errors.New("the record is not a record")
-	h, _ := agentBeadRetireHost(t, rig, seat, []seatFactsAnswer{{err: readErr}}, "")
+	bd := newWorkBD(t)
+	h := &patrolScanHost{
+		d:         &Daemon{config: &Config{TownRoot: t.TempDir()}, openWorkBeads: bd.open},
+		seatFacts: func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{}, readErr },
+	}
 	got, err := h.AgentRecord(rig, seat)
 	if !errors.Is(err, readErr) {
 		t.Fatalf("AgentRecord error = %v, want the record read's %v", err, readErr)
