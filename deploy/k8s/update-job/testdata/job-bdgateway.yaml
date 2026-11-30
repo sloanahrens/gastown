@@ -67,6 +67,7 @@ spec:
             - --pod-in-cluster
             - --pod-namespace
             - gt
+            - --from-daemon
           workingDir: /Users/sloan/gt
           env:
             - name: XDG_CONFIG_HOME

@@ -87,6 +87,23 @@ func admissionGatewayValues() Values {
 	return v
 }
 
+// admissionDaemonValues is admissionValues as the daemon starts the Job: the update
+// container's trailing --from-daemon, the seventh argument the policy admits, names
+// the run's source.
+func admissionDaemonValues() Values {
+	v := admissionValues()
+	v.FromDaemon = true
+	return v
+}
+
+// admissionDaemonGatewayValues is admissionGatewayValues with FromDaemon set: the
+// gateway Job the daemon starts.
+func admissionDaemonGatewayValues() Values {
+	v := admissionGatewayValues()
+	v.FromDaemon = true
+	return v
+}
+
 // celString is s as a CEL string literal. A value holding a quote or backslash
 // cannot travel in the policy's single-quoted literals, so it fails the test
 // rather than producing a manifest the API server would refuse.
@@ -633,12 +650,15 @@ func admissionJobMountProblems(got, want Container) []string {
 
 // admissionJobArgsProblems holds the Job's arguments to the renderer's: every
 // argument equal to the renderer's, but a green-commit slot any full sha. The
-// policy also admits one trailing --from-daemon on the update container, which the
-// renderer does not add yet (gt-itsj0s).
+// policy also admits one trailing --from-daemon on the update container: the flag
+// the renderer adds when Values.FromDaemon is set, and the only seventh argument the
+// policy's size test names.
 func admissionJobArgsProblems(got, want Container) []string {
 	var problems []string
 	args := got.Args
-	if want.Name == "update" && len(args) == len(want.Args)+1 {
+	// The policy admits one trailing --from-daemon: a daemon-started Job's own flag
+	// is that one, so its seven arguments cannot take an eighth.
+	if want.Name == "update" && len(args) == len(want.Args)+1 && !slices.Contains(want.Args, "--from-daemon") {
 		if last := args[len(want.Args)]; last != "--from-daemon" {
 			problems = append(problems, fmt.Sprintf("container %q has %d arguments and argument %d is %q, want %q", got.Name, len(got.Args), len(want.Args), last, "--from-daemon"))
 		}
@@ -932,9 +952,9 @@ func admissionBool(p *bool) string {
 }
 
 // TestUpdateAdmissionPolicy holds the manifest to its shape: the policy and binding
-// as deployed admit Job creation in gt only as the daemon's ServiceAccount, and both
-// Jobs the renderer makes (without the gateway, and with it) are the Jobs those
-// expressions admit.
+// as deployed admit Job creation in gt only as the daemon's ServiceAccount, and the
+// Jobs the renderer makes (with and without the gateway, as a hand run and as a
+// daemon-started run) are the Jobs those expressions admit.
 func TestUpdateAdmissionPolicy(t *testing.T) {
 	t.Parallel()
 	if problems := updateAdmissionProblems(t, loadUpdateAdmission(t)); len(problems) > 0 {
@@ -946,6 +966,8 @@ func TestUpdateAdmissionPolicy(t *testing.T) {
 	}{
 		{name: "gateway off", values: admissionValues()},
 		{name: "gateway on", values: admissionGatewayValues()},
+		{name: "gateway off, daemon-started", values: admissionDaemonValues()},
+		{name: "gateway on, daemon-started", values: admissionDaemonGatewayValues()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -968,6 +990,7 @@ func TestUpdateAdmissionPolicy(t *testing.T) {
 	// so its args clause equals the one built from the container's own arguments.
 	for _, r := range []struct {
 		name      string
+		daemon    bool // the Job is the daemon-started render, whose update args carry the flag
 		container func(*Job) *Container
 		edit      func([]string) []string
 		want      string // a problem the check must report; "" admits the Job
@@ -979,6 +1002,8 @@ func TestUpdateAdmissionPolicy(t *testing.T) {
 			edit: func(a []string) []string { return append(slices.Clone(a), "--extra") }, want: `argument 6 is "--extra"`},
 		{name: "six, --from-daemon and another argument", container: admissionTestUpdate,
 			edit: func(a []string) []string { return append(slices.Clone(a), "--from-daemon", "--extra") }, want: "has 8 arguments"},
+		{name: "a daemon-started Job with an eighth argument", daemon: true, container: admissionTestUpdate,
+			edit: func(a []string) []string { return append(slices.Clone(a), "--from-daemon") }, want: "has 8 arguments"},
 		{name: "five arguments", container: admissionTestUpdate,
 			edit: func(a []string) []string { return slices.Clone(a[:5]) }, want: "has 5 arguments"},
 		{name: "the images container with a trailing --from-daemon", container: admissionTestImages,
@@ -986,11 +1011,15 @@ func TestUpdateAdmissionPolicy(t *testing.T) {
 	} {
 		t.Run(r.name, func(t *testing.T) {
 			t.Parallel()
-			job := mustBuild(t, admissionValues()).Job
+			values := admissionValues()
+			if r.daemon {
+				values = admissionDaemonValues()
+			}
+			job := mustBuild(t, values).Job
 			job.Metadata.Name = JobNamePrefix + "0123456789ab"
 			c := r.container(&job)
 			c.Args = r.edit(c.Args)
-			got := strings.Join(updateAdmissionJobProblems(job, admissionValues()), "; ")
+			got := strings.Join(updateAdmissionJobProblems(job, values), "; ")
 			if r.want == "" && got != "" {
 				t.Errorf("the Job is refused, want it admitted: %s", got)
 			}
