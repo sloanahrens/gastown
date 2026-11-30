@@ -9,9 +9,10 @@ import (
 )
 
 // TestAgentBeadRetireSeatWorkBead holds seatWorkBead to its contract: the
-// record's work_bead answers a seat whose record has intent facts, and a
-// record that could not be read is the error with no bead id, whatever hook
-// the agent bead still holds.
+// record's work_bead answers a seat whose record has one; an empty work_bead
+// falls back to the agent bead's hook_bead, even when a turn state is recorded,
+// because the record writes work_bead only at submission; a record that could
+// not be read and missing agent-bead fields are errors with no bead id.
 func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("intent record unreadable")
@@ -36,16 +37,34 @@ func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 			fields: &beads.AgentFields{HookBead: "gt-agent"},
 			want:   "gt-record",
 		},
+		{
+			name:   "a seat with no intent facts answers the agent bead's hook",
+			facts:  seatfacts.Facts{},
+			fields: &beads.AgentFields{HookBead: "gt-agent"},
+			want:   "gt-agent",
+		},
+		{
+			name:   "a recorded turn state with no work bead keeps the agent bead's hook",
+			facts:  seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED"},
+			fields: &beads.AgentFields{HookBead: "gt-agent"},
+			want:   "gt-agent",
+		},
+		{
+			name:    "nil agent-bead fields answer no bead and an error",
+			facts:   seatfacts.Facts{},
+			fields:  nil,
+			wantErr: errSeatWorkBeadNoAgentFields,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got, err := seatWorkBead(tc.facts, tc.readErr, tc.fields)
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("seatWorkBead(%+v, %v) error = %v, want %v", tc.facts, tc.readErr, err, tc.wantErr)
+				t.Fatalf("seatWorkBead(%+v, %v, %+v) error = %v, want %v", tc.facts, tc.readErr, tc.fields, err, tc.wantErr)
 			}
 			if got != tc.want {
-				t.Fatalf("seatWorkBead(%+v, %v) bead = %q, want %q", tc.facts, tc.readErr, got, tc.want)
+				t.Fatalf("seatWorkBead(%+v, %v, %+v) bead = %q, want %q", tc.facts, tc.readErr, tc.fields, got, tc.want)
 			}
 		})
 	}
