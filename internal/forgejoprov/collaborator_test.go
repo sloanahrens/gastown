@@ -51,6 +51,66 @@ func (l *levelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return respond(req, http.StatusNoContent, "")
 }
 
+// missingUserTransport answers the collaborator read with body and every write 204,
+// and records each method.
+type missingUserTransport struct {
+	body    string
+	methods []string
+}
+
+func (m *missingUserTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	m.methods = append(m.methods, req.Method)
+	if req.Method == http.MethodGet {
+		return respond(req, http.StatusUnprocessableEntity, m.body)
+	}
+	return respond(req, http.StatusNoContent, "")
+}
+
+// TestEnsureCollaboratorDryRunReportsAGrantForAMissingUser checks that Forgejo's 422
+// "user does not exist" is no access in a dry run, so the grant is reported; outside
+// a dry run it, any other 422 and a reply the run cannot read stay errors.
+func TestEnsureCollaboratorDryRunReportsAGrantForAMissingUser(t *testing.T) {
+	t.Parallel()
+	const missing = `{"message":"user does not exist"}`
+	cases := []struct {
+		name    string
+		dryRun  bool
+		body    string
+		wantErr bool
+		wantLog string
+	}{
+		{name: "dry run, user missing", dryRun: true, body: missing, wantLog: "would grant"},
+		{name: "live run, user missing", body: missing, wantErr: true},
+		{name: "dry run, another 422", dryRun: true, body: `{"message":"another refusal"}`, wantErr: true},
+		{name: "dry run, reply is not JSON", dryRun: true, body: "not json", wantErr: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			tr := &missingUserTransport{body: c.body}
+			var logs []string
+			p := userProvisioner(tr, c.dryRun, &logs)
+			err := p.EnsureCollaborator("polecat", testRepo, "write")
+			if c.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "unexpected HTTP 422") {
+					t.Fatalf("EnsureCollaborator error = %v, want unexpected HTTP 422", err)
+				}
+			} else if err != nil {
+				t.Fatalf("EnsureCollaborator: %v", err)
+			}
+			if !slices.Equal(tr.methods, []string{"GET"}) {
+				t.Fatalf("requests %v, want the access read only", tr.methods)
+			}
+			if c.wantLog != "" && (len(logs) != 1 || !strings.Contains(logs[0], c.wantLog)) {
+				t.Fatalf("logged %q, want one line containing %q", logs, c.wantLog)
+			}
+			if c.wantErr && len(logs) != 0 {
+				t.Fatalf("logged %q for a refused read, want no line", logs)
+			}
+		})
+	}
+}
+
 // seedCollaborator gives user access to repo at level on the fake, as a run that
 // already granted it would have left it.
 func seedCollaborator(f *forgejotest.Fake, repo, user, level string) {
