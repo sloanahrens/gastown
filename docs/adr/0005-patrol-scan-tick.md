@@ -53,8 +53,10 @@ We decided that the daemon runs a `patrol_scan` tick (`internal/patrolscan`, hos
   e-stopped seat) leaves the record asking for the session the seat still has. A work bead that
   cannot be read is Unknown, and nothing is stopped.
 - **Orphaned molecules.** For hooked work whose polecat has neither a session nor a directory,
-  the bonded `mol-polecat-work` root and its step wisps are force-closed, read with
-  `bd show --children` so ephemeral steps are seen (gt-22hdp.36).
+  the bonded `mol-polecat-work` root marker is force-closed, with any step wisps under it, read
+  with `bd show --children` so any ephemeral step wisps beneath it are seen (gt-22hdp.36). A
+  polecat dispatch bonds one root marker and pours no steps: the checklist is the attached
+  formula as `bd cook` produces it, and `gt prime` renders it (`internal/cmd/prime.go`).
 - **Dead-holder recovery.** The same beads are returned to the ready queue — open, unassigned —
   with the polecat branch their work survives on recorded in the bead's notes
   (`resume_branch: <branch>`), so the dispatcher resumes that branch instead of starting fresh
