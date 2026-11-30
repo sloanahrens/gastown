@@ -24,11 +24,9 @@ func namesAllCIBaseHomeDirs(s string) bool {
 }
 
 // checkCIBaseHomeOwnership reports why a ci-base Dockerfile does not leave the
-// home-volume dirs writable by BASE_USER via one RUN step, or nil. The step must
-// create the dirs, chown them recursively, and prove none is foreign-owned by
-// assigning find's output to a variable and testing that variable empty in the
-// same chain, so a find error fails the build instead of reading as a clean,
-// empty result (`test -z "$(find ...)"` would drop find's own exit status).
+// home-volume dirs writable by BASE_USER via one RUN step, or nil. One chain must
+// install and chown them to BASE_USER, then assign find's output to a variable
+// and test it empty, in that order.
 func checkCIBaseHomeOwnership(text string) error {
 	ins := parseDockerfile(text)
 	layer, at, found, last := "", -1, 0, -1
@@ -46,30 +44,32 @@ func checkCIBaseHomeOwnership(text string) error {
 	if at > last {
 		return fmt.Errorf("the ownership step at line %d is not before the final USER line", ins[at].line)
 	}
-	var created, chowned, assigned, checked bool
-	for _, raw := range strings.Split(layer, "&&") {
+	created, chowned, assigned, checked := -1, -1, -1, -1
+	for i, raw := range strings.Split(layer, "&&") {
 		seg := strings.TrimSpace(raw)
 		switch {
-		case strings.HasPrefix(seg, "install -d ") && namesAllCIBaseHomeDirs(seg):
-			created = true
-		case strings.HasPrefix(seg, "chown ") && strings.Contains(seg, " -R ") && namesAllCIBaseHomeDirs(seg):
-			chowned = true
+		case strings.HasPrefix(seg, `install -d -o "${BASE_USER}" `) && namesAllCIBaseHomeDirs(seg):
+			created = i
+		case strings.HasPrefix(seg, `chown -R "${BASE_USER}" `) && namesAllCIBaseHomeDirs(seg):
+			chowned = i
 		case strings.HasPrefix(seg, "out=$(find ") && strings.HasSuffix(seg, ")") &&
 			strings.Contains(seg, ` ! -user "${BASE_USER}"`) && namesAllCIBaseHomeDirs(seg):
-			assigned = true
+			assigned = i
 		case seg == `test -z "$out"`:
-			checked = true
+			checked = i
 		}
 	}
 	switch {
-	case !created:
-		return fmt.Errorf("no install -d of every one of %v", ciBaseHomeDirs)
-	case !chowned:
-		return fmt.Errorf("no chown -R of every one of %v to ${BASE_USER}", ciBaseHomeDirs)
-	case !assigned:
+	case created < 0:
+		return fmt.Errorf(`no install -d -o "${BASE_USER}" of every one of %v`, ciBaseHomeDirs)
+	case chowned < 0:
+		return fmt.Errorf(`no chown -R "${BASE_USER}" of every one of %v`, ciBaseHomeDirs)
+	case assigned < 0:
 		return fmt.Errorf("no `out=$(find ...)` over %v kept in a variable", ciBaseHomeDirs)
-	case !checked:
-		return fmt.Errorf("no `test -z \"$out\"` on the variable the find is assigned to")
+	case checked < 0:
+		return fmt.Errorf(`no test -z "$out" on the variable the find is assigned to`)
+	case !(created < chowned && chowned < assigned && assigned < checked):
+		return fmt.Errorf("the ownership steps are out of order: install, chown, find, test")
 	}
 	return nil
 }
@@ -123,10 +123,13 @@ func TestCIBaseDockerfileHomeOwnership(t *testing.T) {
 		{name: "chown omits /home/ci/go", old: chown + dirs, new: chown + without(0), wantErr: true},
 		{name: "chown omits /home/ci/.cache/go-build", old: chown + dirs, new: chown + without(1), wantErr: true},
 		{name: "chown omits /home/ci/.npm", old: chown + dirs, new: chown + without(2), wantErr: true},
+		{name: "install owner not BASE_USER", old: install + dirs, new: "install -d -o root " + dirs, wantErr: true},
+		{name: "chown owner not BASE_USER", old: chown + dirs, new: "chown -R root " + dirs, wantErr: true},
 		{name: "ownership check removed", old: " && " + assign + " && " + check, wantErr: true},
 		{name: "find status discarded", old: assign + " && " + check, new: `test -z "$(find ` + dirs + ` ! -user "${BASE_USER}")"`, wantErr: true},
 		{name: "test -n instead of -z", old: check, new: `test -n "$out"`, wantErr: true},
 		{name: "check test removed", old: " && " + check, wantErr: true},
+		{name: "check before find", old: assign + " && " + check, new: check + " && " + assign, wantErr: true},
 		{name: "ownership step removed", text: "FROM base\nARG BASE_USER=ci\nUSER root\nUSER ${BASE_USER}\n", wantErr: true},
 		{name: "step after the final USER line", text: "FROM base\nARG BASE_USER=ci\nUSER root\nUSER ${BASE_USER}\nRUN " + layer + "\n", wantErr: true},
 	}
