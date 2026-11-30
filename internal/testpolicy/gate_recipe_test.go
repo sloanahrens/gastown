@@ -18,7 +18,7 @@ var (
 	gateLiteralWidth    = regexp.MustCompile(`-p[= ]+[0-9]+|GOMAXPROCS=[0-9]+`)
 )
 
-// gateQuotaProblem returns why makefile's gate-test recipe does not read the CPU quota once and take both GOMAXPROCS and -p from it, or "".
+// gateQuotaProblem returns why makefile's gate-test recipe does not read the CPU quota once, take both GOMAXPROCS and -p from it, and refuse an empty or non-numeric quota before the unit tier, or "".
 func gateQuotaProblem(makefile string) string {
 	m := gateRecipe.FindStringSubmatch(makefile)
 	if m == nil {
@@ -44,6 +44,16 @@ func gateQuotaProblem(makefile string) string {
 	if !unit.MatchString(shell) {
 		return "the gate-test recipe does not take both GOMAXPROCS and -p from one cpuquota read"
 	}
+	// The raw recipe keeps quotes so the empty alternative ('') stays visible;
+	// the glob *[!0-9]* refuses a non-numeric value but not the empty string.
+	// The exit must sit inside the arm: an exit 1 after its ;; or esac runs as
+	// another command and cannot stop the unit tier (gt-i84ty4).
+	raw := gateContinued.ReplaceAllString(gateComment.ReplaceAllString(m[1], ""), "")
+	arm := regexp.MustCompile(`case\s+` + d + q + `\s+in\s+''\|\*\[!0-9\]\*\)([^\n]*?)(?:;;|esac)`)
+	loc := arm.FindStringSubmatchIndex(raw)
+	if loc == nil || !strings.Contains(raw[loc[2]:loc[3]], "exit 1") || strings.Index(raw, "go test -p") < loc[0] {
+		return "the gate-test recipe does not refuse an empty or non-numeric quota before the unit tier"
+	}
 	return ""
 }
 
@@ -59,7 +69,8 @@ func readMakefile(t *testing.T) []byte {
 }
 
 // TestGateRecipe pins one cpuquota read whose output is the unit tier's -p
-// width and GOMAXPROCS (gt-4fkvjg).
+// width and GOMAXPROCS, and an empty or non-numeric quota refused before the
+// unit tier (gt-4fkvjg, gt-i84ty4).
 func TestGateRecipe(t *testing.T) {
 	t.Parallel()
 	data := readMakefile(t)
@@ -75,6 +86,8 @@ func TestGateRecipeRejects(t *testing.T) {
 	const quota = "q=$$(go run ./internal/testpolicy/cmd/cpuquota)"
 	const noRead = "the recipe does not read the CPU quota into a variable exactly once"
 	const notBoth = "the gate-test recipe does not take both GOMAXPROCS and -p from one cpuquota read"
+	const noNumeric = "the gate-test recipe does not refuse an empty or non-numeric quota before the unit tier"
+	const wired = quota + "; GOMAXPROCS=$$q go test -p $$q ./..."
 	for _, tc := range []struct{ name, makefile, want string }{
 		{"literal -p 16", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$q go test -p 16 ./...\n", "the recipe carries a literal width (-p 16)"},
 		{"no quota read", "gate-test:\n\t@GOMAXPROCS=$$q go test -p $$q ./...\n", noRead},
@@ -83,6 +96,10 @@ func TestGateRecipeRejects(t *testing.T) {
 		{"quota after the go test", "gate-test:\n\t@GOMAXPROCS=$$q go test -p $$q ./...; " + quota + "\n", notBoth},
 		{"GOMAXPROCS on another command", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$q go vet ./...; go test -p $$q ./...\n", notBoth},
 		{"no recipe", "all:\n\t@true\n", "the Makefile has no gate-test recipe"},
+		{"no numeric check", "gate-test:\n\t@" + wired + "\n", noNumeric},
+		{"empty-only check", "gate-test:\n\t@" + quota + "; case $$q in '') exit 1;; esac; GOMAXPROCS=$$q go test -p $$q ./...\n", noNumeric},
+		{"numeric check after the unit tier", "gate-test:\n\t@" + wired + "; case $$q in ''|*[!0-9]*) exit 1;; esac\n", noNumeric},
+		{"empty arm with a later exit 1", "gate-test:\n\t@" + quota + "; case $$q in ''|*[!0-9]*) ;; esac; GOMAXPROCS=$$q go test -p $$q ./... || exit 1\n", noNumeric},
 	} {
 		if got := gateQuotaProblem(tc.makefile); got != tc.want {
 			t.Errorf("%s: gateQuotaProblem = %q, want %q", tc.name, got, tc.want)
