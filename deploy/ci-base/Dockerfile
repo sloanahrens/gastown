@@ -58,5 +58,14 @@ RUN chmod 0755 /usr/local/bin/gt-gocacheprog \
  && test -x /usr/local/bin/gt-gocacheprog \
  && install -d -o "${BASE_USER}" /home/ci/.cache/gt-gocacheprog
 
+# A runner mounts these as named volumes, and Docker copies the image into an
+# empty volume at first mount, so a foreign-owned entry leaves it unwritable by
+# the job user (gt-n23opk). Create them for BASE_USER and fail on any such entry.
+# find's output is assigned first so its own exit status is kept: a find error
+# stops the chain, where `test -z "$(find ...)"` would read an error as clean.
+RUN install -d -o "${BASE_USER}" /home/ci/go /home/ci/.cache/go-build /home/ci/.npm \
+ && chown -R "${BASE_USER}" /home/ci/go /home/ci/.cache/go-build /home/ci/.npm \
+ && out=$(find /home/ci/go /home/ci/.cache/go-build /home/ci/.npm ! -user "${BASE_USER}") && test -z "$out"
+
 # Back to the base image's user, so the image runs as the user it was built on.
 USER ${BASE_USER}
