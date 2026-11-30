@@ -77,7 +77,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"an invalid earlier result writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: true, wantPush: 1, wantText: "result"},
 		"a missing task file refuses before the push":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantHandled: true, wantText: "task file"},
 		"a task file naming no bead refuses before the push":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantHandled: true, wantText: "TASK.md"},
-		"an unreadable marker refuses before the push":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantHandled: false, wantText: "marker"},
+		"an unreadable marker refuses before the push":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantHandled: true, wantText: "marker"},
 		"an empty marker leaves the dolt path":                      {status: ExitCompleted, git: okGit, wantHandled: false},
 		"a non-completed exit leaves the dolt path":                 {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: false},
 	} {
@@ -114,7 +114,9 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			}
 			pushes := 0
 			handled, err := runDoneFileMode(worktree, tc.status, func() error { pushes++; return tc.pushErr }, tc.git, "", sub.SubmittedAt)
-			if handled != tc.wantHandled || pushes != tc.wantPush || !errors.Is(err, tc.wantErr) || tc.wantText != "" && (err == nil || !strings.Contains(err.Error(), tc.wantText)) {
+			// wantText names a refusal; otherwise wantErr must match (nil = no error).
+			errOK := (tc.wantText != "" && err != nil && strings.Contains(err.Error(), tc.wantText)) || (tc.wantText == "" && errors.Is(err, tc.wantErr))
+			if handled != tc.wantHandled || pushes != tc.wantPush || !errOK {
 				t.Fatalf("runDoneFileMode = (handled %v, pushes %d, err %v), want (%v, %d, %v) naming %q", handled, pushes, err, tc.wantHandled, tc.wantPush, tc.wantErr, tc.wantText)
 			}
 			resultPath := filepath.Join(root, outbox.Dir, outbox.ResultFile)

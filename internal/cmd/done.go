@@ -191,12 +191,13 @@ func runDone(cmd *cobra.Command, args []string) error {
 		// in this process; the flags carry the facts the submission needs.
 		return done.Run(opts)
 	}
+	seatGit := git.NewGit(cwd)
 	push := func() error {
-		return submitWithStaleBaseWarning(os.Stderr, git.NewGit(cwd), func() error { return done.Run(opts) })
+		return submitWithStaleBaseWarning(os.Stderr, seatGit, func() error { return done.Run(opts) })
 	}
 	// A file-mode seat reports through its outbox: its dolt-mode submission is
 	// the push, and result.json is written only when it succeeded (gt-5z00qt).
-	if fileMode, err := runDoneFileMode(cwd, doneStatus, push, git.NewGit(cwd), doneTarget, time.Now().UTC()); err != nil || fileMode {
+	if fileMode, err := runDoneFileMode(cwd, doneStatus, push, seatGit, doneTarget, time.Now().UTC()); err != nil || fileMode {
 		return err
 	}
 	return push()
@@ -211,14 +212,15 @@ type doneSeatGit interface {
 
 // runDoneFileMode submits a COMPLETED file-mode exit: its dolt-mode submission
 // runs once as the push, and result.json is written only when it succeeded.
-// handled tells the caller not to run the dolt-mode push again.
+// handled tells the caller not to run the dolt-mode push again, and covers a
+// seat root the walk cannot decide: that refusal must not reach the dolt path.
 func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
 	}
 	root, err := taskfile.FindSeatRoot(cwd)
 	if err != nil {
-		return false, fmt.Errorf("cannot submit: %w", err)
+		return true, fmt.Errorf("cannot submit: %w", err)
 	}
 	if root == "" {
 		return false, nil
