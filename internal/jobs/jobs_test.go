@@ -1138,3 +1138,78 @@ func TestJobsTierSweepAllowance(t *testing.T) {
 		})
 	}
 }
+
+// TestJobDueAllowsTheLongestRecentRun is bead gt-monfpo: a row earns its
+// longest recent run as allowance, not only its newest, so a job is not overdue
+// while a long run's next cycle may still be going. The longest is capped at
+// one cadence; a missing or non-positive duration adds nothing.
+func TestJobDueAllowsTheLongestRecentRun(t *testing.T) {
+	t.Parallel()
+	const (
+		cadence = 30 * time.Minute
+		grace   = 10 * time.Minute // max(cadence/4, 10m)
+	)
+	end := testNow.Add(-time.Hour)
+	cases := []struct {
+		name    string
+		runs    []time.Duration // each run's duration, oldest first; zero records none
+		after   time.Duration   // how long after the newest run's end the row is judged
+		wantDue time.Duration   // allowance past the newest run's end
+		want    State
+	}{
+		{
+			name:    "a 17-minute run then a 4-minute run is ok 50 minutes after the newest",
+			runs:    []time.Duration{17 * time.Minute, 4 * time.Minute},
+			after:   50 * time.Minute,
+			wantDue: cadence + 17*time.Minute + grace,
+			want:    StateOK,
+		},
+		{
+			name:    "that row is overdue past its longest allowance",
+			runs:    []time.Duration{17 * time.Minute, 4 * time.Minute},
+			after:   cadence + 17*time.Minute + grace + time.Minute,
+			wantDue: cadence + 17*time.Minute + grace,
+			want:    StateOverdue,
+		},
+		{
+			name:    "a 45-minute run is capped at one cadence",
+			runs:    []time.Duration{45 * time.Minute, 4 * time.Minute},
+			after:   cadence + cadence + grace + time.Minute,
+			wantDue: cadence + cadence + grace,
+			want:    StateOverdue,
+		},
+		{
+			name:    "a missing and a negative duration earn no allowance",
+			runs:    []time.Duration{-19 * time.Minute, 0},
+			after:   cadence + grace + time.Minute,
+			wantDue: cadence + grace,
+			want:    StateOverdue,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeMayorDaemon(t, root, `{"job":{"interval":"30m"}}`)
+			runs := make([]jobledger.Run, len(c.runs))
+			for i, d := range c.runs {
+				at := end.Add(time.Duration(i-len(c.runs)+1) * time.Hour)
+				runs[i] = jobledger.Run{Job: "job", StartedAt: at.Add(-time.Minute), EndedAt: at, Outcome: "ok"}
+				if d != 0 {
+					runs[i].Stats = map[string]int64{"duration_ms": d.Milliseconds()}
+				}
+			}
+			appendLedgerRuns(t, root, runs...)
+			jobs, err := list(root, Options{}, []config.DaemonStep{{Name: "job", Kind: config.DaemonStepPatrol}}, end.Add(c.after))
+			if err != nil {
+				t.Fatalf("list: %v", err)
+			}
+			if want := end.Add(c.wantDue); jobs[0].Due == nil || !jobs[0].Due.Equal(want) {
+				t.Errorf("Due = %v, want %v", jobs[0].Due, want)
+			}
+			if jobs[0].State != c.want {
+				t.Errorf("State = %q, want %q", jobs[0].State, c.want)
+			}
+		})
+	}
+}
