@@ -17,8 +17,9 @@ package daemon
 // For a green commit newer than the running one whose pair is not published, the
 // same scan reads the images workflow's newest run for that commit: a run that
 // ended failed or canceled means the pair will never arrive by itself, so the
-// scan raises an item for it naming the commit and the first "Error:" line of the
-// job it ran (images.failed). One item per commit: a re-scan keeps it, and a
+// scan raises an item for it naming the commit and the log's reason: its first
+// "Error:" line, else a preflight line, else the last step line before exit.
+// One item per commit: a re-scan keeps it, and a
 // later green run for the commit clears it (gt-3vafwr). A failed run's answer is
 // reused while it stays the commit's newest run, so its job log is read once. A
 // run list the scan cannot read raises images.unknown for that commit, since a
@@ -1414,7 +1415,7 @@ func pairReadyImagesFailed(ctx context.Context, r pairReadyRig, g pairReadyGreen
 }
 
 // pairReadyImagesErrorLine is what a failed images run says went wrong: the
-// first line of the run's failed job's log matching "Error:", as quoted CI
+// reason imagesFailureLine reads from the run's failed job's log, as quoted CI
 // output. A log the check cannot read is said to be unreadable rather than left
 // out, so the item names the failure it does know about (the run ended failed)
 // and says which part it does not. settled is false when a read failed, so that
@@ -1432,8 +1433,8 @@ func pairReadyImagesErrorLine(ctx context.Context, r pairReadyRig, run forgejo.A
 	if err != nil {
 		return "the job log could not be read: " + imagesLogText(err.Error()), false
 	}
-	if errLine := imagesErrorLine(log); errLine != "" {
-		return imagesLogText(errLine), true
+	if line := imagesFailureLine(log); line != "" {
+		return imagesLogText(line), true
 	}
 	return "the job log names no Error: line", true
 }
@@ -1470,18 +1471,63 @@ func pairReadyFailedJob(jobs []forgejo.ActionRunJob) (int64, bool) {
 	return 0, false
 }
 
-// imagesErrorLine is the first line of a job log matching "Error:" or "ERROR:",
-// trimmed. The build's guards print their reason as "Error:"; the build tool
-// (buildkit) and the steps it runs print theirs as "ERROR:", as in
-// "#3 ERROR: ...: not found" when a base-image pin is dead, so both spellings
-// name the reason. "" is a log with neither line.
-func imagesErrorLine(log string) string {
-	for _, line := range strings.Split(log, "\n") {
+// imagesFailureLine is what a failed job's log says went wrong, as one line: the
+// first "Error:" or "ERROR:" line; else the first line beginning, after the
+// runner timestamp, with "preflight:" or "imagepreflight:", how the preflight
+// refuses a build before a step prints an error; else the last line the runner
+// did not write before its "exit status N" line. "" is a log with none of these.
+func imagesFailureLine(log string) string {
+	lines := strings.Split(log, "\n")
+	for _, line := range lines {
 		if strings.Contains(line, "Error:") || strings.Contains(line, "ERROR:") {
 			return strings.TrimSpace(line)
 		}
 	}
+	for _, line := range lines {
+		if msg := imagesLogMessage(line); strings.HasPrefix(msg, "preflight:") || strings.HasPrefix(msg, "imagepreflight:") {
+			return strings.TrimSpace(line)
+		}
+	}
+	for i, line := range lines {
+		if !imagesExitStatusLine(imagesLogMessage(line)) {
+			continue
+		}
+		for j := i - 1; j >= 0; j-- {
+			if msg := imagesLogMessage(lines[j]); msg != "" && !strings.HasPrefix(msg, "Runner ") {
+				return strings.TrimSpace(lines[j])
+			}
+		}
+		break
+	}
 	return ""
+}
+
+// imagesLogMessage is a line's text after the runner's RFC3339 timestamp, or
+// the whole trimmed line when it carries none.
+func imagesLogMessage(line string) string {
+	line = strings.TrimSpace(line)
+	stamp, msg, found := strings.Cut(line, " ")
+	if !found {
+		return line
+	}
+	if _, err := time.Parse(time.RFC3339, stamp); err != nil {
+		return line
+	}
+	return strings.TrimSpace(msg)
+}
+
+// imagesExitStatusLine reports whether msg is the runner's "exit status N" line.
+func imagesExitStatusLine(msg string) bool {
+	digits, ok := strings.CutPrefix(msg, "exit status ")
+	if !ok || digits == "" {
+		return false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // pairReadyUnreadableItem is the check's own item for a read it could not make:
