@@ -12,6 +12,7 @@ package seatfacts
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
@@ -37,6 +38,10 @@ type Facts struct {
 	Desired intent.Desired
 	// Held reports whether nothing may kill or restart the seat.
 	Held bool
+	// UpdatedAt is when the intent record was last written, and the zero time
+	// for a seat with no record, so a reader that builds an agent record from
+	// these facts has the record's own write time.
+	UpdatedAt time.Time
 }
 
 // Read returns the facts of the seat's intent record under townRoot. It fails
@@ -58,6 +63,7 @@ func Read(townRoot string, s intent.Seat) (Facts, error) {
 		LastWorkBead:  rec.LastWorkBead,
 		Desired:       rec.EffectiveDesired(),
 		Held:          rec.Held(),
+		UpdatedAt:     rec.UpdatedAt,
 	}, nil
 }
 
