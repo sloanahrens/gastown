@@ -850,3 +850,56 @@ func TestPurgeReaperDatabaseDryRunAndNonTargetsStaySilent(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentBeadRetireReaperTownRoot drives the town-root lookup the hand-run
+// reaper commands make, with each answer a lookup gives: a found root and "" (no
+// town) continue, and a failed lookup refuses instead of sweeping without intent
+// protection (gt-arefvq).
+func TestAgentBeadRetireReaperTownRoot(t *testing.T) {
+	t.Parallel()
+	failed := errors.New("getwd failed")
+	tests := []struct {
+		name    string
+		root    string
+		err     error
+		want    string
+		wantErr error
+	}{
+		{name: "a found town root", root: "/town", want: "/town"},
+		// workspace.FindFromCwd answers "" with no error when no town exists
+		// (find in internal/workspace/find.go); ErrNotFound is what the
+		// OrError lookups return, which these commands do not call.
+		{name: "no town", root: "", want: ""},
+		{name: "a failed lookup refuses", root: "/ignored", err: failed, want: "", wantErr: failed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := reaperTownRoot(func() (string, error) { return tt.root, tt.err })
+			if got != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Fatalf("reaperTownRoot = %q, %v; want %q and %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+// A lookup that fails stops purge and run with that error, before either opens a
+// database (gt-arefvq).
+func TestAgentBeadRetireReaperCommandsRefuseAFailedLookup(t *testing.T) {
+	t.Parallel()
+	failed := errors.New("getwd failed")
+	find := func() (string, error) { return "", failed }
+	commands := map[string]func(*cobra.Command, []string) error{
+		"purge": reaperPurgeWith(find),
+		"run":   reaperRunWith(find),
+	}
+	cmds := map[string]*cobra.Command{"purge": reaperPurgeCmd, "run": reaperRunCmd}
+	for name, run := range commands {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if err := run(cmds[name], nil); !errors.Is(err, failed) {
+				t.Fatalf("%s = %v, want the failed lookup", name, err)
+			}
+		})
+	}
+}

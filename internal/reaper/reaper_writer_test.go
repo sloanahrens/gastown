@@ -139,10 +139,10 @@ func TestLiveReaperRunsRefuseWithoutAWriter(t *testing.T) {
 	db := openFakeReaperDB(t, state)
 	t.Cleanup(func() { _ = db.Close() })
 
-	if _, err := Reap(db, nil, "hq", time.Hour, false); !errors.Is(err, ErrNoWriter) {
+	if _, err := Reap(db, nil, noTown, "hq", time.Hour, false); !errors.Is(err, ErrNoWriter) {
 		t.Errorf("Reap live with nil writer = %v, want ErrNoWriter", err)
 	}
-	if _, err := Purge(db, nil, "hq", time.Hour, time.Hour, false); !errors.Is(err, ErrNoWriter) {
+	if _, err := Purge(db, nil, noTown, "hq", time.Hour, time.Hour, false); !errors.Is(err, ErrNoWriter) {
 		t.Errorf("Purge live with nil writer = %v, want ErrNoWriter", err)
 	}
 	if _, err := AutoClose(db, nil, "hq", AutoCloseOptions{StaleAge: MinStaleIssueAge, Force: true}); !errors.Is(err, ErrNoWriter) {
@@ -154,7 +154,7 @@ func TestLiveReaperRunsRefuseWithoutAWriter(t *testing.T) {
 		}
 	}
 	// A dry run needs no writer.
-	if _, err := Reap(db, nil, "hq", time.Hour, true); err != nil {
+	if _, err := Reap(db, nil, noTown, "hq", time.Hour, true); err != nil {
 		t.Errorf("dry-run Reap with nil writer: %v", err)
 	}
 }
@@ -177,7 +177,7 @@ func TestReapForceClosesThroughBdWithAReason(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	w := state.writer()
 
-	res, err := Reap(db, w, "testdb", 24*time.Hour, false)
+	res, err := Reap(db, w, noTown, "testdb", 24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Reap: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestReapCountsOnlyWhatBdClosed(t *testing.T) {
 	w := state.writer()
 	w.refuse = map[string]bool{"stale-b": true}
 
-	res, err := Reap(db, w, "testdb", 24*time.Hour, false)
+	res, err := Reap(db, w, noTown, "testdb", 24*time.Hour, false)
 	if !errors.Is(err, beads.ErrCloseRefused) {
 		t.Errorf("Reap error = %v, want bd's refusal", err)
 	}
@@ -242,7 +242,7 @@ func TestPurgeDeletesThroughBd(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	w := state.writer()
 
-	res, err := Purge(db, w, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
+	res, err := Purge(db, w, noTown, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
@@ -288,7 +288,7 @@ func TestPurgeCountsRetriedChunks(t *testing.T) {
 	sleep, waits := recordingSleep()
 	w := &flakyWriter{Writer: state.writer(), transient: 2}
 
-	res, err := purge(db, w, "testdb", 7*24*time.Hour, 7*24*time.Hour, false, sleep)
+	res, err := purge(db, w, noTown, "testdb", 7*24*time.Hour, 7*24*time.Hour, false, sleep)
 	if err != nil {
 		t.Fatalf("purge = %v, want nil after the retry succeeds", err)
 	}
@@ -532,7 +532,7 @@ func TestPurgeKeepsPartialCountOnFailure(t *testing.T) {
 	w := state.writer()
 	w.failDelete = map[string]bool{ids[DefaultBatchSize]: true}
 
-	res, err := Purge(db, w, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
+	res, err := Purge(db, w, noTown, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
 	if err == nil {
 		t.Fatal("Purge with a failed chunk = nil error, want the failure")
 	}
@@ -623,7 +623,7 @@ func TestReapStopsAtTheFirstFailedPhase(t *testing.T) {
 	w := state.writer()
 	w.refuse = map[string]bool{"step-b": true}
 
-	res, err := Reap(db, w, "testdb", 24*time.Hour, false)
+	res, err := Reap(db, w, noTown, "testdb", 24*time.Hour, false)
 	if !errors.Is(err, beads.ErrCloseRefused) {
 		t.Fatalf("Reap error = %v, want the step refusal", err)
 	}
@@ -659,7 +659,7 @@ func TestReapNeverClosesAnAgentWispInAnyPhase(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	w := state.writer()
 
-	if _, err := Reap(db, w, "testdb", 24*time.Hour, false); err != nil {
+	if _, err := Reap(db, w, noTown, "testdb", 24*time.Hour, false); err != nil {
 		t.Fatalf("Reap: %v", err)
 	}
 	for _, id := range idsOf(w.callsOf("force-close")) {

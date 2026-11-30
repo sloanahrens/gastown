@@ -248,6 +248,14 @@ func (d *Daemon) openReaperDB(dbName string, readTimeout, writeTimeout time.Dura
 // cycle. Delegates to the
 // reaper package, which selects with SQL and writes through bd.
 func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, staleIssueAge time.Duration, cycle *dogCycle) {
+	// A daemon runs under a town root. With none, the sweep would read no
+	// intent records and run without their protection, so it refuses
+	// (gt-arefvq).
+	if d.config.TownRoot == "" {
+		d.logger.Printf("wisp_reaper: refusing the sweep: no town root to read the intent records")
+		cycle.failStep("scan", "no town root")
+		return
+	}
 	host := d.doltServerHost()
 	databases, err := d.sweepTargets(config.Databases, func() []string {
 		return reaper.DiscoverDatabases(d.doltUserInfo(), host, d.doltServerPort())
@@ -325,7 +333,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 			reapErrors++
 			continue
 		}
-		result, err := reaper.Reap(db, w, dbName, maxAge, dryRun)
+		result, err := reaper.Reap(db, w, reaper.TownRoot(d.config.TownRoot), dbName, maxAge, dryRun)
 		db.Close()
 		if err != nil {
 			d.logger.Printf("wisp_reaper: %s: reap error: %v", dbName, err)
@@ -386,7 +394,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 			purgeErrors++
 			continue
 		}
-		result, err := reaper.Purge(db, w, dbName, deleteAge, defaultMailDeleteAge, dryRun)
+		result, err := reaper.Purge(db, w, reaper.TownRoot(d.config.TownRoot), dbName, deleteAge, defaultMailDeleteAge, dryRun)
 		db.Close()
 		if err != nil {
 			d.logger.Printf("wisp_reaper: %s: purge error: %v", dbName, err)
