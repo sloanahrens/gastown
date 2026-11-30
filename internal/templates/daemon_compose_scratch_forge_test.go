@@ -291,12 +291,12 @@ func TestRenderDaemonCompose_ScratchForgePublishesOnlyItsTwoPortsOnLoopback(t *t
 func TestRenderDaemonCompose_ScratchForgeRunnerNamesOnlyTheScratchForgejo(t *testing.T) {
 	t.Parallel()
 	out, f := render(t, forgeSpec())
-	// An image reference is a registry address, not a forge host: the daemon's
-	// engine image names the town registry's mirror at forgejo:3000 without
-	// pointing anything at a live forgejo (gt-1mhhh8).
+	// The daemon's own engine image is a registry address, not a forge host: it
+	// names the town's mirror at forgejo:3000 (gt-1mhhh8). Only that exact line is
+	// left out; every other image line is still scanned.
 	var text []string
 	for _, line := range strings.Split(out, "\n") {
-		if !strings.Contains(line, "image:") {
+		if strings.TrimSpace(line) != "image: "+strconv.Quote(templates.DindImage) {
 			text = append(text, line)
 		}
 	}
