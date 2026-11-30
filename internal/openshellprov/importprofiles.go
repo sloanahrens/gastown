@@ -122,8 +122,8 @@ func (r *Run) profiles(dir string) ([]string, error) {
 }
 
 // importProfile does one file's step of the loop. A profile the gateway lists is
-// logged and skipped; forgejo-polecat is checked and updated instead; anything
-// else is linted and imported.
+// logged and skipped; a global forgejo-polecat is checked and updated instead;
+// anything else is linted and imported.
 func (r *Run) importProfile(file, work string) error {
 	data, err := r.Files.ReadFile(file)
 	if err != nil {
@@ -132,20 +132,24 @@ func (r *Run) importProfile(file, work string) error {
 	// A profile with no id cannot be one the gateway lists, so it goes to lint and
 	// import as it always did, and lint names what is wrong with it.
 	id := ProfileID(data)
-	exists := false
+	scope := ""
 	if id != "" {
-		if exists, err = r.Client.ProfileExists(id); err != nil {
+		if scope, err = r.Client.profileScope(id); err != nil {
 			return err
 		}
 	}
+	exists := scope != ""
 
 	if id == forgejoPolecat {
-		if exists {
+		// The stale check exports the global profile, so it runs only when the
+		// gateway holds forgejo-polecat in the global scope. A workspace-scoped
+		// copy is skipped below rather than exported under a scope it is not in.
+		if scope == "global" {
 			updated, err := r.updateIfStale(id, data, work)
 			if err != nil || updated {
 				return err
 			}
-		} else {
+		} else if !exists {
 			rendered := filepath.Join(work, id+".yaml")
 			if err := r.render(data, rendered, 0); err != nil {
 				return err

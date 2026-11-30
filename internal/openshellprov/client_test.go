@@ -219,26 +219,31 @@ func TestProfileExistsReadsBothScopes(t *testing.T) {
 }
 
 // TestImportProfilesSkipsAProfileOnlyInTheWorkspaceScope is the run the bug
-// broke: the gateway holds anthropic-oauth in the workspace scope, so the run
-// must report it exists instead of linting and importing it.
+// broke: the gateway holds the profile in the workspace scope, so the run must
+// report it exists instead of linting and importing it. forgejo-polecat is the
+// row that used to be sent into the global export and stale check, which the
+// gateway cannot answer for a workspace-scoped profile.
 func TestImportProfilesSkipsAProfileOnlyInTheWorkspaceScope(t *testing.T) {
 	t.Parallel()
-	runner := &scriptRunner{reply: answerWith(
-		answer{match: globalProfileList},
-		answer{match: workspaceProfileList, out: "anthropic-oauth workspace\n"},
-	)}
-	files := newMemFiles(profileFile{"anthropic-oauth.yaml", "id: anthropic-oauth\n"})
-	run, out := newTestRun(runner, files)
-	if err := run.ImportProfiles(); err != nil {
-		t.Fatalf("ImportProfiles: %v", err)
-	}
-	for _, call := range runner.calls {
-		if strings.Contains(call, "profile lint") || strings.Contains(call, "profile import") {
-			t.Errorf("call %q ran for a profile the workspace scope holds", call)
-		}
-	}
-	if want := "openshell-providers: profile anthropic-oauth exists\n"; out.String() != want {
-		t.Errorf("output = %q, want %q", out.String(), want)
+	for _, id := range []string{"anthropic-oauth", "forgejo-polecat"} {
+		t.Run(id, func(t *testing.T) {
+			t.Parallel()
+			runner := &scriptRunner{reply: answerWith(
+				answer{match: globalProfileList},
+				answer{match: workspaceProfileList, out: id + " workspace\n"},
+			)}
+			files := newMemFiles(profileFile{id + ".yaml", "id: " + id + "\n"})
+			run, out := newTestRun(runner, files)
+			if err := run.ImportProfiles(); err != nil {
+				t.Fatalf("ImportProfiles: %v", err)
+			}
+			if want := []string{globalProfileList, workspaceProfileList}; !slices.Equal(runner.calls, want) {
+				t.Errorf("calls = %q, want the two listings and nothing else", runner.calls)
+			}
+			if want := "openshell-providers: profile " + id + " exists\n"; out.String() != want {
+				t.Errorf("output = %q, want %q", out.String(), want)
+			}
+		})
 	}
 }
 
