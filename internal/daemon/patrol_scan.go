@@ -719,10 +719,17 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 // since they are one record of how the last turn ended.
 //
 // It first brings the seat's intent record up to its TURN END note
-// (ingestSeatTurnEnd, gt-ril4va), then reads the record and logs where the two
-// disagree (shadowAgentRecord, gt-8adi4i), so the comparison measures what the
-// host's record really holds. The bead's values are what it returns.
+// (ingestSeatTurnEnd, gt-ril4va) and reads that record: an unreadable one
+// returns its error before the bead is read, since a seat whose record cannot
+// be read is not a free seat (gt-4g762z). The record then only shadows the
+// bead, whose values are what it returns (shadowAgentRecord, gt-8adi4i).
 func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, error) {
+	h.ingestSeatTurnEnd(rig, name)
+	seat := supervisor.IntentSeat(h.seat(rig, name))
+	facts, err := h.seatFactsReader()(h.town(), seat)
+	if err != nil {
+		return patrolscan.AgentRecord{}, fmt.Errorf("read the intent record of %s: %w", seat, err)
+	}
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 	issue, err := h.readBeads(rig).Show(id)
 	if err != nil {
@@ -749,8 +756,7 @@ func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, 
 			rec.HookBead = f.HookBead
 		}
 	}
-	h.ingestSeatTurnEnd(rig, name)
-	h.shadowAgentRecord(rig, name, rec)
+	h.shadowAgentRecord(rig, name, rec, facts)
 	return rec, nil
 }
 
@@ -802,24 +808,15 @@ func (h *patrolScanHost) logAgentBeadShadow(key agentBeadShadowKey, line string)
 // agent bead disagree, once per seat, field and value pair in this daemon
 // process (gt-8adi4i). It changes nothing its caller returns: until the window
 // shows the two sources agree, the bead is the source and the record is only
-// observed.
+// observed. facts is the record its caller read, whose own read fails closed.
 //
-// A record that cannot be read is logged once and leaves the bead's record
-// standing: the shadow is an observation, not a decision, so it never turns a
-// bead read that succeeded into an error. A host with no logger writes nothing
-// and remembers nothing, leaving the entry to the next reader that can write
-// it.
-func (h *patrolScanHost) shadowAgentRecord(rig, name string, bead patrolscan.AgentRecord) {
+// A host with no logger writes nothing and remembers nothing, leaving the
+// entry to the next reader that can write it.
+func (h *patrolScanHost) shadowAgentRecord(rig, name string, bead patrolscan.AgentRecord, facts seatfacts.Facts) {
 	if h.d.logger == nil {
 		return
 	}
 	seat := rig + "/" + name
-	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
-	if err != nil {
-		h.logAgentBeadShadow(agentBeadShadowKey{seat: seat, field: "intent_record"},
-			agentBeadShadowLogPrefix+fmt.Sprintf("%s intent record unreadable, the bead's values stand: %v", seat, err))
-		return
-	}
 	for _, d := range seatfacts.Disagreements(facts, bead) {
 		intentValue, beadValue := sanitizeShadowValue(d.Intent), sanitizeShadowValue(d.Bead)
 		h.logAgentBeadShadow(agentBeadShadowKey{seat: seat, field: d.Field, intent: intentValue, bead: beadValue},
