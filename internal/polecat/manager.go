@@ -2080,7 +2080,16 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 	if agentIssue == nil || fields == nil {
 		return fmt.Errorf("not safe to reclaim: agent_bead=%s missing", agentID)
 	}
-	if blocker := brokenIdleReclaimAgentBlocker(fields, true); blocker != "" {
+	// The seat's work bead comes from its intent record, which outlives the
+	// agent bead's mirror of it (gt-vlzitq). A record that cannot be read
+	// leaves the hook unverified, so the reclaim is refused rather than
+	// falling back to the bead.
+	facts, factsErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name))
+	hookBead, err := seatWorkBead(facts, factsErr, fields)
+	if err != nil {
+		return fmt.Errorf("not safe to reclaim: work_bead: %w", err)
+	}
+	if blocker := brokenIdleReclaimAgentBlocker(fields, hookBead, true); blocker != "" {
 		return fmt.Errorf("not safe to reclaim: %s", blocker)
 	}
 	if blocker := m.brokenIdleReclaimSessionBlocker(name); blocker != "" {
