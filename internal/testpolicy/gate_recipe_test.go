@@ -41,7 +41,11 @@ func gateQuotaProblem(makefile string) string {
 	if w := gateLiteralWidth.FindString(shell); w != "" {
 		return "the recipe carries a literal width (" + w + ")"
 	}
-	if strings.Count(shell, q+"=") != 1 {
+	// Anchor the name at a word boundary, as the unit check below does: an
+	// assignment to a longer name that ends in q (xq=4) is not a second
+	// assignment of q (gt-h3ps91).
+	assign := regexp.MustCompile(`\b` + regexp.QuoteMeta(q) + `=`)
+	if len(assign.FindAllStringIndex(shell, -1)) != 1 {
 		return "the recipe assigns the quota variable more than once"
 	}
 	// GOMAXPROCS and go test -p must sit in one simple command: no shell
@@ -129,5 +133,20 @@ func TestGateRecipeRejects(t *testing.T) {
 	}
 	if got := gateQuotaProblem("gate-test:\n" + without); got != noNumeric {
 		t.Errorf("shipped recipe without the quota refusal: gateQuotaProblem = %q, want %q", got, noNumeric)
+	}
+}
+
+// TestGateRecipeQuotaNameCount pins that the quota assignment count is
+// anchored at a word boundary: an assignment to a longer name that ends in the
+// quota name (xq=4) is not a second assignment of the quota variable
+// (gt-h3ps91).
+func TestGateRecipeQuotaNameCount(t *testing.T) {
+	t.Parallel()
+	const quota = "q=$$(go run ./internal/testpolicy/cmd/cpuquota)"
+	makefile := "gate-test:\n\t@" +
+		"case $$q in ''|*[!0-9]*) exit 1;; esac; " +
+		quota + "; xq=4; GOMAXPROCS=$$q go test -p $$q ./...\n"
+	if p := gateQuotaProblem(makefile); p != "" {
+		t.Errorf("xq=4 is not a reassignment of q: gateQuotaProblem = %q, want %q", p, "")
 	}
 }
