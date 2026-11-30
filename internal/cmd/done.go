@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -191,22 +192,22 @@ func runDone(cmd *cobra.Command, args []string) error {
 		// in this process; the flags carry the facts the submission needs.
 		return done.Run(opts)
 	}
-	return runDoneWork(cwd, opts, git.NewGit(cwd), done.Run, time.Now().UTC())
+	return runDoneWork(cwd, opts, git.NewGit(cwd), done.Run, os.Stderr, time.Now().UTC())
 }
 
 // runDoneWork runs a non-flags gt done through its seams. submit is the dolt
 // submission (done.Run), the one path that reaches the seat's bead; a file-mode
 // seat returns before it and makes no bead call (gt-ekxgzt).
-func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, submit func(done.Options) error, now time.Time) error {
+func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, submit func(done.Options) error, warn io.Writer, now time.Time) error {
 	doltPush := func() error {
-		return submitWithStaleBaseWarning(os.Stderr, seatGit, func() error { return submit(opts) })
+		return submitWithStaleBaseWarning(warn, seatGit, func() error { return submit(opts) })
 	}
-	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, opts.Target, now)
+	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, warn, opts.Target, now)
 }
 
 // runDoneFileModeOrPush runs the file-mode submission, else the dolt push.
-func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, target string, now time.Time) error {
-	if fileMode, err := runDoneFileMode(cwd, status, g, target, now); err != nil || fileMode {
+func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, warn io.Writer, target string, now time.Time) error {
+	if fileMode, err := runDoneFileMode(cwd, status, g, warn, target, now); err != nil || fileMode {
 		return err
 	}
 	return doltPush()
@@ -228,7 +229,7 @@ type doneSeatGit interface {
 // submission, whose bead calls a seat without bead access cannot make
 // (gt-ekxgzt). handled reports that the seat owns the exit, so the caller skips
 // the dolt push; a refusal returns false beside its error, checked first.
-func runDoneFileMode(cwd, status string, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
+func runDoneFileMode(cwd, status string, g doneSeatGit, warn io.Writer, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
 	}
@@ -266,7 +267,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, target string, now time.
 	}
 	// A file-mode seat gets the same stale-base warning as a dolt seat.
 	return true, done.SubmitAfterPush(func() error {
-		return submitWithStaleBaseWarning(os.Stderr, g, push)
+		return submitWithStaleBaseWarning(warn, g, push)
 	}, func() error {
 		head, err := g.Rev("HEAD")
 		if err != nil {

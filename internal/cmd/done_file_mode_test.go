@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,6 +51,8 @@ type fakeDoneSeatGit struct {
 	branch, head, defaultBranch string
 	branchErr, headErr, pushErr error
 	pushes, staleChecks         int
+	behind                      int
+	fetchErr                    error
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
@@ -63,9 +67,9 @@ func (f *fakeDoneSeatGit) Push(string, string, bool) error {
 // before their push.
 func (f *fakeDoneSeatGit) FetchRefspecWithTimeout(string, string, time.Duration) error {
 	f.staleChecks++
-	return nil
+	return f.fetchErr
 }
-func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error) { return 0, nil }
+func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error) { return f.behind, nil }
 
 type doneFileSeatCase struct {
 	marker, status, breakTask string
@@ -124,7 +128,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				writeDoneSeatFile(t, filepath.Join(dir, outbox.ResultFile), string(tc.olderRaw))
 			}
 			g := tc.git // a copy: pushes is recorded under this subtest's parallel run
-			handled, err := runDoneFileMode(worktree, tc.status, &g, "", sub.SubmittedAt)
+			handled, err := runDoneFileMode(worktree, tc.status, &g, io.Discard, "", sub.SubmittedAt)
 			// wantText names a refusal; otherwise wantErr must match (nil = no error).
 			errOK := (tc.wantText != "" && err != nil && strings.Contains(err.Error(), tc.wantText)) || (tc.wantText == "" && errors.Is(err, tc.wantErr))
 			if handled != tc.wantHandled || g.pushes != tc.wantPush || !errOK {
@@ -158,7 +162,7 @@ func TestNoBeadAccessDoneStopsAFileModeSeatBeforeTheDoltPush(t *testing.T) {
 	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
 	writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), "# TASK\n")
 	pushes := 0
-	if err := runDoneFileModeOrPush(worktree, ExitCompleted, func() error { pushes++; return nil }, &fakeDoneSeatGit{}, "", time.Unix(1, 0)); err == nil || !strings.Contains(err.Error(), "TASK.md") || pushes != 0 {
+	if err := runDoneFileModeOrPush(worktree, ExitCompleted, func() error { pushes++; return nil }, &fakeDoneSeatGit{}, io.Discard, "", time.Unix(1, 0)); err == nil || !strings.Contains(err.Error(), "TASK.md") || pushes != 0 {
 		t.Fatalf("runDoneFileModeOrPush = (pushes %d, err %v), want the refusal naming TASK.md before any push", pushes, err)
 	}
 }
@@ -166,7 +170,7 @@ func TestNoBeadAccessDoneStopsAFileModeSeatBeforeTheDoltPush(t *testing.T) {
 // noBeadStore is the bead store a file-mode gt done must never reach: every
 // method fails the test, so no bead call passes silently (gt-ekxgzt).
 type noBeadStore struct {
-	t     *testing.T
+	t     interface{ Errorf(string, ...any) }
 	calls int
 }
 
@@ -286,7 +290,7 @@ func TestNoBeadAccessDoneMakesNoBeadCall(t *testing.T) {
 		_, _ = store.Show(doneFileSeatBead)
 		return nil
 	}
-	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, submit, sub.SubmittedAt); err != nil {
+	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, submit, io.Discard, sub.SubmittedAt); err != nil {
 		t.Fatalf("runDoneWork = %v, want the file-mode submission", err)
 	}
 	if store.calls != 0 {
@@ -319,10 +323,55 @@ func TestNoBeadAccessDoneRunsTheSubmissionForADoltSeat(t *testing.T) {
 		submits++
 		return nil
 	}
-	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, &fakeDoneSeatGit{}, submit, time.Unix(1, 0)); err != nil {
+	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, &fakeDoneSeatGit{}, submit, io.Discard, time.Unix(1, 0)); err != nil {
 		t.Fatalf("runDoneWork = %v, want the dolt submission", err)
 	}
 	if submits != 1 {
 		t.Fatalf("dolt gt done ran the submission %d time(s), want once; the injected door must be the one the dolt path uses", submits)
+	}
+}
+
+// TestNoBeadAccessDoneWarnsAboutAStaleBase: a file-mode submission writes the
+// stale-base warning, and the failed-refresh line, to the caller's writer.
+func TestNoBeadAccessDoneWarnsAboutAStaleBase(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		behind   int
+		fetchErr error
+		want     string
+	}{
+		{"a base far behind", staleBaseThreshold + 1, nil, "Warning: your branch base is"},
+		{"a refresh that fails", 0, errors.New("offline"), "could not refresh origin/main"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main", behind: tc.behind, fetchErr: tc.fetchErr}
+			var warn strings.Builder
+			if _, err := runDoneFileMode(worktree, ExitCompleted, g, &warn, "", time.Unix(1, 0)); err != nil {
+				t.Fatalf("runDoneFileMode = %v", err)
+			}
+			if !strings.Contains(warn.String(), tc.want) || g.pushes != 1 {
+				t.Errorf("warning %q, pushes %d, want %q and one push", warn.String(), g.pushes, tc.want)
+			}
+		})
+	}
+}
+
+// errorfRecorder keeps the failures a noBeadStore reports.
+type errorfRecorder struct{ got []string }
+
+func (r *errorfRecorder) Errorf(format string, args ...any) {
+	r.got = append(r.got, fmt.Sprintf(format, args...))
+}
+
+// TestNoBeadAccessStoreRefusesAWrite: a call other than Show fails the fake too.
+func TestNoBeadAccessStoreRefusesAWrite(t *testing.T) {
+	t.Parallel()
+	rec := &errorfRecorder{}
+	store := &noBeadStore{t: rec}
+	if err := store.Update(doneFileSeatBead, beads.UpdateOptions{}); err == nil || len(rec.got) != 1 || !strings.Contains(rec.got[0], "Update") {
+		t.Errorf("Update = %v, failures %q, want an error and one failure naming Update", err, rec.got)
 	}
 }
