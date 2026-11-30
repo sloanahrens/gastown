@@ -326,6 +326,10 @@ func TestPolecatImageSlimGoTree(t *testing.T) {
 			want: "outside the Go install RUN",
 		},
 		{
+			name:         "src only named after a separator",
+			instructions: goSlimFixture(goSlimGoodRemoval + "; echo /usr/local/go/src"),
+		},
+		{
 			name:         "no unpack RUN",
 			instructions: []string{"RUN true"},
 			want:         "no single RUN unpacks the Go tarball",
@@ -389,6 +393,11 @@ func TestPolecatImageSlimNodeHeaders(t *testing.T) {
 				"RUN true && rm -rf /usr/include/node",
 			),
 			want: "outside the Node install RUN",
+		},
+		{
+			name:         "target only named after a separator",
+			instructions: nodeHeadersFixture("/root/no-headers; echo /usr/include/node"),
+			want:         "does not remove /usr/include/node",
 		},
 		{
 			name:         "no install RUN",
@@ -531,9 +540,9 @@ func TestPolecatImageSlimLintStripLive(t *testing.T) {
 	}
 }
 
-// TestMakefileGoLintPin drives every assignment form the pin lookup accepts and
-// the shapes it must not read as the pin.
-func TestMakefileGoLintPin(t *testing.T) {
+// TestPolecatImageMakefileGoLintPin drives every assignment form the pin lookup
+// accepts and the shapes it must not read as the pin.
+func TestPolecatImageMakefileGoLintPin(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string

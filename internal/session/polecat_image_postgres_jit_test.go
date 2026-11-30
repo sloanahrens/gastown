@@ -92,9 +92,12 @@ func llvmRemovalGlob(t *testing.T, instr string) string {
 
 // recursiveRemoval reports whether instr's rm commands remove target with a
 // flag that makes rm delete a directory (rm without -r refuses one). Every
-// operand of an rm counts, so `rm -rf a b c d` removes all four.
+// operand of an rm counts, so `rm -rf a b c d` removes all four; a token after
+// a shell separator (`;`, `|` or `&`) is a new command's word, not an operand.
 func recursiveRemoval(instr, target string) bool {
-	for _, seg := range strings.Split(instr, "&&") {
+	for _, seg := range strings.FieldsFunc(instr, func(r rune) bool {
+		return r == ';' || r == '|' || r == '&'
+	}) {
 		fields := strings.Fields(seg)
 		if len(fields) < 2 || fields[0] != "rm" {
 			continue
