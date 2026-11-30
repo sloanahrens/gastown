@@ -68,13 +68,22 @@ func (c Client) ProviderExists(name string) (bool, error) {
 	return firstColumnIs(stdout, name), nil
 }
 
-// ProfileExists reports whether the gateway lists a global profile with id. A
-// list that fails is an error: read as absent, a profile the gateway already
-// holds would be imported again and fail with a clash that hides the cause.
+// ProfileExists reports whether the gateway lists profile id, in the global
+// scope or in the workspace scope. The global list is asked first, so a global
+// profile costs one call. A list that fails is an error: read as absent, a
+// profile the gateway already holds would be imported again and fail with a
+// clash that hides the cause.
 func (c Client) ProfileExists(id string) (bool, error) {
 	stdout, stderr, err := c.Run.Run(openshellBinary, c.args("profile", "list", "--global"), nil, nil)
 	if err != nil {
 		return false, fmt.Errorf("%s: openshell profile list --global failed, so whether profile %s exists is unknown:\n%s", Name, id, stderr)
+	}
+	if firstColumnIs(stdout, id) {
+		return true, nil
+	}
+	stdout, _, err = c.Run.Run(openshellBinary, c.args("profile", "list"), nil, nil)
+	if err != nil {
+		return false, fmt.Errorf("%s: openshell profile list failed, so whether profile %s exists is unknown", Name, id)
 	}
 	return firstColumnIs(stdout, id), nil
 }

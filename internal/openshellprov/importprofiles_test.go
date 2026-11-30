@@ -176,6 +176,7 @@ func lastCall(calls []string) string {
 
 const (
 	listCall       = "openshell profile list --global"
+	plainListCall  = "openshell profile list"
 	exportCall     = "openshell profile export --global -- forgejo-polecat"
 	checkCall      = "gt sandbox endpoint --gateway k8s --check /dev/stdin"
 	renderCall     = "gt sandbox endpoint --gateway k8s --render /dev/stdin"
@@ -195,9 +196,11 @@ func TestImportProfilesFreshImportsLintedFiles(t *testing.T) {
 	}
 	want := []string{
 		listCall,
+		plainListCall,
 		"openshell profile lint -f " + testProfiles + "/a.yaml",
 		"openshell profile import -f " + testProfiles + "/a.yaml --global",
 		listCall,
+		plainListCall,
 		"openshell profile lint -f " + testProfiles + "/b.yaml",
 		"openshell profile import -f " + testProfiles + "/b.yaml --global",
 	}
@@ -269,8 +272,8 @@ func TestImportProfilesSkipsFilesThatAreNotYAML(t *testing.T) {
 			t.Errorf("call %q touches the README, which is not a profile", c)
 		}
 	}
-	if len(runner.calls) != 3 {
-		t.Errorf("calls = %q, want the listing, lint and import of a.yaml only", runner.calls)
+	if len(runner.calls) != 4 {
+		t.Errorf("calls = %q, want the listings, lint and import of a.yaml only", runner.calls)
 	}
 }
 
@@ -331,11 +334,11 @@ func TestImportProfilesForgejoPolecatRenderedForTheGateway(t *testing.T) {
 	if err := run.ImportProfiles(); err != nil {
 		t.Fatalf("ImportProfiles: %v", err)
 	}
-	want := []string{listCall, renderCall, "openshell profile lint -f " + testWork + "/forgejo-polecat.yaml", importRendered}
+	want := []string{listCall, plainListCall, renderCall, "openshell profile lint -f " + testWork + "/forgejo-polecat.yaml", importRendered}
 	if !slices.Equal(runner.calls, want) {
 		t.Errorf("calls = %q, want %q", runner.calls, want)
 	}
-	if len(runner.stdins) != len(want) || runner.stdins[1] != source {
+	if len(runner.stdins) != len(want) || runner.stdins[2] != source {
 		t.Errorf("stdin = %q, want the render to receive the checkout's profile %q", runner.stdins, source)
 	}
 	if got := files.written[testWork+"/forgejo-polecat.yaml"].String(); got != "rendered for the gateway\n" {
@@ -601,7 +604,7 @@ func TestImportProfilesRefusalsStopTheRun(t *testing.T) {
 			name:        "a rendered file cannot be created",
 			profiles:    []profileFile{forgejo},
 			mutate:      func(m *memFiles) { m.createErr = errors.New("read-only temp dir") },
-			wantLast:    listCall,
+			wantLast:    plainListCall,
 			wantRemoved: []string{testWork},
 		},
 		{
