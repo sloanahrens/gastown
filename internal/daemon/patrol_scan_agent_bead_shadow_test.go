@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"bytes"
-	"errors"
 	"log"
 	"strings"
 	"testing"
@@ -108,10 +107,11 @@ func agreeingFacts() seatfacts.Facts {
 // TestAgentBeadRetireShadow drives AgentRecord over a fake intent-record read
 // and holds the shadow log to its contract, one row per case: a disagreement
 // logs once per seat, field and value pair in the daemon process and again when
-// a value changes; an absent record is compared and logged like any other; an
-// unreadable one logs once and never changes the return; a value is made safe
-// for one line before it is logged; and a host with no logger writes nothing
-// and spends no entry. Every read must return the bead's values.
+// a value changes; an absent record is compared and logged like any other; a
+// value is made safe for one line before it is logged; and a host with no
+// logger writes nothing and spends no entry. Every read must return the bead's
+// values; an unreadable record is AgentRecord's refusal, held by
+// TestAgentBeadRetireRecordUnreadable.
 func TestAgentBeadRetireShadow(t *testing.T) {
 	t.Parallel()
 	const rig = "retire"
@@ -161,15 +161,6 @@ func TestAgentBeadRetireShadow(t *testing.T) {
 				line("shadow-absent", "work_bead intent= bead=gt-hook") +
 				line("shadow-absent", "last_work_bead intent= bead=gt-last") +
 				line("shadow-absent", "turn_state intent= bead=stuck"),
-		},
-		{
-			name: "an unreadable record logs once and leaves the bead standing",
-			seat: "shadow-broken",
-			answers: []seatFactsAnswer{
-				{err: errors.New("not a record")},
-				{err: errors.New("not a record")},
-			},
-			want: line("shadow-broken", "intent record unreadable, the bead's values stand: not a record"),
 		},
 		{
 			name: "a value is made safe for one line",

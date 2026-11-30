@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -44,5 +45,22 @@ func TestAgentBeadRetireFromFacts(t *testing.T) {
 				t.Fatalf("agentRecordFromFacts(%+v) = %+v, %v, want %+v, %v", tc.facts, got, ok, tc.want, tc.ok)
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetireRecordUnreadable: AgentRecord answers a seat whose intent
+// record cannot be read with the read's error and the zero record, never the
+// agent bead's values: a seat whose record is unreadable is not a free seat.
+func TestAgentBeadRetireRecordUnreadable(t *testing.T) {
+	t.Parallel()
+	const rig, seat = "retire", "record-unreadable"
+	readErr := errors.New("the record is not a record")
+	h, _ := agentBeadRetireHost(t, rig, seat, []seatFactsAnswer{{err: readErr}})
+	got, err := h.AgentRecord(rig, seat)
+	if !errors.Is(err, readErr) {
+		t.Fatalf("AgentRecord error = %v, want the record read's %v", err, readErr)
+	}
+	if got != (patrolscan.AgentRecord{}) {
+		t.Fatalf("AgentRecord = %+v, want the zero record: an unreadable record is not a free seat", got)
 	}
 }
