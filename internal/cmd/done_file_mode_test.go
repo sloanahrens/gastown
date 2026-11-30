@@ -15,8 +15,7 @@ import (
 
 const doneFileSeatBead = "gt-seat2"
 
-// newDoneFileSeat builds a seat whose MODE marker is marker, with TASK.md
-// naming the seat's bead, and returns the seat root and a worktree under it.
+// newDoneFileSeat builds a file-mode seat with the marker, its TASK.md, and a worktree.
 func newDoneFileSeat(t *testing.T, marker string) (root, worktree string) {
 	t.Helper()
 	root = t.TempDir()
@@ -24,12 +23,8 @@ func newDoneFileSeat(t *testing.T, marker string) (root, worktree string) {
 	if err := os.MkdirAll(taskDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(taskDir, taskfile.ModeFile), []byte(marker+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(taskDir, seatTaskFile), []byte("# TASK "+doneFileSeatBead+": a task\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeDoneSeatFile(t, filepath.Join(taskDir, taskfile.ModeFile), marker+"\n")
+	writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), "# TASK "+doneFileSeatBead+": a task\n")
 	worktree = filepath.Join(root, taskfile.SeatTownDir, "gastown", "polecats", "furiosa", "gastown")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
@@ -37,8 +32,14 @@ func newDoneFileSeat(t *testing.T, marker string) (root, worktree string) {
 	return root, worktree
 }
 
-// fakeDoneSeatGit is the git surface a submission reads, with a failure per
-// call a row drives.
+func writeDoneSeatFile(t *testing.T, path, data string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fakeDoneSeatGit is the git surface a submission reads, with a failure per call.
 type fakeDoneSeatGit struct {
 	branch, head, defaultBranch string
 	branchErr, headErr          error
@@ -48,8 +49,6 @@ func (f fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.br
 func (f fakeDoneSeatGit) Rev(string) (string, error)     { return f.head, f.headErr }
 func (f fakeDoneSeatGit) RemoteDefaultBranch() string    { return f.defaultBranch }
 
-// doneFileSeatCase is one file-mode submission row: the seat it runs in, the
-// fakes it meets, and the outcome expected.
 type doneFileSeatCase struct {
 	marker, status, breakTask string
 	git                       fakeDoneSeatGit
@@ -62,8 +61,7 @@ type doneFileSeatCase struct {
 }
 
 // TestNoBeadAccessFileModeSubmitPushesOnce: a COMPLETED exit in a file-mode
-// seat pushes once and writes result.json only when the push succeeded; every
-// failure writes nothing, and another exit or no marker leaves the dolt path.
+// seat pushes once and writes result.json only on success; failures write nothing.
 func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	t.Parallel()
 	sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
@@ -91,9 +89,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "nobead":
-				if err := os.WriteFile(filepath.Join(taskDir, seatTaskFile), []byte("# TASK\n"), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), "# TASK\n")
 			case "badmarker":
 				marker := filepath.Join(taskDir, taskfile.ModeFile)
 				if err := os.Remove(marker); err != nil {
@@ -108,9 +104,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(dir, outbox.ResultFile), tc.olderRaw, 0o644); err != nil {
-					t.Fatal(err)
-				}
+				writeDoneSeatFile(t, filepath.Join(dir, outbox.ResultFile), string(tc.olderRaw))
 			}
 			pushes := 0
 			handled, err := runDoneFileMode(worktree, tc.status, func() error { pushes++; return tc.pushErr }, tc.git, "", sub.SubmittedAt)
@@ -142,5 +136,16 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				t.Errorf("result = status %q, submission %+v, want done with %+v", got.Status, s, sub)
 			}
 		})
+	}
+}
+
+//testpolicy:allow parallel — runDone resolves the seat from the process working directory, which the test sets
+func TestNoBeadAccessDoneRefusesAFileModeSeatBeforeTheDoltPush(t *testing.T) {
+	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+	writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), "# TASK\n")
+	//testpolicy:allow no-chdir — runDone finds the seat by walking up from the cwd
+	t.Chdir(worktree)
+	if err := runDone(nil, nil); err == nil || !strings.Contains(err.Error(), "TASK.md") {
+		t.Fatalf("runDone = %v, want the refusal naming TASK.md", err)
 	}
 }

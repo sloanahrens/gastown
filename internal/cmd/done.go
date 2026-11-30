@@ -195,25 +195,21 @@ func runDone(cmd *cobra.Command, args []string) error {
 	push := func() error {
 		return submitWithStaleBaseWarning(os.Stderr, seatGit, func() error { return done.Run(opts) })
 	}
-	// A file-mode seat reports through its outbox: its dolt-mode submission is
-	// the push, and result.json is written only when it succeeded (gt-5z00qt).
+	// A file-mode seat's dolt-mode submission is the push; result.json follows it (gt-5z00qt).
 	if fileMode, err := runDoneFileMode(cwd, doneStatus, push, seatGit, doneTarget, time.Now().UTC()); err != nil || fileMode {
 		return err
 	}
 	return push()
 }
 
-// doneSeatGit is the git surface a file-mode submission reads after its push.
 type doneSeatGit interface {
 	CurrentBranch() (string, error)
 	Rev(ref string) (string, error)
 	RemoteDefaultBranch() string
 }
 
-// runDoneFileMode submits a COMPLETED file-mode exit: its dolt-mode submission
-// runs once as the push, and result.json is written only when it succeeded.
-// handled is true when the file-mode path took the exit; a refusal returns
-// false beside its error, and the caller returns that error instead of pushing.
+// runDoneFileMode submits a COMPLETED file-mode exit through push then writes
+// result.json; a refusal returns false beside its error.
 func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
@@ -243,20 +239,19 @@ func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, targe
 		if err != nil {
 			return fmt.Errorf("reading the pushed head: %w", err)
 		}
-		if target == "" {
-			target = g.RemoteDefaultBranch()
-		}
 		sub := outbox.Submission{Branch: branch, Head: head, Target: target, SubmittedAt: now}
+		if sub.Target == "" {
+			sub.Target = g.RemoteDefaultBranch()
+		}
 		var next []byte
-		return (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, func(fsys outboxFS) ([]byte, error) {
-			if err := done.WriteSubmittedResult(
+		compose := func(fsys outboxFS) ([]byte, error) {
+			err := done.WriteSubmittedResult(
 				func() ([]byte, error) { return fsys.ReadFile(filepath.Join(seat.dir, outbox.ResultFile)) },
 				func(data []byte) error { next = data; return nil },
-				seat.beadID, sub); err != nil {
-				return nil, err
-			}
-			return next, nil
-		})
+				seat.beadID, sub)
+			return next, err
+		}
+		return (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, compose)
 	})
 }
 
