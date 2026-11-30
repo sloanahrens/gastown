@@ -349,8 +349,9 @@ func TestRenderDaemonCompose_ScratchForgeImagesAreThePinnedOnes(t *testing.T) {
 	}
 }
 
-// The daemon's engine runs DindImage in every render and the scratch forge's
-// engine runs ScratchForgeDindImage; both are the town's mirror (gt-52wb33).
+// The daemon's own engine runs DindImage in every render; only the scratch
+// forge's engine runs ScratchForgeDindImage, so the mirror stays off the stack
+// that must name only the scratch forge (gt-1mhhh8).
 func TestRenderDaemonCompose_ScratchForgeKeepsTheDaemonEngineOnDindImage(t *testing.T) {
 	t.Parallel()
 	_, f := render(t, forgeSpec())

@@ -5,8 +5,8 @@ import "testing"
 // TestImagePinDurabilityDindImagesArePinned is a table over the engine
 // references: each equals the full reference its own repository and digest
 // name. The daemon's engine and the sweep sidecar are the town's mirror
-// reference, while the scratch forge's own engine keeps the upstream image
-// (gt-1mhhh8).
+// reference, while the scratch forge's own engine runs Docker Hub's image, so
+// its stack names no forge host (gt-1mhhh8, gt-52wb33).
 //
 // Mutation: point any reference at another repository or digest, and its row
 // goes red; split DindImage from SweepDindImage and the equality check goes
@@ -32,7 +32,7 @@ func TestImagePinDurabilityDindImagesArePinned(t *testing.T) {
 		{
 			name: "ScratchForgeDindImage",
 			ref:  ScratchForgeDindImage,
-			want: "forgejo:3000/bot-registry/docker-mirror@sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc",
+			want: "docker.io/library/docker@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac",
 		},
 	}
 	for _, tt := range tests {

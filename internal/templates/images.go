@@ -65,11 +65,12 @@ const (
 	DindImage = "forgejo:3000/bot-registry/docker-mirror@" + sweepDockerImageDigest
 
 	// ScratchForgeDindImage is the Docker engine the scratch forge's own dind
-	// service runs: the town's mirror, like every other dind pin. It named the
-	// upstream repository until upstream deleted that digest and every image
-	// build's preflight failed (gt-52wb33). Pulling an image from the town
-	// registry does not point the scratch forge at the live forge.
-	ScratchForgeDindImage = DindImage
+	// service runs: Docker Hub's 28.5-dind image index, pinned by digest. It
+	// cannot be the town's mirror, because the scratch Forgejo stack must not
+	// name the live forge host (gt-1mhhh8). It named data.forgejo.org until
+	// that registry deleted the digest and every image build's preflight failed
+	// (gt-52wb33).
+	ScratchForgeDindImage = "docker.io/library/docker@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac"
 
 	// SweepDindImage is the Docker engine the sweep runner's sidecar runs, and the
 	// image the polecat image's docker client is copied from (gt-2u79h). It is
