@@ -108,11 +108,19 @@ RUN mkdir -p /etc/apt/keyrings \
 # service runs and no data directory is made here. Tests make their own cluster in a temp dir.
 # PG_VERSION was taken from the noble-pgdg Packages index on 2026-10-25, on the host.
 #
-# jit = off is this image's PostgreSQL default: it is written to the server's
-# conf.d in the same RUN that installs the package, so a server started from
-# that configuration never plans a JIT call and the JIT library is never needed
-# at run time. It is the default, not a claim that JIT is unused: a caller that
-# turns JIT on still gets the library the package installs.
+# The package pulls libllvm19 for query JIT, and its library, llvmjit.so and the
+# bitcode are most of what this layer adds. With the files deleted PostgreSQL 17
+# starts, and a query with jit forced on and every cost threshold at 0 returned
+# the same result with no error (measured 2026-11-18); with the files deleted and
+# defaults (jit on), a query planned at cost 222001, above jit_above_cost 100000,
+# returned its plain result with no error (measured 2026-11-30 on the live image).
+# jit = off is the image default, written below, so the deleted library is never
+# needed. The files are removed in this same RUN: a later `rm` would add a layer
+# that still holds them and save nothing. The glob takes any multiarch directory
+# and any libLLVM version, so a version bump cannot leave the library behind, and
+# a libLLVM symlink is resolved with readlink -f before the rm so its target does
+# not stay either. dpkg still lists the removed files, which is accepted: nothing
+# reinstalls or checks them.
 RUN mkdir -p /etc/apt/keyrings /etc/postgresql-common /etc/postgresql/${PG_MAJOR}/main/conf.d \
     && printf 'create_main_cluster = false\n' > /etc/postgresql-common/createcluster.conf \
     && curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
@@ -122,7 +130,12 @@ RUN mkdir -p /etc/apt/keyrings /etc/postgresql-common /etc/postgresql/${PG_MAJOR
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update && apt-get install -y --no-install-recommends "postgresql-${PG_MAJOR}=${PG_VERSION}" \
     && rm -rf /var/lib/apt/lists/* \
-    && printf 'jit = off\n' > /etc/postgresql/${PG_MAJOR}/main/conf.d/jit.conf
+    && printf 'jit = off\n' > /etc/postgresql/${PG_MAJOR}/main/conf.d/jit.conf \
+    && rm -f /usr/lib/postgresql/${PG_MAJOR}/lib/llvmjit.so \
+    && rm -rf /usr/lib/postgresql/${PG_MAJOR}/lib/bitcode \
+    && for lib in /usr/lib/*-linux-gnu/libLLVM.so.*; do \
+         rm -f "$(readlink -f "$lib")" "$lib"; \
+       done
 
 # Go from the official tarball, checked against the published digest.
 RUN ARCH=$(dpkg --print-architecture) \
