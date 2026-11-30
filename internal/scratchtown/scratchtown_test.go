@@ -69,13 +69,20 @@ func TestMatchesOnlyTheDocumentedProject(t *testing.T) {
 		},
 		{
 			"the project's dind by its pinned name",
-			scratchtown.Container{Name: scratchtown.DindContainer, Image: "data.forgejo.org/oci/docker@sha256:7dcdfc4a2024", Labels: labels},
+			scratchtown.Container{Name: scratchtown.DindContainer, Image: "forgejo:3000/bot-registry/docker-mirror@sha256:7dcdfc4a2024", Labels: labels},
 			true,
 		},
 		{
 			"the project's dind by its library name",
 			scratchtown.Container{Name: scratchtown.DindContainer, Image: "docker:dind", Labels: labels},
 			true,
+		},
+		{
+			// The compose file renders the mirror, not the upstream repository,
+			// so the upstream name is not the project's (gt-1mhhh8).
+			"the project's dind on the upstream image",
+			scratchtown.Container{Name: scratchtown.DindContainer, Image: "data.forgejo.org/oci/docker@sha256:7dcdfc4a2024", Labels: labels},
+			false,
 		},
 
 		{
@@ -233,11 +240,11 @@ func TestIdentityWithNoParentExemptsNothing(t *testing.T) {
 func TestImageRepository(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"gt-daemon:4f2a1c9":                        "gt-daemon",
-		"gt-daemon":                                "gt-daemon",
-		"dolthub/dolt-sql-server:2.3.2":            "dolthub/dolt-sql-server",
-		"data.forgejo.org/oci/docker@sha256:7dcdf": "data.forgejo.org/oci/docker",
-		"localhost:5000/some/repo:1.0":             "localhost:5000/some/repo",
+		"gt-daemon:4f2a1c9":             "gt-daemon",
+		"gt-daemon":                     "gt-daemon",
+		"dolthub/dolt-sql-server:2.3.2": "dolthub/dolt-sql-server",
+		"forgejo:3000/bot-registry/docker-mirror@sha256:7dcdf": "forgejo:3000/bot-registry/docker-mirror",
+		"localhost:5000/some/repo:1.0":                         "localhost:5000/some/repo",
 	}
 	for image, want := range cases {
 		if got := scratchtown.ImageRepository(image); got != want {

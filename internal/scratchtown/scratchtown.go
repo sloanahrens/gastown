@@ -60,13 +60,13 @@ var containerNames = map[string]bool{
 
 // imageRepositories are the image repositories the project's compose renders:
 // the daemon image gt-daemon:<rev>, the Dolt server image, and the docker:dind
-// image (pinned through the Forgejo OCI mirror, or named plainly).
+// image (pinned through the town's OCI mirror, or named plainly).
 var imageRepositories = map[string]bool{
-	"gt-daemon":                   true,
-	"dolthub/dolt-sql-server":     true,
-	"data.forgejo.org/oci/docker": true,
-	"docker.io/library/docker":    true,
-	"docker":                      true,
+	"gt-daemon":               true,
+	"dolthub/dolt-sql-server": true,
+	"forgejo:3000/bot-registry/docker-mirror": true,
+	"docker.io/library/docker":                true,
+	"docker":                                  true,
 }
 
 // Container is the inspect data a container is judged from: the name, image,

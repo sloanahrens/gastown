@@ -310,14 +310,14 @@ func TestImagePinDurabilityRefusesADeadLayer(t *testing.T) {
 		},
 		{
 			name:   "a layer of an index pin",
-			reg:    fakeRegistry{Dead: deadLayer, In: "oci/docker", Index: true},
+			reg:    fakeRegistry{Dead: deadLayer, In: "docker-mirror", Index: true},
 			want:   []string{templates.DindImage, deadLayer + " (linux/arm64 layer 2)"},
 			refuse: true,
 		},
 		{
 			name:   "no registry",
 			reg:    nil,
-			want:   []string{templates.DindImage, "no registry to ask"},
+			want:   []string{templates.DigestPinnedImages()[0], "no registry to ask"},
 			refuse: true,
 		},
 		{"every layer served", fakeRegistry{}, nil, false},
@@ -382,7 +382,11 @@ func TestImagePinDurabilityRefusesARegistryThatDoesNotAnswer(t *testing.T) {
 			if code == 0 {
 				t.Fatalf("run exited 0 with a registry that does not answer, stdout %q", stdout.String())
 			}
-			for _, want := range []string{templates.DindImage, unreachable.Error()} {
+			pins := templates.DigestPinnedImages()
+			if len(pins) == 0 {
+				t.Fatal("DigestPinnedImages() is empty; the preflight checks nothing")
+			}
+			for _, want := range []string{pins[0], unreachable.Error()} {
 				if !strings.Contains(stderr.String(), want) {
 					t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
 				}
@@ -417,8 +421,8 @@ func TestImagePinDurabilityRegistryRef(t *testing.T) {
 		},
 		{
 			name:   "a tag the pin keeps for its readers",
-			pinned: "data.forgejo.org/oci/docker:v1@" + dindDigest,
-			want:   "data.forgejo.org/oci/docker@" + dindDigest,
+			pinned: "forgejo:3000/bot-registry/docker-mirror:v1@" + dindDigest,
+			want:   "forgejo:3000/bot-registry/docker-mirror@" + dindDigest,
 		},
 		{
 			name:   "an unqualified Docker Hub pin",

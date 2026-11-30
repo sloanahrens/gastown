@@ -291,7 +291,16 @@ func TestRenderDaemonCompose_ScratchForgePublishesOnlyItsTwoPortsOnLoopback(t *t
 func TestRenderDaemonCompose_ScratchForgeRunnerNamesOnlyTheScratchForgejo(t *testing.T) {
 	t.Parallel()
 	out, f := render(t, forgeSpec())
-	hosts := regexp.MustCompile(`([A-Za-z0-9._-]+):3000\b`).FindAllStringSubmatch(out, -1)
+	// An image reference is a registry address, not a forge host: the daemon's
+	// engine image names the town registry's mirror at forgejo:3000 without
+	// pointing anything at a live forgejo (gt-1mhhh8).
+	var text []string
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "image:") {
+			text = append(text, line)
+		}
+	}
+	hosts := regexp.MustCompile(`([A-Za-z0-9._-]+):3000\b`).FindAllStringSubmatch(strings.Join(text, "\n"), -1)
 	if len(hosts) == 0 {
 		t.Fatal("render names no forge URL, want the scratch Forgejo's")
 	}
@@ -312,8 +321,8 @@ func TestRenderDaemonCompose_ScratchForgeRunnerNamesOnlyTheScratchForgejo(t *tes
 	if runner.Environment["DOCKER_HOST"] != "tcp://docker:2376" {
 		t.Errorf("runner DOCKER_HOST = %q, want its own engine, whose hostname is docker", runner.Environment["DOCKER_HOST"])
 	}
-	if f.Services["scratch-forge-dind"].Image != templates.DindImage {
-		t.Errorf("runner engine image = %q, want DindImage %q", f.Services["scratch-forge-dind"].Image, templates.DindImage)
+	if f.Services["scratch-forge-dind"].Image != templates.ScratchForgeDindImage {
+		t.Errorf("runner engine image = %q, want ScratchForgeDindImage %q", f.Services["scratch-forge-dind"].Image, templates.ScratchForgeDindImage)
 	}
 }
 
@@ -326,7 +335,7 @@ func TestRenderDaemonCompose_ScratchForgeImagesAreThePinnedOnes(t *testing.T) {
 		"scratch-forgejo":      "data.forgejo.org/forgejo/forgejo:16.0.5",
 		"scratch-forgejo-db":   "postgres:17.11",
 		"scratch-forge-runner": "data.forgejo.org/forgejo/runner:13.2.0",
-		"scratch-forge-dind":   templates.DindImage,
+		"scratch-forge-dind":   templates.ScratchForgeDindImage,
 	}
 	pinned := imageTable(t)
 	for name, image := range want {
@@ -336,6 +345,23 @@ func TestRenderDaemonCompose_ScratchForgeImagesAreThePinnedOnes(t *testing.T) {
 		}
 		if !slices.Contains(pinned, got) {
 			t.Errorf("service %q image %q is not a reference images.go declares", name, got)
+		}
+	}
+}
+
+// The daemon's own engine runs DindImage in every render; only the scratch
+// forge's engine runs ScratchForgeDindImage, so the mirror stays off the stack
+// that must name only the scratch forge (gt-1mhhh8).
+func TestRenderDaemonCompose_ScratchForgeKeepsTheDaemonEngineOnDindImage(t *testing.T) {
+	t.Parallel()
+	_, f := render(t, forgeSpec())
+	want := map[string]string{
+		"scratch-dind":       templates.DindImage,
+		"scratch-forge-dind": templates.ScratchForgeDindImage,
+	}
+	for service, image := range want {
+		if got := f.Services[service].Image; got != image {
+			t.Errorf("service %q image = %q, want %q", service, got, image)
 		}
 	}
 }
