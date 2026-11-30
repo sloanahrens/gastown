@@ -293,8 +293,8 @@ func TestRenderFormulaStep_OneStepBody(t *testing.T) {
 	}
 }
 
-// gt-nzpmju: prime no longer tells a seat to finish each step with
-// `gt mol step done`; the seat follows the checklist in order.
+// gt-nzpmju: prime no longer tells a seat to finish each step with a
+// `mol step` subcommand; the seat follows the checklist in order.
 func TestPrimeTextDoesNotDirectToStepDone(t *testing.T) {
 	t.Parallel()
 	step, err := renderFormulaStep("mol-test-work", threeStepFormula().checklist(), 2)
@@ -310,8 +310,8 @@ func TestPrimeTextDoesNotDirectToStepDone(t *testing.T) {
 		{"molecule directive", directive.String()},
 	}
 	for _, c := range cases {
-		if strings.Contains(c.text, "mol step done") {
-			t.Errorf("%s must not tell the seat to run gt mol step done:\n%s", c.name, c.text)
+		if strings.Contains(c.text, "mol step ") {
+			t.Errorf("%s must not tell the seat to run a mol step subcommand:\n%s", c.name, c.text)
 		}
 	}
 }

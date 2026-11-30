@@ -20,6 +20,11 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
+// moleculeIssueType is bd's issue type for a molecule root: the one issue type
+// whose empty step list means "steps are not tracked" rather than "this is not
+// a molecule".
+const moleculeIssueType = "molecule"
+
 // Note: Agent field parsing is now in internal/beads/fields.go (AgentFields, ParseAgentFields)
 
 // buildAgentBeadID constructs the agent bead ID from an agent identity.

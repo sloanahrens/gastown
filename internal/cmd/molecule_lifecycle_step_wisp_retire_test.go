@@ -182,3 +182,28 @@ func collectMessages(told *[]string) func(format string, args ...any) {
 		*told = append(*told, fmt.Sprintf(format, args...))
 	}
 }
+
+// TestStepWispRetireStepDoneIsUnknown: the step group no longer has a done
+// child, so a seat handed the retired words stops on the step parent and gets
+// its exit-2 unknown-command refusal instead of closing a step (gt-9q1z6j).
+func TestStepWispRetireStepDoneIsUnknown(t *testing.T) {
+	t.Parallel()
+
+	path := []string{"mol", "step", "done"}
+	if c := lookupCommand(rootCmd, path); c != nil {
+		t.Fatalf("%v resolves to %q; the done child is retired", path, c.CommandPath())
+	}
+	parent := lookupCommand(rootCmd, []string{"mol", "step"})
+	if parent == nil {
+		t.Fatal("the mol step parent is missing")
+	}
+	// RunE writes SilenceUsage, so call it on a copy: every walk shares rootCmd.
+	cp := *parent
+	err := cp.RunE(&cp, []string{"done"})
+	if code := exitCodeForError(err); code != 2 {
+		t.Fatalf("the retired words exit = %d, want 2 (unknown command)", code)
+	}
+	if !strings.Contains(err.Error(), `unknown command "done"`) {
+		t.Errorf("the retired step subcommand error = %q, want an unknown-command refusal", err)
+	}
+}

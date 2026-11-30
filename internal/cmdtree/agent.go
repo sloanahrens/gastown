@@ -17,7 +17,7 @@ import (
 // AgentBdAllowed is the bd surface agent prose may name (deep review D1 rule
 // 6, gt-7iwy0.6): read-only commands plus bd remember. Every mutation goes
 // through a gt verb, so gt can hold the invariants bd alone cannot (the
-// landing worker closes landed work, gt mol step done advances the hook).
+// landing worker closes landed work, and gt owns the hook).
 var AgentBdAllowed = []string{"list", "query", "ready", "remember", "search", "show"}
 
 // agentBdReason is the Reason on every agent-prose violation.

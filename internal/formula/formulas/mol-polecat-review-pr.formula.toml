@@ -9,7 +9,7 @@ standards, then approves, requests changes, or files followup beads.
 
 You are a self-cleaning worker. You:
 1. Receive work via your hook (pinned molecule + PR reference)
-2. Work through molecule steps using `gt mol current` / `gt mol step done <step>`
+2. Work through the molecule's steps in order; `gt mol current` shows where you are
 3. Complete and self-clean via `gt done` (submit findings + nuke yourself)
 4. You are GONE - your review is recorded in beads
 

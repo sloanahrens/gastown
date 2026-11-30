@@ -220,8 +220,8 @@ func isCommandOrAncestorExempt(cmd *cobra.Command, exemptions map[string]bool) b
 }
 
 // isDoneCommand reports whether cmd is the top-level `gt done` command.
-// It must not match subcommands that merely share the name —
-// `gt mol step done` — or they would trip the polecat-only
+// It must not match subcommands that merely share the name (a nested
+// `gt dog done`, say), or they would trip the polecat-only
 // worktree guard (gt-lt7).
 func isDoneCommand(cmd *cobra.Command) bool {
 	return cmd != nil && cmd.Name() == "done" &&
