@@ -94,6 +94,10 @@ var (
 	// wording; old logs still carry it, so it is read too.
 	omInfraFailedRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \S+: (\S+): landing failed \(`)
 	omParkedRe      = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \S+: (\S+): .+ failed, PARKED until `)
+	// omSetAsideRe ends a merge too. A stored-only pass that finds no stored
+	// review to consume logs "<bead>: set aside: ..." after its merge line and
+	// returns, so nothing else would close the merge it began (gt-vjqh5b).
+	omSetAsideRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \[land\] (\S+): set aside: `)
 )
 
 // infraFailedMarker and parkedMarker are what the worker's lines for a failed
@@ -129,8 +133,9 @@ type omRejection struct {
 // omMerge is one landing in flight, off a "merged" log line: the moment the
 // worker began gating a bead's merged tree, and the three commits the line
 // names — the branch head, the target's tip it merged onto, and the merge
-// candidate om reviews. Done is set by a later landed, rejected or failed line
-// for the bead, or by a daemon start, after which the merge is no longer live.
+// candidate om reviews. Done is set by a later landed, rejected, set aside or
+// failed line for the bead, or by a daemon start, after which the merge is no
+// longer live.
 type omMerge struct {
 	At   time.Time
 	Bead string
@@ -890,6 +895,10 @@ func (r *omReader) parseLogLine(line string) {
 		return
 	}
 	if m := omParkedRe.FindStringSubmatch(line); m != nil {
+		r.endMerge(m[2], at)
+		return
+	}
+	if m := omSetAsideRe.FindStringSubmatch(line); m != nil {
 		r.endMerge(m[2], at)
 		return
 	}
