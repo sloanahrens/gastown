@@ -33,6 +33,7 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/runtime"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/seattoken"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/style"
@@ -3283,6 +3284,18 @@ func (m *Manager) removePartialOrphanPolecatDir(name, polecatDir string) error {
 	defer func() { _ = fl.Unlock() }()
 
 	if blocker := m.brokenIdleReclaimSessionBlocker(name); blocker != "" {
+		return fmt.Errorf("not safe to remove partial orphan: %s", blocker)
+	}
+
+	// A seat whose intent record states a finished turn holds work the
+	// directory cannot prove gone, so refuse before reading the agent bead.
+	// An unreadable record is returned, never read as a free seat (gt-hbrg6i).
+	facts, readErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name))
+	blocker, answered, err := orphanSeatFactsBlocker(facts, readErr)
+	if err != nil {
+		return err
+	}
+	if answered {
 		return fmt.Errorf("not safe to remove partial orphan: %s", blocker)
 	}
 
