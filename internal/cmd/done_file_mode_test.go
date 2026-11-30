@@ -75,9 +75,9 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"an unreadable branch writes no submission":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 1, wantErr: branchErr},
 		"an unreadable head writes no submission":                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
 		"an invalid earlier result writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: true, wantPush: 1, wantText: "result"},
-		"a missing task file refuses before the push":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantHandled: true, wantText: "task file"},
-		"a task file naming no bead refuses before the push":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantHandled: true, wantText: "TASK.md"},
-		"an unreadable marker refuses before the push":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantHandled: true, wantText: "marker"},
+		"a missing task file refuses before the push":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
+		"a task file naming no bead refuses before the push":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
+		"an unreadable marker refuses before the push":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
 		"an empty marker leaves the dolt path":                      {status: ExitCompleted, git: okGit, wantHandled: false},
 		"a non-completed exit leaves the dolt path":                 {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: false},
 	} {

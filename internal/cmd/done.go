@@ -212,26 +212,26 @@ type doneSeatGit interface {
 
 // runDoneFileMode submits a COMPLETED file-mode exit: its dolt-mode submission
 // runs once as the push, and result.json is written only when it succeeded.
-// handled tells the caller not to run the dolt-mode push again, and covers a
-// seat root the walk cannot decide: that refusal must not reach the dolt path.
+// handled is true when the file-mode path took the exit; a refusal returns
+// false beside its error, and the caller returns that error instead of pushing.
 func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
 	}
 	root, err := taskfile.FindSeatRoot(cwd)
 	if err != nil {
-		return true, fmt.Errorf("cannot submit: %w", err)
+		return false, fmt.Errorf("cannot submit: %w", err)
 	}
 	if root == "" {
 		return false, nil
 	}
 	data, err := os.ReadFile(filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile))
 	if err != nil {
-		return true, fmt.Errorf("cannot submit: reading the seat's task file: %w", err)
+		return false, fmt.Errorf("cannot submit: reading the seat's task file: %w", err)
 	}
 	beadID, err := taskBeadID(string(data))
 	if err != nil {
-		return true, fmt.Errorf("cannot submit: %w", err)
+		return false, fmt.Errorf("cannot submit: %w", err)
 	}
 	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
 	return true, done.SubmitAfterPush(push, func() error {
