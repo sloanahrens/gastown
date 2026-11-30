@@ -32,7 +32,7 @@ func TestImagePinDurabilityDindImagesArePinned(t *testing.T) {
 		{
 			name: "ScratchForgeDindImage",
 			ref:  ScratchForgeDindImage,
-			want: "data.forgejo.org/oci/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c",
+			want: "forgejo:3000/bot-registry/docker-mirror@sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc",
 		},
 	}
 	for _, tt := range tests {
