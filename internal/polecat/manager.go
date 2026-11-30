@@ -4701,11 +4701,23 @@ func (m *Manager) DetectStalePolecats(threshold int) ([]*StalenessInfo, error) {
 			info.HasUncommittedWork = true
 		}
 
-		// Check agent bead state
-		agentID := m.agentBeadID(p.Name)
-		_, fields, err := beads.GetAgentBead(m.agentBeads(), agentID)
-		if err == nil && fields != nil {
-			info.AgentState = fields.AgentState
+		// A seat with a recorded turn or work bead is judged from the intent
+		// record, never the agent bead: a stuck or awaiting-gate turn protects
+		// it. A seat with neither predates the record's fields, so the agent
+		// bead answers as today. An unreadable record is returned, never read
+		// as a free seat (gt-gbtpjw).
+		facts, readErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, p.Name))
+		if readErr != nil {
+			return nil, readErr
+		}
+		if facts.TurnState != "" || facts.WorkBead != "" {
+			info.AgentState = facts.TurnState
+		} else {
+			agentID := m.agentBeadID(p.Name)
+			_, fields, berr := beads.GetAgentBead(m.agentBeads(), agentID)
+			if berr == nil && fields != nil {
+				info.AgentState = fields.AgentState
+			}
 		}
 
 		// Pause gate (gt-ahik): the marker file, not the bead mirror, is the
