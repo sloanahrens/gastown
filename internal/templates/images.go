@@ -67,11 +67,10 @@ const (
 	// ScratchForgeDindImage is the Docker engine the scratch forge's own dind
 	// service runs: Docker Hub's 28.5-dind image index, pinned by digest and
 	// named at Docker Hub's API host, because docker.io redirects and the pin
-	// check refuses a change of host. It
-	// cannot be the town's mirror, because the scratch Forgejo stack must not
-	// name the live forge host (gt-1mhhh8). It named data.forgejo.org until
-	// that registry deleted the digest and every image build's preflight failed
-	// (gt-52wb33).
+	// check refuses a change of host. It cannot be the town's mirror, because
+	// the scratch Forgejo stack must not name the live forge host (gt-1mhhh8).
+	// It named data.forgejo.org until that registry deleted the digest and
+	// every image build's preflight failed (gt-52wb33).
 	ScratchForgeDindImage = "registry-1.docker.io/library/docker:28.5-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac"
 
 	// SweepDindImage is the Docker engine the sweep runner's sidecar runs, and the

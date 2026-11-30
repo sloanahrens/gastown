@@ -65,7 +65,7 @@ var imageRepositories = map[string]bool{
 	"gt-daemon":               true,
 	"dolthub/dolt-sql-server": true,
 	"forgejo:3000/bot-registry/docker-mirror": true,
-	"docker.io/library/docker":                true,
+	"registry-1.docker.io/library/docker":     true,
 	"docker":                                  true,
 }
 

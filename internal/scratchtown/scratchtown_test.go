@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/scratchtown"
+	"github.com/steveyegge/gastown/internal/templates"
 )
 
 // testIdentity is the identity the fixtures are judged against: a fixed home
@@ -75,6 +76,12 @@ func TestMatchesOnlyTheDocumentedProject(t *testing.T) {
 		{
 			"the project's dind by its library name",
 			scratchtown.Container{Name: scratchtown.DindContainer, Image: "docker:dind", Labels: labels},
+			true,
+		},
+		{
+			// The scratch forge's own engine, as its compose file pins it.
+			"the project's dind on the scratch forge pin",
+			scratchtown.Container{Name: scratchtown.DindContainer, Image: templates.ScratchForgeDindImage, Labels: labels},
 			true,
 		},
 		{
