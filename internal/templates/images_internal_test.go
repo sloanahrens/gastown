@@ -1,6 +1,9 @@
 package templates
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestImagePinDurabilityDindImagesArePinned is a table over the engine
 // references: each equals the full reference its own repository and digest
@@ -32,12 +35,17 @@ func TestImagePinDurabilityDindImagesArePinned(t *testing.T) {
 		{
 			name: "ScratchForgeDindImage",
 			ref:  ScratchForgeDindImage,
-			want: "docker.io/library/docker@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac",
+			want: "registry-1.docker.io/library/docker:28.5-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac",
 		},
 	}
 	for _, tt := range tests {
 		if tt.ref != tt.want {
 			t.Errorf("%s = %q, want the pinned reference %q", tt.name, tt.ref, tt.want)
+		}
+	}
+	for _, ref := range DigestPinnedImages() {
+		if strings.HasPrefix(ref, "docker.io/") {
+			t.Errorf("pin %q names docker.io, which redirects and the pin check refuses", ref)
 		}
 	}
 	if DindImage != SweepDindImage {
