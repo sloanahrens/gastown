@@ -48,9 +48,11 @@ func classifySweepSmoke(l tierSweepLaunch) sweepSmokeRecord {
 
 // sweepSmokeLaunch launches the rig's first sweep stage the runner takes and
 // reports the outcome without waiting for the run (gt-ohgh0v). A sweep marked
-// in flight younger than the run budget is reported busy without launching. The
-// stop runs once the launch returns, except for a busy launch: it created
-// nothing, and its stop could end the run already going.
+// in flight younger than the run budget is reported busy without launching, as
+// is a launch the capacity preflight declined while another configured sweep
+// rig's mark is young (gt-uvbuoz). The stop runs once the launch returns, except
+// for a busy launch: it created nothing, and its stop could end the run already
+// going.
 func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRecord {
 	now := d.clk().Now()
 	// A mark outlives a cycle its daemon died under, and its Job's output claims
@@ -67,6 +69,13 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 	if l.stop != nil && rec.Outcome != "busy" {
 		l.stop()
 		removed = true
+	}
+	// A launch the capacity preflight declined because another rig's sweep holds
+	// the node is that sweep working, not a fault in the smoke (gt-uvbuoz).
+	if rec.Outcome == "declined" {
+		if detail, ok := d.sweepSmokeDeclinedBesideASweep(rig, now); ok {
+			rec.Outcome, rec.Detail = "busy", detail
+		}
 	}
 	rec.Time = d.clk().Now()
 	// Only a launch that reached the runner has a run to name (gt-lveq0f).
@@ -88,6 +97,30 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 		}
 	}
 	return rec
+}
+
+// sweepSmokeDeclinedBesideASweep names a configured sweep rig, other than the
+// smoked one, whose young in-flight mark explains a declined launch: its sweep
+// holds the node the preflight found short (gt-uvbuoz). No young mark, an old
+// one, or an unreadable one (logged) leaves the decline standing.
+func (d *Daemon) sweepSmokeDeclinedBesideASweep(rig string, now time.Time) (string, bool) {
+	for _, r := range tierSweepRigs(d.patrol(), d.getKnownRigs()) {
+		// The smoked rig's own mark was read before the launch.
+		if r == rig {
+			continue
+		}
+		mark, err := readTierSweepInFlight(d.config.TownRoot, r)
+		if err == nil {
+			if tierSweepMarkYoung(mark, now) {
+				return "a sweep of " + mark.SHA + " is in flight on " + r, true
+			}
+			continue
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			d.logger.Printf("Warning: tier-sweep mark of %s not read, the declined launch stands: %v", r, err)
+		}
+	}
+	return "", false
 }
 
 // sweepSmokeRun renders each sweep stage at origin/main and launches the first
