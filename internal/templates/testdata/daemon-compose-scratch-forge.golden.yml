@@ -114,7 +114,7 @@ services:
       - scratch-forge-ci
       - scratch-egress
   scratch-forge-dind:
-    image: "data.forgejo.org/oci/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
+    image: "docker.io/library/docker@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac"
     restart: unless-stopped
     privileged: true
     command: ["--insecure-registry=scratch-forgejo:3000"]

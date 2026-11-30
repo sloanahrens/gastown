@@ -46,15 +46,8 @@ const (
 	// the URL it changes.
 	ClaudeCLIURLFormat = "https://downloads.claude.ai/claude-code-releases/%s/linux-arm64/claude"
 
-	// dockerImageDigest is the upstream digest of the dind tag's image index:
-	// the engine the scratch Forgejo stack's own dind service runs, and the
-	// image the town's mirror was copied from. The daemon's engine runs the
-	// mirror instead, so this pin survives only for the stack that must name
-	// only the scratch forge (gt-1mhhh8).
-	dockerImageDigest = "sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
-
 	// sweepDockerImageDigest is the digest of docker-mirror's image index in the
-	// town registry: the same docker CLI image as dockerImageDigest, copied
+	// town registry: the upstream dind image of that name, copied
 	// there so an upstream deletion cannot stop image builds (gt-ah4ui7). The
 	// mirror holds linux/amd64 and linux/arm64 only — upstream had already lost
 	// its other platforms' blobs — so the copy's digest differs from the
@@ -72,10 +65,12 @@ const (
 	DindImage = "forgejo:3000/bot-registry/docker-mirror@" + sweepDockerImageDigest
 
 	// ScratchForgeDindImage is the Docker engine the scratch forge's own dind
-	// service runs: the upstream image, because the scratch Forgejo stack must
-	// name only the scratch forge and never the town registry's mirror
-	// (gt-1mhhh8). It is the one image pin left naming the upstream repository.
-	ScratchForgeDindImage = "data.forgejo.org/oci/docker@" + dockerImageDigest
+	// service runs: Docker Hub's 28.5-dind image index, pinned by digest. It
+	// cannot be the town's mirror, because the scratch Forgejo stack must not
+	// name the live forge host (gt-1mhhh8). It named data.forgejo.org until
+	// that registry deleted the digest and every image build's preflight failed
+	// (gt-52wb33).
+	ScratchForgeDindImage = "docker.io/library/docker@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac"
 
 	// SweepDindImage is the Docker engine the sweep runner's sidecar runs, and the
 	// image the polecat image's docker client is copied from (gt-2u79h). It is
