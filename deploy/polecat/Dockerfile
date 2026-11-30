@@ -107,7 +107,13 @@ RUN mkdir -p /etc/apt/keyrings \
 # a default cluster at install, so cluster creation is switched off first: no
 # service runs and no data directory is made here. Tests make their own cluster in a temp dir.
 # PG_VERSION was taken from the noble-pgdg Packages index on 2026-10-25, on the host.
-RUN mkdir -p /etc/apt/keyrings /etc/postgresql-common \
+#
+# jit = off is this image's PostgreSQL default: it is written to the server's
+# conf.d in the same RUN that installs the package, so a server started from
+# that configuration never plans a JIT call and the JIT library is never needed
+# at run time. It is the default, not a claim that JIT is unused: a caller that
+# turns JIT on still gets the library the package installs.
+RUN mkdir -p /etc/apt/keyrings /etc/postgresql-common /etc/postgresql/${PG_MAJOR}/main/conf.d \
     && printf 'create_main_cluster = false\n' > /etc/postgresql-common/createcluster.conf \
     && curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
     && echo "${PGDG_KEYFILE_DIGEST}  /tmp/pgdg.asc" | sha256sum -c - \
@@ -115,7 +121,8 @@ RUN mkdir -p /etc/apt/keyrings /etc/postgresql-common \
     && echo "deb [signed-by=/etc/apt/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" \
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update && apt-get install -y --no-install-recommends "postgresql-${PG_MAJOR}=${PG_VERSION}" \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && printf 'jit = off\n' > /etc/postgresql/${PG_MAJOR}/main/conf.d/jit.conf
 
 # Go from the official tarball, checked against the published digest.
 RUN ARCH=$(dpkg --print-architecture) \
