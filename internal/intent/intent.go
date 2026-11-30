@@ -419,6 +419,11 @@ func MarkSlung(townRoot string, s Seat, agent, actor string, now time.Time) erro
 		// doing, and stays. The slung bead and turn end go with it too.
 		r.SlungBead, r.SlungAt, r.TurnEndedAt = "", time.Time{}, time.Time{}
 		r.TurnState, r.ExitType, r.CleanupStatus = "", "", ""
+		// The work the previous session submitted is no longer waiting to land
+		// on this seat: it was reused, so a reader that falls back to the agent
+		// bead for a session with no turn facts must not answer with the bead
+		// the last session already finished (gt-c8wyzi).
+		r.WorkBead, r.SubmittedAt = "", time.Time{}
 		r.Actor, r.UpdatedAt = actor, now.UTC()
 		return nil
 	})
