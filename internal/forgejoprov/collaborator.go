@@ -72,6 +72,13 @@ func (p *Provisioner) EnsureCollaborator(role, repo, permission string) error {
 			return nil
 		}
 	case http.StatusNotFound:
+	case http.StatusUnprocessableEntity:
+		// Forgejo answers the read 422 rather than 404 while the bot does not exist
+		// yet. That is no access, so a dry run reports the grant it would make; any
+		// other 422, and this one outside a dry run, is still unexpected.
+		if !p.Client.DryRun || !userDoesNotExist(resp) {
+			return p.Client.Unexpected(http.MethodGet, path, status, resp)
+		}
 	default:
 		return p.Client.Unexpected(http.MethodGet, path, status, resp)
 	}
@@ -147,6 +154,19 @@ func splitRepo(repo string) (string, string, error) {
 		return "", "", fmt.Errorf("repository name is not a plain name")
 	}
 	return owner, name, nil
+}
+
+// userDoesNotExist reports whether the reply's message says the user does not exist.
+// A reply that is not JSON, or that carries no message, is false, so a 422 the run
+// cannot read stays an error.
+func userDoesNotExist(resp []byte) bool {
+	var in struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(resp, &in); err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(in.Message), "user does not exist")
 }
 
 // collaboratorLevel reads the level the bot at path holds, from the collaborator
