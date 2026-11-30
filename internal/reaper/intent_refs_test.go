@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 func TestAgentBeadRetireIntentRefs(t *testing.T) {
@@ -67,5 +70,31 @@ func TestAgentBeadRetireIntentRefs(t *testing.T) {
 				t.Fatalf("IntentWorkBeads() = %v, %v; want %v", got, err, tt.want)
 			}
 		})
+	}
+}
+
+// The protection a slung bead gives is bounded: the seat's next sling replaces
+// it, so one seat record keeps at most one slung bead from the sweep
+// (gt-umr7e0).
+func TestAgentBeadRetireSlungBeadLapsesAtTheNextSling(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	seat := intent.Seat{Rig: "gastown", Role: "polecat", Name: "flint"}
+	now := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	for i, bead := range []string{"gt-first", "gt-second"} {
+		at := now.Add(time.Duration(i) * time.Minute)
+		if err := intent.MarkSlung(town, seat, "claude", "gt sling", at); err != nil {
+			t.Fatal(err)
+		}
+		if err := intent.RecordSlungBead(town, seat, bead, "gt sling", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := IntentWorkBeads(town)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]struct{}{"gt-second": {}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("IntentWorkBeads = %v, want %v", got, want)
 	}
 }
