@@ -251,7 +251,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, target string, now time.
 	// SubmitAfterPush runs the push first and the write only after it returns
 	// nil, so the branch is set before the write reads it: one branch read.
 	var branch string
-	return true, done.SubmitAfterPush(func() error {
+	push := func() error {
 		// The clone's origin is the remote it came from. The push is a
 		// fast-forward: a branch whose origin was rewritten is refused.
 		pushed, err := g.CurrentBranch()
@@ -263,6 +263,10 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, target string, now time.
 		}
 		branch = pushed
 		return nil
+	}
+	// A file-mode seat gets the same stale-base warning as a dolt seat.
+	return true, done.SubmitAfterPush(func() error {
+		return submitWithStaleBaseWarning(os.Stderr, g, push)
 	}, func() error {
 		head, err := g.Rev("HEAD")
 		if err != nil {
