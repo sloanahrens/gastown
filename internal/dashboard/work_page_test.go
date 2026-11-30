@@ -107,22 +107,19 @@ func seat(rig, name, state, bead, title, agent string, slungAgo time.Duration) m
 	return p
 }
 
-// workQueueReading is a queue reading: the three totals, the split of the
-// blocked list, and one dispatchable ready bead.
-func workQueueReading(ready, landing, blockedWork, blockedWisps int) map[string]any {
-	blocked := []any{}
-	for i := 0; i < blockedWork; i++ {
-		blocked = append(blocked, map[string]any{"id": "gt-blocked" + string(rune('a'+i)), "title": "waits on another bead", "priority": 2})
-	}
-	for i := 0; i < blockedWisps; i++ {
-		blocked = append(blocked, map[string]any{"id": "gt-wisp-" + string(rune('a'+i)), "title": "Self-review changes", "priority": 2, "wisp": true})
+// workQueueReading is a queue reading: the three totals and one dispatchable
+// ready bead.
+func workQueueReading(ready, landing, blocked int) map[string]any {
+	blockedRows := []any{}
+	for i := 0; i < blocked; i++ {
+		blockedRows = append(blockedRows, map[string]any{"id": "gt-blocked" + string(rune('a'+i)), "title": "waits on another bead", "priority": 2})
 	}
 	return map[string]any{
 		"at": time.Now().UTC().Format(time.RFC3339), "ready_total": ready, "landing_total": landing,
-		"blocked_total": blockedWork + blockedWisps, "blocked_work": blockedWork, "blocked_wisps": blockedWisps,
-		"ready":   []any{map[string]any{"id": "gt-a", "rig": "gastown", "title": "a bead", "priority": 2, "shape": "ok"}},
-		"landing": []any{},
-		"blocked": blocked,
+		"blocked_total": blocked,
+		"ready":         []any{map[string]any{"id": "gt-a", "rig": "gastown", "title": "a bead", "priority": 2, "shape": "ok"}},
+		"landing":       []any{},
+		"blocked":       blockedRows,
 	}
 }
 
@@ -138,7 +135,7 @@ func TestTheWorkPanelDrawsARowPerSeat(t *testing.T) {
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel replaces Polecats and Work queue", "deepseek-flash", 12*time.Minute),
 		seat("gastown", "furiosa", "idle", "", "", "deepseek-flash", 0),
-	}, workQueueReading(57, 1, 3, 118)))
+	}, workQueueReading(57, 1, 121)))
 
 	rows := workRows(t, dom)
 	if len(rows) != 3 {
@@ -263,7 +260,7 @@ func TestTheWorkPanelLeadsWithTheLiveSeatsAndFoldsTheOnesThatNeedALook(t *testin
 	t.Parallel()
 
 	dom := newPageDOM(t)
-	callWork(t, dom, workState(workSeatOfEveryState(), workQueueReading(1, 0, 0, 0)))
+	callWork(t, dom, workState(workSeatOfEveryState(), workQueueReading(1, 0, 0)))
 
 	rows := workSeatRowsDrawn(t, dom)
 	if len(rows) != 11 || !rows[0].Head {
@@ -323,14 +320,14 @@ func TestTheWorkPanelKeepsTheNeedsALookFoldAcrossPolls(t *testing.T) {
 	first := workState([]any{
 		working(),
 		seat("gastown", "stall", "stalled", "gt-stall", "nothing is doing it", "deepseek-flash", time.Minute),
-	}, workQueueReading(1, 0, 0, 0))
+	}, workQueueReading(1, 0, 0))
 	// A changed seat list, so the next poll rebuilds the table rather than
 	// returning early on an unchanged key.
 	next := workState([]any{
 		working(),
 		seat("gastown", "stall", "stalled", "gt-stall", "nothing is doing it", "deepseek-flash", time.Minute),
 		seat("gastown", "human", "needs-human", "gt-human", "waiting on a person", "deepseek-flash", time.Minute),
-	}, workQueueReading(2, 0, 0, 0))
+	}, workQueueReading(2, 0, 0))
 
 	type foldState struct {
 		Open   bool `json:"open"`
@@ -414,7 +411,7 @@ func TestTheWorkHeaderAndItsRowsShareOneColumnTemplate(t *testing.T) {
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-n7yb8", "one table", "deepseek-flash", time.Minute),
 		seat("gastown", "stall", "stalled", "gt-stall", "nothing is doing it", "deepseek-flash", time.Minute),
-	}, workQueueReading(1, 0, 0, 0)))
+	}, workQueueReading(1, 0, 0)))
 	v, err := dom.vm.RunString(`JSON.stringify((() => {
 		const t = __byId["polecats"].children.__arr.find(c => String(c.className).split(" ").indexOf("wtable") >= 0);
 		if (!t) return null;
@@ -533,7 +530,7 @@ func TestTheWorkPanelGivesASeatHoldingNoBeadItsRig(t *testing.T) {
 	working := seat("gastown", "dementus", "working", "gt-hnztc", "an idle seat names its rig", "deepseek-flash", time.Minute)
 
 	dom := newPageDOM(t)
-	callWork(t, dom, workState([]any{working, recorded, blank, parkedIdle, parkedBusy}, workQueueReading(1, 0, 0, 0)))
+	callWork(t, dom, workState([]any{working, recorded, blank, parkedIdle, parkedBusy}, workQueueReading(1, 0, 0)))
 
 	// The rows come back in the panel's own order: the seats holding a bead,
 	// the parked fold (the working seat of it first), then the idle seats.
@@ -596,7 +593,7 @@ func TestTheWorkPanelNamesAModelOnlyForABeadASeatHolds(t *testing.T) {
 	parkedIdle["reason"] = "reusable"
 
 	dom := newPageDOM(t)
-	callWork(t, dom, workState([]any{held, reasoned, parkedIdle}, workQueueReading(0, 0, 0, 0)))
+	callWork(t, dom, workState([]any{held, reasoned, parkedIdle}, workQueueReading(0, 0, 0)))
 
 	// The seats holding nothing, then the seat holding a bead, in the panel's
 	// own order: the busy fold, the parked fold, then the idle fold.
@@ -644,19 +641,17 @@ func workText(t *testing.T, dom *pageDOM) string {
 	return dom.element(t, "polecats").Text + dom.element(t, "beads").Text
 }
 
-// TestTheWorkPanelSummarisesTheQueueAndSplitsTheBlockedList drives the panel
-// over a queue of 7 dispatchable of 57 ready, 1 landing and 121 blocked — 3 of
-// them real blocked beads and 118 leaked step wisps — and reads the summary and
-// the blocked line back. The line separates the two and wears the page's
-// warning colour on the wisps, which are not work anybody is blocked on
-// (gt-vcr3z).
-func TestTheWorkPanelSummarisesTheQueueAndSplitsTheBlockedList(t *testing.T) {
+// TestStepWispRetireTheBlockedLineCountsEveryBlockedBead drives the panel over
+// a queue of 57 ready, 1 landing and 3 blocked, and reads the summary and the
+// blocked line back (gt-bpnyfb): the line counts every blocked bead and names
+// no leaked step wisp.
+func TestStepWispRetireTheBlockedLineCountsEveryBlockedBead(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(57, 1, 3, 118)))
+	}, workQueueReading(57, 1, 3)))
 
 	sum := workChild(t, dom, "wsum")
 	for _, want := range []string{"1", "start now", "57", "ready", "1", "landing"} {
@@ -666,27 +661,11 @@ func TestTheWorkPanelSummarisesTheQueueAndSplitsTheBlockedList(t *testing.T) {
 	}
 
 	line := workChild(t, dom, "wblocked")
-	for _, want := range []string{"3", "beads blocked", "118", "leaked step wisps"} {
-		if !strings.Contains(line.Text, want) {
-			t.Errorf("the blocked line reads %q, want %q in it", line.Text, want)
-		}
-	}
-	if !strings.Contains(line.Class, "warnc") {
-		t.Errorf("a town with leaked step wisps draws the blocked line in %q, want the warning class", line.Class)
-	}
-
-	// A town with no wisps says so in the same line and wears no warning: the
-	// count is the reading, not a standing alarm.
-	dom = newPageDOM(t)
-	callWork(t, dom, workState([]any{
-		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(57, 1, 3, 0)))
-	line = workChild(t, dom, "wblocked")
-	if !strings.Contains(line.Text, "3 beads blocked") || strings.Contains(line.Text, "wisp") {
-		t.Errorf("a town with no leaked wisps reads %q", line.Text)
+	if !strings.Contains(line.Text, "3 beads blocked") {
+		t.Errorf("the blocked line reads %q, want it to count 3 beads blocked", line.Text)
 	}
 	if strings.Contains(line.Class, "warnc") {
-		t.Errorf("the blocked line wears the warning colour with no wisps to warn about: %q", line.Class)
+		t.Errorf("a whole reading draws the blocked line in %q, want no warning class", line.Class)
 	}
 }
 
@@ -698,7 +677,7 @@ func TestTheWorkPanelFoldsTheWholeQueueList(t *testing.T) {
 	dom := newPageDOM(t)
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(57, 1, 2, 3)))
+	}, workQueueReading(57, 1, 5)))
 
 	list := workChild(t, dom, "wqueue")
 	if list.Kids < 2 {
@@ -737,7 +716,7 @@ func TestTheWorkPanelKeepsTheQueueListClosedOnceAnOperatorClosesIt(t *testing.T)
 	seats := func() []any {
 		return []any{seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute)}
 	}
-	st := workState(seats(), workQueueReading(57, 1, 2, 3))
+	st := workState(seats(), workQueueReading(57, 1, 5))
 
 	dom := newPageDOM(t)
 	callWork(t, dom, st)
@@ -766,7 +745,7 @@ func TestTheWorkPanelKeepsTheQueueListClosedOnceAnOperatorClosesIt(t *testing.T)
 		t.Error("an unchanged poll rebuilt the queue list")
 	}
 
-	next := workState(seats(), workQueueReading(58, 1, 2, 3))
+	next := workState(seats(), workQueueReading(58, 1, 5))
 	callWork(t, dom, next)
 	redrawn, err := dom.vm.RunString(`String(__byId["beads"].children.__arr.find(c => String(c.className).indexOf("wqueue") >= 0) !== globalThis.__queueList)`)
 	if err != nil {
@@ -897,7 +876,7 @@ func TestTheWorkPanelShortensTheAgentButKeepsItsFullNameOnHover(t *testing.T) {
 		seat("gastown", "golf", "working", "gt-a7", "retired sandbox", "deepseek-flash-sandbox", time.Minute),
 		seat("gastown", "hotel", "working", "gt-a8", "retired sandbox k8s", "deepseek-flash-sandbox-k8s", time.Minute),
 		seat("gastown", "india", "working", "gt-a9", "a seat variant", "claude-opus-cycle", time.Minute),
-	}, workQueueReading(0, 0, 0, 0)))
+	}, workQueueReading(0, 0, 0)))
 
 	names := workCells(t, dom, "wname")
 	agents := workCells(t, dom, "wagent")
@@ -950,7 +929,7 @@ func TestTheWorkQueueScrollsOnlyItsBeadRows(t *testing.T) {
 	dom := newPageDOM(t)
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(1, 0, 0, 0)))
+	}, workQueueReading(1, 0, 0)))
 
 	v, err := dom.vm.RunString(`JSON.stringify((() => {
 		let list = null, region = null;
@@ -1068,7 +1047,7 @@ func TestWorkQueueHelpIsADisclosureClosedByDefault(t *testing.T) {
 	dom := newPageDOM(t)
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(57, 1, 3, 0)))
+	}, workQueueReading(57, 1, 3)))
 
 	h := workQueueHelp(t, dom)
 	if h.Hints != 1 {
@@ -1134,7 +1113,7 @@ func TestWorkQueueHelpStaysOpenAcrossRedraw(t *testing.T) {
 	dom := newPageDOM(t)
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(57, 1, 3, 0)))
+	}, workQueueReading(57, 1, 3)))
 	before := workChild(t, dom, "wsum")
 	if !strings.Contains(before.Text, "57ready") {
 		t.Fatalf("the queue summary reads %q, want the 57 the first reading carried", before.Text)
@@ -1156,7 +1135,7 @@ func TestWorkQueueHelpStaysOpenAcrossRedraw(t *testing.T) {
 	// list and its help from scratch.
 	callWork(t, dom, workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(58, 1, 3, 0)))
+	}, workQueueReading(58, 1, 3)))
 	after := workChild(t, dom, "wsum")
 	if !strings.Contains(after.Text, "58ready") {
 		t.Fatalf("the queue summary reads %q after a new reading, want the 58 that proves the panel redrew", after.Text)
@@ -1290,7 +1269,7 @@ func TestTheWorkPanelColumnIsModel(t *testing.T) {
 	noAgent := seat("gastown", "dementus", "working", "gt-wkqzj8", "a seat that recorded no agent", "", time.Minute)
 
 	dom := newPageDOM(t)
-	callWork(t, dom, workState([]any{withAgent, noAgent}, workQueueReading(1, 0, 0, 0)))
+	callWork(t, dom, workState([]any{withAgent, noAgent}, workQueueReading(1, 0, 0)))
 
 	agents := workCells(t, dom, "wagent")
 	if len(agents) != 2 {
@@ -1319,7 +1298,7 @@ func TestTheWorkPanelMovesItsAgesBetweenPolls(t *testing.T) {
 	p := seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", 12*time.Minute)
 	at := base.Add(-time.Minute).Format(time.RFC3339)
 	p["slung"], p["last_active"] = base.Add(-12*time.Minute).Format(time.RFC3339), at
-	st := workState([]any{p}, workQueueReading(57, 1, 3, 0))
+	st := workState([]any{p}, workQueueReading(57, 1, 3))
 	st["summary_at"] = base.Format(time.RFC3339)
 	for _, r := range st["reads"].(map[string]any) {
 		r.(map[string]any)["at"] = base.Format(time.RFC3339)
@@ -1368,7 +1347,7 @@ func TestTheQueuedRowAgesTheWaitTheLandingsPanelShows(t *testing.T) {
 	p := seat("gastown", "dementus", "queued", "gt-iv7jf", "the wait", "deepseek-flash", 15*time.Minute)
 	p["slung"], p["state_since"] = base.Add(-15*time.Minute).Format(time.RFC3339), submitted
 	p["last_active"] = base.Add(-time.Minute).Format(time.RFC3339)
-	q := workQueueReading(0, 1, 0, 0)
+	q := workQueueReading(0, 1, 0)
 	q["landing"] = []any{map[string]any{
 		"id": "gt-iv7jf", "rig": "gastown", "title": "the wait",
 		"assignee": "gastown/polecats/dementus", "updated_at": submitted,
@@ -1417,7 +1396,7 @@ func TestTheWorkPanelWarnsASpawningRowPastFiveMinutes(t *testing.T) {
 
 	dom := newPageDOM(t)
 	workClock(t, dom, base)
-	callWork(t, dom, workState([]any{stuck, young}, workQueueReading(0, 0, 0, 0)))
+	callWork(t, dom, workState([]any{stuck, young}, workQueueReading(0, 0, 0)))
 
 	cells := workCells(t, dom, "wnum")
 	if len(cells) != 2 {
@@ -1444,7 +1423,7 @@ func TestTheWorkPanelNamesTheLandingsAndOrdersTheIdleByThem(t *testing.T) {
 	busyIdle["landed_24h"], busyIdle["approved_24h"] = 2, 2
 
 	dom := newPageDOM(t)
-	callWork(t, dom, workState([]any{busy, quiet, busyIdle}, workQueueReading(1, 0, 0, 0)))
+	callWork(t, dom, workState([]any{busy, quiet, busyIdle}, workQueueReading(1, 0, 0)))
 
 	names := workCells(t, dom, "wname")
 	if len(names) != 3 {
@@ -1463,7 +1442,7 @@ func TestTheWorkPanelNamesTheLandingsAndOrdersTheIdleByThem(t *testing.T) {
 
 // TestTheWorkPanelBlockedLineIsNeverCleanOverAnIncompleteReading drives the
 // blocked line over the readings that cannot support a count: a queue read that
-// failed, a server that sent no split, and a store that could not be read. Each
+// failed, a server that sent no count, and a store that could not be read. Each
 // says so in the warning colour rather than drawing "0 beads blocked".
 func TestTheWorkPanelBlockedLineIsNeverCleanOverAnIncompleteReading(t *testing.T) {
 	t.Parallel()
@@ -1479,10 +1458,9 @@ func TestTheWorkPanelBlockedLineIsNeverCleanOverAnIncompleteReading(t *testing.T
 		notWant []string
 	}{
 		{"the queue read failed", failed, []string{"blocked: unavailable", "the queue read failed"}, []string{"beads blocked"}},
-		{"no split was sent", func(s map[string]any) {
-			delete(s["queue"].(map[string]any), "blocked_work")
-			delete(s["queue"].(map[string]any), "blocked_wisps")
-		}, []string{"blocked: unavailable", "no blocked/wisp split"}, []string{"beads blocked", "0"}},
+		{"no count was sent", func(s map[string]any) {
+			delete(s["queue"].(map[string]any), "blocked_total")
+		}, []string{"blocked: unavailable", "no blocked count"}, []string{"beads blocked", "0"}},
 		{"a store could not be read", func(s map[string]any) {
 			s["queue"].(map[string]any)["unreadable"] = []any{"beads"}
 		}, []string{"at least 3 beads blocked", "beads unreadable"}, nil},
@@ -1491,7 +1469,7 @@ func TestTheWorkPanelBlockedLineIsNeverCleanOverAnIncompleteReading(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			st := workState([]any{seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute)}, workQueueReading(57, 1, 3, 0))
+			st := workState([]any{seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute)}, workQueueReading(57, 1, 3))
 			tt.mutate(st)
 			dom := newPageDOM(t)
 			callWork(t, dom, st)
@@ -1547,7 +1525,7 @@ func TestThePolecatsAndBeadsPanelsEachWearTheirOwnRead(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			st := workState([]any{seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute)}, workQueueReading(57, 1, 3, 0))
+			st := workState([]any{seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute)}, workQueueReading(57, 1, 3))
 			st["reads"] = map[string]any{"seats": tt.seats, "queue": tt.queue}
 			dom := newPageDOM(t)
 			callWork(t, dom, st)
@@ -1589,7 +1567,7 @@ func TestTheWorkPanelSaysWhyItHasNoSeats(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			st := workState([]any{}, workQueueReading(1, 0, 0, 0))
+			st := workState([]any{}, workQueueReading(1, 0, 0))
 			st["reads"] = map[string]any{"seats": tc.seats, "queue": map[string]any{"at": now, "every_sec": 60}}
 			dom := newPageDOM(t)
 			callWork(t, dom, st)
@@ -1639,7 +1617,7 @@ func TestTheWorkPanelShowsTheBeadsDescriptionOnHover(t *testing.T) {
 	bare := seat("gastown", "furiosa", "stalled", "gt-bare", "no description here", "", 0)
 
 	dom := newPageDOM(t)
-	callWork(t, dom, workState([]any{described, bare}, workQueueReading(1, 0, 0, 0)))
+	callWork(t, dom, workState([]any{described, bare}, workQueueReading(1, 0, 0)))
 
 	tips := beadTips(t, dom)
 	if len(tips) != 3 {
@@ -1670,7 +1648,7 @@ func TestTheWorkPanelRedrawsWhenABeadsDescriptionChanges(t *testing.T) {
 	one := seat("gastown", "dementus", "working", "gt-kk6gb", "hover shows more", "deepseek-flash", time.Minute)
 	one["description"] = "first"
 	dom := newPageDOM(t)
-	s := workState([]any{one}, workQueueReading(1, 0, 0, 0))
+	s := workState([]any{one}, workQueueReading(1, 0, 0))
 	callWork(t, dom, s)
 
 	one["description"] = "second"
@@ -1689,7 +1667,7 @@ func TestTheWorkPanelRedrawsWhenACommaMovesBetweenTitleAndDescription(t *testing
 	one := seat("gastown", "dementus", "working", "gt-noda1", "a,b", "deepseek-flash", time.Minute)
 	one["description"] = "c"
 	dom := newPageDOM(t)
-	s := workState([]any{one}, workQueueReading(1, 0, 0, 0))
+	s := workState([]any{one}, workQueueReading(1, 0, 0))
 	callWork(t, dom, s)
 
 	one["title"] = "a"
@@ -1710,7 +1688,7 @@ func TestTheWorkPanelRedrawsWhenASeatsRigIsParked(t *testing.T) {
 
 	held := seat("gastown", "dementus", "working", "gt-u53jg", "a park its reason does not mirror", "deepseek-flash", time.Minute)
 	dom := newPageDOM(t)
-	s := workState([]any{held}, workQueueReading(1, 0, 0, 0))
+	s := workState([]any{held}, workQueueReading(1, 0, 0))
 	callWork(t, dom, s)
 	fold := "1 in parked rigs (stood down on purpose; not alerts)"
 	if text := workText(t, dom); strings.Contains(text, fold) {

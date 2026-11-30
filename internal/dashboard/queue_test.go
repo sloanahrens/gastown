@@ -11,58 +11,28 @@ import (
 	"time"
 )
 
-// A leaked molecule step wisp is not blocked work (gt-vcr3z): it waits on a
-// molecule no patrol will advance. The blocked list is split by this one
-// classification, so its verdicts are pinned bead by bead.
-func TestIsLeakedStepWispTellsAStepFromBlockedWork(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name, id, typ, parent string
-		want                  bool
-	}{
-		{"a bead waiting on another bead", "gt-real", "task", "", false},
-		{"a step wisp by its id", "gt-wisp-4bac0", "task", "", true},
-		{"a molecule poured as a wisp", "gt-wisp-eutau", "molecule", "", true},
-		{"a step poured under a molecule", "gt-step-1", "task", "gt-wisp-eutau", true},
-		{"a child of a durable epic", "gt-epic-child", "task", "gt-epic", false},
-		{"a molecule whose parent is another", "gt-mol-1", "molecule", "gt-wisp-eutau", false},
-		{"a bead with no type", "gt-x", "", "gt-wisp-eutau", false},
-	} {
-		if got := IsLeakedStepWisp(tc.id, tc.typ, tc.parent, nil); got != tc.want {
-			t.Errorf("%s (%s/%s/%s): wisp = %v, want %v", tc.name, tc.id, tc.typ, tc.parent, got, tc.want)
-		}
-		if IsLiveStep(tc.id, tc.typ, tc.parent, nil) {
-			t.Errorf("%s: no molecule is live, so no step is", tc.name)
-		}
-	}
-}
-
-// A step is leaked only when no seat runs its molecule (gt-xmys9): the later
-// steps of a running polecat's checklist wait on the molecule that polecat is
-// walking. The two verdicts are exclusive, and a bead that is no step is
-// neither whatever is live.
-func TestStepVerdictFollowsTheLiveMolecules(t *testing.T) {
+// A blocked step of a molecule a seat is running waits on the checklist that
+// seat is walking, so IsLiveStep leaves it off the blocked list; a step of a
+// molecule nobody runs is listed like any other blocked bead (gt-bpnyfb).
+func TestStepWispRetireLiveStepsStayOffTheBlockedList(t *testing.T) {
 	t.Parallel()
 	live := map[string]bool{"gt-wisp-live": true, "gt-mol-live": true}
 
 	for _, tc := range []struct {
 		name, id, typ, parent string
-		leaked, liveStep      bool
+		want                  bool
 	}{
-		{"a step of a running molecule", "gt-wisp-s1", "task", "gt-wisp-live", false, true},
-		{"the running molecule's root", "gt-wisp-live", "molecule", "", false, true},
-		{"a step of a molecule no seat runs", "gt-wisp-s2", "task", "gt-wisp-dead", true, false},
-		{"a dead molecule's root", "gt-wisp-dead", "molecule", "", true, false},
-		{"a step that names no molecule", "gt-wisp-s3", "task", "", true, false},
-		{"blocked work", "gt-real", "task", "", false, false},
-		{"a child of a durable epic", "gt-child", "task", "gt-epic", false, false},
-		{"a bead under a durable molecule a seat holds", "gt-s1", "task", "gt-mol-live", false, false},
+		{"a step of a running molecule", "gt-wisp-s1", "task", "gt-wisp-live", true},
+		{"the running molecule's root", "gt-wisp-live", "molecule", "", true},
+		{"a step of a molecule no seat runs", "gt-wisp-s2", "task", "gt-wisp-dead", false},
+		{"a dead molecule's root", "gt-wisp-dead", "molecule", "", false},
+		{"a step that names no molecule", "gt-wisp-s3", "task", "", false},
+		{"blocked work", "gt-real", "task", "", false},
+		{"a child of a durable epic", "gt-child", "task", "gt-epic", false},
+		{"a bead under a durable molecule a seat holds", "gt-s1", "task", "gt-mol-live", false},
 	} {
-		leaked := IsLeakedStepWisp(tc.id, tc.typ, tc.parent, live)
-		liveStep := IsLiveStep(tc.id, tc.typ, tc.parent, live)
-		if leaked != tc.leaked || liveStep != tc.liveStep {
-			t.Errorf("%s: leaked = %v, live = %v; want %v, %v", tc.name, leaked, liveStep, tc.leaked, tc.liveStep)
+		if got := IsLiveStep(tc.id, tc.typ, tc.parent, live); got != tc.want {
+			t.Errorf("%s: live = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

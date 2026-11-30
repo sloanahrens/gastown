@@ -561,8 +561,8 @@ func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 	}
 	q := map[string]any{
 		"at": time.Now().UTC().Format(time.RFC3339), "ready_total": 61, "landing_total": 0,
-		"blocked_total": 29, "blocked_work": 29, "blocked_wisps": 0,
-		"ready": ready, "landing": []any{}, "blocked": []any{},
+		"blocked_total": 29,
+		"ready":         ready, "landing": []any{}, "blocked": []any{},
 	}
 
 	dom := newPageDOM(t)

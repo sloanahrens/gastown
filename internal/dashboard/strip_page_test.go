@@ -405,7 +405,7 @@ func TestTheSandboxSeatsPrintAsFlashAndHaikuOnEverySeatSurface(t *testing.T) {
 	callWork(t, dom, workState([]any{
 		seat("gastown", "alpha", "working", "gt-a1", "flash seat", "sbx-flash", time.Minute),
 		seat("gastown", "bravo", "working", "gt-a2", "haiku seat", "sbx-haiku", time.Minute),
-	}, workQueueReading(0, 0, 0, 0)))
+	}, workQueueReading(0, 0, 0)))
 
 	for _, c := range []struct{ id, cell, full string }{
 		{"strip", "flash 1/3", "sbx-flash"},

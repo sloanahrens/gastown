@@ -136,7 +136,7 @@ func drawQueuePage(t *testing.T, queue map[string]any) *pageDOM {
 func queueRead(rows ...map[string]any) map[string]any {
 	return map[string]any{
 		"at": "2026-10-29T12:00:00Z", "ready_total": len(rows), "ready": rows,
-		"landing_total": 0, "blocked_total": 0, "blocked_work": 0, "blocked_wisps": 0,
+		"landing_total": 0, "blocked_total": 0,
 	}
 }
 

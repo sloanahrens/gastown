@@ -1370,9 +1370,9 @@ function workSeats(box, s, pcs, r) {
   if (idle.length) fold(idle.length + " idle (free to take work; the model is chosen when work is dispatched)", idle, openIdle, v => { openIdle = v; });
 }
 
-// blockedLine counts the beads waiting on another bead apart from the leaked
-// molecule step wisps, and says so when the count is not a whole reading: the
-// queue read failed, the page was sent no split, or a store could not be read.
+// blockedLine counts the beads waiting on another bead, and says so when the
+// count is not a whole reading: the queue read failed, the page was sent no
+// count, or a store could not be read.
 function blockedLine(q, r) {
   const line = el("div", "wblocked");
   const gap = why => {
@@ -1382,16 +1382,13 @@ function blockedLine(q, r) {
     return line;
   };
   if (r && r.error) return gap("the queue read failed");
-  if (typeof q.blocked_work !== "number" || typeof q.blocked_wisps !== "number") return gap("the server sent no blocked/wisp split");
-  const work = q.blocked_work, wisps = q.blocked_wisps, down = q.unreadable || [];
-  if (wisps > 0 || down.length) line.className = "wblocked warnc";
+  if (typeof q.blocked_total !== "number") return gap("the server sent no blocked count");
+  const blocked = q.blocked_total, down = q.unreadable || [];
+  if (down.length) line.className = "wblocked warnc";
   if (down.length) line.append(el("span", "", "at least "));
-  line.append(el("b", "", String(work)), el("span", "", work === 1 ? " bead blocked" : " beads blocked"));
-  if (wisps) line.append(document.createTextNode(" · "), el("b", "", String(wisps)), el("span", "", wisps === 1 ? " leaked step wisp" : " leaked step wisps"));
+  line.append(el("b", "", String(blocked)), el("span", "", blocked === 1 ? " bead blocked" : " beads blocked"));
   if (down.length) line.append(el("span", "", " · " + down.join(", ") + " unreadable"));
-  line.title = wisps
-    ? "a leaked step wisp is a molecule step nothing will run — a bead whose id carries -wisp-, or a step poured under a molecule. They are not blocked work; gt-x1d8s is the leak."
-    : "beads waiting on another bead to close";
+  line.title = "beads waiting on another bead to close";
   if (down.length) line.title += " · the stores named could not be read, so their beads are not counted";
   return line;
 }
@@ -1452,8 +1449,8 @@ function beadsKey(s) {
   // The dispatcher's skips share a poll with the queue neither of them rides:
   // its own reader ticks six times as often, and it is what tags a row unshaped.
   const named = ((s.dispatch && s.dispatch.named) || []).map(n => n.bead + ":" + (n.reason || "")).join(",");
-  return [q && q.at, q && q.ready_total, q && q.landing_total, q && q.blocked_total, q && q.blocked_work, q && q.blocked_wisps, q && (q.unreadable || []).join(","), named,
-    qTab, qRig, qShape, qWisp, [...qOpen].join(","), Object.keys(qDetail).map(k => k + (qDetail[k].loading ? "L" : qDetail[k].error ? "E" : "D")).join(",")].join("|");
+  return [q && q.at, q && q.ready_total, q && q.landing_total, q && q.blocked_total, q && (q.unreadable || []).join(","), named,
+    qTab, qRig, qShape, [...qOpen].join(","), Object.keys(qDetail).map(k => k + (qDetail[k].loading ? "L" : qDetail[k].error ? "E" : "D")).join(",")].join("|");
 }
 
 // renderPolecats draws the Polecats panel: the seats table and its note. The note
@@ -5507,19 +5504,12 @@ let qTab = "ready";
 // returns to this view rather than to a filter left on another store.
 const DEFAULT_QRIG = "all";
 const DEFAULT_QSHAPE = "ok";
-// The Blocked tab hides wisp rows unless the chip is on (gt-q6ed5): a retired
-// patrol or an old polecat run leaves dead step beads behind, and they outnumber
-// the real blocked work. The server decides which rows those are (QueueBead.Wisp),
-// the same verdict the Work panel's blocked line counts.
-const DEFAULT_QWISP = false;
 let qRig = DEFAULT_QRIG;
 let qShape = DEFAULT_QSHAPE;
-let qWisp = DEFAULT_QWISP;
 const qOpen = new Set();
 const qDetail = {};
 let pKey = "", bKey = "";
 const QTABS = [["ready", "Ready to build", "ready_total", "ready"], ["landing", "Waiting to land", "landing_total", "landing"], ["blocked", "Blocked", "blocked_total", "blocked"]];
-const isWisp = b => !!b.wisp;
 
 // beadDetailFor fetches one bead's text into store under "rig/id" and calls
 // done when it lands. The Work panel's rows and the Report pane's ids open a
@@ -5738,7 +5728,7 @@ function drawQueueList(box, s) {
   box.append(tabs);
   const caption = {ready: "Open beads with nothing blocking them. Only the green “ready” ones are taken by the spec dispatcher: shaped, unassigned, not an epic, and in a rig that is not parked. Beads held by an assignee wait for that person; beads in parked rigs wait until the rig is re-enabled. Beads in the town store are never taken: the dispatcher reads each rig's store only, so they wait under their own chip.",
     landing: "Submitted by a polecat or crew and waiting for the landing worker.",
-    blocked: "Open beads waiting on another bead to close. Wisp steps left by retired patrols and old polecat runs are hidden by default; the wisps chip shows them."}[qTab];
+    blocked: "Open beads waiting on another bead to close."}[qTab];
   // The help paragraph takes the place of rows the operator reads, so it folds
   // behind a one-word disclosure beside the tabs (gt-mxn86). openQueueHelp
   // holds the open state, so the redraw that rebuilds this list every poll
@@ -5759,8 +5749,8 @@ function drawQueueList(box, s) {
   // the chips says why, and no chip, tag or row line says a bead is one
   // (gt-e2cif).
   const stale = !!q.verdicts_stale;
-  // filters: which store, (for the ready list) whether the dispatcher would
-  // slot it, and (for the blocked list) whether wisps are shown
+  // filters: which store, and (for the ready list) whether the dispatcher
+  // would slot it
   const rigs = Object.assign({}, q[listKey + "_rigs"] || {});
   if (!Object.keys(rigs).length) all.forEach(b => rigs[b.rig] = (rigs[b.rig] || 0) + 1);
   const rigNames = Object.keys(rigs).sort((a, b) => rigs[b] - rigs[a]);
@@ -5788,7 +5778,7 @@ function drawQueueList(box, s) {
   // without the chip a town of nothing but town-store beads would show no way
   // to reach them.
   const townListed = rigNames.indexOf(TOWN_STORE) >= 0;
-  if (rigNames.length > 1 || qTab === "ready" || qTab === "blocked") {
+  if (rigNames.length > 1 || townListed || qTab === "ready") {
     const f = el("div", "qtabs");
     const chip = (label, count, on, fn, tip) => { const b = el("button", "chip" + (on ? " on" : ""), label); if (tip) b.title = tip; b.append(el("b", "", String(count))); b.onclick = fn; f.append(b); };
     if (rigNames.length > 1 || townListed) {
@@ -5834,10 +5824,6 @@ function drawQueueList(box, s) {
           "the town's own store (hq): the spec dispatcher reads each rig's store, never this one, so these beads are never dispatched");
       }
     }
-    if (qTab === "blocked") {
-      const inRig = all.filter(inStore);
-      chip("wisps", inRig.filter(isWisp).length, qWisp, () => { qWisp = !qWisp; renderBeads(state, true); });
-    }
     box.append(f);
   }
   // A ledger the page cannot present as current says so once, above the rows:
@@ -5861,7 +5847,7 @@ function drawQueueList(box, s) {
   // piece chip lists the same beads from the all-stores view, so the ready
   // view's own town rule steps aside for it (gt-50dkq, gt-xwul0).
   const townPiece = qTab === "ready" && qRig === "all" && qShape === "town";
-  const rows = all.filter(b => (townPiece ? isTownStore(b) : inStore(b)) && (qTab !== "ready" || townPiece || qRig === TOWN_STORE || readyShown(b, qShape)) && (qTab !== "blocked" || qWisp || !isWisp(b)));
+  const rows = all.filter(b => (townPiece ? isTownStore(b) : inStore(b)) && (qTab !== "ready" || townPiece || qRig === TOWN_STORE || readyShown(b, qShape)));
   if (!rows.length) {
     let msg;
     // The pane opens on the ready-to-dispatch view, so an empty one reports
@@ -5883,11 +5869,6 @@ function drawQueueList(box, s) {
       const town = qRig === "all" ? all.filter(isTownStore).length : 0;
       if (town) parts.push(town === 1 ? "1 bead waits in the town store, which the dispatcher does not read" : town + " beads wait in the town store, which the dispatcher does not read");
       msg = "nothing is dispatchable right now" + (parts.length ? " — " + parts.join(", ") : "");
-    } else if (qTab === "blocked" && !qWisp) {
-      // With wisps hidden the blocked list can empty out even when the tab
-      // reports a total, so name what the chip would reveal (gt-q6ed5).
-      const wisps = all.filter(b => (qRig === "all" || b.rig === qRig) && isWisp(b)).length;
-      msg = wisps ? "nothing is blocked outside " + (wisps === 1 ? "1 wisp" : wisps + " wisps") + " — turn on the wisps chip to see them" : "nothing is blocked";
     } else {
       msg = all.length ? "nothing matches these filters" : qTab === "ready" ? "nothing is waiting to be built" : qTab === "landing" ? "nothing is waiting to land" : "nothing is blocked";
     }

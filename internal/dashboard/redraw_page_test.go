@@ -134,7 +134,7 @@ func TestPageRedrawsAPaneWhenOnlyItsReadStatusChanged(t *testing.T) {
 		// Every stamp is the test's, and the seat carries no age of its own, so
 		// the readings below differ in one field: the status of the seats read.
 		reading := func(seats map[string]any) map[string]any {
-			s := workState([]any{seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", 0)}, workQueueReading(3, 0, 0, 0))
+			s := workState([]any{seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", 0)}, workQueueReading(3, 0, 0))
 			s["summary_at"] = stamp
 			s["queue"].(map[string]any)["at"] = stamp
 			s["reads"].(map[string]any)["seats"] = seats
@@ -176,7 +176,7 @@ func TestPageRedrawsAFailedPaneWhenItsReasonChanged(t *testing.T) {
 
 		dom := newPageDOMOpening(t, "polecats")
 		reading := func(why string) map[string]any {
-			s := workState([]any{}, workQueueReading(3, 0, 0, 0))
+			s := workState([]any{}, workQueueReading(3, 0, 0))
 			s["summary_at"] = stamp
 			s["summary"].(map[string]any)["seats_why"] = why
 			s["reads"].(map[string]any)["seats"] = failed
@@ -197,7 +197,7 @@ func TestPageRedrawsAFailedPaneWhenItsReasonChanged(t *testing.T) {
 			dom.press(t, "attention", "click")
 		}
 		reading := func(why string) map[string]any {
-			s := workState([]any{}, workQueueReading(3, 0, 0, 0))
+			s := workState([]any{}, workQueueReading(3, 0, 0))
 			s["attention"] = map[string]any{"rows": []any{}, "failed": []any{"questions"}}
 			s["questions"] = map[string]any{"unavailable": true, "why": why}
 			return s
