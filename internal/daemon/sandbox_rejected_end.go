@@ -32,7 +32,7 @@ func (h *patrolScanHost) rejectedBranchEnd(branch string) func(caller, name stri
 // applies before it names a step by the seat — a non-empty worker that is one
 // safe path segment, on a branch that is not a crew's. A crew branch, an empty
 // worker and a worker no seat name may hold each answer "" and false, because
-// the landing is not that seat's to end. Not yet called (gt-q9hdm3).
+// the landing is not that seat's to end (gt-q9hdm3).
 func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 	name := strings.TrimSpace(w.Worker)
 	if name == "" || polecat.CheckSandboxSeatNames(rigName, name) != nil || strings.HasPrefix(w.Branch, authorkind.CrewPrefix) {
@@ -48,7 +48,7 @@ func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 // lock with rejectedBranchEnd, which ends it only while the record still names
 // the rejected branch and removes the record on success. A keep writes one log
 // line naming the seat and the reason; no kept record is written and no host
-// directory is removed. Not yet called (gt-l6ekgh).
+// directory is removed (gt-l6ekgh).
 func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch string) {
 	rec, ok := h.rejectedSeatRecord(rig, name)
 	if !ok {
@@ -62,6 +62,29 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch string) {
 	if dropped {
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: deleted its held sandbox at the rejection", rig, name)
 	}
+}
+
+// rejectedSandboxEnder is the end a rejected seat's held sandbox runs:
+// endRejectedSeatSandbox unless the daemon was given one.
+func (d *Daemon) rejectedSandboxEnder() func(rig, name, branch string) {
+	if d.endRejectedSandbox != nil {
+		return d.endRejectedSandbox
+	}
+	return d.sandboxSeatEndHost().endRejectedSeatSandbox
+}
+
+// startRejectedSandboxEnd starts a rejected seat's sandbox end off the landing's
+// goroutine through the seat-end accounting: a stopping daemon starts none, and a
+// failure never takes the landing down. It returns at once and never fails its
+// caller. Not yet called (gt-i1hxzr).
+func (d *Daemon) startRejectedSandboxEnd(rigName string, w land.Work) {
+	name, ok := rejectedSandboxSeat(rigName, w)
+	if !ok {
+		return
+	}
+	d.startSandboxSeatEndStep(rigName+"/"+name, func() {
+		d.rejectedSandboxEnder()(rigName, name, w.Branch)
+	})
 }
 
 // rejectedSeatRecord answers whether a rejected seat has a sandbox record the
