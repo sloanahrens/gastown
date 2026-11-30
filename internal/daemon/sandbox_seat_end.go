@@ -80,7 +80,8 @@ type sandboxSeatEnd struct {
 	// operator hold: nothing wants the seat again until work is dispatched to
 	// it, and the operator did not park or freeze it.
 	Retired bool
-	// HookBead is the work the agent bead still hooks, empty after gt done.
+	// HookBead is the work the seat still holds: the bead its intent record
+	// names, or the agent bead's hook when the record names none.
 	HookBead string
 	// Branch is the branch the agent bead records for the seat, and
 	// LandedBranch the branch its work was landed from.
@@ -250,11 +251,10 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		h.clearKeptSeat(rig, name)
 		return false
 	}
-	// The end keeps deciding on the agent bead's hook; the shadow line measures
-	// it against the seat's intent record, so the two can be compared over the
-	// shadow window P1.7 opens before the decision moves onto the record
-	// (docs/plans/2026-11-15-agent-bead-retirement-plan.md). Nothing it logs
-	// changes what this function returns (gt-xoj72t).
+	// The end decides on the seat's intent record now (P2.2c of
+	// docs/plans/2026-11-15-agent-bead-retirement-plan.md); the shadow line still
+	// measures the agent bead's hook beside it until gt-04kuto removes it.
+	// Nothing it logs changes what this function returns (gt-xoj72t).
 	h.shadowWorkBead(rig, name, strings.TrimSpace(fields.HookBead))
 	rigPath := filepath.Join(h.town(), rig)
 	var (
@@ -575,10 +575,17 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 	if err != nil {
 		return sandboxSeatEnd{}, err.Error()
 	}
+	// A record the end cannot read keeps the seat on that read's failure: the
+	// agent hook is the fallback for a record that names no work, never for one
+	// that cannot be read (gt-2u8gsj).
+	hookBead, err := h.sandboxSeatWorkBead(rig, name, fields.HookBead)
+	if err != nil {
+		return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
+	}
 	end := sandboxSeatEnd{
 		SandboxSeat:   sandboxed,
 		Landed:        landing.Landed,
-		HookBead:      fields.HookBead,
+		HookBead:      hookBead,
 		Branch:        strings.TrimSpace(fields.Branch),
 		LandedBranch:  strings.TrimSpace(landing.Branch),
 		CleanupStatus: polecat.CleanupStatus(fields.CleanupStatus),

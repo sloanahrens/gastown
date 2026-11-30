@@ -9,13 +9,12 @@ import (
 
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
-	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// gt-xoj72t: the sandbox seat end keeps deciding on the agent bead's hook, and
-// reads the hook the seat's intent record names beside it so the shadow window
-// measures the fact the decision moves onto the record. These tests drive the
-// end, not the comparison helper, so an end that stopped asking for the record
+// gt-xoj72t: the sandbox seat end read the agent bead's hook beside the seat's
+// intent record so the shadow window could measure the fact the decision moved
+// onto; gt-2u8gsj moved the decision there. The tests below drive the end, not
+// the comparison helper, so an end whose decision stopped asking for the record
 // fails them.
 
 // retiredHolding records the seat's intent record retired to stop while still
@@ -98,79 +97,103 @@ func TestAgentBeadRetireSeatEndShadowLogsHookOnce(t *testing.T) {
 	}
 }
 
-// The seat end's decision is the bead's, with or without the intent record
-// naming the same work bead: every keep and end below answers the same when the
-// record agrees about the hook and when it names another bead. The shadow only
-// measures; moving the decision onto the record is P2.2 of the plan, and until
-// then a disagreement must not change what the seat end does.
-func TestAgentBeadRetireSeatEndShadowKeepsDecision(t *testing.T) {
+// The seat end decides on the intent record's work bead (P2.2c of the plan),
+// and on the agent bead's hook when the record names none: the shadow window
+// showed the two agree, so the record answers the decision and the hook is the
+// fallback gt-2u8gsj keeps. The shadow line still measures the hook beside the
+// record until gt-04kuto removes it.
+func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 	t.Parallel()
 	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
 	tests := []struct {
 		name string
-		// hook is the hook_bead the seat's agent bead carries: the value the
-		// end decides on.
-		hook    string
-		cleanup polecat.CleanupStatus
-		landing sandboxSeatLanding
-		// wantRemoved is the decision both variants must reach; wantLine is
-		// the line naming it, which both must log.
+		// hook is the hook_bead the seat's agent bead carries.
+		hook string
+		// workBead is the work bead the seat's intent record names: empty is a
+		// record the landing has cleared.
+		workBead string
+		landing  sandboxSeatLanding
+		// wantRemoved is the decision; wantLine is the log line naming it.
 		wantRemoved bool
 		wantLine    string
 	}{
 		{
-			name: "a finished seat goes", landing: landed,
-			wantRemoved: true, wantLine: "removed its host directories: the seat is finished",
-		},
-		{
-			name: "a seat still holding its hook is kept", hook: endBead, landing: landed,
+			name: "the agent bead's hook answers a record naming no work bead",
+			hook: endBead, landing: landed,
 			wantLine: "kept: hook_bead=" + endBead + " is still set",
 		},
 		{
-			name:     "an unlanded seat is kept",
-			wantLine: "kept: no landing record proves its work landed (unlanded)",
+			name:     "the record's work bead answers over an empty agent hook",
+			workBead: endBead, landing: landed,
+			wantLine: "kept: hook_bead=" + endBead + " is still set",
 		},
 		{
-			name: "a seat with unpushed work is kept", cleanup: polecat.CleanupUnpushed, landing: landed,
-			wantLine: "kept: cleanup_status=" + string(polecat.CleanupUnpushed),
+			name: "the record's work bead answers over the agent bead's other hook",
+			hook: endBead, workBead: "gt-other", landing: landed,
+			wantLine: "kept: hook_bead=gt-other is still set",
+		},
+		{
+			name:    "a record and an agent bead that both name no work let the seat go",
+			landing: landed, wantRemoved: true,
+			wantLine: "removed its host directories: the seat is finished",
+		},
+		{
+			name:     "an unlanded seat is kept on the record's work bead",
+			workBead: endBead,
+			wantLine: "kept: no landing record proves its work landed (unlanded)",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			run := func(workBead string) (bool, string) {
-				f := newSeatEndFake(t)
-				f.seatFields.HookBead = tt.hook
-				if tt.cleanup != "" {
-					f.seatFields.CleanupStatus = string(tt.cleanup)
-				}
-				f.seedAgent()
-				f.retiredHolding(workBead)
-				var logs strings.Builder
-				f.host.d.logger = log.New(&logs, "", 0)
-				removed := f.host.endFinishedSandboxSeat(endRig, endPolecat, tt.landing)
-				return removed, logs.String()
-			}
+			f := newSeatEndFake(t)
+			f.seatFields.HookBead = tt.hook
+			f.seedAgent()
+			f.retiredHolding(tt.workBead)
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
 
-			removedAgree, logsAgree := run(tt.hook)
-			removedDiffer, logsDiffer := run("gt-other")
+			removed := f.host.endFinishedSandboxSeat(endRig, endPolecat, tt.landing)
 
-			if removedAgree != removedDiffer || removedAgree != tt.wantRemoved {
-				t.Fatalf("the seat end removed the seat %v with an agreeing record and %v with a differing one, want %v both times",
-					removedAgree, removedDiffer, tt.wantRemoved)
+			if removed != tt.wantRemoved {
+				t.Fatalf("removed = %v, want %v:\n%s", removed, tt.wantRemoved, logs.String())
 			}
-			for variant, logs := range map[string]string{"agreeing record": logsAgree, "differing record": logsDiffer} {
-				if !strings.Contains(logs, tt.wantLine) {
-					t.Errorf("with the %s the log does not name the decision %q:\n%s", variant, tt.wantLine, logs)
+			if !strings.Contains(logs.String(), tt.wantLine) {
+				t.Errorf("the log does not name the decision %q:\n%s", tt.wantLine, logs.String())
+			}
+			// The shadow still measures the record against the hook, so each
+			// disagreement leaves exactly one line and an agreement none.
+			if tt.hook == tt.workBead {
+				if got := strings.Count(logs.String(), "agentbead_shadow:"); got != 0 {
+					t.Errorf("logged %d shadow line(s) with no disagreement, want none:\n%s", got, logs.String())
 				}
+				return
 			}
-			if got := strings.Count(logsAgree, "agentbead_shadow:"); got != 0 {
-				t.Errorf("logged %d shadow line(s) for a record naming the bead's own hook, want none:\n%s", got, logsAgree)
-			}
-			want := "agentbead_shadow: " + endRig + "/" + endPolecat + " hook intent=gt-other bead=" + tt.hook
-			if got := strings.Count(logsDiffer, want); got != 1 {
-				t.Fatalf("logged %d line(s) naming the differing record's hook, want once (%q):\n%s", got, want, logsDiffer)
+			want := "agentbead_shadow: " + endRig + "/" + endPolecat + " hook intent=" + tt.workBead + " bead=" + tt.hook
+			if got := strings.Count(logs.String(), want); got != 1 {
+				t.Errorf("logged %d line(s) naming the disagreement, want once (%q):\n%s", got, want, logs.String())
 			}
 		})
+	}
+}
+
+// A record the end cannot read keeps the seat with the read's own failure: the
+// helper's error is never a fallback to the agent bead's hook, whose work the
+// unreadable record may contradict (gt-2u8gsj).
+func TestAgentBeadRetireSeatEndWorkBeadUnreadable(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	f.seedAgent()
+	f.brokenRecord()
+	landing := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
+
+	end, unmeasured := f.host.measureSandboxSeatEnd(endRig, endPolecat, landing)
+
+	if unmeasured == "" {
+		t.Fatalf("the seat was measured on a record it cannot read: %+v", end)
+	}
+	want := "cannot read its intent record: read the seat facts of " + endRig + "/" + endPolecat
+	if !strings.Contains(unmeasured, want) {
+		t.Errorf("unmeasured = %q, want the read's failure named (%q)", unmeasured, want)
 	}
 }
