@@ -1958,6 +1958,38 @@ func TestImagesErrorLineNeitherSpellingIsEmpty(t *testing.T) {
 	assert.Contains(t, items[0].Summary, "the job log names no Error: line")
 }
 
+// TestPairReadyImagesFailureLineFallsBackWhenNoErrorLine: a failed images job
+// that printed no "Error:" line still names its cause. The item quotes the
+// first line beginning, after the runner timestamp, with a preflight prefix;
+// else the last line the runner did not write before its "exit status N" line;
+// and keeps the old sentence when neither is there.
+func TestPairReadyImagesFailureLineFallsBackWhenNoErrorLine(t *testing.T) {
+	t.Parallel()
+	const stamp = "2026-11-30T22:56:44.945932995Z "
+	for _, tc := range []struct{ name, log, line string }{
+		{"a preflight line", stamp + "preflight: the pin a@sha256:1 cannot be checked\n" + stamp + "exit status 1\n", "preflight: the pin a@sha256:1 cannot be checked"},
+		{"an imagepreflight line", stamp + "imagepreflight: opening env: no such file\n" + stamp + "exit status 1\n", "imagepreflight: opening env: no such file"},
+		{"the last line before exit status", stamp + "Runner abc (version:v13) received task 1\n" + stamp + "gathering the pins\n" + stamp + "exit status 1\n", "gathering the pins"},
+		{"a runner line before exit status is skipped", stamp + "building the daemon image\n" + stamp + "Runner abc (version:v13) starting job images\n" + stamp + "exit status 1\n", "building the daemon image"},
+		{"an Error line still wins", stamp + "preflight: not the cause\n" + stamp + "Error: the real cause\n" + stamp + "exit status 1\n", "Error: the real cause"},
+		{"a preflight word mid-line is no preflight line", stamp + "echo preflight: not at the start\n" + stamp + "exit status 1\n", "echo preflight: not at the start"},
+		{"no line before exit status keeps the sentence", stamp + "Runner abc (version:v13) starting job images\n" + stamp + "exit status 1\n", ""},
+		{"a non-numeric exit line is no exit status", stamp + "building\n" + stamp + "exit status one\n", ""},
+		{"no exit status line keeps the sentence", stamp + "step failed\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			items := failedImagesItems(t, tc.log)
+			require.Len(t, items, 1)
+			if tc.line == "" {
+				assert.Contains(t, items[0].Summary, "the job log names no Error: line")
+				return
+			}
+			assert.Contains(t, items[0].Summary, `log: "`+stamp+tc.line+`"`)
+		})
+	}
+}
+
 // TestImagesFailedHasItsOwnCollector: a failed build is a third kind from the
 // pair check's one read, so it needs a collector of its own to reach the queue
 // and to survive a failed collector beside it.
