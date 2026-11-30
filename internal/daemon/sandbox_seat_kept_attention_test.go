@@ -452,7 +452,7 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 				t.Errorf("summary = %q, want it to carry the reason %q", items[0].Summary, tt.want)
 			}
 			if tt.wantLog == "" {
-				if got := withoutAgentBeadShadow(f.logs.String()); got != "" {
+				if got := f.logs.String(); got != "" {
 					t.Errorf("logged %q, want no read failure logged", got)
 				}
 			} else if !strings.Contains(f.logs.String(), tt.wantLog) {
@@ -460,20 +460,6 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 			}
 		})
 	}
-}
-
-// withoutAgentBeadShadow drops the shadow window's lines (gt-8adi4i). The
-// collector reads the agent bead through AgentRecord, which reports where the
-// seat's intent record and that bead disagree into the same daemon log; those
-// lines are not the read failure these rows are about.
-func withoutAgentBeadShadow(log string) string {
-	var kept []string
-	for _, line := range strings.Split(log, "\n") {
-		if line != "" && !strings.HasPrefix(line, agentBeadShadowLogPrefix) {
-			kept = append(kept, line)
-		}
-	}
-	return strings.Join(kept, "\n")
 }
 
 // beadIsLiveWork keeps livework.Check's two error texts: a read that fails is

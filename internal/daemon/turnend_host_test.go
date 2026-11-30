@@ -73,7 +73,7 @@ func TestTurnEndHostAgentRecord(t *testing.T) {
 	town := t.TempDir()
 	bd := newWorkBD(t)
 	// The bead the seat was slung on, and the agent bead mirroring the same
-	// turn: the note, once ingested, agrees with it on every compared fact.
+	// turn.
 	bd.db.Seed(beads.Issue{ID: "gt-abc", Notes: land.FormatTurnEndNote(land.TurnEndNote{
 		Seat: who, State: "done", Exit: "COMPLETED", Cleanup: "clean", Ended: ended})})
 	bd.db.Seed(beads.Issue{
@@ -85,8 +85,6 @@ func TestTurnEndHostAgentRecord(t *testing.T) {
 	d.openWorkBeads = bd.open
 	seedSlungAt(t, town, seat, "gt-abc", turnEndIngestAt(0))
 	h := &patrolScanHost{d: d}
-	forgetAgentBeadShadow(who)
-	t.Cleanup(func() { forgetAgentBeadShadow(who) })
 
 	got, err := h.AgentRecord(turnEndHostRig, turnEndHostName)
 	if err != nil {
@@ -105,7 +103,7 @@ func TestTurnEndHostAgentRecord(t *testing.T) {
 		t.Fatalf("record = %+v, want the note's facts, TurnEndedAt %s and actor %q", rec, ended, patrolscan.Actor)
 	}
 	if logs.String() != "" {
-		t.Fatalf("logged %q, want no shadow disagreement: the record holds the note's facts", logs.String())
+		t.Fatalf("logged %q, want nothing logged", logs.String())
 	}
 }
 
