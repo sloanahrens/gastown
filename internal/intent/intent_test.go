@@ -285,16 +285,13 @@ func TestMarkSubmittedIsNotAHold(t *testing.T) {
 	}
 }
 
-// A sling or a sandbox debt on a submitted seat moves UpdatedAt but is not a new
+// A sandbox debt on a submitted seat moves UpdatedAt but is not a new
 // submission, so SubmittedAt keeps the submission's own time (gt-v5nb1).
-func TestSubmittedAtSurvivesOtherMutators(t *testing.T) {
+func TestSubmittedAtSurvivesASandboxDebt(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	submitted := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 	if err := MarkSubmitted(town, polecat, "gt-abc", "gt done", submitted); err != nil {
-		t.Fatal(err)
-	}
-	if err := MarkSlung(town, polecat, "claude", "gt sling", submitted.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if err := MarkSandboxOwed(town, polecat, true, "patrol", submitted.Add(2*time.Hour)); err != nil {
@@ -444,23 +441,56 @@ func TestMarkSlungRecordsAnEmptyAgentAsNone(t *testing.T) {
 }
 
 // A park outranks a dispatch, and MarkSlung never lifts one: an operator
-// inspecting the seat still owns it.
+// inspecting the seat still owns it, and the work bead it holds stays with it.
 func TestMarkSlungLeavesAHoldAlone(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
+	held := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
 	if _, err := Update(town, polecat, func(r *Record) error {
 		r.Desired, r.Reason = DesiredPark, "operator inspecting"
+		r.WorkBead, r.SubmittedAt = "gt-held", held
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := MarkSlung(town, polecat, "deepseek-flash", "gt sling", time.Now()); err != nil {
+	if err := MarkSlung(town, polecat, "deepseek-flash", "gt sling", held.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	rec, _ := Read(town, polecat)
-	if rec.Desired != DesiredPark || rec.Agent != "" {
+	if rec.Desired != DesiredPark || rec.Agent != "" || rec.WorkBead != "gt-held" || !rec.SubmittedAt.Equal(held) {
 		t.Fatalf("MarkSlung wrote to a parked seat: %+v", rec)
+	}
+}
+
+// A new sling reuses the seat, so the previous session's submitted work bead no
+// longer stands on the record: a sessionless reader falls back to the agent
+// bead instead of answering with the bead that already finished. LastWorkBead
+// is what the seat did and stays (gt-c8wyzi).
+func TestMarkSlungClearsTheSubmittedWorkBead(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	now := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	if err := MarkTurnEnded(town, polecat, TurnEnd{
+		TurnState: "done", ExitType: "COMPLETED", CleanupStatus: "clean", WorkBead: "gt-prior",
+	}, "gt done", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkSubmitted(town, polecat, "gt-prior", "gt done", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkSlung(town, polecat, "deepseek-flash", "gt sling", now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := Read(town, polecat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.WorkBead != "" || !rec.SubmittedAt.IsZero() {
+		t.Fatalf("record after MarkSlung = %+v, want no work bead and no submission time", rec)
+	}
+	if rec.LastWorkBead != "gt-prior" {
+		t.Fatalf("record after MarkSlung = %+v, want last_work_bead gt-prior kept", rec)
 	}
 }
 
