@@ -125,10 +125,11 @@ func TestAgentBeadRetireDeadHookedAgreeingSourcesLogNothing(t *testing.T) {
 // TestAgentBeadRetireDeadHookedCountReadsTheRecord is gt-ejojbn: the dead-hooked
 // count takes a sessionless seat's work bead from the seat's intent record
 // (poolSeatWorkBead) in place of the agent bead's hook_bead alone. A seat whose
-// record names non-terminal work counts, and a finished turn that names no work
-// bead frees the seat, each against what its bead's hook would have said: the
-// fixtures leave the agent bead idle and clean, so only the chosen work bead
-// decides the seat.
+// record names non-terminal work counts. An empty work_bead never means the seat
+// holds no work — a recorded turn keeps its hook on the agent bead (ruled
+// 11-30) — so a seat is freed only when its bead hook is empty too: the fixtures
+// leave the agent bead idle and clean, so only the chosen work bead decides the
+// seat.
 func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -145,10 +146,15 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 			want:   true,
 		},
 		{
-			name:   "a finished turn naming no work bead frees the seat",
+			name:   "a recorded turn state with no work bead keeps the bead's hook",
 			hook:   "gt-hook",
 			record: intent.Record{TurnState: "done"},
 			bead:   "gt-hook",
+			want:   true,
+		},
+		{
+			name:   "a finished turn with no work bead and no bead hook frees the seat",
+			record: intent.Record{TurnState: "done"},
 			want:   false,
 		},
 	}
@@ -156,7 +162,9 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			town, db, batch, _ := seatShadowTown(t, "ember", tc.hook)
-			db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
+			if tc.bead != "" {
+				db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
+			}
 			writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town, tc.record)
 
 			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, time.Unix(1760000000, 0))
@@ -171,6 +179,30 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 				t.Fatalf("dead-hooked seats = %+v, want the seat counted %v", seats, tc.want)
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetireDeadHookedRefusesAnUnshapedWorkBead: the record's work_bead
+// comes from a file, so it must be shaped like a bead id before the count reads
+// it as one. A value that is not is refused as an unreadable record: the seat
+// stays counted and the error comes back beside it, never a read of the value as
+// a bead id.
+func TestAgentBeadRetireDeadHookedRefusesAnUnshapedWorkBead(t *testing.T) {
+	t.Parallel()
+	town, _, batch, _ := seatShadowTown(t, "ember", "gt-hook")
+	writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town,
+		intent.Record{WorkBead: "gt/hook --force"})
+
+	seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, time.Unix(1760000000, 0))
+	if err == nil {
+		t.Fatal("poolDeadHookedSessions returned no error for an unshaped work bead")
+	}
+	counted := false
+	for _, s := range seats {
+		counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
+	}
+	if !counted {
+		t.Fatalf("an unshaped work bead freed the seat: %+v", seats)
 	}
 }
 
