@@ -7,9 +7,9 @@ import "fmt"
 // refuse is missing and is returned as given, never rewritten. One provider list
 // answers every name, and a failed list returns an error and no names.
 func (c Client) MissingSeatProviders(names []string) ([]string, error) {
-	stdout, _, err := c.Run.Run(openshellBinary, c.args("provider", "list"), nil, nil)
+	stdout, err := c.listProviders()
 	if err != nil {
-		return nil, fmt.Errorf("%s: openshell provider list failed, so which seats have no provider is unknown", Name)
+		return nil, fmt.Errorf("%s: %w, so which seats have no provider is unknown", Name, err)
 	}
 	var missing []string
 	for _, name := range names {

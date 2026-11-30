@@ -2,14 +2,20 @@ package openshellprov
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
 // openshellBinary is the program every gateway call runs.
 const openshellBinary = "openshell"
+
+// providerPageSize is the page the provider listing asks for, larger than the
+// providers a gateway holds. A listing that fills it may be cut short.
+const providerPageSize = 1000
 
 // Runner runs one external command and returns what it wrote to each stream.
 // Every openshell call goes through it, so a unit test runs no process.
@@ -61,11 +67,32 @@ func (c Client) args(subcommand ...string) []string {
 // list that fails is an error: read as absent, a provider the gateway already
 // holds would be created again and fail with a clash that hides the cause.
 func (c Client) ProviderExists(name string) (bool, error) {
-	stdout, _, err := c.Run.Run(openshellBinary, c.args("provider", "list"), nil, nil)
+	stdout, err := c.listProviders()
 	if err != nil {
-		return false, fmt.Errorf("%s: openshell provider list failed, so whether provider %s exists is unknown", Name, name)
+		return false, fmt.Errorf("%s: %w, so whether provider %s exists is unknown", Name, err, name)
 	}
 	return firstColumnIs(stdout, name), nil
+}
+
+// listProviders returns the gateway's provider listing, asking for a page large
+// enough for every provider it holds today. A failing list and a listing that
+// fills the page are errors, never read as complete.
+func (c Client) listProviders() ([]byte, error) {
+	args := c.args("provider", "list", "--page-size", strconv.Itoa(providerPageSize))
+	stdout, _, err := c.Run.Run(openshellBinary, args, nil, nil)
+	if err != nil {
+		return nil, errors.New("openshell provider list failed")
+	}
+	rows := 0
+	for _, line := range strings.Split(string(stdout), "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 && (rows > 0 || fields[0] != "NAME") {
+			rows++
+		}
+	}
+	if rows >= providerPageSize {
+		return nil, fmt.Errorf("openshell provider list returned %d providers, the page size, so the listing may be truncated", rows)
+	}
+	return stdout, nil
 }
 
 // ProfileExists reports whether the gateway lists profile id, in the global

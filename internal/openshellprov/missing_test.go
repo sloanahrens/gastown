@@ -31,7 +31,7 @@ func TestMissingSeatProvidersReportsUnlistedInOrder(t *testing.T) {
 	if want := []string{"nux", "slit"}; !slices.Equal(missing, want) {
 		t.Errorf("missing = %q, want %q", missing, want)
 	}
-	if want := []string{"openshell", "-g", "main", "provider", "list"}; len(runner.argv) != 1 || !slices.Equal(runner.argv[0], want) {
+	if want := []string{"openshell", "-g", "main", "provider", "list", "--page-size", "1000"}; len(runner.argv) != 1 || !slices.Equal(runner.argv[0], want) {
 		t.Errorf("argv = %q, want only %q", runner.argv, want)
 	}
 }

@@ -3,9 +3,11 @@ package openshellprov
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,6 +29,23 @@ func (f *fakeRunner) Run(name string, args []string, _ []string, _ io.Reader) ([
 		return f.reply(cmd)
 	}
 	return f.stdout, f.stderr, f.err
+}
+
+// pagedRunner answers provider list with only the page asked for, 100 if none.
+type pagedRunner struct {
+	providers []string
+	calls     []string
+}
+
+func (p *pagedRunner) Run(name string, args []string, _ []string, _ io.Reader) ([]byte, []byte, error) {
+	p.calls = append(p.calls, strings.Join(append([]string{name}, args...), " "))
+	page := 100
+	if i := slices.Index(args, "--page-size"); i >= 0 && i+1 < len(args) {
+		if size, err := strconv.Atoi(args[i+1]); err == nil {
+			page = size
+		}
+	}
+	return []byte("NAME TYPE\n" + strings.Join(p.providers[:min(page, len(p.providers))], "\n") + "\n"), nil, nil
 }
 
 // An empty command has no program to start, so Run fails before any process
@@ -55,7 +74,7 @@ func TestClientPutsTheGatewayFlagBeforeTheSubcommand(t *testing.T) {
 		run  func(c Client) error
 		subs []string
 	}{
-		{"ProviderExists", func(c Client) error { _, err := c.ProviderExists("deepseek"); return err }, []string{"provider list"}},
+		{"ProviderExists", func(c Client) error { _, err := c.ProviderExists("deepseek"); return err }, []string{"provider list --page-size 1000"}},
 		{"ProfileExists", func(c Client) error { _, err := c.ProfileExists("forgejo-polecat"); return err }, []string{"profile list --global", "profile list"}},
 		{"ExportProfile", func(c Client) error { return c.ExportProfile("forgejo-polecat", io.Discard) }, []string{"profile export --global -- forgejo-polecat"}},
 	}
@@ -132,6 +151,43 @@ func TestProviderListFailureIsAnError(t *testing.T) {
 	}
 	if exists {
 		t.Error("ProviderExists after a failed list reported the provider as present")
+	}
+}
+
+// TestReadsSeeAProviderBeyondTheFirstPage is the bug: the gateway returns 100
+// providers by default. Both reads ask for the page size, so the 150th is seen.
+func TestReadsSeeAProviderBeyondTheFirstPage(t *testing.T) {
+	t.Parallel()
+	providers := make([]string, 0, 150)
+	for i := 1; i < 150; i++ {
+		providers = append(providers, fmt.Sprintf("forgejo-seat-filler-%d", i))
+	}
+	providers = append(providers, seatProviderPrefix+"furiosa")
+	exists, err := (Client{Run: &pagedRunner{providers: providers}}).ProviderExists(seatProviderPrefix + "furiosa")
+	if err != nil || !exists {
+		t.Fatalf("ProviderExists of the 150th provider = (%v, %v), want (true, nil)", exists, err)
+	}
+	missing, err := (Client{Run: &pagedRunner{providers: providers}}).MissingSeatProviders([]string{"furiosa"})
+	if err != nil || len(missing) != 0 {
+		t.Fatalf("MissingSeatProviders = (%q, %v), want no seat missing", missing, err)
+	}
+}
+
+// TestReadsRefuseAFullPage refuses a listing that fills the page: openshell may
+// have cut it short, so neither read answers from it.
+func TestReadsRefuseAFullPage(t *testing.T) {
+	t.Parallel()
+	providers := make([]string, providerPageSize)
+	for i := range providers {
+		providers[i] = fmt.Sprintf("forgejo-seat-filler-%d", i)
+	}
+	exists, err := (Client{Run: &pagedRunner{providers: providers}}).ProviderExists("provider-1")
+	if err == nil || exists || !strings.Contains(err.Error(), "may be truncated") {
+		t.Errorf("ProviderExists over a full page = (%v, %v), want an error saying the listing may be truncated", exists, err)
+	}
+	missing, err := (Client{Run: &pagedRunner{providers: providers}}).MissingSeatProviders([]string{"furiosa"})
+	if err == nil || missing != nil || !strings.Contains(err.Error(), "may be truncated") {
+		t.Errorf("MissingSeatProviders over a full page = (%q, %v), want an error saying the listing may be truncated", missing, err)
 	}
 }
 

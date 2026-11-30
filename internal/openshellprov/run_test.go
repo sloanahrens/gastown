@@ -50,7 +50,7 @@ func (g *gateway) Run(name string, args []string, env []string, stdin io.Reader)
 		args = args[2:]
 	}
 	switch cmd := strings.Join(args, " "); {
-	case cmd == "provider list":
+	case cmd == "provider list --page-size 1000":
 		return []byte("NAME TYPE\n" + strings.Join(g.providers, "\n") + "\n"), nil, nil
 	case strings.HasPrefix(cmd, "provider create "):
 		return g.createProvider(args, env)
