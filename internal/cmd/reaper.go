@@ -801,7 +801,13 @@ When --db is provided, purges a single database. When omitted, auto-discovers
 all databases on the Dolt server and purges each one.
 
 Returns counts of purged rows. Use --dry-run to preview.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
+	RunE: reaperPurgeWith(workspace.FindFromCwd),
+}
+
+// reaperPurgeWith is the command's body with the town-root lookup it is given, so a
+// test drives a failed lookup without a working directory (gt-arefvq).
+func reaperPurgeWith(find func() (string, error)) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
 		purgeAge, err := parseReaperAge("--purge-age", reaperPurgeAge)
 		if err != nil {
 			return err
@@ -811,7 +817,7 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 			return err
 		}
 
-		townRoot, err := reaperTownRoot(workspace.FindFromCwd)
+		townRoot, err := reaperTownRoot(find)
 		if err != nil {
 			return err
 		}
@@ -834,7 +840,7 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 			stdout:   os.Stdout,
 			stderr:   os.Stderr,
 		})
-	},
+	}
 }
 
 // reaperTownRoot is the town-root lookup the hand-run reaper commands make
@@ -1193,7 +1199,13 @@ var reaperRunCmd = &cobra.Command{
 
 The daemon's wisp_reaper patrol runs this cycle in-process; this command runs
 it by hand.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
+	RunE: reaperRunWith(workspace.FindFromCwd),
+}
+
+// reaperRunWith is the command's body with the town-root lookup it is given, so a
+// test drives a failed lookup without a working directory (gt-arefvq).
+func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
 		databases := reaperDatabaseNames()
 
 		maxAge, err := parseReaperAge("--max-age", reaperMaxAge)
@@ -1213,7 +1225,7 @@ it by hand.`,
 			return err
 		}
 
-		townRoot, err := reaperTownRoot(workspace.FindFromCwd)
+		townRoot, err := reaperTownRoot(find)
 		if err != nil {
 			return err
 		}
@@ -1377,7 +1389,7 @@ it by hand.`,
 		})
 
 		return nil
-	},
+	}
 }
 
 func init() {

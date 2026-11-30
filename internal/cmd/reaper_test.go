@@ -882,3 +882,24 @@ func TestAgentBeadRetireReaperTownRoot(t *testing.T) {
 		})
 	}
 }
+
+// A lookup that fails stops purge and run with that error, before either opens a
+// database (gt-arefvq).
+func TestAgentBeadRetireReaperCommandsRefuseAFailedLookup(t *testing.T) {
+	t.Parallel()
+	failed := errors.New("getwd failed")
+	find := func() (string, error) { return "", failed }
+	commands := map[string]func(*cobra.Command, []string) error{
+		"purge": reaperPurgeWith(find),
+		"run":   reaperRunWith(find),
+	}
+	cmds := map[string]*cobra.Command{"purge": reaperPurgeCmd, "run": reaperRunCmd}
+	for name, run := range commands {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if err := run(cmds[name], nil); !errors.Is(err, failed) {
+				t.Fatalf("%s = %v, want the failed lookup", name, err)
+			}
+		})
+	}
+}
