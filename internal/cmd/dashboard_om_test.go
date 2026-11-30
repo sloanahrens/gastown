@@ -545,6 +545,53 @@ func TestScanLogEndsAMergeAtTheLandingsOutcome(t *testing.T) {
 	}
 }
 
+// A stored-only landing pass logs its merge line, then "<bead>: set aside: no
+// stored review to consume; it lands in its own turn" and returns. The set
+// aside must close that bead's merge and leave another bead's in flight alone,
+// so the pane stops showing the set-aside bead as merging (gt-vjqh5b). The
+// lines go through scanLog, so its prefilter is exercised too.
+func TestOMSetAsideEndsOnlyItsBead(t *testing.T) {
+	t.Parallel()
+	const (
+		other    = "2026/10/12 19:58:20 landing_worker: [land] gt-other: merged 4e5f6a7b onto origin/main (8d0d9b28) as 9c0d1e2f; pushing the merge candidate"
+		setAside = "2026/10/12 19:58:30 landing_worker: [land] gt-7qz2h: set aside: no stored review to consume; it lands in its own turn"
+	)
+	r := &omReader{logPath: omTestLogFile(t, omTestMergeLine, other, setAside)}
+	if err := r.scanLog(); err != nil {
+		t.Fatal(err)
+	}
+	if m, ok := r.merges["gt-7qz2h"]; !ok || !m.Done {
+		t.Errorf("gt-7qz2h merge = %+v, want it ended by the set aside line", m)
+	}
+	if m, ok := r.merges["gt-other"]; !ok || m.Done {
+		t.Errorf("gt-other merge = %+v, want it still in flight", m)
+	}
+	run := r.running(time.Date(2026, 10, 12, 0, 0, 0, 0, time.Local))
+	if len(run) != 1 || run[0].Bead != "gt-other" {
+		t.Errorf("running rows = %+v, want only gt-other", run)
+	}
+}
+
+// A set aside ends only the pass it names; a later merge line for the same bead
+// is a new pass and lists it as running again (gt-vjqh5b).
+func TestOMMergeAfterSetAsideRunsAgain(t *testing.T) {
+	t.Parallel()
+	const (
+		setAside = "2026/10/12 19:58:10 landing_worker: [land] gt-7qz2h: set aside: no stored review to consume; it lands in its own turn"
+		retry    = "2026/10/12 20:01:00 landing_worker: [land] gt-7qz2h: merged 49f6dbfd onto origin/main (8d0d9b28) as 5e6f7a8b; pushing the merge candidate"
+	)
+	r := &omReader{logPath: omTestLogFile(t, omTestMergeLine, setAside, retry)}
+	if err := r.scanLog(); err != nil {
+		t.Fatal(err)
+	}
+	if m, ok := r.merges["gt-7qz2h"]; !ok || m.Done {
+		t.Errorf("gt-7qz2h merge = %+v, want the later merge running", m)
+	}
+	if got := len(r.running(time.Date(2026, 10, 12, 0, 0, 0, 0, time.Local))); got != 1 {
+		t.Errorf("running rows = %d, want 1", got)
+	}
+}
+
 func TestBuildOM(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
