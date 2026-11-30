@@ -54,11 +54,16 @@ type fakeRemote struct {
 	listCalls int
 
 	// The leftover sweep's questions: which branches are provably on the
-	// target, and when their tips were committed.
-	landed    map[string]bool
-	landedErr error
-	times     map[string]time.Time
-	timeErr   error
+	// target, when their tips were committed, and the target fetch it shares
+	// across a slice (gt-mcs1uj). events records the fetch and merge-test
+	// calls in order, so a test can prove the fetch precedes the first test.
+	landed         map[string]bool
+	landedErr      error
+	times          map[string]time.Time
+	timeErr        error
+	fetchTargetErr error
+	fetchTargetN   int
+	events         []string
 
 	// The rig repository's own branches, which the landing's local reap
 	// drives (gt-kne58): the branches it holds and the tip of each, the ones
@@ -86,7 +91,11 @@ func (r *fakeRemote) Contains(_, commit string) (bool, error) {
 	return r.contains[commit], nil
 }
 
-func (r *fakeRemote) FetchTarget(string) error { return nil }
+func (r *fakeRemote) FetchTarget(string) error {
+	r.fetchTargetN++
+	r.events = append(r.events, "fetch")
+	return r.fetchTargetErr
+}
 
 func (r *fakeRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
 	r.listCalls++
@@ -104,6 +113,7 @@ func (r *fakeRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
 }
 
 func (r *fakeRemote) BranchLandedOn(_, branch, _ string) (bool, error) {
+	r.events = append(r.events, "merge")
 	if r.landedErr != nil {
 		return false, r.landedErr
 	}

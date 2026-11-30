@@ -40,11 +40,12 @@ type Remote interface {
 	// ListRemoteRefs returns origin's refs whose names start with prefix,
 	// each with the commit it points at.
 	ListRemoteRefs(prefix string) ([]RemoteRef, error)
-	// BranchLandedOn fetches origin's branch and target, then reports whether
-	// branch's tip is already on target: reachable from it, or every one of
-	// its own commits present there by patch-id (a queue that rebases
-	// preserves content, not SHAs). A branch the repository still lacks after
-	// the fetch is not proven, never an error.
+	// BranchLandedOn fetches origin's branch when the rig repository lacks its
+	// commit, then reports whether branch's tip is already on target:
+	// reachable from it, or every one of its own commits present there by
+	// patch-id (a queue that rebases preserves content, not SHAs). The target
+	// is the caller's to fetch, once per sweep slice (FetchTarget). A branch
+	// the repository still lacks after the fetch is not proven, never an error.
 	BranchLandedOn(target, branch, commit string) (bool, error)
 	// CommitTime returns commit's committer time, which ages a leftover
 	// branch.

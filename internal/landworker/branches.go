@@ -390,6 +390,11 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 // follows origin's through the reap's local half, so both halves go by one
 // rule. Best effort throughout, like reapBeadBranches: a failed list, fetch,
 // check or delete is logged and the pass goes on.
+//
+// The target is fetched once per slice, just before the first merge test, and
+// not at all when no branch reaches one: fetching it per branch made a slice of
+// hundreds pay for the same fetch over and over (gt-mcs1uj). A failed fetch
+// judges, deletes and remembers nothing of the slice, re-listed next sweep.
 func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
 	slice := w.sweepQueueDue()
 	if len(slice) == 0 {
@@ -409,7 +414,8 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
 	}
 	batch, _ := w.showMultiple(ids)
 	deleted := 0
-	for _, ref := range slice {
+	fetched := false
+	for i, ref := range slice {
 		// A draining worker is about to restart and a done context has no time
 		// left, so the branches after this one stay queued for the next pass.
 		if ctx.Err() != nil || w.draining() {
@@ -430,6 +436,18 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
 		}
 		if !done {
 			continue
+		}
+		if !fetched {
+			// The merge test reads the rig repository's target, so it is
+			// fetched once for the slice, on the first branch that needs it.
+			if err := w.Remote.FetchTarget(w.WatchTarget); err != nil {
+				w.logf("leftover polecat branches: fetching %s: %v", w.WatchTarget, err)
+				// No answer was read: nothing is judged, and the rest of the
+				// slice leaves the queue for a later sweep to re-list.
+				w.sweepQueue = w.sweepQueue[len(slice)-i-1:]
+				break
+			}
+			fetched = true
 		}
 		merged, err := w.Remote.BranchLandedOn(w.WatchTarget, branch, ref.Hash)
 		if err != nil {

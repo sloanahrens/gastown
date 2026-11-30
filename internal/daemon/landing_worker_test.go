@@ -1012,7 +1012,8 @@ func TestGitRemoteReadsTheTargetOnOrigin(t *testing.T) {
 // polecat branch into the rig repo and reads its work as landed when the
 // patch is on the target even though the commit id is not (a queue that
 // rebases rewrites it), and as unproven when the repository lacks the
-// commit (gt-xz4ir).
+// commit (gt-xz4ir). The target is fetched once by the sweep, before its
+// first merge test, so this test fetches it as the sweep would (gt-mcs1uj).
 func TestGitRemoteBranchLandedOn(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -1031,6 +1032,9 @@ func TestGitRemoteBranchLandedOn(t *testing.T) {
 	f.SetRef(t, origin, "refs/heads/polecat/opal/gt-xyz+x1", seed)
 	f.Commit(t, origin, "polecat/opal/gt-xyz+x1", "work nobody landed", map[string]string{"c.txt": "c\n"})
 	r := gitRemote{g: f.OpenBranchRepo(bare), remote: "origin"}
+	if err := r.FetchTarget("main"); err != nil {
+		t.Fatalf("FetchTarget = %v", err)
+	}
 
 	if on, err := r.BranchLandedOn("main", "polecat/opal/gt-abc+x1", branchTip); err != nil || !on {
 		t.Fatalf("BranchLandedOn(landed patch) = %v, %v; want true", on, err)
@@ -1080,8 +1084,10 @@ func (p *sweepRemote) RefExists(ref string) (bool, error) {
 
 func (p *sweepRemote) CommitLandedOnTarget(string, string, string) bool { return true }
 
-// BranchLandedOn fetches only the target for a commit the rig repository
-// holds, and the branch before it for one it lacks, each under the git lock.
+// BranchLandedOn fetches the branch for a commit the rig repository lacks,
+// and nothing for one it holds: the sweep fetches the target itself, once per
+// slice, so the merge test never does (gt-k3s82p, gt-mcs1uj). Each branch
+// fetch runs under the git lock.
 func TestGitRemoteBranchLandedOnFetchesOnlyAMissingBranch(t *testing.T) {
 	t.Parallel()
 	seed, tip := strings.Repeat("a", 40), strings.Repeat("b", 40)
@@ -1090,8 +1096,8 @@ func TestGitRemoteBranchLandedOnFetchesOnlyAMissingBranch(t *testing.T) {
 		held         map[string]bool
 		want         []string
 	}{
-		{"held commit", seed, map[string]bool{seed + "^{commit}": true}, []string{sweepTargetFetch}},
-		{"missing commit", tip, nil, []string{sweepBranchFetch, sweepTargetFetch}},
+		{"held commit", seed, map[string]bool{seed + "^{commit}": true}, nil},
+		{"missing commit", tip, nil, []string{sweepBranchFetch}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			probe := &sweepRemote{held: tt.held}
@@ -1111,8 +1117,8 @@ func TestGitRemoteBranchLandedOnFetchesOnlyAMissingBranch(t *testing.T) {
 }
 
 // BranchLandedOn returns a failing existence read as an error and fetches
-// nothing before the first one; a commit the fetches still do not bring is not
-// landed, and no error (gt-k3s82p).
+// nothing before the first one; a commit the branch fetch still does not
+// bring is not landed, and no error (gt-k3s82p).
 func TestGitRemoteBranchLandedOnMissingCommit(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1122,8 +1128,8 @@ func TestGitRemoteBranchLandedOnMissingCommit(t *testing.T) {
 		want     []string
 	}{
 		{"first read fails", 1, true, nil},
-		{"read after the fetches fails", 2, true, []string{sweepBranchFetch, sweepTargetFetch}},
-		{"absent after the fetches", 0, false, []string{sweepBranchFetch, sweepTargetFetch}},
+		{"read after the fetch fails", 2, true, []string{sweepBranchFetch}},
+		{"absent after the fetch", 0, false, []string{sweepBranchFetch}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			probe := &sweepRemote{failOnRead: tt.failRead}
@@ -1135,6 +1141,18 @@ func TestGitRemoteBranchLandedOnMissingCommit(t *testing.T) {
 				t.Errorf("fetches = %v, want %v", probe.fetches, tt.want)
 			}
 		})
+	}
+}
+
+// BranchLandedOn returns a failed branch fetch as an error naming the branch,
+// never a silent "not landed" answer the sweep would remember and keep
+// (gt-k3s82p, gt-mcs1uj).
+func TestGitRemoteBranchLandedOnFetchFailure(t *testing.T) {
+	t.Parallel()
+	fetchErr := errors.New("could not read from remote")
+	on, err := gitRemote{g: &sweepRemote{fetchErr: fetchErr}, remote: "origin"}.BranchLandedOn("main", sweepBranch, strings.Repeat("e", 40))
+	if on || !errors.Is(err, fetchErr) || !strings.Contains(err.Error(), "fetching "+sweepBranch) {
+		t.Fatalf("BranchLandedOn with a failed branch fetch = %v, %v; want false and an error naming %q", on, err, "fetching "+sweepBranch)
 	}
 }
 
