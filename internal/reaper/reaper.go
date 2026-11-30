@@ -464,6 +464,25 @@ func collectAgentReferences(ctx context.Context, db *beadsql.DB, query string, p
 	return nil
 }
 
+// addIntentWorkBeads adds to set the work beads the seats' intent records under
+// townRoot name. A record that cannot be read is an error, so no sweep acts on
+// a partial set and closes or deletes a wisp a seat still points at
+// (gt-arefvq). An empty townRoot is a town-less run: there are no records to
+// read.
+func addIntentWorkBeads(townRoot string, set map[string]bool) error {
+	if townRoot == "" {
+		return nil
+	}
+	workBeads, err := IntentWorkBeads(townRoot)
+	if err != nil {
+		return fmt.Errorf("read intent records: %w", err)
+	}
+	for id := range workBeads {
+		set[id] = true
+	}
+	return nil
+}
+
 // wispExcludeClause renders a parameterized "AND w.id NOT IN (...)" clause
 // for the wisp IDs in ids, plus its bind args in the same order. Returns ("", nil)
 // when ids is empty so callers can append the result unconditionally.
@@ -560,7 +579,7 @@ func hasColumns(ctx context.Context, db *beadsql.DB, table string, columns ...st
 }
 
 // Scan counts reaper candidates in a database without modifying anything.
-func Scan(db *beadsql.DB, dbName string, maxAge, purgeAge, mailDeleteAge, staleIssueAge time.Duration) (*ScanResult, error) {
+func Scan(db *beadsql.DB, townRoot, dbName string, maxAge, purgeAge, mailDeleteAge, staleIssueAge time.Duration) (*ScanResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), DefaultQueryTimeout)
 	defer cancel()
 
@@ -573,6 +592,9 @@ func Scan(db *beadsql.DB, dbName string, maxAge, purgeAge, mailDeleteAge, staleI
 	referencedIDs, err := liveAgentReferencedWispIDs(ctx, db)
 	if err != nil {
 		return nil, fmt.Errorf("compute live agent referenced ids: %w", err)
+	}
+	if err := addIntentWorkBeads(townRoot, referencedIDs); err != nil {
+		return nil, err
 	}
 	referencedClause, referencedArgs := wispExcludeClause(referencedIDs)
 
@@ -604,7 +626,8 @@ func Scan(db *beadsql.DB, dbName string, maxAge, purgeAge, mailDeleteAge, staleI
 
 	// Count purge candidates: closed wisps past purge_age.
 	// No parent check needed — closed wisps past the delete age are purgeable except
-	// for the ones a live agent bead still references, which Purge() also spares.
+	// for the ones a live agent bead or a seat's intent record still references,
+	// which Purge() also spares.
 	// The parent check (correlated subqueries on wisp_dependencies) was causing O(n*m) query
 	// cost with 1800+ closed wisps, leading to CPU spikes and connection timeouts (gt-wvd2).
 	purgeQuery := fmt.Sprintf(
@@ -693,7 +716,7 @@ func Scan(db *beadsql.DB, dbName string, maxAge, purgeAge, mailDeleteAge, staleI
 // Reap closes stale wisps in a database whose parent molecule is already closed.
 // Candidates are selected with read-only SQL on db; every close goes through
 // w (bd close --force), which may be nil only for a dry run.
-func Reap(db *beadsql.DB, w Writer, dbName string, maxAge time.Duration, dryRun bool) (*ReapResult, error) {
+func Reap(db *beadsql.DB, w Writer, townRoot, dbName string, maxAge time.Duration, dryRun bool) (*ReapResult, error) {
 	if !dryRun && w == nil {
 		return nil, ErrNoWriter
 	}
@@ -711,11 +734,15 @@ func Reap(db *beadsql.DB, w Writer, dbName string, maxAge time.Duration, dryRun 
 	if err != nil {
 		return nil, fmt.Errorf("compute live agent referenced ids: %w", err)
 	}
+	if err := addIntentWorkBeads(townRoot, referencedIDs); err != nil {
+		return nil, err
+	}
 	referencedClause, referencedArgs := wispExcludeClause(referencedIDs)
 	// Exclude agent beads (issue_type='agent') from reaping — they have persistent
 	// identity and should not be closed by the wisp reaper regardless of age.
 	// Exclude live merge-queue wisps (mrWhere) and any wisp a live agent still
-	// references as active_mr or hook_bead (referencedClause) — age is never
+	// references as active_mr or hook_bead, or a seat still names as its work
+	// bead (referencedClause) — age is never
 	// sufficient on its own to close these, since a dormant town can make a live MR
 	// look stale (gt-4okk). Every phase below carries both exclusions, the two
 	// immediate ones included: the protection is about the wisp, not about how it
@@ -870,13 +897,13 @@ func selectIDs(ctx context.Context, db *beadsql.DB, query string, args ...interf
 // report the partial purge instead of a silent zero (gt-2wesb). A chunk that
 // failed on a transient error is retried with backoff first, and
 // RetriedChunks counts the chunks that succeeded only on a retry (gt-ujklm).
-func Purge(db *beadsql.DB, w Writer, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool) (*PurgeResult, error) {
-	return purge(db, w, dbName, purgeAge, mailDeleteAge, dryRun, time.Sleep)
+func Purge(db *beadsql.DB, w Writer, townRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool) (*PurgeResult, error) {
+	return purge(db, w, townRoot, dbName, purgeAge, mailDeleteAge, dryRun, time.Sleep)
 }
 
 // purge is Purge with the wait between delete retries injected, so a test
 // drives the backoff on a fake and never sleeps (gt-ujklm).
-func purge(db *beadsql.DB, w Writer, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool, sleep func(time.Duration)) (*PurgeResult, error) {
+func purge(db *beadsql.DB, w Writer, townRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool, sleep func(time.Duration)) (*PurgeResult, error) {
 	if !dryRun && w == nil {
 		return nil, ErrNoWriter
 	}
@@ -886,7 +913,7 @@ func purge(db *beadsql.DB, w Writer, dbName string, purgeAge, mailDeleteAge time
 	}
 
 	// Purge closed wisps.
-	purged, anomalies, err := purgeClosedWisps(db, w, purgeAge, dryRun, recordFailures, &result.RetriedChunks, sleep)
+	purged, anomalies, err := purgeClosedWisps(db, w, townRoot, purgeAge, dryRun, recordFailures, &result.RetriedChunks, sleep)
 	result.WispsPurged = purged
 	result.Anomalies = append(result.Anomalies, anomalies...)
 	if err != nil {
@@ -907,20 +934,24 @@ func purge(db *beadsql.DB, w Writer, dbName string, purgeAge, mailDeleteAge time
 // chunk to onFailedChunks, so a partial purge keeps the chunks it could not
 // delete. It adds to *retriedChunks the chunks that succeeded only on a retry
 // (gt-ujklm).
-func purgeClosedWisps(db *beadsql.DB, w Writer, purgeAge time.Duration, dryRun bool, onFailedChunks func([]PurgeChunkFailure), retriedChunks *int, sleep func(time.Duration)) (int, []Anomaly, error) {
+func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot string, purgeAge time.Duration, dryRun bool, onFailedChunks func([]PurgeChunkFailure), retriedChunks *int, sleep func(time.Duration)) (int, []Anomaly, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	deleteCutoff := time.Now().UTC().Add(-purgeAge)
 	var anomalies []Anomaly
 
-	// A wisp a live agent bead still points at is spared: deleting it strands the
-	// pointer where no lookup can resolve it, which is the wedge — not the size of
-	// the table — that parks the polecat (gt-gyb6). The close path already spares
-	// these, so without this the same sweep deletes what the reap just protected.
+	// A wisp a live agent bead or a seat's intent record still points at is
+	// spared: deleting it strands the pointer where no lookup can resolve it,
+	// which is the wedge — not the size of the table — that parks the polecat
+	// (gt-gyb6). The close path already spares these, so without this the same
+	// sweep deletes what the reap just protected.
 	referencedIDs, err := liveAgentReferencedWispIDs(ctx, db)
 	if err != nil {
 		return 0, nil, fmt.Errorf("compute live agent referenced ids: %w", err)
+	}
+	if err := addIntentWorkBeads(townRoot, referencedIDs); err != nil {
+		return 0, nil, err
 	}
 	referencedClause, referencedArgs := wispExcludeClause(referencedIDs)
 

@@ -325,7 +325,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 			reapErrors++
 			continue
 		}
-		result, err := reaper.Reap(db, w, dbName, maxAge, dryRun)
+		result, err := reaper.Reap(db, w, d.config.TownRoot, dbName, maxAge, dryRun)
 		db.Close()
 		if err != nil {
 			d.logger.Printf("wisp_reaper: %s: reap error: %v", dbName, err)
@@ -386,7 +386,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 			purgeErrors++
 			continue
 		}
-		result, err := reaper.Purge(db, w, dbName, deleteAge, defaultMailDeleteAge, dryRun)
+		result, err := reaper.Purge(db, w, d.config.TownRoot, dbName, deleteAge, defaultMailDeleteAge, dryRun)
 		db.Close()
 		if err != nil {
 			d.logger.Printf("wisp_reaper: %s: purge error: %v", dbName, err)

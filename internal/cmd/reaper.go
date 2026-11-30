@@ -564,7 +564,7 @@ Use this to understand the state before deciding what to reap.`,
 				continue
 			}
 
-			result, err := reaper.Scan(db, dbName, maxAge, purgeAge, mailAge, staleAge)
+			result, err := reaper.Scan(db, townRoot, dbName, maxAge, purgeAge, mailAge, staleAge)
 			db.Close()
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "%s: scan error: %v\n", dbName, err)
@@ -690,7 +690,7 @@ Returns the count of reaped wisps. Use --dry-run to preview.`,
 				reapFailures++
 				continue
 			}
-			result, err := reaper.Reap(db, w, dbName, maxAge, reaperDryRun)
+			result, err := reaper.Reap(db, w, townRoot, dbName, maxAge, reaperDryRun)
 			db.Close()
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "%s: reap error: %v\n", dbName, err)
@@ -793,9 +793,9 @@ var reaperPurgeCmd = &cobra.Command{
 	Long: `Delete closed wisps past the purge-age threshold and closed mail
 past the mail-age threshold. Irreversible operation.
 
-Wisps a live agent bead still names as active_mr or hook_bead are kept, so the
-reference keeps resolving (gt-gyb6). They are purge candidates again once the
-pointer clears.
+Wisps a live agent bead still names as active_mr or hook_bead, or a seat's
+intent record names as its work bead, are kept, so the reference keeps
+resolving (gt-gyb6). They are purge candidates again once the pointer clears.
 
 When --db is provided, purges a single database. When omitted, auto-discovers
 all databases on the Dolt server and purges each one.
@@ -811,6 +811,10 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 			return err
 		}
 
+		// A town-less hand run is supported (reaperTrackerTargets): there is no
+		// town whose intent records it could read.
+		townRoot, _ := workspace.FindFromCwd()
+
 		databases := reaperDatabaseNames()
 
 		var outcomes []reaperPurgeOutcome
@@ -818,7 +822,7 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 			if err := waitBeforeReaperDatabase(clockwork.NewRealClock(), i, reaperDBDelay); err != nil {
 				return err
 			}
-			result, err := purgeReaperDatabase(dbName, purgeAge, mailAge)
+			result, err := purgeReaperDatabase(townRoot, dbName, purgeAge, mailAge)
 			outcomes = append(outcomes, reaperPurgeOutcome{db: dbName, result: result, err: err})
 		}
 
@@ -936,7 +940,7 @@ type reaperPurgeSession struct {
 // not a purge target (an invalid name or one whose schema is not the reaper's).
 // It returns the result even when the purge failed, so the command reports the
 // deletion it did make before exiting non-zero.
-func purgeReaperDatabase(dbName string, purgeAge, mailAge time.Duration) (*reaper.PurgeResult, error) {
+func purgeReaperDatabase(townRoot, dbName string, purgeAge, mailAge time.Duration) (*reaper.PurgeResult, error) {
 	return purgeReaperDatabaseWith(dbName, reaperDryRun, os.Stderr, reaperPurgeSession{
 		open: func() (*beadsql.DB, error) {
 			return reaper.OpenDB(reaperUserInfo(), reaperHost, reaperPort, dbName, 30*time.Second, 30*time.Second)
@@ -945,7 +949,7 @@ func purgeReaperDatabase(dbName string, purgeAge, mailAge time.Duration) (*reape
 		close:     func(db *beadsql.DB) error { return db.Close() },
 		writer:    func() (reaper.Writer, error) { return reaperWriter(dbName) },
 		purge: func(db *beadsql.DB, w reaper.Writer) (*reaper.PurgeResult, error) {
-			return reaper.Purge(db, w, dbName, purgeAge, mailAge, reaperDryRun)
+			return reaper.Purge(db, w, townRoot, dbName, purgeAge, mailAge, reaperDryRun)
 		},
 	})
 }
@@ -1196,6 +1200,10 @@ it by hand.`,
 			return err
 		}
 
+		// A town-less hand run is supported (reaperTrackerTargets): there is no
+		// town whose intent records it could read.
+		townRoot, _ := workspace.FindFromCwd()
+
 		autoCloseDisarmed, autoCloseReason := reaperAutoCloseDisarmed()
 
 		var totalReaped, totalMoleculeSteps, totalPurged, totalMailPurged, totalClosed, totalOpen int
@@ -1236,7 +1244,7 @@ it by hand.`,
 			}
 
 			// Scan
-			scanResult, err := reaper.Scan(db, dbName, maxAge, purgeAge, mailAge, staleAge)
+			scanResult, err := reaper.Scan(db, townRoot, dbName, maxAge, purgeAge, mailAge, staleAge)
 			if err != nil {
 				fmt.Printf("%s: scan error: %v\n", dbName, err)
 				db.Close()
@@ -1256,7 +1264,7 @@ it by hand.`,
 			}
 
 			// Reap
-			reapResult, err := reaper.Reap(db, w, dbName, maxAge, reaperDryRun)
+			reapResult, err := reaper.Reap(db, w, townRoot, dbName, maxAge, reaperDryRun)
 			if err != nil {
 				fmt.Printf("%s: reap error: %v\n", dbName, err)
 				openFailures++
@@ -1268,7 +1276,7 @@ it by hand.`,
 			}
 
 			// Purge
-			purgeResult, err := reaper.Purge(db, w, dbName, purgeAge, mailAge, reaperDryRun)
+			purgeResult, err := reaper.Purge(db, w, townRoot, dbName, purgeAge, mailAge, reaperDryRun)
 			if err != nil {
 				fmt.Printf("%s: purge error: %v\n", dbName, err)
 			} else {
@@ -1348,7 +1356,6 @@ it by hand.`,
 		fmt.Printf("  Closed:    %d stale issues\n", totalClosed)
 		fmt.Printf("  Open:      %d wisps remain\n", totalOpen)
 
-		townRoot, _ := workspace.FindFromCwd()
 		reportReaperRunOpenWisps(os.Stderr, townRoot, reaperRunAlert{
 			Sample:          reaper.OpenWispSample{OpenWisps: totalOpen, Databases: openDBs, DryRun: reaperDryRun},
 			WholeTown:       reaperDB == "" && !reaperJSON,

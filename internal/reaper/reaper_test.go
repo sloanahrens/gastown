@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"sort"
@@ -154,6 +155,148 @@ func TestAgentReferenceFieldPatterns(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s pattern on %q = %q, want %q", c.name, c.description, got, c.want)
 		}
+	}
+}
+
+// TestAgentBeadRetireSparesIntentWorkBeads: a wisp a seat's intent record names
+// as its work bead is kept by Scan, Reap and Purge even when no agent bead
+// exists, while a wisp nothing references is still swept (gt-arefvq).
+func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	agents := filepath.Join(town, ".runtime", "agents")
+	if err := os.MkdirAll(filepath.Join(agents, "gastown"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for rel, body := range map[string]string{
+		"witness.json":               `{"work_bead":"held-open"}`,
+		"gastown/polecat.flint.json": `{"work_bead":"held-closed"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(agents, filepath.FromSlash(rel)), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	old := time.Now().UTC().Add(-48 * time.Hour)
+	state := &fakeReaperState{
+		wisps: map[string]*fakeWisp{
+			"held-open":   {id: "held-open", status: "open", issueType: "task", createdAt: old},
+			"reaped":      {id: "reaped", status: "open", issueType: "task", createdAt: old},
+			"held-closed": {id: "held-closed", status: "closed", issueType: "task", createdAt: old, closedAt: old},
+			"purged":      {id: "purged", status: "closed", issueType: "task", createdAt: old, closedAt: old},
+		},
+		ops: map[int][]string{},
+	}
+	db := openFakeReaperDB(t, state)
+	t.Cleanup(func() { _ = db.Close() })
+
+	// Scan's preview counts the same set the sweeps write.
+	scan, err := Scan(db, town, "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if scan.ReapCandidates != 1 {
+		t.Errorf("Scan ReapCandidates = %d, want 1 (only reaped)", scan.ReapCandidates)
+	}
+	if scan.PurgeCandidates != 1 {
+		t.Errorf("Scan PurgeCandidates = %d, want 1 (only purged)", scan.PurgeCandidates)
+	}
+
+	res, err := Reap(db, state.writer(), town, "testdb", 24*time.Hour, false)
+	if err != nil {
+		t.Fatalf("Reap: %v", err)
+	}
+	if res.Reaped != 1 {
+		t.Errorf("Reaped = %d, want 1", res.Reaped)
+	}
+	if got := state.status("held-open"); got != "open" {
+		t.Errorf("held-open status = %q, want open (an intent record names it)", got)
+	}
+	if got := state.status("reaped"); got != "closed" {
+		t.Errorf("reaped status = %q, want closed (nothing references it)", got)
+	}
+
+	pres, err := Purge(db, state.writer(), town, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
+	if err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+	if pres.WispsPurged != 1 {
+		t.Errorf("WispsPurged = %d, want 1", pres.WispsPurged)
+	}
+	if _, ok := state.wisps["held-closed"]; !ok {
+		t.Error("held-closed was purged; an intent record names it")
+	}
+	if _, ok := state.wisps["purged"]; ok {
+		t.Error("purged survived; nothing references it")
+	}
+}
+
+// TestAgentBeadRetireUnreadableIntentRecordStopsSweep: a record that cannot be
+// read fails Scan, Reap and Purge instead of letting them run on a partial
+// protection set (gt-arefvq).
+func TestAgentBeadRetireUnreadableIntentRecordStopsSweep(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	agents := filepath.Join(town, ".runtime", "agents")
+	if err := os.MkdirAll(agents, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agents, "witness.json"), []byte(`{"work_bead":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	old := time.Now().UTC().Add(-48 * time.Hour)
+	tests := []struct {
+		name  string
+		sweep func(*fakeReaperState, *beadsql.DB) error
+	}{
+		{
+			name: "scan",
+			sweep: func(_ *fakeReaperState, db *beadsql.DB) error {
+				_, err := Scan(db, town, "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+				return err
+			},
+		},
+		{
+			name: "reap",
+			sweep: func(state *fakeReaperState, db *beadsql.DB) error {
+				_, err := Reap(db, state.writer(), town, "testdb", 24*time.Hour, false)
+				return err
+			},
+		},
+		{
+			name: "purge",
+			sweep: func(state *fakeReaperState, db *beadsql.DB) error {
+				_, err := Purge(db, state.writer(), town, "testdb", 7*24*time.Hour, 7*24*time.Hour, false)
+				return err
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			state := &fakeReaperState{
+				wisps: map[string]*fakeWisp{
+					"stale":  {id: "stale", status: "open", issueType: "task", createdAt: old},
+					"closed": {id: "closed", status: "closed", issueType: "task", createdAt: old, closedAt: old},
+				},
+				ops: map[int][]string{},
+			}
+			db := openFakeReaperDB(t, state)
+			t.Cleanup(func() { _ = db.Close() })
+
+			if err := tt.sweep(state, db); err == nil {
+				t.Fatal("sweep = nil error, want the unreadable intent record to stop it")
+			}
+			if got := state.status("stale"); got != "open" {
+				t.Errorf("stale status after a refused sweep = %q, want open", got)
+			}
+			if _, ok := state.wisps["closed"]; !ok {
+				t.Error("closed wisp was deleted by a refused purge")
+			}
+			if w := state.writer(); len(w.calls) != 0 {
+				t.Errorf("sweep made %d bd writes, want 0", len(w.calls))
+			}
+		})
 	}
 }
 
@@ -426,7 +569,7 @@ func TestScanStaleCountIsAtTheThresholdAskedFor(t *testing.T) {
 		mailAge  = 7 * 24 * time.Hour
 	)
 
-	belowFloor, err := Scan(db, "hq", maxAge, purgeAge, mailAge, time.Hour)
+	belowFloor, err := Scan(db, t.TempDir(), "hq", maxAge, purgeAge, mailAge, time.Hour)
 	if err != nil {
 		t.Fatalf("Scan below the floor: %v", err)
 	}
@@ -441,7 +584,7 @@ func TestScanStaleCountIsAtTheThresholdAskedFor(t *testing.T) {
 			belowFloor.StaleCandidates)
 	}
 
-	atFloor, err := Scan(db, "hq", maxAge, purgeAge, mailAge, MinStaleIssueAge)
+	atFloor, err := Scan(db, t.TempDir(), "hq", maxAge, purgeAge, mailAge, MinStaleIssueAge)
 	if err != nil {
 		t.Fatalf("Scan at the floor: %v", err)
 	}
@@ -890,7 +1033,7 @@ func TestScanFlagsStepsOrphanedByADeletedMolecule(t *testing.T) {
 	db := openFakeReaperDB(t, state)
 	t.Cleanup(func() { _ = db.Close() })
 
-	scan, err := Scan(db, "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -943,7 +1086,7 @@ func TestClosedMoleculeStepReapBehavior(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -955,7 +1098,7 @@ func TestClosedMoleculeStepReapBehavior(t *testing.T) {
 	}
 
 	beforeDryRun := state.statuses()
-	dryRun, err := Reap(db, state.writer(), "testdb", maxAge, true)
+	dryRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, true)
 	if err != nil {
 		t.Fatalf("dry-run Reap: %v", err)
 	}
@@ -973,7 +1116,7 @@ func TestClosedMoleculeStepReapBehavior(t *testing.T) {
 	}
 
 	preRealOps := state.opCounts()
-	realRun, err := Reap(db, state.writer(), "testdb", maxAge, false)
+	realRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false)
 	if err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
@@ -1038,7 +1181,7 @@ func TestReapExcludesLiveMergeQueueWisps(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1052,7 +1195,7 @@ func TestReapExcludesLiveMergeQueueWisps(t *testing.T) {
 		t.Fatalf("Scan ReapCandidates = %d, want 3", scan.ReapCandidates)
 	}
 
-	if _, err := Reap(db, state.writer(), "testdb", maxAge, false); err != nil {
+	if _, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false); err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
 
@@ -1117,7 +1260,7 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1125,7 +1268,7 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 		t.Fatalf("Scan MoleculeStepCandidates = %d, want 1 (step-plain): the preview must not promise a close the phase refuses", scan.MoleculeStepCandidates)
 	}
 
-	dryRun, err := Reap(db, state.writer(), "testdb", maxAge, true)
+	dryRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, true)
 	if err != nil {
 		t.Fatalf("dry-run Reap: %v", err)
 	}
@@ -1134,7 +1277,7 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 			dryRun.MoleculeStepsClosed, dryRun.AbsentParentClosed)
 	}
 
-	realRun, err := Reap(db, state.writer(), "testdb", maxAge, false)
+	realRun, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false)
 	if err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
@@ -1179,7 +1322,7 @@ func TestPurgeExcludesLiveAgentReferencedWisps(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	purgeAge := 7 * 24 * time.Hour
-	scan, err := Scan(db, "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1187,7 +1330,7 @@ func TestPurgeExcludesLiveAgentReferencedWisps(t *testing.T) {
 		t.Fatalf("Scan PurgeCandidates = %d, want 2 (referenced-by-nuked and unreferenced)", scan.PurgeCandidates)
 	}
 
-	purge, err := Purge(db, state.writer(), "testdb", purgeAge, 7*24*time.Hour, false)
+	purge, err := Purge(db, state.writer(), t.TempDir(), "testdb", purgeAge, 7*24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
@@ -1239,7 +1382,7 @@ func TestAgentReferencesResolvedFromIssuesTable(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1249,7 +1392,7 @@ func TestAgentReferencesResolvedFromIssuesTable(t *testing.T) {
 		t.Fatalf("Scan ReapCandidates = %d, want 3 (nuked-target, stale-orphan, unreferenced)", scan.ReapCandidates)
 	}
 
-	if _, err := Reap(db, state.writer(), "testdb", maxAge, false); err != nil {
+	if _, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false); err != nil {
 		t.Fatalf("real Reap: %v", err)
 	}
 	for _, id := range []string{"active-mr-target", "hook-bead-target"} {
@@ -1291,7 +1434,7 @@ func TestPurgeSparesAgentReferencedWispsFromIssuesTable(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	purgeAge := 7 * 24 * time.Hour
-	scan, err := Scan(db, "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -1299,7 +1442,7 @@ func TestPurgeSparesAgentReferencedWispsFromIssuesTable(t *testing.T) {
 		t.Fatalf("Scan PurgeCandidates = %d, want 1 (unreferenced)", scan.PurgeCandidates)
 	}
 
-	purge, err := Purge(db, state.writer(), "testdb", purgeAge, 7*24*time.Hour, false)
+	purge, err := Purge(db, state.writer(), t.TempDir(), "testdb", purgeAge, 7*24*time.Hour, false)
 	if err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
@@ -2254,7 +2397,7 @@ func TestMRProtectionTTLFreshLabelSetStaysProtected(t *testing.T) {
 	defer db.Close()
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -2288,7 +2431,7 @@ func TestMRProtectionTTLExpiredLabelSetBecomesReapable(t *testing.T) {
 	defer db.Close()
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -2297,7 +2440,7 @@ func TestMRProtectionTTLExpiredLabelSetBecomesReapable(t *testing.T) {
 	}
 
 	// And Reap actually closes it.
-	if _, err := Reap(db, state.writer(), "testdb", maxAge, false); err != nil {
+	if _, err := Reap(db, state.writer(), t.TempDir(), "testdb", maxAge, false); err != nil {
 		t.Fatalf("Reap: %v", err)
 	}
 	if got := state.status("expired-cleanup"); got != "closed" {
@@ -2336,7 +2479,7 @@ func TestMRProtectionTTLZeroLabelSetFallsBackToCreatedAt(t *testing.T) {
 	defer db.Close()
 
 	maxAge := 24 * time.Hour
-	scan, err := Scan(db, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	scan, err := Scan(db, t.TempDir(), "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
