@@ -906,7 +906,7 @@ func imageRefsInSource(src []byte) ([]string, error) {
 func TestImagePinDurabilityImageTableReadsConstantsAndRefusesUnreadable(t *testing.T) {
 	t.Parallel()
 	digest := "sha256:" + strings.Repeat("a", 64)
-	ref := "data.forgejo.org/oci/docker@" + digest
+	ref := "forgejo:3000/bot-registry/docker-mirror@" + digest
 
 	tests := []struct {
 		name    string
@@ -921,8 +921,8 @@ func TestImagePinDurabilityImageTableReadsConstantsAndRefusesUnreadable(t *testi
 		},
 		{
 			name: "a reference built from a constant",
-			src: "package templates\nconst (\n\tdockerImageDigest = \"" + digest + "\"\n" +
-				"\tDindImage = \"data.forgejo.org/oci/docker@\" + dockerImageDigest\n)",
+			src: "package templates\nconst (\n\tsweepDockerImageDigest = \"" + digest + "\"\n" +
+				"\tDindImage = \"forgejo:3000/bot-registry/docker-mirror@\" + sweepDockerImageDigest\n)",
 			want: []string{ref},
 		},
 		{

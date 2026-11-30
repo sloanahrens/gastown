@@ -1008,7 +1008,7 @@ func RenderDaemonCompose(s ComposeSpec) ([]byte, error) {
 				s.ScratchForgeSSHPort,
 				composeLiteral(ForgePostgresImage),
 				composeLiteral(ForgejoImage),
-				composeLiteral(DindImage),
+				composeLiteral(ScratchForgeDindImage),
 				names.egress,
 				composeLiteral(ForgejoRunnerImage),
 			)

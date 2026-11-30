@@ -46,9 +46,11 @@ const (
 	// the URL it changes.
 	ClaudeCLIURLFormat = "https://downloads.claude.ai/claude-code-releases/%s/linux-arm64/claude"
 
-	// dockerImageDigest is the upstream digest of the dind tag's image index,
-	// the engine DindImage runs. SweepDindImage names the town's copy of that
-	// image (sweepDockerImageDigest); gt-1mhhh8 moves this pin there too.
+	// dockerImageDigest is the upstream digest of the dind tag's image index:
+	// the engine the scratch Forgejo stack's own dind service runs, and the
+	// image the town's mirror was copied from. The daemon's engine runs the
+	// mirror instead, so this pin survives only for the stack that must name
+	// only the scratch forge (gt-1mhhh8).
 	dockerImageDigest = "sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
 
 	// sweepDockerImageDigest is the digest of docker-mirror's image index in the
@@ -62,11 +64,18 @@ const (
 	//	crane index filter --insecure <upstream>@<digest> --platform linux/amd64 --platform linux/arm64 -t forgejo:3000/bot-registry/docker-mirror:<first 8 of the upstream digest>
 	sweepDockerImageDigest = "sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc"
 
-	// DindImage is the Docker engine the daemon's tier sweep drives, pinned by
-	// digest rather than tag so a restart runs the engine the ladder proved.
-	// It is built from dockerImageDigest; SweepDindImage has its own pin until
-	// gt-1mhhh8 moves the daemon's engine to the mirror too (gt-3we5ru).
-	DindImage = "data.forgejo.org/oci/docker@" + dockerImageDigest
+	// DindImage is the Docker engine the daemon's own compose service runs in
+	// every render, pinned by digest rather than tag so a restart runs the
+	// engine the ladder proved. It is the town's mirror of the dind tag's image
+	// (sweepDockerImageDigest), the same reference SweepDindImage names, so an
+	// upstream deletion cannot stop the daemon from starting (gt-1mhhh8).
+	DindImage = "forgejo:3000/bot-registry/docker-mirror@" + sweepDockerImageDigest
+
+	// ScratchForgeDindImage is the Docker engine the scratch forge's own dind
+	// service runs: the upstream image, because the scratch Forgejo stack must
+	// name only the scratch forge and never the town registry's mirror
+	// (gt-1mhhh8). It is the one image pin left naming the upstream repository.
+	ScratchForgeDindImage = "data.forgejo.org/oci/docker@" + dockerImageDigest
 
 	// SweepDindImage is the Docker engine the sweep runner's sidecar runs, and the
 	// image the polecat image's docker client is copied from (gt-2u79h). It is
@@ -102,7 +111,7 @@ const (
 // each distinct reference once and sorted, for a verifier that checks one list
 // rather than naming the constants itself.
 func DigestPinnedImages() []string {
-	images := []string{DoltServerImage, DindImage, SweepDindImage}
+	images := []string{DoltServerImage, DindImage, SweepDindImage, ScratchForgeDindImage}
 	slices.Sort(images)
 	return slices.Compact(images)
 }
