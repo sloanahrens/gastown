@@ -1745,6 +1745,55 @@ func TestAnalysisBoxSearchOffPublishesThePanel(t *testing.T) {
 	}
 }
 
+// TestAnalysisBoxSearchOffPublishesTheCSV holds the joined landings table to
+// the box search being off: the run publishes landings.joined.csv with one row
+// per fixture landing, in the extract's order and carrying the extract's cells,
+// because the join is not part of the mango stage. The stamp-written-last rule
+// is held by TestAnalyseFailedStepKeepsTheOldPanelAndStamp.
+func TestAnalysisBoxSearchOffPublishesTheCSV(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTownWithPartialWeek(t)
+	opts := analysisOptions(town)
+	opts.BoxSearch = false
+	env, _ := analysisEnv(t, town, dayDir, nil)
+
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	if !res.Ran {
+		t.Fatal("RunAnalysis was not due on a town with no stamp")
+	}
+	extract, err := os.Open(filepath.Join(dayDir, landingsName))
+	if err != nil {
+		t.Fatalf("the extract's landings: %v", err)
+	}
+	defer extract.Close()
+	extractHeader, extractRows, err := ReadLandings(extract)
+	if err != nil {
+		t.Fatalf("the extract's landings: %v", err)
+	}
+	joinedFile, err := os.Open(filepath.Join(res.Dir, joinedName))
+	if err != nil {
+		t.Fatalf("the joined landings: %v", err)
+	}
+	defer joinedFile.Close()
+	_, joinedRows, err := ReadLandings(joinedFile)
+	if err != nil {
+		t.Fatalf("the joined landings: %v", err)
+	}
+	if len(joinedRows) != len(extractRows) {
+		t.Fatalf("the joined landings hold %d rows, want the extract's %d", len(joinedRows), len(extractRows))
+	}
+	for i, want := range extractRows {
+		for _, column := range extractHeader {
+			if got := joinedRows[i][column]; got != want[column] {
+				t.Errorf("joined row %d (%s) %s = %q, want the extract's %q", i, want["bead"], column, got, want[column])
+			}
+		}
+	}
+}
+
 // TestEnsureMango holds the build to a host with go on PATH. Without go the
 // binary at MangoBin is used as it is, and a missing one is an error naming
 // its platform path; with go the build writes into that path.
