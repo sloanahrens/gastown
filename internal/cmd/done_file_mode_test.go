@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
@@ -161,32 +161,71 @@ func TestNoBeadAccessDoneStopsAFileModeSeatBeforeTheDoltPush(t *testing.T) {
 }
 
 // noBeadAccessDoneStore is the bead store a file-mode gt done must never
-// reach: a bead read fails the test. It wraps a non-nil fake, so a method it
-// does not override answers from the fake instead of panicking on an embedded
-// nil client (gt-ekxgzt).
+// reach: every method fails the test. It declares the whole beads.Client
+// surface explicitly, with no embedded fake, so no method answers silently and
+// passes (gt-ekxgzt).
 type noBeadAccessDoneStore struct {
-	*beadsfake.Fake
 	t     *testing.T
 	calls int
 }
 
-func (s *noBeadAccessDoneStore) Show(id string) (*beads.Issue, error) {
+var _ beads.Client = (*noBeadAccessDoneStore)(nil)
+
+// refuse records a bead call and fails the test: a file-mode gt done makes none.
+func (s *noBeadAccessDoneStore) refuse(method string) {
 	s.calls++
-	s.t.Errorf("file-mode gt done read bead %q; it must make no bead call", id)
-	return nil, nil
+	s.t.Errorf("file-mode gt done called %s; it must make no bead call", method)
 }
+
+func (s *noBeadAccessDoneStore) Show(string) (*beads.Issue, error) { s.refuse("Show"); return nil, nil }
+func (s *noBeadAccessDoneStore) ShowText(string, []string) (string, error) { s.refuse("ShowText"); return "", nil }
+func (s *noBeadAccessDoneStore) ShowMultiple([]string) (map[string]*beads.Issue, error) { s.refuse("ShowMultiple"); return nil, nil }
+func (s *noBeadAccessDoneStore) List(beads.ListOptions) ([]*beads.Issue, error) { s.refuse("List"); return nil, nil }
+func (s *noBeadAccessDoneStore) ListByAssignee(string) ([]*beads.Issue, error) { s.refuse("ListByAssignee"); return nil, nil }
+func (s *noBeadAccessDoneStore) GetAssignedIssue(string) (*beads.Issue, error) { s.refuse("GetAssignedIssue"); return nil, nil }
+func (s *noBeadAccessDoneStore) ListIssueStatuses(...beads.IssueStatus) ([]*beads.Issue, error) { s.refuse("ListIssueStatuses"); return nil, nil }
+func (s *noBeadAccessDoneStore) ListAssignedIssueStatuses(string, ...beads.IssueStatus) ([]*beads.Issue, error) { s.refuse("ListAssignedIssueStatuses"); return nil, nil }
+func (s *noBeadAccessDoneStore) Ready() ([]*beads.Issue, error) { s.refuse("Ready"); return nil, nil }
+func (s *noBeadAccessDoneStore) ReadyAll() ([]*beads.Issue, error) { s.refuse("ReadyAll"); return nil, nil }
+func (s *noBeadAccessDoneStore) ReadyFiltered(beads.ReadyOptions) ([]*beads.Issue, error) { s.refuse("ReadyFiltered"); return nil, nil }
+func (s *noBeadAccessDoneStore) Children(string) ([]*beads.Issue, error) { s.refuse("Children"); return nil, nil }
+func (s *noBeadAccessDoneStore) ChildrenOf(...string) (map[string][]*beads.Issue, error) { s.refuse("ChildrenOf"); return nil, nil }
+func (s *noBeadAccessDoneStore) Comments(string) ([]beads.Comment, error) { s.refuse("Comments"); return nil, nil }
+func (s *noBeadAccessDoneStore) Create(beads.CreateOptions) (*beads.Issue, error) { s.refuse("Create"); return nil, nil }
+func (s *noBeadAccessDoneStore) Update(string, beads.UpdateOptions) error { s.refuse("Update"); return nil }
+func (s *noBeadAccessDoneStore) Close(...string) error { s.refuse("Close"); return nil }
+func (s *noBeadAccessDoneStore) CloseWithReason(string, ...string) error { s.refuse("CloseWithReason"); return nil }
+func (s *noBeadAccessDoneStore) ForceCloseWithReason(string, ...string) error { s.refuse("ForceCloseWithReason"); return nil }
+func (s *noBeadAccessDoneStore) DeleteIssues(...string) error    { s.refuse("DeleteIssues"); return nil }
+func (s *noBeadAccessDoneStore) Release(string) error            { s.refuse("Release"); return nil }
+func (s *noBeadAccessDoneStore) AddComment(string, string) error { s.refuse("AddComment"); return nil }
+func (s *noBeadAccessDoneStore) AddCommentAs(string, string, string) error { s.refuse("AddCommentAs"); return nil }
+func (s *noBeadAccessDoneStore) AddDependency(string, string) error { s.refuse("AddDependency"); return nil }
+func (s *noBeadAccessDoneStore) AddTypedDependency(string, string, string) error { s.refuse("AddTypedDependency"); return nil }
+func (s *noBeadAccessDoneStore) DepList(string, string) ([]beads.IssueDep, error) { s.refuse("DepList"); return nil, nil }
+func (s *noBeadAccessDoneStore) DepListUp(string, string) ([]beads.IssueDep, error) { s.refuse("DepListUp"); return nil, nil }
+func (s *noBeadAccessDoneStore) RemoveDependency(string, string) error { s.refuse("RemoveDependency"); return nil }
+func (s *noBeadAccessDoneStore) AppendNotes(string, string) error { s.refuse("AppendNotes"); return nil }
+func (s *noBeadAccessDoneStore) GateCheck(...string) (string, error) { s.refuse("GateCheck"); return "", nil }
+func (s *noBeadAccessDoneStore) ReleaseIfAssignee(string, string) (bool, error) { s.refuse("ReleaseIfAssignee"); return false, nil }
+func (s *noBeadAccessDoneStore) TransferIfAssignee(string, string, string, string) (bool, error) { s.refuse("TransferIfAssignee"); return false, nil }
+func (s *noBeadAccessDoneStore) WriteCostSample(context.Context, beads.Sample) error { s.refuse("WriteCostSample"); return nil }
+func (s *noBeadAccessDoneStore) ReadCostSamples(context.Context, string, time.Time, int) ([]beads.Sample, error) { s.refuse("ReadCostSamples"); return nil, nil }
+func (s *noBeadAccessDoneStore) CheckUsageRecordRow(context.Context, beads.UsageRecordRow) error { s.refuse("CheckUsageRecordRow"); return nil }
+func (s *noBeadAccessDoneStore) WriteUsageRecord(context.Context, beads.UsageRecordRow) error { s.refuse("WriteUsageRecord"); return nil }
+func (s *noBeadAccessDoneStore) ReadUsageRecords(context.Context, time.Time, int) ([]beads.UsageRecordRow, error) { s.refuse("ReadUsageRecords"); return nil, nil }
 
 // TestNoBeadAccessDoneMakesNoBeadCall: a successful file-mode gt done pushes
 // the seat's branch with git and writes result.json without running the dolt
 // submission. runDoneWork's submit door stands in for done.Run, the one path
-// that reaches the seat's bead, and its store fake fails the test on any read,
+// that reaches the seat's bead, and its store fake fails the test on any call,
 // so a file-mode run that opened the bead would fail here (gt-ekxgzt).
 func TestNoBeadAccessDoneMakesNoBeadCall(t *testing.T) {
 	t.Parallel()
 	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
 	sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
 	g := &fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
-	store := &noBeadAccessDoneStore{Fake: beadsfake.New(), t: t}
+	store := &noBeadAccessDoneStore{t: t}
 	submit := func(done.Options) error {
 		store.Show(doneFileSeatBead)
 		return nil
