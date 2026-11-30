@@ -395,75 +395,6 @@ func mrProtectedJoin(maxProtection time.Duration, cutoff time.Time) (joinClause,
 	return
 }
 
-var activeMRFieldPattern = regexp.MustCompile(`(?m)^active_mr:\s*(\S+)\s*$`)
-var hookBeadFieldPattern = regexp.MustCompile(`(?m)^hook_bead:\s*(\S+)\s*$`)
-var agentStateFieldPattern = regexp.MustCompile(`(?m)^agent_state:\s*(\S+)\s*$`)
-
-// agentBeadWispQuery and agentBeadIssueQuery locate agent beads in the two stores
-// they can occupy. Identity is the 'gt:agent' label: agent beads are created as
-// issue_type='task' (internal/beads/beads_agent.go), so a type of 'agent' matches
-// none of them, and their durable home is the issues table — wisps holds copies
-// the retired gt dolt migrate-wisps command made. Reading the type
-// from wisps alone matched zero rows in every rig database, leaving the
-// reference protection below disarmed (gt-l6y9).
-const (
-	agentBeadWispQuery  = `SELECT description FROM wisps WHERE issue_type = 'agent' OR id IN (SELECT issue_id FROM wisp_labels WHERE label = 'gt:agent')`
-	agentBeadIssueQuery = `SELECT description FROM issues WHERE issue_type = 'agent' OR id IN (SELECT issue_id FROM labels WHERE label = 'gt:agent')`
-)
-
-// liveAgentReferencedWispIDs returns the set of wisp IDs a live (non-nuked) agent
-// bead still names as its active_mr or hook_bead. Both are durable pointers into
-// the wisp tables, so a sweep that removes the target leaves the reference
-// dangling and unreconcilable — the polecat then waits on work that cannot be
-// looked up (gt-gyb6, gt-4okk). The protection lapses when the pointer does: on
-// the agent's next MR, on hook release, or on nuke. Both agent-bead stores are
-// read (agentBeadWispQuery, agentBeadIssueQuery).
-func liveAgentReferencedWispIDs(ctx context.Context, db *beadsql.DB) (map[string]bool, error) {
-	protected := make(map[string]bool)
-
-	if err := collectAgentReferences(ctx, db, agentBeadWispQuery, protected); err != nil {
-		return nil, err
-	}
-
-	// A database whose issues table is absent is tolerated here the way Scan
-	// tolerates it for its mail count: beads may keep that table on a separate
-	// Dolt instance.
-	if err := collectAgentReferences(ctx, db, agentBeadIssueQuery, protected); err != nil && !isTableNotFound(err) {
-		return nil, err
-	}
-	return protected, nil
-}
-
-// collectAgentReferences adds to protected every wisp ID named as active_mr or
-// hook_bead by an agent bead in the rows query returns.
-func collectAgentReferences(ctx context.Context, db *beadsql.DB, query string, protected map[string]bool) error {
-	rows, err := db.QueryContext(ctx, query)
-	if err != nil {
-		return fmt.Errorf("query agent beads for references: %w", err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var description string
-		if err := rows.Scan(&description); err != nil {
-			return fmt.Errorf("scan agent bead description: %w", err)
-		}
-		// A nuked agent is gone; its pointers stop holding wisps open.
-		if m := agentStateFieldPattern.FindStringSubmatch(description); m != nil && m[1] == "nuked" {
-			continue
-		}
-		for _, pattern := range []*regexp.Regexp{activeMRFieldPattern, hookBeadFieldPattern} {
-			if m := pattern.FindStringSubmatch(description); m != nil && m[1] != "null" {
-				protected[m[1]] = true
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read agent bead descriptions: %w", err)
-	}
-	return nil
-}
-
 // TownRoot is the town whose seats' intent records protect a wisp, a distinct
 // type from the database name beside it so the two cannot be swapped, and its
 // zero value is a town-less run that reads no records (gt-arefvq).
@@ -594,10 +525,7 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 	moleculeStepJoin := closedMoleculeStepJoin("closed_molecule_step")
 	moleculeStepExcludeJoin := closedMoleculeStepExcludeJoin("closed_molecule_step")
 	mrJoin, mrWhere := mrProtectedJoin(DefaultMRProtectionTTL, now.Add(-DefaultMRProtectionTTL))
-	referencedIDs, err := liveAgentReferencedWispIDs(ctx, db)
-	if err != nil {
-		return nil, fmt.Errorf("compute live agent referenced ids: %w", err)
-	}
+	referencedIDs := make(map[string]bool)
 	if err := addIntentWorkBeads(townRoot, referencedIDs); err != nil {
 		return nil, err
 	}
@@ -605,8 +533,8 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 
 	// Closed-molecule steps are counted with the same exclusions the phase that
 	// closes them carries: a step-wisp of a closed molecule can also be an MR
-	// wisp or the active_mr/hook_bead a live agent still points at, and the
-	// preview must not promise a close the sweep will refuse (gt-u0zq0).
+	// wisp or the work bead a seat's intent record names, and the preview must
+	// not promise a close the sweep will refuse (gt-u0zq0).
 	moleculeStepQuery := fmt.Sprintf(
 		"SELECT COUNT(*) FROM wisps w %s %s WHERE %s AND w.issue_type != 'agent' AND %s%s",
 		moleculeStepJoin, mrJoin, openWispStatusWhere, mrWhere, referencedClause)
@@ -631,8 +559,8 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 
 	// Count purge candidates: closed wisps past purge_age.
 	// No parent check needed — closed wisps past the delete age are purgeable except
-	// for the ones a live agent bead or a seat's intent record still references,
-	// which Purge() also spares.
+	// for the ones a seat's intent record still references, which Purge() also
+	// spares.
 	// The parent check (correlated subqueries on wisp_dependencies) was causing O(n*m) query
 	// cost with 1800+ closed wisps, leading to CPU spikes and connection timeouts (gt-wvd2).
 	purgeQuery := fmt.Sprintf(
@@ -735,20 +663,16 @@ func Reap(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, maxAge tim
 	moleculeStepJoin := closedMoleculeStepJoin("closed_molecule_step")
 	moleculeStepExcludeJoin := closedMoleculeStepExcludeJoin("closed_molecule_step")
 	mrJoin, mrWhere := mrProtectedJoin(DefaultMRProtectionTTL, now.Add(-DefaultMRProtectionTTL))
-	referencedIDs, err := liveAgentReferencedWispIDs(ctx, db)
-	if err != nil {
-		return nil, fmt.Errorf("compute live agent referenced ids: %w", err)
-	}
+	referencedIDs := make(map[string]bool)
 	if err := addIntentWorkBeads(townRoot, referencedIDs); err != nil {
 		return nil, err
 	}
 	referencedClause, referencedArgs := wispExcludeClause(referencedIDs)
 	// Exclude agent beads (issue_type='agent') from reaping — they have persistent
 	// identity and should not be closed by the wisp reaper regardless of age.
-	// Exclude live merge-queue wisps (mrWhere) and any wisp a live agent still
-	// references as active_mr or hook_bead, or that a seat still names as its
-	// work bead (referencedClause) — age is never sufficient on its own to
-	// close these, since a dormant town can make a live MR look stale
+	// Exclude live merge-queue wisps (mrWhere) and any wisp a seat still names
+	// as its work bead (referencedClause) — age is never sufficient on its own
+	// to close these, since a dormant town can make a live MR look stale
 	// (gt-4okk). Every phase below carries both exclusions, the two immediate
 	// ones included: the protection is about the wisp, not about how it became
 	// a candidate (gt-u0zq0).
@@ -811,11 +735,11 @@ func Reap(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, maxAge tim
 	// phases' closes landed, and a failed phase's ids would otherwise be
 	// re-selected by the next one under a different reason.
 	//
-	// Every phase carries the MR and live-reference protections (mrWhere,
+	// Every phase carries the MR and intent-reference protections (mrWhere,
 	// referencedClause), not just the age sweep below: a step-wisp of a closed
-	// molecule can also be an MR wisp or the active_mr/hook_bead a live agent
-	// still points at, and closing it from this phase would dangle that
-	// reference exactly as the age sweep would (gt-u0zq0).
+	// molecule can also be an MR wisp or the work bead a seat's intent record
+	// names, and closing it from this phase would strand that reference exactly
+	// as the age sweep would (gt-u0zq0).
 	moleculeStepsClosed, err := closeWispsSelected(ctx, db, w, moleculeStepIDQuery, referencedArgs,
 		"reaper: parent molecule closed", "closed molecule steps")
 	result.MoleculeStepsClosed = moleculeStepsClosed
@@ -946,15 +870,11 @@ func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot TownRoot, purgeAge time
 	deleteCutoff := time.Now().UTC().Add(-purgeAge)
 	var anomalies []Anomaly
 
-	// A wisp a live agent bead or a seat's intent record still points at is
-	// spared: deleting it strands the pointer where no lookup can resolve it,
-	// which is the wedge — not the size of the table — that parks the polecat
-	// (gt-gyb6). The close path already spares these, so without this the same
-	// sweep deletes what the reap just protected.
-	referencedIDs, err := liveAgentReferencedWispIDs(ctx, db)
-	if err != nil {
-		return 0, nil, fmt.Errorf("compute live agent referenced ids: %w", err)
-	}
+	// A wisp a seat's intent record still points at is spared: deleting it
+	// strands the pointer where no lookup can resolve it (gt-gyb6). The close
+	// path already spares these, so without this the same sweep deletes what the
+	// reap just protected.
+	referencedIDs := make(map[string]bool)
 	if err := addIntentWorkBeads(townRoot, referencedIDs); err != nil {
 		return 0, nil, err
 	}
@@ -1495,8 +1415,8 @@ func trackerWispFilter(rig TrackerRig, statuses ...string) api.ListFilter {
 // into a tracker-open-stale anomaly, because trackerd's own loop closes them
 // and the scan must say so rather than report them as something the reap does.
 // Every open wisp counts as open. The counts come before the tracker's
-// protections (merge requests, open parents, live agent references) take theirs
-// out, so the purge can reap fewer than the scan reports.
+// protections (merge requests, open parents) take theirs out, so the purge can
+// reap fewer than the scan reports.
 //
 // The tracker holds no mail and no stale issues in a rig's wisp reads, so those
 // are not counted; the tracker-scope anomaly says so instead of a silent zero.

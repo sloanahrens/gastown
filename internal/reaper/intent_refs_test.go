@@ -24,6 +24,11 @@ func TestAgentBeadRetireIntentRefs(t *testing.T) {
 			want: map[string]struct{}{"gt-rig": {}, "gt-town": {}},
 		},
 		{
+			name:  "a slung bead names the working seat's bead",
+			files: map[string]string{"gastown/polecat.flint.json": `{"slung_bead":"gt-work"}`},
+			want:  map[string]struct{}{"gt-work": {}},
+		},
+		{
 			name:  "empty work bead names nothing",
 			files: map[string]string{"gastown/witness.json": `{"work_bead":""}`},
 			want:  map[string]struct{}{},

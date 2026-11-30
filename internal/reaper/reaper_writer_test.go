@@ -225,16 +225,14 @@ func TestReapCountsOnlyWhatBdClosed(t *testing.T) {
 }
 
 // TestPurgeDeletesThroughBd: closed wisps past purge age are deleted with
-// bd delete, and a wisp a live agent still references is not in the batch.
+// bd delete.
 func TestPurgeDeletesThroughBd(t *testing.T) {
 	t.Parallel()
 	old := time.Now().UTC().Add(-30 * 24 * time.Hour)
 	state := &fakeReaperState{
 		wisps: map[string]*fakeWisp{
-			"done-a":     {id: "done-a", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"done-b":     {id: "done-b", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"referenced": {id: "referenced", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"live-agent": {id: "live-agent", status: "open", issueType: "agent", createdAt: time.Now().UTC(), description: "agent_state: working\nhook_bead: referenced\n"},
+			"done-a": {id: "done-a", status: "closed", issueType: "task", createdAt: old, closedAt: old},
+			"done-b": {id: "done-b", status: "closed", issueType: "task", createdAt: old, closedAt: old},
 		},
 		ops: map[int][]string{},
 	}

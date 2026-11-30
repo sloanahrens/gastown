@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -136,33 +135,6 @@ func TestWispExcludeClause(t *testing.T) {
 	}
 }
 
-func TestAgentReferenceFieldPatterns(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name        string
-		pattern     *regexp.Regexp
-		description string
-		want        string
-	}{
-		{"active_mr", activeMRFieldPattern, "agent_state: working\nactive_mr: gt-wisp-miky\n", "gt-wisp-miky"},
-		{"active_mr null", activeMRFieldPattern, "agent_state: working\nactive_mr: null\n", "null"},
-		{"hook_bead is not active_mr", activeMRFieldPattern, "agent_state: working\nhook_bead: gt-wisp-miky\n", ""},
-		{"hook_bead", hookBeadFieldPattern, "agent_state: working\nhook_bead: gt-wisp-miky\n", "gt-wisp-miky"},
-		{"hook_bead null", hookBeadFieldPattern, "agent_state: working\nhook_bead: null\n", "null"},
-		{"active_mr is not hook_bead", hookBeadFieldPattern, "agent_state: working\nactive_mr: gt-wisp-miky\n", ""},
-	}
-	for _, c := range cases {
-		m := c.pattern.FindStringSubmatch(c.description)
-		got := ""
-		if m != nil {
-			got = m[1]
-		}
-		if got != c.want {
-			t.Errorf("%s pattern on %q = %q, want %q", c.name, c.description, got, c.want)
-		}
-	}
-}
-
 // TestAgentBeadRetireSparesIntentWorkBeads: a wisp a seat's intent record names
 // as its work bead is kept by Scan, Reap and Purge even when no agent bead
 // exists, while a wisp nothing references is still swept (gt-arefvq).
@@ -235,6 +207,57 @@ func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
 	}
 	if _, ok := state.wisps["purged"]; ok {
 		t.Error("purged survived; nothing references it")
+	}
+}
+
+// TestAgentBeadRetireSlungBeadNamesTheWorkingWisp: a wisp a seat's intent record
+// names as the bead it was slung on (slung_bead) is spared by Scan and Reap with
+// no agent bead, the coverage the agent bead's hook_bead gave while a seat works
+// (gt-umr7e0). A wisp nothing names is still swept.
+func TestAgentBeadRetireSlungBeadNamesTheWorkingWisp(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	agents := filepath.Join(town, ".runtime", "agents")
+	if err := os.MkdirAll(filepath.Join(agents, "gastown"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agents, "gastown", "polecat.flint.json"), []byte(`{"slung_bead":"working-wisp"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// A fixed past instant: the sweep's cutoff is now-relative, so these wisps
+	// are stale without the test reading the clock.
+	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
+	state := &fakeReaperState{
+		wisps: map[string]*fakeWisp{
+			"working-wisp": {id: "working-wisp", status: "hooked", issueType: "task", createdAt: old},
+			"unreferenced": {id: "unreferenced", status: "open", issueType: "task", createdAt: old},
+		},
+		ops: map[int][]string{},
+	}
+	db := openFakeReaperDB(t, state)
+	t.Cleanup(func() { _ = db.Close() })
+
+	scan, err := Scan(db, TownRoot(town), "testdb", 24*time.Hour, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if scan.ReapCandidates != 1 {
+		t.Errorf("Scan ReapCandidates = %d, want 1 (only unreferenced)", scan.ReapCandidates)
+	}
+
+	res, err := Reap(db, state.writer(), TownRoot(town), "testdb", 24*time.Hour, false)
+	if err != nil {
+		t.Fatalf("Reap: %v", err)
+	}
+	if res.Reaped != 1 {
+		t.Errorf("Reaped = %d, want 1", res.Reaped)
+	}
+	if got := state.status("working-wisp"); got != "hooked" {
+		t.Errorf("working-wisp status = %q, want hooked (its seat's record names it)", got)
+	}
+	if got := state.status("unreferenced"); got != "closed" {
+		t.Errorf("unreferenced status = %q, want closed (nothing names it)", got)
 	}
 }
 
@@ -903,7 +926,7 @@ func TestReapQueryNoDatabaseNameInjection(t *testing.T) {
 }
 
 // TestPurgeDigestQueryNoDatabaseNameInjection verifies that the purge digest
-// query interpolates only the live-reference exclusion clause, never dbName.
+// query interpolates only the intent-reference exclusion clause, never dbName.
 func TestPurgeDigestQueryNoDatabaseNameInjection(t *testing.T) {
 	t.Parallel()
 	// Mirrors purgeClosedWisps: the exclusion is parameterized, so the literal
@@ -1163,25 +1186,23 @@ func TestClosedMoleculeStepReapBehavior(t *testing.T) {
 	}
 }
 
-// TestReapExcludesLiveMergeQueueWisps is a regression test for gt-4okk: the
-// reaper's age-sweep closed a live merge-queue MR wisp (and the witness gc
-// purged it irrecoverably two minutes later) because age was the only signal
-// and a dormant town made the still-queued MR look abandoned. Age must never
-// be sufficient on its own to reap an MR wisp, its tracking cleanup wisp, or
-// anything a live agent still references as active_mr.
-func TestReapExcludesLiveMergeQueueWisps(t *testing.T) {
+// TestAgentBeadRetireOpenMRWispNeedsNoIntentRecord is the regression test for
+// gt-4okk: the reaper's age-sweep closed a live merge-queue MR wisp (and the
+// witness gc purged it irrecoverably two minutes later) because age was the only
+// signal and a dormant town made the still-queued MR look abandoned. With no
+// intent record naming it, an open MR wisp is still spared by its label alone,
+// and nothing reads an agent bead to find it.
+func TestAgentBeadRetireOpenMRWispNeedsNoIntentRecord(t *testing.T) {
 	t.Parallel()
-	now := time.Now().UTC()
-	old := now.Add(-48 * time.Hour)
+	// A fixed past instant: the sweeps' cutoffs are now-relative, so these
+	// wisps are stale without the test reading the clock.
+	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
 	state := &fakeReaperState{
 		wisps: map[string]*fakeWisp{
-			"old-mr-wisp":            {id: "old-mr-wisp", status: "open", issueType: "task", createdAt: old, labels: []string{"gt:merge-request"}},
-			"old-cleanup-open-mr":    {id: "old-cleanup-open-mr", status: "open", issueType: "task", createdAt: old, labels: []string{"cleanup", "state:merge-requested"}},
-			"old-cleanup-no-mr":      {id: "old-cleanup-no-mr", status: "open", issueType: "task", createdAt: old, labels: []string{"cleanup", "state:clean"}},
-			"old-active-mr-target":   {id: "old-active-mr-target", status: "open", issueType: "task", createdAt: old},
-			"old-stale-orphan":       {id: "old-stale-orphan", status: "open", issueType: "task", createdAt: old},
-			"live-agent":             {id: "live-agent", status: "open", issueType: "agent", createdAt: now, description: "agent_state: working\nactive_mr: old-active-mr-target\n"},
-			"nuked-agent-active-ref": {id: "nuked-agent-active-ref", status: "open", issueType: "agent", createdAt: now, description: "agent_state: nuked\nactive_mr: old-stale-orphan\n"},
+			"old-mr-wisp":         {id: "old-mr-wisp", status: "open", issueType: "task", createdAt: old, labels: []string{"gt:merge-request"}},
+			"old-cleanup-open-mr": {id: "old-cleanup-open-mr", status: "open", issueType: "task", createdAt: old, labels: []string{"cleanup", "state:merge-requested"}},
+			"old-cleanup-no-mr":   {id: "old-cleanup-no-mr", status: "open", issueType: "task", createdAt: old, labels: []string{"cleanup", "state:clean"}},
+			"old-stale-orphan":    {id: "old-stale-orphan", status: "open", issueType: "task", createdAt: old},
 		},
 		ops: map[int][]string{},
 	}
@@ -1193,12 +1214,10 @@ func TestReapExcludesLiveMergeQueueWisps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
-	// old-mr-wisp is protected by its gt:merge-request label; old-active-mr-target
-	// is spared by live-agent's active_mr. The three other old wisps are
-	// eligible: old-cleanup-open-mr's merge-requested state was last set 48h ago
-	// (createdAt, no label_set event), past the 24h protection TTL (gt-apam);
-	// old-cleanup-no-mr never requested; old-stale-orphan's nuked-agent ref has
-	// lapsed.
+	// old-mr-wisp is protected by its gt:merge-request label. The three other
+	// wisps are eligible: old-cleanup-open-mr's merge-requested state was set
+	// far before the 24h protection TTL (createdAt, no label_set event,
+	// gt-apam); old-cleanup-no-mr never requested; old-stale-orphan is plain.
 	if scan.ReapCandidates != 3 {
 		t.Fatalf("Scan ReapCandidates = %d, want 3", scan.ReapCandidates)
 	}
@@ -1207,29 +1226,25 @@ func TestReapExcludesLiveMergeQueueWisps(t *testing.T) {
 		t.Fatalf("real Reap: %v", err)
 	}
 
-	for _, id := range []string{"old-mr-wisp", "old-active-mr-target"} {
-		if got := state.status(id); got != "open" {
-			t.Fatalf("%s status = %q, want open (protected)", id, got)
-		}
+	if got := state.status("old-mr-wisp"); got != "open" {
+		t.Errorf("old-mr-wisp status = %q, want open: its label protects it with no intent record", got)
 	}
 	for _, id := range []string{"old-cleanup-open-mr", "old-cleanup-no-mr", "old-stale-orphan"} {
 		if got := state.status(id); got != "closed" {
-			t.Fatalf("%s status = %q, want closed (not protected)", id, got)
+			t.Errorf("%s status = %q, want closed (not protected)", id, got)
 		}
 	}
 }
 
-// TestReapProtectsMRAndReferencedStepsInEveryPhase: the closed-molecule and
-// absent-parent phases close their wisps on their own, without waiting for the
-// age sweep, and each of their SELECTs carries the same MR and live-reference
-// exclusions the sweep's does. A step-wisp of a closed molecule can itself be
-// an MR wisp, or the active_mr/hook_bead a live agent still points at; closing
-// it from one of those phases dangles the reference exactly as the age sweep
+// TestReapProtectsMRStepsInEveryPhase: the closed-molecule and absent-parent
+// phases close their wisps on their own, without waiting for the age sweep, and
+// each of their SELECTs carries the same MR exclusions the sweep's does. A
+// step-wisp of a closed molecule can itself be an MR wisp; closing it from one
+// of those phases would strip an open merge request exactly as the age sweep
 // would (gt-u0zq0).
-func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
+func TestReapProtectsMRStepsInEveryPhase(t *testing.T) {
 	t.Parallel()
-	now := time.Now().UTC()
-	old := now.Add(-48 * time.Hour)
+	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
 	state := &fakeReaperState{
 		wisps: map[string]*fakeWisp{
 			"mol-closed": {id: "mol-closed", status: "closed", issueType: "molecule", createdAt: old},
@@ -1237,29 +1252,19 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 				id: "step-mr", status: "open", issueType: "task", createdAt: old,
 				labels: []string{"gt:merge-request"},
 			},
-			"step-referenced": {id: "step-referenced", status: "open", issueType: "task", createdAt: old},
-			"step-plain":      {id: "step-plain", status: "open", issueType: "task", createdAt: old},
+			"step-plain": {id: "step-plain", status: "open", issueType: "task", createdAt: old},
 			"absent-mr": {
 				id: "absent-mr", status: "open", issueType: "task", createdAt: old,
 				labels: []string{"gt:merge-request"},
 			},
-			"absent-referenced": {id: "absent-referenced", status: "open", issueType: "task", createdAt: old},
-			"absent-plain":      {id: "absent-plain", status: "open", issueType: "task", createdAt: old},
-			// The live agent those references belong to; a nuked one's would
-			// not spare them (see TestPurgeExcludesLiveAgentReferencedWisps).
-			"live-agent": {
-				id: "live-agent", status: "open", issueType: "agent", createdAt: now,
-				description: "agent_state: working\nactive_mr: step-referenced\nhook_bead: absent-referenced\n",
-			},
+			"absent-plain": {id: "absent-plain", status: "open", issueType: "task", createdAt: old},
 		},
 		deps: []fakeDep{
 			{issueID: "step-mr", dependsOnID: "mol-closed", depType: "parent-child"},
-			{issueID: "step-referenced", dependsOnID: "mol-closed", depType: "parent-child"},
 			{issueID: "step-plain", dependsOnID: "mol-closed", depType: "parent-child"},
 			// A parent molecule record that was purged: the parent-child edge
 			// survives, the wisp it points at does not.
 			{issueID: "absent-mr", dependsOnID: "purged-molecule", depType: "parent-child"},
-			{issueID: "absent-referenced", dependsOnID: "purged-molecule", depType: "parent-child"},
 			{issueID: "absent-plain", dependsOnID: "purged-molecule", depType: "parent-child"},
 		},
 		ops: map[int][]string{},
@@ -1294,178 +1299,15 @@ func TestReapProtectsMRAndReferencedStepsInEveryPhase(t *testing.T) {
 			realRun.MoleculeStepsClosed, realRun.AbsentParentClosed)
 	}
 
-	for _, id := range []string{"step-mr", "step-referenced", "absent-mr", "absent-referenced"} {
+	for _, id := range []string{"step-mr", "absent-mr"} {
 		if got := state.status(id); got != "open" {
-			t.Fatalf("%s status = %q, want open: an MR wisp or a live agent's reference is never closed by a phase's own candidate rule", id, got)
+			t.Fatalf("%s status = %q, want open: an MR wisp is never closed by a phase's own candidate rule", id, got)
 		}
 	}
 	for _, id := range []string{"step-plain", "absent-plain"} {
 		if got := state.status(id); got != "closed" {
 			t.Fatalf("%s status = %q, want closed: nothing protects it in any phase", id, got)
 		}
-	}
-}
-
-// TestPurgeExcludesLiveAgentReferencedWisps is the regression test for gt-gyb6:
-// the purge sweep deleted closed MR wisps that live agent beads still named as
-// active_mr, so the polecat waited on an MR no lookup could resolve. Both rows
-// here are closed and far past purge-age — only the live reference spares them,
-// and it lapses with the agent (the nuked bead's reference does not).
-func TestPurgeExcludesLiveAgentReferencedWisps(t *testing.T) {
-	t.Parallel()
-	now := time.Now().UTC()
-	old := now.Add(-30 * 24 * time.Hour)
-	state := &fakeReaperState{
-		wisps: map[string]*fakeWisp{
-			"referenced-mr":       {id: "referenced-mr", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"referenced-hook":     {id: "referenced-hook", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"referenced-by-nuked": {id: "referenced-by-nuked", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"unreferenced":        {id: "unreferenced", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"live-agent":          {id: "live-agent", status: "open", issueType: "agent", createdAt: now, description: "agent_state: done\nactive_mr: referenced-mr\nhook_bead: referenced-hook\n"},
-			"nuked-agent":         {id: "nuked-agent", status: "open", issueType: "agent", createdAt: now, description: "agent_state: nuked\nactive_mr: referenced-by-nuked\n"},
-		},
-		ops: map[int][]string{},
-	}
-	db := openFakeReaperDB(t, state)
-	t.Cleanup(func() { _ = db.Close() })
-
-	purgeAge := 7 * 24 * time.Hour
-	scan, err := Scan(db, noTown, "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
-	if err != nil {
-		t.Fatalf("Scan: %v", err)
-	}
-	if scan.PurgeCandidates != 2 {
-		t.Fatalf("Scan PurgeCandidates = %d, want 2 (referenced-by-nuked and unreferenced)", scan.PurgeCandidates)
-	}
-
-	purge, err := Purge(db, state.writer(), noTown, "testdb", purgeAge, 7*24*time.Hour, false)
-	if err != nil {
-		t.Fatalf("Purge: %v", err)
-	}
-	if purge.WispsPurged != scan.PurgeCandidates {
-		t.Fatalf("Purge deleted %d wisps, Scan previewed %d — the preview must gate the sweep", purge.WispsPurged, scan.PurgeCandidates)
-	}
-
-	statuses := state.statuses()
-	for _, id := range []string{"referenced-mr", "referenced-hook"} {
-		if _, ok := statuses[id]; !ok {
-			t.Fatalf("%s was purged; a live agent bead still references it", id)
-		}
-	}
-	for _, id := range []string{"referenced-by-nuked", "unreferenced"} {
-		if _, ok := statuses[id]; ok {
-			t.Fatalf("%s survived the purge, want deleted", id)
-		}
-	}
-}
-
-// TestAgentReferencesResolvedFromIssuesTable is the regression test for gt-l6y9.
-// Every agent bead is issue_type='task' carrying the gt:agent label, and in every
-// rig database they sit in the issues table; the reaper's reference protection
-// read "SELECT description FROM wisps WHERE issue_type = 'agent'", which matched a
-// row in no database at all, so the protection was never armed in production. The
-// agent beads here carry the shape production stores, not the shape the old query
-// expected.
-func TestAgentReferencesResolvedFromIssuesTable(t *testing.T) {
-	t.Parallel()
-	now := time.Now().UTC()
-	old := now.Add(-48 * time.Hour)
-	state := &fakeReaperState{
-		wisps: map[string]*fakeWisp{
-			"active-mr-target": {id: "active-mr-target", status: "open", issueType: "task", createdAt: old},
-			"hook-bead-target": {id: "hook-bead-target", status: "open", issueType: "task", createdAt: old},
-			"stale-orphan":     {id: "stale-orphan", status: "open", issueType: "task", createdAt: old},
-			"nuked-target":     {id: "nuked-target", status: "open", issueType: "task", createdAt: old},
-			"unreferenced":     {id: "unreferenced", status: "open", issueType: "task", createdAt: old},
-		},
-		issueAgents: []fakeIssueBead{
-			{issueType: "task", labels: []string{"gt:agent"},
-				description: "agent_state: working\nactive_mr: active-mr-target\nhook_bead: hook-bead-target\n"},
-			{issueType: "task", labels: []string{"gt:agent"},
-				description: "agent_state: nuked\nactive_mr: nuked-target\n"},
-		},
-		ops: map[int][]string{},
-	}
-	db := openFakeReaperDB(t, state)
-	t.Cleanup(func() { _ = db.Close() })
-
-	maxAge := 24 * time.Hour
-	scan, err := Scan(db, noTown, "testdb", maxAge, 7*24*time.Hour, 7*24*time.Hour, 30*24*time.Hour)
-	if err != nil {
-		t.Fatalf("Scan: %v", err)
-	}
-	// The nuked agent's pointers stop holding wisps open; the other two targets
-	// are named by an agent bead the old query could not see.
-	if scan.ReapCandidates != 3 {
-		t.Fatalf("Scan ReapCandidates = %d, want 3 (nuked-target, stale-orphan, unreferenced)", scan.ReapCandidates)
-	}
-
-	if _, err := Reap(db, state.writer(), noTown, "testdb", maxAge, false); err != nil {
-		t.Fatalf("real Reap: %v", err)
-	}
-	for _, id := range []string{"active-mr-target", "hook-bead-target"} {
-		if got := state.status(id); got != "open" {
-			t.Fatalf("%s status = %q, want open: an agent bead in the issues table still references it", id, got)
-		}
-	}
-	for _, id := range []string{"nuked-target", "stale-orphan", "unreferenced"} {
-		if got := state.status(id); got != "closed" {
-			t.Fatalf("%s status = %q, want closed (no live reference)", id, got)
-		}
-	}
-}
-
-// TestPurgeSparesAgentReferencedWispsFromIssuesTable covers the same wrong-store
-// lookup on the purge sweep, where deleting the target strands the pointer with
-// nothing left to resolve it (gt-gyb6, gt-l6y9). One reference comes from the
-// issues table and one from a migrated agent bead in wisps, so both halves of the
-// lookup are exercised.
-func TestPurgeSparesAgentReferencedWispsFromIssuesTable(t *testing.T) {
-	t.Parallel()
-	now := time.Now().UTC()
-	old := now.Add(-30 * 24 * time.Hour)
-	state := &fakeReaperState{
-		wisps: map[string]*fakeWisp{
-			"active-mr-target": {id: "active-mr-target", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"hook-bead-target": {id: "hook-bead-target", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"unreferenced":     {id: "unreferenced", status: "closed", issueType: "task", createdAt: old, closedAt: old},
-			"migrated-agent": {id: "migrated-agent", status: "open", issueType: "task", createdAt: now,
-				labels: []string{"gt:agent"}, description: "agent_state: done\nhook_bead: hook-bead-target\n"},
-		},
-		issueAgents: []fakeIssueBead{
-			{issueType: "task", labels: []string{"gt:agent"},
-				description: "agent_state: done\nactive_mr: active-mr-target\n"},
-		},
-		ops: map[int][]string{},
-	}
-	db := openFakeReaperDB(t, state)
-	t.Cleanup(func() { _ = db.Close() })
-
-	purgeAge := 7 * 24 * time.Hour
-	scan, err := Scan(db, noTown, "testdb", 24*time.Hour, purgeAge, 7*24*time.Hour, 30*24*time.Hour)
-	if err != nil {
-		t.Fatalf("Scan: %v", err)
-	}
-	if scan.PurgeCandidates != 1 {
-		t.Fatalf("Scan PurgeCandidates = %d, want 1 (unreferenced)", scan.PurgeCandidates)
-	}
-
-	purge, err := Purge(db, state.writer(), noTown, "testdb", purgeAge, 7*24*time.Hour, false)
-	if err != nil {
-		t.Fatalf("Purge: %v", err)
-	}
-	if purge.WispsPurged != scan.PurgeCandidates {
-		t.Fatalf("Purge deleted %d wisps, Scan previewed %d — the preview must gate the sweep", purge.WispsPurged, scan.PurgeCandidates)
-	}
-
-	statuses := state.statuses()
-	for _, id := range []string{"active-mr-target", "hook-bead-target"} {
-		if _, ok := statuses[id]; !ok {
-			t.Fatalf("%s was purged; an agent bead in the issues table still references it", id)
-		}
-	}
-	if _, ok := statuses["unreferenced"]; ok {
-		t.Fatalf("unreferenced survived the purge, want deleted")
 	}
 }
 
@@ -1487,13 +1329,12 @@ func openFakeReaperDB(t *testing.T, state *fakeReaperState) *beadsql.DB {
 }
 
 type fakeWisp struct {
-	id          string
-	status      string
-	issueType   string
-	createdAt   time.Time
-	closedAt    time.Time
-	description string
-	labels      []string
+	id        string
+	status    string
+	issueType string
+	createdAt time.Time
+	closedAt  time.Time
+	labels    []string
 	// labelSetAt is when the state:merge-requested label was last set —
 	// the wisp_events label_set anchor mrProtectedJoin's TTL reads (gt-apam).
 	// Zero means no such event row exists, so the reaper falls back to
@@ -1506,15 +1347,6 @@ type fakeDep struct {
 	dependsOnID       string
 	dependsOnExternal string
 	depType           string
-}
-
-// fakeIssueBead is a row in the issues table, which is where agent beads live in
-// every rig database (gt-l6y9). Only the fields the agent-bead queries read are
-// modelled.
-type fakeIssueBead struct {
-	issueType   string
-	labels      []string
-	description string
 }
 
 // fakeStaleIssue is an issues-table row the auto-close sweep can select: an open
@@ -1531,7 +1363,6 @@ type fakeStaleIssue struct {
 type fakeReaperState struct {
 	mu          sync.Mutex
 	wisps       map[string]*fakeWisp
-	issueAgents []fakeIssueBead
 	staleIssues map[string]*fakeStaleIssue
 	deps        []fakeDep
 	nextConn    int
@@ -1687,7 +1518,7 @@ func (s *fakeReaperState) statuses() map[string]string {
 }
 
 // purgeCandidatesLocked mirrors the purge sweep's eligibility: closed wisps past
-// the delete cutoff, minus the ones a live agent bead still references.
+// the delete cutoff, minus the ones a seat's intent record still references.
 func (s *fakeReaperState) purgeCandidatesLocked(cutoff time.Time, excluded map[string]bool) []string {
 	var ids []string
 	for id, w := range s.wisps {
@@ -1770,7 +1601,7 @@ func (s *fakeReaperState) record(connID int, op string) {
 
 // moleculeStepCandidatesLocked mirrors the closed-molecule phase's SELECT:
 // step-wisps whose parent molecule closed, minus the ones the query's
-// mr_protected join and live-reference NOT IN list spare. applyMRProtection is
+// mr_protected join and intent-reference NOT IN list spare. applyMRProtection is
 // read off the query text, so a phase that stops carrying the join shows up
 // here as a protected wisp handed to the phase (gt-u0zq0).
 func (s *fakeReaperState) moleculeStepCandidatesLocked(protectionCutoff time.Time, applyMRProtection bool, excluded map[string]bool) []string {
@@ -1840,10 +1671,10 @@ func (s *fakeReaperState) isMoleculeStepCandidateLocked(id string) bool {
 }
 
 // staleCandidatesLocked mirrors the reap sweep's eligibility: open wisps past the
-// cutoff, minus the MR-protected ones the SQL joins select and the agent-referenced
+// cutoff, minus the MR-protected ones the SQL joins select and the intent-referenced
 // ones the caller binds as NOT IN args. References come from excluded rather than
 // from this model, so a query that stops producing those IDs shows up here as an
-// unspared wisp (gt-l6y9).
+// unspared wisp (gt-arefvq).
 func (s *fakeReaperState) staleCandidatesLocked(cutoff time.Time, protectionCutoff time.Time, excludeMoleculeSteps bool, excluded map[string]bool) []string {
 	stepsClosedParent := map[string]bool{}
 	for id := range s.wisps {
@@ -1904,45 +1735,6 @@ func (s *fakeReaperState) mrProtectedLocked(protectionCutoff time.Time) map[stri
 		}
 	}
 	return protected
-}
-
-// agentDescriptionsLocked mirrors agentBeadWispQuery: agent beads resident in the
-// wisps table.
-func (s *fakeReaperState) agentDescriptionsLocked(byLabel bool) []string {
-	var descriptions []string
-	for _, w := range s.wisps {
-		if agentBeadMatchesQuery(w.issueType, w.labels, byLabel) {
-			descriptions = append(descriptions, w.description)
-		}
-	}
-	return descriptions
-}
-
-// issueAgentDescriptionsLocked mirrors agentBeadIssueQuery: agent beads in the
-// issues table, the store production actually uses.
-func (s *fakeReaperState) issueAgentDescriptionsLocked(byLabel bool) []string {
-	var descriptions []string
-	for _, b := range s.issueAgents {
-		if agentBeadMatchesQuery(b.issueType, b.labels, byLabel) {
-			descriptions = append(descriptions, b.description)
-		}
-	}
-	return descriptions
-}
-
-// agentBeadMatchesQuery reports whether a row is selected by the agent-bead query
-// that was issued. byLabel is whether that query identifies agent beads by the
-// gt:agent label — production's marker — or by the legacy issue_type='agent'
-// alone, which matches none of production's rows (gt-l6y9).
-func agentBeadMatchesQuery(issueType string, labels []string, byLabel bool) bool {
-	if byLabel {
-		for _, label := range labels {
-			if label == "gt:agent" {
-				return true
-			}
-		}
-	}
-	return issueType == "agent"
 }
 
 func (s *fakeReaperState) hasOpenParentLocked(id string) bool {
@@ -2038,10 +1830,6 @@ func (c *fakeReaperConn) QueryContext(_ context.Context, query string, args []dr
 		return fakeCountRows(c.state.eventsOlderThanLocked(namedTime(args))), nil
 	case strings.Contains(normalized, "SELECT COUNT(DISTINCT w.id) FROM wisps w") && strings.Contains(normalized, "sib.type = 'blocks'"):
 		return fakeCountRows(c.state.orphanedStepCountLocked()), nil
-	case strings.Contains(normalized, "SELECT description FROM wisps WHERE"):
-		return fakeDescriptionRows(c.state.agentDescriptionsLocked(strings.Contains(normalized, "gt:agent"))), nil
-	case strings.Contains(normalized, "SELECT description FROM issues WHERE"):
-		return fakeDescriptionRows(c.state.issueAgentDescriptionsLocked(strings.Contains(normalized, "gt:agent"))), nil
 	case strings.Contains(normalized, "SELECT i.id, i.title, i.updated_at FROM issues i WHERE"):
 		return fakeStaleIssueRows(c.state.staleIssueCandidatesLocked(namedTime(args))), nil
 	case strings.Contains(normalized, "SELECT COUNT(*) FROM wisps w") && strings.Contains(normalized, "created_at <"):
@@ -2110,6 +1898,12 @@ func (c *fakeReaperConn) QueryContext(_ context.Context, query string, args []dr
 			namedLiteralTTLTime(normalized, c.t),
 			strings.Contains(normalized, "mr_protected.issue_id IS NULL"),
 			namedExcludedIDsWithoutCutoff(args))), nil
+	case strings.Contains(normalized, "SELECT description FROM wisps WHERE issue_type = 'agent'"),
+		strings.Contains(normalized, "SELECT description FROM issues WHERE issue_type = 'agent'"):
+		// The retired agent-bead reference read (gt-umr7e0). The fake models no
+		// agent beads, and answering the two queries keeps the red-on-base run
+		// failing on the protection it measures rather than on an unknown query.
+		return fakeEmptyRows(), nil
 	default:
 		return nil, fmt.Errorf("unexpected query: %s", normalized)
 	}
@@ -2158,20 +1952,18 @@ func fakeCountRows(count int) *fakeReaperRows {
 	return &fakeReaperRows{cols: []string{"count"}, rows: [][]driver.Value{{int64(count)}}}
 }
 
+// fakeEmptyRows is a result set the fake answers with no rows, for a query whose
+// rows it does not model.
+func fakeEmptyRows() *fakeReaperRows {
+	return &fakeReaperRows{cols: []string{"description"}}
+}
+
 func fakeIDRows(ids []string) *fakeReaperRows {
 	rows := make([][]driver.Value, len(ids))
 	for i, id := range ids {
 		rows[i] = []driver.Value{id}
 	}
 	return &fakeReaperRows{cols: []string{"id"}, rows: rows}
-}
-
-func fakeDescriptionRows(descriptions []string) *fakeReaperRows {
-	rows := make([][]driver.Value, len(descriptions))
-	for i, d := range descriptions {
-		rows[i] = []driver.Value{d}
-	}
-	return &fakeReaperRows{cols: []string{"description"}, rows: rows}
 }
 
 func fakeStaleIssueRows(issues []*fakeStaleIssue) *fakeReaperRows {
@@ -2263,14 +2055,14 @@ func namedLiteralTTLTime(normalized string, t *testing.T) time.Time {
 }
 
 // namedExcludedIDs returns the bind args after the age cutoff — the wisp IDs the
-// live-reference exclusion clause carries.
+// intent-reference exclusion clause carries.
 func namedExcludedIDs(args []driver.NamedValue) map[string]bool {
 	return excludedIDsOf(args, 1)
 }
 
 // namedExcludedIDsWithoutCutoff is namedExcludedIDs for a query that has no age
 // cutoff to skip: the closed-molecule and absent-parent phases select without
-// one, so every bind arg is a live-reference ID.
+// one, so every bind arg is an intent-reference ID.
 func namedExcludedIDsWithoutCutoff(args []driver.NamedValue) map[string]bool {
 	return excludedIDsOf(args, 0)
 }
@@ -2305,9 +2097,9 @@ func validateMoleculeStepQuery(query string) error {
 		"open_dep.depends_on_external IS NOT NULL",
 		"w.issue_type != 'agent'",
 		"w.status IN ('open', 'hooked', 'in_progress')",
-		// The MR and live-reference exclusions every phase carries: a
-		// step-wisp of a closed molecule can be an MR wisp, or the active_mr
-		// a live agent still points at, and closing it dangles that reference
+		// The MR and intent-reference exclusions every phase carries: a
+		// step-wisp of a closed molecule can be an MR wisp or the work bead a
+		// seat's intent record names, and closing it strands that reference
 		// (gt-u0zq0).
 		"mr_protected.issue_id IS NULL",
 		"wisp_labels",
