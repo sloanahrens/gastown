@@ -35,25 +35,26 @@ func (s *scriptRunner) Run(name string, args []string, _ []string, stdin io.Read
 	if s.reply == nil {
 		return nil, nil, nil
 	}
-	out, err := s.reply(cmd)
-	return out, nil, err
+	return s.reply(cmd)
 }
 
-// answer gives the first command containing match the output and error given.
+// answer gives the first command containing match the output, error output and
+// error given.
 type answer struct {
-	match string
-	out   string
-	err   error
+	match  string
+	out    string
+	stderr string
+	err    error
 }
 
-func answerWith(answers ...answer) func(string) ([]byte, error) {
-	return func(cmd string) ([]byte, error) {
+func answerWith(answers ...answer) func(string) ([]byte, []byte, error) {
+	return func(cmd string) ([]byte, []byte, error) {
 		for _, a := range answers {
 			if strings.Contains(cmd, a.match) {
-				return []byte(a.out), a.err
+				return []byte(a.out), []byte(a.stderr), a.err
 			}
 		}
-		return nil, nil
+		return nil, nil, nil
 	}
 }
 

@@ -17,15 +17,14 @@ type fakeRunner struct {
 	stdout []byte
 	stderr []byte
 	err    error
-	reply  func(cmd string) ([]byte, error)
+	reply  func(cmd string) ([]byte, []byte, error)
 }
 
 func (f *fakeRunner) Run(name string, args []string, _ []string, _ io.Reader) ([]byte, []byte, error) {
 	cmd := strings.Join(append([]string{name}, args...), " ")
 	f.calls = append(f.calls, cmd)
 	if f.reply != nil {
-		out, err := f.reply(cmd)
-		return out, nil, err
+		return f.reply(cmd)
 	}
 	return f.stdout, f.stderr, f.err
 }
@@ -198,18 +197,23 @@ func TestProfileExistsReadsBothScopes(t *testing.T) {
 			t.Fatalf("ProfileExists(anthropic-oauth) = (%v, %v), want (false, nil)", exists, err)
 		}
 	})
-	t.Run("a failed workspace list is an error", func(t *testing.T) {
+	t.Run("a failed workspace list is an error carrying its stderr", func(t *testing.T) {
 		t.Parallel()
 		fake := &fakeRunner{reply: answerWith(
 			answer{match: globalProfileList},
-			answer{match: workspaceProfileList, err: errors.New("gateway unreachable")},
+			answer{match: workspaceProfileList, stderr: "workspace unreachable\n", err: errors.New("exit 1")},
 		)}
 		exists, err := (Client{Run: fake}).ProfileExists("anthropic-oauth")
 		if err == nil || exists {
 			t.Fatalf("ProfileExists after a failed workspace list = (%v, %v), want (false, an error)", exists, err)
 		}
-		if want := "openshell profile list failed, so whether profile anthropic-oauth exists is unknown"; !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %q, want it to contain %q", err, want)
+		for _, want := range []string{
+			"openshell profile list failed, so whether profile anthropic-oauth exists is unknown:",
+			"workspace unreachable",
+		} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want it to contain %q", err, want)
+			}
 		}
 	})
 }

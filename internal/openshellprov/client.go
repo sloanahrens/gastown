@@ -81,9 +81,9 @@ func (c Client) ProfileExists(id string) (bool, error) {
 	if firstColumnIs(stdout, id) {
 		return true, nil
 	}
-	stdout, _, err = c.Run.Run(openshellBinary, c.args("profile", "list"), nil, nil)
+	stdout, stderr, err = c.Run.Run(openshellBinary, c.args("profile", "list"), nil, nil)
 	if err != nil {
-		return false, fmt.Errorf("%s: openshell profile list failed, so whether profile %s exists is unknown", Name, id)
+		return false, fmt.Errorf("%s: openshell profile list failed, so whether profile %s exists is unknown:\n%s", Name, id, stderr)
 	}
 	return firstColumnIs(stdout, id), nil
 }
