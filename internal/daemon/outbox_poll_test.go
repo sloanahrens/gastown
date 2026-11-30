@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -663,9 +664,10 @@ func TestNoBeadAccessOutboxPollSeatWithoutOutboxIsNotFiled(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollSkipsSeatItCannotFileFor: a record whose session
-// is not a name an exec may address, whose rig or polecat is not a path
-// segment, or that names no bead is logged and skipped, and the exec is never
-// handed the seat (gt-nvii5d).
+// is not a name an exec may address, or whose rig or polecat is not a path
+// segment, is logged and skipped, and the exec is never handed the seat
+// (gt-nvii5d). A record that names no bead is read: its bead comes from its
+// intent record (gt-s8n6ck).
 func TestNoBeadAccessOutboxPollSkipsSeatItCannotFileFor(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -676,7 +678,6 @@ func TestNoBeadAccessOutboxPollSkipsSeatItCannotFileFor(t *testing.T) {
 		{name: "a record whose seat is not its file's name", body: `{"session":"sbx-other","rig":"gastown","polecat":"able","work_bead":"gt-able"}`},
 		{name: "a seat name that is not a sandbox name", body: `{"session":"sbx able","rig":"gastown","polecat":"able","work_bead":"gt-able"}`},
 		{name: "a polecat that is not a path segment", body: `{"session":"sbx-able","rig":"gastown","polecat":"../able","work_bead":"gt-able"}`},
-		{name: "a record that names no bead", body: `{"session":"sbx-able","rig":"gastown","polecat":"able"}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -699,6 +700,52 @@ func TestNoBeadAccessOutboxPollSkipsSeatItCannotFileFor(t *testing.T) {
 			}
 			if !strings.Contains(logged.String(), "seat sbx-able: its outbox is not read") {
 				t.Errorf("the tick's log is %q, want the seat and its refused read named", logged.String())
+			}
+		})
+	}
+}
+
+// TestNoBeadAccessOutboxPollFilesUnderTheSlungBead: a sandbox record that
+// names no bead is still read, and its request is filed under the bead its
+// intent record says the sling started it on, keyed by the record's rig and
+// polecat; a lookup that fails files nothing and logs the seat and the reason
+// (gt-s8n6ck).
+func TestNoBeadAccessOutboxPollFilesUnderTheSlungBead(t *testing.T) {
+	t.Parallel()
+	result := `{"bead_id":"gt-slung","status":"deferred"}`
+	for _, tc := range []struct {
+		name    string
+		readErr error
+	}{
+		{name: "the slung bead"},
+		{name: "a failed lookup", readErr: errors.New("the intent record directory is unreadable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			outboxPollSeatRecord(t, town, "sbx-able", "")
+			seedIntentRecord(t, town, intent.Seat{Rig: "gastown", Role: "polecat", Name: "able"}, func(r *intent.Record) { r.SlungBead = "gt-slung" })
+			exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&result, nil)}}
+			file := &fakeOutboxPollFile{}
+			var logged bytes.Buffer
+			poll := outboxPollTestPoll(t, town, exec, file.file, &logged)
+			if tc.readErr != nil {
+				poll.intentRead = func(string, string) (intent.Record, error) { return intent.Record{}, tc.readErr }
+			}
+			if err := poll.tick(context.Background()); err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+			if tc.readErr == nil {
+				if len(file.requests) != 1 || file.requests[0].Bead != "gt-slung" {
+					t.Fatalf("the tick filed %+v, want one request under the slung bead gt-slung", file.requests)
+				}
+				return
+			}
+			if len(file.requests) != 0 {
+				t.Errorf("the tick filed %+v, want nothing for a seat whose bead cannot be named", file.requests)
+			}
+			if log := logged.String(); !strings.Contains(log, "sbx-able") || !strings.Contains(log, tc.readErr.Error()) {
+				t.Errorf("the tick's log is %q, want the seat and the reason named", log)
 			}
 		})
 	}

@@ -33,10 +33,12 @@ import (
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 const (
@@ -123,7 +125,9 @@ type outboxPollRequest struct {
 	// Polecat is the seat's polecat name, the identity the request is filed
 	// under.
 	Polecat string
-	// Bead is the bead the record names, which result.json's bead_id must match.
+	// Bead is the bead the request is filed under, which result.json's bead_id
+	// must match: the one the sandbox record names, else the one its intent
+	// record says the seat was slung on (gt-s8n6ck).
 	Bead string
 	// Result is result.json's bytes and Notes is notes.md's; Notes is nil when
 	// the seat wrote no notes.
@@ -186,8 +190,9 @@ var errOutboxPollNoFilingSeam = errors.New("no filing seam is wired, so no seat 
 
 // outboxPoll is one tick's reader: the town whose sandbox records name the
 // running seats, the exec that reads each outbox, and the filing seam the
-// reads are handed to. filed is the poll's record of the requests it has
-// already filed, by content hash (gt-0ghqvp).
+// reads are handed to. intentRead answers the intent record of a seat whose
+// sandbox record names no bead. filed is the poll's record of the requests it
+// has already filed, by content hash (gt-0ghqvp).
 type outboxPoll struct {
 	townRoot string
 	exec     outboxPollExec
@@ -195,6 +200,9 @@ type outboxPoll struct {
 	filed    *outboxPollFiled
 	logger   *log.Logger
 	timeout  time.Duration
+	// intentRead answers the intent record a sling records a seat's bead on,
+	// for a record that names none; tests replace it.
+	intentRead func(rig, polecat string) (intent.Record, error)
 }
 
 // newOutboxPoll returns the poll a tick runs. A zero timeout is
@@ -204,11 +212,20 @@ func newOutboxPoll(townRoot string, exec outboxPollExec, file outboxPollFileFunc
 	if timeout <= 0 {
 		timeout = outboxPollSeatTimeout
 	}
-	poll := &outboxPoll{townRoot: townRoot, exec: exec, file: file, logger: logger, timeout: timeout}
+	poll := &outboxPoll{townRoot: townRoot, exec: exec, file: file, logger: logger,
+		timeout: timeout, intentRead: outboxPollIntentRead(townRoot)}
 	if townRoot != "" {
 		poll.filed = newOutboxPollFiled(outboxPollFiledPath(townRoot))
 	}
 	return poll
+}
+
+// outboxPollIntentRead reads the intent record a sling writes a seat's bead
+// on, keyed by the seat its rig and polecat make (gt-s8n6ck).
+func outboxPollIntentRead(townRoot string) func(rig, polecat string) (intent.Record, error) {
+	return func(rig, polecat string) (intent.Record, error) {
+		return intent.Read(townRoot, supervisor.IntentSeat(supervisor.SeatFor(rig, constants.RolePolecat, polecat)))
+	}
 }
 
 // liveOutboxPoll returns the poll a tick runs in production: every running
@@ -297,10 +314,13 @@ func (p *outboxPoll) tick(ctx context.Context) error {
 }
 
 // readAndFile reads one seat's outbox and hands it to the filing seam, unless
-// a tick already filed this exact request. A read that fails or does not parse,
-// and a filing the seam refuses, are logged with the seat named and change
-// nothing else: the next tick reads the seat again while its record lives. A
-// refused request is not recorded as filed, so that next tick tries it again.
+// a tick already filed this exact request. A bead the seat's record names, or
+// its intent record answers, is the bead the request is filed under; a lookup
+// that fails files nothing and is logged with the seat and the reason. A read
+// that fails or does not parse, and a filing the seam refuses, are logged with
+// the seat named and change nothing else: the next tick reads the seat again
+// while its record lives. A refused request is not recorded as filed, so that
+// next tick tries it again.
 func (p *outboxPoll) readAndFile(ctx context.Context, rec session.SandboxRecord, logf func(string, ...any)) {
 	text, err := p.readOutbox(ctx, rec.Session)
 	if err != nil {
@@ -321,11 +341,18 @@ func (p *outboxPoll) readAndFile(ctx context.Context, rec session.SandboxRecord,
 		}
 		return
 	}
+	// The record's bead may be absent on a record written before the field
+	// existed, so the request is filed under the bead outboxPollBead answers.
+	bead, err := outboxPollBead(rec, p.intentRead)
+	if err != nil {
+		logf("outbox_poll: seat %s: its request is not filed: %v", rec.Session, err)
+		return
+	}
 	req := outboxPollRequest{
 		Seat:    rec.Session,
 		Rig:     rec.Rig,
 		Polecat: rec.Polecat,
-		Bead:    rec.WorkBead,
+		Bead:    bead,
 		Result:  read.result,
 		Notes:   read.notes,
 	}
@@ -416,7 +443,9 @@ func outboxPollSeats(townRoot string) ([]outboxPollSeat, error) {
 // outboxPollSeatProblem reports why rec, read from the record file name, is not
 // a seat a tick may read or file for. The session name becomes the exec's
 // argument and the rig and polecat become the identity the request is filed
-// under, so each is refused before it reaches either.
+// under, so each is refused before it reaches either. A record that names no
+// bead is read: the bead is looked up from its intent record instead
+// (gt-s8n6ck).
 func outboxPollSeatProblem(name string, rec session.SandboxRecord) error {
 	if rec.Session == "" {
 		return errors.New("the record names no seat")
@@ -429,9 +458,6 @@ func outboxPollSeatProblem(name string, rec session.SandboxRecord) error {
 	}
 	if err := polecat.CheckSandboxSeatNames(rec.Rig, rec.Polecat); err != nil {
 		return err
-	}
-	if rec.WorkBead == "" {
-		return errors.New("the record names no bead, so there is nothing to file an escalation against")
 	}
 	return nil
 }
