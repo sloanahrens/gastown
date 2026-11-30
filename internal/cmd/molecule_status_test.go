@@ -454,3 +454,99 @@ func TestMoleculeProgressOrWarnSilentWhenReadable(t *testing.T) {
 		t.Errorf("warning = %q, want none", warned.String())
 	}
 }
+
+// TestDepTypeBlockingSemantics verifies that a step's readiness follows beads'
+// canonical blocking types ("blocks", "conditional-blocks", "waits-for",
+// "merge-blocks"). Unknown/custom types (including "needs", empty string) are
+// non-blocking, and parent-child is non-blocking for step gating because it is
+// the molecule→step hierarchy.
+func TestDepTypeBlockingSemantics(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		depType   string
+		wantReady int // How many steps should be ready
+	}{
+		// Blocking types (beads blockingDependencyTypes minus parent-child)
+		{
+			name:      "blocks type is blocking",
+			depType:   "blocks",
+			wantReady: 1,
+		},
+		{
+			name:      "conditional-blocks type is blocking",
+			depType:   "conditional-blocks",
+			wantReady: 1,
+		},
+		{
+			name:      "waits-for type is blocking",
+			depType:   "waits-for",
+			wantReady: 1,
+		},
+		{
+			name:      "merge-blocks type is blocking",
+			depType:   "merge-blocks",
+			wantReady: 1,
+		},
+		// Non-blocking types (matching beads: unknown/custom types don't affect ready work)
+		{
+			name:      "empty dependency type is non-blocking",
+			depType:   "",
+			wantReady: 3,
+		},
+		{
+			name:      "needs type is non-blocking (not a beads type)",
+			depType:   "needs",
+			wantReady: 3,
+		},
+		{
+			name:      "parent-child is non-blocking for step gating",
+			depType:   "parent-child",
+			wantReady: 3,
+		},
+		{
+			name:      "tracks is non-blocking",
+			depType:   "tracks",
+			wantReady: 3,
+		},
+		{
+			name:      "relates-to is non-blocking",
+			depType:   "relates-to",
+			wantReady: 3,
+		},
+		{
+			name:      "unknown custom type is non-blocking",
+			depType:   "depends-on",
+			wantReady: 3,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMockBeadsForStep()
+			m.addIssue(&beads.Issue{ID: "gt-mol", Title: "Molecule", Type: "epic", Status: "open"})
+
+			// Step 1: no deps (always ready)
+			m.addIssue(makeStepIssueWithDepType("gt-mol.1", "Ensure labels", "gt-mol", "open", nil))
+
+			// Step 2: depends on step 1 via the test dep type
+			m.addIssue(makeStepIssueWithDepType("gt-mol.2", "Split and file", "gt-mol", "open", []beads.IssueDep{
+				{ID: "gt-mol.1", Title: "Ensure labels", DependencyType: tt.depType},
+			}))
+
+			// Step 3: depends on step 2 via the test dep type
+			m.addIssue(makeStepIssueWithDepType("gt-mol.3", "Finalize", "gt-mol", "open", []beads.IssueDep{
+				{ID: "gt-mol.2", Title: "Split and file", DependencyType: tt.depType},
+			}))
+
+			progress, err := getMoleculeProgressInfo(m, "gt-mol")
+			if err != nil {
+				t.Fatalf("getMoleculeProgressInfo: %v", err)
+			}
+			if got := len(progress.ReadySteps); got != tt.wantReady {
+				t.Errorf("got %d ready steps, want %d (ready=%v blocked=%v)",
+					got, tt.wantReady, progress.ReadySteps, progress.BlockedSteps)
+			}
+		})
+	}
+}

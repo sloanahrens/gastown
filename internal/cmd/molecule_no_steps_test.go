@@ -28,6 +28,19 @@ func hookedTo(rootID string) *beads.Issue {
 	}
 }
 
+// rootOnlyMolecule seeds the store with a molecule bonded root-only: issue type
+// molecule, no step children.
+func rootOnlyMolecule(t *testing.T) (*beadsfake.Fake, *beads.Issue) {
+	t.Helper()
+	fake := beadsfake.New()
+	fake.Seed(beads.Issue{ID: "gt-wisp-abc", Title: "mol-polecat-work", Type: moleculeIssueType})
+	root, err := fake.Show("gt-wisp-abc")
+	if err != nil {
+		t.Fatalf("show seeded molecule: %v", err)
+	}
+	return fake, root
+}
+
 // TestMoleculeNoStepsProgressInfo: a molecule root that poured no step beads
 // reports NoSteps instead of reading as a childless plain issue; a plain task
 // with no children still reads as not a molecule at all (gt-thyafn).

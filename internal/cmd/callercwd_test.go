@@ -135,7 +135,6 @@ func TestCommandsRequireTheCallerDirectory(t *testing.T) {
 	}{
 		{name: "gt commit", run: func() error { return runCommit(nil, nil) }},
 		{name: "gt crew", run: func() error { _, err := detectCrewFromCwd(); return err }},
-		{name: "gt mol step done", run: func() error { return runMoleculeStepDone(nil, []string{"gt-abc.1"}) }},
 	}
 	want := fmt.Sprintf("the caller's directory %s is not present here", callerPath)
 	for _, tc := range cases {

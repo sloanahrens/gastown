@@ -28,9 +28,6 @@ VIEWING YOUR WORK:
   gt mol current       Show what you should be working on
   gt mol progress      Show execution progress
 
-WORKING ON STEPS:
-  gt mol step done     Complete current step (auto-continues)
-
 LIFECYCLE:
   gt mol attach        Attach molecule to your hook
   gt mol detach        Detach molecule from your hook
@@ -215,13 +212,8 @@ var moleculeStepCmd = &cobra.Command{
 A molecule is a DAG of steps. Each step is a beads issue with the molecule root
 as its parent. Steps can have dependencies on other steps.
 
-When a polecat is working on a molecule, it processes one step at a time:
-1. Work on the current step
-2. When done: gt mol step done <step-id>
-3. System auto-continues to next ready step
-
-IMPORTANT: Always use 'gt mol step done' to complete steps. Do not manually
-close steps with 'bd close' - that skips the auto-continuation logic.`,
+A seat follows the step checklist in order; these commands wait for an event on
+a step's channel or leave one for another agent. No command closes a step.`,
 }
 
 func init() {
@@ -246,8 +238,7 @@ func init() {
 	moleculeSquashCmd.Flags().StringVar(&moleculeSummary, "summary", "", "Optional summary for the squash digest (e.g. patrol observations)")
 	moleculeSquashCmd.Flags().BoolVar(&moleculeNoDigest, "no-digest", false, "Skip digest bead creation (for patrol molecules that run frequently)")
 
-	// Add step subcommand with its children
-	moleculeStepCmd.AddCommand(moleculeStepDoneCmd)
+	// Add the step subcommand group (await-event, await-signal, emit-event)
 	moleculeCmd.AddCommand(moleculeStepCmd)
 
 	// Add subcommands (agent-specific operations only)

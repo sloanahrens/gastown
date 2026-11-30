@@ -22,10 +22,9 @@ func pinStep(t *testing.T, fake *beadsfake.Fake, id string) {
 
 // TestCloseStepsThenRootReleasesAPinnedStep: gt done closes a finished
 // molecule's steps unforced, and bd refuses to close a pinned issue. A step
-// still carrying the hand-off pin the old `gt mol step done` left is not
-// unfinished work, so the sweep releases the pin and closes the step instead
-// of reporting it open and stranding the molecule and every step behind it
-// until the reaper (gt-z5m6j).
+// still carrying an old hand-off pin is not unfinished work, so the sweep
+// releases the pin and closes the step instead of reporting it open and
+// stranding the molecule and every step behind it until the reaper (gt-z5m6j).
 func TestCloseStepsThenRootReleasesAPinnedStep(t *testing.T) {
 	t.Parallel()
 	fake := beadsfake.New()
