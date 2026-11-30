@@ -714,21 +714,26 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 	return intent.ClearLanded(h.town(), supervisor.IntentSeat(h.seat(rig, name)), workBead, patrolscan.Actor, h.d.clk().Now())
 }
 
-// AgentRecord reads the polecat's agent bead: the state, the gt done exit type
-// and the cleanup status gt done wrote beside it. One read answers all three,
-// since they are one record of how the last turn ended.
+// AgentRecord reads the polecat's agent record: the state, the gt done exit
+// type and the cleanup status gt done wrote beside it. One record answers all
+// three, since they are one record of how the last turn ended.
 //
 // It first brings the seat's intent record up to its TURN END note
 // (ingestSeatTurnEnd, gt-ril4va) and reads that record: an unreadable one
 // returns its error before the bead is read, since a seat whose record cannot
-// be read is not a free seat (gt-4g762z). The record then only shadows the
-// bead, whose values are what it returns (shadowAgentRecord, gt-8adi4i).
+// be read is not a free seat (gt-4g762z). When the record's facts can build the
+// record they are the answer and the agent bead is not read (agentRecordFromFacts,
+// gt-o3ab78). Otherwise the agent bead is the source, its values are what it
+// returns, and the record only shadows it (shadowAgentRecord, gt-8adi4i).
 func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, error) {
 	h.ingestSeatTurnEnd(rig, name)
 	seat := supervisor.IntentSeat(h.seat(rig, name))
 	facts, err := h.seatFactsReader()(h.town(), seat)
 	if err != nil {
 		return patrolscan.AgentRecord{}, fmt.Errorf("read the intent record of %s: %w", seat, err)
+	}
+	if rec, ok := agentRecordFromFacts(facts); ok {
+		return rec, nil
 	}
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 	issue, err := h.readBeads(rig).Show(id)

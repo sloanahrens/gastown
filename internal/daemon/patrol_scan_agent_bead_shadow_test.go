@@ -15,12 +15,13 @@ import (
 
 // agentBeadRetireBead is the agent bead every row of the shadow table reads:
 // a finished turn whose state, exit and cleanup the intent record can be held
-// against.
+// against. It carries no hook: a seat whose facts can answer on a work bead
+// returns its own record without the shadow (gt-2vviwf), so the shadow only
+// compares a seat that holds no work bead, and its bead agrees there.
 var agentBeadRetireBead = patrolscan.AgentRecord{
 	State:           "stuck",
 	ExitType:        "DEFERRED",
 	CleanupStatus:   "has_unpushed",
-	HookBead:        "gt-hook",
 	LastSourceIssue: "gt-last",
 }
 
@@ -30,7 +31,6 @@ var agentBeadRetireFields = beads.AgentFields{
 	RoleType:        constants.RolePolecat,
 	ExitType:        "DEFERRED",
 	CleanupStatus:   "has_unpushed",
-	HookBead:        "gt-hook",
 	LastSourceIssue: "gt-last",
 	AgentState:      "stuck",
 }
@@ -93,13 +93,14 @@ func forgetAgentBeadShadow(seat string) {
 }
 
 // agreeingFacts is the record whose every fact the agent bead answers the same
-// way; a row changes the facts it wants to disagree.
+// way; a row changes the facts it wants to disagree. It holds no work bead, so
+// AgentRecord leaves the facts to the agent bead and the shadow runs, which is
+// the only case shadowAgentRecord still sees (gt-2vviwf).
 func agreeingFacts() seatfacts.Facts {
 	return seatfacts.Facts{
 		TurnState:     "stuck",
 		ExitType:      "DEFERRED",
 		CleanupStatus: "has_unpushed",
-		WorkBead:      "gt-hook",
 		LastWorkBead:  "gt-last",
 	}
 }
@@ -109,9 +110,11 @@ func agreeingFacts() seatfacts.Facts {
 // logs once per seat, field and value pair in the daemon process and again when
 // a value changes; an absent record is compared and logged like any other; a
 // value is made safe for one line before it is logged; and a host with no
-// logger writes nothing and spends no entry. Every read must return the bead's
-// values; an unreadable record is AgentRecord's refusal, held by
-// TestAgentBeadRetireRecordUnreadable.
+// logger writes nothing and spends no entry. Every row's facts hold no work
+// bead, so the agent bead is the source and every read returns its values; a
+// record that can answer returns its own and is held by
+// TestAgentBeadRetireRecordFromIntent, and an unreadable record is AgentRecord's
+// refusal, held by TestAgentBeadRetireRecordUnreadable.
 func TestAgentBeadRetireShadow(t *testing.T) {
 	t.Parallel()
 	const rig = "retire"
@@ -158,7 +161,6 @@ func TestAgentBeadRetireShadow(t *testing.T) {
 			answers: []seatFactsAnswer{{}},
 			want: line("shadow-absent", "exit_type intent= bead=DEFERRED") +
 				line("shadow-absent", "cleanup_status intent= bead=has_unpushed") +
-				line("shadow-absent", "work_bead intent= bead=gt-hook") +
 				line("shadow-absent", "last_work_bead intent= bead=gt-last") +
 				line("shadow-absent", "turn_state intent= bead=stuck"),
 		},
