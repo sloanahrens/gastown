@@ -708,13 +708,15 @@ func TestRedHoldStepUnchangedIsSilent(t *testing.T) {
 	}
 }
 
-// TestRedHoldStepUnknownKeepsPreviousState pins one outage logging once without
-// touching the file, a recovery evaluating again, and a second outage logging again.
+// TestRedHoldStepUnknownKeepsPreviousState pins that an unreadable record keeps
+// its own rig's reasons: the town-scope reason of the unread gastown record
+// survives, one outage logs once, a recovery evaluates again, and a second
+// outage logs again.
 func TestRedHoldStepUnknownKeepsPreviousState(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	require.NoError(t, dispatch.WriteRedHold(townRoot, redHoldSentinel))
-	const line = "red hold: sweep record unreadable for gastown; keeping the previous state"
+	const line = "red hold: sweep record unreadable for gastown; keeping that rig's previous reasons"
 	var read func(string) (tierSweepState, error)
 	setRead := func(err error) { read = func(string) (tierSweepState, error) { return tierSweepState{}, err } }
 	src := redHoldSources{Rigs: []string{"gastown"}, Read: func(rig string) (tierSweepState, error) { return read(rig) }}
@@ -728,7 +730,7 @@ func TestRedHoldStepUnknownKeepsPreviousState(t *testing.T) {
 	step()
 	rec, err := dispatch.ReadRedHold(townRoot)
 	require.NoError(t, err)
-	require.Equal(t, redHoldSentinel, rec, "an unreadable record keeps the file")
+	require.Equal(t, redHoldSentinel, rec, "the unread rig's carried reason keeps the record")
 	require.Equal(t, []string{line}, logs, "two heartbeats log one outage once")
 
 	setRead(nil)
@@ -739,6 +741,88 @@ func TestRedHoldStepUnknownKeepsPreviousState(t *testing.T) {
 	setRead(errors.New("reading the record"))
 	step()
 	require.Equal(t, []string{line, "red hold: cleared", line}, logs, "a second outage logs again")
+}
+
+// TestRedHoldStepUnreadRigOnly pins that one unread sweep record holds only its
+// own rig while the rest evaluates: another rig's new red reason is published,
+// the unread rig's earlier reason survives, and a lift request is refused while
+// that carried reason holds, the refusal naming the unread rig too.
+func TestRedHoldStepUnreadRigOnly(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	const line = "red hold: sweep record unreadable for alpha; keeping that rig's previous reasons"
+	prev := dispatch.RedHoldRecord{Reasons: []dispatch.RedHoldReason{
+		{Kind: dispatch.RedHoldSweepRed, Rig: "alpha", Since: now.Add(-time.Hour), Detail: "alpha: 2 red cycles"},
+	}}
+	src := func(beta tierSweepState) redHoldSources {
+		return redHoldSources{
+			Rigs: []string{"alpha", "beta"},
+			Read: func(rig string) (tierSweepState, error) {
+				if rig == "alpha" {
+					return tierSweepState{}, errors.New("reading the record")
+				}
+				return beta, nil
+			},
+			Now: func() time.Time { return now },
+		}
+	}
+	var logs []string
+	logf := func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
+	townRoot := t.TempDir()
+	require.NoError(t, dispatch.WriteRedHold(townRoot, prev))
+
+	// A red beta publishes although alpha's record is unread; alpha's reason survives.
+	require.NoError(t, runRedHold(townRoot, src(tierSweepState{RedCycles: redHoldSweepCycles}), map[string]bool{}, logf))
+	rec, err := dispatch.ReadRedHold(townRoot)
+	require.NoError(t, err)
+	require.Equal(t, []dispatch.RedHoldReason{
+		{Kind: dispatch.RedHoldSweepRed, Rig: "alpha", Since: now.Add(-time.Hour), Detail: "alpha: 2 red cycles"},
+		{Kind: dispatch.RedHoldSweepRed, Rig: "beta", Since: now, Detail: "beta: 2 red cycles"},
+	}, rec.Reasons, "a new red reason is set although another rig's record is unread")
+	require.Equal(t, []string{line, "red hold: set: sweep-red (alpha), sweep-red (beta)"}, logs, "the outage and the new label set are logged")
+
+	// With beta green, only alpha's carried reason holds, so a lift is refused.
+	require.NoError(t, dispatch.WriteLift(townRoot, dispatch.LiftRequest{Reason: "main fixed", By: "overseer", At: now}))
+	logs = nil
+	require.NoError(t, runRedHold(townRoot, src(tierSweepState{}), map[string]bool{}, logf))
+	rec, err = dispatch.ReadRedHold(townRoot)
+	require.NoError(t, err)
+	require.Equal(t, prev.Reasons, rec.Reasons, "the unread rig keeps its previous reasons")
+	refusal, ok, err := dispatch.ReadRefusal(townRoot)
+	require.NoError(t, err)
+	require.True(t, ok, "a refused request is recorded")
+	require.Equal(t, dispatch.LiftRefusal{At: now, Still: []string{"sweep-red (alpha)", "unread (alpha)"}}, refusal)
+	require.Equal(t, []string{line, "red hold: set: sweep-red (alpha)", "red hold: lift refused, still: sweep-red (alpha), unread (alpha)"}, logs)
+	require.NoFileExists(t, dispatch.RedHoldLiftPath(townRoot), "the refused request is cleared")
+}
+
+// TestRedHoldStepUnreadRigRefusesBareLift pins that a lift request is refused
+// while a sweep record is unread even when no reason is carried or evaluated,
+// because that rig may have turned red unseen: the record stays empty, the
+// refusal names the unread rig, it is logged and the request is cleared.
+func TestRedHoldStepUnreadRigRefusesBareLift(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	const line = "red hold: sweep record unreadable for alpha; keeping that rig's previous reasons"
+	townRoot := t.TempDir()
+	require.NoError(t, dispatch.WriteLift(townRoot, dispatch.LiftRequest{Reason: "main fixed", By: "overseer", At: now}))
+	src := redHoldSources{
+		Rigs: []string{"alpha"},
+		Read: func(string) (tierSweepState, error) { return tierSweepState{}, errors.New("reading the record") },
+		Now:  func() time.Time { return now },
+	}
+	var logs []string
+	require.NoError(t, runRedHold(townRoot, src, map[string]bool{}, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }))
+	rec, err := dispatch.ReadRedHold(townRoot)
+	require.NoError(t, err)
+	require.Empty(t, rec.Reasons, "no reason is carried or evaluated")
+	refusal, ok, err := dispatch.ReadRefusal(townRoot)
+	require.NoError(t, err)
+	require.True(t, ok, "a refused request is recorded")
+	require.Equal(t, dispatch.LiftRefusal{At: now, Still: []string{"unread (alpha)"}}, refusal)
+	require.Equal(t, []string{line, "red hold: lift refused, still: unread (alpha)"}, logs)
+	require.NoFileExists(t, dispatch.RedHoldLiftPath(townRoot), "the refused request is cleared")
+	require.NoFileExists(t, dispatch.RedHoldPath(townRoot), "no empty hold is written")
 }
 
 // TestRedHoldStepMainRed pins what the main-red read feeds the evaluator: a red

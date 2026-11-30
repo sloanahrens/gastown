@@ -389,13 +389,16 @@ func redHoldPruneRigs(rec dispatch.RedHoldRecord, rigs []string) dispatch.RedHol
 }
 
 // runRedHold evaluates the sweep sources and publishes the red hold, writing the
-// record and logging the change once. An unreadable sweep record, update state,
-// main-red read or lift request leaves the rest untouched, so it never clears a
-// hold; an unread waiting count keeps only its behind-main reason and every
-// other trigger still reads. Each outage is logged once until it reads again;
-// unreadLog holds those across heartbeats and is non-nil. A lift request lifts
-// the hold and is recorded when the evaluation is clear; otherwise it is refused,
-// with the labels still holding recorded and logged.
+// record and logging the change once. An unreadable sweep record keeps that rig's
+// previous reasons (redHoldKeepUnread) while every other rig and trigger still
+// reads; an unreadable update state, main-red read or lift request leaves the
+// rest untouched, so it never clears a hold; an unread waiting count keeps only
+// its behind-main reason and every other trigger still reads. Each outage is
+// logged once until it reads again; unreadLog holds those across heartbeats and
+// is non-nil. A lift request lifts the hold and is recorded when the evaluation
+// is clear; otherwise it is refused, with the labels still holding recorded and
+// logged, including a reason carried for an unread rig and the unread rig itself
+// when it carries none.
 func runRedHold(townRoot string, src redHoldSources, unreadLog map[string]bool, logf func(format string, args ...any)) error {
 	in, unknown := redHoldInputsOf(src)
 	prev, err := dispatch.ReadRedHold(townRoot)
@@ -424,10 +427,9 @@ func runRedHold(townRoot string, src redHoldSources, unreadLog map[string]bool, 
 		for _, rig := range unknown {
 			if !unreadLog[rig] {
 				unreadLog[rig] = true
-				logf("red hold: sweep record unreadable for %s; keeping the previous state", rig)
+				logf("red hold: sweep record unreadable for %s; keeping that rig's previous reasons", rig)
 			}
 		}
-		return nil
 	}
 	if src.Waiting != nil {
 		waiting, err := src.Waiting()
@@ -489,11 +491,14 @@ func runRedHold(townRoot string, src redHoldSources, unreadLog map[string]bool, 
 	}
 	at := now()
 	next := evalRedHold(in, at, prev)
+	next = redHoldKeepUnread(next, prev, unknown)
 	req, requested, err := dispatch.ReadLift(townRoot)
 	if err != nil {
 		return fmt.Errorf("read lift request: %w", err)
 	}
-	if requested && len(next.Reasons) == 0 {
+	// An unread record may hide a red unseen, so a lift is refused while any
+	// record is unread, even with no reason carried or evaluated (gt-q78ccb).
+	if requested && len(next.Reasons) == 0 && len(unknown) == 0 {
 		return liftRedHold(townRoot, req, at, logf)
 	}
 	if line := redHoldChangeLine(prev, next); line != "" {
@@ -507,7 +512,7 @@ func runRedHold(townRoot string, src redHoldSources, unreadLog map[string]bool, 
 		if clearLift == nil {
 			clearLift = dispatch.ClearLift
 		}
-		return refuseRedHoldLift(townRoot, next, at, clearLift, logf)
+		return refuseRedHoldLift(townRoot, next, unknown, at, clearLift, logf)
 	}
 	return nil
 }
@@ -530,13 +535,35 @@ func liftRedHold(townRoot string, req dispatch.LiftRequest, at time.Time, logf f
 	return nil
 }
 
+// redHoldStillHolding names every label holding automatic dispatch: the record's
+// kinds and, because an unread record may hide a red unseen, "unread (<rig>)" for
+// each rig whose sweep record could not be read. Sorted, so the refusal reads the
+// same whatever order the rigs were read in.
+func redHoldStillHolding(rec dispatch.RedHoldRecord, unknown []string) []string {
+	seen := make(map[string]bool, len(rec.Reasons)+len(unknown))
+	var still []string
+	for _, label := range redHoldKinds(rec) {
+		seen[label] = true
+		still = append(still, label)
+	}
+	for _, rig := range unknown {
+		label := "unread (" + rig + ")"
+		if !seen[label] {
+			seen[label] = true
+			still = append(still, label)
+		}
+	}
+	slices.Sort(still)
+	return still
+}
+
 // refuseRedHoldLift answers a request the evaluation did not grant: it publishes
-// the refusal with the labels still holding, each naming its rig when set, logs
-// the refusal and clears the request. A refusal that cannot be published, or a
-// request that cannot be cleared, returns with the request in place, so the next
-// heartbeat refuses again.
-func refuseRedHoldLift(townRoot string, next dispatch.RedHoldRecord, at time.Time, clearLift func(townRoot string) error, logf func(format string, args ...any)) error {
-	still := redHoldKinds(next)
+// the refusal with the labels still holding, each naming its rig when set and
+// each unread rig named as such, logs the refusal and clears the request. A
+// refusal that cannot be published, or a request that cannot be cleared, returns
+// with the request in place, so the next heartbeat refuses again.
+func refuseRedHoldLift(townRoot string, next dispatch.RedHoldRecord, unknown []string, at time.Time, clearLift func(townRoot string) error, logf func(format string, args ...any)) error {
+	still := redHoldStillHolding(next, unknown)
 	if err := dispatch.WriteRefusal(townRoot, dispatch.LiftRefusal{At: at, Still: still}); err != nil {
 		return fmt.Errorf("record lift refusal: %w", err)
 	}
