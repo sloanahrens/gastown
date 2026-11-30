@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -155,6 +156,81 @@ func TestMetricsAnalysePrintsTheReceiptOfWhatItDid(t *testing.T) {
 			t.Fatalf("a failed run printed %q, want no receipt", out.String())
 		}
 	})
+}
+
+// --box-search reaches AnalysisOptions.BoxSearch through the analyse command
+// the binary registers, and leaving it off leaves the search off (gt-r9vfkb).
+// The town lookup and the analysis are fakes, so only the flag and the option
+// it sets are under test.
+func TestMetricsAnalyseBoxSearch(t *testing.T) {
+	t.Parallel()
+	const town = "/town"
+	// Every row names its args: a nil slice makes cobra fall back to os.Args,
+	// which under go test is the test binary's flags rather than no flag.
+	for _, tc := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{name: "given", args: []string{"--box-search"}, want: true},
+		{name: "absent", args: []string{}, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var (
+				calls   int
+				gotTown string
+				gotOpts metrics.AnalysisOptions
+			)
+			cmd := newMetricsAnalyseCmd(
+				func() (string, error) { return town, nil },
+				func(_ context.Context, _ io.Writer, got string, opts metrics.AnalysisOptions) error {
+					calls++
+					gotTown, gotOpts = got, opts
+					return nil
+				},
+			)
+			cmd.SetArgs(tc.args)
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("execute %v: %v", tc.args, err)
+			}
+			if calls != 1 {
+				t.Fatalf("the analysis ran %d times, want once", calls)
+			}
+			if gotTown != town {
+				t.Fatalf("the analysis ran over %q, want %q", gotTown, town)
+			}
+			if gotOpts.BoxSearch != tc.want {
+				t.Errorf("BoxSearch = %v with args %v, want %v", gotOpts.BoxSearch, tc.args, tc.want)
+			}
+		})
+	}
+}
+
+// An analyse run whose town lookup fails returns that error and analyses
+// nothing, rather than reading some other town's tables.
+func TestMetricsAnalyseNeedsATown(t *testing.T) {
+	t.Parallel()
+	findErr := errors.New("not in a Gas Town workspace")
+	calls := 0
+	cmd := newMetricsAnalyseCmd(
+		func() (string, error) { return "", findErr },
+		func(context.Context, io.Writer, string, metrics.AnalysisOptions) error {
+			calls++
+			return nil
+		},
+	)
+	// An explicit empty args slice: a nil one makes cobra read os.Args.
+	cmd.SetArgs([]string{})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	err := cmd.Execute()
+	if !errors.Is(err, findErr) {
+		t.Fatalf("execute = %v, want the town lookup's error %v", err, findErr)
+	}
+	if calls != 0 {
+		t.Fatalf("the analysis ran %d times without a town, want none", calls)
+	}
 }
 
 // A town with no gt source checkout still analyses. The extract runs in
