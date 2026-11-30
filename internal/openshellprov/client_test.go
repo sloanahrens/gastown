@@ -5,21 +5,27 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// fakeRunner records each call and answers every call with the same scripted
-// result, so no process starts.
+// fakeRunner records each call and answers it through reply when reply is set,
+// and with the scripted result otherwise, so no process starts.
 type fakeRunner struct {
 	calls  []string
 	stdout []byte
 	stderr []byte
 	err    error
+	reply  func(cmd string) ([]byte, []byte, error)
 }
 
 func (f *fakeRunner) Run(name string, args []string, _ []string, _ io.Reader) ([]byte, []byte, error) {
-	f.calls = append(f.calls, strings.Join(append([]string{name}, args...), " "))
+	cmd := strings.Join(append([]string{name}, args...), " ")
+	f.calls = append(f.calls, cmd)
+	if f.reply != nil {
+		return f.reply(cmd)
+	}
 	return f.stdout, f.stderr, f.err
 }
 
@@ -47,11 +53,11 @@ func TestClientPutsTheGatewayFlagBeforeTheSubcommand(t *testing.T) {
 	calls := []struct {
 		name string
 		run  func(c Client) error
-		sub  string
+		subs []string
 	}{
-		{"ProviderExists", func(c Client) error { _, err := c.ProviderExists("deepseek"); return err }, "provider list"},
-		{"ProfileExists", func(c Client) error { _, err := c.ProfileExists("forgejo-polecat"); return err }, "profile list --global"},
-		{"ExportProfile", func(c Client) error { return c.ExportProfile("forgejo-polecat", io.Discard) }, "profile export --global -- forgejo-polecat"},
+		{"ProviderExists", func(c Client) error { _, err := c.ProviderExists("deepseek"); return err }, []string{"provider list"}},
+		{"ProfileExists", func(c Client) error { _, err := c.ProfileExists("forgejo-polecat"); return err }, []string{"profile list --global", "profile list"}},
+		{"ExportProfile", func(c Client) error { return c.ExportProfile("forgejo-polecat", io.Discard) }, []string{"profile export --global -- forgejo-polecat"}},
 	}
 	for _, tc := range calls {
 		t.Run(tc.name+" with a gateway", func(t *testing.T) {
@@ -60,8 +66,12 @@ func TestClientPutsTheGatewayFlagBeforeTheSubcommand(t *testing.T) {
 			if err := tc.run(Client{Run: fake, Gateway: "k8s"}); err != nil {
 				t.Fatalf("%s: %v", tc.name, err)
 			}
-			if want := "openshell -g k8s " + tc.sub; len(fake.calls) != 1 || fake.calls[0] != want {
-				t.Errorf("calls = %q, want [%q]", fake.calls, want)
+			want := make([]string, len(tc.subs))
+			for i, sub := range tc.subs {
+				want[i] = "openshell -g k8s " + sub
+			}
+			if !slices.Equal(fake.calls, want) {
+				t.Errorf("calls = %q, want %q", fake.calls, want)
 			}
 		})
 		t.Run(tc.name+" without a gateway", func(t *testing.T) {
@@ -70,8 +80,12 @@ func TestClientPutsTheGatewayFlagBeforeTheSubcommand(t *testing.T) {
 			if err := tc.run(Client{Run: fake}); err != nil {
 				t.Fatalf("%s: %v", tc.name, err)
 			}
-			if want := "openshell " + tc.sub; len(fake.calls) != 1 || fake.calls[0] != want {
-				t.Errorf("calls = %q, want [%q]", fake.calls, want)
+			want := make([]string, len(tc.subs))
+			for i, sub := range tc.subs {
+				want[i] = "openshell " + sub
+			}
+			if !slices.Equal(fake.calls, want) {
+				t.Errorf("calls = %q, want %q", fake.calls, want)
 			}
 		})
 	}
@@ -149,6 +163,87 @@ func TestProfileExistsReadsTheListing(t *testing.T) {
 	exists, err := (Client{Run: fake}).ProfileExists("forgejo-polecat")
 	if err != nil || !exists {
 		t.Fatalf("ProfileExists(forgejo-polecat) = (%v, %v), want (true, nil)", exists, err)
+	}
+}
+
+const (
+	globalProfileList    = "openshell profile list --global"
+	workspaceProfileList = "openshell profile list"
+)
+
+// TestProfileExistsReadsBothScopes is the bug: a profile the gateway holds in
+// the workspace scope is not in the global listing, and answering false there
+// lints and imports it into a clash.
+func TestProfileExistsReadsBothScopes(t *testing.T) {
+	t.Parallel()
+	t.Run("a profile only the workspace list holds exists", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeRunner{reply: answerWith(
+			answer{match: globalProfileList, out: "deepseek-claude global\n"},
+			answer{match: workspaceProfileList, out: "anthropic-oauth workspace\n"},
+		)}
+		exists, err := (Client{Run: fake}).ProfileExists("anthropic-oauth")
+		if err != nil || !exists {
+			t.Fatalf("ProfileExists(anthropic-oauth) = (%v, %v), want (true, nil)", exists, err)
+		}
+		if want := []string{globalProfileList, workspaceProfileList}; !slices.Equal(fake.calls, want) {
+			t.Errorf("calls = %q, want %q", fake.calls, want)
+		}
+	})
+	t.Run("a profile neither list holds is absent", func(t *testing.T) {
+		t.Parallel()
+		exists, err := (Client{Run: &fakeRunner{}}).ProfileExists("anthropic-oauth")
+		if err != nil || exists {
+			t.Fatalf("ProfileExists(anthropic-oauth) = (%v, %v), want (false, nil)", exists, err)
+		}
+	})
+	t.Run("a failed workspace list is an error carrying its stderr", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeRunner{reply: answerWith(
+			answer{match: globalProfileList},
+			answer{match: workspaceProfileList, stderr: "workspace unreachable\n", err: errors.New("exit 1")},
+		)}
+		exists, err := (Client{Run: fake}).ProfileExists("anthropic-oauth")
+		if err == nil || exists {
+			t.Fatalf("ProfileExists after a failed workspace list = (%v, %v), want (false, an error)", exists, err)
+		}
+		for _, want := range []string{
+			"openshell profile list failed, so whether profile anthropic-oauth exists is unknown:",
+			"workspace unreachable",
+		} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want it to contain %q", err, want)
+			}
+		}
+	})
+}
+
+// TestImportProfilesSkipsAProfileOnlyInTheWorkspaceScope is the run the bug
+// broke: the gateway holds the profile in the workspace scope, so the run must
+// report it exists instead of linting and importing it. forgejo-polecat is the
+// row that used to be sent into the global export and stale check, which the
+// gateway cannot answer for a workspace-scoped profile.
+func TestImportProfilesSkipsAProfileOnlyInTheWorkspaceScope(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"anthropic-oauth", "forgejo-polecat"} {
+		t.Run(id, func(t *testing.T) {
+			t.Parallel()
+			runner := &scriptRunner{reply: answerWith(
+				answer{match: globalProfileList},
+				answer{match: workspaceProfileList, out: id + " workspace\n"},
+			)}
+			files := newMemFiles(profileFile{id + ".yaml", "id: " + id + "\n"})
+			run, out := newTestRun(runner, files)
+			if err := run.ImportProfiles(); err != nil {
+				t.Fatalf("ImportProfiles: %v", err)
+			}
+			if want := []string{globalProfileList, workspaceProfileList}; !slices.Equal(runner.calls, want) {
+				t.Errorf("calls = %q, want the two listings and nothing else", runner.calls)
+			}
+			if want := "openshell-providers: profile " + id + " exists\n"; out.String() != want {
+				t.Errorf("output = %q, want %q", out.String(), want)
+			}
+		})
 	}
 }
 

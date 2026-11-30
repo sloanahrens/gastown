@@ -54,7 +54,7 @@ func (g *gateway) Run(name string, args []string, env []string, stdin io.Reader)
 		return []byte("NAME TYPE\n" + strings.Join(g.providers, "\n") + "\n"), nil, nil
 	case strings.HasPrefix(cmd, "provider create "):
 		return g.createProvider(args, env)
-	case cmd == "profile list --global":
+	case cmd == "profile list --global", cmd == "profile list":
 		var b strings.Builder
 		b.WriteString("NAME TYPE\n")
 		for id := range g.profiles {
