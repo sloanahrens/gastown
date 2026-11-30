@@ -293,25 +293,27 @@ func graceOf(cadence time.Duration) time.Duration {
 	return max(cadence/4, minGrace)
 }
 
-// runDuration is how long the row's newest run took, from its duration_ms
-// stat. Zero when the row records no duration or a value that is not positive:
-// a duration that is absent or negative is no allowance, never a shorter one.
-func runDuration(j Job) time.Duration {
-	ms := j.Stats["duration_ms"]
+// statsDuration is the run duration a stats map records: its duration_ms stat,
+// or zero when it records none or a value that is not positive (gt-monfpo).
+func statsDuration(stats map[string]int64) time.Duration {
+	ms := stats["duration_ms"]
 	if ms <= 0 {
 		return 0
 	}
 	return time.Duration(ms) * time.Millisecond
 }
 
-// runAllowance is the extra time a row earns on top of its cadence for its
-// newest run: that run's duration, capped at one cadence. The cap keeps a run
-// that reports an absurd duration, from a clock jump or a bad stat, from
-// holding a job out of overdue for ever: at worst the row is one whole cycle
-// late, the same slack a run that took a full cadence gets. A run shorter than
-// the cadence still earns exactly its duration.
+// runAllowance is the extra time a row earns on top of its cadence: the longest
+// duration among its own stat and its newest runs, capped at one cadence so an
+// absurd duration cannot hold the job out of overdue for ever. Taking the
+// longest, not the newest, stops a short run reporting a job overdue while a
+// long earlier run's next cycle may still be going (gt-monfpo).
 func runAllowance(j Job) time.Duration {
-	return min(runDuration(j), j.Cadence)
+	longest := statsDuration(j.Stats)
+	for _, r := range j.Runs {
+		longest = max(longest, statsDuration(r.Stats))
+	}
+	return min(longest, j.Cadence)
 }
 
 // dueOf is when a row is due by its cadence: its last run plus the cadence,
