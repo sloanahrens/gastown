@@ -414,7 +414,10 @@ func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 // disposition is the polecatDispositionFunc the batch answers. The seat read it
 // makes is kept in the cache, so the same batch asks the beads about a seat
 // once: a seat already in the cache answers from that read rather than a second
-// one (gt-ac14z9).
+// one (gt-ac14z9). A seat whose intent record names a different work bead is read
+// once more with that bead in place of the agent bead's hook; the batch's own
+// lists still answer the bead and its assigned work, so the second read costs a
+// bd call only where the per-seat fallback was paying one already.
 //
 // Both branches hold the seat's bead read in hand, so a comparison of the
 // seat's hook needs no second read of the beads: each logs the seat's shadow
@@ -434,23 +437,68 @@ func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState,
 	if err != nil {
 		return poolSeatState{}, err
 	}
+	// The window compares the agent bead's own hook with the record, so it reads
+	// the seat before the record's work bead replaces that hook.
+	b.shadowSeatHook(rigName, polecatName, seat.hookBead)
+	seat, bd, err = b.seatWorkBeadRead(rigName, polecatName, reads, seat, bd)
+	if err != nil {
+		return poolSeatState{}, err
+	}
 	rb.seatMu.Lock()
 	if rb.seats == nil {
 		rb.seats = make(map[string]poolSeatBeadRead)
 	}
 	rb.seats[polecatName] = seat
 	rb.seatMu.Unlock()
-	b.shadowSeatHook(rigName, polecatName, seat.hookBead)
 	return poolPolecatSeatStateFromBeadRead(b.townRoot, rigName, polecatName, reads, bd, seat)
+}
+
+// seatWorkBeadRead re-reads the seat with the work bead its intent record names
+// in place of the agent bead's hook_bead, so the count holds a sessionless seat
+// on the record's work_bead (gt-ejojbn). poolSeatWorkBead makes the choice: the
+// record's work_bead once its finished-turn fields exist, else the bead's hook
+// as before. A record that cannot be read is an error, so the seat read fails
+// closed rather than settling on the bead's hook; a town with no root has no
+// record to read and keeps the bead's answer.
+func (b *poolSeatBatch) seatWorkBeadRead(rigName, polecatName string, reads poolSeatReads, seat poolSeatBeadRead, bd beads.Client) (poolSeatBeadRead, beads.Client, error) {
+	if b.townRoot == "" {
+		return seat, bd, nil
+	}
+	facts, readErr := seatfacts.Read(b.townRoot, polecatIntentSeat(rigName, polecatName))
+	workBead, err := poolSeatWorkBead(facts, readErr, seat.hookBead)
+	if err != nil {
+		return poolSeatBeadRead{}, bd, err
+	}
+	if workBead == seat.hookBead {
+		return seat, bd, nil
+	}
+	reads.agentBead = hookBeadAs(reads.agentBead, workBead)
+	return poolReadSeatBeads(b.townRoot, rigName, polecatName, reads)
+}
+
+// hookBeadAs answers the agent bead read with hook_bead set to hook, so the seat
+// read folds the chosen work bead exactly as it folds the bead's own hook. The
+// fields are copied: the batch answers the parsed bead itself, and another seat
+// reads the same parse.
+func hookBeadAs(read func(bd beads.Client, id string) (*beads.Issue, *beads.AgentFields, error), hook string) func(bd beads.Client, id string) (*beads.Issue, *beads.AgentFields, error) {
+	return func(bd beads.Client, id string) (*beads.Issue, *beads.AgentFields, error) {
+		issue, fields, err := read(bd, id)
+		if err != nil || fields == nil {
+			return issue, fields, err
+		}
+		chosen := *fields
+		chosen.HookBead = hook
+		return issue, &chosen, nil
+	}
 }
 
 // shadowSeatHook logs where a sessionless seat's intent record and its agent
 // bead name different work beads, as `agentbead_shadow: <rig>/<name> hook
-// intent=<v> bead=<v>`. The count keeps reading the bead, so the line is the
-// only evidence of whether moving it onto the record's work_bead would change
-// the answer (gt-1o0tqs). The batch logs a seat at most once however often it
-// is asked about it, so the window reads as a set of disagreeing seats rather
-// than a tally of reads.
+// intent=<v> bead=<v>`. The count reads the record's work_bead since gt-ejojbn;
+// the line is kept as the window's evidence until its own bead removes the
+// logging. The batch logs a seat at most once however often it is asked about
+// it, so the window reads as a set of disagreeing seats rather than a tally of
+// reads.
 //
 // A record that cannot be read is logged rather than skipped: the seat's two
 // sources could not be compared, which is not the same as agreeing. A record

@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
@@ -121,43 +122,55 @@ func TestAgentBeadRetireDeadHookedAgreeingSourcesLogNothing(t *testing.T) {
 	}
 }
 
-// TestAgentBeadRetireDeadHookedCountIgnoresTheRecord: the count is the agent
-// bead's either way, so a dead-hooked seat stays counted when its record names
-// a different work bead, and the picture is the one the town reads with no
-// record at all. A compare that fed the count would drop the seat from the run
-// with the record.
-func TestAgentBeadRetireDeadHookedCountIgnoresTheRecord(t *testing.T) {
+// TestAgentBeadRetireDeadHookedCountReadsTheRecord is gt-ejojbn: the dead-hooked
+// count takes a sessionless seat's work bead from the seat's intent record
+// (poolSeatWorkBead) in place of the agent bead's hook_bead alone. A seat whose
+// record names non-terminal work counts, and a finished turn that names no work
+// bead frees the seat, each against what its bead's hook would have said: the
+// fixtures leave the agent bead idle and clean, so only the chosen work bead
+// decides the seat.
+func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	t.Parallel()
-	town, db, batch, _ := seatShadowTown(t, "ember", "gt-work")
-	db.Seed(beads.Issue{ID: "gt-work", Status: string(beads.StatusInProgress), Assignee: "gastown/polecats/ember"})
-	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}
-	writeIntentRecord(t, seat, town, intent.Record{WorkBead: "gt-elsewhere"})
+	cases := []struct {
+		name   string
+		hook   string // the agent bead's hook_bead
+		bead   string // the in-progress bead in the store
+		record intent.Record
+		want   bool
+	}{
+		{
+			name:   "a record naming non-terminal work counts the seat",
+			record: intent.Record{WorkBead: "gt-intent"},
+			bead:   "gt-intent",
+			want:   true,
+		},
+		{
+			name:   "a finished turn naming no work bead frees the seat",
+			hook:   "gt-hook",
+			record: intent.Record{TurnState: "done"},
+			bead:   "gt-hook",
+			want:   false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town, db, batch, _ := seatShadowTown(t, "ember", tc.hook)
+			db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
+			writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town, tc.record)
 
-	withRecord, _, err := rosterOverShadowBatch(&fakeLister{}, town, batch)
-	if err != nil {
-		t.Fatalf("roster with the record: %v", err)
-	}
-	if err := os.Remove(seat.Path(town)); err != nil {
-		t.Fatalf("remove the record: %v", err)
-	}
-	// A fresh batch, so neither run reads the other's seat cache; its lines go
-	// to a buffer too, so the run is no louder than the one above.
-	bare := batchOverStore(town, db)
-	bare.shadow = &bytes.Buffer{}
-	withoutRecord, _, err := rosterOverShadowBatch(&fakeLister{}, town, bare)
-	if err != nil {
-		t.Fatalf("roster without the record: %v", err)
-	}
-
-	if !reflect.DeepEqual(withRecord, withoutRecord) {
-		t.Fatalf("the intent record changed the picture:\n with: %+v\n without: %+v", withRecord, withoutRecord)
-	}
-	counted := false
-	for _, s := range withRecord {
-		counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
-	}
-	if !counted {
-		t.Fatalf("the dead-hooked seat did not count with its record present: %+v", withRecord)
+			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, time.Unix(1760000000, 0))
+			if err != nil {
+				t.Fatalf("poolDeadHookedSessions: %v", err)
+			}
+			counted := false
+			for _, s := range seats {
+				counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
+			}
+			if counted != tc.want {
+				t.Fatalf("dead-hooked seats = %+v, want the seat counted %v", seats, tc.want)
+			}
+		})
 	}
 }
 
@@ -181,8 +194,9 @@ func TestAgentBeadRetireDeadHookedStaysQuietWhereTheSourcesAgree(t *testing.T) {
 
 // TestAgentBeadRetireDeadHookedLogsAnUnreadableRecord: a record that exists and
 // cannot be parsed is named as unreadable, not passed over as agreeing and not
-// reported as a disagreement with a guessed value. The seat still counts on its
-// bead, as it did before.
+// reported as a disagreement with a guessed value, and the count takes the
+// error (gt-ejojbn): the seat stays counted, and the walk returns the error
+// beside it rather than reading the record as a free seat.
 func TestAgentBeadRetireDeadHookedLogsAnUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	town, db, batch, lines := seatShadowTown(t, "ember", "gt-work")
@@ -195,20 +209,20 @@ func TestAgentBeadRetireDeadHookedLogsAnUnreadableRecord(t *testing.T) {
 		t.Fatalf("write the corrupt record: %v", err)
 	}
 
-	sessions, _, err := rosterOverShadowBatch(&fakeLister{}, town, batch)
-	if err != nil {
-		t.Fatalf("roster: %v", err)
+	seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, time.Unix(1760000000, 0))
+	if err == nil {
+		t.Fatal("poolDeadHookedSessions returned no error for an unreadable record")
 	}
 	got := shadowLines(lines)
 	if len(got) != 1 || !strings.HasPrefix(got[0], "agentbead_shadow: gastown/ember record unreadable, hook not compared: ") {
 		t.Fatalf("shadow lines = %q, want one unreadable-record line for gastown/ember", got)
 	}
 	counted := false
-	for _, s := range sessions {
+	for _, s := range seats {
 		counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
 	}
 	if !counted {
-		t.Fatalf("an unreadable record changed the count: %+v", sessions)
+		t.Fatalf("an unreadable record changed the count: %+v", seats)
 	}
 }
 
