@@ -12,14 +12,18 @@ Protomolecule (frozen template) ─── Solid
     │
     ├─▶ bd mol pour ──▶ Mol (persistent) ─── Liquid
     │
-    └─▶ bd mol wisp ──▶ Wisp (ephemeral, with step wisps) ─── Vapor
+    └─▶ bd mol wisp ──▶ Wisp (ephemeral) ─── Vapor
 ```
 
-**Step wisps:** `bd` always materializes a formula's steps as child wisps of the
-root wisp. Each step is its own issue with its own status, so closed steps stay
-closed if a session dies. Gastown agents still read the checklist from `gt prime`,
-which renders the steps inline. `gt mol step done <step-id>` closes the
-completed step and assigns the next ready step to this session.
+**Polecat molecules:** a polecat dispatch bonds its work formula root-only
+(`bond_root_only` in the town's `daemon.json`), so the dispatch creates one root
+marker: the molecule root, with no poured steps. The checklist is the attached
+formula as `bd cook` produces it; `gt prime` renders those steps inline from the
+formula, not from any bead. Nothing advances a step, because there is no step
+bead to advance: the seat works the checklist and runs `gt done`. The molecule
+keeps no step statuses, so its history is the root marker's events, which the
+daemon's history archive writes out; to read a past dispatch, query that archive
+([Querying the town's history archive](../guides/town-history-queries.md)).
 
 **Pour** (`bd mol pour`): creates a persistent mol. Its steps are stored as beads
 and sync like any other bead (`bd dolt push` / `bd dolt pull`). Use it for work
@@ -31,9 +35,9 @@ you want to keep in the database, such as feature work that spans sessions.
 |------|-------------|
 | **Formula** | Source TOML template defining workflow steps |
 | **Protomolecule** | Frozen template ready for instantiation |
-| **Molecule** | Active workflow instance: a root issue plus its step children |
+| **Molecule** | Active workflow instance: a root issue, plus the step children a pour gives it |
 | **Wisp** | Ephemeral molecule for patrols and polecat work (never synced) |
-| **Step wisps** | Child wisps of the root, one per formula step; `gt prime` renders them as the checklist |
+| **Root marker** | The one bead a polecat dispatch bonds, with no poured steps; `gt prime` renders its checklist from the cooked formula |
 | **Pour** | `bd mol pour`: persistent mol whose steps sync like any other bead |
 
 ## How Agents See Steps
@@ -65,7 +69,7 @@ bd cook <formula>            # Formula → Proto
 
 # Molecules (data operations)
 bd mol show <id>             # Proto details
-bd mol wisp <proto>          # Create wisp (root plus step wisps)
+bd mol wisp <proto>          # Create an ephemeral wisp
 bd mol bond <proto> <parent> # Attach to existing mol
 ```
 
@@ -84,9 +88,9 @@ gt sling mol-pr-feedback-patrol <rig>   # Dispatch a patrol formula run
 
 ## Polecat Workflow
 
-Polecats receive work via their hook — a root wisp attached to an issue.
-They see the formula checklist inline when they run `gt prime` and work
-through each step in order.
+Polecats receive work via their hook — one root marker, the bonded molecule
+root, attached to an issue, with no step beads. They see the formula checklist
+inline when they run `gt prime` and work through each step in order.
 
 ### Polecat Workflow Summary
 
