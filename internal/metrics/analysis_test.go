@@ -1620,6 +1620,131 @@ func TestAnalysisBoxSearchTargets(t *testing.T) {
 	}
 }
 
+// analysisPartialWeekStart is the Monday of the week analyseNow is inside: its
+// seventh day is 2026-10-26, past the clock, so a landing in it makes the week
+// partial.
+var analysisPartialWeekStart = time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC)
+
+// analysisPartialWeekLandings is how many landings the partial week holds: above
+// the weekly thin cut of ten, so the trend keeps the week rather than dropping
+// it.
+const analysisPartialWeekLandings = 12
+
+// analysisTownWithPartialWeek is analysisTown whose extract also holds the week
+// analyseNow is inside, so the trend panelWeekly builds has a week still being
+// counted beside the fixture's complete ones.
+func analysisTownWithPartialWeek(t *testing.T) (town, dayDir string) {
+	t.Helper()
+	town, dayDir = analysisTown(t)
+	header, rows := analysisLandings()
+	for n := 0; n < analysisPartialWeekLandings; n++ {
+		row := make(Row, len(landingColumns))
+		for _, name := range landingColumns {
+			row[name] = ""
+		}
+		i := len(rows)
+		row["bead"] = fmt.Sprintf("gt-p%03d", i)
+		row["rig"] = "gastown"
+		row["landed_at"] = analysisPartialWeekStart.Add(time.Duration(n) * time.Hour).Format(time.RFC3339)
+		row["week"] = analysisPartialWeekStart.Format(time.DateOnly)
+		row["route"] = "om"
+		row["om_verdict"] = "approve"
+		row["gate_result"] = "pass"
+		row["model"] = "opus"
+		row["dominant_model"] = "opus"
+		row["type"] = "task"
+		row["priority"] = "2"
+		row["lines_total"] = "100"
+		row["attempts"] = "1"
+		row["unreadable"] = "0"
+		row["rejected_before_landing"] = "0"
+		row["manual_rescue"] = "0"
+		row["reached_overrun_stop"] = "0"
+		if n%2 == 0 {
+			row["rejected_before_landing"] = "1"
+		}
+		rows = append(rows, row)
+	}
+	var csv bytes.Buffer
+	if err := WriteLandings(&csv, header, rows); err != nil {
+		t.Fatal(err)
+	}
+	writeTownFile(t, filepath.Join(dayDir, landingsName), csv.String())
+	return town, dayDir
+}
+
+// TestAnalysisBoxSearchOffPublishesThePanel holds the panel's own contents to
+// the box search being off: with no mango command running, the published panel
+// still carries the weekly trend with its partial flag, the five estimate bands
+// and the two runtime-era marks, because those come from the join and the cuts
+// rather than from the box search.
+func TestAnalysisBoxSearchOffPublishesThePanel(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTownWithPartialWeek(t)
+	opts := analysisOptions(town)
+	opts.BoxSearch = false
+	env, calls := analysisEnv(t, town, dayDir, nil)
+
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	if !res.Ran {
+		t.Fatal("RunAnalysis was not due on a town with no stamp")
+	}
+	for _, call := range *calls {
+		if call.argv[0] == opts.MangoBin {
+			t.Errorf("mango ran with the box search off: %v", call.argv)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(res.Dir, panelName))
+	if err != nil {
+		t.Fatalf("panel.json: %v", err)
+	}
+	var published Panel
+	if err := json.Unmarshal(raw, &published); err != nil {
+		t.Fatalf("panel.json does not parse: %v", err)
+	}
+	// The trend holds the fixture's three complete weeks and the week the clock
+	// is still inside, which is the only one marked partial.
+	wantWeeks := []string{
+		"2026-09-14", "2026-09-21", "2026-09-28", analysisPartialWeekStart.Format(time.DateOnly),
+	}
+	var weeks []string
+	for _, week := range published.Weekly {
+		weeks = append(weeks, week.Week)
+		wantPartial := week.Week == analysisPartialWeekStart.Format(time.DateOnly)
+		if week.Partial != wantPartial {
+			t.Errorf("week %q partial = %v, want %v", week.Week, week.Partial, wantPartial)
+		}
+		if wantPartial && week.Landings != analysisPartialWeekLandings {
+			t.Errorf("partial week landings = %d, want the %d the extract wrote", week.Landings, analysisPartialWeekLandings)
+		}
+	}
+	if !reflect.DeepEqual(weeks, wantWeeks) {
+		t.Errorf("panel.json weekly = %v, want the complete weeks and the partial one, oldest first: %v", weeks, wantWeeks)
+	}
+	// The five bands publish narrowest first. The fixture's landings carry no
+	// sp_minutes, so each band holds no landings and the list is still five long.
+	var bandNames []string
+	for _, band := range published.EstimateBands {
+		bandNames = append(bandNames, band.Band)
+	}
+	if !reflect.DeepEqual(bandNames, estimateBandNames) {
+		t.Errorf("panel.json estimate_bands = %v, want the five bands %v", bandNames, estimateBandNames)
+	}
+	// The marks come from the era cuts, not the join, so they publish with the
+	// box search off. The fixture town has no regime log, so the backfill
+	// constants name both cuts.
+	wantMarks := []PanelEvent{
+		{Date: regimeSandboxMoveAt.Format(regimeEventsDateLayout), What: "runtime era: sandbox"},
+		{Date: regimePodMoveAt.Format(regimeEventsDateLayout), What: "runtime era: pod"},
+	}
+	if !reflect.DeepEqual(published.EraMarks, wantMarks) {
+		t.Errorf("panel.json era_marks = %+v, want the two cuts as marks: %+v", published.EraMarks, wantMarks)
+	}
+}
+
 // TestEnsureMango holds the build to a host with go on PATH. Without go the
 // binary at MangoBin is used as it is, and a missing one is an error naming
 // its platform path; with go the build writes into that path.
