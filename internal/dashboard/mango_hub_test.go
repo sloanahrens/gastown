@@ -15,7 +15,7 @@ func TestPollMangoHoldsThePanelInTheStatePayload(t *testing.T) {
 	t.Parallel()
 
 	dir := mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("rejected_before_landing", 48, MangoEarning, "model = opus")))
+		mangoTargetMap("rejected_before_landing", 48, "earning", "model = opus")))
 	h := NewHub(Config{Now: func() time.Time { return mangoNow }, Mango: func() *Mango {
 		return ReadMango(dir, mangoNow)
 	}})
@@ -27,8 +27,8 @@ func TestPollMangoHoldsThePanelInTheStatePayload(t *testing.T) {
 	if st.Mango == nil || st.Mango.State != MangoFresh {
 		t.Fatalf("the state payload holds %+v, want the fresh panel", st.Mango)
 	}
-	if len(st.Mango.Targets) != 1 {
-		t.Errorf("the panel in the payload reads %+v, want its one earning target", st.Mango)
+	if st.Mango.Items != 412 {
+		t.Errorf("the panel in the payload reads %+v, want the panel the reader made", st.Mango)
 	}
 }
 
@@ -38,7 +38,7 @@ func TestPollMangoReplacesAPanelWithTheStateItReads(t *testing.T) {
 	t.Parallel()
 
 	dir := mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("rejected_before_landing", 48, MangoEarning, "model = opus")))
+		mangoTargetMap("rejected_before_landing", 48, "earning", "model = opus")))
 	h := NewHub(Config{Now: func() time.Time { return mangoNow }, Mango: func() *Mango {
 		return ReadMango(dir, mangoNow)
 	}})
@@ -83,7 +83,7 @@ func TestPollMangoReplacesThePanelWhenTheReaderReturnsNothing(t *testing.T) {
 	t.Parallel()
 
 	dir := mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("rejected_before_landing", 48, MangoEarning, "model = opus")))
+		mangoTargetMap("rejected_before_landing", 48, "earning", "model = opus")))
 	read := func() *Mango { return ReadMango(dir, mangoNow) }
 	h := NewHub(Config{Now: func() time.Time { return mangoNow }, Mango: func() *Mango { return read() }})
 	h.pollMango()
@@ -99,8 +99,8 @@ func TestPollMangoReplacesThePanelWhenTheReaderReturnsNothing(t *testing.T) {
 	if st.Mango.State != MangoError || st.Mango.Note != mangoNoPanelRead {
 		t.Errorf("the payload holds %+v, want the hub's name for the empty read", st.Mango)
 	}
-	if len(st.Mango.Targets) != 0 {
-		t.Errorf("the panel still holds %d targets from the previous poll", len(st.Mango.Targets))
+	if st.Mango.Items != 0 {
+		t.Errorf("the panel still holds %d items from the previous poll", st.Mango.Items)
 	}
 }
 
@@ -112,7 +112,7 @@ func TestMangoPanelTurnsStaleWithoutANewPoll(t *testing.T) {
 
 	now := mangoNow
 	dir := mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("rejected_before_landing", 48, MangoEarning, "model = opus")))
+		mangoTargetMap("rejected_before_landing", 48, "earning", "model = opus")))
 	h := NewHub(Config{Now: func() time.Time { return now }, Mango: func() *Mango {
 		return ReadMango(dir, now)
 	}})
@@ -142,8 +142,9 @@ func TestMangoPanelInErrorKeepsItsStateAsTheClockMoves(t *testing.T) {
 	t.Parallel()
 
 	now := mangoNow
-	dir := mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("rejected_before_landing", 48, "maybe", "model = opus")))
+	panel := mangoPanelMap(mangoNow.Format(time.RFC3339))
+	panel["schema_version"] = 7
+	dir := mangoFixture(t, mangoJSON(t, panel))
 	h := NewHub(Config{Now: func() time.Time { return now }, Mango: func() *Mango {
 		return ReadMango(dir, now)
 	}})
@@ -156,7 +157,7 @@ func TestMangoPanelInErrorKeepsItsStateAsTheClockMoves(t *testing.T) {
 	if st.Mango == nil || st.Mango.State != MangoError {
 		t.Fatalf("the payload holds %+v, want the panel in error", st.Mango)
 	}
-	if !strings.Contains(st.Mango.Note, "unknown target verdict") {
+	if !strings.Contains(st.Mango.Note, "unknown schema version") {
 		t.Errorf("the panel note reads %q, want the reader's error", st.Mango.Note)
 	}
 }

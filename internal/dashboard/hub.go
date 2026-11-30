@@ -919,7 +919,7 @@ func (h *Hub) pollCloud() {
 func (h *Hub) pollMango() {
 	m := h.cfg.Mango()
 	if m == nil {
-		m = &Mango{At: h.cfg.Now(), State: MangoError, Note: mangoNoPanelRead, Targets: []MangoTarget{}}
+		m = &Mango{At: h.cfg.Now(), State: MangoError, Note: mangoNoPanelRead}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -30,7 +29,8 @@ func mangoFixture(t *testing.T, panel string) string {
 }
 
 // mangoPanelMap is a valid panel's fields around the targets given, for tests
-// that add keys of their own beside them.
+// that add keys of their own beside them. The targets are written as the writer
+// writes them; the reader ignores the key.
 func mangoPanelMap(gen string, targets ...map[string]any) map[string]any {
 	return map[string]any{
 		"schema_version": mangoSchema,
@@ -58,11 +58,6 @@ func mangoPanelJSON(t *testing.T, gen string, targets ...map[string]any) string 
 	return mangoJSON(t, mangoPanelMap(gen, targets...))
 }
 
-// mangoConditionRow is one best-box condition as the writer writes it.
-func mangoConditionRow(text string, share float64, narrows bool) map[string]any {
-	return map[string]any{"text": text, "share": share, "narrows": narrows}
-}
-
 // mangoWeekRow is one week of the trend as the writer writes it.
 func mangoWeekRow(week string, landings int, share float64) map[string]any {
 	return map[string]any{"week": week, "landings": landings, "rejected_share": share}
@@ -73,6 +68,8 @@ func mangoEventRow(date, what string) map[string]any {
 	return map[string]any{"date": date, "what": what}
 }
 
+// mangoTargetMap is one target as the writer writes it. The reader no longer
+// reads the key, so a panel built around it exercises the ignore.
 func mangoTargetMap(target string, positives int, verdict, box string) map[string]any {
 	return map[string]any{
 		"target": target, "positives": positives, "skipped": false, "best_box": box,
@@ -81,7 +78,7 @@ func mangoTargetMap(target string, positives int, verdict, box string) map[strin
 }
 
 // The panel the writer produces — the file in testdata, built from the plan's
-// own example — reads fresh, with its rows and what the analysis covered.
+// own example — reads fresh, with what the analysis covered.
 func TestMangoReadsTheCollectedPanel(t *testing.T) {
 	t.Parallel()
 
@@ -99,111 +96,44 @@ func TestMangoReadsTheCollectedPanel(t *testing.T) {
 	if m.Items != 412 || m.SnapshotHours != 168 {
 		t.Errorf("items %d snapshot hours %d, want 412 and 168", m.Items, m.SnapshotHours)
 	}
-	if len(m.Targets) != 3 {
-		t.Fatalf("%d targets, want 3", len(m.Targets))
-	}
-	if got := m.Targets[0]; got.Target != "rejected_before_landing" || got.Verdict != MangoEarning ||
-		got.Positives != 48 || got.BestBox != "model = opus and attempts in q4" ||
-		got.HoldoutN != 50 || got.HoldoutRate != 0.42 || got.Baseline != 0.25 {
-		t.Errorf("an earning target reads %+v", got)
-	}
-	if got := m.Targets[2]; !got.Skipped || got.Verdict != MangoNotYet || got.BestBox != "" {
-		t.Errorf("a skipped target reads %+v", got)
-	}
 }
 
-// The writer's newer per-target keys — label, holdout positives, Wilson
-// interval, thin flag and reason — reach the page from the golden panel as the
-// writer wrote them, and the target that carries no box carries none of them.
-func TestMangoReadsTheNewTargetKeys(t *testing.T) {
+// A panel that still carries a targets list reads without error, and the page
+// payload carries no targets: the reader ignores a retired key rather than
+// failing the panel over it or passing it through. The golden panel carries
+// three targets and a minimal one carries a single target.
+func TestReadMangoIgnoresTheRetiredTargetKeys(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
+	golden, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := ReadMango(mangoFixture(t, string(raw)), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	if len(m.Targets) != 3 {
-		t.Fatalf("%d targets, want 3", len(m.Targets))
-	}
+	minimal := mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 
-	earning, replicated := m.Targets[0], m.Targets[1]
-	if earning.Label != "Landings rejected before they land" {
-		t.Errorf("the earning target's label reads %q", earning.Label)
-	}
-	if earning.HoldoutPositives == nil || *earning.HoldoutPositives != 21 {
-		t.Errorf("the earning target's holdout positives read %v", earning.HoldoutPositives)
-	}
-	if earning.CILow == nil || *earning.CILow != 0.2937479723456693 ||
-		earning.CIHigh == nil || *earning.CIHigh != 0.5576680331222217 {
-		t.Errorf("the earning target's interval reads %v..%v", earning.CILow, earning.CIHigh)
-	}
-	if earning.Thin == nil || *earning.Thin {
-		t.Errorf("the earning target's thin flag reads %v, want false", earning.Thin)
-	}
-	if earning.Reason != "" {
-		t.Errorf("a run target carries the reason %q", earning.Reason)
-	}
-
-	if replicated.Label != "manual_rescue" {
-		t.Errorf("the no-signal target's label reads %q, want the id the writer has no title for", replicated.Label)
-	}
-	if replicated.HoldoutPositives == nil || *replicated.HoldoutPositives != 5 {
-		t.Errorf("the no-signal target's holdout positives read %v", replicated.HoldoutPositives)
-	}
-	if replicated.Thin == nil || !*replicated.Thin {
-		t.Errorf("the no-signal target's thin flag reads %v, want true", replicated.Thin)
-	}
-
-	skipped := m.Targets[2]
-	if skipped.Label != "Beads stopped by the overrun guard" {
-		t.Errorf("the skipped target's label reads %q", skipped.Label)
-	}
-	if skipped.Reason != mangoReasonFewPositives {
-		t.Errorf("the skipped target's reason reads %q", skipped.Reason)
-	}
-	if skipped.HoldoutPositives != nil || skipped.CILow != nil || skipped.CIHigh != nil || skipped.Thin != nil {
-		t.Errorf("a target with no box reads a box: %+v", skipped)
-	}
-}
-
-// A panel from the writer before these keys existed reads exactly as it did:
-// every row is the keys it always had, and the new keys are absent from the
-// page's payload rather than present as zeroes the page would draw.
-func TestMangoReadsAPanelWithoutTheNewKeys(t *testing.T) {
-	t.Parallel()
-
-	m := ReadMango(mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	if len(m.Targets) != 1 {
-		t.Fatalf("%d targets, want 1", len(m.Targets))
-	}
-	got := m.Targets[0]
-	want := MangoTarget{
-		Target: "manual_rescue", Positives: 37, BestBox: "attempts in q3",
-		HoldoutN: 96, HoldoutRate: 0.42, Baseline: 0.25, Verdict: MangoNoSignal,
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("a panel without the new keys reads %+v, want %+v", got, want)
-	}
-
-	b, err := json.Marshal(got)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal(b, &payload); err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"label", "holdout_positives", "ci_low", "ci_high", "thin", "reason"} {
-		if _, ok := payload[key]; ok {
-			t.Errorf("an absent %q reached the page's payload: %s", key, b)
+	for _, tc := range []struct {
+		name  string
+		panel string
+	}{
+		{"the golden panel", string(golden)},
+		{"a minimal panel with one target", minimal},
+	} {
+		m := ReadMango(mangoFixture(t, tc.panel), mangoNow)
+		if m.State != MangoFresh {
+			t.Errorf("%s: state %q note %q, want %q", tc.name, m.State, m.Note, MangoFresh)
+			continue
+		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(b, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := payload["targets"]; ok {
+			t.Errorf("%s: the page payload still names targets: %v", tc.name, got)
 		}
 	}
 }
@@ -219,7 +149,7 @@ func TestReadMangoIgnoresTheRetiredFooterKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	minimal := mangoPanelMap(mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	minimal["missing_columns"] = []string{"seat class"}
 	minimal["train"] = map[string]any{"from": "2026-09-05", "to": "2026-10-17"}
 	minimal["holdout"] = map[string]any{"from": "2026-10-17", "to": "2026-10-24"}
@@ -254,158 +184,6 @@ func TestReadMangoIgnoresTheRetiredFooterKeys(t *testing.T) {
 	}
 }
 
-// The optional keys the reader cannot place are dropped one at a time, never as
-// an error state for the panel: the row keeps every other field and the panel
-// still reads fresh.
-func TestMangoDropsOptionalKeysItCannotPlace(t *testing.T) {
-	t.Parallel()
-
-	// The row every case starts from: a no-signal box with 5 positives in 49,
-	// an interval inside 0..1, and the thin flag.
-	base := func() map[string]any {
-		row := mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3..q4")
-		row["holdout_n"] = 49
-		row["holdout_positives"] = 5
-		row["ci_low"], row["ci_high"] = 0.04, 0.22
-		row["thin"] = true
-		return row
-	}
-
-	for _, tc := range []struct {
-		name string
-		set  map[string]any
-		want func(t *testing.T, got MangoTarget)
-	}{
-		{
-			name: "holdout positives above the holdout",
-			set:  map[string]any{"holdout_positives": 50},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.HoldoutPositives != nil {
-					t.Errorf("a count above the holdout reads %d", *got.HoldoutPositives)
-				}
-			},
-		},
-		{
-			name: "negative holdout positives",
-			set:  map[string]any{"holdout_positives": -1},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.HoldoutPositives != nil {
-					t.Errorf("a negative count reads %d", *got.HoldoutPositives)
-				}
-			},
-		},
-		{
-			name: "interval below zero",
-			set:  map[string]any{"ci_low": -0.01},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.CILow != nil || got.CIHigh != nil {
-					t.Errorf("a negative bound leaves the interval %v..%v", got.CILow, got.CIHigh)
-				}
-			},
-		},
-		{
-			name: "interval above one",
-			set:  map[string]any{"ci_high": 1.01},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.CILow != nil || got.CIHigh != nil {
-					t.Errorf("a bound over one leaves the interval %v..%v", got.CILow, got.CIHigh)
-				}
-			},
-		},
-		{
-			name: "interval reversed",
-			set:  map[string]any{"ci_low": 0.6},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.CILow != nil || got.CIHigh != nil {
-					t.Errorf("an interval whose low is above its high reads %v..%v", got.CILow, got.CIHigh)
-				}
-			},
-		},
-		{
-			name: "unknown reason",
-			set:  map[string]any{"reason": "too_old"},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.Reason != "" {
-					t.Errorf("an unknown reason reads %q", got.Reason)
-				}
-			},
-		},
-		{
-			name: "count and interval the writer could have measured",
-			set:  map[string]any{"holdout_positives": 49, "ci_low": 0, "ci_high": 1},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.HoldoutPositives == nil || *got.HoldoutPositives != 49 {
-					t.Errorf("a count at the holdout reads %v", got.HoldoutPositives)
-				}
-				if got.CILow == nil || *got.CILow != 0 || got.CIHigh == nil || *got.CIHigh != 1 {
-					t.Errorf("an interval at the bounds reads %v..%v", got.CILow, got.CIHigh)
-				}
-			},
-		},
-		{
-			name: "reason the page has a sentence for",
-			set:  map[string]any{"reason": mangoReasonNoHoldoutPositives},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.Reason != mangoReasonNoHoldoutPositives {
-					t.Errorf("the writer's reason reads %q", got.Reason)
-				}
-			},
-		},
-		{
-			name: "thin flag false stays present",
-			set:  map[string]any{"thin": false},
-			want: func(t *testing.T, got MangoTarget) {
-				if got.Thin == nil || *got.Thin {
-					t.Errorf("a false thin flag reads %v, want a present false", got.Thin)
-				}
-			},
-		},
-	} {
-		row := base()
-		for k, v := range tc.set {
-			row[k] = v
-		}
-		m := ReadMango(mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339), row)), mangoNow)
-		if m.State != MangoFresh {
-			t.Errorf("%s: state %q note %q, want %q", tc.name, m.State, m.Note, MangoFresh)
-			continue
-		}
-		got := m.Targets[0]
-		if got.Target != "manual_rescue" || got.Positives != 37 || got.BestBox != "attempts in q3..q4" ||
-			got.HoldoutN != 49 || got.HoldoutRate != 0.42 || got.Verdict != MangoNoSignal {
-			t.Errorf("%s: the drop took the rest of the row: %+v", tc.name, got)
-		}
-		tc.want(t, got)
-	}
-}
-
-// The label is another process's text like every other string in the panel: the
-// invisible runes are stripped, an over-long title is marked at the cap, and the
-// page escapes the markup that is left.
-func TestMangoStripsAndCapsTheTargetLabel(t *testing.T) {
-	t.Parallel()
-
-	hostile := "bell:\x07 esc:\x1b[31m rlo:‮ invisible:​ <b>bold</b> " + strings.Repeat("é", 80)
-	row := mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3")
-	row["label"] = hostile
-	m := ReadMango(mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339), row)), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	got := m.Targets[0].Label
-	for _, r := range got {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			t.Errorf("the label kept the invisible rune %U: %q", r, got)
-		}
-	}
-	if !strings.HasPrefix(got, "bell: esc:[31m rlo: invisible: <b>bold</b> ") {
-		t.Errorf("the label lost text it should have kept: %q", got)
-	}
-	if n := len([]rune(got)); n != mangoLabelMax+1 || !strings.HasSuffix(got, "…") {
-		t.Errorf("the label is %d runes and does not end at the %d-rune cap: %q", n, mangoLabelMax, got)
-	}
-}
-
 // A panel generated within the last 36 hours is fresh, one older than that is
 // stale: the analysis is rebuilt daily, so a day and a half is when its absence
 // is news.
@@ -414,7 +192,7 @@ func TestMangoReadsAFreshOrStalePanel(t *testing.T) {
 
 	panel := func(age time.Duration) string {
 		return mangoPanelJSON(t, mangoNow.Add(-age).Format(time.RFC3339),
-			mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3..q4"))
+			mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3..q4"))
 	}
 	for _, tc := range []struct {
 		age  time.Duration
@@ -434,20 +212,17 @@ func TestMangoReadsAFreshOrStalePanel(t *testing.T) {
 		if m.State == MangoStale && m.Note != "stale" {
 			t.Errorf("a stale panel notes %q", m.Note)
 		}
-		if len(m.Targets) != 1 {
-			t.Errorf("a panel %v old lost its targets: %+v", tc.age, m.Targets)
-		}
 	}
 }
 
 // Every input the panel cannot use is a named state rather than a blank pane or
 // a crash: no directory, no panel yet, a panel too big to be the writer's, one
-// that is not JSON, one from a schema this panel does not know, one with no
-// usable generated_at, and one naming a verdict the page has no row for.
+// that is not JSON, one from a schema this panel does not know, and one with no
+// usable generated_at.
 func TestMangoNamesEveryStateItCannotRead(t *testing.T) {
 	t.Parallel()
 
-	valid := mangoPanelJSON(t, mangoNow.Format(time.RFC3339), mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+	valid := mangoPanelJSON(t, mangoNow.Format(time.RFC3339), mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	oversize := mangoFixture(t, `{"schema_version":1,"generated_at":"2026-10-24T12:00:00Z","targets":[],"pad":"`+strings.Repeat("x", mangoPanelMaxBytes)+`"}`)
 	noDir := filepath.Join(t.TempDir(), "gone")
 
@@ -464,24 +239,14 @@ func TestMangoNamesEveryStateItCannotRead(t *testing.T) {
 		{"unknown schema", mangoFixture(t, `{"schema_version":7,"generated_at":"2026-10-24T12:00:00Z","targets":[]}`), MangoError, "unknown schema version 7"},
 		{"no generated_at", mangoFixture(t, `{"schema_version":1,"targets":[]}`), MangoError, "the panel has no generated_at timestamp"},
 		{"generated_at that is not a time", mangoFixture(t, mangoPanelJSON(t, "yesterday")), MangoError, "the panel has no generated_at timestamp"},
-		{"unknown verdict", mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-			mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"),
-			mangoTargetMap("another", 12, "maybe", "attempts in q4"))), MangoError, `unknown target verdict "maybe"`},
 	} {
 		m := ReadMango(tc.dir, mangoNow)
 		if m.State != tc.state || m.Note != tc.note {
 			t.Errorf("%s: state %q note %q, want %q %q", tc.name, m.State, m.Note, tc.state, tc.note)
 		}
-		// A state the reader could not read past still leaves the page a page:
-		// the field it always draws is there.
-		if m.Targets == nil {
-			t.Errorf("%s: targets are null in the page's payload", tc.name)
-		}
 		// Nothing the reader rejected reaches the page's fields: a state it
-		// cannot read carries no coverage and no rows from the file it could
-		// not use.
-		if m.GeneratedAt != nil || m.Items != 0 || m.SnapshotHours != 0 ||
-			len(m.Targets) != 0 {
+		// cannot read carries no coverage from the file it could not use.
+		if m.GeneratedAt != nil || m.Items != 0 || m.SnapshotHours != 0 {
 			t.Errorf("%s: an unread state carries panel data: %+v", tc.name, m)
 		}
 	}
@@ -508,46 +273,6 @@ func TestMangoRefusesAnOversizePanelBeforeParsingIt(t *testing.T) {
 	m := ReadMango(dir, mangoNow)
 	if m.State != MangoError || m.Note != mangoOversize {
 		t.Errorf("state %q note %q, want %q %q", m.State, m.Note, MangoError, mangoOversize)
-	}
-}
-
-// The panel is text from another process. Control characters and invisible
-// format characters are stripped, an over-long field is cut to the cap, and an
-// HTML tag is left as the text it is — the page escapes it by writing the cell
-// with textContent.
-func TestMangoStripsAndCapsPanelText(t *testing.T) {
-	t.Parallel()
-
-	hostile := "bell:\x07 esc:\x1b[31m nul:\x00 rlo:‮invisible:​ <b>bold</b> " + strings.Repeat("x", 400)
-	m := ReadMango(mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("rej\x07ected", 48, "EARNING", hostile))), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	row := m.Targets[0]
-	for name, s := range map[string]string{"target": row.Target, "best box": row.BestBox} {
-		for _, r := range s {
-			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-				t.Errorf("%s kept the invisible rune %U: %q", name, r, s)
-			}
-		}
-		if strings.ContainsAny(s, "\n\r\t") {
-			t.Errorf("%s kept a line break: %q", name, s)
-		}
-	}
-	if n := len([]rune(row.BestBox)); n > mangoBoxMax+1 || !strings.HasSuffix(row.BestBox, "…") {
-		t.Errorf("the best box is %d runes and was not marked past the %d-rune cap", n, mangoBoxMax)
-	}
-	if !strings.Contains(row.BestBox, "<b>bold</b>") {
-		t.Errorf("the reader mangled punctuation it was not asked to touch: %q", row.BestBox)
-	}
-	if row.Target != "rejected" {
-		t.Errorf("stripping changed more than the invisible runes: %q", row.Target)
-	}
-	// The verdict is the writer's word, so the page's comparison is made against
-	// the lowercased form.
-	if row.Verdict != MangoEarning {
-		t.Errorf("an upper-cased verdict reads %+v", row)
 	}
 }
 
@@ -611,52 +336,6 @@ func TestMangoRefusesANonRegularPanel(t *testing.T) {
 	}
 	if m := ReadMango(dir, mangoNow); m.State != MangoError {
 		t.Errorf("a symlinked panel reads %q note %q, want %q", m.State, m.Note, MangoError)
-	}
-}
-
-// The replicating best box's conditions and the target's last positive day
-// reach the page from the golden panel: the box's own order, each share and
-// narrows flag as written, and neither key on a target whose box did not
-// replicate or that was never run. Guards `row.Conditions =
-// mangoConditions(t.Conditions)` and the `mangoDay` check on last_positive in
-// mangoTargets.
-func TestMangoReadsTheConditionsAndLastPositive(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile(filepath.Join("testdata", "mango_panel.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := ReadMango(mangoFixture(t, string(raw)), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	if len(m.Targets) != 3 {
-		t.Fatalf("%d targets, want 3", len(m.Targets))
-	}
-
-	earning := m.Targets[0]
-	want := []MangoCondition{
-		{Text: "model in {opus}", Share: 0.58, Narrows: true},
-		{Text: "attempts in [3, 4]", Share: 0.41, Narrows: true},
-	}
-	if !reflect.DeepEqual(earning.Conditions, want) {
-		t.Errorf("the earning target's conditions read %+v, want %+v", earning.Conditions, want)
-	}
-	if earning.LastPositive != "2026-10-20" {
-		t.Errorf("the earning target's last positive reads %q", earning.LastPositive)
-	}
-
-	noSignal := m.Targets[1]
-	if noSignal.Conditions != nil {
-		t.Errorf("a box that did not replicate reads conditions %+v, want none", noSignal.Conditions)
-	}
-	if noSignal.LastPositive != "2026-10-21" {
-		t.Errorf("the no-signal target's last positive reads %q", noSignal.LastPositive)
-	}
-
-	if skipped := m.Targets[2]; skipped.Conditions != nil || skipped.LastPositive != "" {
-		t.Errorf("a target with no box reads conditions %+v and last positive %q", skipped.Conditions, skipped.LastPositive)
 	}
 }
 
@@ -756,7 +435,7 @@ func TestReadMangoEraMarks(t *testing.T) {
 	}
 
 	plain := mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	for _, tc := range []struct{ name, panel string }{
 		{"a panel without the key", plain},
 		{"no panel at all", ""},
@@ -775,7 +454,7 @@ func TestReadMangoEraMarks(t *testing.T) {
 	}
 
 	p := mangoPanelMap(mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	p["era_marks"] = []map[string]any{
 		mangoEventRow("2026-13-01", "dropped"),
 		mangoEventRow("2026-10-29", "kept"),
@@ -795,7 +474,7 @@ func TestReadMangoEraMarksUseTheEventRules(t *testing.T) {
 
 	hostile := "bell:\x07 esc:\x1b[31m rlo:‮ invisible:​ <b>bold</b> " + strings.Repeat("é", 130)
 	p := mangoPanelMap(mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	p["era_marks"] = []map[string]any{mangoEventRow("2026-10-29", hostile)}
 	m := ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
 	if len(m.EraMarks) != 1 {
@@ -822,7 +501,7 @@ func TestReadMangoEraMarksUseTheEventRules(t *testing.T) {
 		marks = append(marks, mangoEventRow(day(i), "mark"))
 	}
 	p = mangoPanelMap(mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	p["era_marks"] = marks
 	m = ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
 	if len(m.EraMarks) != mangoEventsMax {
@@ -875,7 +554,7 @@ func TestReadMangoEstimateBands(t *testing.T) {
 	// read still hands the page a list: estimate_bands marshals as [] rather
 	// than null.
 	plain := mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	for _, tc := range []struct{ name, panel string }{
 		{"a panel without the key", plain},
 		{"no panel at all", ""},
@@ -893,7 +572,7 @@ func TestReadMangoEstimateBands(t *testing.T) {
 
 	panelWithBands := func(bands ...map[string]any) string {
 		p := mangoPanelMap(mangoNow.Format(time.RFC3339),
-			mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+			mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 		p["estimate_bands"] = bands
 		return mangoJSON(t, p)
 	}
@@ -983,9 +662,8 @@ func TestReadMangoEstimateBands(t *testing.T) {
 
 // A panel from the writer before the trend keys existed reads as before, and
 // one the reader never read still hands the page an empty list: weekly and
-// events marshal as [] rather than null, and a target carries neither
-// conditions nor a last positive. Guards the Weekly and Events initializers in
-// ReadMango and mangoWeeks' and mangoEvents' empty returns.
+// events marshal as [] rather than null. Guards the Weekly and Events
+// initializers in ReadMango and mangoWeeks' and mangoEvents' empty returns.
 func TestMangoReadsAPanelWithoutTheTrend(t *testing.T) {
 	t.Parallel()
 
@@ -994,7 +672,7 @@ func TestMangoReadsAPanelWithoutTheTrend(t *testing.T) {
 		dir  string
 	}{
 		{"panel without the keys", mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-			mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3")))},
+			mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3")))},
 		{"no panel at all", mangoFixture(t, "")},
 	} {
 		m := ReadMango(tc.dir, mangoNow)
@@ -1018,102 +696,21 @@ func TestMangoReadsAPanelWithoutTheTrend(t *testing.T) {
 			}
 		}
 	}
-
-	m := ReadMango(mangoFixture(t, mangoPanelJSON(t, mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))), mangoNow)
-	b, err := json.Marshal(m.Targets[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"conditions", "last_positive"} {
-		if strings.Contains(string(b), `"`+key+`"`) {
-			t.Errorf("an absent %q reached the page's payload: %s", key, b)
-		}
-	}
 }
 
 // Every row the reader cannot place is dropped on its own and the panel still
-// reads fresh: a bad share, a date that is not a calendar day, negative
-// landings and a share outside 0..1 each cost their row, never the rest of the
-// panel. Guards the `!mangoFraction(c.Share)` check in mangoConditions, the
-// `mangoDay` check on last_positive, and the week, landings and share checks in
-// mangoWeeks and the date check in mangoEvents.
+// reads fresh: a date that is not a calendar day, negative landings and a
+// share outside 0..1 each cost their row, never the rest of the panel. Guards
+// the week, landings and share checks in mangoWeeks and the date check in
+// mangoEvents.
 func TestMangoDropsTheRowsItCannotPlace(t *testing.T) {
 	t.Parallel()
-
-	oneTarget := func(mutate func(row map[string]any)) string {
-		row := mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3")
-		mutate(row)
-		return mangoPanelJSON(t, mangoNow.Format(time.RFC3339), row)
-	}
 
 	for _, tc := range []struct {
 		name  string
 		panel string
 		want  func(t *testing.T, m *Mango)
 	}{
-		{
-			name: "a condition share below zero",
-			panel: oneTarget(func(row map[string]any) {
-				row["conditions"] = []map[string]any{
-					mangoConditionRow("kept", 0.4, true),
-					mangoConditionRow("dropped", -0.01, true),
-				}
-			}),
-			want: func(t *testing.T, m *Mango) {
-				if got := m.Targets[0].Conditions; len(got) != 1 || got[0].Text != "kept" {
-					t.Errorf("conditions read %+v, want only the kept one", got)
-				}
-			},
-		},
-		{
-			name: "a condition share above one",
-			panel: oneTarget(func(row map[string]any) {
-				row["conditions"] = []map[string]any{mangoConditionRow("dropped", 1.01, true)}
-			}),
-			want: func(t *testing.T, m *Mango) {
-				if got := m.Targets[0].Conditions; len(got) != 0 {
-					t.Errorf("conditions read %+v, want none", got)
-				}
-			},
-		},
-		{
-			name: "shares at the bounds are proportions",
-			panel: oneTarget(func(row map[string]any) {
-				row["conditions"] = []map[string]any{
-					mangoConditionRow("none", 0, false),
-					mangoConditionRow("all", 1, true),
-				}
-			}),
-			want: func(t *testing.T, m *Mango) {
-				if got := m.Targets[0].Conditions; len(got) != 2 ||
-					got[0].Share != 0 || got[1].Share != 1 || got[0].Narrows {
-					t.Errorf("conditions at the bounds read %+v", got)
-				}
-			},
-		},
-		{
-			name: "a last positive that is not a calendar day",
-			panel: oneTarget(func(row map[string]any) {
-				row["last_positive"] = "2026-10-5"
-			}),
-			want: func(t *testing.T, m *Mango) {
-				if got := m.Targets[0].LastPositive; got != "" {
-					t.Errorf("a last positive that is not a day reads %q", got)
-				}
-			},
-		},
-		{
-			name: "a last positive that is a calendar day",
-			panel: oneTarget(func(row map[string]any) {
-				row["last_positive"] = "2026-10-20"
-			}),
-			want: func(t *testing.T, m *Mango) {
-				if got := m.Targets[0].LastPositive; got != "2026-10-20" {
-					t.Errorf("a last positive day reads %q", got)
-				}
-			},
-		},
 		{
 			name: "a week that is not a calendar day",
 			panel: withTrend(t, []map[string]any{
@@ -1202,7 +799,7 @@ func TestMangoDropsTheRowsItCannotPlace(t *testing.T) {
 func withTrend(t *testing.T, weekly, events []map[string]any) string {
 	t.Helper()
 	p := mangoPanelMap(mangoNow.Format(time.RFC3339),
-		mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3"))
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	if weekly != nil {
 		p["weekly"] = weekly
 	}
@@ -1247,70 +844,27 @@ func TestMangoKeepsTheNewestRowsPastTheCap(t *testing.T) {
 	}
 }
 
-// A box with more conditions than the cap contributes its first 16 in the box's
-// own order, the writer's own rule, and a dropped share does not shorten the
-// list below the cap. Guards the `len(out) == mangoConditionsMax` break in
-// mangoConditions.
-func TestMangoCapsConditionsAtTheBoxsFirst(t *testing.T) {
-	t.Parallel()
-
-	build := func(n int, badFirst bool) string {
-		var conditions []map[string]any
-		if badFirst {
-			conditions = append(conditions, mangoConditionRow("dropped", 2, true))
-		}
-		for i := 0; i < n; i++ {
-			conditions = append(conditions, mangoConditionRow(fmt.Sprintf("condition %d", i), 0.1, true))
-		}
-		row := mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3")
-		row["conditions"] = conditions
-		return mangoPanelJSON(t, mangoNow.Format(time.RFC3339), row)
-	}
-
-	m := ReadMango(mangoFixture(t, build(mangoConditionsMax+1, false)), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	if got := m.Targets[0].Conditions; len(got) != mangoConditionsMax {
-		t.Fatalf("%d conditions, want the %d cap", len(got), mangoConditionsMax)
-	}
-	if got := m.Targets[0].Conditions[mangoConditionsMax-1].Text; got != fmt.Sprintf("condition %d", mangoConditionsMax-1) {
-		t.Errorf("the last kept condition reads %q, want the box's first %d in order", got, mangoConditionsMax)
-	}
-
-	m = ReadMango(mangoFixture(t, build(mangoConditionsMax, true)), mangoNow)
-	if m.State != MangoFresh {
-		t.Fatalf("state %q note %q", m.State, m.Note)
-	}
-	if got := m.Targets[0].Conditions; len(got) != mangoConditionsMax {
-		t.Errorf("%d conditions after one bad share, want the cap filled from the rest", len(got))
-	}
-}
-
-// A condition's text and an event's what are another process's text: the
-// invisible runes are stripped, an over-long one is cut at the 120-rune cap,
-// and the markup that is left is drawn as text by the page. Guards
-// `cloudText(c.Text, mangoFreeTextMax)` in mangoConditions and
-// `cloudText(e.What, mangoFreeTextMax)` in mangoEvents. The mark cloudText puts
-// on a cut string is that helper's contract, which cloud_test.go pins.
+// An event's what is another process's text: the invisible runes are stripped,
+// an over-long one is cut at the 120-rune cap, and the markup that is left is
+// drawn as text by the page. Guards `cloudText(e.What, mangoFreeTextMax)` in
+// mangoEvents. The mark cloudText puts on a cut string is that helper's
+// contract, which cloud_test.go pins.
 func TestMangoStripsAndCapsTheTrendText(t *testing.T) {
 	t.Parallel()
 
 	hostile := "bell:\x07 esc:\x1b[31m rlo:‮ invisible:​ <b>bold</b> " + strings.Repeat("é", 130)
-	row := mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3")
-	row["conditions"] = []map[string]any{mangoConditionRow(hostile, 0.4, true)}
-	p := mangoPanelMap(mangoNow.Format(time.RFC3339), row)
+	p := mangoPanelMap(mangoNow.Format(time.RFC3339),
+		mangoTargetMap("manual_rescue", 37, "no-signal", "attempts in q3"))
 	p["events"] = []map[string]any{mangoEventRow("2026-10-10", hostile)}
 	m := ReadMango(mangoFixture(t, mangoJSON(t, p)), mangoNow)
 	if m.State != MangoFresh {
 		t.Fatalf("state %q note %q", m.State, m.Note)
 	}
-	if n := len(m.Targets[0].Conditions); n != 1 || len(m.Events) != 1 {
-		t.Fatalf("%d conditions and %d events, want one of each", n, len(m.Events))
+	if len(m.Events) != 1 {
+		t.Fatalf("%d events, want the one kept", len(m.Events))
 	}
 	for name, s := range map[string]string{
-		"a condition's text": m.Targets[0].Conditions[0].Text,
-		"an event's what":    m.Events[0].What,
+		"an event's what": m.Events[0].What,
 	} {
 		for _, r := range s {
 			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
@@ -1352,17 +906,13 @@ func mangoFirstObject(t *testing.T, v any) map[string]any {
 	return mangoObject(t, arr[0])
 }
 
-// The page payload names the new keys as the writer's file does, so the reader
-// and the page speak one schema. Guards the json tags on Mango.Weekly,
-// MangoWeek, MangoEvent, Mango.EraMarks, MangoBand, MangoTarget.Conditions,
-// MangoCondition and MangoTarget.LastPositive.
+// The page payload names the keys as the writer's file does, so the reader and
+// the page speak one schema. Guards the json tags on Mango.Weekly, MangoWeek,
+// MangoEvent, Mango.EraMarks and MangoBand.
 func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	t.Parallel()
 
-	row := mangoTargetMap("manual_rescue", 37, MangoNoSignal, "attempts in q3")
-	row["conditions"] = []map[string]any{mangoConditionRow("attempts in [3, 4]", 0.4, true)}
-	row["last_positive"] = "2026-10-20"
-	p := mangoPanelMap(mangoNow.Format(time.RFC3339), row)
+	p := mangoPanelMap(mangoNow.Format(time.RFC3339))
 	partialWeek := mangoWeekRow("2026-10-05", 27, 0.25)
 	partialWeek["partial"] = true
 	p["weekly"] = []map[string]any{partialWeek}
@@ -1396,7 +946,4 @@ func TestMangoPayloadCarriesTheWritersKeyNames(t *testing.T) {
 	keys("an era mark", mangoFirstObject(t, payload["era_marks"]), "date", "what")
 	keys("a band", mangoFirstObject(t, payload["estimate_bands"]),
 		"band", "landings", "rejected_share", "overrun_share", "thin")
-	target := mangoFirstObject(t, payload["targets"])
-	keys("a target", target, "conditions", "last_positive")
-	keys("a condition", mangoFirstObject(t, target["conditions"]), "text", "share", "narrows")
 }

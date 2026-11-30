@@ -34,43 +34,25 @@ const (
 	// calls the panel old.
 	mangoStale = 36 * time.Hour
 
-	// The cap on each string the page shows, in runes. A target is an id and a
-	// best box is one line of column constraints.
-	mangoTargetMax = 40
-	mangoBoxMax    = 240
-
-	// mangoLabelMax caps a target's plain-words title, which the page draws in
-	// the column a target id used to fill.
-	mangoLabelMax = 60
-
 	// The caps on the panel's lists, in entries. The writer trims each list to
 	// the same count; the reader trims again because a panel from another hand
 	// is not the writer's, and a row taller than the page has room for. A dated
 	// list reads oldest first, so its cap keeps the newest entries.
-	mangoConditionsMax = 16
-	mangoWeeklyMax     = 26
-	mangoEventsMax     = 16
+	mangoWeeklyMax = 26
+	mangoEventsMax = 16
 
 	// mangoEstimateBandsMax caps the estimate profile at the writer's five
 	// bands, narrowest first. A band past the cap is not one the analysis
 	// measured, so the page draws the first five and no more.
 	mangoEstimateBandsMax = 5
 
-	// mangoFreeTextMax caps a condition's text, an event's what and an estimate
-	// band's name, the strings the page draws whose length the writer does not
-	// bound, in runes.
+	// mangoFreeTextMax caps an event's what and an estimate band's name, the
+	// strings the page draws whose length the writer does not bound, in runes.
 	mangoFreeTextMax = 120
 
-	// mangoDayLayout is the writer's date format for a week, an event and a
-	// target's last positive: a calendar day with no time of day.
+	// mangoDayLayout is the writer's date format for a week and an event: a
+	// calendar day with no time of day.
 	mangoDayLayout = "2006-01-02"
-)
-
-// The reasons the writer gives a not-yet target. The page has a sentence for
-// each; any other word is dropped rather than drawn.
-const (
-	mangoReasonFewPositives       = "few_positives"
-	mangoReasonNoHoldoutPositives = "no_holdout_positives"
 )
 
 // Mango states. Fresh and stale are a panel generated within mangoStale of the
@@ -95,30 +77,21 @@ const mangoNoPanelRead = "the panel reader returned no panel"
 // cannot come apart.
 var mangoOversize = fmt.Sprintf("the panel is larger than %d KiB", mangoPanelMaxBytes>>10)
 
-// Mango verdicts, the writer's three words for a target's best box: earning
-// replicated on the holdout, not-yet had too few positives to check, and
-// no-signal found nothing that replicated.
-const (
-	MangoEarning  = "earning"
-	MangoNoSignal = "no-signal"
-	MangoNotYet   = "not-yet"
-)
-
 var errMangoOversize = errors.New("mango: panel over the size cap")
 
 // mangoPanel is the shape of the file the writer produces. The key names are
 // the writer's own: a panel from another shape is this reader's error state,
-// not a set of fields to rename here.
+// not a set of fields to rename here. A panel that still carries a `targets`
+// list has no field for it, so the decoder drops the key.
 type mangoPanel struct {
-	SchemaVersion int           `json:"schema_version"`
-	GeneratedAt   string        `json:"generated_at"`
-	Items         int           `json:"items"`
-	SnapshotHours int           `json:"snapshot_hours"`
-	Weekly        []mangoWeek   `json:"weekly"`
-	Events        []mangoEvent  `json:"events"`
-	EraMarks      []mangoEvent  `json:"era_marks"`
-	EstimateBands []mangoBand   `json:"estimate_bands"`
-	Targets       []mangoTarget `json:"targets"`
+	SchemaVersion int          `json:"schema_version"`
+	GeneratedAt   string       `json:"generated_at"`
+	Items         int          `json:"items"`
+	SnapshotHours int          `json:"snapshot_hours"`
+	Weekly        []mangoWeek  `json:"weekly"`
+	Events        []mangoEvent `json:"events"`
+	EraMarks      []mangoEvent `json:"era_marks"`
+	EstimateBands []mangoBand  `json:"estimate_bands"`
 }
 
 // mangoWeek is one week of the panel's trend as the file writes it: the landings
@@ -151,76 +124,6 @@ type mangoEvent struct {
 	What string `json:"what"`
 }
 
-// mangoCondition is one range of a target's best box read alone, as the file
-// writes it: the range's text, the share of the prepared landings it holds by
-// itself, and whether that share is small enough for the page to draw it as a
-// chip.
-type mangoCondition struct {
-	Text    string  `json:"text"`
-	Share   float64 `json:"share"`
-	Narrows bool    `json:"narrows"`
-}
-
-// mangoTarget is one target as the file writes it. A target skipped for too few
-// positives carries its name and its positives with no box, and the writer's
-// not-yet verdict. The box's counts, interval, thin flag and conditions, and
-// the target's label, reason and last positive day, are the writer's newer
-// optional keys: a panel from before they existed leaves them absent.
-type mangoTarget struct {
-	Target           string           `json:"target"`
-	Label            string           `json:"label"`
-	Positives        int              `json:"positives"`
-	Skipped          bool             `json:"skipped"`
-	BestBox          string           `json:"best_box"`
-	Conditions       []mangoCondition `json:"conditions"`
-	HoldoutPositives *int             `json:"holdout_positives"`
-	HoldoutN         int              `json:"holdout_n"`
-	HoldoutRate      float64          `json:"holdout_rate"`
-	CILow            *float64         `json:"ci_low"`
-	CIHigh           *float64         `json:"ci_high"`
-	Thin             *bool            `json:"thin"`
-	Baseline         float64          `json:"baseline"`
-	Verdict          string           `json:"verdict"`
-	Reason           string           `json:"reason"`
-	LastPositive     string           `json:"last_positive"`
-}
-
-// MangoTarget is one target as the page draws it, every string stripped and
-// capped, with its optional keys absent when the panel carried none rather than
-// zeroed for the page to draw. HoldoutRate and Baseline are fractions of the
-// holdout and of the whole set the box was measured against.
-type MangoTarget struct {
-	Target    string `json:"target"`
-	Label     string `json:"label,omitempty"`
-	Positives int    `json:"positives"`
-	Skipped   bool   `json:"skipped,omitempty"`
-	BestBox   string `json:"best_box,omitempty"`
-	// Conditions is the box's ranges read alone, in the box's own order, absent
-	// when the target has no box or its box did not replicate.
-	Conditions       []MangoCondition `json:"conditions,omitempty"`
-	HoldoutPositives *int             `json:"holdout_positives,omitempty"`
-	HoldoutN         int              `json:"holdout_n"`
-	HoldoutRate      float64          `json:"holdout_rate"`
-	CILow            *float64         `json:"ci_low,omitempty"`
-	CIHigh           *float64         `json:"ci_high,omitempty"`
-	Thin             *bool            `json:"thin,omitempty"`
-	Baseline         float64          `json:"baseline"`
-	Verdict          string           `json:"verdict"` // earning, no-signal or not-yet
-	Reason           string           `json:"reason,omitempty"`
-	// LastPositive is the day the target's latest positive landed, absent
-	// unless the panel carried a calendar day the reader could parse.
-	LastPositive string `json:"last_positive,omitempty"`
-}
-
-// MangoCondition is one range of a target's best box as the page draws it: the
-// range's text, the share of the recent landings it holds by itself, and
-// whether that share is narrow enough to draw as a chip.
-type MangoCondition struct {
-	Text    string  `json:"text"`
-	Share   float64 `json:"share"`
-	Narrows bool    `json:"narrows"`
-}
-
 // MangoWeek is one week of the panel's trend: the landings that week and the
 // share of them rejected before landing. Partial marks a week whose seven days
 // are not over, whose share is still moving; it is absent when the week is
@@ -251,8 +154,8 @@ type MangoEvent struct {
 }
 
 // Mango is the town-metrics panel as the page draws it: when the analysis ran,
-// whether that is stale, the landings and snapshot hours it covered, and one row
-// per target.
+// whether that is stale, the landings and snapshot hours it covered, and the
+// trend and estimate profile it measured.
 type Mango struct {
 	At    time.Time `json:"at"`
 	State string    `json:"state"` // fresh, stale, missing, error
@@ -274,8 +177,7 @@ type Mango struct {
 	EraMarks []MangoEvent `json:"era_marks"`
 	// EstimateBands is the estimate profile, narrowest band first. It is an
 	// empty list, never null, on a panel that carried none.
-	EstimateBands []MangoBand   `json:"estimate_bands"`
-	Targets       []MangoTarget `json:"targets"`
+	EstimateBands []MangoBand `json:"estimate_bands"`
 }
 
 // ReadMango returns the town-metrics panel in dir as it stands at now. A panel
@@ -284,7 +186,6 @@ type Mango struct {
 func ReadMango(dir string, now time.Time) *Mango {
 	m := &Mango{
 		At:            now,
-		Targets:       []MangoTarget{},
 		Weekly:        []MangoWeek{},
 		Events:        []MangoEvent{},
 		EraMarks:      []MangoEvent{},
@@ -316,20 +217,11 @@ func ReadMango(dir string, now time.Time) *Mango {
 		m.State, m.Note = MangoError, "the panel has no generated_at timestamp"
 		return m
 	}
-	// The rows are built off to the side so a panel the reader rejects leaves
-	// the error state empty: an error that carried part of the file would hand
-	// out coverage and rows from a panel it could not use.
-	targets, note := mangoTargets(p.Targets)
-	if note != "" {
-		m.State, m.Note = MangoError, note
-		return m
-	}
 	m.GeneratedAt = &gen
 	m.Items, m.SnapshotHours = p.Items, p.SnapshotHours
 	m.Weekly, m.Events = mangoWeeks(p.Weekly), mangoEvents(p.Events)
 	m.EraMarks = mangoEvents(p.EraMarks)
 	m.EstimateBands = mangoEstimateBands(p.EstimateBands)
-	m.Targets = targets
 	m.State, m.Note = mangoFreshness(gen, now)
 	return m
 }
@@ -344,112 +236,10 @@ func mangoFreshness(gen, now time.Time) (state, note string) {
 	return MangoFresh, "fresh"
 }
 
-// mangoTargets builds the page's rows from the panel's, each string stripped and
-// capped by cloudText, the package's cleaner for another process's text
-// (cloud.go). A verdict the page does not know returns its note, and the caller
-// reads the panel as an error: an unknown word is not a target to draw as any of
-// the three the page knows, and the rows built before it must not outlive the
-// rejection. An optional key the reader cannot place is dropped instead: it costs
-// the row that one field and leaves the panel readable.
-func mangoTargets(in []mangoTarget) ([]MangoTarget, string) {
-	rows := make([]MangoTarget, 0, len(in))
-	for _, t := range in {
-		row := MangoTarget{
-			Target:      cloudText(t.Target, mangoTargetMax),
-			Label:       cloudText(t.Label, mangoLabelMax),
-			Positives:   t.Positives,
-			Skipped:     t.Skipped,
-			BestBox:     cloudText(t.BestBox, mangoBoxMax),
-			HoldoutN:    t.HoldoutN,
-			HoldoutRate: t.HoldoutRate,
-			Baseline:    t.Baseline,
-			Verdict:     strings.ToLower(cloudText(t.Verdict, mangoTargetMax)),
-			Reason:      mangoReason(t.Reason),
-		}
-		row.HoldoutPositives = mangoHoldoutPositives(t)
-		row.CILow, row.CIHigh = mangoInterval(t)
-		row.Thin = t.Thin
-		row.Conditions = mangoConditions(t.Conditions)
-		if mangoDay(t.LastPositive) {
-			row.LastPositive = t.LastPositive
-		}
-		switch row.Verdict {
-		case MangoEarning, MangoNoSignal, MangoNotYet:
-		default:
-			return nil, fmt.Sprintf("unknown target verdict %q", row.Verdict)
-		}
-		rows = append(rows, row)
-	}
-	return rows, ""
-}
-
-// mangoHoldoutPositives is the box's holdout positives when they are a count the
-// row could hold: not negative, and no more than the holdout the same row
-// reports. A count outside that is not a number this box produced, so the page
-// draws no count rather than a contradiction.
-func mangoHoldoutPositives(t mangoTarget) *int {
-	if t.HoldoutPositives == nil || *t.HoldoutPositives < 0 || *t.HoldoutPositives > t.HoldoutN {
-		return nil
-	}
-	k := *t.HoldoutPositives
-	return &k
-}
-
-// mangoInterval is the box's Wilson interval when both ends are a fraction and
-// the pair is ordered. Both are dropped together: a lone bound is not a range,
-// and a reader that kept one would draw an interval the writer never measured.
-func mangoInterval(t mangoTarget) (low, high *float64) {
-	if t.CILow == nil || t.CIHigh == nil {
-		return nil, nil
-	}
-	lo, hi := *t.CILow, *t.CIHigh
-	if !mangoFraction(lo) || !mangoFraction(hi) || lo > hi {
-		return nil, nil
-	}
-	return &lo, &hi
-}
-
 // mangoFraction reports whether v is a proportion. NaN fails both comparisons,
 // so a value JSON cannot have carried but Go can is dropped too.
 func mangoFraction(v float64) bool {
 	return v >= 0 && v <= 1
-}
-
-// mangoReason is the writer's word for why a target is not-yet, or empty when
-// the word is not one the page has a sentence for.
-func mangoReason(s string) string {
-	switch r := cloudText(s, mangoTargetMax); r {
-	case mangoReasonFewPositives, mangoReasonNoHoldoutPositives:
-		return r
-	}
-	return ""
-}
-
-// mangoConditions builds a row's chips from the box's conditions: the text is
-// stripped and capped, and a share that is not a proportion drops that condition
-// alone. The writer's order and narrows flag are kept as written, since the page
-// greys the conditions that do not narrow rather than reordering them. The cap
-// counts the conditions the page draws, so a dropped one does not shorten the
-// list below it.
-func mangoConditions(in []mangoCondition) []MangoCondition {
-	out := make([]MangoCondition, 0, len(in))
-	for _, c := range in {
-		if !mangoFraction(c.Share) {
-			continue
-		}
-		out = append(out, MangoCondition{
-			Text:    cloudText(c.Text, mangoFreeTextMax),
-			Share:   c.Share,
-			Narrows: c.Narrows,
-		})
-		if len(out) == mangoConditionsMax {
-			break
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 // mangoWeeks builds the page's trend from the panel's: a row whose week is not a
