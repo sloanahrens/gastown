@@ -156,15 +156,6 @@ func (h *patrolScanHost) recordedAgent(rig, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// The cap keeps deciding on the bead; the shadow line beside this read says
-	// where the intent record answers differently (gt-eyph71). A bead that does
-	// not exist states no hook, so the comparison sees the empty hook the
-	// readers see.
-	beadHook := ""
-	if fields != nil {
-		beadHook = strings.TrimSpace(fields.HookBead)
-	}
-	h.shadowWorkBead(rig, name, beadHook)
 	if fields == nil {
 		return "", nil
 	}
@@ -179,8 +170,8 @@ func (h *patrolScanHost) shadowWorkBead(rig, name, beadHook string) {
 		return
 	}
 	seat := rig + "/" + name
-	// The seat cap keeps deciding on the bead; this line measures the fact the
-	// cap moves onto the record in P2.2 of
+	// The callers keep deciding on the bead; this line measures the fact that
+	// decision moves onto the record in P2.2 of
 	// docs/plans/2026-11-15-agent-bead-retirement-plan.md, so the two can be
 	// compared first.
 	facts, err := seatfacts.Read(h.town(), intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name})
