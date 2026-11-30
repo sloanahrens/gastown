@@ -42,6 +42,11 @@ const tokenEnv = "TRACKER_TOKEN"
 // names the tracker profile gt-0f305 writes.
 const providerType = "tracker-polecat"
 
+// pageSize is the provider count one listing asks for. openshell 0.1.5 returns
+// 100 when --page-size is absent, so a listing that does not ask omits every
+// provider past the first hundred.
+const pageSize = 1000
+
 // digestWidth is the number of hex characters of the seat digest a provider name
 // ends with, which ownsName checks before Sweep deletes a provider.
 const digestWidth = 8
@@ -198,12 +203,17 @@ func deleteArgs(name string) []string {
 	return []string{"provider", "delete", name}
 }
 
+// listArgs returns the argv that lists providers as JSON, one page of pageSize.
+func listArgs() []string {
+	return []string{"provider", "list", "--output", "json", "--page-size", fmt.Sprint(pageSize)}
+}
+
 // listProviders returns the name of every provider the gateway lists, in the
 // order it prints them. --output json is the format this function decodes, so a
 // listing it cannot decode is an error rather than an empty list that reads as a
 // clean gateway.
 func listProviders(ctx context.Context, r Runner) ([]string, error) {
-	out, err := r.Run(ctx, []string{"provider", "list", "--output", "json"}, nil)
+	out, err := r.Run(ctx, listArgs(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s: listing providers failed, so which providers exist is unknown", Name)
 	}
@@ -214,6 +224,9 @@ func listProviders(ctx context.Context, r Runner) ([]string, error) {
 	}
 	if err := json.Unmarshal(out, &listing); err != nil {
 		return nil, fmt.Errorf("%s: provider list did not print the JSON this package reads, so which providers exist is unknown", Name)
+	}
+	if len(listing.Providers) >= pageSize {
+		return nil, fmt.Errorf("%s: provider list returned %d providers, a full page, so it may be truncated; which providers exist is unknown", Name, len(listing.Providers))
 	}
 	names := make([]string, len(listing.Providers))
 	for i, p := range listing.Providers {

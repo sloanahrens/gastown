@@ -107,7 +107,7 @@ func TestCreateNamesFromSeatAndHidesTokenFromArgv(t *testing.T) {
 	if !strings.HasPrefix(name, namePrefix) || strings.ContainsAny(name, "/ ") {
 		t.Fatalf("name = %q, want a provider name that starts %q and holds no address punctuation", name, namePrefix)
 	}
-	if got, want := r.callsOf("list")[0].argv, []string{"provider", "list", "--output", "json"}; !slices.Equal(got, want) {
+	if got, want := r.callsOf("list")[0].argv, []string{"provider", "list", "--output", "json", "--page-size", "1000"}; !slices.Equal(got, want) {
 		t.Fatalf("list argv = %q, want %q", got, want)
 	}
 	creates := r.callsOf("create")
@@ -213,6 +213,24 @@ func TestCreateReportsAListingItCannotDecode(t *testing.T) {
 	}
 	if creates := r.callsOf("create"); len(creates) != 0 {
 		t.Fatalf("create ran %d times on a listing it could not decode, want none", len(creates))
+	}
+}
+
+// A gateway holding at least a full page may hold more, so the listing refuses
+// it rather than reporting what it got as everything.
+func TestCreateRefusesAListingThatMayBeTruncated(t *testing.T) {
+	t.Parallel()
+	names := make([]string, pageSize)
+	for i := range names {
+		names[i] = fmt.Sprintf("provider-%d", i)
+	}
+	r := newFake(names...)
+	_, err := Create(context.Background(), r, "gastown/polecats/ace", testToken)
+	if err == nil || !strings.Contains(err.Error(), "may be truncated") {
+		t.Fatalf("Create error = %v on a listing of %d, want it to say the listing may be truncated", err, pageSize)
+	}
+	if creates := r.callsOf("create"); len(creates) != 0 {
+		t.Fatalf("create ran %d times on a possibly truncated listing, want none", len(creates))
 	}
 }
 
