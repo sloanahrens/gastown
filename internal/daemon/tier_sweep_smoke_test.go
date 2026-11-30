@@ -269,6 +269,60 @@ func TestSweepSmokeSparesAnInterruptedSweep(t *testing.T) {
 	}
 }
 
+// TestSweepSmokeDeclinedBesideAnotherSweep: a declined launch is recorded busy
+// when another configured sweep rig's mark is young, naming it and its commit
+// (gt-uvbuoz); no mark, an old one or an unreadable one (logged) leaves it
+// declined.
+func TestSweepSmokeDeclinedBesideAnotherSweep(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	for _, tc := range []struct {
+		name    string
+		started time.Time
+		unread  bool
+		outcome string
+	}{
+		{"young mark", now.Add(-time.Minute), false, "busy"},
+		{"no mark", time.Time{}, false, "declined"},
+		{"mark at the budget", now.Add(-tierSweepRunBudget), false, "declined"},
+		{"unreadable mark", time.Time{}, true, "declined"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, _, logs := newTierSweepDaemon(t, now, "gastown", "devops")
+			d.patrolConfig.Patrols.TierSweep.Rigs = []string{"gastown", "devops"}
+			d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
+			d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
+			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
+			switch {
+			case tc.unread:
+				plantMark(t, tierSweepInFlightPath(d.config.TownRoot, "devops"), "{not json", false)
+			case !tc.started.IsZero():
+				if err := writeTierSweepInFlight(d.config.TownRoot, "devops", tierSweepInFlightMark{SHA: "def456", Started: tc.started}); err != nil {
+					t.Fatalf("write mark: %v", err)
+				}
+			}
+			launches, stops := 0, 0
+			d.tierSweepSeams.launch = func(context.Context, tierSweepStage, sweeprunner.Spec) tierSweepLaunch {
+				launches++
+				return tierSweepLaunch{exitCode: -1, declined: true, stop: func() { stops++ }}
+			}
+			rec := d.sweepSmokeLaunch(context.Background(), "gastown")
+			named := strings.Contains(rec.Detail, "devops") && strings.Contains(rec.Detail, "def456")
+			if launches != 1 || !rec.Time.Equal(now) || rec.Outcome != tc.outcome || tc.outcome == "busy" && !named {
+				t.Errorf("sweepSmokeLaunch = %+v after %d launches, want %s naming the other rig and its commit when busy (%q)",
+					rec, launches, tc.outcome, rec.Detail)
+			}
+			if stops != 1 {
+				t.Errorf("stop ran %d times, want 1: a declined launch made nothing and stops as before", stops)
+			}
+			if logged := strings.Contains(logs.String(), "not read"); logged != tc.unread {
+				t.Errorf("log = %q, want the unreadable other-rig mark named: %v", logs.String(), tc.unread)
+			}
+		})
+	}
+}
+
 // TestSweepSmokeHoldsTheSweepGuard: the smoke holds the cycle's single-flight
 // guard from before its launch to after its stop. A cycle holding it is not run
 // beside: nothing launches, the record says busy naming the cycle, guard held.
