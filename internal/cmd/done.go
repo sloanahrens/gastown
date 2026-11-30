@@ -195,28 +195,35 @@ func runDone(cmd *cobra.Command, args []string) error {
 	push := func() error {
 		return submitWithStaleBaseWarning(os.Stderr, seatGit, func() error { return done.Run(opts) })
 	}
-	// A file-mode seat's dolt-mode submission is the push; result.json follows it (gt-5z00qt).
+	// A file-mode seat's submission is a git push of its branch, then
+	// result.json; the dolt submission never runs, so the seat makes no bead
+	// call (gt-ekxgzt).
 	return runDoneFileModeOrPush(cwd, doneStatus, push, seatGit, doneTarget, time.Now().UTC())
 }
 
 // runDoneFileModeOrPush runs the file-mode submission, else the dolt push.
-func runDoneFileModeOrPush(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) error {
-	if fileMode, err := runDoneFileMode(cwd, status, push, g, target, now); err != nil || fileMode {
+func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, target string, now time.Time) error {
+	if fileMode, err := runDoneFileMode(cwd, status, g, target, now); err != nil || fileMode {
 		return err
 	}
-	return push()
+	return doltPush()
 }
 
 type doneSeatGit interface {
 	CurrentBranch() (string, error)
 	Rev(ref string) (string, error)
 	RemoteDefaultBranch() string
+	// Push puts branch on remote. A file-mode seat has no bead access, so its
+	// submission is this git push rather than the dolt submission.
+	Push(remote, branch string, force bool) error
 }
 
-// runDoneFileMode submits a COMPLETED file-mode exit through push then writes
-// result.json. handled reports that the seat owns the exit, so the caller skips
+// runDoneFileMode submits a COMPLETED file-mode exit: it pushes the seat's
+// branch with git, then writes result.json. It never runs the dolt submission,
+// whose bead reads and writes a seat without bead access cannot make
+// (gt-ekxgzt). handled reports that the seat owns the exit, so the caller skips
 // the dolt push; a refusal returns false beside its error, checked first.
-func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
+func runDoneFileMode(cwd, status string, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
 	}
@@ -236,7 +243,7 @@ func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, targe
 		return false, fmt.Errorf("cannot submit: %w", err)
 	}
 	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
-	return true, done.SubmitAfterPush(push, func() error {
+	return true, done.SubmitAfterPush(func() error { return pushSeatBranch(g) }, func() error {
 		branch, err := g.CurrentBranch()
 		if err != nil {
 			return fmt.Errorf("reading the pushed branch: %w", err)
@@ -259,6 +266,19 @@ func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, targe
 		}
 		return (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, compose)
 	})
+}
+
+// pushSeatBranch pushes the seat's current branch to the clone's origin, the
+// remote the seat's clone came from. It opens no bead store: the file-mode
+// submission is this push plus the result.json write, so the seat makes no bead
+// call (gt-ekxgzt). The push is a fast-forward: a branch whose origin was
+// rewritten is refused rather than replaced.
+func pushSeatBranch(g doneSeatGit) error {
+	branch, err := g.CurrentBranch()
+	if err != nil {
+		return fmt.Errorf("reading the branch to push: %w", err)
+	}
+	return g.Push("origin", branch, false)
 }
 
 // doneCallerDir is the directory gt done acts for. It is refused unless it is
