@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -122,14 +123,10 @@ func TestAgentBeadRetireDeadHookedAgreeingSourcesLogNothing(t *testing.T) {
 	}
 }
 
-// TestAgentBeadRetireDeadHookedCountReadsTheRecord is gt-ejojbn: the dead-hooked
-// count takes a sessionless seat's work bead from the seat's intent record
-// (poolSeatWorkBead) in place of the agent bead's hook_bead alone. A seat whose
-// record names non-terminal work counts. An empty work_bead never means the seat
-// holds no work — a recorded turn keeps its hook on the agent bead (ruled
-// 11-30) — so a seat is freed only when its bead hook is empty too: the fixtures
-// leave the agent bead idle and clean, so only the chosen work bead decides the
-// seat.
+// TestAgentBeadRetireDeadHookedCountReadsTheRecord is gt-ejojbn: the count takes
+// a sessionless seat's work bead from its intent record (poolSeatWorkBead). An
+// empty work_bead keeps the agent bead's hook (ruled 11-30), so a seat is freed
+// only when that hook is empty too.
 func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -185,8 +182,7 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 // TestAgentBeadRetireDeadHookedRefusesAnUnshapedWorkBead: the record's work_bead
 // comes from a file, so it must be shaped like a bead id before the count reads
 // it as one. A value that is not is refused as an unreadable record: the seat
-// stays counted and the error comes back beside it, never a read of the value as
-// a bead id.
+// stays counted and the error comes back beside it.
 func TestAgentBeadRetireDeadHookedRefusesAnUnshapedWorkBead(t *testing.T) {
 	t.Parallel()
 	town, _, batch, _ := seatShadowTown(t, "ember", "gt-hook")
@@ -227,8 +223,7 @@ func TestAgentBeadRetireDeadHookedStaysQuietWhereTheSourcesAgree(t *testing.T) {
 // TestAgentBeadRetireDeadHookedLogsAnUnreadableRecord: a record that exists and
 // cannot be parsed is named as unreadable, not passed over as agreeing and not
 // reported as a disagreement with a guessed value, and the count takes the
-// error (gt-ejojbn): the seat stays counted, and the walk returns the error
-// beside it rather than reading the record as a free seat.
+// error (gt-ejojbn): the seat stays counted and the error comes back beside it.
 func TestAgentBeadRetireDeadHookedLogsAnUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	town, db, batch, lines := seatShadowTown(t, "ember", "gt-work")
@@ -360,8 +355,8 @@ func rosterOverShadowBatch(lister sessionLister, town string, batch *poolSeatBat
 }
 
 // TestAgentBeadRetireHookBeadAsOverridesACopy: the wrapper answers the chosen
-// work bead as the agent bead's hook and leaves the parsed fields it was handed
-// alone, since the batch answers another seat from the same parse.
+// work bead as the hook and leaves the parse it was handed alone, since the
+// batch answers another seat from that parse.
 func TestAgentBeadRetireHookBeadAsOverridesACopy(t *testing.T) {
 	t.Parallel()
 	original := &beads.AgentFields{HookBead: "gt-bead-hook", AgentState: "done"}
@@ -377,5 +372,23 @@ func TestAgentBeadRetireHookBeadAsOverridesACopy(t *testing.T) {
 	}
 	if original.HookBead != "gt-bead-hook" {
 		t.Errorf("the shared parse's hook = %q, want it left at gt-bead-hook", original.HookBead)
+	}
+}
+
+// TestAgentBeadRetireLandingReadFailureKeepsTheProbedCount: a landing read that
+// fails still answers with the count the dead-hooked walk probed (ruled 11-30).
+// The seat is the town's only sessionless polecat, so the walk probed one.
+func TestAgentBeadRetireLandingReadFailureKeepsTheProbedCount(t *testing.T) {
+	t.Parallel()
+	town, pool := deadHookedWalkTestTown(t, "ruby")
+	writeLandingSeat(t, town, "gastown", "ruby", "gt-ruby")
+	disposition := func(string, string) (poolSeatState, error) { return poolSeatState{}, nil }
+	failWork := func([]string) (map[string]*beads.Issue, error) { return nil, errors.New("town read lost") }
+	seats, probed, err := poolOccupiedSessionsProbed(&fakeLister{}, town, disposition, failWork, pool, func() time.Time { return time.Unix(1760000000, 0) }, nil)
+	if err == nil || !strings.Contains(err.Error(), "reading landing seats' work beads") {
+		t.Fatalf("poolOccupiedSessionsProbed = %v, want the failed landing read reported", err)
+	}
+	if seats != nil || probed != 1 {
+		t.Fatalf("seats = %+v, probed = %d, want none and the walk's 1", seats, probed)
 	}
 }

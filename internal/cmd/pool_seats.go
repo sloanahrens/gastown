@@ -127,9 +127,10 @@ func poolOccupiedSessions(t sessionLister, townRoot string, disposition polecatD
 }
 
 // poolOccupiedSessionsProbed is poolOccupiedSessions with the number of seats
-// the dead-hooked walk probed returned beside the seats (gt-gg9hv.73). A failure
-// before the walk reports 0, since the walk then ran for no seat; the landing
-// read runs first (gt-ejojbn), so its own failure is one of those.
+// the dead-hooked walk probed returned beside the seats (gt-gg9hv.73). Both
+// seat reads run before either failure returns, so a failed landing read still
+// answers with the walk's probed count; only a failure before the walk (the
+// session list) reports 0.
 func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition polecatDispositionFunc, work poolSeatWorkFunc, pool *config.PolecatPool, now func() time.Time, deadSandbox sandboxSeatDeadFunc) ([]poolSession, int, error) {
 	// One record read serves both seat reads of the picture, so the seat-class
 	// read and the landed read see the same answer for a seat and warn once.
@@ -144,13 +145,13 @@ func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition po
 	// after the dead-hooked walk, it would find the bead already in the tick's
 	// ledger and never reach the town, so this order keeps the landing read's
 	// own routed read (gt-ejojbn).
-	landing, err := poolLandingSessions(townRoot, pool, work, live)
-	if err != nil {
-		return nil, 0, &poolOccupancyError{err: err}
-	}
+	landing, landingErr := poolLandingSessions(townRoot, pool, work, live)
 	dead, probed, err := poolDeadHookedSessions(townRoot, pool, disposition, live, now())
 	if err != nil {
 		return nil, probed, &poolOccupancyError{err: err}
+	}
+	if landingErr != nil {
+		return nil, probed, &poolOccupancyError{err: landingErr}
 	}
 	// A sessionless seat can be read two ways — the dead walk reads its agent
 	// bead, the landing read confirms its intent record against its work bead —
@@ -444,9 +445,11 @@ func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState,
 	if err != nil {
 		return poolSeatState{}, err
 	}
-	// The window compares the agent bead's own hook with the record, so it reads
-	// the seat before the record's work bead replaces that hook.
-	b.shadowSeatHook(rigName, polecatName, seat.hookBead)
+	// The window compares the agent bead's own hook with the record, so it takes
+	// that hook before the work bead replaces it, and logs once the seat is
+	// cached (or its read failed).
+	beadHook := seat.hookBead
+	defer b.shadowSeatHook(rigName, polecatName, beadHook)
 	seat, bd, err = b.seatWorkBeadRead(rigName, polecatName, reads, seat, bd)
 	if err != nil {
 		return poolSeatState{}, err
@@ -461,16 +464,12 @@ func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState,
 }
 
 // seatWorkBeadRead re-reads the seat with the work bead its intent record names
-// in place of the agent bead's hook_bead, so the count holds a sessionless seat
-// on the record's work_bead (gt-ejojbn). poolSeatWorkBead makes the choice
-// (gt-lsrs78); when it answers no bead the count keeps the agent bead's hook,
-// since the record's work_bead is written only at submission and an empty one
-// never means the seat holds no work (ruled 11-30). The record is a file, so the
-// bead it names is checked for a bead id's shape before it is read as one; a
-// value that is not is refused as an unreadable record, which holds the seat. A
-// record that cannot be read is an error, so the read fails closed instead of
-// settling on the bead's hook; a town with no root has no record and keeps the
-// bead's answer.
+// in place of the agent bead's hook_bead (gt-ejojbn). poolSeatWorkBead makes the
+// choice (gt-lsrs78); an empty answer keeps the agent bead's hook, since the
+// record's work_bead is written only at submission and an empty one never means
+// the seat holds no work (ruled 11-30). An unreadable record, or a work_bead
+// not shaped like a bead id, is an error that holds the seat. A town with no
+// root has no record and keeps the bead's answer.
 func (b *poolSeatBatch) seatWorkBeadRead(rigName, polecatName string, reads poolSeatReads, seat poolSeatBeadRead, bd beads.Client) (poolSeatBeadRead, beads.Client, error) {
 	if b.townRoot == "" {
 		return seat, bd, nil
