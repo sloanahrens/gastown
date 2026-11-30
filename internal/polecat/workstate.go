@@ -842,13 +842,15 @@ func NewWorkstateInput(f WorkstateFacts) WorkstateInput {
 // StateDone. Any other turn state (stuck, awaiting-gate) leaves the caller's
 // state alone: telling working, idle and a crashed seat apart still needs the
 // live session and the work bead's status, which a finished turn does not
-// record, and wave 2 of the agent-bead retirement changes no decision.
+// record, so this fold changes no other decision (gt-2q6eqx).
 //
-// A record with neither a turn state nor a work bead is a seat that predates
-// the intent fields, so the agent bead answers exactly as it does today and f
-// comes back unchanged. A record that could not be read is an error with no
-// facts: the decision fails closed instead of reading a bead the record's
-// failure left unverified.
+// An empty work_bead keeps the caller's hook: a seat can finish a turn without
+// naming the bead, and clearing the hook there would read an agent bead that
+// still holds work as free. A record with neither a turn state nor a work bead
+// is a seat that predates the intent fields, so the agent bead answers exactly
+// as it does today and f comes back unchanged. A record that could not be read
+// is an error with no facts: the decision fails closed instead of reading a
+// bead the record's failure left unverified.
 //
 // The caller classifies the hook bead the returned facts name. The fold may
 // move HookBead to the record's work bead, so a classification made before the
@@ -860,7 +862,9 @@ func workstateFactsFromSeat(f WorkstateFacts, facts seatfacts.Facts, readErr err
 	if facts.TurnState == "" && facts.WorkBead == "" {
 		return f, nil
 	}
-	f.HookBead = facts.WorkBead
+	if facts.WorkBead != "" {
+		f.HookBead = facts.WorkBead
+	}
 	if strings.EqualFold(strings.TrimSpace(facts.TurnState), string(StateDone)) {
 		f.State = StateDone
 	}

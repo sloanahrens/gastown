@@ -131,8 +131,9 @@ func TestAgentBeadRetireWorkstateUnreadable(t *testing.T) {
 }
 
 // TestAgentBeadRetireWorkstateRecordFacts is gt-2q6eqx: the record answers the
-// bead the decision reads as the hook and the done state, and leaves every
-// other lifecycle state to the caller.
+// bead the decision reads as the hook and the done state, an empty work_bead
+// keeps the agent bead's hook, and every other lifecycle state is left to the
+// caller.
 func TestAgentBeadRetireWorkstateRecordFacts(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -160,10 +161,10 @@ func TestAgentBeadRetireWorkstateRecordFacts(t *testing.T) {
 			want:  WorkstateFacts{State: StateDone, HookBead: "gt-new"},
 		},
 		{
-			name:  "a finished turn with no work bead clears the hook",
+			name:  "a finished turn with no work bead keeps the agent bead's hook",
 			base:  WorkstateFacts{State: StateIdle, HookBead: "gt-old"},
 			facts: seatfacts.Facts{TurnState: "done"},
-			want:  WorkstateFacts{State: StateDone},
+			want:  WorkstateFacts{State: StateDone, HookBead: "gt-old"},
 		},
 		{
 			name:  "a stuck turn leaves the caller's state",
