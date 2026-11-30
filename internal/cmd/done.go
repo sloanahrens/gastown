@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -10,6 +13,8 @@ import (
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // gt done is a thin cobra shell: it binds the flags into done.Options, supplies
@@ -186,8 +191,70 @@ func runDone(cmd *cobra.Command, args []string) error {
 		// in this process; the flags carry the facts the submission needs.
 		return done.Run(opts)
 	}
-	return submitWithStaleBaseWarning(os.Stderr, git.NewGit(cwd), func() error {
-		return done.Run(opts)
+	push := func() error {
+		return submitWithStaleBaseWarning(os.Stderr, git.NewGit(cwd), func() error { return done.Run(opts) })
+	}
+	// A file-mode seat reports through its outbox: its dolt-mode submission is
+	// the push, and result.json is written only when it succeeded (gt-5z00qt).
+	if fileMode, err := runDoneFileMode(cwd, doneStatus, push, git.NewGit(cwd), doneTarget, time.Now().UTC()); err != nil || fileMode {
+		return err
+	}
+	return push()
+}
+
+// doneSeatGit is the git surface a file-mode submission reads after its push.
+type doneSeatGit interface {
+	CurrentBranch() (string, error)
+	Rev(ref string) (string, error)
+	RemoteDefaultBranch() string
+}
+
+// runDoneFileMode submits a COMPLETED file-mode exit: its dolt-mode submission
+// runs once as the push, and result.json is written only when it succeeded.
+// handled tells the caller not to run the dolt-mode push again.
+func runDoneFileMode(cwd, status string, push func() error, g doneSeatGit, target string, now time.Time) (handled bool, err error) {
+	if strings.ToUpper(status) != ExitCompleted {
+		return false, nil
+	}
+	root, err := taskfile.FindSeatRoot(cwd)
+	if err != nil {
+		return false, fmt.Errorf("cannot submit: %w", err)
+	}
+	if root == "" {
+		return false, nil
+	}
+	data, err := os.ReadFile(filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile))
+	if err != nil {
+		return true, fmt.Errorf("cannot submit: reading the seat's task file: %w", err)
+	}
+	beadID, err := taskBeadID(string(data))
+	if err != nil {
+		return true, fmt.Errorf("cannot submit: %w", err)
+	}
+	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
+	return true, done.SubmitAfterPush(push, func() error {
+		branch, err := g.CurrentBranch()
+		if err != nil {
+			return fmt.Errorf("reading the pushed branch: %w", err)
+		}
+		head, err := g.Rev("HEAD")
+		if err != nil {
+			return fmt.Errorf("reading the pushed head: %w", err)
+		}
+		if target == "" {
+			target = g.RemoteDefaultBranch()
+		}
+		sub := outbox.Submission{Branch: branch, Head: head, Target: target, SubmittedAt: now}
+		var next []byte
+		return (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, func(fsys outboxFS) ([]byte, error) {
+			if err := done.WriteSubmittedResult(
+				func() ([]byte, error) { return fsys.ReadFile(filepath.Join(seat.dir, outbox.ResultFile)) },
+				func(data []byte) error { next = data; return nil },
+				seat.beadID, sub); err != nil {
+				return nil, err
+			}
+			return next, nil
+		})
 	})
 }
 
