@@ -36,8 +36,11 @@ func gateQuotaProblem(makefile string) string {
 	if strings.Count(shell, q+"=") != 1 {
 		return "the recipe assigns the quota variable more than once"
 	}
+	// GOMAXPROCS and go test -p must sit in one simple command: no shell
+	// separator (; && || |) between them, or the assignment skips the test
+	// binary (gt-hgpofn).
 	d, cmd := `\$\$?`, regexp.QuoteMeta(gateQuotaCommand)
-	unit := regexp.MustCompile(`\b` + q + `=` + d + `\(` + cmd + `\)[^\n]*GOMAXPROCS=` + d + q + `[^\n]*go test -p ` + d + q)
+	unit := regexp.MustCompile(`\b` + q + `=` + d + `\(` + cmd + `\)[^\n]*GOMAXPROCS=` + d + q + `[^;&|\n]*go test -p ` + d + q)
 	if !unit.MatchString(shell) {
 		return "the gate-test recipe does not take both GOMAXPROCS and -p from one cpuquota read"
 	}
@@ -78,6 +81,7 @@ func TestGateRecipeRejects(t *testing.T) {
 		{"q reassigned", "gate-test:\n\t@" + quota + "; q=4; GOMAXPROCS=$$q go test -p $$q ./...\n", "the recipe assigns the quota variable more than once"},
 		{"GOMAXPROCS not from q", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$n go test -p $$q ./...\n", notBoth},
 		{"quota after the go test", "gate-test:\n\t@GOMAXPROCS=$$q go test -p $$q ./...; " + quota + "\n", notBoth},
+		{"GOMAXPROCS on another command", "gate-test:\n\t@" + quota + "; GOMAXPROCS=$$q go vet ./...; go test -p $$q ./...\n", notBoth},
 		{"no recipe", "all:\n\t@true\n", "the Makefile has no gate-test recipe"},
 	} {
 		if got := gateQuotaProblem(tc.makefile); got != tc.want {
