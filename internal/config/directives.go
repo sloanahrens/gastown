@@ -109,9 +109,10 @@ func directiveScope(path, townRoot string) string {
 
 // stripChangelog removes a leading "## Changelog" block: the editors' record at
 // the top of a content file, which is not directive text and so stays out of
-// every polecat's prompt. The block runs from that heading to the next "## "
-// heading, or to the end of the file. A file that does not open with the block
-// is returned unchanged.
+// every polecat's prompt. The block runs from that heading to the next heading
+// of any level, or to the end of the file: a shared directive's first content
+// heading is often "# " rather than "## ", and the text from that heading on is
+// returned. A file that does not open with the block is returned unchanged.
 func stripChangelog(text string) string {
 	trimmed := strings.TrimLeft(text, " \t\r\n")
 	if !strings.HasPrefix(trimmed, "## Changelog") {
@@ -119,11 +120,22 @@ func stripChangelog(text string) string {
 	}
 	lines := strings.SplitAfter(trimmed, "\n")
 	for i := 1; i < len(lines); i++ {
-		if strings.HasPrefix(lines[i], "## ") || strings.HasPrefix(lines[i], "##\t") || lines[i] == "##\n" {
+		if headingLine(lines[i]) {
 			return strings.Join(lines[i:], "")
 		}
 	}
 	return ""
+}
+
+// headingLine reports whether line opens a markdown heading of any level: a run
+// of '#' followed by a space, a tab, or the end of the line. A '#' with text
+// tight against it (a hashtag) is not a heading.
+func headingLine(line string) bool {
+	if !strings.HasPrefix(line, "#") {
+		return false
+	}
+	rest := strings.TrimLeft(line, "#")
+	return rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\n' || rest[0] == '\r'
 }
 
 // readDirectiveFile is the one reader of a directive file: the system-prompt

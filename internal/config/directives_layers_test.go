@@ -379,15 +379,47 @@ func TestDirectiveRigReadsOnlyItsOwnLayer(t *testing.T) {
 
 // A content file's leading "## Changelog" block is the editors' record, not
 // directive text: it stays out of the text ReadRoleDirectives returns, and the
-// rules after it come through (gt-80rnu).
+// rules after it come through (gt-80rnu). The block ends at the next heading of
+// any level, so a single-'#' heading terminates it and its body survives
+// (gt-vg9sl3).
 func TestDirectiveChangelogBlockIsLeftOut(t *testing.T) {
 	t.Parallel()
-	town := t.TempDir()
-	writeDirective(t, filepath.Join(CentralDirectiveDir(town), "polecat.md"),
-		"## Changelog\n- 2026-10-26 edit\n- 2026-10-25 first cut\n\n## Rules\nreal text\n")
-	got := directiveTexts(t, "polecat", town, "alpha")
-	if len(got) != 1 || got[0] != "## Rules\nreal text\n" {
-		t.Errorf("directive text = %q, want the rules without the changelog block", got)
+	cases := []struct {
+		name string
+		text string
+		want string
+	}{
+		{
+			name: "## heading ends the block",
+			text: "## Changelog\n- 2026-10-26 edit\n- 2026-10-25 first cut\n\n## Rules\nreal text\n",
+			want: "## Rules\nreal text\n",
+		},
+		{
+			name: "single-# heading ends the block",
+			text: "## Changelog\n- 2026-10-26 edit\n- 2026-10-25 first cut\n\n# Rules\nreal text\n",
+			want: "# Rules\nreal text\n",
+		},
+		{
+			name: "deeper heading ends the block",
+			text: "## Changelog\n- 2026-10-26 edit\n- 2026-10-25 first cut\n\n### Rules\nreal text\n",
+			want: "### Rules\nreal text\n",
+		},
+		{
+			name: "a hashtag is not a heading",
+			text: "## Changelog\n- 2026-10-26 edit\n#hashtag stays in the block\n\n## Rules\nreal text\n",
+			want: "## Rules\nreal text\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeDirective(t, filepath.Join(CentralDirectiveDir(town), "polecat.md"), tc.text)
+			got := directiveTexts(t, "polecat", town, "alpha")
+			if len(got) != 1 || got[0] != tc.want {
+				t.Errorf("directive text = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

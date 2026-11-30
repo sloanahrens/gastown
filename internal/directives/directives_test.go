@@ -438,6 +438,47 @@ func TestPolecatDirectivePrivateTempDir(t *testing.T) {
 	}
 }
 
+// TestCommonDirectiveHasNoHostHygiene pins gt-vg9sl3: the Host Hygiene section
+// left the shared directive because it describes the operator's Mac and is false
+// in a sandbox, and the Testing norms it sat above stay. It renders _common
+// through config.LoadRoleDirective, so the changelog line that names the moved
+// rule does not satisfy the absence check, and an empty render (the changelog
+// strip swallowing the single-'#' Testing norms heading) fails the kept checks.
+func TestCommonDirectiveHasNoHostHygiene(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	path := filepath.Join(config.CentralDirectiveDir(town), "_common.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(readDirective(t, "_common.md")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	text := config.LoadRoleDirective("polecat", town, "")
+
+	for _, gone := range []string{
+		"Host Hygiene",
+		"Never scan the filesystem from",
+		"one such walk took host load from 19 to 100",
+	} {
+		if strings.Contains(text, gone) {
+			t.Errorf("the rendered _common directive still carries the Host Hygiene section: %q", gone)
+		}
+	}
+	for _, kept := range []string{
+		"# Testing norms (rig directive)",
+		"Applies to every agent working this rig, whatever formula is running.",
+		"Changed behavior ships with tests",
+		"A bug fix includes a test that fails before the fix and passes after.",
+		"Run `gt done` last",
+		"tap_guard_*.go",
+	} {
+		if !strings.Contains(text, kept) {
+			t.Errorf("the rendered _common directive no longer holds the testing norm %q", kept)
+		}
+	}
+}
+
 // TestPolecatDirectiveChecklistPointsAtTheFormula pins gt-0covib: the "Before
 // gt done" section is one line pointing at the formula's self-review step. A
 // restored numbered check restates a check in the directive, and a pointer the
