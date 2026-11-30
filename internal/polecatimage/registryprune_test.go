@@ -488,7 +488,8 @@ func TestProgramCallsPruneRegistryAfterTrims(t *testing.T) {
 	reg.trace = order
 	reply := newRunReply(tagName(1))
 	reply.label = "9999999"
-	reply.pgrep = result{exit: 0} // a sling is running: the run defers, and the trims still follow
+	// An unrecorded sandbox: the run defers, and the trims still follow.
+	reply.list = result{stdout: "NAME CREATED\ngt-corpus 2026-10-23\n"}
 	base := programAnswer(t, tr, reply)
 	tr.reply = func(c command) result {
 		*order = append(*order, c.name+" "+strings.Join(c.args, " "))
@@ -524,7 +525,7 @@ func TestProgramCallsPruneRegistryAfterTrims(t *testing.T) {
 		t.Fatalf("the registry was read at %d, before the cache trim at %d: %v", firstRegistry, lastTrim, *order)
 	}
 	tr.wantCall(t, "docker", "builder", "prune", "--keep-storage", "8GB", "-f")
-	tr.wantLogged(t, "deferred: sandbox sling in progress")
+	tr.wantLogged(t, "deferred: sandbox gt-corpus has no registry record yet")
 }
 
 // TestPruneRegistryNeverFailsTheRun pins the blast radius of the whole step: a
@@ -541,7 +542,7 @@ func TestPruneRegistryNeverFailsTheRun(t *testing.T) {
 	}
 	reply := newRunReply(tagName(1))
 	reply.label = "9999999"
-	reply.pgrep = result{exit: 0}
+	reply.list = result{stdout: "NAME CREATED\ngt-corpus 2026-10-23\n"}
 	tr.reply = programAnswer(t, tr, reply)
 	t.Cleanup(tr.Cleanup)
 

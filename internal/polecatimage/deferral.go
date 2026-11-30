@@ -10,16 +10,13 @@ import (
 // path it was invoked by (gt-qpeei.22).
 const SlingPattern = `^([^ ]*/)?gt sling `
 
-// DeferReason is why a rebuild must wait, "" when it may run: a gt sling is
-// running, or the gateway lists a sandbox whose registry record does not exist
-// yet, so a retag could land between a Prepare's image check and its create.
+// DeferReason is why a rebuild must wait, "" when it may run: the gateway lists
+// a sandbox whose registry record does not exist yet, so a retag could land
+// while that sandbox is still being prepared.
 //
-// A probe that cannot answer is a deferral too, so "nothing running" and "the
+// A probe that cannot answer is a deferral too, so "no sandboxes" and "the
 // probe failed" never read alike.
 func (r *Run) DeferReason() string {
-	if reason := SlingDeferReason(r.call(r.Cfg.Pgrep, "-f", SlingPattern).exit, r.Cfg.Pgrep); reason != "" {
-		return reason
-	}
 	list := r.call(r.Cfg.Openshell, "sandbox", "list")
 	if list.failed() {
 		return fmt.Sprintf("cannot list sandboxes (%s exited %d)", r.Cfg.Openshell, list.exit)
@@ -58,9 +55,11 @@ func (r *Run) DeferReason() string {
 	return ""
 }
 
-// SlingDeferReason is the sling half of DeferReason, given the status pgrep
-// exited with for SlingPattern: "" when no gt sling runs, the reason otherwise.
-// A pgrep that could not answer defers too, as DeferReason always has.
+// SlingDeferReason is the reason a gt sling holds a build, given the status
+// pgrep exited with for SlingPattern: "" when no gt sling runs, the reason
+// otherwise. A pgrep that could not answer holds the build too. The installer's
+// build before the binary swap waits on it (gt-rfwr4); the plugin's run does
+// not (gt-atdx1).
 func SlingDeferReason(pgrepExit int, pgrep string) string {
 	switch pgrepExit {
 	case 0:
