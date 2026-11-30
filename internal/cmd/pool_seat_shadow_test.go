@@ -326,3 +326,24 @@ func TestPoolHookRetireShadowFromDisposition(t *testing.T) {
 func rosterOverShadowBatch(lister sessionLister, town string, batch *poolSeatBatch) ([]poolSession, int, error) {
 	return poolSeatSessionsProbedWith(lister, town, batch.disposition, nil, seatPool("deepseek-flash", 3))
 }
+
+// TestAgentBeadRetireHookBeadAsOverridesACopy: the wrapper answers the chosen
+// work bead as the agent bead's hook and leaves the parsed fields it was handed
+// alone, since the batch answers another seat from the same parse.
+func TestAgentBeadRetireHookBeadAsOverridesACopy(t *testing.T) {
+	t.Parallel()
+	original := &beads.AgentFields{HookBead: "gt-bead-hook", AgentState: "done"}
+	read := hookBeadAs(func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
+		return &beads.Issue{ID: "gt-agent"}, original, nil
+	}, "gt-record")
+	_, fields, err := read(nil, "gt-agent")
+	if err != nil {
+		t.Fatalf("hookBeadAs read: %v", err)
+	}
+	if fields.HookBead != "gt-record" {
+		t.Errorf("hook = %q, want the chosen gt-record", fields.HookBead)
+	}
+	if original.HookBead != "gt-bead-hook" {
+		t.Errorf("the shared parse's hook = %q, want it left at gt-bead-hook", original.HookBead)
+	}
+}

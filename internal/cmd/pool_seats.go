@@ -137,11 +137,16 @@ func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition po
 		return nil, 0, &poolOccupancyError{sessions: true, err: err}
 	}
 	live = withoutDeadSandboxSeats(live, deadSandbox)
-	dead, probed, err := poolDeadHookedSessions(townRoot, pool, disposition, live, now())
-	if err != nil {
-		return nil, probed, &poolOccupancyError{err: err}
-	}
+	// The landing read comes first: a bead the batch does not hold is confirmed
+	// through the town store, which routes it to the database it lives in. Read
+	// after the dead-hooked walk, it would find the bead already in the tick's
+	// ledger and never reach the town, so this order keeps the landing read's
+	// own routed read (gt-ejojbn).
 	landing, err := poolLandingSessions(townRoot, pool, work, live)
+	if err != nil {
+		return nil, 0, &poolOccupancyError{err: err}
+	}
+	dead, probed, err := poolDeadHookedSessions(townRoot, pool, disposition, live, now())
 	if err != nil {
 		return nil, probed, &poolOccupancyError{err: err}
 	}
@@ -415,9 +420,10 @@ func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 // makes is kept in the cache, so the same batch asks the beads about a seat
 // once: a seat already in the cache answers from that read rather than a second
 // one (gt-ac14z9). A seat whose intent record names a different work bead is read
-// once more with that bead in place of the agent bead's hook; the batch's own
-// lists still answer the bead and its assigned work, so the second read costs a
-// bd call only where the per-seat fallback was paying one already.
+// once more with that bead in place of the agent bead's hook; the batch's lists
+// still answer the agent bead and its assigned work, and the chosen bead is read
+// by id from the batch's held beads or the rig's store, so the second read adds
+// no batched read.
 //
 // Both branches hold the seat's bead read in hand, so a comparison of the
 // seat's hook needs no second read of the beads: each logs the seat's shadow
@@ -455,11 +461,14 @@ func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState,
 
 // seatWorkBeadRead re-reads the seat with the work bead its intent record names
 // in place of the agent bead's hook_bead, so the count holds a sessionless seat
-// on the record's work_bead (gt-ejojbn). poolSeatWorkBead makes the choice: the
-// record's work_bead once its finished-turn fields exist, else the bead's hook
-// as before. A record that cannot be read is an error, so the seat read fails
-// closed rather than settling on the bead's hook; a town with no root has no
-// record to read and keeps the bead's answer.
+// on the record's work_bead (gt-ejojbn). poolSeatWorkBead makes the choice
+// (gt-lsrs78): the record's work_bead when its facts carry one, the bead's hook
+// when they carry it and no turn state, and the empty answer of a finished turn
+// that names no bead, so a record naming work overrides the bead's hook by
+// design. The id is looked up the way the hook field is; one that names no bead
+// reads as an unreadable hook, which holds the seat. A record that cannot be read
+// is an error, so the read fails closed instead of settling on the bead's hook; a
+// town with no root has no record and keeps the bead's answer.
 func (b *poolSeatBatch) seatWorkBeadRead(rigName, polecatName string, reads poolSeatReads, seat poolSeatBeadRead, bd beads.Client) (poolSeatBeadRead, beads.Client, error) {
 	if b.townRoot == "" {
 		return seat, bd, nil
