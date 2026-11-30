@@ -26,10 +26,12 @@ func updatingGoldens() bool {
 	return f != nil && f.Value.String() == "true"
 }
 
-// goldenValues is the configuration the goldens record. The image is the town
-// registry and daemon image name the admission policy admits
-// (deploy/k8s/update-admission.yaml), so the golden Job is one the policy lets
-// through and a change to the image's form fails the admission test.
+// goldenValues is the hand-run configuration the CronJob goldens record: the
+// template `kubectl create job --from=cronjob/gt-update` copies, whose update
+// container carries no --from-daemon. The image is the town registry and daemon
+// image name the admission policy admits (deploy/k8s/update-admission.yaml), so the
+// golden Job is one the policy lets through and a change to the image's form fails
+// the admission test.
 func goldenValues() Values {
 	return Values{
 		Image:       "forgejo:3000/bot-registry/" + imagevalues.DaemonImage + "@sha256:" + strings.Repeat("0123456789abcdef", 4),
@@ -44,6 +46,23 @@ const testBdGatewayURL = "http://host.docker.internal:7440"
 // bdGatewayValues is goldenValues with the bd gateway set.
 func bdGatewayValues() Values {
 	v := goldenValues()
+	v.BdGatewayURL = testBdGatewayURL
+	return v
+}
+
+// daemonValues is goldenValues as the daemon renders the Job: the update container
+// ends with --from-daemon, the run's source. The CronJob goldens stay on
+// goldenValues because a hand run launched from the CronJob carries no flag.
+func daemonValues() Values {
+	v := goldenValues()
+	v.FromDaemon = true
+	return v
+}
+
+// daemonBdGatewayValues is daemonValues with the bd gateway set: the gateway Job the
+// daemon starts.
+func daemonBdGatewayValues() Values {
+	v := daemonValues()
 	v.BdGatewayURL = testBdGatewayURL
 	return v
 }
@@ -97,9 +116,11 @@ func containerNamed(t *testing.T, pod PodSpec, name string) Container {
 	return Container{}
 }
 
+// TestRenderJobGolden holds the Job the daemon creates to its golden, whose update
+// container ends with --from-daemon, the run's source.
 func TestRenderJobGolden(t *testing.T) {
 	t.Parallel()
-	m := mustBuild(t, goldenValues())
+	m := mustBuild(t, daemonValues())
 	var buf bytes.Buffer
 	if err := YAML(&buf, m.Job); err != nil {
 		t.Fatalf("YAML: %v", err)
@@ -107,6 +128,8 @@ func TestRenderJobGolden(t *testing.T) {
 	compareGolden(t, "job.yaml", buf.Bytes())
 }
 
+// TestRenderCronJobGolden holds the CronJob to its golden. It stays on goldenValues
+// because a hand run launched from the CronJob carries no --from-daemon.
 func TestRenderCronJobGolden(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, goldenValues())
@@ -117,18 +140,21 @@ func TestRenderCronJobGolden(t *testing.T) {
 	compareGolden(t, "cronjob.yaml", buf.Bytes())
 }
 
-// TestBuildBdGateway renders the Job and the CronJob with the gateway set and holds
-// them to their goldens. Both containers carry the forwarder's pair naming the token
-// file, and the pod's third volume is the daemon-class token Secret, read-only at
-// the directory the daemon's pod mounts it.
+// TestBuildBdGateway renders the Job the daemon starts and the CronJob a hand run is
+// launched from with the gateway set and holds them to their goldens: the Job's
+// update container ends with --from-daemon and the hand run's does not. Both
+// containers carry the forwarder's pair naming the token file, and the pod's third
+// volume is the daemon-class token Secret, read-only at the directory the daemon's
+// pod mounts it.
 func TestBuildBdGateway(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, bdGatewayValues())
+	daemon := mustBuild(t, daemonBdGatewayValues())
 	for _, tc := range []struct {
 		file string
 		doc  any
 	}{
-		{file: "job-bdgateway.yaml", doc: m.Job},
+		{file: "job-bdgateway.yaml", doc: daemon.Job},
 		{file: "cronjob-bdgateway.yaml", doc: m.CronJob},
 	} {
 		var buf bytes.Buffer
@@ -172,9 +198,9 @@ func TestBuildBdGateway(t *testing.T) {
 	}
 }
 
-// TestBuildNoBdGateway holds an empty BdGatewayURL to the goldens the renderer has
-// always had and to a pod that carries none of the gateway's parts: the Job and the
-// CronJob are byte-identical.
+// TestBuildNoBdGateway holds an empty BdGatewayURL to the goldens and to a pod that
+// carries none of the gateway's parts: the daemon's Job golden ends with
+// --from-daemon and the CronJob golden, the hand run's, does not.
 func TestBuildNoBdGateway(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, goldenValues())
@@ -182,7 +208,7 @@ func TestBuildNoBdGateway(t *testing.T) {
 		file string
 		doc  any
 	}{
-		{file: "job.yaml", doc: m.Job},
+		{file: "job.yaml", doc: mustBuild(t, daemonValues()).Job},
 		{file: "cronjob.yaml", doc: m.CronJob},
 	} {
 		var buf bytes.Buffer
@@ -209,8 +235,9 @@ func TestBuildNoBdGateway(t *testing.T) {
 }
 
 // TestCronJobIsSuspendedAndSharesTheJobPodTemplate holds the CronJob to the Job: it
-// is suspended, and its job template's spec encodes to the same bytes as the Job's
-// spec, so the daemon's Jobs and the hand run's Job are one template.
+// is suspended, and for one Values its job template's spec encodes to the same bytes
+// as the Job's spec, so Build gives both the one template. The daemon's Job adds only
+// the update container's trailing --from-daemon, which its own Values set.
 func TestCronJobIsSuspendedAndSharesTheJobPodTemplate(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, goldenValues())
