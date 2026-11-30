@@ -11,15 +11,13 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 )
 
-// gt-xoj72t: the sandbox seat end read the agent bead's hook beside the seat's
-// intent record so the shadow window could measure the fact the decision moved
-// onto; gt-2u8gsj moved the decision there. The tests below drive the end, not
-// the comparison helper, so an end whose decision stopped asking for the record
-// fails them.
+// gt-2u8gsj moved the sandbox seat end's decision onto the seat's intent
+// record, and gt-04kuto removed the line that had shadowed the agent bead's
+// hook beside it. The tests below drive the end, not a helper, so an end whose
+// decision stopped asking for the record fails them.
 
 // retiredHolding records the seat's intent record retired to stop while still
-// naming workBead: the record whose work bead the shadow compares against the
-// bead's hook. An empty workBead is the record a landing leaves.
+// naming workBead. An empty workBead is the record a landing leaves.
 func (f *seatEndFake) retiredHolding(workBead string) {
 	f.t.Helper()
 	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
@@ -37,7 +35,7 @@ func (f *seatEndFake) retiredHolding(workBead string) {
 }
 
 // brokenRecord leaves a malformed intent record on the seat, the state a
-// half-written file behind the shadow's read leaves.
+// half-written file behind the record read leaves.
 func (f *seatEndFake) brokenRecord() {
 	f.t.Helper()
 	path := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town)
@@ -49,10 +47,11 @@ func (f *seatEndFake) brokenRecord() {
 	}
 }
 
-// A seat whose intent record cannot be read is logged once and decides
-// nothing: the shadow's read fails closed, so the seat end keeps the seat on
-// the record it cannot read, exactly as it did before the shadow asked.
-func TestAgentBeadRetireSeatEndShadowUnreadableRecord(t *testing.T) {
+// A record the end cannot read keeps the seat with the read's own failure,
+// however many passes offer the end: the decision never falls back to the
+// agent bead's hook, whose work the unreadable record may contradict
+// (gt-2u8gsj).
+func TestAgentBeadRetireSeatEndKeepsUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
@@ -62,46 +61,18 @@ func TestAgentBeadRetireSeatEndShadowUnreadableRecord(t *testing.T) {
 	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
 
 	for i := 0; i < 2; i++ {
-		f.host.endFinishedSandboxSeat(endRig, endPolecat, landed)
-	}
-	want := "agentbead_shadow: " + endRig + "/" + endPolecat + " hook unreadable intent record"
-	if got := strings.Count(logs.String(), want); got != 1 {
-		t.Fatalf("logged the unreadable record %d time(s) over two end passes, want once:\n%s", got, logs.String())
+		if f.host.endFinishedSandboxSeat(endRig, endPolecat, landed) {
+			t.Fatalf("pass %d removed the seat on a record it cannot read:\n%s", i, logs.String())
+		}
 	}
 	if want := "kept: cannot read its intent record"; !strings.Contains(logs.String(), want) {
 		t.Errorf("log does not keep the seat on the unreadable record (%q):\n%s", want, logs.String())
 	}
 }
 
-// A seat whose intent record and agent bead name different hooks logs the
-// disagreement once, however many passes offer the seat's end: the end is
-// retried on every heartbeat and on every pending record, and the shadow
-// window it feeds is days, so a line per pass would bury the disagreement the
-// overseer reads for.
-func TestAgentBeadRetireSeatEndShadowLogsHookOnce(t *testing.T) {
-	t.Parallel()
-	f := newSeatEndFake(t)
-	f.seatFields.HookBead = endBead
-	f.seedAgent()
-	f.retiredHolding("gt-intent")
-	var logs strings.Builder
-	f.host.d.logger = log.New(&logs, "", 0)
-	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
-
-	for i := 0; i < 3; i++ {
-		f.host.endFinishedSandboxSeat(endRig, endPolecat, landed)
-	}
-	want := "agentbead_shadow: " + endRig + "/" + endPolecat + " hook intent=gt-intent bead=" + endBead
-	if got := strings.Count(logs.String(), want); got != 1 {
-		t.Fatalf("logged the hook disagreement %d time(s) over three end passes, want once:\n%s", got, logs.String())
-	}
-}
-
-// The seat end decides on the intent record's work bead (P2.2c of the plan),
-// and on the agent bead's hook when the record names none: the shadow window
-// showed the two agree, so the record answers the decision and the hook is the
-// fallback gt-2u8gsj keeps. The shadow line still measures the hook beside the
-// record until gt-04kuto removes it.
+// The seat end decides on the intent record's work bead, and on the agent
+// bead's hook when the record names none (gt-2u8gsj). It compares the record
+// against no hook: gt-04kuto removed that line.
 func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 	t.Parallel()
 	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
@@ -161,17 +132,11 @@ func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 			if !strings.Contains(logs.String(), tt.wantLine) {
 				t.Errorf("the log does not name the decision %q:\n%s", tt.wantLine, logs.String())
 			}
-			// The shadow still measures the record against the hook, so each
-			// disagreement leaves exactly one line and an agreement none.
-			if tt.hook == tt.workBead {
-				if got := strings.Count(logs.String(), "agentbead_shadow:"); got != 0 {
-					t.Errorf("logged %d shadow line(s) with no disagreement, want none:\n%s", got, logs.String())
-				}
-				return
-			}
-			want := "agentbead_shadow: " + endRig + "/" + endPolecat + " hook intent=" + tt.workBead + " bead=" + tt.hook
-			if got := strings.Count(logs.String(), want); got != 1 {
-				t.Errorf("logged %d line(s) naming the disagreement, want once (%q):\n%s", got, want, logs.String())
+			// The end decides on the record alone, so even the row whose
+			// record and hook disagree logs no comparison between them
+			// (gt-04kuto).
+			if got := strings.Count(logs.String(), "agentbead_shadow:"); got != 0 {
+				t.Errorf("logged %d agentbead_shadow line(s), want none:\n%s", got, logs.String())
 			}
 		})
 	}
