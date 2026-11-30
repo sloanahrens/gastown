@@ -219,7 +219,8 @@ func updateJobName(sha string) string {
 // launchUpdateJob creates the roll Job for the green commit sha. It is the UR
 // template rendered for that commit, with the running daemon image, renamed to
 // updateJobName(sha). A Job that already exists is errUpdateJobExists and is not
-// created twice.
+// created twice. The run it starts records its source as the daemon, since the
+// patrol started it: the update container carries --from-daemon (gt-x2y21p).
 func (d *Daemon) launchUpdateJob(ctx context.Context, settings config.UpdateSettings, sha string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -243,6 +244,10 @@ func (d *Daemon) launchUpdateJob(ctx context.Context, settings config.UpdateSett
 		GreenCommit:  sha,
 		MaxRuntime:   settings.MaxRuntime,
 		BdGatewayURL: gatewayURL,
+		// The patrol starts this Job, so the run it begins records the daemon as
+		// its source, not manual. The admission policy admits the flag only as the
+		// update container's seventh argument (gt-x2y21p).
+		FromDaemon: true,
 	})
 	if err != nil {
 		return fmt.Errorf("render the update Job: %w", err)

@@ -275,6 +275,36 @@ func TestLaunchUpdateJobUsesTheRunningDaemonImage(t *testing.T) {
 	assert.NotContains(t, string(manifest), polecat, "the Job runs the polecat image")
 }
 
+// TestLaunchUpdateJobFromDaemon: the Job launchUpdateJob hands kubectl carries
+// --from-daemon as the update container's seventh argument, so the run the
+// patrol starts records its source as the daemon, not manual (gt-x2y21p). The
+// admission policy admits the flag only in that trailing position
+// (deploy/k8s/update-admission.yaml), so the position is the claim: a flag
+// anywhere else would make the cluster refuse every roll.
+func TestLaunchUpdateJobFromDaemon(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	green := r.commits[2]
+
+	require.NoError(t, r.d.launchUpdateJob(context.Background(), config.UpdateSettings{MaxRuntime: time.Hour}, green))
+
+	job := decodeUpdateJob(t, r.cluster.made[updateJobName(green)])
+	var update *updatejob.Container
+	for i, c := range job.Spec.Template.Spec.Containers {
+		if c.Name == updatejob.ContainerName {
+			update = &job.Spec.Template.Spec.Containers[i]
+			break
+		}
+	}
+	require.NotNil(t, update, "the Job carries no update container")
+	want := []string{
+		"update", "--images", updatejob.ValuesPath,
+		"--pod-in-cluster", "--pod-namespace", updatejob.DefaultNamespace,
+		"--from-daemon",
+	}
+	assert.Equal(t, want, update.Args, "the update container's seventh argument is not --from-daemon")
+}
+
 // pairFor runs the production pair check over the rig's clone for green, with
 // the registry holding the images reg names, so the daemon holds the items the
 // check raises for that read.
@@ -1786,8 +1816,13 @@ func TestUpdateJobGatewayURLUnsetOrIP(t *testing.T) {
 				running, ok, err := imagevalues.LoadIn(filepath.Join(r.town, "gastown"))
 				require.NoError(t, err)
 				require.True(t, ok)
+				// The reference carries the values launchUpdateJob renders with an
+				// empty gateway, the source flag included, so the equality below
+				// holds unless the empty gateway changes the render. The flag's own
+				// claim is TestLaunchUpdateJobFromDaemon.
 				want, err := updatejob.Build(updatejob.Values{
 					Image: running.Daemon, GreenCommit: sha, MaxRuntime: settings.MaxRuntime,
+					FromDaemon: true,
 				})
 				require.NoError(t, err)
 				want.Job.Metadata.Name = name
