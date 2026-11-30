@@ -219,7 +219,7 @@ type doneSeatGit interface {
 	RemoteDefaultBranch() string
 	// Push puts branch on remote: a file-mode seat's submission is this push.
 	Push(remote, branch string, force bool) error
-	// FetchRefspecWithTimeout and CountCommitsBehind are the dolt stale-base check.
+	// FetchRefspecWithTimeout and CountCommitsBehind are the stale-base check of both paths.
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
 	CountCommitsBehind(ref string) (int, error)
 }
