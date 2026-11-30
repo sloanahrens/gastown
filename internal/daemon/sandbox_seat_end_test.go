@@ -2778,6 +2778,37 @@ func TestLandingWorkerAfterLandedEndsTheSeat(t *testing.T) {
 	}
 }
 
+// The landing worker's after-rejection hook is the production path to a
+// rejected seat's end: the hook the rig's worker is built with starts the
+// daemon's rejected-sandbox end with the rig, the worker and the branch, off
+// the landing's goroutine (gt-az86rc).
+func TestLandingWorkerAfterRejectedEndsTheSeatsSandbox(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	keyFile := filepath.Join(t.TempDir(), "promote-"+endRig+".key")
+	promoteRigConfig(t, townRoot, endRig, keyFile)
+	writeRigsJSON(t, townRoot, []string{endRig})
+	d := newForgejoPromoteDaemon(t, townRoot, endRig)
+	var calls []string
+	d.endRejectedSandbox = func(rig, name, branch string) {
+		calls = append(calls, rig+"|"+name+"|"+branch)
+	}
+	w, err := d.newRigLandingWorker(endRig)
+	if err != nil {
+		t.Fatalf("newRigLandingWorker: %v", err)
+	}
+	if w.AfterRejected == nil {
+		t.Fatal("the rig's landing worker has no after-rejection hook")
+	}
+	work := land.Work{BeadID: endBead, Head: "0123456789abcdef", Branch: endBranch, Worker: endPolecat}
+
+	w.AfterRejected(work)
+	waitSeatEndCycles(t, d)
+	if want := endRig + "|" + endPolecat + "|" + endBranch; len(calls) != 1 || calls[0] != want {
+		t.Fatalf("the after-rejection hook called the end %v, want once with %q", calls, want)
+	}
+}
+
 // A daemon that is stopping starts no seat end, so the seat keeps its
 // directories and no goroutine is left behind to race the shutdown.
 func TestStartSandboxSeatEndDoesNotStartWhileStopping(t *testing.T) {

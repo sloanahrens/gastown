@@ -981,6 +981,13 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		AfterLanded: func(w land.Work) {
 			d.startSandboxSeatEnd(rigName, landings, w)
 		},
+		// A rejected seat's held sandbox ends at the rejection, so its record
+		// does not outlive the refusal and hold up the rework's dispatch on the
+		// next tick (gt-az86rc). The end runs off the landing's goroutine and
+		// logs its own keeps, so a refusal never blocks the pass.
+		AfterRejected: func(w land.Work) {
+			d.startRejectedSandboxEnd(rigName, w)
+		},
 		// The agent a landing ran on is the one its seat's agent bead names:
 		// the sling writes it there and the session's end leaves it, so the
 		// landing worker reads the seat's own record rather than a role
