@@ -12,7 +12,9 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // sandboxEndDelay is how long after the Stop hook the agent's tmux session is
@@ -22,8 +24,8 @@ const sandboxEndDelay = 10 * time.Second
 // sandboxSessionEnd is what ending a finished sandbox polecat's session reads
 // and does. The zero value is the real process.
 type sandboxSessionEnd struct {
-	// fields reads the polecat's agent bead; nil is the beads database of the
-	// town (the sandbox reaches it over Dolt).
+	// fields reads the polecat's seat fields: its intent record, else its agent
+	// bead; nil is the town's beads database (the sandbox reaches it over Dolt).
 	fields func(townRoot, rig, polecat string) (*beads.AgentFields, error)
 	// schedule kills the agent's tmux session after delay, detached from the
 	// hook; nil starts a detached shell.
@@ -54,11 +56,11 @@ func endSandboxSessionIfDone(e sandboxSessionEnd, getenv func(string) string, to
 	}
 	read := e.fields
 	if read == nil {
-		read = readAgentBeadFields
+		read = readSeatAgentFields
 	}
 	fields, err := read(townRoot, rig, polecatName)
 	if err != nil {
-		e.logf("leaving session %s: could not read the agent bead of %s/%s: %v", sessionName, rig, polecatName, err)
+		e.logf("leaving session %s: could not read the seat fields of %s/%s: %v", sessionName, rig, polecatName, err)
 		return false
 	}
 	if why := sandboxPolecatNotFinished(fields); why != "" {
@@ -87,7 +89,7 @@ func finalStuckExit(f *beads.AgentFields) bool {
 
 // sandboxPolecatNotFinished returns why a polecat's session may not end, or ""
 // when it may: its gt done finished (completed, or a final DEFERRED or ESCALATED
-// exit) with the bead unhooked and the cleanup report clean.
+// exit) with no work bead still hooked and the cleanup report clean.
 func sandboxPolecatNotFinished(f *beads.AgentFields) string {
 	switch {
 	case f == nil:
@@ -104,13 +106,38 @@ func sandboxPolecatNotFinished(f *beads.AgentFields) string {
 	return ""
 }
 
-func readAgentBeadFields(townRoot, rig, polecatName string) (*beads.AgentFields, error) {
+// readSeatAgentFields answers the polecat's seat fields: its intent record when
+// that answers, else its agent bead.
+func readSeatAgentFields(townRoot, rig, polecatName string) (*beads.AgentFields, error) {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, polecatName, townRoot)
 	if id == "" {
 		return nil, fmt.Errorf("no agent bead id for %s/%s", rig, polecatName)
 	}
 	_, fields, err := beads.GetAgentBead(beads.New(townRoot), id)
-	return fields, err
+	return seatFieldsFromRecord(townRoot, rig, polecatName, fields, err)
+}
+
+// seatFieldsFromRecord answers the polecat's fields from its intent record when
+// it answers, else from the agent bead with its read error. A finished seat's
+// answer carries no hook bead: its record names its submitted work (gt-92wsly).
+func seatFieldsFromRecord(townRoot, rig, polecatName string, beadFields *beads.AgentFields, beadErr error) (*beads.AgentFields, error) {
+	// The record's facts say whether it answers; when they do not, the bead's
+	// fields and its read error are the answer.
+	facts, err := seatfacts.Read(townRoot, supervisor.IntentSeat(supervisor.SeatFor(rig, constants.RolePolecat, polecatName)))
+	if err != nil {
+		return nil, err
+	}
+	fields, err := townSeatAgentFields(townRoot, rig, polecatName, beadFields)
+	if err != nil {
+		return nil, err
+	}
+	if _, answered := polecat.AgentFieldsFromFacts(facts); !answered { // silent: the bead answers, with its read error
+		return beadFields, beadErr
+	}
+	if fields.AgentState == string(beads.AgentStateDone) || finalStuckExit(fields) {
+		fields.HookBead = ""
+	}
+	return fields, nil
 }
 
 // sandboxKillScript waits "$2" seconds, then kills session "$1" in the sandbox's

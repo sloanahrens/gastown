@@ -29,7 +29,7 @@ Docs gate: `make docs-lint` (`go run ./cmd/docs-lint`) exits 0 on this file.
 
 - **"No formula step reads live bead state" does not hold.** The formula reads live bead state at six lines: the assignment read and connectivity probe (`formula:81`, `formula:83`), the notes check (`formula:408`), and the acceptance reads (`formula:628`, `formula:633`, `formula:644`). A local `steps.json` can carry step status. It cannot carry the acceptance state these lines read.
 - **"gt-wrap never runs inside a sandbox."** Not contradicted by the code: `cmd/gt-wrap` is a separate binary, and no `internal/cmd` path calls it. The seat formula calls `gt` directly. A real seat run is still the only proof.
-- **The sandbox session end reads the agent bead live.** `internal/cmd/tap_polecat_stop_sandbox.go:112` calls `beads.GetAgentBead`, which runs `bd show`. The stop hook does this from inside the seat.
+- **The sandbox session end reads the seat's intent record and its agent bead.** `internal/cmd/tap_polecat_stop_sandbox.go:111` reads the agent bead via `beads.GetAgentBead`, which runs `bd show`, and the seat's intent record; the record's answer wins, and a silent record keeps the bead's fields. The stop hook does this from inside the seat.
 - **The formula text is stale on step beads.** `formula:20-22` says there are no separate step beads to close. `gt prime` tells the seat to finish each step with `gt mol step done` (`internal/cmd/prime_payload.go:304`), and this session's molecule lists step beads. The design should treat step beads as real.
 
 ## Census by call class
@@ -69,7 +69,7 @@ Hook wiring: `internal/hooks/config.go`. Polecat overrides start at `:386`; base
 |---|---|---|---|---|
 | `gt prime --hook` (SessionStart, `config.go:988-994`; PreCompact, `:999-1005`) | `internal/cmd/prime.go` | as row A `gt prime` | 1 per session start; 0 for PreCompact unless the context compacts | as A `gt prime` |
 | `gt mail check --inject` (UserPromptSubmit, `config.go:1010-1016`) | `internal/cmd/mail.go:269` → `internal/cmd/mail_check.go:17` → `mailbox.List` (`internal/mail/mailbox.go:126`) | read: `list` (label `gt:message`) | 1 per user prompt turn (at least 1). `prime.go:928` runs the same command as a subprocess from `gt prime` | **no** |
-| `gt tap polecat-stop-check` (Stop, `config.go:398-404`, polecat override) | `internal/cmd/tap_polecat_stop.go:123` → `polecatStopSandboxEnd` (`:87`) → `endSandboxSessionIfDone` (`internal/cmd/tap_polecat_stop_sandbox.go:51`) → `readAgentBeadFields` (`:112`) | read: `show` of the agent bead via `beads.GetAgentBead` (`internal/beads/client_helpers.go:84`) | 1 per Stop event (at least 1) | yes: the host can read its own agent bead |
+| `gt tap polecat-stop-check` (Stop, `config.go:398-404`, polecat override) | `internal/cmd/tap_polecat_stop.go:123` → `polecatStopSandboxEnd` (`:87`) → `endSandboxSessionIfDone` (`internal/cmd/tap_polecat_stop_sandbox.go:53`) → `readSeatAgentFields` (`:111`) | read: the seat's intent record and `show` of the agent bead via `beads.GetAgentBead` (`internal/beads/client_helpers.go:84`); the record's answer wins | 1 per Stop event (at least 1) | yes: the host can read its own seat record and agent bead |
 | Stop-time auto `gt done` (same hook) | `internal/cmd/tap_polecat_stop.go:190-195`; suites at `:488` | as A `gt done` | 0 on a normal run (only when the seat did not submit) | writes: yes. The gate runs in the seat either way |
 | `gt tap nudge-drain` (PostToolUse, `config.go:387-393`, polecat override) | `internal/cmd/tap_nudge_drain.go:54-75` → `internal/cmd/nudge_drain.go:30` → `nudge.Drain` | none: the drain reads the local nudge queue. `internal/nudge/deliver/town.go:70` uses `bd`, but that is the sending side. `nudge.Drain` itself was not read | 1 per tool call; 0 bd calls | not applicable |
 | `gt tap guard bd-close-invariant` (PreToolUse, `config.go:968`) | `internal/cmd/tap_guard_bd_close_invariant.go:338` (`beads.New(cwd).Show`); the bd-token filter at `:662-683` | `show` of the branch's bead, only when the command is `bd close` | 1 per tool call; 0 bd calls (no `bd close` in the formula) | moot if the seat has no `bd` binary; the design should decide |
@@ -80,7 +80,7 @@ Hook wiring: `internal/hooks/config.go`. Polecat overrides start at `:386`; base
 
 ### C. Host-side at seat end (not seat calls; listed for the split)
 
-- **Agent bead and session end.** The host reads the agent bead (`tap_polecat_stop_sandbox.go:112`) and kills the seat's session after `sandboxEndDelay`. Both are host-side work the seat does not need to perform.
+- **Agent bead and session end.** The host reads the agent bead and the seat's intent record (`tap_polecat_stop_sandbox.go:111`) and kills the seat's session after `sandboxEndDelay`. Both are host-side work the seat does not need to perform.
 - **Recovery.** `internal/cmd/sandbox_seat_recovery.go` judges a gone seat from git state and the remote branch. Its environment struct reads no bead; I did not trace every helper it calls.
 - **Spec dispatch.** `internal/specdispatch/dispatch.go` has no direct `bd` or `gt` exec in the file. Its bead reads go through `internal/beads`; I did not trace them line by line.
 
