@@ -122,3 +122,24 @@ func withReviewOM(reviews []dashboard.ReworkReview, stages []omStage) {
 		}
 	}
 }
+
+// verdictStageIndex is the index in mine of the stages line that follows a
+// verdict at `at`, or -1 when none fits. mine is one bead's stages lines sorted
+// by time, and spent is parallel to it. The landing worker appends the verdict
+// before it logs the line, so the line is the earliest unspent one in the
+// verdict's own second or later, no more than omStageJoinMin after the verdict,
+// and before the next verdict's second when next is set. The log stamps whole
+// seconds, so both times are cut to the second first. It marks nothing spent.
+func verdictStageIndex(mine []omStage, spent []bool, at, next time.Time) int {
+	from := at.Truncate(time.Second)
+	for i, st := range mine {
+		if spent[i] || st.At.Before(from) || st.At.After(at.Add(omStageJoinMin)) {
+			continue
+		}
+		if !next.IsZero() && !st.At.Before(next.Truncate(time.Second)) {
+			continue
+		}
+		return i
+	}
+	return -1
+}

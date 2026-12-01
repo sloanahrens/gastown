@@ -298,6 +298,53 @@ func TestReworkReaderTimesAReviewAtTheWindowStart(t *testing.T) {
 	}
 }
 
+// A verdict's stages line is the one the landing worker logs after the verdict:
+// the earliest unspent line in the verdict's second, up to omStageJoinMin after
+// it, and before the next verdict's second. The 90-second row is the line a
+// window of under a minute would miss.
+func TestVerdictStageIndex(t *testing.T) {
+	t.Parallel()
+
+	verdict := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	line := func(d time.Duration) omStage { return omStage{At: verdict.Add(d), Bead: "gt-a"} }
+	const sec = time.Second
+	tests := []struct {
+		name  string
+		mine  []omStage
+		spent []bool
+		at    time.Time
+		next  time.Time
+		want  int
+	}{
+		{"a line 90 seconds after the verdict is picked", []omStage{line(90 * sec)}, []bool{false}, verdict, time.Time{}, 0},
+		{"a line in the verdict's own second is picked", []omStage{line(0)}, []bool{false}, verdict.Add(300 * time.Millisecond), time.Time{}, 0},
+		{"a line in the second before the verdict is not picked", []omStage{line(-sec)}, []bool{false}, verdict.Add(300 * time.Millisecond), time.Time{}, -1},
+		{"a line exactly omStageJoinMin after the verdict is picked", []omStage{line(omStageJoinMin)}, []bool{false}, verdict, time.Time{}, 0},
+		{"a line more than omStageJoinMin after the verdict is not picked", []omStage{line(omStageJoinMin + sec)}, []bool{false}, verdict, time.Time{}, -1},
+		{"a spent line is passed over for the next one that fits", []omStage{line(10 * sec), line(20 * sec)}, []bool{true, false}, verdict, time.Time{}, 1},
+		{"a line in the second before the next verdict is picked", []omStage{line(59 * sec)}, []bool{false}, verdict, verdict.Add(60 * sec), 0},
+		{"a line at the next verdict's second is not picked", []omStage{line(60 * sec)}, []bool{false}, verdict, verdict.Add(60 * sec), -1},
+		{"the next verdict's time is cut to its second", []omStage{line(60 * sec)}, []bool{false}, verdict, verdict.Add(60*sec + 500*time.Millisecond), -1},
+		{"no line at all returns -1", nil, nil, verdict, time.Time{}, -1},
+		{"every fitting line spent returns -1", []omStage{line(10 * sec)}, []bool{true}, verdict, time.Time{}, -1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			before := append([]bool(nil), tt.spent...)
+			if got := verdictStageIndex(tt.mine, tt.spent, tt.at, tt.next); got != tt.want {
+				t.Errorf("verdictStageIndex(%d lines) = %d, want %d", len(tt.mine), got, tt.want)
+			}
+			// Finding a line marks nothing spent: the caller spends it.
+			for i := range before {
+				if tt.spent[i] != before[i] {
+					t.Errorf("verdictStageIndex changed spent[%d] from %t to %t", i, before[i], tt.spent[i])
+				}
+			}
+		})
+	}
+}
+
 // A daemon log that cannot be read is said apart from reviews the log has no
 // line for: the table keeps its figures and carries OMUnavailable.
 func TestReworkReaderSaysAnUnreadableDaemonLog(t *testing.T) {
