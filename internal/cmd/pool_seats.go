@@ -22,6 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/supervisor"
 	"github.com/steveyegge/gastown/internal/tmux"
 )
@@ -1074,6 +1075,13 @@ func townSeatBackend(townRoot string, host *tmux.Tmux) seatBackendResolver {
 //
 // The backend follows that agent too, so a sandboxed seat never starts on host
 // tmux (gt-da3ea). backendFor answers the error that refuses such a restart.
+//
+// A restart is a resume: once the session starts and there is a town root, the
+// seat's intent record is marked resumed (intent.MarkResumed), so after a
+// DEFERRED or ESCALATED recovery restart the record does not still say the old
+// turn (gt-hzl57b). A failed start marks nothing. The mark is best-effort — the
+// session has already started — so its error is a warning naming the seat and
+// the restart still returns nil.
 func restartPolecatOnSlungAgent(mgr polecatStarter, backendFor seatBackendResolver, townRoot, rigName, polecatName string, opts polecat.SessionStartOptions) error {
 	needTaskBead := opts.Issue == "" && opts.TaskBead == ""
 	if (opts.Agent == "" || needTaskBead) && townRoot != "" {
@@ -1099,7 +1107,16 @@ func restartPolecatOnSlungAgent(mgr polecatStarter, backendFor seatBackendResolv
 		}
 		opts.Backend = backend
 	}
-	return mgr.Start(polecatName, opts)
+	if err := mgr.Start(polecatName, opts); err != nil {
+		return err
+	}
+	if townRoot != "" {
+		seat := polecatIntentSeat(rigName, polecatName)
+		if err := intent.MarkResumed(townRoot, seat, "gt session restart", time.Now()); err != nil {
+			style.FprintWarning(os.Stderr, "could not mark %s/%s resumed, so its record may still carry the previous turn: %v", rigName, polecatName, err)
+		}
+	}
+	return nil
 }
 
 // unrecordedSeatAgent returns, per rig, the agent a sessionless seat with no
