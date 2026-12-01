@@ -175,7 +175,7 @@ func Default(dirs DirNames) *Manifest {
 		{Path: ".runtime/scheduler-dispatch.lock", Owner: OwnerDaemon, Why: "the dispatch lock internal/schedulerrun/schedulerrun.go takes"},
 		{Path: ".runtime/signing", Owner: OwnerDaemon, Private: true, Why: "the keychain, its 0600 password file and the identity gt-installer signs with (internal/installer/sign.go ResolveSigning), which internal/binaryinstall/sign.go reads; the password file must keep its mode through a copy"},
 		{Path: ".runtime/sling-startup-failures", Owner: OwnerDaemon, Why: "the per-bead startup failure records gt sling writes (internal/dispatch/startup_backoff.go), which the daemon's dispatchers read before re-slinging"},
-		{Path: ".runtime/spec-lint", Owner: OwnerDaemon, Why: "the manual lint ledger gt spec lint appends (internal/specdispatch/lintlog.go)"},
+		{Path: ".runtime/spec-lint", Owner: OwnerDaemon, Why: "the manual lint ledger a retired gt spec lint append wrote (internal/cmd/spec.go), no longer written; nothing writes the file now, so existing towns may still hold it"},
 		{Path: ".runtime/supervisor", Owner: OwnerDaemon, Why: "the action log internal/supervisor/supervisor.go writes when it restarts a session"},
 		{Path: ".runtime/tier-sweep", Owner: OwnerDaemon, Why: "the tier sweep's per-rig records internal/daemon/tier_sweep.go writes"},
 		{Path: ".runtime/tiertiming", Owner: OwnerShared, Why: "the shell timing log shelltier.TimingPath names (internal/shelltier/timing.go), which the shelltier runner appends to; the daemon's tier sweep (internal/daemon/tier_sweep.go tierSweepShellRunner) and make test-slow (Makefile SHELL_TESTS) both run that runner, so both write"},
