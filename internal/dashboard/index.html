@@ -4863,10 +4863,11 @@ function doltTable(d) {
 
 // omWeeklyTrend draws the rejected-share trend the om review panel is to show
 // under its figures. A line carries a dot and
-// the week's share above it, the week and its landings sit under the dot, and
-// the 10% and 20% marks are labeled dotted gridlines. A week the writer
-// flagged partial has not had its seven days, so its dot is left hollow and
-// its label says partial rather than reading as a settled share. Each entry of
+// the week's share above it, the week's date and landings sit under the dot,
+// and each dot's title names the week and its landings. The 10% and 20% marks
+// are labeled dotted gridlines. A week the writer flagged partial has not had
+// its seven days, so its dot is left hollow and its title says partial rather
+// than reading as a settled share. Each entry of
 // the panel's era_marks is a dashed marker labeled with what changed; the
 // panel's install events are not drawn. A missing or errored panel has no
 // series to draw and draws nothing; fewer than two weeks is not a trend, and
@@ -4928,7 +4929,9 @@ function omWeeklyTrend(m) {
     return {x, shown, anchor: flip ? "end" : "start", at, row};
   });
   const extra = Math.max(0, rows.length - 3) * rowPx;
-  const H = 170 + extra, top = baseTop + extra, bottom = baseBottom + extra;
+  // The foot of the chart holds each week's date and, one row lower, its count;
+  // that row is the chart's extra height, so the plot keeps its size.
+  const H = 170 + extra + rowPx, top = baseTop + extra, bottom = baseBottom + extra;
 
   let peak = 0;
   for (const w of weeks) peak = Math.max(peak, w.rejected_share);
@@ -4953,19 +4956,33 @@ function omWeeklyTrend(m) {
 
   const pts = weeks.map(w => ({x: xAt(day(w.week)), y: yAt(w.rejected_share), w}));
   svg.append(svgEl("polyline", {points: pts.map(p => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" "), fill: "none", stroke: "var(--teal)", "stroke-width": "1.5", class: "mgtline"}));
-  for (const p of pts) {
+  // Labels under every dot would overprint on a dense trend, so the dates thin:
+  // when two neighboring weeks stand closer than 44 units, only every k-th week
+  // back from the newest is labeled, with k the fewest that keeps the labeled
+  // weeks 44 units or more apart. The newest week is always labeled, and each
+  // dot's title names its week, so a week left unlabeled is still named.
+  const weekLabelGap = 44;
+  const every = Math.ceil(weekLabelGap / Math.min(...pts.slice(1).map((p, i) => p.x - pts[i].x)));
+  for (const [i, p] of pts.entries()) {
     // A partial week's share is still moving, so its dot is hollow: a filled
     // dot would read as settled as the complete weeks beside it.
     const hollow = !!p.w.partial;
-    svg.append(hollow
+    const dot = hollow
       ? svgEl("circle", {cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "3", class: "mgtdot mgtpartial", fill: "none", stroke: "var(--teal)", "stroke-width": "1.5"})
-      : svgEl("circle", {cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "3", class: "mgtdot", fill: "var(--teal)"}));
+      : svgEl("circle", {cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "3", class: "mgtdot", fill: "var(--teal)"});
+    const tip = svgEl("title", {});
+    tip.textContent = "wk of " + p.w.week.slice(5) + ": " + p.w.landings + " landings" + (hollow ? ", partial" : "");
+    dot.append(tip);
+    svg.append(dot);
     const pct = svgEl("text", {x: p.x.toFixed(1), y: (p.y - 7).toFixed(1), "text-anchor": "middle", class: "mgtpct", fill: "currentColor", "font-size": "11", stroke: "var(--panel)", "stroke-width": "3", "paint-order": "stroke", "stroke-linejoin": "round"});
     pct.textContent = jevPct(p.w.rejected_share);
     svg.append(pct);
-    const wk = svgEl("text", {x: p.x.toFixed(1), y: String(H - 14), "text-anchor": "middle", class: "mgtwk", fill: "currentColor", "font-size": "11", "fill-opacity": "0.7"});
-    wk.textContent = "wk of " + p.w.week.slice(5) + " (" + p.w.landings + ")" + (hollow ? " · partial" : "");
-    svg.append(wk);
+    if ((pts.length - 1 - i) % every !== 0) continue;
+    const date = svgEl("text", {x: p.x.toFixed(1), y: String(H - 28), "text-anchor": "middle", class: "mgtwk", fill: "currentColor", "font-size": "11", "fill-opacity": "0.7"});
+    date.textContent = p.w.week.slice(5);
+    const count = svgEl("text", {x: p.x.toFixed(1), y: String(H - 14), "text-anchor": "middle", class: "mgtwkn", fill: "currentColor", "font-size": "11", "fill-opacity": "0.7"});
+    count.textContent = "(" + p.w.landings + ")";
+    svg.append(date, count);
   }
 
   // Each marker runs from the plot's top to its bottom on its era cut's day,
