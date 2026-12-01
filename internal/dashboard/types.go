@@ -722,6 +722,10 @@ type Trend struct {
 	// first, each with every rig's landings that day (gt-suxc7b). The builder
 	// always sets it, so a quiet fortnight carries 14 zero days, not null.
 	LandingDays []LandingDay `json:"landing_days"`
+	// Unread names the inputs the trend could not read, such as "daemon log"
+	// when the daemon log, live or rotated, failed to read (gt-st4dqq). A trend
+	// whose inputs all read leaves it out.
+	Unread []string `json:"unread,omitempty"`
 }
 
 // EstimateDay is one local landing day's estimate against actual: the N
