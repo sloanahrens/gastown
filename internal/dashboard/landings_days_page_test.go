@@ -164,7 +164,7 @@ func TestLandingsDayBarsStyle(t *testing.T) {
 		{
 			name: "each day is an equal-width column aligned to the bottom",
 			sel:  ".ldays .dbar",
-			want: map[string]string{"position": "static", "flex": "1", "display": "flex", "flex-direction": "column", "justify-content": "flex-end", "align-items": "stretch", "min-width": "0", "text-align": "center"},
+			want: map[string]string{"position": "static", "background": "none", "flex": "1", "display": "flex", "flex-direction": "column", "justify-content": "flex-end", "align-items": "stretch", "min-width": "0", "text-align": "center"},
 		},
 		{
 			name: "a day's bar is at least 1px tall",
