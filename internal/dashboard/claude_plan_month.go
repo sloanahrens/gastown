@@ -247,6 +247,8 @@ func claudePlanWindowInstants(samples []ClaudePlanSample) []int64 {
 // The returned error says the history could not be read or a closeout could not
 // be written; the weeks are still the best the poll can answer. An unreadable
 // history is never appended to, since every window in the samples would look new.
+// A closeout the filesystem refuses as read-only is not an error: a read-only
+// town's history is written by the daemon, so the refusal is that writer's state.
 func (r *ClaudePlanReader) claudePlanWeeks(samples []ClaudePlanSample, now time.Time) ([]ClaudePlanWeek, error) {
 	return r.claudePlanWeeksWith(samples, now, appendClaudePlanWeeks)
 }
@@ -276,7 +278,11 @@ func (r *ClaudePlanReader) claudePlanWeeksWith(samples []ClaudePlanSample, now t
 	if len(fresh) == 0 {
 		return history, readErr
 	}
-	return history, errors.Join(readErr, appendWeeks(r.historyPath, fresh))
+	appendErr := appendWeeks(r.historyPath, fresh)
+	if IsReadOnlyErr(appendErr) {
+		appendErr = nil
+	}
+	return history, errors.Join(readErr, appendErr)
 }
 
 // readHistory is the closeouts on record: the series-side file's and, when the
