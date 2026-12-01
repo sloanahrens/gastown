@@ -5,6 +5,8 @@ package daemon
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +68,24 @@ func TestPostLandIntegrationAttnTestItems(t *testing.T) {
 		}, []postLandIntegrationAttnTestWant{{"post-land-integration-store-failure:" + attentionRig, "post-land-integration", "permission denied"}}},
 		{"healthy runner", func(t *testing.T, f *attentionFixture) {
 			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{}))
+		}, nil},
+		{"unreadable settings file", func(t *testing.T, f *attentionFixture) {
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{}))
+			rigPath := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(rigPath, "settings", "config.json"), 0o755); err != nil {
+				t.Fatalf("making the settings file unreadable: %v", err)
+			}
+			f.d.postLandIntegrationRunners.setSettingsPath(attentionRig, rigPath)
+		}, []postLandIntegrationAttnTestWant{{"post-land-integration-settings-unreadable:" + attentionRig, "post-land-integration", "check is off until it can be"}}},
+		{"missing settings file", func(t *testing.T, f *attentionFixture) {
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{}))
+			f.d.postLandIntegrationRunners.setSettingsPath(attentionRig, t.TempDir())
+		}, nil},
+		{"unset status", func(t *testing.T, f *attentionFixture) {
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{}))
+			rigPath := t.TempDir()
+			postLandIntegrationSettingsTestWrite(t, rigPath, `{"type":"rig-settings","version":1,"merge_queue":{"post_land_command":"make test-slow"}}`)
+			f.d.postLandIntegrationRunners.setSettingsPath(attentionRig, rigPath)
 		}, nil},
 		{"no integration runner keeps the post-land item", func(t *testing.T, f *attentionFixture) {
 			postLandRunnerOver(f, postLandIntegrationAttnTestStore(t, landworker.MainState{PostLandPending: []landworker.PendingPostLand{{Land: landworker.PostLand{Commit: "eeee11112222"}, Context: "ci", Since: now.Add(-time.Hour)}}}), 30*time.Minute)

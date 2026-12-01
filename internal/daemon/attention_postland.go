@@ -140,7 +140,21 @@ func (s *attentionSources) collectPostLandUnknown(context.Context) ([]attention.
 	// items too; the items above are unchanged (gt-qnn5lq).
 	irigs, irunners := s.d.postLandIntegrationRunners.sorted()
 	for i, runner := range irunners {
-		out = append(out, postLandIntegrationItems(irigs[i], runner, s.now)...)
+		rig := irigs[i]
+		// An unreadable settings file turns the landed-integration check off, so
+		// no verdict is ever reached: that is an item at once, not only a log
+		// line (gt-841c96).
+		if path := s.d.postLandIntegrationRunners.settingsPath(rig); path != "" {
+			if _, serr := rigPostLandStatusContextErr(path); serr != nil {
+				out = append(out, attention.Item{
+					Key: "post-land-integration-settings-unreadable:" + rig, Kind: attention.KindPostLandUnknown, Severity: attention.SeverityLow,
+					Rig: rig,
+					Summary: fmt.Sprintf("%s settings for %s cannot be read, so the check is off until it can be: %s",
+						postLandIntegrationItemPrefix, rig, landworker.SanitizeStatusText(serr.Error())),
+				})
+			}
+		}
+		out = append(out, postLandIntegrationItems(rig, runner, s.now)...)
 	}
 	return out, nil
 }
