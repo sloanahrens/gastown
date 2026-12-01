@@ -1222,6 +1222,34 @@ func TestFollowupBodyTellsThePolecatAboutTheRevertCheck(t *testing.T) {
 	}
 }
 
+// TestFollowupBodyDeclaresBudget: a filed body states the follow-up change budget
+// in its Size section, so a lint that requires a budget and caps it at the bead
+// size does not refuse the bead for want of a Change line (gt-jortbc). Without
+// the Change line the lint refuses the Size section as stating no budget.
+func TestFollowupBodyDeclaresBudget(t *testing.T) {
+	t.Parallel()
+	f := newFollowupFixture(t, 0.8, []Finding{
+		minorAt("internal/land/note.go", 230, "name the error"),
+	})
+	f.run()
+	if len(f.fake.created) != 1 {
+		t.Fatalf("filed %d beads, want one", len(f.fake.created))
+	}
+	created := f.fake.created[0]
+	if !slices.Contains(created.Labels, FollowUpLabel) {
+		t.Fatalf("the filed bead lacks the %s label: %v", FollowUpLabel, created.Labels)
+	}
+	spec := specdispatch.Spec{ID: "gt-filed-0", Title: created.Title, Type: "task", Status: "open",
+		Description: created.Body, Labels: created.Labels, Target: followupLintTarget("internal/land/note.go")}
+	v := specdispatch.LintWith(spec, specdispatch.LoadTemplate(""),
+		specdispatch.LintOptions{BudgetRequired: true, BudgetMaxLines: 300})
+	for _, r := range v.Refusals {
+		if r.Field == "size" {
+			t.Errorf("the filed body is refused on its Size section: %s\n%s", r.Reason, created.Body)
+		}
+	}
+}
+
 // TestFollowupBodyNamesTheFileItsFixIsIn: the filed body closes its Goal by
 // telling the seat to check each finding against origin/main before it works,
 // and its Constraints name the group's key file and that file's test as the

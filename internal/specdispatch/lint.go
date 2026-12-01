@@ -1100,7 +1100,7 @@ const (
 // gt done refuses a change past the follow-up budget, so a bead that declares
 // more is refused here where its author can still cut it. A bead without the
 // label, a Change line that does not parse (changeBudgetRefusal owns that
-// reading) or one that is absent (a feed body declares no Change line), and a
+// reading) or one that is absent (the bead declares no budget to judge), and a
 // declaration within both limits are not refused.
 func followupBudgetRefusal(s Spec, size string, opts LintOptions) (Refusal, bool) {
 	if !s.HasLabel(followupLabel) {
