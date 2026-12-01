@@ -1197,9 +1197,79 @@ func archiveResolver(dir string) func() (string, error) {
 	return func() (string, error) { return dir, nil }
 }
 
+// countingFS counts an archive filesystem's directory listings and file opens.
+type countingFS struct {
+	fs.FS
+	list, open int
+}
+
+func (c *countingFS) Open(name string) (fs.File, error) { c.open++; return c.FS.Open(name) }
+
+func (c *countingFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	c.list++
+	return fs.ReadDir(c.FS, name)
+}
+
+// TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead drives the archive's one
+// read: the joined landings carry the six shape columns from the first filed
+// text, and the archive is listed and opened once for the join and the table. An
+// archive with no rows, or one it cannot read, leaves the columns empty, not
+// absent, so the schema does not follow the archive.
+func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		files map[string][]byte
+		boxes string
+	}{
+		{"a change row", map[string][]byte{
+			"events-gastown-20261102.csv.gz": eventsArchive(t, [][]string{
+				archiveRowWithID("1", "gt-a000", "created", "alice", "", `{"title":"t"}`, "2026-10-01T00:00:00Z"),
+				archiveRowWithID("2", "gt-a000", "updated", "alice",
+					`{"description":"## Acceptance\n- [ ] one"}`, `{"description":"revised"}`, "2026-10-01T00:01:00Z"),
+			}),
+		}, "1"},
+		{"no change rows", nil, ""},
+		{"unreadable archive", map[string][]byte{"events-gastown-20261102.csv.gz": []byte("not gzip")}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town, dayDir := analysisTown(t)
+			archive := archiveDirWith(t, tc.files)
+			reads := &countingFS{FS: os.DirFS(archive)}
+			opts := analysisOptions(town)
+			opts.ArchiveDir, opts.ArchiveFS = archiveResolver(archive), func(string) fs.FS { return reads }
+			env, _ := analysisEnv(t, town, dayDir, nil)
+			res, err := RunAnalysis(context.Background(), env, opts)
+			if err != nil || !res.Ran {
+				t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+			}
+			f, err := os.Open(filepath.Join(res.Dir, joinedName))
+			if err != nil {
+				t.Fatalf("joined landings: %v", err)
+			}
+			defer f.Close()
+			header, rows, err := ReadLandings(f)
+			if err != nil {
+				t.Fatalf("joined landings: %v", err)
+			}
+			if got := header[len(header)-len(shapeColumns):]; !reflect.DeepEqual(got, shapeColumns) {
+				t.Errorf("joined header ends %v, want the six shape columns", got)
+			}
+			if got := rows[0]["shape_boxes"]; got != tc.boxes {
+				t.Errorf("gt-a000 shape_boxes = %q, want %q", got, tc.boxes)
+			}
+			if reads.list != 1 || reads.open != len(tc.files) {
+				t.Errorf("archive reads = %d listings and %d opens, want 1 and %d", reads.list, reads.open, len(tc.files))
+			}
+		})
+	}
+}
+
 // The daily run publishes the bead-change table from the dated archive files
 // beside the landings. The event in both day files is counted once.
-func TestAnalysePublishesTheBeadChangesTable(t *testing.T) {
+func TestRunAnalysisPublishesTheBeadChangesTable(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
 	opts := analysisOptions(town)
@@ -1249,7 +1319,7 @@ func TestAnalysePublishesTheBeadChangesTable(t *testing.T) {
 // A failed bead-change table costs that file and nothing else: the panel, the
 // landings and the stamp still publish, a stale table is removed, and the run
 // reports one line that names the failure.
-func TestAnalyseLoaderFailureKeepsTheOtherOutputs(t *testing.T) {
+func TestRunAnalysisLoaderFailureKeepsTheOtherOutputs(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name    string
@@ -1323,7 +1393,7 @@ func TestAnalyseLoaderFailureKeepsTheOtherOutputs(t *testing.T) {
 
 // A table the run cannot publish, because its directory does not exist, is an
 // error from the publish step, not a table that reads as written.
-func TestPublishBeadChangesReportsATableThatCannotBePublished(t *testing.T) {
+func TestRunAnalysisPublishBeadChangesReportsATableThatCannotBePublished(t *testing.T) {
 	t.Parallel()
 	archive := archiveDirWith(t, map[string][]byte{
 		"events-gastown-20261102.csv.gz": eventsArchive(t, [][]string{
@@ -1331,7 +1401,8 @@ func TestPublishBeadChangesReportsATableThatCannotBePublished(t *testing.T) {
 		}),
 	})
 	missing := filepath.Join(t.TempDir(), analysisDirName)
-	if _, err := publishBeadChanges(missing, archiveResolver(archive)); err == nil {
+	rows, dropped, loadErr := loadBeadChanges(AnalysisOptions{ArchiveDir: archiveResolver(archive)}.withDefaults())
+	if _, err := publishBeadChanges(missing, rows, &dropped, loadErr); err == nil {
 		t.Fatal("a table published into a directory that does not exist, want the publish failure")
 	}
 }
@@ -1339,13 +1410,14 @@ func TestPublishBeadChangesReportsATableThatCannotBePublished(t *testing.T) {
 // A stale table that cannot be removed is named in the error with the reason the
 // table was not written, so neither failure hides the other. A non-empty
 // directory in the table's place cannot be removed.
-func TestPublishBeadChangesNamesAStaleTableItCannotRemove(t *testing.T) {
+func TestRunAnalysisPublishBeadChangesNamesAStaleTableItCannotRemove(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, beadChangesName, "held"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err := publishBeadChanges(dir, archiveResolver(""))
+	rows, dropped, loadErr := loadBeadChanges(AnalysisOptions{ArchiveDir: archiveResolver("")}.withDefaults())
+	_, err := publishBeadChanges(dir, rows, &dropped, loadErr)
 	if err == nil || !strings.Contains(err.Error(), "history archive is off") || !strings.Contains(err.Error(), "could not be removed") {
 		t.Fatalf("err = %v, want the archive-off reason and the removal failure", err)
 	}
