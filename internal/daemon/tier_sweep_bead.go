@@ -556,54 +556,6 @@ func tierSweepUnique(names []string) []string {
 	return out
 }
 
-// tierSweepCheckCommand is the narrow command that re-runs one failing unit:
-// for the shell tier, the command that ran for the rig (ranCmd: the Go runner,
-// or the rig's own script), and `go test` filtered to the failing tests for a
-// Go tier. A filtered run is what the polecat test guard allows on a heavy
-// package, and a whole package is what it refuses. The shell command takes no
-// filter, so it runs every shell test. The Go command keeps the sweep's own
-// wrapper: GT_TEST_DOCKER=1, or the container tests skip and a green tick
-// proves nothing, and gt slot run around it, or the container-suite guard
-// refuses it. Empty when no command can be named from what the sweep knows.
-func tierSweepCheckCommand(tier, unit, ranCmd string, red tierSweepUnitRed) string {
-	if !tierSweepUnitIsName(unit) {
-		return ""
-	}
-	if tier == "shell" {
-		if ranCmd == "" {
-			return ""
-		}
-		return "GT_TEST_DOCKER=0 " + ranCmd
-	}
-	// The command names the package up to the first "~", not the labeled name
-	// the bead keeps (gt-od1bx9).
-	pkg, _ := tierSweepUnitPackage(unit)
-	// The stage log's names come first, then the unit log's failures: a runner's
-	// stage log holds summary lines alone, so its red names only the unit log
-	// names (gt-k2lz3g). A finding names its test in its own line, so the filter
-	// it earns is the one a FAIL line earns. A test with several is named once.
-	// A first name over the bead's cap yields no command.
-	names, _ := tierSweepBoundNames(tierSweepCheckNames(red), "|")
-	if len(names) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("gt slot run -- env GT_TEST_DOCKER=1 go test ")
-	if tier == "race" {
-		// The race tier is the only reason a race regression is seen at all,
-		// so its re-run keeps -race.
-		b.WriteString("-race ")
-	}
-	if red.BuildTag != "" {
-		b.WriteString("-tags " + red.BuildTag + " ")
-	}
-	b.WriteString("-run '^(")
-	b.WriteString(strings.Join(names, "|"))
-	b.WriteString(")$' -count=1 ")
-	b.WriteString(pkg)
-	return b.String()
-}
-
 // tierSweepUnitSubject renders the failing unit for the bead's prose. A
 // stand-in name the sweep writes when it could not name a unit ("no verdict
 // line (exit 1)") is the sweep's own explanation, not a package or script, so
