@@ -2,6 +2,8 @@ package dashboard
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -701,6 +703,97 @@ func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 				t.Errorf("a second poll left %d rows, want the %d the first wrote: %+v", len(again), len(rows), again)
 			}
 		})
+	}
+}
+
+// A series longer than the tail read keeps its early weeks: a week whose readings
+// all lie before the tail is closed at its last reading, not left out because
+// the tail no longer holds it (gt-qr5tha).
+func TestClaudePlanReaderClosesWeeksFromTheWholeSeries(t *testing.T) {
+	t.Parallel()
+
+	early := planDate(2026, time.October, 5)
+	open := planDate(2026, time.October, 19).Unix()
+	lines := []string{
+		planLine(planDate(2026, time.October, 3), 4, 60, early.Unix()),
+		planLine(planDate(2026, time.October, 4), 4, 66, early.Unix()),
+	}
+	// Readings of the open window fill the file past the tail read, so the early
+	// week's readings lie before the tail.
+	filler := planDate(2026, time.October, 6)
+	for i := 0; i < 4000; i++ {
+		lines = append(lines, planLine(filler.Add(time.Duration(i)*time.Minute), 1, 1, open))
+	}
+	lines = append(lines, planLine(claudePlanNow, 4, 14, open))
+	path := claudePlanFile(t, lines...)
+
+	tail, err := readClaudePlanSamples(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range tail {
+		if claudePlanSameWindow(s.SevenDayResetsAt, early.Unix()) {
+			t.Fatalf("the tail read holds a reading of the early week, so the fixture does not outgrow the tail: %+v", s)
+		}
+	}
+
+	p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
+	if p.Unavailable || p.StateError != "" {
+		t.Fatalf("the poll read an unavailable meter or failed a state write: %+v", p)
+	}
+	if got, want := planWeeksFile(t, path), []ClaudePlanWeek{planWeek(early, 66)}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the history holds %+v, want the early week closed at its last reading %+v", got, want)
+	}
+}
+
+// readClaudePlanSeries returns the open error of a missing path and the read
+// error of a directory: no samples either way.
+func TestReadClaudePlanSeries(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	for _, tt := range []struct {
+		name    string
+		path    string
+		missing bool
+	}{
+		{name: "a missing path is the open error", path: filepath.Join(dir, "samples.jsonl"), missing: true},
+		{name: "a directory is the read error", path: dir},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			samples, err := readClaudePlanSeries(tt.path)
+			if err == nil {
+				t.Fatalf("read %d samples from %s, want an error", len(samples), tt.path)
+			}
+			if got := errors.Is(err, fs.ErrNotExist); got != tt.missing {
+				t.Errorf("the error is %v, want missing %v", err, tt.missing)
+			}
+		})
+	}
+}
+
+// A line that will not parse is skipped by the whole read, as the tail read skips
+// one, so a torn append does not cost the series its other readings.
+func TestReadClaudePlanSeriesSkipsALineThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+
+	resets := planDate(2026, time.October, 19).Unix()
+	first := planDate(2026, time.October, 3)
+	last := planDate(2026, time.October, 4)
+	path := claudePlanFile(t,
+		planLine(first, 0, 30, resets),
+		`{"t":`,
+		planLine(last, 0, 31, resets),
+	)
+
+	got, err := readClaudePlanSeries(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ClaudePlanSample{planSample(first, 30, resets), planSample(last, 31, resets)}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the whole read gave %+v, want %+v", got, want)
 	}
 }
 
