@@ -1731,14 +1731,18 @@ function estimateDayRows(days) {
 
 // landingDayBars is the landings per day as bars, one column a day in feed order
 // with today last: the count, a bar as tall as the day's share of the largest
-// (at least 1 percent when landed), and the date as MM-DD. Null for no usable
-// day; non-object entries are skipped (gt-y0ed1a).
+// (at least 1 percent when landed), and the date as MM-DD. A day carrying its
+// rigs draws a stack in place of the single bar, its hover lists the day's rig
+// counts in series order, and the rigs of the window get a legend under the
+// bars; a day without them draws the single bar as before. Null for no usable
+// day; non-object entries are skipped (gt-y0ed1a, gt-u2rt0m).
 function landingDayBars(days) {
   if (!Array.isArray(days)) return null;
   const cols = days.filter(d => d && typeof d === "object");
   if (!cols.length) return null;
   const counts = cols.map(d => Math.max(0, Number(d.landed) || 0));
   const top = Math.max(...counts);
+  const series = landingRigSeries(days);
   const box = el("div", "ldays");
   box.append(el("div", "k title", "landings per day, last 14 days"));
   const bars = el("div", "dbars");
@@ -1746,10 +1750,20 @@ function landingDayBars(days) {
     const n = counts[i];
     const today = i === cols.length - 1;
     const day = String(d.day || "");
+    const byRig = new Map();
+    for (const r of Array.isArray(d.rigs) ? d.rigs : []) {
+      if (r && typeof r === "object" && r.rig && Number(r.landed) > 0) {
+        byRig.set(r.rig, (byRig.get(r.rig) || 0) + Number(r.landed));
+      }
+    }
+    const rigCounts = series.filter(s => byRig.has(s.rig)).map(s => s.rig + " " + byRig.get(s.rig));
     const col = el("div", "dbar" + (today ? " dtoday" : ""));
-    col.title = day + " · " + n + " landed" + (today ? " · today so far" : "");
+    col.title = day + " · " + n + " landed" + (rigCounts.length ? " (" + rigCounts.join(", ") + ")" : "") + (today ? " · today so far" : "");
     col.append(el("span", "dcount", String(n)));
-    if (n > 0) {
+    const stack = landingDayStack(d.rigs, series, n, top);
+    if (stack) {
+      col.append(stack);
+    } else if (n > 0) {
       const bar = el("i", "hok");
       bar.style.height = Math.max(1, Math.round(n / top * 100)) + "%";
       col.append(bar);
@@ -1758,6 +1772,8 @@ function landingDayBars(days) {
     bars.append(col);
   });
   box.append(bars);
+  const legend = landingRigLegend(series);
+  if (legend) box.append(legend);
   return box;
 }
 

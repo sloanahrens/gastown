@@ -251,3 +251,99 @@ func TestLandingsRigLegend(t *testing.T) {
 		}
 	}
 }
+
+// rigDayColumn and rigDayChart are one column and the chart as a reader sees them.
+type rigDayColumn struct {
+	Class, Title, Count, Day string
+	Single                   bool
+	Stack                    *dayStack
+}
+
+type rigDayChart struct {
+	Kids    []string
+	Columns []rigDayColumn
+	Legend  *rigLegend
+}
+
+// landingRigDayChartOf runs landingDayBars over expr and reads the chart back.
+func landingRigDayChartOf(t *testing.T, expr string) *rigDayChart {
+	t.Helper()
+
+	v, err := newPageDOM(t).vm.RunString(`JSON.stringify((function (k) {
+  function stack(s) { return s && {class: s.className, height: s.style.height, segments: s.children.__arr.map(function (i) { return {class: i.className, height: i.style.height, background: i.style.background, title: i.title}; })}; }
+  function entry(s) { return {tag: s.children.__arr[0].tagName, swatch: s.children.__arr[0].style.background, text: s.textContent}; }
+  return {kids: k.map(function (c) { return c.className; }), columns: k[1].children.__arr.map(function (c) {
+    return {class: c.className, title: c.title, count: __find(c, ".dcount").textContent, day: __find(c, ".dday").textContent,
+      single: __find(c, ".hok") !== null, stack: stack(__find(c, ".dstack"))}; }),
+    legend: k[2] && {class: k[2].className, entries: k[2].children.__arr.map(entry)}};
+})(landingDayBars(` + expr + `).children.__arr))`)
+	if err != nil {
+		t.Fatalf("landingDayBars(%s): %v", expr, err)
+	}
+	var out rigDayChart
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		t.Fatalf("reading landingDayBars(%s): %v", expr, err)
+	}
+	return &out
+}
+
+// A day with rigs draws a stack in place of the bar, the count above it, its
+// rig counts in the hover in series order and one legend; days without rigs
+// keep the single bar and the old hover, and a window with no rig has no legend.
+func TestLandingsDayBarsByRig(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a day with rigs stacks in place of the bar, with its counts in the hover and a legend", func(t *testing.T) {
+		t.Parallel()
+		got := landingRigDayChartOf(t, `[
+			{"day":"2026-11-29","landed":4},
+			{"day":"2026-11-30","landed":8,"rigs":[{"rig":"gastown","landed":6},{"rig":"devops","landed":2}]},
+			{"day":"2026-12-01","landed":4,"rigs":[{"rig":"gastown","landed":3},{"rig":"devops","landed":1}]}]`)
+		want := &rigDayChart{
+			Kids: []string{"k title", "dbars", "dlegend"},
+			Columns: []rigDayColumn{
+				{Class: "dbar", Title: "2026-11-29 · 4 landed", Count: "4", Day: "11-29", Single: true},
+				{Class: "dbar", Title: "2026-11-30 · 8 landed (gastown 6, devops 2)", Count: "8", Day: "11-30",
+					Stack: &dayStack{Class: "dstack", Height: "100%", Segments: []stackSegment{
+						{Height: "75%", Background: "#58a6ff", Title: "rig gastown"},
+						{Height: "25%", Background: "#3fb950", Title: "rig devops"}}}},
+				{Class: "dbar dtoday", Title: "2026-12-01 · 4 landed (gastown 3, devops 1) · today so far", Count: "4", Day: "12-01",
+					Stack: &dayStack{Class: "dstack", Height: "50%", Segments: []stackSegment{
+						{Height: "75%", Background: "#58a6ff", Title: "rig gastown"},
+						{Height: "25%", Background: "#3fb950", Title: "rig devops"}}}},
+			},
+			Legend: &rigLegend{Class: "dlegend", Entries: []legendEntry{
+				{"B", "#58a6ff", "gastown 9"}, {"B", "#3fb950", "devops 3"}}},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("chart = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("days without rig lists draw the single bar, the old hover and no legend", func(t *testing.T) {
+		t.Parallel()
+		got := landingRigDayChartOf(t, `[{"day":"2026-11-29","landed":2},{"day":"2026-11-30","landed":4}]`)
+		want := &rigDayChart{Kids: []string{"k title", "dbars"}, Columns: []rigDayColumn{
+			{Class: "dbar", Title: "2026-11-29 · 2 landed", Count: "2", Day: "11-29", Single: true},
+			{Class: "dbar dtoday", Title: "2026-11-30 · 4 landed · today so far", Count: "4", Day: "11-30", Single: true}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("chart = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("a day whose rig counts disagree with its landed total divides by the total", func(t *testing.T) {
+		t.Parallel()
+		got := landingRigDayChartOf(t, `[{"day":"2026-11-29","landed":4},{"day":"2026-11-30","landed":10,"rigs":[{"rig":"gastown","landed":6},{"rig":"devops","landed":2}]}]`)
+		want := &rigDayChart{Kids: []string{"k title", "dbars", "dlegend"}, Columns: []rigDayColumn{
+			{Class: "dbar", Title: "2026-11-29 · 4 landed", Count: "4", Day: "11-29", Single: true},
+			{Class: "dbar dtoday", Title: "2026-11-30 · 10 landed (gastown 6, devops 2) · today so far", Count: "10", Day: "11-30",
+				Stack: &dayStack{Class: "dstack", Height: "100%", Segments: []stackSegment{
+					{Height: "60%", Background: "#58a6ff", Title: "rig gastown"},
+					{Height: "20%", Background: "#3fb950", Title: "rig devops"}}}},
+		},
+			Legend: &rigLegend{Class: "dlegend", Entries: []legendEntry{{"B", "#58a6ff", "gastown 6"}, {"B", "#3fb950", "devops 2"}}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("chart = %+v, want %+v", got, want)
+		}
+	})
+}
