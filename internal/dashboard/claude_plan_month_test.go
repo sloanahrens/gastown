@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -521,6 +522,68 @@ func TestClaudePlanReaderReportsAStateWriteThatFailed(t *testing.T) {
 	clean := NewClaudePlanReader(claudePlanFile(t, planLine(claudePlanNow, 4, 14, planDate(2026, time.October, 19).Unix())), 200).Read(claudePlanNow)
 	if clean.StateError != "" {
 		t.Errorf("a poll with nothing to write reported %q", clean.StateError)
+	}
+}
+
+// A closeout the history refuses as read-only is the daemon's to write, so it is
+// no state error and the week stays counted (gt-69bh4u). Other refusals are
+// reported, and an unreadable history is never appended to.
+func TestClaudePlanReadOnlyHistoryIsQuiet(t *testing.T) {
+	t.Parallel()
+
+	resetsClosed, resetsOpen := planDate(2026, time.October, 12), planDate(2026, time.October, 19)
+	samples := []ClaudePlanSample{
+		planSample(planDate(2026, time.October, 11), 44, resetsClosed.Unix()),
+		planSample(claudePlanNow, 14, resetsOpen.Unix()),
+	}
+	closed := ClaudePlanWeek{StartAt: resetsClosed.Add(-claudePlanWeekDays * 24 * time.Hour).Unix(), ResetsAt: resetsClosed.Unix(), FinalPct: 44}
+	open := ClaudePlanWeek{StartAt: resetsOpen.Add(-claudePlanWeekDays * 24 * time.Hour).Unix(), ResetsAt: resetsOpen.Unix(), FinalPct: 14, InProgress: true}
+	rows := []struct {
+		name         string
+		unreadable   bool // a directory where the history file belongs
+		appendErr    error
+		wantErr      error
+		wantAppended bool
+	}{
+		{name: "a read-only refusal of the closeout is quiet", appendErr: &fs.PathError{Op: "open", Path: "weeks.jsonl", Err: syscall.EROFS}, wantAppended: true},
+		{name: "another append failure is reported", appendErr: &fs.PathError{Op: "open", Path: "weeks.jsonl", Err: syscall.ENOSPC}, wantErr: syscall.ENOSPC, wantAppended: true},
+		{name: "an unreadable history is reported and nothing is appended", unreadable: true, wantErr: syscall.EISDIR},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := claudePlanFile(t)
+			if row.unreadable {
+				if err := os.Mkdir(claudePlanWeeksPath(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var appended []ClaudePlanWeek
+			appendWeeks := func(_ string, weeks []ClaudePlanWeek) error {
+				appended = append(appended, weeks...)
+				return row.appendErr
+			}
+
+			weeks, err := NewClaudePlanReader(path, 200).claudePlanWeeksWith(samples, claudePlanNow, appendWeeks)
+
+			if !errors.Is(err, row.wantErr) {
+				t.Errorf("error = %v, want %v", err, row.wantErr)
+			}
+			var wantAppended []ClaudePlanWeek
+			if row.wantAppended {
+				wantAppended = []ClaudePlanWeek{closed}
+			}
+			if !reflect.DeepEqual(appended, wantAppended) {
+				t.Errorf("appended %+v, want %+v", appended, wantAppended)
+			}
+			if want := []ClaudePlanWeek{closed, open}; !reflect.DeepEqual(weeks, want) {
+				t.Errorf("weeks = %+v, want %+v", weeks, want)
+			}
+			if m := ComputeClaudePlanMonth(weeks, claudePlanNow, 200, ClaudePlanDefaultRenewalDay); m.WeeksCounted != 2 {
+				t.Errorf("month counted %d weeks, want the closed and the open one", m.WeeksCounted)
+			}
+		})
 	}
 }
 
