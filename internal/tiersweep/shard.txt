@@ -4,8 +4,9 @@
 # and each shard runs a disjoint part of that list. The package is RED when a
 # listed test did not run in any shard (gt-rw118).
 #
-# ./internal/cmd is off for gt-lzwyc8: its unsharded run ended red in the shard
-# coverage check with no test failure. The switch-on task that follows the fix
-# (gt-1wgk6b) uncomments the line again.
+# ./internal/cmd is back on for gt-1wgk6b, now that gt-d7ngi0 reads the shard's
+# coverage from test2json events and gt-n52p1s puts a capture error or signal
+# death in the package log. The next scheduled sweeps under normal load are the
+# proof; the way back is to comment the line out again.
 #
-# ./internal/cmd 3
+./internal/cmd 3
