@@ -32,8 +32,11 @@ const (
 	tierSweepBeadIntro = "The daemon's tier sweep found this red on main (gt-vsct7.5). "
 
 	// tierSweepBeadSize is the D10 Size section: the shape lint refuses a
-	// Size that does not say one worker.
-	tierSweepBeadSize = "One worker, one landing."
+	// Size that does not say one worker, and the dispatcher holds one stating
+	// no Change line while story_points.lint_budget_required is on
+	// (gt-t8dfrz, gt-j0xfx5), so this states a budget the sweep's beads fit.
+	tierSweepBeadSize = "One worker, one landing.\n" +
+		"Change: at most 150 added lines in 5 files."
 
 	// tierSweepGoBuildTag is the build tag the tagged Go tiers are built with
 	// (cmd/tier-sweep runs `go test -tags integration` for the tagged

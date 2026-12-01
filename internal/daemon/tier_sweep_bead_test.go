@@ -33,18 +33,43 @@ func tierSweepWriteTestLog(t *testing.T, body string) string {
 // check the sweep itself asks: the target-path half needs a rig's repo, which
 // the sweep's text is not written against here (gt-7t1im).
 func lintTierSweepBead(opts beads.CreateOptions) specdispatch.LintVerdict {
-	return lintTierSweepBeadAgainst(opts, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
+	return lintTierSweepBeadAgainst(opts, tierSweepBuiltInTemplate)
 }
 
-// lintTierSweepBeadAgainst lints the bead against tmpl, the template the
-// dispatcher would read for the operator's configured path.
-func lintTierSweepBeadAgainst(opts beads.CreateOptions, tmpl specdispatch.Template) specdispatch.LintVerdict {
-	return specdispatch.LintShape(specdispatch.Spec{
+// tierSweepBuiltInTemplate is the template the sweep lints against when the
+// operator configures none.
+var tierSweepBuiltInTemplate = specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"}
+
+// tierSweepBeadSpec is the spec a bead's create options describe, the way
+// `gt spec lint` reads a filed bead.
+func tierSweepBeadSpec(opts beads.CreateOptions) specdispatch.Spec {
+	return specdispatch.Spec{
 		Title:       opts.Title,
 		Labels:      opts.Labels,
 		Description: opts.Description,
 		Acceptance:  opts.Acceptance,
-	}, tmpl)
+	}
+}
+
+// lintTierSweepBeadAgainst lints the bead against tmpl, the template the
+// dispatcher would read for the operator's configured path. It stays LintShape:
+// LintWith also checks the Constraints paths against the target branch, and a
+// shell bead names the red script there, which needs a rig's repo the sweep's
+// text is not written against here (gt-7t1im).
+func lintTierSweepBeadAgainst(opts beads.CreateOptions, tmpl specdispatch.Template) specdispatch.LintVerdict {
+	return specdispatch.LintShape(tierSweepBeadSpec(opts), tmpl)
+}
+
+// lintTierSweepBeadBudget is the dispatcher's lint with the change budget
+// required (story_points.lint_budget_required), so a bead born without the
+// line is held unslung (gt-t8dfrz). The ceiling,
+// story_points.lint_budget_max_lines, is left off rather than copied here: a
+// copy would go stale when the operator changes that setting. It is asked only
+// where the bead's Constraints name no repo file, because LintWith checks those
+// paths against an inventory the sweep's text is not written against
+// (gt-7t1im).
+func lintTierSweepBeadBudget(opts beads.CreateOptions) specdispatch.LintVerdict {
+	return specdispatch.LintWith(tierSweepBeadSpec(opts), tierSweepBuiltInTemplate, specdispatch.LintOptions{BudgetRequired: true})
 }
 
 // tierSweepWriteTemplate writes a spec template with the given "## " sections
@@ -636,6 +661,26 @@ func TestTierSweepBead_BornShaped(t *testing.T) {
 	opts := bd.created[0]
 	if v := lintTierSweepBead(opts); !v.Clean() {
 		t.Fatalf("the filed bead fails the spec lint: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
+	}
+	// The dispatcher requires a Change line, so a bead born without one is
+	// held unslung (gt-t8dfrz).
+	if v := lintTierSweepBeadBudget(opts); !v.Clean() {
+		t.Fatalf("the filed bead fails the required-budget lint: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
+	}
+	// Without the line the bead is refused, and the refusal is the budget's
+	// alone: asked without the requirement, the same bead lints clean, so the
+	// guard cannot pass on some other complaint (gt-t8dfrz).
+	oneWorker, _, _ := strings.Cut(tierSweepBeadSize, "\n")
+	noBudget := opts
+	noBudget.Description = strings.Replace(opts.Description, tierSweepBeadSize, oneWorker, 1)
+	if noBudget.Description == opts.Description {
+		t.Fatalf("the Size body %q carries no budget line to strip", tierSweepBeadSize)
+	}
+	if v := lintTierSweepBeadBudget(noBudget); v.Clean() {
+		t.Errorf("the bead without its Change line passed the required-budget lint")
+	}
+	if v := lintTierSweepBead(noBudget); !v.Clean() {
+		t.Errorf("the bead without its Change line fails the shape lint too, so the budget refusal is not what the test sees: %s", v.ShapeNote())
 	}
 	for _, heading := range []string{"## Goal", "## Constraints", "## Out of scope", "## Gate", "## Size", "## Acceptance"} {
 		if !strings.Contains(opts.Description, heading+"\n") {
