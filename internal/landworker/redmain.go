@@ -335,29 +335,31 @@ func fileOrComment(bd interface {
 }
 
 func (r *RedMain) fileOrComment(open map[string]string, cmd, pkg string, pl PostLand, res PostLandResult, tail string) string {
-	detail := fmt.Sprintf("%s at %s (%s) via %q; failed again on a rerun of the package. Last lines:\n%s",
-		pkg, pl.Commit, pl.by(), cmd, lastLines(tail, postLandTailLines))
+	tailLines := lastLines(tail, postLandTailLines)
+	report := fmt.Sprintf("%s at %s (%s) via %q; failed again on a rerun of the package. Last lines:\n",
+		pkg, pl.Commit, pl.by(), cmd)
 	if pkg == redMainNoPackage && res.NoRevert != "" {
 		// A red CI status, not a command run: it names no package, and nothing
 		// is reverted on it alone (gt-gg9hv.7.1).
-		detail = fmt.Sprintf("The post-land status %q was red at %s (%s): %s. A red status names no failing Go package; no revert follows from it: %s. Last lines:\n%s",
-			cmd, pl.Commit, pl.by(), lastLines(tail, 1), res.NoRevert, lastLines(tail, postLandTailLines))
+		report = fmt.Sprintf("The post-land status %q was red at %s (%s): %s. A red status names no failing Go package; no revert follows from it: %s. Last lines:\n",
+			cmd, pl.Commit, pl.by(), lastLines(tail, 1), res.NoRevert)
 	} else if pkg == redMainNoPackage {
-		detail = fmt.Sprintf("%q exited %d at %s (%s) without naming a failing Go package (a build or shell-test failure, a timeout or a kill), so nothing was rerun. Last lines:\n%s",
-			cmd, res.ExitCode, pl.Commit, pl.by(), lastLines(tail, postLandTailLines))
+		report = fmt.Sprintf("%q exited %d at %s (%s) without naming a failing Go package (a build or shell-test failure, a timeout or a kill), so nothing was rerun. Last lines:\n",
+			cmd, res.ExitCode, pl.Commit, pl.by())
 	}
+	var trailer string
 	if res.LogPath != "" {
-		detail += "\n\nFull log: " + res.LogPath
+		trailer += "\n\nFull log: " + res.LogPath
 	}
 	if pl.Direct {
-		detail += fmt.Sprintf("\n\nThe commit reached main by a direct push, not a landing: suspect range %s..%s.", pl.From, pl.Commit)
+		trailer += fmt.Sprintf("\n\nThe commit reached main by a direct push, not a landing: suspect range %s..%s.", pl.From, pl.Commit)
 	}
-	id, err := fileOrComment(r.Beads, open[pkg], "still red: "+detail, beads.CreateOptions{
-		Title:    RedMainTitle(r.Rig, pkg),
-		Labels:   []string{LabelRedMain},
-		Priority: 1,
-		Description: "The daemon's post-landing run found main red (gt-v4ssj.4). " + detail +
-			"\n\nFix it on main. The red-main owner closes this bead on the first post-landing run in which the package passes.",
+	id, err := fileOrComment(r.Beads, open[pkg], "still red: "+report+tailLines+trailer, beads.CreateOptions{
+		Title:       RedMainTitle(r.Rig, pkg),
+		Labels:      []string{LabelRedMain},
+		Priority:    1,
+		Description: redMainBeadDescription(report, tailLines, trailer),
+		Acceptance:  redMainAcceptance,
 	})
 	if err != nil {
 		r.logf("red-main bead for %s: %v", pkg, err)
@@ -366,6 +368,77 @@ func (r *RedMain) fileOrComment(open map[string]string, cmd, pkg string, pl Post
 		}
 	}
 	return id
+}
+
+// redMainAcceptance is a new red-main bead's one acceptance criterion, in the
+// description's Acceptance section and the bead's field alike: gt done reads the
+// field while the dispatcher's lint reads the section, and they must agree (gt-hgt9j.2).
+const redMainAcceptance = "- [ ] The diff fixes what made the package red, and the commit body names the cause. The next post-landing run is the proof."
+
+// redMainSpecSections is the shape a new red-main bead must carry for the spec
+// dispatcher to dispatch it; before gt-pmdb01 the bead had no sections and was held unshaped.
+func redMainSpecSections() string {
+	return strings.Join([]string{
+		"## Goal\nMake the named package green on main.",
+		"## Constraints\n- Fix it on main. The red-main owner closes this bead on the first post-landing run in which the package passes.",
+		"## Out of scope\nOther packages.",
+		"## Gate\ngt done; the landing runs the gate.",
+		"## Size\nOne worker, one landing.\nChange: at most 150 added lines in 5 files.",
+		"## Acceptance\n" + redMainAcceptance,
+	}, "\n\n") + "\n"
+}
+
+// redMainBeadDescription is a new red-main bead's description (gt-pmdb01): the
+// report, its fenced log tail, the full-log and direct-push notes, then the sections.
+func redMainBeadDescription(report, tail, trailer string) string {
+	var b strings.Builder
+	b.WriteString("The daemon's post-landing run found main red (gt-v4ssj.4). ")
+	b.WriteString(report)
+	if tail != "" {
+		b.WriteString(fencedTail(tail))
+	}
+	b.WriteString(trailer)
+	b.WriteString("\n\n")
+	b.WriteString(redMainSpecSections())
+	return b.String()
+}
+
+// fencedTail quotes tail as a fenced block, each line indented two spaces. The
+// section parser trims a line before reading a heading, so indentation alone
+// leaves a "## " log line a heading; the fence is what keeps one out of the
+// description's sections. The fence is one backtick longer than any run in the
+// tail, so a log line that is itself a fence cannot close the block early.
+func fencedTail(tail string) string {
+	fence := "```"
+	if n := longestBacktickRun(tail); n >= len(fence) {
+		fence = strings.Repeat("`", n+1)
+	}
+	var b strings.Builder
+	b.WriteString(fence)
+	b.WriteString("\n")
+	for _, line := range strings.Split(tail, "\n") {
+		b.WriteString("  ")
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	b.WriteString(fence)
+	return b.String()
+}
+
+// longestBacktickRun is the length of the longest run of backticks in s.
+func longestBacktickRun(s string) int {
+	longest, run := 0, 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '`' {
+			run++
+			if run > longest {
+				longest = run
+			}
+		} else {
+			run = 0
+		}
+	}
+	return longest
 }
 
 func (r *RedMain) closePassed(open map[string]string, passed map[string]bool, pl PostLand) {
