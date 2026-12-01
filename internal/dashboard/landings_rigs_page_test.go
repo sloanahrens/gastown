@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -103,4 +104,106 @@ func TestLandingsRigStyle(t *testing.T) {
 			t.Errorf("the .ldays .dbar .dstack i rule sets height to %q, want no height so each segment's own share applies", got)
 		}
 	})
+}
+
+// dayStack is one day's stack as a reader sees it: its height and its segments,
+// bottom to top.
+type dayStack struct {
+	Class, Height string
+	Segments      []stackSegment
+}
+
+type stackSegment struct{ Class, Height, Background, Title string }
+
+// landingDayStackOf runs landingDayStack over the arguments expr and reads back the
+// stack, or nil when it returned null.
+func landingDayStackOf(t *testing.T, p *pageDOM, expr string) *dayStack {
+	t.Helper()
+
+	v, err := p.vm.RunString(`JSON.stringify((function (s) {
+  return s && {class: s.className, height: s.style.height, segments: s.children.__arr.map(function (i) {
+    return {class: i.className, height: i.style.height, background: i.style.background, title: i.title};
+  })};
+})(landingDayStack(` + expr + `)))`)
+	if err != nil {
+		t.Fatalf("landingDayStack(%s): %v", expr, err)
+	}
+	var out *dayStack
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		t.Fatalf("reading landingDayStack(%s): %v", expr, err)
+	}
+	return out
+}
+
+// A day's stack holds a segment per series rig that landed that day, in series
+// order, each as tall as its share of the day's total and titled with its rig. A
+// day with no total, no largest day or no counted rig draws nothing, and the
+// shares of a day sum to 100 (gt-sq1rk7).
+func TestLandingsRigDayStack(t *testing.T) {
+	t.Parallel()
+
+	t.Run("two rigs draw two segments in series order, with shares, colors and titles", func(t *testing.T) {
+		t.Parallel()
+
+		got := landingDayStackOf(t, newPageDOM(t), `
+			[{"rig":"devops","landed":1},{"rig":"gastown","landed":3}],
+			[{"rig":"gastown","color":"#58a6ff","total":5},{"rig":"devops","color":"#3fb950","total":3}], 4, 8`)
+		want := &dayStack{Class: "dstack", Height: "50%", Segments: []stackSegment{
+			{Height: "75%", Background: "#58a6ff", Title: "rig gastown"},
+			{Height: "25%", Background: "#3fb950", Title: "rig devops"},
+		}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("stack = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("a stack is at least 1% tall", func(t *testing.T) {
+		t.Parallel()
+
+		got := landingDayStackOf(t, newPageDOM(t), `
+			[{"rig":"gastown","landed":1}], [{"rig":"gastown","color":"#58a6ff","total":5}], 1, 1000`)
+		want := &dayStack{Class: "dstack", Height: "1%", Segments: []stackSegment{
+			{Height: "100%", Background: "#58a6ff", Title: "rig gastown"},
+		}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("stack = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("the shares sum to 100 when the rig counts sum to the total", func(t *testing.T) {
+		t.Parallel()
+
+		got := landingDayStackOf(t, newPageDOM(t), `
+			[{"rig":"a","landed":1},{"rig":"b","landed":1},{"rig":"c","landed":2}],
+			[{"rig":"a","color":"#111111","total":1},{"rig":"b","color":"#222222","total":1},{"rig":"c","color":"#333333","total":2}], 4, 4`)
+		if got == nil {
+			t.Fatal("landingDayStack returned null, want three segments")
+		}
+		want := []string{"25%", "25%", "50%"}
+		var heights []string
+		for _, s := range got.Segments {
+			heights = append(heights, s.Height)
+		}
+		if !reflect.DeepEqual(heights, want) {
+			t.Errorf("segment heights = %q, want %q", heights, want)
+		}
+	})
+
+	const gastown = `[{"rig":"gastown","color":"#58a6ff","total":5}]`
+	for _, tc := range []struct{ name, expr string }{
+		{"a day with no total draws nothing", `[{"rig":"gastown","landed":4}], ` + gastown + `, 0, 8`},
+		{"a day with no largest day draws nothing", `[{"rig":"gastown","landed":4}], ` + gastown + `, 4, 0`},
+		{"a day with no counted series rig draws nothing", `[{"rig":"toolbox","landed":4}], ` + gastown + `, 4, 8`},
+		{"a day with no rigs draws nothing", `[], ` + gastown + `, 4, 8`},
+		{"a day with no rigs list draws nothing", `null, ` + gastown + `, 4, 8`},
+		{"a series rig with a count of zero is not counted", `[{"rig":"gastown","landed":0}], ` + gastown + `, 4, 8`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := landingDayStackOf(t, newPageDOM(t), tc.expr); got != nil {
+				t.Errorf("landingDayStack(%s) = %+v, want null", tc.expr, got)
+			}
+		})
+	}
 }

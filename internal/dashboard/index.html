@@ -1791,6 +1791,31 @@ function landingRigSeries(days) {
   return out;
 }
 
+// landingDayStack draws one day's bar as a stack as tall as the day's share of the
+// largest day (top): a segment per series rig that landed that day, bottom to top in
+// series order, as tall as its share of the day's total. A day with no total, no
+// largest day or no counted series rig draws nothing (gt-sq1rk7).
+function landingDayStack(rigs, series, total, top) {
+  if (!(total > 0) || !(top > 0)) return null;
+  const counts = new Map();
+  for (const r of Array.isArray(rigs) ? rigs : []) {
+    if (!r || typeof r !== "object" || !r.rig || !(Number(r.landed) > 0)) continue;
+    counts.set(r.rig, (counts.get(r.rig) || 0) + Number(r.landed));
+  }
+  const landed = (series || []).filter(s => counts.has(s.rig));
+  if (landed.length === 0) return null;
+  const stack = el("div", "dstack");
+  stack.style.height = Math.max(1, total / top * 100) + "%";
+  for (const s of landed) {
+    const seg = el("i");
+    seg.style.height = counts.get(s.rig) / total * 100 + "%";
+    seg.style.background = s.color;
+    seg.title = "rig " + s.rig;
+    stack.append(seg);
+  }
+  return stack;
+}
+
 // estimateSplit is the two-part block the Landings pane draws under its hourly
 // charts: the estimate text on the left, the day block and then the band block,
 // each only when it is given, and the landings-per-day chart on the right. It
