@@ -289,6 +289,10 @@ type SessionStartOptions struct {
 	// Issue is an optional issue ID to work on.
 	Issue string
 
+	// TaskBead names the bead the seat was given when Issue is empty. The
+	// launch reads it for the task file only; it does not hook the bead.
+	TaskBead string
+
 	// Command overrides the default "claude" command.
 	Command string
 
@@ -1837,6 +1841,31 @@ func (m *SessionManager) validateIssue(issueID, workDir string) (*beads.Issue, e
 		return nil, fmt.Errorf("%w: %s has terminal status %s", ErrIssueInvalid, issueID, issue.Status)
 	}
 	return issue, nil
+}
+
+// taskBead picks the work bead a launch's task file is built from. An issue the
+// launch already validated is that bead, so its id and the issue come back with
+// no further read. Otherwise TaskBead is read once. A TaskBead that cannot be
+// read, or is terminal, gives its id with no issue and one warning: the seat
+// starts with no task file rather than one for a closed bead. With neither set
+// nothing is read and both results are empty.
+func (m *SessionManager) taskBead(opts SessionStartOptions, issue *beads.Issue, workDir string) (string, *beads.Issue) {
+	if issue != nil {
+		return issue.ID, issue
+	}
+	if opts.TaskBead == "" {
+		return "", nil
+	}
+	bead, err := m.beadsFor(opts.TaskBead, workDir).Show(opts.TaskBead)
+	if err != nil {
+		m.warnTaskFile("starting task bead %s: cannot read it, leaving the task file empty", opts.TaskBead)
+		return opts.TaskBead, nil
+	}
+	if beads.IssueStatus(bead.Status).IsTerminal() {
+		m.warnTaskFile("starting task bead %s: it has terminal status %s, leaving the task file empty", opts.TaskBead, bead.Status)
+		return opts.TaskBead, nil
+	}
+	return bead.ID, bead
 }
 
 // beadsFor opens the database issueID resolves to from fallbackDir. The
