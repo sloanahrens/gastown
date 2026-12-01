@@ -4243,7 +4243,7 @@ func TestTierSweepFileRed_LeavesShapedAndClaimedBeadsAlone(t *testing.T) {
 	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 	ts := tierSweepTierResult{Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"./internal/x"}}
 	shapedDesc, shapedAcc := tierSweepBeadShape("integration", "./internal/x", "abc123", ts,
-		specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"}, nil)
+		specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
 	bd := &byStatusBeads{byStatus: map[string][]*beads.Issue{
 		"open": {{
 			ID:                 "gt-shaped",

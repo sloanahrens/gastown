@@ -4645,7 +4645,7 @@ func tierSweepFileRed(d *Daemon, bd tierSweepBeadStore, rig, tier, name, sha str
 		}
 		return
 	}
-	description, acceptance := tierSweepBeadShape(tier, name, sha, ts, d.tierSweepTemplate(), d.tierSweepDockerList(rig))
+	description, acceptance := tierSweepBeadShape(tier, name, sha, ts, d.tierSweepTemplate())
 	if _, err := bd.Create(beads.CreateOptions{
 		Title:       tierSweepBeadPrefix(rig, tier) + name,
 		Labels:      []string{tierSweepRedLabel},

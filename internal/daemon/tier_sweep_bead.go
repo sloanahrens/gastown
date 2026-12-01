@@ -444,11 +444,6 @@ type tierSweepUnitRed struct {
 	// docker list and for the race tier's all-packages entry, which runs -race
 	// alone.
 	BuildTag string
-	// DockerPkg is the ./pkg path docker.txt lists for this unit, empty when
-	// the unit is not a container package. A container package's tests need a
-	// Docker daemon a polecat sandbox does not have, so its bead's check is
-	// the proof item, not a run (gt-rtwca, gt-x68tb7).
-	DockerPkg string
 }
 
 // tierSweepReadUnitRed reads what a red run of one unit left in the sweep's
@@ -567,25 +562,6 @@ func tierSweepUnitSubject(tier, unit string) string {
 	return "the " + tier + " tier"
 }
 
-// tierSweepDockerListPath is where a checkout keeps the sweep's container
-// package list, relative to its root.
-const tierSweepDockerListPath = "internal/testpolicy/docker.txt"
-
-// tierSweepDockerName returns the ./pkg path docker lists for unit, false when
-// it lists none. The sweep labels a container package's name "untagged:" in the
-// integration summary, so that label is read off first. The path is the form
-// the sweep itself runs, so the unit-tier command names the package the sweep
-// ran (gt-rtwca).
-func tierSweepDockerName(unit string, docker []string) (string, bool) {
-	name := strings.TrimPrefix(unit, "untagged:")
-	// The name is written into a command in the bead, so it must pass the
-	// same check every other unit name does before it is used.
-	if !tierSweepUnitIsName(name) || !slices.Contains(docker, name) {
-		return "", false
-	}
-	return name, true
-}
-
 // tierSweepProofItem is the criterion for a red unit whose proof is the next
 // sweep, not a run in the sandbox: a seat runs no check there, so the box names
 // what the diff must fix and the sweep that follows closes the bead. The failing
@@ -605,15 +581,10 @@ func tierSweepProofItem(tier, subject string, red tierSweepUnitRed) string {
 
 // tierSweepAcceptanceItem is the one criterion a polecat ticks: the proof item.
 // A seat runs no check in its sandbox, so no box asks for a run or names a log
-// path. A container package's subject is its package path; any other unit's is
-// tierSweepUnitSubject, which names the tier when the sweep could not name a
-// unit (gt-rtwca, gt-x68tb7, gt-x9su1j, gt-1u0qww).
+// path. The subject is tierSweepUnitSubject, which names the tier when the
+// sweep could not name a unit (gt-x9su1j, gt-1u0qww).
 func tierSweepAcceptanceItem(tier, unit string, red tierSweepUnitRed) string {
-	subject := tierSweepUnitSubject(tier, unit)
-	if red.DockerPkg != "" {
-		subject = red.DockerPkg
-	}
-	return tierSweepProofItem(tier, subject, red)
+	return tierSweepProofItem(tier, tierSweepUnitSubject(tier, unit), red)
 }
 
 // tierSweepRedDetail is the one-line detail every sweep bead carries: the
@@ -744,24 +715,6 @@ func tierSweepFindingsBlock(red tierSweepUnitRed) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// tierSweepDockerList reads the container package list the failing run used,
-// with the sweep's own reader (tiersweep.DockerPackages). It is read from the
-// cycle's checkout, where it names the packages the failing run used. A list
-// that cannot be read contributes nothing: the bead keeps the text a plain
-// package gets, and filing never depends on the checkout surviving, the same
-// rule tierSweepReadUnitRed follows for a tier log (gt-rtwca).
-func (d *Daemon) tierSweepDockerList(rig string) []string {
-	dir, err := d.tierSweepWorkDir(rig)
-	if err != nil {
-		return nil
-	}
-	text, err := os.ReadFile(filepath.Join(dir, tierSweepDockerListPath))
-	if err != nil {
-		return nil
-	}
-	return tiersweep.DockerPackages(string(text))
-}
-
 // tierSweepTemplate is the spec template the dispatcher lints against: the
 // patrol block's template field, else the operator's default file, read by the
 // same loader the dispatcher uses (gt-uzkic). The patrol block is read through
@@ -782,29 +735,18 @@ func (d *Daemon) tierSweepTemplate() specdispatch.Template {
 
 // tierSweepSectionBody is the body the sweep writes under one section of the
 // spec template. A section the sweep does not know points at the acceptance
-// check, so the lint reads it as non-empty. dockerPkg is the package's path
-// when docker.txt lists it: the Gate then says the container-backed re-run is
-// owed, because the acceptance box is the proof item (gt-rtwca).
-func tierSweepSectionBody(section, tier, subject, sha, item, dockerPkg string) string {
+// check, so the lint reads it as non-empty.
+func tierSweepSectionBody(section, tier, subject, sha, item string) string {
 	switch strings.ToLower(section) {
 	case "goal":
 		return fmt.Sprintf("Make the %s tier green on main again. %s is red at %s, so the sweep re-files this bead on every landing until the tier passes.", tier, subject, shortSHA(sha))
 	case "constraints":
-		if dockerPkg != "" {
-			return fmt.Sprintf("- Fix the failure in %s; the sweep closes this bead by itself once the tier is green.\n", subject) +
-				"- Check it with the package's unit tier in ## Acceptance: its container tests skip in a polecat sandbox, and their re-run is owed by the overseer after landing.\n" +
-				"- Leave cmd/tier-sweep, its TIER_SWEEP_SKIP list and the sweep's schedule alone."
-		}
 		return fmt.Sprintf("- Fix the failure in %s; the sweep closes this bead by itself once the tier is green.\n", subject) +
-			"- Re-run with the narrow filter below, not the whole package: the polecat test guard refuses an unfiltered run of internal/cmd, internal/daemon and internal/polecat.\n" +
 			"- Leave cmd/tier-sweep, its TIER_SWEEP_SKIP list and the sweep's schedule alone."
 	case "out of scope":
 		return "The other tiers, the sweep's own scheduling, and any change to cmd/tier-sweep."
 	case "gate":
-		if dockerPkg != "" {
-			return "make gate, plus the check in ## Acceptance. The container-backed re-run is owed by the overseer after landing; the next sweep closes this bead by itself when it is green."
-		}
-		return "make gate, plus the check in ## Acceptance."
+		return "gt done; the landing runs the gate. The next sweep is the proof of the red tier."
 	case "size":
 		return tierSweepBeadSize
 	case "acceptance":
@@ -822,14 +764,9 @@ func tierSweepSectionBody(section, tier, subject, sha, item, dockerPkg string) s
 // The sections come from tmpl, the template the dispatcher lints against, in
 // its order, so a template that adds or renames a section still yields a bead
 // that passes the lint (gt-uzkic). The Acceptance section always closes the
-// description unless the template names it itself. docker is the container
-// package list the failing run used; a unit it names gets the proof item with
-// its package path as the subject (gt-rtwca).
-func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl specdispatch.Template, docker []string) (description, acceptance string) {
+// description unless the template names it itself.
+func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl specdispatch.Template) (description, acceptance string) {
 	red := tierSweepReadUnitRed(ts, tier, unit)
-	if pkg, ok := tierSweepDockerName(unit, docker); ok {
-		red.DockerPkg = pkg
-	}
 	item := tierSweepAcceptanceItem(tier, unit, red)
 	subject := tierSweepUnitSubject(tier, unit)
 	names := append([]string(nil), tmpl.Sections...)
@@ -838,7 +775,7 @@ func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl spe
 	}
 	parts := make([]string, 0, len(names))
 	for _, name := range names {
-		body := tierSweepSectionBody(name, tier, subject, sha, item, red.DockerPkg)
+		body := tierSweepSectionBody(name, tier, subject, sha, item)
 		parts = append(parts, "## "+name+"\n\n"+body)
 	}
 	detail := tierSweepBeadIntro + tierSweepRedDetail(tier, sha, ts)
@@ -874,7 +811,7 @@ func (d *Daemon) tierSweepReshapeOpen(bd tierSweepBeadStore, rig, tier, name, sh
 	if !tierSweepUnshaped(spec, tmpl) {
 		return
 	}
-	description, acceptance := tierSweepBeadShape(tier, name, sha, ts, tmpl, d.tierSweepDockerList(rig))
+	description, acceptance := tierSweepBeadShape(tier, name, sha, ts, tmpl)
 	if err := bd.Update(open.id, beads.UpdateOptions{Description: &description, Acceptance: &acceptance}); err != nil {
 		d.logger.Printf("tier_sweep: %s: reshaping %s (%s %s): %v", rig, open.id, tier, name, err)
 	}
