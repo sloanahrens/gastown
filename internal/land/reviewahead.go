@@ -81,8 +81,8 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 		return AheadSkipped, aheadBuilt{}, nil
 	}
 	// The overseer's review of this head waives om only where the landing will
-	// honour it (gt-r8b8x7): on a crew/ branch. A waiver on any other branch is
-	// not honoured, so the landing runs om, and the pool makes that review too.
+	// honor it (gt-r8b8x7): on a crew/ branch. A waiver on any other branch is
+	// not honored, so the landing runs om, and the pool makes that review too.
 	if WaiverHonoured(issue, w.Branch, w.Head) {
 		return AheadSkipped, aheadBuilt{}, nil
 	}

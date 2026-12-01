@@ -86,10 +86,10 @@ func TestVerdictReuseAheadSkips(t *testing.T) {
 			i.AcceptanceCriteria = "- [ ] add b"
 			return i
 		}, AheadSkipped, 0, ""},
-		// The landing honours a waiver only on a crew/ branch, so the pool skips
+		// The landing honors a waiver only on a crew/ branch, so the pool skips
 		// the review of a waived head there, as the landing does.
 		{"waived head on a crew branch", true, aheadWaivedIssue, AheadSkipped, 0, "crew/opal/gt-abc"},
-		// The same waiver on a polecat/ branch is not honoured: the landing runs
+		// The same waiver on a polecat/ branch is not honored: the landing runs
 		// om, so the pool makes the review rather than skipping it.
 		{"waived head on a polecat branch", true, aheadWaivedIssue, AheadStored, 2, ""},
 		// The healthy path: past every guard, through both fetches, to the
