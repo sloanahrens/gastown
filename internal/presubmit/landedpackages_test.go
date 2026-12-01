@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestRunLandedPackages holds one row per rule for running the integration tests a landing changed (gt-42bk5a).
+// TestRunLandedPackages holds one row per rule for running the integration tests a landing changed, with the seam handed the run's own stdout writer (gt-42bk5a, gt-qqq0wl).
 func TestRunLandedPackages(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")
@@ -59,14 +59,21 @@ func TestRunLandedPackages(t *testing.T) {
 			}
 			var calls [][]string
 			var atCall []string
-			goTest := func(args []string) error {
+			var otherWriter int
+			goTest := func(args []string, w io.Writer) error {
 				calls, atCall = append(calls, args), append(atCall, out.String())
+				if w != stdout {
+					otherWriter++
+				}
 				return tt.fail[len(calls)-1]
 			}
 			got := RunLandedPackages(tt.packages, tt.notRun, stdout, &errOut, goTest)
 			if got != tt.want || !reflect.DeepEqual(calls, tt.wantCalls) || out.String() != tt.wantOut ||
 				errOut.String() != tt.wantStderr || !reflect.DeepEqual(atCall, tt.wantAtCall) {
 				t.Errorf("got %d, calls %q, stdout %q, stderr %q, stdout at each call %q; want %d, %q, %q, %q, %q", got, calls, out.String(), errOut.String(), atCall, tt.want, tt.wantCalls, tt.wantOut, tt.wantStderr, tt.wantAtCall)
+			}
+			if otherWriter != 0 {
+				t.Errorf("%d go test calls got a writer other than the run's stdout", otherWriter)
 			}
 		})
 	}

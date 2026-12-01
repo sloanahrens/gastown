@@ -6,6 +6,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 
@@ -27,11 +28,12 @@ func gitOutput(args []string) ([]byte, error) {
 	return cmd.Output()
 }
 
-// goStream runs the go command in the working directory. Its standard output and standard error
-// pass through to this process's as they are written, and its error is returned for the caller.
-func goStream(args []string) error {
+// goStream runs the go command in the working directory. Its standard output is written to stdout,
+// its standard error passes through to this process's as it is written, and its error is returned
+// for the caller.
+func goStream(args []string, stdout io.Writer) error {
 	cmd := exec.Command("go", args...)
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
