@@ -52,14 +52,31 @@ func TestWorkerPostIntegrationDirectPushRecordsBoth(t *testing.T) {
 	workerPostIntegrationTestPending(t, "integration", igStore, "direct1")
 }
 
-func TestWorkerPostIntegrationPollsWithNilPostLand(t *testing.T) {
+func TestWorkerPostIntegrationLandingWithNilPostLand(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	igRunner, igStore, igReads := workerPostIntegrationTestRunner()
-	igRunner.Trigger(context.Background(), PostLand{BeadID: "gt-old", Commit: "old1", Target: "main"})
 	h.w.PostLandIntegration = igRunner
+	h.seedReady(t, "gt-abc")
+	h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{LandedCommit: "landed1"}, nil }
 	h.w.Pass(context.Background())
-	workerPostIntegrationTestPending(t, "integration", igStore, "old1")
+	workerPostIntegrationTestPending(t, "integration", igStore, "landed1")
+	if igReads.count() == 0 {
+		t.Fatalf("integration status reads 0 with PostLand nil; want it polled")
+	}
+}
+
+func TestWorkerPostIntegrationDirectPushWithNilPostLand(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	igRunner, igStore, igReads := workerPostIntegrationTestRunner()
+	h.w.PostLandIntegration = igRunner
+	h.w.WatchTarget = "main"
+	h.remote.tips["main"] = "tip0"
+	h.w.Pass(context.Background())
+	h.remote.tips["main"] = "direct1"
+	h.w.Pass(context.Background())
+	workerPostIntegrationTestPending(t, "integration", igStore, "direct1")
 	if igReads.count() == 0 {
 		t.Fatalf("integration status reads 0 with PostLand nil; want it polled")
 	}

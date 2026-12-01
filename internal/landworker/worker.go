@@ -588,9 +588,12 @@ func (w *Worker) pollDue() bool {
 	return w.lastPollEnd.IsZero() || w.now().Sub(w.lastPollEnd) >= PostLandStatusPollInterval
 }
 
-// triggerPostLand triggers pl on PostLand, and on PostLandIntegration when set.
+// triggerPostLand triggers pl on each runner that is set. Either may be nil
+// alone, so each is checked here rather than by the caller.
 func (w *Worker) triggerPostLand(ctx context.Context, pl PostLand) {
-	w.PostLand.Trigger(ctx, pl)
+	if w.PostLand != nil {
+		w.PostLand.Trigger(ctx, pl)
+	}
 	if w.PostLandIntegration != nil {
 		w.PostLandIntegration.Trigger(ctx, pl)
 	}
@@ -2289,7 +2292,7 @@ func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Resu
 	if res.LandedCommit != "" && work.Target == w.WatchTarget {
 		w.lastSeen = res.LandedCommit
 	}
-	if w.PostLand != nil && res.LandedCommit != "" {
+	if (w.PostLand != nil || w.PostLandIntegration != nil) && res.LandedCommit != "" {
 		w.triggerPostLand(ctx, PostLand{BeadID: work.BeadID, Commit: res.LandedCommit, Target: work.Target})
 	}
 	if w.Reverts != nil && res.Deferred == nil {
@@ -2306,7 +2309,7 @@ func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Resu
 // restart cut short (gt-gb4ij): when the tip is a recorded landing but the
 // last verdict was at another commit, the landing's run starts again.
 func (w *Worker) watchTarget(ctx context.Context) {
-	if w.WatchTarget == "" || w.PostLand == nil || ctx.Err() != nil {
+	if w.WatchTarget == "" || (w.PostLand == nil && w.PostLandIntegration == nil) || ctx.Err() != nil {
 		return
 	}
 	tip, err := w.Remote.BranchTip(w.WatchTarget)
