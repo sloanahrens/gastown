@@ -1339,18 +1339,29 @@ func truncateRunes(s string, n int) string {
 }
 
 // trendInputs returns the stage lines and rejections the review scan has
-// collected at or after since, for the trend panel and the velocity series.
-func (r *omReader) trendInputs(since time.Time) ([]omStage, []omRejection) {
+// collected at or after since, for the trend panel and the velocity series. The
+// error is the scan's: the lines it holds are returned beside it, and the caller
+// names the unread log with markTrendUnread.
+func (r *omReader) trendInputs(since time.Time) ([]omStage, []omRejection, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	_ = r.scanLog()
+	err := r.scanLog()
 	var rejs []omRejection
 	for _, rj := range r.rejects {
 		if !rj.At.Before(since) {
 			rejs = append(rejs, rj)
 		}
 	}
-	return r.stagesSinceLocked(since), rejs
+	return r.stagesSinceLocked(since), rejs, err
+}
+
+// markTrendUnread names the daemon log in tr.Unread when its scan failed, so the
+// Landings feed says the figures may be short instead of reporting no rejections
+// (gt-st4dqq).
+func markTrendUnread(tr *dashboard.Trend, logErr error) {
+	if logErr != nil {
+		tr.Unread = append(tr.Unread, "daemon log")
+	}
 }
 
 // stagesSince returns the stage lines at or after since. The rework table's
