@@ -93,45 +93,6 @@ func tierSweepWriteTemplate(t *testing.T, d *Daemon, sections ...string) string 
 	return path
 }
 
-// tierSweepDockerWorkTree is the sweep worktree production builds beneath the
-// landing work root this daemon's fixture configured. It is built from that
-// root rather than read back from d.tierSweepWorkDir, so the fixture never
-// takes its path from the resolver the test is meant to exercise (gt-8wf9o).
-func tierSweepDockerWorkTree(t *testing.T, d *Daemon) string {
-	t.Helper()
-	cfg := landingWorkerConfig(d.patrolConfig)
-	if cfg == nil || cfg.WorkRoot == "" {
-		t.Fatal("newTierSweepDaemon left the landing work root unset, so the test would write under the host temp dir")
-	}
-	return filepath.Join(cfg.WorkRoot, "gastown", "tier-sweep", "wt")
-}
-
-// tierSweepWriteDockerList writes the container package list the failing run
-// used into dir, the worktree the caller built from the configured root.
-func tierSweepWriteDockerList(t *testing.T, dir string, pkgs ...string) {
-	t.Helper()
-	path := filepath.Join(dir, tierSweepDockerListPath)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	body := "# written by the test\n" + strings.Join(pkgs, "\n") + "\n"
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// The docker list is read from the worktree the configured landing work root
-// builds, so a read that ignores the configured root finds no list (gt-8wf9o).
-func TestTierSweepDockerListReadsTheConfiguredWorkRoot(t *testing.T) {
-	t.Parallel()
-	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
-	tierSweepWriteDockerList(t, tierSweepDockerWorkTree(t, d), "internal/beads")
-
-	if got, want := d.tierSweepDockerList("gastown"), []string{"./internal/beads"}; !slices.Equal(got, want) {
-		t.Errorf("docker list = %v, want %v written under the configured work root", got, want)
-	}
-}
-
 // The shape a sweep bead carries is the shape the dispatcher's configured
 // template asks for: an operator who adds a section gets a bead that carries
 // it, so the lint passes rather than holding the bead unshaped (gt-uzkic).
@@ -1194,8 +1155,8 @@ func TestTierSweepUnitLogNamesTheProofItem(t *testing.T) {
 	}
 }
 
-// A unit the docker list does not name gets the proof item like any other
-// plain package: the box names its failing test and asks for no run.
+// A unit the sweep ran under the docker marker gets the proof item like any
+// other plain package: the box names its failing test and asks for no run.
 func TestTierSweepBead_UntaggedUnitAsksForProof(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
@@ -1218,89 +1179,8 @@ func TestTierSweepBead_UntaggedUnitAsksForProof(t *testing.T) {
 	}
 }
 
-// A package docker.txt lists is run by the sweep with containers, which a
-// polecat sandbox has none of: its acceptance box asks for a diff, not a run,
-// and the Gate says the container-backed re-run is owed by the overseer after
-// landing (gt-rtwca, gt-x68tb7).
-func TestTierSweepBeadForADockerPackageHasASandboxTickableAcceptance(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name     string
-		log      func(t *testing.T) string
-		wantItem string
-	}{
-		{
-			name: "the sweep captured a failing case",
-			log: func(t *testing.T) string {
-				return tierSweepWriteTestLog(t, ""+
-					"tier-sweep: integration-docker ./internal/beads ...\n"+
-					"    --- FAIL: TestIntegrationClientContract (30.00s)\n")
-			},
-			wantItem: "- [ ] The diff fixes what the integration sweep saw red in ./internal/beads: `TestIntegrationClientContract`.",
-		},
-		{
-			name:     "the sweep named no failing case",
-			log:      func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone.log") },
-			wantItem: "- [ ] The diff fixes what the integration sweep saw red in ./internal/beads.",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
-			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
-			tierSweepWriteDockerList(t, tierSweepDockerWorkTree(t, d), "internal/beads", "internal/testutil")
-			logPath := tc.log(t)
-
-			red := map[string]tierSweepTierResult{
-				"integration": {Verdict: tierSweepRed, Passed: 74, Failed: 1, FailedNames: []string{"./internal/beads"}, Log: logPath},
-			}
-			d.tierSweepRecordBeads("gastown", "abc1234", red)
-
-			if len(bd.created) != 1 {
-				t.Fatalf("created = %+v, want one bead", bd.created)
-			}
-			opts := bd.created[0]
-			if v := lintTierSweepBead(opts); !v.Clean() {
-				t.Fatalf("the docker bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
-			}
-			item := opts.Acceptance
-			for _, unwanted := range []string{"Read the tier log", logPath, "go test", "GT_TEST_DOCKER=1", "gt slot run"} {
-				if strings.Contains(item, unwanted) {
-					t.Errorf("acceptance = %q, want no check a polecat sandbox cannot run (%q)", item, unwanted)
-				}
-			}
-			if !strings.Contains(item, tc.wantItem) {
-				t.Errorf("acceptance = %q, want the proof item %q", item, tc.wantItem)
-			}
-			if !strings.Contains(item, "No run is asked of the seat: the next integration sweep is the check") {
-				t.Errorf("acceptance = %q, want the sweep named as the check", item)
-			}
-			gate := tierSweepSectionText(opts.Description, "Gate")
-			for _, want := range []string{"owed by the overseer after landing", "next sweep closes this bead"} {
-				if !strings.Contains(gate, want) {
-					t.Errorf("Gate = %q, want %q", gate, want)
-				}
-			}
-		})
-	}
-}
-
-// The container list is repository text, and the name it matches is written
-// into a command in the bead: a name that is not a package path is refused,
-// the check every other unit name gets before it reaches a command (gt-rtwca).
-func TestTierSweepDockerNameRejectsWhatIsNotAPackagePath(t *testing.T) {
-	t.Parallel()
-	if _, ok := tierSweepDockerName("untagged:./internal/x;rm", []string{"./internal/x;rm"}); ok {
-		t.Error("tierSweepDockerName accepted a name that is not a package path")
-	}
-	if name, ok := tierSweepDockerName("untagged:./internal/beads", []string{"./internal/beads"}); !ok || name != "./internal/beads" {
-		t.Errorf("tierSweepDockerName = %q, %v, want ./internal/beads", name, ok)
-	}
-}
-
-// A package docker.txt does not list gets the proof item: whether or not the
-// sweep captured a failing name, the box names no run and no log path
-// (gt-rtwca, gt-1u0qww).
+// A plain package gets the proof item: whether or not the sweep captured a
+// failing name, the box names no run and no log path (gt-1u0qww).
 func TestTierSweepBeadForAPlainPackageAsksForProof(t *testing.T) {
 	t.Parallel()
 	named := tierSweepWriteTestLog(t, ""+
@@ -1323,7 +1203,6 @@ func TestTierSweepBeadForAPlainPackageAsksForProof(t *testing.T) {
 			t.Parallel()
 			d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
-			tierSweepWriteDockerList(t, tierSweepDockerWorkTree(t, d), "internal/beads")
 
 			red := map[string]tierSweepTierResult{
 				"integration": {Verdict: tierSweepRed, Passed: 32, Failed: 1, FailedNames: []string{"./internal/cmd"}, Log: tc.log},
@@ -1343,6 +1222,41 @@ func TestTierSweepBeadForAPlainPackageAsksForProof(t *testing.T) {
 				t.Errorf("acceptance = %q, want the proof item %q", item, tc.want)
 			}
 		})
+	}
+}
+
+// The sections ask for no run, and the bead lints clean (gt-ul7nw3).
+func TestTierSweepBeadSectionsAskForNoRun(t *testing.T) {
+	t.Parallel()
+	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+	logPath := tierSweepWriteTestLog(t, "tier-sweep: integration ./internal/cmd ...\n    --- FAIL: TestAlpha (0.01s)\n")
+	d.tierSweepRecordBeads("gastown", "abc1234", map[string]tierSweepTierResult{
+		"integration": {Verdict: tierSweepRed, Passed: 32, Failed: 1, FailedNames: []string{"./internal/cmd"}, Log: logPath},
+	})
+	if len(bd.created) != 1 {
+		t.Fatalf("created = %+v, want one bead", bd.created)
+	}
+	opts := bd.created[0]
+	if v := lintTierSweepBead(opts); !v.Clean() {
+		t.Fatalf("the bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
+	}
+	constraints := tierSweepSectionText(opts.Description, "Constraints")
+	gate := tierSweepSectionText(opts.Description, "Gate")
+	for _, section := range []string{constraints, gate} {
+		for _, unwanted := range []string{"narrow filter", "owed by the overseer"} {
+			if strings.Contains(section, unwanted) {
+				t.Errorf("section = %q, want no %q", section, unwanted)
+			}
+		}
+	}
+	wantConstraints := "- Fix the failure in ./internal/cmd; the sweep closes this bead by itself once the tier is green.\n" +
+		"- Leave cmd/tier-sweep, its TIER_SWEEP_SKIP list and the sweep's schedule alone."
+	if constraints != wantConstraints {
+		t.Errorf("Constraints = %q, want %q", constraints, wantConstraints)
+	}
+	if want := "gt done; the landing runs the gate. The next sweep is the proof of the red tier."; gate != want {
+		t.Errorf("Gate = %q, want %q", gate, want)
 	}
 }
 
@@ -1529,7 +1443,7 @@ func TestTierSweepBead_StandInUnitNamesTheTier(t *testing.T) {
 			t.Parallel()
 			description, acceptance := tierSweepBeadShape("integration", unit, "abc1234",
 				tierSweepTierResult{Verdict: tierSweepRed, Passed: 0, Failed: 1, Log: "/tmp/integration.log"},
-				specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"}, nil)
+				specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
 			opts := beads.CreateOptions{
 				Title:       "tier sweep (gastown): integration: " + unit,
 				Labels:      []string{tierSweepRedLabel},
@@ -1657,18 +1571,17 @@ func TestTierSweepFailedWords(t *testing.T) {
 	}
 }
 
-// The container package's name list obeys the byte cap and its sentence, and
-// one name over the cap leaves the proof item with no name list (gt-r1vex4,
-// gt-x68tb7).
-func TestTierSweepBead_BoundsTheDockerNamesAndALongName(t *testing.T) {
+// The failing-name list obeys the byte cap and its sentence, and one name over
+// the cap leaves the proof item with no name list (gt-r1vex4).
+func TestTierSweepBead_BoundsTheNamesAndALongName(t *testing.T) {
 	t.Parallel()
 	names := make([]string, 2000)
 	for i := range names {
-		names[i] = fmt.Sprintf("TestDocker%04d", i)
+		names[i] = fmt.Sprintf("TestFailure%04d", i)
 	}
-	item := tierSweepAcceptanceItem("integration", "untagged:./internal/beads",
-		tierSweepUnitRed{Names: names, DockerPkg: "./internal/beads"})
-	_, listed, ok := strings.Cut(item, "saw red in ./internal/beads: `")
+	item := tierSweepAcceptanceItem("integration", "./internal/cmd",
+		tierSweepUnitRed{Names: names})
+	_, listed, ok := strings.Cut(item, "saw red in ./internal/cmd: `")
 	if !ok {
 		t.Fatalf("acceptance = %q, want the failing names listed", item)
 	}
@@ -1684,11 +1597,7 @@ func TestTierSweepBead_BoundsTheDockerNamesAndALongName(t *testing.T) {
 	long := "Test" + strings.Repeat("X", tierSweepAcceptanceNamesBytes)
 	over := tierSweepUnitRed{Names: []string{long}}
 	if got := tierSweepAcceptanceItem("integration", "./internal/cmd", over); strings.Contains(got, long) || !strings.Contains(got, "The diff fixes what the integration sweep saw red in ./internal/cmd.") {
-		t.Errorf("plain over-cap item = %q, want the proof item with no name list", got)
-	}
-	over.DockerPkg = "./internal/beads"
-	if got := tierSweepAcceptanceItem("integration", "untagged:./internal/beads", over); strings.Contains(got, long) || !strings.Contains(got, "The diff fixes what the integration sweep saw red in ./internal/beads.") {
-		t.Errorf("container over-cap item = %q, want the proof item with no name list", got)
+		t.Errorf("over-cap item = %q, want the proof item with no name list", got)
 	}
 }
 
