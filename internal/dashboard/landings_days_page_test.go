@@ -424,3 +424,38 @@ func TestLandingsDaySplit(t *testing.T) {
 		})
 	}
 }
+
+// The estimate split is a two-column grid: the estimate text on the left and the
+// landings-per-day chart on the right, two equal tracks, a 24 px gap and each
+// block at the top. Below 900 px the split stacks to one track. Each row fails
+// when its declaration is removed or changed (gt-ckl5aq).
+func TestLandingsDaySplitStyle(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the split is a grid of two equal columns with a 24px gap, aligned to the top", func(t *testing.T) {
+		t.Parallel()
+
+		decls := dayBarRule(t, ".estsplit")
+		for prop, want := range map[string]string{
+			"display":               "grid",
+			"grid-template-columns": "minmax(0,1fr) minmax(0,1fr)",
+			"gap":                   "24px",
+			"align-items":           "start",
+		} {
+			if got := decls[prop]; got != want {
+				t.Errorf("the .estsplit rule sets %s to %q, want %q", prop, got, want)
+			}
+		}
+	})
+
+	t.Run("below 900px the split stacks to one column", func(t *testing.T) {
+		t.Parallel()
+
+		for _, rule := range landingsConditionalRules(t) {
+			if rule.Sel == ".estsplit" && strings.Contains(rule.At, "max-width:900px") && rule.Decls["grid-template-columns"] == "1fr" {
+				return
+			}
+		}
+		t.Error("no max-width:900px rule stacks the .estsplit to one column, so a narrow column draws the text and the chart side by side")
+	})
+}
