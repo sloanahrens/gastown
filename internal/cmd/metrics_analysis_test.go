@@ -158,22 +158,33 @@ func TestMetricsAnalysePrintsTheReceiptOfWhatItDid(t *testing.T) {
 	})
 }
 
-// --box-search reaches AnalysisOptions.BoxSearch through the analyse command
-// the binary registers, and leaving it off leaves the search off (gt-r9vfkb).
-// The town lookup and the analysis are fakes, so only the flag and the option
-// it sets are under test.
-func TestMetricsAnalyseBoxSearch(t *testing.T) {
+// --box-search, --within-era and --under-minutes reach AnalysisOptions through
+// the analyse command the binary registers, and a negative bound or either
+// narrowing option without --box-search is refused (gt-r9vfkb, gt-pepnyc).
+// The town lookup and the analysis are fakes, so only the flags, the options
+// they set and the refusals are under test.
+func TestMetricsAnalyseFlags(t *testing.T) {
 	t.Parallel()
 	const town = "/town"
 	// Every row names its args: a nil slice makes cobra fall back to os.Args,
 	// which under go test is the test binary's flags rather than no flag.
 	for _, tc := range []struct {
-		name string
-		args []string
-		want bool
+		name         string
+		args         []string
+		boxSearch    bool
+		withinEra    bool
+		underMinutes float64
+		wantErr      string
 	}{
-		{name: "given", args: []string{"--box-search"}, want: true},
-		{name: "absent", args: []string{}, want: false},
+		{name: "absent", args: []string{}},
+		{name: "given", args: []string{"--box-search"}, boxSearch: true},
+		{name: "within the era", args: []string{"--box-search", "--within-era"}, boxSearch: true, withinEra: true},
+		{name: "under minutes", args: []string{"--box-search", "--under-minutes", "10"}, boxSearch: true, underMinutes: 10},
+		{name: "both bounds", args: []string{"--box-search", "--within-era", "--under-minutes", "10"}, boxSearch: true, withinEra: true, underMinutes: 10},
+		{name: "within the era alone", args: []string{"--within-era"}, wantErr: "--within-era and --under-minutes need --box-search"},
+		{name: "under minutes alone", args: []string{"--under-minutes", "10"}, wantErr: "--within-era and --under-minutes need --box-search"},
+		{name: "under minutes zero alone", args: []string{"--under-minutes", "0"}, wantErr: "--within-era and --under-minutes need --box-search"},
+		{name: "negative under minutes", args: []string{"--box-search", "--under-minutes", "-1"}, wantErr: "--under-minutes must not be negative"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -192,7 +203,17 @@ func TestMetricsAnalyseBoxSearch(t *testing.T) {
 			)
 			cmd.SetArgs(tc.args)
 			cmd.SilenceUsage, cmd.SilenceErrors = true, true
-			if err := cmd.Execute(); err != nil {
+			err := cmd.Execute()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("execute %v = %v, want an error containing %q", tc.args, err, tc.wantErr)
+				}
+				if calls != 0 {
+					t.Fatalf("the analysis ran %d times on a refused invocation, want none", calls)
+				}
+				return
+			}
+			if err != nil {
 				t.Fatalf("execute %v: %v", tc.args, err)
 			}
 			if calls != 1 {
@@ -201,8 +222,9 @@ func TestMetricsAnalyseBoxSearch(t *testing.T) {
 			if gotTown != town {
 				t.Fatalf("the analysis ran over %q, want %q", gotTown, town)
 			}
-			if gotOpts.BoxSearch != tc.want {
-				t.Errorf("BoxSearch = %v with args %v, want %v", gotOpts.BoxSearch, tc.args, tc.want)
+			if gotOpts.BoxSearch != tc.boxSearch || gotOpts.WithinLastEra != tc.withinEra || gotOpts.UnderMinutes != tc.underMinutes {
+				t.Errorf("options with args %v = {BoxSearch:%v WithinLastEra:%v UnderMinutes:%v}, want {%v %v %v}",
+					tc.args, gotOpts.BoxSearch, gotOpts.WithinLastEra, gotOpts.UnderMinutes, tc.boxSearch, tc.withinEra, tc.underMinutes)
 			}
 		})
 	}
