@@ -309,10 +309,13 @@ func formatSafetyCheckBlockers(blocked []*SafetyCheckResult) string {
 
 // dryRunSafetyReads are the collaborators the dry-run safety listing prints
 // from. A nil field means the production one; a test fills them so it can
-// assert the printed lines without a town.
+// assert the printed lines against a town under t.TempDir().
 type dryRunSafetyReads struct {
 	get func(string) (*polecat.Polecat, error)
 	bd  beads.Client
+	// seatFields answers a seat's fields from the town's records as the check
+	// does; nil means townSeatAgentFields.
+	seatFields func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
 }
 
 // displayDryRunSafetyCheck shows safety check status for dry-run mode, ending
@@ -340,10 +343,23 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 	fmt.Fprintf(w, "\n  Safety checks:\n")
 	polecatInfo, infoErr := getPolecat(target.polecatName)
 	agentBeadID := polecatBeadIDForRig(target.r, target.rigName, target.polecatName)
-	_, fields, err := beads.GetAgentBead(bd, agentBeadID)
+	_, beadFields, beadErr := beads.GetAgentBead(bd, agentBeadID)
+	if beadErr != nil {
+		beadFields = nil // a failed read contributes no fields, as in the check
+	}
+	seatFields := reads.seatFields
+	if seatFields == nil {
+		seatFields = townSeatAgentFields
+	}
+	// The listing reads the same seat source as the check (gt-opzonu).
+	fields, seatErr := seatFields(filepath.Dir(target.r.Path), target.rigName, target.polecatName, beadFields)
 
 	// Check 1: cleanup status or fallback git state
-	if err != nil || fields == nil {
+	if seatErr != nil {
+		// An unreadable record refuses the check; the listing says so rather
+		// than falling back to the bead the record may supersede.
+		fmt.Fprintf(w, "    - Seat record: %s (%v)\n", style.Error.Render("cannot read"), seatErr)
+	} else if fields == nil {
 		if infoErr == nil && polecatInfo != nil {
 			gitState, gitErr := getGitState(polecatInfo.ClonePath)
 			if gitErr != nil {
@@ -372,19 +388,6 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 		}
 
 		writeDryRunHookLine(w, result)
-
-		if fields.ActiveMR != "" {
-			sourceHint := agentSourceIssueHint("", fields)
-			gitSafe := false
-			if infoErr == nil && polecatInfo != nil {
-				gitSafe = activeMRGitSafeForWorktree(polecatInfo.ClonePath)
-			}
-			if blocker := activeMRBlocker(bd, fields.ActiveMR, sourceHint, true, gitSafe); blocker != "" {
-				fmt.Fprintf(w, "    - Active MR: %s (%s)\n", style.Error.Render("blocked"), blocker)
-			} else {
-				fmt.Fprintf(w, "    - Active MR: %s (%s)\n", style.Success.Render("terminal"), fields.ActiveMR)
-			}
-		}
 	}
 
 	// Check 2: Open MR
