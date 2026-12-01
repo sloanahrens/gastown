@@ -118,8 +118,8 @@ func seedCollaborator(f *forgejotest.Fake, repo, user, level string) {
 }
 
 // TestCollaboratorPermissionTable checks the access each role's bot is granted: write
-// for the polecat and landing bots, read for the viewer, none for the registry, and an
-// error for a role no table names.
+// for the polecat, landing and release bots, read for the viewer, none for the registry,
+// and an error for a role no table names.
 func TestCollaboratorPermissionTable(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -131,6 +131,7 @@ func TestCollaboratorPermissionTable(t *testing.T) {
 	}{
 		{name: "polecat", role: "polecat", perm: "write", ok: true},
 		{name: "landing", role: "landing", perm: "write", ok: true},
+		{name: "release", role: "release", perm: "write", ok: true},
 		{name: "viewer", role: "viewer", perm: "read", ok: true},
 		{name: "registry", role: "registry"},
 		{name: "unknown", role: "admin", wantErr: true},

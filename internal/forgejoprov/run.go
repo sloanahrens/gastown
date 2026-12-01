@@ -106,6 +106,12 @@ func Run(ctx context.Context, opts *Options, env Env) int {
 // where it is: each step converges on its own, so a repeat picks up where this one
 // stopped.
 func provision(p *Provisioner, opts *Options) error {
+	// The release bot's token belongs to another account, so this program mints none for
+	// it: a run that names release must skip tokens, and any other is refused before the
+	// first request.
+	if slices.Contains(opts.Roles, "release") && !opts.SkipTokens {
+		return fmt.Errorf("--role release needs --skip-tokens: the release bot's token belongs to another account, and this program mints none for it")
+	}
 	// --revoke-token is a mode of its own: it names one bot's one token and returns
 	// after that revoke, so the run never reaches the steps below, which ensure users
 	// and mint tokens where no file exists. A broker run with no HOME must never mint

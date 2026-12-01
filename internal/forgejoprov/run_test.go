@@ -601,6 +601,69 @@ func TestRunSkipTokensRefusesAMissingBot(t *testing.T) {
 	}
 }
 
+// TestRunReleaseSkipTokensGrantsWriteAndMintsNothing: --role release --skip-tokens makes
+// bot-release a write collaborator of the repository, and mints and revokes no token,
+// since the release bot's token belongs to another account.
+func TestRunReleaseSkipTokensGrantsWriteAndMintsNothing(t *testing.T) {
+	t.Parallel()
+	f := forgejotest.New()
+	f.AddRepo(protectionRepo)
+	user := DefaultBotPrefix + "release"
+	f.SeedUser(user, user+"@"+DefaultBotEmailDomain)
+	files := newMemFiles()
+
+	res := runProvisioning(t, f, files, nil, "--role", "release", "--skip-tokens", "--repo", protectionRepo)
+	if res.code != ExitOK {
+		t.Fatalf("run = %d, want %d (logs: %s)", res.code, ExitOK, res.shown())
+	}
+	if got := f.Permission(protectionRepo, user); got != permissionWrite {
+		t.Errorf("%s holds %q on %s, want %q", user, got, protectionRepo, permissionWrite)
+	}
+	calls := f.CallLog()
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		if got := countCalls(calls, method, "/tokens"); got != 0 {
+			t.Errorf("%s calls under /tokens = %d, want 0", method, got)
+		}
+	}
+	if got := tokenFileCount(files); got != 0 {
+		t.Errorf("run wrote %d token files, want none", got)
+	}
+}
+
+// TestRunReleaseWithoutSkipTokensRefuses: a run naming release without --skip-tokens is
+// refused before any request, live or dry run, since the release bot's token belongs to
+// another account and this program mints none for it.
+func TestRunReleaseWithoutSkipTokensRefuses(t *testing.T) {
+	t.Parallel()
+	for name, args := range map[string][]string{
+		"live run": {"--role", "release", "--repo", protectionRepo},
+		"dry run":  {"--role", "release", "--repo", protectionRepo, "--dry-run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := forgejotest.New()
+			f.AddRepo(protectionRepo)
+			files := newMemFiles()
+
+			res := runProvisioning(t, f, files, nil, args...)
+			if res.code != ExitFailure {
+				t.Fatalf("run = %d, want %d (logs: %s)", res.code, ExitFailure, res.shown())
+			}
+			for _, want := range []string{"release", "--skip-tokens"} {
+				if !strings.Contains(res.logs, want) {
+					t.Errorf("logs = %q, want the refusal to name %s", res.shown(), want)
+				}
+			}
+			if calls := f.CallLog(); len(calls) != 0 {
+				t.Errorf("run sent %d requests, want none before the refusal", len(calls))
+			}
+			if got := tokenFileCount(files); got != 0 {
+				t.Errorf("run wrote %d token files, want none", got)
+			}
+		})
+	}
+}
+
 // TestRunRotateWithSkipTokensRefuses: --rotate asks for a new token and --skip-tokens
 // asks for none, so the run refuses both together before any request, dry run or not;
 // it never reports a plan that drops the rotation silently.

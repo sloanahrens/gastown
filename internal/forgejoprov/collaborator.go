@@ -35,7 +35,7 @@ const (
 // mistyped role cannot pass as one that needs nothing.
 func CollaboratorPermission(role string) (perm string, ok bool, err error) {
 	switch role {
-	case "polecat", "landing":
+	case "polecat", "landing", "release":
 		return permissionWrite, true, nil
 	case "viewer":
 		return permissionRead, true, nil
