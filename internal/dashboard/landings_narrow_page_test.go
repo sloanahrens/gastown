@@ -243,6 +243,22 @@ func TestTheLandingsTableLaysOutItsColumns(t *testing.T) {
 	}
 }
 
+// The landings header row is class "ltrow hrow", and it is laid out by the
+// .ltrow subgrid. Any rule that sets display or flex-wrap on hrow overrides that
+// grid, and the headings bunch at the left (gt-c4n09u). The existing tests read
+// one rule at a time, so this one reads every rule whose subject is hrow. The
+// Deploys health rows take the flex layout under their own class, dhrow.
+func TestLandingsHeaderRowHasNoForeignLayout(t *testing.T) {
+	t.Parallel()
+
+	if got := cssDecls(t, "hrow"); got["display"] != "" || got["flex-wrap"] != "" {
+		t.Errorf("the rules styling the landings header row (class hrow) set display %q and flex-wrap %q, which override its .ltrow grid so the headings stop sitting over their columns", got["display"], got["flex-wrap"])
+	}
+	if got := cssDecls(t, "dhrow")["display"]; got != "flex" {
+		t.Errorf("the Deploys health rows (class dhrow) have display %q, want flex", got)
+	}
+}
+
 // landingsConditionalRule is one rule the page draws only under a width
 // condition: the @media or @container block it sits in, its selector, and its
 // declarations keyed by property.
