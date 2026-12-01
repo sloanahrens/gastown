@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -125,4 +126,70 @@ func TestLandingsDayBars(t *testing.T) {
 			dayColumn{Class: "dbar dtoday", Title: "2026-11-30 · 4 landed · today so far", Count: "4", Height: "100%", Day: "11-30"},
 		)
 	})
+}
+
+// dayBarRule returns the declarations of the one top-level rule whose selector
+// is sel, keyed by property. The day chart's rules are scoped under .ldays
+// because the velocity rows share the .dbars and .dbar class names and place
+// their bars absolutely; an unscoped rule would reflow those rows.
+func dayBarRule(t *testing.T, sel string) map[string]string {
+	t.Helper()
+
+	decls := map[string]string{}
+	for _, decl := range strings.Split(topRule(t, sel), ";") {
+		if prop, val, ok := strings.Cut(decl, ":"); ok {
+			decls[strings.TrimSpace(prop)] = strings.TrimSpace(val)
+		}
+	}
+	return decls
+}
+
+// The landings-per-day chart is styled as a bar chart: a fixed-height flex row
+// of equal-width columns aligned to the bottom, each bar with a 1px floor, the
+// today column's bar muted, and the count and date in the pane's muted text.
+// Each row fails when its rule is removed or changed (gt-6kxpvc).
+func TestLandingsDayBarsStyle(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, sel string
+		want      map[string]string
+	}{
+		{
+			name: "the columns sit in a fixed-height flex row",
+			sel:  ".ldays .dbars",
+			want: map[string]string{"display": "flex", "align-items": "stretch", "gap": "2px", "height": "150px"},
+		},
+		{
+			name: "each day is an equal-width column aligned to the bottom",
+			sel:  ".ldays .dbar",
+			want: map[string]string{"position": "static", "flex": "1", "display": "flex", "flex-direction": "column", "justify-content": "flex-end", "align-items": "stretch", "min-width": "0", "text-align": "center"},
+		},
+		{
+			name: "a day's bar is at least 1px tall",
+			sel:  ".ldays .dbar i",
+			want: map[string]string{"display": "block", "min-height": "1px"},
+		},
+		{
+			name: "today's bar is muted",
+			sel:  ".ldays .dtoday i",
+			want: map[string]string{"opacity": ".5"},
+		},
+		{
+			name: "the count and the date use the pane's muted text at a small size",
+			sel:  ".ldays .dcount,.ldays .dday",
+			want: map[string]string{"font-size": "11px", "color": "var(--dim)", "white-space": "nowrap", "overflow": "hidden"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			decls := dayBarRule(t, tc.sel)
+			for prop, want := range tc.want {
+				if got := decls[prop]; got != want {
+					t.Errorf("the %s rule sets %s to %q, want %q", tc.sel, prop, got, want)
+				}
+			}
+		})
+	}
 }
