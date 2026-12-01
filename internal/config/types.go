@@ -1391,6 +1391,11 @@ type MergeQueueConfig struct {
 	// content cannot choose it.
 	PostLandStatusContext string `json:"post_land_status_context,omitempty"`
 
+	// PostLandIntegrationStatusContext names the commit-status context that
+	// carries a rig's landed-integration verdict. Empty leaves that check
+	// off. A red status files a bead and never reverts.
+	PostLandIntegrationStatusContext string `json:"post_land_integration_status_context,omitempty"`
+
 	// Forgejo is the rig's Forgejo landing block (gt-fn9e6.3, slice 3 of
 	// docs/design/forgejo-primary-landing.md): where its remote is, which
 	// gate workflow tests a candidate, which bot logins act for it, and
