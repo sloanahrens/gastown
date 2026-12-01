@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -306,9 +305,9 @@ func TestTierSweepSlowcheckFinding(t *testing.T) {
 }
 
 // A cap trip writes no FAIL line: slowcheck's finding in the unit's own log is
-// the only record of it. The bead names the test in a narrow -run filter and
-// quotes the finding inline, so a polecat that cannot open the host's log still
-// knows a cap trip from a real failure (gt-j6vlz).
+// the only record of it. The proof item names the test and the bead quotes the
+// finding inline, so a polecat that cannot open the host's log still knows a
+// cap trip from a real failure (gt-j6vlz).
 func TestTierSweepBead_NamesASlowcheckOnlyRed(t *testing.T) {
 	t.Parallel()
 	const finding = "slowcheck: TestIntegrationX 42.5s in gt.local/devops/tests/host-rehearsal is over the 30s integration cap and is not in internal/testpolicy/slow.txt: it waits"
@@ -332,7 +331,7 @@ func TestTierSweepBead_NamesASlowcheckOnlyRed(t *testing.T) {
 	if v := lintTierSweepBead(opts); !v.Clean() {
 		t.Fatalf("the slowcheck bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
 	}
-	want := "`gt slot run -- env GT_TEST_DOCKER=1 go test -tags integration -run '^(TestIntegrationX)$' -count=1 ./tests/host-rehearsal` passes"
+	want := "- [ ] The diff fixes what the integration sweep saw red in ./tests/host-rehearsal: `TestIntegrationX`."
 	if !strings.Contains(opts.Acceptance, want) {
 		t.Errorf("acceptance = %q, want it to carry %q", opts.Acceptance, want)
 	}
@@ -345,39 +344,38 @@ func TestTierSweepBead_NamesASlowcheckOnlyRed(t *testing.T) {
 }
 
 // The bead reads a finding on slowcheck's marker alone, so the line reaches it
-// whatever spelling follows: each case below is quoted inline, and the filter
-// names the test the marker opens with. slowcheck's source is in no repo of
+// whatever spelling follows: each case below is quoted inline, and the proof
+// item names the test the marker opens with. slowcheck's source is in no repo of
 // this sandbox, so a line in a spelling the daemon has not seen must still reach
-// the polecat. A line whose token is no test name is quoted without a filter,
-// because a filter over a name that does not exist passes without running
-// anything (gt-j6vlz).
+// the polecat. A line whose token is no test name is quoted with no name in the
+// proof item, because a name that does not exist would ask for nothing (gt-j6vlz).
 func TestTierSweepBead_QuotingDoesNotDependOnTheLineShape(t *testing.T) {
 	t.Parallel()
 	const pkg = "./tests/host-rehearsal"
 	for _, tc := range []struct {
 		name    string
 		finding string
-		filter  bool
+		named   bool
 	}{
 		{
 			name:    "the line the host log showed",
 			finding: "slowcheck: TestIntegrationX 42.5s in gt.local/devops/tests/host-rehearsal is over the 30s integration cap and is not in internal/testpolicy/slow.txt: it waits",
-			filter:  true,
+			named:   true,
 		},
 		{
 			name:    "a shorter tail",
 			finding: "slowcheck: TestIntegrationX over the cap at 42.5s",
-			filter:  true,
+			named:   true,
 		},
 		{
 			name:    "a tail in another sentence",
 			finding: "slowcheck: TestIntegrationX took too long, so the harness gave up",
-			filter:  true,
+			named:   true,
 		},
 		{
 			name:    "no test name to read",
 			finding: "slowcheck: the harness gave up before it named one",
-			filter:  false,
+			named:   false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -405,20 +403,19 @@ func TestTierSweepBead_QuotingDoesNotDependOnTheLineShape(t *testing.T) {
 			if !strings.Contains(opts.Description, tc.finding) {
 				t.Errorf("description does not quote the finding:\n%s", opts.Description)
 			}
-			filter := "go test -tags integration -run '^(TestIntegrationX)$' -count=1 " + pkg
-			if got := strings.Contains(opts.Acceptance, filter); got != tc.filter {
-				t.Errorf("acceptance carries the filter = %v, want %v: %q", got, tc.filter, opts.Acceptance)
+			if got := strings.Contains(opts.Acceptance, "`TestIntegrationX`"); got != tc.named {
+				t.Errorf("acceptance names TestIntegrationX = %v, want %v: %q", got, tc.named, opts.Acceptance)
 			}
-			if !tc.filter && !strings.Contains(opts.Acceptance, "Read the tier log") {
-				t.Errorf("acceptance = %q, want the fallback for a finding that names no test", opts.Acceptance)
+			if !tc.named && !strings.Contains(opts.Acceptance, "The diff fixes what the integration sweep saw red in "+pkg+".") {
+				t.Errorf("acceptance = %q, want the proof item for a finding that names no test", opts.Acceptance)
 			}
 		})
 	}
 }
 
 // A unit can fail both ways: a FAIL line in the stage log and a slowcheck
-// finding in its own log. The filter names each test once, and a test only a
-// finding names is added rather than the finding being dropped (gt-j6vlz).
+// finding in its own log. The proof item names each test once, and a test only
+// a finding names is added rather than the finding being dropped (gt-j6vlz).
 func TestTierSweepBead_FailAndFindingNameEachOnce(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/cmd"
@@ -444,7 +441,7 @@ func TestTierSweepBead_FailAndFindingNameEachOnce(t *testing.T) {
 		t.Fatalf("created = %+v, want one bead", bd.created)
 	}
 	acceptance := bd.created[0].Acceptance
-	want := "`gt slot run -- env GT_TEST_DOCKER=1 go test -tags integration -run '^(TestAlpha|TestGamma)$' -count=1 " + pkg + "` passes"
+	want := "- [ ] The diff fixes what the integration sweep saw red in " + pkg + ": `TestAlpha`, `TestGamma`."
 	if !strings.Contains(acceptance, want) {
 		t.Errorf("acceptance = %q, want it to carry %q", acceptance, want)
 	}
@@ -455,7 +452,7 @@ func TestTierSweepBead_FailAndFindingNameEachOnce(t *testing.T) {
 
 // Filing a bead never depends on the unit log still existing: a missing
 // directory, a missing unit log and a log past the read limit all leave the
-// fallback acceptance, a bounded description and a shaped bead (gt-j6vlz).
+// proof item without a name, a bounded description and a shaped bead (gt-j6vlz).
 func TestTierSweepBead_UnreadableUnitLogFallsBack(t *testing.T) {
 	t.Parallel()
 	const finding = "slowcheck: TestIntegrationX 42.5s in gt.local/devops/tests/host-rehearsal is over the 30s integration cap and is not in internal/testpolicy/slow.txt: the test waits on a container\n"
@@ -494,8 +491,8 @@ func TestTierSweepBead_UnreadableUnitLogFallsBack(t *testing.T) {
 			if v := lintTierSweepBead(opts); !v.Clean() {
 				t.Errorf("the fallback bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
 			}
-			if !strings.Contains(opts.Acceptance, "Read the tier log") || !strings.Contains(opts.Acceptance, "narrow -run filter") {
-				t.Errorf("acceptance = %q, want the fallback item", opts.Acceptance)
+			if !strings.Contains(opts.Acceptance, "- [ ] The diff fixes what the integration sweep saw red in ./internal/cmd.") {
+				t.Errorf("acceptance = %q, want the proof item", opts.Acceptance)
 			}
 			if strings.Contains(opts.Acceptance, "go test") {
 				t.Errorf("acceptance = %q, want no invented command", opts.Acceptance)
@@ -702,8 +699,8 @@ func TestTierSweepBead_BornShaped(t *testing.T) {
 	}
 }
 
-// The acceptance item names the failing tests the log records, in one narrow
-// -run filter the polecat test guard allows, with the tier's build tag.
+// The proof item names the failing tests the log records, each once, so the
+// seat knows what the diff must fix.
 func TestTierSweepBead_NamesTheFailingTests(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
@@ -722,15 +719,12 @@ func TestTierSweepBead_NamesTheFailingTests(t *testing.T) {
 	if len(bd.created) != 1 {
 		t.Fatalf("created = %+v, want one bead", bd.created)
 	}
-	// The container opt-in and the slot wrapper are the sweep's own, and
-	// without them the command either skips the container tests or is refused
-	// by the container-suite guard.
-	want := "`gt slot run -- env GT_TEST_DOCKER=1 go test -tags integration -run '^(TestAlpha|TestBeta)$' -count=1 ./internal/cmd` passes"
+	want := "- [ ] The diff fixes what the integration sweep saw red in ./internal/cmd: `TestAlpha`, `TestBeta`."
 	if !strings.Contains(bd.created[0].Acceptance, want) {
 		t.Errorf("acceptance = %q, want it to carry %q", bd.created[0].Acceptance, want)
 	}
-	if strings.Contains(bd.created[0].Acceptance, "-run '^(TestAlpha|TestAlpha") {
-		t.Errorf("acceptance names TestAlpha twice: %q", bd.created[0].Acceptance)
+	if got := strings.Count(bd.created[0].Acceptance, "TestAlpha"); got != 1 {
+		t.Errorf("acceptance names TestAlpha %d times, want once: %q", got, bd.created[0].Acceptance)
 	}
 }
 
@@ -1050,8 +1044,8 @@ func TestTierSweepBead_MixedTagsQuotesNoFailure(t *testing.T) {
 			t.Errorf("bead names %s, which no one re-run covers:\ndescription:\n%s\nacceptance: %s", name, opts.Description, opts.Acceptance)
 		}
 	}
-	// No one command re-runs both, so the unit gets no -run command at all.
-	if strings.Contains(opts.Acceptance, "-run '^(") {
+	// No one command re-runs both, so the box asks for no run at all.
+	if strings.Contains(opts.Acceptance, "gt slot run") {
 		t.Errorf("mixed unit got a re-run command, want none: %s", opts.Acceptance)
 	}
 }
@@ -1107,8 +1101,8 @@ func TestTierSweepBead_ReadsOnlyItsOwnUnitsFailures(t *testing.T) {
 			}
 		}
 	}
-	if got := byTitle["tier sweep (gastown): race: ./internal/cmd~integration-walk"]; !strings.Contains(got, "go test -race -tags integration") {
-		t.Errorf("the race tier's re-run dropped -race: %q", got)
+	if got := byTitle["tier sweep (gastown): race: ./internal/cmd~integration-walk"]; !strings.Contains(got, "The diff fixes what the race sweep saw red in ./internal/cmd~integration-walk") {
+		t.Errorf("the race tier's proof item does not name its unit: %q", got)
 	}
 }
 
@@ -1137,11 +1131,10 @@ func TestTierSweepBead_ReadsTheLabelledRaceLog(t *testing.T) {
 	}
 }
 
-// A race unit's name carries its entry's label, which no go test command
-// takes: the command names the package up to the first "~". The all-packages
-// entry runs -race alone, so its re-run keeps no -tags, while
-// integration-walk's keeps -tags integration (gt-od1bx9).
-func TestTierSweepLabeledCommand(t *testing.T) {
+// A race unit's name carries its entry's label, and the proof item names the
+// unit as the sweep reported it, so a seat reading the bead knows which entry
+// is red (gt-od1bx9, gt-1u0qww).
+func TestTierSweepLabeledUnitAsksForProof(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
 		"tier-sweep: race ./internal/x~all-packages ...\n"+
@@ -1154,28 +1147,28 @@ func TestTierSweepLabeledCommand(t *testing.T) {
 		"race": {Verdict: tierSweepRed, Failed: 2, FailedNames: []string{"./internal/x~all-packages", "./internal/cmd~integration-walk"}, Log: logPath},
 	})
 	want := map[string]string{
-		"tier sweep (gastown): race: ./internal/x~all-packages":       "go test -race -run '^(TestX)$' -count=1 ./internal/x` passes",
-		"tier sweep (gastown): race: ./internal/cmd~integration-walk": "go test -race -tags integration -run '^(TestX)$' -count=1 ./internal/cmd` passes",
+		"tier sweep (gastown): race: ./internal/x~all-packages":       "- [ ] The diff fixes what the race sweep saw red in ./internal/x~all-packages: `TestX`.",
+		"tier sweep (gastown): race: ./internal/cmd~integration-walk": "- [ ] The diff fixes what the race sweep saw red in ./internal/cmd~integration-walk: `TestX`.",
 	}
 	if len(bd.created) != len(want) {
 		t.Fatalf("created = %+v, want %d beads", bd.created, len(want))
 	}
 	for _, opts := range bd.created {
-		wantCmd, ok := want[opts.Title]
+		wantItem, ok := want[opts.Title]
 		if !ok {
 			t.Errorf("unexpected bead title %q", opts.Title)
 			continue
 		}
-		if !strings.Contains(opts.Acceptance, wantCmd) {
-			t.Errorf("%q acceptance = %q, want it to carry %q", opts.Title, opts.Acceptance, wantCmd)
+		if !strings.Contains(opts.Acceptance, wantItem) {
+			t.Errorf("%q acceptance = %q, want it to carry %q", opts.Title, opts.Acceptance, wantItem)
 		}
 	}
 }
 
 // A runner's stage log holds summary lines alone, so a race red's failing tests
-// are named only in the unit's own log. The check command names them from there
-// instead of falling back to a log that holds no test output (gt-k2lz3g).
-func TestTierSweepUnitLogCommand(t *testing.T) {
+// are named only in the unit's own log. The proof item names them from there
+// instead of leaving the box with no test to fix (gt-k2lz3g).
+func TestTierSweepUnitLogNamesTheProofItem(t *testing.T) {
 	t.Parallel()
 	const unit = "./internal/cmd~integration-walk"
 	dir := t.TempDir()
@@ -1192,19 +1185,18 @@ func TestTierSweepUnitLogCommand(t *testing.T) {
 	if len(bd.created) != 1 {
 		t.Fatalf("created = %+v, want one bead", bd.created)
 	}
-	want := "go test -race -tags integration -run '^(TestRaceOnly|TestRaceTwo)$' -count=1 ./internal/cmd` passes"
+	want := "- [ ] The diff fixes what the race sweep saw red in " + unit + ": `TestRaceOnly`, `TestRaceTwo`."
 	if !strings.Contains(bd.created[0].Acceptance, want) {
 		t.Errorf("acceptance = %q, want it to carry %q", bd.created[0].Acceptance, want)
 	}
-	if strings.Contains(bd.created[0].Acceptance, "Read the tier log") {
-		t.Errorf("acceptance = %q, want the command, not the log fallback", bd.created[0].Acceptance)
+	if strings.Contains(bd.created[0].Acceptance, "gt slot run") {
+		t.Errorf("acceptance = %q, want no run named", bd.created[0].Acceptance)
 	}
 }
 
-// The integration stage runs its docker list untagged after the tagged one,
-// so a bead for a package that failed there re-runs it without -tags: the tag
-// would compile a different file set than the run that failed.
-func TestTierSweepBead_UntaggedDockerUnitKeepsNoBuildTag(t *testing.T) {
+// A unit the docker list does not name gets the proof item like any other
+// plain package: the box names its failing test and asks for no run.
+func TestTierSweepBead_UntaggedUnitAsksForProof(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
 		"tier-sweep: integration-docker ./internal/docker ...\n"+
@@ -1221,11 +1213,8 @@ func TestTierSweepBead_UntaggedDockerUnitKeepsNoBuildTag(t *testing.T) {
 		t.Fatalf("created = %+v, want one bead", bd.created)
 	}
 	acceptance := bd.created[0].Acceptance
-	if want := "go test -run '^(TestDockerRun)$' -count=1 ./internal/docker"; !strings.Contains(acceptance, want) {
+	if want := "- [ ] The diff fixes what the integration sweep saw red in ./internal/docker: `TestDockerRun`."; !strings.Contains(acceptance, want) {
 		t.Errorf("acceptance = %q, want it to carry %q", acceptance, want)
-	}
-	if strings.Contains(acceptance, "-tags") {
-		t.Errorf("acceptance = %q, want no build tag for the untagged docker run", acceptance)
 	}
 }
 
@@ -1309,9 +1298,10 @@ func TestTierSweepDockerNameRejectsWhatIsNotAPackagePath(t *testing.T) {
 	}
 }
 
-// A package docker.txt does not list keeps the acceptance item it gets today,
-// byte for byte, whether or not the sweep captured a failing name (gt-rtwca).
-func TestTierSweepBeadForAPlainPackageIsUnchanged(t *testing.T) {
+// A package docker.txt does not list gets the proof item: whether or not the
+// sweep captured a failing name, the box names no run and no log path
+// (gt-rtwca, gt-1u0qww).
+func TestTierSweepBeadForAPlainPackageAsksForProof(t *testing.T) {
 	t.Parallel()
 	named := tierSweepWriteTestLog(t, ""+
 		"tier-sweep: integration ./internal/cmd ...\n"+
@@ -1321,12 +1311,12 @@ func TestTierSweepBeadForAPlainPackageIsUnchanged(t *testing.T) {
 		{
 			name: "the sweep captured a failing case",
 			log:  named,
-			want: "- [ ] `gt slot run -- env GT_TEST_DOCKER=1 go test -tags integration -run '^(TestAlpha)$' -count=1 ./internal/cmd` passes on a worktree rebased onto main. Output that says `no tests to run` ran nothing: the name matched no test, so say so on this bead instead of ticking this box.",
+			want: "- [ ] The diff fixes what the integration sweep saw red in ./internal/cmd: `TestAlpha`.",
 		},
 		{
 			name: "the sweep named no failing case",
 			log:  missing,
-			want: "- [ ] Read the tier log (" + missing + ") and re-run the failing test in ./internal/cmd with a narrow -run filter until it passes on a worktree rebased onto main.",
+			want: "- [ ] The diff fixes what the integration sweep saw red in ./internal/cmd.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1343,16 +1333,22 @@ func TestTierSweepBeadForAPlainPackageIsUnchanged(t *testing.T) {
 			if len(bd.created) != 1 {
 				t.Fatalf("created = %+v, want one bead", bd.created)
 			}
-			if got := bd.created[0].Acceptance; got != tc.want {
-				t.Errorf("acceptance = %q, want today's bytes %q", got, tc.want)
+			item := bd.created[0].Acceptance
+			for _, unwanted := range []string{"gt slot run", "go test", "Read the tier log", tc.log} {
+				if strings.Contains(item, unwanted) {
+					t.Errorf("acceptance = %q, want no run or log path (%q)", item, unwanted)
+				}
+			}
+			if !strings.Contains(item, tc.want) {
+				t.Errorf("acceptance = %q, want the proof item %q", item, tc.want)
 			}
 		})
 	}
 }
 
-// A missing or unreadable log still files a shaped bead: the fallback item
-// asks the polecat to read the log and re-run the failing test, and the shape
-// is what the dispatcher needs. Filing must not depend on the log surviving.
+// A missing or unreadable log still files a shaped bead: the proof item names
+// the unit without a test, and the shape is what the dispatcher needs. Filing
+// must not depend on the log surviving.
 func TestTierSweepBead_MissingLogFallsBack(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, log string }{
@@ -1384,11 +1380,10 @@ func TestTierSweepBead_MissingLogFallsBack(t *testing.T) {
 			if v := lintTierSweepBead(opts); !v.Clean() {
 				t.Errorf("the fallback bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
 			}
-			if !strings.Contains(opts.Acceptance, "Read the tier log") || !strings.Contains(opts.Acceptance, "narrow -run filter") {
-				t.Errorf("acceptance = %q, want the fallback item", opts.Acceptance)
+			if !strings.Contains(opts.Acceptance, "- [ ] The diff fixes what the integration sweep saw red in ./internal/cmd.") {
+				t.Errorf("acceptance = %q, want the proof item", opts.Acceptance)
 			}
-			// Every command the shape can invent starts with this; the fallback
-			// text mentions no test command at all.
+			// The proof item mentions no test command at all.
 			if strings.Contains(opts.Acceptance, "go test") {
 				t.Errorf("acceptance = %q, want no invented command", opts.Acceptance)
 			}
@@ -1624,28 +1619,6 @@ func TestTierSweepBead_BoundedReadKeepsNoPartialLine(t *testing.T) {
 	}
 }
 
-// A re-run filter taken from a log line can match no test, and go test then
-// passes having run nothing. The acceptance item for a Go tier says what that
-// output means, so a worker does not tick a box nothing was run for; the shell
-// tier runs a script, where the sentence would mean nothing.
-func TestTierSweepAcceptanceItemSaysAnEmptyRunProvesNothing(t *testing.T) {
-	t.Parallel()
-	red := tierSweepUnitRed{Names: []string{"TestSlow"}}
-	for _, tier := range []string{"integration", "race"} {
-		item := tierSweepAcceptanceItem(tier, "./internal/daemon", tierSweepTierResult{}, red)
-		if !strings.Contains(item, "-run '^(TestSlow)$'") {
-			t.Fatalf("%s item = %q, want the narrow command", tier, item)
-		}
-		if !strings.Contains(item, "no tests to run") || !strings.Contains(item, "instead of ticking this box") {
-			t.Errorf("%s item = %q, want it to say a run of no tests proves nothing", tier, item)
-		}
-	}
-	shell := tierSweepAcceptanceItem("shell", "scripts/example-test.sh", tierSweepTierResult{}, red)
-	if strings.Contains(shell, "no tests to run") {
-		t.Errorf("shell item = %q, want no go test wording for a script", shell)
-	}
-}
-
 // A tab or other whitespace control in a quoted finding separates words as it
 // did, so it reads as a space; any other control character is dropped.
 func TestTierSweepClipReadsWhitespaceControlsAsSpaces(t *testing.T) {
@@ -1661,62 +1634,6 @@ func TestTierSweepClipReadsWhitespaceControlsAsSpaces(t *testing.T) {
 		if got := tierSweepClip(tc.in, 200); got != tc.want {
 			t.Errorf("%s: tierSweepClip(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
 		}
-	}
-}
-
-// A record written before Command existed has no command field. Its shell
-// box is the proof item, which names the failing unit and no command, since a
-// shell unit is not re-run in the sandbox (gt-x9su1j). Its Go check still names
-// the filtered go test, which never read the command (gt-j0wki). The records
-// are decoded through the real record type, the way the dog's state file reads
-// them back.
-func TestTierSweepBead_LegacyRecordKeepsItsCheckCommand(t *testing.T) {
-	t.Parallel()
-	integrationLog := tierSweepWriteTestLog(t, ""+
-		"tier-sweep: integration ./internal/cmd ...\n"+
-		"    --- FAIL: TestAlpha (0.01s)\n")
-	tests := []struct {
-		name   string
-		tier   string
-		unit   string
-		record map[string]any
-		want   string
-	}{
-		{
-			name:   "shell",
-			tier:   "shell",
-			unit:   "scripts/test-makefile.sh",
-			record: map[string]any{"verdict": "RED", "passed": 5, "failed": 1, "failed_names": []string{"scripts/test-makefile.sh"}},
-			want:   "- [ ] The diff fixes what the shell sweep saw red in scripts/test-makefile.sh.",
-		},
-		{
-			name:   "integration",
-			tier:   "integration",
-			unit:   "./internal/cmd",
-			record: map[string]any{"verdict": "RED", "passed": 2, "failed": 2, "failed_names": []string{"./internal/cmd"}, "log": integrationLog},
-			want:   "`gt slot run -- env GT_TEST_DOCKER=1 go test -tags integration -run '^(TestAlpha)$' -count=1 ./internal/cmd` passes",
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			raw, err := json.Marshal(tc.record)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var ts tierSweepTierResult
-			if err := json.Unmarshal(raw, &ts); err != nil {
-				t.Fatal(err)
-			}
-			if ts.Command != "" {
-				t.Fatalf("legacy record command = %q, want none", ts.Command)
-			}
-			_, acceptance := tierSweepBeadShape(tc.tier, tc.unit, "abc1234", ts,
-				specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"}, nil)
-			if !strings.Contains(acceptance, tc.want) {
-				t.Errorf("acceptance = %q, want it to carry %q", acceptance, tc.want)
-			}
-		})
 	}
 }
 
@@ -1775,56 +1692,16 @@ func TestTierSweepBead_CheckCommandNamesTheRanCommand(t *testing.T) {
 	}
 }
 
-// A red run can fail thousands of tests: the filter keeps whole names from the
-// start so the bead fits the gateway's cap, and the item says how many it names (gt-r1vex4).
-func TestTierSweepBead_BoundsTheRunFilter(t *testing.T) {
-	t.Parallel()
-	var body strings.Builder
-	body.WriteString("tier-sweep: race ./internal/cmd~all-packages ...\n")
-	want := make([]string, 2000)
-	for i := range want {
-		want[i] = fmt.Sprintf("TestTierSweepRunFilter%04d", i)
-		body.WriteString("    --- FAIL: " + want[i] + " (0.01s)\n")
-	}
-	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
-	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
-	d.tierSweepRecordBeads("gastown", "abc1234", map[string]tierSweepTierResult{
-		"race": {Verdict: tierSweepRed, Failed: len(want), FailedNames: []string{"./internal/cmd~all-packages"}, Log: tierSweepWriteTestLog(t, body.String())},
-	})
-	if len(bd.created) != 1 {
-		t.Fatalf("created = %+v, want one bead", bd.created)
-	}
-	opts := bd.created[0]
-	if n := len(opts.Description) + len(opts.Acceptance); n >= 32768 {
-		t.Errorf("description plus acceptance = %d bytes, want under 32768", n)
-	}
-	_, rest, ok := strings.Cut(opts.Description, "-run '^(")
-	if !ok {
-		t.Fatalf("description carries no -run filter:\n%s", opts.Description)
-	}
-	filter, _, ok := strings.Cut(rest, ")$'")
-	if !ok {
-		t.Fatalf("description's -run filter is not closed:\n%s", opts.Description)
-	}
-	got := strings.Split(filter, "|")
-	if len(got) == 0 || len(got) >= len(want) || !slices.Equal(got, want[:len(got)]) {
-		t.Fatalf("filter names %d tests, want a whole prefix of %d", len(got), len(want))
-	}
-	if need := fmt.Sprintf("The check names the first %d of %d failing tests.", len(got), len(want)); !strings.Contains(opts.Acceptance, need) {
-		t.Errorf("acceptance = %q, want %q", opts.Acceptance, need)
-	}
-}
-
-// The container package's name list obeys the same cap and sentence, and one
-// name over the cap leaves a plain package the read-the-log item and the
-// container package's proof item with no name list (gt-r1vex4, gt-x68tb7).
+// The container package's name list obeys the byte cap and its sentence, and
+// one name over the cap leaves the proof item with no name list (gt-r1vex4,
+// gt-x68tb7).
 func TestTierSweepBead_BoundsTheDockerNamesAndALongName(t *testing.T) {
 	t.Parallel()
 	names := make([]string, 2000)
 	for i := range names {
 		names[i] = fmt.Sprintf("TestDocker%04d", i)
 	}
-	item := tierSweepAcceptanceItem("integration", "untagged:./internal/beads", tierSweepTierResult{},
+	item := tierSweepAcceptanceItem("integration", "untagged:./internal/beads",
 		tierSweepUnitRed{Names: names, DockerPkg: "./internal/beads"})
 	_, listed, ok := strings.Cut(item, "saw red in ./internal/beads: `")
 	if !ok {
@@ -1841,11 +1718,11 @@ func TestTierSweepBead_BoundsTheDockerNamesAndALongName(t *testing.T) {
 	}
 	long := "Test" + strings.Repeat("X", tierSweepAcceptanceNamesBytes)
 	over := tierSweepUnitRed{Names: []string{long}}
-	if got := tierSweepAcceptanceItem("integration", "./internal/cmd", tierSweepTierResult{Log: "tier.log"}, over); !strings.HasPrefix(got, "- [ ] Read the tier log (tier.log)") {
-		t.Errorf("plain over-cap item = %q, want the read-the-log item", got)
+	if got := tierSweepAcceptanceItem("integration", "./internal/cmd", over); strings.Contains(got, long) || !strings.Contains(got, "The diff fixes what the integration sweep saw red in ./internal/cmd.") {
+		t.Errorf("plain over-cap item = %q, want the proof item with no name list", got)
 	}
 	over.DockerPkg = "./internal/beads"
-	if got := tierSweepAcceptanceItem("integration", "untagged:./internal/beads", tierSweepTierResult{}, over); strings.Contains(got, long) || !strings.Contains(got, "The diff fixes what the integration sweep saw red in ./internal/beads.") {
+	if got := tierSweepAcceptanceItem("integration", "untagged:./internal/beads", over); strings.Contains(got, long) || !strings.Contains(got, "The diff fixes what the integration sweep saw red in ./internal/beads.") {
 		t.Errorf("container over-cap item = %q, want the proof item with no name list", got)
 	}
 }
@@ -1853,9 +1730,9 @@ func TestTierSweepBead_BoundsTheDockerNamesAndALongName(t *testing.T) {
 // A list that fits carries every name and no left-out sentence (gt-r1vex4, gt-k2lz3g).
 func TestTierSweepBead_FitsNamesEveryTest(t *testing.T) {
 	t.Parallel()
-	item := tierSweepAcceptanceItem("integration", "./internal/cmd", tierSweepTierResult{},
+	item := tierSweepAcceptanceItem("integration", "./internal/cmd",
 		tierSweepUnitRed{Names: []string{"TestAlpha", "TestBeta"}})
-	if !strings.Contains(item, "-run '^(TestAlpha|TestBeta)$'") {
+	if !strings.Contains(item, "in ./internal/cmd: `TestAlpha`, `TestBeta`.") {
 		t.Errorf("acceptance = %q, want every failing test named", item)
 	}
 	if strings.Contains(item, "The check names the first") {
