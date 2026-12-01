@@ -76,6 +76,13 @@ td.n,th.n{text-align:right}
 .ldays .dbar i{display:block;min-height:1px}
 .ldays .dcount,.ldays .dday{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden}
 .ldays .dtoday i{opacity:.5}
+/* The per-rig segments of a day's bar and their legend under the chart, scoped
+   under .ldays for the same reason as the bars above. */
+.ldays .dstack{display:flex;flex-direction:column;justify-content:flex-end;width:100%}
+.ldays .dbar .dstack i{min-height:3px}
+.ldays .dlegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim)}
+.ldays .dlegend span{display:inline-flex;align-items:center;gap:4px}
+.ldays .dlegend b{display:inline-block;width:8px;height:8px}
 /* The estimate split: the estimate text on the left and the landings-per-day
    chart on the right, two equal columns that stack to one below 900 px. */
 .estsplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
