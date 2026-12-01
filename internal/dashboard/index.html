@@ -350,10 +350,11 @@ section[data-fold="jev.batteries"]>.body{overflow-x:auto}
 #alertsctl{cursor:pointer;background:none;font:inherit;font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 #alertsctl.on{color:var(--teal);border-color:var(--teal)}
 #events{max-height:40vh;overflow:auto;padding:4px 0}
-/* The time column is as wide as the stamp it holds and no narrower, so a
-   narrow panel never breaks "14:28:28" across two lines (gt-y3fau). */
-.evrow{display:grid;grid-template-columns:max-content auto auto 1fr;gap:8px;padding:2px 12px;overflow-wrap:anywhere}
+/* The stamp column is as wide as its stamp and the event's text spans the row
+   below it, so neither breaks up in a narrow panel (gt-y3fau, gt-vsorla). */
+.evrow{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px;padding:2px 12px;overflow-wrap:anywhere}
 .evrow .t{white-space:nowrap}
+.evrow .x{grid-column:1 / -1}
 .evrow .t,.evrow .b,.evrow .x{color:var(--dim)}
 /* The EVENTS header's last-hour stats, in the colours the feed's rows carry for
    each level, so the header is read the way the rows are (gt-y3fau). */

@@ -559,6 +559,35 @@ func TestTheEventsTimeCellNeverWraps(t *testing.T) {
 	}
 }
 
+// The event's text gets a full-width line of its own so it stays readable in a
+// narrow panel (gt-vsorla). The harness has no layout engine, so the check is
+// the declarations the page carries for the row and the text cell.
+func TestEventsTextHasItsOwnLine(t *testing.T) {
+	t.Parallel()
+
+	if got, want := cssDecls(t, "evrow")["grid-template-columns"], "max-content minmax(0,1fr) max-content"; got != want {
+		t.Errorf("the .evrow rule sets grid-template-columns %q, want %q", got, want)
+	}
+	if got, want := cssDecls(t, "x")["grid-column"], "1 / -1"; got != want {
+		t.Errorf("the rules that style the text cell set grid-column %q, want %q so it spans the row", got, want)
+	}
+	var placed []string
+	for _, rule := range strings.Split(withoutMediaBlocks(pageStyle(t)), "}") {
+		sel, body, ok := strings.Cut(rule, "{")
+		if !ok || !slices.ContainsFunc(strings.Split(sel, ","), func(one string) bool { return appliesToRowCell(one, "x") }) {
+			continue
+		}
+		for _, decl := range strings.Split(body, ";") {
+			if prop, val, ok := strings.Cut(decl, ":"); ok && strings.TrimSpace(prop) == "grid-column" {
+				placed = append(placed, strings.TrimSpace(val))
+			}
+		}
+	}
+	if want := []string{"1 / -1"}; !slices.Equal(placed, want) {
+		t.Errorf("the rules that place the text cell set grid-column %v, want exactly %v", placed, want)
+	}
+}
+
 // stampCellDecls returns the declarations the top-level rules set on an EVENTS
 // row's stamp cell, keyed by property, later rules last. A rule applies to the
 // cell when its subject names .t and its ancestor, if it has one, names .evrow,
@@ -570,7 +599,7 @@ func stampCellDecls(t *testing.T) map[string]string {
 	decls := map[string]string{}
 	for _, rule := range strings.Split(withoutMediaBlocks(pageStyle(t)), "}") {
 		sel, body, ok := strings.Cut(rule, "{")
-		if !ok || !slices.ContainsFunc(strings.Split(sel, ","), appliesToStampCell) {
+		if !ok || !slices.ContainsFunc(strings.Split(sel, ","), func(one string) bool { return appliesToRowCell(one, "t") }) {
 			continue
 		}
 		for _, decl := range strings.Split(body, ";") {
@@ -582,12 +611,12 @@ func stampCellDecls(t *testing.T) map[string]string {
 	return decls
 }
 
-// appliesToStampCell reports whether one selector reaches the stamp cell: its
-// last compound names .t, and either it has no ancestor or an ancestor names
-// .evrow.
-func appliesToStampCell(one string) bool {
+// appliesToRowCell reports whether one selector reaches an EVENTS row's cell of
+// class cell: its last compound names the class, and either it has no ancestor
+// or an ancestor names .evrow.
+func appliesToRowCell(one, class string) bool {
 	fields := strings.Fields(one)
-	if len(fields) == 0 || !selectsClass(fields[len(fields)-1], "t") {
+	if len(fields) == 0 || !selectsClass(fields[len(fields)-1], class) {
 		return false
 	}
 	if len(fields) == 1 {
