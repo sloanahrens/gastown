@@ -1412,6 +1412,15 @@ function dispatchableCount(q) {
   return ((q && q.ready) || []).filter(b => readyPiece(b) === "now").length;
 }
 
+// readyUncounted is how many ready beads the server counted but sent no row
+// for: the feed caps the rows it sends per store while ready_total stays exact,
+// so those beads belong to no piece (gt-h3yjd1). A total at or under the rows
+// sent leaves none. The feed always sends ready_total (Queue.ReadyTotal has no
+// omitempty), so the total is never missing here.
+function readyUncounted(q) {
+  return Math.max(0, (q.ready_total || 0) - ((q.ready || []).length));
+}
+
 // workQueue draws what is waiting: the summary, the blocked line, and the whole
 // list folded below them.
 function workQueue(box, s, q, r) {
@@ -1426,9 +1435,14 @@ function workQueue(box, s, q, r) {
   // counts, and a piece counting nothing left out. The pieces are the header's
   // only count of ready beads; the ready total follows them, and the fold
   // summary keeps "dispatchable" for the start-now piece it has always named.
+  // When the feed cut the rows, the beads it counted but sent no row for are a
+  // tile of their own before the ready total, so the tiles still add up to it
+  // (gt-h3yjd1).
   const pieces = {};
   ((q && q.ready) || []).forEach(b => { const k = readyPiece(b); pieces[k] = (pieces[k] || 0) + 1; });
   READY_PIECES.forEach(p => { if (pieces[p.key]) add(pieces[p.key], p.label, p.tip); });
+  const uncounted = readyUncounted(q);
+  if (uncounted) add(uncounted, "not counted", "these ready beads are past the list's row limit and are in no piece");
   add(q.ready_total || 0, "ready", "open beads with nothing blocking them");
   add(q.landing_total || 0, "landing", "submitted and waiting for the landing worker");
   box.append(sum);
@@ -6252,12 +6266,14 @@ const FOLD_SUMMARY = {
     return parts.join(" · ");
   },
   // The Beads panel in one line: the four figures its summary row and blocked
-  // line read. No queue read yet is no line, not four zeros (gt-lpo20).
+  // line read. No queue read yet is no line, not four zeros (gt-lpo20). The
+  // dispatchable figure takes a plus when the feed cut the rows it counts from
+  // (gt-h3yjd1).
   beads: s => {
     const q = s && s.queue;
     if (!q) return null;
     return [
-      dispatchableCount(q) + " dispatchable",
+      dispatchableCount(q) + (readyUncounted(q) ? "+" : "") + " dispatchable",
       (q.ready_total || 0) + " ready",
       (q.landing_total || 0) + " landing",
       (q.blocked_total || 0) + " blocked",
