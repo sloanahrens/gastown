@@ -417,7 +417,7 @@ func TestFoldSummaryComesFromTheReading(t *testing.T) {
 	}
 	// Every field has its own count, so the line proves which figure feeds
 	// which word: one shaped ready bead dispatches of 61 open.
-	if got, want := dom.fold(t, "beads").Summary, "1 dispatchable · 61 ready · 5 landing · 29 blocked"; got != want {
+	if got, want := dom.fold(t, "beads").Summary, "1+ dispatchable · 61 ready · 5 landing · 29 blocked"; got != want {
 		t.Errorf("the closed beads section reads %q, want %q", got, want)
 	}
 	// The summary's working count is the top strip's: both leave out the polecat
@@ -587,7 +587,7 @@ func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 	}
 
 	// Beads starts closed: four figures in the note's place.
-	if got, want := dom.fold(t, "beads").Summary, "4 dispatchable · 61 ready · 0 landing · 29 blocked"; got != want {
+	if got, want := dom.fold(t, "beads").Summary, "4+ dispatchable · 61 ready · 0 landing · 29 blocked"; got != want {
 		t.Errorf("the closed beads header reads %q, want %q", got, want)
 	}
 	if f := dom.fold(t, "beads"); f.SummaryHidden || f.NoteHidden == nil || !*f.NoteHidden {
@@ -596,7 +596,7 @@ func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 
 	// Opening Beads keeps its figures and gives the note back beside them.
 	dom.press(t, "beads", "click")
-	if got, want := dom.fold(t, "beads").Summary, "4 dispatchable · 61 ready · 0 landing · 29 blocked"; got != want {
+	if got, want := dom.fold(t, "beads").Summary, "4+ dispatchable · 61 ready · 0 landing · 29 blocked"; got != want {
 		t.Errorf("the opened beads header reads %q, want %q", got, want)
 	}
 	if f := dom.fold(t, "beads"); f.SummaryHidden || (f.NoteHidden != nil && *f.NoteHidden) {

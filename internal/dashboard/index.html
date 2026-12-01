@@ -1415,7 +1415,8 @@ function dispatchableCount(q) {
 // readyUncounted is how many ready beads the server counted but sent no row
 // for: the feed caps the rows it sends per store while ready_total stays exact,
 // so those beads belong to no piece (gt-h3yjd1). A total at or under the rows
-// sent leaves none.
+// sent leaves none. The feed always sends ready_total (Queue.ReadyTotal has no
+// omitempty), so the total is never missing here.
 function readyUncounted(q) {
   return Math.max(0, (q.ready_total || 0) - ((q.ready || []).length));
 }

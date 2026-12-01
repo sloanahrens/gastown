@@ -343,10 +343,11 @@ func TestQueueSplitPieceSumsToTheReadyTotal(t *testing.T) {
 // TestQueuePiecesNameTheRowsNotCounted draws a ready list whose total is larger
 // than the rows the feed sent: 55 rows against 64 ready beads (gt-h3yjd1). The
 // Beads header draws a "not counted" tile for the 9 past the row limit, before
-// the ready tile, so the piece tiles and it add up to the total, and the closed
-// Beads summary writes its dispatchable figure with a plus, since the rows
-// sent count only some of the beads that are dispatchable. A total equal to the
-// rows sent, or below them, draws neither the tile nor the plus.
+// the ready tile, so the piece tiles and it add up to the total, and the Beads
+// fold's summary line, open or closed, writes its dispatchable figure with a
+// plus, since the rows sent count only some of the beads that are dispatchable.
+// A total equal to the rows sent, or below them, draws neither the tile nor the
+// plus.
 func TestQueuePiecesNameTheRowsNotCounted(t *testing.T) {
 	t.Parallel()
 
@@ -363,13 +364,22 @@ func TestQueuePiecesNameTheRowsNotCounted(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			// 40 rows of one store and 15 of another: the feed caps each store at 40,
+			// so the 55 rows sent are the cap's full output for two stores.
 			rows := make([]map[string]any, 0, 55)
 			for i := range 55 {
-				rows = append(rows, readyRow("gt-r"+strconv.Itoa(i), "ok"))
+				row := readyRow("gt-r"+strconv.Itoa(i), "ok")
+				if i >= 40 {
+					row["rig"] = "longeye"
+				}
+				rows = append(rows, row)
 			}
 			queue := queueRead(rows...)
 			queue["ready_total"] = tt.readyTotal
-			dom := newPageDOM(t)
+			// The Beads section starts closed and a closed section draws no body,
+			// so the header is read from an opened one; the summary is read back
+			// from the same page.
+			dom := newPageDOMOpening(t, "beads")
 			renderWorkReading(t, dom, workState([]any{}, queue))
 
 			tiles := queueHeader(t, dom)
@@ -419,7 +429,7 @@ func TestQueuePiecesNameTheRowsNotCounted(t *testing.T) {
 			}
 
 			if got := dom.fold(t, "beads").Summary; got != tt.wantSummary {
-				t.Errorf("the closed beads section reads %q, want %q", got, tt.wantSummary)
+				t.Errorf("the beads summary reads %q, want %q", got, tt.wantSummary)
 			}
 		})
 	}
