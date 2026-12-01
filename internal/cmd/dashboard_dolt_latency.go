@@ -43,8 +43,11 @@ var errNoDoltLatencyTownRoot = errors.New("the read's context carries no town ro
 type doltLatencyTarget func(ctx context.Context) (doltLatencyRun, error)
 
 // townDoltLatencyRun is the town's own bd store as a latency run: the server
-// its metadata names and the database on it. A store that is missing or names
-// no database is an error naming the directory it looked in.
+// the town's config names and the database the store's metadata names. The
+// metadata's host is the store's own loopback, which in a pod is the pod, so
+// the address comes from the town's endpoint instead (gt-op7ces). A store that
+// is missing or names no database, or a town that names no endpoint, is an
+// error naming the directory it looked in: never a default address to dial.
 func townDoltLatencyRun(ctx context.Context) (doltLatencyRun, error) {
 	root, ok := doltTownRoot(ctx)
 	if !ok {
@@ -58,9 +61,13 @@ func townDoltLatencyRun(ctx context.Context) (doltLatencyRun, error) {
 	if cfg.Database == "" {
 		return doltLatencyRun{}, fmt.Errorf("the store at %s names no database", beadsDir)
 	}
+	endpoint := doltserver.DefaultConfig(root)
+	if endpoint.Port == 0 {
+		return doltLatencyRun{}, fmt.Errorf("the town at %s names no Dolt endpoint", root)
+	}
 	return doltLatencyRun{
-		Host:     cfg.Host,
-		Port:     cfg.Port,
+		Host:     endpoint.EffectiveHost(),
+		Port:     endpoint.Port,
 		Database: cfg.Database,
 		Rounds:   doltLatencyPanelRounds,
 	}, nil

@@ -208,8 +208,9 @@ func TestDoltLatencyCommandOutputIsUnchanged(t *testing.T) {
 	}
 }
 
-// The section's target is the town's own bd store: its metadata names the
-// server and the database, and the port file the server's port.
+// The section's target is the server the town's config names, not the store
+// metadata's loopback (which in a pod is the pod), and the database the store
+// metadata names.
 func TestDoltLatencySectionReadsTheTownStoreAddress(t *testing.T) {
 	t.Parallel()
 
@@ -222,24 +223,84 @@ func TestDoltLatencySectionReadsTheTownStoreAddress(t *testing.T) {
   "backend": "dolt",
   "dolt_mode": "server",
   "dolt_server_host": "127.0.0.1",
+  "dolt_server_port": 3307,
   "dolt_database": "gt"
 }`
 	if err := os.WriteFile(filepath.Join(beadsDir, "metadata.json"), []byte(metadata), 0o600); err != nil {
 		t.Fatalf("write metadata: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(beadsDir, "dolt-server.port"), []byte("4321"), 0o600); err != nil {
-		t.Fatalf("write dolt-server.port: %v", err)
+	mayorDir := filepath.Join(root, "mayor")
+	if err := os.MkdirAll(mayorDir, 0o755); err != nil {
+		t.Fatalf("mkdir mayor dir: %v", err)
+	}
+	// The town's endpoint (see mayor/town.json): a host and port the store
+	// metadata does not name.
+	town := `{
+  "type": "town",
+  "name": "temp",
+  "dolt": {"host": "dolt.internal", "port": 4321}
+}`
+	if err := os.WriteFile(filepath.Join(mayorDir, "town.json"), []byte(town), 0o600); err != nil {
+		t.Fatalf("write town config: %v", err)
 	}
 
 	run, err := townDoltLatencyRun(withDoltTownRoot(context.Background(), root))
 	if err != nil {
 		t.Fatalf("townDoltLatencyRun: %v", err)
 	}
-	if run.Host != "127.0.0.1" || run.Port != 4321 || run.Database != "gt" {
-		t.Errorf("the run targets %s:%d/%s, want 127.0.0.1:4321/gt", run.Host, run.Port, run.Database)
+	if run.Host != "dolt.internal" || run.Port != 4321 || run.Database != "gt" {
+		t.Errorf("the run targets %s:%d/%s, want dolt.internal:4321/gt", run.Host, run.Port, run.Database)
 	}
 	if run.Rounds != doltLatencyPanelRounds {
 		t.Errorf("the run asks for %d rounds, want %d", run.Rounds, doltLatencyPanelRounds)
+	}
+}
+
+// A town that names no Dolt endpoint is an error naming the town root, and no
+// address is dialed: the section never falls back to a default address.
+func TestDoltLatencyRefusesATownWithNoEndpoint(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	beadsDir := filepath.Join(root, ".beads")
+	if err := os.MkdirAll(beadsDir, 0o755); err != nil {
+		t.Fatalf("mkdir beads dir: %v", err)
+	}
+	metadata := `{
+  "backend": "dolt",
+  "dolt_mode": "server",
+  "dolt_database": "gt"
+}`
+	if err := os.WriteFile(filepath.Join(beadsDir, "metadata.json"), []byte(metadata), 0o600); err != nil {
+		t.Fatalf("write metadata: %v", err)
+	}
+
+	_, err := townDoltLatencyRun(withDoltTownRoot(context.Background(), root))
+	if err == nil {
+		t.Fatal("townDoltLatencyRun resolved an address; want an error")
+	}
+	if !strings.Contains(err.Error(), root) {
+		t.Errorf("error %q does not name the town root %s", err, root)
+	}
+
+	// Through the section, the failure is drawn as its Err and the dialer is
+	// never asked to reach an address.
+	dialed := false
+	dial := func(context.Context, string, int, string) (doltLatencyConn, error) {
+		dialed = true
+		return nil, errors.New("the section dialed a town with no endpoint")
+	}
+	clock := &fakeLatencyClock{t: time.Unix(1_700_000_000, 0)}
+	section := newDoltLatencySection(townDoltLatencyRun, dial, clock.now)
+	sections := doltPanel([]doltSectionReader{{key: "latency", read: section.read}}, root, time.Minute)().Sections
+	if len(sections) != 1 {
+		t.Fatalf("the panel has %d sections, want 1", len(sections))
+	}
+	if sections[0].Err == "" {
+		t.Fatal("a town with no endpoint drew a section; want its Err")
+	}
+	if dialed {
+		t.Error("the section dialed an address for a town with no endpoint")
 	}
 }
 
