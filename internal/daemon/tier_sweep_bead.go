@@ -448,7 +448,7 @@ type tierSweepUnitRed struct {
 	// DockerPkg is the ./pkg path docker.txt lists for this unit, empty when
 	// the unit is not a container package. A container package's tests need a
 	// Docker daemon a polecat sandbox does not have, so its bead's check is
-	// the unit tier instead of a re-run (gt-rtwca).
+	// the proof item, not a run (gt-rtwca, gt-x68tb7).
 	DockerPkg string
 }
 
@@ -648,25 +648,6 @@ func tierSweepDockerName(unit string, docker []string) (string, bool) {
 	return name, true
 }
 
-// tierSweepDockerAcceptanceItem is the criterion for a package docker.txt
-// lists. Its failing tests need a Docker daemon and a Dolt test container,
-// which a polecat sandbox does not have, so the box is the package's unit
-// tier, which runs here, and the container-backed re-run is left to the
-// overseer after landing. The names the sweep captured are quoted rather than
-// turned into a -run filter: a filter over the container test skips here and
-// passes having run nothing (gt-rtwca).
-func tierSweepDockerAcceptanceItem(pkg string, red tierSweepUnitRed) string {
-	item := fmt.Sprintf("- [ ] The unit tier for `%s` passes: `GT_TEST_DOCKER=0 go test %s` passes on a worktree rebased onto main.", pkg, pkg)
-	names, total := tierSweepBoundNames(red.Names, "`, `")
-	if len(names) > 0 {
-		item += fmt.Sprintf(" The sweep saw `%s` fail: read the failure from this bead, fix it, and land.", strings.Join(names, "`, `"))
-	}
-	if len(names) < total {
-		item += fmt.Sprintf(" The check names the first %d of %d failing tests.", len(names), total)
-	}
-	return item
-}
-
 // tierSweepProofItem is the criterion for a red unit whose proof is the next
 // sweep, not a run in the sandbox: a seat runs no check there, so the box names
 // what the diff must fix and the sweep that follows closes the bead. The failing
@@ -688,16 +669,17 @@ func tierSweepProofItem(tier, subject string, red tierSweepUnitRed) string {
 // re-run of the failing unit. When the sweep cannot name a command (a missing
 // log, no failing test line, a unit name it cannot trust) it asks the polecat
 // to read the log and re-run the test, which is still a check one worker can
-// do alone. A container package gets the unit tier instead: the log lives on
-// the daemon host and the test needs a Docker daemon, so neither half of that
-// fallback is reachable from a polecat sandbox (gt-rtwca). The shell tier gets
-// the proof item, since a seat cannot run the shell suite (gt-x9su1j).
+// do alone. A container package gets the proof item: its tests need a Docker
+// daemon a polecat sandbox does not have, and the log lives on the daemon
+// host, so no box it could tick asks for a run (gt-rtwca, gt-x68tb7). The
+// shell tier gets the proof item too, since a seat cannot run the shell suite
+// (gt-x9su1j).
 func tierSweepAcceptanceItem(tier, unit string, ts tierSweepTierResult, red tierSweepUnitRed) string {
 	if tier == "shell" {
 		return tierSweepProofItem(tier, tierSweepUnitSubject(tier, unit), red)
 	}
 	if red.DockerPkg != "" {
-		return tierSweepDockerAcceptanceItem(red.DockerPkg, red)
+		return tierSweepProofItem(tier, red.DockerPkg, red)
 	}
 	if cmd := tierSweepCheckCommand(tier, unit, tierSweepRecordCommand(tier, ts), red); cmd != "" {
 		item := "- [ ] `" + cmd + "` passes on a worktree rebased onto main."
@@ -888,7 +870,7 @@ func (d *Daemon) tierSweepTemplate() specdispatch.Template {
 // spec template. A section the sweep does not know points at the acceptance
 // check, so the lint reads it as non-empty. dockerPkg is the package's path
 // when docker.txt lists it: the Gate then says the container-backed re-run is
-// owed, because the acceptance box is the unit tier (gt-rtwca).
+// owed, because the acceptance box is the proof item (gt-rtwca).
 func tierSweepSectionBody(section, tier, subject, sha, item, dockerPkg string) string {
 	switch strings.ToLower(section) {
 	case "goal":
