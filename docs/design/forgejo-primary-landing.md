@@ -200,8 +200,9 @@ runs as its own macOS user, `gt-forge`. Each run is for one named rule. The
 broker mints one token for it. The operator types the confirmation. The broker
 revokes the token when the run ends. The run is logged.
 
-The rules in use cover Forgejo provisioning and resync, the cutover and probe
-programs, and the sources secret.
+The rules in use cover Forgejo provisioning and resync, the probe program, and
+the sources secret. The cutover runs without a broker rule, with the admin token
+the town holds.
 
 The Mac's default Forgejo credential is the landing bot's, which the hook
 refuses.

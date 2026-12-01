@@ -178,9 +178,9 @@ func Run(ctx context.Context, opts *Options, env RunEnv) int {
 // checkAdminToken resolves the admin token the way the script's
 // resolve_admin_token did, before any step runs. The value goes back to the run
 // for one purpose: the probe, when no token file was named, is handed it in
-// process. A run with no token is refused with the cutover's own broker rule; a
-// token that was found and refused keeps the provisioner's message, which names
-// the rule and never the value.
+// process. A run with no token is refused with the message that tells the
+// operator to set FORGEJO_ADMIN_TOKEN; a token that was found and refused keeps
+// the provisioner's message, which never names the value.
 func (c *Cutover) checkAdminToken() (forgejoprov.Secret, error) {
 	readFile := c.ProvisionEnv.ReadFile
 	if readFile == nil {
@@ -193,12 +193,13 @@ func (c *Cutover) checkAdminToken() (forgejoprov.Secret, error) {
 	return token, err
 }
 
-// cutoverNoAdminTokenError is the script's refusal when no source holds a token,
-// naming this command's broker rule rather than the provisioner's.
+// cutoverNoAdminTokenError is the script's refusal when no source holds a token.
+// It tells the operator to set FORGEJO_ADMIN_TOKEN and names the token file as
+// a source when one was given; it never echoes a token.
 func cutoverNoAdminTokenError(tokenFile string) error {
-	standIn := ""
+	source := ""
 	if tokenFile != "" {
-		standIn = fmt.Sprintf(" (or FORGEJO_ADMIN_TOKEN= in %s)", tokenFile)
+		source = fmt.Sprintf(", or put FORGEJO_ADMIN_TOKEN= in %s", tokenFile)
 	}
-	return fmt.Errorf("no admin token: run this command through the auth broker (sudo -u gt-forge gt-approve run %s -- <its arguments>), or set FORGEJO_ADMIN_TOKEN%s for a stand-in", forgejoprov.CutoverRule, standIn)
+	return fmt.Errorf("no admin token: set FORGEJO_ADMIN_TOKEN to the admin token the town holds and run forgejo-cutover again%s", source)
 }
