@@ -239,7 +239,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		// holds the stop with the seat paused and the session running, and the
 		// next tick saves again, up to overrunSaveMaxAttempts refusals; the cap
 		// then parks the seat, and the stop goes on with the sandbox kept and
-		// the reason in the note.
+		// the reason in the note. A hook's refusal (overrunHookRefused) parks at once.
 		if st.SavedAt.IsZero() && s.saveWork != nil {
 			saveSeat := seat
 			saveSeat.Bead, saveSeat.Branch, saveSeat.SlingAt = st.Bead, st.Branch, st.SlingAt
@@ -248,7 +248,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 				st.SaveFailures++
 				st.SaveFailure, st.SaveFailedLate = pushFailureReason(err), false
 				st.SaveStage = overrunFailedStage(err)
-				if st.SaveFailures < overrunSaveMaxAttempts {
+				if st.SaveFailures < overrunSaveMaxAttempts && !overrunHookRefused(err) {
 					d.logger.Printf("overrun_guard: stop %s on %s: work not saved, retrying next tick (%d of %d): %v",
 						who, st.Bead, st.SaveFailures, overrunSaveMaxAttempts, err)
 					save()
@@ -385,7 +385,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 					st.SaveFailures++
 					st.SaveFailure, st.SaveFailedLate = pushFailureReason(err), false
 					st.SaveStage = overrunFailedStage(err)
-					if st.SaveFailures < overrunSaveMaxAttempts {
+					if st.SaveFailures < overrunSaveMaxAttempts && !overrunHookRefused(err) {
 						d.logger.Printf("overrun_guard: stop %s on %s waits: work edited after the save not saved, retrying next tick (%d of %d), sandbox kept: %v",
 							who, st.Bead, st.SaveFailures, overrunSaveMaxAttempts, err)
 						save()
@@ -1795,6 +1795,16 @@ func originBranchRead(g daemonGit, branch string) (sha string, held bool, err er
 		return r.Hash, true, nil
 	}
 	return "", false, nil
+}
+
+// overrunHookDeclined is the text git prints when a server's pre-receive hook
+// refuses a push; a retry gets the same refusal.
+const overrunHookDeclined = "pre-receive hook declined"
+
+// overrunHookRefused reports whether a save's error is such a refusal, which a
+// save gives up on at once rather than retrying toward overrunSaveMaxAttempts.
+func overrunHookRefused(err error) bool {
+	return strings.Contains(err.Error(), overrunHookDeclined)
 }
 
 // pushFailureReason is why a push failed, on one line and bounded, for the

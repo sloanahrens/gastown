@@ -591,6 +591,81 @@ func TestOverrunSave_RefusedSaveParksAfterTheCap(t *testing.T) {
 	}
 }
 
+// countPushes makes every push of w's worktree fail with err and counts them.
+func countPushes(w *resetWorld, err error) *int {
+	pushes := new(int)
+	open := w.d.openGitFn
+	w.d.openGitFn = func(dir string) daemonGit {
+		return pushCountingGit{daemonGit: open(dir), pushes: pushes, err: err}
+	}
+	return pushes
+}
+
+type pushCountingGit struct {
+	daemonGit
+	pushes *int
+	err    error
+}
+
+func (g pushCountingGit) Push(remote, refspec string, force bool) error {
+	*g.pushes++
+	return g.err
+}
+
+// A server hook's refusal is the answer every retry gets: the save gives up on
+// its first push, the seat is parked with the sandbox kept, and the refusal is
+// named in the hand-back note (gt-jbk9dy).
+func TestOverrunSave_HookRefusedPushParksOnTheFirstAttempt(t *testing.T) {
+	t.Parallel()
+	w := newResetWorld(t)
+	writeWorkFiles(t, w.work, map[string]string{"more.txt": "more\n"})
+	pushes := countPushes(w, errors.New("remote: REFUSED\n! [remote rejected] main -> main (pre-receive hook declined)"))
+
+	f := newOverrunFake(20*time.Minute, stopSeat)
+	f.removeSandbox = func(overrunSeat) error { return nil }
+	s := f.seams()
+	s.saveWork = w.d.overrunSaveWork
+
+	w.d.runOverrunGuard(s)
+
+	if *pushes != 1 || !slices.Contains(f.stops, "gastown/capable") || slices.Contains(f.calls, "sandbox gastown/capable") {
+		t.Errorf("pushes %d, stops %q, calls %q; want one push, the seat stopped and the sandbox kept", *pushes, f.stops, f.calls)
+	}
+	if len(f.handBackNotes) != 1 || !strings.Contains(f.handBackNotes[0], overrunHookDeclined) {
+		t.Fatalf("hand-back note = %q, want the hook's refusal named", f.handBackNotes)
+	}
+	st, err := readOverrunState(w.d.config.TownRoot, "gt-aaa11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.SaveGaveUp || st.SaveFailures != 1 {
+		t.Errorf("state = SaveGaveUp %v, SaveFailures %d; want the save given up after one attempt", st.SaveGaveUp, st.SaveFailures)
+	}
+}
+
+// Any other push error keeps the retry count: the refused save holds the stop,
+// and the next tick pushes again.
+func TestOverrunSave_OtherPushErrorIsStillRetried(t *testing.T) {
+	t.Parallel()
+	w := newResetWorld(t)
+	writeWorkFiles(t, w.work, map[string]string{"more.txt": "more\n"})
+	pushes := countPushes(w, errors.New("remote unreachable"))
+
+	f := newOverrunFake(20*time.Minute, stopSeat)
+	f.removeSandbox = func(overrunSeat) error { return nil }
+	s := f.seams()
+	s.saveWork = w.d.overrunSaveWork
+
+	w.d.runOverrunGuard(s)
+	if *pushes != 1 || len(f.stops) != 0 || len(f.handedBack) != 0 {
+		t.Fatalf("first tick: pushes %d, stops %q, hand-backs %q; want the refused stop held after one push", *pushes, f.stops, f.handedBack)
+	}
+	w.d.runOverrunGuard(s)
+	if *pushes != 2 {
+		t.Errorf("pushes = %d after the second tick, want the plain push error retried", *pushes)
+	}
+}
+
 // A clean, pushed seat leaves the stop's comment without a note about a save.
 func TestOverrunStop_CleanPushedSeatAddsNoSaveNote(t *testing.T) {
 	t.Parallel()
