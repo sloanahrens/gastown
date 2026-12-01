@@ -982,7 +982,7 @@ function renderModelsPanel(s) {
   if (!seats.length && !roles.length && !activity.length && !unreadable.length) { box.append(el("div", "empty", "no seats and no roles have been read yet")); return; }
   const table = (cols, rows) => {
     const t = el("table"), head = el("tr");
-    cols.forEach(([h, num]) => head.append(el("th", num ? "n" : "", h)));
+    cols.forEach(([h, num, tip]) => { const c = el("th", num ? "n" : "", h); if (tip) c.title = tip; head.append(c); });
     t.append(head, ...rows);
     return t;
   };
@@ -1027,7 +1027,8 @@ function renderModelsPanel(s) {
   });
   box.append(table([["Agent"], ["Seat"], ["Live / cap", 1]], seatRows), table([["Role"], ["Model"]], roleRows));
   if (activityRows.length) {
-    box.append(table([["Agent"], ["Landed / 24h", 1], ["Rejected / 24h", 1]], activityRows));
+    const seatLimit = "crew and overseer landings name no seat agent and are not counted";
+    box.append(table([["Agent"], ["Seat landed / 24h", 1, seatLimit], ["Seat rejected / 24h", 1, seatLimit]], activityRows));
   }
   if (unreadable.length) {
     const line = el("div", "empty warnc", "activity unreadable: " + unreadable.join(" · "));
