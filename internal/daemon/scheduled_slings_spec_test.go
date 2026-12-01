@@ -241,7 +241,8 @@ func TestScheduledSpecBody_PassesLintAndDeclaresTheRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		spec := specSpecOf(f.runs[0])
-		if v := specdispatch.Lint(spec, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"}); !v.Clean() {
+		opts := specdispatch.LintOptions{BudgetRequired: true}
+		if v := specdispatch.LintWith(spec, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"}, opts); !v.Clean() {
 			t.Errorf("%s: lint = %s\n%s", name, v.Line("gt-run1"), spec.Description)
 		}
 		run, err := specdispatch.FormulaRunOf(spec)
