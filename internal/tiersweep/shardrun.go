@@ -100,12 +100,13 @@ func shardBinName(tier, name string) string {
 	return strings.TrimSuffix(LogName(tier, name), ".log") + ".test"
 }
 
-// shardArgv is one shard's command: the same -test.timeout and -test.count go
-// test gives its binary, the -test.paniconexit0 it adds, and -test.v=test2json so
-// the shard's terminal events name the tests that ran. A value joins its flag with
-// "=", so no bare value follows the binary (gt-lzwyc8).
-func shardArgv(prefix []string, bin string, tests []string, timeout string) []string {
-	return append(append([]string{}, prefix...), bin,
+// shardArgv is one shard's command: go tool test2json for pkg runs the binary with
+// the same -test.timeout and -test.count go test gives its binary, the
+// -test.paniconexit0 it adds, and -test.v=test2json, so its terminal events name
+// the tests that ran. A value joins its flag with "=", so no bare value follows
+// the binary (gt-lzwyc8).
+func shardArgv(prefix []string, pkg, bin string, tests []string, timeout string) []string {
+	return append(append([]string{}, prefix...), "go", "tool", "test2json", "-t", "-p", pkg, bin,
 		"-test.run="+RunPattern(tests), "-test.count=1", "-test.paniconexit0",
 		"-test.timeout="+timeout, "-test.v=test2json")
 }
@@ -166,7 +167,7 @@ func (r *Runner) prepareGroup(tier, dir string, prefix, args []string, t *task) 
 			name:  t.name,
 			shard: &shardPart{index: i + 1, of: len(parts), tests: part},
 			cwd:   pkgDir,
-			argv:  shardArgv(prefix, bin, part, r.Timeout),
+			argv:  shardArgv(prefix, t.pkg, bin, part, r.Timeout),
 		})
 	}
 	g.prep = out.String()
