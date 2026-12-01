@@ -825,7 +825,7 @@ function renderStrip(s) {
   // Landings: the trend's own last 24 hours. No trend is a window nobody has
   // read yet, not a day in which nothing landed.
   const t = s.trend || null;
-  const landed = ((t && t.hours) || []).reduce((n, h) => n + h.landed, 0);
+  const landed = t && typeof t.landed_24h === "number" ? t.landed_24h : ((t && t.hours) || []).reduce((n, h) => n + h.landed, 0);
   fact(box, t ? String(landed) : "–", "landed/24h",
     {cls: t ? "v" : "", tip: t ? "what landed in the last 24 hours, off the Landings pane's own window" : "the landings window has not been read yet"});
 
@@ -1960,8 +1960,11 @@ function renderTrend(s) {
   const t0 = new Date(hours[0].hour).getTime();
   const t1 = new Date(hours[hours.length - 1].hour).getTime() + 3600e3;
   const stages = t.stages || [];
-  const landed = hours.reduce((n, h) => n + h.landed, 0);
-  const rejected = hours.reduce((n, h) => n + h.rejected, 0);
+  // The rolling 24 hours up to now, which is not the buckets' sum: the buckets
+  // cut at clock hours, so the figures read the feed's own counts and fall back
+  // to the buckets only when it carries none. The bars stay on the buckets.
+  const landed = typeof t.landed_24h === "number" ? t.landed_24h : hours.reduce((n, h) => n + h.landed, 0);
+  const rejected = typeof t.rejected_24h === "number" ? t.rejected_24h : hours.reduce((n, h) => n + h.rejected, 0);
   $("trendnote").textContent = [landed + " landed · " + rejected + " rejected · " + waiting.length + " queued", unreadText(unread)].filter(Boolean).join(" · ");
 
   // The figures and the per-hour bars fold away together under a head the

@@ -259,7 +259,7 @@ func TestTheStripNeverDrawsAReadingNobodyMade(t *testing.T) {
 
 	strip := pageFunc(t, "renderStrip")
 	for _, want := range []string{
-		`const landed = ((t && t.hours) || []).reduce((n, h) => n + h.landed, 0);`,
+		`const landed = t && typeof t.landed_24h === "number" ? t.landed_24h : ((t && t.hours) || []).reduce((n, h) => n + h.landed, 0);`,
 		`if (q == null && why) fact(box, "unavailable", "waiting to land"`,
 		`"the read that lists them has not come back"`,
 	} {
