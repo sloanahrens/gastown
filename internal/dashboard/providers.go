@@ -412,6 +412,9 @@ func claudeHoverLines(plan *ClaudePlan) []string {
 		if n := plan.WeeksAtCeiling; n > 0 {
 			line += fmt.Sprintf(" · %d %s at ceiling", n, plural(n, "week", "weeks"))
 		}
+		if n := plan.WeeksUnmeasured; n > 0 {
+			line += fmt.Sprintf(", %d %s not measured", n, plural(n, "week", "weeks"))
+		}
 		lines = append(lines, line)
 	}
 	if plan.StateError != "" {
