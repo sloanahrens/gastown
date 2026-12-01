@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -564,5 +565,86 @@ func TestJobListFromNilListStaysNil(t *testing.T) {
 	d := &Daemon{config: &Config{TownRoot: "/gt/job-town"}}
 	if read := d.jobListFrom(nil); read != nil {
 		t.Errorf("jobListFrom(nil) = non-nil, want nil")
+	}
+}
+
+// An overdue tier_sweep reading raises nothing while a configured sweep rig has
+// a young in-flight mark: the cycle records its run when it ends, so a cycle
+// longer than the cadence is its own work, not a fault (gt-yqd94y). A failed
+// reading still raises, and no mark, an old mark or an unreadable mark (logged)
+// raises as today; a nil reader or no configured rigs skips nothing.
+func TestJobOverdueTierSweepInFlight(t *testing.T) {
+	t.Parallel()
+	young := tierSweepInFlightMark{SHA: "abc123", Started: jobOverdueNow.Add(-10 * time.Minute)}
+	old := tierSweepInFlightMark{SHA: "abc123", Started: jobOverdueNow.Add(-tierSweepRunBudget)}
+	unreadable := errors.New("parse mark: unexpected end of JSON input")
+	overdue := JobReading{Name: tierSweepJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-45 * time.Minute), Cadence: 30 * time.Minute}
+	failed := overdue
+	failed.Outcome = jobOutcomeFailed
+	other := JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
+	// twoRigs is the configured set: alpha has no mark, gastown is the young one.
+	twoRigs := func() []string { return []string{"alpha", "gastown"} }
+	marks := func(byRig map[string]tierSweepInFlightMark) func(string) (tierSweepInFlightMark, error) {
+		return func(rig string) (tierSweepInFlightMark, error) {
+			if mark, ok := byRig[rig]; ok {
+				return mark, nil
+			}
+			return tierSweepInFlightMark{}, fs.ErrNotExist
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		rigs    func() []string
+		read    func(string) (tierSweepInFlightMark, error)
+		reading JobReading
+		want    bool
+		wantLog string
+	}{
+		{"a young mark on one configured rig skips the reading", twoRigs, marks(map[string]tierSweepInFlightMark{"gastown": young}), overdue, false, ""},
+		{"a mark at the budget raises", twoRigs, marks(map[string]tierSweepInFlightMark{"gastown": old}), overdue, true, ""},
+		{"no mark raises", twoRigs, marks(nil), overdue, true, ""},
+		{"an unreadable mark raises and is logged", twoRigs, func(string) (tierSweepInFlightMark, error) { return tierSweepInFlightMark{}, unreadable }, overdue, true, "not read"},
+		{"a failed reading raises even with a young mark", twoRigs, marks(map[string]tierSweepInFlightMark{"gastown": young}), failed, true, ""},
+		{"another job is not skipped", twoRigs, marks(map[string]tierSweepInFlightMark{"gastown": young}), other, true, ""},
+		{"a nil reader skips nothing", twoRigs, nil, overdue, true, ""},
+		{"no configured rigs skips nothing", func() []string { return nil }, marks(map[string]tierSweepInFlightMark{"gastown": young}), overdue, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			f.src.tierSweepRigs = tc.rigs
+			f.src.tierSweepInFlight = tc.read
+			items := jobOverdueItems(t, f, []JobReading{tc.reading})
+			if raised := len(items) == 1; raised != tc.want {
+				t.Fatalf("items = %+v, want raise=%v", items, tc.want)
+			}
+			if tc.want && items[0].Key != "job-overdue:"+tc.reading.Name {
+				t.Errorf("key = %q, want job-overdue:%s", items[0].Key, tc.reading.Name)
+			}
+			if !strings.Contains(f.logs.String(), tc.wantLog) {
+				t.Errorf("log = %q, want containing %q", f.logs.String(), tc.wantLog)
+			}
+		})
+	}
+}
+
+// The collector's in-flight read is wired to the town's mark files: the mark the
+// sweep writes is answered, and a rig with none is fs.ErrNotExist (gt-yqd94y).
+func TestJobOverdueTierSweepInFlightWiring(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, jobOverdueNow)
+	mark := tierSweepInFlightMark{SHA: "abc123", Started: jobOverdueNow.Add(-time.Minute)}
+	if err := writeTierSweepInFlight(f.d.config.TownRoot, attentionRig, mark); err != nil {
+		t.Fatalf("write mark: %v", err)
+	}
+	read := f.d.attentionSources(jobOverdueNow).tierSweepInFlight
+	if read == nil {
+		t.Fatal("tierSweepInFlight is not wired")
+	}
+	if got, err := read(attentionRig); err != nil || got.SHA != mark.SHA || !got.Started.Equal(mark.Started) {
+		t.Errorf("read(%s) = %+v, %v; want the written mark", attentionRig, got, err)
+	}
+	if _, err := read("no-such-rig"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("read(no mark) err = %v, want fs.ErrNotExist", err)
 	}
 }

@@ -312,9 +312,12 @@ type attentionSources struct {
 	readyToLand func(ctx context.Context, rig string) (readyQueue, error)
 	// tierSweep reads one rig's tier-sweep record (tier_sweep.go), and
 	// tierSweepRigs is the rig set the sweep covers — none when the patrol is
-	// off.
-	tierSweep     func(rig string) (tierSweepState, error)
-	tierSweepRigs func() []string
+	// off. tierSweepInFlight reads one rig's in-flight mark, which the
+	// job-overdue collector judges so a running cycle is not read as overdue
+	// (gt-yqd94y); nil there skips nothing.
+	tierSweep         func(rig string) (tierSweepState, error)
+	tierSweepRigs     func() []string
+	tierSweepInFlight func(rig string) (tierSweepInFlightMark, error)
 	// seats lists the town's seats: the same walk townhealth judges, which has
 	// already dropped every seat whose sample is missing or stale.
 	seats func() ([]townhealth.Seat, error)
@@ -1331,6 +1334,9 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 			return nil
 		}
 		return tierSweepRigs(d.patrol(), d.getKnownRigs())
+	}
+	s.tierSweepInFlight = func(rig string) (tierSweepInFlightMark, error) {
+		return readTierSweepInFlight(d.config.TownRoot, rig)
 	}
 	s.seats = func() ([]townhealth.Seat, error) { return d.attentionSeats(now) }
 	s.seatWork = d.attentionSeatWork

@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
@@ -51,6 +53,9 @@ var jobOverdueWakeJobs = map[string]bool{
 // specDispatchJobName is the job list's row for the spec dispatcher patrol.
 const specDispatchJobName = "spec_dispatch"
 
+// tierSweepJobName is the job list's row for the tier sweep patrol.
+const tierSweepJobName = "tier_sweep"
+
 // jobOverdueHoldGrace is how long the spec dispatcher may take to record a run
 // before its lapsed cadence reads as overdue, counted from the town hold that
 // lifted and from the daemon that started: the last run ages by the hold or the
@@ -84,7 +89,10 @@ func (d *Daemon) jobListFrom(list func(townRoot string, now time.Time) ([]JobRea
 // nothing while an operator hold parks its ticker: the hold stops the tick on
 // purpose, so the job's lapsed cadence is the hold and not a fault
 // (gt-h3s6hc), and for jobOverdueHoldGrace after the hold lifts (gt-87ot1n) or
-// after the daemon starts (gt-mgdb77). With no source wired it raises nothing.
+// after the daemon starts (gt-mgdb77). A tier_sweep reading raises nothing
+// while a configured sweep rig has a young in-flight mark: the cycle records
+// its run when it ends, so a cycle longer than the cadence is its own work, not
+// a fault (gt-yqd94y). With no source wired it raises nothing.
 func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item, error) {
 	if s.jobList == nil {
 		return nil, nil
@@ -110,6 +118,9 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 			continue
 		}
 		if jobOverdueSpecDispatchAfterStart(r, s.daemonStartedAt, s.now) {
+			continue
+		}
+		if s.jobOverdueTierSweepInFlight(r) {
 			continue
 		}
 		if !jobOverdueRaises(r) {
@@ -189,6 +200,36 @@ func jobOverdueSpecDispatchAfterStart(r JobReading, startedAt func() time.Time, 
 		return false
 	}
 	return !now.After(start.Add(jobOverdueHoldGrace))
+}
+
+// jobOverdueTierSweepInFlight reports whether one reading is the tier sweep's
+// and a configured sweep rig has a young in-flight mark: the cycle records its
+// run when it ends, so a cycle longer than the cadence reads overdue while it
+// is doing its own work (gt-yqd94y). A failed reading still raises; no mark, an
+// old mark, or an unreadable mark (logged) skips nothing, and so do a nil
+// reader and no configured rigs. The young test is the sweep's own
+// tierSweepMarkYoung, so a mark the sweep would resume is a cycle still running.
+func (s *attentionSources) jobOverdueTierSweepInFlight(r JobReading) bool {
+	if r.Name != tierSweepJobName || r.Outcome == jobOutcomeFailed ||
+		s.tierSweepInFlight == nil || s.tierSweepRigs == nil {
+		return false
+	}
+	for _, rig := range s.tierSweepRigs() {
+		mark, err := s.tierSweepInFlight(rig)
+		if err == nil {
+			if tierSweepMarkYoung(mark, s.now) {
+				return true
+			}
+			continue
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if s.d != nil && s.d.logger != nil {
+			s.d.logger.Printf("job-overdue: tier_sweep: in-flight mark of %s not read, its lapsed cadence stands: %v", rig, err)
+		}
+	}
+	return false
 }
 
 // jobOverdueSummary is the item's text: a newest failed run says so and when
