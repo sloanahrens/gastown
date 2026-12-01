@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,7 +28,9 @@ import (
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/pincheck"
+	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/templates"
 )
 
@@ -234,6 +237,49 @@ func runImagePinLayers(ctx context.Context, recordPath string, pins []string, re
 	return nil
 }
 
+// imagePinLayersReader is the registry a production run reads every pin
+// through: the town's image registry host is read over plain http when its
+// Forgejo names http, and every other host over https. It resolves the first
+// rig tier_sweep.image_rigs names, the way the daemon's image build record
+// reads do, and builds the reader with imageBuildRead. A registry the run
+// cannot read is returned with an error and a reader reading every host over
+// https, so the caller reports it rather than passing the check off as success.
+func imagePinLayersReader(d *Daemon) (pincheck.Registry, error) {
+	names, err := d.greenRefImageRigs()
+	if err != nil {
+		return pincheck.HTTP{}, fmt.Errorf("the town's image registry could not be read: %w", err)
+	}
+	if len(names) == 0 {
+		return pincheck.HTTP{}, errors.New("the town names no image rig to read the image registry from")
+	}
+	name := names[0]
+	fc, err := rig.ResolveForgejoConfigWithError(d.repoFileOpener(), d.config.TownRoot, name)
+	if err != nil {
+		return pincheck.HTTP{}, fmt.Errorf("the town's image registry could not be read: %w", err)
+	}
+	if fc == nil || strings.TrimSpace(fc.RemoteURL) == "" {
+		return pincheck.HTTP{}, fmt.Errorf("rig %s names no merge_queue.forgejo remote_url, so the town's image registry could not be read", name)
+	}
+	u, err := url.Parse(strings.TrimSpace(fc.RemoteURL))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return pincheck.HTTP{}, fmt.Errorf("rig %s's remote_url is not a URL with a scheme and host, so the town's image registry could not be read", name)
+	}
+	return imageBuildRead(imagevalues.Registry{Scheme: u.Scheme, Host: u.Host}), nil
+}
+
+// newImagePinLayersProductionRun is the run a town with no seam installs: it
+// reads the town's image registry, checks every pin through it, and reports an
+// unreadable registry even when every pin read cleanly, so a check over https
+// never passes for a verified town registry. check is the reading half, passed
+// in so a test drives the registry the run builds without opening a socket.
+func newImagePinLayersProductionRun(townRoot string, d *Daemon, check func(context.Context, string, []string, pincheck.Registry) error) imagePinLayersRunFunc {
+	return func(ctx context.Context, _ time.Time) error {
+		reader, regErr := imagePinLayersReader(d)
+		runErr := check(ctx, imagePinLayersFindingsPath(townRoot), templates.DigestPinnedImages(), reader)
+		return errors.Join(regErr, runErr)
+	}
+}
+
 // imagePinLayersDueDecision is whether this tick is today's run, with the line
 // the caller logs either way.
 type imagePinLayersDueDecision struct {
@@ -291,10 +337,7 @@ func (d *Daemon) startImagePinLayersTicker() (<-chan time.Time, func()) {
 	ticks, stop := newTicker(imagePinLayersCheckTick)
 	// A town that installed no run seam gets the production check.
 	if d.imagePinLayersRun == nil {
-		townRoot := d.config.TownRoot
-		d.imagePinLayersRun = func(ctx context.Context, _ time.Time) error {
-			return runImagePinLayers(ctx, imagePinLayersFindingsPath(townRoot), templates.DigestPinnedImages(), pincheck.HTTP{})
-		}
+		d.imagePinLayersRun = newImagePinLayersProductionRun(d.config.TownRoot, d, runImagePinLayers)
 	}
 	d.logger.Printf("Image pin layers ticker started (check interval %v)", imagePinLayersCheckTick)
 	// The start check: a one-hour ticker never reaches its first tick in a town

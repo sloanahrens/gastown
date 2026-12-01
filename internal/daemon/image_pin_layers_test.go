@@ -1199,3 +1199,85 @@ func TestImagePinLayersUndecidedAGoneManifestNamesTheDigest(t *testing.T) {
 		t.Errorf("the item's summary = %q, want %q", items[0].Summary, want)
 	}
 }
+
+// TestImagePinLayersProductionRunReadsTheTownRegistryOverHTTP: the production
+// run reads the town's http Forgejo host over plain http and every other host
+// over https; a registry it cannot read is reported and read over https only.
+func TestImagePinLayersProductionRunReadsTheTownRegistryOverHTTP(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		settings  map[string]string
+		imageRigs []string
+		wantPlain []string
+		wantErr   string
+	}{
+		{
+			name:     "the town's http host is read over plain http",
+			settings: map[string]string{"alpha": rigForgejoSettings("http://forgejo:3000/acme/alpha.git")}, imageRigs: []string{"alpha"},
+			wantPlain: []string{"forgejo:3000"},
+		},
+		{
+			name:     "an https town registry leaves every host to https",
+			settings: map[string]string{"alpha": rigForgejoSettings("https://forgejo.example/acme/alpha.git")}, imageRigs: []string{"alpha"},
+		},
+		{
+			name:     "an image rig the town does not register is reported",
+			settings: map[string]string{"alpha": rigForgejoSettings("http://forgejo:3000/acme/alpha.git")}, imageRigs: []string{"missing"},
+			wantErr: "image registry could not be read",
+		},
+		{
+			name:     "a town naming no image rig is reported",
+			settings: map[string]string{"alpha": rigForgejoSettings("http://forgejo:3000/acme/alpha.git")},
+			wantErr:  "names no image rig",
+		},
+		{
+			name:     "a settings file that does not parse is reported",
+			settings: map[string]string{"alpha": "{not json"}, imageRigs: []string{"alpha"},
+			wantErr: "image registry could not be read",
+		},
+		{
+			name:     "a rig naming no remote_url is reported",
+			settings: map[string]string{"alpha": rigForgejoSettings("")}, imageRigs: []string{"alpha"},
+			wantErr: "names no merge_queue.forgejo remote_url",
+		},
+		{
+			name:     "a remote_url that is not a URL is reported",
+			settings: map[string]string{"alpha": rigForgejoSettings("forgejo.example/acme/alpha")}, imageRigs: []string{"alpha"},
+			wantErr: "not a URL with a scheme and host",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := forgejoTown(t, tt.settings)
+			d := forgejoTownDaemon(t, town)
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{TierSweep: &TierSweepConfig{ImageRigs: tt.imageRigs}}}
+			var got pincheck.Registry
+			run := newImagePinLayersProductionRun(town, d, func(_ context.Context, _ string, _ []string, r pincheck.Registry) error {
+				got = r
+				return nil
+			})
+			err := run(context.Background(), time.Now())
+			h, ok := got.(pincheck.HTTP)
+			if !ok {
+				t.Fatalf("the run read through %T, want pincheck.HTTP", got)
+			}
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("the run = %v, want an error naming %q", err, tt.wantErr)
+				}
+				if len(h.PlainHosts) != 0 {
+					t.Errorf("the unreadable registry read through plain hosts %q, want every host over https", h.PlainHosts)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("the run: %v", err)
+			}
+			if !slices.Equal(h.PlainHosts, tt.wantPlain) {
+				t.Errorf("PlainHosts = %q, want %q", h.PlainHosts, tt.wantPlain)
+			}
+		})
+	}
+}
