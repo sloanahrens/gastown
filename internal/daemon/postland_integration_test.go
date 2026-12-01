@@ -2,11 +2,47 @@ package daemon
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/landworker"
 )
+
+// TestPostLandIntegrationWireWorkerCarriesItsRunner drives the production
+// construction: a built worker carries the integration runner its set holds, with
+// the rig's settings path and status context, and a roll still reads post-land.
+func TestPostLandIntegrationWireWorkerCarriesItsRunner(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	rigPath := promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
+	writeRigsJSON(t, townRoot, []string{"gastown"})
+	postLandIntegrationSettingsTestWrite(t, rigPath, `{"type":"rig-settings","version":1,"merge_queue":{"post_land_integration_status_context":"ci / integration (push)"}}`)
+	d := newForgejoPromoteDaemon(t, townRoot, "")
+
+	w, err := d.newRigLandingWorker("gastown")
+	if err != nil {
+		t.Fatalf("newRigLandingWorker: %v", err)
+	}
+	if w.PostLandIntegration == nil {
+		t.Fatal("the built worker carries no landed-integration runner; naming the status would switch nothing on")
+	}
+	if got := d.postLandIntegrationRunners.get("gastown"); got != w.PostLandIntegration {
+		t.Errorf("the integration set holds %p, want the worker's runner %p", got, w.PostLandIntegration)
+	}
+	if got := d.postLandIntegrationRunners.settingsPath("gastown"); got != rigPath {
+		t.Errorf("the integration set's settings path = %q, want the rig checkout %q", got, rigPath)
+	}
+	if got := w.PostLandIntegration.StatusContext(); got != "ci / integration (push)" {
+		t.Errorf("the integration runner's status context = %q, want the rig's post_land_integration_status_context", got)
+	}
+	if d.postLandRunners.get("gastown") != w.PostLand {
+		t.Error("the update job's verdict read no longer answers the worker's post-land runner")
+	}
+	if d.postLandRunners.get("gastown") == w.PostLandIntegration {
+		t.Error("the integration runner is in postLandRunners, so a roll would read this check as main's verdict")
+	}
+}
 
 // TestPostLandIntegrationRunnerEmptyContextRecordsNoVerdict: with no status
 // context configured, the assembled runner decides nothing. The nil API and

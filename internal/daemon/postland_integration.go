@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/forgejo"
@@ -13,6 +14,46 @@ import (
 type postLandIntegrationAPI interface {
 	postLandStatusClient
 	postLandIntegrationLogAPI
+}
+
+// postLandIntegrationRunnerSet holds each rig's landed-integration runner, the
+// checkout its settings file lives in, and the Forgejo client its landing built.
+// It is a set of its own, never postLandRunners, so the update job's roll never
+// reads this check (gt-4d8hh0). The runners and paths are for the attention
+// items of gt-qnn5lq and gt-841c96 to read.
+type postLandIntegrationRunnerSet struct {
+	postLandRunnerSet
+	mu      sync.Mutex
+	clients map[string]postLandIntegrationAPI
+}
+
+// setClient records the rig's Forgejo client; newForgejoLanding calls it before
+// a worker exists.
+func (s *postLandIntegrationRunnerSet) setClient(rig string, c postLandIntegrationAPI) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.clients == nil {
+		s.clients = map[string]postLandIntegrationAPI{}
+	}
+	s.clients[rig] = c
+}
+
+// client returns the rig's Forgejo client, nil when none was recorded.
+func (s *postLandIntegrationRunnerSet) client(rig string) postLandIntegrationAPI {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.clients[rig]
+}
+
+// newRigPostLandIntegrationRunner builds the rig's landed-integration runner and
+// registers it with its settings path, so a named status context switches the
+// check on and gt-841c96 can tell an unreadable file from no status.
+func (d *Daemon) newRigPostLandIntegrationRunner(rigName, rigPath string, api postLandIntegrationAPI, owner, repo string,
+	beads landworker.RedMainBeads, timeout time.Duration) *landworker.PostLandRunner {
+	r := newPostLandIntegrationRunner(rigName, rigPath, d.config.TownRoot, api, owner, repo, beads, timeout, d.logger.Printf)
+	d.postLandIntegrationRunners.set(rigName, r)
+	d.postLandIntegrationRunners.setSettingsPath(rigName, rigPath)
+	return r
 }
 
 // newPostLandIntegrationRunner assembles a rig's landed-integration runner: a
