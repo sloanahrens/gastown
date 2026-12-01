@@ -1,11 +1,17 @@
 package daemon
 
 import (
+	"context"
+	"fmt"
 	"sort"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
+
+// claudeWeeksWindowDays is how many days back the weekly history reads the
+// claude_plan rows.
+const claudeWeeksWindowDays = 90
 
 // claudePlanSamplesFromRows turns claude_plan rows into the plan samples the
 // weekly history is computed from, oldest first. A row with no time, seven-day
@@ -28,4 +34,21 @@ func claudePlanSamplesFromRows(rows []beads.Sample) []dashboard.ClaudePlanSample
 	}
 	sort.SliceStable(samples, func(i, j int) bool { return samples[i].T < samples[j].T })
 	return samples
+}
+
+// loadClaudePlanSamples reads the claude_plan rows of the last 90 days from the
+// cost samples store, the window ending at the daemon clock, and returns them as
+// plan samples, oldest first. A store that does not open or a failed read is an
+// error, never an empty answer; no rows in the window is no samples and no error.
+func (d *Daemon) loadClaudePlanSamples(ctx context.Context) ([]dashboard.ClaudePlanSample, error) {
+	store, err := d.costSampleBeads()
+	if err != nil {
+		return nil, fmt.Errorf("opening the claude_plan store: %w", err)
+	}
+	since := d.clk().Now().AddDate(0, 0, -claudeWeeksWindowDays)
+	rows, err := store.ReadCostSamples(ctx, beads.SampleKindClaudePlan, since, 0)
+	if err != nil {
+		return nil, fmt.Errorf("reading the claude_plan rows: %w", err)
+	}
+	return claudePlanSamplesFromRows(rows), nil
 }

@@ -1,11 +1,14 @@
 package daemon
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
@@ -56,4 +59,81 @@ func TestClaudePlanSamplesFromRows(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadClaudePlanSamples(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	fiveReset, weekReset := now.Add(3*time.Hour), now.Add(72*time.Hour)
+	claudeRow := func(at time.Time, sevenPct float64) beads.Sample {
+		return beads.Sample{Kind: beads.SampleKindClaudePlan, At: at, FiveHourPct: pctAt(41), FiveHourResetsAt: instantAt(fiveReset),
+			SevenDayPct: pctAt(sevenPct), SevenDayResetsAt: instantAt(weekReset)}
+	}
+	sample := func(at time.Time, sevenPct float64) dashboard.ClaudePlanSample {
+		return dashboard.ClaudePlanSample{T: at.Unix(), FiveHour: 41, SevenDay: sevenPct, FiveHourResetsAt: fiveReset.Unix(), SevenDayResetsAt: weekReset.Unix()}
+	}
+
+	t.Run("rows inside the 90-day window come back as samples, oldest first", func(t *testing.T) {
+		t.Parallel()
+		store := beadsfake.New()
+		for _, r := range []beads.Sample{
+			claudeRow(now.Add(-time.Minute), 12),
+			claudeRow(now.AddDate(0, 0, -10), 20),
+			claudeRow(now.AddDate(0, 0, -89), 30),
+			claudeRow(now.AddDate(0, 0, -91), 99),
+		} {
+			if err := store.WriteCostSample(t.Context(), r); err != nil {
+				t.Fatalf("WriteCostSample: %v", err)
+			}
+		}
+		d := &Daemon{clock: clockwork.NewFakeClockAt(now), openCostSampleBeads: func() beads.Client { return store }}
+		got, err := d.loadClaudePlanSamples(t.Context())
+		if err != nil {
+			t.Fatalf("loadClaudePlanSamples() error = %v, want nil", err)
+		}
+		want := []dashboard.ClaudePlanSample{sample(now.AddDate(0, 0, -89), 30), sample(now.AddDate(0, 0, -10), 20), sample(now.Add(-time.Minute), 12)}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("loadClaudePlanSamples() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("a store that does not open is an error, not no samples", func(t *testing.T) {
+		t.Parallel()
+		d := &Daemon{clock: clockwork.NewFakeClockAt(now)}
+		got, err := d.loadClaudePlanSamples(t.Context())
+		if err == nil {
+			t.Fatalf("loadClaudePlanSamples() error = nil, want the store's open error")
+		}
+		if got != nil {
+			t.Errorf("loadClaudePlanSamples() samples = %+v, want none on error", got)
+		}
+	})
+
+	t.Run("a failing read is an error, not no samples", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("bd sample list: connection refused")
+		store := beadsfake.New()
+		store.FailWith("sample list", boom)
+		d := &Daemon{clock: clockwork.NewFakeClockAt(now), openCostSampleBeads: func() beads.Client { return store }}
+		got, err := d.loadClaudePlanSamples(t.Context())
+		if !errors.Is(err, boom) {
+			t.Fatalf("loadClaudePlanSamples() error = %v, want %v", err, boom)
+		}
+		if got != nil {
+			t.Errorf("loadClaudePlanSamples() samples = %+v, want none on error", got)
+		}
+	})
+
+	t.Run("no rows is no samples and no error", func(t *testing.T) {
+		t.Parallel()
+		store := beadsfake.New()
+		d := &Daemon{clock: clockwork.NewFakeClockAt(now), openCostSampleBeads: func() beads.Client { return store }}
+		got, err := d.loadClaudePlanSamples(t.Context())
+		if err != nil {
+			t.Fatalf("loadClaudePlanSamples() error = %v, want nil", err)
+		}
+		if len(got) != 0 {
+			t.Errorf("loadClaudePlanSamples() = %+v, want no samples", got)
+		}
+	})
 }
