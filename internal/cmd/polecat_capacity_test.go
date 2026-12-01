@@ -319,20 +319,21 @@ func TestConcurrentPolecatAdmissionReservationsDoNotExceedCap(t *testing.T) {
 func TestApplyAgentFieldsToCapacitySnapshotSeparatesPendingMR(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name       string
-		fields     *beads.AgentFields
-		activeWork *beads.Issue
-		want       polecatCapacitySnapshot
+		name        string
+		fields      *beads.AgentFields
+		activeWork  *beads.Issue
+		disposition *polecat.WorkstateDisposition
+		want        polecatCapacitySnapshot
 	}{
 		{
-			name:   "active mr is pending capacity",
-			fields: &beads.AgentFields{AgentState: string(beads.AgentStateIdle), CleanupStatus: "clean", ActiveMR: "gt-mr-open"},
-			want:   polecatCapacitySnapshot{PendingMR: 1},
+			name:        "active mr is pending capacity",
+			disposition: &polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictPendingMR, ReuseStatus: "idle-pr-open"},
+			want:        polecatCapacitySnapshot{PendingMR: 1},
 		},
 		{
-			name:   "push failed remains recovery blocked",
-			fields: &beads.AgentFields{AgentState: string(beads.AgentStateIdle), CleanupStatus: "clean", ActiveMR: "gt-mr-open", PushFailed: true},
-			want:   polecatCapacitySnapshot{RecoveryBlocked: 1, capacityUsed: 1},
+			name:        "push failed remains recovery blocked",
+			disposition: &polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, NeedsRecovery: true, CountsTowardCapacity: true},
+			want:        polecatCapacitySnapshot{RecoveryBlocked: 1, capacityUsed: 1},
 		},
 		{
 			name:   "clean idle is reusable",
@@ -356,12 +357,36 @@ func TestApplyAgentFieldsToCapacitySnapshotSeparatesPendingMR(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			snapshot := polecatCapacitySnapshot{}
-			applyAgentFieldsToCapacitySnapshot(&snapshot, t.TempDir(), "gastown", "synth", tt.fields, tt.activeWork, nil)
+			if tt.disposition != nil {
+				applyWorkstateDispositionToCapacitySnapshot(&snapshot, polecat.StateIdle, *tt.disposition)
+			} else {
+				applyAgentFieldsToCapacitySnapshot(&snapshot, t.TempDir(), "gastown", "synth", tt.fields, tt.activeWork, nil)
+			}
 			if snapshot.Working != tt.want.Working || snapshot.RecoveryBlocked != tt.want.RecoveryBlocked || snapshot.ReusableIdle != tt.want.ReusableIdle || snapshot.PendingMR != tt.want.PendingMR || snapshot.capacityUsed != tt.want.capacityUsed {
 				t.Fatalf("snapshot = %+v, want %+v", snapshot, tt.want)
 			}
 		})
 	}
+}
+
+func TestApplyWorkstateDispositionToCapacitySnapshotCounts(t *testing.T) {
+	t.Parallel()
+	t.Run("idle-pr-open counts one pending MR", func(t *testing.T) {
+		t.Parallel()
+		snapshot := polecatCapacitySnapshot{}
+		applyWorkstateDispositionToCapacitySnapshot(&snapshot, polecat.StateIdle, polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictPendingMR, ReuseStatus: "idle-pr-open"})
+		if snapshot.PendingMR != 1 {
+			t.Fatalf("snapshot = %+v, want PendingMR 1", snapshot)
+		}
+	})
+	t.Run("recovery toward capacity counts one recovery-blocked seat", func(t *testing.T) {
+		t.Parallel()
+		snapshot := polecatCapacitySnapshot{}
+		applyWorkstateDispositionToCapacitySnapshot(&snapshot, polecat.StateIdle, polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, NeedsRecovery: true, CountsTowardCapacity: true})
+		if snapshot.RecoveryBlocked != 1 || snapshot.capacityUsed != 1 {
+			t.Fatalf("snapshot = %+v, want RecoveryBlocked 1, capacityUsed 1", snapshot)
+		}
+	})
 }
 
 func TestCapacitySnapshotRecoveryBlockedDoesNotAlwaysConsumeFreeCapacity(t *testing.T) {
