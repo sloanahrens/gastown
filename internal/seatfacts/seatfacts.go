@@ -33,6 +33,14 @@ type Facts struct {
 	// LastWorkBead is the bead the last turn ran on: the agent bead's
 	// last_source_issue.
 	LastWorkBead string
+	// Agent is the agent the seat was slung on, the record's agent field.
+	Agent string
+	// SlungBead is the bead the seat's current session was slung on, and ""
+	// when no sling is recorded.
+	SlungBead string
+	// TurnEndedAt is when the turn on the record ended, and the zero time while
+	// the sling is open.
+	TurnEndedAt time.Time
 	// Desired is the record's desired state, with an absent value read as
 	// run, as intent.Record.EffectiveDesired reads it.
 	Desired intent.Desired
@@ -61,10 +69,47 @@ func Read(townRoot string, s intent.Seat) (Facts, error) {
 		CleanupStatus: rec.CleanupStatus,
 		WorkBead:      rec.WorkBead,
 		LastWorkBead:  rec.LastWorkBead,
+		Agent:         rec.Agent,
+		SlungBead:     rec.SlungBead,
+		TurnEndedAt:   rec.TurnEndedAt,
 		Desired:       rec.EffectiveDesired(),
 		Held:          rec.Held(),
 		UpdatedAt:     rec.UpdatedAt,
 	}, nil
+}
+
+// The states State answers with. They equal beads.AgentStateWorking and
+// beads.AgentStateDone; this package imports nothing new, so they are spelled
+// out here.
+const (
+	stateWorking = "working"
+	stateDone    = "done"
+)
+
+// State answers from the facts of one record what state the seat is in and
+// which work bead it holds. The first rule that matches wins:
+//
+//  1. TurnState is set: that state, on WorkBead, which may be empty.
+//  2. SlungBead is set and TurnEndedAt is zero: working, on WorkBead when it is
+//     set and otherwise on SlungBead.
+//  3. WorkBead is set: done, on WorkBead.
+//  4. Otherwise the record is silent: "", "" and answered false.
+//
+// answered is false only for a silent record, so a caller can tell a record
+// that says nothing about the seat from one that says it is done.
+func State(f Facts) (state, workBead string, answered bool) {
+	switch {
+	case f.TurnState != "":
+		return f.TurnState, f.WorkBead, true
+	case f.SlungBead != "" && f.TurnEndedAt.IsZero():
+		if f.WorkBead != "" {
+			return stateWorking, f.WorkBead, true
+		}
+		return stateWorking, f.SlungBead, true
+	case f.WorkBead != "":
+		return stateDone, f.WorkBead, true
+	}
+	return "", "", false
 }
 
 // Disagreement is one fact the intent record and the agent bead answer

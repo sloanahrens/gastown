@@ -79,6 +79,26 @@ func TestAgentBeadRetireRead(t *testing.T) {
 			want: Facts{Desired: intent.DesiredPark, Held: true},
 		},
 		{
+			name: "a sling whose turn has ended",
+			write: func(t *testing.T, townRoot string) {
+				_, err := intent.Update(townRoot, retireSeat, func(r *intent.Record) error {
+					r.Agent = "claude"
+					r.SlungBead = "gt-slung"
+					r.TurnEndedAt = retireNow
+					return nil
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: Facts{
+				Agent:       "claude",
+				SlungBead:   "gt-slung",
+				TurnEndedAt: retireNow,
+				Desired:     intent.DesiredRun,
+			},
+		},
+		{
 			name: "a malformed record",
 			write: func(t *testing.T, townRoot string) {
 				writeRawRecord(t, townRoot, `{"turn_state": "done"`)
