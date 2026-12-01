@@ -2,12 +2,13 @@ package presubmit
 
 import (
 	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
 )
 
-// TestRunLandedIntegration holds one row per rule for the flags and the selection in front of the landed integration run: the default base HEAD^1 and a given base reach list, its packages and not-run files reach the run, a list error runs nothing, and an empty base or unknown flag calls nothing (gt-d4usdc).
+// TestRunLandedIntegration holds one row per rule for the flags and the selection in front of the landed integration run: the default base HEAD^1 and a given base reach list, its packages and not-run files reach the run, the seam gets the run's own stdout writer, a list error runs nothing, and an empty base or unknown flag calls nothing (gt-d4usdc, gt-qqq0wl).
 func TestRunLandedIntegration(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")
@@ -37,6 +38,7 @@ func TestRunLandedIntegration(t *testing.T) {
 			var lists int
 			var gotBase string
 			var calls [][]string
+			var otherWriter int
 			var out, errOut strings.Builder
 			list := func(base string) ([]RedBasePackage, []string, error) {
 				lists++
@@ -44,7 +46,13 @@ func TestRunLandedIntegration(t *testing.T) {
 				// Packages come back with the error, so ignoring it would run them.
 				return []RedBasePackage{{Dir: "pkg", Tests: []RedBaseTest{{Name: "TestA"}}}}, []string{"x_test.go"}, tt.listErr
 			}
-			goTest := func(args []string) error { calls = append(calls, args); return tt.goErr }
+			goTest := func(args []string, stdout io.Writer) error {
+				calls = append(calls, args)
+				if stdout != &out {
+					otherWriter++
+				}
+				return tt.goErr
+			}
 			got := RunLandedIntegration(tt.args, &out, &errOut, list, goTest)
 			if got != tt.want {
 				t.Errorf("exit = %d, want %d", got, tt.want)
@@ -54,6 +62,9 @@ func TestRunLandedIntegration(t *testing.T) {
 			}
 			if !reflect.DeepEqual(calls, tt.wantCalls) || out.String() != tt.wantOut {
 				t.Errorf("go test calls %q, stdout %q; want %q, %q", calls, out.String(), tt.wantCalls, tt.wantOut)
+			}
+			if otherWriter != 0 {
+				t.Errorf("%d go test calls got a writer other than the run's stdout", otherWriter)
 			}
 			if !strings.Contains(errOut.String(), tt.wantStderr) {
 				t.Errorf("stderr = %q, want one containing %q", errOut.String(), tt.wantStderr)
