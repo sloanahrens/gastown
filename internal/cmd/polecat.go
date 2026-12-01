@@ -770,17 +770,19 @@ func buildRigSeatsOn(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polec
 	}
 
 	// Every bead a seat looks up by id, read in one batch before the seats
-	// resolve (gt-9bjd3): the hook, the active MR (another rig's MR is outside
-	// this rig's index), the source issue (the assigned work, or the last one)
-	// and the work the listing found. Each seat is then served from memory
-	// rather than one bd show per polecat. The ids are the seats' own values.
+	// resolve (gt-9bjd3): the hook, the source issue (the assigned work, or the
+	// last one) and the work the listing found. Each seat is then served from
+	// memory rather than one bd show per polecat. The ids are the seats' own
+	// values. active_mr is left out: nothing writes the field since the merge
+	// queue was deleted, so a read-ahead of it could fetch only stale residue
+	// (gt-5aqaqp).
 	hookIDs := make([]string, 0, 4*len(polecatNames))
 	for _, name := range polecatNames {
 		if w := activeWork[name]; w != nil {
 			hookIDs = append(hookIDs, w.ID)
 		}
 		if fields := parsePolecatAgentFields(agents[polecatBeadIDForRig(r, r.Name, name)]); fields != nil {
-			hookIDs = append(hookIDs, strings.TrimSpace(fields.HookBead), strings.TrimSpace(fields.ActiveMR), strings.TrimSpace(fields.LastSourceIssue))
+			hookIDs = append(hookIDs, strings.TrimSpace(fields.HookBead), strings.TrimSpace(fields.LastSourceIssue))
 		}
 	}
 	hookIssues := newPolecatHookIssues(bd, hookIDs)

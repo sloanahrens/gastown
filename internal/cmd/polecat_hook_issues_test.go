@@ -105,22 +105,22 @@ func TestHookIssuesClassifyAsShowWould(t *testing.T) {
 	}
 }
 
-// TestActiveMRIsReadInTheBatch: an active merge request that the rig's index
-// does not hold (another rig's MR) is read in the batch, not with a Show of
-// its own. This is the per-polecat read the list used to pay.
-func TestActiveMRIsReadInTheBatch(t *testing.T) {
+// TestRoutedSourceIsReadInTheBatch: a last source issue that lives outside the
+// rig's listing (an hq- bead slung from the town) is read in the batch, not
+// with a Show of its own. This is the per-polecat read the list used to pay.
+func TestRoutedSourceIsReadInTheBatch(t *testing.T) {
 	t.Parallel()
-	src := &hookCountingBeads{issues: map[string]*beads.Issue{"be-mr1": {ID: "be-mr1", Status: "open"}}}
-	reader := newPolecatHookIssues(src, []string{"", "be-mr1", "be-mr1", "be-absent"})
-	issue, err := reader.Show("be-mr1")
-	if err != nil || issue == nil || issue.ID != "be-mr1" {
-		t.Fatalf("Show(be-mr1) = %v, %v; want the batched issue", issue, err)
+	src := &hookCountingBeads{issues: map[string]*beads.Issue{"hq-90m15": {ID: "hq-90m15", Status: "open"}}}
+	reader := newPolecatHookIssues(src, []string{"", "hq-90m15", "hq-90m15", "gt-absent"})
+	issue, err := reader.Show("hq-90m15")
+	if err != nil || issue == nil || issue.ID != "hq-90m15" {
+		t.Fatalf("Show(hq-90m15) = %v, %v; want the batched issue", issue, err)
 	}
-	if _, err := reader.Show("be-absent"); !errors.Is(err, beads.ErrNotFound) {
-		t.Fatalf("Show(be-absent) err = %v; want not found from the source", err)
+	if _, err := reader.Show("gt-absent"); !errors.Is(err, beads.ErrNotFound) {
+		t.Fatalf("Show(gt-absent) err = %v; want not found from the source", err)
 	}
 	if src.shows != 1 {
-		t.Errorf("Show calls = %d, want 1 (only be-absent)", src.shows)
+		t.Errorf("Show calls = %d, want 1 (only gt-absent)", src.shows)
 	}
 }
 
