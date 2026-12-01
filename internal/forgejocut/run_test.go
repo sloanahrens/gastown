@@ -1074,11 +1074,14 @@ func TestRunExitCodes(t *testing.T) {
 		if code := w.run(t, context.Background()); code != ExitFailure {
 			t.Fatalf("Run = %d, want 1 (output: %s)", code, w.output())
 		}
-		if !strings.Contains(w.stderr.String(), "sudo -u gt-forge gt-approve run "+forgejoprov.CutoverRule+" -- <its arguments>") {
-			t.Errorf("the failure does not name this command's broker rule:\n%s", w.stderr.String())
+		if !strings.Contains(w.stderr.String(), "set FORGEJO_ADMIN_TOKEN") {
+			t.Errorf("the failure does not say to set FORGEJO_ADMIN_TOKEN:\n%s", w.stderr.String())
 		}
-		if strings.Contains(w.stderr.String(), "run forgejo-cutover --") {
-			t.Errorf("the failure names the retired shell script's broker rule:\n%s", w.stderr.String())
+		if !strings.Contains(w.stderr.String(), "FORGEJO_ADMIN_TOKEN= in "+absent) {
+			t.Errorf("the failure does not name the token file %q as a source:\n%s", absent, w.stderr.String())
+		}
+		if strings.Contains(w.stderr.String(), "gt-approve") {
+			t.Errorf("the failure names a broker command:\n%s", w.stderr.String())
 		}
 		if strings.Contains(w.output(), decoy) {
 			t.Fatalf("the failure echoes a token from a file it should not read:\n%s", w.output())

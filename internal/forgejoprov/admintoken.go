@@ -175,16 +175,17 @@ func (e noAdminToken) Error() string { return e.text }
 // Unwrap returns ErrNoAdminToken, so errors.Is recognizes the case.
 func (e noAdminToken) Unwrap() error { return ErrNoAdminToken }
 
-// The auth broker's run rules for the three forgejo commands. Go code reads
-// the names only from these constants: the no-admin-token messages and the
-// tests use them. Human-facing docs (docs/forgejo-runbook.md, docs/reference.md
-// and the design and plugin docs) spell the names out on purpose, because an
-// operator types them at gt-approve; when a name changes here, those docs
-// change in the same commit.
+// The auth broker's run rules for the three forgejo commands that run through
+// it: provision, resync and probe. The cutover runs directly with the admin
+// token the town holds, so it has no rule. Go code reads the names only from
+// these constants: the no-admin-token messages and the tests use them.
+// Human-facing docs (docs/forgejo-runbook.md, docs/reference.md and the design
+// and plugin docs) spell the names out on purpose, because an operator types
+// them at gt-approve; when a name changes here, those docs change in the same
+// commit.
 const (
 	ProvisionRule = "forgejo-provision-go"
 	ResyncRule    = "forgejo-resync-go"
-	CutoverRule   = "forgejo-cutover-go"
 	ProbeRule     = "forgejo-probe-go"
 )
 

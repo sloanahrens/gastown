@@ -8,21 +8,21 @@ procedures, and every class of landing failure. The why behind every rule the
 provisioner sets is in [forgejo-primary-landing.md](design/forgejo-primary-landing.md);
 this page is the operations.
 
-Provision, resync and cutover run as Go commands (`cmd/forgejo-provision`,
-`cmd/forgejo-resync`, `cmd/forgejo-cutover`) through the auth broker's run act —
+Provision and resync run as Go commands (`cmd/forgejo-provision`,
+`cmd/forgejo-resync`) through the auth broker's run act —
 `sudo -u gt-forge gt-approve run <rule> -- <its own arguments>`, with the rules
-`forgejo-provision-go`, `forgejo-resync-go` and `forgejo-cutover-go` (the
-constants `ProvisionRule`, `ResyncRule` and `CutoverRule` in
-`internal/forgejoprov/admintoken.go` are the source of these names; below, the
-commands write `<provision rule>`, `<resync rule>` and `<cutover rule>`). The
-operator installed all four broker programs (those three and
-`forgejo-sources-secret-go`) and pinned their hashes in the broker policy at
-the 2026-11-11 sitting. The broker shows the program, its hash, the account, the
-repositories and the scopes, asks for `yes` on the terminal, and mints a token
-scoped to that rule for the length of the run. Before running one by hand, read
+`forgejo-provision-go` and `forgejo-resync-go` (the constants `ProvisionRule`
+and `ResyncRule` in `internal/forgejoprov/admintoken.go` are the source of these
+names; below, the commands write `<provision rule>` and `<resync rule>`). The
+cutover (`cmd/forgejo-cutover`) does not run through the broker: it acts on the
+town with the admin token the town holds. The operator installed the broker
+programs and pinned their hashes in the broker policy at the 2026-11-11 sitting.
+The broker shows the program, its hash, the account, the repositories and the
+scopes, asks for `yes` on the terminal, and mints a token scoped to that rule
+for the length of the run. Before running one by hand, read
 `docs/auth-broker.md` in the devops rig (section 4.5). A command the broker runs
-calls the others in process (a cutover's provisioning step, a resync's
-restore), so the outer rule's token covers the whole run.
+calls the others in process (a resync's restore), so the outer rule's token
+covers the whole run.
 
 ## What `forgejo-provision` converges
 
@@ -226,9 +226,11 @@ the time, with `epoch=` as the Unix time of the run in seconds and each green ru
 overwriting the last. A `--dry-run` writes no record, so it prints the probe
 instead of running it.
 
-`sudo -u gt-forge gt-approve run <cutover rule> -- <rig> --repo OWNER/NAME`
-runs the procedure; `--help` lists the flags, and the `forgejocut` package comment gives the
-order and the reason for each step. It refuses while a `gt:ready-to-land` bead
+`forgejo-cutover <rig> --repo OWNER/NAME` runs the procedure directly, with no
+broker run. It reads `FORGEJO_ADMIN_TOKEN` from the environment, or from the
+file named by `--admin-token-file` when the environment has none. `--help` lists
+the flags, and the `forgejocut` package comment gives the order and the reason
+for each step. It refuses while a `gt:ready-to-land` bead
 is queued. `--dry-run` prints every command and writes nothing.
 
 The Go port of step 5 (`internal/forgejocut`, gt-tpg0p.48) repoints `origin` in the
