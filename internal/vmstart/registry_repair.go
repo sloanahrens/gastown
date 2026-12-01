@@ -55,10 +55,10 @@ func waitRegistrySettled(ctx context.Context, run Runner, sleep func(time.Durati
 	}
 }
 
-// RepairRegistry cancels the gt-control VM's ssh forward of the Mac's registry
-// port, when one holds it, and restarts gt-registry, returning the commands
-// that ran, running nothing when the gt-sbx forward owns the port and the
-// registry answers there (gt-77zpql).
+// RepairRegistry reads who owns the Mac's registry port, then cancels the
+// gt-control VM's ssh forward of the port, when one holds it, and restarts
+// gt-registry, returning the commands that ran, running nothing when the gt-sbx
+// forward owns the port and the registry answers there (gt-77zpql).
 func RepairRegistry(ctx context.Context, run Runner, home string) ([]Step, error) {
 	if run == nil {
 		return nil, errors.New("RepairRegistry: nil runner")
@@ -70,6 +70,13 @@ func RepairRegistry(ctx context.Context, run Runner, home string) ([]Step, error
 	if err != nil {
 		return nil, fmt.Errorf("repair the registry forward: %w", err)
 	}
+	return repairRegistryOwner(ctx, run, home, owner)
+}
+
+// repairRegistryOwner repairs the registry forward from an owner the caller has
+// already read, so a caller that waited on the owner does not read it again
+// (gt-hdhtid).
+func repairRegistryOwner(ctx context.Context, run Runner, home string, owner Owner) ([]Step, error) {
 	if owner.Profile == profileSandbox && owner.Healthy {
 		return nil, nil
 	}

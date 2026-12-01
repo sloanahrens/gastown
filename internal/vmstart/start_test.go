@@ -380,11 +380,11 @@ func TestVMStartRepairsOrder(t *testing.T) {
 	}
 }
 
-// TestVMStartRegistryWaits: the registry step reads the owner again after a
-// pause until the registry answers or a gt-control forward owns the port,
-// which waiting cannot fix. A registry still unhealthy at the bound is repaired
-// once with no further retry, and a failed read fails the step with that error
-// and runs no repair (gt-hdhtid).
+// TestVMStartRegistryWaits: the registry step reads the owner after a pause
+// until the registry answers or a gt-control forward owns the port, which
+// waiting cannot fix. A registry still unhealthy at the bound is repaired once
+// with no further retry, and a failed read fails the step with that error and
+// runs no repair (gt-hdhtid).
 func TestVMStartRegistryWaits(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("the listener read failed")
@@ -396,12 +396,12 @@ func TestVMStartRegistryWaits(t *testing.T) {
 		wantRepairs int
 		wantErr     bool
 	}{
-		{name: "healthy on a later read", listeners: slices.Repeat([]string{listenerSandbox}, 3),
-			healths: []string{"503", "200", "200"}, wantSleeps: []time.Duration{registryWaitPause}},
-		{name: "a gt-control owner", listeners: slices.Repeat([]string{listenerControl}, 2),
-			healths: []string{"200", "200"}, wantRepairs: 1},
-		{name: "still unhealthy at the bound", listeners: slices.Repeat([]string{listenerSandbox}, registryWaitReads+1),
-			healths:    slices.Repeat([]string{"503"}, registryWaitReads+1),
+		{name: "healthy on a later read", listeners: slices.Repeat([]string{listenerSandbox}, 2),
+			healths: []string{"503", "200"}, wantSleeps: []time.Duration{registryWaitPause}},
+		{name: "a gt-control owner", listeners: []string{listenerControl},
+			healths: []string{"200"}, wantRepairs: 1},
+		{name: "still unhealthy at the bound", listeners: slices.Repeat([]string{listenerSandbox}, registryWaitReads),
+			healths:    slices.Repeat([]string{"503"}, registryWaitReads),
 			wantSleeps: slices.Repeat([]time.Duration{registryWaitPause}, registryWaitReads-1), wantRepairs: 1},
 		{name: "a failed owner read", listeners: []string{listenerSandbox},
 			healths: []string{"503"}, wantSleeps: []time.Duration{registryWaitPause}, wantErr: true},
