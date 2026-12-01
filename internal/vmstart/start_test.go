@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,18 @@ func startQueues(starts map[string][]reply) map[string][]reply {
 		queues[key] = replies
 	}
 	return queues
+}
+
+// registryReads queues one RegistryOwner read per listener and health code, in
+// order, each read reporting the same pid.
+func registryReads(queues map[string][]reply, listeners, healths []string) {
+	lsof, ps, curl := cmdKey(registryLsofArgv), cmdKey(repairPSArgv("4242")), cmdKey(registryCurlArgv)
+	queues[lsof], queues[ps], queues[curl] = nil, nil, nil
+	for i, listener := range listeners {
+		queues[lsof] = append(queues[lsof], reply{out: "p4242\n"})
+		queues[ps] = append(queues[ps], reply{out: listener})
+		queues[curl] = append(queues[curl], reply{out: healths[i]})
+	}
 }
 
 // repairReads are the calls Start makes after the container start when both VMs
@@ -364,6 +377,65 @@ func TestVMStartRepairsOrder(t *testing.T) {
 	}
 	if got := r.calls[3:]; !reflect.DeepEqual(got, repairReads) {
 		t.Fatalf("calls after the container start = %q, want %q", got, repairReads)
+	}
+}
+
+// TestVMStartRegistryWaits: the registry step reads the owner after a pause
+// until the registry answers or a gt-control forward owns the port, which
+// waiting cannot fix. A registry still unhealthy at the bound is repaired once
+// with no further retry, and a failed read fails the step with that error and
+// runs no repair (gt-hdhtid).
+func TestVMStartRegistryWaits(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("the listener read failed")
+	cases := []struct {
+		name        string
+		listeners   []string
+		healths     []string
+		wantSleeps  []time.Duration
+		wantRepairs int
+		wantErr     bool
+	}{
+		{name: "healthy on a later read", listeners: slices.Repeat([]string{listenerSandbox}, 2),
+			healths: []string{"503", "200"}, wantSleeps: []time.Duration{registryWaitPause}},
+		{name: "a gt-control owner", listeners: []string{listenerControl},
+			healths: []string{"200"}, wantRepairs: 1},
+		{name: "still unhealthy at the bound", listeners: slices.Repeat([]string{listenerSandbox}, registryWaitReads),
+			healths:    slices.Repeat([]string{"503"}, registryWaitReads),
+			wantSleeps: slices.Repeat([]time.Duration{registryWaitPause}, registryWaitReads-1), wantRepairs: 1},
+		{name: "a failed owner read", listeners: []string{listenerSandbox},
+			healths: []string{"503"}, wantSleeps: []time.Duration{registryWaitPause}, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			queues := startQueues(startStarts())
+			registryReads(queues, tc.listeners, tc.healths)
+			if tc.wantErr {
+				lsof := cmdKey(registryLsofArgv)
+				queues[lsof] = append(queues[lsof], reply{err: readErr})
+			}
+			queues[cmdKey(repairTailArgv)] = []reply{{out: repairLog}}
+			queues[cmdKey(repairCancelArgv("60022"))] = []reply{{}}
+			queues[cmdKey(repairRestartArgv)] = []reply{{}}
+			r := &queueRunner{queues: queues}
+			var slept []time.Duration
+			report, err := Start(context.Background(), r.run, recordingSleep(&slept), repairClock, repairHome)
+			if !reflect.DeepEqual(slept, tc.wantSleeps) {
+				t.Fatalf("slept %v, want %v", slept, tc.wantSleeps)
+			}
+			repairs := strings.Count(strings.Join(reportCommands(report), "\n"), cmdKey(repairRestartArgv))
+			if repairs != tc.wantRepairs {
+				t.Fatalf("report repairs = %d, want %d: %s", repairs, tc.wantRepairs, report)
+			}
+			if tc.wantErr {
+				if !errors.Is(err, readErr) {
+					t.Fatalf("Start over a failed read = %v, want it to wrap %q: %s", err, readErr, report)
+				}
+			} else if err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+		})
 	}
 }
 
