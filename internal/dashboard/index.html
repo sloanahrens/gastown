@@ -2769,19 +2769,14 @@ function renderDisk(s) {
     // age; a stamp the page cannot use has no age to give and says so instead.
     let warn = r.used_pct >= 90 || (r.days_left_ok && r.days_left < 7);
     let line = r.name + " disk " + r.used_pct + "% used (" + diskGiB(r.used_bytes || 0) + " of " + diskGiB(r.total_bytes || 0) + " GiB), " + diskGrowthText(r);
-    if (neverRead(r.sampled_at)) {
-      warn = true;
-      line += ", sample time unknown";
-    } else if ((Date.now() - new Date(r.sampled_at).getTime()) / 1000 > DISK_SAMPLE_STALE_SEC) {
-      warn = true;
-      line += ", last sample " + age(r.sampled_at) + " ago";
-    }
+    const lastSec = neverRead(r.sampled_at) ? null : (Date.now() - new Date(r.sampled_at).getTime()) / 1000;
+    if (lastSec === null) { warn = true; line += ", sample time unknown"; }
+    else if (lastSec > DISK_SAMPLE_STALE_SEC) { warn = true; line += ", last sample " + age(r.sampled_at) + " ago"; }
     box.append(el("div", warn ? "warnc" : "", line));
   }
 }
 
-// A reading more than two hours old is not current — the disk patrol may have
-// stopped — so the line says its age and takes the warning colour (gt-doqmt9).
+// DISK_SAMPLE_STALE_SEC is the age past which a disk's last sample is not current (gt-doqmt9).
 const DISK_SAMPLE_STALE_SEC = 2 * 60 * 60;
 
 // diskGrowthText is one disk's growth as its line words it: the rates the
