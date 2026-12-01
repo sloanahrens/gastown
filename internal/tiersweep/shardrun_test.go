@@ -33,12 +33,15 @@ func runFlag(argv []string) string {
 	return ""
 }
 
+// shardPrinted is the JSON object line a test prints; test2json passes it on as output.
+const shardPrinted = `{"fixture":"printed"}`
+
 // shardFake is the Exec a shard test injects. The build succeeds, -test.list
-// prints the listed tests, and a -test.run command reports each listed test its
-// pattern selects, as a test binary does with -test.v=test2json. A dropped test
-// is never reported; a failing one is reported as failed, and its shard exits 1.
-// buildFails and listFails make the build or the list exit 1 instead. Every
-// command is recorded with the directory it ran in.
+// prints the listed tests, and a -test.run command run through go tool test2json
+// reports each listed test its pattern selects. A bare binary prints only
+// shardPrinted. A dropped test is never reported; a failing one is reported as
+// failed, and its shard exits 1. buildFails and listFails make the build or the
+// list exit 1 instead. Every command is recorded with the directory it ran in.
 type shardFake struct {
 	mu         sync.Mutex
 	listed     []string
@@ -89,6 +92,12 @@ func (f *shardFake) exec(dir string, _ []string, argv []string, out io.Writer) i
 		return 0
 	case pattern != "":
 		f.patterns = append(f.patterns, pattern)
+		if !slices.Contains(argv, "test2json") {
+			// A bare binary's output has no events: its JSON line is not one.
+			fmt.Fprintln(out, shardPrinted)
+			return 0
+		}
+		writeShardEvent(out, testEvent{Action: "output", Output: shardPrinted + "\n"})
 		selects := regexp.MustCompile(pattern)
 		code := 0
 		for _, n := range f.listed {
@@ -183,7 +192,8 @@ func TestShardCommandFlagsJoined(t *testing.T) {
 			continue
 		}
 		shards++
-		for _, a := range c.argv[1:] { // the binary is the first argument: no prefix
+		bin := slices.IndexFunc(c.argv, func(a string) bool { return strings.HasSuffix(a, ".test") })
+		for _, a := range c.argv[bin+1:] {
 			if !strings.HasPrefix(a, "-test.") || (a != "-test.paniconexit0" && !strings.Contains(a, "=")) {
 				t.Errorf("shard argument %q is not a -test. flag joined to its value: %q", a, c.argv)
 			}
@@ -191,6 +201,41 @@ func TestShardCommandFlagsJoined(t *testing.T) {
 	}
 	if shards != 3 {
 		t.Fatalf("shard runs = %d, want 3", shards)
+	}
+}
+
+// TestShardCommandRunsThroughTest2JSON: each shard's command is go tool test2json
+// for the package, then the test binary, so its output is read as events.
+func TestShardCommandRunsThroughTest2JSON(t *testing.T) {
+	t.Parallel()
+	f := &shardFake{listed: fixtureTests}
+	var stderr bytes.Buffer
+	shardRunner(t, f, &stderr).Tier(TierIntegration, ".", nil, taggedArgs, []string{fixturePkg})
+	want := []string{"go", "tool", "test2json", "-t", "-p", fixturePkg}
+	var shards int
+	for _, c := range f.calls {
+		if runFlag(c.argv) == "" {
+			continue
+		}
+		shards++
+		if len(c.argv) < len(want) || !slices.Equal(c.argv[:len(want)], want) {
+			t.Errorf("shard command %q does not start with %q", c.argv, want)
+		}
+	}
+	if shards != 3 {
+		t.Fatalf("shard runs = %d, want 3", shards)
+	}
+}
+
+// TestShardRealBinaryOutput: a test that prints a JSON object line still has every
+// listed test counted as run (gt-d7ngi0).
+func TestShardRealBinaryOutput(t *testing.T) {
+	t.Parallel()
+	f := &shardFake{listed: fixtureTests}
+	var stderr bytes.Buffer
+	counts := shardRunner(t, f, &stderr).Tier(TierIntegration, ".", nil, taggedArgs, []string{fixturePkg})
+	if counts.Passed != 1 || counts.Failed != 0 {
+		t.Fatalf("counts = %+v, want the package passed; stderr:\n%s", counts, stderr.String())
 	}
 }
 
