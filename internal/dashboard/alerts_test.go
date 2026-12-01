@@ -792,6 +792,37 @@ func TestOneRejectionLoggedTwiceAlertsOnce(t *testing.T) {
 	}
 }
 
+// A line that only mentions a rejection, such as the escalation and the
+// attention line quoting it, is not a rejection of its own: the two worker lines
+// of one rejection are the alert, and the mentions raise nothing.
+func TestRejectionMentionRaisesNoAlert(t *testing.T) {
+	t.Parallel()
+	worker1 := Entry{Seq: 30, At: alertBase, Kind: "daemon", Text: "landing_worker: [land] gt-9: rejected (review): om requested changes (score 0.50)"}
+	worker2 := Entry{Seq: 31, At: alertBase, Kind: "daemon", Text: "landing_worker: gastown: gt-9: landing rejected (review): om requested changes (score 0.50)"}
+	escalation := Entry{Seq: 32, At: alertBase, Kind: "escalations", Text: "escalation: Landing of gt-9 (gastown/polecats/rictus) was rejected (review)"}
+	cleared := Entry{Seq: 33, At: alertBase, Kind: "attention", Text: "attention: cleared: Landing of gt-9 (gastown/polecats/rictus) was rejected (review)"}
+
+	cases := []struct {
+		name    string
+		entries []Entry
+		want    int
+	}{
+		{"the two worker lines, an escalation and a cleared line raise one alert", []Entry{worker1, worker2, escalation, cleared}, 1},
+		{"an escalation line alone raises no alert", []Entry{escalation}, 0},
+	}
+	for _, tc := range cases {
+		a := NewAlerter(func() time.Time { return alertBase })
+		got := a.Observe(State{}, State{}, tc.entries)
+		if len(got) != tc.want {
+			t.Errorf("%s: %d alerts, want %d: %+v", tc.name, len(got), tc.want, got)
+			continue
+		}
+		if tc.want == 1 && got[0].Bead != "gt-9" {
+			t.Errorf("%s: alert %+v does not name gt-9", tc.name, got[0])
+		}
+	}
+}
+
 // The first snapshot after a page connects is taken before the polecat summary
 // has been read, so it lists no polecats. The baseline is the first snapshot
 // that does: a polecat that was already stalled is not news.
