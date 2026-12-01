@@ -25,8 +25,8 @@ func omWeeklyDraw(t *testing.T, dom *pageDOM, m any) bool {
 }
 
 // The om trend draws the rejected share as a line with a dot and its percent at
-// each week, the week and its landings under the dot, the labelled 10% and 20%
-// gridlines, and the heading.
+// each week, the week's date and landings under the dot, each dot's title naming
+// the week and its landings, the labeled 10% and 20% gridlines, and the heading.
 func TestOMWeeklyTrendDrawsTheLineDotsAndLabels(t *testing.T) {
 	t.Parallel()
 
@@ -55,19 +55,25 @@ func TestOMWeeklyTrendDrawsTheLineDotsAndLabels(t *testing.T) {
 			t.Errorf("the point labels %q have no %q", pcts, want)
 		}
 	}
-	wks := strings.Join(mangoTexts(t, dom, "mgtwk"), "|")
-	for _, want := range []string{"wk of 10-05 (27)", "wk of 10-12 (34)", "wk of 10-19 (21)"} {
-		if !strings.Contains(wks, want) {
-			t.Errorf("the week labels %q have no %q", wks, want)
-		}
+	if got := mangoAttrs(t, dom, "mgchart", "viewBox"); len(got) != 1 || got[0] != "0 0 700 184" {
+		t.Errorf("the chart's viewBox reads %q, want one row taller than the plot's 170 for the count line", got)
+	}
+	if got := strings.Join(mangoTexts(t, dom, "mgtwk"), "|"); got != "10-05|10-12|10-19" {
+		t.Errorf("the week dates read %q, want each week's MM-DD", got)
+	}
+	if got := strings.Join(mangoTexts(t, dom, "mgtwkn"), "|"); got != "(27)|(34)|(21)" {
+		t.Errorf("the week counts read %q, want each week's landings in parentheses", got)
+	}
+	if got := strings.Join(mangoTexts(t, dom, "mgtdot"), "|"); got != "wk of 10-05: 27 landings|wk of 10-12: 34 landings|wk of 10-19: 21 landings" {
+		t.Errorf("the dots' titles read %q, want the week and its landings on each", got)
 	}
 	if got := strings.Join(mangoTexts(t, dom, "mgtytick"), "|"); got != "10%|20%" {
 		t.Errorf("the gridline labels read %q, want the 10%% and 20%% marks", got)
 	}
 }
 
-// A partial week is drawn as a hollow dot labelled partial; a complete week
-// beside it keeps a filled dot and no such label. Drawing the partial week
+// A partial week is drawn as a hollow dot whose title says partial; a complete
+// week beside it keeps a filled dot and no such title. Drawing the partial week
 // filled fails the fill row.
 func TestOMWeeklyTrendDrawsThePartialWeekHollowAndLabelled(t *testing.T) {
 	t.Parallel()
@@ -89,9 +95,49 @@ func TestOMWeeklyTrendDrawsThePartialWeekHollowAndLabelled(t *testing.T) {
 	if fills := mangoAttrs(t, dom, "mgtdot", "fill"); len(fills) != 2 || fills[0] != "var(--teal)" {
 		t.Errorf("the complete week's dot is filled %v, want the solid teal dot", fills)
 	}
-	wks := mangoTexts(t, dom, "mgtwk")
-	if len(wks) != 2 || !strings.Contains(wks[1], "partial") || strings.Contains(wks[0], "partial") {
-		t.Errorf("the week labels read %q, want only the partial week's label to say partial", wks)
+	if got := strings.Join(mangoTexts(t, dom, "mgtwk"), "|"); got != "10-05|10-12" {
+		t.Errorf("the week dates read %q, want the partial week's date with no partial label", got)
+	}
+	if got := strings.Join(mangoTexts(t, dom, "mgtdot"), "|"); got != "wk of 10-05: 27 landings|wk of 10-12: 34 landings, partial" {
+		t.Errorf("the dots' titles read %q, want only the partial week's title to say partial", got)
+	}
+}
+
+// Twenty weeks are too many to label at every dot, so the date labels thin to
+// every k-th week back from the newest. Every two drawn dates stand at least 44
+// units apart, the newest week is labeled, and every week keeps its dot.
+// Drawing a label under every week fails the spacing check.
+func TestOMWeeklyTrendThinsCrowdedWeekLabels(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)
+	weeks := make([]map[string]any, 0, 20)
+	for i := 0; i < 20; i++ {
+		weeks = append(weeks, mangoPageWeek(start.AddDate(0, 0, 7*i).Format("2006-01-02"), 10+i, 0.10))
+	}
+	dom := newPageDOM(t)
+	m := mangoPageState(MangoFresh, "fresh")
+	m["weekly"] = weeks
+	if !omWeeklyDraw(t, dom, m) {
+		t.Fatal("omWeeklyTrend drew no block for a fresh panel with twenty weeks")
+	}
+	if got := mangoAttrs(t, dom, "mgtdot", "cx"); len(got) != 20 {
+		t.Errorf("the trend draws %d dots for twenty weeks, want every week's dot", len(got))
+	}
+	dates := mangoTexts(t, dom, "mgtwk")
+	xs := mangoAttrs(t, dom, "mgtwk", "x")
+	if len(dates) < 2 || len(xs) != len(dates) {
+		t.Fatalf("the trend draws %d week dates for twenty weeks, want a thinned set of at least two", len(dates))
+	}
+	if newest := start.AddDate(0, 0, 7*19).Format("01-02"); dates[len(dates)-1] != newest {
+		t.Errorf("the last date drawn reads %q, want the newest week %q", dates[len(dates)-1], newest)
+	}
+	for i := 0; i < len(xs); i++ {
+		for j := i + 1; j < len(xs); j++ {
+			if gap := math.Abs(mustFloat(t, xs[i]) - mustFloat(t, xs[j])); gap < 44 {
+				t.Errorf("the week dates %q and %q stand %.1f units apart, want at least 44", dates[i], dates[j], gap)
+			}
+		}
 	}
 }
 
@@ -313,7 +359,7 @@ func TestOMWeeklyInPanel(t *testing.T) {
 		if !strings.Contains(last.Text, "Rejected before landing, by week") {
 			t.Errorf("the body's last block reads %q, want the weekly trend's heading", last.Text)
 		}
-		if !strings.Contains(last.Text, "wk of 10-12 (34)") {
+		if !strings.Contains(last.Text, "10-12") || !strings.Contains(last.Text, "(34)") {
 			t.Errorf("the body's last block reads %q, want the weeks the Mango analysis carries", last.Text)
 		}
 	})
@@ -374,13 +420,13 @@ func TestOMWeeklyInPanel(t *testing.T) {
 		}
 
 		push(first)
-		if got := omLastChild(t, dom).Text; !strings.Contains(got, "wk of 09-07 (10)") {
+		if got := omLastChild(t, dom).Text; !strings.Contains(got, "09-07") || !strings.Contains(got, "(10)") {
 			t.Fatalf("the first push draws %q, want the first reading's weeks", got)
 		}
 
 		push(second)
 		got := omLastChild(t, dom).Text
-		if !strings.Contains(got, "wk of 10-12 (34)") || strings.Contains(got, "wk of 09-07 (10)") {
+		if !strings.Contains(got, "10-12") || !strings.Contains(got, "(34)") || strings.Contains(got, "09-07") {
 			t.Errorf("after a push that changes only s.mango the body reads %q, want the second reading's weeks: the pane skipped a reading it draws from", got)
 		}
 	})
