@@ -808,7 +808,7 @@ func TestImagePinsRefreshBeadNamesBDPin(t *testing.T) {
 					t.Errorf("Constraints do not carry %q:\n%s", want, constraints)
 				}
 			}
-			wantGate := "go test ./internal/daemonimage -count=1 passes, and go test ./internal/ci/ctxlabels -count=1 passes."
+			wantGate := "The landing gate runs go test ./internal/daemonimage -count=1 and go test ./internal/ci/ctxlabels -count=1."
 			if got := sectionBody(draft.Description, "Gate"); got != wantGate {
 				t.Errorf("Gate = %q, want %q", got, wantGate)
 			}
@@ -842,12 +842,53 @@ func TestImagePinsRefreshBeadWithoutBDUnchanged(t *testing.T) {
 	if got := sectionBody(draft.Description, "Constraints"); got != wantConstraints {
 		t.Errorf("Constraints = %q, want %q", got, wantConstraints)
 	}
-	if got, want := sectionBody(draft.Description, "Gate"), "go test ./internal/daemonimage -count=1 passes."; got != want {
+	if got, want := sectionBody(draft.Description, "Gate"), "The landing gate runs go test ./internal/daemonimage -count=1."; got != want {
 		t.Errorf("Gate = %q, want %q", got, want)
 	}
-	wantAcceptance := "- [ ] deploy/daemon/image-pins and deploy/polecat/seed-pins name each source tip named in this bead's Goal, and git diff shows only those commit lines changed\n" +
-		"- [ ] go test ./internal/daemonimage -count=1 passes"
+	wantAcceptance := "- [ ] deploy/daemon/image-pins and deploy/polecat/seed-pins name each source tip named in this bead's Goal, and git diff shows only those commit lines changed"
 	if draft.Acceptance != wantAcceptance || sectionBody(draft.Description, "Acceptance") != wantAcceptance {
 		t.Errorf("acceptance field = %q, want %q in the field and the section", draft.Acceptance, wantAcceptance)
+	}
+}
+
+// TestImagePinsRefreshBoxesNeedNoRun: a seat that runs nothing must be able to
+// tick every box of the refresh bead, so each draft, with bd and without it, has
+// one acceptance box, the box holds no go test, and its Gate names the tests the
+// landing gate runs (gt-e6b2xq).
+func TestImagePinsRefreshBoxesNeedNoRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		pins     []ImagePinState
+		wantGate string
+	}{
+		{
+			name:     "without bd",
+			pins:     []ImagePinState{refreshPin("om", pinOM, tipOM, 21)},
+			wantGate: "The landing gate runs go test ./internal/daemonimage -count=1.",
+		},
+		{
+			name:     "with bd",
+			pins:     []ImagePinState{refreshPin("bd", pinBD, tipBD, 22)},
+			wantGate: "The landing gate runs go test ./internal/daemonimage -count=1 and go test ./internal/ci/ctxlabels -count=1.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			draft, err := imagePinsRefreshBead(tt.pins, refreshFiledAt)
+			if err != nil {
+				t.Fatalf("imagePinsRefreshBead: %v", err)
+			}
+			if got := strings.Count(draft.Acceptance, "- [ ] "); got != 1 {
+				t.Errorf("acceptance field has %d boxes, want 1:\n%s", got, draft.Acceptance)
+			}
+			if strings.Contains(draft.Acceptance, "go test") {
+				t.Errorf("acceptance field names a go test a seat cannot tick:\n%s", draft.Acceptance)
+			}
+			if got := sectionBody(draft.Description, "Gate"); got != tt.wantGate {
+				t.Errorf("Gate = %q, want %q", got, tt.wantGate)
+			}
+		})
 	}
 }
