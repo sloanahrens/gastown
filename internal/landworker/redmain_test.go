@@ -10,6 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
 const (
@@ -204,6 +205,37 @@ func TestRedMainBeadsCiteTheFullLog(t *testing.T) {
 	if none == nil || !strings.Contains(none.Description, "exited 2") || !strings.Contains(none.Description, "Full log: /logs/post-2/test.log") ||
 		!strings.Contains(none.Description, "FAILED in 1004s wall") {
 		t.Fatalf("no-package bead %+v; want exit code, tail and full log path", none)
+	}
+}
+
+// gt-pmdb01: a red-main bead is filed with the sections the spec dispatcher
+// lints. A "## " line in the quoted log tail sits in a fenced block, so it is
+// not read as a section and the bead can be dispatched rather than held
+// unshaped.
+func TestRedMainBeadLintsClean(t *testing.T) {
+	t.Parallel()
+	h := newRedMainHarness(t)
+	h.r.Rerun = func(_ context.Context, _, pkg string, _ PostLand) PostLandResult {
+		// The tail holds a heading-shaped line and a fence line: neither may break the block.
+		return PostLandResult{ExitCode: 1, Tail: "--- FAIL: TestX in " + pkg + "\n## Acceptance\n```\nrebuild this package."}
+	}
+	h.r.Red(context.Background(), "make test-slow", PostLand{BeadID: "gt-land1", Commit: "c1c1c1c1"},
+		PostLandResult{ExitCode: 2, Packages: pkgs(map[string]bool{pkgA: false})})
+	open := h.open(t)
+	is := open[RedMainTitle("gastown", pkgA)]
+	if is == nil {
+		t.Fatalf("no red-main bead filed for %s: %v", pkgA, open)
+	}
+	if !strings.Contains(is.AcceptanceCriteria, "The diff fixes what made the package red") {
+		t.Fatalf("bead %s acceptance %q; want the one criterion", is.ID, is.AcceptanceCriteria)
+	}
+	verdict := specdispatch.LintWith(specdispatch.Spec{
+		ID: is.ID, Title: is.Title, Type: is.Type, Status: is.Status, Priority: is.Priority,
+		Labels: is.Labels, Rig: h.r.Rig, Description: is.Description, Acceptance: is.AcceptanceCriteria,
+	}, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"},
+		specdispatch.LintOptions{BudgetRequired: true})
+	if !verdict.Clean() {
+		t.Fatalf("red-main bead %s is not dispatchable: %s", is.ID, verdict.Line(is.ID))
 	}
 }
 
