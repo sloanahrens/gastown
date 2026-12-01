@@ -3843,7 +3843,9 @@ function renderOM(s) {
     const d = document.createElement("details");
     d.open = isOpen;
     d.ontoggle = () => { setOpen(d.open); saveOMOpen(); };
-    d.append(el("summary", "title", title), ...kids);
+    // A node title is the summary itself; a string builds the plain one.
+    const sum = typeof title === "string" ? el("summary", "title", title) : title;
+    d.append(sum, ...kids);
     box.append(d);
   };
 
@@ -3853,6 +3855,9 @@ function renderOM(s) {
   const wins = om.windows || [];
   const day = wins.find(w => w.label === "24h") || wins[0];
   const reusedCol = wins.some(w => w.reused);
+  // om.rejects_unread says the review log could not be read, so the rejected
+  // counts the windows carry are unknown and must not draw as zero (gt-k0ou6m).
+  const rejectsUnread = !!om.rejects_unread;
   const t = el("table");
   const hr = el("tr");
   ["", "Landed", "Approved", "No review", "Errors", "Rejected"].concat(reusedCol ? ["Reused"] : [], ["Avg score", "om median", "om p95"]).forEach((x, i) => hr.append(el("th", i ? "n" : "", x)));
@@ -3861,7 +3866,7 @@ function renderOM(s) {
     const tr = el("tr");
     tr.append(el("td", "", w.label));
     const rej = w.rejected, err = w.errors;
-    [w.landed, w.approved, w.skipped, err, rej].forEach((v, i) => tr.append(el("td", "n" + (i === 3 && v ? " warnc" : "") + (i === 4 && v ? " badc" : ""), String(v))));
+    [w.landed, w.approved, w.skipped, err, rej].forEach((v, i) => tr.append(el("td", "n" + (i === 3 && v ? " warnc" : "") + (i === 4 && v && !rejectsUnread ? " badc" : "") + (i === 4 && rejectsUnread ? " warnc" : ""), i === 4 && rejectsUnread ? "not read" : String(v))));
     if (reusedCol) tr.append(el("td", "n", String(w.reused || 0)));
     tr.append(el("td", "n", w.avg_score == null ? "–" : w.avg_score.toFixed(2)), el("td", "n", sec(w.median_secs)), el("td", "n" + (w.p95_secs > 240 ? " warnc" : ""), sec(w.p95_secs)));
     t.append(tr);
@@ -3870,13 +3875,16 @@ function renderOM(s) {
   meta.style.margin = "8px 0";
   const rj = Object.entries(om.rejects || {}).sort((a, b) => b[1] - a[1]);
   meta.append(el("span", "title", "rejected: "));
-  if (!rj.length) meta.append(el("span", "", "none"));
-  rj.forEach(([k, n]) => meta.append(el("span", "tag", k + " " + n)));
+  if (rejectsUnread) meta.append(el("span", "warnc", "not read"));
+  else if (!rj.length) meta.append(el("span", "", "none")); else rj.forEach(([k, n]) => meta.append(el("span", "tag", k + " " + n)));
   const rt = Object.entries(om.routes || {}).sort((a, b) => b[1] - a[1]);
   meta.append(document.createElement("br"), el("span", "title", "routes: "));
   rt.forEach(([k, n]) => meta.append(el("span", "tag", k + " " + n)));
   if (om.risk_paths) meta.append(document.createElement("br"), el("span", "title", "touched risk paths: "), el("span", "warnc", om.risk_paths + " landings"));
-  fold("Stats" + (day ? " · " + day.label + ": " + day.landed + " landed, " + day.rejected + " rejected" : ""), openOMStats, v => { openOMStats = v; }, t, meta);
+  // The summary's rejected figure says "not read" in the warning color too; the
+  // number branch keeps the summary literal the panel test pins (gt-k0ou6m).
+  if (day && rejectsUnread) { const sum = el("summary", "title", ""); sum.append(document.createTextNode("Stats" + " · " + day.label + ": " + day.landed + " landed, "), el("span", "warnc", "not read"), document.createTextNode(" rejected")); fold(sum, openOMStats, v => { openOMStats = v; }, t, meta); }
+  else fold("Stats" + (day ? " · " + day.label + ": " + day.landed + " landed, " + day.rejected + " rejected" : ""), openOMStats, v => { openOMStats = v; }, t, meta);
 
   // The rework fold sits under Stats: both read the review log, and the figures
   // the note carries expand here (gt-ddxrq).

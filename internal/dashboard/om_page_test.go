@@ -200,6 +200,63 @@ func TestOMFoldsAreRememberedByNameAndSurviveBadStorage(t *testing.T) {
 	}
 }
 
+// omStatsFold reads the om panel's Stats fold after a render: the Rejected
+// cell, the summary and its warnc figure, every chip and the panel's text (gt-k0ou6m).
+func omStatsFold(t *testing.T, dom *pageDOM) map[string]string {
+	t.Helper()
+	v := pageExpr(t, dom, `JSON.stringify((function () {
+  var p = __byId["om"], sum = null, tab = null, cell = null, warn = false, tags = [];
+  (function w(n) { if (!n.tagName) return; if (!sum && n.tagName === "SUMMARY" && String(n.textContent).indexOf("Stats") === 0) sum = n;
+    if (!tab && n.tagName === "TABLE") { var h = n.children[0], hs = []; if (h) for (var i = 0; i < h.children.length; i++) hs.push(String(h.children[i].textContent)); if (hs.indexOf("Rejected") >= 0) tab = n; }
+    for (var i = 0; i < n.children.length; i++) w(n.children[i]); })(p);
+  if (tab && tab.children[1]) { var hs = tab.children[0]; for (var i = 0; i < hs.children.length; i++) if (String(hs.children[i].textContent) === "Rejected") cell = tab.children[1].children[i]; }
+  if (sum) (function w(n) { if (!n.tagName) return; if (n !== sum && String(n.textContent) === "not read" && String(n.className).split(" ").indexOf("warnc") >= 0) warn = true; for (var i = 0; i < n.children.length; i++) w(n.children[i]); })(sum);
+  (function w(n) { if (!n.tagName) return; if (String(n.className).split(" ").indexOf("tag") >= 0) tags.push(String(n.textContent)); for (var i = 0; i < n.children.length; i++) w(n.children[i]); })(p);
+  return {cell: cell ? String(cell.textContent) : "", cls: cell ? String(cell.className) : "", summary: sum ? String(sum.textContent) : "", warn: warn ? "true" : "false", tags: tags.join("|"), text: String(p.textContent)};
+})())`)
+	var out map[string]string
+	if err := json.Unmarshal([]byte(v), &out); err != nil {
+		t.Fatalf("reading the om Stats fold: %v", err)
+	}
+	return out
+}
+
+// An unread review log draws the Stats Rejected cell and summary as "not read" in warnc with no chip; a read log draws its counts.
+func TestOMRejectsUnread(t *testing.T) {
+	t.Parallel()
+	state := func(unread bool, wins ...any) map[string]any {
+		om := map[string]any{"windows": wins, "days": []any{}, "scores": make([]any, 10), "rejects": map[string]any{"review": 4}, "routes": map[string]any{}}
+		if unread {
+			om["rejects_unread"] = true
+		}
+		return map[string]any{"om": om}
+	}
+	win := map[string]any{"label": "24h", "landed": 5, "approved": 4, "skipped": 0, "errors": 0, "rejected": 0}
+	unread := newPageDOM(t)
+	unread.call(t, "renderOM", state(true, win))
+	got := omStatsFold(t, unread)
+	if got["cell"] != "not read" || !strings.Contains(got["cls"], "warnc") || got["summary"] != "Stats · 24h: 5 landed, not read rejected" || got["warn"] != "true" {
+		t.Errorf("an unread log draws the Rejected cell %q in class %q, summary %q (warnc figure %q), want not read in the warning color", got["cell"], got["cls"], got["summary"], got["warn"])
+	}
+	if strings.Contains(got["tags"], "review ") || strings.Contains(got["text"], "rejected: none") {
+		t.Errorf("an unread log draws rejected chips (%q) or reads them as none", got["tags"])
+	}
+	// A log that was read draws the counts, the zero included, and its chips.
+	read := newPageDOM(t)
+	read.call(t, "renderOM", state(false, win))
+	got = omStatsFold(t, read)
+	if got["cell"] != "0" || strings.Contains(got["cls"], "warnc") || got["summary"] != "Stats · 24h: 5 landed, 0 rejected" || !strings.Contains(got["tags"], "review 4") {
+		t.Errorf("a readable log draws the Rejected cell %q in class %q, summary %q, chips %q, want the count 0 and its chips", got["cell"], got["cls"], got["summary"], got["tags"])
+	}
+	// Unread with no window: no rejected figure in the summary, still no chip.
+	none := newPageDOM(t)
+	none.call(t, "renderOM", state(true))
+	got = omStatsFold(t, none)
+	if got["summary"] != "Stats" || !strings.Contains(got["text"], "rejected: not read") || strings.Contains(got["tags"], "review ") {
+		t.Errorf("an unread log with no window draws summary %q, text %q, chips %q, want Stats and rejected: not read with no chip", got["summary"], got["text"], got["tags"])
+	}
+}
+
 // A running review's elapsed counts up between pushes, and a row the page
 // cannot read says so instead of throwing and blanking the panel.
 func TestOMRunningTicksAndUnreadableRowsAreMarked(t *testing.T) {
