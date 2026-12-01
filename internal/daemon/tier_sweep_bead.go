@@ -21,9 +21,8 @@ import (
 // dispatcher holds an unshaped bead, so a bead carrying only the one-line
 // detail waits for an overseer to describe it before a polecat ever sees it
 // (gt-1lzy1). tierSweepBeadShape writes the sections the dispatcher's lint
-// reads, and an acceptance item a polecat can tick on its own: the narrow
-// `go test -run` for the tests the tier log names, or the tier's own script
-// for the shell tier.
+// reads, and one acceptance item a polecat can tick on its own: the proof
+// item, which names what the diff must fix and asks for no run (gt-1u0qww).
 
 const (
 	// tierSweepBeadIntro opens every sweep bead's description, before the
@@ -565,8 +564,7 @@ func tierSweepUnique(names []string) []string {
 // filter, so it runs every shell test. The Go command keeps the sweep's own
 // wrapper: GT_TEST_DOCKER=1, or the container tests skip and a green tick
 // proves nothing, and gt slot run around it, or the container-suite guard
-// refuses it. Empty when no command can be named from what the sweep knows, so
-// the caller falls back to the log.
+// refuses it. Empty when no command can be named from what the sweep knows.
 func tierSweepCheckCommand(tier, unit, ranCmd string, red tierSweepUnitRed) string {
 	if !tierSweepUnitIsName(unit) {
 		return ""
@@ -584,7 +582,7 @@ func tierSweepCheckCommand(tier, unit, ranCmd string, red tierSweepUnitRed) stri
 	// stage log holds summary lines alone, so its red names only the unit log
 	// names (gt-k2lz3g). A finding names its test in its own line, so the filter
 	// it earns is the one a FAIL line earns. A test with several is named once.
-	// A first name over the bead's cap yields no command, so the caller falls back to the log.
+	// A first name over the bead's cap yields no command.
 	names, _ := tierSweepBoundNames(tierSweepCheckNames(red), "|")
 	if len(names) == 0 {
 		return ""
@@ -615,18 +613,6 @@ func tierSweepUnitSubject(tier, unit string) string {
 		return unit
 	}
 	return "the " + tier + " tier"
-}
-
-// tierSweepRecordCommand is the command a shell record says ran. A record
-// written before Command existed ran the Go shell runner, since every tree ran
-// it then, so its check still names the runner. An empty Command on a red unit
-// with a real name is that legacy case: a stage that ran nothing files its
-// stand-in reason as the unit, and tierSweepCheckCommand returns empty for it.
-func tierSweepRecordCommand(tier string, ts tierSweepTierResult) string {
-	if tier == "shell" && ts.Command == "" {
-		return tierSweepShellCommand
-	}
-	return ts.Command
 }
 
 // tierSweepDockerListPath is where a checkout keeps the sweep's container
@@ -665,41 +651,17 @@ func tierSweepProofItem(tier, subject string, red tierSweepUnitRed) string {
 	return item + fmt.Sprintf(" The commit body names the cause and the change that fixes it. No run is asked of the seat: the next %s sweep is the check, and it closes this bead when the tier is green and files it again when it is red. When neither this bead nor the code shows the cause, escalate.", tier)
 }
 
-// tierSweepAcceptanceItem is the one criterion a polecat ticks: the narrow
-// re-run of the failing unit. When the sweep cannot name a command (a missing
-// log, no failing test line, a unit name it cannot trust) it asks the polecat
-// to read the log and re-run the test, which is still a check one worker can
-// do alone. A container package gets the proof item: its tests need a Docker
-// daemon a polecat sandbox does not have, and the log lives on the daemon
-// host, so no box it could tick asks for a run (gt-rtwca, gt-x68tb7). The
-// shell tier gets the proof item too, since a seat cannot run the shell suite
-// (gt-x9su1j).
-func tierSweepAcceptanceItem(tier, unit string, ts tierSweepTierResult, red tierSweepUnitRed) string {
-	if tier == "shell" {
-		return tierSweepProofItem(tier, tierSweepUnitSubject(tier, unit), red)
-	}
+// tierSweepAcceptanceItem is the one criterion a polecat ticks: the proof item.
+// A seat runs no check in its sandbox, so no box asks for a run or names a log
+// path. A container package's subject is its package path; any other unit's is
+// tierSweepUnitSubject, which names the tier when the sweep could not name a
+// unit (gt-rtwca, gt-x68tb7, gt-x9su1j, gt-1u0qww).
+func tierSweepAcceptanceItem(tier, unit string, red tierSweepUnitRed) string {
+	subject := tierSweepUnitSubject(tier, unit)
 	if red.DockerPkg != "" {
-		return tierSweepProofItem(tier, red.DockerPkg, red)
+		subject = red.DockerPkg
 	}
-	if cmd := tierSweepCheckCommand(tier, unit, tierSweepRecordCommand(tier, ts), red); cmd != "" {
-		item := "- [ ] `" + cmd + "` passes on a worktree rebased onto main."
-		if tier != "shell" {
-			if kept, total := tierSweepBoundNames(tierSweepCheckNames(red), "|"); len(kept) < total {
-				item += fmt.Sprintf(" The check names the first %d of %d failing tests.", len(kept), total)
-			}
-			// A -run filter taken from a log line can match no test, and go test
-			// then passes having run nothing; the item says what that output means
-			// so a worker does not tick a box nothing was run for.
-			item += " Output that says `no tests to run` ran nothing: the name matched no test, so say so on this bead instead of ticking this box."
-		}
-		return item
-	}
-	log := strings.TrimSpace(ts.Log)
-	where := ""
-	if log != "" {
-		where = " (" + log + ")"
-	}
-	return fmt.Sprintf("- [ ] Read the tier log%s and re-run the failing test in %s with a narrow -run filter until it passes on a worktree rebased onto main.", where, tierSweepUnitSubject(tier, unit))
+	return tierSweepProofItem(tier, subject, red)
 }
 
 // tierSweepRedDetail is the one-line detail every sweep bead carries: the
@@ -909,14 +871,14 @@ func tierSweepSectionBody(section, tier, subject, sha, item, dockerPkg string) s
 // its order, so a template that adds or renames a section still yields a bead
 // that passes the lint (gt-uzkic). The Acceptance section always closes the
 // description unless the template names it itself. docker is the container
-// package list the failing run used; a unit it names gets the unit-tier
-// acceptance item and the owed container re-run in the Gate (gt-rtwca).
+// package list the failing run used; a unit it names gets the proof item with
+// its package path as the subject (gt-rtwca).
 func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl specdispatch.Template, docker []string) (description, acceptance string) {
 	red := tierSweepReadUnitRed(ts, tier, unit)
 	if pkg, ok := tierSweepDockerName(unit, docker); ok {
 		red.DockerPkg = pkg
 	}
-	item := tierSweepAcceptanceItem(tier, unit, ts, red)
+	item := tierSweepAcceptanceItem(tier, unit, red)
 	subject := tierSweepUnitSubject(tier, unit)
 	names := append([]string(nil), tmpl.Sections...)
 	if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, "acceptance") }) {
