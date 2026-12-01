@@ -16,7 +16,9 @@ metadata:
   name: gt-registry-prune
   namespace: gt
 spec:
-  schedule: '0 * * * *'
+  # Minute 30, not 0: Forgejo's @midnight cleanup starts at 00:00 UTC and deletes
+  # package blobs, so a run at minute 0 gets HTTP 500 and parks the prune (gt-hhwre3).
+  schedule: '30 * * * *'
   suspend: true
   concurrencyPolicy: Forbid
   jobTemplate:
