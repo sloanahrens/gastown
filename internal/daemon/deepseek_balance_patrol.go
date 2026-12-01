@@ -27,6 +27,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -34,6 +35,8 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/deepseekbalance"
 )
 
@@ -564,4 +567,18 @@ func (d *Daemon) deepSeekRateFromStore(ctx context.Context, at time.Time) (*floa
 		return nil, nil
 	}
 	return deepSeekPerHour(rows, at), nil
+}
+
+// writeSpendWatchFromRows writes the spend watch file for a balance reading of
+// total taken at at, with the rate the deepseek_balance rows give over the hour
+// ending there. A rate the rows cannot give is written as no rate, so the reading
+// is never dropped for it; the rate's error is returned with any write error.
+func (d *Daemon) writeSpendWatchFromRows(ctx context.Context, at time.Time, total float64) error {
+	dir := filepath.Join(constants.TownRuntimePath(d.config.TownRoot), "watch")
+	perHour, rateErr := d.deepSeekRateFromStore(ctx, at)
+	if rateErr != nil {
+		perHour = nil
+	}
+	writeErr := dashboard.WriteSpendReading(dir, at, total, perHour)
+	return errors.Join(rateErr, writeErr)
 }
