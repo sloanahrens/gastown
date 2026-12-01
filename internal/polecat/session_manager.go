@@ -886,6 +886,10 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 		if repoErr != nil {
 			return fmt.Errorf("preparing %s session for %s: %w", b.Name(), polecat, repoErr)
 		}
+		// The task bead the seat's TASK.md is built from. Issue set gives the
+		// bead validateIssue read, so this makes no read of its own. With Issue
+		// empty it reads opts.TaskBead; an unusable bead leaves WorkBeadID empty.
+		taskID, taskIssue := m.taskBead(opts, workIssue, workDir)
 		prep, perr := b.Prepare(context.Background(), session.SpawnSpec{
 			TownRoot:    townRoot,
 			Rig:         m.rig.Name,
@@ -898,8 +902,8 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 			// polecat clone, so the runtime paths stay untracked where the
 			// repo's .gitignore does not name them (gt-nzzisj).
 			LocalExcludePatterns: rig.LocalExcludePatterns(),
-			WorkBeadID:           opts.Issue,
-			TaskFile:             m.taskFileFor(workIssue, workDir),
+			WorkBeadID:           taskID,
+			TaskFile:             m.taskFileFor(taskIssue, workDir),
 			Env:                  envVars,
 			Trace:                opts.Trace,
 		})
@@ -1845,9 +1849,10 @@ func (m *SessionManager) validateIssue(issueID, workDir string) (*beads.Issue, e
 
 // taskBead picks the work bead a launch's task file is built from. An issue the
 // launch already validated is that bead, so its id and the issue come back with
-// no further read. Otherwise TaskBead is read once. A TaskBead that cannot be
-// read, or is terminal, gives its id with no issue and one warning: the seat
-// starts with no task file rather than one for a closed bead. With neither set
+// no further read. Otherwise TaskBead is read once. Only a bead that was read
+// and is usable gives its id: one that cannot be read, or is terminal, gives no
+// id and no issue, with one warning naming it, so the seat starts with no task
+// file and no work bead rather than one for a closed bead. With neither set
 // nothing is read and both results are empty.
 func (m *SessionManager) taskBead(opts SessionStartOptions, issue *beads.Issue, workDir string) (string, *beads.Issue) {
 	if issue != nil {
@@ -1859,11 +1864,11 @@ func (m *SessionManager) taskBead(opts SessionStartOptions, issue *beads.Issue, 
 	bead, err := m.beadsFor(opts.TaskBead, workDir).Show(opts.TaskBead)
 	if err != nil {
 		m.warnTaskFile("starting task bead %s: cannot read it, leaving the task file empty", opts.TaskBead)
-		return opts.TaskBead, nil
+		return "", nil
 	}
 	if beads.IssueStatus(bead.Status).IsTerminal() {
 		m.warnTaskFile("starting task bead %s: it has terminal status %s, leaving the task file empty", opts.TaskBead, bead.Status)
-		return opts.TaskBead, nil
+		return "", nil
 	}
 	return bead.ID, bead
 }
