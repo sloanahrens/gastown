@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,8 +90,11 @@ func TestAppendTownLoad(t *testing.T) {
 	}
 }
 
-// TestLoadHistoryStep: the step appends a measured reading at the daemon
-// clock's time, writes nothing for an unmeasured one, and logs a failed append.
+// TestLoadHistoryStep: the heartbeat runs the step, which appends a measured
+// reading at the daemon clock's time and writes nothing for an unmeasured one.
+// A failed append logs its exact line, and the heartbeat runs the step after
+// it. The seam runs only the load-history step and records each step the
+// heartbeat reaches, so the heartbeat's other steps read and write nothing.
 func TestLoadHistoryStep(t *testing.T) {
 	t.Parallel()
 
@@ -98,35 +102,49 @@ func TestLoadHistoryStep(t *testing.T) {
 	load := 0.75
 
 	tests := []struct {
-		name     string
-		blocked  bool
-		load     *float64
-		wantLogs bool
-		want     []dashboard.LoadPoint
+		name    string
+		blocked bool
+		load    *float64
+		want    []dashboard.LoadPoint
 	}{
 		{name: "a measured reading is appended at the clock's time", load: &load, want: []dashboard.LoadPoint{{At: at, Load: 0.75}}},
 		{name: "an unmeasured reading writes no line"},
-		{name: "a failed append is logged and writes no line", blocked: true, load: &load, wantLogs: true},
+		{name: "a failed append is logged and writes no line", blocked: true, load: &load},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			town := t.TempDir()
+			d := upgradeTestDaemon(t)
+			town := d.config.TownRoot
 			if tc.blocked {
 				if err := os.WriteFile(filepath.Join(town, ".runtime"), []byte("not a directory\n"), 0o600); err != nil {
 					t.Fatalf("writing the blocking .runtime file: %v", err)
 				}
 			}
+			// The warning the step logs is the error the same append returns on
+			// the same town, so the expected line is the one the step writes.
+			wantLine := ""
+			if tc.blocked {
+				err := appendTownLoad(town, at, tc.load)
+				if err == nil {
+					t.Fatal("a blocked history accepted the append, so the row tests nothing")
+				}
+				wantLine = "Warning: failed to append load history: " + err.Error()
+			}
 			logs := &strings.Builder{}
-			d := &Daemon{
-				config:     &Config{TownRoot: town},
-				logger:     log.New(logs, "", 0),
-				clock:      clockwork.NewFakeClockAt(at),
-				loadSample: func(context.Context) *float64 { return tc.load },
+			d.logger = log.New(logs, "", 0)
+			d.clock = clockwork.NewFakeClockAt(at)
+			d.loadSample = func(context.Context) *float64 { return tc.load }
+			var ran []string
+			d.seams.heartbeatStep = func(d *Daemon, step heartbeatStep) {
+				ran = append(ran, step.name)
+				if step.name == "load-history" {
+					step.run(d)
+				}
 			}
 
-			d.recordLoadSample()
+			d.heartbeat(&State{})
 
 			got := readTownLoadHistory(t, town)
 			if len(got) != len(tc.want) {
@@ -137,11 +155,61 @@ func TestLoadHistoryStep(t *testing.T) {
 					t.Errorf("history line %d = %+v, want %+v", i, got[i], tc.want[i])
 				}
 			}
-			if logged := logs.Len() > 0; logged != tc.wantLogs {
-				t.Errorf("step logged %q, want a log line: %v", logs.String(), tc.wantLogs)
+			lines := strings.Split(logs.String(), "\n")
+			if tc.blocked && !slices.Contains(lines, wantLine) {
+				t.Errorf("heartbeat logged %q, want the line %q", logs.String(), wantLine)
+			}
+			if !tc.blocked && slices.ContainsFunc(lines, func(l string) bool {
+				return strings.Contains(l, "failed to append load history")
+			}) {
+				t.Errorf("heartbeat logged a load-history failure %q on a clean append", logs.String())
+			}
+			if i := slices.Index(ran, "load-history"); i < 0 || i+1 >= len(ran) {
+				t.Errorf("heartbeat steps run = %v, want a step after load-history", ran)
 			}
 		})
 	}
+}
+
+// TestLoadHistoryDefaultReader: with no seam the step reads the host's
+// one-minute load, so loadFirst must keep that reading and keep a missing one
+// as missing. The reader picker must return a reader for a nil seam; the test
+// does not call the host reader.
+func TestLoadHistoryDefaultReader(t *testing.T) {
+	t.Parallel()
+
+	one, five, fifteen := 0.5, 0.25, 0.125
+
+	tests := []struct {
+		name                 string
+		load1, load5, load15 *float64
+		want                 *float64
+	}{
+		{name: "the first value is the one-minute load", load1: &one, load5: &five, load15: &fifteen, want: &one},
+		{name: "a missing one-minute load stays missing", load1: nil, load5: &five, load15: &fifteen, want: nil},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := loadFirst(tc.load1, tc.load5, tc.load15)
+			if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+				t.Errorf("loadFirst = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("a nil seam picks a reader and a set seam is picked over it", func(t *testing.T) {
+		t.Parallel()
+		if (&Daemon{}).loadReader() == nil {
+			t.Error("a nil loadSample seam picked no reader")
+		}
+		fixed := 2.5
+		d := &Daemon{loadSample: func(context.Context) *float64 { return &fixed }}
+		if got := d.loadReader()(context.Background()); got == nil || *got != fixed {
+			t.Errorf("a set loadSample seam was not picked: got %v", got)
+		}
+	})
 }
 
 // TestLoadHistoryIsAHeartbeatStep: a heartbeat on a town with no e-stop runs

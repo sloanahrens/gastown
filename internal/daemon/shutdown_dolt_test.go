@@ -25,6 +25,9 @@ func shutdownTestDaemon(t *testing.T) *Daemon {
 		logger: log.New(io.Discard, "", 0),
 		ctx:    ctx,
 		cancel: cancel,
+		// The load-history step reads this fake, never the host's load; an
+		// unmeasured reading writes no history line under the temporary town.
+		loadSample: func(context.Context) *float64 { return nil },
 	}
 }
 
