@@ -718,6 +718,10 @@ type Trend struct {
 	// first (gt-mp1rh0). The builder always sets it, so an empty window
 	// carries an empty list rather than no field at all.
 	EstimateDays []EstimateDay `json:"estimate_days"`
+	// LandingDays is one line per local landing day of the last 14, oldest
+	// first, each with every rig's landings that day (gt-suxc7b). The builder
+	// always sets it, so a quiet fortnight carries 14 zero days, not null.
+	LandingDays []LandingDay `json:"landing_days"`
 }
 
 // EstimateDay is one local landing day's estimate against actual: the N
