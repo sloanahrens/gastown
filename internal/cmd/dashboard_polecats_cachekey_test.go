@@ -92,6 +92,11 @@ func TestDashboardPolecatsCacheKeyCannotBeForged(t *testing.T) {
 	fields := &beads.AgentFields{AgentState: "idle"}
 	const id = `gt-a:true|false`
 	forged := dashSeatKey(updated, now, grace, id, false, fields)
+	// The quote keeps the id's separators inside one part, so an unquoted
+	// splice is what would let another pair read them as its own.
+	if !strings.Contains(forged, fmt.Sprintf("%q", id)) {
+		t.Errorf("the key %q does not quote the id %q", forged, id)
+	}
 	if dashSeatKey(updated, now, grace, "gt-a", true, fields) == forged || dashSeatKey(updated, now, grace, "gt-a", false, fields) == forged {
 		t.Errorf("id %q shares its key %q with another pair", id, forged)
 	}
