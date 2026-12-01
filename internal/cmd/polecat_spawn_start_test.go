@@ -79,3 +79,38 @@ func TestStartSessionPassesAccountAgentAndBackendToTheStart(t *testing.T) {
 		t.Errorf("Issue = %q, want empty: the spawn names no bead for the session", got.Issue)
 	}
 }
+
+// TestStartSessionPassesTaskBead checks that the session start gets the spawn's
+// hook bead as its task bead, and an empty one when the spawn has no hook bead.
+func TestStartSessionPassesTaskBead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, hookBead, want string }{
+		{"hook bead", "gt-task1", "gt-task1"},
+		{"no hook bead", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			writeStartSessionTown(t, townRoot, filepath.Join(townRoot, "claude-work"))
+			seamErr := errors.New("seam: session start refused")
+			var got polecat.SessionStartOptions
+			s := &SpawnedPolecatInfo{
+				RigName: "gastown", PolecatName: "Toast", account: "work", agent: "claude-haiku",
+				townRoot: townRoot, HookBead: tc.hookBead,
+				startSeam: func(opts polecat.SessionStartOptions) error {
+					got = opts
+					return seamErr
+				},
+			}
+			if _, err := s.startSession(); !errors.Is(err, seamErr) {
+				t.Fatalf("startSession error = %v, want the seam's error", err)
+			}
+			if got.TaskBead != tc.want {
+				t.Errorf("TaskBead = %q, want %q", got.TaskBead, tc.want)
+			}
+			if got.Issue != "" {
+				t.Errorf("Issue = %q, want empty: the sling has already hooked the bead", got.Issue)
+			}
+		})
+	}
+}

@@ -1428,6 +1428,8 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 		RuntimeConfigDir: claudeConfigDir,
 		Agent:            s.agent,
 		Backend:          backend,
+		// The slung bead is the seat's task; Issue stays empty as the sling hooked it.
+		TaskBead: s.HookBead,
 	}, backend, s.trace, func(opts polecat.SessionStartOptions) error {
 		if s.startSeam != nil {
 			return s.startSeam(opts)
