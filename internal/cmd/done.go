@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -222,6 +223,27 @@ type doneSeatGit interface {
 	// FetchRefspecWithTimeout and CountCommitsBehind are the stale-base check of both paths.
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
 	CountCommitsBehind(ref string) (int, error)
+	// CheckUncommittedWork reads the worktree the submission would push from.
+	CheckUncommittedWork() (*git.UncommittedWorkStatus, error)
+}
+
+// refuseUncommittedSeatWork refuses a file-mode submission whose worktree holds
+// uncommitted work, before anything is pushed: this path saves nothing, so the
+// files would stay in a sandbox whose seat reports done. It applies the rule of
+// submitForLanding: an unjudgeable comparison still judges the files it read,
+// and runtime artifacts do not block.
+func refuseUncommittedSeatWork(g doneSeatGit) error {
+	status, err := g.CheckUncommittedWork()
+	if err != nil && !(errors.Is(err, git.ErrComparisonUnjudgeable) && status != nil) {
+		return fmt.Errorf("cannot submit: checking git status: %w", err)
+	}
+	if status == nil {
+		return errors.New("cannot submit: the worktree's git status is unknown")
+	}
+	if status.HasUncommittedChanges && !status.CleanExcludingRuntime() {
+		return fmt.Errorf("cannot submit: uncommitted changes would be lost\nCommit them, then run gt done again\nUncommitted: %s", strings.Join(status.NonRuntimePaths(), ", "))
+	}
+	return nil
 }
 
 // runDoneFileMode submits a COMPLETED file-mode exit: it pushes the seat's
@@ -251,6 +273,11 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, warn io.Writer, target s
 	// The seat's acceptance boxes are in its own files, so they are judged before
 	// the push: a refusal here pushes nothing and leaves result.json as it was.
 	if err := done.RefuseUntickedSeatWork(cwd); err != nil {
+		return false, err
+	}
+	// Uncommitted work is judged before the push too: a refusal pushes nothing
+	// and writes nothing, the same as the box check above.
+	if err := refuseUncommittedSeatWork(g); err != nil {
 		return false, err
 	}
 	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}

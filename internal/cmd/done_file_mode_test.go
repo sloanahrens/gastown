@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/done"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
@@ -53,6 +55,11 @@ type fakeDoneSeatGit struct {
 	fetches                     int
 	behind                      int
 	fetchErr                    error
+	// work is the status CheckUncommittedWork reports; nil is a clean status, and
+	// workNil reports a nil status. workErr is the error it returns beside either.
+	work    *git.UncommittedWorkStatus
+	workNil bool
+	workErr error
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
@@ -68,6 +75,16 @@ func (f *fakeDoneSeatGit) FetchRefspecWithTimeout(string, string, time.Duration)
 	return f.fetchErr
 }
 func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error) { return f.behind, nil }
+
+func (f *fakeDoneSeatGit) CheckUncommittedWork() (*git.UncommittedWorkStatus, error) {
+	if f.workNil {
+		return nil, f.workErr
+	}
+	if f.work == nil {
+		return &git.UncommittedWorkStatus{}, f.workErr
+	}
+	return f.work, f.workErr
+}
 
 type doneFileSeatCase struct {
 	marker, status, breakTask string
@@ -86,13 +103,24 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
 	okGit := fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
 	pushErr, branchErr, headErr := errors.New("push refused"), errors.New("detached"), errors.New("no head")
+	statusErr := errors.New("status unreadable")
+	unjudged := fmt.Errorf("origin moved: %w", git.ErrComparisonUnjudgeable)
+	dirty := &git.UncommittedWorkStatus{HasUncommittedChanges: true, ModifiedFiles: []string{"internal/cmd/done.go"}}
+	runtimeOnly := &git.UncommittedWorkStatus{HasUncommittedChanges: true, UntrackedFiles: []string{".claude/settings.local.json"}}
 	for name, tc := range map[string]doneFileSeatCase{
-		"a successful submit pushes once and writes the submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
-		"a seat whose boxes are all ticked pushes once and writes the submission": {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
-		"an unticked box refuses before the push and writes no submission":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
-		"a failed push writes no submission":                                      {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
-		"an unreadable branch pushes nothing and writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
-		"an unreadable head writes no submission":                                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
+		"a successful submit pushes once and writes the submission":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
+		"a seat whose boxes are all ticked pushes once and writes the submission":   {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
+		"an unticked box refuses before the push and writes no submission":          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
+		"a failed push writes no submission":                                        {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
+		"an unreadable branch pushes nothing and writes no submission":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
+		"an unreadable head writes no submission":                                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
+		"uncommitted work refuses before the push and writes no submission":         {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, work: dirty}, wantText: "internal/cmd/done.go"},
+		"a status read that fails refuses before the push and writes no submission": {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, workErr: statusErr}, wantErr: statusErr},
+		"a nil status refuses before the push and writes no submission":             {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, workNil: true}, wantText: "unknown"},
+		"an unjudgeable status with no status refuses before the push":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, workNil: true, workErr: unjudged}, wantText: "checking git status"},
+		"an unjudgeable comparison with uncommitted work refuses before the push":   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, work: dirty, workErr: unjudged}, wantText: "internal/cmd/done.go"},
+		"an unjudgeable comparison with a clean status pushes once":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, workErr: unjudged}, wantHandled: true, wantPush: 1},
+		"a runtime-only status pushes once":                                         {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, work: runtimeOnly}, wantHandled: true, wantPush: 1},
 		// An undecodable result.json leaves the ticked boxes unknown, so the box check refuses before the push.
 		"an invalid earlier result writes no submission":    {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: false, wantPush: 0, wantText: "result"},
 		"a missing task file errors before the push":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
