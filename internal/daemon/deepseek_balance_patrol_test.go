@@ -1457,3 +1457,149 @@ func TestWriteSpendWatchFromRows(t *testing.T) {
 		}
 	})
 }
+
+// deepSeekBalanceWatchDaemon builds a daemon over a temp town and a fake clock,
+// with the balance endpoint answer names. Its rows go to store, and its alerts
+// to the returned recorder. The returned tick runs one tick over the production
+// seams, so the spend watch write is reached through the real call site.
+func deepSeekBalanceWatchDaemon(t *testing.T, store *beadsfake.Fake, answer func(n int) (int, string)) (*Daemon, *notifyfake.Recorder, *clockwork.FakeClock, func() error) {
+	t.Helper()
+	const key = "sk-spend-watch-3d7f"
+	keyFile := filepath.Join(t.TempDir(), "deepseek.env")
+	if err := os.WriteFile(keyFile, []byte("DEEPSEEK_API_KEY="+key+"\n"), 0o600); err != nil {
+		t.Fatalf("writing the key file: %v", err)
+	}
+	clk := clockwork.NewFakeClockAt(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
+	rec := notifyfake.New()
+	d := deepSeekBalanceTestDaemon(t, io.Discard, keyFile)
+	d.clock = clk
+	d.notifier = rec
+	d.deepSeekBalanceHTTP = fakeDeepSeekBalance(key, answer)
+	d.openCostSampleBeads = func() beads.Client { return store }
+	tick := func() error {
+		return d.runDeepSeekBalanceTick(context.Background(), d.deepSeekBalanceSeamsOf(), keyFile)
+	}
+	return d, rec, clk, tick
+}
+
+// TestDeepSeekBalanceTickWritesTheSpendWatch: a good reading rewrites the town's
+// spend watch file with the tick's instant and the reading's balance, also when
+// the row write failed. A failed watch write is part of the tick's error and the
+// alerts are still raised. A failed fetch writes no watch, so the file keeps the
+// age of the last good reading.
+func TestDeepSeekBalanceTickWritesTheSpendWatch(t *testing.T) {
+	t.Parallel()
+	type spendWatchFile struct {
+		TS      time.Time `json:"ts"`
+		Balance float64   `json:"balance"`
+	}
+	watchPath := func(townRoot string) string {
+		return filepath.Join(constants.TownRuntimePath(townRoot), "watch", "spend.json")
+	}
+	readWatch := func(t *testing.T, townRoot string) spendWatchFile {
+		t.Helper()
+		data, err := os.ReadFile(watchPath(townRoot))
+		if err != nil {
+			t.Fatalf("reading the spend watch file: %v", err)
+		}
+		var got spendWatchFile
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("decoding the spend watch file %q: %v", data, err)
+		}
+		return got
+	}
+
+	t.Run("a good reading writes the watch at the tick's instant and balance, and a later one rewrites it", func(t *testing.T) {
+		t.Parallel()
+		d, _, clk, tick := deepSeekBalanceWatchDaemon(t, beadsfake.New(), func(n int) (int, string) {
+			if n == 1 {
+				return http.StatusOK, deepSeekBalanceBody("25.00", "4.00", "21.00")
+			}
+			return http.StatusOK, deepSeekBalanceBody("24.00", "4.00", "20.00")
+		})
+		first := clk.Now()
+		if err := tick(); err != nil {
+			t.Fatalf("the first tick: %v", err)
+		}
+		if got := readWatch(t, d.config.TownRoot); !got.TS.Equal(first) || got.Balance != 25 {
+			t.Errorf("after the first tick the watch holds ts %v and balance %v, want %v and 25", got.TS, got.Balance, first)
+		}
+		clk.Advance(10 * time.Minute)
+		if err := tick(); err != nil {
+			t.Fatalf("the second tick: %v", err)
+		}
+		if got := readWatch(t, d.config.TownRoot); !got.TS.Equal(clk.Now()) || got.Balance != 24 {
+			t.Errorf("after the second tick the watch holds ts %v and balance %v, want %v and 24", got.TS, got.Balance, clk.Now())
+		}
+	})
+
+	t.Run("a failed row write still writes the watch, and the tick reports the row", func(t *testing.T) {
+		t.Parallel()
+		store := beadsfake.New()
+		store.FailWith("sample add", errors.New("store refused the row"))
+		d, _, clk, tick := deepSeekBalanceWatchDaemon(t, store, func(int) (int, string) {
+			return http.StatusOK, deepSeekBalanceBody("25.00", "4.00", "21.00")
+		})
+		err := tick()
+		if err == nil || !strings.Contains(err.Error(), "writing the deepseek_balance row") {
+			t.Errorf("the tick returned %v, want the refused row named", err)
+		}
+		if got := readWatch(t, d.config.TownRoot); !got.TS.Equal(clk.Now()) || got.Balance != 25 {
+			t.Errorf("the watch holds ts %v and balance %v, want %v and 25", got.TS, got.Balance, clk.Now())
+		}
+	})
+
+	t.Run("a failed watch write is in the tick's error, and the alerts are still raised", func(t *testing.T) {
+		t.Parallel()
+		// Under $20.00 raises the low-balance alert on this reading.
+		d, rec, _, tick := deepSeekBalanceWatchDaemon(t, beadsfake.New(), func(int) (int, string) {
+			return http.StatusOK, deepSeekBalanceBody("15.00", "0.00", "15.00")
+		})
+		// A regular file where the town's runtime directory belongs, so the watch
+		// directory cannot be created.
+		if err := os.WriteFile(constants.TownRuntimePath(d.config.TownRoot), []byte("not a directory"), 0o600); err != nil {
+			t.Fatalf("writing the blocking file: %v", err)
+		}
+		err := tick()
+		if err == nil || !strings.Contains(err.Error(), "spend watch: creating") {
+			t.Errorf("the tick returned %v, want the failed watch write named", err)
+		}
+		if open := rec.OpenEscalations(alertKeyDeepSeekLowBalance); len(open) != 1 {
+			t.Errorf("the low balance is open as %+v, want one escalation", open)
+		}
+	})
+
+	t.Run("a failed fetch leaves the watch at the last good reading's age", func(t *testing.T) {
+		t.Parallel()
+		d, _, clk, tick := deepSeekBalanceWatchDaemon(t, beadsfake.New(), func(n int) (int, string) {
+			if n == 1 {
+				return http.StatusOK, deepSeekBalanceBody("25.00", "4.00", "21.00")
+			}
+			return http.StatusInternalServerError, "upstream down"
+		})
+		first := clk.Now()
+		if err := tick(); err != nil {
+			t.Fatalf("the good tick: %v", err)
+		}
+		clk.Advance(10 * time.Minute)
+		if err := tick(); err == nil {
+			t.Fatal("a failed fetch returned no error")
+		}
+		if got := readWatch(t, d.config.TownRoot); !got.TS.Equal(first) || got.Balance != 25 {
+			t.Errorf("after a failed fetch the watch holds ts %v and balance %v, want the good reading's %v and 25", got.TS, got.Balance, first)
+		}
+	})
+
+	t.Run("a failed first fetch writes no watch file", func(t *testing.T) {
+		t.Parallel()
+		d, _, _, tick := deepSeekBalanceWatchDaemon(t, beadsfake.New(), func(int) (int, string) {
+			return http.StatusInternalServerError, "upstream down"
+		})
+		if err := tick(); err == nil {
+			t.Fatal("a failed fetch returned no error")
+		}
+		if _, err := os.Stat(watchPath(d.config.TownRoot)); !os.IsNotExist(err) {
+			t.Errorf("a failed fetch left a watch file: stat error %v, want it absent", err)
+		}
+	})
+}
