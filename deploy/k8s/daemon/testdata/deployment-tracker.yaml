@@ -135,6 +135,10 @@ spec:
               mountPath: /run/gt/xdg/gt/promote-fractals.key
               subPath: promote-fractals.key
               readOnly: true
+            - name: daemon-promote-toolbox-key
+              mountPath: /run/gt/xdg/gt/promote-toolbox.key
+              subPath: promote-toolbox.key
+              readOnly: true
             - name: daemon-om-daemon-token
               mountPath: /run/gt/xdg/gt/om-daemon-token
               subPath: om-daemon-token
@@ -238,6 +242,10 @@ spec:
         - name: daemon-promote-fractals-key
           secret:
             secretName: daemon-promote-fractals.key
+            defaultMode: 384
+        - name: daemon-promote-toolbox-key
+          secret:
+            secretName: daemon-promote-toolbox.key
             defaultMode: 384
         - name: daemon-om-daemon-token
           secret:
