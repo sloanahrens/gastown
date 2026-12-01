@@ -21,6 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/deepseekbalance"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
@@ -1324,6 +1325,135 @@ func TestDeepSeekRateFromStore(t *testing.T) {
 		}
 		if got != nil {
 			t.Errorf("deepSeekRateFromStore = %v with an error, want nil rate", *got)
+		}
+	})
+}
+
+// TestWriteSpendWatchFromRows: the spend watch file is written for a balance
+// reading at its instant, with the rate the deepseek_balance rows give over the
+// hour ending there. A rate the rows cannot give is written with no rate and
+// returned, and a failed write is returned.
+func TestWriteSpendWatchFromRows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
+	balance := func(when time.Time, v float64) beads.Sample {
+		return beads.Sample{Kind: beads.SampleKindDeepSeekBalance, At: when, Total: &v}
+	}
+	// fallingRows fall 20 over 20 minutes: a rate of 60 an hour.
+	fallingRows := []beads.Sample{balance(now.Add(-40*time.Minute), 100), balance(now.Add(-20*time.Minute), 80)}
+	type spendWatchFile struct {
+		TS      time.Time `json:"ts"`
+		PerHour *float64  `json:"per_hour"`
+		Balance float64   `json:"balance"`
+	}
+	read := func(t *testing.T, townRoot string) spendWatchFile {
+		t.Helper()
+		path := filepath.Join(constants.TownRuntimePath(townRoot), "watch", "spend.json")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("reading the spend watch file: %v", err)
+		}
+		var got spendWatchFile
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("decoding the spend watch file %q: %v", data, err)
+		}
+		return got
+	}
+	// blocked is a town whose runtime directory cannot be created: a regular
+	// file stands where the town's directory should be.
+	blocked := filepath.Join(t.TempDir(), "town")
+	if err := os.WriteFile(blocked, []byte("not a directory"), 0o600); err != nil {
+		t.Fatalf("writing the blocking file: %v", err)
+	}
+
+	t.Run("the rate the rows give is written with the reading", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		store := beadsfake.New()
+		for _, row := range fallingRows {
+			if err := store.WriteCostSample(context.Background(), row); err != nil {
+				t.Fatalf("writing the balance row at %v: %v", row.At, err)
+			}
+		}
+		d := &Daemon{config: &Config{TownRoot: townRoot}, openCostSampleBeads: func() beads.Client { return store }}
+
+		if err := d.writeSpendWatchFromRows(context.Background(), now, 75); err != nil {
+			t.Fatalf("writeSpendWatchFromRows: %v", err)
+		}
+		got := read(t, townRoot)
+		if !got.TS.Equal(now) || got.Balance != 75 {
+			t.Errorf("the watch file holds ts %v and balance %v, want %v and 75", got.TS, got.Balance, now)
+		}
+		if got.PerHour == nil {
+			t.Fatal("the watch file holds no per_hour, want the rate the rows give")
+		}
+		if diff := *got.PerHour - 60; diff > 1e-9 || diff < -1e-9 {
+			t.Errorf("the watch file holds per_hour %v, want 60", *got.PerHour)
+		}
+	})
+
+	t.Run("a rate the store cannot give is written with no rate and returned", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		// No store is open, so the rate read refuses.
+		d := &Daemon{config: &Config{TownRoot: townRoot}}
+
+		err := d.writeSpendWatchFromRows(context.Background(), now, 75)
+		if err == nil {
+			t.Fatal("writeSpendWatchFromRows returned no error with no store open")
+		}
+		got := read(t, townRoot)
+		if got.PerHour != nil {
+			t.Errorf("the watch file holds per_hour %v, want none", *got.PerHour)
+		}
+		if !got.TS.Equal(now) || got.Balance != 75 {
+			t.Errorf("the watch file holds ts %v and balance %v, want %v and 75", got.TS, got.Balance, now)
+		}
+	})
+
+	t.Run("a failed read is returned with no rate written", func(t *testing.T) {
+		t.Parallel()
+		readErr := errors.New("bd sample list: store is down")
+		townRoot := t.TempDir()
+		store := beadsfake.New()
+		store.FailWith("sample list", readErr)
+		d := &Daemon{config: &Config{TownRoot: townRoot}, openCostSampleBeads: func() beads.Client { return store }}
+
+		err := d.writeSpendWatchFromRows(context.Background(), now, 75)
+		if !errors.Is(err, readErr) {
+			t.Fatalf("writeSpendWatchFromRows error = %v, want the read error %v", err, readErr)
+		}
+		got := read(t, townRoot)
+		if got.PerHour != nil {
+			t.Errorf("the watch file holds per_hour %v, want none", *got.PerHour)
+		}
+		if got.Balance != 75 {
+			t.Errorf("the watch file holds balance %v, want 75", got.Balance)
+		}
+	})
+
+	t.Run("a failed write is returned", func(t *testing.T) {
+		t.Parallel()
+		d := &Daemon{config: &Config{TownRoot: blocked}, openCostSampleBeads: func() beads.Client { return beadsfake.New() }}
+
+		if err := d.writeSpendWatchFromRows(context.Background(), now, 75); err == nil {
+			t.Error("writeSpendWatchFromRows returned no error for a watch directory it could not create")
+		}
+	})
+
+	t.Run("a rate error and a failed write are both returned", func(t *testing.T) {
+		t.Parallel()
+		readErr := errors.New("bd sample list: store is down")
+		store := beadsfake.New()
+		store.FailWith("sample list", readErr)
+		d := &Daemon{config: &Config{TownRoot: blocked}, openCostSampleBeads: func() beads.Client { return store }}
+
+		err := d.writeSpendWatchFromRows(context.Background(), now, 75)
+		if !errors.Is(err, readErr) {
+			t.Errorf("writeSpendWatchFromRows error = %v, want the read error %v", err, readErr)
+		}
+		if err == nil || !strings.Contains(err.Error(), "spend watch: creating") {
+			t.Errorf("writeSpendWatchFromRows error = %v, want the failed write named too", err)
 		}
 	})
 }
