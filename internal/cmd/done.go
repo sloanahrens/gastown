@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
@@ -208,12 +209,12 @@ func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, check func(
 	doltPush := func() error {
 		return submitWithStaleBaseWarning(warn, seatGit, func() error { return submit(opts) })
 	}
-	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, check, warn, opts.Target, now)
+	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, check, warn, opts.Target, opts.Findings, now)
 }
 
 // runDoneFileModeOrPush runs the file-mode submission, else the dolt push.
-func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, now time.Time) error {
-	if fileMode, err := runDoneFileMode(cwd, status, g, check, warn, target, now); err != nil || fileMode {
+func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) error {
+	if fileMode, err := runDoneFileMode(cwd, status, g, check, warn, target, findings, now); err != nil || fileMode {
 		return err
 	}
 	return doltPush()
@@ -258,7 +259,8 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // the dolt push; a refusal returns false beside its error, checked first. check
 // refuses a branch that adds throwaway files or executables: it runs on the
 // fetched base (origin/<base>) before the push, and a refusal pushes nothing.
-func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, now time.Time) (handled bool, err error) {
+// findings are the --finding values, recorded in result.json by doneFileFindings.
+func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
 	}
@@ -320,6 +322,8 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		branch = pushed
 		return nil
 	}
+	// The findings are cleaned once here, so a warning for an empty one prints once.
+	recorded := doneFileFindings(warn, findings)
 	// A file-mode seat gets the same stale-base warning as a dolt seat.
 	return true, done.SubmitAfterPush(func() error {
 		return submitWithStaleBaseWarning(warn, g, push)
@@ -331,14 +335,32 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now}
 		var next []byte
 		compose := func(fsys outboxFS) ([]byte, error) {
-			err := done.WriteSubmittedResult(
+			err := done.WriteSubmittedResultWithFindings(
 				func() ([]byte, error) { return fsys.ReadFile(filepath.Join(seat.dir, outbox.ResultFile)) },
 				func(data []byte) error { next = data; return nil },
-				seat.beadID, sub)
+				seat.beadID, sub, recorded, warn)
 			return next, err
 		}
 		return (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, compose)
 	})
+}
+
+// doneFileFindings returns the findings a file-mode submission records in
+// result.json: each cleaned as sanitizeDoneFinding cleans a dolt finding, then
+// marked with doneFindingMarker on its own line, the marker the daemon's
+// findings filer reads. A finding empty once cleaned is not recorded and warns
+// on w once; the submission is still written.
+func doneFileFindings(w io.Writer, findings []string) []string {
+	var recorded []string
+	for i, raw := range findings {
+		text := sanitizeDoneFinding(raw)
+		if text == "" {
+			style.FprintWarning(w, "--finding %d is empty once control characters are removed; not recorded", i+1)
+			continue
+		}
+		recorded = append(recorded, doneFindingMarker+"\n"+text)
+	}
+	return recorded
 }
 
 // doneCallerDir is the directory gt done acts for. It is refused unless it is
