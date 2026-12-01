@@ -300,3 +300,127 @@ func TestLandingsEstimateSplitWithoutChart(t *testing.T) {
 		})
 	}
 }
+
+// landingDaysPane is the velocity reading with one estimate day, the Mango bands
+// and a follow-up line. A nil landing leaves landing_days out, as a feed written
+// before the field existed does (gt-zabmlv).
+func landingDaysPane(landing []any) map[string]any {
+	st := velocityPaneReading()
+	trend := st["trend"].(map[string]any)
+	trend["estimate_days"] = []any{
+		map[string]any{"day": "2026-11-26", "n": 5, "median_ratio": 1.1, "within_25": 0.6},
+	}
+	if landing != nil {
+		trend["landing_days"] = landing
+	}
+	st["mango"] = landingsBandsFive()
+	st["followups"] = map[string]any{"open": 2, "filed_week": 1, "share_pct": 10}
+	return st
+}
+
+// landingDaysShape is the drawn Landings body: the estsplit count, the classes
+// of the body's children and of the split's, its estleft and everything inside
+// it, and the text of the split and of the pane.
+type landingDaysShape struct {
+	Splits int      `json:"splits"`
+	Body   []string `json:"body"`
+	Split  []string `json:"split"`
+	Left   []string `json:"left"`
+	Inside []string `json:"inside"`
+	Text   string   `json:"text"`
+	Pane   string   `json:"pane"`
+}
+
+// landingDaysBody reads the Landings body the page drew.
+func landingDaysBody(t *testing.T, p *pageDOM) landingDaysShape {
+	t.Helper()
+
+	raw := pageExpr(t, p, `JSON.stringify((function () {
+  var trend = document.getElementById("trend"), splits = [], inside = [];
+  function classes(list) { return list.map(function (c) { return c.className || ""; }); }
+  __walk(trend, function (c) { if (__cls(c, "estsplit")) splits.push(c); });
+  var out = {splits: splits.length, body: classes(__find(trend, ".lheadbody")._kids), split: [], left: [], inside: [], text: "", pane: trend.textContent};
+  if (splits.length) {
+    out.split = classes(splits[0]._kids);
+    out.left = classes(splits[0]._kids[0]._kids);
+    __walk(splits[0], function (c) { inside.push(c.className || ""); });
+    out.inside = inside;
+    out.text = splits[0].textContent;
+  }
+  return out;
+})())`)
+	var out landingDaysShape
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatalf("reading the Landings body %q: %v", raw, err)
+	}
+	return out
+}
+
+// The estimate blocks and the day chart are one split after the difference rows,
+// with nothing else of the pane inside it (gt-zabmlv).
+func TestLandingsDaySplit(t *testing.T) {
+	t.Parallel()
+
+	t.Run("with landing days the estimate blocks and the chart are one split after the difference rows", func(t *testing.T) {
+		t.Parallel()
+
+		p := newPageDOM(t)
+		p.call(t, "renderTrend", landingDaysPane([]any{
+			map[string]any{"day": "2026-11-30", "landed": 4},
+			map[string]any{"day": "2026-12-01", "landed": 2},
+		}))
+		got := landingDaysBody(t, p)
+		if got.Splits != 1 {
+			t.Fatalf("the body draws %d estsplit blocks, want one", got.Splits)
+		}
+		wantBody := []string{"kv", "k title", "hbars", "vpoints", "axis", "vdiff", "estsplit"}
+		if !slices.Equal(got.Body, wantBody) {
+			t.Errorf("the body's children are %v, want %v: the split follows the difference rows", got.Body, wantBody)
+		}
+		if !slices.Equal(got.Split, []string{"estleft", "ldays"}) {
+			t.Errorf("the split holds %v, want the estimate text then the day chart", got.Split)
+		}
+		if !slices.Equal(got.Left, []string{"estdays", "estbands"}) {
+			t.Errorf("estleft holds %v, want the day block then the band block", got.Left)
+		}
+		for _, outside := range []string{"kv", "hbars", "axis", "vpoints", "vdiff", "lheadbody"} {
+			if slices.Contains(got.Inside, outside) {
+				t.Errorf("the split holds a %q element, want the figures, bars, axis and difference rows outside it", outside)
+			}
+		}
+		// The stage, load and follow-up lines sit in the figures above the body:
+		// each is in the pane and not the split. The fixture has no stages or load,
+		// so the first two draw their empty notes.
+		for _, line := range []string{"no stage lines in the last 24 hours", "no load history yet", "follow-ups: "} {
+			if !strings.Contains(got.Pane, line) {
+				t.Errorf("the pane does not draw %q", line)
+			}
+			if strings.Contains(got.Text, line) {
+				t.Errorf("the split holds %q, want that line outside it", line)
+			}
+		}
+	})
+
+	for _, tc := range []struct {
+		name    string
+		landing []any
+	}{
+		{name: "a missing landing_days field", landing: nil},
+		{name: "an empty landing_days list", landing: []any{}},
+	} {
+		t.Run(tc.name+" draws the estimate blocks in the body as before, with no split", func(t *testing.T) {
+			t.Parallel()
+
+			p := newPageDOM(t)
+			p.call(t, "renderTrend", landingDaysPane(tc.landing))
+			got := landingDaysBody(t, p)
+			if got.Splits != 0 {
+				t.Fatalf("the body draws %d estsplit blocks, want none", got.Splits)
+			}
+			wantBody := []string{"kv", "k title", "hbars", "vpoints", "axis", "vdiff", "estdays", "estbands"}
+			if !slices.Equal(got.Body, wantBody) {
+				t.Errorf("the body's children are %v, want %v: the day block then the band block, as before", got.Body, wantBody)
+			}
+		})
+	}
+}
