@@ -17,24 +17,23 @@ func TestReusableSeatBlockedOnlyByCleanup(t *testing.T) {
 	t.Parallel()
 	missing := []string{cleanupStatusBlocker("")}
 	tests := []struct {
-		name                                          string
-		status                                        polecat.CleanupStatus
-		reasons                                       []string
-		hookSafe, activeMRSafe, gitSafe, beadTerminal bool
-		want                                          bool
+		name                            string
+		status                          polecat.CleanupStatus
+		reasons                         []string
+		hookSafe, gitSafe, beadTerminal bool
+		want                            bool
 	}{
-		{name: "only its blocker, safe facts", reasons: missing, hookSafe: true, activeMRSafe: true, gitSafe: true, want: true},
-		{name: "unknown status", status: polecat.CleanupUnknown, reasons: []string{cleanupStatusBlocker(polecat.CleanupUnknown)}, hookSafe: true, activeMRSafe: true, gitSafe: true},
-		{name: "second reason", reasons: append([]string{"has open MR (mr-1)"}, missing...), hookSafe: true, activeMRSafe: true, gitSafe: true},
-		{name: "unsafe hook", reasons: missing, activeMRSafe: true, gitSafe: true},
-		{name: "unsafe active MR", reasons: missing, hookSafe: true, gitSafe: true},
-		{name: "unsafe git", reasons: missing, hookSafe: true, activeMRSafe: true},
-		{name: "terminal bead", reasons: missing, hookSafe: true, activeMRSafe: true, gitSafe: true, beadTerminal: true},
+		{name: "only its blocker, safe facts", reasons: missing, hookSafe: true, gitSafe: true, want: true},
+		{name: "unknown status", status: polecat.CleanupUnknown, reasons: []string{cleanupStatusBlocker(polecat.CleanupUnknown)}, hookSafe: true, gitSafe: true},
+		{name: "second reason", reasons: append([]string{"has open MR (mr-1)"}, missing...), hookSafe: true, gitSafe: true},
+		{name: "unsafe hook", reasons: missing, gitSafe: true},
+		{name: "unsafe git", reasons: missing, hookSafe: true},
+		{name: "terminal bead", reasons: missing, hookSafe: true, gitSafe: true, beadTerminal: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := reusableSeatBlockedOnlyByCleanup(tt.status, tt.reasons, tt.hookSafe, tt.activeMRSafe, tt.gitSafe, tt.beadTerminal); got != tt.want {
+			if got := reusableSeatBlockedOnlyByCleanup(tt.status, tt.reasons, tt.hookSafe, tt.gitSafe, tt.beadTerminal); got != tt.want {
 				t.Fatalf("reusableSeatBlockedOnlyByCleanup = %v, want %v", got, tt.want)
 			}
 		})

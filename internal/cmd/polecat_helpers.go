@@ -118,7 +118,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		Polecat: fmt.Sprintf("%s/%s", rigName, polecatName),
 	}
 	// Facts for reusableSeatBlockedOnlyByCleanup; false when there is no agent bead.
-	var hookSafe, activeMRSafe, gitSafe, beadTerminal bool
+	var hookSafe, gitSafe, beadTerminal bool
 
 	// Get polecat info for branch name
 	polecatInfo, infoErr := getPolecat(polecatName)
@@ -168,22 +168,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 			result.GitState = gitState
 			gitStateLoaded = true
 		}
-		activeMRAssessment := polecat.ActiveMRAssessment{}
-		if fields.ActiveMR != "" {
-			loadGitState()
-			gitSafe := false
-			if sandboxed {
-				gitSafe = sandboxSeatGitSafe(sandboxLive)
-			} else if polecatInfo != nil {
-				gitSafe = activeMRGitSafeForWorktree(polecatInfo.ClonePath)
-			}
-			activeMRAssessment = polecat.AssessActiveMR(bd, polecat.ActiveMRInput{ActiveMR: fields.ActiveMR, SourceIssueHint: sourceHint, RequireGitSafe: true, GitSafe: gitSafe})
-		}
 		beadTerminal = isAssignedBeadTerminal(bd, sourceHint)
-		if activeMRAssessment.SourceTerminal {
-			beadTerminal = true
-		}
-		activeMRSafe = !activeMRAssessment.Pending
 
 		// A sandbox the gateway says is gone reads clean, which is not the same as
 		// finished: unfinished work with no branch on origin and no resume_branch
@@ -214,17 +199,10 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 				gitSafe = activeMRGitSafeForWorktree(polecatInfo.ClonePath)
 			}
 			facts := polecat.WorkstateFacts{
-				CleanupStatus:          result.CleanupStatus,
-				AssignedBeadTerminal:   beadTerminal,
-				ActiveMRSourceTerminal: activeMRAssessment.SourceTerminal,
+				CleanupStatus:        result.CleanupStatus,
+				AssignedBeadTerminal: beadTerminal,
 			}
 			applyHookDispositionToWorkstateFacts(&facts, hookBead, hookBeadSafeForCleanup(bd, hookBead))
-			if activeMRAssessment.Pending {
-				facts.ActiveMRBlocker = activeMRAssessment.Reason
-				if facts.ActiveMRBlocker == "" {
-					facts.ActiveMRBlocker = fmt.Sprintf("active_mr=%s pending", activeMRAssessment.ActiveMR)
-				}
-			}
 			if facts.CanIgnoreStaleCleanupStatusForNuke(gitSafe) {
 				// OK: stale self-report after terminal source and direct clean git.
 			} else {
@@ -252,13 +230,6 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 				result.Reasons = append(result.Reasons, disposition.Blocker)
 			}
 		}
-
-		if fields.ActiveMR != "" {
-			result.ActiveMR = fields.ActiveMR
-			if blocker := activeMRAssessment.Reason; activeMRAssessment.Pending && blocker != "" {
-				result.Reasons = append(result.Reasons, blocker)
-			}
-		}
 	}
 
 	// Check 2: Open MR beads for this branch
@@ -272,7 +243,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		}
 	}
 
-	result.Reusable = reusableSeatBlockedOnlyByCleanup(result.CleanupStatus, result.Reasons, hookSafe, activeMRSafe, gitSafe, beadTerminal)
+	result.Reusable = reusableSeatBlockedOnlyByCleanup(result.CleanupStatus, result.Reasons, hookSafe, gitSafe, beadTerminal)
 	result.Blocked = len(result.Reasons) > 0
 	return result
 }
@@ -280,8 +251,8 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 // reusableSeatBlockedOnlyByCleanup reports whether a missing cleanup_status is
 // the seat's only blocker and every other fact is safe on a non-terminal bead:
 // the next sling continues the branch, so the seat is reusable (gt-19ihi4).
-func reusableSeatBlockedOnlyByCleanup(status polecat.CleanupStatus, reasons []string, hookSafe, activeMRSafe, gitSafe, beadTerminal bool) bool {
-	if status != "" || beadTerminal || !hookSafe || !activeMRSafe || !gitSafe {
+func reusableSeatBlockedOnlyByCleanup(status polecat.CleanupStatus, reasons []string, hookSafe, gitSafe, beadTerminal bool) bool {
+	if status != "" || beadTerminal || !hookSafe || !gitSafe {
 		return false
 	}
 	return len(reasons) == 1 && reasons[0] == cleanupStatusBlocker(status)
