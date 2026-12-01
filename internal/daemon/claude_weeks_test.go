@@ -1,8 +1,14 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,6 +140,79 @@ func TestLoadClaudePlanSamples(t *testing.T) {
 		}
 		if len(got) != 0 {
 			t.Errorf("loadClaudePlanSamples() = %+v, want no samples", got)
+		}
+	})
+}
+
+func TestSaveClaudeWeeksStep(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	reset := now.Add(-time.Hour) // the week closed an hour ago
+	row := func(at time.Time, sevenPct float64) beads.Sample {
+		return beads.Sample{Kind: beads.SampleKindClaudePlan, At: at, SevenDayPct: pctAt(sevenPct), SevenDayResetsAt: instantAt(reset)}
+	}
+	run := func(t *testing.T, town string, store beads.Client) string {
+		var logs bytes.Buffer
+		(&Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), clock: clockwork.NewFakeClockAt(now), openCostSampleBeads: func() beads.Client { return store }}).saveClaudeWeeks(t.Context())
+		return logs.String()
+	}
+	weeksPath := func(town string) string { return filepath.Join(town, ".runtime", "claude-plan", "weeks.jsonl") }
+
+	t.Run("rows of a closed week are saved to the history under the town", func(t *testing.T) {
+		t.Parallel()
+		town, store := t.TempDir(), beadsfake.New()
+		for _, r := range []beads.Sample{row(reset.AddDate(0, 0, -2), 20), row(reset.AddDate(0, 0, -1), 35)} {
+			if err := store.WriteCostSample(t.Context(), r); err != nil {
+				t.Fatalf("WriteCostSample: %v", err)
+			}
+		}
+		run(t, town, store)
+		data, err := os.ReadFile(weeksPath(town))
+		if err != nil {
+			t.Fatalf("reading the weekly history: %v", err)
+		}
+		want := fmt.Sprintf(`{"start_at":%d,"resets_at":%d,"final_pct":35}`+"\n", reset.AddDate(0, 0, -7).Unix(), reset.Unix())
+		if string(data) != want {
+			t.Errorf("weekly history = %q, want %q", data, want)
+		}
+	})
+
+	t.Run("a failing load is logged and writes no history", func(t *testing.T) {
+		t.Parallel()
+		town, store := t.TempDir(), beadsfake.New()
+		boom := errors.New("bd sample list: connection refused")
+		store.FailWith("sample list", boom)
+		if logs := run(t, town, store); !strings.Contains(logs, boom.Error()) {
+			t.Errorf("log = %q, want the load error %q", logs, boom.Error())
+		}
+		if _, err := os.Stat(weeksPath(town)); !os.IsNotExist(err) {
+			t.Errorf("weekly history stat error = %v, want it absent", err)
+		}
+	})
+
+	t.Run("a failing save is logged and writes no history", func(t *testing.T) {
+		t.Parallel()
+		town, store := t.TempDir(), beadsfake.New()
+		// A regular file where the runtime directory goes fails the history read before any write.
+		if err := os.WriteFile(filepath.Join(town, ".runtime"), nil, 0o644); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if err := store.WriteCostSample(t.Context(), row(reset.AddDate(0, 0, -1), 35)); err != nil {
+			t.Fatalf("WriteCostSample: %v", err)
+		}
+		if logs := run(t, town, store); strings.Count(logs, "\n") != 1 || !strings.Contains(logs, "weeks.jsonl") {
+			t.Errorf("log = %q, want one line naming weeks.jsonl", logs)
+		}
+	})
+
+	t.Run("no samples writes no history and logs nothing", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		if logs := run(t, town, beadsfake.New()); logs != "" {
+			t.Errorf("log = %q, want no line", logs)
+		}
+		if _, err := os.Stat(filepath.Join(town, ".runtime")); !os.IsNotExist(err) {
+			t.Errorf("runtime directory stat error = %v, want it absent", err)
 		}
 	})
 }
