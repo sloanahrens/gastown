@@ -302,7 +302,7 @@ func TestDeploysBlockDrawsTheScheduledHealthRows(t *testing.T) {
 	// repo name on the shortened cell it draws.
 	row := pageFunc(t, "healthRow")
 	for _, want := range []string{
-		`const row = h.url ? el("a", "hrow") : el("div", "hrow");`,
+		`const row = h.url ? el("a", "dhrow") : el("div", "dhrow");`,
 		`if (h.url) { row.href = h.url; row.target = "_blank"; row.rel = "noopener"; row.title = h.url; }`,
 		`if (app.textContent !== h.repo) app.title = h.repo;`,
 		`el("span", "hstate " + (HEALTH_RESULT_CLASS[h.status] || "title"), h.unread ? "not read" : healthResult(h))`,
