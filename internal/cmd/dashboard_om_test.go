@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landings"
 )
 
@@ -324,6 +325,53 @@ func TestOMLastGivesARejectionItsRigAndSeconds(t *testing.T) {
 
 func omTestRec(bead, verdict string, score float64, route string, at time.Time) omRecord {
 	return omRecord{Record: landings.Record{Bead: bead, Rig: "gastown", OMVerdict: verdict, OMScore: score, Route: route, LandedAt: at}}
+}
+
+// TestReviewRejections: a review log record that refused the work is one review
+// rejection, with its time, bead and score. That is a request_changes verdict, or
+// an approval the landing refused (Rejected). A clean approval, a skipped record
+// and an empty set give none; the records' order is kept.
+func TestReviewRejections(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	later := at.Add(time.Hour)
+	rej := func(bead string, when time.Time, score float64) omRejection {
+		s := score
+		return omRejection{At: when, Bead: bead, Kind: "review", Score: &s}
+	}
+	cases := []struct {
+		name string
+		recs []land.ReviewRecord
+		want []omRejection
+	}{
+		{"no records", nil, nil},
+		{"request_changes is a rejection", []land.ReviewRecord{
+			{BeadID: "gt-a", Verdict: land.VerdictRequestChanges, Score: 0.55, At: at},
+		}, []omRejection{rej("gt-a", at, 0.55)}},
+		{"an approval the landing refused is a rejection", []land.ReviewRecord{
+			{BeadID: "gt-b", Verdict: land.VerdictApprove, Rejected: true, Score: 0.7, At: at},
+		}, []omRejection{rej("gt-b", at, 0.7)}},
+		{"a clean approval gives none", []land.ReviewRecord{
+			{BeadID: "gt-c", Verdict: land.VerdictApprove, Score: 0.9, At: at},
+		}, nil},
+		{"a skipped record gives none", []land.ReviewRecord{
+			{BeadID: "gt-d", Verdict: land.VerdictSkipped, At: at},
+		}, nil},
+		{"the order of the records is kept", []land.ReviewRecord{
+			{BeadID: "gt-e", Verdict: land.VerdictRequestChanges, Score: 0.4, At: later},
+			{BeadID: "gt-f", Verdict: land.VerdictApprove, Score: 0.9, At: later},
+			{BeadID: "gt-g", Verdict: land.VerdictApprove, Rejected: true, Score: 0.6, At: at},
+		}, []omRejection{rej("gt-e", later, 0.4), rej("gt-g", at, 0.6)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := reviewRejections(tc.recs)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("reviewRejections() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestOMStageDuration(t *testing.T) {
