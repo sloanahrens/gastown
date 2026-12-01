@@ -250,7 +250,7 @@ func TestOMLastListsOnlyReviewsOmRan(t *testing.T) {
 		omTestRec("gt-5", "approve", 0.7, "daemon", at(6)),
 		omTestRec("gt-6", "approve", 0.7, "daemon", at(7)),
 	}
-	om := buildOM(now, recs, nil, nil, omConfig{})
+	om := buildOM(now, recs, nil, nil, nil, omConfig{})
 	if len(om.Last) != omLastRows {
 		t.Fatalf("last = %+v, want %d rows", om.Last, omLastRows)
 	}
@@ -283,7 +283,7 @@ func TestOMLastGivesARejectionItsRigAndSeconds(t *testing.T) {
 		{At: now.Add(-25 * time.Minute), Bead: "gt-noscore", Kind: "review"},
 		{At: now.Add(-20 * time.Minute), Bead: "gt-gate", Kind: "gate"},
 	}
-	om := buildOM(now, []omRecord{landed}, stages, rejs, omConfig{})
+	om := buildOM(now, []omRecord{landed}, stages, rejs, nil, omConfig{})
 	byBead := map[string]dashboard.OMReview{}
 	for _, rv := range om.Last {
 		byBead[rv.Bead+"/"+rv.Outcome] = rv
@@ -663,8 +663,11 @@ func TestBuildOM(t *testing.T) {
 		{At: h(5), Bead: "gt-6", Kind: "review", Score: &score},
 		{At: h(6), Bead: "gt-7", Kind: "conflict"},
 	}
+	// The review log holds gt-6's review rejection. The conflict is a daemon log
+	// rejection, and counts in no window's Rejected.
+	reviews := []omRejection{{At: h(5), Bead: "gt-6", Kind: "review", Score: &score}}
 	thr := 0.6
-	om := buildOM(now, recs, stages, rejs, omConfig{Backend: []string{"/x/claude-deepseek-flash", "-p"}, Threshold: &thr, Depth: "standard", Timeout: 300})
+	om := buildOM(now, recs, stages, rejs, reviews, omConfig{Backend: []string{"/x/claude-deepseek-flash", "-p"}, Threshold: &thr, Depth: "standard", Timeout: 300})
 
 	// The backend is a command line; the panel names the model it runs, which
 	// for this wrapper is the family in its own name (gt-bj47s).
@@ -672,7 +675,7 @@ func TestBuildOM(t *testing.T) {
 		t.Errorf("config = %q %q", om.Model, om.Depth)
 	}
 	d, month := om.Windows[2], om.Windows[4]
-	if d.Label != "24h" || d.Landed != 4 || d.Approved != 1 || d.Skipped != 2 || d.Errors != 1 || d.Rejected != 2 {
+	if d.Label != "24h" || d.Landed != 4 || d.Approved != 1 || d.Skipped != 2 || d.Errors != 1 || d.Rejected != 1 {
 		t.Errorf("24h = %+v", d)
 	}
 	if month.Label != "30d" || month.Landed != 5 || month.Approved != 2 {
@@ -714,7 +717,7 @@ func TestOMWindowBoundaries(t *testing.T) {
 		omTestRec("gt-30d", "approve", 0.6, "daemon", now.Add(-30*24*time.Hour)),
 		omTestRec("gt-31d", "approve", 0.4, "daemon", now.Add(-31*24*time.Hour)),
 	}
-	om := buildOM(now, recs, nil, nil, omConfig{})
+	om := buildOM(now, recs, nil, nil, nil, omConfig{})
 	labels := []string{"1h", "6h", "24h", "7d", "30d"}
 	if len(om.Windows) != len(labels) {
 		t.Fatalf("windows = %d, want %d", len(om.Windows), len(labels))
@@ -734,6 +737,68 @@ func TestOMWindowBoundaries(t *testing.T) {
 	}
 }
 
+// TestBuildOMWindowsCountReviewRejections: a window's Rejected counts the review
+// rejections the review log holds, and a daemon log rejection of any kind adds to
+// none. The recent list still holds every daemon log rejection.
+func TestBuildOMWindowsCountReviewRejections(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 18, 0, 0, 0, time.Local)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	rej := func(bead, kind string, at time.Time) omRejection {
+		return omRejection{At: at, Bead: bead, Kind: kind}
+	}
+	daemon := []omRejection{
+		rej("gt-gate", "gate", ago(10*time.Minute)),
+		rej("gt-conflict", "conflict", ago(2*time.Hour)),
+		rej("gt-policy", "policy", ago(3*24*time.Hour)),
+		rej("gt-review", "review", ago(20*time.Minute)),
+	}
+	reviews := []omRejection{
+		rej("gt-r1", "review", ago(30*time.Minute)),
+		rej("gt-r2", "review", ago(5*time.Hour)),
+		rej("gt-r3", "review", ago(3*24*time.Hour)),
+		rej("gt-r4", "review", ago(40*24*time.Hour)),
+	}
+	cases := []struct {
+		name    string
+		daemon  []omRejection
+		reviews []omRejection
+		// want is the Rejected count of the 1h, 6h, 24h, 7d and 30d windows.
+		want []int
+	}{
+		{"review rejections count, daemon log rejections of every kind add to none", daemon, reviews, []int{1, 2, 2, 3, 3}},
+		{"daemon log rejections alone count in no window", daemon, nil, []int{0, 0, 0, 0, 0}},
+		{"review rejections alone count the same", nil, reviews, []int{1, 2, 2, 3, 3}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			om := buildOM(now, nil, nil, tc.daemon, tc.reviews, omConfig{})
+			var got []int
+			for _, w := range om.Windows {
+				got = append(got, w.Rejected)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Rejected per window (1h, 6h, 24h, 7d, 30d) = %v, want %v", got, tc.want)
+			}
+			var recent, wantRecent []string
+			for _, rv := range om.Recent {
+				if rv.Outcome == "rejected" {
+					recent = append(recent, rv.Bead)
+				}
+			}
+			for _, rj := range tc.daemon {
+				wantRecent = append(wantRecent, rj.Bead)
+			}
+			slices.Sort(recent)
+			slices.Sort(wantRecent)
+			if !reflect.DeepEqual(recent, wantRecent) {
+				t.Errorf("recent rejections = %v, want the daemon log's %v", recent, wantRecent)
+			}
+		})
+	}
+}
+
 func TestOMDaysAreTheLastFourCalendarDays(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
@@ -745,7 +810,7 @@ func TestOMDaysAreTheLastFourCalendarDays(t *testing.T) {
 		omTestRec("gt-3d", "error:om review did not run", 0, "daemon", agoDay(3)),
 		omTestRec("gt-4d", "approve", 0.9, "daemon", agoDay(4)),
 	}
-	om := buildOM(now, recs, nil, nil, omConfig{})
+	om := buildOM(now, recs, nil, nil, nil, omConfig{})
 	if len(om.Days) != 4 {
 		t.Fatalf("days = %d (%+v)", len(om.Days), om.Days)
 	}
@@ -980,7 +1045,7 @@ func TestReviewPoolOMPanelCountsReused(t *testing.T) {
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			om := buildOM(now, nil, tc.stages, nil, omConfig{})
+			om := buildOM(now, nil, tc.stages, nil, nil, omConfig{})
 			got := map[string]int{}
 			for _, w := range om.Windows {
 				got[w.Label] = w.Reused
@@ -1028,7 +1093,7 @@ func TestDashboardOMReusedCostInFigures(t *testing.T) {
 			r.parseLogLine("2026/11/26 10:00:00 landing_worker: [land] gt-run-30: stages: lint 4s, gate 1m, om 30s")
 			r.parseLogLine("2026/11/26 10:30:00 landing_worker: [land] gt-run-90: stages: lint 4s, gate 1m, om 90s")
 			r.parseLogLine("2026/11/26 11:00:00 landing_worker: [land] gt-reused: " + tc.reused)
-			om := buildOM(now, nil, r.stages, nil, omConfig{})
+			om := buildOM(now, nil, r.stages, nil, nil, omConfig{})
 			// Windows are 1h, 6h, 24h, 7d, 30d; Days[0] is today.
 			if win := om.Windows[1]; win.Reused != 1 || win.MedianSecs == nil || *win.MedianSecs != tc.median || win.P95Secs == nil || *win.P95Secs != tc.p95 {
 				t.Errorf("6h window = reused %d, median %v, p95 %v; want 1, %v, %v", win.Reused, win.MedianSecs, win.P95Secs, tc.median, tc.p95)
