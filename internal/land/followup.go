@@ -1014,7 +1014,8 @@ func followupBody(w Work, res Result, g followupGroup, acceptance string) string
 	b.WriteString(followupRevertNote)
 	b.WriteString("\n## Out of scope\nAnything the findings do not name.\n")
 	b.WriteString("\n## Gate\ngt done presubmit; the landing runs make gate\n")
-	b.WriteString("\n## Size\none worker, one landing\n")
+	fmt.Fprintf(&b, "\n## Size\none worker, one landing\nChange: at most %d added lines in %d files.\n",
+		DefaultFollowupMaxAddedLines, DefaultFollowupMaxFiles)
 	b.WriteString("\n## Acceptance\n")
 	b.WriteString(acceptance)
 	b.WriteString("\n")
