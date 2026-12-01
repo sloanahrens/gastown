@@ -339,3 +339,88 @@ func TestQueueSplitPieceSumsToTheReadyTotal(t *testing.T) {
 		t.Errorf("the split piece reads %+v, want 2 beads held for splitting", got)
 	}
 }
+
+// TestQueuePiecesNameTheRowsNotCounted draws a ready list whose total is larger
+// than the rows the feed sent: 55 rows against 64 ready beads (gt-h3yjd1). The
+// Beads header draws a "not counted" tile for the 9 past the row limit, before
+// the ready tile, so the piece tiles and it add up to the total, and the closed
+// Beads summary writes its dispatchable figure with a plus, since the rows
+// sent count only some of the beads that are dispatchable. A total equal to the
+// rows sent, or below them, draws neither the tile nor the plus.
+func TestQueuePiecesNameTheRowsNotCounted(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name        string
+		readyTotal  int
+		wantCounted string // the "not counted" tile's count, "" when the tile is absent
+		wantSummary string
+	}{
+		{"the total is past the rows sent", 64, "9", "55+ dispatchable · 64 ready · 0 landing · 0 blocked"},
+		{"the total equals the rows sent", 55, "", "55 dispatchable · 55 ready · 0 landing · 0 blocked"},
+		{"the total is below the rows sent", 50, "", "55 dispatchable · 50 ready · 0 landing · 0 blocked"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rows := make([]map[string]any, 0, 55)
+			for i := range 55 {
+				rows = append(rows, readyRow("gt-r"+strconv.Itoa(i), "ok"))
+			}
+			queue := queueRead(rows...)
+			queue["ready_total"] = tt.readyTotal
+			dom := newPageDOM(t)
+			renderWorkReading(t, dom, workState([]any{}, queue))
+
+			tiles := queueHeader(t, dom)
+			notCounted, drawn := headerTile(tiles, "not counted")
+			if tt.wantCounted == "" {
+				if drawn {
+					t.Errorf("the header draws a %q tile reading %q, want none: the rows sent are the whole list", "not counted", notCounted.Count)
+				}
+			} else {
+				if !drawn || notCounted.Count != tt.wantCounted {
+					t.Fatalf("the header draws %+v for the beads past the row limit, want a %q tile", notCounted, tt.wantCounted)
+				}
+				for _, want := range []string{"past the list's row limit", "in no piece"} {
+					if !strings.Contains(notCounted.Title, want) {
+						t.Errorf("the not counted tile's tooltip reads %q, want it to say %q", notCounted.Title, want)
+					}
+				}
+				notCountedAt, readyAt := -1, -1
+				for i, tile := range tiles {
+					switch tile.Label {
+					case "not counted":
+						notCountedAt = i
+					case "ready":
+						readyAt = i
+					}
+				}
+				if notCountedAt < 0 || readyAt < 0 || notCountedAt > readyAt {
+					t.Errorf("the header draws the not counted tile at %d and the ready tile at %d, want the tile before the ready tile", notCountedAt, readyAt)
+				}
+
+				var pieceLabels []string
+				queueReadBack(t, dom, "READY_PIECES.map(p => p.label)", &pieceLabels)
+				sum := 0
+				for _, tile := range tiles {
+					if tile.Label != "not counted" && !slices.Contains(pieceLabels, tile.Label) {
+						continue
+					}
+					n, err := strconv.Atoi(tile.Count)
+					if err != nil {
+						t.Fatalf("the %q tile reads %q, want a count", tile.Label, tile.Count)
+					}
+					sum += n
+				}
+				if sum != tt.readyTotal {
+					t.Errorf("the piece tiles and the not counted tile sum to %d, want the ready total %d", sum, tt.readyTotal)
+				}
+			}
+
+			if got := dom.fold(t, "beads").Summary; got != tt.wantSummary {
+				t.Errorf("the closed beads section reads %q, want %q", got, tt.wantSummary)
+			}
+		})
+	}
+}
