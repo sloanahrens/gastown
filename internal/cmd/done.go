@@ -282,9 +282,20 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, warn io.Writer, target s
 	}
 	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
 	// SubmitAfterPush runs the push first and the write only after it returns
-	// nil, so the branch is set before the write reads it: one branch read.
-	var branch string
+	// nil, so the branch and base are set before the write reads them: each is
+	// read once.
+	var branch, base string
 	push := func() error {
+		// The base is the target the submission names, else the remote's default
+		// branch. It is fetched before the push so the submission is against the
+		// current target; a failed fetch refuses the push.
+		base = target
+		if base == "" {
+			base = g.RemoteDefaultBranch()
+		}
+		if err := g.FetchRefspecWithTimeout("origin", "+refs/heads/"+base+":refs/remotes/origin/"+base, git.RemoteQueryTimeout); err != nil {
+			return fmt.Errorf("cannot submit: fetching origin/%s before the push: %w", base, err)
+		}
 		// The clone's origin is the remote it came from. The push is a
 		// fast-forward: a branch whose origin was rewritten is refused.
 		pushed, err := g.CurrentBranch()
@@ -305,10 +316,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, warn io.Writer, target s
 		if err != nil {
 			return fmt.Errorf("reading the pushed head: %w", err)
 		}
-		sub := outbox.Submission{Branch: branch, Head: head, Target: target, SubmittedAt: now}
-		if sub.Target == "" {
-			sub.Target = g.RemoteDefaultBranch()
-		}
+		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now}
 		var next []byte
 		compose := func(fsys outboxFS) ([]byte, error) {
 			err := done.WriteSubmittedResult(
