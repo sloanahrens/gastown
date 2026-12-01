@@ -199,6 +199,62 @@ func replaceWholePath(line, path, placeholder string) string {
 	}
 }
 
+// accountOwnerDigest is the SHA-256 of the account word the operator links the
+// other repositories under, held as a digest so the word stays out of the tree
+// (gt-seaq9b).
+const accountOwnerDigest = "e935640741692c6145bec1cafb0069a99f90baa514bf2e3be6b0ce0c0836550c"
+
+// excuseAccountOwnerSegment returns line without the account word where it is
+// the owner segment of a github.com repository URL: github.com, a slash, the
+// word, a slash and a repository name, with the host starting the line or
+// following a byte that cannot continue a host name. Every other byte is kept,
+// so the word anywhere else on the line is still a finding.
+func excuseAccountOwnerSegment(line string) string {
+	var out strings.Builder
+	cursor := 0
+	for start := 0; ; {
+		at := strings.Index(line[start:], "github.com")
+		if at < 0 {
+			break
+		}
+		hostAt := start + at
+		start = hostAt + len("github.com")
+		if hostAt > 0 && isHostByte(line[hostAt-1]) {
+			continue
+		}
+		if start >= len(line) || line[start] != '/' {
+			continue
+		}
+		ownerAt := start + 1
+		ownerEnd := ownerAt
+		for ownerEnd < len(line) && isWordByte(line[ownerEnd]) {
+			ownerEnd++
+		}
+		if HashWord(line[ownerAt:ownerEnd]) != accountOwnerDigest {
+			continue
+		}
+		if ownerEnd+1 >= len(line) || line[ownerEnd] != '/' || !isNameByte(line[ownerEnd+1]) {
+			continue
+		}
+		out.WriteString(line[cursor:ownerAt])
+		cursor = ownerEnd
+		start = ownerEnd
+	}
+	out.WriteString(line[cursor:])
+	return out.String()
+}
+
+// isHostByte reports whether b can continue a host name, so github.com after it
+// belongs to a longer or look-alike host rather than the one the excuse names.
+func isHostByte(b byte) bool {
+	return isASCIILetter(b) || b >= '0' && b <= '9' || b == '.' || b == '-'
+}
+
+// isWordByte reports whether b sits in a word as words splits it.
+func isWordByte(b byte) bool {
+	return isASCIILetter(b) || b >= '0' && b <= '9'
+}
+
 // DefaultRules returns the shape rules, in reporting order.
 func DefaultRules() []Rule {
 	return []Rule{
@@ -433,7 +489,7 @@ func scanPath(fsys fs.FS, path string, rules []Rule, blocked map[string]struct{}
 			}
 			findings = append(findings, Finding{Path: path, Rule: rule.Name, Line: i + 1, LineHash: hash})
 		}
-		if hasBlockedWord(checked, blocked) && !excused(allow, path, RuleBlockedWord, hash) {
+		if hasBlockedWord(excuseAccountOwnerSegment(checked), blocked) && !excused(allow, path, RuleBlockedWord, hash) {
 			findings = append(findings, Finding{Path: path, Rule: RuleBlockedWord, Line: i + 1, LineHash: hash})
 		}
 	}

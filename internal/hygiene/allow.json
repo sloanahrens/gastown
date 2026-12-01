@@ -621,18 +621,6 @@
     "reason": "the forge owner default: the account every repository URL under a fresh town is written with, a configuration value and not a person's name in prose"
   },
   {
-    "path": "internal/daemon/rebuild_hm.go",
-    "rule": "blocked word",
-    "line": "e085a483a57dcc16",
-    "reason": "public module path: the import path of the version variable the rebuild step stamps with -ldflags, in the upstream history-man module"
-  },
-  {
-    "path": "internal/daemon/rebuild_hm_test.go",
-    "rule": "blocked word",
-    "line": "65aa8d0b3070703d",
-    "reason": "test fixture: the public module path the rebuild test's expected -ldflags value must carry"
-  },
-  {
     "path": "internal/land/beadbrief.go",
     "rule": "blocked word",
     "line": "19134574d15f5a31",
