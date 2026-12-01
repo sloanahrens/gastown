@@ -4403,14 +4403,15 @@ function costUsage(box, u, s) {
         [r.test_runs + " runs, " + r.failed_test_runs + " failed", "n" + (r.failed_test_runs ? " badc" : "")]]))
     : none("none in the last 48h"));
 
-  // How old the records are: the scan runs on a schedule, so an old AsOf means
-  // the numbers in the folds are a past day's, and the fold says so.
+  // How old the records are: AsOf is the newest instant a record ends at, so an
+  // old stamp means the newest numbers in the folds are that old, and the fold
+  // says so.
   const counts = (u.unmatched || 0) + " unmatched · " + (u.incomplete || 0) + " incomplete · " + (u.skipped || 0) + " skipped";
   const quality = panelFold(box, "cost.quality", "Data quality", counts);
   if (neverRead(u.as_of)) quality.body.append(el("div", "empty warnc", "never scanned"));
   else {
     const old = (Date.now() - new Date(u.as_of).getTime()) / 1000 > USAGE_STALE_SEC;
-    quality.body.append(el("div", "empty" + (old ? " warnc" : ""), "records last scanned " + age(u.as_of) + " ago" + (old ? " (stale)" : "")));
+    quality.body.append(el("div", "empty" + (old ? " warnc" : ""), "newest usage record " + age(u.as_of) + " ago" + (old ? " (stale)" : "")));
   }
   quality.body.append(el("div", "empty", counts));
 }

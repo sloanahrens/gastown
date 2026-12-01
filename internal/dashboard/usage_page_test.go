@@ -50,7 +50,7 @@ func TestUsagePanelNamesItsStates(t *testing.T) {
 		`if (u.unavailable) {`,
 		`box.append(el("div", "badc", "usage records unreadable"))`,
 		`el("div", "empty warnc", "never scanned")`,
-		`"records last scanned " + age(u.as_of) + " ago" + (old ? " (stale)" : "")`,
+		`"newest usage record " + age(u.as_of) + " ago" + (old ? " (stale)" : "")`,
 		`none("no deep review runs")`,
 	} {
 		if !strings.Contains(draw, want) {
@@ -69,7 +69,53 @@ func TestUsagePanelNamesItsStates(t *testing.T) {
 		t.Error("the stale threshold is not three hours")
 	}
 	if !strings.Contains(draw, `> USAGE_STALE_SEC`) {
-		t.Error("costUsage does not compare the scan's age with the stale threshold")
+		t.Error("costUsage does not compare the record's age with the stale threshold")
+	}
+}
+
+// The Data quality fold ages the newest usage record, not a retired scan: a
+// recent stamp draws without the stale mark, and one past three hours draws
+// with it in the warning colour (gt-ncc4b2).
+func TestUsageStampNamesTheNewestRecord(t *testing.T) {
+	t.Parallel()
+
+	// No line of the pane still calls the stamp a scan's.
+	if draw := pageFunc(t, "costUsage"); strings.Contains(draw, "last scanned") {
+		t.Error("costUsage still words the stamp as a scan's")
+	}
+
+	const prefix = "newest usage record "
+	for _, tc := range []struct {
+		name, class, suffix string
+		back                time.Duration
+	}{
+		{"a recent record is not stale", "empty", " ago", time.Minute},
+		{"a record older than three hours is stale", "empty warnc", " ago (stale)", 5 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			now := time.Now()
+			s := usageReading(now)
+			s["usage"].(map[string]any)["as_of"] = now.Add(-tc.back).UTC().Format(time.RFC3339)
+			dom := newPageDOM(t)
+			dom.call(t, "renderCost", s)
+			lines := panelFoldLines(t, dom, "cost.quality")
+			var stamp *costLine
+			for i := range lines {
+				if strings.HasPrefix(lines[i].Text, prefix) {
+					stamp = &lines[i]
+				}
+			}
+			if stamp == nil {
+				t.Fatalf("data quality fold = %+v, want a line starting %q", lines, prefix)
+			}
+			if stamp.Class != tc.class {
+				t.Errorf("stamp class = %q, want %q", stamp.Class, tc.class)
+			}
+			if !strings.HasSuffix(stamp.Text, tc.suffix) {
+				t.Errorf("stamp = %q, want it to end %q", stamp.Text, tc.suffix)
+			}
+		})
 	}
 }
 
