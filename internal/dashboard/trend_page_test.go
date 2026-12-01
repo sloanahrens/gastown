@@ -277,7 +277,8 @@ func TestLandingsSectionShowsForAQueueAlone(t *testing.T) {
 		"const hours = (t && t.hours) || [];",
 		"const waiting = queuedLandings(s, recent);",
 		"const paused = t && t.landings_paused;",
-		"if (!hours.length && !waiting.length && !s.polecats && !paused) { sec.hidden = true; trendClear(box); return; }",
+		"const unread = (t && Array.isArray(t.unread) && t.unread) || [];",
+		"if (!hours.length && !waiting.length && !s.polecats && !paused && !unread.length) { sec.hidden = true; trendClear(box); return; }",
 		"if (!hours.length) {",
 		"const q = landingTable(s, names, recent, waiting);",
 	} {

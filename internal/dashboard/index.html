@@ -1813,6 +1813,10 @@ function landingsPauseNote(p) {
   return el("div", "warnc", "landings paused: " + p.reason + " (polecats keep working)");
 }
 
+// unreadText names the inputs the trend could not read, so its figures read as
+// incomplete (gt-5yls2k). It is empty when every input read.
+const unreadText = unread => unread.length ? "figures incomplete, could not read: " + unread.join(", ") : "";
+
 // trendClear empties the Landings body except the Polecats section. That section
 // is part of the page's markup and renderPolecats draws it, so a landings redraw
 // leaves it attached: a redraw that moved it would drop a reader's text selection
@@ -1837,15 +1841,18 @@ function renderTrend(s) {
   // block too, so a seats reading alone is reason to show it.
   const waiting = queuedLandings(s, recent);
   const paused = t && t.landings_paused;
-  if (!hours.length && !waiting.length && !s.polecats && !paused) { sec.hidden = true; trendClear(box); return; }
+  // An unread input is reason to show the section too (gt-5yls2k).
+  const unread = (t && Array.isArray(t.unread) && t.unread) || [];
+  if (!hours.length && !waiting.length && !s.polecats && !paused && !unread.length) { sec.hidden = true; trendClear(box); return; }
   sec.hidden = false;
   trendClear(box);
   if (paused) box.prepend(landingsPauseNote(paused));
+  if (unread.length) box.prepend(el("div", "warnc", unreadText(unread)));
   const names = polecatNames(s.polecats);
   // Nothing has landed in the window: the pane is the queue alone, rather than
   // the day's figures and charts drawn from a reading nobody has made yet.
   if (!hours.length) {
-    $("trendnote").textContent = waiting.length + " queued";
+    $("trendnote").textContent = [waiting.length + " queued", unreadText(unread)].filter(Boolean).join(" · ");
     const q = landingTable(s, names, recent, waiting);
     if (q) box.append(q);
     keepLandingsScroll(box, top);
@@ -1859,7 +1866,7 @@ function renderTrend(s) {
   const stages = t.stages || [];
   const landed = hours.reduce((n, h) => n + h.landed, 0);
   const rejected = hours.reduce((n, h) => n + h.rejected, 0);
-  $("trendnote").textContent = landed + " landed · " + rejected + " rejected · " + waiting.length + " queued";
+  $("trendnote").textContent = [landed + " landed · " + rejected + " rejected · " + waiting.length + " queued", unreadText(unread)].filter(Boolean).join(" · ");
 
   // The figures and the per-hour bars fold away together under a head the
   // reader can close; the landings table below never folds (gt-q4cac).
