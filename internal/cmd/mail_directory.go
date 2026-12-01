@@ -2,15 +2,18 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/mail"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -56,23 +59,27 @@ func runMailDirectory(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
-	return writeMailDirectory(os.Stdout, os.Stderr, townDirBeads{beads.New(townRoot)}, mailDirJSON)
+	return writeMailDirectory(os.Stdout, os.Stderr, townDirBeads{b: beads.New(townRoot), townRoot: townRoot}, mailDirJSON)
 }
 
-// mailDirectorySource lists the addressable beads of a town.
+// mailDirectorySource lists a town's addressable beads and its seats.
 type mailDirectorySource interface {
-	ListAgentBeads() (map[string]*beads.Issue, error)
+	ListSeatNames() ([]string, error)
 	ListGroupBeads() (map[string]*beads.GroupFields, error)
 	ListQueueBeads() (map[string]*beads.Issue, error)
 	ListChannelBeads() (map[string]*beads.ChannelFields, error)
 }
 
-// townDirBeads adapts a *beads.Beads to mailDirectorySource: every listing is
-// a free function over beads.Client now (gt-7iwy0.4.4, gt-7iwy0.4.7).
-type townDirBeads struct{ b *beads.Beads }
+// townDirBeads adapts a beads.Client and the town's intent records to
+// mailDirectorySource: bead listings are free functions over the client, and
+// the seats are the names the mail resolver accepts (gt-0mp1es).
+type townDirBeads struct {
+	b        beads.Client
+	townRoot string
+}
 
-func (t townDirBeads) ListAgentBeads() (map[string]*beads.Issue, error) {
-	return beads.ListAgentBeads(t.b)
+func (t townDirBeads) ListSeatNames() ([]string, error) {
+	return intentSeatAddresses(t.townRoot)
 }
 
 func (t townDirBeads) ListGroupBeads() (map[string]*beads.GroupFields, error) {
@@ -99,13 +106,12 @@ func writeMailDirectory(out, errOut io.Writer, b mailDirectorySource, asJSON boo
 		fmt.Fprintln(errOut, "warning: "+line)
 	}
 
-	// 1. Agent addresses
-	agents, err := b.ListAgentBeads()
+	// 1. Seat addresses, from the town's intent records (gt-0mp1es).
+	seats, err := b.ListSeatNames()
 	if err != nil {
 		warn("could not list agents: %v", err)
 	} else {
-		for id := range agents {
-			addr := mail.AgentBeadIDToAddress(id)
+		for _, addr := range seats {
 			if addr != "" {
 				entries = append(entries, DirectoryEntry{Address: addr, Type: "agent"})
 			}
@@ -207,4 +213,41 @@ func writeMailDirectory(out, errOut io.Writer, b mailDirectorySource, asJSON boo
 		fmt.Fprintf(out, "\nListed %d addresses\n", len(entries))
 	}
 	return nil
+}
+
+// intentSeatAddresses lists the mail addresses of the seats with an intent
+// record under the town runtime directory at its two levels, town and rig, as
+// internal/mail's resolver names them. An absent agents directory is no seats;
+// any other read failure is an error, never an empty list (gt-0mp1es).
+func intentSeatAddresses(townRoot string) ([]string, error) {
+	base := filepath.Join(constants.TownRuntimePath(townRoot), "agents")
+	var addresses []string
+	dirs := []string{base}
+	for len(dirs) > 0 {
+		dir := dirs[0]
+		dirs = dirs[1:]
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if dir == base && errors.Is(err, os.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("listing intent records %q: %w", dir, err)
+		}
+		rig := ""
+		if dir != base {
+			rig = filepath.Base(dir) + "/"
+		}
+		for _, e := range entries {
+			if e.IsDir() && dir == base {
+				dirs = append(dirs, filepath.Join(dir, e.Name()))
+				continue
+			}
+			if filepath.Ext(e.Name()) != ".json" {
+				continue
+			}
+			address := strings.Replace(strings.TrimSuffix(e.Name(), ".json"), ".", "/", 1)
+			addresses = append(addresses, rig+address)
+		}
+	}
+	return addresses, nil
 }

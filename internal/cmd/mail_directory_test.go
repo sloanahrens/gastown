@@ -5,16 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// fakeDirSource is a town's addressable beads; a nil map fails that listing
-// the way bd does in a town with no database.
+// fakeDirSource is a town's addressable beads and seats; a nil field fails
+// that listing the way bd does in a town with no database.
 type fakeDirSource struct {
-	agents   map[string]*beads.Issue
+	seats    []string
 	groups   map[string]*beads.GroupFields
 	queues   map[string]*beads.Issue
 	channels map[string]*beads.ChannelFields
@@ -22,11 +24,11 @@ type fakeDirSource struct {
 
 var errNoDatabase = errors.New("no beads database found")
 
-func (f fakeDirSource) ListAgentBeads() (map[string]*beads.Issue, error) {
-	if f.agents == nil {
+func (f fakeDirSource) ListSeatNames() ([]string, error) {
+	if f.seats == nil {
 		return nil, errNoDatabase
 	}
-	return f.agents, nil
+	return f.seats, nil
 }
 
 func (f fakeDirSource) ListGroupBeads() (map[string]*beads.GroupFields, error) {
@@ -109,7 +111,7 @@ func TestRunMailDirectory_JSONCarriesWarnings(t *testing.T) {
 	}
 	// A town whose listings all succeed still encodes warnings as [], not null.
 	report = mailDirectoryJSON(t, fakeDirSource{
-		agents:   map[string]*beads.Issue{},
+		seats:    []string{},
 		groups:   map[string]*beads.GroupFields{},
 		queues:   map[string]*beads.Issue{},
 		channels: map[string]*beads.ChannelFields{},
@@ -123,7 +125,7 @@ func TestRunMailDirectory_JSONCarriesWarnings(t *testing.T) {
 func TestRunMailDirectory_JSONOutput(t *testing.T) {
 	t.Parallel()
 	report := mailDirectoryJSON(t, fakeDirSource{
-		agents:   map[string]*beads.Issue{"gt-gastown-witness": {}},
+		seats:    []string{"gastown/witness"},
 		groups:   map[string]*beads.GroupFields{"ops": {}},
 		queues:   map[string]*beads.Issue{"hq-q1": {Description: "name: work"}, "hq-q2": {Description: ""}},
 		channels: map[string]*beads.ChannelFields{"alerts": {}},
@@ -174,13 +176,65 @@ func TestRunMailDirectory_Deduplication(t *testing.T) {
 func TestRunMailDirectory_SortOrder(t *testing.T) {
 	t.Parallel()
 	report := mailDirectoryJSON(t, fakeDirSource{
-		agents: map[string]*beads.Issue{"gt-gastown-witness": {}, "gt-alpha-witness": {}},
+		seats:  []string{"gastown/witness", "alpha/witness"},
 		groups: map[string]*beads.GroupFields{"zeta": {}, "alpha": {}},
 	})
 	for i := 1; i < len(report.Addresses); i++ {
 		prev, curr := report.Addresses[i-1], report.Addresses[i]
 		if prev.Type > curr.Type || (prev.Type == curr.Type && prev.Address > curr.Address) {
 			t.Errorf("%q (%s) sorts before %q (%s)", prev.Address, prev.Type, curr.Address, curr.Type)
+		}
+	}
+}
+
+// fakeListClient answers every bead listing with no beads.
+type fakeListClient struct{ beads.Client }
+
+func (fakeListClient) List(beads.ListOptions) ([]*beads.Issue, error) { return nil, nil }
+
+// TestAgentBeadRetireSeatRecords: the directory lists the seats the intent
+// records name at both levels, and warns when they cannot be read (gt-0mp1es).
+func TestAgentBeadRetireSeatRecords(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		records []string
+		file    bool
+		agents  string
+		warns   int
+	}{
+		{"records name seats at both levels", []string{"gastown/polecats.slit.json", "beads/witness.json", "deacon.json"}, false, "beads/witness,deacon,gastown/polecats/slit", 0},
+		{"absent agents directory is no seats", nil, false, "", 0},
+		{"unreadable agents path warns", nil, true, "", 1},
+	} {
+		townRoot := t.TempDir()
+		base := filepath.Join(townRoot, ".runtime", "agents")
+		if tt.file {
+			if err := os.WriteFile(filepath.Join(townRoot, ".runtime"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, rel := range tt.records {
+			path := filepath.Join(base, rel)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		report := mailDirectoryJSON(t, townDirBeads{b: fakeListClient{}, townRoot: townRoot})
+		var agents []string
+		for _, e := range report.Addresses {
+			if e.Type == "agent" {
+				agents = append(agents, e.Address)
+			}
+		}
+		if got := strings.Join(agents, ","); got != tt.agents {
+			t.Errorf("%s: agents = %q, want %q", tt.name, got, tt.agents)
+		}
+		if len(report.Warnings) != tt.warns || (tt.warns > 0 && !strings.Contains(report.Warnings[0], "could not list agents")) {
+			t.Errorf("%s: warnings = %v, want %d naming the failed seat listing", tt.name, report.Warnings, tt.warns)
 		}
 	}
 }
