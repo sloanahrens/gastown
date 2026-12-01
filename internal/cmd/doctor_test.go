@@ -232,6 +232,28 @@ func TestDoctorChecksHaveUniqueNames(t *testing.T) {
 	}
 }
 
+// The agent-bead retirement removed the records the agent-bead checks audited,
+// so no doctor registered for any rig may carry one of their names (gt-fhqrk5).
+func TestAgentBeadRetireNoAgentBeadChecks(t *testing.T) {
+	t.Parallel()
+	retired := map[string]bool{
+		"agent-beads-exist":  true,
+		"stale-agent-beads":  true,
+		"agent-beads-shadow": true,
+	}
+	for _, rig := range []string{"", "testrig"} {
+		checks := newDoctorForCommand(rig).Checks()
+		if len(checks) == 0 {
+			t.Fatalf("rig %q: doctor registers no checks, so the retired-name scan checked nothing", rig)
+		}
+		for _, check := range checks {
+			if retired[check.Name()] {
+				t.Errorf("rig %q: doctor still registers retired agent-bead check %q", rig, check.Name())
+			}
+		}
+	}
+}
+
 // Doctor.Only drops a name nothing registers, so 'gt doctor --check daemon
 // --check dameon' ran daemon alone and exited 0 (gt-uh7hy).
 func TestRunDoctorUnknownCheckAmongKnown(t *testing.T) {
