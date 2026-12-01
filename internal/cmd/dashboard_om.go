@@ -426,6 +426,10 @@ type omReader struct {
 	landings *dashLandings
 	logPath  string
 	cfgPath  string
+	// reviews is the town's om review log, the review rejections the panel's
+	// windows count. Nil is a reader with no review log wired, which reads as
+	// unread.
+	reviews *land.ReviewsFile
 	// rigOM reads the rig's .om.json as the landing worker sees it: its bytes,
 	// and whether the rig has one. Nil reads as a rig with none.
 	rigOM func() (data []byte, found bool, err error)
@@ -467,8 +471,9 @@ type omReader struct {
 func newOMReader(townRoot string, landings *dashLandings, polecatFor func(rig, bead string) string) *omReader {
 	return &omReader{
 		landings: landings, logPath: filepath.Join(townRoot, "daemon", "daemon.log"), cfgPath: omConfigPath(),
-		rigOM: func() ([]byte, bool, error) { return readRigOMJSON(townRoot, omPanelRig) },
-		procs: listOMProcs, polecatFor: polecatFor,
+		reviews: land.TownReviewsFile(townRoot),
+		rigOM:   func() ([]byte, bool, error) { return readRigOMJSON(townRoot, omPanelRig) },
+		procs:   listOMProcs, polecatFor: polecatFor,
 	}
 }
 
@@ -639,9 +644,9 @@ func (r *omReader) readPanelLocked(now time.Time, cfg omConfig) (*dashboard.OM, 
 	if err := r.scanLog(); err != nil && len(r.stages) == 0 && len(r.rejects) == 0 {
 		return nil, nil
 	}
-	// The review log is not read yet, so no review rejection reaches the windows
-	// or the scores.
-	om := buildOM(now, r.landings.get(), r.stages, r.rejects, reviewRejections(nil), cfg)
+	reviews, unread := r.readReviewsLocked(now)
+	om := buildOM(now, r.landings.get(), r.stages, r.rejects, reviews, cfg)
+	om.RejectsUnread = unread
 	cands := make(map[string]string, len(r.merges))
 	for _, m := range r.merges {
 		if m.Cand != "" {
@@ -649,6 +654,26 @@ func (r *omReader) readPanelLocked(now time.Time, cfg omConfig) (*dashboard.OM, 
 		}
 	}
 	return om, cands
+}
+
+// omReviewWindow is how far back the panel reads the review log: the span of
+// its 30d window, the longest one it counts.
+const omReviewWindow = 30 * 24 * time.Hour
+
+// readReviewsLocked is the review rejections the review log holds in the last
+// omReviewWindow. A log that cannot be read gives none and reports unread, so a
+// count the panel did not read is never drawn as zero. A missing log is no
+// records and is not unread. A reader with no review log wired has read none
+// of it, so it is unread too.
+func (r *omReader) readReviewsLocked(now time.Time) ([]omRejection, bool) {
+	if r.reviews == nil {
+		return nil, true
+	}
+	recs, err := r.reviews.Since(now.Add(-omReviewWindow))
+	if err != nil {
+		return nil, true
+	}
+	return reviewRejections(recs), false
 }
 
 // listProcs lists the host's processes once, off the lock: ps is the slowest

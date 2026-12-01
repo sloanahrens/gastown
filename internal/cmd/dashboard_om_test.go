@@ -374,6 +374,72 @@ func TestReviewRejections(t *testing.T) {
 	}
 }
 
+// TestReadPanelCountsTheReviewLog: the panel's 30d Rejected counts the review
+// log's request_changes records. A review log that cannot be read leaves them
+// out, sets RejectsUnread, and still builds the panel; a missing log is no
+// records and is not unread.
+func TestReadPanelCountsTheReviewLog(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 18, 0, 0, 0, time.Local)
+	verdict := land.ReviewRecord{BeadID: "gt-rc", Rig: "gastown", At: now.Add(-2 * time.Hour),
+		Verdict: land.VerdictRequestChanges, Score: 4}
+	cases := []struct {
+		name       string
+		unwired    bool
+		setup      func(t *testing.T, f *land.ReviewsFile)
+		wantRej    int
+		wantUnread bool
+	}{
+		{"a request_changes record counts in the 30d window", false, func(t *testing.T, f *land.ReviewsFile) {
+			if err := f.Append(verdict); err != nil {
+				t.Fatal(err)
+			}
+		}, 1, false},
+		{"a missing review log is no records and is not unread", false, func(*testing.T, *land.ReviewsFile) {}, 0, false},
+		// A directory where the file should be reads as an error, not as no records.
+		{"an unreadable review log is unread, with no review rejections", false, func(t *testing.T, f *land.ReviewsFile) {
+			if err := os.MkdirAll(f.Path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, 0, true},
+		{"a reader with no review log wired is unread, not zero", true, func(*testing.T, *land.ReviewsFile) {}, 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := land.TownReviewsFile(t.TempDir())
+			tc.setup(t, f)
+			r := &omReader{logPath: omTestLogFile(t, omTestMergeLine), landings: &dashLandings{}, reviews: f}
+			if tc.unwired {
+				r.reviews = nil
+			}
+			om := r.read(now)
+			if om == nil {
+				t.Fatal("the panel must still be built when the review log cannot be read")
+			}
+			var rej int
+			for _, w := range om.Windows {
+				if w.Label == "30d" {
+					rej = w.Rejected
+				}
+			}
+			if rej != tc.wantRej {
+				t.Errorf("30d Rejected = %d, want %d", rej, tc.wantRej)
+			}
+			if om.RejectsUnread != tc.wantUnread {
+				t.Errorf("RejectsUnread = %v, want %v", om.RejectsUnread, tc.wantUnread)
+			}
+			b, err := json.Marshal(om)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(string(b), `"rejects_unread"`); got != tc.wantUnread {
+				t.Errorf("the JSON carries rejects_unread = %v, want %v: %s", got, tc.wantUnread, b)
+			}
+		})
+	}
+}
+
 func TestOMStageDuration(t *testing.T) {
 	t.Parallel()
 	d := omStageDuration("lint 14s, gate 34s, om 1m56s")
