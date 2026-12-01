@@ -74,7 +74,8 @@ const (
 	overrunPushMaxAttempts = 5
 	// overrunSaveMaxAttempts is how many refused saves a stop tolerates, one per
 	// tick, before it parks the seat with the refusal as the reason. A save is a
-	// checkpoint and a push, so it takes the checkpoint's bound.
+	// checkpoint and a push, so it takes the checkpoint's bound. A hook's refusal
+	// of the push parks on the first attempt (overrunHookRefused).
 	overrunSaveMaxAttempts = overrunCheckpointMaxAttempts
 	// overrunOriginReadMaxAttempts is the cap on the failed origin reads a stop
 	// counts in overrunState.OriginReadFailures, one per tick: a read of origin
