@@ -69,6 +69,10 @@ spec:
               readOnly: true
             - name: dashboard-tmp
               mountPath: /tmp
+            - name: town-state
+              mountPath: /run/gt/xdg/om/config.json
+              subPath: .runtime/container/om-config.json
+              readOnly: true
             - name: bd-gateway-token
               mountPath: /run/gt/bd-gateway
               readOnly: true
