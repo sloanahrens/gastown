@@ -1922,15 +1922,21 @@ function renderTrend(s) {
   if (vel) lhbody.append(vel.diff);
 
   // The daily estimate against actual sits under the hourly trend it judges:
-  // one row per landing day in the same window (gt-1xtwib).
+  // one row per landing day in the same window (gt-1xtwib). The estimate bands
+  // sit under the daily line: the rejected and overrun shares by estimate size
+  // over the analysis's last 28 days. A state with no readable bands draws
+  // nothing (gt-cvz9fl).
   const est = estimateDayRows(t.estimate_days || []);
-  if (est) lhbody.append(est);
-
-  // The estimate bands sit under the daily line: the rejected and overrun
-  // shares by estimate size over the analysis's last 28 days. A state with no
-  // readable bands draws nothing (gt-cvz9fl).
   const bands = estimateBandRows(s.mango);
-  if (bands) lhbody.append(bands);
+  // Both sit beside the landings-per-day chart as one split (gt-zabmlv). With no
+  // chart the split is null, and the two blocks stand one under the other.
+  const split = estimateSplit(est, bands, landingDayBars(t.landing_days || []));
+  if (split) {
+    lhbody.append(split);
+  } else {
+    if (est) lhbody.append(est);
+    if (bands) lhbody.append(bands);
+  }
 
   // The gate, om and load readings are one compact stats line each, off the
   // same reading the chart above draws.
