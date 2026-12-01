@@ -509,16 +509,17 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 	return red
 }
 
-// tierSweepBoundNames returns the leading names whose joined text fits limit
-// bytes, and the count in all: whole names only, none when the first is over (gt-r1vex4).
-func tierSweepBoundNames(names []string, sep string, limit int) ([]string, int) {
+// tierSweepBoundNames returns the leading names whose joined text fits
+// tierSweepAcceptanceNamesBytes, and the count in all: whole names only, none
+// when the first is over (gt-r1vex4).
+func tierSweepBoundNames(names []string, sep string) ([]string, int) {
 	used := 0
 	for i, name := range names {
 		if i > 0 {
 			used += len(sep)
 		}
 		used += len(name)
-		if used > limit {
+		if used > tierSweepAcceptanceNamesBytes {
 			return names[:i], len(names)
 		}
 	}
@@ -584,7 +585,7 @@ func tierSweepCheckCommand(tier, unit, ranCmd string, red tierSweepUnitRed) stri
 	// names (gt-k2lz3g). A finding names its test in its own line, so the filter
 	// it earns is the one a FAIL line earns. A test with several is named once.
 	// A first name over the bead's cap yields no command, so the caller falls back to the log.
-	names, _ := tierSweepBoundNames(tierSweepCheckNames(red), "|", tierSweepAcceptanceNamesBytes)
+	names, _ := tierSweepBoundNames(tierSweepCheckNames(red), "|")
 	if len(names) == 0 {
 		return ""
 	}
@@ -656,7 +657,7 @@ func tierSweepDockerName(unit string, docker []string) (string, bool) {
 // passes having run nothing (gt-rtwca).
 func tierSweepDockerAcceptanceItem(pkg string, red tierSweepUnitRed) string {
 	item := fmt.Sprintf("- [ ] The unit tier for `%s` passes: `GT_TEST_DOCKER=0 go test %s` passes on a worktree rebased onto main.", pkg, pkg)
-	names, total := tierSweepBoundNames(red.Names, "`, `", tierSweepAcceptanceNamesBytes)
+	names, total := tierSweepBoundNames(red.Names, "`, `")
 	if len(names) > 0 {
 		item += fmt.Sprintf(" The sweep saw `%s` fail: read the failure from this bead, fix it, and land.", strings.Join(names, "`, `"))
 	}
@@ -666,21 +667,42 @@ func tierSweepDockerAcceptanceItem(pkg string, red tierSweepUnitRed) string {
 	return item
 }
 
+// tierSweepProofItem is the criterion for a red unit whose proof is the next
+// sweep, not a run in the sandbox: a seat runs no check there, so the box names
+// what the diff must fix and the sweep that follows closes the bead. The failing
+// names the sweep saw are quoted, bounded like the other items (gt-x9su1j).
+func tierSweepProofItem(tier, subject string, red tierSweepUnitRed) string {
+	item := fmt.Sprintf("- [ ] The diff fixes what the %s sweep saw red in %s", tier, subject)
+	names, total := tierSweepBoundNames(tierSweepCheckNames(red), "`, `")
+	if len(names) > 0 {
+		item += ": `" + strings.Join(names, "`, `") + "`"
+	}
+	item += "."
+	if len(names) < total {
+		item += fmt.Sprintf(" The check names the first %d of %d failing tests.", len(names), total)
+	}
+	return item + fmt.Sprintf(" The commit body names the cause and the change that fixes it. No run is asked of the seat: the next %s sweep is the check, and it closes this bead when the tier is green and files it again when it is red. When neither this bead nor the code shows the cause, escalate.", tier)
+}
+
 // tierSweepAcceptanceItem is the one criterion a polecat ticks: the narrow
 // re-run of the failing unit. When the sweep cannot name a command (a missing
 // log, no failing test line, a unit name it cannot trust) it asks the polecat
 // to read the log and re-run the test, which is still a check one worker can
 // do alone. A container package gets the unit tier instead: the log lives on
 // the daemon host and the test needs a Docker daemon, so neither half of that
-// fallback is reachable from a polecat sandbox (gt-rtwca).
+// fallback is reachable from a polecat sandbox (gt-rtwca). The shell tier gets
+// the proof item, since a seat cannot run the shell suite (gt-x9su1j).
 func tierSweepAcceptanceItem(tier, unit string, ts tierSweepTierResult, red tierSweepUnitRed) string {
+	if tier == "shell" {
+		return tierSweepProofItem(tier, tierSweepUnitSubject(tier, unit), red)
+	}
 	if red.DockerPkg != "" {
 		return tierSweepDockerAcceptanceItem(red.DockerPkg, red)
 	}
 	if cmd := tierSweepCheckCommand(tier, unit, tierSweepRecordCommand(tier, ts), red); cmd != "" {
 		item := "- [ ] `" + cmd + "` passes on a worktree rebased onto main."
 		if tier != "shell" {
-			if kept, total := tierSweepBoundNames(tierSweepCheckNames(red), "|", tierSweepAcceptanceNamesBytes); len(kept) < total {
+			if kept, total := tierSweepBoundNames(tierSweepCheckNames(red), "|"); len(kept) < total {
 				item += fmt.Sprintf(" The check names the first %d of %d failing tests.", len(kept), total)
 			}
 			// A -run filter taken from a log line can match no test, and go test
