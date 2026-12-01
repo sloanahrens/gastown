@@ -1694,14 +1694,16 @@ function stageSummary(name, secs) {
 }
 
 // loadSummary is the hourly load's compact stats line: the last recorded reading
-// ("now"), the average and peak over the hours on record, and how many of the 24
-// hours were recorded.
+// ("now"), the average over the hours on record and the peak hour, and how many
+// of the 24 hours were recorded. The average names the hours it covers, so two
+// recorded hours do not read as a full day.
 function loadSummary(loads) {
   if (!loads.length) return null;
   const vals = loads.map(p => p.v);
   const now = loads.reduce((a, b) => b.t > a.t ? b : a).v;
   const avg = vals.reduce((n, v) => n + v, 0) / vals.length;
-  return "load · now " + now.toFixed(1) + " · 24 hour average " + avg.toFixed(1) + " · peak " + Math.max(...vals).toFixed(1) + " · " + vals.length + " of 24 hours recorded (only while a page is open)";
+  const span = vals.length === 1 ? "1 recorded hour" : vals.length + " recorded hours";
+  return "load · now " + now.toFixed(1) + " · average of " + span + " " + avg.toFixed(1) + " · peak hour " + Math.max(...vals).toFixed(1) + " · " + vals.length + " of 24 hours recorded (only while a page is open)";
 }
 
 // estimateDayRows is the daily estimate against actual line: one row per landing

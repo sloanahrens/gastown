@@ -467,7 +467,7 @@ func TestLandingsPaneDropsTheTwoLowerChartsAndKeepsTheBars(t *testing.T) {
 	for _, want := range []string{
 		"landings per hour, red = rejected",
 		"gate · median 2m · p90 2m · slowest 2m  om · median 60s · p90 2m · slowest 2m",
-		"load · now 4.0 · 24 hour average 3.0 · peak 4.0 · 2 of 24 hours recorded (only while a page is open)",
+		"load · now 4.0 · average of 2 recorded hours 3.0 · peak hour 4.0 · 2 of 24 hours recorded (only while a page is open)",
 	} {
 		if !strings.Contains(got.Text, want) {
 			t.Errorf("the pane does not read %q", want)
@@ -499,10 +499,10 @@ func TestLandingsHeaderCountsTheQueueWhenOnlyTheQueueIsShown(t *testing.T) {
 
 // The two lower charts are replaced by one compact stats line each, computed
 // from the same reading: the gate and om median, 90th percentile and slowest
-// over the landings in the window, and the load now, 24 hour average and peak
-// over the hours on record. The values are read back from fixed input, so a
-// line that stopped reading the fields fails on the figure that changed
-// (gt-q4cac).
+// over the landings in the window, and the load now, the average of the hours
+// on record and the peak hour over them. The values are read back from fixed
+// input, so a line that stopped reading the fields fails on the figure that
+// changed (gt-q4cac).
 func TestLandingsCompactStatsReadTheWindow(t *testing.T) {
 	t.Parallel()
 
@@ -526,7 +526,7 @@ func TestLandingsCompactStatsReadTheWindow(t *testing.T) {
 			// "now" is the latest reading, not the last one in the array.
 			"load now, average and peak",
 			`loadSummary([{t: 3, v: 5.0}, {t: 1, v: 2.0}, {t: 2, v: 3.0}])`,
-			"load · now 5.0 · 24 hour average 3.3 · peak 5.0 · 3 of 24 hours recorded (only while a page is open)",
+			"load · now 5.0 · average of 3 recorded hours 3.3 · peak hour 5.0 · 3 of 24 hours recorded (only while a page is open)",
 		},
 		{
 			"a stage an om review skipped is left out",
@@ -568,6 +568,52 @@ func TestLandingsCompactStatsRefuseAnEmptyWindow(t *testing.T) {
 	}
 	if !strings.Contains(text.Text, "no load history yet (it fills while a page is open)") {
 		t.Error("a window with no load readings does not say so")
+	}
+}
+
+// The load line named every average a "24 hour" one, so two recorded hours read
+// as a full day of history (dashboard audit 2026-12-01, item 10). It names the
+// hours it averaged instead, from the same count it states, and the highest
+// reading is the peak hour. With one hour the hour is singular, and with none
+// there is no line, as before (gt-86418v).
+func TestLandingsLoadLineNamesItsHours(t *testing.T) {
+	t.Parallel()
+
+	p := newPageDOM(t)
+	for _, c := range []struct {
+		name string
+		expr string
+		want string
+		gone []string
+	}{
+		{
+			"two recorded hours",
+			`loadSummary([{t: 1, v: 2.0}, {t: 2, v: 3.0}])`,
+			"load · now 3.0 · average of 2 recorded hours 2.5 · peak hour 3.0 · 2 of 24 hours recorded (only while a page is open)",
+			[]string{"24 hour average"},
+		},
+		{
+			"one recorded hour",
+			`loadSummary([{t: 1, v: 2.0}])`,
+			"load · now 2.0 · average of 1 recorded hour 2.0 · peak hour 2.0 · 1 of 24 hours recorded (only while a page is open)",
+			[]string{"24 hour average", "recorded hours"},
+		},
+		{
+			"no recorded hours",
+			`String(loadSummary([]))`,
+			"null",
+			nil,
+		},
+	} {
+		got := pageExpr(t, p, c.expr)
+		if got != c.want {
+			t.Errorf("%s: %s = %q, want %q", c.name, c.expr, got, c.want)
+		}
+		for _, gone := range c.gone {
+			if strings.Contains(got, gone) {
+				t.Errorf("%s: %s = %q, which still reads %q", c.name, c.expr, got, gone)
+			}
+		}
 	}
 }
 
