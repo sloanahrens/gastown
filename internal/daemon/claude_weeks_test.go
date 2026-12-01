@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -153,13 +154,18 @@ func TestClaudeWeeksIsAHeartbeatStep(t *testing.T) {
 	reset := now.Add(-time.Hour) // the week closed an hour ago
 
 	var step *heartbeatStep
+	names := make([]string, 0, len(heartbeatSteps))
 	for i := range heartbeatSteps {
+		names = append(names, heartbeatSteps[i].name)
 		if heartbeatSteps[i].name == "claude-weeks" {
 			step = &heartbeatSteps[i]
 		}
 	}
 	if step == nil {
 		t.Fatal(`heartbeatSteps has no step named "claude-weeks"`)
+	}
+	if i := slices.Index(names, "claude-weeks"); i < 1 || names[i-1] != "red-hold" {
+		t.Errorf("heartbeat steps = %v, want claude-weeks right after red-hold", names)
 	}
 	if step.lifecycle {
 		t.Errorf("claude-weeks is lifecycle, want upkeep: an E-stopped town keeps its weekly history")

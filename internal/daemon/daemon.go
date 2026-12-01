@@ -3335,7 +3335,7 @@ var heartbeatSteps = []heartbeatStep{
 	// Save the closed Claude plan weeks from the claude_plan rows into the weekly
 	// history (gt-xj0cmy). It reads the store and writes one file, so it is not
 	// lifecycle: an E-stopped town keeps its history.
-	{name: "claude-weeks", run: (*Daemon).saveClaudeWeeks},
+	{name: "claude-weeks", run: (*Daemon).recordClaudeWeeks},
 
 	// Append this heartbeat's one-minute load to the town's load history, the
 	// trend the dashboard draws (gt-63actu). It reads the host and writes one
