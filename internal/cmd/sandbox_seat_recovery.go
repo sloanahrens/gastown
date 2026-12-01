@@ -32,6 +32,10 @@ type sandboxSeatEnv struct {
 	// branch, whose issue landed, whether a branch for the seat and issue
 	// survives (gt-xhnn3).
 	survivingBranches func(rigPath, issueID string) ([]string, error)
+	// seatFields answers a seat's agent fields from the town's records, given
+	// the fields parsed from its agent bead; nil means townSeatAgentFields
+	// reads the seat's intent and sandbox records.
+	seatFields func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
 }
 
 func (e sandboxSeatEnv) branchOnOrigin(rigPath, branch string) (bool, error) {
@@ -46,6 +50,17 @@ func (e sandboxSeatEnv) branchesForIssue(rigPath, issueID string) ([]string, err
 		return e.survivingBranches(rigPath, issueID)
 	}
 	return polecat.FindSurvivingBranchesForIssue(rigPath, issueID)
+}
+
+// readSeatFields answers a seat's agent fields from the town's records, or
+// from the modeled read a test supplies. beadFields is the answer when the
+// seat's records are silent (townSeatAgentFields), so a check switching its
+// source in the next task reaches the same fields from either.
+func (e sandboxSeatEnv) readSeatFields(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+	if e.seatFields != nil {
+		return e.seatFields(townRoot, rigName, polecatName, beadFields)
+	}
+	return townSeatAgentFields(townRoot, rigName, polecatName, beadFields)
 }
 
 // judgeGoneSeat measures a gone sandbox seat from what survives on the host:
