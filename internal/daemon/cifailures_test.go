@@ -13,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/jev/failcause"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
 // fakeFailingBeads is the bead store the watch files through, holding the
@@ -141,6 +142,38 @@ func TestCITestWatchEscalatesATestFailingOnTwoBeads(t *testing.T) {
 	}
 	if len(w.beads.created[0].Labels) != 1 || w.beads.created[0].Labels[0] != LabelFlakyTest {
 		t.Errorf("bead labels = %v, want [%s]", w.beads.created[0].Labels, LabelFlakyTest)
+	}
+}
+
+// The repair bead the watch files must pass the spec dispatcher's lint, under
+// the change budget its Size section states, or the dispatcher holds it and the
+// test is never fixed. The bead must still name the beads that failed (gt-jrdfii).
+func TestCIFailureRepairBeadLintsClean(t *testing.T) {
+	t.Parallel()
+	w := newWatch(t)
+	w.fail("gt-one", test("github.com/steveyegge/gastown/internal/x", "TestAlpha"))
+	w.fail("gt-two", test("github.com/steveyegge/gastown/internal/x", "TestAlpha"))
+	if len(w.beads.created) != 1 {
+		t.Fatalf("created = %d beads, want one repair bead", len(w.beads.created))
+	}
+	opts := w.beads.created[0]
+	spec := specdispatch.Spec{
+		Title:       opts.Title,
+		Priority:    opts.Priority,
+		Labels:      opts.Labels,
+		Description: opts.Description,
+		Acceptance:  opts.Acceptance,
+	}
+	// LoadTemplate("") is the built-in template, so the lint reads no file from
+	// the host.
+	verdict := specdispatch.LintWith(spec, specdispatch.LoadTemplate(""), specdispatch.LintOptions{BudgetRequired: true})
+	if !verdict.Clean() {
+		t.Fatalf("lint route = %q (first refusal %s: %s), want %q", verdict.Route, verdict.Field, verdict.Reason, specdispatch.RouteDispatch)
+	}
+	for _, beadID := range []string{"gt-one", "gt-two"} {
+		if !strings.Contains(opts.Description, beadID) {
+			t.Errorf("description does not name %s", beadID)
+		}
 	}
 }
 
