@@ -1525,7 +1525,7 @@ func submitForLanding(r *doneRun) error {
 	// ones in its own files: the same policy refusal, still before the rebase
 	// and the gate. The seat is found from the worktree the run submits from,
 	// not from HOME, which need not name this seat's root (gt-ubbo9f).
-	if err := refuseUntickedSeatWork(r.cwd); err != nil {
+	if err := RefuseUntickedSeatWork(r.cwd); err != nil {
 		return err
 	}
 
@@ -1735,7 +1735,7 @@ func completeWithoutCode(r *doneRun, sub doneSubmission, target, baseRef, landin
 		}
 		// A file-mode seat's boxes are in its own files, not its bead, so the
 		// seat the worktree names is judged here too.
-		if err := refuseUntickedSeatWork(r.cwd); err != nil {
+		if err := RefuseUntickedSeatWork(r.cwd); err != nil {
 			return err
 		}
 	}

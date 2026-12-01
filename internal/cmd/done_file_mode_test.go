@@ -84,16 +84,18 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	okGit := fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
 	pushErr, branchErr, headErr := errors.New("push refused"), errors.New("detached"), errors.New("no head")
 	for name, tc := range map[string]doneFileSeatCase{
-		"a successful submit pushes once and writes the submission":    {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
-		"a failed push writes no submission":                           {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
-		"an unreadable branch pushes nothing and writes no submission": {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
-		"an unreadable head writes no submission":                      {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
-		"an invalid earlier result writes no submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: true, wantPush: 1, wantText: "result"},
-		"a missing task file errors before the push":                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
-		"a task file naming no bead errors before the push":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
-		"an unreadable marker errors before the push":                  {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
-		"an empty marker leaves the dolt path":                         {status: ExitCompleted, git: okGit, wantHandled: false},
-		"a non-completed exit leaves the dolt path":                    {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: false},
+		"a successful submit pushes once and writes the submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
+		"a seat whose boxes are all ticked pushes once and writes the submission": {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
+		"an unticked box refuses before the push and writes no submission":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
+		"a failed push writes no submission":                                      {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
+		"an unreadable branch pushes nothing and writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
+		"an unreadable head writes no submission":                                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
+		"an invalid earlier result writes no submission":                          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: true, wantPush: 1, wantText: "result"},
+		"a missing task file errors before the push":                              {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
+		"a task file naming no bead errors before the push":                       {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
+		"an unreadable marker errors before the push":                             {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
+		"an empty marker leaves the dolt path":                                    {status: ExitCompleted, git: okGit, wantHandled: false},
+		"a non-completed exit leaves the dolt path":                               {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -106,6 +108,9 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				}
 			case "nobead":
 				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), "# TASK\n")
+			case "unticked", "ticked":
+				boxes := []taskfile.Box{{Text: "the first box"}}
+				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", Boxes: boxes}))
 			case "badmarker":
 				marker := filepath.Join(taskDir, taskfile.ModeFile)
 				if err := os.Remove(marker); err != nil {
