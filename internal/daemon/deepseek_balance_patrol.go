@@ -529,3 +529,39 @@ func deepSeekPerHour(rows []beads.Sample, now time.Time) *float64 {
 	perHour := spent / span.Hours()
 	return &perHour
 }
+
+// deepSeekRateFromStore returns the spend per hour of the deepseek_balance rows
+// in the hour ending at at, read from the cost sample store. Rows that carry a
+// Total there must span 20 minutes: two rows seconds apart would turn a small
+// fall into a very large rate, so a shorter span gives nil with no error. A
+// store that does not open or a failed read gives an error and no rate.
+func (d *Daemon) deepSeekRateFromStore(ctx context.Context, at time.Time) (*float64, error) {
+	const minSpan = 20 * time.Minute
+	store, err := d.costSampleBeads()
+	if err != nil {
+		return nil, err
+	}
+	since := at.Add(-time.Hour)
+	rows, err := store.ReadCostSamples(ctx, beads.SampleKindDeepSeekBalance, since, 0)
+	if err != nil {
+		return nil, fmt.Errorf("reading the deepseek_balance rows: %w", err)
+	}
+	var first, last time.Time
+	measured := 0
+	for _, r := range rows {
+		if r.Total == nil || r.At.Before(since) || r.At.After(at) {
+			continue
+		}
+		if measured == 0 || r.At.Before(first) {
+			first = r.At
+		}
+		if measured == 0 || r.At.After(last) {
+			last = r.At
+		}
+		measured++
+	}
+	if last.Sub(first) < minSpan {
+		return nil, nil
+	}
+	return deepSeekPerHour(rows, at), nil
+}

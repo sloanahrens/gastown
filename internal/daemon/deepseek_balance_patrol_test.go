@@ -1223,3 +1223,107 @@ func TestDeepSeekPerHour(t *testing.T) {
 		})
 	}
 }
+
+// TestDeepSeekRateFromStore: the rate is read from the deepseek_balance rows of
+// the hour ending at the instant, and is nil with no error when those rows span
+// under 20 minutes. A store that does not open and a failed read each return
+// their error with no rate.
+func TestDeepSeekRateFromStore(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
+	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
+	total := func(v float64) *float64 { return &v }
+	balance := func(when time.Time, v float64) beads.Sample {
+		return beads.Sample{Kind: beads.SampleKindDeepSeekBalance, At: when, Total: total(v)}
+	}
+
+	tests := []struct {
+		name    string
+		rows    []beads.Sample
+		want    float64
+		wantNil bool
+	}{
+		{
+			name: "rows spanning 20 minutes give the rate",
+			rows: []beads.Sample{
+				balance(at(-40), 100),
+				balance(at(-20), 80),
+			},
+			// The fall is 20 over exactly one third of an hour.
+			want: 60,
+		},
+		{
+			name: "rows spanning under 20 minutes give no rate",
+			rows: []beads.Sample{
+				balance(at(-30), 100),
+				balance(at(-15), 90),
+			},
+			wantNil: true,
+		},
+		{
+			name: "one row in the hour gives no rate",
+			rows: []beads.Sample{
+				balance(at(-10), 100),
+			},
+			wantNil: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			store := beadsfake.New()
+			for _, row := range tt.rows {
+				if err := store.WriteCostSample(context.Background(), row); err != nil {
+					t.Fatalf("writing the balance row at %v: %v", row.At, err)
+				}
+			}
+			d := &Daemon{openCostSampleBeads: func() beads.Client { return store }}
+
+			got, err := d.deepSeekRateFromStore(context.Background(), now)
+			if err != nil {
+				t.Fatalf("deepSeekRateFromStore returned error %v, want none for a short or empty span", err)
+			}
+			if tt.wantNil {
+				if got != nil {
+					t.Fatalf("deepSeekRateFromStore = %v, want nil: the measured rows span under 20 minutes", *got)
+				}
+				return
+			}
+			if got == nil {
+				t.Fatalf("deepSeekRateFromStore = nil, want %v", tt.want)
+			}
+			if diff := *got - tt.want; diff > 1e-9 || diff < -1e-9 {
+				t.Errorf("deepSeekRateFromStore = %v, want %v", *got, tt.want)
+			}
+		})
+	}
+
+	t.Run("a store that does not open returns its error with no rate", func(t *testing.T) {
+		t.Parallel()
+		d := &Daemon{}
+
+		got, err := d.deepSeekRateFromStore(context.Background(), now)
+		if err == nil {
+			t.Fatal("deepSeekRateFromStore returned no error with no store open")
+		}
+		if got != nil {
+			t.Errorf("deepSeekRateFromStore = %v with an error, want nil rate", *got)
+		}
+	})
+
+	t.Run("a failed read returns its error with no rate", func(t *testing.T) {
+		t.Parallel()
+		readErr := errors.New("bd sample list: store is down")
+		store := beadsfake.New()
+		store.FailWith("sample list", readErr)
+		d := &Daemon{openCostSampleBeads: func() beads.Client { return store }}
+
+		got, err := d.deepSeekRateFromStore(context.Background(), now)
+		if !errors.Is(err, readErr) {
+			t.Fatalf("deepSeekRateFromStore error = %v, want the read error %v", err, readErr)
+		}
+		if got != nil {
+			t.Errorf("deepSeekRateFromStore = %v with an error, want nil rate", *got)
+		}
+	})
+}
