@@ -57,9 +57,9 @@ func (r *dashReworkReader) read(now time.Time) *dashboard.Rework {
 	}
 	omUnavailable := false
 	if r.stages != nil {
-		// A review at or after since is timed by a line up to omStageJoinMin
-		// before it, so the lines are read from that far back: from since
-		// itself, the oldest reviews of the window would lose theirs.
+		// The lines are read from omStageJoinMin before since, the same reach
+		// the join has always had, so the read covers every line a review in
+		// the window can take.
 		stages, err := r.stages(since.Add(-omStageJoinMin))
 		if err != nil {
 			omUnavailable = true
@@ -72,16 +72,15 @@ func (r *dashReworkReader) read(now time.Time) *dashboard.Rework {
 	return &out
 }
 
-// withReviewOM fills each review's om duration in from the stages lines: the
-// last line the landing worker logged for the bead at or before the verdict,
-// within omStageJoinMin and not already read as another review's. The worker
-// logs the line that times a review as the review ends and writes the verdict a
-// moment later, so a verdict's own line is always behind it. A bead's reviews
-// are timed in order and each line is spent once: the window reaches back
-// omStageJoinMin, far enough that a slow rework would otherwise let a review
-// claim the line of the review before it and count one om run twice. A review
-// left with no line, or with one that named no om stage (the review did not
-// run), keeps no duration and is left out of its bead's sum.
+// withReviewOM fills each review's om duration in from the stages lines. The
+// landing worker writes a verdict and then logs the line that times it, so a
+// review takes the earliest unspent line for its bead that follows its verdict,
+// within omStageJoinMin and before the bead's next verdict (see
+// verdictStageIndex). A bead's reviews are timed in time order and each line is
+// spent once, so a review whose own line is missing keeps no duration rather
+// than taking a line that belongs to the next review and counting it twice. A
+// review left with no line, or with one that named no om stage (the review did
+// not run), keeps no duration and is left out of its bead's sum.
 func withReviewOM(reviews []dashboard.ReworkReview, stages []omStage) {
 	byBead := map[string][]int{}
 	for i := range reviews {
@@ -97,27 +96,22 @@ func withReviewOM(reviews []dashboard.ReworkReview, stages []omStage) {
 		}
 		sort.Slice(mine, func(i, j int) bool { return mine[i].At.Before(mine[j].At) })
 		spent := make([]bool, len(mine))
-		for _, i := range idxs {
-			at := reviews[i].At
-			best := -1
-			for j := range mine {
-				if spent[j] || mine[j].At.After(at) || mine[j].At.Before(at.Add(-omStageJoinMin)) {
-					continue
-				}
-				if best < 0 || mine[j].At.After(mine[best].At) {
-					best = j
-				}
+		for k, i := range idxs {
+			var next time.Time
+			if k+1 < len(idxs) {
+				next = reviews[idxs[k+1]].At
 			}
-			if best < 0 {
+			j := verdictStageIndex(mine, spent, reviews[i].At, next)
+			if j < 0 {
 				continue
 			}
 			// A line that named no om stage is still this review's: spending it
 			// keeps it off the review after it, which has a line of its own.
-			spent[best] = true
-			if mine[best].OM == nil {
+			spent[j] = true
+			if mine[j].OM == nil {
 				continue
 			}
-			d := *mine[best].OM
+			d := *mine[j].OM
 			reviews[i].OM = &d
 		}
 	}

@@ -149,18 +149,18 @@ func TestReworkPanelAndAgentCountersAgreeOnARetriedVerdict(t *testing.T) {
 }
 
 // reworkStage is one landing's "stages:" line, stamped in local time the way
-// the daemon writes it: the worker logs the line as a review ends, a moment
-// before it writes the verdict.
+// the daemon writes it: the worker writes the verdict, then logs the line that
+// times it, so the line is a moment after the verdict.
 func reworkStageLine(bead string, at time.Time, stages string) string {
 	return at.Format("2006/01/02 15:04:05") + " landing_worker: [land] " + bead + ": stages: " + stages
 }
 
-// Each verdict is timed from the stages line its own attempt logged: the last
-// line for the bead before the verdict, so a bead's three reviews carry their
-// three lines and not one line three times. A verdict whose line named no om
-// stage (the review did not run) and one whose line is missing from the log
-// both reach the table with no duration, and the bar's mean is over the landed
-// beads it has one for (gt-uiiml).
+// Each verdict is timed from the stages line its own attempt logged: the line
+// for the bead after the verdict and before its next one, so a bead's three
+// reviews carry their three lines and not one line three times. A verdict whose
+// line named no om stage (the review did not run) and one whose line is missing
+// from the log both reach the table with no duration, and the bar's mean is over
+// the landed beads it has one for (gt-uiiml).
 func TestReworkReaderTimesEachReviewFromItsStagesLine(t *testing.T) {
 	t.Parallel()
 
@@ -187,18 +187,18 @@ func TestReworkReaderTimesEachReviewFromItsStagesLine(t *testing.T) {
 		}
 	}
 	lines := []string{
-		reworkStageLine("gt-one", ago(6*time.Hour+2*time.Second), "lint 18s, gate 1m32s, om 2m30s"),
-		reworkStageLine("gt-three", ago(5*time.Hour+2*time.Second), "lint 18s, gate 1m, om 1m"),
+		reworkStageLine("gt-one", ago(6*time.Hour-2*time.Second), "lint 18s, gate 1m32s, om 2m30s"),
+		reworkStageLine("gt-three", ago(5*time.Hour-2*time.Second), "lint 18s, gate 1m, om 1m"),
 		// The review that did not run: the line is there and names no om stage.
-		reworkStageLine("gt-three", ago(4*time.Hour+30*time.Minute+2*time.Second), "lint 19s, gate 1m10s"),
-		reworkStageLine("gt-three", ago(4*time.Hour+2*time.Second), "lint 18s, gate 1m20s, om 2m30s"),
+		reworkStageLine("gt-three", ago(4*time.Hour+30*time.Minute-2*time.Second), "lint 19s, gate 1m10s"),
+		reworkStageLine("gt-three", ago(4*time.Hour-2*time.Second), "lint 18s, gate 1m20s, om 2m30s"),
 		// A line for a different bead an hour before gt-lone's verdict must not
 		// be read as its own.
 		reworkStageLine("gt-other", ago(4*time.Hour), "lint 18s, gate 1m20s, om 9m"),
 		// The loop's lines: 20 minutes of om the table does not count.
-		reworkStageLine("gt-loop", ago(2*time.Hour+2*time.Second), "lint 18s, gate 1m25s, om 20m"),
-		reworkStageLine("gt-loop", ago(90*time.Minute+2*time.Second), "lint 18s, gate 1m25s, om 20m"),
-		reworkStageLine("gt-loop", ago(55*time.Minute+2*time.Second), "lint 18s, gate 1m25s, om 20m"),
+		reworkStageLine("gt-loop", ago(2*time.Hour-2*time.Second), "lint 18s, gate 1m25s, om 20m"),
+		reworkStageLine("gt-loop", ago(90*time.Minute-2*time.Second), "lint 18s, gate 1m25s, om 20m"),
+		reworkStageLine("gt-loop", ago(55*time.Minute-2*time.Second), "lint 18s, gate 1m25s, om 20m"),
 	}
 	om := &omReader{logPath: omTestLogFile(t, lines...)}
 	got := newDashReworkReader(root).withStages(om.stagesSince).read(now)
@@ -224,13 +224,13 @@ func TestReworkReaderTimesEachReviewFromItsStagesLine(t *testing.T) {
 	}
 }
 
-// A verdict's line is the last one at or before it, never a later one, and no
-// two verdicts read the same line: a review whose own line the log has lost is
-// left with no duration rather than handed the line of the review before it,
-// which would count one om run twice. Two verdicts for one attempt (the landing
-// retried before the merge) keep their own lines, the later pair being the one
-// the table counts.
-func TestWithReviewOMTakesOnlyTheLineBeforeTheVerdict(t *testing.T) {
+// A verdict is timed from the stages line the landing worker logs after it: the
+// earliest unspent line for the bead from the verdict up to the bead's next
+// verdict. A line logged before a verdict is not its line. Of two verdicts a few
+// seconds apart, a line logged after both belongs to the later one, so the
+// earlier never counts one om run twice; a verdict with no line after it keeps
+// no duration.
+func TestWithReviewOMTakesOnlyTheLineAfterTheVerdict(t *testing.T) {
 	t.Parallel()
 
 	base := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
@@ -242,17 +242,23 @@ func TestWithReviewOMTakesOnlyTheLineBeforeTheVerdict(t *testing.T) {
 		{Bead: "gt-c", At: base.Add(10 * time.Minute)},
 		{Bead: "gt-d", Attempt: 1, At: base.Add(20 * time.Minute)},
 		{Bead: "gt-d", Attempt: 1, At: base.Add(20*time.Minute + 5*time.Second)},
+		{Bead: "gt-e", Attempt: 1, At: base.Add(30 * time.Minute)},
+		{Bead: "gt-e", Attempt: 1, At: base.Add(30*time.Minute + 5*time.Second)},
 	}
 	withReviewOM(reviews, []omStage{
-		{At: base.Add(9 * time.Minute), Bead: "gt-a", OM: ctx(60)},
-		// gt-b's verdict is 50 minutes after its line: outside the join window.
-		{At: base.Add(-40 * time.Minute), Bead: "gt-b", OM: ctx(400)},
-		// gt-c has a line and names no om stage.
-		{At: base.Add(9 * time.Minute), Bead: "gt-c"},
-		{At: base.Add(19*time.Minute + 59*time.Second), Bead: "gt-d", OM: ctx(30)},
-		{At: base.Add(20*time.Minute + 4*time.Second), Bead: "gt-d", OM: ctx(45)},
+		// gt-a's first verdict takes the line after it; its second has none after it.
+		{At: base.Add(10*time.Minute + 2*time.Second), Bead: "gt-a", OM: ctx(60)},
+		// gt-b's only line is logged before its verdict, so it is not that verdict's.
+		{At: base.Add(10*time.Minute - 2*time.Second), Bead: "gt-b", OM: ctx(400)},
+		// gt-c's line after its verdict names no om stage.
+		{At: base.Add(10*time.Minute + 2*time.Second), Bead: "gt-c"},
+		// gt-d's two verdicts each keep the line logged after them.
+		{At: base.Add(20*time.Minute + 4*time.Second), Bead: "gt-d", OM: ctx(30)},
+		{At: base.Add(20*time.Minute + 9*time.Second), Bead: "gt-d", OM: ctx(45)},
+		// gt-e's one line follows both verdicts: the earlier verdict must not take it.
+		{At: base.Add(30*time.Minute + 9*time.Second), Bead: "gt-e", OM: ctx(90)},
 	})
-	want := []*time.Duration{ctx(60), nil, nil, nil, ctx(30), ctx(45)}
+	want := []*time.Duration{ctx(60), nil, nil, nil, ctx(30), ctx(45), nil, ctx(90)}
 	for i := range reviews {
 		got, exp := reviews[i].OM, want[i]
 		if (got == nil) != (exp == nil) || (got != nil && *got != *exp) {
@@ -261,9 +267,9 @@ func TestWithReviewOMTakesOnlyTheLineBeforeTheVerdict(t *testing.T) {
 	}
 }
 
-// A review in the window's first minutes is timed by a stages line logged just
-// before the window opened, so the lines are read from omStageJoinMin before
-// its start and not from the start itself.
+// A review at the window's first instant is timed by the stages line the worker
+// logs just after it. The lines are asked for from omStageJoinMin before the
+// window, not from the window's start itself.
 func TestReworkReaderTimesAReviewAtTheWindowStart(t *testing.T) {
 	t.Parallel()
 
@@ -271,11 +277,11 @@ func TestReworkReaderTimesAReviewAtTheWindowStart(t *testing.T) {
 	start := now.Add(-dashboard.ReworkReach)
 	root := t.TempDir()
 	if err := land.TownReviewsFile(root).Append(land.ReviewRecord{
-		BeadID: "gt-edge", Rig: "gastown", Attempt: 1, Score: 0.9, Verdict: "approve", Bar: 0.8, At: start.Add(time.Minute),
+		BeadID: "gt-edge", Rig: "gastown", Attempt: 1, Score: 0.9, Verdict: "approve", Bar: 0.8, At: start,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	om := &omReader{logPath: omTestLogFile(t, reworkStageLine("gt-edge", start.Add(-time.Minute), "lint 18s, gate 1m, om 2m"))}
+	om := &omReader{logPath: omTestLogFile(t, reworkStageLine("gt-edge", start.Add(2*time.Second), "lint 18s, gate 1m, om 2m"))}
 	var asked time.Time
 	stages := func(since time.Time) ([]omStage, error) {
 		asked = since
