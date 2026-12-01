@@ -91,7 +91,7 @@ func panelFoldTables(t *testing.T, dom *pageDOM, key string) [][][]string {
 
 // usageReading is a Cost panel reading with every usage block drawn: a DeepSeek
 // row and a Claude row, one deep review run four days old, two top beads, one
-// bead over twenty minutes, the Jev read, and a scan of the records just now.
+// bead over twenty minutes, the Jev read, and the newest record ending just now.
 func usageReading(now time.Time) map[string]any {
 	return map[string]any{
 		"spend":          spendReading(),
@@ -278,7 +278,7 @@ func TestCostDeepReviewsChipIsPausedOrScheduled(t *testing.T) {
 	}
 }
 
-// The Data quality fold holds the three counts and the scan's age, stale and
+// The Data quality fold holds the three counts and the newest record's age, stale and
 // coloured when old; the Jev fold holds the calls, window and top caller, and
 // only a configured Jev reader has a fold at all.
 func TestCostPanelDataQualityAndJevFolds(t *testing.T) {
@@ -292,7 +292,7 @@ func TestCostPanelDataQualityAndJevFolds(t *testing.T) {
 
 	var scanned, counts bool
 	for _, l := range panelFoldLines(t, dom, "cost.quality") {
-		if l.Class == "empty warnc" && strings.HasPrefix(l.Text, "records last scanned ") && strings.HasSuffix(l.Text, "(stale)") {
+		if l.Class == "empty warnc" && strings.HasPrefix(l.Text, "newest usage record ") && strings.HasSuffix(l.Text, "(stale)") {
 			scanned = true
 		}
 		if l.Class == "empty" && l.Text == "3 unmatched · 1 incomplete · 2 skipped" {
@@ -300,7 +300,7 @@ func TestCostPanelDataQualityAndJevFolds(t *testing.T) {
 		}
 	}
 	if !scanned || !counts {
-		t.Errorf("data quality fold = %+v, want the stale scan age and the three counts", panelFoldLines(t, dom, "cost.quality"))
+		t.Errorf("data quality fold = %+v, want the stale record age and the three counts", panelFoldLines(t, dom, "cost.quality"))
 	}
 
 	jev := panelFoldLines(t, dom, "cost.jev")

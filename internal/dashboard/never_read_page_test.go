@@ -155,7 +155,7 @@ func agePanes() []agePane {
 			// "never scanned" for it, and the helper decides only when.
 			name:  "data quality",
 			never: "never scanned",
-			fresh: `last scanned \S+ ago`,
+			fresh: `newest usage record \S+ ago`,
 			draw: func(t *testing.T, dom *pageDOM, stamp string) {
 				dom.call(t, "renderCost", costUsageState(stamp))
 			},
