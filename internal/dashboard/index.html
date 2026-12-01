@@ -1697,6 +1697,38 @@ function estimateDayRows(days) {
   return box;
 }
 
+// landingDayBars is the landings per day as bars, one column a day in feed order
+// with today last: the count, a bar as tall as the day's share of the largest
+// (at least 1 percent when landed), and the date as MM-DD. Null for no usable
+// day; non-object entries are skipped (gt-y0ed1a).
+function landingDayBars(days) {
+  if (!Array.isArray(days)) return null;
+  const cols = days.filter(d => d && typeof d === "object");
+  if (!cols.length) return null;
+  const counts = cols.map(d => Math.max(0, Number(d.landed) || 0));
+  const top = Math.max(...counts);
+  const box = el("div", "ldays");
+  box.append(el("div", "k title", "landings per day, last 14 days"));
+  const bars = el("div", "dbars");
+  cols.forEach((d, i) => {
+    const n = counts[i];
+    const today = i === cols.length - 1;
+    const day = String(d.day || "");
+    const col = el("div", "dbar" + (today ? " dtoday" : ""));
+    col.title = day + " · " + n + " landed" + (today ? " · today so far" : "");
+    col.append(el("span", "dcount", String(n)));
+    if (n > 0) {
+      const bar = el("i", "hok");
+      bar.style.height = Math.max(1, Math.round(n / top * 100)) + "%";
+      col.append(bar);
+    }
+    col.append(el("span", "dday", day.slice(5)));
+    bars.append(col);
+  });
+  box.append(bars);
+  return box;
+}
+
 // estimateBandRows draws the rejected and overrun shares by estimate band, so a
 // reader can see which estimate sizes fail before landing and overrun the stop.
 // A band whose landings are too few for its shares to read is dimmed and says
