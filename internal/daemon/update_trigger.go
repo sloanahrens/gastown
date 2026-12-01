@@ -415,17 +415,17 @@ func (d *Daemon) updateFacts(now time.Time) (UpdateFacts, error) {
 
 // updateRunningBehindLastTarget reports whether installed is a strict ancestor
 // of target, the commit the last run set out to install: a manual rollback
-// leaves the running build behind that target. A blank commit and an ancestry
-// read that fails each mean the fact cannot be filled; both log one line
-// naming the two commits and read false, so an unreadable check is never
-// silent. The read goes through the daemon's git seam, so a unit test runs no
-// git.
+// leaves the running build behind that target. Two names of one commit, whole
+// or abbreviated, are not behind each other and need no read (gt-eaffja). A
+// blank commit and a failed read both log one line naming the two commits and
+// read false, so an unreadable check is never silent. The read goes through the
+// daemon's git seam: a unit test runs no git.
 func (d *Daemon) updateRunningBehindLastTarget(repoRoot, installed, target string) bool {
 	if installed == "" || target == "" {
 		d.logger.Printf("update: cannot tell whether the running commit is behind the last roll's target: installed %q, target %q", installed, target)
 		return false
 	}
-	if installed == target {
+	if installed == target || version.SameCommit(installed, target) {
 		return false
 	}
 	behind, err := d.gitAt(repoRoot).IsAncestor(installed, target)
