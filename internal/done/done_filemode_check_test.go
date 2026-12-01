@@ -296,9 +296,9 @@ func TestNoBeadAccessWorktreeSeat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			root := filepath.Dir(filepath.Dir(seatDir(t, tc.files)))
-			err := refuseUntickedSeatWork(filepath.Join(root, tc.worktree))
+			err := RefuseUntickedSeatWork(filepath.Join(root, tc.worktree))
 			if (err != nil) != (tc.want != "") || err != nil && !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("refuseUntickedSeatWork = %v, want %q", err, tc.want)
+				t.Fatalf("RefuseUntickedSeatWork = %v, want %q", err, tc.want)
 			}
 		})
 	}
@@ -309,8 +309,8 @@ func TestNoBeadAccessWorktreeSeat(t *testing.T) {
 func TestNoBeadAccessWorktreePath(t *testing.T) {
 	t.Parallel()
 	for _, worktree := range []string{"", "relative/work"} {
-		if err := refuseUntickedSeatWork(worktree); err == nil || !strings.Contains(err.Error(), "absolute") {
-			t.Errorf("refuseUntickedSeatWork(%q) = %v, want an absolute-path refusal", worktree, err)
+		if err := RefuseUntickedSeatWork(worktree); err == nil || !strings.Contains(err.Error(), "absolute") {
+			t.Errorf("RefuseUntickedSeatWork(%q) = %v, want an absolute-path refusal", worktree, err)
 		}
 	}
 }

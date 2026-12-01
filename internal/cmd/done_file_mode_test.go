@@ -44,11 +44,13 @@ func writeDoneSeatFile(t *testing.T, path, data string) {
 
 // fakeDoneSeatGit is the git surface a submission reads, with a failure per call.
 // pushes counts the calls the file-mode submission makes, so a row asserts the
-// branch is pushed once and not at all before the push can run.
+// branch is pushed once and not at all before the push can run. fetches counts
+// the stale-base refreshes, so a row asserts the box check runs before them.
 type fakeDoneSeatGit struct {
 	branch, head, defaultBranch string
 	branchErr, headErr, pushErr error
 	pushes                      int
+	fetches                     int
 	behind                      int
 	fetchErr                    error
 }
@@ -62,6 +64,7 @@ func (f *fakeDoneSeatGit) Push(string, string, bool) error {
 }
 
 func (f *fakeDoneSeatGit) FetchRefspecWithTimeout(string, string, time.Duration) error {
+	f.fetches++
 	return f.fetchErr
 }
 func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error) { return f.behind, nil }
@@ -84,16 +87,19 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	okGit := fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
 	pushErr, branchErr, headErr := errors.New("push refused"), errors.New("detached"), errors.New("no head")
 	for name, tc := range map[string]doneFileSeatCase{
-		"a successful submit pushes once and writes the submission":    {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
-		"a failed push writes no submission":                           {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
-		"an unreadable branch pushes nothing and writes no submission": {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
-		"an unreadable head writes no submission":                      {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
-		"an invalid earlier result writes no submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: true, wantPush: 1, wantText: "result"},
-		"a missing task file errors before the push":                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
-		"a task file naming no bead errors before the push":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
-		"an unreadable marker errors before the push":                  {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
-		"an empty marker leaves the dolt path":                         {status: ExitCompleted, git: okGit, wantHandled: false},
-		"a non-completed exit leaves the dolt path":                    {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: false},
+		"a successful submit pushes once and writes the submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
+		"a seat whose boxes are all ticked pushes once and writes the submission": {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
+		"an unticked box refuses before the push and writes no submission":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
+		"a failed push writes no submission":                                      {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
+		"an unreadable branch pushes nothing and writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
+		"an unreadable head writes no submission":                                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
+		// An undecodable result.json leaves the ticked boxes unknown, so the box check refuses before the push.
+		"an invalid earlier result writes no submission":    {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: false, wantPush: 0, wantText: "result"},
+		"a missing task file errors before the push":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
+		"a task file naming no bead errors before the push": {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
+		"an unreadable marker errors before the push":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
+		"an empty marker leaves the dolt path":              {status: ExitCompleted, git: okGit, wantHandled: false},
+		"a non-completed exit leaves the dolt path":         {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -106,6 +112,9 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				}
 			case "nobead":
 				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), "# TASK\n")
+			case "unticked", "ticked":
+				boxes := []taskfile.Box{{Text: "the first box"}}
+				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", Boxes: boxes}))
 			case "badmarker":
 				marker := filepath.Join(taskDir, taskfile.ModeFile)
 				if err := os.Remove(marker); err != nil {
@@ -146,6 +155,52 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			}
 			if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != sub.Branch || s.Head != sub.Head || s.Target != sub.Target || !s.SubmittedAt.Equal(sub.SubmittedAt) {
 				t.Errorf("result = status %q, submission %+v, want done with %+v", got.Status, s, sub)
+			}
+		})
+	}
+}
+
+// TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch: the box check runs
+// before the stale-base refresh, so a refused seat makes no fetch and prints no
+// stale-base warning, while a ticked seat makes one fetch before its push. The
+// base is far behind and the fetch fails, so a refresh that ran would warn.
+func TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		ticked    []int
+		wantFetch int
+		wantPush  int
+		wantText  string
+	}{
+		"an unticked box refuses before the stale-base fetch": {wantText: "- [ ] the first box"},
+		"a ticked seat refreshes the base once, then pushes":  {ticked: []int{0}, wantFetch: 1, wantPush: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			boxes := []taskfile.Box{{Text: "the first box"}}
+			writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", Boxes: boxes}))
+			if tc.ticked != nil {
+				dir := filepath.Join(root, outbox.Dir)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeDoneSeatFile(t, filepath.Join(dir, outbox.ResultFile), string(outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: tc.ticked})))
+			}
+			g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main", behind: staleBaseThreshold + 1, fetchErr: errors.New("offline")}
+			var warn strings.Builder
+			_, err := runDoneFileMode(worktree, ExitCompleted, g, &warn, "", time.Unix(1, 0))
+			if tc.wantText != "" && (err == nil || !strings.Contains(err.Error(), tc.wantText)) {
+				t.Fatalf("runDoneFileMode err = %v, want a refusal naming %q", err, tc.wantText)
+			}
+			if tc.wantText == "" && err != nil {
+				t.Fatalf("runDoneFileMode err = %v, want the submission", err)
+			}
+			if g.fetches != tc.wantFetch || g.pushes != tc.wantPush {
+				t.Fatalf("stale-base fetches = %d, pushes = %d, want %d and %d", g.fetches, g.pushes, tc.wantFetch, tc.wantPush)
+			}
+			if tc.wantText != "" && warn.Len() != 0 {
+				t.Fatalf("refused seat printed %q, want no stale-base warning", warn.String())
 			}
 		})
 	}

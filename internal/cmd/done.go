@@ -248,6 +248,11 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, warn io.Writer, target s
 	if err != nil {
 		return false, fmt.Errorf("cannot submit: %w", err)
 	}
+	// The seat's acceptance boxes are in its own files, so they are judged before
+	// the push: a refusal here pushes nothing and leaves result.json as it was.
+	if err := done.RefuseUntickedSeatWork(cwd); err != nil {
+		return false, err
+	}
 	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
 	// SubmitAfterPush runs the push first and the write only after it returns
 	// nil, so the branch is set before the write reads it: one branch read.
