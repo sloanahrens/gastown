@@ -201,8 +201,7 @@ func TestOMFoldsAreRememberedByNameAndSurviveBadStorage(t *testing.T) {
 }
 
 // omStatsFold reads the om panel's Stats fold after a render: the Rejected
-// cell and its class, the summary, whether its figure wears warnc, every chip
-// and the panel's whole text (gt-k0ou6m).
+// cell, the summary and its warnc figure, every chip and the panel's text (gt-k0ou6m).
 func omStatsFold(t *testing.T, dom *pageDOM) map[string]string {
 	t.Helper()
 	v := pageExpr(t, dom, `JSON.stringify((function () {
@@ -222,22 +221,21 @@ func omStatsFold(t *testing.T, dom *pageDOM) map[string]string {
 	return out
 }
 
-// An unread review log leaves its rejection counts unknown: the Stats table's
-// Rejected cell and summary say "not read" in the warning color and the
-// rejected chips are left out; a log it read draws the counts, zero included.
+// An unread review log draws the Stats Rejected cell and summary as "not read" in warnc with no chip; a read log draws its counts.
 func TestOMRejectsUnread(t *testing.T) {
 	t.Parallel()
-	state := func(unread bool) map[string]any {
-		om := map[string]any{"windows": []any{map[string]any{"label": "24h", "landed": 5, "approved": 4, "skipped": 0, "errors": 0, "rejected": 0}}, "days": []any{}, "scores": make([]any, 10), "rejects": map[string]any{"review": 4}, "routes": map[string]any{}}
+	state := func(unread bool, wins ...any) map[string]any {
+		om := map[string]any{"windows": wins, "days": []any{}, "scores": make([]any, 10), "rejects": map[string]any{"review": 4}, "routes": map[string]any{}}
 		if unread {
 			om["rejects_unread"] = true
 		}
 		return map[string]any{"om": om}
 	}
+	win := map[string]any{"label": "24h", "landed": 5, "approved": 4, "skipped": 0, "errors": 0, "rejected": 0}
 	unread := newPageDOM(t)
-	unread.call(t, "renderOM", state(true))
+	unread.call(t, "renderOM", state(true, win))
 	got := omStatsFold(t, unread)
-	if got["cell"] != "not read" || !strings.Contains(got["cls"], "warnc") || !strings.Contains(got["summary"], "not read") || got["warn"] != "true" {
+	if got["cell"] != "not read" || !strings.Contains(got["cls"], "warnc") || got["summary"] != "Stats · 24h: 5 landed, not read rejected" || got["warn"] != "true" {
 		t.Errorf("an unread log draws the Rejected cell %q in class %q, summary %q (warnc figure %q), want not read in the warning color", got["cell"], got["cls"], got["summary"], got["warn"])
 	}
 	if strings.Contains(got["tags"], "review ") || strings.Contains(got["text"], "rejected: none") {
@@ -245,10 +243,17 @@ func TestOMRejectsUnread(t *testing.T) {
 	}
 	// A log that was read draws the counts, the zero included, and its chips.
 	read := newPageDOM(t)
-	read.call(t, "renderOM", state(false))
+	read.call(t, "renderOM", state(false, win))
 	got = omStatsFold(t, read)
-	if got["cell"] != "0" || strings.Contains(got["cls"], "warnc") || strings.Contains(got["summary"], "not read") || !strings.Contains(got["tags"], "review 4") {
+	if got["cell"] != "0" || strings.Contains(got["cls"], "warnc") || got["summary"] != "Stats · 24h: 5 landed, 0 rejected" || !strings.Contains(got["tags"], "review 4") {
 		t.Errorf("a readable log draws the Rejected cell %q in class %q, summary %q, chips %q, want the count 0 and its chips", got["cell"], got["cls"], got["summary"], got["tags"])
+	}
+	// Unread with no window: no rejected figure in the summary, still no chip.
+	none := newPageDOM(t)
+	none.call(t, "renderOM", state(true))
+	got = omStatsFold(t, none)
+	if got["summary"] != "Stats" || !strings.Contains(got["text"], "rejected: not read") || strings.Contains(got["tags"], "review ") {
+		t.Errorf("an unread log with no window draws summary %q, text %q, chips %q, want Stats and rejected: not read with no chip", got["summary"], got["text"], got["tags"])
 	}
 }
 

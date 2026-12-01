@@ -3843,8 +3843,8 @@ function renderOM(s) {
     const d = document.createElement("details");
     d.open = isOpen;
     d.ontoggle = () => { setOpen(d.open); saveOMOpen(); };
-    const sum = typeof title === "string" ? el("summary", "title", title) : document.createElement("summary");
-    if (typeof title !== "string") { sum.className = "title"; sum.append(title); }
+    // A node title is the summary itself; a string builds the plain one.
+    const sum = typeof title === "string" ? el("summary", "title", title) : title;
     d.append(sum, ...kids);
     box.append(d);
   };
@@ -3855,7 +3855,7 @@ function renderOM(s) {
   const wins = om.windows || [];
   const day = wins.find(w => w.label === "24h") || wins[0];
   const reusedCol = wins.some(w => w.reused);
-  // RejectsUnread says the review log could not be read, so the rejected
+  // om.rejects_unread says the review log could not be read, so the rejected
   // counts the windows carry are unknown and must not draw as zero (gt-k0ou6m).
   const rejectsUnread = !!om.rejects_unread;
   const t = el("table");
@@ -3883,7 +3883,7 @@ function renderOM(s) {
   if (om.risk_paths) meta.append(document.createElement("br"), el("span", "title", "touched risk paths: "), el("span", "warnc", om.risk_paths + " landings"));
   // The summary's rejected figure says "not read" in the warning color too; the
   // number branch keeps the summary literal the panel test pins (gt-k0ou6m).
-  if (day && rejectsUnread) { const st = el("span", "", "Stats" + " · " + day.label + ": " + day.landed + " landed, "); st.append(el("span", "warnc", "not read"), document.createTextNode(" rejected")); fold(st, openOMStats, v => { openOMStats = v; }, t, meta); }
+  if (day && rejectsUnread) { const sum = el("summary", "title", ""); sum.append(document.createTextNode("Stats" + " · " + day.label + ": " + day.landed + " landed, "), el("span", "warnc", "not read"), document.createTextNode(" rejected")); fold(sum, openOMStats, v => { openOMStats = v; }, t, meta); }
   else fold("Stats" + (day ? " · " + day.label + ": " + day.landed + " landed, " + day.rejected + " rejected" : ""), openOMStats, v => { openOMStats = v; }, t, meta);
 
   // The rework fold sits under Stats: both read the review log, and the figures
