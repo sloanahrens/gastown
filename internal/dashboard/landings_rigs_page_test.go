@@ -1,6 +1,65 @@
 package dashboard
 
-import "testing"
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+)
+
+// rigSegment is one rig's segment as landingRigSeries returns it.
+type rigSegment struct {
+	Rig, Color string
+	Total      int
+}
+
+// landingRigSeriesOf runs landingRigSeries over expr and reads back the segments.
+func landingRigSeriesOf(t *testing.T, p *pageDOM, expr string) []rigSegment {
+	t.Helper()
+
+	v, err := p.vm.RunString(`JSON.stringify(landingRigSeries(` + expr + `))`)
+	if err != nil {
+		t.Fatalf("landingRigSeries(%s): %v", expr, err)
+	}
+	var out []rigSegment
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		t.Fatalf("reading landingRigSeries(%s): %v", expr, err)
+	}
+	return out
+}
+
+// The chart's rigs come out in table order with their table colors and window
+// totals, unlisted rigs follow by name in grey, and a rig with no landing or a
+// day with no rigs list adds nothing (gt-hbvh95).
+func TestLandingsRigSeries(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, days string
+		want       []rigSegment
+	}{
+		{"listed rigs come out in table order, whatever order the days list them",
+			`[{"landed":5,"rigs":[{"rig":"testpolicy","landed":2},{"rig":"gastown","landed":3}]},
+			  {"landed":5,"rigs":[{"rig":"devops","landed":1},{"rig":"gastown","landed":4}]}]`,
+			[]rigSegment{{"gastown", "#58a6ff", 7}, {"devops", "#3fb950", 1}, {"testpolicy", "#6e7bff", 2}}},
+		{"unlisted rigs follow the listed ones by name, grey",
+			`[{"landed":6,"rigs":[{"rig":"zeta","landed":1},{"rig":"om","landed":2},{"rig":"alpha","landed":3}]}]`,
+			[]rigSegment{{"om", "#b392f0", 2}, {"alpha", "#7d8896", 3}, {"zeta", "#7d8896", 1}}},
+		{"a rig with no landing, no name or no count above zero is left out",
+			`[{"landed":4,"rigs":[{"rig":"beads","landed":0},{"rig":"hm"},{"rig":"","landed":3},{"landed":2},{"rig":"mango","landed":-1},{"rig":"toolbox","landed":4}]}]`,
+			[]rigSegment{{"toolbox", "#c9d1d9", 4}}},
+		{"a day with no rigs list or a non-object entry adds nothing",
+			`[{"landed":5}, null, 7, {"landed":0,"rigs":null}]`, nil},
+		{"no days adds nothing", `null`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := landingRigSeriesOf(t, newPageDOM(t), tc.days); !slices.Equal(got, tc.want) {
+				t.Errorf("series = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
 
 // A day's bar is a stack of per-rig segments with a legend under the chart. Like
 // the day bars, the rules are scoped under .ldays: the stack fills its column and
