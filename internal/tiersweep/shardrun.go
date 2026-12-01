@@ -102,11 +102,12 @@ func shardBinName(tier, name string) string {
 
 // shardArgv is one shard's command: the same -test.timeout and -test.count go
 // test gives its binary, the -test.paniconexit0 it adds, and -test.v=test2json so
-// the shard's terminal events name the tests that ran.
+// the shard's terminal events name the tests that ran. A value joins its flag with
+// "=", so no bare value follows the binary (gt-lzwyc8).
 func shardArgv(prefix []string, bin string, tests []string, timeout string) []string {
 	return append(append([]string{}, prefix...), bin,
-		"-test.run", RunPattern(tests), "-test.count=1", "-test.paniconexit0",
-		"-test.timeout", timeout, "-test.v=test2json")
+		"-test.run="+RunPattern(tests), "-test.count=1", "-test.paniconexit0",
+		"-test.timeout="+timeout, "-test.v=test2json")
 }
 
 // testWalls is the previous run's wall for each of names that has one, in
