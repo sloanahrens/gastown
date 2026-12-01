@@ -505,3 +505,86 @@ func TestSpendAbsentIsNotAFailedRead(t *testing.T) {
 	assert.True(t, st.Reads[SourceSpend].Error, "a tool that gives no report lost its failed-read mark")
 	assert.Empty(t, st.SpendReason, "a tool that is there and fails was given the not-in-cluster reason")
 }
+
+// TestWriteSpendReading is the writer a caller with no hub uses for one reading:
+// the file it leaves reads back as the hub's poll file does.
+func TestWriteSpendReading(t *testing.T) {
+	t.Parallel()
+
+	readAt := time.Date(2026, 12, 1, 11, 30, 0, 0, time.FixedZone("UTC+1", 3600)) // 10:30 UTC
+	rate := 1.25
+
+	t.Run("a reading is written with its instant, balance and rate", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "watch")
+
+		require.NoError(t, WriteSpendReading(dir, readAt, 74.55, &rate))
+
+		doc, raw := readSpendWatch(t, dir)
+		require.NotNil(t, doc.Balance)
+		require.NotNil(t, doc.PerHour, "the reading carries no per_hour")
+		assert.InDelta(t, 74.55, *doc.Balance, 1e-9)
+		assert.InDelta(t, 1.25, *doc.PerHour, 1e-9)
+		assert.Contains(t, string(raw), `"ts":"2026-12-01T10:30:00Z"`, "ts is not the instant in UTC")
+	})
+
+	t.Run("a nil rate writes no per_hour", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+
+		require.NoError(t, WriteSpendReading(dir, readAt, 74.55, nil))
+
+		_, raw := readSpendWatch(t, dir)
+		assert.NotContains(t, string(raw), "per_hour", "a nil rate wrote a per_hour")
+	})
+
+	t.Run("a newer reading on disk is kept", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		require.NoError(t, WriteSpendReading(dir, readAt, 74.55, &rate))
+		_, before := readSpendWatch(t, dir)
+
+		require.NoError(t, WriteSpendReading(dir, readAt.Add(-time.Hour), 12.5, nil))
+
+		_, after := readSpendWatch(t, dir)
+		assert.Equal(t, string(before), string(after), "an older reading replaced the newer one")
+	})
+
+	refusals := []struct {
+		name string
+		dir  func(t *testing.T) string
+		at   time.Time
+	}{
+		{"an empty dir", func(*testing.T) string { return "" }, readAt},
+		{"a zero instant", func(t *testing.T) string { return t.TempDir() }, time.Time{}},
+		{"an uncreatable dir", func(t *testing.T) string {
+			blocker := filepath.Join(t.TempDir(), "file")
+			require.NoError(t, os.WriteFile(blocker, nil, 0o644))
+			return filepath.Join(blocker, "watch")
+		}, readAt},
+	}
+	for _, tc := range refusals {
+		t.Run("refused: "+tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := tc.dir(t)
+
+			require.Error(t, WriteSpendReading(dir, tc.at, 74.55, &rate))
+
+			if dir != "" {
+				_, statErr := os.Stat(filepath.Join(dir, spendWatchName))
+				assert.Error(t, statErr, "%s left a watch file", tc.name)
+			}
+		})
+	}
+
+	t.Run("a watch file that cannot be replaced is an error", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, spendWatchName, "held"), 0o755))
+
+		err := WriteSpendReading(dir, readAt, 74.55, &rate)
+
+		require.ErrorContains(t, err, "replacing")
+		assert.Empty(t, spendTemps(t, dir), "a refused rename left a temporary file")
+	})
+}

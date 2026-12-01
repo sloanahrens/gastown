@@ -114,6 +114,29 @@ func writeSpendWatchWith(dir string, report json.RawMessage, create func(dir str
 	return writeSpendWatchVia(dir, data, create)
 }
 
+// WriteSpendReading writes one balance reading to the watch file in dir for a
+// caller with no hub, stamped with at in UTC. A nil perHour writes no per_hour,
+// and a file already holding a newer reading is left alone.
+func WriteSpendReading(dir string, at time.Time, balance float64, perHour *float64) error {
+	if dir == "" {
+		return errors.New("spend watch: no directory to write the reading to")
+	}
+	if at.IsZero() {
+		return errors.New("spend watch: the reading has no instant")
+	}
+	if onDisk, ok := spendWatchOnDisk(dir); ok && onDisk.After(at) {
+		return nil
+	}
+	data, err := json.Marshal(spendWatch{TS: at.UTC(), PerHour: perHour, Balance: balance})
+	if err != nil {
+		return fmt.Errorf("spend watch: encoding the reading: %w", err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("spend watch: creating %s: %w", dir, err)
+	}
+	return writeSpendWatchVia(dir, data, createSpendTemp)
+}
+
 // spendWatchOnDisk is the instant of the reading the watch file in dir already
 // holds. ok is false when the file is absent, unreadable or carries no usable ts:
 // then there is no newer reading to protect and the report is written.
