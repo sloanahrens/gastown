@@ -157,6 +157,62 @@ func TestComputeClaudePlanMonthCountsTheFixtureMonth(t *testing.T) {
 	}
 }
 
+// The month says how many of its weeks it did not measure: the windows on the
+// newest known window's seven-day grid whose reset has passed and that the month
+// would count too, yet that the history holds no row for. A hole where a
+// closeout never landed is one, the running window whose reset is still ahead is
+// not, and with no window known nothing is claimed missing.
+func TestClaudePlanMonthCountsUnmeasuredWeeks(t *testing.T) {
+	t.Parallel()
+
+	// The billing month runs 18 September to 18 October, so the window resetting
+	// on the 19th has one of its seven days, the 18th, inside the month.
+	sep19 := planWeek(planDate(2026, time.September, 19), 40)
+	sep26 := planWeek(planDate(2026, time.September, 26), 50)
+	oct3 := planWeek(planDate(2026, time.October, 3), 60)
+	oct10 := planWeek(planDate(2026, time.October, 10), 70)
+	open := planWeek(planDate(2026, time.October, 17), 20)
+	open.InProgress = true
+
+	for _, tt := range []struct {
+		name  string
+		weeks []ClaudePlanWeek
+		want  int
+	}{
+		{
+			// The 3 October window is the hole between the September and October rows.
+			name:  "a hole between two recorded weeks",
+			weeks: []ClaudePlanWeek{sep19, sep26, oct10, open},
+			want:  1,
+		},
+		{
+			name:  "a full month",
+			weeks: []ClaudePlanWeek{sep19, sep26, oct3, oct10, open},
+			want:  0,
+		},
+		{
+			// Only the 10 October window is missing; the open window that resets
+			// on the 17th is still running, so it is not one of the unmeasured.
+			name:  "the open week is not counted",
+			weeks: []ClaudePlanWeek{sep19, sep26, oct3, open},
+			want:  1,
+		},
+		{
+			name:  "no known window",
+			weeks: nil,
+			want:  0,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			m := ComputeClaudePlanMonth(tt.weeks, claudePlanNow, 200, ClaudePlanDefaultRenewalDay)
+			if m.WeeksUnmeasured != tt.want {
+				t.Errorf("month_weeks_unmeasured = %d, want %d", m.WeeksUnmeasured, tt.want)
+			}
+		})
+	}
+}
+
 // checkPlanMonth is the month's arithmetic, field by field.
 func checkPlanMonth(t *testing.T, m ClaudePlanMonth, tt planMonthCase) {
 	t.Helper()
@@ -265,7 +321,7 @@ func TestClaudePlanMonthReachesThePayload(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"month_start_at"`, `"month_end_at"`, `"month_value_used_usd"`, `"month_utilization_pct"`,
-		`"weeks_at_ceiling"`, `"avg_weekly_pct"`, `"month_weeks"`, `"month_open_week"`,
+		`"weeks_at_ceiling"`, `"avg_weekly_pct"`, `"month_weeks"`, `"month_weeks_unmeasured"`, `"month_open_week"`,
 		`"prev_month_utilization_pct"`,
 	} {
 		if !strings.Contains(string(body), want) {

@@ -72,6 +72,11 @@ type ClaudePlanMonth struct {
 	// WeeksCounted is zero when the history holds no week of the month; the page
 	// reads that as no month to report, never as 0% of the plan.
 	WeeksCounted int `json:"month_weeks"`
+	// WeeksUnmeasured counts the weekly windows of the month that the history
+	// holds no row for: their reset has passed and the month would count them,
+	// yet no closeout measured them. They lie on the seven-day grid of the newest
+	// window known, and it is zero when no window is known.
+	WeeksUnmeasured int `json:"month_weeks_unmeasured"`
 	// OpenWeek says a counted week is still running.
 	OpenWeek bool `json:"month_open_week"`
 	// PrevUtilizationPct is the previous billing month's utilization, null when
@@ -95,6 +100,7 @@ func ComputeClaudePlanMonth(weeks []ClaudePlanWeek, now time.Time, planUSDMonth 
 	if m.WeeksCounted > 0 {
 		m.UtilizationPct = roundTo2(m.ValueUsedUSD / price * 100)
 	}
+	m.WeeksUnmeasured = claudePlanUnmeasuredWeeks(weeks, start, end, now)
 
 	// The previous month is the one that ends where this one starts, so the two
 	// tile whatever the renewal day is.
@@ -151,6 +157,40 @@ func claudePlanWindowShare(w ClaudePlanWeek, start, end time.Time) float64 {
 		return 0
 	}
 	return float64(to-from) / float64(span)
+}
+
+// claudePlanUnmeasuredWeeks counts the billing month's weekly windows the weeks
+// hold no row for, on the seven-day grid of the newest window the weeks name, so
+// a hole where a closeout never landed is told from a month that merely began or
+// ended mid-week. A window counts when its reset has passed and the month fold
+// would count it too (claudePlanWindowShare above zero); a still-running window
+// or one wholly outside the month does not. With no known window it is zero.
+func claudePlanUnmeasuredWeeks(weeks []ClaudePlanWeek, start, end time.Time, now time.Time) int {
+	var newest int64
+	for _, w := range weeks {
+		newest = max(newest, w.ResetsAt)
+	}
+	if newest <= 0 {
+		return 0
+	}
+	// Step the anchor down whole weeks to or below the month's end, keeping its
+	// place on the grid; the windows above it have no day inside the month, and a
+	// history row far in the future would otherwise make the walk that long.
+	if newest > end.Unix() {
+		newest -= (newest - end.Unix()) / claudePlanWeekSecs * claudePlanWeekSecs
+	}
+	var n int
+	for resetsAt := newest; resetsAt > start.Unix(); resetsAt -= claudePlanWeekSecs {
+		if resetsAt > now.Unix() {
+			continue
+		}
+		w := ClaudePlanWeek{StartAt: resetsAt - claudePlanWeekSecs, ResetsAt: resetsAt}
+		if claudePlanWindowShare(w, start, end) <= 0 || claudePlanHasWeek(weeks, w) {
+			continue
+		}
+		n++
+	}
+	return n
 }
 
 // claudePlanBillingMonth is the span between the renewal instant at or before

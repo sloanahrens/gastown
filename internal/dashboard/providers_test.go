@@ -352,6 +352,46 @@ func TestCostProvidersClaudeFigures(t *testing.T) {
 	}
 }
 
+// The month line names the weeks the history did not measure when there are
+// any, in the singular for one, and a month whose every week was measured says
+// nothing about them.
+func TestCostProvidersClaudeDetailCarriesTheUnmeasuredWeeks(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name       string
+		unmeasured int
+		want       string
+	}{
+		{"every week measured", 0, ""},
+		{"one week", 1, "month 57% of plan · 2 weeks at ceiling, 1 week not measured"},
+		{"two weeks", 2, "month 57% of plan · 2 weeks at ceiling, 2 weeks not measured"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			plan, charts := claudeFixture()
+			plan.WeeksCounted = 3
+			plan.UtilizationPct = 57.4
+			plan.WeeksAtCeiling = 2
+			plan.WeeksUnmeasured = tt.unmeasured
+			p := claudeCostProvider(costProvidersNow, nil, plan, charts, nil)
+
+			if tt.want == "" {
+				for _, line := range p.Detail {
+					if strings.Contains(line, "not measured") {
+						t.Errorf("detail draws %q for a month with every week measured", line)
+					}
+				}
+				return
+			}
+			if !slices.Contains(p.Detail, tt.want) {
+				t.Errorf("detail %q does not carry %q", p.Detail, tt.want)
+			}
+		})
+	}
+}
+
 // The five-hour limit is in the hover with its reset; a sample that carried no
 // reset says so instead of drawing a time.
 func TestCostProvidersClaudeDetailCarriesTheFiveHourLimit(t *testing.T) {
