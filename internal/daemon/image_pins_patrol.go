@@ -250,6 +250,9 @@ func (d *Daemon) triggerImagePins() {
 		d.logger.Printf("image_pins: %v", err)
 		return
 	}
+	// Only a tick that returned no error is a completed pass: gt jobs shows
+	// this record as the patrol's last run.
+	d.recordPatrolRun(&d.imagePinsRun, "image_pins", d.clk().Now())
 	if id != "" {
 		d.logger.Printf("image_pins: filed the refresh bead %s", id)
 	}

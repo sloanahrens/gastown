@@ -1586,6 +1586,9 @@ type Daemon struct {
 	// recorded there (gt-y872pt).
 	patrolScanRun   patrolLastRunMemory
 	specDispatchRun patrolLastRunMemory
+	// imagePinsRun is the image_pins patrol's last tick that returned no error,
+	// so gt jobs reads the row as run rather than never_run (gt-70hjvv).
+	imagePinsRun patrolLastRunMemory
 
 	// reconcilerTickerFn is where the reconciler patrol's ticker comes from:
 	// nil is time.NewTicker, and a test sets it to record the cadence

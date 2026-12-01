@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -603,6 +604,51 @@ func TestTriggerImagePinsLogsAFailedTick(t *testing.T) {
 	}
 	if strings.Contains(got, "filed the refresh bead") {
 		t.Errorf("a failed tick logged a filed bead:\n%s", got)
+	}
+}
+
+// TestTriggerImagePinsRecordsTheLastRun: a tick that returns no error records
+// image_pins as the patrol's last run at the daemon clock's time, so gt jobs
+// reads the row as run; a failed tick and a switched-off patrol record nothing
+// (gt-70hjvv).
+func TestTriggerImagePinsRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		enabled    bool
+		pinsErr    error
+		wantRecord bool
+	}{
+		{name: "a successful tick records the last run", enabled: true, wantRecord: true},
+		{name: "a failed tick records nothing", enabled: true, pinsErr: errors.New("the pins file is not there")},
+		{name: "an inactive patrol records nothing", enabled: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d := imagePinsTestDaemon(t, io.Discard)
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: tt.enabled}}}
+			now := d.clk().Now()
+			seams := tickSeams(&tickCounts{}, now, []ImagePinState{refreshPin("bd", pinBD, tipBD, 0)}, nil, &refreshStore{})
+			if tt.pinsErr != nil {
+				seams.readPins = func() ([]byte, error) { return nil, tt.pinsErr }
+			}
+			d.newImagePinsSeams = func(context.Context) imagePinsTickSeams { return seams }
+
+			d.triggerImagePins()
+
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs["image_pins"]
+			if ok != tt.wantRecord {
+				t.Fatalf("image_pins recorded = %t (at %v), want %t", ok, at, tt.wantRecord)
+			}
+			if tt.wantRecord && !at.Equal(now) {
+				t.Errorf("last run = %v, want the daemon clock's %v", at, now)
+			}
+		})
 	}
 }
 
