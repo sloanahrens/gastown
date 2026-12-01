@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/metrics"
+	"github.com/steveyegge/gastown/internal/update"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -141,7 +143,12 @@ func hourlyStepsOver(
 	return metricsHourSteps{
 		snapshot: runMetricsSnapshot,
 		regime: func(out io.Writer, town string) error {
-			return recordInstallRegimeEvents(out, envFor(town), townMetricsActor)
+			env := envFor(town)
+			err := recordInstallRegimeEvents(out, env, townMetricsActor)
+			if herr := recordAppliedRunRegimeEvents(out, env, town, townMetricsActor); err == nil {
+				err = herr
+			}
+			return err
 		},
 		analyse: func(ctx context.Context, out io.Writer, town string, beforeRun func(context.Context, string)) (metrics.AnalysisResult, error) {
 			opts := optsFor(town)
@@ -372,6 +379,27 @@ func recordInstallRegimeEvents(out io.Writer, env metrics.Env, actor string) err
 	}
 	if err != nil {
 		return fmt.Errorf("install regime events: %w", err)
+	}
+	return nil
+}
+
+// recordAppliedRunRegimeEvents appends one install regime event for every
+// applied run the town's update history holds, so a cluster update reaches the
+// change log without a receipt. A history it cannot read fails the hour.
+func recordAppliedRunRegimeEvents(out io.Writer, env metrics.Env, town, actor string) error {
+	lines, err := update.ReadHistory(update.Dir(town), math.MaxInt) // every run, so the first hour backfills
+	if err != nil {
+		return fmt.Errorf("applied run regime events: %w", err)
+	}
+	res, err := metrics.RecordAppliedRuns(env, actor, appliedRuns(lines), func(line string) {
+		fmt.Fprintln(out, "[town-metrics] "+line)
+	})
+	// A town with no history prints nothing new.
+	if res.Recorded > 0 || res.Skipped > 0 {
+		fmt.Fprintf(out, "[town-metrics] recorded %d applied update regime events (%d already recorded)\n", res.Recorded, res.Skipped)
+	}
+	if err != nil {
+		return fmt.Errorf("applied run regime events: %w", err)
 	}
 	return nil
 }
