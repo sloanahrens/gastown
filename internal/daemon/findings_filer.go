@@ -381,7 +381,7 @@ func findingsFilerDescription(f findingsFilerFinding, sourceID, fallback string)
 	}
 	b.WriteString("\n## Out of scope\nanything the finding does not name\n")
 	b.WriteString("\n## Gate\ngt done presubmit; the landing runs make gate\n")
-	b.WriteString("\n## Size\none worker, one landing\n")
+	b.WriteString("\n## Size\none worker, one landing\nChange: at most 150 added lines in 5 files.\n")
 	b.WriteString("\n## Acceptance\n- [ ] the defect described in the finding is fixed or shown not to exist\n")
 	return b.String()
 }

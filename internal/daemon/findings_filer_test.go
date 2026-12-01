@@ -482,6 +482,31 @@ func TestFindingsFilerShapeNoteForTemplateSection(t *testing.T) {
 	}
 }
 
+// TestFindingsFilerBodyDeclaresBudget pins the change budget a filed Found
+// bead states in Size: the town lints a bead at dispatch with the budget
+// required, so a body without a Change line is held there and the finding the
+// polecat reported is never worked (gt-l5y1n8).
+func TestFindingsFilerBodyDeclaresBudget(t *testing.T) {
+	t.Parallel()
+	town := newFindingsFilerTown(t, "gastown")
+	town.sourceBead(t, "gastown", "closed", "rig: gastown\nthe retry counter never resets")
+
+	if got := town.pass(5).Filed; got != 1 {
+		t.Fatalf("filed %d Found beads, want 1", got)
+	}
+	found := town.foundBeads(t, "gastown")
+	if len(found) != 1 {
+		t.Fatalf("found %d Found beads, want 1", len(found))
+	}
+	spec := specdispatch.Spec{Title: found[0].Title, Type: "task", Description: found[0].Description}
+	verdict := specdispatch.LintWith(spec, findingsFilerTestTemplate(), specdispatch.LintOptions{BudgetRequired: true})
+	for _, r := range verdict.Refusals {
+		if r.Field == "size" {
+			t.Errorf("the filed body is refused for its budget: %s\nbody:\n%s", r.Reason, found[0].Description)
+		}
+	}
+}
+
 func TestFindingsFilerMarkFailureDoesNotFileTwice(t *testing.T) {
 	t.Parallel()
 	town := newFindingsFilerTown(t, "gastown")
