@@ -306,3 +306,30 @@ func TestTheModelsPanelKeepsTheRostersPerSeatCount(t *testing.T) {
 		t.Errorf("a closed seat has a live count: %d", *rows[2].Live)
 	}
 }
+
+// The activity table counts only the landings and rejections a seat agent's
+// record names: a crew or overseer landing names no seat agent and is not
+// counted, so each heading says so in its text and its tooltip (gt-8hklr9).
+func TestModelsActivityHeadingsNameSeatLandings(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	if _, err := dom.vm.RunString("modelsOpen = true"); err != nil {
+		t.Fatalf("opening the models panel: %v", err)
+	}
+	dom.call(t, "renderModelsPanel", map[string]any{"models": map[string]any{"activity": []any{
+		map[string]any{"agent": "sbx-haiku", "landed": 2, "rejected": 1},
+	}}})
+	// The activity table follows the seat and role tables, drawn even when
+	// empty; its first row is the heading.
+	const limit = "crew and overseer landings name no seat agent and are not counted"
+	for j, c := range []struct{ heading, tooltip string }{
+		{"Seat landed / 24h", limit},
+		{"Seat rejected / 24h", limit},
+	} {
+		cell := dom.descend(t, "modelspanel", 2, 0, j+1)
+		if cell.Text != c.heading || cell.Title != c.tooltip {
+			t.Errorf("heading %d = %q (title %q), want %q (title %q)", j, cell.Text, cell.Title, c.heading, c.tooltip)
+		}
+	}
+}
