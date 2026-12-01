@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1101,10 +1102,10 @@ func TestRespawnCounts_UnreadableStateFileIsAnError(t *testing.T) {
 	}
 }
 
-// TestRespawnCounts_UnlockableStateIsAnError: a state the lock cannot guard is
-// not read at all. The town root is a regular file here, so creating the lock's
-// directory fails (gt-6ttbf0).
-func TestRespawnCounts_UnlockableStateIsAnError(t *testing.T) {
+// TestRespawnCounts_UnreadableTownRootIsAnError: a town root that is a regular
+// file cannot be traversed to the state, so the panel gets an error, not a town
+// with no bead near its limit (gt-6ttbf0).
+func TestRespawnCounts_UnreadableTownRootIsAnError(t *testing.T) {
 	t.Parallel()
 	townRoot := filepath.Join(t.TempDir(), "not-a-dir")
 	if err := os.WriteFile(townRoot, []byte("x"), 0600); err != nil {
@@ -1113,7 +1114,7 @@ func TestRespawnCounts_UnlockableStateIsAnError(t *testing.T) {
 
 	counts, err := RespawnCounts(townRoot)
 	if err == nil {
-		t.Fatalf("RespawnCounts = %+v, nil error, want a lock error", counts)
+		t.Fatalf("RespawnCounts = %+v, nil error, want a read error", counts)
 	}
 	if counts != nil {
 		t.Errorf("RespawnCounts returned %+v alongside its error, want no list", counts)
@@ -1121,8 +1122,7 @@ func TestRespawnCounts_UnlockableStateIsAnError(t *testing.T) {
 }
 
 // TestRespawnCounts_LeavesStateFileByteIdentical: the panel's read never
-// rewrites the counts file, so it cannot re-arm a bead's budget. Taking the
-// lock still creates the runtime directory and lock file (gt-6ttbf0).
+// rewrites the counts file, so it cannot re-arm a bead's budget (gt-6ttbf0).
 func TestRespawnCounts_LeavesStateFileByteIdentical(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1148,5 +1148,43 @@ func TestRespawnCounts_LeavesStateFileByteIdentical(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Errorf("state file rewritten:\nbefore %q\nafter  %q", before, after)
+	}
+}
+
+// TestRespawnCounts_NeedsNoLockFile: the panel reads in the dashboard pod on a
+// read-only town mount and must return the counts without opening the .flock
+// beside the state. The lock path planted here is a symlink to itself, which
+// fails every open for every user (gt-9lyfrj).
+func TestRespawnCounts_NeedsNoLockFile(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	limit := config.DefaultRecoveryMaxBeadRespawns
+	writeRespawnStateFile(t, respawnStatePath(townRoot), &beadRespawnState{
+		Beads: map[string]*beadRespawnRecord{"bead-one": {BeadID: "bead-one", Count: 1}},
+	})
+	stateDir := filepath.Dir(respawnStatePath(townRoot))
+	lockPath := respawnStatePath(townRoot) + ".flock"
+	if err := os.Symlink(lockPath, lockPath); err != nil {
+		t.Fatalf("planting the unopenable lock path: %v", err)
+	}
+	before, err := os.ReadDir(stateDir)
+	if err != nil {
+		t.Fatalf("reading the state dir: %v", err)
+	}
+	counts, err := RespawnCounts(townRoot)
+	if err != nil {
+		t.Fatalf("RespawnCounts with an unopenable lock path: %v", err)
+	}
+	want := []RespawnCount{{Bead: "bead-one", Count: 1, Limit: limit}}
+	if !reflect.DeepEqual(counts, want) {
+		t.Errorf("RespawnCounts = %+v, want %+v", counts, want)
+	}
+
+	after, err := os.ReadDir(stateDir)
+	if err != nil {
+		t.Fatalf("reading the state dir after RespawnCounts: %v", err)
+	}
+	if !slices.EqualFunc(after, before, func(a, b os.DirEntry) bool { return a.Name() == b.Name() }) {
+		t.Errorf("RespawnCounts changed the state directory: before %v, after %v", before, after)
 	}
 }

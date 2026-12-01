@@ -317,19 +317,13 @@ type RespawnCount struct {
 
 // RespawnCounts returns every tracked bead's respawn count, sorted by count then
 // bead id, for the panel that lists the beads at the respawn limit (gt-6ttbf0).
-// It takes the same lock as ShouldBlockRespawn, so on a town that holds no
-// respawn state it creates the runtime directory and the lock file; the counts
-// file itself is never written, and a state it cannot read is an error, never an
-// empty list.
+// It takes no file lock: its reader runs on a read-only town mount, where
+// opening the writers' .flock fails, and every writer replaces the state by
+// rename, so a read sees a whole file (gt-9lyfrj). respawnMu still serializes
+// it in process, and unreadable state is an error, never an empty list.
 func RespawnCounts(townRoot string) ([]RespawnCount, error) {
 	respawnMu.Lock()
 	defer respawnMu.Unlock()
-
-	unlock, err := lockRespawnState(townRoot)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
 
 	state, err := loadBeadRespawnState(townRoot)
 	if err != nil {
