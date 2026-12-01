@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/landworker"
@@ -135,7 +136,41 @@ func (s *attentionSources) collectPostLandUnknown(context.Context) ([]attention.
 			})
 		}
 	}
+	// The landed-integration check is a runner of its own, so its silences are
+	// items too; the items above are unchanged (gt-qnn5lq).
+	irigs, irunners := s.d.postLandIntegrationRunners.sorted()
+	for i, runner := range irunners {
+		out = append(out, postLandIntegrationItems(irigs[i], runner, s.now)...)
+	}
 	return out, nil
+}
+
+// postLandIntegrationItems derives one landed-integration runner's items under
+// the integration prefix, so the two checks' items never collide (gt-qnn5lq).
+func postLandIntegrationItems(rig string, runner *landworker.PostLandRunner, now time.Time) []attention.Item {
+	add := func(out []attention.Item, key, summary, sha string) []attention.Item {
+		return append(out, attention.Item{Key: key, Kind: attention.KindPostLandUnknown, Severity: attention.SeverityLow, Rig: rig, SHA: sha, Summary: summary})
+	}
+	alarms, err := runner.Alarms(now)
+	if err != nil {
+		// An unreadable store is an item at once, never zero alarms.
+		return add(nil, postLandIntegrationItemPrefix+"-store-failure:"+rig, fmt.Sprintf("%s verdicts for %s cannot be read or written, so no verdict is reached: %s", postLandIntegrationItemPrefix, rig, landworker.SanitizeStatusText(err.Error())), "")
+	}
+	var out []attention.Item
+	if f := runner.StoreFailure(); f != nil {
+		out = add(out, postLandIntegrationItemPrefix+"-store-failure:"+rig, fmt.Sprintf("%s verdicts for %s cannot be read or written, so no verdict is reached: %s", postLandIntegrationItemPrefix, rig, f.Error), "")
+	}
+	for _, u := range alarms.Unknown {
+		summary := fmt.Sprintf("%s verdict unknown for %s (%s): the %q status is %s", postLandIntegrationItemPrefix, short12(u.SHA), rig, u.Context, u.State)
+		if u.Orphan != "" {
+			summary = fmt.Sprintf("%s verdict unknown for %s (%s): the run %s ended and the %q status is still %s", postLandIntegrationItemPrefix, short12(u.SHA), rig, u.Orphan, u.Context, u.State)
+		}
+		out = add(out, postLandIntegrationItemPrefix+"-unknown:"+rig+":"+u.SHA, summary, u.SHA)
+	}
+	if d := alarms.Dropped; d != nil {
+		out = add(out, postLandIntegrationItemPrefix+"-dropped:"+rig, fmt.Sprintf("%s dropped %d pending verdicts for %s at the bound (oldest %s): their checks never reached a verdict", postLandIntegrationItemPrefix, d.Count, rig, short12(d.Oldest)), d.Oldest)
+	}
+	return out
 }
 
 // short12 is the first twelve characters of a commit.

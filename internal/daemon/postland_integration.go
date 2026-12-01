@@ -16,6 +16,10 @@ type postLandIntegrationAPI interface {
 	postLandIntegrationLogAPI
 }
 
+// postLandIntegrationItemPrefix heads the landed-integration items' keys and
+// summaries, so they never collide with the post-land command's (gt-qnn5lq).
+const postLandIntegrationItemPrefix = "post-land-integration"
+
 // postLandIntegrationRunnerSet holds each rig's landed-integration runner, the
 // checkout its settings file lives in, and the Forgejo client its landing built.
 // It is a set of its own, never postLandRunners, so the update job's roll never
