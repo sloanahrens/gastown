@@ -666,7 +666,7 @@ func TestBuildOM(t *testing.T) {
 	// The review log holds gt-6's review rejection, with its score. The daemon log
 	// line for it carries no score, so the average and deciles take 0.55 from the
 	// review log alone. The conflict is a daemon log rejection, and counts in no
-	// window's Rejected.
+	// window's Rejected, no day and not the reject kinds.
 	reviews := []omRejection{{At: h(5), Bead: "gt-6", Kind: "review", Score: &score}}
 	thr := 0.6
 	om := buildOM(now, recs, stages, rejs, reviews, omConfig{Backend: []string{"/x/claude-deepseek-flash", "-p"}, Threshold: &thr, Depth: "standard", Timeout: 300})
@@ -693,7 +693,7 @@ func TestBuildOM(t *testing.T) {
 	if month.AvgScore == nil || *month.AvgScore < 0.649 || *month.AvgScore > 0.651 {
 		t.Errorf("avg score = %v", month.AvgScore)
 	}
-	if om.Rejects["review"] != 1 || om.Rejects["conflict"] != 1 || om.RiskPaths != 1 {
+	if om.Rejects["review"] != 1 || om.Rejects["conflict"] != 0 || om.RiskPaths != 1 {
 		t.Errorf("rejects/risk = %v %d", om.Rejects, om.RiskPaths)
 	}
 	if om.Scores[8] != 1 || om.Scores[6] != 1 || om.Scores[5] != 1 {
@@ -846,6 +846,73 @@ func TestBuildOMScoresUseReviewRejections(t *testing.T) {
 			}
 			if om.Scores != tc.deciles {
 				t.Errorf("score deciles = %v, want %v", om.Scores, tc.deciles)
+			}
+		})
+	}
+}
+
+// TestBuildOMDaysCountReviewRejections: a day's Rejected and the Rejects map count
+// the review rejections the review log holds, and a daemon log rejection of any
+// kind adds to neither. The recent list still holds every daemon log rejection.
+func TestBuildOMDaysCountReviewRejections(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 18, 0, 0, 0, time.Local)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	rej := func(bead, kind string, at time.Time) omRejection {
+		return omRejection{At: at, Bead: bead, Kind: kind}
+	}
+	gate := []omRejection{rej("gt-gate", "gate", ago(10*time.Minute))}
+	daemon := []omRejection{
+		rej("gt-gate", "gate", ago(10*time.Minute)),
+		rej("gt-conflict", "conflict", ago(2*time.Hour)),
+		rej("gt-review", "review", ago(20*time.Minute)),
+	}
+	reviews := []omRejection{
+		rej("gt-r1", "review", ago(30*time.Minute)),
+		rej("gt-r2", "review", ago(26*time.Hour)),
+	}
+	cases := []struct {
+		name    string
+		daemon  []omRejection
+		reviews []omRejection
+		// wantDays is each day's Rejected, today first, and wantKinds the Rejects map.
+		wantDays  []int
+		wantKinds map[string]int
+	}{
+		{"review rejections fill the days and the map", nil, reviews,
+			[]int{1, 1, 0, 0}, map[string]int{"review": 2}},
+		{"a daemon log gate rejection fills neither", gate, nil,
+			[]int{0, 0, 0, 0}, map[string]int{}},
+		{"daemon log rejections of every kind beside review rejections", daemon, reviews,
+			[]int{1, 1, 0, 0}, map[string]int{"review": 2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			om := buildOM(now, nil, nil, tc.daemon, tc.reviews, omConfig{})
+			var days []int
+			for _, d := range om.Days {
+				days = append(days, d.Rejected)
+			}
+			if !reflect.DeepEqual(days, tc.wantDays) {
+				t.Errorf("Rejected per day (today first) = %v, want %v", days, tc.wantDays)
+			}
+			if !reflect.DeepEqual(om.Rejects, tc.wantKinds) {
+				t.Errorf("Rejects = %v, want %v", om.Rejects, tc.wantKinds)
+			}
+			var recent, wantRecent []string
+			for _, rv := range om.Recent {
+				if rv.Outcome == "rejected" {
+					recent = append(recent, rv.Bead)
+				}
+			}
+			for _, rj := range tc.daemon {
+				wantRecent = append(wantRecent, rj.Bead)
+			}
+			slices.Sort(recent)
+			slices.Sort(wantRecent)
+			if !reflect.DeepEqual(recent, wantRecent) {
+				t.Errorf("recent rejections = %v, want the daemon log's %v", recent, wantRecent)
 			}
 		})
 	}
