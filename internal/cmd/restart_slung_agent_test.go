@@ -246,3 +246,62 @@ func TestRestartPolecatOnSlungAgentSandboxSeat(t *testing.T) {
 		})
 	}
 }
+
+// TestRestartPolecatOnSlungAgentTaskBead: with neither Issue nor TaskBead the
+// restart starts on the bead the seat was slung on, so its TASK.md is built
+// again. With Issue or TaskBead given, a record naming no bead, an unreadable
+// record or no town root leaves TaskBead as given (gt-11amqk).
+func TestRestartPolecatOnSlungAgentTaskBead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		issue      string
+		taskBead   string
+		slungBead  string // bead the record names; "" = none
+		unreadable bool   // the record file holds invalid content
+		noTown     bool   // restart with no town root
+		wantBead   string
+	}{
+		{"record names slung bead", "", "", "gt-abc", false, false, "gt-abc"},
+		{"record names no slung bead", "", "", "", false, false, ""},
+		{"issue given, record names slung bead", "gt-issue", "", "gt-abc", false, false, ""},
+		{"task bead given, record names slung bead", "", "gt-given", "gt-abc", false, false, "gt-given"},
+		{"issue given, record names no slung bead", "gt-issue", "", "", false, false, ""},
+		{"issue given, unreadable record", "gt-issue", "", "", true, false, ""},
+		{"task bead given, no town root", "", "gt-given", "", false, true, "gt-given"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			seat := polecatIntentSeat("gastown", "nux")
+			switch {
+			case tt.noTown:
+				townRoot = ""
+			case tt.unreadable:
+				path := seat.Path(townRoot)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeTestFile(t, path, "{not json")
+			default:
+				if err := intent.MarkSlung(townRoot, seat, "deepseek-flash", "test", time.Now()); err != nil {
+					t.Fatalf("MarkSlung: %v", err)
+				}
+				if tt.slungBead != "" {
+					if err := intent.RecordSlungBead(townRoot, seat, tt.slungBead, "test", time.Now()); err != nil {
+						t.Fatalf("RecordSlungBead: %v", err)
+					}
+				}
+			}
+			s := &recordingStarter{}
+			opts := polecat.SessionStartOptions{Issue: tt.issue, TaskBead: tt.taskBead}
+			if err := restartPolecatOnSlungAgent(s, noBackend, townRoot, "gastown", "nux", opts); err != nil {
+				t.Fatalf("restartPolecatOnSlungAgent: %v", err)
+			}
+			if s.opts.TaskBead != tt.wantBead {
+				t.Errorf("TaskBead = %q, want %q", s.opts.TaskBead, tt.wantBead)
+			}
+		})
+	}
+}

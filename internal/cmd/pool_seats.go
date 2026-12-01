@@ -1068,14 +1068,25 @@ func townSeatBackend(townRoot string, host *tmux.Tmux) seatBackendResolver {
 // no record, or a record naming no agent, starts with opts as given: the role
 // default, as before. opts.Agent, when set, wins over the record.
 //
+// With neither Issue nor TaskBead set, the bead the record says the seat was
+// slung on (intent.RecordSlungBead) becomes TaskBead, so the restart rebuilds
+// the seat's TASK.md. Issue or TaskBead, when set, is kept as given.
+//
 // The backend follows that agent too, so a sandboxed seat never starts on host
 // tmux (gt-da3ea). backendFor answers the error that refuses such a restart.
 func restartPolecatOnSlungAgent(mgr polecatStarter, backendFor seatBackendResolver, townRoot, rigName, polecatName string, opts polecat.SessionStartOptions) error {
-	if opts.Agent == "" && townRoot != "" {
-		// An unreadable record reads as one that names no agent (Read's
-		// fail-closed record carries none), so the error is not acted on.
+	needTaskBead := opts.Issue == "" && opts.TaskBead == ""
+	if (opts.Agent == "" || needTaskBead) && townRoot != "" {
+		// One read serves both fields. An unreadable record reads as one that
+		// names neither an agent nor a bead (Read's fail-closed record carries
+		// neither), so the error is not acted on.
 		rec, _ := intent.Read(townRoot, polecatIntentSeat(rigName, polecatName))
-		opts.Agent = slungAgent(rec, "")
+		if opts.Agent == "" {
+			opts.Agent = slungAgent(rec, "")
+		}
+		if needTaskBead {
+			opts.TaskBead = rec.SlungBead
+		}
 	}
 	// A restart with no town root has no settings to read, so no seat map
 	// names a sandboxed seat: the session manager's tmux default stands.
