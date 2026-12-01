@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/bdgateway"
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
@@ -63,11 +65,6 @@ const (
 	doltWritesBucket = 10 * time.Minute
 )
 
-// errDoltWritesNoStats is the production read's answer until GatewayPusher serves
-// /v1/stats (gt-yg7xjl): a section that cannot read its counters says so rather
-// than showing none.
-var errDoltWritesNoStats = errors.New("the gateway's per-actor stats are not readable yet (gt-yg7xjl)")
-
 // doltWritesTitle and doltWritesNoActorsNote are the section's title and the note it
 // carries when the stats answer has no per-actor counts.
 const (
@@ -99,9 +96,38 @@ func newDoltWritesSection(stats doltWritesStats, now func() time.Time) *doltWrit
 }
 
 func init() {
-	registerDoltSection("writes", newDoltWritesSection(func(context.Context) (map[string]uint64, error) {
-		return nil, errDoltWritesNoStats
-	}, time.Now).read)
+	registerDoltSection("writes", newDoltWritesReader(os.Getenv))
+}
+
+// newDoltWritesReader is the section's registered read: the pusher the dashboard
+// already reads the gateway with, built from BD_GATEWAY_URL and
+// BD_GATEWAY_TOKEN_FILE, and its stats adapted to per-actor writes.
+func newDoltWritesReader(getenv func(string) string) doltSectionRead {
+	pusher := bdGatewayPusherFromEnv(getenv)
+	return newDoltWritesSection(doltWritesFromStats(pusher.Stats), time.Now).read
+}
+
+// doltWritesFromStats adapts the gateway's stats read to the section's per-actor
+// writes: each actor's cumulative writes, keyed by actor. An answer with no
+// actors (nil) is an error rather than an empty table, so the section draws
+// unreadable and says why; an empty map is a gateway whose actors wrote nothing.
+// A failed call is returned as it came, so the reader's error is the pusher's
+// own (gt-r94yc3).
+func doltWritesFromStats(stats func(ctx context.Context) (bdgateway.GatewayStats, error)) doltWritesStats {
+	return func(ctx context.Context) (map[string]uint64, error) {
+		answer, err := stats(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if answer.Actors == nil {
+			return nil, errors.New("the gateway's stats report no actors")
+		}
+		writes := make(map[string]uint64, len(answer.Actors))
+		for actor, counts := range answer.Actors {
+			writes[actor] = counts.Writes
+		}
+		return writes, nil
+	}
 }
 
 // read adds what the actors wrote since the last read and lists the six busiest
