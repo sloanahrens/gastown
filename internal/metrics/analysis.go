@@ -147,6 +147,10 @@ type AnalysisOptions struct {
 	// writes its dated events files into, for the bead-change table. Empty means
 	// the archive is off. A nil resolver is a wiring error the table reports.
 	ArchiveDir func() (string, error)
+	// ArchiveFS builds the filesystem the archive is read from, over the
+	// directory ArchiveDir returned: one read serves the shape columns and the
+	// bead-change table. Nil is os.DirFS.
+	ArchiveFS func(root string) fs.FS
 	// BeforeRun, when set, is called once the run is known to be due, before its
 	// first step, with the name of the period the run covers (DuePeriod), so a
 	// caller can do its once-a-period work on the same due decision the analysis
@@ -186,6 +190,9 @@ func (o AnalysisOptions) withDefaults() AnalysisOptions {
 	}
 	if o.MaxAge == 0 {
 		o.MaxAge = JoinMaxAge
+	}
+	if o.ArchiveFS == nil {
+		o.ArchiveFS = os.DirFS
 	}
 	if o.Reportf == nil {
 		o.Reportf = log.Printf
@@ -350,8 +357,17 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		return res, err
 	}
 
+	// The archive is read once, before the join, for the shape columns and the
+	// bead-change table.
+	changes, changeDropped, changeErr := loadBeadChanges(o)
 	joinHeader, joined, cov := Join(columns, rows, snaps, o.MaxAge)
 	joinHeader, joined = JoinPeaks(joinHeader, joined, peaks)
+	joinHeader, joined = JoinShape(joinHeader, joined, changes)
+	if len(changes) == 0 {
+		// JoinShape leaves the header alone with no rows, but the six shape
+		// columns belong to the schema whether or not the archive answered.
+		joinHeader = append(joinHeader, shapeColumns...)
+	}
 	weekly := panelWeekly(joined, now, o.Reportf)
 	cuts := o.EraCuts(env)
 	eras := SplitByEra(joined, cuts)
@@ -400,9 +416,9 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	if err := PublishAtomic(dir, joinedName, joinedCSV.Bytes()); err != nil {
 		return res, err
 	}
-	// The bead-change table is not a step: a failure is one line on report, so
-	// the panel, the landings and the stamp still publish.
-	dropped, err := publishBeadChanges(dir, o.ArchiveDir)
+	// The bead-change table is not a step: a read or write that fails is one
+	// line on report, so the panel, the landings and the stamp still publish.
+	dropped, err := publishBeadChanges(dir, changes, &changeDropped, changeErr)
 	res.BeadChangesDropped = dropped
 	if err != nil {
 		o.Reportf("analyse: %s not published, the other outputs are: %v", beadChangesName, err)
@@ -419,43 +435,46 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	return res, nil
 }
 
-// publishBeadChanges writes bead-changes.csv into dir from the history archive
-// archiveDir names. When the table cannot be written, the file a previous run
-// left is removed, so a reader finds no table rather than last run's, and the
-// error says why. It returns the archive rows the load refused or counted once.
-func publishBeadChanges(dir string, archiveDir func() (string, error)) ([]DroppedItem, error) {
-	dropped, err := writeBeadChanges(dir, archiveDir)
-	if err == nil {
-		return dropped, nil
+// loadBeadChanges reads the history archive once, before the join. An archive
+// that is off, unwired or unreadable is an error, and a partial read is dropped
+// rather than joined, since a bead whose file could not be read has no shape.
+func loadBeadChanges(o AnalysisOptions) ([]BeadChangeRow, Dropped, error) {
+	var dropped Dropped
+	if o.ArchiveDir == nil {
+		return nil, dropped, errors.New("AnalysisOptions.ArchiveDir is unset")
 	}
-	if rmErr := os.Remove(filepath.Join(dir, beadChangesName)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-		return dropped, fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
-	}
-	return dropped, err
-}
-
-// writeBeadChanges reads the archive's dated events files and publishes the
-// bead-change table. An archive that is off is an error, not an empty table.
-func writeBeadChanges(dir string, archiveDir func() (string, error)) ([]DroppedItem, error) {
-	if archiveDir == nil {
-		return nil, errors.New("AnalysisOptions.ArchiveDir is unset")
-	}
-	root, err := archiveDir()
+	root, err := o.ArchiveDir()
 	if err != nil {
-		return nil, err
+		return nil, dropped, err
 	}
 	if root == "" {
-		return nil, errors.New("the history archive is off, its archive_dir is unset")
+		return nil, dropped, errors.New("the history archive is off, its archive_dir is unset")
 	}
-	var dropped Dropped
-	rows, err := LoadBeadChangesArchive(os.DirFS(root), ".", &dropped)
+	rows, err := LoadBeadChangesArchive(o.ArchiveFS(root), ".", &dropped)
 	if err != nil {
-		return dropped.Items, err
+		return nil, dropped, err
 	}
-	var csv bytes.Buffer
-	err = WriteBeadChangesCSV(&csv, rows, &dropped)
+	return rows, dropped, nil
+}
+
+// publishBeadChanges writes bead-changes.csv into dir from the rows loaded
+// before the join. When the table cannot be written, the file a previous run
+// left is removed, so a reader finds no table rather than last run's, and the
+// error says why. It returns the rows the read and the write refused.
+func publishBeadChanges(dir string, rows []BeadChangeRow, dropped *Dropped, loadErr error) ([]DroppedItem, error) {
+	err := loadErr
 	if err == nil {
-		err = PublishAtomic(dir, beadChangesName, csv.Bytes())
+		var csv bytes.Buffer
+		err = WriteBeadChangesCSV(&csv, rows, dropped)
+		if err == nil {
+			err = PublishAtomic(dir, beadChangesName, csv.Bytes())
+		}
+	}
+	if err == nil {
+		return dropped.Items, nil
+	}
+	if rmErr := os.Remove(filepath.Join(dir, beadChangesName)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		return dropped.Items, fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
 	}
 	return dropped.Items, err
 }
