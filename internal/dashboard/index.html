@@ -3258,14 +3258,14 @@ const JOBS_STATES = ["never_run", "overdue", "ok", "no_cadence", "unknown"];
 // run, which neither failed nor did its work (jobs.go).
 const JOBS_OUTCOMES = ["", "ok", "failed", "refused", "deferred"];
 // JOBS_MARKS is a job's chip by the worst thing true of it: green ok, red
-// failed or overdue, amber a job that never ran, has no cadence, or whose run
-// was refused or deferred, and grey unknown. The glyphs are the System updates
+// failed or overdue, amber a job with no run on record, has no cadence, or whose
+// run was refused or deferred, and grey unknown. The glyphs are the System updates
 // chips' so both panes' headers read alike.
 const JOBS_MARKS = {
   ok: ["good", "✓", "ok"],
   failed: ["badc", "✗", "failed"],
   overdue: ["badc", "✗", "overdue"],
-  never_run: ["warnc", "◌", "never run"],
+  never_run: ["warnc", "◌", "no record"],
   no_cadence: ["warnc", "◌", "no cadence"],
   refused: ["warnc", "◌", "refused"],
   deferred: ["warnc", "◌", "deferred"],
@@ -3288,7 +3288,7 @@ const JOBS_RUN_MARKS = {
 const jobsOpen = new Set();
 
 // jobMark is a row's colour, glyph and word, ranked as jobs.go ranks a row:
-// unknown, overdue, a failed run, a job that never ran or has no cadence, a
+// unknown, overdue, a failed run, a job with no run on record or no cadence, a
 // refused or deferred run, then ok. A state or outcome this page does not name
 // is unknown, so a job the report does not vouch for never reads as well
 // (gt-6yof7o).
@@ -3355,7 +3355,7 @@ function jobRow(r, open) {
   chip.title = mark[2];
   row.append(chip);
   const at = r.last_run;
-  const last = el("span", "title", !at ? "never ran" : neverRead(at) ? "unreadable" : age(at));
+  const last = el("span", "title", !at ? "no run recorded" : neverRead(at) ? "unreadable" : age(at));
   last.title = !at ? "no run recorded" : neverRead(at) ? "the last run stamp cannot be read" : "last run " + age(at) + " ago";
   row.append(last);
   const took = el("span", "title", typeof r.duration_ms === "number" && r.duration_ms >= 0 ? fmtDur(r.duration_ms / 1000) : "–");
