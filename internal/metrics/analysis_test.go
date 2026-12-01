@@ -704,6 +704,74 @@ func TestAnalysisPublishesEstimateBands(t *testing.T) {
 	}
 }
 
+// TestRunAnalysisSearchSplitFollowsTheOptions holds the search's split to the
+// two AnalysisOptions that narrow it: UnderMinutes hands the split only the
+// landings under the bound, WithinLastEra cuts inside the last era alone, and
+// with neither the split covers every joined landing. The joined table keeps
+// every landing under either option.
+func TestRunAnalysisSearchSplitFollowsTheOptions(t *testing.T) {
+	t.Parallel()
+	// The fixture's 44 landings split at a sandbox cut into 36 pre-sandbox rows
+	// and 8 in the last era, and its last 20 carry an estimate under ten minutes.
+	cuts := EraCuts{Sandbox: time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC), Pod: regimePodMoveAt}
+	tests := []struct {
+		name          string
+		underMinutes  float64
+		withinLastEra bool
+		trainEras     map[string]int
+		holdoutEras   map[string]int
+		positives     int
+	}{
+		{"neither option: every landing splits by era", 0, false,
+			map[string]int{eraPreSandbox: 36, eraSandbox: 5}, map[string]int{eraSandbox: 3}, 30},
+		{"under a bound: only the landings under it split", 10, false,
+			map[string]int{eraPreSandbox: 12, eraSandbox: 5}, map[string]int{eraSandbox: 3}, 6},
+		{"inside the last era: only its landings split", 0, true,
+			map[string]int{eraSandbox: 5}, map[string]int{eraSandbox: 3}, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town, dayDir := analysisTown(t)
+			header, rows := analysisLandings()
+			for i := range rows {
+				rows[i]["sp_minutes"] = "20"
+				if i >= 24 {
+					rows[i]["sp_minutes"] = "5"
+				}
+			}
+			var csv bytes.Buffer
+			if err := WriteLandings(&csv, header, rows); err != nil {
+				t.Fatal(err)
+			}
+			writeTownFile(t, filepath.Join(dayDir, landingsName), csv.String())
+			opts := analysisOptions(town)
+			opts.BoxSearch = true
+			opts.EraCuts = func(Env) EraCuts { return cuts }
+			opts.UnderMinutes = tc.underMinutes
+			opts.WithinLastEra = tc.withinLastEra
+			env, _ := analysisEnv(t, town, dayDir, nil)
+
+			res, err := RunAnalysis(context.Background(), env, opts)
+			if err != nil {
+				t.Fatalf("RunAnalysis: %v", err)
+			}
+			if res.Panel.Items != analyseRows {
+				t.Errorf("panel items = %d, want the joined table's %d landings whatever the split reads", res.Panel.Items, analyseRows)
+			}
+			if !reflect.DeepEqual(res.Panel.TrainEras, tc.trainEras) {
+				t.Errorf("the search's train eras = %v, want %v", res.Panel.TrainEras, tc.trainEras)
+			}
+			if !reflect.DeepEqual(res.Panel.HoldoutEras, tc.holdoutEras) {
+				t.Errorf("the search's holdout eras = %v, want %v", res.Panel.HoldoutEras, tc.holdoutEras)
+			}
+			if got := res.Panel.Targets[0].Positives; got != tc.positives {
+				t.Errorf("the search's train holds %d positives, want %d", got, tc.positives)
+			}
+		})
+	}
+}
+
 // TestAnalysisPublishesEraMarks runs the analysis over a town whose regime log
 // holds both platform moves on days the backfill constants do not name, and
 // checks the panel.json it publishes holds the two runtime-era marks from the

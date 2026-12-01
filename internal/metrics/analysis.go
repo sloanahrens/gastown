@@ -164,6 +164,14 @@ type AnalysisOptions struct {
 	// made under; nil is readEraCuts. readEraCuts answers from the backfill
 	// constants for every town, so a town without a cut needs its own reader.
 	EraCuts func(Env) EraCuts
+	// WithinLastEra, when set, cuts the search's split with SplitWithinLastEra
+	// rather than SplitByEra, so train and holdout both come from the last
+	// runtime era.
+	WithinLastEra bool
+	// UnderMinutes, when positive, hands the split only the landings whose
+	// sp_minutes is below it. The joined table and the panel's other figures keep
+	// every landing; zero keeps every landing in the split too.
+	UnderMinutes float64
 }
 
 // withDefaults fills the zero fields with the daily run's values.
@@ -370,7 +378,13 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	}
 	weekly := panelWeekly(joined, now, o.Reportf)
 	cuts := o.EraCuts(env)
-	eras := SplitByEra(joined, cuts)
+	// The options narrow only what the split, and so the search, reads; the
+	// joined table and the panel's other figures keep every landing.
+	splitRows := underEstimate(joined, o.UnderMinutes)
+	eras := SplitByEra(splitRows, cuts)
+	if o.WithinLastEra {
+		eras = SplitWithinLastEra(splitRows, cuts)
+	}
 	phases.end("join")
 	// With the box search off no mango command runs and the panel's targets is
 	// an empty list. The split's dates come from the join, so the panel still
