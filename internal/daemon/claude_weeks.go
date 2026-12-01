@@ -54,6 +54,12 @@ func (d *Daemon) loadClaudePlanSamples(ctx context.Context) ([]dashboard.ClaudeP
 	return claudePlanSamplesFromRows(rows), nil
 }
 
+// recordClaudeWeeks is the claude-weeks heartbeat step: it saves the closed
+// weeks under a background context, the no-argument shape the step table holds.
+func (d *Daemon) recordClaudeWeeks() {
+	d.saveClaudeWeeks(context.Background())
+}
+
 // saveClaudeWeeks records the closed weeks of the claude_plan rows in the town's
 // weekly history. No samples writes nothing and logs nothing; a load or save
 // failure is logged, and the history is left as it was.

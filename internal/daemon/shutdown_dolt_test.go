@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
 // shutdownTestDaemon is a daemon with the context pair shutdown() cancels and
@@ -28,6 +30,9 @@ func shutdownTestDaemon(t *testing.T) *Daemon {
 		// The load-history step reads this fake, never the host's load; an
 		// unmeasured reading writes no history line under the temporary town.
 		loadSample: func(context.Context) *float64 { return nil },
+		// The claude-weeks heartbeat step reads an empty fake store, never the
+		// town database: a test that runs the real steps writes nothing (gt-xj0cmy).
+		openCostSampleBeads: func() beads.Client { return beadsfake.New() },
 	}
 }
 

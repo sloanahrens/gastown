@@ -23,6 +23,7 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/slot"
 	"github.com/steveyegge/gastown/internal/specdispatch"
@@ -110,6 +111,9 @@ func newTierSweepDaemonOn(t *testing.T, town string, now time.Time) (*Daemon, *t
 		// (gt-pihhr4); the fake notifier takes that and every other send, so no
 		// tier sweep test starts gt escalate.
 		notifier: notifyfake.New(),
+		// The claude-weeks heartbeat step reads an empty fake store, never the
+		// town database: a test that runs the real steps writes nothing (gt-xj0cmy).
+		openCostSampleBeads: func() beads.Client { return beadsfake.New() },
 	}
 	useGitfake(t, d)
 	return d, rec, bd, &logs
