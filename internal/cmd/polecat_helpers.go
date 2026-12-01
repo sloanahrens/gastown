@@ -125,10 +125,19 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 
 	// Check 1: Unpushed commits via cleanup_status or git state
 	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
-	agentIssue, fields, err := beads.GetAgentBead(bd, agentBeadID)
+	agentIssue, beadFields, beadErr := beads.GetAgentBead(bd, agentBeadID)
+	if beadErr != nil {
+		beadFields = nil // a failed read contributes no fields
+	}
+	// The intent record decides the seat's agent fields, falling back to the
+	// agent bead when it is silent; an unreadable record refuses the check
+	// instead of falling through to git (gt-u955yi).
+	fields, seatErr := sandboxEnv.readSeatFields(filepath.Dir(r.Path), rigName, polecatName, beadFields)
 
-	if err != nil || fields == nil {
-		// No agent bead - fall back to git check
+	if seatErr != nil {
+		result.Reasons = append(result.Reasons, fmt.Sprintf("seat_record lookup_error: %v", seatErr))
+	} else if fields == nil {
+		// No agent bead and no intent record - fall back to git check
 		if infoErr == nil && polecatInfo != nil {
 			gitState, gitErr := getGitState(polecatInfo.ClonePath)
 			result.GitState = gitState
