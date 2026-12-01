@@ -183,7 +183,17 @@ func TestImagePinsRefreshBeadPassesSpecLint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("imagePinsRefreshBead: %v", err)
 	}
-	spec := specdispatch.Spec{
+	spec := refreshSpec(draft)
+	got := specdispatch.Lint(spec, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
+	if got.Route != specdispatch.RouteDispatch {
+		t.Fatalf("lint route = %q (%s: %s), refusals = %v, want %q", got.Route, got.Field, got.Reason, got.Refusals, specdispatch.RouteDispatch)
+	}
+}
+
+// refreshSpec is the spec the dispatcher reads for a drafted refresh bead, filed
+// against the two pins files on main.
+func refreshSpec(draft imagePinsRefreshDraft) specdispatch.Spec {
+	return specdispatch.Spec{
 		Title:       draft.Title,
 		Type:        "task",
 		Status:      "open",
@@ -201,9 +211,40 @@ func TestImagePinsRefreshBeadPassesSpecLint(t *testing.T) {
 			},
 		},
 	}
-	got := specdispatch.Lint(spec, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
-	if got.Route != specdispatch.RouteDispatch {
-		t.Fatalf("lint route = %q (%s: %s), refusals = %v, want %q", got.Route, got.Field, got.Reason, got.Refusals, specdispatch.RouteDispatch)
+}
+
+// TestImagePinsRefreshDeclaresBudget: the drafted bead, linted with the change
+// budget required, earns no size refusal, with the bd pin and without it. The
+// Size section states the budget the lint reads, so the dispatcher does not hold
+// the refresh bead for a missing budget (gt-bk2f69).
+func TestImagePinsRefreshDeclaresBudget(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		pins []ImagePinState
+	}{
+		{"without the bd pin", []ImagePinState{
+			refreshPin("devops", pinDevops, tipDevops, 47),
+		}},
+		{"with the bd pin", []ImagePinState{
+			refreshPin("bd", pinBD, tipBD, 22),
+			refreshPin("devops", pinDevops, tipDevops, 47),
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			draft, err := imagePinsRefreshBead(tt.pins, refreshFiledAt)
+			if err != nil {
+				t.Fatalf("imagePinsRefreshBead: %v", err)
+			}
+			got := specdispatch.LintWith(refreshSpec(draft), specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"}, specdispatch.LintOptions{BudgetRequired: true})
+			for _, r := range got.Refusals {
+				if r.Field == "size" {
+					t.Errorf("size refusal %q, want none: the Size section declares its change budget", r.Reason)
+				}
+			}
+		})
 	}
 }
 

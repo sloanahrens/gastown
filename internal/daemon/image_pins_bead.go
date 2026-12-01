@@ -33,8 +33,11 @@ const (
 	imagePinsRefreshPriority = 0
 
 	// imagePinsRefreshSize is the Size section: a bead that moved the pins is a
-	// diff of a few commit columns, which one worker takes in one landing.
-	imagePinsRefreshSize = "One worker, one landing."
+	// diff of a few commit columns, which one worker takes in one landing. Its
+	// Change line is the budget the spec lint reads (changeBudgetGrammar): the
+	// two pins files and the bdPin constant, at most ten added lines.
+	imagePinsRefreshSize = "One worker, one landing.\n" +
+		"Change: at most 10 added lines in 3 files."
 
 	// imagePinsRefreshGate is the Gate section. The two files are data, so the
 	// pin test, which also holds the two files to the same commit for a source
