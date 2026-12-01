@@ -711,6 +711,11 @@ type Trend struct {
 	// is not the last clock hour: the pane reads the landing rate at a glance
 	// (gt-n89i71).
 	LandedLastHour int `json:"landed_last_hour"`
+	// Landed24h and Rejected24h count the landings and rejections of the rolling
+	// 24 hours up to now. They are not the hourly buckets' sums, which cut at
+	// clock hours, so the two can differ. An empty window carries zeros.
+	Landed24h   int `json:"landed_24h"`
+	Rejected24h int `json:"rejected_24h"`
 	// Recent is the newest landings and rejections, newest first.
 	Recent []LandingRow `json:"recent,omitempty"`
 	// Velocity is the story-point velocity the Landings pane shows, nil until

@@ -103,6 +103,21 @@ func buildTrendIn(now time.Time, recs []omRecord, stages []omStage, rejs []omRej
 			hours[i].Rejected++
 		}
 	}
+	// The 24-hour figures are a rolling window up to now, not the clock hours the
+	// buckets cut: a record 23 hours 30 minutes back counts even when its hour is
+	// outside the buckets, and one after now does not.
+	dayFloor := now.Add(-24 * time.Hour)
+	landed24, rejected24 := 0, 0
+	for _, rec := range recs {
+		if rec.LandedAt.After(dayFloor) && !rec.LandedAt.After(now) {
+			landed24++
+		}
+	}
+	for _, rj := range rejs {
+		if rj.At.After(dayFloor) && !rj.At.After(now) {
+			rejected24++
+		}
+	}
 
 	type loadAcc struct {
 		sum, max float64
@@ -130,7 +145,7 @@ func buildTrendIn(now time.Time, recs []omRecord, stages []omStage, rejs []omRej
 		hours[i].LoadAvg, hours[i].LoadMax = &avg, &max
 	}
 
-	tr := &dashboard.Trend{Hours: hours, LandedLastHour: lastHour}
+	tr := &dashboard.Trend{Hours: hours, LandedLastHour: lastHour, Landed24h: landed24, Rejected24h: rejected24}
 	for _, st := range stages {
 		if _, ok := bucket(st.At); !ok {
 			continue
