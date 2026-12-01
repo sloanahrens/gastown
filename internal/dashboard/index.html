@@ -1995,7 +1995,7 @@ function renderTrend(s) {
   add(t.landed_last_hour != null ? String(t.landed_last_hour) : "–", "last hour", "landings in the rolling 60 minutes up to now, not the last clock hour");
   add(String(rejected), "rejected", "rejections in the last 24 hours, whatever the reason", rejected ? "warnc" : "");
   const attempts = landed + rejected;
-  if (attempts) add(Math.round(landed / attempts * 100) + "%", "first-pass", "landings as a share of landing attempts (landed + rejected)");
+  if (attempts) add(Math.round(landed / attempts * 100) + "%", "attempts landed", "landings as a share of landing attempts (landed + rejected)");
   const mg = median(stages.map(p => p.gate_secs)), mo = median(stages.map(p => p.om_secs));
   const mt = median(stages.map(p => p.lint_secs + p.gate_secs + (p.om_secs || 0)));
   if (mg != null) add(fmtDur(mg), "median gate");

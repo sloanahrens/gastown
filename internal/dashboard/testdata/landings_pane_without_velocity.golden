@@ -31,7 +31,7 @@ div
           b
             "86%"
           span
-            "first-pass"
+            "attempts landed"
       div class="k title"
         "landings per hour, red = rejected"
       div class="hbars"

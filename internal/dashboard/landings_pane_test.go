@@ -752,3 +752,36 @@ func TestLandingsPaneOmitsFollowupFlowWhenNil(t *testing.T) {
 		t.Errorf("the pane drew %q with no follow-up flow in the state", line)
 	}
 }
+
+// TestLandingsAttemptsLandedTile pins the Landings share figure to its own
+// words: "first pass" names the om review header's share, a different thing
+// (gt-wlq3ww).
+func TestLandingsAttemptsLandedTile(t *testing.T) {
+	t.Parallel()
+
+	t.Run("landings tile", func(t *testing.T) {
+		t.Parallel()
+
+		p := newPageDOM(t)
+		p.call(t, "renderTrend", velocityPaneWithout())
+		row := readFigureRow(t, p)
+		if got := figureNamed(t, row, "attempts landed"); got.Value != "86%" {
+			t.Errorf("attempts landed reads %q, want the landings' share 86%%", got.Value)
+		}
+		for _, fig := range row {
+			text := strings.ToLower(fig.Label + " " + fig.Title)
+			if strings.Contains(text, "first pass") || strings.Contains(text, "first-pass") {
+				t.Errorf("the Landings figures still say first pass: label %q title %q", fig.Label, fig.Title)
+			}
+		}
+	})
+
+	t.Run("om review header", func(t *testing.T) {
+		t.Parallel()
+
+		got := drawOMPanel(t, omPanelState(omReviewLog(), 0.75, "gastown .om.json")).element(t, "omnote")
+		if !strings.Contains(got.Text, "first pass") {
+			t.Errorf("the om review header reads %q, want its first-pass share", got.Text)
+		}
+	})
+}
