@@ -1307,6 +1307,9 @@ type Daemon struct {
 	// collector asks for the alarms its durable pending entries imply
 	// (gt-gg9hv.7.1).
 	postLandRunners postLandRunnerSet
+	// postLandIntegrationRunners holds each rig's landed-integration runner, its
+	// settings path and client, in a set of its own so a roll never reads it.
+	postLandIntegrationRunners postLandIntegrationRunnerSet
 	// postLandSettingsErr remembers, per rig, the last reason an unreadable rig
 	// settings file turned status mode off, so it is logged once per reason.
 	// postLandOrphanDisabled remembers the rigs whose built runner had no run

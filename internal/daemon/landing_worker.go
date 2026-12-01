@@ -885,6 +885,10 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	postLand := d.newPostLandRunner(rigName, rigPath, newPostLandWiring(
 		merger.Client, candidate.Client, merger.Owner, merger.RepoName, mainState, postLandTimeout, run, bd, redMain,
 		isAncestor))
+	// The landed-integration check is a second runner on its own state file,
+	// registered in its own set so a roll never reads it (gt-4d8hh0).
+	postLandIntegration := d.newRigPostLandIntegrationRunner(rigName, rigPath,
+		d.postLandIntegrationRunners.client(rigName), merger.Owner, merger.RepoName, bd, postLandTimeout)
 	// The human's recorded identity is what the worker refuses a submission
 	// under, so a town whose overseer identity cannot be read gets no worker:
 	// without the name no submission can be checked, and landing one would
@@ -919,6 +923,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		Backoff:    backoff,
 		Queue:      d.landingQueueView(),
 		PostLand:   postLand,
+		// PostLandIntegration fires and polls beside PostLand on its own state
+		// file, so a named integration status switches the check on with no restart.
+		PostLandIntegration: postLandIntegration,
 		// The landing merges on the remote, which moves main there and leaves
 		// the author seat's remote-tracking ref for it stale (gt-fn9e6.55).
 		RefreshAuthorSeat: refreshAuthorSeat,
@@ -1088,6 +1095,8 @@ func (d *Daemon) newForgejoLanding(rigName, remote string, fj *config.ForgejoCon
 	if err != nil {
 		return nil, nil, fmt.Errorf("rig %s lands through Forgejo CI and its %s bot token is unusable: %w", rigName, config.ForgejoRoleLanding, err)
 	}
+	// The landed-integration check reads the same repository through this client.
+	d.postLandIntegrationRunners.setClient(rigName, client)
 	out := landingLogWriter{logf: d.logger.Printf}
 	gate := &land.CandidateGate{
 		Client:     client,
