@@ -26,6 +26,34 @@ func (s *fileModeReports) binaries(builtbinary.Reader, string) error {
 	return s.binaryErr
 }
 
+// fileModeRevertGit stands in for the worktree the revert report reads: an empty
+// branch diff, a fixed subject and a fixed HEAD.
+type fileModeRevertGit struct{}
+
+func (fileModeRevertGit) DiffStatThreeDot(string, string) (string, error) { return "", nil }
+func (fileModeRevertGit) CommitSubject(string) (string, error)            { return "subject", nil }
+func (fileModeRevertGit) Rev(string) (string, error) {
+	return "0000000000000000000000000000000000000000", nil
+}
+
+// revertDetected is a detection that finds one merged commit undone.
+func revertDetected() (git.RevertReport, error) {
+	return git.RevertReport{Reverted: []git.RevertedMerge{{
+		Commit: "1111111111111111111111111111111111111111",
+		Paths:  []string{"internal/x/x.go"},
+	}}}, nil
+}
+
+// revertClean is a detection that finds nothing undone.
+func revertClean() (git.RevertReport, error) {
+	return git.RevertReport{}, nil
+}
+
+// revertCheck is the revert report with the detection given, reading the fake worktree.
+func revertCheck(detect func() (git.RevertReport, error)) func() error {
+	return func() error { return fileModeRevertCheck(fileModeRevertGit{}, detect, "origin/main") }
+}
+
 // TestNoBeadAccessRefusesFirstReport: a refusal or read failure from either
 // report is returned, and the binary report does not run after a throwaway error.
 func TestNoBeadAccessRefusesFirstReport(t *testing.T) {
@@ -49,7 +77,7 @@ func TestNoBeadAccessRefusesFirstReport(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := tc.reports
-			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, s.throwaway, s.binaries)
+			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(revertClean), s.throwaway, s.binaries)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("checkFileModeBranch() = %v, want %v", err, tc.want)
 			}
@@ -64,7 +92,7 @@ func TestNoBeadAccessRefusesFirstReport(t *testing.T) {
 func TestNoBeadAccessCleanBranchReturnsNil(t *testing.T) {
 	t.Parallel()
 	s := &fileModeReports{}
-	if err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, s.throwaway, s.binaries); err != nil {
+	if err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(revertClean), s.throwaway, s.binaries); err != nil {
 		t.Fatalf("checkFileModeBranch() = %v, want nil for a clean branch", err)
 	}
 }
@@ -75,7 +103,7 @@ func TestNoBeadAccessAllowSkipsBothWithWarning(t *testing.T) {
 	t.Parallel()
 	s := &fileModeReports{throwawayErr: errors.New("throwaway refusal"), binaryErr: errors.New("binary refusal")}
 	var warn bytes.Buffer
-	if err := checkFileModeBranch(&warn, nil, "origin/main", true, s.throwaway, s.binaries); err != nil {
+	if err := checkFileModeBranch(&warn, nil, "origin/main", true, revertCheck(revertClean), s.throwaway, s.binaries); err != nil {
 		t.Fatalf("checkFileModeBranch() = %v, want nil with the allow option set", err)
 	}
 	if s.throwawayRan || s.binaryRan {
@@ -84,5 +112,65 @@ func TestNoBeadAccessAllowSkipsBothWithWarning(t *testing.T) {
 	want := "skipping throwaway-file and built-binary checks (--allow-throwaway-paths): the branch may add scratch files or an executable to origin/main"
 	if !strings.Contains(warn.String(), want) {
 		t.Errorf("warning = %q, want it to contain %q", warn.String(), want)
+	}
+}
+
+// TestNoBeadAccessRevertRunsFirst: the revert report runs before both file reports.
+// A detected revert refuses before either file report, even with the file checks
+// allowed; a detection error refuses the same way; a clean report hands on to both.
+func TestNoBeadAccessRevertRunsFirst(t *testing.T) {
+	t.Parallel()
+	detectErr := errors.New("detection failed")
+	tests := []struct {
+		name          string
+		detect        func() (git.RevertReport, error)
+		allow         bool
+		wantErr       bool
+		wantThrowaway bool
+		wantBinary    bool
+	}{
+		{"detected revert refuses", revertDetected, false, true, false, false},
+		{"detected revert refuses with the file checks allowed", revertDetected, true, true, false, false},
+		{"detection error refuses", func() (git.RevertReport, error) { return git.RevertReport{}, detectErr }, false, true, false, false},
+		{"clean report passes on to both file reports", revertClean, false, false, true, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := &fileModeReports{}
+			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", tc.allow, revertCheck(tc.detect), s.throwaway, s.binaries)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("checkFileModeBranch() = %v, want a refusal %v", err, tc.wantErr)
+			}
+			if s.throwawayRan != tc.wantThrowaway || s.binaryRan != tc.wantBinary {
+				t.Errorf("throwaway ran = %v, binary ran = %v; want %v, %v", s.throwawayRan, s.binaryRan, tc.wantThrowaway, tc.wantBinary)
+			}
+		})
+	}
+}
+
+// TestNoBeadAccessRevertRefusalSaysEscalate: the refusal names the reverted path
+// and tells the seat to escalate, since a file-mode seat has no bead to waive a deletion on.
+func TestNoBeadAccessRevertRefusalSaysEscalate(t *testing.T) {
+	t.Parallel()
+	err := fileModeRevertCheck(fileModeRevertGit{}, revertDetected, "origin/main")
+	if err == nil {
+		t.Fatal("fileModeRevertCheck() = nil, want a refusal for a detected revert")
+	}
+	for _, want := range []string{"undoes: internal/x/x.go", "gt escalate"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal = %q, want it to contain %q", err.Error(), want)
+		}
+	}
+}
+
+// TestNoBeadAccessDetectionErrorRefuses: a detection that cannot run refuses and
+// keeps its cause, rather than reading as a branch that reverts nothing.
+func TestNoBeadAccessDetectionErrorRefuses(t *testing.T) {
+	t.Parallel()
+	detectErr := errors.New("detection failed")
+	err := fileModeRevertCheck(fileModeRevertGit{}, func() (git.RevertReport, error) { return git.RevertReport{}, detectErr }, "origin/main")
+	if !errors.Is(err, detectErr) {
+		t.Fatalf("fileModeRevertCheck() = %v, want the detection error %v", err, detectErr)
 	}
 }
