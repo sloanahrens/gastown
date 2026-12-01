@@ -1816,6 +1816,22 @@ function landingDayStack(rigs, series, total, top) {
   return stack;
 }
 
+// landingRigLegend is the legend under the landings-per-day chart: one entry per
+// series rig in series order, a swatch in the rig's color and the rig's name with
+// its window total; an empty series draws nothing, so it returns null (gt-ecvgta).
+function landingRigLegend(series) {
+  const rigs = Array.isArray(series) ? series : [];
+  if (!rigs.length) return null;
+  const box = el("div", "dlegend");
+  for (const s of rigs) {
+    const entry = el("span"), swatch = el("b");
+    swatch.style.background = s.color;
+    entry.append(swatch, document.createTextNode(s.rig + " " + s.total));
+    box.append(entry);
+  }
+  return box;
+}
+
 // estimateSplit is the two-part block the Landings pane draws under its hourly
 // charts: the estimate text on the left, the day block and then the band block,
 // each only when it is given, and the landings-per-day chart on the right. It

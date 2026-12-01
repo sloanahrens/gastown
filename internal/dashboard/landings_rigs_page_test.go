@@ -207,3 +207,47 @@ func TestLandingsRigDayStack(t *testing.T) {
 		})
 	}
 }
+
+// rigLegend is the legend as a reader sees it: its class and one entry per rig.
+type rigLegend struct {
+	Class   string
+	Entries []legendEntry
+}
+
+type legendEntry struct{ Tag, Swatch, Text string }
+
+// The legend under the chart is one entry per series rig in series order: a b
+// swatch in its color and its name with the window total; an empty series is null.
+func TestLandingsRigLegend(t *testing.T) {
+	t.Parallel()
+
+	v, err := newPageDOM(t).vm.RunString(`JSON.stringify((function (l) {
+  return {class: l.className, entries: l.children.__arr.map(function (s) {
+    var sw = s.children.__arr[0];
+    return {tag: sw.tagName, swatch: sw.style.background, text: s.textContent};
+  })};
+})(landingRigLegend([{"rig":"devops","color":"#3fb950","total":1},{"rig":"gastown","color":"#58a6ff","total":7}])))`)
+	if err != nil {
+		t.Fatalf("landingRigLegend: %v", err)
+	}
+	var got rigLegend
+	if err := json.Unmarshal([]byte(v.String()), &got); err != nil {
+		t.Fatalf("reading the legend: %v", err)
+	}
+	want := rigLegend{Class: "dlegend", Entries: []legendEntry{
+		{"B", "#3fb950", "devops 1"}, {"B", "#58a6ff", "gastown 7"},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("legend = %+v, want %+v", got, want)
+	}
+
+	for _, expr := range []string{"[]", "null", "undefined"} {
+		v, err := newPageDOM(t).vm.RunString(`String(landingRigLegend(` + expr + `))`)
+		if err != nil {
+			t.Fatalf("landingRigLegend(%s): %v", expr, err)
+		}
+		if v.String() != "null" {
+			t.Errorf("landingRigLegend(%s) = %s, want null", expr, v.String())
+		}
+	}
+}
