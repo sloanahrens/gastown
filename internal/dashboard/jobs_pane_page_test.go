@@ -115,7 +115,7 @@ func TestJobsPaneDrawsARowPerJobWithItsColour(t *testing.T) {
 		{"ok", "ok", "ok", "good", "✓ ok"},
 		{"failed", "ok", "failed", "badc", "✗ failed"},
 		{"overdue", "overdue", "ok", "badc", "✗ overdue"},
-		{"never ran", "never_run", "", "warnc", "◌ never run"},
+		{"never ran", "never_run", "", "warnc", "◌ no record"},
 		{"unknown", "unknown", "", "absent", "? unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -181,7 +181,7 @@ func TestJobsPaneDrawsLastRunDurationAndHeadline(t *testing.T) {
 		want string
 	}{
 		{0, 2, "2h00m"}, {0, 3, "3s"}, {0, 4, "5.0 GiB"},
-		{1, 2, "never ran"}, {1, 4, "42%"},
+		{1, 2, "no run recorded"}, {1, 4, "42%"},
 		{2, 4, "2m"},
 		{3, 4, "7 reviews"},
 	} {
@@ -273,7 +273,7 @@ func TestJobsPaneRefusesAnUnnamedStateOrOutcome(t *testing.T) {
 		{"an unnamed state", "mystery", "ok", "absent", "? unknown"},
 		{"an unnamed outcome", "ok", "mystery", "absent", "? unknown"},
 		{"unknown state with an ok outcome", "unknown", "ok", "absent", "? unknown"},
-		{"never run with an ok outcome", "never_run", "ok", "warnc", "◌ never run"},
+		{"never run with an ok outcome", "never_run", "ok", "warnc", "◌ no record"},
 		{"ok state, deferred run", "ok", "deferred", "warnc", "◌ deferred"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
