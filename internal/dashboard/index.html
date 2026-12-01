@@ -1736,6 +1736,22 @@ function landingDayBars(days) {
   return box;
 }
 
+// estimateSplit is the two-part block the Landings pane draws under its hourly
+// charts: the estimate text on the left, the day block and then the band block,
+// each only when it is given, and the landings-per-day chart on the right. It
+// takes the elements estimateDayRows, estimateBandRows and landingDayBars return,
+// any of which may be null. With no chart there is nothing to set beside the text,
+// so it returns null (gt-03bioh).
+function estimateSplit(day, bands, chart) {
+  if (!chart) return null;
+  const left = el("div", "estleft");
+  if (day) left.append(day);
+  if (bands) left.append(bands);
+  const split = el("div", "estsplit");
+  split.append(left, chart);
+  return split;
+}
+
 // estimateBandRows draws the rejected and overrun shares by estimate band, so a
 // reader can see which estimate sizes fail before landing and overrun the stop.
 // A band whose landings are too few for its shares to read is dimmed and says

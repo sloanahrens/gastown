@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -189,6 +190,112 @@ func TestLandingsDayBarsStyle(t *testing.T) {
 				if got := decls[prop]; got != want {
 					t.Errorf("the %s rule sets %s to %q, want %q", tc.sel, prop, got, want)
 				}
+			}
+		})
+	}
+}
+
+// splitBlock is the estimate split as a reader sees it: its class, the classes of
+// its two children, the classes of the blocks inside the left child in order, and
+// whether the second child is the chart the call was given.
+type splitBlock struct {
+	Class      string   `json:"class"`
+	Kids       []string `json:"kids"`
+	Left       []string `json:"left"`
+	ChartIsArg bool     `json:"chartIsArg"`
+}
+
+// The three blocks the split takes come from the page's own functions, so each
+// fixture is the input that function reads: one judged day, one band with
+// landings, and a chart over two days.
+const (
+	splitDayRows = `estimateDayRows([{"day":"2026-11-30","n":6,"median_ratio":1.25,"within_25":0.5}])`
+	splitBands   = `estimateBandRows({"state":"ok","estimate_bands":[{"band":"1-3","landings":5,"rejected_share":0.2,"overrun_share":0.1}]})`
+	splitChart   = `landingDayBars([{"day":"2026-11-30","landed":4},{"day":"2026-12-01","landed":2}])`
+)
+
+// estimateSplitOf runs estimateSplit over the JavaScript expressions day, bands and
+// chart and reads back the split, or nil when it returned null. The chart is
+// compared by identity, so a split that copied it would read as not the chart.
+func estimateSplitOf(t *testing.T, p *pageDOM, day, bands, chart string) *splitBlock {
+	t.Helper()
+
+	v, err := p.vm.RunString(`JSON.stringify((function (day, bands, chart) {
+  var s = estimateSplit(day, bands, chart);
+  if (!s) return null;
+  var left = s.children.__arr[0];
+  return {class: s.className,
+    kids: s.children.__arr.map(function (c) { return c.className; }),
+    left: left.children.__arr.map(function (c) { return c.className; }),
+    chartIsArg: s.children.__arr[1] === chart};
+})(` + day + `, ` + bands + `, ` + chart + `))`)
+	if err != nil {
+		t.Fatalf("estimateSplit(%s, %s, %s): %v", day, bands, chart, err)
+	}
+	if v.String() == "null" {
+		return nil
+	}
+	var out splitBlock
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		t.Fatalf("reading estimateSplit(%s, %s, %s): %v", day, bands, chart, err)
+	}
+	return &out
+}
+
+// With a chart, the split is an estsplit: its first child, estleft, holds the day
+// block and then the band block, and its second child is the chart. A block that
+// is null is left out of estleft and the chart is still the second child. Each row
+// pins one placement: a dropped block, the two blocks in the other order, or the
+// chart moved into estleft (gt-03bioh).
+func TestLandingsEstimateSplit(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, day, bands string
+		wantLeft         []string
+	}{
+		{name: "both blocks sit in estleft, the day block first", day: splitDayRows, bands: splitBands, wantLeft: []string{"estdays", "estbands"}},
+		{name: "a null day block leaves only the band block in estleft", day: "null", bands: splitBands, wantLeft: []string{"estbands"}},
+		{name: "a null band block leaves only the day block in estleft", day: splitDayRows, bands: "null", wantLeft: []string{"estdays"}},
+		{name: "two null blocks leave estleft empty", day: "null", bands: "null", wantLeft: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			split := estimateSplitOf(t, newPageDOM(t), tc.day, tc.bands, splitChart)
+			if split == nil || split.Class != "estsplit" || !slices.Equal(split.Kids, []string{"estleft", "ldays"}) {
+				t.Fatalf("split = %+v, want an estsplit of estleft then the ldays chart", split)
+			}
+			if !slices.Equal(split.Left, tc.wantLeft) {
+				t.Errorf("estleft holds %v, want %v", split.Left, tc.wantLeft)
+			}
+			if !split.ChartIsArg {
+				t.Errorf("the second child is not the chart the call was given")
+			}
+		})
+	}
+}
+
+// With a null or missing chart, estimateSplit returns null whatever the two blocks
+// are, and it never throws: a missing argument reads the same as a null one. The
+// rows cover a null and a missing chart with each combination of blocks (gt-03bioh).
+func TestLandingsEstimateSplitWithoutChart(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, day, bands, chart string
+	}{
+		{name: "a null chart with both blocks", day: splitDayRows, bands: splitBands, chart: "null"},
+		{name: "a null chart with a null day block", day: "null", bands: splitBands, chart: "null"},
+		{name: "a null chart with a null band block", day: splitDayRows, bands: "null", chart: "null"},
+		{name: "a missing chart with both blocks", day: splitDayRows, bands: splitBands, chart: "undefined"},
+		{name: "a missing chart with two null blocks", day: "null", bands: "null", chart: "undefined"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if split := estimateSplitOf(t, newPageDOM(t), tc.day, tc.bands, tc.chart); split != nil {
+				t.Errorf("split = %+v, want null", split)
 			}
 		})
 	}
