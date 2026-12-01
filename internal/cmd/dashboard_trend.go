@@ -1109,11 +1109,31 @@ func (l *dashLoads) append(at time.Time, load float64) {
 	_, _ = f.Write(loadLine(nil, l.pts[len(l.pts)-1]))
 }
 
-// points returns the load history, oldest first.
+// points returns the load history, oldest first: the file's in-window samples
+// joined with the in-window memory samples, one per instant and the memory value
+// kept on a tie. The file is read on each call, with no cache, since the daemon
+// appends to it. The file holds one day only while this writer can rewrite it,
+// every loadRewriteEvery appends; where it cannot write (the pod, a read-only
+// town) it adds nothing, so the file stays as the last write left it.
 func (l *dashLoads) points() []dashboard.LoadPoint {
+	fromFile := l.trim(l.read())
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]dashboard.LoadPoint(nil), l.pts...)
+	fromMemory := l.trim(l.pts)
+	l.mu.Unlock()
+
+	byInstant := make(map[int64]dashboard.LoadPoint, len(fromFile)+len(fromMemory))
+	for _, p := range fromFile {
+		byInstant[p.At.UnixNano()] = p
+	}
+	for _, p := range fromMemory {
+		byInstant[p.At.UnixNano()] = p
+	}
+	out := make([]dashboard.LoadPoint, 0, len(byInstant))
+	for _, p := range byInstant {
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	return out
 }
 
 // read parses the file's JSON lines. A line that is not a sample is skipped.

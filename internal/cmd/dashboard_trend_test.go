@@ -324,6 +324,147 @@ func TestBuildTrendLoadHistoryFile(t *testing.T) {
 	}
 }
 
+// TestDashLoadsPointsJoinsFileAndMemory: points() joins the file's in-window
+// samples with the in-window memory samples, one per instant with the memory
+// value kept on a tie, oldest first. The file is read on each call, so a sample
+// another writer appends reaches the page, and a read-only writer's memory still
+// serves the page.
+func TestDashLoadsPointsJoinsFileAndMemory(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
+	pt := func(d time.Duration, load float64) dashboard.LoadPoint {
+		return dashboard.LoadPoint{At: now.Add(-d), Load: load}
+	}
+	// refuse makes the writer's next create fail as a read-only town does.
+	refuse := func(l *dashLoads) {
+		l.openFile = func(name string, _ int, _ fs.FileMode) (*os.File, error) {
+			return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EROFS}
+		}
+	}
+	// daemon replaces the history file with these samples.
+	daemon := func(t *testing.T, path string, pts ...dashboard.LoadPoint) {
+		var b []byte
+		for _, p := range pts {
+			b = loadLine(b, p)
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, l *dashLoads)
+		want  []dashboard.LoadPoint
+	}{
+		{
+			name: "file only",
+			setup: func(t *testing.T, l *dashLoads) {
+				daemon(t, l.path, pt(2*time.Hour, 1), pt(30*time.Minute, 4))
+			},
+			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(30*time.Minute, 4)},
+		},
+		{
+			name: "memory only",
+			setup: func(t *testing.T, l *dashLoads) {
+				refuse(l)
+				l.append(now.Add(-time.Hour), 1)
+				l.append(now.Add(-10*time.Minute), 2)
+			},
+			want: []dashboard.LoadPoint{pt(time.Hour, 1), pt(10*time.Minute, 2)},
+		},
+		{
+			name: "memory newer than the file",
+			setup: func(t *testing.T, l *dashLoads) {
+				l.append(now.Add(-2*time.Hour), 1)
+				l.append(now.Add(-time.Hour), 2)
+				refuse(l)
+				l.append(now.Add(-30*time.Minute), 3)
+				l.append(now.Add(-10*time.Minute), 4)
+			},
+			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2), pt(30*time.Minute, 3), pt(10*time.Minute, 4)},
+		},
+		{
+			name: "file and memory at one instant",
+			setup: func(t *testing.T, l *dashLoads) {
+				refuse(l)
+				l.append(now.Add(-time.Hour), 2)
+				daemon(t, l.path, pt(2*time.Hour, 1), pt(time.Hour, 9))
+			},
+			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2)},
+		},
+		{
+			name: "missing file",
+			setup: func(t *testing.T, l *dashLoads) {
+				l.append(now.Add(-2*time.Hour), 1)
+				if err := os.Remove(l.path); err != nil {
+					t.Fatal(err)
+				}
+				refuse(l)
+				l.append(now.Add(-time.Hour), 2)
+			},
+			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2)},
+		},
+		{
+			name: "empty file",
+			setup: func(t *testing.T, l *dashLoads) {
+				refuse(l)
+				l.append(now.Add(-time.Hour), 2)
+				daemon(t, l.path)
+			},
+			want: []dashboard.LoadPoint{pt(time.Hour, 2)},
+		},
+		{
+			name: "file holding only old samples",
+			setup: func(t *testing.T, l *dashLoads) {
+				refuse(l)
+				l.append(now.Add(-time.Hour), 2)
+				daemon(t, l.path, pt(30*time.Hour, 1))
+			},
+			want: []dashboard.LoadPoint{pt(time.Hour, 2)},
+		},
+		{
+			name: "unreadable file",
+			setup: func(t *testing.T, l *dashLoads) {
+				refuse(l)
+				l.append(now.Add(-time.Hour), 2)
+				if err := os.MkdirAll(l.path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: []dashboard.LoadPoint{pt(time.Hour, 2)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			l := newDashLoads(t.TempDir(), func() time.Time { return now })
+			l.logf = func(string, ...any) {}
+			tt.setup(t, l)
+			if got := l.points(); !sameLoadPoints(got, tt.want) {
+				t.Errorf("points() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// sameLoadPoints reports whether two histories hold the same loads at the same
+// instants, in the same order.
+func sameLoadPoints(a, b []dashboard.LoadPoint) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !a[i].At.Equal(b[i].At) || a[i].Load != b[i].Load {
+			return false
+		}
+	}
+	return true
+}
+
 func TestBuildRecentLandingsJoinsStagesAndOrdersNewestFirst(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.UTC)
