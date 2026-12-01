@@ -64,7 +64,9 @@ func runUsageReplay(cmd *cobra.Command, deps usageReplayDeps, apply bool) error 
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "dry run: no row written\nfiles: %d\nwould write: %d\n", res.Files, res.Written)
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "skipped: %d\nfailed: %d\n", res.Skipped, len(res.Failed))
+	fmt.Fprintf(cmd.OutOrStdout(), "skipped: %d (old format: %d, no sample time: %d, existing row: %d)\n",
+		res.Skipped(), res.OldFormat, res.NoSampleTime, res.Existing)
+	fmt.Fprintf(cmd.OutOrStdout(), "failed: %d\n", len(res.Failed))
 	for _, f := range res.Failed {
 		fmt.Fprintf(cmd.ErrOrStderr(), "failed: %v\n", f)
 	}
