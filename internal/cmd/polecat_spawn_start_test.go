@@ -83,6 +83,7 @@ func TestStartSessionPassesAccountAgentAndBackendToTheStart(t *testing.T) {
 // TestStartSessionPassesTaskBead checks that the session start gets the spawn's
 // hook bead as its task bead, and an empty one when the spawn has no hook bead.
 func TestStartSessionPassesTaskBead(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, hookBead, want string }{
 		{"hook bead", "gt-task1", "gt-task1"},
 		{"no hook bead", "", ""},
