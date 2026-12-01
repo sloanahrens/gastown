@@ -294,7 +294,9 @@ func (r *ClaudePlanReader) readHistory() ([]ClaudePlanWeek, error) {
 //
 // The carry reaches back no further than one week before the oldest reading the
 // tail holds: an older window has no reading in the series at all, so it stays
-// a gap rather than a closed week nothing measured.
+// a gap rather than a closed week nothing measured. A week with no reading from
+// before its reset is left a gap for the same reason: it is unmeasured, and is
+// never recorded as 0%.
 //
 // An empty history carries nothing: with no recorded week there is no hole to
 // fill, only a series that may have started inside the week.
@@ -317,10 +319,14 @@ func claudePlanCarriedWeeks(samples []ClaudePlanSample, weeks, history []ClaudeP
 		if resetsAt > now.Unix() || claudePlanHasWeek(weeks, ClaudePlanWeek{ResetsAt: resetsAt}) {
 			continue
 		}
+		pct, ok := claudePlanReadingAround(samples, resetsAt)
+		if !ok {
+			continue
+		}
 		carried = append(carried, ClaudePlanWeek{
 			StartAt:  resetsAt - claudePlanWeekSecs,
 			ResetsAt: resetsAt,
-			FinalPct: claudePlanReadingAround(samples, resetsAt),
+			FinalPct: pct,
 		})
 	}
 	slices.Reverse(carried)
@@ -328,10 +334,11 @@ func claudePlanCarriedWeeks(samples []ClaudePlanSample, weeks, history []ClaudeP
 }
 
 // claudePlanReadingAround is the percentage of the newest reading at or before
-// instant: the window's last reading. When the tail holds none from before the
-// reset, the last percentage is unknown and 0 stands in. A reading after the
-// reset belongs to the next window, so it is never the carried week's.
-func claudePlanReadingAround(samples []ClaudePlanSample, instant int64) float64 {
+// instant, the window's last reading, and true. When the tail holds no reading
+// from before the reset, the last percentage is unknown and false comes back, so
+// the caller records no week for it. A reading after the reset belongs to the
+// next window, so it is never the carried week's.
+func claudePlanReadingAround(samples []ClaudePlanSample, instant int64) (float64, bool) {
 	var before *ClaudePlanSample
 	for i := range samples {
 		s := &samples[i]
@@ -340,9 +347,9 @@ func claudePlanReadingAround(samples []ClaudePlanSample, instant int64) float64 
 		}
 	}
 	if before == nil {
-		return 0
+		return 0, false
 	}
-	return before.SevenDay
+	return before.SevenDay, true
 }
 
 // claudePlanHasWeek reports whether weeks holds the window.
