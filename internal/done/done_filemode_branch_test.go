@@ -26,13 +26,13 @@ func (s *fileModeReports) binaries(builtbinary.Reader, string) error {
 	return s.binaryErr
 }
 
-// fakeRevertGit stands in for the worktree the revert report reads: an empty
+// fileModeRevertGit stands in for the worktree the revert report reads: an empty
 // branch diff, a fixed subject and a fixed HEAD.
-type fakeRevertGit struct{}
+type fileModeRevertGit struct{}
 
-func (fakeRevertGit) DiffStatThreeDot(string, string) (string, error) { return "", nil }
-func (fakeRevertGit) CommitSubject(string) (string, error)            { return "subject", nil }
-func (fakeRevertGit) Rev(string) (string, error) {
+func (fileModeRevertGit) DiffStatThreeDot(string, string) (string, error) { return "", nil }
+func (fileModeRevertGit) CommitSubject(string) (string, error)            { return "subject", nil }
+func (fileModeRevertGit) Rev(string) (string, error) {
 	return "0000000000000000000000000000000000000000", nil
 }
 
@@ -51,7 +51,7 @@ func revertClean() (git.RevertReport, error) {
 
 // revertCheck is the revert report with the detection given, reading the fake worktree.
 func revertCheck(detect func() (git.RevertReport, error)) func() error {
-	return func() error { return fileModeRevertCheck(fakeRevertGit{}, detect, "origin/main") }
+	return func() error { return fileModeRevertCheck(fileModeRevertGit{}, detect, "origin/main") }
 }
 
 // TestNoBeadAccessRefusesFirstReport: a refusal or read failure from either
@@ -153,7 +153,7 @@ func TestNoBeadAccessRevertRunsFirst(t *testing.T) {
 // and tells the seat to escalate, since a file-mode seat has no bead to waive a deletion on.
 func TestNoBeadAccessRevertRefusalSaysEscalate(t *testing.T) {
 	t.Parallel()
-	err := fileModeRevertCheck(fakeRevertGit{}, revertDetected, "origin/main")
+	err := fileModeRevertCheck(fileModeRevertGit{}, revertDetected, "origin/main")
 	if err == nil {
 		t.Fatal("fileModeRevertCheck() = nil, want a refusal for a detected revert")
 	}
@@ -169,7 +169,7 @@ func TestNoBeadAccessRevertRefusalSaysEscalate(t *testing.T) {
 func TestNoBeadAccessDetectionErrorRefuses(t *testing.T) {
 	t.Parallel()
 	detectErr := errors.New("detection failed")
-	err := fileModeRevertCheck(fakeRevertGit{}, func() (git.RevertReport, error) { return git.RevertReport{}, detectErr }, "origin/main")
+	err := fileModeRevertCheck(fileModeRevertGit{}, func() (git.RevertReport, error) { return git.RevertReport{}, detectErr }, "origin/main")
 	if !errors.Is(err, detectErr) {
 		t.Fatalf("fileModeRevertCheck() = %v, want the detection error %v", err, detectErr)
 	}
