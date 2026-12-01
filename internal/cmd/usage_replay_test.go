@@ -100,7 +100,7 @@ func TestUsageReplayNamesTheSkipReasons(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q; want 0", code, errOut)
 	}
-	for _, want := range []string{"would write: 1", "old format: 1", "no sample time: 1", "failed: 0"} {
+	for _, want := range []string{"would write: 1", "\nskipped: 2\n", "old format: 1", "no sample time: 1", "failed: 0"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout %q, want it to name %q", out, want)
 		}

@@ -222,6 +222,21 @@ func TestReplayRefusesARowsReadThatFillsItsCap(t *testing.T) {
 	}
 }
 
+// refusingStore is a replay store that refuses every row it is asked to check
+// or write, whichever bd op a real store would fail under.
+type refusingStore struct {
+	*beadsfake.Fake
+	refuse error
+}
+
+func (s refusingStore) CheckUsageRecordRow(context.Context, beads.UsageRecordRow) error {
+	return s.refuse
+}
+
+func (s refusingStore) WriteUsageRecord(context.Context, beads.UsageRecordRow) error {
+	return s.refuse
+}
+
 // A row the store refuses counts failed rather than written, and no row is
 // written: a dry run asks the store's own precheck and never its write, and an
 // apply is refused by the write.
@@ -236,9 +251,7 @@ func TestReplayCountsARefusedRowAsFailed(t *testing.T) {
 			dir := t.TempDir()
 			refused := recordPath(dir, "gt-a", dashboard.UsageKindWork)
 			putFile(t, refused, replayRec("gt-a", dashboard.UsageKindWork, "ws-a", replayBase))
-			store := beadsfake.New()
-			refuse := errors.New("sample add: the store refuses this row")
-			store.FailWith("sample add", refuse)
+			store := refusingStore{Fake: beadsfake.New(), refuse: errors.New("the store refuses this row")}
 			res, err := Replay(context.Background(), dir, store, tc.dryRun)
 			if err != nil {
 				t.Fatalf("Replay: %v", err)
@@ -246,17 +259,17 @@ func TestReplayCountsARefusedRowAsFailed(t *testing.T) {
 			if res.Files != 1 || res.Written != 0 || res.Skipped() != 0 || len(res.Failed) != 1 {
 				t.Fatalf("Replay = %+v, want 1 file, none written, 1 failed", res)
 			}
-			if msg := res.Failed[0].Error(); !strings.Contains(msg, refused) || !strings.Contains(msg, refuse.Error()) {
+			if msg := res.Failed[0].Error(); !strings.Contains(msg, refused) || !strings.Contains(msg, store.refuse.Error()) {
 				t.Errorf("the failed file = %q, want it to name %s and the store's refusal", msg, refused)
 			}
-			if rows := readRows(t, store); len(rows) != 0 {
+			if rows := readRows(t, store.Fake); len(rows) != 0 {
 				t.Errorf("the pass wrote %d rows, want none", len(rows))
 			}
 		})
 	}
 }
 
-// A file that does not parse or whose record cannot be filed is counted failed,
+// A file that cannot be read, does not parse or whose record cannot be filed is counted failed,
 // and the pass writes the rows of the rest.
 func TestReplayCountsFailedFilesAndWritesTheRest(t *testing.T) {
 	t.Parallel()
@@ -269,15 +282,20 @@ func TestReplayCountsFailedFilesAndWritesTheRest(t *testing.T) {
 	// A record the pass cannot file is a failure too, not a skip.
 	refused := recordPath(dir, "gt-empty", dashboard.UsageKindWork)
 	putFile(t, refused, replayRec("gt-empty", dashboard.UsageKindWork, "", replayBase))
+	// A file that cannot be read is a failure too: a dangling link names no file.
+	dangling := recordPath(dir, "gt-gone", dashboard.UsageKindWork)
+	if err := os.Symlink(filepath.Join(dir, "no-such-record.json"), dangling); err != nil {
+		t.Fatal(err)
+	}
 	store := beadsfake.New()
 	res, err := Replay(context.Background(), dir, store, false)
 	if err != nil {
 		t.Fatalf("Replay: %v", err)
 	}
-	if res.Files != 4 || res.Written != 1 || res.Skipped() != 0 || len(res.Failed) != 3 {
-		t.Fatalf("Replay = %+v, want 4 files, 1 written, 3 failed", res)
+	if res.Files != 5 || res.Written != 1 || res.Skipped() != 0 || len(res.Failed) != 4 {
+		t.Fatalf("Replay = %+v, want 5 files, 1 written, 4 failed", res)
 	}
-	for _, path := range []string{unreadable, badEnd, refused} {
+	for _, path := range []string{unreadable, badEnd, refused, dangling} {
 		named := false
 		for _, got := range res.Failed {
 			if strings.Contains(got.Error(), path) {

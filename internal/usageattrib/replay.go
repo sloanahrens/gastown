@@ -1,11 +1,10 @@
 package usageattrib
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -62,13 +61,18 @@ func Replay(ctx context.Context, usageDir string, store ReplayStore, dryRun bool
 		existing[[2]string{row.Record.Bead, row.Record.Kind}] = true
 	}
 	for _, path := range paths {
-		st, oldFormat, err := readReplayFile(path)
-		if err != nil {
-			res.Failed = append(res.Failed, fmt.Errorf("%s: %w", path, err))
+		st, err := ReadRecordFile(path)
+		if err != nil && retiredSessions(err) {
+			res.OldFormat++
 			continue
 		}
-		if oldFormat {
-			res.OldFormat++
+		// "null" and "{}" decode into an empty record; a file naming no bead is not
+		// one this package wrote, and must not pass as a record with no end.
+		if err == nil && st.Record.Bead == "" {
+			err = errors.New("usageattrib: not a record this package wrote: it names no bead")
+		}
+		if err != nil {
+			res.Failed = append(res.Failed, fmt.Errorf("%s: %w", path, err))
 			continue
 		}
 		if existing[[2]string{st.Record.Bead, st.Record.Kind}] {
@@ -96,33 +100,11 @@ func Replay(ctx context.Context, usageDir string, store ReplayStore, dryRun bool
 	return res, nil
 }
 
-// readReplayFile reads one record file for a replay. A file whose "sessions"
-// holds objects, the retired script writer's shape, is reported as old format
-// and not decoded: its sessions cannot be told apart as ids.
-func readReplayFile(path string) (Stored, bool, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return Stored{}, false, fmt.Errorf("usageattrib: reading %s: %w", path, err)
-	}
-	var probe struct {
-		Sessions []json.RawMessage `json:"sessions"`
-	}
-	if err := json.Unmarshal(data, &probe); err != nil {
-		return Stored{}, false, fmt.Errorf("usageattrib: %s is not a record this package wrote: %w", path, err)
-	}
-	for _, raw := range probe.Sessions {
-		if raw = bytes.TrimSpace(raw); len(raw) > 0 && raw[0] == '{' {
-			return Stored{}, true, nil
-		}
-	}
-	var s storedRecord
-	if err := json.Unmarshal(data, &s); err != nil {
-		return Stored{}, false, fmt.Errorf("usageattrib: %s is not a record this package wrote: %w", path, err)
-	}
-	// "null" and "{}" parse into an empty record; a file naming no bead is not
-	// one this package wrote, and must not pass as a record with no end.
-	if s.Bead == "" {
-		return Stored{}, false, fmt.Errorf("usageattrib: %s is not a record this package wrote: it names no bead", path)
-	}
-	return storedOf(s), false, nil
+// retiredSessions reports whether err is ReadRecordFile's refusal of a record
+// whose "sessions" holds objects, the shape the retired script writer left. The
+// decode names the field and the JSON value it refused, and reports the earliest
+// such refusal, so the file is told apart from one with another fault.
+func retiredSessions(err error) bool {
+	var typeErr *json.UnmarshalTypeError
+	return errors.As(err, &typeErr) && typeErr.Field == "sessions" && typeErr.Value == "object"
 }
