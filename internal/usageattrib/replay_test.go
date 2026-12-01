@@ -129,13 +129,16 @@ func TestReplaySkipsExistingRowsAndADryRunCountsWhatAnApplyWould(t *testing.T) {
 }
 
 // An old-format file, whose sessions are objects, is skipped under its own
-// reason while a file that parses but names no record still fails.
+// reason, even when another of its fields is faulty too; a file that parses but
+// names no record still fails.
 func TestReplaySkipsOldFormatFilesByReason(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	putFile(t, recordPath(dir, "gt-a", dashboard.UsageKindWork), replayRec("gt-a", dashboard.UsageKindWork, "ws-a", replayBase))
 	putRaw(t, recordPath(dir, "gt-old", dashboard.UsageKindWork),
 		`{"bead":"gt-old","kind":"work","workspace":"ws-a","end":"2026-11-02T10:00:00Z","sessions":[{"id":"s-1","input":5}],"tool_version":"2"}`)
+	putRaw(t, recordPath(dir, "gt-oldtypo", dashboard.UsageKindWork),
+		`{"bead":"gt-oldtypo","kind":"work","workspace":5,"end":"2026-11-02T10:00:00Z","sessions":[{"id":"s-2"}]}`)
 	nameless := recordPath(dir, "gt-bad", dashboard.UsageKindWork)
 	putRaw(t, nameless, "null")
 	store := beadsfake.New()
@@ -143,14 +146,44 @@ func TestReplaySkipsOldFormatFilesByReason(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Replay: %v", err)
 	}
-	if res.Files != 3 || res.Written != 1 || res.OldFormat != 1 || res.NoSampleTime != 0 || len(res.Failed) != 1 {
-		t.Fatalf("Replay = %+v, want 3 files, 1 written, 1 old format, 1 failed", res)
+	if res.Files != 4 || res.Written != 1 || res.OldFormat != 2 || res.NoSampleTime != 0 || len(res.Failed) != 1 {
+		t.Fatalf("Replay = %+v, want 4 files, 1 written, 2 old format, 1 failed", res)
 	}
 	if msg := res.Failed[0].Error(); !strings.Contains(msg, nameless) {
 		t.Errorf("the failed file = %q, want it to name %s", msg, nameless)
 	}
 	if rows := readRows(t, store); len(rows) != 1 || rows[0].Record.Bead != "gt-a" {
 		t.Fatalf("store holds %d rows, want only gt-a's", len(rows))
+	}
+}
+
+// A "sessions" that is not an array of objects is not the retired shape: the file
+// fails, named, and is never skipped as old format.
+func TestReplayFailsSessionsThatAreNotObjectArrays(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	str := recordPath(dir, "gt-str", dashboard.UsageKindWork)
+	putRaw(t, str, `{"bead":"gt-str","kind":"work","workspace":"ws-a","end":"2026-11-02T10:00:00Z","sessions":"s-1"}`)
+	mixed := recordPath(dir, "gt-mixed", dashboard.UsageKindWork)
+	putRaw(t, mixed, `{"bead":"gt-mixed","kind":"work","workspace":"ws-a","end":"2026-11-02T10:00:00Z","sessions":["s-1",{"id":"s-2"}]}`)
+	res, err := Replay(context.Background(), dir, beadsfake.New(), false)
+	if err != nil {
+		t.Fatalf("Replay: %v", err)
+	}
+	if res.Files != 2 || res.Written != 0 || res.OldFormat != 0 || len(res.Failed) != 2 {
+		t.Fatalf("Replay = %+v, want 2 files, none written or old format, 2 failed", res)
+	}
+	for _, path := range []string{str, mixed} {
+		named := false
+		for _, got := range res.Failed {
+			if strings.Contains(got.Error(), path) {
+				named = true
+				break
+			}
+		}
+		if !named {
+			t.Errorf("Failed = %v, want it to name %s", res.Failed, path)
+		}
 	}
 }
 

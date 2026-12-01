@@ -1,10 +1,12 @@
 package usageattrib
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -62,7 +64,7 @@ func Replay(ctx context.Context, usageDir string, store ReplayStore, dryRun bool
 	}
 	for _, path := range paths {
 		st, err := ReadRecordFile(path)
-		if err != nil && retiredSessions(err) {
+		if err != nil && retiredSessionsFile(path) {
 			res.OldFormat++
 			continue
 		}
@@ -100,11 +102,25 @@ func Replay(ctx context.Context, usageDir string, store ReplayStore, dryRun bool
 	return res, nil
 }
 
-// retiredSessions reports whether err is ReadRecordFile's refusal of a record
-// whose "sessions" holds objects, the shape the retired script writer left. The
-// decode names the field and the JSON value it refused, and reports the earliest
-// such refusal, so the file is told apart from one with another fault.
-func retiredSessions(err error) bool {
-	var typeErr *json.UnmarshalTypeError
-	return errors.As(err, &typeErr) && typeErr.Field == "sessions" && typeErr.Value == "object"
+// retiredSessionsFile reports whether the file at path has a "sessions" array of
+// objects, the shape the retired script writer left. It decodes only that key, so
+// a fault in another field cannot hide the shape; a file it cannot read or parse,
+// or whose "sessions" is not such an array, is not old format and stays a failure.
+func retiredSessionsFile(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var s struct {
+		Sessions []json.RawMessage `json:"sessions"`
+	}
+	if json.Unmarshal(data, &s) != nil || len(s.Sessions) == 0 {
+		return false
+	}
+	for _, sess := range s.Sessions {
+		if !bytes.HasPrefix(bytes.TrimSpace(sess), []byte("{")) {
+			return false
+		}
+	}
+	return true
 }
