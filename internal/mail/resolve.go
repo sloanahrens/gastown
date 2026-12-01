@@ -10,6 +10,8 @@ package mail
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/constants"
@@ -41,8 +43,7 @@ type Recipient struct {
 
 // Resolver handles address resolution for beads-native messaging.
 type Resolver struct {
-	// beads is the store the group, queue, channel and agent-bead lookups
-	// read: any beads.Client runs the same helpers.
+	// beads is the store the group, queue and channel lookups read.
 	beads    beads.Client
 	townRoot string
 }
@@ -125,15 +126,15 @@ func (r *Resolver) resolveAgentAddress(address string) ([]Recipient, error) {
 }
 
 // validateAgentAddress checks that a slash-containing address corresponds to
-// a known agent. It checks well-known singletons, agent beads, and workspace
-// directories. Returns nil if the agent exists, or an error with suggestions.
-// If neither beads nor townRoot is available, validation is skipped (graceful
-// degradation) and downstream validation in sendToSingle handles it.
+// a known agent, from the well-known singletons, the intent records' seat
+// names, and workspace directories. Without a townRoot there is no data
+// source to check, so validation is skipped (graceful degradation) and
+// downstream validation in sendToSingle handles it.
 func (r *Resolver) validateAgentAddress(address string) error {
-	// Skip validation when we have no data sources to check against.
+	// Skip validation when we have no town to read seat records from.
 	// This preserves backward compatibility when the Resolver is used
 	// without a fully configured environment.
-	if r.beads == nil && r.townRoot == "" {
+	if r.townRoot == "" {
 		return nil
 	}
 
@@ -155,45 +156,40 @@ func (r *Resolver) validateAgentAddress(address string) error {
 		return fmt.Errorf("%w: %s", ErrUnknownRecipient, address)
 	}
 
-	// Check agent beads if available
-	if r.beads != nil {
-		agents, err := beads.ListAgentBeads(r.beads)
-		if err == nil {
-			for id := range agents {
-				addr := AgentBeadIDToAddress(id)
-				if addr != "" && normalizeAddress(addr) == normalized {
-					return nil
-				}
-			}
+	// Check the seats whose intent records name them.
+	seats, err := intentSeatAddresses(r.townRoot)
+	if err != nil {
+		return err
+	}
+	for _, addr := range seats {
+		if normalizeAddress(addr) == normalized {
+			return nil
 		}
 	}
 
 	// Check workspace directories as fallback
-	if r.townRoot != "" && agentWorkspaceDir(r.townRoot, normalized) != "" {
+	if agentWorkspaceDir(r.townRoot, normalized) != "" {
 		return nil
 	}
 
 	return fmt.Errorf("%w: %s (no matching agent or workspace found)", ErrUnknownRecipient, address)
 }
 
-// resolvePattern expands a wildcard pattern to matching agents.
-// Patterns like "*/witness" or "gastown/*" are expanded.
+// resolvePattern expands a wildcard pattern, like "*/witness", to the seat
+// names the intent records hold.
 func (r *Resolver) resolvePattern(pattern string) ([]Recipient, error) {
-	if r.beads == nil {
-		return nil, fmt.Errorf("beads not available for pattern resolution")
+	if r.townRoot == "" {
+		return nil, fmt.Errorf("no town root for pattern resolution")
 	}
 
-	// Get all agent beads
-	agents, err := beads.ListAgentBeads(r.beads)
+	seats, err := intentSeatAddresses(r.townRoot)
 	if err != nil {
-		return nil, fmt.Errorf("listing agents: %w", err)
+		return nil, err
 	}
 
 	var recipients []Recipient
-	for id := range agents {
-		// Convert bead ID to address and check match
-		addr := AgentBeadIDToAddress(id)
-		if addr != "" && matchPattern(pattern, addr) {
+	for _, addr := range seats {
+		if matchPattern(pattern, addr) {
 			recipients = append(recipients, Recipient{
 				Address: addr,
 				Type:    RecipientAgent,
@@ -206,6 +202,44 @@ func (r *Resolver) resolvePattern(pattern string) ([]Recipient, error) {
 	}
 
 	return recipients, nil
+}
+
+// intentSeatAddresses lists the mail addresses of the seats with an intent
+// record under the town runtime directory, at the two levels seats live at
+// (town and rig): agents/<rig>/<role>[.<name>].json names rig/role[/name]. An
+// absent agents directory is no seats; any other read failure is an error,
+// never an empty list.
+func intentSeatAddresses(townRoot string) ([]string, error) {
+	base := filepath.Join(constants.TownRuntimePath(townRoot), "agents")
+	var addresses []string
+	dirs := []string{base}
+	for len(dirs) > 0 {
+		dir := dirs[0]
+		dirs = dirs[1:]
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if dir == base && errors.Is(err, os.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("listing intent records %q: %w", dir, err)
+		}
+		rig := ""
+		if dir != base {
+			rig = filepath.Base(dir) + "/"
+		}
+		for _, e := range entries {
+			if e.IsDir() && dir == base {
+				dirs = append(dirs, filepath.Join(dir, e.Name()))
+				continue
+			}
+			if filepath.Ext(e.Name()) != ".json" {
+				continue
+			}
+			address := strings.Replace(strings.TrimSuffix(e.Name(), ".json"), ".", "/", 1)
+			addresses = append(addresses, rig+address)
+		}
+	}
+	return addresses, nil
 }
 
 // resolveAtPattern handles @-prefixed patterns.
