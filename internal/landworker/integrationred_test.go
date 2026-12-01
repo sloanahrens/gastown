@@ -106,6 +106,61 @@ func TestIntegrationRedRedReadsLog(t *testing.T) {
 	}
 }
 
+func TestIntegrationRedGreenClosesPassed(t *testing.T) {
+	t.Parallel()
+	const prefix = "post-land integration red: gastown "
+	for _, tc := range []struct {
+		name   string
+		nilLog bool
+		log    string
+		logErr error
+		failOn string
+		closed []string
+		logHas string
+	}{
+		{"pass closes one; skip, other package and no-test close nothing", false,
+			"landed-test: PASS pkgA TestOne\nlanded-test: SKIP pkgB TestTwo\nlanded-test: PASS pkgC TestOne\n", nil, "", []string{"pkgA TestOne:true"}, ""},
+		{"empty log closes none", false, "", nil, "", nil, ""},
+		{"nil log", true, "", nil, "", nil, "reading"},
+		{"unreadable log", false, "", errors.New("open log: permission denied"), "", nil, "reading"},
+		{"unparsable log", false, "landed-test: PASS\n", nil, "", nil, "parsing"},
+		{"failed list", false, "landed-test: PASS pkgA TestOne\n", nil, "list", nil, "listing"},
+		{"failed close", false, "landed-test: PASS pkgA TestOne\n", nil, "close", nil, "closing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bd := &integrationRedTestBeads{Fake: beadsfake.New(), failOn: tc.failOn}
+			for _, key := range []string{"pkgA TestOne", "pkgB TestTwo", "(no test named)"} {
+				opts := beads.CreateOptions{Title: prefix + key, Labels: []string{LabelPostLandIntegrationRed}}
+				if tc.failOn == "close" {
+					opts.Assignee = "someone-else" // a bead assigned to another actor refuses the fake's close
+				}
+				if _, err := bd.Create(opts); err != nil {
+					t.Fatalf("create %q: %v", key, err)
+				}
+			}
+			var logs []string
+			r := &IntegrationRed{Rig: "gastown", Beads: bd, Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
+			if !tc.nilLog {
+				r.Log = func(context.Context, PostLand) (string, error) { return tc.log, tc.logErr }
+			}
+			r.Green(context.Background(), "integration", PostLand{BeadID: "gt-land2", Commit: "c2"}, PostLandResult{})
+			if tc.logHas != "" && !strings.Contains(strings.Join(logs, "\n"), tc.logHas) {
+				t.Fatalf("logs %q; want %q", logs, tc.logHas)
+			}
+			all, err := bd.Fake.List(beads.ListOptions{Status: "all", Label: LabelPostLandIntegrationRed, Priority: -1})
+			var closed []string
+			for _, is := range all {
+				if is.Status == "closed" {
+					closed = append(closed, strings.TrimPrefix(is.Title, prefix)+":"+fmt.Sprint(strings.Contains(is.CloseReason, "c2")))
+				}
+			}
+			if err != nil || !slices.Equal(closed, tc.closed) {
+				t.Fatalf("closed %q, err %v; want %q", closed, err, tc.closed)
+			}
+		})
+	}
+}
+
 func TestIntegrationRedFailedCallsAreLogged(t *testing.T) {
 	t.Parallel()
 	a := IntegrationFinding{"red a", "commit c1: a failed"}
