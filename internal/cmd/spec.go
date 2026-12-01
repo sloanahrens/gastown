@@ -1686,8 +1686,7 @@ func writeSpecHints(w io.Writer, hits []hmhints.Hit) {
 // form and carried in the report's advice array with --json; like the hint,
 // they change neither the verdict nor the exit code.
 func specLint(out, errOut io.Writer, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool) error {
-	_, err := specLintVerdict(out, errOut, beadID, spec, showErr, templatePath, hint, asJSON, specLintOpts{})
-	return err
+	return specLintVerdict(out, errOut, beadID, spec, showErr, templatePath, hint, asJSON, specLintOpts{})
 }
 
 // specLintOpts are the settings one gt spec lint run reads besides the bead and
@@ -1873,31 +1872,24 @@ func specWithEstimateLabels(spec specdispatch.Spec, o specEstimateOutcome) specd
 	return spec
 }
 
-// specLintVerdict is specLint, also returning the verdict it printed (a
-// refusal naming "bead" when the bead did not read) so a caller can record it
-// (gt-hgt9j.7). opts are the town's settings and flags the lint reads: the size
-// gate (gt-mtzx6s) and --estimate's run, which makes the estimate first
-// (gt-5ynb86).
-func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, opts specLintOpts) (specdispatch.LintVerdict, error) {
+// specLintVerdict is specLint with opts, the town's settings and flags the lint
+// reads: the size gate (gt-mtzx6s) and --estimate's run, which makes the
+// estimate first (gt-5ynb86). It prints the verdict and writes no ledger
+// (gt-suaka3).
+func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, opts specLintOpts) error {
 	tmpl := specdispatch.LoadTemplate(templatePath)
 	report := specLintReport{ID: beadID, Refusals: []specdispatch.Refusal{}}
 	if showErr != nil {
 		reason := showErr.Error()
-		verdict := specdispatch.LintVerdict{
-			Route:    specdispatch.RouteRefuse,
-			Field:    "bead",
-			Reason:   reason,
-			Refusals: []specdispatch.Refusal{{Field: "bead", Reason: reason}},
-		}
-		report.Refusals = append(report.Refusals, verdict.Refusals...)
+		report.Refusals = append(report.Refusals, specdispatch.Refusal{Field: "bead", Reason: reason})
 		// A bead read that failed for any reason other than absence is the lint
 		// failing, not a refusal of the bead: it says "failed" and prints no
 		// skeleton (gt-hplot6).
 		var unread specBeadUnreadError
 		if errors.As(showErr, &unread) {
-			return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint failed: bead: %v", beadID, showErr), specLintExitRefused, asJSON, false)
+			return emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint failed: bead: %v", beadID, showErr), specLintExitRefused, asJSON, false)
 		}
-		return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: bead: %v", beadID, showErr), specLintExitRefused, asJSON, true)
+		return emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: bead: %v", beadID, showErr), specLintExitRefused, asJSON, true)
 	}
 	// --estimate estimates before the check, as gt spec estimate does, and the
 	// lint then reads the labels that run wrote. A failed or absent estimate is
@@ -1916,14 +1908,8 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 		estimated, estErr := specLintEstimateFirst(estCtx, beadID, spec, opts.Estimate)
 		if estErr != nil {
 			reason := estErr.Error()
-			verdict := specdispatch.LintVerdict{
-				Route:    specdispatch.RouteRefuse,
-				Field:    "estimate",
-				Reason:   reason,
-				Refusals: []specdispatch.Refusal{{Field: "estimate", Reason: reason}},
-			}
-			report.Refusals = append(report.Refusals, verdict.Refusals...)
-			return verdict, emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: estimate: %v", beadID, estErr), specLintExitRefused, asJSON, true)
+			report.Refusals = append(report.Refusals, specdispatch.Refusal{Field: "estimate", Reason: reason})
+			return emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint refused: estimate: %v", beadID, estErr), specLintExitRefused, asJSON, true)
 		}
 		spec = estimated
 	}
@@ -1955,7 +1941,7 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 	if !asJSON {
 		writeSpecHints(errOut, report.Hints)
 	}
-	return verdict, emitSpecLint(out, errOut, tmpl, report, verdict.Line(beadID), code, asJSON, true)
+	return emitSpecLint(out, errOut, tmpl, report, verdict.Line(beadID), code, asJSON, true)
 }
 
 // specLintReworkAdvice is the line that says how often beads at the bead's
@@ -2024,61 +2010,19 @@ func specLintSizeMinutes(labels []string) (float64, bool) {
 }
 
 // runSpecLintAt is the gt spec lint run with the town root and clock given, so
-// a test can run the command against a temp town. It prints the verdict and,
-// when townRoot is known, appends the run's outcome to the town's ledger; a
-// recording failure is one warning on errOut and leaves the exit code to the
-// verdict (gt-hgt9j.7).
+// a test can run the command with the settings of an empty specLintOpts. The
+// lint writes no ledger (gt-suaka3), so it reads neither the town root nor the
+// clock.
 func runSpecLintAt(out, errOut io.Writer, townRoot, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, now time.Time) error {
 	return runSpecLintAtWith(out, errOut, townRoot, beadID, spec, showErr, templatePath, hint, asJSON, now, specLintOpts{})
 }
 
 // runSpecLintAtWith is runSpecLintAt with the town's settings given, so a test
-// can drive the size gate through the command (gt-mtzx6s).
-func runSpecLintAtWith(out, errOut io.Writer, townRoot, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, now time.Time, opts specLintOpts) error {
-	verdict, lintErr := specLintVerdict(out, errOut, beadID, spec, showErr, templatePath, hint, asJSON, opts)
-	if townRoot != "" {
-		if err := recordSpecLintOutcome(townRoot, beadID, verdict, now); err != nil {
-			fmt.Fprintf(errOut, "gt spec lint: lint outcome not recorded: %v\n", err)
-		}
-	}
-	return lintErr
-}
-
-// recordSpecLintOutcome writes the line the lint ledger keeps for one manual
-// run; the path and rendering stay in specdispatch so a later reader decodes
-// what this wrote.
-func recordSpecLintOutcome(townRoot, beadID string, verdict specdispatch.LintVerdict, now time.Time) error {
-	return specdispatch.AppendOutcome(specdispatch.OutcomePath(townRoot), specdispatch.OutcomeLine(now, beadID, verdict), appendOutcomeFile)
-}
-
-// appendOutcomeFile appends p to path, creating the file and the directory
-// that holds it. It is the os-level write specdispatch.AppendOutcome takes, so
-// the appender needs no filesystem of its own.
-func appendOutcomeFile(path string, p []byte) (int, error) {
-	return appendOutcomeFileWith(openOutcomeFile, path, p)
-}
-
-// appendOutcomeFileWith is appendOutcomeFile through open, so a test can drive
-// the open and write failures a healthy host does not offer.
-func appendOutcomeFileWith(open func(path string) (io.WriteCloser, error), path string, p []byte) (int, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return 0, err
-	}
-	fh, err := open(path)
-	if err != nil {
-		return 0, err
-	}
-	n, writeErr := fh.Write(p)
-	closeErr := fh.Close()
-	if writeErr != nil {
-		return n, writeErr
-	}
-	return n, closeErr
-}
-
-// openOutcomeFile opens path for appending, creating the file.
-func openOutcomeFile(path string) (io.WriteCloser, error) {
-	return os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+// can drive the size gate through the command (gt-mtzx6s). The town root and
+// clock stay in the signature for the existing callers; the lint writes no
+// ledger, so it reads neither the town root nor the clock (gt-suaka3).
+func runSpecLintAtWith(out, errOut io.Writer, _ string, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, _ time.Time, opts specLintOpts) error {
+	return specLintVerdict(out, errOut, beadID, spec, showErr, templatePath, hint, asJSON, opts)
 }
 
 // writeSpecAdvice prints each lint advisory on its own "advice:" line in w.

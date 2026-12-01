@@ -264,7 +264,7 @@ entries:
     why: the per-bead startup failure records gt sling writes (internal/dispatch/startup_backoff.go), which the daemon's dispatchers read before re-slinging
   - path: .runtime/spec-lint
     owner: daemon
-    why: the manual lint ledger gt spec lint appends (internal/specdispatch/lintlog.go)
+    why: the manual lint ledger a retired gt spec lint append wrote (internal/cmd/spec.go), no longer written; nothing writes the file now, so existing towns may still hold it
   - path: .runtime/supervisor
     owner: daemon
     why: the action log internal/supervisor/supervisor.go writes when it restarts a session
