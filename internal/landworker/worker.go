@@ -196,6 +196,8 @@ type Worker struct {
 	// PostLand, when set, runs the rig's post-landing command after each
 	// new landing (never after a record repair).
 	PostLand PostLandTrigger
+	// PostLandIntegration is the rig's landed-integration runner (gt-bvh58k).
+	PostLandIntegration *PostLandRunner
 	// HumanActor is the human's recorded identity, the town's overseer name,
 	// which the daemon reads from the town config. A submission whose actor is
 	// this identity is refused: the human must not be the name the dashboard
@@ -554,7 +556,7 @@ func (w *Worker) Pass(ctx context.Context) Report {
 		// and the reads share one PostLandStatusPassBudget (each also bounded
 		// by PostLandStatusReadTimeout), so a stalled remote cannot hold the
 		// pass either (gt-gg9hv.7.1).
-		if w.PostLand != nil {
+		if w.PostLand != nil || w.PostLandIntegration != nil {
 			w.pollPending(ctx)
 		}
 		// Last, so a slow or failing sweep never holds up a landing this
@@ -571,7 +573,12 @@ func (w *Worker) Pass(ctx context.Context) Report {
 // ended, however it ended: a read cut off by its budget counts, so a stalled
 // remote is not tried again before pollDue says the interval has passed.
 func (w *Worker) pollPending(ctx context.Context) {
-	w.PostLand.PollPending(ctx)
+	if w.PostLand != nil {
+		w.PostLand.PollPending(ctx)
+	}
+	if w.PostLandIntegration != nil {
+		w.PostLandIntegration.PollPending(ctx)
+	}
 	w.lastPollEnd = w.now()
 }
 
@@ -579,6 +586,17 @@ func (w *Worker) pollPending(ctx context.Context) {
 // last poll ended at least PostLandStatusPollInterval ago, or none ran yet.
 func (w *Worker) pollDue() bool {
 	return w.lastPollEnd.IsZero() || w.now().Sub(w.lastPollEnd) >= PostLandStatusPollInterval
+}
+
+// triggerPostLand triggers pl on each runner that is set. Either may be nil
+// alone, so each is checked here rather than by the caller.
+func (w *Worker) triggerPostLand(ctx context.Context, pl PostLand) {
+	if w.PostLand != nil {
+		w.PostLand.Trigger(ctx, pl)
+	}
+	if w.PostLandIntegration != nil {
+		w.PostLandIntegration.Trigger(ctx, pl)
+	}
 }
 
 // writeBackoff records the beads whose landing is failing and waiting for a
@@ -1603,7 +1621,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	// a green one read, about every interval. The poll is rate-limited here because
 	// PollPending's budget is per call and a read it cuts off learns nothing: a
 	// stalled remote would otherwise cost the whole budget at every landing start.
-	if w.PostLand != nil && !w.draining() && w.pollDue() {
+	if (w.PostLand != nil || w.PostLandIntegration != nil) && !w.draining() && w.pollDue() {
 		w.pollPending(ctx)
 	}
 	timeout := w.LandTimeout
@@ -2274,8 +2292,8 @@ func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Resu
 	if res.LandedCommit != "" && work.Target == w.WatchTarget {
 		w.lastSeen = res.LandedCommit
 	}
-	if w.PostLand != nil && res.LandedCommit != "" {
-		w.PostLand.Trigger(ctx, PostLand{BeadID: work.BeadID, Commit: res.LandedCommit, Target: work.Target})
+	if (w.PostLand != nil || w.PostLandIntegration != nil) && res.LandedCommit != "" {
+		w.triggerPostLand(ctx, PostLand{BeadID: work.BeadID, Commit: res.LandedCommit, Target: work.Target})
 	}
 	if w.Reverts != nil && res.Deferred == nil {
 		w.Reverts.RevertLanded(ctx, work, res)
@@ -2291,7 +2309,7 @@ func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Resu
 // restart cut short (gt-gb4ij): when the tip is a recorded landing but the
 // last verdict was at another commit, the landing's run starts again.
 func (w *Worker) watchTarget(ctx context.Context) {
-	if w.WatchTarget == "" || w.PostLand == nil || ctx.Err() != nil {
+	if w.WatchTarget == "" || (w.PostLand == nil && w.PostLandIntegration == nil) || ctx.Err() != nil {
 		return
 	}
 	tip, err := w.Remote.BranchTip(w.WatchTarget)
@@ -2319,12 +2337,12 @@ func (w *Worker) watchTarget(ctx context.Context) {
 		// unless that was before a restart and no verdict was reached.
 		if resume {
 			w.logf("%s tip %s (landed by %s) has no post-landing verdict (last at %s; a restart cut its run short); running it again", w.WatchTarget, short(tip), rec.BeadID, short(from))
-			w.PostLand.Trigger(ctx, PostLand{BeadID: rec.BeadID, Commit: tip, Target: w.WatchTarget})
+			w.triggerPostLand(ctx, PostLand{BeadID: rec.BeadID, Commit: tip, Target: w.WatchTarget})
 		}
 		return
 	}
 	w.logf("%s moved %s..%s without a landing (a direct push); running the post-landing command at %s", w.WatchTarget, short(from), short(tip), short(tip))
-	w.PostLand.Trigger(ctx, PostLand{Commit: tip, Target: w.WatchTarget, Direct: true, From: from})
+	w.triggerPostLand(ctx, PostLand{Commit: tip, Target: w.WatchTarget, Direct: true, From: from})
 }
 
 // seedLastSeen is the newest commit a post-landing run reached a verdict at
