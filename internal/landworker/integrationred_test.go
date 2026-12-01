@@ -68,36 +68,60 @@ func TestIntegrationRedFilesOrComments(t *testing.T) {
 
 func TestIntegrationRedRedReadsLog(t *testing.T) {
 	t.Parallel()
+	const prefix = "post-land integration red: gastown "
 	for _, tc := range []struct {
 		name   string
 		log    func(context.Context, PostLand) (string, error)
+		pre    []string // open before the red run, by title after prefix
 		titles []string
+		closed []string
 	}{
 		{"two fails", func(context.Context, PostLand) (string, error) {
 			return "landed-test: FAIL a TestA\nlanded-test: FAIL b TestB\n", nil
-		}, []string{"post-land integration red: gastown a TestA", "post-land integration red: gastown b TestB"}},
-		{"nil log", nil, []string{"post-land integration red: gastown (no test named)"}},
+		}, nil, []string{"post-land integration red: gastown a TestA", "post-land integration red: gastown b TestB"}, nil},
+		{"nil log", nil, nil, []string{"post-land integration red: gastown (no test named)"}, nil},
 		{"failing log", func(context.Context, PostLand) (string, error) {
 			return "", errors.New("open log: permission denied")
-		}, []string{"post-land integration red: gastown (no test named)"}},
+		}, nil, []string{"post-land integration red: gastown (no test named)"}, nil},
+		{"one fail files, one pass closes", func(context.Context, PostLand) (string, error) {
+			return "landed-test: FAIL a TestA\nlanded-test: PASS b TestB\n", nil
+		}, []string{"b TestB"}, []string{"post-land integration red: gastown a TestA"}, []string{"post-land integration red: gastown b TestB"}},
+		{"unreadable log closes nothing", func(context.Context, PostLand) (string, error) {
+			return "landed-test: PASS b TestB\n", errors.New("open log: connection reset") // a partial log must not be trusted
+		}, []string{"b TestB"}, []string{prefix + "(no test named)", prefix + "b TestB"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bd := &integrationRedTestBeads{Fake: beadsfake.New()}
+			for _, key := range tc.pre {
+				if _, err := bd.Create(beads.CreateOptions{Title: prefix + key, Labels: []string{LabelPostLandIntegrationRed}, Priority: 1}); err != nil {
+					t.Fatalf("pre-create %q: %v", key, err)
+				}
+			}
 			r := &IntegrationRed{Rig: "gastown", Beads: bd, Log: tc.log}
 			r.Red(context.Background(), "integration", PostLand{BeadID: "gt-land1", Commit: "c0ffee"}, PostLandResult{ExitCode: 1})
 			open, err := bd.List(beads.ListOptions{Status: "open", Label: LabelPostLandIntegrationRed, Priority: -1})
 			var got []string
 			for _, is := range open {
 				got = append(got, is.Title)
-				if !strings.Contains(is.Description, "commit c0ffee") || !strings.Contains(is.Description, "landed by gt-land1") {
+				if !slices.Contains(tc.pre, strings.TrimPrefix(is.Title, prefix)) &&
+					(!strings.Contains(is.Description, "commit c0ffee") || !strings.Contains(is.Description, "landed by gt-land1")) {
 					t.Fatalf("bead %q description %q; want the landed commit and bead", is.Title, is.Description)
+				}
+			}
+			all, err := bd.Fake.List(beads.ListOptions{Status: "all", Label: LabelPostLandIntegrationRed, Priority: -1})
+			var closed []string
+			for _, is := range all {
+				if is.Status == "closed" {
+					closed = append(closed, is.Title)
 				}
 			}
 			slices.Sort(got)
 			slices.Sort(tc.titles)
-			if err != nil || !slices.Equal(got, tc.titles) {
-				t.Fatalf("open %q, err %v; want %q", got, err, tc.titles)
+			slices.Sort(closed)
+			slices.Sort(tc.closed)
+			if err != nil || !slices.Equal(got, tc.titles) || !slices.Equal(closed, tc.closed) {
+				t.Fatalf("open %q, closed %q, err %v; want %q and %q", got, closed, err, tc.titles, tc.closed)
 			}
 			if reds, err := bd.List(beads.ListOptions{Status: "open", Label: LabelRedMain, Priority: -1}); err != nil || len(reds) != 0 {
 				t.Fatalf("red-main beads %v, err %v; want nothing reverted", reds, err)
