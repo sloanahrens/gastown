@@ -248,6 +248,13 @@ func claudePlanWindowInstants(samples []ClaudePlanSample) []int64 {
 // be written; the weeks are still the best the poll can answer. An unreadable
 // history is never appended to, since every window in the samples would look new.
 func (r *ClaudePlanReader) claudePlanWeeks(samples []ClaudePlanSample, now time.Time) ([]ClaudePlanWeek, error) {
+	return r.claudePlanWeeksWith(samples, now, appendClaudePlanWeeks)
+}
+
+// claudePlanWeeksWith is claudePlanWeeks with its closeout append injected, so a
+// test refuses the append the way a read-only town does without a read-only
+// mount. The append runs only when the history read succeeded.
+func (r *ClaudePlanReader) claudePlanWeeksWith(samples []ClaudePlanSample, now time.Time, appendWeeks func(path string, weeks []ClaudePlanWeek) error) ([]ClaudePlanWeek, error) {
 	history, readErr := r.readHistory()
 	weeks := claudePlanWeeksFromSamples(samples)
 	weeks = append(claudePlanCarriedWeeks(samples, weeks, history, now), weeks...)
@@ -269,7 +276,7 @@ func (r *ClaudePlanReader) claudePlanWeeks(samples []ClaudePlanSample, now time.
 	if len(fresh) == 0 {
 		return history, readErr
 	}
-	return history, errors.Join(readErr, appendClaudePlanWeeks(r.historyPath, fresh))
+	return history, errors.Join(readErr, appendWeeks(r.historyPath, fresh))
 }
 
 // readHistory is the closeouts on record: the series-side file's and, when the
