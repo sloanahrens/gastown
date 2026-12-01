@@ -34,24 +34,15 @@ func (c countingBeads) Show(id string) (*beads.Issue, error) {
 	return c.Client.Show(id)
 }
 
-// TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead drives the production
-// launch against a real bd store: the bead travels from the container through
-// the client the launch resolves for it into SpawnSpec.TaskFile, and the launch
-// reads it once. The unit tier answers the bead read with a fake, so the store
-// and the routing between them are only exercised here (gt-594jgj, gt-8w5v21).
-func TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead(t *testing.T) {
-	if _, err := exec.LookPath("bd"); err != nil {
-		t.Skip("bd not installed, skipping integration test")
-	}
-	testutil.RequireDoltContainer(t)
-
-	n := taskFileLaunchCounter.Add(1)
-	prefix := fmt.Sprintf("tf%d", n)
+// taskBeadITStore builds a town whose rig database answers to prefix: the rig
+// settings the sandbox spawn reads its Forgejo remote from, the routes that send
+// the prefix's beads to that database, and the database itself. It returns the
+// rig path and a client for the database.
+func taskBeadITStore(t *testing.T, prefix string) (string, *beads.Beads) {
 	town := t.TempDir()
 	rigPath := filepath.Join(town, "gastown")
 	mayorRigPath := filepath.Join(rigPath, "mayor", "rig")
 
-	// The rig settings the sandbox spawn reads its Forgejo remote from.
 	settings := filepath.Join(rigPath, "settings")
 	if err := os.MkdirAll(settings, 0o755); err != nil {
 		t.Fatal(err)
@@ -79,8 +70,21 @@ func TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	initBeadsDBWithPrefix(t, mayorRigPath, prefix)
+	return rigPath, beads.NewPinned(filepath.Join(mayorRigPath, ".beads"))
+}
 
-	db := beads.NewPinned(filepath.Join(mayorRigPath, ".beads"))
+// TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead drives the production
+// launch against a real bd store: the bead travels from the container through
+// the client the launch resolves for it into SpawnSpec.TaskFile, and the launch
+// reads it once. The unit tier answers the bead read with a fake, so the store
+// and the routing between them are only exercised here (gt-594jgj, gt-8w5v21).
+func TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead(t *testing.T) {
+	if _, err := exec.LookPath("bd"); err != nil {
+		t.Skip("bd not installed, skipping integration test")
+	}
+	testutil.RequireDoltContainer(t)
+
+	rigPath, db := taskBeadITStore(t, fmt.Sprintf("tf%d", taskFileLaunchCounter.Add(1)))
 	issue, err := db.Create(beads.CreateOptions{
 		Title:       "Render the spawn's task file",
 		Description: "The seat reads its task from TASK.md.",
@@ -145,6 +149,63 @@ func TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&shows); got != 1 {
 		t.Errorf("Show calls = %d, want 1: the launch reads the work bead once", got)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %q, want none for a readable bead", warnings)
+	}
+}
+
+// TestIntegrationLaunchBuildsTheTaskFileFromTaskBead drives the production launch
+// with TaskBead set and no Issue against a real bd store: the launch reads the
+// bead through the store it resolves for it, and the SpawnSpec names that bead as
+// the work bead and carries its title in the task file (gt-borv95).
+func TestIntegrationLaunchBuildsTheTaskFileFromTaskBead(t *testing.T) {
+	if _, err := exec.LookPath("bd"); err != nil {
+		t.Skip("bd not installed, skipping integration test")
+	}
+	testutil.RequireDoltContainer(t)
+
+	rigPath, db := taskBeadITStore(t, fmt.Sprintf("tfb%d", taskFileLaunchCounter.Add(1)))
+	issue, err := db.Create(beads.CreateOptions{
+		Title:       "Start the seat from its task bead",
+		Description: "The seat was given this bead, not an issue.",
+		Priority:    2,
+	})
+	if err != nil {
+		t.Fatalf("create the task bead: %v", err)
+	}
+
+	workDir, _, w := setupSessionBranchTestRepo(t)
+	var warnings []string
+	m := &SessionManager{
+		tmux: newFakeSessionTmux(),
+		rig:  &rig.Rig{Name: "gastown", Path: rigPath},
+		gits: w.opener(),
+		warn: func(format string, args ...any) {
+			warnings = append(warnings, fmt.Sprintf(format, args...))
+		},
+	}
+	m.beadsAt = func(beadsDir string) beads.Client {
+		return beads.NewPinned(beadsDir)
+	}
+	backend := &recordingSandboxBackend{forgejo: "host.docker.internal", stopErr: errors.New("stop after prepare")}
+	err = m.launch("Toast", m.SessionName("Toast"), SessionStartOptions{
+		WorkDir:          workDir,
+		Backend:          backend,
+		TaskBead:         issue.ID,
+		RuntimeConfigDir: t.TempDir(),
+	})
+	if err == nil || !strings.Contains(err.Error(), "stop after prepare") {
+		t.Fatalf("launch = %v, want the backend's stop error after Prepare", err)
+	}
+	if backend.got == nil {
+		t.Fatal("Prepare was never called, so no SpawnSpec was built")
+	}
+	if backend.got.WorkBeadID != issue.ID {
+		t.Errorf("SpawnSpec.WorkBeadID = %q, want the task bead %q", backend.got.WorkBeadID, issue.ID)
+	}
+	if want := "# TASK " + issue.ID + ": " + issue.Title; !strings.Contains(string(backend.got.TaskFile), want) {
+		t.Errorf("SpawnSpec.TaskFile = %q, want it to carry %q", backend.got.TaskFile, want)
 	}
 	if len(warnings) != 0 {
 		t.Errorf("warnings = %q, want none for a readable bead", warnings)
