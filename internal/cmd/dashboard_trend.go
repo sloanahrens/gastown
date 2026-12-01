@@ -169,6 +169,7 @@ func buildTrendIn(now time.Time, recs []omRecord, stages []omStage, rejs []omRej
 		tr.Stages = kept
 	}
 	tr.EstimateDays = estimateDays(recs, hours[0].Hour, hours[trendHours-1].Hour.Add(time.Hour), loc)
+	tr.LandingDays = landingDays(recs, now, loc)
 	return tr
 }
 
