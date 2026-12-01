@@ -15,6 +15,79 @@ import (
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
+// countingReader is a series source that records whether it was read at all.
+type countingReader struct{ reads int }
+
+func (r *countingReader) Read([]byte) (int, error) {
+	r.reads++
+	return 0, io.EOF
+}
+
+// TestUsageWeeksCommand drives `gt usage weeks` with a town finder of its own:
+// the series on stdin saves under the town the finder names, and a town the
+// finder cannot name is refused before the series is read.
+func TestUsageWeeksCommand(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.October, 15, 12, 0, 0, 0, time.UTC)
+	closed := time.Date(2026, time.October, 12, 12, 0, 0, 0, time.UTC)
+	series := claudePlanSeriesLine(closed.Add(-24*time.Hour), 44, closed) + "\n"
+
+	finder := func(town string, err error) func() (string, error) {
+		return func() (string, error) { return town, err }
+	}
+	run := func(t *testing.T, findRoot func() (string, error), in io.Reader) (string, string, int) {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		c := newUsageWeeksCmd(findRoot, func() time.Time { return now })
+		c.SetArgs([]string{}) // else Execute takes the test binary's flags
+		c.SetIn(in)
+		c.SetOut(&out)
+		c.SetErr(&errOut)
+		code, _ := CodeOfErr(t, c)
+		return out.String(), errOut.String(), code
+	}
+
+	t.Run("saves the series under the found town", func(t *testing.T) {
+		t.Parallel()
+
+		town := t.TempDir()
+		out, errOut, code := run(t, finder(town, nil), strings.NewReader(series))
+		if code != 0 || out != "usage weeks: saved 1\n" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want the save with exit 0", code, out, errOut)
+		}
+		if _, err := os.Stat(dashboardClaudePlanWeeksPath(town)); err != nil {
+			t.Errorf("the closed week is not under the found town: %v", err)
+		}
+	})
+
+	t.Run("refuses a town that is not found before reading the series", func(t *testing.T) {
+		t.Parallel()
+
+		town, in := t.TempDir(), &countingReader{}
+		out, errOut, code := run(t, finder(town, errors.New("no town here")), in)
+		if code != 1 || !strings.Contains(errOut, "finding the town") || out != "" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want the town failure and no save", code, out, errOut)
+		}
+		if in.reads != 0 {
+			t.Errorf("the series was read %d times, want the refusal before any read", in.reads)
+		}
+		if _, err := os.Stat(dashboardClaudePlanWeeksPath(town)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("a refused run wrote a history: stat err = %v", err)
+		}
+	})
+
+	t.Run("refuses an argument", func(t *testing.T) {
+		t.Parallel()
+
+		c := newUsageWeeksCmd(finder(t.TempDir(), nil), func() time.Time { return now })
+		c.SetArgs([]string{"extra"})
+		if err := c.Execute(); err == nil || !strings.Contains(err.Error(), "unknown command") {
+			t.Fatalf("Execute error = %v, want the argument refused", err)
+		}
+	})
+}
+
 // TestUsageWeeks is the save `gt usage weeks` makes: a series read from a
 // reader lands its closed weeks under the town and prints how many rows were
 // added, and a series that is empty, unreadable, unsavable or unprintable is

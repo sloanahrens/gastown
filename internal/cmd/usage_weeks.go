@@ -5,8 +5,46 @@ import (
 	"io"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/workspace"
 )
+
+func init() {
+	usageCmd.AddCommand(newUsageWeeksCmd(workspace.FindFromCwdOrError, time.Now))
+}
+
+func newUsageWeeksCmd(findRoot func() (string, error), now func() time.Time) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "weeks",
+		Short: "Save the closed weeks of a Claude plan sample series read from stdin",
+		Long: `Read the Claude plan sample series on stdin and save its closed weeks into the
+town's weekly history. Only closed windows are saved, since the open week's
+percentage is not final, and a series with no sample is refused.`,
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := runUsageWeeksCommand(cmd.InOrStdin(), findRoot, now(), cmd.OutOrStdout()); err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "gt usage weeks: %v\n", err)
+				return NewSilentExit(1)
+			}
+			return nil
+		},
+	}
+	return cmd
+}
+
+// runUsageWeeksCommand saves the series read from in under the town findRoot
+// names. The town is found before in is read, so a run with no town does not
+// consume the series.
+func runUsageWeeksCommand(in io.Reader, findRoot func() (string, error), now time.Time, out io.Writer) error {
+	townRoot, err := findRoot()
+	if err != nil {
+		return fmt.Errorf("finding the town: %w", err)
+	}
+	return runUsageWeeks(in, townRoot, now, out)
+}
 
 // runUsageWeeks saves the closed weeks of the Claude plan sample series read
 // from in into the town's weekly history, and prints how many rows the save
