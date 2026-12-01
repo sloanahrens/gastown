@@ -289,8 +289,8 @@ type SessionStartOptions struct {
 	// Issue is an optional issue ID to work on.
 	Issue string
 
-	// TaskBead names the bead the seat was given when Issue is empty. The
-	// launch reads it for the task file only; it does not hook the bead.
+	// TaskBead names the bead a seat was given when Issue is empty. The helper
+	// taskBead reads it; no launch sets it yet.
 	TaskBead string
 
 	// Command overrides the default "claude" command.

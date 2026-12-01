@@ -11,14 +11,14 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// countingBeads counts the Show reads a launch's helper makes against the fake
-// store behind it.
-type countingBeads struct {
+// taskBeadTestCountingBeads counts the Show reads a launch's helper makes
+// against the fake store behind it.
+type taskBeadTestCountingBeads struct {
 	beads.Client
 	shows int
 }
 
-func (c *countingBeads) Show(id string) (*beads.Issue, error) {
+func (c *taskBeadTestCountingBeads) Show(id string) (*beads.Issue, error) {
 	c.shows++
 	return c.Client.Show(id)
 }
@@ -99,7 +99,7 @@ func TestSessionManagerTaskBeadPicksTheLaunchWorkBead(t *testing.T) {
 				beads.Issue{ID: "gt-closed", Title: "closed work", Status: "closed"},
 				beads.Issue{ID: "gt-tomb", Title: "tombstoned work", Status: "tombstone"},
 			)
-			counter := &countingBeads{Client: db}
+			counter := &taskBeadTestCountingBeads{Client: db}
 			var warnings []string
 			m := newTestSessionManager(&rig.Rig{Name: "gastown", Path: filepath.Join(t.TempDir(), "gastown")})
 			m.beadsAt = func(string) beads.Client { return counter }
