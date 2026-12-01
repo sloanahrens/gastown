@@ -425,6 +425,9 @@ func (d *Daemon) runImagePinLayersTick(at time.Time) (bool, string, error) {
 	if err := run(ctx, at); err != nil {
 		return false, decision.note, err
 	}
+	// The completed check is the patrol's last run for gt jobs, as well as the
+	// day record below.
+	d.recordPatrolRun(&d.imagePinLayersRecord, imagePinLayersPatrol, at)
 	if err := writeImagePinLayersLastRun(record, at); err != nil {
 		return true, decision.note, fmt.Errorf("recording the image pin layers run: %w", err)
 	}
