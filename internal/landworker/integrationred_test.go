@@ -1,6 +1,7 @@
 package landworker
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -62,6 +63,46 @@ func TestIntegrationRedFilesOrComments(t *testing.T) {
 			!(strings.Contains(is.Description, fs[0].Detail) || strings.Contains(is.Description, fs[1].Detail)) {
 			t.Fatalf("bead %+v; want P1, its finding, the label and the landing", is)
 		}
+	}
+}
+
+func TestIntegrationRedRedReadsLog(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		log    func(context.Context, PostLand) (string, error)
+		titles []string
+	}{
+		{"two fails", func(context.Context, PostLand) (string, error) {
+			return "landed-test: FAIL a TestA\nlanded-test: FAIL b TestB\n", nil
+		}, []string{"post-land integration red: gastown a TestA", "post-land integration red: gastown b TestB"}},
+		{"nil log", nil, []string{"post-land integration red: gastown (no test named)"}},
+		{"failing log", func(context.Context, PostLand) (string, error) {
+			return "", errors.New("open log: permission denied")
+		}, []string{"post-land integration red: gastown (no test named)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bd := &integrationRedTestBeads{Fake: beadsfake.New()}
+			r := &IntegrationRed{Rig: "gastown", Beads: bd, Log: tc.log}
+			r.Red(context.Background(), "integration", PostLand{BeadID: "gt-land1", Commit: "c0ffee"}, PostLandResult{ExitCode: 1})
+			open, err := bd.List(beads.ListOptions{Status: "open", Label: LabelPostLandIntegrationRed, Priority: -1})
+			var got []string
+			for _, is := range open {
+				got = append(got, is.Title)
+				if !strings.Contains(is.Description, "commit c0ffee") || !strings.Contains(is.Description, "landed by gt-land1") {
+					t.Fatalf("bead %q description %q; want the landed commit and bead", is.Title, is.Description)
+				}
+			}
+			slices.Sort(got)
+			slices.Sort(tc.titles)
+			if err != nil || !slices.Equal(got, tc.titles) {
+				t.Fatalf("open %q, err %v; want %q", got, err, tc.titles)
+			}
+			if reds, err := bd.List(beads.ListOptions{Status: "open", Label: LabelRedMain, Priority: -1}); err != nil || len(reds) != 0 {
+				t.Fatalf("red-main beads %v, err %v; want nothing reverted", reds, err)
+			}
+		})
 	}
 }
 

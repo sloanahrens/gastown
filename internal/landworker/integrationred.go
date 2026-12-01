@@ -2,6 +2,7 @@ package landworker
 
 import (
 	"context"
+	"errors"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
@@ -17,6 +18,21 @@ type IntegrationRed struct {
 	Beads RedMainBeads
 	Log   func(ctx context.Context, pl PostLand) (string, error)
 	Logf  func(format string, args ...any)
+}
+
+// Red is the OnRed handler for a red post-land integration run (gt-g2w2fs): it
+// reads the landing's log through Log and files what IntegrationFindings makes
+// of it. It reverts nothing and writes no main state. A nil Log is a read
+// error, so the run still files the one bead naming no test.
+func (r *IntegrationRed) Red(ctx context.Context, _ string, pl PostLand, _ PostLandResult) {
+	var log string
+	var err error
+	if r.Log == nil {
+		err = errors.New("no log reader is configured")
+	} else {
+		log, err = r.Log(ctx, pl)
+	}
+	r.File(pl, IntegrationFindings(r.Rig, pl.Commit, log, err))
 }
 
 // File files one P1 bead per finding, or comments on the open bead with the
