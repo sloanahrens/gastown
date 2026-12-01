@@ -1110,3 +1110,116 @@ func TestDeepSeekPatrolConfigDecode(t *testing.T) {
 		})
 	}
 }
+
+// TestDeepSeekPerHour: the spend rate is the sum of the falls between neighboring
+// balance rows in the hour ending at now, over the hours between the first and
+// last of those rows. A rise is a top-up: it is neither counted nor netted. A
+// rate that cannot be measured is nil, never zero.
+func TestDeepSeekPerHour(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
+	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
+	total := func(v float64) *float64 { return &v }
+	balance := func(when time.Time, v *float64) beads.Sample {
+		return beads.Sample{Kind: beads.SampleKindDeepSeekBalance, At: when, Total: v}
+	}
+
+	tests := []struct {
+		name    string
+		rows    []beads.Sample
+		want    float64
+		wantNil bool
+	}{
+		{
+			name: "newest first with one top-up between",
+			rows: []beads.Sample{
+				balance(at(0), total(85)),
+				balance(at(-10), total(95)),
+				balance(at(-15), total(90)),
+				balance(at(-30), total(100)),
+			},
+			// The falls are 100 to 90 and 95 to 85: 20 over half an hour.
+			want: 40,
+		},
+		{
+			name:    "one row",
+			rows:    []beads.Sample{balance(at(0), total(50))},
+			wantNil: true,
+		},
+		{
+			name: "rows older than an hour",
+			rows: []beads.Sample{
+				balance(at(-90), total(100)),
+				balance(at(-61), total(90)),
+			},
+			wantNil: true,
+		},
+		{
+			name: "one row in the hour and one older",
+			rows: []beads.Sample{
+				balance(at(-61), total(100)),
+				balance(at(-30), total(90)),
+			},
+			wantNil: true,
+		},
+		{
+			name: "one row in the hour and one after now",
+			rows: []beads.Sample{
+				balance(at(-30), total(100)),
+				balance(at(30), total(50)),
+			},
+			wantNil: true,
+		},
+		{
+			name: "rows with no Total",
+			rows: []beads.Sample{
+				balance(at(-30), nil),
+				balance(at(0), nil),
+			},
+			wantNil: true,
+		},
+		{
+			name: "rows without Total are skipped",
+			rows: []beads.Sample{
+				balance(at(-30), total(100)),
+				balance(at(-15), nil),
+				balance(at(0), total(90)),
+			},
+			want: 20,
+		},
+		{
+			name: "rows at one instant",
+			rows: []beads.Sample{
+				balance(at(0), total(100)),
+				balance(at(0), total(90)),
+			},
+			wantNil: true,
+		},
+		{
+			name: "unchanged balance across time",
+			rows: []beads.Sample{
+				balance(at(-59), total(100)),
+				balance(at(0), total(100)),
+			},
+			want: 0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := deepSeekPerHour(tt.rows, now)
+			if tt.wantNil {
+				if got != nil {
+					t.Fatalf("deepSeekPerHour = %v, want nil: a rate needs two measured rows with time between them", *got)
+				}
+				return
+			}
+			if got == nil {
+				t.Fatalf("deepSeekPerHour = nil, want %v", tt.want)
+			}
+			if *got != tt.want {
+				t.Errorf("deepSeekPerHour = %v, want %v", *got, tt.want)
+			}
+		})
+	}
+}
