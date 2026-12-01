@@ -23,6 +23,16 @@ const fixturePkg = "./fixture"
 
 var fixtureTests = []string{"TestA", "TestB", "TestC", "TestD", "TestE", "TestF", "TestG", "TestH", "TestI", "TestJ"}
 
+// runFlag returns argv's joined -test.run= pattern, or "" if argv has none.
+func runFlag(argv []string) string {
+	for _, a := range argv {
+		if p, ok := strings.CutPrefix(a, "-test.run="); ok {
+			return p
+		}
+	}
+	return ""
+}
+
 // shardFake is the Exec a shard test injects. The build succeeds, -test.list
 // prints the listed tests, and a -test.run command reports each listed test its
 // pattern selects, as a test binary does with -test.v=test2json. A dropped test
@@ -50,7 +60,7 @@ type shardCall struct {
 }
 
 func (f *shardFake) exec(dir string, _ []string, argv []string, out io.Writer) int {
-	if slices.Contains(argv, "-test.run") && f.hold != nil {
+	if runFlag(argv) != "" && f.hold != nil {
 		f.started <- dir
 		select {
 		case <-f.hold:
@@ -60,6 +70,7 @@ func (f *shardFake) exec(dir string, _ []string, argv []string, out io.Writer) i
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, shardCall{dir: dir, argv: argv})
+	pattern := runFlag(argv)
 	switch {
 	case slices.Contains(argv, "-c"):
 		if f.buildFails {
@@ -76,8 +87,7 @@ func (f *shardFake) exec(dir string, _ []string, argv []string, out io.Writer) i
 			fmt.Fprintln(out, n)
 		}
 		return 0
-	case slices.Contains(argv, "-test.run"):
-		pattern := argv[slices.Index(argv, "-test.run")+1]
+	case pattern != "":
 		f.patterns = append(f.patterns, pattern)
 		selects := regexp.MustCompile(pattern)
 		code := 0
@@ -158,6 +168,29 @@ func TestShardedPackageRunsEveryListedTestOnce(t *testing.T) {
 		if hits != 1 {
 			t.Errorf("%s selected by %d shard patterns, want 1: %q", n, hits, f.patterns)
 		}
+	}
+}
+
+// TestShardCommandFlagsJoined: every shard argument is a -test. flag joined to its value (gt-lzwyc8).
+func TestShardCommandFlagsJoined(t *testing.T) {
+	t.Parallel()
+	f := &shardFake{listed: fixtureTests}
+	var stderr bytes.Buffer
+	shardRunner(t, f, &stderr).Tier(TierIntegration, ".", nil, taggedArgs, []string{fixturePkg})
+	var shards int
+	for _, c := range f.calls {
+		if runFlag(c.argv) == "" {
+			continue
+		}
+		shards++
+		for _, a := range c.argv[1:] { // the binary is the first argument: no prefix
+			if !strings.HasPrefix(a, "-test.") || (a != "-test.paniconexit0" && !strings.Contains(a, "=")) {
+				t.Errorf("shard argument %q is not a -test. flag joined to its value: %q", a, c.argv)
+			}
+		}
+	}
+	if shards != 3 {
+		t.Fatalf("shard runs = %d, want 3", shards)
 	}
 }
 
@@ -408,7 +441,7 @@ func TestShardsRunInThePackageDirectory(t *testing.T) {
 					if c.dir != tc.pkgDir {
 						t.Errorf("list ran in %q, want %q", c.dir, tc.pkgDir)
 					}
-				case slices.Contains(c.argv, "-test.run"):
+				case runFlag(c.argv) != "":
 					shards++
 					if c.dir != tc.pkgDir {
 						t.Errorf("shard ran in %q, want %q", c.dir, tc.pkgDir)
@@ -462,7 +495,7 @@ func TestShardPlanNamingAContainerPackageRunsItWhole(t *testing.T) {
 	for _, c := range fake.calls {
 		if c.argv[0] == "gt" && c.argv[len(c.argv)-1] == "./internal/beads" {
 			runs++
-			if slices.Contains(c.argv, "-test.run") || slices.Contains(c.argv, "-c") {
+			if runFlag(c.argv) != "" || slices.Contains(c.argv, "-c") {
 				t.Errorf("container package ran sharded: %q", c.argv)
 			}
 		}
