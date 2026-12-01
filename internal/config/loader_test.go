@@ -267,6 +267,49 @@ func TestPostLandStatusContextIsReadFromTheRigSettings(t *testing.T) {
 	}
 }
 
+// merge_queue.post_land_integration_status_context names the commit status
+// that carries a rig's landed-integration verdict. It round-trips when set and
+// stays empty when absent, which leaves that check off.
+func TestPostLandIntegrationStatusContextIsReadFromTheRigSettings(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		mq   *MergeQueueConfig
+		want string
+	}{
+		{
+			name: "set",
+			mq:   &MergeQueueConfig{PostLandIntegrationStatusContext: "ci / integration (push)"},
+			want: "ci / integration (push)",
+		},
+		{
+			name: "absent",
+			mq:   &MergeQueueConfig{PostLandCommand: "make test-slow"},
+			want: "",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "settings", "config.json")
+			if err := SaveRigSettings(path, &RigSettings{
+				Type:       "rig-settings",
+				Version:    1,
+				MergeQueue: tc.mq,
+			}); err != nil {
+				t.Fatalf("SaveRigSettings: %v", err)
+			}
+			loaded, err := LoadRigSettings(path)
+			if err != nil {
+				t.Fatalf("LoadRigSettings: %v", err)
+			}
+			if got := loaded.MergeQueue.PostLandIntegrationStatusContext; got != tc.want {
+				t.Fatalf("post_land_integration_status_context = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestRigSettingsToleratesTheRetiredOMQueueKey: landing.om_queue turned on the
 // om finding queue, which is gone (gt-50k2e). A rig settings file decodes
 // strictly, so the key stays declared or every rig whose file still sets it
