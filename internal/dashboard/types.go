@@ -735,6 +735,14 @@ type EstimateDay struct {
 	Within25    float64 `json:"within_25"`
 }
 
+// LandingDay is one local calendar day's landings: Day is its date in the
+// local zone and Landed counts every rig's landings on it. A day with no
+// landing is present with Landed 0 (gt-1vmtc9).
+type LandingDay struct {
+	Day    string `json:"day"`
+	Landed int    `json:"landed"`
+}
+
 // LandingsPause is the landing hold the Landings pane names. Reason is the hold
 // file's first line. Unknown is set when the health report that carries the
 // pause could not be read, so the pane says the pause is unknown rather than

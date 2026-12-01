@@ -238,6 +238,34 @@ func estimateDays(recs []omRecord, since, until time.Time, loc *time.Location) [
 	return out
 }
 
+// landingDays folds the landings of every rig into one LandingDay per local
+// calendar day of the last 14, oldest first and ending with now's local day
+// (gt-1vmtc9). A landing is placed by its day on loc, since landings are stamped
+// in UTC. The days are calendar dates, not 24-hour steps back from now, so a day
+// of 23 or 25 hours is still one day. A landing after now, or older than the
+// first day, is in no day.
+func landingDays(recs []omRecord, now time.Time, loc *time.Location) []dashboard.LandingDay {
+	const days = 14
+	y, m, d := now.In(loc).Date()
+	out := make([]dashboard.LandingDay, days)
+	index := make(map[string]int, days)
+	for i := range out {
+		// Noon keeps each day clear of a zone whose DST starts at midnight.
+		day := time.Date(y, m, d-(days-1-i), 12, 0, 0, 0, loc).Format("2006-01-02")
+		out[i] = dashboard.LandingDay{Day: day}
+		index[day] = i
+	}
+	for _, rec := range recs {
+		if rec.LandedAt.After(now) {
+			continue
+		}
+		if i, ok := index[rec.LandedAt.In(loc).Format("2006-01-02")]; ok {
+			out[i].Landed++
+		}
+	}
+	return out
+}
+
 // estimateMedianRatio is the middle ratio, the mean of the two middle values
 // when the count is even.
 func estimateMedianRatio(ratios []float64) float64 {
