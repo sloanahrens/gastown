@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/bdgateway"
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
@@ -92,18 +94,86 @@ func TestDoltWritesSectionRanksTheSixBusiestActors(t *testing.T) {
 			t.Errorf("err = %v, want the stats error", err)
 		}
 	})
-	t.Run("the registered section says the stats are not readable yet", func(t *testing.T) {
+}
+
+// TestDoltWritesFromGatewayStats drives the section through the adapter over the
+// gateway's stats: each actor's cumulative writes become its counts, an answer
+// with no actors is an error, an empty map is a gateway that wrote nothing, and
+// a failed call is returned as it came (gt-r94yc3).
+func TestDoltWritesFromGatewayStats(t *testing.T) {
+	t.Parallel()
+	at := func(m int) time.Time { return time.Date(2026, 12, 1, 12, m, 0, 0, time.UTC) }
+
+	t.Run("actors with writes become the per-actor counts", func(t *testing.T) {
 		t.Parallel()
-		for _, r := range doltSections.snapshot() {
-			if r.key == "writes" {
-				if _, err := r.read(context.Background(), time.Now()); !errors.Is(err, errDoltWritesNoStats) {
-					t.Errorf("registered read err = %v, want errDoltWritesNoStats", err)
-				}
-				return
-			}
+		reads := []bdgateway.GatewayStats{
+			{Actors: map[string]bdgateway.ActorStats{"a": {}, "b": {}, "c": {Reads: 99}}},
+			{Actors: map[string]bdgateway.ActorStats{"a": {Writes: 60}, "b": {Writes: 30}, "c": {Reads: 99}}},
 		}
-		t.Error("no writes section is registered")
+		i := 0
+		s := newDoltWritesSection(doltWritesFromStats(func(context.Context) (bdgateway.GatewayStats, error) {
+			i++
+			return reads[i-1], nil
+		}), func() time.Time { return at(10 * i) })
+		if _, err := s.read(context.Background(), time.Time{}); err != nil {
+			t.Fatalf("first read: %v", err)
+		}
+		got, err := s.read(context.Background(), time.Time{})
+		if err != nil {
+			t.Fatalf("second read: %v", err)
+		}
+		// c made read calls but wrote nothing, so it is not a write row.
+		if want := [][]string{{"a", "6.0"}, {"b", "3.0"}}; !reflect.DeepEqual(got.Rows, want) {
+			t.Errorf("rows = %q, want %q", got.Rows, want)
+		}
 	})
+
+	t.Run("an answer with no actors is an error", func(t *testing.T) {
+		t.Parallel()
+		s := newDoltWritesSection(doltWritesFromStats(func(context.Context) (bdgateway.GatewayStats, error) {
+			return bdgateway.GatewayStats{}, nil
+		}), time.Now)
+		_, err := s.read(context.Background(), time.Time{})
+		if err == nil || !strings.Contains(err.Error(), "no actors") {
+			t.Errorf("err = %v, want an error naming no actors", err)
+		}
+	})
+
+	t.Run("an empty actor map is an answer with no writes", func(t *testing.T) {
+		t.Parallel()
+		s := newDoltWritesSection(doltWritesFromStats(func(context.Context) (bdgateway.GatewayStats, error) {
+			return bdgateway.GatewayStats{Actors: map[string]bdgateway.ActorStats{}}, nil
+		}), time.Now)
+		got, err := s.read(context.Background(), time.Time{})
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if len(got.Rows) != 0 {
+			t.Errorf("rows = %q, want no rows", got.Rows)
+		}
+	})
+
+	t.Run("a failed stats call is returned as it came", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("gateway down")
+		s := newDoltWritesSection(doltWritesFromStats(func(context.Context) (bdgateway.GatewayStats, error) {
+			return bdgateway.GatewayStats{}, boom
+		}), time.Now)
+		if _, err := s.read(context.Background(), time.Time{}); err != boom {
+			t.Errorf("err = %v, want the stats error unchanged", err)
+		}
+	})
+}
+
+// TestDoltWritesSectionReadsTheGateway: the section's registered read is built
+// over the gateway pusher, so with no gateway configured its error is the
+// pusher's own (gt-r94yc3).
+func TestDoltWritesSectionReadsTheGateway(t *testing.T) {
+	t.Parallel()
+	read := newDoltWritesReader(func(string) string { return "" })
+	if _, err := read(context.Background(), time.Time{}); !errors.Is(err, bdgateway.ErrNoGatewayURL) {
+		t.Errorf("err = %v, want the pusher's no-gateway error", err)
+	}
 }
 
 // TestDoltWritesSectionCarriesTheHourAndThePeak: the writes of the six newest
