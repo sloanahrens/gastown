@@ -753,6 +753,18 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	// here (gt-fn9e6.26).
 	forgejoCfg := rig.ResolveForgejoConfigIn(d.repoFileOpener(), townRoot, rigName)
 	if forgejoCfg == nil {
+		// A rig that names the landed-integration status context holds the
+		// Forgejo client that reads it only through the block this branch is
+		// missing; without one a runner built anyway would call nil at its first
+		// status read. The manager's retry reports the refusal, as it does the
+		// unreadable-overseer-identity one (gt-c0haja). A settings read error is
+		// not this refusal (gt-841c96); an empty context falls through.
+		if status, err := rigPostLandIntegrationStatusContextErr(rigPath); err == nil && status != "" && d.postLandIntegrationRunners.client(rigName) == nil {
+			d.escalateAlert("landing-integration-client:"+rigName, "landing_worker", fmt.Sprintf(
+				"rig %s names the landed-integration status context %q but holds no Forgejo client, so its landing worker is not running and nothing is landing for it: add the merge_queue.forgejo block to %s",
+				rigName, status, filepath.Join(rigPath, "settings", "config.json")))
+			return nil, fmt.Errorf("rig %s: merge_queue.post_land_integration_status_context %q is set but no Forgejo client is stored, so the landed-integration check has no client to read it", rigName, status)
+		}
 		// Keyed per rig so the manager's retries upsert onto one escalation.
 		d.escalateAlert("landing-rig-config:"+rigName, "landing_worker", fmt.Sprintf(
 			"rig %s has no merge_queue.forgejo block, so it has no landing path and nothing is landing for it: add the block to %s",
