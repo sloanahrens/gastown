@@ -18,7 +18,7 @@ const (
 	polecatRef     = "registry.example.test/gastown/gastown-polecat@" + polecatDigest
 	imageRegBase   = "http://registry.internal:5001"
 	polecatDevURL  = imageRegBase + "/v2/gastown-polecat/manifests/dev"
-	polecatAccept  = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+	polecatAccept  = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
 	imageFix       = "gt town cluster render --polecat-image on the digest the registry answers"
 	bdGatewayFixTx = "gt bd workspace push through the push Service when the render includes it, else the exec-pod route"
 )
@@ -107,23 +107,40 @@ func TestRebootCheckImageDigest(t *testing.T) {
 			wantDetail: "the annotation and the registry both name " + polecatDigest,
 		},
 		{
+			name: "the registry answers an OCI index whose digest is the annotation's",
+			answer: imageAnswer{
+				deployment: daemonJSON(polecatRef),
+				headers:    "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.oci.image.index.v1+json\r\nDocker-Content-Digest: " + polecatDigest + "\r\n\r\n",
+			},
+			wantOK:     true,
+			wantDetail: "the annotation and the registry both name " + polecatDigest,
+		},
+		{
 			name:       "the annotation and the registry differ",
 			answer:     imageAnswer{deployment: daemonJSON(polecatRef), headers: curlHeaders(otherDigest)},
-			wantDetail: "the annotation names " + polecatDigest + ", the registry answers " + otherDigest,
+			wantDetail: "the annotation names " + polecatDigest + ", the registry answers " + otherDigest + " for " + polecatDevURL,
 			wantFix:    imageFix,
 		},
 		{
 			name:       "the registry answers no digest header",
 			answer:     imageAnswer{deployment: daemonJSON(polecatRef), headers: curlHeaders("")},
-			wantDetail: "the registry answered no Docker-Content-Digest header",
+			wantDetail: "the registry answered no Docker-Content-Digest header for " + polecatDevURL,
 		},
 		{
 			name:       "the registry answers a malformed digest",
 			answer:     imageAnswer{deployment: daemonJSON(polecatRef), headers: curlHeaders("latest")},
-			wantDetail: `the registry answered digest "latest", which is not sha256:<64 hex>`,
+			wantDetail: `the registry answered digest "latest" for ` + polecatDevURL + `, which is not sha256:<64 hex>`,
 		},
-		{name: "the registry answers 404", answer: imageAnswer{deployment: daemonJSON(polecatRef), headers: "HTTP/1.1 404\r\n\r\n"}, wantDetail: "the registry answered HTTP 404 for the manifest"},
-		{name: "the registry answer carries no status line", answer: imageAnswer{deployment: daemonJSON(polecatRef), headers: "no status line\r\n\r\n"}, wantDetail: "the registry read answered no HTTP status"},
+		{
+			name:       "the registry answers 404",
+			answer:     imageAnswer{deployment: daemonJSON(polecatRef), headers: "HTTP/1.1 404\r\n\r\n"},
+			wantDetail: "the registry answered HTTP 404 for the manifest at " + polecatDevURL,
+		},
+		{
+			name:       "the registry answer carries no status line",
+			answer:     imageAnswer{deployment: daemonJSON(polecatRef), headers: "no status line\r\n\r\n"},
+			wantDetail: "the registry read of " + polecatDevURL + " answered no HTTP status",
+		},
 		{
 			name: "the Deployment read fails",
 			answer: imageAnswer{
@@ -137,7 +154,7 @@ func TestRebootCheckImageDigest(t *testing.T) {
 				deployment: daemonJSON(polecatRef),
 				curlErr:    errors.New("curl: (7) failed to connect to registry.internal port 5001"),
 			},
-			wantDetail: "read the registry digest: curl: (7) failed to connect to registry.internal port 5001",
+			wantDetail: "read the registry digest at " + polecatDevURL + ": curl: (7) failed to connect to registry.internal port 5001",
 		},
 		{
 			name:       "the Deployment carries no annotation",

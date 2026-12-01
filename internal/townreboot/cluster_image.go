@@ -13,11 +13,14 @@ import (
 	"github.com/steveyegge/gastown/internal/imagevalues"
 )
 
-// polecatManifestAccept names both manifest types the polecat image can be
-// stored as, OCI or Docker v2, so the dev tag answers with its manifest
-// whichever shape the build pushed (gt-plvm2h).
+// polecatManifestAccept names the single-manifest types and the index types the
+// polecat image can be stored as, OCI or Docker v2. A registry answers an index
+// 404 MANIFEST_UNKNOWN unless the index type is named, so the dev tag answers
+// with its manifest or its index whichever shape the build pushed (gt-plvm2h).
 const polecatManifestAccept = "application/vnd.oci.image.manifest.v1+json, " +
-	"application/vnd.docker.distribution.manifest.v2+json"
+	"application/vnd.docker.distribution.manifest.v2+json, " +
+	"application/vnd.oci.image.index.v1+json, " +
+	"application/vnd.docker.distribution.manifest.list.v2+json"
 
 // polecatImageFix is the repair when the daemon Deployment's annotation and the
 // registry disagree: render the Deployment on the digest the registry serves
@@ -124,25 +127,25 @@ func polecatImageCheck(run Runner, registryBase string) Check {
 			_, want, _ := strings.Cut(annotation, "@")
 			out, err = run(ctx, "curl", "-sI", "-H", "Accept: "+polecatManifestAccept, manifestURL)
 			if err != nil {
-				return Result{Detail: fmt.Sprintf("read the registry digest: %v", err)}
+				return Result{Detail: fmt.Sprintf("read the registry digest at %s: %v", manifestURL, err)}
 			}
 			status, hasStatus := answerStatus(string(out))
 			if !hasStatus {
-				return Result{Detail: "the registry read answered no HTTP status"}
+				return Result{Detail: "the registry read of " + manifestURL + " answered no HTTP status"}
 			}
 			if status < 200 || status > 299 {
-				return Result{Detail: fmt.Sprintf("the registry answered HTTP %d for the manifest", status)}
+				return Result{Detail: fmt.Sprintf("the registry answered HTTP %d for the manifest at %s", status, manifestURL)}
 			}
 			got, found := headerValue(string(out), "Docker-Content-Digest")
 			if !found {
-				return Result{Detail: "the registry answered no Docker-Content-Digest header"}
+				return Result{Detail: "the registry answered no Docker-Content-Digest header for " + manifestURL}
 			}
 			if !imagevalues.ValidDigest(got) {
-				return Result{Detail: fmt.Sprintf("the registry answered digest %q, which is not sha256:<64 hex>", got)}
+				return Result{Detail: fmt.Sprintf("the registry answered digest %q for %s, which is not sha256:<64 hex>", got, manifestURL)}
 			}
 			if got != want {
 				return Result{
-					Detail: fmt.Sprintf("the annotation names %s, the registry answers %s", want, got),
+					Detail: fmt.Sprintf("the annotation names %s, the registry answers %s for %s", want, got, manifestURL),
 					Fix:    polecatImageFix,
 				}
 			}
