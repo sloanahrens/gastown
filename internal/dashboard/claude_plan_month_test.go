@@ -598,6 +598,83 @@ func TestClaudePlanReaderKeepsTheMonthsTheSeriesHasForgotten(t *testing.T) {
 	}
 }
 
+// A window both the history and the series name closes at the larger figure,
+// since the percentage only rises within one (gt-9sfwj8).
+func TestClaudePlanLargerCloseoutWins(t *testing.T) {
+	t.Parallel()
+
+	resets := planDate(2026, time.October, 12)
+	open := planDate(2026, time.October, 19).Unix()
+	closedSeries := []string{
+		planLine(planDate(2026, time.October, 10), 5, 30, resets.Unix()),
+		planLine(planDate(2026, time.October, 11), 5, 90, resets.Unix()),
+	}
+	for _, tt := range []struct {
+		name        string
+		lines       []string
+		history     []ClaudePlanWeek
+		wantCounted int
+		wantAvg     float64
+		wantCeiling int
+	}{
+		{
+			name:        "a history row of 0 yields the series' last reading",
+			lines:       closedSeries,
+			history:     []ClaudePlanWeek{planWeek(resets, 0)},
+			wantCounted: 1,
+			wantAvg:     90,
+			wantCeiling: 1,
+		},
+		{
+			name:        "a history row of 40 yields the series' last reading",
+			lines:       closedSeries,
+			history:     []ClaudePlanWeek{planWeek(resets, 40)},
+			wantCounted: 1,
+			wantAvg:     90,
+			wantCeiling: 1,
+		},
+		{
+			name:        "a history row above the series' last reading is kept",
+			lines:       closedSeries,
+			history:     []ClaudePlanWeek{planWeek(resets, 95)},
+			wantCounted: 1,
+			wantAvg:     95,
+			wantCeiling: 1,
+		},
+		{
+			// The month is the mean of the history's 50 and the open window's 14.
+			name:        "a window only the history names is unchanged",
+			lines:       []string{planLine(claudePlanNow, 4, 14, open)},
+			history:     []ClaudePlanWeek{planWeek(resets, 50)},
+			wantCounted: 2,
+			wantAvg:     32,
+			wantCeiling: 0,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := claudePlanFile(t, tt.lines...)
+			if err := appendClaudePlanWeeks(claudePlanWeeksPath(path), tt.history); err != nil {
+				t.Fatal(err)
+			}
+
+			p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
+			if p.Unavailable || p.StateError != "" {
+				t.Fatalf("the poll read an unavailable meter or failed a state write: %+v", p)
+			}
+			if p.WeeksCounted != tt.wantCounted {
+				t.Errorf("month_weeks = %d, want %d: a window must not be counted twice", p.WeeksCounted, tt.wantCounted)
+			}
+			if p.AvgWeeklyPct != tt.wantAvg {
+				t.Errorf("avg_weekly_pct = %v, want %v", p.AvgWeeklyPct, tt.wantAvg)
+			}
+			if p.WeeksAtCeiling != tt.wantCeiling {
+				t.Errorf("weeks_at_ceiling = %d, want %d", p.WeeksAtCeiling, tt.wantCeiling)
+			}
+		})
+	}
+}
+
 // A poll that first meets a reset after the tail has grown past the readings
 // that named the week before it still closes that week: its bounds are the
 // newest reset less a week, and its last percentage the newest reading from

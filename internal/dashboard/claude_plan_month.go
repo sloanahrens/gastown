@@ -241,6 +241,9 @@ func claudePlanWindowInstants(samples []ClaudePlanSample) []int64 {
 // window the newest reading is in. Windows whose reset has passed are recorded
 // on the first poll that meets them.
 //
+// A window both name is closed at the larger figure, since within a window the
+// percentage only rises. The rows appended to the file are unchanged.
+//
 // The returned error says the history could not be read or a closeout could not
 // be written; the weeks are still the best the poll can answer. An unreadable
 // history is never appended to, since every window in the samples would look new.
@@ -251,7 +254,8 @@ func (r *ClaudePlanReader) claudePlanWeeks(samples []ClaudePlanSample, now time.
 	sort.SliceStable(weeks, func(i, j int) bool { return weeks[i].ResetsAt < weeks[j].ResetsAt })
 	var fresh []ClaudePlanWeek
 	for _, w := range weeks {
-		if claudePlanHasWeek(history, w) {
+		if i := claudePlanWeekIndex(history, w); i >= 0 {
+			history[i].FinalPct = max(history[i].FinalPct, w.FinalPct)
 			continue
 		}
 		switch {
@@ -354,12 +358,17 @@ func claudePlanReadingAround(samples []ClaudePlanSample, instant int64) (float64
 
 // claudePlanHasWeek reports whether weeks holds the window.
 func claudePlanHasWeek(weeks []ClaudePlanWeek, w ClaudePlanWeek) bool {
-	for _, have := range weeks {
+	return claudePlanWeekIndex(weeks, w) >= 0
+}
+
+// claudePlanWeekIndex is the position of the window in weeks, or -1.
+func claudePlanWeekIndex(weeks []ClaudePlanWeek, w ClaudePlanWeek) int {
+	for i, have := range weeks {
 		if claudePlanSameWindow(have.ResetsAt, w.ResetsAt) {
-			return true
+			return i
 		}
 	}
-	return false
+	return -1
 }
 
 // readClaudePlanWeeks decodes the whole history, skipping a row that will not
