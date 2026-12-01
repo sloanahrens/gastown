@@ -27,6 +27,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -494,4 +495,37 @@ func (d *Daemon) stopDeepSeekBalancePatrol(stop func()) {
 	case <-timer.C:
 		d.logger.Printf("deepseek_balance: a tick is still running %s after the ticker stopped; Run leaves without it", bound)
 	}
+}
+
+// deepSeekPerHour returns the DeepSeek spend per hour over the hour ending at
+// now: the falls in Total between neighboring rows, in time order, over the
+// hours between the first and last of the rows measured. A rise is a top-up and
+// is neither counted nor netted. It returns nil when fewer than two rows carry a
+// Total in that hour or no time lies between them, because an unmeasured rate is
+// not zero.
+func deepSeekPerHour(rows []beads.Sample, now time.Time) *float64 {
+	cutoff := now.Add(-time.Hour)
+	var measured []beads.Sample
+	for _, r := range rows {
+		if r.Total == nil || r.At.Before(cutoff) || r.At.After(now) {
+			continue
+		}
+		measured = append(measured, r)
+	}
+	if len(measured) < 2 {
+		return nil
+	}
+	slices.SortStableFunc(measured, func(a, b beads.Sample) int { return a.At.Compare(b.At) })
+	span := measured[len(measured)-1].At.Sub(measured[0].At)
+	if span <= 0 {
+		return nil
+	}
+	var spent float64
+	for i := 1; i < len(measured); i++ {
+		if fall := *measured[i-1].Total - *measured[i].Total; fall > 0 {
+			spent += fall
+		}
+	}
+	perHour := spent / span.Hours()
+	return &perHour
 }
