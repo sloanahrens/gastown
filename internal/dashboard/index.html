@@ -69,6 +69,13 @@ td.n,th.n{text-align:right}
 .hrej{background:var(--red);border-radius:2px 2px 0 0}
 .hpts{background:var(--violet);border-radius:2px 2px 0 0}
 .hcap{height:4px;background:repeating-linear-gradient(45deg,var(--violet) 0 2px,transparent 2px 4px)}
+/* The landings-per-day bars. Scoped under .ldays: the velocity rows below share
+   the .dbars and .dbar class names, and their bars are absolutely placed. */
+.ldays .dbars{display:flex;align-items:stretch;gap:2px;height:150px}
+.ldays .dbar{position:static;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-width:0;text-align:center}
+.ldays .dbar i{display:block;min-height:1px}
+.ldays .dcount,.ldays .dday{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.ldays .dtoday i{opacity:.5}
 /* The velocity's difference rows, D1 and D2: one column per feed hour, each bar
    signed about the zero line and muted within noise. The label sits above the
    row, so the columns take the points row's full width (gt-vd91ny.7). */
