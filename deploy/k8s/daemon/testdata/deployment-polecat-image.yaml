@@ -147,6 +147,10 @@ spec:
               mountPath: /run/gt/xdg/gt/promote-beaver.key
               subPath: promote-beaver.key
               readOnly: true
+            - name: daemon-promote-devops-key
+              mountPath: /run/gt/xdg/gt/promote-devops.key
+              subPath: promote-devops.key
+              readOnly: true
             - name: daemon-om-daemon-token
               mountPath: /run/gt/xdg/gt/om-daemon-token
               subPath: om-daemon-token
@@ -266,6 +270,10 @@ spec:
         - name: daemon-promote-beaver-key
           secret:
             secretName: daemon-promote-beaver.key
+            defaultMode: 384
+        - name: daemon-promote-devops-key
+          secret:
+            secretName: daemon-promote-devops.key
             defaultMode: 384
         - name: daemon-om-daemon-token
           secret:
