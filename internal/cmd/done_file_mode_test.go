@@ -179,7 +179,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			}
 			g := tc.git // a copy: pushes is recorded under this subtest's parallel run
 			check := func(string) error { return tc.checkErr }
-			handled, err := runDoneFileMode(worktree, tc.status, &g, check, io.Discard, "", sub.SubmittedAt)
+			handled, err := runDoneFileMode(worktree, tc.status, &g, check, io.Discard, "", nil, sub.SubmittedAt)
 			// wantText names a refusal; otherwise wantErr must match (nil = no error).
 			errOK := (tc.wantText != "" && err != nil && strings.Contains(err.Error(), tc.wantText)) || (tc.wantText == "" && errors.Is(err, tc.wantErr))
 			if handled != tc.wantHandled || g.pushes != tc.wantPush || !errOK {
@@ -202,6 +202,57 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			}
 			if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != sub.Branch || s.Head != sub.Head || s.Target != sub.Target || !s.SubmittedAt.Equal(sub.SubmittedAt) {
 				t.Errorf("result = status %q, submission %+v, want done with %+v", got.Status, s, sub)
+			}
+		})
+	}
+}
+
+// TestNoBeadAccessFileModeRecordsFindings: a file-mode COMPLETED submit writes
+// each --finding into result.json marked and cleaned. A finding empty once
+// cleaned warns once and is not sent, and the submission is still written.
+func TestNoBeadAccessFileModeRecordsFindings(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		findings     []string
+		wantFindings []string
+		wantWarns    int
+	}{
+		"two findings are marked and cleaned": {
+			findings:     []string{"rig: gastown\n\nthe first\x07 finding", "the second finding"},
+			wantFindings: []string{"FINDING:\nrig: gastown\n\nthe first finding", "FINDING:\nthe second finding"},
+		},
+		"an empty finding warns once and is not sent": {
+			findings:     []string{"\x07", "the kept finding"},
+			wantFindings: []string{"FINDING:\nthe kept finding"},
+			wantWarns:    1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
+			g := &fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
+			var warn strings.Builder
+			handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "main", tc.findings, sub.SubmittedAt)
+			if !handled || err != nil || g.pushes != 1 {
+				t.Fatalf("runDoneFileMode = (handled %v, pushes %d, err %v), want the submission pushed once", handled, g.pushes, err)
+			}
+			if n := strings.Count(warn.String(), "not recorded"); n != tc.wantWarns {
+				t.Errorf("warnings = %d, want %d, in %q", n, tc.wantWarns, warn.String())
+			}
+			raw, err := os.ReadFile(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+			if err != nil {
+				t.Fatalf("reading result.json: %v", err)
+			}
+			got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
+			if verr != nil {
+				t.Fatalf("result.json does not validate: %v", verr)
+			}
+			if !slices.Equal(got.Findings, tc.wantFindings) {
+				t.Errorf("findings = %q, want %q", got.Findings, tc.wantFindings)
+			}
+			if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != sub.Branch {
+				t.Errorf("result = status %q, submission %+v, want the submission written", got.Status, s)
 			}
 		})
 	}
@@ -237,7 +288,7 @@ func TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch(t *testing.T) {
 			}
 			g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main", behind: staleBaseThreshold + 1, fetchErr: errors.New("offline")}
 			var warn strings.Builder
-			_, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "", time.Unix(1, 0))
+			_, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0))
 			if tc.wantText != "" && (err == nil || !strings.Contains(err.Error(), tc.wantText)) {
 				t.Fatalf("runDoneFileMode err = %v, want a refusal naming %q", err, tc.wantText)
 			}
@@ -278,7 +329,7 @@ func TestNoBeadAccessFileModeFetchesTheBaseBeforeThePush(t *testing.T) {
 				checked, fetchesAtCheck, pushesAtCheck = baseRef, g.fetches, g.pushes
 				return nil
 			}
-			if _, err := runDoneFileMode(worktree, ExitCompleted, g, check, io.Discard, tc.target, sub.SubmittedAt); err != nil {
+			if _, err := runDoneFileMode(worktree, ExitCompleted, g, check, io.Discard, tc.target, nil, sub.SubmittedAt); err != nil {
 				t.Fatalf("runDoneFileMode = %v, want the submission", err)
 			}
 			wantFetches := []string{mainRefspec, "+refs/heads/" + tc.wantBase + ":refs/remotes/origin/" + tc.wantBase}
@@ -309,7 +360,7 @@ func TestNoBeadAccessDoneStopsAFileModeSeatBeforeTheDoltPush(t *testing.T) {
 	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
 	writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), "# TASK\n")
 	pushes := 0
-	if err := runDoneFileModeOrPush(worktree, ExitCompleted, func() error { pushes++; return nil }, &fakeDoneSeatGit{}, passingBranchCheck, io.Discard, "", time.Unix(1, 0)); err == nil || !strings.Contains(err.Error(), "TASK.md") || pushes != 0 {
+	if err := runDoneFileModeOrPush(worktree, ExitCompleted, func() error { pushes++; return nil }, &fakeDoneSeatGit{}, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0)); err == nil || !strings.Contains(err.Error(), "TASK.md") || pushes != 0 {
 		t.Fatalf("runDoneFileModeOrPush = (pushes %d, err %v), want the refusal naming TASK.md before any push", pushes, err)
 	}
 }
