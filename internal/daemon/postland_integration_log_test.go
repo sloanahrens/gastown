@@ -41,6 +41,7 @@ func (a *postLandIntegrationLogTestAPI) JobLogs(_ context.Context, _, _ string, 
 }
 
 func TestPostLandIntegrationLogReadsNewestRunAndJoinsJobLogs(t *testing.T) {
+	t.Parallel()
 	api := &postLandIntegrationLogTestAPI{
 		runs: &forgejo.RunList{Runs: []forgejo.ActionRun{{ID: 5}, {ID: 9}, {ID: 7}}},
 		jobs: []forgejo.ActionRunJob{{ID: 21, Name: "build"}, {ID: 22, Name: "integration"}},
@@ -62,6 +63,7 @@ func TestPostLandIntegrationLogReadsNewestRunAndJoinsJobLogs(t *testing.T) {
 }
 
 func TestPostLandIntegrationLogRefusesEachFailingStep(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("forgejo unreachable")
 	run := &forgejo.RunList{Runs: []forgejo.ActionRun{{ID: 7}}}
 	job := []forgejo.ActionRunJob{{ID: 21, Name: "integration"}}
@@ -73,12 +75,14 @@ func TestPostLandIntegrationLogRefusesEachFailingStep(t *testing.T) {
 		{"list error", &postLandIntegrationLogTestAPI{runsErr: boom}, "listing the post-land-integration.yml runs of abc123"},
 		{"nil list", &postLandIntegrationLogTestAPI{}, "runs of abc123: the client returned no list"},
 		{"no run", &postLandIntegrationLogTestAPI{runs: &forgejo.RunList{}}, "finding the post-land-integration.yml run of abc123: no run"},
+		{"more runs than a page", &postLandIntegrationLogTestAPI{runs: &forgejo.RunList{TotalCount: 3, Runs: []forgejo.ActionRun{{ID: 7}}}}, "finding the post-land-integration.yml run of abc123: 3 runs, more than the one page read"},
 		{"job list error", &postLandIntegrationLogTestAPI{runs: run, jobsErr: boom}, "listing the jobs of run 7 of abc123"},
 		{"no job", &postLandIntegrationLogTestAPI{runs: run}, "jobs of run 7 of abc123: no job"},
 		{"log error", &postLandIntegrationLogTestAPI{runs: run, jobs: job, logErr: map[int64]error{21: boom}}, "reading the log of job integration of run 7 of abc123"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			log, err := postLandIntegrationLog(tc.api, "gt", "gastown")(context.Background(), landworker.PostLand{Commit: "abc123"})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want an error containing %q", err, tc.want)

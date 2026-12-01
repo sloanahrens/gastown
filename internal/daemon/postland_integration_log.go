@@ -36,6 +36,9 @@ func postLandIntegrationLog(api postLandIntegrationLogAPI, owner, repo string) f
 		if len(list.Runs) == 0 {
 			return "", fmt.Errorf("finding the %s run of %s: no run", postLandIntegrationWorkflowID, pl.Commit)
 		}
+		if list.TotalCount > len(list.Runs) {
+			return "", fmt.Errorf("finding the %s run of %s: %d runs, more than the one page read", postLandIntegrationWorkflowID, pl.Commit, list.TotalCount)
+		}
 		newest := list.Runs[0]
 		for _, run := range list.Runs[1:] {
 			if run.ID > newest.ID {
