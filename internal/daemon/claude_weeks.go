@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sort"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -51,4 +52,22 @@ func (d *Daemon) loadClaudePlanSamples(ctx context.Context) ([]dashboard.ClaudeP
 		return nil, fmt.Errorf("reading the claude_plan rows: %w", err)
 	}
 	return claudePlanSamplesFromRows(rows), nil
+}
+
+// saveClaudeWeeks records the closed weeks of the claude_plan rows in the town's
+// weekly history. No samples writes nothing and logs nothing; a load or save
+// failure is logged, and the history is left as it was.
+func (d *Daemon) saveClaudeWeeks(ctx context.Context) {
+	samples, err := d.loadClaudePlanSamples(ctx)
+	if err != nil {
+		d.logger.Printf("claude_weeks: %v", err)
+		return
+	}
+	if len(samples) == 0 {
+		return
+	}
+	path := filepath.Join(d.config.TownRoot, ".runtime", "claude-plan", "weeks.jsonl")
+	if _, err := dashboard.SaveClaudeWeeks(path, samples, d.clk().Now()); err != nil {
+		d.logger.Printf("claude_weeks: saving the closed weeks to %s: %v", path, err)
+	}
 }
