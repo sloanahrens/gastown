@@ -61,6 +61,17 @@ func setUsageMtime(t *testing.T, path string, at time.Time) {
 	}
 }
 
+// writeUsageState writes the retired scan's state file, dated at, so a test can
+// show that the panel no longer reads its mtime.
+func writeUsageState(t *testing.T, usageRoot string, at time.Time) {
+	t.Helper()
+	path := filepath.Join(usageRoot, "state.json")
+	if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	setUsageMtime(t, path, at)
+}
+
 // The reading the panel draws: the records the scan wrote, the scan's own
 // state file and the sessions it could not match, and nothing that is not a
 // record.
@@ -76,12 +87,7 @@ func TestUsageReaderAggregatesTheRecordsDirectory(t *testing.T) {
 	writeUsageRecord(t, records, "scan.log", "not a record", time.Hour)
 
 	usageRoot := filepath.Dir(records)
-	scanAt := usageReaderNow.Add(-3 * time.Hour)
-	state := filepath.Join(usageRoot, usageStateFile)
-	if err := os.WriteFile(state, []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	setUsageMtime(t, state, scanAt)
+	writeUsageState(t, usageRoot, usageReaderNow.Add(-3*time.Hour))
 	unmatched := "one session\nanother session\n\n"
 	if err := os.WriteFile(filepath.Join(usageRoot, usageUnmatchedFile), []byte(unmatched), 0o644); err != nil {
 		t.Fatal(err)
@@ -101,11 +107,58 @@ func TestUsageReaderAggregatesTheRecordsDirectory(t *testing.T) {
 	if len(u.ByClassModel) != 2 {
 		t.Errorf("class totals = %+v, want one row per class and model", u.ByClassModel)
 	}
-	if want := scanAt.UTC().Format(time.RFC3339); u.AsOf != want {
-		t.Errorf("as of = %q, want the state file's mtime %q", u.AsOf, want)
+	// The state file is the retired scan's, and its mtime is three hours old:
+	// the panel's stamp is the newest record's end instead.
+	if want := usageReaderNow.Add(-time.Hour).UTC().Format(time.RFC3339); u.AsOf != want {
+		t.Errorf("as of = %q, want the newest record's end %q", u.AsOf, want)
 	}
 	if u.Unmatched != 2 {
 		t.Errorf("unmatched = %d, want the file's two sessions", u.Unmatched)
+	}
+}
+
+// AsOf is how fresh the panel's records are: the newest instant a merged record
+// ends at. The retired scan's state file no longer feeds it, so an old state
+// file beside new records stamps the records, and a state file with no records
+// stamps nothing.
+func TestDashboardUsageAsOfIsTheNewestRecord(t *testing.T) {
+	t.Parallel()
+
+	older := usageReaderNow.Add(-5 * time.Hour)
+	newer := usageReaderNow.Add(-time.Hour)
+	for _, tc := range []struct {
+		name    string
+		ends    []time.Time
+		stateAt time.Time
+		want    string
+	}{
+		{
+			name:    "the newer of two records stamps the panel",
+			ends:    []time.Time{older, newer},
+			stateAt: usageReaderNow.Add(-30 * 24 * time.Hour),
+			want:    newer.UTC().Format(time.RFC3339),
+		},
+		{
+			name:    "no record leaves the stamp empty",
+			stateAt: usageReaderNow.Add(-time.Minute),
+			want:    "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			root, records := usageTestDir(t)
+			for i, end := range tc.ends {
+				bead := fmt.Sprintf("gt-%c", 'a'+rune(i))
+				writeUsageRecord(t, records, bead+".work.json",
+					usageRecordBody(bead, "work", "polecat", end, 300), usageReaderNow.Sub(end))
+			}
+			writeUsageState(t, filepath.Dir(records), tc.stateAt)
+
+			if got := newDashUsageReader(root).read(usageReaderNow).AsOf; got != tc.want {
+				t.Errorf("as of = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -239,9 +292,9 @@ func TestUsageReaderTellsAnEmptyDayFromAnUnreadableOne(t *testing.T) {
 	if len(u.TopBeads) != 0 || u.Skipped != 0 || u.Incomplete != 0 || u.Unmatched != 0 {
 		t.Errorf("an empty day is not empty: %+v", u)
 	}
-	// Without the scan's state file there is no scan time to draw.
+	// With no record there is no instant to draw the stamp from.
 	if u.AsOf != "" {
-		t.Errorf("as of = %q, want empty with no state file", u.AsOf)
+		t.Errorf("as of = %q, want empty with no record", u.AsOf)
 	}
 }
 

@@ -29,9 +29,6 @@ const (
 	// usageRecordsSubdir holds the scan's per-record files: <bead>.work.json
 	// and <bead>.om.json, plus one per deep-review run.
 	usageRecordsSubdir = "beads"
-	// usageStateFile is the scan's own state. Its mtime is when the scan last
-	// ran, which is the panel's AsOf.
-	usageStateFile = "state.json"
 	// usageUnmatchedFile holds one line per transcript session the scan matched
 	// to no bead.
 	usageUnmatchedFile = "unmatched.jsonl"
@@ -149,8 +146,9 @@ func (r *dashUsageReader) read(now time.Time) *dashboard.Usage {
 	if err != nil {
 		return unavailableUsage(err)
 	}
-	u := dashboard.AggregateUsage(r.merge(rows, entries, since), now, r.unmatched())
-	u.AsOf = r.asOf()
+	recs := r.merge(rows, entries, since)
+	u := dashboard.AggregateUsage(recs, now, r.unmatched())
+	u.AsOf = usageAsOf(recs)
 	u.Note = note
 	return &u
 }
@@ -396,13 +394,20 @@ func (r *dashUsageReader) unmatched() int {
 	return n
 }
 
-// asOf is the scan's last run, as the page draws it: the mtime of the scan's
-// state file, empty when that file is not there. Only the value is provided;
-// the page decides when it has gone stale.
-func (r *dashUsageReader) asOf() string {
-	info, err := os.Stat(filepath.Join(r.dir, usageStateFile))
-	if err != nil {
+// usageAsOf is how fresh the records are, as the page draws it: the newest
+// instant the panel's records end at, which is the instant AggregateUsage
+// windows them by, in UTC RFC 3339. Empty when there is no record: a record
+// with no end time is no instant, so it never moves the stamp. Only the value is
+// provided; the page decides when it has gone stale.
+func usageAsOf(recs []dashboard.UsageRecord) string {
+	var newest time.Time
+	for _, rec := range recs {
+		if rec.End.After(newest) {
+			newest = rec.End
+		}
+	}
+	if newest.IsZero() {
 		return ""
 	}
-	return info.ModTime().UTC().Format(time.RFC3339)
+	return newest.UTC().Format(time.RFC3339)
 }
