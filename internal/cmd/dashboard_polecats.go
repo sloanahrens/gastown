@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -433,13 +436,27 @@ func dashStateRank(state string) int {
 }
 
 // dashSeatKey is what a cached classification depends on: the agent bead's
-// last write, the work assigned to the polecat, whether its session is up, and
-// whether it is inside its spawn grace window. The last is a function of time
-// alone, so without it a polecat that just left its grace would keep the
-// "spawning" reading until the ttl.
-func dashSeatKey(updatedAt, now time.Time, grace time.Duration, activeID string, running bool) string {
+// last write, the work assigned to the polecat, whether its session is up,
+// whether it is inside its spawn grace window, and the agent record its row is
+// built from. The grace is a function of time alone, so without it a polecat
+// that just left its grace would keep the "spawning" reading until the ttl.
+// The record is hashed whole, so a field added to beads.AgentFields later
+// needs no edit here; a nil record (no agent bead) hashes the empty struct.
+// The id is quoted so its free text cannot spell a separator and pass for
+// another part.
+func dashSeatKey(updatedAt, now time.Time, grace time.Duration, activeID string, running bool, fields ...*beads.AgentFields) string {
 	inGrace := !updatedAt.IsZero() && now.Sub(updatedAt) < grace
-	return fmt.Sprintf("%d|%s|%t|%t", updatedAt.UnixNano(), activeID, running, inGrace)
+	record := beads.AgentFields{}
+	if len(fields) > 0 && fields[0] != nil {
+		record = *fields[0]
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		// Cannot fail for strings and bools; the printed form still covers every field.
+		encoded = []byte(fmt.Sprintf("%#v", record))
+	}
+	sum := sha256.Sum256(encoded)
+	return fmt.Sprintf("%d:%q:%t:%t:%s", updatedAt.UnixNano(), activeID, running, inGrace, hex.EncodeToString(sum[:]))
 }
 
 // dashSeatCache keeps a polecat's classification between refreshes. The
@@ -599,7 +616,10 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 			if activeID != "" {
 				hookedAt = dashHookTime(townRoot, updatedAt, active[name], dispatched, dispatches)
 			}
-			key := dashSeatKey(updatedAt, now, spawnWindow, activeID, running)
+			// One record feeds both the key and the row, so a field changing
+			// without the bead's write time still rebuilds the row.
+			fields := parsePolecatAgentFields(agentBead)
+			key := dashSeatKey(updatedAt, now, spawnWindow, activeID, running, fields)
 			id := rig + "/" + name
 			// A classification made without a session list is not the polecat's:
 			// it is neither read from nor written to the cache.
@@ -614,7 +634,7 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 				}
 				env := polecatListInventoryEnv(rigPath, rig, name, mrIndex, polecatActiveMRReader{index: mrIndex, bd: rigBeads},
 					polecatSpawnFacts{UpdatedAt: polecat.AgentBeadUpdatedAt(agentBead), Grace: spawnWindow, Now: now})
-				item = buildPolecatInventoryItem(rig, name, parsePolecatAgentFields(agentBead), active[name], sessions, env)
+				item = buildPolecatInventoryItem(rig, name, fields, active[name], sessions, env)
 				if sessionsKnown {
 					cache.put(id, key, item)
 				}
