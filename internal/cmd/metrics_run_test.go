@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/censustest"
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/metrics"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // A run that finds the lock held by another run records the hour as skipped and
@@ -692,6 +693,65 @@ func TestRecordInstallRegimeEventsReturnsAnUnreadableFileAndRecordsTheRest(t *te
 	}
 	if !strings.Contains(string(data), `"after_ref":"om987"`) {
 		t.Fatalf("record = %q, want the readable receipt recorded", data)
+	}
+}
+
+// gt-e4owc8: a history run is one install event after the first hour, none after the second.
+func TestMetricsHourRegimeRecordsHistoryRunsOnce(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := (&update.Store{Dir: update.Dir(town)}).AppendHistory(update.State{
+		RunID: "run-1", Target: update.Target{SHA: "bbb222", InstalledSHA: "aaa111"},
+		Steps: []update.StepRecord{{Name: update.StepInstall, Result: update.ResultOK, EndedAt: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)}},
+	}); err != nil {
+		t.Fatalf("seed the update history: %v", err)
+	}
+	var out bytes.Buffer
+	for i := 0; i < 2; i++ {
+		if err := hourlyStepsOver(analysisOptions, metrics.OSEnv, nil).regime(&out, town); err != nil {
+			t.Fatalf("one hour's regime step: %v", err)
+		}
+	}
+	if got := out.String(); !strings.Contains(got, "recorded 1 applied update regime events (0 already recorded)") ||
+		!strings.Contains(got, "recorded 0 applied update regime events (1 already recorded)") {
+		t.Errorf("output = %q, want the first hour's count and the second's skip", got)
+	}
+	data, err := os.ReadFile(metrics.RegimeEventsPath(town))
+	if err != nil {
+		t.Fatalf("reading the change log: %v", err)
+	}
+	if got := strings.Count(string(data), `"after_ref":"bbb222"`); got != 1 {
+		t.Errorf("events for bbb222 after two hours = %d, want 1: %s", got, data)
+	}
+}
+
+// gt-e4owc8: an unreadable history fails the step after the receipts record.
+func TestMetricsHourRegimeFailsOnAnUnreadableHistory(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeHourFile(t, town, "daemon/install-receipts.jsonl",
+		`{"commit":"abc123","event":"installed","ts":"2026-11-10T12:00:00Z"}`+"\n")
+	// A directory where history.jsonl belongs is a read the host refuses.
+	if err := os.MkdirAll(filepath.Join(update.Dir(town), "history.jsonl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := hourlyStepsOver(analysisOptions, metrics.OSEnv, nil).regime(&out, town)
+	if err == nil || !strings.Contains(err.Error(), "applied run regime events") || !strings.Contains(err.Error(), "history.jsonl") {
+		t.Fatalf("regime step err = %v, want the unreadable history named under the step's name", err)
+	}
+	data, readErr := os.ReadFile(metrics.RegimeEventsPath(town))
+	if readErr != nil || !strings.Contains(string(data), `"after_ref":"abc123"`) {
+		t.Errorf("change log = %q (read error %v), want the receipt recorded before the history failed", data, readErr)
+	}
+}
+
+// gt-e4owc8: a record the step cannot write fails it under its own name.
+func TestRecordAppliedRunRegimeEventsReturnsTheWiringError(t *testing.T) {
+	t.Parallel()
+	err := recordAppliedRunRegimeEvents(io.Discard, metrics.Env{Town: t.TempDir()}, t.TempDir(), townMetricsActor)
+	if err == nil || !strings.Contains(err.Error(), "applied run regime events") || !strings.Contains(err.Error(), "ReadFile") {
+		t.Fatalf("err = %v, want the wiring error under the step's name", err)
 	}
 }
 
