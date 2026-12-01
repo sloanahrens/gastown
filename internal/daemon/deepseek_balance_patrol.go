@@ -292,9 +292,13 @@ func (d *Daemon) triggerDeepSeekBalance() {
 // wrong. A key the file sets but nothing fetches is a refusal, never a clean
 // tick.
 //
-// A good reading is recorded, with the alerts it raised as its row's note. A
+// A good reading is recorded, with the alerts it raised as its row's note, and
+// written to the spend watch file so the town's live balance follows the patrol.
+// The watch is written after the row, so its rate counts this reading's row, and
+// it is written even when the row write failed: the reading is still good. A
 // failed fetch is not a reading: the tick counts it, and only the unreachable
-// rule is judged, so the alerts a reading would have re-checked stay open.
+// rule is judged, so the alerts a reading would have re-checked stay open, and
+// the watch keeps its own age.
 func (d *Daemon) runDeepSeekBalanceTick(ctx context.Context, s deepSeekBalanceTickSeams, keyFile string) error {
 	if err := s.check(); err != nil {
 		return err
@@ -337,9 +341,10 @@ func (d *Daemon) runDeepSeekBalanceTick(ctx context.Context, s deepSeekBalanceTi
 	lines := s.evaluate(prev, reading, 0, spread)
 	d.deepSeekBalanceRecordReading(reading, now)
 	writeErr := d.writeDeepSeekBalanceRow(ctx, now, reading, strings.Join(lines, "\n"))
+	spendErr := d.writeSpendWatchFromRows(ctx, now, reading.Total)
 	raised, alertErr := d.raiseDeepSeekBalanceAlerts(ctx, lines)
 	clearErr := d.clearDeepSeekBalanceAlerts(ctx, raised)
-	return errors.Join(writeErr, alertErr, clearErr)
+	return errors.Join(writeErr, spendErr, alertErr, clearErr)
 }
 
 // deepSeekBalancePrevious returns the last good reading and when it was taken,
