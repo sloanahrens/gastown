@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // repairLogTail bounds the log read to the lines the newest forward wrote; the
@@ -25,6 +26,34 @@ var controlLimaDir = filepath.Join(".colima", "_lima", "colima-"+profileControl)
 // are, because the caller's Runner runs it: this package starts no process
 // itself (gt-6imyon).
 var registryRestartArgv = []string{"docker", "--context", "colima-" + profileSandbox, "restart", "gt-registry"}
+
+// registryWaitReads and registryWaitPause bound the wait for a starting
+// registry before the repair judges it: six pauses of ten seconds, at most a
+// minute (gt-hdhtid).
+const (
+	registryWaitReads = 7
+	registryWaitPause = 10 * time.Second
+)
+
+// waitRegistrySettled reads the registry port's owner until the registry
+// answers behind the sandbox forward, or a gt-control forward owns the port,
+// which waiting cannot fix. It returns the last read at the bound, and a
+// failed read ends the wait with that error (gt-hdhtid).
+func waitRegistrySettled(ctx context.Context, run Runner, sleep func(time.Duration)) (Owner, error) {
+	for read := 1; ; read++ {
+		owner, err := RegistryOwner(ctx, run)
+		if err != nil {
+			return Owner{}, err
+		}
+		if owner.Profile == profileControl || (owner.Profile == profileSandbox && owner.Healthy) {
+			return owner, nil
+		}
+		if read == registryWaitReads {
+			return owner, nil
+		}
+		sleep(registryWaitPause)
+	}
+}
 
 // RepairRegistry cancels the gt-control VM's ssh forward of the Mac's registry
 // port, when one holds it, and restarts gt-registry, returning the commands

@@ -181,10 +181,18 @@ func (s *startRun) repairDNS(StartStep) {
 	}
 }
 
-// repairRegistry repairs the registry forward once, for the sandbox VM whose
-// registry the repair restarts; canceling gt-control's forward of the port is
-// part of that same repair (gt-4eig1r).
+// repairRegistry waits for a starting registry to settle, then repairs the
+// registry forward once, for the sandbox VM whose registry the repair restarts;
+// canceling gt-control's forward of the port is part of that same repair
+// (gt-4eig1r, gt-hdhtid). A failed owner read fails the step with that error
+// and runs no repair.
 func (s *startRun) repairRegistry(StartStep) {
+	if _, err := waitRegistrySettled(s.ctx, s.run, s.sleep); err != nil {
+		err = fmt.Errorf("wait for the registry to settle: %w", err)
+		s.report.add(profileSandbox, registryRepairRow, err)
+		s.failed = append(s.failed, err)
+		return
+	}
 	steps, err := RepairRegistry(s.ctx, s.run, s.home)
 	for _, step := range steps {
 		s.report.add(profileSandbox, step.Command, nil)
