@@ -25,9 +25,10 @@ import (
 //
 // The series is written by ~/.claude/statusline-command.sh, one JSON line per
 // change: t, five_hour, five_hour_resets_at, seven_day, seven_day_resets_at,
-// percentages 0-100 and resets as epoch seconds. A poll reads the tail, and a
-// line it cannot parse is skipped: a series with one garbled append still
-// measures the week.
+// percentages 0-100 and resets as epoch seconds. A poll reads the tail for the
+// meter, and the weekly closeouts read the whole series; a line either read
+// cannot parse is skipped: a series with one garbled append still measures the
+// week.
 //
 // The reader also writes, to files under <town>/.runtime/claude-plan/ only: the
 // weekly closeouts the month rollup reads, and the trim that keeps the status
@@ -42,10 +43,11 @@ const (
 	// the meter is no longer what the page can call current.
 	claudePlanStale = 30 * time.Minute
 
-	// claudePlanTailBytes bounds what one poll reads. At most one sample
-	// arrives every ten minutes, so this covers days of series, and the math
-	// reaches back no further than the current weekly window; that bound is also
-	// why no mtime cache sits in front of the read.
+	// claudePlanTailBytes bounds what one poll reads for the meter. At most one
+	// sample arrives every ten minutes, so this covers days of series, and the
+	// meter's math reaches back no further than the current weekly window; that
+	// bound is also why no mtime cache sits in front of the read. The weekly
+	// closeouts read the whole series instead (readClaudePlanSeries).
 	claudePlanTailBytes = 256 << 10
 
 	// claudePlanMaxLineBytes is the cap on one sample line. A real line is under
@@ -309,9 +311,24 @@ func (r *ClaudePlanReader) Read(now time.Time) *ClaudePlan {
 		}
 	}
 	p.Samples = costSamples(samples, err)
+	// The closeouts fold the whole series when the file answered, so a week whose
+	// readings aged out of the tail still closes; a failed whole read falls back
+	// to the tail and is reported. The whole read is not cached: every poll reads
+	// the file again until the render drops the ~/.claude mount (gt-pxvk3w), and
+	// the series is small enough that a cache would add a staleness case for no
+	// gain.
+	weekSamples := samples
+	if !given && err == nil {
+		whole, wholeErr := readClaudePlanSeries(r.path)
+		if wholeErr != nil {
+			stateErrs = append(stateErrs, fmt.Errorf("series read: %w", wholeErr))
+		} else {
+			weekSamples = whole
+		}
+	}
 	// The history outlives the series, so an unreadable series still reports the
 	// months already recorded.
-	weeks, err := r.claudePlanWeeks(samples, now)
+	weeks, err := r.claudePlanWeeks(weekSamples, now)
 	if err != nil {
 		stateErrs = append(stateErrs, fmt.Errorf("weekly history: %w", err))
 	}
@@ -507,6 +524,19 @@ func claudePlanPace(window []ClaudePlanSample, end float64, span time.Duration) 
 // tail cuts the first line it lands in, and an append cut short leaves one bad
 // line behind.
 func readClaudePlanSamples(path string) ([]ClaudePlanSample, error) {
+	return decodeClaudePlanSeries(path, claudePlanTailBytes)
+}
+
+// readClaudePlanSeries decodes the whole series from its first line, the way
+// readClaudePlanSamples decodes the tail. The weekly closeouts read it, so a
+// week whose readings have aged out of the tail is still closed (gt-qr5tha).
+func readClaudePlanSeries(path string) ([]ClaudePlanSample, error) {
+	return decodeClaudePlanSeries(path, 0)
+}
+
+// decodeClaudePlanSeries decodes the lines of the series at path. A file longer
+// than tailBytes is read from tailBytes before its end; zero reads it whole.
+func decodeClaudePlanSeries(path string, tailBytes int64) ([]ClaudePlanSample, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -516,8 +546,8 @@ func readClaudePlanSamples(path string) ([]ClaudePlanSample, error) {
 	if err != nil {
 		return nil, err
 	}
-	if info.Size() > claudePlanTailBytes {
-		if _, err := f.Seek(info.Size()-claudePlanTailBytes, io.SeekStart); err != nil {
+	if tailBytes > 0 && info.Size() > tailBytes {
+		if _, err := f.Seek(info.Size()-tailBytes, io.SeekStart); err != nil {
 			return nil, err
 		}
 	}
