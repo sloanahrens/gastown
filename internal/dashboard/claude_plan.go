@@ -551,7 +551,15 @@ func decodeClaudePlanSeries(path string, tailBytes int64) ([]ClaudePlanSample, e
 			return nil, err
 		}
 	}
-	sc := bufio.NewScanner(f)
+	return ParseClaudePlanSeries(f)
+}
+
+// ParseClaudePlanSeries decodes the sample lines r holds. A line that will not
+// parse, or carries no instant, is skipped; a line longer than
+// claudePlanMaxLineBytes, or a read that fails, ends the read with its error and
+// no samples.
+func ParseClaudePlanSeries(r io.Reader) ([]ClaudePlanSample, error) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 4096), claudePlanMaxLineBytes)
 	var samples []ClaudePlanSample
 	for sc.Scan() {
