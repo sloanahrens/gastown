@@ -187,6 +187,36 @@ func TestReplayFailsSessionsThatAreNotObjectArrays(t *testing.T) {
 	}
 }
 
+// A "sessions" that is a number or a string is not the retired shape: each file
+// fails, named, and is never skipped as old format.
+func TestReplayFailsSessionsThatAreNotAList(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	num := recordPath(dir, "gt-num", dashboard.UsageKindWork)
+	putRaw(t, num, `{"bead":"gt-num","kind":"work","workspace":"ws-a","end":"2026-11-02T10:00:00Z","sessions":5}`)
+	str := recordPath(dir, "gt-strval", dashboard.UsageKindWork)
+	putRaw(t, str, `{"bead":"gt-strval","kind":"work","workspace":"ws-a","end":"2026-11-02T10:00:00Z","sessions":"s-1"}`)
+	res, err := Replay(context.Background(), dir, beadsfake.New(), false)
+	if err != nil {
+		t.Fatalf("Replay: %v", err)
+	}
+	if res.Files != 2 || res.Written != 0 || res.OldFormat != 0 || len(res.Failed) != 2 {
+		t.Fatalf("Replay = %+v, want 2 files, none written or old format, 2 failed", res)
+	}
+	for _, path := range []string{num, str} {
+		named := false
+		for _, got := range res.Failed {
+			if strings.Contains(got.Error(), path) {
+				named = true
+				break
+			}
+		}
+		if !named {
+			t.Errorf("Failed = %v, want it to name %s", res.Failed, path)
+		}
+	}
+}
+
 // A record with no end time is skipped as having no sample time: the store is
 // never asked to write a row for it, and the pass goes on.
 func TestReplaySkipsRecordsWithNoEndByReason(t *testing.T) {
