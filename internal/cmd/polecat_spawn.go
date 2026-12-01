@@ -238,22 +238,54 @@ type brokenIdleReclaimer interface {
 
 // reclaimBrokenIdleUnlessNamed runs the pool-wide broken-idle reclaim before
 // a rig sling allocates. A named sling touches no polecat but its own
-// (gt-2w4f9), so it skips the sweep.
+// (gt-2w4f9), so it skips the sweep. What the sweep tried is noted on the
+// sling's trace under the reclaim stage (gt-h4rlbi), so the dispatcher's log
+// shows whether the reclaim fired.
 func reclaimBrokenIdleUnlessNamed(polecatMgr brokenIdleReclaimer, opts SlingSpawnOptions) {
 	// The reclaim is its own stage on the sling's note: it reads every seat and
 	// runs before the admission lock, so its cost is charged apart from the lock
 	// wait and the capacity scan that follow (gt-2y9m8r). Recorded on every
 	// return, a named sling's skipped sweep included, so each note has the same
 	// stage list.
-	defer opts.step("reclaim")
 	if opts.Name != "" {
+		opts.step("reclaim")
 		return
 	}
-	if reclaimed, err := reclaimBrokenIdlePolecatForSling(polecatMgr); err != nil {
+	attempts := &reclaimAttempts{inner: polecatMgr}
+	reclaimed, err := reclaimBrokenIdlePolecatForSling(attempts)
+	opts.step("reclaim")
+	if err != nil {
 		style.PrintWarning("could not reclaim broken idle polecat before allocation: %v", err)
+		attempts.notes = append(attempts.notes, fmt.Sprintf("reclaim list failed: %v", err))
 	} else if reclaimed {
 		fmt.Println("  Allocating fresh polecat after reclaiming broken idle sandbox...")
 	}
+	// A note attaches to the last phase recorded, which is the reclaim stage
+	// above, so it follows that step. A sweep that tried nothing adds none.
+	if len(attempts.notes) > 0 {
+		opts.trace.Note(strings.Join(attempts.notes, "; "))
+	}
+}
+
+// reclaimAttempts is the sweep's manager with each reclaim it tries recorded
+// by name and outcome. It passes every call through, so the candidates the
+// sweep picks and what it removes are unchanged.
+type reclaimAttempts struct {
+	inner brokenIdleReclaimer
+	notes []string
+}
+
+func (a *reclaimAttempts) List() ([]*polecat.Polecat, error) {
+	return a.inner.List()
+}
+
+func (a *reclaimAttempts) ReclaimBrokenIdlePolecat(name string) error {
+	if err := a.inner.ReclaimBrokenIdlePolecat(name); err != nil {
+		a.notes = append(a.notes, fmt.Sprintf("reclaim refused %s: %v", name, err))
+		return err
+	}
+	a.notes = append(a.notes, "reclaimed "+name)
+	return nil
 }
 
 func reclaimBrokenIdlePolecatForSling(polecatMgr brokenIdleReclaimer) (bool, error) {
