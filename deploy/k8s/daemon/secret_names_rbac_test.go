@@ -87,6 +87,7 @@ func TestRenderSecretNamesRoleGolden(t *testing.T) {
 		"daemon-openshell",
 		"daemon-promote-agentlab.key",
 		"daemon-promote-beads.key",
+		"daemon-promote-beaver.key",
 		"daemon-promote-fractals.key",
 		"daemon-promote-gastown.key",
 		"daemon-promote-hm.key",
