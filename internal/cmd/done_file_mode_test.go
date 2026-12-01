@@ -108,6 +108,10 @@ type doneFileSeatCase struct {
 	wantPush    int
 	wantErr     error
 	wantText    string
+	// wantDeferred is the one row whose refusal writes result.json: a failed
+	// push leaves the deferred result, so its bytes are read rather than
+	// compared with the earlier ones.
+	wantDeferred bool
 }
 
 // TestNoBeadAccessFileModeSubmitPushesOnce: a file-mode COMPLETED exit pushes
@@ -127,7 +131,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"a successful submit pushes once and writes the submission":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
 		"a seat whose boxes are all ticked pushes once and writes the submission":   {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
 		"an unticked box refuses before the push and writes no submission":          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
-		"a failed push writes no submission":                                        {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
+		"a failed push writes the deferred result and returns the push error":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr, wantDeferred: true},
 		"a refused branch check pushes nothing and writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, checkErr: refused, wantHandled: true, wantPush: 0, wantErr: refused},
 		"a failed base fetch pushes nothing and writes no submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", baseFetchErr: baseFetchErr}, wantHandled: true, wantPush: 0, wantErr: baseFetchErr},
 		"an unreadable branch pushes nothing and writes no submission":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
@@ -189,6 +193,19 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			raw, readErr := os.ReadFile(resultPath)
 			if readErr != nil && !os.IsNotExist(readErr) {
 				t.Fatalf("reading result.json: %v", readErr)
+			}
+			if tc.wantDeferred {
+				if readErr != nil {
+					t.Fatalf("reading the deferred result.json: %v", readErr)
+				}
+				got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
+				if verr != nil {
+					t.Fatalf("the deferred result.json does not validate: %v", verr)
+				}
+				if got.Status != outbox.StatusDeferred || got.Submission != nil || got.Escalation == nil || !strings.Contains(got.Escalation.Text, pushErr.Error()) {
+					t.Errorf("the deferred result = %+v, want deferred with no submission and an escalation naming %q", got, pushErr.Error())
+				}
+				return
 			}
 			if err != nil || !handled {
 				if !bytes.Equal(raw, tc.olderRaw) {

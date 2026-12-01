@@ -259,6 +259,8 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // the dolt push; a refusal returns false beside its error, checked first. check
 // refuses a branch that adds throwaway files or executables: it runs on the
 // fetched base (origin/<base>) before the push, and a refusal pushes nothing.
+// A push that fails writes the deferred result, so the host learns why the seat
+// did not submit; every refusal before the push writes nothing.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
@@ -294,6 +296,10 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	// nil, so the branch and base are set before the write reads them: each is
 	// read once.
 	var branch, base string
+	// pushFailed is set only when g.Push itself fails. SubmitAfterPush runs its
+	// deferred writer for any error of push, which also covers the base fetch,
+	// the branch check and the branch read, and those refusals write nothing.
+	var pushFailed error
 	push := func() error {
 		// The base is the target the submission names, else the remote's default
 		// branch. It is fetched before the push so the submission is against the
@@ -317,6 +323,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 			return fmt.Errorf("reading the branch to push: %w", err)
 		}
 		if err := g.Push("origin", pushed, false); err != nil {
+			pushFailed = err
 			return err
 		}
 		branch = pushed
@@ -342,6 +349,13 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 			return next, err
 		}
 		return (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, compose)
+	}, func(error) error {
+		// Only a push that reached the remote and failed is deferred; a refusal
+		// from the base fetch, the branch check or the branch read writes nothing.
+		if pushFailed == nil {
+			return nil
+		}
+		return (&beadVerbs{}).writeDeferredOutboxResult(seat, pushFailed)
 	})
 }
 
