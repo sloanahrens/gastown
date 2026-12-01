@@ -671,22 +671,22 @@ func TestBuildOM(t *testing.T) {
 	if om.Model != "flash" || om.Depth != "standard" {
 		t.Errorf("config = %q %q", om.Model, om.Depth)
 	}
-	d, all := om.Windows[2], om.Windows[4]
+	d, month := om.Windows[2], om.Windows[4]
 	if d.Label != "24h" || d.Landed != 4 || d.Approved != 1 || d.Skipped != 2 || d.Errors != 1 || d.Rejected != 2 {
 		t.Errorf("24h = %+v", d)
 	}
-	if all.Landed != 5 || all.Approved != 2 {
-		t.Errorf("all = %+v", all)
+	if month.Label != "30d" || month.Landed != 5 || month.Approved != 2 {
+		t.Errorf("30d = %+v", month)
 	}
-	if all.MedianSecs == nil || *all.MedianSecs != 90 {
-		t.Errorf("median over [30 90 90] = %v", all.MedianSecs)
+	if month.MedianSecs == nil || *month.MedianSecs != 90 {
+		t.Errorf("median over [30 90 90] = %v", month.MedianSecs)
 	}
 	if d.MedianSecs == nil || *d.MedianSecs != 30 {
 		t.Errorf("24h median = %v", d.MedianSecs)
 	}
 	// avg of approved 0.8, 0.6 and the review rejection 0.55
-	if all.AvgScore == nil || *all.AvgScore < 0.649 || *all.AvgScore > 0.651 {
-		t.Errorf("avg score = %v", all.AvgScore)
+	if month.AvgScore == nil || *month.AvgScore < 0.649 || *month.AvgScore > 0.651 {
+		t.Errorf("avg score = %v", month.AvgScore)
 	}
 	if om.Rejects["review"] != 1 || om.Rejects["conflict"] != 1 || om.RiskPaths != 1 {
 		t.Errorf("rejects/risk = %v %d", om.Rejects, om.RiskPaths)
@@ -711,9 +711,11 @@ func TestOMWindowBoundaries(t *testing.T) {
 	recs := []omRecord{
 		omTestRec("gt-30m", "approve", 0.7, "daemon", now.Add(-30*time.Minute)),
 		omTestRec("gt-5h", "approve", 0.5, "daemon", now.Add(-5*time.Hour)),
+		omTestRec("gt-30d", "approve", 0.6, "daemon", now.Add(-30*24*time.Hour)),
+		omTestRec("gt-31d", "approve", 0.4, "daemon", now.Add(-31*24*time.Hour)),
 	}
 	om := buildOM(now, recs, nil, nil, omConfig{})
-	labels := []string{"1h", "6h", "24h", "7d", "all"}
+	labels := []string{"1h", "6h", "24h", "7d", "30d"}
 	if len(om.Windows) != len(labels) {
 		t.Fatalf("windows = %d, want %d", len(om.Windows), len(labels))
 	}
@@ -723,7 +725,9 @@ func TestOMWindowBoundaries(t *testing.T) {
 		}
 	}
 	// 30 minutes ago is in 1h, 6h, 24h; 5 hours ago is in 6h and 24h but not 1h.
-	for i, want := range []int{1, 2, 2, 2, 2} {
+	// Exactly 30 days ago is in 30d; 31 days ago is in no window, so the 30d
+	// count is 3 and not 4.
+	for i, want := range []int{1, 2, 2, 2, 3} {
 		if got := om.Windows[i].Landed; got != want {
 			t.Errorf("%s landed = %d, want %d", labels[i], got, want)
 		}
@@ -961,14 +965,17 @@ func TestReviewPoolOMPanelCountsReused(t *testing.T) {
 		want   map[string]int // reused count by window label
 	}{
 		{"one reused", append(slices.Clone(timed), omStage{At: h(4), Bead: "gt-3", Reused: true}),
-			map[string]int{"1h": 0, "6h": 1, "24h": 1, "7d": 1, "all": 1}},
+			map[string]int{"1h": 0, "6h": 1, "24h": 1, "7d": 1, "30d": 1}},
 		// Neither reused record carries a time, so neither moves the median.
 		{"two reused", append(slices.Clone(timed), omStage{At: h(4), Bead: "gt-3", Reused: true}, omStage{At: h(5), Bead: "gt-4", Reused: true}),
-			map[string]int{"1h": 0, "6h": 2, "24h": 2, "7d": 2, "all": 2}},
+			map[string]int{"1h": 0, "6h": 2, "24h": 2, "7d": 2, "30d": 2}},
 		{"reused before the shorter windows", append(slices.Clone(timed), omStage{At: h(48), Bead: "gt-3", Reused: true}),
-			map[string]int{"1h": 0, "6h": 0, "24h": 0, "7d": 1, "all": 1}},
+			map[string]int{"1h": 0, "6h": 0, "24h": 0, "7d": 1, "30d": 1}},
+		// A reused record 31 days old is in no window, the 30d one included.
+		{"reused older than the 30 day window", append(slices.Clone(timed), omStage{At: h(31 * 24), Bead: "gt-3", Reused: true}),
+			map[string]int{"1h": 0, "6h": 0, "24h": 0, "7d": 0, "30d": 0}},
 		{"none reused", timed,
-			map[string]int{"1h": 0, "6h": 0, "24h": 0, "7d": 0, "all": 0}},
+			map[string]int{"1h": 0, "6h": 0, "24h": 0, "7d": 0, "30d": 0}},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1022,7 +1029,7 @@ func TestDashboardOMReusedCostInFigures(t *testing.T) {
 			r.parseLogLine("2026/11/26 10:30:00 landing_worker: [land] gt-run-90: stages: lint 4s, gate 1m, om 90s")
 			r.parseLogLine("2026/11/26 11:00:00 landing_worker: [land] gt-reused: " + tc.reused)
 			om := buildOM(now, nil, r.stages, nil, omConfig{})
-			// Windows are 1h, 6h, 24h, 7d, all; Days[0] is today.
+			// Windows are 1h, 6h, 24h, 7d, 30d; Days[0] is today.
 			if win := om.Windows[1]; win.Reused != 1 || win.MedianSecs == nil || *win.MedianSecs != tc.median || win.P95Secs == nil || *win.P95Secs != tc.p95 {
 				t.Errorf("6h window = reused %d, median %v, p95 %v; want 1, %v, %v", win.Reused, win.MedianSecs, win.P95Secs, tc.median, tc.p95)
 			}

@@ -1080,7 +1080,7 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs []omRejectio
 		{"6h", now.Add(-6 * time.Hour)},
 		{"24h", now.Add(-24 * time.Hour)},
 		{"7d", now.Add(-7 * 24 * time.Hour)},
-		{"all", time.Time{}},
+		{"30d", now.Add(-30 * 24 * time.Hour)},
 	}
 	out := make([]dashboard.OMWindow, len(wins))
 	scoreSum := make([]float64, len(wins))
@@ -1089,7 +1089,7 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs []omRejectio
 	for i, w := range wins {
 		out[i].Label = w.label
 	}
-	inWin := func(i int, at time.Time) bool { return wins[i].since.IsZero() || !at.Before(wins[i].since) }
+	inWin := func(i int, at time.Time) bool { return !at.Before(wins[i].since) }
 
 	dayKeys := make([]string, omDayRows)
 	dayAllowed := make(map[string]bool, omDayRows)
