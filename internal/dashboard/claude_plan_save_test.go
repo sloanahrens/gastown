@@ -329,6 +329,9 @@ func TestSaveClaudeWeeks(t *testing.T) {
 			samples: []ClaudePlanSample{saveTestSample(first-10, first, math.Inf(1))},
 		},
 		{
+			// A regular file in that place is not used: opening a path under it fails
+			// with ENOTDIR in the history read, before MkdirAll runs. A dangling
+			// symlink passes the read as not-exist, so MkdirAll is the call that fails.
 			name: "a directory that cannot be made (a dangling symlink in its place)",
 			setup: func(t *testing.T, dir string) (string, string) {
 				link := filepath.Join(dir, "gone")

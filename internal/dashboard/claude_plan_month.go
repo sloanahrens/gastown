@@ -446,9 +446,13 @@ func SaveClaudeWeeks(path string, samples []ClaudePlanSample, now time.Time) (in
 	}
 	var buf bytes.Buffer
 	for _, w := range merged {
+		// Every merged row is finite: the closed rows were checked above and the
+		// history rows were decoded from JSON, which holds no NaN or Inf. So
+		// Marshal cannot fail here, and a failure is a broken invariant, not a
+		// write error that a caller could act on.
 		line, err := json.Marshal(w)
 		if err != nil {
-			return 0, err
+			panic(fmt.Sprintf("claude plan week reset at %d: %v", w.ResetsAt, err))
 		}
 		buf.Write(append(line, '\n'))
 	}
