@@ -1509,12 +1509,13 @@ func (m *SessionManager) warnTaskFile(format string, args ...any) {
 // the comments come from a call of their own because bd show --json leaves
 // their bodies out.
 //
-// A comments read that fails is not a failed spawn: the seat keeps its Dolt
-// access today, and an assignment file the start cannot build must not cost the
-// start. The seat gets no file and one warning naming the bead instead, so the
-// daemon's log is where a seat left without its TASK.md shows up. The file is
-// left empty rather than half-written: a seat must not read a file that
-// silently omits what the bead says.
+// A comments read that fails does not fail the start of a dolt-mode seat, which
+// keeps its Dolt access. The seat gets no file and one warning naming the bead
+// instead, so the daemon's log is where a seat left without its TASK.md shows up.
+// A file-mode seat reads its assignment from that file alone, so the sandbox spawn
+// refuses it when the file is empty (gt-vcvu51). The file is left empty rather
+// than half-written: a seat must not read a file that silently omits what the
+// bead says.
 func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte {
 	if issue == nil {
 		return nil

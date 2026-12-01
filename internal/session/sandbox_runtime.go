@@ -90,7 +90,8 @@ type promptCommentStore interface {
 // path segment is an error too. A tracker-routed seat's archive also carries
 // its token file at .tracker/token (gt-p85pw.84), a spec with task text carries
 // it at .gt/task/TASK.md (gt-0ne2hw), and a files-mode spec carries the
-// file-mode marker beside it (gt-3qkaws).
+// file-mode marker beside it (gt-3qkaws). A files-mode spec with no task text
+// is an error: its seat would read no assignment (gt-vcvu51).
 //
 // The spawn log, the renderer and the comment store are seams: the production
 // caller passes its own, and a test captures the uploaded prompt's hash line
@@ -102,6 +103,16 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	}
 	if err := requireRuntimeSegment("polecat", spec.Polecat); err != nil {
 		return nil, err
+	}
+	// A file-mode seat reads its assignment from TASK.md alone, so a spawn with no
+	// task text would leave it unable to work, finish or escalate. The refusal
+	// comes before anything is written or posted (gt-vcvu51).
+	if spec.Profile.BeadAccess == config.SandboxBeadAccessFiles && len(spec.TaskFile) == 0 {
+		work := "no work bead"
+		if spec.WorkBeadID != "" {
+			work = "work bead " + spec.WorkBeadID
+		}
+		return nil, fmt.Errorf("polecat runtime: file-mode seat %s/%s has no task file for %s", spec.Rig, spec.Polecat, work)
 	}
 	rel, err := sandboxRel(spec)
 	if err != nil {
@@ -181,8 +192,8 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	// A no-bead-access seat reads its task from a file instead of its bead
 	// (gt-1m0kb). The archive stages it at 0444 in a 0755 directory: the mode
 	// stops an accidental edit, not a deliberate one, since the seat owns both
-	// and can chmod the file or replace it (gt-0ne2hw). A spawn with no task
-	// text stages no task file.
+	// and can chmod the file or replace it (gt-0ne2hw). A dolt-mode or unset
+	// spawn with no task text stages none; files mode was refused above.
 	//
 	// A files-mode profile also gets the marker taskfile.FileMode reads, so the
 	// seat learns its bead access from the archive alone (gt-3qkaws). Only

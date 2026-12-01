@@ -768,7 +768,7 @@ func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 		task       []byte
 		want       bool
 	}{
-		{name: "files mode", beadAccess: config.SandboxBeadAccessFiles, want: true},
+		{name: "files mode", beadAccess: config.SandboxBeadAccessFiles, task: []byte(taskText), want: true},
 		{name: "files mode with task text", beadAccess: config.SandboxBeadAccessFiles, task: []byte(taskText), want: true},
 		{name: "dolt mode", beadAccess: config.SandboxBeadAccessDolt},
 		{name: "dolt mode with task text", beadAccess: config.SandboxBeadAccessDolt, task: []byte(taskText)},
@@ -811,6 +811,55 @@ func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 	}
 }
 
+// A files-mode spawn with no task text is refused: its seat reads its assignment
+// from TASK.md alone, so it could neither read its work nor escalate. The refusal
+// names the seat and its work bead, builds no archive, and comes before the prompt
+// is rendered or stamped on the bead (gt-vcvu51).
+func TestNoBeadAccessRuntimeArchiveRefusesAFileModeSeatWithoutATaskFile(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		task     []byte
+		bead     string
+		wantWork string
+	}{
+		{name: "no task text", bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "empty task text", task: []byte{}, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "no work bead", wantWork: "no work bead"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town, work := openshellTown(t)
+			spec := openshellSpawn(town, work)
+			spec.Profile = Profile{BeadAccess: config.SandboxBeadAccessFiles}
+			spec.TaskFile = tc.task
+			spec.WorkBeadID = tc.bead
+			rendered := false
+			render := func(_, _, _, _, _ string, _ config.SystemPromptTarget) error { rendered = true; return nil }
+			comments := &fakePromptComments{}
+			data, err := buildRuntimeArchiveLogging(spec, openshellTestGitEmail, io.Discard, render, comments, sandboxTracker{})
+			if err == nil {
+				t.Fatalf("buildRuntimeArchiveLogging with no task file = %d bytes and nil error; the seat would read no assignment", len(data))
+			}
+			if data != nil {
+				t.Errorf("the refused build returned %d bytes, want no archive", len(data))
+			}
+			for _, want := range []string{openshellTestRig + "/" + openshellTestPolecat, tc.wantWork} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want it to name %q", err, want)
+				}
+			}
+			if rendered {
+				t.Error("the system prompt was rendered before the refusal")
+			}
+			if len(comments.calls) != 0 {
+				t.Errorf("comments = %v, want none before the refusal", comments.calls)
+			}
+		})
+	}
+}
+
 // Prepare stages the marker from the profile the backend was built with: the
 // runtime archive reads spec.Profile, which Prepare fills from its own profile
 // rather than trusting the spec's (gt-3qkaws).
@@ -846,7 +895,9 @@ func TestNoBeadAccessPrepareStagesTheFileModeMarkerFromTheProfile(t *testing.T) 
 				}
 				return run(ctx, argv, stdin, env)
 			}
-			if _, err := b.Prepare(context.Background(), openshellSpawn(town, work)); err != nil {
+			spawn := openshellSpawn(town, work)
+			spawn.TaskFile = []byte("## Goal\n\nFinish the hooked bead.\n")
+			if _, err := b.Prepare(context.Background(), spawn); err != nil {
 				t.Fatalf("Prepare: %v", err)
 			}
 			if uploaded == nil {
@@ -883,6 +934,8 @@ func TestNoBeadAccessRuntimeArchiveSettingsFollowTheFileModeProfile(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			spec := openshellSpawn(town, work)
 			spec.Profile = Profile{BeadAccess: tc.beadAccess}
+			// The files profile refuses a spawn with no task text (gt-vcvu51).
+			spec.TaskFile = []byte("## Goal\n\nFinish the hooked bead.\n")
 			data, err := buildRuntimeArchiveLogging(spec, openshellTestGitEmail, io.Discard, openshellPromptRender, nil, sandboxTracker{})
 			if err != nil {
 				t.Fatalf("buildRuntimeArchiveLogging: %v", err)
