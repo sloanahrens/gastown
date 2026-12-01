@@ -427,9 +427,12 @@ func (a *Alerter) escalationAlert(next State, now time.Time) (Alert, bool) {
 		fmt.Sprintf("open escalations rose from %d to %d", was, n))
 }
 
-// rejectionAlerts reports each feed line that says a landing was rejected,
-// once. Seq de-duplicates: the feed delivers a line once, but a re-read must
-// not alert twice.
+// rejectionAlerts reports each landing worker line that rejects a bead, once.
+// Seq de-duplicates: the feed delivers a line once, but a re-read must not alert
+// twice. Only a line rejectionBeadRe reads a bead from raises an alert: an
+// escalation or attention line that merely quotes a rejection names no bead the
+// cooldown can fold on, so it raises nothing. One rejection is two worker lines,
+// and keying on the bead and the kind folds them into one alert.
 func (a *Alerter) rejectionAlerts(entries []Entry, now time.Time) []Alert {
 	var out []Alert
 	for _, e := range entries {
@@ -438,22 +441,17 @@ func (a *Alerter) rejectionAlerts(entries []Entry, now time.Time) []Alert {
 			continue
 		}
 		a.rejectSeen[e.Seq] = true
+		b := rejectionBeadRe.FindStringSubmatch(e.Text)
+		if b == nil {
+			continue
+		}
 		if !e.At.IsZero() && now.Sub(e.At) > rejectionFreshWithin {
 			continue // history from before the page opened
 		}
-		// One rejection is two log lines. Keying on the bead and the kind lets the
-		// cooldown fold them into one alert; a line that names no bead keys on its
-		// own number.
-		key := fmt.Sprintf("reject:%d", e.Seq)
-		bead := ""
-		if b := rejectionBeadRe.FindStringSubmatch(e.Text); b != nil {
-			bead = b[1]
-			key = "reject:" + b[1] + ":" + m[1]
-		}
-		al, ok := a.fire(now, LevelWarn, key,
+		al, ok := a.fire(now, LevelWarn, "reject:"+b[1]+":"+m[1],
 			"a landing was rejected ("+m[1]+")", e.Text)
 		if ok {
-			al.Bead = bead
+			al.Bead = b[1]
 			out = append(out, al)
 		}
 	}
