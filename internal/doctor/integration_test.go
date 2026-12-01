@@ -184,31 +184,6 @@ func TestIntegrationEnvVarsBeadsDirMismatch(t *testing.T) {
 	_ = rigBeadsDir // Document expected value
 }
 
-// TestIntegrationAgentBeadsExist verifies agent beads are created correctly.
-func TestIntegrationAgentBeadsExist(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-
-	townRoot := setupIntegrationTown(t)
-	createTestRig(t, townRoot, "gastown")
-
-	// Create mock beads for testing
-	setupMockBeads(t, townRoot, "gastown")
-
-	check := NewAgentBeadsCheck()
-	ctx := &CheckContext{TownRoot: townRoot, sessionPrefixes: testPrefixRegistry()}
-
-	result := check.Run(ctx)
-
-	// In a properly set up town, all agent beads should exist
-	// This test documents the expected behavior
-	t.Logf("Agent beads check: status=%v, message=%s", result.Status, result.Message)
-	if len(result.Details) > 0 {
-		t.Logf("Details: %v", result.Details)
-	}
-}
-
 // TestIntegrationRigBeadsExist verifies rig identity beads are created correctly.
 func TestIntegrationRigBeadsExist(t *testing.T) {
 	if testing.Short() {

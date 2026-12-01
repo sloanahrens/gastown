@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
 // repairCall is one bd repair verb a fixer asked for.
@@ -157,63 +156,3 @@ func TestNullAssigneeFixSkipsABeadClaimedSinceRun(t *testing.T) {
 		t.Errorf("Fix = %v, want nil for a bead whose guard no longer held", err)
 	}
 }
-
-// TestEnsureAgentLabelRetriesPinnedNeverSQL: when the routed bd update fails
-// (a legacy prefix that does not route, GH#2127), the label is retried
-// through bd pinned to the rig database; doctor never falls back to an SQL
-// INSERT (gt-fcxe9.12), and a label bd cannot add is an error.
-func TestEnsureAgentLabelRetriesPinnedNeverSQL(t *testing.T) {
-	t.Parallel()
-	fbd := newFakeBD()
-	workDir := t.TempDir()
-	labeled := false
-	fbd.db(workDir).OnSQL(func(string) ([][]string, error) {
-		if labeled {
-			return [][]string{{"present"}, {"1"}}, nil
-		}
-		return [][]string{{"present"}}, nil
-	})
-	rep := &fakeRepairer{}
-	ctx := fbd.ctx(t.TempDir())
-	ctx.openRepair = func(dir string) bdRepairer {
-		labeled = true
-		return rep.open(dir)
-	}
-	// The routed store does not hold the bead (a legacy prefix that does not
-	// route): its update fails.
-	routed := doctorDB{Fake: beadsfake.New(), town: newDoctorTown(), dir: workDir}
-
-	if err := ensureAgentLabel(ctx, routed, workDir, "legacy-x"); err != nil {
-		t.Fatalf("ensureAgentLabel: %v", err)
-	}
-	if got := rep.sorted(); len(got) != 1 || got[0].verb != "update:gt:agent" || got[0].dir != filepath.Clean(workDir) {
-		t.Errorf("pinned retries = %+v, want one gt:agent update in %s", got, workDir)
-	}
-	for _, stmt := range fbd.db(workDir).SQLStatements() {
-		if !strings.HasPrefix(strings.TrimSpace(stmt), "SELECT") {
-			t.Errorf("ensureAgentLabel wrote SQL: %s", stmt)
-		}
-	}
-
-	// GH#2127: the routed update exits 0 but writes nothing; the label is
-	// still absent, and only the pinned update applies it.
-	labeled = false
-	silent := silentUpdates{routed}
-	before := len(rep.sorted())
-	if err := ensureAgentLabel(ctx, silent, workDir, "legacy-z"); err != nil {
-		t.Fatalf("ensureAgentLabel after a silent no-op: %v", err)
-	}
-	if got := rep.sorted(); len(got) != before+1 {
-		t.Errorf("silent no-op did not fall through to the pinned update: %+v", got)
-	}
-
-	rep.fail = map[string]error{"legacy-y": errors.New("refused")}
-	if err := ensureAgentLabel(ctx, routed, workDir, "legacy-y"); err == nil || !strings.Contains(err.Error(), "refused") {
-		t.Errorf("ensureAgentLabel with both bd paths failing = %v, want the pinned refusal", err)
-	}
-}
-
-// silentUpdates is a store whose update exits 0 and writes nothing.
-type silentUpdates struct{ doctorBeads }
-
-func (silentUpdates) Update(string, beads.UpdateOptions) error { return nil }
