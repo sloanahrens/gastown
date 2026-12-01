@@ -26,6 +26,16 @@ import (
 // build-cache floor and no test reads the host's clock.
 func sweepTrimNow() time.Time { return time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC) }
 
+// TestCacheTrimCapIsTenGiB: the trim a run ends with brings the shared cache
+// claim under 10 GiB, read from the constructor the runner calls, so deleting
+// that wiring or the constant turns it red (gt-qly8js).
+func TestCacheTrimCapIsTenGiB(t *testing.T) {
+	trim := diskCacheTrim(t.TempDir())
+	if want := int64(10 << 30); trim.CapBytes != want {
+		t.Errorf("the runner's trim cap is %d bytes, want %d (10 GiB)", trim.CapBytes, want)
+	}
+}
+
 // TestTrimSweepCacheKeepsTheCap: a claim over the cap loses its least recently
 // used build-cache files until it is at or under the cap and keeps its module
 // cache, a claim under the cap loses nothing, and a cap of zero or less is
