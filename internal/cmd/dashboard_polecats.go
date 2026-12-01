@@ -81,6 +81,25 @@ func (l *dashLandings) get() []omRecord {
 	return l.recs
 }
 
+// unread names every landings file whose last read failed, sorted, so the
+// Landings feed says its figures may be short (gt-jpiyd4).
+func (l *dashLandings) unread() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []string
+	for p := range l.failed {
+		out = append(out, filepath.Base(p)+" landings file")
+	}
+	sort.Strings(out)
+	return out
+}
+
+// markLandingsUnread appends names to tr.Unread; the Trend closure calls it
+// with recs.unread() after recs.get() (gt-jpiyd4).
+func markLandingsUnread(tr *dashboard.Trend, names []string) {
+	tr.Unread = append(tr.Unread, names...)
+}
+
 // dashLabelsShown are the labels worth a badge: the ones that say a bead is
 // waiting on someone or somewhere, not the bookkeeping ones.
 var dashLabelsShown = map[string]bool{

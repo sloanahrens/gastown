@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/landings"
 )
 
 // The Landings feed says when it could not read the daemon log, rather than
@@ -88,4 +89,53 @@ func TestDashboardTrendUnreadNamesTheDaemonLog(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDashboardTrendUnreadNamesLandingsFiles holds that a rig's landings file
+// whose last read failed is named in the trend's unread list, and a read with
+// no failure leaves the list as it was (gt-jpiyd4).
+func TestDashboardTrendUnreadNamesLandingsFiles(t *testing.T) {
+	t.Parallel()
+	// landingsPath is a rig's landings file in town, with its directory made.
+	landingsPath := func(t *testing.T, town, rig string) string {
+		p, err := landings.Path(town, rig)
+		if err != nil {
+			t.Fatalf("landings path for %s: %v", rig, err)
+		}
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	unreadOf := func(town string) []string {
+		l := newDashLandings(town)
+		l.get()
+		tr := &dashboard.Trend{Unread: []string{"daemon log"}}
+		markLandingsUnread(tr, l.unread())
+		return tr.Unread
+	}
+	t.Run("a failed read is named", func(t *testing.T) {
+		t.Parallel()
+		town := townWithRigs(t, "zrig", "arig")
+		for _, rig := range []string{"zrig", "arig"} {
+			// A directory at the file's path reads as EISDIR, so the read fails.
+			if err := os.Mkdir(landingsPath(t, town, rig), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := []string{"daemon log", "arig.jsonl landings file", "zrig.jsonl landings file"}
+		if got := unreadOf(town); !reflect.DeepEqual(got, want) {
+			t.Fatalf("trend Unread = %q, want %q", got, want)
+		}
+	})
+	t.Run("no failure leaves the list as it was", func(t *testing.T) {
+		t.Parallel()
+		town := townWithRigs(t, "goodrig")
+		if err := os.WriteFile(landingsPath(t, town, "goodrig"), []byte(`{"bead":"gt-good"}`+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := unreadOf(town); !reflect.DeepEqual(got, []string{"daemon log"}) {
+			t.Fatalf("trend Unread = %q, want the list it had", got)
+		}
+	})
 }

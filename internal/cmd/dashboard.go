@@ -623,6 +623,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 			stages, rejects, logErr := om.trendInputs(velocityWindowStart(now))
 			tr := buildTrendWithVelocity(now, recs.get(), stages, rejects, loads.points(), polecatTimes)
 			markTrendUnread(tr, logErr)
+			markLandingsUnread(tr, recs.unread())
 			names := landingNames{who: submitters.get(), submitter: submittedBy}
 			crew := submitters.crewLookup()
 			live := runningRows(om.running(now.Add(-trendHours*time.Hour)), rigOfBead, livePolecatName(polecatFor, names.who))
