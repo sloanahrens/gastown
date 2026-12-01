@@ -1593,6 +1593,10 @@ type Daemon struct {
 	// returned no error, so gt jobs reads the row as run rather than never_run
 	// (gt-bl7156).
 	imagePinLayersRecord patrolLastRunMemory
+	// scheduledMaintenanceRun is the scheduled_maintenance patrol's last gc
+	// cycle that completed, so gt jobs reads the row as run rather than
+	// never_run (gt-btb35l). A deferred or interrupted cycle records nothing.
+	scheduledMaintenanceRun patrolLastRunMemory
 
 	// reconcilerTickerFn is where the reconciler patrol's ticker comes from:
 	// nil is time.NewTicker, and a test sets it to record the cadence

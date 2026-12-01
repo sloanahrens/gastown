@@ -1452,6 +1452,60 @@ func TestScheduledMaintenanceSkipsWhileCycleRunning(t *testing.T) {
 	}
 }
 
+// TestMaintenanceCycleRecordsTheLastRun: a dispatched cycle that ends completed
+// records scheduled_maintenance in the patrol last-run record at the
+// maintenance clock's time, so gt jobs reads the row as run. A deferred cycle
+// and an interrupted cycle record nothing (gt-btb35l).
+func TestMaintenanceCycleRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		setup      func(t *testing.T, d *Daemon, f *gcFakes)
+		wantRecord bool
+	}{
+		{name: "a completed cycle records the last run", setup: func(_ *testing.T, _ *Daemon, f *gcFakes) {
+			f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+		}, wantRecord: true},
+		{name: "a deferred cycle records nothing", setup: func(_ *testing.T, _ *Daemon, f *gcFakes) {
+			f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+			f.quietUntil = 0 // busy from the first check
+		}},
+		{name: "an interrupted cycle records nothing", setup: func(t *testing.T, d *Daemon, f *gcFakes) {
+			f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			d.ctx = ctx
+			d.maint.gcExec = func(ctx context.Context, _ *Daemon, db string) error {
+				f.gcCalls = append(f.gcCalls, db)
+				cancel() // shutdown() cancels d.ctx while the gc runs
+				return ctx.Err()
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := gcTestDaemon(t)
+			f := withGCFakes(t, d)
+			tt.setup(t, d, f)
+
+			d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs["scheduled_maintenance"]
+			if ok != tt.wantRecord {
+				t.Fatalf("scheduled_maintenance recorded = %t (at %v), want %t", ok, at, tt.wantRecord)
+			}
+			if tt.wantRecord && !at.Equal(gcTestNow) {
+				t.Errorf("last run = %v, want the maintenance clock's time %v", at, gcTestNow)
+			}
+		})
+	}
+}
+
 // --- the gc's guard ----------------------------------------------------------
 
 // The gc waits for the hard holds only (gt-mdejo): a landing pass, a scheduled

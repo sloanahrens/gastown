@@ -1181,6 +1181,7 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 		}
 		d.resetGCDeferralStreak()
 		d.maintenanceGCFinishedAt.Store(d.maintenance().now().UnixNano())
+		d.recordPatrolRun(&d.scheduledMaintenanceRun, "scheduled_maintenance", d.maintenance().now())
 		if request != nil {
 			// Remember the answer before writing it: a write that fails leaves
 			// the request behind, and the next tick re-answers from here rather
