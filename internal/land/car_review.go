@@ -42,6 +42,12 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		// it here, before the om config refusal and the reuse lookup (gt-6r4exl).
 		return reviewed{}, ErrNoStoredVerdict
 	}
+	// A landing that changes a held .forgejo/ path waits for the overseer before
+	// om runs or any candidate is pushed (gt-bfz2g3). It comes before the waiver
+	// branch, so an OVERSEER REVIEWED note does not lift it.
+	if rej := l.workflowHoldRejection(g, base, merged, w); rej != nil {
+		return reviewed{}, l.reject(ctx, issue, w, rej, nil)
+	}
 	if waived {
 		// The overseer reviewed this exact head in place of om, which could
 		// not return a verdict (gt-g8t3m): record that and do not pay for om
