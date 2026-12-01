@@ -1069,8 +1069,9 @@ func reviewRejections(recs []land.ReviewRecord) []omRejection {
 
 // buildOM folds the records, stages and rejections into the panel's numbers.
 // reviews are the review rejections the review log holds: a window's Rejected,
-// its average score and the score deciles count them alone. rejs are the daemon
-// log's rejections, which feed the recent list, the days and the reject kinds.
+// its average score, the score deciles, each day's Rejected and the Rejects map
+// count them alone. rejs are the daemon log's rejections, which feed the recent
+// and last lists.
 func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs, reviews []omRejection, cfg omConfig) *dashboard.OM {
 	om := &dashboard.OM{Rejects: map[string]int{}, Routes: map[string]int{}}
 	om.Model = omModelName(cfg.Backend)
@@ -1214,10 +1215,6 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs, reviews []o
 
 	for _, rj := range rejs {
 		note(rj.At)
-		om.Rejects[rj.Kind]++
-		if d := day(rj.At); d != nil {
-			d.Rejected++
-		}
 		recent = append(recent, dashboard.OMReview{At: rj.At, Bead: rj.Bead, Outcome: "rejected", Kind: rj.Kind,
 			Score: rj.Score, Detail: truncateRunes(rj.Detail, 140)})
 		if rj.Kind == "review" {
@@ -1239,6 +1236,10 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs, reviews []o
 	for _, rj := range reviews {
 		if rj.Score != nil {
 			bucket(*rj.Score)
+		}
+		om.Rejects[rj.Kind]++
+		if d := day(rj.At); d != nil {
+			d.Rejected++
 		}
 		for i := range wins {
 			if inWin(i, rj.At) {
