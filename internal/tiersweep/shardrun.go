@@ -199,6 +199,7 @@ func (r *Runner) finishGroup(tier string, t *task) {
 	ran := make(map[string]bool)
 	for _, c := range g.children {
 		text.WriteString(c.text)
+		text.WriteString(shardWhy(c))
 		if !c.result.passed() {
 			failed = true
 		}
@@ -224,6 +225,19 @@ func (r *Runner) finishGroup(tier string, t *task) {
 		return
 	}
 	r.reportLog(tier, t)
+}
+
+// shardWhy is the line for a shard whose capture failed or that ended by a signal
+// (exit -1). It carries the runner's error text, never captured output.
+func shardWhy(c *task) string {
+	var why strings.Builder
+	if c.result.logErr != nil {
+		fmt.Fprintf(&why, "FAIL shard %d/%d: %v\n", c.shard.index, c.shard.of, c.result.logErr)
+	}
+	if c.result.code == -1 {
+		fmt.Fprintf(&why, "FAIL shard %d/%d: exit -1: the shard ended by a signal\n", c.shard.index, c.shard.of)
+	}
+	return why.String()
 }
 
 // writeGroupLog creates the package's log and writes the merged text into it. A
