@@ -405,6 +405,11 @@ type OM struct {
 	// rig's .om.json the landing worker enforces, or the user's om config when
 	// the rig has none. With no Threshold it says why there is none.
 	ThresholdSource string `json:"threshold_source,omitempty"`
+	// RejectsUnread says the review log could not be read, so the review
+	// rejections are missing from the windows, the days, the reject counts and
+	// the scores. The page must not draw those as zero. Left out when the log
+	// was read.
+	RejectsUnread bool `json:"rejects_unread,omitempty"`
 }
 
 // Models is the header strip: what the town runs its work on, read from the
