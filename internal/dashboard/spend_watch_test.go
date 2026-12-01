@@ -3,6 +3,7 @@ package dashboard
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -586,5 +587,22 @@ func TestWriteSpendReading(t *testing.T) {
 
 		require.ErrorContains(t, err, "replacing")
 		assert.Empty(t, spendTemps(t, dir), "a refused rename left a temporary file")
+	})
+
+	t.Run("a balance that cannot be encoded is refused and leaves the file", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		require.NoError(t, WriteSpendReading(dir, readAt, 74.55, &rate))
+		_, before := readSpendWatch(t, dir)
+
+		// json.Marshal refuses a NaN balance, so the encode is the failure. The
+		// instant is an hour newer than the file's, so the call reaches the
+		// encode instead of keeping the file.
+		err := WriteSpendReading(dir, readAt.Add(time.Hour), math.NaN(), &rate)
+
+		require.ErrorContains(t, err, "encoding the reading", "a NaN balance was not refused as an encoding failure")
+		_, after := readSpendWatch(t, dir)
+		assert.Equal(t, string(before), string(after), "a reading that could not be encoded replaced the file")
+		assert.Empty(t, spendTemps(t, dir), "a reading that could not be encoded left a temporary file")
 	})
 }
