@@ -73,6 +73,10 @@ func TestGateAheadApproval(t *testing.T) {
 			fx.f.git.SetRef(t, fx.f.origin, "refs/heads/om-edit", fx.f.base)
 			fx.merged = fx.f.git.Commit(t, fx.f.origin, "om-edit", "land: raise the bar", map[string]string{omConfigFile: `{"threshold":0.95}`})
 		}, want: omConfigFile},
+		{name: "forgejo workflow edit", edit: func(t *testing.T, fx *approvalFixture) {
+			fx.f.git.SetRef(t, fx.f.origin, "refs/heads/forgejo-edit", fx.f.base)
+			fx.merged = fx.f.git.Commit(t, fx.f.origin, "forgejo-edit", "land: change the gate workflow", map[string]string{".forgejo/workflows/gate.yml": "on: push\n"})
+		}, want: ".forgejo/workflows/gate.yml"},
 		{name: "input assembly fails", edit: func(t *testing.T, fx *approvalFixture) { fx.l.Beads = aheadCommentsFails{fx.f.bd} }, want: "could not be assembled"},
 		{name: "bead unreadable", edit: func(t *testing.T, fx *approvalFixture) { fx.f.bd.FailWith("show", errors.New("bd is down")) }, want: "reading bead"},
 		{name: "no bead returned", edit: func(t *testing.T, fx *approvalFixture) {

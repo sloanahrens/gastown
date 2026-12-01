@@ -13,7 +13,9 @@ import (
 // rather than read the missing store as an approval.
 // The input is reviewInputFor's strict read, as aheadInput reads it for the
 // pool. A merge that edits the root .om.json waits for the overseer, and is
-// refused too (gt-93hf4).
+// refused too (gt-93hf4). A merge that changes a path under .forgejo/ from a
+// branch other than crew/ is held the same way, so a gated-ahead candidate
+// never runs a workflow the landing would refuse (gt-zjvcka).
 func (l *Lander) gateAheadApproval(g Repo, w Work, base, dir, merged string) error {
 	if l.Ahead == nil {
 		return errors.New("no review-ahead store is configured, so no stored review can approve the candidate")
@@ -26,6 +28,9 @@ func (l *Lander) gateAheadApproval(g Repo, w Work, base, dir, merged string) err
 		return fmt.Errorf("reading bead %s: no bead returned", w.BeadID)
 	}
 	if rej := l.omConfigRejection(g, base, merged, w.Head, w.BeadID); rej != nil {
+		return errors.New(rej.Reason)
+	}
+	if rej := l.workflowHoldRejection(g, base, merged, w); rej != nil {
 		return errors.New(rej.Reason)
 	}
 	in, _, _, err := l.reviewInputFor(issue, w, base, merged, dir, g, true)
