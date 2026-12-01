@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -714,14 +715,18 @@ func (r *omReader) runningRows(cands map[string]string, procs []omProc, now time
 	return rows
 }
 
-// readOMRecords reads one rig's om record file line by line. A line that is
-// not a record is skipped. A reader, not a Scanner: a line longer than the
-// scanner's buffer would make the scan stop, silently hiding every record
-// after it (gt-2czgm). A read that fails part-way returns what it read.
-func readOMRecords(path string) []omRecord {
+// loadOMRecords reads one rig's om record file line by line, skipping lines
+// that are not records. A missing file is no records and no error; any other
+// open error is returned. It reads with bufio, not a Scanner, so a long line
+// cannot stop the scan and hide the records after it (gt-2czgm). A read error
+// that is not end of file returns what it read and the error.
+func loadOMRecords(path string) ([]omRecord, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
 	}
 	defer func() { _ = f.Close() }()
 	var out []omRecord
@@ -735,9 +740,18 @@ func readOMRecords(path string) []omRecord {
 			}
 		}
 		if err != nil {
-			return out
+			if errors.Is(err, io.EOF) {
+				return out, nil
+			}
+			return out, err
 		}
 	}
+}
+
+// readOMRecords is loadOMRecords for callers that only need the records.
+func readOMRecords(path string) []omRecord {
+	recs, _ := loadOMRecords(path)
+	return recs
 }
 
 func loadOMConfig(path string) omConfig {
