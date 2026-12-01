@@ -244,25 +244,40 @@ func estimateDays(recs []omRecord, since, until time.Time, loc *time.Location) [
 // (gt-1vmtc9). A landing is placed by its day on loc, since landings are stamped
 // in UTC. The days are calendar dates, not 24-hour steps back from now, so a day
 // of 23 or 25 hours is still one day. A landing after now, or older than the
-// first day, is in no day.
+// first day, is in no day. Each day's Rigs splits its Landed by rig, sorted by
+// name, with a landing that has no rig under "unknown" (gt-xxut49).
 func landingDays(recs []omRecord, now time.Time, loc *time.Location) []dashboard.LandingDay {
 	const days = 14
 	y, m, d := now.In(loc).Date()
 	out := make([]dashboard.LandingDay, days)
 	index := make(map[string]int, days)
+	byRig := make([]map[string]int, days)
 	for i := range out {
 		// Noon keeps each day clear of a zone whose DST starts at midnight.
 		day := time.Date(y, m, d-(days-1-i), 12, 0, 0, 0, loc).Format("2006-01-02")
 		out[i] = dashboard.LandingDay{Day: day}
 		index[day] = i
+		byRig[i] = make(map[string]int)
 	}
 	for _, rec := range recs {
 		if rec.LandedAt.After(now) {
 			continue
 		}
 		if i, ok := index[rec.LandedAt.In(loc).Format("2006-01-02")]; ok {
+			rig := rec.Rig
+			if rig == "" {
+				rig = "unknown"
+			}
 			out[i].Landed++
+			byRig[i][rig]++
 		}
+	}
+	for i := range out {
+		for rig, n := range byRig[i] {
+			out[i].Rigs = append(out[i].Rigs, dashboard.LandingDayRig{Rig: rig, Landed: n})
+		}
+		rigs := out[i].Rigs
+		sort.Slice(rigs, func(a, b int) bool { return rigs[a].Rig < rigs[b].Rig })
 	}
 	return out
 }
