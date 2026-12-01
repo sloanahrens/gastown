@@ -500,7 +500,8 @@ func TestSlingNoteNamesTheReclaimStep(t *testing.T) {
 		t.Fatalf("spawn: %v", err)
 	}
 	// The counts prove the sweep ran and that its calls are charged to reclaim.
-	want := "backpressure 0s, seat decision 0s, reclaim 0s [bd 2, git 1], admission 0s, total 0s"
+	// The reclaim is noted on that stage too, naming the polecat it reclaimed (gt-h4rlbi).
+	want := "backpressure 0s, seat decision 0s, reclaim 0s [bd 2, git 1] (reclaimed agate), admission 0s, total 0s"
 	if got := trace.Summary(); got != want {
 		t.Fatalf("Summary() = %q, want %q", got, want)
 	}
