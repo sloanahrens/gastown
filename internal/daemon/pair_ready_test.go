@@ -1959,16 +1959,19 @@ func TestImagesErrorLineNeitherSpellingIsEmpty(t *testing.T) {
 }
 
 // TestPairReadyImagesFailureLineFallsBackWhenNoErrorLine: a failed images job
-// that printed no "Error:" line still names its cause. The item quotes the
-// first line beginning, after the runner timestamp, with a preflight prefix;
-// else the last line the runner did not write before its "exit status N" line;
-// and keeps the old sentence when neither is there.
+// that printed no "Error:" line still names its cause. The item quotes the last
+// line the runner did not write before its "exit status N" line, the step that
+// failed; else the first line beginning, after the runner timestamp, with a
+// preflight prefix; and keeps the old sentence when neither is there.
 func TestPairReadyImagesFailureLineFallsBackWhenNoErrorLine(t *testing.T) {
 	t.Parallel()
 	const stamp = "2026-11-30T22:56:44.945932995Z "
 	for _, tc := range []struct{ name, log, line string }{
-		{"a preflight line", stamp + "preflight: the pin a@sha256:1 cannot be checked\n" + stamp + "exit status 1\n", "preflight: the pin a@sha256:1 cannot be checked"},
-		{"an imagepreflight line", stamp + "imagepreflight: opening env: no such file\n" + stamp + "exit status 1\n", "imagepreflight: opening env: no such file"},
+		{"a preflight success line before a later failure loses to the step that failed", stamp + "preflight: the green commit 92117bf5 is green, tag 92117bf50925\n" + stamp + "polecat-image: pin-drift guard: the image lacks modules\n" + stamp + "exit status 1\n", "polecat-image: pin-drift guard: the image lacks modules"},
+		{"a preflight line with no exit status", stamp + "preflight: the pin a@sha256:1 cannot be checked\n", "preflight: the pin a@sha256:1 cannot be checked"},
+		{"an imagepreflight line with no exit status", stamp + "imagepreflight: opening env: no such file\n", "imagepreflight: opening env: no such file"},
+		{"a preflight line before exit status", stamp + "preflight: the pin a@sha256:1 cannot be checked\n" + stamp + "exit status 1\n", "preflight: the pin a@sha256:1 cannot be checked"},
+		{"an imagepreflight line before exit status", stamp + "imagepreflight: opening env: no such file\n" + stamp + "exit status 1\n", "imagepreflight: opening env: no such file"},
 		{"the last line before exit status", stamp + "Runner abc (version:v13) received task 1\n" + stamp + "gathering the pins\n" + stamp + "exit status 1\n", "gathering the pins"},
 		{"a runner line before exit status is skipped", stamp + "building the daemon image\n" + stamp + "Runner abc (version:v13) starting job images\n" + stamp + "exit status 1\n", "building the daemon image"},
 		{"an Error line still wins", stamp + "preflight: not the cause\n" + stamp + "Error: the real cause\n" + stamp + "exit status 1\n", "Error: the real cause"},

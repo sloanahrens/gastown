@@ -1472,19 +1472,15 @@ func pairReadyFailedJob(jobs []forgejo.ActionRunJob) (int64, bool) {
 }
 
 // imagesFailureLine is what a failed job's log says went wrong, as one line: the
-// first "Error:" or "ERROR:" line; else the first line beginning, after the
-// runner timestamp, with "preflight:" or "imagepreflight:", how the preflight
-// refuses a build before a step prints an error; else the last line the runner
-// did not write before its "exit status N" line. "" is a log with none of these.
+// first "Error:" or "ERROR:" line; else the last line the runner did not write
+// before its first "exit status N" line, the step that failed; else the first
+// line beginning, after the runner timestamp, with "preflight:" or
+// "imagepreflight:", how the preflight refuses a build before a step prints an
+// error. "" is a log with none of these.
 func imagesFailureLine(log string) string {
 	lines := strings.Split(log, "\n")
 	for _, line := range lines {
 		if strings.Contains(line, "Error:") || strings.Contains(line, "ERROR:") {
-			return strings.TrimSpace(line)
-		}
-	}
-	for _, line := range lines {
-		if msg := imagesLogMessage(line); strings.HasPrefix(msg, "preflight:") || strings.HasPrefix(msg, "imagepreflight:") {
 			return strings.TrimSpace(line)
 		}
 	}
@@ -1498,6 +1494,11 @@ func imagesFailureLine(log string) string {
 			}
 		}
 		break
+	}
+	for _, line := range lines {
+		if msg := imagesLogMessage(line); strings.HasPrefix(msg, "preflight:") || strings.HasPrefix(msg, "imagepreflight:") {
+			return strings.TrimSpace(line)
+		}
 	}
 	return ""
 }
