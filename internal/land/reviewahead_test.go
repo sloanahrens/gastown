@@ -47,6 +47,15 @@ func aheadBeadWrites(t *testing.T, bd *beadsfake.Fake) int {
 	return len(page.Records)
 }
 
+// aheadWaivedIssue is aheadReadyIssue with the overseer's waiver of w's head: the
+// label and the OVERSEER REVIEWED note that OverseerReviewed reads.
+func aheadWaivedIssue(w Work) beads.Issue {
+	i := aheadReadyIssue(w)
+	i.Labels = append(i.Labels, LabelOverseerReviewed)
+	i.Notes = FormatReadyNote(w) + "\n" + FormatOverseerReviewedNote(w.Head)
+	return i
+}
+
 func TestVerdictReuseAheadSkips(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -58,38 +67,46 @@ func TestVerdictReuseAheadSkips(t *testing.T) {
 		// review's start is taken once it proceeds past the skips, and its verdict
 		// is dated when the review returns; a skip reads neither.
 		clockReads int
+		// branch is the branch the submission is on; "" keeps the fixture's polecat branch.
+		branch string
 	}{
-		{"nil Ahead", false, aheadReadyIssue, AheadSkipped, 0},
+		{"nil Ahead", false, aheadReadyIssue, AheadSkipped, 0, ""},
 		{"bead not actionable", true, func(w Work) beads.Issue {
 			i := aheadReadyIssue(w)
 			i.Status = "closed"
 			return i
-		}, AheadSkipped, 0},
+		}, AheadSkipped, 0, ""},
 		{"bead lacks ready label", true, func(w Work) beads.Issue {
 			i := aheadReadyIssue(w)
 			i.Labels = nil
 			return i
-		}, AheadSkipped, 0},
+		}, AheadSkipped, 0, ""},
 		{"policy refusal", true, func(w Work) beads.Issue {
 			i := aheadReadyIssue(w)
 			i.AcceptanceCriteria = "- [ ] add b"
 			return i
-		}, AheadSkipped, 0},
-		{"waived head", true, func(w Work) beads.Issue {
-			i := aheadReadyIssue(w)
-			i.Labels = append(i.Labels, LabelOverseerReviewed)
-			i.Notes = FormatReadyNote(w) + "\n" + FormatOverseerReviewedNote(w.Head)
-			return i
-		}, AheadSkipped, 0},
+		}, AheadSkipped, 0, ""},
+		// The landing honors a waiver only on a crew/ branch, so the pool skips
+		// the review of a waived head there, as the landing does.
+		{"waived head on a crew branch", true, aheadWaivedIssue, AheadSkipped, 0, "crew/opal/gt-abc"},
+		// The same waiver on a polecat/ branch is not honored: the landing runs
+		// om, so the pool makes the review rather than skipping it.
+		{"waived head on a polecat branch", true, aheadWaivedIssue, AheadStored, 2, ""},
 		// The healthy path: past every guard, through both fetches, to the
 		// review the isolated reviewer makes and the record it stores.
-		{"ready submission", true, aheadReadyIssue, AheadStored, 2},
+		{"ready submission", true, aheadReadyIssue, AheadStored, 2, ""},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f, l, _ := aheadKeyFixture(t)
-			aheadSeedBead(f, tc.issue(f.work))
+			// The work and the bead are built from the same branch, so the ready note
+			// names the branch the row runs on.
+			w := f.work
+			if tc.branch != "" {
+				w.Branch = tc.branch
+			}
+			aheadSeedBead(f, tc.issue(w))
 			// aheadSeedBead replaces the store the fixture's lander was built with.
 			l.Beads = f.bd
 			reads := 0
@@ -105,7 +122,7 @@ func TestVerdictReuseAheadSkips(t *testing.T) {
 				f.bd.FailWith("show", errors.New("bd show: read with the feature off"))
 			}
 			before := aheadBeadWrites(t, f.bd)
-			got, err := l.ReviewAhead(context.Background(), f.work)
+			got, err := l.ReviewAhead(context.Background(), w)
 			if err != nil {
 				t.Fatalf("ReviewAhead: unexpected error: %v", err)
 			}
