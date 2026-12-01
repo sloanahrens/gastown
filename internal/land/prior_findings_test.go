@@ -322,6 +322,7 @@ func TestGateFailureAfterCleanApproveDoesNotResurrectAnOlderRound(t *testing.T) 
 func TestGateFailureAfterWaiverCarriesNoFindings(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
+	f.onCrewBranch()
 	f.gate.fn = func(string) GateResult {
 		return GateResult{Steps: []StepResult{{Name: "test", ExitCode: 1, Tail: "--- FAIL: TestFirst\n"}}}
 	}
