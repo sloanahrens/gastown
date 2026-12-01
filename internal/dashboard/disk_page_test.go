@@ -2,8 +2,10 @@ package dashboard
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The Disk block is read where an operator reads the machine: inside the
@@ -56,10 +58,9 @@ func TestDiskBlockDrawsTheShareLine(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
+	pageExpr(t, dom, "__epoch = "+strconv.FormatInt(diskNow.UnixMilli(), 10))
 	dom.call(t, "renderDisk", map[string]any{"disk": map[string]any{
-		"rows": []any{map[string]any{
-			"name": "control", "used_bytes": int64(410) << 30, "total_bytes": int64(500) << 30, "used_pct": 82,
-		}},
+		"rows": []any{diskRow("control", int64(410)<<30, int64(500)<<30, 82, nil)},
 	}})
 
 	line := dom.descend(t, "disk", 0)
@@ -79,8 +80,9 @@ func TestDiskBlockDrawsARowWithNoTotal(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
+	pageExpr(t, dom, "__epoch = "+strconv.FormatInt(diskNow.UnixMilli(), 10))
 	dom.call(t, "renderDisk", map[string]any{"disk": map[string]any{
-		"rows": []any{map[string]any{"name": "control", "used_bytes": int64(410) << 30, "used_pct": 82}},
+		"rows": []any{diskRow("control", int64(410)<<30, 0, 82, nil)},
 	}})
 
 	want := "control disk 82% used (410.0 of 0.0 GiB), growth: not enough samples yet"
@@ -95,10 +97,11 @@ func TestDiskBlockColoursAHotShare(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
+	pageExpr(t, dom, "__epoch = "+strconv.FormatInt(diskNow.UnixMilli(), 10))
 	dom.call(t, "renderDisk", map[string]any{"disk": map[string]any{
 		"rows": []any{
-			map[string]any{"name": "sandbox", "used_bytes": int64(450) << 30, "total_bytes": int64(500) << 30, "used_pct": 90},
-			map[string]any{"name": "control", "used_bytes": int64(445) << 30, "total_bytes": int64(500) << 30, "used_pct": 89},
+			diskRow("sandbox", int64(450)<<30, int64(500)<<30, 90, nil),
+			diskRow("control", int64(445)<<30, int64(500)<<30, 89, nil),
 		},
 	}})
 
@@ -194,10 +197,10 @@ func TestDiskBlockIsDrawnWhereverDeploysIs(t *testing.T) {
 	}
 }
 
-// diskRow builds the row the server would send for name, with the growth the
-// reader fitted beside the share.
+// diskRow builds the row the server would send for name, the growth the reader
+// fitted beside the share and a sample stamped at diskNow, the clock tests pin.
 func diskRow(name string, used, total int64, pct int, growth map[string]any) map[string]any {
-	row := map[string]any{"name": name, "used_bytes": used, "total_bytes": total, "used_pct": pct}
+	row := map[string]any{"name": name, "used_bytes": used, "total_bytes": total, "used_pct": pct, "sampled_at": diskNow.Format(time.RFC3339)}
 	for k, v := range growth {
 		row[k] = v
 	}
@@ -223,6 +226,7 @@ func TestDiskGrowthLineOfASteadyRing(t *testing.T) {
 	}
 
 	dom := newPageDOM(t)
+	pageExpr(t, dom, "__epoch = "+strconv.FormatInt(diskNow.UnixMilli(), 10))
 	dom.call(t, "renderDisk", map[string]any{"disk": disk})
 	want := "control disk 54% used (268.0 of 500.0 GiB), +24.0 GiB/day (24h), +24.0 GiB/day (7d), about 9 days left"
 	if got := dom.descend(t, "disk", 0).Text; got != want {
@@ -318,6 +322,7 @@ func TestDiskGrowthLineDrawsEveryState(t *testing.T) {
 			t.Parallel()
 
 			dom := newPageDOM(t)
+			pageExpr(t, dom, "__epoch = "+strconv.FormatInt(diskNow.UnixMilli(), 10))
 			dom.call(t, "renderDisk", map[string]any{"disk": map[string]any{"rows": []any{tc.row}}})
 			if got := dom.descend(t, "disk", 0).Text; got != tc.want {
 				t.Errorf("the row draws %q, want %q", got, tc.want)
@@ -365,11 +370,54 @@ func TestDiskGrowthWarnsUnderSevenDaysLeft(t *testing.T) {
 			t.Parallel()
 
 			dom := newPageDOM(t)
+			pageExpr(t, dom, "__epoch = "+strconv.FormatInt(diskNow.UnixMilli(), 10))
 			dom.call(t, "renderDisk", map[string]any{"disk": map[string]any{"rows": []any{
 				diskRow("control", 410*gib, 500*gib, 82, tc.growth),
 			}}})
 			if got := dom.descend(t, "disk", 0).Class; got != tc.wantCls {
 				t.Errorf("the row wears %q, want %q", got, tc.wantCls)
+			}
+		})
+	}
+}
+
+// A sample more than two hours old takes the warning colour and carries its
+// age, a fresh one draws as before, and a stamp the page cannot use (missing,
+// unparsable or before 2000) says the time is unknown in the warning colour (gt-doqmt9).
+func TestDiskOldSampleWarns(t *testing.T) {
+	t.Parallel()
+
+	const gib = int64(1) << 30
+	growth := map[string]any{"gib_per_day_24h": 3.0, "gib_per_day_7d": 2.9, "days_left": 31.03, "growth_ok": true, "days_left_ok": true}
+	const fresh = "control disk 82% used (410.0 of 500.0 GiB), +3.0 GiB/day (24h), +2.9 GiB/day (7d), about 31 days left"
+	const unknown = fresh + ", sample time unknown"
+	cases := []struct{ name, sampledAt, want, wantCls string }{
+		{"three hours old", diskNow.Add(-3 * time.Hour).Format(time.RFC3339), fresh + ", last sample 3h00m ago", "warnc"},
+		{"ten minutes old", diskNow.Add(-10 * time.Minute).Format(time.RFC3339), fresh, ""},
+		{"exactly two hours old", diskNow.Add(-2 * time.Hour).Format(time.RFC3339), fresh, ""},
+		{"missing sample time", "", unknown, "warnc"},
+		{"unparsable sample time", "not a time", unknown, "warnc"},
+		{"zero sample time", "0001-01-01T00:00:00Z", unknown, "warnc"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			row := diskRow("control", 410*gib, 500*gib, 82, growth)
+			if tc.sampledAt != "" {
+				row["sampled_at"] = tc.sampledAt
+			} else {
+				delete(row, "sampled_at")
+			}
+			dom := newPageDOM(t)
+			pageExpr(t, dom, "__epoch = "+strconv.FormatInt(diskNow.UnixMilli(), 10))
+			dom.call(t, "renderDisk", map[string]any{"disk": map[string]any{"rows": []any{row}}})
+			got := dom.descend(t, "disk", 0)
+			if got.Text != tc.want {
+				t.Errorf("the row draws %q, want %q", got.Text, tc.want)
+			}
+			if got.Class != tc.wantCls {
+				t.Errorf("the row wears %q, want %q", got.Class, tc.wantCls)
 			}
 		})
 	}
