@@ -384,6 +384,35 @@ func claudePlanWeekIndex(weeks []ClaudePlanWeek, w ClaudePlanWeek) int {
 	return -1
 }
 
+// mergeClaudeWeeks folds the closed weeks into the history. A window the history
+// lacks is added. A closed figure larger than the history's raises its row, since
+// within a window the percentage only rises; an equal or smaller one leaves it.
+// Windows are matched as the history matches them (claudePlanWeekIndex), and a
+// matched row keeps the history's bounds. The history holds one row per window,
+// as readClaudePlanWeeks leaves it; closed may repeat a window, and the result is
+// still one row per window, oldest first. changed counts the windows added or
+// raised, and a window added and then raised by a second closed row in the same
+// call counts once. Neither input is modified.
+func mergeClaudeWeeks(history, closed []ClaudePlanWeek) (merged []ClaudePlanWeek, changed int) {
+	merged = slices.Clone(history)
+	fromHistory := len(merged)
+	for _, w := range closed {
+		i := claudePlanWeekIndex(merged, w)
+		switch {
+		case i < 0:
+			merged = append(merged, w)
+			changed++
+		case w.FinalPct > merged[i].FinalPct:
+			merged[i].FinalPct = w.FinalPct
+			if i < fromHistory {
+				changed++
+			}
+		}
+	}
+	sort.SliceStable(merged, func(i, j int) bool { return merged[i].ResetsAt < merged[j].ResetsAt })
+	return merged, changed
+}
+
 // readClaudePlanWeeks decodes the whole history, skipping a row that will not
 // parse or names no window. A second row for a window already read is skipped
 // too, so two pollers that both recorded a closeout count it once.
