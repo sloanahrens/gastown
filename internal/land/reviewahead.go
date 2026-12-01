@@ -80,8 +80,10 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 	if policyRejection(issue) != nil {
 		return AheadSkipped, aheadBuilt{}, nil
 	}
-	// The overseer reviewed this head in place of om, so it needs no review.
-	if OverseerReviewed(issue, w.Head) {
+	// The overseer's review of this head waives om only where the landing will
+	// honour it (gt-r8b8x7): on a crew/ branch. A waiver on any other branch is
+	// not honoured, so the landing runs om, and the pool makes that review too.
+	if WaiverHonoured(issue, w.Branch, w.Head) {
 		return AheadSkipped, aheadBuilt{}, nil
 	}
 	// started is when this review began: the land log dates it, a stored record
