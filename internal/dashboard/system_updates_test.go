@@ -170,13 +170,13 @@ func TestSystemUpdatesRowsSkipsCommitlessRecords(t *testing.T) {
 		},
 		{
 			name:    "zero cap",
-			sweeps:  []TierSweepRow{{At: sysTestClock, SHA: sysTestSHA(3)[:8]}},
+			sweeps:  []TierSweepRow{{At: sysTestClock, Rig: "gastown", SHA: sysTestSHA(3)[:8]}},
 			limit:   0,
 			wantCut: 1,
 		},
 		{
 			name:    "negative cap",
-			sweeps:  []TierSweepRow{{At: sysTestClock, SHA: sysTestSHA(4)[:8]}},
+			sweeps:  []TierSweepRow{{At: sysTestClock, Rig: "gastown", SHA: sysTestSHA(4)[:8]}},
 			limit:   -1,
 			wantCut: 1,
 		},
@@ -189,6 +189,54 @@ func TestSystemUpdatesRowsSkipsCommitlessRecords(t *testing.T) {
 			assert.Equal(t, tt.wantCut, cut, "%s: commits reported left out", tt.name)
 		})
 	}
+}
+
+// The section joins only the gastown rig's sweeps. A devops or no-rig sweep whose
+// sha no gastown stage names makes no row and is not counted as older not shown,
+// while a commit a gastown sweep, run or roll names keeps its row even when another
+// rig swept it too.
+func TestSystemUpdatesRowsListOnlyTheSectionsRig(t *testing.T) {
+	t.Parallel()
+
+	gastownSHA := sysTestSHA(1)
+	devopsSHA := sysTestSHA(2)
+	gastownSweep := TierSweepRow{At: sysTestClock, Rig: "gastown", SHA: gastownSHA[:8]}
+	devopsSweep := TierSweepRow{At: sysTestClock.Add(time.Minute), Rig: "devops", SHA: devopsSHA[:8]}
+	noRigSweep := TierSweepRow{At: sysTestClock.Add(2 * time.Minute), SHA: sysTestSHA(3)[:8]}
+
+	t.Run("another rig's and no rig's shas make no row", func(t *testing.T) {
+		t.Parallel()
+		rows, more := SystemUpdateRowsWithMore([]TierSweepRow{devopsSweep, noRigSweep, gastownSweep}, nil, nil, systemUpdatesRowCap)
+		assert.Equal(t, []SystemUpdateRow{{SHA: gastownSHA[:8], At: gastownSweep.At, Sweep: &gastownSweep}}, rows)
+		assert.Equal(t, 0, more, "only the gastown commit is joined")
+	})
+
+	t.Run("another rig's commit is not counted as older not shown", func(t *testing.T) {
+		t.Parallel()
+		older := TierSweepRow{At: sysTestClock.Add(-time.Hour), Rig: "gastown", SHA: sysTestSHA(4)[:8]}
+		rows, more := SystemUpdateRowsWithMore([]TierSweepRow{older, devopsSweep, gastownSweep}, nil, nil, 1)
+		require.Len(t, rows, 1)
+		assert.Equal(t, gastownSHA[:8], rows[0].SHA)
+		assert.Equal(t, 1, more, "only the gastown commit the cap cut is older not shown")
+	})
+
+	t.Run("a gastown roll keeps its row when another rig swept it", func(t *testing.T) {
+		t.Parallel()
+		roll := sysTestRoll(gastownSHA, sysTestClock.Add(time.Minute), sysTestClock.Add(2*time.Minute))
+		swept := TierSweepRow{At: sysTestClock.Add(3 * time.Minute), Rig: "devops", SHA: gastownSHA[:8]}
+		rows, more := SystemUpdateRowsWithMore([]TierSweepRow{swept}, nil, []SystemUpdateRoll{roll}, systemUpdatesRowCap)
+		assert.Equal(t, []SystemUpdateRow{{SHA: gastownSHA[:12], At: roll.EndedAt, Roll: &roll}}, rows)
+		assert.Equal(t, 0, more)
+	})
+
+	t.Run("a gastown run keeps its row when another rig swept it", func(t *testing.T) {
+		t.Parallel()
+		run := PipelineRun{Workflow: postLandWorkflow, SHA: gastownSHA[:12], Status: pipelineSuccess, Started: sysTestClock.Add(time.Minute)}
+		swept := TierSweepRow{At: sysTestClock.Add(3 * time.Minute), Rig: "devops", SHA: gastownSHA[:8]}
+		rows, more := SystemUpdateRowsWithMore([]TierSweepRow{swept}, &GastownPipeline{Runs: []PipelineRun{run}}, nil, systemUpdatesRowCap)
+		assert.Equal(t, []SystemUpdateRow{{SHA: gastownSHA[:12], At: run.Started, Runs: []PipelineRun{run}}}, rows)
+		assert.Equal(t, 0, more)
+	})
 }
 
 // A section whose cap cut joined commits carries how many it left out: nine

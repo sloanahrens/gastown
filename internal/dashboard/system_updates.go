@@ -30,7 +30,7 @@ const (
 	// systemUpdatesRig is the rig the section's sweeps are read for. Its pipeline
 	// and rolls are the gastown repository's, and the feed names the same rig
 	// when it reads them (dashboard.go, rigForgejoRemote). Other rigs' sweeps are
-	// left out of Sweeps and LastGreen.
+	// left out of Sweeps, LastGreen and the rows.
 	systemUpdatesRig = "gastown"
 )
 
@@ -99,6 +99,9 @@ func SystemUpdateRows(sweeps []TierSweepRow, pipeline *GastownPipeline, rolls []
 // (gt-71xpmh). A limit of zero or less draws no row, so every joined commit is
 // reported left out.
 //
+// Only the gastown rig's sweeps join: another rig's sweep, or one naming no rig,
+// makes no row and is not counted as left out.
+//
 // Each keep is a sha the section draws even when the limit cut its commit: the
 // commit under a sweep in flight, and the last green sweep's (gt-hueeyb). A keep
 // that no joined commit names gets a row with the sha and no stages, so the
@@ -107,7 +110,7 @@ func SystemUpdateRows(sweeps []TierSweepRow, pipeline *GastownPipeline, rolls []
 // already name is not repeated. More counts only joined commits, so a row with
 // no join is not counted as left out. A limit of zero or less adds no keep.
 func SystemUpdateRowsWithMore(sweeps []TierSweepRow, pipeline *GastownPipeline, rolls []SystemUpdateRoll, limit int, keeps ...string) ([]SystemUpdateRow, int) {
-	commits := joinSystemUpdates(sweeps, pipeline, rolls)
+	commits := joinSystemUpdates(rigSweeps(sweeps), pipeline, rolls)
 	sort.SliceStable(commits, func(i, j int) bool { return commits[i].at.After(commits[j].at) })
 	shown := len(commits)
 	if limit <= 0 {
