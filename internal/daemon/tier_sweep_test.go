@@ -100,9 +100,12 @@ func newTierSweepDaemonOn(t *testing.T, town string, now time.Time) (*Daemon, *t
 		logger: log.New(&logs, "", 0),
 		// A test never reads the process for the in-cluster signal: CI may run in a pod.
 		sweepInClusterFn: func(string) bool { return false },
-		clock:            clockwork.NewFakeClockAt(now),
-		dogFeedFn:        (&feedCapture{}).record,
-		tierSweepSeams:   tierSweepSeams{run: rec.run, beads: func(string) tierSweepBeadStore { return bd }, treeHas: goTree},
+		// The load-history step reads this fake, never the host's load; an
+		// unmeasured reading writes no history line under the temporary town.
+		loadSample:     func(context.Context) *float64 { return nil },
+		clock:          clockwork.NewFakeClockAt(now),
+		dogFeedFn:      (&feedCapture{}).record,
+		tierSweepSeams: tierSweepSeams{run: rec.run, beads: func(string) tierSweepBeadStore { return bd }, treeHas: goTree},
 		// A cycle's first launch since start clears the rig's busy escalation
 		// (gt-pihhr4); the fake notifier takes that and every other send, so no
 		// tier sweep test starts gt escalate.

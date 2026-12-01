@@ -322,6 +322,11 @@ type Daemon struct {
 	// depend on the host's load (gt-fbf5n).
 	hostTop func(context.Context) ([]byte, error)
 
+	// loadSample replaces the one-minute load the load-history step reads; nil
+	// reads hoststat.SampleLoad on the host. A test injects a fixed reading so
+	// the history it writes does not depend on the host's load (gt-63actu).
+	loadSample func(context.Context) *float64
+
 	// pressureScaleWarn makes checkPressure warn once that the configured
 	// CPU threshold is past the 1.0 a busy share can reach.
 	pressureScaleWarn sync.Once
@@ -3326,6 +3331,11 @@ var heartbeatSteps = []heartbeatStep{
 	// Evaluate the tier sweep records and publish the dispatch red hold
 	// (gt-bm4erq). It reads records and writes one file, so it is not lifecycle.
 	{name: "red-hold", run: (*Daemon).checkRedHold},
+
+	// Append this heartbeat's one-minute load to the town's load history, the
+	// trend the dashboard draws (gt-63actu). It reads the host and writes one
+	// file, so it is not lifecycle: an E-stopped town keeps its trend.
+	{name: "load-history", run: (*Daemon).recordLoadSample},
 
 	// Kill ghost sessions left over from stale registry (default "gt" prefix).
 	{name: "ghost-sessions", lifecycle: true, run: (*Daemon).killDefaultPrefixGhosts},
