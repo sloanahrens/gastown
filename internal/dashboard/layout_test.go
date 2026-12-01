@@ -25,11 +25,11 @@ func TestPaneColumns(t *testing.T) {
 		{"activitynote", "left", "eventsnote", "rigsnote"},
 		{"rigsnote", "left", "activitynote", "systemupdatesnote"},
 		{"systemupdatesnote", "left", "rigsnote", "beadsnote"},
-		// The Beads pane sits directly under the System updates pane
-		// (TestBeadsPaneSitsDirectlyUnderSystemUpdates reads the exact order).
-		{"beadsnote", "left", "systemupdatesnote", "costnote"},
-		// The Cost pane is the left column's last, under Beads (gt-z8ko31).
-		{"costnote", "left", "beadsnote", ""},
+		// The Cost pane sits directly under the System updates pane and the
+		// Beads pane directly under Cost (beadsPageColumns pins the order;
+		// gt-jhhg6y).
+		{"costnote", "left", "systemupdatesnote", "beadsnote"},
+		{"beadsnote", "left", "costnote", ""},
 		// The Polecats note is not a column pane: it sits in the Landings block
 		// (TestPolecatsIsInLandingsBetweenItsFiguresAndRows).
 		{"machnote", "right", "", "cloudnote"},

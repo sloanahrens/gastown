@@ -1150,11 +1150,11 @@ func TestWorkQueueHelpStaysOpenAcrossRedraw(t *testing.T) {
 }
 
 // TestBeadsIsAGridPanelAndLandingsStaysLast reads the embedded page: Beads is an
-// ordinary panel of the dashboard's grid, under System updates, with no .pair
-// wrapper or rule left; Cost follows Beads as the left column's last section, and
+// ordinary panel of the dashboard's grid, under Cost, with no .pair wrapper or
+// rule left; Cost sits under System updates and Beads ends the left column, and
 // Landings is still the page's last block. The Polecats half moved into the
 // Landings block (TestPolecatsIsInLandingsBetweenItsFiguresAndRows)
-// (gt-sfpm6, gt-vcr3z, gt-lpo20, gt-z8ko31).
+// (gt-sfpm6, gt-vcr3z, gt-lpo20, gt-z8ko31, gt-jhhg6y).
 func TestBeadsIsAGridPanelAndLandingsStaysLast(t *testing.T) {
 	t.Parallel()
 
@@ -1168,18 +1168,18 @@ func TestBeadsIsAGridPanelAndLandingsStaysLast(t *testing.T) {
 	if len(cols) != 3 {
 		t.Fatalf("index.html splits into %d columns, want 2", len(cols)-1)
 	}
-	// The Beads panel sits in the left column directly under System updates
-	// (TestBeadsPaneSitsDirectlyUnderSystemUpdates reads the exact order).
-	// The Polecats section is no longer a grid panel: it sits in the Landings
-	// body (TestPolecatsIsInLandingsBetweenItsFiguresAndRows).
+	// The Beads panel sits in the left column directly under Cost, which sits
+	// under System updates; the rows below pin both pairs and Beads as the
+	// column's last. The Polecats section is no longer a grid panel: it sits in
+	// the Landings body (TestPolecatsIsInLandingsBetweenItsFiguresAndRows).
 	for _, tc := range []struct {
 		key, before string
 		column      string
 		last        bool
 	}{
-		{"beads", "systemupdates", cols[1], false},
-		// Cost moved below Beads and ends the left column (gt-z8ko31).
-		{"cost", "beads", cols[1], true},
+		{"cost", "systemupdates", cols[1], false},
+		// Beads sits directly under Cost and ends the left column (gt-jhhg6y).
+		{"beads", "cost", cols[1], true},
 	} {
 		at := strings.Index(tc.column, `data-fold="`+tc.key+`"`)
 		if at < 0 {
