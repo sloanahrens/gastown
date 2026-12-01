@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,14 +48,18 @@ func writeDoneSeatFile(t *testing.T, path, data string) {
 // fakeDoneSeatGit is the git surface a submission reads, with a failure per call.
 // pushes counts the calls the file-mode submission makes, so a row asserts the
 // branch is pushed once and not at all before the push can run. fetches counts
-// the stale-base refreshes, so a row asserts the box check runs before them.
+// the fetches (the stale-base refresh, then the base fetch), so a row asserts the
+// box check runs before them; refspecs records each fetch's refspec in order.
+// fetchErr fails the first fetch, baseFetchErr every later one.
 type fakeDoneSeatGit struct {
 	branch, head, defaultBranch string
 	branchErr, headErr, pushErr error
 	pushes                      int
 	fetches                     int
+	refspecs                    []string
 	behind                      int
 	fetchErr                    error
+	baseFetchErr                error
 	// work is the status CheckUncommittedWork reports; nil is a clean status, and
 	// workNil reports a nil status. workErr is the error it returns beside either.
 	work    *git.UncommittedWorkStatus
@@ -70,9 +75,13 @@ func (f *fakeDoneSeatGit) Push(string, string, bool) error {
 	return f.pushErr
 }
 
-func (f *fakeDoneSeatGit) FetchRefspecWithTimeout(string, string, time.Duration) error {
+func (f *fakeDoneSeatGit) FetchRefspecWithTimeout(_ string, refspec string, _ time.Duration) error {
 	f.fetches++
-	return f.fetchErr
+	f.refspecs = append(f.refspecs, refspec)
+	if f.fetches == 1 {
+		return f.fetchErr
+	}
+	return f.baseFetchErr
 }
 func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error) { return f.behind, nil }
 
@@ -104,6 +113,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	okGit := fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
 	pushErr, branchErr, headErr := errors.New("push refused"), errors.New("detached"), errors.New("no head")
 	statusErr := errors.New("status unreadable")
+	baseFetchErr := errors.New("base fetch refused")
 	unjudged := fmt.Errorf("origin moved: %w", git.ErrComparisonUnjudgeable)
 	dirty := &git.UncommittedWorkStatus{HasUncommittedChanges: true, ModifiedFiles: []string{"internal/cmd/done.go"}}
 	runtimeOnly := &git.UncommittedWorkStatus{HasUncommittedChanges: true, UntrackedFiles: []string{".claude/settings.local.json"}}
@@ -112,6 +122,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"a seat whose boxes are all ticked pushes once and writes the submission":   {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
 		"an unticked box refuses before the push and writes no submission":          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
 		"a failed push writes no submission":                                        {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr},
+		"a failed base fetch pushes nothing and writes no submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", baseFetchErr: baseFetchErr}, wantHandled: true, wantPush: 0, wantErr: baseFetchErr},
 		"an unreadable branch pushes nothing and writes no submission":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
 		"an unreadable head writes no submission":                                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
 		"uncommitted work refuses before the push and writes no submission":         {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, work: dirty}, wantText: "internal/cmd/done.go"},
@@ -190,8 +201,9 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 
 // TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch: the box check runs
 // before the stale-base refresh, so a refused seat makes no fetch and prints no
-// stale-base warning, while a ticked seat makes one fetch before its push. The
-// base is far behind and the fetch fails, so a refresh that ran would warn.
+// stale-base warning, while a ticked seat makes the refresh and the base fetch
+// before its one push. The base is far behind and the refresh fails, so a
+// refresh that ran would warn.
 func TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -200,8 +212,8 @@ func TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch(t *testing.T) {
 		wantPush  int
 		wantText  string
 	}{
-		"an unticked box refuses before the stale-base fetch": {wantText: "- [ ] the first box"},
-		"a ticked seat refreshes the base once, then pushes":  {ticked: []int{0}, wantFetch: 1, wantPush: 1},
+		"an unticked box refuses before the stale-base fetch":                             {wantText: "- [ ] the first box"},
+		"a ticked seat refreshes the base then fetches the target once, then pushes once": {ticked: []int{0}, wantFetch: 2, wantPush: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -229,6 +241,45 @@ func TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch(t *testing.T) {
 			}
 			if tc.wantText != "" && warn.Len() != 0 {
 				t.Fatalf("refused seat printed %q, want no stale-base warning", warn.String())
+			}
+		})
+	}
+}
+
+// TestNoBeadAccessFileModeFetchesTheBaseBeforeThePush: after the stale-base
+// refresh of main, the base fetch names the target the submission gives, or the
+// remote's default branch without one, and it runs before the push.
+func TestNoBeadAccessFileModeFetchesTheBaseBeforeThePush(t *testing.T) {
+	t.Parallel()
+	const mainRefspec = "+refs/heads/main:refs/remotes/origin/main"
+	for name, tc := range map[string]struct {
+		target, defaultBranch, wantBase string
+	}{
+		"a given target is the base fetched":             {target: "release", defaultBranch: "main", wantBase: "release"},
+		"without a target the default branch is fetched": {defaultBranch: "develop", wantBase: "develop"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: tc.wantBase, SubmittedAt: time.Unix(1, 0).UTC()}
+			g := &fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: tc.defaultBranch}
+			if _, err := runDoneFileMode(worktree, ExitCompleted, g, io.Discard, tc.target, sub.SubmittedAt); err != nil {
+				t.Fatalf("runDoneFileMode = %v, want the submission", err)
+			}
+			wantFetches := []string{mainRefspec, "+refs/heads/" + tc.wantBase + ":refs/remotes/origin/" + tc.wantBase}
+			if !slices.Equal(g.refspecs, wantFetches) || g.pushes != 1 {
+				t.Fatalf("fetch refspecs = %q, pushes = %d, want %q and one push", g.refspecs, g.pushes, wantFetches)
+			}
+			raw, err := os.ReadFile(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+			if err != nil {
+				t.Fatalf("reading result.json: %v", err)
+			}
+			got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
+			if verr != nil {
+				t.Fatalf("result.json does not validate: %v", verr)
+			}
+			if s := got.Submission; s == nil || s.Target != tc.wantBase {
+				t.Errorf("submission target = %+v, want %q", s, tc.wantBase)
 			}
 		})
 	}
