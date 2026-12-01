@@ -2,6 +2,7 @@ package vmstart
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -10,16 +11,15 @@ import (
 	"time"
 )
 
-// repairLogTail bounds the log read to the lines the newest forward wrote; the
-// whole log can run to megabytes and only the last forward line matters
-// (gt-6imyon).
-const repairLogTail = "2000"
+// limaHome is where Lima keeps every profile's state, the LIMA_HOME limactl
+// reads. It is relative to the home directory RepairRegistry takes rather than
+// reads, so a test needs no file.
+var limaHome = filepath.Join(".colima", "_lima")
 
-// controlLimaDir is where the colima-gt-control profile keeps the Lima state
-// the repair reads and drives: the log that announces its ssh forwards and the
-// control socket those forwards were opened on. It is relative to the home
-// directory RepairRegistry takes rather than reads, so a test needs no file.
-var controlLimaDir = filepath.Join(".colima", "_lima", "colima-"+profileControl)
+// controlLimaDir is where the colima-gt-control profile keeps the control
+// socket its ssh forwards were opened on. It is relative to the home directory
+// RepairRegistry takes rather than reads, so a test needs no file.
+var controlLimaDir = filepath.Join(limaHome, "colima-"+profileControl)
 
 // registryRestartArgv restarts the sandbox VM's registry container, which reads
 // the port at startup. It is a package-level list, as the DNS repair's restarts
@@ -82,18 +82,19 @@ func repairRegistryOwner(ctx context.Context, run Runner, home string, owner Own
 	}
 	var repair [][]string
 	// An unhealthy gt-sbx forward holds the port itself, so no gt-control
-	// forward is there to cancel and the log need not name a port: the restart
-	// alone is the repair, and a log without a port line must not stop it
-	// (gt-77zpql).
+	// forward is there to cancel and no port is read: the restart alone is the
+	// repair, and a limactl list with no port must not stop it (gt-77zpql).
 	if owner.Profile != profileSandbox {
-		logPath := filepath.Join(home, controlLimaDir, "ha.stderr.log")
-		out, err := run(ctx, "tail", "-n", repairLogTail, logPath)
+		listArgv := []string{"env", "LIMA_HOME=" + filepath.Join(home, limaHome), "limactl", "list", "--json"}
+		out, err := run(ctx, listArgv[0], listArgv[1:]...)
 		if err != nil {
-			return nil, fmt.Errorf("read the ssh port from %s: %w", logPath, err)
+			// The runner's error may carry the command's output, so the step
+			// names the failure without quoting it.
+			return nil, fmt.Errorf("read the %s ssh port from limactl list: limactl list failed", profileControl)
 		}
-		port, ok := forwardPort(string(out))
-		if !ok {
-			return nil, fmt.Errorf("find the %s ssh port in %s: no \"-p <port> 127\" argument", profileControl, logPath)
+		port, err := controlSSHPort(out)
+		if err != nil {
+			return nil, fmt.Errorf("read the %s ssh port from limactl list: %w", profileControl, err)
 		}
 		// -O cancel drops the forward the gt-control ssh master opened on the
 		// Mac's registry port; the gt-sbx forward cannot bind it while held
@@ -113,29 +114,45 @@ func repairRegistryOwner(ctx context.Context, run Runner, home string, owner Own
 	return steps, nil
 }
 
-// forwardPort returns the port of the last "-p <port> 127" argument pair the
-// log printed, the shape Lima's ssh forward carries. A digit run outside
-// 1..65535 is not a port, so it is skipped and only a TCP port reaches the
-// repair's argv; the 127 host is part of the match because a line forwarding to
-// another host is not the Mac's loopback forward.
-func forwardPort(log string) (string, bool) {
-	const flag = "-p "
+// controlSSHPort returns the ssh port limactl lists for the gt-control
+// instance. The list is one JSON object per line, so every line is read and a
+// line that is not an object is an error even after the instance's: only the
+// named instance's port is returned, so another instance's port never reaches
+// the cancel's argv. A second gt-control line, a missing port and a port outside
+// 1..65535 — including one too long for an int — are each refused, and no
+// message carries the command's output.
+func controlSSHPort(list []byte) (string, error) {
 	port := ""
-	for rest := log; ; {
-		i := strings.Index(rest, flag)
-		if i < 0 {
-			break
-		}
-		rest = rest[i+len(flag):]
-		n := strings.IndexFunc(rest, func(r rune) bool { return r < '0' || r > '9' })
-		if n <= 0 || !strings.HasPrefix(rest[n:], " 127") {
+	for _, line := range strings.Split(string(list), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
 			continue
 		}
-		p, err := strconv.Atoi(rest[:n])
-		if err != nil || p < 1 || p > 65535 {
+		var instance struct {
+			Name         string      `json:"name"`
+			SSHLocalPort json.Number `json:"sshLocalPort"`
+		}
+		if err := json.Unmarshal([]byte(line), &instance); err != nil {
+			return "", errors.New("a line is not a JSON instance")
+		}
+		if instance.Name != "colima-"+profileControl {
 			continue
+		}
+		if port != "" {
+			return "", fmt.Errorf("limactl lists more than one %s instance", instance.Name)
+		}
+		raw := instance.SSHLocalPort.String()
+		p, err := strconv.Atoi(raw)
+		switch {
+		case raw == "":
+			return "", fmt.Errorf("the %s instance lists no ssh port", instance.Name)
+		case err != nil || p < 1 || p > 65535:
+			return "", fmt.Errorf("the %s instance's ssh port is outside 1..65535", instance.Name)
 		}
 		port = strconv.Itoa(p)
 	}
-	return port, port != ""
+	if port == "" {
+		return "", fmt.Errorf("limactl lists no colima-%s instance", profileControl)
+	}
+	return port, nil
 }
