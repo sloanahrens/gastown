@@ -193,22 +193,27 @@ func runDone(cmd *cobra.Command, args []string) error {
 		// in this process; the flags carry the facts the submission needs.
 		return done.Run(opts)
 	}
-	return runDoneWork(cwd, opts, git.NewGit(cwd), done.Run, os.Stderr, time.Now().UTC())
+	seatGit := git.NewGit(cwd)
+	check := func(baseRef string) error {
+		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths)
+	}
+	return runDoneWork(cwd, opts, seatGit, check, done.Run, os.Stderr, time.Now().UTC())
 }
 
 // runDoneWork runs a non-flags gt done through its seams. submit is the dolt
 // submission (done.Run), the one path that reaches the seat's bead; a file-mode
-// seat returns before it and makes no bead call (gt-ekxgzt).
-func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, submit func(done.Options) error, warn io.Writer, now time.Time) error {
+// seat returns before it and makes no bead call (gt-ekxgzt). check is the branch
+// check a file-mode submission runs before its push.
+func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, check func(baseRef string) error, submit func(done.Options) error, warn io.Writer, now time.Time) error {
 	doltPush := func() error {
 		return submitWithStaleBaseWarning(warn, seatGit, func() error { return submit(opts) })
 	}
-	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, warn, opts.Target, now)
+	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, check, warn, opts.Target, now)
 }
 
 // runDoneFileModeOrPush runs the file-mode submission, else the dolt push.
-func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, warn io.Writer, target string, now time.Time) error {
-	if fileMode, err := runDoneFileMode(cwd, status, g, warn, target, now); err != nil || fileMode {
+func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, now time.Time) error {
+	if fileMode, err := runDoneFileMode(cwd, status, g, check, warn, target, now); err != nil || fileMode {
 		return err
 	}
 	return doltPush()
@@ -250,8 +255,10 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // branch with git once, then writes result.json, never running the dolt
 // submission, whose bead calls a seat without bead access cannot make
 // (gt-ekxgzt). handled reports that the seat owns the exit, so the caller skips
-// the dolt push; a refusal returns false beside its error, checked first.
-func runDoneFileMode(cwd, status string, g doneSeatGit, warn io.Writer, target string, now time.Time) (handled bool, err error) {
+// the dolt push; a refusal returns false beside its error, checked first. check
+// refuses a branch that adds throwaway files or executables: it runs on the
+// fetched base (origin/<base>) before the push, and a refusal pushes nothing.
+func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
 		return false, nil
 	}
@@ -295,6 +302,11 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, warn io.Writer, target s
 		}
 		if err := g.FetchRefspecWithTimeout("origin", "+refs/heads/"+base+":refs/remotes/origin/"+base, git.RemoteQueryTimeout); err != nil {
 			return fmt.Errorf("cannot submit: fetching origin/%s before the push: %w", base, err)
+		}
+		// The branch check reads the branch against the base just fetched; a
+		// refusal returns before the push, so nothing is pushed or written.
+		if err := check("origin/" + base); err != nil {
+			return err
 		}
 		// The clone's origin is the remote it came from. The push is a
 		// fast-forward: a branch whose origin was rewritten is refused.
