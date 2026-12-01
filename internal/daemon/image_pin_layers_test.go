@@ -431,6 +431,57 @@ func TestImagePinDurabilityImagePinLayersTickRunsTheSeamOnce(t *testing.T) {
 	})
 }
 
+// TestImagePinLayersTickRecordsTheLastRun: a due tick whose check succeeds
+// records image_pin_layers in the patrol's last-run record at the tick's time,
+// so gt jobs reads the row as run. A failed check, a tick that is not due and a
+// tick with no run seam record nothing (gt-bl7156).
+func TestImagePinLayersTickRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	passing := func(context.Context, time.Time) error { return nil }
+	tests := []struct {
+		name        string
+		seam        imagePinLayersRunFunc
+		dayRecorded bool
+		wantRecord  bool
+	}{
+		{name: "a due tick whose check succeeds records the last run", seam: passing, wantRecord: true},
+		{name: "a failed check records nothing", seam: func(context.Context, time.Time) error {
+			return errors.New("the registry is unreachable")
+		}},
+		{name: "a tick that is not due records nothing", seam: passing, dayRecorded: true},
+		{name: "a tick with no run seam records nothing"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			now := imagePinDurabilityNoon(t, "2026-12-01")
+			d := imagePinDurabilityTestDaemon(t, town, io.Discard)
+			d.clock = clockwork.NewFakeClockAt(now)
+			d.imagePinLayersRun = tt.seam
+			if tt.dayRecorded {
+				if err := writeImagePinLayersLastRun(imagePinLayersLastRunPath(town), now.Add(-time.Hour)); err != nil {
+					t.Fatalf("writing the day's record: %v", err)
+				}
+			}
+
+			d.triggerImagePinLayers()
+
+			runs, err := ReadPatrolLastRuns(town)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs[imagePinLayersPatrol]
+			if ok != tt.wantRecord {
+				t.Fatalf("image_pin_layers recorded = %t (at %v), want %t", ok, at, tt.wantRecord)
+			}
+			if tt.wantRecord && !at.Equal(now) {
+				t.Errorf("last run = %v, want the tick's time %v", at, now)
+			}
+		})
+	}
+}
+
 // TestImagePinDurabilityImagePinLayersTickOnInactivePatrolRunsNothing: a tick
 // can outlive the reload that turned the patrol off, and a patrol the town
 // turned off calls no seam and prints no diagnosis.
