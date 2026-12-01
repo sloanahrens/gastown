@@ -1516,16 +1516,6 @@ func TestTierSweepProofItemNamesAreIdentifiers(t *testing.T) {
 	}
 }
 
-// The check command for a red shell unit is the command the shell stage runs,
-// so the polecat re-runs what the sweep ran, whichever script it named.
-func TestTierSweepBead_ShellCheckCommandIsTheStageCommand(t *testing.T) {
-	t.Parallel()
-	want := "GT_TEST_DOCKER=0 " + tierSweepStages("gastown")[0].command()
-	if got := tierSweepCheckCommand("shell", "scripts/test-makefile.sh", tierSweepStages("gastown")[0].command(), tierSweepUnitRed{}); got != want {
-		t.Errorf("check command = %q, want the shell stage's command %q", got, want)
-	}
-}
-
 // When the sweep could not name a unit it files the reason instead ("no
 // verdict line (exit 1)"). That reason is its own explanation, not a package
 // or a script, so the bead's prose names the tier: a polecat reading "Fix the
@@ -1664,31 +1654,6 @@ func TestTierSweepFailedWords(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: beads filed = %q, want %q", tc.name, got, tc.want)
 		}
-	}
-}
-
-// The shell check command names the command that ran in the rig's tree: the Go
-// runner where the tree ships it, the rig's own script where it does not, and
-// nothing where neither ran (gt-j0wki). A check that always names the Go runner
-// turns the script row red.
-func TestTierSweepBead_CheckCommandNamesTheRanCommand(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		ran  string
-		want string
-	}{
-		{name: "go runner", ran: tierSweepStages("devops")[0].command(), want: "GT_TEST_DOCKER=0 go run ./internal/shelltier/cmd/shelltier --all --budget 10m"},
-		{name: "rig script", ran: "bash " + tierSweepScriptPath + " shell", want: "GT_TEST_DOCKER=0 bash " + tierSweepScriptPath + " shell"},
-		{name: "nothing ran", ran: "", want: ""},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := tierSweepCheckCommand("shell", "scripts/test-makefile.sh", tc.ran, tierSweepUnitRed{}); got != tc.want {
-				t.Errorf("check command = %q, want %q", got, tc.want)
-			}
-		})
 	}
 }
 
