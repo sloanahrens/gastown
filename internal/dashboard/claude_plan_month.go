@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -411,6 +413,56 @@ func mergeClaudeWeeks(history, closed []ClaudePlanWeek) (merged []ClaudePlanWeek
 	}
 	sort.SliceStable(merged, func(i, j int) bool { return merged[i].ResetsAt < merged[j].ResetsAt })
 	return merged, changed
+}
+
+// SaveClaudeWeeks records the closed weeks of the samples in the weekly history
+// at path and returns how many rows it added or raised. A window is closed when
+// its reset is at or before now. An open window is left out, and so is a window
+// no reading names, since nothing measured it. The history is read and merged
+// with mergeClaudeWeeks, and the file is rewritten only when the merge changed
+// it, so an unchanged set writes nothing and makes no directory.
+//
+// A closed week whose figure is not finite is refused before the history is
+// read. An unreadable history is refused before anything is written, so every
+// error leaves the file at path as it was.
+func SaveClaudeWeeks(path string, samples []ClaudePlanSample, now time.Time) (int, error) {
+	var closed []ClaudePlanWeek
+	for _, w := range claudePlanWeeksFromSamples(samples) {
+		if w.ResetsAt > now.Unix() {
+			continue
+		}
+		if math.IsNaN(w.FinalPct) || math.IsInf(w.FinalPct, 0) {
+			return 0, fmt.Errorf("closed week reset at %d has a figure that is not finite", w.ResetsAt)
+		}
+		closed = append(closed, w)
+	}
+	history, err := readClaudePlanWeeks(path)
+	if err != nil {
+		return 0, err
+	}
+	merged, changed := mergeClaudeWeeks(history, closed)
+	if changed == 0 {
+		return 0, nil
+	}
+	var buf bytes.Buffer
+	for _, w := range merged {
+		// Every merged row is finite: the closed rows were checked above and the
+		// history rows were decoded from JSON, which holds no NaN or Inf. So
+		// Marshal cannot fail here, and a failure is a broken invariant, not a
+		// write error that a caller could act on.
+		line, err := json.Marshal(w)
+		if err != nil {
+			panic(fmt.Sprintf("claude plan week reset at %d: %v", w.ResetsAt, err))
+		}
+		buf.Write(append(line, '\n'))
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return 0, err
+	}
+	if err := atomicfile.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		return 0, err
+	}
+	return changed, nil
 }
 
 // readClaudePlanWeeks decodes the whole history, skipping a row that will not
