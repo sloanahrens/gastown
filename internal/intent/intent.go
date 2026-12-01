@@ -370,6 +370,34 @@ func ClearTurnEnd(townRoot string, s Seat, exit, actor string, now time.Time) er
 	return err
 }
 
+// errResumedNoMatch makes Update skip a record that is not a resumed turn.
+var errResumedNoMatch = errors.New("record is not a resumed turn")
+
+// MarkResumed records that a restarted session runs the seat's slung bead
+// again: a record not held, naming a slung bead and still carrying turn facts
+// gets SlungAt=now and its turn facts cleared, so an older turn-end note no
+// longer applies (turnEndApplies), and every other field stays. Any other
+// record, and an absent one, is not written; an unreadable one is an error.
+func MarkResumed(townRoot string, s Seat, actor string, now time.Time) error {
+	_, err := Update(townRoot, s, func(r *Record) error {
+		// Update reads a broken record as held, so catch it under the lock.
+		if _, err := Read(townRoot, s); err != nil {
+			return err
+		}
+		if r.Held() || r.SlungBead == "" || (r.TurnState == "" && r.TurnEndedAt.IsZero()) {
+			return errResumedNoMatch
+		}
+		r.SlungAt, r.TurnEndedAt = now.UTC(), time.Time{}
+		r.TurnState, r.ExitType = "", ""
+		r.Actor, r.UpdatedAt = actor, now.UTC()
+		return nil
+	})
+	if errors.Is(err, errResumedNoMatch) {
+		return nil
+	}
+	return err
+}
+
 // ClearSubmitted returns a submitted seat to run when new work is dispatched
 // to it. A seat in any other state is left as it is.
 func ClearSubmitted(townRoot string, s Seat, actor string, now time.Time) error {
