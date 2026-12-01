@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -435,4 +436,98 @@ func TestResolveWithVisited_ThreadsCycleDetection(t *testing.T) {
 			t.Error("visited map was replaced instead of threaded")
 		}
 	})
+}
+
+// agentBeadCallRecorder records the agent-bead reads a resolver makes: a
+// List is beads.ListAgentBeads, a Show is beads.GetAgentBead. Every other
+// client method panics on the nil embedded interface.
+type agentBeadCallRecorder struct {
+	beads.Client
+	calls []string
+}
+
+func (r *agentBeadCallRecorder) List(beads.ListOptions) ([]*beads.Issue, error) {
+	r.calls = append(r.calls, "List")
+	return nil, nil
+}
+
+func (r *agentBeadCallRecorder) Show(id string) (*beads.Issue, error) {
+	r.calls = append(r.calls, "Show "+id)
+	return nil, beads.ErrNotFound
+}
+
+// writeIntentRecord writes the empty intent record of the seat rel names.
+func writeIntentRecord(t *testing.T, townRoot, rel string) {
+	t.Helper()
+	path := filepath.Join(townRoot, ".runtime", "agents", rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("creating %s: %v", rel, err)
+	}
+	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+		t.Fatalf("writing %s: %v", rel, err)
+	}
+}
+
+// TestAgentBeadRetireSeatNames: a seat address and a seat pattern resolve
+// from the intent records with no agent-bead read, and an unknown address is
+// refused (gt-frxygz). A nil want means the address must be refused. Without
+// the change both expand from agent beads, so the fake records a List and
+// every case fails.
+func TestAgentBeadRetireSeatNames(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	for _, rel := range []string{"gastown/polecats.slit.json", "beads/witness.json"} {
+		writeIntentRecord(t, townRoot, rel)
+	}
+
+	for _, tt := range []struct {
+		address string
+		want    []string
+	}{
+		{"gastown/polecats/slit", []string{"gastown/polecats/slit"}},
+		{"*/witness", []string{"beads/witness"}},
+		{"gastown/nobody", nil},
+	} {
+		t.Run(tt.address, func(t *testing.T) {
+			t.Parallel()
+			client := &agentBeadCallRecorder{}
+			got, err := NewResolver(client, townRoot).Resolve(tt.address)
+			var addresses []string
+			for _, rec := range got {
+				addresses = append(addresses, rec.Address)
+			}
+			if tt.want == nil && !errors.Is(err, ErrUnknownRecipient) {
+				t.Fatalf("Resolve(%q) = %v, want ErrUnknownRecipient", tt.address, err)
+			}
+			if tt.want != nil && (err != nil || !slices.Equal(addresses, tt.want)) {
+				t.Fatalf("Resolve(%q) = %v, %v; want %v", tt.address, addresses, err, tt.want)
+			}
+			if len(client.calls) != 0 {
+				t.Errorf("Resolve(%q) read agent beads: %v", tt.address, client.calls)
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetireRecordErrors: a pattern with no town root, and an intent
+// record directory that cannot be read, are errors, never a town with no
+// seats (gt-frxygz).
+func TestAgentBeadRetireRecordErrors(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	path := filepath.Join(townRoot, ".runtime", "agents")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"gastown/witness", "*/witness"} {
+		if _, err := NewResolver(nil, townRoot).Resolve(address); err == nil || errors.Is(err, ErrUnknownRecipient) {
+			t.Errorf("Resolve(%q) = %v, want a record-read error", address, err)
+		}
+	}
+	if _, err := NewResolver(nil, "").Resolve("*/witness"); err == nil {
+		t.Error("Resolve(\"*/witness\") succeeded without a town root")
+	}
 }
