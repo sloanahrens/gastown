@@ -313,7 +313,10 @@ func (r *ClaudePlanReader) Read(now time.Time) *ClaudePlan {
 	p.Samples = costSamples(samples, err)
 	// The closeouts fold the whole series when the file answered, so a week whose
 	// readings aged out of the tail still closes; a failed whole read falls back
-	// to the tail and is reported.
+	// to the tail and is reported. The whole read is not cached: every poll reads
+	// the file again until the render drops the ~/.claude mount (gt-pxvk3w), and
+	// the series is small enough that a cache would add a staleness case for no
+	// gain.
 	weekSamples := samples
 	if !given && err == nil {
 		whole, wholeErr := readClaudePlanSeries(r.path)

@@ -797,6 +797,47 @@ func TestReadClaudePlanSeriesSkipsALineThatDoesNotParse(t *testing.T) {
 	}
 }
 
+// A whole read that fails on a line too long to scan, before the tail, leaves the
+// poll on the tail: the meter and the closeouts read what the tail holds, and the
+// failure is reported as the series read (gt-qr5tha).
+func TestClaudePlanReaderFallsBackToTheTailWhenTheWholeReadFails(t *testing.T) {
+	t.Parallel()
+
+	early := planDate(2026, time.October, 5).Unix()
+	open := planDate(2026, time.October, 19).Unix()
+	closed := planDate(2026, time.October, 12)
+	lines := []string{
+		// The first line is dated and recent, so the trim finds nothing to drop.
+		planLine(planDate(2026, time.October, 4), 4, 60, early),
+		// A line the whole read cannot scan sits before the tail, so only the whole
+		// read meets it.
+		strings.Repeat("x", claudePlanMaxLineBytes+1),
+	}
+	// Filler of the open window pushes the file past the tail read.
+	filler := planDate(2026, time.October, 6)
+	for i := 0; i < 4000; i++ {
+		lines = append(lines, planLine(filler.Add(time.Duration(i)*time.Minute), 1, 1, open))
+	}
+	lines = append(lines,
+		planLine(planDate(2026, time.October, 10), 4, 66, closed.Unix()),
+		planLine(claudePlanNow, 4, 14, open),
+	)
+	path := claudePlanFile(t, lines...)
+
+	p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
+	if p.Unavailable {
+		t.Fatalf("the tail read failed, want the meter drawn from the tail: %+v", p)
+	}
+	if !strings.Contains(p.StateError, "series read") {
+		t.Errorf("state_error = %q, want it to name the series read", p.StateError)
+	}
+	// Only the tail holds the closed week's readings: the early week sits before
+	// the tail and is not closed, which is what a whole read would have done.
+	if got, want := planWeeksFile(t, path), []ClaudePlanWeek{planWeek(closed, 66)}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the history holds %+v, want the tail's closed week %+v", got, want)
+	}
+}
+
 // Every week a poll missed is closed, oldest first, each at the last reading the
 // tail holds from before its reset; the carry stops at the history's last week.
 func TestClaudePlanReaderCarriesEveryMissedWeek(t *testing.T) {
