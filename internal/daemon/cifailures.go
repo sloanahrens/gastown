@@ -309,16 +309,48 @@ func (w *ciTestWatch) report(t land.TestFailure, beadIDs []string) {
 		}
 		return
 	}
+	description, acceptance := repairBeadBody(t, detail)
 	if _, err := w.Beads.Create(beads.CreateOptions{
-		Title:    title,
-		Labels:   []string{LabelFlakyTest},
-		Priority: 1,
-		Description: "The daemon's CI-failure watch found this test failing on more than one bead " +
-			"(gt-xvw20); nothing is rerun or retried, so a failure that looks unreliable is a test to repair. " +
-			detail + " Fix the test, or delete it if it no longer covers anything.",
+		Title:       title,
+		Labels:      []string{LabelFlakyTest},
+		Priority:    1,
+		Description: description,
+		Acceptance:  acceptance,
 	}); err != nil {
 		w.logf("landing_worker: %s: filing the %s bead for %s: %v", w.Rig, LabelFlakyTest, title, err)
 	}
+}
+
+// repairBeadBody is the description and the acceptance box of the repair bead
+// the watch files for t. The description opens with the paragraph a repair bead
+// has always carried, then the sections the spec dispatcher's lint reads, so the
+// bead is dispatched rather than refused for its shape (gt-jrdfii). The box is
+// the one the bead is created with, and the same text its Acceptance section
+// carries.
+func repairBeadBody(t land.TestFailure, detail string) (description, acceptance string) {
+	acceptance = fmt.Sprintf("- [ ] The diff fixes %s in %s, or deletes it and says in the commit body what still covers its behavior.", t.Test, t.Package)
+	description = fmt.Sprintf(`The daemon's CI-failure watch found this test failing on more than one bead (gt-xvw20); nothing is rerun or retried, so a failure that looks unreliable is a test to repair. %s Fix the test, or delete it if it no longer covers anything.
+
+## Goal
+Fix %s in %s, the test that failed on more than one bead.
+
+## Constraints
+- Fix the test, or delete it if it no longer covers anything. No retry, skip or longer timeout.
+
+## Out of scope
+Other tests: a failing test other than %s is not this bead.
+
+## Gate
+gt done; the landing runs the gate.
+
+## Size
+One worker, one landing.
+Change: at most 150 added lines in 5 files.
+
+## Acceptance
+%s
+`, detail, t.Test, t.Package, t.Test, acceptance)
+	return description, acceptance
 }
 
 // openRepairStatuses is the status filter openBead lists with: every status a
