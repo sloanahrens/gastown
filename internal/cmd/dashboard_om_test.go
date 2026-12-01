@@ -660,11 +660,13 @@ func TestBuildOM(t *testing.T) {
 	}
 	score := 0.55
 	rejs := []omRejection{
-		{At: h(5), Bead: "gt-6", Kind: "review", Score: &score},
+		{At: h(5), Bead: "gt-6", Kind: "review"},
 		{At: h(6), Bead: "gt-7", Kind: "conflict"},
 	}
-	// The review log holds gt-6's review rejection. The conflict is a daemon log
-	// rejection, and counts in no window's Rejected.
+	// The review log holds gt-6's review rejection, with its score. The daemon log
+	// line for it carries no score, so the average and deciles take 0.55 from the
+	// review log alone. The conflict is a daemon log rejection, and counts in no
+	// window's Rejected.
 	reviews := []omRejection{{At: h(5), Bead: "gt-6", Kind: "review", Score: &score}}
 	thr := 0.6
 	om := buildOM(now, recs, stages, rejs, reviews, omConfig{Backend: []string{"/x/claude-deepseek-flash", "-p"}, Threshold: &thr, Depth: "standard", Timeout: 300})
@@ -794,6 +796,56 @@ func TestBuildOMWindowsCountReviewRejections(t *testing.T) {
 			slices.Sort(wantRecent)
 			if !reflect.DeepEqual(recent, wantRecent) {
 				t.Errorf("recent rejections = %v, want the daemon log's %v", recent, wantRecent)
+			}
+		})
+	}
+}
+
+// TestBuildOMScoresUseReviewRejections: a window's AvgScore and the score deciles
+// take a review rejection's score from the review list, and a daemon log review
+// rejection's score counts in neither. Approvals count as they always did.
+func TestBuildOMScoresUseReviewRejections(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 18, 0, 0, 0, time.Local)
+	at := now.Add(-time.Hour)
+	score := func(v float64) *float64 { return &v }
+	cases := []struct {
+		name    string
+		recs    []omRecord
+		daemon  []omRejection
+		reviews []omRejection
+		// want is the 1h window's AvgScore, nil when the window has none.
+		want    *float64
+		deciles [10]int
+	}{
+		{"a review list rejection's score counts", nil, nil,
+			[]omRejection{{At: at, Bead: "gt-r", Kind: "review", Score: score(0.35)}},
+			score(0.35), [10]int{3: 1}},
+		{"a daemon log review rejection's score counts in neither", nil,
+			[]omRejection{{At: at, Bead: "gt-d", Kind: "review", Score: score(0.95)}}, nil,
+			nil, [10]int{}},
+		{"a daemon log review rejection beside a review list one", nil,
+			[]omRejection{{At: at, Bead: "gt-d", Kind: "review", Score: score(0.95)}},
+			[]omRejection{{At: at, Bead: "gt-r", Kind: "review", Score: score(0.35)}},
+			score(0.35), [10]int{3: 1}},
+		{"approvals count beside review rejections", []omRecord{omTestRec("gt-ok", "approve", 0.8, "daemon", at)},
+			[]omRejection{{At: at, Bead: "gt-d", Kind: "review", Score: score(0.95)}},
+			[]omRejection{{At: at, Bead: "gt-r", Kind: "review", Score: score(0.35)}},
+			score(0.575), [10]int{3: 1, 8: 1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			om := buildOM(now, tc.recs, nil, tc.daemon, tc.reviews, omConfig{})
+			got := om.Windows[0].AvgScore
+			if (got == nil) != (tc.want == nil) {
+				t.Fatalf("1h avg score has a value = %v, want %v", got != nil, tc.want != nil)
+			}
+			if got != nil && (*got < *tc.want-1e-9 || *got > *tc.want+1e-9) {
+				t.Errorf("1h avg score = %v, want %v", *got, *tc.want)
+			}
+			if om.Scores != tc.deciles {
+				t.Errorf("score deciles = %v, want %v", om.Scores, tc.deciles)
 			}
 		})
 	}

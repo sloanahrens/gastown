@@ -639,7 +639,8 @@ func (r *omReader) readPanelLocked(now time.Time, cfg omConfig) (*dashboard.OM, 
 	if err := r.scanLog(); err != nil && len(r.stages) == 0 && len(r.rejects) == 0 {
 		return nil, nil
 	}
-	// The review log is not read yet, so no review rejection reaches the windows.
+	// The review log is not read yet, so no review rejection reaches the windows
+	// or the scores.
 	om := buildOM(now, r.landings.get(), r.stages, r.rejects, reviewRejections(nil), cfg)
 	cands := make(map[string]string, len(r.merges))
 	for _, m := range r.merges {
@@ -1067,9 +1068,9 @@ func reviewRejections(recs []land.ReviewRecord) []omRejection {
 }
 
 // buildOM folds the records, stages and rejections into the panel's numbers.
-// reviews are the review rejections the review log holds: a window's Rejected
-// counts them alone. rejs are the daemon log's rejections, which feed the recent
-// list, the days, the reject kinds and the review scores.
+// reviews are the review rejections the review log holds: a window's Rejected,
+// its average score and the score deciles count them alone. rejs are the daemon
+// log's rejections, which feed the recent list, the days and the reject kinds.
 func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs, reviews []omRejection, cfg omConfig) *dashboard.OM {
 	om := &dashboard.OM{Rejects: map[string]int{}, Routes: map[string]int{}}
 	om.Model = omModelName(cfg.Backend)
@@ -1217,15 +1218,6 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs, reviews []o
 		if d := day(rj.At); d != nil {
 			d.Rejected++
 		}
-		for i := range wins {
-			if inWin(i, rj.At) && rj.Kind == "review" && rj.Score != nil {
-				scoreSum[i] += *rj.Score
-				scoreN[i]++
-			}
-		}
-		if rj.Kind == "review" && rj.Score != nil {
-			bucket(*rj.Score)
-		}
 		recent = append(recent, dashboard.OMReview{At: rj.At, Bead: rj.Bead, Outcome: "rejected", Kind: rj.Kind,
 			Score: rj.Score, Detail: truncateRunes(rj.Detail, 140)})
 		if rj.Kind == "review" {
@@ -1245,9 +1237,16 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs, reviews []o
 	}
 
 	for _, rj := range reviews {
+		if rj.Score != nil {
+			bucket(*rj.Score)
+		}
 		for i := range wins {
 			if inWin(i, rj.At) {
 				out[i].Rejected++
+				if rj.Score != nil {
+					scoreSum[i] += *rj.Score
+					scoreN[i]++
+				}
 			}
 		}
 	}
