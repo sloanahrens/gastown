@@ -1775,13 +1775,24 @@ func dashboardProbe(initialDelay, period, timeout, failures int32) *Probe {
 }
 
 // dashboardMounts are the dashboard's paths: the town state read-only, the viewer
-// token as one read-only file where the page reads it, the /tmp emptyDir, and the
-// gateway token directory read-only when Values.BdGatewayURL is set.
+// token as one read-only file where the page reads it, the /tmp emptyDir, the om
+// config read-only when Values.OMToken is set, and the gateway token directory
+// read-only when Values.BdGatewayURL is set.
 func dashboardMounts(v Values) []VolumeMount {
 	m := []VolumeMount{
 		{Name: TownStateClaim, MountPath: TownRootPath, ReadOnly: true},
 		{Name: secretVolumeName(ViewerTokenFile), MountPath: dashboardViewerPath, SubPath: ViewerTokenFile, ReadOnly: true},
 		{Name: DashboardTmpVolume, MountPath: DashboardTmpPath},
+	}
+	if v.OMToken {
+		// The om config is read from the town-state volume beside the daemon's, at the
+		// same subPath; the token itself is not mounted (gt-m9zcvu).
+		m = append(m, VolumeMount{
+			Name:      TownStateClaim,
+			MountPath: manifestdata.LiveOMConfigPath,
+			SubPath:   OMConfigSubPath,
+			ReadOnly:  true,
+		})
 	}
 	if v.BdGatewayURL != "" {
 		m = append(m, BdGatewayMount())

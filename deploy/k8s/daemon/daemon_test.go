@@ -348,6 +348,45 @@ func TestDashboardMountsTheClaimReadOnly(t *testing.T) {
 	}
 }
 
+// TestDashboardMountsTheOMConfig holds the dashboard's om config to Values.OMToken,
+// as the daemon's mounts are: with the token set the dashboard reads the om config
+// read-only at manifestdata.LiveOMConfigPath, from the same town-state subPath the
+// daemon reads it from; with it unset the dashboard mounts nothing there. Either way
+// the dashboard mounts no om token, so the Models panel can name the om review
+// backend without a write-capable credential.
+func TestDashboardMountsTheOMConfig(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		token bool
+	}{
+		{"with the om token", true},
+		{"without the om token", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := dashboardValues(t)
+			v.OMToken = tc.token
+			ctr := mustBuild(t, v).DashboardDeployment.Spec.Template.Spec.Containers[0]
+
+			m := volumeMountAt(ctr.VolumeMounts, manifestdata.LiveOMConfigPath)
+			switch {
+			case !tc.token && m != nil:
+				t.Errorf("the dashboard mounts %+v at %s with the om token unset, want no om config", *m, manifestdata.LiveOMConfigPath)
+			case tc.token && m == nil:
+				t.Fatalf("the dashboard mounts nothing at %s with the om token set, want the om config", manifestdata.LiveOMConfigPath)
+			case tc.token && (m.Name != TownStateClaim || m.SubPath != OMConfigSubPath || !m.ReadOnly):
+				t.Errorf("the om config mount = %+v, want %s subPath %s read-only", *m, TownStateClaim, OMConfigSubPath)
+			}
+			for _, mount := range ctr.VolumeMounts {
+				if mount.MountPath == manifestdata.LiveOMTokenPath || mount.Name == secretVolumeName(OMTokenFile) {
+					t.Errorf("the dashboard mounts the om token (%+v), want none: it reads the config alone", mount)
+				}
+			}
+		})
+	}
+}
+
 // TestDashboardCommandAndProbe holds the command, the two probes and the Service:
 // `gt dashboard` on the port with no --bind, both probes curl -f on the index with
 // the numbers the bead names, liveness no stricter than readiness, and a
