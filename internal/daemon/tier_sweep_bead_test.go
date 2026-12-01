@@ -1471,6 +1471,55 @@ func TestTierSweepProofItem(t *testing.T) {
 	}
 }
 
+// A failing name and a finding's test token are quoted into the proof item, so
+// a backtick or a semicolon in either never reaches it: only an identifier does,
+// and the item names the one real test (gt-ep59oq).
+func TestTierSweepProofItemNamesAreIdentifiers(t *testing.T) {
+	t.Parallel()
+	const pkg = "./internal/cmd"
+	const good = "TestGood"
+	stage := "tier-sweep: integration " + pkg + " ...\n" +
+		"    --- FAIL: " + good + " (0.01s)\n" +
+		"    --- FAIL: TestBacktick`Name (0.01s)\n" +
+		"    --- FAIL: TestSemicolon;Name (0.01s)\n"
+	tests := []struct {
+		name    string
+		finding string
+	}{
+		{name: "fail lines"},
+		{name: "a finding line", finding: "slowcheck: TestFinding`Name 42.5s in " + pkg + " is over the 30s cap\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ts := tierSweepTierResult{Log: tierSweepWriteTestLog(t, stage)}
+			if tc.finding != "" {
+				ts.LogDir = t.TempDir()
+				path := tierSweepUnitLogPath(ts.LogDir, "integration", pkg)
+				if err := os.WriteFile(path, []byte(tc.finding), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			red := tierSweepReadUnitRed(ts, "integration", pkg)
+			if tc.finding != "" && len(red.Findings) != 1 {
+				t.Fatalf("findings = %+v, want the hostile finding read", red.Findings)
+			}
+			item := tierSweepProofItem("integration", pkg, red)
+			if !strings.Contains(item, "`"+good+"`") {
+				t.Errorf("proof item = %q, want it to name %q", item, good)
+			}
+			if got := strings.Count(item, "`"); got != 2 {
+				t.Errorf("proof item = %q holds %d backticks, want exactly the two around %q", item, got, good)
+			}
+			for _, name := range []string{"TestBacktick", "TestSemicolon", "TestFinding"} {
+				if strings.Contains(item, name) {
+					t.Errorf("proof item = %q names the hostile test %q", item, name)
+				}
+			}
+		})
+	}
+}
+
 // The check command for a red shell unit is the command the shell stage runs,
 // so the polecat re-runs what the sweep ran, whichever script it named.
 func TestTierSweepBead_ShellCheckCommandIsTheStageCommand(t *testing.T) {
