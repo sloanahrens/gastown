@@ -82,3 +82,51 @@ func TestNoBeadAccessWriteSubmittedResult(t *testing.T) {
 		})
 	}
 }
+
+// TestNoBeadAccessWriteSubmittedResultWithFindings: new findings follow the
+// ones held; empty and over-count findings are dropped with warnings, one over
+// the byte cap is cut on a rune boundary, and every row writes the submission.
+func TestNoBeadAccessWriteSubmittedResultWithFindings(t *testing.T) {
+	t.Parallel()
+	bead := "gt-write2"
+	sub := outbox.Submission{Branch: "polecat/slit/gt-write2", Head: "0123abcd", Target: "main", SubmittedAt: time.Date(2026, time.November, 30, 18, 0, 0, 0, time.UTC)}
+	for name, tc := range map[string]struct {
+		earlier, findings, want, warn []string
+	}{
+		"new findings follow the earlier ones":                      {[]string{"a defect"}, []string{"second", "third"}, []string{"a defect", "second", "third"}, nil},
+		"an empty finding is warned and not recorded":               {[]string{"a defect"}, []string{"", "kept"}, []string{"a defect", "kept"}, []string{"position 0 is empty"}},
+		"findings past the count cap are warned and not recorded":   {[]string{"one", "two", "three", "four"}, []string{"five", "six", "seven"}, []string{"one", "two", "three", "four", "five"}, []string{"position 1 is past", "position 2 is past"}},
+		"an over-long multi-byte finding is cut on a rune boundary": {nil, []string{strings.Repeat("€", maxFindingBytes/3+1)}, []string{strings.Repeat("€", maxFindingBytes/3)}, nil},
+		"an invalid-UTF-8 finding is replaced before the cut":       {nil, []string{strings.Repeat("x\xff", maxFindingBytes/2)}, []string{strings.Repeat("x"+string(rune(0xFFFD)), maxFindingBytes/4)}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			file := &resultFileIO{err: fs.ErrNotExist}
+			if len(tc.earlier) > 0 {
+				file = &resultFileIO{raw: outbox.Encode(bead, outbox.Result{Status: outbox.StatusDeferred, Findings: tc.earlier})}
+			}
+			var warnings strings.Builder
+			if err := WriteSubmittedResultWithFindings(file.read, file.write, bead, sub, tc.findings, &warnings); err != nil {
+				t.Fatalf("WriteSubmittedResultWithFindings = %v, want nil", err)
+			}
+			got, err := outbox.Validate(file.written, nil, bead)
+			if err != nil {
+				t.Fatalf("the written result does not validate: %v", err)
+			}
+			if got.Status != outbox.StatusDone || !reflect.DeepEqual(got.Submission, &sub) {
+				t.Fatalf("the written result = %+v, want a done result submitting %+v", got, sub)
+			}
+			if !reflect.DeepEqual(got.Findings, tc.want) {
+				t.Errorf("the written findings = %q, want %q", got.Findings, tc.want)
+			}
+			if n := strings.Count(warnings.String(), "\n"); n != len(tc.warn) {
+				t.Fatalf("the warnings = %q, want %d", warnings.String(), len(tc.warn))
+			}
+			for i, want := range tc.warn {
+				if !strings.Contains(warnings.String(), want) {
+					t.Errorf("warning %d is missing from %q, want it to contain %q", i, warnings.String(), want)
+				}
+			}
+		})
+	}
+}
