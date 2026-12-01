@@ -97,6 +97,11 @@ type SpawnedPolecatInfo struct {
 	// stores are the sling's bead stores, recorded so the session start's own
 	// bd reads are counted on the same trace (gt-h3bka5). The zero value is bd.
 	stores slingStores
+
+	// startSeam, when non-nil, replaces the polecatSessMgr.Start call in
+	// startSession, so a test can record the start's options without starting
+	// a process. Nil in production.
+	startSeam func(opts polecat.SessionStartOptions) error
 }
 
 // releaseSeatClaim drops the pool seat this spawn reserved. Idempotent, and a
@@ -1424,6 +1429,9 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 		Agent:            s.agent,
 		Backend:          backend,
 	}, backend, s.trace, func(opts polecat.SessionStartOptions) error {
+		if s.startSeam != nil {
+			return s.startSeam(opts)
+		}
 		return polecatSessMgr.Start(s.PolecatName, opts)
 	}); err != nil {
 		return "", fmt.Errorf("starting session: %w", err)
