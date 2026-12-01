@@ -53,6 +53,7 @@ func TestDaemonComposeSecretsManifestParses(t *testing.T) {
 			"promote-toolbox.key",
 			"promote-agentlab.key",
 			"promote-beaver.key",
+			"promote-devops.key",
 			"om-daemon-token", "om-daemon-token.meta", "jev.env",
 		} {
 			f, ok := listed[name]
