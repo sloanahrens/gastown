@@ -18,7 +18,7 @@ import (
 
 const (
 	takeoverBeadID = "gt-tk4w1"
-	takeoverBranch = "polecat/mica/gt-tk4w1+abc"
+	takeoverBranch = "crew/mica/gt-tk4w1"
 	takeoverTip    = "2222222222222222222222222222222222222222"
 	takeoverHuman  = "operator-human"
 	takeoverCaller = "town/crew/overseer"
@@ -286,6 +286,39 @@ func TestLandTakeoverRefusesWithoutWriting(t *testing.T) {
 			}
 			if len(bd.updates) != 0 {
 				t.Errorf("a refused takeover wrote %d updates, want none: %+v", len(bd.updates), bd.updates)
+			}
+		})
+	}
+}
+
+// TestLandTakeoverRefusesANonCrewBranchWithoutWriting: a waiver counts only on a
+// crew/ branch, so a takeover of any other branch is refused, and the refusal
+// names crew/<agent>/<bead>. The store's read is failed, so the refusal must
+// come before the bead is read: a check placed after the read would report the
+// read's error and fail the row.
+func TestLandTakeoverRefusesANonCrewBranchWithoutWriting(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		branch string
+	}{
+		{name: "polecat branch", branch: "polecat/mica/gt-a"},
+		{name: "crew prefix with no name", branch: "crew/"},
+		{name: "bare name", branch: "gt-a"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bd := newTakeoverBeads(beads.StatusOpen, []string{land.LabelNeedsOverseer})
+			bd.Fake.FailWith("show", errors.New("dolt unreachable"))
+			remote := &fakeTakeoverRemote{tip: takeoverTip}
+
+			err := takeOverLanding(bd, remote, "origin", takeoverRequestFor(func(r *takeoverRequest) { r.Branch = tc.branch }), &bytes.Buffer{})
+			if err == nil || !strings.Contains(err.Error(), "crew/<agent>/<bead>") {
+				t.Fatalf("takeover of %q error = %v, want a refusal naming crew/<agent>/<bead>", tc.branch, err)
+			}
+			if len(bd.updates) != 0 {
+				t.Errorf("a refused takeover of %q wrote %d updates, want none: %+v", tc.branch, len(bd.updates), bd.updates)
 			}
 		})
 	}

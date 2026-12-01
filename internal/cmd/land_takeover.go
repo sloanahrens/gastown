@@ -47,22 +47,27 @@ takeover for the head the overseer reviewed:
 It then prints the head it named, so the overseer can check it against the
 head it reviewed.
 
-It refuses, writing nothing, when the branch is not on origin, when the bead
-is closed, when the bead is not escalated (unless --force names why), and when
-the caller is the human's own identity. A forced takeover writes its reason to
-the bead's notes. Any read it cannot make fails closed.
+The branch must be a crew/<agent>/<bead> branch: the landing worker honors
+the waiver only on a crew branch, and a seat cannot push one. Push the head to
+crew/<agent>/<bead> first, then pass that branch.
+
+It refuses, writing nothing, when the branch is not a crew branch, when the
+branch is not on origin, when the bead is closed, when the bead is not
+escalated (unless --force names why), and when the caller is the human's own
+identity. A forced takeover writes its reason to the bead's notes. Any read it
+cannot make fails closed.
 
 It never runs gt done, and it does not change the rig's landing rules.
 
 Examples:
-  gt land takeover gt-3e1z4 --branch polecat/mica/gt-3e1z4+abc
-  gt land takeover gt-3e1z4 --branch polecat/mica/gt-3e1z4+abc --force "escalated by hand before the label existed"`,
+  gt land takeover gt-3e1z4 --branch crew/mica/gt-3e1z4
+  gt land takeover gt-3e1z4 --branch crew/mica/gt-3e1z4 --force "escalated by hand before the label existed"`,
 	Args: cobra.ExactArgs(1),
 	RunE: runLandTakeover,
 }
 
 func init() {
-	landTakeoverCmd.Flags().StringVar(&landTakeoverBranch, "branch", "", "the polecat branch on origin whose tip the overseer reviewed (required)")
+	landTakeoverCmd.Flags().StringVar(&landTakeoverBranch, "branch", "", "the crew/<agent>/<bead> branch on origin whose tip the overseer reviewed (required)")
 	landTakeoverCmd.Flags().StringVar(&landTakeoverTarget, "target", "", "the branch to land on (default: the rig's default branch)")
 	landTakeoverCmd.Flags().StringVar(&landTakeoverForce, "force", "", "take over a bead that is not escalated; the reason is required and recorded on the bead")
 	landCmd.AddCommand(landTakeoverCmd)
@@ -220,6 +225,8 @@ func takeOverLanding(bd landTakeoverBeads, remote landTakeoverRemote, remoteName
 	switch {
 	case branch == "":
 		return errors.New("refusing takeover: --branch names no branch")
+	case !land.IsCrewBranch(branch):
+		return fmt.Errorf("refusing takeover of %s: a takeover needs a crew branch, and %q is not one; push the head to crew/<agent>/<bead> first and pass that branch to --branch", req.BeadID, branch)
 	case target == "":
 		return fmt.Errorf("refusing takeover of %s: the target branch is empty", req.BeadID)
 	case human == "":
