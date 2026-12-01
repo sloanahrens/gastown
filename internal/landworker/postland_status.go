@@ -707,8 +707,9 @@ func (p *PostLandRunner) checkOrphan(ctx context.Context, e *PendingPostLand, re
 // coveredByGreen drops the entries a green on a descendant covers: a canceled
 // read (gt-82n9ew) or one whose run was found ended with the status still
 // pending (gt-qr1msg). The caller logs the returned lines once the save lands.
+// A PerCommit runner covers nothing: each such entry waits for its own timeout.
 func (p *PostLandRunner) coveredByGreen(green string, entries []PendingPostLand) ([]PendingPostLand, []string) {
-	if green == "" || p.IsAncestor == nil {
+	if green == "" || p.IsAncestor == nil || p.PerCommit {
 		return entries, nil
 	}
 	var lines []string
@@ -870,9 +871,9 @@ func (p *PostLandRunner) readTimeout() time.Duration {
 // them, not in landing order, so a late verdict for an older commit must not move
 // LastGreen, promote, or file a red-main bead after a newer verdict stands. A
 // state or ancestry that cannot be read reads as "not older": the verdict fires,
-// as it would without the check.
+// as it would without the check. A PerCommit runner orders nothing.
 func (p *PostLandRunner) olderThanNewest(pl PostLand) bool {
-	if p.IsAncestor == nil || p.State == nil {
+	if p.PerCommit || p.IsAncestor == nil || p.State == nil {
 		return false
 	}
 	st, err := p.State.Load()
@@ -904,7 +905,7 @@ func (p *PostLandRunner) needsRerun() bool {
 
 // fire hands a decided read to the runner's callback: OnGreen for green, and
 // for red a bead comment and OnRed. An UNKNOWN calls neither. A verdict for a
-// commit older than the newest verdict moves nothing.
+// commit older than the newest verdict moves nothing, unless PerCommit is set.
 func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res PostLandStatusResult) {
 	if res.Verdict != PostLandStatusUnknown && p.olderThanNewest(pl) {
 		p.ignoredOlder(pl, res.State)
