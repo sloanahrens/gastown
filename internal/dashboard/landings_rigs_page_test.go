@@ -146,8 +146,8 @@ func TestLandingsRigDayStack(t *testing.T) {
 		t.Parallel()
 
 		got := landingDayStackOf(t, newPageDOM(t), `
-			[{"rig":"gastown","color":"#58a6ff","total":5},{"rig":"devops","color":"#3fb950","total":3}],
-			[{"rig":"devops","landed":1},{"rig":"gastown","landed":3}], 4, 8`)
+			[{"rig":"devops","landed":1},{"rig":"gastown","landed":3}],
+			[{"rig":"gastown","color":"#58a6ff","total":5},{"rig":"devops","color":"#3fb950","total":3}], 4, 8`)
 		want := &dayStack{Class: "dstack", Height: "50%", Segments: []stackSegment{
 			{Height: "75%", Background: "#58a6ff", Title: "rig gastown"},
 			{Height: "25%", Background: "#3fb950", Title: "rig devops"},
@@ -161,7 +161,7 @@ func TestLandingsRigDayStack(t *testing.T) {
 		t.Parallel()
 
 		got := landingDayStackOf(t, newPageDOM(t), `
-			[{"rig":"gastown","color":"#58a6ff","total":5}], [{"rig":"gastown","landed":1}], 1, 1000`)
+			[{"rig":"gastown","landed":1}], [{"rig":"gastown","color":"#58a6ff","total":5}], 1, 1000`)
 		want := &dayStack{Class: "dstack", Height: "1%", Segments: []stackSegment{
 			{Height: "100%", Background: "#58a6ff", Title: "rig gastown"},
 		}}
@@ -174,8 +174,8 @@ func TestLandingsRigDayStack(t *testing.T) {
 		t.Parallel()
 
 		got := landingDayStackOf(t, newPageDOM(t), `
-			[{"rig":"a","color":"#111111","total":1},{"rig":"b","color":"#222222","total":1},{"rig":"c","color":"#333333","total":2}],
-			[{"rig":"a","landed":1},{"rig":"b","landed":1},{"rig":"c","landed":2}], 4, 4`)
+			[{"rig":"a","landed":1},{"rig":"b","landed":1},{"rig":"c","landed":2}],
+			[{"rig":"a","color":"#111111","total":1},{"rig":"b","color":"#222222","total":1},{"rig":"c","color":"#333333","total":2}], 4, 4`)
 		if got == nil {
 			t.Fatal("landingDayStack returned null, want three segments")
 		}
@@ -191,11 +191,12 @@ func TestLandingsRigDayStack(t *testing.T) {
 
 	const gastown = `[{"rig":"gastown","color":"#58a6ff","total":5}]`
 	for _, tc := range []struct{ name, expr string }{
-		{"a day with no total draws nothing", gastown + `, [{"rig":"gastown","landed":4}], 0, 8`},
-		{"a day with no largest day draws nothing", gastown + `, [{"rig":"gastown","landed":4}], 4, 0`},
-		{"a day with no counted series rig draws nothing", gastown + `, [{"rig":"toolbox","landed":4}], 4, 8`},
-		{"a day with no rigs draws nothing", gastown + `, [], 4, 8`},
-		{"a series rig with a count of zero is not counted", gastown + `, [{"rig":"gastown","landed":0}], 4, 8`},
+		{"a day with no total draws nothing", `[{"rig":"gastown","landed":4}], ` + gastown + `, 0, 8`},
+		{"a day with no largest day draws nothing", `[{"rig":"gastown","landed":4}], ` + gastown + `, 4, 0`},
+		{"a day with no counted series rig draws nothing", `[{"rig":"toolbox","landed":4}], ` + gastown + `, 4, 8`},
+		{"a day with no rigs draws nothing", `[], ` + gastown + `, 4, 8`},
+		{"a day with no rigs list draws nothing", `null, ` + gastown + `, 4, 8`},
+		{"a series rig with a count of zero is not counted", `[{"rig":"gastown","landed":0}], ` + gastown + `, 4, 8`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
