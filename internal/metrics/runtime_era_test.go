@@ -320,6 +320,62 @@ func TestSplitByEraEmptyRows(t *testing.T) {
 	}
 }
 
+// TestSplitWithinLastEraCutsTheLastEraAlone: only the last era trains and holds
+// out, the earliest 70% trains, undated rows are counted, and no rows give none.
+func TestSplitWithinLastEraCutsTheLastEraAlone(t *testing.T) {
+	t.Parallel()
+	sandboxStart := time.Date(2026, 10, 29, 0, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name        string
+		rows        []Row
+		train, hold map[string]int
+		unknown     int
+	}{
+		{name: "earlier eras are on neither side",
+			rows:  append(append(landedRows(preSandboxStart, 10), landedRows(sandboxStart, 10)...), landedRows(podStart, 10)...),
+			train: map[string]int{eraPod: 7}, hold: map[string]int{eraPod: 3}},
+		{name: "a landed_at with no instant is counted and on neither side",
+			rows:  append(landedRows(podStart, 10), Row{"landed_at": "not-a-time"}, Row{"landed_at": ""}),
+			train: map[string]int{eraPod: 7}, hold: map[string]int{eraPod: 3}, unknown: 2},
+		{name: "no rows give two empty sides", rows: nil, train: map[string]int{}, hold: map[string]int{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			split := SplitWithinLastEra(tc.rows, defaultEraCuts())
+			if got := eraCounts(split.Train, split.Cuts); !maps.Equal(got, tc.train) {
+				t.Errorf("train eras = %v, want %v", got, tc.train)
+			}
+			if got := eraCounts(split.Holdout, split.Cuts); !maps.Equal(got, tc.hold) {
+				t.Errorf("holdout eras = %v, want %v", got, tc.hold)
+			}
+			if split.Unknown != tc.unknown {
+				t.Errorf("Unknown = %d, want %d", split.Unknown, tc.unknown)
+			}
+		})
+	}
+}
+
+// TestSplitWithinLastEraOrdersByInstantNotText: the cut is by the instant a
+// landed_at names, not its text: 10:00+02:00 is 08:00Z, so it trains before
+// 09:00Z although the text sorts it later.
+func TestSplitWithinLastEraOrdersByInstantNotText(t *testing.T) {
+	t.Parallel()
+	split := SplitWithinLastEra([]Row{
+		{"landed_at": "2026-11-10T09:00:00Z"},
+		{"landed_at": "2026-11-10T10:00:00+02:00"},
+	}, defaultEraCuts())
+	if len(split.Train) != 1 || len(split.Holdout) != 1 {
+		t.Fatalf("split %d train / %d holdout, want 1 / 1", len(split.Train), len(split.Holdout))
+	}
+	if got := split.Train[0]["landed_at"]; got != "2026-11-10T10:00:00+02:00" {
+		t.Errorf("train holds %q, want the earlier instant 2026-11-10T10:00:00+02:00", got)
+	}
+	if got := split.Holdout[0]["landed_at"]; got != "2026-11-10T09:00:00Z" {
+		t.Errorf("holdout holds %q, want the later instant 2026-11-10T09:00:00Z", got)
+	}
+}
+
 // TestPrepareSplitsByRuntimeEra: the split the mango stage trains and checks on
 // is the era split: a last era of 299 landings is cut inside the era, and one of
 // 300 is held out whole.

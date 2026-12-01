@@ -210,6 +210,40 @@ func SplitByEra(rows []Row, cuts EraCuts) EraSplit {
 	return split
 }
 
+// SplitWithinLastEra cuts rows inside the last runtime era alone: its earliest
+// defaultTrainFraction trains, the rest is held out, and earlier eras sit outside.
+func SplitWithinLastEra(rows []Row, cuts EraCuts) EraSplit {
+	split := EraSplit{Cuts: cuts}
+	type dated struct {
+		at  time.Time
+		row Row
+	}
+	landed := make([]dated, 0, len(rows))
+	for _, r := range rows {
+		at, err := ParseTS(r["landed_at"])
+		if err != nil {
+			split.Unknown++
+			continue
+		}
+		landed = append(landed, dated{at: at, row: r})
+	}
+	if len(landed) == 0 {
+		return split
+	}
+	sort.SliceStable(landed, func(i, j int) bool { return landed[i].at.Before(landed[j].at) })
+	last := eraAt(cuts, landed[len(landed)-1].at)
+	start := len(landed) - 1
+	for start > 0 && eraAt(cuts, landed[start-1].at) == last {
+		start--
+	}
+	lastEra := make([]Row, len(landed)-start)
+	for i, d := range landed[start:] {
+		lastEra[i] = d.row
+	}
+	split.Train, split.Holdout = cutAt(lastEra, defaultTrainFraction)
+	return split
+}
+
 // panelEras is each side of the split's era counts, cut the way the analysis
 // cut its split.
 func panelEras(split EraSplit) PanelEras {
