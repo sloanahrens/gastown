@@ -33,6 +33,9 @@ type dashLandings struct {
 
 	mu     sync.Mutex
 	stamps map[string]fileStamp
+	// failed holds the paths whose last read failed; their stamps are not
+	// remembered, so the next get reads them again and a good read drops them.
+	failed map[string]bool
 	recs   []omRecord
 }
 
@@ -41,7 +44,7 @@ func newDashLandings(townRoot string) *dashLandings {
 }
 
 // get returns every landing record, re-reading only when a file's size or
-// modification time moved.
+// modification time moved, or its last read failed.
 func (l *dashLandings) get() []omRecord {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -57,16 +60,23 @@ func (l *dashLandings) get() []omRecord {
 	for _, p := range paths {
 		st, _ := stampFile(p)
 		next[p] = st
-		if old, ok := l.stamps[p]; !ok || old != st {
+		if old, ok := l.stamps[p]; !ok || old != st || l.failed[p] {
 			changed = true
 		}
 	}
 	if changed {
 		var recs []omRecord
+		failed := make(map[string]bool)
 		for _, p := range paths {
-			recs = append(recs, readOMRecords(p)...)
+			got, err := loadOMRecords(p)
+			recs = append(recs, got...)
+			if err != nil {
+				// Keep what it yielded, remember the failure, forget the stamp.
+				failed[p] = true
+				delete(next, p)
+			}
 		}
-		l.recs, l.stamps = recs, next
+		l.recs, l.stamps, l.failed = recs, next, failed
 	}
 	return l.recs
 }
