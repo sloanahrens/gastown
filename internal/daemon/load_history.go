@@ -1,11 +1,13 @@
 package daemon
 
 import (
+	"context"
 	"path/filepath"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/hoststat"
 )
 
 // appendTownLoad adds one node load reading, taken at at, to the town's load
@@ -18,4 +20,24 @@ func appendTownLoad(townRoot string, at time.Time, load *float64) error {
 	}
 	path := filepath.Join(constants.TownRuntimePath(townRoot), "dashboard-load.jsonl")
 	return dashboard.AppendLoadSample(path, at, *load)
+}
+
+// recordLoadSample reads the node's one-minute load and appends it to the
+// town's load history at the daemon clock's time. The reading comes from the
+// loadSample seam, or from hoststat.SampleLoad when no test replaces it. A
+// failed append is logged and the heartbeat carries on: the trend misses one
+// sample and nothing else is held.
+func (d *Daemon) recordLoadSample() {
+	read := d.loadSample
+	if read == nil {
+		read = func(ctx context.Context) *float64 {
+			load1, _, _ := hoststat.SampleLoad(ctx)
+			return load1
+		}
+	}
+	load := read(context.Background())
+	at := d.clk().Now()
+	if err := appendTownLoad(d.config.TownRoot, at, load); err != nil {
+		d.logger.Printf("Warning: failed to append load history: %v", err)
+	}
 }
