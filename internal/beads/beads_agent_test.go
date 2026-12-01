@@ -500,8 +500,7 @@ esac
 // TestCreateAgentBead_CreatesRigLocalBead verifies that agent bead creation
 // lands in the bead's canonical database — the RIG-LOCAL database its prefix
 // routes to — not the town database. Spawn paths that re-rooted creates to the
-// town database made every newly added agent regress the doctor
-// agent-beads-exist check until the next doctor --fix (gt-8we).
+// town database left every newly added agent without a rig-local row (gt-8we).
 func TestCreateAgentBead_CreatesRigLocalBead(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("path assertions are Unix-oriented")

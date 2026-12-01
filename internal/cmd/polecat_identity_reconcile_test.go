@@ -208,6 +208,24 @@ func TestReconcile_RefusesWhenNoTownRow(t *testing.T) {
 	}
 }
 
+// A refusal to reconcile into a missing rig row must name the condition, not
+// point at the retired doctor agent-beads-exist check (gt-fhqrk5).
+func TestAgentBeadRetireReconcileRefusalNamesNoRemovedCheck(t *testing.T) {
+	t.Parallel()
+	w := setupReconcileTown(t, "agent_state: done\n", "agent_state: done\n")
+	w.rig.row = nil
+	err := runReconcile(io.Discard, w.stores(), w.townRoot, garnetID, true, false)
+	if err == nil || !strings.Contains(err.Error(), "no rig row") {
+		t.Fatalf("expected a refusal naming the missing rig row, got %v", err)
+	}
+	if strings.Contains(err.Error(), "doctor") {
+		t.Errorf("refusal points at a retired doctor check: %v", err)
+	}
+	if log := w.logText(); log != "" {
+		t.Fatalf("a refusal must not write; log:\n%s", log)
+	}
+}
+
 func TestReconcile_DeleteOnlySkipsMergeButStillArchivesAndDeletes(t *testing.T) {
 	t.Parallel()
 	w := setupReconcileTown(t,
