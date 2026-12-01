@@ -144,6 +144,46 @@ func TestLoadClaudePlanSamples(t *testing.T) {
 	})
 }
 
+// TestClaudeWeeksIsAHeartbeatStep finds the claude-weeks step by name. It is
+// upkeep, not lifecycle, so an E-stopped town keeps its weekly history, and
+// running it saves the closed week of the store's rows under the town.
+func TestClaudeWeeksIsAHeartbeatStep(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	reset := now.Add(-time.Hour) // the week closed an hour ago
+
+	var step *heartbeatStep
+	for i := range heartbeatSteps {
+		if heartbeatSteps[i].name == "claude-weeks" {
+			step = &heartbeatSteps[i]
+		}
+	}
+	if step == nil {
+		t.Fatal(`heartbeatSteps has no step named "claude-weeks"`)
+	}
+	if step.lifecycle {
+		t.Errorf("claude-weeks is lifecycle, want upkeep: an E-stopped town keeps its weekly history")
+	}
+
+	town, store := t.TempDir(), beadsfake.New()
+	row := beads.Sample{Kind: beads.SampleKindClaudePlan, At: reset.AddDate(0, 0, -1), SevenDayPct: pctAt(35), SevenDayResetsAt: instantAt(reset)}
+	if err := store.WriteCostSample(t.Context(), row); err != nil {
+		t.Fatalf("WriteCostSample: %v", err)
+	}
+	var logs bytes.Buffer
+	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), clock: clockwork.NewFakeClockAt(now), openCostSampleBeads: func() beads.Client { return store }}
+	step.run(d)
+
+	data, err := os.ReadFile(filepath.Join(town, ".runtime", "claude-plan", "weeks.jsonl"))
+	if err != nil {
+		t.Fatalf("reading the weekly history: %v; log = %q", err, logs.String())
+	}
+	want := fmt.Sprintf(`{"start_at":%d,"resets_at":%d,"final_pct":35}`+"\n", reset.AddDate(0, 0, -7).Unix(), reset.Unix())
+	if string(data) != want {
+		t.Errorf("weekly history = %q, want %q", data, want)
+	}
+}
+
 func TestSaveClaudeWeeksStep(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
