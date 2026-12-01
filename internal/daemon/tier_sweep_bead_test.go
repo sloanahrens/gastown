@@ -1398,10 +1398,9 @@ func TestTierSweepBead_MissingLogFallsBack(t *testing.T) {
 	}
 }
 
-// The shell tier's check is the Go runner that runs every shell test, the
-// command the shell stage runs: it names the runner, never the one script the
-// sweep saw go red.
-func TestTierSweepBead_ShellTierNamesTheRunner(t *testing.T) {
+// A red shell unit files the proof item: the box names the unit the sweep saw
+// red and carries no command, since a seat cannot run the shell suite here.
+func TestTierSweepBead_ShellTierFilesTheProofItem(t *testing.T) {
 	t.Parallel()
 	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
@@ -1418,11 +1417,57 @@ func TestTierSweepBead_ShellTierNamesTheRunner(t *testing.T) {
 	if v := lintTierSweepBead(opts); !v.Clean() {
 		t.Fatalf("the shell bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
 	}
-	if want := "`GT_TEST_DOCKER=0 go run ./internal/shelltier/cmd/shelltier --all --budget 10m` passes"; !strings.Contains(opts.Acceptance, want) {
+	if want := "- [ ] The diff fixes what the shell sweep saw red in scripts/test-makefile.sh."; !strings.Contains(opts.Acceptance, want) {
 		t.Errorf("acceptance = %q, want it to carry %q", opts.Acceptance, want)
 	}
-	if strings.Contains(opts.Acceptance, "test-makefile.sh") {
-		t.Errorf("acceptance = %q, want no reference to scripts/test-makefile.sh", opts.Acceptance)
+	for _, command := range []string{"go run", "GT_TEST_DOCKER=", "gt slot run"} {
+		if strings.Contains(opts.Acceptance, command) {
+			t.Errorf("acceptance = %q, want no command (%q) in the proof item", opts.Acceptance, command)
+		}
+	}
+}
+
+// The proof item quotes the failing names the sweep saw, bounded by the names
+// cap: no names, two names, and names over the cap, each with its exact text.
+func TestTierSweepProofItem(t *testing.T) {
+	t.Parallel()
+	const tail = " The commit body names the cause and the change that fixes it. No run is asked of the seat: the next integration sweep is the check, and it closes this bead when the tier is green and files it again when it is red. When neither this bead nor the code shows the cause, escalate."
+	const head = "- [ ] The diff fixes what the integration sweep saw red in ./internal/cmd"
+	overCap := make([]string, 600)
+	for i := range overCap {
+		overCap[i] = fmt.Sprintf("TestName%04d", i)
+	}
+	// 512 names of 12 bytes joined by "`, `" (4 bytes) fill 8188 of the 8192 bytes;
+	// a 513th would need 8204.
+	kept := strings.Join(overCap[:512], "`, `")
+	tests := []struct {
+		name string
+		red  tierSweepUnitRed
+		want string
+	}{
+		{
+			name: "no names",
+			red:  tierSweepUnitRed{},
+			want: head + "." + tail,
+		},
+		{
+			name: "two names",
+			red:  tierSweepUnitRed{Names: []string{"TestAlpha", "TestBeta"}},
+			want: head + ": `TestAlpha`, `TestBeta`." + tail,
+		},
+		{
+			name: "names over the byte cap",
+			red:  tierSweepUnitRed{Names: overCap},
+			want: head + ": `" + kept + "`. The check names the first 512 of 600 failing tests." + tail,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tierSweepProofItem("integration", "./internal/cmd", tc.red); got != tc.want {
+				t.Errorf("proof item = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1570,10 +1615,11 @@ func TestTierSweepClipReadsWhitespaceControlsAsSpaces(t *testing.T) {
 }
 
 // A record written before Command existed has no command field. Its shell
-// check still names the Go runner, which every tree ran before the stage picked
-// its command per tree, and its Go check still names the filtered go test, which
-// never read the command (gt-j0wki). The records are decoded through the real
-// record type, the way the dog's state file reads them back.
+// box is the proof item, which names the failing unit and no command, since a
+// shell unit is not re-run in the sandbox (gt-x9su1j). Its Go check still names
+// the filtered go test, which never read the command (gt-j0wki). The records
+// are decoded through the real record type, the way the dog's state file reads
+// them back.
 func TestTierSweepBead_LegacyRecordKeepsItsCheckCommand(t *testing.T) {
 	t.Parallel()
 	integrationLog := tierSweepWriteTestLog(t, ""+
@@ -1591,7 +1637,7 @@ func TestTierSweepBead_LegacyRecordKeepsItsCheckCommand(t *testing.T) {
 			tier:   "shell",
 			unit:   "scripts/test-makefile.sh",
 			record: map[string]any{"verdict": "RED", "passed": 5, "failed": 1, "failed_names": []string{"scripts/test-makefile.sh"}},
-			want:   "`GT_TEST_DOCKER=0 " + tierSweepShellCommand + "` passes",
+			want:   "- [ ] The diff fixes what the shell sweep saw red in scripts/test-makefile.sh.",
 		},
 		{
 			name:   "integration",
