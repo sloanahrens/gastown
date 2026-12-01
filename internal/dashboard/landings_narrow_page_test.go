@@ -244,8 +244,8 @@ func TestTheLandingsTableLaysOutItsColumns(t *testing.T) {
 }
 
 // The landings header row is class "ltrow hrow", and it is laid out by the
-// .ltrow subgrid. Any rule that sets display or flex-wrap on hrow overrides that
-// grid, and the headings bunch at the left (gt-c4n09u). The existing tests read
+// .ltrow subgrid. A rule that sets display or flex-wrap on hrow and comes after
+// .ltrow overrides that grid, and the headings bunch at the left (gt-c4n09u). The existing tests read
 // one rule at a time, so this one reads every rule whose subject is hrow. The
 // Deploys health rows take the flex layout under their own class, dhrow.
 func TestLandingsHeaderRowHasNoForeignLayout(t *testing.T) {
