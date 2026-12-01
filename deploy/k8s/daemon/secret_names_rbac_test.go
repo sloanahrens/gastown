@@ -91,6 +91,7 @@ func TestRenderSecretNamesRoleGolden(t *testing.T) {
 		"daemon-promote-hm.key",
 		"daemon-promote-mango.key",
 		"daemon-promote-om.key",
+		"daemon-promote-toolbox.key",
 		"gt-cloud-check-gcp",
 	}
 	if !slices.Equal(rule.ResourceNames, wantNames) {

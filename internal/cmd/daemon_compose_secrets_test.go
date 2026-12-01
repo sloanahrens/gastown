@@ -50,6 +50,7 @@ func TestDaemonComposeSecretsManifestParses(t *testing.T) {
 			"forgejo-landing.env", "forgejo-viewer.env",
 			"promote-gastown.key", "promote-om.key", "promote-hm.key",
 			"promote-beads.key", "promote-mango.key", "promote-fractals.key",
+			"promote-toolbox.key",
 			"om-daemon-token", "om-daemon-token.meta", "jev.env",
 		} {
 			f, ok := listed[name]
