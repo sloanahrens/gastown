@@ -607,20 +607,24 @@ func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 	open := planDate(2026, time.October, 19).Unix()
 	carried := planDate(2026, time.October, 12)
 	for _, tt := range []struct {
-		name    string
-		samples []string
-		wantPct float64
+		name        string
+		samples     []string
+		recorded    bool
+		wantPct     float64
+		wantCounted int
 	}{
 		{
 			// Every reading the tail still holds came after its reset, so the
-			// week's last reading is gone. The reading after the reset is the next
-			// week's, so the carried week records 0 rather than that value.
+			// week has no last reading. The reading after the reset is the next
+			// week's, so the week is unmeasured: it is not recorded, and the month
+			// counts one week fewer.
 			name: "the tail has outgrown the week's readings",
 			samples: []string{
 				planLine(planDate(2026, time.October, 14), 4, 12, open),
 				planLine(claudePlanNow, 4, 14, open),
 			},
-			wantPct: 0,
+			recorded:    false,
+			wantCounted: 3,
 		},
 		{
 			// A reading from before the reset survives, so it is the week's last.
@@ -630,7 +634,22 @@ func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 				planLine(planDate(2026, time.October, 14), 4, 12, open),
 				planLine(claudePlanNow, 4, 14, open),
 			},
-			wantPct: 80,
+			recorded:    true,
+			wantPct:     80,
+			wantCounted: 4,
+		},
+		{
+			// A reading of 0 from before the reset is a real reading: the week is
+			// recorded at 0, not left out as unmeasured.
+			name: "a reading of 0 before the reset is recorded at 0",
+			samples: []string{
+				planLine(planDate(2026, time.October, 4), 3, 0, planDate(2026, time.October, 5).Unix()),
+				planLine(planDate(2026, time.October, 14), 4, 12, open),
+				planLine(claudePlanNow, 4, 14, open),
+			},
+			recorded:    true,
+			wantPct:     0,
+			wantCounted: 4,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -661,19 +680,22 @@ func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 					got, ok = w, true
 				}
 			}
-			if !ok {
-				t.Fatalf("the history holds no week for the reset the tail outgrew, want %+v: %+v", want, rows)
+			if tt.recorded {
+				if !ok {
+					t.Fatalf("the history holds no week for the reset the tail outgrew, want %+v: %+v", want, rows)
+				}
+				if got != want {
+					t.Errorf("the carried week is %+v, want %+v", got, want)
+				}
+			} else if ok {
+				t.Errorf("the history holds a week for a reset no reading precedes, want none: %+v", got)
 			}
-			if got != want {
-				t.Errorf("the carried week is %+v, want %+v", got, want)
-			}
-			// The month counts it: the two recorded weeks, the carried one and
-			// the open week.
-			if p.WeeksCounted != 4 {
-				t.Errorf("month_weeks = %d, want the carried week counted with the other three", p.WeeksCounted)
+			if p.WeeksCounted != tt.wantCounted {
+				t.Errorf("month_weeks = %d, want %d", p.WeeksCounted, tt.wantCounted)
 			}
 
-			// The next poll finds the carry recorded and adds it no second time.
+			// The next poll finds the carry recorded, or still unmeasured, and
+			// adds no row it did not add the first time.
 			r.Read(claudePlanNow)
 			if again := planWeeksFile(t, path); len(again) != len(rows) {
 				t.Errorf("a second poll left %d rows, want the %d the first wrote: %+v", len(again), len(rows), again)
@@ -740,14 +762,16 @@ func TestClaudePlanCarryGuards(t *testing.T) {
 		},
 		{
 			// The newest window's reset is still ahead, so only the week before it
-			// closes; the reset ahead is never recorded.
+			// closes, at the reading the tail holds from before its reset; the
+			// reset ahead is never recorded.
 			name:    "a reset still ahead is not closed",
 			history: []ClaudePlanWeek{planWeek(oct(5), 66)},
 			samples: []string{
+				planLine(oct(4), 3, 50, oct(5).Unix()),
 				planLine(oct(14), 4, 12, oct(26).Unix()),
 				planLine(claudePlanNow, 4, 14, oct(26).Unix()),
 			},
-			want: []ClaudePlanWeek{planWeek(oct(5), 66), planWeek(oct(12), 0)},
+			want: []ClaudePlanWeek{planWeek(oct(5), 66), planWeek(oct(12), 50)},
 		},
 		{
 			// A sample names the week, so its own last reading is recorded and the
