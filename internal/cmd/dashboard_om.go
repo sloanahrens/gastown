@@ -639,7 +639,8 @@ func (r *omReader) readPanelLocked(now time.Time, cfg omConfig) (*dashboard.OM, 
 	if err := r.scanLog(); err != nil && len(r.stages) == 0 && len(r.rejects) == 0 {
 		return nil, nil
 	}
-	om := buildOM(now, r.landings.get(), r.stages, r.rejects, cfg)
+	// The review log is not read yet, so no review rejection reaches the windows.
+	om := buildOM(now, r.landings.get(), r.stages, r.rejects, reviewRejections(nil), cfg)
 	cands := make(map[string]string, len(r.merges))
 	for _, m := range r.merges {
 		if m.Cand != "" {
@@ -1066,7 +1067,10 @@ func reviewRejections(recs []land.ReviewRecord) []omRejection {
 }
 
 // buildOM folds the records, stages and rejections into the panel's numbers.
-func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs []omRejection, cfg omConfig) *dashboard.OM {
+// reviews are the review rejections the review log holds: a window's Rejected
+// counts them alone. rejs are the daemon log's rejections, which feed the recent
+// list, the days, the reject kinds and the review scores.
+func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs, reviews []omRejection, cfg omConfig) *dashboard.OM {
 	om := &dashboard.OM{Rejects: map[string]int{}, Routes: map[string]int{}}
 	om.Model = omModelName(cfg.Backend)
 	om.Depth, om.TimeoutS, om.Threshold = cfg.Depth, cfg.Timeout, cfg.Threshold
@@ -1214,12 +1218,9 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs []omRejectio
 			d.Rejected++
 		}
 		for i := range wins {
-			if inWin(i, rj.At) {
-				out[i].Rejected++
-				if rj.Kind == "review" && rj.Score != nil {
-					scoreSum[i] += *rj.Score
-					scoreN[i]++
-				}
+			if inWin(i, rj.At) && rj.Kind == "review" && rj.Score != nil {
+				scoreSum[i] += *rj.Score
+				scoreN[i]++
 			}
 		}
 		if rj.Kind == "review" && rj.Score != nil {
@@ -1240,6 +1241,14 @@ func buildOM(now time.Time, recs []omRecord, stages []omStage, rejs []omRejectio
 				rv.Rig, rv.Route = rec.Rig, rec.Route
 			}
 			omRan = append(omRan, rv)
+		}
+	}
+
+	for _, rj := range reviews {
+		for i := range wins {
+			if inWin(i, rj.At) {
+				out[i].Rejected++
+			}
 		}
 	}
 
