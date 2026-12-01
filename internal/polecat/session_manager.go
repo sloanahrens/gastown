@@ -886,6 +886,9 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 		if repoErr != nil {
 			return fmt.Errorf("preparing %s session for %s: %w", b.Name(), polecat, repoErr)
 		}
+		// The task bead the seat's TASK.md is built from. Issue set gives the
+		// bead validateIssue read, so this makes no read of its own.
+		taskID, taskIssue := m.taskBead(opts, workIssue, workDir)
 		prep, perr := b.Prepare(context.Background(), session.SpawnSpec{
 			TownRoot:    townRoot,
 			Rig:         m.rig.Name,
@@ -898,8 +901,8 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 			// polecat clone, so the runtime paths stay untracked where the
 			// repo's .gitignore does not name them (gt-nzzisj).
 			LocalExcludePatterns: rig.LocalExcludePatterns(),
-			WorkBeadID:           opts.Issue,
-			TaskFile:             m.taskFileFor(workIssue, workDir),
+			WorkBeadID:           taskID,
+			TaskFile:             m.taskFileFor(taskIssue, workDir),
 			Env:                  envVars,
 			Trace:                opts.Trace,
 		})
