@@ -4,9 +4,11 @@ import (
 	"fmt"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // seatAgentFields answers a seat's agent fields from its intent record when the
@@ -32,4 +34,17 @@ func seatAgentFields(seat string, readFacts func() (seatfacts.Facts, error), rea
 		fields.Branch = sandbox.Branch
 	}
 	return fields, nil
+}
+
+// townSeatAgentFields is seatAgentFields bound to the town: the polecat's intent
+// record, as polecat_spawn.go names its seat, and its session's sandbox record.
+func townSeatAgentFields(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+	seat := supervisor.IntentSeat(supervisor.SeatFor(rigName, constants.RolePolecat, polecatName))
+	sessionName := polecatSessionNameIn(rigName, polecatName)
+	return seatAgentFields(
+		fmt.Sprintf("%s/polecats/%s", rigName, polecatName),
+		func() (seatfacts.Facts, error) { return seatfacts.Read(townRoot, seat) },
+		func() (session.SandboxRecord, bool, error) { return session.ReadSandboxRecord(townRoot, sessionName) },
+		beadFields,
+	)
 }
