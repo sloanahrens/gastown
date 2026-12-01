@@ -1761,6 +1761,36 @@ function landingDayBars(days) {
   return box;
 }
 
+// LANDING_RIG_COLORS is each rig's color on the landings-per-day chart, in the
+// order the operator listed them; an unlisted rig is LANDING_RIG_OTHER (gt-hbvh95).
+const LANDING_RIG_COLORS = [
+  ["gastown", "#58a6ff"], ["devops", "#3fb950"], ["beads", "#d29922"], ["om", "#b392f0"],
+  ["hm", "#39c5bb"], ["mango", "#f0883e"], ["fractals", "#f778ba"], ["beaver", "#a5805a"],
+  ["toolbox", "#c9d1d9"], ["agentlab", "#d2f06a"], ["testpolicy", "#6e7bff"],
+];
+const LANDING_RIG_OTHER = "#7d8896";
+
+// landingRigSeries sums each rig's landings over the days into [{rig, color, total}]:
+// the listed rigs in table order, then the rest by name. A day with no rigs list,
+// an entry with no rig name and a count not above zero add nothing.
+function landingRigSeries(days) {
+  const totals = new Map();
+  for (const d of Array.isArray(days) ? days : []) {
+    if (!d || typeof d !== "object" || !Array.isArray(d.rigs)) continue;
+    for (const r of d.rigs) {
+      if (!r || typeof r !== "object" || !r.rig || !(Number(r.landed) > 0)) continue;
+      totals.set(r.rig, (totals.get(r.rig) || 0) + Number(r.landed));
+    }
+  }
+  const listed = new Map(LANDING_RIG_COLORS);
+  const out = LANDING_RIG_COLORS.filter(([rig]) => totals.has(rig))
+    .map(([rig, color]) => ({rig, color, total: totals.get(rig)}));
+  for (const rig of [...totals.keys()].filter(rig => !listed.has(rig)).sort()) {
+    out.push({rig, color: LANDING_RIG_OTHER, total: totals.get(rig)});
+  }
+  return out;
+}
+
 // estimateSplit is the two-part block the Landings pane draws under its hourly
 // charts: the estimate text on the left, the day block and then the band block,
 // each only when it is given, and the landings-per-day chart on the right. It
