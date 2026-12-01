@@ -749,10 +749,20 @@ type EstimateDay struct {
 }
 
 // LandingDay is one local calendar day's landings: Day is its date in the
-// local zone and Landed counts every rig's landings on it. A day with no
-// landing is present with Landed 0 (gt-1vmtc9).
+// local zone and Landed counts every rig's landings on it. Rigs splits Landed
+// by rig, one entry per rig with a landing that day, sorted by rig name; a
+// landing with no rig counts under "unknown", so the entries sum to Landed. A
+// day with no landing is present with Landed 0 and no Rigs (gt-1vmtc9,
+// gt-xxut49).
 type LandingDay struct {
-	Day    string `json:"day"`
+	Day    string          `json:"day"`
+	Landed int             `json:"landed"`
+	Rigs   []LandingDayRig `json:"rigs,omitempty"`
+}
+
+// LandingDayRig is one rig's share of a LandingDay's landings (gt-xxut49).
+type LandingDayRig struct {
+	Rig    string `json:"rig"`
 	Landed int    `json:"landed"`
 }
 

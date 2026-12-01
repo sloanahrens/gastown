@@ -17,7 +17,10 @@ import (
 // day with no landing is present with zero, a landing 14 days back or after now
 // is in no day, a UTC-stamped landing counts in its local day, and the window
 // across the America/Chicago fall-back on 2026-11-01 still has 14 consecutive
-// dates, with both of that day's repeated hours counted in it (gt-1vmtc9).
+// dates, with both of that day's repeated hours counted in it (gt-1vmtc9). Each
+// day also lists its landings per rig, sorted by name, with a landing that has
+// no rig counted under "unknown"; a quiet day lists none and encodes no rigs key
+// (gt-xxut49).
 func TestDashboardTrendLandingDays(t *testing.T) {
 	t.Parallel()
 	chicago, err := time.LoadLocation("America/Chicago")
@@ -29,11 +32,12 @@ func TestDashboardTrendLandingDays(t *testing.T) {
 		return omRecord{Record: landings.Record{Rig: rig, LandedAt: when}}
 	}
 	tests := []struct {
-		name string
-		recs []omRecord
-		now  time.Time
-		loc  *time.Location
-		want map[string]int // landed per local day; a day not named landed 0
+		name     string
+		recs     []omRecord
+		now      time.Time
+		loc      *time.Location
+		want     map[string]int                       // landed per local day; a day not named landed 0
+		wantRigs map[string][]dashboard.LandingDayRig // rig lists per local day; a day not named has none
 	}{
 		{
 			name: "window edges and every rig",
@@ -47,6 +51,24 @@ func TestDashboardTrendLandingDays(t *testing.T) {
 			now:  time.Date(2026, 11, 23, 12, 0, 0, 0, zone),
 			loc:  zone,
 			want: map[string]int{"2026-11-10": 2, "2026-11-23": 1},
+			wantRigs: map[string][]dashboard.LandingDayRig{
+				"2026-11-10": {{Rig: "beads", Landed: 1}, {Rig: "gastown", Landed: 1}},
+				"2026-11-23": {{Rig: "gastown", Landed: 1}},
+			},
+		},
+		{
+			name: "rig list is sorted and an empty rig counts as unknown",
+			recs: []omRecord{
+				at("gastown", time.Date(2026, 11, 22, 9, 0, 0, 0, zone)),
+				at("", time.Date(2026, 11, 22, 10, 0, 0, 0, zone)),
+				at("beads", time.Date(2026, 11, 22, 17, 0, 0, 0, zone)),
+			},
+			now:  time.Date(2026, 11, 23, 12, 0, 0, 0, zone),
+			loc:  zone,
+			want: map[string]int{"2026-11-22": 3},
+			wantRigs: map[string][]dashboard.LandingDayRig{
+				"2026-11-22": {{Rig: "beads", Landed: 1}, {Rig: "gastown", Landed: 1}, {Rig: "unknown", Landed: 1}},
+			},
 		},
 		{
 			name: "UTC stamp counts in its local day",
@@ -57,6 +79,10 @@ func TestDashboardTrendLandingDays(t *testing.T) {
 			now:  time.Date(2026, 11, 22, 12, 0, 0, 0, chicago),
 			loc:  chicago,
 			want: map[string]int{"2026-11-21": 1, "2026-11-22": 1},
+			wantRigs: map[string][]dashboard.LandingDayRig{
+				"2026-11-21": {{Rig: "gastown", Landed: 1}},
+				"2026-11-22": {{Rig: "gastown", Landed: 1}},
+			},
 		},
 		{
 			name: "fall-back window has 14 consecutive dates",
@@ -68,6 +94,9 @@ func TestDashboardTrendLandingDays(t *testing.T) {
 			now:  time.Date(2026, 11, 10, 12, 0, 0, 0, chicago),
 			loc:  chicago,
 			want: map[string]int{"2026-11-01": 2},
+			wantRigs: map[string][]dashboard.LandingDayRig{
+				"2026-11-01": {{Rig: "gastown", Landed: 2}},
+			},
 		},
 		{
 			name: "no records",
@@ -91,6 +120,27 @@ func TestDashboardTrendLandingDays(t *testing.T) {
 				}
 				if day.Landed != tc.want[day.Day] {
 					t.Errorf("%s landed = %d, want %d", day.Day, day.Landed, tc.want[day.Day])
+				}
+				if !reflect.DeepEqual(day.Rigs, tc.wantRigs[day.Day]) {
+					t.Errorf("%s rigs = %+v, want %+v", day.Day, day.Rigs, tc.wantRigs[day.Day])
+				}
+				sum := 0
+				for _, rig := range day.Rigs {
+					sum += rig.Landed
+				}
+				if sum != day.Landed {
+					t.Errorf("%s rigs sum to %d, want landed %d", day.Day, sum, day.Landed)
+				}
+				encoded, err := json.Marshal(day)
+				if err != nil {
+					t.Fatalf("encode %s: %v", day.Day, err)
+				}
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal(encoded, &fields); err != nil {
+					t.Fatalf("decode %s: %v", day.Day, err)
+				}
+				if _, has := fields["rigs"]; has != (day.Landed > 0) {
+					t.Errorf("%s has rigs key = %t with landed %d, want %t: %s", day.Day, has, day.Landed, day.Landed > 0, encoded)
 				}
 			}
 		})
