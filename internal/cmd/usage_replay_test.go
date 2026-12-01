@@ -86,6 +86,27 @@ func TestUsageReplayFailedFilePrintsItsLineAndExits1(t *testing.T) {
 	}
 }
 
+// A town whose odd files are one old-format file and one with no end exits 0,
+// and the skipped count names each of those reasons separately.
+func TestUsageReplayNamesTheSkipReasons(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	replayRecFile(t, dir, "gt-ok")
+	writeAttribFile(t, usageattrib.WorkRecordPath(dir, "gt-old"),
+		`{"bead":"gt-old","kind":"work","workspace":"ws-a","end":"2026-11-19T12:00:00Z","sessions":[{"id":"s-1"}],"tool_version":"2"}`)
+	writeAttribFile(t, usageattrib.WorkRecordPath(dir, "gt-noend"),
+		`{"bead":"gt-noend","kind":"work","workspace":"ws-a","end":null,"sessions":["s-1"]}`)
+	out, errOut, code := replayRun(t, replayDeps(t.TempDir(), dir, beadsfake.New()))
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q; want 0", code, errOut)
+	}
+	for _, want := range []string{"would write: 1", "\nskipped: 2\n", "old format: 1", "no sample time: 1", "failed: 0"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout %q, want it to name %q", out, want)
+		}
+	}
+}
+
 func TestUsageReplayHelpNamesTheDryRunDefault(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer

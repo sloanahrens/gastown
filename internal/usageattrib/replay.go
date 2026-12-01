@@ -1,8 +1,12 @@
 package usageattrib
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -26,13 +30,20 @@ const replayRowsLimit = 20000
 
 // ReplayResult counts one pass; on a dry run Written is the rows an apply would write.
 type ReplayResult struct {
-	Files, Written, Skipped int
-	Failed                  []error // the record files not written, with their first error
+	Files, Written int
+	// The files the pass left alone, each under its own reason: Existing has a
+	// row, OldFormat is the retired script writer's, NoSampleTime has no end.
+	Existing, OldFormat, NoSampleTime int
+	Failed                            []error // the record files not written, with their first error
 }
+
+// Skipped is the files the pass left alone, whatever the reason.
+func (r ReplayResult) Skipped() int { return r.Existing + r.OldFormat + r.NoSampleTime }
 
 // Replay writes a usage_records row for each record file under usageDir whose bead and kind has none, and none for the rest: bd sample add has no retry, so a second row would store the record twice.
 // The existing rows are read once from store, the store the new rows go to, so the check never sees another store's rows.
 // A file that cannot be read or filed is counted failed and the pass goes on; a rows read that fails, or that fills its cap, returns before any write.
+// A file whose "sessions" holds objects, the shape the retired script writer left, and a record with no end are skipped under their own reason rather than failed: neither is an input this pass files.
 // dryRun puts each row through store's own precheck and writes nothing, so its counts are an apply's.
 func Replay(ctx context.Context, usageDir string, store ReplayStore, dryRun bool) (ReplayResult, error) {
 	paths, err := RecordFilePaths(usageDir)
@@ -53,12 +64,25 @@ func Replay(ctx context.Context, usageDir string, store ReplayStore, dryRun bool
 	}
 	for _, path := range paths {
 		st, err := ReadRecordFile(path)
+		if err != nil && retiredSessionsFile(path) {
+			res.OldFormat++
+			continue
+		}
+		// "null" and "{}" decode into an empty record; a file naming no bead is not
+		// one this package wrote, and must not pass as a record with no end.
+		if err == nil && st.Record.Bead == "" {
+			err = errors.New("usageattrib: not a record this package wrote: it names no bead")
+		}
 		if err != nil {
 			res.Failed = append(res.Failed, fmt.Errorf("%s: %w", path, err))
 			continue
 		}
 		if existing[[2]string{st.Record.Bead, st.Record.Kind}] {
-			res.Skipped++
+			res.Existing++
+			continue
+		}
+		if st.Record.End.IsZero() {
+			res.NoSampleTime++
 			continue
 		}
 		row := beads.UsageRecordRow{BuiltAt: st.Record.End, Record: st.Record, Sessions: st.Sessions}
@@ -76,4 +100,27 @@ func Replay(ctx context.Context, usageDir string, store ReplayStore, dryRun bool
 		res.Written++
 	}
 	return res, nil
+}
+
+// retiredSessionsFile reports whether the file at path has a "sessions" array of
+// objects, the shape the retired script writer left. It decodes only that key, so
+// a fault in another field cannot hide the shape; a file it cannot read or parse,
+// or whose "sessions" is not such an array, is not old format and stays a failure.
+func retiredSessionsFile(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var s struct {
+		Sessions []json.RawMessage `json:"sessions"`
+	}
+	if json.Unmarshal(data, &s) != nil || len(s.Sessions) == 0 {
+		return false
+	}
+	for _, sess := range s.Sessions {
+		if !bytes.HasPrefix(bytes.TrimSpace(sess), []byte("{")) {
+			return false
+		}
+	}
+	return true
 }
