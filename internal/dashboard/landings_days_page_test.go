@@ -301,11 +301,9 @@ func TestLandingsEstimateSplitWithoutChart(t *testing.T) {
 	}
 }
 
-// landingDaysPane is the Landings reading the split tests draw: the velocity
-// reading, so the pane has its time axis and difference rows, with one estimate
-// day, the Mango bands under them, and a follow-up line in the figures. A nil
-// landing leaves landing_days out, as a feed written before the field existed
-// does (gt-zabmlv).
+// landingDaysPane is the velocity reading with one estimate day, the Mango bands
+// and a follow-up line. A nil landing leaves landing_days out, as a feed written
+// before the field existed does (gt-zabmlv).
 func landingDaysPane(landing []any) map[string]any {
 	st := velocityPaneReading()
 	trend := st["trend"].(map[string]any)
@@ -320,11 +318,9 @@ func landingDaysPane(landing []any) map[string]any {
 	return st
 }
 
-// landingDaysShape is the drawn Landings body as the split tests read it: how
-// many estsplit blocks the body holds, the classes of the body's own children
-// in order, the classes of the split's children and of its estleft, the classes
-// of every element inside the split, and the text of the split and of the whole
-// pane.
+// landingDaysShape is the drawn Landings body: the estsplit count, the classes
+// of the body's children and of the split's, its estleft and everything inside
+// it, and the text of the split and of the pane.
 type landingDaysShape struct {
 	Splits int      `json:"splits"`
 	Body   []string `json:"body"`
@@ -360,11 +356,8 @@ func landingDaysBody(t *testing.T, p *pageDOM) landingDaysShape {
 	return out
 }
 
-// The estimate text and the landings-per-day chart are one split after the
-// difference rows: the estimate blocks in estleft on the left, the chart on the
-// right, and nothing else of the pane inside it. Without the split the blocks
-// would stand under the difference rows, and the chart would not be drawn
-// (gt-zabmlv).
+// The estimate blocks and the day chart are one split after the difference rows,
+// with nothing else of the pane inside it (gt-zabmlv).
 func TestLandingsDaySplit(t *testing.T) {
 	t.Parallel()
 
@@ -395,10 +388,9 @@ func TestLandingsDaySplit(t *testing.T) {
 				t.Errorf("the split holds a %q element, want the figures, bars, axis and difference rows outside it", outside)
 			}
 		}
-		// The stage, load and follow-up lines are drawn in the figures above the
-		// body, so each one is in the pane and none of it is in the split. The
-		// fixture has no stages and no load readings, so the stage and load lines
-		// draw their empty notes.
+		// The stage, load and follow-up lines sit in the figures above the body:
+		// each is in the pane and not the split. The fixture has no stages or load,
+		// so the first two draw their empty notes.
 		for _, line := range []string{"no stage lines in the last 24 hours", "no load history yet", "follow-ups: "} {
 			if !strings.Contains(got.Pane, line) {
 				t.Errorf("the pane does not draw %q", line)
