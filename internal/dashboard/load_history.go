@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/atomicfile"
 )
 
 // loadHistoryWindow is how far back a load history keeps its samples.
@@ -34,4 +38,29 @@ func foldLoadHistory(data []byte, at time.Time, load float64) ([]byte, error) {
 		out = append(append(out, raw...), '\n')
 	}
 	return append(append(out, line...), '\n'), nil
+}
+
+// AppendLoadSample adds one load reading to the history file at path, the file
+// the dashboard reads for its load trend. It makes the directory if it is
+// missing, reads the file (a missing file is an empty history), folds the
+// sample in and writes the result at mode 0644 through atomicfile, so a reader
+// sees the old history or the new one. A directory that cannot be made, a file
+// that exists and cannot be read, a fold that refuses the sample and a failed
+// write are each returned, and none of them changes a file that exists.
+func AppendLoadSample(path string, at time.Time, load float64) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return fmt.Errorf("load history: make the directory: %w", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("load history: read %s: %w", filepath.Base(path), err)
+	}
+	out, err := foldLoadHistory(data, at, load)
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.WriteFile(path, out, 0644); err != nil {
+		return fmt.Errorf("load history: write %s: %w", filepath.Base(path), err)
+	}
+	return nil
 }
