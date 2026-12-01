@@ -286,9 +286,9 @@ func TestSystemUpdatesPageDrawsTheCutCount(t *testing.T) {
 	}
 }
 
-// The pane is a fold in the left column, directly above Beads
-// (TestBeadsPaneSitsDirectlyUnderSystemUpdates reads that pair). The page's
-// push table points the section at the pane, and its redraw draws it.
+// The pane is a fold in the left column, directly above Cost (beadsPageColumns
+// pins the column order; gt-jhhg6y). The page's push table points the section
+// at the pane, and its redraw draws it.
 func TestSystemUpdatesPageIsALeftColumnFold(t *testing.T) {
 	t.Parallel()
 
