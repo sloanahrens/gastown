@@ -263,8 +263,8 @@ func TestParseRejectsBadValues(t *testing.T) {
 		{"api-url that is a scheme and a path with no host", []string{"--api-url", "http:///api/v1"}, "--api-url must be http:// or https://"},
 		{"role with a slash", []string{"--role", "pola/cat"}, "--role 'pola/cat' must match [A-Za-z0-9._-]+"},
 		{"empty role", []string{"--role", ""}, "--role '' must match [A-Za-z0-9._-]+"},
-		{"unknown role", []string{"--role", "admin"}, "unknown role 'admin' (known roles: polecat landing registry viewer)"},
-		{"seat role", []string{"--role", "seat-furiosa"}, "unknown role 'seat-furiosa' (known roles: polecat landing registry viewer)"},
+		{"unknown role", []string{"--role", "admin"}, "unknown role 'admin' (known roles: polecat landing registry viewer release)"},
+		{"seat role", []string{"--role", "seat-furiosa"}, "unknown role 'seat-furiosa' (known roles: polecat landing registry viewer release)"},
 		{"bot prefix with a space", []string{"--bot-prefix", "bot "}, "--bot-prefix 'bot ' must match [A-Za-z0-9._-]+"},
 		{"token name with a space", []string{"--token-name", "gt provision"}, "--token-name 'gt provision' must match [A-Za-z0-9._-]+"},
 		{"landing bot with a colon", []string{"--landing-bot", "bot:landing"}, "--landing-bot 'bot:landing' must match [A-Za-z0-9._-]+"},
@@ -331,7 +331,7 @@ func TestParseHelp(t *testing.T) {
 	}
 }
 
-// TestRoleScopes pins the four roles' scope lists, which are what a bot can
+// TestRoleScopes pins the five roles' scope lists, which are what a bot can
 // reach, and the unknown role that provisions nothing.
 func TestRoleScopes(t *testing.T) {
 	t.Parallel()
@@ -344,6 +344,7 @@ func TestRoleScopes(t *testing.T) {
 		{"landing", []string{"write:repository", "read:user"}, true},
 		{"registry", []string{"write:package", "read:package"}, true},
 		{"viewer", []string{"read:repository", "read:user", "read:package"}, true},
+		{"release", []string{"write:repository", "read:user"}, true},
 		{"admin", nil, false},
 		{"", nil, false},
 	}

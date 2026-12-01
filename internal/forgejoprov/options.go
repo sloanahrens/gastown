@@ -90,13 +90,15 @@ type roleScopes struct {
 // roleTable is the role → scopes mapping, in the order the unknown-role
 // message names the roles. A registry bot pushes packages with write:package
 // and no repository scope at all, so it cannot touch a rig repo; the landing
-// bot reads its own login; the viewer only reads.
+// bot reads its own login; the viewer only reads; the release bot writes
+// repository content but mints no token here, since its account owns one.
 func roleTable() []roleScopes {
 	return []roleScopes{
 		{"polecat", []string{"write:repository"}},
 		{"landing", []string{"write:repository", "read:user"}},
 		{"registry", []string{"write:package", "read:package"}},
 		{"viewer", []string{"read:repository", "read:user", "read:package"}},
+		{"release", []string{"write:repository", "read:user"}},
 	}
 }
 
