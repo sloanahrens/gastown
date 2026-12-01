@@ -4,8 +4,8 @@
 # and each shard runs a disjoint part of that list. The package is RED when a
 # listed test did not run in any shard (gt-rw118).
 #
-# The seed is commented out: sharding ./internal/cmd waits for the overseer's
-# quiet live run, which is recorded in gt-rw118's bead comment. Enable it by
-# uncommenting the line in the same change that records that run.
+# ./internal/cmd is enabled by gt-doklss, the switch-on: the next scheduled
+# sweeps under normal load are the proof (read on gt-yn13bt). The way back is to
+# comment the line out again; a memory kill in a sweep is the known risk.
 #
-# ./internal/cmd 3
+./internal/cmd 3
