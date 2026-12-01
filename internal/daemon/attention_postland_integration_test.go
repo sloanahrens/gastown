@@ -1,0 +1,94 @@
+//go:build !integration
+
+package daemon
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/forgejo"
+	"github.com/steveyegge/gastown/internal/landworker"
+)
+
+type postLandIntegrationAttnTestWant struct{ key, prefix, contains string }
+
+func postLandIntegrationAttnTestStore(t *testing.T, state landworker.MainState) landworker.MainStateStore {
+	t.Helper()
+	s := &landworker.MemoryMainState{}
+	if err := s.Save(state); err != nil {
+		t.Fatalf("seeding the store: %v", err)
+	}
+	return s
+}
+
+// postLandIntegrationAttnTestRunner registers the rig's landed-integration runner over store, with a status reader so status mode is on.
+func postLandIntegrationAttnTestRunner(f *attentionFixture, store landworker.MainStateStore) *landworker.PostLandRunner {
+	r := &landworker.PostLandRunner{Rig: attentionRig, State: store, Timeout: 30 * time.Minute, Logf: func(string, ...any) {},
+		StatusContext: func() string { return "ci / post-land-integration (push)" },
+		Status:        func(context.Context, landworker.PostLand) (*forgejo.CombinedStatus, error) { return nil, nil }}
+	f.d.postLandIntegrationRunners.set(attentionRig, r)
+	return r
+}
+
+// TestPostLandIntegrationAttnTestItems: every landed-integration silence gives one item of the existing post-land kind and severity under the integration prefix; a healthy runner and a rig with no integration runner add none, and the post-land command's own key is unchanged.
+func TestPostLandIntegrationAttnTestItems(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		wire func(t *testing.T, f *attentionFixture)
+		want []postLandIntegrationAttnTestWant
+	}{
+		{"timed out", func(t *testing.T, f *attentionFixture) {
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{PostLandPending: []landworker.PendingPostLand{{Land: landworker.PostLand{Commit: "aaaa11112222"}, Context: "ci / post-land-integration (push)", Since: now.Add(-time.Hour), LastState: "pending"}}}))
+		}, []postLandIntegrationAttnTestWant{{"post-land-integration-unknown:" + attentionRig + ":aaaa11112222", "post-land-integration", "ci / post-land-integration (push)"}}},
+		{"canceled run", func(t *testing.T, f *attentionFixture) {
+			m := landworker.MainState{PostLandPending: []landworker.PendingPostLand{{Land: landworker.PostLand{Commit: "bbbb11112222"}, Context: "ci", Since: now.Add(-time.Minute)}}}
+			m.PostLandPending[0].OrphanedAt, m.PostLandPending[0].OrphanRun = now.Add(-time.Minute), "11205 canceled"
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, m))
+		}, []postLandIntegrationAttnTestWant{{"post-land-integration-unknown:" + attentionRig + ":bbbb11112222", "post-land-integration", "11205 canceled"}}},
+		{"dropped entries", func(t *testing.T, f *attentionFixture) {
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{PostLandDropped: &landworker.PostLandDropped{Count: 3, Oldest: "cccc11112222", At: now.Add(-time.Hour)}}))
+		}, []postLandIntegrationAttnTestWant{{"post-land-integration-dropped:" + attentionRig, "post-land-integration", "3 pending"}}},
+		{"store failure", func(t *testing.T, f *attentionFixture) {
+			s := &switchMainState{}
+			s.failSave(errors.New("read-only store"))
+			postLandIntegrationAttnTestRunner(f, s).Trigger(context.Background(), landworker.PostLand{Commit: "dddd11112222"})
+		}, []postLandIntegrationAttnTestWant{{"post-land-integration-store-failure:" + attentionRig, "post-land-integration", "read-only store"}}},
+		{"unreadable store", func(t *testing.T, f *attentionFixture) {
+			s := &switchMainState{}
+			s.failLoad(errors.New("permission denied"))
+			postLandIntegrationAttnTestRunner(f, s)
+		}, []postLandIntegrationAttnTestWant{{"post-land-integration-store-failure:" + attentionRig, "post-land-integration", "permission denied"}}},
+		{"healthy runner", func(t *testing.T, f *attentionFixture) {
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{}))
+		}, nil},
+		{"no integration runner keeps the post-land item", func(t *testing.T, f *attentionFixture) {
+			postLandRunnerOver(f, postLandIntegrationAttnTestStore(t, landworker.MainState{PostLandPending: []landworker.PendingPostLand{{Land: landworker.PostLand{Commit: "eeee11112222"}, Context: "ci", Since: now.Add(-time.Hour)}}}), 30*time.Minute)
+		}, []postLandIntegrationAttnTestWant{{"post-land-unknown:" + attentionRig + ":eeee11112222", "post-land verdict unknown", ""}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, now)
+			tt.wire(t, f)
+			items, err := f.src.collectPostLandUnknown(context.Background())
+			if err != nil {
+				t.Fatalf("collect: %v", err)
+			}
+			if len(items) != len(tt.want) {
+				t.Fatalf("items = %+v, want %d", items, len(tt.want))
+			}
+			for i, w := range tt.want {
+				it := items[i]
+				if it.Key != w.key || it.Kind != attention.KindPostLandUnknown || it.Severity != attention.SeverityLow || it.Rig != attentionRig || !strings.HasPrefix(it.Summary, w.prefix) || !strings.Contains(it.Summary, w.contains) {
+					t.Errorf("item = %+v, want key %q, kind %v, severity %v, rig %q, summary starting %q naming %q", it, w.key, attention.KindPostLandUnknown, attention.SeverityLow, attentionRig, w.prefix, w.contains)
+				}
+			}
+		})
+	}
+}
