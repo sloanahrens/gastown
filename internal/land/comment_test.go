@@ -133,6 +133,7 @@ func TestLandCommentsTheOmVerdictOnEveryOutcome(t *testing.T) {
 		{
 			name: "an overseer-reviewed head",
 			setup: func(_ *Lander, f *landFixture) error {
+				f.onCrewBranch()
 				if err := f.bd.AppendNotes(f.work.BeadID, OverseerReviewedMarker+" "+f.work.Head); err != nil {
 					return err
 				}

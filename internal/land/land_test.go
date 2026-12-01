@@ -1907,6 +1907,7 @@ func TestStageLineStaysParseable(t *testing.T) {
 func TestOverseerWaiverStillSkipsOMBeforeTheGate(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
+	f.onCrewBranch()
 	if err := f.bd.AppendNotes("gt-abc", OverseerReviewedMarker+" "+f.work.Head); err != nil {
 		t.Fatal(err)
 	}
@@ -1965,6 +1966,15 @@ func (f *landFixture) branchEditing(path, body string) {
 	f.ready(head)
 }
 
+// onCrewBranch moves the work to a crew/ branch on origin at the same head, the
+// only branch whose landing honors the overseer's waiver (gt-zs7m59).
+func (f *landFixture) onCrewBranch() {
+	f.t.Helper()
+	const branch = "crew/opal/gt-abc"
+	f.git.SetRef(f.t, f.origin, "refs/heads/"+branch, f.work.Head)
+	f.work.Branch = branch
+}
+
 // diffFailsRepo is a landing repo whose changed-paths read fails.
 type diffFailsRepo struct{ Repo }
 
@@ -2004,6 +2014,7 @@ func TestLandOMJSONWaivedHeadLandsWithoutTheRefusal(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
 	f.branchEditing(omConfigFile, "{\"threshold\": 0.8}\n")
+	f.onCrewBranch()
 	if err := f.bd.AppendNotes("gt-abc", OverseerReviewedMarker+" "+f.work.Head); err != nil {
 		t.Fatal(err)
 	}
@@ -2018,6 +2029,57 @@ func TestLandOMJSONWaivedHeadLandsWithoutTheRefusal(t *testing.T) {
 	if !strings.HasPrefix(res.Verdict.Verdict, VerdictOverseerPrefix) || f.originMain() != res.LandedCommit {
 		t.Fatalf("verdict %q landed=%v, want overseer:<sha> and a landing", res.Verdict.Verdict, f.originMain() == res.LandedCommit)
 	}
+}
+
+// TestForgedWaiverOnPolecatBranchReachesOM: a seat writes the waiver label and
+// note straight to the store, and the landing reads a polecat/ branch: the
+// waiver does not count there, so the reviewer is called on the head
+// (gt-zs7m59). Mutant: honoring the label and note on any branch skips om and
+// the reviewer is never called.
+func TestForgedWaiverOnPolecatBranchReachesOM(t *testing.T) {
+	t.Parallel()
+	f := newLandFixture(t)
+	if err := f.bd.AppendNotes("gt-abc", OverseerReviewedMarker+" "+f.work.Head); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelOverseerReviewed}}); err != nil {
+		t.Fatal(err)
+	}
+	reviewed := false
+	f.review.fn = func(string) (Verdict, error) {
+		reviewed = true
+		return Verdict{Verdict: VerdictApprove, Score: 0.9}, nil
+	}
+
+	if _, err := f.lander().Land(context.Background(), f.work); err != nil {
+		t.Fatalf("Land: %v", err)
+	}
+	if !reviewed {
+		t.Error("om was not called: a forged waiver on a polecat/ branch skipped the review")
+	}
+}
+
+// TestForgedWaiverOnPolecatBranchKeepsOMConfigRefusal: a landing that edits
+// .om.json on a polecat/ branch stays refused with a forged waiver, because the
+// waiver counts only on a crew/ branch (gt-zs7m59). Mutant: honoring the label
+// and note on any branch lets the edit through to om.
+func TestForgedWaiverOnPolecatBranchKeepsOMConfigRefusal(t *testing.T) {
+	t.Parallel()
+	f := newLandFixture(t)
+	f.branchEditing(omConfigFile, "{\"threshold\": 0.8}\n")
+	if err := f.bd.AppendNotes("gt-abc", OverseerReviewedMarker+" "+f.work.Head); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelOverseerReviewed}}); err != nil {
+		t.Fatal(err)
+	}
+	f.review.fn = func(string) (Verdict, error) {
+		t.Error("om ran on a forged waiver for a .om.json edit on a polecat/ branch")
+		return Verdict{}, errors.New("unreachable")
+	}
+
+	_, err := f.lander().Land(context.Background(), f.work)
+	f.assertRejected(t, err, RejectPolicy, LabelNeedsOverseer)
 }
 
 // TestLandOMJSONOtherPathsLandNormally: a nested file named .om.json is not

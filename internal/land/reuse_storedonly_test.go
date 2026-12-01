@@ -117,6 +117,7 @@ func TestVerdictReuseStoredOnlyApproveIsSentinel(t *testing.T) {
 func TestVerdictReuseStoredOnlyWaivedIsSentinel(t *testing.T) {
 	t.Parallel()
 	f, l, store, key := reuseLandSetup(t)
+	f.onCrewBranch()
 	rec := reuseAskRecord(key, f.base, l.now().Add(-time.Minute))
 	rec.Verdict = storedOnlyRejection()
 	storedOnlyPut(t, store, rec)

@@ -1895,10 +1895,11 @@ func (l *Lander) omConfigRejection(g Repo, base, merged, head, beadID string) *R
 // omConfigRefusal is the policy refusal for a head that waits on the overseer.
 // Rework is false: the author's branch is not what is wrong, so no rework
 // round is spent, and the bead goes to gt:needs-overseer for the overseer to
-// review the head and write the waiver line the reason quotes.
+// review the head and waive it. A waiver counts only on a crew/ branch, so the
+// overseer pushes the head there and runs gt land takeover on it (gt-zs7m59).
 func omConfigRefusal(what, head string) *Rejection {
 	return &Rejection{Kind: RejectPolicy, Rework: false, Reason: fmt.Sprintf(
-		"%s; the overseer must review head %s before om runs: to waive that review, the overseer writes the note %q and adds the %s label",
+		"%s; the overseer must review head %s before om runs: to waive that review, the overseer pushes the head to crew/<agent>/<bead> and runs gt land takeover on that branch, which writes the note %q and adds the %s label",
 		what, head, OverseerReviewedMarker+" "+head, LabelOverseerReviewed)}
 }
 

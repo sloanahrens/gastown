@@ -33,7 +33,9 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	// covers the overseer check and the om attempt alike, so a waiver is
 	// timed like a review (gt-uebmq).
 	reviewStart := time.Now()
-	waived := OverseerReviewed(issue, w.Head)
+	// A waiver counts only on a crew/ branch: a seat can write the label and
+	// note straight to Dolt, but cannot push a crew/ branch (gt-zs7m59).
+	waived := WaiverHonoured(issue, w.Branch, w.Head)
 	if w.StoredOnly && (waived || l.Ahead == nil) {
 		// A stored-only pass consumes a stored verdict and nothing else: a waived
 		// head needs no review and no store leaves nothing to consume, so both end
