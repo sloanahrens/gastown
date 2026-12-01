@@ -22,6 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/daemonlog"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landings"
 	"github.com/steveyegge/gastown/internal/rig"
 )
@@ -1045,6 +1046,23 @@ func omOutcome(verdict string) string {
 	// "skipped", and the operator override ("overseer:<sha>"), landed without
 	// a review of their own.
 	return "skipped"
+}
+
+// reviewRejections lists the om review rejections a set of review log records
+// holds, in the order the records are kept. A record the landing refused on its
+// verdict (request_changes, with or without the flag) or on an approval's
+// findings (Rejected) is one rejection with the record's time, bead and score.
+// Any other record gives none.
+func reviewRejections(recs []land.ReviewRecord) []omRejection {
+	var out []omRejection
+	for _, rec := range recs {
+		if !rec.Rejected && rec.Verdict != land.VerdictRequestChanges {
+			continue
+		}
+		score := rec.Score
+		out = append(out, omRejection{At: rec.At, Bead: rec.BeadID, Kind: "review", Score: &score})
+	}
+	return out
 }
 
 // buildOM folds the records, stages and rejections into the panel's numbers.
