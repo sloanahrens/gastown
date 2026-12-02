@@ -30,14 +30,19 @@ func clearTown(t *testing.T, state, exit string) (*patrolScanHost, *beadsfake.Fa
 // client's methods: Show, ShowMultiple, List and Update. It counts four, not
 // every method of beads.Client: a call through any other method passes through
 // without incrementing calls, so a zero count proves these four were not called,
-// not that no agent-bead method was.
+// not that no agent-bead method was. agentCalls counts only agentID's Shows.
 type beadCallCounter struct {
 	beads.Client
-	calls int
+	calls      int
+	agentID    string
+	agentCalls int
 }
 
 func (c *beadCallCounter) Show(id string) (*beads.Issue, error) {
 	c.calls++
+	if id == c.agentID {
+		c.agentCalls++
+	}
 	return c.Client.Show(id)
 }
 
@@ -179,6 +184,43 @@ func TestAgentBeadRetireClearStuckExitNoMatchAndError(t *testing.T) {
 				return
 			}
 			wantRecord(t, town, tc.state, tc.exit)
+		})
+	}
+}
+
+// TestAgentBeadRetireClearStuckExitRecordAnswers: after ClearStuckExit, AgentRecord answers from the record's open sling or work bead, not the agent bead.
+func TestAgentBeadRetireClearStuckExitRecordAnswers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		record   intent.Record
+		wantHook string
+	}{
+		{"open sling", intent.Record{SlungBead: "gt-slung", SlungAt: clearEnded.Add(-time.Minute), TurnState: string(beads.AgentStateStuck), ExitType: done.ExitDeferred}, "gt-slung"},
+		{"work bead", intent.Record{WorkBead: "gt-held", TurnState: string(beads.AgentStateStuck), ExitType: done.ExitDeferred}, "gt-held"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitDeferred)
+			calls := countBeadCalls(h, db)
+			calls.agentID = id
+			h.d.openWorkBeads = func([]string, time.Duration) workBeadReader { return calls }
+			if _, err := intent.Update(town, clearSeat, func(r *intent.Record) error { *r = tc.record; return nil }); err != nil {
+				t.Fatalf("seed the record: %v", err)
+			}
+			if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitDeferred); err != nil || !changed {
+				t.Fatalf("ClearStuckExit = %v, %v; want true, nil", changed, err)
+			}
+			rec, err := h.AgentRecord("myr", "mycat")
+			if err != nil {
+				t.Fatalf("AgentRecord: %v", err)
+			}
+			if rec.ExitType != "" || rec.State == string(beads.AgentStateStuck) || rec.HookBead != tc.wantHook {
+				t.Fatalf("AgentRecord = %+v; want exit empty, state not stuck and hook %q", rec, tc.wantHook)
+			}
+			if calls.agentCalls != 0 {
+				t.Fatalf("agent-bead reads = %d; want none: the record answers", calls.agentCalls)
+			}
 		})
 	}
 }
