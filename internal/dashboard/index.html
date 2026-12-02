@@ -137,7 +137,7 @@ tr.live,.ltrow.live{background:#101a13}
 .tag.p0,.tag.p1{color:var(--red)}.tag.p2{color:var(--amber)}.tag.p3,.tag.p4{color:var(--dim)}
 .cmd{display:inline-block;margin:2px 6px 0 0;padding:0 6px;border:1px solid var(--line);border-radius:4px;color:var(--dim);background:none;font:inherit;font-size:11px;cursor:pointer;text-align:left}
 .cmd:hover{color:var(--text);border-color:var(--dim)}.cmd.done{color:var(--green);border-color:var(--green)}
-/* The Work panel's seat table. One grid owns the columns — polecat, agent,
+/* The Polecats panel's seat table. One grid owns the columns — polecat, agent,
    bead, state, age, in that order — and the header row, every seat row and the
    rows of every fold take their tracks from it, so a column is as wide as the
    table's widest cell rather than the widest cell in one row, and a row cannot
@@ -857,7 +857,7 @@ function renderStrip(s) {
   const parked = pcs.length - live.length;
   const also = [sm.seats_cap ? "cap " + sm.seats_cap : null, parked ? parked + " in parked rigs" : null].concat(rest).filter(Boolean).join(" · ");
   fact(box, s.polecats ? String(active) : "–", "working",
-    {cls: worst, tip: "polecats holding work with a live session" + (also ? " · " + also : "") + (worst === "bad" ? " · the Work panel has the rows" : "")});
+    {cls: worst, tip: "polecats holding work with a live session" + (also ? " · " + also : "") + (worst === "bad" ? " · the Polecats pane has the rows" : "")});
 
   // Waiting to land: the ready reader's count, and how long the oldest has
   // waited. The count is drawn even when the read behind it failed or aged —
@@ -1065,11 +1065,8 @@ const STATE_HELP = {
   unknown: "tmux could not be read, so this polecat cannot be told apart from a working one",
   idle: "holds nothing"
 };
-// The Work panel's folds (the seats that need a look, idle seats, parked-rig
-// seats, the queue list, the queue help) last for the session and are not
-// stored. The queue list starts open, so the operator reads the beads without a
-// click; the help starts closed, out of the rows' way. Either choice holds
-// across the polls.
+// The Polecats and Beads panels' folds (look, idle and parked seats, the queue
+// list and help) keep the operator's choice for the session, not on disk.
 let openIdle = false;
 let openParkedRig = false;
 let openNeedsLook = false;
@@ -1122,7 +1119,7 @@ function renderRigs(s) {
   const box = $("rigs");
   box.replaceChildren();
   const rows = s.rigs || [];
-  // Every row is joined from the queue read the Work panel draws from, so the two
+  // Every row is joined from the queue read the Beads panel draws from, so the two
   // say the same thing about the same numbers (gt-q6h8e).
   const qr = readOf(s, "queue");
   paintsRead(box, $("rigsnote"), qr);
@@ -1163,10 +1160,7 @@ function renderRigs(s) {
   const at = s.queue && s.queue.at;
   $("rigsnote").textContent = readCaption(qr, [rows.length + " rigs" + (parked ? " · " + parked + " parked" : ""), at && !neverRead(at) ? "read " + age(at) + " ago" : null]);
 }
-// The Work panel: a row per seat holding something, the queue's
-// dispatchable/ready/landing summary, the blocked line, and the whole queue
-// list folded. Per-state seat counts are the strip's "working" fact, not drawn
-// here.
+// The Polecats panel draws the seat rows; the Beads panel the queue summary, blocked line and folded list.
 
 // worseRead picks the reading a pane joined from two sources wears, and the
 // note names which of the two it was.
@@ -2402,7 +2396,7 @@ function landingTable(s, names, rows, waiting) {
     const when = new Date(r.at);
     if (r.outcome === "running") tr.className = "ltrow live";
     tr.append(el("span", "when title", r.outcome === "running" ? "merging " + fmtDur((Date.now() - when.getTime()) / 1000) : r.outcome === "backoff" ? "checked " + clock(r.at).slice(0, 5) : (when.toDateString() === today ? clock(r.at).slice(0, 5) : when.toLocaleDateString([], {month: "short", day: "numeric"}) + " " + clock(r.at).slice(0, 5))));
-    // Polecat names the holder the way the Work panel's seat rows do: the short name, and
+    // Polecat names the holder the way the Polecats panel's seat rows do: the short name, and
     // its rig only where two rigs in view use that name. The row's own rig
     // is the holder's for a live run; for a finished one it is read back from
     // the polecat roster, so a shared short name still gets its rig. A crew
@@ -2444,11 +2438,11 @@ function landingTable(s, names, rows, waiting) {
     tbl.append(tr);
   }
   // Every finished landing of the window is a row; the rows scroll inside a fixed
-  // height, the header row stays put, as the Work panel's beads table does (gt-1kttu).
+  // height, the header row stays put; the Beads panel scrolls its queue the same way (gt-1kttu).
   const lrows = el("div", "lrows");
   lrows.append(tbl);
   wrap.append(el("div", "k title", "landings: waiting to land first, then the ones running now and the ones parked in backoff, then every finished landing in the last 24 hours (newest first; hover a bead for its title, commit and stage times)"), lrows);
-  if (more) wrap.append(el("div", "empty", "and " + more + " more waiting to land — see the Queue pane's “Waiting to land” tab"));
+  if (more) wrap.append(el("div", "empty", "and " + more + " more waiting to land — see the Beads pane's “Waiting to land” tab"));
   return wrap;
 }
 
@@ -5745,10 +5739,8 @@ let pKey = "", bKey = "";
 const QTABS = [["ready", "Ready to build", "ready_total", "ready"], ["landing", "Waiting to land", "landing_total", "landing"], ["blocked", "Blocked", "blocked_total", "blocked"]];
 
 // beadDetailFor fetches one bead's text into store under "rig/id" and calls
-// done when it lands. The Work panel's rows and the Report pane's ids open a
-// bead through here, so both read the one route and draw the one detail. An
-// entry is {loading}, the detail, or {error}; a bead already in the store is
-// never fetched twice, and a failed read is remembered as the failure it was.
+// done when it lands. The Beads pane's rows open a bead through here; the
+// entry is {loading}, the detail or {error}, and a failed read is remembered.
 function beadDetailFor(rig, id, store, done) {
   const key = rig + "/" + id;
   if (store[key]) return;
