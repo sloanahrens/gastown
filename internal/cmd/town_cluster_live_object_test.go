@@ -57,3 +57,48 @@ func TestLiveContainer(t *testing.T) {
 		})
 	}
 }
+
+// TestLiveVolume holds liveVolume to the volume it names, the absence it
+// answers, and the shapes it refuses.
+func TestLiveVolume(t *testing.T) {
+	t.Parallel()
+	const deployment = `{"spec":{"template":{"spec":{"volumes":[{"name":"dolt-backup"},{"name":"town-state-backup"},{"name":"polecat-image"},{"name":"gt-hm-config"},{"name":"gt-deepseek-balance"},{"name":"bd-gateway-token"}]}}}}`
+	cases := []struct {
+		name, live, volume, want, wantErr string
+	}{
+		{name: "a volume is read", live: deployment, volume: "gt-hm-config", want: "gt-hm-config"},
+		{name: "another volume is read", live: deployment, volume: "bd-gateway-token", want: "bd-gateway-token"},
+		{name: "an absent volume answers absent", live: deployment, volume: "containers"},
+		{name: "an absent volumes list answers absent", live: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`, volume: "dolt-backup"},
+		{name: "a missing pod spec is refused", live: `{"spec":{}}`, volume: "dolt-backup", wantErr: "spec.template.spec is missing or not an object"},
+		{name: "a volumes field that is not a list is refused", live: `{"spec":{"template":{"spec":{"volumes":"dolt-backup"}}}}`, volume: "dolt-backup", wantErr: "spec.template.spec.volumes is not a list"},
+		{name: "an entry that is not an object is refused", live: `{"spec":{"template":{"spec":{"volumes":["dolt-backup"]}}}}`, volume: "dolt-backup", wantErr: "spec.template.spec.volumes[0] is not an object"},
+		{name: "an entry name that is not a string is refused", live: `{"spec":{"template":{"spec":{"volumes":[{"name":7}]}}}}`, volume: "dolt-backup", wantErr: "spec.template.spec.volumes[0].name is not a string"},
+		{name: "two entries of one name are refused", live: `{"spec":{"template":{"spec":{"volumes":[{"name":"dolt-backup"},{"name":"dolt-backup"}]}}}}`, volume: "dolt-backup", wantErr: `spec.template.spec.volumes names "dolt-backup" twice`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, found, err := liveVolume(liveDecoded(t, tc.live), tc.volume)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("liveVolume() error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("liveVolume() error = %v", err)
+			}
+			gotName, _ := got["name"].(string)
+			if gotName != tc.want {
+				t.Errorf("liveVolume() returned volume %q, want %q", gotName, tc.want)
+			}
+			if wantFound := tc.want != ""; found != wantFound {
+				t.Errorf("liveVolume() found = %v, want %v", found, wantFound)
+			}
+			if !found && got != nil {
+				t.Errorf("liveVolume() absent answered with volume %v, want nil", got)
+			}
+		})
+	}
+}

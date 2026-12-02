@@ -65,3 +65,13 @@ func liveContainer(obj map[string]any, name string, initContainer bool) (map[str
 	}
 	return liveNamed(obj, field, name)
 }
+
+// liveVolume is the volumes entry named name. An absent volume answers false;
+// a malformed field or a duplicate name is an error naming the object path.
+func liveVolume(obj map[string]any, name string) (map[string]any, bool, error) {
+	volume, err := liveNamed(obj, "volumes", name)
+	if err != nil {
+		return nil, false, err
+	}
+	return volume, volume != nil, nil
+}
