@@ -13,7 +13,7 @@ import (
 )
 
 // TestSlingPriorTurnMarkKept: the prior turn's bead survives the sling's own
-// MarkSlung, which clears the turn facts the finished session left.
+// claim, which clears the turn facts the finished session left.
 func TestSlingPriorTurnMarkKept(t *testing.T) {
 	t.Parallel()
 	town, seat, ended := t.TempDir(), slungSeat, priorTurnAt(5)
@@ -23,7 +23,7 @@ func TestSlingPriorTurnMarkKept(t *testing.T) {
 	show := func(string) (*beads.Issue, error) {
 		return &beads.Issue{ID: "gt-abc", Notes: land.FormatTurnEndNote(land.TurnEndNote{Seat: priorTurnActor, State: "COMPLETE", Exit: "0", Cleanup: "dirty", Ended: ended})}, nil
 	}
-	markSlungKeepingPriorTurn(town, seat, "deepseek-flash", show, priorTurnAt(9), func(f string, a ...any) { t.Errorf("unexpected warning: %s", fmt.Sprintf(f, a...)) })
+	markSlungKeepingPriorTurn(town, seat, "deepseek-flash", "", show, priorTurnAt(9), func(f string, a ...any) { t.Errorf("unexpected warning: %s", fmt.Sprintf(f, a...)) })
 	rec, err := intent.Read(town, seat)
 	if err != nil {
 		t.Fatalf("read the record: %v", err)
@@ -44,9 +44,9 @@ func TestSlingPriorTurnMarkWarns(t *testing.T) {
 			t.Fatalf("make the record unreadable: %v", err)
 		}
 		var said []string
-		markSlungKeepingPriorTurn(town, seat, "deepseek-flash", func(string) (*beads.Issue, error) { return nil, nil }, priorTurnAt(9), func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+		markSlungKeepingPriorTurn(town, seat, "deepseek-flash", "", func(string) (*beads.Issue, error) { return nil, nil }, priorTurnAt(9), func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
 		if len(said) != 2 || !strings.Contains(said[0], seat.String()) || !strings.Contains(said[1], seat.String()) {
-			t.Fatalf("warnings = %v, want one for the ingest and one for MarkSlung, each naming the seat %s", said, seat)
+			t.Fatalf("warnings = %v, want one for the ingest and one for the claim, each naming the seat %s", said, seat)
 		}
 	})
 	t.Run("unwritable record", func(t *testing.T) {
@@ -65,7 +65,7 @@ func TestSlingPriorTurnMarkWarns(t *testing.T) {
 			t.Fatalf("make the lock dir unusable: %v", err)
 		}
 		var said []string
-		markSlungKeepingPriorTurn(town, seat, "deepseek-flash", func(string) (*beads.Issue, error) { return &beads.Issue{ID: "gt-abc"}, nil }, priorTurnAt(9), func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+		markSlungKeepingPriorTurn(town, seat, "deepseek-flash", "", func(string) (*beads.Issue, error) { return &beads.Issue{ID: "gt-abc"}, nil }, priorTurnAt(9), func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
 		if len(said) != 1 || !strings.Contains(said[0], seat.String()) || !strings.Contains(said[0], "intent lock") {
 			t.Fatalf("warnings = %v, want one naming the seat %s and its failed write", said, seat)
 		}

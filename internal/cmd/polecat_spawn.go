@@ -1419,18 +1419,14 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 		style.PrintWarning("could not clear the submitted intent for %s/%s: %v", s.RigName, s.PolecatName, err)
 	}
 
-	// The seat's agent, recorded here because this is the last moment it is
-	// known: the session below carries it as GT_AGENT and takes it away when it
-	// ends, and a seat that has no session — mid-landing, or waiting for its
-	// supervised restart — is still counted per agent by the dispatcher's
-	// roster (gt-2q283). An empty agent is the role default and is recorded as
-	// no agent at all, which that reader falls back to anyway. The call also
-	// ingests the seat's prior turn end; markSlungKeepingPriorTurn says why.
-	markSlungKeepingPriorTurn(townRoot, seat, s.agent, s.stores.open(r.Path).Show, time.Now(), style.PrintWarning)
-
-	// The bead this session is for, on the seat's intent record: a reader names
-	// a working or escalated seat's bead from it before submission (gt-f5rov3).
-	recordSlungBead(townRoot, seat, s.HookBead, time.Now(), style.PrintWarning)
+	// The seat's claim: its agent and this session's bead in one write. The
+	// agent is recorded here because the session below carries it as GT_AGENT
+	// and takes it away, leaving the record the only statement of which agent
+	// a sessionless seat runs (gt-2q283); an empty agent is the role default.
+	// The bead lets a reader name a working or escalated seat's bead before
+	// submission (gt-f5rov3). markSlungKeepingPriorTurn ingests the prior turn
+	// end first, and says why.
+	markSlungKeepingPriorTurn(townRoot, seat, s.agent, s.HookBead, s.stores.open(r.Path).Show, time.Now(), style.PrintWarning)
 
 	// Start session
 	t := tmux.NewTmux()
