@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
@@ -30,30 +31,42 @@ func listClockSeatRead(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields
 	}, nil
 }
 
-// listClockAgentBead lists nux's agent bead with a last write 30s before the
-// injected clock.
-func listClockAgentBead(t *testing.T, rigPath string) []byte {
+// listClockAgentBeads renders nux's agent bead with a last write 30s before the
+// injected clock, in both shapes the seat build reads it: the `bd list` JSON and
+// the preload's `bd sql` rows, whose labels arrive as one CSV column.
+func listClockAgentBeads(t *testing.T, rigPath string) (list, preload []byte) {
 	t.Helper()
-	out, err := json.Marshal([]*beads.Issue{{
-		ID:          polecatBeadIDForRig(&rig.Rig{Name: "gastown", Path: rigPath}, "gastown", "nux"),
-		Status:      string(beads.StatusOpen),
-		Labels:      []string{"gt:agent"},
-		UpdatedAt:   listClockNow.Add(-30 * time.Second).Format(time.RFC3339),
-		Description: beads.FormatAgentDescription("Polecat nux", &beads.AgentFields{RoleType: "polecat", Rig: "gastown"}),
-	}})
-	if err != nil {
+	id := polecatBeadIDForRig(&rig.Rig{Name: "gastown", Path: rigPath}, "gastown", "nux")
+	updated := listClockNow.Add(-30 * time.Second).Format(time.RFC3339)
+	desc := beads.FormatAgentDescription("Polecat nux", &beads.AgentFields{RoleType: "polecat", Rig: "gastown"})
+	var err error
+	if list, err = json.Marshal([]*beads.Issue{{
+		ID: id, Status: string(beads.StatusOpen), Labels: []string{"gt:agent"},
+		UpdatedAt: updated, Description: desc,
+	}}); err != nil {
 		t.Fatalf("marshal the agent bead: %v", err)
 	}
-	return out
+	if preload, err = json.Marshal([]map[string]string{{
+		"id": id, "src": beadsql.IssueSrc, "status": string(beads.StatusOpen),
+		"labels_csv": "gt:agent", "updated_at": updated, "description": desc,
+	}}); err != nil {
+		t.Fatalf("marshal the preload row: %v", err)
+	}
+	return list, preload
 }
 
 // listClockRow runs the seat build with an empty session set and returns nux's
-// row. agent is the agent-bead listing; seatRead answers nux's fields.
-func listClockRow(t *testing.T, rigPath string, agent []byte, seatRead seatFieldsReader) PolecatListItem {
+// row. list and preload are the agent-bead listing in the two shapes the build
+// reads; seatRead answers nux's fields.
+func listClockRow(t *testing.T, rigPath string, list, preload []byte, seatRead seatFieldsReader) PolecatListItem {
 	t.Helper()
+	preloadArgs := preloadSeatArgs(t)
 	bd := beads.New(rigPath, beads.WithDirRunner(func(ctx context.Context, dir string, args []string) ([]byte, []byte, error) {
+		if sameBDCall(args, preloadArgs) {
+			return preload, nil, nil
+		}
 		if slices.Contains(args, "--label=gt:agent") {
-			return agent, nil, nil
+			return list, nil, nil
 		}
 		return recordListBD(ctx, dir, args)
 	}))
@@ -81,7 +94,7 @@ func TestPolecatListClockSlung(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("write the intent record: %v", err)
 	}
-	if row := listClockRow(t, rigPath, []byte("[]"), listClockSeatRead); row.State != polecat.StateSpawning {
+	if row := listClockRow(t, rigPath, []byte("[]"), []byte("[]"), listClockSeatRead); row.State != polecat.StateSpawning {
 		t.Errorf("nux state = %q, want spawning from the record's sling time", row.State)
 	}
 }
@@ -98,7 +111,7 @@ func TestPolecatListClockUpdated(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("write the intent record: %v", err)
 	}
-	if row := listClockRow(t, rigPath, []byte("[]"), listClockSeatRead); row.State != polecat.StateSpawning {
+	if row := listClockRow(t, rigPath, []byte("[]"), []byte("[]"), listClockSeatRead); row.State != polecat.StateSpawning {
 		t.Errorf("nux state = %q, want spawning from the record's last write", row.State)
 	}
 }
@@ -115,9 +128,23 @@ func TestPolecatListClockFallback(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("write a silent intent record: %v", err)
 	}
-	row := listClockRow(t, rigPath, listClockAgentBead(t, rigPath), listClockSeatRead)
+	list, preload := listClockAgentBeads(t, rigPath)
+	row := listClockRow(t, rigPath, list, preload, listClockSeatRead)
 	if row.State != polecat.StateSpawning {
 		t.Errorf("nux state = %q, want spawning from the agent bead's last write", row.State)
+	}
+}
+
+// TestPolecatListClockAbsent: a seat with no record file and a fresh agent bead
+// dates its grace from the bead, so it reads spawning rather than stalled.
+func TestPolecatListClockAbsent(t *testing.T) {
+	t.Parallel()
+	rigPath := routeRigTown(t, "")
+	seatBuildWorktree(t, rigPath)
+	list, preload := listClockAgentBeads(t, rigPath)
+	row := listClockRow(t, rigPath, list, preload, listClockSeatRead)
+	if row.State != polecat.StateSpawning {
+		t.Errorf("nux state = %q, want spawning from the agent bead with no record", row.State)
 	}
 }
 
@@ -134,7 +161,8 @@ func TestPolecatListClockError(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
 		t.Fatalf("write a malformed intent record: %v", err)
 	}
-	row := listClockRow(t, rigPath, listClockAgentBead(t, rigPath), listClockSeatRead)
+	list, preload := listClockAgentBeads(t, rigPath)
+	row := listClockRow(t, rigPath, list, preload, listClockSeatRead)
 	if row.State != polecat.StateStalled {
 		t.Errorf("nux state = %q, want stalled with no grace from an unreadable record", row.State)
 	}

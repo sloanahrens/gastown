@@ -876,15 +876,11 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 }
 
 // polecatListSpawnClock dates a seat's spawn grace from its intent record: the
-// sling the record holds, else the record's last write, else the agent bead's
-// last write for a record silent on both. An unreadable record answers the zero
-// time, so the seat gets no grace rather than one dated by a bead the record may
-// have moved past — SpawnGrace reads a zero clock as no grace, and the seat
-// stalls, the verdict a record nobody can read fails toward.
+// record's sling time, else its last write, else the agent bead's last write
+// when the record is silent on both.
 //
-// A seat created before intent records existed has no record: intent.Read
-// answers the zero record without an error, so the agent bead's time dates it
-// until a record is written for it.
+// An unreadable record answers the zero time, so the seat gets no grace. An
+// absent record is silent, not unreadable: the agent bead dates it.
 func polecatListSpawnClock(townRoot, rigName, polecatName string, beadUpdated time.Time) time.Time {
 	rec, err := intent.Read(townRoot, polecatIntentSeat(rigName, polecatName))
 	if err != nil {
