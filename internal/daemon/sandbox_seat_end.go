@@ -693,16 +693,66 @@ func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
 	return cur.Time, true, nil
 }
 
-// seatAgentFields reads the polecat's agent bead. A bead that does not exist is
-// nil with no error; a read that failed is an error, never "no bead".
+// seatAgentFields answers the seat's fields from its intent record. An answered
+// record is polecat.AgentFieldsFromFacts, with Branch from the seat's sandbox
+// record and, when that names none, the agent bead's Branch. When the record
+// names no agent or cleanup status, the bead's stand, so a submitted record
+// still identifies its sandbox seat; active_mr and the failure flags, which the
+// record cannot carry, are the bead's too. A silent record answers the bead as
+// before; an unreadable record is an error, never a free or finished seat; a
+// bead that does not exist, on a silent record, is nil.
 func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, error) {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
 	if id == "" {
 		return nil, nil
 	}
-	_, fields, err := beads.GetAgentBead(h.recoveryBeads(), id)
+	_, beadFields, err := beads.GetAgentBead(h.recoveryBeads(), id)
 	if err != nil {
 		return nil, err
+	}
+	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
+	if err != nil {
+		// The callers prefix a failed read with "cannot read its agent bead";
+		// this message names the intent record, and seatfacts.Read names the
+		// seat, so the log says which read failed (gt-cfv8te).
+		return nil, fmt.Errorf("cannot read its intent record: %w", err)
+	}
+	fields, answered := polecat.AgentFieldsFromFacts(facts)
+	if !answered {
+		return beadFields, nil
+	}
+	var beadHook, beadBranch string
+	if beadFields != nil {
+		beadHook, beadBranch = beadFields.HookBead, beadFields.Branch
+		// A fact the record leaves empty is the bead's mirror of it: a
+		// submitted record names no agent and no cleanup, so the bead still
+		// identifies the sandbox seat and the git state gt done recorded.
+		// active_mr and the failure flags have no writer on the record, so the
+		// bead's always stand.
+		if fields.CleanupStatus == "" {
+			fields.CleanupStatus = beadFields.CleanupStatus
+		}
+		if fields.Agent == "" {
+			fields.Agent = beadFields.Agent
+		}
+		fields.ActiveMR = beadFields.ActiveMR
+		fields.PushFailed = beadFields.PushFailed
+		fields.MRFailed = beadFields.MRFailed
+	}
+	fields.HookBead = seatHookBead(facts, beadHook)
+	rec, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read its sandbox record: %w", err)
+	}
+	fields.Branch = ""
+	if ok {
+		fields.Branch = strings.TrimSpace(rec.Branch)
+	}
+	if fields.Branch == "" {
+		// An answered seat with neither a sandbox record nor an agent bead
+		// has no branch to name: the empty Branch is intended, not a branch
+		// the read missed (gt-cfv8te).
+		fields.Branch = strings.TrimSpace(beadBranch)
 	}
 	return fields, nil
 }
