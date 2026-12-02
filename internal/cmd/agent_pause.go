@@ -72,15 +72,14 @@ Resume with: gt agent resume <address>`,
 
 var agentResumeCmd = &cobra.Command{
 	Use:   "resume <address>",
-	Short: "Resume a paused agent: clear the pause marker and restore agent_state",
+	Short: "Resume a paused agent: clear the pause marker",
 	Long: `Resume an agent that was paused with gt agent pause.
 
-Clears the pause marker and restores the agent bead's agent_state to
-what it was before the pause.
+Clears the pause marker. The agent bead is not read or written: the
+marker is the only source of truth.
 
 Unlike pause, resume accepts any agent address: it exists to clear a
-stale marker or bead mirror, not just to undo a pause this command
-wrote.`,
+stale marker, not just to undo a pause this command wrote.`,
 	Args: cobra.ExactArgs(1),
 	RunE: runAgentResume,
 }
@@ -211,9 +210,9 @@ func runAgentPause(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Capture the bead's current agent_state before overwriting it, so resume
-	// can restore it instead of blindly writing "idle" (gt-ahik). Best-effort:
-	// an unreadable bead just means resume falls back to idle, same as before.
+	// Capture the bead's current agent_state before overwriting it, so the
+	// marker records what it was (gt-ahik). The marker keeps this field;
+	// resume no longer restores it.
 	priorState := currentAgentState(townRoot, target.BeadID)
 
 	// 1. Durable marker file (the only source of truth for scanners).
@@ -249,51 +248,22 @@ func runAgentResume(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	return resumeAgent(cmd.OutOrStdout(), townRoot, target, beadsAgentStates{townRoot: townRoot})
+	return resumeAgent(cmd.OutOrStdout(), townRoot, target)
 }
 
-// agentStates is the agent bead's agent_state mirror as gt agent resume reads
-// and writes it. beadsAgentStates is the real one; unit tests use a map.
-type agentStates interface {
-	read(beadID string) string
-	write(beadID, state string) error
-}
-
-type beadsAgentStates struct{ townRoot string }
-
-func (s beadsAgentStates) read(beadID string) string { return readAgentState(s.townRoot, beadID) }
-
-func (s beadsAgentStates) write(beadID, state string) error {
-	return beads.UpdateAgentState(beads.New(s.townRoot), beadID, state)
-}
-
-// resumeAgent clears target's pause marker under townRoot, restores the bead
-// mirror through states.
-func resumeAgent(w io.Writer, townRoot string, target *agentAddr, states agentStates) error {
+// resumeAgent clears target's pause marker under townRoot. The marker is the
+// only source of truth (gt-ahik): resume reads it, not the agent bead.
+func resumeAgent(w io.Writer, townRoot string, target *agentAddr) error {
 	role, name := target.roleAndName()
 	display := target.displayAddress(role, name)
 
-	// The marker file is the only source of truth (gt-ahik): resume reads it,
-	// not the bead. An unreadable marker counts as paused (fail closed, same
-	// as PauseGate) — clear it below rather than leave a broken file behind.
+	// An unreadable marker counts as paused (fail closed, same as PauseGate) —
+	// clear it below rather than leave a broken file behind.
 	paused, st, ferr := agentpause.IsPaused(townRoot, target.Rig, role, name)
 	if ferr != nil {
 		style.PrintWarning("pause marker for %s is unreadable (%v); clearing it anyway", display, ferr)
 	}
 	if !paused {
-		// No marker: check for a stale bead-layer mirror left by an earlier
-		// `gt agent pause`/`resume` whose bead write raced or failed (the
-		// mirror is display-only and best-effort, so this can drift from the
-		// marker, which is long gone by the time anyone notices — minor
-		// finding on om kgx0). Nothing else clears it, so resume does.
-		if beads.AgentState(states.read(target.BeadID)) == beads.AgentStatePaused {
-			if err := states.write(target.BeadID, string(beads.AgentStateIdle)); err != nil {
-				return fmt.Errorf("clearing stale agent_state=paused mirror on bead %s: %w", target.BeadID, err)
-			}
-			fmt.Fprintf(w, "%s %s bead mirror was still agent_state=paused (no pause marker); cleared to idle\n",
-				style.Dim.Render("○"), display)
-			return nil
-		}
 		fmt.Fprintf(w, "%s %s is not paused\n", style.Dim.Render("○"), display)
 		return nil
 	}
@@ -301,21 +271,9 @@ func resumeAgent(w io.Writer, townRoot string, target *agentAddr, states agentSt
 		fmt.Fprintf(w, "  Was paused: %s\n", st.Reason)
 	}
 
-	// 1. Clear the marker file (no-op if it is already gone).
+	// Clear the marker file (no-op if it is already gone).
 	if err := agentpause.Resume(townRoot, target.Rig, role, name); err != nil {
 		return fmt.Errorf("removing pause marker: %w", err)
-	}
-
-	// 2. Restore agent_state to what it was before the pause, not blindly
-	//    "idle" — a pause taken mid-work must resume mid-work. Falls back to
-	//    idle when the marker carried no prior state (unreadable marker, or
-	//    paused by an older `gt agent pause` before this field existed).
-	priorState := string(beads.AgentStateIdle)
-	if st != nil && st.PriorAgentState != "" {
-		priorState = st.PriorAgentState
-	}
-	if err := states.write(target.BeadID, priorState); err != nil {
-		style.PrintWarning("could not restore agent_state=%s on bead %s: %v", priorState, target.BeadID, err)
 	}
 
 	fmt.Fprintf(w, "%s %s resumed\n", style.Bold.Render("▶️"), display)
