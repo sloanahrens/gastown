@@ -3574,7 +3574,6 @@ func (m *Manager) workstateInputForPolecat(name string, state State, issue strin
 	// holds whatever it finds.
 	fields, seatFieldsErr := m.SeatFields(name, beadFields)
 	if seatFieldsErr != nil {
-		m.warnf("could not read seat %s's fields, so its seat is held: %v", name, seatFieldsErr)
 		facts.GitCheckFailed = true
 		fields = nil
 	}
