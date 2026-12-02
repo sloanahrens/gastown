@@ -28,6 +28,7 @@ func silentRecord(_, _ string, beadFields *beads.AgentFields) (*beads.AgentField
 // read-error path (an empty status) does not produce, and the counter shows the
 // read ran once with the preloaded fields.
 func TestPolecatBatchRecordRecord(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	var passed *beads.AgentFields
 	read := func(_, _ string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
@@ -47,6 +48,7 @@ func TestPolecatBatchRecordRecord(t *testing.T) {
 // TestPolecatBatchRecordSilent: a silent record keeps the preloaded bead's
 // answer, so an idle clean seat still takes the shortcut.
 func TestPolecatBatchRecordSilent(t *testing.T) {
+	t.Parallel()
 	status, ok := recoveryBatchShortcut(nil, idlePreload(), recordTestBeadID, "gastown", "toast", &polecat.Polecat{Name: "toast"}, silentRecord)
 	if !ok || status.Reason != "idle-from-agent-bead" {
 		t.Fatalf("silent record: ok = %v, status = %+v; want the idle-from-agent-bead shortcut", ok, status)
@@ -57,6 +59,7 @@ func TestPolecatBatchRecordSilent(t *testing.T) {
 // free seat, even when the failed read also answers idle fields; the shortcut
 // hands it to the full check and names no state.
 func TestPolecatBatchRecordUnreadable(t *testing.T) {
+	t.Parallel()
 	read := func(_, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
 		return &beads.AgentFields{AgentState: string(beads.AgentStateIdle), CleanupStatus: string(polecat.CleanupClean)}, errors.New("record unreadable")
 	}
@@ -69,6 +72,7 @@ func TestPolecatBatchRecordUnreadable(t *testing.T) {
 // TestPolecatBatchRecordNoBead: a seat with no preloaded agent bead never has
 // its record read, so a record cannot clear a seat whose bead was absent.
 func TestPolecatBatchRecordNoBead(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	read := func(_, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
 		calls++
@@ -79,5 +83,27 @@ func TestPolecatBatchRecordNoBead(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatalf("record read calls = %d for a seat with no preloaded bead, want 0", calls)
+	}
+}
+
+// TestPolecatBatchRecordKeepsBeadGuards: a record that says idle and clean does
+// not clear a seat whose preloaded bead still shows an open merge request, a
+// failed push or a failed merge request; the record carries none of those.
+func TestPolecatBatchRecordKeepsBeadGuards(t *testing.T) {
+	t.Parallel()
+	idleClean := func(_, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+		return &beads.AgentFields{AgentState: string(beads.AgentStateIdle), CleanupStatus: string(polecat.CleanupClean)}, nil
+	}
+	for name, guard := range map[string]beads.AgentFields{
+		"open merge request": {ActiveMR: "gt-mr-1"},
+		"failed push":        {PushFailed: true},
+		"failed merge":       {MRFailed: true},
+	} {
+		f := guard
+		f.AgentState, f.CleanupStatus, f.RoleType, f.Rig = string(beads.AgentStateIdle), string(polecat.CleanupClean), "polecat", "gastown"
+		preload := map[string]*beads.Issue{recordTestBeadID: {ID: recordTestBeadID, Description: beads.FormatAgentDescription("toast", &f)}}
+		if status, ok := recoveryBatchShortcut(nil, preload, recordTestBeadID, "gastown", "toast", &polecat.Polecat{Name: "toast"}, idleClean); ok {
+			t.Errorf("%s: an idle clean record cleared the seat (status %+v)", name, status)
+		}
 	}
 }

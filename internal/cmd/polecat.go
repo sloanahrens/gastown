@@ -1880,6 +1880,13 @@ func recoveryBatchShortcut(sessions polecatSessionSet, preloaded map[string]*bea
 		return RecoveryStatus{}, false
 	}
 	fromRecord := resolved != nil && resolved != fields
+	if fromRecord {
+		// The record carries no merge-request or push state: the bead's guards
+		// still hold a seat the record calls idle and clean.
+		guarded := *resolved
+		guarded.ActiveMR, guarded.PushFailed, guarded.MRFailed = fields.ActiveMR, fields.PushFailed, fields.MRFailed
+		resolved = &guarded
+	}
 	fields = resolved
 	_, hasSession := sessions.lookup(rigName, polecatName)
 	if !recoveryBatchIdle(fields, hasSession) {
