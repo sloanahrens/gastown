@@ -5,7 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
+
+	"github.com/steveyegge/gastown/internal/atomicfile"
 )
 
 // eventStoreLimit is how many alerts the events file keeps.
@@ -71,4 +76,27 @@ func foldEventLines(data []byte, add []Alert) ([]byte, error) {
 		out = append(append(out, l.raw...), '\n')
 	}
 	return out, nil
+}
+
+// AppendEvents folds alerts into the events file at path through the shared
+// atomic writer, and writes nothing when alerts is empty.
+func AppendEvents(path string, alerts []Alert) error {
+	if len(alerts) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("event store: make directory: %w", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("event store: read %s: %w", path, err)
+	}
+	merged, err := foldEventLines(data, alerts)
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.WriteFile(path, merged, 0o644); err != nil {
+		return fmt.Errorf("event store: write %s: %w", path, err)
+	}
+	return nil
 }
