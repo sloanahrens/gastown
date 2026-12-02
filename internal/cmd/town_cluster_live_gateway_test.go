@@ -12,9 +12,12 @@ import (
 func TestLiveGatewayFlags(t *testing.T) {
 	t.Parallel()
 	const (
-		serve = `["bdgw","serve","--max-concurrent","32"]`
-		cpu   = `{"requests":{"cpu":"750m"}}`
+		serve     = `["bdgw","serve","--max-concurrent","32"]`
+		cpu       = `{"requests":{"cpu":"750m"}}`
+		namespace = "gt"
 	)
+	// A valid daemon whose in-cluster URL answers empty, so these rows read the Deployment alone.
+	daemonObj := liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`)
 	deployment := func(replicas, container, volumes string) string {
 		return `{"spec":{"replicas":` + replicas + `,"template":{"spec":{"containers":[` + container + `],"volumes":[` + volumes + `]}}}}`
 	}
@@ -43,7 +46,43 @@ func TestLiveGatewayFlags(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := liveGateway(liveDecoded(t, tc.live))
+			got, err := liveGateway(liveDecoded(t, tc.live), daemonObj, namespace)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || got != (liveGatewayFlags{}) {
+					t.Fatalf("liveGateway() = %+v, %v; want an error containing %q and no flags", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("liveGateway() = %+v, %v; want %+v, no error", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestLiveGatewayDaemonURL holds liveGateway to the daemon URL it records and the
+// daemon errors it passes through.
+func TestLiveGatewayDaemonURL(t *testing.T) {
+	t.Parallel()
+	const namespace = "gt"
+	gateway := `{"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"` + k8sdaemon.BdGatewayName + `"}],"volumes":[{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + defaultBdGatewayTokenSecret + `"}}]}}}}`
+	daemon := func(url string) string {
+		return `{"spec":{"template":{"spec":{"containers":[{"name":"` + liveDaemonContainer + `","env":[{"name":"` + k8sdaemon.BdGatewayURLEnv + `","value":"` + url + `"}]}]}}}}`
+	}
+	cases := []struct {
+		name, gateway, daemon, wantErr string
+		want                           liveGatewayFlags
+	}{
+		{name: "the in-cluster daemon URL answers empty", gateway: gateway, daemon: daemon(inClusterBdGatewayURL(namespace)), want: liveGatewayFlags{bdGatewayReplicas: 1}},
+		{name: "another daemon URL is kept", gateway: gateway, daemon: daemon("http://host.docker.internal:7440"), want: liveGatewayFlags{bdGatewayReplicas: 1, daemonBdGatewayURL: "http://host.docker.internal:7440"}},
+		{name: "a nil daemon is refused", gateway: gateway, daemon: `null`, wantErr: "daemon object is missing"},
+		{name: "a malformed daemon's error passes through", gateway: gateway, daemon: `{"spec":{}}`, wantErr: "spec.template.spec is missing"},
+		{name: "a nil gateway answers the zero flags and reads no daemon", gateway: `null`, daemon: `null`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := liveGateway(liveDecoded(t, tc.gateway), liveDecoded(t, tc.daemon), namespace)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || got != (liveGatewayFlags{}) {
 					t.Fatalf("liveGateway() = %+v, %v; want an error containing %q and no flags", got, err, tc.wantErr)
