@@ -123,12 +123,12 @@ func keptSeatReSlingWithholds(reason string) bool {
 	return reason == retiredRecordKeepReason || reason == sandboxNotGoneReason
 }
 
-// keptSeatReSlung reports whether the polecat's agent bead now hooks a bead
-// other than the one the seat's record names, and that bead is still live work —
-// open, hooked or in progress: the shape of a seat slung new work after its
-// record was written. The hook is read the way the patrol scan reads a polecat's
-// hook (patrolScanHost.AgentRecord), and the bead it names the way the scan
-// reads a work bead.
+// keptSeatReSlung reports whether the polecat now holds a bead other than the
+// one the kept record names, and that bead is still live work — open, hooked or
+// in progress: the shape of a seat slung new work after its record was written.
+// The hook is read the way the patrol scan reads a polecat's hook
+// (patrolScanHost.AgentRecord), from the seat's intent record alone, and the
+// bead it names the way the scan reads a work bead.
 //
 // Every failed read is the error, never "no re-sling": a hook this cannot read
 // leaves the seat raising as it did before, because a re-sling is the one

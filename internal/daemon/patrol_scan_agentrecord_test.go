@@ -108,7 +108,9 @@ func recordFromIntentHost(t *testing.T, rig, name string, facts seatfacts.Facts)
 // TestAgentBeadRetireRecordFromIntent: AgentRecord answers a seat whose
 // intent-record facts can build the record with that record and does not read
 // the agent bead; a seat whose facts cannot answer reads the agent bead and
-// returns its values, keeping the bead's hook even when a turn state is recorded.
+// returns its turn state, exit type, cleanup status and last source issue,
+// but never its hook: the hook comes from the record alone, so a bead that
+// names one beside a record naming no work answers none.
 func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 	t.Parallel()
 	const rig, name = "retire", "record-from-intent"
@@ -118,8 +120,6 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 		HookBead: "gt-hook", LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}
 	noWork := answer
 	noWork.WorkBead = ""
-	hookKept := agentBeadRetireBead
-	hookKept.HookBead = "gt-hook"
 	tests := []struct {
 		name         string
 		beadHook     string
@@ -129,7 +129,7 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 	}{
 		{name: "facts that answer build the record with no agent bead read", facts: answer, want: fromFacts},
 		{name: "facts that cannot answer read the agent bead", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
-		{name: "a recorded turn state and an empty work bead keep the agent bead's hook", beadHook: "gt-hook", facts: noWork, want: hookKept, wantBeadRead: true},
+		{name: "a recorded turn state and an empty work bead answer no hook", beadHook: "gt-hook", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,15 +155,41 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 	}
 }
 
+// TestAgentBeadRetireRecordFallbackNoHook: when the intent record cannot
+// answer, AgentRecord still reads the agent bead's turn state, exit type,
+// cleanup status and last source issue, but never its hook_bead. The seat's
+// hook comes from the record alone, so a bead whose hook is set beside a
+// record naming no work answers no hook (gt-4xcr46).
+func TestAgentBeadRetireRecordFallbackNoHook(t *testing.T) {
+	t.Parallel()
+	const rig, name = "retire", "fallback-no-hook"
+	h, bd := recordFromIntentHost(t, rig, name, seatfacts.Facts{})
+	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
+	fields := agentBeadRetireFields
+	fields.Rig = rig
+	fields.HookBead = "gt-hook"
+	bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
+	got, err := h.AgentRecord(rig, name)
+	if err != nil {
+		t.Fatalf("AgentRecord: %v", err)
+	}
+	if got.HookBead != "" {
+		t.Fatalf("AgentRecord HookBead = %q, want empty: the bead's hook_bead is not read", got.HookBead)
+	}
+	if got != agentBeadRetireBead {
+		t.Fatalf("AgentRecord = %+v, want the bead's other values %+v", got, agentBeadRetireBead)
+	}
+}
+
 // TestAgentBeadRetireEquivalence: for each of the five shapes a turn can end
 // in, the record agentRecordFromFacts builds from the seat's intent facts
 // equals the record AgentRecord reads from the agent bead. Each row seeds the
-// bead with the shape's turn_state, exit_type and cleanup_status, and its
-// hook_bead as the record's work_bead — the design's field map (hook_bead →
-// work_bead) — so the two sources describe the same seat. UpdatedAt is the one
-// field that cannot be equal: each source carries its own last write, and the
-// shadow does not compare it either. Every row pins it and leaves only it out;
-// the other fields are compared exactly, and a row is red if any differs.
+// bead with the shape's turn_state, exit_type and cleanup_status so the two
+// sources describe the same seat. Two fields cannot be equal: UpdatedAt, since
+// each source carries its own last write, and HookBead, since the bead's
+// hook_bead is no longer read — the seat's hook comes from the record alone.
+// Every row pins both and leaves only them out; the other fields are compared
+// exactly, and a row is red if any differs.
 func TestAgentBeadRetireEquivalence(t *testing.T) {
 	t.Parallel()
 	const rig, work, last = "retire", "gt-work", "gt-last"
@@ -205,11 +231,15 @@ func TestAgentBeadRetireEquivalence(t *testing.T) {
 				t.Fatalf("AgentRecord: %v", err)
 			}
 
-			// The field that cannot be equal, pinned so dropping it below
+			// The fields that cannot be equal, pinned so dropping them below
 			// does not hide a wrong value.
 			if !got.UpdatedAt.Equal(beadAt) || !want.UpdatedAt.Equal(retireFactsNow) {
 				t.Fatalf("updated_at bead=%v record=%v, want each source's own write", got.UpdatedAt, want.UpdatedAt)
 			}
+			if got.HookBead != "" {
+				t.Fatalf("agent bead record HookBead = %q, want empty: the record alone answers the hook", got.HookBead)
+			}
+			got.HookBead = want.HookBead
 			got.UpdatedAt, want.UpdatedAt = time.Time{}, time.Time{}
 			if got != want {
 				t.Fatalf("agent bead record = %+v, intent-facts record = %+v: they differ on a field that must match", got, want)

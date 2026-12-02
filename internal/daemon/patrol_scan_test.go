@@ -111,9 +111,10 @@ func TestPatrolScanSpawnGraceMatchesPolecat(t *testing.T) {
 }
 
 // AgentRecord reads the fields that tell a finished turn from a held seat off
-// one agent bead: agent_state, the gt done exit type, the cleanup status, the
-// hook reference and the source issue the turn ran on. An omitted field is
-// empty, not an error.
+// one agent bead: agent_state, the gt done exit type, the cleanup status and
+// the source issue the turn ran on. The bead's hook_bead is never read: the
+// seat's hook comes from its intent record alone. An omitted field is empty,
+// not an error.
 func TestPatrolScanAgentRecordReadsTheBead(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
@@ -136,7 +137,7 @@ func TestPatrolScanAgentRecordReadsTheBead(t *testing.T) {
 		t.Fatalf("AgentRecord: %v", err)
 	}
 	want := patrolscan.AgentRecord{State: "stuck", ExitType: "DEFERRED", CleanupStatus: "has_unpushed",
-		HookBead: "gt-hooked", LastSourceIssue: "gt-source"}
+		LastSourceIssue: "gt-source"}
 	if got != want {
 		t.Fatalf("AgentRecord = %+v, want %+v", got, want)
 	}

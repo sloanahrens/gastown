@@ -124,11 +124,11 @@ func TestDeferredDoneLeavesReadyToLandBeadUntouched(t *testing.T) {
 	}
 }
 
-// TestDeferredDoneClearsTheHookInTheSameStateWrite: a DEFERRED exit clears the
-// agent bead's hook_bead and records the turn's end — stuck, exit DEFERRED and
-// the cleanup status — on the seat's intent record. The seat reads stuck, not
-// done: patrol_scan restarts a stuck seat from its DEFERRED exit (gt-ks62m).
-func TestDeferredDoneClearsTheHookInTheSameStateWrite(t *testing.T) {
+// TestDeferredDoneRecordsTheTurnEnd: a DEFERRED exit records the turn's end —
+// stuck, exit DEFERRED and the cleanup status — on the seat's intent record.
+// The seat reads stuck, not done: patrol_scan restarts a stuck seat from its
+// DEFERRED exit (gt-ks62m).
+func TestDeferredDoneRecordsTheTurnEnd(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	for _, dir := range []string{"mayor", filepath.Join(".beads", "locks"), "gastown"} {
@@ -162,15 +162,9 @@ func TestDeferredDoneClearsTheHookInTheSameStateWrite(t *testing.T) {
 		t.Fatalf("deferred gt done: %v", err)
 	}
 
-	// hook_bead has no field in the intent record, so it stays read from the
-	// agent bead; the turn's end is read from the record (gt-i06qvi).
-	fields := beads.ParseAgentFields(mustShowBead(t, db, "gt-gastown-polecat-nux").Description)
-	if fields.HookBead != "" {
-		t.Errorf("hook_bead = %q, want it cleared by the DEFERRED exit", fields.HookBead)
-	}
 	rec := readDoneIntent(t, townRoot)
 	if rec.CleanupStatus != clean {
-		t.Errorf("cleanup_status = %q, want %q: the turn's end records it with the hook clear", rec.CleanupStatus, clean)
+		t.Errorf("cleanup_status = %q, want %q: the turn's end records it", rec.CleanupStatus, clean)
 	}
 	if rec.TurnState != string(beads.AgentStateStuck) {
 		t.Errorf("turn_state = %q, want stuck: patrol_scan recovers a seat from its DEFERRED exit", rec.TurnState)
@@ -444,11 +438,6 @@ func TestCompletedDoneOnSubmittedWorkRecordsDone(t *testing.T) {
 	if rec.ExitType != done.ExitCompleted {
 		t.Errorf("exit_type = %q, want %s: a submitted completion must not read as a stand-down", rec.ExitType, done.ExitCompleted)
 	}
-	// hook_bead has no field in the intent record, so it is read from the bead.
-	fields := beads.ParseAgentFields(mustShowBead(t, db, "gt-gastown-polecat-nux").Description)
-	if fields.HookBead != "" {
-		t.Errorf("hook_bead = %q, want it cleared", fields.HookBead)
-	}
 	got := mustShowBead(t, db, "gt-base-123")
 	if got.Status == string(beads.StatusClosed) {
 		t.Error("gt done closed a submitted bead; the landing worker closes it")
@@ -536,12 +525,12 @@ func (c showFailsClient) Show(id string) (*beads.Issue, error) {
 	return c.Client.Show(id)
 }
 
-// TestDoneAgentStateLeavesTheHookOnAnUnreadableHookedBead: when the read that
-// resolves the hooked bead fails for a reason other than absence, gt done must
-// not clear hook_bead or mark the agent done. Falling through would strand the
-// work bead — hooked or in_progress, with no polecat on it and nothing in the
-// output — which is the dispatch-loop shape gt-pftz named (gt-abr6v).
-func TestDoneAgentStateLeavesTheHookOnAnUnreadableHookedBead(t *testing.T) {
+// TestDoneAgentStateRefusesAnUnreadableHookedBead: when the read that resolves
+// the hooked bead fails for a reason other than absence, gt done refuses the
+// turn. Falling through would strand the work bead — hooked or in_progress,
+// with no polecat on it and nothing in the output — which is the dispatch-loop
+// shape gt-pftz named (gt-abr6v).
+func TestDoneAgentStateRefusesAnUnreadableHookedBead(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	for _, dir := range []string{"mayor", filepath.Join(".beads", "locks"), "gastown"} {
@@ -577,14 +566,6 @@ func TestDoneAgentStateLeavesTheHookOnAnUnreadableHookedBead(t *testing.T) {
 		t.Errorf("error %v does not carry the read failure", err)
 	}
 
-	agent, err := db.Show("gt-gastown-polecat-nux")
-	if err != nil {
-		t.Fatalf("show agent bead: %v", err)
-	}
-	fields := beads.ParseAgentFields(agent.Description)
-	if fields.HookBead != "gt-base-123" {
-		t.Errorf("hook_bead = %q, want it left at gt-base-123", fields.HookBead)
-	}
 	// No turn ended: the refusal leaves the session up to retry the same turn,
 	// so the record keeps an empty turn state while still carrying the attempt.
 	rec := readDoneIntent(t, townRoot)
@@ -607,10 +588,10 @@ func TestDoneAgentStateLeavesTheHookOnAnUnreadableHookedBead(t *testing.T) {
 	}
 }
 
-// TestDoneAgentStateClearsTheHookWhenTheBeadIsGone pins the other side of that
-// read: absence is an answer, so a hooked bead that no longer exists still lets
-// gt done clear the hook and finish (gt-abr6v).
-func TestDoneAgentStateClearsTheHookWhenTheBeadIsGone(t *testing.T) {
+// TestDoneAgentStateRecordsTheTurnEndWhenTheBeadIsGone pins the other side of
+// that read: absence is an answer, so a hooked bead that no longer exists still
+// lets gt done record the turn's end and finish (gt-abr6v).
+func TestDoneAgentStateRecordsTheTurnEndWhenTheBeadIsGone(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	for _, dir := range []string{"mayor", filepath.Join(".beads", "locks"), "gastown"} {
@@ -637,14 +618,7 @@ func TestDoneAgentStateClearsTheHookWhenTheBeadIsGone(t *testing.T) {
 		t.Fatalf("gt done with a missing hooked bead: %v", err)
 	}
 
-	agent, err := db.Show("gt-gastown-polecat-nux")
-	if err != nil {
-		t.Fatalf("show agent bead: %v", err)
-	}
-	if fields := beads.ParseAgentFields(agent.Description); fields.HookBead != "" {
-		t.Errorf("hook_bead = %q, want it cleared for a bead that is gone", fields.HookBead)
-	}
-	// The turn's end is also read from the seat's intent record: absence is an
+	// The turn's end is read from the seat's intent record: absence is an
 	// answer, so the turn finishes (ADR 0003).
 	rec := readDoneIntent(t, townRoot)
 	if rec.TurnState != string(beads.AgentStateDone) {
@@ -767,14 +741,6 @@ func TestDoneAgentStateToleratesAFailingTownPurge(t *testing.T) {
 		t.Fatalf("gt done with a failing town purge: %v", err)
 	}
 
-	agent, err := db.Show("gt-gastown-polecat-nux")
-	if err != nil {
-		t.Fatalf("show agent bead: %v", err)
-	}
-	fields := beads.ParseAgentFields(agent.Description)
-	if fields.HookBead != "" {
-		t.Errorf("hook_bead = %q, want it cleared despite the failing town purge", fields.HookBead)
-	}
 	rec := readDoneIntent(t, townRoot)
 	if rec.TurnState != string(beads.AgentStateDone) {
 		t.Errorf("turn_state = %q, want %q despite the failing town purge", rec.TurnState, beads.AgentStateDone)
