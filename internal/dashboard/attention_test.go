@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -766,5 +767,88 @@ func TestAttentionNamesAnAnswersLogItCannotRead(t *testing.T) {
 	ok := buildAttention(nil, nil, items, AttentionQueue{}, ScoresRead{}, LandingRiskRead{}, attentionNow)
 	if ok.ScoresFailed {
 		t.Error("a read with no error left the panel saying the scores were unreadable")
+	}
+}
+
+// The conditions a human acknowledged that still stand ride in the panel's list,
+// oldest first and capped at 100 with the rest counted. They stay out of the
+// rows and every count the panel draws, and a failed queue read lists none
+// (gt-68jqkq).
+func TestAttentionCarriesAcknowledgedConditions(t *testing.T) {
+	t.Parallel()
+
+	ackedNow := attentionNow
+	acked := func(key string, age time.Duration) attention.Item {
+		return attention.Item{Key: key, Summary: "the " + key + " summary", FirstSeen: attentionNow.Add(-age), AckedAt: &ackedNow}
+	}
+	// The i-th item of the run was first seen i+1 minutes before now, so the
+	// last one is the oldest.
+	var run []attention.Item
+	for i := range 103 {
+		run = append(run, acked(fmt.Sprintf("ack:%03d", i), time.Duration(i+1)*time.Minute))
+	}
+	// The 100 oldest of the run, oldest first.
+	var oldest []string
+	for i := 102; i >= 3; i-- {
+		oldest = append(oldest, fmt.Sprintf("ack:%03d", i))
+	}
+	unacked := attention.Item{Key: "stall:gastown/unacked", Summary: "unacked summary", FirstSeen: attentionNow.Add(-2 * time.Hour)}
+	// A live alert gives the rows and counts something to hold; an acknowledged
+	// item must not move any of them.
+	live := []Alert{{ID: "alert-1", At: attentionNow.Add(-time.Hour), Level: LevelCrit, Key: "red-main:gastown:internal/cmd",
+		Title: attention.RuleRedMain, Text: "internal/cmd is red on main", Rule: attention.RuleRedMain}}
+
+	cases := []struct {
+		name     string
+		queue    []attention.Item
+		failed   bool
+		wantKeys []string
+		wantMore int
+	}{
+		{
+			name:     "oldest first, unacked left out",
+			queue:    []attention.Item{acked("stall:gastown/opal", time.Hour), unacked, acked("host:disk", 3*time.Hour)},
+			wantKeys: []string{"host:disk", "stall:gastown/opal"},
+		},
+		{
+			name:     "more than 100 capped with the rest counted",
+			queue:    run,
+			wantKeys: oldest,
+			wantMore: 3,
+		},
+		{
+			name:   "a failed queue read lists none",
+			queue:  []attention.Item{acked("host:disk", 3*time.Hour)},
+			failed: true,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			at := buildAttention(nil, nil, live, AttentionQueue{Items: c.queue, Failed: c.failed},
+				ScoresRead{}, LandingRiskRead{}, attentionNow)
+			base := buildAttention(nil, nil, live, AttentionQueue{Failed: c.failed},
+				ScoresRead{}, LandingRiskRead{}, attentionNow)
+
+			firstSeen := map[string]time.Time{}
+			for _, it := range c.queue {
+				firstSeen[it.Key] = it.FirstSeen
+			}
+			var got []string
+			for _, cond := range at.Acked {
+				got = append(got, cond.Key)
+				if cond.Summary != "the "+cond.Key+" summary" || !cond.Since.Equal(firstSeen[cond.Key]) {
+					t.Errorf("acknowledged %+v, want the queue item's summary and first sighting", cond)
+				}
+			}
+			if fmt.Sprint(got) != fmt.Sprint(c.wantKeys) || at.AckedMore != c.wantMore {
+				t.Errorf("the panel lists acknowledged %v and %d more, want %v and %d more", got, at.AckedMore, c.wantKeys, c.wantMore)
+			}
+			if len(at.Rows) != len(base.Rows) || at.NeedsYou.Count != base.NeedsYou.Count ||
+				at.Pipeline.Count != base.Pipeline.Count || at.Mine != base.Mine || at.More != base.More {
+				t.Errorf("acknowledged items moved the rows or counts to %+v, want %+v as without them", at, base)
+			}
+		})
 	}
 }

@@ -154,6 +154,24 @@ type Attention struct {
 	// rows, their order and their groups stand, and a risk level drawn is the
 	// last good answer rather than this read's (gt-n8tmf).
 	LandingRiskFailed bool `json:"landing_risk_failed,omitempty"`
+	// Acked is the conditions a human acknowledged that still stand, oldest first
+	// and capped at maxAckedConditions, and AckedMore counts the rest. An
+	// acknowledged condition is in neither Rows nor any count: it is listed here
+	// so the acks stay in view (gt-68jqkq).
+	Acked     []AckedCondition `json:"acked,omitempty"`
+	AckedMore int              `json:"acked_more,omitempty"`
+}
+
+// maxAckedConditions caps Attention.Acked; the conditions past it are counted in
+// AckedMore.
+const maxAckedConditions = 100
+
+// AckedCondition is one acknowledged condition that still stands: the queue
+// item's key and summary, and Since, when the condition was first seen.
+type AckedCondition struct {
+	Key     string    `json:"key"`
+	Summary string    `json:"summary"`
+	Since   time.Time `json:"since"`
 }
 
 // AttentionQueue is what one read of the attention queue's state gave back: the
@@ -324,7 +342,30 @@ func buildAttention(esc *Escalations, ask *Questions, items []Alert, queue Atten
 	}
 	at.NeedsYou.Count = len(at.NeedsYou.Rows)
 	at.Pipeline.Count = len(at.Pipeline.Rows)
+	at.Acked, at.AckedMore = ackedConditions(queue)
 	return at
+}
+
+// ackedConditions lists the queue's acknowledged items that still stand, oldest
+// first: the first maxAckedConditions of them and a count of the rest. A failed
+// queue read lists none, since the items it could not read are not known to be
+// acknowledged.
+func ackedConditions(queue AttentionQueue) ([]AckedCondition, int) {
+	if queue.Failed {
+		return nil, 0
+	}
+	var out []AckedCondition
+	for _, it := range queue.Items {
+		if it.AckedAt == nil {
+			continue
+		}
+		out = append(out, AckedCondition{Key: it.Key, Summary: it.Summary, Since: it.FirstSeen})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Since.Before(out[j].Since) })
+	if len(out) <= maxAckedConditions {
+		return out, 0
+	}
+	return out[:maxAckedConditions], len(out) - maxAckedConditions
 }
 
 // coveredByABead reports whether a queue item's own rule is one the bead
