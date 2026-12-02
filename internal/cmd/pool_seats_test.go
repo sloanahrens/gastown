@@ -1276,8 +1276,8 @@ func TestPoolSeatSessionsDropsAnOverrunStoppedSeatOnceItsAgentBeadIsReset(t *tes
 			writeTestRigsConfig(t, town, "gastown")
 			writeTownPolecatDir(t, town, "gastown", "nux")
 			reads := poolSeatReads{
-				agentBead: func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
-					return &beads.Issue{ID: "gt-gastown-polecat-nux"}, c.fields, nil
+				seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+					return c.fields, nil
 				},
 				assigned: func(assignedIssueLookup, string, string) polecatActiveWorkEvidence {
 					return polecatActiveWorkEvidence{}
@@ -1927,13 +1927,13 @@ func TestPoolDeadHookedReadFailuresAreReturned(t *testing.T) {
 		}
 	})
 
-	t.Run("the town's hold read cannot read the agent bead", func(t *testing.T) {
+	t.Run("the town's hold read cannot read the seat record", func(t *testing.T) {
 		t.Parallel()
-		reads := poolSeatReads{agentBead: func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
-			return nil, nil, errors.New("bd show: boom")
+		reads := poolSeatReads{seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+			return nil, errors.New("bd show: boom")
 		}}
 		if held, err := poolPolecatHookHeldWith(t.TempDir(), "gastown", "ember", reads); err == nil {
-			t.Fatalf("a failing agent-bead read answered held=%v", held)
+			t.Fatalf("a failing seat-record read answered held=%v", held)
 		}
 	})
 

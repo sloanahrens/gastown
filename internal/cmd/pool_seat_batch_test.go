@@ -14,13 +14,15 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 )
 
-// seatReadsOver is the per-seat read over store: each polecat's agent bead, its
+// seatReadsOver is the per-seat read over store: each polecat's seat fields, its
 // assignment and the references it names, read one at a time. It is the answer
 // the batch is held to.
 func seatReadsOver(store beads.Client) poolSeatReads {
 	return poolSeatReads{
-		agentBead: func(_ beads.Client, id string) (*beads.Issue, *beads.AgentFields, error) {
-			return beads.GetAgentBead(store, id)
+		seatFields: func(townRoot, rigName, polecatName string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, rigName), rigName, polecatName)
+			_, fields, err := beads.GetAgentBead(store, id)
+			return fields, err
 		},
 		assigned: func(_ assignedIssueLookup, rig, name string) polecatActiveWorkEvidence {
 			issue, err := store.GetAssignedIssue(rig + "/polecats/" + name)

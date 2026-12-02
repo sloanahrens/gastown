@@ -2549,21 +2549,21 @@ func TestPoolSeatWorkFactsDecidesSubmittedSeat(t *testing.T) {
 }
 
 // poolSeatReadsAnswering is the seat read's collaborators with the polecat's
-// agent bead and its assigned work answered from canned values. The by-id lookup
-// fails the test if it is reached: the agent bead these reads answer with
-// carries neither a hook reference nor a source-issue hint, so a seat read that
-// asks for one is not reading the case under test.
+// seat fields and its assigned work answered from canned values. The by-id
+// lookup fails the test if it is reached: the seat fields these reads answer
+// with carry neither a hook reference nor a source-issue hint, so a seat read
+// that asks for one is not reading the case under test.
 func poolSeatReadsAnswering(t *testing.T, fields *beads.AgentFields, assigned polecatActiveWorkEvidence) poolSeatReads {
 	t.Helper()
 	return poolSeatReads{
-		agentBead: func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
-			return &beads.Issue{ID: "gt-gastown-polecat-ember"}, fields, nil
+		seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+			return fields, nil
 		},
 		assigned: func(assignedIssueLookup, string, string) polecatActiveWorkEvidence {
 			return assigned
 		},
 		show: func(_ beads.Client, id string) (*beads.Issue, error) {
-			t.Errorf("unexpected beads read of %s: the canned agent bead names no hook and no source issue", id)
+			t.Errorf("unexpected beads read of %s: the canned seat fields name no hook and no source issue", id)
 			return nil, beads.ErrNotFound
 		},
 	}
