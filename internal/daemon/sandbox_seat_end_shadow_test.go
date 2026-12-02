@@ -166,7 +166,7 @@ func TestAgentBeadRetireSeatEndWorkBeadUnreadable(t *testing.T) {
 	if unmeasured == "" {
 		t.Fatalf("the seat was measured on a record it cannot read: %+v", end)
 	}
-	want := "cannot read its intent record: read the seat facts of " + endRig + "/" + endPolecat
+	want := "cannot read its intent record: reading seat facts for " + endRig + "/" + constants.RolePolecat + "/" + endPolecat
 	if !strings.Contains(unmeasured, want) {
 		t.Errorf("unmeasured = %q, want the read's failure named (%q)", unmeasured, want)
 	}

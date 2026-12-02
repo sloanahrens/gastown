@@ -695,8 +695,8 @@ func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
 
 // seatAgentFields answers the seat's fields from its intent record: an answered
 // record is polecat.AgentFieldsFromFacts, with Branch from the seat's sandbox
-// record and the agent bead's Branch when there is no record to name one. A
-// silent record answers the agent bead's fields. A bead that does not exist, on
+// record and, when that names none, the agent bead's Branch. A silent record
+// answers the agent bead's fields. A bead that does not exist, on
 // a silent record, is nil with no error; a failed read is an error, never "no
 // bead", and a record that cannot be read keeps a seat from reading as free or
 // finished.
@@ -711,7 +711,10 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 	}
 	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
 	if err != nil {
-		return nil, fmt.Errorf("cannot read its intent record: read the seat facts of %s/%s: %w", rig, name, err)
+		// The callers prefix a failed read with "cannot read its agent bead";
+		// this message names the intent record, and seatfacts.Read names the
+		// seat, so the log says which read failed (gt-cfv8te).
+		return nil, fmt.Errorf("cannot read its intent record: %w", err)
 	}
 	fields, answered := polecat.AgentFieldsFromFacts(facts)
 	if !answered {
@@ -731,7 +734,10 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 		fields.Branch = strings.TrimSpace(rec.Branch)
 	}
 	if fields.Branch == "" {
-		fields.Branch = beadBranch
+		// An answered seat with neither a sandbox record nor an agent bead
+		// has no branch to name: the empty Branch is intended, not a branch
+		// the read missed (gt-cfv8te).
+		fields.Branch = strings.TrimSpace(beadBranch)
 	}
 	return fields, nil
 }
