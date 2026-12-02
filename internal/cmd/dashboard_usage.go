@@ -200,6 +200,9 @@ func (r *dashUsageReader) rowRecords(since, now time.Time) ([]dashboard.UsageRec
 
 // answerFromKept is the kept rows built at or after since, when the kept read is
 // young at now and covers since; since is cut to the second, as the store reads it.
+// It returns false with no rows when there is no kept read, when now is before the
+// kept read or it is usageRowsKeepFor old, or when since reaches back before the
+// kept read's own since: the read then goes to the store.
 func (r *dashUsageReader) answerFromKept(since, now time.Time) ([]beads.UsageRecordRow, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

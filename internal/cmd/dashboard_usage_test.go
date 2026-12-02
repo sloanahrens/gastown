@@ -399,14 +399,64 @@ func TestUsageRowsAreSharedAcrossReaders(t *testing.T) {
 		r := newDashUsageReader(t.TempDir()).withRows(c.read)
 
 		r.rowRecords(monthSince, now)
-		if got, reason := r.rowRecords(panelSince, now.Add(10*time.Second)); reason != "" || len(got) != 1 || got[0].Bead != "gt-recent" || len(c.sinces) != 1 {
-			t.Errorf("the panel after the month = %+v (%q) in %d row calls, want gt-recent from one call", got, reason, len(c.sinces))
+		got, reason := r.rowRecords(panelSince, now.Add(10*time.Second))
+		if reason != "" {
+			t.Errorf("the panel after the month gave reason %q, want none", reason)
 		}
-		if _, reason := r.rowRecords(panelSince, now.Add(usageRowsKeepFor)); reason != "" || len(c.sinces) != 2 {
-			t.Errorf("a read %v after the kept one: %d row calls, want a second", usageRowsKeepFor, len(c.sinces))
+		if len(got) != 1 || got[0].Bead != "gt-recent" {
+			t.Errorf("the panel after the month = %+v, want only gt-recent", got)
 		}
-		if got, _ := r.rowRecords(monthSince, now.Add(usageRowsKeepFor)); len(got) != 2 || len(c.sinces) != 3 {
-			t.Errorf("a wider since = %d records in %d row calls, want both read again", len(got), len(c.sinces))
+		if len(c.sinces) != 1 {
+			t.Errorf("the panel after the month made %d row calls, want 1: the kept read answers it", len(c.sinces))
+		}
+		if _, reason := r.rowRecords(panelSince, now.Add(usageRowsKeepFor)); reason != "" {
+			t.Errorf("a read %v after the kept one gave reason %q, want none", usageRowsKeepFor, reason)
+		}
+		if len(c.sinces) != 2 {
+			t.Errorf("a read %v after the kept one made %d row calls in total, want 2", usageRowsKeepFor, len(c.sinces))
+		}
+		if got, _ := r.rowRecords(monthSince, now.Add(usageRowsKeepFor)); len(got) != 2 {
+			t.Errorf("a wider since gave %d records, want both", len(got))
+		}
+		if len(c.sinces) != 3 {
+			t.Errorf("a wider since made %d row calls in total, want 3", len(c.sinces))
+		}
+	})
+
+	t.Run("a read whose clock is before the kept one reads again", func(t *testing.T) {
+		t.Parallel()
+
+		c := &usageRowsCounter{rows: rows}
+		r := newDashUsageReader(t.TempDir()).withRows(c.read)
+
+		r.rowRecords(panelSince, now)
+		r.rowRecords(panelSince, now.Add(-time.Second))
+		if len(c.sinces) != 2 {
+			t.Errorf("a read 1s before the kept one made %d row calls in total, want 2", len(c.sinces))
+		}
+	})
+
+	t.Run("a failed read leaves the kept read in place", func(t *testing.T) {
+		t.Parallel()
+
+		c := &usageRowsCounter{rows: rows}
+		r := newDashUsageReader(t.TempDir()).withRows(c.read)
+
+		r.rowRecords(panelSince, now)
+		c.err = errors.New("bd is down")
+		if _, reason := r.rowRecords(monthSince, now.Add(10*time.Second)); reason != usageRowsReadReason {
+			t.Errorf("the wider read after the kept one gave reason %q, want %q", reason, usageRowsReadReason)
+		}
+		c.err = nil
+		got, reason := r.rowRecords(panelSince, now.Add(20*time.Second))
+		if reason != "" {
+			t.Errorf("the narrower read after the failed one gave reason %q, want none", reason)
+		}
+		if len(got) != 1 || got[0].Bead != "gt-recent" {
+			t.Errorf("the narrower read after the failed one = %+v, want gt-recent from the kept read", got)
+		}
+		if len(c.sinces) != 2 {
+			t.Errorf("row calls = %d, want 2: the failed read, and the kept read answers the last", len(c.sinces))
 		}
 	})
 
@@ -416,8 +466,8 @@ func TestUsageRowsAreSharedAcrossReaders(t *testing.T) {
 		timeout time.Duration
 		reason  string
 	}{
-		{"a failed read", &usageRowsCounter{err: errors.New("bd is down")}, usageRowsTimeout, usageRowsReadReason},
-		{"a capped read", &usageRowsCounter{fill: true}, usageRowsTimeout, usageRowsCapReason},
+		{"a failed read", &usageRowsCounter{err: errors.New("bd is down"), rows: rows}, usageRowsTimeout, usageRowsReadReason},
+		{"a capped read", &usageRowsCounter{fill: true, rows: rows}, usageRowsTimeout, usageRowsCapReason},
 		{"a timed out read", &usageRowsCounter{rows: rows}, 0, usageRowsTimedOutReason},
 	} {
 		t.Run(tc.name+" is not kept", func(t *testing.T) {
@@ -425,14 +475,25 @@ func TestUsageRowsAreSharedAcrossReaders(t *testing.T) {
 
 			r := newDashUsageReader(t.TempDir()).withRows(tc.c.read)
 			r.rowsTimeout = tc.timeout
-			if got, reason := r.rowRecords(panelSince, now); got != nil || reason != tc.reason {
-				t.Fatalf("the failing read = %+v (%q), want nil and %q", got, reason, tc.reason)
+			got, reason := r.rowRecords(panelSince, now)
+			if reason != tc.reason {
+				t.Fatalf("the failing read gave reason %q, want %q", reason, tc.reason)
+			}
+			if got != nil {
+				t.Fatalf("the failing read gave %+v records, want none", got)
 			}
 
 			tc.c.err, tc.c.fill = nil, false
 			r.rowsTimeout = usageRowsTimeout
-			if got, reason := r.rowRecords(panelSince, now.Add(time.Second)); reason != "" || len(got) != 1 || len(tc.c.sinces) != 2 {
-				t.Errorf("the read after it = %+v (%q) in %d row calls, want gt-recent read again", got, reason, len(tc.c.sinces))
+			got, reason = r.rowRecords(panelSince, now.Add(time.Second))
+			if reason != "" {
+				t.Errorf("the read after it gave reason %q, want none", reason)
+			}
+			if len(got) != 1 || got[0].Bead != "gt-recent" {
+				t.Errorf("the read after it = %+v, want gt-recent read again", got)
+			}
+			if len(tc.c.sinces) != 2 {
+				t.Errorf("the read after it made %d row calls in total, want 2", len(tc.c.sinces))
 			}
 		})
 	}
