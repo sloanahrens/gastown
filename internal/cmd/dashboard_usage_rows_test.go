@@ -107,10 +107,11 @@ func TestUsageRowsCountARecordFiledOnlyAsARow(t *testing.T) {
 	}
 }
 
-// A row read that fails falls back to the files alone and the panel names the
+// A row read that fails leaves the panel to the files alone and names the
 // failure in fixed words, not in the store's own error: a store that is down does
-// not blank the panel or the plan month.
-func TestUsageRowsReadFailureFallsBackToTheFiles(t *testing.T) {
+// not blank the panel. The plan's month is no figure at all, since a month built
+// from an incomplete read would be short without saying so.
+func TestUsageRowsReadFailureGivesNoMonthFigure(t *testing.T) {
 	t.Parallel()
 
 	root, records := usageTestDir(t)
@@ -125,14 +126,15 @@ func TestUsageRowsReadFailureFallsBackToTheFiles(t *testing.T) {
 	if u := r.read(usageReaderNow); u.Unavailable || u.Note != usageRowsReadReason {
 		t.Errorf("read = %+v, want a live panel with the rows-read note", u)
 	}
-	if got := findUsageRecords(r.monthRecords(usageReaderNow), "gt-a", dashboard.UsageKindWork); len(got) != 1 || got[0].WallS != 300 {
-		t.Errorf("month records for gt-a = %+v, want the file's record with wall 300", got)
+	if got := findUsageRecords(r.monthRecords(usageReaderNow), "gt-a", dashboard.UsageKindWork); len(got) != 0 {
+		t.Errorf("month records for gt-a = %+v, want no figure", got)
 	}
 }
 
 // A row read that fills its cap is not folded, since the rows that fell off the
-// cap are the window's oldest: the panel falls back to the files and says so.
-func TestUsageRowsCapFilledFallsBackToTheFiles(t *testing.T) {
+// cap are the window's oldest: the panel falls back to the files and says so,
+// and the plan's month is no figure at all.
+func TestUsageRowsCapFilledGivesNoMonthFigure(t *testing.T) {
 	t.Parallel()
 
 	root, records := usageTestDir(t)
@@ -151,8 +153,8 @@ func TestUsageRowsCapFilledFallsBackToTheFiles(t *testing.T) {
 	if got := findUsageRecords(month, "gt-full", dashboard.UsageKindWork); len(got) != 0 {
 		t.Errorf("month holds %d truncated rows, want none", len(got))
 	}
-	if got := findUsageRecords(month, "gt-a", dashboard.UsageKindWork); len(got) != 1 {
-		t.Errorf("month records for gt-a = %d, want the file's record", len(got))
+	if got := findUsageRecords(month, "gt-a", dashboard.UsageKindWork); len(got) != 0 {
+		t.Errorf("month records for gt-a = %+v, want no figure", got)
 	}
 }
 
@@ -175,8 +177,8 @@ func TestUsageRowsReadCarriesADeadline(t *testing.T) {
 
 // A row store that blocks until its context ends is cut off at the bound: the
 // read returns, the panel is drawn from the files with the timed-out note, and
-// the plan month holds the file's record. The store waits only on the context,
-// so the test needs no clock of its own.
+// the plan month is no figure at all. The store waits only on the context, so
+// the test needs no clock of its own.
 func TestUsageRowsBlockingStoreIsCutOffAtTheBound(t *testing.T) {
 	t.Parallel()
 
@@ -193,8 +195,8 @@ func TestUsageRowsBlockingStoreIsCutOffAtTheBound(t *testing.T) {
 	if u := r.read(usageReaderNow); u.Unavailable || u.Note != usageRowsTimedOutReason {
 		t.Errorf("read = %+v, want a live panel with the timed-out note", u)
 	}
-	if got := findUsageRecords(r.monthRecords(usageReaderNow), "gt-a", dashboard.UsageKindWork); len(got) != 1 {
-		t.Errorf("month records for gt-a = %d, want the file's record", len(got))
+	if got := findUsageRecords(r.monthRecords(usageReaderNow), "gt-a", dashboard.UsageKindWork); len(got) != 0 {
+		t.Errorf("month records for gt-a = %+v, want no figure", got)
 	}
 }
 

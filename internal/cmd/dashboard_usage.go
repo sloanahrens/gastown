@@ -156,8 +156,9 @@ func (r *dashUsageReader) read(now time.Time) *dashboard.Usage {
 // rowRecords is the usage_records rows built at or after since, as the records
 // they hold, newest built first. Nil and no reason when no row store is wired.
 // A reason, with nil records, says why the rows cannot be taken whole: the read
-// failed or ran past rowsTimeout, or it filled usageRowsLimit; the callers then
-// read the files alone and show the reason. The reason is fixed text, never the store's own output, since that
+// failed or ran past rowsTimeout, or it filled usageRowsLimit. The panel's read
+// then draws the files alone and shows the reason, while the plan's month draws
+// no figure. The reason is fixed text, never the store's own output, since that
 // can carry a secret.
 func (r *dashUsageReader) rowRecords(since time.Time) ([]dashboard.UsageRecord, string) {
 	if r.rows == nil {
@@ -291,10 +292,14 @@ func (r *dashUsageReader) absent() bool {
 // computed from: the same rows and files the panel reads, reaching back far
 // enough to hold the whole billing month. A row read that cannot be taken whole,
 // or a records directory that cannot be listed, is nil, which the plan reader
-// draws as no figure at all rather than as a month of no spend.
+// draws as no figure at all rather than as a month of no spend. A reader with no
+// row store wired folds the files alone, since the files are its only source.
 func (r *dashUsageReader) monthRecords(now time.Time) []dashboard.UsageRecord {
 	since := now.Add(-usageMonthRecord)
-	rows, _ := r.rowRecords(since)
+	rows, reason := r.rowRecords(since)
+	if reason != "" {
+		return nil
+	}
 	entries, err := r.entries()
 	if err != nil {
 		return nil

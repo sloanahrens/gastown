@@ -206,6 +206,22 @@ func TestUsageReaderTellsNoRecordsFromAnEmptyMonth(t *testing.T) {
 	}
 }
 
+// A reader with no row store wired folds the record files alone for the plan's
+// month: the files are its only source, so the absence of rows is not an
+// incomplete read.
+func TestUsageReaderWithoutRowsFoldsTheFiles(t *testing.T) {
+	t.Parallel()
+
+	root, records := usageTestDir(t)
+	writeUsageRecord(t, records, "gt-a.work.json",
+		usageRecordBody("gt-a", "work", "polecat", usageReaderNow.Add(-time.Hour), 300), time.Hour)
+
+	recs := newDashUsageReader(root).monthRecords(usageReaderNow)
+	if got := findUsageRecords(recs, "gt-a", dashboard.UsageKindWork); len(got) != 1 || got[0].WallS != 300 {
+		t.Fatalf("gt-a work records = %+v, want the file's record with wall 300", got)
+	}
+}
+
 // A file too old for any list the page draws is left unopened. The observable
 // is the skipped count: an unreadable file the reader opens is counted, so an
 // ancient one that is not counted was never opened.
