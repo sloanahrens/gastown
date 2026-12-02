@@ -23,7 +23,7 @@ func TestRosterCountsAClaimAndItsSeatOnce(t *testing.T) {
 	// The spawn has made the seat — its agent bead hooks gt-a — but its session
 	// has not started, so no tmux session holds it.
 	writeTownPolecatDir(t, town, "gastown", "jade")
-	seedPolecatAgentBead(db, town, "gastown", "jade", "gt-a")
+	seedPolecatAgentBead(t, db, town, "gastown", "jade", "gt-a")
 	db.Seed(beads.Issue{ID: "gt-a", Status: string(beads.StatusInProgress), Assignee: "gastown/polecats/jade"})
 	// The sling still holds its claim for that same bead on the same agent.
 	writeSeatClaimForBead(t, town, "claim-1", "deepseek-flash", "gt-a")

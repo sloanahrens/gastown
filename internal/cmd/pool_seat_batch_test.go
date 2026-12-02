@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -12,18 +13,17 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
-// seatReadsOver is the per-seat read over store: each polecat's seat fields, its
-// assignment and the references it names, read one at a time. It is the answer
-// the batch is held to.
+// seatReadsOver is the per-seat read over store: each polecat's seat fields from
+// its intent record (the production non-batch read), its assignment and the
+// references it names, read one at a time. It is the answer the batch is held
+// to.
 func seatReadsOver(store beads.Client) poolSeatReads {
 	return poolSeatReads{
-		seatFields: func(townRoot, rigName, polecatName string, _ *beads.AgentFields) (*beads.AgentFields, error) {
-			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, rigName), rigName, polecatName)
-			_, fields, err := beads.GetAgentBead(store, id)
-			return fields, err
-		},
+		seatFields: townSeatAgentFields,
 		assigned: func(_ assignedIssueLookup, rig, name string) polecatActiveWorkEvidence {
 			issue, err := store.GetAssignedIssue(rig + "/polecats/" + name)
 			if err != nil {
@@ -35,15 +35,40 @@ func seatReadsOver(store beads.Client) poolSeatReads {
 	}
 }
 
-// seedPolecatAgentBead gives name an agent bead naming hook as its hook. The
-// seat reports a clean cleanup status: an idle polecat that finished cleanly,
-// which is the state these fixtures test (a seat with no recorded cleanup and
-// no worktree reads as cleanup-unknown and counts, as `gt polecat list`
-// counts it — gt-v5n2be).
-func seedPolecatAgentBead(db *beadsfake.Fake, town, rig, name, hook string) {
+// seedPolecatAgentBead gives name an agent bead naming hook as its hook, and the
+// intent record those facts mirror when the seat has none: the seat read answers
+// from the record, not the bead (gt-fqlkmr). A record cannot hold idle, so the
+// last turn is recorded done, which is the state a cleanly finished seat reads.
+func seedPolecatAgentBead(t *testing.T, db *beadsfake.Fake, town, rig, name, hook string) {
+	t.Helper()
+	seedPolecatAgentBeadOnly(db, town, rig, name, hook)
+	seedSeatRecordForHook(t, town, rig, name, hook)
+}
+
+// seedPolecatAgentBeadOnly gives name an agent bead naming hook as its hook and
+// writes no intent record, for a fixture that means the seat's record to be
+// silent.
+func seedPolecatAgentBeadOnly(db *beadsfake.Fake, town, rig, name, hook string) {
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, rig), rig, name)
 	desc := beads.FormatAgentDescription(id, &beads.AgentFields{RoleType: "polecat", Rig: rig, AgentState: "idle", CleanupStatus: "clean", HookBead: hook})
 	db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: desc})
+}
+
+// seedSeatRecordForHook mirrors one agent bead's facts into the seat's intent
+// record, unless the seat already has a record a test wrote (a landing seat's,
+// for instance). The record is the seat read's only field source (gt-fqlkmr).
+func seedSeatRecordForHook(t *testing.T, town, rig, name, hook string) {
+	t.Helper()
+	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
+	if _, err := os.Stat(seat.Path(town)); err == nil {
+		return
+	}
+	if _, err := intent.Update(town, seat, func(r *intent.Record) error {
+		r.TurnState, r.WorkBead, r.CleanupStatus = "done", hook, "clean"
+		return nil
+	}); err != nil {
+		t.Fatalf("writing the intent record for %s/%s: %v", rig, name, err)
+	}
 }
 
 // seatTown is a rig of polecats: three with a live session (the first naming a
@@ -62,7 +87,7 @@ func seatTown(t *testing.T, polecats int) (town string, db *beadsfake.Fake, list
 		if i == 1 {
 			hook = "gt-hooked"
 		}
-		seedPolecatAgentBead(db, town, "gastown", name, hook)
+		seedPolecatAgentBead(t, db, town, "gastown", name, hook)
 		if i <= 3 {
 			lister.sessions["gt-"+name] = map[string]string{"GT_ROLE": "gastown/polecats/" + name, "GT_AGENT": "deepseek-flash"}
 		}
@@ -307,6 +332,12 @@ func closedSourceTown(t *testing.T, polecats int, lastSource func(name string) s
 		desc := beads.FormatAgentDescription(id, &beads.AgentFields{RoleType: "polecat", Rig: "gastown", AgentState: "idle", LastSourceIssue: lastSource(name)})
 		db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: desc},
 			beads.Issue{ID: "gt-old-" + name, Status: "closed"})
+		if _, err := intent.Update(town, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: name}, func(r *intent.Record) error {
+			r.TurnState, r.CleanupStatus, r.LastWorkBead = "done", "clean", lastSource(name)
+			return nil
+		}); err != nil {
+			t.Fatalf("writing the intent record for %s: %v", name, err)
+		}
 		if i <= 2 {
 			lister.sessions["gt-"+name] = map[string]string{"GT_ROLE": "gastown/polecats/" + name, "GT_AGENT": "deepseek-flash"}
 		}
@@ -541,6 +572,12 @@ func hookTown(t *testing.T, hooks []hookCase) (town string, db *beadsfake.Fake, 
 		if h.hint != "" {
 			db.Seed(beads.Issue{ID: h.hint, Status: "closed"})
 		}
+		if _, err := intent.Update(town, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: h.name}, func(r *intent.Record) error {
+			r.TurnState, r.WorkBead, r.CleanupStatus, r.LastWorkBead = "done", h.hook, "clean", h.hint
+			return nil
+		}); err != nil {
+			t.Fatalf("writing the intent record for %s: %v", h.name, err)
+		}
 	}
 	return town, db, lister
 }
@@ -605,24 +642,6 @@ func sortedCopy(ids []string) []string {
 	return out
 }
 
-// The parse the batch caches is the live read's, error included: an id that
-// names a bead which is not an agent bead is reported, not answered as a seat
-// with no fields.
-func TestPoolSeatBatchReportsABeadThatIsNotAnAgentBead(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	writeTestRigsConfig(t, town, "gastown")
-	writeTownPolecatDir(t, town, "gastown", "p01")
-	db := beadsfake.New()
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", "p01")
-	db.Seed(beads.Issue{ID: id, Title: id, Type: "task"})
-
-	_, err := batchOver(town, newCountingStore(db)).disposition("gastown", "p01")
-	if err == nil || !strings.Contains(err.Error(), "is not an agent bead") {
-		t.Fatalf("batched seat read = %v, want the live read's not-an-agent-bead error", err)
-	}
-}
-
 // seatReadCounts is the calls a countingStore was asked for, so a test can
 // hold two seat reads to the same reads.
 type seatReadCounts struct {
@@ -666,36 +685,6 @@ func TestPoolHookRetireDispositionUncached(t *testing.T) {
 		t.Fatal("the seat read spent no store calls; the read comparison would be vacuous")
 	}
 	if !reflect.DeepEqual(gotReads, wantReads) {
-		t.Errorf("disposition reads = %+v, want the per-seat read's %+v", gotReads, wantReads)
-	}
-}
-
-// TestPoolHookRetireDispositionReadError is gt-ac14z9's refusal branch: a seat
-// whose bead read fails answers the error disposition returned before the
-// change, spending the same reads. A task bead where the seat's agent bead
-// goes fails the read the way a live read does.
-func TestPoolHookRetireDispositionReadError(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	writeTestRigsConfig(t, town, "gastown")
-	writeTownPolecatDir(t, town, "gastown", "p01")
-	db := beadsfake.New()
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", "p01")
-	db.Seed(beads.Issue{ID: id, Title: id, Type: "task"})
-
-	beforeStore := newCountingStore(db)
-	before := batchOver(town, beforeStore)
-	_, wantErr := poolPolecatSeatStateWith(town, "gastown", "p01", before.seatReads("gastown"))
-	if wantErr == nil {
-		t.Fatal("the per-seat read answered a task bead as a seat; the fixture does not fail the bead read")
-	}
-
-	store := newCountingStore(db)
-	_, gotErr := batchOver(town, store).disposition("gastown", "p01")
-	if gotErr == nil || gotErr.Error() != wantErr.Error() {
-		t.Fatalf("disposition error = %v, want the per-seat read's %v", gotErr, wantErr)
-	}
-	if gotReads, wantReads := seatReadCountsOf(store), seatReadCountsOf(beforeStore); !reflect.DeepEqual(gotReads, wantReads) {
 		t.Errorf("disposition reads = %+v, want the per-seat read's %+v", gotReads, wantReads)
 	}
 }
@@ -769,17 +758,18 @@ func (s *agentListOmits) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 }
 
 // TestSeatBatchReadsAnAgentBeadTheListDidNotCarryWhole is the batch's guard on
-// the work list as an agent-bead source: a list record that does not carry the
-// fields the seat read parses is not answered as an agent bead holding nothing —
-// which would read its seat free — but read by id, and the seat keeps the work
-// its description names.
+// the work list as a reference source: a list record that does not carry the
+// fields readSourceIssues parses is not answered as an agent bead holding
+// nothing — which would drop its hook from the prefetch — but read by id. The
+// seat's own fields come from its intent record (gt-fqlkmr), which this fixture
+// mirrors the agent bead's facts into.
 func TestSeatBatchReadsAnAgentBeadTheListDidNotCarryWhole(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	writeTestRigsConfig(t, town, "gastown")
 	writeTownPolecatDir(t, town, "gastown", "p01")
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "p01", "gt-hooked")
+	seedPolecatAgentBead(t, db, town, "gastown", "p01", "gt-hooked")
 	db.Seed(beads.Issue{ID: "gt-hooked", Status: beads.StatusHooked})
 	store := &agentListOmits{countingStore: newCountingStore(db)}
 
@@ -845,17 +835,17 @@ func withoutDescriptionKeys(description string, drop []string) string {
 }
 
 // TestSeatBatchReadsAnAgentBeadTheListTruncated is the completeness gate on a
-// record that kept the role and state lines and lost the rest: a working seat's
-// hook line is gone, so answering from the list record would read the seat idle
-// with a free seat. The batch reads that bead by id instead, and the seat keeps
-// the work its description names (gt-4efmk).
+// record that kept the role and state lines and lost the rest: answering the
+// prefetch from the short list record would lose the hook it names, so the batch
+// reads that bead by id instead. The seat's own fields come from its intent
+// record (gt-fqlkmr), which this fixture mirrors the agent bead's facts into.
 func TestSeatBatchReadsAnAgentBeadTheListTruncated(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	writeTestRigsConfig(t, town, "gastown")
 	writeTownPolecatDir(t, town, "gastown", "p01")
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "p01", "gt-hooked")
+	seedPolecatAgentBead(t, db, town, "gastown", "p01", "gt-hooked")
 	db.Seed(beads.Issue{ID: "gt-hooked", Status: beads.StatusHooked})
 	store := &agentListTruncates{
 		countingStore: newCountingStore(db),
