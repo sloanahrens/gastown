@@ -891,6 +891,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// The red hold the daemon publishes while automatic dispatch is parked
 		// (gt-e57cks): one high item until it lifts.
 		{kind: attention.KindRedHoldHeld, collect: s.collectRedHold},
+		// The red hold that has stood with a free seat and no landing past the
+		// raise bound (gt-0ew5aa): one hold:idle item, or a loud read failure.
+		{kind: attention.KindIdleUnderHold, collect: s.collectIdleUnderHold},
 		// The weekly story-points step's adoptions and reverts in the last week,
 		// and the adoptions log that could not be read (gt-g2dgme).
 		{kind: attention.KindStoryPoints, collect: s.collectStoryPointsAdoptions},
