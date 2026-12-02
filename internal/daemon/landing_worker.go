@@ -1007,10 +1007,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		AfterRejected: func(w land.Work) {
 			d.startRejectedSandboxEnd(rigName, w)
 		},
-		// The agent a landing ran on is the one its seat's agent bead names:
-		// the sling writes it there and the session's end leaves it, so the
-		// landing worker reads the seat's own record rather than a role
-		// default (gt-mukgk.6).
+		// The seat record's agent, else the agent bead's, which the sling also
+		// writes (gt-gznkza, gt-mukgk.6).
+		SeatAgentRecord: landworker.SeatAgentRecordReader(townRoot, rigName),
 		AgentBeadID: func(polecat string) string {
 			return beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, rigName), rigName, polecat)
 		},
