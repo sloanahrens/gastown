@@ -4,37 +4,28 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/nudge"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// townLog records what a Town logged and which DND levels it read.
+// townLog records what a Town logged.
 type townLog struct {
 	mu     sync.Mutex
 	logged []string // "sender rig target message"
-	read   []string // agent bead ids
-	levels map[string]string
-	err    error
 }
 
 func (l *townLog) log(_, sender, rig, target, message string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.logged = append(l.logged, strings.Join([]string{sender, rig, target, message}, " "))
-}
-
-func (l *townLog) level(_, id string) (string, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.read = append(l.read, id)
-	return l.levels[id], l.err
 }
 
 func (l *townLog) entries() []string {
@@ -49,13 +40,12 @@ func testTown(t *testing.T, ft *deliveryTmux) (*Town, *townLog) {
 	t.Helper()
 	reg := session.NewPrefixRegistry()
 	reg.Register("gt", "gastown")
-	l := &townLog{levels: map[string]string{}}
+	l := &townLog{}
 	return &Town{
-		Delivery:          testDelivery(ft, t.TempDir(), &pollerLog{}, &bytes.Buffer{}),
-		Registry:          reg,
-		NotificationLevel: l.level,
-		Log:               l.log,
-		RigExists:         func(_, rig string) bool { return rig == "gastown" },
+		Delivery:  testDelivery(ft, t.TempDir(), &pollerLog{}, &bytes.Buffer{}),
+		Registry:  reg,
+		Log:       l.log,
+		RigExists: func(_, rig string) bool { return rig == "gastown" },
 		Channels: func(string) (map[string][]string, error) {
 			return map[string][]string{"workers": {"gastown/polecats/*"}, "empty": nil}, nil
 		},
@@ -65,9 +55,7 @@ func testTown(t *testing.T, ft *deliveryTmux) (*Town, *townLog) {
 // TestTownRefusesRetiredAndReservedAddresses: the mayor role is retired, so
 // neither its bare name, its mail-style address nor its rig-scoped address
 // names a session any more, and the mayor and deacon town subpaths hold no
-// mailboxes. Each is refused, not delivered and not skipped as muted: the muted
-// level on the bead the address would otherwise name must not turn the refusal
-// into a silent skip.
+// mailboxes. Each is refused and nothing is logged.
 func TestTownRefusesRetiredAndReservedAddresses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -84,7 +72,6 @@ func TestTownRefusesRetiredAndReservedAddresses(t *testing.T) {
 			t.Parallel()
 			ft := newDeliveryTmux(t)
 			town, l := testTown(t, ft)
-			l.levels["gt-gastown-polecat-mayor"] = beads.NotifyMuted
 
 			err := town.Nudge(t.Context(), tc.target, "dispatch", "unknown")
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
@@ -97,58 +84,78 @@ func TestTownRefusesRetiredAndReservedAddresses(t *testing.T) {
 	}
 }
 
-func TestTownMutedPolecatAddressUsesAgentBead(t *testing.T) {
+// TestAgentBeadRetireMuteNudgeDelivered: no session is muted, so a nudge to a
+// polecat and to a crew member is delivered and logged. Nothing reads a
+// notification level from an agent bead on the way. A unit test cannot see
+// that read on the pre-change code (it fails open when bd is refused, so the
+// nudge is still delivered); TestAgentBeadRetireSeamRemoved carries the
+// red-on-base proof.
+func TestAgentBeadRetireMuteNudgeDelivered(t *testing.T) {
 	t.Parallel()
-	ft := newDeliveryTmux(t, "gt-ace", "gt-toast")
+	ft := newDeliveryTmux(t, "gt-ace", "gt-crew-max")
 	ft.SetIdle("gt-ace", true)
-	ft.SetIdle("gt-toast", true)
+	ft.SetIdle("gt-crew-max", true)
 	town, l := testTown(t, ft)
-	l.levels["gt-gastown-polecat-ace"] = beads.NotifyMuted
 
-	if err := town.Nudge(t.Context(), "gastown/ace", "dispatch", "unknown"); err != nil {
-		t.Fatalf("Nudge to a muted polecat = %v, want a silent skip", err)
+	for _, target := range []string{"gastown/ace", "gastown/crew/max"} {
+		if err := town.Nudge(t.Context(), target, "dispatch", "unknown"); err != nil {
+			t.Fatalf("Nudge(%q) = %v, want delivery", target, err)
+		}
 	}
-	if got := ft.Sent("gt-ace"); len(got) != 0 {
-		t.Fatalf("sent = %q, want nothing to a muted polecat", got)
+	for session, want := range map[string]int{"gt-ace": 1, "gt-crew-max": 1} {
+		if got := ft.Sent(session); len(got) != want {
+			t.Errorf("sent to %s = %q, want %d nudge(s)", session, got, want)
+		}
 	}
-	if err := town.Nudge(t.Context(), "gastown/toast", "dispatch", "unknown"); err != nil {
-		t.Fatalf("Nudge to an unmuted polecat = %v, want delivery", err)
-	}
-	if got := ft.Sent("gt-toast"); len(got) != 1 {
-		t.Fatalf("sent = %q, want the nudge delivered to an unmuted polecat", got)
+	if got := l.entries(); len(got) != 2 {
+		t.Errorf("logged = %q, want both nudges logged", got)
 	}
 }
 
-func TestTownSkipsMutedTarget(t *testing.T) {
-	t.Parallel()
-	ft := newDeliveryTmux(t, "gt-crew-max")
-	ft.SetIdle("gt-crew-max", true)
-	town, l := testTown(t, ft)
-	l.levels["gt-gastown-crew-max"] = beads.NotifyMuted
-
-	if err := town.Nudge(t.Context(), "gastown/crew/max", "dispatch", "unknown"); err != nil {
-		t.Fatalf("Nudge to a muted target = %v, want a silent skip", err)
+// deliverPackageSources names the package's non-test Go files in the directory
+// `go test` runs the test from.
+func deliverPackageSources(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("reading the package directory: %v", err)
 	}
-	if got := ft.Sent("gt-crew-max"); len(got) != 0 {
-		t.Fatalf("sent = %q, want nothing to a muted target", got)
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		names = append(names, name)
 	}
-	if got := l.entries(); len(got) != 0 {
-		t.Errorf("logged = %q, want nothing", got)
+	if len(names) == 0 {
+		t.Fatal("found no package sources")
 	}
+	return names
 }
 
-func TestTownDeliversWhenDNDUnreadable(t *testing.T) {
+// TestAgentBeadRetireSeamRemoved: the notification-level seam is gone as
+// written. Town carries no NotificationLevel field, and no non-test source
+// names the field, its reader method or the muting constant the reader
+// compared against. It is red on the code before the change, where all four
+// were still there, which is how redbase proves the deletion: the behavioural
+// TestAgentBeadRetireMuteNudgeDelivered passes on both trees, because the old
+// read fails open when bd is refused.
+func TestAgentBeadRetireSeamRemoved(t *testing.T) {
 	t.Parallel()
-	ft := newDeliveryTmux(t, "gt-crew-max")
-	ft.SetIdle("gt-crew-max", true)
-	town, l := testTown(t, ft)
-	l.err = errors.New("no such bead")
-
-	if err := town.Nudge(t.Context(), "gastown/crew/max", "dispatch", "unknown"); err != nil {
-		t.Fatalf("Nudge: %v", err)
+	if _, ok := reflect.TypeOf(Town{}).FieldByName("NotificationLevel"); ok {
+		t.Error("Town still has a NotificationLevel field")
 	}
-	if got := ft.Sent("gt-crew-max"); len(got) != 1 {
-		t.Fatalf("sent = %q, want the nudge delivered (DND fails open)", got)
+	for _, name := range deliverPackageSources(t) {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("reading %s: %v", name, err)
+		}
+		for _, symbol := range []string{"NotificationLevel", "notificationLevel", "GetAgentNotificationLevel", "NotifyMuted"} {
+			if strings.Contains(string(src), symbol) {
+				t.Errorf("%s still names %q", name, symbol)
+			}
+		}
 	}
 }
 
@@ -354,17 +361,16 @@ func TestTownNudgesChannelMembers(t *testing.T) {
 		ft.SetIdle(s, true)
 	}
 	town, l := testTown(t, ft)
-	l.levels["gt-gastown-polecat-beta"] = beads.NotifyMuted
 	var reported []string
-	town.Member = func(m ChannelMember) { reported = append(reported, m.Session+":"+m.DND) }
+	town.Member = func(m ChannelMember) { reported = append(reported, m.Session) }
 
 	if err := town.Nudge(t.Context(), "channel:workers", "standup", "mayor"); err != nil {
 		t.Fatalf("Nudge(channel:workers): %v", err)
 	}
-	if want := []string{"gt-alpha:", "gt-beta:" + beads.NotifyMuted}; strings.Join(reported, ",") != strings.Join(want, ",") {
+	if want := []string{"gt-alpha", "gt-beta"}; strings.Join(reported, ",") != strings.Join(want, ",") {
 		t.Errorf("members = %q, want %q", reported, want)
 	}
-	for session, n := range map[string]int{"gt-alpha": 1, "gt-beta": 0, "gt-crew-max": 0} {
+	for session, n := range map[string]int{"gt-alpha": 1, "gt-beta": 1, "gt-crew-max": 0} {
 		if got := ft.Sent(session); len(got) != n {
 			t.Errorf("sent to %s = %q, want %d nudge(s)", session, got, n)
 		}

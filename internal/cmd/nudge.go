@@ -36,7 +36,7 @@ const (
 func init() {
 	rootCmd.AddCommand(nudgeCmd)
 	nudgeCmd.Flags().StringVarP(&nudgeMessageFlag, "message", "m", "", "Message to send")
-	nudgeCmd.Flags().BoolVarP(&nudgeForceFlag, "force", "f", false, "Send even if target has DND enabled, or --mode=immediate target is busy")
+	nudgeCmd.Flags().BoolVarP(&nudgeForceFlag, "force", "f", false, "Interrupt a busy target in --mode=immediate")
 	nudgeCmd.Flags().BoolVar(&nudgeStdinFlag, "stdin", false, "Read message from stdin (avoids shell quoting issues)")
 	nudgeCmd.Flags().BoolVar(&nudgeIfFreshFlag, "if-fresh", false, "Only send if caller's tmux session is <60s old (suppresses compaction nudges)")
 	nudgeCmd.Flags().StringVar(&nudgeModeFlag, "mode", NudgeModeWaitIdle, "Delivery mode: wait-idle (default), queue, or immediate")
@@ -78,10 +78,6 @@ Channel syntax:
   channel:<name>  Nudges all members of a named channel defined in
                   <town-root>/config/messaging.json under "nudge_channels".
                   Patterns like "gastown/polecats/*" are expanded.
-
-DND (Do Not Disturb):
-  If the target has DND enabled, the nudge is skipped.
-  Use --force to override DND and send anyway.
 
 Examples:
   gt nudge greenplace/furiosa "Check your mail and start working"
@@ -249,15 +245,9 @@ func runNudge(cmd *cobra.Command, args []string) (retErr error) {
 	cwd, _ := os.Getwd()
 	sender := deliver.Sender(cwd, townRoot, os.Getenv)
 
-	skipped := false
 	town := &deliver.Town{
 		Delivery: newNudgeDelivery(tmux.NewTmux(), townRoot),
 		Registry: townRegistry(),
-		Skipped: func(_, level string) {
-			skipped = true
-			fmt.Printf("%s Target has DND enabled (%s) - nudge skipped\n", style.Dim.Render("○"), level)
-			fmt.Printf("  Use %s to override\n", style.Bold.Render("--force"))
-		},
 	}
 
 	if channel, ok := strings.CutPrefix(target, "channel:"); ok {
@@ -266,25 +256,19 @@ func runNudge(cmd *cobra.Command, args []string) (retErr error) {
 	if err := town.Nudge(context.Background(), target, message, sender); err != nil {
 		return err
 	}
-	if !skipped {
-		fmt.Printf("%s Nudged %s (%s)\n", style.Bold.Render("✓"), target, nudgeModeFlag)
-	}
+	fmt.Printf("%s Nudged %s (%s)\n", style.Bold.Render("✓"), target, nudgeModeFlag)
 	return nil
 }
 
 // runNudgeChannel nudges all running members of a named channel through
 // town, printing each member's outcome and a summary.
 func runNudgeChannel(town *deliver.Town, channel, message, sender string) error {
-	town.Skipped = nil
 	town.Member = func(m deliver.ChannelMember) {
-		switch {
-		case m.DND != "":
-			fmt.Printf("  %s %s (DND: %s)\n", style.Dim.Render("○"), m.Session, m.DND)
-		case m.Err != nil:
+		if m.Err != nil {
 			fmt.Printf("  %s %s\n", style.ErrorPrefix, m.Session)
-		default:
-			fmt.Printf("  %s %s\n", style.SuccessPrefix, m.Session)
+			return
 		}
+		fmt.Printf("  %s %s\n", style.SuccessPrefix, m.Session)
 	}
 
 	fmt.Printf("Nudging channel %q (mode=%s)...\n\n", channel, nudgeModeFlag)
@@ -298,24 +282,18 @@ func runNudgeChannel(town *deliver.Town, channel, message, sender string) error 
 	}
 	fmt.Println()
 
-	var succeeded, skipped int
+	var succeeded int
 	var failures []string
 	for _, m := range members {
-		switch {
-		case m.DND != "":
-			skipped++
-		case m.Err != nil:
+		if m.Err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", m.Session, m.Err))
-		default:
-			succeeded++
+			continue
 		}
+		succeeded++
 	}
 	summary := fmt.Sprintf("Channel nudge complete: %d target(s) nudged", succeeded)
 	if len(failures) > 0 {
 		summary = fmt.Sprintf("Channel nudge complete: %d succeeded, %d failed", succeeded, len(failures))
-	}
-	if skipped > 0 {
-		summary += fmt.Sprintf(", %d skipped (DND)", skipped)
 	}
 	if err != nil {
 		fmt.Printf("%s %s\n", style.WarningPrefix, summary)

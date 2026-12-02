@@ -10,7 +10,7 @@
 // the escalation logic itself lives here (escalate.go) instead of in
 // internal/cmd. Nudges go in-process through TownNudger, which calls gt
 // nudge's own delivery (internal/nudge/deliver): wait-idle delivery, queue
-// fallback, DND, role-shortcut resolution and sender attribution, with the
+// fallback, role-shortcut resolution and sender attribution, with the
 // context's deadline in place of killing the process.
 package notify
 
