@@ -521,6 +521,10 @@ func (h *Hermetic) Finish(code int) int {
 	}
 	// First, before the teardown below starts or stops anything.
 	code = h.unitTier.Check(code, host.stderr)
+	// Before the container goes: a later bd call that finds it gone leaves no
+	// word of how it ended (gt-5bbmmm).
+	state, logTail := dockerContainerReads(doltCtr)
+	reportContainerAtFinish(host.stderr, code, state, logTail)
 	// No-op when no container was started; also covers containers started
 	// lazily by tests via RequireDoltContainer.
 	if err := host.terminateDolt(); errors.Is(err, ErrDoltCatalogChanged) {
