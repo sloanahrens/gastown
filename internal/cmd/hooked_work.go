@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,6 +49,26 @@ func listAssignedActiveWork(b beads.Client, assignee string) ([]*beads.Issue, er
 		return nil, err
 	}
 	return preferHooked(assignments), nil
+}
+
+// listAssignedActiveWorkAllRigs returns the work assigned to assignee in the
+// town database and in every registered rig's database, read in sorted rig
+// order. A database that cannot be read is an error naming it, with no work.
+func listAssignedActiveWorkAllRigs(open rigBeadsOpener, townRoot, assignee string) ([]*beads.Issue, error) {
+	rigNames, err := knownRigNames(townRoot)
+	if err != nil {
+		return nil, err
+	}
+	var all []*beads.Issue
+	for _, rigName := range append([]string{""}, rigNames...) {
+		dir := filepath.Join(townRoot, rigName)
+		work, err := listAssignedActiveWork(open(townRoot, dir), assignee)
+		if err != nil {
+			return nil, fmt.Errorf("reading assigned work from %s: %w", dir, err)
+		}
+		all = append(all, work...)
+	}
+	return preferHooked(all), nil
 }
 
 // listAssignedActiveWorkAcrossStatuses returns every active assignment for
