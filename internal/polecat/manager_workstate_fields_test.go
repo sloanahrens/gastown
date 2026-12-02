@@ -1,6 +1,7 @@
 package polecat
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -44,14 +45,28 @@ func TestManagerWorkstateFieldsRecord(t *testing.T) {
 }
 
 // TestManagerWorkstateFieldsUnreadable: an unreadable sandbox record is never a
-// free seat.
+// free seat. The hold comes from the failed fields read (GitCheckFailed), so the
+// blocker is the unknown git state, not the agent bead's clean status.
 func TestManagerWorkstateFieldsUnreadable(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _ := workstateFieldsManager(t)
 	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.CleanupStatus = "clean" })
 	writeSeatRecord(t, mgr, "toast", intent.Record{TurnState: "done", CleanupStatus: "clean"})
 	writeUnparseable(t, sandboxPath(mgr, "toast"))
-	if d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, ""); d.Reusable || d.SafeToNuke {
-		t.Fatalf("verdict = %s reusable=%v safe=%v blockers=%v, want an unreadable record to hold the seat", d.Verdict, d.Reusable, d.SafeToNuke, d.Blockers)
+	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
+	if blockers := strings.Join(d.Blockers, "\n"); d.Reusable || d.SafeToNuke || !strings.Contains(blockers, "git_state=unknown") {
+		t.Fatalf("verdict = %s reusable=%v safe=%v blockers=%v, want an unreadable record to hold the seat on git_state=unknown", d.Verdict, d.Reusable, d.SafeToNuke, d.Blockers)
+	}
+}
+
+// TestManagerWorkstateFieldsLastWorkBead: a record whose last work bead cannot be
+// shown holds the seat with mq-lookup-failed. The reuse fixtures seed that bead
+// so they do not trip this refusal (gt-mmmycx).
+func TestManagerWorkstateFieldsLastWorkBead(t *testing.T) {
+	t.Parallel()
+	mgr, _, _, _ := workstateFieldsManager(t)
+	writeSeatRecord(t, mgr, "toast", intent.Record{TurnState: "done", CleanupStatus: "clean", LastWorkBead: "gt-gone"})
+	if d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, ""); d.Reusable || d.Reason != "mq-lookup-failed" {
+		t.Fatalf("verdict = %s reusable=%v reason=%q blockers=%v, want a last work bead that cannot be shown to hold the seat with mq-lookup-failed", d.Verdict, d.Reusable, d.Reason, d.Blockers)
 	}
 }

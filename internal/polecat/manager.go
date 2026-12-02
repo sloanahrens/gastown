@@ -3570,8 +3570,11 @@ func (m *Manager) workstateInputForPolecat(name string, state State, issue strin
 	}
 	// The record's cleanup status, last work bead, agent and sandbox-record
 	// branch answer over the bead's fields; an unreadable record trusts none.
+	// The host measurement then runs on the unjudged seat, which GitCheckFailed
+	// holds whatever it finds.
 	fields, seatFieldsErr := m.SeatFields(name, beadFields)
 	if seatFieldsErr != nil {
+		m.warnf("could not read seat %s's fields, so its seat is held: %v", name, seatFieldsErr)
 		facts.GitCheckFailed = true
 		fields = nil
 	}

@@ -74,6 +74,7 @@ func TestManagerWorkstateRecordReuse(t *testing.T) {
 			t.Parallel()
 			mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
 			bd.Seed(beads.Issue{ID: "gt-old", Title: "old work", Status: tt.status})
+			bd.Seed(beads.Issue{ID: "gt-done", Title: "done work", Status: "closed"})
 			writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sbx-haiku", WorkBead: "gt-old", LastWorkBead: "gt-done"})
 			_, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: "gt-next", Agent: "sbx-flash"})
 			if !tt.held {
