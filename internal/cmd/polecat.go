@@ -1941,14 +1941,20 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, pr
 	// We need to read it directly from beads since manager doesn't expose it
 	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
 	assignee := fmt.Sprintf("%s/polecats/%s", rigName, polecatName)
-	agentIssue, fields, err := recoveryAgentBead(bd, preloadedAgentBeads, agentBeadID)
+	agentIssue, beadFields, beadErr := recoveryAgentBead(bd, preloadedAgentBeads, agentBeadID)
+	if beadErr != nil {
+		beadFields = nil // a failed read contributes no fields
+	}
+	// The intent record decides the seat's agent fields; an unreadable record
+	// refuses the check below rather than letting the bead stand in for it.
+	fields, seatErr := sandboxEnv.readSeatFields(filepath.Dir(r.Path), rigName, polecatName, beadFields)
 	var sandboxLive polecat.LiveGitState
 	sandboxed := false
 	// sandboxGone records the gateway's affirmative answer before the host
 	// worktree is measured: the lost-work rule reads it even when the
 	// measurement itself fails closed (gt-zgoo3).
 	sandboxGone := false
-	if err == nil && fields != nil && sandboxEnv.probe != nil {
+	if fields != nil && sandboxEnv.probe != nil {
 		sandboxLive, sandboxed = sandboxEnv.probe(strings.TrimSpace(fields.Agent), polecatSessionNameIn(rigName, polecatName))
 		if sandboxed {
 			sandboxGone = sandboxLive.Source == polecat.GitStateSourceLive
@@ -1962,6 +1968,16 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, pr
 		Branch:       p.Branch,
 		Issue:        p.Issue,
 		SandboxPhase: sandboxLive.SandboxPhase,
+	}
+	if seatErr != nil {
+		// An unreadable record decides nothing about the seat, so it blocks
+		// recovery rather than letting the bead or a git guess answer for it.
+		status.CleanupStatus, status.ReuseStatus = polecat.CleanupUnknown, "idle-recovery-needed"
+		status.NeedsRecovery, status.Verdict = true, polecat.WorkstateVerdictNeedsRecovery
+		status.Reason = "seat_record lookup_error: " + seatErr.Error()
+		status.SafeToNuke, status.Reusable, status.CountsTowardCapacity = false, false, true
+		status.Blockers = append(status.Blockers, status.Reason)
+		return status
 	}
 	beadTerminal := isAssignedBeadTerminal(bd, status.Issue)
 	// targetRefs is resolved once below, inside whichever branch actually
@@ -1996,7 +2012,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, pr
 		gitStateLoaded = true
 	}
 
-	if err != nil || fields == nil {
+	if fields == nil {
 		targetRefs, targetRefLookupFailed, mrForBranch, mrForBranchErr = recoveryTargetRefs(bd, status.Issue, status.ActiveMR, status.Branch)
 		// No agent bead reachable - fall back to a live git check.
 		//
@@ -2035,14 +2051,11 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, pr
 		applyWorkLandedToWorkstateFacts(&facts, nil, p.ClonePath, r.Path, bd, facts.HookBead, p.Branch)
 		input = polecat.NewWorkstateInput(facts)
 	} else {
-		// Use cleanup_status from agent bead, then overlay direct git and MQ facts.
-		// gt-ui2x: the bead was actually read here (fields != nil), unlike the
-		// no-agent-bead branch above — hook_bead/push_failed/mr_failed/active_mr
-		// below all came from this same read, so they're verified facts, not
-		// unread defaults. That is the precondition ResolveIgnoreCleanupStatus's
-		// agentBeadRead branch requires before a missing/unknown cleanup_status
-		// can clear on a live-clean probe.
-		facts.AgentBeadRead = true
+		// Use the seat's fields, then overlay direct git and MQ facts.
+		// gt-ui2x: the bead's own fields are what we used only when the record
+		// was silent (readSeatFields answers beadFields); a record answer carries
+		// no active_mr/push_failed/mr_failed, so its missing-cleanup hatch stays shut.
+		facts.AgentBeadRead = fields == beadFields
 		facts.CleanupStatus = polecat.CleanupStatus(fields.CleanupStatus)
 		status.ActiveMR = fields.ActiveMR
 		facts.ActiveMR = fields.ActiveMR
