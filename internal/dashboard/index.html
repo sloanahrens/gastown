@@ -4201,7 +4201,7 @@ function drawAttention() {
     // A filter with no chip on is the reader's own doing; otherwise the panel is
     // showing every row it holds and there is nothing waiting on them.
     if (!failed.length && !pending.length) box.append(el("div", "empty", shownOwners.size ? "nothing needs you" : "every owner chip is off"));
-    if (at.acked && at.acked.length) box.append(ackedLine(at));
+    appendAcked(box, at);
     return;
   }
   // The two groups are the panel's own order, each under its heading: what
@@ -4214,24 +4214,30 @@ function drawAttention() {
     for (const r of g.rows) box.append(attentionRow(r));
   }
   // Under the groups: the conditions a human acknowledged that still stand.
-  if (at.acked && at.acked.length) box.append(ackedLine(at));
+  appendAcked(box, at);
 }
 
 // ackedOpen is the acknowledged line's fold: open across a redraw (gt-g67zxx).
 let ackedOpen = false;
 
-// ackedLine is the closed line under the groups counting the acknowledged
-// conditions that still stand, acked_more included, with the oldest age; opened,
-// it draws one line per condition with its summary and age. No conditions, no
-// line (gt-g67zxx).
+// ackedCount counts the listed acknowledged conditions and those past the cap.
+function ackedCount(at) { return ((at && at.acked) || []).length + ((at && at.acked_more) || 0); }
+
+// appendAcked draws the line when any condition still stands. None, no line.
+function appendAcked(box, at) { if (ackedCount(at)) box.append(ackedLine(at)); }
+
+// ackedLine is the closed line counting the acknowledged conditions that still
+// stand, acked_more included, with the oldest age; opened, it draws one line per
+// condition with its summary and age (gt-g67zxx).
 function ackedLine(at) {
   const acked = (at && at.acked) || [];
-  if (!acked.length) return null;
-  const n = acked.length + (at.acked_more || 0);
+  const n = ackedCount(at);
   const items = () => acked.map(a => { const li = el("div", "aitem"); li.append(el("span", "asum", a.summary || ""), el("span", "aage", age(a.since))); return li; });
   const line = el("div", "afold"), head = el("button", "afold-head"), body = el("div", "afold-body"), caret = el("span", "caret", ackedOpen ? "▾" : "▸");
-  // The list is oldest first, so its first condition has stood longest.
-  head.append(caret, el("span", "atext", n + " acknowledged condition" + (n === 1 ? "" : "s") + " still standing (oldest " + age(acked[0].since) + ")"));
+  // The list is oldest first, so its first condition has stood longest; a count
+  // whose conditions are all past the cap has none listed to age.
+  const oldest = acked.length ? " (oldest " + age(acked[0].since) + ")" : "";
+  head.append(caret, el("span", "atext", n + " acknowledged condition" + (n === 1 ? "" : "s") + " still standing" + oldest));
   head.setAttribute("aria-expanded", String(ackedOpen));
   if (ackedOpen) body.append(...items());
   head.onclick = () => {

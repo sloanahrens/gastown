@@ -1106,14 +1106,14 @@ func TestThePanelCollapsesWhenNothingNeedsTheHuman(t *testing.T) {
 func TestAttentionAckedLine(t *testing.T) {
 	t.Parallel()
 
-	// A since is stamped before the page loads, whose clock is frozen at load.
-	stamp := func(ago time.Duration) string { return time.Now().UTC().Add(-ago).Format(time.RFC3339) }
+	dom := newPageDOM(t)
+	// Date a condition against the page's own clock, so its age comes out exact.
+	now := pageNow(t, dom)
 	acked := func(key, summary string, ago time.Duration) map[string]any {
-		return map[string]any{"key": key, "summary": summary, "since": stamp(ago)}
+		return map[string]any{"key": key, "summary": summary, "since": now.Add(-ago).Format(time.RFC3339)}
 	}
 	conds := []any{acked("disk:host", "the disk is full", 90*time.Minute), acked("slot:gastown", "the slot is held", 30*time.Minute)}
 	one := []any{acked("disk:host", "the disk is full", 30*time.Minute)}
-	dom := newPageDOM(t)
 	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{}, "acked": conds, "acked_more": 3}))
 
 	// Closed (the ▸ caret) and last, behind "nothing needs you": the line counts
@@ -1132,7 +1132,7 @@ func TestAttentionAckedLine(t *testing.T) {
 	}
 	// A redraw keeps it open, under the rows now drawn above it.
 	dom.call(t, "renderAttention", attentionState(map[string]any{
-		"rows": []any{map[string]any{"kind": "question", "owner": "operator", "id": "gt-q1", "title": "retry policy"}}, "acked": conds}))
+		"rows": []any{map[string]any{"kind": "question", "owner": "operator", "id": "gt-q1", "title": "retry policy"}}, "acked": conds, "acked_more": 3}))
 	if text := dom.element(t, "attention").Text; !strings.Contains(text, "▾"+head) || !strings.Contains(text, "the disk is full1h30m") || !strings.HasSuffix(text, "the slot is held30m") {
 		t.Errorf("after a redraw the line reads %q, want it still open onto the two, last", text)
 	}
@@ -1144,6 +1144,12 @@ func TestAttentionAckedLine(t *testing.T) {
 	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{}, "acked": []any{}}))
 	if text := dom.element(t, "attention").Text; strings.Contains(text, "acknowledged condition") {
 		t.Errorf("the panel reads %q with no conditions, want no line", text)
+	}
+	// Conditions past the cap with none listed still stand: the line names the
+	// count, with no oldest to age.
+	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{}, "acked": []any{}, "acked_more": 4}))
+	if text := dom.element(t, "attention").Text; !strings.Contains(text, "4 acknowledged conditions still standing") {
+		t.Errorf("the count-only line reads %q, want it naming the four", text)
 	}
 }
 
