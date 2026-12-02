@@ -99,7 +99,15 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if match == nil {
-		return noAgentMatch(cmd, agentBeadNotFoundMessage(role, rig, closedAgentBeads(matches)))
+		message := agentBeadNotFoundMessage(role, rig, closedAgentBeads(matches))
+		if agentsResolveJSON {
+			_ = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"error": message})
+			return NewSilentExit(1)
+		}
+		if agentsResolveQuiet {
+			return NewSilentExit(1)
+		}
+		return fmt.Errorf("%s", message)
 	}
 	if rig != "" && agentBeadSourceIsTown(match.Source) && !agentsResolveJSON {
 		return fmt.Errorf("agent bead %s was found only in %s; patrol await/state commands require a rig-local agent bead", match.ID, match.Source)
@@ -116,20 +124,6 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 
 	fmt.Fprintln(cmd.OutOrStdout(), match.ID)
 	return nil
-}
-
-// noAgentMatch reports "no such agent" and exits 1.
-func noAgentMatch(cmd *cobra.Command, message string) error {
-	if agentsResolveJSON {
-		if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"error": message}); err != nil {
-			return err
-		}
-		return NewSilentExit(1)
-	}
-	if agentsResolveQuiet {
-		return NewSilentExit(1)
-	}
-	return fmt.Errorf("%s", message)
 }
 
 // newestPolecatRecord answers the most recently updated polecat intent record,

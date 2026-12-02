@@ -54,8 +54,7 @@ func newestFromRecords(t *testing.T, town, rig string) (intent.Seat, bool, error
 	return newestPolecatRecord(town, rig)
 }
 
-// Of two records in different rigs the newest wins, and a town-level record
-// directly under agents/ is not a rig.
+// Of two records in different rigs the newest wins.
 func TestAgentsResolveRecordNewest(t *testing.T) {
 	t.Parallel()
 	town := recordTown(t)
@@ -126,8 +125,7 @@ func TestAgentsResolveRecordError(t *testing.T) {
 	}
 }
 
-// A record removed after intent.Exists saw it reads as an empty record; it is
-// never a seat, and a real record beside it still answers.
+// An empty record is never a seat; a real record beside it still answers.
 func TestAgentsResolveRecordRemoved(t *testing.T) {
 	t.Parallel()
 	town := recordTown(t)
@@ -143,8 +141,7 @@ func TestAgentsResolveRecordRemoved(t *testing.T) {
 	}
 }
 
-// A named rig sees only its own records, and equal times go to the smaller
-// seat string.
+// A named rig sees only its own records; equal times go to the smaller seat.
 func TestAgentsResolveRecordScope(t *testing.T) {
 	t.Parallel()
 	t.Run("named rig", func(t *testing.T) {
@@ -160,8 +157,7 @@ func TestAgentsResolveRecordScope(t *testing.T) {
 	t.Run("tie goes to the smaller seat", func(t *testing.T) {
 		t.Parallel()
 		town := recordTown(t)
-		// The listing order (alpha, then alpha.beta) is not the seat-string
-		// order (alpha.beta/... sorts first), so only the tie-break picks it.
+		// alpha.beta sorts before alpha, so only the tie-break picks it.
 		writeRecord(t, town, "alpha", constants.RolePolecat, "one", recordTimes)
 		writeRecord(t, town, "alpha.beta", constants.RolePolecat, "two", recordTimes)
 		seat, found, err := newestFromRecords(t, town, "")
@@ -171,8 +167,7 @@ func TestAgentsResolveRecordScope(t *testing.T) {
 	})
 }
 
-// A town with no record answers not found and no error, whether every rig is
-// searched or one is named.
+// A town with no record answers not found and no error.
 func TestAgentsResolveRecordNone(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
