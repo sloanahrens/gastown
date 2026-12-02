@@ -3799,6 +3799,7 @@ function renderOM(s) {
     // The rework fold reads the review log, not the om records, so a failed or
     // absent om read must not take it or its unreadable alarm with it (gt-ddxrq).
     omRework(box, s.rework);
+    omReworkRead(s.rework, readOf(s, "rework"));
     // The weekly trend reads the Mango analysis, not the om records, so a
     // failed om read draws it too, and it stays the body's last block (gt-6611bi).
     const unreadableTrend = omWeeklyTrend(s.mango);
@@ -3917,6 +3918,7 @@ function renderOM(s) {
   // The rework fold sits under Stats: both read the review log, and the figures
   // the note carries expand here (gt-ddxrq).
   omRework(box, s.rework);
+  omReworkRead(s.rework, readOf(s, "rework"));
 
   // Scores: the score histogram (approvals and review rejections by decile; red
   // below the threshold) and the by-day table.
@@ -4528,6 +4530,15 @@ function omRework(box, r) {
   }
   if (rows.length) f.body.append(panelTable(heads, rows));
   for (const name of empty) f.body.append(el("div", "empty", name + ": no om reviews"));
+}
+
+// omReworkRead says above the rework fold's figures that their read failed or
+// went old, so the kept table is never drawn as current (gt-nnz6hq).
+function omReworkRead(rw, r) {
+  const f = panelFolds["om.rework"];
+  if (!f || !rw || rw.unavailable || !r) return;
+  if (r.error) f.body.prepend(el("div", "surow badc", "the read failed; this is the last good review log"));
+  else if (r.stale) f.body.prepend(el("div", "surow warnc", "this review log is stale"));
 }
 
 // reworkRowDrawn says whether a window's bar gets a row: one review is noise
@@ -6232,7 +6243,7 @@ const PANES = {
   // rework reading that moves draws the pane even when the om read has not
   // changed (gt-bz0pn, gt-ddxrq). The body's weekly trend reads the Mango
   // analysis, so a push that moves only s.mango redraws the pane too (gt-6611bi).
-  om: {sec: "om", body: ["om"], read: s => [s.om, s.rework, readInput(s, "om"), s.mango], draw: s => renderOM(s)},
+  om: {sec: "om", body: ["om"], read: s => [s.om, s.rework, readInput(s, "om"), readInput(s, "rework"), s.mango], draw: s => renderOM(s)},
   events: {sec: "events", body: ["events"], read: s => s.alerts, draw: s => renderEvents(s)},
 };
 const PANE_NAMES = Object.keys(PANES);
