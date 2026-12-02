@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/style"
@@ -157,11 +156,11 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	}
 
 	// Everything below is written for a seat only this sling holds. The spawn
-	// wrote this sling's bead into the seat's agent bead (hook_bead, state
-	// spawning); a sling that claimed the seat since overwrote it with its own,
-	// and releasing the claim, resetting the slot or removing the sandbox and
-	// branch under it would destroy that sling's work (gt-7izlwj). So read the
-	// seat's record and agent bead before touching anything.
+	// wrote this sling's bead into the seat's intent record; a sling that
+	// claimed the seat since overwrote it with its own, and releasing the
+	// claim, resetting the slot or removing the sandbox and branch under it
+	// would destroy that sling's work (gt-7izlwj). So read the seat's record
+	// before touching anything.
 	//
 	// The read and the release below are two steps, not one atomic step: a
 	// sling can claim the seat in between. No lock spans the two — the window
@@ -173,8 +172,8 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	heldBead, found, err := s.seatHeldBead(rigName, spawnInfo.PolecatName)
 	switch {
 	case err != nil:
-		// An unreadable record or agent bead does not say who holds the seat,
-		// so its slot and branch are not this sling's to undo. The seat claim
+		// An unreadable record does not say who holds the seat, so its slot
+		// and branch are not this sling's to undo. The seat claim
 		// still goes back: no session will ever exist for this spawn, and a
 		// leaked claim shadows a free seat until its TTL (gt-t8q5).
 		// releaseSeatClaim drops only this spawn's own claim file and needs no
@@ -189,7 +188,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 				spawnInfo.AgentID(), recordErr.err)
 			return
 		}
-		s.warnf("Could not read %s's agent bead to see who holds its seat: %v; leaving its slot and branch alone",
+		s.warnf("Could not read %s's seat to see who holds it: %v; leaving its slot and branch alone",
 			spawnInfo.AgentID(), err)
 		return
 	case found && heldBead != "" && heldBead != spawnedFor:
@@ -294,22 +293,18 @@ func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookW
 }
 
 // seatRecordError is a seat's intent record that cannot be read. Its caller
-// warns about the record, naming the source that failed, rather than about the
-// agent bead.
+// warns about the record, naming the source that failed.
 type seatRecordError struct{ err error }
 
 func (e seatRecordError) Error() string { return e.err.Error() }
 
 func (e seatRecordError) Unwrap() error { return e.err }
 
-// seatHeldBead is the bead seat rigName/polecatName holds: the work bead its
-// intent record names when the record answers with one, else its agent bead's
-// hook. A record that answers with no work bead settles nothing: an escalated
-// or deferred turn keeps its hook on the agent bead (gt-jsnbb8), so the empty
-// work bead never means the seat holds no work, and the agent bead's hook
-// answers exactly as for a silent record. found is false only when neither
-// source names a seat. A record or agent bead that cannot be read is an
-// error, never a seat with no claimant.
+// seatHeldBead is the bead seat rigName/polecatName holds, as its intent
+// record names it. found is false when the record names no work bead: an
+// empty work bead means the seat holds none, so there is no fallback to the
+// agent bead. A record that cannot be read is an error, never a seat with no
+// claimant.
 func (s slingRollback) seatHeldBead(rigName, polecatName string) (hookBead string, found bool, err error) {
 	if s.townErr != nil {
 		return "", false, s.townErr
@@ -325,13 +320,5 @@ func (s slingRollback) seatHeldBead(rigName, polecatName string) (hookBead strin
 	if _, workBead, answered := seatfacts.State(facts); answered && workBead != "" {
 		return workBead, true, nil
 	}
-	agentBeadID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(s.townRoot, rigName), rigName, polecatName)
-	_, fields, err := beads.GetAgentBead(s.stores.pinnedAt(resolveBeadDirFromTownRoot(s.townRoot, agentBeadID)), agentBeadID)
-	if err != nil {
-		return "", false, err
-	}
-	if fields == nil {
-		return "", false, nil
-	}
-	return strings.TrimSpace(fields.HookBead), true, nil
+	return "", false, nil
 }

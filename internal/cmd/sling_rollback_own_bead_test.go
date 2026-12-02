@@ -18,7 +18,7 @@ func TestSlingRollbackReleasesItsOwnBead(t *testing.T) {
 		"gt-other": {"hooked", pearl},
 	}}
 	f := newRollbackFixture(t, nil, rel)
-	f.seedSeatAgentBead(t, "gastown", "Toast", "gt-other", "spawning")
+	f.seedSeatHeldBead(t, "gastown", "Toast", "gt-other")
 
 	f.r.cleanupSpawned(&SpawnedPolecatInfo{
 		RigName: "gastown", PolecatName: "Toast", HookBead: "gt-own",
@@ -52,7 +52,7 @@ func TestSlingRollbackRestoresItsOwnBead(t *testing.T) {
 	const pearl = "gastown/polecats/pearl"
 	rel := &fakeWorkReleaser{beads: map[string][2]string{"gt-own": {"hooked", toast}}}
 	f := newRollbackFixture(t, nil, rel)
-	f.seedSeatAgentBead(t, "gastown", "Toast", "gt-other", "spawning")
+	f.seedSeatHeldBead(t, "gastown", "Toast", "gt-other")
 	f.r.survivingWork = func(string, string) (string, error) { return "polecat/pearl/gt-own+mu5wzd6q", nil }
 
 	f.r.cleanupSpawned(&SpawnedPolecatInfo{
@@ -83,7 +83,7 @@ func TestSlingRollbackLeavesAMovedBead(t *testing.T) {
 	const granite = "gastown/polecats/granite"
 	rel := &fakeWorkReleaser{beads: map[string][2]string{"gt-own": {"hooked", granite}}}
 	f := newRollbackFixture(t, nil, rel)
-	f.seedSeatAgentBead(t, "gastown", "Toast", "gt-other", "spawning")
+	f.seedSeatHeldBead(t, "gastown", "Toast", "gt-other")
 	f.r.survivingWork = func(string, string) (string, error) { return "polecat/granite/gt-own+mu5wzd6q", nil }
 
 	f.r.cleanupSpawned(&SpawnedPolecatInfo{

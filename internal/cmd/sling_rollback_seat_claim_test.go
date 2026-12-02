@@ -7,28 +7,28 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 )
 
-// seedSeatAgentBead writes the agent bead of the seat rigName/polecatName,
-// with hookBead in its hook_bead field, into the fixture's work database.
-func (f *rollbackFixture) seedSeatAgentBead(t *testing.T, rigName, polecatName, hookBead, state string) {
+// seedSeatHeldBead makes the seat rigName/polecatName's intent record name
+// workBead as the bead it holds.
+func (f *rollbackFixture) seedSeatHeldBead(t *testing.T, rigName, polecatName, workBead string) {
 	t.Helper()
-	prefix := beads.GetPrefixForRig(f.r.townRoot, rigName)
-	f.work.Seed(beads.Issue{
-		ID:   beads.PolecatBeadIDWithPrefix(prefix, rigName, polecatName),
-		Type: "agent",
-		Description: "role_type: polecat\nrig: " + rigName +
-			"\nagent_state: " + state + "\nhook_bead: " + hookBead + "\n",
-	})
+	f.r.readSeatFacts = func(_ string, s intent.Seat) (seatfacts.Facts, error) {
+		if s.Rig != rigName || s.Name != polecatName {
+			return seatfacts.Facts{}, nil
+		}
+		return seatfacts.Facts{WorkBead: workBead}, nil
+	}
 }
 
-// TestSlingRollbackLeavesASeatAnotherSlingHolds: the agent bead a spawn writes
-// names the bead that spawn was for. When it names a different bead, another
-// sling has claimed the seat since, so the deferred sling's rollback must not
-// reset the slot or remove the sandbox and branch under it (gt-7izlwj). Its
-// own seat claim still goes back: a claim belongs to one spawn, so releasing
-// it cannot drop the sling that holds the seat (gt-tnoa6f).
+// TestSlingRollbackLeavesASeatAnotherSlingHolds: the intent record a spawn
+// writes names the bead that spawn was for. When it names a different bead,
+// another sling has claimed the seat since, so the deferred sling's rollback
+// must not reset the slot or remove the sandbox and branch under it
+// (gt-7izlwj). Its own seat claim still goes back: a claim belongs to one
+// spawn, so releasing it cannot drop the sling that holds the seat (gt-tnoa6f).
 func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -44,7 +44,7 @@ func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 			t.Parallel()
 			rel := &fakeWorkReleaser{beads: map[string][2]string{}}
 			f := newRollbackFixture(t, nil, rel)
-			f.seedSeatAgentBead(t, "gastown", "Toast", "gt-wlrgk8", "spawning")
+			f.seedSeatHeldBead(t, "gastown", "Toast", "gt-wlrgk8")
 			var lines []string
 			f.r.log = func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
 
@@ -72,10 +72,10 @@ func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 	}
 }
 
-// TestSlingRollbackUndoesTheSeatThisSlingHolds: the agent bead naming the bead
-// this sling spawned for is the seat this sling still holds, so the rollback
-// undoes it as it always has: the claim is released, a fresh spawn's sandbox
-// and created branch are removed, and a reused seat's slot is reset.
+// TestSlingRollbackUndoesTheSeatThisSlingHolds: the intent record naming the
+// bead this sling spawned for is the seat this sling still holds, so the
+// rollback undoes it as it always has: the claim is released, a fresh spawn's
+// sandbox and created branch are removed, and a reused seat's slot is reset.
 func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 	t.Parallel()
 	const agent = "gastown/polecats/Toast"
@@ -83,24 +83,24 @@ func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 		name         string
 		hookBead     string // the spawn record's bead; "" reads the rollback's own
 		fresh        bool
-		noAgentBead  bool // the seat has no agent bead at all
+		noRecord     bool // the seat has no intent record at all
 		wantRemoved  bool
 		wantBranchRm bool
 		wantReset    bool
 	}{
 		{name: "fresh spawn: claim and created branch removed", hookBead: "", fresh: true, wantRemoved: true, wantBranchRm: true},
 		{name: "reused seat: claim and slot reset", hookBead: "gt-ug7zed", fresh: false, wantReset: true},
-		// A seat with no agent bead names no other claimant, so the rollback
-		// keeps none of the reserved steps (gt-7izlwj).
-		{name: "no agent bead: claim and created branch removed", fresh: true, noAgentBead: true, wantRemoved: true, wantBranchRm: true},
+		// A seat with no record names no other claimant, so the rollback keeps
+		// none of the reserved steps (gt-7izlwj).
+		{name: "no record: claim and created branch removed", fresh: true, noRecord: true, wantRemoved: true, wantBranchRm: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rel := &fakeWorkReleaser{beads: map[string][2]string{"gt-ug7zed": {"hooked", agent}}}
 			f := newRollbackFixture(t, nil, rel)
-			if !tc.noAgentBead {
-				f.seedSeatAgentBead(t, "gastown", "Toast", "gt-ug7zed", "spawning")
+			if !tc.noRecord {
+				f.seedSeatHeldBead(t, "gastown", "Toast", "gt-ug7zed")
 			}
 
 			f.r.cleanupSpawned(&SpawnedPolecatInfo{
@@ -127,30 +127,37 @@ func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 	}
 }
 
-// TestSlingRollbackKeepsTheSlotAndBranchWhenTheHolderIsUnknown: an agent bead
-// that cannot be read, or a rollback with no town root to read it in, does not
-// say who holds the seat, so the rollback leaves the slot and the branch and
-// warns (gt-7izlwj). The seat claim still goes back, because no session will
-// ever exist for this spawn (gt-t8q5).
+// TestSlingRollbackKeepsTheSlotAndBranchWhenTheHolderIsUnknown: an intent
+// record that cannot be read, or a rollback with no town root to read it in,
+// does not say who holds the seat, so the rollback leaves the slot and the
+// branch and warns (gt-7izlwj). The seat claim still goes back, because no
+// session will ever exist for this spawn (gt-t8q5).
 func TestSlingRollbackKeepsTheSlotAndBranchWhenTheHolderIsUnknown(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name  string
-		setup func(f *rollbackFixture)
+		name     string
+		setup    func(f *rollbackFixture)
+		wantWarn string // the exact warning prefix the rollback logs for this failure
 	}{
-		{name: "the agent bead cannot be read", setup: func(f *rollbackFixture) {
-			f.work.FailWith("show", errors.New("dolt unreachable"))
-		}},
-		{name: "the town root cannot be found", setup: func(f *rollbackFixture) {
-			f.r.townErr = errors.New("not in a town")
-		}},
+		{name: "the intent record cannot be read",
+			wantWarn: "Could not read gastown/polecats/Toast's intent record to see who holds its seat",
+			setup: func(f *rollbackFixture) {
+				f.r.readSeatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+					return seatfacts.Facts{}, errors.New("dolt unreachable")
+				}
+			}},
+		{name: "the town root cannot be found",
+			wantWarn: "Could not read gastown/polecats/Toast's seat to see who holds it",
+			setup: func(f *rollbackFixture) {
+				f.r.townErr = errors.New("not in a town")
+			}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rel := &fakeWorkReleaser{beads: map[string][2]string{}}
 			f := newRollbackFixture(t, nil, rel)
-			f.seedSeatAgentBead(t, "gastown", "Toast", "gt-ug7zed", "spawning")
+			f.seedSeatHeldBead(t, "gastown", "Toast", "gt-ug7zed")
 			tc.setup(f)
 			var lines []string
 			f.r.log = func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
@@ -169,7 +176,7 @@ func TestSlingRollbackKeepsTheSlotAndBranchWhenTheHolderIsUnknown(t *testing.T) 
 			if len(rel.resets) != 0 {
 				t.Errorf("reset the slot without reading who holds the seat: %v", rel.resets)
 			}
-			if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "agent bead") }) {
+			if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, tc.wantWarn) }) {
 				t.Errorf("the unknown holder was not warned about: %q", lines)
 			}
 		})
