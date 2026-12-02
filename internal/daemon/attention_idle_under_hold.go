@@ -70,7 +70,8 @@ func (d *Daemon) resetIdleUnderHold() {
 // the hold's oldest reason start (gt-mgaetw). The key is derived from the hold
 // record on every tick, so a hold whose oldest reason clears while a younger
 // one remains escalates once more, and the ticks after that send nothing. A
-// send that fails is not recorded, so the next tick attempts it again.
+// send that fails is not recorded, so the next tick attempts it again, and the
+// failing tick's item Summary says the escalation was not delivered.
 func (s *attentionSources) collectIdleUnderHold(ctx context.Context) ([]attention.Item, error) {
 	rec, holdErr := dispatch.ReadRedHold(s.d.config.TownRoot)
 	if holdErr == nil && len(rec.Reasons) == 0 {
@@ -93,9 +94,10 @@ func (s *attentionSources) collectIdleUnderHold(ctx context.Context) ([]attentio
 		key := idleUnderHoldEscalationKey(rec)
 		if !s.d.idleUnderHoldEscalationSent(key) {
 			if err := s.d.escalateAlertCtx(ctx, key, idleUnderHoldSource, verdict.Summary); err != nil {
-				// The helper logs the drop. This names the retry, and the key
-				// stays unrecorded so the next tick attempts the send again
-				// rather than reading the silence as escalated.
+				// The key stays unrecorded so the next tick attempts the send
+				// again rather than reading the silence as escalated, and this
+				// tick's item says the send did not arrive.
+				item.Summary += " escalation not delivered: " + err.Error()
 				if s.d.logger != nil {
 					s.d.logger.Printf("idle_under_hold: escalation %s not delivered; retrying next tick", key)
 				}

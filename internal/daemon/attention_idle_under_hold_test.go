@@ -101,9 +101,10 @@ func idleUnderHoldTestDaemon(t *testing.T) (*Daemon, *notifyfake.Recorder) {
 	return d, rec
 }
 
-// TestIdleUnderHoldFailedSendRetries pins that a failed escalation send is
-// retried on the next tick, once (gt-mgaetw).
-func TestIdleUnderHoldFailedSendRetries(t *testing.T) {
+// TestIdleUnderHoldEscalationFailureRetriesNextTick pins that a failed
+// escalation send is retried on the next tick, once, and the tick that then
+// succeeds is not repeated (gt-q79tvo).
+func TestIdleUnderHoldEscalationFailureRetriesNextTick(t *testing.T) {
 	t.Parallel()
 	d, rec := idleUnderHoldTestDaemon(t)
 	idleUnderHoldHoldSince(t, d, idleUnderHoldNowAt.Add(-idleUnderHoldEscalateAfter))
@@ -125,6 +126,51 @@ func TestIdleUnderHoldFailedSendRetries(t *testing.T) {
 	_, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
 	require.NoError(t, err)
 	require.Len(t, rec.Escalations(), 2, "and only once")
+}
+
+// TestIdleUnderHoldEscalationFailureIsLoud pins that the tick whose send failed
+// says so on its item (gt-q79tvo): the Summary names the undelivered escalation
+// and the error, while the tick that delivers carries the plain Summary.
+func TestIdleUnderHoldEscalationFailureIsLoud(t *testing.T) {
+	t.Parallel()
+	d, rec := idleUnderHoldTestDaemon(t)
+	idleUnderHoldHoldSince(t, d, idleUnderHoldNowAt.Add(-idleUnderHoldEscalateAfter))
+
+	refused := errors.New("notifier refused")
+	rec.Fail(notifyfake.KindEscalate, refused)
+	items, err := idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Contains(t, items[0].Summary, "escalation not delivered: "+refused.Error())
+
+	rec.Fail(notifyfake.KindEscalate, nil)
+	items, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.NotContains(t, items[0].Summary, "escalation not delivered", "a delivered tick does not carry the failure")
+}
+
+// TestIdleUnderHoldFailureNoHoldNothingToRetry pins that a town with no red
+// hold sends nothing and records nothing, so no retry is pending (gt-q79tvo):
+// two quiet ticks with a failing notifier configured attempt no send, and the
+// first hold still escalates once.
+func TestIdleUnderHoldFailureNoHoldNothingToRetry(t *testing.T) {
+	t.Parallel()
+	d, rec := idleUnderHoldTestDaemon(t)
+	rec.Fail(notifyfake.KindEscalate, errors.New("notifier refused"))
+
+	for i := 0; i < 2; i++ {
+		items, err := idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+		require.NoError(t, err)
+		require.Empty(t, items, "no hold raises no item")
+	}
+	require.Empty(t, rec.Escalations(), "no hold attempts no escalation")
+
+	rec.Fail(notifyfake.KindEscalate, nil)
+	idleUnderHoldHoldSince(t, d, idleUnderHoldNowAt.Add(-idleUnderHoldEscalateAfter))
+	_, err := idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+	require.NoError(t, err)
+	require.Len(t, rec.Escalations(), 1, "the first hold still sends, so the quiet ticks recorded nothing")
 }
 
 // TestIdleUnderHoldEscalationState pins the escalation record across ticks
