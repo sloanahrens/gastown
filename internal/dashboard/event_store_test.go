@@ -2,7 +2,10 @@ package dashboard
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -143,5 +146,104 @@ func TestFoldEventLines(t *testing.T) {
 		if last.ID != "new" {
 			t.Errorf("last kept line is %s, want new (the newest added alert)", last.ID)
 		}
+	})
+}
+
+func TestAppendEvents(t *testing.T) {
+	t.Parallel()
+	alert := func(id string, hour int) Alert {
+		return Alert{ID: id, At: time.Date(2026, 12, 1, hour, 0, 0, 0, time.UTC), Level: "info", Key: "k", Title: id}
+	}
+	line := func(tb testing.TB, id string, hour int) string {
+		tb.Helper()
+		b, err := json.Marshal(alert(id, hour))
+		if err != nil {
+			tb.Fatalf("marshal alert %s: %v", id, err)
+		}
+		return string(b) + "\n"
+	}
+	priorFile := func(tb testing.TB, path, content string) {
+		tb.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			tb.Fatalf("write %s: %v", path, err)
+		}
+	}
+	wantFile := func(tb testing.TB, path, want string) {
+		tb.Helper()
+		got, err := os.ReadFile(path)
+		if err != nil {
+			tb.Fatalf("read %s: %v", path, err)
+		}
+		if string(got) != want {
+			tb.Errorf("%s:\n got %q\nwant %q", path, got, want)
+		}
+	}
+	refused := func(tb testing.TB, path, prior string, alerts []Alert) {
+		tb.Helper()
+		priorFile(tb, path, prior)
+		if err := AppendEvents(path, alerts); err == nil {
+			tb.Fatalf("AppendEvents(%s): no error", path)
+		}
+		wantFile(tb, path, prior)
+	}
+
+	t.Run("a first append creates the file and a second keeps the first lines", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "events.jsonl")
+		if err := AppendEvents(path, []Alert{alert("a", 11)}); err != nil {
+			t.Fatalf("first AppendEvents: %v", err)
+		}
+		wantFile(t, path, line(t, "a", 11))
+		if err := AppendEvents(path, []Alert{alert("b", 12)}); err != nil {
+			t.Fatalf("second AppendEvents: %v", err)
+		}
+		wantFile(t, path, line(t, "a", 11)+line(t, "b", 12))
+	})
+
+	t.Run("no alerts writes nothing", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "sub", "events.jsonl")
+		if err := AppendEvents(path, nil); err != nil {
+			t.Fatalf("AppendEvents: %v", err)
+		}
+		if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("AppendEvents made %s with no alerts to write: %v", filepath.Dir(path), err)
+		}
+	})
+
+	t.Run("a directory that cannot be made is refused", func(t *testing.T) {
+		t.Parallel()
+		blocker := filepath.Join(t.TempDir(), "blocker")
+		priorFile(t, blocker, "keep")
+		if err := AppendEvents(filepath.Join(blocker, "sub", "events.jsonl"), []Alert{alert("a", 11)}); err == nil {
+			t.Fatal("AppendEvents: no error when the directory cannot be made")
+		}
+		wantFile(t, blocker, "keep")
+	})
+
+	t.Run("a file that cannot be read is refused", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "events.jsonl")
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatalf("make a directory at the path: %v", err)
+		}
+		if err := AppendEvents(path, []Alert{alert("a", 11)}); err == nil {
+			t.Fatal("AppendEvents: no error when the path is a directory")
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.IsDir() {
+			t.Errorf("AppendEvents changed the directory at the path: %v", err)
+		}
+	})
+
+	t.Run("a fold error leaves the file unchanged", func(t *testing.T) {
+		t.Parallel()
+		refused(t, filepath.Join(t.TempDir(), "events.jsonl"), line(t, "a", 11), []Alert{{Title: "no id"}})
+	})
+
+	t.Run("a failed write leaves the file unchanged", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), strings.Repeat("n", 250))
+		refused(t, path, line(t, "a", 11), []Alert{alert("b", 12)})
 	})
 }
