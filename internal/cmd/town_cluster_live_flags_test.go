@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 )
 
 // liveFlagsParts is the fixture pieces 2 to 8 return, one value per field.
@@ -15,7 +17,7 @@ func liveFlagsParts() liveParts {
 		tracker:             liveTrackerFlags{tracker: true, trackerDSNSecret: "tracker-dsn", trackerBackup: true, trackerBackupImage: "dump:1"},
 		dashboard:           liveDashboardFlags{dashboard: true, dashboardCPURequest: "100m", bdGatewayURL: "http://bd.example"},
 		sizes:               liveSizes{cpu: "4", cpuRequest: "2", memory: "8Gi", hostGateway: "192.168.64.1", forgeHost: "forge.example"},
-		hostPaths:           liveHostPaths{doltBackup: "/d", townStateBackup: "/t", cloudReports: "/r", cloudReleases: "/l"},
+		hostPaths:           liveHostPaths{doltBackup: k8sdaemon.DoltBackupPath, townStateBackup: "/t", cloudReports: "/r", cloudReleases: "/l"},
 		relays:              liveRelays{proxyImage: "proxy@sha256:1", gatewayProxyCPU: "1", registryProxyCPU: "1", polecatImage: "polecat@sha256:2"},
 		mountedSecrets:      []string{"hm-config"},
 		mountedSecretsGiven: true,
@@ -45,7 +47,7 @@ func liveFlagsWant(configDir, openShellConfigDir string) clusterRenderFlags {
 		configDir:                     configDir,
 		openShellConfigDir:            openShellConfigDir,
 		forgeHost:                     "forge.example",
-		doltBackupHostPath:            "/d",
+		doltBackupHostPath:            k8sdaemon.DoltBackupPath,
 		townStateBackupHostPath:       "/t",
 		cloudReportsHostPath:          "/r",
 		cloudReleasesHostPath:         "/l",
@@ -169,6 +171,57 @@ func TestLiveFlagsAssembleRefusal(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.wantSub) {
 				t.Errorf("error = %q, want it to name %q", err, tc.wantSub)
+			}
+			if !reflect.DeepEqual(got, clusterRenderFlags{}) {
+				t.Errorf("flags = %#v, want the zero value", got)
+			}
+		})
+	}
+}
+
+// liveFlagsSecret is a value a refusal row puts in a flag validate prints; the
+// error must not carry it, since it stands for a value read from a Deployment.
+const liveFlagsSecret = "SECRET-IMAGE-VALUE"
+
+// TestLiveFlagsAssembleRefusesARecordTheRenderWould drives each refusal. A live
+// dashboard with no gateway flags is refused with its own message naming the
+// flags; each validate refusal returns errLiveFlagsInvalid. Every row returns the
+// zero flags, and its error carries neither the secret value nor the placeholder
+// --out.
+func TestLiveFlagsAssembleRefusesARecordTheRenderWould(t *testing.T) {
+	t.Parallel()
+	xdg := func(key string) string { return map[string]string{"XDG_CONFIG_HOME": "/xdg"}[key] }
+	noHome := func() (string, error) { return "", errors.New("no home") }
+	cases := []struct {
+		name    string
+		mutate  func(*liveParts)
+		wantErr error
+		wantSub string
+	}{
+		{"tracker with no relay image", func(p *liveParts) { p.relays.proxyImage = "" }, errLiveFlagsInvalid, ""},
+		{"a flag the render requires", func(p *liveParts) { p.sizes.cpu = "" }, errLiveFlagsInvalid, ""},
+		{"a flag whose value validate prints", func(p *liveParts) { p.hostPaths.doltBackup = liveFlagsSecret }, errLiveFlagsInvalid, ""},
+		{"dashboard with no gateway", func(p *liveParts) { p.gateway = liveGatewayFlags{} }, nil, "--bd-gateway-replicas"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			parts := liveFlagsParts()
+			tc.mutate(&parts)
+			got, err := assembleLiveFlags(parts, xdg, noHome)
+			if err == nil {
+				t.Fatalf("assembleLiveFlags = %#v, nil; want the refusal", got)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("error = %q, want %q", err, tc.wantErr)
+			}
+			if tc.wantSub != "" && !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("error = %q, want it to name %q", err, tc.wantSub)
+			}
+			for _, leak := range []string{liveFlagsSecret, liveFlagsValidateOut} {
+				if strings.Contains(err.Error(), leak) {
+					t.Errorf("error = %q, want no %q in it", err, leak)
+				}
 			}
 			if !reflect.DeepEqual(got, clusterRenderFlags{}) {
 				t.Errorf("flags = %#v, want the zero value", got)
