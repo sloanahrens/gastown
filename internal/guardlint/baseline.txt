@@ -73,3 +73,5 @@ internal/doctor/dolt_remote_leftovers_check.go:readSyncRemote
 internal/beads/client_helpers.go:resetAgentBeadIf
 # deliberate errors.Is(err, fs.ErrNotExist) narrowing: an absent backup directory or database means the backup is not there (false, nil); every other stat error is returned
 internal/cmd/update_probes.go:*updateProbes.isDirectory
+# deliberate os.ErrNotExist narrowing: a missing record answers false with no error; every other stat or read error is returned (gt-0duey0)
+internal/intent/intent.go:Exists

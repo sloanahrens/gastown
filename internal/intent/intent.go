@@ -700,6 +700,35 @@ func readPath(path string) (Record, error) {
 	return r, nil
 }
 
+// Exists reports whether the seat has an intent record: true when a record is
+// present and parses, false and no error when it is absent (including one
+// removed while being read), and an error when it is present but unreadable or
+// malformed, or the stat fails for another reason.
+func Exists(townRoot string, s Seat) (bool, error) {
+	path := s.Path(townRoot)
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("statting intent record %q: %w", path, err)
+	}
+	// Read directly rather than through readPath: a record removed between
+	// the stat and the read is gone, and a caller that refuses a removal on a
+	// present record must not read that as present.
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path built from the town root
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading intent record %q: %w", path, err)
+	}
+	var r Record
+	if err := json.Unmarshal(data, &r); err != nil {
+		return false, fmt.Errorf("malformed intent record %q: %w", path, err)
+	}
+	return true, nil
+}
+
 // lockTimeout bounds the wait for a seat's record lock.
 const lockTimeout = 10 * time.Second
 
