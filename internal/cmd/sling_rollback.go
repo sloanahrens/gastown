@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
@@ -27,6 +30,9 @@ type slingRollback struct {
 	newReleaser      func(townRoot, hookWorkDir string) polecatWorkReleaser
 	survivingWork    func(townRoot, beadID string) (string, error)
 	openSandbox      func(townRoot, rigName string) (spawnedPolecatSandbox, error)
+	// readSeatFacts is seatfacts.Read when nil: a unit-tier seam that supplies
+	// a record instead of writing one into a town.
+	readSeatFacts func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
 
 	// log collects the rollback's decision lines. Nil writes them to the
 	// console; unit tests collect them instead of swapping process stdio.
@@ -148,7 +154,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	// spawning); a sling that claimed the seat since overwrote it with its own,
 	// and releasing the claim, resetting the slot or removing the sandbox and
 	// branch under it would destroy that sling's work (gt-7izlwj). So read the
-	// agent bead before touching anything.
+	// seat's record and agent bead before touching anything.
 	//
 	// The read and the release below are two steps, not one atomic step: a
 	// sling can claim the seat in between. No lock spans the two — the window
@@ -160,12 +166,21 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	heldBead, found, err := s.seatHeldBead(rigName, spawnInfo.PolecatName)
 	switch {
 	case err != nil:
-		// An unreadable agent bead does not say who holds the seat, so its
-		// slot and branch are not this sling's to undo. The seat claim still
-		// goes back: no session will ever exist for this spawn, and a leaked
-		// claim shadows a free seat until its TTL (gt-t8q5). releaseSeatClaim
-		// drops only this spawn's own claim file and needs no town root.
+		// An unreadable record or agent bead does not say who holds the seat,
+		// so its slot and branch are not this sling's to undo. The seat claim
+		// still goes back: no session will ever exist for this spawn, and a
+		// leaked claim shadows a free seat until its TTL (gt-t8q5).
+		// releaseSeatClaim drops only this spawn's own claim file and needs no
+		// town root.
 		s.releaseSeat(spawnInfo)
+		var recordErr seatRecordError
+		if errors.As(err, &recordErr) {
+			// The record is where the seat's held bead lives now, so its
+			// failure gets its own line naming the record.
+			s.warnf("Could not read %s's intent record to see who holds its seat: %v; leaving its slot and branch alone",
+				spawnInfo.AgentID(), recordErr.err)
+			return
+		}
 		s.warnf("Could not read %s's agent bead to see who holds its seat: %v; leaving its slot and branch alone",
 			spawnInfo.AgentID(), err)
 		return
@@ -249,13 +264,37 @@ func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookW
 	releasePolecatWork(rel, spawnInfo.AgentID(), beadID, resetSlot)
 }
 
-// seatHeldBead is the bead the agent bead of seat rigName/polecatName says its
-// hook holds. found is false when the seat has no agent bead: it names no
-// other claimant, so the rollback has nothing to leave alone. An agent bead
-// that cannot be read is an error, never "no claimant".
+// seatRecordError is a seat's intent record that cannot be read. Its caller
+// warns about the record, naming the source that failed, rather than about the
+// agent bead.
+type seatRecordError struct{ err error }
+
+func (e seatRecordError) Error() string { return e.err.Error() }
+
+func (e seatRecordError) Unwrap() error { return e.err }
+
+// seatHeldBead is the bead seat rigName/polecatName holds: the work bead its
+// intent record names when the record answers with one, else its agent bead's
+// hook. A record that answers with no work bead settles nothing: an escalated
+// or deferred turn keeps its hook on the agent bead (gt-jsnbb8), so the empty
+// work bead never means the seat holds no work, and the agent bead's hook
+// answers exactly as for a silent record. found is false only when neither
+// source names a seat. A record or agent bead that cannot be read is an
+// error, never a seat with no claimant.
 func (s slingRollback) seatHeldBead(rigName, polecatName string) (hookBead string, found bool, err error) {
 	if s.townErr != nil {
 		return "", false, s.townErr
+	}
+	readFacts := s.readSeatFacts
+	if readFacts == nil {
+		readFacts = seatfacts.Read
+	}
+	facts, err := readFacts(s.townRoot, polecatIntentSeat(rigName, polecatName))
+	if err != nil {
+		return "", false, seatRecordError{err}
+	}
+	if _, workBead, answered := seatfacts.State(facts); answered && workBead != "" {
+		return workBead, true, nil
 	}
 	agentBeadID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(s.townRoot, rigName), rigName, polecatName)
 	_, fields, err := beads.GetAgentBead(s.stores.pinnedAt(resolveBeadDirFromTownRoot(s.townRoot, agentBeadID)), agentBeadID)
