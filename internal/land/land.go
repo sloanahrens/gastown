@@ -259,6 +259,10 @@ type Lander struct {
 	// RecordErr: the owner's only notice must not fail silently. Nil reports
 	// nothing.
 	RejectionAlert func(key, message string) error
+	// Rejected, when set, is told each refusal the lander records with the work
+	// and a copy of the refusal, after the refusal line is logged (gt-oz5etx).
+	// It returns nothing and cannot change the landing. Nil reports nothing.
+	Rejected func(w Work, rej Rejection)
 	// Records keeps landing records a bead write could not make, so the process
 	// does not lose them (gt-r2rmz6). Nil keeps none.
 	Records *RecordQueue
@@ -2427,6 +2431,9 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 		line += fmt.Sprintf(" (target tip %s)", rej.TargetTip)
 	}
 	l.logf("%s", line)
+	if l.Rejected != nil {
+		l.Rejected(w, *rej)
+	}
 	if !repeat {
 		// A refused write fails at once, not retried; the queue keeps it for a
 		// later pass (gt-r2rmz6, gt-2yutrf).
