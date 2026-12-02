@@ -627,7 +627,7 @@ gate-test:
 	@# -p and each test binary's GOMAXPROCS are the CPU quota, read once here
 	@# (gt-g9fnsa): a job sees NumCPU under a narrower cgroup quota and goes
 	@# throttled, so its wall must track the quota. A failed run stops the gate.
-	@umask 022; trap 'killtree() { for c in $$(pgrep -P "$$1" 2>/dev/null); do killtree "$$c"; done; kill "$$1" 2>/dev/null; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$cover" ] && rm -f "$$cover"; exit 130' INT TERM; \
+	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$cover" ] && rm -f "$$cover"; exit 130' INT TERM; \
 	q=$$(go run ./internal/testpolicy/cmd/cpuquota) || { echo "gate: FAILED at cpuquota" >&2; exit 1; }; \
 	case $$q in ''|*[!0-9]*) echo "gate: FAILED at cpuquota" >&2; exit 1;; esac; \
 	cover=$$(mktemp) || { echo "gate: FAILED at cover profile" >&2; exit 1; }; \
