@@ -143,11 +143,16 @@ func TestReapStaleSandboxHook(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := newStaleHook(t, tt.opts)
+			before := staleHookClaim(t, s).SlungBead
+			wantAfter := before
+			if tt.wantReap {
+				wantAfter = ""
+			}
 			if got := s.reap(); got != tt.wantReap {
 				t.Fatalf("reapStaleSandboxHook = %v, want %v", got, tt.wantReap)
 			}
-			if released := staleHookClaim(t, s).SlungBead == ""; released != tt.wantReap {
-				t.Errorf("claim released = %v, want %v", released, tt.wantReap)
+			if after := staleHookClaim(t, s).SlungBead; after != wantAfter {
+				t.Errorf("claim %q became %q after the reap, want %q", before, after, wantAfter)
 			}
 			if s.hook() != tt.opts.hook {
 				t.Errorf("agent bead hook = %q, want %q untouched", s.hook(), tt.opts.hook)
@@ -287,10 +292,11 @@ func TestReapStaleSandboxHookWithUnreadableRegistryReapsNothing(t *testing.T) {
 }
 
 // crashedSandboxSeat runs the crash path for a dead sandbox seat whose work
-// was handed back, through checkPolecatHealth, the daemon's own call site. It
-// returns the agent bead's hook and the seat's intent claim after the pass, the
-// gateway questions asked, and the daemon's log.
-func crashedSandboxSeat(t *testing.T, sandboxExists bool) (hook, claim string, asked []string, logged string) {
+// was handed back, through checkPolecatHealth, the daemon's own call site. The
+// seat's intent record holds claimBead on the hooked work. It returns the agent
+// bead's hook and the seat's intent claim after the pass, the gateway questions
+// asked, and the daemon's log.
+func crashedSandboxSeat(t *testing.T, sandboxExists bool, claimBead string) (hook, claim string, asked []string, logged string) {
 	t.Helper()
 	const rig, name = "myr", "mycat"
 	town := t.TempDir()
@@ -309,9 +315,10 @@ func crashedSandboxSeat(t *testing.T, sandboxExists bool) (hook, claim string, a
 
 	bd := newWorkBD(t)
 	bd.db.Seed(beads.Issue{ID: staleHookWork, Status: "open", UpdatedAt: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)})
-	// The seat's intent record names the work and holds the claim on it; without
-	// the work the crash path finds nothing to reap, and the reap releases the claim.
-	writeJSONFile(t, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}.Path(town), intent.Record{WorkBead: staleHookWork, SlungBead: staleHookWork})
+	// The seat's intent record names the work and holds claimBead. Without the
+	// work the crash path finds nothing to reap; a claim on the reaped bead is
+	// released.
+	writeJSONFile(t, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}.Path(town), intent.Record{WorkBead: staleHookWork, SlungBead: claimBead})
 
 	var logBuf strings.Builder
 	d := &Daemon{
@@ -346,7 +353,7 @@ func crashedSandboxSeat(t *testing.T, sandboxExists bool) (hook, claim string, a
 // would otherwise follow. The agent bead's hook is left as it is.
 func TestCheckPolecatHealth_ReapsStaleSandboxHook(t *testing.T) {
 	t.Parallel()
-	hook, claim, asked, logged := crashedSandboxSeat(t, false)
+	hook, claim, asked, logged := crashedSandboxSeat(t, false, staleHookWork)
 	if !strings.Contains(logged, "CRASH DETECTED") {
 		t.Errorf("expected CRASH DETECTED for the dead seat, got: %q", logged)
 	}
@@ -371,7 +378,7 @@ func TestCheckPolecatHealth_ReapsStaleSandboxHook(t *testing.T) {
 // patrol and falls through to its restart decision.
 func TestCheckPolecatHealth_LeavesHookWhenSandboxStillExists(t *testing.T) {
 	t.Parallel()
-	hook, claim, asked, logged := crashedSandboxSeat(t, true)
+	hook, claim, asked, logged := crashedSandboxSeat(t, true, staleHookWork)
 	if hook != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", hook, staleHookWork)
 	}
@@ -383,6 +390,28 @@ func TestCheckPolecatHealth_LeavesHookWhenSandboxStillExists(t *testing.T) {
 	}
 	if !strings.Contains(logged, "Crash of myr/mycat") {
 		t.Errorf("expected the crash to fall through to restart handling, got: %q", logged)
+	}
+}
+
+// A crash of a sandbox seat whose claim names another bead releases nothing:
+// the claim clear only gives back a claim on the reaped bead. The crash handler
+// therefore falls through to the restart decision instead of returning early,
+// and the agent bead's hook is left as it is.
+func TestCrashStaleHookClaimOtherBeadFallsThrough(t *testing.T) {
+	t.Parallel()
+	hook, claim, asked, logged := crashedSandboxSeat(t, false, "gt-other")
+	if claim != "gt-other" {
+		t.Errorf("claim = %q after the crash pass, want the other bead's claim untouched", claim)
+	}
+	if hook != staleHookWork {
+		t.Errorf("agent bead hook = %q after the crash pass, want %q untouched", hook, staleHookWork)
+	}
+	if len(asked) != 1 || asked[0] != "gw1|myr-mycat" {
+		t.Errorf("gateway asked %v, want one question so the claim clear was reached", asked)
+	}
+	if !strings.Contains(logged, "Crash of myr/mycat not restarted") &&
+		!strings.Contains(logged, "Crash of myr/mycat left to patrol_scan") {
+		t.Errorf("claim on another bead did not fall through to the restart decision, got: %q", logged)
 	}
 }
 
