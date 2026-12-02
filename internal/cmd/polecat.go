@@ -1812,6 +1812,13 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "warning: failed to list tmux sessions: %v — every seat gets the full check\n", sessionErr)
 	}
 
+	// The record is the seat's own account of its turn; it outranks the stale
+	// bead the batch preloaded (gt-1qmign).
+	townRoot := filepath.Dir(r.Path)
+	record := func(rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+		return townSeatAgentFields(townRoot, rigName, polecatName, beadFields)
+	}
+
 	statuses := make([]RecoveryStatus, 0, len(polecatNames))
 	for _, polecatName := range polecatNames {
 		p, err := mgr.Get(polecatName)
@@ -1822,7 +1829,7 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		if sessionErr == nil {
-			if idle, ok := recoveryBatchShortcut(sessions, agentBeadsByID, polecatBeadIDForRig(r, rigName, polecatName), rigName, polecatName, p); ok {
+			if idle, ok := recoveryBatchShortcut(sessions, agentBeadsByID, polecatBeadIDForRig(r, rigName, polecatName), rigName, polecatName, p, record); ok {
 				statuses = append(statuses, idle)
 				continue
 			}
@@ -1843,20 +1850,44 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// recoveryBatchShortcut answers a polecat from the batch's preloaded agent bead
-// and its one session read, without the per-directory bd and git probes. It
-// reports false for every seat that needs the full check. Only the preloaded map
-// is consulted, never recoveryAgentBead's per-ID fallback: that read is the bd
-// call this shortcut exists to avoid.
-func recoveryBatchShortcut(sessions polecatSessionSet, preloaded map[string]*beads.Issue, agentBeadID, rigName, polecatName string, p *polecat.Polecat) (RecoveryStatus, bool) {
+// recoveryBatchRecordRead answers a seat's agent fields from its intent record,
+// the fields a preloaded agent bead supplies when the record is silent. A test
+// replaces it to drive the record's answer.
+type recoveryBatchRecordRead func(rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
+
+// recoveryBatchShortcut answers a polecat from the batch's preloaded agent bead,
+// its seat record and its one session read, without the per-directory bd and
+// git probes. A preloaded bead's fields are resolved through the record first,
+// so a record that says working outranks a stale idle bead; a record that cannot
+// be read sends the seat to the full check, as does a seat with no preloaded
+// bead. A seat the record left unclearable reports the record's agent state in
+// its reason. Only the preloaded map is consulted, never recoveryAgentBead's
+// per-ID fallback: that read is the bd call this shortcut exists to avoid.
+func recoveryBatchShortcut(sessions polecatSessionSet, preloaded map[string]*beads.Issue, agentBeadID, rigName, polecatName string, p *polecat.Polecat, record recoveryBatchRecordRead) (RecoveryStatus, bool) {
 	// p.Issue is the canonical hooked work in the direct-tracking model, where
 	// the agent bead's hook_bead is already empty while a work bead is assigned.
 	if p.Issue != "" {
 		return RecoveryStatus{}, false
 	}
 	fields := recoveryBatchFields(preloaded, agentBeadID)
+	if fields == nil {
+		// No preloaded bead: the record is never read, so it cannot clear a seat
+		// whose agent bead was absent. The full check probes the seat.
+		return RecoveryStatus{}, false
+	}
+	resolved, err := record(rigName, polecatName, fields)
+	if err != nil {
+		return RecoveryStatus{}, false
+	}
+	fromRecord := resolved != nil && resolved != fields
+	fields = resolved
 	_, hasSession := sessions.lookup(rigName, polecatName)
 	if !recoveryBatchIdle(fields, hasSession) {
+		if fromRecord {
+			// Name the record's state, so a record verdict reads apart from the
+			// read error answered above.
+			return RecoveryStatus{Rig: rigName, Polecat: polecatName, Reason: "record-state-" + fields.AgentState}, false
+		}
 		return RecoveryStatus{}, false
 	}
 	return idleRecoveryStatus(rigName, polecatName, p, fields), true

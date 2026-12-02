@@ -200,7 +200,7 @@ func TestRecoveryBatchShortcut(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := &polecat.Polecat{Name: "toast", Branch: "polecat/toast/gt-abc", Issue: tt.issue}
-			status, ok := recoveryBatchShortcut(tt.sessions, tt.preload, beadID, "gastown", "toast", p)
+			status, ok := recoveryBatchShortcut(tt.sessions, tt.preload, beadID, "gastown", "toast", p, silentRecord)
 			if ok != tt.want {
 				t.Fatalf("recoveryBatchShortcut ok = %v, want %v (status %+v)", ok, tt.want, status)
 			}
