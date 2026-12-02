@@ -296,7 +296,7 @@ func liveSeatKeys(live []poolSession) map[string]bool {
 }
 
 // poolSeatBatch answers the seat reads of one tick from one batched read per
-// rig: the rig's assigned work and the references its agent beads name, which
+// rig: the rig's assigned work and the references its intent records name, which
 // readSourceIssues prefetches so the seat read follows them without a live read
 // (gt-u8rbh, gt-4efmk). The seat's own fields come from its intent record in the
 // batch as they do in the per-seat read; the agent beads are not a field source
@@ -336,10 +336,9 @@ const poolSeatRigReads = 4
 
 // rigSeatBatch is one rig's reads. store is the rig's client, which the
 // per-seat fallback reads too. assigned and held come from the rig's work list,
-// and are nil when that read failed; agents is nil when no agent bead was
-// answered, which leaves readSourceIssues with no reference to prefetch. A rig
-// whose work list failed falls back to the per-seat reads: its references cost
-// one batch and its assignments one live read each. held holds the work beads by
+// and are nil when that read failed. A rig whose work list failed falls back to
+// the per-seat reads: its references cost one batch and its assignments one live
+// read each. held holds the work beads by
 // id — those the list returned, plus the hook and source-issue beads a later
 // batch added — and an id it does not hold is read live, as the per-seat read
 // does.
@@ -369,8 +368,7 @@ type rigSeatBatch struct {
 }
 
 // parsedAgent is one batched agent bead's parse: what a live read of the bead
-// would have returned. The batch parses each bead once and answers the
-// references readSourceIssues prefetches from that parse.
+// would have returned. readAgents parses each bead once, here.
 type parsedAgent struct {
 	fields *beads.AgentFields
 	err    error
@@ -673,16 +671,16 @@ func (rb *rigSeatBatch) read(townRoot, rigName string) error {
 		}
 	}
 	rb.readAgents(ids)
-	rb.readSourceIssues()
+	rb.readSourceIssues(townRoot, rigName, names)
 	return nil
 }
 
 // readAgents answers the polecats' agent beads from the work list and, for the
 // beads that list does not carry — one filed closed, deferred or pinned, none
 // of which an assigned-work list asks for, or one whose list record is not
-// whole (listedAgentBeadComplete) — one ShowMultiple. The preload is
-// readSourceIssues': a bead it could not ask about contributes no references,
-// and the seat's own fields come from its intent record either way (gt-fqlkmr).
+// whole (listedAgentBeadComplete) — one ShowMultiple. The seat's own fields come
+// from its intent record either way (gt-fqlkmr), and so do the references
+// readSourceIssues prefetches, so nothing here feeds them.
 func (rb *rigSeatBatch) readAgents(ids []string) {
 	agents := make(map[string]*beads.Issue, len(ids))
 	asked := make(map[string]bool, len(ids))
@@ -730,7 +728,7 @@ type rosterAgentField struct {
 }
 
 // rosterAgentFields is the one list of description keys the seat read takes
-// from an agent bead (poolPolecatSeatStateWith and readSourceIssues): the role
+// from an agent bead (poolPolecatSeatStateWith): the role
 // and state it reads the disposition from, the hook and source-issue references
 // it follows, and the cleanup, MR, branch and agent facts it feeds the
 // workstate classifier. A field the seat read starts taking is added here, and
@@ -850,34 +848,19 @@ func agentDescriptionKeys(description string) map[string]bool {
 	return keys
 }
 
-// readSourceIssues reads the beads the polecats' hook references and source-issue
-// hints name, so the seat read answers them from the batch. The work list holds
-// every live one (open, in progress or hooked), so only the rest, the closed
-// ones a polecat last worked, cost a read: one batched read for them, which a
-// failure leaves out so each is read live. A rig whose agent beads did not batch
-// reads nothing here.
-func (rb *rigSeatBatch) readSourceIssues() {
-	if rb.agents == nil {
-		return
-	}
+// readSourceIssues prefetches the beads the polecats' intent records name that
+// the work list does not hold, in one batched read, which a failure leaves out so
+// each is read live. It runs whether or not any agent bead was batched.
+func (rb *rigSeatBatch) readSourceIssues(townRoot, rigName string, names []string) {
 	if rb.held == nil {
 		rb.held = map[string]*beads.Issue{}
 	}
 	var missing []string
 	seen := map[string]bool{}
-	for id := range rb.agents {
-		read := rb.parsed[id]
-		if read.err != nil || read.fields == nil {
-			continue
-		}
-		// The same two references the seat read follows, named the same way, so
-		// each one it reads is one the batch already holds or asks for.
-		for _, ref := range []string{agentSourceIssueHint("", read.fields), strings.TrimSpace(read.fields.HookBead)} {
-			if ref == "" || seen[ref] {
-				continue
-			}
-			seen[ref] = true
-			if _, ok := rb.held[ref]; !ok {
+	for _, name := range names {
+		for _, ref := range poolSeatRecordRefs(townRoot, rigName, name) {
+			if _, ok := rb.held[ref]; !ok && !seen[ref] {
+				seen[ref] = true
 				missing = append(missing, ref)
 			}
 		}
@@ -893,9 +876,8 @@ func (rb *rigSeatBatch) readSourceIssues() {
 }
 
 // poolSeatRecordRefs answers a polecat's prefetch references from its intent
-// record: the source-issue hint and the hook bead, in the order readSourceIssues
-// collects them from an agent bead, each one once. A record that cannot be read,
-// or a seat that answers no fields, has none.
+// record: the source-issue hint, then the hook bead, each one once. A record that
+// cannot be read, or a seat that answers no fields, has none.
 func poolSeatRecordRefs(townRoot, rigName, polecatName string) []string {
 	fields, err := townSeatAgentFields(townRoot, rigName, polecatName, nil)
 	if err != nil || fields == nil {
