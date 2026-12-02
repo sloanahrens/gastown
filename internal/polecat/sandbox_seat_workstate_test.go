@@ -738,6 +738,65 @@ func TestGoneSandboxWithHostWorktreeDirtOrStashBlocks(t *testing.T) {
 	}
 }
 
+// managerGoneSeatJudgedBranch drives the reuse gate for a gone sandbox seat
+// whose agent bead recorded no branch and whose host judgement names judgedBranch
+// (gt-kc7nt2). onOrigin puts that branch on the rig's origin.
+func managerGoneSeatJudgedBranch(t *testing.T, judgedBranch string, onOrigin bool) WorkstateDisposition {
+	t.Helper()
+	mgr, mayorRig, bd, _, w := canonicalWithPolecats(t, true, "toast")
+	if onOrigin {
+		// The rig's origin is mayor/rig itself, so a refs/heads ref written
+		// there is a branch on origin.
+		w.SetRef(t, mayorRig, "refs/heads/"+judgedBranch, w.rev(t, mayorRig, "main"))
+	}
+	if _, err := bd.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
+		t.Fatal(err)
+	}
+	// The gateway's gone answer carries the judged branch; the host worktree is
+	// left to be measured for real and the bead records none.
+	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
+		f.Agent, f.Branch, f.HookBead, f.LastSourceIssue = "deepseek-flash-sandbox", "", "", "gt-work"
+	})
+	mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
+		return SandboxSeatGitState(judgedBranch, false, nil, "sb"), true
+	}
+	return mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
+}
+
+// The manager's reuse check treats a gone seat's judged branch on origin as
+// preserved work even though the agent bead recorded no branch (gt-kc7nt2).
+func TestManagerGoneSeatBranchOnOrigin(t *testing.T) {
+	t.Parallel()
+	d := managerGoneSeatJudgedBranch(t, "polecat/toast/gt-work+j2", true)
+
+	if d.GitStateSource != GitStateSourceLive {
+		t.Fatalf("git state = %q %q, want live", d.GitStateSource, d.GitStateReason)
+	}
+	if !d.Reusable || !d.SafeToNuke {
+		t.Errorf("reusable=%v safe=%v (reason=%s blockers=%v), want the judged branch on origin to preserve the work",
+			d.Reusable, d.SafeToNuke, d.Reason, d.Blockers)
+	}
+}
+
+// A judged branch absent from origin is lost work; a blank judged branch keeps
+// the unknown answer the blank record always got (gt-kc7nt2).
+func TestManagerGoneSeatBranchOtherRows(t *testing.T) {
+	t.Parallel()
+	absent := managerGoneSeatJudgedBranch(t, "polecat/toast/gt-work+j2", false)
+	if absent.Reason != "sandbox-work-lost" || !absent.NeedsRecovery || absent.Reusable || absent.SafeToNuke {
+		t.Errorf("judged branch absent from origin: reason=%s reusable=%v safe=%v needs_recovery=%v, want lost work",
+			absent.Reason, absent.Reusable, absent.SafeToNuke, absent.NeedsRecovery)
+	}
+
+	blank := managerGoneSeatJudgedBranch(t, "", false)
+	if blank.GitStateSource != GitStateSourceUnknown || !strings.Contains(blank.GitStateReason, "records no branch") {
+		t.Errorf("blank judged branch: git state = %q %q, want unknown naming the blank record", blank.GitStateSource, blank.GitStateReason)
+	}
+	if blank.Reusable || blank.SafeToNuke || blank.Reason == "sandbox-work-lost" {
+		t.Errorf("blank judged branch decided %+v: want neither reusable, safe to nuke, nor lost work", blank)
+	}
+}
+
 // A seat whose sandbox still exists keeps today's answer byte for byte: the
 // host worktree is not consulted, and the running sandbox is the git state.
 func TestRunningSandboxSeatKeepsTodaysGitCheckFailed(t *testing.T) {

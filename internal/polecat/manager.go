@@ -3636,7 +3636,10 @@ func (m *Manager) workstateInputForPolecat(name string, state State, issue strin
 		sandboxLive = sandboxSeatHostGitState(m.gits, sandboxLive, clonePath, m.rig.Path, strings.TrimSpace(fields.Branch))
 		applySandboxSeatFacts(&facts, sandboxLive, fields)
 		if gone {
-			m.applySandboxLostWorkFacts(&facts, fields, sourceHint, name)
+			// A gone seat's bead may record no branch; the host judgement above
+			// resolved the one the sandbox pushed, so the lost-work check asks
+			// origin about that branch (gt-kc7nt2).
+			m.applySandboxLostWorkFacts(&facts, SandboxSeatFieldsWithBranch(fields, sandboxLive), sourceHint, name)
 		}
 	} else {
 		targetRefs = m.measureHostWorktreeFacts(&facts, fields, clonePath)
