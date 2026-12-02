@@ -102,3 +102,50 @@ func TestLiveVolume(t *testing.T) {
 		})
 	}
 }
+
+// TestLiveHostAliasIP holds liveHostAliasIP to the ip of the alias entry that
+// lists a hostname, the absence it answers, and the shapes it refuses.
+func TestLiveHostAliasIP(t *testing.T) {
+	t.Parallel()
+	const deployment = `{"spec":{"template":{"spec":{"hostAliases":[{"ip":"10.43.130.32","hostnames":["forgejo","git.local"]},{"ip":"192.168.5.2","hostnames":["host.docker.internal"]}]}}}}`
+	cases := []struct {
+		name, live, hostname, want, wantErr string
+		wantFound                           bool
+	}{
+		{name: "a listed hostname answers its ip", live: deployment, hostname: "forgejo", want: "10.43.130.32", wantFound: true},
+		{name: "another hostname of an entry answers the same ip", live: deployment, hostname: "git.local", want: "10.43.130.32", wantFound: true},
+		{name: "a hostname of another entry answers its ip", live: deployment, hostname: "host.docker.internal", want: "192.168.5.2", wantFound: true},
+		{name: "an absent hostname answers absent", live: deployment, hostname: "absent.local"},
+		{name: "an entry with no hostnames answers absent", live: `{"spec":{"template":{"spec":{"hostAliases":[{"ip":"10.0.0.1"}]}}}}`, hostname: "forgejo"},
+		{name: "an absent hostAliases field answers absent", live: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`, hostname: "forgejo"},
+		{name: "a missing pod spec is refused", live: `{"spec":{}}`, hostname: "forgejo", wantErr: "spec.template.spec is missing or not an object"},
+		{name: "a hostAliases field that is not a list is refused", live: `{"spec":{"template":{"spec":{"hostAliases":{"ip":"10.0.0.1"}}}}}`, hostname: "forgejo", wantErr: "spec.template.spec.hostAliases is not a list"},
+		{name: "an entry that is not an object is refused", live: `{"spec":{"template":{"spec":{"hostAliases":["forgejo"]}}}}`, hostname: "forgejo", wantErr: "spec.template.spec.hostAliases[0] is not an object"},
+		{name: "an entry ip that is not a string is refused", live: `{"spec":{"template":{"spec":{"hostAliases":[{"ip":7,"hostnames":["forgejo"]}]}}}}`, hostname: "forgejo", wantErr: "spec.template.spec.hostAliases[0].ip is not a string"},
+		{name: "an entry with no ip is refused", live: `{"spec":{"template":{"spec":{"hostAliases":[{"hostnames":["forgejo"]}]}}}}`, hostname: "forgejo", wantErr: "spec.template.spec.hostAliases[0].ip is not a string"},
+		{name: "a hostnames field that is not a list is refused", live: `{"spec":{"template":{"spec":{"hostAliases":[{"ip":"10.0.0.1","hostnames":"forgejo"}]}}}}`, hostname: "forgejo", wantErr: "spec.template.spec.hostAliases[0].hostnames is not a list"},
+		{name: "a hostname entry that is not a string is refused", live: `{"spec":{"template":{"spec":{"hostAliases":[{"ip":"10.0.0.1","hostnames":[7]}]}}}}`, hostname: "forgejo", wantErr: "spec.template.spec.hostAliases[0].hostnames[0] is not a string"},
+		{name: "two entries listing one hostname are refused", live: `{"spec":{"template":{"spec":{"hostAliases":[{"ip":"10.0.0.1","hostnames":["forgejo"]},{"ip":"10.0.0.2","hostnames":["forgejo"]}]}}}}`, hostname: "forgejo", wantErr: "spec.template.spec.hostAliases has two entries that list the hostname"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gotIP, found, err := liveHostAliasIP(liveDecoded(t, tc.live), tc.hostname)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("liveHostAliasIP() error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("liveHostAliasIP() error = %v", err)
+			}
+			if gotIP != tc.want {
+				t.Errorf("liveHostAliasIP() ip = %q, want %q", gotIP, tc.want)
+			}
+			if found != tc.wantFound {
+				t.Errorf("liveHostAliasIP() found = %v, want %v", found, tc.wantFound)
+			}
+		})
+	}
+}
