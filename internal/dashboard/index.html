@@ -42,7 +42,7 @@ h1{font-size:15px;margin:0;letter-spacing:.08em;text-transform:uppercase;color:v
 #conn{font-size:12px;color:var(--dim)}
 #conn.on::before{content:"● ";color:var(--green)}#conn.off::before{content:"● ";color:var(--red)}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px}
-@media (max-width:1000px){.grid{grid-template-columns:1fr}}
+@media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.grid .col{min-width:0}}
 section.wide{margin-top:12px}
 .col{display:flex;flex-direction:column;gap:12px;min-width:0}
 section{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-width:0}
@@ -221,6 +221,7 @@ section>h2 .r:not([hidden])+.foldsum{margin-left:0}
 .nrow .ncmt:hover{color:var(--text)}
 #forgejo{max-height:240px;overflow:auto}
 #forgejo.folded{display:none}
+section[data-fold="forgejo"]>.body{overflow-x:auto}
 .feedhead{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;padding:2px 0 3px;color:var(--dim);font:inherit;font-size:11px;letter-spacing:.04em;text-align:left;cursor:pointer}
 .feedhead:hover{color:var(--text)}
 .feedhead .caret{display:inline-block;width:10px}
