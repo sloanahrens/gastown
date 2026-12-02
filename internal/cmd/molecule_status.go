@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
@@ -85,6 +86,31 @@ func buildAgentBeadID(identity string, role Role, townRoot string) string {
 	default:
 		return ""
 	}
+}
+
+// resolveHookAgentBeadID reports the agent id gt hook status shows for target:
+// a polecat's from its intent record, empty when that record is absent or
+// unreadable with no bead read; every other role keeps the bead check (gt-wgfmdn).
+func resolveHookAgentBeadID(target string, role Role, townRoot, workDir string, b beads.Client) string {
+	seatRole, rig, name := parseRoleString(target)
+	agentBeadID := buildAgentBeadID(target, role, townRoot)
+	if agentBeadID == "" {
+		return ""
+	}
+	if seatRole == RolePolecat {
+		if recorded, err := intent.Exists(townRoot, intent.Seat{Rig: rig, Role: string(seatRole), Name: name}); err != nil || !recorded {
+			return ""
+		}
+		return agentBeadID
+	}
+	agentB := b
+	if path := beads.ResolveHookDir(townRoot, agentBeadID, workDir); path != workDir {
+		agentB = beads.New(path)
+	}
+	if agentBead, err := agentB.Show(agentBeadID); err != nil || !beads.IsAgentBead(agentBead) {
+		return ""
+	}
+	return agentBeadID
 }
 
 // MoleculeProgressInfo contains progress information for a molecule instance.
@@ -318,21 +344,10 @@ func runMoleculeStatus(cmd *cobra.Command, args []string) error {
 	// returning the agent bead to display and the hooked bead it found. Called
 	// in a retry loop for polecats to handle Dolt propagation lag.
 	lookupHookedWork := func() (agentBeadID string, hookBead *beads.Issue) {
-		// Resolve agent bead ID for display purposes only.
-		// Agent bead's hook_bead field is no longer maintained (updateAgentHookBead is
-		// a no-op since hq-l6mm5), so reading it returns stale data. See GH#2371.
-		agentBeadID = buildAgentBeadID(target, roleCtx.Role, townRoot)
-		if agentBeadID != "" {
-			agentBeadPath := beads.ResolveHookDir(townRoot, agentBeadID, workDir)
-			agentB := b
-			if agentBeadPath != workDir {
-				agentB = beads.New(agentBeadPath)
-			}
-			agentBead, err := agentB.Show(agentBeadID)
-			if err != nil || !beads.IsAgentBead(agentBead) {
-				agentBeadID = ""
-			}
-		}
+		// Resolve agent bead ID for display purposes only. A polecat's comes
+		// from its intent record; every other role reads the bead. The bead's
+		// hook_bead field is stale (GH#2371).
+		agentBeadID = resolveHookAgentBeadID(target, roleCtx.Role, townRoot, workDir, b)
 
 		// Query for active work using the authoritative source: bead status + assignee.
 		hookedBeads, err := listAssignedActiveWork(b, target)
