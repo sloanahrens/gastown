@@ -1288,6 +1288,41 @@ func TestKubernetesProgress(t *testing.T) {
 	}
 }
 
+// TestK8sPlanRendersTheDindCgroupStep: only a Dind Spec's plan reads the sidecar's cgroup.
+func TestK8sPlanRendersTheDindCgroupStep(t *testing.T) {
+	t.Parallel()
+	spec := goldenSpec()
+	spec.Namespace = "gt-sweeps"
+	plan, err := Kubernetes{}.Render(spec)
+	if err != nil {
+		t.Fatalf("rendering the golden spec: %v", err)
+	}
+	if plan.Poll == nil || plan.Poll.Sidecar == nil {
+		t.Fatal("a Dind plan renders no sidecar step; the sidecar's throttling cannot be read while the Job runs")
+	}
+	want := []string{"kubectl", "--context", spec.Context, "-n", spec.Namespace, "exec", "job/" + plan.Job.Metadata.Name, "-c", "dind", "--", "sh", "-c", "cat /sys/fs/cgroup/cpu.stat; cat /sys/fs/cgroup/memory.peak 2>/dev/null; true"}
+	if got := plan.Poll.Sidecar.Argv; !slices.Equal(got, want) {
+		t.Errorf("the sidecar step runs %v, want %v", got, want)
+	}
+
+	spec.Dind = false
+	plan, err = Kubernetes{}.Render(spec)
+	if err != nil {
+		t.Fatalf("rendering the spec with no dind: %v", err)
+	}
+	if plan.Poll != nil && plan.Poll.Sidecar != nil {
+		t.Errorf("a spec with no dind renders a sidecar step %v; it must render none", plan.Poll.Sidecar.Argv)
+	}
+
+	docker, err := Docker{}.Render(goldenSpec())
+	if err != nil {
+		t.Fatalf("rendering the golden spec on docker: %v", err)
+	}
+	if docker.Poll != nil && docker.Poll.Sidecar != nil {
+		t.Errorf("the docker plan renders a sidecar step %v; it renders no poll", docker.Poll.Sidecar.Argv)
+	}
+}
+
 // containerNamed returns the pod's container called name, init container or
 // regular one.
 func containerNamed(job *Job, name string) (Container, bool) {
