@@ -32,6 +32,8 @@ Native source installs require these host tools. Homebrew and Docker installs pr
 | **tmux** | 3.0+ | `tmux -V` | See below |
 | **Claude Code** (the only runtime) | >= 2.0.20 | `claude --version` | See [claude.ai/claude-code](https://claude.ai/claude-code) |
 
+`gt up` and the tmux-backed roles (crew, polecats) need tmux. Minimal-mode workflows that run runtime instances by hand do not.
+
 ## Installing Prerequisites
 
 ### macOS
@@ -91,10 +93,6 @@ sudo dnf install -y tmux
 
 ### Windows
 
-> **This fork installs from a checkout.** `gt` requires the in-repo `tracker/` module through a `replace`
-> directive (ADR 0006), so `go install .../cmd/gt@latest` cannot resolve it.
-> Wherever a step below says to `go install` gt, clone the repository and run `make install` instead.
-
 Install Go and Dolt first, then install `gt` and `bd` with Go. The binaries land in `%USERPROFILE%\go\bin`; put that directory before older `gt` or `bd` install locations on `PATH`, then open a new shell. For Docker setup, install Docker Desktop with Compose support.
 
 Native Windows source builds that compile the ICU-backed query layer need an MSYS2 UCRT64 or MinGW64 shell with matching `icu`, `toolchain`, and `pkg-config` packages. The repository's Windows CI uses `pacboy -S icu:p toolchain:p pkg-config:p` before running Go commands; plain PowerShell/MSVC is not enough for that CGO build.
@@ -117,6 +115,10 @@ tmux -V           # (Optional) Should show 3.0 or higher
 ```
 
 ## Installing Gas Town
+
+> **This fork installs from a checkout.** `gt` requires the in-repo `tracker/` module through a `replace`
+> directive (ADR 0006), so `go install .../cmd/gt@latest` cannot resolve it.
+> Wherever a step below says to `go install` gt, clone the repository and run `make install` instead.
 
 ### Step 1: Install the Binaries
 
@@ -245,6 +247,14 @@ gt rig add myproject https://github.com/you/repo.git
 #   └── polecats/          # Worker clones (created on demand)
 ```
 
+Rig names accept letters, digits, and underscores. Hyphens, dots, spaces, and path separators are not allowed; use `my_project` instead of `my-project`.
+
+To set a custom beads prefix for the rig, pass `--prefix`:
+
+```bash
+gt rig add myproject https://github.com/you/repo.git --prefix mp
+```
+
 ### Step 4: Verify Installation
 
 ```bash
@@ -279,6 +289,52 @@ You can also override the agent per command without changing defaults:
 ```bash
 gt sling gt-abc12 myproject --agent <agent-alias>
 ```
+
+### Crew Workspace
+
+A crew workspace is a personal git clone inside a rig where you do hands-on work.
+
+```bash
+gt crew add yourname --rig myproject
+cd myproject/crew/yourname
+```
+
+A crew session is a persistent, tmux-backed workspace inside that clone, for when you want to work from a session rather than your own shell.
+
+```bash
+gt crew start yourname --rig myproject
+gt crew at yourname
+```
+
+## Docker Compose Setup
+
+`docker-compose.yml` runs Gas Town inside a sandbox container that hosts its own HQ at `/gt`, bind-mounted from `${FOLDER}` on the host. On first start the entrypoint runs `gt install /gt --git` against that directory, so `FOLDER` must be an empty directory you want to become the HQ, or an existing Gas Town HQ. Set `GIT_USER` and `GIT_EMAIL` so git and Dolt commits do not use the default test identity. Before you run the container, read [docker.md](docker.md) for its lifecycle, storage and security.
+
+```bash
+export GIT_USER="<your name>"
+export GIT_EMAIL="<your email>"
+export FOLDER="/path/to/empty/dir"   # empty directory or existing Gas Town HQ
+
+mkdir -p "$FOLDER"
+docker compose build              # only needed on first run or after code changes
+docker compose up -d
+docker compose logs -f gastown    # wait for "HQ created successfully!", then Ctrl-C
+
+docker compose exec gastown zsh   # or bash
+```
+
+Inside the container, finish bootstrapping.
+
+```bash
+gt install /gt --force
+gt up --restore                   # start services and restore worker settings
+gh auth login                     # optional: required for private GitHub rigs
+gt status                         # confirm the town is up
+```
+
+You work from the container shell: add a rig with `gt rig add`, file a bead with `bd create`, and dispatch it with `gt sling`.
+
+Do not point `FOLDER` at a host workspace that a native `gt` install is using at the same time.
 
 ## Minimal Mode vs Full Stack Mode
 
