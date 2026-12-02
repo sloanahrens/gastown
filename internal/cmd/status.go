@@ -144,7 +144,6 @@ func gatherTownStatus() (townstatus.TownStatus, error) {
 		Fast:                  statusFast,
 		Registry:              townRegistry(),
 		DaemonProbe:           daemon.IsRunning,
-		DNDProbe:              detectCurrentDNDStatus,
 		CommitAdvisoriesProbe: compactorCommitAdvisories,
 	})
 }
@@ -321,23 +320,6 @@ func outputStatusText(w io.Writer, status townstatus.TownStatus) error {
 			fmt.Fprintf(w, "   📬 %d unread\n", status.Overseer.UnreadMail)
 		}
 		fmt.Fprintln(w)
-	}
-
-	// Current agent notification mode (DND)
-	if status.DND != nil {
-		icon := "🔔"
-		state := "off"
-		desc := "notifications normal"
-		if status.DND.Enabled {
-			icon = "🔕"
-			state = "on"
-			desc = "notifications muted"
-		}
-		fmt.Fprintf(w, "%s %s %s", icon, style.Bold.Render("DND:"), style.Bold.Render(state))
-		if status.DND.Agent != "" {
-			fmt.Fprintf(w, " %s", style.Dim.Render("("+status.DND.Agent+")"))
-		}
-		fmt.Fprintf(w, "\n   %s\n\n", style.Dim.Render(desc))
 	}
 
 	// Infrastructure services
@@ -597,12 +579,7 @@ func renderAgentDetails(w io.Writer, agent townstatus.AgentRuntime, indent strin
 
 	fmt.Fprintf(w, "%s  hook: %s\n", indent, hookStr)
 
-	// Line 4: Notification mode (DND)
-	if agent.NotificationLevel == beads.NotifyMuted && muteShown(agent.Role) {
-		fmt.Fprintf(w, "%s  notify: 🔕 muted (DND)\n", indent)
-	}
-
-	// Line 5: Mail (if any unread)
+	// Line 4: Mail (if any unread)
 	if agent.UnreadMail > 0 {
 		mailStr := fmt.Sprintf("📬 %d unread", agent.UnreadMail)
 		if agent.FirstSubject != "" {
@@ -697,10 +674,6 @@ func buildStatusIndicator(agent townstatus.AgentRuntime) string {
 		}
 	}
 
-	if agent.NotificationLevel == beads.NotifyMuted && muteShown(agent.Role) {
-		indicator += style.Dim.Render(" 🔕")
-	}
-
 	return indicator
 }
 
@@ -727,56 +700,4 @@ func truncateWithEllipsis(s string, maxLen int) string {
 		return string(runes[:max(maxLen, 0)])
 	}
 	return string(runes[:maxLen-3]) + "..."
-}
-
-// muteShown reports whether gt status shows mute for role. A polecat's mute
-// is dropped (overseer ruling 2026-12-01).
-func muteShown(role string) bool {
-	return role != constants.RolePolecat
-}
-
-// detectCurrentDNDStatus returns DND status for the currently resolved role context.
-// Returns nil when role context cannot be determined (e.g. outside agent context).
-func detectCurrentDNDStatus(townRoot string) *townstatus.DNDInfo {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil
-	}
-	return detectDNDStatus(cwd, townRoot, os.Getenv, func(agentBeadID string) (string, error) {
-		return beads.GetAgentNotificationLevel(beads.New(townRoot), agentBeadID)
-	})
-}
-
-// detectDNDStatus builds the DND status for the role at cwd. A polecat's mute
-// is dropped (overseer ruling 2026-12-01): a polecat answers nil without
-// reading an agent bead, so gt status run by a polecat shows no DND line.
-// readLevel answers the notification level for every other role.
-func detectDNDStatus(cwd, townRoot string, getenv func(string) string, readLevel func(agentBeadID string) (string, error)) *townstatus.DNDInfo {
-	roleInfo, err := getRoleWithContextEnv(cwd, townRoot, getenv)
-	if err != nil || roleInfo.Role == RolePolecat {
-		return nil
-	}
-
-	ctx := RoleContext{
-		Role:     roleInfo.Role,
-		Rig:      roleInfo.Rig,
-		Polecat:  roleInfo.Polecat,
-		TownRoot: townRoot,
-		WorkDir:  cwd,
-	}
-	agentBeadID := getAgentBeadID(ctx)
-	if agentBeadID == "" {
-		return nil
-	}
-
-	level, err := readLevel(agentBeadID)
-	if err != nil || level == "" {
-		level = beads.NotifyNormal
-	}
-
-	return &townstatus.DNDInfo{
-		Enabled: level == beads.NotifyMuted,
-		Level:   level,
-		Agent:   agentBeadID,
-	}
 }
