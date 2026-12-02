@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -150,8 +151,8 @@ func TestWorkstateDispositionForPolecatClearsALandedSeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The seat finished: idle, clean, hook cleared, the branch still naming the
-	// bead it carried.
-	bd.settleAgent(t, mgr.agentBeadID("toast"), p.Branch)
+	// bead it carried. The seat's record holds that state, not an agent bead.
+	writeSeatRecord(t, mgr, "toast", intent.Record{CleanupStatus: "clean"})
 	head := w.writeAndCommit(t, p.ClonePath, "feat: seat work", map[string]string{"seat.txt": "work\n"})
 	// The rig's origin is the shared repository itself, which would hold the
 	// seat's branch; a remote that lacks it is what a reaped landing leaves.

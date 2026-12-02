@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 // gt-0kk2: no polecat reuse may move a branch it does not own.
@@ -263,6 +265,8 @@ func TestReuseIdlePolecat_IgnoresPrunableHolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddWithOptions: %v", err)
 	}
+	// The seat finished clean: its record, not an agent bead, carries that.
+	writeSeatRecord(t, mgr, "alpha", intent.Record{CleanupStatus: "clean"})
 
 	reused, err := mgr.ReuseIdlePolecat("alpha", AddOptions{
 		HookBead:     "gt-next",

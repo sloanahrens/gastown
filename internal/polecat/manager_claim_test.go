@@ -15,8 +15,8 @@ import (
 
 // The manager claims the seat on the intent record at allocation, inside the
 // locks the allocation already holds (gt-wbokd1): a claim that cannot be
-// written fails it, a held seat is refused, and a failed agent bead write
-// gives the claim back.
+// written fails it, a held seat is refused, and a claim is only made for an
+// allocation that names both an agent and a hook bead.
 
 // An allocation leaves the record claiming the seat for its hook bead.
 func TestManagerClaimAtAllocation(t *testing.T) {
@@ -69,18 +69,30 @@ func TestManagerClaimUnwrittenReuse(t *testing.T) {
 	}
 }
 
-// An allocation that fails at the agent bead write after the claim leaves no
-// claim behind.
+// A claim that cannot be written after the seat is allocated leaves no claim
+// behind: the record keeps the state it had, and the allocation's directory
+// does not survive.
 func TestManagerClaimGivenBack(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, _ := canonicalRig(t)
+	mgr, _, _, _ := canonicalRig(t)
 	mgr.clock = clockwork.NewFakeClockAt(testEpoch)
-	bd.createErr = errors.New("error: database not initialized")
-	if _, err := mgr.AddNamedWithOptions("toast", AddOptions{HookBead: "gt-work", Agent: "sbx-flash"}); err == nil || !strings.Contains(err.Error(), "agent bead required") {
-		t.Fatalf("AddNamedWithOptions error = %v, want the failed agent bead write", err)
+	writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sbx-haiku"})
+	// A file where the intent lock directory belongs fails the claim's write.
+	locks := filepath.Join(mgr.townRoot, ".runtime", "locks")
+	if err := os.RemoveAll(locks); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(locks, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.AddNamedWithOptions("toast", AddOptions{HookBead: "gt-work", Agent: "sbx-flash"}); err == nil || !strings.Contains(err.Error(), "claiming seat") {
+		t.Fatalf("AddNamedWithOptions error = %v, want a failed claim", err)
 	}
 	if rec := readSeatRecord(t, mgr, "toast"); rec.SlungBead != "" || !rec.SlungAt.IsZero() {
 		t.Fatalf("record still claims %q at %s, want no claim", rec.SlungBead, rec.SlungAt)
+	}
+	if mgr.exists("toast") {
+		t.Fatal("polecat directory survived a failed claim")
 	}
 }
 
