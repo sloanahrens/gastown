@@ -395,9 +395,10 @@ func claudeFiveHourLine(plan *ClaudePlan) string {
 
 // claudeHoverLines are the plan's hover lines beyond the row's figures: the
 // API-equivalent dollars when the plan has both, the billing month's use and
-// weeks at the ceiling when a week is counted, and the state the poll could not
-// keep. The dollars are approximate: plans weight tokens differently from the
-// API, and an unpriced model counts as zero, so the figure is then a floor.
+// weeks at the ceiling when a week is counted, the month's note on each week
+// that ran past the limit, and the state the poll could not keep. The dollars
+// are approximate: plans weight tokens differently from the API, and an
+// unpriced model counts as zero, so the figure is then a floor.
 func claudeHoverLines(plan *ClaudePlan) []string {
 	var lines []string
 	if w, m := plan.APIEquivalentWeekUSD, plan.APIEquivalentMonthUSD; w != nil && m != nil {
@@ -416,6 +417,9 @@ func claudeHoverLines(plan *ClaudePlan) []string {
 			line += fmt.Sprintf(", %d %s not measured", n, plural(n, "week", "weeks"))
 		}
 		lines = append(lines, line)
+	}
+	if plan.OverWeekNote != "" {
+		lines = append(lines, plan.OverWeekNote)
 	}
 	if plan.StateError != "" {
 		lines = append(lines, "state not kept: "+plan.StateError)
