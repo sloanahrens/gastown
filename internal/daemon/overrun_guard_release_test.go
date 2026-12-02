@@ -396,25 +396,31 @@ func TestOverrunCleanupStatus_ReadsTheWorktree(t *testing.T) {
 	}
 }
 
-// recordOverrunCleanupStatus writes the probed status onto the seat's agent
-// bead, which the release's reset left missing.
-func TestRecordOverrunCleanupStatus_WritesTheAgentBead(t *testing.T) {
+// The status the release records lands only on the seat's intent record: the
+// guard asks the worktree for it and writes no agent bead (gt-ahdwas).
+func TestAgentBeadRetireOverrunCleanupIntentOnly(t *testing.T) {
 	t.Parallel()
-	town := t.TempDir()
-	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "nux"}
-	at := time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC)
-	c := agentBeadFake(t, "gt-0pt32")
-
-	if err := recordOverrunCleanupStatus(c, town, seat, nuxAgentBead, string(polecat.CleanupClean), at, log.New(io.Discard, "", 0)); err != nil {
+	d, _ := newOverrunDaemon(t, false)
+	d.clock = newFixedClock()
+	town := d.config.TownRoot
+	seat := intent.Seat{Rig: stopSeat.Rig, Role: constants.RolePolecat, Name: stopSeat.Polecat}
+	// The park the stop writes in its first step, and the record this write
+	// updates.
+	if err := agentpause.Pause(town, seat.Rig, seat.Role, seat.Name, overrunPauseReason, overrunActor, ""); err != nil {
 		t.Fatal(err)
 	}
+	checkpointSeat(t, d, map[string]string{"a.go": "package a\n"})
 
-	got := nuxAgentFields(t, c)
-	if got.CleanupStatus != string(polecat.CleanupClean) || got.HookBead != "gt-0pt32" {
-		t.Errorf("agent bead after recording = %+v, want cleanup clean with the rest untouched", got)
+	if err := d.overrunRecordCleanupStatus(stopSeat); err != nil {
+		t.Fatalf("overrunRecordCleanupStatus: %v", err)
 	}
-	if err := recordOverrunCleanupStatus(c, town, seat, "", string(polecat.CleanupClean), at, log.New(io.Discard, "", 0)); err == nil {
-		t.Error("recording on no bead id succeeded, want an error")
+
+	rec, err := intent.Read(town, seat)
+	if err != nil {
+		t.Fatalf("read the intent record: %v", err)
+	}
+	if rec.CleanupStatus != string(polecat.CleanupClean) {
+		t.Errorf("intent record cleanup status = %q, want %q", rec.CleanupStatus, polecat.CleanupClean)
 	}
 }
 
@@ -430,10 +436,9 @@ func TestAgentBeadRetireCleanupStatusReachesTheIntentRecord(t *testing.T) {
 	if err := agentpause.Pause(town, seat.Rig, seat.Role, seat.Name, overrunPauseReason, overrunActor, ""); err != nil {
 		t.Fatal(err)
 	}
-	c := agentBeadFake(t, "gt-0pt32")
 	var logBuf bytes.Buffer
 
-	if err := recordOverrunCleanupStatus(c, town, seat, nuxAgentBead, string(polecat.CleanupUnpushed),
+	if err := recordOverrunCleanupStatus(town, seat, string(polecat.CleanupUnpushed),
 		time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), log.New(&logBuf, "", 0)); err != nil {
 		t.Fatalf("recordOverrunCleanupStatus: %v", err)
 	}
@@ -448,17 +453,14 @@ func TestAgentBeadRetireCleanupStatusReachesTheIntentRecord(t *testing.T) {
 	if !rec.Held() || rec.PausedBy != overrunActor {
 		t.Errorf("intent record after recording = %+v, want the stop's park kept", rec)
 	}
-	if got := nuxAgentFields(t, c); got.CleanupStatus != string(polecat.CleanupUnpushed) {
-		t.Errorf("agent bead cleanup status = %q, want %q", got.CleanupStatus, polecat.CleanupUnpushed)
-	}
 	if logBuf.Len() != 0 {
 		t.Errorf("a recorded status logged:\n%s", logBuf.String())
 	}
 }
 
-// An intent record that cannot be written is logged, and the agent bead write
-// the release step depends on still happens (gt-bnugwz).
-func TestAgentBeadRetireFailedIntentWriteIsLoggedAndTheBeadIsWritten(t *testing.T) {
+// An intent record that cannot be written is returned for the release step to
+// log: the intent record is the only carrier of the cleanup status (gt-ahdwas).
+func TestAgentBeadRetireFailedIntentWriteIsReturned(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "nux"}
@@ -476,43 +478,35 @@ func TestAgentBeadRetireFailedIntentWriteIsLoggedAndTheBeadIsWritten(t *testing.
 		t.Fatal(err)
 	}
 	c := agentBeadFake(t, "gt-0pt32")
-	var logBuf bytes.Buffer
+	before := nuxAgentFields(t, c)
 
-	err := recordOverrunCleanupStatus(c, town, seat, nuxAgentBead, string(polecat.CleanupClean),
-		time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), log.New(&logBuf, "", 0))
-	if err != nil {
-		t.Fatalf("recordOverrunCleanupStatus over a failed intent write = %v, want nil", err)
+	err := recordOverrunCleanupStatus(town, seat, string(polecat.CleanupClean),
+		time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), log.New(io.Discard, "", 0))
+	if err == nil {
+		t.Fatal("recordOverrunCleanupStatus over a failed intent write = nil, want the error")
 	}
-
-	if got := nuxAgentFields(t, c); got.CleanupStatus != string(polecat.CleanupClean) {
-		t.Errorf("agent bead cleanup status = %q, want %q", got.CleanupStatus, polecat.CleanupClean)
-	}
-	if want := "not recorded on the intent record of " + seat.String(); !strings.Contains(logBuf.String(), want) {
-		t.Errorf("log lacks %q:\n%s", want, logBuf.String())
+	if got := nuxAgentFields(t, c); !reflect.DeepEqual(got, before) {
+		t.Errorf("agent bead after a failed recording = %+v, want it untouched at %+v", got, before)
 	}
 }
 
 // A seat with no intent record is left with none: the stop parks the seat
 // before recording, so a missing record is one something else removed — a nuke
 // — and a record built from the zero value would put that seat back as running
-// (gt-zgl13s). The agent bead still gets the status.
+// (gt-zgl13s).
 func TestAgentBeadRetireCleanupStatusCreatesNoRecordForASeatWithNone(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "nux"}
-	c := agentBeadFake(t, "gt-0pt32")
 	var logBuf bytes.Buffer
 
-	if err := recordOverrunCleanupStatus(c, town, seat, nuxAgentBead, string(polecat.CleanupClean),
+	if err := recordOverrunCleanupStatus(town, seat, string(polecat.CleanupClean),
 		time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), log.New(&logBuf, "", 0)); err != nil {
 		t.Fatalf("recordOverrunCleanupStatus: %v", err)
 	}
 
 	if _, err := os.Stat(seat.Path(town)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("recordOverrunCleanupStatus created an intent record (stat err %v)", err)
-	}
-	if got := nuxAgentFields(t, c); got.CleanupStatus != string(polecat.CleanupClean) {
-		t.Errorf("agent bead cleanup status = %q, want %q", got.CleanupStatus, polecat.CleanupClean)
 	}
 	if want := "no intent record"; !strings.Contains(logBuf.String(), want) {
 		t.Errorf("log lacks %q:\n%s", want, logBuf.String())
