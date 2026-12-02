@@ -404,6 +404,13 @@ type Daemon struct {
 	// only.
 	lastAttention *attentionCache
 
+	// idleUnderHoldEscalatedMu guards the idle-under-hold escalation state, so
+	// one continuous hold escalates once per oldest-reason start and a later
+	// tick sends nothing more (gt-mgaetw). idleUnderHoldEscalated holds the
+	// sent keys; the key itself is derived from the hold record each tick.
+	idleUnderHoldEscalatedMu sync.Mutex
+	idleUnderHoldEscalated   map[string]bool
+
 	// clusterDriftCache keeps the drift collector's last answer across
 	// attention ticks, which rebuild their sources each heartbeat, so the
 	// compare runs once per clusterDriftInterval (cluster_drift_cache.go,
