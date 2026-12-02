@@ -151,10 +151,10 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		t.Parallel()
 		r, townRoot, db, p := newFixture(t)
 
-		// A marker that exists but cannot be parsed reads as a pause AND an
-		// error (agentpause.readMarker fails closed); ParkedReuseBlocker then
-		// carries the read error so a corrupt marker is not mistaken for an
-		// operator's park.
+		// The marker file and the intent record share one path, so this
+		// "{not json" file is an unreadable intent record. check-recovery reads
+		// the seat's intent facts first, and an unreadable record fails closed:
+		// the seat is needs-recovery and occupies capacity, never a free seat.
 		markerPath := agentpause.FilePath(townRoot, rigName, constants.RolePolecat, polecatName)
 		if err := os.MkdirAll(filepath.Dir(markerPath), 0o755); err != nil {
 			t.Fatal(err)
@@ -164,9 +164,17 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		}
 
 		status := checkRecoveryForPolecat(db, nil, r, rigName, polecatName, p, false)
-		assertStatus(t, status, false, polecat.WorkstateReuseStatusParked)
-		if !containsSubstring(status.Blockers, "unreadable") {
-			t.Errorf("blockers = %v, want one naming the unreadable marker", status.Blockers)
+		if status.Verdict != polecat.WorkstateVerdictNeedsRecovery {
+			t.Errorf("verdict = %q, want %q", status.Verdict, polecat.WorkstateVerdictNeedsRecovery)
+		}
+		if !status.NeedsRecovery || !status.CountsTowardCapacity {
+			t.Errorf("needs_recovery = %v, counts_toward_capacity = %v, want both true", status.NeedsRecovery, status.CountsTowardCapacity)
+		}
+		if status.Reusable {
+			t.Errorf("reusable = true, want false (status %+v)", status)
+		}
+		if !containsSubstring(status.Blockers, "malformed intent record") {
+			t.Errorf("blockers = %v, want one naming the malformed intent record", status.Blockers)
 		}
 	})
 }
