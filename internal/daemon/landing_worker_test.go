@@ -26,6 +26,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/git/gitfake"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
 	"github.com/steveyegge/gastown/internal/notify"
@@ -1781,17 +1782,65 @@ func TestNewRigLandingWorker_UsesTheConfiguredLandingRemote(t *testing.T) {
 	}
 }
 
-// TestNewRigLandingWorker_SeatAgentRecordIsWired: a landing records the agent
-// its seat record names, so the rig's worker must carry the record reader
-// (gt-gznkza).
-func TestNewRigLandingWorker_SeatAgentRecordIsWired(t *testing.T) {
+// seatRetireRemote is the landing's git surface, empty but for the branch tip
+// the one landing reads: the test asks git nothing else.
+type seatRetireRemote struct{ head string }
+
+func (r seatRetireRemote) BranchTip(string) (string, error)                    { return r.head, nil }
+func (seatRetireRemote) Contains(string, string) (bool, error)                 { return false, nil }
+func (seatRetireRemote) FetchTarget(string) error                              { return nil }
+func (seatRetireRemote) ListRemoteRefs(string) ([]landworker.RemoteRef, error) { return nil, nil }
+func (seatRetireRemote) BranchLandedOn(string, string, string) (bool, error)   { return false, nil }
+func (seatRetireRemote) CommitTime(string) (time.Time, error)                  { return time.Time{}, nil }
+func (seatRetireRemote) DeleteRemoteBranchIfAt(string, string) error           { return nil }
+func (seatRetireRemote) LocalBranchTip(string) (string, error)                 { return "", nil }
+func (seatRetireRemote) DeleteLocalBranch(string, string) (bool, error)        { return false, nil }
+
+// seatRetireLander records the agent each landing request carries, so the test
+// reads what the landing would have recorded.
+type seatRetireLander struct{ agent string }
+
+func (l *seatRetireLander) Land(_ context.Context, w land.Work) (land.Result, error) {
+	l.agent = w.Agent
+	return land.Result{LandedCommit: seatRetireHead, PatchID: "pppppppp"}, nil
+}
+
+// seatRetireLandings reads as a rig with no landing records yet.
+type seatRetireLandings struct{}
+
+func (seatRetireLandings) LatestForBead(string) (land.LandingRecord, bool, error) {
+	return land.LandingRecord{}, false, nil
+}
+func (seatRetireLandings) Recent(int) ([]land.LandingRecord, error) { return nil, nil }
+
+// seatRetireBeads records the ids the landing asks its store for, so the test
+// can prove the agent bead was never read.
+type seatRetireBeads struct {
+	*beadsfake.Fake
+	shows []string
+}
+
+func (b *seatRetireBeads) Show(id string) (*beads.Issue, error) {
+	b.shows = append(b.shows, id)
+	return b.Fake.Show(id)
+}
+
+const seatRetireHead = "2222222222222222222222222222222222222222"
+
+// TestAgentBeadRetireSeatAgentWiredBlankRecord: the rig's own landing worker,
+// built by the daemon's constructor, records no agent for a seat whose record
+// names none, even though an agent bead under the id the retired fallback read
+// names one, and it never reads that bead (gt-7ksq7i). On the code before the
+// change the constructor sets AgentBeadID, so seatAgent records the bead's
+// agent and reads the bead: both assertions fail.
+func TestAgentBeadRetireSeatAgentWiredBlankRecord(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	const rigName = "testrig"
 	forgejoRigConfig(t, townRoot, rigName)
 	writeOverseerIdentity(t, townRoot, overseerTestName)
-	// The rig routes under its own prefix, so the id the worker builds has to
-	// follow the route rather than a compiled-in default.
+	// The rig routes under its own prefix, so the id the old constructor built
+	// for its AgentBeadID follows the route ("tr-") rather than a default.
 	townBeads := filepath.Join(townRoot, ".beads")
 	if err := os.MkdirAll(townBeads, 0o755); err != nil {
 		t.Fatalf("mkdir .beads: %v", err)
@@ -1817,8 +1866,41 @@ func TestNewRigLandingWorker_SeatAgentRecordIsWired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newRigLandingWorker: %v", err)
 	}
-	if w.SeatAgentRecord == nil {
-		t.Fatal("SeatAgentRecord is nil; a landing would record no agent")
+
+	// Opal's seat record names no agent.
+	if _, err := intent.Update(townRoot, intent.Seat{Rig: rigName, Role: "polecat", Name: "opal"},
+		func(*intent.Record) error { return nil }); err != nil {
+		t.Fatalf("write the seat record: %v", err)
+	}
+	// The agent bead the retired fallback read names an agent, under the id the
+	// old constructor's AgentBeadID produced for opal.
+	agentBeadID := "tr-" + rigName + "-polecat-opal"
+	bd := beadsfake.New()
+	bd.Seed(beads.Issue{ID: agentBeadID, Title: "opal", Status: "done", Type: "agent",
+		Description: "role_type: polecat\nrig: " + rigName + "\nagent_state: done\nhook_bead: null\nagent: claude-haiku"})
+	bd.Seed(beads.Issue{ID: "gt-abc", Title: "work", Status: "hooked", Type: "task", Assignee: "gastown/polecats/opal",
+		Labels: []string{land.LabelReadyToLand},
+		Notes:  land.FormatReadyNote(land.Work{Branch: "polecat/opal/gt-abc+x1", Head: seatRetireHead, Target: "main", Worker: "opal"})})
+	seen := &seatRetireBeads{Fake: bd}
+	lander := &seatRetireLander{}
+	// The production worker's other collaborators are swapped for fakes and
+	// no-ops, so the pass lands through the fake and touches no real git, file
+	// or timer; SeatAgentRecord stays the constructor's own.
+	w.Beads, w.Remote, w.Lander, w.Landings = seen, seatRetireRemote{head: seatRetireHead}, lander, seatRetireLandings{}
+	w.FirstSight, w.Reverts, w.RefreshAuthorSeat, w.Active = nil, nil, nil, nil
+	w.PostLand, w.PostLandIntegration, w.AfterLanded = nil, nil, nil
+	w.Records, w.Backoff, w.Draining, w.WatchTarget = nil, nil, nil, ""
+
+	if rep := w.Pass(context.Background()); rep.Landed != 1 {
+		t.Fatalf("report %v; want the one landing", rep)
+	}
+	if lander.agent != "" {
+		t.Errorf("landing agent = %q; want none for a blank seat record", lander.agent)
+	}
+	for _, id := range seen.shows {
+		if id == agentBeadID {
+			t.Errorf("the landing read the agent bead %s; a blank seat record reads no bead", id)
+		}
 	}
 }
 

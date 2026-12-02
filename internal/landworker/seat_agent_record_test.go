@@ -11,9 +11,9 @@ import (
 )
 
 // seatLanding runs one pass for opal, whose seat record is written with agent.
-// Opal's agent bead names claude-haiku, the agent the retired fallback read, so
-// a landing that records it read the bead. read replaces the worker's seat
-// record read; nil reads the record the town holds.
+// Opal's agent bead names claude-haiku, so a landing that records claude-haiku
+// read that bead. read replaces the worker's seat record read; nil reads the
+// record the town holds.
 func seatLanding(t *testing.T, agent string, read func(string) (string, error)) (string, []string) {
 	t.Helper()
 	town := t.TempDir()
