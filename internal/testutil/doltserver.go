@@ -508,10 +508,9 @@ func EnsureDoltContainerForTestMain() error {
 // the test unless GT_TEST_DOCKER=1 opts in; once opted in, a missing Docker or
 // a container that will not start fails it.
 func RequireDoltContainer(t *testing.T) {
-	requireDoltContainerWith(t, procEnv{}, isDockerAvailable, func() error {
-		doltCtrOnce.Do(startSharedDoltContainer)
-		return doltCtrErr
-	})
+	// EnsureDoltContainerForTestMain is the shared start-once path: it runs
+	// the container start and returns its error, the one read of doltCtrErr.
+	requireDoltContainerWith(t, procEnv{}, isDockerAvailable, EnsureDoltContainerForTestMain)
 }
 
 // requireDoltContainerWith is RequireDoltContainer with its environment, its

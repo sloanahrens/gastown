@@ -36,7 +36,7 @@ func TestRequireDoltContainerWith(t *testing.T) {
 		starts     int
 	}{
 		{"the container engine is unavailable", dockerMissingMsg, false, nil, 0},
-		{"the start fails", startFailed, true, startErr, 1},
+		{"the start returns an error", startFailed, true, startErr, 1},
 		{"the start succeeds", "", true, nil, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
