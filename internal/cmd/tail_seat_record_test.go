@@ -55,3 +55,41 @@ func TestTailSeatRecordUnreadable(t *testing.T) {
 		t.Fatalf("tailSeatPictureReading() error = %v, want %v naming gastown/polecats/ember", err, readErr)
 	}
 }
+
+// TestAgentBeadRetireTailSeatsRecord pins that a seat whose record answers is
+// counted and named from the injected seat read alone: the agent-bead listing is
+// empty, so the hook cannot come from it.
+func TestAgentBeadRetireTailSeatsRecord(t *testing.T) {
+	t.Parallel()
+	record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+		return &beads.AgentFields{AgentState: "working", HookBead: "gt-retire-work"}, nil
+	}
+	used, _, pairs, err := tailSeatPictureReading(tailSeatTown(t), noAgentBeads, record)
+	if err != nil || used != 1 || len(pairs) != 1 || pairs[0] != "gastown/ember:gt-retire-work" {
+		t.Fatalf("tailSeatPictureReading() = used %d, pairs %v, %v; want 1 and [gastown/ember:gt-retire-work]", used, pairs, err)
+	}
+}
+
+// TestAgentBeadRetireTailSeatsSilentAndError pins the two edges of the seat
+// read: a seat whose record answers nothing holds no work, and a read that
+// fails is an error naming the seat.
+func TestAgentBeadRetireTailSeatsSilentAndError(t *testing.T) {
+	t.Parallel()
+	t.Run("a silent record holds nothing", func(t *testing.T) {
+		t.Parallel()
+		silent := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, nil }
+		used, _, pairs, err := tailSeatPictureReading(tailSeatTown(t), noAgentBeads, silent)
+		if err != nil || used != 0 || len(pairs) != 0 {
+			t.Fatalf("tailSeatPictureReading() = used %d, pairs %v, %v; want 0 and none", used, pairs, err)
+		}
+	})
+	t.Run("a failing read names the seat", func(t *testing.T) {
+		t.Parallel()
+		readErr := errors.New("intent record unreadable")
+		failing := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, readErr }
+		_, _, _, err := tailSeatPictureReading(tailSeatTown(t), noAgentBeads, failing)
+		if !errors.Is(err, readErr) || !strings.Contains(err.Error(), "gastown/polecats/ember") {
+			t.Fatalf("tailSeatPictureReading() error = %v, want %v naming gastown/polecats/ember", err, readErr)
+		}
+	})
+}
