@@ -358,6 +358,19 @@ func TestSandboxSeatLandedWithoutBranchNeedsASeatName(t *testing.T) {
 	}
 }
 
+// An unlanded issue with no seat name is a refusal; origin is never asked (gt-pgg20y).
+func TestSandboxSeatUnlandedBranchNeedsASeatName(t *testing.T) {
+	t.Parallel()
+	asked := false
+	reason := SandboxSeatLandedWithoutBranch("  ", &beads.Issue{ID: "gt-work", Status: string(beads.StatusOpen)}, "gt-work", func(string) ([]string, error) {
+		asked = true
+		return []string{"polecat/toast/gt-work+zzz"}, nil
+	})
+	if asked || !strings.Contains(reason, "gt-work is open") {
+		t.Errorf("asked=%v reason=%q, want the open-issue refusal without asking origin", asked, reason)
+	}
+}
+
 // showFailsBeads is a Manager beads handle whose Show fails for one bead with an
 // error that is not "not found".
 type showFailsBeads struct {
@@ -528,6 +541,61 @@ func TestWorkstateDispositionOfASandboxSeatWithNoBranchTellsItsLanding(t *testin
 			}
 			if !d.Reusable || !d.SafeToNuke {
 				t.Errorf("landed seat reusable=%v safe=%v (reason %s blockers %v), want a safe, reusable seat", d.Reusable, d.SafeToNuke, d.Reason, d.Blockers)
+			}
+		})
+	}
+}
+
+// A sandbox seat that recorded no branch is safe when its own generated branch
+// for its open or unlanded issue survives on origin; every other unlanded case
+// keeps its refusal, and a landed issue is unchanged (gt-pgg20y).
+func TestSandboxSeatUnlandedBranchOnOrigin(t *testing.T) {
+	t.Parallel()
+	const landingRecord = "LANDING RECORD\nlanded_commit: 0123456789abcdef\npatch_id: p1\n"
+	tests := []struct {
+		name, status, notes, seat string // seat: a generated branch for gt-work on origin names it
+		noRepo                    bool   // the rig has no repo, so origin cannot be asked
+		wantUnk                   string // substring of the unknown reason; "" wants the safe case
+	}{
+		{name: "open_issue_with_the_seat_branch_on_origin", status: string(beads.StatusOpen), seat: "toast"},
+		{name: "open_issue_with_no_branch", status: string(beads.StatusOpen), wantUnk: "is open"},
+		{name: "open_issue_with_another_seats_branch", status: string(beads.StatusOpen), seat: "furiosa", wantUnk: "is open"},
+		{name: "closed_unlanded_with_the_seat_branch_on_origin", status: string(beads.StatusClosed), seat: "toast"},
+		{name: "closed_unlanded_with_no_branch", status: string(beads.StatusClosed), wantUnk: "closed with no landing record"},
+		{name: "landed_with_a_surviving_seat_branch", status: string(beads.StatusClosed), notes: landingRecord, seat: "toast", wantUnk: "still exists on origin"},
+		{name: "open_issue_with_origin_unaskable", status: string(beads.StatusOpen), noRepo: true, wantUnk: "could not ask origin whether a branch for gt-work survived"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, mayorRig, bd, _, w := canonicalWithPolecats(t, true, "toast")
+			if tt.seat != "" {
+				w.SetRef(t, mayorRig, "refs/heads/polecat/"+tt.seat+"/gt-work+zzz", w.rev(t, mayorRig, "main"))
+			}
+			if _, err := bd.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
+				t.Fatal(err)
+			}
+			if err := bd.Update("gt-work", beads.UpdateOptions{Status: &tt.status, AppendNotes: tt.notes}); err != nil {
+				t.Fatal(err)
+			}
+			if tt.noRepo {
+				mgr.rig.Path = t.TempDir()
+			}
+			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
+				f.Agent, f.Branch, f.HookBead, f.LastSourceIssue = "deepseek-flash-sandbox", "", "", "gt-work"
+			})
+			mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
+				return SandboxSeatGitState("", false, nil, "sb"), true
+			}
+			d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
+			if tt.wantUnk != "" {
+				if d.GitStateSource != GitStateSourceUnknown || !strings.Contains(d.GitStateReason, tt.wantUnk) || d.Reusable || d.SafeToNuke || d.Reason == "sandbox-work-lost" {
+					t.Errorf("git state = %q %q reusable=%v safe=%v reason=%s, want unknown naming %q", d.GitStateSource, d.GitStateReason, d.Reusable, d.SafeToNuke, d.Reason, tt.wantUnk)
+				}
+				return
+			}
+			if d.GitStateSource != GitStateSourceLive || !d.Reusable || !d.SafeToNuke {
+				t.Errorf("seat with its own branch on origin: git state = %q %q reusable=%v safe=%v (reason %s blockers %v), want live and safe", d.GitStateSource, d.GitStateReason, d.Reusable, d.SafeToNuke, d.Reason, d.Blockers)
 			}
 		})
 	}

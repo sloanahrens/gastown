@@ -168,19 +168,19 @@ func SandboxSeatFieldsWithBranch(fields *beads.AgentFields, judged LiveGitState)
 
 // SandboxSeatLandedWithoutBranch answers the lost-work question for a sandbox
 // seat whose agent bead recorded no branch, and so names nothing to ask origin
-// about. Such a seat is finished, and nothing it did is at risk, only when its
-// recorded issue is closed with a landing record and no branch named for the
-// seat and encoding that issue survives on origin (gt-xhnn3).
+// about. Such a seat is finished, and nothing it did is at risk, in two cases:
+// its recorded issue landed (closed with a landing record) and no branch named
+// for the seat and encoding that issue survives on origin; or its issue is open
+// or closed without a landing record and a branch named for this seat and
+// encoding that issue survives there, since it is the work itself (gt-xhnn3, gt-pgg20y).
 //
-// It returns "" for that safe case and the fail-closed reason otherwise: an
-// issue that is not closed, an issue closed with no landing record (a
-// no-changes close is not a landing), a seat name that cannot be established,
-// an origin that cannot be asked, or a branch for the seat and issue still on
+// It returns "" for a safe case and the fail-closed reason otherwise: an open
+// or unlanded issue with no branch of the seat's for it on origin (a
+// no-changes close is not a landing; the refusal text is the one it always
+// got), a seat name that cannot be established, an origin that cannot be
+// asked, or a landed issue with a branch for the seat and issue still on
 // origin. A nil issue is a bead that no longer exists, which leaves nothing at
-// risk, the answer both callers already give a Show that reported it missing
-// (gt-qq6rg.4). Every caller reports a non-empty reason as an unknown git
-// state, which is the verdict this case got before the landed case was
-// recognized.
+// risk, the answer both callers give a Show that reported it missing (gt-qq6rg.4).
 //
 // seatName is the name the seat's branches are generated under
 // (polecat/<seat>/<issue>). originBranches reports every generated polecat
@@ -192,30 +192,45 @@ func SandboxSeatLandedWithoutBranch(seatName string, issue *beads.Issue, issueID
 	if issue == nil {
 		return "" // the bead is gone: no unfinished work to lose
 	}
-	if beads.IssueStatus(issue.Status) != beads.StatusClosed {
-		status := string(beads.IssueStatus(issue.Status))
-		if status == "" {
-			status = "unrecorded"
-		}
-		return sandboxSeatNoBranchReason + ": " + issueID + " is " + status
+	status := beads.IssueStatus(issue.Status)
+	landed := false
+	if status == beads.StatusClosed {
+		_, landed = land.ParseLandingRecord(issue.Notes)
 	}
-	if _, landed := land.ParseLandingRecord(issue.Notes); !landed {
-		return sandboxSeatNoBranchReason + ": " + issueID + " is closed with no landing record"
+	refusal := sandboxSeatNoBranchReason + ": " + issueID + " is closed with no landing record"
+	if label := string(status); status != beads.StatusClosed {
+		if label == "" {
+			label = "unrecorded"
+		}
+		refusal = sandboxSeatNoBranchReason + ": " + issueID + " is " + label
 	}
 	seatName = strings.TrimSpace(seatName)
 	if seatName == "" {
-		return sandboxSeatNoBranchReason + ": no seat name to match a branch for " + issueID
+		if landed {
+			return sandboxSeatNoBranchReason + ": no seat name to match a branch for " + issueID
+		}
+		return refusal
 	}
 	branches, err := originBranches(issueID)
 	if err != nil {
-		return fmt.Sprintf("could not ask origin whether a branch for %s survived: %v", issueID, err)
+		reason := fmt.Sprintf("could not ask origin whether a branch for %s survived: %v", issueID, err)
+		if landed {
+			return reason
+		}
+		return sandboxSeatNoBranchReason + ": " + reason
 	}
 	for _, branch := range branches {
 		if meta, ok := ParseGeneratedBranchName(branch); ok && meta.Polecat == seatName {
-			return sandboxSeatNoBranchReason + ": " + branch + " still exists on origin"
+			if landed {
+				return sandboxSeatNoBranchReason + ": " + branch + " still exists on origin"
+			}
+			return "" // the seat's own branch for this issue survives on origin
 		}
 	}
-	return ""
+	if landed {
+		return ""
+	}
+	return refusal
 }
 
 // applySandboxLostWorkFacts sets the facts the lost-work verdict reads once the
@@ -257,11 +272,10 @@ func (m *Manager) applySandboxLostWorkFacts(facts *WorkstateFacts, fields *beads
 		branch, unknownReason := SandboxSeatOriginBranch(fields)
 		switch {
 		case unknownReason != "":
-			// A seat that recorded no branch names nothing to ask origin
-			// about. It is judged by its issue instead: one that landed with
-			// no branch of its own left on origin has nothing at risk, and
-			// every other answer is the refusal this case always got
-			// (gt-xhnn3).
+			// A seat that recorded no branch is judged by its issue and its
+			// own branch: a landed issue with no seat branch on origin, or an
+			// open or unlanded issue with one, has nothing at risk; every
+			// other answer is a refusal (gt-xhnn3, gt-pgg20y).
 			if reason := SandboxSeatLandedWithoutBranch(seatName, issue, workBead, func(issueID string) ([]string, error) {
 				return findSurvivingBranchesForIssue(m.gits, m.rig.Path, issueID)
 			}); reason != "" {
