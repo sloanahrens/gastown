@@ -525,8 +525,23 @@ type SessionState struct {
 	HookedBead    string `json:"hooked_bead,omitempty"`    // for autonomous
 }
 
+// sessionStateSeam lets a test read a town of fake rig databases; the command
+// passes none, so production reads the real town (gt-o9qli9).
+type sessionStateSeam struct {
+	open rigBeadsOpener
+}
+
+// openSessionStateBeads is detectSessionState's door to a rig's database.
+func openSessionStateBeads(townRoot, dir string) beads.Client {
+	return townBeadsNew(townRoot, dir)
+}
+
 // detectSessionState returns the current session state without side effects.
-func detectSessionState(ctx RoleContext) SessionState {
+func detectSessionState(ctx RoleContext, seams ...sessionStateSeam) SessionState {
+	var open rigBeadsOpener = openSessionStateBeads
+	if len(seams) > 0 {
+		open = seams[0].open
+	}
 	state := SessionState{
 		State: "normal",
 		Role:  ctx.Role,
@@ -549,56 +564,27 @@ func detectSessionState(ctx RoleContext) SessionState {
 		}
 	}
 
-	// Check for hooked work (autonomous state).
-	// Primary: read hook_bead from the agent bead's DB column (same strategy as gt hook).
-	// Fallback: query hooked/in_progress beads by assignee.
+	// Check for hooked work (autonomous state) by assignee in the town and
+	// every rig's database, never the agent bead's hook (gt-5xgeq6, gt-o9qli9).
+	// A lookup error leaves the state normal. Unlike the old code, which also
+	// tried the agent bead and the town database separately, one unreadable
+	// database or rig registry now hides all work (accepted risk, overseer
+	// 2026-12-01).
 	agentID := getAgentIdentity(ctx)
 	if agentID != "" {
-		// Use rig beads directory, not polecat worktree. Polecats don't have their
-		// own .beads — the rig's beads dir is the authoritative source. (GH#2503)
-		beadsDir := ctx.WorkDir
-		if ctx.Rig != "" && ctx.TownRoot != "" {
-			rigDir := filepath.Join(ctx.TownRoot, ctx.Rig)
-			if _, err := os.Stat(filepath.Join(rigDir, ".beads")); err == nil {
-				beadsDir = rigDir
-			}
+		var work []*beads.Issue
+		var err error
+		if ctx.TownRoot == "" {
+			// No town root means no rig registry: read only the seat's own
+			// database, as prime.go does in findAgentWork.
+			work, err = listAssignedActiveWork(open(ctx.TownRoot, rigBeadsRoot(ctx)), agentID)
+		} else {
+			work, err = listAssignedActiveWorkAllRigs(open, ctx.TownRoot, agentID)
 		}
-		b := townBeadsNew(ctx.TownRoot, beadsDir)
-		// Primary: agent bead's hook_bead field (authoritative, set by bd slot set during sling)
-		agentBeadID := buildAgentBeadID(agentID, ctx.Role, ctx.TownRoot)
-		if agentBeadID != "" {
-			agentBeadDir := beads.ResolveHookDir(ctx.TownRoot, agentBeadID, ctx.WorkDir)
-			ab := townBeadsNew(ctx.TownRoot, agentBeadDir)
-			if agentBead, err := ab.Show(agentBeadID); err == nil && agentBead != nil && agentBead.HookBead != "" {
-				// Resolve and verify the target bead exists with active status
-				// (mirrors molecule_status.go and signal_stop.go patterns)
-				hookBeadDir := beads.ResolveHookDir(ctx.TownRoot, agentBead.HookBead, ctx.WorkDir)
-				hb := townBeadsNew(ctx.TownRoot, hookBeadDir)
-				if hookBead, err := hb.Show(agentBead.HookBead); err == nil && hookBead != nil &&
-					(hookBead.Status == beads.StatusHooked || hookBead.Status == "in_progress") {
-					state.State = "autonomous"
-					state.HookedBead = agentBead.HookBead
-					return state
-				}
-			}
-		}
-
-		// Fallback: query active assigned work across durable issues and wisps.
-		hookedBeads, err := listAssignedActiveWork(b, agentID)
-		if err == nil && len(hookedBeads) > 0 {
+		if err == nil && len(work) > 0 {
 			state.State = "autonomous"
-			state.HookedBead = hookedBeads[0].ID
+			state.HookedBead = work[0].ID
 			return state
-		}
-		// Town-level fallback: rig-level agents may have hooked HQ beads
-		// stored in townRoot/.beads. Matches prime.go and molecule_status.go. (gt-dtq7)
-		if ctx.TownRoot != "" {
-			townB := townBeadsNew(ctx.TownRoot, filepath.Join(ctx.TownRoot, ".beads"))
-			if townWork, err := listAssignedActiveWork(townB, agentID); err == nil && len(townWork) > 0 {
-				state.State = "autonomous"
-				state.HookedBead = townWork[0].ID
-				return state
-			}
 		}
 	}
 
