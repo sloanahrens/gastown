@@ -360,12 +360,63 @@ func TestApplyAgentFieldsToCapacitySnapshotSeparatesPendingMR(t *testing.T) {
 			if tt.disposition != nil {
 				applyWorkstateDispositionToCapacitySnapshot(&snapshot, polecat.StateIdle, *tt.disposition)
 			} else {
-				applyAgentFieldsToCapacitySnapshot(&snapshot, t.TempDir(), "gastown", "synth", tt.fields, tt.activeWork, nil)
+				fields := *tt.fields
+				if tt.activeWork != nil {
+					fields.HookBead = tt.activeWork.ID
+				}
+				townRoot, stores, seatFields := capacitySeedSeat(t, &fields, tt.activeWork)
+				if err := applyRigOccupancyToCapacitySnapshot(stores, &snapshot, townRoot, "gastown", polecatSessionSet{}, seatFields); err != nil {
+					t.Fatalf("applyRigOccupancyToCapacitySnapshot: %v", err)
+				}
 			}
 			if snapshot.Working != tt.want.Working || snapshot.RecoveryBlocked != tt.want.RecoveryBlocked || snapshot.ReusableIdle != tt.want.ReusableIdle || snapshot.PendingMR != tt.want.PendingMR || snapshot.capacityUsed != tt.want.capacityUsed {
 				t.Fatalf("snapshot = %+v, want %+v", snapshot, tt.want)
 			}
 		})
+	}
+}
+
+// capacitySeedSeat lays out a town with one gastown seat, synth, and answers
+// its fields through the injected seat read the capacity count takes them
+// from. work, when set, is the bead the seat's hook names, reachable through
+// the rig's bd the way a hook lookup reads it.
+func capacitySeedSeat(t *testing.T, seat *beads.AgentFields, work *beads.Issue) (string, slingStores, polecatCapacitySeatFields) {
+	t.Helper()
+	townRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(townRoot, "gastown", "polecats", "synth"), 0o755); err != nil {
+		t.Fatalf("mkdir seat dir: %v", err)
+	}
+	listed := []byte("[]")
+	if work != nil {
+		data, err := json.Marshal([]*beads.Issue{work})
+		if err != nil {
+			t.Fatalf("marshal the work bead: %v", err)
+		}
+		listed = data
+	}
+	stores := slingStores{opts: []beads.Option{beads.WithDirRunner(capacitySeedBD(listed))}}
+	seatFields := func(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+		return seat, nil
+	}
+	return townRoot, stores, seatFields
+}
+
+// capacitySeedBD answers the rig reads the capacity count makes for a seeded
+// seat: no agent bead and no listed work, so the row's work bead is reachable
+// only through its hook (bd show). The allow-stale flag a store may prepend is
+// not part of the statement.
+func capacitySeedBD(work []byte) func(context.Context, string, []string) ([]byte, []byte, error) {
+	return func(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
+		if len(args) > 0 && args[0] == "--allow-stale" {
+			args = args[1:]
+		}
+		switch {
+		case len(args) > 1 && args[0] == "show":
+			return work, nil, nil
+		case len(args) > 0 && args[0] == "mol":
+			return []byte(`{"wisps":[]}`), nil, nil
+		}
+		return []byte("[]"), nil, nil
 	}
 }
 
