@@ -164,12 +164,14 @@ func TestLiveArgAfter(t *testing.T) {
 		{name: "the last flag answers its value", live: daemon, flag: "--forge-token-file", want: "/forge/token", wantFound: true},
 		{name: "an absent flag answers absent", live: daemon, flag: "--absent"},
 		{name: "an absent args field answers absent", live: `{"name":"trackerd"}`, flag: "--forge-host"},
-		{name: "an args field that is not a list is refused", live: `{"args":{"--forge-host":"forgejo.example"}}`, flag: "--forge-host", wantErr: "the container's args is not a list"},
-		{name: "an arg that is not a string is refused", live: `{"args":[7]}`, flag: "--forge-host", wantErr: "the container's args[0] is not a string"},
-		{name: "a value that is not a string is refused", live: `{"args":["--forge-host",7]}`, flag: "--forge-host", wantErr: "the container's args[1] is not a string"},
-		{name: "an arg after the flag that is not a string is refused", live: `{"args":["--forge-host","forgejo.example",7]}`, flag: "--forge-host", wantErr: "the container's args[2] is not a string"},
-		{name: "a flag with no value after it is refused", live: `{"args":["--om-token-file","/om/token","--forge-host"]}`, flag: "--forge-host", wantErr: `names the flag "--forge-host" with no value after it`},
-		{name: "a flag two entries name is refused", live: `{"args":["--forge-host","a.example","--forge-host","b.example"]}`, flag: "--forge-host", wantErr: `names the flag "--forge-host" twice`},
+		{name: "a null args field answers absent", live: `{"name":"trackerd","args":null}`, flag: "--forge-host"},
+		{name: "an empty args list answers absent", live: `{"name":"trackerd","args":[]}`, flag: "--forge-host"},
+		{name: "an args field that is not a list is refused", live: `{"args":{"--forge-host":"forgejo.example"}}`, flag: "--forge-host", wantErr: "args is not a list"},
+		{name: "an arg that is not a string is refused", live: `{"args":[7]}`, flag: "--forge-host", wantErr: "args[0] is not a string"},
+		{name: "a value that is not a string is refused", live: `{"args":["--forge-host",7]}`, flag: "--forge-host", wantErr: "args[1] is not a string"},
+		{name: "an arg after the flag that is not a string is refused", live: `{"args":["--forge-host","forgejo.example",7]}`, flag: "--forge-host", wantErr: "args[2] is not a string"},
+		{name: "a flag with no value after it is refused", live: `{"args":["--om-token-file","/om/token","--forge-host"]}`, flag: "--forge-host", wantErr: `args: no value after "--forge-host"`},
+		{name: "a flag two entries name is refused", live: `{"args":["--forge-host","a.example","--forge-host","b.example"]}`, flag: "--forge-host", wantErr: `args: the flag "--forge-host" appears twice`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
