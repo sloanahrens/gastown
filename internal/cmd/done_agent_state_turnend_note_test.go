@@ -138,4 +138,10 @@ func TestTurnEndNoteFromCmdAppendFails(t *testing.T) {
 	if got := beads.ParseAgentFields(agent.Description).AgentState; got != string(beads.AgentStateDone) {
 		t.Errorf("agent_state = %q, want done after the failed append", got)
 	}
+	// The turn's end also lands on the seat's intent record; the agent bead
+	// mirrors it.
+	rec := readDoneIntent(t, townRoot)
+	if rec.TurnState != string(beads.AgentStateDone) {
+		t.Errorf("turn_state = %q, want done after the failed append", rec.TurnState)
+	}
 }
