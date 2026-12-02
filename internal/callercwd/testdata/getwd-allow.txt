@@ -70,6 +70,5 @@ internal/cmd/rig.go:runRigReset	real	acts on the process's own worktree: a check
 internal/cmd/show.go:runShow	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/status.go:detectCurrentDNDStatus	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/theme.go:detectCurrentRig	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
-internal/cmd/up.go:disableCurrentAgentDND	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/notify/nudge.go:TownNudger.Nudge	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/session/window_tint.go:IsWindowTintEnabled	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)

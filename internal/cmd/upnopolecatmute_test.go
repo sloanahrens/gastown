@@ -1,35 +1,77 @@
 package cmd
 
 import (
+	"go/ast"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
-	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/testutil"
+	"github.com/steveyegge/gastown/internal/testutil/gosrc"
+	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
-// TestUpNoPolecatMute: disableAgentDND reports no change and reads no agent bead
-// for a polecat, so gt up prints no muted notice (overseer ruling 2026-12-01).
-func TestUpNoPolecatMute(t *testing.T) {
-	t.Parallel()
-	townRoot := testutil.PrivateTempDir(t)
-	read := false
-	changed, err := disableAgentDND(townRoot, townRoot, envMap(map[string]string{"GT_ROLE": "gastown/polecats/ember"}),
-		func(string) (string, error) { read = true; return beads.NotifyMuted, nil },
-		func(string, string) error { t.Error("gt up wrote a polecat's agent bead"); return nil })
-	if err != nil || changed || read {
-		t.Errorf("changed = %v, err = %v, read = %v; want no change and no read", changed, err, read)
-	}
-}
+// This file held TestUpNoPolecatMute and TestUpNoPolecatMuteOtherRole for the
+// polecat-mute ruling (gt-osmzv7). The overseer ruling of 2026-12-02 retires
+// the DND reset from gt up for every role, so the functions those tests drove
+// are gone; TestAgentBeadRetireUpNoDND pins the replacement.
 
-// TestUpNoPolecatMuteOtherRole: a muted crew agent still resets to normal.
-func TestUpNoPolecatMuteOtherRole(t *testing.T) {
+// TestAgentBeadRetireUpNoDND: gt up calls no notification-level method and
+// starts its services in the same order. runUp has no seam for such a call, so
+// the pin is a source scan of up.go, which found disableCurrentAgentDND and
+// disableAgentDND before this bead (overseer ruling 2026-12-02: gt up clears no
+// DND for any role).
+func TestAgentBeadRetireUpNoDND(t *testing.T) {
 	t.Parallel()
-	townRoot := testutil.PrivateTempDir(t)
-	var level string
-	changed, err := disableAgentDND(townRoot, townRoot, envMap(map[string]string{"GT_ROLE": "gastown/crew/max"}),
-		func(string) (string, error) { return beads.NotifyMuted, nil },
-		func(_, l string) error { level = l; return nil })
-	if err != nil || !changed || level != beads.NotifyNormal {
-		t.Errorf("changed = %v, err = %v, level = %q; want a reset to normal", changed, err, level)
+	repoRoot := modroot.Root(t)
+	file, err := gosrc.For(repoRoot).Parse(filepath.Join(repoRoot, "internal", "cmd", "up.go"), 0)
+	if err != nil {
+		t.Fatalf("parse up.go: %v", err)
+	}
+	retired := []string{"disableCurrentAgentDND", "disableAgentDND", "GetAgentNotificationLevel", "UpdateAgentNotificationLevel", "NotificationLevel", "reportDNDReset"}
+	var found []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && slices.Contains(retired, id.Name) {
+			found = append(found, id.Name)
+		}
+		return true
+	})
+	if len(found) > 0 {
+		t.Errorf("up.go still names %s; gt up must reach no notification-level method", strings.Join(found, ", "))
+	}
+
+	var runUp *ast.FuncDecl
+	ast.Inspect(file, func(n ast.Node) bool {
+		if fn, ok := n.(*ast.FuncDecl); ok && fn.Name.Name == "runUp" {
+			runUp = fn
+		}
+		return true
+	})
+	if runUp == nil {
+		t.Fatal("runUp not found in up.go")
+	}
+	want := []string{"syncUpFormulas", "doltserver.Start", "ensureDaemon", "startCrewFromSettings", "startPolecatsWithWork"}
+	var got []string
+	ast.Inspect(runUp.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		name := ""
+		switch fn := call.Fun.(type) {
+		case *ast.Ident:
+			name = fn.Name
+		case *ast.SelectorExpr:
+			if id, ok := fn.X.(*ast.Ident); ok {
+				name = id.Name + "." + fn.Sel.Name
+			}
+		}
+		if slices.Contains(want, name) {
+			got = append(got, name)
+		}
+		return true
+	})
+	if !slices.Equal(got, want) {
+		t.Errorf("runUp starts services in %v; want %v", got, want)
 	}
 }
