@@ -109,11 +109,13 @@ func TestClassifyWisp(t *testing.T) {
 		{"hooked wisp with an assignee not updated for longer than max-age is closed", WispFacts{Wisp: assigned(wispAt("w", "hooked", stale), "gastown/polecats/furiosa", stale)}, Close, staleReason},
 		{"hooked wisp with no assignee is closed", WispFacts{Wisp: wispAt("w", "hooked", stale)}, Close, staleReason},
 		{"open wisp with an assignee is closed", WispFacts{Wisp: assigned(wispAt("w", "open", stale), "gastown/polecats/furiosa", young)}, Close, staleReason},
-		{"wisp a live agent names is kept though stale", WispFacts{Wisp: wispAt("w", "open", stale), Referenced: true}, Keep, ""},
+		// The reaper no longer reads agent beads, so an agent bead naming a wisp
+		// does not keep it: the plain verdict applies.
+		{"stale open wisp an agent bead names is closed", WispFacts{Wisp: wispAt("w", "open", stale)}, Close, staleReason},
 		{"closed wisp past purge-age is purged", WispFacts{Wisp: closedAt("w", oldClosed)}, Purge, purgeReason},
 		{"closed wisp just inside purge-age is kept", WispFacts{Wisp: closedAt("w", ago(167*time.Hour))}, Keep, ""},
 		{"closed wisp exactly at purge-age is kept", WispFacts{Wisp: closedAt("w", ago(168*time.Hour))}, Keep, ""},
-		{"closed wisp a live agent names is kept", WispFacts{Wisp: closedAt("w", oldClosed), Referenced: true}, Keep, ""},
+		{"closed wisp an agent bead names is purged past purge-age", WispFacts{Wisp: closedAt("w", oldClosed)}, Purge, purgeReason},
 		{"agent bead by type is never reaped", WispFacts{Wisp: agentBead("w", "")}, Keep, ""},
 		{"agent bead by gt:agent label is never purged", WispFacts{Wisp: func() api.Issue {
 			w := closedAt("w", oldClosed)
@@ -136,44 +138,11 @@ func TestClassifyWisp(t *testing.T) {
 	}
 }
 
-func TestLiveAgentRefsNamesWhatALiveAgentHolds(t *testing.T) {
-	cases := []struct {
-		name   string
-		agents []api.Issue
-		want   []string
-	}{
-		{"hook bead field is a live reference", []api.Issue{agentBead("a", "w-hook")}, []string{"w-hook"}},
-		{"active_mr and hook_bead in the description are live references", []api.Issue{
-			{ID: "a", Type: "agent", Description: "agent_state: working\nactive_mr: w-mr\nhook_bead: w-desc\n"}}, []string{"w-desc", "w-mr"}},
-		{"a nuked agent names nothing (agent_state field)", []api.Issue{
-			{ID: "a", Type: "agent", AgentState: "nuked", HookBead: "w-hook"}}, nil},
-		{"a nuked agent names nothing (agent_state in the description)", []api.Issue{
-			{ID: "a", Type: "agent", Description: "agent_state: nuked\nhook_bead: w-hook\n"}}, nil},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := &memStore{issues: c.agents}
-			refs, err := liveAgentRefs(context.Background(), s)
-			if err != nil {
-				t.Fatalf("liveAgentRefs: %v", err)
-			}
-			var got []string
-			for id := range refs {
-				got = append(got, id)
-			}
-			slices.Sort(got)
-			if !slices.Equal(got, c.want) {
-				t.Errorf("references = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
 // TestReapPassClosesStaleAndPurgesExpiredButKeepsProtectedWisps is the store
-// check: an expired closed wisp is purged, and an agent bead, a wisp a live
-// agent names, a young wisp, an assigned hooked wisp updated within max-age and
-// a durable issue are all kept. It also walks two pages of the open list, so no
-// stale wisp is missed past the first page.
+// check: an expired closed wisp is purged, and an agent bead, a young wisp, an
+// assigned hooked wisp updated within max-age and a durable issue are all kept.
+// It also walks two pages of the open list, so no stale wisp is missed past the
+// first page.
 func TestReapPassClosesStaleAndPurgesExpiredButKeepsProtectedWisps(t *testing.T) {
 	ago := func(d time.Duration) time.Time { return reapNow.Add(-d) }
 	s := &memStore{now: reapNow, pageSize: 2, issues: []api.Issue{
@@ -187,15 +156,13 @@ func TestReapPassClosesStaleAndPurgesExpiredButKeepsProtectedWisps(t *testing.T)
 		closedAt("w-young", ago(time.Hour)),
 		closedAgentWisp("agent-w", ago(200*time.Hour)),
 		durableClosed("d-old", ago(200*time.Hour)),
-		agentBead("agent-live", "w-held"),
-		{ID: "agent-nuked", Type: "agent", Ephemeral: true, Status: "open", Description: "agent_state: nuked\nhook_bead: w-free\n"},
 	}}
 
 	res, err := ReapPass(context.Background(), s, reapNow, ReapPolicy{})
 	if err != nil {
 		t.Fatalf("ReapPass: %v", err)
 	}
-	if want := (PassResult{Closed: 3, Purged: 2}); res != want {
+	if want := (PassResult{Closed: 3, Purged: 3}); res != want {
 		t.Errorf("pass = %+v, want %+v", res, want)
 	}
 	for _, id := range []string{"w-stale-1", "w-stale-2", "w-stale-3"} {
@@ -203,8 +170,8 @@ func TestReapPassClosesStaleAndPurgesExpiredButKeepsProtectedWisps(t *testing.T)
 			t.Errorf("close reason for %s = %q, want the stale reason", id, got)
 		}
 	}
-	if got := sortedCopy(s.deleted); !slices.Equal(got, []string{"w-free", "w-old"}) {
-		t.Errorf("deleted = %v, want [w-free w-old]: the agent wisp, the held wisp, the young wisp and the durable issue are kept", got)
+	if got := sortedCopy(s.deleted); !slices.Equal(got, []string{"w-free", "w-held", "w-old"}) {
+		t.Errorf("deleted = %v, want [w-free w-held w-old]: the agent wisp, the young wisp, the durable issue and the assigned hooked wisp are kept", got)
 	}
 }
 
@@ -251,12 +218,11 @@ func TestPurgeWispsDeletesOnlyWhatThePolicyPurges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PurgeWisps: %v", err)
 	}
-	if !slices.Equal(res.Purged, []string{"w-old"}) {
-		t.Errorf("purged = %v, want [w-old]", res.Purged)
+	if !slices.Equal(res.Purged, []string{"w-old", "w-held"}) {
+		t.Errorf("purged = %v, want [w-old w-held]", res.Purged)
 	}
 	wantKept := []api.KeptWisp{
 		{ID: "agent-w", Reason: "agent beads are never reaped"},
-		{ID: "w-held", Reason: "a live agent bead names it"},
 		{ID: "w-young", Reason: "closed within purge-age"},
 		{ID: "d-old", Reason: "a durable issue is not a wisp"},
 		{ID: "nope", Reason: "not found"},
@@ -264,8 +230,8 @@ func TestPurgeWispsDeletesOnlyWhatThePolicyPurges(t *testing.T) {
 	if fmt.Sprint(res.Kept) != fmt.Sprint(wantKept) {
 		t.Errorf("kept = %v, want %v", res.Kept, wantKept)
 	}
-	if got := sortedCopy(s.deleted); !slices.Equal(got, []string{"w-old"}) {
-		t.Errorf("deleted = %v, want [w-old]", got)
+	if got := sortedCopy(s.deleted); !slices.Equal(got, []string{"w-held", "w-old"}) {
+		t.Errorf("deleted = %v, want [w-held w-old]", got)
 	}
 }
 

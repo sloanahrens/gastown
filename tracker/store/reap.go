@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"slices"
 	"time"
 
@@ -76,9 +75,6 @@ type WispFacts struct {
 	// A target outside this database is listed id-only, so its status and type
 	// are empty and the policy cannot read them.
 	Parents []api.IssueDep
-	// Referenced is true when a live agent bead names the wisp as its hook_bead
-	// or active_mr.
-	Referenced bool
 }
 
 // Classify decides what the policy does to one wisp at now. It is the whole
@@ -91,8 +87,6 @@ func Classify(f WispFacts, now time.Time, p ReapPolicy) Verdict {
 		return keep("agent beads are never reaped")
 	case !w.Ephemeral:
 		return keep("a durable issue is not a wisp")
-	case f.Referenced:
-		return keep("a live agent bead names it")
 	case w.Status == "closed":
 		if w.ClosedAt != nil && w.ClosedAt.Before(now.Add(-p.PurgeAge)) {
 			return Verdict{Action: Purge, Reason: fmt.Sprintf("closed past purge-age %s", p.PurgeAge)}
@@ -146,71 +140,6 @@ func hasLabel(w api.Issue, label string) bool {
 	return slices.Contains(w.Labels, label)
 }
 
-var (
-	agentStatePattern = regexp.MustCompile(`(?m)^agent_state:\s*(\S+)\s*$`)
-	hookBeadPattern   = regexp.MustCompile(`(?m)^hook_bead:\s*(\S+)\s*$`)
-	activeMRPattern   = regexp.MustCompile(`(?m)^active_mr:\s*(\S+)\s*$`)
-)
-
-// liveAgentRefs maps each wisp id a live agent bead names as hook_bead or
-// active_mr. A nuked agent names nothing that protects a wisp. The agent's own
-// fields are read first; its description is read for the lines the tracker has
-// no field for.
-func liveAgentRefs(ctx context.Context, s Store) (map[string]bool, error) {
-	agents, err := listAgentBeads(ctx, s)
-	if err != nil {
-		return nil, err
-	}
-	refs := map[string]bool{}
-	for _, a := range agents {
-		state := a.AgentState
-		if state == "" {
-			state = firstMatch(agentStatePattern, a.Description)
-		}
-		if state == "nuked" {
-			continue
-		}
-		for _, id := range []string{a.HookBead, firstMatch(hookBeadPattern, a.Description), firstMatch(activeMRPattern, a.Description)} {
-			if id != "" {
-				refs[id] = true
-			}
-		}
-	}
-	return refs, nil
-}
-
-func firstMatch(p *regexp.Regexp, s string) string {
-	if m := p.FindStringSubmatch(s); m != nil {
-		return m[1]
-	}
-	return ""
-}
-
-// listAgentBeads reads every agent bead, durable and wisp, by issue type and by
-// the gt:agent label. A bead with both appears once.
-func listAgentBeads(ctx context.Context, s Store) ([]api.Issue, error) {
-	seen := map[string]bool{}
-	var out []api.Issue
-	for _, eph := range []bool{false, true} {
-		for _, f := range []api.ListFilter{
-			{IssueType: "agent", Ephemeral: eph, Statuses: []string{"all"}, IncludeInfra: true},
-			{Labels: []string{"gt:agent"}, Ephemeral: eph, Statuses: []string{"all"}, IncludeInfra: true},
-		} {
-			issues, err := listAll(ctx, s, f)
-			if err != nil {
-				return nil, fmt.Errorf("list agent beads: %w", err)
-			}
-			for _, a := range issues {
-				if !seen[a.ID] {
-					seen[a.ID] = true
-					out = append(out, a)
-				}
-			}
-		}
-	}
-	return out, nil
-}
-
 // listAll walks every page of f. A cursor that comes back unchanged is refused
 // rather than read again forever.
 func listAll(ctx context.Context, s Store, f api.ListFilter) ([]api.Issue, error) {
@@ -243,10 +172,6 @@ type PassResult struct {
 func ReapPass(ctx context.Context, s Store, now time.Time, p ReapPolicy) (PassResult, error) {
 	p = p.withDefaults()
 	var res PassResult
-	refs, err := liveAgentRefs(ctx, s)
-	if err != nil {
-		return res, fmt.Errorf("reap: %w", err)
-	}
 
 	// Every open wisp is read, not only the stale ones: a molecule closed at any
 	// age closes its open steps.
@@ -260,7 +185,7 @@ func ReapPass(ctx context.Context, s Store, now time.Time, p ReapPolicy) (PassRe
 		if err != nil {
 			return res, fmt.Errorf("reap: parents of %s: %w", w.ID, err)
 		}
-		v := Classify(WispFacts{Wisp: w, Parents: parents, Referenced: refs[w.ID]}, now, p)
+		v := Classify(WispFacts{Wisp: w, Parents: parents}, now, p)
 		if v.Action == Close {
 			byReason[v.Reason] = append(byReason[v.Reason], w.ID)
 		}
@@ -280,7 +205,7 @@ func ReapPass(ctx context.Context, s Store, now time.Time, p ReapPolicy) (PassRe
 	}
 	var doomed []string
 	for _, w := range closed {
-		if Classify(WispFacts{Wisp: w, Referenced: refs[w.ID]}, now, p).Action == Purge {
+		if Classify(WispFacts{Wisp: w}, now, p).Action == Purge {
 			doomed = append(doomed, w.ID)
 		}
 	}
@@ -302,10 +227,6 @@ func PurgeWisps(ctx context.Context, s Store, ids []string, now time.Time, p Rea
 	if err != nil {
 		return api.PurgeWispsResult{}, fmt.Errorf("purge wisps: read: %w", err)
 	}
-	refs, err := liveAgentRefs(ctx, s)
-	if err != nil {
-		return api.PurgeWispsResult{}, fmt.Errorf("purge wisps: %w", err)
-	}
 	res := api.PurgeWispsResult{Purged: []string{}, Kept: []api.KeptWisp{}}
 	seen := map[string]bool{}
 	for _, id := range ids {
@@ -318,7 +239,7 @@ func PurgeWisps(ctx context.Context, s Store, ids []string, now time.Time, p Rea
 			res.Kept = append(res.Kept, api.KeptWisp{ID: id, Reason: "not found"})
 			continue
 		}
-		v := Classify(WispFacts{Wisp: w, Referenced: refs[id]}, now, p)
+		v := Classify(WispFacts{Wisp: w}, now, p)
 		if v.Action != Purge {
 			res.Kept = append(res.Kept, api.KeptWisp{ID: id, Reason: v.Reason})
 			continue
