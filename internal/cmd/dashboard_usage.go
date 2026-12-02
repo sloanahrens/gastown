@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,8 @@ const (
 	// that hangs cannot hold a poller. It is dashboardSpendTimeout, the bound the
 	// dashboard's external command reads share.
 	usageRowsTimeout = dashboardSpendTimeout
+	// usageRowsKeepFor is how old a kept row read may be and still answer a read.
+	usageRowsKeepFor = 50 * time.Second
 	// The reasons a panel's row reading is unavailable. Each names the cause in
 	// fixed words, so no output of the row store reaches the page.
 	usageRowsReadReason     = "the usage_records rows could not be read"
@@ -86,6 +89,11 @@ type dashUsageReader struct {
 	mu          sync.Mutex
 	// cache is guarded by mu.
 	cache map[string]usageCached
+	// keptSince, keptAt and keptRows are the last successful row read, under mu.
+	keptSince, keptAt time.Time
+	keptRows          []beads.UsageRecordRow
+	// rowsMu serializes a row read with the kept check that answers it.
+	rowsMu sync.Mutex
 }
 
 // usageKey is a record's identity in the records directory: one file per bead
@@ -141,7 +149,7 @@ func dashboardUsageRows(townRoot string) usageRowsRead {
 // records could not be read" are different things to tell the operator.
 func (r *dashUsageReader) read(now time.Time) *dashboard.Usage {
 	since := now.Add(-usageStaleRecord)
-	rows, note := r.rowRecords(since)
+	rows, note := r.rowRecords(since, now)
 	entries, err := r.entries()
 	if err != nil {
 		return unavailableUsage(err)
@@ -160,9 +168,17 @@ func (r *dashUsageReader) read(now time.Time) *dashboard.Usage {
 // then draws the files alone and shows the reason, while the plan's month draws
 // no figure. The reason is fixed text, never the store's own output, since that
 // can carry a secret.
-func (r *dashUsageReader) rowRecords(since time.Time) ([]dashboard.UsageRecord, string) {
+//
+// A whole read is kept for usageRowsKeepFor and answers a read at now that asks
+// for a since it covers; a failed, timed out or capped read is not kept.
+func (r *dashUsageReader) rowRecords(since, now time.Time) ([]dashboard.UsageRecord, string) {
 	if r.rows == nil {
 		return nil, ""
+	}
+	r.rowsMu.Lock()
+	defer r.rowsMu.Unlock()
+	if rows, ok := r.answerFromKept(since, now); ok {
+		return dedupeUsageRows(rows), ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), r.rowsTimeout)
 	defer cancel()
@@ -176,7 +192,31 @@ func (r *dashUsageReader) rowRecords(since time.Time) ([]dashboard.UsageRecord, 
 	if len(rows) == usageRowsLimit {
 		return nil, usageRowsCapReason
 	}
+	r.mu.Lock()
+	r.keptSince, r.keptAt, r.keptRows = since.Truncate(time.Second), now, rows
+	r.mu.Unlock()
 	return dedupeUsageRows(rows), ""
+}
+
+// answerFromKept is the kept rows built at or after since, when the kept read is
+// young at now and covers since; since is cut to the second, as the store reads it.
+// It returns false with no rows when there is no kept read, when now is before the
+// kept read or it is usageRowsKeepFor old, or when since reaches back before the
+// kept read's own since: the read then goes to the store.
+func (r *dashUsageReader) answerFromKept(since, now time.Time) ([]beads.UsageRecordRow, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if age := now.Sub(r.keptAt); r.keptAt.IsZero() || age < 0 || age >= usageRowsKeepFor {
+		return nil, false
+	}
+	since = since.Truncate(time.Second)
+	if since.Before(r.keptSince) {
+		return nil, false
+	}
+	rows := slices.DeleteFunc(slices.Clone(r.keptRows), func(row beads.UsageRecordRow) bool {
+		return row.BuiltAt.Before(since)
+	})
+	return rows, true
 }
 
 // usageKeptRow is a row dedupeUsageRows keeps: its record and the sessions it
@@ -296,7 +336,7 @@ func (r *dashUsageReader) absent() bool {
 // row store wired folds the files alone, since the files are its only source.
 func (r *dashUsageReader) monthRecords(now time.Time) []dashboard.UsageRecord {
 	since := now.Add(-usageMonthRecord)
-	rows, reason := r.rowRecords(since)
+	rows, reason := r.rowRecords(since, now)
 	if reason != "" {
 		return nil
 	}

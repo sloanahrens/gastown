@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
@@ -347,5 +350,151 @@ func TestDashboardUsageAbsentSaysNotInCluster(t *testing.T) {
 	plan = newDashboardClaudePlanReader(dashboardClaudePlanPath(root), newDashUsageReader(root), 0).Read(usageReaderNow)
 	if !plan.Unavailable || plan.Reason != "" {
 		t.Errorf("unreadable records: plan %+v, want unavailable and no reason", plan)
+	}
+}
+
+// usageRowsCounter counts its reads and answers with the rows built at or after
+// since, as the store does; err and fill stand in for a read the reader must not keep.
+type usageRowsCounter struct {
+	rows   []beads.UsageRecordRow
+	err    error
+	fill   bool
+	sinces []time.Time
+}
+
+func (c *usageRowsCounter) read(ctx context.Context, since time.Time, limit int) ([]beads.UsageRecordRow, error) {
+	c.sinces = append(c.sinces, since)
+	if err := errors.Join(ctx.Err(), c.err); err != nil {
+		return nil, err
+	}
+	if c.fill {
+		return make([]beads.UsageRecordRow, limit), nil
+	}
+	var out []beads.UsageRecordRow
+	for _, row := range c.rows {
+		if !row.BuiltAt.Before(since) {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+// The panel and the plan's month share one row read: a narrower since inside
+// usageRowsKeepFor is answered from it; a wider one, or a failed read, is not.
+func TestUsageRowsAreSharedAcrossReaders(t *testing.T) {
+	t.Parallel()
+
+	now := usageReaderNow
+	panelSince := now.Add(-usageStaleRecord)
+	monthSince := now.Add(-usageMonthRecord)
+	rows := []beads.UsageRecordRow{
+		usageRowFor("gt-recent", dashboard.UsageKindWork, now.Add(-time.Hour), 300),
+		usageRowFor("gt-older", dashboard.UsageKindWork, now.Add(-20*24*time.Hour), 600),
+	}
+
+	t.Run("a narrower read is answered from the kept read, a wider one reads again", func(t *testing.T) {
+		t.Parallel()
+
+		c := &usageRowsCounter{rows: rows}
+		r := newDashUsageReader(t.TempDir()).withRows(c.read)
+
+		r.rowRecords(monthSince, now)
+		got, reason := r.rowRecords(panelSince, now.Add(10*time.Second))
+		if reason != "" {
+			t.Errorf("the panel after the month gave reason %q, want none", reason)
+		}
+		if len(got) != 1 || got[0].Bead != "gt-recent" {
+			t.Errorf("the panel after the month = %+v, want only gt-recent", got)
+		}
+		if len(c.sinces) != 1 {
+			t.Errorf("the panel after the month made %d row calls, want 1: the kept read answers it", len(c.sinces))
+		}
+		if _, reason := r.rowRecords(panelSince, now.Add(usageRowsKeepFor)); reason != "" {
+			t.Errorf("a read %v after the kept one gave reason %q, want none", usageRowsKeepFor, reason)
+		}
+		if len(c.sinces) != 2 {
+			t.Errorf("a read %v after the kept one made %d row calls in total, want 2", usageRowsKeepFor, len(c.sinces))
+		}
+		if got, _ := r.rowRecords(monthSince, now.Add(usageRowsKeepFor)); len(got) != 2 {
+			t.Errorf("a wider since gave %d records, want both", len(got))
+		}
+		if len(c.sinces) != 3 {
+			t.Errorf("a wider since made %d row calls in total, want 3", len(c.sinces))
+		}
+	})
+
+	t.Run("a read whose clock is before the kept one reads again", func(t *testing.T) {
+		t.Parallel()
+
+		c := &usageRowsCounter{rows: rows}
+		r := newDashUsageReader(t.TempDir()).withRows(c.read)
+
+		r.rowRecords(panelSince, now)
+		r.rowRecords(panelSince, now.Add(-time.Second))
+		if len(c.sinces) != 2 {
+			t.Errorf("a read 1s before the kept one made %d row calls in total, want 2", len(c.sinces))
+		}
+	})
+
+	t.Run("a failed read leaves the kept read in place", func(t *testing.T) {
+		t.Parallel()
+
+		c := &usageRowsCounter{rows: rows}
+		r := newDashUsageReader(t.TempDir()).withRows(c.read)
+
+		r.rowRecords(panelSince, now)
+		c.err = errors.New("bd is down")
+		if _, reason := r.rowRecords(monthSince, now.Add(10*time.Second)); reason != usageRowsReadReason {
+			t.Errorf("the wider read after the kept one gave reason %q, want %q", reason, usageRowsReadReason)
+		}
+		c.err = nil
+		got, reason := r.rowRecords(panelSince, now.Add(20*time.Second))
+		if reason != "" {
+			t.Errorf("the narrower read after the failed one gave reason %q, want none", reason)
+		}
+		if len(got) != 1 || got[0].Bead != "gt-recent" {
+			t.Errorf("the narrower read after the failed one = %+v, want gt-recent from the kept read", got)
+		}
+		if len(c.sinces) != 2 {
+			t.Errorf("row calls = %d, want 2: the failed read, and the kept read answers the last", len(c.sinces))
+		}
+	})
+
+	for _, tc := range []struct {
+		name    string
+		c       *usageRowsCounter
+		timeout time.Duration
+		reason  string
+	}{
+		{"a failed read", &usageRowsCounter{err: errors.New("bd is down"), rows: rows}, usageRowsTimeout, usageRowsReadReason},
+		{"a capped read", &usageRowsCounter{fill: true, rows: rows}, usageRowsTimeout, usageRowsCapReason},
+		{"a timed out read", &usageRowsCounter{rows: rows}, 0, usageRowsTimedOutReason},
+	} {
+		t.Run(tc.name+" is not kept", func(t *testing.T) {
+			t.Parallel()
+
+			r := newDashUsageReader(t.TempDir()).withRows(tc.c.read)
+			r.rowsTimeout = tc.timeout
+			got, reason := r.rowRecords(panelSince, now)
+			if reason != tc.reason {
+				t.Fatalf("the failing read gave reason %q, want %q", reason, tc.reason)
+			}
+			if got != nil {
+				t.Fatalf("the failing read gave %+v records, want none", got)
+			}
+
+			tc.c.err, tc.c.fill = nil, false
+			r.rowsTimeout = usageRowsTimeout
+			got, reason = r.rowRecords(panelSince, now.Add(time.Second))
+			if reason != "" {
+				t.Errorf("the read after it gave reason %q, want none", reason)
+			}
+			if len(got) != 1 || got[0].Bead != "gt-recent" {
+				t.Errorf("the read after it = %+v, want gt-recent read again", got)
+			}
+			if len(tc.c.sinces) != 2 {
+				t.Errorf("the read after it made %d row calls in total, want 2", len(tc.c.sinces))
+			}
+		})
 	}
 }
