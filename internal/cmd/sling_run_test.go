@@ -750,7 +750,6 @@ func TestSlingStoresRequestInBead(t *testing.T) {
 	if i, j := strings.Index(log, "store fields"), strings.Index(log, "hook gt-"); i < 0 || j < 0 || i > j {
 		t.Errorf("raw metadata was not stored before the hook:\n%s", log)
 	}
-	h.wantCalls("agent mode", "agent mode gastown/polecats/Toast ralph")
 	stored := h.stored[slingBead]
 	if len(stored) != 1 {
 		t.Fatalf("stored %d field updates, want 1 (before the hook, none after)", len(stored))

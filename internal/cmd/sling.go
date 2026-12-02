@@ -1203,10 +1203,6 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	if r.opts.reviewOnly {
 		fmt.Fprintf(r.out, "%s Review-only mode: assignee must evaluate and report back, NOT merge/commit/push\n", style.Bold.Render("⚠"))
 	}
-	if mode != "" {
-		r.updateAgentMode(targetAgent, mode, hookWorkDir, townBeadsDir)
-	}
-
 	// Start polecat session now that attached_molecule is set.
 	// This ensures polecat sees the molecule when gt prime runs on session start.
 	freshlySpawned := newPolecatInfo != nil

@@ -159,7 +159,6 @@ func TestExecuteSlingSuccess(t *testing.T) {
 		"reassign gt-abc123  -> gastown/polecats/Toast",
 		"hook gt-abc123 gastown/polecats/Toast",
 		"clear orphan labels gt-abc123",
-		"agent mode gastown/polecats/Toast ralph",
 		"start session Toast",
 		// The sling event is logged once the session runs (gt-i6recg).
 		"feed sling",

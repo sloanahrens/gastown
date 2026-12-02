@@ -58,7 +58,6 @@ func (d *slingDeps) engineDeps() *sling.Deps {
 		StoreFields:           d.storeFields,
 		RecordBlockerOverride: d.recordBlockerOverride,
 		ClearOrphanLabels:     d.clearOrphanLabels,
-		UpdateAgentMode:       d.updateAgentMode,
 		LogFeed:               d.logFeed,
 
 		RollbackArtifacts: d.engineRollbackArtifacts,
