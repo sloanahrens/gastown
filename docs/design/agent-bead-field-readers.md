@@ -109,7 +109,6 @@ The plan names three verdicts — display, decision, derivable — which cover r
 | `internal/cmd/testdata/pool_seat_show.json:5` | recorded `bd show` fixture | — | storage |
 | `internal/doctor/agent_beads_check.go:334` | doctor recreates a missing crew bead with a role | W | storage |
 | `internal/doctor/agent_beads_check.go:351` | doctor recreates a missing polecat bead with a role | W | storage |
-| `internal/done/done.go:2221` | `ensureAgentBeadExists` writes `role_type: polecat` | W | storage |
 | `internal/mail/router.go:335` | `ParsedGroup.RoleType` — an address group type | — | unrelated |
 | `internal/mail/router.go:378` | `ParsedGroup{RoleType: crew}` for a rig group | — | unrelated |
 | `internal/mail/router.go:380` | `ParsedGroup{RoleType: polecat}` for a rig group | — | unrelated |
