@@ -10,7 +10,6 @@
 package townstatus
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,17 +17,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/crew"
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/git"
-	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/mail"
-	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
-	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/tmux"
 	"github.com/steveyegge/gastown/internal/util"
@@ -41,9 +36,9 @@ type Options struct {
 	// TownRoot is the workspace root. Empty means find it from the working
 	// directory.
 	TownRoot string
-	// Fast skips the beads prefetch and the mail lookups, rendering
-	// runtime-only status. Gather also turns it on by itself when another
-	// status run holds the detail lock.
+	// Fast skips the mail lookups and the handoff-bead hook discovery,
+	// rendering runtime-only status. Gather also turns it on by itself when
+	// another status run holds the detail lock.
 	Fast bool
 	// Registry names sessions and rig prefixes. Nil is the default registry.
 	Registry *session.PrefixRegistry
@@ -63,10 +58,6 @@ type Options struct {
 	// a wrapper over daemon.LoadCompactorAdvisories. Nil leaves the field
 	// empty.
 	CommitAdvisoriesProbe func(townRoot string) []CommitAdvisoryInfo
-	// SeatFacts reads a polecat seat's intent-record facts from townRoot. Nil
-	// is seatfacts.Read; a test replaces it to supply a record instead of
-	// writing one into a town.
-	SeatFacts func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
 }
 
 // Gather reads the town's runtime status: the registered rigs and their
@@ -88,13 +79,11 @@ func Gather(opts Options) (TownStatus, error) {
 	}
 
 	fast := opts.Fast
-	skipBeadsPrefetch := false
 	if !fast {
 		if release, ok := tryDetailLock(townRoot); ok {
 			defer release()
 		} else {
 			fast = true
-			skipBeadsPrefetch = true
 		}
 	}
 
@@ -167,22 +156,6 @@ func Gather(opts Options) (TownStatus, error) {
 	// Agents is initialized (rather than left nil) so the JSON field stays an
 	// array; town-level agents are never registered, so it stays empty.
 	status := TownStatus{Name: townConfig.Name, Location: townRoot, Agents: []AgentRuntime{}, Rigs: make([]RigStatus, len(rigs))}
-
-	// Pre-fetch hook beads across all rig-specific beads DBs. If another status
-	// process already holds the detail lock, skip this Dolt-heavy section and
-	// render runtime-only status instead of amplifying the query storm.
-	allHookBeads := make(map[string]*beads.Issue)
-
-	if !skipBeadsPrefetch {
-		// Town-level agent beads first, then one database per rig, all read in parallel.
-		townBeadsPath := beads.GetTownBeadsPath(townRoot)
-		dbs := []agentBeadsDB{{path: townBeadsPath, client: beads.New(townBeadsPath)}}
-		for _, r := range rigs {
-			rigBeadsPath := filepath.Join(r.Path, "mayor", "rig")
-			dbs = append(dbs, agentBeadsDB{path: rigBeadsPath, client: beads.New(rigBeadsPath)})
-		}
-		_, allHookBeads = collectAgentBeads(&status, dbs, &hookRecordSource{townRoot: townRoot, read: opts.SeatFacts})
-	}
 
 	// Create mail router for inbox lookups
 	mailRouter := mail.NewRouter(townRoot, reg)
@@ -338,7 +311,7 @@ func Gather(opts Options) (TownStatus, error) {
 			rigWg.Add(1)
 			go func() {
 				defer rigWg.Done()
-				rs.Agents = discoverRigAgents(reg, allSessions, r, rs.Crews, allHookBeads, mailRouter, fast)
+				rs.Agents = discoverRigAgents(reg, allSessions, r, rs.Crews, mailRouter, fast)
 			}()
 
 			rigWg.Wait()
@@ -372,153 +345,8 @@ func Gather(opts Options) (TownStatus, error) {
 	return status, nil
 }
 
-// agentBeadsDB is one bead database Gather reads agent beads from.
-type agentBeadsDB struct {
-	path   string
-	client *beads.Beads
-}
-
-// hookRecordSource is where a polecat seat's intent record is read: the town
-// its record lives under and the read itself. A nil read is seatfacts.Read,
-// which is the read every Gather that names none leaves here.
-type hookRecordSource struct {
-	townRoot string
-	read     func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
-}
-
-// facts reads the seat's record through the source's read, or seatfacts.Read
-// when the caller named none.
-func (src *hookRecordSource) facts(s intent.Seat) (seatfacts.Facts, error) {
-	if src.read == nil {
-		return seatfacts.Read(src.townRoot, s)
-	}
-	return src.read(src.townRoot, s)
-}
-
-// hookBead answers the hook and state an agent bead's polecat seat resolves
-// to, and reports whether the bead may be published. An answered record writes
-// its work bead and state onto issue; an empty or silent one keeps the bead's
-// values, so a seat with finished work never reads as free. A record that
-// cannot be read, or whose work bead is not a bead id, names its path in
-// status.AgentBeadsUnread and publishes nothing for the seat; another role's
-// bead is never read.
-func (src *hookRecordSource) hookBead(id string, issue *beads.Issue, status *TownStatus, mu *sync.Mutex) (hookID string, known bool) {
-	// Use the HookBead field from the database column; fall back for legacy beads.
-	hookID = issue.HookBead
-	if hookID == "" {
-		if fields := beads.ParseAgentFields(issue.Description); fields != nil {
-			hookID = fields.HookBead
-		}
-	}
-	if src == nil {
-		return hookID, true
-	}
-	rig, role, name, ok := beads.ParseAgentBeadID(id)
-	if !ok || role != constants.RolePolecat {
-		return hookID, true
-	}
-	seat := intent.Seat{Rig: rig, Role: role, Name: name}
-	// unread names the seat's record on the status and publishes nothing for it.
-	unread := func() (string, bool) {
-		mu.Lock()
-		status.AgentBeadsUnread = append(status.AgentBeadsUnread, seat.Path(src.townRoot))
-		mu.Unlock()
-		return "", false
-	}
-	facts, err := src.facts(seat)
-	if err != nil {
-		return unread()
-	}
-	fields, answered := polecat.AgentFieldsFromFacts(facts)
-	if answered {
-		if fields.HookBead != "" {
-			// The work bead comes from a record file, so it must have the shape
-			// of a bead id before it is read as one (gt-ejojbn).
-			if !beads.IsValidBeadID(fields.HookBead) {
-				return unread()
-			}
-			issue.HookBead = fields.HookBead
-			hookID = fields.HookBead
-		}
-		// ResolveAgentState reads the description's agent_state before the
-		// column, so the record's state is written there to be the one the
-		// status shows. Re-formatting preserves the fields ParseAgentFields
-		// models, including the bead's own cleanup status, which the record
-		// does not supply.
-		parsed := beads.ParseAgentFields(issue.Description)
-		parsed.AgentState = fields.AgentState
-		parsed.HookBead = hookID
-		issue.Description = beads.FormatAgentDescription(issue.Title, parsed)
-	}
-	return hookID, true
-}
-
-// collectAgentBeads reads every database's agent beads and the beads on their
-// hooks, in parallel, and returns the merged maps. The path of a database whose
-// agent read or hooked-bead read failed, and of a polecat seat whose record
-// could not be read, is left, sorted, in status.AgentBeadsUnread (gt-s5twej):
-// those agents are unknown, not absent. src supplies polecats' hooks from their
-// intent records; a nil src keeps the agent beads alone.
-func collectAgentBeads(status *TownStatus, dbs []agentBeadsDB, src *hookRecordSource) (agents, hooks map[string]*beads.Issue) {
-	agents = make(map[string]*beads.Issue)
-	hooks = make(map[string]*beads.Issue)
-	var mu sync.Mutex // Protects agents, hooks and status.AgentBeadsUnread
-	var wg sync.WaitGroup
-	for _, db := range dbs {
-		wg.Add(1)
-		go func(db agentBeadsDB) {
-			defer wg.Done()
-			found := readAgentBeads(status, db.client, db.path, &mu)
-			var hookIDs []string
-			for id, issue := range found {
-				hookID, known := src.hookBead(id, issue, status, &mu)
-				mu.Lock()
-				if known {
-					agents[id] = issue
-					if hookID != "" {
-						hookIDs = append(hookIDs, hookID)
-					}
-				}
-				mu.Unlock()
-			}
-			if len(hookIDs) == 0 {
-				return
-			}
-			hookBeads, err := db.client.ShowMultiple(hookIDs)
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil && !errors.Is(err, beads.ErrNotFound) {
-				status.AgentBeadsUnread = append(status.AgentBeadsUnread, db.path)
-			}
-			for id, issue := range hookBeads {
-				hooks[id] = issue
-			}
-		}(db)
-	}
-	wg.Wait()
-	sort.Strings(status.AgentBeadsUnread)
-	return agents, hooks
-}
-
-// readAgentBeads returns db's agent beads and, when the read failed, records
-// path on status as unread: those agents are unknown, not absent (gt-s5twej).
-// A bd answer of not found is an absence, not a failed read, and stays unmarked.
-func readAgentBeads(status *TownStatus, db *beads.Beads, path string, mu *sync.Mutex) map[string]*beads.Issue {
-	agents, err := db.ListAgentBeads()
-	if err == nil {
-		return agents
-	}
-	if errors.Is(err, beads.ErrNotFound) {
-		return nil
-	}
-	mu.Lock()
-	status.AgentBeadsUnread = append(status.AgentBeadsUnread, path)
-	mu.Unlock()
-	return nil
-}
-
 // countActiveHooks counts the agents with pinned work. It uses the same
-// definition as AgentRuntime.HasWork (an agent bead with a HookBead) rather
+// definition as AgentRuntime.HasWork (a seat record with a work bead) rather
 // than the handoff-bead hooks, which only exist in detailed mode, so the
 // count is the same in fast mode.
 func countActiveHooks(agents []AgentRuntime) int {

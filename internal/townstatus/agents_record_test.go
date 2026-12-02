@@ -21,21 +21,17 @@ func recordRig(t *testing.T, townRoot string, polecats []string) *rig.Rig {
 
 // discoverRecordAgents discovers r's agents with read standing in for each
 // seat's intent record.
-func discoverRecordAgents(t *testing.T, r *rig.Rig, crews []string, hookBeads map[string]*beads.Issue, read func(string, intent.Seat) (seatfacts.Facts, error)) []AgentRuntime {
+func discoverRecordAgents(t *testing.T, r *rig.Rig, crews []string, read func(string, intent.Seat) (seatfacts.Facts, error)) []AgentRuntime {
 	t.Helper()
-	return discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, crews, hookBeads, nil, true, read)
+	return discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, crews, nil, true, read)
 }
 
 // TestAgentBeadRetireAgentsFromRecord: a polecat and a crew both take their
-// hook, state and work title from their seat records, with no agent bead map
-// passed to discovery.
+// hook and state from their seat records, with no agent bead map passed to
+// discovery.
 func TestAgentBeadRetireAgentsFromRecord(t *testing.T) {
 	t.Parallel()
 	r := recordRig(t, t.TempDir(), []string{"alpha"})
-	hooks := map[string]*beads.Issue{
-		"mr-polecat-hook": {ID: "mr-polecat-hook", Title: "Polecat work"},
-		"mr-crew-hook":    {ID: "mr-crew-hook", Title: "Crew work"},
-	}
 	read := func(_ string, s intent.Seat) (seatfacts.Facts, error) {
 		switch s.Name {
 		case "alpha":
@@ -46,7 +42,7 @@ func TestAgentBeadRetireAgentsFromRecord(t *testing.T) {
 		t.Errorf("read an unexpected seat %v", s)
 		return seatfacts.Facts{}, nil
 	}
-	agents := discoverRecordAgents(t, r, []string{"max"}, hooks, read)
+	agents := discoverRecordAgents(t, r, []string{"max"}, read)
 	if len(agents) != 2 {
 		t.Fatalf("discovered %d agents, want 2", len(agents))
 	}
@@ -54,11 +50,11 @@ func TestAgentBeadRetireAgentsFromRecord(t *testing.T) {
 	for _, a := range agents {
 		byName[a.Name] = a
 	}
-	if a := byName["alpha"]; a.State != "working" || a.HookBead != "mr-polecat-hook" || !a.HasWork || a.WorkTitle != "Polecat work" {
-		t.Errorf("polecat = %+v, want working on mr-polecat-hook (Polecat work) from the record", a)
+	if a := byName["alpha"]; a.State != "working" || a.HookBead != "mr-polecat-hook" || !a.HasWork {
+		t.Errorf("polecat = %+v, want working on mr-polecat-hook from the record", a)
 	}
-	if a := byName["max"]; a.State != "working" || a.HookBead != "mr-crew-hook" || !a.HasWork || a.WorkTitle != "Crew work" {
-		t.Errorf("crew = %+v, want working on mr-crew-hook (Crew work) from the record", a)
+	if a := byName["max"]; a.State != "working" || a.HookBead != "mr-crew-hook" || !a.HasWork {
+		t.Errorf("crew = %+v, want working on mr-crew-hook from the record", a)
 	}
 }
 
@@ -68,7 +64,7 @@ func TestAgentBeadRetireAgentsSilent(t *testing.T) {
 	t.Parallel()
 	r := recordRig(t, t.TempDir(), []string{"alpha"})
 	read := func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{}, nil }
-	agents := discoverRecordAgents(t, r, []string{"max"}, nil, read)
+	agents := discoverRecordAgents(t, r, []string{"max"}, read)
 	if len(agents) != 2 {
 		t.Fatalf("discovered %d agents, want 2", len(agents))
 	}
@@ -84,18 +80,17 @@ func TestAgentBeadRetireAgentsSilent(t *testing.T) {
 func TestAgentsRecordRecord(t *testing.T) {
 	t.Parallel()
 	r := recordRig(t, t.TempDir(), []string{"alpha"})
-	hooks := map[string]*beads.Issue{"mr-hook-1": {ID: "mr-hook-1", Title: "Pinned"}}
 	var gotSeat intent.Seat
 	read := func(_ string, s intent.Seat) (seatfacts.Facts, error) {
 		gotSeat = s
 		return seatfacts.Facts{SlungBead: "mr-hook-1"}, nil
 	}
-	a := discoverRecordAgents(t, r, nil, hooks, read)[0]
+	a := discoverRecordAgents(t, r, nil, read)[0]
 	if want := (intent.Seat{Rig: "myrig", Role: constants.RolePolecat, Name: "alpha"}); gotSeat != want {
 		t.Fatalf("read seat = %+v, want %+v", gotSeat, want)
 	}
-	if a.State != "working" || a.HookBead != "mr-hook-1" || !a.HasWork || a.WorkTitle != "Pinned" {
-		t.Fatalf("agent = %+v, want working on mr-hook-1 (Pinned) from the record", a)
+	if a.State != "working" || a.HookBead != "mr-hook-1" || !a.HasWork {
+		t.Fatalf("agent = %+v, want working on mr-hook-1 from the record", a)
 	}
 	if a.NotificationLevel != "" {
 		t.Errorf("notification level = %q, want none", a.NotificationLevel)
@@ -103,17 +98,15 @@ func TestAgentsRecordRecord(t *testing.T) {
 }
 
 // TestAgentsRecordUnreadable: an unreadable record shows the seat unknown with
-// no work. TestTownStatusHookRecordUnreadable asserts the same error reaches
-// status.AgentBeadsUnread, so this test does not repeat it.
+// no work.
 func TestAgentsRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	r := recordRig(t, t.TempDir(), []string{"alpha"})
-	hooks := map[string]*beads.Issue{"mr-bead-hook": {ID: "mr-bead-hook", Title: "Bead work"}}
 	read := func(string, intent.Seat) (seatfacts.Facts, error) {
 		return seatfacts.Facts{TurnState: "working", WorkBead: "mr-record"}, errors.New("record damaged")
 	}
-	a := discoverRecordAgents(t, r, nil, hooks, read)[0]
-	if a.State != "unknown" || a.HasWork || a.HookBead != "" || a.WorkTitle != "" {
+	a := discoverRecordAgents(t, r, nil, read)[0]
+	if a.State != "unknown" || a.HasWork || a.HookBead != "" {
 		t.Fatalf("agent = %+v, want unknown with no work on an unreadable record", a)
 	}
 }
@@ -126,8 +119,8 @@ func TestAgentsRecordInvalidHook(t *testing.T) {
 	read := func(string, intent.Seat) (seatfacts.Facts, error) {
 		return seatfacts.Facts{TurnState: "working", WorkBead: "gt-hook --force"}, nil
 	}
-	a := discoverRecordAgents(t, r, nil, nil, read)[0]
-	if a.HookBead != "" || a.HasWork || a.WorkTitle != "" {
+	a := discoverRecordAgents(t, r, nil, read)[0]
+	if a.HookBead != "" || a.HasWork {
 		t.Fatalf("agent = %+v, want no hook from an unshaped record work bead", a)
 	}
 }
@@ -140,8 +133,8 @@ func TestAgentsRecordNoBead(t *testing.T) {
 	read := func(string, intent.Seat) (seatfacts.Facts, error) {
 		return seatfacts.Facts{TurnState: "done"}, nil
 	}
-	a := discoverRecordAgents(t, r, nil, nil, read)[0]
-	if a.State != "done" || a.HookBead != "" || a.HasWork || a.WorkTitle != "" {
+	a := discoverRecordAgents(t, r, nil, read)[0]
+	if a.State != "done" || a.HookBead != "" || a.HasWork {
 		t.Fatalf("agent = %+v, want done with no hook from a record naming no work bead", a)
 	}
 }

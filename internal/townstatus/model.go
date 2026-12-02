@@ -24,8 +24,9 @@ type TownStatus struct {
 	// are shown as running (unknown is not dead) and named here so the
 	// failure is visible (gt-fcxe9.1).
 	LivenessUnknown []string `json:"liveness_unknown,omitempty"`
-	// AgentBeadsUnread names the agent-bead databases whose read failed: their
-	// agents are unknown, not absent (gt-s5twej).
+	// AgentBeadsUnread is never set: town status reads no agent beads, so the
+	// list is always empty and omitted from the JSON. The status text in
+	// internal/cmd still reads it.
 	AgentBeadsUnread []string `json:"agent_beads_unread,omitempty"`
 	// Health is the daemon's last health report (gt-s3rec.2); nil when
 	// there is none. HealthLines is it rendered, every field — what
@@ -125,9 +126,9 @@ type AgentRuntime struct {
 	Role              string `json:"role"`                         // Role type
 	Running           bool   `json:"running"`                      // Is tmux session running?
 	HasWork           bool   `json:"has_work"`                     // Has pinned work?
-	WorkTitle         string `json:"work_title,omitempty"`         // Title of pinned work
-	HookBead          string `json:"hook_bead,omitempty"`          // Pinned bead ID from agent bead
-	State             string `json:"state,omitempty"`              // Agent state from agent bead
+	WorkTitle         string `json:"work_title,omitempty"`         // Discovery leaves it empty: the seat record carries no title
+	HookBead          string `json:"hook_bead,omitempty"`          // Pinned bead ID from the seat record
+	State             string `json:"state,omitempty"`              // Agent state from the seat record
 	NotificationLevel string `json:"notification_level,omitempty"` // Notification level (verbose, normal, muted)
 	UnreadMail        int    `json:"unread_mail"`                  // Number of unread messages
 	FirstSubject      string `json:"first_subject,omitempty"`      // Subject of first unread message
