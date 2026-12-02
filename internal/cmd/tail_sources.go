@@ -1007,15 +1007,25 @@ func readTailSummary(townRoot string, listAgent func(rigPath string) (map[string
 }
 
 // tailSeatPicture counts the town's polecat seats in use and its cap, and names
-// the work each one holds. A seat is in use when the polecat's agent bead
-// carries a hooked bead: that is the write every dispatch makes and every
-// completion clears. The cap is the scheduler's, and 0 when the town runs
+// the work each one holds. A seat is in use when its fields carry a hooked
+// bead: the intent record answers first, and the agent bead is the fallback for
+// a record that is silent. The cap is the scheduler's, and 0 when the town runs
 // uncapped.
 //
 // A rig whose polecat directory or agent beads cannot be read is an error, not
 // a skip: counting it as zero would make a store that is down read as an idle
 // town, which is the one report the field exists to prevent.
 func tailSeatPicture(townRoot string, listAgent func(rigPath string) (map[string]*beads.Issue, error)) (used, cap int, pairs []string, err error) {
+	return tailSeatPictureReading(townRoot, listAgent, nil)
+}
+
+// tailSeatPictureReading is tailSeatPicture with the seat read replaced; nil is
+// townSeatAgentFields. Each seat is read once for its hook and other fields, and
+// a failed read is an error naming the seat.
+func tailSeatPictureReading(townRoot string, listAgent func(rigPath string) (map[string]*beads.Issue, error), seatRead seatFieldsReader) (used, cap int, pairs []string, err error) {
+	if seatRead == nil {
+		seatRead = townSeatAgentFields
+	}
 	rigs, err := knownRigNames(townRoot)
 	if err != nil {
 		return 0, 0, nil, err
@@ -1035,8 +1045,16 @@ func tailSeatPicture(townRoot string, listAgent func(rigPath string) (map[string
 		}
 		prefix := beads.GetPrefixForRig(townRoot, rigName)
 		agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rigName, name) }
+		fieldsBySeat := make(map[string]*beads.AgentFields, len(names))
+		for _, name := range names {
+			fields, err := seatRead(townRoot, rigName, name, parsePolecatAgentFields(agents[agentBeadID(name)]))
+			if err != nil {
+				return 0, 0, nil, fmt.Errorf("seat %s/polecats/%s: %w", rigName, name, err)
+			}
+			fieldsBySeat[name] = fields
+		}
 		hooks := polecatHookBeads(names, func(name string) *beads.AgentFields {
-			return parsePolecatAgentFields(agents[agentBeadID(name)])
+			return fieldsBySeat[name]
 		})
 		for name, bead := range hooks {
 			used++
