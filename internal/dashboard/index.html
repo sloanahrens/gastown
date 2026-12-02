@@ -564,11 +564,12 @@ const money = v => v == null ? "–" : "$" + Number(v).toFixed(2);
 // because it drifts between pushes, and the two factors must agree (gt-q6h8e).
 // A read that has never happened has no age (neverRead): it is stale, and the
 // pane says "never read" where an age would be.
+// A stamp ahead of the browser's clock is age 0: fmtDur draws a negative age as a dash.
 function readOf(s, source) {
   const x = (s && s.reads && s.reads[source]) || null;
   if (!x) return null;
   const never = neverRead(x.at);
-  const ageSec = never ? null : (Date.now() - new Date(x.at).getTime()) / 1000;
+  const ageSec = never ? null : Math.max(0, (Date.now() - new Date(x.at).getTime()) / 1000);
   const every = x.every_sec || 0;
   const stale = !!x.stale || ageSec == null || (every > 0 && ageSec > every * 3);
   return {ageSec: ageSec, error: !!x.error, stale: stale, never: never};
