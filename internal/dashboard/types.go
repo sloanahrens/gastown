@@ -208,6 +208,9 @@ const (
 	SourceJobs = "jobs"
 	// SourceDolt is the Dolt panel's sections, read as one panel.
 	SourceDolt = "dolt"
+	// SourceRework is the om rework table, read from the landing worker's
+	// review log.
+	SourceRework = "rework"
 	// SourceReworkNumbers is the rework program's document, read apart from
 	// the rework table beside it.
 	SourceReworkNumbers = "rework_numbers"
