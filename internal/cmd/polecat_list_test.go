@@ -3,7 +3,6 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,24 +14,6 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
 )
-
-// fakePolecatMRLister is the one bulk merge-request source, faked so the join
-// can be exercised without a Dolt server.
-type fakePolecatMRLister struct {
-	mrs []*beads.Issue
-	err error
-	// calls records the ListOptions each call was made with, so a test can
-	// assert the read is one rig-wide query rather than a per-polecat fan-out.
-	calls []beads.ListOptions
-}
-
-func (f *fakePolecatMRLister) ListMergeRequests(opts beads.ListOptions) ([]*beads.Issue, error) {
-	f.calls = append(f.calls, opts)
-	if f.err != nil {
-		return nil, f.err
-	}
-	return f.mrs, nil
-}
 
 // mrBead builds a merge-request wisp description the way gt done writes it.
 func mrBead(id, worker, rig, status, closeReason string, opts ...func(*beads.Issue)) *beads.Issue {
@@ -166,100 +147,6 @@ func TestPolecatMRIndexStatusFor(t *testing.T) {
 			}
 		}
 	})
-}
-
-// TestPolecatInventoryMRJoin is the plan's acceptance path end to end for the
-// join: an agent bead with active_mr plus the bulk lister naming that MR open
-// and unblocked reports ready; an active_mr whose bead the lister does not
-// return reports missing. It also pins the blocker text — the inventory used to
-// hardcode status=unknown here, so the list could never say what the MR's real
-// state was.
-func TestPolecatInventoryMRJoin(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name             string
-		activeMR         string
-		mrs              []*beads.Issue
-		listErr          error
-		wantID           string
-		wantStatus       string
-		wantBlocker      string
-		wantVerdict      string
-		wantReuseStatus  string
-		wantReusableFlag bool
-	}{
-		{
-			name:            "queued MR reports ready",
-			activeMR:        "gt-mr-open",
-			mrs:             []*beads.Issue{mrBead("gt-mr-open", "topaz", "gastown", "open", "")},
-			wantID:          "gt-mr-open",
-			wantStatus:      polecatMRStatusReady,
-			wantBlocker:     "active_mr=gt-mr-open status=ready",
-			wantVerdict:     polecat.WorkstateVerdictPendingMR,
-			wantReuseStatus: "idle-pr-open",
-		},
-		{
-			// The rig's queue was read and has nothing for this polecat: no
-			// active_mr bead, and no open MR under its worker name either.
-			name:       "pointer with no bead behind it reports missing",
-			activeMR:   "gt-mr-reaped",
-			mrs:        []*beads.Issue{mrBead("gt-mr-open", "flint", "gastown", "open", "")},
-			wantID:     "gt-mr-reaped",
-			wantStatus: polecatMRStatusMissing,
-			// Missing still blocks: the inventory cannot prove the MR was
-			// merged (only that its wisp is gone), so the disposition stays
-			// fail-closed — but it now says so truthfully.
-			wantBlocker:     "active_mr=gt-mr-reaped status=missing",
-			wantVerdict:     polecat.WorkstateVerdictPendingMR,
-			wantReuseStatus: "idle-pr-open",
-		},
-		{
-			name:            "unreadable MR source falls back to unknown",
-			activeMR:        "gt-mr-open",
-			listErr:         errors.New("dolt unreachable"),
-			wantID:          "",
-			wantStatus:      "",
-			wantBlocker:     "active_mr=gt-mr-open status=unknown",
-			wantVerdict:     polecat.WorkstateVerdictPendingMR,
-			wantReuseStatus: "idle-pr-open",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			lister := &fakePolecatMRLister{mrs: tt.mrs, err: tt.listErr}
-			index, err := loadPolecatMRIndex(lister, "gastown")
-			if err != nil {
-				// The list path warns and keeps an empty index — same shape.
-				index = polecatMRIndex{}
-			}
-			if len(lister.calls) != 1 {
-				t.Fatalf("ListMergeRequests called %d times, want exactly 1 (one rig-wide query, never per polecat)", len(lister.calls))
-			}
-			if call := lister.calls[0]; call.Label != "gt:merge-request" || call.Rig != "gastown" || call.Priority != -1 {
-				t.Fatalf("ListMergeRequests opts = %+v, want the rig-wide merge-request query", call)
-			}
-
-			item := buildPolecatInventoryItem(
-				"gastown",
-				"topaz",
-				&beads.AgentFields{AgentState: string(beads.AgentStateIdle), CleanupStatus: string(polecat.CleanupClean), ActiveMR: tt.activeMR},
-				nil,
-				polecatSessionSet{},
-				polecatInventoryEnv{MRs: index},
-			)
-			if item.MRID != tt.wantID || item.MRStatus != tt.wantStatus {
-				t.Fatalf("MRID/MRStatus = %q/%q, want %q/%q", item.MRID, item.MRStatus, tt.wantID, tt.wantStatus)
-			}
-			if len(item.Disposition.Blockers) != 1 || item.Disposition.Blockers[0] != tt.wantBlocker {
-				t.Fatalf("blockers = %v, want [%s]", item.Disposition.Blockers, tt.wantBlocker)
-			}
-			if item.Disposition.Verdict != tt.wantVerdict || item.Disposition.ReuseStatus != tt.wantReuseStatus {
-				t.Fatalf("disposition = %+v, want verdict %s reuse %s", item.Disposition, tt.wantVerdict, tt.wantReuseStatus)
-			}
-		})
-	}
 }
 
 // TestPolecatAgentMRDetails pins the text output: only what the join actually

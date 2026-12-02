@@ -14,8 +14,8 @@ import (
 )
 
 // readAheadBd answers the seat build from fixtures and records each batched
-// read's ids. bd sql fails, so the merge-request index is unreadable and the
-// active_mr policy refuses a legacy pointer without a read of its own.
+// read's ids. bd sql fails, so the merge-request index is unreadable; the seat
+// build must not look a legacy active_mr up even so.
 type readAheadBd struct {
 	agent   []byte
 	calls   [][]string

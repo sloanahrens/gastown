@@ -227,8 +227,8 @@ func TestBuildPolecatInventoryItemSubmittedIsNotStalled(t *testing.T) {
 // TestBuildPolecatInventoryItemDoneSubmitted is gt-fuyk2b: a seat that finished
 // gt done waits to land while its sandbox session is still listed. The listed
 // session used to win the state switch, so list read the seat as working; a
-// done agent_state now outranks it and reads submitted. A failed push or MR, an
-// unhooked label, or a working agent_state keeps the seat working.
+// done agent_state now outranks it and reads submitted. An unhooked label or a
+// working agent_state keeps the seat working.
 func TestBuildPolecatInventoryItemDoneSubmitted(t *testing.T) {
 	t.Parallel()
 	sessions := newPolecatSessionSet(polecatTestRegistry(), []string{"gt-topaz"})
@@ -238,24 +238,18 @@ func TestBuildPolecatInventoryItemDoneSubmitted(t *testing.T) {
 	tests := []struct {
 		name        string
 		agentState  beads.AgentState
-		mutate      func(*beads.AgentFields)
 		activeWork  *beads.Issue
 		wantState   polecat.State
 		wantVerdict string
 	}{
-		{"done submitted with a listed session is submitted", beads.AgentStateDone, nil, labelled, polecat.StateSubmitted, polecat.WorkstateVerdictSubmitted},
-		{"push failed keeps the seat working", beads.AgentStateDone, func(f *beads.AgentFields) { f.PushFailed = true }, labelled, polecat.StateWorking, polecat.WorkstateVerdictWorking},
-		{"mr failed keeps the seat working", beads.AgentStateDone, func(f *beads.AgentFields) { f.MRFailed = true }, labelled, polecat.StateWorking, polecat.WorkstateVerdictWorking},
-		{"a hooked assignment without the label keeps the seat working", beads.AgentStateDone, nil, unlabelled, polecat.StateWorking, polecat.WorkstateVerdictWorking},
-		{"a working agent state keeps the seat working", beads.AgentStateWorking, nil, labelled, polecat.StateWorking, polecat.WorkstateVerdictWorking},
+		{"done submitted with a listed session is submitted", beads.AgentStateDone, labelled, polecat.StateSubmitted, polecat.WorkstateVerdictSubmitted},
+		{"a hooked assignment without the label keeps the seat working", beads.AgentStateDone, unlabelled, polecat.StateWorking, polecat.WorkstateVerdictWorking},
+		{"a working agent state keeps the seat working", beads.AgentStateWorking, labelled, polecat.StateWorking, polecat.WorkstateVerdictWorking},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fields := &beads.AgentFields{AgentState: string(tt.agentState), CleanupStatus: string(polecat.CleanupClean)}
-			if tt.mutate != nil {
-				tt.mutate(fields)
-			}
 			item := buildPolecatInventoryItem("gastown", "topaz", fields, tt.activeWork, sessions, polecatInventoryEnv{})
 			if !item.SessionRunning || item.Issue != "gt-hook" || !item.Disposition.CountsTowardCapacity {
 				t.Fatalf("running=%v issue=%q capacity=%v, want true/gt-hook/true (item %+v)",
@@ -355,13 +349,6 @@ func TestBuildPolecatInventoryItem(t *testing.T) {
 			wantRecovery: true,
 		},
 		{
-			name:        "active mr is pending non capacity",
-			polecatName: "pendingmr",
-			fields:      &beads.AgentFields{AgentState: string(beads.AgentStateIdle), CleanupStatus: string(polecat.CleanupClean), ActiveMR: "gt-mr"},
-			wantState:   polecat.StateIdle,
-			wantVerdict: polecat.WorkstateVerdictPendingMR,
-		},
-		{
 			name:         "done without active mr and clean cleanup is reusable",
 			polecatName:  "done",
 			fields:       &beads.AgentFields{AgentState: string(beads.AgentStateDone), CleanupStatus: string(polecat.CleanupClean)},
@@ -377,13 +364,6 @@ func TestBuildPolecatInventoryItem(t *testing.T) {
 			wantVerdict:  polecat.WorkstateVerdictNeedsRecovery,
 			wantRecovery: true,
 			wantCapacity: true,
-		},
-		{
-			name:        "done with active mr remains pending",
-			polecatName: "donepending",
-			fields:      &beads.AgentFields{AgentState: string(beads.AgentStateDone), CleanupStatus: string(polecat.CleanupClean), ActiveMR: "gt-mr"},
-			wantState:   polecat.StateDone,
-			wantVerdict: polecat.WorkstateVerdictPendingMR,
 		},
 	}
 
