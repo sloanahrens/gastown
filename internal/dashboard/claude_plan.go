@@ -375,7 +375,10 @@ func (r *ClaudePlanReader) attachAPIEquivalent(p *ClaudePlan, now time.Time) err
 	if err != nil {
 		return fmt.Errorf("price table: %w", err)
 	}
-	eq := APIEquivalent(recs, prices, now, p.WeeklyResetsAt)
+	// The month is the one the rollup counts: the billing month the reader's
+	// renewal day opens, not the calendar month.
+	start, _ := claudePlanBillingMonth(now, r.renewalDay)
+	eq := APIEquivalent(recs, prices, now, p.WeeklyResetsAt, start)
 	week, month := eq.WeekUSD, eq.MonthUSD
 	p.APIEquivalentWeekUSD, p.APIEquivalentMonthUSD = &week, &month
 	p.Unpriced = eq.Unpriced

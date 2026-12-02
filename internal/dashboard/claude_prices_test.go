@@ -245,10 +245,49 @@ func TestAPIEquivalentPricesTheWeekAndTheBillingMonth(t *testing.T) {
 			t.Parallel()
 			// No offset is the limit closing at now, the window the line would
 			// have drawn had the status line's newest sample been this instant.
-			got := APIEquivalent(tt.records, priceTable(testFamily()), tt.now, tt.now.Add(tt.weekEnds).Unix())
+			got := APIEquivalent(tt.records, priceTable(testFamily()), tt.now, tt.now.Add(tt.weekEnds).Unix(), time.Time{})
 			if got.WeekUSD != tt.wantWeek || got.MonthUSD != tt.wantMon {
 				t.Errorf("week = $%.2f, month = $%.2f, want $%.2f and $%.2f",
 					got.WeekUSD, got.MonthUSD, tt.wantWeek, tt.wantMon)
+			}
+		})
+	}
+}
+
+// The month is the billing month the renewal day opens, not the calendar month:
+// with the renewal on the 18th, a record from the 20th of last month is in this
+// month's figure and one from the 17th is not. A zero month start falls back to
+// the first of the calendar month, where no renewal is known.
+func TestAPIEquivalentUsesTheBillingMonth(t *testing.T) {
+	t.Parallel()
+
+	inOut := map[string]UsageModel{"claude-test": {Input: 1e6, Output: 1e6}}
+	billingStart := time.Date(2026, 9, 18, 0, 0, 0, 0, time.UTC)
+
+	for _, tt := range []struct {
+		name       string
+		monthStart time.Time
+		end        time.Time
+		wantMonth  float64
+	}{
+		{"the 20th of last month is in a billing month the 18th opens", billingStart,
+			time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC), 12},
+		{"the 17th of last month is before the billing month", billingStart,
+			time.Date(2026, 9, 17, 12, 0, 0, 0, time.UTC), 0},
+		{"a zero month start counts from the first of the calendar month", time.Time{},
+			time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC), 12},
+		{"a zero month start leaves last month out", time.Time{},
+			time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC), 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			recs := []UsageRecord{priceRecord(tt.end, inOut)}
+			// The week closes at now, so these records are all outside it and the
+			// figure under test is the month's alone.
+			got := APIEquivalent(recs, priceTable(testFamily()), apiNow, apiNow.Unix(), tt.monthStart)
+			if got.WeekUSD != 0 || got.MonthUSD != tt.wantMonth {
+				t.Errorf("week = $%.2f, month = $%.2f, want $0.00 and $%.2f",
+					got.WeekUSD, got.MonthUSD, tt.wantMonth)
 			}
 		})
 	}
@@ -277,7 +316,7 @@ func TestAPIEquivalentPricesEachTokenClassAtItsOwnRate(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := APIEquivalent(one(tt.model), priceTable(testFamily()), apiNow, apiNow.Unix()); got.WeekUSD != tt.want {
+			if got := APIEquivalent(one(tt.model), priceTable(testFamily()), apiNow, apiNow.Unix(), time.Time{}); got.WeekUSD != tt.want {
 				t.Errorf("%s = $%v, want $%v", tt.name, got.WeekUSD, tt.want)
 			}
 		})
@@ -295,7 +334,7 @@ func TestAPIEquivalentMatchesTheLongestFamilyPrefix(t *testing.T) {
 	})
 	recs := []UsageRecord{priceRecord(apiNow.Add(-time.Hour), map[string]UsageModel{"claude-opus-9": {Input: 1e6}})}
 
-	if got := APIEquivalent(recs, prices, apiNow, apiNow.Unix()); got.WeekUSD != 100 {
+	if got := APIEquivalent(recs, prices, apiNow, apiNow.Unix(), time.Time{}); got.WeekUSD != 100 {
 		t.Errorf("claude-opus-9 priced at $%v, want the family named for it ($100)", got.WeekUSD)
 	}
 }
@@ -316,7 +355,7 @@ func TestAPIEquivalentCountsAnUnknownFamilyAtZeroAndNamesIt(t *testing.T) {
 		"claude-test":             {Input: 1e6},
 		"deepseek-flash":          {Input: 1e6, Output: 1e6},
 	})}
-	got := APIEquivalent(recs, priceTable(testFamily()), apiNow, apiNow.Unix())
+	got := APIEquivalent(recs, priceTable(testFamily()), apiNow, apiNow.Unix(), time.Time{})
 
 	if got.WeekUSD != 2 || got.MonthUSD != 2 {
 		t.Errorf("week = $%v, month = $%v, want only the priced model's $2", got.WeekUSD, got.MonthUSD)
@@ -336,12 +375,12 @@ func TestAPIEquivalentWithoutATablePricesNothing(t *testing.T) {
 	t.Parallel()
 
 	recs := []UsageRecord{priceRecord(apiNow.Add(-time.Hour), map[string]UsageModel{"claude-test": {Input: 1e6}})}
-	if got := APIEquivalent(recs, nil, apiNow, apiNow.Unix()); got.WeekUSD != 0 || got.MonthUSD != 0 || len(got.Unpriced) != 0 {
+	if got := APIEquivalent(recs, nil, apiNow, apiNow.Unix(), time.Time{}); got.WeekUSD != 0 || got.MonthUSD != 0 || len(got.Unpriced) != 0 {
 		t.Errorf("a nil table gave %+v, want nothing", got)
 	}
 	// An empty family map is a table with nothing in it: every Claude model is
 	// unpriced, and none of them is priced at a rate nobody wrote down.
-	empty := APIEquivalent(recs, priceTable(nil), apiNow, apiNow.Unix())
+	empty := APIEquivalent(recs, priceTable(nil), apiNow, apiNow.Unix(), time.Time{})
 	if empty.WeekUSD != 0 || !reflect.DeepEqual(empty.Unpriced, []string{"claude-test"}) {
 		t.Errorf("an empty table gave %+v, want nothing priced and the model named", empty)
 	}
@@ -372,7 +411,8 @@ func TestClaudePlanReaderJoinsTheAPIEquivalentFigures(t *testing.T) {
 	if shipped, err := NewClaudePlanReader(path, 200).prices(); err != nil || shipped != prices {
 		t.Errorf("a reader's own price table is %v (%v), want the embedded table", shipped, err)
 	}
-	want := APIEquivalent(recs, prices, claudePlanNow, resets).WeekUSD
+	start, _ := claudePlanBillingMonth(claudePlanNow, ClaudePlanDefaultRenewalDay)
+	want := APIEquivalent(recs, prices, claudePlanNow, resets, start).WeekUSD
 	if p.APIEquivalentWeekUSD == nil || p.APIEquivalentMonthUSD == nil {
 		t.Fatalf("the payload carries no API-equivalent figures: %+v", p)
 	}
@@ -384,6 +424,31 @@ func TestClaudePlanReaderJoinsTheAPIEquivalentFigures(t *testing.T) {
 	}
 	if !asked.Equal(claudePlanNow) {
 		t.Errorf("the usage source was asked at %s, want the instant the plan is measured at (%s)", asked, claudePlanNow)
+	}
+}
+
+// The reader prices the month its renewal day opens, the same month the plan's
+// rollup counts: with the renewal on the 18th, a record from the 20th of last
+// month is in the figure, where the calendar month would leave it out.
+func TestClaudePlanReaderPricesTheBillingMonth(t *testing.T) {
+	t.Parallel()
+
+	resets := claudePlanNow.Add(48 * time.Hour).Unix()
+	path := claudePlanFile(t, planLine(claudePlanNow, 4, 30, resets))
+	recs := []UsageRecord{priceRecord(time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC),
+		map[string]UsageModel{"claude-test": {Input: 1e6, Output: 1e6}})}
+
+	r := NewClaudePlanReader(path, 200).
+		WithRenewalDay(18).
+		WithUsage(func(time.Time) []UsageRecord { return recs })
+	r.prices = func() (*ClaudePriceTable, error) { return priceTable(testFamily()), nil }
+	p := r.Read(claudePlanNow)
+
+	if p.APIEquivalentMonthUSD == nil {
+		t.Fatalf("the payload carries no month figure: %+v", p)
+	}
+	if *p.APIEquivalentMonthUSD != 12 {
+		t.Errorf("month = $%v, want $12: the 20th of last month is in the billing month the 18th opens", *p.APIEquivalentMonthUSD)
 	}
 }
 
@@ -488,7 +553,7 @@ func TestAPIEquivalentPricesTheTownsModelsFromTheEmbeddedFile(t *testing.T) {
 			"deepseek-flash":    {Input: 1e6, Output: 1e6},
 		}),
 	}
-	got := APIEquivalent(recs, prices, apiNow, apiNow.Unix())
+	got := APIEquivalent(recs, prices, apiNow, apiNow.Unix(), time.Time{})
 	sonnet, _ := prices.Family("claude-sonnet-5-5")
 	want := roundTo2(sonnet.Input + sonnet.CacheWrite1h + sonnet.CacheRead + sonnet.Output)
 	if got.WeekUSD != want {

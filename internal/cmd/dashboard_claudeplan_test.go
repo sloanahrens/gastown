@@ -408,7 +408,7 @@ func TestDashboardClaudePlanReaderCarriesTheAPIEquivalentDollars(t *testing.T) {
 	want := dashboard.APIEquivalent([]dashboard.UsageRecord{{
 		Complete: true, End: now.Add(-time.Hour),
 		Models: map[string]dashboard.UsageModel{"claude-sonnet-5-5": {Input: 1e6, Output: 1e6}},
-	}}, prices, now, now.Add(claudePlanSeriesResets).Unix()).WeekUSD
+	}}, prices, now, now.Add(claudePlanSeriesResets).Unix(), time.Time{}).WeekUSD
 	if p.APIEquivalentWeekUSD == nil || p.APIEquivalentMonthUSD == nil {
 		t.Fatalf("the reader the command builds carries no API-equivalent figures: %+v", p)
 	}
