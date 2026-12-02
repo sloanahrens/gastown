@@ -285,6 +285,9 @@ func (r *Runner) reportShard(tier string, t *task) {
 
 // addShardTiming records one shard's line: the shard's own wall, not the
 // package's, so the timings file has one line for each of the package's shards.
+// Its cgroup counters and memory peak are container-wide for the shard's window,
+// so sibling shards running at the same time are inside them: shard lines are
+// never summed as per-shard spend.
 func (r *Runner) addShardTiming(tier, name string, res packageResult, s *shardPart) {
 	if r.Timings == nil {
 		return

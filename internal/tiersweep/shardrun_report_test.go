@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -104,13 +105,28 @@ func TestShardTimingCarriesTheCgroup(t *testing.T) {
 		t.Parallel()
 		var stderr bytes.Buffer
 		r := shardRunner(t, &shardFake{listed: fixtureTests}, &stderr)
+		// Run the shards at once, as a real sweep does, so the counter is shared
+		// by concurrent goroutines: how many steps land between one shard's two
+		// samples depends on the interleaving, so guard it and assert only the step.
+		r.Jobs = 3
+		const step int64 = 100
+		var mu sync.Mutex
 		var usage int64
-		r.Sample = func() (CgroupSample, error) { usage += 100; return CgroupSample{CPUUS: usage}, nil }
+		r.Sample = func() (CgroupSample, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			usage += step
+			return CgroupSample{CPUUS: usage}, nil
+		}
 		r.Peak = func() func() (int64, error) { return func() (int64, error) { return 4096, nil } }
 		_, shards, _ := shardTimings(t, r, &stderr)
 		for _, tm := range shards {
-			if tm.Cgroup == nil || tm.Cgroup.CPUUS != 100 || tm.MemPeakBytes != 4096 {
-				t.Errorf("shard %s line: cgroup %+v, mem_peak_bytes %d; want the 100 it spent and 4096", tm.Shard, tm.Cgroup, tm.MemPeakBytes)
+			if tm.Cgroup == nil {
+				t.Errorf("shard %s line carries no cgroup; want the counters", tm.Shard)
+				continue
+			}
+			if tm.Cgroup.CPUUS <= 0 || tm.Cgroup.CPUUS%step != 0 || tm.MemPeakBytes != 4096 {
+				t.Errorf("shard %s line: cpu_us %d, mem_peak_bytes %d; want a positive multiple of %d and 4096", tm.Shard, tm.Cgroup.CPUUS, tm.MemPeakBytes, step)
 			}
 		}
 	})
