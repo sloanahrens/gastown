@@ -2063,7 +2063,8 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 	if err != nil {
 		return err
 	}
-	if current.State != StateIdle || current.Issue != "" {
+	// A done seat with no active issue is settled too, once its record answers it (gt-t2vwit).
+	if (current.State != StateIdle && current.State != StateDone) || current.Issue != "" {
 		return fmt.Errorf("not a clean idle polecat: state=%s issue=%s", current.State, current.Issue)
 	}
 
@@ -3368,6 +3369,7 @@ func (m *Manager) List() ([]*Polecat, error) {
 	// (git branch/worktree checks, tmux session state) is independent per
 	// polecat; beads queries are now served from batch above.
 	results := make([]*Polecat, len(names))
+	recordErrs := make([]error, len(names))
 	var wg sync.WaitGroup
 	for i, name := range names {
 		wg.Add(1)
@@ -3375,6 +3377,11 @@ func (m *Manager) List() ([]*Polecat, error) {
 			defer wg.Done()
 			if !m.exists(name) {
 				return // Skip invalid polecats (leaves nil in results)
+			}
+			// The record's own read error is kept; other load errors skip (gt-t2vwit).
+			if _, err := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name)); err != nil {
+				recordErrs[idx] = err
+				return
 			}
 			p, err := m.loadFromBeads(name, batch)
 			if err != nil {
@@ -3384,6 +3391,13 @@ func (m *Manager) List() ([]*Polecat, error) {
 		}(i, name)
 	}
 	wg.Wait()
+
+	// An unreadable seat record fails the listing; the first in seat order wins.
+	for _, err := range recordErrs {
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	// Compact — remove nil entries from failed Gets
 	polecats := make([]*Polecat, 0, len(results))
@@ -4265,12 +4279,24 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	// grace window) from a session that died mid-work (gt-yteq). batch-aware,
 	// so List() still issues one rig-wide query rather than one per polecat.
 	agentID := m.agentBeadID(name)
-	agentIssue, fields, agentErr := m.lookupAgentBead(agentID, batch)
+	agentIssue, beadFields, agentErr := m.lookupAgentBead(agentID, batch)
+	if agentErr != nil {
+		beadFields = nil
+	}
 	var agentStateRaw string
-	if agentErr == nil && fields != nil {
-		agentStateRaw = fields.AgentState
+	if beadFields != nil {
+		agentStateRaw = beadFields.AgentState
 	}
 	spawning := SpawnGrace(agentStateRaw, AgentBeadUpdatedAt(agentIssue), time.Now(), m.spawnGraceWindow)
+
+	// The hook fallback, the done state and the claim come from the seat's
+	// intent record when it answers, else the agent bead; the spawn grace above
+	// keeps the bead's own state and update time. A record that cannot be read
+	// is an error, never an idle seat.
+	fields, err := m.SeatFields(name, beadFields)
+	if err != nil {
+		return nil, err
+	}
 
 	// Primary source: the work bead itself (status=hooked + assignee).
 	// This is the direct-tracking model introduced in hq-l6mm5.
