@@ -212,7 +212,7 @@ func TestSpecRosterFailsOnALandingReadItLoses(t *testing.T) {
 	writeTestRigsConfig(t, town, "gastown")
 	writeLandingSeat(t, town, "gastown", "ruby", "gt-ruby")
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "ruby", "")
+	seedPolecatAgentBead(t, db, town, "gastown", "ruby", "")
 	db.Seed(beads.Issue{ID: "gt-ruby", Status: string(beads.StatusPinned), Labels: []string{land.LabelReadyToLand}})
 	store := &showMultipleFails{countingStore: newCountingStore(db), fail: asksFor("gt-ruby")}
 
@@ -244,7 +244,7 @@ func TestSpecRosterReadsALandingSeatFromTheBatch(t *testing.T) {
 			writeTestRigsConfig(t, town, "gastown")
 			writeLandingSeat(t, town, "gastown", "ruby", "gt-ruby")
 			db := beadsfake.New()
-			seedPolecatAgentBead(db, town, "gastown", "ruby", "")
+			seedPolecatAgentBead(t, db, town, "gastown", "ruby", "")
 			db.Seed(beads.Issue{ID: "gt-ruby", Status: tc.status, Labels: []string{land.LabelReadyToLand}})
 			pool := seatPool("deepseek-flash", 30)
 			lister := &fakeLister{sessions: map[string]map[string]string{}}

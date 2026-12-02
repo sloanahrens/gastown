@@ -3300,7 +3300,7 @@ func seatBatchTown(t *testing.T) (string, *beadsfake.Fake) {
 	for _, rig := range []string{"gastown", "longeye"} {
 		for _, name := range []string{"p01", "p02", "p03"} {
 			writeTownPolecatDir(t, town, rig, name)
-			seedPolecatAgentBead(db, town, rig, name, "")
+			seedPolecatAgentBead(t, db, town, rig, name, "")
 		}
 	}
 	return town, db
@@ -3357,7 +3357,7 @@ func TestPoolRouterSeatBatchLivesOneDecision(t *testing.T) {
 
 	// p02 takes a hook on work in progress after the first decision read the rig.
 	db.Seed(beads.Issue{ID: "gt-p02-work", Status: string(beads.StatusInProgress), Assignee: "gastown/polecats/p02"})
-	seedPolecatAgentBead(db, town, "gastown", "p02", "gt-p02-work")
+	seedPolecatAgentBead(t, db, town, "gastown", "p02", "gt-p02-work")
 
 	if got, err := first.occupied()(); err != nil || len(got) != 0 {
 		t.Fatalf("same router = %+v, %v; want no seats from the batch it read", got, err)

@@ -33,7 +33,7 @@ func TestPoolLiveCountsARecordedSeat(t *testing.T) {
 	}
 	writeTownPolecatDir(t, town, "gastown", polecatName)
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", polecatName, "gt-nux-work")
+	seedPolecatAgentBead(t, db, town, "gastown", polecatName, "gt-nux-work")
 	db.Seed(
 		beads.Issue{ID: "gt-nux-work", Status: beads.StatusHooked, Assignee: "gastown/polecats/" + polecatName},
 	)

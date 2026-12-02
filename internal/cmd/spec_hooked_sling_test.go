@@ -123,7 +123,7 @@ func TestPoolSeatSessionsCarryTheBeadTheirHookNames(t *testing.T) {
 
 	liveSeat := func(name, hook string) {
 		writeTownPolecatDir(t, town, "gastown", name)
-		seedPolecatAgentBead(db, town, "gastown", name, hook)
+		seedPolecatAgentBead(t, db, town, "gastown", name, hook)
 		lister.sessions["gt-"+name] = map[string]string{"GT_ROLE": "gastown/polecats/" + name, "GT_AGENT": "deepseek-flash"}
 	}
 	// A live session hooking live work.
@@ -134,7 +134,7 @@ func TestPoolSeatSessionsCarryTheBeadTheirHookNames(t *testing.T) {
 	liveSeat("wren", "gt-nowhere")
 	// A seat with no session whose hook still names live work.
 	writeTownPolecatDir(t, town, "gastown", "jade")
-	seedPolecatAgentBead(db, town, "gastown", "jade", "gt-dead")
+	seedPolecatAgentBead(t, db, town, "gastown", "jade", "gt-dead")
 	// A claim a sling holds before its session exists, and a seat mid-landing.
 	writeSeatClaimForBead(t, town, "claim-1", "deepseek-flash", "gt-claim")
 	writeLandingSeatOnAgent(t, town, "gastown", "ruby", "gt-ruby", "deepseek-flash")

@@ -38,7 +38,7 @@ func TestAgentBeadRetireDeadHookedSecondAskReusesTheRead(t *testing.T) {
 	writeTestRigsConfig(t, town, "gastown")
 	writeTownPolecatDir(t, town, "gastown", "ember")
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "ember", "gt-bead-hook")
+	seedPolecatAgentBead(t, db, town, "gastown", "ember", "gt-bead-hook")
 	writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town,
 		intent.Record{WorkBead: "gt-intent-bead"})
 
@@ -142,7 +142,7 @@ func TestAgentBeadRetirePoolSeatFromRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "ember", "gt-bead-work")
+	seedPolecatAgentBead(t, db, town, "gastown", "ember", "gt-bead-work")
 	store := newCountingStore(db)
 	reads := poolSeatReadsForStores(slingStores{})
 	reads.open = func(string) beads.Client { return store }
@@ -219,8 +219,14 @@ func TestAgentBeadRetireBatchRecordError(t *testing.T) {
 		t.Fatalf("writing the broken record: %v", err)
 	}
 	batch := batchOverStore(town, beadsfake.New())
-	if _, _, err := poolReadSeatBeads(town, "gastown", "ember", batch.seatReads("gastown")); err == nil {
+	_, _, err := poolReadSeatBeads(town, "gastown", "ember", batch.seatReads("gastown"))
+	if err == nil {
 		t.Fatal("a batch over an unreadable record answered no error, want the record's error")
+	}
+	// The answer names the seat and the read that failed, so a seat read that
+	// fails says whose record it could not answer and why (gt-fqlkmr).
+	if !strings.Contains(err.Error(), "gastown/polecats/ember") || !strings.Contains(err.Error(), "malformed intent record") {
+		t.Fatalf("batch record error = %q, want the seat name and the malformed-record error", err)
 	}
 }
 

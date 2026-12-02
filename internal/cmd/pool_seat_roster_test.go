@@ -53,7 +53,7 @@ func rosterTown(t *testing.T, rigs map[string][]string) (string, map[string]*bea
 		dbs[rigName] = db
 		for _, polecatName := range rigs[rigName] {
 			writeTownPolecatDir(t, town, rigName, polecatName)
-			seedPolecatAgentBead(db, town, rigName, polecatName, "")
+			seedPolecatAgentBead(t, db, town, rigName, polecatName, "")
 		}
 	}
 	return town, dbs, &fakeLister{sessions: map[string]map[string]string{}}
@@ -286,7 +286,7 @@ func TestRosterResultEqualsTheSequentialRead(t *testing.T) {
 		"ar-p01": time.Date(2026, 11, 1, 11, 0, 0, 0, time.UTC),
 		"br-p01": time.Date(2026, 11, 1, 11, 0, 0, 0, time.UTC),
 	}
-	seedPolecatAgentBead(dbs["arig"], town, "arig", "p02", "ar-hooked")
+	seedPolecatAgentBead(t, dbs["arig"], town, "arig", "p02", "ar-hooked")
 	dbs["arig"].Seed(beads.Issue{ID: "ar-hooked", Status: beads.StatusHooked, Assignee: "arig/polecats/p02"})
 	pool := seatPool("deepseek-flash", 10)
 	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
@@ -543,7 +543,7 @@ func TestTickEffRosterPictureUnchanged(t *testing.T) {
 		"ar-p01": time.Date(2026, 11, 1, 11, 0, 0, 0, time.UTC),
 		"br-p01": time.Date(2026, 11, 1, 11, 0, 0, 0, time.UTC),
 	}
-	seedPolecatAgentBead(dbs["arig"], town, "arig", "p02", "ar-hooked")
+	seedPolecatAgentBead(t, dbs["arig"], town, "arig", "p02", "ar-hooked")
 	dbs["arig"].Seed(beads.Issue{ID: "ar-hooked", Status: beads.StatusHooked, Assignee: "arig/polecats/p02"})
 	pool := seatPool("deepseek-flash", 10)
 	at := func() time.Time { return time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC) }

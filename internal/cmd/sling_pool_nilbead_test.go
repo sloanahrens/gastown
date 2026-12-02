@@ -6,8 +6,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// TestAgentBeadRetirePoolReadNilBead: a nil agentBead answers no bead fields;
-// the record alone answers the seat, and with neither source the read is empty.
+// TestAgentBeadRetirePoolReadNilBead: a nil seatFields answers no fields; the
+// record alone answers the seat, and with neither source the read is empty.
 func TestAgentBeadRetirePoolReadNilBead(t *testing.T) {
 	t.Parallel()
 	recorded := &beads.AgentFields{AgentState: "idle", CleanupStatus: "clean"}

@@ -39,9 +39,10 @@ func seatReadsOver(store beads.Client) poolSeatReads {
 // intent record those facts mirror when the seat has none: the seat read answers
 // from the record, not the bead (gt-fqlkmr). A record cannot hold idle, so the
 // last turn is recorded done, which is the state a cleanly finished seat reads.
-func seedPolecatAgentBead(db *beadsfake.Fake, town, rig, name, hook string) {
+func seedPolecatAgentBead(t *testing.T, db *beadsfake.Fake, town, rig, name, hook string) {
+	t.Helper()
 	seedPolecatAgentBeadOnly(db, town, rig, name, hook)
-	seedSeatRecordForHook(town, rig, name, hook)
+	seedSeatRecordForHook(t, town, rig, name, hook)
 }
 
 // seedPolecatAgentBeadOnly gives name an agent bead naming hook as its hook and
@@ -56,7 +57,8 @@ func seedPolecatAgentBeadOnly(db *beadsfake.Fake, town, rig, name, hook string) 
 // seedSeatRecordForHook mirrors one agent bead's facts into the seat's intent
 // record, unless the seat already has a record a test wrote (a landing seat's,
 // for instance). The record is the seat read's only field source (gt-fqlkmr).
-func seedSeatRecordForHook(town, rig, name, hook string) {
+func seedSeatRecordForHook(t *testing.T, town, rig, name, hook string) {
+	t.Helper()
 	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
 	if _, err := os.Stat(seat.Path(town)); err == nil {
 		return
@@ -65,7 +67,7 @@ func seedSeatRecordForHook(town, rig, name, hook string) {
 		r.TurnState, r.WorkBead, r.CleanupStatus = "done", hook, "clean"
 		return nil
 	}); err != nil {
-		panic(fmt.Sprintf("writing the intent record for %s/%s: %v", rig, name, err))
+		t.Fatalf("writing the intent record for %s/%s: %v", rig, name, err)
 	}
 }
 
@@ -85,7 +87,7 @@ func seatTown(t *testing.T, polecats int) (town string, db *beadsfake.Fake, list
 		if i == 1 {
 			hook = "gt-hooked"
 		}
-		seedPolecatAgentBead(db, town, "gastown", name, hook)
+		seedPolecatAgentBead(t, db, town, "gastown", name, hook)
 		if i <= 3 {
 			lister.sessions["gt-"+name] = map[string]string{"GT_ROLE": "gastown/polecats/" + name, "GT_AGENT": "deepseek-flash"}
 		}
@@ -767,7 +769,7 @@ func TestSeatBatchReadsAnAgentBeadTheListDidNotCarryWhole(t *testing.T) {
 	writeTestRigsConfig(t, town, "gastown")
 	writeTownPolecatDir(t, town, "gastown", "p01")
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "p01", "gt-hooked")
+	seedPolecatAgentBead(t, db, town, "gastown", "p01", "gt-hooked")
 	db.Seed(beads.Issue{ID: "gt-hooked", Status: beads.StatusHooked})
 	store := &agentListOmits{countingStore: newCountingStore(db)}
 
@@ -843,7 +845,7 @@ func TestSeatBatchReadsAnAgentBeadTheListTruncated(t *testing.T) {
 	writeTestRigsConfig(t, town, "gastown")
 	writeTownPolecatDir(t, town, "gastown", "p01")
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "p01", "gt-hooked")
+	seedPolecatAgentBead(t, db, town, "gastown", "p01", "gt-hooked")
 	db.Seed(beads.Issue{ID: "gt-hooked", Status: beads.StatusHooked})
 	store := &agentListTruncates{
 		countingStore: newCountingStore(db),
