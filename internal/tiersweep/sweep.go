@@ -24,6 +24,15 @@ const sweepGoesOn = "the sweep goes on"
 // command takes the root from a flag instead.
 const DefaultRoot = "."
 
+// A container that vanished mid-run is told from one that only stopped
+// answering by the engine's events, kept in the run's log directory and read
+// on 5 s ticks when DOCKER_HOST names the engine (gt-5bbmmm).
+const (
+	engineEventsLog   = "engine-events.log"
+	engineEventsEvery = 5 * time.Second
+	envDockerHost     = "DOCKER_HOST"
+)
+
 // Deps are the seams one run reads through. A test fills every field with a
 // fake, so no run starts a process, reads the clock or touches a repository.
 type Deps struct {
@@ -168,7 +177,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	s := &Sweep{Opts: opts, Exec: exec, BuildExec: buildExec, Src: src, Environ: d.Environ, CgoEnv: d.CgoEnv, Stderr: stderr,
 		Now: now, Timings: timings, Walls: walls, Began: d.Began, Resume: resume, Sample: sample, Peak: peak,
 		Shards: shards, ShardErr: shardErr, TestWalls: testWalls}
-	code := runTiers(s, opts.Tiers, stdout, stderr)
+	code := runTiers(s, opts.Tiers, stdout, stderr, host)
 	if code == UsageExit {
 		timings.Close()
 		return code
@@ -224,8 +233,10 @@ func cleanupReady(host Host) bool {
 
 // runTiers runs the tiers in the order given, printing each summary line as its
 // tier ends, and returns the exit code they make: 0 when every tier was GREEN,
-// 1 when any was RED, and UsageExit for a tier the sweep does not offer.
-func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer) int {
+// 1 when any was RED, and UsageExit for a tier the sweep does not offer. A host,
+// when given, lets the integration tier keep the container engine's events; a
+// caller that passes none watches nothing (gt-5bbmmm).
+func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer, hosts ...Host) int {
 	red := false
 	for _, tier := range tiers {
 		var line string
@@ -235,7 +246,16 @@ func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer) int {
 		case TierShell:
 			line, tails, tierRed = s.Shell()
 		case TierIntegration:
+			var stop func()
+			if len(hosts) > 0 {
+				stop = startEngineEvents(s, hosts[0])
+			}
 			line, tierRed = s.Integration()
+			// The watch ends with the tier's last package, before the summary
+			// line is printed, so the log covers every package it ran (gt-5bbmmm).
+			if stop != nil {
+				stop()
+			}
 		case TierRace:
 			line, tierRed = s.Race()
 		default:
@@ -308,6 +328,51 @@ func cgroupSampler(host Host) func() (CgroupSample, error) {
 		read = os.ReadFile
 	}
 	return func() (CgroupSample, error) { return ReadCgroup(read, host.CgroupDir) }
+}
+
+// engineLog appends each events read to the run's log, so a read that fails
+// leaves the lines before it in place (gt-5bbmmm).
+type engineLog struct {
+	path string
+	add  func(name string, data []byte) error
+}
+
+func (l engineLog) Write(p []byte) (int, error) {
+	if err := l.add(l.path, p); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// startEngineEvents starts the watch that keeps the engine's events while the
+// integration tier runs, and returns nil when nothing starts: the engine's
+// address is unset, the host starts no ticks, or the log cannot be opened. The
+// stop names a failed read once and never reaches a verdict; an unwritable log
+// is named once here (gt-5bbmmm).
+func startEngineEvents(s *Sweep, host Host) (stop func()) {
+	if host.Env(envDockerHost) == "" || host.Tick == nil {
+		return nil
+	}
+	path := filepath.Join(s.Opts.LogDir, engineEventsLog)
+	if err := host.WriteFile(path, nil, 0o644); err != nil {
+		fmt.Fprintf(s.Stderr, "%s: %s: engine events: open %s: %v (%s)\n", Name, TierIntegration, path, err, sweepGoesOn)
+		return nil
+	}
+	add := host.AppendFile
+	if add == nil {
+		add = appendToFile
+	}
+	tick, stopTick := host.Tick(engineEventsEvery)
+	log := engineLog{path: path, add: add}
+	stopWatch := watchDockerEvents(
+		func(since, until time.Time) int { return readDockerEvents(s.Exec, log, since, until) },
+		tick, s.Now, s.Now())
+	return func() {
+		defer stopTick()
+		if failed := stopWatch(); failed > 0 {
+			fmt.Fprintf(s.Stderr, "%s: %s: engine events: reads failed: %d (%s)\n", Name, TierIntegration, failed, sweepGoesOn)
+		}
+	}
 }
 
 // inRoot runs exec with every directory taken from root, so a run works from the
