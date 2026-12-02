@@ -598,7 +598,7 @@ func renderAgentDetails(w io.Writer, agent townstatus.AgentRuntime, indent strin
 	fmt.Fprintf(w, "%s  hook: %s\n", indent, hookStr)
 
 	// Line 4: Notification mode (DND)
-	if agent.NotificationLevel == beads.NotifyMuted {
+	if agent.NotificationLevel == beads.NotifyMuted && muteShown(agent.Role) {
 		fmt.Fprintf(w, "%s  notify: 🔕 muted (DND)\n", indent)
 	}
 
@@ -697,7 +697,7 @@ func buildStatusIndicator(agent townstatus.AgentRuntime) string {
 		}
 	}
 
-	if agent.NotificationLevel == beads.NotifyMuted {
+	if agent.NotificationLevel == beads.NotifyMuted && muteShown(agent.Role) {
 		indicator += style.Dim.Render(" 🔕")
 	}
 
@@ -729,6 +729,12 @@ func truncateWithEllipsis(s string, maxLen int) string {
 	return string(runes[:maxLen-3]) + "..."
 }
 
+// muteShown reports whether gt status shows mute for role. A polecat's mute
+// is dropped (overseer ruling 2026-12-01).
+func muteShown(role string) bool {
+	return role != constants.RolePolecat
+}
+
 // detectCurrentDNDStatus returns DND status for the currently resolved role context.
 // Returns nil when role context cannot be determined (e.g. outside agent context).
 func detectCurrentDNDStatus(townRoot string) *townstatus.DNDInfo {
@@ -736,9 +742,18 @@ func detectCurrentDNDStatus(townRoot string) *townstatus.DNDInfo {
 	if err != nil {
 		return nil
 	}
+	return detectDNDStatus(cwd, townRoot, os.Getenv, func(agentBeadID string) (string, error) {
+		return beads.GetAgentNotificationLevel(beads.New(townRoot), agentBeadID)
+	})
+}
 
-	roleInfo, err := GetRoleWithContext(cwd, townRoot)
-	if err != nil {
+// detectDNDStatus builds the DND status for the role at cwd. A polecat's mute
+// is dropped (overseer ruling 2026-12-01): a polecat answers nil without
+// reading an agent bead, so gt status run by a polecat shows no DND line.
+// readLevel answers the notification level for every other role.
+func detectDNDStatus(cwd, townRoot string, getenv func(string) string, readLevel func(agentBeadID string) (string, error)) *townstatus.DNDInfo {
+	roleInfo, err := getRoleWithContextEnv(cwd, townRoot, getenv)
+	if err != nil || roleInfo.Role == RolePolecat {
 		return nil
 	}
 
@@ -754,8 +769,7 @@ func detectCurrentDNDStatus(townRoot string) *townstatus.DNDInfo {
 		return nil
 	}
 
-	bd := beads.New(townRoot)
-	level, err := beads.GetAgentNotificationLevel(bd, agentBeadID)
+	level, err := readLevel(agentBeadID)
 	if err != nil || level == "" {
 		level = beads.NotifyNormal
 	}
