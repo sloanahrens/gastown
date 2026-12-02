@@ -236,10 +236,28 @@ func TestQueuedLandingsAreCappedWithAPointerToTheQueuePane(t *testing.T) {
 	for _, want := range []string{
 		"const QUEUED_LANDING_MAX = 10;",
 		"const more = waiting.length - shown.length;",
-		`if (more) wrap.append(el("div", "empty", "and " + more + " more waiting to land — see the Queue pane's “Waiting to land” tab"));`,
+		`if (more) wrap.append(el("div", "empty", "and " + more + " more waiting to land — see the Beads pane's “Waiting to land” tab"));`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("index.html has no %q", want)
+		}
+	}
+}
+
+// The page names only panes that exist (gt-9ehldh): the Polecats panel holds
+// the seat rows, the Beads panel the queue tabs, and nothing names the old ones.
+func TestPageNamesOnlyPanesThatExist(t *testing.T) {
+	t.Parallel()
+
+	page := string(indexHTML)
+	for text, want := range map[string]bool{
+		"the Polecats pane has the rows":             true,
+		"see the Beads pane's “Waiting to land” tab": true,
+		"Work panel": false,
+		"Queue pane": false,
+	} {
+		if got := strings.Contains(page, text); got != want {
+			t.Errorf("index.html contains %q = %v, want %v", text, got, want)
 		}
 	}
 }
