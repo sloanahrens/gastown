@@ -42,9 +42,13 @@ func gatherRecord(t *testing.T, townRoot, id, hook, description string, read fun
 func recordAgents(t *testing.T, townRoot, hook, description string, read func(string, intent.Seat) (seatfacts.Facts, error)) (TownStatus, []AgentRuntime) {
 	t.Helper()
 	writeTestRoutes(t, townRoot, []beads.Route{{Prefix: "mr-", Path: "myrig/mayor/rig"}})
-	status, agentBeads, hookBeads := gatherRecord(t, townRoot, hookRecordAgentID, hook, description, read)
+	status, _, hookBeads := gatherRecord(t, townRoot, hookRecordAgentID, hook, description, read)
 	r := &rig.Rig{Name: "myrig", Path: filepath.Join(townRoot, "myrig"), Polecats: []string{"alpha"}}
-	agents := discoverRigAgents(testRegistry(), map[string]bool{}, r, nil, agentBeads, hookBeads, nil, true)
+	readSeat := read
+	if readSeat == nil {
+		readSeat = seatfacts.Read
+	}
+	agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, nil, hookBeads, nil, true, readSeat)
 	return status, agents
 }
 
@@ -70,21 +74,20 @@ func TestTownStatusRecord(t *testing.T) {
 	}
 }
 
-// TestTownStatusRecordSilent: a silent record keeps the agent bead's hook and
-// state.
+// TestTownStatusRecordSilent: a silent record leaves the polecat with no hook
+// and not working, never the agent bead's stand-in.
 func TestTownStatusRecordSilent(t *testing.T) {
 	t.Parallel()
 	description := "agent_state: done\nhook_bead: mr-bead-hook"
 	_, agents := recordAgents(t, t.TempDir(), "mr-bead-hook", description,
 		func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{}, nil })
-	if a := agents[0]; a.HookBead != "mr-bead-hook" || a.State != "done" {
-		t.Fatalf("agent = %+v, want the agent bead's hook and done state", a)
+	if a := agents[0]; a.HookBead != "" || a.HasWork || a.State != "" {
+		t.Fatalf("agent = %+v, want no hook and not working from a silent record", a)
 	}
 }
 
 // TestTownStatusRecordUnreadable: an unreadable record names the seat's path in
-// AgentBeadsUnread, and its runtime takes neither the bead's hook nor its
-// state.
+// AgentBeadsUnread, and its runtime shows the seat unknown with no hook.
 func TestTownStatusRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -94,8 +97,8 @@ func TestTownStatusRecordUnreadable(t *testing.T) {
 	if want := []string{hookRecordSeat().Path(townRoot)}; !slices.Equal(status.AgentBeadsUnread, want) {
 		t.Fatalf("AgentBeadsUnread = %v, want the refused record %v", status.AgentBeadsUnread, want)
 	}
-	if a := agents[0]; a.HookBead != "" || a.HasWork || a.State != "" {
-		t.Fatalf("agent = %+v, want no hook or state from an unreadable record", a)
+	if a := agents[0]; a.HookBead != "" || a.HasWork || a.State != "unknown" {
+		t.Fatalf("agent = %+v, want no hook and unknown from an unreadable record", a)
 	}
 }
 

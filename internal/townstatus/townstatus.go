@@ -168,10 +168,9 @@ func Gather(opts Options) (TownStatus, error) {
 	// array; town-level agents are never registered, so it stays empty.
 	status := TownStatus{Name: townConfig.Name, Location: townRoot, Agents: []AgentRuntime{}, Rigs: make([]RigStatus, len(rigs))}
 
-	// Pre-fetch agent beads across all rig-specific beads DBs. If another status
+	// Pre-fetch hook beads across all rig-specific beads DBs. If another status
 	// process already holds the detail lock, skip this Dolt-heavy section and
 	// render runtime-only status instead of amplifying the query storm.
-	allAgentBeads := make(map[string]*beads.Issue)
 	allHookBeads := make(map[string]*beads.Issue)
 
 	if !skipBeadsPrefetch {
@@ -182,7 +181,7 @@ func Gather(opts Options) (TownStatus, error) {
 			rigBeadsPath := filepath.Join(r.Path, "mayor", "rig")
 			dbs = append(dbs, agentBeadsDB{path: rigBeadsPath, client: beads.New(rigBeadsPath)})
 		}
-		allAgentBeads, allHookBeads = collectAgentBeads(&status, dbs, &hookRecordSource{townRoot: townRoot, read: opts.SeatFacts})
+		_, allHookBeads = collectAgentBeads(&status, dbs, &hookRecordSource{townRoot: townRoot, read: opts.SeatFacts})
 	}
 
 	// Create mail router for inbox lookups
@@ -324,8 +323,8 @@ func Gather(opts Options) (TownStatus, error) {
 			var rigWg sync.WaitGroup
 
 			// Discover hooks for all agents in this rig
-			// In --fast mode, skip expensive handoff bead lookups. Hook info comes from
-			// preloaded agent beads via discoverRigAgents instead.
+			// In --fast mode, skip expensive handoff bead lookups; each agent's
+			// hook still comes from its seat record via discoverRigAgents.
 			if !fast {
 				rigWg.Add(1)
 				go func() {
@@ -339,7 +338,7 @@ func Gather(opts Options) (TownStatus, error) {
 			rigWg.Add(1)
 			go func() {
 				defer rigWg.Done()
-				rs.Agents = discoverRigAgents(reg, allSessions, r, rs.Crews, allAgentBeads, allHookBeads, mailRouter, fast)
+				rs.Agents = discoverRigAgents(reg, allSessions, r, rs.Crews, allHookBeads, mailRouter, fast)
 			}()
 
 			rigWg.Wait()

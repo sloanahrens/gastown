@@ -13,7 +13,9 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/slot"
 )
@@ -21,39 +23,26 @@ import (
 func TestDiscoverRigAgents_UsesRigPrefix(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
-	writeTestRoutes(t, townRoot, []beads.Route{
-		{Prefix: "bd-", Path: "beads/mayor/rig"},
-	})
-
 	r := &rig.Rig{
-		Name: "beads",
-		Path: filepath.Join(townRoot, "beads"),
+		Name: "myrig",
+		Path: filepath.Join(townRoot, "myrig"),
+	}
+	hooks := map[string]*beads.Issue{
+		"mr-hook": {ID: "mr-hook", Title: "Pinned"},
+	}
+	read := func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{SlungBead: "mr-hook"}, nil
 	}
 
-	allAgentBeads := map[string]*beads.Issue{
-		"bd-beads-crew-max": {
-			ID:         "bd-beads-crew-max",
-			AgentState: "running",
-			HookBead:   "bd-hook",
-		},
-	}
-	allHookBeads := map[string]*beads.Issue{
-		"bd-hook": {ID: "bd-hook", Title: "Pinned"},
-	}
-
-	agents := discoverRigAgents(testRegistry(), map[string]bool{}, r, []string{"max"}, allAgentBeads, allHookBeads, nil, true)
+	agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, hooks, nil, true, read)
 	if len(agents) != 1 {
-		t.Fatalf("discoverRigAgents() returned %d agents, want 1", len(agents))
+		t.Fatalf("discoverRigAgentsWith() returned %d agents, want 1", len(agents))
 	}
-
-	if agents[0].State != "running" {
-		t.Fatalf("agent state = %q, want %q", agents[0].State, "running")
+	if want := session.CrewSessionName(testRegistry().PrefixForRig("myrig"), "max"); agents[0].Session != want {
+		t.Fatalf("agent session = %q, want %q from the rig prefix", agents[0].Session, want)
 	}
-	if !agents[0].HasWork {
-		t.Fatalf("agent HasWork = false, want true")
-	}
-	if agents[0].WorkTitle != "Pinned" {
-		t.Fatalf("agent WorkTitle = %q, want %q", agents[0].WorkTitle, "Pinned")
+	if agents[0].State != "working" || !agents[0].HasWork || agents[0].WorkTitle != "Pinned" {
+		t.Fatalf("agent = %+v, want working on mr-hook (Pinned) from the record", agents[0])
 	}
 }
 
@@ -77,7 +66,7 @@ func TestDiscoverRigAgents_ZombieSessionNotRunning(t *testing.T) {
 		session.CrewSessionName(testRegistry().PrefixForRig("gastown"), "max"): false, // zombie: tmux exists, agent dead
 	}
 
-	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, nil, nil, true)
+	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, nil, true)
 	for _, a := range agents {
 		if a.Role == "crew" {
 			if a.Running {
@@ -105,7 +94,7 @@ func TestDiscoverRigAgents_MissingSessionNotRunning(t *testing.T) {
 	// Empty sessions map - no tmux sessions exist at all
 	allSessions := map[string]bool{}
 
-	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, nil, nil, true)
+	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, nil, true)
 	for _, a := range agents {
 		if a.Role == "crew" {
 			if a.Running {
@@ -117,82 +106,58 @@ func TestDiscoverRigAgents_MissingSessionNotRunning(t *testing.T) {
 	t.Fatal("crew agent not found in results")
 }
 
-// TestCountActiveHooks_FastModeCountsAgentBeadHook: fast mode has no
-// handoff-bead hooks, so ActiveHooks has to come from the agent beads the run
-// prefetched. A polecat whose agent bead carries a HookBead counts, and an
-// agent without one does not.
-func TestCountActiveHooks_FastModeCountsAgentBeadHook(t *testing.T) {
+// TestCountActiveHooksFastModeCountsRecordHook: fast mode has no handoff-bead
+// hooks, so ActiveHooks comes from the hooks the seat records answer. A seat
+// whose record names a work bead counts, and a seat without one does not.
+func TestCountActiveHooksFastModeCountsRecordHook(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
-	writeTestRoutes(t, townRoot, []beads.Route{
-		{Prefix: "mr-", Path: "myrig/mayor/rig"},
-	})
-	prefix := beads.GetPrefixForRig(townRoot, "myrig")
-
 	r := &rig.Rig{
 		Name:     "myrig",
 		Path:     filepath.Join(townRoot, "myrig"),
 		Polecats: []string{"alpha"},
 	}
-	allAgentBeads := map[string]*beads.Issue{
-		beads.PolecatBeadIDWithPrefix(prefix, "myrig", "alpha"): {
-			ID:         beads.PolecatBeadIDWithPrefix(prefix, "myrig", "alpha"),
-			AgentState: "working",
-			HookBead:   "mr-hook-1",
-		},
-		beads.CrewBeadIDWithPrefix(prefix, "myrig", "max"): {
-			ID:         beads.CrewBeadIDWithPrefix(prefix, "myrig", "max"),
-			AgentState: "idle",
-		},
-	}
-	allHookBeads := map[string]*beads.Issue{
+	hooks := map[string]*beads.Issue{
 		"mr-hook-1": {ID: "mr-hook-1", Title: "Pinned"},
 	}
+	read := func(_ string, s intent.Seat) (seatfacts.Facts, error) {
+		if s.Name == "alpha" {
+			return seatfacts.Facts{SlungBead: "mr-hook-1"}, nil
+		}
+		return seatfacts.Facts{}, nil
+	}
 
-	agents := discoverRigAgents(testRegistry(), map[string]bool{}, r, []string{"max"}, allAgentBeads, allHookBeads, nil, true)
+	agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, hooks, nil, true, read)
 	if got := countActiveHooks(agents); got != 1 {
 		t.Fatalf("countActiveHooks() = %d, want 1 (alpha holds a hook, max does not)", got)
 	}
 }
 
 // TestCountActiveHooks_AgreesWithAgentHasWork: ActiveHooks counts the same
-// agents AgentRuntime.HasWork reports, for every shape of agent-bead prefetch
-// and whether or not mail is skipped (the fast/detailed split).
+// agents AgentRuntime.HasWork reports, for every shape of seat record and
+// whether or not mail is skipped (the fast/detailed split).
 func TestCountActiveHooks_AgreesWithAgentHasWork(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
-	writeTestRoutes(t, townRoot, []beads.Route{
-		{Prefix: "mr-", Path: "myrig/mayor/rig"},
-	})
-	prefix := beads.GetPrefixForRig(townRoot, "myrig")
-	alphaID := beads.PolecatBeadIDWithPrefix(prefix, "myrig", "alpha")
-	bravoID := beads.PolecatBeadIDWithPrefix(prefix, "myrig", "bravo")
-	maxID := beads.CrewBeadIDWithPrefix(prefix, "myrig", "max")
 
 	cases := []struct {
-		name      string
-		agentBead map[string]*beads.Issue
-		want      int
+		name string
+		work map[string]string
+		want int
 	}{
 		{
-			name:      "no agent beads prefetched",
-			agentBead: map[string]*beads.Issue{},
-			want:      0,
+			name: "no record answers",
+			work: map[string]string{},
+			want: 0,
 		},
 		{
 			name: "one polecat hooked",
-			agentBead: map[string]*beads.Issue{
-				alphaID: {ID: alphaID, HookBead: "mr-hook-1"},
-			},
+			work: map[string]string{"alpha": "mr-hook-1"},
 			want: 1,
 		},
 		{
 			name: "polecat and crew hooked, one polecat idle",
-			agentBead: map[string]*beads.Issue{
-				alphaID: {ID: alphaID, HookBead: "mr-hook-1"},
-				bravoID: {ID: bravoID},
-				maxID:   {ID: maxID, HookBead: "mr-hook-2"},
-			},
+			work: map[string]string{"alpha": "mr-hook-1", "max": "mr-hook-2"},
 			want: 2,
 		},
 	}
@@ -204,7 +169,13 @@ func TestCountActiveHooks_AgreesWithAgentHasWork(t *testing.T) {
 				Path:     filepath.Join(townRoot, "myrig"),
 				Polecats: []string{"alpha", "bravo"},
 			}
-			agents := discoverRigAgents(testRegistry(), map[string]bool{}, r, []string{"max"}, tc.agentBead, map[string]*beads.Issue{}, nil, skipMail)
+			read := func(_ string, s intent.Seat) (seatfacts.Facts, error) {
+				if hook, ok := tc.work[s.Name]; ok {
+					return seatfacts.Facts{SlungBead: hook}, nil
+				}
+				return seatfacts.Facts{}, nil
+			}
+			agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, nil, nil, skipMail, read)
 
 			hasWork := 0
 			for _, a := range agents {
