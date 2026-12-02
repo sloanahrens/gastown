@@ -131,8 +131,28 @@ func TestAgentBeadRetireDeleteOnlyRefusesWorkingSeat(t *testing.T) {
 	runReconcileCases(t, []reconcileCase{
 		{name: "hook_bead is set", id: garnetID, row: &beads.AgentFields{HookBead: "gt-work", AgentState: "done"}, apply: true, deleteOnly: true, wantErr: "hook_bead"},
 		{name: "agent_state is working", id: garnetID, row: &beads.AgentFields{AgentState: "working"}, apply: true, deleteOnly: true, wantErr: "agent_state"},
+	})
+}
+
+// An absent row is not a working seat: no row check runs, and the store's own
+// not-present refusal stops the delete.
+func TestAgentBeadRetireDeleteOnlyRefusesAbsentRow(t *testing.T) {
+	t.Parallel()
+	runReconcileCases(t, []reconcileCase{
 		{name: "an absent row is refused by the store", id: garnetID, apply: true, deleteOnly: true, wantErr: "not present in this database"},
+	})
+}
+
+func TestAgentBeadRetireDeleteOnlyRefusesUnreadableRow(t *testing.T) {
+	t.Parallel()
+	runReconcileCases(t, []reconcileCase{
 		{name: "an unreadable row is refused", id: garnetID, apply: true, deleteOnly: true, readErr: errors.New("dolt connection refused"), wantErr: "reading legacy town row"},
+	})
+}
+
+func TestAgentBeadRetireRefusesTownRoutedID(t *testing.T) {
+	t.Parallel()
+	runReconcileCases(t, []reconcileCase{
 		{name: "a town-routed record is refused", id: "hq-deacon", apply: true, deleteOnly: true, wantErr: "routes to the town database"},
 	})
 }
@@ -148,9 +168,9 @@ func TestAgentBeadRetireDryRun(t *testing.T) {
 	t.Parallel()
 	runReconcileCases(t, []reconcileCase{
 		{name: "a finished row would be deleted", id: garnetID, row: &beads.AgentFields{AgentState: "done"}, deleteOnly: true, wantOut: "would delete " + garnetID},
-		{name: "a working row is refused", id: garnetID, row: &beads.AgentFields{AgentState: "working"}, deleteOnly: true, wantOut: "agent_state", wantNoOut: "would delete"},
-		{name: "a held row is refused", id: garnetID, row: &beads.AgentFields{HookBead: "gt-work"}, deleteOnly: true, wantOut: "hook_bead", wantNoOut: "would delete"},
-		{name: "an absent row is refused", id: garnetID, deleteOnly: true, wantOut: "not present", wantNoOut: "would delete"},
+		{name: "a working row is refused", id: garnetID, row: &beads.AgentFields{AgentState: "working"}, deleteOnly: true, wantErr: "agent_state", wantNoOut: "would delete"},
+		{name: "a held row is refused", id: garnetID, row: &beads.AgentFields{HookBead: "gt-work"}, deleteOnly: true, wantErr: "hook_bead", wantNoOut: "would delete"},
+		{name: "an absent row is refused", id: garnetID, deleteOnly: true, wantErr: "not present", wantNoOut: "would delete"},
 	})
 }
 

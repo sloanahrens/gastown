@@ -137,17 +137,13 @@ func runReconcile(out io.Writer, stores reconcileStores, townRoot, id string, ap
 	if err != nil {
 		return fmt.Errorf("reading legacy town row %s: %w", id, err)
 	}
+	// A refused row is an error in dry-run too, so a script sees exit 1.
 	if refusal := legacyRowRefusal(id, issue, fields); refusal != "" {
-		if apply {
-			return errors.New(refusal)
-		}
-		fmt.Fprintf(out, "dry-run: nothing written; %s\n", refusal)
-		return nil
+		return errors.New(refusal)
 	}
 	if !apply {
 		if issue == nil {
-			fmt.Fprintf(out, "dry-run: nothing written; refusing %s: not present in the town database.\n", id)
-			return nil
+			return fmt.Errorf("refusing %s: not present in the town database; nothing to delete", id)
 		}
 		fmt.Fprintf(out, "dry-run: nothing written; --apply --delete-only would delete %s from the town database.\n", id)
 		return nil
