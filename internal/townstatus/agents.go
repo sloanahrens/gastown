@@ -123,22 +123,19 @@ type agentDef struct {
 // discoverRigAgents checks runtime state for all agents in a rig.
 // Uses parallel fetching for performance. If skipMail is true, mail lookups are skipped.
 // allSessions is a preloaded map of tmux sessions for O(1) lookup.
-// allHookBeads is a preloaded map of hook beads for O(1) lookup.
 //
 // Every agent's hook and state come from its seat's intent record, read through
 // seatfacts.Read. discoverRigAgentsWith takes the read a test replaces.
-func discoverRigAgents(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, allHookBeads map[string]*beads.Issue, mailRouter *mail.Router, skipMail bool) []AgentRuntime {
-	return discoverRigAgentsWith(reg, allSessions, r, crews, allHookBeads, mailRouter, skipMail, seatfacts.Read)
+func discoverRigAgents(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, mailRouter *mail.Router, skipMail bool) []AgentRuntime {
+	return discoverRigAgentsWith(reg, allSessions, r, crews, mailRouter, skipMail, seatfacts.Read)
 }
 
 // discoverRigAgentsWith is discoverRigAgents with the intent-record read the
 // caller supplies. Every role's hook and state come from its seat record: the
 // record's work bead and state when it answers, and no hook and no state when
 // it is silent. A record that cannot be read shows the seat unknown with no
-// work, so it never reads as a free or finished seat. The agent-bead collection
-// reads the same record and names it in status.AgentBeadsUnread when it cannot
-// be read.
-func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, allHookBeads map[string]*beads.Issue, mailRouter *mail.Router, skipMail bool, read func(townRoot string, s intent.Seat) (seatfacts.Facts, error)) []AgentRuntime {
+// work, so it never reads as a free or finished seat.
+func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, mailRouter *mail.Router, skipMail bool, read func(townRoot string, s intent.Seat) (seatfacts.Facts, error)) []AgentRuntime {
 	// Build list of all agents to discover
 	var defs []agentDef
 	townRoot := filepath.Dir(r.Path)
@@ -197,16 +194,12 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 			// Check tmux session from preloaded map (O(1))
 			agent.Running = allSessions[d.session]
 
-			// applyFields shows the hook and state the record answers with, and
-			// the hook's title from the preloaded map.
+			// applyFields shows the hook and state the record answers with.
 			applyFields := func(hookBead, state string) {
 				agent.HookBead = hookBead
 				agent.State = state
 				if hookBead != "" {
 					agent.HasWork = true
-					if pinnedIssue, ok := allHookBeads[hookBead]; ok {
-						agent.WorkTitle = pinnedIssue.Title
-					}
 				}
 			}
 
@@ -215,8 +208,7 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 			switch {
 			case err != nil:
 				// The record exists but cannot be read: show the seat unknown
-				// with no work, so it never reads as free. The agent-bead
-				// collection keeps the error in status.AgentBeadsUnread.
+				// with no work, so it never reads as free.
 				agent.State = "unknown"
 			case answered:
 				// The work bead comes from a record file, so it is read as an id

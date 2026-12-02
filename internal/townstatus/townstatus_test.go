@@ -1,11 +1,8 @@
 package townstatus
 
 import (
-	"context"
-	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -27,22 +24,19 @@ func TestDiscoverRigAgents_UsesRigPrefix(t *testing.T) {
 		Name: "myrig",
 		Path: filepath.Join(townRoot, "myrig"),
 	}
-	hooks := map[string]*beads.Issue{
-		"mr-hook": {ID: "mr-hook", Title: "Pinned"},
-	}
 	read := func(string, intent.Seat) (seatfacts.Facts, error) {
 		return seatfacts.Facts{SlungBead: "mr-hook"}, nil
 	}
 
-	agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, hooks, nil, true, read)
+	agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, nil, true, read)
 	if len(agents) != 1 {
 		t.Fatalf("discoverRigAgentsWith() returned %d agents, want 1", len(agents))
 	}
 	if want := session.CrewSessionName(testRegistry().PrefixForRig("myrig"), "max"); agents[0].Session != want {
 		t.Fatalf("agent session = %q, want %q from the rig prefix", agents[0].Session, want)
 	}
-	if agents[0].State != "working" || !agents[0].HasWork || agents[0].WorkTitle != "Pinned" {
-		t.Fatalf("agent = %+v, want working on mr-hook (Pinned) from the record", agents[0])
+	if agents[0].State != "working" || !agents[0].HasWork {
+		t.Fatalf("agent = %+v, want working on mr-hook from the record", agents[0])
 	}
 }
 
@@ -66,7 +60,7 @@ func TestDiscoverRigAgents_ZombieSessionNotRunning(t *testing.T) {
 		session.CrewSessionName(testRegistry().PrefixForRig("gastown"), "max"): false, // zombie: tmux exists, agent dead
 	}
 
-	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, nil, true)
+	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, true)
 	for _, a := range agents {
 		if a.Role == "crew" {
 			if a.Running {
@@ -94,7 +88,7 @@ func TestDiscoverRigAgents_MissingSessionNotRunning(t *testing.T) {
 	// Empty sessions map - no tmux sessions exist at all
 	allSessions := map[string]bool{}
 
-	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, nil, true)
+	agents := discoverRigAgents(testRegistry(), allSessions, r, []string{"max"}, nil, true)
 	for _, a := range agents {
 		if a.Role == "crew" {
 			if a.Running {
@@ -117,9 +111,6 @@ func TestCountActiveHooksFastModeCountsRecordHook(t *testing.T) {
 		Path:     filepath.Join(townRoot, "myrig"),
 		Polecats: []string{"alpha"},
 	}
-	hooks := map[string]*beads.Issue{
-		"mr-hook-1": {ID: "mr-hook-1", Title: "Pinned"},
-	}
 	read := func(_ string, s intent.Seat) (seatfacts.Facts, error) {
 		if s.Name == "alpha" {
 			return seatfacts.Facts{SlungBead: "mr-hook-1"}, nil
@@ -127,7 +118,7 @@ func TestCountActiveHooksFastModeCountsRecordHook(t *testing.T) {
 		return seatfacts.Facts{}, nil
 	}
 
-	agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, hooks, nil, true, read)
+	agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, nil, true, read)
 	if got := countActiveHooks(agents); got != 1 {
 		t.Fatalf("countActiveHooks() = %d, want 1 (alpha holds a hook, max does not)", got)
 	}
@@ -175,7 +166,7 @@ func TestCountActiveHooks_AgreesWithAgentHasWork(t *testing.T) {
 				}
 				return seatfacts.Facts{}, nil
 			}
-			agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, nil, nil, skipMail, read)
+			agents := discoverRigAgentsWith(testRegistry(), map[string]bool{}, r, []string{"max"}, nil, skipMail, read)
 
 			hasWork := 0
 			for _, a := range agents {
@@ -589,67 +580,5 @@ func TestApplyPauseMarkerNamesAgent(t *testing.T) {
 	applyPauseMarker(&idle, townRoot)
 	if idle.PausedReason != "" {
 		t.Errorf("unpaused witness PausedReason = %q, want empty", idle.PausedReason)
-	}
-}
-
-// agentBeadsTestDB is a bd for the agent-bead read: "fail" fails the wisp
-// read, "notfound" answers not found, anything else answers with no beads.
-func agentBeadsTestDB(t *testing.T, mode string) *beads.Beads {
-	t.Helper()
-	return beads.New(t.TempDir(), beads.WithRunner(func(_ context.Context, args []string) ([]byte, []byte, error) {
-		wisp := slices.Contains(args, "wisp")
-		switch {
-		case mode == "fail" && wisp:
-			return nil, nil, errors.New("wisps read failed")
-		case mode == "notfound":
-			return nil, nil, beads.ErrNotFound
-		case mode == "hookfail" && slices.Contains(args, "show"):
-			return nil, nil, errors.New("hooked bead read failed")
-		case mode == "hookfail" && !wisp:
-			return []byte(`[{"id":"gt-town-a","status":"open","type":"agent","labels":["gt:agent"],"hook_bead":"gt-x"}]`), nil, nil
-		case wisp:
-			return []byte(`{"wisps": []}`), nil, nil
-		}
-		return []byte(`[]`), nil, nil
-	}))
-}
-
-// TestGatherAgentBeadsUnread drives the collection Gather runs over its
-// databases: a failed read marks that database unread on the status data, in
-// sorted order, and an answering or not-found one does not (gt-s5twej). Gather
-// itself starts tmux and ps, which the unit tier refuses.
-func TestGatherAgentBeadsUnread(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		modes map[string]string
-		want  []string
-	}{
-		{"every read answers", map[string]string{"/town": "ok", "/rig": "ok"}, nil},
-		{"failed reads are named sorted", map[string]string{"/town": "fail", "/rig-b": "ok", "/rig-a": "fail"}, []string{"/rig-a", "/town"}},
-		{"not found is not unread", map[string]string{"/town": "notfound"}, nil},
-		{"failed hooked-bead read is unread", map[string]string{"/town": "hookfail"}, []string{"/town"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			var dbs []agentBeadsDB
-			for path, mode := range tc.modes {
-				dbs = append(dbs, agentBeadsDB{path: path, client: agentBeadsTestDB(t, mode)})
-			}
-			var status TownStatus
-			agents, hooks := collectAgentBeads(&status, dbs, nil)
-			wantAgents := 0
-			for _, mode := range tc.modes {
-				if mode == "hookfail" {
-					wantAgents++
-				}
-			}
-			if len(agents) != wantAgents || len(hooks) != 0 {
-				t.Errorf("got %d agents and %d hooks, want %d and none", len(agents), len(hooks), wantAgents)
-			}
-			if !slices.Equal(status.AgentBeadsUnread, tc.want) {
-				t.Errorf("AgentBeadsUnread = %v, want %v", status.AgentBeadsUnread, tc.want)
-			}
-		})
 	}
 }
