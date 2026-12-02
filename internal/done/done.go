@@ -1053,10 +1053,6 @@ type doneRun struct {
 	// style.PrintWarning. It is a seam so a test can read what the operator was
 	// told about an intent-record write it could not make.
 	warn func(format string, args ...any)
-	// agentBD is the store the completion-metadata fallback writes the agent
-	// bead in; nil is beads.ForAgentBead(beads.New(<town>/<rig>)), the rig
-	// directory the write still resolves through when the worktree is gone.
-	agentBD beads.Client
 	// runEndAppender appends the turn-end note to the work bead; nil opens the
 	// store that bead routes to through openSource, so a test can name a fake
 	// without the run carrying one in production.
@@ -2101,36 +2097,24 @@ func reportDone(r *doneRun, exitType string) error {
 	} else {
 		r.warnf("no agent bead ID for this polecat; cleanup_status not recorded — the slot will read as cleanup_status=<missing> and cannot be reclaimed")
 	}
-	// flushPending writes pending when the state callback did not. It is
-	// addressed through the rig directory so it still resolves if the worktree
-	// is already gone.
+	// flushPending records the turn's end in the seat's intent record when the
+	// state callback did not. It writes no agent bead: the record is the only
+	// write this path makes, so a run whose state callback consumed nothing
+	// leaves its agent bead as it was (gt-hb7m62).
 	consumed := false
 	flushPending := func() {
 		if consumed {
 			return
 		}
-		// The turn's end reaches the seat's intent record before the agent bead
-		// that mirrors it. This runs when the CLI layer's state write did not
-		// take the completion write (no caller for it, it addressed no bead, or
-		// it failed), so the record write that layer would have made is made
-		// here instead.
+		// This runs when the CLI layer's state write did not take the completion
+		// write (no caller for it, it addressed no bead, or it failed), so the
+		// record write that layer would have made is made here instead.
 		r.recordTurnEndInIntent(intent.TurnEnd{
 			TurnState:     DoneTurnState(exitType),
 			ExitType:      exitType,
 			CleanupStatus: cleanup,
 			WorkBead:      r.issueID,
 		})
-		if r.agentBeadID == "" {
-			return
-		}
-		rigBd := r.agentBD
-		if rigBd == nil {
-			rigBd = beads.ForAgentBead(beads.New(filepath.Join(r.townRoot, r.rigName)))
-		}
-		if err := beads.UpdateAgentDescriptionFields(rigBd, r.agentBeadID, pending); err != nil {
-			r.warnf("could not write completion metadata to agent bead: %v", err)
-		}
-		consumed = true
 	}
 
 	r.recordDoneEvent(exitType)
