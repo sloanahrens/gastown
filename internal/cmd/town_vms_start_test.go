@@ -18,9 +18,9 @@ const (
 	// townVMsStartHome is the home directory the fake user home resolves to, so
 	// no test reads the host's home.
 	townVMsStartHome = "/Users/operator"
-	// townVMsStartLogLine is the log line the fake tail prints: a forward that
-	// names its port, the shape the registry repair reads.
-	townVMsStartLogLine = "debug1: remote forward success for: listen 5001, connect 127.0.0.1:5001 (-p 45678 127.0.0.1)\n"
+	// townVMsStartLimaList is the limactl list --json output the fake prints:
+	// the control VM with the ssh port the registry repair cancels.
+	townVMsStartLimaList = `{"name":"colima-gt-control","status":"Running","sshLocalPort":45678}` + "\n"
 )
 
 // townVMsStartNow is the clock the fake env returns, so the DNS backup stamp in
@@ -77,8 +77,10 @@ func (h *townVMsStartHost) runner(_ context.Context, name string, args ...string
 		return []byte("ssh -S " + filepath.Join(townVMsStartHome, ".colima/_lima", h.listenerOwner, "ssh.sock") + " 127.0.0.1\n"), nil
 	case "curl":
 		return []byte("200"), nil
-	case "tail":
-		return []byte(townVMsStartLogLine), nil
+	case "env":
+		// The registry repair runs env LIMA_HOME=<home>/.colima/_lima limactl
+		// list --json.
+		return []byte(townVMsStartLimaList), nil
 	}
 	return nil, nil
 }

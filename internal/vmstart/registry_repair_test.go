@@ -13,13 +13,10 @@ import (
 // Runner, so no file on disk is read.
 const repairHome = "/Users/me"
 
-const (
-	repairLogPath  = repairHome + "/.colima/_lima/colima-gt-control/ha.stderr.log"
-	repairSockPath = repairHome + "/.colima/_lima/colima-gt-control/ssh.sock"
-)
+const repairSockPath = repairHome + "/.colima/_lima/colima-gt-control/ssh.sock"
 
 var (
-	repairTailArgv    = []string{"tail", "-n", "2000", repairLogPath}
+	repairListArgv    = []string{"env", "LIMA_HOME=" + repairHome + "/.colima/_lima", "limactl", "list", "--json"}
 	repairRestartArgv = []string{"docker", "--context", "colima-gt-sbx", "restart", "gt-registry"}
 )
 
@@ -46,13 +43,16 @@ func registryOwnerReplies(listener, health string) map[string]reply {
 	}
 }
 
-// repairLog is gt-control's Lima log as it announces its forwards: two lines
-// matching the Mac's loopback forward, the later one the live port, then a
-// later port for another host, which is not the forward the repair cancels.
-const repairLog = `time="2026-11-12T09:58:02Z" level=info msg="forwarding" argv=[ssh -S /Users/me/.colima/_lima/colima-gt-control/ssh.sock -O forward -L 127.0.0.1:5001:127.0.0.1:5001 -p 60021 127.0.0.1]
-time="2026-11-12T09:59:41Z" level=info msg="forwarding" argv=[ssh -S /Users/me/.colima/_lima/colima-gt-control/ssh.sock -O forward -L 127.0.0.1:5001:127.0.0.1:5001 -p 60022 127.0.0.1]
-time="2026-11-12T10:00:00Z" level=info msg="ssh" argv=[ssh -p 60099 192.168.5.2]
-`
+// limaInstance is one limactl list --json line for the named gt profile at the
+// given sshLocalPort text.
+func limaInstance(profile, port string) string {
+	return `{"name":"colima-` + profile + `","status":"Running","sshLocalPort":` + port + "}\n"
+}
+
+// repairLimaList is limactl list --json output: the sandbox instance comes
+// first with another port, so a parse that takes the first port the list
+// mentions, rather than the gt-control instance's, fails the order test.
+var repairLimaList = limaInstance("gt-sbx", "60099") + limaInstance("gt-control", "60022")
 
 // TestVMStartRegistryRepairNoop: a healthy gt-sbx forward already owns the
 // port, so the repair runs nothing after the owner read.
@@ -72,14 +72,14 @@ func TestVMStartRegistryRepairNoop(t *testing.T) {
 	}
 }
 
-// TestVMStartRegistryRepairOrder: a gt-control owner is canceled on the port
-// of the last matching log line — not the earlier port, not the later one for
-// another host — and gt-registry restarts after it, in that order.
+// TestVMStartRegistryRepairOrder: a gt-control owner is canceled on the ssh
+// port limactl lists for the control instance — not the other instance's — and
+// gt-registry restarts after it, in that order.
 func TestVMStartRegistryRepairOrder(t *testing.T) {
 	t.Parallel()
 	cancel := repairCancelArgv("60022")
 	table := registryOwnerReplies(listenerControl, "200")
-	table[cmdKey(repairTailArgv)] = reply{out: repairLog}
+	table[cmdKey(repairListArgv)] = reply{out: repairLimaList}
 	table[cmdKey(cancel)] = reply{}
 	table[cmdKey(repairRestartArgv)] = reply{}
 	r := &replyRunner{table: table}
@@ -92,7 +92,7 @@ func TestVMStartRegistryRepairOrder(t *testing.T) {
 		t.Fatalf("steps = %v, want %v", steps, wantSteps)
 	}
 	want := [][]string{registryLsofArgv, repairPSArgv("4242"), registryCurlArgv,
-		repairTailArgv, cancel, repairRestartArgv}
+		repairListArgv, cancel, repairRestartArgv}
 	if !reflect.DeepEqual(r.calls, want) {
 		t.Fatalf("calls = %q, want %q", r.calls, want)
 	}
@@ -100,8 +100,8 @@ func TestVMStartRegistryRepairOrder(t *testing.T) {
 
 // TestVMStartRegistryRepairUnhealthySandbox: a gt-sbx forward that holds the
 // port while the registry does not answer is repaired by the restart alone —
-// no gt-control forward is there to cancel and no log port is needed — so the
-// restart runs and the log is never read (gt-77zpql).
+// no gt-control forward is there to cancel and no port is read — so the
+// restart runs and limactl is never listed (gt-77zpql).
 func TestVMStartRegistryRepairUnhealthySandbox(t *testing.T) {
 	t.Parallel()
 	table := registryOwnerReplies(listenerSandbox, "503")
@@ -121,46 +121,70 @@ func TestVMStartRegistryRepairUnhealthySandbox(t *testing.T) {
 	}
 }
 
-// TestVMStartRegistryRepairPort: the cancel carries the log's port only when
-// the run is a TCP port, and the smallest and largest ports are accepted in
-// their written form; any other run is refused with the log named and no
-// command after the read (gt-77zpql).
+// TestVMStartRegistryRepairPort: the cancel carries the listed port only when
+// it is a TCP port; the smallest and largest are accepted. A failed list, a
+// line that is not JSON — before or after the instance — no gt-control instance,
+// two of them, a missing port and a port outside 1..65535, including one too
+// long for an int, are each an error naming the step with no cancel or restart
+// run, and the message carries none of the command's output.
 func TestVMStartRegistryRepairPort(t *testing.T) {
 	t.Parallel()
+	const secret = "SECRET-OUTPUT"
+	owner := [][]string{registryLsofArgv, repairPSArgv("4242"), registryCurlArgv}
 	cases := []struct {
-		name string
-		run  string
-		port string // the port the cancel carries; "" for a refusal
+		name  string
+		out   string
+		fail  bool
+		port  string // the port the cancel carries; "" for a refusal
+		want  string // the refusal names this, beyond the step
+		leaks bool   // out holds the secret a refusal must not echo
 	}{
-		{name: "the smallest port", run: "1", port: "1"},
-		{name: "the largest port", run: "65535", port: "65535"},
-		{name: "zero", run: "0"},
-		{name: "one past the largest port", run: "65536"},
-		{name: "a digit run too long for an int", run: "999999999999999999999999"},
+		{name: "the smallest port", out: limaInstance("gt-control", "1"), port: "1"},
+		{name: "the largest port", out: limaInstance("gt-control", "65535"), port: "65535"},
+		{name: "zero", out: limaInstance("gt-control", "0"), want: "outside 1..65535"},
+		{name: "one past the largest port", out: limaInstance("gt-control", "65536"), want: "outside 1..65535"},
+		{name: "a port too long for an int", out: limaInstance("gt-control", "999999999999999999999999"), want: "outside 1..65535"},
+		{name: "a null ssh port", out: limaInstance("gt-control", "null"), want: "lists no ssh port"},
+		{name: "a line that is not JSON", out: "not a JSON instance " + secret + "\n", want: "not a JSON instance", leaks: true},
+		{name: "a line that is not JSON after the instance", out: limaInstance("gt-control", "60022") + "not a JSON instance " + secret + "\n", want: "not a JSON instance", leaks: true},
+		{name: "two gt-control instances", out: limaInstance("gt-control", "60022") + limaInstance("gt-control", "60022"), want: "more than one"},
+		{name: "no gt-control instance", out: limaInstance("gt-sbx", "60099"), want: "lists no colima-gt-control instance"},
+		{name: "the list fails", out: repairLimaList + secret, fail: true, want: "limactl list failed", leaks: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			log := `time="2026-11-12T09:58:02Z" level=info msg="forwarding" argv=[ssh -S /Users/me/.colima/_lima/colima-gt-control/ssh.sock -O forward -L 127.0.0.1:5001:127.0.0.1:5001 -p ` + tc.run + ` 127.0.0.1]` + "\n"
 			table := registryOwnerReplies(listenerControl, "200")
-			table[cmdKey(repairTailArgv)] = reply{out: log}
+			entry := reply{out: tc.out}
+			if tc.fail {
+				entry.err = errors.New("the command failed")
+			}
+			table[cmdKey(repairListArgv)] = entry
+			var cancel []string
 			if tc.port != "" {
-				table[cmdKey(repairCancelArgv(tc.port))] = reply{}
+				cancel = repairCancelArgv(tc.port)
+				table[cmdKey(cancel)] = reply{}
 				table[cmdKey(repairRestartArgv)] = reply{}
 			}
 			r := &replyRunner{table: table}
 			steps, err := RepairRegistry(context.Background(), r.run, repairHome)
 			if tc.port == "" {
 				if err == nil {
-					t.Fatal("RepairRegistry put a run outside 1..65535 in the cancel's argv")
+					t.Fatal("RepairRegistry reported success on a list it could not read")
 				}
-				if !strings.Contains(err.Error(), "ha.stderr.log") {
-					t.Fatalf("error = %q, want it to name ha.stderr.log", err)
+				if !strings.Contains(err.Error(), "limactl list") {
+					t.Fatalf("error = %q, want it to name the limactl list step", err)
+				}
+				if !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("error = %q, want it to hold %q", err, tc.want)
+				}
+				if tc.leaks && strings.Contains(err.Error(), secret) {
+					t.Fatalf("error = %q, want none of the command's output", err)
 				}
 				if steps != nil {
 					t.Fatalf("steps = %v, want none", steps)
 				}
-				want := [][]string{registryLsofArgv, repairPSArgv("4242"), registryCurlArgv, repairTailArgv}
+				want := append(append([][]string{}, owner...), repairListArgv)
 				if !reflect.DeepEqual(r.calls, want) {
 					t.Fatalf("calls = %q, want %q and no repair", r.calls, want)
 				}
@@ -169,40 +193,16 @@ func TestVMStartRegistryRepairPort(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RepairRegistry: %v", err)
 			}
-			cancel := repairCancelArgv(tc.port)
 			wantSteps := []Step{{Command: cmdKey(cancel)}, {Command: cmdKey(repairRestartArgv)}}
 			if !reflect.DeepEqual(steps, wantSteps) {
 				t.Fatalf("steps = %v, want %v", steps, wantSteps)
 			}
 			want := [][]string{registryLsofArgv, repairPSArgv("4242"), registryCurlArgv,
-				repairTailArgv, cancel, repairRestartArgv}
+				repairListArgv, cancel, repairRestartArgv}
 			if !reflect.DeepEqual(r.calls, want) {
 				t.Fatalf("calls = %q, want %q", r.calls, want)
 			}
 		})
-	}
-}
-
-// TestVMStartRegistryRepairNoPort: a log with no matching line is an error
-// naming the file, and the repair runs no cancel.
-func TestVMStartRegistryRepairNoPort(t *testing.T) {
-	t.Parallel()
-	table := registryOwnerReplies(listenerControl, "200")
-	table[cmdKey(repairTailArgv)] = reply{out: `time="2026-11-12T09:58:02Z" level=info msg="starting"` + "\n"}
-	r := &replyRunner{table: table}
-	steps, err := RepairRegistry(context.Background(), r.run, repairHome)
-	if err == nil {
-		t.Fatal("RepairRegistry canceled a forward with no port in the log")
-	}
-	if !strings.Contains(err.Error(), "ha.stderr.log") {
-		t.Fatalf("error = %q, want it to name ha.stderr.log", err)
-	}
-	if steps != nil {
-		t.Fatalf("steps = %v, want none", steps)
-	}
-	want := [][]string{registryLsofArgv, repairPSArgv("4242"), registryCurlArgv, repairTailArgv}
-	if !reflect.DeepEqual(r.calls, want) {
-		t.Fatalf("calls = %q, want %q and no repair", r.calls, want)
 	}
 }
 
@@ -213,7 +213,7 @@ func TestVMStartRegistryRepairStops(t *testing.T) {
 	t.Parallel()
 	cancel := repairCancelArgv("60022")
 	owner := [][]string{registryLsofArgv, repairPSArgv("4242"), registryCurlArgv}
-	before := append(append([][]string{}, owner...), repairTailArgv)
+	before := append(append([][]string{}, owner...), repairListArgv)
 	cases := []struct {
 		name      string
 		fail      []string
@@ -222,9 +222,9 @@ func TestVMStartRegistryRepairStops(t *testing.T) {
 		wantSteps []Step
 	}{
 		{name: "the owner read fails", fail: registryLsofArgv, wantCalls: owner[:1]},
-		// The failed read still prints a usable log, so a repair that ignores
+		// The failed list still prints a usable port, so a repair that ignores
 		// the error would cancel a port and pass a check that only wanted none.
-		{name: "the log read fails", fail: repairTailArgv, failOut: repairLog, wantCalls: before},
+		{name: "the list fails", fail: repairListArgv, failOut: repairLimaList, wantCalls: before},
 		{name: "the cancel fails", fail: cancel,
 			wantCalls: append(append([][]string{}, before...), cancel)},
 		{name: "the restart fails", fail: repairRestartArgv,
@@ -235,7 +235,7 @@ func TestVMStartRegistryRepairStops(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			table := registryOwnerReplies(listenerControl, "200")
-			table[cmdKey(repairTailArgv)] = reply{out: repairLog}
+			table[cmdKey(repairListArgv)] = reply{out: repairLimaList}
 			table[cmdKey(cancel)] = reply{}
 			table[cmdKey(repairRestartArgv)] = reply{}
 			table[cmdKey(tc.fail)] = reply{out: tc.failOut, err: errors.New("the command failed")}

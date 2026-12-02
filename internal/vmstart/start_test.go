@@ -415,7 +415,7 @@ func TestVMStartRegistryWaits(t *testing.T) {
 				lsof := cmdKey(registryLsofArgv)
 				queues[lsof] = append(queues[lsof], reply{err: readErr})
 			}
-			queues[cmdKey(repairTailArgv)] = []reply{{out: repairLog}}
+			queues[cmdKey(repairListArgv)] = []reply{{out: repairLimaList}}
 			queues[cmdKey(repairCancelArgv("60022"))] = []reply{{}}
 			queues[cmdKey(repairRestartArgv)] = []reply{{}}
 			r := &queueRunner{queues: queues}
