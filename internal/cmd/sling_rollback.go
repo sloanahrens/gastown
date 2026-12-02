@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -172,7 +173,15 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		// releaseSeatClaim drops only this spawn's own claim file and needs no
 		// town root.
 		s.releaseSeat(spawnInfo)
-		s.warnf("Could not read who holds %s's seat: %v; leaving its slot and branch alone",
+		var recordErr seatRecordError
+		if errors.As(err, &recordErr) {
+			// The record is where the seat's held bead lives now, so its
+			// failure gets its own line naming the record.
+			s.warnf("Could not read %s's intent record to see who holds its seat: %v; leaving its slot and branch alone",
+				spawnInfo.AgentID(), recordErr.err)
+			return
+		}
+		s.warnf("Could not read %s's agent bead to see who holds its seat: %v; leaving its slot and branch alone",
 			spawnInfo.AgentID(), err)
 		return
 	case found && heldBead != "" && heldBead != spawnedFor:
@@ -255,6 +264,15 @@ func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookW
 	releasePolecatWork(rel, spawnInfo.AgentID(), beadID, resetSlot)
 }
 
+// seatRecordError is a seat's intent record that cannot be read. Its caller
+// warns about the record, naming the source that failed, rather than about the
+// agent bead.
+type seatRecordError struct{ err error }
+
+func (e seatRecordError) Error() string { return e.err.Error() }
+
+func (e seatRecordError) Unwrap() error { return e.err }
+
 // seatHeldBead is the bead seat rigName/polecatName holds: the work bead its
 // intent record names when the record answers with one, else its agent bead's
 // hook. A record that answers with no work bead settles nothing: an escalated
@@ -273,7 +291,7 @@ func (s slingRollback) seatHeldBead(rigName, polecatName string) (hookBead strin
 	}
 	facts, err := readFacts(s.townRoot, polecatIntentSeat(rigName, polecatName))
 	if err != nil {
-		return "", false, err
+		return "", false, seatRecordError{err}
 	}
 	if _, workBead, answered := seatfacts.State(facts); answered && workBead != "" {
 		return workBead, true, nil

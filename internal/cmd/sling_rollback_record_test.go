@@ -69,14 +69,15 @@ func TestSlingRollbackRecordNoWorkBead(t *testing.T) {
 }
 
 // TestSlingRollbackRecordUnreadable: a record that cannot be read is an error,
-// so the rollback leaves the seat the agent bead still names as this sling's.
+// so the rollback leaves the seat the agent bead still names as this sling's,
+// and its warning names the record, not the agent bead, as the failed source.
 func TestSlingRollbackRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	f, rel, out := recordRollback(t, "gt-own", seatfacts.Facts{}, errors.New("record unreadable"))
 	if len(f.sb.removed) != 0 || len(f.sb.branches) != 0 || len(rel.resets) != 0 {
 		t.Errorf("undid a seat whose record could not be read: sandbox %v, branches %v, resets %v", f.sb.removed, f.sb.branches, rel.resets)
 	}
-	if !strings.Contains(out, "record unreadable") {
-		t.Errorf("no warning names the read failure: %q", out)
+	if !strings.Contains(out, "intent record") || !strings.Contains(out, "record unreadable") {
+		t.Errorf("no warning names the record and the read failure: %q", out)
 	}
 }
