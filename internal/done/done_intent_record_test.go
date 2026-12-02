@@ -39,7 +39,6 @@ func intentRecordRun(t *testing.T, bd beads.Client, warned *[]string) *doneRun {
 		env:            func(string) string { return "" },
 		logEvent:       func(string, string, map[string]interface{}) error { return nil },
 		openSource:     func(string, string) beads.Client { return bd },
-		agentBD:        bd,
 		warn: func(format string, args ...any) {
 			*warned = append(*warned, fmt.Sprintf(format, args...))
 		},
@@ -57,21 +56,6 @@ func seededAgentBead() beads.Issue {
 			RoleType: "polecat", Rig: "gastown", AgentState: "working", HookBead: "gt-work",
 		}),
 	}
-}
-
-// recordProbe is the agent-bead store a run writes: it counts the writes that
-// arrive for the seat's agent bead.
-type recordProbe struct {
-	beads.Client
-	agentID string
-	writes  int
-}
-
-func (p *recordProbe) Update(id string, opts beads.UpdateOptions) error {
-	if id == p.agentID {
-		p.writes++
-	}
-	return p.Client.Update(id, opts)
 }
 
 // A gt done exit leaves the turn's end on the seat's intent record: the state
@@ -125,23 +109,22 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 }
 
 // A completion whose state callback took nothing records the turn's end on the
-// seat's intent record and makes no agent-bead write: the record is the only
-// write this path makes. Restoring the agent-bead write shows here as a write
-// through the probe (gt-hb7m62).
+// seat's intent record and warns about nothing: the record is the only write
+// this path makes, so the agent bead is left as it was (gt-hb7m62). The absent
+// agent-bead write is guarded by TestAgentBeadRetireCompletionNoMetadataCall.
 func TestAgentBeadRetireCompletionWritesNoAgentBead(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
-	db.Seed(seededAgentBead())
-	probe := &recordProbe{Client: db, agentID: intentTestAgentBead}
+	db.Seed(seededAgentBead(), beads.Issue{ID: "gt-work", Title: "work"})
 	var warned []string
-	r := intentRecordRun(t, probe, &warned)
+	r := intentRecordRun(t, db, &warned)
 
 	if err := reportDone(r, ExitCompleted); err != nil {
 		t.Fatalf("reportDone: %v", err)
 	}
 
-	if probe.writes != 0 {
-		t.Errorf("agent-bead writes = %d, want 0: a completion whose state callback consumed nothing writes only the intent record", probe.writes)
+	if len(warned) != 0 {
+		t.Errorf("a completion whose state callback consumed nothing warned: %v", warned)
 	}
 	rec, err := intent.Read(r.townRoot, intentTestSeat)
 	if err != nil {
@@ -150,6 +133,15 @@ func TestAgentBeadRetireCompletionWritesNoAgentBead(t *testing.T) {
 	if rec.TurnState != string(beads.AgentStateDone) || rec.LastWorkBead != "gt-work" {
 		t.Errorf("intent record = turn_state %q, last_work_bead %q; want the turn's end recorded", rec.TurnState, rec.LastWorkBead)
 	}
+}
+
+// TestAgentBeadRetireCompletionNoMetadataCall fails if non-test code calls
+// UpdateAgentDescriptionFields: a completion whose state callback consumed
+// nothing writes its turn end only to the intent record (gt-hb7m62).
+func TestAgentBeadRetireCompletionNoMetadataCall(t *testing.T) {
+	t.Parallel()
+	guardNoSelectorCallInPackage(t, "UpdateAgentDescriptionFields",
+		"non-test code calls UpdateAgentDescriptionFields; a completion whose state callback consumed nothing must write only the intent record")
 }
 
 // An intent record that cannot be written is reported, and the run still

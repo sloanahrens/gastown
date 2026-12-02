@@ -1130,14 +1130,13 @@ func TestResolveCleanupStatusForSelfReportIsTotal(t *testing.T) {
 }
 
 // TestAgentBeadRetireCleanupStatusIntentOnly pins that the cleanup self-report
-// writes only the seat's intent record: a run that has an agent bead ID and its
-// client still makes no agent-bead write from this path (gt-lpwul3).
+// writes the seat's intent record even when the run names an agent bead
+// (gt-lpwul3). The absent agent-bead write is guarded by
+// TestAgentBeadRetireNoCleanupStatusCall.
 func TestAgentBeadRetireCleanupStatusIntentOnly(t *testing.T) {
 	t.Parallel()
 	r := cleanupStatusRun(t)
 	r.agentBeadID = "gt-gastown-polecat-jasper"
-	client := &doneFakeCleanupUpdater{}
-	r.agentBD = client
 
 	r.selfReportCleanupStatus(unobservableGit{}, "clean")
 
@@ -1149,17 +1148,23 @@ func TestAgentBeadRetireCleanupStatusIntentOnly(t *testing.T) {
 	if rec.CleanupStatus != "clean" {
 		t.Errorf("cleanup_status = %q, want clean", rec.CleanupStatus)
 	}
-	if client.calls != 0 {
-		t.Errorf("agent-bead writes = %d, want 0: the self-report writes only the intent record", client.calls)
-	}
 }
 
 // TestAgentBeadRetireNoCleanupStatusCall scans the package's non-test sources
-// and fails if any of them calls UpdateAgentCleanupStatus through a selector.
-// The intent test above sees only writes through the fake it injects; this
-// guard catches a write made through any other client (gt-lpwul3).
+// and fails if any of them calls UpdateAgentCleanupStatus through a selector
+// (gt-lpwul3).
 func TestAgentBeadRetireNoCleanupStatusCall(t *testing.T) {
 	t.Parallel()
+	guardNoSelectorCallInPackage(t, "UpdateAgentCleanupStatus",
+		"non-test code calls UpdateAgentCleanupStatus; gt done must write cleanup_status only to the seat's intent record")
+}
+
+// guardNoSelectorCallInPackage fails if any non-test Go file in the done
+// package calls the named function through a selector. A test that injects a
+// fake sees only the writes that reach it; this scans the source so a call
+// made through any client is caught.
+func guardNoSelectorCallInPackage(t *testing.T, selector, consequence string) {
+	t.Helper()
 	repoRoot := modroot.Root(t)
 	dir := filepath.Join(repoRoot, "internal", "done")
 	tree := gosrc.For(repoRoot)
@@ -1186,7 +1191,7 @@ func TestAgentBeadRetireNoCleanupStatusCall(t *testing.T) {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "UpdateAgentCleanupStatus" {
+			if !ok || sel.Sel.Name != selector {
 				return true
 			}
 			violations = append(violations, tree.FileSet().Position(sel.Sel.Pos()).String())
@@ -1197,8 +1202,7 @@ func TestAgentBeadRetireNoCleanupStatusCall(t *testing.T) {
 		t.Fatal("scanned no non-test Go files: the guard would pass without checking anything")
 	}
 	if len(violations) > 0 {
-		t.Fatalf("non-test code calls UpdateAgentCleanupStatus; gt done must write cleanup_status only to the seat's intent record:\n%s",
-			strings.Join(violations, "\n"))
+		t.Fatalf("%s:\n%s", consequence, strings.Join(violations, "\n"))
 	}
 }
 

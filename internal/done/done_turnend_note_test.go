@@ -8,6 +8,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/role"
 )
@@ -107,11 +108,11 @@ func TestTurnEndNoteFromDoneSkipped(t *testing.T) {
 	}
 }
 
-// A failed note append warns with the bead and the consequence, and the rest
-// of the run's writes still happen.
+// A failed note append warns with the bead and the consequence, and the run
+// still records the turn's end on the intent record.
 func TestTurnEndNoteFromDoneAppendFails(t *testing.T) {
 	t.Parallel()
-	r, db, warned := turnEndNoteRun(t, "gt-work")
+	r, _, warned := turnEndNoteRun(t, "gt-work")
 	r.runEndAppender = failingNotesAppender{err: errors.New("dolt unavailable")}
 
 	if err := reportDone(r, ExitCompleted); err != nil {
@@ -124,12 +125,12 @@ func TestTurnEndNoteFromDoneAppendFails(t *testing.T) {
 			t.Errorf("warning %q does not name %q", got, want)
 		}
 	}
-	agent, err := db.Show(intentTestAgentBead)
+	rec, err := intent.Read(r.townRoot, intentTestSeat)
 	if err != nil {
-		t.Fatalf("show the agent bead: %v", err)
+		t.Fatalf("read the intent record: %v", err)
 	}
-	if got := beads.ParseAgentFields(agent.Description).ExitType; got != ExitCompleted {
-		t.Errorf("agent bead exit_type = %q, want %q: the write after the failed note did not happen", got, ExitCompleted)
+	if rec.ExitType != ExitCompleted {
+		t.Errorf("intent record exit_type = %q, want %q: the write after the failed note did not happen", rec.ExitType, ExitCompleted)
 	}
 }
 

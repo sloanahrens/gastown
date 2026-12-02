@@ -3,7 +3,6 @@ package done
 import (
 	"testing"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/role"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -15,20 +14,6 @@ func doneTestRegistry() *session.PrefixRegistry {
 	registry.Register("do", "coder_dotfiles")
 	registry.Register("mr", "myrig")
 	return registry
-}
-
-// doneFakeCleanupUpdater counts the agent-bead writes a run makes. The cleanup
-// self-report writes the seat's intent record instead, so a test that passes
-// this fake on the run pins that no Update arrives from it.
-type doneFakeCleanupUpdater struct {
-	beads.Client
-	calls int
-}
-
-// Update records an agent-bead write the cleanup self-report no longer makes.
-func (f *doneFakeCleanupUpdater) Update(string, beads.UpdateOptions) error {
-	f.calls++
-	return nil
 }
 
 // detectFromEnv is a Detect standing in for the CLI layer's role detection:

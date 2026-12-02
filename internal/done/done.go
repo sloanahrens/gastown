@@ -1053,10 +1053,6 @@ type doneRun struct {
 	// style.PrintWarning. It is a seam so a test can read what the operator was
 	// told about an intent-record write it could not make.
 	warn func(format string, args ...any)
-	// agentBD is the store an agent-bead write of this run would address. No
-	// production path writes through it (gt-hb7m62); a test injects a fake here
-	// so that a write made through it is counted.
-	agentBD beads.Client
 	// runEndAppender appends the turn-end note to the work bead; nil opens the
 	// store that bead routes to through openSource, so a test can name a fake
 	// without the run carrying one in production.
