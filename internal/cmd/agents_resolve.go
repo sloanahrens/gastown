@@ -44,6 +44,8 @@ func init() {
 
 type agentBeadSource string
 
+const agentSourceIntentRecord agentBeadSource = "intent-record"
+
 const (
 	agentSourceRigWisps   agentBeadSource = "rig-wisps"
 	agentSourceRigIssues  agentBeadSource = "rig-issues"
@@ -67,8 +69,14 @@ type agentsResolveResult struct {
 }
 
 func runAgentsResolve(cmd *cobra.Command, _ []string) error {
-	role := strings.TrimSpace(agentsResolveRole)
-	rig := strings.TrimSpace(agentsResolveRig)
+	return agentsResolve(cmd, agentsResolveRole, agentsResolveRig, agentsResolveJSON, agentsResolveQuiet)
+}
+
+// agentsResolve takes the flag values as arguments, so a test drives it with no
+// package state.
+func agentsResolve(cmd *cobra.Command, role, rig string, asJSON, quiet bool) error {
+	role = strings.TrimSpace(role)
+	rig = strings.TrimSpace(rig)
 	if role == "" {
 		return fmt.Errorf("--role is required")
 	}
@@ -76,6 +84,9 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("getting the caller's directory: %w", err)
+	}
+	if handled, err := resolvePolecatRecord(cmd, cwd, role, rig, asJSON, quiet); err != nil || handled {
+		return err
 	}
 	currentBeadsDir, err := resolveAgentTrackingBeadsDir()
 	if err != nil {
@@ -100,13 +111,13 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	}
 	if match == nil {
 		message := agentBeadNotFoundMessage(role, rig, closedAgentBeads(matches))
-		return noAgentMatch(cmd, message, agentsResolveJSON, agentsResolveQuiet)
+		return noAgentMatch(cmd, message, asJSON, quiet)
 	}
-	if rig != "" && agentBeadSourceIsTown(match.Source) && !agentsResolveJSON {
+	if rig != "" && agentBeadSourceIsTown(match.Source) && !asJSON {
 		return fmt.Errorf("agent bead %s was found only in %s; patrol await/state commands require a rig-local agent bead", match.ID, match.Source)
 	}
 
-	if agentsResolveJSON {
+	if asJSON {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(agentsResolveResult{
 			ID:       match.ID,
 			Source:   string(match.Source),
@@ -117,6 +128,63 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 
 	fmt.Fprintln(cmd.OutOrStdout(), match.ID)
 	return nil
+}
+
+// invalidPolecatRigArg refuses a rig value that is not one path element: a
+// path separator (including an empty element), "." or ".." would leave the
+// records directory, so it is an error rather than a name.
+func invalidPolecatRigArg(rig string) error {
+	if rig == "" {
+		return nil
+	}
+	if rig == "." || rig == ".." || strings.ContainsAny(rig, `/\`) {
+		return fmt.Errorf("invalid --rig %q: a rig name is a single name, not a path", rig)
+	}
+	return nil
+}
+
+// resolvePolecatRecord answers a polecat resolve from the town's newest intent
+// record, before any agent bead is read. handled is true only when it answered
+// (the id or the not-found diagnostic), false for other roles and failures. No
+// town root above cwd, or a record that cannot be read, is an error: neither is
+// read as "no recorded seat". A rig value that is not a single name is refused
+// before any record path is built.
+func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string, asJSON, quiet bool) (bool, error) {
+	if role != constants.RolePolecat {
+		return false, nil
+	}
+	if err := invalidPolecatRigArg(rig); err != nil {
+		return false, err
+	}
+	townRoot := beads.FindTownRoot(cwd)
+	if townRoot == "" {
+		return false, fmt.Errorf("resolving a polecat: no town root above %s", cwd)
+	}
+	seat, found, err := newestPolecatRecord(townRoot, rig)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		// A polecat with no intent record is not found; it no longer resolves
+		// through its agent bead, because every live polecat has a record (gt-lanw84).
+		message := fmt.Sprintf("no recorded seat found for role %q", role)
+		if rig != "" {
+			message += fmt.Sprintf(" in rig %q", rig)
+		}
+		return true, noAgentMatch(cmd, message, asJSON, quiet)
+	}
+	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, seat.Rig), seat.Rig, seat.Name)
+	if !asJSON {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), id); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	result := agentsResolveResult{ID: id, Source: string(agentSourceIntentRecord), Status: "open"}
+	if err := json.NewEncoder(cmd.OutOrStdout()).Encode(result); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // newestPolecatRecord answers the most recently updated polecat intent record,
