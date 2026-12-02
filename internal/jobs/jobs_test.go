@@ -422,13 +422,18 @@ func TestJobsRowPerStep(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	steps := config.DaemonSteps()
-	// A root with no maintenance state has no Dolt gc row, and its missing node
-	// disk record is one unknown row, so the steps, the nightly backup and that
-	// row make the whole list.
-	if len(jobs) != len(steps)+2 {
-		t.Fatalf("got %d rows, want %d daemon step rows plus the dolt_backup and node_disk rows", len(jobs), len(steps)+2)
+	// The retired refinery stays in the schema but makes no row, so the live
+	// steps, the nightly backup and the unknown node disk row make the list.
+	live := make([]config.DaemonStep, 0, len(steps))
+	for _, s := range steps {
+		if s.Name != retiredStepName {
+			live = append(live, s)
+		}
 	}
-	for i, s := range steps {
+	if len(jobs) != len(live)+2 {
+		t.Fatalf("got %d rows, want %d live step rows plus the dolt_backup and node_disk rows", len(jobs), len(live)+2)
+	}
+	for i, s := range live {
 		if jobs[i].Name != s.Name || jobs[i].Kind != s.Kind {
 			t.Errorf("row %d = %s (%s), want %s (%s)", i, jobs[i].Name, jobs[i].Kind, s.Name, s.Kind)
 		}
@@ -441,6 +446,33 @@ func TestJobsRowPerStep(t *testing.T) {
 	}
 	if _, ok := findJob(jobs, doltGCName); ok {
 		t.Errorf("dolt_gc row present, want none without maintenance state")
+	}
+}
+
+// TestListLeavesOutTheRetiredRefinery is bead gt-vaj9q8: the retired refinery
+// makes no row though the schema keeps it, and every other step has its row.
+func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
+	t.Parallel()
+	rows, err := List(t.TempDir(), Options{}, testNow)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if _, ok := findJob(rows, retiredStepName); ok {
+		t.Errorf("the list has a %q row, want none: the step is retired", retiredStepName)
+	}
+	retired, live := 0, 0
+	for _, s := range config.DaemonSteps() {
+		if s.Name == retiredStepName {
+			retired++
+			continue
+		}
+		live++
+		if _, ok := findJob(rows, s.Name); !ok {
+			t.Errorf("no %q row: every step that still runs keeps its row", s.Name)
+		}
+	}
+	if retired != 1 || live == 0 {
+		t.Fatalf("config.DaemonSteps names %d retired and %d live steps, want the retired refinery among live steps", retired, live)
 	}
 }
 
@@ -806,6 +838,9 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	for _, s := range config.DaemonSteps() {
+		if s.Name == retiredStepName {
+			continue
+		}
 		j, ok := findJob(jobs, s.Name)
 		if !ok {
 			t.Errorf("no %q row", s.Name)

@@ -120,8 +120,9 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 	return os.DirFS(townRoot)
 }
 
-// List returns one Job per daemon step in config.DaemonSteps, one for the
-// nightly Dolt backup, the Dolt gc row when the daemon has recorded one, one
+// List returns one Job per daemon step in config.DaemonSteps except the retired
+// refinery, then one for the nightly Dolt backup, the Dolt gc row when the
+// daemon has recorded one, one
 // per node in the node disk record, one per target in the disk maintenance
 // ledger and the registry prune's row once the run ledger holds one of its runs,
 // judged at now. A row named in the run ledger
@@ -133,6 +134,9 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 	return list(townRoot, opts, config.DaemonSteps(), now)
 }
+
+// retiredStepName is the retired refinery patrol, which the list leaves out.
+const retiredStepName = "refinery"
 
 // list is List over the given steps, so a test can name its own.
 func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Time) ([]Job, error) {
@@ -146,6 +150,9 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 
 	jobs := make([]Job, 0, len(steps)+2)
 	for _, s := range steps {
+		if s.Name == retiredStepName {
+			continue
+		}
 		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name)}
 		cadence, cadErr := cadenceOf(cadences, s.Name)
 		j.Cadence = cadence
