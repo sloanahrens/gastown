@@ -2197,9 +2197,10 @@ func TestTierSweepRunnerProgressLoop(t *testing.T) {
 			if !strings.Contains(stage.output, "integration GREEN passed=66") {
 				t.Errorf("stage output does not carry the copied verdict:\n%s", stage.output)
 			}
-			// The Progress step is the only exec that cats the progress record; the
-			// sync stage's exec runs the chown and is not counted.
-			if n := len(runnerCalls(cmds.ran, "exec", "cat")); n != tc.wantExecs {
+			// The Progress step is the exec into the runner container; the wait's
+			// sidecar read execs into the dind container and the sync stage's exec
+			// runs the chown, so neither is counted.
+			if n := len(runnerCalls(cmds.ran, "exec", "-c", "runner")); n != tc.wantExecs {
 				t.Errorf("progress steps = %d, want %d: %q", n, tc.wantExecs, cmds.ran)
 			}
 			want := "tier_sweep: gastown: reading run " + spec.RunID + "'s progress failed:"

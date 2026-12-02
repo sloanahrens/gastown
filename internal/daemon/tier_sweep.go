@@ -3088,6 +3088,9 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 	// progressLogged is set once a failed progress copy is logged, so a run that
 	// keeps failing it says so once rather than on every poll.
 	var progressLogged bool
+	// sidecarLogged is set once a failed sidecar read is logged, so a run that
+	// keeps failing it says so once rather than on every poll.
+	var sidecarLogged bool
 	for {
 		res, err := sweeprunner.Read(spec.OutDir, spec.Rig, spec.SHA)
 		if err == nil {
@@ -3127,12 +3130,17 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 			return d.tierSweepRunnerStageResult(st, spec, res, started, stageStart)
 		}
 		// A run still going (its status read succeeded and nothing was copied) has
-		// its progress record copied out on each poll. A failure is logged once for
-		// the run and changes nothing: the wait's outcome is still the result's.
+		// its progress record copied out on each poll, and its dind sidecar's
+		// cgroup read. A failure is logged once for the run and changes nothing:
+		// the wait's outcome is still the result's.
 		if err == nil {
 			if perr := d.tierSweepRunnerProgress(ctx, spec); perr != nil && !progressLogged {
 				progressLogged = true
 				d.logger.Printf("tier_sweep: %s: reading run %s's progress failed: %v", spec.Rig, spec.RunID, perr)
+			}
+			if serr := d.tierSweepRunnerSidecar(ctx, spec); serr != nil && !sidecarLogged {
+				sidecarLogged = true
+				d.logger.Printf("tier_sweep: %s: reading run %s's dind cgroup failed: %v", spec.Rig, spec.RunID, serr)
 			}
 		}
 		select {
