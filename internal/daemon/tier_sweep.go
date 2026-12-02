@@ -605,6 +605,10 @@ type tierSweepStage struct {
 	// step names the gate step: "test" for a slot stage, because
 	// land.WithSlot holds the slot around that name and no other.
 	step string
+	// freshAfter is the time a finished result must be newer than to be
+	// adopted. Zero means any finished result may be adopted; a result
+	// finished at or before it is stale (tierSweepResultStale).
+	freshAfter time.Time
 }
 
 // command is the shell command the stage runs in the checked-out tree.
@@ -2056,6 +2060,17 @@ func tierSweepRedCycles(prior int, results map[string]tierSweepTierResult, green
 		}
 	}
 	return prior
+}
+
+// tierSweepResultStale reports whether a finished result is too old to adopt
+// under a stage's freshAfter. A zero freshAfter adopts any result. Once
+// freshAfter is set, a result that names no finish time is never trusted as
+// newer, and a result finished at or before freshAfter is stale.
+func tierSweepResultStale(finished, freshAfter time.Time) bool {
+	if freshAfter.IsZero() {
+		return false
+	}
+	return finished.IsZero() || !finished.After(freshAfter)
 }
 
 // tierSweepSweptLine is the log line that closes a cycle. The dashboard reads
