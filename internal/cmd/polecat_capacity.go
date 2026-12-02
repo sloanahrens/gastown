@@ -59,7 +59,7 @@ func (s polecatCapacitySnapshot) occupied() int {
 // town total is built from.
 func (s *polecatCapacitySnapshot) addRigOccupancy(stores slingStores, townRoot, rigName string, sessions polecatSessionSet) error {
 	usedBefore := s.capacityUsed
-	if err := applyRigOccupancyToCapacitySnapshot(stores, s, townRoot, rigName, sessions); err != nil {
+	if err := applyRigOccupancyToCapacitySnapshot(stores, s, townRoot, rigName, sessions, nil); err != nil {
 		return err
 	}
 	s.trackRigUsage(rigName, s.capacityUsed-usedBefore)
@@ -390,11 +390,18 @@ func polecatCapacitySnapshotForTownNoCleanup(stores slingStores, townRoot string
 	return snapshot, nil
 }
 
+// polecatCapacitySeatFields reads one seat's agent fields from its intent
+// record, falling back to the agent bead; nil is townSeatAgentFields.
+type polecatCapacitySeatFields func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
+
 // applyRigOccupancyToCapacitySnapshot adds one rig's polecats to snapshot, the
 // same accounting the town-wide scan applies to every rig. It is also the whole
 // scan for a single capped rig in direct dispatch (gt-1kbi), so it must not
 // depend on any town-level state beyond townRoot.
-func applyRigOccupancyToCapacitySnapshot(stores slingStores, snapshot *polecatCapacitySnapshot, townRoot, rigName string, sessions polecatSessionSet) error {
+func applyRigOccupancyToCapacitySnapshot(stores slingStores, snapshot *polecatCapacitySnapshot, townRoot, rigName string, sessions polecatSessionSet, seatFields polecatCapacitySeatFields) error {
+	if seatFields == nil {
+		seatFields = townSeatAgentFields
+	}
 	rigPath := filepath.Join(townRoot, rigName)
 	if _, err := os.Stat(rigPath); err != nil {
 		if !os.IsNotExist(err) {
@@ -417,16 +424,23 @@ func applyRigOccupancyToCapacitySnapshot(stores slingStores, snapshot *polecatCa
 	}
 	prefix := beads.GetPrefixForRig(townRoot, rigName)
 	agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rigName, name) }
+	// Read each seat once: one answer feeds both the hook and the capacity state.
+	fieldsByName := make(map[string]*beads.AgentFields, len(polecatNames))
+	for _, name := range polecatNames {
+		fields, err := seatFields(townRoot, rigName, name, parsePolecatAgentFields(agents[agentBeadID(name)]))
+		if err != nil {
+			return fmt.Errorf("reading seat %s/polecats/%s capacity fields: %w", rigName, name, err)
+		}
+		fieldsByName[name] = fields
+	}
 	activeWork, err := listActivePolecatWorkByName(rigBeads, rigName, polecatHookBeads(polecatNames, func(name string) *beads.AgentFields {
-		return parsePolecatAgentFields(agents[agentBeadID(name)])
+		return fieldsByName[name]
 	}))
 	if err != nil {
 		return fmt.Errorf("listing active polecat work for %s capacity: %w", rigName, err)
 	}
 	for _, name := range polecatNames {
-		issue := agents[agentBeadID(name)]
-		fields := parsePolecatAgentFields(issue)
-		applyAgentFieldsToCapacitySnapshot(snapshot, townRoot, rigName, name, fields, activeWork[name], sessions)
+		applyAgentFieldsToCapacitySnapshot(snapshot, townRoot, rigName, name, fieldsByName[name], activeWork[name], sessions)
 	}
 	return nil
 }
