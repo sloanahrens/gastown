@@ -1001,12 +1001,13 @@ func recordPolecatWork(byName map[string]*beads.Issue, rigName string, issue *be
 	}
 }
 
-// polecatHookBeads returns each named polecat's hook_bead, read from its agent
-// bead in agents. Polecats with no agent bead or no hook are left out.
-func polecatHookBeads(names []string, agentBeadID func(name string) string, agents map[string]*beads.Issue) map[string]string {
+// polecatHookBeads returns each named polecat's hook_bead, read from the agent
+// fields fieldsOf answers for it. Polecats whose answer is nil or whose hook is
+// blank are left out.
+func polecatHookBeads(names []string, fieldsOf func(name string) *beads.AgentFields) map[string]string {
 	hooks := make(map[string]string)
 	for _, name := range names {
-		fields := parsePolecatAgentFields(agents[agentBeadID(name)])
+		fields := fieldsOf(name)
 		if fields == nil {
 			continue
 		}

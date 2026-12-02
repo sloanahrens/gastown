@@ -127,7 +127,9 @@ func TestPolecatHookBeads(t *testing.T) {
 		"gt-gastown-polecat-agate": {ID: "gt-gastown-polecat-agate", Description: "hook_bead: hq-90m15\n"},
 		"gt-gastown-polecat-amber": {ID: "gt-gastown-polecat-amber", Description: "hook_bead: null\n"},
 	}
-	got := polecatHookBeads([]string{"agate", "amber", "onyx"}, agentID, agents)
+	got := polecatHookBeads([]string{"agate", "amber", "onyx"}, func(name string) *beads.AgentFields {
+		return parsePolecatAgentFields(agents[agentID(name)])
+	})
 	if len(got) != 1 || got["agate"] != "hq-90m15" {
 		t.Fatalf("polecatHookBeads = %v, want only agate -> hq-90m15", got)
 	}

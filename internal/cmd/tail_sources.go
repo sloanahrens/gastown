@@ -1035,7 +1035,10 @@ func tailSeatPicture(townRoot string, listAgent func(rigPath string) (map[string
 		}
 		prefix := beads.GetPrefixForRig(townRoot, rigName)
 		agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rigName, name) }
-		for name, bead := range polecatHookBeads(names, agentBeadID, agents) {
+		hooks := polecatHookBeads(names, func(name string) *beads.AgentFields {
+			return parsePolecatAgentFields(agents[agentBeadID(name)])
+		})
+		for name, bead := range hooks {
 			used++
 			pairs = append(pairs, fmt.Sprintf("%s/%s:%s", rigName, name, bead))
 		}

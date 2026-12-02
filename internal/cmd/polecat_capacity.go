@@ -417,7 +417,9 @@ func applyRigOccupancyToCapacitySnapshot(stores slingStores, snapshot *polecatCa
 	}
 	prefix := beads.GetPrefixForRig(townRoot, rigName)
 	agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rigName, name) }
-	activeWork, err := listActivePolecatWorkByName(rigBeads, rigName, polecatHookBeads(polecatNames, agentBeadID, agents))
+	activeWork, err := listActivePolecatWorkByName(rigBeads, rigName, polecatHookBeads(polecatNames, func(name string) *beads.AgentFields {
+		return parsePolecatAgentFields(agents[agentBeadID(name)])
+	}))
 	if err != nil {
 		return fmt.Errorf("listing active polecat work for %s capacity: %w", rigName, err)
 	}

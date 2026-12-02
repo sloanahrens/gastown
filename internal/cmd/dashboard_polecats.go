@@ -622,7 +622,9 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 		}
 		prefix := beads.GetPrefixForRig(townRoot, rig)
 		agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rig, name) }
-		active, err := listActivePolecatWorkByName(rigBeads, rig, polecatHookBeads(names, agentBeadID, agents))
+		active, err := listActivePolecatWorkByName(rigBeads, rig, polecatHookBeads(names, func(name string) *beads.AgentFields {
+			return parsePolecatAgentFields(agents[agentBeadID(name)])
+		}))
 		if err != nil {
 			return nil, err
 		}
