@@ -205,7 +205,7 @@ func seedToast(t *testing.T, rec intent.Record) *Manager {
 func TestSeatAgentRecordReuse(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ agent, hook, want string }{{"sbx-flash", "gt-next", "sbx-flash"}, {"", "gt-next", "sbx-haiku"}, {"sbx-flash", "", "sbx-haiku"}} {
-		mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", WorkBead: "gt-old", LastWorkBead: "gt-done"})
+		mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", LastWorkBead: "gt-done"})
 		before := readSeatRecord(t, mgr, "toast")
 		if _, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: tt.hook, Agent: tt.agent}); err != nil {
 			t.Fatalf("agent %q hook %q: ReuseIdlePolecat: %v", tt.agent, tt.hook, err)
