@@ -175,7 +175,9 @@ func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string, asJSON, qui
 	}
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, seat.Rig), seat.Rig, seat.Name)
 	if !asJSON {
-		fmt.Fprintln(cmd.OutOrStdout(), id)
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), id); err != nil {
+			return false, err
+		}
 		return true, nil
 	}
 	result := agentsResolveResult{ID: id, Source: string(agentSourceIntentRecord), Status: "open"}

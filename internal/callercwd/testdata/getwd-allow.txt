@@ -49,7 +49,7 @@ internal/bdshim/osmain.go:osEnv	real	acts on the process's own worktree: a check
 internal/bird/runner.go:Runner.cwd	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/agent_tracking_beads.go:findCwdBeadsWorkDir	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/agent_tracking_beads.go:resolveAgentTrackingBeadsDir	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
-internal/cmd/agents_resolve.go:runAgentsResolve	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
+internal/cmd/agents_resolve.go:agentsResolve	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/bead.go:newBeadVerbs	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/compact_report.go:runCompactReport	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/compact.go:runCompact	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
