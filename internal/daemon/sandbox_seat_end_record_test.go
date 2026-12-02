@@ -82,17 +82,17 @@ func TestSandboxSeatEndRecordWorking(t *testing.T) {
 	}
 }
 
-// TestSandboxSeatEndRecordSilent: a record naming only a cleanup status names
-// no state, so the agent bead's hook answers, as before the record.
-func TestSandboxSeatEndRecordSilent(t *testing.T) {
+// TestSandboxSeatEndRecordWorkBead: a seat whose record names the work bead is
+// kept on it (gt-3wo8n6). The record alone answers the hook, so the seat is
+// kept with no agent bead to carry one.
+func TestSandboxSeatEndRecordWorkBead(t *testing.T) {
 	t.Parallel()
-	removed, logs := runSeatEnd(t, seatEndCase{edit: func(r *intent.Record) { r.CleanupStatus = "has_stash" },
-		setup: func(f *seatEndFake) { f.seatFields.HookBead = endBead; f.seedAgent() }})
+	removed, logs := runSeatEnd(t, seatEndCase{edit: func(r *intent.Record) { r.WorkBead = endBead }})
 	if removed {
-		t.Fatal("a seat whose record is silent was ended")
+		t.Fatal("a seat whose record names its work bead was ended")
 	}
 	if want := "kept: hook_bead=" + endBead + " is still set"; !strings.Contains(logs, want) {
-		t.Errorf("log does not name the bead's hook (%q):\n%s", want, logs)
+		t.Errorf("log does not name the hook (%q):\n%s", want, logs)
 	}
 }
 

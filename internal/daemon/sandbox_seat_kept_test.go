@@ -95,10 +95,10 @@ func TestKeptSeatRecordKeepsItsSinceWhileTheReasonStands(t *testing.T) {
 		t.Errorf("since after a repeated keep = %v, want the first pass %v", seats[0].Since, start)
 	}
 
-	// The reason changes: the push succeeds, and a hook is left on the seat.
+	// The reason changes: the push succeeds, and the record names a work bead.
 	f.seatFields.PushFailed = false
-	f.seatFields.HookBead = "gt-other"
 	f.setAgent()
+	seedRecordWorkBead(t, f.town, "gt-other")
 	clk.Advance(15 * time.Minute)
 	f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding())
 
