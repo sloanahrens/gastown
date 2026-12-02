@@ -24,16 +24,19 @@ import (
 	"github.com/steveyegge/gastown/internal/crew"
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/mail"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/tmux"
 	"github.com/steveyegge/gastown/internal/util"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// Options are Gather's inputs: what to read, plus the two answers that come
-// from the caller rather than the town.
+// Options are Gather's inputs: what to read, plus the answers that come from
+// the caller rather than the town.
 type Options struct {
 	// TownRoot is the workspace root. Empty means find it from the working
 	// directory.
@@ -60,6 +63,10 @@ type Options struct {
 	// a wrapper over daemon.LoadCompactorAdvisories. Nil leaves the field
 	// empty.
 	CommitAdvisoriesProbe func(townRoot string) []CommitAdvisoryInfo
+	// SeatFacts reads a polecat seat's intent-record facts from townRoot. Nil
+	// is seatfacts.Read; a test replaces it to supply a record instead of
+	// writing one into a town.
+	SeatFacts func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
 }
 
 // Gather reads the town's runtime status: the registered rigs and their
@@ -175,7 +182,7 @@ func Gather(opts Options) (TownStatus, error) {
 			rigBeadsPath := filepath.Join(r.Path, "mayor", "rig")
 			dbs = append(dbs, agentBeadsDB{path: rigBeadsPath, client: beads.New(rigBeadsPath)})
 		}
-		allAgentBeads, allHookBeads = collectAgentBeads(&status, dbs)
+		allAgentBeads, allHookBeads = collectAgentBeads(&status, dbs, &hookRecordSource{townRoot: townRoot, read: opts.SeatFacts})
 	}
 
 	// Create mail router for inbox lookups
@@ -372,11 +379,76 @@ type agentBeadsDB struct {
 	client *beads.Beads
 }
 
+// hookRecordSource is where a polecat seat's intent record is read: the town
+// its record lives under and the read itself. A nil read is seatfacts.Read,
+// which is the read every Gather that names none leaves here.
+type hookRecordSource struct {
+	townRoot string
+	read     func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
+}
+
+// facts reads the seat's record through the source's read, or seatfacts.Read
+// when the caller named none.
+func (src *hookRecordSource) facts(s intent.Seat) (seatfacts.Facts, error) {
+	if src.read == nil {
+		return seatfacts.Read(src.townRoot, s)
+	}
+	return src.read(src.townRoot, s)
+}
+
+// hookBead answers the hook an agent bead's polecat seat resolves to, and
+// reports whether its bead may be published. An answered record with a work
+// bead writes it onto issue; an empty or silent one keeps the bead's hook, so a
+// seat with finished work never reads as free. A record that cannot be read, or
+// whose work bead is not a bead id, names its path in status.AgentBeadsUnread
+// and publishes nothing for the seat. Another role's bead is never read.
+func (src *hookRecordSource) hookBead(id string, issue *beads.Issue, status *TownStatus, mu *sync.Mutex) (hookID string, known bool) {
+	// Use the HookBead field from the database column; fall back for legacy beads.
+	hookID = issue.HookBead
+	if hookID == "" {
+		if fields := beads.ParseAgentFields(issue.Description); fields != nil {
+			hookID = fields.HookBead
+		}
+	}
+	if src == nil {
+		return hookID, true
+	}
+	rig, role, name, ok := beads.ParseAgentBeadID(id)
+	if !ok || role != constants.RolePolecat {
+		return hookID, true
+	}
+	seat := intent.Seat{Rig: rig, Role: role, Name: name}
+	// unread names the seat's record on the status and publishes nothing for it.
+	unread := func() (string, bool) {
+		mu.Lock()
+		status.AgentBeadsUnread = append(status.AgentBeadsUnread, seat.Path(src.townRoot))
+		mu.Unlock()
+		return "", false
+	}
+	facts, err := src.facts(seat)
+	if err != nil {
+		return unread()
+	}
+	fields, answered := polecat.AgentFieldsFromFacts(facts)
+	if answered && fields.HookBead != "" {
+		// The work bead comes from a record file, so it must have the shape of a
+		// bead id before it is read as one (gt-ejojbn).
+		if !beads.IsValidBeadID(fields.HookBead) {
+			return unread()
+		}
+		issue.HookBead = fields.HookBead
+		hookID = fields.HookBead
+	}
+	return hookID, true
+}
+
 // collectAgentBeads reads every database's agent beads and the beads on their
 // hooks, in parallel, and returns the merged maps. The path of a database whose
-// agent read or hooked-bead read failed is left, sorted, in
-// status.AgentBeadsUnread (gt-s5twej).
-func collectAgentBeads(status *TownStatus, dbs []agentBeadsDB) (agents, hooks map[string]*beads.Issue) {
+// agent read or hooked-bead read failed, and of a polecat seat whose record
+// could not be read, is left, sorted, in status.AgentBeadsUnread (gt-s5twej):
+// those agents are unknown, not absent. src supplies polecats' hooks from their
+// intent records; a nil src keeps the agent beads alone.
+func collectAgentBeads(status *TownStatus, dbs []agentBeadsDB, src *hookRecordSource) (agents, hooks map[string]*beads.Issue) {
 	agents = make(map[string]*beads.Issue)
 	hooks = make(map[string]*beads.Issue)
 	var mu sync.Mutex // Protects agents, hooks and status.AgentBeadsUnread
@@ -387,21 +459,17 @@ func collectAgentBeads(status *TownStatus, dbs []agentBeadsDB) (agents, hooks ma
 			defer wg.Done()
 			found := readAgentBeads(status, db.client, db.path, &mu)
 			var hookIDs []string
-			mu.Lock()
 			for id, issue := range found {
-				agents[id] = issue
-				// Use the HookBead field from the database column; fall back for legacy beads.
-				hookID := issue.HookBead
-				if hookID == "" {
-					if fields := beads.ParseAgentFields(issue.Description); fields != nil {
-						hookID = fields.HookBead
+				hookID, known := src.hookBead(id, issue, status, &mu)
+				mu.Lock()
+				if known {
+					agents[id] = issue
+					if hookID != "" {
+						hookIDs = append(hookIDs, hookID)
 					}
 				}
-				if hookID != "" {
-					hookIDs = append(hookIDs, hookID)
-				}
+				mu.Unlock()
 			}
-			mu.Unlock()
 			if len(hookIDs) == 0 {
 				return
 			}
