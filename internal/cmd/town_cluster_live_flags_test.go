@@ -1,0 +1,178 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// liveFlagsParts is the fixture pieces 2 to 8 return, one value per field.
+func liveFlagsParts() liveParts {
+	return liveParts{
+		tracker:             liveTrackerFlags{tracker: true, trackerDSNSecret: "tracker-dsn", trackerBackup: true, trackerBackupImage: "dump:1"},
+		dashboard:           liveDashboardFlags{dashboard: true, dashboardCPURequest: "100m", bdGatewayURL: "http://bd.example"},
+		sizes:               liveSizes{cpu: "4", cpuRequest: "2", memory: "8Gi", hostGateway: "192.168.64.1", forgeHost: "forge.example"},
+		hostPaths:           liveHostPaths{doltBackup: "/d", townStateBackup: "/t", cloudReports: "/r", cloudReleases: "/l"},
+		relays:              liveRelays{proxyImage: "proxy@sha256:1", gatewayProxyCPU: "1", registryProxyCPU: "1", polecatImage: "polecat@sha256:2"},
+		mountedSecrets:      []string{"hm-config"},
+		mountedSecretsGiven: true,
+		gateway:             liveGatewayFlags{bdGatewayReplicas: 2, bdGatewayCPURequest: "1", bdGatewayMaxConcurrent: 8, bdGatewayTokenSecret: "bd-tokens", daemonBdGatewayURL: "http://gw.example"},
+	}
+}
+
+// liveFlagsWant is the flags the fixture parts must assemble into: every field
+// written out from the fixture values and the fixed values of the Goal, so a
+// dropped join or a wrong fixed value differs from this literal.
+func liveFlagsWant(configDir, openShellConfigDir string) clusterRenderFlags {
+	return clusterRenderFlags{
+		dir:                           "",
+		out:                           "",
+		namespace:                     "",
+		rehearsal:                     false,
+		cpu:                           "4",
+		cpuRequest:                    "2",
+		memory:                        "8Gi",
+		hostGateway:                   "192.168.64.1",
+		confirmStopped:                true,
+		withHelper:                    false,
+		proxyImage:                    "proxy@sha256:1",
+		gatewayProxyCPU:               "1",
+		registryProxyCPU:              "1",
+		polecatImage:                  "polecat@sha256:2",
+		configDir:                     configDir,
+		openShellConfigDir:            openShellConfigDir,
+		forgeHost:                     "forge.example",
+		doltBackupHostPath:            "/d",
+		townStateBackupHostPath:       "/t",
+		cloudReportsHostPath:          "/r",
+		cloudReleasesHostPath:         "/l",
+		mountedSecrets:                []string{"hm-config"},
+		mountedSecretsGiven:           true,
+		dashboard:                     true,
+		dashboardClaudeDir:            "",
+		bdGatewayURL:                  "http://bd.example",
+		bdGatewayTokenSecret:          "bd-tokens",
+		bdGatewayMaxConcurrent:        8,
+		bdGatewayCPURequest:           "1",
+		dashboardCPURequest:           "100m",
+		daemonClaudeDir:               "",
+		tracker:                       true,
+		trackerDSNSecret:              "tracker-dsn",
+		trackerBackup:                 true,
+		trackerBackupImage:            "dump:1",
+		daemonBdGatewayURL:            "http://gw.example",
+		daemonBdGatewayURLSet:         true,
+		bdGatewayServicePolicyApplied: true,
+		bdGatewayReplicas:             2,
+		includeStatic:                 false,
+		cluster:                       clusterControl,
+		sbxManifests:                  "",
+		sbxChart:                      "",
+		sbxValues:                     "",
+		helm:                          "",
+	}
+}
+
+// liveFlagsDiff names every field where got and want differ.
+func liveFlagsDiff(t *testing.T, got, want clusterRenderFlags) {
+	t.Helper()
+	g, w := reflect.ValueOf(got), reflect.ValueOf(want)
+	for i := 0; i < g.NumField(); i++ {
+		gotText, wantText := fmt.Sprintf("%#v", g.Field(i)), fmt.Sprintf("%#v", w.Field(i))
+		if gotText != wantText {
+			t.Errorf("%s = %s, want %s", g.Type().Field(i).Name, gotText, wantText)
+		}
+	}
+}
+
+// TestLiveFlagsAssemble holds the assembled flags to the literal the fixture
+// parts and the fixed values make, then round-trips that literal through the
+// recorded-flags writer and reader; the two rows drive both config-directory
+// paths, the XDG home and the ~/.config fallback.
+func TestLiveFlagsAssemble(t *testing.T) {
+	t.Parallel()
+	noHome := func() (string, error) { return "", errors.New("no home") }
+	cases := []struct {
+		name               string
+		getenv             func(string) string
+		home               func() (string, error)
+		configDir          string
+		openShellConfigDir string
+	}{
+		{"XDG config home", func(key string) string {
+			return map[string]string{"XDG_CONFIG_HOME": "/xdg"}[key]
+		}, noHome, "/xdg/gt", "/xdg/openshell"},
+		{"home fallback", func(string) string { return "" }, func() (string, error) { return "/home/u", nil }, "/home/u/.config/gt", "/home/u/.config/openshell"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			want := liveFlagsWant(tc.configDir, tc.openShellConfigDir)
+			got, err := assembleLiveFlags(liveFlagsParts(), tc.getenv, tc.home)
+			if err != nil {
+				t.Fatalf("assembleLiveFlags: %v", err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				liveFlagsDiff(t, got, want)
+			}
+			path := filepath.Join(t.TempDir(), "render-flags.json")
+			if err := saveRenderFlags(path, want); err != nil {
+				t.Fatalf("saveRenderFlags: %v", err)
+			}
+			loaded, ok, err := loadRenderFlags(path)
+			if err != nil || !ok {
+				t.Fatalf("loadRenderFlags = ok %t, err %v; want the saved record", ok, err)
+			}
+			if !reflect.DeepEqual(loaded, want) {
+				liveFlagsDiff(t, loaded, want)
+			}
+		})
+	}
+}
+
+// TestLiveFlagsAssembleRefusal drives each config-directory read error: the
+// first subdirectory's failure and the second's each return the error and the
+// zero flags.
+func TestLiveFlagsAssembleRefusal(t *testing.T) {
+	t.Parallel()
+	noXDG := func(string) string { return "" }
+	noHome := func() (string, error) { return "", errors.New("no home") }
+	// homeThenNoHome answers once, then fails, so only the second config
+	// directory read is the one that fails.
+	homeThenNoHome := func() func() (string, error) {
+		calls := 0
+		return func() (string, error) {
+			calls++
+			if calls == 1 {
+				return "/home/u", nil
+			}
+			return "", errors.New("no home")
+		}
+	}()
+	cases := []struct {
+		name    string
+		home    func() (string, error)
+		wantSub string
+	}{
+		{"first config dir", noHome, ".config/gt"},
+		{"second config dir", homeThenNoHome, ".config/openshell"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := assembleLiveFlags(liveFlagsParts(), noXDG, tc.home)
+			if err == nil {
+				t.Fatalf("assembleLiveFlags = %#v, nil; want the config-directory error", got)
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("error = %q, want it to name %q", err, tc.wantSub)
+			}
+			if !reflect.DeepEqual(got, clusterRenderFlags{}) {
+				t.Errorf("flags = %#v, want the zero value", got)
+			}
+		})
+	}
+}
