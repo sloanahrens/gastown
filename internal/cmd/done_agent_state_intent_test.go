@@ -11,6 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 // doneIntentSeat is the polecat seat the agent-state path ends a turn on.
@@ -246,5 +247,113 @@ func TestAgentBeadRetireTurnEndNamesNoSeatForCrew(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(townRoot, ".runtime", "agents")); !os.IsNotExist(err) {
 		t.Fatalf("a crew run wrote an intent record (stat err %v); crew have no seat", err)
+	}
+}
+
+// turnEndHead is the head a rework bead was rejected on. The worktree still
+// resolves to it, so the close chain stands the seat down (gt-3e1z4).
+const turnEndHead = "1111111111111111111111111111111111111111"
+
+// turnEndExit is one exit whose turn end the intent record must hold: the exit
+// type gt done is given, the work bead it closes, and what the record says.
+type turnEndExit struct {
+	name          string
+	exit          string
+	workBead      string
+	rework        bool
+	wantTurnState string
+	wantExit      string
+}
+
+// turnEndExits are the four exits whose turn end is recorded. The rework
+// stand-down is a COMPLETED exit gt done records as a DEFERRED, stuck one.
+func turnEndExits() []turnEndExit {
+	return []turnEndExit{
+		{name: "completed", exit: done.ExitCompleted, workBead: "gt-base-123", wantTurnState: string(beads.AgentStateDone), wantExit: done.ExitCompleted},
+		{name: "deferred", exit: done.ExitDeferred, workBead: "gt-base-123", wantTurnState: string(beads.AgentStateStuck), wantExit: done.ExitDeferred},
+		{name: "escalated", exit: done.ExitEscalated, workBead: "gt-base-123", wantTurnState: string(beads.AgentStateStuck), wantExit: done.ExitEscalated},
+		{name: "rework stand-down", exit: done.ExitCompleted, workBead: "gt-rework", rework: true, wantTurnState: string(beads.AgentStateStuck), wantExit: done.ExitDeferred},
+	}
+}
+
+// turnEndTown seeds the town for one exit. A rework exit seeds a bead rejected
+// on turnEndHead and a worktree still on that head; any other exit seeds the
+// hooked base bead.
+func turnEndTown(t *testing.T, rework bool, warned *[]string) (string, doneStateEnv) {
+	t.Helper()
+	if !rework {
+		townRoot, db := doneIntentTown(t)
+		return townRoot, doneIntentEnv(t, db, warned)
+	}
+	townRoot := doneBatchTown(t)
+	db := beadsfake.New(beadsfake.WithPrefix("gt"))
+	db.Seed(doneAgentBead(), beads.Issue{
+		ID:     "gt-rework",
+		Title:  "the work",
+		Type:   "task",
+		Status: string(beads.StatusOpen),
+		Labels: []string{land.LabelRework},
+		Notes: land.FormatRejectionNote(land.RejectionNote{
+			Attempt: 1, Kind: "gate", Reason: "the gate refused it",
+			Branch: "polecat/nux/gt-rework+abc", Target: "main", MR: "gt-rework", Head: turnEndHead,
+		}),
+	})
+	env := doneIntentEnv(t, db, warned)
+	env.reviewHead = func(string) (string, error) { return turnEndHead, nil }
+	return townRoot, env
+}
+
+// TestAgentBeadRetireTurnEndRecord: for each exit the intent record holds the
+// turn state, exit type, cleanup status and work bead gt done recorded. The
+// rework stand-down reads as stuck and DEFERRED, the exit patrol_scan restarts
+// a seat from (gt-jfhvc).
+func TestAgentBeadRetireTurnEndRecord(t *testing.T) {
+	t.Parallel()
+	for _, tt := range turnEndExits() {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var warned []string
+			townRoot, env := turnEndTown(t, tt.rework, &warned)
+
+			if _, err := updateAgentStateOnDoneIn(env, filepath.Join(townRoot, "gastown"), townRoot, tt.exit, tt.workBead, pendingForExit(tt.exit)); err != nil {
+				t.Fatalf("gt done: %v", err)
+			}
+
+			rec := readDoneIntent(t, townRoot)
+			if rec.TurnState != tt.wantTurnState {
+				t.Errorf("turn_state = %q, want %q", rec.TurnState, tt.wantTurnState)
+			}
+			if rec.ExitType != tt.wantExit {
+				t.Errorf("exit_type = %q, want %q", rec.ExitType, tt.wantExit)
+			}
+			if rec.CleanupStatus != "clean" {
+				t.Errorf("cleanup_status = %q, want clean", rec.CleanupStatus)
+			}
+			if rec.LastWorkBead != tt.workBead {
+				t.Errorf("last_work_bead = %q, want %q", rec.LastWorkBead, tt.workBead)
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetireTurnEndConsumed: each of the four exits returns consumed
+// true once its turn end is recorded, so the caller writes no second record.
+// Nothing here reads the agent bead; consumed is the value under test.
+func TestAgentBeadRetireTurnEndConsumed(t *testing.T) {
+	t.Parallel()
+	for _, tt := range turnEndExits() {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var warned []string
+			townRoot, env := turnEndTown(t, tt.rework, &warned)
+
+			consumed, err := updateAgentStateOnDoneIn(env, filepath.Join(townRoot, "gastown"), townRoot, tt.exit, tt.workBead, pendingForExit(tt.exit))
+			if err != nil {
+				t.Fatalf("gt done: %v", err)
+			}
+			if !consumed {
+				t.Error("consumed = false, want true: the turn end was recorded, so the caller must not write the completion metadata again")
+			}
+		})
 	}
 }
