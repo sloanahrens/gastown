@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"go/ast"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/role"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/gosrc"
+	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 // TestResolveMRTarget guards gt-a8i3: `gt done`/`gt mq submit` must never
@@ -1148,6 +1151,54 @@ func TestAgentBeadRetireCleanupStatusIntentOnly(t *testing.T) {
 	}
 	if client.calls != 0 {
 		t.Errorf("agent-bead writes = %d, want 0: the self-report writes only the intent record", client.calls)
+	}
+}
+
+// TestAgentBeadRetireNoCleanupStatusCall scans the package's non-test sources
+// and fails if any of them calls UpdateAgentCleanupStatus through a selector.
+// The intent test above sees only writes through the fake it injects; this
+// guard catches a write made through any other client (gt-lpwul3).
+func TestAgentBeadRetireNoCleanupStatusCall(t *testing.T) {
+	t.Parallel()
+	repoRoot := modroot.Root(t)
+	dir := filepath.Join(repoRoot, "internal", "done")
+	tree := gosrc.For(repoRoot)
+	entries, err := tree.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	var violations []string
+	scanned := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		file, err := tree.Parse(path, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		scanned++
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "UpdateAgentCleanupStatus" {
+				return true
+			}
+			violations = append(violations, tree.FileSet().Position(sel.Sel.Pos()).String())
+			return true
+		})
+	}
+	if scanned == 0 {
+		t.Fatal("scanned no non-test Go files: the guard would pass without checking anything")
+	}
+	if len(violations) > 0 {
+		t.Fatalf("non-test code calls UpdateAgentCleanupStatus; gt done must write cleanup_status only to the seat's intent record:\n%s",
+			strings.Join(violations, "\n"))
 	}
 }
 
