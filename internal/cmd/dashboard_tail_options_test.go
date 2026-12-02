@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/landings"
 )
 
@@ -61,9 +63,10 @@ func TestDashboardTailOptionsReadsNoEventsJournal(t *testing.T) {
 }
 
 // TestDashboardTailOptionsFeedMergesTheThreeSourcesByTime: over a landings
-// file, a daemon log and a watch feed, the hub's feed shows the lines of all
+// file, a daemon log and the watch feed, the hub's feed shows the lines of all
 // three, merged by time. The landings source is first in the source order, so
-// a feed that did not sort would show its line first.
+// a feed that did not sort would show its line first. The watch line is
+// written to the attention feed the dashboard follows (gt-d9djvn).
 func TestDashboardTailOptionsFeedMergesTheThreeSourcesByTime(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -84,14 +87,13 @@ func TestDashboardTailOptionsFeedMergesTheThreeSourcesByTime(t *testing.T) {
 	// 08:01 in the CDT zone is 13:01 UTC.
 	appendFile(t, filepath.Join(daemonDir, "daemon.log"), "2026/09/30 08:01:00 hm witness started\n")
 
-	watchDir := dashboardWatchDir(town)
-	if err := os.MkdirAll(watchDir, 0o700); err != nil {
+	if err := os.MkdirAll(attention.Dir(town), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	appendFile(t, filepath.Join(watchDir, "alerts.jsonl"),
+	appendFile(t, attention.EventsPath(town),
 		`{"ts":"2026-09-30T13:50:00Z","class":"bd-slow","severity":"low","text":"bd took 4s"}`+"\n")
 
-	sources, preface, err := buildTailSources(dashboardTailOptions(town, at("2026-09-30T13:00:00Z"), tailTestLoc, dashboardTestRigs, nil, nil, nil))
+	sources, preface, err := dashboardTailSources(dashboardTailOptions(town, at("2026-09-30T13:00:00Z"), tailTestLoc, dashboardTestRigs, nil, nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,5 +108,50 @@ func TestDashboardTailOptionsFeedMergesTheThreeSourcesByTime(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("feed:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// TestDashboardTailSourcesLeaveOutWatchAlerts is this bead's two rows: the
+// dashboard's list follows the daemon's attention feed alone, and gt tail's
+// list still holds the monitors' stale alerts file (gt-d9djvn).
+func TestDashboardTailSourcesLeaveOutWatchAlerts(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	alerts := filepath.Join(town, ".runtime", "watch", "alerts.jsonl")
+	events := attention.EventsPath(town)
+	dash, _, err := dashboardTailSources(dashboardTailOptions(town, tailNow, tailTestLoc, dashboardTestRigs, nil, nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail, _, err := buildTailSources(tailOptions{townRoot: town, kinds: allTailKinds(), cutoff: tailNow, loc: tailTestLoc, now: func() time.Time { return tailNow }, rigNames: dashboardTestRigs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := dashboardTailSources(tailOptions{townRoot: town, rig: "nope", kinds: allTailKinds(), rigNames: dashboardTestRigs}); err == nil {
+		t.Fatal("dashboardTailSources returned no error for an unknown rig")
+	}
+	tests := []struct {
+		name    string
+		sources []tailSource
+		want    []string
+	}{
+		{"dashboard", dash, []string{events}},
+		{"gt tail", tail, []string{alerts, events}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, s := range tt.sources {
+				if w, ok := s.(*tailWatchSource); ok {
+					for _, f := range w.files {
+						got = append(got, f.path)
+					}
+				}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("watch files = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

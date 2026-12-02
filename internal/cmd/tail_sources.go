@@ -845,6 +845,15 @@ func newTailWatchSource(townRoot string, cutoff time.Time, now func() time.Time)
 	}
 }
 
+// newTailWatchAttentionSource is the watch source over the daemon's attention
+// transitions alone, dropping the first of newTailWatchSource's pair: the
+// monitors' stale alerts file, which gt tail keeps (gt-d9djvn).
+func newTailWatchAttentionSource(townRoot string, cutoff time.Time, now func() time.Time) *tailWatchSource {
+	s := newTailWatchSource(townRoot, cutoff, now)
+	s.files = s.files[1:]
+	return s
+}
+
 func (s *tailWatchSource) line(at time.Time, format string, args ...any) tailLine {
 	return tailLine{At: at, Rig: tailKindWatch, Kind: tailKindWatch, Text: fmt.Sprintf(format, args...)}
 }
