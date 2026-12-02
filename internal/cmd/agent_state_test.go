@@ -2,11 +2,9 @@ package cmd
 
 import (
 	"maps"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
@@ -159,36 +157,16 @@ func TestApplyLabelOperations(t *testing.T) {
 	}
 }
 
-// The agent-bead label helpers read and write through beads.Client: a
-// missing bead reads as "agent bead not found", and replaceAgentLabel swaps
-// only the labels under its prefix, writing nothing when nothing changes.
-func TestAgentLabelHelpers(t *testing.T) {
+// TestGetAllAgentLabelsNotFound pins the branch that matters to its callers:
+// a missing agent bead reads as "agent bead not found", not as an empty label
+// set. getAgentLabels and the state write path both stop on this error rather
+// than treat the bead as having no state.
+func TestGetAllAgentLabelsNotFound(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
-	db.Seed(beads.Issue{ID: "hq-deacon", Labels: []string{"gt:agent", "idle:3", "backoff-until:100"}})
 
-	if _, err := getAllAgentLabels(db, "hq-nobody"); err == nil || !strings.Contains(err.Error(), "agent bead not found: hq-nobody") {
-		t.Fatalf("missing bead err = %v, want agent bead not found", err)
-	}
-	if err := setAgentIdleCycles(db, "hq-deacon", 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := clearAgentBackoffUntil(db, "hq-deacon"); err != nil {
-		t.Fatal(err)
-	}
-	got, err := getAllAgentLabels(db, "hq-deacon")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"gt:agent", "idle:0"}; !slices.Equal(got, want) {
-		t.Errorf("labels = %v, want %v", got, want)
-	}
-
-	before, _ := db.Show("hq-deacon")
-	if err := clearAgentBackoffUntil(db, "hq-deacon"); err != nil {
-		t.Fatal(err)
-	}
-	if after, _ := db.Show("hq-deacon"); after.UpdatedAt != before.UpdatedAt {
-		t.Errorf("clearing an absent backoff-until wrote the bead (updated %s -> %s)", before.UpdatedAt, after.UpdatedAt)
+	_, err := getAllAgentLabels(db, "hq-nobody")
+	if err == nil || !strings.Contains(err.Error(), "agent bead not found: hq-nobody") {
+		t.Fatalf("getAllAgentLabels(missing bead) err = %v, want agent bead not found: hq-nobody", err)
 	}
 }

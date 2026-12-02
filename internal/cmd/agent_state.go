@@ -271,13 +271,3 @@ func getAllAgentLabels(db beads.Client, agentBead string) ([]string, error) {
 	}
 	return issue.Labels, nil
 }
-
-// agentBeadsDB opens the agent-bead database at beadsDir through open, or
-// pinned to it (beads.NewPinned) when open is nil. Unit tests pass an open
-// that returns a beadsfake.
-func agentBeadsDB(open func(beadsDir string) beads.Client, beadsDir string) beads.Client {
-	if open == nil {
-		return beads.NewPinned(beadsDir)
-	}
-	return open(beadsDir)
-}

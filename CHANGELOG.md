@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **`gt mol await-signal` keeps no state on an agent bead** (gt-00adnt) — the
+  wait no longer reads or writes the `idle`, `backoff-until` or `heartbeat`
+  labels, so `--agent-bead` is gone and every wait uses `--backoff-base` for its
+  full interval. `--backoff-mult` is kept for old callers but ignored, and its
+  help now says so. The result's `effort_level` is always `full` and
+  `idle_cycles` is always 0.
+
 - **The historical design notes are retired** (gt-tlcfg9) — `docs/plans/`
   (70 files) and `docs/research/` (16 files) are gone from the tree; the
   2026-11-05 decision keeps them in git history only. The commit that deleted
