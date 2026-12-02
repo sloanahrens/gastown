@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -170,8 +171,11 @@ func TestAgentBeadRetireRefusedCloseRecord(t *testing.T) {
 			wantUpdates:   0,
 		},
 		{
+			// The turn end was recorded before the mirror write, so consumed is
+			// true even though the mirror failed (gt-l6ynbl).
 			name:          "failed final write",
 			finalWriteErr: writeErr,
+			wantConsumed:  true,
 			wantTurnState: string(beads.AgentStateDone),
 			wantCleanup:   "clean",
 			wantUpdates:   1,
@@ -224,7 +228,7 @@ func TestAgentBeadRetireRefusedCloseRecord(t *testing.T) {
 				t.Fatalf("gt done over a failed final write = %v, want nil", err)
 			}
 			if consumed != tt.wantConsumed {
-				t.Errorf("consumed = %v, want %v: a refused close must not leave the caller to record a done turn over the empty one", consumed, tt.wantConsumed)
+				t.Errorf("consumed = %v, want %v: consumed follows whether the turn end was recorded, not the agent-bead mirror", consumed, tt.wantConsumed)
 			}
 			if got := probe.updates.Load(); got != tt.wantUpdates {
 				t.Errorf("agent bead written %d times, want %d", got, tt.wantUpdates)
@@ -286,5 +290,48 @@ func TestDoneAgentStateLeavesPendingToTheCallerWhenItCannotAddressTheBead(t *tes
 	}
 	if consumed {
 		t.Error("consumed = true with nothing written")
+	}
+}
+
+// TestAgentBeadRetireConsumedWriteFails: the turn end is recorded before the
+// agent-bead mirror, so a mirror that fails is warned and leaves consumed true:
+// the caller must not write the metadata again (gt-l6ynbl).
+func TestAgentBeadRetireConsumedWriteFails(t *testing.T) {
+	t.Parallel()
+	townRoot, db := doneIntentTown(t)
+	probe := &agentWriteProbe{Client: db, id: "gt-gastown-polecat-nux", failErr: errors.New("agent bead write refused")}
+	var warned []string
+	env := doneIntentEnv(t, probe, &warned)
+
+	consumed, err := updateAgentStateOnDoneIn(env, filepath.Join(townRoot, "gastown"), townRoot, done.ExitCompleted, "gt-base-123", pendingForExit(done.ExitCompleted))
+	if err != nil {
+		t.Fatalf("gt done over a failed mirror write = %v, want nil", err)
+	}
+	if !consumed {
+		t.Error("consumed = false after the turn end was recorded, want true: the caller would write the metadata a second time")
+	}
+	if !strings.Contains(strings.Join(warned, "\n"), "couldn't set agent gt-gastown-polecat-nux to done") {
+		t.Errorf("the failed mirror write was not warned:\n%s", strings.Join(warned, "\n"))
+	}
+}
+
+// TestAgentBeadRetireConsumedWriteOk: a live agent-bead mirror still returns
+// consumed true, as it did before the turn end alone decided it (gt-l6ynbl).
+func TestAgentBeadRetireConsumedWriteOk(t *testing.T) {
+	t.Parallel()
+	townRoot, db := doneIntentTown(t)
+	probe := &agentWriteProbe{Client: db, id: "gt-gastown-polecat-nux"}
+	var warned []string
+	env := doneIntentEnv(t, probe, &warned)
+
+	consumed, err := updateAgentStateOnDoneIn(env, filepath.Join(townRoot, "gastown"), townRoot, done.ExitCompleted, "gt-base-123", pendingForExit(done.ExitCompleted))
+	if err != nil {
+		t.Fatalf("gt done: %v", err)
+	}
+	if !consumed {
+		t.Error("consumed = false after the agent bead was written, want true")
+	}
+	if len(warned) != 0 {
+		t.Errorf("a clean write warned: %v", warned)
 	}
 }
