@@ -765,7 +765,11 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 		agents = nil
 	}
 	// One read per seat feeds the hook map, the read-ahead batch and the seat. A
-	// failed read keeps no fields and lists as holding work, never as free.
+	// failed read keeps no fields and lists as holding work, never as free. The
+	// read is given no bead fields: the list takes none of a seat's state or
+	// work from an agent bead. The listing above remains only for the bead's
+	// update time, which dates the spawn grace clock, and to warn when it
+	// cannot be read.
 	if seatRead == nil {
 		seatRead = townSeatAgentFields
 	}
@@ -773,8 +777,7 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	fieldsBySeat := make(map[string]*beads.AgentFields, len(polecatNames))
 	seatReadErrs := make(map[string]error)
 	for _, name := range polecatNames {
-		beadFields := parsePolecatAgentFields(agents[polecatBeadIDForRig(r, r.Name, name)])
-		fields, err := seatRead(townRoot, r.Name, name, beadFields)
+		fields, err := seatRead(townRoot, r.Name, name, nil)
 		if err != nil {
 			seatReadErrs[name] = err
 			continue

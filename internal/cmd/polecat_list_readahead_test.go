@@ -15,8 +15,8 @@ import (
 )
 
 // readAheadBd answers the seat build from fixtures and records each batched
-// read's ids. bd sql fails, so the merge-request index is unreadable; the seat
-// build must not look a legacy active_mr up even so.
+// read's ids. bd sql fails, so the merge-request index is unreadable and every
+// seat's active_mr reads unknown.
 type readAheadBd struct {
 	agent   []byte
 	query   []byte // the active-work listing; nil answers the nux work row
@@ -50,51 +50,6 @@ func (b *readAheadBd) run(_ context.Context, _ string, args []string) ([]byte, [
 		return []byte(`[{"id":"gt-work-nux","status":"hooked","assignee":"gastown/polecats/nux"}]`), nil, nil
 	}
 	return []byte("[]"), nil, nil
-}
-
-// TestPolecatListReadAhead is gt-5aqaqp: the read-ahead buildRigSeatsOn pays
-// before building its seats no longer gathers a seat's active_mr, which nothing
-// writes since the merge queue was deleted, while the same batch still reads
-// the hook, the last source issue and the listed work. Without the change the
-// legacy active_mr id joins the batch.
-func TestPolecatListReadAhead(t *testing.T) {
-	t.Parallel()
-
-	rigPath := routeRigTown(t, "")
-	seatBuildWorktree(t, rigPath)
-	r := &rig.Rig{Name: "gastown", Path: rigPath}
-	agent, err := json.Marshal([]*beads.Issue{{
-		ID:     polecatBeadIDForRig(r, "gastown", "nux"),
-		Status: string(beads.StatusOpen),
-		Labels: []string{"gt:agent"},
-		Description: beads.FormatAgentDescription("Polecat nux", &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateWorking),
-			HookBead: "gt-hook-nux", LastSourceIssue: "gt-source-nux", ActiveMR: "gt-mr-legacy",
-		}),
-	}})
-	if err != nil {
-		t.Fatalf("marshal the agent bead: %v", err)
-	}
-
-	log := &readAheadBd{agent: agent}
-	bd := beads.New(rigPath, beads.WithDirRunner(log.run))
-	buildRigSeatsOn(&bytes.Buffer{}, bd, r, nil, time.Minute, time.Now(), "")
-
-	for _, args := range log.calls {
-		if slices.Contains(args, "gt-mr-legacy") {
-			t.Fatalf("the seat build asked bd about the legacy active_mr id: bd %v", args)
-		}
-	}
-	var readAhead []string
-	for _, ids := range log.batches {
-		if slices.Contains(ids, "gt-source-nux") {
-			readAhead = slices.Clone(ids)
-		}
-	}
-	slices.Sort(readAhead)
-	if want := []string{"gt-hook-nux", "gt-source-nux", "gt-work-nux"}; !slices.Equal(readAhead, want) {
-		t.Fatalf("read-ahead batch asked %v, want %v", readAhead, want)
-	}
 }
 
 // seatReadAheadBuild lays out one nux seat whose agent bead carries ids no seat
@@ -174,5 +129,26 @@ func TestAgentBeadRetireListReadAheadReadError(t *testing.T) {
 	})
 	if !ok || row.Verdict != polecat.WorkstateVerdictNeedsRecovery || row.Reusable {
 		t.Fatalf("nux row = %+v, want it present, NEEDS_RECOVERY and not reusable", row)
+	}
+}
+
+// TestAgentBeadRetireListSilent is gt-fwhbcd: a seat whose intent record is
+// silent lists with no state or work taken from its agent bead. The fake seat
+// read answers the bead fields when the record answers nothing, the fallback
+// townSeatAgentFields makes, so the nux agent bead's hook, last source and
+// agent_state reach the list only if the list still parses them out of the bead.
+// seatReadAheadRow also fails if any bd call named one of those bead ids.
+func TestAgentBeadRetireListSilent(t *testing.T) {
+	t.Parallel()
+	rigPath, r, log := seatReadAheadBuild(t)
+	log.query = []byte("[]")
+	row, ok := seatReadAheadRow(t, rigPath, r, log, func(_, _, _ string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+		return beadFields, nil
+	})
+	if !ok {
+		t.Fatal("the seat build returned no nux row")
+	}
+	if row.Issue != "" || row.State != polecat.StateIdle {
+		t.Fatalf("nux row = state %q issue %q, want idle with no work: a silent seat takes no state or work from its agent bead", row.State, row.Issue)
 	}
 }
