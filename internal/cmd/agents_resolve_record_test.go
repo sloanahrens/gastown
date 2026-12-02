@@ -25,8 +25,7 @@ func recordTown(t *testing.T) string {
 	return town
 }
 
-// writeRecord writes a seat's intent record through the production writer, at
-// the time the test injects.
+// writeRecord writes a seat's intent record through the production writer.
 func writeRecord(t *testing.T, town, rig, role, name string, updated time.Time) {
 	t.Helper()
 	_, err := intent.Update(town, intent.Seat{Rig: rig, Role: role, Name: name}, func(r *intent.Record) error {
@@ -49,34 +48,28 @@ func placeFile(t *testing.T, path, data string) {
 	}
 }
 
-// newestFromRecords drives the production resolver and answers the record it
-// found, whether it found one, and its error.
+// newestFromRecords drives the production resolver under test.
 func newestFromRecords(t *testing.T, town, rig string) (intent.Seat, bool, error) {
 	t.Helper()
 	return newestPolecatRecord(town, rig)
 }
 
-// Of two records in different rigs the newest wins.
+// Of two records in different rigs the newest wins, and a town-level record
+// directly under agents/ is not a rig.
 func TestAgentsResolveRecordNewest(t *testing.T) {
 	t.Parallel()
 	town := recordTown(t)
+	placeFile(t, filepath.Join(town, ".runtime", "agents", "deacon.json"), "{}")
 	writeRecord(t, town, "gastown", constants.RolePolecat, "older", recordTimes)
 	writeRecord(t, town, "beads", constants.RolePolecat, "newer", recordTimes.Add(time.Hour))
 
 	seat, found, err := newestFromRecords(t, town, "")
-	if err != nil {
-		t.Fatalf("finding the newest polecat record: %v", err)
-	}
-	if !found {
-		t.Fatal("found no polecat record, want the newest")
-	}
-	if want := (intent.Seat{Rig: "beads", Role: constants.RolePolecat, Name: "newer"}); seat != want {
-		t.Fatalf("newest = %v, want %v", seat, want)
+	if want := (intent.Seat{Rig: "beads", Role: constants.RolePolecat, Name: "newer"}); err != nil || !found || seat != want {
+		t.Fatalf("newest = %v, found %v, error %v; want %v", seat, found, err, want)
 	}
 }
 
-// A directory that cannot be listed, or a record that cannot be read, is an
-// error and never "no seats".
+// A directory that cannot be listed, or a record that cannot be read, is an error.
 func TestAgentsResolveRecordError(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -102,6 +95,14 @@ func TestAgentsResolveRecordError(t *testing.T) {
 			rig: "gastown",
 		},
 		{
+			name: "rig directory unreadable, every rig",
+			town: func(t *testing.T) string {
+				town := recordTown(t)
+				placeFile(t, filepath.Join(town, ".runtime", "agents", "gastown"), "")
+				return town
+			},
+		},
+		{
 			name: "malformed record",
 			town: func(t *testing.T) string {
 				town := recordTown(t)
@@ -112,7 +113,6 @@ func TestAgentsResolveRecordError(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			seat, found, err := newestFromRecords(t, tt.town(t), tt.rig)
@@ -124,6 +124,51 @@ func TestAgentsResolveRecordError(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A record removed after intent.Exists saw it reads as an empty record; it is
+// never a seat, and a real record beside it still answers.
+func TestAgentsResolveRecordRemoved(t *testing.T) {
+	t.Parallel()
+	town := recordTown(t)
+	placeFile(t, filepath.Join(town, ".runtime", "agents", "gastown", "polecat.ghost.json"), "{}")
+	seat, found, err := newestFromRecords(t, town, "")
+	if err != nil || found || seat != (intent.Seat{}) {
+		t.Fatalf("newest = %v, found %v, error %v; want no seat for an empty record", seat, found, err)
+	}
+	writeRecord(t, town, "beads", constants.RolePolecat, "real", recordTimes)
+	seat, found, err = newestFromRecords(t, town, "")
+	if want := (intent.Seat{Rig: "beads", Role: constants.RolePolecat, Name: "real"}); err != nil || !found || seat != want {
+		t.Fatalf("newest = %v, found %v, error %v; want %v", seat, found, err, want)
+	}
+}
+
+// A named rig sees only its own records, and equal times go to the smaller
+// seat string.
+func TestAgentsResolveRecordScope(t *testing.T) {
+	t.Parallel()
+	t.Run("named rig", func(t *testing.T) {
+		t.Parallel()
+		town := recordTown(t)
+		writeRecord(t, town, "gastown", constants.RolePolecat, "newest", recordTimes.Add(time.Hour))
+		writeRecord(t, town, "beads", constants.RolePolecat, "older", recordTimes)
+		seat, found, err := newestFromRecords(t, town, "beads")
+		if want := (intent.Seat{Rig: "beads", Role: constants.RolePolecat, Name: "older"}); err != nil || !found || seat != want {
+			t.Fatalf("newest in beads = %v, found %v, error %v; want %v", seat, found, err, want)
+		}
+	})
+	t.Run("tie goes to the smaller seat", func(t *testing.T) {
+		t.Parallel()
+		town := recordTown(t)
+		// The listing order (alpha, then alpha.beta) is not the seat-string
+		// order (alpha.beta/... sorts first), so only the tie-break picks it.
+		writeRecord(t, town, "alpha", constants.RolePolecat, "one", recordTimes)
+		writeRecord(t, town, "alpha.beta", constants.RolePolecat, "two", recordTimes)
+		seat, found, err := newestFromRecords(t, town, "")
+		if want := (intent.Seat{Rig: "alpha.beta", Role: constants.RolePolecat, Name: "two"}); err != nil || !found || seat != want {
+			t.Fatalf("newest = %v, found %v, error %v; want %v", seat, found, err, want)
+		}
+	})
 }
 
 // A town with no record answers not found and no error, whether every rig is
@@ -138,7 +183,6 @@ func TestAgentsResolveRecordNone(t *testing.T) {
 		{name: "a named rig", rig: "gastown"},
 	}
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			seat, found, err := newestFromRecords(t, recordTown(t), tt.rig)

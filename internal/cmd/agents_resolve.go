@@ -118,8 +118,7 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// noAgentMatch reports "no such agent" the way every role does: a JSON error
-// object, silence, or a diagnostic, all exit 1.
+// noAgentMatch reports "no such agent" and exits 1.
 func noAgentMatch(cmd *cobra.Command, message string) error {
 	if agentsResolveJSON {
 		if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"error": message}); err != nil {
@@ -148,9 +147,13 @@ func newestPolecatRecord(townRoot, rig string) (intent.Seat, bool, error) {
 			return intent.Seat{}, false, fmt.Errorf("listing intent records in %s: %w", agentsDir, err)
 		}
 		for _, entry := range entries {
-			if entry.IsDir() {
-				rigs = append(rigs, entry.Name())
+			// A regular .json file directly under agents/ is a town-level
+			// seat's record, not a rig. Any other entry is a rig name; a file
+			// there fails the listing below instead of reading as no seats.
+			if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".json") {
+				continue
 			}
+			rigs = append(rigs, entry.Name())
 		}
 	}
 	var newest intent.Seat
@@ -184,15 +187,19 @@ func newestPolecatRecord(townRoot, rig string) (intent.Seat, bool, error) {
 	return newest, found, nil
 }
 
-// polecatRecordUpdated reports whether the seat has an intent record and when
-// the record was last updated. An unreadable or malformed record is an error,
-// never an absent seat. A record removed between the check and the read
-// answers present with a zero UpdatedAt, so it sorts last.
+// polecatRecordUpdated reports whether the seat is a candidate for the newest
+// record and when that record was last updated. An unreadable or malformed
+// record is an error, never an absent seat. intent.Read answers a zero record
+// and no error for a file removed after intent.Exists saw it, so a record whose
+// UpdatedAt is zero is not a candidate.
 func polecatRecordUpdated(townRoot string, seat intent.Seat) (time.Time, bool, error) {
 	present, err := intent.Exists(townRoot, seat)
 	if err == nil && present {
 		var rec intent.Record
 		if rec, err = intent.Read(townRoot, seat); err == nil {
+			if rec.UpdatedAt.IsZero() {
+				return time.Time{}, false, nil
+			}
 			return rec.UpdatedAt, true, nil
 		}
 	}
