@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"go/ast"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,8 +14,11 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	gitpkg "github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/role"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/gosrc"
+	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 // TestResolveMRTarget guards gt-a8i3: `gt done`/`gt mq submit` must never
@@ -1046,8 +1050,9 @@ func TestCleanupStatusFromWorkState(t *testing.T) {
 }
 
 // TestResolveDoneAgentIdentityAlwaysNamesThePolecat pins hq-vx224's other half:
-// gt done's agent-bead writes (checkpoints, active_mr, completion metadata, agent_state, cleanup_status) are all guarded by
-// `agentBeadID != ""`, and getAgentBeadID returns "" for a rig-less context.
+// gt done's agent-bead writes (checkpoints, active_mr, completion metadata,
+// agent_state) are all guarded by `agentBeadID != ""`, and getAgentBeadID
+// returns "" for a rig-less context.
 // The context is therefore seeded from the polecat identity that gt done has
 // already validated (BD_ACTOR + GT_ROLE/GT_RIG/GT_POLECAT), so a degraded env
 // or cwd detection can no longer make gt done complete without recording
@@ -1068,7 +1073,7 @@ func TestResolveDoneAgentIdentityAlwaysNamesThePolecat(t *testing.T) {
 			t.Fatalf("ctx = %+v, want the validated polecat identity preserved", ctx)
 		}
 		if id := ctx.BeadID(); id == "" {
-			t.Fatal("agent bead ID must resolve for a polecat gt done: an empty ID skips every agent-bead write, including the cleanup_status self-report")
+			t.Fatal("agent bead ID must resolve for a polecat gt done: an empty ID skips every agent-bead write")
 		} else if !strings.Contains(id, "flint") {
 			t.Fatalf("agent bead ID %q does not name the polecat", id)
 		}
@@ -1118,15 +1123,88 @@ func TestResolveCleanupStatusForSelfReportIsTotal(t *testing.T) {
 					tt.computed, tt.observed, string(got), tt.wantStatus)
 			}
 			if string(got) == "" {
-				t.Fatal("resolved cleanup status must never be empty: the agent bead would be left with cleanup_status=<missing>")
+				t.Fatal("resolved cleanup status must never be empty: the seat's record would be left with cleanup_status=<missing>")
 			}
 		})
 	}
 }
 
+// TestAgentBeadRetireCleanupStatusIntentOnly pins that the cleanup self-report
+// writes only the seat's intent record: a run that has an agent bead ID and its
+// client still makes no agent-bead write from this path (gt-lpwul3).
+func TestAgentBeadRetireCleanupStatusIntentOnly(t *testing.T) {
+	t.Parallel()
+	r := cleanupStatusRun(t)
+	r.agentBeadID = "gt-gastown-polecat-jasper"
+	client := &doneFakeCleanupUpdater{}
+	r.agentBD = client
+
+	r.selfReportCleanupStatus(unobservableGit{}, "clean")
+
+	seat := intent.Seat{Rig: r.rigName, Role: string(role.Polecat), Name: r.polecatName}
+	rec, err := intent.Read(r.townRoot, seat)
+	if err != nil {
+		t.Fatalf("read the intent record: %v", err)
+	}
+	if rec.CleanupStatus != "clean" {
+		t.Errorf("cleanup_status = %q, want clean", rec.CleanupStatus)
+	}
+	if client.calls != 0 {
+		t.Errorf("agent-bead writes = %d, want 0: the self-report writes only the intent record", client.calls)
+	}
+}
+
+// TestAgentBeadRetireNoCleanupStatusCall scans the package's non-test sources
+// and fails if any of them calls UpdateAgentCleanupStatus through a selector.
+// The intent test above sees only writes through the fake it injects; this
+// guard catches a write made through any other client (gt-lpwul3).
+func TestAgentBeadRetireNoCleanupStatusCall(t *testing.T) {
+	t.Parallel()
+	repoRoot := modroot.Root(t)
+	dir := filepath.Join(repoRoot, "internal", "done")
+	tree := gosrc.For(repoRoot)
+	entries, err := tree.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	var violations []string
+	scanned := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		file, err := tree.Parse(path, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		scanned++
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "UpdateAgentCleanupStatus" {
+				return true
+			}
+			violations = append(violations, tree.FileSet().Position(sel.Sel.Pos()).String())
+			return true
+		})
+	}
+	if scanned == 0 {
+		t.Fatal("scanned no non-test Go files: the guard would pass without checking anything")
+	}
+	if len(violations) > 0 {
+		t.Fatalf("non-test code calls UpdateAgentCleanupStatus; gt done must write cleanup_status only to the seat's intent record:\n%s",
+			strings.Join(violations, "\n"))
+	}
+}
+
 // TestSelfReportCleanupStatusAlwaysWrites verifies that the self-report is not
-// skipped on the paths that used to skip it: the write is made for a failed
-// push (when updateAgentStateAfterSubmission bails out before recording
+// skipped on the paths that used to skip it: the intent record is written for a
+// failed push (when updateAgentStateAfterSubmission bails out before recording
 // anything) and for a status that cannot be observed at all.
 func TestSelfReportCleanupStatusAlwaysWrites(t *testing.T) {
 	t.Parallel()
@@ -1146,57 +1224,44 @@ func TestSelfReportCleanupStatusAlwaysWrites(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			updater := &doneFakeCleanupUpdater{}
-			cleanupStatusRun(t).selfReportCleanupStatus(notARepo, updater, "gt-gastown-polecat-jasper", tt.computed)
+			r := cleanupStatusRun(t)
+			r.selfReportCleanupStatus(notARepo, tt.computed)
 
-			if updater.calls != 1 {
-				t.Fatalf("UpdateAgentCleanupStatus calls = %d, want 1 (the write must never be skipped)", updater.calls)
+			seat := intent.Seat{Rig: r.rigName, Role: string(role.Polecat), Name: r.polecatName}
+			rec, err := intent.Read(r.townRoot, seat)
+			if err != nil {
+				t.Fatalf("read the intent record: %v", err)
 			}
-			if updater.id != "gt-gastown-polecat-jasper" {
-				t.Errorf("wrote to agent bead %q, want %q", updater.id, "gt-gastown-polecat-jasper")
-			}
-			if updater.status != tt.wantWritten {
-				t.Errorf("cleanup status written = %q, want %q", updater.status, tt.wantWritten)
+			if rec.CleanupStatus != tt.wantWritten {
+				t.Errorf("cleanup_status = %q, want %q (the write must never be skipped)", rec.CleanupStatus, tt.wantWritten)
 			}
 		})
 	}
-
-	t.Run("missing agent bead id is loud, not silent", func(t *testing.T) {
-		updater := &doneFakeCleanupUpdater{}
-		cleanupStatusRun(t).selfReportCleanupStatus(notARepo, updater, "", "clean")
-		if updater.calls != 0 {
-			t.Fatalf("UpdateAgentCleanupStatus calls = %d, want 0 with no agent bead ID", updater.calls)
-		}
-	})
-
-	t.Run("write failure is non-fatal", func(t *testing.T) {
-		updater := &doneFakeCleanupUpdater{err: errors.New("dolt is sad")}
-		cleanupStatusRun(t).selfReportCleanupStatus(notARepo, updater, "gt-gastown-polecat-jasper", "clean")
-		if updater.calls != 1 {
-			t.Fatalf("UpdateAgentCleanupStatus calls = %d, want 1", updater.calls)
-		}
-	})
 }
 
 // TestRunAmbiguityErrorWritesCleanupStatus: the errors Run stops on before it
-// reports anything done (an ambiguous hook, a failed auto-save) still write
-// cleanup_status to the agent bead and hand the original error back. Run itself
-// needs real git, which the unit tier does not run; the end-to-end check is
-// TestIntegrationRunAmbiguityErrorWritesCleanupStatus.
+// reports anything done (an ambiguous hook, a failed auto-save) still record
+// cleanup_status in the seat's intent record and hand the original error back.
+// Run itself needs real git, which the unit tier does not run; the end-to-end
+// check is TestIntegrationRunAmbiguityErrorWritesCleanupStatus.
 func TestRunAmbiguityErrorWritesCleanupStatus(t *testing.T) {
 	t.Parallel()
 	for _, stop := range []error{
 		errors.New("multiple active assignments found for gastown/polecats/jasper; cannot infer issue from hook. Use --issue to disambiguate"),
 		errors.New("cannot auto-save unmerged conflicts: a.go"),
 	} {
-		updater := &doneFakeCleanupUpdater{}
-		got := cleanupStatusRun(t).failWithCleanupStatus(stop, unobservableGit{}, updater, "gt-gastown-polecat-jasper", "")
+		r := cleanupStatusRun(t)
+		got := r.failWithCleanupStatus(stop, unobservableGit{}, "")
 		if got != stop {
 			t.Errorf("failWithCleanupStatus returned %v, want %v", got, stop)
 		}
-		if updater.calls != 1 || updater.id != "gt-gastown-polecat-jasper" || updater.status != "unknown" {
-			t.Errorf("stop %q wrote cleanup_status %q to %q in %d call(s), want one write of %q to the agent bead",
-				stop, updater.status, updater.id, updater.calls, "unknown")
+		seat := intent.Seat{Rig: r.rigName, Role: string(role.Polecat), Name: r.polecatName}
+		rec, err := intent.Read(r.townRoot, seat)
+		if err != nil {
+			t.Fatalf("read the intent record: %v", err)
+		}
+		if rec.CleanupStatus != "unknown" {
+			t.Errorf("stop %q recorded cleanup_status %q, want %q", stop, rec.CleanupStatus, "unknown")
 		}
 	}
 }

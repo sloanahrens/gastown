@@ -8,12 +8,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/role"
 )
 
 // TestIntegrationRunAmbiguityErrorWritesCleanupStatus: gt done stops when the hook holds
 // two beads and no --issue says which, and the stop still records the
-// worktree's cleanup_status on the agent bead. The slot's reclaim reads that
-// field and cannot repair a missing one (hq-vx224).
+// worktree's cleanup_status in the seat's intent record, not on the agent
+// bead. The slot's reclaim reads that status and cannot repair a missing one
+// (hq-vx224).
 //
 // Run needs real git (the unit tier runs none) and a bd on PATH; the stub
 // logs every call and answers the three reads Run makes before it stops.
@@ -85,7 +89,15 @@ esac
 
 	log, _ := os.ReadFile(logPath)
 	bodies, _ := os.ReadFile(bodyPath)
-	if !strings.Contains(string(log), "update gt-gastown-polecat-refuge") || !strings.Contains(string(bodies), "cleanup_status") {
-		t.Errorf("the ambiguity stop wrote no cleanup_status to the agent bead; bd calls:\n%s\nupdate bodies:\n%s", log, bodies)
+	if strings.Contains(string(bodies), "cleanup_status") {
+		t.Errorf("the ambiguity stop wrote cleanup_status to the agent bead; bd calls:\n%s\nupdate bodies:\n%s", log, bodies)
+	}
+	seat := intent.Seat{Rig: "gastown", Role: string(role.Polecat), Name: "refuge"}
+	rec, err := intent.Read(townRoot, seat)
+	if err != nil {
+		t.Fatalf("read the intent record: %v", err)
+	}
+	if rec.CleanupStatus == "" {
+		t.Errorf("the ambiguity stop recorded no cleanup_status in the seat's intent record; bd calls:\n%s", log)
 	}
 }

@@ -142,7 +142,7 @@ func TestTurnEndNoteFromDoneCleanup(t *testing.T) {
 	r.runEndAppender = db
 	stop := errors.New("push failed")
 
-	if got := r.failWithCleanupStatus(stop, unobservableGit{}, db, intentTestAgentBead, "unpushed"); got != stop {
+	if got := r.failWithCleanupStatus(stop, unobservableGit{}, "unpushed"); got != stop {
 		t.Fatalf("failWithCleanupStatus = %v, want the error it already had %v", got, stop)
 	}
 	if len(*warned) != 0 {
@@ -173,7 +173,7 @@ func TestTurnEndNoteFromDoneCleanupFails(t *testing.T) {
 	r.runEndAppender = failingNotesAppender{err: errors.New("dolt unavailable")}
 	stop := errors.New("push failed")
 
-	if got := r.failWithCleanupStatus(stop, unobservableGit{}, &doneFakeCleanupUpdater{}, intentTestAgentBead, "unpushed"); got != stop {
+	if got := r.failWithCleanupStatus(stop, unobservableGit{}, "unpushed"); got != stop {
 		t.Fatalf("failWithCleanupStatus over a failed note append = %v, want the error it already had %v", got, stop)
 	}
 
