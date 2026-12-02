@@ -47,8 +47,8 @@ func newRollbackFixture(t *testing.T, bead *beads.Issue, rel *fakeWorkReleaser) 
 		newReleaser:      func(string, string) polecatWorkReleaser { return f.rel },
 		survivingWork:    func(string, string) (string, error) { return "", nil },
 		openSandbox:      func(string, string) (spawnedPolecatSandbox, error) { return f.sb, nil },
-		// A silent record: no test here writes one into the town, and the
-		// agent bead stays the answer, as it is for a seat with no record.
+		// A silent record unless a test seeds one: the intent record is the
+		// only source of the seat's held bead.
 		readSeatFacts: func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{}, nil },
 	}
 	return f
