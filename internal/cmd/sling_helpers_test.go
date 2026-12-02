@@ -1,19 +1,23 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"go/ast"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/testutil/gosrc"
+	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 func TestIsDeferredBead(t *testing.T) {
@@ -777,61 +781,185 @@ func TestVerifyFormulaTriesMolPrefixAndChecksBody(t *testing.T) {
 	}
 }
 
-// TestClearReassignedPolecatStateRestoresOnDemand: the clear that runs before a
-// force steal's spawn must be undoable — a dispatch whose spawn then fails hands
-// the outgoing holder its hook_bead and agent_state back (gt-u0zq0).
-func TestClearReassignedPolecatStateRestoresOnDemand(t *testing.T) {
-	t.Parallel()
-	db := beadsfake.New()
-	db.Seed(doneAgentBead())
-
-	// The clear is one agent-bead write, not one per field (gt-f77fr).
-	var updates atomic.Int32
-	counted := updateCountingClient{Client: db, id: "gt-gastown-polecat-nux", updates: &updates}
-	restore := clearReassignedPolecatStateIn(counted, "gt-gastown-polecat-nux")
-	if got := updates.Load(); got != 1 {
-		t.Errorf("the clear wrote the agent bead %d times, want 1", got)
-	}
-	_, cleared, err := beads.GetAgentBead(db, "gt-gastown-polecat-nux")
-	if err != nil || cleared == nil {
-		t.Fatalf("agent bead after the clear: %+v, %v", cleared, err)
-	}
-	if cleared.HookBead != "" || cleared.AgentState != string(beads.AgentStateIdle) {
-		t.Fatalf("after the clear: hook %q state %q, want empty hook and idle", cleared.HookBead, cleared.AgentState)
-	}
-
-	restore()
-	_, back, err := beads.GetAgentBead(db, "gt-gastown-polecat-nux")
-	if err != nil || back == nil {
-		t.Fatalf("agent bead after the restore: %+v, %v", back, err)
-	}
-	if back.HookBead != "gt-base-123" || back.AgentState != "working" {
-		t.Errorf("after the restore: hook %q state %q, want gt-base-123 and working", back.HookBead, back.AgentState)
-	}
-
-	// A restore that runs twice (an error path and a rollback) is the same
-	// restore, not a second write of stale state.
-	restore()
-	_, again, err := beads.GetAgentBead(db, "gt-gastown-polecat-nux")
-	if err != nil || again == nil {
-		t.Fatalf("agent bead after the second restore: %+v, %v", again, err)
-	}
-	if again.HookBead != "gt-base-123" || again.AgentState != "working" {
-		t.Errorf("second restore: hook %q state %q, want gt-base-123 and working", again.HookBead, again.AgentState)
-	}
+// recordingBdRunner stands in for bd in a client built with
+// beads.WithDirRunner: it records every call that is not the --allow-stale
+// probe and fails any call the test did not allow. A production path that
+// writes through its store therefore cannot do so unseen.
+type recordingBdRunner struct {
+	allowUpdateOn map[string]bool
+	calls         [][]string
 }
 
-// TestClearReassignedPolecatStateWithoutABeadStillClears: a holder whose agent
-// bead cannot be read has nothing to restore; the clear still runs and the
-// returned restore is a no-op.
-func TestClearReassignedPolecatStateWithoutABeadStillClears(t *testing.T) {
-	t.Parallel()
-	db := beadsfake.New()
-	db.Seed(beads.Issue{ID: "gt-other", Title: "not an agent bead", Status: "open"})
-
-	restore := clearReassignedPolecatStateIn(db, "gt-gastown-polecat-nux")
-	if restore == nil {
-		t.Fatal("clearReassignedPolecatStateIn returned no restore")
+func (r *recordingBdRunner) run(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
+	if len(args) == 2 && args[0] == "--allow-stale" && args[1] == "version" {
+		// Answer the capability probe without the flag, so a call's argv
+		// stays the verb the test reads.
+		return nil, []byte("unknown flag: --allow-stale\n"), nil
 	}
-	restore()
+	r.calls = append(r.calls, append([]string(nil), args...))
+	if len(args) >= 2 && args[0] == "update" && r.allowUpdateOn[args[1]] {
+		return nil, nil, nil
+	}
+	return nil, []byte("unexpected bd call: " + strings.Join(args, " ")), errors.New("unexpected bd call")
+}
+
+// callsNaming lists the recorded calls whose argv names id.
+func (r *recordingBdRunner) callsNaming(id string) []string {
+	var out []string
+	for _, call := range r.calls {
+		for _, arg := range call {
+			if arg == id {
+				out = append(out, strings.Join(call, " "))
+				break
+			}
+		}
+	}
+	return out
+}
+
+// recordingStore is a bead store that records the ids its writes name, so a
+// test can see what a production path changed through the store it holds.
+type recordingStore struct {
+	beads.Client
+	comments []string
+	updates  []string
+}
+
+func (r *recordingStore) AddComment(id, text string) error {
+	r.comments = append(r.comments, id)
+	return r.Client.AddComment(id, text)
+}
+
+func (r *recordingStore) Update(id string, opts beads.UpdateOptions) error {
+	r.updates = append(r.updates, id)
+	return r.Client.Update(id, opts)
+}
+
+// wrote reports every id either write named.
+func (r *recordingStore) wrote() []string {
+	return append(append([]string(nil), r.comments...), r.updates...)
+}
+
+// TestAgentBeadRetireSlingWritesNoAgentBead: a force-reassign sling and a
+// polecat work release take the seat's state from its intent record and make
+// no agent-bead write (gt-ei8sun).
+//
+// The source scan is the guard: the reassignment subtest runs a harness that
+// replaces the sling's stores, so a restored production clear would never
+// reach its recording store. The scan reads every non-test .go file of
+// internal/cmd and fails when one names the deleted clear or slot reset. The
+// subtests prove what the two paths do record: the reassignment on the work
+// bead and the release of the work bead.
+func TestAgentBeadRetireSlingWritesNoAgentBead(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a reassigning sling writes no agent bead", func(t *testing.T) {
+		t.Parallel()
+		runner := &recordingBdRunner{allowUpdateOn: map[string]bool{}}
+		db := beadsfake.New(beadsfake.WithPrefix("gt"))
+		db.Seed(beads.Issue{ID: slingBead, Title: "work", Status: string(beads.StatusHooked)})
+		rec := &recordingStore{Client: db}
+		stores := slingStores{
+			pinned: func(string) slingStore { return rec },
+			routed: func(string) slingStore { return rec },
+			opts:   []beads.Option{beads.WithDirRunner(runner.run)},
+		}
+
+		h := newSlingHarness(t)
+		// Run the reassignment record the sling now makes over the recorded
+		// store, rather than the harness's log line, to prove where the
+		// reassignment lands: on the work bead. This subtest is not the guard
+		// against a restored clear (the harness replaces the sling's stores);
+		// the source scan is.
+		h.run.recordReassignment = func(townRoot, id, from, to, requester string) {
+			h.record("reassign %s %s -> %s", id, from, to)
+			stores.recordReassignment(func(string, string) []string { return nil }, io.Discard, townRoot, id, from, to, requester)
+		}
+		h.addBead(slingBead, beadInfo{Status: "hooked", Assignee: "gastown/polecats/Nux"})
+		p := executeParams()
+		p.Force = true
+		if _, err := h.run.executeSling(p); err != nil {
+			t.Fatalf("executeSling: %v", err)
+		}
+		h.wantCalls("reassign", "reassign gt-abc123 gastown/polecats/Nux -> gastown/polecats/Toast")
+		if !slices.Contains(rec.comments, slingBead) {
+			t.Fatalf("the reassignment was not recorded on the work bead: writes %v", rec.wrote())
+		}
+		client := agentIDToBeadID("gastown/polecats/Nux", slingTestTown)
+		if slices.Contains(rec.wrote(), client) {
+			t.Errorf("the reassigning sling wrote the agent bead %s: %v", client, rec.wrote())
+		}
+		if calls := runner.callsNaming(client); len(calls) != 0 {
+			t.Errorf("the reassigning sling touched the agent bead %s: %v", client, calls)
+		}
+	})
+
+	t.Run("a work release writes no agent bead", func(t *testing.T) {
+		t.Parallel()
+		const me = "gastown/polecats/basalt"
+		townRoot := t.TempDir()
+		runner := &recordingBdRunner{allowUpdateOn: map[string]bool{"gt-x": true}}
+		db := beadsfake.New(beadsfake.WithPrefix("gt"))
+		db.Seed(beads.Issue{ID: "gt-x", Title: "work", Status: string(beads.StatusHooked), Assignee: me})
+
+		rel := bdPolecatWorkReleaser{
+			townRoot:    townRoot,
+			hookWorkDir: t.TempDir(),
+			stores: slingStores{
+				pinned: func(string) slingStore { return db },
+				opts:   []beads.Option{beads.WithDirRunner(runner.run)},
+			},
+		}
+		out := releasePolecatWork(rel, me, "gt-x")
+		if !out.Released {
+			t.Fatalf("release = %+v, want the bead released", out)
+		}
+		client := agentIDToBeadID(me, townRoot)
+		if calls := runner.callsNaming(client); len(calls) != 0 {
+			t.Errorf("the work release touched the agent bead %s: %v", client, calls)
+		}
+	})
+
+	t.Run("sling sources name no deleted agent-bead write", func(t *testing.T) {
+		t.Parallel()
+		repoRoot := modroot.Root(t)
+		tree := gosrc.For(repoRoot)
+		dir := filepath.Join(repoRoot, "internal", "cmd")
+		// The clear this change deleted and the slot reset it removed, matched
+		// as a call, a selector or an alias. Every non-test file of the
+		// package is read, so a restored clear fails wherever it is put back.
+		isRemoved := func(name string) bool {
+			return strings.HasPrefix(name, "clearReassigned") ||
+				strings.HasPrefix(name, "ClearReassigned") ||
+				name == "ResetSlot"
+		}
+		entries, err := tree.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read %s: %v", dir, err)
+		}
+		scanned := 0
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			file, err := tree.Parse(filepath.Join(dir, name), 0)
+			if err != nil {
+				t.Fatalf("parse %s: %v", name, err)
+			}
+			scanned++
+			ast.Inspect(file, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				if !ok || !isRemoved(id.Name) {
+					return true
+				}
+				t.Errorf("%s names the removed agent-bead write %s; the seat's state lives in its intent record",
+					tree.FileSet().Position(id.Pos()).String(), id.Name)
+				return true
+			})
+		}
+		if scanned == 0 {
+			t.Fatalf("read no non-test Go files under %s: the guard would pass vacuously", dir)
+		}
+	})
 }

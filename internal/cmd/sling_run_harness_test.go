@@ -229,11 +229,7 @@ func newSlingHarness(t *testing.T) *slingHarness {
 		wakeRig:   func(rig string) { h.record("wake rig %s", rig) },
 
 		requester: func() string { return "tester" },
-		clearReassigned: func(_, assignee string) func() {
-			h.record("clear reassigned %s", assignee)
-			return func() { h.record("restore reassigned %s", assignee) }
-		},
-		unhook: func(_, id string) error { h.record("unhook %s", id); return nil },
+		unhook:    func(_, id string) error { h.record("unhook %s", id); return nil },
 		recordReassignment: func(_, id, from, to, _ string) {
 			h.record("reassign %s %s -> %s", id, from, to)
 		},
@@ -411,7 +407,6 @@ func (r harnessReleaser) RestoreBead(id, expected, expectedStatus, status, assig
 }
 
 func (harnessReleaser) ReleaseBead(_, _ string) (bool, error) { return false, nil }
-func (harnessReleaser) ResetSlot(string) error                { return nil }
 func (harnessReleaser) Annotate(_, _ string) error            { return nil }
 
 // fakeSlingContexts is a rig's sling contexts: none exist, and every lookup

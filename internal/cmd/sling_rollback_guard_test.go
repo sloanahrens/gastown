@@ -33,12 +33,11 @@ func TestCleanupSpawnedPolecatWorkRespectsProvenance(t *testing.T) {
 		created      bool
 		wantRemoved  bool
 		wantBranchRm bool
-		wantReset    bool
 	}{
 		{name: "fresh spawn, created branch", fresh: true, created: true, wantRemoved: true, wantBranchRm: true},
 		{name: "fresh spawn, resumed branch", fresh: true, created: false, wantRemoved: true},
-		{name: "reused sandbox, created branch", fresh: false, created: true, wantReset: true},
-		{name: "reused sandbox, resumed branch", fresh: false, created: false, wantReset: true},
+		{name: "reused sandbox, created branch", fresh: false, created: true},
+		{name: "reused sandbox, resumed branch", fresh: false, created: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,9 +56,6 @@ func TestCleanupSpawnedPolecatWorkRespectsProvenance(t *testing.T) {
 			}
 			if got := len(sb.branches) == 1; got != tc.wantBranchRm {
 				t.Errorf("branch delete = %v, want %v", sb.branches, tc.wantBranchRm)
-			}
-			if got := len(rel.resets) == 1; got != tc.wantReset {
-				t.Errorf("slot reset = %v, want %v", rel.resets, tc.wantReset)
 			}
 			if len(rel.released) != 1 {
 				t.Errorf("the hook this sling set must be released, got %v", rel.released)

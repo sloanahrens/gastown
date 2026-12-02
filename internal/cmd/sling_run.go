@@ -166,7 +166,6 @@ type slingDeps struct {
 
 	// Reassignment away from a previous holder.
 	requester          func() string
-	clearReassigned    func(townRoot, assignee string) (restore func())
 	unhook             func(townRoot, beadID string) error
 	recordReassignment func(townRoot, beadID, from, to, requester string)
 
@@ -304,9 +303,8 @@ func realSlingDepsFor(stores slingStores) *slingDeps {
 		peekNamed:      peekNamedPolecatSling,
 		wakeRig:        wakeRigAgents,
 
-		requester:       reassignRequester,
-		clearReassigned: func(townRoot, assignee string) func() { return clearReassignedPolecatState(stores, townRoot, assignee) },
-		unhook:          func(townRoot, beadID string) error { return unhookFromPreviousOwner(stores, townRoot, beadID) },
+		requester: reassignRequester,
+		unhook:    func(townRoot, beadID string) error { return unhookFromPreviousOwner(stores, townRoot, beadID) },
 		recordReassignment: func(townRoot, beadID, from, to, requester string) {
 			recordReassignment(stores, townRoot, beadID, from, to, requester)
 		},

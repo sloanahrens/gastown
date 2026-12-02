@@ -203,12 +203,11 @@ func TestSlingAlreadyAssigned(t *testing.T) {
 		if err := h.sling(slingBead, holder); err != nil {
 			t.Fatalf("sling: %v", err)
 		}
-		h.wantCalls("clear reassigned", "clear reassigned "+holder)
 		h.wantCalls("unhook", "unhook "+slingBead)
 		h.wantCalls("hook", "hook gt-abc123 "+holder)
 		h.wantNo("survival guard")
 	})
-	t.Run("force reassign restores the holder when the sling fails", func(t *testing.T) {
+	t.Run("force reassign fails cleanly when the hook fails", func(t *testing.T) {
 		t.Parallel()
 		h := newSlingHarness(t)
 		h.addBead(slingBead, beadInfo{Status: "hooked", Assignee: holder})
@@ -217,11 +216,6 @@ func TestSlingAlreadyAssigned(t *testing.T) {
 		if err := h.sling(slingBead, holder); err == nil {
 			t.Fatal("sling succeeded, want the hook failure to roll it back")
 		}
-		// The clear ran (it must, before the bead is judged as free), and the
-		// rollback put the outgoing holder's state back with the bead
-		// (gt-u0zq0).
-		h.wantCalls("clear reassigned", "clear reassigned "+holder)
-		h.wantCalls("restore reassigned", "restore reassigned "+holder)
 	})
 	t.Run("force reassign to a crew target restores the bead when the sling fails", func(t *testing.T) {
 		t.Parallel()

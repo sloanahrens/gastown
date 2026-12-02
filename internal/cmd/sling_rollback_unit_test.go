@@ -152,8 +152,8 @@ func TestSlingRollbackWithoutASpawnTouchesNothing(t *testing.T) {
 	t.Parallel()
 	f := newRollbackFixture(t, nil, nil)
 	f.r.rollback(nil, "", "")
-	if f.seats != 0 || len(f.sb.removed)+len(f.sb.branches)+len(f.rel.resets) != 0 {
-		t.Fatalf("seats %d, removed %v, branches %v, resets %v", f.seats, f.sb.removed, f.sb.branches, f.rel.resets)
+	if f.seats != 0 || len(f.sb.removed)+len(f.sb.branches) != 0 {
+		t.Fatalf("seats %d, removed %v, branches %v", f.seats, f.sb.removed, f.sb.branches)
 	}
 }
 
