@@ -1,10 +1,14 @@
 package testutil
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"time"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/testcontainers/testcontainers-go"
 )
 
 // containerInitOutcome is what a failed container-backed bd init means for the
@@ -47,8 +51,38 @@ func classifyContainerInit(b *beads.Beads, err error) containerInitOutcome {
 // exists to catch (gt-cbtl).
 func FailContainerInit(t *testing.T, b *beads.Beads, err error) {
 	t.Helper()
+	state, logTail := dockerContainerReads(doltCtr)
+	failContainerInit(t, b, err, state, logTail)
+}
+
+// failContainerInit is FailContainerInit with the gone-container reads passed
+// in, so a test drives the failure without a container (gt-z0l8xi).
+func failContainerInit(t testing.TB, b *beads.Beads, err error, state containerState, logTail containerLog) {
+	t.Helper()
 	if classifyContainerInit(b, err) == containerInitGone {
-		t.Fatalf("bd init failed: the test Dolt container is gone: %v", err)
+		t.Fatalf("bd init failed: the test Dolt container is gone: %v: %s", err, goneContainerDetail(context.Background(), state, logTail))
+		return
 	}
 	t.Fatalf("bd init failed: %v", err)
+}
+
+// dockerContainerReads returns how the gone-container failure reads ctr; a nil
+// ctr yields nil reads, which the detail names as no container started.
+func dockerContainerReads(ctr testcontainers.Container) (containerState, containerLog) {
+	if noContainer(ctr) {
+		return nil, nil
+	}
+	return func(ctx context.Context) (string, int, bool, time.Time, error) {
+			st, err := ctr.State(ctx)
+			if err != nil {
+				return "", 0, false, time.Time{}, err
+			}
+			finished, err := time.Parse(time.RFC3339Nano, st.FinishedAt)
+			if err != nil {
+				return "", 0, false, time.Time{}, fmt.Errorf("finish time %q is not RFC 3339: %w", st.FinishedAt, err)
+			}
+			return string(st.Status), st.ExitCode, st.OOMKilled, finished, nil
+		}, func(ctx context.Context) (string, error) {
+			return containerLogTail(ctx, ctr)
+		}
 }

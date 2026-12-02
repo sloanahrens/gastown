@@ -2,10 +2,16 @@ package testutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/testcontainers/testcontainers-go"
 )
 
 // TestUnrelatedInitErrorFailsTheTest pins the classification FailContainerInit
@@ -79,5 +85,69 @@ func TestUnrelatedInitErrorFailsTheTest(t *testing.T) {
 				t.Errorf("classifyContainerInit(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
+	}
+}
+
+// fakeDoltContainer answers dockerContainerReads' two reads; any other read hits the nil embedded interface.
+type fakeDoltContainer struct {
+	testcontainers.Container
+	state *container.State
+	err   error
+	tail  string
+}
+
+func (f fakeDoltContainer) State(context.Context) (*container.State, error) { return f.state, f.err }
+func (f fakeDoltContainer) Logs(context.Context) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(f.tail)), nil
+}
+
+// recordingFatal records the message a failed test would carry, without failing this one.
+type recordingFatal struct {
+	testing.TB
+	msg string
+}
+
+func (r *recordingFatal) Fatalf(format string, args ...any) { r.msg = fmt.Sprintf(format, args...) }
+
+// TestGoneContainerFailureCarriesDetail: a gone container fails with the original message, then how it ended and its log tail (gt-z0l8xi).
+func TestGoneContainerFailureCarriesDetail(t *testing.T) {
+	t.Parallel()
+	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
+	gone := fmt.Errorf("bd init --prefix pt1a2b --quiet --server-port 55107: read tcp 127.0.0.1:65473->127.0.0.1:55107: i/o timeout")
+	const tail = "Server ready. Accepting connections."
+	finished := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		ctr  fakeDoltContainer
+		want []string
+	}{
+		{
+			name: "detail follows the original message",
+			ctr:  fakeDoltContainer{state: &container.State{Status: "exited", ExitCode: 137, OOMKilled: true, FinishedAt: finished.Format(time.RFC3339Nano)}, tail: tail},
+			want: []string{"status exited, exit code 137, OOM-killed, finished " + finished.Format(time.RFC3339), fmt.Sprintf("--- container logs (last %d lines) ---", startupLogTailLines), tail},
+		},
+		{
+			name: "failed state read",
+			ctr:  fakeDoltContainer{err: errors.New("docker daemon refused"), tail: tail},
+			want: []string{"container state unavailable: docker daemon refused", tail},
+		},
+		{
+			name: "unreadable finish time",
+			ctr:  fakeDoltContainer{state: &container.State{Status: "exited", FinishedAt: "yesterday"}, tail: tail},
+			want: []string{`container state unavailable: finish time "yesterday" is not RFC 3339`},
+		},
+	}
+	for _, tt := range tests {
+		fatal := &recordingFatal{TB: t}
+		state, logTail := dockerContainerReads(tt.ctr)
+		failContainerInit(fatal, b, gone, state, logTail)
+		if !strings.HasPrefix(fatal.msg, "bd init failed: the test Dolt container is gone: "+gone.Error()+": ") {
+			t.Fatalf("%s: failure = %q, want the original gone message first", tt.name, fatal.msg)
+		}
+		for _, want := range tt.want {
+			if !strings.Contains(fatal.msg, want) {
+				t.Errorf("%s: failure = %q, want it to name %q", tt.name, fatal.msg, want)
+			}
+		}
 	}
 }
