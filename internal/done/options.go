@@ -117,8 +117,9 @@ type Options struct {
 	// record on the same bead. The callback folds it into its own agent-bead
 	// write, so the run's terminal state is one Dolt commit rather than four,
 	// and returns consumed=true once it has written pending (on a failure after
-	// the bead was resolved too). consumed=false means the callback could not
-	// address the bead and the run writes pending itself.
+	// the bead was resolved too), or once a refused close left the turn's end on
+	// the seat's record. consumed=false means the callback could not address the
+	// bead, or its final write failed, and the run records the turn's end itself.
 	RecordAgentState func(cwd, townRoot, exitType, issueID string, pending beads.AgentFieldUpdates) (consumed bool, err error)
 
 	// RecordFindings records Options.Findings on the source bead issueID. Run

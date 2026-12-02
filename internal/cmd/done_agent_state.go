@@ -355,16 +355,20 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 		// pending carries, and the work bead it was on. TurnState stays empty:
 		// those refusals leave the session up to retry the same turn, so no
 		// agent state has ended. The agent bead is left as it was; the record
-		// is the copy readers use. A record that names a work bead answers the
-		// reclaim with its cleanup status, an empty one included: an empty
-		// status is unsafe, so the seat goes to the full check. A record that
-		// answers no state falls back to the agent bead's last cleanup_status,
-		// which may be stale; the overseer accepted that window (gt-pnce0z).
+		// is the copy readers use, and a record that names a work bead answers
+		// the reclaim with its cleanup status, an empty one included.
 		e.recordTurnEnd(townRoot, roleInfo, intent.TurnEnd{
 			CleanupStatus: cleanupStatusFromPending(pending),
 			ExitType:      exitType,
 			WorkBead:      hookedBeadID,
 		})
+		// A refused close that carried completion metadata returns its error with
+		// the turn's end recorded here, as it did when this wrote the metadata to
+		// the agent bead: the caller owes no second record, whose turn_state would
+		// replace the empty one this attempt left.
+		if err != nil && pending != (beads.AgentFieldUpdates{}) {
+			consumed = true
+		}
 	}()
 
 	// Workflow step beads (*-wfs-*) are ephemeral formula steps managed by the workflow

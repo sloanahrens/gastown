@@ -156,6 +156,7 @@ func TestAgentBeadRetireRefusedCloseRecord(t *testing.T) {
 		readErr       error
 		finalWriteErr error
 		noCleanup     bool
+		wantConsumed  bool
 		wantTurnState string
 		wantCleanup   string
 		wantUpdates   int32
@@ -163,6 +164,7 @@ func TestAgentBeadRetireRefusedCloseRecord(t *testing.T) {
 		{
 			name:          "fatal close refusal",
 			readErr:       readErr,
+			wantConsumed:  true,
 			wantTurnState: "",
 			wantCleanup:   "clean",
 			wantUpdates:   0,
@@ -180,6 +182,7 @@ func TestAgentBeadRetireRefusedCloseRecord(t *testing.T) {
 			name:          "fatal close refusal without cleanup status",
 			readErr:       readErr,
 			noCleanup:     true,
+			wantConsumed:  true,
 			wantTurnState: "",
 			wantCleanup:   "",
 			wantUpdates:   0,
@@ -220,8 +223,8 @@ func TestAgentBeadRetireRefusedCloseRecord(t *testing.T) {
 			case tt.readErr == nil && err != nil:
 				t.Fatalf("gt done over a failed final write = %v, want nil", err)
 			}
-			if consumed {
-				t.Error("consumed = true: the caller would take a refused write as done")
+			if consumed != tt.wantConsumed {
+				t.Errorf("consumed = %v, want %v: a refused close must not leave the caller to record a done turn over the empty one", consumed, tt.wantConsumed)
 			}
 			if got := probe.updates.Load(); got != tt.wantUpdates {
 				t.Errorf("agent bead written %d times, want %d", got, tt.wantUpdates)
