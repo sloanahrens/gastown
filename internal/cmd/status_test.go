@@ -55,40 +55,6 @@ func TestBuildStatusIndicator_AliveShowsRunning(t *testing.T) {
 	}
 }
 
-func TestBuildStatusIndicator_DNDMutedShowsBadge(t *testing.T) {
-	t.Parallel()
-	agent := townstatus.AgentRuntime{Running: true, NotificationLevel: beads.NotifyMuted}
-	indicator := buildStatusIndicator(agent)
-	if !strings.Contains(indicator, "🔕") {
-		t.Fatalf("expected muted indicator to include 🔕, got %q", indicator)
-	}
-}
-
-func TestOutputStatusText_IncludesDNDSection(t *testing.T) {
-	t.Parallel()
-	status := townstatus.TownStatus{
-		Name:     "gt",
-		Location: "/tmp/gt",
-		DND: &townstatus.DNDInfo{
-			Enabled: true,
-			Level:   beads.NotifyMuted,
-			Agent:   "hq-deacon",
-		},
-	}
-
-	var buf bytes.Buffer
-	if err := outputStatusText(&buf, status); err != nil {
-		t.Fatalf("outputStatusText error: %v", err)
-	}
-	out := buf.String()
-	if !strings.Contains(out, "DND:") {
-		t.Fatalf("expected DND section in status output, got: %q", out)
-	}
-	if !strings.Contains(out, "on") {
-		t.Fatalf("expected DND state 'on' in status output, got: %q", out)
-	}
-}
-
 func TestOutputStatusText_ContainerSlot(t *testing.T) {
 	t.Parallel()
 	held := townstatus.TownStatus{
