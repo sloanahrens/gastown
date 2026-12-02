@@ -51,9 +51,38 @@ func TestRigRowsCountsAreAbsentWhenUnreadableAndZeroWhenRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"name":"gastown","seats":0,"ready":0,"landing":0},{"name":"beads","seats":0}]`
+	want := `[{"name":"gastown","seats":0,"working":0,"ready":0,"landing":0},{"name":"beads","seats":0,"working":0}]`
 	if string(b) != want {
 		t.Errorf("payload = %s\nwant       %s", b, want)
+	}
+}
+
+// Working counts the rig's polecats in state working, read from the same list as
+// Seats. A rig with none working reads zero, and a failed seat read leaves it
+// unknown, as it leaves Seats. A stalled polecat is neither a seat nor working.
+func TestRigRowsCountWorking(t *testing.T) {
+	t.Parallel()
+	q := &Queue{Rigs: []Rig{{Name: "gastown"}, {Name: "mango"}}}
+	polecats := []Polecat{
+		{Rig: "gastown", Name: "a", State: StateWorking},
+		{Rig: "gastown", Name: "b", State: StateWorking},
+		{Rig: "gastown", Name: "c", State: StateIdle},
+		{Rig: "gastown", Name: "d", State: StateStalled},
+		{Rig: "mango", Name: "e", State: StateIdle},
+	}
+	b, err := json.Marshal(RigRows(q, polecats, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"name":"gastown","seats":1,"working":2},{"name":"mango","seats":1,"working":0}]`; string(b) != want {
+		t.Errorf("payload = %s\nwant       %s", b, want)
+	}
+	b, err = json.Marshal(RigRows(q, nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"name":"gastown"},{"name":"mango"}]`; string(b) != want {
+		t.Errorf("unread payload = %s, want %s (no seat or working count)", b, want)
 	}
 }
 
@@ -98,8 +127,8 @@ func TestRigRowsCarryTheRigsNameTheme(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"name":"gastown","seats":0,"theme":"mad-max","names":["furiosa","nux"]},` +
-		`{"name":"harbor","seats":0,"theme":"beadwork"},{"name":"legacy","seats":0}]`
+	want := `[{"name":"gastown","seats":0,"working":0,"theme":"mad-max","names":["furiosa","nux"]},` +
+		`{"name":"harbor","seats":0,"working":0,"theme":"beadwork"},{"name":"legacy","seats":0,"working":0}]`
 	if string(b) != want {
 		t.Errorf("payload = %s\nwant       %s", b, want)
 	}
