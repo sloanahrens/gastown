@@ -426,6 +426,85 @@ func TestCheckPolecatSafetyOfAGoneSandboxSeat(t *testing.T) {
 	}
 }
 
+// goneSeatNukeCheck runs the nuke safety check for a done gone sandbox seat
+// whose agent bead recorded no branch, returning the branch origin was asked
+// about, "" when it was not (gt-r7bhxl).
+func goneSeatNukeCheck(t *testing.T, judged polecat.LiveGitState, onOrigin bool) (result *SafetyCheckResult, asked string) {
+	t.Helper()
+	town := t.TempDir()
+	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+	fake := mrlessBeads{beadsfake.New()}
+	agentID := polecatBeadIDForRig(r, "gastown", "ember")
+	if _, err := fake.Create(beads.CreateOptions{
+		ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
+		Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
+			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateDone),
+			CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
+			LastSourceIssue: "gt-work",
+		}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
+		t.Fatal(err)
+	}
+	env := sandboxSeatEnv{
+		probe: func(string, string) (polecat.LiveGitState, bool) {
+			return polecat.SandboxSeatGitState("", false, nil, "gt-ember"), true
+		},
+		hostGitState: func(_ polecat.LiveGitState, _, _, recorded string) polecat.LiveGitState {
+			if recorded != "" {
+				t.Errorf("host judgement was given recorded branch %q; the bead recorded none", recorded)
+			}
+			return judged
+		},
+		remoteBranch: func(_, branch string) (bool, error) {
+			asked = branch
+			return onOrigin, nil
+		},
+	}
+	get := func(string) (*polecat.Polecat, error) {
+		return &polecat.Polecat{Name: "ember", ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}, nil
+	}
+	return checkPolecatSafetyWith("gastown", "ember", r, get, fake, env), asked
+}
+
+// A gone sandbox seat whose judged branch is on origin is not refused (gt-r7bhxl).
+func TestNukeGateGoneSeatBranchOnOrigin(t *testing.T) {
+	t.Parallel()
+	const judgedBranch = "polecat/ember/gt-work+j2"
+	result, asked := goneSeatNukeCheck(t, polecat.LiveGitState{Branch: judgedBranch, Source: polecat.GitStateSourceLive}, true)
+	if joined := strings.Join(result.Reasons, " | "); len(result.Reasons) != 0 {
+		t.Fatalf("nuke refused a gone seat whose judged branch is on origin: %s", joined)
+	}
+	if asked != judgedBranch {
+		t.Fatalf("origin was asked about %q, want the judged branch %q", asked, judgedBranch)
+	}
+}
+
+// A gone sandbox seat keeps the fail-closed answers when the judged branch
+// cannot clear it: absent from origin is work lost, blank is unknown (gt-r7bhxl).
+func TestNukeGateGoneSeatBranchNotOnOrigin(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		judged polecat.LiveGitState
+		want   string
+	}{
+		{"judged_branch_absent_from_origin", polecat.LiveGitState{Branch: "polecat/ember/gt-work+j2", Source: polecat.GitStateSourceLive}, "work lost: sandbox gone with gt-work unfinished"},
+		{"blank_judged_branch", polecat.LiveGitState{Source: polecat.GitStateSourceLive}, "cannot check whether the sandbox's work survived"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result, _ := goneSeatNukeCheck(t, tt.judged, false)
+			if joined := strings.Join(result.Reasons, " | "); !strings.Contains(joined, tt.want) {
+				t.Fatalf("reasons = %q, want one containing %q", joined, tt.want)
+			}
+		})
+	}
+}
+
 // A sandbox seat the patrol calls dead is never nuked with its work at risk.
 // While the gateway still lists the sandbox its git state cannot be measured, so
 // the gate refuses on the work the seat holds against the bead; once the gateway
