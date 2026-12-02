@@ -356,9 +356,8 @@ func TestPoolDeadReadFreesACleanProbeWithoutACleanupStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	reads := poolSeatReads{
-		agentBead: func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
-			return &beads.Issue{ID: "gt-gastown-polecat-ember"},
-				&beads.AgentFields{AgentState: "done", Branch: "polecat/gt-x", HookBead: ""}, nil
+		seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+			return &beads.AgentFields{AgentState: "done", Branch: "polecat/gt-x", HookBead: ""}, nil
 		},
 		assigned: func(assignedIssueLookup, string, string) polecatActiveWorkEvidence {
 			return polecatActiveWorkEvidence{}
@@ -396,8 +395,8 @@ func TestPoolCountsAWorkingSeatWithARunningSession(t *testing.T) {
 
 	fields := &beads.AgentFields{AgentState: "working", CleanupStatus: "clean", ActiveMR: "gt-mr"}
 	reads := poolSeatReads{
-		agentBead: func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
-			return &beads.Issue{ID: "gt-gastown-polecat-ember"}, fields, nil
+		seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+			return fields, nil
 		},
 		assigned: func(assignedIssueLookup, string, string) polecatActiveWorkEvidence {
 			return polecatActiveWorkEvidence{}
