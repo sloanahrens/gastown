@@ -1074,15 +1074,23 @@ func (h *Hub) pollNews() {
 // pollDeploys reads the deploy workflows' runs. It is a poller of its own
 // rather than part of the Forgejo feed's refresh so the block keeps its own
 // 60s clock: a stage change and a run picking up a runner are the two things
-// on this page an operator watches in minutes, not three.
+// on this page an operator watches in minutes, not three. A nil read is a
+// failed one that keeps the last good block, so the page ages and greys it
+// rather than drawing figures from a reader that has hung (gt-ve899w).
 func (h *Hub) pollDeploys() {
-	d := h.cfg.Deploys()
-	if d == nil {
+	if h.cfg.Deploys == nil {
 		return
 	}
+	d := h.cfg.Deploys()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if d == nil {
+		h.readFailedLocked(SourceDeploys, h.cfg.DeploysEvery)
+		h.publishLocked()
+		return
+	}
 	h.state.Deploys = d
+	h.readOKLocked(SourceDeploys, h.cfg.DeploysEvery)
 	h.publishLocked()
 }
 
