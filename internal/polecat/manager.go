@@ -4740,23 +4740,25 @@ func (m *Manager) DetectStalePolecats(threshold int) ([]*StalenessInfo, error) {
 			info.HasUncommittedWork = true
 		}
 
-		// A seat whose intent record names a turn state is judged from the
-		// record, never the agent bead: a stuck or awaiting-gate turn protects
-		// it. A record with no turn state — empty, or naming only a work bead
-		// — leaves the bead's state as the answer, so the protection the bead
-		// records is never dropped. An unreadable record is returned, never
-		// read as a free seat (gt-gbtpjw).
+		// A record that names a turn state, or is slung and still working,
+		// answers the seat's state itself: a stuck or awaiting-gate turn, or a
+		// live sling, protects it. A record naming only a work bead answers
+		// done with no turn state, so it keeps the agent bead's state, which
+		// protects an awaiting-gate seat from cleanup; a silent record does
+		// too. An unreadable record is returned, never read as a free seat
+		// (gt-gbtpjw).
 		facts, readErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, p.Name))
 		if readErr != nil {
 			return nil, readErr
 		}
-		if facts.TurnState != "" {
-			info.AgentState = facts.TurnState
+		fields, answered := AgentFieldsFromFacts(facts)
+		if facts.TurnState != "" || (answered && fields.AgentState == string(beads.AgentStateWorking)) {
+			info.AgentState = fields.AgentState
 		} else {
 			agentID := m.agentBeadID(p.Name)
-			_, fields, berr := beads.GetAgentBead(m.agentBeads(), agentID)
-			if berr == nil && fields != nil {
-				info.AgentState = fields.AgentState
+			_, beadFields, berr := beads.GetAgentBead(m.agentBeads(), agentID)
+			if berr == nil && beadFields != nil {
+				info.AgentState = beadFields.AgentState
 			}
 		}
 
