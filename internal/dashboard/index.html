@@ -3442,9 +3442,15 @@ function jobMark(r) {
 // jobStatWords is a headline stat as the row draws it: a percentage as itself,
 // a byte count in GiB, a millisecond figure as a duration, and a stat this page
 // does not know with its name beside the raw figure rather than a guessed unit.
+// A gc that freed nothing or grew the database reports reclaimed_bytes at or
+// below zero, so the row names which way the figure went rather than drawing a
+// negative "reclaimed" (gt-x1s8op).
 function jobStatWords(h) {
   if (!h || typeof h.value !== "number") return "";
   if (h.name === "used_percent") return h.value + "%";
+  if (h.name === "reclaimed_bytes") {
+    return h.value < 0 ? "grew " + diskGiB(-h.value) + " GiB" : diskGiB(h.value) + " GiB reclaimed";
+  }
   if (JOBS_BYTE_STATS.includes(h.name)) return diskGiB(h.value) + " GiB";
   if (h.name === "duration_ms") return fmtDur(h.value / 1000);
   return h.value + (h.name ? " " + h.name : "");
