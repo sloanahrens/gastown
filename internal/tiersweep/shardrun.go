@@ -181,9 +181,19 @@ func (r *Runner) runShard(t *task, begin func()) packageResult {
 	}
 	var out bytes.Buffer
 	start := r.now()
+	stopPeak := func() (int64, error) { return 0, nil }
+	if r.Peak != nil {
+		stopPeak = r.Peak()
+	}
+	end := measureCgroup(r.Sample)
 	code, tests, err := r.execJSON(t.cwd, t.argv, &out)
+	memPeak, memPeakErr := stopPeak()
+	if memPeakErr != nil {
+		memPeak = 0
+	}
+	cgroup, cgroupErr := end()
 	t.text = out.String()
-	return packageResult{ran: true, code: code, start: start, tests: tests, logErr: err}
+	return packageResult{ran: true, code: code, start: start, tests: tests, logErr: err, cgroup: cgroup, cgroupErr: cgroupErr, memPeak: memPeak, memPeakErr: memPeakErr}
 }
 
 // finishGroup decides a sharded package's verdict and writes its one log: what
@@ -266,6 +276,8 @@ func (r *Runner) reportShard(tier string, t *task) {
 	res := t.result
 	r.addShardTiming(tier, t.name, res, t.shard)
 	r.addSlowTests(tier, t.name, res.tests)
+	r.cgroup.report(r.Stderr, res.cgroupErr)
+	r.cgroup.report(r.Stderr, res.memPeakErr)
 	if res.logErr != nil {
 		fmt.Fprintf(r.Stderr, "    shard %d/%d: %v\n", t.shard.index, t.shard.of, res.logErr)
 	}
@@ -278,12 +290,14 @@ func (r *Runner) addShardTiming(tier, name string, res packageResult, s *shardPa
 		return
 	}
 	r.Timings.Add(Timing{
-		Kind:    kindShard,
-		Tier:    tier,
-		Package: name,
-		WallMS:  r.now().Sub(res.start).Milliseconds(),
-		Exit:    res.code,
-		Start:   res.start.Format(time.RFC3339Nano),
-		Shard:   fmt.Sprintf("%d/%d", s.index, s.of),
+		Kind:         kindShard,
+		Tier:         tier,
+		Package:      name,
+		WallMS:       r.now().Sub(res.start).Milliseconds(),
+		Exit:         res.code,
+		Start:        res.start.Format(time.RFC3339Nano),
+		Shard:        fmt.Sprintf("%d/%d", s.index, s.of),
+		Cgroup:       res.cgroup,
+		MemPeakBytes: res.memPeak,
 	})
 }
