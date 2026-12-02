@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/storypoints"
 )
@@ -187,6 +189,10 @@ type Worker struct {
 	// whose record failed to write, or a landing. A human refusal keeps its
 	// ready label, so a later pass reads it and calls this again. nil skips it.
 	AfterRejected func(w land.Work)
+	// SeatAgentRecord answers the agent a polecat's seat record names, the sling's
+	// surviving statement of the agent the seat runs (gt-gznkza): a blank answer
+	// reads the agent bead, an error logs and records none, and nil skips it.
+	SeatAgentRecord func(polecat string) (string, error)
 	// AgentBeadID names the agent bead a polecat's seat wrote its agent on,
 	// which the worker reads to record the agent each landing ran on
 	// (gt-mukgk.6). The prefix is the town's, so the caller supplies the id;
@@ -1429,14 +1435,34 @@ func (w *Worker) actorRefusal(id, actor string) (key, msg string) {
 	return "", ""
 }
 
-// seatAgent is the agent a landing's polecat seat ran on: the agent line its
-// agent bead carries, which the sling wrote and the session's end leaves in
-// place (gt-mukgk.6). A crew landing has no seat, so its worker is empty and
-// it asks nobody. A bead the store does not have — a landing request naming a
-// seat that never wrote one, or an older agent bead with no agent line — is no
-// agent, never an error that would hold the landing.
+// SeatAgentRecordReader reads the agent a polecat's seat record under townRoot names, for a landing worker of rig (gt-gznkza).
+func SeatAgentRecordReader(townRoot, rig string) func(polecat string) (string, error) {
+	return func(polecat string) (string, error) {
+		rec, err := intent.Read(townRoot, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: polecat})
+		return rec.Agent, err
+	}
+}
+
+// seatAgent is the agent a landing's polecat seat ran on: the agent its seat
+// record names, which the sling wrote and the session's end leaves in place,
+// then the agent line its agent bead carries (gt-gznkza, gt-mukgk.6). A crew
+// landing has no seat and asks nobody. An unreadable record fails closed, so
+// it is logged and the landing records no agent; a missing bead is none.
 func (w *Worker) seatAgent(polecat string) string {
-	if w.AgentBeadID == nil || polecat == "" {
+	if polecat == "" {
+		return ""
+	}
+	if w.SeatAgentRecord != nil {
+		agent, err := w.SeatAgentRecord(polecat)
+		if err != nil {
+			w.logf("%s: reading the seat record: %v; the landing records no agent", polecat, err)
+			return ""
+		}
+		if agent = strings.TrimSpace(agent); agent != "" {
+			return agent
+		}
+	}
+	if w.AgentBeadID == nil {
 		return ""
 	}
 	id := w.AgentBeadID(polecat)
