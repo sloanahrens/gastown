@@ -31,7 +31,7 @@ func discoverRecordAgents(t *testing.T, r *rig.Rig, crews []string, agentBeads, 
 }
 
 // TestAgentsRecordRecord: the record's hook and state win over an agent bead
-// that still says idle with no hook, and the notification level stays the bead's.
+// that still says idle with no hook, and a polecat takes no notification level.
 func TestAgentsRecordRecord(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -50,8 +50,8 @@ func TestAgentsRecordRecord(t *testing.T) {
 	if a.State != "working" || a.HookBead != "mr-hook-1" || !a.HasWork || a.WorkTitle != "Pinned" {
 		t.Fatalf("agent = %+v, want working on mr-hook-1 (Pinned) from the record", a)
 	}
-	if a.NotificationLevel != "muted" {
-		t.Errorf("notification level = %q, want %q from the agent bead", a.NotificationLevel, "muted")
+	if a.NotificationLevel != "" {
+		t.Errorf("notification level = %q, want none for a polecat", a.NotificationLevel)
 	}
 }
 

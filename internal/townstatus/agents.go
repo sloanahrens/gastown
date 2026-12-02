@@ -203,8 +203,10 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 			agent.Running = allSessions[d.session]
 
 			issue := allAgentBeads[d.beadID]
-			// The notification level stays on the agent bead, which carries it.
-			if issue != nil {
+			// The notification level stays on the agent bead for every role but
+			// a polecat: a polecat's mute is dropped (overseer ruling
+			// 2026-12-01), so no level is read for it.
+			if issue != nil && d.role != constants.RolePolecat {
 				if fields := beads.ParseAgentFields(issue.Description); fields != nil {
 					agent.NotificationLevel = fields.NotificationLevel
 				}
