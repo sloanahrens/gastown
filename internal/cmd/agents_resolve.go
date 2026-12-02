@@ -124,14 +124,31 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
+// invalidPolecatRigArg refuses a rig value that is not one path element: a
+// path separator (including an empty element), "." or ".." would leave the
+// records directory, so it is an error rather than a name.
+func invalidPolecatRigArg(rig string) error {
+	if rig == "" {
+		return nil
+	}
+	if rig == "." || rig == ".." || strings.ContainsAny(rig, `/\`) {
+		return fmt.Errorf("invalid --rig %q: a rig name is a single name, not a path", rig)
+	}
+	return nil
+}
+
 // resolvePolecatRecord answers a polecat resolve from the town's newest intent
 // record, before any agent bead is read. handled is true only when it answered
 // (the id or the not-found diagnostic), false for other roles and failures. No
 // town root above cwd, or a record that cannot be read, is an error: neither is
-// read as "no recorded seat".
+// read as "no recorded seat". A rig value that is not a single name is refused
+// before any record path is built.
 func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string) (bool, error) {
 	if role != constants.RolePolecat {
 		return false, nil
+	}
+	if err := invalidPolecatRigArg(rig); err != nil {
+		return false, err
 	}
 	townRoot := beads.FindTownRoot(cwd)
 	if townRoot == "" {
@@ -142,6 +159,8 @@ func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string) (bool, erro
 		return false, err
 	}
 	if !found {
+		// A polecat with no intent record is not found; it no longer resolves
+		// through its agent bead, because every live polecat has a record (gt-lanw84).
 		message := fmt.Sprintf("no recorded seat found for role %q", role)
 		if rig != "" {
 			message += fmt.Sprintf(" in rig %q", rig)
