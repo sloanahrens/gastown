@@ -431,6 +431,15 @@ func ClearSubmitted(townRoot string, s Seat, actor string, now time.Time) error 
 // A hold is left alone, the way MarkSubmitted leaves one: an operator park or a
 // freeze still wins.
 func MarkSlung(townRoot string, s Seat, agent, actor string, now time.Time) error {
+	return markSlung(townRoot, s, agent, "", actor, now)
+}
+
+// markSlung is what a sling writes on an unheld record: the agent, nothing of
+// the previous session, and the trimmed bead when one claims the seat. A blank
+// bead leaves the slung bead and time empty. MarkSlung and RecordClaim share
+// it, so a claim takes every fact a sling takes.
+func markSlung(townRoot string, s Seat, agent, bead, actor string, now time.Time) error {
+	bead = strings.TrimSpace(bead)
 	_, err := Update(townRoot, s, func(r *Record) error {
 		if r.Held() {
 			return nil
@@ -452,10 +461,21 @@ func MarkSlung(townRoot string, s Seat, agent, actor string, now time.Time) erro
 		// bead for a session with no turn facts must not answer with the bead
 		// the last session already finished (gt-c8wyzi).
 		r.WorkBead, r.SubmittedAt = "", time.Time{}
+		if bead != "" {
+			r.SlungBead, r.SlungAt = bead, now.UTC()
+		}
 		r.Actor, r.UpdatedAt = actor, now.UTC()
 		return nil
 	})
 	return err
+}
+
+// RecordClaim claims the seat for a bead in one write: everything MarkSlung
+// records for a new session, and then the trimmed bead as SlungBead and now as
+// SlungAt, so the seat is taken from the moment it is allocated. A blank bead
+// records the agent with no slung bead. A held record is left as it is.
+func RecordClaim(townRoot string, s Seat, agent, bead, actor string, now time.Time) error {
+	return markSlung(townRoot, s, agent, bead, actor, now)
 }
 
 // RecordSlungBead records the bead a sling starts the seat's session on, so a
