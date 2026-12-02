@@ -2,8 +2,11 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -171,4 +174,119 @@ func TestDashBackoffReadsEveryRigsSnapshot(t *testing.T) {
 	if rows[0].Bead != "gt-abc" || rows[0].Rig != "gastown" || rows[0].Stage != "ci" {
 		t.Fatalf("row = %+v, want gt-abc failing at ci on gastown", rows[0])
 	}
+}
+
+// countReads wraps b's reader and counts the calls, so a test sees a re-read
+// without looking at the stamps get keeps.
+func countReads(b *dashBackoff) *int {
+	n := new(int)
+	real := b.read
+	b.read = func(path string) (landings.BackoffState, error) { *n = *n + 1; return real(path) }
+	return n
+}
+
+// A backoff file the pane cannot read is named and read again, so its rows
+// return once the file does; a file that reads is not read again and a missing
+// one is not a failure (gt-3nprb1).
+func TestDashboardBackoffNamesAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+	t.Run("an unreadable file is named, re-read and dropped when repaired", func(t *testing.T) {
+		t.Parallel()
+		town := townWithRigs(t, "gastown")
+		path, err := landings.BackoffPath(town, "gastown")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A directory at the file's path reads as EISDIR.
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b := newDashBackoff(town)
+		reads := countReads(b)
+		b.get()
+		b.get()
+		if *reads != 2 {
+			t.Fatalf("read %d times over two gets, want 2: a failed file is read again", *reads)
+		}
+		if got := b.unread(); !reflect.DeepEqual(got, []string{"gastown backoff file"}) {
+			t.Fatalf("unread = %q, want the unreadable file named", got)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		writeBackoffFile(t, town, "gastown", landings.BackoffState{
+			Rig: "gastown", Beads: []landings.BackoffRecord{{Bead: "gt-abc"}},
+		})
+		rows := b.get()
+		if got := b.unread(); len(got) != 0 || len(rows) != 1 || rows[0].Bead != "gt-abc" {
+			t.Fatalf("after the repair: unread = %q, rows = %+v; want the name gone and the bead's row", got, rows)
+		}
+		b.get()
+		if *reads != 3 {
+			t.Fatalf("read %d times over four gets, want 3: a good file's stamp holds", *reads)
+		}
+	})
+
+	t.Run("a missing file is not named", func(t *testing.T) {
+		t.Parallel()
+		b := newDashBackoff(townWithRigs(t, "gastown"))
+		b.get()
+		if got := b.unread(); len(got) != 0 {
+			t.Fatalf("unread = %q for a rig with no backoff file, want none", got)
+		}
+	})
+
+	t.Run("markBackoffUnread appends the names", func(t *testing.T) {
+		t.Parallel()
+		tr := &dashboard.Trend{Unread: []string{"daemon log"}}
+		markBackoffUnread(tr, []string{"gastown backoff file"})
+		if want := []string{"daemon log", "gastown backoff file"}; !reflect.DeepEqual(tr.Unread, want) {
+			t.Fatalf("Unread = %q, want %q", tr.Unread, want)
+		}
+	})
+}
+
+// The Trend closure names a rig whose backoff file it could not read, and
+// names none when every file reads (gt-3nprb1). The hub is built through the
+// constructor the dashboard uses, with a fake reader.
+func TestDashboardTrendNamesAnUnreadableBackoffFile(t *testing.T) {
+	t.Parallel()
+	trendOf := func(t *testing.T, read backoffReader) *dashboard.Trend {
+		t.Helper()
+		town := townWithRigs(t, "gastown")
+		// A readable daemon log keeps "daemon log" out of Unread.
+		if err := os.MkdirAll(filepath.Join(town, "daemon"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(town, "daemon", "daemon.log"), []byte("\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var trend func() *dashboard.Trend
+		_, closeSources, err := newDashboardHub(town, time.Now(), time.UTC, "", nil, 0, 0, "", io.Discard,
+			dashboardHubSeam{backoffRead: read, observeTrend: func(f func() *dashboard.Trend) { trend = f }})
+		if err != nil {
+			t.Fatalf("building the hub: %v", err)
+		}
+		defer closeSources()
+		return trend()
+	}
+
+	t.Run("an unreadable file is named", func(t *testing.T) {
+		t.Parallel()
+		tr := trendOf(t, func(string) (landings.BackoffState, error) {
+			return landings.BackoffState{}, errors.New("backoff file unreadable")
+		})
+		if want := []string{"gastown backoff file"}; !reflect.DeepEqual(tr.Unread, want) {
+			t.Fatalf("trend Unread = %q, want %q", tr.Unread, want)
+		}
+	})
+	t.Run("a file that reads names nothing", func(t *testing.T) {
+		t.Parallel()
+		tr := trendOf(t, func(string) (landings.BackoffState, error) {
+			return landings.BackoffState{}, nil
+		})
+		if len(tr.Unread) != 0 {
+			t.Fatalf("trend Unread = %q, want none", tr.Unread)
+		}
+	})
 }

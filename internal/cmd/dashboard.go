@@ -421,12 +421,15 @@ func dashboardGatewayReader(getenv func(string) string) tailGatewayReader {
 
 // dashboardHubSeam lets a test drive the hub's feed without the environment:
 // gateway stands in for the reader dashboardGatewayReader(os.Getenv) builds when
-// it is set, and observe receives the options the feed's sources are built
-// from. The command passes no seam, so production reads the environment and
-// observes nothing.
+// it is set, observe receives the options the feed's sources are built from,
+// backoffRead stands in for the backoff reader, and observeTrend receives the
+// Trend closure. The command passes no seam, so production reads the
+// environment and observes nothing.
 type dashboardHubSeam struct {
-	gateway tailGatewayReader
-	observe func(tailOptions)
+	gateway      tailGatewayReader
+	observe      func(tailOptions)
+	backoffRead  backoffReader
+	observeTrend func(func() *dashboard.Trend)
 }
 
 // newDashboardHub wires a hub to the readers gt tail -f uses. The returned
@@ -538,6 +541,9 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	escalations := newDashEscalationReader(townRoot)
 	followups := newDashFollowupReader(townRoot)
 	backoff := newDashBackoff(townRoot)
+	if seam.backoffRead != nil {
+		backoff.read = seam.backoffRead
+	}
 	queue := newDashQueueReader(townRoot).withPolecatTimes(polecatTimes)
 	cloudSettings := townSettings.ResolveCloud(os.Getenv)
 	cloudSource := cloudledger.NewSource(cloudSettings)
@@ -573,6 +579,35 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	// constant), so the section's own faster poll costs no Forgejo calls.
 	systemUpdatesRead := func() *dashboard.SystemUpdates {
 		return systemUpdates(townRoot, tierSweeps, gastownPipeline, time.Now())
+	}
+	trend := func() *dashboard.Trend {
+		now := time.Now()
+		// One scan serves both windows: the trend buckets the last 24
+		// hours, the velocity series the last 72. Asking for the wider
+		// window means the series' rejected hours older than a day are
+		// read, not drawn as zero because the reader stopped at a day.
+		stages, rejects, logErr := om.trendInputs(velocityWindowStart(now))
+		tr := buildTrendWithVelocity(now, recs.get(), stages, rejects, loads.points(), polecatTimes)
+		markTrendUnread(tr, logErr)
+		markLandingsUnread(tr, recs.unread())
+		names := landingNames{who: submitters.get(), submitter: submittedBy}
+		crew := submitters.crewLookup()
+		live := runningRows(om.running(now.Add(-trendHours*time.Hour)), rigOfBead, livePolecatName(polecatFor, names.who))
+		title := func(rig, id string) string { return beadReads.title(rig, id) }
+		cachedTitle := func(rig, id string) (string, bool) { return beadReads.cachedTitle(id) }
+		// A rejected row with no landed record takes its priority, sp:
+		// estimate and agent from the bead (gt-4ppnp3).
+		rejectedFields := func(keys []rejectedBeadKey) (map[rejectedBeadKey]rejectedBeadFields, error) {
+			return beadReads.rejectedBeadFields(townRoot, keys)
+		}
+		recent := buildRecentLandings(now, recs.get(), stages, rejects, live, deploys.shipStatus, title, names, crew, polecatTimes, rigOfBead, cachedTitle, rejectedFields, recentLandingRows)
+		tr.Recent = withBackoffRows(recent, backoff.get(), title, names.who)
+		markBackoffUnread(tr, backoff.unread())
+		tr.LandingsPaused = dashboardLandingsPause(townRoot, now)
+		return tr
+	}
+	if seam.observeTrend != nil {
+		seam.observeTrend(trend)
 	}
 	return dashboard.NewHub(dashboard.Config{
 		Feed: feed,
@@ -627,34 +662,10 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		Bead:           queue.detail,
 		// The Dolt panel's sections register from their own init; this reads
 		// them every half minute, since the readings are live server state.
-		Dolt:      dashboardDolt(townRoot),
-		DoltEvery: 30 * time.Second,
-		RigTheme:  newDashRigThemes(townRoot),
-		Trend: func() *dashboard.Trend {
-			now := time.Now()
-			// One scan serves both windows: the trend buckets the last 24
-			// hours, the velocity series the last 72. Asking for the wider
-			// window means the series' rejected hours older than a day are
-			// read, not drawn as zero because the reader stopped at a day.
-			stages, rejects, logErr := om.trendInputs(velocityWindowStart(now))
-			tr := buildTrendWithVelocity(now, recs.get(), stages, rejects, loads.points(), polecatTimes)
-			markTrendUnread(tr, logErr)
-			markLandingsUnread(tr, recs.unread())
-			names := landingNames{who: submitters.get(), submitter: submittedBy}
-			crew := submitters.crewLookup()
-			live := runningRows(om.running(now.Add(-trendHours*time.Hour)), rigOfBead, livePolecatName(polecatFor, names.who))
-			title := func(rig, id string) string { return beadReads.title(rig, id) }
-			cachedTitle := func(rig, id string) (string, bool) { return beadReads.cachedTitle(id) }
-			// A rejected row with no landed record takes its priority, sp:
-			// estimate and agent from the bead (gt-4ppnp3).
-			rejectedFields := func(keys []rejectedBeadKey) (map[rejectedBeadKey]rejectedBeadFields, error) {
-				return beadReads.rejectedBeadFields(townRoot, keys)
-			}
-			recent := buildRecentLandings(now, recs.get(), stages, rejects, live, deploys.shipStatus, title, names, crew, polecatTimes, rigOfBead, cachedTitle, rejectedFields, recentLandingRows)
-			tr.Recent = withBackoffRows(recent, backoff.get(), title, names.who)
-			tr.LandingsPaused = dashboardLandingsPause(townRoot, now)
-			return tr
-		},
+		Dolt:       dashboardDolt(townRoot),
+		DoltEvery:  30 * time.Second,
+		RigTheme:   newDashRigThemes(townRoot),
+		Trend:      trend,
 		LoadSample: loads.append,
 	}), func() { closeTailSources(sources); closeCloudLedger(cloudSource) }, nil
 }
