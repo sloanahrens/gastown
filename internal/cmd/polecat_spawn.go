@@ -658,12 +658,12 @@ func reuseIdlePolecatForSlingWith(
 	}
 	releaseSeatPick()
 
-	// The reuse above has already written the agent bead (hook_bead set,
-	// agent_state=spawning), so both failures below hand the polecat back: the
-	// work bead goes back to open, which is what the reuse decision reads, and
-	// a polecat left hooked here holds a pool seat no sling can take until an
-	// operator nukes it (gt-pa676). The fresh path does the same through
-	// Remove, which resets the agent bead (readBackCreatedPolecat).
+	// The reuse above leaves the agent bead alone: the seat's state is its
+	// intent record, which answers what the seat holds, so both failures below
+	// hand back only the work bead, returning it to open. A polecat left slung
+	// here holds a pool seat no sling can take until an operator nukes it
+	// (gt-pa676). The fresh path does the same through Remove, which resets
+	// the agent bead (readBackCreatedPolecat).
 	polecatObj, err := polecatMgr.Get(polecatName)
 	if err != nil {
 		env.releaseReused(rigName, polecatName, opts.HookBead)

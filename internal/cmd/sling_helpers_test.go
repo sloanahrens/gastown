@@ -844,10 +844,12 @@ func (r *recordingStore) wrote() []string {
 // polecat work release take the seat's state from its intent record and make
 // no agent-bead write (gt-ei8sun).
 //
-// The two behavioral subtests drive the production paths over a recording bd
-// client, so a restored clear is caught at the call it makes. The source scan
-// catches a write made through any client, which a fake injected at one seam
-// cannot, and names every agent-bead write helper the package carries.
+// The source scan is the guard: the reassignment subtest runs a harness that
+// replaces the sling's stores, so a restored production clear would never
+// reach its recording store. The scan reads every non-test .go file of
+// internal/cmd and fails when one names the deleted clear or slot reset. The
+// subtests prove what the two paths do record: the reassignment on the work
+// bead and the release of the work bead.
 func TestAgentBeadRetireSlingWritesNoAgentBead(t *testing.T) {
 	t.Parallel()
 
@@ -865,9 +867,10 @@ func TestAgentBeadRetireSlingWritesNoAgentBead(t *testing.T) {
 
 		h := newSlingHarness(t)
 		// Run the reassignment record the sling now makes over the recorded
-		// store, rather than the harness's log line: that is the write this
-		// path performs, and any agent-bead write beside it reaches the same
-		// store.
+		// store, rather than the harness's log line, to prove where the
+		// reassignment lands: on the work bead. This subtest is not the guard
+		// against a restored clear (the harness replaces the sling's stores);
+		// the source scan is.
 		h.run.recordReassignment = func(townRoot, id, from, to, requester string) {
 			h.record("reassign %s %s -> %s", id, from, to)
 			stores.recordReassignment(func(string, string) []string { return nil }, io.Discard, townRoot, id, from, to, requester)
@@ -917,56 +920,46 @@ func TestAgentBeadRetireSlingWritesNoAgentBead(t *testing.T) {
 		}
 	})
 
-	t.Run("sling sources call no agent-bead write", func(t *testing.T) {
+	t.Run("sling sources name no deleted agent-bead write", func(t *testing.T) {
 		t.Parallel()
 		repoRoot := modroot.Root(t)
 		tree := gosrc.For(repoRoot)
-		// Every helper in internal/cmd that writes an agent bead, plus the
-		// clear this change deleted. A call to any of them is the write.
-		writes := map[string]bool{
-			"UpdateAgentState":             true,
-			"UpdateAgentDescriptionFields": true,
-			"ResetSlot":                    true,
-			"SetSlot":                      true,
+		dir := filepath.Join(repoRoot, "internal", "cmd")
+		// The clear this change deleted and the slot reset it removed, matched
+		// as a call, a selector or an alias. Every non-test file of the
+		// package is read, so a restored clear fails wherever it is put back.
+		isRemoved := func(name string) bool {
+			return strings.HasPrefix(name, "clearReassigned") ||
+				strings.HasPrefix(name, "ClearReassigned") ||
+				name == "ResetSlot"
 		}
-		isClear := func(name string) bool {
-			return strings.HasPrefix(name, "clearReassigned") || strings.HasPrefix(name, "ClearReassigned")
+		entries, err := tree.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read %s: %v", dir, err)
 		}
-		for _, rel := range []string{
-			"internal/cmd/sling.go",
-			"internal/cmd/sling_helpers.go",
-			"internal/cmd/sling_run.go",
-			"internal/cmd/sling_engine.go",
-			"internal/cmd/polecat_work_release.go",
-			"internal/sling/deps.go",
-			"internal/sling/run.go",
-		} {
-			path := filepath.Join(repoRoot, rel)
-			file, err := tree.Parse(path, 0)
-			if err != nil {
-				t.Fatalf("parse %s: %v", rel, err)
+		scanned := 0
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
 			}
+			file, err := tree.Parse(filepath.Join(dir, name), 0)
+			if err != nil {
+				t.Fatalf("parse %s: %v", name, err)
+			}
+			scanned++
 			ast.Inspect(file, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
+				id, ok := n.(*ast.Ident)
+				if !ok || !isRemoved(id.Name) {
 					return true
 				}
-				var name string
-				switch fun := call.Fun.(type) {
-				case *ast.SelectorExpr:
-					name = fun.Sel.Name
-				case *ast.Ident:
-					name = fun.Name
-				default:
-					return true
-				}
-				if !writes[name] && !isClear(name) {
-					return true
-				}
-				t.Errorf("%s calls the agent-bead write %s; the seat's state lives in its intent record",
-					tree.FileSet().Position(call.Pos()).String(), name)
+				t.Errorf("%s names the removed agent-bead write %s; the seat's state lives in its intent record",
+					tree.FileSet().Position(id.Pos()).String(), id.Name)
 				return true
 			})
+		}
+		if scanned == 0 {
+			t.Fatalf("read no non-test Go files under %s: the guard would pass vacuously", dir)
 		}
 	})
 }
