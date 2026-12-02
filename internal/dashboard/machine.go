@@ -10,7 +10,7 @@ import (
 
 // SampleMachine reads the host's busyness — the CPU idle reading and the Dolt
 // server's CPU, with the load averages kept as the number macOS inflates
-// (gt-auiji) — and the busiest processes.
+// (gt-auiji).
 func SampleMachine() (Machine, error) {
 	return sampleMachine(hoststat.Sample)
 }
@@ -26,9 +26,6 @@ func SampleMachine() (Machine, error) {
 func sampleMachine(sample func(context.Context) hoststat.Reading) (Machine, error) {
 	r := sample(context.Background())
 	m := Machine{At: time.Now(), Cores: r.Cores, CPUIdle: r.CPUIdle, DoltCores: r.DoltCores, HostState: hostState(r.CPUIdle)}
-	for _, p := range r.Top {
-		m.Top = append(m.Top, Proc{Name: p.Name, CPU: p.CPU})
-	}
 	if r.Load1 == nil {
 		return m, errors.New("hoststat: no load average")
 	}

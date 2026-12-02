@@ -2,7 +2,9 @@ package dashboard
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/hoststat"
 )
@@ -32,7 +34,6 @@ func TestSampleMachineCarriesEveryReadingTheHostReported(t *testing.T) {
 		return hoststat.Reading{
 			Load1: &l1, Load5: &l5, Load15: &l15,
 			CPUIdle: &idle, DoltCores: &dolt, Cores: 24,
-			Top: []hoststat.Proc{{Name: "go", CPU: 384.8}},
 		}
 	})
 	if err != nil {
@@ -49,9 +50,6 @@ func TestSampleMachineCarriesEveryReadingTheHostReported(t *testing.T) {
 	}
 	if m.Cores != 24 {
 		t.Errorf("Cores = %d, want 24", m.Cores)
-	}
-	if len(m.Top) != 1 || m.Top[0].Name != "go" {
-		t.Errorf("Top = %+v, want the one process the host reported", m.Top)
 	}
 	if m.HostState != "" {
 		t.Errorf("HostState = %q, want no colour on a host with %v%% idle", m.HostState, idle)
@@ -135,6 +133,32 @@ func TestSampleMachineHoldsAHostThatReportedOnlyTheLoad(t *testing.T) {
 	}
 	if m.Load1 != l1 || m.CPUIdle != nil || m.DoltCores != nil {
 		t.Errorf("machine = %+v, want the load with no idle or Dolt reading", m)
+	}
+}
+
+// The page draws the strip's numbers, never the host's process list: an
+// encoded machine reading carries the load and the idle share and no top key
+// (gt-6x7vs7).
+func TestMachineCarriesNoProcessList(t *testing.T) {
+	t.Parallel()
+
+	idle := 47.2
+	b, err := json.Marshal(Machine{Load1: 3.5, CPUIdle: &idle, At: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("encode a machine reading: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("decode the encoded machine reading: %v", err)
+	}
+	if _, ok := got["top"]; ok {
+		t.Errorf("the encoded machine still carries a process list: %s", b)
+	}
+	if got["load1"] != 3.5 {
+		t.Errorf("load1 = %v, want 3.5: the strip still draws the load: %s", got["load1"], b)
+	}
+	if got["cpu_idle"] != idle {
+		t.Errorf("cpu_idle = %v, want %v: the strip still draws the idle share: %s", got["cpu_idle"], idle, b)
 	}
 }
 
