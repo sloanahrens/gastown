@@ -256,6 +256,12 @@ type Manager struct {
 	// cleanupKill ends a polecat's session in the allocation, reuse and
 	// repair paths; nil kills it through tmux (see SetCleanup).
 	cleanupKill func(name, reason string) error
+	// PriorTurn, when set, is called once by ReuseIdlePolecat before the seat
+	// is claimed for its new work: the claim replaces the slung bead, and the
+	// prior turn's TURN END note is found through that bead, so the turn must
+	// be ingested first (gt-5rqwba, gt-wbokd1). A fresh allocation has no
+	// prior turn and does not call it. Nil does nothing.
+	PriorTurn func(seat intent.Seat)
 	// sandboxDeleter stands in for the linked openshell deleter in the
 	// sandbox cleanup the kill path runs, so a test never shells out to the
 	// sandbox CLI; nil means the linked one.
@@ -638,17 +644,43 @@ func (m *Manager) CheckDoltServerCapacity() error {
 	return nil
 }
 
-// createAgentBeadWithRetry wraps beads.CreateOrReopenAgentBead with retry logic.
-// It takes the polecat's name and derives the agent bead id from it, so each
-// caller names the seat once.
+// createAgentBeadWithRetry claims the seat on its intent record, then wraps
+// beads.CreateOrReopenAgentBead with retry logic for its agent bead.
+//
+// The claim comes first, in the one write that names the agent and the hook
+// bead, so the seat is taken from the moment it is allocated and never handed
+// out unclaimed (gt-wbokd1). It runs inside the locks the caller already
+// holds: the polecat's own lock on every path, and the sling's seat-pick lock
+// on the reuse path, so no new lock is taken. A fresh name is reserved by its
+// directory. A claim that cannot be written fails the allocation, and the
+// record is read back so a held seat is refused rather than handed out
+// unclaimed; a failed agent bead write after the claim gives it back.
+//
+// A blank agent or hook bead claims nothing: the record is left as it is, so a
+// sling that names neither does not clear the previous session's submitted
+// work waiting to land (gt-wbokd1).
+//
 // For transient Dolt failures (server exists but write fails), retries with backoff
 // and fails hard — a polecat without an agent bead is untrackable.
 // If beads is not configured (no .beads directory), warns and returns nil
-// since this indicates a test/setup environment, not a Dolt failure.
+// since this indicates a test/setup environment, not a Dolt failure; the claim
+// stays, the intent record being the only tracking there is.
 // Fails fast on configuration/initialization errors (gt-2ra) — these are not
 // transient and retrying them wastes ~3 minutes for identical failures.
 func (m *Manager) createAgentBeadWithRetry(name string, fields *beads.AgentFields) error {
-	m.recordSlungAgent(name, fields)
+	seat := intentSeat(m.rig.Name, name)
+	agent, bead := strings.TrimSpace(fields.Agent), strings.TrimSpace(fields.HookBead)
+	// A claim needs both: with either blank there is no seat to take, and
+	// RecordClaim would rewrite the record and drop work waiting to land.
+	claimed := agent != "" && bead != ""
+	if claimed {
+		if err := intent.RecordClaim(m.townRoot, seat, agent, bead, "gt sling", m.clk().Now()); err != nil {
+			return fmt.Errorf("claiming seat %s: %w", seat, err)
+		}
+		if err := m.requireClaim(seat, bead); err != nil {
+			return err
+		}
+	}
 	agentID := m.agentBeadID(name)
 	var lastErr error
 	for attempt := 1; attempt <= doltMaxRetries; attempt++ {
@@ -664,7 +696,8 @@ func (m *Manager) createAgentBeadWithRetry(name string, fields *beads.AgentField
 		}
 		// Fail fast on config/init errors — retrying won't help (gt-2ra)
 		if isDoltConfigError(err) {
-			return fmt.Errorf("agent bead creation failed (DB not initialized — not retrying): %w", err)
+			return m.giveBackClaim(seat, bead, claimed,
+				fmt.Errorf("agent bead creation failed (DB not initialized — not retrying): %w", err))
 		}
 		if attempt < doltMaxRetries {
 			backoff := doltBackoff(attempt)
@@ -672,30 +705,41 @@ func (m *Manager) createAgentBeadWithRetry(name string, fields *beads.AgentField
 			m.clk().Sleep(backoff)
 		}
 	}
-	return fmt.Errorf("creating agent bead after %d attempts: %w", doltMaxRetries, lastErr)
+	return m.giveBackClaim(seat, bead, claimed,
+		fmt.Errorf("creating agent bead after %d attempts: %w", doltMaxRetries, lastErr))
 }
 
-// recordSlungAgent records fields.Agent on the seat's intent record, the fact
-// the pool count reads for a sessionless seat (gt-2q283). Until the new
-// session's MarkSlung it is the seat's only statement of its agent, so the
-// agent bead write must record it here too (gt-bs68fg). A hold keeps the
-// record; an unwritable one is warned about, naming the seat.
-func (m *Manager) recordSlungAgent(name string, fields *beads.AgentFields) {
-	if strings.TrimSpace(fields.Agent) == "" || strings.TrimSpace(fields.HookBead) == "" {
-		return
-	}
-	seat := intentSeat(m.rig.Name, name)
-	_, err := intent.Update(m.townRoot, seat, func(r *intent.Record) error {
-		if r.Held() {
-			return nil
-		}
-		r.Agent = strings.TrimSpace(fields.Agent)
-		r.Actor, r.UpdatedAt = "gt sling", m.clk().Now().UTC()
+// requireClaim reads the seat's record back after the claim and refuses the
+// allocation unless the record names bead as its slung bead (gt-wbokd1).
+// RecordClaim does not report a held record — markSlung leaves it unrecorded
+// and returns nil — so without this read a held seat would be handed out
+// unclaimed. The refusal names the seat and, for a held record, its hold
+// reason; an unreadable record reads as held and is refused the same way.
+func (m *Manager) requireClaim(seat intent.Seat, bead string) error {
+	rec, err := intent.Read(m.townRoot, seat)
+	if err == nil && rec.SlungBead == bead {
 		return nil
-	})
-	if err != nil {
-		m.warnf("could not record the agent for seat %s: %v", seat, err)
 	}
+	reason := rec.HoldReason()
+	if reason == "" {
+		reason = "the record does not name " + bead
+	}
+	return fmt.Errorf("claiming seat %s: the claim for %s was not recorded: %s", seat, bead, reason)
+}
+
+// giveBackClaim clears the claim a failed agent bead write leaves on the seat's
+// record and returns the write's error (gt-wbokd1). Nothing was claimed when
+// the allocation named no agent or bead, so there is nothing to clear. A clear
+// that fails is warned about, naming the seat; the allocation still fails on
+// the bead write, the cause.
+func (m *Manager) giveBackClaim(seat intent.Seat, bead string, claimed bool, cause error) error {
+	if !claimed {
+		return cause
+	}
+	if _, err := intent.ClearClaim(m.townRoot, seat, bead, "gt sling", m.clk().Now()); err != nil {
+		m.warnf("could not give back the claim on seat %s: %v", seat, err)
+	}
+	return cause
 }
 
 // agentBeads is the Manager's Client handle on its bead database: the one
@@ -2740,6 +2784,14 @@ func (m *Manager) ReuseIdlePolecat(name string, opts AddOptions) (*Polecat, erro
 		_ = polecatGit.ResetHard(startPoint)
 		_ = polecatGit.CleanForce()
 		return nil, err
+	}
+
+	// The claim in createAgentBeadWithRetry below replaces the slung bead the
+	// prior turn's TURN END note is found through, so the prior turn is
+	// ingested first, on this reuse path only (a fresh name has no prior turn)
+	// (gt-5rqwba, gt-wbokd1).
+	if m.PriorTurn != nil {
+		m.PriorTurn(intentSeat(m.rig.Name, name))
 	}
 
 	// Create or reopen the agent bead with hook_bead set atomically. The reopen

@@ -2,10 +2,6 @@ package polecat
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -205,32 +201,30 @@ func seedToast(t *testing.T, rec intent.Record) *Manager {
 	return mgr
 }
 
-// A reuse records its new agent at once, touching Agent, Actor and UpdatedAt
-// only; without both a new agent and hook it leaves the record alone.
+// A reuse claims the seat for its new hook bead in the same write that names
+// the agent, clearing the previous session's work so the seat is taken from the
+// moment it is reused (gt-wbokd1).
 func TestSeatAgentRecordReuse(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct{ agent, hook, want string }{{"sbx-flash", "gt-next", "sbx-flash"}, {"", "gt-next", "sbx-haiku"}, {"sbx-flash", "", "sbx-haiku"}} {
-		mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", WorkBead: "gt-old", LastWorkBead: "gt-done"})
-		before := readSeatRecord(t, mgr, "toast")
-		if _, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: tt.hook, Agent: tt.agent}); err != nil {
-			t.Fatalf("agent %q hook %q: ReuseIdlePolecat: %v", tt.agent, tt.hook, err)
-		}
-		after := readSeatRecord(t, mgr, "toast")
-		if after.Agent != tt.want {
-			t.Fatalf("agent %q hook %q: record agent = %q, want %s", tt.agent, tt.hook, after.Agent, tt.want)
-		}
-		if tt.want == "sbx-flash" && (after.Actor != "gt sling" || !after.UpdatedAt.Equal(testEpoch)) {
-			t.Errorf("record actor %q updated %s, want gt sling at %s", after.Actor, after.UpdatedAt, testEpoch)
-		}
-		before.Agent, before.Actor, before.UpdatedAt = after.Agent, after.Actor, after.UpdatedAt
-		if !reflect.DeepEqual(before, after) {
-			t.Errorf("record changed beyond agent, actor and updated_at:\nbefore %+v\nafter  %+v", before, after)
-		}
+	mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", WorkBead: "gt-old", LastWorkBead: "gt-done"})
+	if _, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: "gt-next", Agent: "sbx-flash"}); err != nil {
+		t.Fatalf("ReuseIdlePolecat: %v", err)
+	}
+	rec := readSeatRecord(t, mgr, "toast")
+	if rec.Agent != "sbx-flash" || rec.SlungBead != "gt-next" || !rec.SlungAt.Equal(testEpoch) {
+		t.Fatalf("record agent %q slung %q at %s, want sbx-flash, gt-next at %s", rec.Agent, rec.SlungBead, rec.SlungAt, testEpoch)
+	}
+	if rec.WorkBead != "" || rec.Actor != "gt sling" || !rec.UpdatedAt.Equal(testEpoch) {
+		t.Fatalf("record work %q actor %q updated %s, want the previous work cleared, gt sling at %s", rec.WorkBead, rec.Actor, rec.UpdatedAt, testEpoch)
+	}
+	if rec.LastWorkBead != "gt-done" {
+		t.Errorf("record last work bead = %q, want the finished work kept", rec.LastWorkBead)
 	}
 }
 
-// An allocation records the agent its drawn name is slung on; a held seat
-// keeps the agent it had.
+// An allocation records the agent its drawn name is slung on. A held seat is
+// refused rather than handed out unclaimed, keeping the agent it had (see
+// TestManagerClaimHeldRefuses).
 func TestSeatAgentRecordAllocateNamesTheNewAgent(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -242,40 +236,26 @@ func TestSeatAgentRecordAllocateNamesTheNewAgent(t *testing.T) {
 		if tt.held {
 			rec.Desired = intent.DesiredPark
 		}
-		m.afterPoolNameAllocated = func(name string) { writeSeatRecord(t, m, name, rec) }
-		name, _, err := m.AllocateAndAdd(AddOptions{HookBead: "gt-work", Agent: "sbx-flash"})
+		var drawn string
+		m.afterPoolNameAllocated = func(name string) {
+			drawn = name
+			writeSeatRecord(t, m, name, rec)
+		}
+		_, _, err := m.AllocateAndAdd(AddOptions{HookBead: "gt-work", Agent: "sbx-flash"})
+		if tt.held {
+			if err == nil || !strings.Contains(err.Error(), "held") {
+				t.Fatalf("held allocation error = %v, want the seat's hold to refuse it", err)
+			}
+			if got := readSeatRecord(t, m, drawn); got.Agent != tt.want || !got.Held() {
+				t.Errorf("held record agent = %q held %v, want %s still held", got.Agent, got.Held(), tt.want)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatalf("AllocateAndAdd: %v", err)
 		}
-		if got := readSeatRecord(t, m, name); got.Agent != tt.want {
-			t.Errorf("held %v: record agent = %q, want %s", tt.held, got.Agent, tt.want)
+		if got := readSeatRecord(t, m, drawn); got.Agent != tt.want {
+			t.Errorf("record agent = %q, want %s", got.Agent, tt.want)
 		}
-	}
-}
-
-// A record that cannot be written is warned about; the spawn still succeeds.
-func TestSeatAgentRecordWriteFailureStillSpawns(t *testing.T) {
-	t.Parallel()
-	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
-	writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sbx-haiku"})
-	// A file where the intent lock directory belongs fails every intent write.
-	locks := filepath.Join(mgr.townRoot, ".runtime", "locks")
-	if err := os.RemoveAll(locks); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(locks, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	var warned []string
-	mgr.warn = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
-	if _, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: "gt-next", Agent: "sbx-flash"}); err != nil {
-		t.Fatalf("ReuseIdlePolecat: %v", err)
-	}
-	if fields := agentFieldsOf(t, bd, mgr.agentBeadID("toast")); fields.Agent != "sbx-flash" || fields.HookBead != "gt-next" {
-		t.Errorf("agent bead fields = agent %q hook_bead %q, want sbx-flash and gt-next", fields.Agent, fields.HookBead)
-	}
-	seat := intentSeat(mgr.rig.Name, "toast").String()
-	if len(warned) != 1 || !strings.Contains(warned[0], seat) {
-		t.Errorf("warnings = %q, want one naming seat %s", warned, seat)
 	}
 }

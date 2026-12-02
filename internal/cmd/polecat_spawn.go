@@ -1107,6 +1107,14 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 		return nil, err
 	}
 
+	// The reuse path claims the seat at allocation, which replaces the slung
+	// bead the prior turn's TURN END note is found through, so the prior turn
+	// is ingested first, with the same bead reader and warning the session
+	// start's markSlungKeepingPriorTurn uses (gt-5rqwba, gt-wbokd1).
+	polecatMgr.PriorTurn = func(seat intent.Seat) {
+		ingestPriorTurn(townRoot, seat, stores.open(r.Path).Show, time.Now(), style.PrintWarning)
+	}
+
 	// Pre-spawn Dolt health check (gt-94llt7): verify Dolt is reachable before
 	// allocating a polecat. Prevents orphaned polecats when Dolt is down.
 	if err := polecatMgr.CheckDoltHealth(); err != nil {
