@@ -513,13 +513,13 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 }
 
 // dindCgroupStep reads the dind sidecar's cgroup counters while the Job runs:
-// the trailing true answers on a kernel with no memory.peak. Nil when the Spec
-// starts no sidecar.
+// cpu.stat, memory.peak, memory.current and memory.events. The trailing true
+// answers on a kernel with no memory file. Nil when the Spec starts no sidecar.
 func dindCgroupStep(spec Spec, job *Job) *Step {
 	if !spec.Dind {
 		return nil
 	}
-	return &Step{Argv: kubectlArgv(spec, "exec", "job/"+job.Metadata.Name, "-c", dindContainerName, "--", "sh", "-c", "cat /sys/fs/cgroup/cpu.stat; cat /sys/fs/cgroup/memory.peak 2>/dev/null; true")}
+	return &Step{Argv: kubectlArgv(spec, "exec", "job/"+job.Metadata.Name, "-c", dindContainerName, "--", "sh", "-c", `cat /sys/fs/cgroup/cpu.stat; cat /sys/fs/cgroup/memory.peak 2>/dev/null; [ -r /sys/fs/cgroup/memory.current ] && echo "memory_current $(cat /sys/fs/cgroup/memory.current)"; cat /sys/fs/cgroup/memory.events 2>/dev/null; true`)}
 }
 
 // kubectlArgv is a kubectl command against the Spec's context. A Spec that runs

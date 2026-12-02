@@ -1288,8 +1288,9 @@ func TestKubernetesProgress(t *testing.T) {
 	}
 }
 
-// TestK8sPlanRendersTheDindCgroupStep: only a Dind Spec's plan reads the sidecar's cgroup.
-func TestK8sPlanRendersTheDindCgroupStep(t *testing.T) {
+// TestDindCgroupStepMemory: only a Dind Spec's plan reads the sidecar's cgroup,
+// and the step prints the memory files the parser reads while the Job runs.
+func TestDindCgroupStepMemory(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
 	spec.Namespace = "gt-sweeps"
@@ -1300,7 +1301,7 @@ func TestK8sPlanRendersTheDindCgroupStep(t *testing.T) {
 	if plan.Poll == nil || plan.Poll.Sidecar == nil {
 		t.Fatal("a Dind plan renders no sidecar step; the sidecar's throttling cannot be read while the Job runs")
 	}
-	want := []string{"kubectl", "--context", spec.Context, "-n", spec.Namespace, "exec", "job/" + plan.Job.Metadata.Name, "-c", "dind", "--", "sh", "-c", "cat /sys/fs/cgroup/cpu.stat; cat /sys/fs/cgroup/memory.peak 2>/dev/null; true"}
+	want := []string{"kubectl", "--context", spec.Context, "-n", spec.Namespace, "exec", "job/" + plan.Job.Metadata.Name, "-c", "dind", "--", "sh", "-c", `cat /sys/fs/cgroup/cpu.stat; cat /sys/fs/cgroup/memory.peak 2>/dev/null; [ -r /sys/fs/cgroup/memory.current ] && echo "memory_current $(cat /sys/fs/cgroup/memory.current)"; cat /sys/fs/cgroup/memory.events 2>/dev/null; true`}
 	if got := plan.Poll.Sidecar.Argv; !slices.Equal(got, want) {
 		t.Errorf("the sidecar step runs %v, want %v", got, want)
 	}
