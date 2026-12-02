@@ -75,3 +75,63 @@ func liveVolume(obj map[string]any, name string) (map[string]any, bool, error) {
 	}
 	return volume, volume != nil, nil
 }
+
+// liveHostAliasIP is the ip of the hostAliases entry that lists hostname. An
+// absent hostAliases field, or no entry listing hostname, answers "", false and
+// no error; a malformed entry or a hostname two entries list is an error naming
+// the object path.
+func liveHostAliasIP(obj map[string]any, hostname string) (string, bool, error) {
+	pod, err := livePodSpec(obj)
+	if err != nil {
+		return "", false, err
+	}
+	raw, present := pod["hostAliases"]
+	if !present {
+		return "", false, nil
+	}
+	entries, ok := raw.([]any)
+	if !ok {
+		return "", false, fmt.Errorf("%s.hostAliases is not a list", livePodSpecPath)
+	}
+	var ip string
+	var found bool
+	for index, item := range entries {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			return "", false, fmt.Errorf("%s.hostAliases[%d] is not an object", livePodSpecPath, index)
+		}
+		entryIP, isString := entry["ip"].(string)
+		if _, present := entry["ip"]; !present || !isString {
+			return "", false, fmt.Errorf("%s.hostAliases[%d].ip is not a string", livePodSpecPath, index)
+		}
+		rawHostnames, present := entry["hostnames"]
+		if !present {
+			continue
+		}
+		hostnames, ok := rawHostnames.([]any)
+		if !ok {
+			return "", false, fmt.Errorf("%s.hostAliases[%d].hostnames is not a list", livePodSpecPath, index)
+		}
+		listsHostname := false
+		for hostIndex, hostItem := range hostnames {
+			name, isString := hostItem.(string)
+			if !isString {
+				return "", false, fmt.Errorf("%s.hostAliases[%d].hostnames[%d] is not a string", livePodSpecPath, index, hostIndex)
+			}
+			if name == hostname {
+				listsHostname = true
+			}
+		}
+		if !listsHostname {
+			continue
+		}
+		if found {
+			return "", false, fmt.Errorf("%s.hostAliases has two entries that list the hostname, so the live ip is not read", livePodSpecPath)
+		}
+		ip, found = entryIP, true
+	}
+	if !found {
+		return "", false, nil
+	}
+	return ip, true, nil
+}
