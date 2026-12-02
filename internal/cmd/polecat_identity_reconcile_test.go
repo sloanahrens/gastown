@@ -14,24 +14,34 @@ import (
 const garnetID = "gt-gastown-polecat-garnet"
 
 // reconcileTown is a town with a "gastown" rig routed via routes.jsonl, and
-// the town database reconcile deletes from. When townRow is set the town
-// database holds garnet's finished legacy row; the live seat's row lives in
-// the rig database, which reconcile must never open.
+// the town database reconcile reads and deletes from (never the rig one).
 type reconcileTown struct {
 	townRoot string
 	town     *reconcileDB
 }
 
 type reconcileDB struct {
-	rows    map[string]bool
+	rows    map[string]*beads.AgentFields
+	readErr error
 	deleted []string
 }
 
-// DeleteLegacyAgentBead answers as the store-pinned production delete does:
-// an ID this database does not hold is refused, never rerouted to the rig
-// database (gt-1361).
+// GetAgentBeadInStoreOnly returns the row this database physically holds and
+// nil for an ID it does not, never routing to the rig database (gt-1361).
+func (d *reconcileDB) GetAgentBeadInStoreOnly(id string) (*beads.Issue, *beads.AgentFields, error) {
+	if d.readErr != nil {
+		return nil, nil, d.readErr
+	}
+	fields, ok := d.rows[id]
+	if !ok {
+		return nil, nil, nil
+	}
+	return &beads.Issue{ID: id}, fields, nil
+}
+
+// DeleteLegacyAgentBead refuses an absent ID, never rerouting (gt-1361).
 func (d *reconcileDB) DeleteLegacyAgentBead(id string) error {
-	if !d.rows[id] {
+	if _, ok := d.rows[id]; !ok {
 		return errors.New("refusing to delete " + id + ": not present in this database")
 	}
 	delete(d.rows, id)
@@ -39,7 +49,7 @@ func (d *reconcileDB) DeleteLegacyAgentBead(id string) error {
 	return nil
 }
 
-func setupReconcileTown(t *testing.T, townRow bool) *reconcileTown {
+func setupReconcileTown(t *testing.T, rows map[string]*beads.AgentFields) *reconcileTown {
 	t.Helper()
 	townRoot := t.TempDir()
 	beadsDir := beads.GetTownBeadsPath(townRoot)
@@ -50,77 +60,98 @@ func setupReconcileTown(t *testing.T, townRow bool) *reconcileTown {
 	if err := os.WriteFile(filepath.Join(beadsDir, beads.RoutesFileName), []byte(route), 0644); err != nil {
 		t.Fatalf("write routes: %v", err)
 	}
-	w := &reconcileTown{townRoot: townRoot, town: &reconcileDB{rows: map[string]bool{}}}
-	if townRow {
-		w.town.rows[garnetID] = true
-	}
-	return w
+	return &reconcileTown{townRoot: townRoot, town: &reconcileDB{rows: rows}}
 }
 
-// stores answers every store opening with the town database: reconcile opens
-// only that one, leaving the rig row to the pinned delete's refusal.
 func (w *reconcileTown) stores() reconcileStores {
 	return reconcileStores{local: func(string) reconcileStore { return w.town }}
 }
 
-func TestAgentBeadRetireDeleteOnly(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name        string
-		id          string
-		townRow     bool
-		apply       bool
-		deleteOnly  bool
-		wantErr     string
-		wantDeleted []string
-		wantOut     string
-	}{
-		{
-			name: "a finished record is deleted", id: garnetID, townRow: true, apply: true, deleteOnly: true,
-			wantDeleted: []string{garnetID}, wantOut: "deleted " + garnetID,
-		},
-		{
-			// No legacy town row means the seat's row lives in the rig
-			// database, where a seat that holds work keeps it.
-			name: "a seat that holds work is refused", id: garnetID, apply: true, deleteOnly: true,
-			wantErr: "not present in this database",
-		},
-		{
-			// A town-routed ID's row is canonical in the town database: it is
-			// a live record, not a legacy copy.
-			name: "a town-routed record is refused", id: "hq-deacon", townRow: true, apply: true, deleteOnly: true,
-			wantErr: "routes to the town database",
-		},
-		{
-			name: "a dry run deletes nothing", id: garnetID, townRow: true, deleteOnly: true,
-			wantOut: "would delete " + garnetID,
-		},
-		{
-			name: "the merge path is gone", id: garnetID, townRow: true, apply: true,
-			wantErr: "--delete-only",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+// reconcileCase drives one runReconcile call against the town fake. Every
+// error must name the ID; wantErr names the deciding field or phrase.
+type reconcileCase struct {
+	name        string
+	id          string
+	row         *beads.AgentFields
+	readErr     error
+	apply       bool
+	deleteOnly  bool
+	wantErr     string
+	wantOut     string
+	wantNoOut   string
+	wantDeleted bool
+}
+
+func runReconcileCases(t *testing.T, cases []reconcileCase) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			w := setupReconcileTown(t, tt.townRow)
+			rows := map[string]*beads.AgentFields{}
+			if tc.row != nil {
+				rows[tc.id] = tc.row
+			}
+			w := setupReconcileTown(t, rows)
+			w.town.readErr = tc.readErr
 			var out bytes.Buffer
-			err := runReconcile(&out, w.stores(), w.townRoot, tt.id, tt.apply, tt.deleteOnly)
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("runReconcile error = %v, want %q", err, tt.wantErr)
+			err := runReconcile(&out, w.stores(), w.townRoot, tc.id, tc.apply, tc.deleteOnly)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), tc.id) {
+					t.Fatalf("error = %v, want one naming %q and %q", err, tc.id, tc.wantErr)
 				}
 			} else if err != nil {
 				t.Fatalf("runReconcile: %v", err)
 			}
-			if got, want := strings.Join(w.town.deleted, ","), strings.Join(tt.wantDeleted, ","); got != want {
-				t.Errorf("deleted = %q, want %q", got, want)
+			if tc.wantOut != "" && !strings.Contains(out.String(), tc.wantOut) {
+				t.Errorf("output does not contain %q:\n%s", tc.wantOut, out.String())
 			}
-			if tt.wantOut != "" && !strings.Contains(out.String(), tt.wantOut) {
-				t.Errorf("output does not contain %q:\n%s", tt.wantOut, out.String())
+			if tc.wantNoOut != "" && strings.Contains(out.String(), tc.wantNoOut) {
+				t.Errorf("output must not contain %q:\n%s", tc.wantNoOut, out.String())
+			}
+			if got := len(w.town.deleted) == 1 && w.town.deleted[0] == tc.id; got != tc.wantDeleted {
+				t.Errorf("deleted = %v, want deleted=%v", w.town.deleted, tc.wantDeleted)
 			}
 		})
 	}
+}
+
+func TestAgentBeadRetireDeleteOnlyDeletesFinished(t *testing.T) {
+	t.Parallel()
+	row := func(state string) *beads.AgentFields { return &beads.AgentFields{AgentState: state} }
+	runReconcileCases(t, []reconcileCase{
+		{name: "agent_state done", id: garnetID, row: row("done"), apply: true, deleteOnly: true, wantOut: "deleted " + garnetID, wantDeleted: true},
+		{name: "agent_state closed", id: garnetID, row: row("closed"), apply: true, deleteOnly: true, wantOut: "deleted " + garnetID, wantDeleted: true},
+		{name: "agent_state stuck", id: garnetID, row: row("stuck"), apply: true, deleteOnly: true, wantOut: "deleted " + garnetID, wantDeleted: true},
+		{name: "agent_state deferred", id: garnetID, row: row("deferred"), apply: true, deleteOnly: true, wantOut: "deleted " + garnetID, wantDeleted: true},
+	})
+}
+
+func TestAgentBeadRetireDeleteOnlyRefusesWorkingSeat(t *testing.T) {
+	t.Parallel()
+	runReconcileCases(t, []reconcileCase{
+		{name: "hook_bead is set", id: garnetID, row: &beads.AgentFields{HookBead: "gt-work", AgentState: "done"}, apply: true, deleteOnly: true, wantErr: "hook_bead"},
+		{name: "agent_state is working", id: garnetID, row: &beads.AgentFields{AgentState: "working"}, apply: true, deleteOnly: true, wantErr: "agent_state"},
+		{name: "an absent row is refused by the store", id: garnetID, apply: true, deleteOnly: true, wantErr: "not present in this database"},
+		{name: "an unreadable row is refused", id: garnetID, apply: true, deleteOnly: true, readErr: errors.New("dolt connection refused"), wantErr: "reading legacy town row"},
+		{name: "a town-routed record is refused", id: "hq-deacon", apply: true, deleteOnly: true, wantErr: "routes to the town database"},
+	})
+}
+
+func TestAgentBeadRetireNoMerge(t *testing.T) {
+	t.Parallel()
+	runReconcileCases(t, []reconcileCase{
+		{name: "the merge path is gone", id: garnetID, row: &beads.AgentFields{AgentState: "done"}, apply: true, wantErr: "--delete-only"},
+	})
+}
+
+func TestAgentBeadRetireDryRun(t *testing.T) {
+	t.Parallel()
+	runReconcileCases(t, []reconcileCase{
+		{name: "a finished row would be deleted", id: garnetID, row: &beads.AgentFields{AgentState: "done"}, deleteOnly: true, wantOut: "would delete " + garnetID},
+		{name: "a working row is refused", id: garnetID, row: &beads.AgentFields{AgentState: "working"}, deleteOnly: true, wantOut: "agent_state", wantNoOut: "would delete"},
+		{name: "a held row is refused", id: garnetID, row: &beads.AgentFields{HookBead: "gt-work"}, deleteOnly: true, wantOut: "hook_bead", wantNoOut: "would delete"},
+		{name: "an absent row is refused", id: garnetID, deleteOnly: true, wantOut: "not present", wantNoOut: "would delete"},
+	})
 }
 
 func TestResolveReconcileID(t *testing.T) {

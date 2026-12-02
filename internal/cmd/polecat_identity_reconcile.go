@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,6 +28,7 @@ var polecatIdentityReconcileCmd = &cobra.Command{
 The merge, archive and verify paths are retired with the agent beads: only
 --delete-only remains, and the command refuses without it. A dry run (no
 --apply) names the record it would delete and writes nothing; --apply deletes.
+A row that still holds work (hook_bead set) or has not finished is refused.
 
 The delete is store-pinned: an ID the town database does not hold is refused,
 so a live seat whose row is in the rig database is never touched, and bd's
@@ -99,14 +101,15 @@ func resolveReconcileID(townRoot, rawID, arg string) (string, error) {
 	}
 }
 
-// reconcileStore is a database as reconcile deletes from it; *beads.Beads
-// from beads.NewRigLocal implements it.
+// reconcileStore is a database as reconcile reads and deletes from it, with
+// no prefix routing; *beads.Beads from beads.NewRigLocal implements it.
 type reconcileStore interface {
+	GetAgentBeadInStoreOnly(id string) (*beads.Issue, *beads.AgentFields, error)
 	DeleteLegacyAgentBead(id string) error
 }
 
-// reconcileStores opens the database reconcile deletes from. The zero value
-// is bd; unit tests answer from fakes.
+// reconcileStores opens the database reconcile reads and deletes from. The
+// zero value is bd; unit tests answer from fakes.
 type reconcileStores struct {
 	// local opens the database of dir alone; nil is beads.NewRigLocal.
 	local func(dir string) reconcileStore
@@ -128,13 +131,47 @@ func runReconcile(out io.Writer, stores reconcileStores, townRoot, id string, ap
 	if beads.ResolveBeadsDir(beads.ResolveBeadsDirForID(townBeadsDir, id)) == beads.ResolveBeadsDir(townBeadsDir) {
 		return fmt.Errorf("%s routes to the town database; nothing to delete", id)
 	}
-	if !apply {
-		fmt.Fprintf(out, "dry-run: nothing written; --apply --delete-only would delete %s from the town database, refusing an ID it does not hold.\n", id)
+	// The one read the delete keeps: the row about to be removed, pinned.
+	store := stores.localAt(townRoot)
+	issue, fields, err := store.GetAgentBeadInStoreOnly(id)
+	if err != nil {
+		return fmt.Errorf("reading legacy town row %s: %w", id, err)
+	}
+	if refusal := legacyRowRefusal(id, issue, fields); refusal != "" {
+		if apply {
+			return errors.New(refusal)
+		}
+		fmt.Fprintf(out, "dry-run: nothing written; %s\n", refusal)
 		return nil
 	}
-	if err := stores.localAt(townRoot).DeleteLegacyAgentBead(id); err != nil {
+	if !apply {
+		if issue == nil {
+			fmt.Fprintf(out, "dry-run: nothing written; refusing %s: not present in the town database.\n", id)
+			return nil
+		}
+		fmt.Fprintf(out, "dry-run: nothing written; --apply --delete-only would delete %s from the town database.\n", id)
+		return nil
+	}
+	if err := store.DeleteLegacyAgentBead(id); err != nil {
 		return fmt.Errorf("deleting town row %s: %w", id, err)
 	}
 	fmt.Fprintf(out, "deleted %s: legacy town row removed\n", id)
 	return nil
+}
+
+// legacyRowRefusal names why a present legacy town row must not be deleted,
+// or returns "" when it is finished (an absent row returns "" here: with
+// --apply the store refuses it). "closed" and "deferred" are legacy states.
+func legacyRowRefusal(id string, issue *beads.Issue, fields *beads.AgentFields) string {
+	if issue == nil {
+		return ""
+	}
+	if fields.HookBead != "" {
+		return fmt.Sprintf("refusing %s: hook_bead is %q, so the seat still holds work", id, fields.HookBead)
+	}
+	switch beads.AgentState(fields.AgentState) {
+	case beads.AgentStateDone, beads.AgentStateStuck, "closed", "deferred":
+		return ""
+	}
+	return fmt.Sprintf("refusing %s: agent_state is %q, not a finished state (done, closed, stuck or deferred)", id, fields.AgentState)
 }
