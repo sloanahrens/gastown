@@ -75,8 +75,8 @@ func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead s
 	// retried. A claim cleared before a reset that does not apply is a claim on
 	// a bead this seat no longer holds (the sandbox is gone and the work is not
 	// its own), so clearing it is right.
-	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
-	if _, err := intent.ClearClaim(h.town(), seat, hookBead, "stale sandbox hook", h.d.clk().Now()); err != nil {
+	claimSeat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
+	if _, err := intent.ClearClaim(h.town(), claimSeat, hookBead, "stale sandbox hook", h.d.clk().Now()); err != nil {
 		log("not reaped: clearing the seat's claim on %s: %v", hookBead, err)
 		return false
 	}

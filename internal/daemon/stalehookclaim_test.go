@@ -3,7 +3,6 @@ package daemon
 import (
 	"log"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -84,13 +83,11 @@ func TestStaleHookClaimError(t *testing.T) {
 	s := staleHookClaimed(t, staleHookWork, staleHookWork)
 	var logged strings.Builder
 	s.host.d.logger = log.New(&logged, "", 0)
-	// The record stays readable; only its lock cannot be made, so the clear fails.
-	locks := filepath.Join(s.town, ".runtime", "locks")
-	if err := os.RemoveAll(locks); err != nil {
-		t.Fatalf("removing the lock dir: %v", err)
-	}
-	if err := os.WriteFile(locks, nil, 0o644); err != nil {
-		t.Fatalf("blocking the lock dir: %v", err)
+	// The record is unreadable, so the clear refuses it: the error is reported
+	// and the record left as it is.
+	recordPath := staleHookClaimSeat.Path(s.town)
+	if err := os.WriteFile(recordPath, []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("breaking the seat record: %v", err)
 	}
 	if s.reap() {
 		t.Fatal("reapStaleSandboxHook = true, want the failed clear reported")
@@ -101,8 +98,8 @@ func TestStaleHookClaimError(t *testing.T) {
 	if got := s.hook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
-	if got := staleHookClaim(t, s).SlungBead; got != staleHookWork {
-		t.Errorf("claim = %q, want %q kept after the failed clear", got, staleHookWork)
+	if after, err := os.ReadFile(recordPath); err != nil || string(after) != "{not json" {
+		t.Errorf("record = %q (read error %v), want the unreadable record left as it is", after, err)
 	}
 }
 
