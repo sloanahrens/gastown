@@ -89,36 +89,6 @@ func (db doctorDB) Update(id string, opts beads.UpdateOptions) error {
 	return db.Fake.Update(id, opts)
 }
 
-func (db doctorDB) issueMap(issues []*beads.Issue, err error) (map[string]*beads.Issue, error) {
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]*beads.Issue, len(issues))
-	for _, is := range issues {
-		out[is.ID] = is
-	}
-	return out, nil
-}
-
-func (db doctorDB) ListAgentBeads() (map[string]*beads.Issue, error) {
-	issues, err := db.List(beads.ListOptions{Label: "gt:agent", Priority: -1, IncludeInfra: true})
-	if err != nil {
-		return nil, err
-	}
-	wisps, _ := db.ListAgentBeadsFromWisps()
-	out, _ := db.issueMap(issues, nil)
-	for id, w := range wisps {
-		if _, ok := out[id]; !ok {
-			out[id] = w
-		}
-	}
-	return out, nil
-}
-
-func (db doctorDB) ListAgentBeadsFromWisps() (map[string]*beads.Issue, error) {
-	return db.issueMap(db.List(beads.ListOptions{Label: "gt:agent", Status: "all", Priority: -1, Ephemeral: true}))
-}
-
 func (db doctorDB) ListWispIDs() (map[string]bool, error) {
 	wisps, err := db.List(beads.ListOptions{Status: "all", Priority: -1, Ephemeral: true})
 	if err != nil {
@@ -213,11 +183,7 @@ func (noBeadsDB) TransferIfAssignee(string, string, string, string) (bool, error
 	return false, errNoDatabase
 }
 func (noBeadsDB) ChildrenOf(...string) (map[string][]*beads.Issue, error) { return nil, errNoDatabase }
-func (noBeadsDB) ListAgentBeads() (map[string]*beads.Issue, error)        { return nil, errNoDatabase }
-func (noBeadsDB) ListAgentBeadsFromWisps() (map[string]*beads.Issue, error) {
-	return nil, errNoDatabase
-}
-func (noBeadsDB) ListWispIDs() (map[string]bool, error) { return nil, errNoDatabase }
+func (noBeadsDB) ListWispIDs() (map[string]bool, error)                   { return nil, errNoDatabase }
 func (noBeadsDB) CreateAgentBead(string, string, *beads.AgentFields) (*beads.Issue, error) {
 	return nil, errNoDatabase
 }
