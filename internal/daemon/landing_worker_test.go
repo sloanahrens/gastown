@@ -1781,12 +1781,10 @@ func TestNewRigLandingWorker_UsesTheConfiguredLandingRemote(t *testing.T) {
 	}
 }
 
-// TestNewRigLandingWorker_AgentBeadIDNamesTheSeatsAgent: a landing records the
-// agent it ran on, so the worker needs the polecat seat's own agent bead id.
-// The id carries the rig's routed prefix, not the "gt" default, because a rig
-// with its own database files the bead under that prefix and a "gt-" id would
-// name no bead at all (gt-mukgk.6, gt-eeewn).
-func TestNewRigLandingWorker_AgentBeadIDNamesTheSeatsAgent(t *testing.T) {
+// TestNewRigLandingWorker_SeatAgentRecordIsWired: a landing records the agent
+// its seat record names, so the rig's worker must carry the record reader
+// (gt-gznkza).
+func TestNewRigLandingWorker_SeatAgentRecordIsWired(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	const rigName = "testrig"
@@ -1819,14 +1817,8 @@ func TestNewRigLandingWorker_AgentBeadIDNamesTheSeatsAgent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newRigLandingWorker: %v", err)
 	}
-	if w.AgentBeadID == nil {
-		t.Fatal("AgentBeadID is nil; a landing would record no agent")
-	}
-	for _, polecat := range []string{"dementus", "furiosa"} {
-		want := "tr-" + rigName + "-polecat-" + polecat
-		if got := w.AgentBeadID(polecat); got != want {
-			t.Errorf("AgentBeadID(%q) = %q, want %q", polecat, got, want)
-		}
+	if w.SeatAgentRecord == nil {
+		t.Fatal("SeatAgentRecord is nil; a landing would record no agent")
 	}
 }
 

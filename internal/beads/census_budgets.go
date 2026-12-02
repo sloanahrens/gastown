@@ -114,7 +114,6 @@ var censusWrapperReads = map[string][]CensusRead{
 	"landworker.RetryBeads.Show": {
 		{Verb: "show", Caller: "landworker.(*Worker).outcomeRow"},
 		{Verb: "show", Caller: "landworker.(*Worker).queueRecentRepairs"},
-		{Verb: "show", Caller: "landworker.(*Worker).seatAgent"},
 		{Verb: "show", Caller: "landworker.(*Worker).sweepBeadDone"},
 		{Verb: "show", Caller: "landworker.(*RedMain).maybeRevert"},
 		{Verb: "show", Caller: "landworker.(*RedMain).requeueStranded"},
