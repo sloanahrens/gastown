@@ -8,27 +8,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/events"
-	"github.com/steveyegge/gastown/internal/mail"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
 // Town delivers nudges by target address inside one town: it is `gt nudge
 // <target> <message>`. It resolves the target to a session (or a channel to
-// its members), skips a target in DND, delivers through Delivery and logs the
-// nudge.
+// its members), delivers through Delivery and logs the nudge.
 type Town struct {
 	// Delivery delivers to the resolved session; its TownRoot is the town's
 	// ("" when the caller is outside any town).
 	Delivery *Delivery
 	// Registry maps rigs to session prefixes; nil is session.DefaultRegistry().
 	Registry *session.PrefixRegistry
-	// NotificationLevel reads the notification level of an agent bead (DND);
-	// nil reads it with bd from the town root.
-	NotificationLevel func(townRoot, agentBeadID string) (string, error)
 	// Log records a delivered nudge in the town's event feed; nil writes it
 	// under the town root.
 	Log func(townRoot, sender, rig, target, message string)
@@ -38,8 +32,7 @@ type Town struct {
 	// Channels reads the town's nudge channels (name to member patterns);
 	// nil reads config/messaging.json.
 	Channels func(townRoot string) (map[string][]string, error)
-	// Skipped reports a target DND skipped; nil prints a line to
-	// Delivery.Stderr.
+	// Skipped is never called: no session is muted, so no nudge is skipped.
 	Skipped func(target, level string)
 	// Member reports each channel member's outcome as it is done; nil
 	// reports nothing.
@@ -49,7 +42,7 @@ type Town struct {
 // ChannelMember is what a channel nudge did for one member session.
 type ChannelMember struct {
 	Session string
-	DND     string // the notification level that skipped it; "" when it was not skipped
+	DND     string // always ""; no session is muted
 	Err     error  // the delivery's error
 }
 
@@ -61,13 +54,6 @@ func (n *Town) registry() *session.PrefixRegistry {
 		return n.Registry
 	}
 	return session.DefaultRegistry()
-}
-
-func (n *Town) notificationLevel(townRoot, agentBeadID string) (string, error) {
-	if n.NotificationLevel != nil {
-		return n.NotificationLevel(townRoot, agentBeadID)
-	}
-	return beads.GetAgentNotificationLevel(beads.New(townRoot), agentBeadID)
 }
 
 func (n *Town) rigExists(townRoot, rig string) bool {
@@ -93,32 +79,6 @@ func (n *Town) channels(townRoot string) (map[string][]string, error) {
 	return cfg.NudgeChannels, nil
 }
 
-func (n *Town) skipped(target, level string) {
-	if n.Skipped != nil {
-		n.Skipped(target, level)
-		return
-	}
-	fmt.Fprintf(n.Delivery.Stderr, "Target has DND enabled (%s) - nudge skipped\n", level)
-}
-
-// muted is the notification level that skips a nudge to address, or "" when
-// none does: forced, outside a town, no agent bead, or one that cannot be
-// read (fail-open for backward compatibility).
-func (n *Town) muted(address string) string {
-	d := n.Delivery
-	if d.TownRoot == "" || d.Force || address == "" {
-		return ""
-	}
-	beadID := mail.AgentBeadIDForAddress(n.registry().PrefixForRig, address)
-	if beadID == "" {
-		return ""
-	}
-	if level, err := n.notificationLevel(d.TownRoot, beadID); err == nil && level == beads.NotifyMuted {
-		return level
-	}
-	return ""
-}
-
 func (n *Town) log(townRoot, sender, rig, target, message string) {
 	if n.Log != nil {
 		n.Log(townRoot, sender, rig, target, message)
@@ -141,11 +101,6 @@ func (n *Town) Nudge(ctx context.Context, target, message, sender string) error 
 	if channel, ok := strings.CutPrefix(target, "channel:"); ok {
 		_, err := n.NudgeChannel(ctx, channel, message, sender)
 		return err
-	}
-
-	if level := n.muted(target); level != "" {
-		n.skipped(target, level)
-		return nil
 	}
 
 	if strings.HasPrefix(target, constants.DirMayor+"/") || strings.HasPrefix(target, "deacon/") {
@@ -261,10 +216,8 @@ func (n *Town) NudgeChannel(ctx context.Context, channel, message, sender string
 			d.Clock.Sleep(channelGap)
 		}
 		r := ChannelMember{Session: sessionName}
-		if r.DND = n.muted(SessionAddress(n.registry(), sessionName)); r.DND == "" {
-			if r.Err = d.Deliver(ctx, sessionName, message, sender); r.Err != nil {
-				failed++
-			}
+		if r.Err = d.Deliver(ctx, sessionName, message, sender); r.Err != nil {
+			failed++
 		}
 		results = append(results, r)
 		if n.Member != nil {

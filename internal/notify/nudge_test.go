@@ -110,7 +110,7 @@ type sent struct {
 }
 
 // townNudger is a TownNudger over ft whose deliveries record into s, with
-// no DND and millisecond timings.
+// millisecond timings.
 func townNudger(dir string, env []string, ft *nudgeTmux, s *sent) *TownNudger {
 	return &TownNudger{
 		Dir: dir,
@@ -123,8 +123,7 @@ func townNudger(dir string, env []string, ft *nudgeTmux, s *sent) *TownNudger {
 			d.WaitIdleTimeout, d.WatchTimeout, d.PollInterval, d.ProbeWindow = time.Millisecond, time.Millisecond, time.Millisecond, time.Millisecond
 			d.StartPoller = func(string, string) (int, error) { return 0, nil }
 			return &deliver.Town{
-				Delivery:          d,
-				NotificationLevel: func(string, string) (string, error) { return "", nil },
+				Delivery: d,
 				Log: func(_, sender, _, _, _ string) {
 					s.mu.Lock()
 					defer s.mu.Unlock()
