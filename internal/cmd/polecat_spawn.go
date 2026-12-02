@@ -1518,7 +1518,7 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 	// on next attempt (gt-jn40ft).
 	pane, err := paneAfterStart(s.SessionName, getSessionPane, time.Sleep,
 		func() { s.killStartupDeath(sup, actor) },
-		s.startupDeathRollback(session.SandboxDeleter, s.stores.open(townRoot), townRoot, time.Now))
+		s.startupDeathRollback(session.SandboxDeleter, townRoot, time.Now))
 	if err != nil {
 		return "", err
 	}
@@ -1606,11 +1606,12 @@ func (s *SpawnedPolecatInfo) dropSandboxAfterStartupDeath(deleter func(townRoot 
 }
 
 // startupDeathRollback is the dropSandbox step of paneAfterStart: the sandbox
-// and record are removed through deleter, the seat's claim on the hook bead is
-// given back, then the agent bead is released through c. now stamps the claim
-// clear; production passes time.Now, tests pass a fixed clock. A blank hook
-// bead clears nothing; a refused clear warns but is not an error.
-func (s *SpawnedPolecatInfo) startupDeathRollback(deleter func(townRoot string, rec session.SandboxRecord) error, c beads.Client, townRoot string, now func() time.Time) func(cause error) error {
+// and record are removed through deleter, then the seat's claim on the hook
+// bead is given back. The claim clear is what frees the seat; the step writes
+// no agent bead. now stamps the clear; production passes time.Now, tests pass
+// a fixed clock. A blank hook bead clears nothing; a refused clear warns but is
+// not an error; a failed clear is joined to cause.
+func (s *SpawnedPolecatInfo) startupDeathRollback(deleter func(townRoot string, rec session.SandboxRecord) error, townRoot string, now func() time.Time) func(cause error) error {
 	return func(cause error) error {
 		cause = s.dropSandboxAfterStartupDeath(deleter, townRoot, cause)
 		if bead := strings.TrimSpace(s.HookBead); bead != "" {
@@ -1622,20 +1623,8 @@ func (s *SpawnedPolecatInfo) startupDeathRollback(deleter func(townRoot string, 
 				style.PrintWarning("startup death: the claim on %s was not given back for seat %s: the record no longer holds it", bead, seat)
 			}
 		}
-		return s.releaseAgentBeadAfterStartupDeath(c, townRoot, cause)
+		return cause
 	}
-}
-
-// releaseAgentBeadAfterStartupDeath returns cause, with the agent bead this
-// spawn hooked reset while it still names this spawn's work bead. Without it
-// the seat reads dead-hooked in the pool roster. A failed reset is wrapped into
-// the error text too.
-func (s *SpawnedPolecatInfo) releaseAgentBeadAfterStartupDeath(c beads.Client, townRoot string, cause error) error {
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, s.RigName), s.RigName, s.PolecatName)
-	if _, err := beads.ResetAgentBeadWhileHooked(c, id, s.HookBead, "startup death"); err != nil {
-		return fmt.Errorf("%w (resetting the agent bead failed too: %w)", cause, err)
-	}
-	return cause
 }
 
 // cleanupSandboxAfterStartupDeath returns cause, with the sandbox the dead
