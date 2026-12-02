@@ -4766,25 +4766,39 @@ function jevSpendLine(sum, jev) {
   return line;
 }
 
+// JEV_STALE_SECS is how old a scorecard may be before its header calls it
+// stale: the daily refresh has not run for 36 hours, so the scores are behind.
+const JEV_STALE_SECS = 36 * 60 * 60;
+
 // jevHeader draws the header line: when the scores were computed, the batteries
 // that are ok, and how many are off. A battery that is off is not counted as ok.
 // The off list is the summary's, so without a summary the header says it is
 // unavailable rather than counting every battery as ok and reporting none off,
 // which would read as a healthy town. When the patrol config cannot be read the
-// off count is unknown, so the line says that in place of both counts.
+// off count is unknown, so the line says that in place of both counts. The age
+// is drawn in the warning color with "(stale)" once the scores are too old, and
+// as unknown there when the stamp is not an age the header can trust.
 function jevHeader(sum, sc, off, jev) {
   const box = el("div", "jvhead");
-  let line;
   if (!sum) {
-    line = "Jev summary unavailable";
+    box.append(el("div", "jvtitle", "Jev summary unavailable"));
   } else {
     const at = sum.refreshed ? sum.refreshed : sc.scored_at;
-    const scored = at ? "scored " + age(at) + " ago" : "score time unknown";
+    const lastSec = neverRead(at) ? null : (Date.now() - new Date(at).getTime()) / 1000;
+    // A future-dated stamp subtracts to a negative age, which is not an age the
+    // header can trust, so it reads unknown like a missing one.
+    const unknown = lastSec == null || lastSec < 0;
+    const stale = lastSec != null && lastSec > JEV_STALE_SECS;
+    const scored = unknown ? "scored time unknown"
+      : "scored " + age(at) + " ago" + (stale ? " (stale)" : "");
     const ok = (sc.batteries || []).filter(b => !off.has(b.name) && !b.failed).length;
-    line = scored + " · " + (sc.config_unreadable ? "patrol config unreadable"
-      : ok + (ok === 1 ? " battery ok" : " batteries ok") + " · " + off.size + " off");
+    const rest = sc.config_unreadable ? "patrol config unreadable"
+      : ok + (ok === 1 ? " battery ok" : " batteries ok") + " · " + off.size + " off";
+    const title = el("div", "jvtitle");
+    title.append(el("span", "jvscored" + (unknown || stale ? " warnc" : ""), scored));
+    title.append(document.createTextNode(" · " + rest));
+    box.append(title);
   }
-  box.append(el("div", "jvtitle", line));
   box.append(jevSpendLine(sum, jev));
   return box;
 }

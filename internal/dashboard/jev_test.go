@@ -437,6 +437,7 @@ func jevScorecardState(now time.Time, read map[string]any) map[string]any {
 // jevFindTableJS is the battery table's finder: the panel's header, groups and
 // fold sit around the table, so it is found by its class, not its place.
 const jevFindTableJS = `function jevFindTable(n) {
+  if (!n.children) return null;
   if (n.tagName === "TABLE" && n.className === "jvtable") return n;
   for (var i = 0; i < n.children.length; i++) {
     var f = jevFindTable(n.children[i]);
@@ -835,6 +836,7 @@ func TestJevPanelShowsTheCountAloneWhenEveryQuestionIsNotYet(t *testing.T) {
 // jevFindClassJS finds the first element under n whose class is cls. The groups
 // sit in divs around the battery table, so the page's groups are found by class.
 const jevFindClassJS = `function jevFindClass(n, cls) {
+  if (!n.children) return null;
   if (n.className === cls) return n;
   for (var i = 0; i < n.children.length; i++) {
     var f = jevFindClass(n.children[i], cls);
@@ -885,6 +887,30 @@ func jevClassText(t *testing.T, dom *pageDOM, cls string) string {
 		t.Fatalf("reading the JEV panel's %s: %v", cls, err)
 	}
 	return v.String()
+}
+
+// jevTitleScored reads the header's "scored" span back: its class and text. The
+// span is found by class, not by its place in the title, so the rest of the
+// title moving leaves the reading alone. A title that draws no such span reads
+// as the zero jevDrawn.
+func jevTitleScored(t *testing.T, dom *pageDOM) jevDrawn {
+	t.Helper()
+	v, err := dom.vm.RunString(`(function () {
+  ` + jevFindClassJS + `
+  var title = jevFindClass(__byId["jev"], "jvtitle"), kids = title ? title.children.__arr : [];
+  for (var i = 0; i < kids.length; i++) {
+    if (kids[i].className && kids[i].className.indexOf("jvscored") === 0) return JSON.stringify({class: kids[i].className, text: kids[i].textContent});
+  }
+  return JSON.stringify({});
+})()`)
+	if err != nil {
+		t.Fatalf("reading the JEV header's scored span: %v", err)
+	}
+	var got jevDrawn
+	if err := json.Unmarshal([]byte(v.String()), &got); err != nil {
+		t.Fatalf("reading the JEV header's scored span: %v", err)
+	}
+	return got
 }
 
 // jevEarnCells reads the EARNING table back: each row's cells with their text,
@@ -988,6 +1014,46 @@ func TestJevPageShowsHeaderSpendAndEarningTable(t *testing.T) {
 		if r.Cells[0].Text == "retired" {
 			t.Errorf("the battery the summary lists as off drew a row: %q", jevRowTexts(rows))
 		}
+	}
+}
+
+// A scorecard whose scores are old enough reads "(stale)" in the warning color
+// on the header's scored span, and one that is not reads plainly. A stamp the
+// header cannot trust as an age — missing, before 2000, or ahead of the clock —
+// reads as unknown in that color too, and the boundary hour itself is not stale.
+func TestJevScorecardAgeWarns(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name string
+		at   *time.Time
+		want string
+		warn bool
+	}{
+		{"forty_hours_old", ptrTime(now.Add(-40 * time.Hour)), "scored 40h00m ago (stale)", true},
+		{"four_hours_old", ptrTime(now.Add(-4 * time.Hour)), "scored 4h00m ago", false},
+		{"thirty_six_hours_old", ptrTime(now.Add(-36 * time.Hour)), "scored 36h00m ago", false},
+		{"thirty_six_hours_and_a_second", ptrTime(now.Add(-36 * time.Hour).Add(-time.Second)), "scored 36h00m ago (stale)", true},
+		{"missing_stamp", nil, "scored time unknown", true},
+		{"before_2000", ptrTime(time.Date(1999, 12, 31, 23, 0, 0, 0, time.UTC)), "scored time unknown", true},
+		{"future_stamp", ptrTime(now.Add(2 * time.Hour)), "scored time unknown", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sc := &JevScorecard{Batteries: []JevBattery{{Name: "attention", Items: 7, ScoredAt: tc.at}}, ScoredAt: tc.at}
+			sc.Tally()
+			dom := newPageDOM(t)
+			pageExpr(t, dom, "__epoch = "+strconv.FormatInt(now.UnixMilli(), 10))
+			drawJevIn(t, dom, jevPanelState(t, now, sc, BuildJevSummary(sc, nil, nil)))
+			got := jevTitleScored(t, dom)
+			if got.Text != tc.want {
+				t.Errorf("scored text = %q, want %q", got.Text, tc.want)
+			}
+			if warned := strings.Contains(got.Class, "warnc"); warned != tc.warn {
+				t.Errorf("scored warning = %v, want %v (class %q)", warned, tc.warn, got.Class)
+			}
+		})
 	}
 }
 
