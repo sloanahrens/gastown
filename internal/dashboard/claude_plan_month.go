@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
@@ -82,6 +83,11 @@ type ClaudePlanMonth struct {
 	// PrevUtilizationPct is the previous billing month's utilization, null when
 	// the history holds none of its weeks.
 	PrevUtilizationPct *float64 `json:"prev_month_utilization_pct"`
+	// OverWeekNote names each counted week of this billing month or the one
+	// before whose figure ran past the weekly limit, saying the plan reset
+	// mid-week: the week spans two plan windows, so its reading is more than a
+	// week's limit and is not a mis-measure. Empty when no counted week is over.
+	OverWeekNote string `json:"month_over_week_note,omitempty"`
 }
 
 // ComputeClaudePlanMonth folds weeks into the rollup of the billing month
@@ -109,7 +115,29 @@ func ComputeClaudePlanMonth(weeks []ClaudePlanWeek, now time.Time, planUSDMonth 
 		pct := roundTo2(prev.valueUSD / price * 100)
 		m.PrevUtilizationPct = &pct
 	}
+	m.OverWeekNote = claudePlanOverWeekNote(weeks, prevStart, end, now.Location())
 	return m
+}
+
+// claudePlanOverWeekNote names each week of [start, end) whose figure ran past
+// the weekly limit, oldest first, as "week ending MM-DD counts N%: the plan
+// reset mid-week", joined with "; ". start is the previous billing month's
+// start, so the span covers the month before as well as this one: the page
+// draws that month beside this one. A week counts when the month fold would
+// count it, so a window the renewal day cuts in two, which both months count,
+// is one week and is named once. Empty means no counted week is over.
+func claudePlanOverWeekNote(weeks []ClaudePlanWeek, start, end time.Time, loc *time.Location) string {
+	ordered := slices.Clone(weeks)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].ResetsAt < ordered[j].ResetsAt })
+	var notes []string
+	for _, w := range ordered {
+		if w.FinalPct <= claudePlanLimitPct || claudePlanWindowShare(w, start, end) <= 0 {
+			continue
+		}
+		notes = append(notes, "week ending "+time.Unix(w.ResetsAt, 0).In(loc).Format("01-02")+
+			" counts "+claudePct(w.FinalPct)+": the plan reset mid-week")
+	}
+	return strings.Join(notes, "; ")
 }
 
 // claudePlanMonthTotals is one billing month's share of the weeks.

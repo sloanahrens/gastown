@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -210,6 +211,52 @@ func TestClaudePlanMonthCountsUnmeasuredWeeks(t *testing.T) {
 				t.Errorf("month_weeks_unmeasured = %d, want %d", m.WeeksUnmeasured, tt.want)
 			}
 		})
+	}
+}
+
+// A week whose figure ran past 100 percent is a week the plan reset in, not a
+// mis-measure, so the month names it with the day it ended and why, for the
+// month before as well as this one; a week at or under 100 is named not at all
+// and moves no total. The provider's hover carries the note too.
+func TestClaudePlanNotesAWeekOver100(t *testing.T) {
+	t.Parallel()
+
+	sep25 := planWeek(planDate(2026, time.September, 25), 142)
+	sep8 := planWeek(planDate(2026, time.September, 8), 110)
+	for _, tt := range []struct {
+		name  string
+		weeks []ClaudePlanWeek
+		want  string
+	}{
+		{"a 142 week", []ClaudePlanWeek{sep25},
+			"week ending 09-25 counts 142%: the plan reset mid-week"},
+		{"a week in each month", []ClaudePlanWeek{sep25, sep8},
+			"week ending 09-08 counts 110%: the plan reset mid-week; week ending 09-25 counts 142%: the plan reset mid-week"},
+		{"a week the renewal day cuts in two", []ClaudePlanWeek{planWeek(planDate(2026, time.September, 22), 131)},
+			"week ending 09-22 counts 131%: the plan reset mid-week"},
+		{"a week in neither month", []ClaudePlanWeek{planWeek(planDate(2026, time.August, 1), 142)}, ""},
+		{"a week at 100", []ClaudePlanWeek{planWeek(planDate(2026, time.September, 25), 100)}, ""},
+		{"a week at 70", []ClaudePlanWeek{planWeek(planDate(2026, time.September, 27), 70)}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			m := ComputeClaudePlanMonth(tt.weeks, claudePlanNow, 200, ClaudePlanDefaultRenewalDay)
+			if m.OverWeekNote != tt.want {
+				t.Errorf("month_over_week_note = %q, want %q", m.OverWeekNote, tt.want)
+			}
+		})
+	}
+
+	// A week under 100 counts as it did before the note existed.
+	under := ComputeClaudePlanMonth([]ClaudePlanWeek{planWeek(planDate(2026, time.September, 27), 70)},
+		claudePlanNow, 200, ClaudePlanDefaultRenewalDay)
+	checkPlanMonth(t, under, planMonthCase{value: 32.24, util: 16.12, avg: 70, count: 1})
+	// The hover carries the note a 142 week yields.
+	over := ComputeClaudePlanMonth([]ClaudePlanWeek{sep25}, claudePlanNow, 200, ClaudePlanDefaultRenewalDay)
+	plan, charts := claudeFixture()
+	plan.ClaudePlanMonth = over
+	if p := claudeCostProvider(claudePlanNow, nil, plan, charts, nil); !slices.Contains(p.Detail, over.OverWeekNote) {
+		t.Errorf("detail %q does not carry the month's note %q", p.Detail, over.OverWeekNote)
 	}
 }
 
