@@ -391,7 +391,8 @@ func polecatCapacitySnapshotForTownNoCleanup(stores slingStores, townRoot string
 }
 
 // polecatCapacitySeatFields reads one seat's agent fields from its intent
-// record, falling back to the agent bead; nil is townSeatAgentFields.
+// record. Capacity passes nil bead fields, so a silent record leaves the seat
+// with no facts; nil is townSeatAgentFields.
 type polecatCapacitySeatFields func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
 
 // applyRigOccupancyToCapacitySnapshot adds one rig's polecats to snapshot, the
@@ -418,16 +419,12 @@ func applyRigOccupancyToCapacitySnapshot(stores slingStores, snapshot *polecatCa
 	}
 
 	rigBeads := stores.open(rigPath)
-	agents, err := beads.ListAgentBeads(rigBeads)
-	if err != nil {
-		return fmt.Errorf("listing agent beads for %s capacity: %w", rigName, err)
-	}
-	prefix := beads.GetPrefixForRig(townRoot, rigName)
-	agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rigName, name) }
-	// Read each seat once: one answer feeds both the hook and the capacity state.
+	// Read each seat once: one answer feeds both the hook and the capacity
+	// state. No bead fields are offered, so a seat whose intent record is
+	// silent stays silent instead of being answered from its agent bead.
 	fieldsByName := make(map[string]*beads.AgentFields, len(polecatNames))
 	for _, name := range polecatNames {
-		fields, err := seatFields(townRoot, rigName, name, parsePolecatAgentFields(agents[agentBeadID(name)]))
+		fields, err := seatFields(townRoot, rigName, name, nil)
 		if err != nil {
 			return fmt.Errorf("reading seat %s/polecats/%s capacity fields: %w", rigName, name, err)
 		}

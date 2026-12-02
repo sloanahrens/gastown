@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/tmux/tmuxfake"
 	"github.com/steveyegge/gastown/internal/wisp"
@@ -417,6 +419,77 @@ func capacitySeedBD(work []byte) func(context.Context, string, []string) ([]byte
 			return []byte(`{"wisps":[]}`), nil, nil
 		}
 		return []byte("[]"), nil, nil
+	}
+}
+
+// capacityRetireTown lays out gastown/polecats/ember under a new town root and
+// answers bd: agentBeads for the gt:agent listing (nil refuses it), a work bead
+// for any show, and empty lists otherwise, recording every call.
+func capacityRetireTown(t *testing.T, agentBeads []byte) (string, slingStores, func() [][]string) {
+	t.Helper()
+	townRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(townRoot, "gastown", "polecats", "ember"), 0o755); err != nil {
+		t.Fatalf("mkdir polecat dir: %v", err)
+	}
+	var calls [][]string
+	run := func(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
+		calls = append(calls, args)
+		switch {
+		case slices.Contains(args, "--label=gt:agent"):
+			if agentBeads == nil {
+				return nil, []byte("bd shim: the call is refused on this rig"), errors.New("bd shim refused")
+			}
+			return agentBeads, nil, nil
+		case slices.Contains(args, "show"):
+			return []byte(`{"id":"gt-ember-work","status":"open","assignee":"gastown/polecats/ember"}`), nil, nil
+		case slices.Contains(args, "wisp"):
+			return []byte(`{"wisps": []}`), nil, nil
+		}
+		return []byte("[]"), nil, nil
+	}
+	return townRoot, slingStores{opts: []beads.Option{beads.WithDirRunner(run)}}, func() [][]string { return calls }
+}
+
+// TestAgentBeadRetireCapacitySilent: the rig lists an agent bead that claims
+// ember is working and hooked to a bead, while ember's intent record is absent.
+// The count must hold no work for the seat and never read the bead: the record
+// rules decide, and a seat with no facts holds no work.
+func TestAgentBeadRetireCapacitySilent(t *testing.T) {
+	t.Parallel()
+	townRoot, stores, calls := capacityRetireTown(t, []byte(`[{"id":"gt-gastown-polecat-ember","description":"role_type: polecat\nrig: gastown\nagent_state: working\nhook_bead: gt-ember-work\ncleanup_status: clean\nactive_mr: null\n"}]`))
+	snapshot := polecatCapacitySnapshot{}
+	if err := applyRigOccupancyToCapacitySnapshot(stores, &snapshot, townRoot, "gastown", polecatSessionSet{}, nil); err != nil {
+		t.Fatalf("applyRigOccupancyToCapacitySnapshot: %v", err)
+	}
+	if snapshot.Working != 0 {
+		t.Fatalf("Working = %d, want 0: a seat with no facts holds no work", snapshot.Working)
+	}
+	for _, call := range calls() {
+		if slices.Contains(call, "--label=gt:agent") || slices.Contains(call, "gt-ember-work") {
+			t.Fatalf("capacity read the agent bead; calls: %v", calls())
+		}
+	}
+}
+
+// TestAgentBeadRetireCapacityReadError: ember's intent record cannot be parsed
+// and the rig's agent-bead listing is refused. The count returns the seat's own
+// read error, naming the seat, and never answers the seat from a bead.
+func TestAgentBeadRetireCapacityReadError(t *testing.T) {
+	t.Parallel()
+	townRoot, stores, _ := capacityRetireTown(t, nil)
+	record := (intent.Seat{Rig: "gastown", Role: "polecat", Name: "ember"}).Path(townRoot)
+	if err := os.MkdirAll(filepath.Dir(record), 0o755); err != nil {
+		t.Fatalf("mkdir intent records: %v", err)
+	}
+	if err := os.WriteFile(record, []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("write the malformed record: %v", err)
+	}
+	err := applyRigOccupancyToCapacitySnapshot(stores, &polecatCapacitySnapshot{}, townRoot, "gastown", polecatSessionSet{}, nil)
+	if err == nil {
+		t.Fatal("want the seat read's error, got nil")
+	}
+	if !strings.Contains(err.Error(), "gastown/polecats/ember") {
+		t.Fatalf("error = %v, want the seat read's error naming gastown/polecats/ember", err)
 	}
 }
 
