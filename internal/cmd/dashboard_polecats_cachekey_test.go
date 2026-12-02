@@ -51,9 +51,6 @@ func TestDashboardPolecatsCacheKeyChanges(t *testing.T) {
 		{"agent_state: idle", "agent_state: done", "done"},
 		{"hook_bead: gt-gone", "hook_bead: gt-other", "gt-other"},
 		{"cleanup_status: clean", "cleanup_status: has_uncommitted", "has_uncommitted"},
-		{"active_mr: gt-mr-old", "active_mr: gt-mr-new", "gt-mr-new"},
-		{"mr_failed: false", "mr_failed: true", "mr_failed=true"},
-		{"push_failed: false", "push_failed: true", "push_failed=true"},
 		{"branch: first", "branch: second", "second"},
 	}
 	for _, tc := range tests {
@@ -65,6 +62,37 @@ func TestDashboardPolecatsCacheKeyChanges(t *testing.T) {
 			*desc = tc.after
 			if after := fmt.Sprintf("%+v", poll()); after == before || !strings.Contains(after, tc.want) {
 				t.Fatalf("%q changed with the same bead time: row %q then %q, want %q", tc.before, before, after, tc.want)
+			}
+		})
+	}
+}
+
+// TestDashboardPolecatsCacheKeyCoversWriterlessFields: a writerless agent
+// field still changes the key, so a change to it rebuilds the row instead of
+// serving a cached one. The row stops reading these fields in the next task;
+// the key must still move then, so a change rebuilds an equal row rather than
+// leaving a stale one cached.
+func TestDashboardPolecatsCacheKeyCoversWriterlessFields(t *testing.T) {
+	t.Parallel()
+	updated := time.Date(2026, 10, 3, 18, 0, 0, 0, time.UTC)
+	now, grace := updated.Add(time.Minute), 2*time.Minute
+	const id = "gt-gastown-polecat-nux"
+	clear := &beads.AgentFields{}
+	tests := []struct {
+		name  string
+		field *beads.AgentFields
+	}{
+		{"active_mr", &beads.AgentFields{ActiveMR: "gt-mr-new"}},
+		{"mr_failed", &beads.AgentFields{MRFailed: true}},
+		{"push_failed", &beads.AgentFields{PushFailed: true}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			set := dashSeatKey(updated, now, grace, id, false, tc.field)
+			unset := dashSeatKey(updated, now, grace, id, false, clear)
+			if set == unset {
+				t.Fatalf("%s set and clear share the key %q", tc.name, set)
 			}
 		})
 	}
