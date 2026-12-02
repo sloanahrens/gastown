@@ -5115,9 +5115,9 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 	_ = events.LogFeedTo(d.config.TownRoot, events.TypeSessionDeath, sessionName,
 		events.SessionDeathPayload(sessionName, rigName+"/polecats/"+polecatName, "crash detected by daemon health check", events.CallerDaemon))
 
-	// A sandbox seat whose sandbox is gone and whose work was handed back
-	// keeps a hook nothing releases; clear it so the roster stops counting the
-	// seat as dead-hooked.
+	// A sandbox seat whose sandbox is gone and whose work is no longer its own
+	// keeps a claim nothing releases; give the seat's claim back. A reap that
+	// releases nothing leaves the crash handling to go on below.
 	stale := &patrolScanHost{d: d, openRecoveryBeads: d.openRecoveryBeads, sandboxExists: d.sandboxExists}
 	if stale.reapStaleSandboxHook(rigName, polecatName, sessionName, hookBead) {
 		return
