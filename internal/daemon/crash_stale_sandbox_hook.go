@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -17,11 +16,11 @@ import (
 // staleSandboxHookTimeout bounds the one gateway question the reap asks.
 const staleSandboxHookTimeout = 15 * time.Second
 
-// reapStaleSandboxHook clears a sandbox seat's agent-bead hook and gives back
-// its claim on the bead once its sandbox is gone and the work bead is no longer
-// this seat's: it was handed back, went to another seat, or is closed. It
-// reports whether it reset the bead. A condition it cannot answer leaves the
-// hook alone, and the reset applies only while the hook still names hookBead.
+// reapStaleSandboxHook gives back a sandbox seat's claim on hookBead once its
+// sandbox is gone and the work bead is no longer this seat's: it was handed
+// back, went to another seat, or is closed. It writes no agent bead; the claim
+// clear is what frees the seat. It reports whether the clear released the
+// claim. A condition it cannot answer leaves the claim alone.
 func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead string) bool {
 	log := func(format string, args ...any) {
 		h.d.logger.Printf("Stale sandbox hook of %s/%s (%s): "+format, append([]any{rig, name, hookBead}, args...)...)
@@ -65,34 +64,22 @@ func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead s
 	if exists {
 		return false
 	}
-	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
-	if id == "" {
-		return false
-	}
-	// Give the claim back before the reset, not after: the reset applies only
-	// while the hook still names the bead, and a later pass tries it again only
-	// while it does, so a clear that failed after a good reset would never be
-	// retried. A claim cleared before a reset that does not apply is a claim on
-	// a bead this seat no longer holds (the sandbox is gone and the work is not
-	// its own), so clearing it is right.
+	// The claim clear applies only while the seat's claim still names hookBead,
+	// so a claim on another bead is left as it is.
 	claimSeat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
 	clearClaim := h.clearClaim
 	if clearClaim == nil {
 		clearClaim = intent.ClearClaim
 	}
-	if _, err := clearClaim(h.town(), claimSeat, hookBead, "stale sandbox hook", h.d.clk().Now()); err != nil {
+	released, err := clearClaim(h.town(), claimSeat, hookBead, "stale sandbox hook", h.d.clk().Now())
+	if err != nil {
 		log("not reaped: clearing the intent claim on %s: %v", hookBead, err)
 		return false
 	}
-	reset, err := beads.ResetAgentBeadWhileHooked(h.recoveryBeads(), id, hookBead, "stale sandbox hook")
-	if err != nil {
-		log("not reaped: resetting agent bead %s: %v", id, err)
-		return false
+	if released {
+		log("claim on %s released: the sandbox is gone and %s", hookBead, reason)
 	}
-	if reset {
-		log("agent bead %s reset: the sandbox is gone and %s", id, reason)
-	}
-	return reset
+	return released
 }
 
 // openshellSeatInfo is the part of an openshell seat the reap reads.

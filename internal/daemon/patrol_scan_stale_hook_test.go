@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -30,8 +31,8 @@ func TestClearStaleHookClears(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ClearStaleHook: %v", err)
 	}
-	if hook := s.hook(); !cleared || hook != "" {
-		t.Fatalf("cleared = %v, hook = %q, want the closed work bead's hook cleared", cleared, hook)
+	if hook := s.hook(); !cleared || hook != staleHookWork {
+		t.Fatalf("cleared = %v, hook = %q, want the closed work bead's claim released and the hook untouched", cleared, hook)
 	}
 	if len(s.gateway) != 1 || s.gateway[0] != "gw1|"+staleHookSession {
 		t.Errorf("gateway asked %v, want the seat's gateway and the session's sandbox name", s.gateway)
@@ -56,6 +57,12 @@ func TestClearStaleHookUnreadable(t *testing.T) {
 	bd := newWorkBD(t)
 	bd.showErr = errors.New("dolt: connection refused")
 	s.host.d.openWorkBeads = bd.open
+	// The fixture's intent claim would answer the agent record on its own; with
+	// no intent record the read falls back to the agent bead, which is the
+	// unreadable one.
+	if err := os.Remove(staleHookClaimSeat.Path(s.town)); err != nil {
+		t.Fatalf("remove the intent record: %v", err)
+	}
 	cleared, err := s.host.ClearStaleHook(staleHookRig, staleHookPolecat)
 	if err == nil || cleared {
 		t.Fatalf("cleared = %v, err = %v, want the unreadable record reported", cleared, err)
