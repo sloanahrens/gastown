@@ -171,12 +171,12 @@ func TestCapacityDecidesWithHeadroom(t *testing.T) {
 
 // TestPodRequestTotalForTheDefaultBlock pins the amount the incident's runner
 // block asks a node for: cpus and memory are the pod's total, and the dind
-// sidecar's own share comes out of that total, so cpus 4 and memory 5 with dind
-// ask for 4 CPU and 5 GiB.
+// sidecar's own share comes out of that total, so cpus 4 and memory 7 with dind
+// ask for 4 CPU and 7 GiB.
 func TestPodRequestTotalForTheDefaultBlock(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
-	spec.CPUs, spec.MemoryGB, spec.Dind = 4, 5, true
+	spec.CPUs, spec.MemoryGB, spec.Dind = 4, 7, true
 	plan, err := Kubernetes{}.Render(spec)
 	if err != nil {
 		t.Fatalf("rendering the block: %v", err)
@@ -185,8 +185,8 @@ func TestPodRequestTotalForTheDefaultBlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PodRequestTotal: %v", err)
 	}
-	if want := (Amount{CPU: 4_000, Memory: 5 << 30}); got != want {
-		t.Errorf("the pod asks for %d milli-CPU and %d bytes, want %d and %d (the runner's remaining 2000m/1Gi plus the dind sidecar's 2000m/4Gi)",
+	if want := (Amount{CPU: 4_000, Memory: 7 << 30}); got != want {
+		t.Errorf("the pod asks for %d milli-CPU and %d bytes, want %d and %d (the runner's remaining 2000m/1Gi plus the dind sidecar's 2000m/6Gi)",
 			got.CPU, got.Memory, want.CPU, want.Memory)
 	}
 
@@ -199,7 +199,7 @@ func TestPodRequestTotalForTheDefaultBlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PodRequestTotal: %v", err)
 	}
-	if want := (Amount{CPU: 4_000, Memory: 5 << 30}); got != want {
+	if want := (Amount{CPU: 4_000, Memory: 7 << 30}); got != want {
 		t.Errorf("without dind the pod asks for %d milli-CPU and %d bytes, want the block's own %d and %d", got.CPU, got.Memory, want.CPU, want.Memory)
 	}
 }
@@ -217,7 +217,7 @@ func TestRenderJobRefusesAPodTotalTheSidecarExhausts(t *testing.T) {
 		want     string
 	}{
 		{name: "the sidecar takes every CPU", cpus: 2, memoryGB: 8, want: "spec.cpus"},
-		{name: "the sidecar takes every GiB", cpus: 4, memoryGB: 4, want: "spec.memoryGB"},
+		{name: "the sidecar takes every GiB", cpus: 4, memoryGB: 6, want: "spec.memoryGB"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -302,7 +302,7 @@ func TestCapacityReadDeclinesARequestItCannotRead(t *testing.T) {
 func TestK8sPreflightIsOneNodesPodsCall(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
-	spec.CPUs, spec.MemoryGB, spec.Dind = 4, 5, true
+	spec.CPUs, spec.MemoryGB, spec.Dind = 4, 7, true
 	plan, err := Kubernetes{}.Render(spec)
 	if err != nil {
 		t.Fatalf("rendering the spec: %v", err)
@@ -333,7 +333,7 @@ func TestK8sPreflightIsOneNodesPodsCall(t *testing.T) {
 		t.Errorf("requested = %s, want the forgejo pod's 500m/512Mi", report.Requested)
 	}
 	// The Job's pod (runner plus dind), the sync pod and the reader pod.
-	if want := (Amount{CPU: 4_200, Memory: 5_376 << 20}); report.Job != want {
+	if want := (Amount{CPU: 4_200, Memory: 7_424 << 20}); report.Job != want {
 		t.Errorf("job = %s, want %s", report.Job, want)
 	}
 }
@@ -788,7 +788,7 @@ func TestPodRequestCountsNativeSidecarsLikeTheScheduler(t *testing.T) {
 	// its kind and the sidecar adds to the runner's share.
 	pod := PodSpec{
 		InitContainers: []Container{
-			{Name: "dind", RestartPolicy: "Always", Resources: &Resources{Requests: ResourceList{CPU: "2", Memory: "4Gi"}}},
+			{Name: "dind", RestartPolicy: "Always", Resources: &Resources{Requests: ResourceList{CPU: "2", Memory: "6Gi"}}},
 			{Name: "prep", Resources: &Resources{Requests: ResourceList{CPU: "5", Memory: "1Gi"}}},
 		},
 		Containers: []Container{{Name: "runner", Resources: &Resources{Requests: ResourceList{CPU: "2", Memory: "1Gi"}}}},
@@ -797,8 +797,8 @@ func TestPodRequestCountsNativeSidecarsLikeTheScheduler(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PodRequestTotal: %v", err)
 	}
-	// sum 4/5Gi; prep peaks at 5+2 = 7 CPUs and 1+4 = 5Gi.
-	if want := (Amount{CPU: 7_000, Memory: 5 << 30}); got != want {
+	// sum 4/7Gi; prep peaks at 5+2 = 7 CPUs and 1+6 = 7Gi.
+	if want := (Amount{CPU: 7_000, Memory: 7 << 30}); got != want {
 		t.Errorf("the rendered pod asks for %s, want %s", got, want)
 	}
 }

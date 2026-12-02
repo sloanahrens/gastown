@@ -3934,8 +3934,8 @@ type TierSweepRunnerConfig struct {
 	GoCacheProgMaxBytes int `json:"go_cache_prog_max_bytes,omitempty"`
 
 	// Memory is the run's memory limit in GB, 2 to 48, and on the Kubernetes
-	// backend the whole Job pod's total, as CPUs is. With dind the minimum is 6
-	// (the sidecar's 4 GB and the runner's 2).
+	// backend the whole Job pod's total, as CPUs is. With dind the minimum is 8
+	// (the sidecar's 6 GB and the runner's 2).
 	Memory int `json:"memory"`
 
 	// Jobs is how many packages the run tests at once, 1 to 16.
@@ -4045,7 +4045,7 @@ const (
 // has one source (gt-gg9hv.38).
 const (
 	SweepDindCPUs     = 2
-	SweepDindMemoryGB = 4
+	SweepDindMemoryGB = 6
 )
 
 // The backends TierSweepRunnerConfig names, as sweeprunner's Backends spell
