@@ -126,7 +126,7 @@ func init() {
 	moleculeAwaitSignalCmd.Flags().StringVar(&awaitSignalBackoffBase, "backoff-base", "",
 		"Base interval for exponential backoff (e.g., 30s)")
 	moleculeAwaitSignalCmd.Flags().IntVar(&awaitSignalBackoffMult, "backoff-mult", 2,
-		"Multiplier for exponential backoff (default: 2)")
+		"Ignored: a wait no longer grows with idle cycles (retained for old callers)")
 	moleculeAwaitSignalCmd.Flags().StringVar(&awaitSignalBackoffMax, "backoff-max", "",
 		"Maximum interval cap for backoff (e.g., 5m; never above 9m)")
 	moleculeAwaitSignalCmd.Flags().StringVar(&awaitSignalRig, "rig", "",
@@ -144,7 +144,7 @@ func init() {
 	moleculeAwaitSignalShortcutCmd.Flags().StringVar(&awaitSignalBackoffBase, "backoff-base", "",
 		"Base interval for exponential backoff (e.g., 30s)")
 	moleculeAwaitSignalShortcutCmd.Flags().IntVar(&awaitSignalBackoffMult, "backoff-mult", 2,
-		"Multiplier for exponential backoff (default: 2)")
+		"Ignored: a wait no longer grows with idle cycles (retained for old callers)")
 	moleculeAwaitSignalShortcutCmd.Flags().StringVar(&awaitSignalBackoffMax, "backoff-max", "",
 		"Maximum interval cap for backoff (e.g., 5m; never above 9m)")
 	moleculeAwaitSignalShortcutCmd.Flags().StringVar(&awaitSignalRig, "rig", "",

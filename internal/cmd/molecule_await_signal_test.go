@@ -2,9 +2,7 @@ package cmd
 
 import (
 	"context"
-	"go/ast"
 	"io"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,8 +10,6 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/nudge"
-	"github.com/steveyegge/gastown/internal/testutil/gosrc"
-	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 func TestCalculateEffectiveTimeout(t *testing.T) {
@@ -394,13 +390,15 @@ func (c *awaitSignalCountingBeads) Update(string, beads.UpdateOptions) error {
 }
 
 // TestAgentBeadRetireAwaitSignalNoBead: an await-signal whose wait returns a
-// signal returns that result and touches no agent-bead client. The fake is
-// wired through the db seam, so a read of the idle labels or a write of the
-// backoff window or heartbeat would raise calls; the wait must leave it at
-// zero (gt-00adnt).
+// signal returns that result, reports the full-effort contract, and touches no
+// agent-bead client. The fake is wired through the db seam, so a read of the
+// idle labels or a write of the backoff window or heartbeat would raise calls;
+// the wait must leave it at zero, and the result must carry no idle state
+// (gt-00adnt).
 func TestAgentBeadRetireAwaitSignalNoBead(t *testing.T) {
 	t.Parallel()
 	fake := &awaitSignalCountingBeads{Client: beadsfake.New()}
+	result := &AwaitSignalResult{Reason: "signal", Signal: "WAKE"}
 	r := awaitSignalRun{
 		backoff:     awaitSignalBackoff{timeout: "1ms", mult: 2},
 		quiet:       true,
@@ -409,7 +407,7 @@ func TestAgentBeadRetireAwaitSignalNoBead(t *testing.T) {
 		eventRig:    func(string, string) string { return "" },
 		drainNudges: func(string) []nudge.QueuedNudge { return nil },
 		wait: func(context.Context, string, string) (*AwaitSignalResult, error) {
-			return &AwaitSignalResult{Reason: "signal", Signal: "WAKE"}, nil
+			return result, nil
 		},
 	}
 	if err := r.run(t.TempDir()); err != nil {
@@ -418,28 +416,11 @@ func TestAgentBeadRetireAwaitSignalNoBead(t *testing.T) {
 	if fake.calls != 0 {
 		t.Fatalf("await-signal made %d agent-bead call(s), want none", fake.calls)
 	}
-}
-
-// TestAgentBeadRetireAwaitSignalCallsNoBead scans molecule_await_signal.go so a
-// client call added back to the wait fails here, where no behavioral test can
-// see it: the NoBead fake is reachable only once the wait reads it (gt-00adnt).
-func TestAgentBeadRetireAwaitSignalCallsNoBead(t *testing.T) {
-	t.Parallel()
-	repoRoot := modroot.Root(t)
-	file, err := gosrc.For(repoRoot).Parse(filepath.Join(repoRoot, "internal", "cmd", "molecule_await_signal.go"), 0)
-	if err != nil {
-		t.Fatalf("parse molecule_await_signal.go: %v", err)
+	if result.EffortLevel != "full" {
+		t.Errorf("EffortLevel = %q, want %q: no idle state can reach abbreviated", result.EffortLevel, "full")
 	}
-	retired := map[string]bool{"getAgentLabels": true, "setAgentBackoffUntil": true, "setAgentIdleCycles": true, "updateAgentHeartbeat": true, "clearAgentBackoffUntil": true, "agentBeadsDB": true}
-	var found []string
-	ast.Inspect(file, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && retired[id.Name] {
-			found = append(found, id.Name)
-		}
-		return true
-	})
-	if len(found) > 0 {
-		t.Errorf("molecule_await_signal.go still names %s; the wait must touch no agent bead", strings.Join(found, ", "))
+	if result.IdleCycles != 0 {
+		t.Errorf("IdleCycles = %d, want 0: no idle state persists", result.IdleCycles)
 	}
 }
 

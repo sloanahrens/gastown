@@ -10,7 +10,7 @@ package taskmap
 // sits in roll, which covers moving a landing on to its next target.
 func init() {
 	Register(
-		Entry{Path: "mol step await-signal", Group: "internal", Use: "Use this when a patrol loop is idle and should sleep until activity for its rig reaches the events feed, instead of polling.", Check: "the run prints Signal received after the wait, or Timeout after the wait with the idle cycle number when an agent bead was given"},
+		Entry{Path: "mol step await-signal", Group: "internal", Use: "Use this when a patrol loop is idle and should sleep until activity for its rig reaches the events feed, instead of polling.", Check: "the run prints Signal received after the wait, or Timeout after the wait (no activity)"},
 		Entry{Path: "mol step emit-event", Group: "dispatch", Use: "Use this when another agent or a channel's consumer, such as the refinery, must learn that something just happened, by leaving an event file it picks up on its next await-event.", Check: "the run prints the path of the event file it wrote under ~/gt/events/<channel>/, and a per-rig channel with no rig context is an error naming --rig"},
 		Entry{Path: "promote", Group: "roll", Use: "Use this when a commit on a rig's Forgejo main is green and the rig's GitHub promote target must advance to it.", Check: "the printed line is rig <rig>: GitHub main holds <short-sha> and the exit code is 0; exit 1 means the commit is not promotable and exit 2 means the promotion failed"},
 	)

@@ -2,7 +2,10 @@ package cmd
 
 import (
 	"maps"
+	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
 func TestParseStateLabels(t *testing.T) {
@@ -151,5 +154,19 @@ func TestApplyLabelOperations(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestGetAllAgentLabelsNotFound pins the branch that matters to its callers:
+// a missing agent bead reads as "agent bead not found", not as an empty label
+// set. getAgentLabels and the state write path both stop on this error rather
+// than treat the bead as having no state.
+func TestGetAllAgentLabelsNotFound(t *testing.T) {
+	t.Parallel()
+	db := beadsfake.New()
+
+	_, err := getAllAgentLabels(db, "hq-nobody")
+	if err == nil || !strings.Contains(err.Error(), "agent bead not found: hq-nobody") {
+		t.Fatalf("getAllAgentLabels(missing bead) err = %v, want agent bead not found: hq-nobody", err)
 	}
 }

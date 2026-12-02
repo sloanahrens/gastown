@@ -23,8 +23,8 @@ func TestAwaitSignalSitsWithDispatch(t *testing.T) {
 
 // TestAwaitSignalCheckNamesPrintedTimeoutLines pins the await-signal Check to
 // the lines internal/cmd/molecule_await_signal.go prints (gt-f9qwcc): every run
-// ends in "Signal received", or in one of two Timeout forms depending on
-// whether --agent-bead was given.
+// ends in "Signal received", or in a Timeout line marked "(no activity)". The
+// command keeps no idle cycle, so the Check promises no idle-cycle line.
 func TestAwaitSignalCheckNamesPrintedTimeoutLines(t *testing.T) {
 	t.Parallel()
 
@@ -32,10 +32,13 @@ func TestAwaitSignalCheckNamesPrintedTimeoutLines(t *testing.T) {
 	if !ok {
 		t.Fatal(`Lookup("mol await-signal") found no entry`)
 	}
-	for _, printed := range []string{"Signal received", "idle cycle", "(no activity)"} {
+	for _, printed := range []string{"Signal received", "(no activity)"} {
 		if !strings.Contains(e.Check, printed) {
 			t.Errorf("mol await-signal Check = %q, want it to name the printed %q", e.Check, printed)
 		}
+	}
+	if strings.Contains(e.Check, "idle cycle") {
+		t.Errorf("mol await-signal Check = %q; it promises an idle-cycle line the run does not print", e.Check)
 	}
 }
 
