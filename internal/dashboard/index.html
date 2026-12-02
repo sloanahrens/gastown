@@ -389,6 +389,9 @@ button.arow-head:hover{background:#19212b}
 .arow .by{color:var(--dim)}
 .agroup{margin-top:6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
 .agroup:first-child{margin-top:0}
+.afold{margin-top:8px;border-top:1px solid var(--line);padding:4px 0}
+.afold-head{display:block;width:100%;text-align:left;background:none;border:0;color:var(--dim);font:inherit;padding:0;cursor:pointer}
+.afold .aitem{padding:2px 0 2px 10px;overflow-wrap:anywhere}
 .arow .heldby{color:var(--dim)}
 .arow .nh,.arow .lrisk{color:var(--dim);margin-right:6px}
 .arow .waiting{color:var(--blue)}
@@ -4198,6 +4201,7 @@ function drawAttention() {
     // A filter with no chip on is the reader's own doing; otherwise the panel is
     // showing every row it holds and there is nothing waiting on them.
     if (!failed.length && !pending.length) box.append(el("div", "empty", shownOwners.size ? "nothing needs you" : "every owner chip is off"));
+    appendAcked(box, at);
     return;
   }
   // The two groups are the panel's own order, each under its heading: what
@@ -4209,6 +4213,41 @@ function drawAttention() {
     box.append(el("div", "agroup", g.name));
     for (const r of g.rows) box.append(attentionRow(r));
   }
+  // Under the groups: the conditions a human acknowledged that still stand.
+  appendAcked(box, at);
+}
+
+// ackedOpen is the acknowledged line's fold: open across a redraw (gt-g67zxx).
+let ackedOpen = false;
+
+// ackedCount counts the listed acknowledged conditions and those past the cap.
+function ackedCount(at) { return ((at && at.acked) || []).length + ((at && at.acked_more) || 0); }
+
+// appendAcked draws the line when any condition still stands. None, no line.
+function appendAcked(box, at) { if (ackedCount(at)) box.append(ackedLine(at)); }
+
+// ackedLine is the closed line counting the acknowledged conditions that still
+// stand, acked_more included, with the oldest age; opened, it draws one line per
+// condition with its summary and age (gt-g67zxx).
+function ackedLine(at) {
+  const acked = (at && at.acked) || [];
+  const n = ackedCount(at);
+  const items = () => acked.map(a => { const li = el("div", "aitem"); li.append(el("span", "asum", a.summary || ""), el("span", "aage", age(a.since))); return li; });
+  const line = el("div", "afold"), head = el("button", "afold-head"), body = el("div", "afold-body"), caret = el("span", "caret", ackedOpen ? "▾" : "▸");
+  // The list is oldest first, so its first condition has stood longest; a count
+  // whose conditions are all past the cap has none listed to age.
+  const oldest = acked.length ? " (oldest " + age(acked[0].since) + ")" : "";
+  head.append(caret, el("span", "atext", n + " acknowledged condition" + (n === 1 ? "" : "s") + " still standing" + oldest));
+  head.setAttribute("aria-expanded", String(ackedOpen));
+  if (ackedOpen) body.append(...items());
+  head.onclick = () => {
+    ackedOpen = !ackedOpen;
+    head.setAttribute("aria-expanded", String(ackedOpen));
+    caret.textContent = ackedOpen ? "▾" : "▸";
+    body.replaceChildren(...(ackedOpen ? items() : []));
+  };
+  line.append(head, body);
+  return line;
 }
 
 // needsYou reports whether a row needs a person to move: everything but the

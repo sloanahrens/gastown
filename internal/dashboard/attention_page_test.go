@@ -1100,6 +1100,59 @@ func TestThePanelCollapsesWhenNothingNeedsTheHuman(t *testing.T) {
 	}
 }
 
+// The conditions a human acknowledged still stand behind "nothing needs you":
+// one line counts them (acked_more included, oldest age, singular for one) and
+// opens to each summary and age, staying open across a redraw (gt-g67zxx).
+func TestAttentionAckedLine(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	// Date a condition against the page's own clock, so its age comes out exact.
+	now := pageNow(t, dom)
+	acked := func(key, summary string, ago time.Duration) map[string]any {
+		return map[string]any{"key": key, "summary": summary, "since": now.Add(-ago).Format(time.RFC3339)}
+	}
+	conds := []any{acked("disk:host", "the disk is full", 90*time.Minute), acked("slot:gastown", "the slot is held", 30*time.Minute)}
+	one := []any{acked("disk:host", "the disk is full", 30*time.Minute)}
+	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{}, "acked": conds, "acked_more": 3}))
+
+	// Closed (the ▸ caret) and last, behind "nothing needs you": the line counts
+	// the two listed and three past the cap, and reads no condition yet.
+	const head = "5 acknowledged conditions still standing (oldest 1h30m)"
+	if text := dom.element(t, "attention").Text; !strings.HasSuffix(text, "nothing needs you▸"+head) || strings.Contains(text, "the disk is full") {
+		t.Errorf("the closed line reads %q, want it ending %q with no condition", text, "nothing needs you▸"+head)
+	}
+	if _, err := dom.vm.RunString(`__click(Array.from(Array.from(__byId["attention"].children).find(c => c.classList.contains("afold")).children).find(c => c.classList.contains("afold-head")))`); err != nil {
+		t.Fatalf("clicking the acknowledged line: %v", err)
+	}
+	// Opened, one line per condition with its summary and its age.
+	if text := dom.element(t, "attention").Text; !strings.Contains(text, "▾"+head) ||
+		!strings.Contains(text, "the disk is full1h30m") || !strings.Contains(text, "the slot is held30m") {
+		t.Errorf("the opened line reads %q, want a line per condition with its summary and age", text)
+	}
+	// A redraw keeps it open, under the rows now drawn above it.
+	dom.call(t, "renderAttention", attentionState(map[string]any{
+		"rows": []any{map[string]any{"kind": "question", "owner": "operator", "id": "gt-q1", "title": "retry policy"}}, "acked": conds, "acked_more": 3}))
+	if text := dom.element(t, "attention").Text; !strings.Contains(text, "▾"+head) || !strings.Contains(text, "the disk is full1h30m") || !strings.HasSuffix(text, "the slot is held30m") {
+		t.Errorf("after a redraw the line reads %q, want it still open onto the two, last", text)
+	}
+	// One condition reads in the singular; none draw no line.
+	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{}, "acked": one}))
+	if text := dom.element(t, "attention").Text; !strings.Contains(text, "1 acknowledged condition still standing (oldest 30m)") {
+		t.Errorf("one condition reads %q, want the singular", text)
+	}
+	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{}, "acked": []any{}}))
+	if text := dom.element(t, "attention").Text; strings.Contains(text, "acknowledged condition") {
+		t.Errorf("the panel reads %q with no conditions, want no line", text)
+	}
+	// Conditions past the cap with none listed still stand: the line names the
+	// count, with no oldest to age.
+	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{}, "acked": []any{}, "acked_more": 4}))
+	if text := dom.element(t, "attention").Text; !strings.Contains(text, "4 acknowledged conditions still standing") {
+		t.Errorf("the count-only line reads %q, want it naming the four", text)
+	}
+}
+
 // The note counts the rows the panel is showing and names the rows the readers
 // capped out of the list, and past four hours it marks how long the oldest
 // question has waited: that question is the row type that stops the town
