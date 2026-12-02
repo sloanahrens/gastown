@@ -243,8 +243,11 @@ func TestSeatAgentRecordAllocateNamesTheNewAgent(t *testing.T) {
 		}
 		_, _, err := m.AllocateAndAdd(AddOptions{HookBead: "gt-work", Agent: "sbx-flash"})
 		if tt.held {
-			if err == nil || !strings.Contains(err.Error(), "held") {
-				t.Fatalf("held allocation error = %v, want the seat's hold to refuse it", err)
+			// The refusal carries the record's own hold reason; build it from
+			// the parked record rather than guessing the word it uses.
+			want := "the claim for gt-work was not recorded: " + rec.HoldReason()
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("held allocation error = %v, want it to carry %q", err, want)
 			}
 			if got := readSeatRecord(t, m, drawn); got.Agent != tt.want || !got.Held() {
 				t.Errorf("held record agent = %q held %v, want %s still held", got.Agent, got.Held(), tt.want)
