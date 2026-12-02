@@ -1,0 +1,19 @@
+# The landed integration check on its own workflow and status (gt-cgtdjd): a
+# newer push does not cancel it, and a green post-land run does not clear its
+# red. The group names the commit, so no two runs share a group.
+name: post-land-integration
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: post-land-integration-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ci-aux
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: GT_TEST_DOCKER=1 go run ./internal/presubmit/cmd/landedintegration -base HEAD^1
