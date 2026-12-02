@@ -8,7 +8,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -26,7 +25,6 @@ var (
 	awaitSignalBackoffMult int
 	awaitSignalBackoffMax  string
 	awaitSignalQuiet       bool
-	awaitSignalAgentBead   string
 	awaitSignalRig         string
 )
 
@@ -49,9 +47,9 @@ The subscription is scoped to one rig. An event counts as a signal when its
 actor is that rig or an agent inside it ("om", "om/witness"), or when the event
 addresses the rig — mail/nudge "to"/"target" of "om/witness", a sling targeting
 "om/polecats/jasper", a spawn with "rig":"om". Everything else is another rig's
-business and is skipped, so an idle rig still reaches its backoff cap and runs
-abbreviated patrols. Town-wide events that must wake a specific agent should be
-sent as a nudge or mail to that agent, which is already matched.
+business and is skipped, so an idle rig is not woken by another rig's activity.
+Town-wide events that must wake a specific agent should be sent as a nudge or
+mail to that agent, which is already matched.
 
 The scope comes from --rig, then GT_RIG, then the registered rig containing the
 current directory. With no rig context the subscription stays town-wide. Pass
@@ -60,16 +58,13 @@ current directory. With no rig context the subscription stays town-wide. Pass
 If no relevant activity occurs within the timeout, the command returns with exit
 code 0 but sets the AWAIT_SIGNAL_REASON environment variable to "timeout".
 
-The timeout can be specified directly or via backoff configuration for
-exponential wait patterns.
+The timeout can be specified directly or via a backoff base interval, capped by
+--backoff-max.
 
 BACKOFF MODE:
-When backoff parameters are provided, the effective timeout is calculated as:
-  min(base * multiplier^idle_cycles, max)
-
-The idle_cycles value is read from the agent bead's "idle" label, enabling
-exponential backoff that persists across invocations. A timeout increments
-idle:N; a signal resets it to idle:0 (the caller does not need to).
+--backoff-base sets the wait interval, capped by --backoff-max. await-signal
+keeps no state on an agent bead, so there is no idle cycle to grow the
+interval from: every wait uses the base interval.
 
 A single backoff wait never exceeds 9m, whatever --backoff-max says, so it fits
 inside a 10-minute agent tool call.
@@ -85,18 +80,14 @@ EXAMPLES:
   # Short form (alias)
   gt mol await-signal --timeout 60s
 
-  # Backoff mode with agent bead tracking:
-  gt mol await-signal --agent-bead gt-gastown-witness \
-    --backoff-base 30s --backoff-mult 2 --backoff-max 5m
+  # Backoff mode using the base interval
+  gt mol await-signal --backoff-base 30s --backoff-max 5m
 
   # Explicit rig scope (default: GT_RIG, else the rig containing cwd)
-  gt mol await-signal --rig om --agent-bead om-witness --backoff-base 30s
+  gt mol await-signal --rig om --backoff-base 30s
 
   # Town-wide subscription (no rig scoping) for a town-level agent
-  gt mol await-signal --rig town --agent-bead hq-deacon --backoff-base 30s
-
-  # On timeout, the agent bead's idle:N label is auto-incremented
-  # On signal, it is reset to idle:0 automatically
+  gt mol await-signal --rig town --backoff-base 30s
 
   # Quiet mode (no output, for scripting)
   gt mol await-signal --timeout 30s --quiet`,
@@ -119,8 +110,8 @@ type AwaitSignalResult struct {
 	Reason      string        `json:"reason"`                // "signal" or "timeout"
 	Elapsed     time.Duration `json:"elapsed"`               // how long we waited
 	Signal      string        `json:"signal,omitempty"`      // the line that woke us (if signal)
-	IdleCycles  int           `json:"idle_cycles,omitempty"` // current idle cycle count (after update)
-	EffortLevel string        `json:"effort_level"`          // "full" or "abbreviated"
+	IdleCycles  int           `json:"idle_cycles,omitempty"` // retired: always 0 now that no idle state persists
+	EffortLevel string        `json:"effort_level"`          // always "full": no idle count reaches "abbreviated"
 	// Nudges holds any nudges queued for this session and drained while
 	// awaiting the signal. await-signal runs every patrol cycle regardless of
 	// how long the previous gate took, so it is a step boundary a long-running
@@ -138,8 +129,6 @@ func init() {
 		"Multiplier for exponential backoff (default: 2)")
 	moleculeAwaitSignalCmd.Flags().StringVar(&awaitSignalBackoffMax, "backoff-max", "",
 		"Maximum interval cap for backoff (e.g., 5m; never above 9m)")
-	moleculeAwaitSignalCmd.Flags().StringVar(&awaitSignalAgentBead, "agent-bead", "",
-		"Agent bead ID for tracking idle cycles (reads/writes idle:N label)")
 	moleculeAwaitSignalCmd.Flags().StringVar(&awaitSignalRig, "rig", "",
 		"Rig scope for signals (default: GT_RIG or rig containing cwd; 'town' accepts any rig)")
 	moleculeAwaitSignalCmd.Flags().BoolVar(&awaitSignalQuiet, "quiet", false,
@@ -158,8 +147,6 @@ func init() {
 		"Multiplier for exponential backoff (default: 2)")
 	moleculeAwaitSignalShortcutCmd.Flags().StringVar(&awaitSignalBackoffMax, "backoff-max", "",
 		"Maximum interval cap for backoff (e.g., 5m; never above 9m)")
-	moleculeAwaitSignalShortcutCmd.Flags().StringVar(&awaitSignalAgentBead, "agent-bead", "",
-		"Agent bead ID for tracking idle cycles (reads/writes idle:N label)")
 	moleculeAwaitSignalShortcutCmd.Flags().StringVar(&awaitSignalRig, "rig", "",
 		"Rig scope for signals (default: GT_RIG or rig containing cwd; 'town' accepts any rig)")
 	moleculeAwaitSignalShortcutCmd.Flags().BoolVar(&awaitSignalQuiet, "quiet", false,
@@ -172,33 +159,27 @@ func init() {
 }
 
 func runMoleculeAwaitSignal(cmd *cobra.Command, args []string) error {
-	// Find beads directory (rig-local for bead operations)
-	beadsDir, err := resolveAgentTrackingBeadsDir()
-	if err != nil {
-		return fmt.Errorf("not in a beads workspace: %w", err)
-	}
-
 	// Find town root for events file (events are always at <townRoot>/.events.jsonl)
 	townRoot, err := workspace.FindFromCwdOrError()
 	if err != nil {
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
-	return awaitSignalFromFlags(os.Getenv("GT_ROLE")).run(beadsDir, townRoot)
+	return awaitSignalFromFlags(os.Getenv("GT_ROLE")).run(townRoot)
 }
 
-// awaitSignalRun is one gt mol await-signal: its flags, where it writes,
-// how it reaches bd, and the town-state seams it reads. awaitSignalFromFlags
-// builds the command's own; tests build one with an in-process bd and
-// buffers, so they need no stub on PATH, no chdir and no flag globals.
+// awaitSignalRun is one gt mol await-signal: its flags, where it writes, and
+// the lookups it makes. awaitSignalFromFlags builds the command's own; tests
+// build one with an in-process wait, so they need no stub on PATH, no chdir and
+// no flag globals.
 type awaitSignalRun struct {
 	backoff     awaitSignalBackoff
-	agentBead   string
 	rig         string
 	quiet, json bool
 	role        string // GT_ROLE: a patrol role that cycles its session records its outcome
-	// db opens the agent bead's database; nil pins bd to it (agentBeadsDB).
+	// db is the seam a test uses to prove the wait reaches no agent-bead
+	// client: run() never reads it.
 	db          func(beadsDir string) beads.Client
-	out, errOut io.Writer
+	out         io.Writer
 	eventRig    func(townRoot, explicit string) string
 	drainNudges func(townRoot string) []nudge.QueuedNudge
 	// wait blocks until town activity relevant to rig or ctx's deadline;
@@ -206,99 +187,31 @@ type awaitSignalRun struct {
 	wait func(ctx context.Context, townRoot, rig string) (*AwaitSignalResult, error)
 }
 
-// warnOut is where the agent-bead warnings go: stdout, except under --json,
-// where stdout carries the one JSON object a parsing caller decodes and the
-// warnings go to stderr.
-func (r awaitSignalRun) warnOut() io.Writer {
-	if r.json {
-		return r.errOut
-	}
-	return r.out
-}
-
 func awaitSignalFromFlags(role string) awaitSignalRun {
 	return awaitSignalRun{
 		backoff:     awaitSignalBackoffFromFlags(),
-		agentBead:   awaitSignalAgentBead,
 		rig:         awaitSignalRig,
 		quiet:       awaitSignalQuiet,
 		json:        moleculeJSON,
 		role:        role,
 		out:         os.Stdout,
-		errOut:      os.Stderr,
 		eventRig:    resolveEventRig,
 		drainNudges: drainSessionNudges,
 	}
 }
 
-// run waits for activity in townRoot, tracking idle cycles on the agent
-// bead in beadsDir.
-func (r awaitSignalRun) run(beadsDir, townRoot string) error {
-
-	// Read current idle cycles and backoff window from agent bead (if specified)
-	var idleCycles int
-	idleKnown := false         // false when the agent bead could not be read
-	var backoffUntil time.Time // zero value means no active window
-	if r.agentBead != "" {
-		labels, err := getAgentLabels(agentBeadsDB(r.db, beadsDir), r.agentBead)
-		if err != nil {
-			// Agent bead might not exist yet - that's OK, start at 0
-			if !r.quiet {
-				fmt.Fprintf(r.warnOut(), "%s Could not read agent bead (starting at idle=0): %v\n",
-					style.Dim.Render("⚠"), err)
-			}
-		} else {
-			idleKnown = true
-			if idleStr, ok := labels["idle"]; ok {
-				if n, err := parseIntSimple(idleStr); err == nil {
-					idleCycles = n
-				}
-			}
-			if untilStr, ok := labels["backoff-until"]; ok {
-				if ts, err := parseIntSimple(untilStr); err == nil && ts > 0 {
-					backoffUntil = time.Unix(int64(ts), 0)
-				}
-			}
-		}
-	}
-
-	// Calculate full timeout from backoff formula (uses idle cycles)
-	fullTimeout, err := r.backoff.effectiveTimeout(idleCycles)
+// run waits for activity in townRoot. It keeps no state on an agent bead:
+// there is no idle cycle to resume, so a wait always starts at idle 0 and uses
+// the base interval.
+func (r awaitSignalRun) run(townRoot string) error {
+	timeout, err := r.backoff.effectiveTimeout(0)
 	if err != nil {
 		return fmt.Errorf("invalid timeout configuration: %w", err)
 	}
 
-	// Determine effective timeout: resume from persisted window or start fresh.
-	// This makes backoff resilient to interrupts (e.g., nudges that kill the
-	// running await-signal). If the process is interrupted and relaunched within
-	// the same backoff window, it sleeps only for the remaining time.
-	timeout := fullTimeout
-	resumed := false
-	now := time.Now()
-	if r.agentBead != "" && !backoffUntil.IsZero() && backoffUntil.After(now) {
-		remaining := backoffUntil.Sub(now)
-		// Sanity: remaining should not exceed the calculated full timeout.
-		// If idle:N was reset externally, the stored window may be stale.
-		if remaining <= fullTimeout {
-			timeout = remaining
-			resumed = true
-		}
-	}
-
-	// Persist the backoff window end time so interrupted invocations can resume.
-	if r.agentBead != "" && !resumed {
-		windowEnd := now.Add(timeout)
-		if err := setAgentBackoffUntil(agentBeadsDB(r.db, beadsDir), r.agentBead, windowEnd); err != nil {
-			if !r.quiet {
-				fmt.Fprintf(r.warnOut(), "%s Failed to persist backoff window: %v\n",
-					style.Dim.Render("⚠"), err)
-			}
-		}
-	}
-
 	// Scope the subscription to this rig (gt-qwfp). Without it the town-wide
-	// feed wakes an idle rig's witness on every other rig's activity, so the
-	// idle backoff never grows and full patrols run back-to-back.
+	// feed wakes an idle rig's witness on every other rig's activity, so
+	// full patrols run back-to-back.
 	rigScope := r.eventRig(townRoot, r.rig)
 	if rigScope == awaitSignalRigAny {
 		rigScope = ""
@@ -309,16 +222,8 @@ func (r awaitSignalRun) run(beadsDir, townRoot string) error {
 		if rigScope != "" {
 			scope = "rig " + rigScope
 		}
-		if resumed {
-			fmt.Fprintf(r.out, "%s Resuming backoff (remaining: %v, idle: %d, %s)...\n",
-				style.Dim.Render("⏳"), timeout.Round(time.Second), idleCycles, scope)
-		} else if r.agentBead != "" {
-			fmt.Fprintf(r.out, "%s Awaiting signal (timeout: %v, idle: %d, %s)...\n",
-				style.Dim.Render("⏳"), timeout, idleCycles, scope)
-		} else {
-			fmt.Fprintf(r.out, "%s Awaiting signal (timeout: %v, %s)...\n",
-				style.Dim.Render("⏳"), timeout, scope)
-		}
+		fmt.Fprintf(r.out, "%s Awaiting signal (timeout: %v, %s)...\n",
+			style.Dim.Render("⏳"), timeout, scope)
 	}
 
 	startTime := time.Now()
@@ -338,64 +243,9 @@ func (r awaitSignalRun) run(beadsDir, townRoot string) error {
 
 	result.Elapsed = time.Since(startTime)
 
-	// On timeout, increment idle cycles and clear backoff window
-	if result.Reason == "timeout" && r.agentBead != "" {
-		newIdleCycles := idleCycles + 1
-		if err := setAgentIdleCycles(agentBeadsDB(r.db, beadsDir), r.agentBead, newIdleCycles); err != nil {
-			if !r.quiet {
-				fmt.Fprintf(r.out, "%s Failed to update agent bead idle count: %v\n",
-					style.Dim.Render("⚠"), err)
-			}
-		} else {
-			result.IdleCycles = newIdleCycles
-		}
-		// Update last_activity so watchers know agent is still alive
-		if err := updateAgentHeartbeat(agentBeadsDB(r.db, beadsDir), r.agentBead); err != nil {
-			if !r.quiet {
-				fmt.Fprintf(r.out, "%s Failed to update agent heartbeat: %v\n",
-					style.Dim.Render("⚠"), err)
-			}
-		}
-		// Clear the backoff window — timeout completed normally
-		_ = clearAgentBackoffUntil(agentBeadsDB(r.db, beadsDir), r.agentBead)
-	} else if result.Reason == "signal" && r.agentBead != "" {
-		// On signal, update last_activity to prove agent is alive
-		if err := updateAgentHeartbeat(agentBeadsDB(r.db, beadsDir), r.agentBead); err != nil {
-			if !r.quiet {
-				fmt.Fprintf(r.out, "%s Failed to update agent heartbeat: %v\n",
-					style.Dim.Render("⚠"), err)
-			}
-		}
-		// Woken by real activity: reset the idle counter here so the next
-		// wait starts at the base interval. This used to be left to the
-		// agent, which skipped it (0 of 20 in one deacon session), so every
-		// wait sat at the backoff cap (claude-9jq).
-		//
-		// When the idle read failed the counter is unknown (and may be high),
-		// so the reset is attempted anyway. A failed reset is reported on
-		// stderr even under --quiet or --json: the patrol formulas tell the
-		// agent to reset by hand only when it sees this warning.
-		result.IdleCycles = idleCycles
-		if idleCycles > 0 || !idleKnown {
-			if err := setAgentIdleCycles(agentBeadsDB(r.db, beadsDir), r.agentBead, 0); err != nil {
-				fmt.Fprintf(r.errOut, "%s Failed to reset agent bead idle count: %v\n",
-					style.Dim.Render("⚠"), err)
-			} else {
-				result.IdleCycles = 0
-			}
-		}
-		// Clear the backoff window — woken by real activity
-		_ = clearAgentBackoffUntil(agentBeadsDB(r.db, beadsDir), r.agentBead)
-	}
-
-	// Set effort level based on idle cycles.
-	// On signal (activity detected) or first cycle (idle=0): full effort.
-	// On timeout with idle > 0: abbreviated effort (skip optional patrol steps).
-	if result.Reason == "signal" || result.IdleCycles == 0 {
-		result.EffortLevel = "full"
-	} else {
-		result.EffortLevel = "abbreviated"
-	}
+	// Idle cycles no longer persist, so every wait reports full effort: the
+	// abbreviated patrol tier needed a growing idle count to reach.
+	result.EffortLevel = "full"
 
 	// Drain nudges queued for this session (gt-saz7a). Included in the JSON
 	// result so a --json caller doesn't lose them; printed as a
@@ -423,23 +273,13 @@ func (r awaitSignalRun) run(beadsDir, townRoot string) error {
 				fmt.Fprintf(r.out, "  %s\n", style.Dim.Render(sig))
 			}
 		case "timeout":
-			if r.agentBead != "" {
-				fmt.Fprintf(r.out, "%s Timeout after %v (idle cycle: %d)\n",
-					style.Dim.Render("⏱"), result.Elapsed.Round(time.Millisecond), result.IdleCycles)
-			} else {
-				fmt.Fprintf(r.out, "%s Timeout after %v (no activity)\n",
-					style.Dim.Render("⏱"), result.Elapsed.Round(time.Millisecond))
-			}
+			fmt.Fprintf(r.out, "%s Timeout after %v (no activity)\n",
+				style.Dim.Render("⏱"), result.Elapsed.Round(time.Millisecond))
 		}
 
 		// Output effort recommendation for the next patrol cycle.
-		if result.EffortLevel == "abbreviated" {
-			fmt.Fprintf(r.out, "\n%s Run ABBREVIATED patrol: quick checks only, skip optional steps.\n",
-				style.Bold.Render("EFFORT: reduced"))
-		} else {
-			fmt.Fprintf(r.out, "\n%s Run full patrol.\n",
-				style.Bold.Render("EFFORT: full"))
-		}
+		fmt.Fprintf(r.out, "\n%s Run full patrol.\n",
+			style.Bold.Render("EFFORT: full"))
 	}
 
 	// Surface drained nudges unconditionally — even under --quiet — so a
@@ -457,7 +297,7 @@ func (r awaitSignalRun) run(beadsDir, townRoot string) error {
 // caps a tool call at 10 minutes: a longer wait is moved to the background and
 // the agent falls back to sleep-polling it. The deacon formula's 15m cap did
 // exactly that on every idle cycle (claude-9jq). Nine minutes leaves a minute
-// for the bd reads and writes around the wait.
+// of headroom inside the tool call.
 const awaitSignalMaxWait = 9 * time.Minute
 
 // calculateEffectiveTimeout determines the timeout based on flags.
@@ -681,79 +521,4 @@ func addressInRig(addr, rig string) bool {
 	}
 	addr = strings.TrimSuffix(addr, "/")
 	return addr == rig || strings.HasPrefix(addr, rig+"/")
-}
-
-// parseIntSimple parses a string to int without using strconv.
-func parseIntSimple(s string) (int, error) {
-	if s == "" {
-		return 0, fmt.Errorf("empty string")
-	}
-	n := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return 0, fmt.Errorf("invalid integer: %s", s)
-		}
-		n = n*10 + int(s[i]-'0')
-	}
-	return n, nil
-}
-
-// updateAgentHeartbeat records a heartbeat timestamp on an agent bead via a
-// heartbeat:EPOCH label. This proves the agent is alive during long idle periods.
-//
-// bd agent heartbeat was never shipped (steveyegge/beads#2828). We use the same
-// read-modify-write label pattern as setAgentIdleCycles instead.
-func updateAgentHeartbeat(db beads.Client, agentBead string) error {
-	return replaceAgentLabel(db, agentBead, "heartbeat:", fmt.Sprintf("heartbeat:%d", time.Now().Unix()))
-}
-
-// setAgentIdleCycles sets the idle:N label on an agent bead.
-func setAgentIdleCycles(db beads.Client, agentBead string, cycles int) error {
-	if err := replaceAgentLabel(db, agentBead, "idle:", fmt.Sprintf("idle:%d", cycles)); err != nil {
-		return fmt.Errorf("setting idle label: %w", err)
-	}
-	return nil
-}
-
-// setAgentBackoffUntil persists a backoff-until:TIMESTAMP label on the agent bead.
-// This allows interrupted await-signal invocations to resume with remaining time
-// instead of restarting the full backoff period.
-func setAgentBackoffUntil(db beads.Client, agentBead string, until time.Time) error {
-	if err := replaceAgentLabel(db, agentBead, "backoff-until:", fmt.Sprintf("backoff-until:%d", until.Unix())); err != nil {
-		return fmt.Errorf("setting backoff-until label: %w", err)
-	}
-	return nil
-}
-
-// clearAgentBackoffUntil removes the backoff-until label from the agent bead.
-// Called when await-signal completes normally (timeout or signal received).
-func clearAgentBackoffUntil(db beads.Client, agentBead string) error {
-	if err := replaceAgentLabel(db, agentBead, "backoff-until:", ""); err != nil {
-		return fmt.Errorf("clearing backoff-until label: %w", err)
-	}
-	return nil
-}
-
-// replaceAgentLabel reads the agent bead's labels and swaps every label
-// starting with prefix for label ("" removes them only). Nothing is written
-// when that changes nothing.
-func replaceAgentLabel(db beads.Client, agentBead, prefix, label string) error {
-	allLabels, err := getAllAgentLabels(db, agentBead)
-	if err != nil {
-		return err
-	}
-	var remove []string
-	for _, l := range allLabels {
-		if strings.HasPrefix(l, prefix) && len(l) > len(prefix) && l != label {
-			remove = append(remove, l)
-		}
-	}
-	var add []string
-	if label != "" && !slices.Contains(allLabels, label) {
-		add = []string{label}
-	}
-	if len(add) == 0 && len(remove) == 0 {
-		return nil
-	}
-	return db.Update(agentBead, beads.UpdateOptions{AddLabels: add, RemoveLabels: remove})
 }
