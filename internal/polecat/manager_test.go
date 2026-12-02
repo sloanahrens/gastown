@@ -1758,21 +1758,13 @@ func TestReuseIdlePolecatRefusesAClaimedSeat(t *testing.T) {
 		beads.Issue{ID: workB, Title: "the second sling's bead", Status: string(beads.StatusOpen)},
 	)
 
-	if _, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workA}); err != nil {
+	// The claim names an agent and a hook bead: a sling that names neither claims
+	// nothing, so both calls name the agent. The claim lands on the seat's intent
+	// record at the manager's clock, inside the spawn grace.
+	if _, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workA, Agent: "sbx-flash"}); err != nil {
 		t.Fatalf("first ReuseIdlePolecat(%s) for %s: %v: the claim must succeed on a settled idle seat", seat, workA, err)
 	}
-	// The fake store stamps updated_at on its own clock, which starts at
-	// beadsfake.Epoch and ticks per write, so the claim the first call just
-	// wrote reads as older than the spawn grace. A real sling's claim is stamped
-	// now: restamp the same agent bead 30 s ago, as the other spawning cases do,
-	// and keep every field the claim wrote.
-	claim, err := bd.Show(mgr.agentBeadID(seat))
-	if err != nil {
-		t.Fatalf("read the claim on %s: %v", seat, err)
-	}
-	claim.UpdatedAt = time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339)
-	bd.Seed(*claim)
-	_, err = mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workB})
+	_, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workB, Agent: "sbx-flash"})
 	if !errors.Is(err, ErrPolecatNeedsRecovery) {
 		t.Fatalf("second ReuseIdlePolecat(%s) for %s err = %v, want ErrPolecatNeedsRecovery: the seat is claimed for %s and not yet hooked", seat, workB, err, workA)
 	}
@@ -2449,69 +2441,111 @@ func TestAddWithOptions_RollbackCleansWorktree(t *testing.T) {
 	}
 }
 
-// TestManagerAgentLifecycleUsesRigLocalBeadsDir verifies that the polecat
-// manager's agent-bead lifecycle (create on spawn, reset on nuke) operates on
-// the RIG-LOCAL database — the canonical home of rig agent beads (gt-8we).
-func TestManagerAgentLifecycleUsesRigLocalBeadsDir(t *testing.T) {
+// agentWriteRecorder is the agent-bead client a test gives the manager: it
+// passes every call through and records each agent bead it creates or updates.
+// The agent-bead helpers write through Create and Update only; Show is their
+// one other call.
+type agentWriteRecorder struct {
+	beads.Client
+	written []string
+}
+
+func (r *agentWriteRecorder) Create(opts beads.CreateOptions) (*beads.Issue, error) {
+	issue, err := r.Client.Create(opts)
+	if issue != nil {
+		r.written = append(r.written, issue.ID)
+	}
+	return issue, err
+}
+
+func (r *agentWriteRecorder) Update(id string, opts beads.UpdateOptions) error {
+	r.written = append(r.written, id)
+	return r.Client.Update(id, opts)
+}
+
+// wrote reports whether the client created or updated the bead id.
+func (r *agentWriteRecorder) wrote(id string) bool {
+	for _, w := range r.written {
+		if w == id {
+			return true
+		}
+	}
+	return false
+}
+
+// TestAgentBeadRetireSeatReuseNoBead: the add path and the reuse path claim
+// their seat on the intent record alone. Each runs against an agent-bead client
+// that records every create and update: neither writes an agent bead, and each
+// seat's record names the agent and the bead the sling gave it (gt-1v6uq5).
+func TestAgentBeadRetireSeatReuseNoBead(t *testing.T) {
 	t.Parallel()
-	townRoot := t.TempDir()
-	rigName := "gastown"
-	rigPath := filepath.Join(townRoot, rigName)
-	mayorRig := filepath.Join(rigPath, "mayor", "rig")
-	townBeadsDir := filepath.Join(townRoot, ".beads")
-	rigBeadsDir := filepath.Join(mayorRig, ".beads")
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	writes := &agentWriteRecorder{Client: mgr.agentBD}
+	mgr.agentBD = writes
 
-	for _, dir := range []string{
-		filepath.Join(townRoot, "mayor"),
-		townBeadsDir,
-		rigBeadsDir,
-		filepath.Join(rigPath, ".beads"),
-	} {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			t.Fatalf("mkdir %s: %v", dir, err)
+	if _, err := mgr.AddWithOptions("rust", AddOptions{HookBead: "gt-new", Agent: "claude-sonnet"}); err != nil {
+		t.Fatalf("AddWithOptions(rust): %v", err)
+	}
+	if _, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: "gt-next", Agent: "deepseek-flash"}); err != nil {
+		t.Fatalf("ReuseIdlePolecat(toast): %v", err)
+	}
+
+	for _, name := range []string{"rust", "toast"} {
+		if id := mgr.agentBeadID(name); writes.wrote(id) {
+			t.Errorf("seat %s: agent bead %s created or updated, want none", name, id)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(townRoot, "mayor", "town.json"), []byte("{}"), 0644); err != nil {
-		t.Fatalf("write town.json: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(rigPath, ".beads", "redirect"), []byte("mayor/rig/.beads\n"), 0644); err != nil {
-		t.Fatalf("write redirect: %v", err)
-	}
-	if err := beads.WriteRoutes(townBeadsDir, []beads.Route{
-		{Prefix: "hq-", Path: "."},
-		{Prefix: "gt-", Path: filepath.Join(rigName, "mayor", "rig")},
-	}); err != nil {
-		t.Fatalf("write routes: %v", err)
-	}
-	for _, dir := range []string{townBeadsDir, rigBeadsDir} {
-		if err := os.WriteFile(filepath.Join(dir, ".gt-types-configured"), []byte(beads.TypeConfigSentinelValue()+"\n"), 0644); err != nil {
-			t.Fatalf("write types sentinel: %v", err)
-		}
+	if issue, err := bd.Show(mgr.agentBeadID("rust")); err == nil && issue != nil {
+		t.Errorf("new seat rust has agent bead %s, want none", issue.ID)
 	}
 
-	bd := newPolecatDB()
-	agentID := "gt-gastown-polecat-rust"
+	if rec := readSeatRecord(t, mgr, "rust"); rec.Agent != "claude-sonnet" || rec.SlungBead != "gt-new" {
+		t.Errorf("rust record = agent %q slung bead %q, want claude-sonnet and gt-new", rec.Agent, rec.SlungBead)
+	}
+	if rec := readSeatRecord(t, mgr, "toast"); rec.Agent != "deepseek-flash" || rec.SlungBead != "gt-next" {
+		t.Errorf("toast record = agent %q slung bead %q, want deepseek-flash and gt-next", rec.Agent, rec.SlungBead)
+	}
+}
 
-	m := newTestManager(&rig.Rig{Name: rigName, Path: rigPath}, nil, nil, bd)
-	if err := m.createAgentBeadWithRetry("rust", &beads.AgentFields{RoleType: "polecat", Rig: rigName, AgentState: "spawning", HookBead: "gt-work"}); err != nil {
-		t.Fatalf("createAgentBeadWithRetry: %v", err)
+// TestAgentBeadRetireClaimRefusals: a claim that cannot be recorded fails the
+// allocation rather than hand the seat out unclaimed (gt-1v6uq5).
+func TestAgentBeadRetireClaimRefusals(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, mgr *Manager)
+		want  string
+	}{
+		{
+			name: "held seat",
+			setup: func(t *testing.T, mgr *Manager) {
+				writeSeatRecord(t, mgr, "rust", intent.Record{Desired: intent.DesiredPark})
+			},
+			want: "was not recorded",
+		},
+		{
+			name: "unwritable store",
+			setup: func(t *testing.T, mgr *Manager) {
+				blocked := filepath.Join(t.TempDir(), "town")
+				if err := os.WriteFile(blocked, nil, 0644); err != nil {
+					t.Fatalf("write blocker: %v", err)
+				}
+				mgr.townRoot = blocked
+			},
+			want: "claiming seat",
+		},
 	}
-	if err := m.resetAgentBeadForReuse(agentID, "test reset"); err != nil {
-		t.Fatalf("resetAgentBeadForReuse: %v", err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
+			tt.setup(t, mgr)
 
-	// Agent beads are rig-local (gt-8we): the store was opened on the rig's
-	// own database, and the lifecycle reached it.
-	want := beadsSite{workDir: mayorRig, beadsDir: rigBeadsDir}
-	if sites := bd.openedSites(); len(sites) != 1 || sites[0] != want {
-		t.Fatalf("store opened at %+v, want exactly %+v", sites, want)
-	}
-	_, fields, err := beads.GetAgentBead(bd, agentID)
-	if err != nil {
-		t.Fatalf("GetAgentBead after create and reset: %v", err)
-	}
-	if fields.AgentState != string(beads.AgentStateNuked) || fields.HookBead != "" {
-		t.Fatalf("agent bead after reset = state %q hook %q, want nuked and no hook", fields.AgentState, fields.HookBead)
+			err := mgr.claimSeat("rust", "claude-sonnet", "gt-new")
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("claimSeat error = %v, want one containing %q", err, tt.want)
+			}
+		})
 	}
 }
 

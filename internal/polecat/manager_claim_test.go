@@ -15,8 +15,8 @@ import (
 
 // The manager claims the seat on the intent record at allocation, inside the
 // locks the allocation already holds (gt-wbokd1): a claim that cannot be
-// written fails it, a held seat is refused, and a failed agent bead write
-// gives the claim back.
+// written fails it, a held seat is refused, and a claim is only made for an
+// allocation that names both an agent and a hook bead.
 
 // An allocation leaves the record claiming the seat for its hook bead.
 func TestManagerClaimAtAllocation(t *testing.T) {
@@ -69,18 +69,30 @@ func TestManagerClaimUnwrittenReuse(t *testing.T) {
 	}
 }
 
-// An allocation that fails at the agent bead write after the claim leaves no
-// claim behind.
+// A claim that cannot be written after the seat is allocated leaves no claim
+// behind: the record keeps the state it had, and the allocation's directory
+// does not survive.
 func TestManagerClaimGivenBack(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, _ := canonicalRig(t)
+	mgr, _, _, _ := canonicalRig(t)
 	mgr.clock = clockwork.NewFakeClockAt(testEpoch)
-	bd.createErr = errors.New("error: database not initialized")
-	if _, err := mgr.AddNamedWithOptions("toast", AddOptions{HookBead: "gt-work", Agent: "sbx-flash"}); err == nil || !strings.Contains(err.Error(), "agent bead required") {
-		t.Fatalf("AddNamedWithOptions error = %v, want the failed agent bead write", err)
+	writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sbx-haiku"})
+	// A file where the intent lock directory belongs fails the claim's write.
+	locks := filepath.Join(mgr.townRoot, ".runtime", "locks")
+	if err := os.RemoveAll(locks); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(locks, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.AddNamedWithOptions("toast", AddOptions{HookBead: "gt-work", Agent: "sbx-flash"}); err == nil || !strings.Contains(err.Error(), "claiming seat") {
+		t.Fatalf("AddNamedWithOptions error = %v, want a failed claim", err)
 	}
 	if rec := readSeatRecord(t, mgr, "toast"); rec.SlungBead != "" || !rec.SlungAt.IsZero() {
 		t.Fatalf("record still claims %q at %s, want no claim", rec.SlungBead, rec.SlungAt)
+	}
+	if mgr.exists("toast") {
+		t.Fatal("polecat directory survived a failed claim")
 	}
 }
 
@@ -122,6 +134,41 @@ func TestManagerClaimHeldRefuses(t *testing.T) {
 	}
 	if after := readSeatRecord(t, mgr, "toast"); !reflect.DeepEqual(before, after) {
 		t.Fatalf("held record changed by a refused allocation:\nbefore %+v\nafter  %+v", before, after)
+	}
+}
+
+// The other two allocation paths refuse a held seat the same way: the plain
+// add, and the repair that rebuilds a damaged worktree. Each names the seat and
+// its hold, and the record is left as the hold wrote it.
+func TestManagerClaimHeldRefusesAddAndRepair(t *testing.T) {
+	t.Parallel()
+	held := intent.Record{Agent: "sbx-haiku", Desired: intent.DesiredPark, Reason: "operator testing"}
+	opts := AddOptions{HookBead: "gt-work", Agent: "sbx-flash"}
+	for _, tc := range []struct {
+		name string
+		rig  func(t *testing.T) *Manager
+		run  func(mgr *Manager) error
+	}{
+		{"add", func(t *testing.T) *Manager { mgr, _, _, _ := canonicalRig(t); return mgr },
+			func(mgr *Manager) error { _, err := mgr.AddWithOptions("toast", opts); return err }},
+		{"repair", func(t *testing.T) *Manager { mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast"); return mgr },
+			func(mgr *Manager) error { _, err := mgr.RepairWorktreeWithOptions("toast", true, opts); return err }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mgr := tc.rig(t)
+			mgr.clock = clockwork.NewFakeClockAt(testEpoch)
+			writeSeatRecord(t, mgr, "toast", held)
+			before := readSeatRecord(t, mgr, "toast")
+			err := tc.run(mgr)
+			if err == nil || !strings.Contains(err.Error(), "seat claim required") ||
+				!strings.Contains(err.Error(), "toast") || !strings.Contains(err.Error(), "operator testing") {
+				t.Fatalf("%s error = %v, want a refusal naming the seat's hold", tc.name, err)
+			}
+			if after := readSeatRecord(t, mgr, "toast"); !reflect.DeepEqual(before, after) {
+				t.Fatalf("held record changed by a refused %s:\nbefore %+v\nafter  %+v", tc.name, before, after)
+			}
+		})
 	}
 }
 

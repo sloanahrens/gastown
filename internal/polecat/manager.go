@@ -644,69 +644,43 @@ func (m *Manager) CheckDoltServerCapacity() error {
 	return nil
 }
 
-// createAgentBeadWithRetry claims the seat on its intent record, then wraps
-// beads.CreateOrReopenAgentBead with retry logic for its agent bead.
+// claimSeat claims the seat on its intent record for the agent and hook bead it
+// is spawned on, in the one write that names both, so the seat is taken from
+// the moment it is allocated and never handed out unclaimed (gt-wbokd1). It
+// runs inside the locks the caller already holds: the polecat's own lock on
+// every path, and the sling's seat-pick lock on the reuse path, so no new lock
+// is taken. A fresh name is reserved by its directory. The record is read back
+// so a held seat is refused rather than handed out unclaimed.
 //
-// The claim comes first, in the one write that names the agent and the hook
-// bead, so the seat is taken from the moment it is allocated and never handed
-// out unclaimed (gt-wbokd1). It runs inside the locks the caller already
-// holds: the polecat's own lock on every path, and the sling's seat-pick lock
-// on the reuse path, so no new lock is taken. A fresh name is reserved by its
-// directory. A claim that cannot be written fails the allocation, and the
-// record is read back so a held seat is refused rather than handed out
-// unclaimed; a failed agent bead write after the claim gives it back.
-//
-// A blank agent or hook bead claims nothing: the record is left as it is, so a
-// sling that names neither does not clear the previous session's submitted
-// work waiting to land (gt-wbokd1).
-//
-// For transient Dolt failures (server exists but write fails), retries with backoff
-// and fails hard — a polecat without an agent bead is untrackable.
-// If beads is not configured (no .beads directory), warns and returns nil
-// since this indicates a test/setup environment, not a Dolt failure; the claim
-// stays, the intent record being the only tracking there is.
-// Fails fast on configuration/initialization errors (gt-2ra) — these are not
-// transient and retrying them wastes ~3 minutes for identical failures.
-func (m *Manager) createAgentBeadWithRetry(name string, fields *beads.AgentFields) error {
+// A claim needs both an agent and a hook bead: with either blank nothing is
+// claimed and the record is left as it is, so a sling that names neither does
+// not clear the previous session's submitted work waiting to land (gt-wbokd1).
+// A refused claim is given back, so the seat is not left claimed by a
+// refused allocation.
+func (m *Manager) claimSeat(name, agent, hookBead string) error {
 	seat := intentSeat(m.rig.Name, name)
-	agent, bead := strings.TrimSpace(fields.Agent), strings.TrimSpace(fields.HookBead)
-	// A claim needs both: with either blank there is no seat to take, and
-	// RecordClaim would rewrite the record and drop work waiting to land.
-	claimed := agent != "" && bead != ""
-	if claimed {
-		if err := intent.RecordClaim(m.townRoot, seat, agent, bead, "gt sling", m.clk().Now()); err != nil {
-			return fmt.Errorf("claiming seat %s: %w", seat, err)
-		}
-		if err := m.requireClaim(seat, bead); err != nil {
-			return err
-		}
+	agent, bead := strings.TrimSpace(agent), strings.TrimSpace(hookBead)
+	if agent == "" || bead == "" {
+		return nil
 	}
-	agentID := m.agentBeadID(name)
-	var lastErr error
-	for attempt := 1; attempt <= doltMaxRetries; attempt++ {
-		_, err := beads.CreateOrReopenAgentBead(m.agentBeads(), agentID, agentID, fields)
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		// If beads directory doesn't exist, this is a test/setup env — warn only
-		if strings.Contains(err.Error(), "does not exist") || errors.Is(err, beads.ErrNotInstalled) {
-			style.PrintWarning("could not create agent bead (beads not configured): %v", err)
-			return nil
-		}
-		// Fail fast on config/init errors — retrying won't help (gt-2ra)
-		if isDoltConfigError(err) {
-			return m.giveBackClaim(seat, bead, claimed,
-				fmt.Errorf("agent bead creation failed (DB not initialized — not retrying): %w", err))
-		}
-		if attempt < doltMaxRetries {
-			backoff := doltBackoff(attempt)
-			style.PrintWarning("agent bead creation attempt %d failed, retrying in %v: %v", attempt, backoff, err)
-			m.clk().Sleep(backoff)
-		}
+	if err := intent.RecordClaim(m.townRoot, seat, agent, bead, "gt sling", m.clk().Now()); err != nil {
+		return fmt.Errorf("claiming seat %s: %w", seat, err)
 	}
-	return m.giveBackClaim(seat, bead, claimed,
-		fmt.Errorf("creating agent bead after %d attempts: %w", doltMaxRetries, lastErr))
+	if err := m.requireClaim(seat, bead); err != nil {
+		m.giveBackClaim(seat, bead)
+		return err
+	}
+	return nil
+}
+
+// giveBackClaim clears the claim on the seat's record when it still names bead
+// as an open, unheld claim (gt-wbokd1). A held record is left as it is, and a
+// clear that fails is warned about, naming the seat; the refusal is the
+// allocation's error.
+func (m *Manager) giveBackClaim(seat intent.Seat, bead string) {
+	if _, err := intent.ClearClaim(m.townRoot, seat, bead, "gt sling", m.clk().Now()); err != nil {
+		m.warnf("could not give back the claim on seat %s: %v", seat, err)
+	}
 }
 
 // requireClaim reads the seat's record back after the claim and refuses the
@@ -727,21 +701,6 @@ func (m *Manager) requireClaim(seat intent.Seat, bead string) error {
 	return fmt.Errorf("claiming seat %s: the claim for %s was not recorded: %s", seat, bead, reason)
 }
 
-// giveBackClaim clears the claim a failed agent bead write leaves on the seat's
-// record and returns the write's error (gt-wbokd1). Nothing was claimed when
-// the allocation named no agent or bead, so there is nothing to clear. A clear
-// that fails is warned about, naming the seat; the allocation still fails on
-// the bead write, the cause.
-func (m *Manager) giveBackClaim(seat intent.Seat, bead string, claimed bool, cause error) error {
-	if !claimed {
-		return cause
-	}
-	if _, err := intent.ClearClaim(m.townRoot, seat, bead, "gt sling", m.clk().Now()); err != nil {
-		m.warnf("could not give back the claim on seat %s: %v", seat, err)
-	}
-	return cause
-}
-
 // agentBeads is the Manager's Client handle on its bead database: the one
 // openPolecatBeads opened with dual-scope agent-bead resolution (gt-8we).
 // Every caller passes it to a beads.Client free function; the agent-bead
@@ -749,10 +708,6 @@ func (m *Manager) giveBackClaim(seat intent.Seat, bead string, claimed bool, cau
 // merge-request scan) answers the same question through it.
 func (m *Manager) agentBeads() beads.Client {
 	return m.agentBD
-}
-
-func (m *Manager) resetAgentBeadForReuse(agentID, reason string) error {
-	return beads.ResetAgentBeadForReuse(m.agentBeads(), agentID, reason)
 }
 
 // SetAgentStateWithRetry wraps SetAgentState with retry logic.
@@ -1296,9 +1251,6 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 	// Track resources created for rollback on error.
 	var worktreeCreated bool
 	cleanupOnError := func() {
-		aid := m.agentBeadID(name)
-		_ = m.resetAgentBeadForReuse(aid, "spawn rollback")
-
 		if worktreeCreated {
 			if rg, repoErr := m.repoBase(); repoErr == nil {
 				_ = rg.WorktreeRemove(clonePath, true)
@@ -1419,15 +1371,9 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 		return nil, err
 	}
 
-	if err = m.createAgentBeadWithRetry(name, &beads.AgentFields{
-		RoleType:   "polecat",
-		Rig:        m.rig.Name,
-		AgentState: "spawning",
-		HookBead:   opts.HookBead,
-		Agent:      opts.Agent,
-	}); err != nil {
+	if err = m.claimSeat(name, opts.Agent, opts.HookBead); err != nil {
 		cleanupOnError()
-		return nil, fmt.Errorf("agent bead required for polecat tracking: %w", err)
+		return nil, fmt.Errorf("seat claim required for polecat tracking: %w", err)
 	}
 
 	now := time.Now()
@@ -1504,11 +1450,6 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 	// See: gt-2vs22
 	var worktreeCreated bool
 	cleanupOnError := func() {
-		// Best-effort reset of agent bead (may have been partially created
-		// by a failed createAgentBeadWithRetry)
-		aid := m.agentBeadID(name)
-		_ = m.resetAgentBeadForReuse(aid, "spawn rollback")
-
 		// Remove git worktree registration if worktree was successfully added.
 		// Must happen before directory removal so git can clean up properly.
 		if worktreeCreated {
@@ -1660,21 +1601,12 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 	// NOTE: Slash commands (.claude/commands/) are provisioned at town level by gt install.
 	// All agents inherit them via Claude's directory traversal - no per-workspace copies needed.
 
-	// Create or reopen agent bead for ZFC compliance (self-report state).
-	// State starts as "spawning" - will be updated to "working" when Claude starts.
-	// HookBead is set atomically at creation time if provided (avoids cross-beads routing issues).
-	// Uses CreateOrReopenAgentBead to handle re-spawning with same name (GH #332).
-	// Retries with backoff — a polecat without an agent bead is untrackable (gt-94llt7).
-	if err = m.createAgentBeadWithRetry(name, &beads.AgentFields{
-		RoleType:   "polecat",
-		Rig:        m.rig.Name,
-		AgentState: "spawning",
-		HookBead:   opts.HookBead, // Set atomically at spawn time
-		Agent:      opts.Agent,
-	}); err != nil {
+	// Claim the seat on its intent record for the agent and hook bead it is
+	// spawned with, so the seat is tracked from the moment it is allocated.
+	if err = m.claimSeat(name, opts.Agent, opts.HookBead); err != nil {
 		// Hard fail — an untrackable polecat is worse than no polecat
 		cleanupOnError()
-		return nil, fmt.Errorf("agent bead required for polecat tracking: %w", err)
+		return nil, fmt.Errorf("seat claim required for polecat tracking: %w", err)
 	}
 
 	// Return polecat with working state (transient model: polecats are spawned with work)
@@ -1864,21 +1796,6 @@ func (m *Manager) removeWithOptionsLocked(name string, opts RemoveOptions) error
 	if !opts.SelfNuke {
 		if err := m.CheckShellOutsideWorktree(name); err != nil {
 			return err
-		}
-	}
-
-	// Reset agent bead FIRST, before any filesystem operations.
-	// This prevents a race where a concurrent sling allocates the same name,
-	// sets hook_bead, and then has it cleared by this cleanup. By resetting
-	// the agent bead first (clearing fields, setting agent_state="nuked"),
-	// concurrent slings see a clean bead and CreateOrReopenAgentBead can
-	// simply update it without needing close/reopen (which fails on Dolt).
-	// See gt-14b8o: close/reopen cycle breaks on Dolt backend.
-	agentID := m.agentBeadID(name)
-	if err := m.resetAgentBeadForReuse(agentID, "polecat removed"); err != nil {
-		// Only log if not "not found" - it's ok if it doesn't exist
-		if !errors.Is(err, beads.ErrNotFound) {
-			style.PrintWarning("could not reset agent bead %s: %v", agentID, err)
 		}
 	}
 
@@ -2490,18 +2407,6 @@ func (m *Manager) RepairWorktreeWithOptions(name string, force bool, opts AddOpt
 		return nil, fmt.Errorf("moving repaired worktree to final path: %w", err)
 	}
 
-	// Reset the agent bead only now that the worktree is at its final path: the
-	// failure paths below remove polecatDir, so a cleared bead always has no
-	// clone-less polecatDir beside it (gt-34z9v).
-	// NOTE: We use ResetAgentBeadForReuse to avoid the close/reopen cycle
-	// that fails on Dolt backend (gt-14b8o).
-	agentID := m.agentBeadID(name)
-	if err := m.resetAgentBeadForReuse(agentID, "polecat repair"); err != nil {
-		if !errors.Is(err, beads.ErrNotFound) {
-			style.PrintWarning("could not reset old agent bead %s: %v", agentID, err)
-		}
-	}
-
 	// Provision CLAUDE.md (same as spawn path — repair creates a fresh worktree).
 	repairRigName := filepath.Base(m.rig.Path)
 	if _, err := templates.CreatePolecatCLAUDEmd(newClonePath, repairRigName, name); err != nil {
@@ -2530,23 +2435,14 @@ func (m *Manager) RepairWorktreeWithOptions(name string, force bool, opts AddOpt
 		return nil, err
 	}
 
-	// Create or reopen agent bead for ZFC compliance
-	// HookBead is set atomically at recreation time if provided.
-	// Uses CreateOrReopenAgentBead to handle re-spawning with same name (GH #332).
-	// Retries with backoff — a polecat without an agent bead is untrackable (gt-94llt7).
-	if err = m.createAgentBeadWithRetry(name, &beads.AgentFields{
-		RoleType:   "polecat",
-		Rig:        m.rig.Name,
-		AgentState: "spawning",
-		HookBead:   opts.HookBead, // Set atomically at spawn time
-		Agent:      opts.Agent,
-	}); err != nil {
+	// Claim the seat for the agent and hook bead the repair is spawned with.
+	if err = m.claimSeat(name, opts.Agent, opts.HookBead); err != nil {
 		// Hard fail — clean up the new worktree since we can't track this polecat.
 		// removeFailedRepairWorktree also drops polecatDir to prevent a limbo
 		// state where m.exists(name) returns true but no valid worktree exists
 		// (gt-34z9v).
 		removeFailedRepairWorktree(repoGit, polecatDir, newClonePath)
-		return nil, fmt.Errorf("agent bead required for polecat tracking: %w", err)
+		return nil, fmt.Errorf("seat claim required for polecat tracking: %w", err)
 	}
 
 	// Return fresh polecat in working state (transient model: polecats are spawned with work)
@@ -2587,9 +2483,9 @@ func (m *Manager) ReuseIdlePolecat(name string, opts AddOptions) (*Polecat, erro
 	// lock and before the first read below, so the claim check sees the claim
 	// (gt-8pks9o).
 	m.forgetAgentBead(m.agentBeadID(name))
-	// The reuse reads the bead before it writes it (createAgentBeadWithRetry
-	// below); forget that read when the reuse returns, so a later read in the
-	// sling sees the write.
+	// The reuse reads the bead before it claims the seat (claimSeat below);
+	// forget that read when the reuse returns, so a later read in the sling
+	// sees the claim.
 	defer m.forgetAgentBead(m.agentBeadID(name))
 
 	if !m.exists(name) {
@@ -2786,7 +2682,7 @@ func (m *Manager) ReuseIdlePolecat(name string, opts AddOptions) (*Polecat, erro
 		return nil, err
 	}
 
-	// The claim in createAgentBeadWithRetry below replaces the slung bead the
+	// The claim in claimSeat below replaces the slung bead the
 	// prior turn's TURN END note is found through, so the prior turn is
 	// ingested first, on this reuse path only (a fresh name has no prior turn)
 	// (gt-5rqwba, gt-wbokd1).
@@ -2794,19 +2690,9 @@ func (m *Manager) ReuseIdlePolecat(name string, opts AddOptions) (*Polecat, erro
 		m.PriorTurn(intentSeat(m.rig.Name, name))
 	}
 
-	// Create or reopen the agent bead with hook_bead set atomically. The reopen
-	// rewrites the whole description (agent_state=spawning, hook_bead, and no
-	// completion metadata, cleanup_status or active_mr from the last run), so
-	// the bead needs no separate reset write first: one Dolt commit, not
-	// reset, rewrite and a state sync.
-	if err = m.createAgentBeadWithRetry(name, &beads.AgentFields{
-		RoleType:   "polecat",
-		Rig:        m.rig.Name,
-		AgentState: "spawning",
-		HookBead:   opts.HookBead,
-		Agent:      opts.Agent,
-	}); err != nil {
-		return nil, fmt.Errorf("agent bead required for polecat tracking: %w", err)
+	// Claim the seat for the agent and hook bead the reuse is slung with.
+	if err = m.claimSeat(name, opts.Agent, opts.HookBead); err != nil {
+		return nil, fmt.Errorf("seat claim required for polecat tracking: %w", err)
 	}
 
 	now := time.Now()
@@ -4075,7 +3961,7 @@ func (m *Manager) ClearIssue(name string) error {
 // unassignWorkBeads finds all active work beads assigned to a polecat and resets them
 // to status=open with an empty assignee, so they can be picked up by another polecat.
 // This must be called during polecat removal to prevent orphaned beads (gt-e4u1).
-// Agent beads are skipped (handled separately by ResetAgentBeadForReuse).
+// Agent beads are skipped: they are not work, and this does not reset them.
 // Errors are logged as warnings but do not block removal.
 //
 // A bead whose work survives on a polecat branch (WorkSurvival) stays hooked:
@@ -4173,7 +4059,7 @@ func activeWorkBeadsForCleanup(issues []*beads.Issue) []*beads.Issue {
 		if issue == nil || !activeStatuses[issue.Status] {
 			continue
 		}
-		// Skip agent beads — handled by ResetAgentBeadForReuse.
+		// Skip agent beads: they are not work.
 		if beads.IsAgentBead(issue) {
 			continue
 		}
