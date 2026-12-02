@@ -28,6 +28,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landings"
 	"github.com/steveyegge/gastown/internal/report"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/storypoints"
 	"github.com/steveyegge/gastown/internal/util"
 	"github.com/steveyegge/gastown/internal/version"
@@ -119,7 +120,10 @@ type tailBeads struct {
 	// to the store that owns it. It is nil for a reader built without a store
 	// opener, and then rejectedBeadFields reports that.
 	showMany func(ids []string) (map[string]*beads.Issue, error)
-	max      int
+	// seatAgent reads the agent a seat's intent record names, "" when it names
+	// none; nil uses townSeatAgentRecord, and a test replaces it.
+	seatAgent func(townRoot, rigName, polecatName string) (string, error)
+	max       int
 
 	mu     sync.Mutex
 	titles map[string]string
@@ -271,15 +275,26 @@ func (b *tailBeads) cachedTitle(id string) (title string, settled bool) {
 	return title, true
 }
 
+// townSeatAgentRecord is the agent a polecat's intent record names, "" when it
+// names none; an unreadable record is an error, never a free seat.
+func townSeatAgentRecord(townRoot, rigName, polecatName string) (string, error) {
+	facts, err := seatfacts.Read(townRoot, polecatIntentSeat(rigName, polecatName))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(facts.Agent), nil
+}
+
 // rejectedBeadFields reads what a bead carries for a rejected Landings row that
 // has no landed record: the priority it was filed at, its sp: estimate, and
-// the agent that built it, from the polecat identity bead its assignee names
-// (gt-4ppnp3). The beads are read in one batched bd show and the identity beads
-// in a second, so a poll costs two reads rather than one per row; townRoot is
-// the town whose routes name each rig's bead prefix. A bead that cannot be
-// read is left out of the answer, and a field the bead does not carry is
-// empty, but a failed read returns its error: the caller then leaves the rows
-// as they were rather than drawing a guess.
+// the agent that built it, from the polecat's intent record or, when silent,
+// the identity bead its assignee names (gt-4ppnp3, gt-44ragj). The beads are
+// read in one batched bd show and the unnamed seats' identity beads in a
+// second, so a poll costs two reads rather than one per row; townRoot is the
+// town whose routes name each rig's bead prefix. A bead that cannot be read is
+// left out of the answer, and a field the bead does not carry is empty, but a
+// failed read returns its error: the caller then leaves the rows as they were
+// rather than drawing a guess.
 func (b *tailBeads) rejectedBeadFields(townRoot string, keys []rejectedBeadKey) (map[rejectedBeadKey]rejectedBeadFields, error) {
 	if b == nil || b.showMany == nil {
 		return nil, fmt.Errorf("no beads store is open to read rejected rows from")
@@ -297,16 +312,29 @@ func (b *tailBeads) rejectedBeadFields(townRoot string, keys []rejectedBeadKey) 
 	if err != nil {
 		return nil, err
 	}
-	// The agent is on the polecat's own identity bead, which the bead's
-	// assignee, "<rig>/polecats/<name>", names. The assignee's rig must be the
-	// row's: an assignee naming another rig names a seat that did not build
-	// this row's bead, so it answers no agent rather than another rig's.
+	// The agent is the seat's intent record's when it names one; otherwise the
+	// polecat identity bead the assignee "<rig>/polecats/<name>" names, whose
+	// rig must be the row's. A record that cannot be read is an error, never a
+	// row drawn as unassigned.
+	readSeatRecord := b.seatAgent
+	if readSeatRecord == nil {
+		readSeatRecord = townSeatAgentRecord
+	}
+	fromRecord := make(map[rejectedBeadKey]string, len(keys))
 	agentOf := make(map[rejectedBeadKey]string, len(keys))
 	agentIDs := make([]string, 0, len(keys))
 	asked := map[string]bool{}
 	for _, k := range keys {
 		rig, name, ok := assigneePolecat(issues[k.Bead])
 		if !ok || rig != k.Rig {
+			continue
+		}
+		agent, err := readSeatRecord(townRoot, rig, name)
+		if err != nil {
+			return nil, err
+		}
+		if agent != "" {
+			fromRecord[k] = agent
 			continue
 		}
 		id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, rig), rig, name)
@@ -339,7 +367,11 @@ func (b *tailBeads) rejectedBeadFields(townRoot string, keys []rejectedBeadKey) 
 			continue
 		}
 		priority := issue.Priority
-		f := rejectedBeadFields{Priority: &priority, Agent: agents[agentOf[k]]}
+		agent, recorded := fromRecord[k]
+		if !recorded {
+			agent = agents[agentOf[k]]
+		}
+		f := rejectedBeadFields{Priority: &priority, Agent: agent}
 		if points, ok := storypoints.EstimateOf(issue.Labels); ok {
 			f.SPEstimate = &points
 		}
