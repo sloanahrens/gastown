@@ -60,6 +60,7 @@ func TestRuleFlagsAssignments(t *testing.T) {
 		RuleTierSweepRed, RuleEscalation, RuleSlotHeld, RuleSlotDeadHolder, RulePolecatStall, RuleBDSlow,
 		RuleHostDiskCrit, RuleHostMemLow, RuleHostForgejoDown,
 		RuleQuestionNew, RuleQuestionAnswered, RuleDispatchIdle,
+		RuleIdleUnderHold,
 		RuleDeployFailed,
 		RuleReviewBacklog,
 		RuleDeployPairReady,
