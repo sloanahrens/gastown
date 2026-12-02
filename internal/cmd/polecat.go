@@ -707,6 +707,14 @@ func buildRigSeatsFor(r *rig.Rig, sessions polecatSessionSet, spawnWindow time.D
 // passes the wrapper in so a test can run every bd call of the build through
 // the wrapper's runner, and the writer in so that test can read the warnings.
 func buildRigSeatsOn(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polecatSessionSet, spawnWindow time.Duration, now time.Time, only string) []polecatSeat {
+	return buildRigSeatsReading(warn, bd, r, sessions, spawnWindow, now, only, nil)
+}
+
+// seatFieldsReader answers a seat's agent fields; nil is townSeatAgentFields.
+type seatFieldsReader func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
+
+// buildRigSeatsReading reads each seat's fields once through seatRead (nil: townSeatAgentFields).
+func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polecatSessionSet, spawnWindow time.Duration, now time.Time, only string, seatRead seatFieldsReader) []polecatSeat {
 	// The filesystem read and the session filter are the two cheap facts that
 	// decide whether this rig has anything to report. Both are local (a
 	// directory listing, an in-memory lookup), so they come first: the
@@ -753,8 +761,25 @@ func buildRigSeatsOn(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polec
 		fmt.Fprintf(warn, "warning: failed to list agent beads in %s: %v — orphan sessions in this rig cannot be confirmed foreign, treating as zombie\n", r.Name, agentErr)
 		agents = nil
 	}
+	// One read per seat feeds the hook map, the read-ahead batch and the seat. A
+	// failed read keeps no fields and lists as holding work, never as free.
+	if seatRead == nil {
+		seatRead = townSeatAgentFields
+	}
+	townRoot := filepath.Dir(r.Path)
+	fieldsBySeat := make(map[string]*beads.AgentFields, len(polecatNames))
+	seatReadErrs := make(map[string]error)
+	for _, name := range polecatNames {
+		beadFields := parsePolecatAgentFields(agents[polecatBeadIDForRig(r, r.Name, name)])
+		fields, err := seatRead(townRoot, r.Name, name, beadFields)
+		if err != nil {
+			seatReadErrs[name] = err
+			continue
+		}
+		fieldsBySeat[name] = fields
+	}
 	hooks := polecatHookBeads(polecatNames, func(name string) *beads.AgentFields {
-		return parsePolecatAgentFields(agents[polecatBeadIDForRig(r, r.Name, name)])
+		return fieldsBySeat[name]
 	})
 	activeWork, activeWorkErr := listActivePolecatWorkByName(bd, r.Name, hooks)
 	if activeWorkErr != nil {
@@ -783,7 +808,7 @@ func buildRigSeatsOn(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polec
 		if w := activeWork[name]; w != nil {
 			hookIDs = append(hookIDs, w.ID)
 		}
-		if fields := parsePolecatAgentFields(agents[polecatBeadIDForRig(r, r.Name, name)]); fields != nil {
+		if fields := fieldsBySeat[name]; fields != nil {
 			hookIDs = append(hookIDs, strings.TrimSpace(fields.HookBead), strings.TrimSpace(fields.LastSourceIssue))
 		}
 	}
@@ -793,7 +818,12 @@ func buildRigSeatsOn(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polec
 	for _, name := range polecatNames {
 		agentBeadID := polecatBeadIDForRig(r, r.Name, name)
 		agentBead := agents[agentBeadID]
-		fields := parsePolecatAgentFields(agentBead)
+		fields := fieldsBySeat[name]
+		// An unreadable record's error becomes this seat's active-work error.
+		seatWorkErr := activeWorkErr
+		if err := seatReadErrs[name]; err != nil {
+			seatWorkErr = err
+		}
 		// Grace is dated by the agent bead's own last write: a bead that
 		// still says spawning and was touched inside the window is a
 		// dispatch in flight, not a stall.
@@ -809,7 +839,7 @@ func buildRigSeatsOn(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polec
 			name:          name,
 			fields:        fields,
 			activeWork:    activeWork[name],
-			activeWorkErr: activeWorkErr,
+			activeWorkErr: seatWorkErr,
 			sessions:      sessions,
 			env:           env,
 		})
