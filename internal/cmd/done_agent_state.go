@@ -73,9 +73,10 @@ func clearDoneCheckpoints(bd beads.Client, agentBeadID string) {
 // the same bead. It goes out in the one write that also clears hook_bead and
 // sets the final agent_state: each agent-bead write is a Dolt commit, and the
 // four it replaces were most of a polecat run's agent-bead churn. consumed
-// reports that pending was written, including when this function fails after
-// resolving the bead; false means it never addressed the bead and the caller
-// owes the write.
+// reports that pending was written. It is false when a close was refused
+// before that write or the write itself failed: the agent bead is then left as
+// it was, and the deferred turn-end write to the seat's intent record is the
+// evidence readers use (gt-pnce0z).
 func updateAgentStateOnDone(cwd, townRoot, exitType, issueID string, pending beads.AgentFieldUpdates) (bool, error) {
 	return updateAgentStateOnDoneIn(doneStateEnv{}, cwd, townRoot, exitType, issueID, pending)
 }
@@ -328,11 +329,11 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	// the rig-local migration. See beads.ForAgentBead docstring (gt-8we).
 	agentBd := beads.ForAgentBead(bd)
 
-	// pending rides out with the final agent_state write below. A return that
-	// never reaches it (the fatal close refusals) still owes the completion
-	// metadata and cleanup_status, which is what a slot's reclaim reads, so
-	// they go out alone on the way out. Declared before the first goto: Go
-	// refuses a jump over a declaration.
+	// stateWritten is set once the final agent_state write below has landed. A
+	// return before it — a fatal close refusal, or the final write itself
+	// failing — leaves the agent bead as it was: this path writes that bead
+	// once, at the final write, and nothing retries it. Declared before the
+	// first goto: Go refuses a jump over a declaration into its scope.
 	stateWritten := false
 	// reworkStandDown is set when the close block refuses to resubmit a rework
 	// bead still on its rejected head (gt-3e1z4). That exit is recorded as stuck
@@ -345,30 +346,23 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	// clear the one the final write recorded.
 	turnEndRecorded := false
 	defer func() {
-		if stateWritten {
+		if stateWritten || turnEndRecorded {
 			return
 		}
-		if !turnEndRecorded {
-			// The final write below never ran: a close was refused fatally, or
-			// the hooked bead could not be read. This attempt still has facts
-			// of its own to leave on the seat's record before the bead that
-			// mirrors them — its exit type, the cleanup status pending
-			// carries, and the work bead it was on. TurnState stays empty:
-			// those refusals leave the session up to retry the same turn, so
-			// no agent state has ended.
-			e.recordTurnEnd(townRoot, roleInfo, intent.TurnEnd{
-				CleanupStatus: cleanupStatusFromPending(pending),
-				ExitType:      exitType,
-				WorkBead:      hookedBeadID,
-			})
-		}
-		if pending == (beads.AgentFieldUpdates{}) {
-			return
-		}
-		if werr := beads.UpdateAgentDescriptionFields(agentBd, agentBeadID, pending); werr != nil {
-			e.warnf("couldn't record completion on %s: %v", agentBeadID, werr)
-		}
-		consumed = true
+		// The final write below never ran: a close was refused fatally, or the
+		// hooked bead could not be read. This attempt still has facts of its
+		// own to leave on the seat's record — its exit type, the cleanup status
+		// pending carries, and the work bead it was on. TurnState stays empty:
+		// those refusals leave the session up to retry the same turn, so no
+		// agent state has ended. The agent bead is left as it was; the record
+		// is the copy readers use, and a seat whose record carries no cleanup
+		// status goes to the full check rather than being freed as clean
+		// (gt-pnce0z).
+		e.recordTurnEnd(townRoot, roleInfo, intent.TurnEnd{
+			CleanupStatus: cleanupStatusFromPending(pending),
+			ExitType:      exitType,
+			WorkBead:      hookedBeadID,
+		})
 	}()
 
 	// Workflow step beads (*-wfs-*) are ephemeral formula steps managed by the workflow
