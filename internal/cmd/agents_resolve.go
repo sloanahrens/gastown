@@ -183,18 +183,22 @@ func newestPolecatRecord(townRoot, rig string) (intent.Seat, bool, error) {
 
 // polecatRecordUpdated reports whether the seat is a candidate for the newest
 // record and when that record was last updated. An unreadable or malformed
-// record is an error, never an absent seat. intent.Read answers a zero record
-// and no error for a file removed after intent.Exists saw it, so a record whose
-// UpdatedAt is zero is not a candidate.
+// record is an error, never an absent seat. A zero UpdatedAt after a successful
+// Read is re-checked with intent.Exists: absent now means the seat was removed
+// mid-scan (not a candidate, no error); present means a record with no
+// updated_at, an error naming the seat, never silently dropped and never the
+// newest.
 func polecatRecordUpdated(townRoot string, seat intent.Seat) (time.Time, bool, error) {
 	present, err := intent.Exists(townRoot, seat)
 	if err == nil && present {
 		var rec intent.Record
 		if rec, err = intent.Read(townRoot, seat); err == nil {
-			if rec.UpdatedAt.IsZero() {
-				return time.Time{}, false, nil
+			if !rec.UpdatedAt.IsZero() {
+				return rec.UpdatedAt, true, nil
 			}
-			return rec.UpdatedAt, true, nil
+			if present, err = intent.Exists(townRoot, seat); err == nil && present {
+				err = fmt.Errorf("intent record for %s has no updated_at", seat)
+			}
 		}
 	}
 	return time.Time{}, false, err

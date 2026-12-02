@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,19 +126,14 @@ func TestAgentsResolveRecordError(t *testing.T) {
 	}
 }
 
-// An empty record is never a seat; a real record beside it still answers.
-func TestAgentsResolveRecordRemoved(t *testing.T) {
+// A present record with no updated_at is an error naming the seat, never the newest.
+func TestAgentsResolveRecordNoUpdatedAt(t *testing.T) {
 	t.Parallel()
 	town := recordTown(t)
 	placeFile(t, filepath.Join(town, ".runtime", "agents", "gastown", "polecat.ghost.json"), "{}")
 	seat, found, err := newestFromRecords(t, town, "")
-	if err != nil || found || seat != (intent.Seat{}) {
-		t.Fatalf("newest = %v, found %v, error %v; want no seat for an empty record", seat, found, err)
-	}
-	writeRecord(t, town, "beads", constants.RolePolecat, "real", recordTimes)
-	seat, found, err = newestFromRecords(t, town, "")
-	if want := (intent.Seat{Rig: "beads", Role: constants.RolePolecat, Name: "real"}); err != nil || !found || seat != want {
-		t.Fatalf("newest = %v, found %v, error %v; want %v", seat, found, err, want)
+	if err == nil || !strings.Contains(err.Error(), "gastown/polecat/ghost") || found || seat != (intent.Seat{}) {
+		t.Fatalf("newest = %v, found %v, error %v; want an error naming gastown/polecat/ghost and no seat", seat, found, err)
 	}
 }
 
