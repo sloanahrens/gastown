@@ -38,7 +38,8 @@ func seedSeatRecord(t *testing.T, town string, rec intent.Record, malformed bool
 // sandbox seat's end makes (gt-w9bzv1): the record's work bead when it names
 // one, the agent bead's hook whenever it does not — a recorded turn included,
 // since work_bead is written only at submission — and an error, never the hook,
-// for a record that cannot be read.
+// for a record that cannot be read. A turn that ended done names no hook at all:
+// its work bead is the work it submitted (gt-cfv8te).
 func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -50,6 +51,9 @@ func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 			record: &intent.Record{WorkBead: "gt-record"}, agentHook: "gt-agent-hook", want: "gt-record"},
 		{name: "a finished record with no work bead and no hook answers empty",
 			record: &intent.Record{TurnState: string(beads.AgentStateDone), ExitType: done.ExitCompleted}},
+		{name: "a finished turn's submitted work bead is not a hook",
+			record:    &intent.Record{TurnState: string(beads.AgentStateDone), ExitType: done.ExitCompleted, WorkBead: "gt-submitted"},
+			agentHook: "gt-agent-hook", want: ""},
 		{name: "a recorded turn keeps the hook on the agent bead",
 			record:    &intent.Record{TurnState: string(beads.AgentStateStuck), ExitType: done.ExitEscalated},
 			agentHook: "gt-agent-hook", want: "gt-agent-hook"},

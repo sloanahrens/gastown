@@ -693,16 +693,45 @@ func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
 	return cur.Time, true, nil
 }
 
-// seatAgentFields reads the polecat's agent bead. A bead that does not exist is
-// nil with no error; a read that failed is an error, never "no bead".
+// seatAgentFields answers the seat's fields from its intent record: an answered
+// record is polecat.AgentFieldsFromFacts, with Branch from the seat's sandbox
+// record and the agent bead's Branch when there is no record to name one. A
+// silent record answers the agent bead's fields. A bead that does not exist, on
+// a silent record, is nil with no error; a failed read is an error, never "no
+// bead", and a record that cannot be read keeps a seat from reading as free or
+// finished.
 func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, error) {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
 	if id == "" {
 		return nil, nil
 	}
-	_, fields, err := beads.GetAgentBead(h.recoveryBeads(), id)
+	_, beadFields, err := beads.GetAgentBead(h.recoveryBeads(), id)
 	if err != nil {
 		return nil, err
+	}
+	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read its intent record: read the seat facts of %s/%s: %w", rig, name, err)
+	}
+	fields, answered := polecat.AgentFieldsFromFacts(facts)
+	if !answered {
+		return beadFields, nil
+	}
+	var beadHook, beadBranch string
+	if beadFields != nil {
+		beadHook, beadBranch = beadFields.HookBead, beadFields.Branch
+	}
+	fields.HookBead = seatHookBead(facts, beadHook)
+	rec, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read its sandbox record: %w", err)
+	}
+	fields.Branch = ""
+	if ok {
+		fields.Branch = strings.TrimSpace(rec.Branch)
+	}
+	if fields.Branch == "" {
+		fields.Branch = beadBranch
 	}
 	return fields, nil
 }
