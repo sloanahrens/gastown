@@ -506,8 +506,20 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// the reader pod comes only after the Job ends. The step's stdout is
 			// the file.
 			Progress: &Step{Argv: kubectlArgv(spec, "exec", "job/"+job.Metadata.Name, "-c", runnerContainerName, "--", "cat", OutputDir+"/"+progressFileName)},
+			// The runner's exec sees only its own cgroup (gt-pqy64c).
+			Sidecar: dindCgroupStep(spec, job),
 		},
 	}, nil
+}
+
+// dindCgroupStep reads the dind sidecar's cgroup counters while the Job runs:
+// the trailing true answers on a kernel with no memory.peak. Nil when the Spec
+// starts no sidecar.
+func dindCgroupStep(spec Spec, job *Job) *Step {
+	if !spec.Dind {
+		return nil
+	}
+	return &Step{Argv: kubectlArgv(spec, "exec", "job/"+job.Metadata.Name, "-c", dindContainerName, "--", "sh", "-c", "cat /sys/fs/cgroup/cpu.stat; cat /sys/fs/cgroup/memory.peak 2>/dev/null; true")}
 }
 
 // kubectlArgv is a kubectl command against the Spec's context. A Spec that runs

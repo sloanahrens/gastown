@@ -185,6 +185,9 @@ type Poll struct {
 	// while it works. Its stdout is the progress.json file; nil when the plan
 	// keeps none.
 	Progress *Step
+	// Sidecar is the step that reads the sidecar engine's cgroup counters
+	// (cpu.stat, memory.peak) while the run works; nil when the plan starts none.
+	Sidecar *Step
 }
 
 // Teardown returns the steps that take the run down, in the order to run them:
