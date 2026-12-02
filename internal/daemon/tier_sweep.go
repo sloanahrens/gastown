@@ -384,6 +384,34 @@ func tierSweepInterval(config *DaemonPatrolConfig) time.Duration {
 	return defaultTierSweepInterval
 }
 
+// tierSweepReuseFinishedResult reads the patrol's reuse_finished_result key.
+// True lets a finished run's result answer a later cycle on a tip the record
+// already judged, which is the old adoption of any finished result; false, the
+// default, runs a fresh sweep on an unchanged red tip so a red hold re-sweeps
+// instead of stopping (gt-6prkmp). A nil config, or one with no tier_sweep
+// block, reads false: no setting was made.
+func tierSweepReuseFinishedResult(config *DaemonPatrolConfig) bool {
+	if c := tierSweepConfig(config); c != nil {
+		return c.ReuseFinishedResult
+	}
+	return false
+}
+
+// tierSweepFreshAfterFor picks the time a finished result must be newer than
+// for a cycle at sha to adopt it, from the rig's record. reuse false asks a
+// fresh sweep, and only a record that judged this very tip in full and
+// finished gives one: LastRun when sha is non-empty, equals state.LastSHA and
+// the record is not Partial. Every other case is the zero time, which adopts
+// any finished result. A partial record gives zero on purpose: its tiers hold
+// verdicts at this tip and earlier ones carried forward, so a retry of the
+// deferred cycle still adopts the stages that finished (gt-ntnk8b).
+func tierSweepFreshAfterFor(state tierSweepState, sha string, reuse bool) time.Time {
+	if reuse || sha == "" || state.Partial || state.LastSHA != sha || state.LastRun.IsZero() {
+		return time.Time{}
+	}
+	return state.LastRun
+}
+
 // tierSweepRigs is the rigs a cycle sweeps: the configured ones, else
 // ["gastown"] (the one rig the overseer's cron swept), within the known rigs.
 func tierSweepRigs(config *DaemonPatrolConfig, known []string) []string {
