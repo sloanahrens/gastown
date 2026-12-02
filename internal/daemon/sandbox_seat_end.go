@@ -693,13 +693,14 @@ func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
 	return cur.Time, true, nil
 }
 
-// seatAgentFields answers the seat's fields from its intent record: an answered
+// seatAgentFields answers the seat's fields from its intent record. An answered
 // record is polecat.AgentFieldsFromFacts, with Branch from the seat's sandbox
-// record and, when that names none, the agent bead's Branch. A silent record
-// answers the agent bead's fields. A bead that does not exist, on
-// a silent record, is nil with no error; a failed read is an error, never "no
-// bead", and a record that cannot be read keeps a seat from reading as free or
-// finished.
+// record and, when that names none, the agent bead's Branch. When the record
+// names no agent or cleanup status, the bead's stand, so a submitted record
+// still identifies its sandbox seat; active_mr and the failure flags, which the
+// record cannot carry, are the bead's too. A silent record answers the bead as
+// before; an unreadable record is an error, never a free or finished seat; a
+// bead that does not exist, on a silent record, is nil.
 func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, error) {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
 	if id == "" {
@@ -723,6 +724,20 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 	var beadHook, beadBranch string
 	if beadFields != nil {
 		beadHook, beadBranch = beadFields.HookBead, beadFields.Branch
+		// A fact the record leaves empty is the bead's mirror of it: a
+		// submitted record names no agent and no cleanup, so the bead still
+		// identifies the sandbox seat and the git state gt done recorded.
+		// active_mr and the failure flags have no writer on the record, so the
+		// bead's always stand.
+		if fields.CleanupStatus == "" {
+			fields.CleanupStatus = beadFields.CleanupStatus
+		}
+		if fields.Agent == "" {
+			fields.Agent = beadFields.Agent
+		}
+		fields.ActiveMR = beadFields.ActiveMR
+		fields.PushFailed = beadFields.PushFailed
+		fields.MRFailed = beadFields.MRFailed
 	}
 	fields.HookBead = seatHookBead(facts, beadHook)
 	rec, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name))

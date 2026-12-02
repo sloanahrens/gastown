@@ -9,7 +9,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
-	"github.com/steveyegge/gastown/internal/polecat"
 )
 
 // gt-2u8gsj moved the sandbox seat end's decision onto the seat's intent
@@ -18,9 +17,7 @@ import (
 // decision stopped asking for the record fails them.
 
 // retiredHolding records the seat's intent record retired to stop while still
-// naming workBead. An empty workBead is the record a landing leaves. The record
-// answers the seat's fields now, so it carries the sandbox agent a sling records
-// and the git state gt done leaves, as the fake's agent bead does (gt-cfv8te).
+// naming workBead. An empty workBead is the record a landing leaves.
 func (f *seatEndFake) retiredHolding(workBead string) {
 	f.t.Helper()
 	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
@@ -31,12 +28,6 @@ func (f *seatEndFake) retiredHolding(workBead string) {
 	}
 	if _, err := intent.Update(f.town, seat, func(r *intent.Record) error {
 		r.Desired = intent.DesiredStop
-		if r.Agent == "" {
-			r.Agent = endSandboxIn
-		}
-		if r.CleanupStatus == "" {
-			r.CleanupStatus = string(polecat.CleanupClean)
-		}
 		return nil
 	}); err != nil {
 		f.t.Fatal(err)

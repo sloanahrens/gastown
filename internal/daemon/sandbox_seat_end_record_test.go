@@ -96,6 +96,23 @@ func TestSandboxSeatEndRecordSilent(t *testing.T) {
 	}
 }
 
+// TestSandboxSeatEndRecordBeadAgent: an answered record that names no agent is
+// still the sandbox seat its agent bead records, so the end reaches its keep
+// checks instead of leaving a seat it cannot place.
+func TestSandboxSeatEndRecordBeadAgent(t *testing.T) {
+	t.Parallel()
+	removed, logs := runSeatEnd(t, seatEndCase{
+		edit:  func(r *intent.Record) { r.Agent, r.WorkBead = "", endBead },
+		setup: func(f *seatEndFake) { f.seedAgent() },
+	})
+	if removed {
+		t.Fatal("a seat whose record names no agent was ended")
+	}
+	if want := "kept: hook_bead=" + endBead + " is still set"; !strings.Contains(logs, want) {
+		t.Errorf("log does not name the hook (%q):\n%s", want, logs)
+	}
+}
+
 // TestSandboxSeatEndRecordNoSandbox: an answered record with no sandbox record
 // keeps the agent bead's branch, so the landed seat still goes.
 func TestSandboxSeatEndRecordNoSandbox(t *testing.T) {
