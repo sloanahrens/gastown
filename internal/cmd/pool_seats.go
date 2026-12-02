@@ -366,7 +366,7 @@ type rigSeatBatch struct {
 
 // parsedAgent is one batched agent bead's parse: what a live read of the bead
 // would have returned. The batch parses each bead once and answers both the
-// references it follows (readSourceIssues) and the seat read itself (agentBead)
+// references it follows (readSourceIssues) and the seat's fields (seatFields)
 // from that parse.
 type parsedAgent struct {
 	fields *beads.AgentFields
@@ -389,16 +389,12 @@ func newPoolSeatBatch(townRoot string, store func(rigName string) beads.Client, 
 func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 	rb := b.rig(rigName)
 	reads := poolSeatReads{
-		agentBead: func(_ beads.Client, id string) (*beads.Issue, *beads.AgentFields, error) {
-			return beads.GetAgentBead(rb.store, id)
-		},
+		// The seat's fields are the agent bead's, answered from the batch.
+		seatFields: rb.seatFields,
 		assigned: func(_ assignedIssueLookup, rig, name string) polecatActiveWorkEvidence {
 			return poolAssignedWorkEvidence(rb.store, rig, name)
 		},
 		show: func(_ beads.Client, id string) (*beads.Issue, error) { return b.show(rb.store, id) },
-	}
-	if rb.agents != nil {
-		reads.agentBead = rb.agentBead(reads.agentBead)
 	}
 	if rb.assigned != nil {
 		reads.assigned = func(_ assignedIssueLookup, rig, name string) polecatActiveWorkEvidence {
@@ -472,23 +468,22 @@ func (b *poolSeatBatch) seatWorkBeadRead(rigName, polecatName string, reads pool
 	if workBead == seat.hookBead {
 		return seat, bd, nil
 	}
-	reads.agentBead = hookBeadAs(reads.agentBead, workBead)
+	reads.seatFields = seatFieldsWithHook(reads.seatFields, workBead)
 	return poolReadSeatBeads(b.townRoot, rigName, polecatName, reads)
 }
 
-// hookBeadAs answers the agent bead read with hook_bead set to hook, so the seat
-// read folds the chosen work bead exactly as it folds the bead's own hook. The
-// fields are copied: the batch answers the parsed bead itself, and another seat
-// reads the same parse.
-func hookBeadAs(read func(bd beads.Client, id string) (*beads.Issue, *beads.AgentFields, error), hook string) func(bd beads.Client, id string) (*beads.Issue, *beads.AgentFields, error) {
-	return func(bd beads.Client, id string) (*beads.Issue, *beads.AgentFields, error) {
-		issue, fields, err := read(bd, id)
+// seatFieldsWithHook answers the seat's fields with HookBead set to hook, so the
+// seat read folds the chosen work bead exactly as it folds the seat's own hook.
+// The fields are copied: another seat reads the same batch parse.
+func seatFieldsWithHook(read seatFieldsFunc, hook string) seatFieldsFunc {
+	return func(town, rig, name string, bead *beads.AgentFields) (*beads.AgentFields, error) {
+		fields, err := read(town, rig, name, bead)
 		if err != nil || fields == nil {
-			return issue, fields, err
+			return fields, err
 		}
 		chosen := *fields
 		chosen.HookBead = hook
-		return issue, &chosen, nil
+		return &chosen, nil
 	}
 }
 
@@ -912,26 +907,23 @@ func assignedByAssignee(work []*beads.Issue) map[string]*beads.Issue {
 	return out
 }
 
-// agentBead is the agent-bead read answered from the batch. An agent bead the
-// batch asked for and did not find does not exist, which beads.GetAgentBead
-// reports as no bead and no error; one it did not ask for goes to live.
-func (rb *rigSeatBatch) agentBead(live func(bd beads.Client, agentID string) (*beads.Issue, *beads.AgentFields, error)) func(bd beads.Client, agentID string) (*beads.Issue, *beads.AgentFields, error) {
-	return func(bd beads.Client, agentID string) (*beads.Issue, *beads.AgentFields, error) {
-		if !rb.asked[agentID] {
-			return live(bd, agentID)
-		}
-		issue, ok := rb.agents[agentID]
-		if !ok {
-			return nil, nil, nil
-		}
-		// The parse the batch already made, which is what a live read of the
-		// bead returns: validated and parsed the same way, once.
-		read := rb.parsed[agentID]
-		if read.err != nil {
-			return nil, nil, read.err
-		}
-		return issue, read.fields, nil
+// seatFields answers a seat's agent fields from the batch: the parse it already
+// made for the agent bead, or a live read for one it did not ask about. A bead it
+// asked for and did not find does not exist, and answers no fields and no error.
+func (rb *rigSeatBatch) seatFields(townRoot, rigName, polecatName string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, rigName), rigName, polecatName)
+	if !rb.asked[id] {
+		_, fields, err := beads.GetAgentBead(rb.store, id)
+		return fields, err
 	}
+	read, ok := rb.parsed[id]
+	if !ok {
+		return nil, nil
+	}
+	if read.err != nil {
+		return nil, read.err
+	}
+	return read.fields, nil
 }
 
 // heldIssueStore answers Show with the batched issue, so beads.GetAgentBead

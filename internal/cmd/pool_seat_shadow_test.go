@@ -140,24 +140,44 @@ func TestAgentBeadRetireDeadHookedRefusesAnUnshapedWorkBead(t *testing.T) {
 	}
 }
 
-// TestAgentBeadRetireHookBeadAsOverridesACopy: the wrapper answers the chosen
-// work bead as the hook and leaves the parse it was handed alone, since the
-// batch answers another seat from that parse.
-func TestAgentBeadRetireHookBeadAsOverridesACopy(t *testing.T) {
+// TestAgentBeadRetirePoolSeatFromRecord: the fields come from the record alone,
+// and the agent bead the old seam read is never read.
+func TestAgentBeadRetirePoolSeatFromRecord(t *testing.T) {
 	t.Parallel()
-	original := &beads.AgentFields{HookBead: "gt-bead-hook", AgentState: "done"}
-	read := hookBeadAs(func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
-		return &beads.Issue{ID: "gt-agent"}, original, nil
-	}, "gt-record")
-	_, fields, err := read(nil, "gt-agent")
-	if err != nil {
-		t.Fatalf("hookBeadAs read: %v", err)
+	town := t.TempDir()
+	db := beadsfake.New()
+	seedPolecatAgentBead(db, town, "gastown", "ember", "gt-bead-work")
+	store := newCountingStore(db)
+	reads := poolSeatReadsForStores(slingStores{})
+	reads.open = func(string) beads.Client { return store }
+	writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town,
+		intent.Record{TurnState: "done", WorkBead: "gt-record-work"})
+	seat, _, err := poolReadSeatBeads(town, "gastown", "ember", reads)
+	if err != nil || seat.fields == nil || seat.fields.HookBead != "gt-record-work" {
+		t.Fatalf("seat = %+v, err = %v, want the record's work and no error", seat, err)
 	}
-	if fields.HookBead != "gt-record" {
-		t.Errorf("hook = %q, want the chosen gt-record", fields.HookBead)
+	if n := store.shows[beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", "ember")]; n != 0 {
+		t.Errorf("the seat read read the agent bead %d times, want none", n)
 	}
-	if original.HookBead != "gt-bead-hook" {
-		t.Errorf("the shared parse's hook = %q, want it left at gt-bead-hook", original.HookBead)
+}
+
+// TestAgentBeadRetirePoolSeatSilentAndError: a silent record is a seat with no
+// facts even when an agent bead answers, and a failing seat read is its error.
+func TestAgentBeadRetirePoolSeatSilentAndError(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	db := beadsfake.New()
+	seedPolecatAgentBead(db, town, "gastown", "ember", "gt-bead-work")
+	reads := poolSeatReadsForStores(slingStores{})
+	reads.open = func(string) beads.Client { return db }
+	if seat, _, err := poolReadSeatBeads(town, "gastown", "ember", reads); err != nil || seat.fields != nil {
+		t.Fatalf("a silent record read %+v, err = %v, want no facts and no error", seat, err)
+	}
+	reads.seatFields = func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+		return nil, errors.New("intent record unreadable")
+	}
+	if _, _, err := poolReadSeatBeads(town, "gastown", "ember", reads); err == nil || !strings.Contains(err.Error(), "intent record unreadable") {
+		t.Fatalf("a failing seat read's error = %v, want it returned", err)
 	}
 }
 
