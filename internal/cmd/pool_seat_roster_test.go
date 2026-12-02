@@ -152,9 +152,10 @@ func assertNoRigReadStarts(t *testing.T, started <-chan string, release chan str
 	}
 }
 
-// blockingStore is one rig's store whose agent-bead batch waits for the test to
-// release it, so the test can ask the batch about a bead while that rig's read
-// is still filling it.
+// blockingStore is one rig's store whose records' prefetch waits for the test to
+// release it, so the test can ask the batch about a bead while that rig's read is
+// still running: the work list has filled the batch and the prefetch that
+// follows it has not returned.
 type blockingStore struct {
 	beads.Client
 	entered chan<- struct{}
@@ -443,14 +444,18 @@ func TestRosterErrorIsTheFirstRigInNameOrder(t *testing.T) {
 }
 
 // TestRosterHeldIssueSkipsARigWhoseReadIsInFlight is gt-0mzpm: the batch answers
-// heldIssue only from a rig whose read has finished. The rig's batch already
-// holds a bead when its agent-bead read blocks, so a heldIssue that looked at
+// heldIssue only from a rig whose read has finished. The rig's work list fills
+// the batch before its records' prefetch blocks, so a heldIssue that looked at
 // the rig mid-read would answer from a batch the snapshot does not have yet.
 func TestRosterHeldIssueSkipsARigWhoseReadIsInFlight(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	writeTestRigsConfig(t, town, "arig")
 	writeTownPolecatDir(t, town, "arig", "p1")
+	// p1's record names a reference the work list does not hold, so the rig's
+	// read makes the records' prefetch after the work list, which is the batch
+	// blockingStore holds open.
+	writeSeatRefsRecord(t, town, "arig", "p1", "", "ar-ref")
 	db := beadsfake.New()
 	db.Seed(beads.Issue{ID: "ar-held", Status: string(beads.StatusOpen), Assignee: "arig/polecats/p1"})
 	entered := make(chan struct{}, 1)
@@ -469,9 +474,9 @@ func TestRosterHeldIssueSkipsARigWhoseReadIsInFlight(t *testing.T) {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(rosterStartWait): //testpolicy:allow no-sleep — a hang guard only: the store signals the moment the read reaches its blocked agent-bead batch, so this fires only when the read never gets there
+	case <-time.After(rosterStartWait): //testpolicy:allow no-sleep — a hang guard only: the store signals the moment the read reaches its blocked records' prefetch, so this fires only when the read never gets there
 		close(release)
-		t.Fatalf("the rig's read did not reach its blocked agent-bead batch within %s", rosterStartWait)
+		t.Fatalf("the rig's read did not reach its blocked records' prefetch within %s", rosterStartWait)
 	}
 	held, err := work([]string{"ar-held"})
 	if err != nil {

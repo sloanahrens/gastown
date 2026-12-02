@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -295,19 +294,18 @@ func liveSeatKeys(live []poolSession) map[string]bool {
 	return seats
 }
 
-// poolSeatBatch answers the seat reads of one tick from one batched read per
-// rig: the rig's assigned work and the references its intent records name, which
+// poolSeatBatch answers the seat reads of one tick from batched reads per rig:
+// the rig's assigned work and the references its intent records name, which
 // readSourceIssues prefetches so the seat read follows them without a live read
-// (gt-u8rbh, gt-4efmk). The seat's own fields come from its intent record in the
-// batch as they do in the per-seat read; the agent beads are not a field source
-// (gt-fqlkmr). The per-seat read spends two bd calls on every polecat directory,
-// idle ones included. A polecat the batch did not answer, or a rig whose batch
+// (gt-u8rbh, gt-4efmk). The seat's own fields come from its intent record as
+// they do in the per-seat read, and no agent bead is read (gt-fqlkmr). The
+// per-seat read spends two bd calls on every polecat directory, idle ones
+// included. A polecat the batch did not answer, or a rig whose batch
 // failed, is read per seat through the rig's own store, so a failure costs calls
 // and never changes a seat's count. It holds what it read: build one per tick.
 //
-// A bead is answered from the batch only in a form the seat read can use whole:
-// an agent bead is complete (listedAgentBeadComplete) or read live by id, and an
-// id two rigs' lists carry is answered in a fixed order (heldIssue).
+// A bead is answered from the batch only when one of the rig's reads returned
+// it, and an id two rigs' lists carry is answered in a fixed order (heldIssue).
 //
 // A rig is read the first time one of its seats is asked about, unless readRigs
 // reads it first: the roster calls that with the rigs its seat read will ask
@@ -335,13 +333,12 @@ type poolSeatBatch struct {
 const poolSeatRigReads = 4
 
 // rigSeatBatch is one rig's reads. store is the rig's client, which the
-// per-seat fallback reads too. assigned and held come from the rig's work list,
-// and are nil when that read failed. A rig whose work list failed falls back to
-// the per-seat reads: its references cost one batch and its assignments one live
-// read each. held holds the work beads by
-// id — those the list returned, plus the hook and source-issue beads a later
-// batch added — and an id it does not hold is read live, as the per-seat read
-// does.
+// per-seat fallback reads too. assigned comes from the rig's work list, and is
+// nil when that read failed; a rig whose work list failed falls back to one live
+// assignment read per seat. held holds the beads the reads returned — the work
+// list's own and the references the polecats' intent records name, the second
+// costing one batch — and an id it does not hold is read live, as the per-seat
+// read does.
 type rigSeatBatch struct {
 	store beads.Client
 	// once runs the rig's read, so the fan-out and a seat's lazy read of the
@@ -354,9 +351,6 @@ type rigSeatBatch struct {
 	// leaves the batches empty and readRigs reports. Every other failed read
 	// keeps its per-seat fallback instead (read).
 	err      error
-	asked    map[string]bool         // agent bead ids the batch answered (found or not)
-	agents   map[string]*beads.Issue // the agent beads that exist among them
-	parsed   map[string]parsedAgent  // each agent bead's parse, once, by id
 	assigned map[string]*beads.Issue // assignee -> the issue GetAssignedIssue picks
 	held     map[string]*beads.Issue // work, hook and source-issue beads, by id
 
@@ -365,13 +359,6 @@ type rigSeatBatch struct {
 	// beads again for the seat the dead-hooked walk then probes (gt-gg9hv.73).
 	seatMu sync.Mutex
 	seats  map[string]poolSeatBeadRead
-}
-
-// parsedAgent is one batched agent bead's parse: what a live read of the bead
-// would have returned. readAgents parses each bead once, here.
-type parsedAgent struct {
-	fields *beads.AgentFields
-	err    error
 }
 
 // assignedStatuses are the statuses GetAssignedIssue considers, most preferred
@@ -654,14 +641,8 @@ func (rb *rigSeatBatch) read(townRoot, rigName string) error {
 	if len(names) == 0 {
 		return nil
 	}
-	prefix := beads.GetPrefixForRig(townRoot, rigName)
-	ids := make([]string, 0, len(names))
-	for _, name := range names {
-		ids = append(ids, beads.PolecatBeadIDWithPrefix(prefix, rigName, name))
-	}
-	// The work list is made first, so the agent beads it carries cost no read
-	// of their own: an agent bead is a bead like any other, filed open and
-	// carrying its fields in the description the list returns.
+	// The rig's work list is one read, and it answers both the assignments and
+	// every bead of the list itself.
 	work, err := rb.store.List(beads.ListOptions{Status: strings.Join(assignedStatuses, ","), Priority: -1})
 	if err == nil {
 		rb.assigned = assignedByAssignee(work)
@@ -670,187 +651,13 @@ func (rb *rigSeatBatch) read(townRoot, rigName string) error {
 			rb.held[issue.ID] = issue
 		}
 	}
-	rb.readAgents(ids)
 	rb.readSourceIssues(townRoot, rigName, names)
 	return nil
 }
 
-// readAgents answers the polecats' agent beads from the work list and, for the
-// beads that list does not carry — one filed closed, deferred or pinned, none
-// of which an assigned-work list asks for, or one whose list record is not
-// whole (listedAgentBeadComplete) — one ShowMultiple. The seat's own fields come
-// from its intent record either way (gt-fqlkmr), and so do the references
-// readSourceIssues prefetches, so nothing here feeds them.
-func (rb *rigSeatBatch) readAgents(ids []string) {
-	agents := make(map[string]*beads.Issue, len(ids))
-	asked := make(map[string]bool, len(ids))
-	var missing []string
-	for _, id := range ids {
-		if issue, ok := rb.held[id]; ok && listedAgentBeadComplete(issue) {
-			agents[id] = issue
-			asked[id] = true
-			continue
-		}
-		missing = append(missing, id)
-	}
-	if len(missing) > 0 {
-		if found, err := rb.store.ShowMultiple(missing); err == nil {
-			for _, id := range missing {
-				asked[id] = true
-			}
-			for id, issue := range found {
-				agents[id] = issue
-			}
-		}
-	}
-	if len(asked) == 0 {
-		return
-	}
-	rb.asked = asked
-	rb.agents = agents
-	rb.parsed = make(map[string]parsedAgent, len(agents))
-	for id, agent := range agents {
-		// The shared agent-bead read, over a store that holds this one issue,
-		// so the bead is validated and parsed exactly as a live read would.
-		_, fields, err := beads.GetAgentBead(heldIssueStore{Client: rb.store, issue: agent}, id)
-		rb.parsed[id] = parsedAgent{fields: fields, err: err}
-	}
-}
-
-// rosterAgentField is one description key the seat read takes from an agent
-// bead, and whether a whole record always carries the line: always marks the
-// keys beads.FormatAgentDescription writes on every agent bead, whatever their
-// value ("hook_bead: null" is a line an idle agent has); the rest are written
-// only when they carry a value, so their absence is not a gap.
-type rosterAgentField struct {
-	key    string
-	always bool
-}
-
-// rosterAgentFields is the one list of description keys the seat read takes
-// from an agent bead (poolPolecatSeatStateWith): the role
-// and state it reads the disposition from, the hook and source-issue references
-// it follows, and the cleanup, MR, branch and agent facts it feeds the
-// workstate classifier. A field the seat read starts taking is added here, and
-// listedAgentBeadComplete gates on the list, so there is no second list to
-// drift.
-var rosterAgentFields = []rosterAgentField{
-	{key: "role_type", always: true},
-	{key: "rig", always: true},
-	{key: "agent_state", always: true},
-	{key: "hook_bead", always: true},
-	{key: "cleanup_status", always: true},
-	{key: "active_mr", always: true},
-	{key: "notification_level", always: true},
-	{key: "agent"},
-	{key: "branch"},
-	{key: "last_source_issue"},
-	{key: "mr_failed"},
-	{key: "push_failed"},
-}
-
-// listedAgentBeadComplete reports whether a work-list record is one the seat
-// read can answer whole: an agent bead whose id and status are set, whose
-// description parses a role and a state, and which carries every line a whole
-// agent description has (rosterAgentFields). A record that lost a line was
-// truncated, and answering from it would read the hook, the agent or the state
-// as empty and the seat as free, so readAgents asks the store for that bead by
-// id instead. TestListedAgentBeadCarriesTheShowFields holds a recorded bd list
-// and bd show of one bead to this: the list form is whole.
-func listedAgentBeadComplete(issue *beads.Issue) bool {
-	if issue == nil || !beads.IsAgentBead(issue) {
-		return false
-	}
-	if strings.TrimSpace(issue.ID) == "" || strings.TrimSpace(issue.Status) == "" {
-		return false
-	}
-	fields := beads.ParseAgentFields(issue.Description)
-	if strings.TrimSpace(fields.RoleType) == "" || strings.TrimSpace(fields.AgentState) == "" {
-		return false
-	}
-	present := agentDescriptionKeys(issue.Description)
-	for _, field := range rosterAgentFields {
-		if field.always && !present[field.key] {
-			return false
-		}
-	}
-	// The always-written lines prove the record reaches notification_level, not
-	// that it reaches the end: the lines after it are written only when they
-	// carry a value, so a cut there loses a value and leaves no gap. Two checks
-	// stand in for the end. The last line must be a whole "key: value" line of
-	// a key an agent description holds (a cut inside a line, or in anything but
-	// a known line, fails it), and a seat that is live (an agent_state other than
-	// idle, done or nuked) always records its agent, so a live record without
-	// one lost it. A cut exactly between two optional lines of a dormant seat is
-	// the one loss neither can see; the recorded list and show of one bead
-	// (TestListedAgentBeadCarriesTheShowFields) are the evidence the list form
-	// returns the description whole.
-	if !endsOnAKnownLine(issue.Description) {
-		return false
-	}
-	if agentStateIsLive(fields.AgentState) && !present["agent"] {
-		return false
-	}
-	return true
-}
-
-// endsOnAKnownLine reports whether the last non-empty line of an agent
-// description is a whole "key: value" line of a key the seat read knows.
-func endsOnAKnownLine(description string) bool {
-	lines := strings.Split(strings.TrimRight(description, " \t\r\n"), "\n")
-	last := strings.TrimSpace(lines[len(lines)-1])
-	key, value, ok := strings.Cut(last, ":")
-	if !ok || strings.TrimSpace(value) == "" {
-		return false
-	}
-	return knownAgentKeys()[strings.ToLower(strings.TrimSpace(key))]
-}
-
-// knownAgentKeys is every key beads.FormatAgentDescription can write, found by
-// formatting a description whose every string field is set and every flag true. The list comes from
-// the formatter, so a key it starts writing is known here without an edit.
-var knownAgentKeys = sync.OnceValue(func() map[string]bool {
-	var fields beads.AgentFields
-	v := reflect.ValueOf(&fields).Elem()
-	for i := 0; i < v.NumField(); i++ {
-		switch f := v.Field(i); {
-		case !f.CanSet():
-		case f.Kind() == reflect.String:
-			f.SetString("x")
-		case f.Kind() == reflect.Bool:
-			f.SetBool(true)
-		}
-	}
-	return agentDescriptionKeys(beads.FormatAgentDescription("t", &fields))
-})
-
-// agentStateIsLive reports whether an agent_state names a seat that is doing or
-// about to do work, one whose agent line a whole record always carries.
-func agentStateIsLive(state string) bool {
-	switch beads.AgentState(strings.TrimSpace(state)) {
-	case beads.AgentStateIdle, beads.AgentStateDone, beads.AgentStateNuked, "":
-		return false
-	}
-	return true
-}
-
-// agentDescriptionKeys names the keys an agent description's lines carry, in
-// the lower-case form beads.ParseAgentFields reads them by.
-func agentDescriptionKeys(description string) map[string]bool {
-	keys := map[string]bool{}
-	for _, line := range strings.Split(description, "\n") {
-		key, _, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		keys[strings.ToLower(strings.TrimSpace(key))] = true
-	}
-	return keys
-}
-
 // readSourceIssues prefetches the beads the polecats' intent records name that
 // the work list does not hold, in one batched read, which a failure leaves out so
-// each is read live. It runs whether or not any agent bead was batched.
+// each is read live.
 func (rb *rigSeatBatch) readSourceIssues(townRoot, rigName string, names []string) {
 	if rb.held == nil {
 		rb.held = map[string]*beads.Issue{}
@@ -908,16 +715,6 @@ func assignedByAssignee(work []*beads.Issue) map[string]*beads.Issue {
 	}
 	return out
 }
-
-// heldIssueStore answers Show with the batched issue, so beads.GetAgentBead
-// validates and parses it the way a live read does. beads has no exported
-// parser for an issue already in hand.
-type heldIssueStore struct {
-	beads.Client
-	issue *beads.Issue
-}
-
-func (s heldIssueStore) Show(string) (*beads.Issue, error) { return s.issue, nil }
 
 // poolOwnsSeats reports whether the pool names a seat for a sessionless polecat
 // to be counted on: a seat map.

@@ -1,11 +1,7 @@
 package cmd
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,14 +11,11 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// rosterCallsBefore is the number of bd reads the unfolded roster makes over
-// seatTown(t, 20): one ShowMultiple asking for the twenty agent beads and one
-// List asking for the rig's assigned work. rosterCallsWithoutTheFold computes
-// the same number by replaying those reads through the counting store, and the
-// test fails if the two differ, so the constant is the fixture's baseline and
-// the folded roster is held to half of it. The replay is a hand-written copy of
-// the old reads, not the old code: the same count was taken from the code at
-// d6851c36e, which is where the number comes from.
+// rosterCallsBefore is the number of bd reads the unfolded roster made over
+// seatTown(t, 20) at d6851c36e: one ShowMultiple asking for the twenty agent
+// beads and one List asking for the rig's assigned work. The agent-bead batch
+// has since been deleted (gt-1ybt27), so the roster now pays only the List and
+// is held to half the recorded baseline.
 const rosterCallsBefore = 2
 
 // countingCalls is the calls a countingStore was asked for: every read a bd
@@ -35,32 +28,12 @@ func countingCalls(store *countingStore) int {
 	return total
 }
 
-// rosterCallsWithoutTheFold measures the reads the roster made over the fixture
-// before the work list answered the agent beads: one ShowMultiple for the rig's
-// agent beads and one List for its assigned work, the two batched reads the
-// per-rig seat read issued. The fold removes the first of them.
-func rosterCallsWithoutTheFold(t *testing.T, db *beadsfake.Fake, town, rig string, names []string) int {
-	t.Helper()
-	store := newCountingStore(db)
-	prefix := beads.GetPrefixForRig(town, rig)
-	ids := make([]string, 0, len(names))
-	for _, name := range names {
-		ids = append(ids, beads.PolecatBeadIDWithPrefix(prefix, rig, name))
-	}
-	if _, err := store.ShowMultiple(ids); err != nil {
-		t.Fatalf("agent batch: %v", err)
-	}
-	if _, err := store.List(beads.ListOptions{Status: strings.Join(assignedStatuses, ","), Priority: -1}); err != nil {
-		t.Fatalf("work list: %v", err)
-	}
-	return countingCalls(store)
-}
-
 // TestSpecRosterReadsTwentySeatsInHalfTheBaseline is gt-4efmk: the roster over
-// the twenty-seat fixture costs at most half the bd calls it cost before the
-// work list answered the agent beads, and the seats it counts are the per-seat
-// read's. The baseline is measured over the same fixture, not trusted from the
-// constant, and the constant records the count taken at d6851c36e.
+// the twenty-seat fixture costs at most half the bd calls it cost at
+// d6851c36e, when the work list and the agent beads were two batches, and the
+// seats it counts are the per-seat read's. The agent-bead batch is gone
+// (gt-1ybt27), so over this fixture the roster's only batched read is the work
+// list.
 func TestSpecRosterReadsTwentySeatsInHalfTheBaseline(t *testing.T) {
 	t.Parallel()
 	town, db, lister := seatTown(t, 20)
@@ -80,17 +53,12 @@ func TestSpecRosterReadsTwentySeatsInHalfTheBaseline(t *testing.T) {
 	}
 	assertSameSeats(t, snap.sessions, want)
 
-	baseline := rosterCallsWithoutTheFold(t, db, town, "gastown", polecatNames(20))
-	if baseline != rosterCallsBefore {
-		t.Fatalf("the fixture's baseline is %d bd calls, want the %d measured at d6851c36e: the fixture changed under the constant",
-			baseline, rosterCallsBefore)
-	}
 	got := countingCalls(store)
 	t.Logf("the roster spent %d bd calls over the twenty-seat fixture, at most half of the %d it spent at d6851c36e",
-		got, baseline)
-	if got*2 > baseline {
+		got, rosterCallsBefore)
+	if got*2 > rosterCallsBefore {
 		t.Errorf("roster spent %d bd calls over the twenty-seat fixture, want at most half of the %d it spent at d6851c36e",
-			got, baseline)
+			got, rosterCallsBefore)
 	}
 	if reads.Calls() != got {
 		t.Errorf("the tick's ledger counted %d calls, the store saw %d", reads.Calls(), got)
@@ -286,167 +254,5 @@ func TestSpecRosterReadsALandingSeatFromTheBatch(t *testing.T) {
 				t.Errorf("rig work lists = %d, want one", rigStore.lists)
 			}
 		})
-	}
-}
-
-// recordedIssues reads one recorded bd read: the issue array bd printed (the
-// data of its machine envelope), unmarshalled the way the client parses it and
-// keyed by id.
-func recordedIssues(t *testing.T, name string) map[string]*beads.Issue {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatalf("reading %s: %v", name, err)
-	}
-	var issues []*beads.Issue
-	if err := json.Unmarshal(raw, &issues); err != nil {
-		t.Fatalf("parsing %s: %v", name, err)
-	}
-	out := make(map[string]*beads.Issue, len(issues))
-	for _, issue := range issues {
-		if issue == nil {
-			t.Fatalf("%s holds a null issue", name)
-		}
-		out[issue.ID] = issue
-	}
-	return out
-}
-
-// TestListedAgentBeadCarriesTheShowFields is the work list's contract for the
-// roster: the seat read takes an agent bead's id, its gt:agent label, its
-// status and the fields its description carries, and a bd list record carries
-// all of them, equal to the bd show record of the same bead. The fixtures are
-// the shape of a `bd list --status=open,in_progress,hooked --json` read and of
-// a `bd show --json` read of the same two beads, with invented ids, rig, agent
-// and titles: every value a person wrote is replaced, and only the fields the
-// two reads emit are kept. Both go through the read the roster makes of a
-// batched bead, beads.GetAgentBead.
-func TestListedAgentBeadCarriesTheShowFields(t *testing.T) {
-	t.Parallel()
-	const agentID, workID = "zz-polecat-alice", "zz-work-42"
-	listed := recordedIssues(t, "pool_seat_list.json")
-	shown := recordedIssues(t, "pool_seat_show.json")
-	for _, id := range []string{agentID, workID} {
-		if listed[id] == nil || shown[id] == nil {
-			t.Fatalf("the fixtures do not both carry %s (list %v, show %v)", id, listed[id] != nil, shown[id] != nil)
-		}
-	}
-
-	// The agent bead: every field the seat read takes must be there, and the
-	// same, in the list form.
-	_, listFields, err := beads.GetAgentBead(heldIssueStore{issue: listed[agentID]}, agentID)
-	if err != nil {
-		t.Fatalf("parsing the listed agent bead: %v", err)
-	}
-	_, showFields, err := beads.GetAgentBead(heldIssueStore{issue: shown[agentID]}, agentID)
-	if err != nil {
-		t.Fatalf("parsing the shown agent bead: %v", err)
-	}
-	if !listedAgentBeadComplete(listed[agentID]) {
-		t.Errorf("the list record of %s is not a whole agent bead; the roster would spend a second read on it", agentID)
-	}
-	if !reflect.DeepEqual(listFields, showFields) {
-		t.Errorf("listed agent fields = %+v, want the shown bead's %+v", listFields, showFields)
-	}
-	for name, value := range map[string]string{
-		"id":          listed[agentID].ID,
-		"status":      listed[agentID].Status,
-		"role_type":   listFields.RoleType,
-		"agent_state": listFields.AgentState,
-		"hook_bead":   listFields.HookBead,
-		"agent":       listFields.Agent,
-	} {
-		if strings.TrimSpace(value) == "" {
-			t.Errorf("the list record of %s carries no %s", agentID, name)
-		}
-	}
-	if !beads.IsAgentBead(listed[agentID]) {
-		t.Errorf("the list record of %s does not read as an agent bead: it carries no gt:agent label", agentID)
-	}
-
-	// The assigned work bead: the assignee and status the batch's pick reads
-	// are the shown bead's.
-	for name, got := range map[string]string{
-		"status":   listed[workID].Status,
-		"assignee": listed[workID].Assignee,
-	} {
-		if strings.TrimSpace(got) == "" {
-			t.Errorf("the list record of %s carries no %s", workID, name)
-		}
-	}
-	if want := shown[workID].Status; listed[workID].Status != want {
-		t.Errorf("listed work status = %q, want the shown bead's %q", listed[workID].Status, want)
-	}
-	if want := shown[workID].Assignee; listed[workID].Assignee != want {
-		t.Errorf("listed work assignee = %q, want the shown bead's %q", listed[workID].Assignee, want)
-	}
-}
-
-// listedRecord is a bd list record of an agent bead whose description is the
-// given text.
-func listedRecord(description string) *beads.Issue {
-	return &beads.Issue{
-		ID: "zz-polecat-alice", Status: "open", Labels: []string{"gt:agent"},
-		Description: description,
-	}
-}
-
-// TestListedAgentBeadCompletenessCatchesATruncatedRecord holds the gate to the
-// truncations it can see: a record cut inside a line, cut before a live seat's
-// agent line, or cut before the always-written lines is not whole and is read
-// by id, and a whole record (an idle seat that ends on notification_level, a
-// live seat that ends on its agent line, one that ends on a completion line the
-// formatter writes) is. Mutation: dropping the last-line check turns the mid-line
-// row red; dropping the live-seat agent check turns the live row red.
-func TestListedAgentBeadCompletenessCatchesATruncatedRecord(t *testing.T) {
-	t.Parallel()
-	const head = "zz-polecat-alice\n\nrole_type: polecat\nrig: zzrig\nagent_state: %s\nhook_bead: %s\ncleanup_status: null\nactive_mr: null\nnotification_level: null"
-	idle := fmt.Sprintf(head, "idle", "null")
-	live := fmt.Sprintf(head, "working", "zz-work-42")
-	cases := []struct {
-		name string
-		desc string
-		want bool
-	}{
-		{"an idle seat that ends on notification_level", idle, true},
-		{"a live seat with its agent line", live + "\nagent: zz-test-agent", true},
-		{"a live seat that ends on a completion line the formatter writes", live + "\nagent: zz-test-agent\nexit_type: COMPLETED", true},
-		{"a live seat cut before its agent line", live, false},
-		{"a record cut inside a line", live + "\nagen", false},
-		{"a record cut inside a value line", idle + "\nagent:", false},
-		{"a record cut before the always-written lines", "zz-polecat-alice\n\nrole_type: polecat\nrig: zzrig\nagent_state: idle", false},
-		{"a record ending on an unknown line", idle + "\nnot_a_key: x", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			if got := listedAgentBeadComplete(listedRecord(c.desc)); got != c.want {
-				t.Errorf("listedAgentBeadComplete = %v, want %v for:\n%s", got, c.want, c.desc)
-			}
-		})
-	}
-}
-
-// TestRosterAlwaysKeysAreTheFormatterAlwaysKeys: the lines the completeness
-// gate treats as always present are the lines beads.FormatAgentDescription
-// writes for a description with no optional field set, not a list this file
-// asserts. A line the formatter starts or stops writing unconditionally turns
-// this red, so the gate cannot drift from it.
-func TestRosterAlwaysKeysAreTheFormatterAlwaysKeys(t *testing.T) {
-	t.Parallel()
-	written := agentDescriptionKeys(beads.FormatAgentDescription("t", &beads.AgentFields{}))
-	always := map[string]bool{}
-	for _, field := range rosterAgentFields {
-		if field.always {
-			always[field.key] = true
-		}
-	}
-	if !reflect.DeepEqual(written, always) {
-		t.Errorf("the formatter always writes %v, rosterAgentFields marks %v always", written, always)
-	}
-	for _, field := range rosterAgentFields {
-		if !knownAgentKeys()[field.key] {
-			t.Errorf("rosterAgentFields names %q, which the formatter never writes", field.key)
-		}
 	}
 }
