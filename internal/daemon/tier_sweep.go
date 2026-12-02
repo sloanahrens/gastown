@@ -769,6 +769,10 @@ type tierSweepSeams struct {
 	// replaces it to answer the confirmation with a record another writer
 	// changed after the cycle's read (gt-upeqb5).
 	readState func(townRoot, rig string) (tierSweepState, error)
+	// resetRunDir empties a run's output directory and recreates it, so a stale
+	// finished result is replaced. Nil is tierSweepResetRunDir over os.RemoveAll
+	// and os.MkdirAll.
+	resetRunDir func(dir string) error
 }
 
 // tierSweepImagesAnswer is what the sweep knows about the images run for a
@@ -4145,6 +4149,29 @@ func (d *Daemon) tierSweepStageEnv(st tierSweepStage) []string {
 		env = append(env, "TIER_SWEEP_TESTED="+st.tested, "TIER_SWEEP_RESUME="+filepath.Join(dir, "resume.jsonl"))
 	}
 	return env
+}
+
+// tierSweepResetRunDir empties a run's output directory and recreates it empty
+// at 0700. It stops at the first error, so a failed removal never reaches the
+// recreation.
+func tierSweepResetRunDir(dir string, remove func(string) error, mkdir func(string, os.FileMode) error) error {
+	if err := remove(dir); err != nil {
+		return fmt.Errorf("removing the stale run directory %s: %w", dir, err)
+	}
+	if err := mkdir(dir, 0o700); err != nil {
+		return fmt.Errorf("recreating the run directory %s: %w", dir, err)
+	}
+	return nil
+}
+
+// tierSweepResetRun empties a run's output directory through the resetRunDir
+// seam when a test sets it, and through the real os.RemoveAll and os.MkdirAll
+// when it is nil.
+func (d *Daemon) tierSweepResetRun(dir string) error {
+	if reset := d.tierSweepSeams.resetRunDir; reset != nil {
+		return reset(dir)
+	}
+	return tierSweepResetRunDir(dir, os.RemoveAll, os.MkdirAll)
 }
 
 // tierSweepRigStateDir is the directory a rig's timings and resume files live
