@@ -198,3 +198,41 @@ func TestLiveArgAfter(t *testing.T) {
 		})
 	}
 }
+
+// TestLiveResource holds liveResource to the quantity a container's resources
+// kind names, the absence it answers, and the shapes it cannot read.
+func TestLiveResource(t *testing.T) {
+	t.Parallel()
+	const daemon = `{"name":"daemon","resources":{"requests":{"cpu":"2","memory":"4Gi"},"limits":{"cpu":"3","memory":"8Gi"}}}`
+	cases := []struct {
+		name, live, kind, resource, want string
+		wantFound                        bool
+	}{
+		{name: "a cpu request is read", live: daemon, kind: "requests", resource: "cpu", want: "2", wantFound: true},
+		{name: "a memory limit is read", live: daemon, kind: "limits", resource: "memory", want: "8Gi", wantFound: true},
+		{name: "an absent resource answers absent", live: daemon, kind: "requests", resource: "ephemeral-storage"},
+		{name: "an absent kind answers absent", live: daemon, kind: "scaling", resource: "cpu"},
+		{name: "no resources field answers absent", live: `{"name":"trackerd"}`, kind: "requests", resource: "cpu"},
+		{name: "a null resources field answers absent", live: `{"name":"trackerd","resources":null}`, kind: "requests", resource: "cpu"},
+		{name: "a resources field that is not an object answers absent", live: `{"name":"trackerd","resources":"lots"}`, kind: "requests", resource: "cpu"},
+		{name: "a null kind answers absent", live: `{"name":"trackerd","resources":{"requests":null}}`, kind: "requests", resource: "cpu"},
+		{name: "a kind that is not an object answers absent", live: `{"name":"trackerd","resources":{"requests":["cpu"]}}`, kind: "requests", resource: "cpu"},
+		{name: "a null quantity answers absent", live: `{"name":"trackerd","resources":{"requests":{"cpu":null}}}`, kind: "requests", resource: "cpu"},
+		{name: "a quantity that is not a string answers absent", live: `{"name":"trackerd","resources":{"requests":{"cpu":2}}}`, kind: "requests", resource: "cpu"},
+		{name: "an empty quantity is set", live: `{"name":"trackerd","resources":{"requests":{"cpu":""}}}`, kind: "requests", resource: "cpu", wantFound: true},
+		{name: "a nil container answers absent", kind: "requests", resource: "cpu"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var container map[string]any
+			if tc.live != "" {
+				container = liveDecoded(t, tc.live)
+			}
+			got, found := liveResource(container, tc.kind, tc.resource)
+			if got != tc.want || found != tc.wantFound {
+				t.Fatalf("liveResource() = %q, %v, want %q, %v", got, found, tc.want, tc.wantFound)
+			}
+		})
+	}
+}
