@@ -109,10 +109,10 @@ func TestParseJobs(t *testing.T) {
 			wantWorst:  "never_run",
 		},
 		{
-			name:       "no_cadence is worse than ok",
+			name:       "no_cadence is not worse than ok",
 			out:        `[{"name":"a","state":"ok"},{"name":"b","state":"no_cadence"}]`,
 			wantStates: []string{"ok", "no_cadence"},
-			wantWorst:  "no_cadence",
+			wantWorst:  "ok",
 		},
 		{
 			name:       "a refused run is not ok",
@@ -174,6 +174,29 @@ func TestParseJobsAcceptsOff(t *testing.T) {
 			}
 			if state := got.Rows[0].State; state != "off" {
 				t.Errorf("state = %q, want %q", state, "off")
+			}
+			if got.Worst != tc.worst {
+				t.Errorf("worst = %q, want %q", got.Worst, tc.worst)
+			}
+		})
+	}
+}
+
+// TestJobsWorstIgnoresNoCadence is gt-8c9wde: no cadence ranks as ok unless a run says otherwise.
+func TestJobsWorstIgnoresNoCadence(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ name, out, worst string }{
+		{"no cadence beside ok", `[{"name":"a","state":"ok","outcome":"ok"},{"name":"b","state":"no_cadence","outcome":"ok"}]`, "ok"},
+		{"a refused run is still amber", `[{"name":"a","state":"no_cadence","outcome":"refused"}]`, "refused"},
+		{"a deferred run is still amber", `[{"name":"a","state":"no_cadence","outcome":"deferred"}]`, "deferred"},
+		{"a failed run is still red", `[{"name":"a","state":"no_cadence","outcome":"failed"}]`, "failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ParseJobs([]byte(tc.out))
+			if err != nil {
+				t.Fatalf("ParseJobs(%q): %v", tc.out, err)
 			}
 			if got.Worst != tc.worst {
 				t.Errorf("worst = %q, want %q", got.Worst, tc.worst)
