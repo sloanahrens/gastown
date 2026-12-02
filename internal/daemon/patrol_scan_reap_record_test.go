@@ -33,6 +33,31 @@ func recordHost(t *testing.T, facts seatfacts.Facts, readErr error, hook, closed
 	return h, bd
 }
 
+// TestAgentBeadRetireReapHookFacts: reapHookFromFacts answers the hooked work
+// bead from the record alone, preferring the state's work bead over the last
+// turn's bead, and answers none for a silent record with no last work bead.
+func TestAgentBeadRetireReapHookFacts(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		facts seatfacts.Facts
+		want  string
+	}{
+		{name: "a recorded turn answers its work bead", facts: seatfacts.Facts{TurnState: "working", WorkBead: "gt-turn", LastWorkBead: "gt-last"}, want: "gt-turn"},
+		{name: "a working seat answers its slung bead", facts: seatfacts.Facts{SlungBead: "gt-slung", LastWorkBead: "gt-last"}, want: "gt-slung"},
+		{name: "a silent record answers its last work bead", facts: seatfacts.Facts{LastWorkBead: "gt-last"}, want: "gt-last"},
+		{name: "a silent record with no last work bead answers none", facts: seatfacts.Facts{}, want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := reapHookFromFacts(tc.facts); got != tc.want {
+				t.Fatalf("reapHookFromFacts(%+v) = %q, want %q", tc.facts, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestPatrolReapRecordRecord: an unhooked agent bead takes the record's state
 // work bead for a recorded turn and its last work bead for a finished seat.
 func TestPatrolReapRecordRecord(t *testing.T) {

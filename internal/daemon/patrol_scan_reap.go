@@ -425,6 +425,17 @@ func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	return since, nil
 }
 
+// reapHookFromFacts answers the seat's hooked work bead from the record's facts:
+// the work bead State reads, else the bead the last turn ran on. It takes no
+// agent bead, and a silent record with neither answers none (gt-q23arx).
+func reapHookFromFacts(facts seatfacts.Facts) string {
+	_, work, _ := seatfacts.State(facts)
+	if work != "" {
+		return work
+	}
+	return facts.LastWorkBead
+}
+
 // hookBeadRef is the agent bead's reference to the seat's hooked work bead.
 // The direct-tracking model leaves the agent bead's hook_bead empty for some
 // seats, so its last source issue is the fallback (gt-14a).
