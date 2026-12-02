@@ -1381,6 +1381,9 @@ type overrunSlungReader struct {
 	loaded bool
 	clock  *events.DispatchClock
 	evs    []events.Event
+	// readRecord reads the seat's intent record for the fallback start; a test
+	// replaces the read.
+	readRecord func(seat overrunSeat) (intent.Record, error)
 }
 
 // slungAt is the later of the seat's bead's dispatch and the seat's first spawn
@@ -1393,11 +1396,11 @@ type overrunSlungReader struct {
 // an end whose done event the log never got: SubmittedAt for a submission
 // (gt-chd44) and EscalatedEnd for an escalation that submits nothing for the
 // host to repair from (gt-ntvac). With no sling in the log at all it falls back
-// to the seat's agent bead update time, which can only read short, so the
-// fallback errs toward not stopping anyone. A run the log dispatched to another
-// seat and never to this one is not this seat's clock, so it answers no clock
-// and the guard leaves the seat alone: a stop on the wrong seat is worse than a
-// missed one (gt-ydc5c4).
+// to the intent record's sling time, then to the seat's agent bead update time,
+// which can only read short, so the fallback errs toward not stopping anyone.
+// A run the log dispatched to another seat and never to this one is not this
+// seat's clock, so it answers no clock and the guard leaves the seat alone: a
+// stop on the wrong seat is worse than a missed one (gt-ydc5c4).
 func (r *overrunSlungReader) slungAt(seat overrunSeat) (time.Time, bool) {
 	start, ok, named := r.dispatchStart(seat)
 	if named {
@@ -1413,6 +1416,18 @@ func (r *overrunSlungReader) slungAt(seat overrunSeat) (time.Time, bool) {
 		return start, true
 	}
 
+	// No dispatch event names this seat's start. The record's sling time is when
+	// the sling reached the seat, so it comes before the agent bead's update
+	// time, which moves on every write and can only read short.
+	rec, err := r.record(seat)
+	if err != nil {
+		r.d.logger.Printf("overrun_guard: %s/%s: cannot read intent record for the fallback start: %v", seat.Rig, seat.Polecat, err)
+		return time.Time{}, false
+	}
+	if !rec.SlungAt.IsZero() {
+		return rec.SlungAt, true
+	}
+
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(r.d.config.TownRoot, seat.Rig), seat.Rig, seat.Polecat)
 	issue, err := r.d.workBeads(r.d.workBeadsEnv(seat.Rig), workBeadReadTimeout).Show(id)
 	if err != nil {
@@ -1422,6 +1437,16 @@ func (r *overrunSlungReader) slungAt(seat overrunSeat) (time.Time, bool) {
 		return t, true
 	}
 	return time.Time{}, false
+}
+
+// record reads the seat's intent record for the fallback start: the read a test
+// replaces, or the town's when it sets none.
+func (r *overrunSlungReader) record(seat overrunSeat) (intent.Record, error) {
+	if r.readRecord != nil {
+		return r.readRecord(seat)
+	}
+	return intent.Read(r.d.config.TownRoot, supervisor.IntentSeat(
+		supervisor.SeatFor(seat.Rig, constants.RolePolecat, seat.Polecat)))
 }
 
 // dispatchAt is the time of the sling event slungAt starts from: the earliest
