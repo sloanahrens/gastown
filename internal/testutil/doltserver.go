@@ -508,16 +508,16 @@ func EnsureDoltContainerForTestMain() error {
 // the test unless GT_TEST_DOCKER=1 opts in; once opted in, a missing Docker or
 // a container that will not start fails it.
 func RequireDoltContainer(t *testing.T) {
-	requireDoltContainerWith(t, procEnv{}, isDockerAvailable, func() bool {
+	requireDoltContainerWith(t, procEnv{}, isDockerAvailable, func() error {
 		doltCtrOnce.Do(startSharedDoltContainer)
-		return doltCtrErr == nil
+		return doltCtrErr
 	})
 }
 
 // requireDoltContainerWith is RequireDoltContainer with its environment, its
 // container-engine check and its start passed in, so a test drives every
 // refusal without Docker or a package global.
-func requireDoltContainerWith(t testing.TB, env environment, dockerAvailable func() bool, start func() bool) {
+func requireDoltContainerWith(t testing.TB, env environment, dockerAvailable func() bool, start func() error) {
 	t.Helper()
 	requireContainerOptIn(t, env)
 	if !dockerAvailable() {
@@ -525,8 +525,8 @@ func requireDoltContainerWith(t testing.TB, env environment, dockerAvailable fun
 		// A real Fatalf never returns; a recorder that returns must not start.
 		return
 	}
-	if !start() {
-		t.Fatalf("Dolt container setup failed (%s=1 opted in, so a missing container fails)", DockerTestsEnv)
+	if err := start(); err != nil {
+		t.Fatalf("Dolt container setup failed (%s=1 opted in, so a missing container fails): %v", DockerTestsEnv, err)
 	}
 }
 

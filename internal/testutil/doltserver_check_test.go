@@ -1,13 +1,14 @@
 package testutil
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 )
 
 // TestRequireDoltContainerWith: the opt-in skips before any seam runs, a
-// missing engine fails without a start, a failed start fails, and a successful
-// start returns without a failure.
+// missing engine fails without a start, a failed start fails with its error,
+// and a successful start runs once and returns without a failure.
 func TestRequireDoltContainerWith(t *testing.T) {
 	t.Parallel()
 
@@ -23,27 +24,30 @@ func TestRequireDoltContainerWith(t *testing.T) {
 			}
 		})
 		requireDoltContainerWith(&doltFatalRecorder{TB: t}, newMapEnv(),
-			func() bool { calls++; return true }, func() bool { calls++; return true })
+			func() bool { calls++; return true }, func() error { calls++; return nil })
 	})
 
-	startFailed := fmt.Sprintf("Dolt container setup failed (%s=1 opted in, so a missing container fails)", DockerTestsEnv)
+	startErr := errors.New("container port not mapped")
+	startFailed := fmt.Sprintf("Dolt container setup failed (%s=1 opted in, so a missing container fails): %v", DockerTestsEnv, startErr)
 	for _, tt := range []struct {
-		name, want          string
-		docker, start, runs bool
+		name, want string
+		docker     bool
+		start      error
+		starts     int
 	}{
-		{"the container engine is unavailable", dockerMissingMsg, false, true, false},
-		{"the start fails", startFailed, true, false, true},
-		{"the start succeeds", "", true, true, true},
+		{"the container engine is unavailable", dockerMissingMsg, false, nil, 0},
+		{"the start fails", startFailed, true, startErr, 1},
+		{"the start succeeds", "", true, nil, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			rec := &doltFatalRecorder{TB: t}
-			started := false
+			starts := 0
 			requireDoltContainerWith(rec, newMapEnv(DockerTestsEnv+"=1"),
 				func() bool { return tt.docker },
-				func() bool { started = true; return tt.start })
-			if started != tt.runs {
-				t.Errorf("start ran: %v, want %v", started, tt.runs)
+				func() error { starts++; return tt.start })
+			if starts != tt.starts {
+				t.Errorf("start ran %d times, want %d", starts, tt.starts)
 			}
 			if rec.msg != tt.want {
 				t.Errorf("failure = %q, want %q", rec.msg, tt.want)
