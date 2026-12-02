@@ -69,8 +69,14 @@ type agentsResolveResult struct {
 }
 
 func runAgentsResolve(cmd *cobra.Command, _ []string) error {
-	role := strings.TrimSpace(agentsResolveRole)
-	rig := strings.TrimSpace(agentsResolveRig)
+	return agentsResolve(cmd, agentsResolveRole, agentsResolveRig, agentsResolveJSON, agentsResolveQuiet)
+}
+
+// agentsResolve takes the flag values as arguments, so a test drives it with no
+// package state.
+func agentsResolve(cmd *cobra.Command, role, rig string, asJSON, quiet bool) error {
+	role = strings.TrimSpace(role)
+	rig = strings.TrimSpace(rig)
 	if role == "" {
 		return fmt.Errorf("--role is required")
 	}
@@ -79,7 +85,7 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("getting the caller's directory: %w", err)
 	}
-	if handled, err := resolvePolecatRecord(cmd, cwd, role, rig); err != nil || handled {
+	if handled, err := resolvePolecatRecord(cmd, cwd, role, rig, asJSON, quiet); err != nil || handled {
 		return err
 	}
 	currentBeadsDir, err := resolveAgentTrackingBeadsDir()
@@ -105,13 +111,13 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	}
 	if match == nil {
 		message := agentBeadNotFoundMessage(role, rig, closedAgentBeads(matches))
-		return noAgentMatch(cmd, message, agentsResolveJSON, agentsResolveQuiet)
+		return noAgentMatch(cmd, message, asJSON, quiet)
 	}
-	if rig != "" && agentBeadSourceIsTown(match.Source) && !agentsResolveJSON {
+	if rig != "" && agentBeadSourceIsTown(match.Source) && !asJSON {
 		return fmt.Errorf("agent bead %s was found only in %s; patrol await/state commands require a rig-local agent bead", match.ID, match.Source)
 	}
 
-	if agentsResolveJSON {
+	if asJSON {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(agentsResolveResult{
 			ID:       match.ID,
 			Source:   string(match.Source),
@@ -143,7 +149,7 @@ func invalidPolecatRigArg(rig string) error {
 // town root above cwd, or a record that cannot be read, is an error: neither is
 // read as "no recorded seat". A rig value that is not a single name is refused
 // before any record path is built.
-func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string) (bool, error) {
+func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string, asJSON, quiet bool) (bool, error) {
 	if role != constants.RolePolecat {
 		return false, nil
 	}
@@ -165,10 +171,10 @@ func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string) (bool, erro
 		if rig != "" {
 			message += fmt.Sprintf(" in rig %q", rig)
 		}
-		return true, noAgentMatch(cmd, message, agentsResolveJSON, agentsResolveQuiet)
+		return true, noAgentMatch(cmd, message, asJSON, quiet)
 	}
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, seat.Rig), seat.Rig, seat.Name)
-	if !agentsResolveJSON {
+	if !asJSON {
 		fmt.Fprintln(cmd.OutOrStdout(), id)
 		return true, nil
 	}

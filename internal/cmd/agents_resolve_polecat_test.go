@@ -14,28 +14,22 @@ import (
 )
 
 // A recorded polecat answers with its record's id, plain and --json; a failed JSON write is returned.
-//
-//testpolicy:allow parallel — the test sets the --json flag variable, which resolvePolecatRecord reads
 func TestAgentsResolvePolecatFound(t *testing.T) {
+	t.Parallel()
 	town := recordTown(t)
 	writeRecord(t, town, "gastown", constants.RolePolecat, "flint", recordTimes)
 	const wantID = "gt-gastown-polecat-flint"
-	resolve := func(out *bytes.Buffer) (bool, error) {
+	resolve := func(out *bytes.Buffer, asJSON bool) (bool, error) {
 		cmd := &cobra.Command{}
 		cmd.SetOut(out)
-		return resolvePolecatRecord(cmd, town, constants.RolePolecat, "")
+		return resolvePolecatRecord(cmd, town, constants.RolePolecat, "", asJSON, false)
 	}
 	var out bytes.Buffer
-	if handled, err := resolve(&out); err != nil || !handled || out.String() != wantID+"\n" {
+	if handled, err := resolve(&out, false); err != nil || !handled || out.String() != wantID+"\n" {
 		t.Fatalf("handled %v, error %v, output %q; want %q", handled, err, out.String(), wantID)
 	}
-	priorJSON := agentsResolveJSON
-	//testpolicy:allow no-global-swap — resolvePolecatRecord reads the --json flag variable; it is not an argument
-	agentsResolveJSON = true
-	//testpolicy:allow no-global-swap — restores the flag variable swapped above
-	t.Cleanup(func() { agentsResolveJSON = priorJSON })
 	out.Reset()
-	if handled, err := resolve(&out); err != nil || !handled {
+	if handled, err := resolve(&out, true); err != nil || !handled {
 		t.Fatalf("--json: handled %v, error %v", handled, err)
 	}
 	want := agentsResolveResult{ID: wantID, Source: string(agentSourceIntentRecord), Status: "open"}
@@ -46,7 +40,7 @@ func TestAgentsResolvePolecatFound(t *testing.T) {
 	sentinel := errors.New("output is closed")
 	cmd := &cobra.Command{}
 	cmd.SetOut(nomatchBadWriter{err: sentinel})
-	if handled, err := resolvePolecatRecord(cmd, town, constants.RolePolecat, ""); handled || !errors.Is(err, sentinel) {
+	if handled, err := resolvePolecatRecord(cmd, town, constants.RolePolecat, "", false, false); handled || !errors.Is(err, sentinel) {
 		t.Fatalf("encode error: handled %v, error %v; want the writer's error", handled, err)
 	}
 }
@@ -84,7 +78,7 @@ func TestAgentsResolvePolecatError(t *testing.T) {
 			var out bytes.Buffer
 			cmd := &cobra.Command{}
 			cmd.SetOut(&out)
-			handled, err := resolvePolecatRecord(cmd, tt.cwd, constants.RolePolecat, tt.rig)
+			handled, err := resolvePolecatRecord(cmd, tt.cwd, constants.RolePolecat, tt.rig, false, false)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
@@ -96,18 +90,12 @@ func TestAgentsResolvePolecatError(t *testing.T) {
 }
 
 // A no-record answer in --json writes the error object and exits 1 silently, through noAgentMatch.
-//
-//testpolicy:allow parallel — the test sets the --json flag variable, which resolvePolecatRecord reads
 func TestAgentsResolvePolecatJSONNotFound(t *testing.T) {
-	priorJSON := agentsResolveJSON
-	//testpolicy:allow no-global-swap — resolvePolecatRecord reads the --json flag variable; it is not an argument
-	agentsResolveJSON = true
-	//testpolicy:allow no-global-swap — restores the flag variable swapped above
-	t.Cleanup(func() { agentsResolveJSON = priorJSON })
+	t.Parallel()
 	var out bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetOut(&out)
-	handled, err := resolvePolecatRecord(cmd, recordTown(t), constants.RolePolecat, "")
+	handled, err := resolvePolecatRecord(cmd, recordTown(t), constants.RolePolecat, "", true, false)
 	if code, ok := IsSilentExit(err); !handled || !ok || code != 1 {
 		t.Fatalf("handled %v, error %v; want handled and a silent exit 1", handled, err)
 	}
@@ -128,8 +116,20 @@ func TestAgentsResolvePolecatOtherRole(t *testing.T) {
 	var out bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetOut(&out)
-	handled, err := resolvePolecatRecord(cmd, t.TempDir(), constants.RoleCrew, "")
+	handled, err := resolvePolecatRecord(cmd, t.TempDir(), constants.RoleCrew, "", false, false)
 	if err != nil || handled || out.Len() != 0 {
 		t.Fatalf("handled %v, error %v, output %q; want not handled, no error, no answer", handled, err, out.String())
+	}
+}
+
+// A polecat resolve whose record lookup fails returns the error and prints nothing.
+func TestAgentsResolvePolecatRecordError(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetOut(&out)
+	err := agentsResolve(cmd, constants.RolePolecat, "../x", false, false)
+	if err == nil || !strings.Contains(err.Error(), `invalid --rig "../x"`) || out.Len() != 0 {
+		t.Fatalf("error %v, output %q; want the invalid --rig error and no answer", err, out.String())
 	}
 }
