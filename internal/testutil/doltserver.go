@@ -511,9 +511,10 @@ func RequireDoltContainer(t *testing.T) {
 	// EnsureDoltContainerForTestMain is the shared start-once path: it runs
 	// the container start and returns its error, the one read of doltCtrErr.
 	requireDoltContainerWith(t, procEnv{}, isDockerAvailable, EnsureDoltContainerForTestMain, func(t testing.TB) {
+		state, logTail := dockerContainerReads(doltCtr)
 		checkSharedDoltServer(t, &sharedDoltVerdict,
 			func(ctx context.Context) error { return probeDoltServer(ctx, doltCtrPort, openDoltProbe) },
-			dockerContainerReads(doltCtr))
+			state, logTail)
 	})
 }
 
