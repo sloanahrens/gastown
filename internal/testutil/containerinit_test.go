@@ -132,6 +132,11 @@ func TestGoneContainerFailureCarriesDetail(t *testing.T) {
 			want: []string{"container state unavailable: docker daemon refused", tail},
 		},
 		{
+			name: "nil state",
+			ctr:  fakeDoltContainer{tail: tail},
+			want: []string{"container state unavailable: no state", tail},
+		},
+		{
 			name: "unreadable finish time",
 			ctr:  fakeDoltContainer{state: &container.State{Status: "exited", FinishedAt: "yesterday"}, tail: tail},
 			want: []string{`container state unavailable: finish time "yesterday" is not RFC 3339`},
@@ -149,5 +154,25 @@ func TestGoneContainerFailureCarriesDetail(t *testing.T) {
 				t.Errorf("%s: failure = %q, want it to name %q", tt.name, fatal.msg, want)
 			}
 		}
+	}
+}
+
+// TestGoneContainerNilContainer: with no container, the gone failure reads
+// nothing and names that no container was started (gt-z0l8xi).
+func TestGoneContainerNilContainer(t *testing.T) {
+	t.Parallel()
+	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
+	gone := fmt.Errorf("bd init --prefix pt1a2b --quiet --server-port 55107: read tcp 127.0.0.1:65473->127.0.0.1:55107: i/o timeout")
+
+	state, logTail := dockerContainerReads(nil)
+	if state != nil || logTail != nil {
+		t.Fatalf("dockerContainerReads(nil) reads = %v, %v, want both nil", state, logTail)
+	}
+	fatal := &recordingFatal{TB: t}
+	failContainerInit(fatal, b, gone, state, logTail)
+
+	want := "bd init failed: the test Dolt container is gone: " + gone.Error() + ": no shared Dolt container was started"
+	if fatal.msg != want {
+		t.Fatalf("failure = %q, want %q", fatal.msg, want)
 	}
 }

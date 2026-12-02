@@ -2,11 +2,11 @@ package testutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
-	"github.com/moby/moby/api/types/container"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/testcontainers/testcontainers-go"
 )
@@ -55,12 +55,18 @@ func FailContainerInit(t *testing.T, b *beads.Beads, err error) {
 	failContainerInit(t, b, err, state, logTail)
 }
 
+// goneContainerReadTimeout bounds the Docker reads a gone-container failure
+// makes, so an unresponsive daemon cannot hang a sweep on the failure path.
+const goneContainerReadTimeout = 15 * time.Second
+
 // failContainerInit is FailContainerInit with the gone-container reads passed
 // in, so a test drives the failure without a container (gt-z0l8xi).
 func failContainerInit(t testing.TB, b *beads.Beads, err error, state containerState, logTail containerLog) {
 	t.Helper()
 	if classifyContainerInit(b, err) == containerInitGone {
-		t.Fatalf("bd init failed: the test Dolt container is gone: %v: %s", err, goneContainerDetail(context.Background(), state, logTail))
+		ctx, cancel := context.WithTimeout(context.Background(), goneContainerReadTimeout)
+		defer cancel()
+		t.Fatalf("bd init failed: the test Dolt container is gone: %v: %s", err, goneContainerDetail(ctx, state, logTail))
 		return
 	}
 	t.Fatalf("bd init failed: %v", err)
@@ -76,6 +82,9 @@ func dockerContainerReads(ctr testcontainers.Container) (containerState, contain
 			st, err := ctr.State(ctx)
 			if err != nil {
 				return "", 0, false, time.Time{}, err
+			}
+			if st == nil {
+				return "", 0, false, time.Time{}, errors.New("no state")
 			}
 			finished, err := time.Parse(time.RFC3339Nano, st.FinishedAt)
 			if err != nil {
