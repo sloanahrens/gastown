@@ -19,6 +19,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
@@ -363,14 +364,15 @@ func TestReapIdleSince(t *testing.T) {
 				work.Status = "closed"
 				work.ClosedAt = tc.workClose.Format(time.RFC3339)
 			}
+			// The hooked work bead comes from the seat's record, not the agent bead.
+			facts := seatfacts.Facts{}
 			if !tc.workAt.IsZero() || !tc.workClose.IsZero() {
-				agent.Description = beads.FormatAgentDescription("onyx", &beads.AgentFields{
-					RoleType: constants.RolePolecat, Rig: "gastown", HookBead: workID,
-				})
+				facts.LastWorkBead = workID
 				bd.db.Seed(work)
 			}
 			bd.db.Seed(agent)
 			h := reapHost(t, enabledCleanup("gastown"), bd, nil)
+			h.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return facts, nil }
 			if !tc.parkedAt.IsZero() {
 				seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "onyx"}
 				writeJSONFile(t, seat.Path(h.d.config.TownRoot), intent.Record{

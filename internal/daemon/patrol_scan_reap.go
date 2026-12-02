@@ -359,9 +359,9 @@ func exitCodeOf(err error) int {
 
 // IdleSince is the later of the seat's agent bead update and its hooked work
 // bead's close (its last update when never closed); a parked seat also counts
-// its park time. The hooked work bead is the record's state bead, else its last
-// work bead, else the agent bead's (gt-ekiafn). An unreadable input is an
-// error; a seat with no readable input is the zero time, which the pure pass
+// its park time. The hooked work bead comes from the seat's record alone
+// (reapHookFromFacts), never the agent bead (gt-q23arx). An unreadable input is
+// an error; a seat with no readable input is the zero time, which the pure pass
 // reads as not eligible.
 func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	if !h.reapCoversRig(rig) {
@@ -386,14 +386,7 @@ func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read the seat facts of %s/%s: %w", rig, polecat, err)
 	}
-	_, hook, _ := seatfacts.State(facts)
-	if hook == "" {
-		hook = facts.LastWorkBead
-	}
-	if hook == "" {
-		hook = hookBeadRef(agent)
-	}
-	if hook != "" {
+	if hook := reapHookFromFacts(facts); hook != "" {
 		work, err := h.readBeads(rig).Show(hook)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("bd show %s: %w", hook, err)
@@ -434,23 +427,6 @@ func reapHookFromFacts(facts seatfacts.Facts) string {
 		return work
 	}
 	return facts.LastWorkBead
-}
-
-// hookBeadRef is the agent bead's reference to the seat's hooked work bead.
-// The direct-tracking model leaves the agent bead's hook_bead empty for some
-// seats, so its last source issue is the fallback (gt-14a).
-func hookBeadRef(agent *beads.Issue) string {
-	if agent.HookBead != "" {
-		return agent.HookBead
-	}
-	f := beads.ParseAgentFields(agent.Description)
-	if f == nil {
-		return ""
-	}
-	if f.HookBead != "" {
-		return f.HookBead
-	}
-	return f.LastSourceIssue
 }
 
 // parseBeadTime parses an RFC 3339 bead timestamp; empty is the zero time.
