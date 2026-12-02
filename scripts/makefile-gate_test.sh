@@ -917,7 +917,7 @@ fi
 
 # An interrupted gate stops the Go suite and exits red. The stub go run
 # records its pid, signals the recipe shell (its parent), and waits to be
-# killed: a stub the trap leaves running is still asleep when make returns.
+# killed; a pid file we cannot read, or a pid still alive, fails the case.
 # The tracker module is vetted and tested after the root suite, and its failure
 # is the Go half's failure: the same wording, a non-zero exit, no PASSED line.
 rc=$(run_gate -o lint)
@@ -966,11 +966,11 @@ else
 fi
 
 rc=$(run_gate -o lint -- STUB_GO_INTERRUPT=1)
-pid=$(cat "$TMP/calls.pid" 2>/dev/null || true); stat=$(ps -o stat= -p "${pid:-0}" 2>/dev/null || true)
-if [[ "$rc" != 0 ]] && ! grep -q -F 'gate: PASSED' "$TMP/err" && [[ -n "$pid" && ( -z "$stat" || "$stat" == Z* ) ]]; then
+pid=$(cat "$TMP/calls.pid" 2>/dev/null || true)
+if [[ "$rc" != 0 ]] && ! grep -q -F 'gate: PASSED' "$TMP/err" && [[ "$pid" =~ ^[0-9]+$ ]] && { ! kill -0 "$pid" 2>/dev/null || [[ "$(ps -o stat= -p "$pid" 2>/dev/null)" == Z* ]]; }; then
   pass "interrupted gate: non-zero, and the trap stopped the running suite"
 else
-  fail "interrupted gate: non-zero, and the trap stopped the running suite (rc=$rc, stub stat=${stat:-gone} pid=${pid:-none})" "$(cat "$TMP/calls" "$TMP/err")"
+  fail "interrupted gate: non-zero, and the trap stopped the running suite (rc=$rc, stub pid=${pid:-none}, stat=$(ps -o stat= -p "${pid:-0}" 2>/dev/null || true))" "$(cat "$TMP/calls" "$TMP/err")"
 fi
 
 rc=$(TARGET=test-slow run_gate -o lint)
