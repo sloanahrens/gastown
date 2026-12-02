@@ -870,43 +870,39 @@ func (h *patrolScanHost) gitProbe() func(string) polecat.LiveGitState {
 	return polecat.ProbeLiveGitState
 }
 
-// ClearStuckExit resets the seat's agent bead to idle and removes the exit
-// type gt done's ESCALATED or DEFERRED exit wrote beside it (updateAgentStateOnDone
-// writes stuck for every exit but COMPLETED). It clears the same two facts
-// from the seat's intent record first, so a reader of the record does not still
-// see the stuck exit. The write is guarded on the record still reading as the
-// exit the tick decided on, so a seat something else has moved on
-// (a fresh sling, a human) is left to it rather than overwritten with idle.
+// ClearStuckExit clears a seat's finished stuck exit and reports whether it
+// did. The intent record alone decides: it answers false unless the record
+// reads TurnState stuck with the exit the tick decided on (ESCALATED or
+// DEFERRED), so a seat a fresh sling or a human has since taken is left
+// alone. An unreadable record is an error, never a false answer: it is not a
+// free seat.
+//
+// A matching record first resets the agent bead to idle with the exit type
+// removed, the two fields gt done wrote together, and only after that succeeds
+// clears the record's turn facts. The bead has to go first: its writers keep
+// mirroring them until they are retired, so a reader that falls back to the
+// bead must not find a stuck seat, and the record's stuck state is what the
+// next pass reads to retry. A failed bead reset returns its error and leaves
+// the record untouched, so the next call repeats both; a failed record clear
+// after a good reset is retried the same way, since the reset is repeatable. A
+// bead that is no longer there is not an error.
 func (h *patrolScanHost) ClearStuckExit(rig, name, wantExit string) (bool, error) {
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
-	bd := h.recoveryBeads()
-	issue, err := bd.Show(id)
+	seat := supervisor.IntentSeat(h.seat(rig, name))
+	facts, err := h.seatFactsReader()(h.town(), seat)
 	if err != nil {
-		return false, fmt.Errorf("bd show %s: %w", id, err)
+		return false, fmt.Errorf("read the intent record of %s: %w", seat, err)
 	}
-	if issue == nil {
-		return false, fmt.Errorf("bd show %s: no issue", id)
-	}
-	// The guard reads the state the tick decided on, resolved the same way
-	// AgentRecord reads it.
-	exit := ""
-	if f := beads.ParseAgentFields(issue.Description); f != nil {
-		exit = f.ExitType
-	}
-	state := beads.ResolveAgentState(issue.Description, issue.AgentState)
-	if !strings.EqualFold(strings.TrimSpace(state), "stuck") ||
-		!strings.EqualFold(strings.TrimSpace(exit), strings.TrimSpace(wantExit)) {
+	if !strings.EqualFold(strings.TrimSpace(facts.TurnState), "stuck") ||
+		!strings.EqualFold(strings.TrimSpace(facts.ExitType), strings.TrimSpace(wantExit)) {
 		return false, nil
 	}
-	// The intent record carries the same two facts: a reader would still see
-	// the stuck exit. Clearing it before the bead leaves the bead stuck when
-	// this fails, so the next call retries both.
-	if err := intent.ClearTurnEnd(h.town(), supervisor.IntentSeat(h.seat(rig, name)), wantExit, patrolscan.Actor, h.d.clk().Now()); err != nil {
-		return false, fmt.Errorf("clearing the intent record of %s: %w", id, err)
-	}
+	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 	idle, cleared := string(beads.AgentStateIdle), ""
-	if err := beads.UpdateAgentDescriptionFields(bd, id, beads.AgentFieldUpdates{AgentState: &idle, ExitType: &cleared}); err != nil {
+	if err := beads.UpdateAgentDescriptionFields(h.recoveryBeads(), id, beads.AgentFieldUpdates{AgentState: &idle, ExitType: &cleared}); err != nil && !errors.Is(err, beads.ErrNotFound) {
 		return false, fmt.Errorf("clearing %s: %w", id, err)
+	}
+	if err := intent.ClearTurnEnd(h.town(), seat, wantExit, patrolscan.Actor, h.d.clk().Now()); err != nil {
+		return false, fmt.Errorf("clearing the intent record of %s: %w", seat, err)
 	}
 	return true, nil
 }

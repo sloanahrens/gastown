@@ -694,13 +694,14 @@ type Env interface {
 	// and it holds no work, so nothing needs it running. It reports whether
 	// the record changed.
 	MarkIdle(rig, polecat string) (bool, error)
-	// ClearStuckExit resets the agent bead of a seat whose last turn is
-	// finished and left behind by gt done: agent_state to idle and the exit
-	// type removed, the state and the field gt done's exit wrote together.
-	// exit is the exit type the tick decided on (ESCALATED or DEFERRED); a
-	// record that no longer reads stuck with that exit is left alone. It
-	// leaves the seat's branch and directory alone, and reports whether the
-	// bead changed.
+	// ClearStuckExit clears a seat whose last turn is finished and left
+	// behind by gt done: the intent record's turn state and exit type are
+	// zeroed, and the agent bead is reset to idle with the exit type removed
+	// (the mirror its writers still keep). The record alone decides: exit is
+	// the exit type the tick decided on (ESCALATED or DEFERRED), and a record
+	// that no longer reads stuck with that exit is left alone. It leaves the
+	// seat's branch and directory alone, and reports whether the clear
+	// happened.
 	ClearStuckExit(rig, polecat, exit string) (bool, error)
 	// MarkSubmitted records the seat's work bead as submitted for landing, so
 	// a seat the tick found mid-landing is read from its record on later
