@@ -137,7 +137,7 @@ func TestValidateDaemonPatrolConfig(t *testing.T) {
 			mutate: func(c *DaemonPatrolConfig) {
 				c.Patrols.TierSweep.Runner.Memory = 5
 			},
-			want: "memory = 5: want at least 6 GB with dind",
+			want: "memory = 5: want at least 8 GB with dind",
 		},
 		{
 			name: "a disk maintenance percent below the range",

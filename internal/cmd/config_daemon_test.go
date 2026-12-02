@@ -236,10 +236,10 @@ func TestConfigDaemonSetValidatesWithTheDaemonsLoader(t *testing.T) {
 			want:  `scheduled_slings[deep-review]: interval "soon" must be a positive Go duration`,
 		},
 		{
-			name:  "a tier_sweep runner with dind and memory under 6",
+			name:  "a tier_sweep runner with dind and memory under the dind minimum",
 			path:  "daemon.patrols.tier_sweep.runner.memory",
 			value: `5`,
-			want:  `patrols.tier_sweep.runner.memory = 5: want at least 6 GB with dind`,
+			want:  fmt.Sprintf("patrols.tier_sweep.runner.memory = 5: want at least %d GB with dind", 2+config.SweepDindMemoryGB),
 		},
 		{
 			name:  "a cache_trim_early_percent of 20",

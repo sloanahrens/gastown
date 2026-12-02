@@ -21,7 +21,7 @@ const preflightShellSummary = "tier-sweep: shell GREEN passed=3 failed=0 skipped
 
 // preflightTightListing is the live cluster's own capacity listing: the node
 // allocates 12 CPU and its pods request 6210m, so 5790m is free. The incident's
-// runner block (cpus 4, memory 5, dind) asks 4200m/5376Mi with its sync and
+// runner block (cpus 4, memory 7, dind) asks 4200m/7424Mi with its sync and
 // reader pods, so the free amount less the job is 1590m: 410m short of the
 // 2000m headroom.
 func preflightTightListing(t *testing.T) []byte {
@@ -53,7 +53,7 @@ func preflightDaemon(t *testing.T, now time.Time, cmds *runnerFakeCmds) (*Daemon
 	cfg.Backend = config.TierSweepRunnerKubernetes
 	cfg.Context = "gt-ctl"
 	cfg.CPUs = 4
-	cfg.Memory = 5
+	cfg.Memory = 7
 	d, _, bd, logs := newTierSweepDaemon(t, now, "gastown")
 	d.patrolConfig.Patrols.TierSweep.Runner = cfg
 	d.execCmd = cmds.run
@@ -112,7 +112,7 @@ func TestTierSweepPreflightDeclinesWithoutHeadroom(t *testing.T) {
 	if _, found, _, err := latestPatrolLastRun(d.config.TownRoot, "tier_sweep", d.tierSweepRun.last()); err != nil || found {
 		t.Errorf("patrol clock found = %v, err = %v; want it not advanced", found, err)
 	}
-	wantDecline := "tier_sweep: not launching on gt-ctl: node colima-gt-control: free 5790m/9488Mi, job needs 4200m/5376Mi, headroom 2000m/2048Mi"
+	wantDecline := "tier_sweep: not launching on gt-ctl: node colima-gt-control: free 5790m/9488Mi, job needs 4200m/7424Mi, headroom 2000m/2048Mi"
 	if got := strings.Count(logs.String(), "tier_sweep: not launching on gt-ctl:"); got != 1 {
 		t.Fatalf("decline lines = %d after one cycle, want 1:\n%s", got, logs.String())
 	}
@@ -167,7 +167,7 @@ func TestTierSweepPreflightDeclinesWithoutHeadroom(t *testing.T) {
 	if !appliedJobDocument(cmds.stdin) {
 		t.Fatalf("the launch applied no Job document; steps run: %q", cmds.ran)
 	}
-	wantLaunch := "tier_sweep: preflight on gt-ctl: node colima-gt-control: allocatable 14000m/23980Mi, requested 6210m/14492Mi, job 4200m/5376Mi"
+	wantLaunch := "tier_sweep: preflight on gt-ctl: node colima-gt-control: allocatable 14000m/23980Mi, requested 6210m/14492Mi, job 4200m/7424Mi"
 	if !strings.Contains(logs.String(), wantLaunch) {
 		t.Errorf("the launch line is missing %q:\n%s", wantLaunch, logs.String())
 	}

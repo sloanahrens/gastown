@@ -48,11 +48,11 @@
             "resources": {
               "requests": {
                 "cpu": "2",
-                "memory": "4Gi"
+                "memory": "6Gi"
               },
               "limits": {
                 "cpu": "2",
-                "memory": "4Gi"
+                "memory": "6Gi"
               }
             },
             "securityContext": {
@@ -118,11 +118,11 @@
             "resources": {
               "requests": {
                 "cpu": "6",
-                "memory": "20Gi"
+                "memory": "18Gi"
               },
               "limits": {
                 "cpu": "6",
-                "memory": "20Gi"
+                "memory": "18Gi"
               }
             },
             "securityContext": {

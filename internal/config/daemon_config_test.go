@@ -1293,17 +1293,17 @@ func TestSweepRunnerPodTotalMinimum(t *testing.T) {
 	}{
 		{
 			name:  "the minimum with dind loads",
-			block: `{` + base + `,"cpus":3,"memory":6,"dind":true}`,
+			block: `{` + base + `,"cpus":3,"memory":8,"dind":true}`,
 		},
 		{
 			name:  "one CPU below the minimum with dind",
-			block: `{` + base + `,"cpus":2,"memory":6,"dind":true}`,
+			block: `{` + base + `,"cpus":2,"memory":8,"dind":true}`,
 			want:  "runner.cpus = 2: want at least 3",
 		},
 		{
 			name:  "one GB below the minimum with dind",
-			block: `{` + base + `,"cpus":3,"memory":5,"dind":true}`,
-			want:  "runner.memory = 5: want at least 6 GB",
+			block: `{` + base + `,"cpus":3,"memory":7,"dind":true}`,
+			want:  "runner.memory = 7: want at least 8 GB",
 		},
 		{
 			name:  "the runner minimum without dind loads",
