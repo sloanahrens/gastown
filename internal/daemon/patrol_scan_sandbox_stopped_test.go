@@ -687,10 +687,11 @@ func TestPatrolKeepsAStoppedSandboxOfAReusedSeat(t *testing.T) {
 		holdBranch string
 	}{
 		{
-			name: "the seat's hook names another bead",
+			name: "the seat's record names another bead",
 			reslung: func(p *keptSeatPatrol) {
 				p.seatFields.HookBead = "gt-slung2"
 				p.seatFields.Branch = "polecat/agate/gt-slung2+x2"
+				seedRecordWorkBead(p.t, p.town, "gt-slung2")
 			},
 			holdBead:   "gt-slung2",
 			holdBranch: "polecat/agate/gt-slung2+x2",

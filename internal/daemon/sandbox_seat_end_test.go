@@ -239,7 +239,16 @@ func (f *seatEndFake) retire(desired intent.Desired) {
 // names, so a harness that retired the seat can still hand its end a hook.
 func seedRecordWorkBead(t *testing.T, town, workBead string) {
 	t.Helper()
-	if _, err := intent.Update(town, endRecordSeat, func(r *intent.Record) error {
+	seedRecordWorkBeadFor(t, town, endPolecat, workBead)
+}
+
+// seedRecordWorkBeadFor records workBead as the work bead the named seat's
+// intent record names: the record alone answers the seat's hook, so a test that
+// once seeded the agent bead's hook seeds the record instead (gt-3wo8n6).
+func seedRecordWorkBeadFor(t *testing.T, town, name, workBead string) {
+	t.Helper()
+	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: name}
+	if _, err := intent.Update(town, seat, func(r *intent.Record) error {
 		r.WorkBead = workBead
 		return nil
 	}); err != nil {
@@ -1159,6 +1168,7 @@ func TestTakeoverSeatEndEndsTheBeadsSeatNotTheCrewActor(t *testing.T) {
 	// from its agent bead: the crew branch would keep it forever.
 	const aceBranch = "polecat/ace/" + endBead + "+x1"
 	seedSeatAgent(t, d, agents, "ace", beads.AgentFields{HookBead: endBead, Branch: aceBranch})
+	seedRecordWorkBeadFor(t, d.config.TownRoot, "ace", endBead)
 
 	d.runSandboxSeatEnd(endRig, landingRecord(t, head, branch),
 		land.Work{BeadID: endBead, Head: head, Branch: branch, Worker: "town/crew/overseer"})
@@ -1197,6 +1207,7 @@ func TestTakeoverSeatEndOffersTheHolderNoteSeat(t *testing.T) {
 	}
 	d, got, agents := seatEndCalls(t, bead, io.Discard)
 	seedSeatAgent(t, d, agents, "cheedo", beads.AgentFields{HookBead: endBead, Branch: cheedoBranch})
+	seedRecordWorkBeadFor(t, d.config.TownRoot, "cheedo", endBead)
 
 	d.runSandboxSeatEnd(endRig, landingRecord(t, head, branch),
 		land.Work{BeadID: endBead, Head: head, Branch: branch, Worker: "town/crew/owl"})
@@ -1240,8 +1251,9 @@ func TestTakeoverSeatEndDoesNotOfferAnUnfitHolder(t *testing.T) {
 		{"a holder of another rig", "otherrig/polecats/cheedo", func(t *testing.T, d *Daemon, agents *beadsfake.Fake) {
 			seedSeatAgent(t, d, agents, "cheedo", beads.AgentFields{HookBead: endBead, Branch: cheedoBranch})
 		}, "name no polecat seat"},
-		{"a holder whose agent bead hooks other work", endRig + "/polecats/cheedo", func(t *testing.T, d *Daemon, agents *beadsfake.Fake) {
+		{"a holder whose record hooks other work", endRig + "/polecats/cheedo", func(t *testing.T, d *Daemon, agents *beadsfake.Fake) {
 			seedSeatAgent(t, d, agents, "cheedo", beads.AgentFields{HookBead: "gt-other1", Branch: "polecat/cheedo/gt-other1+x1"})
+			seedRecordWorkBeadFor(t, d.config.TownRoot, "cheedo", "gt-other1")
 		}, `its agent bead hooks "gt-other1"`},
 		{"a holder whose agent bead cannot be read", endRig + "/polecats/cheedo", func(_ *testing.T, _ *Daemon, agents *beadsfake.Fake) {
 			agents.FailWith("show", errors.New("bd show: store unavailable"))
@@ -1291,21 +1303,24 @@ func TestTakeoverSeatEndOffersASeatWhoseHookWasCleared(t *testing.T) {
 		wantOffered bool
 		wantLog     string
 		notDone     bool
+		// recordWorkBead seeds the work bead the seat's record names, so a row
+		// can test a hook the record still holds (gt-3wo8n6).
+		recordWorkBead string
 	}{
 		{"a done seat with an empty hook is offered", beads.AgentFields{
 			LastSourceIssue: endBead, AgentState: string(beads.AgentStateDone), Branch: aceBranch,
-		}, true, "", false},
+		}, true, "", false, ""},
 		{"an empty hook on another bead's seat is not offered", beads.AgentFields{
 			LastSourceIssue: "gt-other1", AgentState: string(beads.AgentStateDone), Branch: aceBranch,
-		}, false, `last source issue is "gt-other1", not the landed bead`, false},
+		}, false, `last source issue is "gt-other1", not the landed bead`, false, ""},
 		// The offer does not ask the gateway: a seat the bead has not marked
 		// done is offered, flagged, and the end decides on its sandbox.
 		{"an empty hook on a seat that is not done is still offered", beads.AgentFields{
 			LastSourceIssue: endBead, AgentState: string(beads.AgentStateWorking), Branch: aceBranch,
-		}, true, "", true},
-		{"a seat that still hooks the landed bead is offered as before", beads.AgentFields{
+		}, true, "", true, ""},
+		{"a seat whose record still names the landed bead is offered as before", beads.AgentFields{
 			HookBead: endBead, Branch: aceBranch,
-		}, true, "", false},
+		}, true, "", false, endBead},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1313,6 +1328,9 @@ func TestTakeoverSeatEndOffersASeatWhoseHookWasCleared(t *testing.T) {
 			var logs strings.Builder
 			d, got, agents := seatEndCalls(t, &beads.Issue{ID: endBead, Assignee: endRig + "/polecats/ace"}, &logs)
 			seedSeatAgent(t, d, agents, "ace", tt.fields)
+			if tt.recordWorkBead != "" {
+				seedRecordWorkBeadFor(t, d.config.TownRoot, "ace", tt.recordWorkBead)
+			}
 
 			d.runSandboxSeatEnd(endRig, landingRecord(t, head, branch),
 				land.Work{BeadID: endBead, Head: head, Branch: branch, Worker: "town/crew/overseer"})
@@ -1349,6 +1367,7 @@ func TestTakeoverSeatEndDoesNotOfferASeatOnOtherWork(t *testing.T) {
 	bead := &beads.Issue{ID: endBead, Assignee: endRig + "/polecats/ace"}
 	d, got, agents := seatEndCalls(t, bead, io.Discard)
 	seedSeatAgent(t, d, agents, "ace", beads.AgentFields{HookBead: "gt-other1", Branch: "polecat/ace/gt-other1+x1"})
+	seedRecordWorkBeadFor(t, d.config.TownRoot, "ace", "gt-other1")
 
 	d.runSandboxSeatEnd(endRig, landingRecord(t, head, branch),
 		land.Work{BeadID: endBead, Head: head, Branch: branch, Worker: "town/crew/overseer"})
@@ -1403,6 +1422,7 @@ func TestTakeoverSeatEndDoesNotOfferWhatItsAgentBeadCannotShow(t *testing.T) {
 		{"no agent bead", func(*testing.T, *Daemon, *beadsfake.Fake) {}, "it has no agent bead"},
 		{"agent bead records no branch", func(t *testing.T, d *Daemon, agents *beadsfake.Fake) {
 			seedSeatAgent(t, d, agents, "ace", beads.AgentFields{HookBead: endBead})
+			seedRecordWorkBeadFor(t, d.config.TownRoot, "ace", endBead)
 		}, "records no branch"},
 	}
 	for _, tt := range tests {
@@ -1867,9 +1887,10 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 			wantLog: "kept: hook_bead=" + endBead + " is still set",
 		},
 		{
-			name:  "a seat hooked to another bead is not offered",
+			name:  "a seat whose record hooks another bead is not offered",
 			state: string(beads.AgentStateDone), hook: "gt-other1", lastSource: endBead,
-			wantLog: `not offered: its agent bead hooks "gt-other1"`,
+			recordWorkBead: "gt-other1",
+			wantLog:        `not offered: its agent bead hooks "gt-other1"`,
 		},
 	}
 	for _, tt := range tests {

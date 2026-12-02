@@ -700,9 +700,9 @@ func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
 // answers the hook. When the record names no agent or cleanup status, the
 // bead's stand, so a submitted record still identifies its sandbox seat;
 // active_mr and the failure flags, which the record cannot carry, are the
-// bead's too. A silent record answers the bead as before; an unreadable record
-// is an error, never a free or finished seat; a bead that does not exist, on a
-// silent record, is nil.
+// bead's too. A silent record names no hook, so it answers the bead's other
+// fields with an empty HookBead, and a silent record with no bead is nil. An
+// unreadable record is an error, never a free or finished seat.
 func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, error) {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
 	if id == "" {
@@ -721,7 +721,15 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 	}
 	fields, answered := polecat.AgentFieldsFromFacts(facts)
 	if !answered {
-		return beadFields, nil
+		// A silent record names no hook: the bead's own hook_bead never
+		// answers one, so it keeps every other field and loses only that
+		// (gt-3wo8n6).
+		if beadFields == nil {
+			return nil, nil
+		}
+		silent := *beadFields
+		silent.HookBead = ""
+		return &silent, nil
 	}
 	var beadBranch string
 	if beadFields != nil {

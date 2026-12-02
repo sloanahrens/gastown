@@ -146,12 +146,21 @@ type failingShowClient struct {
 
 func (c failingShowClient) Show(string) (*beads.Issue, error) { return nil, c.err }
 
-// A held sandbox whose seat still hooks a bead is kept with its record, and
-// neither its outbox nor its sandbox is touched: the seat's work is not saved
-// yet, so the delete would lose it (gt-oxahwh).
+// A held sandbox whose seat's record still hooks a bead is kept with its
+// record, and neither its outbox nor its sandbox is touched: the seat's work is
+// not saved yet, so the delete would lose it. The agent bead names the same
+// hook, and the record alone answers it (gt-oxahwh, gt-3wo8n6).
 func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatStillHooksABead(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: "gt-1"})
+	// The record alone answers the hook: seed the work bead the seat holds.
+	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "capable"}
+	if _, err := intent.Update(r.town, seat, func(rec *intent.Record) error {
+		rec.WorkBead = "gt-1"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	r.host.patrolScanSandboxRecords()
 	if !r.recorded() {
 		t.Error("the record was removed although its seat still hooks gt-1")
