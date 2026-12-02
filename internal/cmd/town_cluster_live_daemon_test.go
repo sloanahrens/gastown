@@ -32,6 +32,8 @@ func TestLiveDaemonSizes(t *testing.T) {
 		{name: "a containers field that is not a list is refused", live: `{"spec":{"template":{"spec":{"containers":"daemon"}}}}`, wantErr: "spec.template.spec.containers is not a list"},
 		{name: "a missing host alias is refused, naming --host-gateway", live: `{"spec":{"template":{"spec":{"containers":[` + daemon(`{"limits":{"cpu":"3","memory":"6Gi"}}`) + `]}}}}`, wantErr: "--host-gateway has no live value"},
 		{name: "a host alias with an empty ip is refused, naming --host-gateway", live: `{"spec":{"template":{"spec":{"hostAliases":[{"ip":"","hostnames":["host.docker.internal"]}],"containers":[` + daemon(`{"limits":{"cpu":"3","memory":"6Gi"}}`) + `]}}}}`, wantErr: "--host-gateway has no live value"},
+		{name: "a hostAliases field that is not a list is refused", live: `{"spec":{"template":{"spec":{"hostAliases":"host.docker.internal","containers":[` + daemon(`{"limits":{"cpu":"3","memory":"6Gi"}}`) + `]}}}}`, wantErr: "hostAliases is not a list"},
+		{name: "an args field that is not a list is refused", live: deployment(daemonArgs(`"--forge-host"`, `{"limits":{"cpu":"3","memory":"6Gi"}}`)), wantErr: "args is not a list"},
 		{name: "a missing --forge-host is refused, naming --forge-host", live: deployment(daemonArgs(`[]`, `{"limits":{"cpu":"3","memory":"6Gi"}}`)), wantErr: "--forge-host has no live value"},
 		{name: "an empty --forge-host value is refused, naming --forge-host", live: deployment(daemonArgs(`["--forge-host",""]`, `{"limits":{"cpu":"3","memory":"6Gi"}}`)), wantErr: "--forge-host has no live value"},
 	}
