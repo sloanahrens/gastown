@@ -118,33 +118,30 @@ type agentDef struct {
 	address string
 	session string
 	role    string
-	beadID  string
 }
 
 // discoverRigAgents checks runtime state for all agents in a rig.
 // Uses parallel fetching for performance. If skipMail is true, mail lookups are skipped.
 // allSessions is a preloaded map of tmux sessions for O(1) lookup.
-// allAgentBeads is a preloaded map of agent beads for O(1) lookup.
 // allHookBeads is a preloaded map of hook beads for O(1) lookup.
 //
-// A polecat's hook and state come from its seat's intent record, read through
+// Every agent's hook and state come from its seat's intent record, read through
 // seatfacts.Read. discoverRigAgentsWith takes the read a test replaces.
-func discoverRigAgents(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, allAgentBeads map[string]*beads.Issue, allHookBeads map[string]*beads.Issue, mailRouter *mail.Router, skipMail bool) []AgentRuntime {
-	return discoverRigAgentsWith(reg, allSessions, r, crews, allAgentBeads, allHookBeads, mailRouter, skipMail, seatfacts.Read)
+func discoverRigAgents(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, allHookBeads map[string]*beads.Issue, mailRouter *mail.Router, skipMail bool) []AgentRuntime {
+	return discoverRigAgentsWith(reg, allSessions, r, crews, allHookBeads, mailRouter, skipMail, seatfacts.Read)
 }
 
 // discoverRigAgentsWith is discoverRigAgents with the intent-record read the
-// caller supplies. A polecat's hook and state come from the record when it
-// answers with a work bead, and from the agent bead when the record is silent
-// or names no work bead. A record that cannot be read shows the seat unknown
-// with no work — never the agent bead's stand-in — so it never reads as a free
-// or finished seat. The agent-bead collection reads the same record and names
-// it in status.AgentBeadsUnread when it cannot be read.
-func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, allAgentBeads map[string]*beads.Issue, allHookBeads map[string]*beads.Issue, mailRouter *mail.Router, skipMail bool, read func(townRoot string, s intent.Seat) (seatfacts.Facts, error)) []AgentRuntime {
+// caller supplies. Every role's hook and state come from its seat record: the
+// record's work bead and state when it answers, and no hook and no state when
+// it is silent. A record that cannot be read shows the seat unknown with no
+// work, so it never reads as a free or finished seat. The agent-bead collection
+// reads the same record and names it in status.AgentBeadsUnread when it cannot
+// be read.
+func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]bool, r *rig.Rig, crews []string, allHookBeads map[string]*beads.Issue, mailRouter *mail.Router, skipMail bool, read func(townRoot string, s intent.Seat) (seatfacts.Facts, error)) []AgentRuntime {
 	// Build list of all agents to discover
 	var defs []agentDef
 	townRoot := filepath.Dir(r.Path)
-	prefix := beads.GetPrefixForRig(townRoot, r.Name)
 
 	// Polecats
 	for _, name := range r.Polecats {
@@ -153,7 +150,6 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 			address: r.Name + "/" + name,
 			session: session.PolecatSessionName(reg.PrefixForRig(r.Name), name),
 			role:    constants.RolePolecat,
-			beadID:  beads.PolecatBeadIDWithPrefix(prefix, r.Name, name),
 		})
 	}
 
@@ -164,7 +160,6 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 			address: r.Name + "/crew/" + name,
 			session: session.CrewSessionName(reg.PrefixForRig(r.Name), name),
 			role:    constants.RoleCrew,
-			beadID:  beads.CrewBeadIDWithPrefix(prefix, r.Name, name),
 		})
 	}
 
@@ -202,17 +197,7 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 			// Check tmux session from preloaded map (O(1))
 			agent.Running = allSessions[d.session]
 
-			issue := allAgentBeads[d.beadID]
-			// The notification level stays on the agent bead for every role but
-			// a polecat: a polecat's mute is dropped (overseer ruling
-			// 2026-12-01), so no level is read for it.
-			if issue != nil && d.role != constants.RolePolecat {
-				if fields := beads.ParseAgentFields(issue.Description); fields != nil {
-					agent.NotificationLevel = fields.NotificationLevel
-				}
-			}
-
-			// applyFields shows the hook and state one source answers with, and
+			// applyFields shows the hook and state the record answers with, and
 			// the hook's title from the preloaded map.
 			applyFields := func(hookBead, state string) {
 				agent.HookBead = hookBead
@@ -225,31 +210,22 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 				}
 			}
 
-			if d.role != constants.RolePolecat {
-				// Another role's bead is never read from a record.
-				if issue != nil {
-					// HookBead is authoritative over description parsing (cleared
-					// by unsling).
-					applyFields(issue.HookBead, beads.ResolveAgentState(issue.Description, issue.AgentState))
+			facts, err := read(townRoot, intent.Seat{Rig: r.Name, Role: d.role, Name: d.name})
+			fields, answered := polecat.AgentFieldsFromFacts(facts)
+			switch {
+			case err != nil:
+				// The record exists but cannot be read: show the seat unknown
+				// with no work, so it never reads as free. The agent-bead
+				// collection keeps the error in status.AgentBeadsUnread.
+				agent.State = "unknown"
+			case answered:
+				// The work bead comes from a record file, so it is read as an id
+				// only when it has the shape of one (gt-ejojbn).
+				hookBead := ""
+				if beads.IsValidBeadID(fields.HookBead) {
+					hookBead = fields.HookBead
 				}
-			} else {
-				facts, err := read(townRoot, intent.Seat{Rig: r.Name, Role: constants.RolePolecat, Name: d.name})
-				fields, answered := polecat.AgentFieldsFromFacts(facts)
-				switch {
-				case err != nil:
-					// The record exists but cannot be read: show the seat unknown
-					// with no work, not the agent bead's stand-in, so it never
-					// reads as free. The agent-bead collection keeps the error in
-					// status.AgentBeadsUnread.
-					agent.State = "unknown"
-				case answered && fields.HookBead != "" && beads.IsValidBeadID(fields.HookBead):
-					applyFields(fields.HookBead, fields.AgentState)
-				case issue != nil:
-					// A silent record, one naming no work bead, or one whose
-					// work bead is not shaped like a bead id (gt-ejojbn) keeps
-					// today's agent-bead answer.
-					applyFields(issue.HookBead, beads.ResolveAgentState(issue.Description, issue.AgentState))
-				}
+				applyFields(hookBead, fields.AgentState)
 			}
 
 			// Apply pre-fetched mail summary (skip if --fast)
