@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +78,33 @@ func TestThePageMarksAFailedOrStaleReading(t *testing.T) {
 		if !strings.Contains(helper, want) {
 			t.Errorf("readOf has no %q, so a server that sends no status breaks the page", want)
 		}
+	}
+}
+
+// A read stamped ahead of the browser's clock is age 0 and not stale, where it drew
+// "read – ago". A read never taken is stale with no age; an old read is stale (gt-65xfbq).
+func TestReadOfClampsAFutureStamp(t *testing.T) {
+	t.Parallel()
+
+	epoch := time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ name, stamp, note, class string }{
+		{"two seconds ahead of the page clock", epoch.Add(2 * time.Second).Format(time.RFC3339), "read 0s ago", "r"},
+		{"never read", neverStamp, "never read · stale", "r warnc"},
+		{"ten minutes old", epoch.Add(-10 * time.Minute).Format(time.RFC3339), "read 10m ago · stale", "r warnc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dom := newPageDOM(t)
+			pageExpr(t, dom, "__epoch = "+strconv.FormatInt(epoch.UnixMilli(), 10))
+			dom.call(t, "renderMachine", map[string]any{
+				"reads": map[string]any{"machine": map[string]any{"at": tc.stamp, "every_sec": 60}},
+			})
+			got := dom.element(t, "machnote")
+			if got.Text != tc.note || got.Class != tc.class {
+				t.Errorf("the machine caption draws %q in class %q for a read %s, want %q in %q", got.Text, got.Class, tc.name, tc.note, tc.class)
+			}
+		})
 	}
 }
 
