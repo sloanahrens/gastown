@@ -476,7 +476,6 @@ func TestRunSlingFormulaPersistsVarContext(t *testing.T) {
 	}
 	h.wantCalls("create wisp", "create wisp mol-anything vars=version=1.2.3,channel=stable")
 	h.wantCalls("hook", "hook gt-wisp-new "+slingTestSeat)
-	h.wantCalls("agent mode", "agent mode "+slingTestSeat+" ralph")
 
 	stored := h.stored["gt-wisp-new"]
 	if len(stored) != 1 {
@@ -506,7 +505,7 @@ func TestRunSlingFormulaNoOpWhenSameFormulaAlreadyHooked(t *testing.T) {
 	if err := h.run.runFormula(context.Background(), []string{"mol-anything"}); err != nil {
 		t.Fatalf("runFormula: %v", err)
 	}
-	for _, write := range []string{"cook", "create wisp", "hook", "store fields", "agent mode"} {
+	for _, write := range []string{"cook", "create wisp", "hook", "store fields"} {
 		h.wantNo(write)
 	}
 }
@@ -527,7 +526,6 @@ func TestRunSlingFormulaUpdatesModeWhenSameFormulaAlreadyHooked(t *testing.T) {
 	if len(stored) != 1 || stored[0].Mode == nil || *stored[0].Mode != "" {
 		t.Fatalf("stored field updates = %+v, want one clearing the mode", stored)
 	}
-	h.wantCalls("agent mode", "agent mode "+slingTestSeat+" ")
 	h.wantNo("create wisp")
 }
 

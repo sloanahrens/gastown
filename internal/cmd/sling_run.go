@@ -194,7 +194,6 @@ type slingDeps struct {
 	recordBlockerOverride func(townRoot, beadID, actor string, blockers []string) error
 	hook                  func(beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates) error
 	clearOrphanLabels     func(townRoot, beadID, workDir string)
-	updateAgentMode       func(agentID, mode, workDir, townBeadsDir string)
 	logFeed               func(eventType, actor string, payload map[string]interface{}) error
 	enqueueNudge          func(townRoot, session string, n nudge.QueuedNudge) error
 
@@ -339,11 +338,8 @@ func realSlingDepsFor(stores slingStores) *slingDeps {
 			return hookBeadWithRetryWithTownRoot(stores, beadID, targetAgent, hookDir, townRoot, fields)
 		},
 		clearOrphanLabels: func(townRoot, beadID, workDir string) { clearOrphanEpisodeLabels(stores, townRoot, beadID, workDir) },
-		updateAgentMode: func(agentID, mode, workDir, townBeadsDir string) {
-			updateAgentMode(stores, agentID, mode, workDir, townBeadsDir)
-		},
-		logFeed:      events.LogFeed,
-		enqueueNudge: nudge.Enqueue,
+		logFeed:           events.LogFeed,
+		enqueueNudge:      nudge.Enqueue,
 
 		findHookedFormula: func(workDir, targetAgent, formulaName string) (*beads.Issue, error) {
 			return findHookedFormulaSingletonFn(stores, workDir, targetAgent, formulaName)

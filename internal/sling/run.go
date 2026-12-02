@@ -613,11 +613,6 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// 8. The bead's fields (dispatcher, args, attached_molecule, no_merge,
 	// mode) were written with the hook in step 6.
 
-	// Update agent bead mode for stuck-detector Ralph thresholds. Reuse/reset clears stale mode.
-	if opts.Mode != "" {
-		d.UpdateAgentMode(targetAgent, opts.Mode, hookWorkDir, beadsDir)
-	}
-
 	st.end()
 
 	st.begin("session start")

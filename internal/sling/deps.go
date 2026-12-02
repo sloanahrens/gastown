@@ -97,7 +97,6 @@ type Deps struct {
 	// (gt-e3hl2).
 	RecordBlockerOverride func(townRoot, beadID, actor string, blockers []string) error
 	ClearOrphanLabels     func(townRoot, beadID, workDir string)
-	UpdateAgentMode       func(agentID, mode, workDir, townBeadsDir string)
 	LogFeed               func(eventType, actor string, payload map[string]interface{}) error
 
 	// Undoing a partial dispatch.

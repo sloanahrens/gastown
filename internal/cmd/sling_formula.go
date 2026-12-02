@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -211,7 +210,6 @@ func (r *slingRun) runFormula(ctx context.Context, args []string) (err error) {
 		return fmt.Errorf("finding town root: %w", r.townErr)
 	}
 	townRoot := r.townRoot
-	townBeadsDir := filepath.Join(townRoot, ".beads")
 
 	// Resolve target using shared dispatch logic
 	var target string
@@ -347,9 +345,6 @@ func (r *slingRun) runFormula(ctx context.Context, args []string) (err error) {
 			if err := r.storeFields(townRoot, existing.ID, beadFieldUpdates{Mode: &mode}); err != nil {
 				return fmt.Errorf("updating existing formula mode: %w", err)
 			}
-			if mode != "" || existingMode != "" {
-				r.updateAgentMode(targetAgent, mode, "", townBeadsDir)
-			}
 		}
 		fmt.Fprintf(out, "%s Formula %s already hooked to %s via %s, no-op\n",
 			style.Dim.Render("○"), formulaName, targetAgent, existing.ID)
@@ -419,9 +414,6 @@ func (r *slingRun) runFormula(ctx context.Context, args []string) (err error) {
 		fmt.Fprintf(out, "%s Could not store fields in bead: %v\n", style.Dim.Render("Warning:"), err)
 	} else if r.opts.argsText != "" {
 		fmt.Fprintf(out, "%s Args stored in bead (durable)\n", style.Bold.Render("✓"))
-	}
-	if mode != "" {
-		r.updateAgentMode(targetAgent, mode, "", townBeadsDir)
 	}
 
 	// Start spawned polecat session now that hook is set.

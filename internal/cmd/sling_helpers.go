@@ -1783,32 +1783,6 @@ func shouldAcceptPermissionWarning(agentName string, preset *config.AgentPresetI
 	return ok && preset != nil && preset.EmitsPermissionWarning
 }
 
-// updateAgentMode updates the mode field on the agent bead.
-// This is needed so the stuck detector can read the mode from agent fields
-// and apply appropriate thresholds (ralphcats get longer leash).
-func updateAgentMode(stores slingStores, agentID, mode, workDir, townBeadsDir string) {
-	_ = townBeadsDir // Not used - BEADS_DIR breaks redirect mechanism
-
-	townRoot, err := workspace.FindFromCwd()
-	if err != nil {
-		return
-	}
-	if workDir == "" {
-		workDir = townRoot
-	}
-
-	agentBeadID := agentIDToBeadID(agentID, townRoot)
-	if agentBeadID == "" {
-		return
-	}
-
-	agentWorkDir := beads.ResolveHookDir(townRoot, agentBeadID, workDir)
-	bd := stores.open(agentWorkDir)
-	if err := beads.UpdateAgentDescriptionFields(bd, agentBeadID, beads.AgentFieldUpdates{Mode: &mode}); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: couldn't set agent %s mode: %v\n", agentBeadID, err)
-	}
-}
-
 // clearReassignedPolecatState clears agent_state and hook_bead on a polecat's
 // agent bead after its work was force-reassigned to a different agent (gt-skwt),
 // and returns a function that puts both fields back.

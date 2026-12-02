@@ -112,8 +112,7 @@ func (f *fakeSlingDeps) deps() *Deps {
 			f.feed = append(f.feed, tag)
 			return nil
 		},
-		UpdateAgentMode: func(string, string, string, string) {},
-		StoreFields:     func(string, string, FieldUpdates) error { return nil },
+		StoreFields: func(string, string, FieldUpdates) error { return nil },
 		RecordBlockerOverride: func(_, _, actor string, blockers []string) error {
 			f.overrides = append(f.overrides, actor+" over "+strings.Join(blockers, ", "))
 			f.admissionSequence = append(f.admissionSequence, "override")
