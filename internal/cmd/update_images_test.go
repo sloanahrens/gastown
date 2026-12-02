@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1274,9 +1275,6 @@ func (errReader) Read([]byte) (int, error) { return 0, errors.New("the connectio
 // cannot be reached, the body breaks, or the body is too large.
 func TestUpdateImagesDrivesEveryRegistryFailure(t *testing.T) {
 	t.Parallel()
-	//testpolicy:allow no-network — the server is closed before use: it exists only to give a loopback address nothing listens on, and the branch under test is the failed dial
-	unreachable := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	unreachable.Close()
 
 	// scripted is a registry whose answer these rows script, so no address on
 	// this host is dialled.
@@ -1294,13 +1292,11 @@ func TestUpdateImagesDrivesEveryRegistryFailure(t *testing.T) {
 			want:     "host",
 		},
 		{
-			name: "a server that cannot be reached",
-			registry: imagevalues.Registry{
-				Scheme: "http",
-				Host:   strings.TrimPrefix(unreachable.URL, "http://"),
-				Owner:  testUpdateImagesOwner,
-			},
-			http: unreachable.Client(),
+			name:     "a server that cannot be reached",
+			registry: scripted,
+			http: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: connection refused")}
+			})},
 			want: "connect",
 		},
 		{
