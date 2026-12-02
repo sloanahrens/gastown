@@ -17,29 +17,18 @@ func doneTestRegistry() *session.PrefixRegistry {
 	return registry
 }
 
-// doneFakeCleanupUpdater records the cleanup_status self-report: one agent
-// bead whose write beads.UpdateAgentCleanupStatus performs.
+// doneFakeCleanupUpdater counts the agent-bead writes a run makes. The cleanup
+// self-report writes the seat's intent record instead, so a test that passes
+// this fake on the run pins that no Update arrives from it.
 type doneFakeCleanupUpdater struct {
 	beads.Client
-	calls  int
-	id     string
-	status string
-	err    error
+	calls int
 }
 
-// Show returns the agent bead the read-modify-write reads.
-func (f *doneFakeCleanupUpdater) Show(id string) (*beads.Issue, error) {
-	return &beads.Issue{ID: id, Title: "Polecat worker", Labels: []string{"gt:agent"}}, nil
-}
-
-// Update records the description write and the cleanup_status it set.
-func (f *doneFakeCleanupUpdater) Update(id string, opts beads.UpdateOptions) error {
+// Update records an agent-bead write the cleanup self-report no longer makes.
+func (f *doneFakeCleanupUpdater) Update(string, beads.UpdateOptions) error {
 	f.calls++
-	f.id = id
-	if opts.Description != nil {
-		f.status = beads.ParseAgentFields(*opts.Description).CleanupStatus
-	}
-	return f.err
+	return nil
 }
 
 // detectFromEnv is a Detect standing in for the CLI layer's role detection:
@@ -62,8 +51,8 @@ func detectFromEnv(cwd, townRoot string, getenv func(string) string) (Agent, str
 
 // cleanupStatusRun is a run whose only facts the cleanup-status self-report
 // reads: the branch it names, and the polecat seat whose intent record it
-// writes beside the agent bead. The town is a temporary one, so the record
-// lands in a directory the test owns.
+// writes. The town is a temporary one, so the record lands in a directory the
+// test owns.
 func cleanupStatusRun(t *testing.T) *doneRun {
 	t.Helper()
 	return &doneRun{

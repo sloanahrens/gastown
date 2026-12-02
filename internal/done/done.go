@@ -500,10 +500,11 @@ func observeCleanupStatus(g cleanupStatusGit, branch string) string {
 // That dependency was the silent hole: Agent.BeadID returns "" for an
 // unknown/rig-less identity, and every agent-bead write in gt done is guarded
 // by `agentBeadID != ""`. When role detection degraded, gt done skipped the
-// resume checkpoints, active_mr, the completion metadata, agent_state AND the
-// cleanup_status self-report, then exited 0 and logged "[done]" — leaving a
-// slot that reads cleanup_status=<missing> with no later writer to repair it
-// (see selfReportCleanupStatus and reclaim.go).
+// resume checkpoints, active_mr, the completion metadata and agent_state, then
+// exited 0 and logged "[done]". The cleanup_status self-report used to be
+// skipped the same way, leaving a slot that reads cleanup_status=<missing>
+// with no later writer to repair it; it now writes the seat's intent record,
+// which needs no agent bead (see selfReportCleanupStatus and reclaim.go).
 //
 // detect is the CLI layer's role detection (nil when the caller has none);
 // getenv reads GT_ROLE and friends through it.
@@ -522,10 +523,9 @@ func resolveDoneAgentIdentity(detect Detect, getenv func(string) string, cwd, to
 	// A detection that names no role (RoleUnknown, what the CLI layer reports
 	// for a failed or deleted GT_ROLE) must not clobber the seeded polecat
 	// identity: ctx.Role stays RolePolecat so Agent.BeadID() stays non-empty
-	// and the agent-bead writes (completion metadata, cleanup_status, the
-	// hooked-bead close) still happen. Overwriting it with Unknown would blank
-	// every one of them and strand the slot (see the resolveDoneAgentIdentity
-	// doc comment above).
+	// and the agent-bead writes (completion metadata, the hooked-bead close)
+	// still happen. Overwriting it with Unknown would blank every one of them
+	// and strand the slot (see the resolveDoneAgentIdentity doc comment above).
 	if found.Role != "" && found.Role != role.Unknown {
 		ctx.Role = found.Role
 	}
@@ -544,10 +544,10 @@ func resolveDoneAgentIdentity(detect Detect, getenv func(string) string, cwd, to
 	return ctx, actor
 }
 
-// resolveCleanupStatusForSelfReport picks the value gt done records on its
-// agent bead: the status the run already computed, else a freshly observed one,
-// else an explicit CleanupUnknown. It is TOTAL — it never returns an empty
-// value, which is the whole point (see selfReportCleanupStatus).
+// resolveCleanupStatusForSelfReport picks the value gt done records in its
+// seat's intent record: the status the run already computed, else a freshly
+// observed one, else an explicit CleanupUnknown. It is TOTAL — it never returns
+// an empty value, which is the whole point (see selfReportCleanupStatus).
 func resolveCleanupStatusForSelfReport(doneCleanupStatus, observedStatus string) polecat.CleanupStatus {
 	if status := parseCleanupStatus(doneCleanupStatus); status != polecat.CleanupUnknown {
 		return status
@@ -559,8 +559,8 @@ func resolveCleanupStatusForSelfReport(doneCleanupStatus, observedStatus string)
 }
 
 // selfReportCleanupStatus writes the polecat's cleanup_status to its seat's
-// intent record and to its agent bead. The write is TOTAL by construction:
-// every completed gt done leaves a value.
+// intent record and nowhere else. The write is TOTAL by construction: every
+// completed gt done leaves a value.
 //
 // cleanup_status is the durable evidence that decides whether a slot may be
 // reclaimed (nuke, check-recovery, broken-idle reclaim), and nothing else ever
@@ -582,29 +582,17 @@ func resolveCleanupStatusForSelfReport(doneCleanupStatus, observedStatus string)
 //     value, so recording it is fail-closed. It only makes "gt done ran and
 //     could not prove the tree was safe" distinguishable from "gt done never
 //     ran", which is what the blocked slots were indistinguishable from.
-func (r *doneRun) selfReportCleanupStatus(g cleanupStatusGit, updater beads.Client, agentBeadID, doneCleanupStatus string) {
+func (r *doneRun) selfReportCleanupStatus(g cleanupStatusGit, doneCleanupStatus string) {
 	status := cleanupStatusToReport(g, r.branch, doneCleanupStatus)
-	// The intent record is written first, and whether or not an agent bead
-	// exists to mirror it: the record is the seat's own statement of its
-	// session and needs no Dolt row to be written. Doing it after the ID check
-	// would leave a run with no resolvable agent bead with no record at all.
 	r.recordCleanupStatusInIntent(status)
-	if agentBeadID == "" {
-		r.warnf("no agent bead ID for this polecat; cleanup_status not recorded — the slot will read as cleanup_status=<missing> and cannot be reclaimed")
-		return
-	}
-	if err := beads.UpdateAgentCleanupStatus(updater, agentBeadID, status); err != nil {
-		// Non-fatal: the rest of gt done still runs (za-o9e)
-		r.warnf("couldn't update agent %s cleanup status: %v", agentBeadID, err)
-	}
 }
 
-// failWithCleanupStatus records the worktree's git state on the agent bead and
-// returns err. Run stops through it on the errors that leave nothing reported
-// done (an ambiguous hook, a failed auto-save): the slot's reclaim reads
-// cleanup_status and cannot repair a missing one (hq-vx224).
-func (r *doneRun) failWithCleanupStatus(err error, g cleanupStatusGit, updater beads.Client, agentBeadID, doneCleanupStatus string) error {
-	r.selfReportCleanupStatus(g, updater, agentBeadID, doneCleanupStatus)
+// failWithCleanupStatus records the worktree's git state in the seat's intent
+// record and returns err. Run stops through it on the errors that leave nothing
+// reported done (an ambiguous hook, a failed auto-save): the slot's reclaim
+// reads cleanup_status and cannot repair a missing one (hq-vx224).
+func (r *doneRun) failWithCleanupStatus(err error, g cleanupStatusGit, doneCleanupStatus string) error {
+	r.selfReportCleanupStatus(g, doneCleanupStatus)
 	return err
 }
 
@@ -1202,7 +1190,7 @@ func Run(opts Options) error {
 	// that dies on this error must not strand its slot with cleanup_status
 	// missing (hq-vx224).
 	failRun := func(err error) error {
-		return r.failWithCleanupStatus(err, r.g, beads.ForAgentBead(beads.New(filepath.Join(r.townRoot, r.rigName))), r.agentBeadID, cleanupStatus)
+		return r.failWithCleanupStatus(err, r.g, cleanupStatus)
 	}
 	if cleanupStatus == "" {
 		cleanupStatus = observeCleanupStatus(r.g, r.branch)

@@ -16,8 +16,8 @@ import (
 // identity, never replace it. The CLI layer reports RoleUnknown with
 // named=false for a failed or deleted GT_ROLE; overwriting the seeded
 // RolePolecat with Unknown would blank Agent.BeadID() and skip every
-// agent-bead write (completion metadata, active_mr, cleanup_status and the
-// hooked-bead close), stranding the slot.
+// agent-bead write (completion metadata, active_mr and the hooked-bead close),
+// stranding the slot.
 func TestResolveDoneAgentIdentityKeepsSeededPolecatWhenDetectionIsUnnamed(t *testing.T) {
 	t.Parallel()
 	detect := func(cwd, townRoot string, getenv func(string) string) (Agent, string, bool) {

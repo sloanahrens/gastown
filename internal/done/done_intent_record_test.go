@@ -210,18 +210,14 @@ func TestAgentBeadRetireTurnEndNamesNoSeatForCrew(t *testing.T) {
 	}
 }
 
-// The cleanup self-report reaches the seat's intent record even when there is
-// no agent bead to mirror it: the record needs the seat, not a Dolt row.
+// The cleanup self-report reaches the seat's intent record without an agent
+// bead behind it: the record needs the seat, not a Dolt row.
 func TestAgentBeadRetireCleanupStatusLandsWithoutAnAgentBead(t *testing.T) {
 	t.Parallel()
 	r := cleanupStatusRun(t)
-	var warned []string
-	r.warn = func(format string, args ...any) {
-		warned = append(warned, fmt.Sprintf(format, args...))
-	}
-	updater := &doneFakeCleanupUpdater{}
+	r.agentBeadID = ""
 
-	r.selfReportCleanupStatus(unobservableGit{}, updater, "", "clean")
+	r.selfReportCleanupStatus(unobservableGit{}, "clean")
 
 	seat := intent.Seat{Rig: r.rigName, Role: string(role.Polecat), Name: r.polecatName}
 	rec, err := intent.Read(r.townRoot, seat)
@@ -230,12 +226,6 @@ func TestAgentBeadRetireCleanupStatusLandsWithoutAnAgentBead(t *testing.T) {
 	}
 	if rec.CleanupStatus != "clean" {
 		t.Errorf("cleanup_status = %q, want clean", rec.CleanupStatus)
-	}
-	if updater.calls != 0 {
-		t.Errorf("UpdateAgentCleanupStatus calls = %d, want 0 with no agent bead ID", updater.calls)
-	}
-	if !strings.Contains(strings.Join(warned, "\n"), "no agent bead ID") {
-		t.Errorf("warnings lack the missing-agent-bead notice:\n%s", strings.Join(warned, "\n"))
 	}
 }
 
