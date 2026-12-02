@@ -30,8 +30,10 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		confirmStopped: true,
 		// Fixed: the operator's statement that the live gateway Service exists. No Deployment records it.
 		bdGatewayServicePolicyApplied: true,
+		// Fixed: empty so the render applies its default namespace, gt. No Deployment records a namespace.
+		namespace: "",
 		// Fixed: a live render has no local paths, no rehearsal, no static set and no helper, and no Deployment records them.
-		namespace: "", rehearsal: false, includeStatic: false, withHelper: false, dir: "", out: "",
+		rehearsal: false, includeStatic: false, withHelper: false, dir: "", out: "",
 		// Fixed: the control cluster, the only one a live Deployment is read from.
 		cluster:                 clusterControl,
 		configDir:               configDir,

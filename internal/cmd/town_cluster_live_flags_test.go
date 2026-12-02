@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -127,6 +128,50 @@ func TestLiveFlagsAssemble(t *testing.T) {
 			}
 			if !reflect.DeepEqual(loaded, want) {
 				liveFlagsDiff(t, loaded, want)
+			}
+		})
+	}
+}
+
+// TestLiveFlagsAssembleRefusal drives each config-directory read error: the
+// first subdirectory's failure and the second's each return the error and the
+// zero flags.
+func TestLiveFlagsAssembleRefusal(t *testing.T) {
+	t.Parallel()
+	noXDG := func(string) string { return "" }
+	noHome := func() (string, error) { return "", errors.New("no home") }
+	// homeThenNoHome answers once, then fails, so only the second config
+	// directory read is the one that fails.
+	homeThenNoHome := func() func() (string, error) {
+		calls := 0
+		return func() (string, error) {
+			calls++
+			if calls == 1 {
+				return "/home/u", nil
+			}
+			return "", errors.New("no home")
+		}
+	}()
+	cases := []struct {
+		name    string
+		home    func() (string, error)
+		wantSub string
+	}{
+		{"first config dir", noHome, ".config/gt"},
+		{"second config dir", homeThenNoHome, ".config/openshell"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := assembleLiveFlags(liveFlagsParts(), noXDG, tc.home)
+			if err == nil {
+				t.Fatalf("assembleLiveFlags = %#v, nil; want the config-directory error", got)
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("error = %q, want it to name %q", err, tc.wantSub)
+			}
+			if !reflect.DeepEqual(got, clusterRenderFlags{}) {
+				t.Errorf("flags = %#v, want the zero value", got)
 			}
 		})
 	}
