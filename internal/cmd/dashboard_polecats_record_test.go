@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -10,12 +11,17 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// recordPoll polls the dashboard once over a one-seat town, answering every
-// bead read with work.
+// recordPoll polls the dashboard once over a one-seat town, answering the wisp
+// list with none and every work read with work.
 func recordPoll(t *testing.T, cache *dashSeatCache, work string) dashSeat {
 	t.Helper()
 	townRoot := dashSeatRigTown(t)
-	cache.storeOpts = []beads.Option{beads.WithDirRunner(func(_ context.Context, _ string, _ []string) ([]byte, []byte, error) {
+	cache.storeOpts = []beads.Option{beads.WithDirRunner(func(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
+		// The wisp list is read as a wrapper object, never the array the work
+		// reads answer with (gt-c07xhh).
+		if slices.Contains(args, "wisp") && slices.Contains(args, "list") {
+			return []byte(`{"wisps": [], "count": 0}`), nil, nil
+		}
 		return []byte(work), nil, nil
 	})}
 	seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil)
