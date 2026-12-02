@@ -2,14 +2,18 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 var (
@@ -120,6 +124,84 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 
 	fmt.Fprintln(cmd.OutOrStdout(), match.ID)
 	return nil
+}
+
+// newestPolecatRecord answers the most recently updated polecat intent record,
+// under rig when one is named and under every rig otherwise. A record
+// directory that cannot be listed, or a record that cannot be read, is an
+// error: a broken town is never read as "no seats".
+func newestPolecatRecord(townRoot, rig string) (intent.Seat, bool, error) {
+	agentsDir := filepath.Join(townRoot, ".runtime", "agents")
+	var rigs []string
+	if rig != "" {
+		rigs = []string{rig}
+	} else {
+		entries, err := os.ReadDir(agentsDir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return intent.Seat{}, false, fmt.Errorf("listing intent records in %s: %w", agentsDir, err)
+		}
+		for _, entry := range entries {
+			// A regular .json file directly under agents/ is a town-level
+			// seat's record, not a rig. Any other entry is a rig name; a file
+			// there fails the listing below instead of reading as no seats.
+			if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".json") {
+				continue
+			}
+			rigs = append(rigs, entry.Name())
+		}
+	}
+	var newest intent.Seat
+	var newestAt time.Time
+	found := false
+	for _, rigName := range rigs {
+		entries, err := os.ReadDir(filepath.Join(agentsDir, rigName))
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue // a rig with no records has no recorded seats
+			}
+			return intent.Seat{}, false, fmt.Errorf("listing intent records of rig %q: %w", rigName, err)
+		}
+		for _, entry := range entries {
+			stem, ok := strings.CutSuffix(entry.Name(), ".json")
+			name, isPolecat := strings.CutPrefix(stem, constants.RolePolecat+".")
+			if !ok || !isPolecat || name == "" {
+				continue
+			}
+			seat := intent.Seat{Rig: rigName, Role: constants.RolePolecat, Name: name}
+			updated, present, err := polecatRecordUpdated(townRoot, seat)
+			if err != nil {
+				return intent.Seat{}, false, err
+			}
+			if present && (!found || updated.After(newestAt) ||
+				(updated.Equal(newestAt) && seat.String() < newest.String())) {
+				newest, newestAt, found = seat, updated, true
+			}
+		}
+	}
+	return newest, found, nil
+}
+
+// polecatRecordUpdated reports whether the seat is a candidate for the newest
+// record and when that record was last updated. An unreadable or malformed
+// record is an error, never an absent seat. A zero UpdatedAt after a successful
+// Read is re-checked with intent.Exists: absent now means the seat was removed
+// mid-scan (not a candidate, no error); present means a record with no
+// updated_at, an error naming the seat, never silently dropped and never the
+// newest.
+func polecatRecordUpdated(townRoot string, seat intent.Seat) (time.Time, bool, error) {
+	present, err := intent.Exists(townRoot, seat)
+	if err == nil && present {
+		var rec intent.Record
+		if rec, err = intent.Read(townRoot, seat); err == nil {
+			if !rec.UpdatedAt.IsZero() {
+				return rec.UpdatedAt, true, nil
+			}
+			if present, err = intent.Exists(townRoot, seat); err == nil && present {
+				err = fmt.Errorf("intent record for %s has no updated_at", seat)
+			}
+		}
+	}
+	return time.Time{}, false, err
 }
 
 // agentBeadNotFoundMessage explains a no-open-match failure. Naming the closed
