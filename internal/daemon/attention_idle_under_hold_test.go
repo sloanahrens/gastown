@@ -2,6 +2,9 @@ package daemon
 
 import (
 	"context"
+	"errors"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"testing"
@@ -84,6 +87,97 @@ func TestIdleUnderHoldEscalatesOnceAt120(t *testing.T) {
 	_, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
 	require.NoError(t, err)
 	require.Len(t, rec.Escalations(), 1, "the next tick sends nothing more")
+}
+
+// idleUnderHoldTestDaemon is a daemon with a recording notifier and a free
+// newest tick, so a hold past the raise bound raises and one past the escalate
+// bound escalates.
+func idleUnderHoldTestDaemon(t *testing.T) (*Daemon, *notifyfake.Recorder) {
+	t.Helper()
+	d := &Daemon{config: DefaultConfig(t.TempDir()), logger: log.New(io.Discard, "", 0)}
+	rec := notifyfake.New()
+	d.notifier = rec
+	d.dispatchTicks = idleUnderHoldFreeTick()
+	return d, rec
+}
+
+// TestIdleUnderHoldFailedSendRetries pins that a failed escalation send
+// records no key and the next tick sends again, once (gt-mgaetw).
+func TestIdleUnderHoldFailedSendRetries(t *testing.T) {
+	t.Parallel()
+	d, rec := idleUnderHoldTestDaemon(t)
+	idleUnderHoldHoldSince(t, d, idleUnderHoldNowAt.Add(-idleUnderHoldEscalateAfter))
+
+	refused := errors.New("notifier refused")
+	rec.Fail(notifyfake.KindEscalate, refused)
+	items, err := idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+	require.NoError(t, err)
+	require.Len(t, items, 1, "a failed send still raises the item")
+	require.Len(t, rec.Escalations(), 1)
+	require.ErrorIs(t, rec.Escalations()[0].Err, refused)
+	require.Empty(t, d.idleUnderHoldEscalated, "a failed send records no key")
+
+	rec.Fail(notifyfake.KindEscalate, nil)
+	_, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+	require.NoError(t, err)
+	require.Len(t, rec.Escalations(), 2, "the next tick sends again")
+	require.NoError(t, rec.Escalations()[1].Err)
+
+	_, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+	require.NoError(t, err)
+	require.Len(t, rec.Escalations(), 2, "and only once")
+}
+
+// TestIdleUnderHoldEscalationState pins the escalation record across ticks
+// (gt-mgaetw): the oldest reason clearing does not re-escalate the same hold,
+// and a hold that starts after an earlier one lifts escalates again.
+func TestIdleUnderHoldEscalationState(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T, d *Daemon, rec *notifyfake.Recorder)
+	}{
+		{"the oldest reason clearing does not re-escalate", func(t *testing.T, d *Daemon, rec *notifyfake.Recorder) {
+			oldest := idleUnderHoldNowAt.Add(-130 * time.Minute)
+			younger := idleUnderHoldNowAt.Add(-125 * time.Minute)
+			require.NoError(t, dispatch.WriteRedHold(d.config.TownRoot, dispatch.RedHoldRecord{Reasons: []dispatch.RedHoldReason{
+				{Kind: dispatch.RedHoldSweepRed, Since: oldest},
+				{Kind: dispatch.RedHoldMainRed, Since: younger},
+			}}))
+			_, err := idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+			require.NoError(t, err)
+			require.Len(t, rec.Escalations(), 1)
+			require.Equal(t, "idle-under-hold:"+oldest.UTC().Format(time.RFC3339), rec.Escalations()[0].Escalation.Fingerprint)
+
+			require.NoError(t, dispatch.WriteRedHold(d.config.TownRoot, dispatch.RedHoldRecord{Reasons: []dispatch.RedHoldReason{
+				{Kind: dispatch.RedHoldMainRed, Since: younger},
+			}}))
+			_, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+			require.NoError(t, err)
+			require.Len(t, rec.Escalations(), 1, "the same hold does not escalate again when its oldest reason clears")
+		}},
+		{"a hold after the earlier one lifts escalates", func(t *testing.T, d *Daemon, rec *notifyfake.Recorder) {
+			idleUnderHoldHoldSince(t, d, idleUnderHoldNowAt.Add(-125*time.Minute))
+			_, err := idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+			require.NoError(t, err)
+			require.Len(t, rec.Escalations(), 1)
+
+			require.NoError(t, dispatch.WriteRedHold(d.config.TownRoot, dispatch.RedHoldRecord{}))
+			_, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+			require.NoError(t, err)
+
+			idleUnderHoldHoldSince(t, d, idleUnderHoldNowAt.Add(-idleUnderHoldEscalateAfter))
+			_, err = idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
+			require.NoError(t, err)
+			require.Len(t, rec.Escalations(), 2, "a hold that starts after the earlier one lifts escalates again")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, rec := idleUnderHoldTestDaemon(t)
+			tc.run(t, d, rec)
+		})
+	}
 }
 
 // TestIdleUnderHoldNoHoldSendsNothing pins that a town with no red hold sends
