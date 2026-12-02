@@ -20,9 +20,9 @@ var intentTestSeat = intent.Seat{Rig: "gastown", Role: string(role.Polecat), Nam
 
 // intentRecordRun is a polecat run whose turn end both a test and gt done can
 // read: a temporary town holds the intent record, and a fake bead store holds
-// the agent bead the same facts mirror. No bd process starts and no tmux
-// session is killed: the OpenShell backend is one gt done does not kill from
-// this process.
+// the seat's agent bead, which such a run leaves unwritten. No bd process
+// starts and no tmux session is killed: the OpenShell backend is one gt done
+// does not kill from this process.
 func intentRecordRun(t *testing.T, bd beads.Client, warned *[]string) *doneRun {
 	t.Helper()
 	return &doneRun{
@@ -59,23 +59,17 @@ func seededAgentBead() beads.Issue {
 	}
 }
 
-// recordProbe is the agent-bead store a run writes: it reads the seat's intent
-// record in the same instant each agent-bead write arrives, so a test can see
-// what the record held when the bead mirror was written.
+// recordProbe is the agent-bead store a run writes: it counts the writes that
+// arrive for the seat's agent bead.
 type recordProbe struct {
 	beads.Client
-	town     string
-	seat     intent.Seat
-	agentID  string
-	writes   int
-	atWrite  intent.Record
-	writeErr error
+	agentID string
+	writes  int
 }
 
 func (p *recordProbe) Update(id string, opts beads.UpdateOptions) error {
 	if id == p.agentID {
 		p.writes++
-		p.atWrite, p.writeErr = intent.Read(p.town, p.seat)
 	}
 	return p.Client.Update(id, opts)
 }
@@ -130,34 +124,36 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 	}
 }
 
-// The record is written before the agent bead that mirrors it: a supervisor
-// reading the two must never find the mirror ahead of the record (gt-ijldj7).
-func TestAgentBeadRetireTurnEndPrecedesTheAgentBead(t *testing.T) {
+// A completion whose state callback took nothing records the turn's end on the
+// seat's intent record and makes no agent-bead write: the record is the only
+// write this path makes. Restoring the agent-bead write shows here as a write
+// through the probe (gt-hb7m62).
+func TestAgentBeadRetireCompletionWritesNoAgentBead(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
 	db.Seed(seededAgentBead())
-	probe := &recordProbe{Client: db, seat: intentTestSeat, agentID: intentTestAgentBead}
+	probe := &recordProbe{Client: db, agentID: intentTestAgentBead}
 	var warned []string
 	r := intentRecordRun(t, probe, &warned)
-	probe.town = r.townRoot
 
 	if err := reportDone(r, ExitCompleted); err != nil {
 		t.Fatalf("reportDone: %v", err)
 	}
 
-	if probe.writes != 1 {
-		t.Fatalf("agent bead written %d times, want 1", probe.writes)
+	if probe.writes != 0 {
+		t.Errorf("agent-bead writes = %d, want 0: a completion whose state callback consumed nothing writes only the intent record", probe.writes)
 	}
-	if probe.writeErr != nil {
-		t.Fatalf("read the intent record at the bead write: %v", probe.writeErr)
+	rec, err := intent.Read(r.townRoot, intentTestSeat)
+	if err != nil {
+		t.Fatalf("read the intent record: %v", err)
 	}
-	if probe.atWrite.TurnState != string(beads.AgentStateDone) || probe.atWrite.LastWorkBead != "gt-work" {
-		t.Errorf("intent record at the agent-bead write = %+v, want the turn's end already recorded", probe.atWrite)
+	if rec.TurnState != string(beads.AgentStateDone) || rec.LastWorkBead != "gt-work" {
+		t.Errorf("intent record = turn_state %q, last_work_bead %q; want the turn's end recorded", rec.TurnState, rec.LastWorkBead)
 	}
 }
 
-// An intent record that cannot be written is reported, and the agent-bead
-// write the run still owes happens (gt-ijldj7).
+// An intent record that cannot be written is reported, and the run still
+// completes (gt-ijldj7).
 func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -180,13 +176,6 @@ func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 	want := "couldn't record the turn's end in the intent record of " + intentTestSeat.String()
 	if !strings.Contains(strings.Join(warned, "\n"), want) {
 		t.Errorf("warnings lack %q:\n%s", want, strings.Join(warned, "\n"))
-	}
-	agent, err := db.Show(intentTestAgentBead)
-	if err != nil {
-		t.Fatalf("show the agent bead: %v", err)
-	}
-	if got := beads.ParseAgentFields(agent.Description).ExitType; got != ExitCompleted {
-		t.Errorf("agent bead exit_type = %q, want %q: the bead write after the failed record write did not happen", got, ExitCompleted)
 	}
 }
 
