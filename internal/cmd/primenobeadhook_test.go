@@ -59,3 +59,49 @@ func TestPrimeNoBeadHookError(t *testing.T) {
 		t.Fatalf("findAgentWorkVia = (%v, %v), want nil and the unreadable lookup's error", got, err)
 	}
 }
+
+// TestPrimeNoBeadHookNoTownRoot: with no town root the seat's own database is
+// the only one read, and its lookup error is returned rather than a free seat.
+func TestPrimeNoBeadHookNoTownRoot(t *testing.T) {
+	t.Parallel()
+	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag", WorkDir: t.TempDir()}
+	down := errors.New("database unreadable")
+	var opened []string
+	open := func(dir string) beads.Client {
+		opened = append(opened, dir)
+		return assignedWorkListFailer{Client: beadsfake.New(), err: down}
+	}
+	got, err := findAgentWorkVia(ctx, getAgentIdentity(ctx), open)
+	if got != nil || !errors.Is(err, down) {
+		t.Fatalf("findAgentWorkVia = (%v, %v), want nil and the seat database's error", got, err)
+	}
+	if len(opened) != 1 || opened[0] != ctx.WorkDir {
+		t.Fatalf("findAgentWorkVia opened %q, want only the seat's own database %q", opened, ctx.WorkDir)
+	}
+}
+
+// TestPrimeNoBeadHookTownDBFails: when the town database cannot be read the
+// error is returned and the rig's work is not used.
+func TestPrimeNoBeadHookTownDBFails(t *testing.T) {
+	t.Parallel()
+	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag", TownRoot: t.TempDir(), WorkDir: t.TempDir()}
+	writeTestRigsConfig(t, ctx.TownRoot, "alpha")
+	boom := errors.New("town database unreadable")
+	alpha := beadsfake.New()
+	alpha.Seed(beads.Issue{ID: "al-work", Assignee: getAgentIdentity(ctx), Status: beads.StatusHooked})
+	rigOpened := false
+	open := func(dir string) beads.Client {
+		if dir == ctx.TownRoot {
+			return assignedWorkListFailer{Client: beadsfake.New(), err: boom}
+		}
+		rigOpened = true
+		return alpha
+	}
+	got, err := findAgentWorkVia(ctx, getAgentIdentity(ctx), open)
+	if got != nil || !errors.Is(err, boom) {
+		t.Fatalf("findAgentWorkVia = (%v, %v), want nil and the town database's error", got, err)
+	}
+	if rigOpened {
+		t.Fatal("findAgentWorkVia read a rig database after the town lookup failed; it must return the error")
+	}
+}

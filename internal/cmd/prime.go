@@ -266,12 +266,6 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 	if work.fileMode {
 		return runPrimeFileMode(deps.out, ctx, work, seatErr)
 	}
-	// A database error during the work lookup is NOT the same as "no work
-	// assigned". The banner that stops the agent running gt done / closing the
-	// bead travels in the payload below (stdout reaches the model, stderr does
-	// not), and the NO WORK startup directive is withheld. This prevents the
-	// destructive cycle: DB error → "no work" → gt done → bead lost.
-	// (GH#2638, gt-h7ntn)
 	hookedBead, hookErr := work.bead, work.beadErr
 
 	// Static role text (template + CONTEXT.md) goes into the role's
@@ -1223,15 +1217,19 @@ func findAgentWorkOnce(ctx RoleContext, agentID string) (*beads.Issue, error) {
 // findAgentWorkVia is findAgentWorkOnce reading each database through open,
 // so a test can answer for a bd that fails.
 func findAgentWorkVia(ctx RoleContext, agentID string, open func(dir string) beads.Client) (*beads.Issue, error) {
-	// The agent bead's hook is not read (overseer ruling 2026-12-01): slung
-	// work is found by its assignee in the town and every rig database. With no
-	// town root there is no rig registry to enumerate, so the seat's own
-	// database is the only one.
 	var work []*beads.Issue
 	var err error
 	if ctx.TownRoot == "" {
+		// No town root means no rig registry: only the seat's own database is
+		// read, and its lookup error is returned below.
 		work, err = listAssignedActiveWork(open(rigBeadsRoot(ctx)), agentID)
 	} else {
+		// The agent bead's hook is not read (overseer ruling 2026-12-01):
+		// slung work is found by its assignee in the town and every rig
+		// database. A lookup error is returned, including one unreadable
+		// database and a missing or unreadable rigs registry (overseer
+		// accepted risk): a seat that cannot read every database cannot know
+		// it has no work, so prime fails loud instead of a false free seat.
 		openRig := func(_, dir string) beads.Client { return open(dir) }
 		work, err = listAssignedActiveWorkAllRigs(openRig, ctx.TownRoot, agentID)
 	}
