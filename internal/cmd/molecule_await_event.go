@@ -28,7 +28,6 @@ var (
 	awaitEventBackoffMult          int
 	awaitEventBackoffMax           string
 	awaitEventQuiet                bool
-	awaitEventAgentBead            string
 	awaitEventCleanup              bool
 	awaitEventContextCheckInterval string
 )
@@ -66,9 +65,9 @@ BEHAVIOR:
 4. With --cleanup, delete processed event files automatically
 
 BACKOFF MODE:
-Same as await-signal: base * multiplier^idle_cycles, capped at max.
-Idle cycles and backoff-until timestamp tracked on agent bead labels.
-If killed and restarted, backoff resumes from the stored backoff-until.
+--backoff-base sets the wait interval, capped by --backoff-max. await-event
+keeps no state on an agent bead, so there is no idle cycle to grow the
+interval from: every wait uses the base interval.
 
 CONTEXT-YIELD:
 When --context-check-interval is set, await-event returns early with reason
@@ -92,16 +91,11 @@ EXAMPLES:
   # Wait for refinery events with 10min timeout
   gt mol step await-event --channel refinery --timeout 10m
 
-  # Backoff mode with agent bead tracking
-  gt mol step await-event --channel refinery --agent-bead VAS-refinery \
-    --backoff-base 60s --backoff-mult 2 --backoff-max 10m
-
   # Auto-cleanup processed events
   gt mol step await-event --channel refinery --cleanup
 
   # Yield every 5m for context check during long idle waits
-  gt mol step await-event --channel refinery --agent-bead VAS-refinery \
-    --backoff-base 60s --backoff-mult 2 --backoff-max 15m --cleanup \
+  gt mol step await-event --channel refinery --cleanup \
     --context-check-interval 5m`,
 	RunE: runMoleculeAwaitEvent,
 }
@@ -141,8 +135,6 @@ func init() {
 		"Multiplier for exponential backoff (default: 2)")
 	moleculeAwaitEventCmd.Flags().StringVar(&awaitEventBackoffMax, "backoff-max", "",
 		"Maximum interval cap for backoff (e.g., 10m)")
-	moleculeAwaitEventCmd.Flags().StringVar(&awaitEventAgentBead, "agent-bead", "",
-		"Agent bead ID for tracking idle cycles")
 	moleculeAwaitEventCmd.Flags().BoolVar(&awaitEventQuiet, "quiet", false,
 		"Suppress output (for scripting)")
 	moleculeAwaitEventCmd.Flags().BoolVar(&awaitEventCleanup, "cleanup", false,
@@ -167,15 +159,16 @@ func runMoleculeAwaitEvent(cmd *cobra.Command, args []string) error {
 	return awaitEventFromFlags().run(townRoot)
 }
 
-// awaitEventRun is one gt mol await-event: its flags, where it writes, how
-// it reaches bd, and the lookups it makes. awaitEventFromFlags builds the
-// command's own; tests build one with an in-process bd, so they need no stub
-// on PATH, no chdir, no Setenv and no flag globals.
+// awaitEventRun is one gt mol await-event: its flags, where it writes, and
+// the lookups it makes. awaitEventFromFlags builds the command's own; tests
+// build one with an in-process bd, so they need no stub on PATH, no chdir, no
+// Setenv and no flag globals.
 type awaitEventRun struct {
-	channel, rig, agentBead, contextCheck string
-	quiet, json, cleanup                  bool
-	backoff                               awaitSignalBackoff
-	// db opens the agent bead's database; nil pins bd to it (agentBeadsDB).
+	channel, rig, contextCheck string
+	quiet, json, cleanup       bool
+	backoff                    awaitSignalBackoff
+	// db and beadsDir are the seam a test uses to prove the wait reaches no
+	// agent-bead client: run() reads neither.
 	db          func(beadsDir string) beads.Client
 	out         io.Writer
 	beadsDir    func() (string, error)
@@ -187,14 +180,12 @@ func awaitEventFromFlags() awaitEventRun {
 	return awaitEventRun{
 		channel:      awaitEventChannel,
 		rig:          awaitEventRig,
-		agentBead:    awaitEventAgentBead,
 		contextCheck: awaitEventContextCheckInterval,
 		quiet:        awaitEventQuiet,
 		json:         moleculeJSON,
 		cleanup:      awaitEventCleanup,
 		backoff:      awaitEventBackoffFromFlags(),
 		out:          os.Stdout,
-		beadsDir:     resolveAgentTrackingBeadsDir,
 		eventRig:     resolveEventRig,
 		drainNudges:  drainSessionNudges,
 	}
@@ -223,37 +214,9 @@ func (r awaitEventRun) run(townRoot string) error {
 		return fmt.Errorf("creating event directory: %w", err)
 	}
 
-	// Read current idle cycles and backoff window from agent bead
-	var idleCycles int
-	var backoffUntil time.Time
-	var beadsDir string
-	if r.agentBead != "" {
-		var wdErr error
-		beadsDir, wdErr = r.beadsDir()
-		if wdErr == nil {
-			labels, labErr := getAgentLabels(agentBeadsDB(r.db, beadsDir), r.agentBead)
-			if labErr != nil {
-				if !r.quiet && !r.json {
-					fmt.Fprintf(r.out, "%s Could not read agent bead (starting at idle=0): %v\n",
-						style.Dim.Render("⚠"), labErr)
-				}
-			} else {
-				if idleStr, ok := labels["idle"]; ok {
-					if n, parseErr := parseIntSimple(idleStr); parseErr == nil {
-						idleCycles = n
-					}
-				}
-				if untilStr, ok := labels["backoff-until"]; ok {
-					if ts, parseErr := parseIntSimple(untilStr); parseErr == nil && ts > 0 {
-						backoffUntil = time.Unix(int64(ts), 0)
-					}
-				}
-			}
-		}
-	}
-
-	// Calculate timeout (with backoff if configured)
-	fullTimeout, err := r.backoff.eventTimeout(idleCycles)
+	// await-event keeps no state on an agent bead, so there is no idle cycle
+	// to resume: a wait always starts at idle 0 and uses the base interval.
+	fullTimeout, err := r.backoff.eventTimeout(0)
 	if err != nil {
 		return fmt.Errorf("invalid timeout configuration: %w", err)
 	}
@@ -267,32 +230,11 @@ func (r awaitEventRun) run(townRoot string) error {
 		}
 	}
 
-	// Resume from backoff-until if interrupted (same pattern as await-signal)
 	timeout := fullTimeout
-	resumed := false
-	now := time.Now()
-	if r.agentBead != "" && !backoffUntil.IsZero() && backoffUntil.After(now) {
-		remaining := backoffUntil.Sub(now)
-		if remaining <= fullTimeout {
-			timeout = remaining
-			resumed = true
-			if !r.quiet && !r.json {
-				fmt.Fprintf(r.out, "%s Resuming backoff window (%v remaining)\n",
-					style.Dim.Render("↻"), remaining.Round(time.Second))
-			}
-		}
-	}
-
-	// Persist backoff-until for crash recovery.
-	// When resuming an existing window, keep the original deadline stable across
-	// context-yield re-entry instead of rewriting it on every invocation.
-	if r.agentBead != "" && beadsDir != "" && !resumed {
-		_ = setAgentBackoffUntil(agentBeadsDB(r.db, beadsDir), r.agentBead, now.Add(timeout))
-	}
 
 	if !r.quiet && !r.json {
-		fmt.Fprintf(r.out, "%s Awaiting event on channel %q (timeout: %v, idle: %d)...\n",
-			style.Dim.Render("⏳"), r.channel, timeout, idleCycles)
+		fmt.Fprintf(r.out, "%s Awaiting event on channel %q (timeout: %v, idle: 0)...\n",
+			style.Dim.Render("⏳"), r.channel, timeout)
 	}
 
 	startTime := time.Now()
@@ -306,39 +248,6 @@ func (r awaitEventRun) run(townRoot string) error {
 		return fmt.Errorf("event watch failed: %w", err)
 	}
 	result.Elapsed = time.Since(startTime)
-
-	// Update agent bead idle cycles and heartbeat
-	if r.agentBead != "" && beadsDir != "" {
-		// Always update heartbeat (both event and timeout) so witness doesn't
-		// think we're dead during long idle periods.
-		_ = updateAgentHeartbeat(agentBeadsDB(r.db, beadsDir), r.agentBead)
-
-		if result.Reason == "timeout" {
-			newIdle := idleCycles + 1
-			if setErr := setAgentIdleCycles(agentBeadsDB(r.db, beadsDir), r.agentBead, newIdle); setErr != nil {
-				if !r.quiet && !r.json {
-					fmt.Fprintf(r.out, "%s Failed to update idle count: %v\n",
-						style.Dim.Render("⚠"), setErr)
-				}
-			} else {
-				result.IdleCycles = newIdle
-			}
-		} else if result.Reason == "event" {
-			// Reset idle on event received
-			if idleCycles > 0 {
-				_ = setAgentIdleCycles(agentBeadsDB(r.db, beadsDir), r.agentBead, 0)
-			}
-			result.IdleCycles = 0
-		}
-		// For "context-yield": idle cycles unchanged — we yielded early for context
-		// assessment, not because the full backoff window elapsed.
-
-		// Keep the backoff window across context-yield so the next invocation
-		// resumes the remaining wait instead of restarting the same idle tier.
-		if result.Reason == "event" || result.Reason == "timeout" {
-			_ = clearAgentBackoffUntil(agentBeadsDB(r.db, beadsDir), r.agentBead)
-		}
-	}
 
 	// Cleanup event files if requested
 	if r.cleanup && result.Reason == "event" {
