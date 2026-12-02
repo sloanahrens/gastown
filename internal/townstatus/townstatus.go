@@ -396,12 +396,13 @@ func (src *hookRecordSource) facts(s intent.Seat) (seatfacts.Facts, error) {
 	return src.read(src.townRoot, s)
 }
 
-// hookBead answers the hook, state and cleanup status an agent bead's polecat seat resolves to,
-// and reports whether the bead may be published. An answered record writes its work bead, state
-// and cleanup status onto issue; an empty or silent one keeps the bead's values, so a seat with
-// finished work never reads as free. A record that cannot be read, or whose work bead is not a
-// bead id, names its path in status.AgentBeadsUnread and publishes nothing for the seat; another
-// role's bead is never read.
+// hookBead answers the hook and state an agent bead's polecat seat resolves
+// to, and reports whether the bead may be published. An answered record writes
+// its work bead and state onto issue; an empty or silent one keeps the bead's
+// values, so a seat with finished work never reads as free. A record that
+// cannot be read, or whose work bead is not a bead id, names its path in
+// status.AgentBeadsUnread and publishes nothing for the seat; another role's
+// bead is never read.
 func (src *hookRecordSource) hookBead(id string, issue *beads.Issue, status *TownStatus, mu *sync.Mutex) (hookID string, known bool) {
 	// Use the HookBead field from the database column; fall back for legacy beads.
 	hookID = issue.HookBead
@@ -442,12 +443,12 @@ func (src *hookRecordSource) hookBead(id string, issue *beads.Issue, status *Tow
 		}
 		// ResolveAgentState reads the description's agent_state before the
 		// column, so the record's state is written there to be the one the
-		// status shows; the same write carries the record's cleanup status.
-		// Re-formatting preserves the fields ParseAgentFields models.
+		// status shows. Re-formatting preserves the fields ParseAgentFields
+		// models, including the bead's own cleanup status, which the record
+		// does not supply.
 		parsed := beads.ParseAgentFields(issue.Description)
 		parsed.AgentState = fields.AgentState
 		parsed.HookBead = hookID
-		parsed.CleanupStatus = fields.CleanupStatus
 		issue.Description = beads.FormatAgentDescription(issue.Title, parsed)
 	}
 	return hookID, true
