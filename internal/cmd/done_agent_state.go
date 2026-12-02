@@ -355,9 +355,11 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 		// pending carries, and the work bead it was on. TurnState stays empty:
 		// those refusals leave the session up to retry the same turn, so no
 		// agent state has ended. The agent bead is left as it was; the record
-		// is the copy readers use, and a seat whose record carries no cleanup
-		// status goes to the full check rather than being freed as clean
-		// (gt-pnce0z).
+		// is the copy readers use. A record that names a work bead answers the
+		// reclaim with its cleanup status, an empty one included: an empty
+		// status is unsafe, so the seat goes to the full check. A record that
+		// answers no state falls back to the agent bead's last cleanup_status,
+		// which may be stale; the overseer accepted that window (gt-pnce0z).
 		e.recordTurnEnd(townRoot, roleInfo, intent.TurnEnd{
 			CleanupStatus: cleanupStatusFromPending(pending),
 			ExitType:      exitType,
