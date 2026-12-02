@@ -392,6 +392,22 @@ func dashboardTailOptions(townRoot string, cutoff time.Time, loc *time.Location,
 	}
 }
 
+// dashboardTailSources is the feed's source list: buildTailSources's, with the
+// watch source reduced to the attention transitions alone, leaving out the
+// monitors' stale alerts file, which gt tail keeps (gt-d9djvn).
+func dashboardTailSources(o tailOptions) ([]tailSource, []tailLine, error) {
+	sources, preface, err := buildTailSources(o)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, s := range sources {
+		if _, ok := s.(*tailWatchSource); ok {
+			sources[i] = newTailWatchAttentionSource(o.townRoot, o.cutoff, o.now)
+		}
+	}
+	return sources, preface, nil
+}
+
 // dashboardGatewayReader is the feed's gateway reader: the pusher the daemon
 // sends the workspace with, built from the URL and token settings the doctor
 // reads. It is nil when either is unset, so the feed leaves the source out.
@@ -460,7 +476,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	if seam.observe != nil {
 		seam.observe(tailOpts)
 	}
-	sources, preface, err := buildTailSources(tailOpts)
+	sources, preface, err := dashboardTailSources(tailOpts)
 	if err != nil {
 		return nil, nil, err
 	}
