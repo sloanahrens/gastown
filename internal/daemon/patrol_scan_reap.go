@@ -17,6 +17,8 @@ import (
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
+	"github.com/steveyegge/gastown/internal/seatfacts"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // The reap pass's host half: patrolscan decides which seats may go, this file
@@ -357,8 +359,10 @@ func exitCodeOf(err error) int {
 
 // IdleSince is the later of the seat's agent bead update and its hooked work
 // bead's close (its last update when never closed); a parked seat also counts
-// its park time. An unreadable input is an error; a seat with no readable
-// input is the zero time, which the pure pass reads as not eligible.
+// its park time. The hooked work bead is the record's state bead, else its last
+// work bead, else the agent bead's (gt-ekiafn). An unreadable input is an
+// error; a seat with no readable input is the zero time, which the pure pass
+// reads as not eligible.
 func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	if !h.reapCoversRig(rig) {
 		return time.Time{}, h.reapNotCovered(rig)
@@ -378,7 +382,18 @@ func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	}
 	since = laterTime(since, updated)
 
-	if hook := hookBeadRef(agent); hook != "" {
+	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, polecat)))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read the seat facts of %s/%s: %w", rig, polecat, err)
+	}
+	_, hook, _ := seatfacts.State(facts)
+	if hook == "" {
+		hook = facts.LastWorkBead
+	}
+	if hook == "" {
+		hook = hookBeadRef(agent)
+	}
+	if hook != "" {
 		work, err := h.readBeads(rig).Show(hook)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("bd show %s: %w", hook, err)
@@ -410,9 +425,9 @@ func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	return since, nil
 }
 
-// hookBeadRef is the seat's hooked work bead, the source of the grace clock's
-// close time. The direct-tracking model leaves the agent bead's hook_bead
-// empty for some seats, so its last source issue is the fallback (gt-14a).
+// hookBeadRef is the agent bead's reference to the seat's hooked work bead.
+// The direct-tracking model leaves the agent bead's hook_bead empty for some
+// seats, so its last source issue is the fallback (gt-14a).
 func hookBeadRef(agent *beads.Issue) string {
 	if agent.HookBead != "" {
 		return agent.HookBead
