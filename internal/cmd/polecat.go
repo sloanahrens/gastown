@@ -18,9 +18,11 @@ import (
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/tmux"
@@ -3375,8 +3377,8 @@ type nukeDeps struct {
 	// ResetAgentBead resets the seat's agent bead for reuse when its worktree is
 	// already gone. nil: resetPolecatAgentBeadForReuse, which reads bd.
 	ResetAgentBead func(rigName, polecatName string) error
-	// ReadHook reads a seat with no polecat record's hook_bead from its agent
-	// bead. nil: bd, through readAgentHookBeadFn.
+	// ReadHook reads a seat with no polecat record's hooked bead from its
+	// seat record, else its agent bead. nil: readAgentHookBeadFn.
 	ReadHook func() string
 	// Out receives the nuke's own step lines (session, preserve, worktree,
 	// branch); the helpers it calls keep their writers. nil: os.Stdout.
@@ -3874,8 +3876,8 @@ type nukeHookedWork struct {
 
 // startNukeHookedWork decides what happens to the nuked polecat's hooked work
 // bead before the sandbox is removed. The bead is the polecat record's issue
-// or, for a polecat reaped before its nuke, the agent bead's hook_bead
-// (readHook). Only a bead still held by this polecat is touched. Surviving work
+// or, for a polecat reaped before its nuke, the bead readHook names.
+// Only a bead still held by this polecat is touched. Surviving work
 // — or an unknown answer — keeps the hook for now; otherwise the bead is
 // released through the shared compare-and-release helper. Returns nil when
 // there is nothing left to settle after removal.
@@ -3969,9 +3971,39 @@ func (h *nukeHookedWork) finish() {
 // readAgentHookBeadFn is a seam for tests.
 var readAgentHookBeadFn = readAgentHookBead
 
-// readAgentHookBead returns the hook_bead recorded on a polecat's agent bead,
-// or "" when it cannot be read.
+// readAgentHookBeadWith answers the work bead a seat's intent record holds,
+// read at the town root derived from the rig's path, or readBead when the
+// record is silent or unreadable. An unreadable record warns, naming the
+// seat, and answers readBead rather than failing: this reader only finds a
+// work bead to release before the seat is removed, and the nuke's recovery
+// verdict has already gated that removal, so an empty answer would leave the
+// bead assigned to a removed seat, which the dead-hooked patrol reaps, and
+// never makes a seat read as free.
+func readAgentHookBeadWith(warn io.Writer, r *rig.Rig, rigName, polecatName string,
+	readFacts func(townRoot string, seat intent.Seat) (seatfacts.Facts, error), readBead func() string) string {
+	seat := polecatIntentSeat(rigName, polecatName)
+	facts, err := readFacts(filepath.Dir(r.Path), seat)
+	if err != nil {
+		fmt.Fprintf(warn, "  %s could not read the intent record of %s/polecats/%s: %v; using its agent bead's hook\n",
+			style.Warning.Render("Warning:"), rigName, polecatName, err)
+		return readBead()
+	}
+	if _, bead, answered := seatfacts.State(facts); answered {
+		return bead
+	}
+	return readBead()
+}
+
+// readAgentHookBead returns the work bead of a polecat's seat record when the
+// record answers, and otherwise the hook_bead recorded on its agent bead.
 func readAgentHookBead(r *rig.Rig, rigName, polecatName string) string {
+	return readAgentHookBeadWith(os.Stderr, r, rigName, polecatName, seatfacts.Read,
+		func() string { return agentBeadHookBead(r, rigName, polecatName) })
+}
+
+// agentBeadHookBead returns the hook_bead recorded on a polecat's agent bead,
+// or "" when it cannot be read.
+func agentBeadHookBead(r *rig.Rig, rigName, polecatName string) string {
 	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
 	issue, err := beads.New(r.Path).ForAgentBead().Show(agentBeadID)
 	if err != nil || issue == nil {
