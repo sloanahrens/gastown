@@ -464,8 +464,8 @@ func dashStateRank(state string) int {
 	return 8
 }
 
-// dashSeatKey is what a cached classification depends on: the agent bead's
-// last write, the work assigned to the polecat, whether its session is up,
+// dashSeatKey is what a cached classification depends on: the seat's spawn
+// grace clock, the work assigned to the polecat, whether its session is up,
 // whether it is inside its spawn grace window, and the agent record its row is
 // built from. The grace is a function of time alone, so without it a polecat
 // that just left its grace would keep the "spawning" reading until the ttl.
@@ -473,8 +473,8 @@ func dashStateRank(state string) int {
 // needs no edit here; a nil record (no agent bead) hashes the empty struct.
 // The id is quoted so its free text cannot spell a separator and pass for
 // another part.
-func dashSeatKey(updatedAt, now time.Time, grace time.Duration, activeID string, running bool, fields ...*beads.AgentFields) string {
-	inGrace := !updatedAt.IsZero() && now.Sub(updatedAt) < grace
+func dashSeatKey(clock, now time.Time, grace time.Duration, activeID string, running bool, fields ...*beads.AgentFields) string {
+	inGrace := !clock.IsZero() && now.Sub(clock) < grace
 	record := beads.AgentFields{}
 	if len(fields) > 0 && fields[0] != nil {
 		record = *fields[0]
@@ -485,14 +485,14 @@ func dashSeatKey(updatedAt, now time.Time, grace time.Duration, activeID string,
 		encoded = []byte(fmt.Sprintf("%#v", record))
 	}
 	sum := sha256.Sum256(encoded)
-	return fmt.Sprintf("%d:%q:%t:%t:%s", updatedAt.UnixNano(), activeID, running, inGrace, hex.EncodeToString(sum[:]))
+	return fmt.Sprintf("%d:%q:%t:%t:%s", clock.UnixNano(), activeID, running, inGrace, hex.EncodeToString(sum[:]))
 }
 
 // dashSeatCache keeps a polecat's classification between refreshes. The
 // classification includes a live git probe of its worktree (the same one gt
 // polecat list pays per seat), and an idle polecat's worktree does not change
-// on its own, so the result is reused until the polecat's agent bead, its
-// assigned work or its session changes, or ttl passes.
+// on its own, so the result is reused until the seat's clock, its agent
+// fields, its assigned work or its session changes, or ttl passes.
 type dashSeatCache struct {
 	ttl time.Duration
 	now func() time.Time
@@ -506,6 +506,8 @@ type dashSeatCache struct {
 	storeOpts []beads.Option
 	// seatRead answers a seat's agent fields; nil is townSeatAgentFields.
 	seatRead seatFieldsReader
+	// clockRead answers a seat's intent record; nil reads the town's record.
+	clockRead func(townRoot, rigName, polecatName string) (intent.Record, error)
 
 	mu sync.Mutex
 	m  map[string]dashSeatCached
@@ -609,7 +611,14 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 	if seatRead == nil {
 		seatRead = townSeatAgentFields
 	}
-	now := time.Now()
+	clockRead := cache.clockRead
+	if clockRead == nil {
+		clockRead = func(townRoot, rig, name string) (intent.Record, error) {
+			return intent.Read(townRoot, polecatIntentSeat(rig, name))
+		}
+	}
+	// The grace and the cache's ttl share one clock, so a test injects both.
+	now := cache.now()
 	var seats []dashSeat
 	for _, rig := range rigs {
 		rigPath := filepath.Join(townRoot, rig)
@@ -658,18 +667,28 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 			if active[name] != nil {
 				activeID = active[name].ID
 			}
-			// The agent bead's last write is the spawn grace's clock. It is
-			// also the dispatch time's fallback: the seat's bead clock stands in
-			// when the events log holds no dispatch for the bead (gt-tzbtf).
-			updatedAt := polecat.AgentBeadUpdatedAt(agentBead)
+			// The agent bead's last write is the dispatch time's fallback when
+			// the events log holds no dispatch for the bead (gt-tzbtf). The
+			// grace and the cache key take the seat's record clock instead: its
+			// sling, else its last write, else the bead's last write for a
+			// silent record; an unreadable record gives no grace.
+			beadUpdated := polecat.AgentBeadUpdatedAt(agentBead)
+			clock := beadUpdated
+			if rec, recErr := clockRead(townRoot, rig, name); recErr != nil {
+				clock = time.Time{}
+			} else if !rec.SlungAt.IsZero() {
+				clock = rec.SlungAt
+			} else if !rec.UpdatedAt.IsZero() {
+				clock = rec.UpdatedAt
+			}
 			var hookedAt time.Time
 			if activeID != "" {
-				hookedAt = dashHookTime(townRoot, updatedAt, active[name], dispatched, dispatches)
+				hookedAt = dashHookTime(townRoot, beadUpdated, active[name], dispatched, dispatches)
 			}
 			// One record feeds both the key and the row, so a field changing
-			// without the bead's write time still rebuilds the row.
+			// without the record's clock still rebuilds the row.
 			fields, seatErr := fieldsBySeat[name], seatErrs[name]
-			key := dashSeatKey(updatedAt, now, spawnWindow, activeID, running, fields)
+			key := dashSeatKey(clock, now, spawnWindow, activeID, running, fields)
 			id := rig + "/" + name
 			// A classification made without a session list is not the polecat's:
 			// it is neither read from nor written to the cache. A record read
@@ -684,7 +703,7 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 					mrLoaded = true
 				}
 				env := polecatListInventoryEnv(rigPath, rig, name, mrIndex, polecatActiveMRReader{index: mrIndex, bd: rigBeads},
-					polecatSpawnFacts{UpdatedAt: polecat.AgentBeadUpdatedAt(agentBead), Grace: spawnWindow, Now: now})
+					polecatSpawnFacts{UpdatedAt: clock, Grace: spawnWindow, Now: now})
 				if seatErr != nil {
 					item = buildPolecatInventoryItemFromEvidence(rig, name, fields, polecatActiveWorkLookupError(seatErr), sessions, env)
 				} else {
