@@ -176,3 +176,23 @@ func liveArgAfter(container map[string]any, flag string) (string, bool, error) {
 	}
 	return value, found, nil
 }
+
+// liveResource is the quantity at resources.<kind>.<resource> of the container,
+// and whether it is set. It has no error return, so a shape it cannot read
+// answers absent; a quantity set to the empty string answers "", true, so unset
+// stays distinct from empty.
+func liveResource(container map[string]any, kind, resource string) (string, bool) {
+	resources, ok := container["resources"].(map[string]any)
+	if !ok {
+		return "", false
+	}
+	quantities, ok := resources[kind].(map[string]any)
+	if !ok {
+		return "", false
+	}
+	quantity, ok := quantities[resource].(string)
+	if !ok {
+		return "", false
+	}
+	return quantity, true
+}
