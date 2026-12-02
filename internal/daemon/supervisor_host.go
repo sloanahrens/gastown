@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/session"
@@ -17,8 +16,7 @@ import (
 // The daemon hosts the town's long-lived supervisor (ADR 0003,
 // gt-4k3fj.3). Every kill or restart the daemon makes goes through
 // d.sup().Kill or d.sup().Restart; this file wires the verbs to the daemon's
-// tmux, the role managers that start sessions, the escalation channel and
-// the agent-bead display mirror.
+// tmux, the role managers that start sessions and the escalation channel.
 
 // sup returns the daemon's supervisor, building it on first use so a Daemon
 // built as a struct literal (every unit test) gets one over its own tmux.
@@ -37,12 +35,6 @@ func (d *Daemon) sup() *supervisor.Supervisor {
 			},
 			Logf: d.logger.Printf,
 			Now:  d.clk().Now,
-		}
-		// The mirror shells out to bd, so it runs only in a daemon that
-		// resolved one; a test daemon has no bdPath and never reaches the
-		// real store.
-		if d.bdPath != "" {
-			opts.Mirror = d.mirrorAgentBead
 		}
 		if d.restartSeatFn != nil {
 			opts.Restart = d.restartSeatFn
@@ -81,30 +73,6 @@ func declineIf(err error, declined ...error) error {
 		}
 	}
 	return err
-}
-
-// mirrorAgentBead writes the seat's hold to its agent bead for display
-// (dashboards). Only a hold is mirrored: it is the one state the bead shows
-// that the supervisor decides. Never read back.
-func (d *Daemon) mirrorAgentBead(seat supervisor.Seat, rec intent.Record) error {
-	if !rec.Held() {
-		return nil
-	}
-	id := d.agentBeadIDForSeat(seat)
-	if id == "" {
-		return nil
-	}
-	return beads.UpdateAgentState(beads.New(d.config.TownRoot), id, string(beads.AgentStatePaused))
-}
-
-// agentBeadIDForSeat returns the seat's agent bead ID, or "" for a seat with
-// none.
-func (d *Daemon) agentBeadIDForSeat(seat supervisor.Seat) string {
-	if seat.Rig == "" {
-		return ""
-	}
-	prefix := beads.GetPrefixForRig(d.config.TownRoot, seat.Rig)
-	return beads.AgentBeadIDWithPrefix(prefix, seat.Rig, string(seat.Role), seat.Name)
 }
 
 // assessSeat runs the one liveness function for a seat against its session,
