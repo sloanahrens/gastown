@@ -3885,7 +3885,7 @@ func (m *Manager) Get(name string) (*Polecat, error) {
 // - StateWorking: issue status set to in_progress
 // SetAgentState updates the agent bead's agent_state field.
 // This is called after a polecat session successfully starts to transition
-// from "spawning" to "working", making gt polecat identity show accurate status.
+// from "spawning" to "working", keeping the agent bead's status accurate.
 // Valid states: "spawning", "working", "done", "stuck", "idle"
 func (m *Manager) SetAgentState(name string, state string) error {
 	agentID := m.agentBeadID(name)

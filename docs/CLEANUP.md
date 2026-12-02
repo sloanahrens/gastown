@@ -21,7 +21,6 @@ A comprehensive catalog of all cleanup-related commands in the gastown/beads eco
 | `gt polecat gc <rig>` | GC stale polecat branches (orphaned, old timestamped) |
 | `gt polecat stale <rig>` | Detects stale polecats; `--cleanup` auto-nukes them |
 | `gt polecat check-recovery` | Pre-nuke safety check (SAFE_TO_NUKE vs NEEDS_RECOVERY) |
-| `gt polecat identity remove <rig> <name>` | Removes a polecat identity |
 | `gt done` | Polecat self-cleaning: pushes branch, marks the bead `gt:ready-to-land`, preserves handoff metadata, kills own session. No landing for `--status ESCALATED\|DEFERRED` |
 
 **What "landed" means to `check-recovery`.** Work is landed when its content is
