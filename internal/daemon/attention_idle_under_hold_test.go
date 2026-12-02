@@ -14,6 +14,14 @@ import (
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
+// idleUnderHoldUnreadableLandings leaves rig's landings file with a line the
+// reader cannot parse, so reading the landings fails naming that rig.
+func idleUnderHoldUnreadableLandings(t *testing.T, town, rig string) {
+	t.Helper()
+	f := appendIdleUnderHoldLanding(t, town, rig, idleUnderHoldNowAt.Add(-5*time.Minute))
+	require.NoError(t, os.WriteFile(f.Path, []byte("{not json\n"), 0o600))
+}
+
 // idleUnderHoldNowAt is the clock the collector tests read at.
 var idleUnderHoldNowAt = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 
@@ -80,6 +88,47 @@ func TestCollectIdleUnderHoldReadFailsLoud(t *testing.T) {
 			items, err := idleUnderHoldSources(d).collectIdleUnderHold(context.Background())
 			require.NoError(t, err)
 			require.Len(t, items, 1, "a failed read raises one item")
+			require.Equal(t, "hold:idle", items[0].Key)
+			require.Contains(t, items[0].Summary, tc.wantSay)
+		})
+	}
+}
+
+// TestCollectIdleUnderHoldReadsOnlyWhenHeld pins what the collector reads
+// around the hold (gt-0ew5aa): a town with no red hold raises no item and reads
+// neither the landings nor the ticks, so an unreadable landings file cannot
+// raise one; a held reason with an unreadable landings file raises the item
+// naming the landing read.
+func TestCollectIdleUnderHoldReadsOnlyWhenHeld(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		setup   func(t *testing.T, d *Daemon)
+		wantSay string
+	}{
+		{"no hold reads no landings and no ticks", func(t *testing.T, d *Daemon) {
+			idleUnderHoldUnreadableLandings(t, d.config.TownRoot, "alpha")
+		}, ""},
+		{"a held reason names the failed landing read", func(t *testing.T, d *Daemon) {
+			idleUnderHoldHold(t, d)
+			idleUnderHoldUnreadableLandings(t, d.config.TownRoot, "alpha")
+			d.dispatchTicks = idleUnderHoldFreeTick()
+		}, "could not read the landings"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: DefaultConfig(t.TempDir())}
+			tc.setup(t, d)
+			src := idleUnderHoldSources(d)
+			src.landingRigs = func() []string { return []string{"alpha"} }
+
+			items, err := src.collectIdleUnderHold(context.Background())
+			require.NoError(t, err)
+			if tc.wantSay == "" {
+				require.Empty(t, items, "a town with no hold raises nothing")
+				return
+			}
+			require.Len(t, items, 1)
 			require.Equal(t, "hold:idle", items[0].Key)
 			require.Contains(t, items[0].Summary, tc.wantSay)
 		})
