@@ -4,9 +4,10 @@
 # and each shard runs a disjoint part of that list. The package is RED when a
 # listed test did not run in any shard (gt-rw118).
 #
-# ./internal/cmd is back on for gt-1wgk6b, now that gt-d7ngi0 reads the shard's
-# coverage from test2json events and gt-n52p1s puts a capture error or signal
-# death in the package log. The next scheduled sweeps under normal load are the
-# proof; the way back is to comment the line out again.
+# ./internal/cmd is off again: sharded, it went RED in 9 of the 18 sweeps after
+# it went on at 2026-12-01 20:55Z (gt-5bbmmm), when the three shard Dolt ports
+# fail together within 15 seconds and then one is refused. The way forward: the
+# re-enable is a bead of the test-server plan chain, gated on the data of
+# gt-bttjnf and gt-f4yipb.
 #
-./internal/cmd 3
+# ./internal/cmd 3
