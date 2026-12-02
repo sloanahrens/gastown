@@ -26,6 +26,43 @@ func clearTown(t *testing.T, state, exit string) (*patrolScanHost, *beadsfake.Fa
 	return &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}}, openRecoveryBeads: func([]string) beads.Client { return db }}, db, town, id
 }
 
+// beadCallCounter wraps an agent-bead store and counts calls to four of the
+// client's methods: Show, ShowMultiple, List and Update. It counts four, not
+// every method of beads.Client: a call through any other method passes through
+// without incrementing calls, so a zero count proves these four were not called,
+// not that no agent-bead method was.
+type beadCallCounter struct {
+	beads.Client
+	calls int
+}
+
+func (c *beadCallCounter) Show(id string) (*beads.Issue, error) {
+	c.calls++
+	return c.Client.Show(id)
+}
+
+func (c *beadCallCounter) ShowMultiple(ids []string) (map[string]*beads.Issue, error) {
+	c.calls++
+	return c.Client.ShowMultiple(ids)
+}
+
+func (c *beadCallCounter) List(opts beads.ListOptions) ([]*beads.Issue, error) {
+	c.calls++
+	return c.Client.List(opts)
+}
+
+func (c *beadCallCounter) Update(id string, opts beads.UpdateOptions) error {
+	c.calls++
+	return c.Client.Update(id, opts)
+}
+
+// countBeadCalls routes the host's agent-bead store through a counter.
+func countBeadCalls(h *patrolScanHost, db *beadsfake.Fake) *beadCallCounter {
+	c := &beadCallCounter{Client: db}
+	h.openRecoveryBeads = func([]string) beads.Client { return c }
+	return c
+}
+
 // seedTurn writes the seat's record with a turn that ended at clearEnded.
 func seedTurn(t *testing.T, town, turnState, exit string) {
 	t.Helper()
@@ -62,16 +99,26 @@ func wantRecord(t *testing.T, town, state, exit string) {
 	}
 }
 
-// TestTurnEndClearRecord: the record's stuck facts clear with the bead's, and a
-// later note with the same ended time does not restore them.
-func TestTurnEndClearRecord(t *testing.T) {
+func wantNoBeadCalls(t *testing.T, c *beadCallCounter) {
+	t.Helper()
+	if c.calls != 0 {
+		t.Fatalf("agent-bead calls = %d; want none", c.calls)
+	}
+}
+
+// TestAgentBeadRetireClearStuckExit: a record that reads stuck with the wanted
+// exit clears with no agent-bead call at all, and the bead keeps reading stuck
+// whatever it says.
+func TestAgentBeadRetireClearStuckExit(t *testing.T) {
 	t.Parallel()
 	h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
+	calls := countBeadCalls(h, db)
 	seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
 	if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err != nil || !changed {
 		t.Fatalf("ClearStuckExit = %v, %v; want true, nil", changed, err)
 	}
-	wantBead(t, db, id, string(beads.AgentStateIdle), "")
+	wantNoBeadCalls(t, calls)
+	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
 	if rec, err := intent.Read(town, clearSeat); err != nil || rec.TurnState != "" || rec.ExitType != "" || !rec.TurnEndedAt.Equal(clearEnded) {
 		t.Fatalf("record = %+v (read error %v); want turn and exit empty, TurnEndedAt %s", rec, err, clearEnded)
 	}
@@ -81,117 +128,89 @@ func TestTurnEndClearRecord(t *testing.T) {
 	wantRecord(t, town, "", "")
 }
 
-// TestTurnEndClearLeavesOther: another exit type, a turn that ended done, or no
-// record at all answers false and writes nothing, even though the agent bead
-// reads stuck: the record alone decides.
-func TestTurnEndClearLeavesOther(t *testing.T) {
+// TestAgentBeadRetireClearStuckExitNoMatchAndError: a record that does not
+// match answers false, an unreadable one is an error, and neither makes an
+// agent-bead call or rewrites the record.
+func TestAgentBeadRetireClearStuckExitNoMatchAndError(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, state, exit string
-		seed              bool
+		seed, unreadable  bool
+		wantErr           bool
 	}{
-		{"another exit type", string(beads.AgentStateStuck), done.ExitDeferred, true},
-		{"turn state done", string(beads.AgentStateDone), done.ExitEscalated, true},
-		{"no record at all", "", "", false},
+		{name: "another exit type", state: string(beads.AgentStateStuck), exit: done.ExitDeferred, seed: true},
+		{name: "turn state done", state: string(beads.AgentStateDone), exit: done.ExitEscalated, seed: true},
+		{name: "no record at all"},
+		{name: "unreadable record", state: string(beads.AgentStateStuck), exit: done.ExitEscalated, seed: true, unreadable: true, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
-			var before []byte
+			calls := countBeadCalls(h, db)
 			if tc.seed {
 				seedTurn(t, town, tc.state, tc.exit)
-				data, err := os.ReadFile(clearSeat.Path(town))
-				if err != nil {
+			}
+			broken := []byte("{not json")
+			if tc.unreadable {
+				if err := os.WriteFile(clearSeat.Path(town), broken, 0o644); err != nil {
 					t.Fatal(err)
 				}
-				before = data
 			}
-			if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err != nil || changed {
+			changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated)
+			if tc.wantErr {
+				if err == nil || changed {
+					t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
+				}
+			} else if err != nil || changed {
 				t.Fatalf("ClearStuckExit = %v, %v; want false, nil", changed, err)
 			}
+			wantNoBeadCalls(t, calls)
 			wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
-			after, err := os.ReadFile(clearSeat.Path(town))
-			if !tc.seed {
-				if !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("record file = %q, %v; want it never created", after, err)
+			if tc.unreadable {
+				if after, err := os.ReadFile(clearSeat.Path(town)); err != nil || string(after) != string(broken) {
+					t.Fatalf("unreadable record rewritten to %s (read error %v)", after, err)
 				}
 				return
 			}
-			if err != nil || string(after) != string(before) {
-				t.Fatalf("record = %s (read error %v); want it unchanged at %s", after, err, before)
+			if !tc.seed {
+				if _, err := os.ReadFile(clearSeat.Path(town)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("record file exists (read error %v); want it never created", err)
+				}
+				return
 			}
+			wantRecord(t, town, tc.state, tc.exit)
 		})
 	}
 }
 
-type failingUpdateClient struct {
-	beads.Client
-	err error
-}
-
-func (c failingUpdateClient) Update(string, beads.UpdateOptions) error { return c.err }
-
-// TestTurnEndClearFails: an unwritable record errors with the bead untouched
-// and a retry after repair finishes it; a failed bead update errors after the
-// record clears; an unreadable record errors with its bytes unchanged.
+// TestTurnEndClearFails: an unwritable record errors with its file and the
+// agent bead unchanged, and a retry after repair clears it.
 func TestTurnEndClearFails(t *testing.T) {
 	t.Parallel()
-	t.Run("record write fails", func(t *testing.T) {
-		t.Parallel()
-		h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
-		seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
-		// A file where the record's lock directory belongs fails the record write.
-		blocked := filepath.Join(town, ".runtime", "locks")
-		if err := os.RemoveAll(blocked); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(blocked, []byte("x"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err == nil || changed {
-			t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
-		}
-		// The bead reset runs first and succeeds; the failed record clear
-		// leaves the record stuck, so the next pass retries the repeatable
-		// reset and then the clear.
-		wantBead(t, db, id, string(beads.AgentStateIdle), "")
-		wantRecord(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
-		if err := os.Remove(blocked); err != nil {
-			t.Fatal(err)
-		}
-		if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err != nil || !changed {
-			t.Fatalf("ClearStuckExit after repair = %v, %v; want true, nil", changed, err)
-		}
-		wantBead(t, db, id, string(beads.AgentStateIdle), "")
-		wantRecord(t, town, "", "")
-	})
-	t.Run("bead update fails", func(t *testing.T) {
-		t.Parallel()
-		h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
-		seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
-		h.openRecoveryBeads = func([]string) beads.Client { return failingUpdateClient{Client: db, err: errors.New("refused")} }
-		if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err == nil || changed {
-			t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
-		}
-		// The failed reset runs before the record clear, so the record is
-		// untouched and the next pass retries both.
-		wantRecord(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
-		wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
-	})
-	t.Run("record unreadable", func(t *testing.T) {
-		t.Parallel()
-		h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
-		seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
-		broken := []byte("{not json")
-		if err := os.WriteFile(clearSeat.Path(town), broken, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err == nil || changed {
-			t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
-		}
-		wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
-		if after, err := os.ReadFile(clearSeat.Path(town)); err != nil || string(after) != string(broken) {
-			t.Fatalf("unreadable record rewritten to %s (read error %v)", after, err)
-		}
-	})
+	h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
+	calls := countBeadCalls(h, db)
+	seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
+	// A file where the record's lock directory belongs fails the record write.
+	blocked := filepath.Join(town, ".runtime", "locks")
+	if err := os.RemoveAll(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocked, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err == nil || changed {
+		t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
+	}
+	wantNoBeadCalls(t, calls)
+	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
+	wantRecord(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err != nil || !changed {
+		t.Fatalf("ClearStuckExit after repair = %v, %v; want true, nil", changed, err)
+	}
+	wantNoBeadCalls(t, calls)
+	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
+	wantRecord(t, town, "", "")
 }
