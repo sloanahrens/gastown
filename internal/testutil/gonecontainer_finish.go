@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"time"
 )
 
 // reportContainerAtFinish says how the shared test Dolt container ended when
@@ -18,4 +19,25 @@ func reportContainerAtFinish(w io.Writer, code int, state containerState, logTai
 	defer cancel()
 	fmt.Fprintf(w, "shared test Dolt container at exit (test binary exit code %d): %s\n",
 		code, goneContainerDetail(ctx, state, logTail))
+}
+
+// snapshotContainerAtFinish reads how the shared container ended while it
+// still exists, and returns reads that replay those values. The dockerContainerReads
+// closures do Docker I/O when called, and the teardown removes the container,
+// so Finish takes the reads here and reports after the exit code is final.
+func snapshotContainerAtFinish(state containerState, logTail containerLog) (containerState, containerLog) {
+	if state == nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), goneContainerReadTimeout)
+	defer cancel()
+	status, exitCode, oomKilled, finished, err := state(ctx)
+	replayState := func(context.Context) (string, int, bool, time.Time, error) {
+		return status, exitCode, oomKilled, finished, err
+	}
+	if logTail == nil {
+		return replayState, nil
+	}
+	tail, logErr := logTail(ctx)
+	return replayState, func(context.Context) (string, error) { return tail, logErr }
 }
