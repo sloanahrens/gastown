@@ -766,10 +766,10 @@ if [[ "${1:-}" == -C ]]; then wd="${2##*/}"; shift 2; fi
 echo "go $1 GT_TEST_DOCKER=${GT_TEST_DOCKER:-unset}" >>"$STUB_LOG"
 [[ "$wd" == tracker ]] && echo "go $1 in tracker" >>"$STUB_LOG"
 if [[ "$1" == test && -n "${STUB_GO_INTERRUPT:-}" ]]; then
-  # Signal the recipe shell (the parent), then wait to be killed.
+  # The pid lets the case see whether the trap killed this stub (gt-i1ccwg).
+  echo "$$" >"${STUB_LOG}.pid"
   kill -TERM "$PPID"
   sleep 20
-  echo "go test survived the interrupt" >>"$STUB_LOG"
 fi
 # STUB_GO_FAIL_DIR limits the failure to a run inside that directory name, or
 # (with a leading !) to a run anywhere else.
@@ -916,8 +916,8 @@ else
 fi
 
 # An interrupted gate stops the Go suite and exits red. The stub go run
-# signals the recipe shell (its parent) and then waits to be killed; a trap
-# that did not fire would let it finish and the gate would pass.
+# records its pid, signals the recipe shell (its parent), and waits to be
+# killed; a pid file we cannot read, or a pid still alive, fails the case.
 # The tracker module is vetted and tested after the root suite, and its failure
 # is the Go half's failure: the same wording, a non-zero exit, no PASSED line.
 rc=$(run_gate -o lint)
@@ -966,11 +966,11 @@ else
 fi
 
 rc=$(run_gate -o lint -- STUB_GO_INTERRUPT=1)
-sleep 1
-if [[ "$rc" != 0 ]] && ! grep -q -F 'gate: PASSED' "$TMP/err" && ! grep -q -F 'survived' "$TMP/calls"; then
+pid=$(cat "$TMP/calls.pid" 2>/dev/null || true)
+if [[ "$rc" != 0 ]] && ! grep -q -F 'gate: PASSED' "$TMP/err" && [[ "$pid" =~ ^[0-9]+$ ]] && { ! kill -0 "$pid" 2>/dev/null || [[ "$(ps -o stat= -p "$pid" 2>/dev/null)" == Z* ]]; }; then
   pass "interrupted gate: non-zero, and the trap stopped the running suite"
 else
-  fail "interrupted gate: non-zero, and the trap stopped the running suite (rc=$rc)" "$(cat "$TMP/calls" "$TMP/err")"
+  fail "interrupted gate: non-zero, and the trap stopped the running suite (rc=$rc, stub pid=${pid:-none}, stat=$(ps -o stat= -p "${pid:-0}" 2>/dev/null || true))" "$(cat "$TMP/calls" "$TMP/err")"
 fi
 
 rc=$(TARGET=test-slow run_gate -o lint)
