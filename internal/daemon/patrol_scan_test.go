@@ -280,10 +280,9 @@ func TestPatrolScanPolecatEscalations(t *testing.T) {
 }
 
 // ClearStuckExit is the write the tick makes on a resolved escalation: the
-// record's stuck exit decides, the agent bead then goes to idle with the exit
-// type removed, the two fields gt done's exit wrote together, and only after
-// that succeeds the record's turn facts clear. A seat whose record has moved on
-// keeps its bead, whatever the bead reads.
+// record's stuck exit alone decides, and clearing it leaves every agent bead
+// untouched. A seat whose record has moved on keeps its record, whatever the
+// bead reads.
 func TestPatrolScanClearStuckExit(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -311,11 +310,11 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := beads.ParseAgentFields(is.Description)
-	if beads.AgentState(f.AgentState) != beads.AgentStateIdle || f.ExitType != "" {
-		t.Fatalf("agent bead = state %q exit %q, want idle and no exit type", f.AgentState, f.ExitType)
+	if beads.AgentState(f.AgentState) != beads.AgentStateStuck || f.ExitType != done.ExitEscalated {
+		t.Fatalf("agent bead = state %q exit %q, want it left stuck and escalated", f.AgentState, f.ExitType)
 	}
 	if f.LastSourceIssue != "be-src" {
-		t.Fatalf("last_source_issue = %q; the clear must leave the seat's history alone", f.LastSourceIssue)
+		t.Fatalf("last_source_issue = %q; the clear must leave the bead alone", f.LastSourceIssue)
 	}
 	wantRecord(t, townRoot, "", "")
 
@@ -336,7 +335,7 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 		t.Fatalf("moved seat state = %q, want it left stuck", got)
 	}
 	// A seat with no agent bead is cleared and answers true: the bead is never
-	// read to decide, and there is nothing left to reset.
+	// read to decide.
 	seedTurnName(t, townRoot, "absent", string(beads.AgentStateStuck), done.ExitEscalated)
 	if changed, err := h.ClearStuckExit("myr", "absent", done.ExitEscalated); err != nil || !changed {
 		t.Fatalf("ClearStuckExit on a seat with no bead = %v, %v; want true, nil", changed, err)
@@ -372,8 +371,8 @@ func TestPatrolScanClearStuckExitDeferred(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := beads.ParseAgentFields(is.Description)
-	if beads.AgentState(f.AgentState) != beads.AgentStateIdle || f.ExitType != "" || f.LastSourceIssue != "be-src" {
-		t.Fatalf("agent bead = state %q exit %q source %q, want idle, no exit type, source kept",
+	if beads.AgentState(f.AgentState) != beads.AgentStateStuck || f.ExitType != done.ExitDeferred || f.LastSourceIssue != "be-src" {
+		t.Fatalf("agent bead = state %q exit %q source %q, want it left stuck and deferred with its source kept",
 			f.AgentState, f.ExitType, f.LastSourceIssue)
 	}
 }
