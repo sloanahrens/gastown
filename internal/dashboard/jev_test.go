@@ -1114,6 +1114,35 @@ func TestJevPageMarksAnEarningRowWithNoConsumer(t *testing.T) {
 	}
 }
 
+// The earning table stays readable in a narrow panel: its number cells, its
+// headings and its last column hold one line, its question name wraps, and the
+// panel body scrolls the table sideways (gt-u71acr).
+func TestJevEarningTableDoesNotCrush(t *testing.T) {
+	t.Parallel()
+
+	for _, sel := range []string{".jvearn th", ".jvearn td.n", ".jvearn td:last-child"} {
+		if got := declOf(t, topRule(t, sel), "white-space"); got != "nowrap" {
+			t.Errorf("the %s rule sets white-space %q, want nowrap so a narrow panel keeps the cell on one line", sel, got)
+		}
+	}
+	if got := declOf(t, topRule(t, `section[data-fold="jev"]>.body`), "overflow-x"); got != "auto" {
+		t.Errorf(`the section[data-fold="jev"]>.body rule sets overflow-x %q, want auto so a narrow panel scrolls the table`, got)
+	}
+	// A rule that holds a .jvname on one line must name the battery table: the
+	// earning table's question name is the one column allowed to wrap anywhere.
+	for _, rule := range strings.Split(withoutMediaBlocks(pageStyle(t)), "}") {
+		sel, body, ok := strings.Cut(rule, "{")
+		if !ok || !strings.Contains(sel, "jvname") || strings.Contains(sel, ".jvtable") {
+			continue
+		}
+		for _, decl := range strings.Split(body, ";") {
+			if prop, val, ok := strings.Cut(decl, ":"); ok && strings.TrimSpace(prop) == "white-space" && strings.TrimSpace(val) == "nowrap" {
+				t.Errorf("the %s rule holds the earning table's question name on one line, want the name to wrap anywhere", strings.TrimSpace(sel))
+			}
+		}
+	}
+}
+
 // A battery the refresh reused says when its log was last unchanged beside its
 // name, and is never drawn as stale or old.
 func TestJevPageDrawsAReusedBatteryAsUnchangedNotStale(t *testing.T) {
