@@ -73,10 +73,10 @@ func clearDoneCheckpoints(bd beads.Client, agentBeadID string) {
 // the same bead. It goes out in the one write that also clears hook_bead and
 // sets the final agent_state: each agent-bead write is a Dolt commit, and the
 // four it replaces were most of a polecat run's agent-bead churn. consumed
-// reports that pending was written. It is false when a close was refused
-// before that write or the write itself failed: the agent bead is then left as
-// it was, and the deferred turn-end write to the seat's intent record is the
-// evidence readers use (gt-pnce0z).
+// reports that the turn end was recorded and pending is owed no further write.
+// Once the record is written the caller must not write the metadata again,
+// even when the agent-bead mirror that follows fails: the record then answers
+// the reclaim, and a failed mirror only warns (gt-l6ynbl).
 func updateAgentStateOnDone(cwd, townRoot, exitType, issueID string, pending beads.AgentFieldUpdates) (bool, error) {
 	return updateAgentStateOnDoneIn(doneStateEnv{}, cwd, townRoot, exitType, issueID, pending)
 }
@@ -640,12 +640,16 @@ doneStateUpdate:
 		WorkBead:      hookedBeadID,
 	})
 	turnEndRecorded = true
+	// The turn end is recorded, so pending is owed no further write: consumed
+	// is true here, before the agent-bead mirror it describes. A mirror that
+	// then fails is warned and does not take that back (gt-l6ynbl).
+	consumed = true
 	if err := beads.UpdateAgentDescriptionFields(agentBd, agentBeadID, final); err != nil {
-		// stateWritten stays false: the deferred write retries pending alone.
+		// stateWritten stays false, but the deferred write never runs: the
+		// turn end above is already recorded, so it returns at once.
 		e.warnf("couldn't set agent %s to %s: %v", agentBeadID, doneState, err)
 	} else {
 		stateWritten = true
-		consumed = true
 	}
 
 	// Clear legacy checkpoints on clean exit — gt done completed successfully.
