@@ -4694,27 +4694,7 @@ func runPolecatPoolInit(cmd *cobra.Command, args []string) error {
 
 	// Create each polecat
 	fmt.Printf("\nCreating %d polecat(s)...\n", len(namesToCreate))
-	created := 0
-	for _, name := range namesToCreate {
-		fmt.Printf("  %s Creating %s...", style.Dim.Render("→"), name)
-		p, addErr := mgr.Add(name)
-		if addErr != nil {
-			fmt.Printf(" %s %v\n", style.Warning.Render("FAILED"), addErr)
-			continue
-		}
-		// Set agent state to idle (polecat was created without work).
-		// Use the retry variant: createAgentBeadWithRetry above leaves a brief
-		// Dolt MVCC visibility window where the just-committed bead isn't yet
-		// readable by the next UpdateAgentState query, surfacing as "issue not
-		// found". Retries with backoff close that window — same pattern as
-		// SetAgentStateWithRetry's other call site in polecat_spawn.go.
-		if stateErr := mgr.SetAgentStateWithRetry(name, "idle"); stateErr != nil {
-			fmt.Printf(" %s (created but couldn't set idle state: %v)\n", style.Warning.Render("⚠"), stateErr)
-		} else {
-			fmt.Printf(" %s (%s)\n", style.Success.Render("✓"), style.Dim.Render(p.ClonePath))
-		}
-		created++
-	}
+	created := createPoolPolecats(os.Stdout, namesToCreate, mgr.Add)
 
 	fmt.Printf("\n%s Pool initialized: %d created, %d total (target: %d)\n",
 		style.Bold.Render("✓"), created, created+len(existing), poolSize)
@@ -4730,6 +4710,24 @@ func runPolecatPoolInit(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// createPoolPolecats adds each name in names with add and writes the loop's
+// status lines to out. It returns how many polecats were created. The seat's
+// state lives in its intent record, so creation writes no agent-bead state.
+func createPoolPolecats(out io.Writer, names []string, add func(string) (*polecat.Polecat, error)) int {
+	created := 0
+	for _, name := range names {
+		fmt.Fprintf(out, "  %s Creating %s...", style.Dim.Render("→"), name)
+		p, addErr := add(name)
+		if addErr != nil {
+			fmt.Fprintf(out, " %s %v\n", style.Warning.Render("FAILED"), addErr)
+			continue
+		}
+		fmt.Fprintf(out, " %s (%s)\n", style.Success.Render("✓"), style.Dim.Render(p.ClonePath))
+		created++
+	}
+	return created
 }
 
 // existingNamesList extracts polecat names from a slice of Polecat pointers.
