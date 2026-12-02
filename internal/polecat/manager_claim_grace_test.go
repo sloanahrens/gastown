@@ -16,8 +16,7 @@ import (
 // claimGraceNow is the fixed clock every claim-grace test reads.
 var claimGraceNow = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-// claimGraceManager is one polecat seat with a fixed clock, a 5m spawn grace,
-// an empty bead store and no session.
+// claimGraceManager is one idle seat with a fixed clock and a 5m spawn grace.
 func claimGraceManager(t *testing.T, name string) (*Manager, *polecatDB) {
 	t.Helper()
 	rigPath := filepath.Join(t.TempDir(), "testrig")
@@ -33,66 +32,80 @@ func claimGraceManager(t *testing.T, name string) (*Manager, *polecatDB) {
 	return mgr, db
 }
 
-// claimGraceWrite records name's claim on gt-first at at, as a sling does.
-func claimGraceWrite(t *testing.T, mgr *Manager, name string, at time.Time) {
+// claimGraceWrite records name's claim on bead at at, as a sling does.
+func claimGraceWrite(t *testing.T, mgr *Manager, name, bead string, at time.Time) {
 	t.Helper()
-	if err := intent.RecordClaim(mgr.townRoot, intentSeat(mgr.rig.Name, name), "sbx-flash", "gt-first", "gt sling", at); err != nil {
+	if err := intent.RecordClaim(mgr.townRoot, intentSeat(mgr.rig.Name, name), "sbx-flash", bead, "gt sling", at); err != nil {
 		t.Fatalf("RecordClaim: %v", err)
 	}
 }
 
-// TestManagerClaimGraceRace: with no agent bead, a second sling finds the first
-// sling's record claim and does not take the seat.
-func TestManagerClaimGraceRace(t *testing.T) {
-	t.Parallel()
-	mgr, _ := claimGraceManager(t, "basalt")
-	claimGraceWrite(t, mgr, "basalt", claimGraceNow)
-	p, err := mgr.loadFromBeads("basalt", nil)
+// claimGraceAgentBead seeds name's spawning agent bead claiming hookBead.
+func claimGraceAgentBead(t *testing.T, mgr *Manager, db *polecatDB, name, hookBead string) {
+	t.Helper()
+	db.Seed(beads.Issue{
+		ID: mgr.agentBeadID(name), Title: "agent", Labels: []string{"gt:agent"}, Status: "open",
+		UpdatedAt: claimGraceNow.Add(-30 * time.Second).Format(time.RFC3339),
+		Description: beads.FormatAgentDescription("agent", &beads.AgentFields{
+			RoleType: "polecat", Rig: mgr.rig.Name, AgentState: "spawning", HookBead: hookBead, CleanupStatus: "clean",
+		}),
+	})
+}
+
+// claimGraceSeat loads name and fails unless it reads wantState on wantIssue.
+func claimGraceSeat(t *testing.T, mgr *Manager, name string, wantState State, wantIssue string) *Polecat {
+	t.Helper()
+	p, err := mgr.loadFromBeads(name, nil)
 	if err != nil {
 		t.Fatalf("loadFromBeads: %v", err)
 	}
-	if p.State != StateSpawning || p.Issue != "gt-first" {
-		t.Fatalf("seat = state %q issue %q, want spawning on gt-first", p.State, p.Issue)
+	if p.State != wantState || p.Issue != wantIssue {
+		t.Fatalf("seat = state %q issue %q, want %q on %q", p.State, p.Issue, wantState, wantIssue)
 	}
-	if p.State.IsReuseEligible() {
+	return p
+}
+
+// TestManagerClaimGraceRace: with no agent bead, a second sling finds the record claim.
+func TestManagerClaimGraceRace(t *testing.T) {
+	t.Parallel()
+	mgr, _ := claimGraceManager(t, "basalt")
+	claimGraceWrite(t, mgr, "basalt", "gt-first", claimGraceNow)
+	if p := claimGraceSeat(t, mgr, "basalt", StateSpawning, "gt-first"); p.State.IsReuseEligible() {
 		t.Errorf("state %q is reuse-eligible; a second sling would take the seat", p.State)
 	}
 }
 
-// TestManagerClaimGraceExpired: an open claim past the window with no session is
-// not spawning and claims nothing.
+// TestManagerClaimGraceExpired: an open claim past the window is not spawning and claims nothing.
 func TestManagerClaimGraceExpired(t *testing.T) {
 	t.Parallel()
 	mgr, _ := claimGraceManager(t, "basalt")
-	claimGraceWrite(t, mgr, "basalt", claimGraceNow.Add(-mgr.spawnGraceWindow-time.Minute))
-	p, err := mgr.loadFromBeads("basalt", nil)
-	if err != nil {
-		t.Fatalf("loadFromBeads: %v", err)
-	}
-	if p.State == StateSpawning || p.Issue != "" {
-		t.Fatalf("seat = state %q issue %q, want not spawning and no claim", p.State, p.Issue)
-	}
+	claimGraceWrite(t, mgr, "basalt", "gt-first", claimGraceNow.Add(-mgr.spawnGraceWindow-time.Minute))
+	claimGraceSeat(t, mgr, "basalt", StateIdle, "")
 }
 
-// TestManagerClaimGraceSilent: a record that answers nothing leaves the agent
-// bead to decide the claim.
+// TestManagerClaimGraceSilent: a silent record, no record, or an expired open sling still reads spawning.
 func TestManagerClaimGraceSilent(t *testing.T) {
 	t.Parallel()
-	mgr, db := claimGraceManager(t, "basalt")
-	writeSeatRecord(t, mgr, "basalt", intent.Record{LastWorkBead: "gt-last"})
-	db.Seed(beads.Issue{
-		ID: mgr.agentBeadID("basalt"), Title: "agent", Labels: []string{"gt:agent"}, Status: "open",
-		UpdatedAt: time.Now().Add(-30 * time.Second).Format(time.RFC3339),
-		Description: beads.FormatAgentDescription("agent", &beads.AgentFields{
-			RoleType: "polecat", Rig: mgr.rig.Name, AgentState: "spawning", HookBead: "gt-bead-claim", CleanupStatus: "clean",
-		}),
-	})
-	p, err := mgr.loadFromBeads("basalt", nil)
-	if err != nil {
-		t.Fatalf("loadFromBeads: %v", err)
+	cases := []struct {
+		name      string
+		wantIssue string
+		setup     func(*testing.T, *Manager)
+	}{
+		{"silent record", "gt-bead-claim", func(t *testing.T, m *Manager) {
+			writeSeatRecord(t, m, "basalt", intent.Record{LastWorkBead: "gt-last"})
+		}},
+		{"no record", "gt-bead-claim", func(*testing.T, *Manager) {}},
+		{"stale open sling", "gt-first", func(t *testing.T, m *Manager) {
+			claimGraceWrite(t, m, "basalt", "gt-first", claimGraceNow.Add(-m.spawnGraceWindow-time.Minute))
+		}},
 	}
-	if p.State != StateSpawning || p.Issue != "gt-bead-claim" {
-		t.Fatalf("seat = state %q issue %q, want spawning on the bead's gt-bead-claim", p.State, p.Issue)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr, db := claimGraceManager(t, "basalt")
+			tc.setup(t, mgr)
+			claimGraceAgentBead(t, mgr, db, "basalt", "gt-bead-claim")
+			claimGraceSeat(t, mgr, "basalt", StateSpawning, tc.wantIssue)
+		})
 	}
 }
 
