@@ -1,8 +1,8 @@
 package daemon
 
 import (
+	"errors"
 	"log"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -76,30 +76,28 @@ func TestStaleHookClaimOther(t *testing.T) {
 	}
 }
 
-// A clear that fails is reported as a failed reset is: the reap answers false
-// and does not reset the agent bead.
+// A clear that fails is reported as a failed reset is: the reap answers false,
+// does not reset the agent bead, and leaves the claim as it is.
 func TestStaleHookClaimError(t *testing.T) {
 	t.Parallel()
 	s := staleHookClaimed(t, staleHookWork, staleHookWork)
 	var logged strings.Builder
 	s.host.d.logger = log.New(&logged, "", 0)
-	// The record is unreadable, so the clear refuses it: the error is reported
-	// and the record left as it is.
-	recordPath := staleHookClaimSeat.Path(s.town)
-	if err := os.WriteFile(recordPath, []byte("{not json"), 0o644); err != nil {
-		t.Fatalf("breaking the seat record: %v", err)
+	clearErr := errors.New("intent lock held")
+	s.host.clearClaim = func(string, intent.Seat, string, string, time.Time) (bool, error) {
+		return false, clearErr
 	}
 	if s.reap() {
 		t.Fatal("reapStaleSandboxHook = true, want the failed clear reported")
 	}
-	if want := "not reaped: clearing the seat's claim on " + staleHookWork; !strings.Contains(logged.String(), want) {
+	if want := "not reaped: clearing the intent claim on " + staleHookWork + ": " + clearErr.Error(); !strings.Contains(logged.String(), want) {
 		t.Errorf("log = %q, want the failed clear reported as %q", logged.String(), want)
 	}
 	if got := s.hook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
-	if after, err := os.ReadFile(recordPath); err != nil || string(after) != "{not json" {
-		t.Errorf("record = %q (read error %v), want the unreadable record left as it is", after, err)
+	if got := staleHookClaim(t, s).SlungBead; got != staleHookWork {
+		t.Errorf("claim = %q, want it left as it is", got)
 	}
 }
 
