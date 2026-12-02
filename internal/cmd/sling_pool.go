@@ -617,6 +617,12 @@ type poolSeatReads struct {
 	// the step trace (gt-h3bka5).
 	open func(dir string) beads.Client
 
+	// seatFields answers a seat's agent fields from its intent record, given the
+	// agent bead's fields (nil when that read failed); nil leaves the bead as the
+	// source, as the batch preload (pool_seats.go) keeps doing. The town's own is
+	// townSeatAgentFields.
+	seatFields func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
+
 	// probe measures a seat's worktree; nil means polecat.ProbeLiveGitStateLocal.
 	probe func(worktreePath string) polecat.LiveGitState
 	// sandboxSeat answers the git state of a sandbox seat from the gateway; nil
@@ -642,10 +648,11 @@ func poolSeatReadsFor() poolSeatReads {
 // a sling counts the seat reads it spends on its trace.
 func poolSeatReadsForStores(stores slingStores) poolSeatReads {
 	return poolSeatReads{
-		agentBead: beads.GetAgentBead,
-		assigned:  poolAssignedWorkEvidence,
-		show:      func(bd beads.Client, id string) (*beads.Issue, error) { return bd.Show(id) },
-		open:      func(dir string) beads.Client { return stores.open(dir) },
+		agentBead:  beads.GetAgentBead,
+		assigned:   poolAssignedWorkEvidence,
+		show:       func(bd beads.Client, id string) (*beads.Issue, error) { return bd.Show(id) },
+		open:       func(dir string) beads.Client { return stores.open(dir) },
+		seatFields: townSeatAgentFields,
 	}
 }
 
@@ -1009,10 +1016,11 @@ type poolSeatBeadRead struct {
 // poolReadSeatBeads reads and folds the beads one seat read decides from — the
 // agent bead, the work bead assigned to the seat, and its hook reference — the
 // way the list path reads them (listActivePolecatWorkByName,
-// assessPolecatAssignedIssueWork, agentSourceIssueHint). It reads no worktree,
-// so a seat's hook-held answer costs no git probe. It returns the rig's beads
-// client the caller's remaining reads use; a nil fields means the seat has no
-// agent bead.
+// assessPolecatAssignedIssueWork, agentSourceIssueHint). The fields are the intent
+// record's answer when that read is wired (reads.seatFields), else the agent bead's
+// (gt-mjvoae). It reads no worktree, so a seat's hook-held answer costs no git
+// probe. It returns the rig's beads client the caller's remaining reads use; a nil
+// fields means neither source answered.
 //
 // The full seat read and the cheap hook-held read both fold the work here, so
 // the two answers cannot disagree about whether a seat holds live work.
@@ -1020,13 +1028,23 @@ func poolReadSeatBeads(townRoot, rigName, polecatName string, reads poolSeatRead
 	prefix := beads.GetPrefixForRig(townRoot, rigName)
 	agentID := beads.PolecatBeadIDWithPrefix(prefix, rigName, polecatName)
 	bd := reads.openClient(filepath.Join(townRoot, rigName))
-	_, fields, err := reads.agentBead(bd, agentID)
-	if err != nil {
-		return poolSeatBeadRead{}, bd, err
+	_, beadFields, beadErr := reads.agentBead(bd, agentID)
+	if beadErr != nil {
+		// The record may still answer a seat whose bead read failed.
+		beadFields = nil
+	}
+	fields := beadFields
+	if reads.seatFields != nil {
+		var err error
+		// An unreadable record is an error, never a free or finished seat.
+		if fields, err = reads.seatFields(townRoot, rigName, polecatName, beadFields); err != nil {
+			return poolSeatBeadRead{}, bd, err
+		}
 	}
 	if fields == nil {
-		// No agent bead: no work is named, so the seat holds no hook.
-		return poolSeatBeadRead{}, bd, nil
+		// No record facts and no agent bead: no work is named, so no hook holds
+		// the seat. A failed bead read stays the error it was.
+		return poolSeatBeadRead{}, bd, beadErr
 	}
 
 	state := polecat.StateIdle
