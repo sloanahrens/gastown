@@ -3,7 +3,6 @@ package dashboard
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -354,9 +353,6 @@ func TestRigsPanelIsJoinedFromTheQueueAndTheSeats(t *testing.T) {
 				{Rig: "gastown", Name: "busy", State: StateWorking},
 			}}
 		},
-		RigTheme: func(rig string) (string, []string) {
-			return rig + "-theme", []string{"one", "two"}
-		},
 	})
 	h.pollSummary() // the seats report first: the next queue poll must still join them
 	h.pollQueue()
@@ -364,23 +360,10 @@ func TestRigsPanelIsJoinedFromTheQueueAndTheSeats(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("rigs = %+v", rows)
 	}
-	if r := rows[0]; r.Name != "gastown" || r.Parked || *r.Seats != 1 || *r.Ready != 2 || *r.Landing != 1 {
+	if r := rows[0]; r.Name != "gastown" || r.Parked || *r.Working != 1 || *r.Ready != 2 || *r.Landing != 1 {
 		t.Errorf("gastown = %+v", r)
 	}
-	// The Rigs panel names each rig's theme, so the page can place a short
-	// polecat name back in its rig: the theme and its samples ride in the state
-	// the page is sent (gt-yieek).
-	if r := rows[0]; r.Theme != "gastown-theme" || len(r.Names) != 2 {
-		t.Errorf("gastown theme = %q %v, want the reader's theme and samples", r.Theme, r.Names)
-	}
-	b, err := json.Marshal(h.State())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := `"theme":"gastown-theme","names":["one","two"]`; !strings.Contains(string(b), want) {
-		t.Errorf("state payload has no %s", want)
-	}
-	if r := rows[1]; r.Name != "mango" || !r.Parked || *r.Seats != 0 || r.Ready != nil || r.Landing != nil {
+	if r := rows[1]; r.Name != "mango" || !r.Parked || *r.Working != 0 || r.Ready != nil || r.Landing != nil {
 		t.Errorf("mango = %+v", r)
 	}
 }

@@ -664,7 +664,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		// them every half minute, since the readings are live server state.
 		Dolt:       dashboardDolt(townRoot),
 		DoltEvery:  30 * time.Second,
-		RigTheme:   newDashRigThemes(townRoot),
 		Trend:      trend,
 		LoadSample: loads.append,
 	}), func() { closeTailSources(sources); closeCloudLedger(cloudSource) }, nil
