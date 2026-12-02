@@ -18,7 +18,7 @@ func goneContainerDetail(ctx context.Context, state containerState, logTail cont
 	if state == nil {
 		return "no shared Dolt container was started"
 	}
-	detail := containerStateDetail(ctx, state)
+	detail := goneContainerState(ctx, state)
 	if logTail == nil {
 		return detail
 	}
@@ -26,8 +26,8 @@ func goneContainerDetail(ctx context.Context, state containerState, logTail cont
 	return withContainerLogs(errors.New(detail), tail, logErr).Error()
 }
 
-// containerStateDetail names the state read's outcome, including its failure, so a failed read does not stop the log tail read that follows.
-func containerStateDetail(ctx context.Context, state containerState) string {
+// goneContainerState names the state read's outcome, including its failure, so a failed read does not stop the log tail read that follows.
+func goneContainerState(ctx context.Context, state containerState) string {
 	status, exitCode, oomKilled, finished, err := state(ctx)
 	if err != nil {
 		return fmt.Sprintf("container state unavailable: %v", err)

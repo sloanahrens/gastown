@@ -3,6 +3,7 @@ package testutil
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -51,14 +52,13 @@ func TestGoneContainerNone(t *testing.T) {
 
 func TestGoneContainerLogTail(t *testing.T) {
 	t.Parallel()
-	detail := goneContainerDetail(context.Background(),
-		func(context.Context) (string, int, bool, time.Time, error) {
-			return "exited", 137, false, time.Time{}, nil
-		},
-		func(context.Context) (string, error) {
-			return "Server ready. Accepting connections.", nil
-		})
-	want := "status exited, exit code 137, finish time not reported\n--- container logs (last 40 lines) ---\nServer ready. Accepting connections."
+	state := func(context.Context) (string, int, bool, time.Time, error) {
+		return "exited", 137, false, time.Time{}, nil
+	}
+	const tail = "Server ready. Accepting connections."
+	detail := goneContainerDetail(context.Background(), state, func(context.Context) (string, error) { return tail, nil })
+	want := goneContainerState(context.Background(), state) + "\n" +
+		fmt.Sprintf("--- container logs (last %d lines) ---", startupLogTailLines) + "\n" + tail
 	if detail != want {
 		t.Errorf("goneContainerDetail() = %q, want the state followed by the log tail %q", detail, want)
 	}
