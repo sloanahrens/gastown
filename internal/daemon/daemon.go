@@ -188,6 +188,11 @@ type Daemon struct {
 	// answer, which standbyReason reads. New builds it from the real probe set;
 	// a daemon built without one (a test that does not set it) reads healthy.
 	bootGate *bootGate
+	// keptEventsMu serializes appends to the town dashboard events file, so each
+	// keepEvents call folds onto the file the one before it left rather than
+	// writing back a stale read that drops the other's alert (kept_events.go,
+	// gt-t82cc5).
+	keptEventsMu sync.Mutex
 
 	config       *Config
 	patrolConfig *DaemonPatrolConfig
