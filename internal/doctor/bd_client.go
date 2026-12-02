@@ -84,7 +84,6 @@ func environWithPWD(dir string) []string {
 type doctorBeads interface {
 	beads.Client
 	bdRepairer
-	ListAgentBeads() (map[string]*beads.Issue, error)
 	ListWispIDs() (map[string]bool, error)
 	CreateAgentBead(id, title string, fields *beads.AgentFields) (*beads.Issue, error)
 }
