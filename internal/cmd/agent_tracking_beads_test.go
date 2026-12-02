@@ -1,15 +1,9 @@
 package cmd
 
 import (
-	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
-	"time"
-
-	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
 // agentTrackingTown lays out a town whose refinery rig worktree redirects
@@ -62,23 +56,5 @@ func TestResolveAgentTrackingBeadsDirFallsBackToBeadsDir(t *testing.T) {
 	got, err := resolveAgentTrackingBeadsDirFrom(t.TempDir(), townBeads)
 	if err != nil || got != townBeads {
 		t.Fatalf("resolveAgentTrackingBeadsDirFrom() = %q, %v; want %q", got, err, townBeads)
-	}
-}
-
-// TestModifyAgentStateRewritesLabels: a state change keeps the colon-free
-// labels, applies the operation and stamps the heartbeat.
-func TestModifyAgentStateRewritesLabels(t *testing.T) {
-	t.Parallel()
-	db := beadsfake.New()
-	db.Seed(beads.Issue{ID: "gt-gastown-refinery", Labels: []string{"gt:agent", "idle:2", "keep"}})
-	if err := modifyAgentState(db, io.Discard, "gt-gastown-refinery", agentLabelOps{set: []string{"idle=0"}}, time.Unix(1700000000, 0)); err != nil {
-		t.Fatalf("modifyAgentState() error = %v", err)
-	}
-	got, err := db.Show("gt-gastown-refinery")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"gt:agent", "heartbeat:1700000000", "idle:0", "keep"}; !slices.Equal(got.Labels, want) {
-		t.Errorf("labels = %v, want %v", got.Labels, want)
 	}
 }

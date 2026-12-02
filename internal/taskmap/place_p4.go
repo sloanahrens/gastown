@@ -26,7 +26,6 @@ func init() {
 		Entry{Path: "agents list", Group: "seats", Use: "Use this to get the name of each live agent session when you need one to pass to peek, nudge or hook."},
 		Entry{Path: "agents menu", Group: "seats", Use: "Use this to jump to another agent's session through a tmux popup instead of typing its session name."},
 		Entry{Path: "agents resolve", Group: "seats", Use: "Use this when you need the bead id of a role's current agent, not the id an old note or bead names."},
-		Entry{Path: "agents state", Group: "seats", Use: "Use this when an agent bead's labels, such as its idle count or backoff, must be read or changed by hand."},
 
 		Entry{Path: "directive", Group: "orient", Use: "Use this when you need to read, edit or list the standing instructions a role is given."},
 		Entry{Path: "directive edit", Group: "host", Use: "Use this when a role's standing instructions are wrong or missing at the rig or central layer and must be changed.", Check: "gt directive show <role> prints the changed text"},
