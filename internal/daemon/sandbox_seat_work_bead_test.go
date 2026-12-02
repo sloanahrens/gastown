@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -82,6 +83,43 @@ func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 			}
 			if err != nil || got != tc.want {
 				t.Fatalf("sandboxSeatWorkBead = %q, %v; want %q, nil", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetireSeatHookStates holds seatRecordHook to the hook the seat's
+// own facts name (gt-6go2d3): "" for a finished turn, whose work bead is the
+// work it submitted; the work bead for a working seat that names one, else its
+// slung bead; and "" for a recorded turn or a silent record that names no work
+// bead. No agent bead is an input, so none can supply the answer.
+func TestAgentBeadRetireSeatHookStates(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		facts seatfacts.Facts
+		want  string
+	}{
+		{name: "a finished turn names no hook",
+			facts: seatfacts.Facts{TurnState: string(beads.AgentStateDone), WorkBead: "gt-submitted"},
+			want:  ""},
+		{name: "a working seat with a slung bead answers the slung bead",
+			facts: seatfacts.Facts{SlungBead: "gt-slung"},
+			want:  "gt-slung"},
+		{name: "a working seat with a work bead answers the work bead",
+			facts: seatfacts.Facts{SlungBead: "gt-slung", WorkBead: "gt-work"},
+			want:  "gt-work"},
+		{name: "a recorded turn naming no work bead answers nothing",
+			facts: seatfacts.Facts{TurnState: string(beads.AgentStateStuck)},
+			want:  ""},
+		{name: "a silent record answers nothing",
+			want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := seatRecordHook(tc.facts); got != tc.want {
+				t.Fatalf("seatRecordHook(%+v) = %q; want %q", tc.facts, got, tc.want)
 			}
 		})
 	}

@@ -24,6 +24,23 @@ func seatHookBead(facts seatfacts.Facts, agentHook string) string {
 	return facts.WorkBead
 }
 
+// seatRecordHook is the work bead the record's own facts name as the hook the
+// seat still holds, with no agent bead: "" for a finished turn, whose work
+// bead is the work it submitted (gt-cfv8te), otherwise the work bead
+// seatfacts.State reads from the facts — a recorded turn's work bead, the
+// slung bead of a working seat — and "" for a silent record. The caller switch
+// onto it is gt-3wo8n6.
+func seatRecordHook(facts seatfacts.Facts) string {
+	if facts.TurnState == string(beads.AgentStateDone) {
+		return ""
+	}
+	_, workBead, answered := seatfacts.State(facts)
+	if !answered {
+		return ""
+	}
+	return workBead
+}
+
 // sandboxSeatWorkBead is the bead a sandboxed seat's end reads as the work it
 // holds: the one its intent record names, else the agent bead's hook it is
 // handed (seatHookBead). A record that cannot be read is returned as the
