@@ -1455,13 +1455,13 @@ func TestPatrolScanKeptRecordNoSandboxUnresolvedSeatLogsOncePerReason(t *testing
 	if len(*asked) != 0 {
 		t.Errorf("gateways asked = %v, want none", *asked)
 	}
-	want := "kept record of " + endRig + "/" + endPolecat + " kept: cannot resolve its gateway: reading the agent bead: agent bead unreadable"
+	want := "kept record of " + endRig + "/" + endPolecat + " kept: cannot resolve its gateway: reading the recorded agent of " + endRig + "/" + endPolecat + ": agent bead unreadable"
 	if got := strings.Count(logs.String(), want); got != 1 {
 		t.Errorf("the keep was logged %d times over two ticks, want once:\n%s", got, logs.String())
 	}
 	p.host.agentRecord = func(string, string) (string, error) { return "", errors.New("another reason") }
 	p.host.patrolScanSandboxRecords()
-	if !strings.Contains(logs.String(), "reading the agent bead: another reason") {
+	if !strings.Contains(logs.String(), "reading the recorded agent of "+endRig+"/"+endPolecat+": another reason") {
 		t.Errorf("a changed reason was not logged:\n%s", logs.String())
 	}
 }
