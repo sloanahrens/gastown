@@ -41,7 +41,10 @@ func TestAgentsResolvePolecatFound(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(nomatchBadWriter{err: sentinel})
 	if handled, err := resolvePolecatRecord(cmd, town, constants.RolePolecat, "", false, false); handled || !errors.Is(err, sentinel) {
-		t.Fatalf("encode error: handled %v, error %v; want the writer's error", handled, err)
+		t.Fatalf("write error: handled %v, error %v; want the writer's error", handled, err)
+	}
+	if handled, err := resolvePolecatRecord(cmd, town, constants.RolePolecat, "", true, false); handled || !errors.Is(err, sentinel) {
+		t.Fatalf("--json encode error: handled %v, error %v; want the writer's error", handled, err)
 	}
 }
 
