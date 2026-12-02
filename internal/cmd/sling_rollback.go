@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -33,6 +34,10 @@ type slingRollback struct {
 	// readSeatFacts is seatfacts.Read when nil: a unit-tier seam that supplies
 	// a record instead of writing one into a town.
 	readSeatFacts func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
+
+	// clearClaim and now are intent.ClearClaim and time.Now when nil; seams for a unit test.
+	clearClaim func(townRoot string, s intent.Seat, bead, actor string, now time.Time) (bool, error)
+	now        func() time.Time
 
 	// log collects the rollback's decision lines. Nil writes them to the
 	// console; unit tests collect them instead of swapping process stdio.
@@ -79,6 +84,8 @@ func realSlingRollbackIn(townRoot string, err error, stores slingStores) slingRo
 		},
 		survivingWork: survivingWorkForBeadFn,
 		openSandbox:   openSpawnedPolecatSandboxFn,
+		clearClaim:    intent.ClearClaim,
+		now:           time.Now,
 	}
 }
 
@@ -173,6 +180,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		// releaseSeatClaim drops only this spawn's own claim file and needs no
 		// town root.
 		s.releaseSeat(spawnInfo)
+		s.clearSeatClaim(spawnInfo, spawnedFor)
 		var recordErr seatRecordError
 		if errors.As(err, &recordErr) {
 			// The record is where the seat's held bead lives now, so its
@@ -195,6 +203,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		// belongs to one spawn, so releasing it cannot drop the other sling's
 		// seat, and left on disk it shadows a free seat until its TTL (gt-t8q5).
 		s.releaseSeat(spawnInfo)
+		s.clearSeatClaim(spawnInfo, spawnedFor)
 		// The seat now serves another sling's bead, but this sling's own bead
 		// may still be hooked to it. It belongs to this failed sling, not to
 		// the other, so it goes back too; only the seat's slot, sandbox and
@@ -211,6 +220,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	// the one path every caller-side failure after a spawn comes through —
 	// returning before the cleanup below, which is best-effort (gt-t8q5).
 	s.releaseSeat(spawnInfo)
+	s.clearSeatClaim(spawnInfo, spawnedFor)
 
 	townRoot := s.townRoot
 
@@ -241,6 +251,25 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	if spawnInfo.Branch != "" && !spawnInfo.BranchCreated {
 		fmt.Printf("  %s Kept branch %s (not created by this sling)\n",
 			style.Dim.Render("○"), spawnInfo.Branch)
+	}
+}
+
+// clearSeatClaim gives back the claim the sling recorded for bead on the
+// seat's intent record; a failed clear is one more of the rollback's warnings.
+func (s slingRollback) clearSeatClaim(spawnInfo *SpawnedPolecatInfo, bead string) {
+	// A blank bead records no claim, and with no town root there is no record to write.
+	if bead = strings.TrimSpace(bead); bead == "" || s.townRoot == "" {
+		return
+	}
+	now, clear := s.now, s.clearClaim
+	if now == nil {
+		now = time.Now
+	}
+	if clear == nil {
+		clear = intent.ClearClaim
+	}
+	if _, err := clear(s.townRoot, polecatIntentSeat(spawnInfo.RigName, spawnInfo.PolecatName), bead, "gt sling", now()); err != nil {
+		s.warnf("Could not give back the claim on %s: %v", bead, err)
 	}
 }
 
