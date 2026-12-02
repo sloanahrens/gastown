@@ -504,6 +504,8 @@ type dashSeatCache struct {
 	// storeOpts are added to every rig store the cache opens. Production sets
 	// none; a test answers the store's bd runner through it.
 	storeOpts []beads.Option
+	// seatRead answers a seat's agent fields; nil is townSeatAgentFields.
+	seatRead seatFieldsReader
 
 	mu sync.Mutex
 	m  map[string]dashSeatCached
@@ -603,6 +605,10 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 	sessions := dashSeatSessions(host, reg, session.ListSandboxSessions(townRoot), sandboxSeatDeathsFor(townRoot))
 	sandboxAgents, sandboxErr := dashSandboxSeatAgents(townRoot)
 	spawnWindow := polecatSpawnGraceWindow(townRoot)
+	seatRead := cache.seatRead
+	if seatRead == nil {
+		seatRead = townSeatAgentFields
+	}
 	now := time.Now()
 	var seats []dashSeat
 	for _, rig := range rigs {
@@ -622,8 +628,21 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 		}
 		prefix := beads.GetPrefixForRig(townRoot, rig)
 		agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rig, name) }
+		// One read per seat, from its intent record, feeds the hook map and the
+		// row. A failed read keeps no fields and its error goes to the row.
+		fieldsBySeat := make(map[string]*beads.AgentFields, len(names))
+		seatErrs := make(map[string]error)
+		for _, name := range names {
+			beadFields := parsePolecatAgentFields(agents[agentBeadID(name)])
+			fields, err := seatRead(townRoot, rig, name, beadFields)
+			if err != nil {
+				seatErrs[name] = err
+				continue
+			}
+			fieldsBySeat[name] = fields
+		}
 		active, err := listActivePolecatWorkByName(rigBeads, rig, polecatHookBeads(names, func(name string) *beads.AgentFields {
-			return parsePolecatAgentFields(agents[agentBeadID(name)])
+			return fieldsBySeat[name]
 		}))
 		if err != nil {
 			return nil, err
@@ -649,13 +668,14 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 			}
 			// One record feeds both the key and the row, so a field changing
 			// without the bead's write time still rebuilds the row.
-			fields := parsePolecatAgentFields(agentBead)
+			fields, seatErr := fieldsBySeat[name], seatErrs[name]
 			key := dashSeatKey(updatedAt, now, spawnWindow, activeID, running, fields)
 			id := rig + "/" + name
 			// A classification made without a session list is not the polecat's:
-			// it is neither read from nor written to the cache.
+			// it is neither read from nor written to the cache. A record read
+			// that failed is not cached either, so the next poll asks again.
 			item, ok := polecatInventoryItem{}, false
-			if sessionsKnown {
+			if sessionsKnown && seatErr == nil {
 				item, ok = cache.get(id, key)
 			}
 			if !ok {
@@ -665,8 +685,12 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 				}
 				env := polecatListInventoryEnv(rigPath, rig, name, mrIndex, polecatActiveMRReader{index: mrIndex, bd: rigBeads},
 					polecatSpawnFacts{UpdatedAt: polecat.AgentBeadUpdatedAt(agentBead), Grace: spawnWindow, Now: now})
-				item = buildPolecatInventoryItem(rig, name, fields, active[name], sessions, env)
-				if sessionsKnown {
+				if seatErr != nil {
+					item = buildPolecatInventoryItemFromEvidence(rig, name, fields, polecatActiveWorkLookupError(seatErr), sessions, env)
+				} else {
+					item = buildPolecatInventoryItem(rig, name, fields, active[name], sessions, env)
+				}
+				if sessionsKnown && seatErr == nil {
 					cache.put(id, key, item)
 				}
 			}
