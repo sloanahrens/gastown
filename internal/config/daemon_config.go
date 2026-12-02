@@ -3845,6 +3845,13 @@ type TierSweepConfig struct {
 	// green/<sha12> ref for the image build to build from. Empty means none:
 	// a town publishes nothing until the overseer names a rig (gt-gg9hv.61).
 	ImageRigs []string `json:"image_rigs,omitempty"`
+
+	// ReuseFinishedResult, when true, lets a finished run's result answer a
+	// later cycle on a tip the record already judged: the old adoption of any
+	// finished result. False, the default, runs a fresh sweep on an unchanged
+	// red tip, so a red hold re-sweeps instead of stopping (gt-6prkmp). The
+	// tier sweep reads this key (gt-ntnk8b reads it).
+	ReuseFinishedResult bool `json:"reuse_finished_result,omitempty"`
 }
 
 // TierSweepImageRigs returns the rigs a fully green sweep publishes a
