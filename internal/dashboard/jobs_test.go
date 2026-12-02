@@ -154,6 +154,34 @@ func TestParseJobs(t *testing.T) {
 	}
 }
 
+// TestParseJobsAcceptsOff is gt-jukudk: a row marked off is a switched-off job,
+// not an unnamed one. It ranks as ok, so it names the section's worst only when
+// its newest run failed.
+func TestParseJobsAcceptsOff(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ name, out, worst string }{
+		{"an off job", `[{"name":"a","state":"off","outcome":"ok"}]`, "ok"},
+		{"a refused run stays neutral", `[{"name":"a","state":"off","outcome":"refused"}]`, "ok"},
+		{"a failed run names the failure", `[{"name":"a","state":"off","outcome":"failed"}]`, "failed"},
+		{"a real problem beside it", `[{"name":"a","state":"off"},{"name":"b","state":"never_run"}]`, "never_run"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ParseJobs([]byte(tc.out))
+			if err != nil {
+				t.Fatalf("ParseJobs(%q): %v", tc.out, err)
+			}
+			if state := got.Rows[0].State; state != "off" {
+				t.Errorf("state = %q, want %q", state, "off")
+			}
+			if got.Worst != tc.worst {
+				t.Errorf("worst = %q, want %q", got.Worst, tc.worst)
+			}
+		})
+	}
+}
+
 // TestParseJobsRowFields is what a row carries: its name trimmed, its last run,
 // its headline stat, and its newest runs with the wall time of the newest one.
 func TestParseJobsRowFields(t *testing.T) {

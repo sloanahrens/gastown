@@ -28,6 +28,8 @@ const (
 	jobsStateOK        = "ok"
 	jobsStateNoCadence = "no_cadence"
 	jobsStateUnknown   = "unknown"
+	// jobsStateOff: a patrol switched off in its config ranks as ok (gt-jukudk).
+	jobsStateOff = "off"
 )
 
 // The outcomes a run records (beads gt-6zvcd2, gt-zxwd3h). An empty outcome is
@@ -162,7 +164,7 @@ func jobRowOf(i int, r jobsReportRow) (JobRow, error) {
 // for as healthy.
 func jobsStateOf(s string) string {
 	switch s = strings.TrimSpace(s); s {
-	case jobsStateNeverRun, jobsStateOverdue, jobsStateOK, jobsStateNoCadence, jobsStateUnknown:
+	case jobsStateNeverRun, jobsStateOverdue, jobsStateOK, jobsStateNoCadence, jobsStateUnknown, jobsStateOff:
 		return s
 	}
 	return jobsStateUnknown
@@ -252,6 +254,9 @@ func jobsRankOf(r JobRow) int {
 		return jobsRankOverdue
 	case r.Outcome == jobsOutcomeFailed:
 		return jobsRankFailed
+	case r.State == jobsStateOff:
+		// A switched-off job ranks as ok, so a refused or deferred run stays neutral.
+		return jobsRankOK
 	case r.State == jobsStateNeverRun, r.State == jobsStateNoCadence,
 		r.Outcome == jobsOutcomeRefused, r.Outcome == jobsOutcomeDeferred:
 		return jobsRankWarn
@@ -283,6 +288,10 @@ func jobsWorstLabel(r JobRow) string {
 			return r.State
 		}
 		return r.Outcome
+	}
+	if r.State == jobsStateOff {
+		// Named ok, not by a state no reader of Worst knows.
+		return jobsStateOK
 	}
 	return r.State
 }

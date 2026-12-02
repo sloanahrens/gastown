@@ -3392,14 +3392,14 @@ function renderSystemUpdates(s, now) {
 // last run's age and duration, and its headline stat; clicking it opens the
 // job's newest runs. The pane reads reads.jobs only to say whether the section
 // it drew is still current.
-const JOBS_STATES = ["never_run", "overdue", "ok", "no_cadence", "unknown"];
+const JOBS_STATES = ["never_run", "overdue", "ok", "no_cadence", "unknown", "off"];
 // JOBS_OUTCOMES is every outcome the section names; the empty one is a no-op
 // run, which neither failed nor did its work (jobs.go).
 const JOBS_OUTCOMES = ["", "ok", "failed", "refused", "deferred"];
 // JOBS_MARKS is a job's chip by the worst thing true of it: green ok, red
 // failed or overdue, amber a job with no run on record, has no cadence, or whose
-// run was refused or deferred, and grey unknown. The glyphs are the System updates
-// chips' so both panes' headers read alike.
+// run was refused or deferred, and grey a switched-off job or unknown. The
+// glyphs are the System updates chips' so both panes' headers read alike.
 const JOBS_MARKS = {
   ok: ["good", "✓", "ok"],
   failed: ["badc", "✗", "failed"],
@@ -3408,6 +3408,7 @@ const JOBS_MARKS = {
   no_cadence: ["warnc", "◌", "no cadence"],
   refused: ["warnc", "◌", "refused"],
   deferred: ["warnc", "◌", "deferred"],
+  off: ["absent", "○", "off"],
   unknown: ["absent", "?", "unknown"],
 };
 // JOBS_BYTE_STATS is the headline stats that count bytes, drawn in GiB.
@@ -3427,7 +3428,7 @@ const JOBS_RUN_MARKS = {
 const jobsOpen = new Set();
 
 // jobMark is a row's colour, glyph and word, ranked as jobs.go ranks a row:
-// unknown, overdue, a failed run, a job with no run on record or no cadence, a
+// unknown, overdue, a failed run, no record or cadence, a switched-off job, a
 // refused or deferred run, then ok. A state or outcome this page does not name
 // is unknown, so a job the report does not vouch for never reads as well
 // (gt-6yof7o).
@@ -3438,6 +3439,7 @@ function jobMark(r) {
   if (state === "overdue") return JOBS_MARKS.overdue;
   if (outcome === "failed") return JOBS_MARKS.failed;
   if (state === "never_run" || state === "no_cadence") return JOBS_MARKS[state];
+  if (state === "off") return JOBS_MARKS.off;
   if (outcome === "refused" || outcome === "deferred") return JOBS_MARKS[outcome];
   return JOBS_MARKS.ok;
 }
