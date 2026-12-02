@@ -125,9 +125,8 @@ func poolSeatSessionsOverBatch(t *testing.T, lister sessionLister, town string, 
 
 // TestPoolSeatBatchReadsIdlePolecatsInBatches is the roster over 25 polecat
 // directories: the seats counted are the per-seat read's, and the reads are one
-// batched assigned-work list for the rig, which also answers the agent beads it
-// carries. The idle polecats with no session and no hooked work cost nothing of
-// their own (gt-u8rbh, gt-4efmk).
+// batched assigned-work list for the rig. The idle polecats with no session and
+// no hooked work cost nothing of their own (gt-u8rbh, gt-4efmk).
 func TestPoolSeatBatchReadsIdlePolecatsInBatches(t *testing.T) {
 	t.Parallel()
 	town, db, lister := seatTown(t, 25)
@@ -160,7 +159,7 @@ func TestPoolSeatBatchReadsIdlePolecatsInBatches(t *testing.T) {
 	}
 
 	if len(store.multis) != 0 {
-		t.Errorf("batched reads = %v, want none: the work list answers every agent bead", store.multis)
+		t.Errorf("batched reads = %v, want none: the batch reads no agent bead", store.multis)
 	}
 	if store.lists != 1 || store.assigned != 0 {
 		t.Errorf("assigned-work reads = %d lists and %d per-polecat, want one list", store.lists, store.assigned)
@@ -180,10 +179,10 @@ func TestPoolSeatBatchReadsIdlePolecatsInBatches(t *testing.T) {
 
 // TestPoolShowLiveReadsTheRigInBatches is gt-lj299: the occupancy gt pool show
 // prints over 20 polecat directories is the per-seat read's count, and the
-// rig's agent beads and assigned work are read in one batch each, not two bd
-// calls per directory. The store builder records the directories it is asked
-// for, so a batch that read the town's store instead of the rig's fails here
-// rather than counted a store the caller's builder never named.
+// rig's assigned work is read in one list, not two bd calls per directory. The
+// store builder records the directories it is asked for, so a batch that read
+// the town's store instead of the rig's fails here rather than counted a store
+// the caller's builder never named.
 func TestPoolShowLiveReadsTheRigInBatches(t *testing.T) {
 	t.Parallel()
 	town, db, lister := seatTown(t, 20)
@@ -215,7 +214,7 @@ func TestPoolShowLiveReadsTheRigInBatches(t *testing.T) {
 		t.Errorf("stores opened at %v, want the rig's own directory %v", dirs, want)
 	}
 	if len(store.multis) != 0 {
-		t.Errorf("batched reads = %v, want none: the work list answers the agent beads", store.multis)
+		t.Errorf("batched reads = %v, want none: the batch reads no agent bead", store.multis)
 	}
 	if store.lists != 1 || store.assigned != 0 {
 		t.Errorf("assigned-work reads = %d lists and %d per-polecat, want one list", store.lists, store.assigned)
@@ -251,9 +250,9 @@ func TestPoolShowLiveCountsWhenTheBatchFails(t *testing.T) {
 		t.Fatalf("count with the batch down live=%v dead=%v total=%d, want 4 seats on deepseek-flash with 1 of them dead-hooked",
 			got.live, got.dead, got.total)
 	}
-	// The records' prefetch is the second batch: p01's hook, which the failed list lacks.
-	if len(store.multis) != 2 || len(store.multis[0]) != 20 || strings.Join(store.multis[1], ",") != "gt-hooked" {
-		t.Errorf("batched reads = %v, want the 20 agent beads asked for once, then p01's record hook", store.multis)
+	// The records' prefetch is the batch: p01's hook, which the failed list lacks.
+	if len(store.multis) != 1 || strings.Join(store.multis[0], ",") != "gt-hooked" {
+		t.Errorf("batched reads = %v, want p01's record hook once", store.multis)
 	}
 	if store.assigned != 20 {
 		t.Errorf("per-polecat assigned-work reads = %d, want one for each of the 20", store.assigned)
@@ -276,6 +275,46 @@ func TestPoolSeatBatchFallsBackWhenTheBatchFails(t *testing.T) {
 	}
 	if store.assigned != 6 {
 		t.Errorf("per-polecat assigned-work reads = %d, want one for each of the 6", store.assigned)
+	}
+}
+
+// TestPoolSeatBatchNoPreloadAsksNoAgent is the removed preload's guard: a tick
+// over seats that have no agent bead asks the store for no agent bead id. The
+// work list and the records' references are the batch's only reads, so a
+// restored agent-bead preload asks for each seat's id and turns this red.
+func TestPoolSeatBatchNoPreloadAsksNoAgent(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeTestRigsConfig(t, town, "gastown")
+	names := []string{"p01", "p02", "p03"}
+	for _, name := range names {
+		writeTownPolecatDir(t, town, "gastown", name)
+		writeSeatRefsRecord(t, town, "gastown", name, "", "")
+	}
+	store := newCountingStore(beadsfake.New())
+	lister := &fakeLister{sessions: map[string]map[string]string{}}
+	if _, err := poolSeatSessionsOverBatch(t, lister, town, batchOverStore(town, store), nil, seatPool("deepseek-flash", 30)); err != nil {
+		t.Fatalf("roster: %v", err)
+	}
+	if store.lists != 1 {
+		t.Fatalf("the tick made %d work-list reads, want one: without it the no-agent check would be vacuous", store.lists)
+	}
+
+	agentIDs := make(map[string]bool, len(names))
+	for _, name := range names {
+		agentIDs[beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", name)] = true
+	}
+	for _, ids := range store.multis {
+		for _, id := range ids {
+			if agentIDs[id] {
+				t.Fatalf("the tick asked the store for agent bead %s in %v; the batch reads no agent bead", id, store.multis)
+			}
+		}
+	}
+	for id := range agentIDs {
+		if n := store.shows[id]; n > 0 {
+			t.Errorf("the tick read agent bead %s %d times; the batch reads no agent bead", id, n)
+		}
 	}
 }
 
@@ -417,8 +456,8 @@ func assertSameSeatVerdicts(t *testing.T, town string, db *beadsfake.Fake, names
 
 // TestPoolSeatBatchReadsClosedSourceIssuesInOneBatch is the roster over 20
 // polecat directories whose last source issue is closed: the batch reads the
-// agent beads and then, in one more batch, the source issues. No polecat costs
-// a live read of its own, and the seats count as the per-seat read counts them.
+// work list and then, in one more batch, the source issues. No polecat costs a
+// live read of its own, and the seats count as the per-seat read counts them.
 func TestPoolSeatBatchReadsClosedSourceIssuesInOneBatch(t *testing.T) {
 	t.Parallel()
 	town, db, lister := closedSourceTown(t, 20, closedSourceOf)
@@ -441,7 +480,7 @@ func TestPoolSeatBatchReadsClosedSourceIssuesInOneBatch(t *testing.T) {
 	assertSameSeatVerdicts(t, town, db, names)
 
 	if len(store.multis) != 1 || len(store.multis[0]) != 20 {
-		t.Errorf("batched reads = %v, want the 20 source issues: the work list answers the agent beads", store.multis)
+		t.Errorf("batched reads = %v, want the 20 source issues the records name", store.multis)
 	}
 	if len(store.shows) != 0 {
 		t.Errorf("live reads = %v, want none: every source issue came from the batch", store.shows)
@@ -484,14 +523,14 @@ func TestPoolSeatBatchReadsSourceIssuesLiveWhenTheBatchFails(t *testing.T) {
 	}
 	assertSameSeats(t, got, want)
 
-	// The agent beads came from the work list, which answered; only the source
-	// batch failed, so every source issue is read live and no agent bead is.
+	// Only the source batch failed, so every source issue is read live and no
+	// agent bead is read at all.
 	if len(store.multis) != 1 || !sourcesUnder(store.multis[0]) {
 		t.Errorf("batched reads = %v, want the one source batch that failed", store.multis)
 	}
 	for id := range store.shows {
 		if !strings.HasPrefix(id, "gt-old-") {
-			t.Errorf("source batch's failure also cost a live read of %s, want the agent beads from the work list", id)
+			t.Errorf("source batch's failure also cost a live read of %s, want only the source issues", id)
 		}
 	}
 	if len(store.shows) != 6 {
@@ -618,9 +657,9 @@ func TestPoolSeatBatchAnswersHookBeads(t *testing.T) {
 	if n := poolSeatCount("deepseek-flash", got); n != 2 {
 		t.Errorf("seat count = %d, want p01's hooked seat and p03's unreadable one (%+v)", n, got)
 	}
-	// The work list holds the agent beads and p01's hook; the batch asks for the
-	// three references it does not hold, so p02's hook costs no more than its
-	// hint does and neither pays a live read.
+	// The work list holds p01's hook; the batch asks for the three references it
+	// does not hold, so p02's hook costs no more than its hint does and neither
+	// pays a live read.
 	if len(store.multis) != 1 {
 		t.Fatalf("batched reads = %v, want only the references the work list does not hold", store.multis)
 	}
@@ -730,7 +769,7 @@ func sourcesUnder(ids []string) bool {
 }
 
 // workListFails is a rig store whose assigned-work List fails; its batched
-// agent-bead reads still answer.
+// reads of the records' references still answer.
 type workListFails struct {
 	*countingStore
 }
@@ -739,146 +778,9 @@ func (w *workListFails) List(beads.ListOptions) ([]*beads.Issue, error) {
 	return nil, errors.New("bd list: boom")
 }
 
-// agentListOmits is a store whose work list drops every agent bead's
-// description, the field a list form that did not carry it would leave out.
-type agentListOmits struct {
-	*countingStore
-}
-
-func (s *agentListOmits) List(opts beads.ListOptions) ([]*beads.Issue, error) {
-	issues, err := s.countingStore.List(opts)
-	if err != nil {
-		return nil, err
-	}
-	for _, issue := range issues {
-		if beads.IsAgentBead(issue) {
-			issue.Description = ""
-		}
-	}
-	return issues, nil
-}
-
-// TestSeatBatchReadsAnAgentBeadTheListDidNotCarryWhole is the batch's guard on
-// the work list as a reference source: a list record that does not carry the
-// fields readSourceIssues parses is not answered as an agent bead holding
-// nothing — which would drop its hook from the prefetch — but read by id. The
-// seat's own fields come from its intent record (gt-fqlkmr), which this fixture
-// mirrors the agent bead's facts into.
-func TestSeatBatchReadsAnAgentBeadTheListDidNotCarryWhole(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	writeTestRigsConfig(t, town, "gastown")
-	writeTownPolecatDir(t, town, "gastown", "p01")
-	db := beadsfake.New()
-	seedPolecatAgentBead(t, db, town, "gastown", "p01", "gt-hooked")
-	db.Seed(beads.Issue{ID: "gt-hooked", Status: beads.StatusHooked})
-	store := &agentListOmits{countingStore: newCountingStore(db)}
-
-	perSeat := poolDispositionAnswering(town, seatReadsOver(newCountingStore(db)))
-	want, err := perSeat("gastown", "p01")
-	if err != nil {
-		t.Fatalf("per-seat read: %v", err)
-	}
-	got, err := batchOverStore(town, store).disposition("gastown", "p01")
-	if err != nil {
-		t.Fatalf("batched read: %v", err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("seat = %+v, want the per-seat read's %+v", got, want)
-	}
-	if !got.HookHeld || !got.Disposition.CountsTowardCapacity {
-		t.Errorf("seat = %+v, want the hooked work its description names to hold it", got)
-	}
-	// The record the list could not carry whole is read by id instead.
-	agentID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", "p01")
-	if len(store.multis) != 1 || len(store.multis[0]) != 1 || store.multis[0][0] != agentID {
-		t.Errorf("batched reads = %v, want the one agent bead the list left incomplete", store.multis)
-	}
-}
-
-// agentListTruncates is a store whose work list keeps each agent bead but drops
-// the description lines drop names, the shape of a list form that cut a
-// description short.
-type agentListTruncates struct {
-	*countingStore
-	drop []string
-}
-
-func (s *agentListTruncates) List(opts beads.ListOptions) ([]*beads.Issue, error) {
-	issues, err := s.countingStore.List(opts)
-	if err != nil {
-		return nil, err
-	}
-	for _, issue := range issues {
-		if beads.IsAgentBead(issue) {
-			issue.Description = withoutDescriptionKeys(issue.Description, s.drop)
-		}
-	}
-	return issues, nil
-}
-
-// withoutDescriptionKeys returns description without the lines whose key is in
-// drop.
-func withoutDescriptionKeys(description string, drop []string) string {
-	gone := make(map[string]bool, len(drop))
-	for _, key := range drop {
-		gone[strings.ToLower(key)] = true
-	}
-	var kept []string
-	for _, line := range strings.Split(description, "\n") {
-		key, _, ok := strings.Cut(line, ":")
-		if ok && gone[strings.ToLower(strings.TrimSpace(key))] {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	return strings.Join(kept, "\n")
-}
-
-// TestSeatBatchReadsAnAgentBeadTheListTruncated is the completeness gate on a
-// record that kept the role and state lines and lost the rest: answering the
-// prefetch from the short list record would lose the hook it names, so the batch
-// reads that bead by id instead. The seat's own fields come from its intent
-// record (gt-fqlkmr), which this fixture mirrors the agent bead's facts into.
-func TestSeatBatchReadsAnAgentBeadTheListTruncated(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	writeTestRigsConfig(t, town, "gastown")
-	writeTownPolecatDir(t, town, "gastown", "p01")
-	db := beadsfake.New()
-	seedPolecatAgentBead(t, db, town, "gastown", "p01", "gt-hooked")
-	db.Seed(beads.Issue{ID: "gt-hooked", Status: beads.StatusHooked})
-	store := &agentListTruncates{
-		countingStore: newCountingStore(db),
-		drop:          []string{"hook_bead"},
-	}
-
-	perSeat := poolDispositionAnswering(town, seatReadsOver(newCountingStore(db)))
-	want, err := perSeat("gastown", "p01")
-	if err != nil {
-		t.Fatalf("per-seat read: %v", err)
-	}
-	got, err := batchOverStore(town, store).disposition("gastown", "p01")
-	if err != nil {
-		t.Fatalf("batched read: %v", err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("seat = %+v, want the per-seat read's %+v", got, want)
-	}
-	if !got.HookHeld || !got.Disposition.CountsTowardCapacity {
-		t.Errorf("seat = %+v, want the hooked work its description names to hold it", got)
-	}
-	// The record the list carried short is read by id instead.
-	agentID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", "p01")
-	if len(store.multis) != 1 || len(store.multis[0]) != 1 || store.multis[0][0] != agentID {
-		t.Errorf("batched reads = %v, want the one agent bead the list left incomplete", store.multis)
-	}
-}
-
 // TestPoolSeatBatchCountsSeatsWhenTheWorkListFails is the work list's failure
-// branch: the list is what answers both agent beads and assignments, and its
-// failure costs a batch of agent-bead reads and one live read per polecat, not
-// a picture of a pool with free seats.
+// branch: the list is what answers the assignments, and its failure costs one
+// live read per polecat, not a picture of a pool with free seats.
 func TestPoolSeatBatchCountsSeatsWhenTheWorkListFails(t *testing.T) {
 	t.Parallel()
 	town, db, lister := seatTown(t, 20)
@@ -899,10 +801,11 @@ func TestPoolSeatBatchCountsSeatsWhenTheWorkListFails(t *testing.T) {
 	if n := poolSeatCount("deepseek-flash", got); n != 4 {
 		t.Fatalf("seat count = %d, want 3 live and 1 dead-hooked with the work list down (%+v)", n, got)
 	}
-	// The agent beads the failed list could not answer cost one batch, and the
-	// assignments the failed list could not answer cost one live read each.
-	if len(store.multis) == 0 || len(store.multis[0]) != 20 {
-		t.Errorf("batched reads = %v, want the 20 agent beads asked for in the first batch", store.multis)
+	// The records' prefetch still runs, asking for the hook the failed list
+	// lacks, and the assignments the failed list could not answer cost one live
+	// read each.
+	if len(store.multis) != 1 || strings.Join(store.multis[0], ",") != "gt-hooked" {
+		t.Errorf("batched reads = %v, want p01's record hook once", store.multis)
 	}
 	if store.assigned != 20 {
 		t.Errorf("per-polecat assigned-work reads = %d, want one for each of the 20", store.assigned)
