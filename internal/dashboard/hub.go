@@ -1181,14 +1181,22 @@ func (h *Hub) pollClaudePlan() {
 
 // pollRework reads the om rework table from the landing worker's review log. It
 // reads one small file, so it keeps the minute clock the other slow readers use.
+// A nil read is a failed one: the last good table stays and the read status
+// marks it failed, as a machine sample's does (gt-o5jkij).
 func (h *Hub) pollRework() {
-	r := h.cfg.Rework()
-	if r == nil {
+	if h.cfg.Rework == nil {
 		return
 	}
+	r := h.cfg.Rework()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if r == nil {
+		h.readFailedLocked(SourceRework, h.cfg.ReworkEvery)
+		h.publishLocked()
+		return
+	}
 	h.state.Rework = r
+	h.readOKLocked(SourceRework, h.cfg.ReworkEvery)
 	h.publishLocked()
 }
 
