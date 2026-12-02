@@ -137,6 +137,41 @@ func TestManagerClaimHeldRefuses(t *testing.T) {
 	}
 }
 
+// The other two allocation paths refuse a held seat the same way: the plain
+// add, and the repair that rebuilds a damaged worktree. Each names the seat and
+// its hold, and the record is left as the hold wrote it.
+func TestManagerClaimHeldRefusesAddAndRepair(t *testing.T) {
+	t.Parallel()
+	held := intent.Record{Agent: "sbx-haiku", Desired: intent.DesiredPark, Reason: "operator testing"}
+	opts := AddOptions{HookBead: "gt-work", Agent: "sbx-flash"}
+	for _, tc := range []struct {
+		name string
+		rig  func(t *testing.T) *Manager
+		run  func(mgr *Manager) error
+	}{
+		{"add", func(t *testing.T) *Manager { mgr, _, _, _ := canonicalRig(t); return mgr },
+			func(mgr *Manager) error { _, err := mgr.AddWithOptions("toast", opts); return err }},
+		{"repair", func(t *testing.T) *Manager { mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast"); return mgr },
+			func(mgr *Manager) error { _, err := mgr.RepairWorktreeWithOptions("toast", true, opts); return err }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mgr := tc.rig(t)
+			mgr.clock = clockwork.NewFakeClockAt(testEpoch)
+			writeSeatRecord(t, mgr, "toast", held)
+			before := readSeatRecord(t, mgr, "toast")
+			err := tc.run(mgr)
+			if err == nil || !strings.Contains(err.Error(), "seat claim required") ||
+				!strings.Contains(err.Error(), "toast") || !strings.Contains(err.Error(), "operator testing") {
+				t.Fatalf("%s error = %v, want a refusal naming the seat's hold", tc.name, err)
+			}
+			if after := readSeatRecord(t, mgr, "toast"); !reflect.DeepEqual(before, after) {
+				t.Fatalf("held record changed by a refused %s:\nbefore %+v\nafter  %+v", tc.name, before, after)
+			}
+		})
+	}
+}
+
 // A reuse ingests its prior turn before the claim replaces the slung bead that
 // turn's TURN END note is found through (gt-5rqwba).
 func TestManagerClaimIngestsPriorTurnFirst(t *testing.T) {
