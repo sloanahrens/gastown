@@ -59,33 +59,11 @@ func TestReclaimMissingBeadSilentRefuses(t *testing.T) {
 	refusedReclaim(t, mgr, "agent_bead="+agentID+" missing")
 }
 
-// seatRecordCorrupter garbles the record on the first agent-bead read it sees: once armed after the load, that read is the reclaim's own.
-type seatRecordCorrupter struct {
-	beads.Client
-	agentID, path string
-	corrupted     bool
-}
-
-func (s *seatRecordCorrupter) Show(id string) (*beads.Issue, error) {
-	if id == s.agentID && !s.corrupted {
-		s.corrupted = true
-		if err := os.WriteFile(s.path, []byte("{not json"), 0o644); err != nil {
-			return nil, err
-		}
-	}
-	return s.Client.Show(id)
-}
-
 // TestReclaimMissingBeadUnreadableRecordRefuses: an unreadable record refuses by naming it and keeps the directory (gt-9cglrh).
 func TestReclaimMissingBeadUnreadableRecordRefuses(t *testing.T) {
 	t.Parallel()
-	mgr, agentID := lostBeadSeat(t)
-	writeSeatRecord(t, mgr, "toast", intent.Record{TurnState: "done", CleanupStatus: "clean"})
-	// The load reads the record while it is still valid; only then is the record garbled, before the reclaim's own read.
-	if _, err := mgr.loadFromBeads("toast", nil); err != nil {
-		t.Fatalf("loadFromBeads = %v, want the seat to load before its record is garbled", err)
-	}
-	mgr.agentBD = &seatRecordCorrupter{Client: mgr.agentBD, agentID: agentID, path: intentSeat(mgr.rig.Name, "toast").Path(mgr.townRoot)}
+	mgr, _ := lostBeadSeat(t)
+	writeUnparseable(t, intentSeat(mgr.rig.Name, "toast").Path(mgr.townRoot))
 	refusedReclaim(t, mgr, "not safe to reclaim: seat_record", "malformed intent record")
 }
 

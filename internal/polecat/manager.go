@@ -2059,6 +2059,29 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 		return ErrPolecatNotFound
 	}
 
+	// The seat's fields come from its agent bead, or from its intent record
+	// when that bead is lost: the record outlives it (gt-9cglrh), so it
+	// answers the fields the rest of the reclaim reads. A silent record
+	// answers nil and keeps today's refusal; a record that cannot be read
+	// refuses by naming itself. This runs before the load, which also reads
+	// the record, so the lost-bead case is refused as seat_record rather than
+	// as a bare load failure.
+	agentID := m.agentBeadID(name)
+	agentIssue, fields, err := beads.GetAgentBead(m.agentBeads(), agentID)
+	if err != nil {
+		return fmt.Errorf("not safe to reclaim: agent_bead=%s lookup_error: %w", agentID, err)
+	}
+	if agentIssue == nil || fields == nil {
+		seatFields, seatErr := m.SeatFields(name, nil)
+		if seatErr != nil {
+			return fmt.Errorf("not safe to reclaim: seat_record: %w", seatErr)
+		}
+		if seatFields == nil {
+			return fmt.Errorf("not safe to reclaim: agent_bead=%s missing", agentID)
+		}
+		fields = seatFields
+	}
+
 	current, err := m.loadFromBeads(name, nil)
 	if err != nil {
 		return err
@@ -2074,24 +2097,6 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 		return fmt.Errorf("worktree check did not prove structural damage: %w", err)
 	}
 
-	agentID := m.agentBeadID(name)
-	agentIssue, fields, err := beads.GetAgentBead(m.agentBeads(), agentID)
-	if err != nil {
-		return fmt.Errorf("not safe to reclaim: agent_bead=%s lookup_error: %w", agentID, err)
-	}
-	if agentIssue == nil || fields == nil {
-		// The seat's record outlives a lost agent bead, so it answers the
-		// fields the rest of the reclaim reads (gt-9cglrh). A silent record
-		// answers nil, and the reclaim keeps today's refusal.
-		seatFields, seatErr := m.SeatFields(name, nil)
-		if seatErr != nil {
-			return fmt.Errorf("not safe to reclaim: seat_record: %w", seatErr)
-		}
-		if seatFields == nil {
-			return fmt.Errorf("not safe to reclaim: agent_bead=%s missing", agentID)
-		}
-		fields = seatFields
-	}
 	// The seat's work bead comes from its intent record, which outlives the
 	// agent bead's mirror of it (gt-vlzitq). A record that cannot be read
 	// leaves the hook unverified, so the reclaim is refused rather than
