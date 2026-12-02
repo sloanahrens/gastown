@@ -39,19 +39,32 @@ func TestLanderReportsRejections(t *testing.T) {
 	})
 	t.Run("the hook gets a copy it cannot change", func(t *testing.T) {
 		t.Parallel()
-		f := newLandFixture(t)
-		f.base = f.pushMain("b.txt", "work\n")
-		l := f.lander()
-		var reported bool
-		l.Rejected = func(_ Work, rej Rejection) {
-			reported = true
-			rej.Kind, rej.Reason = RejectGate, "tampered"
-		}
-		_, err := l.Land(context.Background(), f.work)
-		rej := f.assertRejected(t, err, RejectEmpty, LabelRework)
-		if !reported || !strings.Contains(rej.Reason, "empty merge") {
-			t.Errorf("hook reported %v, rejection reason %q; want one call and the copy's changes dropped",
-				reported, rej.Reason)
+		for _, tc := range []struct {
+			name   string
+			kind   RejectionKind
+			drive  func(*landFixture)
+			want   string
+			tamper func(*Rejection)
+		}{
+			{"findings", RejectReview, func(f *landFixture) {
+				f.review.fn = func(string) (Verdict, error) {
+					return Verdict{Verdict: VerdictRequestChanges, Score: 0.4, Findings: []Finding{{Path: "b.txt", Title: "keep me"}}}, nil
+				}
+			}, "keep me", func(rej *Rejection) { rej.Kind, rej.Reason, rej.Findings[0].Title = RejectGate, "tampered", "tampered" }},
+			{"conflicting", RejectConflict, func(f *landFixture) { f.base = f.pushMain("b.txt", "main's b\n") }, "\nConflicting: b.txt", func(rej *Rejection) { rej.Conflicting[0] = "tampered" }},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				f := newLandFixture(t)
+				tc.drive(f)
+				l := f.lander()
+				l.Rejected = func(_ Work, rej Rejection) { tc.tamper(&rej) }
+				_, err := l.Land(context.Background(), f.work)
+				f.assertRejected(t, err, tc.kind, LabelRework)
+				if !strings.Contains(f.bead().Notes, tc.want) {
+					t.Errorf("the hook's edit reached the note (want %q):\n%s", tc.want, f.bead().Notes)
+				}
+			})
 		}
 	})
 	t.Run("a landing that lands reports nothing", func(t *testing.T) {
