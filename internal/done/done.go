@@ -1174,11 +1174,6 @@ func Run(opts Options) error {
 	r.agentBeadID = ctx.BeadID()
 	r.agent = ctx
 
-	// Recreate the agent bead if it's missing (hq-xu4p). Completion metadata
-	// writes to it; when it's gone every write fails
-	// 'issue not found'.
-	ensureAgentBeadExists(beads.ForAgentBead(beads.New(r.cwd)), r.agentBeadID, ctx)
-
 	// Auto-detect cleanup status if not explicitly provided
 	// This prevents premature polecat cleanup by recording the git state
 	cleanupStatus := opts.CleanupStatus
@@ -2467,35 +2462,6 @@ func unlandedPushMessage(branch string, pushErr, verifyErr error) string {
 		return verifyErr.Error()
 	}
 	return fmt.Sprintf("push failed for branch '%s': %v [after retry: %v]", branch, pushErr, verifyErr)
-}
-
-// ensureAgentBeadExists recreates a missing agent bead so completion metadata,
-// checkpoints, and active_mr writes don't silently fail (hq-xu4p). Only
-// rig-level agents are handled — town agents (deacon) are owned by
-// gt doctor. Best-effort: failures are warned, never fatal.
-func ensureAgentBeadExists(bd beads.Client, id string, ctx Agent) {
-	if id == "" {
-		return
-	}
-	if issue, err := bd.Show(id); err == nil && issue != nil && issue.Status != string(beads.StatusClosed) {
-		return // exists and is active
-	}
-
-	fields := &beads.AgentFields{Rig: ctx.Rig, AgentState: "idle"}
-	var title string
-	switch ctx.Role {
-	case role.Polecat:
-		fields.RoleType = "polecat"
-		title = fmt.Sprintf("Polecat worker %s in %s - autonomous worker with persistent identity.", ctx.Polecat, ctx.Rig)
-	default:
-		return
-	}
-
-	if _, err := beads.CreateOrReopenAgentBead(bd, id, title, fields); err != nil {
-		style.PrintWarning("agent bead %s missing and recreate failed: %v", id, err)
-	} else {
-		fmt.Printf("%s Recreated/reopened missing agent bead: %s\n", style.Bold.Render("✓"), id)
-	}
 }
 
 // findAssignedBeadsForAgent queries the same assignment locations as gt hook,
