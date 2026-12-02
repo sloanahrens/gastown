@@ -2766,10 +2766,20 @@ func TestEnqueueReplyReminder_DisabledByConfig(t *testing.T) {
 	}
 }
 
-// mutedTown is a town whose agent beads in muted are muted.
+// mutedTown is a town whose agent beads in muted are muted. levelCalls counts
+// notification-level lookups; a delivery makes none (gt-i078u3).
 type mutedTown struct {
 	noTownBeads
-	muted map[string]bool
+	muted      map[string]bool
+	levelCalls int
+}
+
+func (m *mutedTown) GetAgentNotificationLevel(id string) (string, error) {
+	m.levelCalls++
+	if m.muted[id] {
+		return beads.NotifyMuted, nil
+	}
+	return "", beads.ErrNotFound
 }
 
 // TestResolveAgentsByRoleExactRigMatch: @crew/foo addresses rig foo, whose
@@ -2886,88 +2896,60 @@ func TestSendToListVisitedRejectsRuntimeCycle(t *testing.T) {
 	}
 }
 
-// TestIsRecipientMutedUsesAgentBeadID: the DND check keys the lookup by the
-// recipient's agent bead ID, not by its session name (gt-0lhli).
-func TestIsRecipientMutedUsesAgentBeadID(t *testing.T) {
+// TestAgentBeadRetireMuteDelivered: a live idle session whose agent bead is
+// muted still gets the direct nudge, and no notification level is read
+// (gt-i078u3).
+func TestAgentBeadRetireMuteDelivered(t *testing.T) {
 	t.Parallel()
-	r := &Router{
-		prefixes: testPrefixRegistry(),
-		town: mutedTown{muted: map[string]bool{
-			"gt-gastown-crew-max": true,
-			"gt-gastown-witness":  true,
-		}},
-		townRoot: t.TempDir(),
-	}
-
-	for address, want := range map[string]bool{
-		"gastown/crew/max":  true,
-		"gastown/witness":   true,
-		"gastown/crew/loud": false,
-		"gastown/alpha":     false,
-	} {
-		if got := r.isRecipientMuted(address); got != want {
-			t.Errorf("isRecipientMuted(%q) = %v, want %v", address, got, want)
-		}
-	}
-}
-
-// TestIsSessionMutedResolvesBeadID: a tmux session name carries the rig's
-// prefix (gt-dementus), not the agent bead ID (gt-gastown-polecat-dementus),
-// so looking the session name up as a bead found no level and left a muted
-// agent notified (gt-0lhli).
-func TestIsSessionMutedResolvesBeadID(t *testing.T) {
-	t.Parallel()
-	r := &Router{
-		prefixes: testPrefixRegistry(),
-		town: mutedTown{muted: map[string]bool{
-			"gt-gastown-polecat-dementus": true,
-			"gt-gastown-crew-holden":      true,
-			"gt-gastown-witness":          true,
-		}},
-		townRoot: t.TempDir(),
-	}
-
-	for sessionID, want := range map[string]bool{
-		"gt-dementus":         true,
-		"gt-crew-holden":      true,
-		"gt-witness":          true,
-		"gt-crew-loud":        false,
-		"gt-gastown-unparsed": false,
-	} {
-		if got := r.isSessionMuted(sessionID); got != want {
-			t.Errorf("isSessionMuted(%q) = %v, want %v", sessionID, got, want)
-		}
-	}
-}
-
-func (m mutedTown) GetAgentNotificationLevel(id string) (string, error) {
-	if m.muted[id] {
-		return beads.NotifyMuted, nil
-	}
-	return "", beads.ErrNotFound
-}
-
-// TestNotifyRecipient_MutedSessionIsSkipped: a session whose agent bead is
-// muted is neither probed nor nudged.
-func TestNotifyRecipient_MutedSessionIsSkipped(t *testing.T) {
-	t.Parallel()
-	sessionName := "gt-crew-mutedtest"
+	sessionName := "gt-crew-retiretest"
 	fake := newFakeNotifyTmux(sessionName)
+	fake.idle[sessionName] = true
+	town := &mutedTown{muted: map[string]bool{"gt-gastown-crew-retiretest": true}}
 	r := &Router{
 		bd:       noBeadsDatabase,
 		prefixes: testPrefixRegistry(),
-		town:     mutedTown{muted: map[string]bool{"gt-gastown-crew-mutedtest": true}},
+		town:     town,
 		workDir:  t.TempDir(),
 		townRoot: t.TempDir(),
 		tmux:     fake,
 	}
-	if err := r.notifyRecipient(&Message{From: "gastown/crew/sender", To: "gastown/crew/mutedtest", Subject: "quiet"}); err != nil {
+	if err := r.notifyRecipient(&Message{From: "gastown/crew/sender", To: "gastown/crew/retiretest", Subject: "delivered"}); err != nil {
 		t.Fatalf("notifyRecipient: %v", err)
 	}
-	if got := fake.nudgesTo(sessionName); len(got) != 0 {
-		t.Errorf("muted session got nudges %q", got)
+	if got := fake.nudgesTo(sessionName); len(got) != 1 {
+		t.Errorf("nudges to %s = %q, want one delivery", sessionName, got)
 	}
-	if len(fake.queried) != 0 {
-		t.Errorf("muted session was probed: %v", fake.queried)
+	if town.levelCalls != 0 {
+		t.Errorf("notification level was read %d times, want 0", town.levelCalls)
+	}
+}
+
+// TestAgentBeadRetireMuteQueued: a muted agent's session with no tmux session
+// still gets the queued nudge, and no notification level is read (gt-i078u3).
+func TestAgentBeadRetireMuteQueued(t *testing.T) {
+	t.Parallel()
+	sessionName := "gt-crew-retirequeue"
+	townRoot := t.TempDir()
+	town := &mutedTown{muted: map[string]bool{"gt-gastown-crew-retirequeue": true}}
+	r := &Router{
+		bd:       noBeadsDatabase,
+		prefixes: testPrefixRegistry(),
+		town:     town,
+		workDir:  t.TempDir(),
+		townRoot: townRoot,
+		tmux:     newFakeNotifyTmux(), // no live session
+	}
+	if err := r.notifyRecipient(&Message{From: "gastown/crew/sender", To: "gastown/crew/retirequeue", Subject: "queued"}); err != nil {
+		t.Fatalf("notifyRecipient: %v", err)
+	}
+	pending, err := nudge.Pending(townRoot, sessionName)
+	if err != nil {
+		t.Fatalf("nudge.Pending: %v", err)
+	}
+	if pending != 1 {
+		t.Errorf("queued nudges for %s = %d, want 1", sessionName, pending)
+	}
+	if town.levelCalls != 0 {
+		t.Errorf("notification level was read %d times, want 0", town.levelCalls)
 	}
 }
