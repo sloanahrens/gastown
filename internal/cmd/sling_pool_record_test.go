@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -85,5 +86,92 @@ func TestPoolSeatRecordUnreadable(t *testing.T) {
 	}
 	if state.DeadRead {
 		t.Errorf("state = %+v, want no measured disposition on the record's error", state)
+	}
+}
+
+// seatReadsOverWork is the seat read's collaborators with the work bead live.
+func seatReadsOverWork(work string) poolSeatReads {
+	return poolSeatReads{
+		assigned: func(assignedIssueLookup, string, string) polecatActiveWorkEvidence {
+			return polecatActiveWorkEvidence{}
+		},
+		show: func(_ beads.Client, id string) (*beads.Issue, error) {
+			if id != work {
+				return nil, beads.ErrNotFound
+			}
+			return &beads.Issue{ID: id, Status: string(beads.StatusHooked)}, nil
+		},
+	}
+}
+
+// TestAgentBeadRetirePoolSeatPinRecord pins that a seat's state and work come from
+// seatFields when the agent bead read answers no bead: the twin of each agent-bead
+// row must read the seat exactly as that row does.
+func TestAgentBeadRetirePoolSeatPinRecord(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		fields *beads.AgentFields
+		work   string
+	}{
+		{"a working seat holds the work its hook names", &beads.AgentFields{AgentState: "working", HookBead: "gt-retire-work", CleanupStatus: "clean"}, "gt-retire-work"},
+		{"an idle seat with no hook holds no work", &beads.AgentFields{AgentState: "idle", CleanupStatus: "clean"}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			row := seatReadsOverWork(c.work)
+			row.agentBead = func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) {
+				return &beads.Issue{ID: "gt-gastown-polecat-ember"}, c.fields, nil
+			}
+			want, err := poolPolecatSeatStateWith(town, "gastown", "ember", row)
+			if err != nil {
+				t.Fatalf("agent bead row: %v", err)
+			}
+			twin := seatReadsOverWork(c.work)
+			twin.agentBead = func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) { return nil, nil, nil }
+			twin.seatFields = func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+				return c.fields, nil
+			}
+			got, err := poolPolecatSeatStateWith(town, "gastown", "ember", twin)
+			if err != nil {
+				t.Fatalf("seatFields twin: %v", err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("seatFields twin read %+v, want the agent bead row's %+v", got, want)
+			}
+			if got.HookedBead != c.work {
+				t.Fatalf("seatFields twin held %q, want the work %q", got.HookedBead, c.work)
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetirePoolSeatPinError pins that a failed seatFields read is the
+// seat's error, never a free or finished seat.
+func TestAgentBeadRetirePoolSeatPinError(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("intent record unreadable")
+	cases := []struct {
+		name   string
+		fields *beads.AgentFields
+	}{
+		{"the agent bead answers", &beads.AgentFields{AgentState: "done", CleanupStatus: "clean"}},
+		{"the agent bead answers no bead", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			reads := seatReadsOverWork("")
+			reads.agentBead = func(beads.Client, string) (*beads.Issue, *beads.AgentFields, error) { return nil, c.fields, nil }
+			reads.seatFields = func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+				return nil, readErr
+			}
+			state, err := poolPolecatSeatStateWith(t.TempDir(), "gastown", "ember", reads)
+			if !errors.Is(err, readErr) {
+				t.Fatalf("state = %+v, err = %v, want the seatFields read's error", state, err)
+			}
+		})
 	}
 }
