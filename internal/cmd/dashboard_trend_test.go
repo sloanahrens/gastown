@@ -366,6 +366,21 @@ func TestDashLoadsPointsJoinsFileAndMemory(t *testing.T) {
 			want: []dashboard.LoadPoint{pt(time.Hour, 2)},
 		},
 		{
+			name: "a line that is not JSON is skipped, the rest read",
+			setup: func(t *testing.T, l *dashLoads) {
+				l.append(now.Add(-time.Hour), 2)
+				writeLoadHistory(t, l.path, pt(2*time.Hour, 1))
+				b, err := os.ReadFile(l.path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(l.path, append([]byte("not a sample\n"), b...), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2)},
+		},
+		{
 			name: "unreadable file",
 			setup: func(t *testing.T, l *dashLoads) {
 				l.append(now.Add(-time.Hour), 2)
