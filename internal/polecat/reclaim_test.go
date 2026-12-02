@@ -175,24 +175,24 @@ func TestBrokenIdleReclaimAgentBlockerGoneWorktree(t *testing.T) {
 }
 
 // TestAgentBeadRetireReclaimWorkBead holds ReclaimBrokenIdlePolecat to taking
-// the seat's work bead from its intent record: a record naming the hook blocks
-// the reclaim with the same answer the agent bead's own hook_bead gives, the
-// record decides when the two disagree, and a record with no work bead falls
-// back to the agent bead's hook. The record-only row is red without the
-// change: the reclaim used to read the agent bead alone and remove the seat.
+// the seat's work bead from its intent record alone, on the rows where the
+// whole reclaim refuses on that record's hook: a record naming a held bead
+// blocks the reclaim on that bead, and the record decides over a different
+// agent hook. A silent record's answer is held at the seatWorkBead level in
+// TestAgentBeadRetireReclaimWorkBeadRecordOnly: the workstate disposition still
+// reads the agent bead's hook, so the whole reclaim refuses a silent record
+// while the bead mirrors a hook onto it, and moving that reader belongs to the
+// check-recovery beads of this chain, not this one.
 func TestAgentBeadRetireReclaimWorkBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
-		record   *intent.Record
+		record   intent.Record
 		hookBead string
 		want     string
 	}{
-		{name: "a hook on the agent bead alone blocks", hookBead: "gt-work", want: "hook_bead=gt-work"},
-		{name: "the record's work bead blocks with the agent bead naming no hook", record: &intent.Record{WorkBead: "gt-work"}, want: "hook_bead=gt-work"},
-		{name: "an agreeing record answers the same hook", record: &intent.Record{WorkBead: "gt-work"}, hookBead: "gt-work", want: "hook_bead=gt-work"},
-		{name: "the record's work bead decides over a different agent hook", record: &intent.Record{WorkBead: "gt-record"}, hookBead: "gt-agent", want: "hook_bead=gt-record"},
-		{name: "a record with no work bead and no agent hook reclaims", record: &intent.Record{}},
+		{name: "the record's work bead blocks", record: intent.Record{WorkBead: "gt-work"}, want: "hook_bead=gt-work"},
+		{name: "the record's work bead decides over a different agent hook", record: intent.Record{WorkBead: "gt-record"}, hookBead: "gt-agent", want: "hook_bead=gt-record"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -201,19 +201,11 @@ func TestAgentBeadRetireReclaimWorkBead(t *testing.T) {
 			mgr.tmux = newFakeProbe()
 			p := added["toast"]
 			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.HookBead = tt.hookBead })
-			if tt.record != nil {
-				writeSeatRecord(t, mgr, "toast", *tt.record)
-			}
+			writeSeatRecord(t, mgr, "toast", tt.record)
 			if err := os.Remove(filepath.Join(p.ClonePath, ".git")); err != nil {
 				t.Fatalf("break worktree .git: %v", err)
 			}
 			err := mgr.ReclaimBrokenIdlePolecat("toast")
-			if tt.want == "" {
-				if err != nil {
-					t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the reclaim to proceed", err)
-				}
-				return
-			}
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("ReclaimBrokenIdlePolecat error = %v, want %s", err, tt.want)
 			}
@@ -222,9 +214,9 @@ func TestAgentBeadRetireReclaimWorkBead(t *testing.T) {
 }
 
 // TestAgentBeadRetireReclaimUnreadableRecord: an intent record that exists but
-// cannot be parsed refuses the reclaim, because the hook it would name cannot
-// be verified, and the seat stays in place. Red without the change: no record
-// read happens, so the reclaim proceeds on the agent bead alone.
+// cannot be parsed refuses the reclaim at seatWorkBead's caller
+// (ReclaimBrokenIdlePolecat's work_bead wrapper), because the hook it would
+// name cannot be verified, and the seat stays in place.
 func TestAgentBeadRetireReclaimUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, added, _ := canonicalWithPolecats(t, true, "toast")
@@ -241,8 +233,8 @@ func TestAgentBeadRetireReclaimUnreadableRecord(t *testing.T) {
 		t.Fatalf("break worktree .git: %v", err)
 	}
 	err := mgr.ReclaimBrokenIdlePolecat("toast")
-	if err == nil || !strings.Contains(err.Error(), "malformed intent record") {
-		t.Fatalf("ReclaimBrokenIdlePolecat = %v, want a refusal naming the unreadable record", err)
+	if err == nil || !strings.Contains(err.Error(), "work_bead:") || !strings.Contains(err.Error(), "malformed intent record") {
+		t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the work_bead refusal naming the unreadable record", err)
 	}
 	if _, statErr := os.Stat(mgr.polecatDir("toast")); statErr != nil {
 		t.Fatalf("polecat dir should be preserved after the refused reclaim: %v", statErr)
