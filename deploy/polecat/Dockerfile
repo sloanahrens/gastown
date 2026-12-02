@@ -70,10 +70,10 @@ ARG CLAUDE_CODE_VERSION=2.1.309
 ARG GOLANGCI_LINT_VERSION=v2.13.2
 # libicu-dev supplies the ICU headers dolthub/go-icu-regex's cgo build needs; a
 # sandbox that builds that package fails without them (gt-gu1b7).
-# Version read with `apt-cache policy libicu-dev` in ubuntu:24.04 on 2026-10-26;
+# Version read with `apt-cache policy libicu-dev` in ubuntu:24.04 on 2026-12-02;
 # re-read it if the base image tag moves or noble supersedes the candidate, since
 # the exact pin fails the build once superseded.
-ARG LIBICU_VERSION=74.2-1ubuntu3.1
+ARG LIBICU_VERSION=74.2-1ubuntu3.2
 # lsof lets the sweep runner's doltserver integration test name the process that
 # holds a port (internal/doltserver TestIntegrationProcessIdentity); the image
 # has neither lsof nor ss otherwise. Version read the same way as LIBICU_VERSION,
