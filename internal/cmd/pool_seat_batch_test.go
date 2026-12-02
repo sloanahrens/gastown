@@ -251,8 +251,9 @@ func TestPoolShowLiveCountsWhenTheBatchFails(t *testing.T) {
 		t.Fatalf("count with the batch down live=%v dead=%v total=%d, want 4 seats on deepseek-flash with 1 of them dead-hooked",
 			got.live, got.dead, got.total)
 	}
-	if len(store.multis) != 1 || len(store.multis[0]) != 20 {
-		t.Errorf("batched reads = %v, want the 20 agent beads asked for once before the fallback", store.multis)
+	// The records' prefetch is the second batch: p01's hook, which the failed list lacks.
+	if len(store.multis) != 2 || len(store.multis[0]) != 20 || strings.Join(store.multis[1], ",") != "gt-hooked" {
+		t.Errorf("batched reads = %v, want the 20 agent beads asked for once, then p01's record hook", store.multis)
 	}
 	if store.assigned != 20 {
 		t.Errorf("per-polecat assigned-work reads = %d, want one for each of the 20", store.assigned)
@@ -926,5 +927,52 @@ func TestSeatBatchHeldIssueIsOneBeadWhicheverRigListsIt(t *testing.T) {
 			t.Fatalf("read %d answered gt-shared with %v (%v), want the first read's %q",
 				i, issue, ok, first.Title)
 		}
+	}
+}
+
+// writeSeatRefsRecord writes polecat name's intent record: its last source issue and hook.
+func writeSeatRefsRecord(t *testing.T, town, rig, name, lastWorkBead, workBead string) {
+	t.Helper()
+	if _, err := intent.Update(town, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}, func(r *intent.Record) error {
+		r.TurnState, r.CleanupStatus, r.WorkBead, r.LastWorkBead = "done", "clean", workBead, lastWorkBead
+		return nil
+	}); err != nil {
+		t.Fatalf("writing the intent record for %s/%s: %v", rig, name, err)
+	}
+}
+
+// TestPoolSeatBatchRecordPrefetchNames: with no agent bead batched, the rig still
+// prefetches the closed source issues its records name, and not the held hook.
+func TestPoolSeatBatchRecordPrefetchNames(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeTestRigsConfig(t, town, "gastown")
+	writeTownPolecatDir(t, town, "gastown", "p01")
+	writeTownPolecatDir(t, town, "gastown", "p02")
+	db := beadsfake.New()
+	db.Seed(
+		beads.Issue{ID: "gt-live-p01", Status: beads.StatusHooked, Assignee: "gastown/polecats/p01"},
+		beads.Issue{ID: "gt-old-p01", Status: "closed"},
+		beads.Issue{ID: "gt-old-p02", Status: "closed"},
+	)
+	writeSeatRefsRecord(t, town, "gastown", "p01", "gt-old-p01", "gt-live-p01")
+	writeSeatRefsRecord(t, town, "gastown", "p02", "gt-old-p02", "")
+	store := newCountingStore(db)
+	rb := batchOver(town, store).rig("gastown")
+
+	var prefetch []string
+	for _, ids := range store.multis {
+		if asksFor("gt-live-p01")(ids) {
+			t.Errorf("reads = %v, want no batch for gt-live-p01: the work list holds it", store.multis)
+		}
+		if asksFor("gt-old-p01")(ids) {
+			prefetch = ids
+		}
+	}
+	if strings.Join(sortedCopy(prefetch), ",") != "gt-old-p01,gt-old-p02" {
+		t.Errorf("prefetch = %v, want one batch naming the two source issues the work list lacks", prefetch)
+	}
+	if rb.held["gt-old-p01"] == nil || rb.held["gt-old-p02"] == nil {
+		t.Errorf("held = %v, want both prefetched source issues", rb.held)
 	}
 }
