@@ -263,6 +263,10 @@ type report struct {
 	results map[string]string   // each package's verdict: pass, fail or skip
 	cached  map[string]bool     // packages go test served from its result cache
 
+	// firstAt is each package's first event time; the series writes it as the
+	// seconds from the stream's first event, and leaves start_s out when zero.
+	firstAt map[string]time.Time
+
 	// paused marks the tests that reported pause, which go test emits when one
 	// calls t.Parallel. serial sums, per package, the elapsed of its top-level
 	// tests that never paused: the phases line reads it. tested marks each
@@ -289,6 +293,7 @@ func newReport(out io.Writer) *report {
 		elapsed: map[string]float64{},
 		results: map[string]string{},
 		cached:  map[string]bool{},
+		firstAt: map[string]time.Time{},
 		paused:  map[string]bool{},
 		serial:  map[string]time.Duration{},
 		tested:  map[string]bool{},
@@ -354,6 +359,13 @@ func (r *report) handle(e event) {
 			r.first = e.Time
 		}
 		r.last = e.Time
+	}
+	// The package's first event, of any action, fixes when it started; a later
+	// event never replaces it, and an untimed first event leaves it zero.
+	if e.Package != "" {
+		if _, ok := r.firstAt[e.Package]; !ok {
+			r.firstAt[e.Package] = e.Time
+		}
 	}
 	if e.Test != "" {
 		r.tested[e.Package] = true
@@ -639,12 +651,15 @@ func (r *report) tier() time.Duration {
 // wall_s is left out for a package served from go test's result cache, and
 // cached marks that line, so a reader never takes a cache hit's zero for a
 // measured wall. load1 is left out when the host reports none, so a line never
-// carries a load it did not read.
+// carries a load it did not read. start_s is the package's first event measured
+// from the stream's first, rounded to 0.1 s, so a log shows which packages
+// waited on a build; it is left out when the package's events carry no time.
 type wallLine struct {
 	TS     time.Time `json:"ts"`
 	Run    string    `json:"run"`
 	Pkg    string    `json:"pkg"`
 	WallS  *float64  `json:"wall_s,omitempty"`
+	StartS *float64  `json:"start_s,omitempty"`
 	Result string    `json:"result"`
 	Load1  *float64  `json:"load1,omitempty"`
 	Cached bool      `json:"cached,omitempty"`
@@ -653,10 +668,11 @@ type wallLine struct {
 // series renders one line per package the stream reported a verdict for,
 // sorted by package so one stream always renders one file, then one timings
 // line per slow test when -slow-tests listed any. ts is the run's own
-// start, the stream's first event; a stream with no timestamps is stamped from
-// the clock. The load is read once for the run, and left out when the host
-// reports none. A cached package keeps its line and its verdict but carries no
-// wall: go test reported no time for it.
+// start, the stream's first event, and start_s is the package's first event
+// measured from it; a stream with no timestamps is stamped from the clock, and
+// its packages carry no start_s. The load is read once for the run, and left
+// out when the host reports none. A cached package keeps its line and its
+// verdict but carries no wall: go test reported no time for it.
 func (r *report) series(runID string, h host) ([]byte, error) {
 	pkgs := make([]string, 0, len(r.results))
 	for pkg := range r.results {
@@ -681,11 +697,17 @@ func (r *report) series(runID string, h host) ([]byte, error) {
 			w := r.elapsed[pkg]
 			wall = &w
 		}
+		var start *float64
+		if t, ok := r.firstAt[pkg]; ok && !t.IsZero() && !r.first.IsZero() {
+			s := t.Sub(r.first).Round(100 * time.Millisecond).Seconds()
+			start = &s
+		}
 		lines = append(lines, wallLine{
 			TS:     ts,
 			Run:    runID,
 			Pkg:    pkg,
 			WallS:  wall,
+			StartS: start,
 			Result: r.results[pkg],
 			Load1:  load,
 			Cached: r.cached[pkg],

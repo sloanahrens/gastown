@@ -258,11 +258,11 @@ func TestJSONLAppendsOneLinePerPackage(t *testing.T) {
 		t.Fatalf("the run wrote no series: %v", err)
 	}
 	want := strings.Join([]string{
-		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/cmd","wall_s":203.4,"result":"pass","load1":11.3}`,
-		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/git","wall_s":22.7,"result":"pass","load1":11.3}`,
-		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/none","wall_s":0,"result":"skip","load1":11.3}`,
-		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/slot","wall_s":0.1,"result":"pass","load1":11.3}`,
-		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/tmux","wall_s":19,"result":"pass","load1":11.3}`,
+		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/cmd","wall_s":203.4,"start_s":0,"result":"pass","load1":11.3}`,
+		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/git","wall_s":22.7,"start_s":203.3,"result":"pass","load1":11.3}`,
+		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/none","wall_s":0,"start_s":226.1,"result":"skip","load1":11.3}`,
+		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/slot","wall_s":0.1,"start_s":245.4,"result":"pass","load1":11.3}`,
+		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/tmux","wall_s":19,"start_s":226.3,"result":"pass","load1":11.3}`,
 		"",
 	}, "\n")
 	if string(data) != want {
@@ -409,6 +409,63 @@ func TestJSONLUntimedStreamIsStampedFromTheClock(t *testing.T) {
 	want := `{"ts":"2026-11-01T14:42:00Z","run":"gate-1","pkg":"example.com/a","wall_s":1.5,"result":"pass"}` + "\n"
 	if string(data) != want {
 		t.Errorf("series = %q, want %q", string(data), want)
+	}
+}
+
+// TestTierwallStartOffsets pins start_s: the seconds from the stream's first
+// event to the package's own first event, which shows in a gate log which
+// packages waited on a build. Mutation: leave StartS nil and both lines lose it.
+func TestTierwallStartOffsets(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "gate-walls.jsonl")
+	const stream = `{"Time":"2026-10-02T11:00:00.000000Z","Action":"start","Package":"example.com/a"}
+{"Time":"2026-10-02T11:00:01.000000Z","Action":"pass","Package":"example.com/a","Elapsed":1}
+{"Time":"2026-10-02T11:00:20.000000Z","Action":"start","Package":"example.com/b"}
+{"Time":"2026-10-02T11:00:22.500000Z","Action":"pass","Package":"example.com/b","Elapsed":2.5}
+`
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-jsonl", path, "-run", "gate-1"}, strings.NewReader(stream), &out, &errOut, fixedHost()); code != 0 {
+		t.Fatalf("exit code = %d, want 0: stderr = %q", code, errOut.String())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the run wrote no series: %v", err)
+	}
+	want := `{"ts":"2026-10-02T11:00:00Z","run":"gate-1","pkg":"example.com/a","wall_s":1,"start_s":0,"result":"pass"}
+{"ts":"2026-10-02T11:00:00Z","run":"gate-1","pkg":"example.com/b","wall_s":2.5,"start_s":20,"result":"pass"}
+`
+	if string(data) != want {
+		t.Errorf("series = %q, want %q", string(data), want)
+	}
+}
+
+// TestTierwallStartAbsentWithoutTime pins a package whose own events carry no
+// time: its series line grows no start_s and keeps every field it had, even
+// when another package gives the stream a first event to measure from.
+// Mutation: fall back to the run's first event, and the line gains start_s.
+func TestTierwallStartAbsentWithoutTime(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "gate-walls.jsonl")
+	const stream = `{"Action":"start","Package":"example.com/a"}
+{"Action":"pass","Package":"example.com/a","Elapsed":1.5}
+{"Time":"2026-10-02T11:00:00.000000Z","Action":"start","Package":"example.com/b"}
+{"Time":"2026-10-02T11:00:02.000000Z","Action":"pass","Package":"example.com/b","Elapsed":2}
+`
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-jsonl", path, "-run", "gate-1"}, strings.NewReader(stream), &out, &errOut, fixedHost()); code != 0 {
+		t.Fatalf("exit code = %d, want 0: stderr = %q", code, errOut.String())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the run wrote no series: %v", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("series = %q, want two lines", data)
+	}
+	want := `{"ts":"2026-10-02T11:00:00Z","run":"gate-1","pkg":"example.com/a","wall_s":1.5,"result":"pass"}`
+	if lines[0] != want {
+		t.Errorf("untimed package line = %q, want %q", lines[0], want)
 	}
 }
 
@@ -953,7 +1010,7 @@ func TestSlowTestsSeriesTagsTheTests(t *testing.T) {
 		t.Fatalf("the run wrote no series: %v", err)
 	}
 	want := strings.Join([]string{
-		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/daemon","wall_s":37,"result":"pass"}`,
+		`{"ts":"2026-10-02T11:00:00-05:00","run":"gate-1","pkg":"github.com/steveyegge/gastown/internal/daemon","wall_s":37,"start_s":0,"result":"pass"}`,
 		`{"kind":"test","tier":"unit","package":"github.com/steveyegge/gastown/internal/daemon","test":"TestLong","elapsed_ms":31000}`,
 		`{"kind":"test","tier":"unit","package":"github.com/steveyegge/gastown/internal/daemon","test":"TestFive","elapsed_ms":5000}`,
 		"",
