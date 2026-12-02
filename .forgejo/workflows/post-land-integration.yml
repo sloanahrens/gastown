@@ -13,7 +13,7 @@ jobs:
     runs-on: ci-aux
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned so the runner reads it from its action cache (gt-off2wy)
         with:
           fetch-depth: 2
       - run: GT_TEST_DOCKER=1 go run ./internal/presubmit/cmd/landedintegration -base HEAD^1

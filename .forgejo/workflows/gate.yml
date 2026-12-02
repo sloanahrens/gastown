@@ -33,7 +33,7 @@ jobs:
   gate:
     runs-on: ci-base
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned so the runner reads it from its action cache (gt-off2wy)
       - name: fetch the candidate and main with history
         run: |
           git fetch --no-tags --prune --filter=blob:none --depth=2147483647 origin \

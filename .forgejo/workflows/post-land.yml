@@ -27,7 +27,7 @@ jobs:
   check:
     runs-on: ci-aux
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned so the runner reads it from its action cache (gt-off2wy)
         with:
           fetch-depth: 0   # the shell tier's version stamp (git describe) reads the history
       - name: fetch the tags
