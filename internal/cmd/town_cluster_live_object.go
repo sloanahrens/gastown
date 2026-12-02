@@ -135,3 +135,43 @@ func liveHostAliasIP(obj map[string]any, hostname string) (string, bool, error) 
 	}
 	return ip, true, nil
 }
+
+// liveArgAfter is the value after flag in the container's args list, and whether
+// the flag is present. An absent args field, or no occurrence of the flag,
+// answers "", false and no error; an args field that is not a list, an entry that
+// is not a string, a flag with no value after it, or a flag two entries name is
+// an error. The flag is its own entry and its value the next one, the form the
+// renderer writes.
+func liveArgAfter(container map[string]any, flag string) (string, bool, error) {
+	rawArgs, present := container["args"]
+	if !present {
+		return "", false, nil
+	}
+	args, ok := rawArgs.([]any)
+	if !ok {
+		return "", false, fmt.Errorf("the container's args is not a list")
+	}
+	var value string
+	var found bool
+	for index, rawArg := range args {
+		arg, ok := rawArg.(string)
+		if !ok {
+			return "", false, fmt.Errorf("the container's args[%d] is not a string", index)
+		}
+		if arg != flag {
+			continue
+		}
+		if found {
+			return "", false, fmt.Errorf("the container's args names the flag %q twice, so the live value is not read", flag)
+		}
+		if index+1 == len(args) {
+			return "", false, fmt.Errorf("the container's args names the flag %q with no value after it", flag)
+		}
+		next, ok := args[index+1].(string)
+		if !ok {
+			return "", false, fmt.Errorf("the container's args[%d] is not a string", index+1)
+		}
+		value, found = next, true
+	}
+	return value, found, nil
+}
