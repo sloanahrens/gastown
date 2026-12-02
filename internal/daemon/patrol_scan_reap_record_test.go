@@ -58,43 +58,37 @@ func TestAgentBeadRetireReapHookFacts(t *testing.T) {
 	}
 }
 
-// TestPatrolReapRecordRecord: an unhooked agent bead takes the record's state
-// work bead for a recorded turn and its last work bead for a finished seat.
-func TestPatrolReapRecordRecord(t *testing.T) {
+// TestAgentBeadRetireReapHookRecordOnly: the hooked work bead comes from the
+// record alone: a recorded turn's work bead, else the last work bead, and a
+// silent record answers none whatever the agent bead holds (its hook, closed
+// later, must not move the clock).
+func TestAgentBeadRetireReapHookRecordOnly(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
 		facts seatfacts.Facts
 		work  string
 		close time.Time
+		want  time.Time
 	}{
-		{"a recorded turn yields its work bead", seatfacts.Facts{TurnState: "working", WorkBead: "gt-work"}, "gt-work", recordBase.Add(time.Hour)},
-		{"a finished seat yields its last work bead", seatfacts.Facts{TurnState: "done", LastWorkBead: "gt-last"}, "gt-last", recordBase.Add(2 * time.Hour)},
+		{"a recorded turn answers its work bead", seatfacts.Facts{TurnState: "working", WorkBead: "gt-work"}, "gt-work", recordBase.Add(time.Hour), recordBase.Add(time.Hour)},
+		{"a finished seat answers its last work bead", seatfacts.Facts{TurnState: "done", LastWorkBead: "gt-last"}, "gt-last", recordBase.Add(2 * time.Hour), recordBase.Add(2 * time.Hour)},
+		{"a silent record answers none, not the agent bead's hook", seatfacts.Facts{}, "gt-hook", recordBase.Add(3 * time.Hour), recordBase},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, _ := recordHost(t, tc.facts, nil, "", tc.work, tc.close)
-			if got, err := h.IdleSince("gastown", "onyx"); err != nil || !got.Equal(tc.close) {
-				t.Fatalf("IdleSince = %v, %v, want the record's work bead close %v", got, err, tc.close)
+			h, _ := recordHost(t, tc.facts, nil, "gt-hook", tc.work, tc.close)
+			if got, err := h.IdleSince("gastown", "onyx"); err != nil || !got.Equal(tc.want) {
+				t.Fatalf("IdleSince = %v, %v, want %v", got, err, tc.want)
 			}
 		})
 	}
 }
 
-// TestPatrolReapRecordSilent: a silent record keeps the agent bead's hook.
-func TestPatrolReapRecordSilent(t *testing.T) {
-	t.Parallel()
-	want := recordBase.Add(3 * time.Hour)
-	h, _ := recordHost(t, seatfacts.Facts{}, nil, "gt-hook", "gt-hook", want)
-	if got, err := h.IdleSince("gastown", "onyx"); err != nil || !got.Equal(want) {
-		t.Fatalf("IdleSince = %v, %v, want the agent bead's hook close %v", got, err, want)
-	}
-}
-
-// TestPatrolReapRecordUnreadable: an unreadable record is an error and no
+// TestAgentBeadRetireReapHookUnreadable: an unreadable record is an error and no
 // clock, never the agent bead's hook, so the seat's work is not released.
-func TestPatrolReapRecordUnreadable(t *testing.T) {
+func TestAgentBeadRetireReapHookUnreadable(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("the intent record is unreadable")
 	h, bd := recordHost(t, seatfacts.Facts{}, readErr, "gt-hook", "gt-hook", recordBase.Add(3*time.Hour))
