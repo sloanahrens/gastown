@@ -266,28 +266,13 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 	if work.fileMode {
 		return runPrimeFileMode(deps.out, ctx, work, seatErr)
 	}
+	// A database error during the work lookup is NOT the same as "no work
+	// assigned". The banner that stops the agent running gt done / closing the
+	// bead travels in the payload below (stdout reaches the model, stderr does
+	// not), and the NO WORK startup directive is withheld. This prevents the
+	// destructive cycle: DB error → "no work" → gt done → bead lost.
+	// (GH#2638, gt-h7ntn)
 	hookedBead, hookErr := work.bead, work.beadErr
-	if hookErr != nil {
-		// Cross-rig / unresolvable hook bead (gt-el4): the agent bead names a
-		// hook bead that bd show cannot find. Don't sit idle "pontificating" —
-		// emit a clear message, fire a HIGH escalation so the operator sees the
-		// dead-with-active-work state, and exit non-zero instead of falling
-		// through as if no work were assigned.
-		if errors.Is(hookErr, ErrHookUnresolvable) {
-			agentID := getAgentIdentity(ctx)
-			fmt.Fprintf(os.Stderr,
-				"polecat prime: hooked bead not resolvable from %s; check rig DB / dispatch routing. err=%v\n",
-				ctx.WorkDir, hookErr)
-			firePolecatHookUnresolvableEscalation(agentID, hookErr.Error())
-			return fmt.Errorf("polecat prime: hook unresolvable: %w", hookErr)
-		}
-		// Database error during hook query — NOT the same as "no work assigned".
-		// The banner that stops the agent running gt done / closing the bead
-		// travels in the payload below (stdout reaches the model, stderr does
-		// not), and the NO WORK startup directive is withheld. This prevents
-		// the destructive cycle: DB error → "no work" → gt done → bead lost.
-		// (GH#2638, gt-h7ntn)
-	}
 
 	// Static role text (template + CONTEXT.md) goes into the role's
 	// system-prompt file for the NEXT spawn; the runtime passes it back via
@@ -1152,11 +1137,12 @@ func primeSeatWork(ctx RoleContext, deps primeSeatDeps) (primeWork, error) {
 	return primeWork{bead: bead, beadErr: err}, nil
 }
 
-// findAgentWork looks up hooked or in-progress beads assigned to this agent.
-// Primary: reads hook_bead from the agent bead (same strategy as detectSessionState/gt hook).
-// Fallback: queries by assignee for agents without an agent bead.
-// For polecats and crew, retries up to 3 times with 2-second delays to handle
-// the timing race where hook state hasn't propagated by the time gt prime runs.
+// findAgentWork looks up hooked or in-progress beads assigned to this agent in
+// the town and every rig database. The agent bead's hook is not read (overseer
+// ruling 2026-12-01): a slung bead is found by its assignee, including a forced
+// cross-rig sling stored in another rig's database. For polecats and crew,
+// retries with a doubling backoff to handle the timing race where a slung
+// assignment has not propagated by the time gt prime runs.
 // See: https://github.com/steveyegge/gastown/issues/1438
 //
 // Returns (nil, nil) if no work is found.
@@ -1226,41 +1212,10 @@ func retryAgentWork(ctx RoleContext, maxAttempts int, clock clockwork.Clock, onc
 	return nil, lastErr
 }
 
-// ErrHookUnresolvable signals that the agent bead points at a hook bead that
-// cannot be resolved from the agent's CWD (e.g., cross-rig dispatch where an
-// `hq-` bead was handed to a `gt-` rig polecat). See gt-el4.
-var ErrHookUnresolvable = errors.New("hooked bead not resolvable from this rig")
-
-// isBeadNotFound reports whether an error from beads.Show represents a missing
-// bead (as opposed to a connectivity / auth / parsing error). Heuristic match
-// on the canonical "no issue found" / "not found" markers bd surfaces.
-func isBeadNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "no issue found") ||
-		strings.Contains(msg, "not found") ||
-		strings.Contains(msg, "issue not found")
-}
-
-// firePolecatHookUnresolvableEscalation fires a HIGH escalation so the
-// operator sees the dead-with-active-work state immediately. Best effort —
-// logged on failure but does not gate the prime exit.
-var firePolecatHookUnresolvableEscalation = func(agentID, detail string) {
-	msg := fmt.Sprintf("polecat hook unresolvable: agent=%s detail=%s — see gt-el4", agentID, detail)
-	cmd := exec.Command("gt", "escalate", "--severity", "high", "--reason", "polecat-hook-unresolvable", msg)
-	if err := cmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "polecat prime: escalation failed: %v\n", err)
-	}
-}
-
 // findAgentWorkOnce performs a single attempt to find hooked work for an agent.
 // Returns (nil, nil) when no work is found.
 // Returns (nil, err) when the database query itself failed — the caller must
 // not treat this as "no work assigned". (GH#2638)
-// Returns (nil, ErrHookUnresolvable) when the agent bead points at a hook bead
-// that cannot be resolved — the polecat must fail fast rather than pontificate.
 func findAgentWorkOnce(ctx RoleContext, agentID string) (*beads.Issue, error) {
 	return findAgentWorkVia(ctx, agentID, func(dir string) beads.Client { return beads.New(dir) })
 }
@@ -1268,76 +1223,25 @@ func findAgentWorkOnce(ctx RoleContext, agentID string) (*beads.Issue, error) {
 // findAgentWorkVia is findAgentWorkOnce reading each database through open,
 // so a test can answer for a bd that fails.
 func findAgentWorkVia(ctx RoleContext, agentID string, open func(dir string) beads.Client) (*beads.Issue, error) {
-	// Use rig root for beads queries instead of ctx.WorkDir. Polecat worktrees
-	// rely on .beads/redirect which can fail to resolve in edge cases, causing
-	// polecats to miss hooked work and exit immediately. The rig root directory
-	// always has the authoritative .beads/ database. (GH#2503)
-	b := open(rigBeadsRoot(ctx))
-
-	// Agent bead's hook_bead field. NOTE: updateAgentHookBead was made a no-op
-	// (see sling_helpers.go), so HookBead is typically empty. Kept for backward
-	// compatibility with agent beads that still have hook_bead set.
-	agentBeadID := buildAgentBeadID(agentID, ctx.Role, ctx.TownRoot)
-	var staleHookErr error
-	if agentBeadID != "" {
-		agentBeadDir := beads.ResolveHookDir(ctx.TownRoot, agentBeadID, ctx.WorkDir)
-		ab := open(agentBeadDir)
-		if agentBead, err := ab.Show(agentBeadID); err == nil && agentBead != nil && agentBead.HookBead != "" {
-			hookBeadDir := beads.ResolveHookDir(ctx.TownRoot, agentBead.HookBead, ctx.WorkDir)
-			hb := open(hookBeadDir)
-			hookBead, showErr := hb.Show(agentBead.HookBead)
-			if showErr == nil && hookBead != nil &&
-				(hookBead.Status == beads.StatusHooked || hookBead.Status == "in_progress") {
-				return hookBead, nil
-			}
-			// The agent bead names a hook bead but `bd show` cannot find it.
-			// This is the cross-rig dispatch failure mode (gt-el4): an `hq-`
-			// bead was handed to a polecat whose DB only resolves `gt-`. Fail
-			// fast — never pontificate. The escalation above puts the bead in
-			// front of the operator, who decides whether to re-issue. Any other
-			// Show error (a bd that timed out, a dropped connection) says nothing
-			// about the bead, so it escalates nothing and the assignee query
-			// below decides.
-			if hookBead == nil && (showErr == nil || isBeadNotFound(showErr)) {
-				staleHookErr = fmt.Errorf("%w: agent=%s hook_bead=%s cwd=%s: %v",
-					ErrHookUnresolvable, agentID, agentBead.HookBead, ctx.WorkDir, showErr)
-			}
-		}
+	// The agent bead's hook is not read (overseer ruling 2026-12-01): slung
+	// work is found by its assignee in the town and every rig database. With no
+	// town root there is no rig registry to enumerate, so the seat's own
+	// database is the only one.
+	var work []*beads.Issue
+	var err error
+	if ctx.TownRoot == "" {
+		work, err = listAssignedActiveWork(open(rigBeadsRoot(ctx)), agentID)
+	} else {
+		openRig := func(_, dir string) beads.Client { return open(dir) }
+		work, err = listAssignedActiveWorkAllRigs(openRig, ctx.TownRoot, agentID)
 	}
-
-	// Fallback: query by assignee.
-	hookedBeads, err := listAssignedActiveWork(b, agentID)
 	if err != nil {
 		return nil, fmt.Errorf("querying active work: %w", err)
 	}
-
-	// Town-level fallback: rig-level agents (polecats, crew) may have hooked
-	// HQ beads (hq-* prefix) stored in townRoot/.beads, not the rig's database.
-	// Matches the fallback in molecule_status.go and unsling.go. (gt-dtq7)
-	if len(hookedBeads) == 0 && ctx.TownRoot != "" {
-		townB := open(filepath.Join(ctx.TownRoot, ".beads"))
-		townWork, err := listAssignedActiveWork(townB, agentID)
-		if err != nil {
-			// A bead that cannot be resolved is the more specific failure and
-			// the caller fails fast on it; the town error would only mask it.
-			if staleHookErr != nil {
-				return nil, staleHookErr
-			}
-			// The rig query found nothing, so this answer is the only one left:
-			// an hq- hook behind a failing town query must read as a database
-			// error, not as "no work assigned" (GH#2638).
-			return nil, fmt.Errorf("querying town active work: %w", err)
-		}
-		hookedBeads = townWork
-	}
-
-	if len(hookedBeads) == 0 {
-		if staleHookErr != nil {
-			return nil, staleHookErr
-		}
+	if len(work) == 0 {
 		return nil, nil
 	}
-	return hookedBeads[0], nil
+	return work[0], nil
 }
 
 // rigBeadsRoot returns the route-owned directory to use for beads queries.

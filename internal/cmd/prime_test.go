@@ -3,8 +3,6 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -988,38 +986,6 @@ func TestQuoteForRalphLoop(t *testing.T) {
 	}
 }
 
-func TestIsBeadNotFound(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{"nil", nil, false},
-		{"no issue found lowercase", errors.New("bd: no issue found"), true},
-		{"No issue found cased", errors.New("ERROR: No issue found in DB"), true},
-		{"not found", errors.New("error: not found in beads"), true},
-		{"issue not found phrasing", errors.New("rpc: issue not found"), true},
-		{"connection refused", errors.New("dial tcp: connection refused"), false},
-		{"random error", errors.New("schema mismatch"), false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := isBeadNotFound(tt.err); got != tt.want {
-				t.Errorf("isBeadNotFound(%v) = %v, want %v", tt.err, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestErrHookUnresolvable_IsErrors(t *testing.T) {
-	t.Parallel()
-	wrapped := fmt.Errorf("%w: agent=foo hook_bead=hq-igrp", ErrHookUnresolvable)
-	if !errors.Is(wrapped, ErrHookUnresolvable) {
-		t.Fatalf("errors.Is should report wrapped err matches ErrHookUnresolvable")
-	}
-}
-
 // TestPrimeStateKeepsHandoffMarker: gt prime --state reports the session state
 // and nothing else. Consuming the marker first made it report "normal" for a
 // post-handoff worktree and left the next real prime without the warning.
@@ -1064,9 +1030,9 @@ func TestPrimeStateKeepsHandoffMarker(t *testing.T) {
 	}
 }
 
-// hookWorkBD answers findAgentWorkVia from a table: show by bead id, and the
-// assignee query by the directory the database was opened at. Any other call
-// panics on the nil embedded Client, so a test names every query it expects.
+// hookWorkBD answers prime's bead reads from a table: Show by bead id, and the
+// assignee query for any database. Any other call panics on the nil embedded
+// Client, so a test names every query it expects.
 type hookWorkBD struct {
 	beads.Client
 	show     func(id string) (*beads.Issue, error)
@@ -1077,106 +1043,6 @@ func (b hookWorkBD) Show(id string) (*beads.Issue, error) { return b.show(id) }
 
 func (b hookWorkBD) ListAssignedIssueStatuses(string, ...beads.IssueStatus) ([]*beads.Issue, error) {
 	return b.assigned()
-}
-
-func hookWorkContext(t *testing.T) RoleContext {
-	t.Helper()
-	return RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag", TownRoot: t.TempDir(), WorkDir: t.TempDir()}
-}
-
-// TestFindAgentWorkReturnsTownFallbackError: when the rig has no assigned work,
-// the town query is the only answer left, and a failure of it is a database
-// error. Swallowed, an hq- hooked agent got the NO WORK directive.
-func TestFindAgentWorkReturnsTownFallbackError(t *testing.T) {
-	t.Parallel()
-	ctx := hookWorkContext(t)
-	townDir := filepath.Join(ctx.TownRoot, ".beads")
-	townDown := errors.New("dial tcp 127.0.0.1:3307: connection refused")
-
-	open := func(dir string) beads.Client {
-		return hookWorkBD{
-			show: func(string) (*beads.Issue, error) { return nil, errors.New("no issue found") },
-			assigned: func() ([]*beads.Issue, error) {
-				if dir == townDir {
-					return nil, townDown
-				}
-				return nil, nil
-			},
-		}
-	}
-
-	got, err := findAgentWorkVia(ctx, getAgentIdentity(ctx), open)
-	if got != nil || !errors.Is(err, townDown) {
-		t.Fatalf("findAgentWorkVia = (%v, %v), want (nil, the town query's error)", got, err)
-	}
-}
-
-// TestFindAgentWorkUnresolvableOutranksTownError: a hook bead bd reports
-// missing is the failure the polecat fails fast on, so a town query that also
-// fails must not replace it with a plain database error.
-func TestFindAgentWorkUnresolvableOutranksTownError(t *testing.T) {
-	t.Parallel()
-	ctx := hookWorkContext(t)
-	townDir := filepath.Join(ctx.TownRoot, ".beads")
-
-	open := func(dir string) beads.Client {
-		return hookWorkBD{
-			show: func(id string) (*beads.Issue, error) {
-				if id == "hq-igrp" {
-					return nil, errors.New("no issue found matching hq-igrp")
-				}
-				return &beads.Issue{ID: id, HookBead: "hq-igrp"}, nil
-			},
-			assigned: func() ([]*beads.Issue, error) {
-				if dir == townDir {
-					return nil, errors.New("dial tcp 127.0.0.1:3307: connection refused")
-				}
-				return nil, nil
-			},
-		}
-	}
-
-	_, err := findAgentWorkVia(ctx, getAgentIdentity(ctx), open)
-	if !errors.Is(err, ErrHookUnresolvable) {
-		t.Fatalf("findAgentWorkVia error = %v, want ErrHookUnresolvable", err)
-	}
-}
-
-// TestFindAgentWorkShowErrorIsNotUnresolvable: bd show fails for reasons that
-// say nothing about the bead (a timeout, a dropped connection). Only a bead bd
-// reports missing is unresolvable and escalates.
-func TestFindAgentWorkShowErrorIsNotUnresolvable(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name           string
-		showErr        error
-		wantUnresolved bool
-	}{
-		{"transient bd failure", errors.New("bd: context deadline exceeded"), false},
-		{"bead bd cannot find", errors.New("no issue found matching hq-igrp"), true},
-		{"bd answers with no bead and no error", nil, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			ctx := hookWorkContext(t)
-			open := func(string) beads.Client {
-				return hookWorkBD{
-					show: func(id string) (*beads.Issue, error) {
-						if id == "hq-igrp" {
-							return nil, tc.showErr
-						}
-						return &beads.Issue{ID: id, HookBead: "hq-igrp"}, nil
-					},
-					assigned: func() ([]*beads.Issue, error) { return nil, nil },
-				}
-			}
-
-			_, err := findAgentWorkVia(ctx, getAgentIdentity(ctx), open)
-			if got := errors.Is(err, ErrHookUnresolvable); got != tc.wantUnresolved {
-				t.Fatalf("findAgentWorkVia error = %v, ErrHookUnresolvable = %v, want %v", err, got, tc.wantUnresolved)
-			}
-		})
-	}
 }
 
 // TestPrimeHookDryRunDoesNotSignalReady: --hook --dry-run previews a prime; it
