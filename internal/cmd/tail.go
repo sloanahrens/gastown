@@ -235,7 +235,7 @@ func runTail(cmd *cobra.Command, _ []string) error {
 	var summary *tailSummaryTracker
 	if tailFollow {
 		summary = &tailSummaryTracker{
-			read:     func() tailSummaryFields { return readTailSummary(townRoot, tailRigAgentBeads, deploys, why) },
+			read:     func() tailSummaryFields { return readTailSummary(townRoot, deploys, why) },
 			now:      time.Now,
 			interval: tailSummaryFresh,
 			width:    view.Width,
