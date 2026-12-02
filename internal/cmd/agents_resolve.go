@@ -44,6 +44,8 @@ func init() {
 
 type agentBeadSource string
 
+const agentSourceIntentRecord agentBeadSource = "intent-record"
+
 const (
 	agentSourceRigWisps   agentBeadSource = "rig-wisps"
 	agentSourceRigIssues  agentBeadSource = "rig-issues"
@@ -76,6 +78,9 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("getting the caller's directory: %w", err)
+	}
+	if handled, err := resolvePolecatRecord(cmd, cwd, role, rig); err != nil || handled {
+		return err
 	}
 	currentBeadsDir, err := resolveAgentTrackingBeadsDir()
 	if err != nil {
@@ -117,6 +122,42 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 
 	fmt.Fprintln(cmd.OutOrStdout(), match.ID)
 	return nil
+}
+
+// resolvePolecatRecord answers a polecat resolve from the town's newest intent
+// record, before any agent bead is read. handled is true only when it answered
+// (the id or the not-found diagnostic), false for other roles and failures. No
+// town root above cwd, or a record that cannot be read, is an error: neither is
+// read as "no recorded seat".
+func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string) (bool, error) {
+	if role != constants.RolePolecat {
+		return false, nil
+	}
+	townRoot := beads.FindTownRoot(cwd)
+	if townRoot == "" {
+		return false, fmt.Errorf("resolving a polecat: no town root above %s", cwd)
+	}
+	seat, found, err := newestPolecatRecord(townRoot, rig)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		message := fmt.Sprintf("no recorded seat found for role %q", role)
+		if rig != "" {
+			message += fmt.Sprintf(" in rig %q", rig)
+		}
+		return true, noAgentMatch(cmd, message, agentsResolveJSON, agentsResolveQuiet)
+	}
+	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, seat.Rig), seat.Rig, seat.Name)
+	if !agentsResolveJSON {
+		fmt.Fprintln(cmd.OutOrStdout(), id)
+		return true, nil
+	}
+	result := agentsResolveResult{ID: id, Source: string(agentSourceIntentRecord), Status: "open"}
+	if err := json.NewEncoder(cmd.OutOrStdout()).Encode(result); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // newestPolecatRecord answers the most recently updated polecat intent record,
