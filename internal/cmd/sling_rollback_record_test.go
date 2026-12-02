@@ -53,6 +53,21 @@ func TestSlingRollbackRecordSilent(t *testing.T) {
 	}
 }
 
+// TestSlingRollbackRecordNoWorkBead: a record that answers with no work bead
+// settles nothing, so the agent bead's hook still names the other claimant and
+// the rollback leaves that seat alone. An escalated or deferred turn keeps its
+// hook there (gt-jsnbb8).
+func TestSlingRollbackRecordNoWorkBead(t *testing.T) {
+	t.Parallel()
+	f, _, out := recordRollback(t, "gt-other", seatfacts.Facts{TurnState: "stuck"}, nil)
+	if len(f.sb.removed) != 0 || len(f.sb.branches) != 0 {
+		t.Errorf("undid the seat the agent bead says another sling holds: sandbox %v, branches %v", f.sb.removed, f.sb.branches)
+	}
+	if !strings.Contains(out, "gt-other") {
+		t.Errorf("the other-claimant guard did not name the agent bead's hook (gt-other): %q", out)
+	}
+}
+
 // TestSlingRollbackRecordUnreadable: a record that cannot be read is an error,
 // so the rollback leaves the seat the agent bead still names as this sling's.
 func TestSlingRollbackRecordUnreadable(t *testing.T) {

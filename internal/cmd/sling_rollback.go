@@ -256,10 +256,13 @@ func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookW
 }
 
 // seatHeldBead is the bead seat rigName/polecatName holds: the work bead its
-// intent record names when the record answers, else its agent bead's hook.
-// found is false only when the record is silent and the seat has no agent
-// bead: neither source names a seat. A record or agent bead that cannot be
-// read is an error, never a seat with no claimant.
+// intent record names when the record answers with one, else its agent bead's
+// hook. A record that answers with no work bead settles nothing: an escalated
+// or deferred turn keeps its hook on the agent bead (gt-jsnbb8), so the empty
+// work bead never means the seat holds no work, and the agent bead's hook
+// answers exactly as for a silent record. found is false only when neither
+// source names a seat. A record or agent bead that cannot be read is an
+// error, never a seat with no claimant.
 func (s slingRollback) seatHeldBead(rigName, polecatName string) (hookBead string, found bool, err error) {
 	if s.townErr != nil {
 		return "", false, s.townErr
@@ -272,7 +275,7 @@ func (s slingRollback) seatHeldBead(rigName, polecatName string) (hookBead strin
 	if err != nil {
 		return "", false, err
 	}
-	if _, workBead, answered := seatfacts.State(facts); answered {
+	if _, workBead, answered := seatfacts.State(facts); answered && workBead != "" {
 		return workBead, true, nil
 	}
 	agentBeadID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(s.townRoot, rigName), rigName, polecatName)
