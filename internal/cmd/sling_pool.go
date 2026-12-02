@@ -620,9 +620,9 @@ type poolSeatReads struct {
 	// the step trace (gt-h3bka5).
 	open func(dir string) beads.Client
 
-	// seatFields answers a seat's agent fields from its intent record. The seat
-	// read passes nil bead fields, since it reads no agent bead (gt-fqlkmr); the
-	// batch (pool_seats.go) answers the fields it already read.
+	// seatFields answers a seat's agent fields from its intent record, in the
+	// seat read and in the batch (pool_seats.go) alike; both pass nil bead
+	// fields, since neither reads an agent bead for them (gt-fqlkmr).
 	seatFields seatFieldsFunc
 
 	// probe measures a seat's worktree; nil means polecat.ProbeLiveGitStateLocal.

@@ -223,47 +223,6 @@ func TestSpecRosterFailsOnALandingReadItLoses(t *testing.T) {
 	}
 }
 
-// TestSeatBatchReadsALostAgentBeadLive is the failure branch of the batch's
-// agent read: an agent bead the work list does not carry is asked for in one
-// batch, and a batch that fails leaves that bead to the live per-seat read
-// rather than answering it as a bead that does not exist. A seat filed pinned
-// is the case — the list never carries one — and its disposition is still the
-// per-seat read's.
-func TestSeatBatchReadsALostAgentBeadLive(t *testing.T) {
-	t.Parallel()
-	town, db, _ := seatShapeTown(t, []seatShape{
-		{name: "p01", assigned: "gt-prog-p01", assignedStatus: string(beads.StatusInProgress)},
-		{name: "p02", agentStatus: string(beads.StatusPinned), assigned: "gt-prog-p02", assignedStatus: string(beads.StatusInProgress)},
-	})
-	pinned := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", "p02")
-	perSeat := poolDispositionAnswering(town, seatReadsOver(newCountingStore(db)))
-	store := &showMultipleFails{countingStore: newCountingStore(db), fail: asksFor(pinned)}
-	batched := batchOverStore(town, store).disposition
-
-	for _, name := range []string{"p01", "p02"} {
-		want, err := perSeat("gastown", name)
-		if err != nil {
-			t.Fatalf("per-seat read of %s: %v", name, err)
-		}
-		got, err := batched("gastown", name)
-		if err != nil {
-			t.Fatalf("batched read of %s: %v", name, err)
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("seat %s = %+v, want the per-seat read's %+v", name, got, want)
-		}
-	}
-	// The bead the work list answered is never read live; the one it could not
-	// answer is, once.
-	listed := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "gastown"), "gastown", "p01")
-	if store.shows[pinned] != 1 {
-		t.Errorf("pinned agent bead read live %d times, want once (%v)", store.shows[pinned], store.shows)
-	}
-	if store.shows[listed] != 0 {
-		t.Errorf("listed agent bead read live %d times, want none: the work list answered it", store.shows[listed])
-	}
-}
-
 // TestSpecRosterReadsALandingSeatFromTheBatch: a seat mid-landing is confirmed
 // from the rig work list the roster already read when the bead is live work in
 // it, and the town-wide read is spent only for a bead that list does not carry

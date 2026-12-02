@@ -238,10 +238,14 @@ func recordSlungSeats(t *testing.T, townRoot string, lister sessionLister) {
 			continue
 		}
 		// A session that stages no GT_AGENT was slung on no agent: its record
-		// names none.
+		// names none. The agent is merged into the seat's record, so the facts a
+		// fixture already wrote survive (gt-fqlkmr).
 		agent, _ := lister.GetEnvironment(name, "GT_AGENT")
 		seat := intent.Seat{Rig: rigName, Role: constants.RolePolecat, Name: polecatName}
-		if err := writeSeatRecord(townRoot, seat, intent.Record{Agent: agent}); err != nil {
+		if _, err := intent.Update(townRoot, seat, func(r *intent.Record) error {
+			r.Agent = agent
+			return nil
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

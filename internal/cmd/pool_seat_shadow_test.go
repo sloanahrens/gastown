@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,14 +16,16 @@ import (
 )
 
 // deadHookedSeatTown stages one sessionless polecat and returns the town, its
-// store and the batch the dead-hooked walk reads it through.
+// store and the batch the dead-hooked walk reads it through. The agent bead is
+// seeded alone; the test writes the intent record the seat read answers from
+// (gt-fqlkmr).
 func deadHookedSeatTown(t *testing.T, name, hook string) (town string, db *beadsfake.Fake, batch *poolSeatBatch) {
 	t.Helper()
 	town = t.TempDir()
 	writeTestRigsConfig(t, town, "gastown")
 	writeTownPolecatDir(t, town, "gastown", name)
 	db = beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", name, hook)
+	seedPolecatAgentBeadOnly(db, town, "gastown", name, hook)
 	batch = batchOverStore(town, db)
 	return town, db, batch
 }
@@ -62,41 +66,33 @@ func TestAgentBeadRetireDeadHookedSecondAskReusesTheRead(t *testing.T) {
 }
 
 // TestAgentBeadRetireDeadHookedCountReadsTheRecord is gt-ejojbn: the count takes
-// a sessionless seat's work bead from its intent record (poolSeatWorkBead). An
-// empty work_bead keeps the agent bead's hook (ruled 11-30), so a seat is freed
-// only when that hook is empty too.
+// a sessionless seat's work bead from its intent record (poolSeatWorkBead). The
+// record is the seat read's only field source now (gt-fqlkmr), so an empty
+// work_bead names no work and a clean finished turn frees the seat.
 func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name   string
-		hook   string // the agent bead's hook_bead
 		bead   string // the in-progress bead in the store
 		record intent.Record
 		want   bool
 	}{
 		{
 			name:   "a record naming non-terminal work counts the seat",
-			record: intent.Record{WorkBead: "gt-intent"},
+			record: intent.Record{WorkBead: "gt-intent", CleanupStatus: "clean"},
 			bead:   "gt-intent",
 			want:   true,
 		},
 		{
-			name:   "a recorded turn state with no work bead keeps the bead's hook",
-			hook:   "gt-hook",
-			record: intent.Record{TurnState: "done"},
-			bead:   "gt-hook",
-			want:   true,
-		},
-		{
-			name:   "a finished turn with no work bead and no bead hook frees the seat",
-			record: intent.Record{TurnState: "done"},
+			name:   "a finished turn with no work bead frees the seat",
+			record: intent.Record{TurnState: "done", CleanupStatus: "clean"},
 			want:   false,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			town, db, batch := deadHookedSeatTown(t, "ember", tc.hook)
+			town, db, batch := deadHookedSeatTown(t, "ember", "")
 			if tc.bead != "" {
 				db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
 			}
@@ -167,7 +163,7 @@ func TestAgentBeadRetirePoolSeatSilentAndError(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	db := beadsfake.New()
-	seedPolecatAgentBead(db, town, "gastown", "ember", "gt-bead-work")
+	seedPolecatAgentBeadOnly(db, town, "gastown", "ember", "gt-bead-work")
 	reads := poolSeatReadsForStores(slingStores{})
 	reads.open = func(string) beads.Client { return db }
 	if seat, _, err := poolReadSeatBeads(town, "gastown", "ember", reads); err != nil || seat.fields != nil {
@@ -178,6 +174,73 @@ func TestAgentBeadRetirePoolSeatSilentAndError(t *testing.T) {
 	}
 	if _, _, err := poolReadSeatBeads(town, "gastown", "ember", reads); err == nil || !strings.Contains(err.Error(), "intent record unreadable") {
 		t.Fatalf("a failing seat read's error = %v, want it returned", err)
+	}
+}
+
+// TestAgentBeadRetireBatchIgnoresTheAgentBead: the batch answers a seat's fields
+// from its intent record alone, as the non-batch constructor does. A seeded
+// agent bead naming a hook gives the seat no facts while the record is silent,
+// and the record's work bead is the one the seat answers, so the agent bead is
+// never the source (gt-fqlkmr).
+func TestAgentBeadRetireBatchIgnoresTheAgentBead(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeTestRigsConfig(t, town, "gastown")
+	writeTownPolecatDir(t, town, "gastown", "ember")
+	db := beadsfake.New()
+	seedPolecatAgentBeadOnly(db, town, "gastown", "ember", "gt-bead-work")
+	batch := batchOverStore(town, db)
+
+	seat, _, err := poolReadSeatBeads(town, "gastown", "ember", batch.seatReads("gastown"))
+	if err != nil || seat.fields != nil {
+		t.Fatalf("a silent record with a seeded agent bead read %+v, err = %v, want no facts and no error", seat, err)
+	}
+	writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town,
+		intent.Record{TurnState: "done", WorkBead: "gt-record-work", CleanupStatus: "clean"})
+	seat, _, err = poolReadSeatBeads(town, "gastown", "ember", batch.seatReads("gastown"))
+	if err != nil || seat.fields == nil || seat.fields.HookBead != "gt-record-work" {
+		t.Fatalf("seat = %+v, err = %v, want the record's work bead and no error", seat, err)
+	}
+}
+
+// TestAgentBeadRetireBatchRecordError: a batch whose seat record cannot be read
+// returns that error rather than a seat with no facts, as the non-batch read
+// does (gt-fqlkmr).
+func TestAgentBeadRetireBatchRecordError(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeTestRigsConfig(t, town, "gastown")
+	writeTownPolecatDir(t, town, "gastown", "ember")
+	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}
+	if err := os.MkdirAll(filepath.Dir(seat.Path(town)), 0o755); err != nil {
+		t.Fatalf("mkdir the record's directory: %v", err)
+	}
+	if err := os.WriteFile(seat.Path(town), []byte("{"), 0o644); err != nil {
+		t.Fatalf("writing the broken record: %v", err)
+	}
+	batch := batchOverStore(town, beadsfake.New())
+	if _, _, err := poolReadSeatBeads(town, "gastown", "ember", batch.seatReads("gastown")); err == nil {
+		t.Fatal("a batch over an unreadable record answered no error, want the record's error")
+	}
+}
+
+// TestAgentBeadRetireSeatFieldsWithHookCopies: the wrapper the batch folds the
+// record's chosen work bead through copies the fields it answers, so one seat's
+// read never rewrites another's (gt-fqlkmr).
+func TestAgentBeadRetireSeatFieldsWithHookCopies(t *testing.T) {
+	t.Parallel()
+	base := &beads.AgentFields{HookBead: "gt-base"}
+	read := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return base, nil }
+	first, err := seatFieldsWithHook(read, "gt-first")("", "", "", nil)
+	if err != nil || first.HookBead != "gt-first" {
+		t.Fatalf("first read = %+v, err = %v, want the hook gt-first", first, err)
+	}
+	if base.HookBead != "gt-base" {
+		t.Fatalf("the wrapped read mutated its fields to %q, want gt-base", base.HookBead)
+	}
+	second, err := seatFieldsWithHook(read, "gt-second")("", "", "", nil)
+	if err != nil || second.HookBead != "gt-second" || first.HookBead != "gt-first" {
+		t.Fatalf("second read = %+v (first %+v), err = %v, want gt-second with the first seat kept", second, first, err)
 	}
 }
 
