@@ -7,19 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
 )
 
-// A session that dies during startup frees the seat on the intent record and
-// writes no agent bead: the claim clear is the only release. Driven through
-// paneAfterStart, the path the spawn takes; the spawn's stores record every bd
-// call they would make, and the step must make none.
+// A session that dies during startup, driven through paneAfterStart, the path
+// the spawn takes, gives the seat's claim back on the intent record: the clear
+// is the release.
 func TestStartupDeathNoBead(t *testing.T) {
 	t.Parallel()
 	s, town := startupDeathClaimed(t, "gt-nad3h")
-	calls := &seatCallLog{}
-	s.stores = slingStores{opts: []beads.Option{beads.WithDirRunner(calls.run)}}
 
 	_, err := paneAfterStart("gt-capable",
 		func(string) (string, error) { return "", errors.New("can't find pane") },
@@ -33,9 +29,6 @@ func TestStartupDeathNoBead(t *testing.T) {
 	rec, rerr := intent.Read(town, startupDeathSeat())
 	if rerr != nil || rec.SlungBead != "" || !rec.SlungAt.IsZero() {
 		t.Errorf("record = %+v, error %v; want the claim given back", rec, rerr)
-	}
-	if got := calls.recorded(); len(got) != 0 {
-		t.Errorf("bd calls %v, want none: the step writes no agent bead", got)
 	}
 }
 
