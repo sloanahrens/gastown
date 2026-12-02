@@ -3364,24 +3364,28 @@ func (m *Manager) removePartialOrphanPolecatDir(name, polecatDir string) error {
 	}
 
 	// A seat whose intent record states a finished turn holds work the
-	// directory cannot prove gone, so refuse before reading the agent bead.
-	// An unreadable record is returned, never read as a free seat (gt-hbrg6i).
-	facts, readErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name))
-	blocker, answered, err := orphanSeatFactsBlocker(facts, readErr)
+	// directory cannot prove gone, so that facts blocker is returned in
+	// preference to the presence refusal below. An unreadable record is
+	// returned, never read as a free seat (gt-hbrg6i).
+	seat := intentSeat(m.rig.Name, name)
+	facts, readErr := seatfacts.Read(m.townRoot, seat)
+
+	// Any record left was written by a gt that records intent, so its
+	// presence alone refuses: whether the seat is free is the record's answer,
+	// not an agent bead's. A seat created before intent records existed has
+	// none, and removal is judged on the live session and assigned work below
+	// (ruling 2026-12-01).
+	hasRecord, existsErr := intent.Exists(m.townRoot, seat)
+
+	blocker, answered, err := orphanSeatFactsBlocker(facts, errors.Join(readErr, existsErr))
 	if err != nil {
 		return err
 	}
 	if answered {
 		return fmt.Errorf("not safe to remove partial orphan: %s", blocker)
 	}
-
-	agentID := m.agentBeadID(name)
-	agentIssue, fields, err := beads.GetAgentBead(m.agentBeads(), agentID)
-	if err == nil && (agentIssue != nil || fields != nil) {
-		return fmt.Errorf("not safe to remove partial orphan: agent_bead=%s exists", agentID)
-	}
-	if err != nil && !errors.Is(err, beads.ErrNotFound) {
-		return err
+	if hasRecord {
+		return fmt.Errorf("not safe to remove partial orphan: intent_record=%s exists", seat)
 	}
 
 	issues, err := m.beads.ListByAssignee(m.assigneeID(name))
