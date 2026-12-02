@@ -545,6 +545,40 @@ func TestJobsPaneStaleFollowsTheReadOnAPush(t *testing.T) {
 	}
 }
 
+// TestJobsPaneSortsWorstFirst is gt-imirfp: the jobs that need attention draw
+// at the top, worst first, and rows of equal rank keep the order the feed sent.
+// The feed object itself is left in the order the hub sent it.
+func TestJobsPaneSortsWorstFirst(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil),
+		jobPaneRow("ok_a", "ok", "ok"),
+		jobPaneRow("refused_a", "ok", "refused"),
+		jobPaneRow("never_a", "never_run", ""),
+		jobPaneRow("unknown_a", "mystery", "ok"),
+		jobPaneRow("no_cadence_a", "no_cadence", "ok"),
+		jobPaneRow("deferred_a", "ok", "deferred"),
+		jobPaneRow("failed_a", "ok", "failed"),
+		jobPaneRow("overdue_a", "overdue", "ok"),
+		jobPaneRow("ok_b", "ok", "ok"),
+		jobPaneRow("refused_b", "ok", "refused")))
+
+	want := []string{"unknown_a", "overdue_a", "failed_a", "refused_a", "never_a", "deferred_a", "refused_b", "ok_a", "no_cadence_a", "ok_b"}
+	if got := dom.element(t, "jobs").Kids; got != len(want) {
+		t.Fatalf("the pane drew %d rows, want %d", got, len(want))
+	}
+	for i, name := range want {
+		if got := dom.descend(t, "jobs", i, 0).Text; got != name {
+			t.Errorf("row %d names %q, want %q", i, got, name)
+		}
+	}
+
+	if got := pageExpr(t, dom, `state.jobs.rows.map(r => r.name).join(",")`); got != "ok_a,refused_a,never_a,unknown_a,no_cadence_a,deferred_a,failed_a,overdue_a,ok_b,refused_b" {
+		t.Errorf("drawing reordered the feed: %q", got)
+	}
+}
+
 // The pane header's icon follows the worst chip the pane drew: red above amber,
 // and the heading's muted dash while every job is well or the list is empty. A
 // grey unknown job earns no colour, as the System updates pane's icon does.

@@ -3448,6 +3448,17 @@ function jobMark(r) {
   return JOBS_MARKS.ok;
 }
 
+// jobRank is a row's place in the pane, worst first, from the chip jobMark
+// draws; equal ranks keep the order the feed sent, as jobs.go ranks a row.
+function jobRank(r) {
+  const mark = jobMark(r);
+  if (mark === JOBS_MARKS.unknown) return 0;
+  if (mark === JOBS_MARKS.overdue) return 1;
+  if (mark === JOBS_MARKS.failed) return 2;
+  if (mark === JOBS_MARKS.never_run || mark === JOBS_MARKS.refused || mark === JOBS_MARKS.deferred) return 3;
+  return 4;
+}
+
 // jobStatWords is a headline stat as the row draws it: a percentage as itself,
 // a byte count in GiB, a millisecond figure as a duration, and a stat this page
 // does not know with its name beside the raw figure rather than a guessed unit.
@@ -3540,8 +3551,12 @@ function renderJobs(s) {
   // redraw as an opened job's runs are, and the off rows still count in the
   // header's job count (rows.length) and its chips.
   const off = rows.filter(row => row.state === "off");
+  // The live rows draw worst first. sort is stable and filter copies, so rows
+  // of equal rank keep the order the feed sent and the feed's own rows are not
+  // reordered.
+  const live = rows.filter(row => row.state !== "off").sort((a, b) => jobRank(a) - jobRank(b));
+  for (const row of live) box.append(jobRow(row, jobsOpen.has(row.name)));
   for (const row of rows) {
-    if (row.state !== "off") box.append(jobRow(row, jobsOpen.has(row.name)));
     const mark = jobMark(row);
     chips.push({name: row.name, cls: mark[0], word: mark[2]});
   }
