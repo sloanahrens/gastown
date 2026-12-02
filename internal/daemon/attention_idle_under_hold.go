@@ -13,12 +13,11 @@ import (
 const idleUnderHoldSource = "idle_under_hold"
 
 // idleUnderHoldEscalationKey names one hold's escalation by the start of its
-// oldest reason. The start is recorded on the first escalation and kept, so a
-// hold whose oldest reason clears while a younger one remains keeps the same
-// key instead of escalating a second time (gt-mgaetw). resetIdleUnderHold
-// clears it when no hold is present, so a hold that starts after an earlier
-// one lifts escalates again.
-func (d *Daemon) idleUnderHoldEscalationKey(rec dispatch.RedHoldRecord) string {
+// oldest reason, derived from the hold record on every tick. A hold whose
+// oldest reason clears while a younger one remains derives the younger start
+// instead, so it escalates once more; the recorded key suppresses the ticks
+// after that (gt-mgaetw).
+func idleUnderHoldEscalationKey(rec dispatch.RedHoldRecord) string {
 	oldest := time.Time{}
 	for _, r := range rec.Reasons {
 		if r.Since.IsZero() {
@@ -28,12 +27,7 @@ func (d *Daemon) idleUnderHoldEscalationKey(rec dispatch.RedHoldRecord) string {
 			oldest = r.Since
 		}
 	}
-	d.idleUnderHoldEscalatedMu.Lock()
-	defer d.idleUnderHoldEscalatedMu.Unlock()
-	if d.idleUnderHoldStart.IsZero() {
-		d.idleUnderHoldStart = oldest
-	}
-	return "idle-under-hold:" + d.idleUnderHoldStart.UTC().Format(time.RFC3339)
+	return "idle-under-hold:" + oldest.UTC().Format(time.RFC3339)
 }
 
 // idleUnderHoldEscalationSent reports whether this daemon already sent the
@@ -45,22 +39,21 @@ func (d *Daemon) idleUnderHoldEscalationSent(key string) bool {
 }
 
 // noteIdleUnderHoldEscalation records that this daemon sent the escalation for
-// key, so the next tick of the same hold does not send it again.
+// key, so the next tick of the same oldest-reason start does not send it again.
 func (d *Daemon) noteIdleUnderHoldEscalation(key string) {
 	d.idleUnderHoldEscalatedMu.Lock()
 	defer d.idleUnderHoldEscalatedMu.Unlock()
-	d.idleUnderHoldEscalated = map[string]bool{key: true}
+	if d.idleUnderHoldEscalated == nil {
+		d.idleUnderHoldEscalated = map[string]bool{}
+	}
+	d.idleUnderHoldEscalated[key] = true
 }
 
-// resetIdleUnderHold forgets the hold this daemon last escalated once none is
-// present, so a different hold that starts later is judged from scratch.
+// resetIdleUnderHold forgets the sent keys once no hold is present, so a
+// different hold that starts later is judged from scratch.
 func (d *Daemon) resetIdleUnderHold() {
 	d.idleUnderHoldEscalatedMu.Lock()
 	defer d.idleUnderHoldEscalatedMu.Unlock()
-	if d.idleUnderHoldStart.IsZero() && len(d.idleUnderHoldEscalated) == 0 {
-		return
-	}
-	d.idleUnderHoldStart = time.Time{}
 	d.idleUnderHoldEscalated = nil
 }
 
@@ -73,11 +66,11 @@ func (d *Daemon) resetIdleUnderHold() {
 // across the landing rigs and the free-seat state from the newest dispatcher
 // tick, and a failed read of either raises the item naming it, never nothing.
 //
-// When the verdict is an escalation, the item is sent once as an escalation
-// under the hold's key (gt-mgaetw). The key is the start of the hold's oldest
-// reason when first escalated and does not move while the hold stands, so a
-// reason clearing does not re-escalate the same hold. A send that fails is not
-// recorded, so the next tick attempts it again.
+// When the verdict is an escalation, the item is sent once under the key for
+// the hold's oldest reason start (gt-mgaetw). The key is derived from the hold
+// record on every tick, so a hold whose oldest reason clears while a younger
+// one remains escalates once more, and the ticks after that send nothing. A
+// send that fails is not recorded, so the next tick attempts it again.
 func (s *attentionSources) collectIdleUnderHold(ctx context.Context) ([]attention.Item, error) {
 	rec, holdErr := dispatch.ReadRedHold(s.d.config.TownRoot)
 	if holdErr == nil && len(rec.Reasons) == 0 {
@@ -97,7 +90,7 @@ func (s *attentionSources) collectIdleUnderHold(ctx context.Context) ([]attentio
 		return nil, nil
 	}
 	if verdict.Escalate {
-		key := s.d.idleUnderHoldEscalationKey(rec)
+		key := idleUnderHoldEscalationKey(rec)
 		if !s.d.idleUnderHoldEscalationSent(key) {
 			if err := s.d.escalateAlertCtx(ctx, key, idleUnderHoldSource, verdict.Summary); err != nil {
 				// The helper logs the drop. This names the retry, and the key

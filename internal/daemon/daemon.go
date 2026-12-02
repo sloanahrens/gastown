@@ -405,13 +405,10 @@ type Daemon struct {
 	lastAttention *attentionCache
 
 	// idleUnderHoldEscalatedMu guards the idle-under-hold escalation state, so
-	// one continuous hold escalates once and a later tick sends nothing more
-	// (gt-mgaetw). idleUnderHoldStart is the oldest reason's start when the hold
-	// was first escalated; it stays fixed while the hold stands, so the oldest
-	// reason clearing does not mint a second key. idleUnderHoldEscalated holds
-	// the sent keys.
+	// one continuous hold escalates once per oldest-reason start and a later
+	// tick sends nothing more (gt-mgaetw). idleUnderHoldEscalated holds the
+	// sent keys; the key itself is derived from the hold record each tick.
 	idleUnderHoldEscalatedMu sync.Mutex
-	idleUnderHoldStart       time.Time
 	idleUnderHoldEscalated   map[string]bool
 
 	// clusterDriftCache keeps the drift collector's last answer across
