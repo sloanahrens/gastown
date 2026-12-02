@@ -88,7 +88,7 @@ type openshellSeatInfo struct{ gateway string }
 func (h *patrolScanHost) openshellSeat(rig, name string) (openshellSeatInfo, bool, error) {
 	agent, err := h.recordedAgent(rig, name)
 	if err != nil {
-		return openshellSeatInfo{}, false, fmt.Errorf("reading the agent bead: %w", err)
+		return openshellSeatInfo{}, false, fmt.Errorf("reading the recorded agent of %s/%s: %w", rig, name, err)
 	}
 	return h.openshellSeatFor(agent)
 }
