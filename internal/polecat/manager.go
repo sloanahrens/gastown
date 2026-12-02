@@ -4323,7 +4323,7 @@ func (m *Manager) lookupAssignedIssue(assignee string, batch *beadsBatch) (*bead
 //
 // Every "work assigned but no live session" outcome is spawning inside the
 // spawn grace and stalled after it (see sessionDownState) — the agent bead and
-// the record are loaded up front, and the record only adds spawning.
+// the record are loaded up front; a fresh open sling owns the claim.
 func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error) {
 	// Use clonePath which handles both new (polecats/<name>/<rigname>/)
 	// and old (polecats/<name>/) structures
@@ -4365,9 +4365,8 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	}
 	spawning := SpawnGrace(agentStateRaw, AgentBeadUpdatedAt(agentIssue), m.clk().Now(), m.spawnGraceWindow)
 
-	// The hook fallback, the done state and the claim come from the seat's
-	// intent record when it answers, else the agent bead. A record that cannot
-	// be read is an error, never an idle seat.
+	// The hook fallback and the done state come from the record when it answers,
+	// else the agent bead; an unreadable record is an error, never an idle seat.
 	rec, err := intent.Read(m.townRoot, intentSeat(m.rig.Name, name))
 	if err != nil {
 		return nil, fmt.Errorf("seat %s: %w", intentSeat(m.rig.Name, name), err)
@@ -4377,12 +4376,12 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 		return nil, err
 	}
 	// A sling claims the seat in the record before writing the agent bead, so a
-	// fresh open-sling claim holds the seat even with no bead (gt-lgcwd6, gt-yteq).
+	// fresh open-sling claim holds the seat with no bead; past the window it is stale.
 	openSling := rec.SlungBead != "" && rec.TurnState == "" && rec.TurnEndedAt.IsZero()
 	recordSpawning := openSling && !sessionRunning && m.spawnGraceWindow > 0 && !rec.SlungAt.IsZero() &&
 		m.clk().Now().Sub(rec.SlungAt) < m.spawnGraceWindow
+	claim := freshClaim(spawning, beadFields)
 	spawning = spawning || recordSpawning
-	claim := freshClaim(spawning, fields)
 	if recordSpawning {
 		claim = rec.SlungBead
 	}

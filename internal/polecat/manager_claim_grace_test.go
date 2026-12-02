@@ -83,7 +83,7 @@ func TestManagerClaimGraceExpired(t *testing.T) {
 	claimGraceSeat(t, mgr, "basalt", StateIdle, "")
 }
 
-// TestManagerClaimGraceSilent: a silent record, no record, or an expired open sling still reads spawning.
+// TestManagerClaimGraceSilent: the agent bead decides when the record does not claim.
 func TestManagerClaimGraceSilent(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -95,7 +95,7 @@ func TestManagerClaimGraceSilent(t *testing.T) {
 			writeSeatRecord(t, m, "basalt", intent.Record{LastWorkBead: "gt-last"})
 		}},
 		{"no record", "gt-bead-claim", func(*testing.T, *Manager) {}},
-		{"stale open sling", "gt-first", func(t *testing.T, m *Manager) {
+		{"expired open sling", "gt-bead-claim", func(t *testing.T, m *Manager) {
 			claimGraceWrite(t, m, "basalt", "gt-first", claimGraceNow.Add(-m.spawnGraceWindow-time.Minute))
 		}},
 	}
