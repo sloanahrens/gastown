@@ -279,10 +279,10 @@ func TestPatrolScanPolecatEscalations(t *testing.T) {
 }
 
 // ClearStuckExit is the write the tick makes on a resolved escalation: the
-// agent bead goes to idle and the exit type is removed, the two fields gt
-// done's exit wrote together. The guard is the record still reading as that
-// exit, so a seat something else has moved on (a fresh sling, a human) is
-// left to it rather than overwritten with idle.
+// record's stuck exit decides, then its turn facts clear and the agent bead
+// goes to idle with the exit type removed, the two fields gt done's exit wrote
+// together. A seat whose record has moved on keeps its bead, whatever the bead
+// reads.
 func TestPatrolScanClearStuckExit(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -293,11 +293,13 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 		RoleType: constants.RolePolecat, Rig: "myr", AgentState: "stuck", ExitType: done.ExitEscalated,
 		HookBead: "", LastSourceIssue: "be-src"})})
 	db.Seed(beads.Issue{ID: moved, Description: beads.FormatAgentDescription("moved", &beads.AgentFields{
-		RoleType: constants.RolePolecat, Rig: "myr", AgentState: "working", ExitType: done.ExitEscalated})})
+		RoleType: constants.RolePolecat, Rig: "myr", AgentState: "stuck", ExitType: done.ExitEscalated})})
 	h := &patrolScanHost{
 		d:                 &Daemon{config: &Config{TownRoot: townRoot}},
 		openRecoveryBeads: func([]string) beads.Client { return db },
 	}
+	seedTurnName(t, townRoot, "mycat", string(beads.AgentStateStuck), done.ExitEscalated)
+	seedTurnName(t, townRoot, "moved", string(beads.AgentStateDone), done.ExitEscalated)
 
 	changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated)
 	if err != nil || !changed {
@@ -314,12 +316,14 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 	if f.LastSourceIssue != "be-src" {
 		t.Fatalf("last_source_issue = %q; the clear must leave the seat's history alone", f.LastSourceIssue)
 	}
+	wantRecord(t, townRoot, "", "")
 
 	// The record no longer reads as an escalated exit: nothing left to clear.
 	if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err != nil || changed {
 		t.Fatalf("second ClearStuckExit = %v, %v; want false, nil", changed, err)
 	}
-	// A seat whose state moved on is not the record the tick decided on.
+	// A seat whose record moved on is not the record the tick decided on, even
+	// though its agent bead still reads stuck.
 	if changed, err := h.ClearStuckExit("myr", "moved", done.ExitEscalated); err != nil || changed {
 		t.Fatalf("ClearStuckExit(moved) = %v, %v; want false, nil", changed, err)
 	}
@@ -327,12 +331,14 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := beads.ParseAgentFields(is.Description).AgentState; got != "working" {
-		t.Fatalf("moved seat state = %q, want working", got)
+	if got := beads.ParseAgentFields(is.Description).AgentState; got != "stuck" {
+		t.Fatalf("moved seat state = %q, want it left stuck", got)
 	}
-	// A seat with no agent bead is a failed read, never a silent success.
-	if _, err := h.ClearStuckExit("myr", "absent", done.ExitEscalated); err == nil {
-		t.Fatal("ClearStuckExit on a seat with no bead must fail")
+	// A seat with no agent bead is cleared and answers true: the bead is never
+	// read to decide, and there is nothing left to reset.
+	seedTurnName(t, townRoot, "absent", string(beads.AgentStateStuck), done.ExitEscalated)
+	if changed, err := h.ClearStuckExit("myr", "absent", done.ExitEscalated); err != nil || !changed {
+		t.Fatalf("ClearStuckExit on a seat with no bead = %v, %v; want true, nil", changed, err)
 	}
 }
 
@@ -351,10 +357,12 @@ func TestPatrolScanClearStuckExitDeferred(t *testing.T) {
 		d:                 &Daemon{config: &Config{TownRoot: townRoot}},
 		openRecoveryBeads: func([]string) beads.Client { return db },
 	}
+	seedTurnName(t, townRoot, "mycat", string(beads.AgentStateStuck), done.ExitDeferred)
 
 	if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err != nil || changed {
 		t.Fatalf("ClearStuckExit(ESCALATED) on a DEFERRED record = %v, %v; want false, nil", changed, err)
 	}
+	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitDeferred)
 	if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitDeferred); err != nil || !changed {
 		t.Fatalf("ClearStuckExit(DEFERRED) = %v, %v; want true, nil", changed, err)
 	}
