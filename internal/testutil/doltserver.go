@@ -510,13 +510,17 @@ func EnsureDoltContainerForTestMain() error {
 func RequireDoltContainer(t *testing.T) {
 	// EnsureDoltContainerForTestMain is the shared start-once path: it runs
 	// the container start and returns its error, the one read of doltCtrErr.
-	requireDoltContainerWith(t, procEnv{}, isDockerAvailable, EnsureDoltContainerForTestMain)
+	requireDoltContainerWith(t, procEnv{}, isDockerAvailable, EnsureDoltContainerForTestMain, func(t testing.TB) {
+		checkSharedDoltServer(t, &sharedDoltVerdict,
+			func(ctx context.Context) error { return probeDoltServer(ctx, doltCtrPort, openDoltProbe) },
+			dockerContainerReads(doltCtr))
+	})
 }
 
 // requireDoltContainerWith is RequireDoltContainer with its environment, its
-// container-engine check and its start passed in, so a test drives every
-// refusal without Docker or a package global.
-func requireDoltContainerWith(t testing.TB, env environment, dockerAvailable func() bool, start func() error) {
+// container-engine check, its start and its server check passed in, so a test
+// drives every refusal without Docker or a package global.
+func requireDoltContainerWith(t testing.TB, env environment, dockerAvailable func() bool, start func() error, check func(testing.TB)) {
 	t.Helper()
 	requireContainerOptIn(t, env)
 	if !dockerAvailable() {
@@ -526,7 +530,10 @@ func requireDoltContainerWith(t testing.TB, env environment, dockerAvailable fun
 	}
 	if err := start(); err != nil {
 		t.Fatalf("Dolt container setup failed (%s=1 opted in, so a missing container fails): %v", DockerTestsEnv, err)
+		// A real Fatalf never returns; a recorder that returns must not check.
+		return
 	}
+	check(t)
 }
 
 // containerOptIn is the error every container entry point returns, or skips
