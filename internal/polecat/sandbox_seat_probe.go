@@ -148,6 +148,24 @@ func SandboxSeatOriginBranch(fields *beads.AgentFields) (branch, unknownReason s
 	return "", sandboxSeatNoBranchReason
 }
 
+// SandboxSeatFieldsWithBranch fills a gone sandbox seat's blank recorded branch
+// from the host judgement of the seat (SandboxSeatHostGitState, gt-ikemvl), so
+// the lost-work checks ask origin about the branch the sandbox pushed. Fields
+// that already name a branch, nil fields, and a blank judged branch come back
+// unchanged. A fill returns a copy and never mutates fields.
+func SandboxSeatFieldsWithBranch(fields *beads.AgentFields, judged LiveGitState) *beads.AgentFields {
+	if fields == nil || strings.TrimSpace(fields.Branch) != "" {
+		return fields
+	}
+	branch := strings.TrimSpace(judged.Branch)
+	if branch == "" {
+		return fields
+	}
+	filled := *fields
+	filled.Branch = branch
+	return &filled
+}
+
 // SandboxSeatLandedWithoutBranch answers the lost-work question for a sandbox
 // seat whose agent bead recorded no branch, and so names nothing to ask origin
 // about. Such a seat is finished, and nothing it did is at risk, only when its
