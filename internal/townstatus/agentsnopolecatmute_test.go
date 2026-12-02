@@ -17,7 +17,7 @@ func TestAgentsNoPolecatMute(t *testing.T) {
 	read := func(string, intent.Seat) (seatfacts.Facts, error) {
 		return seatfacts.Facts{SlungBead: "mr-hook"}, nil
 	}
-	a := discoverRecordAgents(t, r, nil, nil, read)[0]
+	a := discoverRecordAgents(t, r, nil, read)[0]
 	if a.NotificationLevel != "" {
 		t.Errorf("notification level = %q, want none for a polecat", a.NotificationLevel)
 	}
@@ -34,7 +34,7 @@ func TestAgentsNoPolecatMuteOtherRole(t *testing.T) {
 		gotSeat = s
 		return seatfacts.Facts{SlungBead: "mr-crew-hook"}, nil
 	}
-	a := discoverRecordAgents(t, r, []string{"max"}, nil, read)[0]
+	a := discoverRecordAgents(t, r, []string{"max"}, read)[0]
 	if want := (intent.Seat{Rig: "myrig", Role: constants.RoleCrew, Name: "max"}); gotSeat != want {
 		t.Fatalf("read seat = %+v, want %+v", gotSeat, want)
 	}
