@@ -1,5 +1,7 @@
 package cmd
 
+import "errors"
+
 // liveParts is what pieces 2 to 8 read from the live Deployments, joined by
 // assembleLiveFlags.
 type liveParts struct {
@@ -13,6 +15,11 @@ type liveParts struct {
 	gateway             liveGatewayFlags
 }
 
+// liveFlagsValidateOut is the --out the assembler validates with. A live record
+// carries no output directory, but validate requires --out, so a fixed
+// placeholder stands in and never reaches the returned flags.
+const liveFlagsValidateOut = "live-render"
+
 // assembleLiveFlags joins parts into the render's flags. The flags no Deployment
 // holds are fixed here, each with the reason it cannot be read; the XDG config
 // directories come from the host through getenv and home, as the render reads them.
@@ -25,7 +32,13 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 	if err != nil {
 		return clusterRenderFlags{}, err
 	}
-	return clusterRenderFlags{
+	// liveGateway answers the zero value for a nil object, so a dashboard beside
+	// a zero-value gateway has no gateway flags to record: replaying that record
+	// would run a default gateway the live cluster never had.
+	if parts.dashboard.dashboard && parts.gateway == (liveGatewayFlags{}) {
+		return clusterRenderFlags{}, errors.New("the dashboard is live with no bd gateway flags: --dashboard reads bd through the gateway, so a record without its --bd-gateway-replicas and --bd-gateway-url would replay a gateway the cluster does not run")
+	}
+	flags := clusterRenderFlags{
 		// Fixed: the operator's acknowledgement that a live pod owns the town. No Deployment records it.
 		confirmStopped: true,
 		// Fixed: the operator's statement that the live gateway Service exists. No Deployment records it.
@@ -66,5 +79,14 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		bdGatewayTokenSecret:    parts.gateway.bdGatewayTokenSecret,
 		daemonBdGatewayURL:      parts.gateway.daemonBdGatewayURL,
 		daemonBdGatewayURLSet:   parts.gateway.daemonBdGatewayURL != "",
-	}, nil
+	}
+	// A record is only written when the render would accept it. validate asks for
+	// --out, which the record never carries, so it is checked on a copy with the
+	// placeholder and the returned flags keep it empty.
+	probe := flags
+	probe.out = liveFlagsValidateOut
+	if err := probe.validate(); err != nil {
+		return clusterRenderFlags{}, err
+	}
+	return flags, nil
 }
