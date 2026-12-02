@@ -191,10 +191,13 @@ func readSeatRecord(t *testing.T, m *Manager, name string) intent.Record {
 }
 
 // seedToast seeds toast's record on a canonical rig, its clock pinned so the
-// write's timestamp is checkable.
+// write's timestamp is checkable. gt-old is the settled turn's finished work
+// bead, seeded closed: the record naming it still leaves the seat reusable
+// (gt-r6dlhx).
 func seedToast(t *testing.T, rec intent.Record) *Manager {
 	t.Helper()
-	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	bd.Seed(beads.Issue{ID: "gt-old", Title: "old work", Status: "closed"})
 	mgr.clock = clockwork.NewFakeClockAt(testEpoch)
 	writeSeatRecord(t, mgr, "toast", rec)
 	return mgr
@@ -205,7 +208,7 @@ func seedToast(t *testing.T, rec intent.Record) *Manager {
 func TestSeatAgentRecordReuse(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ agent, hook, want string }{{"sbx-flash", "gt-next", "sbx-flash"}, {"", "gt-next", "sbx-haiku"}, {"sbx-flash", "", "sbx-haiku"}} {
-		mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", LastWorkBead: "gt-done"})
+		mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", WorkBead: "gt-old", LastWorkBead: "gt-done"})
 		before := readSeatRecord(t, mgr, "toast")
 		if _, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: tt.hook, Agent: tt.agent}); err != nil {
 			t.Fatalf("agent %q hook %q: ReuseIdlePolecat: %v", tt.agent, tt.hook, err)

@@ -1,7 +1,7 @@
 package polecat
 
 import (
-	"os"
+	"errors"
 	"strings"
 	"testing"
 
@@ -49,13 +49,74 @@ func TestManagerWorkstateRecordSilent(t *testing.T) {
 func TestManagerWorkstateRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
-	writeSeatRecord(t, mgr, "toast", intent.Record{}) // creates the record's directory
-	path := intentSeat(mgr.rig.Name, "toast").Path(mgr.townRoot)
-	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	seat := intentSeat(mgr.rig.Name, "toast")
+	writeUnparseable(t, seat.Path(mgr.townRoot))
 	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
 	if d.Verdict != WorkstateVerdictNeedsRecovery || d.Reusable || d.SafeToNuke {
 		t.Fatalf("verdict = %s reusable=%v safe=%v, want NEEDS_RECOVERY: an unreadable record must not read as free", d.Verdict, d.Reusable, d.SafeToNuke)
+	}
+}
+
+// TestManagerWorkstateRecordReuse drives the reuse gate itself: a settled seat
+// whose record still names its finished work bead is reusable only while that
+// bead is closed; an open one holds it (gt-r6dlhx).
+func TestManagerWorkstateRecordReuse(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		status string
+		held   bool
+	}{
+		{name: "a closed work bead frees the seat", status: "closed"},
+		{name: "an open work bead holds the seat", status: "open", held: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+			bd.Seed(beads.Issue{ID: "gt-old", Title: "old work", Status: tt.status})
+			writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sbx-haiku", WorkBead: "gt-old", LastWorkBead: "gt-done"})
+			_, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: "gt-next", Agent: "sbx-flash"})
+			if !tt.held {
+				if err != nil {
+					t.Fatalf("ReuseIdlePolecat on a closed work bead: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrPolecatNeedsRecovery) || !strings.Contains(err.Error(), "hook-still-set") {
+				t.Fatalf("ReuseIdlePolecat on an open work bead = %v, want a hook-still-set refusal", err)
+			}
+		})
+	}
+}
+
+// TestManagerWorkstateRecordAgentReadFails: the agent bead read fails, and the
+// record still names the hook, so the reuse gate holds the seat on it instead
+// of reading a free seat from the failed read (gt-r6dlhx).
+func TestManagerWorkstateRecordAgentReadFails(t *testing.T) {
+	t.Parallel()
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	// A non-agent bead at the agent bead's id: Show succeeds, and reading the
+	// agent fields from it fails, the read-error path rather than a missing bead.
+	bd.Seed(beads.Issue{ID: mgr.agentBeadID("toast"), Title: "not an agent", Type: "task"})
+	bd.Seed(beads.Issue{ID: "gt-record", Title: "record work", Status: "open"})
+	writeSeatRecord(t, mgr, "toast", intent.Record{WorkBead: "gt-record"})
+	_, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: "gt-next", Agent: "sbx-flash"})
+	if !errors.Is(err, ErrPolecatNeedsRecovery) || !strings.Contains(err.Error(), "hook-still-set") {
+		t.Fatalf("ReuseIdlePolecat with a failed agent bead read = %v, want a hook-still-set refusal from the record's work", err)
+	}
+}
+
+// TestManagerWorkstateRecordSubmittedNoBead: with no agent bead, the record
+// still names work submitted for landing, so the hook disposition and landing
+// lookup run on it and the seat reads SUBMITTED rather than free (gt-r6dlhx).
+func TestManagerWorkstateRecordSubmittedNoBead(t *testing.T) {
+	t.Parallel()
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	bd.forgetAgent(mgr.agentBeadID("toast"))
+	bd.Seed(beads.Issue{ID: "gt-sub", Title: "submitted work", Status: "hooked", Labels: []string{"gt:ready-to-land"}})
+	writeSeatRecord(t, mgr, "toast", intent.Record{WorkBead: "gt-sub"})
+	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
+	if d.Verdict != WorkstateVerdictSubmitted {
+		t.Fatalf("verdict = %s blockers = %v, want SUBMITTED: a submitted record bead must read as landing work with no agent bead", d.Verdict, d.Blockers)
 	}
 }
