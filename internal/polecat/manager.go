@@ -3564,16 +3564,21 @@ func (m *Manager) workstateInputForPolecat(name string, state State, issue strin
 	agentID := m.agentBeadID(name)
 	activeMR := ""
 	sourceHint := issue
-	_, fields, err := m.readAgentBead(agentID)
-	if err != nil {
+	_, beadFields, beadErr := m.readAgentBead(agentID) // nil fields on a failed read
+	if beadErr != nil {
 		facts.GitCheckFailed = true
 	}
-	if err == nil && fields != nil {
-		// gt-ui2x: the bead was actually read here — push_failed, mr_failed and
-		// active_mr below are verified facts, not the unread defaults a
-		// not-found/error GetAgentBead result leaves in place. See
-		// ResolveIgnoreCleanupStatus's agentBeadRead/liveGitProbeRan branch.
-		facts.AgentBeadRead = true
+	// The record's cleanup status, last work bead, agent and sandbox-record
+	// branch answer over the bead's fields; an unreadable record trusts none.
+	fields, seatFieldsErr := m.SeatFields(name, beadFields)
+	if seatFieldsErr != nil {
+		facts.GitCheckFailed = true
+		fields = nil
+	}
+	if fields != nil {
+		// gt-ui2x: set only when the bead itself was read, so it is not the
+		// unread-default case ResolveIgnoreCleanupStatus keeps failing closed.
+		facts.AgentBeadRead = beadErr == nil && beadFields != nil
 		// A fold that names no hook leaves it to the agent bead's mirror.
 		if facts.HookBead == "" && seatReadErr == nil {
 			facts.HookBead = fields.HookBead
