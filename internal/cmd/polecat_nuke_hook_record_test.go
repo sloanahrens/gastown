@@ -8,19 +8,22 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/seatfacts"
 )
 
-// nukeHookRecord answers readAgentHookBeadWith for seat ember in town, recording the bead read.
+// nukeHookRecord answers readAgentHookBeadWith for seat ember in a town, its
+// rig at town/gastown, a real record read and a fake agent-bead read, recording
+// that read.
 func nukeHookRecord(town, beadHook string) (hook string, beadRead bool, warn string) {
 	var out bytes.Buffer
-	hook = readAgentHookBeadWith(&out, "gastown/polecats/ember",
-		func() (seatfacts.Facts, error) { return seatfacts.Read(town, polecatIntentSeat("gastown", "ember")) },
-		func() string { beadRead = true; return beadHook })
+	hook = readAgentHookBeadWith(&out, &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")},
+		"gastown", "ember", seatfacts.Read, func() string { beadRead = true; return beadHook })
 	return hook, beadRead, out.String()
 }
 
-// TestNukeHookRecordUsed: a record's work bead is answered with no bead read (gt-xom1x3).
+// TestNukeHookRecordUsed: the production reader finds the record's work bead at
+// the town root derived from the rig's path, with no bead read (gt-xom1x3).
 func TestNukeHookRecordUsed(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -41,7 +44,8 @@ func TestNukeHookRecordSilent(t *testing.T) {
 	}
 }
 
-// TestNukeHookRecordUnreadable: an unreadable record warns and answers the bead's hook (gt-xom1x3).
+// TestNukeHookRecordUnreadable: an unreadable record warns, naming the seat,
+// and answers the bead's hook (gt-xom1x3).
 func TestNukeHookRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -54,7 +58,7 @@ func TestNukeHookRecordUnreadable(t *testing.T) {
 	}
 	hook, beadRead, warn := nukeHookRecord(town, "gt-bead")
 	if hook != "gt-bead" || !beadRead {
-		t.Errorf("hook = %q (bead read %v), want the bead's gt-bead", hook, beadRead)
+		t.Fatalf("hook = %q (bead read %v), want the bead's gt-bead", hook, beadRead)
 	}
 	if !strings.Contains(warn, "gastown/polecats/ember") {
 		t.Errorf("warning %q does not name the seat", warn)
