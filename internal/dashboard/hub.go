@@ -66,6 +66,10 @@ type Hub struct {
 	// snapshot it compares the next one against.
 	alerts *Alerter
 	prev   State
+	// keptAlerts is the alerts the hub started with, one per id. A raised alert
+	// whose key matches one and whose time is inside alertCooldown of it repeats
+	// a condition the page already holds, so it is dropped (gt-c7gw4x).
+	keptAlerts []Alert
 	// queueItems is the attention queue's items as the last poll read them,
 	// which classify the panel's rows when it next publishes, and queueFailed
 	// whether that read could be made at all (gt-tv5v2). queueKnown says those
@@ -747,12 +751,26 @@ func (h *Hub) observeLocked(entries []Entry) int {
 // in order: the alertsKept newest by time, sorted newest first. An alert that
 // arrives late with an older time than those kept is the one left out. The list
 // is built fresh each time, so a state a reader already holds is not sorted under
-// it.
+// it. An alert that repeats a kept event is neither added nor sent.
 func (h *Hub) addAlertLocked(al Alert) {
+	if h.repeatsKept(al) {
+		return
+	}
 	recent := keepNewestAlerts(append(append([]Alert(nil), h.state.Alerts...), al), alertsKept)
 	sortAlertsNewestFirst(recent)
 	h.state.Alerts = recent
 	h.sendLocked("alert", al)
+}
+
+// repeatsKept reports whether al raises a condition the hub started with: the
+// same key as a kept alert and a time inside alertCooldown of it, either side.
+func (h *Hub) repeatsKept(al Alert) bool {
+	for _, kept := range h.keptAlerts {
+		if kept.Key == al.Key && al.At.Sub(kept.At) < alertCooldown && kept.At.Sub(al.At) < alertCooldown {
+			return true
+		}
+	}
+	return false
 }
 
 // loadKeptEvents puts the alerts the events file kept into the state as the hub
@@ -786,6 +804,7 @@ func (h *Hub) loadKeptEvents() {
 			one = append(one, al)
 		}
 	}
+	h.keptAlerts = one
 	h.state.Alerts = keepNewestAlerts(one, alertsKept)
 	sortAlertsNewestFirst(h.state.Alerts)
 }
