@@ -3536,41 +3536,53 @@ func (m *Manager) seatLandingRecorded(name string) bool {
 
 func (m *Manager) workstateInputForPolecat(name string, state State, issue string) WorkstateInput {
 	facts := WorkstateFacts{State: state, CleanupStatus: CleanupUnknown, HookBeadSafe: true}
+	// Fold the record in before the hook is classified, whether or not the
+	// agent bead answers: the record names the bead a lost bead still holds
+	// (gt-r6dlhx). An unreadable record fails closed as an unreadable bead
+	// does, and takes no hook from the bead either.
+	seatFacts, seatReadErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name))
+	if folded, foldErr := workstateFactsFromSeat(facts, seatFacts, seatReadErr); foldErr != nil {
+		facts.GitCheckFailed = true
+	} else {
+		facts = folded
+	}
 	agentID := m.agentBeadID(name)
 	activeMR := ""
-	sourceHint := ""
+	sourceHint := issue
 	_, fields, err := m.readAgentBead(agentID)
 	if err != nil {
 		facts.GitCheckFailed = true
 	}
 	if err == nil && fields != nil {
-		// gt-ui2x: the bead was actually read here — hook_bead, push_failed,
-		// mr_failed and active_mr below are verified facts, not the unread
-		// defaults a not-found/error GetAgentBead result leaves in place. See
+		// gt-ui2x: the bead was actually read here — push_failed, mr_failed and
+		// active_mr below are verified facts, not the unread defaults a
+		// not-found/error GetAgentBead result leaves in place. See
 		// ResolveIgnoreCleanupStatus's agentBeadRead/liveGitProbeRan branch.
 		facts.AgentBeadRead = true
-		hookDisposition := m.hookBeadSafeForWorkstate(fields.HookBead)
-		facts.HookBeadSafe = hookDisposition.Safe
-		facts.HookBeadTerminal = hookDisposition.Terminal
-		facts.HookBeadSubmitted = hookDisposition.Submitted
-		if facts.HookBeadSubmitted || state == StateSubmitted {
-			facts.LandingRecorded = m.seatLandingRecorded(name)
+		// A fold that names no hook leaves it to the agent bead's mirror.
+		if facts.HookBead == "" && seatReadErr == nil {
+			facts.HookBead = fields.HookBead
 		}
-		facts.HookBead = fields.HookBead
 		facts.PushFailed = fields.PushFailed
 		facts.MRFailed = fields.MRFailed
 		facts.ActiveMR = fields.ActiveMR
 		activeMR = fields.ActiveMR
-		sourceHint = issue
 		if sourceHint == "" {
 			sourceHint = fields.LastSourceIssue
-		}
-		if sourceHint == "" {
-			sourceHint = fields.HookBead
 		}
 		if fields.CleanupStatus != "" {
 			facts.CleanupStatus = CleanupStatus(fields.CleanupStatus)
 		}
+	}
+	hookDisposition := m.hookBeadSafeForWorkstate(facts.HookBead)
+	facts.HookBeadSafe = hookDisposition.Safe
+	facts.HookBeadTerminal = hookDisposition.Terminal
+	facts.HookBeadSubmitted = hookDisposition.Submitted
+	if facts.HookBeadSubmitted || facts.State == StateSubmitted {
+		facts.LandingRecorded = m.seatLandingRecorded(name)
+	}
+	if sourceHint == "" {
+		sourceHint = facts.HookBead
 	}
 	clonePath := m.clonePath(name)
 	// gt-2h6: a structurally gone worktree can never self-report a fresh
