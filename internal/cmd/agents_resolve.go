@@ -2,14 +2,18 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 var (
@@ -95,15 +99,7 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if match == nil {
-		message := agentBeadNotFoundMessage(role, rig, closedAgentBeads(matches))
-		if agentsResolveJSON {
-			_ = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"error": message})
-			return NewSilentExit(1)
-		}
-		if agentsResolveQuiet {
-			return NewSilentExit(1)
-		}
-		return fmt.Errorf("%s", message)
+		return noAgentMatch(cmd, agentBeadNotFoundMessage(role, rig, closedAgentBeads(matches)))
 	}
 	if rig != "" && agentBeadSourceIsTown(match.Source) && !agentsResolveJSON {
 		return fmt.Errorf("agent bead %s was found only in %s; patrol await/state commands require a rig-local agent bead", match.ID, match.Source)
@@ -120,6 +116,87 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 
 	fmt.Fprintln(cmd.OutOrStdout(), match.ID)
 	return nil
+}
+
+// noAgentMatch reports "no such agent" the way every role does: a JSON error
+// object, silence, or a diagnostic, all exit 1.
+func noAgentMatch(cmd *cobra.Command, message string) error {
+	if agentsResolveJSON {
+		if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"error": message}); err != nil {
+			return err
+		}
+		return NewSilentExit(1)
+	}
+	if agentsResolveQuiet {
+		return NewSilentExit(1)
+	}
+	return fmt.Errorf("%s", message)
+}
+
+// newestPolecatRecord answers the most recently updated polecat intent record,
+// under rig when one is named and under every rig otherwise. A record
+// directory that cannot be listed, or a record that cannot be read, is an
+// error: a broken town is never read as "no seats".
+func newestPolecatRecord(townRoot, rig string) (intent.Seat, bool, error) {
+	agentsDir := filepath.Join(townRoot, ".runtime", "agents")
+	var rigs []string
+	if rig != "" {
+		rigs = []string{rig}
+	} else {
+		entries, err := os.ReadDir(agentsDir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return intent.Seat{}, false, fmt.Errorf("listing intent records in %s: %w", agentsDir, err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				rigs = append(rigs, entry.Name())
+			}
+		}
+	}
+	var newest intent.Seat
+	var newestAt time.Time
+	found := false
+	for _, rigName := range rigs {
+		entries, err := os.ReadDir(filepath.Join(agentsDir, rigName))
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue // a rig with no records has no recorded seats
+			}
+			return intent.Seat{}, false, fmt.Errorf("listing intent records of rig %q: %w", rigName, err)
+		}
+		for _, entry := range entries {
+			stem, ok := strings.CutSuffix(entry.Name(), ".json")
+			name, isPolecat := strings.CutPrefix(stem, constants.RolePolecat+".")
+			if !ok || !isPolecat || name == "" {
+				continue
+			}
+			seat := intent.Seat{Rig: rigName, Role: constants.RolePolecat, Name: name}
+			updated, present, err := polecatRecordUpdated(townRoot, seat)
+			if err != nil {
+				return intent.Seat{}, false, err
+			}
+			if present && (!found || updated.After(newestAt) ||
+				(updated.Equal(newestAt) && seat.String() < newest.String())) {
+				newest, newestAt, found = seat, updated, true
+			}
+		}
+	}
+	return newest, found, nil
+}
+
+// polecatRecordUpdated reports whether the seat has an intent record and when
+// the record was last updated. An unreadable or malformed record is an error,
+// never an absent seat. A record removed between the check and the read
+// answers present with a zero UpdatedAt, so it sorts last.
+func polecatRecordUpdated(townRoot string, seat intent.Seat) (time.Time, bool, error) {
+	present, err := intent.Exists(townRoot, seat)
+	if err == nil && present {
+		var rec intent.Record
+		if rec, err = intent.Read(townRoot, seat); err == nil {
+			return rec.UpdatedAt, true, nil
+		}
+	}
+	return time.Time{}, false, err
 }
 
 // agentBeadNotFoundMessage explains a no-open-match failure. Naming the closed
