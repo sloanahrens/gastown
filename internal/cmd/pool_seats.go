@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -889,6 +890,24 @@ func (rb *rigSeatBatch) readSourceIssues() {
 			rb.held[id] = issue
 		}
 	}
+}
+
+// poolSeatRecordRefs answers a polecat's prefetch references from its intent
+// record: the source-issue hint and the hook bead, in the order readSourceIssues
+// collects them from an agent bead, each one once. A record that cannot be read,
+// or a seat that answers no fields, has none.
+func poolSeatRecordRefs(townRoot, rigName, polecatName string) []string {
+	fields, err := townSeatAgentFields(townRoot, rigName, polecatName, nil)
+	if err != nil || fields == nil {
+		return nil
+	}
+	var refs []string
+	for _, ref := range []string{agentSourceIssueHint("", fields), strings.TrimSpace(fields.HookBead)} {
+		if ref != "" && !slices.Contains(refs, ref) {
+			refs = append(refs, ref)
+		}
+	}
+	return refs
 }
 
 // assignedByAssignee keys each assignee to the issue GetAssignedIssue picks for
