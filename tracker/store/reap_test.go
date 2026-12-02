@@ -25,6 +25,13 @@ func closedAt(id string, closed time.Time) api.Issue {
 	return w
 }
 
+// assigned sets a wisp's assignee and the time it was last updated.
+func assigned(w api.Issue, who string, updated time.Time) api.Issue {
+	w.Assignee = who
+	w.UpdatedAt = updated
+	return w
+}
+
 // withParent sets the parent id a wisp carries, as the store reads it from
 // parent_id. An external parent is named external:<rig>:<id>.
 func withParent(w api.Issue, parent string) api.Issue {
@@ -95,6 +102,13 @@ func TestClassifyWisp(t *testing.T) {
 			w.UpdatedAt = ago(25 * time.Hour)
 			return w
 		}()}, Close, staleReason},
+		{"hooked wisp with an assignee updated within max-age is kept with no agent bead", WispFacts{Wisp: assigned(wispAt("w", "hooked", stale), "gastown/polecats/furiosa", young)}, Keep, ""},
+		{"in_progress wisp with an assignee updated within max-age is kept", WispFacts{Wisp: assigned(wispAt("w", "in_progress", stale), "gastown/polecats/furiosa", young)}, Keep, ""},
+		{"hooked wisp with an assignee updated within max-age under a closed molecule is kept", WispFacts{Wisp: assigned(wispAt("w", "hooked", stale), "gastown/polecats/furiosa", young),
+			Parents: []api.IssueDep{{ID: "m", Type: "molecule", Status: "closed"}}}, Keep, ""},
+		{"hooked wisp with an assignee not updated for longer than max-age is closed", WispFacts{Wisp: assigned(wispAt("w", "hooked", stale), "gastown/polecats/furiosa", stale)}, Close, staleReason},
+		{"hooked wisp with no assignee is closed", WispFacts{Wisp: wispAt("w", "hooked", stale)}, Close, staleReason},
+		{"open wisp with an assignee is closed", WispFacts{Wisp: assigned(wispAt("w", "open", stale), "gastown/polecats/furiosa", young)}, Close, staleReason},
 		{"wisp a live agent names is kept though stale", WispFacts{Wisp: wispAt("w", "open", stale), Referenced: true}, Keep, ""},
 		{"closed wisp past purge-age is purged", WispFacts{Wisp: closedAt("w", oldClosed)}, Purge, purgeReason},
 		{"closed wisp just inside purge-age is kept", WispFacts{Wisp: closedAt("w", ago(167*time.Hour))}, Keep, ""},
@@ -157,14 +171,16 @@ func TestLiveAgentRefsNamesWhatALiveAgentHolds(t *testing.T) {
 
 // TestReapPassClosesStaleAndPurgesExpiredButKeepsProtectedWisps is the store
 // check: an expired closed wisp is purged, and an agent bead, a wisp a live
-// agent names, a young wisp and a durable issue are all kept. It also walks two
-// pages of the open list, so no stale wisp is missed past the first page.
+// agent names, a young wisp, an assigned hooked wisp updated within max-age and
+// a durable issue are all kept. It also walks two pages of the open list, so no
+// stale wisp is missed past the first page.
 func TestReapPassClosesStaleAndPurgesExpiredButKeepsProtectedWisps(t *testing.T) {
 	ago := func(d time.Duration) time.Time { return reapNow.Add(-d) }
 	s := &memStore{now: reapNow, pageSize: 2, issues: []api.Issue{
 		wispAt("w-stale-1", "open", ago(30*time.Hour)),
 		wispAt("w-stale-2", "hooked", ago(30*time.Hour)),
 		wispAt("w-stale-3", "open", ago(30*time.Hour)),
+		assigned(wispAt("w-hooked-live", "hooked", ago(30*time.Hour)), "gastown/polecats/furiosa", ago(time.Hour)),
 		closedAt("w-old", ago(200*time.Hour)),
 		closedAt("w-free", ago(200*time.Hour)),
 		closedAt("w-held", ago(200*time.Hour)),

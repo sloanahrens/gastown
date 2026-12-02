@@ -100,6 +100,8 @@ func Classify(f WispFacts, now time.Time, p ReapPolicy) Verdict {
 		return keep("closed within purge-age")
 	case !slices.Contains(openStatuses, w.Status):
 		return keep("status " + w.Status + " is not reaped")
+	case (w.Status == "hooked" || w.Status == "in_progress") && w.Assignee != "" && !w.UpdatedAt.Before(now.Add(-p.MaxAge)):
+		return keep("an assigned " + w.Status + " wisp is kept by its own state")
 	case hasLabel(w, "gt:merge-request"):
 		return keep("a merge request in flight is protected at any age")
 	case hasLabel(w, "cleanup") && hasLabel(w, "state:merge-requested") && !w.UpdatedAt.Before(now.Add(-mrStateProtection)):
