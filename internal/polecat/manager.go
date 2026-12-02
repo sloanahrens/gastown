@@ -48,15 +48,6 @@ const (
 	doltBaseBackoff = 500 * time.Millisecond
 	doltBackoffMax  = 30 * time.Second
 	setupCmdTimeout = 30 * time.Minute
-
-	// doltStateRetries is a reduced retry count for SetAgentStateWithRetry.
-	// Agent state is a monitoring concern, not a correctness requirement (see
-	// comment on SetAgentStateWithRetry). 10 retries with exponential backoff
-	// wastes ~2 minutes on persistent failures, blocking `gt sling` for no
-	// benefit since the caller already treats errors as warn-only.
-	// 3 retries (total backoff ~3.5s) is sufficient to ride out transient
-	// Dolt hiccups without punishing interactive workflows.
-	doltStateRetries = 3
 )
 
 // clk is m.clock, or the real clock when none was set.
@@ -708,33 +699,6 @@ func (m *Manager) requireClaim(seat intent.Seat, bead string) error {
 // merge-request scan) answers the same question through it.
 func (m *Manager) agentBeads() beads.Client {
 	return m.agentBD
-}
-
-// SetAgentStateWithRetry wraps SetAgentState with retry logic.
-// Returns an error after exhausting retries, but callers may choose to warn
-// rather than fail — e.g., in StartSession where the tmux session is already
-// running and failing hard would orphan it. Agent state is a monitoring
-// concern, not a correctness requirement.
-// Fails fast on configuration/initialization errors (gt-2ra).
-func (m *Manager) SetAgentStateWithRetry(name string, state string) error {
-	var lastErr error
-	for attempt := 1; attempt <= doltStateRetries; attempt++ {
-		err := m.SetAgentState(name, state)
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		// Fail fast on config/init errors — retrying won't help (gt-2ra)
-		if isDoltConfigError(err) {
-			return fmt.Errorf("setting agent state failed (DB not initialized — not retrying): %w", err)
-		}
-		if attempt < doltStateRetries {
-			backoff := doltBackoff(attempt)
-			style.PrintWarning("SetAgentState attempt %d failed, retrying in %v: %v", attempt, backoff, err)
-			m.clk().Sleep(backoff)
-		}
-	}
-	return fmt.Errorf("setting agent state after %d attempts: %w", doltStateRetries, lastErr)
 }
 
 // assigneeID returns the beads assignee identifier for a polecat.
@@ -3851,17 +3815,6 @@ func (m *Manager) Get(name string) (*Polecat, error) {
 // SetState updates a polecat's state.
 // In the beads model, state is derived from issue status:
 // - StateWorking: issue status set to in_progress
-// SetAgentState updates the agent bead's agent_state field.
-// This is called after a polecat session successfully starts to transition
-// from "spawning" to "working", keeping the agent bead's status accurate.
-// Valid states: "spawning", "working", "done", "stuck", "idle"
-func (m *Manager) SetAgentState(name string, state string) error {
-	agentID := m.agentBeadID(name)
-	// ForAgentBead: dual-scope agent-bead resolution (rig-local first,
-	// legacy town fallback — gt-8we).
-	return beads.UpdateAgentState(m.agentBeads(), agentID, state)
-}
-
 // - StateDone: assignee cleared from issue (polecat ready for cleanup)
 // - StateStuck: issue status set to blocked (if supported)
 // If beads is not available, this is a no-op.
