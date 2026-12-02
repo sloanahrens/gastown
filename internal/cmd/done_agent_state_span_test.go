@@ -281,6 +281,11 @@ func TestCompletedDoneSurvivesAFailedSpanEnd(t *testing.T) {
 	if fields.AgentState != string(beads.AgentStateDone) {
 		t.Errorf("agent_state = %q, want done after a failed span write", fields.AgentState)
 	}
+	// The turn's end lives on the seat's intent record; the agent bead mirrors it.
+	rec := readDoneIntent(t, townRoot)
+	if rec.TurnState != string(beads.AgentStateDone) {
+		t.Errorf("turn_state = %q, want done after a failed span write", rec.TurnState)
+	}
 }
 
 // showFailingBeads answers no Show, the shape of a bead read that failed for a
@@ -340,6 +345,11 @@ func TestCompletedDoneSurvivesAnUnreadableSpanLog(t *testing.T) {
 	fields := beads.ParseAgentFields(mustShowBead(t, db, "gt-gastown-polecat-nux").Description)
 	if fields.AgentState != string(beads.AgentStateDone) {
 		t.Errorf("agent_state = %q, want done after an unreadable span log", fields.AgentState)
+	}
+	// The turn's end lives on the seat's intent record; the agent bead mirrors it.
+	rec := readDoneIntent(t, townRoot)
+	if rec.TurnState != string(beads.AgentStateDone) {
+		t.Errorf("turn_state = %q, want done after an unreadable span log", rec.TurnState)
 	}
 }
 

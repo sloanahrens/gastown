@@ -313,6 +313,12 @@ func TestAgentBeadRetireConsumedWriteFails(t *testing.T) {
 	if !strings.Contains(strings.Join(warned, "\n"), "couldn't set agent gt-gastown-polecat-nux to done") {
 		t.Errorf("the failed mirror write was not warned:\n%s", strings.Join(warned, "\n"))
 	}
+	// Beside the warning, the record still holds the turn's end: it is written
+	// before the agent-bead store is asked, so the failed mirror loses nothing.
+	rec := readDoneIntent(t, townRoot)
+	if rec.TurnState != string(beads.AgentStateDone) || rec.ExitType != done.ExitCompleted {
+		t.Errorf("record = turn_state %q exit_type %q, want done and %s: the turn end is recorded before the agent-bead store is asked", rec.TurnState, rec.ExitType, done.ExitCompleted)
+	}
 }
 
 // TestAgentBeadRetireConsumedWriteOk: a live agent-bead mirror still returns

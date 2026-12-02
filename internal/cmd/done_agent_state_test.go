@@ -644,6 +644,18 @@ func TestDoneAgentStateClearsTheHookWhenTheBeadIsGone(t *testing.T) {
 	if fields := beads.ParseAgentFields(agent.Description); fields.HookBead != "" {
 		t.Errorf("hook_bead = %q, want it cleared for a bead that is gone", fields.HookBead)
 	}
+	// The turn's end is also read from the seat's intent record: absence is an
+	// answer, so the turn finishes (ADR 0003).
+	rec := readDoneIntent(t, townRoot)
+	if rec.TurnState != string(beads.AgentStateDone) {
+		t.Errorf("turn_state = %q, want done for a bead that is gone", rec.TurnState)
+	}
+	if rec.ExitType != done.ExitCompleted {
+		t.Errorf("exit_type = %q, want %s for a bead that is gone", rec.ExitType, done.ExitCompleted)
+	}
+	if rec.LastWorkBead != "gt-base-123" {
+		t.Errorf("last_work_bead = %q, want gt-base-123", rec.LastWorkBead)
+	}
 }
 
 // TestDoneStateEnvZeroValueResolvesHeadInTheGivenDir pins the default wiring:
