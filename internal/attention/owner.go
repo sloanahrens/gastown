@@ -127,6 +127,9 @@ var ruleOwners = map[string]Owner{
 	// Lifting the red hold is the overseer's before a person is woken: it fixes
 	// what set the hold and starts dispatch again (gt-7j8krh).
 	RuleRedHold: OwnerOverseer,
+	// The overseer owns the cure unless the operator reserved it in words: an
+	// idle hold is lifted by the overseer before a person is woken (gt-cqoyy0).
+	RuleIdleUnderHold: OwnerOverseer,
 	// A pair check that cannot read is the overseer's to look at: while it is
 	// broken, no roll is reported as ready (gt-4nlpw8).
 	RuleDeployPairUnreadable: OwnerOverseer,

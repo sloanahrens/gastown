@@ -202,6 +202,10 @@ const (
 	// RuleRedHold is the red hold rule: dispatch starts no work while the hold
 	// is set, so the overseer is woken to lift it (gt-7j8krh).
 	RuleRedHold = "hold.red"
+	// RuleIdleUnderHold is the idle-under-hold rule: the red hold has stayed set
+	// past its bound while seats sit idle and nothing lands, so the overseer is
+	// woken to find what the hold is waiting on (gt-cqoyy0).
+	RuleIdleUnderHold = "town.idle-under-hold"
 	// RuleStoryPoints is the weekly step changing the story-point weights by
 	// itself: an adoption, a revert, or a second refusal in a row, each a
 	// record that the estimate the town dispatches by moved or stopped moving
@@ -409,6 +413,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A red hold stops every dispatch until it is lifted: the overseer is
 	// woken to lift it (gt-7j8krh).
 	RuleRedHold: flagsWake,
+	// An idle hold wakes the overseer the same as a red hold does: seats stand
+	// free while the hold stays set (gt-cqoyy0).
+	RuleIdleUnderHold: flagsWake,
 	// A pair check that cannot read is a measurement that stopped, not a
 	// failure: it is queued for the overseer's next look, the same way a green
 	// ref the image build cannot read is (gt-4nlpw8).
@@ -673,6 +680,7 @@ var kindRules = map[Kind]string{
 	KindDoltImageBehind:               RuleDoltImageBehind,
 	KindDeployPairReady:               RuleDeployPairReady,
 	KindRedHoldHeld:                   RuleRedHold,
+	KindIdleUnderHold:                 RuleIdleUnderHold,
 	KindDeployPairUnreadable:          RuleDeployPairUnreadable,
 	KindDeployPairStuck:               RuleDeployPairStuck,
 	KindDeployPairRefused:             RuleDeployPairRefused,
