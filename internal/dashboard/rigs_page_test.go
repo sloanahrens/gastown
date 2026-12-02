@@ -5,29 +5,60 @@ import (
 	"testing"
 )
 
-// The Rigs panel names each rig's theme, with a few of its names in the cell's
-// tooltip, so a short polecat name elsewhere on the page can be read back to
-// the rig it belongs to (gt-yieek).
-func TestRigsPaneNamesEachRigsTheme(t *testing.T) {
+// The Rigs table says what each rig is doing now: how many of its polecats are
+// working, then the work ready and waiting to land. The Seats and the name
+// theme columns are gone (gt-3vzrtu).
+func TestRigsPaneShowsWorking(t *testing.T) {
 	t.Parallel()
 
-	draw := pageFunc(t, "renderRigs")
-	for _, want := range []string{
-		`["Names", "the name theme this rig draws its polecats from; hover for a few of its names", 0]`,
-		`tr.append(el("td", "", r.name), themeCell(r));`,
-		`const themeCell = r => {`,
-		`td.title = (r.names || []).length ? r.theme + ": " + r.names.join(", ") : r.theme;`,
-	} {
-		if !strings.Contains(draw, want) {
-			t.Errorf("renderRigs has no %q", want)
-		}
+	draw := func(t *testing.T, rigs ...any) *pageDOM {
+		t.Helper()
+
+		dom := newPageDOM(t)
+		dom.call(t, "renderRigs", map[string]any{"rigs": rigs})
+		return dom
 	}
 
-	// A rig with no theme of its own is a dash, the way the panel shows every
-	// reading it does not have, and says which rig that is.
-	if !strings.Contains(draw, `el("td", "title", r.theme || "–")`) {
-		t.Error("a rig with no theme does not fall back to a dash")
-	}
+	t.Run("the five columns and each rig's working count", func(t *testing.T) {
+		t.Parallel()
+
+		dom := draw(t,
+			map[string]any{"name": "gastown", "working": 2, "ready": 1, "landing": 0},
+			map[string]any{"name": "mango", "working": 0, "ready": 0, "landing": 0})
+
+		head := []string{"Rig", "State", "Working", "Ready", "Landing"}
+		if got := dom.descend(t, "rigs", 0, 0).Kids; got != len(head) {
+			t.Errorf("the table has %d columns, want the five Rig, State, Working, Ready, Landing", got)
+		}
+		for i, want := range head {
+			if got := dom.descend(t, "rigs", 0, 0, i).Text; got != want {
+				t.Errorf("column %d reads %q, want %q", i+1, got, want)
+			}
+		}
+		if got, want := dom.descend(t, "rigs", 0, 0, 2).Title, "polecats working in this rig now"; got != want {
+			t.Errorf("the Working column's tooltip reads %q, want %q", got, want)
+		}
+
+		// Working sits third, between State and Ready: gastown's two working
+		// polecats are drawn there, and mango's none as the zero it was read as.
+		if got := dom.descend(t, "rigs", 0, 1, 2).Text; got != "2" {
+			t.Errorf("gastown's Working cell reads %q, want its two working polecats", got)
+		}
+		if got := dom.descend(t, "rigs", 0, 2, 2).Text; got != "0" {
+			t.Errorf("mango's Working cell reads %q, want the zero it was read as", got)
+		}
+	})
+
+	t.Run("a missing count is a dash, not zero", func(t *testing.T) {
+		t.Parallel()
+
+		// The seat read failed, so this rig carries no working count while the
+		// queue read still gave it its ready and landing numbers.
+		dom := draw(t, map[string]any{"name": "gastown", "ready": 0, "landing": 0})
+		if got := dom.descend(t, "rigs", 0, 1, 2).Text; got != "–" {
+			t.Errorf("a missing working count reads %q, want the dash an unread count draws, not a zero", got)
+		}
+	})
 }
 
 // Polecats are shown by their short name, because each rig names its polecats
