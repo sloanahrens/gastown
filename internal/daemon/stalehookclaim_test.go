@@ -42,11 +42,23 @@ func staleHookClaim(t *testing.T, s *staleHook) intent.Record {
 	return rec
 }
 
+// staleHookDescription is the agent bead's whole description as the store
+// holds it, so a test sees a write to any part of the bead, not only its hook.
+func staleHookDescription(t *testing.T, s *staleHook) string {
+	t.Helper()
+	issue, err := s.agentDB.Show(s.agentBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return issue.Description
+}
+
 // A dead sandbox seat whose work was handed back gives its claim back, and its
 // agent bead's hook is left as it is.
 func TestStaleHookClaimCleared(t *testing.T) {
 	t.Parallel()
 	s := staleHookClaimed(t, staleHookWork, staleHookWork)
+	before := staleHookDescription(t, s)
 	if !s.reap() {
 		t.Fatal("reapStaleSandboxHook = false, want the claim released")
 	}
@@ -59,6 +71,9 @@ func TestStaleHookClaimCleared(t *testing.T) {
 	}
 	if got := s.hook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
+	}
+	if after := staleHookDescription(t, s); after != before {
+		t.Errorf("agent bead description changed by the reap:\nbefore: %q\nafter:  %q", before, after)
 	}
 }
 
@@ -83,6 +98,7 @@ func TestStaleHookClaimOther(t *testing.T) {
 func TestStaleHookClaimError(t *testing.T) {
 	t.Parallel()
 	s := staleHookClaimed(t, staleHookWork, staleHookWork)
+	before := staleHookDescription(t, s)
 	var logged strings.Builder
 	s.host.d.logger = log.New(&logged, "", 0)
 	clearErr := errors.New("intent lock held")
@@ -100,6 +116,9 @@ func TestStaleHookClaimError(t *testing.T) {
 	}
 	if got := staleHookClaim(t, s).SlungBead; got != staleHookWork {
 		t.Errorf("claim = %q, want it left as it is", got)
+	}
+	if after := staleHookDescription(t, s); after != before {
+		t.Errorf("agent bead description changed by a failed reap:\nbefore: %q\nafter:  %q", before, after)
 	}
 }
 
