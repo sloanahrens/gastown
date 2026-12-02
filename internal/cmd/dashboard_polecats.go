@@ -466,18 +466,17 @@ func dashStateRank(state string) int {
 
 // dashSeatKey is what a cached classification depends on: the seat's spawn
 // grace clock, the work assigned to the polecat, whether its session is up,
-// whether it is inside its spawn grace window, and the agent record its row is
-// built from. The grace is a function of time alone, so without it a polecat
-// that just left its grace would keep the "spawning" reading until the ttl.
-// The record is hashed whole, so a field added to beads.AgentFields later
-// needs no edit here; a nil record (no agent bead) hashes the empty struct.
-// The id is quoted so its free text cannot spell a separator and pass for
-// another part.
-func dashSeatKey(clock, now time.Time, grace time.Duration, activeID string, running bool, fields ...*beads.AgentFields) string {
+// whether it is inside its spawn grace window, and the seat's field record its
+// row is built from. The grace is a function of time alone, so without it a
+// polecat that just left its grace would keep the "spawning" reading until the
+// ttl. The record is hashed whole, so a field added to it later needs no edit
+// here; no record hashes the empty struct. The id is quoted so its free text
+// cannot spell a separator and pass for another part.
+func dashSeatKey(clock, now time.Time, grace time.Duration, activeID string, running bool, fields ...any) string {
 	inGrace := !clock.IsZero() && now.Sub(clock) < grace
-	record := beads.AgentFields{}
+	var record any = struct{}{}
 	if len(fields) > 0 && fields[0] != nil {
-		record = *fields[0]
+		record = fields[0]
 	}
 	encoded, err := json.Marshal(record)
 	if err != nil {
@@ -504,7 +503,7 @@ type dashSeatCache struct {
 	// storeOpts are added to every rig store the cache opens. Production sets
 	// none; a test answers the store's bd runner through it.
 	storeOpts []beads.Option
-	// seatRead answers a seat's agent fields; nil is townSeatAgentFields.
+	// seatRead answers a seat's fields; nil is the town's seat reader.
 	seatRead seatFieldsReader
 	// clockRead answers a seat's intent record; nil reads the town's record.
 	clockRead func(townRoot, rigName, polecatName string) (intent.Record, error)
@@ -637,22 +636,28 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 		}
 		prefix := beads.GetPrefixForRig(townRoot, rig)
 		agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rig, name) }
-		// One read per seat, from its intent record, feeds the hook map and the
-		// row. A failed read keeps no fields and its error goes to the row.
-		fieldsBySeat := make(map[string]*beads.AgentFields, len(names))
+		// One read per seat, from its intent record with nil bead fields, feeds
+		// the hook map and the row: the agent bead dates the row but answers no
+		// seat field. A failed read keeps no fields and its error goes to the
+		// row. The record is held in the seat-input carrier so this file names
+		// no agent-field type.
+		fieldsBySeat := make(map[string]polecatSeat, len(names))
 		seatErrs := make(map[string]error)
+		hooks := make(map[string]string, len(names))
 		for _, name := range names {
-			beadFields := parsePolecatAgentFields(agents[agentBeadID(name)])
-			fields, err := seatRead(townRoot, rig, name, beadFields)
+			fields, err := seatRead(townRoot, rig, name, nil)
 			if err != nil {
 				seatErrs[name] = err
 				continue
 			}
-			fieldsBySeat[name] = fields
+			fieldsBySeat[name] = polecatSeat{fields: fields}
+			if fields != nil {
+				if hook := strings.TrimSpace(fields.HookBead); hook != "" {
+					hooks[name] = hook
+				}
+			}
 		}
-		active, err := listActivePolecatWorkByName(rigBeads, rig, polecatHookBeads(names, func(name string) *beads.AgentFields {
-			return fieldsBySeat[name]
-		}))
+		active, err := listActivePolecatWorkByName(rigBeads, rig, hooks)
 		if err != nil {
 			return nil, err
 		}
@@ -687,7 +692,7 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 			}
 			// One record feeds both the key and the row, so a field changing
 			// without the record's clock still rebuilds the row.
-			fields, seatErr := fieldsBySeat[name], seatErrs[name]
+			fields, seatErr := fieldsBySeat[name].fields, seatErrs[name]
 			key := dashSeatKey(clock, now, spawnWindow, activeID, running, fields)
 			id := rig + "/" + name
 			// A classification made without a session list is not the polecat's:

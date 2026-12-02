@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,11 +11,13 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	gtevents "github.com/steveyegge/gastown/internal/events"
+	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// cacheKeySeat polls one gastown/nux seat over a mutable agent-bead
-// description whose write time never moves, counting the merge-request reads
-// so a cache hit is visible.
+// cacheKeySeat polls one gastown/nux seat over a mutable seat read whose record
+// time never moves, counting the merge-request reads so a cache hit is visible.
+// The agent bead no longer supplies a seat field, so the injected read parses
+// the fixture's fields instead.
 func cacheKeySeat(t *testing.T) (*string, *int, func() polecatInventoryItem) {
 	t.Helper()
 	townRoot := dashSeatRigTown(t)
@@ -27,13 +30,16 @@ func cacheKeySeat(t *testing.T) (*string, *int, func() polecatInventoryItem) {
 			mrReads++
 		case slices.Contains(args, "--label=gt:agent"):
 			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "gastown"), "gastown", "nux")
-			return []byte(fmt.Sprintf(`[{"id":%q,"description":%q,"updated_at":"2020-01-01T00:00:00Z"}]`, id, desc)), nil, nil
+			return []byte(fmt.Sprintf(`[{"id":%q,"updated_at":"2020-01-01T00:00:00Z"}]`, id)), nil, nil
 		}
 		return []byte("[]"), nil, nil
 	}
 	cache := newDashSeatCache()
 	cache.now = func() time.Time { return time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC) }
 	cache.storeOpts = []beads.Option{beads.WithDirRunner(run)}
+	cache.seatRead = func(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+		return beads.ParseAgentFields(desc), nil
+	}
 	return &desc, &mrReads, func() polecatInventoryItem {
 		seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil)
 		if err != nil || len(seats) != 1 {
@@ -43,8 +49,8 @@ func cacheKeySeat(t *testing.T) (*string, *int, func() polecatInventoryItem) {
 	}
 }
 
-// TestDashboardPolecatsCacheKeyChanges: one agent field changing, with the
-// bead's write time the same, rebuilds the row.
+// TestDashboardPolecatsCacheKeyChanges: one seat field changing, with the
+// record's time the same, rebuilds the row.
 func TestDashboardPolecatsCacheKeyChanges(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ before, after, want string }{
@@ -61,7 +67,7 @@ func TestDashboardPolecatsCacheKeyChanges(t *testing.T) {
 			before := fmt.Sprintf("%+v", poll())
 			*desc = tc.after
 			if after := fmt.Sprintf("%+v", poll()); after == before || !strings.Contains(after, tc.want) {
-				t.Fatalf("%q changed with the same bead time: row %q then %q, want %q", tc.before, before, after, tc.want)
+				t.Fatalf("%q changed with the same record time: row %q then %q, want %q", tc.before, before, after, tc.want)
 			}
 		})
 	}
@@ -127,5 +133,80 @@ func TestDashboardPolecatsCacheKeyCannotBeForged(t *testing.T) {
 	}
 	if dashSeatKey(updated, now, grace, "gt-a", true, fields) == forged || dashSeatKey(updated, now, grace, "gt-a", false, fields) == forged {
 		t.Errorf("id %q shares its key %q with another pair", id, forged)
+	}
+}
+
+// beadRetirePoll polls the one gastown/nux seat whose agent bead carries desc,
+// with the seat read the caller supplies. The bd runner answers the hook bead's
+// work whenever it is asked for, so a row built from the bead would show it.
+func beadRetirePoll(t *testing.T, seatRead seatFieldsReader, desc string) dashSeat {
+	t.Helper()
+	townRoot := dashSeatRigTown(t)
+	agentID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "gastown"), "gastown", "nux")
+	run := func(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
+		switch {
+		case slices.Contains(args, "wisp") && slices.Contains(args, "list"):
+			return []byte(`{"wisps": [], "count": 0}`), nil, nil
+		case slices.Contains(args, "--label=gt:agent"):
+			return []byte(fmt.Sprintf(`[{"id":%q,"description":%q,"updated_at":"2020-01-01T00:00:00Z"}]`, agentID, desc)), nil, nil
+		case slices.Contains(args, "gt-bead-work"):
+			return []byte(fmt.Sprintf(`[{"id":"gt-bead-work","status":"blocked","assignee":%q}]`, "gastown/polecats/nux")), nil, nil
+		}
+		return []byte("[]"), nil, nil
+	}
+	cache := newDashSeatCache()
+	cache.storeOpts = []beads.Option{beads.WithDirRunner(run)}
+	cache.seatRead = seatRead
+	seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil)
+	if err != nil || len(seats) != 1 || seats[0].Name != "nux" {
+		t.Fatalf("dashSeats = %+v, %v; want the one nux seat", seats, err)
+	}
+	return seats[0]
+}
+
+// TestAgentBeadRetireDashboardSilent: a silent intent record shows no state or
+// work from its agent bead, and the seat read is given nil bead fields so no
+// bead can answer for it. The stub answers a silent record the way the real
+// read does, falling back to the bead fields it was handed, so a row built from
+// the bead fails both assertions.
+func TestAgentBeadRetireDashboardSilent(t *testing.T) {
+	t.Parallel()
+	var gotBeadFields *beads.AgentFields
+	seat := beadRetirePoll(t, func(_, _, _ string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+		gotBeadFields = beadFields
+		return beadFields, nil
+	}, "agent_state: done\nhook_bead: gt-bead-work\ncleanup_status: has_uncommitted\nbranch: bead-branch")
+	if gotBeadFields != nil {
+		t.Errorf("seat read got bead fields %+v, want nil: a bead must not answer a silent record", gotBeadFields)
+	}
+	if seat.Issue != nil {
+		t.Errorf("silent seat holds %q, want no work from the bead's hook", seat.Issue.ID)
+	}
+	if seat.Item.State == polecat.StateDone || seat.Item.CleanupStatus == "has_uncommitted" || seat.Item.Branch == "bead-branch" {
+		t.Errorf("silent seat = state %q cleanup %q branch %q, want nothing from the bead",
+			seat.Item.State, seat.Item.CleanupStatus, seat.Item.Branch)
+	}
+}
+
+// TestAgentBeadRetireDashboardReadError: a failed seat read is handled as the
+// file handles its other read errors, never answered from a bead.
+func TestAgentBeadRetireDashboardReadError(t *testing.T) {
+	t.Parallel()
+	var gotBeadFields *beads.AgentFields
+	seat := beadRetirePoll(t, func(_, _, _ string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+		gotBeadFields = beadFields
+		return nil, errors.New("reading its intent facts: unreadable")
+	}, "agent_state: done\nhook_bead: gt-bead-work")
+	if gotBeadFields != nil {
+		t.Errorf("seat read got bead fields %+v, want nil: a failed read is never answered from a bead", gotBeadFields)
+	}
+	if seat.Item.Disposition.Reason != "active-work" {
+		t.Errorf("row reason %q, want active-work: a failed read gets this file's read-error handling", seat.Item.Disposition.Reason)
+	}
+	if seat.Issue != nil {
+		t.Errorf("failed-read seat holds %q, want no work from the bead's hook", seat.Issue.ID)
+	}
+	if seat.Item.State == polecat.StateDone {
+		t.Errorf("failed-read seat reads done, want no state from the bead")
 	}
 }
