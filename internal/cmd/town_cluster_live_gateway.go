@@ -18,10 +18,9 @@ type liveGatewayFlags struct {
 	daemonBdGatewayURL     string
 }
 
-// liveGateway reads the bd gateway Deployment's flags from obj, decoded as
-// kubectl -o json answers it; a nil object is a render with no gateway, so it
-// records no flags. The daemon URL stays empty here.
-func liveGateway(obj map[string]any) (liveGatewayFlags, error) {
+// liveGateway reads the bd gateway Deployment's flags from the decoded obj and the
+// daemon's gateway URL from daemonObj. A nil gateway records no flags and reads no daemon.
+func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFlags, error) {
 	if obj == nil {
 		return liveGatewayFlags{}, nil
 	}
@@ -46,10 +45,15 @@ func liveGateway(obj map[string]any) (liveGatewayFlags, error) {
 	}
 	// An absent request reads as "", so the presence flag is not needed.
 	cpu, _ := liveResource(container, "requests", "cpu")
+	daemonURL, err := liveDaemonGatewayURL(daemonObj, namespace)
+	if err != nil {
+		return liveGatewayFlags{}, err
+	}
 	return liveGatewayFlags{
 		bdGatewayReplicas:      replicas,
 		bdGatewayCPURequest:    cpu,
 		bdGatewayMaxConcurrent: maxConcurrent,
 		bdGatewayTokenSecret:   tokenSecret,
+		daemonBdGatewayURL:     daemonURL,
 	}, nil
 }
