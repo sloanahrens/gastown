@@ -14,23 +14,56 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// upsertCrewAgentBead ensures the crew agent bead exists with expected metadata.
-// It uses beads.CreateOrReopenAgentBead instead of a Show()+Create sequence so
-// existing beads in alternate stores (issues/wisps) do not trigger false "issue
-// not found" warnings during crew creation.
-func upsertCrewAgentBead(bd beads.Client, townRoot, rigName, crewName string) (string, error) {
-	prefix := beads.GetPrefixForRig(townRoot, rigName)
-	crewID := beads.CrewBeadIDWithPrefix(prefix, rigName, crewName)
-	fields := &beads.AgentFields{
-		RoleType:   "crew",
-		Rig:        rigName,
-		AgentState: "idle",
+// crewAddRun is one `gt crew add` pass over its names: the crew manager's Add
+// and the agent-bead store. The crew agent bead is retired (gt-tzyzb1), so
+// addAll never calls bd; the store is the seam
+// TestAgentBeadRetireCrewAddNoBead puts a recording fake on.
+type crewAddRun struct {
+	add func(name string, createBranch bool) (*crew.CrewWorker, error)
+	bd  beads.Client
+}
+
+// addAll creates each named crew workspace through add, returning the names it
+// created, the names it skipped or failed, and the last worker created.
+func (r crewAddRun) addAll(baseRig string, createBranch bool, args []string) (created, failed []string, lastWorker *crew.CrewWorker) {
+	for _, arg := range args {
+		name := arg
+		rigName := baseRig
+
+		// Parse rig/name format (e.g., "beads/emma" -> rig=beads, name=emma)
+		if parsedRig, crewName, ok := parseRigSlashName(arg); ok {
+			// For rig/name format, use that rig (but warn if different from base)
+			if parsedRig != baseRig {
+				style.PrintWarning("%s: different rig '%s' ignored (use --rig to change)", arg, parsedRig)
+			}
+			name = crewName
+		}
+
+		// Create crew workspace
+		fmt.Printf("Creating crew workspace %s in %s...\n", name, rigName)
+
+		worker, err := r.add(name, createBranch)
+		if err != nil {
+			if err == crew.ErrCrewExists {
+				style.PrintWarning("crew workspace '%s' already exists, skipping", name)
+				failed = append(failed, name+" (exists)")
+				continue
+			}
+			style.PrintWarning("creating crew workspace '%s': %v", name, err)
+			failed = append(failed, name)
+			continue
+		}
+
+		fmt.Printf("%s Created crew workspace: %s/%s\n",
+			style.Bold.Render("✓"), rigName, name)
+		fmt.Printf("  Path: %s\n", worker.ClonePath)
+		fmt.Printf("  Branch: %s\n", worker.Branch)
+
+		created = append(created, name)
+		lastWorker = worker
+		fmt.Println()
 	}
-	desc := fmt.Sprintf("Crew worker %s in %s - human-managed persistent workspace.", crewName, rigName)
-	if _, err := beads.CreateOrReopenAgentBead(bd, crewID, desc, fields); err != nil {
-		return "", err
-	}
-	return crewID, nil
+	return created, failed, lastWorker
 }
 
 func runCrewAdd(cmd *cobra.Command, args []string) error {
@@ -88,59 +121,14 @@ func runCrewAdd(cmd *cobra.Command, args []string) error {
 	crewGit := git.NewGit(r.Path)
 	crewMgr := crew.NewManager(r, crewGit, townRegistry())
 
-	bd := beads.New(beads.ResolveBeadsDir(r.Path))
-
-	// Track results
-	var created []string
-	var failed []string
-	var lastWorker *crew.CrewWorker
-
-	// Process each name
-	for _, arg := range args {
-		name := arg
-		rigName := baseRig
-
-		// Parse rig/name format (e.g., "beads/emma" -> rig=beads, name=emma)
-		if parsedRig, crewName, ok := parseRigSlashName(arg); ok {
-			// For rig/name format, use that rig (but warn if different from base)
-			if parsedRig != baseRig {
-				style.PrintWarning("%s: different rig '%s' ignored (use --rig to change)", arg, parsedRig)
-			}
-			name = crewName
-		}
-
-		// Create crew workspace
-		fmt.Printf("Creating crew workspace %s in %s...\n", name, rigName)
-
-		worker, err := crewMgr.Add(name, crewBranch)
-		if err != nil {
-			if err == crew.ErrCrewExists {
-				style.PrintWarning("crew workspace '%s' already exists, skipping", name)
-				failed = append(failed, name+" (exists)")
-				continue
-			}
-			style.PrintWarning("creating crew workspace '%s': %v", name, err)
-			failed = append(failed, name)
-			continue
-		}
-
-		fmt.Printf("%s Created crew workspace: %s/%s\n",
-			style.Bold.Render("✓"), rigName, name)
-		fmt.Printf("  Path: %s\n", worker.ClonePath)
-		fmt.Printf("  Branch: %s\n", worker.Branch)
-
-		// Create (or reopen/update) agent bead for the crew worker.
-		crewID, err := upsertCrewAgentBead(bd, townRoot, rigName, name)
-		if err != nil {
-			style.PrintWarning("could not create agent bead for %s: %v", name, err)
-		} else {
-			fmt.Printf("  Agent bead: %s\n", crewID)
-		}
-
-		created = append(created, name)
-		lastWorker = worker
-		fmt.Println()
+	// The crew agent bead is retired (gt-tzyzb1): the client stays on the run as
+	// the seam the retire test drives, and addAll never calls it.
+	run := crewAddRun{
+		add: crewMgr.Add,
+		bd:  beads.New(beads.ResolveBeadsDir(r.Path)),
 	}
+
+	created, failed, lastWorker := run.addAll(baseRig, crewBranch, args)
 
 	// Summary
 	if len(created) > 0 {

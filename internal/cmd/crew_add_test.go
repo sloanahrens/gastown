@@ -2,78 +2,62 @@ package cmd
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/crew"
 )
 
-// failingUpsertStore fails every read and write, the store side of a bd that
-// is unreachable while a crew worker is being added.
-type failingUpsertStore struct{ *beadsfake.Fake }
-
-func (f *failingUpsertStore) Show(string) (*beads.Issue, error) {
-	return nil, errors.New("bd unreachable")
+// recordingCrewAddStore records the agent-bead writes a run makes. The crew
+// agent bead is retired (gt-tzyzb1), so each recorded call is a regression.
+type recordingCrewAddStore struct {
+	*beadsfake.Fake
+	calls []string
 }
 
-func (f *failingUpsertStore) Create(beads.CreateOptions) (*beads.Issue, error) {
-	return nil, errors.New("bd unreachable")
+func (s *recordingCrewAddStore) Create(opts beads.CreateOptions) (*beads.Issue, error) {
+	s.calls = append(s.calls, "create")
+	return s.Fake.Create(opts)
 }
 
-func TestUpsertCrewAgentBead(t *testing.T) {
+func (s *recordingCrewAddStore) Update(id string, opts beads.UpdateOptions) error {
+	s.calls = append(s.calls, "update "+id)
+	return s.Fake.Update(id, opts)
+}
+
+// TestAgentBeadRetireCrewAddNoBead: `gt crew add` creates each workspace and
+// never touches the agent-bead store. The retired path wrote a crew bead
+// through upsertCrewAgentBead, whose CreateOrReopenAgentBead calls Create; the
+// recording store would log that call and fail here.
+func TestAgentBeadRetireCrewAddNoBead(t *testing.T) {
 	t.Parallel()
-	townRoot := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(townRoot, ".beads"), 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
+	neo := &crew.CrewWorker{Name: "neo", Rig: "bti_ops_match", ClonePath: "/town/bti_ops_match/crew/neo", Branch: "main"}
+	cases := []struct {
+		name            string
+		add             func(string, bool) (*crew.CrewWorker, error)
+		created, failed []string
+		last            *crew.CrewWorker
+	}{
+		{"creates the workspace", func(string, bool) (*crew.CrewWorker, error) { return neo, nil }, []string{"neo"}, nil, neo},
+		{"skips an existing workspace", func(string, bool) (*crew.CrewWorker, error) { return nil, crew.ErrCrewExists }, nil, []string{"neo (exists)"}, nil},
+		{"reports a failed add", func(string, bool) (*crew.CrewWorker, error) { return nil, errors.New("clone failed") }, nil, []string{"neo"}, nil},
 	}
-	routes := `{"prefix":"bom-","path":"bti_ops_match"}` + "\n"
-	if err := os.WriteFile(filepath.Join(townRoot, ".beads", "routes.jsonl"), []byte(routes), 0644); err != nil {
-		t.Fatalf("write routes.jsonl: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := &recordingCrewAddStore{Fake: beadsfake.New()}
+			created, failed, last := (crewAddRun{add: tc.add, bd: store}).addAll("bti_ops_match", false, []string{"neo"})
+			if !slices.Equal(created, tc.created) || !slices.Equal(failed, tc.failed) {
+				t.Fatalf("created = %v failed = %v, want %v and %v", created, failed, tc.created, tc.failed)
+			}
+			if (last == nil) != (tc.last == nil) || (last != nil && last.ClonePath != tc.last.ClonePath) {
+				t.Fatalf("last worker = %+v, want %+v", last, tc.last)
+			}
+			if len(store.calls) != 0 {
+				t.Fatalf("crew add called the agent-bead store: %v", store.calls)
+			}
+		})
 	}
-
-	t.Run("uses create or reopen with canonical crew metadata", func(t *testing.T) {
-		fake := beadsfake.New()
-		id, err := upsertCrewAgentBead(fake, townRoot, "bti_ops_match", "neo")
-		if err != nil {
-			t.Fatalf("upsertCrewAgentBead: %v", err)
-		}
-
-		if id != "bom-bti_ops_match-crew-neo" {
-			t.Fatalf("returned id = %q, want %q", id, "bom-bti_ops_match-crew-neo")
-		}
-		issue, err := fake.Show(id)
-		if err != nil {
-			t.Fatalf("showing the upserted bead: %v", err)
-		}
-		wantTitle := "Crew worker neo in bti_ops_match - human-managed persistent workspace."
-		if issue.Title != wantTitle {
-			t.Fatalf("upsert title = %q, want %q", issue.Title, wantTitle)
-		}
-		if !beads.HasLabel(issue, "gt:agent") {
-			t.Fatalf("upserted bead %s carries labels %v, want gt:agent", id, issue.Labels)
-		}
-		fields := beads.ParseAgentFields(issue.Description)
-		if fields.RoleType != "crew" {
-			t.Fatalf("RoleType = %q, want %q", fields.RoleType, "crew")
-		}
-		if fields.Rig != "bti_ops_match" {
-			t.Fatalf("Rig = %q, want %q", fields.Rig, "bti_ops_match")
-		}
-		if fields.AgentState != "idle" {
-			t.Fatalf("AgentState = %q, want %q", fields.AgentState, "idle")
-		}
-	})
-
-	t.Run("propagates upsert errors", func(t *testing.T) {
-		fake := &failingUpsertStore{Fake: beadsfake.New()}
-		id, err := upsertCrewAgentBead(fake, townRoot, "bti_ops_match", "neo")
-		if err == nil {
-			t.Fatalf("expected error, got nil")
-		}
-		if id != "" {
-			t.Fatalf("id = %q, want empty on error", id)
-		}
-	})
 }
