@@ -824,7 +824,7 @@ func TestIntegrationAgentBeadIDs(t *testing.T) {
 // Agents tested:
 // - Mayor: mayor/rig/ (clone, created by gt rig add)
 // - Crew: crew/<name>/ (worktree, created by gt crew add)
-// - Polecat: polecats/<name>/<rigname>/ (worktree, created by gt polecat identity add)
+// - Polecat: polecats/<name>/<rigname>/ (worktree, created when the polecat is spawned)
 //
 // Known issues this test catches:
 // - Extra files in .beads/ beyond redirect (e.g., PRIME.md, databases)

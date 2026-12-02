@@ -221,10 +221,9 @@ func runAgentPause(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("writing pause marker: %w", err)
 	}
 
-	// 2. Mirror agent_state=paused onto the agent bead for display (`gt
-	//    polecat identity show`). Best-effort and never consulted by any
-	//    scanner — the marker file above is what gates restarts, so a Dolt
-	//    blip here cannot undo the pause.
+	// 2. Mirror agent_state=paused onto the agent bead for display. Best-effort
+	//    and never consulted by any scanner — the marker file above is what
+	//    gates restarts, so a Dolt blip here cannot undo the pause.
 	if err := beads.UpdateAgentState(beads.New(townRoot), target.BeadID, string(beads.AgentStatePaused)); err != nil {
 		style.PrintWarning("could not mirror agent_state=paused to bead %s: %v", target.BeadID, err)
 	}

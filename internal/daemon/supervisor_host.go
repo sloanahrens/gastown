@@ -84,8 +84,8 @@ func declineIf(err error, declined ...error) error {
 }
 
 // mirrorAgentBead writes the seat's hold to its agent bead for display
-// (gt polecat identity show, dashboards). Only a hold is mirrored: it is the
-// one state the bead shows that the supervisor decides. Never read back.
+// (dashboards). Only a hold is mirrored: it is the one state the bead shows
+// that the supervisor decides. Never read back.
 func (d *Daemon) mirrorAgentBead(seat supervisor.Seat, rec intent.Record) error {
 	if !rec.Held() {
 		return nil
