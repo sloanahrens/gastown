@@ -35,6 +35,12 @@ func brokenIdleReclaimDispositionBlocker(d WorkstateDisposition) string {
 // A RECORDED dirty status (has_uncommitted/has_stash/has_unpushed) still
 // blocks unconditionally: that is real, historical evidence of work that is
 // now unrecoverable, not an unresolvable unknown.
+//
+// Once that structural absence is proven, a done agent state does not block
+// either: a done seat is settled (State.IsReuseEligible admits it), and with
+// its worktree gone nothing local is left to lose (gt-9cglrh). Every other
+// state still blocks, and the hook, MR and branch checks still refuse open or
+// unlanded work. Without the proof, done blocks as it always has.
 func brokenIdleReclaimAgentBlocker(fields *beads.AgentFields, hookBead string, worktreeStructurallyMissing bool) string {
 	if fields == nil {
 		return "agent_fields=<missing>"
@@ -43,9 +49,6 @@ func brokenIdleReclaimAgentBlocker(fields *beads.AgentFields, hookBead string, w
 		if state == "" {
 			return "agent_state=<missing>"
 		}
-		// A done seat is settled (State.IsReuseEligible admits it), and with
-		// its worktree structurally gone nothing local is left to lose
-		// (gt-9cglrh). The hook and MR checks below still refuse open work.
 		if !(worktreeStructurallyMissing && state == beads.AgentStateDone) {
 			return "agent_state=" + string(state)
 		}
