@@ -149,3 +149,52 @@ func TestLiveHostAliasIP(t *testing.T) {
 		})
 	}
 }
+
+// TestLiveArgAfter holds liveArgAfter to the value after the flag it names, the
+// absence it answers, and the shapes it refuses.
+func TestLiveArgAfter(t *testing.T) {
+	t.Parallel()
+	const daemon = `{"name":"daemon","args":["--om-token-file","/om/token","--forge-host","forgejo.example","--forge-token-file","/forge/token"]}`
+	cases := []struct {
+		name, live, flag, want, wantErr string
+		wantFound                       bool
+	}{
+		{name: "the value after a flag", live: daemon, flag: "--forge-host", want: "forgejo.example", wantFound: true},
+		{name: "the first flag answers its value", live: daemon, flag: "--om-token-file", want: "/om/token", wantFound: true},
+		{name: "the last flag answers its value", live: daemon, flag: "--forge-token-file", want: "/forge/token", wantFound: true},
+		{name: "an absent flag answers absent", live: daemon, flag: "--absent"},
+		{name: "an absent args field answers absent", live: `{"name":"trackerd"}`, flag: "--forge-host"},
+		{name: "a null args field answers absent", live: `{"name":"trackerd","args":null}`, flag: "--forge-host"},
+		{name: "an empty args list answers absent", live: `{"name":"trackerd","args":[]}`, flag: "--forge-host"},
+		{name: "an args field that is not a list is refused", live: `{"args":{"--forge-host":"forgejo.example"}}`, flag: "--forge-host", wantErr: "args is not a list"},
+		{name: "an arg that is not a string is refused", live: `{"args":[7]}`, flag: "--forge-host", wantErr: "args[0] is not a string"},
+		{name: "a value that is not a string is refused", live: `{"args":["--forge-host",7]}`, flag: "--forge-host", wantErr: "args[1] is not a string"},
+		{name: "an arg after the flag that is not a string is refused", live: `{"args":["--forge-host","forgejo.example",7]}`, flag: "--forge-host", wantErr: "args[2] is not a string"},
+		{name: "a flag with no value after it is refused", live: `{"args":["--om-token-file","/om/token","--forge-host"]}`, flag: "--forge-host", wantErr: `args: no value after "--forge-host"`},
+		{name: "a flag two entries name is refused", live: `{"args":["--forge-host","a.example","--forge-host","b.example"]}`, flag: "--forge-host", wantErr: `args: the flag "--forge-host" appears twice`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, found, err := liveArgAfter(liveDecoded(t, tc.live), tc.flag)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("liveArgAfter() error = %v, want %q", err, tc.wantErr)
+				}
+				if got != "" || found {
+					t.Errorf("liveArgAfter() on error answered %q, %v, want \"\", false", got, found)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("liveArgAfter() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("liveArgAfter() value = %q, want %q", got, tc.want)
+			}
+			if found != tc.wantFound {
+				t.Errorf("liveArgAfter() found = %v, want %v", found, tc.wantFound)
+			}
+		})
+	}
+}
