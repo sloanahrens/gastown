@@ -244,6 +244,24 @@ func TestAgentBeadRetireSeatFieldsWithHookCopies(t *testing.T) {
 	}
 }
 
+// TestAgentBeadRetireSeatFieldsWithHookPassesTheRead: a wrapped read that fails
+// makes the wrapper return that error and apply no hook, and a wrapped read that
+// answers no fields and no error answers none (gt-fqlkmr).
+func TestAgentBeadRetireSeatFieldsWithHookPassesTheRead(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("intent record unreadable")
+	failed := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+		return &beads.AgentFields{HookBead: "gt-base"}, readErr
+	}
+	if fields, err := seatFieldsWithHook(failed, "gt-hook")("", "", "", nil); err != readErr || fields == nil || fields.HookBead != "gt-base" {
+		t.Fatalf("a failed read answered %+v, err = %v, want the read's fields unhooked and its error", fields, err)
+	}
+	silent := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, nil }
+	if fields, err := seatFieldsWithHook(silent, "gt-hook")("", "", "", nil); err != nil || fields != nil {
+		t.Fatalf("a silent read answered %+v, err = %v, want no fields and no error", fields, err)
+	}
+}
+
 // TestAgentBeadRetireLandingReadFailureKeepsTheProbedCount: a landing read that
 // fails still answers with the count the dead-hooked walk probed (ruled 11-30).
 // The seat is the town's only sessionless polecat, so the walk probed one.
