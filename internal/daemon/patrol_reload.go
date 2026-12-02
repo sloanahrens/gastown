@@ -109,8 +109,9 @@ func (d *Daemon) reloadPatrolConfig() {
 	}
 	d.patrolStamp = stamp
 
+	old := d.patrol()
 	cfg, err := d.seams.readPatrol(d.config.TownRoot)
-	if err == nil && cfg == nil && d.patrol() != nil {
+	if err == nil && cfg == nil && old != nil {
 		err = errPatrolConfigGone
 	}
 	if err != nil {
@@ -128,6 +129,9 @@ func (d *Daemon) reloadPatrolConfig() {
 	d.patrolMu.Unlock()
 	d.logger.Printf("patrol config reloaded from %s (daemon.env is applied at start and is not re-applied on reload)",
 		PatrolConfigSource(d.config.TownRoot))
+	for _, name := range patrolsSwitchedOn(old, cfg) {
+		d.logger.Printf("patrol %s is switched on by this reload: a patrol's ticker is made when the daemon starts, so if it was off then it starts at the next daemon restart", name)
+	}
 }
 
 // patrolFailureSource names the file a reload failure is about. A parse error
