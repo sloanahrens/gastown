@@ -2063,8 +2063,7 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 	if err != nil {
 		return err
 	}
-	// A done seat with no active issue is settled, like an idle bead; the
-	// intent record answers done once the bead no longer records it (gt-t2vwit).
+	// A done seat with no active issue is settled too, once its record answers it (gt-t2vwit).
 	if (current.State != StateIdle && current.State != StateDone) || current.Issue != "" {
 		return fmt.Errorf("not a clean idle polecat: state=%s issue=%s", current.State, current.Issue)
 	}
@@ -4268,8 +4267,11 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	// so List() still issues one rig-wide query rather than one per polecat.
 	agentID := m.agentBeadID(name)
 	agentIssue, beadFields, agentErr := m.lookupAgentBead(agentID, batch)
+	if agentErr != nil {
+		beadFields = nil
+	}
 	var agentStateRaw string
-	if agentErr == nil && beadFields != nil {
+	if beadFields != nil {
 		agentStateRaw = beadFields.AgentState
 	}
 	spawning := SpawnGrace(agentStateRaw, AgentBeadUpdatedAt(agentIssue), time.Now(), m.spawnGraceWindow)
@@ -4304,7 +4306,7 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	// Compatibility fallback: if legacy hook_bead is still set, only trust it when
 	// it resolves to a currently hooked bead for this assignee. This avoids stale
 	// issue reporting when hook_bead diverges from the work bead state.
-	if fields != nil && fields.HookBead != "" {
+	if agentErr == nil && fields != nil && fields.HookBead != "" {
 		if hookIssue, err := m.beads.Show(fields.HookBead); err == nil &&
 			isCurrentHookedIssueForAssignee(hookIssue, assignee) {
 			state := StateWorking
@@ -4368,7 +4370,7 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	}
 
 	agentState := StateIdle
-	if fields != nil {
+	if agentErr == nil && fields != nil {
 		switch beads.AgentState(strings.TrimSpace(fields.AgentState)) {
 		case beads.AgentStateDone:
 			agentState = StateDone
