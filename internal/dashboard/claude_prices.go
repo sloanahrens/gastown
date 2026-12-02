@@ -142,7 +142,9 @@ type ClaudeAPIEquivalent struct {
 }
 
 // APIEquivalent prices the records' Claude tokens over the plan's current weekly
-// window and the calendar month now falls in.
+// window and the billing month that starts at monthStart. A zero monthStart is
+// the first day of the calendar month now falls in, for a caller that knows no
+// renewal.
 //
 // The week is the seven days closing at weeklyResetsAt, the instant the status
 // line reports for the plan's own weekly limit: it is the same "this week" the
@@ -154,7 +156,7 @@ type ClaudeAPIEquivalent struct {
 //
 // Only complete records count, as in AggregateUsage: a run still in flight would
 // understate both windows.
-func APIEquivalent(recs []UsageRecord, prices *ClaudePriceTable, now time.Time, weeklyResetsAt int64) ClaudeAPIEquivalent {
+func APIEquivalent(recs []UsageRecord, prices *ClaudePriceTable, now time.Time, weeklyResetsAt int64, monthStart time.Time) ClaudeAPIEquivalent {
 	var eq ClaudeAPIEquivalent
 	if prices == nil {
 		return eq
@@ -168,9 +170,13 @@ func APIEquivalent(recs []UsageRecord, prices *ClaudePriceTable, now time.Time, 
 	if weeks := time.Unix(weeklyResetsAt, 0).Add(-claudeAPIWeek); weeks.After(weekFrom) && !weeks.After(now) {
 		weekFrom = weeks
 	}
-	// A month's first day, in the clock the caller reads now off: the boundary
-	// is one instant, and every End below is compared as one.
-	monthFrom := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	// The billing month's first instant, or the calendar month's first day when
+	// no renewal is known: the boundary is one instant, and every End below is
+	// compared as one.
+	monthFrom := monthStart
+	if monthFrom.IsZero() {
+		monthFrom = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	}
 
 	unpriced := map[string]bool{}
 	for _, r := range recs {
