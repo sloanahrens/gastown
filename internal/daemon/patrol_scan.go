@@ -877,11 +877,15 @@ func (h *patrolScanHost) gitProbe() func(string) polecat.LiveGitState {
 // alone. An unreadable record is an error, never a false answer: it is not a
 // free seat.
 //
-// A matching record has its turn facts cleared; the agent bead is then reset
-// to idle with the exit type removed, the two fields gt done wrote together.
-// Its writers keep mirroring them until they are retired, so a reader that
-// falls back to the bead must not find a stuck seat. A bead that is no longer
-// there is not an error.
+// A matching record first resets the agent bead to idle with the exit type
+// removed, the two fields gt done wrote together, and only after that succeeds
+// clears the record's turn facts. The bead has to go first: its writers keep
+// mirroring them until they are retired, so a reader that falls back to the
+// bead must not find a stuck seat, and the record's stuck state is what the
+// next pass reads to retry. A failed bead reset returns its error and leaves
+// the record untouched, so the next call repeats both; a failed record clear
+// after a good reset is retried the same way, since the reset is repeatable. A
+// bead that is no longer there is not an error.
 func (h *patrolScanHost) ClearStuckExit(rig, name, wantExit string) (bool, error) {
 	seat := supervisor.IntentSeat(h.seat(rig, name))
 	facts, err := h.seatFactsReader()(h.town(), seat)
@@ -892,19 +896,13 @@ func (h *patrolScanHost) ClearStuckExit(rig, name, wantExit string) (bool, error
 		!strings.EqualFold(strings.TrimSpace(facts.ExitType), strings.TrimSpace(wantExit)) {
 		return false, nil
 	}
-	// The record carries the same two facts: a reader would still see the
-	// stuck exit. Clearing it before the bead leaves the bead untouched when
-	// this fails, so the next call retries both.
-	if err := intent.ClearTurnEnd(h.town(), seat, wantExit, patrolscan.Actor, h.d.clk().Now()); err != nil {
-		return false, fmt.Errorf("clearing the intent record of %s: %w", seat, err)
-	}
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 	idle, cleared := string(beads.AgentStateIdle), ""
-	if err := beads.UpdateAgentDescriptionFields(h.recoveryBeads(), id, beads.AgentFieldUpdates{AgentState: &idle, ExitType: &cleared}); err != nil {
-		if errors.Is(err, beads.ErrNotFound) {
-			return true, nil
-		}
+	if err := beads.UpdateAgentDescriptionFields(h.recoveryBeads(), id, beads.AgentFieldUpdates{AgentState: &idle, ExitType: &cleared}); err != nil && !errors.Is(err, beads.ErrNotFound) {
 		return false, fmt.Errorf("clearing %s: %w", id, err)
+	}
+	if err := intent.ClearTurnEnd(h.town(), seat, wantExit, patrolscan.Actor, h.d.clk().Now()); err != nil {
+		return false, fmt.Errorf("clearing the intent record of %s: %w", seat, err)
 	}
 	return true, nil
 }

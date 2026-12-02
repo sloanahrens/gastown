@@ -279,10 +279,10 @@ func TestPatrolScanPolecatEscalations(t *testing.T) {
 }
 
 // ClearStuckExit is the write the tick makes on a resolved escalation: the
-// record's stuck exit decides, then its turn facts clear and the agent bead
-// goes to idle with the exit type removed, the two fields gt done's exit wrote
-// together. A seat whose record has moved on keeps its bead, whatever the bead
-// reads.
+// record's stuck exit decides, the agent bead then goes to idle with the exit
+// type removed, the two fields gt done's exit wrote together, and only after
+// that succeeds the record's turn facts clear. A seat whose record has moved on
+// keeps its bead, whatever the bead reads.
 func TestPatrolScanClearStuckExit(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

@@ -29,6 +29,30 @@ func TestPatrolClearStuckRecordClears(t *testing.T) {
 	}
 }
 
+// TestPatrolClearStuckRecordResetFails: a failed agent-bead reset returns its
+// error, answers false and leaves the record stuck, so the next pass retries
+// the repeatable reset and then clears it.
+func TestPatrolClearStuckRecordResetFails(t *testing.T) {
+	t.Parallel()
+	h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
+	seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
+	live := h.openRecoveryBeads
+	h.openRecoveryBeads = func([]string) beads.Client { return failingUpdateClient{Client: db, err: errors.New("refused")} }
+	changed, err := h.ClearStuckExit(clearSeat.Rig, clearSeat.Name, done.ExitEscalated)
+	if err == nil || changed {
+		t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
+	}
+	wantRecord(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
+	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
+	h.openRecoveryBeads = live
+	changed, err = h.ClearStuckExit(clearSeat.Rig, clearSeat.Name, done.ExitEscalated)
+	if err != nil || !changed {
+		t.Fatalf("ClearStuckExit after repair = %v, %v; want true, nil", changed, err)
+	}
+	wantRecord(t, town, "", "")
+	wantBead(t, db, id, string(beads.AgentStateIdle), "")
+}
+
 // TestPatrolClearStuckRecordSkips: another exit, another state and a silent
 // record answer false and write nothing, even though the agent bead reads
 // stuck: the record alone decides.

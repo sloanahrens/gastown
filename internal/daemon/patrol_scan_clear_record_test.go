@@ -151,7 +151,10 @@ func TestTurnEndClearFails(t *testing.T) {
 		if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err == nil || changed {
 			t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
 		}
-		wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
+		// The bead reset runs first and succeeds; the failed record clear
+		// leaves the record stuck, so the next pass retries the repeatable
+		// reset and then the clear.
+		wantBead(t, db, id, string(beads.AgentStateIdle), "")
 		wantRecord(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
 		if err := os.Remove(blocked); err != nil {
 			t.Fatal(err)
@@ -170,9 +173,9 @@ func TestTurnEndClearFails(t *testing.T) {
 		if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err == nil || changed {
 			t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
 		}
-		// The record clears before the bead write, so the failed reset is all
-		// that is left and the bead is unchanged.
-		wantRecord(t, town, "", "")
+		// The failed reset runs before the record clear, so the record is
+		// untouched and the next pass retries both.
+		wantRecord(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
 		wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
 	})
 	t.Run("record unreadable", func(t *testing.T) {
