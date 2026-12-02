@@ -183,7 +183,16 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		// finished: unfinished work with no branch on origin and no resume_branch
 		// is lost, and nuking the seat would bury it (gt-qq6rg.3).
 		if sandboxed && sandboxLive.Source == polecat.GitStateSourceLive {
-			lost, lostErr := sandboxLostWork(sandboxEnv, bd, r.Path, fields, hookBead, sourceHint, polecatName, hookBeadSafeForCleanup(bd, hookBead), beadTerminal)
+			// A gone seat's record may name no branch; the host judgement already
+			// resolved the branch the sandbox pushed, so the lost-work check asks
+			// origin about that branch (gt-r7bhxl). With no polecat record there is
+			// no host worktree to judge, and the blank answer fails closed.
+			hostWorktree := ""
+			if polecatInfo != nil {
+				hostWorktree = polecatInfo.ClonePath
+			}
+			judged := sandboxEnv.judgeGoneSeat(sandboxLive, hostWorktree, r.Path, strings.TrimSpace(fields.Branch))
+			lost, lostErr := sandboxLostWork(sandboxEnv, bd, r.Path, polecat.SandboxSeatFieldsWithBranch(fields, judged), hookBead, sourceHint, polecatName, hookBeadSafeForCleanup(bd, hookBead), beadTerminal)
 			switch {
 			case lostErr != nil:
 				result.Reasons = append(result.Reasons, "cannot check whether the sandbox's work survived: "+lostErr.Error())
