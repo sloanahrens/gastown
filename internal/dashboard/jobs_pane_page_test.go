@@ -150,13 +150,15 @@ func TestJobsPaneDrawsARowPerJobWithItsColour(t *testing.T) {
 
 // TestJobsPaneDrawsAnOffJob is the page's side of gt-jukudk: a state off draws
 // grey with ○ and the word off, never the grey "?" unknown, and a pane of only
-// off jobs earns no amber heading icon.
+// off jobs earns no amber heading icon. The off row now sits behind the folded
+// line (gt-ckjgki), so the test opens it before reading the chip.
 func TestJobsPaneDrawsAnOffJob(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
 	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", "off", "ok")))
-	if chip := jobRowChip(t, dom, 0); chip.Class != "tag absent" || chip.Text != "○ off" {
+	clickJobRow(t, dom, 0)
+	if chip := jobRowChip(t, dom, 1); chip.Class != "tag absent" || chip.Text != "○ off" {
 		t.Errorf("an off job's chip is %q reading %q, want %q reading %q", chip.Class, chip.Text, "tag absent", "○ off")
 	}
 	if ico := dom.element(t, "jobsico"); ico.Class != "suico" || ico.Text != "–" {
@@ -320,6 +322,57 @@ func TestJobsPaneOpensTheNewestRunsOnAClick(t *testing.T) {
 	pressJobRow(t, dom, 0, " ")
 	if got := dom.descend(t, "jobs", 0).Kids; got != closedKids {
 		t.Errorf("Space left the row holding %d children, want it closed", got)
+	}
+}
+
+// TestJobsPaneFoldsOffJobs is gt-ckjgki: the switched-off jobs wait behind one
+// line at the end of the list that opens on a click or the keyboard and stays
+// open across a redraw, and a list with no off row draws no line.
+func TestJobsPaneFoldsOffJobs(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil),
+		jobPaneRow("dolt_gc", "ok", "ok"),
+		jobPaneRow("patrol_a", "off", "ok"),
+		jobPaneRow("patrol_b", "off", "ok")))
+	if got := dom.element(t, "jobs").Kids; got != 2 {
+		t.Fatalf("a closed pane drew %d children, want the live row and the line", got)
+	}
+	if got := dom.descend(t, "jobs", 1).Text; got != "2 switched off" {
+		t.Errorf("the line reads %q, want %q", got, "2 switched off")
+	}
+	if got := dom.element(t, "jobsnote").Text; got != "3 jobs" {
+		t.Errorf("the header counts %q, want the off rows in it: %q", got, "3 jobs")
+	}
+	clickJobRow(t, dom, 1)
+	if got := dom.element(t, "jobs").Kids; got != 4 {
+		t.Fatalf("a click drew %d children, want the line and both off rows", got)
+	}
+	if got := dom.descend(t, "jobs", 2, 0).Text; got != "patrol_a" {
+		t.Errorf("the first off row names %q, want patrol_a", got)
+	}
+	if _, err := dom.vm.RunString("renderJobs(state)"); err != nil {
+		t.Fatalf("redrawing the jobs pane: %v", err)
+	}
+	if got := dom.element(t, "jobs").Kids; got != 4 {
+		t.Errorf("a redraw left %d children, want the off rows still open", got)
+	}
+	pressJobRow(t, dom, 1, " ")
+	if got := dom.element(t, "jobs").Kids; got != 2 {
+		t.Errorf("Space left %d children, want the line closed", got)
+	}
+	pressJobRow(t, dom, 1, "Enter")
+	if got := dom.element(t, "jobs").Kids; got != 4 {
+		t.Errorf("Enter left %d children, want the off rows open", got)
+	}
+
+	// A list with no off row draws no line.
+	dom = newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil),
+		jobPaneRow("dolt_gc", "ok", "ok"), jobPaneRow("node_disk", "never_run", "")))
+	if got := dom.element(t, "jobs").Kids; got != 2 {
+		t.Errorf("a pane with no off row drew %d children, want the two rows", got)
 	}
 }
 

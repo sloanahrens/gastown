@@ -347,7 +347,7 @@ section[data-fold="jev.batteries"]>.body{overflow-x:auto}
    sweeps icon's class must stay gone (gt-gfglv0, gt-jug4e0). */
 .suico{font-weight:700}
 /* The Maintenance jobs pane draws its rows with .surow and its header glyph
-   with .suico; the row that opens a job's runs is the only control there. */
+   with .suico; the rows that open runs and the switched-off line are controls. */
 #jobs .surow[role=button]{cursor:pointer}
 .jobruns{flex-basis:100%;padding-left:10px}
 .subanner{border-bottom:1px solid var(--line);padding:2px 0 6px;margin-bottom:4px;font-weight:600}
@@ -3426,6 +3426,9 @@ const JOBS_RUN_MARKS = {
 };
 // jobsOpen is the jobs whose newest runs the reader has opened, by name.
 const jobsOpen = new Set();
+// jobsOffOpen is whether the reader has opened the switched-off jobs, read back
+// on each redraw as jobsOpen keeps an opened job's runs open.
+let jobsOffOpen = false;
 
 // jobMark is a row's colour, glyph and word, ranked as jobs.go ranks a row:
 // unknown, overdue, a failed run, no record, a switched-off job, a refused or
@@ -3532,10 +3535,26 @@ function renderJobs(s) {
   box.replaceChildren();
   paintsRead(box, note, r);
   const rows = (j && j.rows) || [], chips = [];
+  // A switched-off job waits behind one line at the end of the list (gt-ckjgki):
+  // the line opens on a click or the keyboard, its open state is read back on a
+  // redraw as an opened job's runs are, and the off rows still count in the
+  // header's job count (rows.length) and its chips.
+  const off = rows.filter(row => row.state === "off");
   for (const row of rows) {
-    box.append(jobRow(row, jobsOpen.has(row.name)));
+    if (row.state !== "off") box.append(jobRow(row, jobsOpen.has(row.name)));
     const mark = jobMark(row);
     chips.push({name: row.name, cls: mark[0], word: mark[2]});
+  }
+  if (off.length) {
+    const line = el("div", "surow", off.length + " switched off");
+    line.setAttribute("role", "button");
+    line.tabIndex = 0;
+    line.setAttribute("aria-expanded", jobsOffOpen ? "true" : "false");
+    const toggle = () => { jobsOffOpen = !jobsOffOpen; renderJobs(state); };
+    line.onclick = toggle;
+    line.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
+    box.append(line);
+    if (jobsOffOpen) for (const row of off) box.append(jobRow(row, jobsOpen.has(row.name)));
   }
   paintPaneIcon("jobsico", chips);
   note.textContent = readCaption(r, rows.length ? [rows.length + (rows.length === 1 ? " job" : " jobs")] : []);
