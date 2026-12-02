@@ -201,7 +201,7 @@ func Default(dirs DirNames) *Manifest {
 		{Path: ".runtime/claude-plan", Owner: OwnerDaemon, Why: "the Claude plan samples ~/.claude/statusline-command.sh appends, with the closeouts and trim gt dashboard writes (internal/dashboard/claude_plan_month.go)"},
 		{Path: ".runtime/watch", Owner: OwnerDaemon, Why: "the watch feed gt tail and gt report read (internal/cmd/tail_sources.go); gt dashboard rewrites spend.json there while a page is open (internal/cmd/dashboard.go)"},
 		{Path: ".runtime/jev-dataset", Owner: OwnerDaemon, Why: "the dataset tables gt jev dataset writes (internal/jev/dataset/dataset.go)"},
-		{Path: ".runtime/dashboard-load.jsonl", Owner: OwnerDaemon, Why: "the dashboard's host load history, appended by internal/cmd/dashboard_trend.go dashLoads.append"},
+		{Path: ".runtime/dashboard-load.jsonl", Owner: OwnerDaemon, Why: "the host load history internal/daemon/load_history.go recordLoadSample appends, read by gt dashboard (internal/cmd/dashboard_trend.go dashLoads.points)"},
 		{Path: ".runtime/sling-context-scan", Owner: OwnerDaemon, Why: "the full sling-context scan's outcome marker, recorded by the heartbeat (internal/schedulerrun/contexts.go) through internal/beads/sling_context_stamp.go RecordSlingContextScan"},
 
 		// Session state a session writes in its own cwd, which is the town root

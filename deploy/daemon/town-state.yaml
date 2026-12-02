@@ -333,7 +333,7 @@ entries:
     why: the dataset tables gt jev dataset writes (internal/jev/dataset/dataset.go)
   - path: .runtime/dashboard-load.jsonl
     owner: daemon
-    why: the dashboard's host load history, appended by internal/cmd/dashboard_trend.go dashLoads.append
+    why: the host load history internal/daemon/load_history.go recordLoadSample appends, read by gt dashboard (internal/cmd/dashboard_trend.go dashLoads.points)
   - path: .runtime/sling-context-scan
     owner: daemon
     why: the full sling-context scan's outcome marker, recorded by the heartbeat (internal/schedulerrun/contexts.go) through internal/beads/sling_context_stamp.go RecordSlingContextScan
