@@ -455,6 +455,44 @@ func TestOMPanelNamesTheReworkStates(t *testing.T) {
 	}
 }
 
+// A read that failed or went old says so above the rework fold's figures; a fresh
+// read and a feed with no read entry draw as before. A push that moves only the
+// read's status redraws the fold only because PANES names the source.
+func TestOMReworkMarksAStaleRead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, line, class string
+		flags             map[string]any
+	}{
+		{"aged", "this review log is stale", "surow warnc", map[string]any{"stale": true}},
+		{"failed", "the read failed; this is the last good review log", "surow badc", map[string]any{"error": true, "stale": true}},
+		{"fresh", "", "", map[string]any{}},
+		{"no entry", "", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dom := newPageDOM(t)
+			for _, flags := range []map[string]any{{}, tc.flags} {
+				st := map[string]any{"rework": reworkPayload()}
+				if flags != nil {
+					st["reads"] = map[string]any{"rework": map[string]any{"at": freshStamp(), "every_sec": 900, "stale": flags["stale"], "error": flags["error"]}}
+				}
+				raw, err := json.Marshal(st)
+				if err != nil {
+					t.Fatalf("encoding the reading: %v", err)
+				}
+				if _, err := dom.vm.RunString("state = " + string(raw) + "; renderAll();"); err != nil {
+					t.Fatalf("drawing the reading: %v", err)
+				}
+			}
+			first := panelFoldLines(t, dom, "om.rework")[0]
+			if tc.line == "" && (first.Text == "this review log is stale" || strings.HasPrefix(first.Text, "the read failed")) || tc.line != "" && (first.Text != tc.line || first.Class != tc.class) {
+				t.Errorf("%s leads with %v, want %q in %q", tc.name, first, tc.line, tc.class)
+			}
+		})
+	}
+}
+
 // The rework table is drawn by the om review panel and no longer by the Cost
 // panel: the fold is keyed om.rework, its section hangs under #om, and drawing
 // the Cost panel over the same review log draws no rework fold at all.
