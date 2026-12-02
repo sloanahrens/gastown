@@ -1018,9 +1018,10 @@ type poolSeatBeadRead struct {
 // way the list path reads them (listActivePolecatWorkByName,
 // assessPolecatAssignedIssueWork, agentSourceIssueHint). The fields are the intent
 // record's answer when that read is wired (reads.seatFields), else the agent bead's
-// (gt-mjvoae). It reads no worktree, so a seat's hook-held answer costs no git
-// probe. It returns the rig's beads client the caller's remaining reads use; a nil
-// fields means neither source answered.
+// (gt-mjvoae). A nil reads.agentBead is a seat with no agent-bead fields, the same
+// shape as an agent bead that answers nothing (gt-ewejer). It reads no worktree, so
+// a seat's hook-held answer costs no git probe. It returns the rig's beads client
+// the caller's remaining reads use; a nil fields means neither source answered.
 //
 // The full seat read and the cheap hook-held read both fold the work here, so
 // the two answers cannot disagree about whether a seat holds live work.
@@ -1028,10 +1029,16 @@ func poolReadSeatBeads(townRoot, rigName, polecatName string, reads poolSeatRead
 	prefix := beads.GetPrefixForRig(townRoot, rigName)
 	agentID := beads.PolecatBeadIDWithPrefix(prefix, rigName, polecatName)
 	bd := reads.openClient(filepath.Join(townRoot, rigName))
-	_, beadFields, beadErr := reads.agentBead(bd, agentID)
-	if beadErr != nil {
-		// The record may still answer a seat whose bead read failed.
-		beadFields = nil
+	// A nil agentBead is a seat with no agent-bead fields: the same shape as an
+	// agent bead that answers nothing (gt-ewejer).
+	var beadFields *beads.AgentFields
+	var beadErr error
+	if reads.agentBead != nil {
+		_, beadFields, beadErr = reads.agentBead(bd, agentID)
+		if beadErr != nil {
+			// The record may still answer a seat whose bead read failed.
+			beadFields = nil
+		}
 	}
 	fields := beadFields
 	if reads.seatFields != nil {
