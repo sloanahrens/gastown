@@ -156,53 +156,31 @@ func isSelfHandoff(msg *mail.Message, address string) bool {
 
 // checkStopSlungWork checks for hooked beads assigned to this agent.
 func checkStopSlungWork(townRoot string) string {
-	// Get role info for building the agent bead ID
 	roleInfo, err := GetRole()
 	if err != nil {
 		return ""
 	}
+	return checkStopSlungWorkVia(townRoot, roleInfo.ActorString(),
+		func(_, dir string) beads.Client { return beads.New(dir) })
+}
 
-	identity := roleInfo.ActorString()
-	agentBeadID := buildAgentBeadID(identity, roleInfo.Role, townRoot)
-	if agentBeadID == "" {
+// checkStopSlungWorkVia finds the slung work by its assignee in the town and
+// every rig database; the agent bead's hook is not read (overseer ruling
+// 2026-12-01). A lookup error answers no message, as before. Only hooked work
+// is announced, so in-progress work is not re-announced at every turn.
+func checkStopSlungWorkVia(townRoot, identity string, open rigBeadsOpener) string {
+	if identity == "" {
+		// An empty assignee must never be queried: it could match unassigned work.
 		return ""
 	}
-
-	// Check agent bead for hook_bead field (preferred, fast path)
-	b := beads.New(townRoot)
-	agentBead, err := b.Show(agentBeadID)
-	if err == nil && agentBead != nil && agentBead.HookBead != "" {
-		// Agent has hooked work — check if it's actually something new
-		// (vs. work already being processed in this session)
-		hookBead, err := b.Show(agentBead.HookBead)
-		if err == nil && hookBead != nil {
-			// Only block if the hooked work is in "hooked" status (not yet claimed)
-			if hookBead.Status == beads.StatusHooked {
-				return fmt.Sprintf("[gt signal stop] Work slung to you: %s — \"%s\"\n\n"+
-					"Run `gt hook` to see details, then execute the work.",
-					hookBead.ID, hookBead.Title)
-			}
-		}
-		// Agent bead found with hook — no need for fallback
+	work, err := listAssignedActiveWorkAllRigs(open, townRoot, identity)
+	if err != nil || len(work) == 0 || work[0].Status != beads.StatusHooked {
 		return ""
 	}
-
-	// Fallback: query for any hooked beads assigned to this agent.
-	// This catches cases where the agent bead doesn't exist yet.
-	hookedBeads, err := b.List(beads.ListOptions{
-		Status:   beads.StatusHooked,
-		Assignee: identity,
-		Priority: -1,
-		Limit:    1,
-	})
-	if err == nil && len(hookedBeads) > 0 {
-		bead := hookedBeads[0]
-		return fmt.Sprintf("[gt signal stop] Work slung to you: %s — \"%s\"\n\n"+
-			"Run `gt hook` to see details, then execute the work.",
-			bead.ID, bead.Title)
-	}
-
-	return ""
+	bead := work[0]
+	return fmt.Sprintf("[gt signal stop] Work slung to you: %s — \"%s\"\n\n"+
+		"Run `gt hook` to see details, then execute the work.",
+		bead.ID, bead.Title)
 }
 
 // stopState tracks the last block reason to prevent infinite notification loops.
