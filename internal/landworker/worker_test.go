@@ -571,7 +571,7 @@ func TestPassMissingBranchOnTheTargetGoesToTheLander(t *testing.T) {
 	h.remote.contains[noteHead] = true
 	h.bd.Seed(beads.Issue{ID: "gt-gastown-polecat-opal", Title: "opal", Status: "done", Type: "agent",
 		Description: "role_type: polecat\nrig: gastown\nagent_state: done\nhook_bead: null\nagent: claude-haiku"})
-	h.w.AgentBeadID = func(polecat string) string { return beads.PolecatBeadID("gastown", polecat) }
+	h.w.SeatAgentRecord = func(string) (string, error) { return "claude-haiku", nil }
 
 	rep := h.w.Pass(context.Background())
 	if rep.Landed != 1 || len(h.lander.calls) != 1 {
@@ -1647,28 +1647,9 @@ func TestPassCISilenceRunIsBrokenByAnotherOutcome(t *testing.T) {
 	}
 }
 
-// TestPassRecordsTheAgentItsSeatRanOn: the landing worker reads the agent the
-// polecat's seat was spawned on from its agent bead, which outlives the
-// session, and carries it into the landing request so the record names the
-// seat the work really cost (gt-mukgk.6).
-func TestPassRecordsTheAgentItsSeatRanOn(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	h.bd.Seed(beads.Issue{ID: "gt-gastown-polecat-opal", Title: "opal", Status: "done", Type: "agent",
-		Description: "role_type: polecat\nrig: gastown\nagent_state: done\nhook_bead: null\nagent: claude-haiku"})
-	h.w.AgentBeadID = func(polecat string) string { return beads.PolecatBeadID("gastown", polecat) }
-	if rep := h.w.Pass(context.Background()); rep.Landed != 1 {
-		t.Fatalf("report %v; want one landing", rep)
-	}
-	if got := h.lander.calls[0].Agent; got != "claude-haiku" {
-		t.Errorf("landing agent = %q, want claude-haiku; the seat's agent bead names it", got)
-	}
-}
-
 // TestPassAsksForTheAgentOnlyWhenItLands: a record repair carries the agent
 // its record holds, and a bead whose branch is gone lands nothing, so
-// neither reads the seat's agent bead (gt-4atwn).
+// neither asks the seat record for its agent (gt-4atwn).
 func TestPassAsksForTheAgentOnlyWhenItLands(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1690,9 +1671,9 @@ func TestPassAsksForTheAgentOnlyWhenItLands(t *testing.T) {
 			h := newHarness(t)
 			h.seedReady(t, "gt-abc")
 			tc.setup(h)
-			h.w.AgentBeadID = func(polecat string) string {
+			h.w.SeatAgentRecord = func(polecat string) (string, error) {
 				t.Errorf("asked for the agent of %q though nothing lands", polecat)
-				return ""
+				return "", nil
 			}
 			h.w.Pass(context.Background())
 		})
@@ -1700,7 +1681,7 @@ func TestPassAsksForTheAgentOnlyWhenItLands(t *testing.T) {
 }
 
 // TestPassCrewLandingAsksNoSeatForAnAgent:a crew landing has no seat, so the
-// worker records no agent and never asks an agent bead for one — the crew's
+// worker records no agent and never asks a seat record for one — the crew's
 // own bead is not a polecat seat (gt-mukgk.6).
 func TestPassCrewLandingAsksNoSeatForAnAgent(t *testing.T) {
 	t.Parallel()
@@ -1713,9 +1694,9 @@ func TestPassCrewLandingAsksNoSeatForAnAgent(t *testing.T) {
 	if err := h.bd.AddCommentAs("gt-crew", crewSeat, "Submitted for landing: "+branch+" @ "+noteHead+" onto main"); err != nil {
 		t.Fatal(err)
 	}
-	h.w.AgentBeadID = func(polecat string) string {
+	h.w.SeatAgentRecord = func(polecat string) (string, error) {
 		t.Errorf("asked for the agent of a crew landing's worker %q", polecat)
-		return ""
+		return "", nil
 	}
 	if rep := h.w.Pass(context.Background()); rep.Landed != 1 {
 		t.Fatalf("report %v; want one landing", rep)

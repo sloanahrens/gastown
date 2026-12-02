@@ -191,14 +191,8 @@ type Worker struct {
 	AfterRejected func(w land.Work)
 	// SeatAgentRecord answers the agent a polecat's seat record names, the sling's
 	// surviving statement of the agent the seat runs (gt-gznkza): a blank answer
-	// reads the agent bead, an error logs and records none, and nil skips it.
+	// records no agent, an error logs and records none, and nil records none.
 	SeatAgentRecord func(polecat string) (string, error)
-	// AgentBeadID names the agent bead a polecat's seat wrote its agent on,
-	// which the worker reads to record the agent each landing ran on
-	// (gt-mukgk.6). The prefix is the town's, so the caller supplies the id;
-	// nil, or an id the store has no bead for, leaves the landing without an
-	// agent rather than guessing one.
-	AgentBeadID func(polecat string) string
 	// PostLand, when set, runs the rig's post-landing command after each
 	// new landing (never after a record repair).
 	PostLand PostLandTrigger
@@ -1444,42 +1438,20 @@ func SeatAgentRecordReader(townRoot, rig string) func(polecat string) (string, e
 }
 
 // seatAgent is the agent a landing's polecat seat ran on: the agent its seat
-// record names, which the sling wrote and the session's end leaves in place,
-// then the agent line its agent bead carries (gt-gznkza, gt-mukgk.6). A crew
-// landing has no seat and asks nobody. An unreadable record fails closed, so
-// it is logged and the landing records no agent; a missing bead is none.
+// record names, which the sling wrote and the session's end leaves in place
+// (gt-gznkza, gt-mukgk.6). A crew landing has no seat and asks nobody. A blank
+// record records no agent, and an unreadable record fails closed: it is logged
+// and the landing records no agent.
 func (w *Worker) seatAgent(polecat string) string {
-	if polecat == "" {
+	if polecat == "" || w.SeatAgentRecord == nil {
 		return ""
 	}
-	if w.SeatAgentRecord != nil {
-		agent, err := w.SeatAgentRecord(polecat)
-		if err != nil {
-			w.logf("%s: reading the seat record: %v; the landing records no agent", polecat, err)
-			return ""
-		}
-		if agent = strings.TrimSpace(agent); agent != "" {
-			return agent
-		}
-	}
-	if w.AgentBeadID == nil {
-		return ""
-	}
-	id := w.AgentBeadID(polecat)
-	if id == "" {
-		return ""
-	}
-	issue, err := w.Beads.Show(id)
+	agent, err := w.SeatAgentRecord(polecat)
 	if err != nil {
-		if !errors.Is(err, beads.ErrNotFound) {
-			w.logf("%s: reading the agent bead %s: %v; the landing records no agent", polecat, id, err)
-		}
+		w.logf("%s: reading the seat record: %v; the landing records no agent", polecat, err)
 		return ""
 	}
-	if issue == nil {
-		return ""
-	}
-	return strings.TrimSpace(beads.ParseAgentFields(issue.Description).Agent)
+	return strings.TrimSpace(agent)
 }
 
 // beadPriority is the landed bead's priority, read from the bead the way

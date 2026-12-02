@@ -1007,12 +1007,8 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		AfterRejected: func(w land.Work) {
 			d.startRejectedSandboxEnd(rigName, w)
 		},
-		// The seat record's agent, else the agent bead's, which the sling also
-		// writes (gt-gznkza, gt-mukgk.6).
+		// The agent the seat record names, which the sling writes (gt-gznkza).
 		SeatAgentRecord: landworker.SeatAgentRecordReader(townRoot, rigName),
-		AgentBeadID: func(polecat string) string {
-			return beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, rigName), rigName, polecat)
-		},
 		// The first-sight records the submission battery asks from, read from
 		// the clone this worker lands through (gt-l7ciu), and the done event a
 		// sandbox seat could not write into this town's log (gt-1m9gr). The
