@@ -666,10 +666,10 @@ func TestTailSpend_ReportsOnlyAFreshReading(t *testing.T) {
 	}
 }
 
-// TestTailSeatPicture_ARigThatCannotBeReadIsAnError: a store that is down must
-// not read as an idle town, so a rig whose agent beads cannot be listed fails
-// the whole seat read instead of silently counting that rig as zero.
-func TestTailSeatPicture_ARigThatCannotBeReadIsAnError(t *testing.T) {
+// TestAgentBeadRetireTailRigDirectoryUnreadable: a rig whose polecat directory
+// cannot be read must not read as an idle town, so the whole seat read fails
+// instead of silently counting that rig as zero.
+func TestAgentBeadRetireTailRigDirectoryUnreadable(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(town, "mayor"), 0o700); err != nil {
@@ -679,15 +679,17 @@ func TestTailSeatPicture_ARigThatCannotBeReadIsAnError(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(town, "mayor", "rigs.json"), []byte(rigs), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(town, "gastown", "polecats", "opal"), 0o700); err != nil {
+	// A regular file where the polecat directory belongs makes ReadDir fail
+	// with ENOTDIR, which is neither a missing directory nor an empty one.
+	if err := os.MkdirAll(filepath.Join(town, "gastown"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(town, "gastown", "polecats"), []byte("not a directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	down := func(string) (map[string]*beads.Issue, error) {
-		return nil, errors.New("dolt: connection refused")
-	}
-	_, _, _, err := tailSeatPicture(town, down)
-	if err == nil || !strings.Contains(err.Error(), "agent beads of gastown") {
+	_, _, _, err := tailSeatPicture(town)
+	if err == nil || !strings.Contains(err.Error(), "polecat directory of gastown") {
 		t.Fatalf("tailSeatPicture = %v; want the rig's read failure", err)
 	}
 }

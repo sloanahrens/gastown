@@ -1019,12 +1019,9 @@ const (
 // readTailSummary reads the town's live state for the summary line. Every part
 // is optional and every failure is silence: the line reports what it could
 // read. It only reads — no bd write, no fetch, no reservation cleanup.
-//
-// listAgent lists one rig's agent beads (tailRigAgentBeads in production), so a
-// test can drive a rig's read failure without a store.
-func readTailSummary(townRoot string, listAgent func(rigPath string) (map[string]*beads.Issue, error), deploys *tailDeploys, why *dashWhyLog) tailSummaryFields {
+func readTailSummary(townRoot string, deploys *tailDeploys, why *dashWhyLog) tailSummaryFields {
 	var f tailSummaryFields
-	if seats, cap, pairs, err := tailSeatPicture(townRoot, listAgent); err == nil {
+	if seats, cap, pairs, err := tailSeatPicture(townRoot); err == nil {
 		f.HasSeats, f.SeatsUsed, f.SeatsCap, f.Seats = true, seats, cap, pairs
 	}
 	if n, err := tailReadyToLand(townRoot); err == nil {
@@ -1048,22 +1045,23 @@ func readTailSummary(townRoot string, listAgent func(rigPath string) (map[string
 }
 
 // tailSeatPicture counts the town's polecat seats in use and its cap, and names
-// the work each one holds. A seat is in use when its fields carry a hooked
-// bead: the intent record answers first, and the agent bead is the fallback for
-// a record that is silent. The cap is the scheduler's, and 0 when the town runs
+// the work each one holds. A seat is in use when its intent record names a
+// hooked bead. A record that is silent names no hook, so such a seat is not
+// counted and not paired: the town's records name no work for it, and the agent
+// bead is never asked. The cap is the scheduler's, and 0 when the town runs
 // uncapped.
 //
-// A rig whose polecat directory or agent beads cannot be read is an error, not
-// a skip: counting it as zero would make a store that is down read as an idle
-// town, which is the one report the field exists to prevent.
-func tailSeatPicture(townRoot string, listAgent func(rigPath string) (map[string]*beads.Issue, error)) (used, cap int, pairs []string, err error) {
-	return tailSeatPictureReading(townRoot, listAgent, nil)
+// A rig whose polecat directory cannot be read is an error, not a skip:
+// counting it as zero would make an unreadable rig read as an idle town,
+// which is the one report the field exists to prevent.
+func tailSeatPicture(townRoot string) (used, cap int, pairs []string, err error) {
+	return tailSeatPictureReading(townRoot, nil)
 }
 
 // tailSeatPictureReading is tailSeatPicture with the seat read replaced; nil is
-// townSeatAgentFields. Each seat is read once for its hook and other fields, and
-// a failed read is an error naming the seat.
-func tailSeatPictureReading(townRoot string, listAgent func(rigPath string) (map[string]*beads.Issue, error), seatRead seatFieldsReader) (used, cap int, pairs []string, err error) {
+// townSeatAgentFields. Each seat is read once for its hook and other fields with
+// nil bead fields, and a failed read is an error naming the seat.
+func tailSeatPictureReading(townRoot string, seatRead seatFieldsReader) (used, cap int, pairs []string, err error) {
 	if seatRead == nil {
 		seatRead = townSeatAgentFields
 	}
@@ -1080,15 +1078,9 @@ func tailSeatPictureReading(townRoot string, listAgent func(rigPath string) (map
 		if len(names) == 0 {
 			continue
 		}
-		agents, err := listAgent(rigPath)
-		if err != nil {
-			return 0, 0, nil, fmt.Errorf("agent beads of %s: %w", rigName, err)
-		}
-		prefix := beads.GetPrefixForRig(townRoot, rigName)
-		agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rigName, name) }
 		fieldsBySeat := make(map[string]*beads.AgentFields, len(names))
 		for _, name := range names {
-			fields, err := seatRead(townRoot, rigName, name, parsePolecatAgentFields(agents[agentBeadID(name)]))
+			fields, err := seatRead(townRoot, rigName, name, nil)
 			if err != nil {
 				return 0, 0, nil, fmt.Errorf("seat %s/polecats/%s: %w", rigName, name, err)
 			}
@@ -1113,14 +1105,6 @@ func tailSeatPictureReading(townRoot string, listAgent func(rigPath string) (map
 		max = 0
 	}
 	return used, max, pairs, nil
-}
-
-// tailRigAgentBeads lists one rig's agent beads by polecat name. A list reads
-// the wrapper's own database and never per-ID rerouting, so the rig's own
-// store is the whole of what it needs — the agent-scoping that gt-a6g requires
-// of the per-ID helpers has nothing to route here.
-func tailRigAgentBeads(rigPath string) (map[string]*beads.Issue, error) {
-	return beads.ListAgentBeads(beads.New(rigPath))
 }
 
 // tailReadyToLand counts the beads waiting to land. The label lives on the
