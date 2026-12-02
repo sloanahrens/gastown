@@ -753,7 +753,9 @@ func buildRigSeatsOn(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions polec
 		fmt.Fprintf(warn, "warning: failed to list agent beads in %s: %v — orphan sessions in this rig cannot be confirmed foreign, treating as zombie\n", r.Name, agentErr)
 		agents = nil
 	}
-	hooks := polecatHookBeads(polecatNames, func(name string) string { return polecatBeadIDForRig(r, r.Name, name) }, agents)
+	hooks := polecatHookBeads(polecatNames, func(name string) *beads.AgentFields {
+		return parsePolecatAgentFields(agents[polecatBeadIDForRig(r, r.Name, name)])
+	})
 	activeWork, activeWorkErr := listActivePolecatWorkByName(bd, r.Name, hooks)
 	if activeWorkErr != nil {
 		fmt.Fprintf(warn, "warning: failed to list active polecat work in %s: %v\n", r.Name, activeWorkErr)
