@@ -44,9 +44,9 @@ func newCanonicalDBDaemon(townRoot string, bd *workBD, logBuf *strings.Builder) 
 	}
 }
 
-// hook_bead has not been written since hq-l6mm5 (updateAgentHookBead is a
-// no-op); the work bead's status+assignee is authoritative. A dead polecat
-// with hooked work assigned in its rig's database must still raise a crash.
+// hook_bead has not been written since hq-l6mm5; the work bead's
+// status+assignee is authoritative. A dead polecat with hooked work assigned
+// in its rig's database must still raise a crash.
 func TestCheckPolecatHealth_EmptyHookSlotUsesAssignedWork(t *testing.T) {
 	t.Parallel()
 	townRoot, rigBeads := routedTown(t)

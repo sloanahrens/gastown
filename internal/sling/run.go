@@ -610,10 +610,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// Labels live on the base bead even when a formula wisp was hooked.
 	d.ClearOrphanLabels(townRoot, opts.BeadID, hookWorkDir)
 
-	// 8. Update agent hook_bead state
-	d.UpdateAgentHook(targetAgent, beadToHook, hookWorkDir, beadsDir)
-
-	// 9. The bead's fields (dispatcher, args, attached_molecule, no_merge,
+	// 8. The bead's fields (dispatcher, args, attached_molecule, no_merge,
 	// mode) were written with the hook in step 6.
 
 	// Update agent bead mode for stuck-detector Ralph thresholds. Reuse/reset clears stale mode.

@@ -1191,14 +1191,6 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// Log sling event to activity feed
 	_ = r.logFeed(events.TypeSling, actor, events.SlingPayload(beadID, targetAgent))
 
-	// Update agent bead's hook_bead field (ZFC: agents track their current work)
-	// Skip if hook was already set atomically during polecat spawn - avoids "agent bead not found"
-	// error when polecat redirect setup fails (GH #gt-mzyk5: agent bead created in rig beads
-	// but updateAgentHookBead looks in polecat's local beads if redirect is missing).
-	if !hookSetAtomically {
-		r.updateAgentHook(targetAgent, beadID, hookWorkDir, townBeadsDir)
-	}
-
 	// All attachment fields (dispatcher, args, no_merge, attached_molecule)
 	// were stored in one read-modify-write with the hook, so sequential
 	// independent updates cannot overwrite each other.

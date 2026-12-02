@@ -5344,9 +5344,9 @@ func (d *Daemon) assignedWork(rigName, assignee, status string) ([]*beads.Issue,
 // hasAssignedOpenWork checks if any work bead is assigned to the given polecat
 // with a non-terminal status (hooked, in_progress, or open). This is the
 // authoritative source of polecat work — the sling code sets status=hooked +
-// assignee on the work bead, but no longer maintains the agent bead's hook_bead
-// field (updateAgentHookBead is a no-op). Without this fallback, the idle reaper
-// kills working polecats whose agent bead hook_bead is stale.
+// assignee on the work bead and does not maintain the agent bead's hook_bead
+// field. Without this fallback, the idle reaper kills working polecats whose
+// agent bead hook_bead is stale.
 //
 // A query that fails and finds nothing is an error, not "no work": the failed
 // status may be the one holding the work, so a caller must read the error as

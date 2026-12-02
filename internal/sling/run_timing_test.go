@@ -99,7 +99,6 @@ func (f *timingDeps) deps() *Deps {
 		ClearOrphanLabels:  func(string, string, string) {},
 		NoteDispatched:     func(string, *Duplicate) {},
 		LogFeed:            func(string, string, map[string]interface{}) error { return nil },
-		UpdateAgentHook:    func(string, string, string, string) {},
 		UpdateAgentMode:    func(string, string, string, string) {},
 		StoreFields:        func(string, string, FieldUpdates) error { return nil },
 		RollbackArtifacts:  func(*Spawn, string, string, string) {},

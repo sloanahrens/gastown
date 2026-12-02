@@ -287,7 +287,6 @@ func newSlingHarness(t *testing.T) *slingHarness {
 			return nil
 		},
 		clearOrphanLabels: func(_, id, _ string) { h.record("clear orphan labels %s", id) },
-		updateAgentHook:   func(agent, id, _, _ string) { h.record("agent hook %s %s", agent, id) },
 		updateAgentMode:   func(agent, mode, _, _ string) { h.record("agent mode %s %s", agent, mode) },
 		logFeed:           func(typ, _ string, _ map[string]interface{}) error { h.record("feed %s", typ); return nil },
 		enqueueNudge: func(_, session string, n nudge.QueuedNudge) error {

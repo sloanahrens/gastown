@@ -112,7 +112,6 @@ func (f *fakeSlingDeps) deps() *Deps {
 			f.feed = append(f.feed, tag)
 			return nil
 		},
-		UpdateAgentHook: func(string, string, string, string) {},
 		UpdateAgentMode: func(string, string, string, string) {},
 		StoreFields:     func(string, string, FieldUpdates) error { return nil },
 		RecordBlockerOverride: func(_, _, actor string, blockers []string) error {
