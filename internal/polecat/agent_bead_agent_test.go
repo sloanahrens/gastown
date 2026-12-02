@@ -193,11 +193,13 @@ func readSeatRecord(t *testing.T, m *Manager, name string) intent.Record {
 // seedToast seeds toast's record on a canonical rig, its clock pinned so the
 // write's timestamp is checkable. gt-old is the settled turn's finished work
 // bead, seeded closed: the record naming it still leaves the seat reusable
-// (gt-r6dlhx).
+// (gt-r6dlhx). gt-done is the record's last work bead, seeded closed too, so it
+// can be shown (gt-mmmycx).
 func seedToast(t *testing.T, rec intent.Record) *Manager {
 	t.Helper()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
 	bd.Seed(beads.Issue{ID: "gt-old", Title: "old work", Status: "closed"})
+	bd.Seed(beads.Issue{ID: "gt-done", Title: "done work", Status: "closed"})
 	mgr.clock = clockwork.NewFakeClockAt(testEpoch)
 	writeSeatRecord(t, mgr, "toast", rec)
 	return mgr
