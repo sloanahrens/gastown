@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -84,7 +86,10 @@ func TestTownRefusesRetiredAndReservedAddresses(t *testing.T) {
 
 // TestAgentBeadRetireMuteNudgeDelivered: no session is muted, so a nudge to a
 // polecat and to a crew member is delivered and logged. Nothing reads a
-// notification level from an agent bead on the way.
+// notification level from an agent bead on the way. A unit test cannot see
+// that read on the pre-change code (it fails open when bd is refused, so the
+// nudge is still delivered); TestAgentBeadRetireSeamRemoved carries the
+// red-on-base proof.
 func TestAgentBeadRetireMuteNudgeDelivered(t *testing.T) {
 	t.Parallel()
 	ft := newDeliveryTmux(t, "gt-ace", "gt-crew-max")
@@ -104,6 +109,53 @@ func TestAgentBeadRetireMuteNudgeDelivered(t *testing.T) {
 	}
 	if got := l.entries(); len(got) != 2 {
 		t.Errorf("logged = %q, want both nudges logged", got)
+	}
+}
+
+// deliverPackageSources names the package's non-test Go files in the directory
+// `go test` runs the test from.
+func deliverPackageSources(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("reading the package directory: %v", err)
+	}
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		names = append(names, name)
+	}
+	if len(names) == 0 {
+		t.Fatal("found no package sources")
+	}
+	return names
+}
+
+// TestAgentBeadRetireSeamRemoved: the notification-level seam is gone as
+// written. Town carries no NotificationLevel field, and no non-test source
+// names the field, its reader method or the muting constant the reader
+// compared against. It is red on the code before the change, where all four
+// were still there, which is how redbase proves the deletion: the behavioural
+// TestAgentBeadRetireMuteNudgeDelivered passes on both trees, because the old
+// read fails open when bd is refused.
+func TestAgentBeadRetireSeamRemoved(t *testing.T) {
+	t.Parallel()
+	if _, ok := reflect.TypeOf(Town{}).FieldByName("NotificationLevel"); ok {
+		t.Error("Town still has a NotificationLevel field")
+	}
+	for _, name := range deliverPackageSources(t) {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("reading %s: %v", name, err)
+		}
+		for _, symbol := range []string{"NotificationLevel", "notificationLevel", "GetAgentNotificationLevel", "NotifyMuted"} {
+			if strings.Contains(string(src), symbol) {
+				t.Errorf("%s still names %q", name, symbol)
+			}
+		}
 	}
 }
 
@@ -310,12 +362,12 @@ func TestTownNudgesChannelMembers(t *testing.T) {
 	}
 	town, l := testTown(t, ft)
 	var reported []string
-	town.Member = func(m ChannelMember) { reported = append(reported, m.Session+":"+m.DND) }
+	town.Member = func(m ChannelMember) { reported = append(reported, m.Session) }
 
 	if err := town.Nudge(t.Context(), "channel:workers", "standup", "mayor"); err != nil {
 		t.Fatalf("Nudge(channel:workers): %v", err)
 	}
-	if want := []string{"gt-alpha:", "gt-beta:"}; strings.Join(reported, ",") != strings.Join(want, ",") {
+	if want := []string{"gt-alpha", "gt-beta"}; strings.Join(reported, ",") != strings.Join(want, ",") {
 		t.Errorf("members = %q, want %q", reported, want)
 	}
 	for session, n := range map[string]int{"gt-alpha": 1, "gt-beta": 1, "gt-crew-max": 0} {

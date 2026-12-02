@@ -32,8 +32,6 @@ type Town struct {
 	// Channels reads the town's nudge channels (name to member patterns);
 	// nil reads config/messaging.json.
 	Channels func(townRoot string) (map[string][]string, error)
-	// Skipped is never called: no session is muted, so no nudge is skipped.
-	Skipped func(target, level string)
 	// Member reports each channel member's outcome as it is done; nil
 	// reports nothing.
 	Member func(ChannelMember)
@@ -42,8 +40,7 @@ type Town struct {
 // ChannelMember is what a channel nudge did for one member session.
 type ChannelMember struct {
 	Session string
-	DND     string // always ""; no session is muted
-	Err     error  // the delivery's error
+	Err     error // the delivery's error
 }
 
 // channelGap is the pause between two channel members' deliveries.
@@ -177,10 +174,10 @@ func (n *Town) Nudge(ctx context.Context, target, message, sender string) error 
 }
 
 // NudgeChannel delivers message from sender to every running member of the
-// town's nudge channel, reporting each through Member, skipping members in
-// DND, and logs the nudge once. It returns the members' outcomes, and an
-// error when the channel cannot be resolved or a delivery failed. A channel
-// with no running member is no error: it returns no outcomes.
+// town's nudge channel, reporting each through Member, and logs the nudge
+// once. It returns the members' outcomes, and an error when the channel
+// cannot be resolved or a delivery failed. A channel with no running member
+// is no error: it returns no outcomes.
 func (n *Town) NudgeChannel(ctx context.Context, channel, message, sender string) ([]ChannelMember, error) {
 	d := n.Delivery
 	if d.TownRoot == "" {

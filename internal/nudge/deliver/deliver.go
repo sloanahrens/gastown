@@ -1,7 +1,7 @@
 // Package deliver is how a nudge reaches an agent's session: `gt nudge`'s
-// delivery modes (wait-idle, queue, immediate), its target resolution, DND
-// check and sender attribution, outside internal/cmd so the daemon's Notifier
-// can deliver a nudge in-process instead of running `gt nudge`.
+// delivery modes (wait-idle, queue, immediate), its target resolution and
+// sender attribution, outside internal/cmd so the daemon's Notifier can
+// deliver a nudge in-process instead of running `gt nudge`.
 package deliver
 
 import (

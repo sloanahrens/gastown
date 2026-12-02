@@ -30,7 +30,7 @@ The plan names three verdicts — display, decision, derivable — which cover r
 ### Answers to the design's open questions
 
 - **What does the reaper need `active_mr` for?** It protects MR wisps. `liveAgentReferencedWispIDs` (`internal/reaper/reaper.go`) reads every live agent bead's description and keeps any wisp named as `active_mr` or `hook_bead` out of every reap and purge phase. The protection is what keeps a live MR's wisp from being aged out while the seat still points at it (gt-gyb6, gt-4okk, gt-u0zq0). It reads the raw description in SQL, not through the field helpers, so no helper-level change reaches it.
-- **Does anything need `notification_level`?** Yes. Mail and nudge delivery suppress a muted recipient, and `gt up` resets a muted seat to normal on startup. It is an operator preference; nothing derives it from the seat name or the work bead.
+- **Does anything need `notification_level`?** Yes. Mail delivery suppresses a muted recipient, and `gt up` resets a muted seat to normal on startup. It is an operator preference; nothing derives it from the seat name or the work bead.
 - **Does anything need `role_type`?** No reader needs it from the record. The one query that filters by it (mail's by-role group resolution) needs the role, and the seat ID already carries it. The writers stamp it and go with the bead.
 - **Is there a field the design does not name?** None in these hits. The only other key in the same lines is `rig`, which the design's field map already covers. The `RoleType` in `internal/mail` is an address group type (`crew`, `polecat`), not the bead field, and is marked unrelated below.
 
@@ -77,15 +77,10 @@ The plan names three verdicts — display, decision, derivable — which cover r
 | `internal/mail/router.go:85` | `channelTown` delegates to the beads helper | R | feeds a decision |
 | `internal/mail/router.go:2037` | `isSessionMuted` suppresses a nudge | R | feeds a decision |
 | `internal/mail/router.go:2218` | `isRecipientMuted` suppresses a tmux nudge | R | feeds a decision |
-| `internal/nudge/deliver/town.go:29` | comment on the `NotificationLevel` hook | — | feeds a decision |
-| `internal/nudge/deliver/town.go:31` | `NotificationLevel` injection point | R | feeds a decision |
-| `internal/nudge/deliver/town.go:67` | injected hook is used when set | R | feeds a decision |
-| `internal/nudge/deliver/town.go:68` | injected hook call | R | feeds a decision |
-| `internal/nudge/deliver/town.go:70` | falls back to `beads.GetAgentNotificationLevel` | R | feeds a decision |
 | `internal/townstatus/agents.go:203` | copies the level into the agent model | R | display only |
 | `internal/townstatus/model.go:128` | `AgentRuntime.NotificationLevel` JSON field | — | display only |
 
-**What the intent record must carry.** A `notification_level` (or an equivalent `muted` flag). Three delivery paths read it to decide whether to deliver (`isSessionMuted`, `isRecipientMuted`, the nudge `NotificationLevel` hook), and `gt up` reads it to decide whether to unmute a restarted seat. None of those values is derivable: the seat name carries the role and rig, and the work bead carries work, but a mute is an operator preference written to the seat's own record. Today both delivery reads fail open on a lookup error (deliver anyway); the intent reader should keep that direction explicit rather than inherit it by accident, because the design's rule is that an unreadable intent record reads as held. The display-only copies (status, townstatus) follow the same value and need no separate home.
+**What the intent record must carry.** A `notification_level` (or an equivalent `muted` flag). Two delivery paths read it to decide whether to deliver (`isSessionMuted`, `isRecipientMuted`), and `gt up` reads it to decide whether to unmute a restarted seat. None of those values is derivable: the seat name carries the role and rig, and the work bead carries work, but a mute is an operator preference written to the seat's own record. Today both delivery reads fail open on a lookup error (deliver anyway); the intent reader should keep that direction explicit rather than inherit it by accident, because the design's rule is that an unreadable intent record reads as held. The display-only copies (status, townstatus) follow the same value and need no separate home.
 
 ## `role_type`
 
