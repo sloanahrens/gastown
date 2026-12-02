@@ -54,7 +54,7 @@ func TestPaneAfterStartDeathReleasesTheAgentBead(t *testing.T) {
 		func(string) (string, error) { return "", errors.New("can't find pane") },
 		func(time.Duration) {},
 		func() { killed = true },
-		s.startupDeathRollback(deleter, c, town))
+		s.startupDeathRollback(deleter, c, town, startupDeathFixedClock))
 
 	if err == nil || !strings.Contains(err.Error(), "can't find pane") {
 		t.Fatalf("paneAfterStart = %v, want the pane error as the cause", err)
@@ -77,7 +77,7 @@ func TestStartupDeathRollbackReportsAFailedAgentBeadReset(t *testing.T) {
 	s := &SpawnedPolecatInfo{RigName: "gastown", PolecatName: "capable", SessionName: "gt-capable", HookBead: "gt-nad3h"}
 	cause := errors.New("session likely died during startup")
 
-	err := s.startupDeathRollback(nil, c, t.TempDir())(cause)
+	err := s.startupDeathRollback(nil, c, t.TempDir(), startupDeathFixedClock)(cause)
 
 	if !errors.Is(err, cause) || !errors.Is(err, boom) || !strings.Contains(err.Error(), "resetting the agent bead failed too") {
 		t.Fatalf("rollback = %v, want the cause and the reset failure both findable", err)
@@ -91,7 +91,7 @@ func TestStartupDeathRollbackWithoutAHookBeadLeavesTheAgentBead(t *testing.T) {
 	c := startupDeathAgents(t, "gt-other")
 	s := &SpawnedPolecatInfo{RigName: "gastown", PolecatName: "capable"}
 	cause := errors.New("died")
-	if err := s.startupDeathRollback(nil, c, t.TempDir())(cause); !errors.Is(err, cause) {
+	if err := s.startupDeathRollback(nil, c, t.TempDir(), startupDeathFixedClock)(cause); !errors.Is(err, cause) {
 		t.Fatalf("rollback = %v, want the cause", err)
 	}
 	if got := startupDeathHook(t, c); got != "gt-other" {

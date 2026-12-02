@@ -1514,7 +1514,7 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 	// on next attempt (gt-jn40ft).
 	pane, err := paneAfterStart(s.SessionName, getSessionPane, time.Sleep,
 		func() { s.killStartupDeath(sup, actor) },
-		s.startupDeathRollback(session.SandboxDeleter, s.stores.open(townRoot), townRoot))
+		s.startupDeathRollback(session.SandboxDeleter, s.stores.open(townRoot), townRoot, time.Now))
 	if err != nil {
 		return "", err
 	}
@@ -1602,11 +1602,22 @@ func (s *SpawnedPolecatInfo) dropSandboxAfterStartupDeath(deleter func(townRoot 
 }
 
 // startupDeathRollback is the dropSandbox step of paneAfterStart: the sandbox
-// and record are removed through deleter, then the agent bead is released
-// through c.
-func (s *SpawnedPolecatInfo) startupDeathRollback(deleter func(townRoot string, rec session.SandboxRecord) error, c beads.Client, townRoot string) func(cause error) error {
+// and record are removed through deleter, the seat's claim on the hook bead is
+// given back, then the agent bead is released through c. now stamps the claim
+// clear; production passes time.Now, tests pass a fixed clock. A blank hook
+// bead clears nothing; a refused clear warns but is not an error.
+func (s *SpawnedPolecatInfo) startupDeathRollback(deleter func(townRoot string, rec session.SandboxRecord) error, c beads.Client, townRoot string, now func() time.Time) func(cause error) error {
 	return func(cause error) error {
 		cause = s.dropSandboxAfterStartupDeath(deleter, townRoot, cause)
+		if bead := strings.TrimSpace(s.HookBead); bead != "" {
+			seat := supervisor.IntentSeat(supervisor.SeatFor(s.RigName, constants.RolePolecat, s.PolecatName))
+			cleared, err := intent.ClearClaim(townRoot, seat, bead, "startup death", now())
+			if err != nil {
+				cause = errors.Join(cause, fmt.Errorf("giving back the claim on %s failed: %w", bead, err))
+			} else if !cleared {
+				style.PrintWarning("startup death: the claim on %s was not given back for seat %s: the record no longer holds it", bead, seat)
+			}
+		}
 		return s.releaseAgentBeadAfterStartupDeath(c, townRoot, cause)
 	}
 }
