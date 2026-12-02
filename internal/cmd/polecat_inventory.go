@@ -41,9 +41,8 @@ type polecatInventoryItem struct {
 	Spawning bool
 	State    polecat.State
 	Issue    string
-	// MRID/MRStatus are the polecat's merge request as resolved by one bulk
-	// rig-wide join (see polecatMRIndex). MRID is empty when the rig has no MR
-	// for this polecat at all — MRStatus is then empty too, not "missing".
+	// MRID/MRStatus and ActiveMR keep the row's shape; this builder leaves them
+	// empty (gt-t9yiiw).
 	MRID           string
 	MRStatus       string
 	CleanupStatus  string
@@ -111,12 +110,12 @@ type polecatInventoryEnv struct {
 	// openWorkLanded opens the repository the landed probe reads; nil means
 	// the worktree's own git. Tests set it to a modeled repository.
 	openWorkLanded workLandedOpener
-	// IssueSource resolves the bead ids this seat's facts depend on: the ones
-	// the active_mr policy looks up (the MR itself and its source issue), and
-	// the bead a hook_bead reference names. Nil — the zero value, and what the
-	// capacity path passes — leaves both reading the same fail-closed
-	// "status=unverified" they read before there was a source at all, so
-	// admission still pays no beads call per polecat.
+	// IssueSource resolves the bead ids this seat's facts depend on: the bead a
+	// hook_bead reference names and the source issue behind the assigned work.
+	// Nil — the zero value, and what the capacity path passes — leaves a
+	// reference reading the same fail-closed "status=unverified" it read before
+	// there was a source at all, so admission still pays no beads call per
+	// polecat.
 	IssueSource polecat.IssueReader
 	// Parked is the refusal reason when the polecat carries an agentpause
 	// marker (polecat.ParkedReuseBlocker), empty when it does not. A parked
@@ -395,7 +394,6 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 	agentState := ""
 	if fields != nil {
 		agentState = strings.TrimSpace(fields.AgentState)
-		item.MRID, item.MRStatus = env.MRs.statusFor(fields.ActiveMR, polecatName)
 	}
 	spawning := env.Spawn.spawning(agentState)
 	item.Spawning = spawning
@@ -409,17 +407,13 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 		// display as NEEDS_RECOVERY here.
 		facts.AgentBeadRead = true
 		item.CleanupStatus = strings.TrimSpace(fields.CleanupStatus)
-		item.ActiveMR = strings.TrimSpace(fields.ActiveMR)
 		item.Branch = strings.TrimSpace(fields.Branch)
 		switch beads.AgentState(strings.TrimSpace(fields.AgentState)) {
 		case beads.AgentStateDone:
 			item.State = polecat.StateDone
 		}
 		facts.CleanupStatus = polecat.CleanupStatus(item.CleanupStatus)
-		facts.PushFailed = fields.PushFailed
-		facts.MRFailed = fields.MRFailed
 		facts.Branch = item.Branch
-		facts.ActiveMR = item.ActiveMR
 	}
 
 	// claude-41j.1 D9: measure the worktree before deciding anything that
@@ -466,11 +460,10 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 		item.Issue = activeWorkEvidence.AssignedIssue
 		if activeWorkEvidence.RequiresRestart || activeWorkEvidence.CountsTowardCapacity {
 			switch {
-			case running && item.State == polecat.StateDone && activeWorkEvidence.Submitted && !facts.PushFailed && !facts.MRFailed:
+			case running && item.State == polecat.StateDone && activeWorkEvidence.Submitted:
 				// A done agent_state outranks the listed session: a sandbox
 				// stays listed after gt done, so a listed session alone does
-				// not make a finished seat a worker (gt-fuyk2b). A failed push
-				// or MR keeps it working below — gt done never delivered it.
+				// not make a finished seat a worker (gt-fuyk2b).
 				item.State = polecat.StateSubmitted
 			case running:
 				item.State = polecat.StateWorking
@@ -523,29 +516,6 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 	// explain, which is why this runs only for a seat holding commits; the
 	// check-recovery path, which reads one seat, runs it for the reason too.
 	applyLiveWorkLandedToWorkstateFacts(&facts, env.openWorkLanded, env.WorktreePath, env.RigPath, env.IssueSource, hookBead, item.Branch)
-	if item.ActiveMR != "" {
-		// The decision is the shared active_mr policy, so what the list shows
-		// agrees with the reuse gate (Manager.ReuseDecisionForPolecat) and with
-		// `gt polecat check-recovery`; the index's status label stays in the
-		// blocker string because it is the vocabulary the retired `gt mq list` used.
-		//
-		// gt-wprt: a pointer whose wisp is gone used to block unconditionally,
-		// which read as idle-pr-open forever and refused every spawn once the
-		// rig hit its directory cap. The landed probe is the evidence that
-		// clears it; capacity passes no source and no worktree, so it keeps
-		// failing closed exactly as before.
-		mrStatus := item.MRStatus
-		if mrStatus == "" {
-			mrStatus = "unknown"
-		}
-		assessment := polecat.AssessActiveMRWithLandedEvidence(env.IssueSource, polecat.ActiveMRInput{
-			ActiveMR:        item.ActiveMR,
-			SourceIssueHint: agentSourceIssueHint(item.Issue, fields),
-		}, env.landedProbe(item.Branch))
-		if assessment.Pending {
-			facts.ActiveMRBlocker = "active_mr=" + item.ActiveMR + " status=" + mrStatus
-		}
-	}
 
 	facts.State = item.State
 	item.Disposition = polecat.DecideWorkstate(polecat.NewWorkstateInput(facts))
@@ -593,10 +563,9 @@ func polecatListInventoryEnv(rigPath, rigName, polecatName string, mrIndex polec
 		// rig's local refs instead of running an ls-remote per seat (gt-8q0s).
 		GitProbeLocalOnly: true,
 		MRs:               mrIndex,
-		// The active_mr policy resolves MR ids through the index it already has
-		// and source issues through the rig's database, and a hook_bead
-		// reference is an ordinary bead in that same database; the counts-only
-		// capacity path passes neither.
+		// A hook_bead reference and the source issue are ordinary beads in the
+		// rig's database, which is what the seat's lookups read; the counts-only
+		// capacity path passes no source.
 		IssueSource: issueSource,
 		Spawn:       spawn,
 		// claude-41j.1 D9: probe the worktree so the listed verdict re-derives
@@ -896,6 +865,10 @@ func mrIsNewerThan(mr, current *beads.Issue) bool {
 //
 // An index that never loaded reports nothing at all rather than "missing":
 // "the queue does not have it" is a claim only a queue that was read can make.
+//
+// The inventory builder no longer calls this (gt-t9yiiw). The rig index it
+// reads through is still loaded by `gt polecat list` and the dashboard, and
+// removing those loads is gt-z3hbwr and gt-41cs4z.
 func (ix polecatMRIndex) statusFor(activeMR, worker string) (id, status string) {
 	if !ix.loaded {
 		return "", ""
