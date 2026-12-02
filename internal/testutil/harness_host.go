@@ -67,6 +67,9 @@ type harnessHost struct {
 
 	// setDoltPoolInits sets the template databases a Dolt test pool lays out.
 	setDoltPoolInits func(n int) error
+
+	// containerReads reads the shared Dolt container's end; nil reads name no container.
+	containerReads func() (containerState, containerLog)
 }
 
 // processHost is the harness's real host: the test binary's process.
@@ -91,5 +94,7 @@ func processHost() *harnessHost {
 		stderr:        os.Stderr,
 
 		setDoltPoolInits: SetDoltPoolInits,
+
+		containerReads: func() (containerState, containerLog) { return dockerContainerReads(doltCtr) },
 	}
 }

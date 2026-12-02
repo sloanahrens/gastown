@@ -108,6 +108,9 @@ func newFakeHarness(t *testing.T, env ...string) *fakeHarness {
 		forbidden:     func(string) bool { return false },
 		stderr:        f.stderr,
 		tempDir:       t.TempDir(),
+
+		// A fake runs no Docker, so it starts no shared container to read.
+		containerReads: func() (containerState, containerLog) { return nil, nil },
 	}
 	f.setDoltPoolInits = func(n int) error {
 		f.mu.Lock()

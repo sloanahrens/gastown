@@ -521,6 +521,9 @@ func (h *Hermetic) Finish(code int) int {
 	}
 	// First, before the teardown below starts or stops anything.
 	code = h.unitTier.Check(code, host.stderr)
+	// Before the container goes: a later bd call that finds it gone leaves no
+	// word of how it ended (gt-5bbmmm). The report waits for the final code.
+	state, logTail := snapshotContainerAtFinish(host.containerReads())
 	// No-op when no container was started; also covers containers started
 	// lazily by tests via RequireDoltContainer.
 	if err := host.terminateDolt(); errors.Is(err, ErrDoltCatalogChanged) {
@@ -543,6 +546,8 @@ func (h *Hermetic) Finish(code int) int {
 	}
 	// Read before the sandbox that holds it is removed.
 	code = failOnRefusedGit(code, h.refusedGitLog, host.stderr)
+	// Last, once the exit code is final; the container was read above.
+	reportContainerAtFinish(host.stderr, code, state, logTail)
 	if h.SandboxDir != "" {
 		_ = os.RemoveAll(h.SandboxDir)
 	}
