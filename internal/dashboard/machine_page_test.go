@@ -61,3 +61,33 @@ func TestTheStripDrawsTheHostsReadingTheReaderTook(t *testing.T) {
 		t.Error("index.html still draws the tiles the strip replaced")
 	}
 }
+
+// The Machine pane draws the load line alone: the process table that listed the
+// pod's own work beside the node's load is gone (gt-bhr313).
+func TestMachinePaneDrawsNoProcessTable(t *testing.T) {
+	t.Parallel()
+
+	when := "2026-12-02T10:00:00Z"
+	for _, tc := range []struct{ name, class, text string }{
+		{"stale", "empty warnc", "this reading is stale"},
+		{"failed", "empty badc", "the machine read failed; this is the last reading"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dom := newPageDOM(t)
+			dom.call(t, "renderMachine", map[string]any{
+				"machine": map[string]any{"top": []any{map[string]any{"name": "dolt", "cpu": 250.0}}},
+				"loads":   []any{map[string]any{"load": 3.0, "at": when}, map[string]any{"load": 4.0, "at": "2026-12-02T10:01:00Z"}},
+				"reads":   map[string]any{"machine": map[string]any{"at": when, "every_sec": 60, "stale": true, "error": tc.name == "failed"}},
+			})
+			got := pageExpr(t, dom, `(() => { let tables = 0, spark = 0; __walk(__byId["machine"], c => { if (c.tagName === "TABLE") tables++; if (c.tagName === "SVG" && c.getAttribute("class") === "spark") spark++; }); return tables + ":" + spark; })()`)
+			if got != "0:1" {
+				t.Errorf("the Machine pane drew %s (tables:load lines), want 0:1: no process table and one load line", got)
+			}
+			if line := dom.descend(t, "machine", 1); line.Class != tc.class || line.Text != tc.text {
+				t.Errorf("the %s line reads %q in class %q, want %q in %q", tc.name, line.Text, line.Class, tc.text, tc.class)
+			}
+		})
+	}
+}

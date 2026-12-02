@@ -2499,18 +2499,11 @@ function renderMachine(s) {
   box.replaceChildren();
   const r = readOf(s, "machine");
   paintsRead(box, $("machnote"), r);
-  const m = s.machine || {};
   const loads = (s.loads || []).map(p => p.load);
   box.append(spark(loads, 400, 56, "#58a6ff"));
   const note = loads.length > 1 ? "load, last " + fmtDur((new Date(s.loads[s.loads.length - 1].at) - new Date(s.loads[0].at)) / 1000) : "";
   $("machnote").textContent = readCaption(r, [note, r && r.ageSec != null ? "read " + fmtDur(r.ageSec) + " ago" : null]);
   if (r && r.stale) box.append(el("div", "empty " + (r.error ? "badc" : "warnc"), r.error ? "the machine read failed; this is the last reading" : "this reading is stale"));
-  const top = m.top || [];
-  if (top.length) {
-    const t = el("table");
-    for (const p of top) { const tr = el("tr"); tr.append(el("td", "", p.name), el("td", "n", p.cpu >= 100 ? (p.cpu / 100).toFixed(1) + " cores" : p.cpu.toFixed(0) + "%")); t.append(tr); }
-    box.append(el("div", "k title", "busiest processes"), t);
-  }
 }
 
 // The Cloud panel draws what the reader stripped and capped out of another
