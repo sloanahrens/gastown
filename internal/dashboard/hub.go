@@ -1331,7 +1331,7 @@ func (h *Hub) pollQueue() {
 		return
 	}
 	h.state.Queue = q
-	h.state.Rigs = RigRows(q, h.polecats, h.cfg.RigTheme)
+	h.state.Rigs = RigRows(q, h.polecats)
 	h.readOKLocked(SourceQueue, h.cfg.QueueEvery)
 	h.publishLocked()
 }
@@ -1695,7 +1695,7 @@ func (h *Hub) pollSummary() {
 	}
 	h.state.Summary = &s
 	// The seats are half of the Rigs panel: a fresh seat reading re-joins it.
-	h.state.Rigs = RigRows(h.state.Queue, h.polecats, h.cfg.RigTheme)
+	h.state.Rigs = RigRows(h.state.Queue, h.polecats)
 	h.observeLocked(nil)
 	h.publishLocked()
 }
