@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/git"
@@ -760,7 +761,7 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	agents, agentErr := beads.ListAgentBeads(bd)
 	agentLookupFailed := agentErr != nil
 	if agentLookupFailed {
-		fmt.Fprintf(warn, "warning: failed to list agent beads in %s: %v — orphan sessions in this rig cannot be confirmed foreign, treating as zombie\n", r.Name, agentErr)
+		fmt.Fprintf(warn, "warning: failed to list agent beads in %s: %v\n", r.Name, agentErr)
 		agents = nil
 	}
 	// One read per seat feeds the hook map, the read-ahead batch and the seat. A
@@ -850,8 +851,8 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	// Discover zombie (and foreign) tmux sessions: sessions without matching
 	// worktree directories. Genuine zombies occur when a worktree is deleted
 	// but the tmux session persists (incomplete nuke or session naming
-	// mismatch) — those still have an agent bead. A session with no worktree
-	// AND no agent bead was never dispatched as a polecat at all (e.g. a
+	// mismatch) — those still have an intent record. A session with no worktree
+	// AND no intent record was never dispatched as a polecat at all (e.g. a
 	// hermetic test's session escaping onto the wrong socket, gt-yav3);
 	// report it as foreign, not zombie, so it never counts toward capacity or
 	// gets restart/nuke treatment aimed at real polecats.
@@ -860,18 +861,12 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 		if knownNames[polecatName] {
 			continue
 		}
-		agentBeadID := polecatBeadIDForRig(r, r.Name, polecatName)
-		presence := beadAbsent
-		switch {
-		case agentLookupFailed:
-			presence = beadLookupFailed
-		default:
-			if _, ok := agents[agentBeadID]; ok {
-				presence = beadPresent
-			}
+		presence, err := orphanSessionPresence(townRoot, r.Name, polecatName)
+		if err != nil {
+			fmt.Fprintf(warn, "warning: failed to read the intent record of %s/polecats/%s: %v — the session cannot be confirmed foreign, treating as zombie\n", r.Name, polecatName, err)
 		}
 		// Classified here, not on the pool: an orphan session is decided from
-		// session and bead presence alone, so it needs no probe. It still
+		// session and intent-record presence alone, so it needs no probe. It still
 		// takes its place in `seats` to keep the output order.
 		orphan := classifyOrphanSession(r.Name, polecatName, sessionName, presence)
 		seats = append(seats, polecatSeat{decided: &orphan})
@@ -1093,31 +1088,43 @@ func runPolecatList(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// beadPresence is the tri-state result of an agent-bead lookup for an orphan
-// tmux session. Collapsing "no bead" and "lookup failed" into a single bool
+// beadPresence is the tri-state result of an intent-record lookup for an orphan
+// tmux session. Collapsing "no record" and "lookup failed" into a single bool
 // (as an earlier version of this function did) meant one Dolt hiccup relabeled
 // every genuine zombie as foreign and hid it from nuke/restart consideration —
 // see the gt-yav3 MR1 bounce.
 type beadPresence int
 
 const (
-	// beadAbsent means the lookup succeeded and found no bead: the session
+	// beadAbsent means the lookup succeeded and found no record: the session
 	// never had one (e.g. a hermetic test's session escaping onto the wrong
 	// socket) and is genuinely foreign.
 	beadAbsent beadPresence = iota
-	// beadPresent means the lookup succeeded and found a bead: the session
+	// beadPresent means the lookup succeeded and found a record: the session
 	// belongs to a real polecat whose worktree is gone — a genuine zombie.
 	beadPresent
-	// beadLookupFailed means the lookup itself errored (e.g. Dolt
-	// unreachable): presence is unknown, so the caller must not assume
-	// absence.
+	// beadLookupFailed means the lookup itself errored (e.g. an unreadable
+	// record): presence is unknown, so the caller must not assume absence.
 	beadLookupFailed
 )
 
+// orphanSessionPresence reads an orphan session's presence from its seat's
+// intent record. The agent-bead listing does not decide it.
+func orphanSessionPresence(townRoot, rigName, polecatName string) (beadPresence, error) {
+	present, err := intent.Exists(townRoot, intent.Seat{Rig: rigName, Role: constants.RolePolecat, Name: polecatName})
+	switch {
+	case err != nil:
+		return beadLookupFailed, err
+	case present:
+		return beadPresent, nil
+	}
+	return beadAbsent, nil
+}
+
 // classifyOrphanSession builds the list entry for a tmux session that parses
 // as a polecat name in rigName but has no matching worktree directory.
-// presence reports whether an agent bead exists for that name. A confirmed
-// absence (beadAbsent) is foreign, never a zombie. A confirmed presence
+// presence reports whether the seat has an intent record for that name. A
+// confirmed absence (beadAbsent) is foreign, never a zombie. A confirmed presence
 // (beadPresent) is a genuine zombie. A failed lookup (beadLookupFailed) fails
 // safe as an unconfirmed zombie — never silently downgraded to foreign, which
 // would hide a real zombie — and is flagged loud via BeadLookupFailed so
