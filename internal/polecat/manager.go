@@ -2080,7 +2080,17 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 		return fmt.Errorf("not safe to reclaim: agent_bead=%s lookup_error: %w", agentID, err)
 	}
 	if agentIssue == nil || fields == nil {
-		return fmt.Errorf("not safe to reclaim: agent_bead=%s missing", agentID)
+		// The seat's record outlives a lost agent bead, so it answers the
+		// fields the rest of the reclaim reads (gt-9cglrh). A silent record
+		// answers nil, and the reclaim keeps today's refusal.
+		seatFields, seatErr := m.SeatFields(name, nil)
+		if seatErr != nil {
+			return fmt.Errorf("not safe to reclaim: seat_record: %w", seatErr)
+		}
+		if seatFields == nil {
+			return fmt.Errorf("not safe to reclaim: agent_bead=%s missing", agentID)
+		}
+		fields = seatFields
 	}
 	// The seat's work bead comes from its intent record, which outlives the
 	// agent bead's mirror of it (gt-vlzitq). A record that cannot be read

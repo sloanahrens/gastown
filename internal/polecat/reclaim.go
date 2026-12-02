@@ -43,7 +43,12 @@ func brokenIdleReclaimAgentBlocker(fields *beads.AgentFields, hookBead string, w
 		if state == "" {
 			return "agent_state=<missing>"
 		}
-		return "agent_state=" + string(state)
+		// A done seat is settled (State.IsReuseEligible admits it), and with
+		// its worktree structurally gone nothing local is left to lose
+		// (gt-9cglrh). The hook and MR checks below still refuse open work.
+		if !(worktreeStructurallyMissing && state == beads.AgentStateDone) {
+			return "agent_state=" + string(state)
+		}
 	}
 	if status := CleanupStatus(fields.CleanupStatus); status != CleanupClean {
 		missing := status == "" || status == CleanupUnknown
