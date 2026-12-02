@@ -333,3 +333,21 @@ func TestModelsActivityHeadingsNameSeatLandings(t *testing.T) {
 		}
 	}
 }
+
+func TestModelsCrewRowNamesTheConfiguredAgent(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	if _, err := dom.vm.RunString("modelsOpen = true"); err != nil {
+		t.Fatalf("opening the models panel: %v", err)
+	}
+	dom.call(t, "renderModelsPanel", map[string]any{"models": map[string]any{"roles": []any{
+		map[string]any{"role": "crew", "key": "role_agents.crew (settings.json)"},
+		map[string]any{"role": "om-review", "key": "backend (om config.json)"}}}})
+	if crew := dom.cellWithText(t, "modelspanel", "crew (configured agent)"); crew.Title != "role_agents.crew (settings.json) · the settings value; a running crew session may use another model" {
+		t.Errorf("the crew role carries %q on hover, want the settings value and the other-model note", crew.Title)
+	}
+	if om := dom.cellWithText(t, "modelspanel", "om-review"); om.Title != "backend (om config.json)" {
+		t.Errorf("the om-review role carries %q on hover, want its config key", om.Title)
+	}
+}

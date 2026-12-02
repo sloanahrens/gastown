@@ -1009,7 +1009,8 @@ function renderModelsPanel(s) {
   });
   const roleRows = roles.map(rr => {
     const tr = el("tr");
-    const role = el("td", "", rr.role); role.title = rr.key; tr.append(role);
+    const crew = rr.role === "crew", role = el("td", "", crew ? "crew (configured agent)" : rr.role);
+    role.title = crew ? rr.key + " · the settings value; a running crew session may use another model" : rr.key; tr.append(role);
     const model = el("td"); model.title = rr.note || rr.key;
     model.append(el("span", rr.model ? "" : "title", rr.model || "unknown"));
     if (rr.drift) {
