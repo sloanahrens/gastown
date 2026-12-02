@@ -1776,6 +1776,19 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	if treeHas == nil {
 		treeHas = tierSweepTreeHas
 	}
+	// A full red record that judged this very commit hands every stage its
+	// LastRun as freshAfter, so the result behind the red is stale and the
+	// runner runs fresh: that is how a cured cause clears a red hold with no
+	// landing (gt-6prkmp, gt-ntnk8b). reuse_finished_result true hands zero and
+	// keeps the old adoption (gt-fmlzbk).
+	pc := d.patrol()
+	reuse := tierSweepReuseFinishedResult(pc)
+	fresh := tierSweepFreshAfterFor(state, sha, reuse)
+	freshNote := "none"
+	if !fresh.IsZero() {
+		freshNote = fresh.Format(time.RFC3339)
+	}
+	d.logger.Printf("tier_sweep: %s: %s fresh_after=%s reuse_finished_result=%t", rig, sha12(sha), freshNote, reuse)
 	for _, planned := range stages {
 		// The stage's own start, so `gt tail` shows a slow or hung stage on the
 		// line that names it (gt-iqzr0).
@@ -1786,6 +1799,10 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		// script runs nothing, and a tree that cannot be read runs nothing
 		// either: the stage is RED with the reason, never skipped.
 		st, runnable, treeErr := planned.resolveIn(func(rel string) (bool, error) { return treeHas(dir, rel) })
+		// freshAfter travels with the stage copy this cycle runs, so the runner
+		// branch sees the record's LastRun and discards a finished result at or
+		// before it (gt-fmlzbk).
+		st.freshAfter = fresh
 		res := tierSweepStageResult{exitCode: -1, ran: true, output: tierSweepNoCommandReason + "\n", reason: tierSweepNoCommandReason}
 		switch {
 		case treeErr != nil:
