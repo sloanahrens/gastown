@@ -64,11 +64,10 @@ type Router struct {
 	notifyWg sync.WaitGroup // tracks in-flight async notifications
 }
 
-// townBeads is what the router reads from the town's beads (channel beads
-// and agents' notification levels), plus channel retention.
+// townBeads is what the router reads from the town's beads (channel beads),
+// plus channel retention.
 type townBeads interface {
 	GetChannelBead(name string) (*beads.Issue, *beads.ChannelFields, error)
-	GetAgentNotificationLevel(id string) (string, error)
 	EnforceChannelRetention(name string) error
 }
 
@@ -79,10 +78,6 @@ type channelTown struct{ b beads.Client }
 
 func (t channelTown) GetChannelBead(name string) (*beads.Issue, *beads.ChannelFields, error) {
 	return beads.GetChannelBead(t.b, name)
-}
-
-func (t channelTown) GetAgentNotificationLevel(id string) (string, error) {
-	return beads.GetAgentNotificationLevel(t.b, id)
 }
 
 func (t channelTown) EnforceChannelRetention(name string) error {
@@ -1884,7 +1879,6 @@ func (r *Router) BatchMailSummaries(addresses []string) (map[string]MailSummary,
 // to reply via gt mail send rather than in chat.
 //
 // Supports deacon/, rig/crew/name, rig/polecats/name, and rig/name addresses.
-// Respects agent DND/muted state - skips notification if recipient has DND enabled.
 func (r *Router) notifyRecipient(msg *Message) error {
 	sessionIDs := AddressToSessionIDs(r.prefixes, msg.To)
 	if len(sessionIDs) == 0 {
@@ -1906,10 +1900,6 @@ func (r *Router) notifyRecipient(msg *Message) error {
 	// crew and polecat sessions, and stopping after the first active session makes
 	// mail disappear for the other active alias owner.
 	for _, sessionID := range sessionIDs {
-		if r.isSessionMuted(sessionID) {
-			continue
-		}
-
 		hasSession, err := r.tmux.HasSession(sessionID)
 		if errors.Is(err, tmux.ErrNoServer) {
 			noTmuxServer = true
@@ -1997,9 +1987,6 @@ func (r *Router) notifyRecipient(msg *Message) error {
 		// ambiguous aliases, queue every candidate rather than silently choosing
 		// the first session ID.
 		for _, sessionID := range sessionIDs {
-			if r.isSessionMuted(sessionID) {
-				continue
-			}
 			if err := nudge.Enqueue(r.townRoot, sessionID, nudge.QueuedNudge{
 				Sender:   msg.From,
 				Message:  notification,
@@ -2024,45 +2011,6 @@ func (r *Router) notifyRecipient(msg *Message) error {
 	}
 
 	return nil // No active session found
-}
-
-func (r *Router) isSessionMuted(sessionID string) bool {
-	if r.townRoot == "" || sessionID == "" || sessionID == session.OverseerSessionName() {
-		return false
-	}
-	agentBeadID := sessionNameToAgentBeadID(sessionID, r.prefixes)
-	if agentBeadID == "" {
-		return false
-	}
-	level, err := r.townBeads().GetAgentNotificationLevel(agentBeadID)
-	if err != nil {
-		return false
-	}
-	return level == beads.NotifyMuted
-}
-
-// sessionNameToAgentBeadID maps an agent session name to its agent bead:
-// gt-dementus -> gt-gastown-polecat-dementus. It returns "" for a session
-// name that is no agent's, which the mute check treats as unmuted (gt-0lhli).
-func sessionNameToAgentBeadID(sessionID string, prefixes *session.PrefixRegistry) string {
-	identity, err := session.ParseSessionNameWithRegistry(sessionID, prefixes)
-	if err != nil || identity == nil {
-		return ""
-	}
-	switch identity.Role {
-	case session.RoleCrew:
-		return beads.AgentBeadIDWithPrefix(identity.Prefix, identity.Rig, constants.RoleCrew, identity.Name)
-	case session.RolePolecat:
-		// A singleton session parses as a polecat named for its role.
-		for _, role := range rigSingletonRoles {
-			if identity.Name == role {
-				return beads.AgentBeadIDWithPrefix(identity.Prefix, identity.Rig, role, "")
-			}
-		}
-		return beads.AgentBeadIDWithPrefix(identity.Prefix, identity.Rig, constants.RolePolecat, identity.Name)
-	default:
-		return ""
-	}
 }
 
 func nudgeKindForMessage(msg *Message) string {
@@ -2194,33 +2142,6 @@ func (r *Router) ClearReplyReminders(address, threadID string) error {
 		}
 	}
 	return firstErr
-}
-
-// IsRecipientMuted checks if a mail recipient has DND/muted notifications enabled.
-// Returns true if the recipient is muted and should not receive tmux nudges.
-// Fails open (returns false) if the agent bead cannot be found or the town root is not set.
-func (r *Router) IsRecipientMuted(address string) bool {
-	if r.townRoot == "" {
-		return false
-	}
-	return r.isRecipientMuted(address)
-}
-
-// isRecipientMuted checks if a mail recipient has DND/muted notifications enabled.
-// Returns true if the recipient is muted and should not receive tmux nudges.
-// Fails open (returns false) if the agent bead cannot be found.
-func (r *Router) isRecipientMuted(address string) bool {
-	agentBeadID := AgentBeadIDForAddress(r.prefixes.PrefixForRig, address)
-	if agentBeadID == "" {
-		return false // Can't determine agent bead, allow notification
-	}
-
-	level, err := r.townBeads().GetAgentNotificationLevel(agentBeadID)
-	if err != nil {
-		return false // Agent bead might not exist, allow notification
-	}
-
-	return level == beads.NotifyMuted
 }
 
 // AddressToSessionIDs converts a mail address to possible tmux session IDs.

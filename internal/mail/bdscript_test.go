@@ -61,16 +61,11 @@ func noBeadsDatabase(context.Context, bdCall) ([]byte, []byte, error) {
 	return nil, []byte("Error: no beads database found\nHint: run 'bd where' to inspect the resolved workspace, run 'bd doctor' to diagnose, or 'bd init' to create a new database\n      or set BEADS_DIR to point to your .beads directory\n"), bdExit(1)
 }
 
-// noTownBeads is a town with no channel or agent beads: no channel exists
-// and no agent is muted.
+// noTownBeads is a town with no channel beads: no channel exists.
 type noTownBeads struct{}
 
 func (noTownBeads) GetChannelBead(string) (*beads.Issue, *beads.ChannelFields, error) {
 	return nil, nil, nil
-}
-
-func (noTownBeads) GetAgentNotificationLevel(string) (string, error) {
-	return "", beads.ErrNotFound
 }
 
 func (noTownBeads) EnforceChannelRetention(string) error { return nil }
