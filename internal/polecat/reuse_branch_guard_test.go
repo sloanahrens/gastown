@@ -266,7 +266,7 @@ func TestReuseIdlePolecat_IgnoresPrunableHolder(t *testing.T) {
 		t.Fatalf("AddWithOptions: %v", err)
 	}
 	// The seat finished clean: its record, not an agent bead, carries that.
-	writeSeatRecord(t, mgr, "alpha", intent.Record{CleanupStatus: "clean"})
+	writeSeatRecord(t, mgr, "alpha", intent.Record{TurnState: "done", ExitType: "done", CleanupStatus: "clean"})
 
 	reused, err := mgr.ReuseIdlePolecat("alpha", AddOptions{
 		HookBead:     "gt-next",

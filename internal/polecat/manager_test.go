@@ -1758,21 +1758,13 @@ func TestReuseIdlePolecatRefusesAClaimedSeat(t *testing.T) {
 		beads.Issue{ID: workB, Title: "the second sling's bead", Status: string(beads.StatusOpen)},
 	)
 
-	if _, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workA}); err != nil {
+	// The claim names an agent and a hook bead: a sling that names neither claims
+	// nothing, so both calls name the agent. The claim lands on the seat's intent
+	// record at the manager's clock, inside the spawn grace.
+	if _, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workA, Agent: "sbx-flash"}); err != nil {
 		t.Fatalf("first ReuseIdlePolecat(%s) for %s: %v: the claim must succeed on a settled idle seat", seat, workA, err)
 	}
-	// The fake store stamps updated_at on its own clock, which starts at
-	// beadsfake.Epoch and ticks per write, so the claim the first call just
-	// wrote reads as older than the spawn grace. A real sling's claim is stamped
-	// now: restamp the same agent bead 30 s ago, as the other spawning cases do,
-	// and keep every field the claim wrote.
-	claim, err := bd.Show(mgr.agentBeadID(seat))
-	if err != nil {
-		t.Fatalf("read the claim on %s: %v", seat, err)
-	}
-	claim.UpdatedAt = time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339)
-	bd.Seed(*claim)
-	_, err = mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workB})
+	_, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workB, Agent: "sbx-flash"})
 	if !errors.Is(err, ErrPolecatNeedsRecovery) {
 		t.Fatalf("second ReuseIdlePolecat(%s) for %s err = %v, want ErrPolecatNeedsRecovery: the seat is claimed for %s and not yet hooked", seat, workB, err, workA)
 	}
