@@ -3,14 +3,11 @@ package cmd
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
+	"go/ast"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +16,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/channelevents"
 	"github.com/steveyegge/gastown/internal/nudge"
+	"github.com/steveyegge/gastown/internal/testutil/gosrc"
+	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 func TestCalculateEventTimeout(t *testing.T) {
@@ -580,90 +579,6 @@ func TestWaitForEventFilesNoContextYieldWhenZero(t *testing.T) {
 	}
 }
 
-func TestAwaitEventContextYieldPreservesBackoffWindow(t *testing.T) {
-	t.Parallel()
-	// Window (2s) fits inside the 5s timeout, so the run resumes the existing
-	// window instead of arming a fresh one.
-	labels := runAwaitEventBackoffTest(t, 2*time.Second, "5s", "50ms")
-
-	// The timeout path bumps idle:1 to idle:2 and clears the window; a
-	// context-yield does neither.
-	if slices.Contains(labels, "idle:2") {
-		t.Fatalf("expected context-yield, got the timeout path; labels %v", labels)
-	}
-	if !slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, "backoff-until:") }) {
-		t.Fatalf("context-yield cleared the backoff window; labels %v", labels)
-	}
-}
-
-func TestAwaitEventTimeoutClearsBackoffWindow(t *testing.T) {
-	t.Parallel()
-	// Window (2s) outlives the 80ms timeout, so the clear is the timeout's.
-	labels := runAwaitEventBackoffTest(t, 2*time.Second, "80ms", "")
-
-	if slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, "backoff-until:") }) {
-		t.Fatalf("timeout did not clear the backoff window; labels %v", labels)
-	}
-}
-
-// armOnFirstShow is a beads.Client that, at the first read of an agent
-// bead, gives it a backoff-until label window from now.
-type armOnFirstShow struct {
-	beads.Client
-	window time.Duration
-	once   sync.Once
-}
-
-func (a *armOnFirstShow) Show(id string) (*beads.Issue, error) {
-	a.once.Do(func() {
-		until := time.Now().Add(a.window).Unix()
-		_ = a.Client.Update(id, beads.UpdateOptions{AddLabels: []string{fmt.Sprintf("backoff-until:%d", until)}})
-	})
-	return a.Client.Show(id)
-}
-
-// runAwaitEventBackoffTest runs await-event against an agent bead labeled
-// gt:agent, idle:1 with a backoff window of backoffWindow (whole seconds),
-// and returns the bead's labels afterwards.
-//
-// The window's deadline is computed when await-event first reads the
-// labels, not when the test starts: a deadline fixed before the setup is
-// consumed by that setup under load, and a window whose remaining time is
-// down to the context-check interval sends the wait down its timeout path
-// instead, which clears the label both callers assert on (gt-ixtg).
-func runAwaitEventBackoffTest(t *testing.T, backoffWindow time.Duration, timeout, contextCheck string) []string {
-	t.Helper()
-
-	root := t.TempDir()
-	beadsDir := filepath.Join(root, ".beads")
-	if err := os.MkdirAll(beadsDir, 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
-	}
-	fake := beadsfake.New()
-	fake.Seed(beads.Issue{ID: "gt-agent", Labels: []string{"gt:agent", "idle:1"}})
-	db := &armOnFirstShow{Client: fake, window: backoffWindow}
-	r := awaitEventRun{
-		channel:      "test",
-		agentBead:    "gt-agent",
-		contextCheck: contextCheck,
-		quiet:        true,
-		backoff:      awaitSignalBackoff{timeout: timeout, mult: 2},
-		db:           func(string) beads.Client { return db },
-		out:          io.Discard,
-		beadsDir:     func() (string, error) { return beadsDir, nil },
-		eventRig:     resolveEventRig,
-		drainNudges:  func(string) []nudge.QueuedNudge { return nil },
-	}
-	if err := r.run(root); err != nil {
-		t.Fatalf("await-event: %v", err)
-	}
-	got, err := fake.Show("gt-agent")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got.Labels
-}
-
 func TestEffortLevelContextYield(t *testing.T) {
 	t.Parallel()
 	// context-yield must produce EffortLevel "full" so context-check is
@@ -850,124 +765,81 @@ func TestResolveEventRig(t *testing.T) {
 	}
 }
 
-// unreadableAgentBeads is a beads.Client whose agent-bead lookup fails with
-// an error other than not-found, so await-event's label read reports a
-// warning.
-type unreadableAgentBeads struct {
+// countingAgentBeads is a beads.Client that records every read or write, so a
+// test can prove await-event's wait never reaches an agent bead. `run` keeps
+// no state on one (gt-2wzmw3).
+type countingAgentBeads struct {
 	beads.Client
+	calls int
 }
 
-func (unreadableAgentBeads) Show(string) (*beads.Issue, error) {
-	return nil, errors.New("agent bead store unavailable")
+func (c *countingAgentBeads) Show(string) (*beads.Issue, error) {
+	c.calls++
+	return &beads.Issue{}, nil
 }
 
-// TestAwaitEventAgentLabelWarning pins that the "Could not read agent bead"
-// warning stays off stdout under --json, so the JSON result still parses,
-// and still shows in the human-readable output.
-func TestAwaitEventAgentLabelWarning(t *testing.T) {
+func (c *countingAgentBeads) Update(string, beads.UpdateOptions) error {
+	c.calls++
+	return nil
+}
+
+// TestAgentBeadRetireAwaitEventNoBead: an await-event with a pending event
+// returns that event and touches no agent-bead client. The fake is wired
+// through the db/beadsDir seam, so a read of the idle labels or a write of the
+// backoff window or heartbeat would raise calls; the wait itself must leave it
+// at zero.
+func TestAgentBeadRetireAwaitEventNoBead(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name        string
-		json        bool
-		wantWarning bool
-	}{
-		{name: "text output shows warning", json: false, wantWarning: true},
-		{name: "json output keeps stdout parseable", json: true, wantWarning: false},
+	root := t.TempDir()
+	if _, err := channelevents.EmitToTown(root, "test", "", "WAKE", nil); err != nil {
+		t.Fatalf("emit event: %v", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			root := t.TempDir()
-			beadsDir := filepath.Join(root, ".beads")
-			if err := os.MkdirAll(beadsDir, 0755); err != nil {
-				t.Fatalf("mkdir .beads: %v", err)
-			}
-			var out strings.Builder
-			r := awaitEventRun{
-				channel:     "test",
-				agentBead:   "gt-agent",
-				json:        tt.json,
-				backoff:     awaitSignalBackoff{timeout: "50ms", mult: 2},
-				db:          func(string) beads.Client { return unreadableAgentBeads{beadsfake.New()} },
-				out:         &out,
-				beadsDir:    func() (string, error) { return beadsDir, nil },
-				eventRig:    resolveEventRig,
-				drainNudges: func(string) []nudge.QueuedNudge { return nil },
-			}
-			if err := r.run(root); err != nil {
-				t.Fatalf("await-event: %v", err)
-			}
-			if got := strings.Contains(out.String(), "Could not read agent bead"); got != tt.wantWarning {
-				t.Fatalf("warning shown = %v, want %v; stdout:\n%s", got, tt.wantWarning, out.String())
-			}
-			if tt.json {
-				var result AwaitEventResult
-				if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
-					t.Fatalf("stdout is not a JSON result: %v\n%s", err, out.String())
-				}
-			}
-		})
+	fake := &countingAgentBeads{Client: beadsfake.New()}
+	var out strings.Builder
+	r := awaitEventRun{
+		channel:     "test",
+		json:        true,
+		backoff:     awaitSignalBackoff{timeout: "1s", mult: 2},
+		db:          func(string) beads.Client { return fake },
+		out:         &out,
+		beadsDir:    func() (string, error) { return filepath.Join(root, ".beads"), nil },
+		eventRig:    func(string, string) string { return "" },
+		drainNudges: func(string) []nudge.QueuedNudge { return nil },
+	}
+	if err := r.run(root); err != nil {
+		t.Fatalf("await-event: %v", err)
+	}
+	if fake.calls != 0 {
+		t.Fatalf("await-event reached the agent-bead client %d time(s); the wait must read and write no bead", fake.calls)
+	}
+	var got AwaitEventResult
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+		t.Fatalf("stdout is not a JSON result: %v\n%s", err, out.String())
+	}
+	if got.Reason != "event" || len(got.Events) != 1 {
+		t.Fatalf("result = reason %q with %d event(s), want the one pending event", got.Reason, len(got.Events))
 	}
 }
 
-// unwritableAgentBeads is a beads.Client whose agent-bead reads succeed but
-// whose writes fail, so await-event's idle-count update on timeout reports a
-// warning.
-type unwritableAgentBeads struct {
-	beads.Client
-}
-
-func (unwritableAgentBeads) Update(string, beads.UpdateOptions) error {
-	return errors.New("agent bead store is read-only")
-}
-
-// TestAwaitEventIdleCountWarning pins that the "Failed to update idle count"
-// warning stays off stdout under --json, and still shows in text output. The
-// command must still succeed, since the idle count is best-effort.
-func TestAwaitEventIdleCountWarning(t *testing.T) {
+// TestAgentBeadRetireAwaitEventCallsNoBead scans molecule_await_event.go so a
+// client call added back to the wait fails here, where no behavioral test can
+// see it: the NoBead fake is reachable only once the wait reads it.
+func TestAgentBeadRetireAwaitEventCallsNoBead(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name        string
-		json        bool
-		wantWarning bool
-	}{
-		{name: "text output shows warning", json: false, wantWarning: true},
-		{name: "json output keeps stdout parseable", json: true, wantWarning: false},
+	repoRoot := modroot.Root(t)
+	file, err := gosrc.For(repoRoot).Parse(filepath.Join(repoRoot, "internal", "cmd", "molecule_await_event.go"), 0)
+	if err != nil {
+		t.Fatalf("parse molecule_await_event.go: %v", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			root := t.TempDir()
-			beadsDir := filepath.Join(root, ".beads")
-			if err := os.MkdirAll(beadsDir, 0755); err != nil {
-				t.Fatalf("mkdir .beads: %v", err)
-			}
-			fake := beadsfake.New()
-			fake.Seed(beads.Issue{ID: "gt-agent", Labels: []string{"gt:agent", "idle:1"}})
-			var out strings.Builder
-			r := awaitEventRun{
-				channel:     "test",
-				agentBead:   "gt-agent",
-				json:        tt.json,
-				backoff:     awaitSignalBackoff{timeout: "50ms", mult: 2},
-				db:          func(string) beads.Client { return unwritableAgentBeads{fake} },
-				out:         &out,
-				beadsDir:    func() (string, error) { return beadsDir, nil },
-				eventRig:    resolveEventRig,
-				drainNudges: func(string) []nudge.QueuedNudge { return nil },
-			}
-			if err := r.run(root); err != nil {
-				t.Fatalf("await-event: %v", err)
-			}
-			if got := strings.Contains(out.String(), "Failed to update idle count"); got != tt.wantWarning {
-				t.Fatalf("warning shown = %v, want %v; stdout:\n%s", got, tt.wantWarning, out.String())
-			}
-			if tt.json {
-				var result AwaitEventResult
-				if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
-					t.Fatalf("stdout is not a JSON result: %v\n%s", err, out.String())
-				}
-			}
-		})
+	retired := map[string]bool{"getAgentLabels": true, "setAgentBackoffUntil": true, "setAgentIdleCycles": true, "updateAgentHeartbeat": true, "clearAgentBackoffUntil": true, "agentBeadsDB": true}
+	var found []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && retired[id.Name] {
+			found = append(found, id.Name)
+		}
+		return true
+	})
+	if len(found) > 0 {
+		t.Errorf("molecule_await_event.go still names %s; the wait must touch no agent bead", strings.Join(found, ", "))
 	}
 }
