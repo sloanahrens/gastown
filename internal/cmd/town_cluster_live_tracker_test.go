@@ -25,11 +25,15 @@ func TestLiveTracker(t *testing.T) {
 		{name: "a dump with no trackerd is refused", deploy: `null`, backup: cronJob, wantErr: "no " + k8sdaemon.TrackerName + " Deployment"},
 		{name: "a deploy that is not a Deployment is refused", deploy: `{"spec":{}}`, backup: `null`, wantErr: "spec.template.spec is missing or not an object"},
 		{name: "a Deployment without a trackerd container is refused", deploy: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`, backup: `null`, wantErr: `no "trackerd" container`},
+		{name: "an env that is not a list is refused", deploy: `{"spec":{"template":{"spec":{"containers":[{"name":"trackerd","env":"TRACKER_DSN"}]}}}}`, backup: `null`, wantErr: "env is not a list"},
 		{name: "an env entry that is not an object is refused", deploy: `{"spec":{"template":{"spec":{"containers":[{"name":"trackerd","env":["` + k8sdaemon.TrackerDSNEnv + `"]}]}}}}`, backup: `null`, wantErr: "env holds an entry that is not an object"},
+		{name: "two TRACKER_DSN entries are refused", deploy: `{"spec":{"template":{"spec":{"containers":[{"name":"trackerd","env":[{"name":"TRACKER_DSN","valueFrom":{"secretKeyRef":{"name":"first"}}},{"name":"TRACKER_DSN","valueFrom":{"secretKeyRef":{"name":"second"}}}]}]}}}}`, backup: `null`, wantErr: "names TRACKER_DSN twice"},
 		{name: "a TRACKER_DSN entry with no secretKeyRef is refused", deploy: `{"spec":{"template":{"spec":{"containers":[{"name":"trackerd","env":[{"name":"TRACKER_DSN","value":"dsn"}]}]}}}}`, backup: `null`, wantErr: "entry has no secretKeyRef name"},
+		{name: "a trackerd with no env is refused", deploy: `{"spec":{"template":{"spec":{"containers":[{"name":"trackerd"}]}}}}`, backup: `null`, wantErr: "has no TRACKER_DSN entry"},
 		{name: "no TRACKER_DSN entry is refused", deploy: `{"spec":{"template":{"spec":{"containers":[{"name":"trackerd","env":[{"name":"OTHER","value":"x"}]}]}}}}`, backup: `null`, wantErr: "has no TRACKER_DSN entry"},
 		{name: "a CronJob that is not a CronJob is refused", deploy: trackerd, backup: `{"spec":{}}`, wantErr: "spec.template.spec is missing or not an object"},
-		{name: "a dump with no image is refused", deploy: trackerd, backup: `{"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"trackerbackup"}]}}}}}}`, wantErr: "no " + k8sdaemon.TrackerBackupDumpContainer + " container image"},
+		{name: "a dump CronJob without the dump container is refused", deploy: trackerd, backup: `{"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"tracker-copy"}]}}}}}}`, wantErr: `no "trackerbackup" container, so the dump image is not read`},
+		{name: "a dump with no image is refused", deploy: trackerd, backup: `{"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"trackerbackup"}]}}}}}}`, wantErr: `no "trackerbackup" container image`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
