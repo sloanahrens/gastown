@@ -1,6 +1,6 @@
 # Agent Instructions
 
-See **CLAUDE.md** for complete agent context and instructions.
+**CLAUDE.md** is generated locally for each clone and ignored by git, so a fresh clone does not have one. Read [Understanding Gas Town](docs/overview.md) for the project overview instead.
 
 This file exists for compatibility with tools that look for AGENTS.md.
 
