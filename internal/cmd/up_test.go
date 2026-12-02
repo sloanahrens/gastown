@@ -261,8 +261,8 @@ func TestStartPolecatsWithWorkUsingProductionWiring(t *testing.T) {
 }
 
 // gt up --json (and --restore --json) must leave stdout as one JSON document:
-// the DND-reset and parked-polecat lines go through upProgressWriter, which is
-// silent under --json and --quiet (gt-f0gp1).
+// the parked-polecat lines go through upProgressWriter, which is silent under
+// --json and --quiet (gt-f0gp1).
 func TestUpJSONStdoutIsOnlyJSON(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -288,8 +288,7 @@ func TestUpJSONStdoutIsOnlyJSON(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout bytes.Buffer
 			progress := upProgressWriter(&stdout, tt.quiet, tt.json)
-			// The DND-reset line and the parked-polecat line of gt up --restore.
-			reportDNDReset(progress)
+			// The parked-polecat line of gt up --restore.
 			startPolecatsWithWorkUsing(townRoot, rig, progress, hasWork, start)
 
 			if got := stdout.Len() > 0; got != tt.wantLines {

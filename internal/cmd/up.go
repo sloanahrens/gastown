@@ -198,14 +198,6 @@ func runUp(cmd *cobra.Command, args []string) error {
 
 	rigs := discoverRigs(townRoot)
 
-	// Safety: bring current agent out of DND on startup so orchestration nudges
-	// are not silently muted after a previous incident/debug session.
-	if changed, err := disableCurrentAgentDND(townRoot); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not reset DND state: %v\n", err)
-	} else if changed {
-		reportDNDReset(progressOut)
-	}
-
 	// Formulas land before any agent starts and cooks one.
 	syncUpFormulas(townRoot, progressOut, os.Stderr)
 
@@ -392,51 +384,6 @@ func printStatus(name string, ok bool, detail string) {
 	} else {
 		fmt.Printf("%s %s: %s\n", style.ErrorPrefix, name, detail)
 	}
-}
-
-// disableCurrentAgentDND resets DND for the current role context (if muted).
-// Returns true when a change was applied.
-func disableCurrentAgentDND(townRoot string) (bool, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return false, fmt.Errorf("getting current directory: %w", err)
-	}
-	bd := beads.New(townRoot)
-	return disableAgentDND(cwd, townRoot, os.Getenv,
-		func(id string) (string, error) { return beads.GetAgentNotificationLevel(bd, id) },
-		func(id, level string) error { return beads.UpdateAgentNotificationLevel(bd, id, level) })
-}
-
-// disableAgentDND clears a muted notification level on the role at cwd. A
-// polecat's mute is dropped (overseer ruling 2026-12-01) without an agent-bead
-// read, so gt up prints no muted notice for it; readLevel and writeLevel serve others.
-func disableAgentDND(cwd, townRoot string, getenv func(string) string, readLevel func(string) (string, error), writeLevel func(string, string) error) (bool, error) {
-	roleInfo, err := getRoleWithContextEnv(cwd, townRoot, getenv)
-	if err != nil {
-		// No role context (or not in role workspace): nothing to change.
-		return false, nil
-	}
-	if roleInfo.Role == RolePolecat {
-		return false, nil
-	}
-	agentBeadID := getAgentBeadID(roleInfo)
-	if agentBeadID == "" {
-		return false, nil
-	}
-
-	level, err := readLevel(agentBeadID)
-	if err != nil {
-		// Missing bead/field should not block startup.
-		return false, nil
-	}
-	if level != beads.NotifyMuted {
-		return false, nil
-	}
-
-	if err := writeLevel(agentBeadID, beads.NotifyNormal); err != nil {
-		return false, fmt.Errorf("updating notification level for %s: %w", agentBeadID, err)
-	}
-	return true, nil
 }
 
 // ensureDaemon starts the daemon if not running. A daemon that is already up
@@ -692,11 +639,6 @@ func upProgressWriter(stdout io.Writer, quiet, asJSON bool) io.Writer {
 		return io.Discard
 	}
 	return stdout
-}
-
-// reportDNDReset tells the operator gt up cleared the current agent's DND.
-func reportDNDReset(out io.Writer) {
-	fmt.Fprintf(out, "%s DND was enabled; reset to normal for current agent\n", style.SuccessPrefix)
 }
 
 // startPolecatsWithWork starts polecats that have work attached: a pinned
