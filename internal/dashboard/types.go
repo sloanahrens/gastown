@@ -1145,8 +1145,8 @@ type State struct {
 	// finds none: the last flow is never kept, as stale beads would draw as
 	// current.
 	Followups *FollowupFlow `json:"followups,omitempty"`
-	// Alerts is the most recent alerts the alerter raised, newest last, capped
-	// at alertsKept.
+	// Alerts is the most recent alerts the alerter raised and the events file
+	// kept, newest first, capped at alertsKept.
 	Alerts []Alert `json:"alerts,omitempty"`
 	// Attention is the one list of what is waiting on a decision or an action,
 	// merged from the escalations, the questions and the attention queue's
@@ -1272,6 +1272,9 @@ type Config struct {
 	// from (NewAttentionFollower.Items). An error names the read among the ones
 	// the panel says failed; nil leaves every queue row act.
 	AttentionItems func() ([]attention.Item, error)
+	// KeptEvents returns the alerts the town's events file keeps, read once as
+	// the hub starts so the feed opens with them rather than watching them.
+	KeptEvents func() ([]Alert, error)
 	// NeedsHuman returns Jev's needs_human answers by item life, keyed as
 	// attention.LifeKey names them (jev/attention.NewScoreReader), and the
 	// error of a log that exists but could not be read: the panel then says

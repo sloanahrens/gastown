@@ -152,6 +152,7 @@ func NewHub(cfg Config) *Hub {
 // hub once it has returned: the in-place restart stops the hub before exec and
 // starts it again if exec fails.
 func (h *Hub) Run(ctx context.Context) {
+	h.loadKeptEvents()
 	var wg sync.WaitGroup
 	h.detailGate.open()
 	wg.Add(1)
@@ -752,6 +753,41 @@ func (h *Hub) addAlertLocked(al Alert) {
 	sortAlertsNewestFirst(recent)
 	h.state.Alerts = recent
 	h.sendLocked("alert", al)
+}
+
+// loadKeptEvents puts the alerts the events file kept into the state as the hub
+// starts, so a page opens with the feed the town had instead of watching it
+// arrive as news: same newest-first, capped order as raised alerts, one per id,
+// and no alert event. A failed read is logged once and starts with none.
+func (h *Hub) loadKeptEvents() {
+	if h.cfg.KeptEvents == nil {
+		return
+	}
+	kept, err := h.cfg.KeptEvents()
+	if err != nil {
+		h.logf("reading the kept events: %v", err)
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	// One alert per id, latest time wins, a tie the later copy, as the events
+	// file folds its lines. The state's own alerts stay, so a restart keeps the
+	// ones the hub raised before it.
+	alerts := append(append([]Alert(nil), h.state.Alerts...), kept...)
+	newest := make(map[string]int, len(alerts))
+	for i, al := range alerts {
+		if j, seen := newest[al.ID]; !seen || !al.At.Before(alerts[j].At) {
+			newest[al.ID] = i
+		}
+	}
+	one := make([]Alert, 0, len(newest))
+	for i, al := range alerts {
+		if newest[al.ID] == i {
+			one = append(one, al)
+		}
+	}
+	h.state.Alerts = keepNewestAlerts(one, alertsKept)
+	sortAlertsNewestFirst(h.state.Alerts)
 }
 
 // pollAttention feeds the attention queue's wake events to the alerts, so the
