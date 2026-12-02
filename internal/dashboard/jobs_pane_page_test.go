@@ -180,7 +180,7 @@ func TestJobsPaneDrawsLastRunDurationAndHeadline(t *testing.T) {
 		cell int
 		want string
 	}{
-		{0, 2, "2h00m"}, {0, 3, "3s"}, {0, 4, "5.0 GiB"},
+		{0, 2, "2h00m"}, {0, 3, "3s"}, {0, 4, "5.0 GiB reclaimed"},
 		{1, 2, "no run recorded"}, {1, 4, "42%"},
 		{2, 4, "2m"},
 		{3, 4, "7 reviews"},
@@ -188,6 +188,38 @@ func TestJobsPaneDrawsLastRunDurationAndHeadline(t *testing.T) {
 		if got := dom.descend(t, "jobs", tc.row, tc.cell).Text; got != tc.want {
 			t.Errorf("row %d cell %d reads %q, want %q", tc.row, tc.cell, got, tc.want)
 		}
+	}
+}
+
+// A job's reclaimed_bytes headline names which way the figure went: at or
+// above zero it is space reclaimed, below zero it is the footprint the gc
+// grew, drawn with the size positive. The other byte stats keep their plain
+// GiB figure.
+func TestJobsPaneNamesReclaimedBytes(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, stat string
+		value      int
+		want       string
+	}{
+		{"reclaimed", "reclaimed_bytes", 5 * 1024 * 1024 * 1024, "5.0 GiB reclaimed"},
+		{"nothing reclaimed", "reclaimed_bytes", 0, "0.0 GiB reclaimed"},
+		{"grew the database", "reclaimed_bytes", -2 * 1024 * 1024 * 1024, "grew 2.0 GiB"},
+		{"build cache keeps its plain figure", "build_cache_bytes", 5 * 1024 * 1024 * 1024, "5.0 GiB"},
+		{"bytes freed keeps its plain figure", "bytes_freed", 3 * 1024 * 1024 * 1024, "3.0 GiB"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dom := newPageDOM(t)
+			drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), map[string]any{
+				"name": "dolt_gc", "state": "ok", "outcome": "ok",
+				"headline": map[string]any{"name": tc.stat, "value": tc.value},
+			}))
+			if got := dom.descend(t, "jobs", 0, 4).Text; got != tc.want {
+				t.Errorf("%s=%d reads %q, want %q", tc.stat, tc.value, got, tc.want)
+			}
+		})
 	}
 }
 
