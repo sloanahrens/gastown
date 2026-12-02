@@ -42,12 +42,13 @@ func staleHookClaim(t *testing.T, s *staleHook) intent.Record {
 	return rec
 }
 
-// A dead sandbox seat whose work was handed back gives its claim back too.
+// A dead sandbox seat whose work was handed back gives its claim back, and its
+// agent bead's hook is left as it is.
 func TestStaleHookClaimCleared(t *testing.T) {
 	t.Parallel()
 	s := staleHookClaimed(t, staleHookWork, staleHookWork)
 	if !s.reap() {
-		t.Fatal("reapStaleSandboxHook = false, want the hook cleared")
+		t.Fatal("reapStaleSandboxHook = false, want the claim released")
 	}
 	rec := staleHookClaim(t, s)
 	if rec.SlungBead != "" || !rec.SlungAt.IsZero() {
@@ -56,23 +57,24 @@ func TestStaleHookClaimCleared(t *testing.T) {
 	if !rec.UpdatedAt.Equal(staleHookClaimAt) {
 		t.Errorf("record updated at %v, want the injected clock %v", rec.UpdatedAt, staleHookClaimAt)
 	}
-	if got := s.hook(); got != "" {
-		t.Errorf("agent bead hook = %q, want cleared", got)
+	if got := s.hook(); got != staleHookWork {
+		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 }
 
-// A claim on another bead is not this reap's to give back: it stays.
+// A claim on another bead is not this reap's to give back: it stays, nothing
+// is released, and the reap answers false.
 func TestStaleHookClaimOther(t *testing.T) {
 	t.Parallel()
 	s := staleHookClaimed(t, staleHookWork, "gt-other")
-	if !s.reap() {
-		t.Fatal("reapStaleSandboxHook = false, want the hook cleared")
+	if s.reap() {
+		t.Fatal("reapStaleSandboxHook = true, want nothing released")
 	}
 	if got := staleHookClaim(t, s).SlungBead; got != "gt-other" {
 		t.Errorf("claim = %q, want the other bead's claim untouched", got)
 	}
-	if got := s.hook(); got != "" {
-		t.Errorf("agent bead hook = %q, want cleared", got)
+	if got := s.hook(); got != staleHookWork {
+		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 }
 
@@ -101,16 +103,17 @@ func TestStaleHookClaimError(t *testing.T) {
 	}
 }
 
-// A clear before a reset that does not apply leaves the claim cleared and the
-// reap false: the claim was on a bead the seat no longer holds.
-func TestStaleHookClaimResetNotApplied(t *testing.T) {
+// A claim on the reaped bead is released even when the agent bead's hook has
+// moved on to another bead: the claim is on a bead the seat no longer holds.
+// The agent bead's hook is left as it is.
+func TestStaleHookClaimReleasedWhenHookMovedOn(t *testing.T) {
 	t.Parallel()
 	s := staleHookClaimed(t, "gt-newer", staleHookWork)
-	if s.reap() {
-		t.Fatal("reapStaleSandboxHook = true, want the reset not applied")
+	if !s.reap() {
+		t.Fatal("reapStaleSandboxHook = false, want the claim released")
 	}
 	if got := staleHookClaim(t, s).SlungBead; got != "" {
-		t.Errorf("claim = %q, want it cleared before the reset was refused", got)
+		t.Errorf("claim = %q, want released", got)
 	}
 	if got := s.hook(); got != "gt-newer" {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, "gt-newer")

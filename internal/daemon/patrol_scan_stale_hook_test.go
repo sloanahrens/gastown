@@ -30,8 +30,8 @@ func TestClearStaleHookClears(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ClearStaleHook: %v", err)
 	}
-	if hook := s.hook(); !cleared || hook != "" {
-		t.Fatalf("cleared = %v, hook = %q, want the closed work bead's hook cleared", cleared, hook)
+	if hook := s.hook(); !cleared || hook != staleHookWork {
+		t.Fatalf("cleared = %v, hook = %q, want the closed work bead's claim released and the hook untouched", cleared, hook)
 	}
 	if len(s.gateway) != 1 || s.gateway[0] != "gw1|"+staleHookSession {
 		t.Errorf("gateway asked %v, want the seat's gateway and the session's sandbox name", s.gateway)
