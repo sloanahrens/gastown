@@ -179,11 +179,15 @@ func TestLiveFlagsAssembleRefusal(t *testing.T) {
 	}
 }
 
-// TestLiveFlagsAssembleRefusesARecordTheRenderWould drives each refusal: a
-// tracker with no relay image and a flag the render requires are its own
-// refusals, and a live dashboard with no gateway flags is refused before the
-// render sees it. Each row returns an error naming the flag and the zero
-// flags.
+// liveFlagsSecret is a value a refusal row puts in a flag validate prints; the
+// error must not carry it, since it stands for a value read from a Deployment.
+const liveFlagsSecret = "SECRET-IMAGE-VALUE"
+
+// TestLiveFlagsAssembleRefusesARecordTheRenderWould drives each refusal. A live
+// dashboard with no gateway flags is refused with its own message naming the
+// flags; each validate refusal returns errLiveFlagsInvalid. Every row returns the
+// zero flags, and its error carries neither the secret value nor the placeholder
+// --out.
 func TestLiveFlagsAssembleRefusesARecordTheRenderWould(t *testing.T) {
 	t.Parallel()
 	xdg := func(key string) string { return map[string]string{"XDG_CONFIG_HOME": "/xdg"}[key] }
@@ -191,11 +195,13 @@ func TestLiveFlagsAssembleRefusesARecordTheRenderWould(t *testing.T) {
 	cases := []struct {
 		name    string
 		mutate  func(*liveParts)
+		wantErr error
 		wantSub string
 	}{
-		{"tracker with no relay image", func(p *liveParts) { p.relays.proxyImage = "" }, "--proxy-image"},
-		{"dashboard with no gateway", func(p *liveParts) { p.gateway = liveGatewayFlags{} }, "--bd-gateway-replicas"},
-		{"a flag the render requires", func(p *liveParts) { p.sizes.cpu = "" }, "--cpu"},
+		{"tracker with no relay image", func(p *liveParts) { p.relays.proxyImage = "" }, errLiveFlagsInvalid, ""},
+		{"a flag the render requires", func(p *liveParts) { p.sizes.cpu = "" }, errLiveFlagsInvalid, ""},
+		{"a flag whose value validate prints", func(p *liveParts) { p.hostPaths.doltBackup = liveFlagsSecret }, errLiveFlagsInvalid, ""},
+		{"dashboard with no gateway", func(p *liveParts) { p.gateway = liveGatewayFlags{} }, nil, "--bd-gateway-replicas"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -206,8 +212,16 @@ func TestLiveFlagsAssembleRefusesARecordTheRenderWould(t *testing.T) {
 			if err == nil {
 				t.Fatalf("assembleLiveFlags = %#v, nil; want the refusal", got)
 			}
-			if !strings.Contains(err.Error(), tc.wantSub) {
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("error = %q, want %q", err, tc.wantErr)
+			}
+			if tc.wantSub != "" && !strings.Contains(err.Error(), tc.wantSub) {
 				t.Errorf("error = %q, want it to name %q", err, tc.wantSub)
+			}
+			for _, leak := range []string{liveFlagsSecret, liveFlagsValidateOut} {
+				if strings.Contains(err.Error(), leak) {
+					t.Errorf("error = %q, want no %q in it", err, leak)
+				}
 			}
 			if !reflect.DeepEqual(got, clusterRenderFlags{}) {
 				t.Errorf("flags = %#v, want the zero value", got)

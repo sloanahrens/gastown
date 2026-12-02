@@ -20,6 +20,11 @@ type liveParts struct {
 // placeholder stands in and never reaches the returned flags.
 const liveFlagsValidateOut = "live-render"
 
+// errLiveFlagsInvalid is what assembleLiveFlags returns when validate refuses the
+// assembled flags. validate's text can print a value read from a live Deployment,
+// so that text is never returned or wrapped.
+var errLiveFlagsInvalid = errors.New("the flags read from the live Deployments do not validate")
+
 // assembleLiveFlags joins parts into the render's flags. The flags no Deployment
 // holds are fixed here, each with the reason it cannot be read; the XDG config
 // directories come from the host through getenv and home, as the render reads them.
@@ -85,8 +90,8 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 	// placeholder and the returned flags keep it empty.
 	probe := flags
 	probe.out = liveFlagsValidateOut
-	if err := probe.validate(); err != nil {
-		return clusterRenderFlags{}, err
+	if probe.validate() != nil {
+		return clusterRenderFlags{}, errLiveFlagsInvalid
 	}
 	return flags, nil
 }
