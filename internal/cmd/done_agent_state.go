@@ -20,9 +20,9 @@ import (
 )
 
 // This file is the CLI layer's half of gt done's completion: closing the
-// hooked work bead and reporting the agent's terminal state. It stays in
-// internal/cmd because it is built on the command layer's role detection, its
-// bead-close invariants, and the molecule-close helpers in
+// hooked work bead and recording the turn's end on the seat's intent record.
+// It stays in internal/cmd because it is built on the command layer's role
+// detection, its bead-close invariants, and the molecule-close helpers in
 // molecule_lifecycle.go — none of which a leaf package can reach. The
 // submission half lives in internal/done, which calls
 // updateAgentStateOnDone through done.Options.RecordAgentState.
@@ -54,7 +54,7 @@ func clearDoneCheckpoints(bd beads.Client, agentBeadID string) {
 	}
 }
 
-// updateAgentStateOnDone closes the hooked work bead and reports cleanup status.
+// updateAgentStateOnDone closes the hooked bead and records the turn's end.
 // Uses issueID directly to find the hooked bead instead of reading the agent bead's
 // hook_bead slot (hq-l6mm5: direct bead tracking).
 //
@@ -70,13 +70,11 @@ func clearDoneCheckpoints(bd beads.Client, agentBeadID string) {
 // All errors are warnings, not failures - gt done must complete even if bead ops fail.
 //
 // pending is the completion metadata and cleanup_status gt done gathered for
-// the same bead. It goes out in the one write that also clears hook_bead and
-// sets the final agent_state: each agent-bead write is a Dolt commit, and the
-// four it replaces were most of a polecat run's agent-bead churn. consumed
-// reports that the turn end was recorded and pending is owed no further write.
-// Once the record is written the caller must not write the metadata again,
-// even when the agent-bead mirror that follows fails: the record then answers
-// the reclaim, and a failed mirror only warns (gt-l6ynbl).
+// the same bead. gt done writes the turn's end to the seat's intent record and
+// not the agent bead, so only the cleanup status is read from it here.
+// consumed reports that the turn end was recorded, so the caller owes no
+// second record, even when that write fails: the record still answers the
+// reclaim, and a failed write only warns (gt-l6ynbl).
 func updateAgentStateOnDone(cwd, townRoot, exitType, issueID string, pending beads.AgentFieldUpdates) (bool, error) {
 	return updateAgentStateOnDoneIn(doneStateEnv{}, cwd, townRoot, exitType, issueID, pending)
 }
@@ -189,12 +187,11 @@ func doneTurnEndSeat(roleInfo RoleInfo) (intent.Seat, error) {
 }
 
 // recordTurnEnd writes the turn's end to the seat's intent record, the record
-// the supervisor reads before Dolt and that the agent bead mirrors (ADR 0003),
-// and to the TURN END block on the work bead (gt-lu937g). Every caller makes
-// this write before the agent-bead write of the same facts.
+// the supervisor reads before Dolt (ADR 0003), and to the TURN END block on
+// the work bead (gt-lu937g). It is the only completion write gt done makes:
+// no agent-bead write carries these facts any more.
 //
-// A failed write is reported the way a failed agent-bead write is and never
-// stops gt done: the agent-bead write after it, and the rest of the run, are
+// A failed write only warns and never stops gt done: the rest of the run is
 // still owed.
 func (e doneStateEnv) recordTurnEnd(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd) {
 	seat, err := doneTurnEndSeat(roleInfo)
@@ -299,8 +296,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	if agentBeadID == "" {
 		// The turn still ends, and its end still goes to the seat's intent
 		// record: that write needs the seat, not an agent bead. The cleanup
-		// status is whatever pending carries, the same value the agent-bead
-		// write elsewhere would have left.
+		// status is whatever pending carries.
 		e.recordTurnEnd(townRoot, roleInfo, intent.TurnEnd{
 			TurnState:     done.DoneTurnState(exitType),
 			ExitType:      exitType,
@@ -329,43 +325,34 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	// the rig-local migration. See beads.ForAgentBead docstring (gt-8we).
 	agentBd := beads.ForAgentBead(bd)
 
-	// stateWritten is set once the final agent_state write below has landed. A
-	// return before it — a fatal close refusal, or the final write itself
-	// failing — leaves the agent bead as it was: this path writes that bead
-	// once, at the final write, and nothing retries it. Declared before the
-	// first goto: Go refuses a jump over a declaration into its scope.
-	stateWritten := false
 	// reworkStandDown is set when the close block refuses to resubmit a rework
 	// bead still on its rejected head (gt-3e1z4). That exit is recorded as stuck
 	// with a DEFERRED exit, not COMPLETED, so patrol_scan restarts the seat (gt-jfhvc).
 	reworkStandDown := false
 	// turnEndRecorded is set once the turn's end has been written to the
-	// intent record. The final write below records it before the bead; when
-	// that write is what failed, the defer must not write the record again,
-	// because a second write from the defer carries no turn_state and would
-	// clear the one the final write recorded.
+	// intent record below. The defer records it for a path that stopped
+	// earlier; once the main write has run, the defer must not write a second,
+	// turn_state-less record that would clear the one just recorded.
 	turnEndRecorded := false
 	defer func() {
-		if stateWritten || turnEndRecorded {
+		if turnEndRecorded {
 			return
 		}
-		// The final write below never ran: a close was refused fatally, or the
+		// The record write below never ran: a close was refused fatally, or the
 		// hooked bead could not be read. This attempt still has facts of its
 		// own to leave on the seat's record — its exit type, the cleanup status
 		// pending carries, and the work bead it was on. TurnState stays empty:
 		// those refusals leave the session up to retry the same turn, so no
-		// agent state has ended. The agent bead is left as it was; the record
-		// is the copy readers use, and a record that names a work bead answers
-		// the reclaim with its cleanup status, an empty one included.
+		// agent state has ended. A record that names a work bead answers the
+		// reclaim with its cleanup status, an empty one included.
 		e.recordTurnEnd(townRoot, roleInfo, intent.TurnEnd{
 			CleanupStatus: cleanupStatusFromPending(pending),
 			ExitType:      exitType,
 			WorkBead:      hookedBeadID,
 		})
 		// A refused close that carried completion metadata returns its error with
-		// the turn's end recorded here, as it did when this wrote the metadata to
-		// the agent bead: the caller owes no second record, whose turn_state would
-		// replace the empty one this attempt left.
+		// the turn's end recorded here: the caller owes no second record, whose
+		// turn_state would replace the empty one this attempt left.
 		if err != nil && pending != (beads.AgentFieldUpdates{}) {
 			consumed = true
 		}
@@ -458,10 +445,10 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 			// A read that failed for any reason but absence leaves the bead's
 			// status unknown, and the block below is what ends an attached
 			// molecule. Falling through to doneStateUpdate on that unknown
-			// would clear the hook and mark the agent done while the work bead
-			// stays hooked or in_progress with no polecat on it — the
-			// dispatch-loop shape gt-pftz named. Fail instead, so the hook
-			// stays set and the caller hears why.
+			// would record the turn's end while the work bead stays hooked
+			// with no polecat on it — the dispatch-loop shape gt-pftz named.
+			// Fail instead, so the caller hears why and the bead waits for
+			// the retry.
 			style.PrintWarning("could not read hooked bead %s: %v", hookedBeadID, hookedErr)
 			return false, fmt.Errorf("resolving hooked bead %s: %w", hookedBeadID, hookedErr)
 		}
@@ -541,8 +528,8 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 				if molErr != nil {
 					e.warnf("Warning: couldn't close attached molecule %s: %v", attachment.AttachedMolecule, molErr)
 					// Don't try to close hookedBeadID - it may still be blocked.
-					// But DO clear hooks and update agent state (goto doneStateUpdate)
-					// so the polecat isn't stuck in 'working' state (za-o9e).
+					// But DO record the turn's end (goto doneStateUpdate) so the
+					// seat does not stay stuck in 'working' state (za-o9e).
 					goto doneStateUpdate
 				}
 			}
@@ -597,23 +584,8 @@ doneStateUpdate:
 		e.purgeClosedWisps(dir, townRoot)
 	}
 
-	// One write for everything the agent bead owes at the end of the run:
-	// hook_bead cleared, the final agent_state, and the completion metadata
-	// (exit_type, MR ID, branch) and cleanup_status that remain on the bead
-	// for audit and reclaim. Each was its own Dolt commit.
-	//
-	// Clearing hook_bead (gt-qbh): the hq-l6mm5 refactor made
-	// SetHookBead/ClearHookBead no-ops, but the daemon's crash detection still
-	// reads hook_bead from the agent bead. If the hooked bead is a wisp that
-	// gets reaped, it can't verify it was closed and flags the polecat as
-	// crashed. Clearing hook_bead prevents this false positive.
-	//
-	// agent_state lives in the description (gt-ulom).
-	//
-	// cleanup_status is ZFC #10's self-report. reportDone gathers it, and
-	// runDone's failure path writes it alone, so a failed submission records it
-	// too: the case where polecat reclaim needs "has_unpushed".
-	emptyHook := ""
+	// The turn's end is recorded on the seat's intent record, and nowhere
+	// else: no agent-bead write of these facts follows it (ADR 0003).
 	doneState := done.DoneTurnState(exitType)
 	finalExit := exitType
 	if reworkStandDown {
@@ -623,16 +595,6 @@ doneStateUpdate:
 		doneState = string(beads.AgentStateStuck)
 		finalExit = done.ExitDeferred
 	}
-	final := pending
-	final.HookBead = &emptyHook
-	final.AgentState = &doneState
-	if reworkStandDown {
-		final.ExitType = &finalExit
-	}
-	// The turn's end reaches the intent record first, with the same state,
-	// exit type, cleanup status and work bead this write leaves on the agent
-	// bead: the record is what the supervisor reads before Dolt, and the bead
-	// is its mirror (ADR 0003).
 	e.recordTurnEnd(townRoot, roleInfo, intent.TurnEnd{
 		TurnState:     doneState,
 		ExitType:      finalExit,
@@ -641,16 +603,8 @@ doneStateUpdate:
 	})
 	turnEndRecorded = true
 	// The turn end is recorded, so pending is owed no further write: consumed
-	// is true here, before the agent-bead mirror it describes. A mirror that
-	// then fails is warned and does not take that back (gt-l6ynbl).
+	// is true here, and the caller must not record it again (gt-l6ynbl).
 	consumed = true
-	if err := beads.UpdateAgentDescriptionFields(agentBd, agentBeadID, final); err != nil {
-		// stateWritten stays false, but the deferred write never runs: the
-		// turn end above is already recorded, so it returns at once.
-		e.warnf("couldn't set agent %s to %s: %v", agentBeadID, doneState, err)
-	} else {
-		stateWritten = true
-	}
 
 	// Clear legacy checkpoints on clean exit — gt done completed successfully.
 	clearDoneCheckpoints(agentBd, agentBeadID)

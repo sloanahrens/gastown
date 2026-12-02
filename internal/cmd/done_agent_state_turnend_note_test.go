@@ -131,15 +131,7 @@ func TestTurnEndNoteFromCmdAppendFails(t *testing.T) {
 	if !strings.Contains(joined, "gt-base-123") || !strings.Contains(joined, "the host will not see this turn end") {
 		t.Errorf("warnings do not name the bead and its lost turn end:\n%s", joined)
 	}
-	agent, err := db.Show("gt-gastown-polecat-nux")
-	if err != nil {
-		t.Fatalf("show the agent bead: %v", err)
-	}
-	if got := beads.ParseAgentFields(agent.Description).AgentState; got != string(beads.AgentStateDone) {
-		t.Errorf("agent_state = %q, want done after the failed append", got)
-	}
-	// The turn's end also lands on the seat's intent record; the agent bead
-	// mirrors it.
+	// The turn's end lands on the seat's intent record.
 	rec := readDoneIntent(t, townRoot)
 	if rec.TurnState != string(beads.AgentStateDone) {
 		t.Errorf("turn_state = %q, want done after the failed append", rec.TurnState)

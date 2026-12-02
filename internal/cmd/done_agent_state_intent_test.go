@@ -60,7 +60,7 @@ func doneIntentTown(t *testing.T) (string, *beadsfake.Fake) {
 
 // A gt done exit leaves the turn's end on the polecat's intent record: the
 // state it ended as, its exit type, the cleanup status gt done recorded and the
-// work bead it was on. The agent bead's copy must say the same (gt-ijldj7).
+// work bead it was on (gt-ijldj7).
 func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -98,13 +98,6 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 			if rec.LastWorkBead != "gt-base-123" {
 				t.Errorf("last_work_bead = %q, want gt-base-123", rec.LastWorkBead)
 			}
-			agent, err := db.Show("gt-gastown-polecat-nux")
-			if err != nil {
-				t.Fatalf("show the agent bead: %v", err)
-			}
-			if got := beads.ParseAgentFields(agent.Description).ExitType; got != rec.ExitType {
-				t.Errorf("agent bead exit_type = %q, the record says %q: the mirror and the record drifted", got, rec.ExitType)
-			}
 			if len(warned) != 0 {
 				t.Errorf("a recorded turn end warned: %v", warned)
 			}
@@ -112,53 +105,9 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 	}
 }
 
-// recordProbe is the agent-bead store the state write uses: it reads the seat's
-// intent record in the same instant each agent-bead write arrives, so a test
-// can see what the record held when the bead mirror was written.
-type recordProbe struct {
-	beads.Client
-	town    string
-	seat    intent.Seat
-	agentID string
-	writes  int
-	atWrite intent.Record
-	readErr error
-}
-
-func (p *recordProbe) Update(id string, opts beads.UpdateOptions) error {
-	if id == p.agentID {
-		p.writes++
-		p.atWrite, p.readErr = intent.Read(p.town, p.seat)
-	}
-	return p.Client.Update(id, opts)
-}
-
-// The record is written before the agent bead that mirrors it, so a reader
-// never sees the mirror ahead of the record (gt-ijldj7).
-func TestAgentBeadRetireTurnEndPrecedesTheAgentBead(t *testing.T) {
-	t.Parallel()
-	townRoot, db := doneIntentTown(t)
-	probe := &recordProbe{Client: db, town: townRoot, seat: doneIntentSeat, agentID: "gt-gastown-polecat-nux"}
-	var warned []string
-	env := doneIntentEnv(t, probe, &warned)
-
-	if _, err := updateAgentStateOnDoneIn(env, filepath.Join(townRoot, "gastown"), townRoot, done.ExitCompleted, "gt-base-123", pendingForExit(done.ExitCompleted)); err != nil {
-		t.Fatalf("gt done: %v", err)
-	}
-
-	if probe.writes != 1 {
-		t.Fatalf("agent bead written %d times, want 1", probe.writes)
-	}
-	if probe.readErr != nil {
-		t.Fatalf("read the intent record at the bead write: %v", probe.readErr)
-	}
-	if probe.atWrite.TurnState != string(beads.AgentStateDone) || probe.atWrite.LastWorkBead != "gt-base-123" {
-		t.Errorf("intent record at the agent-bead write = %+v, want the turn's end already recorded", probe.atWrite)
-	}
-}
-
-// An intent record that cannot be written is reported, and the agent-bead
-// write the same facts mirror still happens (gt-ijldj7).
+// An intent record that cannot be written is reported, and gt done still
+// finishes: the record is the only completion write, so its failure is the
+// whole loss and only a warning (gt-ijldj7).
 func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 	t.Parallel()
 	townRoot, db := doneIntentTown(t)
@@ -184,13 +133,6 @@ func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 	want := "couldn't record the turn's end in the intent record of " + doneIntentSeat.String()
 	if !strings.Contains(strings.Join(warned, "\n"), want) {
 		t.Errorf("warnings lack %q:\n%s", want, strings.Join(warned, "\n"))
-	}
-	agent, err := db.Show("gt-gastown-polecat-nux")
-	if err != nil {
-		t.Fatalf("show the agent bead: %v", err)
-	}
-	if got := beads.ParseAgentFields(agent.Description).AgentState; got != string(beads.AgentStateDone) {
-		t.Errorf("agent_state = %q, want done: the bead write after the failed record write did not happen", got)
 	}
 }
 

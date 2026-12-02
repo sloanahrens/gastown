@@ -114,19 +114,20 @@ func TestCloseDescendantsMoleculeNotFound(t *testing.T) {
 	}
 }
 
-// TestDoneStateUpdateMarksAgentDone: after a completed exit the agent bead's
-// hook_bead is cleared, its agent_state is done, and the closed wisps were
-// purged — the rig's directory and the town (hq) database's (gt-j4rxz).
-func TestDoneStateUpdateMarksAgentDone(t *testing.T) {
+// TestDoneStateUpdateRecordsTheTurnEnd: after a completed exit the seat's
+// intent record holds the turn's end — done, and the work bead it was on — and
+// the closed wisps were purged: the rig's directory and the town (hq)
+// database's (gt-j4rxz). The agent bead is not written (gt-4xcr46).
+func TestDoneStateUpdateRecordsTheTurnEnd(t *testing.T) {
 	t.Parallel()
 	db := doneMoleculeDB(true)
 	rec := runDoneStateUpdate(t, db)
-	_, fields, err := beads.GetAgentBead(db, "gt-gastown-polecat-nux")
-	if err != nil || fields == nil {
-		t.Fatalf("agent bead: %+v, %v", fields, err)
+	got := readDoneIntent(t, rec.townRoot)
+	if got.TurnState != string(beads.AgentStateDone) {
+		t.Errorf("turn_state = %q, want done", got.TurnState)
 	}
-	if fields.AgentState != string(beads.AgentStateDone) || fields.HookBead != "" {
-		t.Errorf("agent fields = state %q hook %q, want done and no hook", fields.AgentState, fields.HookBead)
+	if got.LastWorkBead != "gt-base-123" {
+		t.Errorf("last_work_bead = %q, want gt-base-123", got.LastWorkBead)
 	}
 	if rec.purges != 2 {
 		t.Errorf("purges = %d, want the rig's directory and the town's", rec.purges)
@@ -173,6 +174,8 @@ type doneRecorder struct {
 	// can break the read a branch makes about the hooked bead alone.
 	showErrID string
 	showErr   error
+	// townRoot is the town the run records the turn's end in.
+	townRoot string
 
 	mu     *sync.Mutex
 	closes *[]string
@@ -282,6 +285,7 @@ func runDoneStateUpdateReporting(t *testing.T, rec *doneRecorder, exitType strin
 	if err := os.WriteFile(filepath.Join(townRoot, ".beads", "routes.jsonl"), []byte(routes), 0644); err != nil {
 		t.Fatalf("write routes.jsonl: %v", err)
 	}
+	rec.townRoot = townRoot
 	env := doneStateEnv{
 		getenv: envMap(map[string]string{"GT_ROLE": "polecat", "GT_RIG": "gastown", "GT_POLECAT": "nux"}),
 		routed: func(string) beads.Client { return rec },
