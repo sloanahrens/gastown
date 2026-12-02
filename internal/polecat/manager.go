@@ -2063,7 +2063,9 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 	if err != nil {
 		return err
 	}
-	if current.State != StateIdle || current.Issue != "" {
+	// A done seat with no active issue is settled, like an idle bead; the
+	// intent record answers done once the bead no longer records it (gt-t2vwit).
+	if (current.State != StateIdle && current.State != StateDone) || current.Issue != "" {
 		return fmt.Errorf("not a clean idle polecat: state=%s issue=%s", current.State, current.Issue)
 	}
 
@@ -4265,12 +4267,21 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	// grace window) from a session that died mid-work (gt-yteq). batch-aware,
 	// so List() still issues one rig-wide query rather than one per polecat.
 	agentID := m.agentBeadID(name)
-	agentIssue, fields, agentErr := m.lookupAgentBead(agentID, batch)
+	agentIssue, beadFields, agentErr := m.lookupAgentBead(agentID, batch)
 	var agentStateRaw string
-	if agentErr == nil && fields != nil {
-		agentStateRaw = fields.AgentState
+	if agentErr == nil && beadFields != nil {
+		agentStateRaw = beadFields.AgentState
 	}
 	spawning := SpawnGrace(agentStateRaw, AgentBeadUpdatedAt(agentIssue), time.Now(), m.spawnGraceWindow)
+
+	// The hook fallback, the done state and the claim come from the seat's
+	// intent record when it answers, else the agent bead; the spawn grace above
+	// keeps the bead's own state and update time. A record that cannot be read
+	// is an error, never an idle seat.
+	fields, err := m.SeatFields(name, beadFields)
+	if err != nil {
+		return nil, err
+	}
 
 	// Primary source: the work bead itself (status=hooked + assignee).
 	// This is the direct-tracking model introduced in hq-l6mm5.
@@ -4293,7 +4304,7 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	// Compatibility fallback: if legacy hook_bead is still set, only trust it when
 	// it resolves to a currently hooked bead for this assignee. This avoids stale
 	// issue reporting when hook_bead diverges from the work bead state.
-	if agentErr == nil && fields != nil && fields.HookBead != "" {
+	if fields != nil && fields.HookBead != "" {
 		if hookIssue, err := m.beads.Show(fields.HookBead); err == nil &&
 			isCurrentHookedIssueForAssignee(hookIssue, assignee) {
 			state := StateWorking
@@ -4357,7 +4368,7 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	}
 
 	agentState := StateIdle
-	if agentErr == nil && fields != nil {
+	if fields != nil {
 		switch beads.AgentState(strings.TrimSpace(fields.AgentState)) {
 		case beads.AgentStateDone:
 			agentState = StateDone
