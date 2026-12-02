@@ -211,6 +211,9 @@ const (
 	// SourceReworkNumbers is the rework program's document, read apart from
 	// the rework table beside it.
 	SourceReworkNumbers = "rework_numbers"
+	// SourceDeploys is the deploy and staging workflows' runs, the Cloud
+	// section's Deploys block.
+	SourceDeploys = "deploys"
 )
 
 // readStaleFactor is how many of a poll's own intervals a reading may age
