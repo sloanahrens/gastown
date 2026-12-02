@@ -51,8 +51,8 @@ var jobsHeadlineStats = []string{"used_percent", "reclaimed_bytes", "build_cache
 type Jobs struct {
 	Rows []JobRow `json:"rows"`
 	// Worst is the worst of the rows' states, worst first: unknown, overdue,
-	// failed, never_run, no_cadence, refused, deferred, ok. It is empty when
-	// the array held no rows, since nothing was read to judge.
+	// failed, never_run, refused, deferred, ok. It is empty when the array held
+	// no rows, since nothing was read to judge.
 	Worst string `json:"worst"`
 	// ReadFailed and Stale say the rows are the last good ones rather than
 	// current: the hub sets both on the list it keeps across a failed read, and
@@ -234,9 +234,9 @@ func jobsHeadline(stats map[string]int64) *JobStat {
 	return nil
 }
 
-// The ranks of the states a row can be in, worst last. A job that was refused
-// or deferred, never ran, or has no cadence is not ok, but neither is it a
-// failure: it ranks above ok and below one.
+// The ranks of the states a row can be in, worst last. A job that never ran or
+// whose run was refused or deferred ranks above ok and below a failure, while
+// one with no cadence ranks as ok unless its run says otherwise (gt-8c9wde).
 const (
 	jobsRankOK = iota
 	jobsRankWarn
@@ -257,10 +257,11 @@ func jobsRankOf(r JobRow) int {
 	case r.State == jobsStateOff:
 		// A switched-off job ranks as ok, so a refused or deferred run stays neutral.
 		return jobsRankOK
-	case r.State == jobsStateNeverRun, r.State == jobsStateNoCadence,
+	case r.State == jobsStateNeverRun,
 		r.Outcome == jobsOutcomeRefused, r.Outcome == jobsOutcomeDeferred:
 		return jobsRankWarn
 	}
+	// A no-cadence job ranks as ok unless its run failed, was refused or deferred (gt-8c9wde).
 	return jobsRankOK
 }
 
@@ -284,13 +285,13 @@ func jobsWorstLabel(r JobRow) string {
 	case jobsRankFailed:
 		return jobsOutcomeFailed
 	case jobsRankWarn:
-		if r.State == jobsStateNeverRun || r.State == jobsStateNoCadence {
+		if r.State == jobsStateNeverRun {
 			return r.State
 		}
 		return r.Outcome
 	}
-	if r.State == jobsStateOff {
-		// Named ok, not by a state no reader of Worst knows.
+	if r.State == jobsStateOff || r.State == jobsStateNoCadence {
+		// Named ok, not by a state no reader of Worst treats as a problem.
 		return jobsStateOK
 	}
 	return r.State

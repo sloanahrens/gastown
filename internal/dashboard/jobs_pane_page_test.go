@@ -164,6 +164,20 @@ func TestJobsPaneDrawsAnOffJob(t *testing.T) {
 	}
 }
 
+// TestJobsPaneNoCadenceIsNeutral is the page's side of gt-8c9wde: no cadence draws grey.
+func TestJobsPaneNoCadenceIsNeutral(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", "no_cadence", "ok")))
+	if chip := jobRowChip(t, dom, 0); chip.Class != "tag absent" || chip.Text != "◌ no cadence" {
+		t.Errorf("a no_cadence job's chip is %q reading %q, want %q reading %q", chip.Class, chip.Text, "tag absent", "◌ no cadence")
+	}
+	if ico := dom.element(t, "jobsico"); ico.Class != "suico" || ico.Text != "–" {
+		t.Errorf("a pane of only no_cadence jobs wears %q reading %q, want the neutral %q reading %q", ico.Class, ico.Text, "suico", "–")
+	}
+}
+
 // A row draws the last run's age, how long it took, and the headline stat in
 // the unit the stat's name gives: a byte count in GiB, a percentage as itself,
 // and milliseconds as a duration.
