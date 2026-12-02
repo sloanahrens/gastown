@@ -26,9 +26,9 @@ func (f *rollbackFixture) seedSeatHeldBead(t *testing.T, rigName, polecatName, w
 // TestSlingRollbackLeavesASeatAnotherSlingHolds: the intent record a spawn
 // writes names the bead that spawn was for. When it names a different bead,
 // another sling has claimed the seat since, so the deferred sling's rollback
-// must not reset the slot or remove the sandbox and branch under it
-// (gt-7izlwj). Its own seat claim still goes back: a claim belongs to one
-// spawn, so releasing it cannot drop the sling that holds the seat (gt-tnoa6f).
+// must not remove the sandbox and branch under it (gt-7izlwj). Its own seat
+// claim still goes back: a claim belongs to one spawn, so releasing it cannot
+// drop the sling that holds the seat (gt-tnoa6f).
 func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -59,9 +59,6 @@ func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 			if len(f.sb.removed) != 0 || len(f.sb.branches) != 0 {
 				t.Errorf("removed the sandbox or branch of another sling's seat: sandbox %v, branches %v", f.sb.removed, f.sb.branches)
 			}
-			if len(rel.resets) != 0 {
-				t.Errorf("reset the slot of another sling's seat: %v", rel.resets)
-			}
 			if slices.Contains(rel.released, "gt-ug7zed") {
 				t.Errorf("released a bead from a seat another sling holds: %v", rel.released)
 			}
@@ -74,8 +71,8 @@ func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 
 // TestSlingRollbackUndoesTheSeatThisSlingHolds: the intent record naming the
 // bead this sling spawned for is the seat this sling still holds, so the
-// rollback undoes it as it always has: the claim is released, a fresh spawn's
-// sandbox and created branch are removed, and a reused seat's slot is reset.
+// rollback undoes it as it always has: the claim is released, and a fresh
+// spawn's sandbox and created branch are removed.
 func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 	t.Parallel()
 	const agent = "gastown/polecats/Toast"
@@ -86,10 +83,9 @@ func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 		noRecord     bool // the seat has no intent record at all
 		wantRemoved  bool
 		wantBranchRm bool
-		wantReset    bool
 	}{
 		{name: "fresh spawn: claim and created branch removed", hookBead: "", fresh: true, wantRemoved: true, wantBranchRm: true},
-		{name: "reused seat: claim and slot reset", hookBead: "gt-ug7zed", fresh: false, wantReset: true},
+		{name: "reused seat: claim released", hookBead: "gt-ug7zed", fresh: false},
 		// A seat with no record names no other claimant, so the rollback keeps
 		// none of the reserved steps (gt-7izlwj).
 		{name: "no record: claim and created branch removed", fresh: true, noRecord: true, wantRemoved: true, wantBranchRm: true},
@@ -117,9 +113,6 @@ func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 			if got := len(f.sb.branches) == 1; got != tc.wantBranchRm {
 				t.Errorf("branch delete = %v, want %v", f.sb.branches, tc.wantBranchRm)
 			}
-			if got := len(rel.resets) == 1; got != tc.wantReset {
-				t.Errorf("slot reset = %v, want %v", rel.resets, tc.wantReset)
-			}
 			if !slices.Contains(rel.released, "gt-ug7zed") {
 				t.Errorf("work bead released = %v, want gt-ug7zed", rel.released)
 			}
@@ -127,12 +120,12 @@ func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 	}
 }
 
-// TestSlingRollbackKeepsTheSlotAndBranchWhenTheHolderIsUnknown: an intent
-// record that cannot be read, or a rollback with no town root to read it in,
-// does not say who holds the seat, so the rollback leaves the slot and the
-// branch and warns (gt-7izlwj). The seat claim still goes back, because no
-// session will ever exist for this spawn (gt-t8q5).
-func TestSlingRollbackKeepsTheSlotAndBranchWhenTheHolderIsUnknown(t *testing.T) {
+// TestSlingRollbackKeepsTheBranchWhenTheHolderIsUnknown: an intent record
+// that cannot be read, or a rollback with no town root to read it in, does not
+// say who holds the seat, so the rollback leaves the branch and warns
+// (gt-7izlwj). The seat claim still goes back, because no session will ever
+// exist for this spawn (gt-t8q5).
+func TestSlingRollbackKeepsTheBranchWhenTheHolderIsUnknown(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name     string
@@ -172,9 +165,6 @@ func TestSlingRollbackKeepsTheSlotAndBranchWhenTheHolderIsUnknown(t *testing.T) 
 			}
 			if len(f.sb.removed) != 0 || len(f.sb.branches) != 0 {
 				t.Errorf("removed the sandbox or branch without reading who holds the seat: sandbox %v, branches %v", f.sb.removed, f.sb.branches)
-			}
-			if len(rel.resets) != 0 {
-				t.Errorf("reset the slot without reading who holds the seat: %v", rel.resets)
 			}
 			if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, tc.wantWarn) }) {
 				t.Errorf("the unknown holder was not warned about: %q", lines)

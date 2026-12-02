@@ -863,10 +863,6 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// on only the guarded hand-back may restore the bead; the unhook restore
 	// would re-take one another sling has unhooked (gt-moxlb).
 	hookMayHaveLanded := false
-	// restoreOutgoing puts a force-stolen holder's agent-bead state back. The
-	// rollback below runs it, so a sling that fails after the clear leaves the
-	// holder it took the bead from as it was (gt-u0zq0). Nil until a clear runs.
-	var restoreOutgoing func()
 	// unhooked is set once a force re-sling has set the bead open and
 	// unassigned, so the rollback below can give the holder's status and
 	// assignee back instead of leaving the bead open while the old holder
@@ -884,10 +880,6 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// sling no longer holds (gt-moxlb, gt-idly3).
 	restoreDeclined := false
 	restoreReassigned := func() {
-		if restoreOutgoing != nil {
-			restoreOutgoing()
-			restoreOutgoing = nil
-		}
 		// The hook this sling wrote is a claim of its own. A sling that spawned
 		// a polecat gives the bead back with the spawn (rollbackArtifacts); one
 		// that hooked onto a seat that already existed hands it back here,
@@ -908,8 +900,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 			fmt.Fprintf(r.out, "%s %s, rolling back spawned polecat %s...\n", style.Warning.Render("⚠"), reason, newPolecatInfo.PolecatName)
 			r.rollbackArtifacts(newPolecatInfo, r.townRoot, rollbackBeadID, hookWorkDir)
 		}
-		// The bead goes back to the holder this sling took it from, so that
-		// holder's cleared agent-bead state goes back with it (gt-u0zq0).
+		// The bead goes back to the holder this sling took it from (gt-u0zq0).
 		restoreReassigned()
 		if rollbackBeadID == "" {
 			return // this sling has not written to the bead: nothing to restore
@@ -994,16 +985,6 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		if r.opts.dryRun {
 			fmt.Fprintf(r.out, "Would unhook %s from previous assignee\n", beadID)
 		} else {
-			// gt-skwt: clear the outgoing polecat's agent-bead state now,
-			// synchronously (see clearReassignedPolecatState). The restore it
-			// returns is handed to the rollback guard, which runs it if this
-			// sling fails before the bead is committed to the new holder
-			// (gt-u0zq0).
-			assigneeParts := strings.Split(info.Assignee, "/")
-			if len(assigneeParts) >= 3 && assigneeParts[1] == "polecats" {
-				restoreOutgoing = r.clearReassigned(townRoot, info.Assignee)
-			}
-
 			// Unhook the bead from old owner (set status back to open)
 			if err := r.unhook(townRoot, beadID); err != nil {
 				fmt.Fprintf(r.out, "%s Could not unhook bead from old owner: %v\n", style.Dim.Render("Warning:"), err)

@@ -407,11 +407,9 @@ type idleReuseEnv struct {
 	// reworkSeat names the polecat a rework bead goes back to and the branch
 	// its rejected attempt is on, or ok=false for any other bead (gt-lid6d).
 	reworkSeat func(beadID string) (*reworkSeat, bool)
-	// releaseReused hands a polecat this path just reused back to the pool: its
-	// slot goes idle, and the work bead goes back to open when this sling had
-	// already hooked it. A reuse writes the agent bead before the path can
-	// verify the sandbox, so the failures after it have to undo that write
-	// (gt-pa676).
+	// releaseReused hands a polecat this path just reused back to the pool: the
+	// work bead goes back to open when this sling had already hooked it, which
+	// is what the reuse decision reads (gt-pa676).
 	releaseReused func(rigName, polecatName, hookBead string)
 	// seatLive answers the directory cap's question about one polecat
 	// directory: does it hold a live seat? Nil counts every directory, which is
@@ -445,15 +443,15 @@ func realIdleReuseEnv(stores slingStores, t *tmux.Tmux, r *rig.Rig, townRoot, ri
 }
 
 // releaseReusedPolecatWork gives back a polecat this sling reused but could not
-// go on with: its slot goes idle, and the work bead goes back to open when this
-// sling had already hooked it. It is the release a sling rollback applies to a
-// reused seat (gt-7evi4), minus the rollback's restore-to-original-holder step:
-// this path holds no spawn record, so it has no pre-sling hold to restore to.
-// The sandbox predates this sling, so it stays, as a rollback keeps it.
+// go on with: the work bead goes back to open when this sling had already
+// hooked it. It is the release a sling rollback applies to a reused seat
+// (gt-7evi4), minus the rollback's restore-to-original-holder step: this path
+// holds no spawn record, so it has no pre-sling hold to restore to. The
+// sandbox predates this sling, so it stays, as a rollback keeps it.
 func releaseReusedPolecatWork(townRoot, rigName, polecatName, hookBead string) {
 	rel := newPolecatWorkReleaserFn(slingStores{}, townRoot, "")
 	agentID := fmt.Sprintf("%s/polecats/%s", rigName, polecatName)
-	releasePolecatWork(rel, agentID, hookBead, true)
+	releasePolecatWork(rel, agentID, hookBead)
 }
 
 // detectSpawnIntegrationBranch auto-detects the integration branch of the
@@ -662,11 +660,10 @@ func reuseIdlePolecatForSlingWith(
 
 	// The reuse above has already written the agent bead (hook_bead set,
 	// agent_state=spawning), so both failures below hand the polecat back: the
-	// hook reads an open bead as active work, the reuse gate refuses a
-	// hook-still-set seat and FindIdlePolecat skips it, so a polecat left
-	// hooked here holds a pool seat no sling can take until an operator nukes
-	// it (gt-pa676). The fresh path does the same through Remove, which
-	// resets the agent bead (readBackCreatedPolecat).
+	// work bead goes back to open, which is what the reuse decision reads, and
+	// a polecat left hooked here holds a pool seat no sling can take until an
+	// operator nukes it (gt-pa676). The fresh path does the same through
+	// Remove, which resets the agent bead (readBackCreatedPolecat).
 	polecatObj, err := polecatMgr.Get(polecatName)
 	if err != nil {
 		env.releaseReused(rigName, polecatName, opts.HookBead)

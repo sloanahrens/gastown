@@ -44,7 +44,6 @@ func (d *slingDeps) engineDeps() *sling.Deps {
 		StartSession: d.engineStartSession,
 		SpanStart:    d.engineSpanStart,
 
-		ClearReassigned:    d.clearReassigned,
 		RecordReassignment: d.recordReassignment,
 
 		CollectMolecules:      d.collectMolecules,

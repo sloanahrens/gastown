@@ -98,7 +98,6 @@ func (f *fakeSlingDeps) deps() *Deps {
 		},
 		AgentDead:          func(string) bool { return f.agentDead },
 		SurvivingWorkGuard: func(string, string, string) error { return nil },
-		ClearReassigned:    func(string, string) func() { return func() {} },
 		HookDir:            func(string, string, string) string { return "/town/hook" },
 		Hook:               func(string, string, string, string, *FieldUpdates) error { f.hooks++; return nil },
 		RecordReassignment: func(string, string, string, string, string) {},

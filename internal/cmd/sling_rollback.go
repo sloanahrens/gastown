@@ -137,8 +137,8 @@ func (s slingRollback) rollback(spawnInfo *SpawnedPolecatInfo, beadID, hookWorkD
 	}
 
 	// 2. Release the bead — only while it is still hooked to this polecat —
-	// and undo the spawn: a fresh sandbox is removed, a reused one is kept with
-	// its slot reset, and only a branch this sling created may go (gt-7evi4).
+	// and undo the spawn: a fresh sandbox is removed, a reused one is kept,
+	// and only a branch this sling created may go (gt-7evi4).
 	//
 	// No seat claim to drop when there is no spawn: a claim belongs to a spawn
 	// and is dropped by its rollback, so a failure before the spawn has none
@@ -158,9 +158,9 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	// Everything below is written for a seat only this sling holds. The spawn
 	// wrote this sling's bead into the seat's intent record; a sling that
 	// claimed the seat since overwrote it with its own, and releasing the
-	// claim, resetting the slot or removing the sandbox and branch under it
-	// would destroy that sling's work (gt-7izlwj). So read the seat's record
-	// before touching anything.
+	// claim or removing the sandbox and branch under it would destroy that
+	// sling's work (gt-7izlwj). So read the seat's record before touching
+	// anything.
 	//
 	// The read and the release below are two steps, not one atomic step: a
 	// sling can claim the seat in between. No lock spans the two — the window
@@ -210,7 +210,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		if beadID == "" || beadID == heldBead {
 			return
 		}
-		s.giveBackWork(spawnInfo, beadID, hookWorkDir, false)
+		s.giveBackWork(spawnInfo, beadID, hookWorkDir)
 		return
 	}
 
@@ -223,9 +223,8 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 
 	townRoot := s.townRoot
 
-	// Give the work back first: the sandbox removal below resets a fresh
-	// polecat's agent bead, and a kept sandbox needs its slot reset here.
-	s.giveBackWork(spawnInfo, beadID, hookWorkDir, !spawnInfo.FreshSpawn)
+	// Give the work back before the cleanup below.
+	s.giveBackWork(spawnInfo, beadID, hookWorkDir)
 
 	if spawnInfo.FreshSpawn {
 		if sandbox, err := s.openSandbox(townRoot, rigName); err != nil {
@@ -275,9 +274,8 @@ func (s slingRollback) clearSeatClaim(spawnInfo *SpawnedPolecatInfo, bead string
 // giveBackWork hands a failed sling's bead back: work that survives on a
 // branch returns to its pre-sling holder rather than being released (the
 // shared work-survival rule). Both writes are guarded on this seat still
-// holding the bead, so a bead that moved is left alone. resetSlot is the
-// caller's: a fresh spawn's sandbox removal resets the agent bead itself.
-func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookWorkDir string, resetSlot bool) {
+// holding the bead, so a bead that moved is left alone.
+func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookWorkDir string) {
 	rel := s.newReleaser(s.townRoot, hookWorkDir)
 	restored, restoreErr := restoreOriginalHoldIfWorkSurvivesWith(rel, s.survivingWork, s.townRoot, spawnInfo.AgentID(), beadID, spawnInfo.originalHold)
 	if restoreErr != nil {
@@ -289,7 +287,7 @@ func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookW
 	if restored {
 		beadID = ""
 	}
-	releasePolecatWork(rel, spawnInfo.AgentID(), beadID, resetSlot)
+	releasePolecatWork(rel, spawnInfo.AgentID(), beadID)
 }
 
 // seatRecordError is a seat's intent record that cannot be read. Its caller

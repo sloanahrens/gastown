@@ -23,10 +23,8 @@ type fakeWorkReleaser struct {
 	// the drift a status-guarded write declines on.
 	raceStatus string
 	restoreErr error
-	resetErr   error
 	released   []string
 	restored   []string
-	resets     []string
 	annotated  map[string]string
 }
 
@@ -74,11 +72,6 @@ func (f *fakeWorkReleaser) RestoreBead(beadID, expected, expectedStatus, status,
 	return true, nil
 }
 
-func (f *fakeWorkReleaser) ResetSlot(agentID string) error {
-	f.resets = append(f.resets, agentID)
-	return f.resetErr
-}
-
 func (f *fakeWorkReleaser) Annotate(beadID, text string) error {
 	if f.annotated == nil {
 		f.annotated = map[string]string{}
@@ -112,7 +105,7 @@ func TestReleasePolecatWorkComparesAssigneeBeforeRelease(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rel := &fakeWorkReleaser{beads: map[string][2]string{"gt-elvf4": {tc.status, tc.who}}, readErr: tc.readErr, raceTo: tc.raceTo}
-			out := releasePolecatWork(rel, me, "gt-elvf4", false)
+			out := releasePolecatWork(rel, me, "gt-elvf4")
 			if out.Released != tc.wantReleased || (len(rel.released) == 1) != tc.wantReleased {
 				t.Fatalf("released = %v (%v), want %v; note %q", out.Released, rel.released, tc.wantReleased, out.SkipNote)
 			}
@@ -125,33 +118,7 @@ func TestReleasePolecatWorkComparesAssigneeBeforeRelease(t *testing.T) {
 			if tc.raceTo != "" && rel.beads["gt-elvf4"][1] != tc.raceTo {
 				t.Fatalf("the winner's assignment was overwritten: %v", rel.beads["gt-elvf4"])
 			}
-			if len(rel.resets) != 0 {
-				t.Fatalf("resetSlot=false must not reset the slot, got %v", rel.resets)
-			}
 		})
-	}
-}
-
-func TestReleasePolecatWorkResetsSlotOnlyWhenAsked(t *testing.T) {
-	t.Parallel()
-	rel := &fakeWorkReleaser{beads: map[string][2]string{}}
-	out := releasePolecatWork(rel, "gastown/polecats/basalt", "", true)
-	if !out.SlotReset || len(rel.resets) != 1 || rel.resets[0] != "gastown/polecats/basalt" {
-		t.Fatalf("slot reset = %v %v", out.SlotReset, rel.resets)
-	}
-	if len(rel.released) != 0 {
-		t.Fatalf("no bead named, nothing to release: %v", rel.released)
-	}
-}
-
-// A slot reset that fails must not be reported as done: SlotReset is the
-// caller's signal that the polecat's agent bead really went idle (gt-34z9v).
-func TestReleasePolecatWorkReportsSlotResetOnlyOnSuccess(t *testing.T) {
-	t.Parallel()
-	rel := &fakeWorkReleaser{beads: map[string][2]string{}, resetErr: errors.New("dolt down")}
-	out := releasePolecatWork(rel, "gastown/polecats/basalt", "", true)
-	if out.SlotReset {
-		t.Fatal("a failed reset must not report the slot reset")
 	}
 }
 
@@ -389,7 +356,7 @@ func TestRestoreOriginalHoldDeclinedRestoreLeavesTheBeadToRelease(t *testing.T) 
 		t.Fatalf("restored = %v, want nothing written", rel.restored)
 	}
 	// The sling rollback's next step, run as it runs it on handled=false.
-	if out := releasePolecatWork(rel, me, "gt-abc", false); !out.Released {
+	if out := releasePolecatWork(rel, me, "gt-abc"); !out.Released {
 		t.Fatalf("release did not run on the declined bead: %q", out.SkipNote)
 	}
 	if got := rel.beads["gt-abc"]; got != [2]string{"open", ""} {
@@ -417,7 +384,7 @@ func TestReleasePolecatWorkLeavesSubmittedWork(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rel := submittedReleaser{fakeWorkReleaser: &fakeWorkReleaser{beads: map[string][2]string{"gt-x": {"hooked", me}}},
 				submitted: map[string]bool{"gt-x": tc.submitted}, err: tc.err}
-			out := releasePolecatWork(rel, me, "gt-x", false)
+			out := releasePolecatWork(rel, me, "gt-x")
 			if out.Released != tc.want {
 				t.Fatalf("released = %v, want %v (note %q)", out.Released, tc.want, out.SkipNote)
 			}

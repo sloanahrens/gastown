@@ -3988,7 +3988,7 @@ func (h *nukeHookedWork) judged() map[string]polecat.SurvivalVerdict {
 }
 
 func (h *nukeHookedWork) release() {
-	if out := releasePolecatWork(h.rel, h.agentID, h.beadID, false); !out.Released && out.SkipNote != "" {
+	if out := releasePolecatWork(h.rel, h.agentID, h.beadID); !out.Released && out.SkipNote != "" {
 		fmt.Printf("  %s hooked work %s not released: %s\n", style.Dim.Render("○"), h.beadID, out.SkipNote)
 	}
 }

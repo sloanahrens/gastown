@@ -7,8 +7,8 @@ import (
 
 // TestSlingRollbackReleasesItsOwnBead: when another sling has claimed the
 // seat, the failed sling's own bead is still hooked to it. The rollback gives
-// that bead back — released, with no slot reset and no sandbox or branch
-// removal — and leaves the bead the seat now holds alone (gt-t04zom).
+// that bead back — released, with no sandbox or branch removal — and leaves
+// the bead the seat now holds alone (gt-t04zom).
 func TestSlingRollbackReleasesItsOwnBead(t *testing.T) {
 	t.Parallel()
 	const toast = "gastown/polecats/Toast"
@@ -30,9 +30,6 @@ func TestSlingRollbackReleasesItsOwnBead(t *testing.T) {
 	}
 	if slices.Contains(rel.released, "gt-other") || rel.beads["gt-other"] != [2]string{"hooked", pearl} {
 		t.Errorf("touched the bead the seat now holds: released %v, bead %v", rel.released, rel.beads["gt-other"])
-	}
-	if len(rel.resets) != 0 {
-		t.Errorf("reset the slot: %v", rel.resets)
 	}
 	if len(f.sb.removed) != 0 || len(f.sb.branches) != 0 {
 		t.Errorf("removed the sandbox or branch: %v %v", f.sb.removed, f.sb.branches)
@@ -70,8 +67,8 @@ func TestSlingRollbackRestoresItsOwnBead(t *testing.T) {
 	if slices.Contains(rel.released, "gt-own") {
 		t.Errorf("restored bead was also released: %v", rel.released)
 	}
-	if len(rel.resets) != 0 || len(f.sb.removed) != 0 || len(f.sb.branches) != 0 {
-		t.Errorf("undid the seat: resets %v, removed %v, branches %v", rel.resets, f.sb.removed, f.sb.branches)
+	if len(f.sb.removed) != 0 || len(f.sb.branches) != 0 {
+		t.Errorf("undid the seat: removed %v, branches %v", f.sb.removed, f.sb.branches)
 	}
 }
 

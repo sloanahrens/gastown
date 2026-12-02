@@ -23,8 +23,6 @@ type polecatWorkReleaser interface {
 	// still being held by expectedAssignee in expectedStatus, so a bead whose
 	// state moved under the caller is left alone.
 	RestoreBead(beadID, expectedAssignee, expectedStatus, status, assignee string) (restored bool, err error)
-	// ResetSlot clears the polecat agent bead's hook_bead and marks it idle.
-	ResetSlot(agentID string) error
 	// Annotate appends a comment to the bead.
 	Annotate(beadID, text string) error
 }
@@ -39,37 +37,29 @@ var releasableHookStatuses = map[string]bool{
 
 // workReleaseOutcome reports what releasePolecatWork did, for tests and logs.
 type workReleaseOutcome struct {
-	Released  bool   // the work bead was returned to open
-	SkipNote  string // why the bead was left alone, when it was
-	SlotReset bool   // the polecat's agent bead was reset to idle
+	Released bool   // the work bead was returned to open
+	SkipNote string // why the bead was left alone, when it was
 }
 
 // releasePolecatWork is the one "give the work back" step shared by
 // `gt polecat nuke` and sling rollback (gt-vm5g4, gt-7evi4).
 //
-//  1. Compare-and-release: the bead is returned to open only while it is still
-//     hooked/in_progress to agentID. The status is read first; the write is
-//     guarded atomically by bd (--if-assignee), so a bead re-slung to someone
-//     else between the read and the write is left untouched. The guarded write
-//     is also the sanctioned claim transfer: bd refuses a plain assignee write
-//     on an in_progress bead that someone else holds.
-//  2. When resetSlot is set, clear the polecat's hook_bead and mark its slot
-//     idle. Callers that are about to remove the sandbox pass false: removal
-//     resets the agent bead itself.
+// Compare-and-release: the bead is returned to open only while it is still
+// hooked/in_progress to agentID. The status is read first; the write is
+// guarded atomically by bd (--if-assignee), so a bead re-slung to someone
+// else between the read and the write is left untouched. The guarded write
+// is also the sanctioned claim transfer: bd refuses a plain assignee write
+// on an in_progress bead that someone else holds.
+//
+// The seat's state lives in its intent record, not its agent bead, so a
+// release writes no agent bead.
 //
 // Best-effort: failures are printed and reported, never returned, because
 // both callers are already on a teardown path that must keep going.
-func releasePolecatWork(r polecatWorkReleaser, agentID, beadID string, resetSlot bool) workReleaseOutcome {
+func releasePolecatWork(r polecatWorkReleaser, agentID, beadID string) workReleaseOutcome {
 	var out workReleaseOutcome
 	if beadID != "" {
 		out = releaseHeldBead(r, agentID, beadID)
-	}
-	if resetSlot {
-		if err := r.ResetSlot(agentID); err != nil {
-			fmt.Printf("  %s Could not reset slot for %s: %v\n", style.Dim.Render("Warning:"), agentID, err)
-		} else {
-			out.SlotReset = true
-		}
 	}
 	return out
 }
@@ -168,14 +158,6 @@ func (r bdPolecatWorkReleaser) ReleaseBead(beadID, expectedAssignee string) (boo
 
 func (r bdPolecatWorkReleaser) RestoreBead(beadID, expectedAssignee, expectedStatus, status, assignee string) (bool, error) {
 	return beads.TransferIfHeld(r.stores.open(beads.ResolveHookDir(r.townRoot, beadID, r.hookWorkDir)), beadID, expectedAssignee, expectedStatus, status, assignee)
-}
-
-func (r bdPolecatWorkReleaser) ResetSlot(agentID string) error {
-	// Same reset a --force reassignment applies to the outgoing polecat
-	// (gt-skwt): hook_bead cleared, agent_state idle. The error is returned so
-	// the caller only reports the slot reset when it really was (gt-34z9v).
-	_, err := clearReassignedPolecatStateE(r.stores, r.townRoot, agentID)
-	return err
 }
 
 func (r bdPolecatWorkReleaser) Annotate(beadID, text string) error {

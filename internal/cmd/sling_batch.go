@@ -448,8 +448,8 @@ func openSpawnedPolecatSandbox(townRoot, rigName string) (spawnedPolecatSandbox,
 //
 //   - The work bead is released only while it is still hooked to this polecat
 //     (releasePolecatWork's compare-and-release).
-//   - A freshly spawned sandbox is removed; a reused persistent sandbox is kept
-//     and its slot reset to idle.
+//   - A freshly spawned sandbox is removed; a reused persistent sandbox is
+//     kept.
 //   - Only a branch this sling created, on a sandbox this sling created, is a
 //     candidate for deletion, and deletePolecatBranch still keeps it when its
 //     tip is not on a remote. A resumed branch is never deleted.

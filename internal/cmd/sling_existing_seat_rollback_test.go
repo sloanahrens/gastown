@@ -175,11 +175,6 @@ func TestSlingOntoExistingSeatHandsBackHookAfterFailure(t *testing.T) {
 				h.wantCalls("restore bead", "restore bead "+beadID+" "+tc.want[0]+" "+tc.want[1])
 				h.wantCalls("restore raw fields", "restore raw fields "+beadID)
 			}
-			if tc.force {
-				// The force unhook cleared the outgoing polecat's agent bead;
-				// the same rollback puts it back (gt-u0zq0).
-				h.wantCalls("restore reassigned", "restore reassigned gastown/polecats/pearl")
-			}
 			// No spawn, so the hand-back is the only rollback of the hook: no
 			// spawn rollback runs and no molecule is burned.
 			h.wantCalls("rollback")
