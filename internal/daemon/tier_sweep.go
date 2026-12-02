@@ -2928,11 +2928,19 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 	var started tierSweepLaunch
 
 	// A result already in the run's directory answers this stage with no
-	// launch: a cycle that died between the run finishing and folding its
-	// result reads it here, and the run is not started a second time.
+	// launch, unless it finished at or before the stage's freshAfter: then the
+	// run that left it is taken down, its directory is reset, and this stage
+	// launches a fresh run (gt-fmlzbk).
 	if res, err := sweeprunner.Read(spec.OutDir, spec.Rig, spec.SHA); err == nil {
+		if !tierSweepResultStale(res.Finished, st.freshAfter) {
+			stop()
+			return d.tierSweepRunnerStageResult(st, spec, res, started, stageStart)
+		}
 		stop()
-		return d.tierSweepRunnerStageResult(st, spec, res, started, stageStart)
+		if err := d.tierSweepResetRun(spec.OutDir); err != nil {
+			return tierSweepRunnerNoResultStage(started, err, false)
+		}
+		d.logger.Printf("tier_sweep: %s: discarding the stale result for %s; launching a fresh run", spec.Rig, shortSHA(spec.SHA))
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		// The file is there and is not a result this run can use, and results
 		// are published by rename: nothing will rewrite it, so the verdict is
