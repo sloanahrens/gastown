@@ -294,13 +294,7 @@ type Summary struct {
 	KeptError string `json:"kept_error,omitempty"`
 }
 
-// Proc is one busy process.
-type Proc struct {
-	Name string  `json:"name"`
-	CPU  float64 `json:"cpu"`
-}
-
-// Machine is the host's busyness and what is burning it.
+// Machine is the host's busyness.
 type Machine struct {
 	// Load1, Load5 and Load15 are the load averages. macOS counts running
 	// threads in them, so they run far past the core count on a half-idle
@@ -323,7 +317,6 @@ type Machine struct {
 	// thresholds of its own. Absent for a host with CPU to spare and for one
 	// that reported no idle reading, which the strip shows as a dash.
 	HostState string    `json:"host_state,omitempty"`
-	Top       []Proc    `json:"top"`
 	At        time.Time `json:"at"`
 }
 
@@ -1177,7 +1170,7 @@ type Config struct {
 	Summary func() Summary
 	// Health reads the daemon's health report from disk.
 	Health func() Health
-	// Machine samples load and the busiest processes.
+	// Machine samples the host's load and CPU.
 	Machine func() (Machine, error)
 	// Cloud reads the cloud patrol's latest report from its reports directory.
 	Cloud func() *Cloud
