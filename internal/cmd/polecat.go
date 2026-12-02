@@ -827,13 +827,13 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 		if err := seatReadErrs[name]; err != nil {
 			seatWorkErr = err
 		}
-		// Grace is dated by the agent bead's own last write: a bead that
-		// still says spawning and was touched inside the window is a
-		// dispatch in flight, not a stall.
+		// Grace is dated by the seat's own clock: a seat that still says
+		// spawning and was written inside the window is a dispatch in flight,
+		// not a stall.
 		env := polecatListInventoryEnv(r.Path, r.Name, name, mrIndex,
 			polecatActiveMRReader{index: mrIndex, bd: hookIssues},
 			polecatSpawnFacts{
-				UpdatedAt: polecat.AgentBeadUpdatedAt(agentBead),
+				UpdatedAt: polecatListSpawnClock(townRoot, r.Name, name, polecat.AgentBeadUpdatedAt(agentBead)),
 				Grace:     spawnWindow,
 				Now:       now,
 			})
@@ -873,6 +873,30 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	}
 
 	return seats
+}
+
+// polecatListSpawnClock dates a seat's spawn grace from its intent record: the
+// sling the record holds, else the record's last write, else the agent bead's
+// last write for a record silent on both. An unreadable record answers the zero
+// time, so the seat gets no grace rather than one dated by a bead the record may
+// have moved past — SpawnGrace reads a zero clock as no grace, and the seat
+// stalls, the verdict a record nobody can read fails toward.
+//
+// A seat created before intent records existed has no record: intent.Read
+// answers the zero record without an error, so the agent bead's time dates it
+// until a record is written for it.
+func polecatListSpawnClock(townRoot, rigName, polecatName string, beadUpdated time.Time) time.Time {
+	rec, err := intent.Read(townRoot, polecatIntentSeat(rigName, polecatName))
+	if err != nil {
+		return time.Time{}
+	}
+	if !rec.SlungAt.IsZero() {
+		return rec.SlungAt
+	}
+	if !rec.UpdatedAt.IsZero() {
+		return rec.UpdatedAt
+	}
+	return beadUpdated
 }
 
 // filterPolecatNames returns names narrowed to the one entry equal to only.
