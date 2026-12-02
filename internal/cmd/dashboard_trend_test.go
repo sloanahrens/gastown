@@ -3,12 +3,10 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -273,86 +271,54 @@ func TestBuildTrendKeepsEveryStageUnderTheCap(t *testing.T) {
 	}
 }
 
-// The load history file is trimmed at startup, tolerates garbage and a missing
-// file, and gains a line per append.
-func TestBuildTrendLoadHistoryFile(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
-	l := newDashLoads(dir, func() time.Time { return now })
-	if pts := l.points(); len(pts) != 0 {
-		t.Fatalf("a missing file must be no history, got %+v", pts)
-	}
-
-	path := filepath.Join(dir, ".runtime", "dashboard-load.jsonl")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	old := now.Add(-30 * time.Hour)
-	recent := now.Add(-time.Hour)
-	body := "not a sample\n" +
-		`{"at":"` + old.Format(time.RFC3339) + `","load":1.5}` + "\n" +
-		`{"at":"` + recent.Format(time.RFC3339) + `","load":3.25}` + "\n"
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	l = newDashLoads(dir, func() time.Time { return now })
-	pts := l.points()
-	if len(pts) != 1 || pts[0].Load != 3.25 || !pts[0].At.Equal(recent) {
-		t.Fatalf("points = %+v, want only the recent sample", pts)
-	}
-	after, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(after), "not a sample") || strings.Contains(string(after), old.Format(time.RFC3339)) {
-		t.Errorf("startup must trim the file, got %q", after)
-	}
-
-	l.append(now.Add(-time.Minute), 5.5)
-	pts = l.points()
-	if len(pts) != 2 || pts[1].Load != 5.5 {
-		t.Fatalf("after append = %+v", pts)
-	}
-	after, err = os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(after), `"load":5.5`) {
-		t.Errorf("append must write the file, got %q", after)
-	}
-}
-
-// TestDashLoadsPointsJoinsFileAndMemory: points() joins the file's in-window
-// samples with the in-window memory samples, one per instant with the memory
-// value kept on a tie, oldest first. The file is read on each call, so a sample
-// another writer appends reaches the page, and a read-only writer's memory still
-// serves the page.
-func TestDashLoadsPointsJoinsFileAndMemory(t *testing.T) {
+// TestDashLoadsWritesNothing: the daemon keeps the history file, so the
+// dashboard's append records in memory and creates no file, and points still
+// joins the samples the daemon wrote with the ones in memory.
+func TestDashLoadsWritesNothing(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
 	pt := func(d time.Duration, load float64) dashboard.LoadPoint {
 		return dashboard.LoadPoint{At: now.Add(-d), Load: load}
 	}
-	// refuse makes the writer's next create fail as a read-only town does.
-	refuse := func(l *dashLoads) {
-		l.openFile = func(name string, _ int, _ fs.FileMode) (*os.File, error) {
-			return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EROFS}
+
+	t.Run("append creates no file", func(t *testing.T) {
+		t.Parallel()
+		l := newDashLoads(t.TempDir(), func() time.Time { return now })
+		l.append(now.Add(-time.Hour), 1)
+		l.append(now.Add(-10*time.Minute), 2)
+
+		if _, err := os.Stat(l.path); err == nil {
+			t.Fatalf("append created %s; the daemon writes the history file", l.path)
 		}
-	}
-	// daemon replaces the history file with these samples.
-	daemon := func(t *testing.T, path string, pts ...dashboard.LoadPoint) {
-		var b []byte
-		for _, p := range pts {
-			b = loadLine(b, p)
+		want := []dashboard.LoadPoint{pt(time.Hour, 1), pt(10*time.Minute, 2)}
+		if got := l.points(); !sameLoadPoints(got, want) {
+			t.Errorf("points() = %+v, want the two appended samples %+v", got, want)
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
+	})
+
+	t.Run("points joins the daemon's file with memory", func(t *testing.T) {
+		t.Parallel()
+		l := newDashLoads(t.TempDir(), func() time.Time { return now })
+		writeLoadHistory(t, l.path, pt(2*time.Hour, 1), pt(30*time.Minute, 4))
+		l.append(now.Add(-time.Hour), 2)
+
+		want := []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2), pt(30*time.Minute, 4)}
+		if got := l.points(); !sameLoadPoints(got, want) {
+			t.Errorf("points() = %+v, want the file's samples joined with the memory sample %+v", got, want)
 		}
-		if err := os.WriteFile(path, b, 0o644); err != nil {
-			t.Fatal(err)
-		}
+	})
+}
+
+// TestDashLoadsPointsJoinsFileAndMemory: points() joins the daemon's in-window
+// file samples with the in-window memory samples, one per instant with the
+// memory value kept on a tie, oldest first. The file is read on each call, so a
+// sample the daemon appends reaches the page, a line that is not a sample is
+// skipped, and a file that cannot be read leaves the memory samples serving.
+func TestDashLoadsPointsJoinsFileAndMemory(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
+	pt := func(d time.Duration, load float64) dashboard.LoadPoint {
+		return dashboard.LoadPoint{At: now.Add(-d), Load: load}
 	}
 
 	tests := []struct {
@@ -363,73 +329,45 @@ func TestDashLoadsPointsJoinsFileAndMemory(t *testing.T) {
 		{
 			name: "file only",
 			setup: func(t *testing.T, l *dashLoads) {
-				daemon(t, l.path, pt(2*time.Hour, 1), pt(30*time.Minute, 4))
+				writeLoadHistory(t, l.path, pt(2*time.Hour, 1), pt(30*time.Minute, 4))
 			},
 			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(30*time.Minute, 4)},
 		},
 		{
 			name: "memory only",
 			setup: func(t *testing.T, l *dashLoads) {
-				refuse(l)
 				l.append(now.Add(-time.Hour), 1)
 				l.append(now.Add(-10*time.Minute), 2)
 			},
 			want: []dashboard.LoadPoint{pt(time.Hour, 1), pt(10*time.Minute, 2)},
 		},
 		{
-			name: "memory newer than the file",
-			setup: func(t *testing.T, l *dashLoads) {
-				l.append(now.Add(-2*time.Hour), 1)
-				l.append(now.Add(-time.Hour), 2)
-				refuse(l)
-				l.append(now.Add(-30*time.Minute), 3)
-				l.append(now.Add(-10*time.Minute), 4)
-			},
-			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2), pt(30*time.Minute, 3), pt(10*time.Minute, 4)},
-		},
-		{
 			name: "file and memory at one instant",
 			setup: func(t *testing.T, l *dashLoads) {
-				refuse(l)
 				l.append(now.Add(-time.Hour), 2)
-				daemon(t, l.path, pt(2*time.Hour, 1), pt(time.Hour, 9))
+				writeLoadHistory(t, l.path, pt(2*time.Hour, 1), pt(time.Hour, 9))
 			},
 			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2)},
-		},
-		{
-			name: "missing file",
-			setup: func(t *testing.T, l *dashLoads) {
-				l.append(now.Add(-2*time.Hour), 1)
-				if err := os.Remove(l.path); err != nil {
-					t.Fatal(err)
-				}
-				refuse(l)
-				l.append(now.Add(-time.Hour), 2)
-			},
-			want: []dashboard.LoadPoint{pt(2*time.Hour, 1), pt(time.Hour, 2)},
-		},
-		{
-			name: "empty file",
-			setup: func(t *testing.T, l *dashLoads) {
-				refuse(l)
-				l.append(now.Add(-time.Hour), 2)
-				daemon(t, l.path)
-			},
-			want: []dashboard.LoadPoint{pt(time.Hour, 2)},
 		},
 		{
 			name: "file holding only old samples",
 			setup: func(t *testing.T, l *dashLoads) {
-				refuse(l)
 				l.append(now.Add(-time.Hour), 2)
-				daemon(t, l.path, pt(30*time.Hour, 1))
+				writeLoadHistory(t, l.path, pt(30*time.Hour, 1))
+			},
+			want: []dashboard.LoadPoint{pt(time.Hour, 2)},
+		},
+		{
+			name: "a line with no time is not a sample",
+			setup: func(t *testing.T, l *dashLoads) {
+				l.append(now.Add(-time.Hour), 2)
+				writeLoadHistory(t, l.path, dashboard.LoadPoint{Load: 1})
 			},
 			want: []dashboard.LoadPoint{pt(time.Hour, 2)},
 		},
 		{
 			name: "unreadable file",
 			setup: func(t *testing.T, l *dashLoads) {
-				refuse(l)
 				l.append(now.Add(-time.Hour), 2)
 				if err := os.MkdirAll(l.path, 0o755); err != nil {
 					t.Fatal(err)
@@ -442,12 +380,31 @@ func TestDashLoadsPointsJoinsFileAndMemory(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			l := newDashLoads(t.TempDir(), func() time.Time { return now })
-			l.logf = func(string, ...any) {}
 			tt.setup(t, l)
 			if got := l.points(); !sameLoadPoints(got, tt.want) {
 				t.Errorf("points() = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+// writeLoadHistory writes the history file the way the daemon's append leaves
+// it: one load sample per line.
+func writeLoadHistory(t *testing.T, path string, pts ...dashboard.LoadPoint) {
+	t.Helper()
+	var b []byte
+	for _, p := range pts {
+		line, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = append(append(b, line...), '\n')
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -1747,50 +1704,6 @@ func TestPolecatOfAssignee(t *testing.T) {
 	}
 }
 
-// TestDashLoadsTrimsTheFilePeriodically: a long-lived dashboard samples the
-// host about every 10s, so the file must not grow with every sample ever
-// taken. Past a bounded number of appends the writer rewrites it with just
-// the kept window, which is the only thing that removes a sample the window
-// has rolled past (gt-2czgm).
-func TestDashLoadsTrimsTheFilePeriodically(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	start := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
-	cur := start
-	l := newDashLoads(dir, func() time.Time { return cur })
-	path := filepath.Join(dir, ".runtime", "dashboard-load.jsonl")
-
-	// Three samples land inside the window.
-	stale := []time.Time{start, start.Add(-time.Hour), start.Add(-2 * time.Hour)}
-	for i, at := range stale {
-		l.append(at, float64(i)+1)
-	}
-
-	// Two days pass: those samples are now outside the 24h window, so only a
-	// rewrite can clear them from the file.
-	cur = start.Add(48 * time.Hour)
-	for i := 0; i < loadRewriteEvery; i++ {
-		l.append(cur.Add(time.Duration(i)*time.Second), 9.5)
-	}
-
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, at := range stale {
-		if strings.Contains(string(body), at.Format(time.RFC3339)) {
-			t.Errorf("the file still holds the trimmed sample %s; a periodic rewrite must drop it", at.Format(time.RFC3339))
-		}
-	}
-	// The rewrite is a temp file renamed into place, so nothing is left over.
-	if leftovers, _ := filepath.Glob(filepath.Join(dir, ".runtime", "dashboard-load-*.jsonl")); len(leftovers) != 0 {
-		t.Errorf("temp files left behind: %v", leftovers)
-	}
-	if fi, err := os.Stat(path); err == nil && fi.Mode().Perm() != 0o644 {
-		t.Errorf("file mode = %v, want 0644", fi.Mode().Perm())
-	}
-}
-
 // TestBuildRecentLandingsCarriesThePolecatTime covers the column's row data: a
 // landing's record carries the time its bead's polecat seats spent hooked on
 // it, with the attempts that make it up and the bound the record marks, lower
@@ -2229,99 +2142,6 @@ func TestDashboardLandingsNoRowAfterNow(t *testing.T) {
 			t.Errorf("%s at %v is after now %v", row.Bead, row.At.UTC(), now)
 		}
 	}
-}
-
-// A load history on a read-only town is a state, not a failure: the first create
-// the filesystem refuses latches the writer and logs one line, the writer stops
-// trying until the dashboard restarts, and the in-memory history keeps serving
-// the page. The load series is the dashboard writer this package holds; the size
-// reports and the spend watch file are covered in internal/dashboard. The report
-// files are written by internal/daemon, not this package, so it has no case for them.
-func TestWriterReadOnly(t *testing.T) {
-	t.Parallel()
-
-	t.Run("load_series", loadSeriesReadOnly)
-}
-
-// A writer built with no logf still latches on a read-only refusal: the load
-// series stops trying and does not panic on the line it would have written.
-func TestLatchReadOnlyNilLogger(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
-	l := newDashLoads(t.TempDir(), func() time.Time { return now })
-	l.logf = nil
-	var opens int
-	l.openFile = func(name string, _ int, _ fs.FileMode) (*os.File, error) {
-		opens++
-		return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EROFS}
-	}
-
-	for i := range 3 {
-		l.append(now.Add(time.Duration(i)*time.Second), float64(i))
-	}
-	if opens != 1 {
-		t.Errorf("a nil logf let the read-only history be opened %d times, want one attempt", opens)
-	}
-	if pts := l.points(); len(pts) != 3 {
-		t.Errorf("the in-memory history holds %d points, want the 3 appended", len(pts))
-	}
-}
-
-// loadSeriesReadOnly is the load series' read-only case: the append and the
-// rewrite each latch on the first refusal.
-func loadSeriesReadOnly(t *testing.T) {
-	t.Parallel()
-
-	erofs := func(name string) error { return &fs.PathError{Op: "open", Path: name, Err: syscall.EROFS} }
-	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.Local)
-
-	t.Run("append", func(t *testing.T) {
-		t.Parallel()
-		l := newDashLoads(t.TempDir(), func() time.Time { return now })
-		var opens int
-		var logs []string
-		l.openFile = func(name string, _ int, _ fs.FileMode) (*os.File, error) {
-			opens++
-			return nil, erofs(name)
-		}
-		l.logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-
-		for i := range 3 {
-			l.append(now.Add(time.Duration(i)*time.Second), float64(i))
-		}
-		if opens != 1 {
-			t.Errorf("the read-only history was opened %d times, want one attempt", opens)
-		}
-		if len(logs) != 1 {
-			t.Errorf("the read-only history logged %d lines, want one: %q", len(logs), logs)
-		}
-		if pts := l.points(); len(pts) != 3 {
-			t.Errorf("the in-memory history holds %d points, want the 3 appended", len(pts))
-		}
-	})
-
-	t.Run("rewrite", func(t *testing.T) {
-		t.Parallel()
-		l := newDashLoads(t.TempDir(), func() time.Time { return now })
-		var creates int
-		var logs []string
-		l.createTemp = func(dir, pattern string) (*os.File, error) {
-			creates++
-			return nil, erofs(filepath.Join(dir, pattern))
-		}
-		l.logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-
-		l.append(now, 1)
-		l.rewrite(l.points())
-		l.append(now.Add(time.Second), 2)
-		if creates != 1 {
-			t.Errorf("the read-only rewrite created %d files, want one attempt", creates)
-		}
-		if len(logs) != 1 {
-			t.Errorf("the read-only rewrite logged %d lines, want one: %q", len(logs), logs)
-		}
-	})
 }
 
 // rejectedFieldsFor builds the batched reader buildRecentLandings takes, from

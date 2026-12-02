@@ -3,8 +3,6 @@ package cmd
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
-	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -23,7 +21,8 @@ import (
 // The trend panel is the last 24 hours: landings and rejections by local hour,
 // the gate and om time of the newest landings, and the host load seen in each
 // hour. The landings and stage lines come from the readers the om panel
-// already uses; the load history is the one thing the dashboard writes.
+// already uses; the load history is the daemon's file, which this page reads
+// and joins with the samples the machine poll keeps in memory.
 
 const (
 	trendHours     = 24
@@ -1043,108 +1042,39 @@ type loadSample struct {
 	Load float64   `json:"load"`
 }
 
-// dashLoads is the dashboard's record of the host's load: one sample per
-// machine poll, appended to <town>/.runtime/dashboard-load.jsonl so a restart
-// keeps the 24-hour trend. That file is the only thing the dashboard writes. A
-// missing or unreadable file is no history, never an error the page shows.
+// dashLoads is the dashboard's record of the host's load: one in-memory sample
+// per machine poll, joined with the daemon's history file at
+// <town>/.runtime/dashboard-load.jsonl. The daemon appends that file on its
+// heartbeat; the dashboard only reads it, and writes nothing. A missing or
+// unreadable file is no history, never an error the page shows.
 type dashLoads struct {
 	path string
 	now  func() time.Time
-	// openFile and createTemp make the history's append and rewrite files. They
-	// are fields so a test refuses the create the way a read-only town does.
-	openFile   func(name string, flag int, perm fs.FileMode) (*os.File, error)
-	createTemp func(dir, pattern string) (*os.File, error)
-	// logf writes the one line a read-only history earns.
-	logf func(format string, args ...any)
 
 	mu  sync.Mutex
 	pts []dashboard.LoadPoint
-	// sinceRewrite counts the appends since the file was last rewritten
-	// wholesale, so a long-lived run trims it periodically instead of
-	// appending forever (gt-2czgm).
-	sinceRewrite int
-	// readOnly is set by the first create the filesystem refuses as read-only.
-	// The writer stops trying until the dashboard restarts; the in-memory
-	// history keeps serving the page.
-	readOnly bool
 }
-
-// refused handles a create or a directory make that failed. A refusal the
-// filesystem gives as read-only latches the writer and logs once; any other
-// failure is left as it always was, a write that did not land.
-func (l *dashLoads) refused(err error) {
-	if !dashboard.IsReadOnlyErr(err) || l.readOnly {
-		return
-	}
-	l.readOnly = true
-	if l.logf != nil {
-		l.logf("the load history %s is read-only (%v); it is kept in memory until the dashboard restarts", l.path, err)
-	}
-}
-
-// loadRewriteEvery is how many appends the writer lets accumulate before it
-// rewrites the file with just the kept window. The hub samples about every
-// 10s while a page is open, so this is roughly an hour's drift past a
-// 24-hour window before the file is trimmed back.
-const loadRewriteEvery = 360
 
 func newDashLoads(townRoot string, now func() time.Time) *dashLoads {
-	l := &dashLoads{
-		path:       filepath.Join(constants.TownRuntimePath(townRoot), "dashboard-load.jsonl"),
-		now:        now,
-		openFile:   os.OpenFile,
-		createTemp: os.CreateTemp,
-		logf: func(format string, args ...any) {
-			fmt.Fprintf(os.Stderr, "dashboard: "+format+"\n", args...)
-		},
+	return &dashLoads{
+		path: filepath.Join(constants.TownRuntimePath(townRoot), "dashboard-load.jsonl"),
+		now:  now,
 	}
-	read := l.read()
-	l.pts = l.trim(read)
-	if len(read) > 0 {
-		l.rewrite(l.pts)
-	}
-	return l
 }
 
-// append records one machine sample in memory and appends it to the file. A
-// write that fails leaves the in-memory history serving the page.
-//
-// Every loadRewriteEvery appends it rewrites the file with just the kept
-// window, so the file does not grow with every sample a long-lived dashboard
-// ever took. The hub samples about every 10s while a page is open, so the file
-// drifts at most an hour past the window before it is trimmed (gt-2czgm).
+// append records one machine sample in memory. The history file belongs to the
+// daemon, which appends each heartbeat, so this writer touches no file: the
+// sample reaches the trend through points' join with the daemon's samples.
 func (l *dashLoads) append(at time.Time, load float64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.pts = l.trim(append(l.pts, dashboard.LoadPoint{At: at, Load: load}))
-	if len(l.pts) == 0 || l.readOnly {
-		return
-	}
-	l.sinceRewrite++
-	if l.sinceRewrite >= loadRewriteEvery {
-		l.sinceRewrite = 0
-		l.rewrite(l.pts)
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
-		l.refused(err)
-		return
-	}
-	f, err := l.openFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		l.refused(err)
-		return
-	}
-	defer func() { _ = f.Close() }()
-	_, _ = f.Write(loadLine(nil, l.pts[len(l.pts)-1]))
 }
 
 // points returns the load history, oldest first: the file's in-window samples
 // joined with the in-window memory samples, one per instant and the memory value
 // kept on a tie. The file is read on each call, with no cache, since the daemon
-// appends to it. The file holds one day only while this writer can rewrite it,
-// every loadRewriteEvery appends; where it cannot write (the pod, a read-only
-// town) it adds nothing, so the file stays as the last write left it.
+// appends to it and trims it to the same window.
 func (l *dashLoads) points() []dashboard.LoadPoint {
 	fromFile := l.trim(l.read())
 	l.mu.Lock()
@@ -1195,52 +1125,4 @@ func (l *dashLoads) trim(pts []dashboard.LoadPoint) []dashboard.LoadPoint {
 		}
 	}
 	return kept
-}
-
-// rewrite replaces the file with the kept samples, trimming what a previous
-// run left behind. The write goes to a temp file renamed over the target, so a
-// concurrent reader — a second dashboard, or a restart racing this write —
-// never sees a partially written history (gt-2czgm).
-func (l *dashLoads) rewrite(pts []dashboard.LoadPoint) {
-	dir := filepath.Dir(l.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		l.refused(err)
-		return
-	}
-	var b []byte
-	for _, p := range pts {
-		b = loadLine(b, p)
-	}
-	tmp, err := l.createTemp(dir, "dashboard-load-*.jsonl")
-	if err != nil {
-		l.refused(err)
-		return
-	}
-	name := tmp.Name()
-	if _, err := tmp.Write(b); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		return
-	}
-	// CreateTemp makes the file 0600; the history was 0644 and other readers
-	// (an operator, a second dashboard run by the same user) expect it.
-	if err := os.Chmod(name, 0o644); err != nil {
-		_ = os.Remove(name)
-		return
-	}
-	if err := os.Rename(name, l.path); err != nil {
-		_ = os.Remove(name)
-	}
-}
-
-func loadLine(b []byte, p dashboard.LoadPoint) []byte {
-	line, err := json.Marshal(loadSample{At: p.At, Load: p.Load})
-	if err != nil {
-		return b
-	}
-	return append(append(b, line...), '\n')
 }
