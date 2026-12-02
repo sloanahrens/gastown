@@ -247,3 +247,62 @@ func TestAppendEvents(t *testing.T) {
 		refused(t, path, line(t, "a", 11), []Alert{alert("b", 12)})
 	})
 }
+
+func TestReadEvents(t *testing.T) {
+	t.Parallel()
+
+	t.Run("good lines come back in file order and bad lines are skipped", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "events.jsonl")
+		noID := `{"at":"2026-12-01T11:10:00Z","title":"no id"}`
+		data := eventY + "\nnot json\n\n" + noID + "\nnull\n" + eventX + "\n"
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+		got, err := ReadEvents(path)
+		if err != nil {
+			t.Fatalf("ReadEvents: %v", err)
+		}
+		if len(got) != 2 || got[0].ID != "y" || got[1].ID != "x" {
+			t.Errorf("ReadEvents returned %d alerts, want y then x", len(got))
+		}
+	})
+
+	t.Run("only the last 100 alerts are returned", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "events.jsonl")
+		var data strings.Builder
+		for i := range 105 {
+			fmt.Fprintf(&data, `{"id":"n%03d","title":"t"}`+"\n", i)
+		}
+		if err := os.WriteFile(path, []byte(data.String()), 0o644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+		got, err := ReadEvents(path)
+		if err != nil {
+			t.Fatalf("ReadEvents: %v", err)
+		}
+		if len(got) != 100 || got[0].ID != "n005" || got[99].ID != "n104" {
+			t.Errorf("ReadEvents returned %d alerts, want the 100 from n005 to n104", len(got))
+		}
+	})
+
+	t.Run("a missing file has no alerts and no error", func(t *testing.T) {
+		t.Parallel()
+		got, err := ReadEvents(filepath.Join(t.TempDir(), "absent.jsonl"))
+		if err != nil || len(got) != 0 {
+			t.Errorf("ReadEvents on a missing file: %d alerts, error %v; want none and no error", len(got), err)
+		}
+	})
+
+	t.Run("a path that cannot be read is an error", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "events.jsonl")
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatalf("make a directory at the path: %v", err)
+		}
+		if _, err := ReadEvents(path); err == nil {
+			t.Error("ReadEvents on a directory: no error")
+		}
+	})
+}

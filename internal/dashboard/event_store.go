@@ -100,3 +100,28 @@ func AppendEvents(path string, alerts []Alert) error {
 	}
 	return nil
 }
+
+// ReadEvents returns the alerts the events file at path keeps, in file order,
+// at most the last eventStoreLimit. Lines that do not parse or carry no id are
+// skipped; a missing file has no alerts and no error.
+func ReadEvents(path string) ([]Alert, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("event store: read %s: %w", path, err)
+	}
+	var alerts []Alert
+	for _, raw := range bytes.Split(data, []byte("\n")) {
+		var a Alert
+		if json.Unmarshal(raw, &a) != nil || a.ID == "" {
+			continue
+		}
+		alerts = append(alerts, a)
+	}
+	if len(alerts) > eventStoreLimit {
+		alerts = alerts[len(alerts)-eventStoreLimit:]
+	}
+	return alerts, nil
+}
