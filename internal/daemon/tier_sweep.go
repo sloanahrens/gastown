@@ -4164,6 +4164,16 @@ func tierSweepResetRunDir(dir string, remove func(string) error, mkdir func(stri
 	return nil
 }
 
+// tierSweepResetRun empties a run's output directory through the resetRunDir
+// seam when a test sets it, and through the real os.RemoveAll and os.MkdirAll
+// when it is nil.
+func (d *Daemon) tierSweepResetRun(dir string) error {
+	if reset := d.tierSweepSeams.resetRunDir; reset != nil {
+		return reset(dir)
+	}
+	return tierSweepResetRunDir(dir, os.RemoveAll, os.MkdirAll)
+}
+
 // tierSweepRigStateDir is the directory a rig's timings and resume files live
 // in: <town>/.runtime/tier-sweep/<rig>. The rig name must be one path segment,
 // so the join cannot climb out of tier-sweep/ by its text. That check is
