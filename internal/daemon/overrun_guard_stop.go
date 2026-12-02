@@ -89,7 +89,9 @@ const (
 //     the worktree to origin's default branch, detached, and drops the local
 //     branch (resetWorktree) when origin holds its commits, so that once another
 //     seat lands the branch the retired seat does not read as unpushed work. A
-//     readback that does not confirm leaves the worktree as it is.
+//     readback that does not confirm leaves the worktree as it is. The claim on
+//     the handed-back bead is given back after the retire ends the hold, and a
+//     failed clear is reported like a failed reset.
 //
 // Between steps 1 and 2 the save step (overrunSaveWork, 1b) commits the seat's
 // uncommitted work as one WIP commit named for the bead and pushes the kept
@@ -818,6 +820,15 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 			d.logger.Printf("overrun_guard: WARNING: %s: seat not retired after the hand-back of %s: %v", who, st.Bead, err)
 			return
 		}
+	}
+	// The retire above ended the hold ClearClaim refuses, so give the claim
+	// back now. A record that no longer holds this bead is left alone; a failed
+	// clear is reported and fails the release step, as a failed reset is.
+	clear := seat
+	clear.Bead = st.Bead
+	if err := d.overrunClearClaim(clear); err != nil {
+		d.logger.Printf("overrun_guard: WARNING: %s: claim on %s not given back after the hand-back: %v", who, st.Bead, err)
+		return
 	}
 	st.StoppedAt = now
 	if !save() {
@@ -1855,6 +1866,16 @@ func (d *Daemon) overrunResetAgentBead(seat overrunSeat) error {
 // id only while its hook_bead is still bead.
 func resetOverrunAgentBead(c beads.Client, id, bead string) error {
 	_, err := beads.ResetAgentBeadWhileHooked(c, id, bead, "overrun stop")
+	return err
+}
+
+// overrunClearClaim gives back the claim the released seat's intent record
+// still holds for the handed-back bead, so a later reader does not see it.
+// It runs after the retire ends the hold, since ClearClaim refuses a held
+// record; a record that no longer holds the claim is left alone.
+func (d *Daemon) overrunClearClaim(seat overrunSeat) error {
+	iseat := intent.Seat{Rig: seat.Rig, Role: constants.RolePolecat, Name: seat.Polecat}
+	_, err := intent.ClearClaim(d.config.TownRoot, iseat, seat.Bead, overrunActor, d.clk().Now())
 	return err
 }
 
