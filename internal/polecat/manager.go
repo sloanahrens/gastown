@@ -3369,6 +3369,7 @@ func (m *Manager) List() ([]*Polecat, error) {
 	// (git branch/worktree checks, tmux session state) is independent per
 	// polecat; beads queries are now served from batch above.
 	results := make([]*Polecat, len(names))
+	recordErrs := make([]error, len(names))
 	var wg sync.WaitGroup
 	for i, name := range names {
 		wg.Add(1)
@@ -3376,6 +3377,11 @@ func (m *Manager) List() ([]*Polecat, error) {
 			defer wg.Done()
 			if !m.exists(name) {
 				return // Skip invalid polecats (leaves nil in results)
+			}
+			// The record's own read error is kept; other load errors skip (gt-t2vwit).
+			if _, err := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name)); err != nil {
+				recordErrs[idx] = err
+				return
 			}
 			p, err := m.loadFromBeads(name, batch)
 			if err != nil {
@@ -3385,6 +3391,13 @@ func (m *Manager) List() ([]*Polecat, error) {
 		}(i, name)
 	}
 	wg.Wait()
+
+	// An unreadable seat record fails the listing; the first in seat order wins.
+	for _, err := range recordErrs {
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	// Compact — remove nil entries from failed Gets
 	polecats := make([]*Polecat, 0, len(results))

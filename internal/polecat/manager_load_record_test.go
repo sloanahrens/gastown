@@ -54,6 +54,9 @@ func TestManagerLoadRecordUnreadable(t *testing.T) {
 	if p, err := mgr.Get("toast"); err == nil || p != nil {
 		t.Fatalf("Get(toast) = %+v, %v, want an error and no seat", p, err)
 	}
+	if polecats, err := mgr.List(); err == nil || !strings.Contains(err.Error(), "reading seat facts") || polecats != nil {
+		t.Fatalf("List() = %+v, %v, want no listing and an error naming reading seat facts", polecats, err)
+	}
 }
 
 // TestManagerLoadRecordBeadFallbackAndPrecedence: a silent record leaves the
