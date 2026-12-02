@@ -162,7 +162,7 @@ func newGitStateSeatFixtures(t *testing.T, agentName string) gitStateSeatFixture
 		description = "agent: " + agentName + "\n"
 	}
 	bd.Seed(beads.Issue{ID: beadID, Type: "agent", Description: description})
-	return gitStateSeatFixtures{reads: polecatGitStateReadsFor(bd, t.TempDir(), beadID), agentBeadID: beadID}
+	return gitStateSeatFixtures{reads: polecatGitStateReadsFor(bd, t.TempDir(), "gastown", "nux", beadID), agentBeadID: beadID}
 }
 
 // TestPolecatGitStateSandboxSeatUnknown is gt-ue5ady: a sandbox seat edits and
@@ -323,7 +323,7 @@ func TestPolecatGitStateUnreadableAgentBeadIsUnknown(t *testing.T) {
 	t.Parallel()
 	bd := beadsfake.New()
 	bd.FailWith("show", errors.New("dolt unreachable"))
-	f := gitStateSeatFixtures{reads: polecatGitStateReadsFor(bd, t.TempDir(), "gt-gastown-polecat-nux")}
+	f := gitStateSeatFixtures{reads: polecatGitStateReadsFor(bd, t.TempDir(), "gastown", "nux", "gt-gastown-polecat-nux")}
 	f.reads.gitState = func(string) (*GitState, error) {
 		t.Error("the pod-side git reader ran with no readable agent bead")
 		return nil, errors.New("unreachable")
@@ -361,7 +361,7 @@ func TestPolecatGitStateWiredProbeReadsSandboxSeat(t *testing.T) {
 	bd := beadsfake.New()
 	const beadID = "gt-gastown-polecat-nux"
 	bd.Seed(beads.Issue{ID: beadID, Type: "agent", Description: "agent: " + sandboxSeatAgent + "\n"})
-	reads := polecatGitStateReadsFor(bd, town, beadID)
+	reads := polecatGitStateReadsFor(bd, town, "gastown", "nux", beadID)
 	gitCalled := false
 	reads.gitState = func(string) (*GitState, error) {
 		gitCalled = true
