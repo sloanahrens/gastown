@@ -71,7 +71,7 @@ jobs:
             echo "images: the ci-aux runner has no go, so the preflight cannot run" >&2
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned so the runner reads it from its action cache (gt-off2wy)
       # The preflight proper: jq, go, docker and git are installed, jq is
       # 1.7.1, the mango pin is a source on the Forgejo host, and GITHUB_SHA is
       # the full green commit. It writes SHA and TAG to $GITHUB_ENV and stops

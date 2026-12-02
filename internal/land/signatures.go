@@ -3,7 +3,7 @@ package land
 import "strings"
 
 // runMainMarker is the line the runner prints when it starts a uses: step. Every
-// gate workflow begins with uses: actions/checkout@v4, so a job that reached a
+// gate workflow begins with a uses: actions/checkout step, so a job that reached a
 // step always carries the marker and a job the runner never started carries
 // none. Captured from a real run: testdata/normal-job-head.log has the marker,
 // testdata/start-failure.log (an unreachable image) does not (gt-fn9e6.30).
