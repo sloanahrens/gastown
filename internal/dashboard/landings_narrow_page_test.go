@@ -347,7 +347,7 @@ func TestLandingsLayoutRulesHoldAtEveryWidth(t *testing.T) {
 
 	stacked := false
 	for _, rule := range landingsConditionalRules(t) {
-		if rule.Sel == ".grid" && strings.Contains(rule.At, "max-width") && rule.Decls["grid-template-columns"] == "1fr" {
+		if rule.Sel == ".grid" && strings.Contains(rule.At, "max-width") && rule.Decls["grid-template-columns"] == "minmax(0,1fr)" {
 			stacked = true
 		}
 	}
@@ -367,6 +367,43 @@ func TestLandingsLayoutRulesHoldAtEveryWidth(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// At 480 px `1fr` (minmax(auto,1fr)) cannot shrink below its content, so
+// content wider than the one column widened the page to 506 px (gt-mnb9co).
+// The narrow track and self-scrolling panes keep it inside the viewport.
+func TestNarrowGridDoesNotWidenThePage(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, sel, prop, want string
+		narrow                bool
+	}{
+		{"the one-column grid lets its track shrink", ".grid", "grid-template-columns", "minmax(0,1fr)", true},
+		{"a grid column can shrink below its content", ".grid .col", "min-width", "0", true},
+		{"the Forgejo pane scrolls its own overflow", `section[data-fold="forgejo"]>.body`, "overflow-x", "auto", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var got string
+			if tc.narrow {
+				var decls map[string]string
+				for _, rule := range landingsConditionalRules(t) {
+					if strings.Contains(rule.At, "max-width:1000px") && rule.Sel == tc.sel {
+						decls = rule.Decls
+					}
+				}
+				if decls == nil {
+					t.Fatalf("no max-width:1000px rule styles %s, so the narrow page keeps the layout that scrolls sideways at 480 px", tc.sel)
+				}
+				got = decls[tc.prop]
+			} else {
+				got = declOf(t, topRule(t, tc.sel), tc.prop)
+			}
+			if got != tc.want {
+				t.Errorf("%s sets %s:%q, want %s", tc.sel, tc.prop, got, tc.want)
+			}
+		})
 	}
 }
 
