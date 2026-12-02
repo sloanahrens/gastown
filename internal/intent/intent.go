@@ -478,6 +478,37 @@ func RecordClaim(townRoot string, s Seat, agent, bead, actor string, now time.Ti
 	return markSlung(townRoot, s, agent, bead, actor, now)
 }
 
+// errClearClaimNoMatch makes Update skip a record that does not carry the claim.
+var errClearClaimNoMatch = errors.New("claim does not match the record")
+
+// ClearClaim clears SlungBead and SlungAt when the record still carries bead as
+// an open, unheld claim, answering whether it did; a blank bead and an
+// unreadable record are errors.
+func ClearClaim(townRoot string, s Seat, bead, actor string, now time.Time) (bool, error) {
+	bead = strings.TrimSpace(bead)
+	if bead == "" {
+		return false, errors.New("clearing a claim: empty bead id")
+	}
+	cleared := false
+	_, err := Update(townRoot, s, func(r *Record) error {
+		// Update reads a broken record as held, so catch it under the lock.
+		if _, err := Read(townRoot, s); err != nil {
+			return err
+		}
+		if r.Held() || r.TurnState != "" || r.SlungBead != bead {
+			return errClearClaimNoMatch
+		}
+		r.SlungBead, r.SlungAt = "", time.Time{}
+		r.Actor, r.UpdatedAt = actor, now.UTC()
+		cleared = true
+		return nil
+	})
+	if errors.Is(err, errClearClaimNoMatch) {
+		return false, nil
+	}
+	return cleared, err
+}
+
 // RecordSlungBead records the bead a sling starts the seat's session on, so a
 // reader can name a working or escalated seat's bead before submission. An
 // empty or blank bead is refused with nothing written; a held record is left
