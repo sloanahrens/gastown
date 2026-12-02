@@ -1163,6 +1163,46 @@ func TestTierSweepImageRigs(t *testing.T) {
 	})
 }
 
+// reuse_finished_result: true adopts any finished result (gt-6prkmp). Absent,
+// it decodes false; a non-bool is refused naming the key; false encodes no key.
+func TestTierSweepConfigReuseFinishedResult(t *testing.T) {
+	t.Parallel()
+	good := map[string]struct {
+		block string
+		want  bool
+	}{
+		"true":   {`{"reuse_finished_result": true}`, true},
+		"absent": {`{}`, false},
+	}
+	for name, tt := range good {
+		t.Run("decodes "+name, func(t *testing.T) {
+			t.Parallel()
+			var p PatrolsConfig
+			if err := json.Unmarshal([]byte(`{"tier_sweep": `+tt.block+`}`), &p); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if got := p.TierSweep.ReuseFinishedResult; got != tt.want {
+				t.Errorf("ReuseFinishedResult = %v, want %v", got, tt.want)
+			}
+		})
+	}
+	t.Run("refuses a string naming the key", func(t *testing.T) {
+		t.Parallel()
+		var p PatrolsConfig
+		err := json.Unmarshal([]byte(`{"tier_sweep": {"reuse_finished_result": "yes"}}`), &p)
+		if err == nil || !strings.Contains(err.Error(), "reuse_finished_result") {
+			t.Fatalf("decode of \"yes\" = %v, want a refusal naming reuse_finished_result", err)
+		}
+	})
+	t.Run("encode of false omits the key", func(t *testing.T) {
+		t.Parallel()
+		out, err := json.Marshal(&TierSweepConfig{})
+		if err != nil || strings.Contains(string(out), "reuse_finished_result") {
+			t.Fatalf("encode of false: err %v; want no reuse_finished_result key", err)
+		}
+	})
+}
+
 // A runner block moves the integration and race tiers off the host, so the
 // engine and limit fields are required and a key or value no run can use is
 // refused at decode, naming the key: a block the daemon half-understands would
