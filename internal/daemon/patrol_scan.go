@@ -429,6 +429,10 @@ type patrolScanHost struct {
 	// seam for the unit tier, which supplies a record rather than writing one
 	// into a town.
 	seatFacts func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
+	// clearClaim gives a dead seat's claim on a bead back when nil:
+	// intent.ClearClaim. A seam so the unit tier can drive the failed clear,
+	// which a town's filesystem need not produce (gt-a8zb60).
+	clearClaim func(townRoot string, s intent.Seat, bead, actor string, now time.Time) (bool, error)
 	// sandboxExists asks the gateway whether it has a sandbox called name when
 	// nil: a seam for the unit tier, which has no gateway.
 	sandboxExists func(gateway, name string) (bool, error)
