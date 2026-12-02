@@ -270,9 +270,9 @@ func TestJobsDisabledPatrolIsNotOverdue(t *testing.T) {
 		want    State
 	}{
 		{
-			name:    "enabled false with a 19-day-old run is no_cadence",
+			name:    "enabled false with a 19-day-old run is off",
 			patrols: `{"job":{"interval":"1h","enabled":false}}`,
-			want:    StateNoCadence,
+			want:    StateOff,
 		},
 		{
 			name:    "enabled true with a 19-day-old run is overdue",
@@ -299,7 +299,7 @@ func TestJobsDisabledPatrolIsNotOverdue(t *testing.T) {
 			if job.LastRun == nil || !job.LastRun.Equal(lastRun) {
 				t.Errorf("LastRun = %v, want the recorded run %v kept on the row", job.LastRun, lastRun)
 			}
-			if c.want == StateNoCadence && job.Due != nil {
+			if c.want == StateOff && job.Due != nil {
 				t.Errorf("Due = %v, want none: nothing is due for a patrol turned off", *job.Due)
 			}
 		})
@@ -308,7 +308,7 @@ func TestJobsDisabledPatrolIsNotOverdue(t *testing.T) {
 
 // TestJobsDisabledPatrolIgnoresRunDue is bead gt-378vji: a run the ledger holds
 // for a patrol turned off supplies the row's last run, but its own next-due time
-// does not judge the row, which stays no_cadence with nothing due.
+// does not judge the row, which stays off with nothing due.
 func TestJobsDisabledPatrolIgnoresRunDue(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -323,14 +323,94 @@ func TestJobsDisabledPatrolIgnoresRunDue(t *testing.T) {
 	})
 
 	job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: "job", Kind: config.DaemonStepPatrol}}, "job")
-	if job.State != StateNoCadence {
-		t.Errorf("State = %q, want no_cadence: the patrol is off, so the run's next-due time does not judge it", job.State)
+	if job.State != StateOff {
+		t.Errorf("State = %q, want off: the patrol is off, so the run's next-due time does not judge it", job.State)
 	}
 	if job.Due != nil {
 		t.Errorf("Due = %v, want none for a patrol turned off", *job.Due)
 	}
 	if job.LastRun == nil || !job.LastRun.Equal(testNow.Add(-10*time.Minute)) {
 		t.Errorf("LastRun = %v, want the ledger run's end kept on the row", job.LastRun)
+	}
+}
+
+// TestStateOfSwitchedOffPatrol is bead gt-0v6xqw: a patrol whose config entry
+// says enabled false reads off and keeps its last run. An enabled patrol with no
+// interval still reads no_cadence, and an unreadable input still reads unknown,
+// whether or not the patrol is off.
+func TestStateOfSwitchedOffPatrol(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		patrols  string
+		lastRun  *time.Time // nil: no last-run entry for the job
+		runsFile string     // raw last-run file; overrides lastRun when set
+		runsDir  bool       // the last-run record's path is a directory
+		want     State
+	}{
+		{
+			name:    "off with a 19-day-old run is off",
+			patrols: `{"job":{"interval":"1h","enabled":false}}`,
+			lastRun: ptrTime(testNow.Add(-19 * 24 * time.Hour)),
+			want:    StateOff,
+		},
+		{
+			name:    "off with no run is off",
+			patrols: `{"job":{"interval":"1h","enabled":false}}`,
+			want:    StateOff,
+		},
+		{
+			name:    "off with no interval is off",
+			patrols: `{"job":{"enabled":false}}`,
+			want:    StateOff,
+		},
+		{
+			name:    "enabled with no interval is no_cadence",
+			patrols: `{"job":{"enabled":true}}`,
+			lastRun: ptrTime(testNow.Add(-time.Hour)),
+			want:    StateNoCadence,
+		},
+		{
+			name:     "off with an unreadable last-run file is unknown",
+			patrols:  `{"job":{"interval":"1h","enabled":false}}`,
+			runsFile: `{"last_run":`,
+			want:     StateUnknown,
+		},
+		{
+			name:    "off with a last-run record that is a directory is unknown",
+			patrols: `{"job":{"interval":"1h","enabled":false}}`,
+			runsDir: true,
+			want:    StateUnknown,
+		},
+		{
+			name:    "off with an interval that is not a Go duration is unknown",
+			patrols: `{"job":{"interval":"banana","enabled":false}}`,
+			want:    StateUnknown,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeMayorDaemon(t, root, c.patrols)
+			switch {
+			case c.runsDir:
+				if err := os.MkdirAll(filepath.Join(root, "daemon", "patrol_last_run.json"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case c.runsFile != "":
+				writeFile(t, filepath.Join(root, "daemon", "patrol_last_run.json"), c.runsFile)
+			case c.lastRun != nil:
+				writeLastRun(t, root, map[string]time.Time{"job": *c.lastRun})
+			}
+
+			job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: "job", Kind: config.DaemonStepPatrol}}, "job")
+			if job.State != c.want {
+				t.Errorf("State = %q, want %q", job.State, c.want)
+			}
+			if c.lastRun != nil && (job.LastRun == nil || !job.LastRun.Equal(*c.lastRun)) {
+				t.Errorf("LastRun = %v, want the recorded run %v kept on the row", job.LastRun, *c.lastRun)
+			}
+		})
 	}
 }
 

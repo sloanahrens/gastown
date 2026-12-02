@@ -31,9 +31,12 @@ const (
 	StateOverdue State = "overdue"
 	// StateOK: the last run is within the cadence plus its grace.
 	StateOK State = "ok"
-	// StateNoCadence: nothing is due, because the job has no interval or its
-	// patrol's config turns it off. It is shown amber, never green.
+	// StateNoCadence: nothing is due, because the job has no interval. It is
+	// shown amber, never green.
 	StateNoCadence State = "no_cadence"
+	// StateOff: nothing is due, because the job's patrol is switched off in its
+	// config. The row keeps its last run.
+	StateOff State = "off"
 	// StateUnknown: the job's inputs cannot be read, the last-run record is
 	// unreadable or corrupt, or its interval is not a Go duration. It is an
 	// error row, never ok.
@@ -90,9 +93,8 @@ type Job struct {
 	// cadence is not read from a config file.
 	Source string `json:"source,omitempty"`
 	// off is the patrol's config entry saying enabled false: nothing is due,
-	// whatever the interval says, so the row reads no_cadence and no due time
-	// unless a broken input makes it unknown. It is not printed: the state
-	// carries it.
+	// whatever the interval says, so the row reads off and no due time unless a
+	// broken input makes it unknown. It is not printed: the state carries it.
 	off bool
 }
 
@@ -226,7 +228,7 @@ func ledgerRow(j Job, ledger *jobledger.Ledger, now time.Time) Job {
 		// the run recorded; the run still supplies the last run and its outcome.
 		j.Due = nil
 		if j.State != StateUnknown {
-			j.State = StateNoCadence
+			j.State = StateOff
 		}
 		return j
 	}
@@ -376,9 +378,11 @@ func stateOf(j Job, runsUnreadable, cadenceUnreadable bool, now time.Time) State
 	switch {
 	case runsUnreadable, cadenceUnreadable:
 		return StateUnknown
-	case j.off, j.Cadence == 0:
+	case j.off:
 		// A patrol turned off in its config has nothing due, however long ago
-		// it last ran: the row reads no_cadence and keeps that run.
+		// it last ran: the row reads off and keeps that run.
+		return StateOff
+	case j.Cadence == 0:
 		return StateNoCadence
 	case j.LastRun == nil:
 		return StateNeverRun
