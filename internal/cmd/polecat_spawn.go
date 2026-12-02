@@ -252,7 +252,7 @@ func reclaimBrokenIdleUnlessNamed(polecatMgr brokenIdleReclaimer, opts SlingSpaw
 		return
 	}
 	attempts := &reclaimAttempts{inner: polecatMgr}
-	reclaimed, err := reclaimBrokenIdlePolecatForSling(attempts)
+	reclaimed, err := reclaimBrokenIdlePolecatForSling(attempts, verifyWorktreeExists)
 	opts.step("reclaim")
 	if err != nil {
 		style.PrintWarning("could not reclaim broken idle polecat before allocation: %v", err)
@@ -288,17 +288,25 @@ func (a *reclaimAttempts) ReclaimBrokenIdlePolecat(name string) error {
 	return nil
 }
 
-func reclaimBrokenIdlePolecatForSling(polecatMgr brokenIdleReclaimer) (bool, error) {
+// reclaimBrokenIdlePolecatForSling offers the first broken idle or done seat to
+// the reclaimer. verify inspects a candidate's worktree: nil means it is
+// present and usable, and an error IsStructuralWorktreeError recognizes means
+// the seat may be reclaimed. Production passes verifyWorktreeExists.
+func reclaimBrokenIdlePolecatForSling(polecatMgr brokenIdleReclaimer, verify func(clonePath string) error) (bool, error) {
 	polecats, err := polecatMgr.List()
 	if err != nil {
 		return false, err
 	}
 
 	for _, candidate := range polecats {
-		if candidate == nil || candidate.State != polecat.StateIdle || candidate.Issue != "" {
+		// A done seat with no issue has submitted and landed its work, and a
+		// structurally missing worktree leaves nothing on disk to lose, so it is
+		// offered like an idle seat (gt-xj1gq1). The issue check still runs, so
+		// a done seat that carries an issue is skipped as an idle one is.
+		if candidate == nil || (candidate.State != polecat.StateIdle && candidate.State != polecat.StateDone) || candidate.Issue != "" {
 			continue
 		}
-		verifyErr := verifyWorktreeExists(candidate.ClonePath)
+		verifyErr := verify(candidate.ClonePath)
 		if verifyErr == nil || !polecat.IsStructuralWorktreeError(verifyErr) {
 			continue
 		}
