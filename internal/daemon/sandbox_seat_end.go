@@ -571,9 +571,9 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 		return sandboxSeatEnd{}, err.Error()
 	}
 	// A record the end cannot read keeps the seat on that read's failure: the
-	// agent hook is the fallback for a record that names no work, never for one
-	// that cannot be read (gt-2u8gsj).
-	hookBead, err := h.sandboxSeatWorkBead(rig, name, fields.HookBead)
+	// record alone answers the hook, and an unreadable one is never an empty
+	// hook (gt-2u8gsj, gt-3wo8n6).
+	hookBead, err := h.sandboxSeatWorkBead(rig, name)
 	if err != nil {
 		return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
 	}
@@ -694,13 +694,15 @@ func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
 }
 
 // seatAgentFields answers the seat's fields from its intent record. An answered
-// record is polecat.AgentFieldsFromFacts, with Branch from the seat's sandbox
-// record and, when that names none, the agent bead's Branch. When the record
-// names no agent or cleanup status, the bead's stand, so a submitted record
-// still identifies its sandbox seat; active_mr and the failure flags, which the
-// record cannot carry, are the bead's too. A silent record answers the bead as
-// before; an unreadable record is an error, never a free or finished seat; a
-// bead that does not exist, on a silent record, is nil.
+// record is polecat.AgentFieldsFromFacts, with HookBead from seatRecordHook and
+// Branch from the seat's sandbox record, or the agent bead's Branch when that
+// names none. The agent bead's hook_bead is never read: the record alone
+// answers the hook. When the record names no agent or cleanup status, the
+// bead's stand, so a submitted record still identifies its sandbox seat;
+// active_mr and the failure flags, which the record cannot carry, are the
+// bead's too. A silent record answers the bead as before; an unreadable record
+// is an error, never a free or finished seat; a bead that does not exist, on a
+// silent record, is nil.
 func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, error) {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
 	if id == "" {
@@ -721,9 +723,9 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 	if !answered {
 		return beadFields, nil
 	}
-	var beadHook, beadBranch string
+	var beadBranch string
 	if beadFields != nil {
-		beadHook, beadBranch = beadFields.HookBead, beadFields.Branch
+		beadBranch = beadFields.Branch
 		// A fact the record leaves empty is the bead's mirror of it: a
 		// submitted record names no agent and no cleanup, so the bead still
 		// identifies the sandbox seat and the git state gt done recorded.
@@ -739,7 +741,7 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 		fields.PushFailed = beadFields.PushFailed
 		fields.MRFailed = beadFields.MRFailed
 	}
-	fields.HookBead = seatHookBead(facts, beadHook)
+	fields.HookBead = seatRecordHook(facts)
 	rec, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name))
 	if err != nil {
 		return nil, fmt.Errorf("cannot read its sandbox record: %w", err)

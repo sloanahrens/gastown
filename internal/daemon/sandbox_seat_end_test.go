@@ -235,6 +235,18 @@ func (f *seatEndFake) retire(desired intent.Desired) {
 	}
 }
 
+// seedRecordWorkBead records workBead as the work bead the seat's intent record
+// names, so a harness that retired the seat can still hand its end a hook.
+func seedRecordWorkBead(t *testing.T, town, workBead string) {
+	t.Helper()
+	if _, err := intent.Update(town, endRecordSeat, func(r *intent.Record) error {
+		r.WorkBead = workBead
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // park records the operator's hold on the seat.
 func (f *seatEndFake) park() {
 	f.t.Helper()
@@ -387,6 +399,9 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 		wantDeleted bool
 		// noRecord leaves the sandbox at the gateway with no registry record.
 		noRecord bool
+		// recordWorkBead seeds the work bead the seat's intent record names, after
+		// the record's own state, so a row can test the hook the record holds.
+		recordWorkBead string
 		// wantKeptRecord asserts whether a kept record was written; nil does
 		// not check it.
 		wantKeptRecord *bool
@@ -459,8 +474,7 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 			landing: finished, desired: intent.DesiredStop, wantAsked: true,
 		},
 		{
-			name:    "a hook still set keeps it",
-			fields:  func(f *beads.AgentFields) { f.HookBead = endBead },
+			name: "a hook still set keeps it", recordWorkBead: endBead,
 			landing: finished, desired: intent.DesiredStop, wantAsked: true,
 		},
 		{
@@ -557,6 +571,9 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 				f.park()
 			} else if tt.desired != "" {
 				f.retire(tt.desired)
+			}
+			if tt.recordWorkBead != "" {
+				seedRecordWorkBead(t, f.town, tt.recordWorkBead)
 			}
 			f.removeErr = tt.removeErr
 			if tt.seedKeptRecord {
@@ -1802,6 +1819,9 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 		marker     bool
 		wantGone   bool
 		wantLog    string
+		// recordWorkBead seeds the work bead the seat's intent record names, so a
+		// row can test the hook the record holds.
+		recordWorkBead string
 	}{
 		{
 			name:  "a done seat with no READY block is ended",
@@ -1840,9 +1860,10 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 		},
 		{
 			// Offered as before, and kept by keepReason's own hook rule: an
-			// offer is not a removal.
+			// offer is not a removal. The record names the hook; the agent bead
+			// only names the seat the offer resolves.
 			name:  "a seat that still hooks the landed bead is offered and kept by the hook",
-			state: string(beads.AgentStateWorking), hook: endBead,
+			state: string(beads.AgentStateWorking), hook: endBead, recordWorkBead: endBead,
 			wantLog: "kept: hook_bead=" + endBead + " is still set",
 		},
 		{
@@ -1860,6 +1881,9 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 			f.seatFields.LastSourceIssue = tt.lastSource
 			f.seedAgent()
 			f.retire(intent.DesiredStop)
+			if tt.recordWorkBead != "" {
+				seedRecordWorkBead(t, f.town, tt.recordWorkBead)
+			}
 			dirs := f.seatDirs()
 			if tt.held {
 				sessionName := f.host.sessionName(endRig, endPolecat)
@@ -1924,6 +1948,10 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 		seat     func(*seatEndFake)
 		wantGone bool
 		wantLog  string
+		// recordWorkBead seeds the work bead the seat's intent record names, so
+		// the end's hook keep comes from the record, as it does for a re-slung
+		// seat whose record names the new sling.
+		recordWorkBead string
 	}{
 		{
 			name: "a seat re-slung to another bead keeps its dirs and outbox",
@@ -1932,7 +1960,8 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 				f.seatFields.Branch = otherBranch
 				f.seatFields.AgentState = string(beads.AgentStateWorking)
 			},
-			wantLog: "kept: hook_bead=gt-other1 is still set",
+			recordWorkBead: "gt-other1",
+			wantLog:        "kept: hook_bead=gt-other1 is still set",
 		},
 		{
 			name: "the same seat clean and done with no hook is removed",
@@ -1951,6 +1980,9 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 			tt.seat(f)
 			f.seedAgent()
 			f.retire(intent.DesiredStop)
+			if tt.recordWorkBead != "" {
+				seedRecordWorkBead(t, f.town, tt.recordWorkBead)
+			}
 			dirs := f.seatDirs()
 			// The seat's sandbox is still there, holding the only copy of what
 			// it wrote, and is in a terminal failure the end deletes only once

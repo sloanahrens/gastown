@@ -70,9 +70,9 @@ func TestAgentBeadRetireSeatEndKeepsUnreadableRecord(t *testing.T) {
 	}
 }
 
-// The seat end decides on the intent record's work bead, and on the agent
-// bead's hook when the record names none (gt-2u8gsj). It compares the record
-// against no hook: gt-04kuto removed that line.
+// The seat end decides on the intent record's work bead alone (gt-3wo8n6): a
+// silent record answers no hook, whatever the agent bead names. It compares the
+// record against no hook: gt-04kuto removed that line.
 func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 	t.Parallel()
 	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
@@ -89,9 +89,9 @@ func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 		wantLine    string
 	}{
 		{
-			name: "the agent bead's hook answers a record naming no work bead",
-			hook: endBead, landing: landed,
-			wantLine: "kept: hook_bead=" + endBead + " is still set",
+			name: "a silent record answers no hook even when the agent bead names one",
+			hook: endBead, landing: landed, wantRemoved: true,
+			wantLine: "removed its host directories: the seat is finished",
 		},
 		{
 			name:     "the record's work bead answers over an empty agent hook",

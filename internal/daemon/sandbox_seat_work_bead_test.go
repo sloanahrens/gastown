@@ -36,32 +36,30 @@ func seedSeatRecord(t *testing.T, town string, rec intent.Record, malformed bool
 }
 
 // TestAgentBeadRetireSeatWorkBead holds sandboxSeatWorkBead to the choice the
-// sandbox seat's end makes (gt-w9bzv1): the record's work bead when it names
-// one, the agent bead's hook whenever it does not — a recorded turn included,
-// since work_bead is written only at submission — and an error, never the hook,
-// for a record that cannot be read. A turn that ended done names no hook at all:
-// its work bead is the work it submitted (gt-cfv8te).
+// sandbox seat's end makes (gt-w9bzv1, gt-3wo8n6): the record's work bead when
+// it names one, nothing when it names none — a recorded turn or a silent
+// record, since no agent bead answers for it — and an error, never the hook,
+// for a record that cannot be read. A turn that ended done names no hook at
+// all: its work bead is the work it submitted (gt-cfv8te).
 func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name, agentHook, want string
-		record                *intent.Record
-		malformed, wantErr    bool
+		name, want         string
+		record             *intent.Record
+		malformed, wantErr bool
 	}{
-		{name: "a record with a work bead answers it over the agent bead's hook",
-			record: &intent.Record{WorkBead: "gt-record"}, agentHook: "gt-agent-hook", want: "gt-record"},
+		{name: "a record with a work bead answers it",
+			record: &intent.Record{WorkBead: "gt-record"}, want: "gt-record"},
 		{name: "a finished record with no work bead and no hook answers empty",
 			record: &intent.Record{TurnState: string(beads.AgentStateDone), ExitType: done.ExitCompleted}},
 		{name: "a finished turn's submitted work bead is not a hook",
-			record:    &intent.Record{TurnState: string(beads.AgentStateDone), ExitType: done.ExitCompleted, WorkBead: "gt-submitted"},
-			agentHook: "gt-agent-hook", want: ""},
-		{name: "a recorded turn keeps the hook on the agent bead",
-			record:    &intent.Record{TurnState: string(beads.AgentStateStuck), ExitType: done.ExitEscalated},
-			agentHook: "gt-agent-hook", want: "gt-agent-hook"},
-		{name: "a seat with no intent facts answers the agent bead's hook",
-			agentHook: "gt-agent-hook", want: "gt-agent-hook"},
+			record: &intent.Record{TurnState: string(beads.AgentStateDone), ExitType: done.ExitCompleted, WorkBead: "gt-submitted"},
+			want:   ""},
+		{name: "a recorded turn naming no work bead answers empty",
+			record: &intent.Record{TurnState: string(beads.AgentStateStuck), ExitType: done.ExitEscalated}},
+		{name: "a seat with no intent facts answers empty"},
 		{name: "a record that cannot be read is an error, never the hook",
-			malformed: true, agentHook: "gt-agent-hook", wantErr: true},
+			malformed: true, wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,7 +72,7 @@ func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 			}
 			d := &Daemon{config: &Config{TownRoot: town}}
 			d.prefixRegistryFn = func() *session.PrefixRegistry { return session.NewPrefixRegistry() }
-			got, err := (&patrolScanHost{d: d}).sandboxSeatWorkBead("myr", "mycat", tc.agentHook)
+			got, err := (&patrolScanHost{d: d}).sandboxSeatWorkBead("myr", "mycat")
 			if tc.wantErr {
 				if err == nil || got != "" {
 					t.Fatalf("sandboxSeatWorkBead = %q, %v; want \"\", an error", got, err)
@@ -122,5 +120,34 @@ func TestAgentBeadRetireSeatHookStates(t *testing.T) {
 				t.Fatalf("seatRecordHook(%+v) = %q; want %q", tc.facts, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetireSeatHookRecordOnly: a recorded stuck turn that names no
+// work bead and no slung bead answers an empty hook, whatever the agent bead
+// holds (gt-3wo8n6). seatAgentFields is the caller that used to fall back to
+// the agent bead's hook_bead, so it is read here with a bead that still names
+// one.
+func TestAgentBeadRetireSeatHookRecordOnly(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	f.seatFields.HookBead = "gt-agent-hook"
+	f.seedAgent()
+	if _, err := intent.Update(f.town, endRecordSeat, func(r *intent.Record) error {
+		r.TurnState = string(beads.AgentStateStuck)
+		r.ExitType = done.ExitEscalated
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fields, err := f.host.seatAgentFields(endRig, endPolecat)
+	if err != nil {
+		t.Fatalf("seatAgentFields: %v", err)
+	}
+	if fields == nil {
+		t.Fatal("seatAgentFields answered nil for a seat with an agent bead")
+	}
+	if fields.HookBead != "" {
+		t.Fatalf("seatAgentFields HookBead = %q; want empty, since the record names no work bead", fields.HookBead)
 	}
 }
