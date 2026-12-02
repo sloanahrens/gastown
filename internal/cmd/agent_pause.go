@@ -5,8 +5,8 @@
 // frozen flint 20 minutes later, and the witness patrol restarted parked
 // agents (gt-ahik). This command is the
 // sanctioned pause: it writes a durable pause marker (the only source of
-// truth every scanner reads), then mirrors agent_state=paused onto the agent
-// bead for display. It sends the session no signal: tmux SIGCONTs a stopped
+// truth every scanner reads); the agent bead is not touched (gt-jetgoh). It
+// sends the session no signal: tmux SIGCONTs a stopped
 // pane, so a freeze never held (gt-4k3fj.4). The session finishes or idles;
 // the marker keeps every restart and kill away from it.
 //
@@ -23,7 +23,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/steveyegge/gastown/internal/agentpause"
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/style"
@@ -50,14 +49,14 @@ build.`,
 
 var agentPauseCmd = &cobra.Command{
 	Use:   "pause <rig>/<name>",
-	Short: "Pause a polecat: write a pause marker and sync agent_state=paused",
+	Short: "Pause a polecat: write a pause marker",
 	Long: `Pause a polecat so no scanner (patrol scan, polecat staleness) will
 restart or nuke it.
 
-Writes a durable pause marker and syncs the agent bead to
-agent_state=paused. The session is not signaled: it finishes its
-current work or idles, and the supervisor refuses to restart or kill it
-while the marker stands.
+Writes a durable pause marker; the agent bead is not touched, since the
+marker is the only source of truth. The session is not signaled: it
+finishes its current work or idles, and the supervisor refuses to restart
+or kill it while the marker stands.
 
 Only polecat is supported: it is the only role any scanner consults the
 pause marker for. Other roles are refused.
@@ -91,10 +90,9 @@ func init() {
 	rootCmd.AddCommand(agentCmd)
 }
 
-// agentAddr is a parsed pause target: identity plus its agent bead ID.
+// agentAddr is a parsed pause target: the agent's identity.
 type agentAddr struct {
 	*session.AgentIdentity
-	BeadID string
 }
 
 // pauseGatedRoles lists the roles at least one scanner actually consults the
@@ -123,17 +121,10 @@ func parseAgentAddr(reg *session.PrefixRegistry, address string) (*agentAddr, er
 	if err != nil {
 		return nil, fmt.Errorf("invalid agent address %q: %w", address, err)
 	}
-	addr := &agentAddr{AgentIdentity: id}
-	// One role/name mapping (roleAndName), so the bead ID derived here and
-	// the marker coordinates derived from the same *agentAddr elsewhere never
-	// disagree (gt-ahik: a duplicated switch here once drifted from
-	// roleAndName's).
-	role, name := addr.roleAndName()
-	addr.BeadID = beads.AgentBeadIDWithPrefix(reg.PrefixForRig(id.Rig), id.Rig, role, name)
-	return addr, nil
+	return &agentAddr{AgentIdentity: id}, nil
 }
 
-// roleAndName returns the agent-bead role and name for this target.
+// roleAndName returns the marker role and name for this target.
 func (a *agentAddr) roleAndName() (string, string) {
 	switch a.Role {
 	case session.RoleCrew:
@@ -157,30 +148,6 @@ func (a *agentAddr) displayAddress(role, name string) string {
 	return a.Address()
 }
 
-// readAgentState reads the agent bead's current agent_state verbatim, or ""
-// when the bead cannot be read or carries no agent fields.
-func readAgentState(townRoot, beadID string) string {
-	issue, fields, err := beads.GetAgentBead(beads.New(townRoot), beadID)
-	if err != nil || issue == nil || fields == nil {
-		return ""
-	}
-	return beads.ResolveAgentState(issue.Description, fields.AgentState)
-}
-
-// currentAgentState returns the agent bead's current agent_state, or "" when
-// the bead cannot be read, carries no agent fields, or already reads
-// "paused". Used to capture the pre-pause state so `gt agent resume` can
-// restore it instead of blindly writing "idle" (gt-ahik).
-func currentAgentState(townRoot, beadID string) string {
-	state := readAgentState(townRoot, beadID)
-	if beads.AgentState(state) == beads.AgentStatePaused {
-		// Already paused (idempotent re-pause after a repair): there is no
-		// real prior state to capture, so fall back to the caller's default.
-		return ""
-	}
-	return state
-}
-
 func runAgentPause(cmd *cobra.Command, args []string) error {
 	townRoot, err := workspace.FindFromCwdOrError()
 	if err != nil {
@@ -193,6 +160,13 @@ func runAgentPause(cmd *cobra.Command, args []string) error {
 	if err := checkPauseGated(target.Role); err != nil {
 		return err
 	}
+	return pauseAgent(cmd.OutOrStdout(), townRoot, target, agentPauseReason)
+}
+
+// pauseAgent writes target's pause marker under townRoot. The marker is the
+// only source of truth (gt-ahik): the agent bead is neither read nor written,
+// so no prior agent state is captured or recorded (gt-jetgoh).
+func pauseAgent(out io.Writer, townRoot string, target *agentAddr, reason string) error {
 	role, name := target.roleAndName()
 	display := target.displayAddress(role, name)
 
@@ -203,39 +177,28 @@ func runAgentPause(cmd *cobra.Command, args []string) error {
 	if paused, st, perr := agentpause.IsPaused(townRoot, target.Rig, role, name); perr != nil {
 		style.PrintWarning("existing pause marker for %s is unreadable (%v); rewriting it", display, perr)
 	} else if paused {
-		fmt.Printf("%s %s is already paused\n", style.Dim.Render("○"), display)
+		fmt.Fprintf(out, "%s %s is already paused\n", style.Dim.Render("○"), display)
 		if st != nil && st.Reason != "" {
-			fmt.Printf("  Reason: %s\n", st.Reason)
+			fmt.Fprintf(out, "  Reason: %s\n", st.Reason)
 		}
 		return nil
 	}
 
-	// Capture the bead's current agent_state before overwriting it, so the
-	// marker records what it was (gt-ahik). The marker keeps this field;
-	// resume no longer restores it.
-	priorState := currentAgentState(townRoot, target.BeadID)
-
-	// 1. Durable marker file (the only source of truth for scanners).
-	if err := agentpause.Pause(townRoot, target.Rig, role, name, agentPauseReason, "human", priorState); err != nil {
+	// The marker is the only source of truth. Nothing restores a prior agent
+	// state on resume, so pausing records none (gt-jetgoh).
+	if err := agentpause.Pause(townRoot, target.Rig, role, name, reason, "human", ""); err != nil {
 		return fmt.Errorf("writing pause marker: %w", err)
 	}
 
-	// 2. Mirror agent_state=paused onto the agent bead for display. Best-effort
-	//    and never consulted by any scanner — the marker file above is what
-	//    gates restarts, so a Dolt blip here cannot undo the pause.
-	if err := beads.UpdateAgentState(beads.New(townRoot), target.BeadID, string(beads.AgentStatePaused)); err != nil {
-		style.PrintWarning("could not mirror agent_state=paused to bead %s: %v", target.BeadID, err)
+	fmt.Fprintf(out, "%s %s paused\n", style.Bold.Render("⏸️"), display)
+	if reason != "" {
+		fmt.Fprintf(out, "  Reason: %s\n", reason)
 	}
-
-	fmt.Printf("%s %s paused\n", style.Bold.Render("⏸️"), display)
-	if agentPauseReason != "" {
-		fmt.Printf("  Reason: %s\n", agentPauseReason)
-	}
-	fmt.Printf("  Session: %s\n", target.SessionName())
-	fmt.Printf("  Marker: %s\n", agentpause.FilePath(townRoot, target.Rig, role, name))
-	fmt.Println()
-	fmt.Println("Patrol scan and the polecat staleness checks will not touch it.")
-	fmt.Printf("Resume with: %s\n", style.Dim.Render("gt agent resume "+display))
+	fmt.Fprintf(out, "  Session: %s\n", target.SessionName())
+	fmt.Fprintf(out, "  Marker: %s\n", agentpause.FilePath(townRoot, target.Rig, role, name))
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "Patrol scan and the polecat staleness checks will not touch it.")
+	fmt.Fprintf(out, "Resume with: %s\n", style.Dim.Render("gt agent resume "+display))
 	return nil
 }
 
