@@ -754,18 +754,19 @@ func (m *Manager) agentBeadID(name string) string {
 	return beads.PolecatBeadIDWithPrefix(prefix, m.rig.Name, name)
 }
 
-// getCleanupStatusFromBead reads the cleanup_status from the polecat's agent bead.
-// Returns CleanupUnknown if the bead doesn't exist or has no cleanup_status.
+// getCleanupStatusFromBead reads a seat's cleanup status from its intent
+// record, else its agent bead (nil fields on a failed read), else CleanupUnknown.
 // batch, if non-nil and populated, is consulted before falling back to a
 // per-polecat bd call — see beadsBatch.
 // ZFC #10: This is the ZFC-compliant way to check if removal is safe.
 func (m *Manager) getCleanupStatusFromBead(name string, batch *beadsBatch) CleanupStatus {
 	agentID := m.agentBeadID(name)
-	_, fields, err := m.lookupAgentBead(agentID, batch)
-	if err != nil || fields == nil {
-		return CleanupUnknown
+	_, beadFields, lookupErr := m.lookupAgentBead(agentID, batch)
+	if lookupErr != nil {
+		beadFields = nil
 	}
-	if fields.CleanupStatus == "" {
+	fields, err := m.SeatFields(name, beadFields)
+	if err != nil || fields == nil || fields.CleanupStatus == "" {
 		return CleanupUnknown
 	}
 	return CleanupStatus(fields.CleanupStatus)
