@@ -22,7 +22,7 @@ internal/cmd/prime.go:ralphLoopPluginInstalledIn
 # deliberate: CONTEXT.md is optional, so prime carries on without it; a non-NotExist read error is warned on stderr instead of aborting startup (gt-bfale)
 internal/cmd/prime_payload.go:staticRoleTextWarn
 # not a guard: the bool is "a change was applied"; DND reset is best-effort startup work that must not block gt up
-internal/cmd/up.go:disableCurrentAgentDND
+internal/cmd/up.go:disableAgentDND
 # deliberate fail-open throttle: an unreadable slot state allows the send and returns the error beside true; the worst outcome is one repeated nudge
 internal/daemon/notification.go:*NotificationManager.SendIfReady
 # deliberate fail-open throttle: see SendIfReady

@@ -69,8 +69,8 @@ The plan names three verdicts — display, decision, derivable — which cover r
 | `internal/cmd/status.go:752` | `detectCurrentDNDStatus` builds the DND status section | R | display only |
 | `internal/cmd/testdata/pool_seat_list.json:5` | recorded `bd list` fixture | — | storage |
 | `internal/cmd/testdata/pool_seat_show.json:5` | recorded `bd show` fixture | — | storage |
-| `internal/cmd/up.go:424` | `disableCurrentAgentDND` reads the level before unmuting | R | feeds a decision |
-| `internal/cmd/up.go:433` | `disableCurrentAgentDND` writes normal | W | storage |
+| `internal/cmd/up.go:427` | `disableAgentDND` reads the level before unmuting | R | feeds a decision |
+| `internal/cmd/up.go:436` | `disableAgentDND` writes normal | W | storage |
 | `internal/mail/address_policy.go:43` | `AgentBeadIDForAddress` comment: this bead gates delivery | — | feeds a decision |
 | `internal/mail/router.go:71` | `townBeads.GetAgentNotificationLevel` | R | feeds a decision |
 | `internal/mail/router.go:84` | `channelTown.GetAgentNotificationLevel` | R | feeds a decision |

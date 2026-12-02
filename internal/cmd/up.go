@@ -401,27 +401,30 @@ func disableCurrentAgentDND(townRoot string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("getting current directory: %w", err)
 	}
+	bd := beads.New(townRoot)
+	return disableAgentDND(cwd, townRoot, os.Getenv,
+		func(id string) (string, error) { return beads.GetAgentNotificationLevel(bd, id) },
+		func(id, level string) error { return beads.UpdateAgentNotificationLevel(bd, id, level) })
+}
 
-	roleInfo, err := GetRoleWithContext(cwd, townRoot)
+// disableAgentDND clears a muted notification level on the role at cwd. A
+// polecat's mute is dropped (overseer ruling 2026-12-01) without an agent-bead
+// read, so gt up prints no muted notice for it; readLevel and writeLevel serve others.
+func disableAgentDND(cwd, townRoot string, getenv func(string) string, readLevel func(string) (string, error), writeLevel func(string, string) error) (bool, error) {
+	roleInfo, err := getRoleWithContextEnv(cwd, townRoot, getenv)
 	if err != nil {
 		// No role context (or not in role workspace): nothing to change.
 		return false, nil
 	}
-
-	ctx := RoleContext{
-		Role:     roleInfo.Role,
-		Rig:      roleInfo.Rig,
-		Polecat:  roleInfo.Polecat,
-		TownRoot: townRoot,
-		WorkDir:  cwd,
+	if roleInfo.Role == RolePolecat {
+		return false, nil
 	}
-	agentBeadID := getAgentBeadID(ctx)
+	agentBeadID := getAgentBeadID(roleInfo)
 	if agentBeadID == "" {
 		return false, nil
 	}
 
-	bd := beads.New(townRoot)
-	level, err := beads.GetAgentNotificationLevel(bd, agentBeadID)
+	level, err := readLevel(agentBeadID)
 	if err != nil {
 		// Missing bead/field should not block startup.
 		return false, nil
@@ -430,7 +433,7 @@ func disableCurrentAgentDND(townRoot string) (bool, error) {
 		return false, nil
 	}
 
-	if err := beads.UpdateAgentNotificationLevel(bd, agentBeadID, beads.NotifyNormal); err != nil {
+	if err := writeLevel(agentBeadID, beads.NotifyNormal); err != nil {
 		return false, fmt.Errorf("updating notification level for %s: %w", agentBeadID, err)
 	}
 	return true, nil
