@@ -11,6 +11,8 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
@@ -46,9 +48,16 @@ func keptSeatAgentID(f *attentionFixture, name string) string {
 	return beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, attentionRig), attentionRig, name)
 }
 
-// keptSeatHooked gives gastown/name the agent bead the daemon reads, hooking
-// hook (empty for no hook), and answers the hooked bead's own read with status.
-// A seat whose keep reason is not the retired record never asks it.
+// keptSeatIntentSeat is the intent record key of gastown/name.
+func keptSeatIntentSeat(name string) intent.Seat {
+	return intent.Seat{Rig: attentionRig, Role: constants.RolePolecat, Name: name}
+}
+
+// keptSeatHooked gives gastown/name the intent record the daemon reads, slung
+// on hook (empty for no hook), the agent bead beside it, and answers the hooked
+// bead's own read with status. The seat's hook answers from the record alone:
+// the agent bead's hook_bead is no longer read (gt-4xcr46). A seat whose keep
+// reason is not the retired record never asks it.
 func keptSeatHooked(t *testing.T, f *attentionFixture, name, hook, status string) {
 	t.Helper()
 	id := keptSeatAgentID(f, name)
@@ -57,6 +66,9 @@ func keptSeatHooked(t *testing.T, f *attentionFixture, name, hook, status string
 	}}
 	if hook != "" {
 		r.issues[hook] = &beads.Issue{ID: hook, Status: status}
+		if err := intent.RecordSlungBead(f.d.config.TownRoot, keptSeatIntentSeat(name), hook, "test", keptSeatAttentionNow); err != nil {
+			t.Fatalf("recording the slung bead of %s: %v", name, err)
+		}
 	}
 	f.d.openWorkBeads = r.open
 }
@@ -400,10 +412,11 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 			name: "the hooked bead cannot be read",
 			setup: func(t *testing.T, f *attentionFixture) {
 				keptSeatRetiredSince(t, f.d.config.TownRoot, "capable", "gt-old1", 3*time.Hour)
-				id := keptSeatAgentID(f, "capable")
+				if err := intent.RecordSlungBead(f.d.config.TownRoot, keptSeatIntentSeat("capable"), "gt-new1", "test", keptSeatAttentionNow); err != nil {
+					t.Fatal(err)
+				}
 				f.d.openWorkBeads = keptSeatHookReader{
-					issues: map[string]*beads.Issue{id: {ID: id, Description: "hook_bead: gt-new1"}},
-					fail:   map[string]error{"gt-new1": errors.New("bd show: store unavailable")},
+					fail: map[string]error{"gt-new1": errors.New("bd show: store unavailable")},
 				}.open
 			},
 			want:    retiredRecordKeepReason,
@@ -413,9 +426,10 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 			name: "the hooked bead reads as no bead",
 			setup: func(t *testing.T, f *attentionFixture) {
 				keptSeatRetiredSince(t, f.d.config.TownRoot, "capable", "gt-old1", 3*time.Hour)
-				id := keptSeatAgentID(f, "capable")
+				if err := intent.RecordSlungBead(f.d.config.TownRoot, keptSeatIntentSeat("capable"), "gt-new1", "test", keptSeatAttentionNow); err != nil {
+					t.Fatal(err)
+				}
 				f.d.openWorkBeads = keptSeatHookReader{
-					issues: map[string]*beads.Issue{id: {ID: id, Description: "hook_bead: gt-new1"}},
 					noBead: map[string]bool{"gt-new1": true},
 				}.open
 			},

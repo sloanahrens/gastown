@@ -715,8 +715,8 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 	return intent.ClearLanded(h.town(), supervisor.IntentSeat(h.seat(rig, name)), workBead, patrolscan.Actor, h.d.clk().Now())
 }
 
-// AgentRecord reads the polecat's agent record: the state, the gt done exit
-// type and the cleanup status gt done wrote beside it. One record answers all
+// AgentRecord reads the polecat's agent record: the state, the exit type and
+// the cleanup status the agent bead still carries. One record answers all
 // three, since they are one record of how the last turn ended.
 //
 // It first brings the seat's intent record up to its TURN END note
@@ -724,8 +724,10 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 // returns its error before the bead is read, since a seat whose record cannot
 // be read is not a free seat (gt-4g762z). When the record's facts can build the
 // record they are the answer and the agent bead is not read (agentRecordFromFacts,
-// gt-o3ab78). Otherwise the agent bead is the source and its values are what it
-// returns.
+// gt-o3ab78). Otherwise the agent bead answers the turn state, exit type,
+// cleanup status and last source issue. Its hook_bead is never read: the hook
+// comes from the record alone, so a record that names no hook names none
+// (gt-3wo8n6, gt-q23arx).
 func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, error) {
 	h.ingestSeatTurnEnd(rig, name)
 	seat := supervisor.IntentSeat(h.seat(rig, name))
@@ -747,20 +749,13 @@ func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, 
 		return patrolscan.AgentRecord{}, fmt.Errorf("bd show %s: no issue", id)
 	}
 	rec := patrolscan.AgentRecord{
-		State: beads.ResolveAgentState(issue.Description, issue.AgentState),
-		// hook_bead is written to the description; a bead from before that
-		// contract may still carry the column, and either one set reads as work
-		// the seat may still hold.
-		HookBead:  issue.HookBead,
+		State:     beads.ResolveAgentState(issue.Description, issue.AgentState),
 		UpdatedAt: polecat.AgentBeadUpdatedAt(issue),
 	}
 	if f := beads.ParseAgentFields(issue.Description); f != nil {
 		rec.ExitType = f.ExitType
 		rec.CleanupStatus = f.CleanupStatus
 		rec.LastSourceIssue = f.LastSourceIssue
-		if f.HookBead != "" {
-			rec.HookBead = f.HookBead
-		}
 	}
 	return rec, nil
 }
