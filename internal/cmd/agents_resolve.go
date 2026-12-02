@@ -100,14 +100,7 @@ func runAgentsResolve(cmd *cobra.Command, _ []string) error {
 	}
 	if match == nil {
 		message := agentBeadNotFoundMessage(role, rig, closedAgentBeads(matches))
-		if agentsResolveJSON {
-			_ = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"error": message})
-			return NewSilentExit(1)
-		}
-		if agentsResolveQuiet {
-			return NewSilentExit(1)
-		}
-		return fmt.Errorf("%s", message)
+		return noAgentMatch(cmd, message, agentsResolveJSON, agentsResolveQuiet)
 	}
 	if rig != "" && agentBeadSourceIsTown(match.Source) && !agentsResolveJSON {
 		return fmt.Errorf("agent bead %s was found only in %s; patrol await/state commands require a rig-local agent bead", match.ID, match.Source)
@@ -202,6 +195,22 @@ func polecatRecordUpdated(townRoot string, seat intent.Seat) (time.Time, bool, e
 		}
 	}
 	return time.Time{}, false, err
+}
+
+// noAgentMatch answers a resolve miss: JSON writes the error object and exits
+// 1, quiet exits 1 without writing, and plain returns the message as an error.
+// A failed JSON encode is returned, never dropped.
+func noAgentMatch(cmd *cobra.Command, message string, asJSON, quiet bool) error {
+	if asJSON {
+		if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"error": message}); err != nil {
+			return err
+		}
+		return NewSilentExit(1)
+	}
+	if quiet {
+		return NewSilentExit(1)
+	}
+	return fmt.Errorf("%s", message)
 }
 
 // agentBeadNotFoundMessage explains a no-open-match failure. Naming the closed
