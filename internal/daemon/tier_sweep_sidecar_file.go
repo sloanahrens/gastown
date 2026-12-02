@@ -16,6 +16,9 @@ type dindCgroupLine struct {
 	ThrottledUS      int64  `json:"throttled_usec"`
 	NrThrottled      int64  `json:"nr_throttled"`
 	MemoryPeak       *int64 `json:"memory_peak,omitempty"`
+	MemoryCurrent    *int64 `json:"memory_current,omitempty"`
+	MemoryMaxEvents  *int64 `json:"memory_events_max,omitempty"`
+	OOMKill          *int64 `json:"oom_kill,omitempty"`
 	DeltaUsageUS     int64  `json:"delta_usage_usec"`
 	DeltaThrottledUS int64  `json:"delta_throttled_usec"`
 	DeltaNrThrottled int64  `json:"delta_nr_throttled"`
@@ -54,11 +57,14 @@ func appendDindCgroup(dir string, at time.Time, r dindCgroup) error {
 		}
 	}
 	rec := dindCgroupLine{
-		Time:        at.Format(time.RFC3339),
-		UsageUS:     r.UsageUS,
-		ThrottledUS: r.ThrottledUS,
-		NrThrottled: r.NrThrottled,
-		MemoryPeak:  r.MemoryPeak,
+		Time:            at.Format(time.RFC3339),
+		UsageUS:         r.UsageUS,
+		ThrottledUS:     r.ThrottledUS,
+		NrThrottled:     r.NrThrottled,
+		MemoryPeak:      r.MemoryPeak,
+		MemoryCurrent:   r.MemoryCurrent,
+		MemoryMaxEvents: r.MemoryMaxEvents,
+		OOMKill:         r.OOMKill,
 	}
 	if base != nil {
 		rec.DeltaUsageUS = r.UsageUS - *base.UsageUS
