@@ -224,19 +224,20 @@ func TestSpecRosterFailsOnALandingReadItLoses(t *testing.T) {
 }
 
 // TestSpecRosterReadsALandingSeatFromTheBatch: a seat mid-landing is confirmed
-// from the rig work list the roster already read when the bead is live work in
-// it, and the town-wide read is spent only for a bead that list does not carry
-// — one filed pinned, or slung from the town. The seat counts as held either
-// way, and the rig's own store is never asked for a batch.
+// from the rig's batches. The work list the roster already read answers a bead
+// it carries; for a bead it does not, one filed pinned, the rig's prefetch reads
+// the bead its records name, the one batch the rig makes for it, so the
+// town-wide read is spent on neither. The seat counts as held either way.
 func TestSpecRosterReadsALandingSeatFromTheBatch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		status string
 		town   int // the town-wide ShowMultiple calls the landing read costs
+		rig    int // the rig's prefetch batches that name the landing bead
 	}{
-		{"a landing bead the work list carries", string(beads.StatusOpen), 0},
-		{"a landing bead the work list does not carry", string(beads.StatusPinned), 1},
+		{"a landing bead the work list carries", string(beads.StatusOpen), 0, 0},
+		{"a landing bead the work list does not carry", string(beads.StatusPinned), 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -273,8 +274,13 @@ func TestSpecRosterReadsALandingSeatFromTheBatch(t *testing.T) {
 				t.Errorf("town-wide batches = %v, want %d", townStore.multis, tc.town)
 			}
 			rigStore := stores[filepath.Join(town, "gastown")]
-			if len(rigStore.multis) != 0 {
-				t.Errorf("rig batches = %v, want none: the rig's work list answers its beads", rigStore.multis)
+			if len(rigStore.multis) != tc.rig {
+				t.Errorf("rig batches = %v, want %d", rigStore.multis, tc.rig)
+			}
+			for _, ids := range rigStore.multis {
+				if strings.Join(ids, ",") != "gt-ruby" {
+					t.Errorf("rig batch = %v, want the landing bead its records name", ids)
+				}
 			}
 			if rigStore.lists != 1 {
 				t.Errorf("rig work lists = %d, want one", rigStore.lists)

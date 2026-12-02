@@ -876,9 +876,8 @@ func (rb *rigSeatBatch) readSourceIssues(townRoot, rigName string, names []strin
 }
 
 // poolSeatRecordRefs answers a polecat's prefetch references from its intent
-// record: the source-issue hint and the hook bead, in the order readSourceIssues
-// collects them from an agent bead, each one once. A record that cannot be read,
-// or a seat that answers no fields, has none.
+// record: the source-issue hint, then the hook bead, each one once. A record that
+// cannot be read, or a seat that answers no fields, has none.
 func poolSeatRecordRefs(townRoot, rigName, polecatName string) []string {
 	fields, err := townSeatAgentFields(townRoot, rigName, polecatName, nil)
 	if err != nil || fields == nil {
