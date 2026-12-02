@@ -708,3 +708,64 @@ func TestDeploysBlockColoursOnlyThePassAndTheFailure(t *testing.T) {
 		"the result cell does not keep the API's own word for the check it rewords")
 
 }
+
+// A read that failed or went old says so above the kept rows, and the pane greys
+// them rather than drawing them as current; a fresh read and a feed with no read
+// entry draw as before. Each pane is drawn by a push after a fresh one, so a
+// push that moves only the read's status redraws it: its read list in PANES is
+// what makes that happen (gt-0ysc63).
+// Run: go test ./internal/dashboard/ -run TestDeploysPaneMarksAStaleRead
+func TestDeploysPaneMarksAStaleRead(t *testing.T) {
+	t.Parallel()
+	kept := map[string]any{"runs": []any{map[string]any{"repo": "operator/beads", "ref": "v0.1.0", "status": "success"}}}
+	// The stamp is four minutes old and the interval longer, so only a flag a
+	// row sets makes the read stale.
+	stamp := freshStamp()
+	reading := func(flags map[string]any) map[string]any {
+		st := map[string]any{"deploys": kept}
+		if flags != nil {
+			st["reads"] = map[string]any{"deploys": map[string]any{"at": stamp, "every_sec": 900, "stale": flags["stale"], "error": flags["error"]}}
+		}
+		return st
+	}
+	push := func(t *testing.T, dom *pageDOM, st map[string]any) {
+		raw, err := json.Marshal(st)
+		require.NoError(t, err, "encoding the reading")
+		_, err = dom.vm.RunString("state = " + string(raw) + "; renderAll();")
+		require.NoError(t, err, "drawing the reading")
+	}
+	const rows = 2 // the runs' header and its one row
+	for _, tc := range []struct {
+		name, line, class, note string
+		flags                   map[string]any
+	}{
+		{"an aged read", "this deploy list is stale", "surow warnc", "r warnc", map[string]any{"stale": true}},
+		{"a failed read", "the read failed; this is the last good list", "surow badc", "r badc", map[string]any{"error": true, "stale": true}},
+		{"a fresh read", "", "", "r", map[string]any{}},
+		{"a feed with no read entry", "", "", "r", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dom := newPageDOM(t)
+			dom.press(t, "cloud", "click")
+			push(t, dom, reading(map[string]any{}))
+			push(t, dom, reading(tc.flags))
+			want := rows
+			if tc.line != "" {
+				want++
+				if line := dom.descend(t, "deploys", 0); line.Text != tc.line || line.Class != tc.class {
+					t.Errorf("the pane leads with %q in %q, want %q in %q", line.Text, line.Class, tc.line, tc.class)
+				}
+			}
+			if kids := dom.element(t, "deploys").Kids; kids != want {
+				t.Errorf("the pane drew %d children, want %d", kids, want)
+			}
+			if note := dom.element(t, "deploysnote"); note.Class != tc.note {
+				t.Errorf("the note wears %q, want %q", note.Class, tc.note)
+			}
+			if got := strings.Contains(dom.element(t, "deploys").Class, "stale"); got != (tc.line != "") {
+				t.Errorf("the pane greyed its rows = %v, want %v", got, tc.line != "")
+			}
+		})
+	}
+}

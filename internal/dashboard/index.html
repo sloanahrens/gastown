@@ -2694,7 +2694,8 @@ function renderDeploys(s) {
   if (pushSkip("deploys", s)) return;
   const box = $("deploys"), note = $("deploysnote");
   box.replaceChildren();
-  const d = s.deploys;
+  const d = s.deploys, r = readOf(s, "deploys");
+  paintsRead(box, note, r);
   // No reader at all is no viewer token, which is the same the Forgejo panel
   // says: both are wired from the one viewer client.
   if (!d) { note.className = "r"; note.textContent = ""; box.append(el("div", "empty", "no viewer token")); return; }
@@ -2703,7 +2704,8 @@ function renderDeploys(s) {
   // it could not fold, which have no row to draw in the block — and the patrol
   // findings above are untouched by any of them.
   const err = d.error || "", unreadable = (d.missing || []).length, unchecked = (d.health_missing || []).length;
-  note.className = err || unreadable || unchecked ? "r warnc" : "r";
+  // paintsRead set the caption from the read; the reader's unreadable repos raise it to amber.
+  if (err || unreadable || unchecked) note.className = "r warnc";
   note.textContent = err ? "could not read the runs: " + err : [
     unreadable ? unreadable + (unreadable === 1 ? " repo unreadable" : " repos unreadable") : "",
     unchecked ? unchecked + (unchecked === 1 ? " repo's checks unreadable" : " repos' checks unreadable") : "",
@@ -2713,6 +2715,10 @@ function renderDeploys(s) {
   // scheduled rows are drawn only where a repo deploys or has health runs, so
   // their absence is not something this note has to name.
   if (!runs.length && !health.length) { box.append(el("div", err ? "badc" : "empty", err ? "no deploy runs: " + err : "no deploy runs yet")); return; }
+  // A read that failed or went old says so above the kept rows, and paintsRead
+  // greys them: the kept list is never drawn as current (gt-0ysc63).
+  if (r && r.error) box.prepend(el("div", "surow badc", "the read failed; this is the last good list"));
+  else if (r && r.stale) box.prepend(el("div", "surow warnc", "this deploy list is stale"));
   // The repo column is as wide as the longest name the block lists, plus one
   // character so the rounding of a name that fits does not ellipsize it, and
   // no name is cut to make room for another (gt-1hob8, gt-egffr). The ref
@@ -6213,7 +6219,7 @@ const PANES = {
   news: {sec: "news", body: ["news"], read: s => s.news, draw: s => renderNews(s)},
   machine: {sec: "machine", body: ["machine"], read: s => [s.machine, s.loads, readInput(s, "machine")], draw: s => renderMachine(s)},
   cloud: {sec: "cloud", body: ["cloud"], read: s => s.cloud, draw: s => renderCloud(s)},
-  deploys: {sec: "cloud", body: ["deploys"], read: s => s.deploys, draw: s => renderDeploys(s)},
+  deploys: {sec: "cloud", body: ["deploys"], read: s => [s.deploys, readInput(s, "deploys")], draw: s => renderDeploys(s)},
   // The Disk block sits under the Machine body, so its pane is the Machine
   // section's: opening that section draws it, and a closed one leaves it be.
   disk: {sec: "machine", body: ["disk"], read: s => s.disk, draw: s => renderDisk(s)},
