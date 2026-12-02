@@ -148,6 +148,22 @@ func TestJobsPaneDrawsARowPerJobWithItsColour(t *testing.T) {
 	}
 }
 
+// TestJobsPaneDrawsAnOffJob is the page's side of gt-jukudk: a state off draws
+// grey with ○ and the word off, never the grey "?" unknown, and a pane of only
+// off jobs earns no amber heading icon.
+func TestJobsPaneDrawsAnOffJob(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", "off", "ok")))
+	if chip := jobRowChip(t, dom, 0); chip.Class != "tag absent" || chip.Text != "○ off" {
+		t.Errorf("an off job's chip is %q reading %q, want %q reading %q", chip.Class, chip.Text, "tag absent", "○ off")
+	}
+	if ico := dom.element(t, "jobsico"); ico.Class != "suico" || ico.Text != "–" {
+		t.Errorf("a pane of only off jobs wears %q reading %q, want the neutral %q reading %q", ico.Class, ico.Text, "suico", "–")
+	}
+}
+
 // A row draws the last run's age, how long it took, and the headline stat in
 // the unit the stat's name gives: a byte count in GiB, a percentage as itself,
 // and milliseconds as a duration.
