@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -107,5 +109,57 @@ func TestPauseDisplayAddressIsCanonical(t *testing.T) {
 				t.Errorf("re-parsed %q resolves to %q, want %q", display, addr, display)
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetirePauseNoBead: pausing writes the marker with no prior
+// agent state and returns no error. The marker is the only source of truth,
+// so pause neither reads nor writes the agent bead (gt-jetgoh); the
+// compile-time absence of any bead client in agent_pause.go is the guard.
+func TestAgentBeadRetirePauseNoBead(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	target, err := parseAgentAddr(cmdTestRegistry(), "gastown/flint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := pauseAgent(&out, town, target, "hold"); err != nil {
+		t.Fatalf("pauseAgent: %v", err)
+	}
+	role, name := target.roleAndName()
+	paused, st, err := agentpause.IsPaused(town, target.Rig, role, name)
+	if err != nil || !paused || st == nil {
+		t.Fatalf("pauseAgent wrote no readable marker: paused=%v err=%v", paused, err)
+	}
+	if st.PriorAgentState != "" {
+		t.Errorf("marker prior agent state = %q, want empty: pause no longer reads the agent bead", st.PriorAgentState)
+	}
+}
+
+// TestAgentBeadRetirePauseRefusesUnwritableMarker: when the marker cannot be
+// written, pause reports the error instead of claiming the seat is parked.
+func TestAgentBeadRetirePauseRefusesUnwritableMarker(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	target, err := parseAgentAddr(cmdTestRegistry(), "gastown/flint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, name := target.roleAndName()
+	// A file where the marker's own directory belongs: the marker cannot be
+	// created, so the write fails. Derive the directory from the marker path
+	// rather than from the record's lock layout.
+	markerDir := filepath.Dir(agentpause.FilePath(town, target.Rig, role, name))
+	if err := os.MkdirAll(filepath.Dir(markerDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(markerDir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err = pauseAgent(&out, town, target, "hold")
+	if err == nil || !strings.Contains(err.Error(), "writing pause marker") {
+		t.Fatalf("pauseAgent with an unwritable marker = %v, want a writing pause marker error", err)
 	}
 }
