@@ -666,7 +666,7 @@ func TestGatherAgentBeadsUnread(t *testing.T) {
 				dbs = append(dbs, agentBeadsDB{path: path, client: agentBeadsTestDB(t, mode)})
 			}
 			var status TownStatus
-			agents, hooks := collectAgentBeads(&status, dbs)
+			agents, hooks := collectAgentBeads(&status, dbs, nil)
 			wantAgents := 0
 			for _, mode := range tc.modes {
 				if mode == "hookfail" {
