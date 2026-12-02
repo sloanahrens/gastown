@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -56,6 +57,12 @@ func TestClearStaleHookUnreadable(t *testing.T) {
 	bd := newWorkBD(t)
 	bd.showErr = errors.New("dolt: connection refused")
 	s.host.d.openWorkBeads = bd.open
+	// The fixture's intent claim would answer the agent record on its own; with
+	// no intent record the read falls back to the agent bead, which is the
+	// unreadable one.
+	if err := os.Remove(staleHookClaimSeat.Path(s.town)); err != nil {
+		t.Fatalf("remove the intent record: %v", err)
+	}
 	cleared, err := s.host.ClearStaleHook(staleHookRig, staleHookPolecat)
 	if err == nil || cleared {
 		t.Fatalf("cleared = %v, err = %v, want the unreadable record reported", cleared, err)
