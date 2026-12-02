@@ -149,6 +149,10 @@ const (
 	// KindRedHoldHeld: the red hold is set, so dispatch starts no work until
 	// it is lifted, and the overseer is woken to lift it (gt-7j8krh).
 	KindRedHoldHeld Kind = "red-hold-held"
+	// KindIdleUnderHold: the red hold has been set past the idle bound with
+	// seats free and no landing in flight, so the overseer is woken to lift it
+	// (gt-cqoyy0).
+	KindIdleUnderHold Kind = "idle-under-hold"
 	// KindDeployPairRefused: the update ledger records a green commit's pair as
 	// refused by the pre-swap check, so no roll can start from that commit and
 	// nothing retries it (gt-d6ok4r, gt-t8vf15).
@@ -333,6 +337,7 @@ func Kinds() []Kind {
 		KindFormulasStale,
 		KindStaleWrapper,
 		KindRedHoldHeld,
+		KindIdleUnderHold,
 		KindSeatEndNoRecord,
 		KindDutyFailed,
 	}
