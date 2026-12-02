@@ -2060,18 +2060,12 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 	}
 
 	// The seat's fields come from its agent bead, or from its intent record
-	// when that bead is lost: the record outlives it (gt-9cglrh), so it
-	// answers the fields the rest of the reclaim reads. A silent record
-	// answers nil and keeps today's refusal; a record that cannot be read
-	// refuses by naming itself. This runs before the load, which also reads
-	// the record, so the lost-bead case is refused as seat_record rather than
-	// as a bare load failure.
+	// when that bead is lost (gt-9cglrh): a silent record keeps today's
+	// refusal, an unreadable one refuses by naming itself before the load;
+	// a failed lookup refuses after the load and worktree checks, as before.
 	agentID := m.agentBeadID(name)
-	agentIssue, fields, err := beads.GetAgentBead(m.agentBeads(), agentID)
-	if err != nil {
-		return fmt.Errorf("not safe to reclaim: agent_bead=%s lookup_error: %w", agentID, err)
-	}
-	if agentIssue == nil || fields == nil {
+	agentIssue, fields, lookupErr := beads.GetAgentBead(m.agentBeads(), agentID)
+	if lookupErr == nil && (agentIssue == nil || fields == nil) {
 		seatFields, seatErr := m.SeatFields(name, nil)
 		if seatErr != nil {
 			return fmt.Errorf("not safe to reclaim: seat_record: %w", seatErr)
@@ -2095,6 +2089,10 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 		return fmt.Errorf("worktree is healthy: %s", current.ClonePath)
 	} else if !IsStructuralWorktreeError(err) {
 		return fmt.Errorf("worktree check did not prove structural damage: %w", err)
+	}
+
+	if lookupErr != nil {
+		return fmt.Errorf("not safe to reclaim: agent_bead=%s lookup_error: %w", agentID, lookupErr)
 	}
 
 	// The seat's work bead comes from its intent record, which outlives the

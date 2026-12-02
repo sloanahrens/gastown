@@ -1,6 +1,7 @@
 package polecat
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -9,6 +10,20 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/session"
 )
+
+// agentBeadReadFails fails Show for one agent bead with an error that is not
+// "not found", as a database outage does.
+type agentBeadReadFails struct {
+	beads.Client
+	id string
+}
+
+func (f agentBeadReadFails) Show(id string) (*beads.Issue, error) {
+	if id == f.id {
+		return nil, errors.New("dolt unreachable")
+	}
+	return f.Client.Show(id)
+}
 
 // lostBeadSeat is toast with its agent bead lost, its branch recorded, and its worktree broken.
 func lostBeadSeat(t *testing.T) (*Manager, string) {
@@ -50,6 +65,17 @@ func TestReclaimMissingBeadRecordAnswers(t *testing.T) {
 	if err := mgr.ReclaimBrokenIdlePolecat("toast"); err != nil {
 		t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the reclaim to proceed", err)
 	}
+	if _, err := os.Stat(mgr.polecatDir("toast")); !os.IsNotExist(err) {
+		t.Fatalf("polecat dir still exists after reclaim, stat err=%v", err)
+	}
+}
+
+// TestReclaimMissingBeadLookupErrorRefuses: an agent-bead read that fails for a reason other than not-found refuses naming the error and keeps the directory (gt-9cglrh).
+func TestReclaimMissingBeadLookupErrorRefuses(t *testing.T) {
+	t.Parallel()
+	mgr, agentID := lostBeadSeat(t)
+	mgr.agentBD = agentBeadReadFails{mgr.agentBD, agentID}
+	refusedReclaim(t, mgr, "not safe to reclaim: agent_bead="+agentID+" lookup_error:", "dolt unreachable")
 }
 
 // TestReclaimMissingBeadSilentRefuses: a silent record keeps today's refusal and the directory (gt-9cglrh).
