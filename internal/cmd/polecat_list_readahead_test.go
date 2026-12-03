@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,9 @@ import (
 )
 
 // readAheadBd answers the seat build from fixtures and records each batched
-// read's ids. bd sql fails, so the merge-request index is unreadable and every
-// seat's active_mr reads unknown.
+// read's ids. bd sql fails, so no merge-request index can load through it; the
+// seat build reads none (gt-z3hbwr), so a build that still asked for one would
+// land in the recorded calls.
 type readAheadBd struct {
 	agent   []byte
 	query   []byte // the active-work listing; nil answers the nux work row
@@ -152,5 +154,46 @@ func TestAgentBeadRetireListSilent(t *testing.T) {
 	}
 	if row.Issue != "" || row.State != polecat.StateIdle {
 		t.Fatalf("nux row = state %q issue %q, want idle with no work: a silent seat takes no state or work from its agent bead", row.State, row.Issue)
+	}
+}
+
+// TestPolecatListReadAheadAsksNoMergeRequestID is gt-z3hbwr: the seat build
+// resolves no merge-request id — not the rig index it used to load, not a
+// seat's active_mr, which the row builder leaves empty (gt-t9yiiw). The one
+// label read left is the dashboard's preload, which the check skips (gt-s01245).
+func TestPolecatListReadAheadAsksNoMergeRequestID(t *testing.T) {
+	t.Parallel()
+	rigPath, r, log := seatReadAheadBuild(t)
+	log.query = []byte("[]")
+	log.show = []byte(`[{"id":"gt-hook-nux","status":"hooked","assignee":"gastown/polecats/nux"}]`)
+	row, ok := seatReadAheadRow(t, rigPath, r, log, func(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+		return &beads.AgentFields{AgentState: string(beads.AgentStateWorking), HookBead: "gt-hook-nux", ActiveMR: "gt-mr-nux"}, nil
+	})
+	preload := preloadSeatArgs(t)
+	for _, args := range log.calls {
+		if !sameBDCall(args, preload) && (slices.Contains(args, "gt-mr-nux") || strings.Contains(strings.Join(args, " "), "gt:merge-request")) {
+			t.Fatalf("the seat build asked bd for a merge-request id: bd %v", args)
+		}
+	}
+	if !ok || row.ActiveMR != "" {
+		t.Fatalf("nux row = %+v, want a row with no active_mr", row)
+	}
+}
+
+// TestPolecatListReadAheadHookResolvesWithoutMRIndex is gt-z3hbwr: hook and
+// source lookups read the rig's beads, not a merge-request index. With bd sql
+// failing, the reader this replaced answered every id with an error; the batch
+// now answers the closed hook, clearing its working agent_state rather than
+// reading it as a stall.
+func TestPolecatListReadAheadHookResolvesWithoutMRIndex(t *testing.T) {
+	t.Parallel()
+	rigPath, r, log := seatReadAheadBuild(t)
+	log.query = []byte("[]")
+	log.show = []byte(`[{"id":"gt-hook-nux","status":"closed"}]`)
+	row, ok := seatReadAheadRow(t, rigPath, r, log, func(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+		return &beads.AgentFields{AgentState: string(beads.AgentStateWorking), HookBead: "gt-hook-nux"}, nil
+	})
+	if !ok || row.State != polecat.StateIdle {
+		t.Fatalf("nux row = %+v, want idle: a closed hook still resolves when bd sql fails", row)
 	}
 }
