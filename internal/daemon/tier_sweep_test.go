@@ -265,11 +265,35 @@ func (b *tierSweepFakeBeads) List(beads.ListOptions) ([]*beads.Issue, error) {
 	return b.open, nil
 }
 
-func (b *tierSweepFakeBeads) CloseWithReason(reason string, ids ...string) error {
+func (b *tierSweepFakeBeads) ForceCloseWithReason(reason string, ids ...string) error {
 	for _, id := range ids {
 		b.closed = append(b.closed, id+" ("+reason+")")
 	}
 	return nil
+}
+
+// blockedCloseBeads models bd's fence: a plain close of a blocked bead is
+// refused, and only ForceCloseWithReason closes past it.
+type blockedCloseBeads struct{ tierSweepFakeBeads }
+
+func (*blockedCloseBeads) CloseWithReason(string, ...string) error {
+	return errors.New("cannot close blocked issue: gt-red is blocked by [gt-cause]")
+}
+
+// TestTierSweepCloseClosesBlockedBeads pins the force close past a blocking cause bead.
+func TestTierSweepCloseClosesBlockedBeads(t *testing.T) {
+	t.Parallel()
+	d, _, _, _ := newTierSweepDaemon(t, time.Now(), "gastown")
+	bd := &blockedCloseBeads{}
+	// A plain close is refused while the cause bead is open; only force settles it.
+	if err := bd.CloseWithReason("plain", "gt-red"); err == nil {
+		t.Fatal("the blocked store must refuse a plain close, or this case pins no fence")
+	}
+	tierSweepCloseGreen(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{"./a": {id: "gt-red"}})
+	tierSweepCloseNoRunBead(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{tierSweepRunnerNoResult: {id: "gt-norun"}})
+	if len(bd.closed) != 2 {
+		t.Fatalf("closed = %q, want both sweep beads force-closed past the block", bd.closed)
+	}
 }
 
 func tierSweepTestState(t *testing.T, d *Daemon, rig string) tierSweepState {

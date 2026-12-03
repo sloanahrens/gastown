@@ -852,13 +852,14 @@ func (d *Daemon) tierSweepImagesFailedFor(rig, sha string) bool {
 const tierSweepPolecatImageFile = "/run/gt/image/polecat-image"
 
 // tierSweepBeadStore is the bead store the sweep files and closes beads
-// through.
+// through. It declares ForceCloseWithReason, not CloseWithReason, because a
+// green tier closes the sweep bead past an open cause bead (gt-8km8uo).
 type tierSweepBeadStore interface {
 	Create(opts beads.CreateOptions) (*beads.Issue, error)
 	AddComment(id, text string) error
 	List(opts beads.ListOptions) ([]*beads.Issue, error)
 	Update(id string, opts beads.UpdateOptions) error
-	CloseWithReason(reason string, ids ...string) error
+	ForceCloseWithReason(reason string, ids ...string) error
 }
 
 // triggerTierSweep runs one tier_sweep cycle on its own goroutine when the job
@@ -4691,7 +4692,7 @@ func tierSweepCloseNoRunBead(d *Daemon, bd tierSweepBeadStore, rig, tier, sha st
 		return
 	}
 	reason := fmt.Sprintf("%s run produced no result at %s, so no unit failed (tier sweep)", tier, shortSHA(sha))
-	if err := bd.CloseWithReason(reason, b.id); err != nil {
+	if err := bd.ForceCloseWithReason(reason, b.id); err != nil {
 		d.logger.Printf("tier_sweep: %s: closing %s (%s %s): %v", rig, b.id, tier, tierSweepRunnerNoResult, err)
 	}
 }
@@ -4786,7 +4787,7 @@ func tierSweepCloseGreen(d *Daemon, bd tierSweepBeadStore, rig, tier, sha string
 			continue
 		}
 		reason := fmt.Sprintf("%s tier green on main at %s (tier sweep)", tier, shortSHA(sha))
-		if err := bd.CloseWithReason(reason, b.id); err != nil {
+		if err := bd.ForceCloseWithReason(reason, b.id); err != nil {
 			d.logger.Printf("tier_sweep: %s: closing %s (%s %s): %v", rig, b.id, tier, name, err)
 		}
 	}
