@@ -346,17 +346,13 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 	}
 	fmt.Fprintf(w, "\n  Safety checks:\n")
 	polecatInfo, infoErr := getPolecat(target.polecatName)
-	agentBeadID := polecatBeadIDForRig(target.r, target.rigName, target.polecatName)
-	_, beadFields, beadErr := beads.GetAgentBead(bd, agentBeadID)
-	if beadErr != nil {
-		beadFields = nil // a failed read contributes no fields, as in the check
-	}
 	seatFields := reads.seatFields
 	if seatFields == nil {
 		seatFields = townSeatAgentFields
 	}
-	// The listing reads the same seat source as the check (gt-opzonu).
-	fields, seatErr := seatFields(filepath.Dir(target.r.Path), target.rigName, target.polecatName, beadFields)
+	// The listing reads the same seat source as the check: the intent record
+	// alone, since the agent bead is retired (gt-opzonu).
+	fields, seatErr := seatFields(filepath.Dir(target.r.Path), target.rigName, target.polecatName, nil)
 
 	// Check 1: cleanup status or fallback git state
 	if seatErr != nil {
