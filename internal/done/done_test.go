@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"go/ast"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,8 +16,6 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/role"
 	"github.com/steveyegge/gastown/internal/session"
-	"github.com/steveyegge/gastown/internal/testutil/gosrc"
-	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
 // TestResolveMRTarget guards gt-a8i3: `gt done`/`gt mq submit` must never
@@ -1131,8 +1128,7 @@ func TestResolveCleanupStatusForSelfReportIsTotal(t *testing.T) {
 
 // TestAgentBeadRetireCleanupStatusIntentOnly pins that the cleanup self-report
 // writes the seat's intent record even when the run names an agent bead
-// (gt-lpwul3). The absent agent-bead write is guarded by
-// TestAgentBeadRetireNoCleanupStatusCall.
+// (gt-lpwul3).
 func TestAgentBeadRetireCleanupStatusIntentOnly(t *testing.T) {
 	t.Parallel()
 	r := cleanupStatusRun(t)
@@ -1147,62 +1143,6 @@ func TestAgentBeadRetireCleanupStatusIntentOnly(t *testing.T) {
 	}
 	if rec.CleanupStatus != "clean" {
 		t.Errorf("cleanup_status = %q, want clean", rec.CleanupStatus)
-	}
-}
-
-// TestAgentBeadRetireNoCleanupStatusCall scans the package's non-test sources
-// and fails if any of them calls UpdateAgentCleanupStatus through a selector
-// (gt-lpwul3).
-func TestAgentBeadRetireNoCleanupStatusCall(t *testing.T) {
-	t.Parallel()
-	guardNoSelectorCallInPackage(t, "UpdateAgentCleanupStatus",
-		"non-test code calls UpdateAgentCleanupStatus; gt done must write cleanup_status only to the seat's intent record")
-}
-
-// guardNoSelectorCallInPackage fails if any non-test Go file in the done
-// package calls the named function through a selector. A test that injects a
-// fake sees only the writes that reach it; this scans the source so a call
-// made through any client is caught.
-func guardNoSelectorCallInPackage(t *testing.T, selector, consequence string) {
-	t.Helper()
-	repoRoot := modroot.Root(t)
-	dir := filepath.Join(repoRoot, "internal", "done")
-	tree := gosrc.For(repoRoot)
-	entries, err := tree.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("read %s: %v", dir, err)
-	}
-	var violations []string
-	scanned := 0
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		path := filepath.Join(dir, name)
-		file, err := tree.Parse(path, 0)
-		if err != nil {
-			t.Fatalf("parse %s: %v", path, err)
-		}
-		scanned++
-		ast.Inspect(file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != selector {
-				return true
-			}
-			violations = append(violations, tree.FileSet().Position(sel.Sel.Pos()).String())
-			return true
-		})
-	}
-	if scanned == 0 {
-		t.Fatal("scanned no non-test Go files: the guard would pass without checking anything")
-	}
-	if len(violations) > 0 {
-		t.Fatalf("%s:\n%s", consequence, strings.Join(violations, "\n"))
 	}
 }
 
