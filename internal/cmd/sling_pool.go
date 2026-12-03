@@ -1013,6 +1013,11 @@ type poolSeatBeadRead struct {
 	// hookedBead is hookBead when the reference resolved to live work, "" when
 	// it is absent, unreadable, or names work that is not live (gt-75fma5).
 	hookedBead string
+	// record is the seat's intent facts as the batch already read them, and
+	// recordRead reports it read them, so the silent-seat rule below judges a
+	// record the batch holds rather than reading it a second time (gt-7ce4d8).
+	record     seatfacts.Facts
+	recordRead bool
 }
 
 // poolReadSeatBeads reads and folds the beads one seat read decides from — the
@@ -1139,13 +1144,11 @@ func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, rea
 		// (gt-7ce4d8): Retire and the claim clear leave desired=stop, not held,
 		// with work_bead, turn_state and slung_bead all empty, so the session
 		// ended with nothing waiting to land and the seat does not count
-		// toward capacity. Every other silent record keeps the fail-open count;
-		// an unreadable one is an error that holds the seat.
-		record, err := seatfacts.Read(townRoot, polecatIntentSeat(rigName, polecatName))
-		if err != nil {
-			return poolSeatState{}, err
-		}
-		if record.Desired == intent.DesiredStop && !record.Held && record.WorkBead == "" && record.TurnState == "" && record.SlungBead == "" {
+		// toward capacity. The facts are the batch's own read of the record
+		// (seat.record); a seat it did not read, and every other silent record,
+		// keeps the fail-open count.
+		if seat.recordRead && seat.record.Desired == intent.DesiredStop && !seat.record.Held &&
+			seat.record.WorkBead == "" && seat.record.TurnState == "" && seat.record.SlungBead == "" {
 			return poolSeatState{
 				DeadDisposition: polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSafeToNuke, Reason: "stopped"},
 				DeadRead:        true,

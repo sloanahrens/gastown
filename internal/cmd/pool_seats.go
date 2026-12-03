@@ -443,6 +443,12 @@ func (b *poolSeatBatch) seatWorkBeadRead(rigName, polecatName string, reads pool
 		return seat, bd, nil
 	}
 	facts, readErr := seatfacts.Read(b.townRoot, polecatIntentSeat(rigName, polecatName))
+	if readErr == nil {
+		// The record read here is the seat's own: keep it on the seat so the
+		// silent-seat rule reads this one rather than a second read, and the
+		// cached seat answers a later ask with it (gt-7ce4d8).
+		seat.record, seat.recordRead = facts, true
+	}
 	workBead, err := poolSeatWorkBead(facts, readErr, seat.hookBead)
 	if err != nil {
 		return poolSeatBeadRead{}, bd, err
