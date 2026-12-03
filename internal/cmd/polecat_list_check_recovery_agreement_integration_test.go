@@ -73,7 +73,6 @@ func TestIntegrationPolecatListAgreesWithCheckRecoveryOnAFinishedStuckSeat(t *te
 			t.Parallel()
 
 			r := &rig.Rig{Name: rigName, Path: filepath.Join(t.TempDir(), rigName)}
-			agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
 
 			repo := setupGitStateRemoteRepo(t)
 			runGitCmd(t, repo, "switch", "-c", branch, "main")
@@ -86,14 +85,6 @@ func TestIntegrationPolecatListAgreesWithCheckRecoveryOnAFinishedStuckSeat(t *te
 
 			db := &recoveryDB{Fake: beadsfake.New()}
 			db.Seed(beads.Issue{
-				ID: agentBeadID, Title: "Polecat " + polecatName, Status: "open",
-				Labels: []string{"gt:agent"},
-				Description: "role_type: polecat\nrig: " + rigName +
-					"\nagent_state: " + string(tt.agentState) +
-					"\nhook_bead: " + beadID +
-					"\ncleanup_status: clean\nactive_mr: null\nbranch: " + branch + "\n",
-			})
-			db.Seed(beads.Issue{
 				ID: beadID, Title: "deep review", Status: tt.beadStatus,
 				Assignee: rigName + "/polecats/" + polecatName,
 			})
@@ -103,6 +94,10 @@ func TestIntegrationPolecatListAgreesWithCheckRecoveryOnAFinishedStuckSeat(t *te
 				CleanupStatus: string(polecat.CleanupClean),
 				HookBead:      beadID,
 				Branch:        branch,
+			}
+			// The seat's facts reach check-recovery through its intent record.
+			record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+				return fields, nil
 			}
 			item := buildPolecatInventoryItem(rigName, polecatName, fields, nil, polecatSessionSet{}, polecatInventoryEnv{
 				WorktreePath:      repo,
@@ -114,7 +109,7 @@ func TestIntegrationPolecatListAgreesWithCheckRecoveryOnAFinishedStuckSeat(t *te
 				Name: polecatName, Rig: rigName, State: polecat.StateIdle,
 				ClonePath: repo, Branch: branch, Issue: beadID,
 			}
-			status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
+			status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: record}, db, r, rigName, polecatName, p, false)
 
 			if item.Disposition.Verdict != status.Verdict {
 				t.Fatalf("list says %s (reason %s, blockers %v), check-recovery says %s (blockers %v)",
