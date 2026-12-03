@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,6 +56,33 @@ func TestPolecatRecoveryRecordUnreadable(t *testing.T) {
 	}
 	if want := "seat_record lookup_error: " + readErr.Error(); !strings.HasPrefix(status.Reason, want) {
 		t.Errorf("reason = %q, want it to start %q", status.Reason, want)
+	}
+}
+
+// TestAgentBeadRetireRecoveryFullPinSilent: with no agent bead and an intent
+// record that answers nothing, the full check has no seat fields and probes the
+// worktree, so dropping the agent bead read leaves a silent-record seat judged
+// by git as it is today (gt-4wqqpw).
+func TestAgentBeadRetireRecoveryFullPinSilent(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	r := rigWithBareRepo(t, town)
+	silent := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, nil }
+	// The host clone is gone, so the probe fails closed instead of measuring
+	// whatever directory the test binary runs in.
+	clonePath := filepath.Join(town, "gastown", "polecats", "ember", "gastown")
+	p := &polecat.Polecat{Name: "ember", State: polecat.StateDone, Branch: "polecat/ember/gt-a+x", ClonePath: clonePath}
+
+	status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: silent}, mrlessBeads{beadsfake.New()}, nil, r, "gastown", "ember", p, false)
+
+	if status.ActiveMR != "" {
+		t.Errorf("active MR = %q, want none: a silent record gives the check no fields", status.ActiveMR)
+	}
+	if status.CleanupStatus != polecat.CleanupUnknown {
+		t.Errorf("cleanup status = %q, want %q: no record answered", status.CleanupStatus, polecat.CleanupUnknown)
+	}
+	if status.GitStateSource != polecat.GitStateSourceUnknown || !strings.Contains(status.GitStateReason, clonePath) {
+		t.Errorf("git state source = %q reason = %q, want the worktree %q probed and its failure named", status.GitStateSource, status.GitStateReason, clonePath)
 	}
 }
 
