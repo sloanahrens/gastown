@@ -1856,7 +1856,7 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		if sessionErr == nil {
-			if idle, ok := recoveryBatchShortcut(sessions, agentBeadsByID, polecatBeadIDForRig(r, rigName, polecatName), rigName, polecatName, p, record); ok {
+			if idle, ok := recoveryBatchRecordShortcut(sessions, rigName, polecatName, p, record); ok {
 				statuses = append(statuses, idle)
 				continue
 			}
@@ -1923,6 +1923,28 @@ func recoveryBatchShortcut(sessions polecatSessionSet, preloaded map[string]*bea
 			return RecoveryStatus{Rig: rigName, Polecat: polecatName, Reason: "record-state-" + fields.AgentState}, false
 		}
 		return RecoveryStatus{}, false
+	}
+	return idleRecoveryStatus(rigName, polecatName, p, fields), true
+}
+
+// recoveryBatchRecordShortcut answers a polecat from its seat record alone: the
+// record is read with nil bead fields, so no preloaded agent bead and no
+// per-directory probe is involved. A record that cannot be read, or that is
+// silent (nil fields), sends the seat to the full check. A record that
+// recoveryBatchIdle does not clear reports its agent state in its reason. The
+// record carries no merge-request or push state, so ActiveMR, PushFailed and
+// MRFailed read empty and nothing from a bead is copied into the answer.
+func recoveryBatchRecordShortcut(sessions polecatSessionSet, rigName, polecatName string, p *polecat.Polecat, record recoveryBatchRecordRead) (RecoveryStatus, bool) {
+	if p.Issue != "" {
+		return RecoveryStatus{}, false
+	}
+	fields, err := record(rigName, polecatName, nil)
+	if err != nil || fields == nil {
+		return RecoveryStatus{}, false
+	}
+	_, hasSession := sessions.lookup(rigName, polecatName)
+	if !recoveryBatchIdle(fields, hasSession) {
+		return RecoveryStatus{Rig: rigName, Polecat: polecatName, Reason: "record-state-" + fields.AgentState}, false
 	}
 	return idleRecoveryStatus(rigName, polecatName, p, fields), true
 }
