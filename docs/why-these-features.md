@@ -29,17 +29,13 @@ assigned by `gt sling` and the spec dispatcher.
 ## Decomposition and dependencies
 
 Work breaks into epics, features and tasks as beads with parent links, and a bead
-can depend on another, so what is blocking what is data, not a note. The spec
-dispatcher hands out only shaped beads whose dependencies are met.
+can depend on another, so what is blocking what is data, not a note. With the default shape gate the spec dispatcher holds a bead that is not shaped and skips one whose blocker is still open (`internal/cmd/spec.go`).
 
 ## Validation
 
 An agent's "done" is a claim. The daemon's landing worker builds a candidate,
 runs the gate on it and has om review it, and only then merges
-([ADR 0004](adr/0004-daemon-lands-work.md)). It writes a `LANDING RECORD` block
-onto the work bead (`internal/land/note.go`) with `landed_commit`, `patch_id`,
-`target`, `base`, `branch`, `head`, `gate_result`, `om_verdict`, `om_score`,
-`route` and `landed_at`, so who approved what, and when, is data on the bead.
+([ADR 0004](adr/0004-daemon-lands-work.md)). It writes a `LANDING RECORD` block onto the work bead with the landed commit, the gate result, the om verdict and score, and the route that landed it, so who approved what, and when, is data on the bead.
 
 ## Principles
 

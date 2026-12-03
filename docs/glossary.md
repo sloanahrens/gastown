@@ -35,7 +35,7 @@ The daemon's per-rig loop that lands work. It picks up beads labelled `gt:ready-
 Worker agents with persistent identity but ephemeral sessions. Each polecat has a permanent name and agent bead; its work history is the beads it closed and their landing records. Sessions and sandboxes are ephemeral, spawned for a task and cleaned up on completion, but the identity persists. They work in isolated git worktrees to avoid conflicts.
 
 ### Session backend
-How a polecat's process is hosted. `tmux` runs it in a tmux session on the host; `openshell` runs it in a tmux session inside an OpenShell sandbox (a seat's `backend`, `internal/config/seats.go`).
+How a polecat's process is hosted. `tmux` runs it in a tmux session on the host; `openshell` runs it in a tmux session inside an OpenShell sandbox (the seat's `backend` setting chooses).
 
 ### Sandbox
 An OpenShell workload holding one polecat's clone and tmux server, fenced by a policy, named `gt-<rig>-<polecat>` like the tmux session.
@@ -78,7 +78,7 @@ A Fibonacci size of a bead's polecat time. `sp:N` is the estimate label. The [St
 Assigning work to agents via `gt sling`. When you sling work to a Polecat or Crew member, you're putting it on their Hook for execution.
 
 ### Nudging
-Immediate text sent to a running session with `gt nudge <target> [message]`.
+Immediate text sent to a running session with `gt nudge <target> [message]`. A nudge reaches a session, not the operator. To reach the operator, an agent runs `gt escalate`, which files a bead and notifies the people its severity routes name in the town's `escalation` settings (email, SMS or another contact), or writes a bead comment.
 
 ### Handoff
 Agent session refresh via `/handoff`. When context gets full or an agent needs a fresh start, handoff transfers work state to a new session.
