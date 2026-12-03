@@ -107,7 +107,8 @@ func TestAgentBeadRetireRecoveryFullPinRecord(t *testing.T) {
 		{
 			name:        "done unpushed seat",
 			facts:       beads.AgentFields{AgentState: "done", CleanupStatus: string(polecat.CleanupUnpushed)},
-			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
+			wantVerdict: polecat.WorkstateVerdictSafeToNuke,
+			wantSafe:    true,
 		},
 		{
 			name:        "working seat holding its bead",

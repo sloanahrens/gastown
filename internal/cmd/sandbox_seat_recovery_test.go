@@ -833,8 +833,9 @@ func TestAgentBeadRetireReconcileRecord(t *testing.T) {
 				},
 				hostGitState:      gatewayOnlySeat,
 				survivingBranches: func(string, string) ([]string, error) { return nil, nil },
-				// The intent record answers the seat's fields, so the reconcile
-				// reads no agent bead. It carries the stale status and the idle
+				// The intent record answers the seat's fields, so the check takes
+				// them from the record, not the agent bead (which is still seeded
+				// and reread below). It carries the stale status and the idle
 				// state the reconcile acts on, or no candidate is formed.
 				seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
 					return &beads.AgentFields{
