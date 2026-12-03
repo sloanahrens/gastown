@@ -275,8 +275,10 @@ func (s *specEstimateRereadStore) Show(id string) (*beads.Issue, error) {
 	return issue, nil
 }
 
+// Update records only the removals made after the re-read: the run's first
+// write also names removals of labels the run read before it wrote.
 func (s *specEstimateRereadStore) Update(id string, opts beads.UpdateOptions) error {
-	if len(opts.RemoveLabels) > 0 {
+	if len(opts.RemoveLabels) > 0 && s.shows >= 2 {
 		if s.removeErr != nil {
 			return s.removeErr
 		}
