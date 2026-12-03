@@ -65,3 +65,28 @@ func (d *Daemon) omLessonsDigestWeek(at time.Time) (townRoot, week string, filed
 	}
 	return townRoot, week, filed, filed[omLessonsDigestKey], nil
 }
+
+// fileOmLessonsDigest files the week's digest bead once. A week whose record
+// already holds the digest key logs the skip and files nothing. A create the
+// writer refuses returns its error and records nothing, so the next call tries
+// again. A save that fails after the bead is made returns an error naming that
+// bead; the week is then unrecorded, so a later call in the week files again.
+func (d *Daemon) fileOmLessonsDigest(at time.Time, window string, proposals []omlessons.Proposal) error {
+	townRoot, week, filed, already, err := d.omLessonsDigestWeek(at)
+	if err != nil {
+		return err
+	}
+	if already {
+		d.logger.Printf("om_lessons: the digest for %s was already filed, skipping", week)
+		return nil
+	}
+	id, err := d.createOmLessonsDigestBead(window, proposals)
+	if err != nil {
+		return err
+	}
+	filed[omLessonsDigestKey] = true
+	if err := saveOmLessonsFiled(townRoot, week, filed); err != nil {
+		return fmt.Errorf("om_lessons: recording the digest bead %s in %s: %w", id, week, err)
+	}
+	return nil
+}
