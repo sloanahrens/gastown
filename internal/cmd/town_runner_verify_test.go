@@ -11,6 +11,7 @@ import (
 	"time"
 
 	forgejorunner "github.com/steveyegge/gastown/deploy/k8s/forgejo-runner"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
 	"gopkg.in/yaml.v3"
 )
@@ -249,9 +250,18 @@ func TestRunnerVerifyImagesAddsNoChecksForAnApplierWithoutThem(t *testing.T) {
 }
 
 // sweepListing is the node listing the sweep preflight reads: one Ready node with
-// cpu allocatable and nothing requested on it.
-func sweepListing(cpu string) string {
-	return `{"items":[{"kind":"Node","metadata":{"name":"node-a"},"status":{"allocatable":{"cpu":"` + cpu + `","memory":"16Gi"},"conditions":[{"type":"Ready","status":"True"}]}}]}`
+// cpu allocatable and nothing requested on it, then the given pod items.
+func sweepListing(cpu string, pods ...string) string {
+	node := `{"kind":"Node","metadata":{"name":"node-a"},"status":{"allocatable":{"cpu":"` + cpu + `","memory":"16Gi"},"conditions":[{"type":"Ready","status":"True"}]}}`
+	for _, pod := range pods {
+		node += "," + pod
+	}
+	return `{"items":[` + node + `]}`
+}
+
+// sweepPod is a running pod of the sweep listing: its namespace, node and memory request.
+func sweepPod(namespace, node, memory string) string {
+	return fmt.Sprintf(`{"kind":"Pod","metadata":{"name":"pod","namespace":%q},"spec":{"nodeName":%q,"containers":[{"resources":{"requests":{"memory":%q}}}]},"status":{"phase":"Running"}}`, namespace, node, memory)
 }
 
 // isSweepListing is the sweep preflight's one node and pod read.
@@ -348,6 +358,39 @@ func TestRunnerVerifySweepFitsKeepsTheHeadroom(t *testing.T) {
 				t.Errorf("verify with %s free: %v", tc.free, err)
 			}
 		})
+	}
+}
+
+// TestRunnerVerifySweepIgnoresRunningSweepPod: the sweep's own 16Gi pod does not count, so the report leaves it out.
+func TestRunnerVerifySweepIgnoresRunningSweepPod(t *testing.T) {
+	t.Parallel()
+	answer := engineAnswers(t, map[string]bool{"ci-base:latest": true})
+	k := &recordingKubectl{answer: listingAnswers(answer, sweepListing("7010m", sweepPod(config.DefaultSweepNamespace, "node-a", "16Gi")))}
+	lines, err := runnerVerifyApplier(t, k, nil).Verify(context.Background())
+	if want := "tier sweep capacity: node node-a: allocatable 7010m/16384Mi, requested 0m/0Mi, job 4200m/1024Mi"; err != nil || !slices.Contains(lines, want) {
+		t.Fatalf("verify = %q, %v; want %q", lines, err, want)
+	}
+}
+
+// TestRunnerVerifySweepStillRefusesWhenControlPlaneFull: a pod outside the sweep's namespace still counts and fills the node.
+func TestRunnerVerifySweepStillRefusesWhenControlPlaneFull(t *testing.T) {
+	t.Parallel()
+	answer := engineAnswers(t, map[string]bool{"ci-base:latest": true})
+	k := &recordingKubectl{answer: listingAnswers(answer, sweepListing("7010m", sweepPod("forgejo", "node-a", "16Gi")))}
+	_, err := runnerVerifyApplier(t, k, nil).Verify(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "node node-a: free") || !strings.Contains(err.Error(), "job needs") {
+		t.Fatalf("error = %v, want the no-room decline for a control-plane pod", err)
+	}
+}
+
+// TestRunnerVerifySweepUnparsableListingFails: a listing the filter cannot parse is the read error, never a pass.
+func TestRunnerVerifySweepUnparsableListingFails(t *testing.T) {
+	t.Parallel()
+	answer := engineAnswers(t, map[string]bool{"ci-base:latest": true})
+	k := &recordingKubectl{answer: listingAnswers(answer, sweepListing("7010m", `{"kind":"Pod","metadata":{"name":"pod","namespace":42},"spec":{"nodeName":"node-a"},"status":{"phase":"Running"}}`))}
+	_, err := runnerVerifyApplier(t, k, nil).Verify(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "could not read the node listing") {
+		t.Fatalf("error = %v, want the read error", err)
 	}
 }
 

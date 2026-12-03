@@ -2,12 +2,14 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	forgejorunner "github.com/steveyegge/gastown/deploy/k8s/forgejo-runner"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
 	"github.com/steveyegge/gastown/internal/update"
 	"gopkg.in/yaml.v3"
@@ -95,7 +97,11 @@ func (a runnerApplier) checkSweepCapacity(ctx context.Context) (string, error) {
 	if exit != 0 {
 		return "", fmt.Errorf("the sweep capacity preflight's cluster read exited %d, so the node listing is unread", exit)
 	}
-	report, err := pre.Read([]byte(out))
+	listing, err := withoutSweepPods([]byte(out))
+	if err != nil {
+		return "", fmt.Errorf("the sweep capacity preflight could not read the node listing: %w", err)
+	}
+	report, err := pre.Read(listing)
 	var noRoom *sweeprunner.NoRoomError
 	switch {
 	case errors.As(err, &noRoom):
@@ -104,6 +110,36 @@ func (a runnerApplier) checkSweepCapacity(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("the sweep capacity preflight could not read the node listing: %w", err)
 	}
 	return "tier sweep capacity: " + report.String(), nil
+}
+
+// withoutSweepPods drops the tier sweep's pods from the node listing, so Verify
+// judges the next sweep Job's room rather than the running one's. A listing it
+// cannot parse is an error, never a pass (gt-furw1j).
+func withoutSweepPods(stdout []byte) ([]byte, error) {
+	var listing struct {
+		Items []json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal(stdout, &listing); err != nil {
+		return nil, err
+	}
+	kept := make([]json.RawMessage, 0, len(listing.Items))
+	for _, raw := range listing.Items {
+		var item struct {
+			Kind     string `json:"kind"`
+			Metadata struct {
+				Namespace string `json:"namespace"`
+			} `json:"metadata"`
+		}
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return nil, err
+		}
+		if item.Kind != "Pod" || item.Metadata.Namespace != config.DefaultSweepNamespace {
+			kept = append(kept, raw)
+		}
+	}
+	return json.Marshal(struct {
+		Items []json.RawMessage `json:"items"`
+	}{Items: kept})
 }
 
 // runnerConfigLabels is the labels the rendered ConfigMap carries, decoded from
