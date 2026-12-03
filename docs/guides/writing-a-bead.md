@@ -51,8 +51,9 @@ Change: at most N added lines in M files.
 
 N counts every added line, tests included, and M counts the files the diff
 touches. A bead that cannot fit its budget is split by package or by test
-group, one deliverable each. The lint's maximum is the operator's
-`lint_budget_max_lines` setting; with the key absent or zero, the lint has none.
+group, one deliverable each. The lint's maximum is the
+`story_points.lint_budget_max_lines` setting; with the key absent or zero, the
+lint has none.
 
 Count the plan before you state the budget: the rows times the fixtures each
 row needs, plus one row (with its fixture) for every error return the change
@@ -62,26 +63,8 @@ budget is the measured count of that plan, not an estimate of the code alone;
 a filer can copy `Change: at most 90 added lines in 2 files.` counted as 14
 code, 4 rows at about 15 lines each and 2 error-return rows at about 8.
 
-The landed diff predicts both the wait and the rework. Across the 3,047 beads
-the daemon landed since 2026-10-26, the size of the diff and the time to land
-moved together:
-
-| Added lines | Median minutes | Needed 2+ attempts |
-|---|---|---|
-| under 50 | 4.5 | 11% |
-| 50 to 150 | 7.1 | 17% |
-| 150 to 300 | 10.0 | 31% |
-| 300 to 600 | 15.1 | 44% |
-| 600 to 1000 | 21 | 57% |
-| 1000 or more | 36 | 77% |
-
-The median bead spends 4 minutes per 100 added lines, and test lines are about
-70% of what it adds. A bead that landed on its first attempt added a median 79
-lines, with a 75th percentile of 245 and a 90th of 518.
-
-Short bead text does not mean small work: gt-ijldj7 carried three acceptance
-boxes and 2.4 KB of text, and it took four seats and 92 minutes to land 801
-lines.
+Bigger diffs wait longer and need more attempts, so state the lines you count
+and split rather than stretch the budget.
 
 ## `## Files`
 
@@ -135,70 +118,33 @@ does not change the exit code. The check reads `Defines:` and `Uses:` from
 
 ## The six lessons
 
-### Define every shared name in exactly one bead
-
-A name another bead imports has one defining bead; every other bead lists it
-under `Uses:`. B8 (gt-o4sk8.9) defines `RequestFileName`, `ResultFileName`,
-`RequestFile`, `MaintenanceResult` and `MaintFiles`, and B11 (gt-o4sk8.12)
-imports them and defines only its own `requestFiles`, `readMaintenanceRequest`
-and `finishMaintenanceRequest`. B4 and B8 had each carried a file-operation
-interface; B8 kept its own small `MaintFiles`, so the hold's interface has one
-owner and the maintenance protocol has another, and no later bead has to choose
-between two spellings of the same operation.
-
-### Name the test seam for every behaviour a box tests
-
-A box that says "a probe that always errors" is untestable until the bead names
-the seam that injects the error. B9a (gt-o4sk8.10) carries every dependency in
-`Deps` — `Clock`, `Sleep`, `Store`, `Probes` — so
-`TestRunBlockedOrUnreadableDrainAborts` drives an erroring seat probe with no
-process and no sleep, and B1 (gt-o4sk8.2) gives `Store` a `Rename` field so
-`TestStoreWriteIsAtomic` replaces it with a failing function and checks the
-previous state survives. An acceptance box opens with the `Test...:` name where
-a test is the claim, and the Gate's `-run` filter selects it.
-
-### State what happens on error
-
-For any probe, guard, hold, drain, install or gc step, say what a failure does,
-not only what a success does. B9a states that a drain whose seat probe keeps
-erroring ends the run `aborted`, puts the probe error in the drain step's
-`Detail`, and attempts no install. B11 states that a write failure of
-`maintenance-result.json` leaves the request file in place and is logged with
-the run id, so the next tick answers again instead of rerunning gc. Leaving the
-error path unstated has a cost: B2's heartbeat and lock edge cases had to be
-guessed by the polecat, and an unreadable seat list read as "no seats" was a
-gap the reviewer found in the drain plan.
-
-### Check the dependency edges by listing the names each bead uses
-
-The `Uses:` line is the list to check: every name there comes from a bead this
-bead depends on. B11 uses `update.RequestFileName`, `update.RequestFile` and
-`update.MaintenanceResult`, so it depends on B8, which defines them. That edge
-was once missing — B11 on B8 was a defect that only hand reading found — and
-`gt spec lint --graph <epic>` now refuses the used name that no blocker
-defines.
-
-### Split a bead at about six behaviours
-
-Count the distinct behaviours rather than the files: a bead with seven
-behaviours is more than one worker can land in one small MR. B9 carried seven,
-so it was cut into B9a (gt-o4sk8.10) — plan, dry run, drain, install and lift —
-and B9b (gt-o4sk8.21) — maintenance, restart, verify and the partial outcome.
-B10 was cut too, into B10a to B10e. The lint routes more than six acceptance
-items to the planner, so the boxes make the count visible.
-
-### Write the Gate as a command that selects the tests the boxes name
-
-The Gate is the command a reviewer runs to see the boxes pass, so it names the
-tests they open with. B11 edits a container-suite package, and its Gate is
-`go test ./internal/daemon -run 'MaintenanceRequest|ScheduledMaintenance'
--count=1`, the narrow filter that selects its boxes rather than the package;
-B9a, in the new non-container package, runs `go test ./internal/update
--count=1`. The landing gate runs the repo's full gate and belongs to `gt done`;
-the bead's Gate selects what this diff's boxes need.
+1. **Define every shared name in exactly one bead.** A name another bead imports
+   has one defining bead; every other bead lists it under `Uses:`. Two beads
+   that each carry the same interface leave later beads choosing between two
+   spellings.
+2. **Name the test seam for every behaviour a box tests.** "A probe that always
+   errors" is untestable until the bead names the seam that injects the error (a
+   `Deps` struct with `Clock`, `Sleep`, `Store`, `Probes`; a `Rename` field on a
+   store). A box opens with the `Test...:` name where a test is the claim, and
+   the Gate's `-run` filter selects it.
+3. **State what happens on error.** For any probe, guard, hold, drain, install
+   or gc step, say what a failure does, not only what a success does (a drain
+   whose seat probe keeps erroring ends the run `aborted` and installs nothing).
+   An unstated error path is guessed by the polecat and found by the reviewer.
+4. **Check the dependency edges by listing the names each bead uses.** Every name
+   on a `Uses:` line comes from a bead this bead depends on; a missing edge is
+   a defect only hand reading finds, and `gt spec lint --graph <epic>` now
+   refuses the used name that no blocker defines.
+5. **Split a bead at about six behaviours.** Count behaviours, not files; seven
+   behaviours is more than one worker lands in one small change, and the lint
+   routes more than six acceptance items to the planner.
+6. **Write the Gate as a command that selects the tests the boxes name**, for
+   example `go test ./internal/daemon -run 'MaintenanceRequest|ScheduledMaintenance'
+   -count=1`, not the whole package. The landing gate runs the repo's full gate;
+   the bead's Gate selects what this diff's boxes need.
 
 ## Where the lessons come from
 
-The bead-linting session record — the gt update beads, the refusals the lint
-made, and the defects only hand reading found — is in git history (see
-CHANGELOG).
+The bead-linting session record, the gt update beads, the refusals the lint
+made and the defects only hand reading found, is in git history (see
+CHANGELOG); the research page that held it is gone from main.
