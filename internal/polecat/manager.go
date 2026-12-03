@@ -3489,7 +3489,6 @@ func (m *Manager) workstateInputForPolecat(name string, state State, issue strin
 		if facts.HookBead == "" && seatReadErr == nil {
 			facts.HookBead = fields.HookBead
 		}
-		facts.PushFailed = fields.PushFailed
 		facts.MRFailed = fields.MRFailed
 		facts.ActiveMR = fields.ActiveMR
 		activeMR = fields.ActiveMR
