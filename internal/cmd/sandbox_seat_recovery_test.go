@@ -13,6 +13,8 @@ import (
 	"github.com/steveyegge/gastown/internal/git/gitfake"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // mrlessBeads is a beads fake with no merge requests.
@@ -28,6 +30,21 @@ func rigWithBareRepo(t *testing.T, town string) *rig.Rig {
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	gitfake.New().InitBare(t, constants.RigBareRepoPath(r.Path))
 	return r
+}
+
+// writeSeatFacts writes rigName/name's seat facts to its intent record and,
+// when branch is set, the seat's branch to its session's sandbox record: the
+// intent record does not hold the branch, so production reads it there
+// (gt-432o05).
+func writeSeatFacts(t *testing.T, town, rigName, name, branch string, f seatrecord.Fields) {
+	t.Helper()
+	seatrecord.Write(t, town, rigName, name, f)
+	if branch == "" {
+		return
+	}
+	if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: polecatSessionNameIn(rigName, name), Branch: branch}); err != nil {
+		t.Fatalf("writing the sandbox record for %s/%s: %v", rigName, name, err)
+	}
 }
 
 // gatewayOnlySeat passes a seat's gateway answer through as its host
@@ -74,16 +91,9 @@ func TestCheckRecoveryOfASandboxSeat(t *testing.T) {
 			town := t.TempDir()
 			r := rigWithBareRepo(t, town)
 			db := mrlessBeads{beadsfake.New()}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := db.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateDone),
-					CleanupStatus: string(polecat.CleanupClean), Agent: tt.agent, Branch: "polecat/ember/gt-a+x",
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			writeSeatFacts(t, town, "gastown", "ember", "polecat/ember/gt-a+x", seatrecord.Fields{
+				AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: tt.agent,
+			})
 			p := &polecat.Polecat{
 				Name: "ember", State: polecat.StateDone, Branch: "polecat/ember/gt-a+x",
 				// The host clone: gone, so any host measurement of it fails.
@@ -177,17 +187,10 @@ func TestCheckRecoveryOfAGoneSandboxSeatTellsLostWork(t *testing.T) {
 			town := t.TempDir()
 			r := rigWithBareRepo(t, town)
 			db := mrlessBeads{beadsfake.New()}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := db.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
-					CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent, Branch: branch,
-					HookBead: tt.hook, LastSourceIssue: tt.source,
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			writeSeatFacts(t, town, "gastown", "ember", branch, seatrecord.Fields{
+				AgentState: "done", HookBead: tt.hook, CleanupStatus: string(polecat.CleanupClean),
+				Agent: sandboxSeatAgent, LastSourceIssue: tt.source,
+			})
 			if tt.workStatus != "" {
 				if _, err := db.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 					t.Fatal(err)
@@ -246,17 +249,10 @@ func TestSandboxLostWorkFactsAgreeWithManagerWhenAgentBeadRecordsNoBranch(t *tes
 	town := t.TempDir()
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	db := mrlessBeads{beadsfake.New()}
-	agentID := polecatBeadIDForRig(r, "gastown", "ember")
-	if _, err := db.Create(beads.CreateOptions{
-		ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
-			CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
-			LastSourceIssue: "gt-work",
-		}),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	writeSeatFacts(t, town, "gastown", "ember", "", seatrecord.Fields{
+		AgentState: "done", CleanupStatus: string(polecat.CleanupClean),
+		Agent: sandboxSeatAgent, LastSourceIssue: "gt-work",
+	})
 	if _, err := db.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 		t.Fatal(err)
 	}
@@ -367,20 +363,13 @@ func TestCheckPolecatSafetyOfAGoneSandboxSeat(t *testing.T) {
 			if tt.host {
 				agent = "deepseek-flash"
 			}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
 			recorded := branch
 			if tt.noBranch {
 				recorded = ""
 			}
-			if _, err := fake.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
-					CleanupStatus: string(polecat.CleanupClean), Agent: agent, Branch: recorded, LastSourceIssue: tt.source,
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			writeSeatFacts(t, town, "gastown", "ember", recorded, seatrecord.Fields{
+				AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: agent, LastSourceIssue: tt.source,
+			})
 			if tt.workStatus != "" {
 				if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 					t.Fatal(err)
@@ -434,17 +423,10 @@ func goneSeatNukeCheck(t *testing.T, judged polecat.LiveGitState, onOrigin bool)
 	town := t.TempDir()
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	fake := mrlessBeads{beadsfake.New()}
-	agentID := polecatBeadIDForRig(r, "gastown", "ember")
-	if _, err := fake.Create(beads.CreateOptions{
-		ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateDone),
-			CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
-			LastSourceIssue: "gt-work",
-		}),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	writeSeatFacts(t, town, "gastown", "ember", "", seatrecord.Fields{
+		AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
+		LastSourceIssue: "gt-work",
+	})
 	if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 		t.Fatal(err)
 	}
@@ -535,17 +517,10 @@ func TestCheckPolecatSafetyOfADeadSandboxSeat(t *testing.T) {
 			town := t.TempDir()
 			r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 			fake := mrlessBeads{beadsfake.New()}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := fake.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
-					CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
-					Branch: "polecat/ember/gt-a+x", HookBead: "gt-work",
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			writeSeatFacts(t, town, "gastown", "ember", "polecat/ember/gt-a+x", seatrecord.Fields{
+				AgentState: "working", HookBead: "gt-work", CleanupStatus: string(polecat.CleanupClean),
+				Agent: sandboxSeatAgent,
+			})
 			if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 				t.Fatal(err)
 			}
@@ -579,17 +554,9 @@ func TestNukeOfAnIdleCleanSandboxSeatNeedsNoForce(t *testing.T) {
 	town := t.TempDir()
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	fake := mrlessBeads{beadsfake.New()}
-	agentID := polecatBeadIDForRig(r, "gastown", "ember")
-	if _, err := fake.Create(beads.CreateOptions{
-		ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
-			CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
-			Branch: "polecat/ember/gt-a+x",
-		}),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	writeSeatFacts(t, town, "gastown", "ember", "polecat/ember/gt-a+x", seatrecord.Fields{
+		AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
+	})
 	env := sandboxSeatEnv{
 		probe: func(string, string) (polecat.LiveGitState, bool) {
 			return polecat.SandboxSeatGitState("", false, nil, "gt-gastown-p-ember"), true
@@ -615,8 +582,8 @@ func TestNukeOfAnIdleCleanSandboxSeatNeedsNoForce(t *testing.T) {
 // Both lost-work checks now ask origin about the branch one shared rule names,
 // and that rule trims: a record that is only whitespace names nothing to ask
 // about, so the checks fail closed rather than query origin for " ". A parsed
-// agent bead cannot carry the case — ParseAgentFields trims the value — so the
-// rule is pinned directly where the checks delegate to it (gt-cu66c).
+// agent bead cannot carry the case — parsing a description trims the value — so
+// the rule is pinned directly where the checks delegate to it (gt-cu66c).
 func TestSandboxSeatOriginBranchTrimsWhitespace(t *testing.T) {
 	t.Parallel()
 	for name, fields := range map[string]*beads.AgentFields{
@@ -678,18 +645,11 @@ func TestCheckRecoveryOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *testi
 			case tt.missing:
 				db = workMissingBeads{fake, "gt-work"}
 			}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := fake.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
-					// The stale self-report a reaped sandbox seat carries.
-					CleanupStatus: string(polecat.CleanupUnpushed), Agent: sandboxSeatAgent,
-					LastSourceIssue: "gt-work",
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			// The stale self-report a reaped sandbox seat carries.
+			writeSeatFacts(t, town, "gastown", "ember", "", seatrecord.Fields{
+				AgentState: "done", CleanupStatus: string(polecat.CleanupUnpushed), Agent: sandboxSeatAgent,
+				LastSourceIssue: "gt-work",
+			})
 			if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 				t.Fatal(err)
 			}
@@ -779,17 +739,10 @@ func TestCheckPolecatSafetyOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *
 			if tt.showFails {
 				db = workShowFailsBeads{fake, "gt-work"}
 			}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := fake.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
-					CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
-					LastSourceIssue: "gt-work",
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			writeSeatFacts(t, town, "gastown", "ember", "", seatrecord.Fields{
+				AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
+				LastSourceIssue: "gt-work",
+			})
 			if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 				t.Fatal(err)
 			}
@@ -963,16 +916,9 @@ func TestCheckRecoveryGoneSandboxWithHostWorktreeThroughTheSeam(t *testing.T) {
 			}
 
 			db := mrlessBeads{beadsfake.New()}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := db.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateDone),
-					CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent, Branch: branch,
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			writeSeatFacts(t, town, "gastown", "ember", branch, seatrecord.Fields{
+				AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
+			})
 			p := &polecat.Polecat{Name: "ember", State: polecat.StateDone, Branch: branch, ClonePath: clonePath}
 
 			var opened []string
