@@ -580,6 +580,35 @@ func (w *omLessonsWatchingWriter) Create(opts beads.CreateOptions) (*beads.Issue
 	return w.inner.Create(opts)
 }
 
+// omLessonsCreateLog is a beads client that keeps the titles of its creates in
+// the order they were made, and refuses with err each create refuse names.
+type omLessonsCreateLog struct {
+	inner  *beadsfake.Fake
+	refuse func(title string) bool
+	err    error
+	titles []string
+}
+
+func (w *omLessonsCreateLog) Create(opts beads.CreateOptions) (*beads.Issue, error) {
+	w.titles = append(w.titles, opts.Title)
+	if w.refuse != nil && w.refuse(opts.Title) {
+		return nil, w.err
+	}
+	return w.inner.Create(opts)
+}
+
+// omLessonsProposalBeads returns the filed beads that are proposals, leaving out
+// the week's digest, which the pass files after them and so lists first.
+func omLessonsProposalBeads(filed []*beads.Issue) []*beads.Issue {
+	var out []*beads.Issue
+	for _, b := range filed {
+		if strings.HasPrefix(b.Title, "om lessons: ") {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 // omLessonsTwoDraftWeek is a week with two classes past the proposal floor:
 // fail-open first in the table's order, then missing-refusal-test.
 func omLessonsTwoDraftWeek(at time.Time) []land.ReviewRecord {
@@ -711,8 +740,8 @@ func TestReworkProgramOmLessonsFilingDedupesByClassAndISOWeek(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing the beads the passes filed: %v", err)
 	}
-	if len(filed) != 1 {
-		t.Fatalf("two passes in ISO week 2026-W47 filed %d bead(s), want one", len(filed))
+	if len(filed) != 2 {
+		t.Fatalf("two passes in ISO week 2026-W47 filed %d bead(s), want the proposal and the digest, once each", len(filed))
 	}
 
 	if _, err := filing(t, nextMonday).runOmLessonsTick(context.Background(), nextMonday); err != nil {
@@ -722,8 +751,8 @@ func TestReworkProgramOmLessonsFilingDedupesByClassAndISOWeek(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing the beads the passes filed: %v", err)
 	}
-	if len(filed) != 2 {
-		t.Errorf("a pass in ISO week 2026-W48 left %d bead(s), want the week's one filed again", len(filed))
+	if len(filed) != 4 {
+		t.Errorf("a pass in ISO week 2026-W48 left %d bead(s), want the week's proposal and digest filed again", len(filed))
 	}
 }
 
@@ -750,11 +779,15 @@ func TestReworkProgramOmLessonsOneFailedFilingDoesNotStopTheOthers(t *testing.T)
 	if err != nil {
 		t.Fatalf("listing the beads the pass filed: %v", err)
 	}
-	if len(filed) != 1 {
-		t.Fatalf("a pass with one refused create filed %d bead(s), want the other class's one", len(filed))
+	if len(filed) != 2 {
+		t.Fatalf("a pass with one refused create filed %d bead(s), want the other class's one and the digest", len(filed))
 	}
-	if want := "The proposal is for the class a refusal branch has no test (missing-refusal-test)."; !strings.Contains(filed[0].Description, want) {
-		t.Errorf("the pass filed a bead other than missing-refusal-test; text:\n%s", filed[0].Description)
+	proposalBeads := omLessonsProposalBeads(filed)
+	if len(proposalBeads) != 1 {
+		t.Fatalf("a pass with one refused create filed %d proposal(s), want the other class's one", len(proposalBeads))
+	}
+	if want := "The proposal is for the class a refusal branch has no test (missing-refusal-test)."; !strings.Contains(proposalBeads[0].Description, want) {
+		t.Errorf("the pass filed a bead other than missing-refusal-test; text:\n%s", proposalBeads[0].Description)
 	}
 }
 
@@ -777,8 +810,8 @@ func TestReworkProgramOmLessonsAFiledClassIsRecordedBeforeTheNextCreate(t *testi
 	if _, err := d.runOmLessonsTick(context.Background(), at); err != nil {
 		t.Fatalf("the pass over two draft classes: %v", err)
 	}
-	if len(w.seen) != 2 {
-		t.Fatalf("the pass made %d create(s), want the two draft classes", len(w.seen))
+	if len(w.seen) != 3 {
+		t.Fatalf("the pass made %d create(s), want the two draft classes and the digest", len(w.seen))
 	}
 	if len(w.seen[0]) != 0 {
 		t.Errorf("the first create saw %v already recorded, want nothing filed before it", w.seen[0])
@@ -847,10 +880,14 @@ func TestReworkProgramOmLessonsProposalBodyIsTheNote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing the beads the pass filed: %v", err)
 	}
-	if len(filed) != 1 {
-		t.Fatalf("the pass filed %d bead(s), want the one draft class", len(filed))
+	if len(filed) != 2 {
+		t.Fatalf("the pass filed %d bead(s), want the one draft class and the digest", len(filed))
 	}
-	if got := filed[0].Description; got != want {
+	proposalBeads := omLessonsProposalBeads(filed)
+	if len(proposalBeads) != 1 {
+		t.Fatalf("the pass filed %d proposal(s), want the one draft class", len(proposalBeads))
+	}
+	if got := proposalBeads[0].Description; got != want {
 		t.Errorf("the proposal bead's text =\n%q\nwant ProposalNote's\n%q", got, want)
 	}
 }
@@ -900,8 +937,8 @@ func TestReworkProgramOmLessonsAFailedFilingIsRetriedOnTheNextCheck(t *testing.T
 	}
 	if filed, err := bd.List(beads.ListOptions{Status: "all"}); err != nil {
 		t.Fatalf("listing the beads the failed filing left: %v", err)
-	} else if len(filed) != 0 {
-		t.Fatalf("a refused create left %d bead(s), want none", len(filed))
+	} else if len(filed) != 1 {
+		t.Fatalf("a refused create left %d bead(s), want the digest the pass still filed", len(filed))
 	}
 
 	omLessonsOneCheck(t, d)
@@ -913,8 +950,8 @@ func TestReworkProgramOmLessonsAFailedFilingIsRetriedOnTheNextCheck(t *testing.T
 	if err != nil {
 		t.Fatalf("listing the beads the retry filed: %v", err)
 	}
-	if len(filed) != 1 {
-		t.Fatalf("the retry filed %d bead(s), want the class the first check lost", len(filed))
+	if len(filed) != 2 {
+		t.Fatalf("the retry filed %d bead(s), want the class the first check lost and the digest", len(filed))
 	}
 	recorded, err := loadOmLessonsFiled(town, omLessonsISOWeek(base))
 	if err != nil {
@@ -1075,8 +1112,8 @@ func TestReworkProgramOmLessonsAFailedFeedWriteIsLoggedAndStillRetried(t *testin
 	}
 	if filed, err := bd.List(beads.ListOptions{Status: "all"}); err != nil {
 		t.Fatalf("listing the beads the retry filed: %v", err)
-	} else if len(filed) != 1 {
-		t.Errorf("the retry filed %d bead(s), want the class the failed feed left unfiled", len(filed))
+	} else if len(filed) != 2 {
+		t.Errorf("the retry filed %d bead(s), want the class the failed feed left unfiled and the digest", len(filed))
 	}
 }
 
@@ -1151,8 +1188,8 @@ func TestReworkProgramOmLessonsAFiledRecordThatCannotBeWrittenIsReturned(t *test
 	if listErr != nil {
 		t.Fatalf("listing the beads the pass filed: %v", listErr)
 	}
-	if len(filed) != 1 {
-		t.Errorf("a pass that could not record its class filed %d bead(s), want the create still made", len(filed))
+	if len(filed) != 2 {
+		t.Errorf("a pass that could not record its class filed %d bead(s), want the create and the digest still made", len(filed))
 	}
 }
 
@@ -1274,10 +1311,14 @@ func TestReworkProgramOmLessonsOneProposalFilesOneOverseerBead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing the beads the pass filed: %v", err)
 	}
-	if len(filed) != 1 {
-		t.Fatalf("the pass filed %d bead(s), want one: fail-open is the only class with enough findings", len(filed))
+	if len(filed) != 2 {
+		t.Fatalf("the pass filed %d bead(s), want the proposal and the digest", len(filed))
 	}
-	issue := filed[0]
+	proposalBeads := omLessonsProposalBeads(filed)
+	if len(proposalBeads) != 1 {
+		t.Fatalf("the pass filed %d proposal(s), want one: fail-open is the only class with enough findings", len(proposalBeads))
+	}
+	issue := proposalBeads[0]
 	for _, want := range []string{
 		"The proposal is for the class an error reads as success (fail-open).",
 		"Its rule coverage is violated-anyway: rule #1 covers it and it still appears.",
@@ -1312,10 +1353,14 @@ func TestReworkProgramOmLessonsFiledBeadIsUnshapedAndHeld(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing the beads the pass filed: %v", err)
 	}
-	if len(filed) != 1 {
-		t.Fatalf("the pass filed %d bead(s), want the one draft class", len(filed))
+	if len(filed) != 2 {
+		t.Fatalf("the pass filed %d bead(s), want the one draft class and the digest", len(filed))
 	}
-	issue := filed[0]
+	proposalBeads := omLessonsProposalBeads(filed)
+	if len(proposalBeads) != 1 {
+		t.Fatalf("the pass filed %d proposal(s), want the one draft class", len(proposalBeads))
+	}
+	issue := proposalBeads[0]
 
 	gotLabels := slices.Clone(issue.Labels)
 	slices.Sort(gotLabels)
@@ -1686,6 +1731,93 @@ func TestReworkProgramOmLessonsRunRefusesAnUnreadableInput(t *testing.T) {
 			}
 			if proposals != nil {
 				t.Errorf("a refused pass returned %d proposal(s), want none", len(proposals))
+			}
+		})
+	}
+}
+
+// omLessonsDigestTitles runs one pass over records and returns the titles of the
+// beads it created, in the order it created them.
+func omLessonsDigestTitles(t *testing.T, at time.Time, records []land.ReviewRecord) []string {
+	t.Helper()
+	creates := &omLessonsCreateLog{inner: beadsfake.New()}
+	d := omLessonsTestDaemon(t, io.Discard)
+	d.openNoticeBeads = func() notifyBeadWriter { return creates }
+	d.omLessonsRun = omLessonsPass(omLessonsFakeSources(records, map[string]bool{"1": true}))
+	if _, err := d.runOmLessonsTick(context.Background(), at); err != nil {
+		t.Fatalf("the pass over a fake record source: %v", err)
+	}
+	return creates.titles
+}
+
+// TestOmLessonsDigestTickFilesDigestAfterProposals: a pass over a class past the
+// proposal floor files the proposal, then the week's one digest.
+func TestOmLessonsDigestTickFilesDigestAfterProposals(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	titles := omLessonsDigestTitles(t, at, omLessonsFailOpenWeek(at))
+	if len(titles) != 2 || !strings.HasPrefix(titles[0], "om lessons: ") || !strings.HasPrefix(titles[1], "om lessons digest: ") {
+		t.Errorf("the pass created %q, want the fail-open proposal and then one digest", titles)
+	}
+}
+
+// TestOmLessonsDigestTickFilesDigestWithoutProposals: a week with no class past
+// the proposal floor files no proposal and still files the week's digest.
+func TestOmLessonsDigestTickFilesDigestWithoutProposals(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	// Two findings is under the floor, so fail-open has no draft.
+	titles := omLessonsDigestTitles(t, at, omLessonsFailOpenWeek(at)[:2])
+	if len(titles) != 1 || !strings.HasPrefix(titles[0], "om lessons digest: ") {
+		t.Errorf("the pass created %q, want one digest and no proposal", titles)
+	}
+}
+
+// TestOmLessonsDigestTickJoinsBothErrors: a refused proposal and a refused digest
+// each leave the other filing made, and the returned error names the refused one
+// with errors.Is reaching the client's error.
+func TestOmLessonsDigestTickJoinsBothErrors(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	refused := errors.New("the beads client refused the create")
+	cases := []struct {
+		name   string
+		refuse func(title string) bool
+		named  string // the failure the returned error must name
+		kept   string // the title prefix of the filing that still happened
+	}{
+		{"the proposal is refused", func(title string) bool { return strings.Contains(title, "(fail-open)") }, "filing the proposal for fail-open", "om lessons digest: "},
+		{"the digest is refused", func(title string) bool { return strings.HasPrefix(title, "om lessons digest: ") }, "filing the digest", "om lessons: "},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			bd := beadsfake.New()
+			d := omLessonsTestDaemon(t, io.Discard)
+			d.openNoticeBeads = func() notifyBeadWriter {
+				return &omLessonsCreateLog{inner: bd, refuse: c.refuse, err: refused}
+			}
+			d.omLessonsRun = omLessonsPass(omLessonsFakeSources(omLessonsFailOpenWeek(at), map[string]bool{"1": true}))
+
+			_, err := d.runOmLessonsTick(context.Background(), at)
+			if !errors.Is(err, refused) {
+				t.Fatalf("the pass returned %v, want the refused create's error", err)
+			}
+			if !strings.Contains(err.Error(), c.named) {
+				t.Errorf("the pass returned %q, want the refused filing named (%q)", err, c.named)
+			}
+			filed, listErr := bd.List(beads.ListOptions{Status: "all"})
+			if listErr != nil {
+				t.Fatalf("listing the beads the pass filed: %v", listErr)
+			}
+			kept := 0
+			for _, b := range filed {
+				if strings.HasPrefix(b.Title, c.kept) {
+					kept++
+				}
+			}
+			if kept != 1 {
+				t.Errorf("the filing that was not refused left %d bead(s) titled %q..., want one", kept, c.kept)
 			}
 		})
 	}
