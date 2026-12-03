@@ -268,6 +268,20 @@ func (db *polecatDB) forgetAgent(id string) {
 	db.hidden[id] = true
 }
 
+// idleSeatNames is the name of every seat IdlePolecats yields, in order.
+func idleSeatNames(t *testing.T, mgr *Manager) []string {
+	t.Helper()
+	seats, err := mgr.IdlePolecats()
+	if err != nil {
+		t.Fatalf("IdlePolecats: %v", err)
+	}
+	var names []string
+	for p := range seats {
+		names = append(names, p.Name)
+	}
+	return names
+}
+
 // newTestManager is NewManager with db as the bead store (nil for a real bd),
 // a fake tmux when tm is non-nil, and git answered by w (a fresh, empty world
 // when nil). Nothing it builds reads PATH, reaches a tmux server or runs git.
