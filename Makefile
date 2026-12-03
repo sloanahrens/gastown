@@ -573,7 +573,9 @@ GATE_WALLS = -jsonl .runtime/metrics/gate-walls.jsonl -run gate-$$(date +%s)-$$$
 # vet or error-branch check keeps its own verdict and ignores redbase's; a
 # redbase failure exits non-zero with "gate: FAILED at redbase". An EXIT trap
 # waits for the job and removes its output file on every exit, so a failed
-# error-branch check does not leave it running.
+# error-branch check does not leave it running. It waits rather than kills,
+# because the job must not outlive the gate and its output file is removed once
+# the wait returns.
 gate-test: GATE_START := $(shell date +%s)
 gate-test:
 	@old=$$(umask); umask 022; echo "gate: umask was $$old, running under 0022" >&2

@@ -129,7 +129,7 @@ func TestGateRedbaseBesideMakefileRefusesNoWait(t *testing.T) {
 	valid := gateRedbaseBesideValid()
 	for _, tc := range []struct{ name, makefile string }{
 		{"no wait", strings.Replace(valid, gateRedbaseBesideWait, "", 1)},
-		{"wait names another job", strings.Replace(valid, "wait $$rbpid", "wait $$pid", 1)},
+		{"wait names another job", strings.Replace(valid, gateRedbaseBesideWait, "rb=0; wait $$pid || rb=$$?;", 1)},
 	} {
 		if got := gateRedbaseProblem(tc.makefile); got != noWait {
 			t.Errorf("%s: gateRedbaseProblem = %q, want %q", tc.name, got, noWait)
