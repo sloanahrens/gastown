@@ -248,6 +248,95 @@ func TestSpecEstimateForceReplacesOldLabels(t *testing.T) {
 	}
 }
 
+// specEstimateRereadStore is a store whose re-read after the label write shows
+// labels a racing estimate of the same bead wrote. Show's first read is the
+// run's own; a later read adds racing to the bead's labels, or fails with
+// rereadErr. Update records the labels each write removes and fails with
+// removeErr when it names a removal.
+type specEstimateRereadStore struct {
+	*beadsfake.Fake
+	racing    []string
+	rereadErr error
+	removeErr error
+	shows     int
+	removed   []string
+}
+
+func (s *specEstimateRereadStore) Show(id string) (*beads.Issue, error) {
+	s.shows++
+	issue, err := s.Fake.Show(id)
+	if err != nil || s.shows == 1 {
+		return issue, err
+	}
+	if s.rereadErr != nil {
+		return nil, s.rereadErr
+	}
+	issue.Labels = append(slices.Clone(issue.Labels), s.racing...)
+	return issue, nil
+}
+
+func (s *specEstimateRereadStore) Update(id string, opts beads.UpdateOptions) error {
+	if len(opts.RemoveLabels) > 0 {
+		if s.removeErr != nil {
+			return s.removeErr
+		}
+		s.removed = append(s.removed, opts.RemoveLabels...)
+	}
+	return s.Fake.Update(id, opts)
+}
+
+// TestStaleAfterWrite runs an estimate whose re-read after its label write sees
+// labels a racing estimate of the same bead wrote. The run removes the racing
+// sp:, sp-rung:, sp-minutes: and sp-large labels, keeps its own, and never names
+// sp-actual: or another label for removal. A failed re-read or removal fails the
+// run before any note is written, so the next run estimates the bead again.
+func TestStaleAfterWrite(t *testing.T) {
+	t.Parallel()
+	rereadRefused := errors.New("bd show refused")
+	removeRefused := errors.New("bd update refused")
+	tests := []struct {
+		name       string
+		racing     []string
+		rereadErr  error
+		removeErr  error
+		wantRemove []string
+		wantErr    error
+	}{
+		{name: "a racing sp-minutes beside the run's own is removed", racing: []string{"sp-minutes:11.9"}, wantRemove: []string{"sp-minutes:11.9"}},
+		{name: "a racing sp-large is removed", racing: []string{"sp-large"}, wantRemove: []string{"sp-large"}},
+		{name: "a re-read with only the run's own labels removes nothing"},
+		{name: "sp-actual and an unrelated label are never removed", racing: []string{"sp-actual:8", "gt:task", "sp-minutes:11.9"}, wantRemove: []string{"sp-minutes:11.9"}},
+		{name: "a re-read that errors fails the run", rereadErr: rereadRefused, wantErr: rereadRefused},
+		{name: "a refused removal fails the run", racing: []string{"sp-minutes:11.9"}, removeErr: removeRefused, wantErr: removeRefused},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			db := specEstimateSeed()
+			store := &specEstimateRereadStore{Fake: db, racing: tc.racing, rereadErr: tc.rereadErr, removeErr: tc.removeErr}
+			stub := specEstimateSizeStub(5, 9.8, "shape-jev")
+			err := runSpecEstimateOn(&bytes.Buffer{}, "gt-est", store, specEstimateOpts{}, specEstimateRunnerFor(stub))
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("runSpecEstimateOn error = %v, want %v", err, tc.wantErr)
+				}
+				if got := specEstimateCommentsOn(t, db); len(got) != 0 {
+					t.Errorf("a run that failed after its label write wrote %d notes, want none", len(got))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("runSpecEstimateOn: %v", err)
+			}
+			if !slices.Equal(store.removed, tc.wantRemove) {
+				t.Errorf("removed labels = %v, want %v", store.removed, tc.wantRemove)
+			}
+			if got := specEstimateLabelsOn(t, db); !slices.Contains(got, "sp:5") || !slices.Contains(got, "sp-minutes:9.8") {
+				t.Errorf("labels = %v, want the run's own sp:5 and sp-minutes:9.8", got)
+			}
+		})
+	}
+}
+
 // specEstimateRecordUpdate records the label write the command makes.
 type specEstimateRecordUpdate struct {
 	*beadsfake.Fake

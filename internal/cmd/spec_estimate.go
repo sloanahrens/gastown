@@ -272,6 +272,21 @@ func specEstimateBead(ctx context.Context, beadID string, store specEstimateStor
 	if err := store.Update(beadID, beads.UpdateOptions{AddLabels: outcome.AddLabels, RemoveLabels: outcome.RemoveLabels}); err != nil {
 		return specEstimateOutcome{}, fmt.Errorf("labeling %s: %w", beadID, err)
 	}
+	// Another estimate of this bead can write its labels between this run's read
+	// and its write, and neither run then sees the other's label in its own
+	// existing set. The re-read after the write finds the racing label, and the
+	// removal keeps this run's labels. A failed re-read or removal fails the run
+	// before the log and the note: the bead has no note for this hash, so the next
+	// run estimates it again and reads the labels again.
+	after, err := store.Show(beadID)
+	if err != nil {
+		return specEstimateOutcome{}, fmt.Errorf("re-reading the labels on %s: %w", beadID, err)
+	}
+	if stale := staleAfterWrite(after.Labels, outcome.AddLabels); len(stale) > 0 {
+		if err := store.Update(beadID, beads.UpdateOptions{RemoveLabels: stale}); err != nil {
+			return specEstimateOutcome{}, fmt.Errorf("labeling %s: %w", beadID, err)
+		}
+	}
 	// The log line comes before the note, whose hash is the record that answers
 	// the log's one-line-per-bead-and-hash rule: a note written first would make
 	// a failed append look done, and that hash's line would never be retried
@@ -407,6 +422,14 @@ func staleEstimateLabels(existing, add []string) []string {
 		stale = append(stale, l)
 	}
 	return stale
+}
+
+// staleAfterWrite lists the labels a re-read of the bead shows that the run's own
+// write did not set: the sp:, sp-rung:, sp-minutes: and sp-large labels a racing
+// estimate left beside this run's. It is staleEstimateLabels applied to the labels
+// of a fresh read, so sp-actual: and every other label are never in the list.
+func staleAfterWrite(current, add []string) []string {
+	return staleEstimateLabels(current, add)
 }
 
 // specEstimateAppendLog is the production estimate-log appender: one record per
