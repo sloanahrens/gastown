@@ -702,8 +702,9 @@ func TestImagePinsFileRefreshBeadFilesTheDraft(t *testing.T) {
 	if want := "These tips were read at " + refreshFiledAt.Format(time.RFC3339); !strings.Contains(got.Description, want) {
 		t.Errorf("filed description does not name the filing time %q:\n%s", want, got.Description)
 	}
-	if got.Acceptance != imagePinsRefreshAcceptance {
-		t.Errorf("acceptance = %q, want the draft's acceptance", got.Acceptance)
+	wantAcceptance := "- [ ] deploy/daemon/image-pins names each source tip named in this bead's Goal, deploy/polecat/seed-pins changes only on the lines this bead's Goal names for it, and git diff shows only those commit lines changed"
+	if got.Acceptance != wantAcceptance || sectionBody(got.Description, "Acceptance") != wantAcceptance {
+		t.Errorf("acceptance = %q, want %q in the field and the section", got.Acceptance, wantAcceptance)
 	}
 	if len(got.Labels) != 1 || got.Labels[0] != imagePinsRefreshLabel {
 		t.Errorf("labels = %v, want [%s]", got.Labels, imagePinsRefreshLabel)
@@ -845,7 +846,7 @@ func TestImagePinsRefreshBeadWithoutBDUnchanged(t *testing.T) {
 	if got, want := sectionBody(draft.Description, "Gate"), "The landing gate runs go test ./internal/daemonimage -count=1."; got != want {
 		t.Errorf("Gate = %q, want %q", got, want)
 	}
-	wantAcceptance := "- [ ] deploy/daemon/image-pins and deploy/polecat/seed-pins name each source tip named in this bead's Goal, and git diff shows only those commit lines changed"
+	wantAcceptance := "- [ ] deploy/daemon/image-pins names each source tip named in this bead's Goal, deploy/polecat/seed-pins changes only on the lines this bead's Goal names for it, and git diff shows only those commit lines changed"
 	if draft.Acceptance != wantAcceptance || sectionBody(draft.Description, "Acceptance") != wantAcceptance {
 		t.Errorf("acceptance field = %q, want %q in the field and the section", draft.Acceptance, wantAcceptance)
 	}
