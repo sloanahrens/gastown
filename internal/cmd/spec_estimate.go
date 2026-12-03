@@ -272,6 +272,22 @@ func specEstimateBead(ctx context.Context, beadID string, store specEstimateStor
 	if err := store.Update(beadID, beads.UpdateOptions{AddLabels: outcome.AddLabels, RemoveLabels: outcome.RemoveLabels}); err != nil {
 		return specEstimateOutcome{}, fmt.Errorf("labeling %s: %w", beadID, err)
 	}
+	// Another estimate of this bead can write its labels between this run's read
+	// and its write, and neither run then sees the other's label in its own
+	// existing set. The re-read after the write finds the racing labels, and the
+	// removal keeps the survivor staleAfterWrite picks from what it shows, which
+	// every racing run picks alike. A failed re-read or removal fails the run
+	// before the log and the note: the bead has no note for this hash, so the next
+	// run estimates it again and reads the labels again.
+	after, err := store.Show(beadID)
+	if err != nil {
+		return specEstimateOutcome{}, fmt.Errorf("re-reading the labels on %s: %w", beadID, err)
+	}
+	if stale := staleAfterWrite(after.Labels); len(stale) > 0 {
+		if err := store.Update(beadID, beads.UpdateOptions{RemoveLabels: stale}); err != nil {
+			return specEstimateOutcome{}, fmt.Errorf("labeling %s: %w", beadID, err)
+		}
+	}
 	// The log line comes before the note, whose hash is the record that answers
 	// the log's one-line-per-bead-and-hash rule: a note written first would make
 	// a failed append look done, and that hash's line would never be retried
@@ -405,6 +421,51 @@ func staleEstimateLabels(existing, add []string) []string {
 			continue
 		}
 		stale = append(stale, l)
+	}
+	return stale
+}
+
+// staleAfterWrite lists the sp:, sp-rung:, sp-minutes: and sp-large labels a
+// re-read after the estimate's write shows that the bead should not keep. The
+// survivors are decided from the visible labels alone, so racing runs compute
+// the same list and converge on one estimate: the highest sp-minutes: label, the
+// highest sp: label, the sp-rung: label that sorts last as a string, and sp-large
+// only when the surviving minutes make the estimate add it, by the rule
+// planSpecEstimate uses (storypoints.SizeFlag). The larger estimate wins on
+// purpose: it errs toward splitting. sp-actual: and every other label are never
+// listed.
+func staleAfterWrite(current []string) []string {
+	var spKeep, minutesKeep, rungKeep string
+	var points int
+	var minutes float64
+	for _, l := range current {
+		switch {
+		case strings.HasPrefix(l, "sp:"):
+			if p, err := storypoints.ParseLabel(l); err == nil && (spKeep == "" || p.Points > points) {
+				spKeep, points = l, p.Points
+			}
+		case strings.HasPrefix(l, "sp-minutes:"):
+			if p, err := storypoints.ParseLabel(l); err == nil && (minutesKeep == "" || p.Minutes > minutes) {
+				minutesKeep, minutes = l, p.Minutes
+			}
+		case strings.HasPrefix(l, "sp-rung:"):
+			// Compared as strings, not parsed: sp-rung:none is written by a
+			// none outcome and is not a rung storypoints.ParseLabel accepts.
+			if l > rungKeep {
+				rungKeep = l
+			}
+		}
+	}
+	flagged := minutesKeep != "" && rungKeep != "" &&
+		storypoints.SizeFlag(minutes, strings.TrimPrefix(rungKeep, "sp-rung:"))
+	var stale []string
+	for _, l := range current {
+		if l == spKeep || l == minutesKeep || l == rungKeep || (l == specEstimateSizeLabel && flagged) {
+			continue
+		}
+		if l == specEstimateSizeLabel || strings.HasPrefix(l, "sp:") || strings.HasPrefix(l, "sp-rung:") || strings.HasPrefix(l, "sp-minutes:") {
+			stale = append(stale, l)
+		}
 	}
 	return stale
 }
