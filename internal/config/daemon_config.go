@@ -2331,8 +2331,10 @@ const (
 
 // DiskMaintenanceDefaultCIEngineKeepRepos is the default keep list: ci-base, the
 // rollback's repository, whose latest image and the one before it the engine prune
-// keeps, the gate running from the latest tag.
-var DiskMaintenanceDefaultCIEngineKeepRepos = []string{"ci-base"}
+// keeps, the gate running from the latest tag; dolthub/dolt-sql-server and
+// testcontainers/ryuk, the test-dependency images, which the engine prune keeps so
+// the integration tier never pulls them from Docker Hub when they are unused.
+var DiskMaintenanceDefaultCIEngineKeepRepos = []string{"ci-base", "dolthub/dolt-sql-server", "testcontainers/ryuk"}
 
 // UnmarshalJSON decodes the patrol's block strictly, refusing a value the
 // patrol cannot act on: an unknown mode, an interval other than daily, or a

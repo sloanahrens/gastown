@@ -328,6 +328,38 @@ func TestCIEnginePruneKeepReposProtectASharedCIBaseImage(t *testing.T) {
 	}
 }
 
+// TestCIEnginePruneKeepsTestDependencyImagesByDefault: an unused, old Dolt and Ryuk
+// test image is kept by the default keep list, so a run never pulls it from Docker
+// Hub, and an unrelated old image with the same shape is still planned for removal.
+func TestCIEnginePruneKeepsTestDependencyImagesByDefault(t *testing.T) {
+	t.Parallel()
+	images := []map[string]any{
+		engImg('d', 400*time.Hour, []string{"sha256:layer-d"}, "dolthub/dolt-sql-server:2.0.7"),
+		engImg('e', 400*time.Hour, []string{"sha256:layer-e"}, "testcontainers/ryuk:0.13.0"),
+		// The control row: old, unused, and under no kept repository, so it is planned.
+		engImg('f', 400*time.Hour, []string{"sha256:layer-f"}, "org/other:1"),
+	}
+	listing := engDecode(t, engListing(t, nil, images, nil))
+
+	plan, err := planCIEnginePrune(listing, ciCacheTestStart, 48*time.Hour, 24*time.Hour, agentconfig.DiskMaintenanceDefaultCIEngineKeepRepos)
+	if err != nil {
+		t.Fatalf("planning: %v", err)
+	}
+	got := map[string]bool{}
+	for _, img := range plan.images {
+		got[img.ID] = true
+	}
+	if got[engImageID('d')] {
+		t.Errorf("dolthub/dolt-sql-server image planned for removal, want kept by the default keep list")
+	}
+	if got[engImageID('e')] {
+		t.Errorf("testcontainers/ryuk image planned for removal, want kept by the default keep list")
+	}
+	if !got[engImageID('f')] {
+		t.Errorf("unrelated old org/other image not planned for removal")
+	}
+}
+
 // TestCIEnginePruneRefusesAListingItCannotRead: a listing with a missing figure, an
 // id or name in an unexpected shape, or a time it cannot read is refused, never
 // planned as empty or with the item read as absent.
