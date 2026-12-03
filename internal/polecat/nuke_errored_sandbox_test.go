@@ -11,9 +11,11 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // nukeSandboxSettings is a town whose seat "polecat-sandbox" runs in the openshell
@@ -28,11 +30,11 @@ const nukeHostSettings = `{"type":"town-settings","version":1,
 "agents":{"claude-host":{"command":"claude"}},
 "polecat_pool":{"seats":{"claude-host":{"cap":1}}}}`
 
-// sandboxSeatDesc is the agent bead description of a seat in nukeSandboxSettings,
-// followed by rest.
-func sandboxSeatDesc(rest string) *string {
-	s := "agent: polecat-sandbox\n" + rest
-	return &s
+// sandboxSeat is the intent record facts of a seat in nukeSandboxSettings, with
+// the facts f names.
+func sandboxSeat(f seatrecord.Fields) *seatrecord.Fields {
+	f.Agent = "polecat-sandbox"
+	return &f
 }
 
 // erroringProbe is a fake tmux whose routed probe fails, as it does when a
@@ -53,12 +55,12 @@ type nukeStopCase struct {
 	phase     string
 	statusErr error
 	deleteErr error
-	// agent is the seat's agent bead description; nil is a finished seat whose
-	// gt done recorded a clean cleanup status. agentMissing leaves the bead out,
-	// and agentErr fails reading it.
-	agent        *string
-	agentMissing bool
-	agentErr     error
+	// seat is the seat's intent record facts; nil is a finished seat whose gt done
+	// recorded a clean cleanup status. silent leaves the record out, and seatErr
+	// writes one that cannot be parsed.
+	seat    *seatrecord.Fields
+	silent  bool
+	seatErr bool
 	// noRecord leaves the seat's registry record out, as a record that is gone
 	// looks; settings, when set, is the town settings file the seat config reads.
 	noRecord bool
@@ -67,8 +69,8 @@ type nukeStopCase struct {
 	polecat string
 }
 
-// finishedSeat is the agent bead description of a seat whose work reached origin.
-const finishedSeat = "cleanup_status: clean"
+// finishedSeat is the intent record facts of a seat whose work reached origin.
+var finishedSeat = seatrecord.Fields{AgentState: "done", CleanupStatus: "clean"}
 
 // nukeStopResult is what one nuke-style Stop did: its error, the sandboxes the
 // deleter was asked to remove, whether the record survived, and the warnings
@@ -127,20 +129,28 @@ func runNukeStop(t *testing.T, c nukeStopCase) nukeStopResult {
 		return c.deleteErr
 	}
 	m.sandboxPusher = func(string, session.SandboxRecord) error { return nil }
-	// The agent bead is read through beadsAt, so the production read runs.
-	agents := beadsfake.New()
-	agentID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "test-rig"), "test-rig", polecat)
-	if !c.agentMissing {
-		desc := finishedSeat
-		if c.agent != nil {
-			desc = *c.agent
+	// The seat's intent record is read through seatfacts, so the production read
+	// runs. No agent bead is read: the seam stays empty so a stray read never
+	// reaches bd.
+	seat := finishedSeat
+	if c.seat != nil {
+		seat = *c.seat
+	}
+	seatFile := intent.Seat{Rig: "test-rig", Role: "polecat", Name: polecat}.Path(town)
+	switch {
+	case c.silent:
+		// No record: the seat's facts are silent.
+	case c.seatErr:
+		if err := os.MkdirAll(filepath.Dir(seatFile), 0o755); err != nil {
+			t.Fatal(err)
 		}
-		agents.Seed(beads.Issue{ID: agentID, Type: "agent", Description: desc})
+		if err := os.WriteFile(seatFile, []byte("{not json"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		seatrecord.Write(t, town, "test-rig", polecat, seat)
 	}
-	if c.agentErr != nil {
-		agents.FailWith("show", c.agentErr)
-	}
-	m.beadsAt = func(string) beads.Client { return agents }
+	m.beadsAt = func(string) beads.Client { return beadsfake.New() }
 	m.warn = func(format string, args ...any) {
 		res.warnings = append(res.warnings, fmt.Sprintf(format, args...))
 	}
@@ -255,31 +265,29 @@ func TestNukeErroredSandboxKeepsRecordOnUnansweredGateway(t *testing.T) {
 
 // TestNukeErroredSandboxKeepsUnprovenWork: an errored sandbox may hold commits
 // that never reached origin, and with no pod nothing can push them. A stop
-// deletes it only when the agent bead proves the work landed on origin, so every
-// other recorded state keeps the sandbox and its record, and the stop still
-// answers ErrSessionNotFound, as nuke expects.
+// deletes it only when the seat's intent record proves the work landed on origin,
+// so every other recorded state keeps the sandbox and its record, and the stop
+// still answers ErrSessionNotFound, as nuke expects.
 func TestNukeErroredSandboxKeepsUnprovenWork(t *testing.T) {
 	t.Parallel()
-	desc := func(s string) *string { return &s }
 	tests := []struct {
-		name         string
-		agent        *string
-		agentMissing bool
-		agentErr     error
-		reason       string
+		name    string
+		seat    *seatrecord.Fields
+		silent  bool
+		seatErr bool
+		reason  string
 	}{
-		{name: "unpushed_commits", agent: desc("cleanup_status: has_unpushed"), reason: "cleanup_status=has_unpushed"},
-		{name: "uncommitted_work", agent: desc("cleanup_status: has_uncommitted"), reason: "cleanup_status=has_uncommitted"},
-		{name: "status_unknown", agent: desc("cleanup_status: unknown"), reason: "cleanup_status=unknown"},
-		{name: "status_never_recorded", agent: desc("agent_state: idle"), reason: "cleanup_status=<missing>"},
-		{name: "push_refused", agent: desc("cleanup_status: clean\npush_failed: true"), reason: "push_failed=true"},
-		{name: "agent_bead_missing", agentMissing: true, reason: "its agent bead is gone"},
-		{name: "agent_bead_unreadable", agentErr: errors.New("bd show: timeout"), reason: "bd show: timeout"},
+		{name: "unpushed_commits", seat: &seatrecord.Fields{AgentState: "done", CleanupStatus: "has_unpushed"}, reason: "cleanup_status=has_unpushed"},
+		{name: "uncommitted_work", seat: &seatrecord.Fields{AgentState: "done", CleanupStatus: "has_uncommitted"}, reason: "cleanup_status=has_uncommitted"},
+		{name: "status_unknown", seat: &seatrecord.Fields{AgentState: "done", CleanupStatus: "unknown"}, reason: "cleanup_status=unknown"},
+		{name: "status_never_recorded", seat: &seatrecord.Fields{AgentState: "working", HookBead: "gt-work"}, reason: "cleanup_status=<missing>"},
+		{name: "seat_record_silent", silent: true, reason: "its seat record is silent"},
+		{name: "seat_record_unreadable", seatErr: true, reason: "its seat record cannot be read"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res := runNukeStop(t, nukeStopCase{phase: "Error", agent: tt.agent, agentMissing: tt.agentMissing, agentErr: tt.agentErr})
+			res := runNukeStop(t, nukeStopCase{phase: "Error", seat: tt.seat, silent: tt.silent, seatErr: tt.seatErr})
 
 			if len(res.deleted) != 0 {
 				t.Errorf("deleted %v while its work is not proven on origin, want nothing deleted", res.deleted)
@@ -305,7 +313,7 @@ func TestNukeErroredSandboxNoRecordDeletesByGateway(t *testing.T) {
 	t.Parallel()
 	res := runNukeStop(t, nukeStopCase{
 		phase:    "Error",
-		agent:    sandboxSeatDesc(finishedSeat),
+		seat:     sandboxSeat(finishedSeat),
 		noRecord: true,
 		settings: nukeSandboxSettings,
 	})
@@ -319,23 +327,22 @@ func TestNukeErroredSandboxNoRecordDeletesByGateway(t *testing.T) {
 }
 
 // TestNukeErroredSandboxNoRecordKeepsUnprovenWork: with no record, an errored
-// sandbox whose agent bead does not prove its work reached origin is still kept
+// sandbox whose seat record does not prove its work reached origin is still kept
 // by the same gate as a recorded one: nothing is deleted and the reason is logged.
 func TestNukeErroredSandboxNoRecordKeepsUnprovenWork(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
-		agent  *string
+		seat   *seatrecord.Fields
 		reason string
 	}{
-		{name: "unpushed_commits", agent: sandboxSeatDesc("cleanup_status: has_unpushed"), reason: "cleanup_status=has_unpushed"},
-		{name: "status_never_recorded", agent: sandboxSeatDesc("agent_state: idle"), reason: "cleanup_status=<missing>"},
-		{name: "push_refused", agent: sandboxSeatDesc("cleanup_status: clean\npush_failed: true"), reason: "push_failed=true"},
+		{name: "unpushed_commits", seat: sandboxSeat(seatrecord.Fields{AgentState: "done", CleanupStatus: "has_unpushed"}), reason: "cleanup_status=has_unpushed"},
+		{name: "status_never_recorded", seat: sandboxSeat(seatrecord.Fields{AgentState: "working", HookBead: "gt-work"}), reason: "cleanup_status=<missing>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res := runNukeStop(t, nukeStopCase{phase: "Error", agent: tt.agent, noRecord: true, settings: nukeSandboxSettings})
+			res := runNukeStop(t, nukeStopCase{phase: "Error", seat: tt.seat, noRecord: true, settings: nukeSandboxSettings})
 
 			if len(res.deleted) != 0 {
 				t.Errorf("deleted %v while its work is not proven on origin, want nothing deleted", res.deleted)
@@ -351,25 +358,25 @@ func TestNukeErroredSandboxNoRecordKeepsUnprovenWork(t *testing.T) {
 }
 
 // TestNukeErroredSandboxNoRecordNoGatewayLogsAndKeeps: with no record, a seat
-// whose agent bead is gone names no seat to delete, so every gateway the seat
-// config names is asked what it holds and the answer is logged; a seat config
-// that cannot be read names no gateway at all and logs that. Either way nothing
-// is deleted (gt-xo4p78).
+// whose intent record is silent names no seat to delete, so every gateway the
+// seat config names is asked what it holds and the answer is logged; a seat
+// config that cannot be read names no gateway at all and logs that. Either way
+// nothing is deleted (gt-xo4p78).
 func TestNukeErroredSandboxNoRecordNoGatewayLogsAndKeeps(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name         string
-		agentMissing bool
-		settings     string
-		reason       string
+		name     string
+		silent   bool
+		settings string
+		reason   string
 	}{
-		{name: "agent_bead_gone", agentMissing: true, settings: nukeSandboxSettings, reason: `gateway "k8s" holds sandbox`},
+		{name: "seat_record_silent", silent: true, settings: nukeSandboxSettings, reason: `gateway "k8s" holds sandbox`},
 		{name: "settings_unreadable", settings: "{", reason: "no gateway is named, the town settings cannot be read"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res := runNukeStop(t, nukeStopCase{phase: "Error", agentMissing: tt.agentMissing, noRecord: true, settings: tt.settings})
+			res := runNukeStop(t, nukeStopCase{phase: "Error", silent: tt.silent, noRecord: true, settings: tt.settings})
 
 			if len(res.deleted) != 0 {
 				t.Errorf("deleted %v with no gateway named, want nothing deleted", res.deleted)
@@ -393,6 +400,7 @@ func TestNukeErroredSandboxNoRecordRefusesUnsafeName(t *testing.T) {
 	res := runNukeStop(t, nukeStopCase{
 		phase:    "Error",
 		polecat:  "To ast",
+		silent:   true,
 		noRecord: true,
 		settings: nukeSandboxSettings,
 	})
@@ -412,10 +420,9 @@ func TestNukeErroredSandboxNoRecordRefusesUnsafeName(t *testing.T) {
 // no sandbox, so a stop deletes nothing and logs nothing, as before.
 func TestNukeErroredSandboxNoRecordHostSeatIsSilent(t *testing.T) {
 	t.Parallel()
-	host := "agent: claude-host\ncleanup_status: clean"
 	res := runNukeStop(t, nukeStopCase{
 		phase:    "Error",
-		agent:    &host,
+		seat:     &seatrecord.Fields{Agent: "claude-host", AgentState: "done", CleanupStatus: "clean"},
 		noRecord: true,
 		settings: nukeHostSettings,
 	})

@@ -25,6 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/runtime"
 	"github.com/steveyegge/gastown/internal/sandbox"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/seattoken"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/style"
@@ -1234,7 +1235,7 @@ func (m *SessionManager) Stop(polecat string, force bool) error {
 	if err != nil || !running {
 		// A seat whose sandbox has failed has no pod, so the probe finds no
 		// session or cannot reach one, and the sandbox would stay behind with its
-		// record. Its errored sandbox is removed here, once its agent bead proves
+		// record. Its errored sandbox is removed here, once its intent record proves
 		// the work reached origin, so the seat name is free again (gt-jhoi1). A
 		// failure is logged, and the stop answers as it did before.
 		m.removeErroredSandbox(polecat, sessionID)
@@ -1329,7 +1330,7 @@ func (m *SessionManager) clock() clockwork.Clock {
 // removeErroredSandbox deletes the sandbox of a seat whose session is gone, when
 // the gateway reports that sandbox in a terminal failure phase (see
 // session.CleanupErroredSandboxWithRecord). The deletion is refused unless the
-// seat's agent bead proves its work reached origin (erroredSandboxKeep). A
+// seat's intent record proves its work reached origin (erroredSandboxKeep). A
 // record that is gone is rebuilt from the seat config's gateway for the agent, so
 // the seat name is still freed (gt-gqiew). A failure is logged and never
 // returned, so a stop answers the same whether or not the record was removed. A
@@ -1379,13 +1380,12 @@ func (m *SessionManager) removeErroredSandbox(polecat, sessionID string) {
 //
 // sandboxed is false for a host seat, which has no sandbox to remove. why names
 // the reason no gateway could be named, and is "" when the seat is a host seat
-// or a sandbox seat was named. A missing agent bead names no seat to delete, so
+// or a sandbox seat was named. A silent seat record names no seat to delete, so
 // the gateway of every openshell seat is asked what it holds and each line
 // unnamedSandboxLines reports is warned here; nothing is deleted, since the
-// bead that would prove the seat's work landed is gone (gt-xo4p78). The agent
-// bead is read only when the town has an openshell seat, so a host stop in a
-// host-only town reads no bead and does not wait on Dolt for a sandbox that
-// cannot exist.
+// record that would prove the seat's work landed is gone (gt-xo4p78). The seat
+// record is read only when the town has an openshell seat, so a host stop in a
+// host-only town reads no record for a sandbox that cannot exist.
 func (m *SessionManager) seatSandboxRecord(polecat, sessionID string) (rec session.SandboxRecord, sandboxed bool, why string) {
 	// The name goes to the gateway as the sandbox's name, so it is checked as a
 	// registry record's name would be, before any gateway is named for it.
@@ -1409,7 +1409,7 @@ func (m *SessionManager) seatSandboxRecord(polecat, sessionID string) (rec sessi
 	}
 	fields, err := m.polecatAgentFields(polecat)
 	if err != nil {
-		return rec, false, "no gateway is named, its agent bead cannot be read: " + err.Error()
+		return rec, false, "no gateway is named, its seat record cannot be read: " + err.Error()
 	}
 	if fields == nil {
 		status := m.sandboxStatus
@@ -1449,18 +1449,19 @@ func hasOpenShellSeat(seats []config.Seat) bool {
 }
 
 // erroredSandboxKeep names why an errored sandbox of polecat must stay, or ""
-// when its agent bead proves the seat's work reached origin. gt done records
-// cleanup_status, and push_failed when the seat's branch never reached origin. A
+// when the seat's intent record proves its work reached origin. gt done records
+// cleanup_status on the record, and a branch that never reached origin reads as
+// has_unpushed, since gt done stops on a failed push before the seat is ready. A
 // status other than clean, or no status, means commits may exist only in the
 // sandbox, and the sandbox is the only copy. The sandbox cannot be pushed from
 // here: an errored one has no pod to run the push in (gt-jhoi1).
 func (m *SessionManager) erroredSandboxKeep(polecat string) string {
 	fields, err := m.polecatAgentFields(polecat)
 	if err != nil {
-		return "its agent bead cannot be read: " + err.Error()
+		return "its seat record cannot be read: " + err.Error()
 	}
 	if fields == nil {
-		return "its agent bead is gone"
+		return "its seat record is silent"
 	}
 	if status := CleanupStatus(fields.CleanupStatus); !status.IsSafe() {
 		if status == "" {
@@ -1468,20 +1469,21 @@ func (m *SessionManager) erroredSandboxKeep(polecat string) string {
 		}
 		return "cleanup_status=" + string(status) + ": its work is not proven on origin"
 	}
-	if fields.PushFailed {
-		return "push_failed=true: its branch never reached origin"
-	}
 	return ""
 }
 
-// polecatAgentFields reads polecat's agent bead from the rig's beads through
-// beadsFor (the beadsAt seam in tests), routed by the rig's prefix as the polecat
-// manager routes it. A missing bead is nil fields, not an error.
+// polecatAgentFields answers polecat's agent fields from its intent record, as
+// Manager.SeatFields does, and never from the agent bead. A silent record is nil
+// fields and no error; a record that cannot be read is an error naming the seat.
 func (m *SessionManager) polecatAgentFields(polecat string) (*beads.AgentFields, error) {
-	townRoot := filepath.Dir(m.rig.Path)
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, m.rig.Name), m.rig.Name, polecat)
-	_, fields, err := beads.GetAgentBead(m.beadsFor(id, m.rig.Path), id)
-	return fields, err
+	seat := intentSeat(m.rig.Name, polecat)
+	facts, err := seatfacts.Read(filepath.Dir(m.rig.Path), seat)
+	if err != nil {
+		return nil, fmt.Errorf("seat %s: %w", seat, err)
+	}
+	// AgentFieldsFromFacts returns nil fields for a silent record.
+	fields, _ := AgentFieldsFromFacts(facts)
+	return fields, nil
 }
 
 // warnSandbox reports a sandbox a stop could not remove; nil is style.PrintWarning.
