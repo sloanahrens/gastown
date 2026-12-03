@@ -2766,13 +2766,13 @@ func TestReuseIdlePolecat_KillsLiveSession(t *testing.T) {
 	}
 }
 
-// TestRepairWorktreeMoveFailureClearsPolecatDirAndKeepsHook covers gt-34z9v: a
+// TestRepairWorktreeMoveFailureClearsPolecatDir covers gt-34z9v: a
 // repair that fails once the old clone is gone leaves no clone-less polecatDir
 // behind.
 //
 // The move is made to fail, so the old-structure clone (worktree directly at
 // polecats/<name>) is gone and polecatDir with it when the repair gives up.
-func TestRepairWorktreeMoveFailureClearsPolecatDirAndKeepsHook(t *testing.T) {
+func TestRepairWorktreeMoveFailureClearsPolecatDir(t *testing.T) {
 	t.Parallel()
 
 	townRoot := t.TempDir()
@@ -3559,7 +3559,7 @@ func TestRemoveIgnoresActiveMR(t *testing.T) {
 		Title:       "agent",
 		Labels:      []string{"gt:agent"},
 		Status:      "open",
-		Description: "agent_state: idle\ncleanup_status: clean\nactive_mr: gt-mr-nowhere",
+		Description: "cleanup_status: clean\nactive_mr: gt-mr-nowhere",
 	})
 
 	if err := mgr.Remove("toast", false); err != nil {
