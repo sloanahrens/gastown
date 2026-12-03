@@ -36,9 +36,10 @@ type fakeOMSpec struct {
 	help string // printed to stderr by `review --help`, which exits 2 like om
 	// verdict is written to the --out file unless silent.
 	verdict string
-	silent  bool // the review writes nothing to --out
-	exit    int  // the review's exit code
-	hang    bool // the review blocks instead of answering
+	silent  bool   // the review writes nothing to --out
+	exit    int    // the review's exit code
+	hang    bool   // the review blocks instead of answering
+	chatter string // printed to stdout, one line, before the hang sleep
 }
 
 // fakeOMCall is one invocation of the fake om, its argv without the program.
@@ -85,6 +86,9 @@ func newFakeOM(t *testing.T, spec fakeOMSpec) *fakeOMRun {
 	b.WriteString("  case \"$1\" in --out) out=$2; shift ;; --criteria-file) crit=$2; shift ;; esac\n")
 	b.WriteString("  shift\ndone\n")
 	fmt.Fprintf(&b, "if [ -n \"$crit\" ]; then\n  while IFS= read -r l || [ -n \"$l\" ]; do printf '%%s\\n' \"$l\"; done < \"$crit\" > %s\nfi\n", shQuote(f.copyOf))
+	if spec.chatter != "" {
+		fmt.Fprintf(&b, "printf '%%s\\n' %s\n", shQuote(spec.chatter))
+	}
 	if spec.hang {
 		b.WriteString("exec /bin/sleep 1\n")
 	}
@@ -392,6 +396,46 @@ func TestOMContractTimeout(t *testing.T) {
 	}
 	if errors.Is(err, ErrOMExecution) {
 		t.Fatalf("error = %v; a timeout is not an execution error", err)
+	}
+	assertNoApproval(t, v)
+}
+
+// TestOMTimeoutTailNamesLastOutput pins that a timed-out om's error carries the
+// last lines it printed, so an escalation names where the hung review stopped
+// instead of only that it did (gt-6n3amo).
+func TestOMTimeoutTailNamesLastOutput(t *testing.T) {
+	t.Parallel()
+	const lastOutput = "om: reading the diff"
+	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, chatter: lastOutput, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
+	f.reviewer.Timeout = 150 * time.Millisecond
+	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
+	if !errors.Is(err, ErrOMTimeout) {
+		t.Fatalf("error = %v, want it to wrap ErrOMTimeout", err)
+	}
+	if errors.Is(err, ErrOMExecution) {
+		t.Fatalf("error = %v; a timeout is not an execution error", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), lastOutput) {
+		t.Fatalf("error = %v, want it to name om's last output %q", err, lastOutput)
+	}
+	assertNoApproval(t, v)
+}
+
+// TestOMTimeoutTailSilent pins that a timed-out om that printed nothing says so
+// in the error, rather than trailing off after the timeout duration (gt-6n3amo).
+func TestOMTimeoutTailSilent(t *testing.T) {
+	t.Parallel()
+	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
+	f.reviewer.Timeout = 150 * time.Millisecond
+	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
+	if !errors.Is(err, ErrOMTimeout) {
+		t.Fatalf("error = %v, want it to wrap ErrOMTimeout", err)
+	}
+	if errors.Is(err, ErrOMExecution) {
+		t.Fatalf("error = %v; a timeout is not an execution error", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "om printed nothing") {
+		t.Fatalf("error = %v, want it to say om printed nothing", err)
 	}
 	assertNoApproval(t, v)
 }

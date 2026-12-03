@@ -677,7 +677,13 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	start := now().Truncate(time.Second)
 	code, runErr := run(rctx, dir, omUnsetEnv, argv, w)
 	if runErr != nil && errors.Is(rctx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-		return Verdict{}, fmt.Errorf("%w after %s", ErrOMTimeout, timeout)
+		// The last lines om printed say where the hung review stopped, the same
+		// tail the execution error beside it carries (gt-6n3amo).
+		tail := strings.TrimSpace(lastLines(buf.String(), 10))
+		if tail == "" {
+			tail = "om printed nothing"
+		}
+		return Verdict{}, fmt.Errorf("%w after %s: %s", ErrOMTimeout, timeout, tail)
 	}
 	if runErr != nil {
 		return Verdict{}, fmt.Errorf("om review did not run: %w", runErr)
