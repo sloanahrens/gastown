@@ -101,7 +101,7 @@ func TestCheckRecoveryOfASandboxSeat(t *testing.T) {
 				ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown"),
 			}
 
-			status := checkRecoveryForPolecatWith(sandboxSeatEnv{probe: tt.probe, hostGitState: gatewayOnlySeat}, db, nil, r, "gastown", "ember", p, false)
+			status := checkRecoveryForPolecatWith(sandboxSeatEnv{probe: tt.probe, hostGitState: gatewayOnlySeat}, db, r, "gastown", "ember", p, false)
 
 			if live := status.GitStateSource == polecat.GitStateSourceLive; live != tt.wantLive {
 				t.Errorf("git state source = %q, want live=%v (verdict %s, blockers %v)", status.GitStateSource, tt.wantLive, status.Verdict, status.Blockers)
@@ -219,7 +219,7 @@ func TestCheckRecoveryOfAGoneSandboxSeatTellsLostWork(t *testing.T) {
 				},
 			}
 
-			status := checkRecoveryForPolecatWith(env, db, nil, r, "gastown", "ember", p, false)
+			status := checkRecoveryForPolecatWith(env, db, r, "gastown", "ember", p, false)
 
 			if lost := status.Reason == "sandbox-work-lost"; lost != tt.wantLost {
 				t.Errorf("lost work = %v, want %v (verdict %s reason %s blockers %v)", lost, tt.wantLost, status.Verdict, status.Reason, status.Blockers)
@@ -273,7 +273,7 @@ func TestSandboxLostWorkFactsAgreeWithManagerWhenAgentBeadRecordsNoBranch(t *tes
 		},
 	}
 
-	status := checkRecoveryForPolecatWith(env, db, nil, r, "gastown", "ember", p, false)
+	status := checkRecoveryForPolecatWith(env, db, r, "gastown", "ember", p, false)
 
 	if askedOrigin != "" {
 		t.Errorf("origin was asked about %q; an agent bead that records no branch names none to ask", askedOrigin)
@@ -679,7 +679,7 @@ func TestCheckRecoveryOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *testi
 			}
 			p := &polecat.Polecat{Name: "ember", State: polecat.StateIdle, ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}
 
-			status := checkRecoveryForPolecatWith(env, db, nil, r, "gastown", "ember", p, false)
+			status := checkRecoveryForPolecatWith(env, db, r, "gastown", "ember", p, false)
 
 			if tt.wantUnk == "" {
 				wantAsked := "gt-work"
@@ -836,7 +836,7 @@ func TestAgentBeadRetireReconcileRecord(t *testing.T) {
 			}
 			p := &polecat.Polecat{Name: "ember", State: polecat.StateIdle, ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}
 
-			got := checkRecoveryForPolecatWith(env, db, nil, r, "gastown", "ember", p, true)
+			got := checkRecoveryForPolecatWith(env, db, r, "gastown", "ember", p, true)
 
 			if got.Reconciled != tt.wantClean {
 				t.Errorf("reconciled = %v, want %v (verdict %s reason %s blockers %v)", got.Reconciled, tt.wantClean, got.Verdict, got.Reason, got.Blockers)
@@ -953,7 +953,7 @@ func TestCheckRecoveryGoneSandboxWithHostWorktreeThroughTheSeam(t *testing.T) {
 				},
 			}
 
-			status := checkRecoveryForPolecatWith(env, db, nil, r, "gastown", "ember", p, false)
+			status := checkRecoveryForPolecatWith(env, db, r, "gastown", "ember", p, false)
 
 			if len(opened) == 0 {
 				t.Fatal("the seat's host worktree was never measured")

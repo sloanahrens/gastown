@@ -60,7 +60,7 @@ func TestIntegrationCheckRecoveryClearsASeatWhoseLandedBranchWasReaped(t *testin
 	})
 
 	p := &polecat.Polecat{Name: polecatName, Rig: rigName, State: polecat.StateIdle, ClonePath: repo, Branch: branch}
-	status := checkRecoveryForPolecat(db, nil, r, rigName, polecatName, p, false)
+	status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
 
 	if status.Verdict != polecat.WorkstateVerdictSafeToNuke || !status.SafeToNuke || status.NeedsRecovery {
 		t.Fatalf("check-recovery(landed seat) = %s safe=%v needs=%v blockers=%v; want SAFE_TO_NUKE",
@@ -99,7 +99,7 @@ func TestIntegrationCheckRecoveryKeepsUnlandedUnpushedWorkInRecovery(t *testing.
 	db.Seed(beads.Issue{ID: beadID, Title: "the work", Status: "open", Assignee: rigName + "/polecats/" + polecatName})
 
 	p := &polecat.Polecat{Name: polecatName, Rig: rigName, State: polecat.StateIdle, ClonePath: repo, Branch: branch, Issue: beadID}
-	status := checkRecoveryForPolecat(db, nil, r, rigName, polecatName, p, false)
+	status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
 
 	if status.Verdict != polecat.WorkstateVerdictNeedsRecovery || !status.NeedsRecovery || status.SafeToNuke {
 		t.Fatalf("check-recovery(unlanded unpushed work) = %s safe=%v needs=%v; want NEEDS_RECOVERY",

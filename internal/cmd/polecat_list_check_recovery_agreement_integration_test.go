@@ -114,7 +114,7 @@ func TestIntegrationPolecatListAgreesWithCheckRecoveryOnAFinishedStuckSeat(t *te
 				Name: polecatName, Rig: rigName, State: polecat.StateIdle,
 				ClonePath: repo, Branch: branch, Issue: beadID,
 			}
-			status := checkRecoveryForPolecat(db, nil, r, rigName, polecatName, p, false)
+			status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
 
 			if item.Disposition.Verdict != status.Verdict {
 				t.Fatalf("list says %s (reason %s, blockers %v), check-recovery says %s (blockers %v)",

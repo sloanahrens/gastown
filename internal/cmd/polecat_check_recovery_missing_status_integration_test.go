@@ -140,7 +140,7 @@ func TestIntegrationCheckRecoveryMissingCleanupStatusEscape(t *testing.T) {
 			b := db
 
 			p := &polecat.Polecat{Name: polecatName, Rig: rigName, State: polecat.StateIdle, ClonePath: tt.worktree(t), Branch: branch, Issue: sourceID}
-			status := checkRecoveryForPolecat(b, nil, r, rigName, polecatName, p, false)
+			status := checkRecoveryForPolecat(b, r, rigName, polecatName, p, false)
 
 			if status.SafeToNuke != tt.wantSafe || status.Verdict != tt.wantVerdict {
 				t.Fatalf("SafeToNuke/Verdict = %v/%s, want %v/%s (status %+v)", status.SafeToNuke, status.Verdict, tt.wantSafe, tt.wantVerdict, status)

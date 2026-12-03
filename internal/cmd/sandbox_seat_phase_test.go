@@ -31,7 +31,7 @@ func checkRecoveryOfListedSandboxSeat(t *testing.T, phase sandboxPhaseFunc) Reco
 	}
 	listed := func(string, string) (bool, error) { return true, nil }
 	probe := sandboxSeatProbeWithPhase(town, listed, phase)
-	return checkRecoveryForPolecatWith(sandboxSeatEnv{probe: probe, hostGitState: gatewayOnlySeat}, db, nil, r, "gastown", "ember", p, false)
+	return checkRecoveryForPolecatWith(sandboxSeatEnv{probe: probe, hostGitState: gatewayOnlySeat}, db, r, "gastown", "ember", p, false)
 }
 
 // A sandbox the gateway lists is not necessarily running: after a VM restart it
