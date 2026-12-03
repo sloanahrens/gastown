@@ -106,6 +106,22 @@ func TestAgentBeadRetireFixedCreatorNamesStayForbidden(t *testing.T) {
 	}
 }
 
+// TestAgentBeadRetireScanFindsDeclaredCreators: the scan still finds an exported creator a package declares, beside the fixed names (gt-pxhg8u).
+func TestAgentBeadRetireScanFindsDeclaredCreators(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	src := "package fixture\n\nfunc CreateWidgetAgentBead() {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "fixture.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	forbidden := agentBeadCreators(t, gosrc.For(dir), dir)
+	for _, name := range append([]string{"CreateWidgetAgentBead"}, fixedAgentBeadCreators...) {
+		if !forbidden[name] {
+			t.Errorf("forbidden set omits %s; the scan no longer finds declared creators", name)
+		}
+	}
+}
+
 // TestAgentBeadRetireNoRecreate scans internal/done so a call that creates or reopens an agent bead fails (gt-pb64nj).
 func TestAgentBeadRetireNoRecreate(t *testing.T) {
 	t.Parallel()
