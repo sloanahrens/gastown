@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/specdispatch"
@@ -43,6 +46,49 @@ func TestOverseerBacklogCountsTheReadyBoard(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Fatalf("overseerBacklog count = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestOverseerBoardReadsAnEmptyTownsReadyBoard drives the production board over
+// a town with no rigs: every call answers the ready board with no candidates
+// and no errors.
+func TestOverseerBoardReadsAnEmptyTownsReadyBoard(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(town, "mayor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(town, "mayor", "rigs.json"), `{"version":1,"rigs":{}}`)
+	board := overseerBoard(town)
+	for i := 0; i < 2; i++ {
+		if read := board(); len(read.Errors) != 0 || len(read.Candidates) != 0 {
+			t.Fatalf("read %d = %+v, want no candidates and no errors", i, read)
+		}
+	}
+}
+
+// TestOverseerBoardReportsADependencyFailureAsABoardError runs the counter over
+// a board whose town settings or rig registry is broken: the read error reaches
+// the counter instead of an empty board reading as zero.
+func TestOverseerBoardReportsADependencyFailureAsABoardError(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, path, content, wantErr string }{
+		{"malformed town settings", "settings/config.json", `{`, "loading town settings"},
+		{"malformed rig registry", "mayor/rigs.json", `{"rigs":`, "cannot read the town's rig list"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			path := filepath.Join(town, filepath.FromSlash(tc.path))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeTestFile(t, path, tc.content)
+			if _, err := overseerBacklog(overseerBoard(town)); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("overseerBacklog error = %v, want %q", err, tc.wantErr)
 			}
 		})
 	}
