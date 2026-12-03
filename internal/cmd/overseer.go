@@ -167,7 +167,8 @@ func overseerBeat(out io.Writer, townRoot, state, session string, now time.Time)
 
 // overseerBeatWith writes the heartbeat at now. A working beat is refused while
 // an attention item is unacknowledged or an escalation is open: the overseer has
-// to triage them before it can say it is working, and the refusal lists them.
+// to triage them before it can say it is working, and the refusal lists them. It
+// is also refused while the town is stalled (no seat running with a backlog).
 func overseerBeatWith(out io.Writer, townRoot, state, session string, now time.Time, open overseerOpenWork) error {
 	if state == overseer.StateWorking {
 		if err := overseerRefuseIfOpen(townRoot, open); err != nil {
@@ -182,8 +183,8 @@ func overseerBeatWith(out io.Writer, townRoot, state, session string, now time.T
 	return nil
 }
 
-// overseerRefuseIfOpen returns an error naming every open item, or nil when
-// there are none.
+// overseerRefuseIfOpen returns an error naming every open item or, once none
+// are open, the stalled-town refusal, or nil when the town is not stalled.
 func overseerRefuseIfOpen(townRoot string, open overseerOpenWork) error {
 	keys, err := open.items(townRoot)
 	if err != nil {
@@ -200,7 +201,16 @@ func overseerRefuseIfOpen(townRoot string, open overseerOpenWork) error {
 		extra = 0
 	}
 	if len(keys) == 0 && extra == 0 {
-		return nil
+		running, err := open.running(townRoot)
+		if err != nil {
+			// overseerRunningSeats already names what failed, so only the beat prefix is added.
+			return fmt.Errorf("gt overseer beat: %w", err)
+		}
+		backlog, err := open.backlog(townRoot)
+		if err != nil {
+			return fmt.Errorf("gt overseer beat: reading the backlog: %w", err)
+		}
+		return overseerStalledRefusal(running, backlog)
 	}
 	quoted := make([]string, len(keys))
 	for i, k := range keys {
