@@ -1101,7 +1101,6 @@ type State struct {
 	// spend row beside it. It is nil until the scorecard first reports.
 	JevSummary *JevSummary `json:"jev_summary,omitempty"`
 	OM         *OM         `json:"om,omitempty"`
-	TierSweep  *TierSweep  `json:"tiersweep,omitempty"`
 	// Update is the gt update job's run while it is in flight or for a day
 	// after it ended, which is why nothing is being dispatched. It is nil when
 	// no run has recorded state, when the record cannot be read, when a running
@@ -1204,7 +1203,8 @@ type Config struct {
 	JevCap func() (*float64, error)
 	// OM reads the reviewer's record from disk.
 	OM func() *OM
-	// TierSweep reads the daemon's tier sweeps from the daemon log.
+	// TierSweep reads the daemon's tier sweeps from the daemon log. The System
+	// updates poll reads it for the Now block; no other poll reads it.
 	TierSweep func() *TierSweep
 	// Update reads the gt update job's run from the record it writes. Nil, or
 	// a nil return, leaves the feed without an update section.
@@ -1310,7 +1310,6 @@ type Config struct {
 	DoltEvery         time.Duration
 	JevScorecardEvery time.Duration
 	OMEvery           time.Duration
-	TierSweepEvery    time.Duration
 	UpdateEvery       time.Duration
 	ForgejoEvery      time.Duration
 	NewsEvery         time.Duration
@@ -1333,7 +1332,7 @@ type Config struct {
 	// ReworkNumbersEvery is the rework numbers document's own poll clock.
 	ReworkNumbersEvery time.Duration
 	// SystemUpdatesEvery is the System updates section's own poll clock, which
-	// follows the update record's rather than the tier sweep's minute.
+	// follows the update record so its Now block names the same moment.
 	SystemUpdatesEvery time.Duration
 
 	RingSize int // feed entries kept for a page that connects late
@@ -1369,13 +1368,12 @@ func (c *Config) defaults() {
 	// picks up a new score within a minute of it being written.
 	def(&c.JevScorecardEvery, time.Minute)
 	def(&c.OMEvery, 60*time.Second)
-	def(&c.TierSweepEvery, 60*time.Second)
 	// The update job rewrites its record at every step, and a step that
 	// changes is what the page's banner is for, so it is read on the page's
 	// own clock rather than a minute's.
 	def(&c.UpdateEvery, 10*time.Second)
 	// The Now block names the roll and sweep running now, so the section is read
-	// on the update record's clock rather than the tier sweep's minute.
+	// on the update record's clock.
 	def(&c.SystemUpdatesEvery, 10*time.Second)
 	def(&c.ForgejoEvery, 3*time.Minute)
 	// The front page turns over in hours and the reader holds what it read for
