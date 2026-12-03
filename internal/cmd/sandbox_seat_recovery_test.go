@@ -291,6 +291,72 @@ func TestSandboxLostWorkFactsAgreeWithManagerWhenAgentBeadRecordsNoBranch(t *tes
 	}
 }
 
+// goneSeatRecoveryCheck runs check-recovery for a gone sandbox seat that recorded no branch (gt-pemnyi).
+func goneSeatRecoveryCheck(t *testing.T, judged polecat.LiveGitState, onOrigin bool) (RecoveryStatus, string) {
+	t.Helper()
+	town := t.TempDir()
+	r := rigWithBareRepo(t, town)
+	db := mrlessBeads{beadsfake.New()}
+	writeSeatFacts(t, town, "gastown", "ember", "", seatrecord.Fields{AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent, LastSourceIssue: "gt-work"})
+	if _, err := db.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
+		t.Fatal(err)
+	}
+	p := &polecat.Polecat{Name: "ember", State: polecat.StateIdle, ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}
+	asked := ""
+	env := sandboxSeatEnv{
+		probe: func(string, string) (polecat.LiveGitState, bool) {
+			return polecat.SandboxSeatGitState("", false, nil, "gt-ember"), true
+		},
+		hostGitState: func(_ polecat.LiveGitState, _, _, _ string) polecat.LiveGitState { return judged },
+		remoteBranch: func(_, branch string) (bool, error) { asked = branch; return onOrigin, nil },
+	}
+	return checkRecoveryForPolecatWith(env, db, r, "gastown", "ember", p, false), asked
+}
+
+// A judged branch on origin clears a gone sandbox seat that recorded no branch.
+func TestRecoveryGoneSeatBranchOnOrigin(t *testing.T) {
+	t.Parallel()
+	const judgedBranch = "polecat/ember/gt-work+j2"
+	status, asked := goneSeatRecoveryCheck(t, polecat.LiveGitState{Branch: judgedBranch, Source: polecat.GitStateSourceLive}, true)
+	if asked != judgedBranch {
+		t.Fatalf("origin was asked about %q, want the judged branch %q", asked, judgedBranch)
+	}
+	if status.Reason == "sandbox-work-lost" || !status.SafeToNuke || status.NeedsRecovery {
+		t.Fatalf("verdict=%s safe=%v needs_recovery=%v blockers=%v, want safe to nuke", status.Verdict, status.SafeToNuke, status.NeedsRecovery, status.Blockers)
+	}
+}
+
+// A judged branch absent from origin is lost work; a blank one keeps the unknown answer.
+func TestRecoveryGoneSeatBranchOtherRows(t *testing.T) {
+	t.Parallel()
+	const judgedBranch = "polecat/ember/gt-work+j2"
+	tests := []struct {
+		name      string
+		judged    polecat.LiveGitState
+		wantAsked string
+		wantLost  bool
+		wantUnk   bool
+	}{
+		{"judged_branch_absent_from_origin", polecat.LiveGitState{Branch: judgedBranch, Source: polecat.GitStateSourceLive}, judgedBranch, true, false},
+		{"blank_judged_branch", polecat.LiveGitState{Source: polecat.GitStateSourceLive}, "", false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			status, asked := goneSeatRecoveryCheck(t, tt.judged, false)
+			if asked != tt.wantAsked {
+				t.Fatalf("origin asked about %q, want %q", asked, tt.wantAsked)
+			}
+			if lost := status.Reason == "sandbox-work-lost"; lost != tt.wantLost {
+				t.Fatalf("reason = %q, want lost=%v (blockers %v)", status.Reason, tt.wantLost, status.Blockers)
+			}
+			if tt.wantUnk && (status.GitStateSource != polecat.GitStateSourceUnknown || !strings.Contains(status.GitStateReason, "records no branch")) {
+				t.Fatalf("git state = %q %q, want unknown naming the blank record", status.GitStateSource, status.GitStateReason)
+			}
+		})
+	}
+}
+
 // workShowFailsBeads is a beads fake whose Show fails for one bead.
 type workShowFailsBeads struct {
 	mrlessBeads

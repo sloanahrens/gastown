@@ -2143,7 +2143,10 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 		if !sandboxed {
 			applyWorkLandedToWorkstateFacts(&facts, nil, p.ClonePath, r.Path, bd, facts.HookBead, p.Branch)
 		} else if sandboxGone {
-			applySandboxLostWorkFacts(&facts, sandboxEnv, bd, r.Path, fields, hookBead, sourceHint, polecatName)
+			// The record may name no branch; the host judgement above resolved
+			// the one the sandbox pushed, so the lost-work check asks origin
+			// about that branch instead of the blank record (gt-pemnyi).
+			applySandboxLostWorkFacts(&facts, sandboxEnv, bd, r.Path, polecat.SandboxSeatFieldsWithBranch(fields, sandboxLive), hookBead, sourceHint, polecatName)
 		}
 		// gt-ivvgu: this diagnostic used to call ResolveIgnoreCleanupStatus
 		// directly with hand-computed predicates (partialSpawn,
