@@ -753,7 +753,7 @@ func TestPoolShowNamesTheDeadHookedSeatsInTheCount(t *testing.T) {
 	}
 	for first, want := range map[string]string{
 		// The seat's dead read names its class, so the line names it too (gt-01svoq).
-		"deepseek-flash": "deepseek-flash 1/3 (0 live + 1 with no session (1 needs-recovery)) open",
+		"deepseek-flash": "deepseek-flash 1/3 (0 live + 1 with no session (1 needs the overseer)) open",
 		"total":          "total 1/4",
 	} {
 		if got := poolTestShowLine(out.String(), first); got != want {

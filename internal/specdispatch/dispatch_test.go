@@ -709,17 +709,59 @@ func TestSplitLiveDeadRefusesANegativeDeadHookedCount(t *testing.T) {
 }
 
 // TestDeadHookedCountNamesItsClasses names the dead-hooked seats by their
-// disposition class: the larger count first, then by name (gt-4h6z5c).
+// disposition class: the larger count first, then by name (gt-4h6z5c). ending
+// and needs-recovery print the words that say who acts (gt-2jxns2); a class of
+// another name prints as it is.
 func TestDeadHookedCountNamesItsClasses(t *testing.T) {
 	t.Parallel()
-	got := DeadHookedCount(4, map[string]int{"unread": 1, "idle-submitted": 2, "idle-recovery-needed": 1})
-	if want := "4 with no session (2 idle-submitted, 1 idle-recovery-needed, 1 unread)"; got != want {
-		t.Errorf("DeadHookedCount(4, classes) = %q, want %q", got, want)
+	for _, tc := range []struct {
+		name    string
+		n       int
+		classes map[string]int
+		want    string
+	}{
+		{"classes sort by count, then name", 4, map[string]int{"unread": 1, "idle-submitted": 2, "idle-recovery-needed": 1}, "4 with no session (2 idle-submitted, 1 idle-recovery-needed, 1 unread)"},
+		{"ending clears itself and needs-recovery waits for the overseer", 4, map[string]int{"ending": 3, "needs-recovery": 1}, "4 with no session (3 ending (clears itself), 1 needs the overseer)"},
+		{"another class beside them prints as it is", 4, map[string]int{"ending": 1, "idle-submitted": 3}, "4 with no session (3 idle-submitted, 1 ending (clears itself))"},
+		{"a class of another name prints as before", 4, map[string]int{"idle-submitted": 2, "unread": 2}, "4 with no session (2 idle-submitted, 2 unread)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := DeadHookedCount(tc.n, tc.classes); got != tc.want {
+				t.Errorf("DeadHookedCount(%d, %v) = %q, want %q", tc.n, tc.classes, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestHeldSeatListNamesTheTwoClasses prints a held seat of class ending or
+// needs-recovery in the words the dead-hooked count uses, and any other state as
+// it is, so the pool line and the reconciliation lists say the same thing
+// (gt-2jxns2).
+func TestHeldSeatListNamesTheTwoClasses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		state string
+		want  string
+	}{
+		{"ending clears itself", "ending", "gastown/a:ending (clears itself)"},
+		{"needs-recovery waits for the overseer", "needs-recovery", "gastown/a:needs the overseer"},
+		{"another state prints as it is", "idle-submitted", "gastown/a:idle-submitted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := HeldSeatList([]HeldSeat{{Name: "gastown/a", State: tc.state}}); got != tc.want {
+				t.Errorf("HeldSeatList(state %q) = %q, want %q", tc.state, got, tc.want)
+			}
+		})
 	}
 }
 
 // TestDeadHookedCountWithNoClassIsUnchanged keeps the plain term when no class is
 // known, when the classes fall short of or pass the count, and when one is negative.
+// A ending or needs-recovery class whose sum misses the count names nothing either
+// (gt-2jxns2).
 func TestDeadHookedCountWithNoClassIsUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, classes := range []map[string]int{
@@ -727,6 +769,7 @@ func TestDeadHookedCountWithNoClassIsUnchanged(t *testing.T) {
 		{"unread": 1},
 		{"unread": 3, "idle-submitted": 2},
 		{"unread": 3, "idle-submitted": -1},
+		{"ending": 3, "needs-recovery": 1},
 	} {
 		if got, want := DeadHookedCount(2, classes), "2 with no session"; got != want {
 			t.Errorf("DeadHookedCount(2, %v) = %q, want %q", classes, got, want)

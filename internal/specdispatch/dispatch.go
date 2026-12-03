@@ -454,6 +454,19 @@ type HeldSeat struct {
 	State string
 }
 
+// classWord is the word a sessionless seat's class prints as, where the class
+// says who acts: ending clears itself, needs-recovery waits for the overseer
+// (gt-2jxns2). Every other class prints as its own name.
+func classWord(class string) string {
+	switch class {
+	case "ending":
+		return "ending (clears itself)"
+	case "needs-recovery":
+		return "needs the overseer"
+	}
+	return class
+}
+
 // HeldSeatList renders the seats a count holds, "gastown/a:session,
 // gastown/b:claim", sorted so a reading is stable. It is empty for no seats,
 // and a seat that names nothing still prints its state rather than vanish: the
@@ -465,7 +478,7 @@ func HeldSeatList(seats []HeldSeat) string {
 	}
 	names := make([]string, 0, len(seats))
 	for _, s := range seats {
-		names = append(names, s.Name+":"+s.State)
+		names = append(names, s.Name+":"+classWord(s.State))
 	}
 	sort.Strings(names)
 	return strings.Join(names, ", ")
@@ -477,7 +490,8 @@ func HeldSeatList(seats []HeldSeat) string {
 // (gt-4h6z5c). Each class prints as the state reads: a seat whose agent state
 // says working prints as working, because a polecat that crashed mid-work
 // leaves the same state, so the word claims only what the reading shows
-// (gt-gzaica).
+// (gt-gzaica). ending and needs-recovery print as classWord says, so the line
+// says who acts on the seat (gt-2jxns2).
 func DeadHookedCount(n int, classes map[string]int) string {
 	if n == 0 {
 		return ""
@@ -505,7 +519,7 @@ func DeadHookedCount(n int, classes map[string]int) string {
 	})
 	parts := make([]string, len(names))
 	for i, name := range names {
-		parts[i] = fmt.Sprintf("%d %s", classes[name], name)
+		parts[i] = fmt.Sprintf("%d %s", classes[name], classWord(name))
 	}
 	return word + " (" + strings.Join(parts, ", ") + ")"
 }

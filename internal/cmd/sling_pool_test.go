@@ -2685,7 +2685,7 @@ func TestPoolRosterCountsADeferredExitSeatsWork(t *testing.T) {
 			if refused != (c.wantSeats > 0) {
 				t.Fatalf("refused = %v, want %v (%s)", refused, c.wantSeats > 0, reason)
 			}
-			if c.wantSeats > 0 && (!strings.Contains(reason, "pool: full (1/1: 1 with no session (1 needs-recovery))") || raise != "polecat_pool.seats.deepseek-flash.cap") {
+			if c.wantSeats > 0 && (!strings.Contains(reason, "pool: full (1/1: 1 with no session (1 needs the overseer))") || raise != "polecat_pool.seats.deepseek-flash.cap") {
 				t.Fatalf("the refusal names the dead-hooked seat: %q raise=%q", reason, raise)
 			}
 		})
