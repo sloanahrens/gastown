@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"strings"
 	"testing"
 	"time"
@@ -245,6 +247,58 @@ func TestAgentBeadRetireEquivalence(t *testing.T) {
 			got.UpdatedAt, want.UpdatedAt = time.Time{}, time.Time{}
 			if got != want {
 				t.Fatalf("agent bead record = %+v, intent-facts record = %+v: they differ on a field that must match", got, want)
+			}
+		})
+	}
+}
+
+// TestPatrolAgentRecordSilentLog: AgentRecord logs why the intent record gave
+// no answer, exactly once, naming the seat and the record's facts, only on the
+// fallback to the agent bead; a record that answers or cannot be read logs none.
+func TestPatrolAgentRecordSilentLog(t *testing.T) {
+	t.Parallel()
+	const rig, name = "silent", "log"
+	readErr := errors.New("the record is not a record")
+	tests := []struct {
+		name    string
+		facts   seatfacts.Facts
+		readErr error
+	}{
+		{name: "silent record"},
+		{name: "answering record", facts: seatfacts.Facts{TurnState: "done", WorkBead: "gt-work"}},
+		{name: "unreadable record", readErr: readErr},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var logs bytes.Buffer
+			bd := newWorkBD(t)
+			h := &patrolScanHost{
+				d: &Daemon{config: &Config{TownRoot: t.TempDir()}, openWorkBeads: bd.open,
+					logger: log.New(&logs, "", 0)},
+				seatFacts: func(string, intent.Seat) (seatfacts.Facts, error) { return tc.facts, tc.readErr },
+			}
+			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
+			fields := agentBeadRetireFields
+			fields.Rig = rig
+			bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
+			got, err := h.AgentRecord(rig, name)
+			if !errors.Is(err, tc.readErr) {
+				t.Fatalf("AgentRecord error = %v, want %v", err, tc.readErr)
+			}
+			if tc.readErr != nil || tc.facts.WorkBead != "" { // not the silent fallback
+				if logs.Len() != 0 {
+					t.Fatalf("logs = %q, want no line", logs.String())
+				}
+				return
+			}
+			want := "patrol_scan: " + rig + "/" + name + ": intent record silent (" +
+				seatfacts.Silence(tc.facts) + "); reading the agent bead\n"
+			if logs.String() != want {
+				t.Fatalf("logs = %q, want exactly one line %q", logs.String(), want)
+			}
+			if got.State != agentBeadRetireBead.State {
+				t.Fatalf("AgentRecord state = %q, want the agent bead's %q", got.State, agentBeadRetireBead.State)
 			}
 		})
 	}

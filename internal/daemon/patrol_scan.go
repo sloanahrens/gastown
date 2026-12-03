@@ -721,7 +721,8 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 // returns its error before the bead is read, since a seat whose record cannot
 // be read is not a free seat (gt-4g762z). When the record's facts can build the
 // record they are the answer and the agent bead is not read (agentRecordFromFacts,
-// gt-o3ab78). Otherwise the agent bead answers the turn state, exit type,
+// gt-o3ab78). Otherwise it logs the seat and why the record was silent, so the
+// fallback is visible, and the agent bead answers the turn state, exit type,
 // cleanup status and last source issue. Its hook_bead is never read: the hook
 // comes from the record alone, so a record that names no hook names none
 // (gt-3wo8n6, gt-q23arx).
@@ -734,6 +735,10 @@ func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, 
 	}
 	if rec, ok := agentRecordFromFacts(facts); ok {
 		return rec, nil
+	}
+	if h.d.logger != nil {
+		h.d.logger.Printf("patrol_scan: %s/%s: intent record silent (%s); reading the agent bead",
+			rig, name, seatfacts.Silence(facts))
 	}
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 	issue, err := h.readBeads(rig).Show(id)
