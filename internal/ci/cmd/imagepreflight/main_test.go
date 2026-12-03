@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/ci/preflight"
 	"github.com/steveyegge/gastown/internal/pincheck"
@@ -400,6 +401,40 @@ func TestImagePinDurabilityRefusesARegistryThatDoesNotAnswer(t *testing.T) {
 	}
 }
 
+// TestImagePinDurabilityRefusalNamesElapsedAndBound holds the diagnostic a
+// failed registry needs: the refusal names the pinned image, the seconds the
+// check ran and the bound left, and it still wraps the cause.
+func TestImagePinDurabilityRefusalNamesElapsedAndBound(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("TLS handshake timeout")
+	base := time.Date(2026, 12, 3, 20, 3, 0, 0, time.UTC)
+	bounded, stop := context.WithDeadline(context.Background(), base.Add(60*time.Second))
+	defer stop()
+	cases := []struct {
+		name string
+		ctx  context.Context
+		want string
+	}{
+		{"a check under a deadline", bounded, "after 1.5s of a 58.5s check"},
+		{"a check with no deadline", context.Background(), "after 1.5s with no bound"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls int
+			clock := func() time.Time { calls++; return base.Add(time.Duration(calls-1) * 1500 * time.Millisecond) }
+			err := checkPinnedImages(tc.ctx, fakeRegistry{ManifestErr: cause}, templates.DigestPinnedImages(), clock)
+			if err == nil || !errors.Is(err, cause) {
+				t.Fatalf("checkPinnedImages = %v, want a refusal wrapping the cause", err)
+			}
+			for _, want := range []string{templates.DigestPinnedImages()[0], tc.want} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("checkPinnedImages = %q, want it to contain %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 // TestImagePinDurabilityRegistryRef holds the reference the registry is asked
 // about: the tag a pin keeps for its readers is dropped, and a pin that names
 // no registry host is qualified with Docker Hub's, the registry docker
@@ -480,7 +515,7 @@ func TestImagePinDurabilityCheckRefusesAListOfNothing(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := checkPinnedImages(context.Background(), fakeRegistry{}, tc.refs)
+			err := checkPinnedImages(context.Background(), fakeRegistry{}, tc.refs, time.Now)
 			if err == nil {
 				t.Fatalf("checkPinnedImages(%q) passed", tc.refs)
 			}
