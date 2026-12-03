@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,7 +40,9 @@ func isDNSLabel(name string) bool {
 // Deployment exists and moves it only when it does and the pair names its image.
 // It patches what it moves, then waits for each rollout, so the pair moves as one
 // step and the caller's wait, restore and escalation work as they do for the
-// container daemon. RunningPair reads the pair the Deployment runs now, which an
+// container daemon. The registry prune CronJob, when the cluster has one, moves
+// after the daemon's rollout: its prune container takes the daemon image and the
+// digest after --keep-digest. RunningPair reads the pair the Deployment runs now, which an
 // install records before it swaps: the update Job's init container rewrites the
 // values file with the new pair first. Apply refuses a pair whose daemon, polecat
 // or bd gateway is not a digest reference, and a swap missing its context,
@@ -82,6 +85,24 @@ var _ update.ImageRunningPair = podDaemonSwap{}
 // dashboardAbsentLine is what Apply prints when the cluster has no dashboard
 // Deployment, so the operator can see the dashboard was not moved.
 const dashboardAbsentLine = "dashboard Deployment not found; not moved"
+
+// registryPruneAbsentLine is what Apply prints when the cluster has no registry
+// prune CronJob, so the operator can see the CronJob was not moved.
+const registryPruneAbsentLine = "registry prune CronJob not found; not moved"
+
+// registryPruneCronJob is the CronJob that prunes the registry from the daemon
+// image. Its prune container runs the prune, and the element after --keep-digest
+// in its args is the digest the prune keeps. A strategic merge replaces a
+// container's args as one list, so the swap reads the whole list and patches it back.
+const (
+	registryPruneCronJob   = "gt-registry-prune"
+	registryPruneContainer = "prune"
+	pruneKeepDigestFlag    = "--keep-digest"
+)
+
+// registryPruneArgsJSONPath reads the prune container's args, one per line, so
+// the output splits back into the list the container holds.
+var registryPruneArgsJSONPath = `{range .spec.jobTemplate.spec.template.spec.containers[?(@.name=="` + registryPruneContainer + `")]}{range .args[*]}{@}{"\n"}{end}{end}`
 
 // gatewayRolloutTimeout is the bound a digest install wires for the bd gateway's
 // rollout, the wait between the gateway's patch and the daemon's. The gateway
@@ -169,11 +190,13 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 
 // Apply patches the bd gateway's Deployment when the cluster has one and the pair
 // names its image, waits for that rollout, then patches the daemon's Deployment
-// and the dashboard's when the cluster has one, and waits for each of those. All
-// the bodies are encoded, and the cluster is asked which Deployments exist, before
-// any patch runs, and a failed step stops the swap at that step. The caller
-// restores the previous pair through this same Apply, which asks the same
-// question and moves whichever Deployments exist.
+// and the dashboard's when the cluster has one, and waits for each of those. Then
+// it patches the registry prune CronJob when the cluster has one, after the
+// daemon's rollout. All the bodies are encoded, and the cluster is asked which
+// objects exist and what the CronJob's args are, before any patch runs, and a
+// failed step stops the swap at that step. The caller restores the previous pair
+// through this same Apply, which asks the same question and moves whichever
+// objects exist.
 func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	if err := s.validate(pair); err != nil {
 		return err
@@ -197,6 +220,10 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 		return err
 	}
 	gatewayPresent, err := s.gatewayPresent(ctx)
+	if err != nil {
+		return err
+	}
+	prune, err := s.pruneCronJob(ctx, pair)
 	if err != nil {
 		return err
 	}
@@ -232,7 +259,96 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	} else {
 		fmt.Fprintln(s.out(), dashboardAbsentLine)
 	}
+	if prune.present {
+		if err := s.kubectl(ctx, "the registry prune CronJob's patch", "patch", "cronjob/"+registryPruneCronJob, "--type=strategic", "-p", prune.patch); err != nil {
+			return err
+		}
+	} else {
+		fmt.Fprintln(s.out(), registryPruneAbsentLine)
+	}
 	return nil
+}
+
+// registryPruneMove is the registry prune CronJob's step: whether the cluster has
+// the CronJob and, when it does, the patch that moves its prune container to the
+// pair. Apply builds the patch before any patch runs.
+type registryPruneMove struct {
+	present bool
+	patch   string
+}
+
+// pruneCronJob asks the cluster whether the registry prune CronJob exists. When it
+// does, it reads the prune container's args and builds the patch that sets the
+// container's image to the pair's daemon image and the element after --keep-digest
+// to that image's digest. Absent is not an error. A failed read, a name other than
+// the CronJob's, a daemon image the prune cannot take, or args with no --keep-digest
+// value is an error, and no patch runs.
+func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (registryPruneMove, error) {
+	const existStep = "the registry prune CronJob's existence read"
+	out, err := s.kubectlOutput(ctx, existStep, "get", "cronjob/"+registryPruneCronJob, "-o", "name", "--ignore-not-found")
+	if err != nil {
+		return registryPruneMove{}, err
+	}
+	switch strings.TrimSpace(out) {
+	case "":
+		return registryPruneMove{}, nil
+	case "cronjob.batch/" + registryPruneCronJob, "cronjob/" + registryPruneCronJob:
+	default:
+		return registryPruneMove{}, fmt.Errorf("%s printed a name other than the registry prune CronJob's", existStep)
+	}
+	_, digest, _ := strings.Cut(pair.Daemon, "@")
+	if !imagevalues.ValidRef(pair.Daemon) || update.CheckPruneKeepDigest(digest) != nil {
+		return registryPruneMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
+	}
+	const argsStep = "the registry prune CronJob's args read"
+	out, err = s.kubectlOutput(ctx, argsStep, "get", "cronjob/"+registryPruneCronJob, "-o", "jsonpath="+registryPruneArgsJSONPath)
+	if err != nil {
+		return registryPruneMove{}, err
+	}
+	var current []string
+	if out != "" {
+		current = strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	}
+	next, err := keepDigestArgs(current, digest)
+	if err != nil {
+		return registryPruneMove{}, fmt.Errorf("%s: %w", argsStep, err)
+	}
+	patch, err := s.encode(cronJobPatch(pair.Daemon, next))
+	if err != nil {
+		return registryPruneMove{}, fmt.Errorf("encoding the registry prune CronJob's pod patch: %w", err)
+	}
+	return registryPruneMove{present: true, patch: patch}, nil
+}
+
+// keepDigestArgs returns args with the element after each --keep-digest set to
+// digest. The list must hold a --keep-digest with an element after it: a prune
+// whose digest cannot be found is not one the swap may patch.
+func keepDigestArgs(args []string, digest string) ([]string, error) {
+	next := slices.Clone(args)
+	found := false
+	for i, arg := range args {
+		if arg != pruneKeepDigestFlag {
+			continue
+		}
+		if i+1 == len(args) {
+			return nil, errors.New("the list ends on --keep-digest with no digest after it, so nothing is patched")
+		}
+		next[i+1] = digest
+		found = true
+	}
+	if !found {
+		return nil, errors.New("the list has no --keep-digest, so nothing is patched")
+	}
+	return next, nil
+}
+
+// cronJobPatch is the strategic-merge patch that sets the image and the args of the
+// registry prune CronJob's prune container in its job template.
+func cronJobPatch(image string, args []string) map[string]any {
+	container := map[string]any{"name": registryPruneContainer, "image": image, "args": args}
+	podSpec := map[string]any{"containers": []map[string]any{container}}
+	job := map[string]any{"spec": map[string]any{"template": map[string]any{"spec": podSpec}}}
+	return map[string]any{"spec": map[string]any{"jobTemplate": job}}
 }
 
 // dashboardPresent asks the cluster whether the dashboard's Deployment exists. The
