@@ -12,11 +12,12 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// keptSeatReason is the keep reason a seat whose push failed gets: the one the
+// keptSeatReason is the keep reason a seat with unpushed work gets: the one the
 // kept record must carry exactly.
-const keptSeatReason = "push_failed=true: the seat's branch never reached origin"
+const keptSeatReason = "cleanup_status=has_unpushed: unpushed or unrecorded work keeps the seat"
 
 // keptSeatRecordFile is the record of endPolecat, spelled out here rather than
 // taken from the code under test.
@@ -25,12 +26,12 @@ func keptSeatRecordFile(town string) string {
 }
 
 // keptSeatScenario is a finished sandbox seat with its host directories, whose
-// push failed, so the end keeps it. The clock is fixed at now and returned so a
-// test can advance it between passes.
+// branch has unpushed commits, so the end keeps it. The clock is fixed at now
+// and returned so a test can advance it between passes.
 func keptSeatScenario(t *testing.T, now time.Time) (*seatEndFake, *clockwork.FakeClock) {
 	t.Helper()
 	f := newSeatEndFake(t)
-	f.seatFields.PushFailed = true
+	f.seatFields.CleanupStatus = string(polecat.CleanupUnpushed)
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
@@ -45,7 +46,7 @@ func keptSeatLanding() sandboxSeatLanding {
 	return sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
 }
 
-// The keep for push_failed leaves a record with the seat's bead, the exact keep
+// The keep for unpushed work leaves a record with the seat's bead, the exact keep
 // reason, and a since of the pass that kept it (gt-464nw6).
 func TestKeptSeatRecordIsWrittenAtTheKeptBranch(t *testing.T) {
 	t.Parallel()
@@ -53,7 +54,7 @@ func TestKeptSeatRecordIsWrittenAtTheKeptBranch(t *testing.T) {
 	f, _ := keptSeatScenario(t, now)
 
 	if f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding()) {
-		t.Fatal("a seat whose push failed was removed")
+		t.Fatal("a seat with unpushed work was removed")
 	}
 
 	seats, bad, err := KeptSandboxSeats(f.town)
@@ -95,8 +96,8 @@ func TestKeptSeatRecordKeepsItsSinceWhileTheReasonStands(t *testing.T) {
 		t.Errorf("since after a repeated keep = %v, want the first pass %v", seats[0].Since, start)
 	}
 
-	// The reason changes: the push succeeds, and the record names a work bead.
-	f.seatFields.PushFailed = false
+	// The reason changes: the branch is pushed, and the record names a work bead.
+	f.seatFields.CleanupStatus = string(polecat.CleanupClean)
 	f.setAgent()
 	seedRecordWorkBead(t, f.town, "gt-other")
 	clk.Advance(15 * time.Minute)
@@ -129,7 +130,7 @@ func TestKeptSeatRecordRestartsTheAgeFromAnUnreadableRecord(t *testing.T) {
 	}
 	clk.Advance(30 * time.Minute)
 	if f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding()) {
-		t.Fatal("a seat whose push failed was removed")
+		t.Fatal("a seat with unpushed work was removed")
 	}
 
 	seats, bad, err := KeptSandboxSeats(f.town)
@@ -158,7 +159,7 @@ func TestKeptSeatRecordGoesWhenTheSeatIsRemoved(t *testing.T) {
 		{
 			name: "the seat is removed",
 			change: func(f *seatEndFake) {
-				f.seatFields.PushFailed = false
+				f.seatFields.CleanupStatus = string(polecat.CleanupClean)
 				f.setAgent()
 			},
 			wantRemoved: true,
@@ -183,7 +184,7 @@ func TestKeptSeatRecordGoesWhenTheSeatIsRemoved(t *testing.T) {
 			// leaves nothing to wait for, so the record goes with it.
 			name: "a removal that fails halfway clears the record",
 			change: func(f *seatEndFake) {
-				f.seatFields.PushFailed = false
+				f.seatFields.CleanupStatus = string(polecat.CleanupClean)
 				f.setAgent()
 				f.removeErr = errors.New("removing the seat's clone: permission denied")
 				f.removeDeleted = true
@@ -216,7 +217,7 @@ func TestKeptSeatRecordGoesWhenTheSeatIsRemoved(t *testing.T) {
 }
 
 // A seat kept for the jev_rules ask leaves no non-rules record behind: its keep
-// reason is now the rules ask, which has its own record, so an older push_failed
+// reason is now the rules ask, which has its own record, so an older unpushed
 // record would name a reason the seat no longer has.
 func TestKeptSeatRecordGoesWhenTheKeepBecomesTheRulesAsk(t *testing.T) {
 	t.Parallel()
@@ -227,7 +228,7 @@ func TestKeptSeatRecordGoesWhenTheKeepBecomesTheRulesAsk(t *testing.T) {
 		t.Fatalf("the first pass kept %+v, want the seat recorded", seats)
 	}
 
-	f.seatFields.PushFailed = false
+	f.seatFields.CleanupStatus = string(polecat.CleanupClean)
 	f.setAgent()
 	f.host.d.patrolConfig = jevRulesOnly()
 	f.cursorAt = now.Add(-11 * time.Minute)
@@ -260,7 +261,7 @@ func TestKeptSeatRecordLogsAFailedWrite(t *testing.T) {
 	}
 
 	if f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding()) {
-		t.Fatal("a seat whose push failed was removed when its record could not be written")
+		t.Fatal("a seat with unpushed work was removed when its record could not be written")
 	}
 	if !dirExists(t, filepath.Join(f.town, endRig, "polecats", endPolecat)) {
 		t.Error("a kept seat lost its host directory")
@@ -293,7 +294,7 @@ func TestKeptSeatRecordLogsAFailedRemoval(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(record, "held"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f.seatFields.PushFailed = false
+	f.seatFields.CleanupStatus = string(polecat.CleanupClean)
 	f.setAgent()
 
 	if !f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding()) {
@@ -393,7 +394,7 @@ func TestSeatEndPartialRemovalKeptRecord(t *testing.T) {
 			t.Fatalf("the first pass kept %+v, want the seat recorded", seats)
 		}
 
-		f.seatFields.PushFailed = false
+		f.seatFields.CleanupStatus = string(polecat.CleanupClean)
 		f.setAgent()
 		f.removeErr = errors.New("removing the seat's clone: permission denied")
 		f.removeDeleted = true

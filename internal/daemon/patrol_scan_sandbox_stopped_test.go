@@ -191,16 +191,6 @@ func TestPatrolKeepsAStoppedSandboxItCannotProveSafe(t *testing.T) {
 		wantRecorded string
 	}{
 		{
-			name: "a push that failed with a clean cleanup status",
-			setup: func(t *testing.T, p *keptSeatPatrol) {
-				p.seatFields.PushFailed = true
-				p.seatFields.CleanupStatus = string(polecat.CleanupClean)
-				p.setAgent()
-			},
-			want:         stoppedPushFailedReason,
-			wantRecorded: stoppedPushFailedReason,
-		},
-		{
 			name: "an agent bead that cannot be read",
 			setup: func(t *testing.T, p *keptSeatPatrol) {
 				p.agentDB.FailWith("show", errors.New("store unavailable"))
