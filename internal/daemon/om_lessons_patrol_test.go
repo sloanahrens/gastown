@@ -926,6 +926,66 @@ func TestOmLessonsFailLoudReadFailure(t *testing.T) {
 	omLessonsFailLoudCase(t, d, town, &calls, d.notify().(*notifyfake.Recorder), "the town's review log is unreadable")
 }
 
+// TestOmLessonsFailLoudEscalationFailureNotRetried: a failed pass whose
+// escalation the notifier refuses logs that failure and never retries it: the
+// week is still spent, so the second check neither runs the pass nor attempts
+// the escalation again.
+func TestOmLessonsFailLoudEscalationFailureNotRetried(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	town := t.TempDir()
+	var calls atomic.Int32
+	var logged bytes.Buffer
+	sources := omLessonsSources{
+		Records: func(time.Time) ([]land.ReviewRecord, error) {
+			return nil, errors.New("the town's review log is unreadable")
+		},
+		Rules: func() (map[string]bool, error) { return map[string]bool{"1": true}, nil },
+	}
+	d := omLessonsTestDaemon(t, &logged)
+	d.config.TownRoot = town
+	d.clock = clockwork.NewFakeClockAt(at)
+	d.omLessonsRun = func(ctx context.Context, at time.Time) ([]omlessons.Proposal, error) {
+		calls.Add(1)
+		return omLessonsPass(sources)(ctx, at)
+	}
+	rec := d.notify().(*notifyfake.Recorder)
+	rec.Fail(notifyfake.KindEscalate, errors.New("the notifier is unreachable"))
+
+	omLessonsFailLoudCase(t, d, town, &calls, rec, "the town's review log is unreadable")
+	if got := rec.Escalations()[0].Err; got == nil {
+		t.Error("the recorded escalation did not fail, want the notifier's refusal")
+	}
+	if got := logged.String(); !strings.Contains(got, "escalating the failed pass failed") {
+		t.Errorf("the log does not name the failed escalation: %q", got)
+	}
+}
+
+// TestOmLessonsFailLoudSuccessIsQuiet: a pass that files its proposals without
+// an error sends no escalation, so the fail-loud path is reserved for a failed
+// pass.
+func TestOmLessonsFailLoudSuccessIsQuiet(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	var calls atomic.Int32
+	pass := omLessonsPass(omLessonsFakeSources(omLessonsFailOpenWeek(at), map[string]bool{"1": true}))
+	d := omLessonsTestDaemon(t, io.Discard)
+	d.clock = clockwork.NewFakeClockAt(at)
+	d.omLessonsRun = func(ctx context.Context, at time.Time) ([]omlessons.Proposal, error) {
+		calls.Add(1)
+		return pass(ctx, at)
+	}
+	rec := d.notify().(*notifyfake.Recorder)
+
+	omLessonsOneCheck(t, d)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("the check ran the pass %d time(s), want once", got)
+	}
+	if got := rec.Escalations(); len(got) != 0 {
+		t.Errorf("a successful pass sent %d escalation(s), want none: %+v", len(got), got)
+	}
+}
+
 // TestReworkProgramOmLessonsAFailedPassIsNotRetriedUntilTheInterval: a pass
 // that fails before it files keeps the attempted convention, so a broken input
 // costs one line a week and not one per check.
