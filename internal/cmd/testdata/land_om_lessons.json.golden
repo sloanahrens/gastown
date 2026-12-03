@@ -191,6 +191,20 @@
         "beads": 0,
         "rounds": 0
       }
+    },
+    {
+      "id": "reviewer-did-not-run",
+      "name": "om could not run the gate or check test-first order",
+      "current": {
+        "findings": 0,
+        "beads": 0,
+        "rounds": 0
+      },
+      "prior": {
+        "findings": 0,
+        "beads": 0,
+        "rounds": 0
+      }
     }
   ],
   "unclassified": [
