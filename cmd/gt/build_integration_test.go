@@ -16,6 +16,9 @@ import (
 // A platform belongs in this list only while such counterparts exist. Windows is
 // absent because its port was deleted (gt-638go.6) and it has none.
 //
+// The subtests build one platform at a time: concurrent compiles exhaust the memory
+// limit of the pod the integration tier runs in (gt-198ffg).
+//
 // It runs the go tool, so it lives in the integration tier.
 func TestIntegrationCrossPlatformBuild(t *testing.T) {
 	platforms := []struct {
@@ -31,10 +34,7 @@ func TestIntegrationCrossPlatformBuild(t *testing.T) {
 	}
 
 	for _, p := range platforms {
-		p := p // capture range variable
 		t.Run(p.goos+"_"+p.goarch, func(t *testing.T) {
-			t.Parallel()
-
 			cmd := exec.Command("go", "build", "-o", os.DevNull, ".")
 			cmd.Dir = "."
 			cmd.Env = append(os.Environ(),
