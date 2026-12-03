@@ -86,8 +86,10 @@ func keepNewestAlerts(arrived []Alert, n int) []Alert {
 }
 
 const (
-	// alertsKept is how many alerts the hub keeps in State.Alerts.
-	alertsKept = 20
+	// alertsKept is how many alerts the hub keeps in State.Alerts. It matches
+	// the events file's own limit, so the feed opens with every alert the town
+	// kept rather than a shorter slice of it.
+	alertsKept = 100
 	// alertCooldown is the floor between two alerts that share a key. A rule
 	// whose condition is still standing re-arms below it only when the rule
 	// says so.

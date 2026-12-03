@@ -545,12 +545,15 @@ func servedKeys(t *testing.T, h *Hub) []string {
 	return keys
 }
 
-// State.Alerts keeps the alertsKept newest alerts by time, served newest first.
-// An alert takes the clock's time when it is raised, so an alert raised after
-// the clock steps back is older than every alert kept, and it is the one left
-// out, even though it arrived last.
+// State.Alerts keeps the newest 100 alerts by time, served newest first: 100 is
+// the events file's own limit, and this test raises 100 and one older, so a cap
+// either side of 100 leaves a different list. An alert takes the clock's time
+// when it is raised, so an alert raised after the clock steps back is older
+// than every alert kept, and it is the one left out, even though it arrived
+// last.
 func TestHubCapsRecentAlerts(t *testing.T) {
 	t.Parallel()
+	const kept = 100
 	var now time.Time
 	var entries []Entry
 	h := NewHub(Config{
@@ -570,17 +573,17 @@ func TestHubCapsRecentAlerts(t *testing.T) {
 			Text: fmt.Sprintf("[land] %s: rejected (gate): failed", bead)}}
 		h.pollFeed()
 	}
-	for i := 1; i <= alertsKept; i++ {
+	for i := 1; i <= kept; i++ {
 		raise(alertBase.Add(time.Duration(i)*time.Second), fmt.Sprintf("gt-%d", i))
 	}
 	raise(alertBase, "gt-0")
 
 	var want []string
-	for i := alertsKept; i >= 1; i-- {
+	for i := kept; i >= 1; i-- {
 		want = append(want, fmt.Sprintf("reject:gt-%d:gate", i))
 	}
 	if got := servedKeys(t, h); !slices.Equal(got, want) {
-		t.Errorf("/api/state serves the alerts %v, want the %d newest by time, newest first %v", got, alertsKept, want)
+		t.Errorf("/api/state serves the alerts %v, want the %d newest by time, newest first %v", got, kept, want)
 	}
 }
 
