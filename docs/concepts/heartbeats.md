@@ -10,7 +10,7 @@ heartbeat.
   state instead of inferring liveness from timers (ZFC: gt-3vr5). A polecat
   whose heartbeat says `stuck` or a fresh `exiting` is never restarted
   ([ADR 0005](../adr/0005-patrol-scan-tick.md)). A read that fails is Unknown,
-  and nothing acts on Unknown.
+  and nothing acts on Unknown (ADR 0005, "Every read that fails is Unknown").
 
 An older second store, a `heartbeat:<EPOCH>` label on the agent bead written by
 `gt mol await-signal`, is gone: nothing writes or reads it.

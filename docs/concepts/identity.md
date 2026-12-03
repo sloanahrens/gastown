@@ -27,7 +27,7 @@ local testing. The full variable list is in
 | Bead | `created_by` from `BD_ACTOR`; the assignee is the agent address |
 | Event log | an `actor` field on each event |
 
-No record of agent work names the operator.
+The git, bead and event records above name the agent, not the operator.
 
 ## Persistence
 

@@ -49,8 +49,9 @@ filters its candidates in `specdispatch.Eligible`
 `open` (so `deferred`, `pinned`, `hooked` and `in_progress`), when it carries
 any assignee, when it wears `gt:ready-to-land`, `split` (its work moved to
 children), `spec-dispatch-failed`, `crew-only` (a person hand-labels a bead only
-they land) or a runtime-family label, or when `dispatch.DispatchHoldFields` asserts a hold on its fields — the
-table above, read rather than copied (gt-lxxo4).
+they land) or a runtime-family label, or when `dispatch.DispatchHoldFields`
+asserts a hold on its fields: the table above, read rather than copied
+(gt-lxxo4).
 
 `needs-pro` was the retired pro seat's selector. With the reserved seat gone,
 nothing lifts the table's hold on it, so a `needs-pro` bead is held like any
