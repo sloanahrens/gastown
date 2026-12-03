@@ -80,7 +80,7 @@ func TestSeatCapCensusIgnoresALandedSeat(t *testing.T) {
 				})
 			}
 
-			h := &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}, tmux: tm, clock: clk}, agentRecord: noAgentRecord}
+			h := &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}, tmux: tm, clock: clk}}
 			got, err := h.seatCap("gastown", "nova")
 			if tc.wantErr {
 				if err == nil {
@@ -118,7 +118,7 @@ func TestSeatCapFailsWhenALiveSeatsIntentRecordIsUnreadable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}, tmux: tm, clock: clk}, agentRecord: noAgentRecord}
+	h := &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}, tmux: tm, clock: clk}}
 	if got, err := h.seatCap("gastown", "nova"); err == nil {
 		t.Fatalf("seatCap = %+v, want an error for an unreadable intent record", got)
 	}

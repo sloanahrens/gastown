@@ -205,7 +205,7 @@ func TestPatrolScanSeatCap(t *testing.T) {
 			}
 			// The closed window is read at the daemon's clock, the same fixed
 			// clock the fake tmux runs on.
-			h := &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}, tmux: tm, clock: clk}, agentRecord: noAgentRecord}
+			h := &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}, tmux: tm, clock: clk}}
 
 			restart := tc.restart
 			if restart == "" {

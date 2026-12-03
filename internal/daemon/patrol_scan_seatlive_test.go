@@ -8,15 +8,20 @@ import (
 	"testing"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 )
 
-// noAgentRecord is the agent bead read of a town whose beads record no agent.
-func noAgentRecord(rig, name string) (string, error) { return "", nil }
+// silentRecord is the intent-record read of a town whose records name no agent.
+func silentRecord(rig, name string) (seatfacts.Facts, error) { return seatfacts.Facts{}, nil }
 
-// recordedAgents is an agent bead read over a fixed "rig/name" -> agent table.
-func recordedAgents(table map[string]string) func(rig, name string) (string, error) {
-	return func(rig, name string) (string, error) { return table[rig+"/"+name], nil }
+// recordedAgents is an intent-record read over a fixed "rig/name" -> agent
+// table: each seat's record names the agent the table gives it.
+func recordedAgents(table map[string]string) func(rig, name string) (seatfacts.Facts, error) {
+	return func(rig, name string) (seatfacts.Facts, error) {
+		return seatfacts.Facts{Agent: table[rig+"/"+name]}, nil
+	}
 }
 
 // seatMapSettings is a town settings file whose polecat_pool carries the seats.
@@ -26,7 +31,7 @@ func seatMapSettings(seats string) string {
 
 const threeSeats = `"claude-sonnet":{"cap":3},"claude-haiku":{"cap":3},"deepseek-flash":{"cap":3}`
 
-func seatLiveHost(t *testing.T, settings string, sessions []sessionEnv, records func(rig, name string) (string, error)) (*patrolScanHost, *bytes.Buffer) {
+func seatLiveHost(t *testing.T, settings string, sessions []sessionEnv, records func(rig, name string) (seatfacts.Facts, error)) (*patrolScanHost, *bytes.Buffer) {
 	t.Helper()
 	town := t.TempDir()
 	writeTownFile(t, town, "settings/config.json", settings)
@@ -36,8 +41,12 @@ func seatLiveHost(t *testing.T, settings string, sessions []sessionEnv, records 
 	}
 	var logs bytes.Buffer
 	return &patrolScanHost{
-		d:           &Daemon{config: &Config{TownRoot: town}, tmux: tm, logger: log.New(&logs, "", 0)},
-		agentRecord: records,
+		d: &Daemon{config: &Config{TownRoot: town}, tmux: tm, logger: log.New(&logs, "", 0)},
+		// records is the intent record: the seat record is the only source the
+		// census reads for a polecat's agent.
+		seatFacts: func(_ string, s intent.Seat) (seatfacts.Facts, error) {
+			return records(s.Rig, s.Name)
+		},
 	}, &logs
 }
 
@@ -52,7 +61,7 @@ func seatLivePool(t *testing.T, settings string) *agentconfig.PolecatPool {
 	return ts.PolecatPool
 }
 
-// The census counts each live polecat on the agent its agent bead recorded, not
+// The census counts each live polecat on the agent its intent record names, not
 // on the GT_AGENT of its session, which is the role default for a seat slung
 // without one (gt-mukgk).
 func TestSeatLiveCountsOnTheRecordedAgent(t *testing.T) {
@@ -89,7 +98,7 @@ func TestSeatLiveCountsOnTheRecordedAgent(t *testing.T) {
 	}
 }
 
-// A polecat whose bead and session name no agent is counted on the seat map's
+// A polecat whose record and session name no agent is counted on the seat map's
 // only seat, and on UnknownSeatAgent when there are several: never on a seat it may
 // not hold. The census lists the latter once per tick.
 func TestSeatLiveUnrecordedAgent(t *testing.T) {
@@ -120,7 +129,7 @@ func TestSeatLiveUnrecordedAgent(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, logs := seatLiveHost(t, tc.settings, sessions, noAgentRecord)
+			h, logs := seatLiveHost(t, tc.settings, sessions, silentRecord)
 			pool := seatLivePool(t, tc.settings)
 			for i := 0; i < 2; i++ { // two restarts in one tick ask for the census
 				byAgent, total, err := h.livePolecatCensus("", pool)
@@ -191,28 +200,32 @@ func TestSeatLiveCapIsPerSeat(t *testing.T) {
 	}
 }
 
-// A bead that cannot be read is not a polecat with no agent: the census fails
+// A record that cannot be read is not a polecat with no agent: the census fails
 // rather than move the polecat between seats.
 func TestSeatLiveUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	settings := seatMapSettings(threeSeats)
 	h, _ := seatLiveHost(t, settings, []sessionEnv{{rig: "gastown", name: "ruby"}},
-		func(rig, name string) (string, error) { return "", errors.New("bd timed out") })
+		func(rig, name string) (seatfacts.Facts, error) {
+			return seatfacts.Facts{}, errors.New("record unreadable")
+		})
 	if _, _, err := h.livePolecatCensus("", seatLivePool(t, settings)); err == nil {
-		t.Fatal("livePolecatCensus read an unreadable agent bead as a polecat with no agent")
+		t.Fatal("livePolecatCensus read an unreadable intent record as a polecat with no agent")
 	}
 }
 
-// A pool with no seat map counts GT_AGENT alone and never reads an agent bead:
-// a census that did not need bd before must not fail with it. Such a pool holds
-// only a total cap.
-func TestSeatLiveNoSeatMapReadsNoBead(t *testing.T) {
+// A pool with no seat map counts GT_AGENT alone and never reads the intent
+// record: a census that did not need the record before must not fail with it.
+// Such a pool holds only a total cap.
+func TestSeatLiveNoSeatMapReadsNoRecord(t *testing.T) {
 	t.Parallel()
 	settings := `{"type":"town-settings","version":1,"polecat_pool":{"max_total":2}}`
 	h, _ := seatLiveHost(t, settings, []sessionEnv{
 		{rig: "gastown", name: "ruby", agent: "claude-sonnet"},
 		{rig: "gastown", name: "pearl", agent: "claude-sonnet"},
-	}, func(rig, name string) (string, error) { return "", errors.New("bd timed out") })
+	}, func(rig, name string) (seatfacts.Facts, error) {
+		return seatfacts.Facts{}, errors.New("record unreadable")
+	})
 
 	byAgent, total, err := h.livePolecatCensus("", seatLivePool(t, settings))
 	if err != nil {

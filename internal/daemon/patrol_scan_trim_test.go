@@ -8,18 +8,22 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 )
 
 // trimHost is a reap host over a temp town that holds the rig's polecat
-// directories. dirCap answers the rig's cap and agents the recorded agent of
-// each seat, so no test reads the live registry or a bd.
+// directories. dirCap answers the rig's cap and agents the agent each seat's
+// intent record names, so no test reads the live registry or a bd.
 func trimHost(t *testing.T, dirCap int, agents map[string]string) *patrolScanHost {
 	t.Helper()
 	h := reapHost(t, enabledCleanup("gastown"), nil, nil)
 	writeTownFile(t, h.town(), "settings/config.json", endSettings)
 	h.polecatDirCap = func(string) (int, error) { return dirCap, nil }
-	h.agentRecord = func(_, name string) (string, error) { return agents[name], nil }
+	h.seatFacts = func(_ string, s intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{Agent: agents[s.Name]}, nil
+	}
 	return h
 }
 
@@ -178,13 +182,15 @@ func TestTrimmableSeatsFailsClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("agent bead unreadable", func(t *testing.T) {
+	t.Run("record unreadable", func(t *testing.T) {
 		t.Parallel()
 		h := trimHost(t, 1, nil)
-		h.agentRecord = func(_, _ string) (string, error) { return "", errors.New("bd unavailable") }
+		h.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+			return seatfacts.Facts{}, errors.New("record unavailable")
+		}
 
 		if got, err := h.TrimmableSeats("gastown", []string{"agate"}); err == nil || got != nil {
-			t.Fatalf("TrimmableSeats = %v, %v; want nil and the unreadable bead", got, err)
+			t.Fatalf("TrimmableSeats = %v, %v; want nil and the unreadable record", got, err)
 		}
 	})
 }

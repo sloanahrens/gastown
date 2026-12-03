@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -54,9 +53,8 @@ func (h *patrolScanHost) seatCap(rig, name string) (patrolscan.SeatCap, error) {
 		return patrolscan.SeatCap{Live: total, Limit: totalCap, Key: "polecat_pool.max_total"}, nil
 	}
 	// The seat map: the restarting polecat answers to the seat it will launch
-	// on, the agent its record or bead recorded, else the map's only seat. A
-	// map with several seats and no record places it on none, as the census
-	// does.
+	// on, the agent its record names, else the map's only seat. A map with
+	// several seats and no record places it on none, as the census does.
 	if len(pool.Seats) > 0 {
 		agent, err := h.recordedAgent(rig, name)
 		if err != nil {
@@ -106,15 +104,14 @@ func (h *patrolScanHost) seatCap(rig, name string) (patrolscan.SeatCap, error) {
 }
 
 // seatLiveAgent is the agent a live polecat is counted on: the agent its record
-// or bead recorded when the seat was spawned, which outlives the session;
-// failing that, the GT_AGENT the session was launched with (sessionAgent, ""
-// for a seat with no session to read); failing that, the pool's
-// UnrecordedAgent. A polecat that falls to the last is never counted on a seat
-// it may not hold. A bead that cannot be read is an error, not an unrecorded
-// agent: the census would otherwise move a polecat between seats on a bd
-// hiccup. A pool with no seat map reads no bead: its caps are stated on
-// GT_AGENT alone, and a census that never needed bd must not start failing
-// with it.
+// names when the seat was spawned, which outlives the session; failing that,
+// the GT_AGENT the session was launched with (sessionAgent, "" for a seat with
+// no session to read); failing that, the pool's UnrecordedAgent. A polecat that
+// falls to the last is never counted on a seat it may not hold. A record that
+// cannot be read is an error, not an unrecorded agent: the census would
+// otherwise move a polecat between seats on a hiccup. A pool with no seat map
+// reads no record: its caps are stated on GT_AGENT alone, and a census that
+// never needed the record must not start failing with it.
 func (h *patrolScanHost) seatLiveAgent(rig, name, sessionAgent string, pool *agentconfig.PolecatPool) (string, error) {
 	if len(pool.Seats) == 0 {
 		return strings.TrimSpace(sessionAgent), nil
@@ -144,31 +141,15 @@ func (h *patrolScanHost) seatLanded(rig, name string) (bool, error) {
 }
 
 // recordedAgent is the agent rig/name's seat was slung on: the intent record's
-// Agent when it names one, else the agent bead's; "" when neither names one. An
-// unreadable record is an error, never a seat with no agent.
+// Agent; "" when it names none (the seat record is the source, so a silent
+// record is a seat with no agent). An unreadable record is an error, never a
+// seat with no agent.
 func (h *patrolScanHost) recordedAgent(rig, name string) (string, error) {
 	facts, err := h.seatFactsReader()(h.town(), intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name})
 	if err != nil {
 		return "", fmt.Errorf("reading the intent record of %s/%s: %w", rig, name, err)
 	}
-	if agent := strings.TrimSpace(facts.Agent); agent != "" {
-		return agent, nil
-	}
-	if h.agentRecord != nil {
-		return h.agentRecord(rig, name)
-	}
-	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
-	if id == "" {
-		return "", nil
-	}
-	_, fields, err := beads.GetAgentBead(h.recoveryBeads(), id)
-	if err != nil {
-		return "", err
-	}
-	if fields == nil {
-		return "", nil
-	}
-	return strings.TrimSpace(fields.Agent), nil
+	return strings.TrimSpace(facts.Agent), nil
 }
 
 // livePolecatCensus counts the town's live polecat sessions, in total and per

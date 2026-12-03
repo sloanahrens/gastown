@@ -21,7 +21,9 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // recordReap is one reap scenario: a town with one registry record, a fake tmux
@@ -1231,13 +1233,17 @@ func TestPatrolScanLeavesAKeptRecordWithoutLandingFactsAlone(t *testing.T) {
 }
 
 // keptNoSandboxPatrol is the gateway-silent kept record of the fixture seat with
-// no sandbox record: its agent bead is seeded so the seat's own gateway (gw1 in
-// endSettings) resolves, and every gateway ask is recorded with the gateway it
-// went to. up is the answer per gateway: a gateway not listed has no sandbox.
+// no sandbox record: its intent record names the seat's agent so the seat's own
+// gateway (gw1 in endSettings) resolves, and every gateway ask is recorded with
+// the gateway it went to. up is the answer per gateway: a gateway not listed has
+// no sandbox.
 func keptNoSandboxPatrol(t *testing.T, up map[string]bool) (*keptSeatPatrol, *[]string, *strings.Builder) {
 	t.Helper()
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
 	p.seedAgent()
+	// The agent is the intent record's: the fixture seat's record is silent about
+	// its state, so seedAgent does not write the record, and the agent is set here.
+	seatrecord.Write(t, p.town, endRig, endPolecat, seatrecord.Fields{Agent: endSandboxIn})
 	var asked []string
 	p.host.sandboxExists = func(gateway, name string) (bool, error) {
 		asked = append(asked, gateway)
@@ -1376,7 +1382,7 @@ func TestPatrolScanKeptRecordNoSandboxGatewayErrorStays(t *testing.T) {
 func TestPatrolScanKeptRecordNoSandboxUnknownGatewayStays(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
-	p.host.agentRecord = func(string, string) (string, error) { return "", nil }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{}, nil }
 	p.host.patrolScanSandboxRecords()
 
 	if n := keptSeatCount(t, p.town); n != 1 {
@@ -1430,7 +1436,7 @@ func TestPatrolScanKeptRecordNoSandboxAsksShareOneBudget(t *testing.T) {
 	}
 	p.host.sandboxEndedMarker = func(string, string) (bool, error) { return false, nil }
 	p.host.sandboxRecordBudget = 1
-	p.host.agentRecord = func(string, string) (string, error) { return endSandboxIn, nil }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{Agent: endSandboxIn}, nil }
 
 	const total = 1*gatewayAsksPerTickFactor + 1
 	p.host.patrolScanSandboxRecords()
@@ -1456,7 +1462,9 @@ func TestPatrolScanKeptRecordNoSandboxAsksShareOneBudget(t *testing.T) {
 func TestPatrolScanKeptRecordNoSandboxUnresolvedSeatLogsOncePerReason(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
-	p.host.agentRecord = func(string, string) (string, error) { return "", errors.New("agent bead unreadable") }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{}, errors.New("record unreadable")
+	}
 	p.host.patrolScanSandboxRecords()
 	p.host.patrolScanSandboxRecords()
 
@@ -1466,13 +1474,15 @@ func TestPatrolScanKeptRecordNoSandboxUnresolvedSeatLogsOncePerReason(t *testing
 	if len(*asked) != 0 {
 		t.Errorf("gateways asked = %v, want none", *asked)
 	}
-	want := "kept record of " + endRig + "/" + endPolecat + " kept: cannot resolve its gateway: reading the recorded agent of " + endRig + "/" + endPolecat + ": agent bead unreadable"
+	want := "kept record of " + endRig + "/" + endPolecat + " kept: cannot resolve its gateway: reading the recorded agent of " + endRig + "/" + endPolecat + ": reading the intent record of " + endRig + "/" + endPolecat + ": record unreadable"
 	if got := strings.Count(logs.String(), want); got != 1 {
 		t.Errorf("the keep was logged %d times over two ticks, want once:\n%s", got, logs.String())
 	}
-	p.host.agentRecord = func(string, string) (string, error) { return "", errors.New("another reason") }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{}, errors.New("another reason")
+	}
 	p.host.patrolScanSandboxRecords()
-	if !strings.Contains(logs.String(), "reading the recorded agent of "+endRig+"/"+endPolecat+": another reason") {
+	if !strings.Contains(logs.String(), "reading the intent record of "+endRig+"/"+endPolecat+": another reason") {
 		t.Errorf("a changed reason was not logged:\n%s", logs.String())
 	}
 }

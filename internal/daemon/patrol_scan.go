@@ -422,9 +422,6 @@ type patrolScanHost struct {
 	// every seat with a branch asks whether a bead claims it, and one
 	// listing answers them all.
 	reapClaims map[string]reapClaim
-	// agentRecord is the polecat agent bead's recorded agent when nil: a seam
-	// for the unit tier, which cannot start bd.
-	agentRecord func(rig, name string) (string, error)
 	// seatFacts reads a seat's intent-record facts when nil: seatfacts.Read. A
 	// seam for the unit tier, which supplies a record rather than writing one
 	// into a town.

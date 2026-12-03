@@ -22,6 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/supervisor"
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
@@ -179,8 +180,9 @@ func TestPatrolScanGitState(t *testing.T) {
 
 	var probed []string
 	h := &patrolScanHost{
-		d:           &Daemon{config: &Config{TownRoot: town}},
-		agentRecord: func(string, string) (string, error) { return "", nil }, // a host seat
+		d: &Daemon{config: &Config{TownRoot: town}},
+		// A host seat's record names no agent.
+		seatFacts: func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{}, nil },
 		gitState: func(path string) polecat.LiveGitState {
 			probed = append(probed, path)
 			switch path {

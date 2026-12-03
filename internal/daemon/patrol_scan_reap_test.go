@@ -794,7 +794,9 @@ func TestSandboxSeatKind(t *testing.T) {
 	t.Run("a seat that cannot be classified is an error", func(t *testing.T) {
 		t.Parallel()
 		h := trimHost(t, 1, nil)
-		h.agentRecord = func(_, _ string) (string, error) { return "", errors.New("bd unavailable") }
+		h.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+			return seatfacts.Facts{}, errors.New("record unavailable")
+		}
 
 		got, err := h.SandboxSeat("gastown", "agate")
 		if err == nil {
