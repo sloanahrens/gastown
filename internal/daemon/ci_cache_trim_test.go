@@ -691,7 +691,7 @@ func TestCICacheTrimArgv(t *testing.T) {
 
 		npm := execs[2].args
 		wantNpm := []string{"exec", "-n", ciCacheNamespace, ciCacheTestPod, "-c", ciCacheContainer, "--",
-			"sh", "-c", ciCacheCappedTrimScript, "ci-cache-trim", ciCacheVolumeRoot(ciCacheNpmVolume), ciCacheTestMinutes, ciCacheTestNpmCapKiB}
+			"sh", "-c", ciCacheNpmTrimScript, "ci-cache-trim", ciCacheVolumeRoot(ciCacheNpmVolume), ciCacheTestMinutes, ciCacheTestNpmCapKiB}
 		if !slices.Equal(npm[4:], wantNpm) {
 			t.Errorf("npm exec argv = %q\nwant %q", npm[4:], wantNpm)
 		}
@@ -728,8 +728,8 @@ func TestCICacheTrimArgv(t *testing.T) {
 
 // TestCICacheTrimGocacheRunsTheLRUProgram: an apply pass execs the LRU program
 // over ci-gocache with apply, the volume root, the age in minutes, the cap from
-// ci_gocache_cap_bytes and the floor; ci-npm and ci-gomod keep the programs they
-// ran before.
+// ci_gocache_cap_bytes and the floor; ci-npm and ci-gomod keep their own
+// programs.
 func TestCICacheTrimGocacheRunsTheLRUProgram(t *testing.T) {
 	t.Parallel()
 	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
@@ -758,7 +758,7 @@ func TestCICacheTrimGocacheRunsTheLRUProgram(t *testing.T) {
 	}
 
 	wantNpm := []string{"exec", "-n", ciCacheNamespace, ciCacheTestPod, "-c", ciCacheContainer, "--",
-		"sh", "-c", ciCacheCappedTrimScript, "ci-cache-trim", ciCacheVolumeRoot(ciCacheNpmVolume), ciCacheTestMinutes, ciCacheTestNpmCapKiB}
+		"sh", "-c", ciCacheNpmTrimScript, "ci-cache-trim", ciCacheVolumeRoot(ciCacheNpmVolume), ciCacheTestMinutes, ciCacheTestNpmCapKiB}
 	if got := argvOf(ciCacheVolumeRoot(ciCacheNpmVolume)); !slices.Equal(got, wantNpm) {
 		t.Errorf("ci-npm exec argv = %q\nwant %q", got, wantNpm)
 	}
@@ -767,6 +767,37 @@ func TestCICacheTrimGocacheRunsTheLRUProgram(t *testing.T) {
 		"sh", "-c", ciCacheModuleTrimScript, "ci-cache-trim", ciCacheVolumeRoot(ciCacheGomodVolume), ciCacheTestMinutes, ciCacheTestGomodCapKiB}
 	if got := argvOf(ciCacheVolumeRoot(ciCacheGomodVolume)); !slices.Equal(got, wantGomod) {
 		t.Errorf("ci-gomod exec argv = %q\nwant %q", got, wantGomod)
+	}
+}
+
+// TestCICacheTrimNpmUsesItsOwnScript: an apply pass runs each volume's own
+// program — LRU over ci-gocache, the npm program over ci-npm, the module program
+// over ci-gomod. Only the npm program empties the npm index when it removes
+// content; the capped program leaves the index naming deleted content.
+func TestCICacheTrimNpmUsesItsOwnScript(t *testing.T) {
+	t.Parallel()
+	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+	f.tick()
+	f.drain()
+
+	// The program is the argument after "sh -c" in the volume's exec.
+	programOf := func(root string) string {
+		for _, c := range f.execs() {
+			if i := slices.Index(c.args, "sh"); i >= 0 && i+2 < len(c.args) && slices.Contains(c.args, root) {
+				return c.args[i+2]
+			}
+		}
+		return ""
+	}
+	want := map[string]string{
+		ciCacheTestGocacheRoot:                ciCacheLRUTrimScript,
+		ciCacheVolumeRoot(ciCacheNpmVolume):   ciCacheNpmTrimScript,
+		ciCacheVolumeRoot(ciCacheGomodVolume): ciCacheModuleTrimScript,
+	}
+	for root, script := range want {
+		if got := programOf(root); got != script {
+			t.Errorf("the apply program into %s = %q, want %q", root, got, script)
+		}
 	}
 }
 
@@ -1881,7 +1912,7 @@ func TestCICacheTrimCappedScriptReportsAndRemovesNothingUnderTheCap(t *testing.T
 
 			// Every recorded call that names the volume's root, read past
 			// kubectl's own prefix (TestCICacheTrimArgv's subject). The pass
-			// records one, the capped program at the cap: a second exec naming the
+			// records one, the npm program at the cap: a second exec naming the
 			// root, or one built another way, fails the case. Keeping only the last
 			// call whose args carried the root, as this scan did before, left a
 			// second exec into the volume unnoticed when it ran first.
@@ -1892,7 +1923,7 @@ func TestCICacheTrimCappedScriptReportsAndRemovesNothingUnderTheCap(t *testing.T
 				}
 			}
 			want := []string{"exec", "-n", ciCacheNamespace, ciCacheTestPod, "-c", ciCacheContainer, "--",
-				"sh", "-c", ciCacheCappedTrimScript, "ci-cache-trim", npmRoot, ciCacheTestMinutes, ciCacheTestNpmCapKiB}
+				"sh", "-c", ciCacheNpmTrimScript, "ci-cache-trim", npmRoot, ciCacheTestMinutes, ciCacheTestNpmCapKiB}
 			if len(npmExecs) != 1 || !slices.Equal(npmExecs[0], want) {
 				t.Errorf("the execs into the %s volume = %q\nwant exactly one, %q", ciCacheNpmVolume, npmExecs, want)
 			}
