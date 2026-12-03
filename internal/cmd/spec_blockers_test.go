@@ -202,6 +202,34 @@ func TestSpecDispatchSkipsABeadWhoseDependencyListIsUnread(t *testing.T) {
 	}
 }
 
+// A rework candidate — a bead carrying a resume branch, the work of a seat
+// that died — is admitted by the same blocked-work check as any other
+// candidate. One open blocking edge holds it at the tick: it slings nothing and
+// is a skip, not an error, so the next tick asks again once the blocker closes
+// (gt-1bbhi0). The branch is present on origin, so without the blocker the
+// bead would sling onto it; the existing blocker rows never set a resume branch,
+// so this is the row that fails if the rework path were let past admission.
+func TestSpecDispatchSkipsAReworkCandidateWithAnOpenBlocker(t *testing.T) {
+	t.Parallel()
+	f := newFakeSpecTown(cleanSpec("gt-rework", 2, "2026-09-29T10:00:00Z"))
+	f.originBranches["gastown/polecat/old"] = true
+	f.specs["gt-rework"] = withNote(f.specs["gt-rework"], "resume_branch: polecat/old")
+	f.blockers["gt-rework"] = []beads.IssueDep{{ID: "gt-frtad", Status: "open", DependencyType: "blocks"}}
+
+	r := runSpecDispatchCycle(f.env())
+
+	if len(f.slung) != 0 || len(r.Dispatched) != 0 {
+		t.Fatalf("slung %v with %d dispatched, want the blocked rework candidate left ready", f.slung, len(r.Dispatched))
+	}
+	if len(r.Errors) != 0 || len(r.Failed) != 0 {
+		t.Errorf("errors %v failed %+v, want a skip and no error", r.Errors, r.Failed)
+	}
+	const want = "gt-rework: blocked by gt-frtad (open)"
+	if len(r.Skipped) != 1 || r.Skipped[0].Line != want {
+		t.Fatalf("skipped = %+v, want %q", r.Skipped, want)
+	}
+}
+
 // TestSpecSlingRefusesABeadBlockedAfterTheBoardRead is gt-ewrtm: the ready
 // board is read at the start of a tick that can run for minutes, so a blocker
 // added after it is only visible in the bead the sling reads.
