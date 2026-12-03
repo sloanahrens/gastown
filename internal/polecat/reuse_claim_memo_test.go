@@ -10,9 +10,9 @@ import (
 
 // TestReuseRefusesAClaimWrittenAfterTheListing pins gt-8pks9o: another sling
 // can claim a seat between this sling's seat listing and the per-seat lock.
-// With no memo open, the reuse's claim check reads the agent bead from bd under
-// the lock and refuses the seat with ErrPolecatNeedsRecovery, without detaching
-// or resetting its worktree.
+// With no memo open, the reuse's claim check reads the seat's intent record
+// under the lock and refuses the seat with ErrPolecatNeedsRecovery, without
+// detaching or resetting its worktree.
 func TestReuseRefusesAClaimWrittenAfterTheListing(t *testing.T) {
 	t.Parallel()
 	const (
@@ -29,23 +29,15 @@ func TestReuseRefusesAClaimWrittenAfterTheListing(t *testing.T) {
 		t.Fatalf("idle seats = %v, want [%s]", seats, seat)
 	}
 
-	// Another sling claims the seat in that gap: spawning, hook_bead set, and
-	// stamped seconds ago so the claim sits inside the spawn grace.
-	claim, err := bd.Show(mgr.agentBeadID(seat))
-	if err != nil {
-		t.Fatalf("read %s's agent bead: %v", seat, err)
-	}
-	fields := beads.ParseAgentFields(claim.Description)
-	fields.AgentState = "spawning"
-	fields.HookBead = work
-	claim.Description = beads.FormatAgentDescription(claim.Title, fields)
-	claim.UpdatedAt = time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339)
-	bd.Seed(*claim)
+	// Another sling claims the seat in that gap: an open claim on the intent
+	// record, dated 30 s ago by seatRecordClaim so it sits inside the spawn
+	// grace without measuring wall-clock time.
+	seatRecordClaim(t, mgr, mgr.rig.Name, seat, work, 30*time.Second)
 
 	headBefore := w.rev(t, clonePath, "HEAD")
 	branchBefore := w.branch(t, clonePath)
 
-	_, err = mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: "gt-next"})
+	_, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: "gt-next"})
 	if !errors.Is(err, ErrPolecatNeedsRecovery) {
 		t.Fatalf("ReuseIdlePolecat(%s) err = %v, want ErrPolecatNeedsRecovery: the seat is claimed for %s", seat, err, work)
 	}
