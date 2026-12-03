@@ -1,52 +1,30 @@
-> Status: proposed (2026-11). Approved by the operator in a grilling on 2026-11-15; nothing here is implemented yet; the beads filed from the plan track it (gt-whj9al).
+> Status: built (2026-11 to 2026-12); the live spec of `internal/doltsquash` and `internal/daemon/maintenance_squash.go`, which cite "Trigger" and step N of "The run" by number. Approved by the operator in a grilling on 2026-11-15 (Q1 to Q8) and measured on scratch databases the same day. The plan is [2026-11-15-dolt-squash-plan.md](2026-11-15-dolt-squash-plan.md). Whether the step is enabled for `gt` in the live town config was not checked; it is off by default.
 
 # Rolling Dolt squash v2: no operator, no drain, no hold
 
-Approved by the operator in a grilling of 2026-11-15 (Q1 to Q8) and
-measured on scratch databases the same day. It replaces the "First manual run" of
-[the 2026-11-01 design](../design/dolt-rolling-squash.md), whose preconditions
-and ceremony it removes. Nothing here is implemented; the plan is
-[2026-11-15-dolt-squash-plan.md](2026-11-15-dolt-squash-plan.md).
+It replaces the "First manual run" of [the 2026-11-01 design](../design/dolt-rolling-squash.md), whose preconditions and ceremony it removes.
 
-## Why it changes
+## Why it changed
 
-The 11-01 design squashes the `gt` database once, by hand, with the operator at
-the swap, the town drained, a dispatch hold set, writers paused, a backup under
-six hours old, the history archive at zero commits behind for every database, on
-a morning after the 03:00 window and on a day with no tracker flip. Measured on
-2026-11-15, most of that is ceremony, and one step does not work:
+The 11-01 design squashed once, by hand, with the operator at the swap, the town drained, a dispatch hold set, writers paused, a fresh backup and a zero-behind archive. Measured on 2026-11-15, most of that was ceremony and one step did not work:
 
-- **Step 5 squashes nothing.** Inside a rebase session `dolt_log` shows only the
-  base, so `commit_hash IN (SELECT commit_hash FROM dolt_log WHERE date <= cut)`
-  selects no row and every commit stays a `pick`. Reading the list from
-  `dolt_log('main')` works: 12,002 commits became 6,002 with identical table hashes.
-- **"Zero behind" cannot be met by day.** Behind counts everything written since
-  the last pass (`gt-p2yaf6` says so). The squash discards only commits older
-  than seven days, so only those need to be archived.
-- **Maintenance starves.** The scheduled maintenance defers backup and archive
-  while the daemon has a landing pass in flight, and about 300 landings a day
-  leave almost no quiet moment (`gt-y6ovz`, `gt-2m8sj`, `gt-mdejo` fixed the same
-  shape for the catch-up backup and the gc; it recurred on 2026-11-14 and the
-  archive has not run since 2026-11-13).
-- **Presence adds nothing.** The swap is two renames; what proves it right is the
-  per-table hash comparison, which a machine does exactly.
+- **Step 5 squashed nothing.** Inside a rebase session `dolt_log` shows only the base, so a filter on it selects no row and every commit stays a `pick`. Reading the list from `dolt_log('main')` works: 12,002 commits became 6,002 with identical table hashes.
+- **"Zero behind" cannot be met by day.** The squash discards only commits older than seven days, so only those need archiving.
+- **Maintenance starved.** Backup and archive deferred behind landing passes, and about 300 landings a day leave almost no quiet moment. Now only the gc and the squash wait, and only on hard holds (Q5).
+- **Presence adds nothing.** The swap is two renames; the per-table hash comparison proves it right, exactly.
 
 ## What stays and what goes
 
-| Barrier of the 11-01 design | Verdict | Replacement |
+| 11-01 barrier | Verdict | Replacement |
 |---|---|---|
-| Operator present at the swap | removed | automatic verification, a retained `main-pre-squash` for 48 hours, a second verification before it is dropped |
-| Dispatch hold and a drained town | removed | catch-up replay and a swap at a quiet tip (below) |
-| Writers paused | removed | no server-side pause exists (a global `read_only` does not stop a root writer, measured); the replay makes one unnecessary |
-| Archive at 0 behind for every database | replaced | the archive reaches the cut date for the database being squashed |
-| Fresh backup under six hours | replaced | the last nightly backup finished within 24 hours (the restore path) and `main-pre-squash` is the first restore path |
-| A morning after the 03:00 window, a day with no tracker flip, after the bd container is the only bd path | removed | none needed; a tracker flip only needs to not run in the same minutes, which the state file's run marker enforces |
-| Server must be local for the gc | removed | the gc and the squash are SQL (`CALL dolt_gc(...)`, `DOLT_REBASE`), so the pod runs them over its connection; the size trigger that read the wrong disk is dropped |
-| `gt dolt archive-now` needs the hold | removed | the archive only reads the Dolt log and writes files; it stays bounded |
-| Backup and archive deferred behind landing work | removed | only the gc and the squash wait, and only on hard holds |
-| Data safety: a verified copy of the old history exists until the new one is verified | **kept** | `main-pre-squash` and the nightly backup |
-| Never rebase `main` in place; work on a branch and swap | **kept** | `compact-work` |
-| One run at a time; a dead run's branches are not deleted blindly | **kept** | run marker and the dead-run check |
+| Operator at the swap | removed | automatic verification, `main-pre-squash` kept 48 hours, a second verification before it is dropped |
+| Dispatch hold, drained town, writers paused | removed | catch-up replay and a swap at a quiet tip (no server-side pause exists; a global `read_only` does not stop a root writer) |
+| Archive at 0 behind | replaced | the archive reaches the cut date for the database being squashed |
+| Backup under six hours old | replaced | the last nightly backup finished within 24 hours, and `main-pre-squash` is the first restore path |
+| Morning window, no tracker flip, local server | removed | the gc and the squash are SQL (`CALL dolt_gc(...)`, `DOLT_REBASE`) run over the pod's connection; a tracker flip only must not run in the same minutes, which the run marker enforces |
+| A verified copy of the old history until the new one is verified | **kept** | `main-pre-squash` and the nightly backup |
+| Never rebase `main` in place | **kept** | work on `compact-work`, then swap |
+| One run at a time; a dead run's branches never deleted blindly | **kept** | run marker and the dead-run check |
 
 ## Trigger (Q1)
 
