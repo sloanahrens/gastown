@@ -413,9 +413,8 @@ type idleReuseEnv struct {
 	releaseReused func(rigName, polecatName, hookBead string)
 	// seatLive answers the directory cap's question about one polecat
 	// directory: does it hold a live seat? Nil counts every directory, which is
-	// the answer a host that cannot classify its seats gives (gt-xlazq). Its
-	// agent-bead reads go through the sling's memo, so a seat the listing
-	// already read is not read from bd again (gt-atlmw2).
+	// the answer a host that cannot classify its seats gives (gt-xlazq). It reads
+	// each seat's agent from its intent record alone.
 	seatLive liveSeatCounter
 }
 
@@ -427,10 +426,8 @@ func realIdleReuseEnv(stores slingStores, t *tmux.Tmux, r *rig.Rig, townRoot, ri
 		},
 		verifyWorktree: verifyWorktreeExists,
 		sessionName:    sessionName,
-		seatLive: newLiveSeatCounter(polecatMgr, func(name string) string {
-			return polecatBeadIDForRig(r, rigName, name)
-		}, sessionName, sandboxSeatProbeFor(townRoot, nil)),
-		defaultBranch: r.DefaultBranch,
+		seatLive:       newLiveSeatCounter(polecatMgr, sessionName, sandboxSeatProbeFor(townRoot, nil)),
+		defaultBranch:  r.DefaultBranch,
 		logSpawn: func(rigName, polecatName string) {
 			_ = events.LogFeed(events.TypeSpawn, events.ActorGt, events.SpawnPayload(rigName, polecatName))
 		},
