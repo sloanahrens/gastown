@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
 // Tests for the two-step session creation (new-session + respawn-pane) and
@@ -195,6 +197,51 @@ func TestWaitForCommand_Timeout(t *testing.T) {
 	}
 	if u := s.find("set-environment"); len(u) == 0 || !u[0].has("-u", "-t", "gt-x", EnvAgentReady) {
 		t.Errorf("WaitForCommand did not clear the stale %s sentinel first: %v", EnvAgentReady, u)
+	}
+}
+
+// TestWaitForCommand_NoServer: a gone tmux server is reported at once, before
+// a poll interval passes; a transport error is not proof the server is gone and
+// keeps polling to the timeout (gt-gvo7xi).
+func TestWaitForCommand_NoServer(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		stderr   string
+		timeout  time.Duration
+		noServer bool
+	}{
+		{"no server", "no server running on /tmp/tmux-0/default", constants.ClaudeStartTimeout, true},
+		{"transport error", "exec failed", 500 * time.Millisecond, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newScripted(func(c tmuxCall) reply {
+				if c.sub() == "display-message" {
+					return fail(tt.stderr)
+				}
+				return ok("")
+			})
+			clk := newFixedClock()
+			start := clk.Now()
+			done := make(chan error, 1)
+			go func() { done <- unitTmux(s, clk).WaitForCommand("gt-x", []string{"bash"}, tt.timeout) }()
+			err := driveClock(t, clk, constants.PollInterval, done)
+			polls := len(s.find("display-message"))
+			if tt.noServer {
+				if !errors.Is(err, ErrNoServer) || polls != 1 {
+					t.Fatalf("err = %v after %d polls, want ErrNoServer after one", err, polls)
+				}
+				if adv := clk.Now().Sub(start); adv >= constants.PollInterval {
+					t.Errorf("clock advanced %v, want less than %v", adv, constants.PollInterval)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "timeout waiting for command") || polls <= 1 {
+				t.Fatalf("err = %v after %d polls, want the timeout error after repeated polls", err, polls)
+			}
+		})
 	}
 }
 
