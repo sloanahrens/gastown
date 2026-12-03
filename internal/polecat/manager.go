@@ -724,17 +724,10 @@ func (m *Manager) agentBeadID(name string) string {
 }
 
 // getCleanupStatusFromBead reads a seat's cleanup status from its intent
-// record, else its agent bead (nil fields on a failed read), else CleanupUnknown.
-// batch, if non-nil and populated, is consulted before falling back to a
-// per-polecat bd call — see beadsBatch.
+// record alone; silence, an error, or an empty status gives CleanupUnknown.
 // ZFC #10: This is the ZFC-compliant way to check if removal is safe.
-func (m *Manager) getCleanupStatusFromBead(name string, batch *beadsBatch) CleanupStatus {
-	agentID := m.agentBeadID(name)
-	_, beadFields, lookupErr := m.lookupAgentBead(agentID, batch)
-	if lookupErr != nil {
-		beadFields = nil
-	}
-	fields, err := m.SeatFields(name, beadFields)
+func (m *Manager) getCleanupStatusFromBead(name string) CleanupStatus {
+	fields, err := m.SeatFields(name, nil)
 	if err != nil || fields == nil || fields.CleanupStatus == "" {
 		return CleanupUnknown
 	}
@@ -1732,7 +1725,7 @@ func (m *Manager) removeWithOptionsLocked(name string, opts RemoveOptions) error
 	if !opts.Nuclear {
 		// ZFC #10: First try to read cleanup_status from agent bead
 		// This is the ZFC-compliant path - trust what the polecat reported
-		cleanupStatus := m.getCleanupStatusFromBead(name, nil)
+		cleanupStatus := m.getCleanupStatusFromBead(name)
 
 		if cleanupStatus != CleanupUnknown {
 			// ZFC path: Use polecat's self-reported status
@@ -4339,7 +4332,7 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 		if sessionDead {
 			state = sessionDownState(spawning, issue)
 		}
-	} else if agentState == StateIdle && sessionRunning && !sessionStale && !m.getCleanupStatusFromBead(name, batch).IsSafe() {
+	} else if agentState == StateIdle && sessionRunning && !sessionStale && !m.getCleanupStatusFromBead(name).IsSafe() {
 		state = StateReviewNeeded
 	}
 
