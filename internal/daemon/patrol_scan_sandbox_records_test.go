@@ -314,8 +314,9 @@ func TestPatrolScanSandboxRecords(t *testing.T) {
 		{"gateway_unreachable_keeps_the_record", recordReapOpts{age: old, gateway: "gw1", existsErr: errors.New("connection refused")}, false, true, false, false, ""},
 		{"live_session_keeps_the_record", recordReapOpts{age: old, gateway: "gw1", liveTmux: true}, false, false, false, false, ""},
 		{"held_sandbox_with_marker_is_deleted_through_deleter", recordReapOpts{age: old, gateway: "gw1", exists: true, marker: true}, true, true, true, true, ""},
-		// The bead's blank hook reads as no hook once trimmed, so the pass
-		// deletes; the patrol's own TrimSpace is not this row's subject.
+		// The record alone answers the hook, so a seat with no recorded hook
+		// deletes whatever its bead names; the patrol's own TrimSpace is not
+		// this row's subject.
 		{"held_sandbox_with_a_blank_hook_is_deleted", recordReapOpts{age: old, gateway: "gw1", exists: true, marker: true, hook: "   "}, true, true, true, true, ""},
 		{"held_sandbox_without_marker_keeps_the_record", recordReapOpts{age: old, gateway: "gw1", exists: true}, false, true, true, false, ""},
 		{"held_sandbox_marker_exec_error_keeps_the_record", recordReapOpts{age: old, gateway: "gw1", exists: true, markerErr: errors.New("gateway unreachable")}, false, true, true, false, ""},

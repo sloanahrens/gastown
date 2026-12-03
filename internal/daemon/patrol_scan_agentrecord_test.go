@@ -16,6 +16,37 @@ import (
 // retireFactsNow is the fixed record write time the rows use.
 var retireFactsNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
+// legacyAgentDescription renders the key: value lines these fixtures need from
+// the retired agent-bead formatter. The rows below that drive AgentRecord's
+// bead fallback need a bead whose description the fallback still parses in this
+// branch; a record cannot answer a row whose premise is that it cannot, so only
+// those fixtures keep a bead, and this renders it without the deleted formatter.
+func legacyAgentDescription(f beads.AgentFields) string {
+	lines := []string{"role_type: " + f.RoleType, "agent_state: " + f.AgentState}
+	if f.Rig != "" {
+		lines = append(lines, "rig: "+f.Rig)
+	}
+	if f.HookBead != "" {
+		lines = append(lines, "hook_bead: "+f.HookBead)
+	}
+	if f.CleanupStatus != "" {
+		lines = append(lines, "cleanup_status: "+f.CleanupStatus)
+	}
+	if f.Agent != "" {
+		lines = append(lines, "agent: "+f.Agent)
+	}
+	if f.Branch != "" {
+		lines = append(lines, "branch: "+f.Branch)
+	}
+	if f.ExitType != "" {
+		lines = append(lines, "exit_type: "+f.ExitType)
+	}
+	if f.LastSourceIssue != "" {
+		lines = append(lines, "last_source_issue: "+f.LastSourceIssue)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // agentBeadRetireBead is the agent bead the AgentRecord rows read: a finished
 // turn whose state, exit and cleanup the intent record can be held against.
 var agentBeadRetireBead = patrolscan.AgentRecord{

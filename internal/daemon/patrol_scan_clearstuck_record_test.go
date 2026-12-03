@@ -9,33 +9,26 @@ import (
 	"github.com/steveyegge/gastown/internal/done"
 )
 
-// seedState is the agent-bead state these tests seed and then assert the clear
-// left untouched.
-const seedState = string(beads.AgentStateWorking)
-
 // TestPatrolClearStuckRecordClears: a record that reads stuck with the wanted
-// exit is cleared and answers true, leaving the agent bead as it was. The bead
-// reads another state, so only the record can have decided.
+// exit is cleared and answers true; the record alone decides.
 func TestPatrolClearStuckRecordClears(t *testing.T) {
 	t.Parallel()
 	for _, exit := range []string{done.ExitEscalated, done.ExitDeferred} {
 		t.Run(exit, func(t *testing.T) {
 			t.Parallel()
-			h, db, town, id := clearTown(t, seedState, "")
+			h, _, town, _ := clearTown(t)
 			seedTurn(t, town, string(beads.AgentStateStuck), exit)
 			changed, err := h.ClearStuckExit(clearSeat.Rig, clearSeat.Name, exit)
 			if err != nil || !changed {
 				t.Fatalf("ClearStuckExit = %v, %v; want true, nil", changed, err)
 			}
 			wantRecord(t, town, "", "")
-			wantBead(t, db, id, seedState, "")
 		})
 	}
 }
 
 // TestPatrolClearStuckRecordSkips: another exit, another state and a silent
-// record answer false and write nothing, even though the agent bead reads
-// stuck: the record alone decides.
+// record answer false and write nothing: the record alone decides.
 func TestPatrolClearStuckRecordSkips(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -48,7 +41,7 @@ func TestPatrolClearStuckRecordSkips(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
+			h, _, town, _ := clearTown(t)
 			if tc.seed {
 				seedTurn(t, town, tc.state, tc.exit)
 			}
@@ -56,7 +49,6 @@ func TestPatrolClearStuckRecordSkips(t *testing.T) {
 			if err != nil || changed {
 				t.Fatalf("ClearStuckExit = %v, %v; want false, nil", changed, err)
 			}
-			wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
 			if tc.seed {
 				wantRecord(t, town, tc.state, tc.exit)
 				return
@@ -69,11 +61,10 @@ func TestPatrolClearStuckRecordSkips(t *testing.T) {
 }
 
 // TestPatrolClearStuckRecordUnreadable: a record that cannot be read is an
-// error with no write, never a false answer or a free seat, even though the
-// agent bead reads idle.
+// error with no write, never a false answer or a free seat.
 func TestPatrolClearStuckRecordUnreadable(t *testing.T) {
 	t.Parallel()
-	h, db, town, id := clearTown(t, string(beads.AgentStateIdle), "")
+	h, _, town, _ := clearTown(t)
 	seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
 	broken := []byte("{not json")
 	if err := os.WriteFile(clearSeat.Path(town), broken, 0o644); err != nil {
@@ -86,5 +77,4 @@ func TestPatrolClearStuckRecordUnreadable(t *testing.T) {
 	if after, err := os.ReadFile(clearSeat.Path(town)); err != nil || string(after) != string(broken) {
 		t.Fatalf("unreadable record rewritten to %s (read error %v)", after, err)
 	}
-	wantBead(t, db, id, string(beads.AgentStateIdle), "")
 }
