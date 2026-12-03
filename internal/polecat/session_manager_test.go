@@ -13,11 +13,15 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/seattoken"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 	"github.com/steveyegge/gastown/internal/tmux/tmuxfake"
 )
 
@@ -514,6 +518,103 @@ func TestStopRemovesTheSandboxOfASandboxedSession(t *testing.T) {
 				if kept := statErr == nil; kept != tt.wantRecord {
 					t.Errorf("registry record kept = %v, want %v", kept, tt.wantRecord)
 				}
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetireSessionManagerReadsRecordAlone: an errored sandbox is judged
+// by its seat's intent record and never by the agent bead. A clean record deletes
+// the sandbox beside a bead that says unpushed; a silent record and an unreadable
+// one keep it, with the silent-record reason and the read's error.
+func TestAgentBeadRetireSessionManagerReadsRecordAlone(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		record     func(t *testing.T, town string)
+		wantDelete bool
+		wantReason string
+	}{
+		{name: "clean_record_beside_unpushed_bead_deletes", wantDelete: true, record: func(t *testing.T, town string) {
+			seatrecord.Write(t, town, "test-rig", "Toast", seatrecord.Fields{AgentState: "done", CleanupStatus: "clean"})
+		}},
+		{name: "silent_record_keeps", wantReason: "its seat record is silent", record: func(*testing.T, string) {}},
+		{name: "unreadable_record_keeps", wantReason: "its seat record cannot be read", record: func(t *testing.T, town string) {
+			path := intent.Seat{Rig: "test-rig", Role: "polecat", Name: "Toast"}.Path(town)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			m := &SessionManager{tmux: newFakeSessionTmux(), rig: &rig.Rig{Name: "test-rig", Path: filepath.Join(town, "test-rig")}}
+			sess := m.SessionName("Toast")
+			if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: sess, Rig: "test-rig", Polecat: "Toast", Gateway: "k8s"}); err != nil {
+				t.Fatal(err)
+			}
+			tt.record(t, town)
+			agents := beadsfake.New()
+			agentID := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "test-rig"), "test-rig", "Toast")
+			agents.Seed(beads.Issue{ID: agentID, Type: "agent", Description: "cleanup_status: has_unpushed"})
+			m.beadsAt = func(string) beads.Client { return agents }
+			m.sandboxStatus = func(string, string) (sandbox.Status, error) {
+				return sandbox.Status{Name: sess, Phase: "Error"}, nil
+			}
+			var deleted, warnings []string
+			m.sandboxDeleter = func(_ string, rec session.SandboxRecord) error {
+				deleted = append(deleted, rec.Session)
+				return nil
+			}
+			m.warn = func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }
+
+			m.removeErroredSandbox("Toast", sess)
+
+			if tt.wantDelete {
+				if !reflect.DeepEqual(deleted, []string{sess}) || len(warnings) != 0 {
+					t.Errorf("deleted = %v, warnings = %q; want [%s] and no warning", deleted, warnings, sess)
+				}
+				return
+			}
+			if len(deleted) != 0 {
+				t.Errorf("deleted = %v, want none: the seat keeps its sandbox", deleted)
+			}
+			if len(warnings) != 1 || !strings.Contains(warnings[0], tt.wantReason) {
+				t.Errorf("warnings = %q, want one naming %q", warnings, tt.wantReason)
+			}
+		})
+	}
+}
+
+// TestPolecatAgentFieldsRefusesUnsafeName: a polecat name that is not one path
+// segment is refused before the seat's record path is built, so the read never
+// runs. Without the refusal these names name a record and read it as silent.
+func TestPolecatAgentFieldsRefusesUnsafeName(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		polecat string
+	}{
+		{name: "traversal", polecat: "../../x"},
+		{name: "nested", polecat: "a/b"},
+		{name: "empty", polecat: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			m := &SessionManager{rig: &rig.Rig{Name: "test-rig", Path: filepath.Join(town, "test-rig")}}
+			fields, err := m.polecatAgentFields(tt.polecat)
+			if fields != nil {
+				t.Errorf("fields = %+v for an unsafe polecat name, want nil", fields)
+			}
+			if err == nil || !strings.Contains(err.Error(), "is not a single path segment") {
+				t.Errorf("err = %v, want the unsafe-name refusal", err)
 			}
 		})
 	}

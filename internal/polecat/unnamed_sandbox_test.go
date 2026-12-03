@@ -9,17 +9,17 @@ import (
 	"github.com/steveyegge/gastown/internal/sandbox"
 )
 
-// TestUnnamedSandboxLines: with the seat's record and agent bead gone, each
-// distinct gateway is asked once and its answer becomes a line: a gateway that
-// holds the sandbox is named with its phase as not removed because the agent
-// bead is gone; one that cannot answer is named with its error and the gateways
-// after it are still asked; not found adds no line (gt-xo4p78).
+// TestUnnamedSandboxLines: with the seat's intent record silent, each distinct
+// gateway is asked once and its answer becomes a line: a gateway that holds the
+// sandbox is named with its phase as not removed because the seat record is
+// silent; one that cannot answer is named with its error and the gateways after
+// it are still asked; not found adds no line (gt-xo4p78).
 func TestUnnamedSandboxLines(t *testing.T) {
 	t.Parallel()
 	const name = "gt-abacus"
 	gone := errors.New("Error: sandbox not found: gt-abacus")
 	hold := func(gateway string) string {
-		return fmt.Sprintf("gateway %q holds sandbox %s in phase Error: it is not removed because its agent bead is gone, so its work is not proven on origin", gateway, name)
+		return fmt.Sprintf("gateway %q holds sandbox %s in phase Error: it is not removed because its seat record is silent, so its work is not proven on origin", gateway, name)
 	}
 	unanswered := fmt.Sprintf("gateway %q could not answer for sandbox %s: gateway timed out", "k8s", name)
 	tests := []struct {
