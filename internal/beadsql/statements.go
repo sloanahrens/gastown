@@ -445,11 +445,10 @@ var preloadColumns = []preloadColumn{
 // preloadRowSelect renders a row arm for alias, with the columns only the
 // preload carries included when the arm has a dependency half for them to line
 // up with. issueType stands in for {issue_type}: a wisp's Type stays "" because
-// ListAgentBeadsFromWisps reads that field to classify agent beads, and the
-// wisps table's own issue_type column ('task', 'molecule', …) is not the same
-// thing, so the wisps reads pass a constant there. src names the table this arm
-// reads, which is what tells one table's rows from another's now that a single
-// statement answers for both.
+// the wisps table's own issue_type column ('task', 'molecule', and so on) is not
+// the bead's type, so the wisps reads pass a constant there. src names the
+// table this arm reads, which is what tells one table's rows from another's now
+// that a single statement answers for both.
 func preloadRowSelect(alias, issueType, src string, withDeps bool) string {
 	var exprs []string
 	for _, c := range preloadColumns {
