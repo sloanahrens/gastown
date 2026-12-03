@@ -753,18 +753,10 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	// ActiveMR empty (gt-t9yiiw), and the env takes the zero index until a later
 	// bead removes the parameter (gt-z3hbwr).
 
-	agents, agentErr := beads.ListAgentBeads(bd)
-	agentLookupFailed := agentErr != nil
-	if agentLookupFailed {
-		fmt.Fprintf(warn, "warning: failed to list agent beads in %s: %v\n", r.Name, agentErr)
-		agents = nil
-	}
 	// One read per seat feeds the hook map, the read-ahead batch and the seat. A
 	// failed read keeps no fields and lists as holding work, never as free. The
 	// read is given no bead fields: the list takes none of a seat's state or
-	// work from an agent bead. The listing above remains only for the bead's
-	// update time, which dates the spawn grace clock, and to warn when it
-	// cannot be read.
+	// work from an agent bead.
 	if seatRead == nil {
 		seatRead = townSeatAgentFields
 	}
@@ -817,8 +809,6 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 
 	var seats []polecatSeat
 	for _, name := range polecatNames {
-		agentBeadID := polecatBeadIDForRig(r, r.Name, name)
-		agentBead := agents[agentBeadID]
 		fields := fieldsBySeat[name]
 		// An unreadable record's error becomes this seat's active-work error.
 		seatWorkErr := activeWorkErr
@@ -830,7 +820,7 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 		// not a stall.
 		env := polecatListInventoryEnv(r.Path, r.Name, name, hookIssues,
 			polecatSpawnFacts{
-				UpdatedAt: polecatListSpawnClock(townRoot, r.Name, name, polecat.AgentBeadUpdatedAt(agentBead)),
+				UpdatedAt: polecatListSpawnClock(townRoot, r.Name, name),
 				Grace:     spawnWindow,
 				Now:       now,
 			})
@@ -873,12 +863,11 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 }
 
 // polecatListSpawnClock dates a seat's spawn grace from its intent record: the
-// record's sling time, else its last write, else the agent bead's last write
-// when the record is silent on both.
+// record's sling time, else its last write.
 //
-// An unreadable record answers the zero time, so the seat gets no grace. An
-// absent record is silent, not unreadable: the agent bead dates it.
-func polecatListSpawnClock(townRoot, rigName, polecatName string, beadUpdated time.Time) time.Time {
+// A record silent on both times, an absent record and an unreadable record all
+// answer the zero time, so the seat gets no grace.
+func polecatListSpawnClock(townRoot, rigName, polecatName string) time.Time {
 	rec, err := intent.Read(townRoot, polecatIntentSeat(rigName, polecatName))
 	if err != nil {
 		return time.Time{}
@@ -889,7 +878,7 @@ func polecatListSpawnClock(townRoot, rigName, polecatName string, beadUpdated ti
 	if !rec.UpdatedAt.IsZero() {
 		return rec.UpdatedAt
 	}
-	return beadUpdated
+	return time.Time{}
 }
 
 // filterPolecatNames returns names narrowed to the one entry equal to only.
