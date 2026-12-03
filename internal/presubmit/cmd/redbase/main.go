@@ -47,7 +47,7 @@ func (fs redBaseStableFS) Lstat(path string) (out presubmit.RedBaseStableInfo, e
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
 		uid = int(st.Uid) //nolint:gosec // G115: uid_t is 32-bit, and on a 32-bit target this conversion wraps exactly as os.Getuid does, so the two ids still compare equal
 	}
-	out = presubmit.RedBaseStableInfo{Dir: info.IsDir(), Symlink: info.Mode()&os.ModeSymlink != 0, Uid: uid}
+	out = presubmit.RedBaseStableInfo{Dir: info.IsDir(), Symlink: info.Mode()&os.ModeSymlink != 0, Uid: uid, Perm: info.Mode().Perm()}
 	return
 }
 

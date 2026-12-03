@@ -69,6 +69,7 @@ func redBaseStableRefuses(t *testing.T, info RedBaseStableInfo, want string) {
 }
 
 func TestRedBaseStableDirReusesPath(t *testing.T) {
+	t.Parallel()
 	f := &redBaseStableFake{info: redBaseStableOK(), missing: true}
 	mkdirTemp := RedBaseStableDir("/fake-root", redBaseStableUID, f)
 	first, err := mkdirTemp("", "redbase-*")
@@ -84,6 +85,7 @@ func TestRedBaseStableDirReusesPath(t *testing.T) {
 	}
 }
 func TestRedBaseStableDirChecksCreatedParent(t *testing.T) {
+	t.Parallel()
 	f := &redBaseStableFake{info: RedBaseStableInfo{Symlink: true, Uid: redBaseStableUID}, missing: true}
 	err := redBaseStableRun(f)
 	if err == nil || !strings.Contains(err.Error(), redBaseStableParent) || !strings.Contains(err.Error(), "is a symlink") {
@@ -93,13 +95,66 @@ func TestRedBaseStableDirChecksCreatedParent(t *testing.T) {
 		t.Errorf("calls = %v, want the created parent inspected again last", f.log)
 	}
 }
+
+// TestRedBaseStableDirTouchesNoChildUnderARefusedCreatedParent: when the parent is absent and what the make left in its place is
+// refused, the child is neither removed nor made, so a symlink planted in the window is never followed (gt-nh8o4f).
+func TestRedBaseStableDirTouchesNoChildUnderARefusedCreatedParent(t *testing.T) {
+	t.Parallel()
+	f := &redBaseStableFake{info: RedBaseStableInfo{Symlink: true, Uid: redBaseStableUID}, missing: true}
+	if err := redBaseStableRun(f); err == nil {
+		t.Fatal("err = nil, want a refusal of the created parent")
+	}
+	for _, call := range f.log {
+		if call == "RemoveAll "+redBaseStableBase() || call == "MkdirAll "+redBaseStableBase() {
+			t.Errorf("calls = %v, want no call on the child %s", f.log, redBaseStableBase())
+		}
+	}
+}
+func TestRedBaseStableDirMakesTheParentBeforeTheChild(t *testing.T) {
+	t.Parallel()
+	f := &redBaseStableFake{info: redBaseStableOK(), missing: true}
+	if err := redBaseStableRun(f); err != nil {
+		t.Fatalf("call: %v", err)
+	}
+	want := []string{
+		"Lstat " + redBaseStableParent,
+		"MkdirAll " + redBaseStableParent,
+		"Lstat " + redBaseStableParent,
+		"RemoveAll " + redBaseStableBase(),
+		"MkdirAll " + redBaseStableBase(),
+	}
+	if !slices.Equal(f.log, want) {
+		t.Errorf("calls = %v, want %v", f.log, want)
+	}
+}
+func TestRedBaseStableDirParentMakeError(t *testing.T) {
+	t.Parallel()
+	redBaseStableFails(t, &redBaseStableFake{missing: true, mkdirErr: errRedBaseStable}, errRedBaseStable, redBaseStableParent)
+}
+func TestRedBaseStableDirRefusesGroupWritableParent(t *testing.T) {
+	t.Parallel()
+	redBaseStableRefuses(t, RedBaseStableInfo{Dir: true, Uid: redBaseStableUID, Perm: 0o770}, "writable by group or others")
+}
+func TestRedBaseStableDirRefusesWorldWritableParent(t *testing.T) {
+	t.Parallel()
+	redBaseStableRefuses(t, RedBaseStableInfo{Dir: true, Uid: redBaseStableUID, Perm: 0o703}, "writable by group or others")
+}
+func TestRedBaseStableDirAcceptsAParentOthersCannotWrite(t *testing.T) {
+	t.Parallel()
+	f := &redBaseStableFake{info: RedBaseStableInfo{Dir: true, Uid: redBaseStableUID, Perm: 0o755}}
+	if err := redBaseStableRun(f); err != nil {
+		t.Fatalf("a parent readable but not writable by others: %v", err)
+	}
+}
 func TestRedBaseStableDirRecheckError(t *testing.T) {
+	t.Parallel()
 	f := &redBaseStableFake{lstatErr: errRedBaseStable, missing: true}
 	if err := redBaseStableRun(f); !errors.Is(err, errRedBaseStable) {
 		t.Fatalf("err = %v, want %v", err, errRedBaseStable)
 	}
 }
 func TestRedBaseStableDirClearsLeftover(t *testing.T) {
+	t.Parallel()
 	f := &redBaseStableFake{info: redBaseStableOK()}
 	if err := redBaseStableRun(f); err != nil {
 		t.Fatalf("call: %v", err)
@@ -111,6 +166,7 @@ func TestRedBaseStableDirClearsLeftover(t *testing.T) {
 	}
 }
 func TestRedBaseStableDirSecondCallClearsFirst(t *testing.T) {
+	t.Parallel()
 	f := &redBaseStableFake{info: redBaseStableOK()}
 	mkdirTemp := RedBaseStableDir("/fake-root", redBaseStableUID, f)
 	for i := 0; i < 2; i++ {
@@ -118,26 +174,38 @@ func TestRedBaseStableDirSecondCallClearsFirst(t *testing.T) {
 			t.Fatalf("call %d: %v", i, err)
 		}
 	}
-	if got := slices.Count(f.log, "RemoveAll "+redBaseStableBase()); got != 2 {
+	got := 0
+	for _, call := range f.log {
+		if call == "RemoveAll "+redBaseStableBase() {
+			got++
+		}
+	}
+	if got != 2 {
 		t.Errorf("RemoveAll ran %d times over two calls, want 2", got)
 	}
 }
 
 func TestRedBaseStableDirRefusesSymlink(t *testing.T) {
+	t.Parallel()
 	redBaseStableRefuses(t, RedBaseStableInfo{Symlink: true, Uid: redBaseStableUID}, "is a symlink")
 }
 func TestRedBaseStableDirRefusesForeignOwner(t *testing.T) {
+	t.Parallel()
 	redBaseStableRefuses(t, RedBaseStableInfo{Dir: true, Uid: redBaseStableUID + 1}, "owned by uid")
 }
 func TestRedBaseStableDirRefusesNonDirectory(t *testing.T) {
+	t.Parallel()
 	redBaseStableRefuses(t, RedBaseStableInfo{Uid: redBaseStableUID}, "not a directory")
 }
 func TestRedBaseStableDirRemoveError(t *testing.T) {
+	t.Parallel()
 	redBaseStableFails(t, &redBaseStableFake{info: redBaseStableOK(), removeErr: errRedBaseStable}, errRedBaseStable, redBaseStableBase())
 }
 func TestRedBaseStableDirMkdirError(t *testing.T) {
+	t.Parallel()
 	redBaseStableFails(t, &redBaseStableFake{info: redBaseStableOK(), mkdirErr: errRedBaseStable}, errRedBaseStable, redBaseStableBase())
 }
 func TestRedBaseStableDirLstatError(t *testing.T) {
+	t.Parallel()
 	redBaseStableFails(t, &redBaseStableFake{info: redBaseStableOK(), lstatErr: errRedBaseStable}, errRedBaseStable, redBaseStableParent)
 }
