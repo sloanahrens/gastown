@@ -749,16 +749,9 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	// Dolt rig (gt-mmgum).
 	preloadRigSeats(warn, bd, r.Name)
 
-	// ONE merge-request query per rig, joined per polecat below — never a
-	// `bd show` per polecat (MRs are ephemeral wisps, and the per-id path is
-	// the blindness this replaces).
-	mrIndex, mrErr := loadPolecatMRIndex(bd, r.Name)
-	if mrErr != nil {
-		// The index is empty and every active_mr reads status=unknown
-		// (fail-closed, as before), but say so — a silently unreadable queue
-		// is how the original hardcoded "unknown" hid real state.
-		fmt.Fprintf(warn, "warning: failed to list merge requests in %s: %v — MR status reported as unknown\n", r.Name, mrErr)
-	}
+	// No merge-request index is read: the row builder leaves MRID, MRStatus and
+	// ActiveMR empty (gt-t9yiiw), and the env takes the zero index until a later
+	// bead removes the parameter (gt-z3hbwr).
 
 	agents, agentErr := beads.ListAgentBeads(bd)
 	agentLookupFailed := agentErr != nil
@@ -835,8 +828,7 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 		// Grace is dated by the seat's own clock: a seat that still says
 		// spawning and was written inside the window is a dispatch in flight,
 		// not a stall.
-		env := polecatListInventoryEnv(r.Path, r.Name, name, mrIndex,
-			polecatActiveMRReader{index: mrIndex, bd: hookIssues},
+		env := polecatListInventoryEnv(r.Path, r.Name, name, polecatMRIndex{}, hookIssues,
 			polecatSpawnFacts{
 				UpdatedAt: polecatListSpawnClock(townRoot, r.Name, name, polecat.AgentBeadUpdatedAt(agentBead)),
 				Grace:     spawnWindow,
