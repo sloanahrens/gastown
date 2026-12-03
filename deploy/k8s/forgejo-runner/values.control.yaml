@@ -21,8 +21,7 @@ runnerResources:
   cpu: "1"
   memory: 1Gi
 # The limit is 16 CPUs and cpuQuota holds a job at 8, so the two concurrent jobs
-# (capacity 2) together fit the limit. The control VM has 20 vCPUs since
-# 2026-12-02. The limit was 12 before (gt-k5427r raised it from 8).
+# (capacity 2) together fit the limit. The control VM has 18 vCPUs.
 dindResources:
   cpu: "16"
   memory: 12Gi
