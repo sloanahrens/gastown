@@ -118,10 +118,10 @@ func systemUpdatesNow(u *UpdateStatus, ts *TierSweep) *SystemUpdatesNow {
 }
 
 // pollSystemUpdates reads the section into the feed. A nil read keeps the last
-// section, the way pollTierSweep does. The update record and the tier sweep are
-// read at this poll's own instant, so the Now block names the same moment as the
-// section rather than whatever an older poll left in the feed. A sweep source
-// that is missing or unreadable marks its half unknown, never idle.
+// section. The update record and the tier sweep are read at this poll's own
+// instant, so the Now block names the same moment as the section rather than
+// whatever an older poll left in the feed. A sweep source that is missing or
+// unreadable marks its half unknown, never idle.
 func (h *Hub) pollSystemUpdates() {
 	su := h.cfg.SystemUpdates()
 	if su == nil {

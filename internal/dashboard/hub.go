@@ -217,9 +217,6 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.cfg.OM != nil {
 		start(h.cfg.OMEvery, h.pollOM)
 	}
-	if h.cfg.TierSweep != nil {
-		start(h.cfg.TierSweepEvery, h.pollTierSweep)
-	}
 	if h.cfg.Update != nil {
 		start(h.cfg.UpdateEvery, h.pollUpdate)
 	}
@@ -1068,17 +1065,6 @@ func (h *Hub) pollModels() {
 		}
 	}
 	h.state.Models = m
-	h.publishLocked()
-}
-
-func (h *Hub) pollTierSweep() {
-	ts := h.cfg.TierSweep()
-	if ts == nil {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.state.TierSweep = ts
 	h.publishLocked()
 }
 

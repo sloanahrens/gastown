@@ -6,12 +6,11 @@ import (
 )
 
 // The Tier sweeps pane is gone from the page: the System updates pane replaced
-// it (gt-gfglv0). The feed still carries the tiersweep section for other
-// readers (TestTierSweepAndUpdateSectionsReachTheFeed; its trend JSON is
-// TestTierSweepTrendReachesThePageJSON), but the page draws no pane for it: no
-// fold under the key, no element the pane drew into, and none of its script.
-// The first check finds a pane the page does have, so a lookup that found
-// nothing cannot pass the checks that follow.
+// it (gt-gfglv0). The feed carries no tiersweep section either (gt-os24si;
+// TestStateCarriesNoTierSweep), and the page draws no pane for it: no fold
+// under the key, no element the pane drew into, and none of its script. The
+// first check finds a pane the page does have, so a lookup that found nothing
+// cannot pass the checks that follow.
 func TestPageHoldsNoTierSweepsPane(t *testing.T) {
 	t.Parallel()
 
