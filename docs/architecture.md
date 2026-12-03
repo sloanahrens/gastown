@@ -202,7 +202,7 @@ The daemon is one long-running program. It does not think about code. It keeps t
 | Patrol scan (`patrol_scan`) | Restarts confirmed-dead polecats that hold unfinished work, closes orphaned work molecules and reports stranded work once per window. | Off in code; a new town's generated config turns it on (`NewDaemonPatrolConfig` in `internal/config/types.go`) | `daemon.patrols.patrol_scan.enabled` |
 | Events prune (`events_prune`) | Bounds the raw event log `.events.jsonl`. | On | `daemon.patrols.events_prune.enabled` |
 | Town-state backup (`town_state_backup`) | Copies the town's configuration files into the JSONL backup repository. | Off | `daemon.patrols.town_state_backup.enabled` |
-| Overseer report (`overseer_report`) | Writes the overseer's digest for the dashboard's Report pane. | Off | `daemon.patrols.overseer_report.enabled` |
+| Overseer report (`overseer_report`) | Writes the overseer's digest under `<town>/.runtime/overseer/reports/`. | Off | `daemon.patrols.overseer_report.enabled` |
 | Bird reports (`bird_reports`) | Raises `bird-report-stale:<name>` while a bird's `daily.json` is missing, unreadable or too old. | Off | `daemon.patrols.bird_reports.enabled` |
 | Findings filer (`findings_filer`) | Files one Found bead per `FINDING:` comment that `gt done` recorded, every 10 minutes. | Off | `daemon.patrols.findings_filer.enabled` |
 | Resource sampler (`resource_sampler`) | Appends the host's CPU and memory rows the metrics snapshot reads. | On | `daemon.patrols.resource_sampler.enabled` |

@@ -385,27 +385,6 @@ func TestOverseerReportFailingSourcesAreOneLineEach(t *testing.T) {
 	}
 }
 
-func TestOverseerReportNameIsReadByTheDashboard(t *testing.T) {
-	t.Parallel()
-	w := newOverseerWorld(t, "2026-10-14T20:17:33Z")
-	w.seedReport(t, "20261014T200000Z")
-	w.run(t)
-
-	got := dashboard.NewReportsReader(townreport.ReportsDir(w.town)).Read(w.now)
-	if got.State != dashboard.ReportsFresh {
-		t.Fatalf("dashboard reads the reports as %q (%s), want fresh", got.State, got.Note)
-	}
-	if want := overseerAt("2026-10-14T20:15:00Z"); !got.Written.Equal(want) {
-		t.Errorf("dashboard dates the report %v, want the slot %v", got.Written, want)
-	}
-	if !strings.Contains(got.Text, "overseer report 2026-10-14T20:15:00Z") {
-		t.Errorf("dashboard shows %q, want the new report's text", got.Text)
-	}
-	if len(got.Times) != 2 {
-		t.Errorf("dashboard lists %d reports, want the seeded one and the new one", len(got.Times))
-	}
-}
-
 // A digest refreshes latest.md from the same text, so a reader that takes the
 // newest report by name gets the newest one and not whatever a human wrote
 // there last.

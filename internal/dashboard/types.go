@@ -1026,11 +1026,8 @@ type State struct {
 	// section under the patrol's findings. It is nil until the reader first
 	// reports.
 	Deploys *Deploys `json:"deploys,omitempty"`
-	// Reports is the overseer's latest hourly report, read from the directory it
-	// writes under the town root. It is nil until the reader first reports.
 	// Questions is the overseer's open questions for the operator, read from the
 	// town's own beads database. It is nil until the reader first reports.
-	Reports   *Reports   `json:"reports,omitempty"`
 	Questions *Questions `json:"questions,omitempty"`
 	// Overseer is the overseer's heartbeat, journal and open-question count,
 	// read from the files it writes under the town root. It is nil until the
@@ -1220,11 +1217,6 @@ type Config struct {
 	News func() *NewsFeed
 	// Deploys reads the deploy and staging workflows' runs from the same viewer.
 	Deploys func() *Deploys
-	// Reports reads the overseer's latest hourly report from the directory it
-	// writes, and ReportsDir is that directory: the /api/report route reads an
-	// earlier report from inside it, by the timestamp its name carries.
-	Reports    func() *Reports
-	ReportsDir string
 	// Birds reads the birds' daily reports, and BirdsDir is the runtime
 	// directory they write under: /api/birds calls Birds for its rows, and
 	// /birds/<bird>/<file> reads one bird's page from inside BirdsDir when the
@@ -1314,7 +1306,6 @@ type Config struct {
 	ForgejoEvery      time.Duration
 	NewsEvery         time.Duration
 	DeploysEvery      time.Duration
-	ReportsEvery      time.Duration
 	QuestionsEvery    time.Duration
 	OverseerEvery     time.Duration
 	UsageEvery        time.Duration
@@ -1386,9 +1377,6 @@ func (c *Config) defaults() {
 	// and a run waiting on a runner is the one thing here worth catching
 	// promptly.
 	def(&c.DeploysEvery, 60*time.Second)
-	// The overseer's report is written hourly, so its own minute is a page's
-	// worth of slack: nothing there changes between one minute and the next.
-	def(&c.ReportsEvery, 60*time.Second)
 	// A question waits on a person, so it changes on the minute at the
 	// soonest: the reader runs bd per open question, and a page asks nothing
 	// faster than that.
