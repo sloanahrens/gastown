@@ -2740,6 +2740,9 @@ func cleanupStatusBlockReason(status polecat.CleanupStatus) string {
 	return "cleanup-" + string(status)
 }
 
+// cleanupStatusReconcileCandidate allows a reconcile only when the agent state
+// is done (a turn-ended seat's record) or idle (the agent bead's, while the
+// record is silent). Working, stuck and awaiting-gate refuse.
 func cleanupStatusReconcileCandidate(status *RecoveryStatus, p *polecat.Polecat, fields *beads.AgentFields) (polecat.CleanupStatus, bool) {
 	if status == nil || p == nil || fields == nil {
 		return "", false
@@ -2748,7 +2751,8 @@ func cleanupStatusReconcileCandidate(status *RecoveryStatus, p *polecat.Polecat,
 	if previous == "" || previous == polecat.CleanupClean {
 		return previous, false
 	}
-	if p.State != polecat.StateIdle || beads.AgentState(fields.AgentState) != beads.AgentStateIdle {
+	agentState := beads.AgentState(fields.AgentState)
+	if p.State != polecat.StateIdle || (agentState != beads.AgentStateDone && agentState != beads.AgentStateIdle) {
 		return previous, false
 	}
 	if status.NeedsRecovery || status.Verdict != "SAFE_TO_NUKE" {
