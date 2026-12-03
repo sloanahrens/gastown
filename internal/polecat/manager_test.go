@@ -4284,3 +4284,16 @@ func TestLoadFromBeadsClaimSurvivesOutage(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentBeadRetireWorkstateInputIgnoresPushFailed: a bead saying push_failed
+// true still gives an input with PushFailed false (gt-mabynk); the seat input
+// copies no push_failed.
+func TestAgentBeadRetireWorkstateInputIgnoresPushFailed(t *testing.T) {
+	t.Parallel()
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.PushFailed = true })
+	in := mgr.workstateInputForPolecat("toast", StateIdle, "")
+	if in.PushFailed {
+		t.Fatal("workstateInputForPolecat PushFailed = true, want the seat input to copy no push_failed")
+	}
+}
