@@ -661,10 +661,6 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 		if err != nil {
 			return nil, err
 		}
-		// The merge-request index is one query per rig, and only a polecat
-		// that must be re-classified needs it.
-		var mrIndex polecatMRIndex
-		mrLoaded := false
 		for _, name := range names {
 			agentBead := agents[agentBeadID(name)]
 			_, running := sessions.session(rig, name)
@@ -703,11 +699,10 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 				item, ok = cache.get(id, key)
 			}
 			if !ok {
-				if !mrLoaded {
-					mrIndex, _ = loadPolecatMRIndex(rigBeads, rig)
-					mrLoaded = true
-				}
-				env := polecatListInventoryEnv(rigPath, rig, name, mrIndex, polecatActiveMRReader{index: mrIndex, bd: rigBeads},
+				// Nothing in the inventory reads the merge-request index
+				// (gt-t9yiiw), so a re-classified seat passes the zero index
+				// and reads its hook and source beads straight from the rig.
+				env := polecatListInventoryEnv(rigPath, rig, name, polecatMRIndex{}, rigBeads,
 					polecatSpawnFacts{UpdatedAt: clock, Grace: spawnWindow, Now: now})
 				if seatErr != nil {
 					item = buildPolecatInventoryItemFromEvidence(rig, name, fields, polecatActiveWorkLookupError(seatErr), sessions, env)

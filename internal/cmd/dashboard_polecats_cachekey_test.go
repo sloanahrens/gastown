@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,11 +15,37 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
+// dashSeatRigTown lays out a town with one rig and one polecat, so a poll
+// reaches the seat's merge-request read.
+func dashSeatRigTown(t *testing.T) string {
+	t.Helper()
+	rigPath := routeRigTown(t, beads.BackendTracker)
+	seatBuildWorktree(t, rigPath)
+	townRoot := filepath.Dir(rigPath)
+	writeTestFile(t, filepath.Join(townRoot, "mayor", "rigs.json"), `{"version":1,"rigs":{"gastown":{}}}`)
+	return townRoot
+}
+
+// mentionsMergeRequest reports whether a bd call names the merge-request label
+// in any spelling: --label=gt:merge-request, --label gt:merge-request, or the
+// label inside a query's text. A count on one spelling would miss the others.
+func mentionsMergeRequest(args []string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "merge-request") })
+}
+
 // cacheKeySeat polls one gastown/nux seat over a mutable seat read whose record
-// time never moves, counting the merge-request reads so a cache hit is visible.
-// The agent bead no longer supplies a seat field, so the injected read parses
-// the fixture's fields instead.
+// time never moves, counting the merge-request reads the runner sees. The agent
+// bead no longer supplies a seat field, so the injected read parses the
+// fixture's fields instead.
 func cacheKeySeat(t *testing.T) (*string, *int, func() polecatInventoryItem) {
+	t.Helper()
+	desc, mrReads, _, poll := cacheKeySeatWithCache(t)
+	return desc, mrReads, poll
+}
+
+// cacheKeySeatWithCache is cacheKeySeat plus the seat cache it polls through, so
+// a test can plant a row under the seat's key and watch the next poll reuse it.
+func cacheKeySeatWithCache(t *testing.T) (*string, *int, *dashSeatCache, func() polecatInventoryItem) {
 	t.Helper()
 	townRoot := dashSeatRigTown(t)
 	desc, mrReads := "", 0
@@ -26,7 +53,7 @@ func cacheKeySeat(t *testing.T) (*string, *int, func() polecatInventoryItem) {
 		switch {
 		case slices.Contains(args, "wisp") && slices.Contains(args, "list"):
 			return []byte(`{"wisps": [], "count": 0}`), nil, nil
-		case slices.Contains(args, "--label=gt:merge-request"):
+		case mentionsMergeRequest(args):
 			mrReads++
 		case slices.Contains(args, "--label=gt:agent"):
 			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "gastown"), "gastown", "nux")
@@ -40,13 +67,14 @@ func cacheKeySeat(t *testing.T) (*string, *int, func() polecatInventoryItem) {
 	cache.seatRead = func(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
 		return beads.ParseAgentFields(desc), nil
 	}
-	return &desc, &mrReads, func() polecatInventoryItem {
+	poll := func() polecatInventoryItem {
 		seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil)
 		if err != nil || len(seats) != 1 {
 			t.Fatalf("dashSeats = %+v, %v; want the one seat", seats, err)
 		}
 		return seats[0].Item
 	}
+	return &desc, &mrReads, cache, poll
 }
 
 // TestDashboardPolecatsCacheKeyChanges: one seat field changing, with the
@@ -104,16 +132,22 @@ func TestDashboardPolecatsCacheKeyCoversWriterlessFields(t *testing.T) {
 	}
 }
 
-// TestDashboardPolecatsCacheKeySame: an unchanged record reuses the cached
-// row, so the second poll reads no merge request.
+// TestDashboardPolecatsCacheKeySame: an unchanged record reuses the cached row.
+// A re-classified seat reads no merge request now, so reuse is shown by planting
+// a sentinel row under the seat's key and seeing the next poll serve it back.
 func TestDashboardPolecatsCacheKeySame(t *testing.T) {
 	t.Parallel()
-	desc, mrReads, poll := cacheKeySeat(t)
+	desc, _, cache, poll := cacheKeySeatWithCache(t)
 	*desc = "hook_bead: gt-gone"
 	poll()
-	poll()
-	if *mrReads != 1 {
-		t.Fatalf("two polls of one unchanged seat read merge requests %d times, want 1", *mrReads)
+	cached, ok := cache.m["gastown/nux"]
+	if !ok {
+		t.Fatal("the first poll cached no row for gastown/nux")
+	}
+	const sentinel = "gt-sentinel"
+	cache.put("gastown/nux", cached.key, polecatInventoryItem{Issue: sentinel})
+	if got := poll(); got.Issue != sentinel {
+		t.Fatalf("a second poll of the unchanged record rebuilt the row (Issue %q), want the cached sentinel %q", got.Issue, sentinel)
 	}
 }
 
