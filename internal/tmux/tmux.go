@@ -3925,6 +3925,7 @@ func (t *Tmux) resolveSessionProcessNamesChecked(session string) ([]string, erro
 // WaitForCommand polls until the pane is NOT running one of the excluded commands.
 // Useful for waiting until a shell has started a new process (e.g., claude).
 // Returns nil when a non-excluded command is detected, or error on timeout.
+// A gone tmux server is reported at once, since it cannot answer a later poll (gt-gvo7xi).
 //
 // ZFC fallback: when the pane command IS a shell (e.g., bash), checks for the
 // GT_AGENT_READY env var set by the agent's SessionStart hook (gt prime --hook).
@@ -3942,6 +3943,10 @@ func (t *Tmux) WaitForCommand(session string, excludeCommands []string, timeout 
 	for t.clk().Now().Before(deadline) {
 		cmd, err := t.GetPaneCommand(session)
 		if err != nil {
+			// A gone server won't answer a later poll; any other error is transient (gt-gvo7xi).
+			if errors.Is(err, ErrNoServer) {
+				return fmt.Errorf("waiting for the agent command in %s: %w", session, err)
+			}
 			t.clk().Sleep(constants.PollInterval)
 			continue
 		}
