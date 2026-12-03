@@ -11,6 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/role"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 const intentTestAgentBead = "gt-gastown-polecat-nux"
@@ -45,16 +46,14 @@ func intentRecordRun(t *testing.T, bd beads.Client, warned *[]string) *doneRun {
 	}
 }
 
-// seededAgentBead is the agent bead a run's completion metadata is written in.
+// seededAgentBead is the agent bead a run still names. It carries no seat facts:
+// the turn's end is written to the seat's intent record, not to this bead.
 func seededAgentBead() beads.Issue {
 	return beads.Issue{
 		ID:     intentTestAgentBead,
 		Title:  "Polecat nux",
 		Status: "open",
 		Labels: []string{"gt:agent"},
-		Description: beads.FormatAgentDescription("Polecat nux", &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: "working", HookBead: "gt-work",
-		}),
 	}
 }
 
@@ -80,6 +79,7 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 			db.Seed(seededAgentBead(), beads.Issue{ID: "gt-work", Title: "work"})
 			var warned []string
 			r := intentRecordRun(t, db, &warned)
+			seatrecord.Write(t, r.townRoot, "gastown", "nux", seatrecord.Fields{AgentState: "working", HookBead: "gt-work"})
 
 			if err := reportDone(r, tt.exit); err != nil {
 				t.Fatalf("reportDone(%s): %v", tt.exit, err)
@@ -110,14 +110,14 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 
 // A completion whose state callback took nothing records the turn's end on the
 // seat's intent record and warns about nothing: the record is the only write
-// this path makes, so the agent bead is left as it was (gt-hb7m62). The absent
-// agent-bead write is guarded by TestAgentBeadRetireCompletionNoMetadataCall.
+// this path makes, so the agent bead is left as it was (gt-hb7m62).
 func TestAgentBeadRetireCompletionWritesNoAgentBead(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
 	db.Seed(seededAgentBead(), beads.Issue{ID: "gt-work", Title: "work"})
 	var warned []string
 	r := intentRecordRun(t, db, &warned)
+	seatrecord.Write(t, r.townRoot, "gastown", "nux", seatrecord.Fields{AgentState: "working", HookBead: "gt-work"})
 
 	if err := reportDone(r, ExitCompleted); err != nil {
 		t.Fatalf("reportDone: %v", err)
@@ -133,15 +133,6 @@ func TestAgentBeadRetireCompletionWritesNoAgentBead(t *testing.T) {
 	if rec.TurnState != string(beads.AgentStateDone) || rec.LastWorkBead != "gt-work" {
 		t.Errorf("intent record = turn_state %q, last_work_bead %q; want the turn's end recorded", rec.TurnState, rec.LastWorkBead)
 	}
-}
-
-// TestAgentBeadRetireCompletionNoMetadataCall fails if non-test code calls
-// UpdateAgentDescriptionFields: a completion whose state callback consumed
-// nothing writes its turn end only to the intent record (gt-hb7m62).
-func TestAgentBeadRetireCompletionNoMetadataCall(t *testing.T) {
-	t.Parallel()
-	guardNoSelectorCallInPackage(t, "UpdateAgentDescriptionFields",
-		"non-test code calls UpdateAgentDescriptionFields; a completion whose state callback consumed nothing must write only the intent record")
 }
 
 // An intent record that cannot be written is reported, and the run still
