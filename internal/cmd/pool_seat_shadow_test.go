@@ -172,27 +172,35 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 			})
 		}
 	}
-	t.Run("a silent record that cannot be read keeps the seat", func(t *testing.T) {
-		t.Parallel()
-		town, _, batch := deadHookedSeatTown(t, "ember", "")
-		if err := os.MkdirAll(filepath.Dir(seat.Path(town)), 0o755); err != nil {
-			t.Fatalf("mkdir the record's directory: %v", err)
-		}
-		if err := os.WriteFile(seat.Path(town), []byte("{"), 0o644); err != nil {
-			t.Fatalf("writing the broken record: %v", err)
-		}
-		seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, now)
-		if err == nil {
-			t.Fatal("poolDeadHookedSessions returned no error for an unreadable record")
-		}
-		counted := false
-		for _, s := range seats {
-			counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
-		}
-		if !counted {
-			t.Fatalf("an unreadable record freed the seat: %+v", seats)
-		}
-	})
+	for _, path := range []string{"batch", "direct"} {
+		t.Run(path+"/a silent record that cannot be read keeps the seat", func(t *testing.T) {
+			t.Parallel()
+			town, _, batch := deadHookedSeatTown(t, "ember", "")
+			if err := os.MkdirAll(filepath.Dir(seat.Path(town)), 0o755); err != nil {
+				t.Fatalf("mkdir the record's directory: %v", err)
+			}
+			if err := os.WriteFile(seat.Path(town), []byte("{"), 0o644); err != nil {
+				t.Fatalf("writing the broken record: %v", err)
+			}
+			disposition := batch.disposition
+			if path == "direct" {
+				disposition = func(rig, name string) (poolSeatState, error) {
+					return poolPolecatSeatStateWith(town, rig, name, batch.seatReads(rig))
+				}
+			}
+			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), disposition, nil, now)
+			if err == nil {
+				t.Fatal("poolDeadHookedSessions returned no error for an unreadable record")
+			}
+			counted := false
+			for _, s := range seats {
+				counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
+			}
+			if !counted {
+				t.Fatalf("an unreadable record freed the seat: %+v", seats)
+			}
+		})
+	}
 }
 
 // stopSeat applies the overrun stop's own writes to the seat (gt-7ce4d8).
@@ -401,5 +409,28 @@ func TestAgentBeadRetireLandingReadFailureKeepsTheProbedCount(t *testing.T) {
 	}
 	if seats != nil || probed != 1 {
 		t.Fatalf("seats = %+v, probed = %d, want none and the walk's 1", seats, probed)
+	}
+}
+
+// TestAgentBeadRetireDirectReadHoldsAnUnreadableRecord: the early return of the
+// seat state reads the record itself when the read came from outside the batch
+// (gt-7ce4d8), so a seam that answers no fields without reading the record
+// still fails closed on a record that cannot be read.
+func TestAgentBeadRetireDirectReadHoldsAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}
+	if err := os.MkdirAll(filepath.Dir(seat.Path(town)), 0o755); err != nil {
+		t.Fatalf("mkdir the record's directory: %v", err)
+	}
+	if err := os.WriteFile(seat.Path(town), []byte("{"), 0o644); err != nil {
+		t.Fatalf("writing the broken record: %v", err)
+	}
+	reads := poolSeatReadsForStores(slingStores{})
+	reads.open = func(string) beads.Client { return newCountingStore(beadsfake.New()) }
+	reads.seatFields = func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, nil }
+	state, err := poolPolecatSeatStateWith(town, "gastown", "ember", reads)
+	if err == nil {
+		t.Fatalf("poolPolecatSeatStateWith returned no error for an unreadable record: %+v", state)
 	}
 }
