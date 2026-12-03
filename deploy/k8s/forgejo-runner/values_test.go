@@ -236,7 +236,7 @@ dindResources:
 }
 
 // TestAuxValuesRender drives values.aux.yaml through AuxValues and Build: every
-// object carries the aux stem, the runner takes the one ci-aux label at capacity 1
+// object carries the aux stem, the runner takes the one ci-aux label at capacity 2
 // with the engine's quota, each container asks for the shares the file names, and
 // the pod runs at the gate's priority class, which the sweep's preflight requires.
 func TestAuxValuesRender(t *testing.T) {
@@ -262,8 +262,8 @@ func TestAuxValuesRender(t *testing.T) {
 	if want := []string{"ci-aux:docker://ci-base:latest"}; !reflect.DeepEqual(cfg.Runner.Labels, want) {
 		t.Errorf("labels = %q, want %q", cfg.Runner.Labels, want)
 	}
-	if cfg.Runner.Capacity != 1 {
-		t.Errorf("capacity = %d, want 1", cfg.Runner.Capacity)
+	if cfg.Runner.Capacity != 2 {
+		t.Errorf("capacity = %d, want 2", cfg.Runner.Capacity)
 	}
 	if got := cfg.Runner.Envs["CI_CPU_QUOTA"]; got != "4" {
 		t.Errorf("CI_CPU_QUOTA = %q, want the engine limit 4", got)
