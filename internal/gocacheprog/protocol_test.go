@@ -46,6 +46,45 @@ func TestReader(t *testing.T) {
 	}
 }
 
+// TestReaderGoCommandFraming feeds the stream the go command writes: a blank
+// line after every request line, and the put body after that blank line. The
+// no-blank rows keep the framing the existing tests use.
+func TestReaderGoCommandFraming(t *testing.T) {
+	t.Parallel()
+	const (
+		getLine   = `{"ID":1,"Command":"get","ActionID":"a2V5"}`
+		closeLine = `{"ID":2,"Command":"close"}`
+		putLine   = `{"ID":3,"Command":"put","ActionID":"a2V5","BodySize":5}`
+	)
+	body := []byte("hello")
+	bodyLine := `"` + base64.StdEncoding.EncodeToString(body) + `"`
+	get := &gocacheprog.Request{ID: 1, Command: gocacheprog.CmdGet, ActionID: []byte("key")}
+	closeReq := &gocacheprog.Request{ID: 2, Command: gocacheprog.CmdClose}
+	put := &gocacheprog.Request{ID: 3, Command: gocacheprog.CmdPut, ActionID: []byte("key"), BodySize: 5, Body: body}
+	for _, tc := range []struct {
+		name, stream string
+		want         []*gocacheprog.Request
+	}{
+		{"get and close, blank line after each", getLine + "\n\n" + closeLine + "\n\n", []*gocacheprog.Request{get, closeReq}},
+		{"put, blank line before the body", putLine + "\n\n" + bodyLine + "\n", []*gocacheprog.Request{put}},
+		{"get and close, no blank lines", getLine + "\n" + closeLine + "\n", []*gocacheprog.Request{get, closeReq}},
+		{"put, no blank line before the body", putLine + "\n" + bodyLine + "\n", []*gocacheprog.Request{put}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := gocacheprog.NewReader(strings.NewReader(tc.stream))
+			for i, w := range tc.want {
+				if got, err := r.Next(); err != nil || !reflect.DeepEqual(got, w) {
+					t.Fatalf("Next #%d = %+v, %v; want %+v", i, got, err, w)
+				}
+			}
+			if _, err := r.Next(); err != io.EOF {
+				t.Errorf("Next after the last request = %v, want io.EOF", err)
+			}
+		})
+	}
+}
+
 // want is the message each refusal must carry, so a guard that stops firing
 // fails its row.
 func TestReaderErrors(t *testing.T) {
@@ -54,6 +93,7 @@ func TestReaderErrors(t *testing.T) {
 		{"cut object", `{"ID":1,"Command":"get"`, "cut request"},
 		{"malformed object", "{\"ID\":1,\n", "malformed request"},
 		{"body missing", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n", "request 42: body: unexpected EOF"},
+		{"body missing after the separator", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n\n", "request 42: body: unexpected EOF"},
 		{"body not a string", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n123\n", "request 42: body is not a JSON string"},
 		{"body not base64", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n\"abc\"\n", "request 42: body is not base64"},
 		{"body too short", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n\"aGk=\"\n", "request 42: body is 2 bytes, want 3"},
