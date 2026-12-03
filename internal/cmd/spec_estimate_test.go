@@ -288,35 +288,42 @@ func (s *specEstimateRereadStore) Update(id string, opts beads.UpdateOptions) er
 }
 
 // TestStaleAfterWrite runs an estimate whose re-read after its label write sees
-// labels a racing estimate of the same bead wrote. The run removes the racing
-// sp:, sp-rung:, sp-minutes: and sp-large labels, keeps its own, and never names
-// sp-actual: or another label for removal. A failed re-read or removal fails the
-// run before any note is written, so the next run estimates the bead again.
+// labels a racing estimate of the same bead wrote. The run removes every sp:,
+// sp-rung:, sp-minutes: and sp-large label that is not the survivor of the
+// visible labels, and never names sp-actual: or another label for removal. The
+// run's own labels are sp:8, sp-rung:shape-jev and sp-minutes:9.8. A failed
+// re-read or removal fails the run before any note is written, so the next run
+// estimates the bead again.
 func TestStaleAfterWrite(t *testing.T) {
 	t.Parallel()
 	rereadRefused := errors.New("bd show refused")
 	removeRefused := errors.New("bd update refused")
+	ownEstimate := func() *specEstimateStub { return specEstimateSizeStub(8, 9.8, "shape-jev") }
+	noneEstimate := func() *specEstimateStub { return &specEstimateStub{err: errors.New("no inputs")} }
 	tests := []struct {
 		name       string
+		stub       func() *specEstimateStub
 		racing     []string
 		rereadErr  error
 		removeErr  error
 		wantRemove []string
 		wantErr    error
 	}{
-		{name: "a racing sp-minutes beside the run's own is removed", racing: []string{"sp-minutes:11.9"}, wantRemove: []string{"sp-minutes:11.9"}},
-		{name: "a racing sp-large is removed", racing: []string{"sp-large"}, wantRemove: []string{"sp-large"}},
-		{name: "a re-read with only the run's own labels removes nothing"},
-		{name: "sp-actual and an unrelated label are never removed", racing: []string{"sp-actual:8", "gt:task", "sp-minutes:11.9"}, wantRemove: []string{"sp-minutes:11.9"}},
-		{name: "a re-read that errors fails the run", rereadErr: rereadRefused, wantErr: rereadRefused},
-		{name: "a refused removal fails the run", racing: []string{"sp-minutes:11.9"}, removeErr: removeRefused, wantErr: removeRefused},
+		{name: "a racing higher sp-minutes and sp replace the run's own", stub: ownEstimate, racing: []string{"sp-minutes:11.9", "sp:13"}, wantRemove: []string{"sp-minutes:9.8", "sp:8"}},
+		{name: "two sp-rung labels leave the one that sorts last", stub: ownEstimate, racing: []string{"sp-rung:shape-embed", "sp-rung:all"}, wantRemove: []string{"sp-rung:all", "sp-rung:shape-embed"}},
+		{name: "a none outcome's sp-rung:none beside a racing sp-rung:all is kept", stub: noneEstimate, racing: []string{"sp-rung:all"}, wantRemove: []string{"sp-rung:all"}},
+		{name: "sp-large is removed when the surviving minutes do not flag it", stub: ownEstimate, racing: []string{"sp-large"}, wantRemove: []string{"sp-large"}},
+		{name: "sp-large is kept when the surviving minutes flag it", stub: ownEstimate, racing: []string{"sp-minutes:12", "sp-large"}, wantRemove: []string{"sp-minutes:9.8"}},
+		{name: "sp-actual and an unrelated label are never removed", stub: ownEstimate, racing: []string{"sp-actual:8", "gt:task", "sp-minutes:11.9"}, wantRemove: []string{"sp-minutes:9.8"}},
+		{name: "a re-read with only the run's own labels removes nothing", stub: ownEstimate},
+		{name: "a re-read that errors fails the run", stub: ownEstimate, rereadErr: rereadRefused, wantErr: rereadRefused},
+		{name: "a refused removal fails the run", stub: ownEstimate, racing: []string{"sp-minutes:11.9"}, removeErr: removeRefused, wantErr: removeRefused},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			db := specEstimateSeed()
 			store := &specEstimateRereadStore{Fake: db, racing: tc.racing, rereadErr: tc.rereadErr, removeErr: tc.removeErr}
-			stub := specEstimateSizeStub(5, 9.8, "shape-jev")
-			err := runSpecEstimateOn(&bytes.Buffer{}, "gt-est", store, specEstimateOpts{}, specEstimateRunnerFor(stub))
+			err := runSpecEstimateOn(&bytes.Buffer{}, "gt-est", store, specEstimateOpts{}, specEstimateRunnerFor(tc.stub()))
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("runSpecEstimateOn error = %v, want %v", err, tc.wantErr)
@@ -329,11 +336,12 @@ func TestStaleAfterWrite(t *testing.T) {
 			if err != nil {
 				t.Fatalf("runSpecEstimateOn: %v", err)
 			}
-			if !slices.Equal(store.removed, tc.wantRemove) {
-				t.Errorf("removed labels = %v, want %v", store.removed, tc.wantRemove)
-			}
-			if got := specEstimateLabelsOn(t, db); !slices.Contains(got, "sp:5") || !slices.Contains(got, "sp-minutes:9.8") {
-				t.Errorf("labels = %v, want the run's own sp:5 and sp-minutes:9.8", got)
+			got := slices.Clone(store.removed)
+			slices.Sort(got)
+			want := slices.Clone(tc.wantRemove)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("removed labels = %v, want %v", got, want)
 			}
 		})
 	}
