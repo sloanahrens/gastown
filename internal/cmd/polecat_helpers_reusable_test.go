@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // A missing cleanup_status is reusable only as the one blocker with every other
@@ -58,22 +59,19 @@ func TestCheckPolecatSafetyReusable(t *testing.T) {
 			town := t.TempDir()
 			r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 			fake := mrlessBeads{beadsfake.New()}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := fake.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateSpawning),
-					Agent: sandboxSeatAgent, Branch: "polecat/ember/gt-a+x", LastSourceIssue: "gt-work",
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
+			// The seat's facts live in its intent record. A record cannot hold
+			// spawning, and a turn-end state with no work bead answers with no
+			// hook; the branch the sandbox pushed is the probe's answer, read
+			// from the sandbox record rather than the bead.
+			seatrecord.Write(t, town, "gastown", "ember", seatrecord.Fields{
+				AgentState: "done", Agent: sandboxSeatAgent, LastSourceIssue: "gt-work",
+			})
 			if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 				t.Fatal(err)
 			}
 			env := sandboxSeatEnv{
 				probe: func(string, string) (polecat.LiveGitState, bool) {
-					return polecat.SandboxSeatGitState("", tt.running, nil, "gt-ember"), true
+					return polecat.SandboxSeatGitState("polecat/ember/gt-a+x", tt.running, nil, "gt-ember"), true
 				},
 				hostGitState: gatewayOnlySeat,
 				remoteBranch: func(string, string) (bool, error) { return true, nil },
