@@ -328,13 +328,6 @@ func dashboardRuntimeDir(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime")
 }
 
-// dashboardWatchDir is the town's watch directory, where the hub keeps the
-// DeepSeek spend reading current for the hourly snapshot, gt tail and gt
-// report: <town>/.runtime/watch.
-func dashboardWatchDir(townRoot string) string {
-	return filepath.Join(dashboardRuntimeDir(townRoot), "watch")
-}
-
 // dashboardKeptEvents returns the reader that puts the alerts the town's
 // dashboard events file holds into the hub as it starts, so the EVENTS feed
 // opens with what the daemon kept instead of watching it arrive as news. The
@@ -618,7 +611,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		Disk:           func() *dashboard.Disk { return dashboard.ReadDisk(dashboardRuntimeDir(townRoot), time.Now()) },
 		Spend:          spend,
 		SpendReason:    spendReason,
-		WatchDir:       dashboardWatchDir(townRoot),
 		SpendHours:     dashboardSpendHours(),
 		JevSpend:       dashboardJevSpend(jevSpendArgv),
 		Jobs:           dashboardJobs(jobsArgv(), execSpend),

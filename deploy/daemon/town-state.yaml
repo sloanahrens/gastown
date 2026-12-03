@@ -327,7 +327,7 @@ entries:
     why: the Claude plan samples ~/.claude/statusline-command.sh appends, with the closeouts and trim gt dashboard writes (internal/dashboard/claude_plan_month.go)
   - path: .runtime/watch
     owner: daemon
-    why: the watch feed gt tail and gt report read (internal/cmd/tail_sources.go); gt dashboard rewrites spend.json there while a page is open (internal/cmd/dashboard.go)
+    why: the watch feed gt tail and gt report read (internal/cmd/tail_sources.go); the daemon's balance patrol rewrites spend.json there (internal/dashboard/spend_watch.go WriteSpendReading)
   - path: .runtime/jev-dataset
     owner: daemon
     why: the dataset tables gt jev dataset writes (internal/jev/dataset/dataset.go)

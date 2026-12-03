@@ -16,28 +16,6 @@ import (
 // spendWatchNow is the instant every watch-file fixture is written at.
 var spendWatchNow = time.Date(2026, 11, 1, 17, 4, 5, 0, time.UTC)
 
-// spendSampleStamp is the last_sample the spend report fixture names, in the
-// ledger's own minute-stamped local form.
-const spendSampleStamp = "2026-11-01T16:04"
-
-// spendReport is the spend tool's report with a balance, its two paces and the
-// newest sample it read.
-func spendReport(t *testing.T, balance, perHour1h, perHour24h float64) json.RawMessage {
-	t.Helper()
-	raw, err := json.Marshal(map[string]any{
-		"balance":                 balance,
-		"pace_1h":                 map[string]any{"per_hour": perHour1h},
-		"pace_24h":                map[string]any{"per_hour": perHour24h},
-		"cash":                    60.0,
-		"credit":                  14.55,
-		"per_day":                 map[string]any{},
-		"runway_days_at_24h_pace": 20.0,
-		"last_sample":             spendSampleStamp,
-	})
-	require.NoError(t, err)
-	return raw
-}
-
 // spendWatchDoc reads the watch file back the way the snapshot, gt tail and gt
 // report read it.
 type spendWatchDoc struct {
@@ -53,25 +31,6 @@ func readSpendWatch(t *testing.T, dir string) (spendWatchDoc, []byte) {
 	var doc spendWatchDoc
 	require.NoError(t, json.Unmarshal(data, &doc), "the watch file does not parse")
 	return doc, data
-}
-
-// A spend poll writes nothing into the watch directory: the daemon's balance
-// patrol writes the reading through WriteSpendReading (gt-fmaqha).
-func TestPollSpendWritesNoFile(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	h := NewHub(Config{
-		Now:      func() time.Time { return spendWatchNow },
-		Spend:    func() json.RawMessage { return spendReport(t, 74.55, 1.25, 2.5) },
-		WatchDir: dir,
-	})
-
-	h.pollSpend()
-
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	assert.Empty(t, entries, "a spend poll wrote %d entries into the watch directory", len(entries))
 }
 
 func TestSpendFileWriteIsAtomic(t *testing.T) {
