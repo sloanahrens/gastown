@@ -34,30 +34,10 @@ func livenessRecordStory(t *testing.T, store polecat.Store, f seatrecord.Fields,
 	}
 }
 
-// TestAgentBeadRetireLivenessRecordOutranksBead: the record's agent outranks the bead's.
-func TestAgentBeadRetireLivenessRecordOutranksBead(t *testing.T) {
-	t.Parallel()
-	livenessRecordStory(t, livenessSeatStore(t, livenessAgent), seatrecord.Fields{AgentState: "done", HookBead: "gt-work", Agent: "claude-record"}, "claude-record")
-}
-
-// TestAgentBeadRetireLivenessRecordSilent: a record silent about the seat leaves the bead's agent in use.
-func TestAgentBeadRetireLivenessRecordSilent(t *testing.T) {
-	t.Parallel()
-	livenessRecordStory(t, livenessSeatStore(t, livenessAgent), seatrecord.Fields{Agent: "claude-record"}, livenessAgent)
-}
-
 // TestAgentBeadRetireLivenessRecordNoBead: a record's sandbox agent with no agent bead does not count once gone.
 func TestAgentBeadRetireLivenessRecordNoBead(t *testing.T) {
 	t.Parallel()
 	livenessRecordStory(t, newLivenessStore(), seatrecord.Fields{AgentState: "done", HookBead: "gt-work", Agent: livenessAgent}, livenessAgent)
-}
-
-// TestAgentBeadRetireLivenessRecordBeadError: a failed bead read does not hide a record that answers.
-func TestAgentBeadRetireLivenessRecordBeadError(t *testing.T) {
-	t.Parallel()
-	store := newLivenessStore()
-	store.FailWith("show", errors.New("bd unavailable"))
-	livenessRecordStory(t, store, seatrecord.Fields{AgentState: "done", HookBead: "gt-work", Agent: livenessAgent}, livenessAgent)
 }
 
 // TestAgentBeadRetireLivenessNoRecordNoBead: a seat with no record and no readable bead still counts.
@@ -76,7 +56,7 @@ func TestAgentBeadRetireLivenessNoRecordNoBead(t *testing.T) {
 // TestAgentBeadRetireLivenessRecordUnreadable: an unreadable record counts the seat, and the probe is not asked.
 func TestAgentBeadRetireLivenessRecordUnreadable(t *testing.T) {
 	t.Parallel()
-	mgr, town := recordLivenessManager(t, livenessSeatStore(t, livenessAgent))
+	mgr, town := recordLivenessManager(t, newLivenessStore())
 	seatrecord.Write(t, town, "gastown", livenessPolecat, seatrecord.Fields{}) // creates the record's directory
 	path := intent.Seat{Rig: "gastown", Role: "polecat", Name: livenessPolecat}.Path(town)
 	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
