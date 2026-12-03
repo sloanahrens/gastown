@@ -569,6 +569,46 @@ func TestExists(t *testing.T) {
 	}
 }
 
+// IsNotFound is true only for the gateway's not-found status, read through Get
+// the way Exists reads it. The error keeps the runner's error and its message.
+func TestIsNotFound(t *testing.T) {
+	t.Parallel()
+	failed := errors.New("exit status 1")
+	tests := []struct {
+		name   string
+		reply  string
+		stderr string
+		err    error
+		want   bool
+	}{
+		{name: "not_found", stderr: `Error:   × code: 'Some requested entity was not found', message: "sandbox not found"`, err: failed, want: true},
+		{name: "not_found_words_outside_the_status", stderr: "proxy: sandbox not found in route cache", err: failed},
+		{name: "timeout", err: context.DeadlineExceeded},
+		{name: "present", reply: `{"name":"x","phase":"Ready"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cli, f := newFakeCLI()
+			f.Reply = map[string]string{"get": tt.reply}
+			f.Stderr = map[string]string{"get": tt.stderr}
+			if tt.err != nil {
+				f.Err = map[string]error{"get": tt.err}
+			}
+			_, err := cli.Get(context.Background(), "x")
+			if got := IsNotFound(err); got != tt.want {
+				t.Fatalf("IsNotFound(%v) = %v, want %v", err, got, tt.want)
+			}
+			if tt.stderr != "" && !strings.Contains(err.Error(), tt.stderr) {
+				t.Errorf("err %q drops the stderr it wrapped", err)
+			}
+			if tt.err != nil && !errors.Is(err, tt.err) {
+				t.Errorf("err %v does not wrap the runner error", err)
+			}
+		})
+	}
+}
+
 // --no-keep and --output are mutually exclusive in openshell, so a NoKeep create
 // asks for no JSON, and every other create still does.
 func TestCreateNoKeepOmitsOutputJSON(t *testing.T) {

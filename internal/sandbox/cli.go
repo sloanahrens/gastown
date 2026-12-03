@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -112,9 +113,26 @@ func (c *CLI) run(ctx context.Context, timeout time.Duration, verb string, argv 
 	stdout, stderr, err := c.runner()(ctx, argv, stdin, env)
 	stderr = redactEnv(stderr, env)
 	if err != nil {
-		return stdout, stderr, commandError(verb, err, stderr)
+		cerr := commandError(verb, err, stderr)
+		if isNotFoundReply(stderr) {
+			return stdout, stderr, &notFoundError{cerr}
+		}
+		return stdout, stderr, cerr
 	}
 	return stdout, stderr, nil
+}
+
+// notFoundError is a failed call whose stderr carries the gateway's not-found
+// status; it keeps the call's message and its Unwrap chain (gt-0lxz9v).
+type notFoundError struct{ error }
+
+func (e *notFoundError) Unwrap() error { return e.error }
+
+// IsNotFound reports whether err is the not-found answer that Exists reads as
+// absent. A timeout and a nil error are not (gt-0lxz9v).
+func IsNotFound(err error) bool {
+	var nf *notFoundError
+	return errors.As(err, &nf)
 }
 
 // redactEnv replaces each value carried in env with [redacted], so a stderr

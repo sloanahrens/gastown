@@ -93,6 +93,10 @@ func NewSandboxSeatProbeWithPhase(townRoot string, exists func(gateway, name str
 			found, existsErr := exists(gateway, sessionName)
 			if phase != nil && found && existsErr == nil {
 				st, phaseErr := phase(gateway, sessionName)
+				if sandbox.IsNotFound(phaseErr) {
+					// The sandbox went between the two reads: gone, as Exists reads it (gt-0lxz9v).
+					return SandboxSeatGitState("", false, nil, sessionName), true
+				}
 				return SandboxSeatPhaseGitState("", sessionName, st.Phase, phaseErr), true
 			}
 			return SandboxSeatGitState("", found, existsErr, sessionName), true

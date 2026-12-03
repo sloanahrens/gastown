@@ -1,6 +1,7 @@
 package polecat
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/sandbox"
 )
 
 // A sandbox seat's git answer comes from the gateway. While the sandbox runs
@@ -147,6 +149,46 @@ func TestNewSandboxSeatProbe(t *testing.T) {
 			}
 			if !tt.wantOK && len(asked) != 0 {
 				t.Errorf("gateway asked %v about a seat that is no sandbox seat", asked)
+			}
+		})
+	}
+
+	// A sandbox the existence read finds is judged by its phase. A phase read
+	// that answers not-found means it went in between, so it is gone; any other
+	// phase error, or a Stopped phase, stays unknown (gt-0lxz9v).
+	notFound := `Error:   × code: 'Some requested entity was not found', message: "sandbox not found"`
+	for _, tt := range []struct {
+		name        string
+		phaseReply  string
+		phaseErr    error
+		phaseStderr string
+		wantSource  string
+		wantReason  string
+	}{
+		{"running_is_unknown", `{"name":"gt-toast","phase":"Running"}`, nil, "", GitStateSourceUnknown, "git state lives in the running sandbox"},
+		{"gone_between_reads", "", errors.New("exit status 1"), notFound, GitStateSourceLive, ""},
+		{"phase_read_fails", "", errors.New("exit status 1"), "transport error: connection refused", GitStateSourceUnknown, "cannot ask the gateway for the sandbox's phase"},
+		{"phase_read_times_out", "", context.DeadlineExceeded, "", GitStateSourceUnknown, "cannot ask the gateway for the sandbox's phase"},
+		{"stopped_is_unknown", `{"name":"gt-toast","phase":"Stopped"}`, nil, "", GitStateSourceUnknown, "stopped sandbox"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := writeTownSettings(t, sandboxSeatSettings)
+			gateway := &sandbox.Fake{
+				Reply:  map[string]string{"get": tt.phaseReply},
+				Err:    map[string]error{"get": tt.phaseErr},
+				Stderr: map[string]string{"get": tt.phaseStderr},
+			}
+			probe := NewSandboxSeatProbeWithPhase(town,
+				func(string, string) (bool, error) { return true, nil },
+				func(gw, name string) (sandbox.Status, error) {
+					return (&sandbox.CLI{Gateway: gw, Run: gateway.Runner()}).Get(context.Background(), name)
+				})
+
+			got, ok := probe("deepseek-flash-sandbox", "gt-toast")
+
+			if !ok || got.Source != tt.wantSource || !strings.Contains(got.FailedReason, tt.wantReason) {
+				t.Errorf("state %+v (ok %v): want source %q with reason containing %q", got, ok, tt.wantSource, tt.wantReason)
 			}
 		})
 	}
