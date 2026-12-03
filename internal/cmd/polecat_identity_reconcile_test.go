@@ -275,7 +275,7 @@ func TestAgentBeadRetireRigRowKeepsTownRefusal(t *testing.T) {
 	runRigRowCases(t, []rigRowCase{
 		{name: "rig path refuses a town-routed record", id: "hq-deacon", apply: true, deleteOnly: true, wantErr: "routes to the town database"},
 		{name: "--rig-row without --delete-only is refused", id: garnetID, status: beads.StatusClosed, fields: &beads.AgentFields{AgentState: string(beads.AgentStateDone)}, apply: true, wantErr: "--delete-only"},
-		{name: "--rig-row without an id is refused", id: "", apply: true, deleteOnly: true, wantErr: "requires an id"},
+		{name: "--rig-row without an id is refused", id: "", apply: true, deleteOnly: true, wantErr: "an id is required"},
 	})
 }
 

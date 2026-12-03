@@ -23,7 +23,7 @@ var (
 
 var polecatIdentityReconcileCmd = &cobra.Command{
 	Use:   "reconcile [<rig>/<name>]",
-	Short: "Delete a finished legacy agent-bead record from its database",
+	Short: "Delete a finished legacy agent-bead record from the town database",
 	Long: `Deletes ONE retired agent-bead row from the town database (gt-a6g, P5).
 
 The merge, archive and verify paths are retired with the agent beads: only
