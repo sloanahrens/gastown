@@ -29,7 +29,7 @@ func controlClusterValues() Values {
 		DindResources:       Share{CPU: "16", Memory: "20Gi"},
 		DindRequests:        Share{CPU: "4", Memory: "10Gi"},
 		CPUQuota:            "8",
-		GoCacheProg:         true,
+		GoCacheProg:         false,
 		GoCacheProgMaxBytes: 21474836480,
 	}
 }
@@ -86,34 +86,29 @@ func TestControlValuesMatchTheCluster(t *testing.T) {
 	}
 }
 
-// TestControlValuesSwitchTheCacheProgramOn drives the production path: the
-// control cluster's values switch the Go build cache program on at the
-// operator's 20 GiB cap, and Build(ControlValues()) renders the exact
-// GOCACHEPROG command, the program's mount and its valid_volumes row.
-// TestGoCacheProgRenders drives the renderer through a synthetic values file;
-// this one holds the checked-in control values to the switch, so dropping
-// either key from values.control.yaml leaves all three unrendered and the test
-// is red.
-func TestControlValuesSwitchTheCacheProgramOn(t *testing.T) {
+// TestControlValuesLeaveTheCacheProgramOff drives the production path: the
+// control cluster's values leave the Go build cache program off, so
+// Build(ControlValues()) renders no GOCACHEPROG command, no program mount and
+// no valid_volumes row. TestGoCacheProgRenders drives the renderer through a
+// synthetic values file; this one holds the checked-in control values to the
+// switch, so switching the program back on in values.control.yaml without
+// updating the record fails on the entry the render then carries.
+func TestControlValuesLeaveTheCacheProgramOff(t *testing.T) {
 	t.Parallel()
-	const (
-		wantEnv   = "/usr/local/bin/gt-gocacheprog -dir /home/ci/.cache/gt-gocacheprog -max-bytes 21474836480"
-		wantMount = "/home/ci/.cache/gt-gocacheprog"
-		volume    = "ci-gocacheprog"
-	)
+	const volume = "ci-gocacheprog"
 	v, err := ControlValues()
 	if err != nil {
 		t.Fatalf("ControlValues: %v", err)
 	}
 	doc := decodeConfig(t, mustBuild(t, v))
-	if got := doc.Runner.Envs["GOCACHEPROG"]; got != wantEnv {
-		t.Errorf("the control values' GOCACHEPROG = %q, want %q", got, wantEnv)
+	if got, ok := doc.Runner.Envs["GOCACHEPROG"]; ok {
+		t.Errorf("the control values' GOCACHEPROG = %q, want no environment entry", got)
 	}
-	if got := optionMounts(t, doc.Container.Options)[volume]; got != wantMount {
-		t.Errorf("the job containers mount %q at %q, want %q", volume, got, wantMount)
+	if got, ok := optionMounts(t, doc.Container.Options)[volume]; ok {
+		t.Errorf("the job containers mount %q at %q, want no mount", volume, got)
 	}
-	if !slices.Contains(doc.Container.ValidVolumes, volume) {
-		t.Errorf("valid_volumes = %q, want it to list %q", doc.Container.ValidVolumes, volume)
+	if slices.Contains(doc.Container.ValidVolumes, volume) {
+		t.Errorf("valid_volumes = %q, want it to omit %q", doc.Container.ValidVolumes, volume)
 	}
 }
 
