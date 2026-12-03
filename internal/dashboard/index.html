@@ -4484,7 +4484,7 @@ function costUsage(box, u) {
   // How old the records are: AsOf is the newest instant a record ends at, so an
   // old stamp means the newest numbers in the folds are that old, and the fold
   // says so.
-  const counts = (u.unmatched || 0) + " unmatched · " + (u.incomplete || 0) + " incomplete · " + (u.skipped || 0) + " skipped";
+  const counts = (u.incomplete || 0) + " incomplete · " + (u.skipped || 0) + " skipped";
   const quality = panelFold(box, "cost.quality", "Data quality", counts);
   if (neverRead(u.as_of)) quality.body.append(el("div", "empty warnc", "never scanned"));
   else {
