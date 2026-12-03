@@ -1188,3 +1188,101 @@ func TestPodDaemonSwapInClusterOmitsContext(t *testing.T) {
 		}
 	})
 }
+
+func TestPodDaemonSwapKeepDigestArgs(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		args    []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "one flag sets its element",
+			args: []string{"prune", "--keep-digest", "sha256:old", "--dry-run=false"},
+			want: []string{"prune", "--keep-digest", "sha256:new", "--dry-run=false"},
+		},
+		{
+			name: "two flags set both elements",
+			args: []string{"--keep-digest", "sha256:a", "--keep-digest", "sha256:b"},
+			want: []string{"--keep-digest", "sha256:new", "--keep-digest", "sha256:new"},
+		},
+		{
+			name:    "no flag is an error",
+			args:    []string{"prune", "--dry-run=false"},
+			wantErr: true,
+		},
+		{
+			name:    "a list ending on the flag is an error",
+			args:    []string{"prune", "--keep-digest"},
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := keepDigestArgs(tc.args, "sha256:new")
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("keepDigestArgs(%q) = %q, want an error", tc.args, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("keepDigestArgs(%q): %v", tc.args, err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("keepDigestArgs(%q) = %q, want %q", tc.args, got, tc.want)
+			}
+		})
+	}
+
+	t.Run("the input list is unchanged after a call", func(t *testing.T) {
+		t.Parallel()
+		args := []string{"prune", "--keep-digest", "sha256:old"}
+		before := slices.Clone(args)
+		if _, err := keepDigestArgs(args, "sha256:new"); err != nil {
+			t.Fatalf("keepDigestArgs: %v", err)
+		}
+		if !slices.Equal(args, before) {
+			t.Errorf("input = %q, want it unchanged as %q", args, before)
+		}
+	})
+}
+
+func TestPodDaemonSwapCronJobPatch(t *testing.T) {
+	t.Parallel()
+	args := []string{"prune", "--keep-digest", "sha256:new"}
+	raw, err := json.Marshal(cronJobPatch("registry.example/gt:new", args))
+	if err != nil {
+		t.Fatalf("encoding the patch: %v", err)
+	}
+	var body struct {
+		Spec struct {
+			JobTemplate struct {
+				Spec struct {
+					Template struct {
+						Spec struct {
+							Containers []struct {
+								Name  string   `json:"name"`
+								Image string   `json:"image"`
+								Args  []string `json:"args"`
+							} `json:"containers"`
+						} `json:"spec"`
+					} `json:"template"`
+				} `json:"spec"`
+			} `json:"jobTemplate"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("patch is not JSON: %v", err)
+	}
+	containers := body.Spec.JobTemplate.Spec.Template.Spec.Containers
+	if len(containers) != 1 {
+		t.Fatalf("containers = %+v, want the one prune container", containers)
+	}
+	c := containers[0]
+	if c.Name != "prune" || c.Image != "registry.example/gt:new" || !slices.Equal(c.Args, args) {
+		t.Errorf("container = %+v, want name prune, image registry.example/gt:new, and args %q", c, args)
+	}
+}

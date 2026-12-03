@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -650,4 +651,46 @@ func podCrashContainerName(pod podCrashItem) string {
 		return pod.Status.ContainerStatuses[0].Name
 	}
 	return "pod " + pod.Metadata.Name
+}
+
+// registryPruneCronJob is the CronJob that prunes the registry from the daemon
+// image. Its prune container runs the prune, and the element after --keep-digest
+// in its args is the digest the prune keeps.
+const (
+	registryPruneCronJob   = "gt-registry-prune"
+	registryPruneContainer = "prune"
+	pruneKeepDigestFlag    = "--keep-digest"
+)
+
+// keepDigestArgs returns args with the element after each --keep-digest set to
+// digest. The list must hold a --keep-digest with an element after it: a prune
+// whose digest cannot be found is not one the swap may patch. The input is not
+// changed.
+func keepDigestArgs(args []string, digest string) ([]string, error) {
+	next := slices.Clone(args)
+	found := false
+	for i, arg := range args {
+		if arg != pruneKeepDigestFlag {
+			continue
+		}
+		if i+1 == len(args) {
+			return nil, errors.New("the list ends on --keep-digest with no digest after it, so nothing is patched")
+		}
+		next[i+1] = digest
+		found = true
+	}
+	if !found {
+		return nil, errors.New("the list has no --keep-digest, so nothing is patched")
+	}
+	return next, nil
+}
+
+// cronJobPatch is the strategic-merge patch that sets the image and the args of the
+// registry prune CronJob's prune container in its job template. A strategic merge
+// replaces a container's args as one list, so args is the whole list.
+func cronJobPatch(image string, args []string) map[string]any {
+	container := map[string]any{"name": registryPruneContainer, "image": image, "args": args}
+	podSpec := map[string]any{"containers": []map[string]any{container}}
+	job := map[string]any{"spec": map[string]any{"template": map[string]any{"spec": podSpec}}}
+	return map[string]any{"spec": map[string]any{"jobTemplate": job}}
 }
