@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,7 +75,11 @@ func TestAgentBeadRetireGitStateSilentAndError(t *testing.T) {
 		{
 			name: "an unreadable record is an error",
 			setup: func(t *testing.T, town string) {
-				if err := os.WriteFile(intent.Seat{Rig: "gastown", Role: "polecat", Name: "nux"}.Path(town), []byte(`{"turn_state": "done"`), 0o644); err != nil {
+				path := intent.Seat{Rig: "gastown", Role: "polecat", Name: "nux"}.Path(town)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatalf("creating the intent record directory: %v", err)
+				}
+				if err := os.WriteFile(path, []byte(`{"turn_state": "done"`), 0o644); err != nil {
 					t.Fatalf("writing the malformed record: %v", err)
 				}
 			},
