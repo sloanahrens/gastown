@@ -1263,9 +1263,7 @@ func TestTownClusterDriftReportsTheGateRunnersDindShareAndItsQuota(t *testing.T)
 	t.Parallel()
 	recorded := driftRunnerRecorded(t)
 	six := driftControlRunner(t, "6")
-	if _, err := forgejorunner.Build(six); err != nil {
-		t.Fatalf("rendering the runner from a dind share of 6: %v", err)
-	}
+	built := mustBuildRunner(t, six)
 	deploymentLine := "deployment/" + forgejorunner.Name + ": "
 	configLine := "configmap/" + forgejorunner.Name + "-config: "
 	d, out, town := driftTestSeams(t, nil)
@@ -1276,7 +1274,10 @@ func TestTownClusterDriftReportsTheGateRunnersDindShareAndItsQuota(t *testing.T)
 	if got := driftExit(err); got != 1 {
 		t.Fatalf("exit = %d, want 1 (err: %v); printed:\n%s", got, err, out.String())
 	}
+	live := driftTemplateMeta(recorded["deployment/"+forgejorunner.Name])["annotations"].(map[string]any)
 	wantLines := []string{
+		deploymentLine + driftWantDifference(t, "spec.template.metadata.annotations.gt.dev/config-digest",
+			built.Deployment.Spec.Template.Metadata.Annotations["gt.dev/config-digest"], live["gt.dev/config-digest"]),
 		deploymentLine + driftWantDifference(t, "spec.template.spec.initContainers[name=dind].resources.limits.cpu", "6", "16"),
 		deploymentLine + driftWantDifference(t, "spec.template.spec.initContainers[name=dind].resources.requests.cpu", "6", "4"),
 		configLine + "data.config.yml:",

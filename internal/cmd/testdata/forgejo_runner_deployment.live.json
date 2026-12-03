@@ -31,6 +31,7 @@
     "template": {
       "metadata": {
         "annotations": {
+          "gt.dev/config-digest": "sha256:3cb322af0320",
           "kubectl.kubernetes.io/restartedAt": "2026-11-15T10:30:00Z"
         },
         "creationTimestamp": null,

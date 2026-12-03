@@ -26,6 +26,7 @@
 package forgejorunner
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -108,6 +109,12 @@ const (
 	configDir        = "/config"
 	configKey        = "config.yml"
 	containerNetwork = "host"
+
+	// configDigestAnnotation is the pod template annotation carrying a digest of
+	// the rendered config.yml: a ConfigMap change alone moves the template and
+	// Recreate rolls the pod (gt-mf71ao), since act_runner reads it only at start.
+	// The digest is 12 hex characters, below the secret scan's 32-character run.
+	configDigestAnnotation = "gt.dev/config-digest"
 
 	// dindInsecureRegistry is the engine argument that lets a job pull from
 	// Forgejo's package registry: it listens on the HTTP port 3000, which no
@@ -269,6 +276,7 @@ func Build(v Values) (Manifests, error) {
 	if err != nil {
 		return Manifests{}, err
 	}
+	podAnnotations := map[string]string{configDigestAnnotation: configDigest(config)}
 	shareProcessNamespace := true
 
 	return Manifests{
@@ -290,7 +298,7 @@ func Build(v Values) (Manifests, error) {
 				Strategy: DeploymentStrategy{Type: Recreate},
 				Selector: LabelSelector{MatchLabels: selectorLabels(v.Name)},
 				Template: PodTemplate{
-					Metadata: TemplateMeta{Labels: labels(v.Name)},
+					Metadata: TemplateMeta{Labels: labels(v.Name), Annotations: podAnnotations},
 					Spec: PodSpec{
 						PriorityClassName:             PriorityClassName,
 						TerminationGracePeriodSeconds: TerminationGrace,
@@ -694,6 +702,14 @@ func configYAML(v Values) (string, error) {
 	return b.String(), nil
 }
 
+// configDigest is the annotation value for a rendered config.yml: the first 6
+// bytes of its sha256 as 12 hex characters, the fingerprint form describe uses.
+// It hashes the same string the ConfigMap's data carries, so the two cannot drift.
+func configDigest(config string) string {
+	sum := sha256.Sum256([]byte(config))
+	return fmt.Sprintf("sha256:%x", sum[:6])
+}
+
 // gocacheprogValue is the GOCACHEPROG command runner.envs carries: the program,
 // its store directory and the store's cap in bytes.
 func gocacheprogValue(v Values) string {
@@ -801,9 +817,11 @@ type ObjectMeta struct {
 	Labels    map[string]string `yaml:"labels,omitempty"`
 }
 
-// TemplateMeta is a pod template's metadata: labels, and no name or namespace.
+// TemplateMeta is a pod template's metadata: labels and annotations, and no
+// name or namespace.
 type TemplateMeta struct {
-	Labels map[string]string `yaml:"labels"`
+	Labels      map[string]string `yaml:"labels"`
+	Annotations map[string]string `yaml:"annotations,omitempty"`
 }
 
 // LabelSelector is the subset of a selector the Deployment sets.
