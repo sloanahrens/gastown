@@ -1309,7 +1309,12 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 	case "awaiting-gate", "paused":
 		return skip("agent_state " + state + ": held by the polecat")
-	case "done", "nuked":
+	case "done":
+		// A done record over live, unsubmitted work is a turn that ended without
+		// finishing (gt-tvxjjv), so resume it the way a DEFERRED exit is resumed
+		// rather than leaving the bead dead until an operator notices (gt-xj115u).
+		recovery = ExitDeferred
+	case "nuked":
 		return skip("agent_state " + state + ": stopped on purpose")
 	}
 	if hb := s.env.Heartbeat(rig, name); hb != nil {

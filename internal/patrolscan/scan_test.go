@@ -1560,7 +1560,7 @@ func TestNoRestartCases(t *testing.T) {
 		}, OutcomeSkipped},
 		{"agent_state awaiting-gate (hazard 1)", func(env *fakeEnv) { env.agents["ruby"] = AgentRecord{State: "awaiting-gate"} }, OutcomeSkipped},
 		{"agent_state paused (hazard 1)", func(env *fakeEnv) { env.agents["ruby"] = AgentRecord{State: "paused"} }, OutcomeSkipped},
-		{"agent_state done", func(env *fakeEnv) { env.agents["ruby"] = AgentRecord{State: "done"} }, OutcomeSkipped},
+		{"agent_state nuked", func(env *fakeEnv) { env.agents["ruby"] = AgentRecord{State: "nuked"} }, OutcomeSkipped},
 		{"agent bead unreadable (hazard 3)", func(env *fakeEnv) {
 			env.stateErr["ruby"] = errors.New("bd show: exit status 1")
 		}, OutcomeUnknown},
@@ -1624,6 +1624,58 @@ func TestNoRestartCases(t *testing.T) {
 			}
 			if got := seatFinding(t, r, "ruby").Outcome; got != tc.outcome {
 				t.Fatalf("outcome = %q, want %q. report: %v", got, tc.outcome, r.Lines())
+			}
+		})
+	}
+}
+
+// A seat whose record says done over a live, unsubmitted bead ended its turn
+// without finishing (gt-tvxjjv), so patrol_scan restarts it as a recovery
+// (gt-xj115u): the done close grace holds, and a death not yet confirmed waits.
+func TestDoneRecordOverLiveBeadRestartsAsRecovery(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		samples int
+		grace   time.Duration
+		doneAge time.Duration
+		want    Outcome
+		detail  string
+	}{
+		{name: "done record, hooked unsubmitted bead, death confirmed", want: OutcomeRestarted},
+		{name: "done record, the seat's own done event for this bead is 1 minute old, DoneCloseGrace 5 minutes",
+			grace: 5 * time.Minute, doneAge: time.Minute, want: OutcomeSkipped, detail: "the seat ran gt done for it"},
+		{name: "done record, death not yet confirmed", samples: 1, want: OutcomeWaiting},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := newFake()
+			deadWithWork(env, "ruby")
+			env.agents["ruby"] = AgentRecord{State: "done"}
+			if tc.samples > 0 {
+				env.verdicts["ruby"] = dead(tc.samples)
+			}
+			s := scanner(env, nil)
+			if tc.grace > 0 {
+				s = New(env, memLedger{}, Options{
+					Now:            func() time.Time { return now },
+					SeatCap:        env.seatCapFor,
+					DoneCloseGrace: tc.grace,
+					DoneAge: func(_, _, _ string, _ time.Time) (time.Duration, bool) {
+						return tc.doneAge, tc.grace > 0
+					},
+				})
+			}
+			r := s.Tick("gastown")
+			f := seatFinding(t, r, "ruby")
+			if f.Outcome != tc.want {
+				t.Fatalf("outcome = %v, want %v. report: %v", f.Outcome, tc.want, r.Lines())
+			}
+			if got := strings.Join(env.restarts, ","); (got == "ruby") != (tc.want == OutcomeRestarted) {
+				t.Fatalf("restarts = %q, want restarted=%v", got, tc.want == OutcomeRestarted)
+			}
+			if tc.detail != "" && !strings.Contains(f.Detail, tc.detail) {
+				t.Fatalf("detail = %q, want it to name %q", f.Detail, tc.detail)
 			}
 		})
 	}
