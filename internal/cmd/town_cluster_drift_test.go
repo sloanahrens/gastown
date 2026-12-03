@@ -1277,6 +1277,8 @@ func TestTownClusterDriftReportsTheGateRunnersDindShareAndItsQuota(t *testing.T)
 		t.Fatalf("exit = %d, want 1 (err: %v); printed:\n%s", got, err, out.String())
 	}
 	wantLines := []string{
+		deploymentLine + driftWantDifference(t, "spec.template.metadata.annotations.gt.dev/config-digest",
+			mustBuildRunner(t, six).Deployment.Spec.Template.Metadata.Annotations["gt.dev/config-digest"], driftTemplateMeta(recorded["deployment/"+forgejorunner.Name])["annotations"].(map[string]any)["gt.dev/config-digest"]),
 		deploymentLine + driftWantDifference(t, "spec.template.spec.initContainers[name=dind].resources.limits.cpu", "6", "16"),
 		deploymentLine + driftWantDifference(t, "spec.template.spec.initContainers[name=dind].resources.requests.cpu", "6", "4"),
 		configLine + "data.config.yml:",
