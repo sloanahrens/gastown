@@ -13,16 +13,21 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// TestIntegrationCheckRecoveryMissingCleanupStatusEscape is the cmd-level test for the
-// gt-ui2x escape (gt-2ugv): a polecat whose agent bead was read but never
+// TestIntegrationCheckRecoveryMissingCleanupStatusEscape is the cmd-level test
+// for the gt-ui2x escape (gt-2ugv): an agent bead that was read but never
 // recorded a cleanup_status may clear check-recovery's verdict once a live
 // probe of its worktree and the bead's own facts prove nothing is at risk.
+// The full check answers the seat's facts from its intent record and reads no
+// agent bead, so the escape's agent-bead-read precondition never holds for a
+// record: a missing cleanup_status on a record answer keeps blocking, and the
+// escape belongs to the agent-bead list path only.
 // The escape's unit tests (ResolveIgnoreCleanupStatus, NewWorkstateInput) and
 // the `gt polecat list` end-to-end table both pass with the escape wired wrong
-// in checkRecoveryForPolecat, the fact-gathering `gt polecat nuke` and the
-// witness read the verdict from. So this drives checkRecoveryForPolecat itself
-// with a real worktree and an beadsfake database, and pins both sides: the escape
-// clears the missing status, and every other blocker still holds.
+// in checkRecoveryForPolecatWith, the body the fact-gathering `gt polecat nuke`
+// and the witness read the verdict from. So this drives
+// checkRecoveryForPolecatWith itself with each row's record, a real worktree and
+// a beadsfake database, and pins that a record answer never clears the missing
+// status while every other blocker still holds.
 func TestIntegrationCheckRecoveryMissingCleanupStatusEscape(t *testing.T) {
 	t.Parallel()
 
@@ -58,9 +63,12 @@ func TestIntegrationCheckRecoveryMissingCleanupStatusEscape(t *testing.T) {
 	}
 
 	tests := []struct {
-		name        string
-		worktree    func(t *testing.T) string
-		agentBead   string // description of the agent bead; "" makes bd report it absent
+		name     string
+		worktree func(t *testing.T) string
+		// record is the seat facts the intent record answers; nil means a
+		// silent record (the old "absent agent bead"). A field left empty is
+		// the description's "null".
+		record      *beads.AgentFields
 		sourceState string // status bd reports for sourceID
 		wantSafe    bool
 		wantVerdict string
@@ -69,53 +77,52 @@ func TestIntegrationCheckRecoveryMissingCleanupStatusEscape(t *testing.T) {
 		wantIgnored bool
 	}{
 		{
-			// The gt-ui2x acceptance case, at the CLI: bead read, status never
-			// self-reported, source closed, live worktree clean.
-			name:        "missing status on a read agent bead with a clean live worktree clears",
+			// A record answer never opens the gt-ui2x escape: the record
+			// reports no cleanup_status, the source is closed and the live
+			// worktree is clean, and the seat still blocks because a record
+			// leaves facts.AgentBeadRead false.
+			name:        "missing status on a record answer with a clean live worktree still blocks",
 			worktree:    cleanWorktree,
-			agentBead:   "role_type: polecat\nrig: gastown\nagent_state: idle\nhook_bead: null\ncleanup_status: null\nactive_mr: null\n",
+			record:      &beads.AgentFields{AgentState: "idle"},
 			sourceState: "closed",
-			wantSafe:    true,
-			wantVerdict: polecat.WorkstateVerdictSafeToNuke,
-			wantIgnored: true,
+			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
 		},
 		{
 			name:        "missing status with uncommitted work in the live worktree still blocks",
 			worktree:    dirtyWorktree,
-			agentBead:   "role_type: polecat\nrig: gastown\nagent_state: idle\nhook_bead: null\ncleanup_status: null\nactive_mr: null\n",
+			record:      &beads.AgentFields{AgentState: "idle"},
 			sourceState: "closed",
 			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
 		},
 		{
 			name:        "missing status with an unpushed commit in the live worktree still blocks",
 			worktree:    unpushedWorktree,
-			agentBead:   "role_type: polecat\nrig: gastown\nagent_state: idle\nhook_bead: null\ncleanup_status: null\nactive_mr: null\n",
+			record:      &beads.AgentFields{AgentState: "idle"},
 			sourceState: "closed",
 			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
 		},
 		{
-			// hook_bead names a source that is still open: the polecat holds
-			// live work, which a clean worktree does not disprove.
+			// The record's hook_bead names a source that is still open: the
+			// polecat holds live work, which a clean worktree does not disprove.
 			name:        "missing status with a hook bead still open still blocks",
 			worktree:    cleanWorktree,
-			agentBead:   "role_type: polecat\nrig: gastown\nagent_state: idle\nhook_bead: gt-src1\ncleanup_status: null\nactive_mr: null\n",
+			record:      &beads.AgentFields{AgentState: "idle", HookBead: "gt-src1"},
 			sourceState: "open",
 			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
 		},
 		{
 			name:        "missing status with an active MR still pending still blocks",
 			worktree:    cleanWorktree,
-			agentBead:   "role_type: polecat\nrig: gastown\nagent_state: idle\nhook_bead: null\ncleanup_status: null\nactive_mr: gt-wisp-mr1\n",
+			record:      &beads.AgentFields{AgentState: "idle", ActiveMR: mrID},
 			sourceState: "closed",
 			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
 		},
 		{
-			// gt-14a: the escape needs the bead to have been read. An absent
-			// agent bead leaves hook_bead/active_mr unverifiable, so a clean
-			// worktree alone must not clear it.
-			name:        "an unreadable agent bead is not cleared by a clean live worktree",
+			// gt-14a: a silent record answers no hook_bead or active_mr, so a
+			// clean worktree alone must not clear it.
+			name:        "a silent record is not cleared by a clean live worktree",
 			worktree:    cleanWorktree,
-			agentBead:   "",
+			record:      nil,
 			sourceState: "closed",
 			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
 		},
@@ -126,21 +133,19 @@ func TestIntegrationCheckRecoveryMissingCleanupStatusEscape(t *testing.T) {
 			t.Parallel()
 
 			r := &rig.Rig{Name: rigName, Path: filepath.Join(t.TempDir(), rigName)}
-			agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
 			assignee := rigName + "/polecats/" + polecatName
 
 			db := &recoveryDB{Fake: beadsfake.New()}
-			if tt.agentBead != "" {
-				db.Seed(beads.Issue{ID: agentBeadID, Title: "Polecat topaz", Status: "open", Labels: []string{"gt:agent"}, Description: tt.agentBead})
-			}
 			db.Seed(
 				beads.Issue{ID: sourceID, Title: "source", Status: tt.sourceState, Assignee: assignee},
 				beads.Issue{ID: mrID, Title: "MR", Status: "open", Labels: []string{"gt:merge-request"}, Description: "branch: " + branch + "\nsource_issue: " + sourceID + "\ntarget: main\n"},
 			)
-			b := db
+			record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+				return tt.record, nil
+			}
 
 			p := &polecat.Polecat{Name: polecatName, Rig: rigName, State: polecat.StateIdle, ClonePath: tt.worktree(t), Branch: branch, Issue: sourceID}
-			status := checkRecoveryForPolecat(b, r, rigName, polecatName, p, false)
+			status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: record}, db, r, rigName, polecatName, p, false)
 
 			if status.SafeToNuke != tt.wantSafe || status.Verdict != tt.wantVerdict {
 				t.Fatalf("SafeToNuke/Verdict = %v/%s, want %v/%s (status %+v)", status.SafeToNuke, status.Verdict, tt.wantSafe, tt.wantVerdict, status)

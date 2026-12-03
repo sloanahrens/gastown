@@ -14,9 +14,10 @@ import (
 )
 
 // TestIntegrationCheckRecoveryResolvesHookFromLiveBeadState is the gt-eqiid
-// regression, driven through checkRecoveryForPolecat itself — the function
-// every consumer of the verdict reads (`gt polecat check-recovery`,
-// `gt polecat check-recovery-batch`, the witness's sweep).
+// regression, driven through checkRecoveryForPolecatWith — the body of
+// checkRecoveryForPolecat that every consumer of the verdict reads
+// (`gt polecat check-recovery`, `gt polecat check-recovery-batch`, the
+// witness's sweep).
 //
 // The unit tests pin the two policies in isolation (ClassifyHookBead,
 // DecideWorkstate's SUBMITTED verdict). What they cannot catch is the wiring
@@ -37,6 +38,10 @@ import (
 //
 // The third case is the control the first two must not swallow: a hook bead
 // that really is live work still refuses.
+//
+// The seat's facts now reach check-recovery through its intent record, the way
+// the full check reads them (it no longer reads the agent bead), so each row's
+// record answers the fields its agent bead description used to hold.
 //
 // The worktree is a real repository per case (the verdict re-derives from live
 // git, and setupGitStateRemoteRepo is the shared integration-tier fixture), but
@@ -121,32 +126,30 @@ func TestIntegrationCheckRecoveryResolvesHookFromLiveBeadState(t *testing.T) {
 			t.Parallel()
 
 			r := &rig.Rig{Name: rigName, Path: filepath.Join(t.TempDir(), rigName)}
-			agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
 
 			repo := setupGitStateRemoteRepo(t)
 			runGitCmd(t, repo, "switch", "-c", branch, "main")
 
 			// The worktree is clean, so the ONLY thing that can refuse these
-			// fixtures is the hook reference — which is the point.
+			// fixtures is the hook reference — which is the point. The seat's
+			// record answers the fields its agent bead description used to hold.
 			db := &recoveryDB{Fake: beadsfake.New()}
-			db.Seed(beads.Issue{
-				ID: agentBeadID, Title: "Polecat " + polecatName, Status: "open",
-				Labels:      []string{"gt:agent"},
-				Description: "role_type: polecat\nrig: " + rigName + "\nagent_state: idle\nhook_bead: " + tt.hookBead + "\ncleanup_status: " + tt.cleanup + "\nactive_mr: null\n",
-			})
 			db.Seed(beads.Issue{
 				ID: tt.hookBead, Title: "hooked work", Status: tt.hookStatus,
 				Labels: tt.hookLabels, Assignee: assignee,
 			})
+			record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+				return &beads.AgentFields{AgentState: "idle", HookBead: tt.hookBead, CleanupStatus: tt.cleanup}, nil
+			}
 
 			p := &polecat.Polecat{
 				Name: polecatName, Rig: rigName, State: tt.state,
 				ClonePath: repo, Branch: branch, Issue: tt.hookBead,
 			}
-			status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
+			status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: record}, db, r, rigName, polecatName, p, false)
 
 			if status.Verdict != tt.wantVerdict || status.SafeToNuke != tt.wantSafe || status.NeedsRecovery != tt.wantRecovery {
-				t.Fatalf("checkRecoveryForPolecat() = verdict %s safe_to_nuke=%v needs_recovery=%v, want %s/%v/%v (status %+v)",
+				t.Fatalf("checkRecoveryForPolecatWith() = verdict %s safe_to_nuke=%v needs_recovery=%v, want %s/%v/%v (status %+v)",
 					status.Verdict, status.SafeToNuke, status.NeedsRecovery,
 					tt.wantVerdict, tt.wantSafe, tt.wantRecovery, status)
 			}
