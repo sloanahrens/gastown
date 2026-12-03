@@ -293,13 +293,14 @@ rest wait for the next run.
 
 - The settings sit under `patrols.disk_maintenance`: `ci_engine_prune_interval`
   (default `1h`), `ci_engine_prune_age` (default `48h`), `ci_engine_cache_keep_bytes`
-  (default `10GB`), `ci_engine_keep_repos` (default `["ci-base"]`) and
+  (default `10GB`), `ci_engine_keep_repos` (default `["ci-base", "dolthub/dolt-sql-server", "testcontainers/ryuk"]`) and
   `ci_engine_prune_max_per_kind` (default `50`, the most candidates of each kind
   one run may remove). An empty setting is the default. A zero or negative
   interval, age or `ci_engine_prune_max_per_kind` is refused, and an explicit
   empty keep list is refused, since it would leave the base images unprotected.
   A keep name that is not a repository name is refused. Each error names its
-  setting.
+  setting. The Dolt and Ryuk images are kept so the integration tier never pulls
+  them from Docker Hub.
 - Each run lists, plans, then removes. The first exec lists the engine as JSON and
   changes nothing. The planner decides what goes from that listing alone. The
   remove step is skipped in `dry_run`; in an apply it is one docker command per

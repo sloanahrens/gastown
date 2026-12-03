@@ -1920,11 +1920,12 @@ func TestDiskMaintenanceCIEnginePruneSettings(t *testing.T) {
 			t.Errorf("age 0h: error %v, want one naming the key", err)
 		}
 	})
-	t.Run("keep repos: absent is ci-base, explicit list is read", func(t *testing.T) {
+	t.Run("keep repos: absent is the three-name default, explicit list is read", func(t *testing.T) {
 		t.Parallel()
 		repos, err := DiskMaintenanceConfig{}.CIEngineKeepRepoList()
-		if err != nil || !slices.Equal(repos, []string{"ci-base"}) {
-			t.Fatalf("absent keep repos = %v, %v; want [ci-base]", repos, err)
+		want := []string{"ci-base", "dolthub/dolt-sql-server", "testcontainers/ryuk"}
+		if err != nil || !slices.Equal(repos, want) {
+			t.Fatalf("absent keep repos = %v, %v; want %v", repos, err, want)
 		}
 		repos, err = DiskMaintenanceConfig{CIEngineKeepRepos: []string{"ci-base", "org/tools"}}.CIEngineKeepRepoList()
 		if err != nil || !slices.Equal(repos, []string{"ci-base", "org/tools"}) {
