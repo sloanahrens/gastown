@@ -69,9 +69,9 @@ func (c bdCall) argv() string { return strings.Join(append([]string{c.Verb}, c.A
 
 // fakeBD is rig setup's bd in memory, recording every call. fail, when set,
 // fails a call with the error it returns; config answers config get. A
-// successful init marks the database's types configured, as a database gt
-// set up would be, so CreateAgentBead's EnsureCustomTypes (which runs bd
-// itself) has nothing to do.
+// successful init marks the database's types configured, as bd init does on
+// a real database, so EnsureCustomTypes (which runs bd itself) has nothing
+// to do.
 type fakeBD struct {
 	mu     sync.Mutex
 	fail   func(c bdCall) error
