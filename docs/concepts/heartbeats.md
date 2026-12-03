@@ -1,35 +1,24 @@
 # Heartbeats
 
-Gas Town has **two heartbeat stores**. Only the session store feeds a
-supervision decision.
+Gas Town has one heartbeat store that feeds a supervision decision: the session
+heartbeat.
 
-## The two stores
-
-### 1. Session heartbeat (per-session state store)
-
-- **Written by:** `gt heartbeat [--state=working|idle|exiting|stuck]` →
-  `polecat.TouchSessionHeartbeatWithState()`. Requires `GT_SESSION`.
+- **Written by:** `gt heartbeat [--state=working|idle|exiting|stuck]`
+  (`polecat.TouchSessionHeartbeatWithState`, `internal/cmd/heartbeat.go`). It
+  needs `GT_SESSION`.
 - **Read by:** the daemon's `patrol_scan` tick, which reads the self-reported
   state instead of inferring liveness from timers (ZFC: gt-3vr5). A polecat
   whose heartbeat says `stuck` or a fresh `exiting` is never restarted
-  ([ADR 0005](../adr/0005-patrol-scan-tick.md)). This is the store polecats
-  refresh.
+  ([ADR 0005](../adr/0005-patrol-scan-tick.md)). A read that fails is Unknown,
+  and nothing acts on Unknown (ADR 0005, "Every read that fails is Unknown").
 
-### 2. Agent-bead label — `heartbeat:<EPOCH>` on the agent bead
-
-- **Written by:** `gt mol await-signal` and `gt mol await-event` on each wake
-  (`updateAgentHeartbeatVia` in `internal/cmd/molecule_await_signal.go`). A label
-  rewrite is used because beads never shipped an agent-heartbeat command
-  (steveyegge/beads#2828).
-- **Read by:** nothing that acts on it. The patrol agents that aged this label
-  out went with the retired witness and deacon roles.
+An older second store, a `heartbeat:<EPOCH>` label on the agent bead written by
+`gt mol await-signal`, is gone: nothing writes or reads it.
 
 ## Rules of thumb
 
-- **Polecats:** `gt heartbeat` (session store) is the one that matters.
-- **Monitoring scripts:** never declare an agent stuck from a heartbeat alone.
-  Liveness is measured by change, not by elapsed time
-  ([ADR 0003](../adr/0003-one-supervisor-no-idle-llm.md)); cross-check tmux
-  session activity (`tmux display-message -p '#{window_activity}'`) before
-  escalating — a live session with a stale store is *heartbeat-write
-  divergence*, not a stuck agent (hq-qxl9).
+- Polecats refresh the session heartbeat with `gt heartbeat`.
+- Monitoring never declares an agent stuck from a heartbeat alone. Liveness is
+  measured by change, not by elapsed time
+  ([ADR 0003](../adr/0003-one-supervisor-no-idle-llm.md)); a live session with a
+  stale heartbeat is a heartbeat-write divergence (hq-qxl9), not a stuck agent.
