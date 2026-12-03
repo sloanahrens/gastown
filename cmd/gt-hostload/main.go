@@ -1,6 +1,5 @@
-// Command gt-hostload appends one host load line, one CPU line and one
-// half-open connections line to per-day files, for a launchd job that runs it
-// once a minute (gt-emjwp9, gt-fjznor, gt-ztq31s).
+// Command gt-hostload appends one load, CPU, half-open and egress line to
+// per-day files once a minute (gt-emjwp9, gt-fjznor, gt-ztq31s, gt-wecada).
 package main
 
 import (
@@ -8,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +19,17 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stderr, time.Now, sysctl))
+	os.Exit(run(os.Args[1:], os.Stderr, time.Now, sysctl, dialTCP))
+}
+
+// dialTCP connects to addr within timeout, marking a failed connect as data on the egress line (gt-wecada).
+func dialTCP(timeout time.Duration, addr string) (time.Duration, error) {
+	start := time.Now()
+	conn, err := net.DialTimeout("tcp", addr, timeout)
+	if err == nil {
+		_ = conn.Close() // the probe measures the connect; a close error is not egress data
+	}
+	return time.Since(start), err
 }
 
 // sysctl bounds each read, so a hung sysctl cannot hold the sampler past its
@@ -34,9 +44,9 @@ func sysctl(timeout time.Duration, name string, args ...string) (string, error) 
 // sysctlTimeout bounds each sysctl read; the CPU reads keep their own bounds.
 const sysctlTimeout = 5 * time.Second
 
-// run appends the load, CPU and half-open lines to dir's day files and returns
-// 0, or names each failing step in one stderr line and returns 1.
-func run(args []string, stderr io.Writer, now func() time.Time, read func(timeout time.Duration, name string, args ...string) (string, error)) int {
+// run appends the load, CPU, half-open and egress lines to dir's day files and
+// returns 0, or names each failing step in one stderr line and returns 1.
+func run(args []string, stderr io.Writer, now func() time.Time, read func(timeout time.Duration, name string, args ...string) (string, error), dial func(timeout time.Duration, addr string) (time.Duration, error)) int {
 	fs := flag.NewFlagSet("gt-hostload", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	dir := fs.String("dir", "", "directory of the per-day host load and CPU files")
@@ -79,6 +89,10 @@ func run(args []string, stderr io.Writer, now func() time.Time, read func(timeou
 		return 1
 	}
 	if step, err := appendHalfOpen(read, *dir, t); err != nil {
+		return fail(stderr, step, err)
+	}
+	// The three hosts the CI jobs need from outside (gt-wecada).
+	if step, err := appendEgress(dial, *dir, t, []string{"data.forgejo.org:443", "registry-1.docker.io:443", "auth.docker.io:443"}); err != nil {
 		return fail(stderr, step, err)
 	}
 	if len(errs) > 0 {

@@ -14,6 +14,9 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(unittier.Main(m)) }
 
+// noDial answers every dial at once, so these tests never reach the network (gt-wecada).
+func noDial(time.Duration, string) (time.Duration, error) { return 0, nil }
+
 // at is the fixed reading time; UTC keeps the day file's name and the line's
 // stamp in step.
 var at = time.Date(2026, 11, 20, 16, 24, 0, 0, time.UTC)
@@ -83,7 +86,7 @@ func TestHostLoadRunWritesBothLines(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	var stderr bytes.Buffer
-	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read); code != 0 || stderr.Len() != 0 {
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, noDial); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("run = %d, stderr %q: want 0 and nothing", code, stderr.String())
 	}
 	load, err := os.ReadFile(filepath.Join(dir, "2026-11-20.log"))
@@ -101,7 +104,7 @@ func checkLoudFailure(t *testing.T, step string) {
 	t.Helper()
 	dir := t.TempDir()
 	var stderr bytes.Buffer
-	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full(step).read); code != 1 {
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full(step).read, noDial); code != 1 {
 		t.Errorf("run = %d, want 1", code)
 	}
 	if want := "gt-hostload: " + step + ": "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
@@ -131,7 +134,7 @@ func TestHostLoadRunCPUErrorStillWritesBothLines(t *testing.T) {
 	dir := t.TempDir()
 	s := full("top")
 	var stderr bytes.Buffer
-	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, s.read); code != 1 {
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, s.read, noDial); code != 1 {
 		t.Fatalf("run = %d, want 1", code)
 	}
 	if want := "gt-hostload: top: read failed\n"; stderr.String() != want {
@@ -155,7 +158,7 @@ func TestHostLoadRunRefusesCPUAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read); code != 1 {
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, noDial); code != 1 {
 		t.Fatalf("run = %d, want 1", code)
 	}
 	if want := "gt-hostload: cpu append: "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
@@ -189,7 +192,7 @@ func TestHostLoadRunRefuses(t *testing.T) {
 		{"append", []string{"--dir", file}, full("").read},
 	} {
 		var stderr bytes.Buffer
-		if code := run(c.args, &stderr, func() time.Time { return at }, c.read); code != 1 {
+		if code := run(c.args, &stderr, func() time.Time { return at }, c.read, noDial); code != 1 {
 			t.Errorf("%s: run = %d, want 1", c.step, code)
 		}
 		if want := "gt-hostload: " + c.step + ": "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
@@ -208,7 +211,7 @@ func TestHostLoadHalfOpen(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	var stderr bytes.Buffer
-	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read); code != 0 || stderr.Len() != 0 {
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, noDial); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("run = %d, stderr %q: want 0 and nothing", code, stderr.String())
 	}
 	half, err := os.ReadFile(filepath.Join(dir, "halfopen", "2026-11-20.log"))
@@ -235,7 +238,7 @@ func TestHostLoadHalfOpen(t *testing.T) {
 				}
 			}
 			var stderr bytes.Buffer
-			if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, c.read); code != 1 {
+			if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, c.read, noDial); code != 1 {
 				t.Errorf("run = %d, want 1", code)
 			}
 			if want := "gt-hostload: " + c.step + ": "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
@@ -250,5 +253,49 @@ func TestHostLoadHalfOpen(t *testing.T) {
 				t.Errorf("cpu file = %q, %v: want %q", cpu, err, want)
 			}
 		})
+	}
+}
+
+// TestHostLoadRunWritesEgressLine: a full run dials the three outside hosts and appends their line (gt-wecada).
+func TestHostLoadRunWritesEgressLine(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := &fakeDialer{took: map[string]time.Duration{"data.forgejo.org:443": 1250 * time.Millisecond, "registry-1.docker.io:443": 3007 * time.Millisecond, "auth.docker.io:443": 42 * time.Millisecond}}
+	var stderr bytes.Buffer
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, d.dial); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("run = %d, stderr %q: want 0 and nothing", code, stderr.String())
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "egress", "2026-11-20.log"))
+	if want := "2026-11-20T16:24:00Z data.forgejo.org:443=1250ms registry-1.docker.io:443=3007ms auth.docker.io:443=42ms\n"; err != nil || string(b) != want {
+		t.Errorf("egress day file = %q, %v: want %q", b, err, want)
+	}
+}
+
+// TestHostLoadRunNamesEgressAppend: a failed egress append returns 1 naming the step (gt-wecada).
+func TestHostLoadRunNamesEgressAppend(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "egress"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, (&fakeDialer{}).dial); code != 1 {
+		t.Fatalf("run = %d, want 1", code)
+	}
+	if want := "gt-hostload: egress append: "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
+		t.Errorf("stderr = %q, want one line starting %q", stderr.String(), want)
+	}
+	for _, name := range []string{"2026-11-20.log", "cpu/2026-11-20.log", "halfopen/2026-11-20.log"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s not written before the egress append: %v", name, err)
+		}
+	}
+}
+
+// TestDialTCPRefusesAnAddressWithoutAPort drives the dial error return with a portless address (gt-wecada).
+func TestDialTCPRefusesAnAddressWithoutAPort(t *testing.T) {
+	t.Parallel()
+	if _, err := dialTCP(time.Second, "127.0.0.1"); err == nil {
+		t.Error("dialTCP with no port returned no error")
 	}
 }
