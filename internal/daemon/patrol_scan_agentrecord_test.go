@@ -16,37 +16,6 @@ import (
 // retireFactsNow is the fixed record write time the rows use.
 var retireFactsNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
-// legacyAgentDescription renders the key: value lines these fixtures need from
-// the retired agent-bead formatter. The rows below that drive AgentRecord's
-// bead fallback need a bead whose description the fallback still parses in this
-// branch; a record cannot answer a row whose premise is that it cannot, so only
-// those fixtures keep a bead, and this renders it without the deleted formatter.
-func legacyAgentDescription(f beads.AgentFields) string {
-	lines := []string{"role_type: " + f.RoleType, "agent_state: " + f.AgentState}
-	if f.Rig != "" {
-		lines = append(lines, "rig: "+f.Rig)
-	}
-	if f.HookBead != "" {
-		lines = append(lines, "hook_bead: "+f.HookBead)
-	}
-	if f.CleanupStatus != "" {
-		lines = append(lines, "cleanup_status: "+f.CleanupStatus)
-	}
-	if f.Agent != "" {
-		lines = append(lines, "agent: "+f.Agent)
-	}
-	if f.Branch != "" {
-		lines = append(lines, "branch: "+f.Branch)
-	}
-	if f.ExitType != "" {
-		lines = append(lines, "exit_type: "+f.ExitType)
-	}
-	if f.LastSourceIssue != "" {
-		lines = append(lines, "last_source_issue: "+f.LastSourceIssue)
-	}
-	return strings.Join(lines, "\n")
-}
-
 // agentBeadRetireBead is the agent bead the AgentRecord rows read: a finished
 // turn whose state, exit and cleanup the intent record can be held against.
 var agentBeadRetireBead = patrolscan.AgentRecord{
@@ -159,6 +128,7 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 		wantBeadRead bool
 	}{
 		{name: "facts that answer build the record with no agent bead read", facts: answer, want: fromFacts},
+		// The two rows that read the bead drive the fallback: the bead that deletes the fallback deletes them.
 		{name: "facts that cannot answer read the agent bead", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
 		{name: "a recorded turn state and an empty work bead answer no hook", beadHook: "gt-hook", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
 	}
@@ -170,7 +140,7 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 			fields := agentBeadRetireFields
 			fields.Rig = rig
 			fields.HookBead = tc.beadHook
-			bd.db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(fields)})
+			bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
 			got, err := h.AgentRecord(rig, name)
 			if err != nil {
 				t.Fatalf("AgentRecord: %v", err)
@@ -199,7 +169,8 @@ func TestAgentBeadRetireRecordFallbackNoHook(t *testing.T) {
 	fields := agentBeadRetireFields
 	fields.Rig = rig
 	fields.HookBead = "gt-hook"
-	bd.db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(fields)})
+	// This seed drives the bead fallback: the bead that deletes the fallback deletes it.
+	bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
 	got, err := h.AgentRecord(rig, name)
 	if err != nil {
 		t.Fatalf("AgentRecord: %v", err)
@@ -249,14 +220,14 @@ func TestAgentBeadRetireEquivalence(t *testing.T) {
 				t.Fatalf("agentRecordFromFacts(%+v) answered false, want the shape's record", facts)
 			}
 
-			// Zero facts cannot answer, so AgentRecord reads the seeded bead.
+			// Zero facts cannot answer, so AgentRecord reads the seeded bead: this row drives the fallback, and the bead that deletes the fallback deletes it.
 			h, bd := recordFromIntentHost(t, rig, tc.seat, seatfacts.Facts{})
 			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, tc.seat)
 			fields := beads.AgentFields{RoleType: constants.RolePolecat, Rig: rig, HookBead: work,
 				AgentState: tc.state, ExitType: tc.exit, CleanupStatus: tc.cleanup, LastSourceIssue: last}
 			beadAt := retireFactsNow.Add(time.Minute)
 			bd.db.Seed(beads.Issue{ID: id, UpdatedAt: beadAt.Format(time.RFC3339),
-				Description: legacyAgentDescription(fields)})
+				Description: beads.FormatAgentDescription(tc.seat, &fields)})
 			got, err := h.AgentRecord(rig, tc.seat)
 			if err != nil {
 				t.Fatalf("AgentRecord: %v", err)

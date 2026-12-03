@@ -84,7 +84,7 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rec.Rig, rec.Polecat, town)
 	if _, err := agents.Create(beads.CreateOptions{
 		ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: legacyAgentDescription(beads.AgentFields{
+		Description: beads.FormatAgentDescription(id, &beads.AgentFields{
 			RoleType: "polecat", Rig: rec.Rig, HookBead: o.hook,
 		}),
 	}); err != nil {
@@ -1752,7 +1752,7 @@ func TestSandboxSeatEndCompletionsAskOutsideTheTickBudget(t *testing.T) {
 		}
 		if _, err := agentDB.Create(beads.CreateOptions{
 			ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
-			Description: legacyAgentDescription(fields),
+			Description: beads.FormatAgentDescription(id, &fields),
 		}); err != nil {
 			t.Fatal(err)
 		}
