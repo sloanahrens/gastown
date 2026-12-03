@@ -736,9 +736,6 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 		}
 		f.openShellConfigDir = dir
 	}
-	if f.bdGatewayTokenSecret == "" {
-		f.bdGatewayTokenSecret = defaultBdGatewayTokenSecret
-	}
 	if err := f.validate(); err != nil {
 		return err
 	}
@@ -880,13 +877,21 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 // the host, and returns them with the image pair it loaded and the town root it
 // read them against. It is the one place the command's flags become Values, and
 // it resolves a blank --dir from the town first, so a caller holding a record
-// with no dir (drift, roll) reads the same checkout the render defaults to.
+// with no dir (drift, roll) reads the same checkout the render defaults to. An
+// empty --bd-gateway-token-secret takes its default here too, so a record with
+// none renders the gateway the way the render does.
 // findTown is the run's memoized lookup: a run that named --dir never calls it
 // for the default, and a blank one with no town refuses with findTown's error.
 // A wrong flag or a missing pair is the refusal heard before the town's
 // daemon.env or secrets manifest. The caller takes the root from the return, so
 // the render never looks the town up a second time.
 func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown func() (string, error)) (k8sdaemon.Values, imagevalues.Values, string, error) {
+	// An empty token Secret takes the default here, on this copy of the flags: the
+	// record names the Secret the live Deployment names or nothing, so a drift,
+	// roll or replay must render the gateway the way the render does.
+	if f.bdGatewayTokenSecret == "" {
+		f.bdGatewayTokenSecret = defaultBdGatewayTokenSecret
+	}
 	dir, err := resolveRenderDir(f.dir, findTown)
 	if err != nil {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", err
