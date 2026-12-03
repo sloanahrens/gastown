@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +119,8 @@ func TestOverseerBeatRefusesWorkingWhileItemsAreOpen(t *testing.T) {
 		return overseerOpenWork{
 			items:       func(string) ([]string, error) { return keys, nil },
 			escalations: func(string) (int, error) { return escalations, nil },
+			running:     func(string) (int, error) { return 0, nil },
+			backlog:     func(string) (int, error) { return 0, nil },
 		}
 	}
 
@@ -151,6 +154,8 @@ func TestOverseerBeatRefusesWorkingWhileItemsAreOpen(t *testing.T) {
 	broken := overseerOpenWork{
 		items:       func(string) ([]string, error) { return nil, errors.New("unreadable") },
 		escalations: func(string) (int, error) { return 0, nil },
+		running:     func(string) (int, error) { return 0, nil },
+		backlog:     func(string) (int, error) { return 0, nil },
 	}
 	if err := overseerBeatWith(&out, t.TempDir(), overseer.StateWorking, "overseer", overseerNow, broken); err == nil || !strings.Contains(err.Error(), "reading attention") {
 		t.Errorf("a failing attention reader = %v, want a refusal naming it", err)
@@ -206,6 +211,8 @@ func TestOverseerRefusalQuotesEachKey(t *testing.T) {
 	open := overseerOpenWork{
 		items:       func(string) ([]string, error) { return []string{"risk:gt-b:1\nforged line"}, nil },
 		escalations: func(string) (int, error) { return 0, nil },
+		running:     func(string) (int, error) { return 0, nil },
+		backlog:     func(string) (int, error) { return 0, nil },
 	}
 	var out bytes.Buffer
 	err := overseerBeatWith(&out, t.TempDir(), overseer.StateWorking, "overseer", overseerNow, open)
@@ -297,5 +304,43 @@ func TestOverseerBeatCountsAnAckedAtAsAcked(t *testing.T) {
 	var out bytes.Buffer
 	if err := overseerBeatWith(&out, town, overseer.StateWorking, "overseer", overseerNow, live); err != nil {
 		t.Fatalf("working with an item acked only by acked_at = %v, want the heartbeat recorded", err)
+	}
+}
+
+// TestLiveOverseerOpenWorkWiresTheRunningReader: the live open-work struct
+// carries the stalled-town seat reader wired to the production read, so a town
+// whose settings cannot be read is refused, not answered with a zero (gt-zqzouj).
+func TestLiveOverseerOpenWorkWiresTheRunningReader(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	path := filepath.Join(town, "settings", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, path, `{`)
+	live := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
+
+	_, err := live.running(town)
+	if err == nil || !strings.Contains(err.Error(), "reading running seats") || !strings.Contains(err.Error(), "loading town settings") {
+		t.Fatalf("live running reader = %v, want the production seat reader's refusal", err)
+	}
+}
+
+// TestLiveOverseerOpenWorkWiresTheBacklogReader: the live open-work struct
+// carries the stalled-town backlog reader wired to the production board and
+// counter, so a town whose settings cannot be read is refused (gt-zqzouj).
+func TestLiveOverseerOpenWorkWiresTheBacklogReader(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	path := filepath.Join(town, "settings", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, path, `{`)
+	live := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
+
+	_, err := live.backlog(town)
+	if err == nil || !strings.Contains(err.Error(), "reading the ready board") || !strings.Contains(err.Error(), "loading town settings") {
+		t.Fatalf("live backlog reader = %v, want the production board reader's refusal", err)
 	}
 }
