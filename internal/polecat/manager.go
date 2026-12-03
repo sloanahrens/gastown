@@ -183,9 +183,9 @@ type Manager struct {
 	// typed-nil *tmux.Tmux here, so the nil checks below stay meaningful.
 	tmux     sessionProbe
 	townRoot string // Computed once at construction; used by agentBeadID for deterministic IDs
-	// agentMemo is the agent beads one sling's reuse step has read, open only
-	// between ShareAgentBeadReads and its end func; nil reads bd every time.
-	// It is set, read and cleared without a shared lock, so it is atomic.
+	// agentMemo holds the agent beads a sling's reuse step has read; nil reads
+	// bd every time. It is set, read and cleared without a shared lock, so it
+	// is atomic.
 	agentMemo atomic.Pointer[agentBeadMemo]
 	// sessionReader answers the manager's has-session reads once a sling sets
 	// it (SetSessionProbes); nil asks this manager's own tmux client.
@@ -2445,15 +2445,6 @@ func (m *Manager) ReuseIdlePolecat(name string, opts AddOptions) (*Polecat, erro
 		return nil, err
 	}
 	defer func() { _ = fl.Unlock() }()
-	// The seat listing read this seat's agent bead before the lock, so the memo
-	// may hold a copy from before another sling's claim. Drop it here, under the
-	// lock and before the first read below, so the claim check sees the claim
-	// (gt-8pks9o).
-	m.forgetAgentBead(m.agentBeadID(name))
-	// The reuse reads the bead before it claims the seat (claimSeat below);
-	// forget that read when the reuse returns, so a later read in the sling
-	// sees the claim.
-	defer m.forgetAgentBead(m.agentBeadID(name))
 
 	if !m.exists(name) {
 		return nil, ErrPolecatNotFound
@@ -2463,6 +2454,7 @@ func (m *Manager) ReuseIdlePolecat(name string, opts AddOptions) (*Polecat, erro
 	if reason, parked := m.parkedReuseBlocker(name); parked {
 		return nil, fmt.Errorf("%w: %w: %s", ErrPolecatNeedsRecovery, ErrPolecatParked, reason)
 	}
+	// The claim check reads the agent bead fresh from bd, under the seat lock.
 	current, err := m.loadFromBeads(name, nil)
 	if err != nil {
 		return nil, err

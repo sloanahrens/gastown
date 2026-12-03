@@ -8,12 +8,11 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// TestReuseRefusesAClaimWrittenAfterTheListing pins gt-8pks9o: a sling's seat
-// listing reads each agent bead into the memo before the per-seat lock is
-// taken. When another sling claims that seat in that gap, the reuse's re-check
-// must read the bead from bd rather than return the memo's pre-claim copy, and
-// refuse the seat with ErrPolecatNeedsRecovery without detaching or resetting
-// its worktree.
+// TestReuseRefusesAClaimWrittenAfterTheListing pins gt-8pks9o: another sling
+// can claim a seat between this sling's seat listing and the per-seat lock.
+// With no memo open, the reuse's claim check reads the agent bead from bd under
+// the lock and refuses the seat with ErrPolecatNeedsRecovery, without detaching
+// or resetting its worktree.
 func TestReuseRefusesAClaimWrittenAfterTheListing(t *testing.T) {
 	t.Parallel()
 	const (
@@ -26,10 +25,8 @@ func TestReuseRefusesAClaimWrittenAfterTheListing(t *testing.T) {
 	clonePath := added[seat].ClonePath
 
 	// This sling's seat listing reads the seat before it takes the lock.
-	end := mgr.ShareAgentBeadReads()
-	defer end()
-	if _, _, err := mgr.ReadAgentBead(mgr.agentBeadID(seat)); err != nil {
-		t.Fatalf("ReadAgentBead(%s): %v", seat, err)
+	if seats := idleSeatNames(t, mgr); len(seats) != 1 || seats[0] != seat {
+		t.Fatalf("idle seats = %v, want [%s]", seats, seat)
 	}
 
 	// Another sling claims the seat in that gap: spawning, hook_bead set, and
@@ -57,5 +54,54 @@ func TestReuseRefusesAClaimWrittenAfterTheListing(t *testing.T) {
 	}
 	if got := w.rev(t, clonePath, "HEAD"); got != headBefore {
 		t.Errorf("reuse reset %s's worktree from %s to %s", seat, headBefore, got)
+	}
+}
+
+// TestAgentBeadRetireSlingReadsEachBeadFromTheStore: with no memo open, two
+// asks for the same agent bead through the Manager are two store reads. The
+// sling opens no memo, so this is what production does: every read goes to bd
+// (gt-mthvj7).
+func TestAgentBeadRetireSlingReadsEachBeadFromTheStore(t *testing.T) {
+	t.Parallel()
+	mgr, _, db, _, _ := canonicalWithPolecats(t, true, "p1")
+	counter := installShowCounter(mgr, db)
+	id := mgr.agentBeadID("p1")
+
+	for i := 0; i < 2; i++ {
+		if _, _, err := mgr.ReadAgentBead(id); err != nil {
+			t.Fatalf("ask %d: ReadAgentBead(%s): %v", i+1, "p1", err)
+		}
+	}
+	if got := counter.count(id); got != 2 {
+		t.Errorf("two asks for %s read the store %d times, want 2: a read was served by a memo", "p1", got)
+	}
+}
+
+// TestAgentBeadRetireReuseLeavesAnOpenMemoAlone: a reuse no longer touches the
+// agent-bead memo. With a memo open and the seat's bead already read through it,
+// ReuseIdlePolecat's own read of that bead and a later read both come from the
+// memo, so the store saw exactly one read in all. Before gt-mthvj7 the reuse
+// forgot the seat's entry when it started and again when it returned, so the
+// same sequence read the store three times; that is what makes this test fail on
+// the merge base.
+func TestAgentBeadRetireReuseLeavesAnOpenMemoAlone(t *testing.T) {
+	t.Parallel()
+	mgr, _, db, _, _ := canonicalWithPolecats(t, true, "p1")
+	counter := installShowCounter(mgr, db)
+	id := mgr.agentBeadID("p1")
+	end := mgr.ShareAgentBeadReads()
+	defer end()
+
+	if _, _, err := mgr.ReadAgentBead(id); err != nil {
+		t.Fatalf("first ReadAgentBead(%s): %v", id, err)
+	}
+	if _, err := mgr.ReuseIdlePolecat("p1", AddOptions{HookBead: "gt-next"}); err != nil {
+		t.Fatalf("ReuseIdlePolecat(p1): %v", err)
+	}
+	if _, _, err := mgr.ReadAgentBead(id); err != nil {
+		t.Fatalf("second ReadAgentBead(%s): %v", id, err)
+	}
+	if got := counter.count(id); got != 1 {
+		t.Errorf("the store read %s %d times across read, reuse and read, want 1: the reuse dropped the open memo's entry", id, got)
 	}
 }
