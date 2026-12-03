@@ -66,10 +66,27 @@ type podSwapFake struct {
 	cronJob     string
 	cronJobExit int
 	cronJobErr  error
+	// The prune container's args read: cronJobArgsOut, when set, is its whole
+	// answer, else podSwapCronJobArgs. cronJobArgsExit fails it.
+	cronJobArgsOut  string
+	cronJobArgsExit int
 }
+
+// podSwapCronJobArgs is the args the default answer names: a --keep-digest with an
+// old digest after it, between the other args.
+const podSwapCronJobArgs = "prune\n--keep-digest\nsha256:old\n--dry-run=false\n"
 
 func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 	f.calls = append(f.calls, podSwapCall{name: name, args: args})
+	if containsArg(args, registryPruneArgsJSONPath) {
+		if f.cronJobArgsExit != 0 {
+			return podSwapOutput, f.cronJobArgsExit, nil
+		}
+		if f.cronJobArgsOut != "" {
+			return f.cronJobArgsOut, 0, nil
+		}
+		return podSwapCronJobArgs, 0, nil
+	}
 	if containsArg(args, "cronjob/"+registryPruneCronJob) {
 		if f.cronJobErr != nil || f.cronJobExit != 0 {
 			return podSwapOutput, f.cronJobExit, f.cronJobErr
@@ -1356,6 +1373,85 @@ func TestPodDaemonSwapPruneCronJob(t *testing.T) {
 				if len(fake.calls) != 1 {
 					t.Errorf("commands = %+v, want the existence read alone", fake.calls)
 				}
+			}
+		})
+	}
+}
+
+// podSwapCronJobBody is the registry prune CronJob patch, decoded so a test reads
+// the prune container's image and args.
+type podSwapCronJobBody struct {
+	Spec struct {
+		JobTemplate struct {
+			Spec struct {
+				Template struct {
+					Spec struct {
+						Containers []struct {
+							Name, Image string
+							Args        []string
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestPodDaemonSwapPruneCronJobArgsPatch holds the patch for a present CronJob: the
+// prune container takes the pair's daemon image and the cluster's args, in order,
+// with the digest after --keep-digest.
+func TestPodDaemonSwapPruneCronJobArgsPatch(t *testing.T) {
+	t.Parallel()
+	fake := podSwapFake{cronJob: "cronjob.batch/" + registryPruneCronJob + "\n", cronJobArgsOut: "prune\n--dry-run=false\n--keep-digest\nsha256:old\n--keep-last\n3\n"}
+	move, err := podSwapFor(&fake).pruneCronJob(context.Background(), podSwapPair)
+	if err != nil {
+		t.Fatalf("pruneCronJob: %v", err)
+	}
+	var body podSwapCronJobBody
+	if err := json.Unmarshal([]byte(move.patch), &body); err != nil {
+		t.Fatalf("patch is not JSON: %v", err)
+	}
+	containers := body.Spec.JobTemplate.Spec.Template.Spec.Containers
+	wantArgs := []string{"prune", "--dry-run=false", "--keep-digest", "sha256:" + strings.Repeat("e", 64), "--keep-last", "3"}
+	if len(containers) != 1 || containers[0].Name != "prune" || containers[0].Image != podSwapPair.Daemon || !slices.Equal(containers[0].Args, wantArgs) {
+		t.Errorf("containers = %+v, want the one prune container with image %q and args %q", containers, podSwapPair.Daemon, wantArgs)
+	}
+}
+
+// TestPodDaemonSwapPruneCronJobArgsRefusals holds the refusals after a present
+// CronJob: a failed args read, args with no --keep-digest or ending on it, and a
+// patch that will not encode are errors naming their step, with no move.
+func TestPodDaemonSwapPruneCronJobArgsRefusals(t *testing.T) {
+	t.Parallel()
+	const present = "cronjob.batch/" + registryPruneCronJob + "\n"
+	const argsRead = "the registry prune CronJob's args read"
+	failEncode := func(any) ([]byte, error) { return nil, errors.New("encode refused") }
+	tests := []struct {
+		name    string
+		fake    podSwapFake
+		marshal func(any) ([]byte, error)
+		wantErr string
+	}{
+		{name: "a failed args read is refused", fake: podSwapFake{cronJob: present, cronJobArgsExit: 1}, wantErr: "kubectl for " + argsRead + " exited 1"},
+		{name: "args with no --keep-digest are refused", fake: podSwapFake{cronJob: present, cronJobArgsOut: "prune\n--dry-run=false\n"}, wantErr: argsRead + ": the list has no --keep-digest"},
+		{name: "args ending on --keep-digest are refused", fake: podSwapFake{cronJob: present, cronJobArgsOut: "prune\n--keep-digest\n"}, wantErr: argsRead + ": the list ends on --keep-digest"},
+		{name: "a patch that will not encode is refused", fake: podSwapFake{cronJob: present}, marshal: failEncode, wantErr: "encoding the registry prune CronJob's pod patch"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := tt.fake
+			swap := podSwapFor(&fake)
+			swap.marshal = tt.marshal
+			move, err := swap.pruneCronJob(context.Background(), podSwapPair)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("pruneCronJob error = %v, want one containing %q", err, tt.wantErr)
+			}
+			if strings.Contains(err.Error(), podSwapOutput) {
+				t.Errorf("pruneCronJob error carries the command's output: %v", err)
+			}
+			if move.present || move.patch != "" {
+				t.Errorf("move = %+v with an error, want none", move)
 			}
 		})
 	}
