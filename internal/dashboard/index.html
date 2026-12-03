@@ -302,6 +302,10 @@ section[data-fold="forgejo"]>.body{overflow-x:auto}
    inside their cell; the battery table's name is nowrap, so a name never splits. */
 .jvtable td{vertical-align:top}
 .jvtable .jvname{white-space:nowrap}
+/* A long statement would widen the column, so its cell clips to one line and the body scrolls; opening it wraps the text in place. */
+#dolt{overflow-x:auto}
+#dolt td.fold{white-space:nowrap;overflow:hidden;max-width:60ch;cursor:pointer}
+#dolt td.fold.open{white-space:pre-wrap;overflow:visible;max-width:none}
 .jvchip{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:0 7px;margin:1px 4px 1px 0;font:inherit;font-size:11px;line-height:16px;white-space:nowrap;background:none}
 .jv-earning{color:var(--green)}.jv-nosignal{color:var(--amber)}.jv-notyet{color:var(--dim)}
 button.jvfold{cursor:pointer}
@@ -5065,6 +5069,10 @@ function renderDolt(s) {
     return;
   }
   const sections = p.sections || [];
+  // A cell whose row left the panel loses its open, so a return draws folded.
+  const live = new Set();
+  for (const d of sections) for (const row of d.rows || []) row.forEach((c, col) => { const v = c == null ? "" : String(c); if (doltCps(v).length > doltFold) live.add(doltKey(d, col, v)); });
+  for (const k of Array.from(doltOpen)) if (!live.has(k)) doltOpen.delete(k);
   const unreadable = sections.filter(d => d.err).length;
   const parts = [sections.length + (sections.length === 1 ? " section" : " sections")];
   if (unreadable) parts.push(unreadable + " unreadable");
@@ -5095,10 +5103,35 @@ function doltTable(d) {
   const body = document.createElement("tbody"); table.append(body);
   for (const row of d.rows) {
     const tr = el("tr");
-    for (const c of row) tr.append(el("td", "", c));
+    row.forEach((c, col) => {
+      const value = c == null ? "" : String(c);
+      if (doltCps(value).length > doltFold) tr.append(doltFoldCell(doltKey(d, col, value), value));
+      else tr.append(el("td", "", c));
+    });
     body.append(tr);
   }
   return table;
+}
+
+// doltFold is the longest Dolt cell drawn unwrapped, in code points. A longer
+// cell draws clipped and opens to the whole value on a click, Enter or Space;
+// the page remembers the open across a redraw and drops it once the row leaves.
+const doltFold = 120, doltOpen = new Set();
+const doltKey = (d, col, value) => (d.key || "") + "\u0000" + col + "\u0000" + value;
+const doltCps = value => Array.from(value);
+
+// doltFoldCell draws one long cell and toggles it in place, so opening it keeps
+// the keyboard where it was. Counting code points keeps a cut from splitting a
+// surrogate pair.
+function doltFoldCell(key, value) {
+  const td = el("td", "fold"), closed = doltCps(value).slice(0, doltFold).join("") + "…";
+  const paint = on => { td.textContent = on ? value : closed; td.className = on ? "fold open" : "fold"; td.setAttribute("aria-expanded", on ? "true" : "false"); };
+  paint(doltOpen.has(key));
+  td.setAttribute("role", "button"); td.tabIndex = 0;
+  const toggle = () => { const on = !doltOpen.has(key); if (on) doltOpen.add(key); else doltOpen.delete(key); paint(on); };
+  td.onclick = toggle;
+  td.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
+  return td;
 }
 
 // omWeeklyTrend draws the rejected-share trend the om review panel is to show

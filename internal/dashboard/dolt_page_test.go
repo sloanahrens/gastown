@@ -3,6 +3,7 @@ package dashboard
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -11,8 +12,10 @@ import (
 // and how many elements sit under it, so a cell holding markup reads as the
 // markup rather than as a drawn element.
 type doltCell struct {
-	Text string `json:"text"`
-	Kids int    `json:"kids"`
+	Text     string `json:"text"`
+	Kids     int    `json:"kids"`
+	Expanded string `json:"expanded"`
+	Role     string `json:"role"`
 }
 
 // doltPart is one child of the Dolt panel's body: a section's heading, its
@@ -43,7 +46,7 @@ const doltPartsJS = `JSON.stringify((function () {
         } else if (part.tagName === "TBODY") {
           for (var k = 0; k < part.children.length; k++) {
             var tr = part.children[k], row = [];
-            for (var m = 0; m < tr.children.length; m++) row.push({text: tr.children[m].textContent, kids: tr.children[m].children.length});
+            for (var m = 0; m < tr.children.length; m++) { var td = tr.children[m]; row.push({text: td.textContent, kids: td.children.length, expanded: String(td.getAttribute("aria-expanded") || ""), role: String(td.getAttribute("role") || "")}); }
             d.rows.push(row);
           }
         }
@@ -357,5 +360,84 @@ func TestDoltPanelSitsAfterJevAndIsDrawnOnEveryPush(t *testing.T) {
 	}
 	if n := strings.Count(page, "renderDolt(state)"); n < 2 {
 		t.Errorf("the page draws renderDolt(state) %d times, want renderAll and the 15 s tick", n)
+	}
+}
+
+// doltAct runs one browser event against the Dolt panel.
+func doltAct(t *testing.T, dom *pageDOM, js string) {
+	t.Helper()
+	if _, err := dom.vm.RunString(js); err != nil {
+		t.Fatalf("driving the Dolt panel: %v", err)
+	}
+}
+
+// doltCellExpr is the JS expression for the cell at row/col of the first table.
+func doltCellExpr(row, col int) string {
+	return `(function () { var b = __byId["dolt"], t = null, d = null, i;
+  for (i = 0; i < b.children.length; i++) if (b.children[i].tagName === "TABLE") t = b.children[i];
+  for (i = 0; i < t.children.length; i++) if (t.children[i].tagName === "TBODY") d = t.children[i];
+  return d.children[` + strconv.Itoa(row) + `].children[` + strconv.Itoa(col) + `]; })()`
+}
+
+// A long Dolt cell folds to one clipped line, opens on a click, Enter or Space, stays open across a redraw, and is forgotten when its row leaves.
+func TestDoltPageFoldsLongCells(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("select 1; ", 20)
+	over := strings.Repeat("b", 119) + "😀" + "c" // 121 code points; the pair straddles the cut
+	head := func(v string) string {
+		r := []rune(v)
+		if len(r) > 120 {
+			return string(r[:120]) + "…"
+		}
+		return v
+	}
+	draw := func(rows ...[]any) map[string]any {
+		return map[string]any{"dolt": map[string]any{"sections": []any{map[string]any{"key": "top", "head": []any{"statement", "took"}, "rows": rows}}}}
+	}
+	dom := newPageDOM(t)
+	dom.call(t, "renderDolt", draw([]any{long, "1ms"}, []any{over, "3ms"}))
+	cell := func(row, col int) doltCell {
+		v, err := dom.vm.RunString(doltPartsJS)
+		var parts []doltPart
+		if err == nil {
+			err = json.Unmarshal([]byte(v.String()), &parts)
+		}
+		if err != nil {
+			t.Fatalf("reading the Dolt panel: %v", err)
+		}
+		return parts[1].Rows[row][col]
+	}
+
+	if c := cell(0, 0); c.Text != head(long) || c.Expanded != "false" || c.Role != "button" {
+		t.Errorf("the long cell draws %+v, want it clipped and closed as a button", c)
+	}
+	if c := cell(1, 0); c.Text != head(over) || c.Role != "button" {
+		t.Errorf("a cell of 121 code points draws %q, want it folded without splitting the pair", c.Text)
+	}
+	doltAct(t, dom, "__click("+doltCellExpr(0, 0)+")")
+	if c := cell(0, 0); c.Text != long || c.Expanded != "true" {
+		t.Errorf("after a click the cell draws %+v, want the whole value open", c)
+	}
+	dom.call(t, "renderDolt", draw([]any{long, "1ms"}, []any{over, "3ms"}))
+	if c := cell(0, 0); c.Text != long || c.Expanded != "true" {
+		t.Errorf("after a redraw the cell draws %+v, want it still open", c)
+	}
+	doltAct(t, dom, `__fireOn(`+doltCellExpr(0, 0)+`, "keydown", {key: " ", preventDefault: function () {}})`)
+	if c := cell(0, 0); c.Text != head(long) || c.Expanded != "false" {
+		t.Errorf("after Space the cell draws %+v, want it closed", c)
+	}
+	doltAct(t, dom, `__fireOn(`+doltCellExpr(0, 0)+`, "keydown", {key: "Enter", preventDefault: function () {}})`)
+	if c := cell(0, 0); c.Text != long || c.Expanded != "true" {
+		t.Errorf("after Enter the cell draws %+v, want the whole value open", c)
+	}
+	if c := cell(0, 1); c.Text != "1ms" || c.Role != "" || c.Expanded != "" {
+		t.Errorf("the short cell draws %+v, want it drawn as before", c)
+	}
+	// A row that leaves the panel takes its opened state with it.
+	dom.call(t, "renderDolt", draw([]any{over, "1ms"}))
+	dom.call(t, "renderDolt", draw([]any{long, "1ms"}, []any{over, "3ms"}))
+	if c := cell(0, 0); c.Text != head(long) || c.Expanded != "false" {
+		t.Errorf("a cell that left and returned draws %+v, want it folded", c)
 	}
 }
