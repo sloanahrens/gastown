@@ -244,9 +244,6 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.cfg.Overseer != nil {
 		start(h.cfg.OverseerEvery, h.pollOverseer)
 	}
-	if h.cfg.DeepReview != nil {
-		start(h.cfg.DeepReviewEvery, h.pollDeepReview)
-	}
 	if h.cfg.Usage != nil {
 		start(h.cfg.UsageEvery, h.pollUsage)
 	}
@@ -1185,20 +1182,6 @@ func (h *Hub) pollOverseer() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.state.Overseer = o
-	h.publishLocked()
-}
-
-// pollDeepReview reads the scheduled deep review's standing and last runs. It
-// runs bd per listed run, so it keeps the minute clock rather than the feed's
-// three.
-func (h *Hub) pollDeepReview() {
-	d := h.cfg.DeepReview()
-	if d == nil {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.state.DeepReview = d
 	h.publishLocked()
 }
 

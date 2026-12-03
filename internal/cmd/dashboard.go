@@ -200,10 +200,9 @@ overseer.silent_after (amber unless alive), and "dispatcher last tick" says how
 long ago the spec dispatcher last ticked, amber past 150 seconds and red past
 300, with "not ticking" beside the age once it is red. The state still carries
 the heartbeat and journal (overseer), the dispatcher's last tick and skipped
-beads (dispatch), the deep review schedules and runs (deepreview) and the
-daemon's reports (reports) on /api/state and their routes; the Cost panel joins
-the deep review's runs to its usage, and no panel draws the rest. gt overseer
-beat and gt overseer log write the heartbeat and journal.
+beads (dispatch) and the daemon's reports (reports) on /api/state and their
+routes, with no panel drawing them. gt overseer beat and gt overseer log write
+the heartbeat and journal.
 
 The birds' daily reports are served, though no panel draws them: /api/birds
 answers the rows from the runtime directory each bird writes under, and
@@ -572,7 +571,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		open, err := questions.list()
 		return len(open), err
 	})
-	deepReview := newDashDeepReviewReader(townRoot)
 	usage := newDashboardUsageReader(townRoot)
 	claudePlan := newDashboardClaudePlanRead(townRoot, beadReads.costSamples, os.UserHomeDir, os.Stat, whyLog, usage, claudePlanUSD, claudePlanRenewalDay, time.Now)
 	rework := newDashReworkReader(townRoot).withStages(om.stagesSince)
@@ -653,7 +651,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		BirdsDir:       dashboardRuntimeDir(townRoot),
 		Questions:      func() *dashboard.Questions { return questions.read(time.Now()) },
 		Overseer:       func() *dashboard.Overseer { return overseerPane.read(time.Now()) },
-		DeepReview:     func() *dashboard.DeepReview { return deepReview.read(time.Now()) },
 		Usage:          func() *dashboard.Usage { return usage.read(time.Now()) },
 		ClaudePlan:     claudePlan,
 		Rework:         func() *dashboard.Rework { return rework.read(time.Now()) },

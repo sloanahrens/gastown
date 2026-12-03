@@ -212,19 +212,6 @@ func windowAttempts(recs []land.ReviewRecord) []windowAttempt {
 	return out
 }
 
-// loadDashPatrols reads the daemon's patrol config, nil with no error when the
-// file is not there.
-func loadDashPatrols(townRoot string) (*config.PatrolsConfig, error) {
-	pc, err := config.LoadDaemonPatrolConfig(config.DaemonPatrolConfigPath(townRoot))
-	if err != nil {
-		if errors.Is(err, config.ErrNotFound) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return pc.Patrols, nil
-}
-
 // dashboardSeatRoster is the strip's seat count: the roster the spec dispatcher
 // counts, so the page reads the occupancy a sling is refused against, never
 // every polecat the inventory lists (gt-ly90n). A read that fails is no count
@@ -336,13 +323,6 @@ type modelRoleInputs struct {
 	table     *modelTable
 }
 
-// deepReviewSchedule is the scheduled sling that runs the daily deep review.
-const deepReviewSchedule = "deep-review"
-
-// deepReviewModelSchedules are the scheduled slings the deep-review panel reads:
-// the slice and risk schedules and the legacy one they replaced.
-var deepReviewModelSchedules = []string{"deep-review-slice", "deep-review-risk", deepReviewSchedule}
-
 // modelRoleRows is the panel's model-per-role table: the reviewer and the crew.
 // The polecat and the deep review have no row, since they run on the seats of
 // polecat_pool.seats, which the seat table above lists (gt-mukgk). Each role is
@@ -381,18 +361,4 @@ func modelRoleRows(in modelRoleInputs) []dashboard.ModelRole {
 		crew.Drift = want
 	}
 	return []dashboard.ModelRole{om, crew}
-}
-
-// scheduledSling returns the named entry of the scheduled_slings patrol, nil
-// when there is none.
-func scheduledSling(p *config.PatrolsConfig, name string) *config.ScheduledSlingEntry {
-	if p == nil || p.ScheduledSlings == nil {
-		return nil
-	}
-	for i := range p.ScheduledSlings.Entries {
-		if p.ScheduledSlings.Entries[i].Name == name {
-			return &p.ScheduledSlings.Entries[i]
-		}
-	}
-	return nil
 }
