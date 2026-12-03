@@ -1398,9 +1398,8 @@ func NewPinned(beadsDir string, opts ...Option) *Beads {
 //
 // Per-ID operations (Show, Update, and the agent-bead helpers) resolve each
 // ID to its canonical prefix-routed database and nowhere else: there is no
-// town fallback for rig-prefixed IDs (gt-a6g completed the gt-8we migration;
-// legacy town rows are reconciled and deleted by
-// `gt polecat identity reconcile`). List-style operations run against the
+// town fallback for rig-prefixed IDs (gt-a6g completed the gt-8we migration).
+// List-style operations run against the
 // wrapper's own database, so a wrapper built from a rig lists that rig's
 // agents and one built from the town root lists town agents.
 //
