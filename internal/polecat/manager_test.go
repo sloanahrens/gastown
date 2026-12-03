@@ -2226,6 +2226,8 @@ func TestReclaimBrokenIdlePolecatRemovesCleanStructuralFailure(t *testing.T) {
 		t.Fatalf("AddWithOptions: %v", err)
 	}
 	bd.settleAgent(t, mgr.agentBeadID("toast"), p.Branch)
+	seatrecord.Write(t, mgr.townRoot, mgr.rig.Name, "toast", seatrecord.Fields{AgentState: "done", CleanupStatus: "clean"})
+	writeSandboxBranch(t, mgr, p.Branch)
 	if err := os.Remove(filepath.Join(p.ClonePath, ".git")); err != nil {
 		t.Fatalf("break worktree .git: %v", err)
 	}
@@ -2266,6 +2268,7 @@ func TestReclaimBrokenIdlePolecatMissingCleanupStatusReclaimable(t *testing.T) {
 	// supplies the branch the MR check reads.
 	bd.settleAgent(t, mgr.agentBeadID("toast"), p.Branch)
 	seatrecord.Write(t, mgr.townRoot, "rig", "toast", seatrecord.Fields{AgentState: "done"})
+	writeSandboxBranch(t, mgr, p.Branch)
 
 	if err := mgr.ReclaimBrokenIdlePolecat("toast"); err != nil {
 		t.Fatalf("ReclaimBrokenIdlePolecat: %v, want success — a gone worktree with no branch/MR/active work at risk must be reclaimable despite a missing cleanup_status", err)
@@ -2279,6 +2282,8 @@ func TestReclaimBrokenIdlePolecatFailsClosedWithoutSessionEvidence(t *testing.T)
 	t.Parallel()
 	mgr, _, _, added, _ := canonicalWithPolecats(t, false, "toast")
 	p := added["toast"]
+	seatrecord.Write(t, mgr.townRoot, mgr.rig.Name, "toast", seatrecord.Fields{AgentState: "done", CleanupStatus: "clean"})
+	writeSandboxBranch(t, mgr, p.Branch)
 	if err := os.Remove(filepath.Join(p.ClonePath, ".git")); err != nil {
 		t.Fatalf("break worktree .git: %v", err)
 	}

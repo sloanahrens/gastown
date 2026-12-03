@@ -1983,21 +1983,15 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 		return ErrPolecatNotFound
 	}
 
-	// The seat's fields come from its agent bead, or from its intent record
-	// when that bead is lost (gt-9cglrh): a silent record keeps today's
-	// refusal, an unreadable one refuses by naming itself before the load;
-	// a failed lookup refuses after the load and worktree checks, as before.
-	agentID := m.agentBeadID(name)
-	agentIssue, fields, lookupErr := beads.GetAgentBead(m.agentBeads(), agentID)
-	if lookupErr == nil && (agentIssue == nil || fields == nil) {
-		seatFields, seatErr := m.SeatFields(name, nil)
-		if seatErr != nil {
-			return fmt.Errorf("not safe to reclaim: seat_record: %w", seatErr)
-		}
-		if seatFields == nil {
-			return fmt.Errorf("not safe to reclaim: agent_bead=%s missing", agentID)
-		}
-		fields = seatFields
+	// The seat's fields come from its intent record alone (gt-9cglrh): an
+	// unreadable record refuses by naming the seat before the load, and a
+	// silent one refuses as a seat with no facts, whatever its agent bead says.
+	fields, err := m.SeatFields(name, nil)
+	if err != nil {
+		return fmt.Errorf("not safe to reclaim: seat_record: %w", err)
+	}
+	if fields == nil {
+		return errors.New("not safe to reclaim: seat_record is silent")
 	}
 
 	// The seat's work bead comes from its intent record, which outlives the
@@ -2025,10 +2019,6 @@ func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
 		return fmt.Errorf("worktree is healthy: %s", current.ClonePath)
 	} else if !IsStructuralWorktreeError(err) {
 		return fmt.Errorf("worktree check did not prove structural damage: %w", err)
-	}
-
-	if lookupErr != nil {
-		return fmt.Errorf("not safe to reclaim: agent_bead=%s lookup_error: %w", agentID, lookupErr)
 	}
 
 	if blocker := brokenIdleReclaimAgentBlocker(fields, hookBead, true); blocker != "" {

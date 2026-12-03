@@ -112,6 +112,7 @@ func TestManagerReclaimDoneSeat(t *testing.T) {
 		mgr, _, _, added, _ := canonicalWithPolecats(t, true, "toast")
 		mgr.tmux = newFakeProbe()
 		writeSeatRecord(t, mgr, "toast", intent.Record{TurnState: "done"})
+		writeSandboxBranch(t, mgr, added["toast"].Branch)
 		brokenWorktree(t, added["toast"])
 		if err := mgr.ReclaimBrokenIdlePolecat("toast"); err != nil {
 			t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the reclaim to proceed", err)
