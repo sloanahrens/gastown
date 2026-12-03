@@ -70,11 +70,11 @@ func TestPolecatListInventoryEnvReadsParkMarker(t *testing.T) {
 	rigPath := filepath.Join(townRoot, "gastown")
 	parkTestPolecat(t, townRoot, "gastown", "synth")
 
-	env := polecatListInventoryEnv(rigPath, "gastown", "synth", polecatMRIndex{}, nil, polecatSpawnFacts{})
+	env := polecatListInventoryEnv(rigPath, "gastown", "synth", nil, polecatSpawnFacts{})
 	if !strings.HasPrefix(env.Parked, "parked (") || !strings.Contains(env.Parked, "operator parked") {
 		t.Fatalf("env.Parked = %q, want the park reason", env.Parked)
 	}
-	if other := polecatListInventoryEnv(rigPath, "gastown", "other", polecatMRIndex{}, nil, polecatSpawnFacts{}); other.Parked != "" {
+	if other := polecatListInventoryEnv(rigPath, "gastown", "other", nil, polecatSpawnFacts{}); other.Parked != "" {
 		t.Fatalf("unparked polecat env.Parked = %q, want empty", other.Parked)
 	}
 }

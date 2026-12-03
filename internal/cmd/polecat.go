@@ -828,7 +828,7 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 		// Grace is dated by the seat's own clock: a seat that still says
 		// spawning and was written inside the window is a dispatch in flight,
 		// not a stall.
-		env := polecatListInventoryEnv(r.Path, r.Name, name, polecatMRIndex{}, hookIssues,
+		env := polecatListInventoryEnv(r.Path, r.Name, name, hookIssues,
 			polecatSpawnFacts{
 				UpdatedAt: polecatListSpawnClock(townRoot, r.Name, name, polecat.AgentBeadUpdatedAt(agentBead)),
 				Grace:     spawnWindow,

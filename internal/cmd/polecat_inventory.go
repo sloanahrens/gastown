@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,12 +60,10 @@ type polecatInventoryItem struct {
 }
 
 // polecatInventoryEnv carries the per-rig facts the list path has and the
-// capacity path does not: one rig-wide merge-request index, the agent-bead
-// facts the spawn grace is measured against, and the seat's agent. The zero
-// value means "no MR source, no grace, no agent" and reproduces the
-// pre-gt-2540 states.
+// capacity path does not: the agent-bead facts the spawn grace is measured
+// against, and the seat's agent. The zero value means "no grace and no agent"
+// and reproduces the pre-gt-2540 states.
 type polecatInventoryEnv struct {
-	MRs polecatMRIndex
 	// Agent is the agent the seat's intent record names — the one source for a
 	// seat's facts — read by polecatListInventoryEnv. The capacity path passes
 	// the zero value: it reports counts, not rows, and names no agent.
@@ -124,39 +121,6 @@ type polecatInventoryEnv struct {
 	// projection read the marker — it is a file read, not a subprocess.
 	Parked string
 }
-
-// polecatActiveMRReader resolves the active_mr policy's two lookups from the
-// two places that actually hold them: the rig-wide merge-request index for MR
-// ids, the rig's beads database for everything else (a source issue).
-//
-// MRs are ephemeral wisps — a per-polecat `bd show` finds them unreliably,
-// which is why the index exists — while a source issue is an ordinary bead only
-// the database has. An index that never loaded answers nothing rather than
-// "gone": "the queue does not have it" is a claim only a queue that was read
-// can make, and the policy fails closed on an error.
-type polecatActiveMRReader struct {
-	index polecatMRIndex
-	bd    polecat.IssueReader
-}
-
-func (r polecatActiveMRReader) Show(issueID string) (*beads.Issue, error) {
-	if mr := r.index.byID[issueID]; mr != nil {
-		return mr, nil
-	}
-	if !r.index.loaded {
-		return nil, errPolecatMRIndexUnreadable
-	}
-	if r.bd != nil {
-		return r.bd.Show(issueID)
-	}
-	return nil, beads.ErrNotFound
-}
-
-// errPolecatMRIndexUnreadable reports a merge-request index that was never
-// read. It is deliberately not beads.ErrNotFound: the active_mr policy treats
-// "not found" as "the MR wisp is gone", and a queue nobody managed to read
-// cannot say that.
-var errPolecatMRIndexUnreadable = errors.New("rig merge-request index was not read")
 
 // landedProbe supplies the active_mr policy's git evidence for a gone-or-closed
 // MR: the polecat's work already contained in the integration branch on origin.
@@ -550,7 +514,7 @@ func probePolecatWorktree(worktreePath string, localOnly bool) polecat.LiveGitSt
 // out of its per-rig queries. It is a named function because one field in it
 // is a performance contract rather than a verdict input, and that choice is
 // worth being able to assert on directly (see TestPolecatListInventoryEnvProbe).
-func polecatListInventoryEnv(rigPath, rigName, polecatName string, mrIndex polecatMRIndex, issueSource polecat.IssueReader, spawn polecatSpawnFacts) polecatInventoryEnv {
+func polecatListInventoryEnv(rigPath, rigName, polecatName string, issueSource polecat.IssueReader, spawn polecatSpawnFacts) polecatInventoryEnv {
 	return polecatInventoryEnv{
 		// A sandbox seat's host worktree is a stale leftover: its git state
 		// comes from the gateway (gt-a0x2w).
@@ -562,7 +526,6 @@ func polecatListInventoryEnv(rigPath, rigName, polecatName string, mrIndex polec
 		// round trip per seat: the probe reads branch preservation from the
 		// rig's local refs instead of running an ls-remote per seat (gt-8q0s).
 		GitProbeLocalOnly: true,
-		MRs:               mrIndex,
 		// A hook_bead reference and the source issue are ordinary beads in the
 		// rig's database, which is what the seat's lookups read; the counts-only
 		// capacity path passes no source.

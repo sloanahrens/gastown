@@ -15,8 +15,7 @@ import (
 func TestPolecatInventoryWriterless(t *testing.T) {
 	t.Parallel()
 	const mrID = "gt-mr-writerless"
-	index := buildPolecatMRIndex("gastown", []*beads.Issue{mrBead(mrID, "topaz", "gastown", "open", "")})
-	env := polecatInventoryEnv{MRs: index, IssueSource: polecatActiveMRReader{index: index}}
+	env := polecatInventoryEnv{}
 	town := t.TempDir()
 	fields := func(mutate func(*beads.AgentFields)) *beads.AgentFields {
 		f := &beads.AgentFields{AgentState: string(beads.AgentStateDone), CleanupStatus: string(polecat.CleanupClean)}

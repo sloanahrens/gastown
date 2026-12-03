@@ -17,7 +17,7 @@ func TestPolecatListInventoryEnvProbe(t *testing.T) {
 	t.Parallel()
 	env := polecatListInventoryEnv(
 		"/town/gastown", "gastown", "zircon",
-		polecatMRIndex{}, nil, polecatSpawnFacts{},
+		nil, polecatSpawnFacts{},
 	)
 	if !env.GitProbeLocalOnly {
 		t.Fatalf("the listing's inventory env does not set GitProbeLocalOnly; " +
