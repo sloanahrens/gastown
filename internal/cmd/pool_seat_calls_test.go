@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // rosterCallsBefore is the number of bd reads the unfolded roster made over
@@ -66,8 +67,9 @@ func TestSpecRosterReadsTwentySeatsInHalfTheBaseline(t *testing.T) {
 }
 
 // seatShape is one polecat of seatShapeTown: whether it has a live session, the
-// hook and last source issue its agent bead names, the status its agent bead is
-// filed in ("-" for no bead at all), and one bead assigned to it.
+// hook and last source issue its seat record names, the status its agent bead
+// is filed in ("-" for no bead at all, which leaves the seat's record silent),
+// and one bead assigned to it.
 type seatShape struct {
 	name           string
 	live           bool
@@ -80,8 +82,11 @@ type seatShape struct {
 }
 
 // seatShapeTown is a rig of polecats in the shapes a roster has to tell apart.
-// A hook or hint bead with an empty status is left absent, as a reference to a
-// bead that no longer exists is.
+// The seat's facts live in its intent record, the seat read's only source
+// (gt-fqlkmr): the record is written done on s.hook with s.hint as its last
+// source issue. The agent bead is seeded with the status the shape asks for and
+// is not read. A hook or hint bead with an empty status is left absent, as a
+// reference to a bead that no longer exists is.
 func seatShapeTown(t *testing.T, shapes []seatShape) (string, *beadsfake.Fake, *fakeLister) {
 	t.Helper()
 	town := t.TempDir()
@@ -96,12 +101,10 @@ func seatShapeTown(t *testing.T, shapes []seatShape) (string, *beadsfake.Fake, *
 		}
 		if s.agentStatus != "-" {
 			id := beads.PolecatBeadIDWithPrefix(prefix, "gastown", s.name)
-			desc := beads.FormatAgentDescription(id, &beads.AgentFields{
-				RoleType: "polecat", Rig: "gastown", AgentState: "idle",
-				HookBead: s.hook, LastSourceIssue: s.hint,
+			db.Seed(beads.Issue{ID: id, Title: id, Type: "task", Labels: []string{"gt:agent"}, Status: s.agentStatus})
+			seatrecord.Write(t, town, "gastown", s.name, seatrecord.Fields{
+				AgentState: "done", HookBead: s.hook, LastSourceIssue: s.hint,
 			})
-			issue := beads.Issue{ID: id, Title: id, Type: "task", Labels: []string{"gt:agent"}, Description: desc, Status: s.agentStatus}
-			db.Seed(issue)
 		}
 		if s.hook != "" && s.hookStatus != "" {
 			db.Seed(beads.Issue{ID: s.hook, Status: s.hookStatus})
