@@ -28,6 +28,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beadsql"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/doltbackup"
 	"github.com/steveyegge/gastown/internal/doltserver"
@@ -193,6 +194,11 @@ type Daemon struct {
 	// writing back a stale read that drops the other's alert (kept_events.go,
 	// gt-t82cc5).
 	keptEventsMu sync.Mutex
+	// alerter turns the attention transitions into the wake alerts keepEvents
+	// keeps (attentionTick, gt-n3lyiq). It is created on the first tick that
+	// needs it, so a daemon built as a literal needs no setup; only the tick
+	// goroutine reads or writes it.
+	alerter *dashboard.Alerter
 
 	config       *Config
 	patrolConfig *DaemonPatrolConfig
