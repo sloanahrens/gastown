@@ -15,6 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // seatReadsOver is the per-seat read over store: each polecat's seat fields from
@@ -47,28 +48,24 @@ func seedPolecatAgentBead(t *testing.T, db *beadsfake.Fake, town, rig, name, hoo
 
 // seedPolecatAgentBeadOnly gives name an agent bead naming hook as its hook and
 // writes no intent record, for a fixture that means the seat's record to be
-// silent.
+// silent. The seat read takes no fact from the bead (gt-fqlkmr), so the
+// description is the legacy literal a fixture needs only to name the hook.
 func seedPolecatAgentBeadOnly(db *beadsfake.Fake, town, rig, name, hook string) {
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, rig), rig, name)
-	desc := beads.FormatAgentDescription(id, &beads.AgentFields{RoleType: "polecat", Rig: rig, AgentState: "idle", CleanupStatus: "clean", HookBead: hook})
-	db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: desc})
+	db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: "hook_bead: " + hook})
 }
 
-// seedSeatRecordForHook mirrors one agent bead's facts into the seat's intent
-// record, unless the seat already has a record a test wrote (a landing seat's,
-// for instance). The record is the seat read's only field source (gt-fqlkmr).
+// seedSeatRecordForHook writes the seat's intent record with the hook and the
+// clean cleanup status, unless the seat already has a record a test wrote (a
+// landing seat's, for instance). The record is the seat read's only field
+// source (gt-fqlkmr).
 func seedSeatRecordForHook(t *testing.T, town, rig, name, hook string) {
 	t.Helper()
 	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
 	if _, err := os.Stat(seat.Path(town)); err == nil {
 		return
 	}
-	if _, err := intent.Update(town, seat, func(r *intent.Record) error {
-		r.TurnState, r.WorkBead, r.CleanupStatus = "done", hook, "clean"
-		return nil
-	}); err != nil {
-		t.Fatalf("writing the intent record for %s/%s: %v", rig, name, err)
-	}
+	seatrecord.Write(t, town, rig, name, seatrecord.Fields{AgentState: "done", HookBead: hook, CleanupStatus: "clean"})
 }
 
 // seatTown is a rig of polecats: three with a live session (the first naming a
@@ -364,20 +361,11 @@ func closedSourceTown(t *testing.T, polecats int, lastSource func(name string) s
 	writeTestRigsConfig(t, town, "gastown")
 	db = beadsfake.New()
 	lister = &fakeLister{sessions: map[string]map[string]string{}}
-	prefix := beads.GetPrefixForRig(town, "gastown")
 	for i := 1; i <= polecats; i++ {
 		name := fmt.Sprintf("p%02d", i)
 		writeTownPolecatDir(t, town, "gastown", name)
-		id := beads.PolecatBeadIDWithPrefix(prefix, "gastown", name)
-		desc := beads.FormatAgentDescription(id, &beads.AgentFields{RoleType: "polecat", Rig: "gastown", AgentState: "idle", LastSourceIssue: lastSource(name)})
-		db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: desc},
-			beads.Issue{ID: "gt-old-" + name, Status: "closed"})
-		if _, err := intent.Update(town, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: name}, func(r *intent.Record) error {
-			r.TurnState, r.CleanupStatus, r.LastWorkBead = "done", "clean", lastSource(name)
-			return nil
-		}); err != nil {
-			t.Fatalf("writing the intent record for %s: %v", name, err)
-		}
+		db.Seed(beads.Issue{ID: "gt-old-" + name, Status: "closed"})
+		seatrecord.Write(t, town, "gastown", name, seatrecord.Fields{AgentState: "done", CleanupStatus: "clean", LastSourceIssue: lastSource(name)})
 		if i <= 2 {
 			lister.sessions["gt-"+name] = map[string]string{"GT_ROLE": "gastown/polecats/" + name, "GT_AGENT": "deepseek-flash"}
 		}
@@ -390,17 +378,17 @@ func closedSourceOf(name string) string { return "gt-old-" + name }
 
 // holdSeatHook gives a fixture polecat an open hook and the hint hint, so the
 // cheap hold read finds its seat held and the full seat read runs for it — the
-// read a test about the full read's own lookups needs.
+// read a test about the full read's own lookups needs. The seat's facts are its
+// intent record's (gt-fqlkmr): a done turn on the open hook, with the hint as
+// its last source issue, keeps the clean cleanup status the record already
+// carried.
 func holdSeatHook(t *testing.T, town string, db *beadsfake.Fake, rig, name, hint string) {
 	t.Helper()
-	prefix := beads.GetPrefixForRig(town, rig)
-	id := beads.PolecatBeadIDWithPrefix(prefix, rig, name)
 	hook := "gt-hook-" + name
-	desc := beads.FormatAgentDescription(id, &beads.AgentFields{
-		RoleType: "polecat", Rig: rig, AgentState: "idle", LastSourceIssue: hint, HookBead: hook,
+	seatrecord.Write(t, town, rig, name, seatrecord.Fields{
+		AgentState: "done", HookBead: hook, CleanupStatus: "clean", LastSourceIssue: hint,
 	})
-	db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: desc},
-		beads.Issue{ID: hook, Status: string(beads.StatusOpen)})
+	db.Seed(beads.Issue{ID: hook, Status: string(beads.StatusOpen)})
 }
 
 // polecatNames names the first n polecats a fixture town seeds.
@@ -591,7 +579,7 @@ type hookCase struct {
 	name, hint, hook, status string
 }
 
-// hookTown is a rig of sessionless polecats, each agent bead naming a hook and,
+// hookTown is a rig of sessionless polecats, each seat record naming a hook and,
 // when hint names one, a last source issue. No polecat has a session or an
 // assignment, so the hook reference decides whether its seat is held.
 func hookTown(t *testing.T, hooks []hookCase) (town string, db *beadsfake.Fake, lister *fakeLister) {
@@ -600,23 +588,16 @@ func hookTown(t *testing.T, hooks []hookCase) (town string, db *beadsfake.Fake, 
 	writeTestRigsConfig(t, town, "gastown")
 	db = beadsfake.New()
 	lister = &fakeLister{sessions: map[string]map[string]string{}}
-	prefix := beads.GetPrefixForRig(town, "gastown")
 	for _, h := range hooks {
 		writeTownPolecatDir(t, town, "gastown", h.name)
-		id := beads.PolecatBeadIDWithPrefix(prefix, "gastown", h.name)
-		desc := beads.FormatAgentDescription(id, &beads.AgentFields{RoleType: "polecat", Rig: "gastown", AgentState: "idle", CleanupStatus: "clean", HookBead: h.hook, LastSourceIssue: h.hint})
-		db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: desc})
+		seatrecord.Write(t, town, "gastown", h.name, seatrecord.Fields{
+			AgentState: "done", HookBead: h.hook, CleanupStatus: "clean", LastSourceIssue: h.hint,
+		})
 		if h.status != "" {
 			db.Seed(beads.Issue{ID: h.hook, Status: h.status})
 		}
 		if h.hint != "" {
 			db.Seed(beads.Issue{ID: h.hint, Status: "closed"})
-		}
-		if _, err := intent.Update(town, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: h.name}, func(r *intent.Record) error {
-			r.TurnState, r.WorkBead, r.CleanupStatus, r.LastWorkBead = "done", h.hook, "clean", h.hint
-			return nil
-		}); err != nil {
-			t.Fatalf("writing the intent record for %s: %v", h.name, err)
 		}
 	}
 	return town, db, lister
