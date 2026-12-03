@@ -1,7 +1,7 @@
 # Understanding Gas Town
 
 Gas Town is an orchestration layer that treats AI agent work as structured data:
-every action is attributed to a named agent, and every piece of work has a
+every action is attributed to a named agent, and every landed piece of work has a
 record of how it landed.
 
 The daemon is not an agent. It is a Go process that supervises agents and lands

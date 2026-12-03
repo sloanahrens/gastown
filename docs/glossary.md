@@ -78,7 +78,7 @@ A Fibonacci size of a bead's polecat time. `sp:N` is the estimate label. The [St
 Assigning work to agents via `gt sling`. When you sling work to a Polecat or Crew member, you're putting it on their Hook for execution.
 
 ### Nudging
-Immediate text sent to a running session with `gt nudge <target> [message]`. A nudge reaches a session, not the operator. To reach the operator, an agent runs `gt escalate`, which files a bead and notifies the people its severity routes name in the town's `escalation` settings (email, SMS or another contact), or writes a bead comment.
+Immediate text sent to a running session with `gt nudge <target> [message]`. A nudge reaches a session, not the operator. To reach the operator, an agent runs `gt escalate`, which files a bead and notifies whoever the town's `escalation` settings route that severity to.
 
 ### Handoff
 Agent session refresh via `/handoff`. When context gets full or an agent needs a fresh start, handoff transfers work state to a new session.
