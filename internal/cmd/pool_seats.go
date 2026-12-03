@@ -1043,10 +1043,9 @@ func poolDeadSeatCounted(state poolSeatState) bool {
 	return !state.DeadRead || state.DeadDisposition.CountsTowardCapacity
 }
 
-// deadClassUnread, deadClassWorking, deadClassEnding and deadClassNeedsRecovery
-// are the dead-hooked classes that are not a reuse status (gt-fp32o8): unread
-// when the state read failed or never measured the seat, working when the
-// disposition reads WORKING, and the two recovery seats below.
+// deadClassUnread and deadClassWorking are the dead-hooked classes that are not
+// a reuse status (gt-fp32o8): unread when the state read failed or never
+// measured the seat, working when the disposition reads WORKING.
 const (
 	deadClassUnread  = "unread"
 	deadClassWorking = "working"
@@ -1057,11 +1056,9 @@ const (
 	deadClassNeedsRecovery = "needs-recovery"
 )
 
-// recoveryClass is the class a seat's reuse status prints. A seat waiting on
-// recovery whose one blocker is a failed git check is named ending: the
-// sandbox is ending and the seat clears itself, where any other
-// idle-recovery-needed seat waits for a person (gt-mge5pt). Every other reuse
-// status names its own class.
+// recoveryClass names the class a reuse status prints: ending for a recovery
+// seat whose one blocker is a failed git check and needs-recovery for any other
+// idle-recovery seat, every other status naming itself (gt-mge5pt).
 func recoveryClass(d polecat.WorkstateDisposition) string {
 	if d.ReuseStatus != "idle-recovery-needed" {
 		return d.ReuseStatus
@@ -1072,13 +1069,10 @@ func recoveryClass(d polecat.WorkstateDisposition) string {
 	return deadClassNeedsRecovery
 }
 
-// deadSeatClass is the disposition class a counted dead-hooked seat names. A
-// WORKING verdict is working even when the disposition still carries a reuse
-// status, which belongs to the bead the seat held before it was re-slung. A
-// seat with a reuse status is named by recoveryClass, which tells a sandbox
-// ending from one that needs a person. A measured seat with no reuse status is
-// named by its verdict, and a seat with neither is unread: no class is named
-// without a measurement.
+// deadSeatClass is the disposition class a counted dead-hooked seat names: a
+// WORKING verdict even with the reuse status of the bead it held before a
+// re-sling, a reuse status by recoveryClass, a measured seat with no reuse
+// status by its verdict, and unread when no class is measurable (gt-fp32o8).
 func deadSeatClass(state poolSeatState) string {
 	d := state.DeadDisposition
 	switch {
