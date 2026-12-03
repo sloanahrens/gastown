@@ -3451,7 +3451,7 @@ type nukeDeps struct {
 	// daemon's removal under the rig's town root.
 	ForgetKept func(rig, name string) error
 	// ReadHook reads a seat with no polecat record's hooked bead from its
-	// seat record, else its agent bead. nil: readAgentHookBeadFn.
+	// seat record. nil: readAgentHookBeadFn.
 	ReadHook func() string
 	// Out receives the nuke's own step lines (session, preserve, worktree,
 	// branch); the helpers it calls keep their writers. nil: os.Stdout.
@@ -4042,48 +4042,29 @@ func (h *nukeHookedWork) finish() {
 var readAgentHookBeadFn = readAgentHookBead
 
 // readAgentHookBeadWith answers the work bead a seat's intent record holds,
-// read at the town root derived from the rig's path, or readBead when the
-// record is silent or unreadable. An unreadable record warns, naming the
-// seat, and answers readBead rather than failing: this reader only finds a
-// work bead to release before the seat is removed, and the nuke's recovery
-// verdict has already gated that removal, so an empty answer would leave the
-// bead assigned to a removed seat, which the dead-hooked patrol reaps, and
-// never makes a seat read as free.
+// read at the town root derived from the rig's path. A silent or unreadable
+// record answers no work bead; an unreadable one also warns, naming the seat.
+// An empty answer leaves a bead assigned to the removed seat, which the
+// dead-hooked patrol reaps, and never makes a seat read as free (gt-cleg72).
 func readAgentHookBeadWith(warn io.Writer, r *rig.Rig, rigName, polecatName string,
-	readFacts func(townRoot string, seat intent.Seat) (seatfacts.Facts, error), readBead func() string) string {
+	readFacts func(townRoot string, seat intent.Seat) (seatfacts.Facts, error)) string {
 	seat := polecatIntentSeat(rigName, polecatName)
 	facts, err := readFacts(filepath.Dir(r.Path), seat)
 	if err != nil {
-		fmt.Fprintf(warn, "  %s could not read the intent record of %s/polecats/%s: %v; using its agent bead's hook\n",
+		fmt.Fprintf(warn, "  %s could not read the intent record of %s/polecats/%s: %v; answering no work bead\n",
 			style.Warning.Render("Warning:"), rigName, polecatName, err)
-		return readBead()
+		return ""
 	}
 	if _, bead, answered := seatfacts.State(facts); answered {
 		return bead
 	}
-	return readBead()
+	return ""
 }
 
 // readAgentHookBead returns the work bead of a polecat's seat record when the
-// record answers, and otherwise the hook_bead recorded on its agent bead.
+// record answers, and "" when it is silent or unreadable.
 func readAgentHookBead(r *rig.Rig, rigName, polecatName string) string {
-	return readAgentHookBeadWith(os.Stderr, r, rigName, polecatName, seatfacts.Read,
-		func() string { return agentBeadHookBead(r, rigName, polecatName) })
-}
-
-// agentBeadHookBead returns the hook_bead recorded on a polecat's agent bead,
-// or "" when it cannot be read.
-func agentBeadHookBead(r *rig.Rig, rigName, polecatName string) string {
-	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
-	issue, err := beads.New(r.Path).ForAgentBead().Show(agentBeadID)
-	if err != nil || issue == nil {
-		return ""
-	}
-	fields := beads.ParseAgentFields(issue.Description)
-	if fields == nil {
-		return ""
-	}
-	return fields.HookBead
+	return readAgentHookBeadWith(os.Stderr, r, rigName, polecatName, seatfacts.Read)
 }
 
 // nukeActorIdentity returns a best-effort identity string for the agent or
