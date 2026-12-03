@@ -2,60 +2,40 @@ package dashboard
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
-// TestReworkProgramNumbersFeedKey: the rework program's document reaches
-// /api/state under its own key, and a read that reports nothing leaves the
-// document the feed last carried.
-func TestReworkProgramNumbersFeedKey(t *testing.T) {
+// TestStateCarriesNoReworkNumbers pins that the dashboard's rework numbers
+// reader is gone (gt-wmlcbl): no panel drew it, so the feed no longer carries
+// the document and no poll starts for it. The first row sets State.ReworkNumbers
+// by reflection while the unchanged code still has the field, so that code
+// encodes the removed key and fails; the last rows fail there because State
+// still carries the document and Config still carries the reader and the
+// interval that started its poll.
+func TestStateCarriesNoReworkNumbers(t *testing.T) {
 	t.Parallel()
 
-	var next json.RawMessage
-	h := NewHub(Config{
-		Now:           func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) },
-		ReworkNumbers: func() json.RawMessage { return next },
-	})
-	h.pollReworkNumbers()
-	if h.State().ReworkNumbers != nil {
-		t.Fatal("a nil read set the document")
+	h := NewHub(Config{})
+	st := h.State()
+	if f := reflect.ValueOf(&st).Elem().FieldByName("ReworkNumbers"); f.IsValid() && f.CanSet() {
+		f.Set(reflect.ValueOf(json.RawMessage(`{"numbers":{"week":"2026-11-09"}}`)))
 	}
-
-	next = json.RawMessage(`{"numbers":{"two_rounds_share":{"value":0.25}}}`)
-	h.pollReworkNumbers()
-	req := httptest.NewRequest("GET", "/api/state", nil)
-	req.Host = "127.0.0.1:8787"
-	rec := httptest.NewRecorder()
-	h.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/state = %d", rec.Code)
+	raw, err := json.Marshal(st)
+	if err != nil {
+		t.Fatalf("marshal state: %v", err)
 	}
-	body := rec.Body.String()
-	for _, want := range []string{`"rework_numbers"`, `"two_rounds_share":{"value":0.25}`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("/api/state does not carry %s: %s", want, body)
-		}
+	if strings.Contains(string(raw), `"rework_numbers"`) {
+		t.Errorf("the encoded state carries the removed rework_numbers key: %s", raw)
 	}
-
-	next = nil
-	h.pollReworkNumbers()
-	if got := h.State().ReworkNumbers; got == nil || !strings.Contains(string(got), "two_rounds_share") {
-		t.Errorf("a nil read replaced the last document with %s", got)
+	if _, ok := reflect.TypeOf(State{}).FieldByName("ReworkNumbers"); ok {
+		t.Error("State still carries ReworkNumbers: the removed poll still has a field to publish")
 	}
-}
-
-// TestReworkProgramNumbersEveryDefaultsToAMinute: the step writes weekly, so the
-// poll reads the one small file on the slow readers' minute.
-func TestReworkProgramNumbersEveryDefaultsToAMinute(t *testing.T) {
-	t.Parallel()
-
-	var c Config
-	c.defaults()
-	if c.ReworkNumbersEvery != 60*time.Second {
-		t.Errorf("ReworkNumbersEvery defaults to %v, want 1m", c.ReworkNumbersEvery)
+	if _, ok := reflect.TypeOf(Config{}).FieldByName("ReworkNumbers"); ok {
+		t.Error("Config still carries ReworkNumbers: a page that wires the reader would start the removed poll")
+	}
+	if _, ok := reflect.TypeOf(Config{}).FieldByName("ReworkNumbersEvery"); ok {
+		t.Error("Config still carries ReworkNumbersEvery: a page that wires the reader would start the removed poll")
 	}
 }
