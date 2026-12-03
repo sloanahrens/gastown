@@ -21,7 +21,7 @@ func TestUsagePanelDrawsThePayload(t *testing.T) {
 		`[r.bead, "warnc"]`,
 		`r.test_runs + " runs, " + r.failed_test_runs + " failed"`,
 		`const byClass = u.by_class_model || [], top = u.top_beads || [], over = u.over20 || [];`,
-		`(u.unmatched || 0) + " unmatched · " + (u.incomplete || 0) + " incomplete · " + (u.skipped || 0) + " skipped"`,
+		`(u.incomplete || 0) + " incomplete · " + (u.skipped || 0) + " skipped"`,
 	} {
 		if !strings.Contains(draw, want) {
 			t.Errorf("costUsage has no %q", want)
@@ -115,6 +115,34 @@ func TestUsageStampNamesTheNewestRecord(t *testing.T) {
 				t.Errorf("stamp = %q, want it to end %q", stamp.Text, tc.suffix)
 			}
 		})
+	}
+}
+
+// The Data quality fold drops the retired scan's unmatched count even when the
+// usage state carries it; the summary and its line hold the other two (gt-nxkvvw).
+func TestUsageQualityHasNoUnmatched(t *testing.T) {
+	t.Parallel()
+
+	s := usageReading(time.Now())
+	u := s["usage"].(map[string]any)
+	u["unmatched"], u["incomplete"], u["skipped"] = 3, 1, 2
+	dom := newPageDOM(t)
+	dom.call(t, "renderCost", s)
+
+	const want = "1 incomplete · 2 skipped"
+	if got := readPanelFold(t, dom, "cost.quality").Summary; got != want {
+		t.Errorf("data quality summary = %q, want %q", got, want)
+	}
+	lines := panelFoldLines(t, dom, "cost.quality")
+	var counted bool
+	for _, l := range lines {
+		if strings.Contains(l.Text, "unmatched") {
+			t.Errorf("data quality line = %q, want no unmatched count", l.Text)
+		}
+		counted = counted || l.Text == want
+	}
+	if !counted {
+		t.Errorf("data quality fold = %+v, want the line %q", lines, want)
 	}
 }
 

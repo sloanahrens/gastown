@@ -131,7 +131,7 @@ func TestCostPanelFoldsStartClosedWithOneLineSummaries(t *testing.T) {
 		"cost.byclass":  "334 calls · 1.2M tokens",
 		"cost.topbeads": "top gt-hwpfq 433.8k tokens",
 		"cost.over20":   "1 bead in the last 48h",
-		"cost.quality":  "3 unmatched · 1 incomplete · 2 skipped",
+		"cost.quality":  "1 incomplete · 2 skipped",
 		"cost.jev":      "12 calls in 24h · top caller placeholder-caller (5 calls)",
 	}
 	for key, text := range want {
@@ -222,7 +222,7 @@ func TestCostPanelDataQualityAndJevFolds(t *testing.T) {
 		if l.Class == "empty warnc" && strings.HasPrefix(l.Text, "newest usage record ") && strings.HasSuffix(l.Text, "(stale)") {
 			scanned = true
 		}
-		if l.Class == "empty" && l.Text == "3 unmatched · 1 incomplete · 2 skipped" {
+		if l.Class == "empty" && l.Text == "1 incomplete · 2 skipped" {
 			counts = true
 		}
 	}
@@ -327,7 +327,7 @@ func TestCostPanelFoldsNameTheirEmptyStates(t *testing.T) {
 		}
 	}
 	quality := panelFoldLines(t, dom, "cost.quality")
-	if len(quality) != 2 || quality[0].Class != "empty warnc" || quality[0].Text != "never scanned" || quality[1].Text != "0 unmatched · 0 incomplete · 0 skipped" {
+	if len(quality) != 2 || quality[0].Class != "empty warnc" || quality[0].Text != "never scanned" || quality[1].Text != "0 incomplete · 0 skipped" {
 		t.Errorf("data quality fold = %+v, want the never-scanned warning and the counts", quality)
 	}
 }
