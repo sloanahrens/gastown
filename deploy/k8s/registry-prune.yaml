@@ -3,8 +3,10 @@
 # after the operator has seen a dry-run listing.
 #
 # REPLACE-WITH-DAEMON-DIGEST is the daemon image digest, written in the image and in
-# --keep-digest. The overseer replaces both; a placeholder deletes nothing, since the
-# command refuses a malformed --keep-digest.
+# --keep-digest. The first apply writes the current digest, once; every later roll
+# patches both, the image and the argument after --keep-digest, through Role
+# gt-update (podDaemonSwap.Apply in internal/cmd/update_pod_swap.go). A
+# placeholder deletes nothing, since the command refuses a malformed --keep-digest.
 #
 # Only this CronJob mounts the delete token. The town claim is read-only except
 # .runtime/jobs, where the run writes its ledger. The pod runs as the read-only
