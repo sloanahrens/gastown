@@ -36,15 +36,18 @@ var podRBACGroup = map[string]string{
 	"deployments": "apps",
 	"pods":        "",
 	"pods/exec":   "",
+	"cronjobs":    "batch",
 }
 
 // podRBACBoundNames are the resources a rule may bind by resourceNames, and the names
 // the gt-update Role binds each to: the three Deployments the roll moves, the bd
 // gateway first among them because the gateway step reads, patches and waits on it
 // before the daemon is touched. A rule on a bound resource must name exactly these,
-// and a rule on any other resource names none.
+// and a rule on any other resource names none. The registry prune CronJob is bound
+// alone, the one the next piece's CronJob step moves (gt-ju40s8).
 var podRBACBoundNames = map[string][]string{
 	"deployments": {"daemon", "dashboard", "bd-gateway"},
+	"cronjobs":    {"gt-registry-prune"},
 }
 
 // podRBACLaunchGrants is every grant the gt-update-launch Role needs: the Job verbs
@@ -600,6 +603,46 @@ var podRBACGrantWidenings = []podRBACRefusal{
 		want: `"delete"`,
 	},
 	{
+		name: "a cronjobs rule granting list",
+		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
+			podRBACRuleNamed(t, docs, "cronjobs").Verbs = []string{"get", "patch", "list"}
+			return docs
+		},
+		want: `verb "list"`,
+	},
+	{
+		name: "a cronjobs rule granting watch",
+		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
+			podRBACRuleNamed(t, docs, "cronjobs").Verbs = []string{"get", "patch", "watch"}
+			return docs
+		},
+		want: `verb "watch"`,
+	},
+	{
+		name: "a cronjobs rule granting create",
+		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
+			podRBACRuleNamed(t, docs, "cronjobs").Verbs = []string{"get", "patch", "create"}
+			return docs
+		},
+		want: `verb "create"`,
+	},
+	{
+		name: "a cronjobs rule granting delete",
+		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
+			podRBACRuleNamed(t, docs, "cronjobs").Verbs = []string{"get", "patch", "delete"}
+			return docs
+		},
+		want: `verb "delete"`,
+	},
+	{
+		name: "a cronjobs rule naming another CronJob",
+		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
+			podRBACRuleNamed(t, docs, "cronjobs").ResourceNames = []string{"gt-other"}
+			return docs
+		},
+		want: "not bound to resourceNames",
+	},
+	{
 		name: "a resourceNames restriction",
 		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
 			podRBACRuleNamed(t, docs, "pods").ResourceNames = []string{"gt-daemon"}
@@ -757,6 +800,7 @@ func TestPodUpdateRBACCoversEveryReadRefusesBadGolden(t *testing.T) {
 	}{
 		{name: "a line with no resource", line: "get", want: "is not `verb resource`"},
 		{name: "a resource with no API group", line: "get secrets", want: "no API group"},
+		{name: "a golden line with no Role rule", line: "list cronjobs", want: "is not granted by any rule"},
 	} {
 		problems := podRBACCoverageProblems(podRBACRoleNamed(loadPodRBAC(t), podRBACName), []string{r.line})
 		podRBACRefused(t, r.name, problems, r.want)
