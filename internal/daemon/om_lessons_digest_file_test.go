@@ -2,6 +2,9 @@ package daemon
 
 import (
 	"errors"
+	"io"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -169,5 +172,111 @@ func TestOmLessonsDigestWeekLoadFailure(t *testing.T) {
 	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
 	if _, _, _, _, err := (&Daemon{config: &Config{TownRoot: town}}).omLessonsDigestWeek(at); err == nil || !strings.HasPrefix(err.Error(), "om_lessons: reading the classes filed in "+omLessonsISOWeek(at)+": ") {
 		t.Fatalf("error = %v, want it wrapped with the week it could not read", err)
+	}
+}
+
+// omLessonsDigestFileDaemon is a daemon over town whose notice beads are writer.
+func omLessonsDigestFileDaemon(town string, writer notifyBeadWriter) *Daemon {
+	return &Daemon{
+		config:          &Config{TownRoot: town},
+		logger:          log.New(io.Discard, "", 0),
+		openNoticeBeads: func() notifyBeadWriter { return writer },
+	}
+}
+
+func omLessonsDigestBeadCount(t *testing.T, store *beadsfake.Fake) int {
+	t.Helper()
+	issues, err := store.List(beads.ListOptions{Status: "all", Priority: -1})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	return len(issues)
+}
+
+func TestOmLessonsDigestFileOncePerWeek(t *testing.T) {
+	t.Parallel()
+	store := beadsfake.New()
+	d := omLessonsDigestFileDaemon(testutil.PrivateTempDir(t), store)
+	proposals := []omlessons.Proposal{digestProposal("om-a", "alpha", 7, 0)}
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	calls := []struct {
+		at   time.Time
+		want int
+	}{{at, 1}, {at, 1}, {at.AddDate(0, 0, 7), 2}, {at.AddDate(0, 0, 7), 2}}
+	for _, c := range calls {
+		if err := d.fileOmLessonsDigest(c.at, omLessonsDigestTestWindow, proposals); err != nil {
+			t.Fatalf("fileOmLessonsDigest(%s): %v", c.at.Format("2006-01-02"), err)
+		}
+		if got := omLessonsDigestBeadCount(t, store); got != c.want {
+			t.Errorf("after a call at %s the store holds %d beads, want %d", c.at.Format("2006-01-02"), got, c.want)
+		}
+	}
+}
+
+func TestOmLessonsDigestFileCreateFailureRecordsNothing(t *testing.T) {
+	t.Parallel()
+	town := testutil.PrivateTempDir(t)
+	refused := errors.New("the beads client refused the create")
+	proposals := []omlessons.Proposal{digestProposal("om-a", "alpha", 7, 0)}
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	failing := omLessonsDigestFileDaemon(town, omLessonsRefusingWriter{err: refused})
+	if err := failing.fileOmLessonsDigest(at, omLessonsDigestTestWindow, proposals); !errors.Is(err, refused) {
+		t.Fatalf("a refused create returned %v, want the writer's error", err)
+	}
+	if _, err := os.Stat(omLessonsFiledPath(town)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a refused create left the filed record (stat error %v), want none", err)
+	}
+	store := beadsfake.New()
+	if err := omLessonsDigestFileDaemon(town, store).fileOmLessonsDigest(at, omLessonsDigestTestWindow, proposals); err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	if got := omLessonsDigestBeadCount(t, store); got != 1 {
+		t.Errorf("the retry filed %d beads, want one", got)
+	}
+}
+
+func TestOmLessonsDigestFileSaveFailureNamesBead(t *testing.T) {
+	t.Parallel()
+	town := testutil.PrivateTempDir(t)
+	// A dangling link where the daemon directory belongs reads as a missing
+	// record, so the load passes; the save cannot make that directory, so it
+	// fails after the digest bead is filed.
+	if err := os.Symlink(filepath.Join(town, "nowhere"), filepath.Join(town, "daemon")); err != nil {
+		t.Fatalf("make the daemon directory a dangling link: %v", err)
+	}
+	store := beadsfake.New()
+	proposals := []omlessons.Proposal{digestProposal("om-a", "alpha", 7, 0)}
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	err := omLessonsDigestFileDaemon(town, store).fileOmLessonsDigest(at, omLessonsDigestTestWindow, proposals)
+	issues, listErr := store.List(beads.ListOptions{Status: "all", Priority: -1})
+	if listErr != nil {
+		t.Fatalf("List: %v", listErr)
+	}
+	if len(issues) != 1 {
+		t.Fatalf("filed %d beads, want the digest filed before the save failed", len(issues))
+	}
+	if err == nil || !strings.Contains(err.Error(), issues[0].ID) {
+		t.Errorf("error = %v, want it to name the filed bead %q", err, issues[0].ID)
+	}
+}
+
+func TestOmLessonsDigestFileReadFailureFilesNothing(t *testing.T) {
+	t.Parallel()
+	town := testutil.PrivateTempDir(t)
+	if err := os.MkdirAll(filepath.Dir(omLessonsFiledPath(town)), 0o755); err != nil {
+		t.Fatalf("make the daemon directory: %v", err)
+	}
+	if err := os.WriteFile(omLessonsFiledPath(town), []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("write a corrupt filed record: %v", err)
+	}
+	store := beadsfake.New()
+	proposals := []omlessons.Proposal{digestProposal("om-a", "alpha", 7, 0)}
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	err := omLessonsDigestFileDaemon(town, store).fileOmLessonsDigest(at, omLessonsDigestTestWindow, proposals)
+	if err == nil || !strings.HasPrefix(err.Error(), "om_lessons: reading the classes filed in "+omLessonsISOWeek(at)+": ") {
+		t.Fatalf("error = %v, want it wrapped with the week it could not read", err)
+	}
+	if got := omLessonsDigestBeadCount(t, store); got != 0 {
+		t.Errorf("an unreadable record filed %d beads, want none", got)
 	}
 }
