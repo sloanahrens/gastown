@@ -1887,14 +1887,14 @@ func recoveryBatchRecordShortcut(sessions polecatSessionSet, rigName, polecatNam
 
 // recoveryBatchIdle reports whether the seat's fields alone clear it: nothing
 // is on the hook, no session is alive, the agent state is done or idle, and the
-// recorded cleanup status is clean with no active MR and no failed push or MR.
+// recorded cleanup status is clean with no active MR and no failed MR.
 // Fields recording anything else, or no cleanup status, go to the full check,
 // which probes the worktree.
 func recoveryBatchIdle(fields *beads.AgentFields, hasSession bool) bool {
 	if fields == nil || hasSession || fields.HookBead != "" {
 		return false
 	}
-	if !polecat.CleanupStatus(fields.CleanupStatus).IsSafe() || fields.ActiveMR != "" || fields.PushFailed || fields.MRFailed {
+	if !polecat.CleanupStatus(fields.CleanupStatus).IsSafe() || fields.ActiveMR != "" || fields.MRFailed {
 		return false
 	}
 	state := beads.AgentState(fields.AgentState)
@@ -2072,7 +2072,6 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 		// not keep reporting hook-still-set for work the seat no longer holds
 		// (gt-srtykn).
 		facts.HookHandedBack = recoveryHookHandedBack(bd, hookBead, fields.AgentState, hookDisposition)
-		facts.PushFailed = fields.PushFailed
 		facts.MRFailed = fields.MRFailed
 		partialSpawn, diagnostic := partialSpawnWithoutDurableHook(bd, fields, assignee, status.Issue)
 		if diagnostic != "" {
