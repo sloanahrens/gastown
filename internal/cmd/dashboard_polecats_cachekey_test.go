@@ -26,35 +26,25 @@ func dashSeatRigTown(t *testing.T) string {
 	return townRoot
 }
 
-// mentionsMergeRequest reports whether a bd call names the merge-request label
-// in any spelling: --label=gt:merge-request, --label gt:merge-request, or the
-// label inside a query's text. A count on one spelling would miss the others.
-func mentionsMergeRequest(args []string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "merge-request") })
-}
-
 // cacheKeySeat polls one gastown/nux seat over a mutable seat read whose record
-// time never moves, counting the merge-request reads the runner sees. The agent
-// bead no longer supplies a seat field, so the injected read parses the
-// fixture's fields instead.
-func cacheKeySeat(t *testing.T) (*string, *int, func() polecatInventoryItem) {
+// time never moves. The agent bead no longer supplies a seat field, so the
+// injected read parses the fixture's fields instead.
+func cacheKeySeat(t *testing.T) (*string, func() polecatInventoryItem) {
 	t.Helper()
-	desc, mrReads, _, poll := cacheKeySeatWithCache(t)
-	return desc, mrReads, poll
+	desc, _, poll := cacheKeySeatWithCache(t)
+	return desc, poll
 }
 
 // cacheKeySeatWithCache is cacheKeySeat plus the seat cache it polls through, so
 // a test can plant a row under the seat's key and watch the next poll reuse it.
-func cacheKeySeatWithCache(t *testing.T) (*string, *int, *dashSeatCache, func() polecatInventoryItem) {
+func cacheKeySeatWithCache(t *testing.T) (*string, *dashSeatCache, func() polecatInventoryItem) {
 	t.Helper()
 	townRoot := dashSeatRigTown(t)
-	desc, mrReads := "", 0
+	desc := ""
 	run := func(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
 		switch {
 		case slices.Contains(args, "wisp") && slices.Contains(args, "list"):
 			return []byte(`{"wisps": [], "count": 0}`), nil, nil
-		case mentionsMergeRequest(args):
-			mrReads++
 		case slices.Contains(args, "--label=gt:agent"):
 			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "gastown"), "gastown", "nux")
 			return []byte(fmt.Sprintf(`[{"id":%q,"updated_at":"2020-01-01T00:00:00Z"}]`, id)), nil, nil
@@ -74,7 +64,7 @@ func cacheKeySeatWithCache(t *testing.T) (*string, *int, *dashSeatCache, func() 
 		}
 		return seats[0].Item
 	}
-	return &desc, &mrReads, cache, poll
+	return &desc, cache, poll
 }
 
 // TestDashboardPolecatsCacheKeyChanges: one seat field changing, with the
@@ -90,7 +80,7 @@ func TestDashboardPolecatsCacheKeyChanges(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.want, func(t *testing.T) {
 			t.Parallel()
-			desc, _, poll := cacheKeySeat(t)
+			desc, poll := cacheKeySeat(t)
 			*desc = tc.before
 			before := fmt.Sprintf("%+v", poll())
 			*desc = tc.after
@@ -137,7 +127,7 @@ func TestDashboardPolecatsCacheKeyCoversWriterlessFields(t *testing.T) {
 // a sentinel row under the seat's key and seeing the next poll serve it back.
 func TestDashboardPolecatsCacheKeySame(t *testing.T) {
 	t.Parallel()
-	desc, _, cache, poll := cacheKeySeatWithCache(t)
+	desc, cache, poll := cacheKeySeatWithCache(t)
 	*desc = "hook_bead: gt-gone"
 	poll()
 	cached, ok := cache.m["gastown/nux"]
