@@ -32,8 +32,8 @@ func listClockSeatRead(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields
 }
 
 // listClockAgentBeads renders nux's agent bead with a last write 30s before the
-// injected clock, in both shapes the seat build reads it: the `bd list` JSON and
-// the preload's `bd sql` rows, whose labels arrive as one CSV column.
+// injected clock, in both shapes the runner answers: the `bd list` JSON and the
+// preload's `bd sql` rows, whose labels arrive as one CSV column.
 func listClockAgentBeads(t *testing.T, rigPath string) (list, preload []byte) {
 	t.Helper()
 	id := polecatBeadIDForRig(&rig.Rig{Name: "gastown", Path: rigPath}, "gastown", "nux")
@@ -56,8 +56,8 @@ func listClockAgentBeads(t *testing.T, rigPath string) (list, preload []byte) {
 }
 
 // listClockRow runs the seat build with an empty session set and returns nux's
-// row. list and preload are the agent-bead listing in the two shapes the build
-// reads; seatRead answers nux's fields.
+// row. list and preload are the agent-bead listing in both query shapes;
+// seatRead answers nux's fields.
 func listClockRow(t *testing.T, rigPath string, list, preload []byte, seatRead seatFieldsReader) PolecatListItem {
 	t.Helper()
 	preloadArgs := preloadSeatArgs(t)
@@ -116,9 +116,8 @@ func TestPolecatListClockUpdated(t *testing.T) {
 	}
 }
 
-// TestPolecatListClockFallback: a record silent on both times keeps the agent
-// bead's last write as the clock, so the grace survives a record with nothing
-// to date it.
+// TestPolecatListClockFallback: a record silent on both times dates no grace,
+// so the seat reads stalled even with a fresh agent bead behind it.
 func TestPolecatListClockFallback(t *testing.T) {
 	t.Parallel()
 	rigPath := routeRigTown(t, "")
@@ -130,21 +129,21 @@ func TestPolecatListClockFallback(t *testing.T) {
 	}
 	list, preload := listClockAgentBeads(t, rigPath)
 	row := listClockRow(t, rigPath, list, preload, listClockSeatRead)
-	if row.State != polecat.StateSpawning {
-		t.Errorf("nux state = %q, want spawning from the agent bead's last write", row.State)
+	if row.State != polecat.StateStalled {
+		t.Errorf("nux state = %q, want stalled with no time in the record", row.State)
 	}
 }
 
-// TestPolecatListClockAbsent: a seat with no record file and a fresh agent bead
-// dates its grace from the bead, so it reads spawning rather than stalled.
+// TestPolecatListClockAbsent: a seat with no record file dates no grace, so it
+// reads stalled even with a fresh agent bead behind it.
 func TestPolecatListClockAbsent(t *testing.T) {
 	t.Parallel()
 	rigPath := routeRigTown(t, "")
 	seatBuildWorktree(t, rigPath)
 	list, preload := listClockAgentBeads(t, rigPath)
 	row := listClockRow(t, rigPath, list, preload, listClockSeatRead)
-	if row.State != polecat.StateSpawning {
-		t.Errorf("nux state = %q, want spawning from the agent bead with no record", row.State)
+	if row.State != polecat.StateStalled {
+		t.Errorf("nux state = %q, want stalled with no record", row.State)
 	}
 }
 
