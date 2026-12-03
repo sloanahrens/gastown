@@ -43,8 +43,7 @@ var podRBACGroup = map[string]string{
 // the gt-update Role binds each to: the three Deployments the roll moves, the bd
 // gateway first among them because the gateway step reads, patches and waits on it
 // before the daemon is touched. A rule on a bound resource must name exactly these,
-// and a rule on any other resource names none. The registry prune CronJob is bound
-// alone, the one the next piece's CronJob step moves (gt-ju40s8).
+// and a rule on any other resource names none. The registry prune CronJob is bound alone.
 var podRBACBoundNames = map[string][]string{
 	"deployments": {"daemon", "dashboard", "bd-gateway"},
 	"cronjobs":    {"gt-registry-prune"},
@@ -803,6 +802,17 @@ func TestPodUpdateRBACCoversEveryReadRefusesBadGolden(t *testing.T) {
 	} {
 		problems := podRBACCoverageProblems(podRBACRoleNamed(loadPodRBAC(t), podRBACName), []string{r.line})
 		podRBACRefused(t, r.name, problems, r.want)
+	}
+}
+
+// TestPodUpdateRBACCronJobReadsAreGranted holds the Role to the CronJob reads: get and
+// patch are covered, and delete, which no rule grants, is the only problem named.
+func TestPodUpdateRBACCronJobReadsAreGranted(t *testing.T) {
+	t.Parallel()
+	role := podRBACRoleNamed(loadPodRBAC(t), podRBACName)
+	problems := podRBACCoverageProblems(role, []string{"get cronjobs", "patch cronjobs", "delete cronjobs"})
+	if len(problems) != 1 || !strings.Contains(problems[0], "is not granted by any rule") {
+		t.Errorf("%s: CronJob reads: want only the ungranted delete named, got %q", podRBACManifest, problems)
 	}
 }
 

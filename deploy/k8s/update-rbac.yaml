@@ -61,8 +61,6 @@ rules:
   - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["create"]
-  # Registry prune CronJob follows the roll (gt-ju40s8): get and patch on that one
-  # CronJob. The overseer applies this file; until then the drift compare reports it.
   - apiGroups: ["batch"]
     resources: ["cronjobs"]
     resourceNames: ["gt-registry-prune"]

@@ -1,6 +1,7 @@
 # Every cluster call the pod daemon's kubectl commands make, one line per distinct
 # call as `verb resource`. Every call is in the gt namespace. The groups below say
-# which command each line serves, read from the code:
+# which command each line serves, read from the code; the CronJob group at the end is
+# granted ahead of the code that will make its calls, in the next piece of gt-ju40s8.
 #
 # patch deployments: podDaemonSwap.Apply in internal/cmd/update_pod_swap.go, the
 #   strategic patches of the bd gateway's Deployment, the daemon's and the
@@ -26,8 +27,9 @@ watch deployments
 get pods
 list pods
 create pods/exec
-# patch cronjobs, get cronjobs: podDaemonSwap.Apply's CronJob step, added by the next
-#   piece of gt-ju40s8, which reads and patches gt-registry-prune so its image follows
-#   the roll. The grant is named in deploy/k8s/update-rbac.yaml and nothing else.
+# patch cronjobs, get cronjobs: podDaemonSwap.Apply's CronJob step, which the next
+#   piece of gt-ju40s8 adds: it reads and patches gt-registry-prune so the CronJob's
+#   image follows the roll. The grant is the gt-update Role's cronjobs rule in
+#   deploy/k8s/update-rbac.yaml.
 get cronjobs
 patch cronjobs
