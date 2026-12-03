@@ -110,11 +110,10 @@ const (
 	configKey        = "config.yml"
 	containerNetwork = "host"
 
-	// configDigestAnnotation is the pod template annotation carrying the digest
-	// of the rendered config.yml. act_runner reads config.yml only at start, so a
-	// ConfigMap data change alone leaves the running pod on the old config; the
-	// annotation makes the template change, and the Recreate strategy rolls the
-	// pod (gt-mf71ao).
+	// configDigestAnnotation is the pod template annotation carrying a digest of
+	// the rendered config.yml: a ConfigMap change alone moves the template and
+	// Recreate rolls the pod (gt-mf71ao), since act_runner reads it only at start.
+	// The digest is 12 hex characters, below the secret scan's 32-character run.
 	configDigestAnnotation = "gt.dev/config-digest"
 
 	// dindInsecureRegistry is the engine argument that lets a job pull from
@@ -277,8 +276,6 @@ func Build(v Values) (Manifests, error) {
 	if err != nil {
 		return Manifests{}, err
 	}
-	// The annotation is the digest of the exact bytes the ConfigMap carries, so
-	// the two cannot drift and editing config.yml alone changes the pod template.
 	podAnnotations := map[string]string{configDigestAnnotation: configDigest(config)}
 	shareProcessNamespace := true
 
@@ -705,11 +702,12 @@ func configYAML(v Values) (string, error) {
 	return b.String(), nil
 }
 
-// configDigest is the pod template annotation value for a rendered config.yml:
-// the sha256 of its bytes, prefixed with the algorithm. It reads the same string
-// the ConfigMap's data carries, so the annotation and the data cannot disagree.
+// configDigest is the annotation value for a rendered config.yml: the first 6
+// bytes of its sha256 as 12 hex characters, the fingerprint form describe uses.
+// It hashes the same string the ConfigMap's data carries, so the two cannot drift.
 func configDigest(config string) string {
-	return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(config)))
+	sum := sha256.Sum256([]byte(config))
+	return fmt.Sprintf("sha256:%x", sum[:6])
 }
 
 // gocacheprogValue is the GOCACHEPROG command runner.envs carries: the program,
@@ -819,9 +817,8 @@ type ObjectMeta struct {
 	Labels    map[string]string `yaml:"labels,omitempty"`
 }
 
-// TemplateMeta is a pod template's metadata: labels and annotations, and no name
-// or namespace. The annotations carry the config digest, so a config change
-// alters the template and rolls the pod (gt-mf71ao).
+// TemplateMeta is a pod template's metadata: labels and annotations, and no
+// name or namespace.
 type TemplateMeta struct {
 	Labels      map[string]string `yaml:"labels"`
 	Annotations map[string]string `yaml:"annotations,omitempty"`

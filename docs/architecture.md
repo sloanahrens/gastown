@@ -283,7 +283,7 @@ A *Forgejo runner* executes workflows. It runs beside a docker-in-docker contain
 
 The workflow files in Forgejo are protected: only a human account may change them (see [The security model](#the-security-model)). The reviewed text of the `images` workflow lives in `deploy/ci/` and a person copies it into place.
 
-Each runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner (`--runner aux` names the other) and holds landings while it runs: it takes the landing hold, `landing.hold`, and releases it on every exit, so no landing pass starts during the roll. The rendered pod template carries a digest of `config.yml` as an annotation, so a config.yml change alone recreates the pod; the runner reads its config only at start, so a ConfigMap-only change would leave the old pod on the old config. The daemon pod has no container engine, and [the pod engine design](design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
+Each runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner (`--runner aux` names the other) and holds landings while it runs: it takes the landing hold, `landing.hold`, and releases it on every exit, so no landing pass starts during the roll. The rendered pod template carries a digest of `config.yml` as an annotation, so a config.yml change alone recreates the pod. The daemon pod has no container engine, and [the pod engine design](design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
 
 ### Tier sweep Jobs
 

@@ -19,7 +19,7 @@ spec:
         app.kubernetes.io/managed-by: gt
         app.kubernetes.io/name: forgejo-runner
       annotations:
-        gt.dev/config-digest: sha256:51c8e973237dda08617603c52401d1c75341345bacfe2f5bdd48dae818c0b862
+        gt.dev/config-digest: sha256:51c8e973237d
     spec:
       priorityClassName: gt-ci-gate
       terminationGracePeriodSeconds: 660

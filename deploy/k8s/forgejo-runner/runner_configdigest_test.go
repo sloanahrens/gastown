@@ -9,14 +9,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// wantConfigDigestAnnotation is the pod template annotation an operator and the
-// drift compare see. The test names it as the rendered text does, not through the
-// renderer's constant, so a rename fails here.
+// wantConfigDigestAnnotation is the pod template annotation the drift compare
+// sees; the test names the rendered text, so a rename fails here.
 const wantConfigDigestAnnotation = "gt.dev/config-digest"
 
 // templateAnnotations renders m's Deployment and reads its pod template's
 // annotations from the YAML, the form an operator applies, so a builder that
-// stops writing them fails here rather than on a struct field.
+// stops writing them fails here.
 func templateAnnotations(t *testing.T, m Manifests) map[string]string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -41,8 +40,7 @@ func templateAnnotations(t *testing.T, m Manifests) map[string]string {
 // TestRunnerConfigDigestChangesWithConfig: two renders whose config.yml differ
 // only in capacity must carry different pod-template digests, so the template
 // changes and the Recreate strategy replaces the pod when the ConfigMap's data
-// does. Before the annotation exists both reads are empty and equal, which fails
-// here.
+// does.
 func TestRunnerConfigDigestChangesWithConfig(t *testing.T) {
 	t.Parallel()
 	one := goldenValues()
@@ -102,14 +100,14 @@ func TestRunnerConfigDigestOnBothRunners(t *testing.T) {
 }
 
 // TestRunnerConfigDigestMatchesConfigMap: the annotation is the digest of the
-// exact bytes the ConfigMap carries, so there is no second source for the config
-// and a change to the rendered config.yml always changes the digest.
+// exact bytes the ConfigMap carries, so there is no second source for the config.
 func TestRunnerConfigDigestMatchesConfigMap(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, goldenValues())
 	got := templateAnnotations(t, m)[wantConfigDigestAnnotation]
-	want := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(m.ConfigMap.Data[configKey])))
+	sum := sha256.Sum256([]byte(m.ConfigMap.Data[configKey]))
+	want := fmt.Sprintf("sha256:%x", sum[:6])
 	if got != want {
-		t.Errorf("pod template digest = %q, want the sha256 of the ConfigMap's %s: %q", got, configKey, want)
+		t.Errorf("pod template digest = %q, want the first 6 bytes of the ConfigMap's %s sha256: %q", got, configKey, want)
 	}
 }
