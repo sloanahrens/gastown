@@ -108,7 +108,7 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 	t.Run("an unparked seat is unchanged", func(t *testing.T) {
 		t.Parallel()
 		r, _, db, p := newFixture(t)
-		status := checkRecoveryForPolecat(db, nil, r, rigName, polecatName, p, false)
+		status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
 		assertStatus(t, status, true, "idle-preserved")
 	})
 
@@ -117,7 +117,7 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		r, townRoot, db, p := newFixture(t)
 		parkMarker(t, townRoot)
 
-		status := checkRecoveryForPolecat(db, nil, r, rigName, polecatName, p, false)
+		status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
 		assertStatus(t, status, false, polecat.WorkstateReuseStatusParked)
 		if status.Reason != polecat.WorkstateReasonParked {
 			t.Errorf("reason = %q, want %q", status.Reason, polecat.WorkstateReasonParked)
@@ -129,21 +129,13 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		}
 	})
 
-	t.Run("the batch preloaded path reports the same", func(t *testing.T) {
+	t.Run("the by-ID agent bead read reports the same", func(t *testing.T) {
 		t.Parallel()
 		r, townRoot, db, p := newFixture(t)
 		parkMarker(t, townRoot)
 
-		// check-recovery-batch shares one bulk agent-bead read and hands the
-		// map down; the single command passes nil. Both must answer alike.
-		preloaded := map[string]*beads.Issue{}
-		issue, err := db.Show(agentBeadID)
-		if err != nil {
-			t.Fatalf("seed lookup: %v", err)
-		}
-		preloaded[agentBeadID] = issue
-
-		status := checkRecoveryForPolecat(db, preloaded, r, rigName, polecatName, p, false)
+		// The seeded agent bead is read by its ID, the one read check-recovery makes.
+		status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
 		assertStatus(t, status, false, polecat.WorkstateReuseStatusParked)
 	})
 
@@ -163,7 +155,7 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		status := checkRecoveryForPolecat(db, nil, r, rigName, polecatName, p, false)
+		status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
 		if status.Verdict != polecat.WorkstateVerdictNeedsRecovery {
 			t.Errorf("verdict = %q, want %q", status.Verdict, polecat.WorkstateVerdictNeedsRecovery)
 		}

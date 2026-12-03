@@ -1771,7 +1771,7 @@ func runPolecatCheckRecovery(cmd *cobra.Command, args []string) error {
 	}
 
 	bd := beads.New(r.Path)
-	status := checkRecoveryForPolecat(bd, nil, r, rigName, polecatName, p, polecatCheckRecoveryReconcileCleanup)
+	status := checkRecoveryForPolecat(bd, r, rigName, polecatName, p, polecatCheckRecoveryReconcileCleanup)
 
 	// JSON output
 	if polecatCheckRecoveryJSON {
@@ -1852,7 +1852,7 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 				continue
 			}
 		}
-		statuses = append(statuses, checkRecoveryForPolecat(bd, nil, r, rigName, polecatName, p, polecatCheckRecoveryBatchReconcile))
+		statuses = append(statuses, checkRecoveryForPolecat(bd, r, rigName, polecatName, p, polecatCheckRecoveryBatchReconcile))
 	}
 
 	if polecatCheckRecoveryBatchJSON {
@@ -1943,8 +1943,8 @@ func idleRecoveryStatus(rig, name string, p *polecat.Polecat, fields *beads.Agen
 // runPolecatCheckRecoveryBatch (every polecat in a rig, sharing one bd instance
 // and its preloaded merge requests) drive; the two callers differ only in how
 // many times they call it.
-func checkRecoveryForPolecat(bd recoveryBeads, preloadedAgentBeads map[string]*beads.Issue, r *rig.Rig, rigName, polecatName string, p *polecat.Polecat, reconcileCleanup bool) RecoveryStatus {
-	return checkRecoveryForPolecatWith(sandboxSeatEnv{probe: sandboxSeatProbeWithPhase(filepath.Dir(r.Path), nil, session.GatewaySandboxPhase)}, bd, preloadedAgentBeads, r, rigName, polecatName, p, reconcileCleanup)
+func checkRecoveryForPolecat(bd recoveryBeads, r *rig.Rig, rigName, polecatName string, p *polecat.Polecat, reconcileCleanup bool) RecoveryStatus {
+	return checkRecoveryForPolecatWith(sandboxSeatEnv{probe: sandboxSeatProbeWithPhase(filepath.Dir(r.Path), nil, session.GatewaySandboxPhase)}, bd, r, rigName, polecatName, p, reconcileCleanup)
 }
 
 // checkRecoveryForPolecatWith is checkRecoveryForPolecat with the sandbox probe
@@ -1953,12 +1953,12 @@ func checkRecoveryForPolecat(bd recoveryBeads, preloadedAgentBeads map[string]*b
 // (gt-qq6rg.2). A seat whose sandbox the gateway affirms gone is judged from
 // what survives on the host, its worktree or the shared repo's branch ref
 // (gt-zgoo3).
-func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, preloadedAgentBeads map[string]*beads.Issue, r *rig.Rig, rigName, polecatName string, p *polecat.Polecat, reconcileCleanup bool) RecoveryStatus {
+func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r *rig.Rig, rigName, polecatName string, p *polecat.Polecat, reconcileCleanup bool) RecoveryStatus {
 	// Get cleanup_status from agent bead
 	// We need to read it directly from beads since manager doesn't expose it
 	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
 	assignee := fmt.Sprintf("%s/polecats/%s", rigName, polecatName)
-	agentIssue, beadFields, beadErr := recoveryAgentBead(bd, preloadedAgentBeads, agentBeadID)
+	agentIssue, beadFields, beadErr := recoveryAgentBead(bd, agentBeadID)
 	if beadErr != nil {
 		beadFields = nil // a failed read contributes no fields
 	}
@@ -2486,19 +2486,8 @@ type recoveryBeads interface {
 	FindMRForBranchAny(branch string) (*beads.Issue, error)
 }
 
-// recoveryAgentBead answers one polecat's agent bead from a caller's preloaded
-// map when it is in there, and with a per-ID read otherwise. The map, when a
-// caller passes one, is a bulk read's answer, not the last word: the list it
-// came from is open beads plus wisps, so an ID it does not hold (a closed agent
-// bead) still resolves through its own read — the same degrade-per-item shape
-// manager.go's lookupAgentBead gives the runPolecatList batch, and the one
-// gt-b839 relies on here.
-func recoveryAgentBead(bd recoveryBeads, preloaded map[string]*beads.Issue, agentBeadID string) (*beads.Issue, *beads.AgentFields, error) {
-	if issue, ok := preloaded[agentBeadID]; ok && issue != nil {
-		fields := beads.ParseAgentFields(issue.Description)
-		fields.AgentState = beads.ResolveAgentState(issue.Description, issue.AgentState)
-		return issue, fields, nil
-	}
+// recoveryAgentBead reads one polecat's agent bead by its ID.
+func recoveryAgentBead(bd recoveryBeads, agentBeadID string) (*beads.Issue, *beads.AgentFields, error) {
 	return beads.GetAgentBead(bd, agentBeadID)
 }
 

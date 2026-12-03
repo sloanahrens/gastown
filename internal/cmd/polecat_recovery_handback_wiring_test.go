@@ -42,7 +42,7 @@ func TestCheckRecoveryHandedBackHook(t *testing.T) {
 		remoteBranch: func(_, _ string) (bool, error) { return true, nil },
 	}
 
-	status := checkRecoveryForPolecatWith(env, db, nil, r, "gastown", "ember", p, false)
+	status := checkRecoveryForPolecatWith(env, db, r, "gastown", "ember", p, false)
 
 	if !strings.Contains(strings.Join(status.Blockers, "\n"), "has work on hook (gt-work)") {
 		t.Errorf("a starting seat lost its hook-still-set blocker (verdict %s blockers %v)", status.Verdict, status.Blockers)

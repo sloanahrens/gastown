@@ -32,7 +32,7 @@ func TestPolecatRecoveryRecord(t *testing.T) {
 		hostGitState: gatewayOnlySeat,
 	}
 	p := &polecat.Polecat{Name: "ember", State: polecat.StateDone}
-	status := checkRecoveryForPolecatWith(env, mrlessBeads{beadsfake.New()}, nil, r, "gastown", "ember", p, false)
+	status := checkRecoveryForPolecatWith(env, mrlessBeads{beadsfake.New()}, r, "gastown", "ember", p, false)
 	if status.CleanupStatus != polecat.CleanupUnpushed {
 		t.Errorf("cleanup status = %q, want the record's unpushed (verdict %s, blockers %v)", status.CleanupStatus, status.Verdict, status.Blockers)
 	}
@@ -50,7 +50,7 @@ func TestPolecatRecoveryRecordUnreadable(t *testing.T) {
 	readErr := errors.New("the record cannot be parsed")
 	env := sandboxSeatEnv{seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, readErr }}
 	p := &polecat.Polecat{Name: "ember", State: polecat.StateDone}
-	status := checkRecoveryForPolecatWith(env, mrlessBeads{beadsfake.New()}, nil, r, "gastown", "ember", p, false)
+	status := checkRecoveryForPolecatWith(env, mrlessBeads{beadsfake.New()}, r, "gastown", "ember", p, false)
 	if status.SafeToNuke || !status.NeedsRecovery {
 		t.Errorf("an unreadable record is safe_to_nuke=%v needs_recovery=%v, want a refusal", status.SafeToNuke, status.NeedsRecovery)
 	}
@@ -73,7 +73,7 @@ func TestAgentBeadRetireRecoveryFullPinSilent(t *testing.T) {
 	clonePath := filepath.Join(town, "gastown", "polecats", "ember", "gastown")
 	p := &polecat.Polecat{Name: "ember", State: polecat.StateDone, Branch: "polecat/ember/gt-a+x", ClonePath: clonePath}
 
-	status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: silent}, mrlessBeads{beadsfake.New()}, nil, r, "gastown", "ember", p, false)
+	status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: silent}, mrlessBeads{beadsfake.New()}, r, "gastown", "ember", p, false)
 
 	if status.ActiveMR != "" {
 		t.Errorf("active MR = %q, want none: a silent record gives the check no fields", status.ActiveMR)
@@ -124,8 +124,8 @@ func TestAgentBeadRetireRecoveryFullPinRecord(t *testing.T) {
 			}
 			p := &polecat.Polecat{Name: "ember", State: polecat.StateDone}
 
-			bead := checkRecoveryForPolecatWith(env(nil), withBead, nil, r, "gastown", "ember", p, false)
-			noBead := checkRecoveryForPolecatWith(env(record), mrlessBeads{beadsfake.New()}, nil, r, "gastown", "ember", p, false)
+			bead := checkRecoveryForPolecatWith(env(nil), withBead, r, "gastown", "ember", p, false)
+			noBead := checkRecoveryForPolecatWith(env(record), mrlessBeads{beadsfake.New()}, r, "gastown", "ember", p, false)
 			if noBead.Verdict != bead.Verdict || noBead.SafeToNuke != bead.SafeToNuke {
 				t.Errorf("record-only verdict = %s safe_to_nuke=%v, bead verdict = %s safe_to_nuke=%v; want the same (blockers %v)",
 					noBead.Verdict, noBead.SafeToNuke, bead.Verdict, bead.SafeToNuke, noBead.Blockers)
