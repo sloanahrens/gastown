@@ -162,12 +162,57 @@ func TestOverseerBeatRefusesWorkingWhileItemsAreOpen(t *testing.T) {
 	}
 }
 
+// TestOverseerBeatRefusesStalledTown refuses a stalled town and a read error (gt-3dqemn).
+func TestOverseerBeatRefusesStalledTown(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		running int
+		backlog int
+		runErr  error
+		backErr error
+		want    []string
+	}{
+		{name: "no seat and a backlog", backlog: 4, want: []string{"0 polecat seat(s) running", "4 unit(s) of backlog"}},
+		{name: "seats running with a backlog", running: 2, backlog: 4},
+		{name: "no seat and an empty backlog"},
+		{name: "running read error", runErr: errors.New("seats unreadable"), backErr: errors.New("backlog read before running"), want: []string{"gt overseer beat: reading running seats", "seats unreadable"}},
+		{name: "backlog read error", backErr: errors.New("board unreadable"), want: []string{"gt overseer beat: reading the backlog", "board unreadable"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			open := overseerOpenWork{
+				items:       func(string) ([]string, error) { return nil, nil },
+				escalations: func(string) (int, error) { return 0, nil },
+				running:     func(string) (int, error) { return tt.running, tt.runErr },
+				backlog:     func(string) (int, error) { return tt.backlog, tt.backErr },
+			}
+			town := t.TempDir()
+			err := overseerBeatWith(&bytes.Buffer{}, town, overseer.StateWorking, "overseer", overseerNow, open)
+			_, have, _ := overseer.ReadHeartbeat(town)
+			if (err != nil) != (len(tt.want) > 0) {
+				t.Fatalf("beat error = %v, want error = %v", err, len(tt.want) > 0)
+			}
+			if have == (len(tt.want) > 0) {
+				t.Fatalf("heartbeat written = %v, want %v", have, len(tt.want) == 0)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("refusal = %q, want it to name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 // TestOverseerBeatLiveReadersRefuseWorkingAgainstATown runs the production readers, the attention
 // file and the bead plane's escalation count, against a temp town and an in-memory bead client, so
 // the wiring liveOverseerOpenWork builds is tested without a bd process (gt-4tbmv).
 func TestOverseerBeatLiveReadersRefuseWorkingAgainstATown(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
+	writeTestRigsConfig(t, town)
 	db := beadsfake.New()
 	live := liveOverseerOpenWork(func(string) beads.Client { return db })
 	var out bytes.Buffer
@@ -227,6 +272,7 @@ func TestOverseerRefusalQuotesEachKey(t *testing.T) {
 func TestOverseerBeatLiveReaderCountsAcksFromAcksJSON(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
+	writeTestRigsConfig(t, town)
 	live := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
 	var out bytes.Buffer
 
@@ -291,6 +337,7 @@ func TestOverseerBeatMissingAcksCountsEveryItem(t *testing.T) {
 func TestOverseerBeatCountsAnAckedAtAsAcked(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
+	writeTestRigsConfig(t, town)
 	live := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
 	acked := overseerNow
 	if err := attention.WriteState(town, attention.State{Updated: overseerNow, Items: []attention.Item{
