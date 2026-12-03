@@ -70,7 +70,7 @@ var pinnedKeywords = map[string]struct{ Title, Claim []string }{
 		Claim: []string{"the comment", "comment says", "comment describes", "comment claims", "the code does not", "misstates", "line number"},
 	},
 	"scope-widened": {
-		Title: []string{"outside the scope", "out of scope", "scope", "unrelated", "unexplained"},
+		Title: []string{"outside the scope", "outside the stated scope", "outside the bead's", "unrelated", "unexplained"},
 		Claim: []string{"unrelated", "outside the stated scope", "widens the", "not part of the bead"},
 	},
 	"secret-in-output": {
@@ -169,6 +169,37 @@ func TestClassifyCommentClaimClaimNeedsAClaim(t *testing.T) {
 			continue
 		}
 		t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.f.Title, tc.f.Claim, got, tc.want)
+	}
+}
+
+// TestClassifyScopeWidenedNeedsAWidening: a title that only names something
+// left out of scope is not a finding that the change widened its scope, so it
+// joins no row; a title that says the change reached outside its scope, is
+// unrelated, or is unexplained still joins scope-widened.
+func TestClassifyScopeWidenedNeedsAWidening(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		f    land.ReviewFindingText
+		want string
+	}{
+		{"a follow-up merely left out of scope", land.ReviewFindingText{
+			Title: "DOC_INVENTORY follow-up is out of scope and still open",
+		}, Unclassified},
+		{"unrelated churn in the walk", land.ReviewFindingText{
+			Title: "Unrelated whitespace churn in the walk callback",
+		}, "scope-widened"},
+		{"the change touches files outside the scope", land.ReviewFindingText{
+			Title: "the change touches files outside the scope",
+		}, "scope-widened"},
+		{"the change reaches outside the scope", land.ReviewFindingText{
+			Title: "the change reaches outside the scope",
+		}, "scope-widened"},
+	}
+	for _, tc := range cases {
+		if got := Classify(tc.f); got != tc.want {
+			t.Errorf("%s: Classify(title %q) = %q, want %q", tc.name, tc.f.Title, got, tc.want)
+		}
 	}
 }
 
