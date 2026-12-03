@@ -92,7 +92,7 @@ var classes = []Class{
 	{
 		ID: "comment-claim", Name: "a comment carries a line number or an untrue claim", Rule: 14,
 		Title: []string{"comment", "line number", "misleading", "misstates"},
-		Claim: []string{"comment", "the code does not", "misstates", "line number"},
+		Claim: []string{"the comment", "comment says", "comment describes", "comment claims", "the code does not", "misstates", "line number"},
 	},
 	{
 		ID: "scope-widened", Name: "the change reaches past its scope", Rule: 9,

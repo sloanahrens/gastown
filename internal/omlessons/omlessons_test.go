@@ -67,7 +67,7 @@ var pinnedKeywords = map[string]struct{ Title, Claim []string }{
 	},
 	"comment-claim": {
 		Title: []string{"comment", "line number", "misleading", "misstates"},
-		Claim: []string{"comment", "the code does not", "misstates", "line number"},
+		Claim: []string{"the comment", "comment says", "comment describes", "comment claims", "the code does not", "misstates", "line number"},
 	},
 	"scope-widened": {
 		Title: []string{"outside the scope", "out of scope", "scope", "unrelated", "unexplained"},
@@ -129,6 +129,46 @@ func TestEveryKeywordClassifiesToItsRow(t *testing.T) {
 				t.Errorf("claim %q classified %q, want %q", keyword, got, c.ID)
 			}
 		}
+	}
+}
+
+// notCommentClaim is the want of a row that may join any class but comment-claim.
+const notCommentClaim = "not comment-claim"
+
+// TestClassifyCommentClaimClaimNeedsAClaim: a claim that only says the word
+// "comment" is not a claim about a wrong comment, so the finding joins no
+// comment-claim row; a title that names a comment, or a claim that says the
+// comment is wrong, still joins it.
+func TestClassifyCommentClaimClaimNeedsAClaim(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		f    land.ReviewFindingText
+		want string // the class it joins, or notCommentClaim for any other
+	}{
+		{"decoder finding that mentions a doc comment", land.ReviewFindingText{
+			Title: "Token walk diverges from the Get decoding pattern",
+			Claim: "That is stricter and is needed to catch duplicates and a null top level. The doc comment explains the choice, so this",
+		}, notCommentClaim},
+		{"rebuttal posted as a bead comment", land.ReviewFindingText{
+			Title: "a finding from a class not yet seeded",
+			Claim: "the author's rebuttal is posted as a bead comment",
+		}, Unclassified},
+		{"test title that names a comment", land.ReviewFindingText{
+			Title: "Comment in TestMultiArmRunRecordFails describes the wrong code path",
+		}, "comment-claim"},
+		{"claim that says the comment is wrong", land.ReviewFindingText{
+			Title: "Resource grant",
+			Claim: "the role grants get on Secrets; the comment says names only",
+		}, "comment-claim"},
+		{"the comment carries a line number", land.ReviewFindingText{Title: "the comment carries a line number"}, "comment-claim"},
+	}
+	for _, tc := range cases {
+		got := Classify(tc.f)
+		if got == tc.want || (tc.want == notCommentClaim && got != "comment-claim") {
+			continue
+		}
+		t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.f.Title, tc.f.Claim, got, tc.want)
 	}
 }
 
