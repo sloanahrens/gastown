@@ -29,8 +29,8 @@ func (s *recordingCrewAddStore) Update(id string, opts beads.UpdateOptions) erro
 
 // TestAgentBeadRetireCrewAddNoBead: `gt crew add` creates each workspace and
 // never touches the agent-bead store. The retired path wrote a crew bead
-// through upsertCrewAgentBead, whose CreateOrReopenAgentBead calls Create; the
-// recording store would log that call and fail here.
+// through upsertCrewAgentBead, which called Create; the recording store would
+// log that call and fail here.
 func TestAgentBeadRetireCrewAddNoBead(t *testing.T) {
 	t.Parallel()
 	neo := &crew.CrewWorker{Name: "neo", Rig: "bti_ops_match", ClonePath: "/town/bti_ops_match/crew/neo", Branch: "main"}
