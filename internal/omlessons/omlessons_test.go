@@ -74,8 +74,8 @@ var pinnedKeywords = map[string]struct{ Title, Claim []string }{
 		Claim: []string{"unrelated", "outside the stated scope", "widens the", "not part of the bead"},
 	},
 	"secret-in-output": {
-		Title: []string{"secret", "password", "credential", "token", "captured output", "echoes"},
-		Claim: []string{"secret", "password", "credential", "token", "captured"},
+		Title: []string{"a secret", "a password", "a credential", "credential on", "credentials in", "token in the", "token printed", "token on the command line", "captured output", "captured command output", "echoes", "echoed"},
+		Claim: []string{"a secret", "a password", "a credential", "credential on", "credentials in", "token in the", "token printed", "token on the command line", "captured output", "captured command output", "echoes", "echoed"},
 	},
 	"script-holds-logic": {
 		Title: []string{"shell script", "new script", "python script", "bash script", ".sh file", ".py file"},
@@ -275,6 +275,39 @@ func TestClassifyScriptNeedsAScript(t *testing.T) {
 			continue
 		}
 		t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.f.Title, tc.f.Claim, got, tc.want)
+	}
+}
+
+// notSecretInOutput is the want of a row that may join any class but secret-in-output.
+const notSecretInOutput = "not secret-in-output"
+
+// TestClassifySecretNeedsALeak: a finding that holds a secret, password,
+// credential or token word only as a name or a quoted rule joins any class but
+// secret-in-output; a finding that says a leak reached output, a log or a
+// command line, or that the output echoes or echoed it, still joins the row.
+func TestClassifySecretNeedsALeak(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, title, claim, want string
+	}{
+		// al-ar0 5c5c6b78abad: a decoder walks tokens.
+		{"a decoder walks the tokens", "Token walk diverges from the Get decoding pattern", "walks the tokens instead, and dec.Token() returns io.EOF for an empty file", notSecretInOutput},
+		// al-2ls 3b33cf444dbc: "secret" inside a quoted constraint.
+		{"a quoted constraint names a secret", "Home-relative path remains outside the Settled values section", "The bead's constraint says 'No home path, secret or personal name in the text'.", notSecretInOutput},
+		// al-vrf ea20388d3b9a: "credential" only as "no credential mounts".
+		{"a claim that names no credential mounts", "ci-aux runner availability and parity are asserted, not checked in the repo", "ci-aux runs the same build image and cache mounts as ci-base with no credential mounts.", notSecretInOutput},
+		// The propose fixture gt-o is matched by "echoed", so its golden's count stays.
+		{"the token is echoed in the error", "the token is echoed in the error", "", "secret-in-output"},
+		{"the error echoes captured command output", "the error echoes captured command output", "", "secret-in-output"},
+		{"a password is printed in the failure message", "a password is printed in the failure message", "", "secret-in-output"},
+		{"a token printed in the log", "", "a token printed in the log", "secret-in-output"},
+	}
+	for _, tc := range cases {
+		got := Classify(land.ReviewFindingText{Title: tc.title, Claim: tc.claim})
+		if got == tc.want || (tc.want == notSecretInOutput && got != "secret-in-output") {
+			continue
+		}
+		t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.title, tc.claim, got, tc.want)
 	}
 }
 

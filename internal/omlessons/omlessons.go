@@ -101,8 +101,8 @@ var classes = []Class{
 	},
 	{
 		ID: "secret-in-output", Name: "a secret reaches output", Rule: 11,
-		Title: []string{"secret", "password", "credential", "token", "captured output", "echoes"},
-		Claim: []string{"secret", "password", "credential", "token", "captured"},
+		Title: []string{"a secret", "a password", "a credential", "credential on", "credentials in", "token in the", "token printed", "token on the command line", "captured output", "captured command output", "echoes", "echoed"},
+		Claim: []string{"a secret", "a password", "a credential", "credential on", "credentials in", "token in the", "token printed", "token on the command line", "captured output", "captured command output", "echoes", "echoed"},
 	},
 	{
 		ID: "script-holds-logic", Name: "a new script holds the logic", Rule: 8,
