@@ -50,9 +50,10 @@ func TestIntegrationCheckRecoveryClearsASeatWhoseLandedBranchWasReaped(t *testin
 	db := &recoveryDB{Fake: beadsfake.New()}
 	// The full check answers the seat's facts from its intent record, so the
 	// record is where the fields live: hook_bead is cleared, the last source
-	// issue is kept, and the seat reported a clean worktree.
+	// issue is kept, the branch the seat ran on is recorded, and the seat
+	// reported a clean worktree.
 	record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
-		return &beads.AgentFields{AgentState: "idle", CleanupStatus: "clean", LastSourceIssue: beadID}, nil
+		return &beads.AgentFields{AgentState: "idle", CleanupStatus: "clean", LastSourceIssue: beadID, Branch: branch}, nil
 	}
 	db.Seed(beads.Issue{
 		ID: beadID, Title: "the work", Status: "closed",
@@ -91,15 +92,17 @@ func TestIntegrationCheckRecoveryKeepsUnlandedUnpushedWorkInRecovery(t *testing.
 
 	r := &rig.Rig{Name: rigName, Path: filepath.Join(t.TempDir(), rigName)}
 	db := &recoveryDB{Fake: beadsfake.New()}
-	db.Seed(beads.Issue{
-		ID: polecatBeadIDForRig(r, rigName, polecatName), Title: "Polecat " + polecatName, Status: "open",
-		Labels:      []string{"gt:agent"},
-		Description: "role_type: polecat\nrig: " + rigName + "\nagent_state: idle\nhook_bead: " + beadID + "\ncleanup_status: clean\nactive_mr: null\nbranch: " + branch + "\n",
-	})
+	// The seat's facts reach the check through its intent record, not its agent
+	// bead: the hook bead is still held, the branch it ran on is recorded, and
+	// the worktree reported clean. Holding the hook is what lists the unpushed
+	// commits among the blockers rather than as the reason.
+	record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+		return &beads.AgentFields{AgentState: "idle", HookBead: beadID, CleanupStatus: "clean", Branch: branch}, nil
+	}
 	db.Seed(beads.Issue{ID: beadID, Title: "the work", Status: "open", Assignee: rigName + "/polecats/" + polecatName})
 
 	p := &polecat.Polecat{Name: polecatName, Rig: rigName, State: polecat.StateIdle, ClonePath: repo, Branch: branch, Issue: beadID}
-	status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
+	status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: record}, db, r, rigName, polecatName, p, false)
 
 	if status.Verdict != polecat.WorkstateVerdictNeedsRecovery || !status.NeedsRecovery || status.SafeToNuke {
 		t.Fatalf("check-recovery(unlanded unpushed work) = %s safe=%v needs=%v; want NEEDS_RECOVERY",

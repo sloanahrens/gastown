@@ -128,6 +128,18 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		}
 	})
 
+	t.Run("the by-ID agent bead read reports the same", func(t *testing.T) {
+		t.Parallel()
+		r, townRoot, db, p, env := newFixture(t)
+		parkMarker(t, townRoot)
+
+		// The record answers the seat's fields; the agent bead the old by-ID
+		// read seeded is gone, so this case pins that the record-driven path
+		// still reports the park refusal.
+		status := checkRecoveryForPolecatWith(env, db, r, rigName, polecatName, p, false)
+		assertStatus(t, status, false, polecat.WorkstateReuseStatusParked)
+	})
+
 	t.Run("an unreadable marker fails closed with the reason shown", func(t *testing.T) {
 		t.Parallel()
 		r, townRoot, db, p, _ := newFixture(t)
