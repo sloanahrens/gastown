@@ -49,12 +49,14 @@ func TestDashboardClockUpdated(t *testing.T) {
 	}
 }
 
-// TestDashboardClockFallback: a record silent on both times keeps the agent
-// bead's last write as the clock.
-func TestDashboardClockFallback(t *testing.T) {
+// TestDashboardClockSilentRecordNoGrace: a record silent on both times gets no
+// grace, even with a fresh agent bead. The seat's clock is its record's alone:
+// the agent bead has no writers, so its last write is stale (agent bead
+// retirement, 2026-12-01 ruling).
+func TestDashboardClockSilentRecordNoGrace(t *testing.T) {
 	t.Parallel()
-	if !clockSeat(t, intent.Record{}, nil, dashClockNow.Add(-time.Minute)) {
-		t.Error("no grace: want the bead's time for a silent record")
+	if clockSeat(t, intent.Record{}, nil, dashClockNow.Add(-time.Minute)) {
+		t.Error("grace from a silent record's agent bead, want none")
 	}
 }
 

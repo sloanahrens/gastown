@@ -131,9 +131,7 @@ type dashSeat struct {
 	// dispatch since its last run-end event (the seat's gt done, a hand close,
 	// or the guard's stop), not the sling that reached this seat, so a bead
 	// handed between seats keeps one age. A bead the events log does not
-	// dispatch falls back to the agent bead's last write, which gt sling makes
-	// as it hooks the bead and which can only read short; zero when the agent
-	// bead is missing or undated (gt-jwmxo).
+	// dispatch gets the zero time, which reads as no age (gt-jwmxo).
 	HookedAt time.Time
 	// Sandbox is the seat's liveness where the host tmux cannot see it: a
 	// sandboxed seat's session lives inside its sandbox (gt-43k7c).
@@ -550,12 +548,13 @@ func (c *dashSeatCache) put(id, key string, item polecatInventoryItem) {
 // submission ended the run the dispatch began: a rework slung after a landing
 // rejection is dated from its re-sling, not from the dispatch it was submitted
 // on, and shows the same age the guard judges it by (gt-chd44). A bead the
-// event log does not date falls back to agentUpdated, the seat's agent bead.
+// event log does not date gets the zero time: the agent bead has no writers, so
+// its last write was stale (agent bead retirement, 2026-12-01 ruling).
 // The clock is the one dispatches.Starts read for this poll, so an unreadable
 // log has already failed the poll. A seat the guard restarted on the run is
 // dated from the restart the guard adopted for it (daemon.OverrunRestartClock),
 // the same clock the guard stops it on (gt-y9lkx).
-func dashHookTime(townRoot string, agentUpdated time.Time, bead *beads.Issue, dispatched map[string]time.Time, dispatches *events.DispatchReader) time.Time {
+func dashHookTime(townRoot string, bead *beads.Issue, dispatched map[string]time.Time, dispatches *events.DispatchReader) time.Time {
 	at, ok := dispatched[bead.ID]
 	if sub := land.ReadyBlockTime(bead.Notes); !sub.IsZero() {
 		at, ok = dispatches.StartSince(bead.ID, sub)
@@ -563,7 +562,7 @@ func dashHookTime(townRoot string, agentUpdated time.Time, bead *beads.Issue, di
 	if ok {
 		return daemon.OverrunRestartClock(townRoot, bead.ID, at)
 	}
-	return agentUpdated
+	return time.Time{}
 }
 
 // dashSeats classifies every polecat the town has with the same inventory and
@@ -630,17 +629,10 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 			continue
 		}
 		rigBeads := openBeads(rigPath)
-		agents, err := beads.ListAgentBeads(rigBeads)
-		if err != nil {
-			return nil, err
-		}
-		prefix := beads.GetPrefixForRig(townRoot, rig)
-		agentBeadID := func(name string) string { return beads.PolecatBeadIDWithPrefix(prefix, rig, name) }
 		// One read per seat, from its intent record with nil bead fields, feeds
-		// the hook map and the row: the agent bead dates the row but answers no
-		// seat field. A failed read keeps no fields and its error goes to the
-		// row. The record is held in the seat-input carrier so this file names
-		// no agent-field type.
+		// the hook map and the row. A failed read keeps no fields and its error
+		// goes to the row. The record is held in the seat-input carrier so this
+		// file names no agent-field type.
 		fieldsBySeat := make(map[string]polecatSeat, len(names))
 		seatErrs := make(map[string]error)
 		hooks := make(map[string]string, len(names))
@@ -662,29 +654,25 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 			return nil, err
 		}
 		for _, name := range names {
-			agentBead := agents[agentBeadID(name)]
 			_, running := sessions.session(rig, name)
 			activeID := ""
 			if active[name] != nil {
 				activeID = active[name].ID
 			}
-			// The agent bead's last write is the dispatch time's fallback when
-			// the events log holds no dispatch for the bead (gt-tzbtf). The
-			// grace and the cache key take the seat's record clock instead: its
-			// sling, else its last write, else the bead's last write for a
-			// silent record; an unreadable record gives no grace.
-			beadUpdated := polecat.AgentBeadUpdatedAt(agentBead)
-			clock := beadUpdated
-			if rec, recErr := clockRead(townRoot, rig, name); recErr != nil {
-				clock = time.Time{}
-			} else if !rec.SlungAt.IsZero() {
-				clock = rec.SlungAt
-			} else if !rec.UpdatedAt.IsZero() {
-				clock = rec.UpdatedAt
+			// The grace and the cache key take the seat's record clock: its
+			// sling, else its last write, else the zero time for a silent
+			// record; an unreadable record gives no grace either.
+			var clock time.Time
+			if rec, recErr := clockRead(townRoot, rig, name); recErr == nil {
+				if !rec.SlungAt.IsZero() {
+					clock = rec.SlungAt
+				} else if !rec.UpdatedAt.IsZero() {
+					clock = rec.UpdatedAt
+				}
 			}
 			var hookedAt time.Time
 			if activeID != "" {
-				hookedAt = dashHookTime(townRoot, beadUpdated, active[name], dispatched, dispatches)
+				hookedAt = dashHookTime(townRoot, active[name], dispatched, dispatches)
 			}
 			// One record feeds both the key and the row, so a field changing
 			// without the record's clock still rebuilds the row.
