@@ -141,10 +141,9 @@ The exact-name grep at `origin/main` (`ab8c61d46`,
 | `docs/design/k8s-sandboxes.md` | 18: `deepseek-flash-sandbox-k8s` | The first k8s seat in a dated decision; the page also still calls the Docker-driver seat the control, which P6 retires |
 | `README.md` (outside `docs/`) | 435: `deepseek-flash`; 462: `claude-sonnet` | Quick-start examples |
 
-The same grep at `ab8c61d46` also matches two plan files added after the first
-read, `docs/plans/2026-11-11-story-points-plan.md` (line 95) and
-`docs/plans/2026-11-11-story-points-retrospective.md` (line 31). They are not in
-the table above, and B7 does not name them.
+The same grep at `ab8c61d46` also matched two story-points plan pages added
+after the first read. They are not in the table above, B7 does not name them,
+and the pages have since been removed.
 
 The `deepseek` provider, the spend metric and the `deepseek` OpenShell provider
 are live; only the *seat* names retired. A grep for `deepseek` in `internal/` is
