@@ -4243,15 +4243,16 @@ func (assignedLookupFails) GetAssignedIssue(string) (*beads.Issue, error) {
 	return nil, errors.New("bd: dolt unreachable")
 }
 
-// TestLoadFromBeadsClaimSurvivesOutage pins both halves of the decision
-// loadFromBeads makes beside a failing assigned-issue query. A sling's fresh
-// claim on the seat record (a working seat slung on the work bead, inside the
-// spawn grace) is honoured: the seat reads spawning and carries the claimed
-// bead, with the session down or up, so a second sling is not handed a seat
-// the first was given. The claim was read without the failed query, so it
-// wins over the fallback. Past the grace the claim proves nothing and the
-// fallback decides as before: stalled with the session down, review-needed
-// with it up.
+// TestLoadFromBeadsClaimSurvivesOutage pins the decision loadFromBeads makes
+// beside a failing assigned-issue query. A sling's fresh claim on the seat
+// record (a working seat slung on the work bead, inside the spawn grace) holds
+// the seat while its session is still booting: with the session down the seat
+// reads spawning on the claimed bead, so a second sling is not handed a seat
+// the first was given. The claim was read without the failed query, so it wins
+// over the fallback. A running session makes the record's claim inapplicable
+// (recordSpawning requires no session, gt-ior558), so a live session reads
+// review-needed whether the sling is fresh or stale; past the grace with the
+// session down the claim proves nothing and the fallback reads stalled.
 func TestLoadFromBeadsClaimSurvivesOutage(t *testing.T) {
 	t.Parallel()
 	const (
@@ -4267,7 +4268,7 @@ func TestLoadFromBeadsClaimSurvivesOutage(t *testing.T) {
 		wantIssue   string
 	}{
 		{"fresh claim, session down", 30 * time.Second, false, StateSpawning, workID},
-		{"fresh claim, session up", 30 * time.Second, true, StateSpawning, workID},
+		{"fresh claim, session up", 30 * time.Second, true, StateReviewNeeded, ""},
 		{"claim past the grace, session down", 10 * time.Minute, false, StateStalled, ""},
 		{"claim past the grace, session up", 10 * time.Minute, true, StateReviewNeeded, ""},
 	}
