@@ -34,6 +34,7 @@ func TestAddWritesAgentWithHookBead(t *testing.T) {
 func TestReuseWritesAgentWithHookBead(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
+	settleSeat(t, mgr, "toast")
 
 	if _, err := mgr.ReuseIdlePolecat("toast", AddOptions{HookBead: "gt-next", Agent: "claude-sonnet"}); err != nil {
 		t.Fatalf("ReuseIdlePolecat: %v", err)

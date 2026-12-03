@@ -54,7 +54,7 @@ func TestManagerClaimUnwritable(t *testing.T) {
 // be written.
 func TestManagerClaimUnwrittenReuse(t *testing.T) {
 	t.Parallel()
-	mgr := seedToast(t, intent.Record{Agent: "sbx-haiku"})
+	mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", TurnState: "done", CleanupStatus: "clean"})
 	// A file where the intent lock directory belongs fails every intent write.
 	locks := filepath.Join(mgr.townRoot, ".runtime", "locks")
 	if err := os.RemoveAll(locks); err != nil {

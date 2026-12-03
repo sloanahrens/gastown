@@ -108,6 +108,7 @@ func TestReuseFetchesOnce(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			mgr, _, _, added, w := canonicalWithPolecats(t, true, "toast")
+			settleSeat(t, mgr, "toast")
 			resume := tt.resume
 			if tt.onOrigin {
 				resume = added["toast"].Branch

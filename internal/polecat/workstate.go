@@ -616,9 +616,9 @@ func CanIgnoreStaleCleanupStatus(status CleanupStatus, workTerminal, hookSafe, a
 //     directory, and requiring it would permanently veto reclaiming the
 //     slot. The structural proof of absence stands in for it instead.
 //  3. agentBeadRead && liveGitProbeRan (gt-ui2x): a missing/unknown status
-//     on an agent bead that WAS successfully read — as opposed to a bead
-//     that could not be read at all, which RecordedCleanupBlocks keeps
-//     blocking unconditionally — plus a live probe that verified
+//     on a seat record that answered — as opposed to a record that is silent
+//     or could not be read at all, which RecordedCleanupBlocks keeps blocking
+//     unconditionally — plus a live probe that verified
 //     gitSafe/hookSafe/activeMRSafe. Requiring agentBeadRead is what makes
 //     this narrower than gt-14a's regression: hook_bead, push_failed,
 //     mr_failed and active_mr all came from that same successful read, so
@@ -687,12 +687,13 @@ type WorkstateFacts struct {
 	PartialSpawnWithoutDurableHook bool
 	WorktreeStructurallyMissing    bool
 	// AgentBeadRead marks that the caller successfully read the polecat's
-	// agent bead (as opposed to a not-found or error result, which
-	// GetAgentBead-style lookups return as CleanupStatus staying at its
-	// CleanupUnknown default). Only a caller that actually read the bead can
-	// set this true — hook_bead, push_failed, mr_failed and active_mr came
-	// from that same read, so they are verified facts, not unread defaults.
-	// See ResolveIgnoreCleanupStatus's agentBeadRead/liveGitProbeRan branch.
+	// seat fields — its intent record answered (the name is legacy; the agent
+	// bead is retired as a source). A silent or unreadable record leaves
+	// CleanupStatus at its CleanupUnknown default. Only a caller that actually
+	// read the record can set this true — hook_bead, push_failed, mr_failed
+	// and active_mr came from that same read, so they are verified facts, not
+	// unread defaults. See ResolveIgnoreCleanupStatus's
+	// agentBeadRead/liveGitProbeRan branch.
 	AgentBeadRead                  bool
 	CleanupStatus                  CleanupStatus
 	PushFailed                     bool

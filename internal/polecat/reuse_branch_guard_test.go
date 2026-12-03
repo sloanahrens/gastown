@@ -18,6 +18,7 @@ import (
 func TestReuseIdlePolecat_CrossedSwap_LeavesHeldBranchRefAlone(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, added, w := canonicalWithPolecats(t, false, "alpha")
+	settleSeat(t, mgr, "alpha")
 	alpha := added["alpha"]
 
 	mainSHA := w.rev(t, mayorRig, "origin/main")
@@ -76,6 +77,7 @@ func TestReuseIdlePolecat_CrossedSwap_LeavesHeldBranchRefAlone(t *testing.T) {
 func TestReuseIdlePolecat_FreshSling_LeavesHeldBranchRefAlone(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, added, w := canonicalWithPolecats(t, false, "alpha")
+	settleSeat(t, mgr, "alpha")
 	alpha := added["alpha"]
 
 	mainSHA := w.rev(t, mayorRig, "origin/main")
@@ -110,6 +112,7 @@ func TestReuseIdlePolecat_FreshSling_LeavesHeldBranchRefAlone(t *testing.T) {
 func TestReuseIdlePolecat_RefusesBranchHeldByAnotherWorktree(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, added, w := canonicalWithPolecats(t, false, "alpha")
+	settleSeat(t, mgr, "alpha")
 	alpha := added["alpha"]
 	beta, err := mgr.AddWithOptions("beta", AddOptions{})
 	if err != nil {
@@ -165,6 +168,7 @@ func TestReuseIdlePolecat_RefusesBranchHeldByAnotherWorktree(t *testing.T) {
 func TestAddWithOptions_RefusesResumeBranchHeldByAnotherWorktree(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, added, w := canonicalWithPolecats(t, false, "alpha")
+	settleSeat(t, mgr, "alpha")
 	alpha := added["alpha"]
 
 	mainSHA := w.rev(t, mayorRig, "origin/main")
@@ -381,6 +385,7 @@ func (r resetFailingRepo) ResetHard(string) error {
 func TestReuseIdlePolecat_RefusesWhenTheResetFails(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, _, w := canonicalWithPolecats(t, false, "alpha")
+	settleSeat(t, mgr, "alpha")
 	resume := "polecat/jasper/gt-bagu+aaa"
 	resumeSHA := w.branchAtNewCommit(t, mayorRig, resume, w.rev(t, mayorRig, "origin/main"), "jasper work")
 	w.SetRef(t, mayorRig, "refs/remotes/origin/"+resume, resumeSHA)
@@ -403,6 +408,7 @@ func TestReuseIdlePolecat_RefusesWhenTheResetFails(t *testing.T) {
 func TestReuseIdlePolecat_OwnBranchFailureNamesBothBranches(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, _, w := canonicalWithPolecats(t, false, "alpha")
+	settleSeat(t, mgr, "alpha")
 	resume := "polecat/jasper/gt-bagu+aaa"
 	resumeSHA := w.branchAtNewCommit(t, mayorRig, resume, w.rev(t, mayorRig, "origin/main"), "jasper work")
 	w.SetRef(t, mayorRig, "refs/remotes/origin/"+resume, resumeSHA)

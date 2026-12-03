@@ -92,6 +92,9 @@ func TestSlingCensusIsSharedByManagerReuse(t *testing.T) {
 		names[i] = fmt.Sprintf("p%d", i)
 	}
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, names...)
+	for _, n := range names {
+		settleSeat(t, mgr, n)
+	}
 	town := mgr.townRoot
 	if town == "" {
 		t.Fatal("the manager has no town root")

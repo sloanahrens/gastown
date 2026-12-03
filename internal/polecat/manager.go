@@ -3455,37 +3455,32 @@ func (m *Manager) seatLandingRecorded(name string) bool {
 
 func (m *Manager) workstateInputForPolecat(name string, state State, issue string) WorkstateInput {
 	facts := WorkstateFacts{State: state, CleanupStatus: CleanupUnknown, HookBeadSafe: true}
-	// Fold the record in before the hook is classified, whether or not the
-	// agent bead answers: the record names the bead a lost bead still holds
-	// (gt-r6dlhx). An unreadable record fails closed as an unreadable bead
-	// does, and takes no hook from the bead either.
+	// Fold the record in before the hook is classified: it names the bead the
+	// seat holds (gt-r6dlhx). An unreadable record fails closed and takes no
+	// hook.
 	seatFacts, seatReadErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name))
 	if folded, foldErr := workstateFactsFromSeat(facts, seatFacts, seatReadErr); foldErr != nil {
 		facts.GitCheckFailed = true
 	} else {
 		facts = folded
 	}
-	agentID := m.agentBeadID(name)
 	activeMR := ""
 	sourceHint := issue
-	_, beadFields, beadErr := m.readAgentBead(agentID) // nil fields on a failed read
-	if beadErr != nil {
-		facts.GitCheckFailed = true
-	}
-	// The record's cleanup status, last work bead, agent and sandbox-record
-	// branch answer over the bead's fields; an unreadable record trusts none.
-	// The host measurement then runs on the unjudged seat, which GitCheckFailed
-	// holds whatever it finds.
-	fields, seatFieldsErr := m.SeatFields(name, beadFields)
+	// The seat's fields come from its intent record alone (gt-xxjlwl): the
+	// agent bead is retired as a source (agent bead retirement, 2026-12-01
+	// ruling), and a silent record is a seat with no facts. An unreadable
+	// record fails closed. The host measurement then runs on the unjudged
+	// seat, which GitCheckFailed holds whatever it finds.
+	fields, seatFieldsErr := m.SeatFields(name, nil)
 	if seatFieldsErr != nil {
 		facts.GitCheckFailed = true
 		fields = nil
 	}
+	// gt-ui2x: set only when the record answered, so it is not the
+	// unread-default case ResolveIgnoreCleanupStatus keeps failing closed.
+	facts.AgentBeadRead = fields != nil
 	if fields != nil {
-		// gt-ui2x: set only when the bead itself was read, so it is not the
-		// unread-default case ResolveIgnoreCleanupStatus keeps failing closed.
-		facts.AgentBeadRead = beadErr == nil && beadFields != nil
-		// A fold that names no hook leaves it to the agent bead's mirror.
+		// A fold that names no hook leaves it to the record's own work bead.
 		if facts.HookBead == "" && seatReadErr == nil {
 			facts.HookBead = fields.HookBead
 		}

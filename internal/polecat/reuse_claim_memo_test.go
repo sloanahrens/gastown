@@ -20,6 +20,7 @@ func TestReuseRefusesAClaimWrittenAfterTheListing(t *testing.T) {
 		work = "gt-claimed-first"
 	)
 	mgr, _, bd, added, w := canonicalWithPolecats(t, true, seat)
+	settleSeat(t, mgr, seat)
 	mgr.spawnGraceWindow = 5 * time.Minute
 	bd.Seed(beads.Issue{ID: work, Title: "the other sling's bead", Status: string(beads.StatusOpen)})
 	clonePath := added[seat].ClonePath

@@ -34,6 +34,7 @@ func assertStillParked(t *testing.T, mgr *Manager, name string) {
 func TestFindIdlePolecat_SkipsParkedPolecat(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha", "bravo")
+	settleSeat(t, mgr, "bravo")
 	parkPolecat(t, mgr, "alpha")
 
 	found, err := mgr.FindIdlePolecat()
@@ -75,6 +76,7 @@ func TestFindIdlePolecat_AllParkedYieldsNone(t *testing.T) {
 func TestReuseDecisionForPolecat_ParkedNamesTheReason(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha")
+	settleSeat(t, mgr, "alpha")
 
 	if d := mgr.ReuseDecisionForPolecat("alpha", StateIdle); !d.Reusable {
 		t.Fatalf("precondition: clean idle alpha not reusable: %s", d.Reason)
