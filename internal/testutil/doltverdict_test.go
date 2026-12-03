@@ -28,27 +28,37 @@ func TestDoltVerdictKeepsTheFirst(t *testing.T) {
 }
 
 // TestDoltVerdictConcurrentRecordKeepsOne races recorders against one verdict:
-// every call completes and current returns one of the errors they carried.
+// exactly one of them observes its own error as current, and current returns
+// one of the errors they carried.
 func TestDoltVerdictConcurrentRecordKeepsOne(t *testing.T) {
 	t.Parallel()
 	const recorders = 64
 	var v doltVerdict
 	errs := make([]error, recorders)
-	done := make(chan struct{}, recorders)
+	kept := make(chan bool, recorders)
 	for i := range recorders {
 		errs[i] = fmt.Errorf("probe %d failed", i)
 		go func() {
 			v.record(errs[i])
-			done <- struct{}{}
+			// The kept error is permanent, so only the recorder that set it
+			// still sees its own error current once record returns.
+			kept <- v.current() == errs[i]
 		}()
 	}
 
+	var keptCount int
 	for i := 0; i < recorders; i++ {
 		select {
-		case <-done:
+		case ok := <-kept:
+			if ok {
+				keptCount++
+			}
 		case <-t.Context().Done():
 			t.Fatalf("%d of %d recorders finished before the test context ended", i, recorders)
 		}
+	}
+	if keptCount != 1 {
+		t.Fatalf("%d recorders observed their own error kept, want exactly 1", keptCount)
 	}
 	if got := v.current(); !slices.Contains(errs, got) {
 		t.Errorf("current() = %v, want one of the recorded errors", got)

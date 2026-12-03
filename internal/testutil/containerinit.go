@@ -44,7 +44,9 @@ func classifyContainerInit(b *beads.Beads, err error) containerInitOutcome {
 }
 
 // FailContainerInit fails t on a container-backed bd init error, saying
-// whether the shared test Dolt container was gone or bd answered. Both fail:
+// whether the shared test Dolt container was gone or bd answered. A gone
+// container records the process-wide verdict, so every later FailContainerInit
+// fails at once with that first cause instead of re-reading Docker. Both fail:
 // the caller opted in to the container tests (GT_TEST_DOCKER=1), so a container
 // that went away is lost coverage, not an absence of evidence to skip on — and
 // a blanket skip leaves the suite green while hiding exactly the regressions it

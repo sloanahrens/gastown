@@ -188,16 +188,18 @@ func TestContainerInitVerdict(t *testing.T) {
 	earlier := errors.New("the shared Dolt container exited 137")
 	const tail = "Server ready. Accepting connections."
 	detail := "status exited, exit code 137, not OOM-killed, finish time not reported\n" + fmt.Sprintf("--- container logs (last %d lines) ---", startupLogTailLines) + "\n" + tail
+	goneMsg := "bd init failed: the test Dolt container is gone: " + gone.Error() + ": " + detail
 	tests := []struct {
-		name     string
-		recorded error
-		err      error
-		want     string
-		wantRead bool
+		name        string
+		recorded    error
+		err         error
+		want        string
+		wantRead    bool
+		wantVerdict string // the verdict text after the call; "" means none
 	}{
-		{"gone container records and names its detail", nil, gone, "bd init failed: the test Dolt container is gone: " + gone.Error() + ": " + detail, true},
-		{"a recorded verdict fails at once", earlier, gone, "shared test Dolt server failed earlier: " + earlier.Error(), false},
-		{"a bd answer records nothing", nil, answered, "bd init failed: " + answered.Error(), false},
+		{"gone container records and names its detail", nil, gone, goneMsg, true, goneMsg},
+		{"a recorded verdict fails at once", earlier, gone, "shared test Dolt server failed earlier: " + earlier.Error(), false, earlier.Error()},
+		{"a bd answer records nothing", nil, answered, "bd init failed: " + answered.Error(), false, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -205,7 +207,10 @@ func TestContainerInitVerdict(t *testing.T) {
 			var v doltVerdict
 			v.record(tt.recorded)
 			read := false
-			state := func(context.Context) (string, int, bool, time.Time, error) { read = true; return "exited", 137, false, time.Time{}, nil }
+			state := func(context.Context) (string, int, bool, time.Time, error) {
+				read = true
+				return "exited", 137, false, time.Time{}, nil
+			}
 			logTail := func(context.Context) (string, error) { read = true; return tail, nil }
 			rec := &recordingFatal{TB: t}
 			failContainerInit(rec, &v, b, tt.err, state, logTail)
@@ -215,14 +220,13 @@ func TestContainerInitVerdict(t *testing.T) {
 			if read != tt.wantRead {
 				t.Errorf("read the container = %v, want %v", read, tt.wantRead)
 			}
-			saved := v.current()
-			switch {
-			case tt.recorded != nil && saved != tt.recorded:
-				t.Errorf("verdict = %v, want the first cause kept", saved)
-			case tt.recorded == nil && tt.err != gone && saved != nil:
-				t.Errorf("verdict = %v after a bd answer, want none", saved)
-			case tt.recorded == nil && tt.err == gone && (saved == nil || saved.Error() != rec.msg):
-				t.Errorf("verdict = %v, want the failure message", saved)
+			got := v.current()
+			if tt.wantVerdict == "" {
+				if got != nil {
+					t.Errorf("verdict = %v, want none", got)
+				}
+			} else if got == nil || got.Error() != tt.wantVerdict {
+				t.Errorf("verdict = %v, want %q", got, tt.wantVerdict)
 			}
 		})
 	}
