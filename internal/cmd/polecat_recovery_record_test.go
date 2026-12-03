@@ -88,47 +88,61 @@ func TestAgentBeadRetireRecoveryFullPinSilent(t *testing.T) {
 
 // TestAgentBeadRetireRecoveryFullPinRecord: a seat with no agent bead, whose
 // intent record answers the facts its agent bead held, gets the workstate
-// verdict the bead gets. Each row is the record twin of a bead-seeded seat
-// (gt-grblcq).
+// verdict those facts name, with no agent bead read (gt-grblcq).
 func TestAgentBeadRetireRecoveryFullPinRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name  string
-		facts beads.AgentFields
+		name        string
+		facts       beads.AgentFields
+		wantVerdict string
+		wantSafe    bool
+		wantBlocker string
 	}{
-		{name: "done clean seat", facts: beads.AgentFields{AgentState: "done", CleanupStatus: string(polecat.CleanupClean)}},
-		{name: "done unpushed seat", facts: beads.AgentFields{AgentState: "done", CleanupStatus: string(polecat.CleanupUnpushed)}},
-		{name: "working seat holding its bead", facts: beads.AgentFields{AgentState: "working", HookBead: "gt-work", CleanupStatus: string(polecat.CleanupClean)}},
+		{
+			name:        "done clean seat",
+			facts:       beads.AgentFields{AgentState: "done", CleanupStatus: string(polecat.CleanupClean)},
+			wantVerdict: polecat.WorkstateVerdictSafeToNuke,
+			wantSafe:    true,
+		},
+		{
+			name:        "done unpushed seat",
+			facts:       beads.AgentFields{AgentState: "done", CleanupStatus: string(polecat.CleanupUnpushed)},
+			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
+		},
+		{
+			name:        "working seat holding its bead",
+			facts:       beads.AgentFields{AgentState: "working", HookBead: "gt-work", CleanupStatus: string(polecat.CleanupClean)},
+			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
+			wantBlocker: "has work on hook (gt-work)",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
 			r := rigWithBareRepo(t, town)
-			id := polecatBeadIDForRig(r, "gastown", "ember")
-			withBead := mrlessBeads{beadsfake.New()}
-			withBead.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Description: beads.FormatAgentDescription(id, &tt.facts)})
 			record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
 				f := tt.facts
 				return &f, nil
 			}
-			env := func(seatFields func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error)) sandboxSeatEnv {
-				return sandboxSeatEnv{
-					probe: func(string, string) (polecat.LiveGitState, bool) {
-						return polecat.SandboxSeatGitState("", false, nil, "gt-ember"), true
-					},
-					hostGitState: gatewayOnlySeat,
-					remoteBranch: func(_, _ string) (bool, error) { return false, nil },
-					seatFields:   seatFields,
-				}
+			env := sandboxSeatEnv{
+				probe: func(string, string) (polecat.LiveGitState, bool) {
+					return polecat.SandboxSeatGitState("", false, nil, "gt-ember"), true
+				},
+				hostGitState: gatewayOnlySeat,
+				remoteBranch: func(_, _ string) (bool, error) { return false, nil },
+				seatFields:   record,
 			}
 			p := &polecat.Polecat{Name: "ember", State: polecat.StateDone}
 
-			bead := checkRecoveryForPolecatWith(env(nil), withBead, r, "gastown", "ember", p, false)
-			noBead := checkRecoveryForPolecatWith(env(record), mrlessBeads{beadsfake.New()}, r, "gastown", "ember", p, false)
-			if noBead.Verdict != bead.Verdict || noBead.SafeToNuke != bead.SafeToNuke {
-				t.Errorf("record-only verdict = %s safe_to_nuke=%v, bead verdict = %s safe_to_nuke=%v; want the same (blockers %v)",
-					noBead.Verdict, noBead.SafeToNuke, bead.Verdict, bead.SafeToNuke, noBead.Blockers)
+			status := checkRecoveryForPolecatWith(env, mrlessBeads{beadsfake.New()}, r, "gastown", "ember", p, false)
+
+			if status.Verdict != tt.wantVerdict || status.SafeToNuke != tt.wantSafe {
+				t.Errorf("verdict = %s safe_to_nuke=%v, want %s safe_to_nuke=%v (blockers %v)",
+					status.Verdict, status.SafeToNuke, tt.wantVerdict, tt.wantSafe, status.Blockers)
+			}
+			if tt.wantBlocker != "" && !strings.Contains(strings.Join(status.Blockers, "; "), tt.wantBlocker) {
+				t.Errorf("blockers = %v, want one containing %q", status.Blockers, tt.wantBlocker)
 			}
 		})
 	}

@@ -833,6 +833,16 @@ func TestAgentBeadRetireReconcileRecord(t *testing.T) {
 				},
 				hostGitState:      gatewayOnlySeat,
 				survivingBranches: func(string, string) ([]string, error) { return nil, nil },
+				// The intent record answers the seat's fields, so the reconcile
+				// reads no agent bead. It carries the stale status and the idle
+				// state the reconcile acts on, or no candidate is formed.
+				seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+					return &beads.AgentFields{
+						RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle),
+						CleanupStatus: string(polecat.CleanupUnpushed), Agent: sandboxSeatAgent,
+						LastSourceIssue: "gt-work",
+					}, nil
+				},
 			}
 			p := &polecat.Polecat{Name: "ember", State: polecat.StateIdle, ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}
 
