@@ -33,14 +33,17 @@ type polecatDB struct {
 	// createErr, when set, fails agent-bead creation only.
 	createErr error
 	// hidden agent beads read as not found (a bead that cannot be read).
-	hidden  map[string]bool
+	hidden map[string]bool
+	// agents holds the fields setAgent wrote for each agent bead, keyed by ID,
+	// so a later edit keeps the fields it does not change.
+	agents  map[string]*beads.AgentFields
 	sites   []beadsSite
 	updates []string // "<id>" per Update, in order
 	reads   int      // Show, List and assignee reads
 }
 
 func newPolecatDB() *polecatDB {
-	return &polecatDB{Fake: beadsfake.New(), hidden: map[string]bool{}}
+	return &polecatDB{Fake: beadsfake.New(), hidden: map[string]bool{}, agents: map[string]*beads.AgentFields{}}
 }
 
 // noDatabaseErr is what the real bd says, with exit 1, to any call in a
@@ -100,7 +103,7 @@ func (db *polecatDB) Show(id string) (*beads.Issue, error) {
 		return nil, db.err
 	}
 	// A hidden bead is one that could not be read at all (forgetAgent), so
-	// every read of it — beads.GetAgentBead's Show included — misses it.
+	// every read of it — the agent bead lookup's Show included — misses it.
 	if db.isHidden(id) {
 		return nil, fmt.Errorf("%s: %w", id, beads.ErrNotFound)
 	}
@@ -223,32 +226,64 @@ func (db *polecatDB) isHidden(id string) bool {
 }
 
 // setAgent writes agent bead id, creating it when missing: edit changes the
-// fields of what is there (a polecat in its idle resting state, clean, when
-// the bead is new).
+// fields of what is there. The tests that remain on setAgent are the ones
+// proving the seat readers' bead fallback, so the fixture keeps writing the
+// bead. The authoritative fields come from the agents map, not from the bead,
+// so a bead created outside setAgent is not read. A new bead is a clean
+// polecat in its idle resting state.
 func (db *polecatDB) setAgent(t testing.TB, id string, edit func(*beads.AgentFields)) {
 	t.Helper()
-	fields := &beads.AgentFields{RoleType: "polecat", AgentState: "idle", CleanupStatus: "clean"}
-	title := "agent"
-	if existing, err := db.Fake.Show(id); err == nil {
-		fields = beads.ParseAgentFields(existing.Description)
-		title = existing.Title
+	db.mu.Lock()
+	fields := db.agents[id]
+	if fields == nil {
+		fields = &beads.AgentFields{RoleType: "polecat", AgentState: "idle", CleanupStatus: "clean"}
+		db.agents[id] = fields
 	}
+	db.mu.Unlock()
 	if edit != nil {
 		edit(fields)
 	}
-	description := beads.FormatAgentDescription(title, fields)
+	title := "agent"
+	if existing, err := db.Fake.Show(id); err == nil {
+		title = existing.Title
+	}
+	description := agentDescription(title, fields)
 	if _, err := db.Fake.Show(id); err != nil {
 		if _, err := db.Fake.Create(beads.CreateOptions{ID: id, Title: title, Description: description, Labels: []string{"gt:agent"}, Priority: -1}); err != nil {
 			t.Fatalf("create agent bead %s: %v", id, err)
 		}
-		return
-	}
-	if err := db.Fake.Update(id, beads.UpdateOptions{Description: &description}); err != nil {
+	} else if err := db.Fake.Update(id, beads.UpdateOptions{Description: &description}); err != nil {
 		t.Fatalf("update agent bead %s: %v", id, err)
 	}
 	db.mu.Lock()
 	delete(db.hidden, id)
 	db.mu.Unlock()
+}
+
+// agentDescription renders f as the description lines an agent-bead reader
+// parses: the title, a blank line, then role_type and agent_state, with every
+// other field written only when set. It stands in for the description
+// formatter wave 5 deletes, and goes with it then.
+func agentDescription(title string, f *beads.AgentFields) string {
+	lines := []string{title, "", "role_type: " + f.RoleType, "agent_state: " + f.AgentState}
+	for _, p := range [][2]string{
+		{"rig", f.Rig}, {"hook_bead", f.HookBead}, {"cleanup_status", f.CleanupStatus},
+		{"active_mr", f.ActiveMR}, {"notification_level", f.NotificationLevel},
+		{"mode", f.Mode}, {"agent", f.Agent}, {"exit_type", f.ExitType},
+		{"mr_id", f.MRID}, {"branch", f.Branch}, {"last_source_issue", f.LastSourceIssue},
+		{"completion_time", f.CompletionTime},
+	} {
+		if p[1] != "" {
+			lines = append(lines, p[0]+": "+p[1])
+		}
+	}
+	if f.MRFailed {
+		lines = append(lines, "mr_failed: true")
+	}
+	if f.PushFailed {
+		lines = append(lines, "push_failed: true")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // settleAgent puts agent bead id in the resting state of a polecat whose
