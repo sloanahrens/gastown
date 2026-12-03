@@ -22,8 +22,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/dispatch"
-	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/omlessons"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
@@ -35,8 +35,9 @@ import (
 func omLessonsTestDaemon(t *testing.T, logged io.Writer) *Daemon {
 	t.Helper()
 	d := &Daemon{
-		config: &Config{TownRoot: t.TempDir()},
-		logger: log.New(logged, "", 0),
+		config:   &Config{TownRoot: t.TempDir()},
+		logger:   log.New(logged, "", 0),
+		notifier: notifyfake.New(),
 		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 			OmLessons: &agentconfig.OmLessonsConfig{Enabled: true},
 		}},
@@ -510,37 +511,6 @@ func (w omLessonsRefusingWriter) Create(beads.CreateOptions) (*beads.Issue, erro
 	return nil, w.err
 }
 
-// omLessonsFailFirstWriter refuses its first create and passes every later one
-// to inner, so a test drives one failed filing and the retry behind it.
-type omLessonsFailFirstWriter struct {
-	inner notifyBeadWriter
-	err   error
-	calls atomic.Int32
-}
-
-func (w *omLessonsFailFirstWriter) Create(opts beads.CreateOptions) (*beads.Issue, error) {
-	if w.calls.Add(1) == 1 {
-		return nil, w.err
-	}
-	return w.inner.Create(opts)
-}
-
-// omLessonsSwitchableWriter refuses creates while refuse is set and passes
-// every other one to inner, so a test can break the beads store and repair it
-// between checks.
-type omLessonsSwitchableWriter struct {
-	inner  notifyBeadWriter
-	refuse atomic.Bool
-	err    error
-}
-
-func (w *omLessonsSwitchableWriter) Create(opts beads.CreateOptions) (*beads.Issue, error) {
-	if w.refuse.Load() {
-		return nil, w.err
-	}
-	return w.inner.Create(opts)
-}
-
 // omLessonsSelectiveWriter is a beads client that refuses one create and passes
 // every other to inner: the proposal of the class named by refuse, or, when
 // refusePrefix is set, any title with that prefix.
@@ -878,229 +848,82 @@ func TestReworkProgramOmLessonsProposalBodyIsTheNote(t *testing.T) {
 	}
 }
 
-// TestReworkProgramOmLessonsAFailedFilingIsRetriedOnTheNextCheck: a create the
-// beads client refuses leaves no last-run time and one feed event, so the next
-// check runs the pass again and files the class it lost; the check after that
-// one is not due (gt-f5oavm).
-func TestReworkProgramOmLessonsAFailedFilingIsRetriedOnTheNextCheck(t *testing.T) {
-	t.Parallel()
-	base := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC) // 2026-W47
-	fake := clockwork.NewFakeClockAt(base)
-	town := t.TempDir()
-	refused := errors.New("the beads client refused the create")
-	bd := beadsfake.New()
-	writer := &omLessonsFailFirstWriter{inner: bd, err: refused}
-	feed := &feedCapture{}
-	var logged bytes.Buffer
-	var calls atomic.Int32
-
-	d := omLessonsTestDaemon(t, &logged)
-	d.config.TownRoot = town
-	d.clock = fake
-	d.omLessonsFeedFn = feed.record
-	d.openNoticeBeads = func() notifyBeadWriter { return writer }
-	d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
-		calls.Add(1)
-		return []omlessons.Proposal{{ID: "fail-open", Name: "an error reads as success"}}, nil
-	}
-
+// omLessonsFailLoudCase drives the two checks of a failed pass: the first
+// escalates once under the fail-loud key and spends the week, so the second is
+// not due and neither runs the pass nor escalates again.
+func omLessonsFailLoudCase(t *testing.T, d *Daemon, town string, calls *atomic.Int32, rec *notifyfake.Recorder, wantReason string) {
+	t.Helper()
 	omLessonsOneCheck(t, d)
-
 	if got := calls.Load(); got != 1 {
-		t.Fatalf("the first check called the run seam %d times, want the week's pass", got)
+		t.Fatalf("the first check called the pass %d time(s), want once", got)
 	}
-	if _, found, err := loadPatrolLastRun(town, omLessonsPatrol); err != nil || found {
-		t.Errorf("a failed filing recorded a last-run time (found=%v, err=%v), want none so the next check retries", found, err)
+	escalations := rec.Escalations()
+	if len(escalations) != 1 {
+		t.Fatalf("a failed pass sent %d escalation(s), want one: %+v", len(escalations), escalations)
 	}
-	if len(feed.types) != 1 || feed.types[0] != events.TypePatrolFailed {
-		t.Fatalf("feed events = %v, want one %s", feed.types, events.TypePatrolFailed)
+	if got := escalations[0].Escalation.Fingerprint; got != "om_lessons_failed" {
+		t.Errorf("the escalation key = %q, want om_lessons_failed", got)
 	}
-	if got := feed.payloads[0]; got["patrol"] != omLessonsPatrol {
-		t.Errorf("the feed payload = %v, want the patrol named", got)
-	}
-	if msg, _ := feed.payloads[0]["error"].(string); !strings.Contains(msg, "fail-open") {
-		t.Errorf("the feed payload's error %q does not name the class it lost", msg)
-	}
-	if filed, err := bd.List(beads.ListOptions{Status: "all"}); err != nil {
-		t.Fatalf("listing the beads the failed filing left: %v", err)
-	} else if len(filed) != 1 {
-		t.Fatalf("a refused create left %d bead(s), want the digest the pass still filed", len(filed))
-	}
-
-	omLessonsOneCheck(t, d)
-
-	if got := calls.Load(); got != 2 {
-		t.Errorf("the check after a failed filing called the run seam %d times, want the retry", got)
-	}
-	filed, err := bd.List(beads.ListOptions{Status: "all"})
-	if err != nil {
-		t.Fatalf("listing the beads the retry filed: %v", err)
-	}
-	if len(filed) != 2 {
-		t.Fatalf("the retry filed %d bead(s), want the class the first check lost and the digest", len(filed))
-	}
-	recorded, err := loadOmLessonsFiled(town, omLessonsISOWeek(base))
-	if err != nil {
-		t.Fatalf("reading the week's filed record: %v", err)
-	}
-	if !recorded["fail-open"] {
-		t.Errorf("the week's filed record is %v, want the retried class marked filed", recorded)
-	}
-
-	omLessonsOneCheck(t, d)
-	if got := calls.Load(); got != 2 {
-		t.Errorf("the check after the retry called the run seam %d times, want the week's pass skipped", got)
-	}
-}
-
-// TestReworkProgramOmLessonsAFilingFailureRetryIsBounded: a beads store that
-// keeps refusing the create is retried on the next check at most
-// omLessonsFilingRetryLimit times; the failure that exhausts the bound spends
-// the week, so a broken store costs a bounded number of passes instead of one
-// per check (gt-f5oavm).
-func TestReworkProgramOmLessonsAFilingFailureRetryIsBounded(t *testing.T) {
-	t.Parallel()
-	base := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC) // 2026-W47
-	fake := clockwork.NewFakeClockAt(base)
-	town := t.TempDir()
-	refused := errors.New("the beads client refused the create")
-	feed := &feedCapture{}
-	var logged bytes.Buffer
-	var calls atomic.Int32
-
-	d := omLessonsTestDaemon(t, &logged)
-	d.config.TownRoot = town
-	d.clock = fake
-	d.omLessonsFeedFn = feed.record
-	d.openNoticeBeads = func() notifyBeadWriter {
-		return omLessonsRefusingWriter{err: refused}
-	}
-	d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
-		calls.Add(1)
-		return []omlessons.Proposal{{ID: "fail-open", Name: "an error reads as success"}}, nil
-	}
-
-	for i := int32(1); i <= omLessonsFilingRetryLimit; i++ {
-		omLessonsOneCheck(t, d)
-		if got := calls.Load(); got != i {
-			t.Fatalf("check %d called the run seam %d times, want the retry", i, got)
-		}
+	if got := escalations[0].Escalation.Reason; !strings.Contains(got, wantReason) {
+		t.Errorf("the escalation reason %q does not name the failure %q", got, wantReason)
 	}
 	if _, found, err := loadPatrolLastRun(town, omLessonsPatrol); err != nil || !found {
-		t.Fatalf("the check that exhausted the retry bound recorded no last-run time (found=%v, err=%v), want the week spent", found, err)
-	}
-	if got := len(feed.types); got != int(omLessonsFilingRetryLimit) {
-		t.Fatalf("the feed holds %d event(s), want one per failed check within the bound", got)
-	}
-	if note, _ := feed.payloads[len(feed.payloads)-1]["retry"].(string); !strings.Contains(note, "limit is spent") {
-		t.Errorf("the last feed event's retry note = %q, want the spent limit named", note)
+		t.Fatalf("a failed pass recorded no last-run time (found=%v, err=%v), want the week spent", found, err)
 	}
 
 	omLessonsOneCheck(t, d)
-	if got := calls.Load(); got != omLessonsFilingRetryLimit {
-		t.Errorf("a check after the bound called the run seam %d times, want the spent week to hold", got)
-	}
-
-	fake.Advance(168 * time.Hour)
-	omLessonsOneCheck(t, d)
-	if got := calls.Load(); got != omLessonsFilingRetryLimit+1 {
-		t.Errorf("a check in the next interval called the run seam %d times, want the next week's pass", got)
-	}
-	omLessonsOneCheck(t, d)
-	if got := calls.Load(); got != omLessonsFilingRetryLimit+2 {
-		t.Errorf("the next interval's second check called the run seam %d times, want the count to start at zero after the spent week", got)
-	}
-}
-
-// TestReworkProgramOmLessonsAFilingFailureCountResetsOnASuccess: the retry bound
-// counts failures in a row, so a week whose filing succeeded starts the next
-// week's failures at zero instead of spending its week early (gt-f5oavm).
-func TestReworkProgramOmLessonsAFilingFailureCountResetsOnASuccess(t *testing.T) {
-	t.Parallel()
-	base := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC) // 2026-W47
-	fake := clockwork.NewFakeClockAt(base)
-	town := t.TempDir()
-	refused := errors.New("the beads client refused the create")
-	writer := &omLessonsSwitchableWriter{inner: beadsfake.New(), err: refused}
-	writer.refuse.Store(true)
-	var logged bytes.Buffer
-	var calls atomic.Int32
-
-	d := omLessonsTestDaemon(t, &logged)
-	d.config.TownRoot = town
-	d.clock = fake
-	d.omLessonsFeedFn = (&feedCapture{}).record
-	d.openNoticeBeads = func() notifyBeadWriter { return writer }
-	d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
-		calls.Add(1)
-		return []omlessons.Proposal{{ID: "fail-open", Name: "an error reads as success"}}, nil
-	}
-
-	omLessonsOneCheck(t, d) // one failed check: one failure counted
 	if got := calls.Load(); got != 1 {
-		t.Fatalf("the first check called the run seam %d times, want the week's pass", got)
+		t.Errorf("the check after a failed pass ran the pass again (%d calls), want the week spent", got)
 	}
-
-	writer.refuse.Store(false)
-	omLessonsOneCheck(t, d) // the retry files the class and ends the streak
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("the check after the store recovered called the run seam %d times, want the retry", got)
-	}
-
-	fake.Advance(168 * time.Hour)
-	writer.refuse.Store(true)
-	for i := int32(3); i <= omLessonsFilingRetryLimit+2; i++ {
-		omLessonsOneCheck(t, d)
-		if got := calls.Load(); got != i {
-			t.Fatalf("the next week's check %d called the run seam %d times, want the retry to start at zero failures", i-2, got)
-		}
+	if got := len(rec.Escalations()); got != 1 {
+		t.Errorf("two checks sent %d escalation(s), want the one the failed pass raised", got)
 	}
 }
 
-// TestReworkProgramOmLessonsAFailedFeedWriteIsLoggedAndStillRetried: a feed
-// write that refuses the failure is logged and changes nothing else — no
-// last-run time is recorded, so the next check retries the class it lost
-// (gt-f5oavm).
-func TestReworkProgramOmLessonsAFailedFeedWriteIsLoggedAndStillRetried(t *testing.T) {
+// TestOmLessonsFailLoudFilingFailure: a pass whose proposal create the beads
+// client refuses escalates once under om_lessons_failed and spends the week, so
+// the next check is not due and nothing retries it.
+func TestOmLessonsFailLoudFilingFailure(t *testing.T) {
 	t.Parallel()
-	base := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC) // 2026-W47
 	town := t.TempDir()
-	refused := errors.New("the beads client refused the create")
-	feedErr := errors.New("the town feed is unwritable")
-	bd := beadsfake.New()
-	writer := &omLessonsFailFirstWriter{inner: bd, err: refused}
-	var logged bytes.Buffer
 	var calls atomic.Int32
-
-	d := omLessonsTestDaemon(t, &logged)
+	d := omLessonsTestDaemon(t, io.Discard)
 	d.config.TownRoot = town
-	d.clock = clockwork.NewFakeClockAt(base)
-	d.omLessonsFeedFn = (&feedCapture{err: feedErr}).record
-	d.openNoticeBeads = func() notifyBeadWriter { return writer }
+	d.clock = clockwork.NewFakeClockAt(at)
+	d.openNoticeBeads = func() notifyBeadWriter {
+		return omLessonsRefusingWriter{err: errors.New("the beads client refused the create")}
+	}
 	d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
 		calls.Add(1)
 		return []omlessons.Proposal{{ID: "fail-open", Name: "an error reads as success"}}, nil
 	}
+	omLessonsFailLoudCase(t, d, town, &calls, d.notify().(*notifyfake.Recorder), "the beads client refused the create")
+}
 
-	omLessonsOneCheck(t, d)
+// TestOmLessonsFailLoudReadFailure: a pass that fails before it files anything —
+// here its review-record read — escalates once under om_lessons_failed and
+// spends the week, so the next check is not due.
+func TestOmLessonsFailLoudReadFailure(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	town := t.TempDir()
+	var calls atomic.Int32
+	sources := omLessonsSources{
+		Records: func(time.Time) ([]land.ReviewRecord, error) {
+			return nil, errors.New("the town's review log is unreadable")
+		},
+		Rules: func() (map[string]bool, error) { return map[string]bool{"1": true}, nil },
+	}
+	d := omLessonsTestDaemon(t, io.Discard)
+	d.config.TownRoot = town
+	d.clock = clockwork.NewFakeClockAt(at)
+	d.omLessonsRun = func(ctx context.Context, at time.Time) ([]omlessons.Proposal, error) {
+		calls.Add(1)
+		return omLessonsPass(sources)(ctx, at)
+	}
 
-	if !strings.Contains(logged.String(), "recording the filing failure in the feed failed: "+feedErr.Error()) {
-		t.Errorf("the refused feed write was not logged; log:\n%s", logged.String())
-	}
-	if _, found, err := loadPatrolLastRun(town, omLessonsPatrol); err != nil || found {
-		t.Errorf("a failed feed write recorded a last-run time (found=%v, err=%v), want the next check to retry", found, err)
-	}
-
-	omLessonsOneCheck(t, d)
-
-	if got := calls.Load(); got != 2 {
-		t.Errorf("the check after a failed feed write called the run seam %d times, want the retry", got)
-	}
-	if filed, err := bd.List(beads.ListOptions{Status: "all"}); err != nil {
-		t.Fatalf("listing the beads the retry filed: %v", err)
-	} else if len(filed) != 2 {
-		t.Errorf("the retry filed %d bead(s), want the class the failed feed left unfiled and the digest", len(filed))
-	}
+	omLessonsFailLoudCase(t, d, town, &calls, d.notify().(*notifyfake.Recorder), "the town's review log is unreadable")
 }
 
 // TestReworkProgramOmLessonsAFailedPassIsNotRetriedUntilTheInterval: a pass
