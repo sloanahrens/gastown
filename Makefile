@@ -571,7 +571,9 @@ GATE_WALLS = -jsonl .runtime/metrics/gate-walls.jsonl -run gate-$$(date +%s)-$$$
 # 19, writes its output to a temp file, and is waited for after the
 # error-branch check and before the verdict (gt-2x1etm). A failed unit tier,
 # vet or error-branch check keeps its own verdict and ignores redbase's; a
-# redbase failure exits non-zero with "gate: FAILED at redbase".
+# redbase failure exits non-zero with "gate: FAILED at redbase". An EXIT trap
+# waits for the job and removes its output file on every exit, so a failed
+# error-branch check does not leave it running.
 gate-test: GATE_START := $(shell date +%s)
 gate-test:
 	@old=$$(umask); umask 022; echo "gate: umask was $$old, running under 0022" >&2
@@ -636,6 +638,7 @@ gate-test:
 	rbout=$$(mktemp) || { echo "gate: FAILED at redbase" >&2; exit 1; }; \
 	rb0=$$(date +%s); \
 	{ nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE) & rbpid=$$!; } >"$$rbout" 2>&1; \
+	trap 'if [ -n "$$rbpid" ]; then wait $$rbpid 2>/dev/null; fi; rm -f "$$rbout"' EXIT; \
 	go run ./internal/testpolicy/cmd/integrationvet & vet=$$!; \
 	$(CPU_CLASS) GOMAXPROCS=$$q GT_TEST_DOCKER=0 go test -p $$q -timeout 20m ./... -ldflags='-s -w' -coverprofile="$$cover" -json >"$$stream" & gt=$$!; \
 	wait $$gt; go_rc=$$?; \

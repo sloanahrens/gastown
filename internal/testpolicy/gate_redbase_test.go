@@ -30,6 +30,7 @@ const (
 	gateRedbaseBesideGuard = `if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$rb -ne 0 ]; then`
 	gateRedbaseBesideFail  = `echo "gate: FAILED at redbase" >&2; exit 1; fi;`
 	gateRedbaseBesideExit  = gateRedbaseBesideGuard + " " + gateRedbaseBesideFail
+	gateRedbaseBesideReap  = `trap 'if [ -n "$$rbpid" ]; then wait $$rbpid 2>/dev/null; fi; rm -f "$$rbout"' EXIT;`
 )
 
 // gateRedbaseRecipe is a gate-test recipe whose lines are the given stages, in order, joined as
@@ -76,12 +77,15 @@ func gateRedbaseBesideProblem(sh string) string {
 	if errbranch < 0 || verdict < 0 || start > wait || errbranch > wait || wait > guard || guard > verdict {
 		return "the red-on-base check is not between the error-branch check and the verdict"
 	}
+	if !strings.Contains(sh, gateRedbaseBesideReap) {
+		return "the red-on-base job is not waited for and its output removed on every exit"
+	}
 	return ""
 }
 
 // gateRedbaseBesideValid is a beside-form gate-test recipe that passes.
 func gateRedbaseBesideValid() string {
-	return gateRedbaseRecipe(gateRedbaseBesideStart, gateRedbaseErrbranch, gateRedbaseBesideWait, gateRedbaseBesideExit, gateRedbaseVerdict)
+	return gateRedbaseRecipe(gateRedbaseBesideStart, gateRedbaseBesideReap, gateRedbaseErrbranch, gateRedbaseBesideWait, gateRedbaseBesideExit, gateRedbaseVerdict)
 }
 
 // TestGateRedbase pins the red-on-base check in the gate-test recipe (gt-kelgqa).
@@ -129,6 +133,22 @@ func TestGateRedbaseBesideRefusesNoWait(t *testing.T) {
 	} {
 		if got := gateRedbaseProblem(tc.makefile); got != noWait {
 			t.Errorf("%s: gateRedbaseProblem = %q, want %q", tc.name, got, noWait)
+		}
+	}
+}
+
+// TestGateRedbaseBesideRefusesNoReap refuses a beside-form recipe that can exit with the background
+// red-on-base job still running: no EXIT trap waits for it, or the trap waits for another job.
+func TestGateRedbaseBesideRefusesNoReap(t *testing.T) {
+	t.Parallel()
+	const noReap = "the red-on-base job is not waited for and its output removed on every exit"
+	valid := gateRedbaseBesideValid()
+	for _, tc := range []struct{ name, makefile string }{
+		{"no EXIT trap", strings.Replace(valid, gateRedbaseBesideReap, "", 1)},
+		{"EXIT trap waits for another job", strings.Replace(valid, "wait $$rbpid 2>/dev/null", "wait $$pid 2>/dev/null", 1)},
+	} {
+		if got := gateRedbaseProblem(tc.makefile); got != noReap {
+			t.Errorf("%s: gateRedbaseProblem = %q, want %q", tc.name, got, noReap)
 		}
 	}
 }
