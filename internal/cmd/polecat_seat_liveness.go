@@ -21,15 +21,16 @@ type liveSeatCounter func(polecatName string) bool
 // still exists.
 //
 // A directory counts unless every read agrees it is a sandbox seat whose
-// sandbox is gone: no agent bead, an unreadable bead, a seat the probe cannot
-// classify, and a gateway that did not answer all count. Only the gateway's
-// affirmative "gone" (polecat.SandboxSeatGitState's live source) does not: a
-// sandbox seat's directory is a seed worktree the sandbox never writes to, so
-// nothing live is left behind it (gt-xlazq).
+// sandbox is gone: a seat whose agent neither the record nor the bead names, a
+// seat the probe cannot classify, and a gateway that did not answer all count.
+// Only the gateway's affirmative "gone" (polecat.SandboxSeatGitState's live
+// source) does not: a sandbox seat's directory is a seed worktree the sandbox
+// never writes to, so nothing live is left behind it (gt-xlazq).
 //
 // After the bead read, mgr.SeatFields answers the seat's agent fields: the
 // intent record first, the bead fields only when it is silent, and a record
-// that cannot be read returns true without asking the probe.
+// that cannot be read returns true without asking the probe. A missing or
+// unreadable bead leaves the record to answer.
 func newLiveSeatCounter(mgr *polecat.Manager, agentBeadID func(polecatName string) string,
 	sessionName func(polecatName string) string, probe sandboxSeatProbe) liveSeatCounter {
 	return func(name string) bool {
@@ -37,8 +38,8 @@ func newLiveSeatCounter(mgr *polecat.Manager, agentBeadID func(polecatName strin
 			return true
 		}
 		_, beadFields, err := mgr.ReadAgentBead(agentBeadID(name))
-		if err != nil || beadFields == nil {
-			return true
+		if err != nil {
+			beadFields = nil // the record answers for the seat; a failed bead read does not hide it
 		}
 		fields, err := mgr.SeatFields(name, beadFields)
 		if err != nil || fields == nil {
