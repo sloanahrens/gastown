@@ -2,7 +2,7 @@
 
 Gas Town is a system that builds software with a crew of AI agents and a small set of programs that keep them in line. A person writes down work. Agents do it. Programs check it, merge it and publish it. A person watches a few screens and is called in only when a machine cannot decide.
 
-This page explains every moving part as it runs today and how one piece of work travels from an idea to a published commit. It is written for a reader who has never seen the town. Each section starts with a picture and then explains it.
+This page explains every moving part as it runs today and how one piece of work travels from an idea to a published commit. It is written for a reader who has never seen the town.
 
 Numbers that change (how many agents may run at once, which versions are installed, how many rigs exist) are not written here. Each place that needs one says where to read it live. See [Reading the live town](#reading-the-live-town).
 
@@ -30,7 +30,7 @@ Numbers that change (how many agents may run at once, which versions are install
 4. The landing worker builds `land/<bead>`, a merge candidate of `main`.
 5. `main` accepts the candidate only when two statuses are green on it: `ci / gate (push)`, from `make gate` run by CI, and `om / review`, from om.
 6. The merge is pinned to the candidate commit, and the rig's post-land check then runs on `main`.
-7. When `daemon.patrols.tier_sweep.enabled` is set, the tier sweep runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit, it publishes that commit as `green/<sha12>`.
+7. The operator turns the tier sweep on with `daemon.patrols.tier_sweep.enabled`. It then runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit of a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes that commit as `green/<sha12>`; with no rig named, nothing is published.
 8. The `images` workflow builds the daemon, polecat and bd gateway images for that commit, a roll Job installs them, and GitHub receives the green commit by fast-forward.
 9. The Mac holds no town. Its `gt`, `bd`, `om` and `hm` run in the daemon pod through `gt-wrap`, except the calls its config runs natively on the Mac.
 10. What a machine cannot decide goes to the attention queue, where a person looks.
@@ -41,7 +41,6 @@ Numbers that change (how many agents may run at once, which versions are install
 - [The daemon pod's container engine](design/pod-engine.md): every Docker call the daemon reaches, and the answer the pod gives to each.
 - [Escalation protocol](design/escalation.md): severities, `gt escalate`, and how an escalation becomes an attention item.
 - [Scheduler architecture](design/scheduler.md): config-driven, capacity-controlled polecat dispatch.
-- [Local round](design/local-round.md): historical; the operator retired it on 2026-11-14.
 - [Non-sandbox polecat inventory](design/non-sandbox-polecats.md): the code that can still run a polecat on the host, outside the sandboxes.
 
 ## The idea in one page
