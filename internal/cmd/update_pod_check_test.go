@@ -183,6 +183,10 @@ func (k *podPairKubectl) run(ctx context.Context, _ string, _ []string, _ string
 	case containsArg(args, "get") && containsArg(args, "deployment/"+k8sdaemon.DashboardName):
 		// The dashboard's existence read the swap makes: the town has a dashboard.
 		return "deployment.apps/" + k8sdaemon.DashboardName + "\n", 0, nil
+	case containsArg(args, "get") && containsArg(args, "cronjob/"+registryPruneCronJob):
+		// The registry prune CronJob's existence read: this fake's cluster has no
+		// CronJob, so --ignore-not-found prints nothing.
+		return "", 0, nil
 	case containsArg(args, "get"):
 		if k.getExit != 0 {
 			return podSwapOutput, k.getExit, nil
