@@ -148,3 +148,50 @@ func TestAgentBeadRetireRecoveryFullPinRecord(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentBeadRetireRecoveryFullHookFromRecord: a seat whose record answers
+// takes its hook bead from the record's hook_bead, with no agent bead present
+// and with one whose HookBead column is stale. The column is no longer written,
+// so it must not override the record (ruling 2026-12-01). Only the stale-column
+// row goes red on main: with no agent bead, main already reads the record hook.
+func TestAgentBeadRetireRecoveryFullHookFromRecord(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		agentHook string
+	}{
+		{name: "no agent bead"},
+		{name: "agent bead with a stale hook column", agentHook: "gt-stale-column"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			r := rigWithBareRepo(t, town)
+			bd := mrlessBeads{beadsfake.New()}
+			bd.Seed(beads.Issue{ID: "gt-record-hook", Title: "gt-record-hook", Type: "task", Status: "open"})
+			if tt.agentHook != "" {
+				id := polecatBeadIDForRig(r, "gastown", "ember")
+				bd.Seed(beads.Issue{ID: id, Title: id, Type: "agent", HookBead: tt.agentHook,
+					Description: beads.FormatAgentDescription(id, &beads.AgentFields{AgentState: "working"})})
+			}
+			record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+				return &beads.AgentFields{AgentState: "working", HookBead: "gt-record-hook", CleanupStatus: string(polecat.CleanupClean)}, nil
+			}
+			// The host clone is gone, so the git read fails closed instead of
+			// measuring whatever directory the test binary runs in.
+			clonePath := filepath.Join(town, "gastown", "polecats", "ember", "gastown")
+			p := &polecat.Polecat{Name: "ember", State: polecat.StateDone, Branch: "polecat/ember/gt-a+x", ClonePath: clonePath}
+
+			status := checkRecoveryForPolecatWith(sandboxSeatEnv{seatFields: record}, bd, r, "gastown", "ember", p, false)
+
+			blockers := strings.Join(status.Blockers, "\n")
+			if !strings.Contains(blockers, "gt-record-hook") {
+				t.Errorf("blockers %v do not name the record's hook bead gt-record-hook", status.Blockers)
+			}
+			if strings.Contains(blockers, "gt-stale-column") {
+				t.Errorf("blockers %v name the agent bead's stale hook column gt-stale-column, which the record overrides", status.Blockers)
+			}
+		})
+	}
+}

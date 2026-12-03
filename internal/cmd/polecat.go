@@ -1954,17 +1954,11 @@ func checkRecoveryForPolecat(bd recoveryBeads, r *rig.Rig, rigName, polecatName 
 // what survives on the host, its worktree or the shared repo's branch ref
 // (gt-zgoo3).
 func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r *rig.Rig, rigName, polecatName string, p *polecat.Polecat, reconcileCleanup bool) RecoveryStatus {
-	// Get cleanup_status from agent bead
-	// We need to read it directly from beads since manager doesn't expose it
-	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
 	assignee := fmt.Sprintf("%s/polecats/%s", rigName, polecatName)
-	agentIssue, beadFields, beadErr := recoveryAgentBead(bd, agentBeadID)
-	if beadErr != nil {
-		beadFields = nil // a failed read contributes no fields
-	}
 	// The intent record decides the seat's agent fields; an unreadable record
-	// refuses the check below rather than letting the bead stand in for it.
-	fields, seatErr := sandboxEnv.readSeatFields(filepath.Dir(r.Path), rigName, polecatName, beadFields)
+	// refuses the check below rather than letting a bead or a git guess stand in
+	// for it. A silent record gives the check no fields.
+	fields, seatErr := sandboxEnv.readSeatFields(filepath.Dir(r.Path), rigName, polecatName, nil)
 	var sandboxLive polecat.LiveGitState
 	sandboxed := false
 	// sandboxGone records the gateway's affirmative answer before the host
@@ -2031,52 +2025,49 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 
 	if fields == nil {
 		targetRefs, targetRefLookupFailed, mrForBranch, mrForBranchErr = recoveryTargetRefs(bd, status.Issue, status.ActiveMR, status.Branch)
-		// No agent bead reachable - fall back to a live git check.
+		// No seat record answers - fall back to a live git check.
 		//
-		// gt-14a: this branch used to derive a confident CleanupClean straight
+		// gt-14a: this branch must not derive a confident CleanupClean straight
 		// from a narrow local git check ("no dirty files, no stash, no
-		// unpushed commits" => clean) whenever the agent bead couldn't be
-		// read. That is exactly the gitSafe-implies-clean promotion gt-7kr
-		// (d32b9f5) removed from workstateInputForPolecat in manager.go — but
-		// that fix never touched this CLI-only duplicate. An unreadable agent
-		// bead means hook_bead, active_mr and push/mr failure flags are all
-		// unverifiable here, not that they're absent; treating that as
-		// "clean" reintroduced the fail-open for this code path specifically.
-		// facts.CleanupStatus already defaults to CleanupUnknown, which
-		// NewWorkstateInput/DecideWorkstate correctly fail closed on, so
-		// leave it there and only use live git facts as supplementary
-		// evidence, same as the agent-bead-found branch below does via
+		// unpushed commits" => clean). That is exactly the gitSafe-implies-clean
+		// promotion gt-7kr (d32b9f5) removed from workstateInputForPolecat in
+		// manager.go. A silent record means hook_bead, active_mr and push/mr
+		// failure flags are all unverifiable here, not that they're absent;
+		// treating that as "clean" reintroduced the fail-open for this code path
+		// specifically. facts.CleanupStatus already defaults to CleanupUnknown,
+		// which NewWorkstateInput/DecideWorkstate correctly fail closed on, so
+		// leave it there and only use live git facts as supplementary evidence,
+		// same as the record-answered branch below does via
 		// applyGitStateToWorkstateFacts.
 		//
-		// Still honor mgr.Get's canonical hooked-issue detection even without
-		// an agent bead to read hook_bead from — a missing agent bead must
-		// not silently drop the hook-bead safety signal either. Treat any
-		// resolved hook bead as unconditionally unsafe here (rather than
-		// looking it up via hookBeadSafeForCleanup): the agent bead is
-		// already unreadable, so a bd lookup used to decide "safe" would be
-		// trusting the same unreliable data source this branch exists to
-		// distrust.
+		// Still honor mgr.Get's canonical hooked-issue detection without a record
+		// to read hook_bead from, so a silent record does not drop the hook-bead
+		// safety signal either. Treat any resolved hook bead as unconditionally
+		// unsafe here (rather than looking it up via hookBeadSafeForCleanup): the
+		// record is silent, so a bd lookup used to decide "safe" would be trusting
+		// the same unreliable data source this branch exists to distrust.
 		if hookBead := recoveryHookBead(bd, assignee, nil, nil, p); hookBead != "" {
 			facts.HookBead = hookBead
 			facts.HookBeadSafe = false
 		}
-		// Read straight off p.Issue, so it stands even when the agent bead
-		// could not be read (gt-pldt).
+		// Read straight off p.Issue, so it stands even when no seat record
+		// answers (gt-pldt).
 		facts.AssignedBeadTerminal = beadTerminal
 		loadGitState()
 		applyGitStateToWorkstateFacts(&facts, p.ClonePath, gitState, gitErr)
 		applyWorkLandedToWorkstateFacts(&facts, nil, p.ClonePath, r.Path, bd, facts.HookBead, p.Branch)
 		input = polecat.NewWorkstateInput(facts)
 	} else {
-		// Use the seat's fields, then overlay direct git and MQ facts.
-		// gt-ui2x: the bead's own fields are what we used only when the record
-		// was silent (readSeatFields answers beadFields); a record answer carries
-		// no active_mr/push_failed/mr_failed, so its missing-cleanup hatch stays shut.
-		facts.AgentBeadRead = fields == beadFields
+		// Use the seat's record fields, then overlay direct git and MQ facts.
+		// gt-ui2x: a record answer never opens the missing-cleanup hatch, so
+		// facts.AgentBeadRead stays false here.
 		facts.CleanupStatus = polecat.CleanupStatus(fields.CleanupStatus)
 		status.ActiveMR = fields.ActiveMR
 		facts.ActiveMR = fields.ActiveMR
-		hookBead := recoveryHookBead(bd, assignee, agentIssue, fields, p)
+		// The record's hook_bead is the hook reference. The agent bead's HookBead
+		// column is no longer written, so it does not override the record
+		// (ruling 2026-12-01).
+		hookBead := recoveryHookBead(bd, assignee, nil, fields, p)
 		hookDisposition := hookBeadSafeForCleanup(bd, hookBead)
 		sourceHint := agentSourceIssueHint(status.Issue, fields)
 		targetRefs, targetRefLookupFailed, mrForBranch, mrForBranchErr = recoveryTargetRefs(bd, status.Issue, status.ActiveMR, status.Branch, sourceHint)
@@ -2172,7 +2163,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 			case !polecat.RecordedCleanupBlocks(facts.CleanupStatus, facts.GitStateSource):
 				status.Diagnostics = append(status.Diagnostics, fmt.Sprintf("ignored_cleanup_status=%s cleanup_status_source=%s git_state_source=%s live_git_supersedes=recorded", facts.CleanupStatus, polecat.CleanupStatusSourceRecorded, facts.GitStateSource))
 			case input.IgnoreCleanupStatus:
-				status.Diagnostics = append(status.Diagnostics, fmt.Sprintf("ignored_cleanup_status=%s partial_spawn=%v worktree_missing=%v agent_bead_read=%v direct_git_state=safe work_ref=terminal", facts.CleanupStatus, facts.PartialSpawnWithoutDurableHook, facts.WorktreeStructurallyMissing, facts.AgentBeadRead))
+				status.Diagnostics = append(status.Diagnostics, fmt.Sprintf("ignored_cleanup_status=%s partial_spawn=%v worktree_missing=%v seat_record=answered direct_git_state=safe work_ref=terminal", facts.CleanupStatus, facts.PartialSpawnWithoutDurableHook, facts.WorktreeStructurallyMissing))
 			}
 		}
 	}
@@ -2477,18 +2468,13 @@ func applyWorkstateDispositionToRecoveryStatus(status *RecoveryStatus, dispositi
 	}
 }
 
-// recoveryBeads is the bead store check-recovery reads: the Client surface
-// beads.GetAgentBead runs over, plus the merge-request lookup that is still a
+// recoveryBeads is the bead store check-recovery reads: the Client surface the
+// check reads issues through, plus the merge-request lookup that is still a
 // *Beads method. *beads.Beads and a beadsfake-backed test store both implement
 // it.
 type recoveryBeads interface {
 	beads.Client
 	FindMRForBranchAny(branch string) (*beads.Issue, error)
-}
-
-// recoveryAgentBead reads one polecat's agent bead by its ID.
-func recoveryAgentBead(bd recoveryBeads, agentBeadID string) (*beads.Issue, *beads.AgentFields, error) {
-	return beads.GetAgentBead(bd, agentBeadID)
 }
 
 type issueShower interface {
