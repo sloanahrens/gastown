@@ -459,11 +459,9 @@ func TestList_BatchesBeadsQueriesAcrossPolecats(t *testing.T) {
 	}
 
 	// Batched: the rig-wide queries are independent of polecat count —
-	// hooked list, assigned/status query, and the two reads the agent-bead
-	// listing makes (durable gt:agent issues, then the wisp half, which bd
-	// answers from the wisps table). Per-polecat querying would need at least
-	// one store read per polecat here (5).
-	const wantBatchedReads = 4
+	// the hooked list and the assigned/status query. Per-polecat querying
+	// would need at least one store read per polecat here (5).
+	const wantBatchedReads = 2
 	if reads := bd.readCount(); reads != wantBatchedReads {
 		t.Fatalf("store read %d times for %d polecats — want exactly %d rig-wide queries (batched)",
 			reads, len(names), wantBatchedReads)
