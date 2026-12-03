@@ -176,6 +176,8 @@ func TestCostPaneHasNoDeepReviewFold(t *testing.T) {
 
 	now := time.Now()
 	reading := usageReading(now)
+	// The deep review state and its runs are kept on purpose: the page must draw no
+	// fold from them, so the test shows nothing reads them.
 	reading["deepreview"] = map[string]any{
 		"schedules": []any{map[string]any{"name": "deep-review-slice", "next": "in 3h"}},
 	}
