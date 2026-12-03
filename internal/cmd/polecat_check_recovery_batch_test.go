@@ -211,3 +211,78 @@ func TestRecoveryBatchShortcut(t *testing.T) {
 		})
 	}
 }
+
+// retirePinRecord answers a seat's fields from the town's intent record, as the
+// sweep's record reader does.
+func retirePinRecord(town string) recoveryBatchRecordRead {
+	return func(rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+		return townSeatAgentFields(town, rigName, polecatName, beadFields)
+	}
+}
+
+// TestAgentBeadRetireRecoveryBatchPinIdle pins that the batch clears a seat its
+// record calls done and clean whatever its preloaded agent bead holds. The bare
+// bead, with no fields beyond its id, is the twin the preload's removal must
+// keep clearing; the stale bead reads working on a hook the record has ended.
+func TestAgentBeadRetireRecoveryBatchPinIdle(t *testing.T) {
+	t.Parallel()
+
+	const beadID = "gt-gastown-polecat-toast"
+	stale := beads.FormatAgentDescription("toast", &beads.AgentFields{
+		AgentState: string(beads.AgentStateWorking), HookBead: "gt-old", CleanupStatus: string(polecat.CleanupUncommitted), RoleType: "polecat", Rig: "gastown",
+	})
+
+	tests := []struct {
+		name    string
+		preload map[string]*beads.Issue
+	}{
+		{name: "bare bead", preload: map[string]*beads.Issue{beadID: {ID: beadID}}},
+		{name: "stale bead reads working", preload: map[string]*beads.Issue{beadID: {ID: beadID, Description: stale}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			seatrecord.Write(t, town, "gastown", "toast", seatrecord.Fields{AgentState: "done", CleanupStatus: string(polecat.CleanupClean)})
+			p := &polecat.Polecat{Name: "toast", Branch: "polecat/toast/gt-abc"}
+			status, ok := recoveryBatchShortcut(nil, tt.preload, beadID, "gastown", "toast", p, retirePinRecord(town))
+			if !ok || status.Reason != "idle-from-agent-bead" || !status.SafeToNuke {
+				t.Fatalf("recoveryBatchShortcut ok = %v, status = %+v; want the record's done clean seat cleared", ok, status)
+			}
+		})
+	}
+}
+
+// TestAgentBeadRetireRecoveryBatchPinRefused pins that the batch refuses a seat
+// its record calls working or stuck, with the bare preloaded bead the preload's
+// removal leaves, and names the record's state in the reason so a record verdict
+// reads apart from a read error.
+func TestAgentBeadRetireRecoveryBatchPinRefused(t *testing.T) {
+	t.Parallel()
+
+	const beadID = "gt-gastown-polecat-toast"
+	bare := map[string]*beads.Issue{beadID: {ID: beadID}}
+
+	tests := []struct {
+		name  string
+		seat  seatrecord.Fields
+		state string
+	}{
+		{name: "working record", seat: seatrecord.Fields{AgentState: "working", HookBead: "gt-abc", CleanupStatus: string(polecat.CleanupClean)}, state: "working"},
+		{name: "stuck record", seat: seatrecord.Fields{AgentState: "stuck", HookBead: "gt-abc", CleanupStatus: string(polecat.CleanupClean)}, state: "stuck"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			seatrecord.Write(t, town, "gastown", "toast", tt.seat)
+			p := &polecat.Polecat{Name: "toast", Branch: "polecat/toast/gt-abc"}
+			status, ok := recoveryBatchShortcut(nil, bare, beadID, "gastown", "toast", p, retirePinRecord(town))
+			if ok || status.Reason != "record-state-"+tt.state {
+				t.Fatalf("recoveryBatchShortcut ok = %v, reason = %q; want refused with reason record-state-%s", ok, status.Reason, tt.state)
+			}
+		})
+	}
+}
