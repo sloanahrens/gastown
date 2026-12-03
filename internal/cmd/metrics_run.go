@@ -244,7 +244,7 @@ func runMetricsHourWith(ctx context.Context, out io.Writer, town string, steps m
 		return err
 	}
 	refresh := func(ctx context.Context, period string) {
-		refreshDatasets(ctx, out, town, period, steps.dataset)
+		refreshDatasets(ctx, out, town, period, steps.dataset, now)
 	}
 	snapshotErr := step("snapshot", func() error { return steps.snapshot(ctx, out, town) })
 	regimeErr := step("regime", func() error { return steps.regime(out, town) })
@@ -307,8 +307,8 @@ func extractGaps(town, dayDir string) error {
 // written only when every battery and question exported, so a refresh that lost
 // a pair is retried by the period's next hour. Nothing here fails the hour: a
 // stamp that cannot be read or written is logged one line, and an unreadable
-// stamp refreshes anyway rather than leaving the datasets stale on a guess.
-func refreshDatasets(ctx context.Context, out io.Writer, town, period string, dataset func(context.Context, string) (int, []error)) {
+// stamp refreshes anyway rather than leaving the datasets stale on a guess, then prints its duration.
+func refreshDatasets(ctx context.Context, out io.Writer, town, period string, dataset func(context.Context, string) (int, []error), now func() time.Time) {
 	stampPath := filepath.Join(metrics.AnalysisDir(town), datasetStampName)
 	current, err := datasetsCurrentFor(stampPath, period)
 	if err != nil {
@@ -317,8 +317,10 @@ func refreshDatasets(ctx context.Context, out io.Writer, town, period string, da
 	if current {
 		return
 	}
+	start := now()
 	written, failures := dataset(ctx, town)
 	fmt.Fprintf(out, "[town-metrics] jev dataset: %d written\n", written)
+	fmt.Fprintf(out, "[town-metrics] jev dataset refresh took %s\n", now().Sub(start).Round(time.Millisecond))
 	for _, f := range failures {
 		fmt.Fprintf(out, "[town-metrics] jev dataset: %v\n", f)
 	}
