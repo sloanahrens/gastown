@@ -17,16 +17,16 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/supervisor"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
-// seedOverrunAgent stores gastown/polecats/<name>'s agent bead in the state and
-// exit type the test names; stopped-on-escalation is stuck beside ESCALATED.
-func seedOverrunAgent(bd *workBD, townRoot, name, state, exit string) {
-	bd.db.Seed(beads.Issue{
-		ID: beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "gastown"), "gastown", name),
-		Description: beads.FormatAgentDescription(name, &beads.AgentFields{
-			RoleType: constants.RolePolecat, Rig: "gastown", AgentState: state, ExitType: exit,
-		}),
+// seedOverrunAgent writes gastown/polecats/<name>'s intent record in the state
+// and exit type the test names, holding bead; stopped-on-escalation is stuck
+// beside ESCALATED.
+func seedOverrunAgent(t *testing.T, townRoot, name, bead, state, exit string) {
+	t.Helper()
+	seatrecord.Write(t, townRoot, "gastown", name, seatrecord.Fields{
+		AgentState: state, HookBead: bead, ExitType: exit,
 	})
 }
 
@@ -43,7 +43,7 @@ func TestOverrunGuardEscalationWaiting(t *testing.T) {
 	// the "raised by another role" row test the role check, not a missing tie.
 	const otherRoleSeat = "operator"
 	for _, name := range []string{"capable", "titled", "closer", "other", otherRoleSeat, "furiosa"} {
-		seedOverrunAgent(bd, townRoot, name, "stuck", done.ExitEscalated)
+		seedOverrunAgent(t, townRoot, name, "gt-esc1", "stuck", done.ExitEscalated)
 	}
 	escalation := func(id, raiser, related, title, status string) beads.Issue {
 		return beads.Issue{ID: id, Status: status, Title: title, Labels: []string{"gt:escalation"},
@@ -84,7 +84,7 @@ func TestOverrunGuardEscalationWaiting(t *testing.T) {
 	// seat's time.
 	failing := newWorkBD(t)
 	failingRoot := t.TempDir()
-	seedOverrunAgent(failing, failingRoot, "capable", "stuck", done.ExitEscalated)
+	seedOverrunAgent(t, failingRoot, "capable", "gt-esc1", "stuck", done.ExitEscalated)
 	failing.listErr = errors.New("bd list: connection refused")
 	dFailing := &Daemon{config: &Config{TownRoot: failingRoot}, openWorkBeads: failing.open}
 	got, err := newOverrunEscalationReader(dFailing).waiting(overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-esc1"})
@@ -92,8 +92,9 @@ func TestOverrunGuardEscalationWaiting(t *testing.T) {
 		t.Errorf("waiting after a failed read = %v, %v; want false and an error", got, err)
 	}
 
-	// An unreadable agent record is the same error: the guard counts all of the
-	// seat's time rather than guess it is stopped.
+	// An unreadable agent bead (the record answers nothing, so AgentRecord
+	// falls back to it) is the same error: the guard counts all of the seat's
+	// time rather than guess it is stopped.
 	norecord := newWorkBD(t)
 	norecord.db.Seed(escalation("hq-wisp-open", "gastown/polecats/capable", "gt-esc1", "gt-esc1: a decision", "open"))
 	norecord.showErr = errors.New("bd show: connection refused")
@@ -138,7 +139,7 @@ func TestOverrunGuardEscalationLiveSeatIsNotWaiting(t *testing.T) {
 			t.Parallel()
 			bd := newWorkBD(t)
 			townRoot := t.TempDir()
-			seedOverrunAgent(bd, townRoot, "capable", tt.state, tt.exit)
+			seedOverrunAgent(t, townRoot, "capable", "gt-esc1", tt.state, tt.exit)
 			title := "gt-esc1: a decision"
 			bd.db.Seed(beads.Issue{ID: "hq-wisp-open", Status: "open", Title: title, Labels: []string{"gt:escalation"},
 				Description: beads.FormatEscalationDescription(title, &beads.EscalationFields{
@@ -377,7 +378,7 @@ func newTimelineGuard(t *testing.T, escalation *beads.Issue) (tick func(at time.
 	t.Helper()
 	bd = newWorkBD(t)
 	townRoot := t.TempDir()
-	seedOverrunAgent(bd, townRoot, "dag", "stuck", done.ExitEscalated)
+	seedOverrunAgent(t, townRoot, "dag", overrunTimelineBead, "stuck", done.ExitEscalated)
 	if escalation != nil {
 		bd.db.Seed(*escalation)
 	}
