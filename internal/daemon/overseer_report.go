@@ -42,8 +42,8 @@ const (
 	// for days does not ask bd for every bead closed since.
 	overseerReportLookback = 24 * time.Hour
 
-	// overseerReportMaxBytes keeps a report under the dashboard reader's cap
-	// (internal/dashboard/reports.go), which refuses a larger file.
+	// overseerReportMaxBytes caps one report at 60 KiB, the size the dashboard's
+	// report reader refused above before that reader was removed.
 	overseerReportMaxBytes = 60 << 10
 
 	// overseerReportLayout is a report file's name, which the dashboard reader

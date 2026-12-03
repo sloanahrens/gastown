@@ -42,7 +42,6 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/procutil"
-	"github.com/steveyegge/gastown/internal/report"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/townhealth"
 	"github.com/steveyegge/gastown/internal/townstatus"
@@ -199,9 +198,8 @@ alive, a silent window, no heartbeat or unavailable, judged against
 overseer.silent_after (amber unless alive), and "dispatcher last tick" says how
 long ago the spec dispatcher last ticked, amber past 150 seconds and red past
 300, with "not ticking" beside the age once it is red. The state still carries
-the heartbeat and journal (overseer), the dispatcher's last tick and skipped
-beads (dispatch) and the daemon's reports (reports) on /api/state and their
-routes, with no panel drawing them. gt overseer beat and gt overseer log write
+the heartbeat and journal (overseer) and the dispatcher's last tick and skipped
+beads (dispatch) on /api/state. gt overseer beat and gt overseer log write
 the heartbeat and journal.
 
 The birds' daily reports are served, though no panel draws them: /api/birds
@@ -321,14 +319,6 @@ func runDashboard(cmd *cobra.Command, _ []string) error {
 // and gt rig add rewrites that file to add or remove a rig.
 func dashboardRegistryPath(townRoot string) string {
 	return filepath.Join(townRoot, filepath.FromSlash(config.MachineConfigFile))
-}
-
-// dashboardReportsDir is where the overseer's report tool writes inside the
-// town: one file per hourly run, named for the instant it was written, beside
-// the latest.md copy it leaves for a human to read. The dashboard only reads
-// it; the tool is outside the repo.
-func dashboardReportsDir(townRoot string) string {
-	return report.ReportsDir(townRoot)
 }
 
 // dashboardRuntimeDir is the town's runtime directory: the birds each write a
@@ -560,7 +550,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	cloud := dashboard.NewCloudReaderFromSource(cloudSource).
 		WithChecks(dashboard.NewCloudChecksReader(dashboardCloudChecksPath(townRoot))).
 		WithApps(dashboard.NewAppPowerReaderFromSource(cloudSettings.OffDir, cloudSource))
-	reports := dashboard.NewReportsReader(dashboardReportsDir(townRoot))
 	birds := dashboard.NewBirdReportsReader(dashboardRuntimeDir(townRoot)).WithHeadline(dashboardHeadlineBird(townRoot)).WithActivity(newBirdActivity(func(id string) (*beads.Issue, error) {
 		return beadReads.show(tailTownRig, id)
 	}, time.Now, whyLog.logf).Last)
@@ -645,8 +634,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		News:           news,
 		Deploys:        forgejoDeploys,
 		DeploysEvery:   systemUpdatesPipelineEvery,
-		Reports:        func() *dashboard.Reports { return reports.Read(time.Now()) },
-		ReportsDir:     dashboardReportsDir(townRoot),
 		Birds:          func() []dashboard.BirdReport { return birds.Read(time.Now()) },
 		BirdsDir:       dashboardRuntimeDir(townRoot),
 		Questions:      func() *dashboard.Questions { return questions.read(time.Now()) },

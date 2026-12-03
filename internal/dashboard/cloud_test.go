@@ -282,8 +282,7 @@ func notRegular(err error) error {
 }
 
 // A symlink named like the report, the heartbeat or the status file is refused
-// rather than followed, the way reports.go refuses a symlink named like one of
-// its reports: the writer's own output is the only thing at these paths, so a
+// rather than followed: the writer's own output is the only thing at these paths, so a
 // link reads as the file it is not.
 func TestCloudRefusesSymlinksNamedLikeItsFiles(t *testing.T) {
 	t.Parallel()

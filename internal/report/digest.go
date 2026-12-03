@@ -327,7 +327,7 @@ func (d Digest) questions() []string {
 
 // ReportsDir is where the overseer's reports live inside the town: one file
 // per run, named for the instant it covers. The daemon's overseer_report
-// patrol writes it and the dashboard's Report pane reads it.
+// patrol writes it.
 func ReportsDir(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "overseer", "reports")
 }

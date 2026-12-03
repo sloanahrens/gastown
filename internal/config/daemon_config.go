@@ -3230,8 +3230,7 @@ type TownStateBackupConfig struct {
 
 // OverseerReportConfig configures the overseer_report patrol (gt-a6fg7): every
 // interval the daemon writes the digest the overseer used to write by hand to
-// <town>/.runtime/overseer/reports/, where the dashboard's Report pane reads
-// it. Off unless enabled.
+// <town>/.runtime/overseer/reports/. Off unless enabled.
 type OverseerReportConfig struct {
 	// Enabled turns the patrol on. Default off.
 	Enabled bool `json:"enabled"`
