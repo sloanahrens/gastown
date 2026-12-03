@@ -25,8 +25,8 @@ func controlClusterValues() Values {
 		DindStorage:     "40Gi",
 		RunnerStorage:   "1Gi",
 		RunnerResources: Share{CPU: "1", Memory: "1Gi"},
-		DindResources:   Share{CPU: "16", Memory: "12Gi"},
-		DindRequests:    Share{CPU: "4", Memory: "8Gi"},
+		DindResources:   Share{CPU: "16", Memory: "20Gi"},
+		DindRequests:    Share{CPU: "4", Memory: "10Gi"},
 		CPUQuota:        "8",
 	}
 }
@@ -58,10 +58,10 @@ func TestControlValuesRenderTheEngineBelowItsLimit(t *testing.T) {
 		t.Fatalf("Build(ControlValues()): %v", err)
 	}
 	dind := containerNamed(t, m.Deployment.Spec.Template.Spec, DindContainerName)
-	if want := (ResourceList{CPU: "4", Memory: "8Gi"}); dind.Resources.Requests != want {
+	if want := (ResourceList{CPU: "4", Memory: "10Gi"}); dind.Resources.Requests != want {
 		t.Errorf("the engine requests = %+v, want the control values' %+v", dind.Resources.Requests, want)
 	}
-	if want := (ResourceList{CPU: "16", Memory: "12Gi"}); dind.Resources.Limits != want {
+	if want := (ResourceList{CPU: "16", Memory: "20Gi"}); dind.Resources.Limits != want {
 		t.Errorf("the engine limits = %+v, want %+v", dind.Resources.Limits, want)
 	}
 	if got := decodeConfig(t, m).Runner.Envs["CI_CPU_QUOTA"]; got != "8" {

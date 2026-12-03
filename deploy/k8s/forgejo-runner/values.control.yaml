@@ -24,8 +24,8 @@ runnerResources:
 # (capacity 2) together fit the limit. The control VM has 18 vCPUs.
 dindResources:
   cpu: "16"
-  memory: 12Gi
+  memory: 20Gi
 dindRequests:
   cpu: "4"
-  memory: 8Gi
+  memory: 10Gi
 cpuQuota: "8"
