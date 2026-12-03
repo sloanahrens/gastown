@@ -220,6 +220,9 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 	// it counts seats mid-landing and sling claims: say so before the read line (gt-on6b9b).
 	if live.printedLiveBesideNoSession(v.seats) {
 		fmt.Fprintln(w, "live = counted seats other than those with no session; it includes seats mid-landing and sling claims, so it is not a count of running sessions")
+		// The no-session seats still count toward the cap, and each class says
+		// who acts on it, so the page names the duty and the command (gt-6pip61).
+		fmt.Fprintln(w, "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on")
 	}
 	keys := "polecat_pool.seats, max_total"
 	if v.timezone != "" {

@@ -238,6 +238,26 @@ func TestPoolShowPrintsEachSeatAndTheKeysRead(t *testing.T) {
 	if !strings.Contains(got, "polecat_pool.seats, max_total, timezone America/Chicago") {
 		t.Errorf("show does not name the keys it read:\n%s", got)
 	}
+	// This reading counts no sessionless seat, so the legend sentence does not
+	// print; a reading with one prints it under the live line (gt-6pip61).
+	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
+	if strings.Contains(got, noSession) {
+		t.Errorf("a reading with no sessionless seat printed the no-session legend:\n%s", got)
+	}
+	ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := poolShowLive{live: map[string]int{"deepseek-flash": 2}, dead: map[string]int{"deepseek-flash": 1}, total: 2, ok: true}
+	var page bytes.Buffer
+	if err := runPoolSeatMapShow(&page, root, ts, poolTestNow, live); err != nil {
+		t.Fatal(err)
+	}
+	shown := page.String()
+	j, r := strings.Index(shown, noSession), strings.Index(shown, "\nread: ")
+	if liveAt := strings.Index(shown, "live = counted seats"); j < 0 || r < 0 || liveAt < 0 || j < liveAt || j > r {
+		t.Errorf("the no-session legend at %d is not under the live line at %d, before read at %d:\n%s", j, liveAt, r, shown)
+	}
 }
 
 // A town with no seat says so instead of printing nothing, and a seat shut by a
@@ -1071,6 +1091,8 @@ func TestPoolShowSaysWhatTheLiveFigureCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	const line = "live = counted seats other than those with no session; it includes seats mid-landing and sling claims, so it is not a count of running sessions"
+	// The sentence under it says who acts on a seat with no session (gt-6pip61).
+	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
 	for _, c := range []struct {
 		name string
 		live poolShowLive
@@ -1089,6 +1111,10 @@ func TestPoolShowSaysWhatTheLiveFigureCounts(t *testing.T) {
 		i, r := strings.Index(page, line), strings.Index(page, "\nread: ")
 		if got := strings.Count(page, line); got != c.want || (c.want > 0 && (i < 0 || i > r)) {
 			t.Errorf("%s: live line printed %d times at %d, read line at %d, want %d before it:\n%s", c.name, got, i, r, c.want, page)
+		}
+		j := strings.Index(page, noSession)
+		if got := strings.Count(page, noSession); got != c.want || (c.want > 0 && (j < i || j > r)) {
+			t.Errorf("%s: no-session line printed %d times at %d, live line at %d, read line at %d, want %d under it:\n%s", c.name, got, j, i, r, c.want, page)
 		}
 	}
 }
