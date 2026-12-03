@@ -34,5 +34,6 @@ cpuQuota: "8"
 # which carries /usr/local/bin/gt-gocacheprog; the way back is goCacheProg
 # false and a roll, since a rendered ConfigMap reaches a runner only when its
 # pod is rolled.
-goCacheProg: true
+# Off until the framing fix (gt-xhnk13): its first gate runs failed (gt-0ooj5c).
+goCacheProg: false
 goCacheProgMaxBytes: 21474836480
