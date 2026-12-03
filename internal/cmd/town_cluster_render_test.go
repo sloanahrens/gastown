@@ -88,6 +88,22 @@ func writeClusterRenderManifest(t *testing.T, dir, text string) {
 	}
 }
 
+// writeCheckedOutPair writes the image pair and the secrets manifest a render
+// reads under dir, and returns the pair.
+func writeCheckedOutPair(t *testing.T, dir, commit string) imagevalues.Values {
+	t.Helper()
+	pair := imagevalues.Values{
+		Daemon:  clusterRenderDaemonDigest,
+		Polecat: clusterRenderDaemonDigest,
+		Commit:  commit,
+	}
+	if err := imagevalues.Write(imagevalues.PathIn(dir), pair); err != nil {
+		t.Fatalf("writing the values file under %s: %v", dir, err)
+	}
+	writeClusterRenderManifest(t, dir, clusterRenderSecretsManifest)
+	return pair
+}
+
 // clusterRenderTestTown is the host's town for a render: a temporary root with
 // the derived hm config the compose write leaves, which a live render requires.
 func clusterRenderTestTown(t *testing.T) string {
@@ -1378,22 +1394,6 @@ func TestTownClusterRenderRefusesWithoutADigestOrAShare(t *testing.T) {
 func TestClusterRenderDirDefault(t *testing.T) {
 	t.Parallel()
 
-	// writeCheckedOutPair writes the image pair and the secrets manifest a render
-	// reads under dir, and returns the pair.
-	writeCheckedOutPair := func(t *testing.T, dir, commit string) imagevalues.Values {
-		t.Helper()
-		pair := imagevalues.Values{
-			Daemon:  clusterRenderDaemonDigest,
-			Polecat: clusterRenderDaemonDigest,
-			Commit:  commit,
-		}
-		if err := imagevalues.Write(imagevalues.PathIn(dir), pair); err != nil {
-			t.Fatalf("writing the values file under %s: %v", dir, err)
-		}
-		writeClusterRenderManifest(t, dir, clusterRenderSecretsManifest)
-		return pair
-	}
-
 	t.Run("no dir reads the town's gastown directory", func(t *testing.T) {
 		t.Parallel()
 		town := clusterRenderTestTown(t)
@@ -1488,6 +1488,49 @@ func TestClusterRenderDirDefault(t *testing.T) {
 		err := runClusterRender(d, f)
 		if err == nil || !strings.Contains(err.Error(), "not in a Gas Town workspace") {
 			t.Fatalf("render with no --dir and no town = %v, want a refusal naming the workspace", err)
+		}
+	})
+}
+
+// TestClusterRenderValuesDefaultsAnEmptyDir: a recorded flag set with no dir reads
+// the town's gastown checkout, through the values assembly and the roll; a blank
+// dir with no town returns findTown's error unchanged.
+func TestClusterRenderValuesDefaultsAnEmptyDir(t *testing.T) {
+	t.Parallel()
+
+	town := clusterRenderTestTown(t)
+	pair := writeCheckedOutPair(t, filepath.Join(town, "gastown"), strings.Repeat("b", 40))
+	d := clusterRenderDepsAt(t, town, io.Discard)
+	blank := func(t *testing.T) clusterRenderFlags {
+		f := clusterRenderFixture(t)
+		f.dir = ""
+		return f
+	}
+
+	t.Run("the values assembly reads the town's dir", func(t *testing.T) {
+		t.Parallel()
+		_, got, root, err := clusterRenderValues(d, blank(t), d.findTown)
+		if err != nil || got.Commit != pair.Commit || root != town {
+			t.Fatalf("values with an empty dir = (%q, %q, %v), want the town's %q", got.Commit, root, err, pair.Commit)
+		}
+	})
+
+	t.Run("the roll's manifests read a record with no dir", func(t *testing.T) {
+		t.Parallel()
+		if err := saveRenderFlags(renderFlagsPathIn(town), blank(t)); err != nil {
+			t.Fatalf("recording the flags: %v", err)
+		}
+		m, err := (clusterRollApplier{render: d}).manifests()
+		if err != nil || m.Deployment.Metadata.Name == "" {
+			t.Fatalf("the roll's manifests = %v, want the town's daemon Deployment", err)
+		}
+	})
+
+	t.Run("a blank dir with no town", func(t *testing.T) {
+		t.Parallel()
+		noTown := errors.New("no town")
+		if _, _, _, err := clusterRenderValues(d, blank(t), func() (string, error) { return "", noTown }); err != noTown {
+			t.Fatalf("values with an empty dir and no town = %v, want findTown's error unchanged", err)
 		}
 	})
 }

@@ -641,6 +641,20 @@ func validateCluster(f clusterRenderFlags) error {
 	}
 }
 
+// resolveRenderDir is the one place the empty --dir default is written: dir when
+// it is not blank, else the town's gastown checkout; a blank dir with no town
+// returns findTown's error unchanged. The render and the values both call it.
+func resolveRenderDir(dir string, findTown func() (string, error)) (string, error) {
+	if strings.TrimSpace(dir) != "" {
+		return dir, nil
+	}
+	root, err := findTown()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "gastown"), nil
+}
+
 // runClusterRender writes the manifests for f into f.out and prints the
 // Secret-creating commands. Every refusal happens before the first write.
 func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
@@ -735,13 +749,11 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 	// the directory imagevalues.PathIn names under the town, where the render also
 	// writes the running values file. The lookup runs only here, after the flags
 	// are checked, so a bad flag is the refusal heard before the town is read.
-	if strings.TrimSpace(f.dir) == "" {
-		root, err := findTown()
-		if err != nil {
-			return err
-		}
-		f.dir = filepath.Join(root, "gastown")
+	dir, err := resolveRenderDir(f.dir, findTown)
+	if err != nil {
+		return err
 	}
+	f.dir = dir
 	v, pair, townRoot, err := clusterRenderValues(d, f, findTown)
 	if err != nil {
 		return err
@@ -866,14 +878,20 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 
 // clusterRenderValues builds the daemon's Values from f and the reads d makes of
 // the host, and returns them with the image pair it loaded and the town root it
-// read them against. It is the one place the command's flags become Values.
-// findTown is the run's memoized lookup, called where the run would call it: a
-// run with no --dir has already resolved that default from the town, so the same
-// root answers here; a run that named --dir reads the pair first. A wrong flag or
-// a missing pair is the refusal heard before the town's daemon.env or secrets
-// manifest. The caller takes the root from the return, so the render never looks
-// the town up a second time.
+// read them against. It is the one place the command's flags become Values, and
+// it resolves a blank --dir from the town first, so a caller holding a record
+// with no dir (drift, roll) reads the same checkout the render defaults to.
+// findTown is the run's memoized lookup: a run that named --dir never calls it
+// for the default, and a blank one with no town refuses with findTown's error.
+// A wrong flag or a missing pair is the refusal heard before the town's
+// daemon.env or secrets manifest. The caller takes the root from the return, so
+// the render never looks the town up a second time.
 func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown func() (string, error)) (k8sdaemon.Values, imagevalues.Values, string, error) {
+	dir, err := resolveRenderDir(f.dir, findTown)
+	if err != nil {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", err
+	}
+	f.dir = dir
 	pair, ok, err := imagevalues.LoadIn(f.dir)
 	if err != nil {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("reading the image values under %s: %w", f.dir, err)
