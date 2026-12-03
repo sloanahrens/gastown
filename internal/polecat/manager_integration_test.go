@@ -15,6 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/testutil"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 	"github.com/steveyegge/gastown/internal/tmux"
 )
 
@@ -55,7 +56,7 @@ func startLiveSession(t *testing.T, sessionName string) {
 }
 
 // TestIntegrationManagerGetPrefersHookedBeadOverStaleAgentHook verifies that manager.Get
-// reports the current hooked work bead when agent hook_bead is stale.
+// reports the current hooked work bead when the seat record's slung bead is stale.
 func TestIntegrationManagerGetPrefersHookedBeadOverStaleAgentHook(t *testing.T) {
 	if _, err := exec.LookPath("bd"); err != nil {
 		t.Skip("bd not installed, skipping integration test")
@@ -130,13 +131,7 @@ func TestIntegrationManagerGetPrefersHookedBeadOverStaleAgentHook(t *testing.T) 
 		t.Fatalf("hook current issue: %v", err)
 	}
 
-	agentID := mgr.agentBeadID("toast")
-	if _, err := beads.CreateOrReopenAgentBead(mgr.agentBeads(), agentID, assignee, &beads.AgentFields{
-		HookBead:   stale.ID,
-		AgentState: string(beads.AgentStateWorking),
-	}); err != nil {
-		t.Fatalf("create agent bead with stale hook: %v", err)
-	}
+	seatrecord.Write(t, townRoot, rigName, "toast", seatrecord.Fields{AgentState: "working", HookBead: stale.ID})
 
 	p, err := mgr.Get("toast")
 	if err != nil {
@@ -198,14 +193,6 @@ func TestIntegrationManagerTreatsLiveSessionWithoutWorkAsReviewNeeded(t *testing
 	r := &rig.Rig{Name: rigName, Path: rigPath}
 	tm := tmux.NewTmux()
 	mgr := NewManager(r, git.NewGit(rigPath), tm, nil)
-
-	agentID := mgr.agentBeadID("toast")
-	assignee := mgr.assigneeID("toast")
-	if _, err := beads.CreateOrReopenAgentBead(mgr.agentBeads(), agentID, assignee, &beads.AgentFields{
-		AgentState: string(beads.AgentStateIdle),
-	}); err != nil {
-		t.Fatalf("create idle agent bead: %v", err)
-	}
 
 	sessionName := NewSessionManager(tm, r, nil).SessionName("toast")
 	startLiveSession(t, sessionName)

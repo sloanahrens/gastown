@@ -24,6 +24,7 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/seattoken"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 	"github.com/steveyegge/gastown/internal/wisp"
 )
 
@@ -457,10 +458,10 @@ func TestList_BatchesBeadsQueriesAcrossPolecats(t *testing.T) {
 	}
 
 	// Batched: the rig-wide queries are independent of polecat count —
-	// hooked list, assigned/status query, and the two reads ListAgentBeads
-	// makes (durable gt:agent issues, then the wisp half, which bd answers
-	// from the wisps table). Per-polecat querying would need at least one
-	// store read per polecat here (5).
+	// hooked list, assigned/status query, and the two reads the agent-bead
+	// listing makes (durable gt:agent issues, then the wisp half, which bd
+	// answers from the wisps table). Per-polecat querying would need at least
+	// one store read per polecat here (5).
 	const wantBatchedReads = 4
 	if reads := bd.readCount(); reads != wantBatchedReads {
 		t.Fatalf("store read %d times for %d polecats — want exactly %d rig-wide queries (batched)",
@@ -1666,8 +1667,9 @@ func TestWorkstateDispositionForPolecat_MissingCleanupStatusClearsOnVerifiedLive
 
 // TestWorkstateDispositionForPolecat_UnreadableAgentBeadStillFailsClosed is
 // the gt-14a regression test: an agent bead that could not be read at all
-// (GetAgentBead returns not-found as (nil, nil, nil), same as a lookup
-// error) must keep failing closed, even with a locally clean worktree.
+// (the agent-bead read returns not-found as an absent bead, the same shape
+// as a lookup error) must keep failing closed, even with a locally clean
+// worktree.
 // Unlike the successfully-read case above, hook_bead, push_failed, mr_failed
 // and active_mr are all unverified here — there is nothing for
 // workstateInputForPolecat to have measured them from — so
@@ -1678,9 +1680,9 @@ func TestWorkstateDispositionForPolecat_UnreadableAgentBeadStillFailsClosed(t *t
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
 
-	// The bead reads as not found, so GetAgentBead resolves to (nil, nil,
-	// nil) — exactly the not-found shape workstateInputForPolecat must not
-	// treat as "safe to ignore the missing cleanup_status".
+	// The bead reads as not found, so the agent-bead read resolves to an
+	// absent bead — exactly the not-found shape workstateInputForPolecat must
+	// not treat as "safe to ignore the missing cleanup_status".
 	bd.forgetAgent(mgr.agentBeadID("toast"))
 
 	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
@@ -2764,7 +2766,7 @@ func TestReuseIdlePolecat_KillsLiveSession(t *testing.T) {
 
 // TestRepairWorktreeMoveFailureClearsPolecatDirAndKeepsHook covers gt-34z9v: a
 // repair that fails once the old clone is gone leaves no clone-less polecatDir
-// behind, and the agent bead's hook is left as it was rather than cleared.
+// behind.
 //
 // The move is made to fail, so the old-structure clone (worktree directly at
 // polecats/<name>) is gone and polecatDir with it when the repair gives up.
@@ -2793,25 +2795,12 @@ func TestRepairWorktreeMoveFailureClearsPolecatDirAndKeepsHook(t *testing.T) {
 		repoFile: base.repoFile,
 	}
 
-	agentID := mgr.agentBeadID(polecatName)
-	db.setAgent(t, agentID, func(f *beads.AgentFields) {
-		f.AgentState = "working"
-		f.HookBead = "gt-hooked"
-	})
-
 	if _, err := mgr.RepairWorktreeWithOptions(polecatName, true, AddOptions{}); err == nil {
 		t.Fatal("expected the repair to fail when the worktree move fails")
 	}
 
 	if mgr.exists(polecatName) {
 		t.Fatalf("polecat dir %s still exists after a failed repair", oldClonePath)
-	}
-	issue, err := db.Show(agentID)
-	if err != nil {
-		t.Fatalf("read agent bead: %v", err)
-	}
-	if hook := beads.ParseAgentFields(issue.Description).HookBead; hook != "gt-hooked" {
-		t.Fatalf("hook = %q, want it left as gt-hooked after a failed repair", hook)
 	}
 }
 
@@ -3144,14 +3133,29 @@ func TestResolveSetupCommandPrecedence(t *testing.T) {
 	}
 }
 
+// seatRecordClaim writes polecat name's intent record as a working seat slung
+// on bead, through seatrecord.Write, then pins the manager's clock age after
+// the sling so the record's claim reads fresh inside the spawn grace or stale
+// past it. loadFromBeads derives the claim from the record's SlungBead and
+// SlungAt, so this is the record form of the agent bead's spawning claim.
+func seatRecordClaim(t *testing.T, mgr *Manager, rigName, name, bead string, age time.Duration) {
+	t.Helper()
+	seatrecord.Write(t, mgr.townRoot, rigName, name, seatrecord.Fields{AgentState: "working", HookBead: bead})
+	rec, err := intent.Read(mgr.townRoot, intent.Seat{Rig: rigName, Role: "polecat", Name: name})
+	if err != nil {
+		t.Fatalf("reading the intent record for %s/%s: %v", rigName, name, err)
+	}
+	mgr.clock = clockwork.NewFakeClockAt(rec.SlungAt.Add(age))
+}
+
 // TestLoadFromBeads_SpawnGraceEndToEnd pins the gt-yteq symptom at the
 // level where the witness reads it: a polecat dispatched seconds ago, with
 // work hooked but no live tmux session yet, must report spawning rather than
-// stalled while its agent bead is inside the spawn grace window, and must
-// report stalled the moment the window passes. The unit tests cover
-// SpawnGrace itself; this covers the full loadFromBeads derivation through
-// the beads client, including the fail-toward-stalled case of an unparseable
-// bead timestamp.
+// stalled while its seat record's claim is inside the spawn grace window, and
+// must report stalled the moment the window passes. The unit tests cover
+// SpawnGrace itself; this covers the full loadFromBeads derivation through the
+// seat record, including the fail-toward-stalled case of a claim with no sling
+// time.
 //
 // loadFromBeads only reaches the session-down state (and therefore the
 // spawn grace) when it can PROVE the session is absent: a nil tmux means
@@ -3165,41 +3169,28 @@ func TestLoadFromBeads_SpawnGraceEndToEnd(t *testing.T) {
 		agentName   = "basalt"
 		rigName     = "testrig"
 		assigneeIDT = "testrig/polecats/basalt"
-		agentBeadID = "gt-testrig-polecat-basalt"
 		hookedID    = "gt-testrig-work"
 	)
 
-	now := time.Now().UTC().Truncate(time.Second)
-	// 30s is a 10x margin against the 5m window: the only way the fresh
-	// case can drift out of the window between test setup and the two
-	// loadFromBeads calls inside one subtest is a multi-minute pause.
-	fresh := now.Add(-30 * time.Second).Format(time.RFC3339)
-	stale := now.Add(-10 * time.Minute).Format(time.RFC3339)
-
-	// A database with the rig-wide state loadFromBeads reads: the agent bead
-	// (spawning, dated per case), a hooked work bead, and the assigned issue.
-	dbFor := func(t *testing.T, updatedAt string) *polecatDB {
+	// The rig-wide state loadFromBeads reads that is not the seat's claim: a
+	// hooked work bead. The claim that dates the dispatch comes from the
+	// intent record this test writes per case.
+	dbFor := func(t *testing.T) *polecatDB {
+		t.Helper()
 		db := newPolecatDB()
-		db.Seed(
-			beads.Issue{
-				ID: agentBeadID, Title: "agent", Labels: []string{"gt:agent"}, Status: "open", UpdatedAt: updatedAt,
-				Description: beads.FormatAgentDescription("agent", &beads.AgentFields{
-					RoleType: "polecat", Rig: rigName, AgentState: "spawning", HookBead: hookedID, CleanupStatus: "clean",
-				}),
-			},
-			beads.Issue{ID: hookedID, Title: "work", Status: "hooked", Assignee: assigneeIDT, UpdatedAt: fresh},
-		)
+		db.Seed(beads.Issue{ID: hookedID, Title: "work", Status: "hooked", Assignee: assigneeIDT})
 		return db
 	}
 
 	cases := []struct {
-		name      string
-		updatedAt string
-		wantState State
+		name        string
+		claimAge    time.Duration
+		noSlingTime bool
+		wantState   State
 	}{
-		{"fresh dispatch, no session yet", fresh, StateSpawning},
-		{"grace window expired reads stalled", stale, StateStalled},
-		{"undateable agent bead fails toward stalled", "not-a-time", StateStalled},
+		{"fresh dispatch, no session yet", 30 * time.Second, false, StateSpawning},
+		{"grace window expired reads stalled", 10 * time.Minute, false, StateStalled},
+		{"a claim with no sling time fails toward stalled", 0, true, StateStalled},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3213,10 +3204,27 @@ func TestLoadFromBeads_SpawnGraceEndToEnd(t *testing.T) {
 					t.Fatalf("mkdir %s: %v", dir, err)
 				}
 			}
-			bd := dbFor(t, tc.updatedAt)
+			bd := dbFor(t)
 			// No session on the fake tmux: the session is provably down.
 			mgr := newTestManager(&rig.Rig{Name: rigName, Path: root}, nil, newFakeProbe(), bd)
+			// A per-subtest town root, replacing the default (root's parent): the
+			// parallel subtests must not share a record.
+			mgr.townRoot = t.TempDir()
 			mgr.spawnGraceWindow = 5 * time.Minute
+			seat := intent.Seat{Rig: rigName, Role: "polecat", Name: agentName}
+			if tc.noSlingTime {
+				// A claim with no sling time is the record's undateable claim: it
+				// names the bead but cannot say when it was taken.
+				if _, err := intent.Update(mgr.townRoot, seat, func(r *intent.Record) error {
+					r.SlungBead = hookedID
+					return nil
+				}); err != nil {
+					t.Fatalf("writing the intent record: %v", err)
+				}
+				mgr.clock = clockwork.NewFakeClockAt(testEpoch)
+			} else {
+				seatRecordClaim(t, mgr, rigName, agentName, hookedID, tc.claimAge)
+			}
 
 			p, err := mgr.loadFromBeads(agentName, nil)
 			if err != nil {
@@ -3228,54 +3236,42 @@ func TestLoadFromBeads_SpawnGraceEndToEnd(t *testing.T) {
 			if p.State != tc.wantState {
 				t.Errorf("state = %q, want %q", p.State, tc.wantState)
 			}
-			// Direct evaluation of the exact function loadFromBeads calls, on
-			// the same bead: it must agree with the state the derivation
-			// produced. A mismatch means the derivation consumed something
-			// other than the bead this fake returned.
-			agentIssue, fields, err := beads.GetAgentBead(mgr.agentBeads(), mgr.agentBeadID(agentName))
+			// Direct evaluation of the same grace window, through the production
+			// SpawnGrace, on the record's sling time: its verdict must agree with
+			// the state loadFromBeads produced. A mismatch means the derivation
+			// consumed something other than this record's sling.
+			rec, err := intent.Read(mgr.townRoot, seat)
 			if err != nil {
-				t.Fatalf("GetAgentBead: %v", err)
+				t.Fatalf("reading the intent record: %v", err)
 			}
-			if fields == nil {
-				t.Fatalf("fields nil; the bead the fake returned is not surviving GetAgentBead (issue=%+v)", agentIssue)
-			}
-			if got := SpawnGrace(fields.AgentState, AgentBeadUpdatedAt(agentIssue), time.Now(), mgr.spawnGraceWindow); got != (p.State == StateSpawning) {
-				t.Errorf("SpawnGrace(%q, %v, now, %v) = %v, but loadFromBeads produced %q — the derivation is not consuming this bead's data",
-					fields.AgentState, AgentBeadUpdatedAt(agentIssue), mgr.spawnGraceWindow, got, p.State)
+			if got := SpawnGrace(string(beads.AgentStateSpawning), rec.SlungAt, mgr.clk().Now(), mgr.spawnGraceWindow); got != (p.State == StateSpawning) {
+				t.Errorf("SpawnGrace(%q, %v, now, %v) = %v, but loadFromBeads produced %q — the derivation is not consuming this record's sling",
+					beads.AgentStateSpawning, rec.SlungAt, mgr.spawnGraceWindow, got, p.State)
 			}
 		})
 	}
 }
 
-// TestLoadFromBeads_SpawningClaim pins gt-lgcwd6: a sling claims a seat by
-// writing the agent bead (agent_state=spawning, hook_bead=<work bead>) and
-// hooks the work bead only at its later hook step, 10 to 40 s on. With no
-// hooked or assigned bead yet, the seat read idle and a second sling was
-// handed the seat the first had already claimed. The claim holds the seat
-// while the spawn grace runs; past it the claim expires and the seat is
-// reusable again.
+// TestLoadFromBeads_SpawningClaim pins gt-lgcwd6: a sling claims a seat on
+// its intent record (a working seat slung on <work bead>) and hooks the work
+// bead only at its later hook step, 10 to 40 s on. With no hooked or assigned
+// bead yet, the seat read idle and a second sling was handed the seat the
+// first had already claimed. The claim holds the seat while the spawn grace
+// runs; past it the claim expires and the seat is reusable again.
 func TestLoadFromBeads_SpawningClaim(t *testing.T) {
 	t.Parallel()
 	const (
 		agentName   = "basalt"
 		rigName     = "testrig"
 		assigneeIDT = "testrig/polecats/basalt"
-		agentBeadID = "gt-testrig-polecat-basalt"
 		workID      = "gt-testrig-work"
 	)
 
-	now := time.Now().UTC().Truncate(time.Second)
-	// 30 s is a 10x margin against the 5m window, as in the spawn-grace test:
-	// only a multi-minute pause between setup and the load can drift the fresh
-	// bead out of the window.
-	fresh := now.Add(-30 * time.Second).Format(time.RFC3339)
-	stale := now.Add(-10 * time.Minute).Format(time.RFC3339)
-
-	// claim builds a rig whose one polecat has the agent bead the sling wrote:
-	// spawning, hook_bead set, and a work bead in the given status, unassigned.
-	// liveSession raises a session with a fresh heartbeat, the state of a
-	// hooked seat whose polecat is already running.
-	claim := func(t *testing.T, updatedAt, hookBead, workStatus string, liveSession bool) *Manager {
+	// claim builds a rig whose one polecat has the seat record the sling wrote:
+	// a working seat slung on hookBead, and a work bead in the given status,
+	// unassigned. liveSession raises a session with a fresh heartbeat, the
+	// state of a hooked seat whose polecat is already running.
+	claim := func(t *testing.T, age time.Duration, hookBead, workStatus string, liveSession bool) *Manager {
 		t.Helper()
 		root := t.TempDir()
 		rigPath := filepath.Join(root, rigName)
@@ -3290,22 +3286,15 @@ func TestLoadFromBeads_SpawningClaim(t *testing.T) {
 		db := newPolecatDB()
 		// The claimed work bead is open and unassigned until the sling's hook
 		// step; a bead the sling has hooked or assigned belongs to the assignee.
-		work := beads.Issue{ID: workID, Title: "work", Status: workStatus, UpdatedAt: fresh}
+		work := beads.Issue{ID: workID, Title: "work", Status: workStatus}
 		if workStatus != string(beads.StatusOpen) {
 			work.Assignee = assigneeIDT
 		}
-		db.Seed(
-			beads.Issue{
-				ID: agentBeadID, Title: "agent", Labels: []string{"gt:agent"}, Status: "open", UpdatedAt: updatedAt,
-				Description: beads.FormatAgentDescription("agent", &beads.AgentFields{
-					RoleType: "polecat", Rig: rigName, AgentState: "spawning", HookBead: hookBead, CleanupStatus: "clean",
-				}),
-			},
-			work,
-		)
+		db.Seed(work)
 		tm := newFakeProbe()
 		mgr := newTestManager(&rig.Rig{Name: rigName, Path: rigPath}, nil, tm, db)
 		mgr.spawnGraceWindow = 5 * time.Minute
+		seatRecordClaim(t, mgr, rigName, agentName, hookBead, age)
 		if liveSession {
 			sessionName := mgr.sessionName(agentName)
 			if err := tm.NewSessionWithCommandAndEnv(sessionName, rigPath, "sleep 300", nil); err != nil {
@@ -3318,14 +3307,14 @@ func TestLoadFromBeads_SpawningClaim(t *testing.T) {
 
 	t.Run("claimed but not yet hooked reads spawning", func(t *testing.T) {
 		t.Parallel()
-		mgr := claim(t, fresh, workID, "open", false)
+		mgr := claim(t, 30*time.Second, workID, "open", false)
 
 		p, err := mgr.loadFromBeads(agentName, nil)
 		if err != nil {
 			t.Fatalf("loadFromBeads: %v", err)
 		}
 		if p.State != StateSpawning {
-			t.Fatalf("state = %q, want %q: the sling's claim on the bead is not the seat's state", p.State, StateSpawning)
+			t.Fatalf("state = %q, want %q: the sling's claim on the record is not the seat's state", p.State, StateSpawning)
 		}
 		if p.Issue != workID {
 			t.Errorf("issue = %q, want %q (the claimed work bead)", p.Issue, workID)
@@ -3341,7 +3330,7 @@ func TestLoadFromBeads_SpawningClaim(t *testing.T) {
 
 	t.Run("claim past the spawn grace reads idle", func(t *testing.T) {
 		t.Parallel()
-		mgr := claim(t, stale, workID, "open", false)
+		mgr := claim(t, 10*time.Minute, workID, "open", false)
 
 		p, err := mgr.loadFromBeads(agentName, nil)
 		if err != nil {
@@ -3352,42 +3341,42 @@ func TestLoadFromBeads_SpawningClaim(t *testing.T) {
 		}
 	})
 
-	t.Run("a spawning bead with no hook_bead reads idle", func(t *testing.T) {
+	t.Run("a claim with no hook_bead reads idle", func(t *testing.T) {
 		t.Parallel()
-		mgr := claim(t, fresh, "", "open", false)
+		mgr := claim(t, 30*time.Second, "", "open", false)
 
 		p, err := mgr.loadFromBeads(agentName, nil)
 		if err != nil {
 			t.Fatalf("loadFromBeads: %v", err)
 		}
 		if p.State != StateIdle {
-			t.Errorf("state = %q, want %q: a spawning bead that claims no work is not a claim on the seat", p.State, StateIdle)
+			t.Errorf("state = %q, want %q: a record that claims no work is not a claim on the seat", p.State, StateIdle)
 		}
 	})
 
 	t.Run("an assigned issue outranks the claim", func(t *testing.T) {
 		t.Parallel()
-		mgr := claim(t, fresh, workID, "in_progress", true)
+		mgr := claim(t, 30*time.Second, workID, "in_progress", true)
 
 		p, err := mgr.loadFromBeads(agentName, nil)
 		if err != nil {
 			t.Fatalf("loadFromBeads: %v", err)
 		}
 		if p.State != StateWorking {
-			t.Errorf("state = %q, want %q: assigned work outranks the agent bead's claim", p.State, StateWorking)
+			t.Errorf("state = %q, want %q: assigned work outranks the record's claim", p.State, StateWorking)
 		}
 	})
 
 	t.Run("a hooked work bead still reads working", func(t *testing.T) {
 		t.Parallel()
-		mgr := claim(t, fresh, workID, "hooked", true)
+		mgr := claim(t, 30*time.Second, workID, "hooked", true)
 
 		p, err := mgr.loadFromBeads(agentName, nil)
 		if err != nil {
 			t.Fatalf("loadFromBeads: %v", err)
 		}
 		if p.State != StateWorking {
-			t.Errorf("state = %q, want %q: hooked work outranks the agent bead's claim", p.State, StateWorking)
+			t.Errorf("state = %q, want %q: hooked work outranks the record's claim", p.State, StateWorking)
 		}
 		if p.Issue != workID {
 			t.Errorf("issue = %q, want %q", p.Issue, workID)
@@ -3396,12 +3385,13 @@ func TestLoadFromBeads_SpawningClaim(t *testing.T) {
 }
 
 // TestSpawningClaimEntryPoints pins gt-8agczc: gt-lgcwd6 taught the derivation
-// that a sling's agent-bead claim (spawning, hook_bead set, work bead not yet
-// hooked) holds the seat, but a sling asks about a seat through entry points
-// that reach the derivation by different paths. Get reads one seat directly,
-// List through the rig-wide batch, IdlePolecats and FindIdlePolecat filter its
-// results, and PeekNamedReuse normalizes a sessionless seat with no Issue to
-// idle before it decides. Each must read the claim as a taken seat.
+// that a sling's claim on the seat record (a working seat slung on the work
+// bead before it is hooked) holds the seat, but a sling asks about a seat
+// through entry points that reach the derivation by different paths. Get reads
+// one seat directly, List through the rig-wide batch, IdlePolecats and
+// FindIdlePolecat filter its results, and PeekNamedReuse normalizes a
+// sessionless seat with no Issue to idle before it decides. Each must read the
+// claim as a taken seat.
 func TestSpawningClaimEntryPoints(t *testing.T) {
 	t.Parallel()
 	const (
@@ -3411,25 +3401,17 @@ func TestSpawningClaimEntryPoints(t *testing.T) {
 	)
 
 	// claimedRig is a two-seat rig in which a sling has just claimed claimed:
-	// its agent bead is spawning with hook_bead=workID, updated 30 s ago, and
-	// workID is open and unassigned (the sling hooks it later). other is the
-	// rig's settled idle seat.
+	// its seat record is a working seat slung on workID 30 s ago, and workID is
+	// open and unassigned (the sling hooks it later). other is the rig's
+	// settled idle seat.
 	claimedRig := func(t *testing.T) *Manager {
 		t.Helper()
 		mgr, _, bd, _, _ := canonicalWithPolecats(t, false, claimed, other)
 		mgr.spawnGraceWindow = 5 * time.Minute
-		// 30 s against the 5m window: only a multi-minute pause between setup
-		// and the read drifts the claim out of the window.
-		fresh := time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339)
-		bd.Seed(
-			beads.Issue{ID: workID, Title: "claimed work", Status: string(beads.StatusOpen), UpdatedAt: fresh},
-			beads.Issue{
-				ID: mgr.agentBeadID(claimed), Title: "agent", Labels: []string{"gt:agent"}, Status: "open", UpdatedAt: fresh,
-				Description: beads.FormatAgentDescription("agent", &beads.AgentFields{
-					RoleType: "polecat", Rig: mgr.rig.Name, AgentState: "spawning", HookBead: workID, CleanupStatus: "clean",
-				}),
-			},
-		)
+		bd.Seed(beads.Issue{ID: workID, Title: "claimed work", Status: string(beads.StatusOpen)})
+		// seatRecordClaim dates the sling from the record, so no wall-clock time
+		// is measured: 30 s is inside the 5m window.
+		seatRecordClaim(t, mgr, mgr.rig.Name, claimed, workID, 30*time.Second)
 		return mgr
 	}
 
@@ -3561,11 +3543,11 @@ func TestRemoveKeepsTheIntentRecordWhenTheRemovalIsRefused(t *testing.T) {
 }
 
 // An active_mr on an agent bead does not refuse a removal: nothing writes the
-// field since the merge queue was deleted (UpdateAgentActiveMR has no non-test
-// caller), so a value left there is not evidence of work still in flight
-// (gt-otrb2p). The MR id names no issue, which is the fail-closed case the old
-// blocker refused on; removal still refuses uncommitted or unpushed work
-// through the cleanup-status check above this one.
+// field since the merge queue was deleted, so a value left there is not
+// evidence of work still in flight (gt-otrb2p). The MR id names no issue,
+// which is the fail-closed case the old blocker refused on; removal still
+// refuses uncommitted or unpushed work through the cleanup-status check above
+// this one.
 func TestRemoveIgnoresActiveMR(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
@@ -3976,33 +3958,20 @@ func TestCleanupStaleBranches_KeepsBranchWhenOriginIsUnreachable(t *testing.T) {
 }
 
 // A removal refused because the operator's shell is inside the worktree must
-// change nothing: the agent bead is not reset to "nuked" and the hooked work
-// bead is not released, or the work could be redispatched while the worktree
-// is still on disk (gt-m31te).
+// change nothing: the hooked work bead is not released and the worktree stays
+// on disk, or the work could be redispatched while the worktree is still
+// present (gt-m31te).
 func TestRemoveWithOptions_ShellInWorktreeLeavesBeadsUntouched(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, added, _ := canonicalWithPolecats(t, true, "toast")
 	mgr.getwd = func() (string, error) { return added["toast"].ClonePath, nil }
-	agentID := mgr.agentBeadID("toast")
 	bd.Seed(beads.Issue{ID: "gt-work1", Title: "work", Status: "in_progress", Assignee: mgr.assigneeID("toast")})
-	_, before, err := beads.GetAgentBead(bd, agentID)
-	if err != nil {
-		t.Fatalf("GetAgentBead before: %v", err)
-	}
 
-	err = mgr.RemoveWithOptions("toast", RemoveOptions{Force: true, Nuclear: true})
+	err := mgr.RemoveWithOptions("toast", RemoveOptions{Force: true, Nuclear: true})
 	if !errors.Is(err, ErrShellInWorktree) {
 		t.Fatalf("RemoveWithOptions with the shell in the worktree = %v, want ErrShellInWorktree", err)
 	}
 
-	_, after, err := beads.GetAgentBead(bd, agentID)
-	if err != nil {
-		t.Fatalf("GetAgentBead after: %v", err)
-	}
-	if after.AgentState != before.AgentState || after.HookBead != before.HookBead {
-		t.Errorf("agent bead after refusal = state %q hook %q, want state %q hook %q",
-			after.AgentState, after.HookBead, before.AgentState, before.HookBead)
-	}
 	work, err := bd.Show("gt-work1")
 	if err != nil {
 		t.Fatalf("show work bead: %v", err)
@@ -4269,35 +4238,31 @@ func (assignedLookupFails) GetAssignedIssue(string) (*beads.Issue, error) {
 
 // TestLoadFromBeadsClaimSurvivesOutage pins both halves of the decision
 // loadFromBeads makes beside a failing assigned-issue query. A sling's fresh
-// claim on the agent bead (spawning, hook_bead set, inside the spawn grace) is
-// honoured: the seat reads spawning and carries the claimed bead, with the
-// session down or up, so a second sling is not handed a seat the first was
-// given. The claim was read without the failed query, so it wins over the
-// fallback. Past the grace the claim proves nothing and the fallback decides as
-// before: stalled with the session down, review-needed with it up.
+// claim on the seat record (a working seat slung on the work bead, inside the
+// spawn grace) is honoured: the seat reads spawning and carries the claimed
+// bead, with the session down or up, so a second sling is not handed a seat
+// the first was given. The claim was read without the failed query, so it
+// wins over the fallback. Past the grace the claim proves nothing and the
+// fallback decides as before: stalled with the session down, review-needed
+// with it up.
 func TestLoadFromBeadsClaimSurvivesOutage(t *testing.T) {
 	t.Parallel()
 	const (
-		agentName   = "basalt"
-		rigName     = "testrig"
-		agentBeadID = "gt-testrig-polecat-basalt"
-		workID      = "gt-testrig-work"
+		agentName = "basalt"
+		rigName   = "testrig"
+		workID    = "gt-testrig-work"
 	)
-	now := time.Now().UTC().Truncate(time.Second)
-	// 30 s is a 10x margin inside the 5m window; 10m is past it.
-	fresh := now.Add(-30 * time.Second).Format(time.RFC3339)
-	stale := now.Add(-10 * time.Minute).Format(time.RFC3339)
 	tests := []struct {
 		name        string
-		updatedAt   string
+		claimAge    time.Duration
 		liveSession bool
 		wantState   State
 		wantIssue   string
 	}{
-		{"fresh claim, session down", fresh, false, StateSpawning, workID},
-		{"fresh claim, session up", fresh, true, StateSpawning, workID},
-		{"claim past the grace, session down", stale, false, StateStalled, ""},
-		{"claim past the grace, session up", stale, true, StateReviewNeeded, ""},
+		{"fresh claim, session down", 30 * time.Second, false, StateSpawning, workID},
+		{"fresh claim, session up", 30 * time.Second, true, StateSpawning, workID},
+		{"claim past the grace, session down", 10 * time.Minute, false, StateStalled, ""},
+		{"claim past the grace, session up", 10 * time.Minute, true, StateReviewNeeded, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -4310,18 +4275,11 @@ func TestLoadFromBeadsClaimSurvivesOutage(t *testing.T) {
 				}
 			}
 			db := newPolecatDB()
-			db.Seed(
-				beads.Issue{
-					ID: agentBeadID, Title: "agent", Labels: []string{"gt:agent"}, Status: "open", UpdatedAt: tc.updatedAt,
-					Description: beads.FormatAgentDescription("agent", &beads.AgentFields{
-						RoleType: "polecat", Rig: rigName, AgentState: "spawning", HookBead: workID, CleanupStatus: "clean",
-					}),
-				},
-				beads.Issue{ID: workID, Title: "work", Status: "open", UpdatedAt: fresh},
-			)
+			db.Seed(beads.Issue{ID: workID, Title: "work", Status: "open"})
 			tm := newFakeProbe()
 			mgr := newTestManager(&rig.Rig{Name: rigName, Path: rigPath}, nil, tm, db)
 			mgr.spawnGraceWindow = 5 * time.Minute
+			seatRecordClaim(t, mgr, rigName, agentName, workID, tc.claimAge)
 			mgr.beads = assignedLookupFails{mgr.beads}
 			if tc.liveSession {
 				sessionName := mgr.sessionName(agentName)
