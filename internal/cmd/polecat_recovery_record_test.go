@@ -195,3 +195,33 @@ func TestAgentBeadRetireRecoveryFullHookFromRecord(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentBeadRetireRecoveryFullSilentIgnoresBead: a seat whose intent record
+// is silent gets the same full check-recovery verdict whether or not a live
+// agent bead exists for it. The bead's hook and cleanup fields would change the
+// verdict if the full check read them, so equal verdicts pin that it reads
+// neither (gt-9sputx; gt-ntvu2y stopped the full check reading the agent bead).
+func TestAgentBeadRetireRecoveryFullSilentIgnoresBead(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	r := rigWithBareRepo(t, town)
+	silent := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, nil }
+	// The host clone is gone, so the probe fails closed instead of measuring
+	// whatever directory the test binary runs in.
+	clonePath := filepath.Join(town, "gastown", "polecats", "ember", "gastown")
+	p := &polecat.Polecat{Name: "ember", State: polecat.StateDone, Branch: "polecat/ember/gt-a+x", ClonePath: clonePath}
+	env := sandboxSeatEnv{seatFields: silent}
+
+	noBead := checkRecoveryForPolecatWith(env, mrlessBeads{beadsfake.New()}, r, "gastown", "ember", p, false)
+
+	withBead := mrlessBeads{beadsfake.New()}
+	id := polecatBeadIDForRig(r, "gastown", "ember")
+	withBead.Seed(beads.Issue{ID: id, Title: id, Type: "agent", HookBead: "gt-work",
+		Description: beads.FormatAgentDescription(id, &beads.AgentFields{AgentState: "working", HookBead: "gt-work", CleanupStatus: string(polecat.CleanupUnpushed)})})
+	agentBead := checkRecoveryForPolecatWith(env, withBead, r, "gastown", "ember", p, false)
+
+	if agentBead.Verdict != noBead.Verdict || agentBead.SafeToNuke != noBead.SafeToNuke {
+		t.Errorf("silent record with an agent bead (hook gt-work, cleanup unpushed) gave verdict %s safe_to_nuke=%v, want the no-bead verdict %s safe_to_nuke=%v (agent-bead blockers %v)",
+			agentBead.Verdict, agentBead.SafeToNuke, noBead.Verdict, noBead.SafeToNuke, agentBead.Blockers)
+	}
+}
