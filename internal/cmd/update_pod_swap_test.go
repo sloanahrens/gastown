@@ -60,31 +60,10 @@ type podSwapFake struct {
 	gatewayNameOut string
 	gatewayExit    int
 	gatewayErr     error
-	// The registry prune CronJob. cronjob makes it exist: its existence read
-	// answers its name, and its args read answers cronjobArgs when set, else the
-	// prune's args with podSwapOldKeep after --keep-digest. cronjobName, when set,
-	// is the existence read's whole answer. Each failure knob fails one kind of
-	// command: the existence read, the args read or the patch.
-	cronjob          bool
-	cronjobName      string
-	cronjobArgs      string
-	cronjobRead      podSwapFail
-	cronjobArgsFail  podSwapFail
-	cronjobPatchFail podSwapFail
-}
-
-// podSwapFail is what a fake returns for one command it is told to fail: the exit
-// and the error, as kubectl's runner returns them.
-type podSwapFail struct {
-	exit int
-	err  error
 }
 
 func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 	f.calls = append(f.calls, podSwapCall{name: name, args: args})
-	if containsArg(args, "cronjob/"+registryPruneCronJob) {
-		return f.cronJobRun(args)
-	}
 	if containsArg(args, "get") && containsArg(args, "deployment/"+k8sdaemon.Name) {
 		if f.pairErr != nil || f.pairExit != 0 {
 			return podSwapOutput, f.pairExit, f.pairErr
@@ -165,64 +144,6 @@ func (f *podSwapFake) gatewayNameAnswer() string {
 	}
 }
 
-// cronJobRun answers the registry prune CronJob's commands: the patch when argv
-// has one, the existence read when argv names -o name, else the args read.
-func (f *podSwapFake) cronJobRun(args []string) (string, int, error) {
-	switch {
-	case containsArg(args, "patch"):
-		return podSwapOutput, f.cronjobPatchFail.exit, f.cronjobPatchFail.err
-	case containsArg(args, "name"):
-		if f.cronjobRead.err != nil || f.cronjobRead.exit != 0 {
-			return podSwapOutput, f.cronjobRead.exit, f.cronjobRead.err
-		}
-		return f.cronJobNameAnswer(), 0, nil
-	default:
-		if f.cronjobArgsFail.err != nil || f.cronjobArgsFail.exit != 0 {
-			return podSwapOutput, f.cronjobArgsFail.exit, f.cronjobArgsFail.err
-		}
-		return f.cronJobArgsAnswer(), 0, nil
-	}
-}
-
-// cronJobNameAnswer is what the CronJob's existence read prints: cronjobName when a
-// test sets one, nothing when the cluster has no CronJob, else the name kubectl
-// prints for -o name.
-func (f *podSwapFake) cronJobNameAnswer() string {
-	switch {
-	case f.cronjobName != "":
-		return f.cronjobName
-	case !f.cronjob:
-		return ""
-	default:
-		return "cronjob.batch/" + registryPruneCronJob + "\n"
-	}
-}
-
-// cronJobArgsAnswer is what the CronJob's args read prints: cronjobArgs when a test
-// sets one, else the prune's args with podSwapOldKeep after --keep-digest.
-func (f *podSwapFake) cronJobArgsAnswer() string {
-	if f.cronjobArgs != "" {
-		return f.cronjobArgs
-	}
-	return podSwapPruneArgs(podSwapOldKeep)
-}
-
-// podSwapPruneArgs is the prune's args, one per line as the args read prints them,
-// with keep after --keep-digest.
-func podSwapPruneArgs(keep string) string {
-	return strings.Join([]string{
-		"update", "images", "prune", "--apply", "--max", "30", "--if-older-than", "24h",
-		"--registry-token-file", "/run/gt/registry-delete/token", "--keep-digest", keep,
-	}, "\n") + "\n"
-}
-
-// podSwapOldKeep is the digest the CronJob keeps before the roll, and podSwapNewKeep
-// is the digest of podSwapDigestRef, which it keeps after the roll.
-var (
-	podSwapOldKeep = "sha256:" + strings.Repeat("a", 64)
-	podSwapNewKeep = "sha256:" + strings.Repeat("e", 64)
-)
-
 const (
 	podSwapContext   = "control-cluster"
 	podSwapNamespace = "gt"
@@ -272,11 +193,10 @@ type podSwapPatchBody struct {
 	} `json:"spec"`
 }
 
-// TestUpdatePodSwapMovesBothDeploymentsInOrder holds the swap's seven commands: the
+// TestUpdatePodSwapMovesBothDeploymentsInOrder holds the swap's six commands: the
 // dashboard's existence read, the bd gateway's read (this cluster has no gateway,
-// so the gateway is not moved), the registry prune CronJob's existence read (this
-// cluster has no CronJob, so it is not moved), the daemon's patch, the dashboard's
-// patch, then the wait on each rollout. The daemon's patch carries the polecat annotation; the
+// so the gateway is not moved), the daemon's patch, the dashboard's patch, then
+// the wait on each rollout. The daemon's patch carries the polecat annotation; the
 // dashboard's carries only the daemon image, and no annotation, so the annotations
 // it already has stay.
 func TestUpdatePodSwapMovesBothDeploymentsInOrder(t *testing.T) {
@@ -287,8 +207,8 @@ func TestUpdatePodSwapMovesBothDeploymentsInOrder(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 
-	if len(fake.calls) != 7 {
-		t.Fatalf("commands = %+v, want the three existence reads, the daemon's patch, the dashboard's patch, then both rollout waits", fake.calls)
+	if len(fake.calls) != 6 {
+		t.Fatalf("commands = %+v, want both existence reads, the daemon's patch, the dashboard's patch, then both rollout waits", fake.calls)
 	}
 	prefix := []string{"--context", podSwapContext, "-n", podSwapNamespace}
 	if want := append(slices.Clone(prefix), "get", "deployment/"+k8sdaemon.DashboardName, "-o", "name", "--ignore-not-found"); !slices.Equal(fake.calls[0].args, want) {
@@ -296,9 +216,6 @@ func TestUpdatePodSwapMovesBothDeploymentsInOrder(t *testing.T) {
 	}
 	if want := gatewayPresentArgs(prefix); !slices.Equal(fake.calls[1].args, want) {
 		t.Errorf("second command = %q, want the bd gateway existence read %q", fake.calls[1].args, want)
-	}
-	if want := cronJobPresentArgs(prefix); !slices.Equal(fake.calls[2].args, want) {
-		t.Errorf("third command = %q, want the registry prune CronJob existence read %q", fake.calls[2].args, want)
 	}
 	patchArgs := func(deployment string) []string {
 		return append(slices.Clone(prefix), "patch", "deployment/"+deployment, "--type=strategic", "-p")
@@ -319,7 +236,7 @@ func TestUpdatePodSwapMovesBothDeploymentsInOrder(t *testing.T) {
 		return body
 	}
 
-	daemon := checkPatch(t, fake.calls[3].args, k8sdaemon.Name)
+	daemon := checkPatch(t, fake.calls[2].args, k8sdaemon.Name)
 	if got := daemon.Spec.Template.Metadata.Annotations[k8sdaemon.PolecatImageAnnotation]; got != podSwapPolecatRef {
 		t.Errorf("polecat annotation = %q, want the pair's polecat digest", got)
 	}
@@ -327,7 +244,7 @@ func TestUpdatePodSwapMovesBothDeploymentsInOrder(t *testing.T) {
 		t.Errorf("daemon containers = %+v, want %s on the pair's daemon digest alone", c, k8sdaemon.Name)
 	}
 
-	dashboard := checkPatch(t, fake.calls[4].args, k8sdaemon.DashboardName)
+	dashboard := checkPatch(t, fake.calls[3].args, k8sdaemon.DashboardName)
 	if c := dashboard.Spec.Template.Spec.Containers; len(c) != 1 || c[0].Name != k8sdaemon.DashboardName || c[0].Image != podSwapDigestRef {
 		t.Errorf("dashboard containers = %+v, want %s on the pair's daemon digest alone", c, k8sdaemon.DashboardName)
 	}
@@ -335,21 +252,12 @@ func TestUpdatePodSwapMovesBothDeploymentsInOrder(t *testing.T) {
 		t.Errorf("dashboard annotations = %v, want none, so the pod template's own annotations are kept", got)
 	}
 
-	if !slices.Equal(fake.calls[5].args, rolloutArgs(k8sdaemon.Name)) {
-		t.Errorf("sixth command = %q, want the daemon's rollout wait %q", fake.calls[5].args, rolloutArgs(k8sdaemon.Name))
+	if !slices.Equal(fake.calls[4].args, rolloutArgs(k8sdaemon.Name)) {
+		t.Errorf("fifth command = %q, want the daemon's rollout wait %q", fake.calls[4].args, rolloutArgs(k8sdaemon.Name))
 	}
-	if !slices.Equal(fake.calls[6].args, rolloutArgs(k8sdaemon.DashboardName)) {
-		t.Errorf("seventh command = %q, want the dashboard's rollout wait %q", fake.calls[6].args, rolloutArgs(k8sdaemon.DashboardName))
+	if !slices.Equal(fake.calls[5].args, rolloutArgs(k8sdaemon.DashboardName)) {
+		t.Errorf("sixth command = %q, want the dashboard's rollout wait %q", fake.calls[5].args, rolloutArgs(k8sdaemon.DashboardName))
 	}
-}
-
-// cronJobPresentArgs is the argv of the registry prune CronJob's existence read
-// Apply makes: the CronJob's name, or nothing when the cluster has no CronJob.
-func cronJobPresentArgs(prefix []string) []string {
-	return append(slices.Clone(prefix),
-		"get", "cronjob/"+registryPruneCronJob,
-		"-o", "name", "--ignore-not-found",
-	)
 }
 
 // gatewayPresentArgs is the argv of the bd gateway existence read Apply makes: the
@@ -374,21 +282,21 @@ func TestPodDaemonSwapSkipsAnAbsentDashboard(t *testing.T) {
 	if err := swap.Apply(context.Background(), podSwapPair); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if len(fake.calls) != 5 {
-		t.Fatalf("commands = %+v, want the existence reads, then the daemon's patch and rollout wait only", fake.calls)
+	if len(fake.calls) != 4 {
+		t.Fatalf("commands = %+v, want both existence reads, then the daemon's patch and rollout wait only", fake.calls)
 	}
-	if !containsArg(fake.calls[3].args, "patch") || !containsArg(fake.calls[3].args, "deployment/"+k8sdaemon.Name) {
-		t.Errorf("fourth command = %q, want the daemon's patch", fake.calls[3].args)
+	if !containsArg(fake.calls[2].args, "patch") || !containsArg(fake.calls[2].args, "deployment/"+k8sdaemon.Name) {
+		t.Errorf("third command = %q, want the daemon's patch", fake.calls[2].args)
 	}
-	if !slices.Equal(fake.calls[4].args, append(slices.Clone(fake.calls[3].args[:4]), "rollout", "status", "deployment/"+k8sdaemon.Name, "--timeout=5m0s")) {
-		t.Errorf("fifth command = %q, want the daemon's rollout wait", fake.calls[4].args)
+	if !slices.Equal(fake.calls[3].args, append(slices.Clone(fake.calls[2].args[:4]), "rollout", "status", "deployment/"+k8sdaemon.Name, "--timeout=5m0s")) {
+		t.Errorf("fourth command = %q, want the daemon's rollout wait", fake.calls[3].args)
 	}
 	for _, c := range fake.calls[1:] {
 		if containsArg(c.args, "deployment/"+k8sdaemon.DashboardName) {
 			t.Errorf("command %q names the dashboard, want none once the dashboard is absent", c.args)
 		}
 	}
-	if got, want := out.String(), dashboardAbsentLine+"\n"+registryPruneAbsentLine+"\n"; got != want {
+	if got, want := out.String(), dashboardAbsentLine+"\n"; got != want {
 		t.Errorf("output = %q, want exactly %q", got, want)
 	}
 }
@@ -397,7 +305,7 @@ func TestPodDaemonSwapSkipsAnAbsentDashboard(t *testing.T) {
 // absent town: a present dashboard is moved and says nothing about it.
 func TestPodDaemonSwapPrintsNothingWhenTheDashboardIsMoved(t *testing.T) {
 	t.Parallel()
-	fake := &podSwapFake{cronjob: true}
+	fake := &podSwapFake{}
 	var out bytes.Buffer
 	swap := podSwapFor(fake)
 	swap.Out = &out
@@ -406,7 +314,7 @@ func TestPodDaemonSwapPrintsNothingWhenTheDashboardIsMoved(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if got := out.String(); got != "" {
-		t.Errorf("output = %q, want none when the dashboard and the CronJob are moved", got)
+		t.Errorf("output = %q, want none when the dashboard is moved", got)
 	}
 }
 
@@ -441,15 +349,15 @@ func TestDigestInstallerGatewayMovesTheGatewayFirst(t *testing.T) {
 		if err := swap.Apply(context.Background(), podSwapBdPair()); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
-		if len(fake.calls) != 9 {
-			t.Fatalf("commands = %+v, want the reads, the gateway's patch and wait, then the daemon's, the dashboard's and their waits", fake.calls)
+		if len(fake.calls) != 8 {
+			t.Fatalf("commands = %+v, want both reads, the gateway's patch and wait, then the daemon's, the dashboard's and their waits", fake.calls)
 		}
 		want := append(slices.Clone(prefix), "patch", "deployment/"+k8sdaemon.BdGatewayName, "--type=strategic", "-p")
-		if got := fake.calls[3].args; len(got) != len(want)+1 || !slices.Equal(got[:len(want)], want) {
-			t.Fatalf("fourth command = %q, want the gateway's patch %q and one body", got, want)
+		if got := fake.calls[2].args; len(got) != len(want)+1 || !slices.Equal(got[:len(want)], want) {
+			t.Fatalf("third command = %q, want the gateway's patch %q and one body", got, want)
 		}
 		var body podSwapPatchBody
-		if err := json.Unmarshal([]byte(fake.calls[3].args[len(want)]), &body); err != nil {
+		if err := json.Unmarshal([]byte(fake.calls[2].args[len(want)]), &body); err != nil {
 			t.Fatalf("the gateway patch body is not JSON: %v", err)
 		}
 		if c := body.Spec.Template.Spec.Containers; len(c) != 1 || c[0].Name != k8sdaemon.BdGatewayName || c[0].Image != podSwapBdNext {
@@ -459,12 +367,12 @@ func TestDigestInstallerGatewayMovesTheGatewayFirst(t *testing.T) {
 			t.Errorf("gateway annotations = %v, want none, so the pod template's own annotations are kept", got)
 		}
 		want = append(slices.Clone(prefix), "rollout", "status", "deployment/"+k8sdaemon.BdGatewayName, "--timeout="+bound.String())
-		if got := fake.calls[4].args; !slices.Equal(got, want) {
-			t.Errorf("fifth command = %q, want the gateway's rollout wait %q", got, want)
+		if got := fake.calls[3].args; !slices.Equal(got, want) {
+			t.Errorf("fourth command = %q, want the gateway's rollout wait %q", got, want)
 		}
 		want = append(slices.Clone(prefix), "patch", "deployment/"+k8sdaemon.Name, "--type=strategic", "-p")
-		if got := fake.calls[5].args; len(got) != len(want)+1 || !slices.Equal(got[:len(want)], want) {
-			t.Errorf("sixth command = %q, want the daemon's patch %q, which waits for the gateway rollout", got, want)
+		if got := fake.calls[4].args; len(got) != len(want)+1 || !slices.Equal(got[:len(want)], want) {
+			t.Errorf("fifth command = %q, want the daemon's patch %q, which waits for the gateway rollout", got, want)
 		}
 	})
 
@@ -478,12 +386,12 @@ func TestDigestInstallerGatewayMovesTheGatewayFirst(t *testing.T) {
 		if err := swap.Apply(context.Background(), podSwapBdPair()); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
-		if len(fake.calls) < 5 {
-			t.Fatalf("commands = %+v, want the gateway's rollout wait as the fifth", fake.calls)
+		if len(fake.calls) < 4 {
+			t.Fatalf("commands = %+v, want the gateway's rollout wait as the fourth", fake.calls)
 		}
 		want := append(slices.Clone(prefix), "rollout", "status", "deployment/"+k8sdaemon.BdGatewayName, "--timeout=3m0s")
-		if got := fake.calls[4].args; !slices.Equal(got, want) {
-			t.Errorf("fifth command = %q, want the gateway's rollout wait %q at the install's bound", got, want)
+		if got := fake.calls[3].args; !slices.Equal(got, want) {
+			t.Errorf("fourth command = %q, want the gateway's rollout wait %q at the install's bound", got, want)
 		}
 	})
 
@@ -513,8 +421,8 @@ func TestDigestInstallerGatewayMovesTheGatewayFirst(t *testing.T) {
 // gateway.
 func assertDaemonMovedWithoutGateway(t *testing.T, fake *podSwapFake) {
 	t.Helper()
-	if len(fake.calls) != 7 {
-		t.Fatalf("commands = %+v, want the reads, both patches and both rollout waits", fake.calls)
+	if len(fake.calls) != 6 {
+		t.Fatalf("commands = %+v, want both reads, both patches and both rollout waits", fake.calls)
 	}
 	patched := 0
 	for _, c := range fake.calls {
@@ -914,259 +822,6 @@ func containsArg(args []string, arg string) bool {
 	return false
 }
 
-// podSwapCronJobBody decodes the registry prune CronJob's patch: the prune
-// container's image and args, in the CronJob's job template.
-type podSwapCronJobBody struct {
-	Spec struct {
-		JobTemplate struct {
-			Spec struct {
-				Template struct {
-					Spec struct {
-						Containers []struct {
-							Name  string   `json:"name"`
-							Image string   `json:"image"`
-							Args  []string `json:"args"`
-						} `json:"containers"`
-					} `json:"spec"`
-				} `json:"template"`
-			} `json:"spec"`
-		} `json:"jobTemplate"`
-	} `json:"spec"`
-}
-
-// cronJobPatchBody decodes the body of a CronJob patch argv, which carries the body last.
-func cronJobPatchBody(t *testing.T, args []string) podSwapCronJobBody {
-	t.Helper()
-	var body podSwapCronJobBody
-	if err := json.Unmarshal([]byte(args[len(args)-1]), &body); err != nil {
-		t.Fatalf("CronJob patch body is not JSON: %v", err)
-	}
-	return body
-}
-
-// TestPodDaemonSwapMovesTheRegistryPruneCronJobAfterTheRollout holds the CronJob's
-// step: its existence and args are read before any patch runs, and its one patch
-// runs last, after both rollouts, with the prune container on the pair's daemon
-// image and the digest after --keep-digest set to that image's digest.
-func TestPodDaemonSwapMovesTheRegistryPruneCronJobAfterTheRollout(t *testing.T) {
-	t.Parallel()
-	fake := &podSwapFake{cronjob: true}
-
-	if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if len(fake.calls) != 9 {
-		t.Fatalf("commands = %+v, want the reads, both patches, both rollout waits, then the CronJob's patch", fake.calls)
-	}
-	prefix := []string{"--context", podSwapContext, "-n", podSwapNamespace}
-	if want := cronJobPresentArgs(prefix); !slices.Equal(fake.calls[2].args, want) {
-		t.Errorf("third command = %q, want the CronJob existence read %q", fake.calls[2].args, want)
-	}
-	if got := fake.calls[3].args; containsArg(got, "patch") || !containsArg(got, "cronjob/"+registryPruneCronJob) {
-		t.Errorf("fourth command = %q, want the CronJob's args read before any patch", got)
-	}
-	if got := fake.calls[7].args; !containsArg(got, "rollout") {
-		t.Errorf("eighth command = %q, want the dashboard's rollout wait before the CronJob's patch", got)
-	}
-	last := fake.calls[8].args
-	if !containsArg(last, "patch") || !containsArg(last, "cronjob/"+registryPruneCronJob) {
-		t.Fatalf("last command = %q, want the CronJob's patch after both rollouts", last)
-	}
-	c := cronJobPatchBody(t, last).Spec.JobTemplate.Spec.Template.Spec.Containers
-	if len(c) != 1 || c[0].Name != registryPruneContainer || c[0].Image != podSwapDigestRef {
-		t.Fatalf("CronJob containers = %+v, want %s on the pair's daemon digest alone", c, registryPruneContainer)
-	}
-	want := []string{"update", "images", "prune", "--apply", "--max", "30", "--if-older-than", "24h", "--registry-token-file", "/run/gt/registry-delete/token", "--keep-digest", podSwapNewKeep}
-	if !slices.Equal(c[0].Args, want) {
-		t.Errorf("CronJob args = %q, want the prune's args with the pair's digest after --keep-digest: %q", c[0].Args, want)
-	}
-}
-
-// TestPodDaemonSwapLeavesAnAbsentRegistryPruneCronJobAlone holds a town with no
-// registry prune CronJob: the swap succeeds, one line says the CronJob was not
-// moved, and no command reads its args or patches it.
-func TestPodDaemonSwapLeavesAnAbsentRegistryPruneCronJobAlone(t *testing.T) {
-	t.Parallel()
-	fake := &podSwapFake{}
-	var out bytes.Buffer
-	swap := podSwapFor(fake)
-	swap.Out = &out
-
-	if err := swap.Apply(context.Background(), podSwapPair); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if got, want := out.String(), registryPruneAbsentLine+"\n"; got != want {
-		t.Errorf("output = %q, want exactly %q", got, want)
-	}
-	for _, c := range fake.calls {
-		if containsArg(c.args, "cronjob/"+registryPruneCronJob) && !containsArg(c.args, "name") {
-			t.Errorf("command %q reads the args or patches the CronJob, want only its existence read when it is absent", c.args)
-		}
-	}
-}
-
-// TestPodDaemonSwapRefusesARegistryPruneCronJobItCannotMove holds the refusals,
-// each before any patch runs: args with no --keep-digest value, and a daemon image
-// the prune cannot take.
-func TestPodDaemonSwapRefusesARegistryPruneCronJobItCannotMove(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name    string
-		fake    podSwapFake
-		pair    update.ImagePair
-		wantErr string
-	}{
-		{
-			name:    "args with no --keep-digest are refused",
-			fake:    podSwapFake{cronjob: true, cronjobArgs: "update\nimages\nprune\n"},
-			pair:    podSwapPair,
-			wantErr: "the registry prune CronJob's args read: the list has no --keep-digest",
-		},
-		{
-			name:    "args ending on --keep-digest are refused",
-			fake:    podSwapFake{cronjob: true, cronjobArgs: "update\n--keep-digest\n"},
-			pair:    podSwapPair,
-			wantErr: "the registry prune CronJob's args read: the list ends on --keep-digest",
-		},
-		{
-			name:    "a daemon image the prune cannot take is refused",
-			fake:    podSwapFake{cronjob: true},
-			pair:    update.ImagePair{Daemon: "Registry.internal:5000/Town/gastown-daemon@" + podSwapNewKeep, Polecat: podSwapPolecatRef},
-			wantErr: "is not one the registry prune CronJob takes",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			fake := tt.fake
-			err := podSwapFor(&fake).Apply(context.Background(), tt.pair)
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("Apply error = %v, want one containing %q", err, tt.wantErr)
-			}
-			for _, c := range fake.calls {
-				if containsArg(c.args, "patch") {
-					t.Errorf("command %q patches before the refusal, want none", c.args)
-				}
-			}
-		})
-	}
-}
-
-// TestPodDaemonSwapRefusesAnUnreadableRegistryPruneCronJob holds the reads: a read
-// that fails or names another object is an error naming its step, and no patch
-// runs.
-func TestPodDaemonSwapRefusesAnUnreadableRegistryPruneCronJob(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		fake podSwapFake
-		want string
-	}{
-		{
-			name: "an existence read that exits nonzero is refused",
-			fake: podSwapFake{cronjob: true, cronjobRead: podSwapFail{exit: 1}},
-			want: "kubectl for the registry prune CronJob's existence read exited 1",
-		},
-		{
-			name: "an existence read that cannot run is refused",
-			fake: podSwapFake{cronjob: true, cronjobRead: podSwapFail{err: errors.New("kubectl not found")}},
-			want: "running kubectl for the registry prune CronJob's existence read",
-		},
-		{
-			name: "an existence read naming another object is refused",
-			fake: podSwapFake{cronjobName: "deployment.apps/" + k8sdaemon.DashboardName + "\n"},
-			want: "printed a name other than the registry prune CronJob's",
-		},
-		{
-			name: "an args read that exits nonzero is refused",
-			fake: podSwapFake{cronjob: true, cronjobArgsFail: podSwapFail{exit: 1}},
-			want: "kubectl for the registry prune CronJob's args read exited 1",
-		},
-		{
-			name: "an args read that cannot run is refused",
-			fake: podSwapFake{cronjob: true, cronjobArgsFail: podSwapFail{err: errors.New("kubectl not found")}},
-			want: "running kubectl for the registry prune CronJob's args read",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			fake := tt.fake
-			err := podSwapFor(&fake).Apply(context.Background(), podSwapPair)
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("Apply error = %v, want one containing %q", err, tt.want)
-			}
-			if strings.Contains(err.Error(), podSwapOutput) {
-				t.Errorf("Apply error carries the command's output: %v", err)
-			}
-			for _, c := range fake.calls {
-				if containsArg(c.args, "patch") {
-					t.Errorf("command %q patches before the refusal, want none", c.args)
-				}
-			}
-		})
-	}
-}
-
-// TestPodDaemonSwapRestoresTheRegistryPruneCronJob holds a failed CronJob patch:
-// Apply names the step, and restoring the previous pair through the same Apply
-// patches the CronJob back to the previous digest.
-func TestPodDaemonSwapRestoresTheRegistryPruneCronJob(t *testing.T) {
-	t.Parallel()
-	fake := &podSwapFake{cronjob: true, cronjobPatchFail: podSwapFail{exit: 1}}
-	swap := podSwapFor(fake)
-
-	err := swap.Apply(context.Background(), podSwapPair)
-	if err == nil || !strings.Contains(err.Error(), "the registry prune CronJob's patch exited 1") {
-		t.Fatalf("Apply error = %v, want the CronJob's patch named", err)
-	}
-
-	fake.cronjobPatchFail = podSwapFail{}
-	previousKeep := "sha256:" + strings.Repeat("d", 64)
-	previous := update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon@" + previousKeep, Polecat: podSwapPolecatRef}
-	if err := swap.Apply(context.Background(), previous); err != nil {
-		t.Fatalf("restore Apply: %v", err)
-	}
-	last := fake.calls[len(fake.calls)-1].args
-	if !containsArg(last, "patch") || !containsArg(last, "cronjob/"+registryPruneCronJob) {
-		t.Fatalf("last restore command = %q, want the CronJob's patch", last)
-	}
-	c := cronJobPatchBody(t, last).Spec.JobTemplate.Spec.Template.Spec.Containers
-	if len(c) != 1 || c[0].Image != previous.Daemon {
-		t.Fatalf("restored CronJob containers = %+v, want the previous daemon image", c)
-	}
-	if i := slices.Index(c[0].Args, pruneKeepDigestFlag); i < 0 || i+1 >= len(c[0].Args) || c[0].Args[i+1] != previousKeep {
-		t.Errorf("restored CronJob args = %q, want the previous digest %q after --keep-digest", c[0].Args, previousKeep)
-	}
-}
-
-// TestPodDaemonSwapStopsWhenTheRegistryPruneCronJobPatchCannotEncode holds the
-// CronJob body's encoding: the daemon's and the dashboard's bodies encode, the
-// CronJob's does not, and no patch runs.
-func TestPodDaemonSwapStopsWhenTheRegistryPruneCronJobPatchCannotEncode(t *testing.T) {
-	t.Parallel()
-	fake := &podSwapFake{cronjob: true}
-	swap := podSwapFor(fake)
-	encodes := 0
-	swap.marshal = func(v any) ([]byte, error) {
-		encodes++
-		if encodes > 2 {
-			return nil, errors.New("encode refused")
-		}
-		return json.Marshal(v)
-	}
-
-	err := swap.Apply(context.Background(), podSwapPair)
-	if err == nil || !strings.Contains(err.Error(), "encoding the registry prune CronJob's pod patch") {
-		t.Fatalf("Apply error = %v, want the CronJob patch encoding named", err)
-	}
-	for _, c := range fake.calls {
-		if containsArg(c.args, "patch") {
-			t.Errorf("command %q patches, want none when the CronJob patch cannot be built", c.args)
-		}
-	}
-}
-
 func TestPodDaemonSwapAcceptsANameAtTheDNSLabelLimit(t *testing.T) {
 	t.Parallel()
 	fake := &podSwapFake{}
@@ -1177,8 +832,8 @@ func TestPodDaemonSwapAcceptsANameAtTheDNSLabelLimit(t *testing.T) {
 	if err := swap.Apply(context.Background(), podSwapPair); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if len(fake.calls) != 7 {
-		t.Errorf("commands = %d, want 7 at the limit", len(fake.calls))
+	if len(fake.calls) != 6 {
+		t.Errorf("commands = %d, want 6 at the limit", len(fake.calls))
 	}
 }
 
@@ -1193,12 +848,12 @@ func TestPodDaemonSwapUsesTheNamedDeployment(t *testing.T) {
 	}
 	// The daemon's patch and rollout wait name the configured Deployment; the
 	// dashboard's patch and wait name the dashboard's, whatever the daemon is.
-	for _, i := range []int{3, 5} {
+	for _, i := range []int{2, 4} {
 		if !containsArg(fake.calls[i].args, "deployment/daemon-canary") {
 			t.Errorf("command %v does not name the configured Deployment", fake.calls[i].args)
 		}
 	}
-	for _, i := range []int{4, 6} {
+	for _, i := range []int{3, 5} {
 		if !containsArg(fake.calls[i].args, "deployment/"+k8sdaemon.DashboardName) {
 			t.Errorf("command %v does not name the dashboard Deployment", fake.calls[i].args)
 		}
@@ -1413,43 +1068,43 @@ func TestPodDaemonSwapFailureNamesTheStepNotTheOutput(t *testing.T) {
 			name:      "a failing daemon patch stops before the dashboard is patched",
 			fake:      podSwapFake{verb: "patch", deployment: k8sdaemon.Name, exit: 1},
 			wantStep:  "the daemon's patch exited 1",
-			wantCalls: 4,
+			wantCalls: 3,
 		},
 		{
 			name:      "a failing dashboard patch stops before the rollout waits",
 			fake:      podSwapFake{verb: "patch", deployment: k8sdaemon.DashboardName, exit: 1},
 			wantStep:  "the dashboard's patch exited 1",
-			wantCalls: 5,
+			wantCalls: 4,
 		},
 		{
 			name:      "a failing daemon rollout stops before the dashboard's wait",
 			fake:      podSwapFake{verb: "rollout", deployment: k8sdaemon.Name, exit: 1},
 			wantStep:  "the daemon's rollout status exited 1",
-			wantCalls: 6,
+			wantCalls: 5,
 		},
 		{
 			name:      "a failing dashboard rollout is named as the dashboard's rollout",
 			fake:      podSwapFake{verb: "rollout", deployment: k8sdaemon.DashboardName, exit: 1},
 			wantStep:  "the dashboard's rollout status exited 1",
-			wantCalls: 7,
+			wantCalls: 6,
 		},
 		{
 			name:      "a daemon patch command that cannot start is named as the daemon's patch",
 			fake:      podSwapFake{verb: "patch", deployment: k8sdaemon.Name, err: errors.New("kubectl not found")},
 			wantStep:  "the daemon's patch",
-			wantCalls: 4,
+			wantCalls: 3,
 		},
 		{
 			name:      "a dashboard patch command that cannot start is named as the dashboard's patch",
 			fake:      podSwapFake{verb: "patch", deployment: k8sdaemon.DashboardName, err: errors.New("kubectl not found")},
 			wantStep:  "the dashboard's patch",
-			wantCalls: 5,
+			wantCalls: 4,
 		},
 		{
 			name:      "a rollout command that cannot start is named as the rollout",
 			fake:      podSwapFake{verb: "rollout", deployment: k8sdaemon.Name, err: errors.New("kubectl not found")},
 			wantStep:  "the daemon's rollout status",
-			wantCalls: 6,
+			wantCalls: 5,
 		},
 	}
 	for _, tt := range tests {
@@ -1486,8 +1141,8 @@ func TestPodDaemonSwapInClusterOmitsContext(t *testing.T) {
 		if err := swap.Apply(context.Background(), podSwapPair); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
-		if len(fake.calls) != 7 {
-			t.Fatalf("commands = %+v, want the existence reads, both patches, then both rollout waits", fake.calls)
+		if len(fake.calls) != 6 {
+			t.Fatalf("commands = %+v, want both existence reads, both patches, then both rollout waits", fake.calls)
 		}
 		for _, c := range fake.calls {
 			if containsArg(c.args, "--context") {
@@ -1497,11 +1152,11 @@ func TestPodDaemonSwapInClusterOmitsContext(t *testing.T) {
 				t.Errorf("command %v does not start with the namespace", c.args)
 			}
 		}
-		if !containsArg(fake.calls[3].args, "patch") || !containsArg(fake.calls[4].args, "patch") {
-			t.Errorf("fourth and fifth commands %v are not the patches", fake.calls[3:5])
+		if !containsArg(fake.calls[2].args, "patch") || !containsArg(fake.calls[3].args, "patch") {
+			t.Errorf("third and fourth commands %v are not the patches", fake.calls[2:4])
 		}
-		if !containsArg(fake.calls[5].args, "rollout") || !containsArg(fake.calls[6].args, "rollout") {
-			t.Errorf("last two commands %v are not the rollout waits", fake.calls[5:])
+		if !containsArg(fake.calls[4].args, "rollout") || !containsArg(fake.calls[5].args, "rollout") {
+			t.Errorf("last two commands %v are not the rollout waits", fake.calls[4:])
 		}
 	})
 
@@ -1532,4 +1187,102 @@ func TestPodDaemonSwapInClusterOmitsContext(t *testing.T) {
 			t.Errorf("commands run = %+v, want none", fake.calls)
 		}
 	})
+}
+
+func TestPodDaemonSwapKeepDigestArgs(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		args    []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "one flag sets its element",
+			args: []string{"prune", "--keep-digest", "sha256:old", "--dry-run=false"},
+			want: []string{"prune", "--keep-digest", "sha256:new", "--dry-run=false"},
+		},
+		{
+			name: "two flags set both elements",
+			args: []string{"--keep-digest", "sha256:a", "--keep-digest", "sha256:b"},
+			want: []string{"--keep-digest", "sha256:new", "--keep-digest", "sha256:new"},
+		},
+		{
+			name:    "no flag is an error",
+			args:    []string{"prune", "--dry-run=false"},
+			wantErr: true,
+		},
+		{
+			name:    "a list ending on the flag is an error",
+			args:    []string{"prune", "--keep-digest"},
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := keepDigestArgs(tc.args, "sha256:new")
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("keepDigestArgs(%q) = %q, want an error", tc.args, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("keepDigestArgs(%q): %v", tc.args, err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("keepDigestArgs(%q) = %q, want %q", tc.args, got, tc.want)
+			}
+		})
+	}
+
+	t.Run("the input list is unchanged after a call", func(t *testing.T) {
+		t.Parallel()
+		args := []string{"prune", "--keep-digest", "sha256:old"}
+		before := slices.Clone(args)
+		if _, err := keepDigestArgs(args, "sha256:new"); err != nil {
+			t.Fatalf("keepDigestArgs: %v", err)
+		}
+		if !slices.Equal(args, before) {
+			t.Errorf("input = %q, want it unchanged as %q", args, before)
+		}
+	})
+}
+
+func TestPodDaemonSwapCronJobPatch(t *testing.T) {
+	t.Parallel()
+	args := []string{"prune", "--keep-digest", "sha256:new"}
+	raw, err := json.Marshal(cronJobPatch("registry.example/gt:new", args))
+	if err != nil {
+		t.Fatalf("encoding the patch: %v", err)
+	}
+	var body struct {
+		Spec struct {
+			JobTemplate struct {
+				Spec struct {
+					Template struct {
+						Spec struct {
+							Containers []struct {
+								Name  string   `json:"name"`
+								Image string   `json:"image"`
+								Args  []string `json:"args"`
+							} `json:"containers"`
+						} `json:"spec"`
+					} `json:"template"`
+				} `json:"spec"`
+			} `json:"jobTemplate"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("patch is not JSON: %v", err)
+	}
+	containers := body.Spec.JobTemplate.Spec.Template.Spec.Containers
+	if len(containers) != 1 {
+		t.Fatalf("containers = %+v, want the one prune container", containers)
+	}
+	c := containers[0]
+	if c.Name != "prune" || c.Image != "registry.example/gt:new" || !slices.Equal(c.Args, args) {
+		t.Errorf("container = %+v, want name prune, image registry.example/gt:new, and args %q", c, args)
+	}
 }
