@@ -122,8 +122,8 @@ func TestGateRedbaseBesideMakefileIsNewForm(t *testing.T) {
 	}
 }
 
-// TestGateRedbaseBesideRefusesNoWait refuses a beside-form recipe that does not wait for its job.
-func TestGateRedbaseBesideRefusesNoWait(t *testing.T) {
+// TestGateRedbaseBesideMakefileRefusesNoWait refuses a beside-form recipe that does not wait for its job.
+func TestGateRedbaseBesideMakefileRefusesNoWait(t *testing.T) {
 	t.Parallel()
 	const noWait = "the background red-on-base check is never waited for"
 	valid := gateRedbaseBesideValid()
@@ -137,9 +137,10 @@ func TestGateRedbaseBesideRefusesNoWait(t *testing.T) {
 	}
 }
 
-// TestGateRedbaseBesideRefusesNoReap refuses a beside-form recipe that can exit with the background
-// red-on-base job still running: no EXIT trap waits for it, or the trap waits for another job.
-func TestGateRedbaseBesideRefusesNoReap(t *testing.T) {
+// TestGateRedbaseBesideMakefileRefusesNoReap refuses a beside-form recipe that can exit with the
+// background red-on-base job still running: no EXIT trap waits for it, or the trap waits for
+// another job.
+func TestGateRedbaseBesideMakefileRefusesNoReap(t *testing.T) {
 	t.Parallel()
 	const noReap = "the red-on-base job is not waited for and its output removed on every exit"
 	valid := gateRedbaseBesideValid()
@@ -153,8 +154,8 @@ func TestGateRedbaseBesideRefusesNoReap(t *testing.T) {
 	}
 }
 
-// TestGateRedbaseBesideRefusesPass refuses a beside-form recipe whose redbase failure passes the gate.
-func TestGateRedbaseBesideRefusesPass(t *testing.T) {
+// TestGateRedbaseBesideMakefileRefusesPass refuses a beside-form recipe whose redbase failure passes the gate.
+func TestGateRedbaseBesideMakefileRefusesPass(t *testing.T) {
 	t.Parallel()
 	const noExit = "the red-on-base failure does not exit non-zero with gate: FAILED at redbase"
 	valid := gateRedbaseBesideValid()
@@ -168,8 +169,8 @@ func TestGateRedbaseBesideRefusesPass(t *testing.T) {
 	}
 }
 
-// TestGateRedbaseBesideRefusesOrder refuses redbase reported before an earlier verdict, or out of order.
-func TestGateRedbaseBesideRefusesOrder(t *testing.T) {
+// TestGateRedbaseBesideMakefileRefusesOrder refuses redbase reported before an earlier verdict, or out of order.
+func TestGateRedbaseBesideMakefileRefusesOrder(t *testing.T) {
 	t.Parallel()
 	const (
 		early     = "the red-on-base failure is reported before an earlier stage's verdict"
