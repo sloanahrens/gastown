@@ -4,8 +4,9 @@
 # credential.
 name: forgejo-runner-aux
 namespace: forgejo
-# One job at a time: this runner takes only the ci-aux label.
-capacity: 1
+# Two jobs at a time: this runner takes only the ci-aux label, and both jobs share the
+# engine's 4 cores and 6Gi limit (CI_CPU_QUOTA stays 4). The control runner keeps the gate.
+capacity: 2
 labels:
   - "ci-aux:docker://ci-base:latest"
 # The same host gateway the control runner's forgejo alias resolves to.
