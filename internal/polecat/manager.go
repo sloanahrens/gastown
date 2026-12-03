@@ -4024,7 +4024,7 @@ func activeWorkBeadsForCleanup(issues []*beads.Issue) []*beads.Issue {
 // beadsBatch holds rig-wide beads query results fetched ONCE per List() call
 // and reused across every polecat, instead of each polecat's loadFromBeads
 // issuing its own hooked/assigned/agent-bead bd subprocess. On an N-polecat
-// pool this collapses up to 3*N concurrent bd processes down to 3 total
+// pool this collapses up to 3*N concurrent bd processes down to 2 total
 // (gt-ls4u: measured 18 concurrent 'bd list --json --status=all' calls plus
 // one 'bd show <agent-id>' per polecat during a single gt sling dispatch —
 // 1234% CPU, host idle 0% for the duration).
@@ -4036,17 +4036,6 @@ func activeWorkBeadsForCleanup(issues []*beads.Issue) []*beads.Issue {
 type beadsBatch struct {
 	hookedByAssignee   map[string]*beads.Issue // status=hooked, keyed by assignee (nil = query failed)
 	assignedByAssignee map[string]*beads.Issue // GetAssignedIssue's precedence result, keyed by assignee (nil = query failed)
-	// agentBeadsByID is keyed by gt:agent bead ID (nil = query failed). Known
-	// drift from the per-polecat path it replaces: it's sourced from
-	// ListAgentBeads(), which lists open-only (bd list's default status
-	// filter) rather than GetAgentBead's Show()-by-ID lookup, which finds a
-	// bead regardless of status. A polecat whose agent bead has been closed
-	// (e.g. mid-decommission) looks up as "no agent bead" here instead of
-	// returning the closed bead's fields. Not fixed by widening
-	// ListAgentBeads to --all: it's a shared helper used by several other
-	// callers (mail resolution, capacity, doctor checks) that want
-	// open-agent-beads-only semantics.
-	agentBeadsByID map[string]*beads.Issue
 }
 
 // loadBeadsBatch issues the rig-wide queries loadFromBeads would otherwise
@@ -4097,10 +4086,6 @@ func (m *Manager) loadBeadsBatch() *beadsBatch {
 				}
 			}
 		}
-	}
-
-	if agentBeadsByID, err := beads.ListAgentBeads(m.agentBeads()); err == nil {
-		batch.agentBeadsByID = agentBeadsByID
 	}
 
 	return batch
