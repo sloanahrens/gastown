@@ -2,6 +2,7 @@ package forgejorunner
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,14 +21,16 @@ func controlClusterValues() Values {
 			"node:docker://data.forgejo.org/oci/node:20.19",
 			"ci-base:docker://ci-base:latest",
 		},
-		Capacity:        2,
-		ForgejoHostIP:   "10.43.130.32",
-		DindStorage:     "40Gi",
-		RunnerStorage:   "1Gi",
-		RunnerResources: Share{CPU: "1", Memory: "1Gi"},
-		DindResources:   Share{CPU: "16", Memory: "20Gi"},
-		DindRequests:    Share{CPU: "4", Memory: "10Gi"},
-		CPUQuota:        "8",
+		Capacity:            2,
+		ForgejoHostIP:       "10.43.130.32",
+		DindStorage:         "40Gi",
+		RunnerStorage:       "1Gi",
+		RunnerResources:     Share{CPU: "1", Memory: "1Gi"},
+		DindResources:       Share{CPU: "16", Memory: "20Gi"},
+		DindRequests:        Share{CPU: "4", Memory: "10Gi"},
+		CPUQuota:            "8",
+		GoCacheProg:         true,
+		GoCacheProgMaxBytes: 21474836480,
 	}
 }
 
@@ -80,6 +83,37 @@ func TestControlValuesMatchTheCluster(t *testing.T) {
 	}
 	if want := controlClusterValues(); !reflect.DeepEqual(got, want) {
 		t.Errorf("ControlValues() = %+v, want the cluster's values %+v", got, want)
+	}
+}
+
+// TestControlValuesSwitchTheCacheProgramOn drives the production path: the
+// control cluster's values switch the Go build cache program on at the
+// operator's 20 GiB cap, and Build(ControlValues()) renders the exact
+// GOCACHEPROG command, the program's mount and its valid_volumes row.
+// TestGoCacheProgRenders drives the renderer through a synthetic values file;
+// this one holds the checked-in control values to the switch, so dropping
+// either key from values.control.yaml leaves all three unrendered and the test
+// is red.
+func TestControlValuesSwitchTheCacheProgramOn(t *testing.T) {
+	t.Parallel()
+	const (
+		wantEnv   = "/usr/local/bin/gt-gocacheprog -dir /home/ci/.cache/gt-gocacheprog -max-bytes 21474836480"
+		wantMount = "/home/ci/.cache/gt-gocacheprog"
+		volume    = "ci-gocacheprog"
+	)
+	v, err := ControlValues()
+	if err != nil {
+		t.Fatalf("ControlValues: %v", err)
+	}
+	doc := decodeConfig(t, mustBuild(t, v))
+	if got := doc.Runner.Envs["GOCACHEPROG"]; got != wantEnv {
+		t.Errorf("the control values' GOCACHEPROG = %q, want %q", got, wantEnv)
+	}
+	if got := optionMounts(t, doc.Container.Options)[volume]; got != wantMount {
+		t.Errorf("the job containers mount %q at %q, want %q", volume, got, wantMount)
+	}
+	if !slices.Contains(doc.Container.ValidVolumes, volume) {
+		t.Errorf("valid_volumes = %q, want it to list %q", doc.Container.ValidVolumes, volume)
 	}
 }
 

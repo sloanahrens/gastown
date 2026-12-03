@@ -29,3 +29,10 @@ dindRequests:
   cpu: "4"
   memory: 10Gi
 cpuQuota: "8"
+# The job image's Go build cache program (gt-8sng1g), switched on at the
+# operator's 20 GiB cap of 2026-12-02. It needs the ci-base image of gt-66ed3b,
+# which carries /usr/local/bin/gt-gocacheprog; the way back is goCacheProg
+# false and a roll, since a rendered ConfigMap reaches a runner only when its
+# pod is rolled.
+goCacheProg: true
+goCacheProgMaxBytes: 21474836480
