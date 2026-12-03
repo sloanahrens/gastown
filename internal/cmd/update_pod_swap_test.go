@@ -60,10 +60,22 @@ type podSwapFake struct {
 	gatewayNameOut string
 	gatewayExit    int
 	gatewayErr     error
+	// The registry prune CronJob's existence read. cronJob is its whole answer:
+	// empty when the cluster has no CronJob, else the name kubectl prints for -o
+	// name. cronJobExit and cronJobErr fail the read.
+	cronJob     string
+	cronJobExit int
+	cronJobErr  error
 }
 
 func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 	f.calls = append(f.calls, podSwapCall{name: name, args: args})
+	if containsArg(args, "cronjob/"+registryPruneCronJob) {
+		if f.cronJobErr != nil || f.cronJobExit != 0 {
+			return podSwapOutput, f.cronJobExit, f.cronJobErr
+		}
+		return f.cronJob, 0, nil
+	}
 	if containsArg(args, "get") && containsArg(args, "deployment/"+k8sdaemon.Name) {
 		if f.pairErr != nil || f.pairExit != 0 {
 			return podSwapOutput, f.pairExit, f.pairErr
@@ -1284,5 +1296,67 @@ func TestPodDaemonSwapCronJobPatch(t *testing.T) {
 	c := containers[0]
 	if c.Name != "prune" || c.Image != "registry.example/gt:new" || !slices.Equal(c.Args, args) {
 		t.Errorf("container = %+v, want name prune, image registry.example/gt:new, and args %q", c, args)
+	}
+}
+
+// TestPodDaemonSwapPruneCronJob holds pruneCronJob's answers: an empty answer is
+// absent and is not checked against the image, either name kubectl prints for the
+// CronJob is present, and another name, a failed read, and a daemon image the
+// prune cannot take are errors naming the existence read or the image. The image
+// is checked before anything else is read, so a refusal and an absent CronJob
+// leave the existence read as the only command.
+func TestPodDaemonSwapPruneCronJob(t *testing.T) {
+	t.Parallel()
+	const present = "cronjob.batch/" + registryPruneCronJob + "\n"
+	tests := []struct {
+		name        string
+		fake        podSwapFake
+		pair        update.ImagePair
+		wantPresent bool
+		wantErr     string
+	}{
+		{name: "an empty answer is absent", pair: podSwapPair},
+		{name: "an absent CronJob with a daemon image the prune cannot take is still absent", pair: update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon:latest", Polecat: podSwapPolecatRef}},
+		{name: "cronjob.batch is present", fake: podSwapFake{cronJob: present}, pair: podSwapPair, wantPresent: true},
+		{name: "cronjob is present", fake: podSwapFake{cronJob: "cronjob/" + registryPruneCronJob + "\n"}, pair: podSwapPair, wantPresent: true},
+		{name: "another name is refused", fake: podSwapFake{cronJob: "deployment.apps/" + k8sdaemon.DashboardName + "\n"}, pair: podSwapPair, wantErr: "printed a name other than the registry prune CronJob's"},
+		{name: "a read that exits nonzero is refused", fake: podSwapFake{cronJob: present, cronJobExit: 1}, pair: podSwapPair, wantErr: "kubectl for the registry prune CronJob's existence read exited 1"},
+		{name: "a read that cannot run is refused", fake: podSwapFake{cronJob: present, cronJobErr: errors.New("kubectl not found")}, pair: podSwapPair, wantErr: "running kubectl for the registry prune CronJob's existence read"},
+		{name: "a daemon image that is not a digest reference is refused", fake: podSwapFake{cronJob: present}, pair: update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon:latest", Polecat: podSwapPolecatRef}, wantErr: "is not one the registry prune CronJob takes"},
+		{name: "a daemon digest the prune cannot keep is refused", fake: podSwapFake{cronJob: present}, pair: update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon@sha256:" + strings.Repeat("A", 64), Polecat: podSwapPolecatRef}, wantErr: "is not one the registry prune CronJob takes"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := tt.fake
+			move, err := podSwapFor(&fake).pruneCronJob(context.Background(), tt.pair)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("pruneCronJob: %v", err)
+				}
+				if move.present != tt.wantPresent {
+					t.Errorf("present = %v, want %v", move.present, tt.wantPresent)
+				}
+			} else {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("pruneCronJob error = %v, want one containing %q", err, tt.wantErr)
+				}
+				if strings.Contains(err.Error(), podSwapOutput) {
+					t.Errorf("pruneCronJob error carries the command's output: %v", err)
+				}
+				if move.present {
+					t.Errorf("present = true with an error, want false")
+				}
+			}
+			wantArgs := []string{"--context", podSwapContext, "-n", podSwapNamespace, "get", "cronjob/" + registryPruneCronJob, "-o", "name", "--ignore-not-found"}
+			if len(fake.calls) == 0 || !slices.Equal(fake.calls[0].args, wantArgs) {
+				t.Fatalf("first command = %+v, want the existence read %q", fake.calls, wantArgs)
+			}
+			if tt.wantErr != "" || !tt.wantPresent {
+				if len(fake.calls) != 1 {
+					t.Errorf("commands = %+v, want the existence read alone", fake.calls)
+				}
+			}
+		})
 	}
 }

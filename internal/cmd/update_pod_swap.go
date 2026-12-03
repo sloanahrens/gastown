@@ -84,6 +84,10 @@ var _ update.ImageRunningPair = podDaemonSwap{}
 // Deployment, so the operator can see the dashboard was not moved.
 const dashboardAbsentLine = "dashboard Deployment not found; not moved"
 
+// registryPruneAbsentLine is what Apply prints when the cluster has no registry
+// prune CronJob, so the operator can see the CronJob was not moved.
+const registryPruneAbsentLine = "registry prune CronJob not found; not moved"
+
 // gatewayRolloutTimeout is the bound a digest install wires for the bd gateway's
 // rollout, the wait between the gateway's patch and the daemon's. The gateway
 // must be new and Ready before the daemon that needs it moves, so a gateway that
@@ -276,6 +280,42 @@ func (s podDaemonSwap) gatewayPresent(ctx context.Context) (bool, error) {
 	default:
 		return false, fmt.Errorf("%s printed a name other than the bd gateway's", step)
 	}
+}
+
+// registryPruneMove is the registry prune CronJob's step: whether the cluster has
+// the CronJob and, when it does, the patch that moves its prune container to the
+// pair. Apply asks before any patch runs.
+type registryPruneMove struct {
+	present bool
+	patch   string
+}
+
+// pruneCronJob asks the cluster whether the registry prune CronJob exists, and
+// when it does, checks that the pair's daemon image is one the prune can take. An
+// empty answer is absent and is not checked against the image: there is nothing to
+// move. The CronJob's own name is present; any other answer, a nonzero exit or a
+// runner error is an error naming the existence read, so an unreadable cluster
+// never reads as a CronJob that is not there. A daemon image that is not a digest
+// reference, or whose digest the prune would refuse as --keep-digest, is an error
+// naming the image: the CronJob is not moved to it.
+func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (registryPruneMove, error) {
+	const step = "the registry prune CronJob's existence read"
+	out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "name", "--ignore-not-found")
+	if err != nil {
+		return registryPruneMove{}, err
+	}
+	switch strings.TrimSpace(out) {
+	case "":
+		return registryPruneMove{}, nil
+	case "cronjob.batch/" + registryPruneCronJob, "cronjob/" + registryPruneCronJob:
+	default:
+		return registryPruneMove{}, fmt.Errorf("%s printed a name other than the registry prune CronJob's", step)
+	}
+	_, digest, _ := strings.Cut(pair.Daemon, "@")
+	if !imagevalues.ValidRef(pair.Daemon) || update.CheckPruneKeepDigest(digest) != nil {
+		return registryPruneMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
+	}
+	return registryPruneMove{present: true}, nil
 }
 
 // out is the writer Apply's line goes to: Out when set, else nowhere.
