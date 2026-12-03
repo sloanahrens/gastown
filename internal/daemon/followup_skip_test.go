@@ -268,7 +268,7 @@ func TestFollowupSkipPolicyKeepsMismatchFindings(t *testing.T) {
 			claim: "the guard's character class omits a literal followed by a comma or a period", class: omlessons.Unclassified},
 		{name: "a parser grammar is filed", path: "tracker/cmd/trackerd/pool.go",
 			title: "Hand-rolled keyword tokenizer may diverge from pgconn's grammar",
-			claim: "the tokenizer splits on punctuation where the pgconn parser does not", class: "secret-in-output"},
+			claim: "the tokenizer splits on punctuation where the pgconn parser does not", class: omlessons.Unclassified},
 		{name: "a grammar word about a command set is filed", path: "internal/cmd/tap_guard_sandbox_secrets.go",
 			title: "No-loosening rests on a finite command set, not on the parser's grammar",
 			claim: "the no-loosening check tests the commands it lists, not the parser that reads them", class: omlessons.Unclassified},
@@ -311,7 +311,7 @@ func TestFollowupSkipPolicySkipsFormNits(t *testing.T) {
 			claim: "the sentence reads 'probe did not not return'", class: omlessons.Unclassified, reason: "doc-nit"},
 		{name: "a grammar fix in a message is a doc nit", path: "internal/doctor/om_token_check.go",
 			title: "Message grammar for one day left (internal/doctor/om_token_check.go)",
-			claim: "the line reads '1 days left'", class: "secret-in-output", reason: "doc-nit"},
+			claim: "the line reads '1 days left'", class: omlessons.Unclassified, reason: "doc-nit"},
 	})
 }
 
