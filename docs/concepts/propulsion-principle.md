@@ -77,22 +77,8 @@ Polecat restarts with work on hook
 
 1. Check hook (`gt hook`)
 2. Work hooked → EXECUTE immediately
-3. Hook empty → Check mail for attached work
-4. Nothing anywhere → ERROR: `gt escalate`, which files a bead for the operator
+3. Hook empty → ERROR: `gt escalate`, which files a bead for the operator
 
 **Note:** "Hooked" means work assigned to you. This triggers autonomous mode
 even if no molecule is attached. Don't confuse with "pinned" which is for
 permanent reference beads.
-
-## The Capability Ledger
-
-Every completion is recorded. Every handoff is logged. Every bead you close
-becomes part of a permanent ledger of demonstrated capability.
-
-- Your work is visible
-- Redemption is real (consistent good work builds over time)
-- Every completion is evidence that autonomous execution works
-- Your CV grows with every completion
-
-This isn't just about the current task. It's about building a track record
-that demonstrates capability over time. Execute with care.

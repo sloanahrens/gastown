@@ -13,7 +13,8 @@ which automatic path reads which marker.
 | `deferred`, `pinned` | status |
 | `operator` | label |
 | a person's handle (`operator`, `Test Operator`, `overseer`) | assignee |
-| `needs-pro`, `overseer-only`, `operator-only`, `gt:needs-overseer`, `gt:needs-operator`, `needs-split` | label |
+| `needs-pro`, `overseer-only`, `operator-only`, `needs-overseer`, `needs-operator`, `gt:needs-overseer`, `gt:needs-operator`, `needs-split` | label |
+| `hold:<ruling>` (`hold:decision`, `hold:vet`, `hold:order`) | exact lower-case label prefix; holds only an open, unassigned bead |
 | `do not redispatch` | design or notes |
 
 The markers are machine-read, so write one exactly as listed. A label matches
@@ -46,9 +47,9 @@ omits them).
 filters its candidates in `specdispatch.Eligible`
 (internal/specdispatch/dispatch.go): a bead is held when its status is not
 `open` (so `deferred`, `pinned`, `hooked` and `in_progress`), when it carries
-any assignee, when it wears `gt:ready-to-land`, `spec-dispatch-failed`,
-`crew-only` (a person hand-labels a bead only they land) or a runtime-family
-label, or when `dispatch.DispatchHoldFields` asserts a hold on its fields — the
+any assignee, when it wears `gt:ready-to-land`, `split` (its work moved to
+children), `spec-dispatch-failed`, `crew-only` (a person hand-labels a bead only
+they land) or a runtime-family label, or when `dispatch.DispatchHoldFields` asserts a hold on its fields — the
 table above, read rather than copied (gt-lxxo4).
 
 `needs-pro` was the retired pro seat's selector. With the reserved seat gone,
@@ -56,14 +57,12 @@ nothing lifts the table's hold on it, so a `needs-pro` bead is held like any
 other marker (gt-kr91q).
 
 The dispatcher also holds a bead whose notes carry a live `READY TO LAND`
-block — one no `LANDING RECORD` and no `MERGE REJECTION` follows (gt-kr5xv).
-`gt done` writes that block before the `gt:ready-to-land` label, and a label is
-the half of a ready-board answer that has gone missing before (gt-q6zoo), so
-between the two writes the bead is one the landing worker is already taking
-while its label is absent. The block is the half a read that misses the label
-still carries. The tick names such a bead in its skip line; withdrawing a
-submission needs a `MERGE REJECTION` block in the notes, since removing the
-label and adding a comment leaves the block live.
+block, one no `LANDING RECORD` and no `MERGE REJECTION` follows (gt-kr5xv).
+`gt done` writes the block and the `gt:ready-to-land` label in one update, and
+the block is the half that survives a label that goes missing (gt-q6zoo). The
+tick names such a bead in its skip line. Withdrawing a submission needs a
+`MERGE REJECTION` block in the notes: removing the label and adding a comment
+leaves the block live.
 
 **Dispatchable-work fold.** The ready board's dispatchable-work predicate skips
 any bead `dispatch.OperatorReservation` names (internal/cmd/dispatchable_work.go),
