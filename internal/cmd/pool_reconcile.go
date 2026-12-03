@@ -170,23 +170,24 @@ func poolReconcileNotesOf(r poolReconciled, seatOf func(sandbox string) (rig, po
 }
 
 // poolDispositionWord is a seat's disposition as one word, the word
-// specdispatch.HeldSeat.State carries for a reconciled seat: the reuse status
-// when the state carries one, else the verdict. It is the pool's own projection
-// and not a call into a shared helper, because `gt polecat list` has no single
-// word for a disposition to share: its text prints the lifecycle state and the
-// reuse status as a "reuse: <status>" detail line, and its JSON carries the
-// verdict. deadSeatClass, the pool's other disposition-word helper, names a
-// dead-hooked seat's class for the count in a different vocabulary (a WORKING
-// seat prints "working" and a verdict prints lowercased), so sharing it here
-// would reword the reconciliation. A SUBMITTED seat is the one word that
-// differs, printing "landing" (specdispatch.SeatStateLanding): its work waits to
-// land.
+// specdispatch.HeldSeat.State carries for a reconciled seat: the class
+// recoveryClass names for a reuse status (ending for a sandbox that clears
+// itself, needs-recovery for one that waits for a person), else the verdict. It
+// is the pool's own projection and not a call into a shared helper, because
+// `gt polecat list` has no single word for a disposition to share: its text
+// prints the lifecycle state and the reuse status as a "reuse: <status>" detail
+// line, and its JSON carries the verdict. deadSeatClass, the pool's other
+// disposition-word helper, names a dead-hooked seat's class for the count in a
+// different vocabulary (a WORKING seat prints "working" and a verdict prints
+// lowercased), so sharing it here would reword the reconciliation. A SUBMITTED
+// seat is the one word that differs, printing "landing"
+// (specdispatch.SeatStateLanding): its work waits to land.
 func poolDispositionWord(d polecat.WorkstateDisposition) string {
 	if d.Verdict == polecat.WorkstateVerdictSubmitted {
 		return specdispatch.SeatStateLanding
 	}
 	if d.ReuseStatus != "" {
-		return d.ReuseStatus
+		return recoveryClass(d)
 	}
 	if d.Verdict != "" {
 		return d.Verdict

@@ -144,8 +144,9 @@ func TestPoolReconcileNotesOfNamesEachSeatWithItsDisposition(t *testing.T) {
 	}
 }
 
-// TestPoolReconcileSubmittedWord: a SUBMITTED seat prints "landing" as the one
-// word that differs from `gt polecat list`; every other disposition is unchanged.
+// TestPoolReconcileSubmittedWord: a SUBMITTED seat prints "landing", as the one
+// word that differs from `gt polecat list`, and a reuse status prints the class
+// recoveryClass names for it.
 func TestPoolReconcileSubmittedWord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -154,7 +155,8 @@ func TestPoolReconcileSubmittedWord(t *testing.T) {
 		want string
 	}{
 		{"submitted with a reuse status is landing", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSubmitted, ReuseStatus: "idle-submitted"}, "landing"},
-		{"needs-recovery with a reuse status prints that status", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, ReuseStatus: "idle-recovery-needed"}, "idle-recovery-needed"},
+		{"an idle-recovery seat with no failing git check is needs-recovery", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, ReuseStatus: "idle-recovery-needed"}, "needs-recovery"},
+		{"an idle-recovery seat whose one blocker is a failed git check is ending", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, ReuseStatus: "idle-recovery-needed", Reason: "git-check-failed", Blockers: []string{"git_state=unknown"}}, "ending"},
 		{"needs-recovery with no reuse status prints its verdict", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery}, polecat.WorkstateVerdictNeedsRecovery},
 		{"an empty disposition is unknown", polecat.WorkstateDisposition{}, poolDispositionUnknown},
 	}
@@ -163,6 +165,32 @@ func TestPoolReconcileSubmittedWord(t *testing.T) {
 			t.Parallel()
 			if got := poolDispositionWord(tc.d); got != tc.want {
 				t.Errorf("poolDispositionWord(%+v) = %q, want %q", tc.d, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestRecoveryClass: a counted dead-hooked seat whose only blocker is a failed
+// git check names class ending, because the sandbox is ending and the seat
+// clears itself, where every other recovery seat names needs-recovery.
+func TestRecoveryClass(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		d    polecat.WorkstateDisposition
+		want string
+	}{
+		{"a failed git check with one blocker is ending", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, ReuseStatus: "idle-recovery-needed", Reason: "git-check-failed", Blockers: []string{"git_state=unknown"}}, "ending"},
+		{"an unpushed cleanup is needs-recovery", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, ReuseStatus: "idle-recovery-needed", Reason: "cleanup-has_unpushed", Blockers: []string{"cleanup_status=has_unpushed"}}, "needs-recovery"},
+		{"a failed git check with two blockers is needs-recovery", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, ReuseStatus: "idle-recovery-needed", Reason: "git-check-failed", Blockers: []string{"git_state=unknown", "cleanup_status=has_unpushed"}}, "needs-recovery"},
+		{"another reuse status names its own class", polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSubmitted, ReuseStatus: "idle-submitted"}, "idle-submitted"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			state := poolSeatState{DeadDisposition: tc.d, DeadRead: true}
+			if got := deadSeatClass(state); got != tc.want {
+				t.Errorf("deadSeatClass(dead disposition %+v) = %q, want %q", tc.d, got, tc.want)
 			}
 		})
 	}

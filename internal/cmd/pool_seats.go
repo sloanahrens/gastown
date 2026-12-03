@@ -1049,13 +1049,30 @@ func poolDeadSeatCounted(state poolSeatState) bool {
 const (
 	deadClassUnread  = "unread"
 	deadClassWorking = "working"
+	// deadClassEnding names a recovery seat whose one blocker is git state in a
+	// sandbox the daemon is still ending: it clears itself, where
+	// deadClassNeedsRecovery waits for a person (gt-mge5pt).
+	deadClassEnding        = "ending"
+	deadClassNeedsRecovery = "needs-recovery"
 )
 
-// deadSeatClass is the disposition class a counted dead-hooked seat names. A
-// WORKING verdict is working even when the disposition still carries a reuse
-// status, which belongs to the bead the seat held before it was re-slung. A
-// measured seat with no reuse status is named by its verdict, and a seat with
-// neither is unread: no class is named without a measurement.
+// recoveryClass names the class a reuse status prints: ending for a recovery
+// seat whose one blocker is a failed git check and needs-recovery for any other
+// idle-recovery seat, every other status naming itself (gt-mge5pt).
+func recoveryClass(d polecat.WorkstateDisposition) string {
+	if d.ReuseStatus != "idle-recovery-needed" {
+		return d.ReuseStatus
+	}
+	if d.Reason == "git-check-failed" && len(d.Blockers) == 1 {
+		return deadClassEnding
+	}
+	return deadClassNeedsRecovery
+}
+
+// deadSeatClass is the disposition class a counted dead-hooked seat names: a
+// WORKING verdict even with the reuse status of the bead it held before a
+// re-sling, a reuse status by recoveryClass, a measured seat with no reuse
+// status by its verdict, and unread when no class is measurable (gt-fp32o8).
 func deadSeatClass(state poolSeatState) string {
 	d := state.DeadDisposition
 	switch {
@@ -1064,7 +1081,7 @@ func deadSeatClass(state poolSeatState) string {
 	case d.Verdict == polecat.WorkstateVerdictWorking:
 		return deadClassWorking
 	case d.ReuseStatus != "":
-		return d.ReuseStatus
+		return recoveryClass(d)
 	case d.Verdict != "":
 		return strings.ToLower(d.Verdict)
 	default:
