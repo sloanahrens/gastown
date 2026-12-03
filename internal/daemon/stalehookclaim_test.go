@@ -69,7 +69,7 @@ func TestStaleHookClaimCleared(t *testing.T) {
 	if !rec.UpdatedAt.Equal(staleHookClaimAt) {
 		t.Errorf("record updated at %v, want the injected clock %v", rec.UpdatedAt, staleHookClaimAt)
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 	if after := staleHookDescription(t, s); after != before {
@@ -88,7 +88,7 @@ func TestStaleHookClaimOther(t *testing.T) {
 	if got := staleHookClaim(t, s).SlungBead; got != "gt-other" {
 		t.Errorf("claim = %q, want the other bead's claim untouched", got)
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 }
@@ -111,7 +111,7 @@ func TestStaleHookClaimError(t *testing.T) {
 	if want := "not reaped: clearing the intent claim on " + staleHookWork + ": " + clearErr.Error(); !strings.Contains(logged.String(), want) {
 		t.Errorf("log = %q, want the failed clear reported as %q", logged.String(), want)
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 	if got := staleHookClaim(t, s).SlungBead; got != staleHookWork {
@@ -134,7 +134,7 @@ func TestStaleHookClaimReleasedWhenHookMovedOn(t *testing.T) {
 	if got := staleHookClaim(t, s).SlungBead; got != "" {
 		t.Errorf("claim = %q, want released", got)
 	}
-	if got := s.hook(); got != "gt-newer" {
+	if got := s.agentBeadHook(); got != "gt-newer" {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, "gt-newer")
 	}
 }

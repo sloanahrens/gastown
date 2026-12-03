@@ -103,12 +103,11 @@ func (s *staleHook) reap() bool {
 	return s.host.reapStaleSandboxHook(staleHookRig, staleHookPolecat, staleHookSession, staleHookWork)
 }
 
-// hook is the record's work bead, or the agent bead's hook slot when it names none.
-func (s *staleHook) hook() string {
+// agentBeadHook is the hook slot of the seeded agent bead. Production never
+// writes that bead, so it must read back what was seeded; the record's own
+// work bead is checked through staleHookClaim.
+func (s *staleHook) agentBeadHook() string {
 	s.t.Helper()
-	if rec := staleHookClaim(s.t, s); rec.WorkBead != "" {
-		return rec.WorkBead
-	}
 	issue, err := s.agentDB.Show(s.agentBead)
 	if err != nil {
 		s.t.Fatal(err)
@@ -147,6 +146,7 @@ func TestReapStaleSandboxHook(t *testing.T) {
 			t.Parallel()
 			s := newStaleHook(t, tt.opts)
 			before := staleHookClaim(t, s).SlungBead
+			workBefore := staleHookClaim(t, s).WorkBead
 			wantAfter := before
 			if tt.wantReap {
 				wantAfter = ""
@@ -157,8 +157,11 @@ func TestReapStaleSandboxHook(t *testing.T) {
 			if after := staleHookClaim(t, s).SlungBead; after != wantAfter {
 				t.Errorf("claim %q became %q after the reap, want %q", before, after, wantAfter)
 			}
-			if s.hook() != tt.opts.hook {
-				t.Errorf("agent bead hook = %q, want %q untouched", s.hook(), tt.opts.hook)
+			if work := staleHookClaim(t, s).WorkBead; work != workBefore {
+				t.Errorf("record work bead %q became %q after the reap, want it untouched", workBefore, work)
+			}
+			if s.agentBeadHook() != tt.opts.hook {
+				t.Errorf("agent bead hook = %q, want %q untouched", s.agentBeadHook(), tt.opts.hook)
 			}
 			if asked := len(s.gateway) > 0; asked != tt.wantAsked {
 				t.Errorf("gateway asked = %v (%v), want %v", asked, s.gateway, tt.wantAsked)
@@ -219,7 +222,7 @@ func TestReapStaleSandboxHookKeepsAHookThisSeatStillHolds(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reapStaleSandboxHook = true, want the hook kept for this seat's own work")
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 }
@@ -245,7 +248,7 @@ func TestReapStaleSandboxHookKeepsAnUnassignedBeadThatIsNotOpen(t *testing.T) {
 			if s.reap() {
 				t.Fatalf("reapStaleSandboxHook = true for an unassigned %s bead, want the hook kept", tt.workStatus)
 			}
-			if got := s.hook(); got != staleHookWork {
+			if got := s.agentBeadHook(); got != staleHookWork {
 				t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 			}
 		})
@@ -263,7 +266,7 @@ func TestReapStaleSandboxHookKeepsAHookWhileTheSandboxExists(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reapStaleSandboxHook = true, want the hook kept while the sandbox exists")
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 	if len(s.gateway) != 1 || s.gateway[0] != "gw1|"+staleHookSession {
@@ -286,8 +289,8 @@ func TestReapStaleSandboxHookWithUnreadableRegistryReapsNothing(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reaped with an unreadable registry record")
 	}
-	if s.hook() != staleHookWork {
-		t.Errorf("hook = %q, want untouched", s.hook())
+	if s.agentBeadHook() != staleHookWork {
+		t.Errorf("hook = %q, want untouched", s.agentBeadHook())
 	}
 	if len(s.gateway) != 0 {
 		t.Errorf("gateway asked %v, want no question", s.gateway)
@@ -423,7 +426,7 @@ func TestReapStaleSandboxHookWithoutSettingsReapsNothing(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reaped with unreadable settings")
 	}
-	if s.hook() != staleHookWork {
-		t.Errorf("hook = %q, want untouched", s.hook())
+	if s.agentBeadHook() != staleHookWork {
+		t.Errorf("hook = %q, want untouched", s.agentBeadHook())
 	}
 }
