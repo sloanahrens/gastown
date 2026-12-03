@@ -23,3 +23,18 @@ func omLessonsDigestOptions(window string, proposals []omlessons.Proposal) (bead
 		Actor:       daemonActor,
 	}, nil
 }
+
+// createOmLessonsDigestBead files the digest as one bead and returns its id.
+// A digest that cannot be built creates nothing and returns its error as it
+// came; a create the writer refuses is returned wrapped with the bead's title.
+func (d *Daemon) createOmLessonsDigestBead(window string, proposals []omlessons.Proposal) (string, error) {
+	opts, err := omLessonsDigestOptions(window, proposals)
+	if err != nil {
+		return "", err
+	}
+	bead, err := d.noticeBeads().Create(opts)
+	if err != nil {
+		return "", fmt.Errorf("om_lessons: filing the digest %q: %w", opts.Title, err)
+	}
+	return bead.ID, nil
+}
