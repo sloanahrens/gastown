@@ -183,10 +183,6 @@ type Manager struct {
 	// typed-nil *tmux.Tmux here, so the nil checks below stay meaningful.
 	tmux     sessionProbe
 	townRoot string // Computed once at construction; used by agentBeadID for deterministic IDs
-	// agentMemo holds the agent beads a sling's reuse step has read; nil reads
-	// bd every time. It is set, read and cleared without a shared lock, so it
-	// is atomic.
-	agentMemo atomic.Pointer[agentBeadMemo]
 	// sessionReader answers the manager's has-session reads once a sling sets
 	// it (SetSessionProbes); nil asks this manager's own tmux client.
 	sessionReader atomic.Pointer[sessionReaderSlot]
@@ -699,6 +695,16 @@ func (m *Manager) requireClaim(seat intent.Seat, bead string) error {
 // merge-request scan) answers the same question through it.
 func (m *Manager) agentBeads() beads.Client {
 	return m.agentBD
+}
+
+// readAgentBead reads one agent bead from bd.
+func (m *Manager) readAgentBead(agentID string) (*beads.Issue, *beads.AgentFields, error) {
+	return beads.GetAgentBead(m.agentBeads(), agentID)
+}
+
+// ReadAgentBead is readAgentBead's exported face for the cap's seat question.
+func (m *Manager) ReadAgentBead(agentID string) (*beads.Issue, *beads.AgentFields, error) {
+	return m.readAgentBead(agentID)
 }
 
 // assigneeID returns the beads assignee identifier for a polecat.

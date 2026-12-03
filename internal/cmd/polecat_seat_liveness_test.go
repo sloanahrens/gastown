@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
@@ -200,35 +199,5 @@ func TestRealIdleReuseEnvSeatReadAsksTheManagerEachTime(t *testing.T) {
 	}
 	if got := store.count(livenessBeadID); got != 2 {
 		t.Errorf("two asks read the agent bead from the store %d times, want 2: realIdleReuseEnv must ask the manager each time, not a shared memo", got)
-	}
-}
-
-// TestAgentBeadRetireLeavesNoProductionCaller is the grep acceptance box of
-// gt-mthvj7: no non-test source outside the memo file names the memo API, so
-// the sling opens no memo and every agent-bead read goes to bd (see the
-// git-grep half of pool_hook_retire_test.go for the pattern). It is red while a
-// production caller remains.
-func TestAgentBeadRetireLeavesNoProductionCaller(t *testing.T) {
-	t.Parallel()
-	for _, dir := range []string{".", "../polecat"} {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatalf("reading %s: %v", dir, err)
-		}
-		for _, e := range entries {
-			name := e.Name()
-			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "agent_bead_memo.go" {
-				continue
-			}
-			src, err := os.ReadFile(filepath.Join(dir, name))
-			if err != nil {
-				t.Fatalf("reading %s/%s: %v", dir, name, err)
-			}
-			for _, symbol := range []string{"ShareAgentBeadReads", "forgetAgentBead"} {
-				if strings.Contains(string(src), symbol) {
-					t.Errorf("%s/%s still names %s: a production caller remains", dir, name, symbol)
-				}
-			}
-		}
 	}
 }
