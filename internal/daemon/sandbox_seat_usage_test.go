@@ -477,11 +477,6 @@ func TestSeatEndUsageUnlistedSeamRefuses(t *testing.T) {
 	}
 }
 
-// seatLedgerLine is the seat-end line a removal appends, read by its end time.
-type seatLedgerLine struct {
-	EndedAt time.Time `json:"ended_at"`
-}
-
 // writeSeatLedgerText stages the town's seat-end ledger with text.
 func writeSeatLedgerText(t *testing.T, town, text string) {
 	t.Helper()
@@ -559,19 +554,16 @@ func TestSeatEndUsageSurvivesTheRecordTeardown(t *testing.T) {
 	f.retire(intent.DesiredStop)
 	f.host.d.clock = clockwork.NewFakeClockAt(end)
 	f.writeSeatRecordAt(start)
-	if err := session.RemoveSandboxRecordAt(f.town, f.host.sessionName(endRig, endPolecat), f.host.d.clk().Now); err != nil {
+	name := f.host.sessionName(endRig, endPolecat)
+	if err := session.RemoveSandboxRecordAt(f.town, name, f.host.d.clk().Now); err != nil {
 		t.Fatalf("the teardown's removal: %v", err)
 	}
-	ledger, err := os.ReadFile(session.SandboxSeatLedgerPath(f.town))
-	if err != nil {
-		t.Fatalf("reading the seat-end ledger: %v", err)
+	if _, ok, _ := session.ReadSandboxRecord(f.town, name); ok {
+		t.Fatal("the seat's record survived the teardown")
 	}
-	var removed seatLedgerLine
-	if err := json.Unmarshal(ledger, &removed); err != nil {
-		t.Fatalf("the seat-end line: %v", err)
-	}
-	if !removed.EndedAt.Equal(end) {
-		t.Errorf("the removal's ended_at = %v, want the daemon's clock %v", removed.EndedAt, end)
+	submitted := start.Add(30 * time.Minute)
+	if ledgerStart, ok, _, err := session.SandboxSeatStartFromLedger(f.town, name, submitted); err != nil || !ok || !ledgerStart.Equal(start) {
+		t.Fatalf("the seat-end ledger's start = %v (found %v, err %v), want %v", ledgerStart, ok, err, start)
 	}
 	seat := filepath.Join(f.town, "transcripts", "new-session.jsonl")
 	writeUsageTranscript(t, seat, start.Add(time.Hour), seatCallLine("new", 100, 50, 20))
@@ -581,7 +573,7 @@ func TestSeatEndUsageSurvivesTheRecordTeardown(t *testing.T) {
 		calls = append(calls, usageCall{usageDir: usageDir, rec: rec, ids: ids})
 		return nil
 	}
-	finished := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Submitted: start.Add(30 * time.Minute), Landed: true}
+	finished := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Submitted: submitted, Landed: true}
 	if !f.host.endFinishedSandboxSeat(endRig, endPolecat, finished) {
 		t.Fatal("the finished seat was not removed")
 	}
