@@ -96,8 +96,13 @@ func TestTurnEndHostAgentRecord(t *testing.T) {
 		rec.LastWorkBead != "gt-abc" || !rec.TurnEndedAt.Equal(ended) || rec.Actor != patrolscan.Actor {
 		t.Fatalf("record = %+v, want the note's facts, TurnEndedAt %s and actor %q", rec, ended, patrolscan.Actor)
 	}
-	if logs.String() != "" {
-		t.Fatalf("logged %q, want nothing logged", logs.String())
+	// The record's turn state answers but names no work bead, so it cannot
+	// build the agent record and the fallback to the bead logs why: an empty
+	// Silence, since State did find a turn state.
+	wantLog := "patrol_scan: " + turnEndHostRig + "/" + turnEndHostName +
+		": intent record silent (); reading the agent bead\n"
+	if logs.String() != wantLog {
+		t.Fatalf("logged %q, want %q", logs.String(), wantLog)
 	}
 }
 
