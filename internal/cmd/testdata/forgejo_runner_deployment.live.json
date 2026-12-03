@@ -120,7 +120,7 @@
             "name": "dind",
             "resources": {
               "limits": {
-                "cpu": "12",
+                "cpu": "16",
                 "memory": "12Gi"
               },
               "requests": {
