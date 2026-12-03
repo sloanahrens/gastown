@@ -199,7 +199,7 @@ The daemon is one long-running program. It does not think about code. It keeps t
 | CI engine prune (`disk_maintenance`) | Removes unused images, stopped containers, anonymous volumes and build cache from the CI runner's Docker engine, once an hour (`daemon.patrols.disk_maintenance.ci_engine_prune_interval`). | Off | `daemon.patrols.disk_maintenance.enabled`; the other `ci_engine_*` keys tune it |
 | Jev readers (`jev_*`) | Nineteen readers ask Jev a question about the town and log what it answers: `jev_dedupe`, `jev_attention`, `jev_landing`, `jev_submission`, `jev_drift`, `jev_testsel`, `jev_failcause`, `jev_targets`, `jev_dispatch`, `jev_conflict`, `jev_progress`, `jev_stale`, `jev_notes`, `jev_scorecard`, `jev_logtriage`, `jev_rework`, `jev_omclass`, `jev_thrash` and `jev_rules`. | Off | `daemon.patrols.jev_<name>.enabled` |
 | JSONL git backup (`jsonl_git_backup`) | Exports issues to JSONL, scrubs ephemeral data and pushes them to a git repository, every 15 minutes. | On | `daemon.patrols.jsonl_git_backup.enabled` |
-| Patrol scan (`patrol_scan`) | Restarts confirmed-dead polecats that hold unfinished work, closes orphaned work molecules and reports stranded work once per window. | On in a new town's config | `daemon.patrols.patrol_scan.enabled` |
+| Patrol scan (`patrol_scan`) | Restarts confirmed-dead polecats that hold unfinished work, closes orphaned work molecules and reports stranded work once per window. | Off in code; a new town's generated config turns it on (`NewDaemonPatrolConfig` in `internal/config/types.go`) | `daemon.patrols.patrol_scan.enabled` |
 | Events prune (`events_prune`) | Bounds the raw event log `.events.jsonl`. | On | `daemon.patrols.events_prune.enabled` |
 | Town-state backup (`town_state_backup`) | Copies the town's configuration files into the JSONL backup repository. | Off | `daemon.patrols.town_state_backup.enabled` |
 | Overseer report (`overseer_report`) | Writes the overseer's digest for the dashboard's Report pane. | Off | `daemon.patrols.overseer_report.enabled` |
@@ -595,7 +595,7 @@ These are stated plans and open questions, not running systems.
 - **The drift compare.** `clusterDriftRun` in `internal/daemon/cluster_drift_patrol.go` answers that no compare is wired on main, so the drift patrol cannot raise `cluster.drift` until one is. It is tracked as gt-v49mtr.
 - **Polecats with no bead access.** This is the planned end state of `files` mode: a sandbox seat holds no route to Dolt and runs no `bd` or `gt` call that reads or writes a bead. The task arrives as a file at spawn, and the result leaves as an outbox the host validates and applies. It is tracked from `gt-1m0kb`.
 
-Dolt, the Postgres databases and the retrieval models run on the Mac today. Open question, not a plan: when the town moves to the cloud, where they live is undecided (`~/.claude` bead `claude-q3f.12`). The deploy values already separate a `cloud` environment from the local one (`deploy/k8s/values/cloud`), so the manifests name an environment in one place.
+Dolt, the Postgres databases and the retrieval models run on the Mac today: `gt-dolt` in Docker Desktop, `hm-postgres`, and ollama and llama-server, read live on 2026-12-02 (bead gt-1c1ryq). Open question, not a plan: when the town moves to the cloud, where they live is undecided (`~/.claude` bead `claude-q3f.12`). The deploy values already separate a `cloud` environment from the local one (`deploy/k8s/values/cloud`), so the manifests name an environment in one place.
 
 ## Reading the live town
 
