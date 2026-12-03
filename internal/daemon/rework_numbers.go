@@ -20,9 +20,8 @@ import (
 // The rework program's weekly step (docs/design/rework-program.md, lever 6): one
 // run folds the town's landing ledgers and review log into the program's two
 // numbers for the last complete week and each lever's before/after deltas, and
-// writes them as one JSON document under .runtime/rework-numbers. The dashboard
-// feed passes the document through verbatim (internal/cmd/dashboard_rework_numbers.go,
-// whose header says what reads it).
+// writes them as one JSON document under .runtime/rework-numbers. No dashboard
+// poll reads it.
 //
 // The patrol that schedules it (gt-2232t4) is off unless
 // daemon.patrols.rework_numbers.enabled asks for it, and its due-ness comes from

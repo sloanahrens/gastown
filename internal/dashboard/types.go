@@ -211,9 +211,6 @@ const (
 	// SourceRework is the om rework table, read from the landing worker's
 	// review log.
 	SourceRework = "rework"
-	// SourceReworkNumbers is the rework program's document, read apart from
-	// the rework table beside it.
-	SourceReworkNumbers = "rework_numbers"
 	// SourceDeploys is the deploy and staging workflows' runs, the Cloud
 	// section's Deploys block.
 	SourceDeploys = "deploys"
@@ -1043,13 +1040,8 @@ type State struct {
 	ClaudePlan *ClaudePlan `json:"claude_plan,omitempty"`
 	// Rework is what each om review bar costs in rework, from the landing
 	// worker's review log. It is nil until the reader first reports.
-	Rework *Rework `json:"rework,omitempty"`
-	// ReworkNumbers is the rework program's weekly numbers and lever deltas,
-	// the document the daemon's weekly step writes, carried verbatim so a
-	// later panel reads it without a second reader. It is nil until a run has
-	// written a document the reader could use.
-	ReworkNumbers json.RawMessage `json:"rework_numbers,omitempty"`
-	Spend         json.RawMessage `json:"spend,omitempty"`
+	Rework *Rework         `json:"rework,omitempty"`
+	Spend  json.RawMessage `json:"spend,omitempty"`
 	// SpendReason says why the spend pane has no report because its tool is
 	// absent where the dashboard runs, the NotInClusterReason; empty otherwise.
 	SpendReason string `json:"spend_reason,omitempty"`
@@ -1236,9 +1228,6 @@ type Config struct {
 	ClaudePlan func() *ClaudePlan
 	// Rework reads the om rework table from the landing worker's review log.
 	Rework func() *Rework
-	// ReworkNumbers reads the rework program's document verbatim, nil when no
-	// run has written one or its last read failed.
-	ReworkNumbers func() json.RawMessage
 	// Escalation reads the town's open escalation beads.
 	Escalation func() *Escalations
 	// Dispatch reads the spec dispatcher's last tick from the daemon log.
@@ -1320,8 +1309,6 @@ type Config struct {
 	TrendEvery        time.Duration
 	FollowupsEvery    time.Duration
 
-	// ReworkNumbersEvery is the rework numbers document's own poll clock.
-	ReworkNumbersEvery time.Duration
 	// SystemUpdatesEvery is the System updates section's own poll clock, which
 	// follows the update record so its Now block names the same moment.
 	SystemUpdatesEvery time.Duration
@@ -1394,9 +1381,6 @@ func (c *Config) defaults() {
 	// The log gains a line per om verdict, a few an hour; a read is one small
 	// file.
 	def(&c.ReworkEvery, 60*time.Second)
-	// The step writes the document once a week, and a read is one small file,
-	// so a minute is slack to spare.
-	def(&c.ReworkNumbersEvery, 60*time.Second)
 	def(&c.EscalationEvery, 60*time.Second)
 	def(&c.DispatchEvery, 10*time.Second)
 	// The daemon appends to events.jsonl once a heartbeat; a read is a stat and
