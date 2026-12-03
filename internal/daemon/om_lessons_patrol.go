@@ -274,10 +274,9 @@ func (d *Daemon) forgetOmLessonsLastRun() {
 // startOmLessonsTick runs one pass on its own goroutine when the week's record
 // says it is due: a pass reads the week's review records, which does not belong
 // on the main select loop. A tick that arrives before the record says a week has
-// passed is skipped — except after a filing failure, which records no last-run
-// time, so the next tick retries the unfiled classes (gt-f5oavm). A tick that
-// arrives while the previous pass still runs is skipped and logged, since two
-// passes at once would propose the same window twice.
+// passed is skipped. A tick that arrives while the previous pass still runs is
+// skipped and logged, since two passes at once would propose the same window
+// twice.
 func (d *Daemon) startOmLessonsTick() {
 	if d.config == nil || !d.isPatrolActive(omLessonsPatrol) {
 		return
@@ -312,16 +311,12 @@ func (d *Daemon) startOmLessonsTick() {
 // triggerOmLessons runs one pass over the town's own run seam and logs what it
 // built, or the error that ended it.
 //
-// A pass that failed before filing records its start time anyway, the
-// "attempted" convention checkpoint_dog and jsonl_git_backup follow: a broken
-// pass costs one line per week, not one per check. A filing failure does not:
-// the classes whose create failed are in no filed record, so the week is not
-// spent, and the next check is due and retries them — up to
-// omLessonsFilingRetryLimit failed checks in a row, after which the week is
-// spent and the lost classes wait for the next interval, so a broken beads
-// store is retried a bounded number of times rather than on every check
-// (gt-f5oavm). The failure is also recorded in the town feed, so it reaches a
-// reader who never reads the daemon log, as a failed dog cycle's does.
+// A pass that fails fails loud once and stops (operator rule 2026-11-20): the
+// error is logged, a filing failure is recorded in the town feed as a failed
+// dog cycle's is, and the failure is escalated through the daemon's notifier.
+// The week is spent either way, so no check inside the week retries it; the way
+// back for the whole duty is to set patrols.om_lessons.enabled to false in the
+// daemon config. A returned escalation error is logged and never retried.
 func (d *Daemon) triggerOmLessons() {
 	if d.config == nil || !d.isPatrolActive(omLessonsPatrol) {
 		return
@@ -342,16 +337,11 @@ func (d *Daemon) triggerOmLessons() {
 	d.logger.Printf("om_lessons: %v", err)
 	var filing *omLessonsFilingError
 	if errors.As(err, &filing) {
-		willRetry := d.omLessonsFilingFailures.Add(1) < omLessonsFilingRetryLimit
-		d.recordOmLessonsFilingFailure(filing, willRetry)
-		if willRetry {
-			d.logger.Printf("om_lessons: %d filing failure(s) left for the next check to retry", len(filing.failures))
-			return
-		}
-		d.logger.Printf("om_lessons: WARNING: %d filing failure(s) on %d consecutive checks — spending the week; the unfiled classes wait for the next interval",
-			len(filing.failures), omLessonsFilingRetryLimit)
-		d.recordOmLessonsWeek(at)
-		return
+		d.recordOmLessonsFilingFailure(filing, false)
+	}
+	if escalateErr := d.escalateAlertErr("om_lessons_failed", omLessonsPatrol,
+		fmt.Sprintf("the week's pass failed: %v", err)); escalateErr != nil {
+		d.logger.Printf("om_lessons: escalating the failed pass failed: %v", escalateErr)
 	}
 	d.recordOmLessonsWeek(at)
 }
@@ -501,10 +491,9 @@ func saveOmLessonsFiled(townRoot, week string, filed map[string]bool) error {
 }
 
 // omLessonsFilingError is the error a pass returns when one or more of its
-// proposal creates failed. The classes it names are in no filed record, so the
-// week is not spent: triggerOmLessons leaves the last-run time alone and the
-// next check retries them, up to omLessonsFilingRetryLimit failed checks in a
-// row (gt-f5oavm).
+// proposal creates failed. The classes it names are in no filed record.
+// triggerOmLessons records the failure in the town feed and escalates it as
+// om_lessons_failed, then spends the week, so nothing retries them.
 type omLessonsFilingError struct {
 	failures []error
 }
@@ -530,11 +519,11 @@ func (e *omLessonsFilingError) Unwrap() []error {
 // nothing twice. The record is written as each class is filed, so a pass that
 // ends between two creates leaves the classes it already filed recorded. A
 // class whose create fails is left out of the record, so the proposals after
-// it still file and the next check retries it; those failures are returned
-// together as an *omLessonsFilingError. A failed write of the week's record is
-// returned as a plain error and is never retried: the beads it would have
-// named were already filed, and a rerun that cannot read the record would file
-// them again.
+// it still file; those failures are returned together as an
+// *omLessonsFilingError, which the pass escalates as om_lessons_failed. A
+// failed write of the week's record is returned as a plain error and is never
+// retried: the beads it would have named were already filed, and a rerun that
+// cannot read the record would file them again.
 func (d *Daemon) fileOmLessonsProposals(at time.Time, days int, proposals []omlessons.Proposal) error {
 	var drafts []omlessons.Proposal
 	for _, p := range proposals {
