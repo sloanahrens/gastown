@@ -11,19 +11,31 @@ import (
 // container fills.
 const liveBdGatewayTokenSecretVolume = "bd-gateway-token-secret" //nolint:gosec // a volume name, not a credential
 
+// liveBdGatewayTokensVolume is the volume that holds the token Secret in the
+// older chart layout (gt-2zfxxx). The current chart names it the emptyDir instead.
+const liveBdGatewayTokensVolume = "bd-gateway-tokens" //nolint:gosec // a volume name, not a credential
+
 // liveGatewayTokenSecret is the live gateway's token Secret name, empty when it
 // is defaultBdGatewayTokenSecret. An absent volume or one with no secretName is
-// an error, since the live render needs it.
+// an error, since the live render needs it. Only when bd-gateway-token-secret is
+// absent does it read the older layout (gt-2zfxxx): the bd-gateway-tokens volume,
+// and only when that volume has a secretName. A bd-gateway-tokens emptyDir is
+// refused, so it is never taken for a Secret.
 func liveGatewayTokenSecret(obj map[string]any) (string, error) {
 	volume, present, err := liveVolume(obj, liveBdGatewayTokenSecretVolume)
 	if err != nil {
 		return "", err
 	}
 	if !present {
-		return "", fmt.Errorf("the live object has no %q volume, so the gateway token Secret is not read", liveBdGatewayTokenSecretVolume)
+		volume, present, err = liveVolume(obj, liveBdGatewayTokensVolume)
+		if err != nil {
+			return "", err
+		}
+		if !present || liveSecretName(volume) == "" {
+			return "", fmt.Errorf("the live object has no %q volume, so the gateway token Secret is not read", liveBdGatewayTokenSecretVolume)
+		}
 	}
-	secret, _ := volume["secret"].(map[string]any)
-	name, _ := secret["secretName"].(string)
+	name := liveSecretName(volume)
 	if name == "" {
 		return "", fmt.Errorf("the %q volume has no secretName, so the gateway token Secret is not read", liveBdGatewayTokenSecretVolume)
 	}
@@ -31,6 +43,14 @@ func liveGatewayTokenSecret(obj map[string]any) (string, error) {
 		return "", nil
 	}
 	return name, nil
+}
+
+// liveSecretName is the secretName of a volume's secret source, empty when the
+// volume has no secret source or the source names no Secret.
+func liveSecretName(volume map[string]any) string {
+	secret, _ := volume["secret"].(map[string]any)
+	name, _ := secret["secretName"].(string)
+	return name
 }
 
 // liveDaemonGatewayURL is the daemon container's BD_GATEWAY_URL, empty when it
