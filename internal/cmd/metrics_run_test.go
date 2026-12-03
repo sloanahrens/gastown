@@ -785,6 +785,41 @@ func fakeHourSteps(calls *[]string, due bool, failures []error) metricsHourSteps
 	}
 }
 
+// TestRefreshDatasets pins a due refresh's duration line, on the hour's clock, after the written count.
+func TestRefreshDatasets(t *testing.T) {
+	t.Parallel()
+	clock := time.Date(2026, 11, 12, 3, 0, 0, 0, time.UTC)
+	steps := fakeHourSteps(new([]string), true, nil)
+	steps.now = func() time.Time { return clock }
+	steps.dataset = func(context.Context, string) (int, []error) {
+		clock = clock.Add(1500 * time.Millisecond)
+		return 2, nil
+	}
+	var out bytes.Buffer
+	if err := runMetricsHourWith(context.Background(), &out, t.TempDir(), steps); err != nil {
+		t.Fatalf("runMetricsHourWith: %v", err)
+	}
+	if want := "[town-metrics] jev dataset: 2 written\n[town-metrics] jev dataset refresh took 1.5s\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q does not contain %q", out.String(), want)
+	}
+}
+
+// TestRefreshDatasetsCurrent pins that current datasets print no dataset line at all.
+func TestRefreshDatasetsCurrent(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := writeDatasetStamp(filepath.Join(metrics.AnalysisDir(town), datasetStampName), "2026-11-12T00:00:00Z"); err != nil {
+		t.Fatalf("seed the dataset stamp: %v", err)
+	}
+	var out bytes.Buffer
+	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(new([]string), true, nil)); err != nil {
+		t.Fatalf("runMetricsHourWith: %v", err)
+	}
+	if strings.Contains(out.String(), "jev dataset") {
+		t.Errorf("output %q prints a dataset line for current datasets", out.String())
+	}
+}
+
 // On a due hour the dataset is refreshed after the snapshot and before the
 // analysis, under the same lock.
 func TestMetricsHourRefreshesDatasetBeforeAnalysisWhenDue(t *testing.T) {
