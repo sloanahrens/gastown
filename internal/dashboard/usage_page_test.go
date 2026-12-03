@@ -10,17 +10,17 @@ import (
 // The Usage pane draws the payload the hub holds: both kinds of spend, the
 // over-twenty flag, and the named states for an unreadable, stale or never
 // scanned set of records. The page is data-driven, so these tests hold the
-// function's source to what it reads and writes, as the Deep review pane's do.
+// function's source to what it reads and writes.
 func TestUsagePanelDrawsThePayload(t *testing.T) {
 	t.Parallel()
 
 	draw := pageFunc(t, "costUsage")
 	for _, want := range []string{
-		`function costUsage(box, u, s) {`,
+		`function costUsage(box, u) {`,
 		// A bead over twenty minutes is flagged in the page's warning style.
 		`[r.bead, "warnc"]`,
 		`r.test_runs + " runs, " + r.failed_test_runs + " failed"`,
-		`const byClass = u.by_class_model || [], deep = u.deep_review_runs || [], top = u.top_beads || [], over = u.over20 || [];`,
+		`const byClass = u.by_class_model || [], top = u.top_beads || [], over = u.over20 || [];`,
 		`(u.unmatched || 0) + " unmatched · " + (u.incomplete || 0) + " incomplete · " + (u.skipped || 0) + " skipped"`,
 	} {
 		if !strings.Contains(draw, want) {
@@ -29,7 +29,7 @@ func TestUsagePanelDrawsThePayload(t *testing.T) {
 	}
 
 	// The usage part is drawn by the Cost panel, and no panel of its own is left.
-	if cost := pageFunc(t, "renderCost"); !strings.Contains(cost, "costUsage(box, u, s)") {
+	if cost := pageFunc(t, "renderCost"); !strings.Contains(cost, "costUsage(box, u)") {
 		t.Error("the Cost panel does not draw the usage part")
 	}
 	if all := pageFunc(t, "renderAll"); !strings.Contains(all, "renderCost(state)") {
@@ -51,7 +51,6 @@ func TestUsagePanelNamesItsStates(t *testing.T) {
 		`box.append(el("div", "badc", "usage records unreadable"))`,
 		`el("div", "empty warnc", "never scanned")`,
 		`"newest usage record " + age(u.as_of) + " ago" + (old ? " (stale)" : "")`,
-		`none("no deep review runs")`,
 	} {
 		if !strings.Contains(draw, want) {
 			t.Errorf("costUsage has no %q", want)
@@ -135,7 +134,7 @@ func TestUsagePanelBlocksAreFoldsUnderTheirOwnKeys(t *testing.T) {
 	if err := json.Unmarshal([]byte(v.String()), &keys); err != nil {
 		t.Fatalf("reading the Cost panel's folds: %v", err)
 	}
-	want := []string{"cost.byclass", "cost.deepreview", "cost.topbeads", "cost.over20", "cost.quality", "cost.jev"}
+	want := []string{"cost.byclass", "cost.topbeads", "cost.over20", "cost.quality", "cost.jev"}
 	if strings.Join(keys, "|") != strings.Join(want, "|") {
 		t.Errorf("Cost panel folds = %v, want one per usage block: %v", keys, want)
 	}
@@ -168,55 +167,42 @@ func TestUsagePanelSetsNoMarkup(t *testing.T) {
 	}
 }
 
-// The Deep reviews table shows what a run's tokens bought: the findings the
-// Deep review block's reader counted for the same bead, and the uncached tokens
-// per finding. The two lists come from different readers, so the page joins
-// them by bead id and does no new read.
-func TestUsagePanelJoinsDeepReviewFindings(t *testing.T) {
+// The Cost panel no longer draws a Deep reviews fold, even when the reading it
+// is drawn from still carries the deep review state and its runs, so the block
+// is gone from the pane rather than merely empty. The usage folds around it are
+// drawn as before (gt-m3r1vv).
+func TestCostPaneHasNoDeepReviewFold(t *testing.T) {
 	t.Parallel()
 
-	draw := pageFunc(t, "costUsage")
-	for _, want := range []string{
-		// The join: the Deep review block's runs keyed by their id, read off the
-		// same state the Usage payload rides in.
-		`const found = new Map(((s.deepreview && s.deepreview.runs) || []).map(r => [r.id, r.findings]));`,
-		`const f = found.get(r.bead);`,
-		`["Findings", 1], ["Tokens per finding", 1]`,
-		// Findings: the count, and "-" for a run the Deep review pane does not list.
-		`[f == null ? "-" : String(f), "n"]`,
-		// Tokens per finding: uncached over findings, in the other token cells'
-		// format, and "-" for zero or unknown findings.
-		`[f ? fmtTokens(Math.round(r.uncached / f)) : "-", "n"]`,
+	now := time.Now()
+	reading := usageReading(now)
+	// The deep review state and its runs are kept on purpose: the page must draw no
+	// fold from them, so the test shows nothing reads them.
+	reading["deepreview"] = map[string]any{
+		"schedules": []any{map[string]any{"name": "deep-review-slice", "next": "in 3h"}},
+	}
+	reading["usage"].(map[string]any)["deep_review_runs"] = []any{
+		map[string]any{"bead": "gt-dr1", "end": now.Add(-4 * 24 * time.Hour).UTC().Format(time.RFC3339), "wall_s": 600, "uncached": 90000, "subagent_share": 0.4},
+	}
+	dom := newPageDOM(t)
+	dom.call(t, "renderCost", reading)
+
+	for _, tc := range []struct {
+		name  string
+		key   string
+		folds int
+	}{
+		{"the deep reviews fold is gone even with runs", "cost.deepreview", 0},
+		{"by class and model is still drawn", "cost.byclass", 1},
+		{"top beads is still drawn", "cost.topbeads", 1},
+		{"over twenty minutes is still drawn", "cost.over20", 1},
+		{"data quality is still drawn", "cost.quality", 1},
+		{"jev spend is still drawn", "cost.jev", 1},
 	} {
-		if !strings.Contains(draw, want) {
-			t.Errorf("costUsage has no %q", want)
-		}
-	}
-}
-
-// A run the Deep review pane does not list, a run it lists with no findings and
-// a state with no deep review at all each draw "-" rather than a number, and
-// the quotient is guarded by the count, so no case divides by zero. The page is
-// data-driven, so these tests hold its expressions to those cases.
-func TestUsagePanelDeepReviewColumnsHandleMissingAndZero(t *testing.T) {
-	t.Parallel()
-
-	draw := pageFunc(t, "costUsage")
-	// No deep review in the state, or one that carried no rows, joins to an
-	// empty map: every run then draws "-" in both columns.
-	if !strings.Contains(draw, `(s.deepreview && s.deepreview.runs) || []`) {
-		t.Error("costUsage joins without guarding a missing deepreview or runs")
-	}
-	// Unknown findings (no entry) is told apart from zero findings (an entry of
-	// 0): the first draws "-", the second draws "0".
-	if !strings.Contains(draw, `f == null ? "-" : String(f)`) {
-		t.Error("the Findings cell does not tell a missing run from a run with none")
-	}
-	// The quotient only runs for a truthy count: both undefined and 0 draw "-".
-	if !strings.Contains(draw, `f ? fmtTokens(Math.round(r.uncached / f)) : "-"`) {
-		t.Error("the Tokens per finding cell does not guard a zero or unknown count")
-	}
-	if strings.Count(draw, "r.uncached / ") != 1 {
-		t.Error("costUsage divides uncached tokens somewhere other than the guarded cell")
+		t.Run(tc.name, func(t *testing.T) {
+			if got := foldCount(t, dom, tc.key); got != tc.folds {
+				t.Errorf("%s folds = %d, want %d", tc.key, got, tc.folds)
+			}
+		})
 	}
 }

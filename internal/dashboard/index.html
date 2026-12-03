@@ -4433,9 +4433,9 @@ function panelTable(heads, rows) {
   }
   return t;
 }
-// costUsage draws the part into box from the usage payload u and the whole
-// state s. Its figures and problems are in the expanded panel, not the header.
-function costUsage(box, u, s) {
+// costUsage draws the part into box from the usage payload u. Its figures and
+// problems are in the expanded panel, not the header.
+function costUsage(box, u) {
   if (!u) { box.append(el("div", "empty", "reading…")); return; }
   if (u.unavailable) {
     // The records directory is absent where the dashboard runs: its reason is
@@ -4445,7 +4445,7 @@ function costUsage(box, u, s) {
     else box.append(el("div", "badc", "usage records unreadable"));
     return;
   }
-  const byClass = u.by_class_model || [], deep = u.deep_review_runs || [], top = u.top_beads || [], over = u.over20 || [];
+  const byClass = u.by_class_model || [], top = u.top_beads || [], over = u.over20 || [];
   if (u.note) box.append(el("div", "empty", u.note + ": drawn from the record files alone"));
 
   const win = u.window || "24h";
@@ -4463,43 +4463,6 @@ function costUsage(box, u, s) {
         [r.est_cost_usd ? "est. " + money(r.est_cost_usd) : "–", "n"],
         [fmtTokens(r.uncached), "n"]]))
     : none("no usage in the last " + win));
-
-  // What a run's tokens bought: its findings, joined by bead id from the runs
-  // the deep review reader carries (state deepreview.runs). A run that reader does
-  // not list has
-  // no count ("-"), and a run with none has no per-finding figure to divide
-  // into.
-  const found = new Map(((s.deepreview && s.deepreview.runs) || []).map(r => [r.id, r.findings]));
-  const latest = deep.reduce((a, r) => (!a || new Date(r.end) > new Date(a.end) ? r : a), null);
-  const deepLine = latest ? plural(deep.length, "run", "runs") + " · last " + age(latest.end) + " ago" : "no deep review runs";
-  // The state chip: paused while the town holds dispatch or its scheduled_slings
-  // patrol is switched off, scheduled while a schedule is on and has filed runs,
-  // and unknown when the deep review state is missing or could not be read. A
-  // state that did not arrive must not read as a healthy schedule, so only a
-  // state that names a schedule can say "scheduled".
-  const dr = (s && s.deepreview) || null;
-  const scheds = (dr && dr.schedules) || [];
-  const unread = !dr || !!dr.unavailable;
-  const off = !unread && (!!dr.paused || scheds.some(sc => sc && sc.next === "patrol disabled"));
-  const deepFold = panelFold(box, "cost.deepreview", "Deep reviews", deepLine);
-  const chip = unread ? el("span", "badge warnc", "unknown")
-    : off ? el("span", "badge warnc", "paused")
-    : scheds.length && deep.length ? el("span", "badge good", "scheduled") : null;
-  if (chip) chip.title = unread ? "the deep review state is missing or could not be read, so the schedule is unknown"
-    : off ? (dr.paused || "the town's scheduled_slings patrol is switched off")
-    : "the schedule is on and has filed runs";
-  const bits = [];
-  if (chip) bits.push(document.createTextNode(" "), chip);
-  if (latest) bits.push(document.createTextNode(" "), el("span", "title", "last run " + new Date(latest.end).toLocaleDateString([], {month: "short", day: "numeric"})));
-  deepFold.bits.replaceChildren(...bits);
-  deepFold.body.append(deep.length
-    ? table([["Run"], ["Ended"], ["Took", 1], ["Tokens", 1], ["In subagents", 1], ["Findings", 1], ["Tokens per finding", 1]], deep.map(r => {
-        const f = found.get(r.bead);
-        return [
-          [r.bead], [age(r.end) + " ago", "title"], [fmtDur(r.wall_s), "n"], [fmtTokens(r.uncached), "n"], [Math.round((r.subagent_share || 0) * 100) + "%", "n"],
-          [f == null ? "-" : String(f), "n"], [f ? fmtTokens(Math.round(r.uncached / f)) : "-", "n"]];
-      }))
-    : none("no deep review runs"));
 
   const topFold = panelFold(box, "cost.topbeads", "Top beads",
     top.length ? "top " + top[0].bead + " " + fmtTokens(top[0].uncached) + " tokens" : "no beads in the last " + win);
@@ -5615,7 +5578,7 @@ function renderCost(s) {
   costChartFold(spendBox, "daily", charts.daily, s.cost_providers);
   if (s.spend_hours_reason) spendBox.append(el("div", "empty", s.spend_hours_reason));
   else costChartFold(spendBox, "hourly", charts.hourly, s.cost_providers);
-  costUsage(box, u, s);
+  costUsage(box, u);
   costJevFold(box, s);
 }
 
@@ -6333,7 +6296,7 @@ const PANES = {
   update: {read: s => s.update, draw: s => renderUpdate(s)},
   healthmark: {read: s => s.deploys, draw: s => renderHealthMark(s)},
   attention: {sec: "attention", body: ["attention"], read: s => [s.attention, s.questions], draw: s => renderAttention(s)},
-  cost: {sec: "cost", body: ["cost"], read: s => [s.spend, s.spend_reason, s.spend_hours_reason, s.usage, s.cost_providers, s.cloud, s.cost_charts, s.jev_spend, s.deepreview, readInput(s, "spend")], draw: s => renderCost(s)},
+  cost: {sec: "cost", body: ["cost"], read: s => [s.spend, s.spend_reason, s.spend_hours_reason, s.usage, s.cost_providers, s.cloud, s.cost_charts, s.jev_spend, readInput(s, "spend")], draw: s => renderCost(s)},
   rigs: {sec: "rigs", body: ["rigs"], read: s => [s.rigs, s.queue, readInput(s, "queue")], draw: s => renderRigs(s)},
   // The work pane's own key holds the list's filters and the rows a reader has
   // opened, so a section opened after a blind draw asks for the body it never

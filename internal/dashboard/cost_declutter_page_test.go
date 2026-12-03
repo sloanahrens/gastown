@@ -9,9 +9,9 @@ import (
 )
 
 // The Cost panel's usage blocks are folds of their own: each closed on load with
-// one line on its heading, money and tokens in separate columns, and the Deep
-// reviews heading carries its state chip. These tests run the page's own
-// renderCost over a reading and read back what it drew (gt-bocqt).
+// one line on its heading and money and tokens in separate columns. These tests
+// run the page's own renderCost over a reading and read back what it drew
+// (gt-bocqt).
 
 // panelFoldState is one of a panel's folds as the page keeps it: whether it is
 // closed, the line its heading shows while closed, and what a redraw set in the
@@ -90,8 +90,8 @@ func panelFoldTables(t *testing.T, dom *pageDOM, key string) [][][]string {
 }
 
 // usageReading is a Cost panel reading with every usage block drawn: a DeepSeek
-// row and a Claude row, one deep review run four days old, two top beads, one
-// bead over twenty minutes, the Jev read, and the newest record ending just now.
+// row and a Claude row, two top beads, one bead over twenty minutes, the Jev
+// read, and the newest record ending just now.
 func usageReading(now time.Time) map[string]any {
 	return map[string]any{
 		"spend":          spendReading(),
@@ -107,9 +107,6 @@ func usageReading(now time.Time) map[string]any {
 				map[string]any{"class": "interactive", "model": "deepseek-chat", "calls": 300, "uncached": 1000000, "est_cost_usd": 0.42},
 				map[string]any{"class": "work", "model": "claude-opus", "calls": 34, "uncached": 200000, "est_cost_usd": 0},
 			},
-			"deep_review_runs": []any{
-				map[string]any{"bead": "gt-dr1", "end": now.Add(-4 * 24 * time.Hour).UTC().Format(time.RFC3339), "wall_s": 600, "uncached": 90000, "subagent_share": 0.4},
-			},
 			"top_beads": []any{
 				map[string]any{"bead": "gt-hwpfq", "rig": "gastown", "class": "work", "wall_s": 1800, "uncached": 433800, "est_cost_usd": 0.5},
 				map[string]any{"bead": "gt-small", "rig": "gastown", "class": "work", "wall_s": 60, "uncached": 2000, "est_cost_usd": 0},
@@ -122,7 +119,7 @@ func usageReading(now time.Time) map[string]any {
 	}
 }
 
-// The six usage folds start closed, each with one line on its heading; the
+// The five usage folds start closed, each with one line on its heading; the
 // Cost panel no longer draws the native details block they replace.
 func TestCostPanelFoldsStartClosedWithOneLineSummaries(t *testing.T) {
 	t.Parallel()
@@ -145,12 +142,6 @@ func TestCostPanelFoldsStartClosedWithOneLineSummaries(t *testing.T) {
 		if got.Summary != text {
 			t.Errorf("%s summary = %q, want %q", key, got.Summary, text)
 		}
-	}
-
-	// Deep reviews names its run count and the age of the newest run, not a date.
-	deep := readPanelFold(t, dom, "cost.deepreview")
-	if !deep.Closed || !strings.HasPrefix(deep.Summary, "1 run · last ") || !strings.HasSuffix(deep.Summary, " ago") {
-		t.Errorf("cost.deepreview = closed %v, summary %q, want closed with one run and its age", deep.Closed, deep.Summary)
 	}
 
 	v, err := dom.vm.RunString(`(() => { let n = 0; __walk(__byId["cost"], c => { if (c.tagName === "DETAILS") n++; }); return n; })()`)
@@ -211,70 +202,6 @@ func TestCostUnitsSplitDollarsFromTokens(t *testing.T) {
 				t.Errorf("%s row %d: spend %q and tokens %q are not one dollar cell and one token cell", tc.key, i, spend, tokens)
 			}
 		}
-	}
-}
-
-// The Deep reviews heading carries a paused chip while the schedule is off, a
-// scheduled chip while it is on and has runs, an unknown chip while the state is
-// missing or could not be read — a read that did not arrive is not a healthy
-// schedule — and the date of the last run beside it whenever there is one.
-func TestCostDeepReviewsChipIsPausedOrScheduled(t *testing.T) {
-	t.Parallel()
-
-	now := time.Now()
-	run := []any{map[string]any{"bead": "gt-dr1", "end": now.Add(-4 * 24 * time.Hour).UTC().Format(time.RFC3339), "wall_s": 600, "uncached": 90000, "subagent_share": 0.4}}
-	patrolOn := []any{map[string]any{"name": "deep-review-slice", "next": "in 3h"}}
-	patrolOff := []any{map[string]any{"name": "deep-review-slice", "next": "patrol disabled"}}
-	// The date is the page's locale date, which a browser words as "Oct 25" and the
-	// test engine as "10/25/2026": either way a figure follows the words.
-	dated := regexp.MustCompile(`last run \S.*\d`)
-
-	cases := []struct {
-		name       string
-		deepreview map[string]any
-		runs       []any
-		chip       string
-	}{
-		{"the schedule's patrol is switched off", map[string]any{"schedules": patrolOff}, run, "paused"},
-		{"the town holds dispatch", map[string]any{"schedules": patrolOn, "paused": "the town is held"}, run, "paused"},
-		{"the schedule is on and has runs", map[string]any{"schedules": patrolOn}, run, "scheduled"},
-		{"the schedule is on with no runs", map[string]any{"schedules": patrolOn}, []any{}, ""},
-		{"the state names no schedule", map[string]any{}, run, ""},
-		{"the schedule's read failed", map[string]any{"unavailable": true, "schedules": patrolOn}, run, "unknown"},
-		{"the state never arrived", nil, run, "unknown"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			s := usageReading(now)
-			s["deepreview"] = tc.deepreview
-			s["usage"].(map[string]any)["deep_review_runs"] = tc.runs
-			dom := newPageDOM(t)
-			dom.call(t, "renderCost", s)
-
-			bits := readPanelFold(t, dom, "cost.deepreview").Bits
-			if tc.chip == "" {
-				if strings.Contains(bits, "paused") || strings.Contains(bits, "scheduled") {
-					t.Errorf("heading holds %q, want no state chip", bits)
-				}
-			} else if !strings.Contains(bits, tc.chip) {
-				t.Errorf("heading holds %q, want the %s chip", bits, tc.chip)
-			}
-			// An unread state is never reported as a healthy schedule.
-			if tc.chip == "unknown" && strings.Contains(bits, "scheduled") {
-				t.Errorf("heading holds %q, want no scheduled chip while the state is unread", bits)
-			}
-			if len(tc.runs) == 0 {
-				if strings.Contains(bits, "last run") {
-					t.Errorf("heading holds %q with no run to date", bits)
-				}
-				return
-			}
-			if !dated.MatchString(bits) {
-				t.Errorf("heading holds %q, want the last run's date beside the chip", bits)
-			}
-		})
 	}
 }
 
@@ -370,31 +297,28 @@ func TestCostJevFoldLeavesTheDollarsToTheProviderRow(t *testing.T) {
 	}
 }
 
-// A window with no usage, no top beads, no slow beads and no deep review runs
-// says so in each fold, and a scan that never ran says so instead of an age.
+// A window with no usage, no top beads and no slow beads says so in each fold,
+// and a scan that never ran says so instead of an age.
 func TestCostPanelFoldsNameTheirEmptyStates(t *testing.T) {
 	t.Parallel()
 
 	s := map[string]any{
 		"spend":          spendReading(),
 		"cost_providers": []any{},
-		"deepreview":     map[string]any{"schedules": []any{}},
 		"usage": map[string]any{
-			"window":           "24h",
-			"by_class_model":   []any{},
-			"deep_review_runs": []any{},
-			"top_beads":        []any{},
-			"over20":           []any{},
+			"window":         "24h",
+			"by_class_model": []any{},
+			"top_beads":      []any{},
+			"over20":         []any{},
 		},
 	}
 	dom := newPageDOM(t)
 	dom.call(t, "renderCost", s)
 
 	want := map[string]string{
-		"cost.byclass":    "no usage in the last 24h",
-		"cost.deepreview": "no deep review runs",
-		"cost.topbeads":   "no beads in the last 24h",
-		"cost.over20":     "none in the last 48h",
+		"cost.byclass":  "no usage in the last 24h",
+		"cost.topbeads": "no beads in the last 24h",
+		"cost.over20":   "none in the last 48h",
 	}
 	for key, text := range want {
 		lines := panelFoldLines(t, dom, key)
