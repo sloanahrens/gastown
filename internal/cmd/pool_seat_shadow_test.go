@@ -133,33 +133,44 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 			want:  true,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			town, db, batch := deadHookedSeatTown(t, "ember", "")
-			if tc.bead != "" {
-				db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
-			}
-			if tc.build != nil {
-				if err := tc.build(town); err != nil {
-					t.Fatalf("writing the seat's record: %v", err)
+	// Each row runs through the batch's read and through the sling's own seat
+	// read, poolPolecatSeatStateWith, which the batch's cache never fills: the
+	// silent-seat rule must answer both the same (gt-7ce4d8).
+	for _, path := range []string{"batch", "direct"} {
+		for _, tc := range cases {
+			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				town, db, batch := deadHookedSeatTown(t, "ember", "")
+				disposition := batch.disposition
+				if path == "direct" {
+					disposition = func(rig, name string) (poolSeatState, error) {
+						return poolPolecatSeatStateWith(town, rig, name, batch.seatReads(rig))
+					}
 				}
-			} else {
-				writeIntentRecord(t, seat, town, tc.record)
-			}
+				if tc.bead != "" {
+					db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
+				}
+				if tc.build != nil {
+					if err := tc.build(town); err != nil {
+						t.Fatalf("writing the seat's record: %v", err)
+					}
+				} else {
+					writeIntentRecord(t, seat, town, tc.record)
+				}
 
-			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, now)
-			if err != nil {
-				t.Fatalf("poolDeadHookedSessions: %v", err)
-			}
-			counted := false
-			for _, s := range seats {
-				counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
-			}
-			if counted != tc.want {
-				t.Fatalf("dead-hooked seats = %+v, want the seat counted %v", seats, tc.want)
-			}
-		})
+				seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), disposition, nil, now)
+				if err != nil {
+					t.Fatalf("poolDeadHookedSessions: %v", err)
+				}
+				counted := false
+				for _, s := range seats {
+					counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
+				}
+				if counted != tc.want {
+					t.Fatalf("dead-hooked seats = %+v, want the seat counted %v", seats, tc.want)
+				}
+			})
+		}
 	}
 	t.Run("a silent record that cannot be read keeps the seat", func(t *testing.T) {
 		t.Parallel()

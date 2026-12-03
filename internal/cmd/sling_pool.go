@@ -1145,10 +1145,21 @@ func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, rea
 		// with work_bead, turn_state and slung_bead all empty, so the session
 		// ended with nothing waiting to land and the seat does not count
 		// toward capacity. The facts are the batch's own read of the record
-		// (seat.record); a seat it did not read, and every other silent record,
-		// keeps the fail-open count.
-		if seat.recordRead && seat.record.Desired == intent.DesiredStop && !seat.record.Held &&
-			seat.record.WorkBead == "" && seat.record.TurnState == "" && seat.record.SlungBead == "" {
+		// (seat.record) or, for a read outside the batch, one read here; every
+		// other silent record keeps the fail-open count.
+		rec, recRead := seat.record, seat.recordRead
+		if !recRead && townRoot != "" {
+			// A seat read that did not come through the batch (the sling's own,
+			// poolPolecatSeatStateWith) holds no record yet: read the seat's own
+			// once here. An unreadable record fails loud and holds the seat.
+			f, err := seatfacts.Read(townRoot, polecatIntentSeat(rigName, polecatName))
+			if err != nil {
+				return poolSeatState{}, err
+			}
+			rec, recRead = f, true
+		}
+		if recRead && rec.Desired == intent.DesiredStop && !rec.Held &&
+			rec.WorkBead == "" && rec.TurnState == "" && rec.SlungBead == "" {
 			return poolSeatState{
 				DeadDisposition: polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSafeToNuke, Reason: "stopped"},
 				DeadRead:        true,
