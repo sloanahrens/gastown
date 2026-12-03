@@ -23,7 +23,9 @@ func TestPeekNamedReuse_AgreesWithTheGate(t *testing.T) {
 		wantParked  bool
 		wantHeld    string
 	}{
-		{name: "idle and clean"},
+		{name: "idle and clean", setup: func(t *testing.T, mgr *Manager, _ *polecatDB, name string) {
+			settleSeat(t, mgr, name)
+		}},
 		{
 			name: "parked",
 			setup: func(t *testing.T, mgr *Manager, _ *polecatDB, name string) {

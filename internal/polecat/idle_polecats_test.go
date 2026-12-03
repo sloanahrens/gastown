@@ -18,6 +18,9 @@ func TestIdlePolecats_YieldsEveryReusableSeatInOrder(t *testing.T) {
 		names[i] = fmt.Sprintf("p%02d", i)
 	}
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, names...)
+	for _, n := range names {
+		settleSeat(t, mgr, n)
+	}
 	parked := map[string]bool{"p00": true, "p01": true, "p17": true}
 	for n := range parked {
 		parkPolecat(t, mgr, n)

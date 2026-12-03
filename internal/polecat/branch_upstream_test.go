@@ -77,6 +77,7 @@ func TestAddWithForeignPolecatBaseDoesNotInheritUpstream(t *testing.T) {
 func TestReuseRepointsInheritedUpstream(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, added, w := canonicalWithPolecats(t, true, "toast")
+	settleSeat(t, mgr, "toast")
 	toast := added["toast"]
 	repo := w.repo(toast.ClonePath)
 	for key, value := range map[string]string{

@@ -1461,6 +1461,7 @@ func TestAddWithOptions_SetupCommandFailureRollsBack(t *testing.T) {
 func TestReuseIdlePolecat_RunsSetupCommand(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, added, _ := canonicalWithPolecats(t, true, "toast")
+	settleSeat(t, mgr, "toast")
 	polecat := added["toast"]
 	writeWispSetupCommand(t, mgr, "make setup")
 	scriptSetup(mgr, writeMarker("reuse-setup-marker", "setup"))
@@ -1515,6 +1516,7 @@ func TestFindIdlePolecat_AcceptsDoneCandidateWithZeroIdle(t *testing.T) {
 func TestReuseIdlePolecat_SetupCommandFailureCleansWorktree(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
+	settleSeat(t, mgr, "toast")
 	writeWispSetupCommand(t, mgr, "make setup")
 	scriptSetup(mgr, func(dir string) error {
 		if err := writeMarker("dirty-setup-marker", "dirty")(dir); err != nil {
@@ -1636,27 +1638,27 @@ func TestSetupShellCommand(t *testing.T) {
 // missing/unknown fail closed unconditionally (RecordedCleanupBlocks).
 //
 // gt-ui2x adds one narrow way out of that unconditional block, in
-// ResolveIgnoreCleanupStatus rather than in RecordedCleanupBlocks itself: an
-// agent bead that WAS successfully read (agentBeadRead — so hook_bead,
-// push_failed, mr_failed and active_mr below are verified facts, not unread
-// defaults) with a live-clean probe (liveGitProbeRan, gitSafe) and safe
-// hook/active-MR facts. See
-// TestWorkstateDispositionForPolecat_UnreadableAgentBeadStillFailsClosed for
-// the case that must NOT take this path: an unreadable bead leaves those
-// same facts unverified, so it keeps failing closed regardless of git state.
+// ResolveIgnoreCleanupStatus rather than in RecordedCleanupBlocks itself: a
+// seat record that answered (agentBeadRead — so hook_bead, push_failed,
+// mr_failed and active_mr below are verified facts, not unread defaults) with
+// a live-clean probe (liveGitProbeRan, gitSafe) and safe hook/active-MR facts.
+// See TestWorkstateDispositionForPolecat_UnreadableSeatRecordStillFailsClosed
+// for the case that must NOT take this path: an unreadable record leaves
+// those same facts unverified, so it keeps failing closed regardless of git
+// state.
 func TestWorkstateDispositionForPolecat_MissingCleanupStatusClearsOnVerifiedLiveGit(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
 
-	// A done turn whose record carries no cleanup_status, with the agent bead
-	// still readable (so agentBeadRead is true) and no hook, and the worktree
+	// A done turn whose record carries no cleanup_status, with the record
+	// answered (so agentBeadRead is true) and no hook, and the worktree
 	// itself locally clean, verified by workstateInputForPolecat's own live
 	// probe (GitStateSourceLive) — not a bypass of it.
 	seatrecord.Write(t, mgr.townRoot, "rig", "toast", seatrecord.Fields{AgentState: "done"})
 
 	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
 	if d.Verdict != WorkstateVerdictSafeToNuke {
-		t.Fatalf("WorkstateDispositionForPolecat() verdict = %s (reason=%s blockers=%v), want %s — a verified-clean live probe plus safe hook/MR must clear a missing cleanup_status on a seat whose agent bead was actually read",
+		t.Fatalf("WorkstateDispositionForPolecat() verdict = %s (reason=%s blockers=%v), want %s — a verified-clean live probe plus safe hook/MR must clear a missing cleanup_status on a seat whose record answered",
 			d.Verdict, d.Reason, d.Blockers, WorkstateVerdictSafeToNuke)
 	}
 	if !d.Reusable || !d.SafeToNuke {
@@ -1664,29 +1666,29 @@ func TestWorkstateDispositionForPolecat_MissingCleanupStatusClearsOnVerifiedLive
 	}
 }
 
-// TestWorkstateDispositionForPolecat_UnreadableAgentBeadStillFailsClosed is
-// the gt-14a regression test: an agent bead that could not be read at all
-// (the agent-bead read returns not-found as an absent bead, the same shape
-// as a lookup error) must keep failing closed, even with a locally clean
-// worktree.
-// Unlike the successfully-read case above, hook_bead, push_failed, mr_failed
-// and active_mr are all unverified here — there is nothing for
-// workstateInputForPolecat to have measured them from — so
-// ResolveIgnoreCleanupStatus's agentBeadRead precondition must not be met,
-// and the missing/unknown CleanupUnknown default set at the top of
-// workstateInputForPolecat must keep blocking.
-func TestWorkstateDispositionForPolecat_UnreadableAgentBeadStillFailsClosed(t *testing.T) {
+// TestWorkstateDispositionForPolecat_UnreadableSeatRecordStillFailsClosed is
+// the gt-14a regression test, now against the seat record the disposition
+// reads: a record that cannot be read at all must keep failing closed, even
+// with a locally clean worktree, and it sets GitCheckFailed. There is nothing
+// for workstateInputForPolecat to have measured hook_bead, push_failed,
+// mr_failed or active_mr from, so ResolveIgnoreCleanupStatus's agentBeadRead
+// precondition must not be met and the missing/unknown CleanupUnknown default
+// set at the top of workstateInputForPolecat must keep blocking.
+func TestWorkstateDispositionForPolecat_UnreadableSeatRecordStillFailsClosed(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
 
-	// The bead reads as not found, so the agent-bead read resolves to an
-	// absent bead — exactly the not-found shape workstateInputForPolecat must
-	// not treat as "safe to ignore the missing cleanup_status".
-	bd.forgetAgent(mgr.agentBeadID("toast"))
+	// A record that exists but cannot be parsed is the read-error shape the
+	// disposition must not treat as a free seat.
+	writeUnparseable(t, intentSeat(mgr.rig.Name, "toast").Path(mgr.townRoot))
+
+	if in := mgr.workstateInputForPolecat("toast", StateIdle, ""); !in.GitCheckFailed {
+		t.Fatal("workstateInputForPolecat() GitCheckFailed = false, want true for an unreadable seat record")
+	}
 
 	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
 	if d.Verdict != WorkstateVerdictNeedsRecovery {
-		t.Fatalf("WorkstateDispositionForPolecat() verdict = %s (reason=%s blockers=%v), want %s — an unreadable agent bead must fail closed even when local git looks clean",
+		t.Fatalf("WorkstateDispositionForPolecat() verdict = %s (reason=%s blockers=%v), want %s — an unreadable record must fail closed even when local git looks clean",
 			d.Verdict, d.Reason, d.Blockers, WorkstateVerdictNeedsRecovery)
 	}
 	if d.Reusable || d.SafeToNuke {
@@ -1704,13 +1706,13 @@ func TestWorkstateDispositionForPolecat_UnreadableAgentBeadStillFailsClosed(t *t
 // B, even though both worktrees see the identical raw `git stash list` output.
 func TestWorkstateDispositionForPolecat_StashScopedToOwningSeat(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, added, w := canonicalWithPolecats(t, false, "seata")
+	mgr, _, _, added, w := canonicalWithPolecats(t, false, "seata")
 	seatA := added["seata"]
-	seatB, err := mgr.AddWithOptions("seatb", AddOptions{})
-	if err != nil {
+	if _, err := mgr.AddWithOptions("seatb", AddOptions{}); err != nil {
 		t.Fatalf("AddWithOptions(seatb): %v", err)
 	}
-	bd.settleAgent(t, mgr.agentBeadID("seatb"), seatB.Branch)
+	settleSeat(t, mgr, "seata")
+	settleSeat(t, mgr, "seatb")
 	_ = w.repo(seatA.ClonePath).CleanForce()
 
 	// Stash uncommitted work on seat A's branch only. Both worktrees share the
@@ -1753,6 +1755,7 @@ func TestReuseIdlePolecatRefusesAClaimedSeat(t *testing.T) {
 		workB = "gt-claim-b"
 	)
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, seat)
+	settleSeat(t, mgr, seat)
 	mgr.spawnGraceWindow = 5 * time.Minute
 	bd.Seed(
 		beads.Issue{ID: workA, Title: "claimed by the first sling", Status: string(beads.StatusOpen)},
@@ -2487,6 +2490,7 @@ func (r *agentWriteRecorder) wrote(id string) bool {
 func TestAgentBeadRetireSeatReuseNoBead(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	settleSeat(t, mgr, "toast")
 	writes := &agentWriteRecorder{Client: mgr.agentBD}
 	mgr.agentBD = writes
 
@@ -3146,9 +3150,14 @@ func TestResolveSetupCommandPrecedence(t *testing.T) {
 func seatRecordClaim(t *testing.T, mgr *Manager, rigName, name, bead string, age time.Duration) {
 	t.Helper()
 	seatrecord.Write(t, mgr.townRoot, rigName, name, seatrecord.Fields{AgentState: "working", HookBead: bead})
-	rec, err := intent.Read(mgr.townRoot, intent.Seat{Rig: rigName, Role: "polecat", Name: name})
+	// A sling's claim is an open sling, not a turn end: clear any turn a prior
+	// settled record left, so seatfacts.State reads the claim and not the turn.
+	rec, err := intent.Update(mgr.townRoot, intent.Seat{Rig: rigName, Role: "polecat", Name: name}, func(r *intent.Record) error {
+		r.TurnState, r.WorkBead, r.TurnEndedAt = "", "", time.Time{}
+		return nil
+	})
 	if err != nil {
-		t.Fatalf("reading the intent record for %s/%s: %v", rigName, name, err)
+		t.Fatalf("clearing the turn for %s/%s: %v", rigName, name, err)
 	}
 	mgr.clock = clockwork.NewFakeClockAt(rec.SlungAt.Add(age))
 }
@@ -3413,6 +3422,9 @@ func TestSpawningClaimEntryPoints(t *testing.T) {
 		t.Helper()
 		mgr, _, bd, _, _ := canonicalWithPolecats(t, false, claimed, other)
 		mgr.spawnGraceWindow = 5 * time.Minute
+		// other's resting clean record: the work-state gate reads the record
+		// alone, so the settled bead alone leaves it a seat with no facts.
+		settleSeat(t, mgr, other)
 		bd.Seed(beads.Issue{ID: workID, Title: "claimed work", Status: string(beads.StatusOpen)})
 		// seatRecordClaim dates the sling from the record, so no wall-clock time
 		// is measured: 30 s is inside the 5m window.

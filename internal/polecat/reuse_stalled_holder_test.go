@@ -24,6 +24,7 @@ const stalledBead = "gt-x"
 func stalledHolderFixture(t *testing.T, labels []string) (mgr *Manager, w *world, alpha, beta *Polecat, heldBranch, tip string) {
 	t.Helper()
 	mgr, mayorRig, bd, added, w := canonicalWithPolecats(t, false, "alpha", "beta")
+	settleSeat(t, mgr, "alpha")
 	alpha, beta = added["alpha"], added["beta"]
 
 	tip = w.rev(t, mayorRig, "origin/main")

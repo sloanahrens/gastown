@@ -519,7 +519,7 @@ func TestNewWorkstateInputRealisticCleanPolecatStillClears(t *testing.T) {
 // gt-ui2x acceptance case: a seat whose cleanup_status was never recorded
 // (gt done crashed before self-reporting, or predates the field) must not be
 // stuck in NEEDS_RECOVERY forever just because nothing ever answers for it.
-// Once the agent bead has actually been read (AgentBeadRead — so hook_bead,
+// Once the seat record has answered (AgentBeadRead — so hook_bead,
 // push_failed, mr_failed and active_mr are verified facts, not unread
 // defaults) and a live git probe measures the worktree clean, that
 // combination is the verified path CanIgnoreStaleCleanupStatus's narrow
@@ -548,11 +548,11 @@ func TestNewWorkstateInputMissingCleanupStatusClearsOnLiveCleanProbe(t *testing.
 // TestNewWorkstateInputMissingCleanupStatusStillBlocksWithoutAgentBeadRead is
 // the gt-14a regression case at the NewWorkstateInput level: the same
 // clean-live-probe facts as the acceptance case above, but WITHOUT
-// AgentBeadRead, must still fail closed. This is what an unreadable or
-// not-found agent bead looks like (workstateInputForPolecat and
-// checkRecoveryForPolecat both leave AgentBeadRead at its zero value, false,
-// in that case) — hook_bead/push_failed/mr_failed/active_mr are unverified,
-// so a clean local git check alone must not promote the missing status.
+// AgentBeadRead, must still fail closed. This is what an unreadable or silent
+// seat record looks like (workstateInputForPolecat leaves AgentBeadRead at its
+// zero value, false, in that case) — hook_bead/push_failed/mr_failed/active_mr
+// are unverified, so a clean local git check alone must not promote the
+// missing status.
 func TestNewWorkstateInputMissingCleanupStatusStillBlocksWithoutAgentBeadRead(t *testing.T) {
 	t.Parallel()
 	facts := WorkstateFacts{
@@ -561,7 +561,7 @@ func TestNewWorkstateInputMissingCleanupStatusStillBlocksWithoutAgentBeadRead(t 
 		HookBeadSafe:   true,
 		Branch:         "polecat/opal",
 		GitStateSource: GitStateSourceLive,
-		// AgentBeadRead left false: the agent bead was never actually read.
+		// AgentBeadRead left false: the seat record never answered.
 	}
 	d := DecideWorkstate(NewWorkstateInput(facts))
 	if d.SafeToNuke || d.Verdict != WorkstateVerdictNeedsRecovery {

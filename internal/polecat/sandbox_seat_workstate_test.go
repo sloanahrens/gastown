@@ -47,7 +47,7 @@ func TestWorkstateDispositionForASandboxSeat(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			mgr, _, bd, added, w := canonicalWithPolecats(t, true, "toast")
+			mgr, _, _, added, w := canonicalWithPolecats(t, true, "toast")
 			p := added["toast"]
 			// The host worktree holds a commit that is on no remote, unless the
 			// case pushes it as the sandbox's own work.
@@ -58,7 +58,7 @@ func TestWorkstateDispositionForASandboxSeat(t *testing.T) {
 				}
 			}
 			w.checkout(t, p.ClonePath)
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.Agent = tt.agent; f.Branch = p.Branch })
+			writeSeatAndSandbox(t, mgr, "toast", tt.agent, p.Branch, "", "")
 			var asked []string
 			mgr.sandboxSeat = func(agent, session string) (LiveGitState, bool) {
 				asked = append(asked, agent+"|"+session)
@@ -270,11 +270,7 @@ func TestGoneSandboxSeatIsHeldByItsHookBead(t *testing.T) {
 			if err := bd.Fake.Update("gt-work", beads.UpdateOptions{Status: &tt.status}); err != nil {
 				t.Fatal(err)
 			}
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-				f.Agent = "deepseek-flash-sandbox"
-				f.Branch = p.Branch
-				f.HookBead = "gt-work"
-			})
+			writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", p.Branch, "gt-work", "")
 			mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 				return SandboxSeatGitState("", false, nil, "sb"), true
 			}
@@ -296,9 +292,9 @@ func TestGoneSandboxSeatIsHeldByItsHookBead(t *testing.T) {
 // host seat, so the default path is closed as well as the injected one.
 func TestManagerDefaultSandboxSeatProbeFailsClosed(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
 	mgr.townRoot = writeTownSettings(t, `{not json`)
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.Agent = "deepseek-flash-sandbox" })
+	writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", "", "", "")
 
 	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
 
@@ -358,9 +354,7 @@ func TestWorkstateDispositionOfAGoneSandboxSeatTellsLostWork(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-				f.Agent, f.Branch, f.HookBead, f.LastSourceIssue = "deepseek-flash-sandbox", branch, tt.hook, tt.source
-			})
+			writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", branch, tt.hook, tt.source)
 			mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 				return SandboxSeatGitState("", false, nil, "sb"), true
 			}
@@ -560,9 +554,7 @@ func TestWorkstateDispositionOfASandboxSeatWithNoBranchTellsItsLanding(t *testin
 				mgr.rig.Path = t.TempDir()
 			}
 			// The agent bead records no branch: the seat left only its issue.
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-				f.Agent, f.Branch, f.HookBead, f.LastSourceIssue = "deepseek-flash-sandbox", "", "", "gt-work"
-			})
+			writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", "", "", "gt-work")
 			mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 				return SandboxSeatGitState("", false, nil, "sb"), true
 			}
@@ -623,9 +615,7 @@ func TestSandboxSeatUnlandedBranchOnOrigin(t *testing.T) {
 			if tt.noRepo {
 				mgr.rig.Path = t.TempDir()
 			}
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-				f.Agent, f.Branch, f.HookBead, f.LastSourceIssue = "deepseek-flash-sandbox", "", "", "gt-work"
-			})
+			writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", "", "", "gt-work")
 			mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 				return SandboxSeatGitState("", false, nil, "sb"), true
 			}
@@ -650,7 +640,7 @@ func TestSandboxSeatUnlandedBranchOnOrigin(t *testing.T) {
 // (gt-zgoo3).
 func TestSandboxGoneWithEveryCommitOnOriginIsNotGitCheckFailed(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, added, w := canonicalWithPolecats(t, true, "toast")
+	mgr, _, _, added, w := canonicalWithPolecats(t, true, "toast")
 	p := added["toast"]
 	// The sandbox pushed this commit; the host worktree holds the same patch
 	// under a rewritten SHA, so only patch identity (git cherry) sees that
@@ -663,9 +653,7 @@ func TestSandboxGoneWithEveryCommitOnOriginIsNotGitCheckFailed(t *testing.T) {
 	w.SetRef(t, p.ClonePath, "refs/heads/"+p.Branch, base)
 	w.Commit(t, p.ClonePath, p.Branch, "the host's copy of the fix", map[string]string{"fix.txt": "x\n"})
 	w.checkout(t, p.ClonePath)
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-		f.Agent, f.Branch = "deepseek-flash-sandbox", p.Branch
-	})
+	writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", p.Branch, "", "")
 	mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 		return SandboxSeatGitState("", false, nil, "sb"), true
 	}
@@ -685,7 +673,7 @@ func TestSandboxGoneWithEveryCommitOnOriginIsNotGitCheckFailed(t *testing.T) {
 // the pushed branch, is a blocker that names the unique commit count.
 func TestSandboxGoneWithAUniqueCommitStillBlocks(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, added, w := canonicalWithPolecats(t, true, "toast")
+	mgr, _, _, added, w := canonicalWithPolecats(t, true, "toast")
 	p := added["toast"]
 	base := w.rev(t, p.ClonePath, "main")
 	// The sandbox pushed one commit; the host worktree holds a different one.
@@ -696,9 +684,7 @@ func TestSandboxGoneWithAUniqueCommitStillBlocks(t *testing.T) {
 	w.SetRef(t, p.ClonePath, "refs/heads/"+p.Branch, base)
 	w.Commit(t, p.ClonePath, p.Branch, "only the host has this", map[string]string{"host.txt": "y\n"})
 	w.checkout(t, p.ClonePath)
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-		f.Agent, f.Branch = "deepseek-flash-sandbox", p.Branch
-	})
+	writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", p.Branch, "", "")
 	mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 		return SandboxSeatGitState("", false, nil, "sb"), true
 	}
@@ -757,7 +743,7 @@ func TestGoneSandboxMissingWorktreeWithUnpushedLocalBranchBlocks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			mgr, mayorRig, bd, added, w := canonicalWithPolecats(t, true, "toast")
+			mgr, mayorRig, _, added, w := canonicalWithPolecats(t, true, "toast")
 			p := added["toast"]
 			w.Commit(t, p.ClonePath, p.Branch, "only the host has this", map[string]string{"host.txt": "y\n"})
 			w.checkout(t, p.ClonePath)
@@ -767,9 +753,7 @@ func TestGoneSandboxMissingWorktreeWithUnpushedLocalBranchBlocks(t *testing.T) {
 			if err := os.RemoveAll(p.ClonePath); err != nil {
 				t.Fatal(err)
 			}
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-				f.Agent, f.Branch = "deepseek-flash-sandbox", p.Branch
-			})
+			writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", p.Branch, "", "")
 			mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 				return SandboxSeatGitState("", false, nil, "sb"), true
 			}
@@ -826,12 +810,10 @@ func TestGoneSandboxWithHostWorktreeDirtOrStashBlocks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			mgr, _, bd, added, w := canonicalWithPolecats(t, true, "toast")
+			mgr, _, _, added, w := canonicalWithPolecats(t, true, "toast")
 			p := added["toast"]
 			tt.mutate(t, w, p.ClonePath)
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-				f.Agent, f.Branch = "deepseek-flash-sandbox", p.Branch
-			})
+			writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", p.Branch, "", "")
 			mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 				return SandboxSeatGitState("", false, nil, "sb"), true
 			}
@@ -864,9 +846,7 @@ func managerGoneSeatJudgedBranch(t *testing.T, judgedBranch string, onOrigin boo
 	}
 	// The gateway's gone answer carries the judged branch; the host worktree is
 	// left to be measured for real and the bead records none.
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-		f.Agent, f.Branch, f.HookBead, f.LastSourceIssue = "deepseek-flash-sandbox", "", "", "gt-work"
-	})
+	writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", "", "", "gt-work")
 	mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 		return SandboxSeatGitState(judgedBranch, false, nil, "sb"), true
 	}
@@ -911,14 +891,12 @@ func TestManagerGoneSeatBranchOtherRows(t *testing.T) {
 // host worktree is not consulted, and the running sandbox is the git state.
 func TestRunningSandboxSeatKeepsTodaysGitCheckFailed(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, added, w := canonicalWithPolecats(t, true, "toast")
+	mgr, _, _, added, w := canonicalWithPolecats(t, true, "toast")
 	p := added["toast"]
 	// A stale host commit proves the running seat is not judged from it.
 	w.Commit(t, p.ClonePath, p.Branch, "only the sandbox pushed this", map[string]string{"stale.txt": "x\n"})
 	w.checkout(t, p.ClonePath)
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-		f.Agent, f.Branch = "deepseek-flash-sandbox", p.Branch
-	})
+	writeSeatAndSandbox(t, mgr, "toast", "deepseek-flash-sandbox", p.Branch, "", "")
 	mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 		return SandboxSeatGitState("", true, nil, "sb"), true
 	}

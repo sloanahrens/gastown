@@ -15,6 +15,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 	"github.com/steveyegge/gastown/internal/tmux/tmuxfake"
 	"github.com/steveyegge/gastown/internal/util"
 )
@@ -301,6 +303,35 @@ func (db *polecatDB) forgetAgent(id string) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	db.hidden[id] = true
+}
+
+// settleSeat writes name's resting clean intent record: a clean turn end.
+// The work-state gate reads the record alone, so a seat settled only on its
+// agent bead reads as no facts and fails closed. The turn state is
+// awaiting-gate, the one loadFromBeads leaves Idle (it maps only done to
+// StateDone), so a settled seat keeps the idle reuse path.
+func settleSeat(t *testing.T, m *Manager, name string) {
+	t.Helper()
+	seatrecord.Write(t, m.townRoot, m.rig.Name, name, seatrecord.Fields{AgentState: "awaiting-gate", CleanupStatus: "clean"})
+}
+
+// writeSeatAndSandbox writes the intent-record facts and the sandbox branch a
+// workstate reader now reads, standing in for the retired agent bead. An empty
+// branch writes no sandbox record.
+func writeSeatAndSandbox(t *testing.T, m *Manager, name, agent, branch, hook, lastWork string) {
+	t.Helper()
+	seatrecord.Write(t, m.townRoot, m.rig.Name, name, seatrecord.Fields{
+		AgentState: "done", CleanupStatus: "clean", HookBead: hook,
+		Agent: agent, LastSourceIssue: lastWork,
+	})
+	if branch == "" {
+		return
+	}
+	if err := session.WriteSandboxRecord(m.townRoot, session.SandboxRecord{
+		Session: m.sessionName(name), Rig: m.rig.Name, Polecat: name, Branch: branch,
+	}); err != nil {
+		t.Fatalf("writing the sandbox record for %s: %v", name, err)
+	}
 }
 
 // idleSeatNames is the name of every seat IdlePolecats yields, in order.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // Landed work is not work in flight: the commits that look unpushed are the
@@ -178,7 +179,7 @@ func TestWorkstateDispositionForPolecatLandedUnpushedSeat(t *testing.T) {
 				w.SetRef(t, mayorRig, land.LandedRef("gt-seat"), head)
 			}
 			// No recorded cleanup_status: only the live probe can clear the seat.
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.CleanupStatus = ""; f.Branch = branch })
+			seatrecord.Write(t, mgr.townRoot, mgr.rig.Name, "toast", seatrecord.Fields{AgentState: "done"})
 
 			d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
 			if d.Verdict != tt.wantVerdict || d.Reason != tt.wantReason {

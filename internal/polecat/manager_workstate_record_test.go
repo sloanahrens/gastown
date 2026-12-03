@@ -10,8 +10,9 @@ import (
 )
 
 // The work-state decision folds a seat's record in before classifying the
-// hook (gt-r6dlhx): the record's bead decides, and survives a lost agent bead;
-// a silent record keeps the bead's answer; an unreadable one holds the seat.
+// hook (gt-r6dlhx): the record's bead decides. A silent record is a seat with
+// no facts (agent bead retirement, 2026-12-01), and an unreadable one holds
+// the seat.
 
 func TestManagerWorkstateRecordHook(t *testing.T) {
 	t.Parallel()
@@ -41,8 +42,28 @@ func TestManagerWorkstateRecordSilent(t *testing.T) {
 	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.HookBead = "gt-agent" })
 	writeSeatRecord(t, mgr, "toast", intent.Record{LastWorkBead: "gt-last"})
 	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
-	if blockers := strings.Join(d.Blockers, "\n"); !strings.Contains(blockers, "gt-agent") {
-		t.Fatalf("blockers = %v, want a silent record to keep the agent bead's gt-agent", d.Blockers)
+	blockers := strings.Join(d.Blockers, "\n")
+	if d.Reusable || d.SafeToNuke || strings.Contains(blockers, "gt-agent") {
+		t.Fatalf("verdict = %s reusable=%v safe=%v blockers = %v, want a silent record to ignore the agent bead's gt-agent and hold the seat", d.Verdict, d.Reusable, d.SafeToNuke, d.Blockers)
+	}
+}
+
+// TestAgentBeadRetireWorkstateInputRecordOnly: a silent record beside a clean
+// agent bead is a seat with no facts, so the work-state input reads
+// CleanupUnknown with AgentBeadRead false — IgnoreCleanupStatus, which the
+// agentBeadRead hatch would grant on a live-clean probe, stays false (agent
+// bead retirement, 2026-12-01).
+func TestAgentBeadRetireWorkstateInputRecordOnly(t *testing.T) {
+	t.Parallel()
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.CleanupStatus = "clean" })
+
+	in := mgr.workstateInputForPolecat("toast", StateIdle, "")
+	if in.CleanupStatus != CleanupUnknown {
+		t.Fatalf("CleanupStatus = %q, want %q for a silent record beside a clean bead", in.CleanupStatus, CleanupUnknown)
+	}
+	if in.IgnoreCleanupStatus {
+		t.Fatal("IgnoreCleanupStatus = true, want false: a silent record is a seat with no facts")
 	}
 }
 
@@ -90,9 +111,9 @@ func TestManagerWorkstateRecordReuse(t *testing.T) {
 	}
 }
 
-// TestManagerWorkstateRecordAgentReadFails: the agent bead read fails, and the
-// record still names the hook, so the reuse gate holds the seat on it instead
-// of reading a free seat from the failed read (gt-r6dlhx).
+// TestManagerWorkstateRecordAgentReadFails: the bead at the seat's agent id is
+// not an agent bead, but the record names the hook, so the reuse gate holds the
+// seat on it. The bead itself is no longer read (agent bead retirement, 2026-12-01).
 func TestManagerWorkstateRecordAgentReadFails(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")

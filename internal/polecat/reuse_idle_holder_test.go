@@ -26,6 +26,8 @@ func dirtyWorktree(t *testing.T, dir string) {
 func idleHolderFixture(t *testing.T) (mgr *Manager, w *world, alpha, beta *Polecat, heldBranch, tip string) {
 	t.Helper()
 	mgr, mayorRig, _, added, w := canonicalWithPolecats(t, false, "alpha", "beta")
+	settleSeat(t, mgr, "alpha")
+	settleSeat(t, mgr, "beta")
 	alpha, beta = added["alpha"], added["beta"]
 
 	tip = w.rev(t, mayorRig, "origin/main")
