@@ -112,6 +112,7 @@ func TestNoBeadAccessSeatEndWritesTheReadyBlockFromTheOutbox(t *testing.T) {
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	seedSeatBead(t, f, "")
 	writeSeatOutbox(t, f.town, seatOutboxSubmission(), "")
 
@@ -142,6 +143,7 @@ func TestNoBeadAccessSeatEndReadyBlockRetiresTheReviewLabels(t *testing.T) {
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	seedSeatBead(t, f, "")
 	if err := f.agentDB.Update(endBead, beads.UpdateOptions{
 		AddLabels: []string{land.LabelRework, land.LabelOverseerReviewed},
@@ -186,6 +188,7 @@ func TestNoBeadAccessSeatEndKeepsTheSeatForAReadyLabelThatDidNotPersist(t *testi
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	seedSeatBead(t, f, "")
 	var logs strings.Builder
 	f.host.d.logger = log.New(&logs, "", 0)
@@ -234,6 +237,7 @@ func TestNoBeadAccessSeatEndKeepsTheSeatForAReadyWriteItCannotReadBack(t *testin
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	seedSeatBead(t, f, "")
 	var logs strings.Builder
 	f.host.d.logger = log.New(&logs, "", 0)
@@ -275,6 +279,7 @@ func TestNoBeadAccessSeatEndKeepsTheSeatForARefusedReadyWrite(t *testing.T) {
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	seedSeatBead(t, f, "")
 	var logs strings.Builder
 	f.host.d.logger = log.New(&logs, "", 0)

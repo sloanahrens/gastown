@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/session"
 )
 
 // The branch the seat landed on and the other bead it was slung to afterwards.
@@ -82,7 +84,7 @@ func TestMovedOnSeat(t *testing.T) {
 		name string
 		// branch is the agent bead's branch; the default is another bead.
 		branch string
-		// noAgentBead leaves the seat's agent bead uncreated.
+		// noAgentBead leaves the seat's facts unrecorded.
 		noAgentBead bool
 		// badRecord writes an unreadable record instead of the landed keep.
 		badRecord bool
@@ -90,11 +92,11 @@ func TestMovedOnSeat(t *testing.T) {
 		absentRecord bool
 		// notKeep seeds a record the branch guard did not write.
 		notKeep bool
-		// failShow makes the agent bead read fail.
-		failShow    error
-		wantMovedOn bool
-		wantLanded  string
-		wantErr     string
+		// badSeatRecord leaves the seat's intent record unreadable.
+		badSeatRecord bool
+		wantMovedOn   bool
+		wantLanded    string
+		wantErr       string
 	}{
 		{name: "an absent record", absentRecord: true, branch: movedOnOther},
 		{name: "another keep", notKeep: true, branch: movedOnOther},
@@ -102,10 +104,10 @@ func TestMovedOnSeat(t *testing.T) {
 		{name: "a seat on the landed bead", branch: movedOnLanded, wantLanded: movedOnLandedBead},
 		{name: "a record that cannot be read", badRecord: true, branch: movedOnOther,
 			wantErr: "cannot re-read its kept record"},
-		{name: "an agent bead that cannot be read", branch: movedOnOther,
-			failShow: errors.New("store unavailable"), wantErr: "cannot read its agent bead"},
-		{name: "an absent agent bead", noAgentBead: true, branch: movedOnOther, wantLanded: movedOnLandedBead},
-		{name: "an agent bead with an empty branch", branch: "", wantLanded: movedOnLandedBead},
+		{name: "an intent record that cannot be read", branch: movedOnOther,
+			badSeatRecord: true, wantErr: "cannot read its intent record"},
+		{name: "an absent seat record", noAgentBead: true, branch: movedOnOther, wantLanded: movedOnLandedBead},
+		{name: "a sandbox record with an empty branch", branch: "", wantLanded: movedOnLandedBead},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,10 +133,10 @@ func TestMovedOnSeat(t *testing.T) {
 			}
 			if !tt.noAgentBead {
 				p.seatFields.Branch = tt.branch
-				p.seedAgent()
+				seedMovedOnSeatBead(t, p.seatEndFake, endRig, endPolecat)
 			}
-			if tt.failShow != nil {
-				p.agentDB.FailWith("show", tt.failShow)
+			if tt.badSeatRecord {
+				p.brokenRecord()
 			}
 
 			movedOn, landed, err := p.host.movedOnSeat(endRig, endPolecat, path)
@@ -163,6 +165,7 @@ func movedOnPatrol(t *testing.T, branch string, landed bool) (*keptSeatPatrol, s
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
 	p.seatFields.Branch = branch
 	p.seedAgent()
+	p.seedSandboxBranch()
 	seedMovedOnRecord(t, p, seatWorksKeepPrefix+branch+", not the landed "+movedOnLanded, landed)
 	path, err := keptSandboxSeatPath(p.town, endRig, endPolecat)
 	if err != nil {
@@ -210,9 +213,17 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 		{name: "a keep that is not the branch guard's", wantRecord: true,
 			setup: func(t *testing.T, p *keptSeatPatrol) { seedMovedOnRecord(t, p, keptSeatReason, true) }},
 		{name: "an unlanded landing", unlanded: true, wantRecord: true},
-		{name: "an agent bead that cannot be read", passes: 2, wantRecord: true,
-			setup:   func(_ *testing.T, p *keptSeatPatrol) { p.agentDB.FailWith("show", errors.New("store unavailable")) },
-			wantLog: "kept record of " + endRig + "/" + endPolecat + " kept: cannot read its agent bead: store unavailable"},
+		{name: "an intent record that cannot be read", passes: 2, wantRecord: true,
+			setup: func(t *testing.T, p *keptSeatPatrol) {
+				path := endRecordSeat.Path(p.town)
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantLog: "kept record of " + endRig + "/" + endPolecat + " kept: cannot read its intent record"},
 		{name: "a removal that fails", wantRecord: true,
 			setup: func(_ *testing.T, p *keptSeatPatrol) {
 				p.host.removeKeptSeat = func(string, string, string) error { return errors.New("registry is read-only") }
@@ -237,13 +248,18 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 				return fn()
 			},
 			wantLog: "kept: cannot re-read its kept record"},
-		{name: "an agent bead that cannot be read under the lock", wantRecord: true,
-			lock: func(_ *testing.T, p *keptSeatPatrol, _ string, fn func() error) error {
-				p.agentDB.FailWith("show", errors.New("store unavailable"))
-				defer p.agentDB.FailWith("show", nil)
+		{name: "an intent record that cannot be read under the lock", wantRecord: true,
+			lock: func(t *testing.T, p *keptSeatPatrol, _ string, fn func() error) error {
+				path := endRecordSeat.Path(p.town)
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					return err
+				}
+				if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+					return err
+				}
 				return fn()
 			},
-			wantLog: "kept: cannot read its agent bead: store unavailable"},
+			wantLog: "kept: cannot read its intent record"},
 		{name: "a kept-seat store that cannot be listed", wantRecord: false,
 			setup: func(t *testing.T, p *keptSeatPatrol) {
 				dir := keptSandboxSeatsDir(p.town)
@@ -332,10 +348,20 @@ func TestPatrolScanMovedOnRejudgedUnderLock(t *testing.T) {
 // always the one read first.
 const movedOnWaitedPolecat = "beryl"
 
-// seedMovedOnSeatBead writes seat rig/name's agent bead with the branch the
-// caller set, so the seat is a moved-on keep or a takeover.
+// seedMovedOnSeatBead writes seat rig/name's facts to its intent record and the
+// branch to its sandbox record, and its agent bead, so the seat is a moved-on
+// keep or a takeover. The seat end reads the intent record and the sandbox
+// record; the agent bead stays for the readers that still take their facts from
+// it.
 func seedMovedOnSeatBead(t *testing.T, f *seatEndFake, rig, name string) {
 	t.Helper()
+	writeSeatRecordFor(t, f.town, rig, name, f.seatFields)
+	if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
+		Session: f.host.sessionName(rig, name), Rig: rig, Polecat: name,
+		Gateway: "gw1", Branch: f.seatFields.Branch,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, f.town)
 	if _, err := f.agentDB.Create(beads.CreateOptions{
 		ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
@@ -528,6 +554,7 @@ func TestMovedOnGatewaySilentKeepIsDropped(t *testing.T) {
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
 	p.seatFields.Branch = movedOnOther
 	p.seedAgent()
+	p.seedSandboxBranch()
 	seedGatewayKeep(t, p, true)
 	tallyKey := gatewayTallyKey(endRig, endPolecat)
 	p.host.d.gatewayTallies = map[string]gatewayTally{tallyKey: {tries: 3}}
@@ -543,8 +570,8 @@ func TestMovedOnGatewaySilentKeepIsDropped(t *testing.T) {
 }
 
 // The same gateway-silent keep is kept when the seat still works the landed
-// bead, when the landing is not Landed, and when the agent bead cannot be read;
-// a kept record's tally is left as it was (gt-29kb5p).
+// bead, when the landing is not Landed, and when the intent record cannot be
+// read; a kept record's tally is left as it was (gt-29kb5p).
 func TestMovedOnGatewaySilentKeepStays(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -553,24 +580,24 @@ func TestMovedOnGatewaySilentKeepStays(t *testing.T) {
 		branch string
 		// landed is whether the record's landing proves the work landed.
 		landed bool
-		// failShow makes the agent bead read fail.
-		failShow error
-		wantLog  string
+		// badSeatRecord leaves the seat's intent record unreadable.
+		badSeatRecord bool
+		wantLog       string
 	}{
 		{name: "the seat still on the landed bead", branch: movedOnLanded, landed: true},
 		{name: "the landing is not Landed", branch: movedOnOther, landed: false},
-		{name: "the agent bead cannot be read", branch: movedOnOther, landed: true,
-			failShow: errors.New("store unavailable"),
-			wantLog:  "kept record of " + endRig + "/" + endPolecat + " kept: cannot read its agent bead: store unavailable"},
+		{name: "the intent record cannot be read", branch: movedOnOther, landed: true,
+			badSeatRecord: true,
+			wantLog:       "kept record of " + endRig + "/" + endPolecat + " kept: cannot read its intent record"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
 			p.seatFields.Branch = tt.branch
-			p.seedAgent()
-			if tt.failShow != nil {
-				p.agentDB.FailWith("show", tt.failShow)
+			seedMovedOnSeatBead(t, p.seatEndFake, endRig, endPolecat)
+			if tt.badSeatRecord {
+				p.brokenRecord()
 			}
 			seedGatewayKeep(t, p, tt.landed)
 			tallyKey := gatewayTallyKey(endRig, endPolecat)

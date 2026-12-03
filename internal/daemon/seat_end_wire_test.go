@@ -76,7 +76,7 @@ func TestSeatEndRecordWire(t *testing.T) {
 			if tt.exists {
 				f.host.sandboxExists = func(string, string) (bool, error) { return true, nil }
 				f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
-				if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1", CreatedAt: start}); err != nil {
+				if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1", Branch: f.seatFields.Branch, CreatedAt: start}); err != nil {
 					t.Fatal(err)
 				}
 			}

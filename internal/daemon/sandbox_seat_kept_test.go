@@ -35,6 +35,7 @@ func keptSeatScenario(t *testing.T, now time.Time) (*seatEndFake, *clockwork.Fak
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	clk := clockwork.NewFakeClockAt(now)
 	f.host.d.clock = clk
 	return f, clk
@@ -172,9 +173,9 @@ func TestKeptSeatRecordGoesWhenTheSeatIsRemoved(t *testing.T) {
 			},
 		},
 		{
-			name: "the agent bead is gone",
+			name: "the seat record is silent",
 			change: func(f *seatEndFake) {
-				if err := f.agentDB.DeleteIssues(f.agentBead); err != nil {
+				if err := intent.Remove(f.town, endRecordSeat); err != nil {
 					f.t.Fatal(err)
 				}
 			},

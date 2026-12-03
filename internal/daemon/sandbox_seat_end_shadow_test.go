@@ -25,6 +25,14 @@ func (f *seatEndFake) retiredHolding(workBead string) {
 		if err := intent.MarkSubmitted(f.town, seat, workBead, "test", testEpoch); err != nil {
 			f.t.Fatal(err)
 		}
+		if _, err := intent.Update(f.town, seat, func(r *intent.Record) error {
+			// A record that still names its work bead holds it: it is not a
+			// finished turn, whose work bead gt done already cleared.
+			r.TurnState = ""
+			return nil
+		}); err != nil {
+			f.t.Fatal(err)
+		}
 	}
 	if _, err := intent.Update(f.town, seat, func(r *intent.Record) error {
 		r.Desired = intent.DesiredStop
@@ -65,7 +73,7 @@ func TestAgentBeadRetireSeatEndKeepsUnreadableRecord(t *testing.T) {
 			t.Fatalf("pass %d removed the seat on a record it cannot read:\n%s", i, logs.String())
 		}
 	}
-	if want := "kept: cannot read its agent bead: cannot read its intent record"; !strings.Contains(logs.String(), want) {
+	if want := "kept: cannot read its intent record"; !strings.Contains(logs.String(), want) {
 		t.Errorf("log does not keep the seat on the unreadable record (%q):\n%s", want, logs.String())
 	}
 }
@@ -88,11 +96,6 @@ func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 		wantRemoved bool
 		wantLine    string
 	}{
-		{
-			name: "a silent record answers no hook even when the agent bead names one",
-			hook: endBead, landing: landed, wantRemoved: true,
-			wantLine: "removed its host directories: the seat is finished",
-		},
 		{
 			name:     "the record's work bead answers over an empty agent hook",
 			workBead: endBead, landing: landed,
@@ -120,6 +123,7 @@ func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 			f := newSeatEndFake(t)
 			f.seatFields.HookBead = tt.hook
 			f.seedAgent()
+			f.seedSandboxBranch()
 			f.retiredHolding(tt.workBead)
 			var logs strings.Builder
 			f.host.d.logger = log.New(&logs, "", 0)

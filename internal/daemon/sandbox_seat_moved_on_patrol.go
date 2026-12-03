@@ -27,11 +27,11 @@ func movedOnKeep(rec keptSandboxSeatRecord) bool {
 	return rec.Landing != nil && rec.Landing.Landed && movedOnKeepReason(rec.Reason)
 }
 
-// movedOnSeat reads the kept record at path and the seat's agent bead and
+// movedOnSeat reads the kept record at path and the seat's intent record and
 // reports whether the seat works another bead than the one that landed, and
 // which bead landed. A record an earlier pass removed, one for another keep,
-// and a record or bead that cannot be read are no moved-on keep; an error is a
-// read that failed, never a keep.
+// and a record that cannot be read are no moved-on keep; an error is a read
+// that failed, never a keep.
 func (h *patrolScanHost) movedOnSeat(rig, name, path string) (movedOn bool, landed string, err error) {
 	rec, err := readKeptSandboxSeatRecord(path)
 	if err != nil {
@@ -45,7 +45,7 @@ func (h *patrolScanHost) movedOnSeat(rig, name, path string) (movedOn bool, land
 	}
 	fields, err := h.seatAgentFields(rig, name)
 	if err != nil {
-		return false, "", fmt.Errorf("cannot read its agent bead: %w", err)
+		return false, "", err
 	}
 	return fields != nil && seatMovedOn(strings.TrimSpace(fields.Branch), rec.Landing.BeadID), rec.Landing.BeadID, nil
 }
@@ -71,11 +71,10 @@ func movedOnAfter(seat KeptSandboxSeat, cursor string) bool {
 // never be satisfied and would keep raising an attention item for a seat that is
 // gone (gt-29kb5p). A record this pass does not drop keeps it: one for another
 // reason, one whose landing is unlanded, a seat still on the landed bead (a
-// takeover), a record or agent bead that cannot be read, and a removal that
-// fails.
+// takeover), a record that cannot be read, and a removal that fails.
 //
 // Every record is judged twice: here, and again inside the seat lock the sling
-// and the seat's end take, where the record and the agent bead are re-read. A
+// and the seat's end take, where the record and the intent record are re-read. A
 // seat taken over to the landed bead in between therefore keeps its record.
 //
 // One tick reads at most the record walk's budget of kept records, so a town
@@ -121,8 +120,8 @@ func (h *patrolScanHost) dropMovedOnKeptSeats() {
 // dropMovedOnKeptSeat judges one seat's kept record and, when the seat works
 // another bead than the one that landed, drops it under the seat lock and
 // clears the seat's silent-gateway tally, so a released seat raises no item on
-// its own. A keep it cannot settle logs once, so a seat whose agent bead stays
-// unreadable is not re-reported on every tick.
+// its own. A keep it cannot settle logs once, so a seat whose intent record
+// stays unreadable is not re-reported on every tick.
 func (h *patrolScanHost) dropMovedOnKeptSeat(rig, name string) {
 	key := movedOnLogPrefix + rig + "/" + name
 	path, err := keptSandboxSeatPath(h.town(), rig, name)

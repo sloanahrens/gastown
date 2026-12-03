@@ -93,10 +93,10 @@ func (b *gatewayAskBudget) takeDrop() bool {
 //
 // A held sandbox the gateway reports Stopped is ended on its phase, not its
 // marker, and only when its seat's end is recorded with landing facts that prove
-// the work landed and its agent bead records that work as safe. A Stopped
+// the work landed and its intent record records that work as safe. A Stopped
 // sandbox whose work is not proven landed is kept with the reason
-// stoppedUnlandedReason (gt-7h38pd), and one whose agent bead records an unsafe
-// cleanup status or a failed push is kept with that reason (gt-nb2xnw). A
+// stoppedUnlandedReason (gt-7h38pd), and one whose intent record records an
+// unsafe cleanup status is kept with that reason (gt-nb2xnw). A
 // gateway that does not answer,
 // for the existence question or the phase question, is a retry on the next tick:
 // a seat whose end is recorded counts the tick in its kept record, whose reason
@@ -459,8 +459,8 @@ func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.Sandbox
 // "" when the sandbox is deleted. Every answer short of a set marker, every
 // failure, and a binary with no deleter linked keep the sandbox and its record,
 // so a seat still starting or crashed is never deleted here. With copyOutbox,
-// the patrol's own path, a seat whose agent bead still hooks a bead, or whose
-// agent bead cannot be read, keeps the sandbox and its record as well
+// the patrol's own path, a seat whose intent record still hooks a bead, or
+// whose intent record cannot be read, keeps the sandbox and its record as well
 // (gt-oxahwh). caller labels the
 // delete it logs, since both the record pass and the landing's end call it.
 func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool) string {
@@ -485,11 +485,11 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 		// A seat that still hooks a bead may hold work nothing saved: the overrun
 		// stop that left it hooked could not push it, so the patrol keeps the
 		// seat's sandbox and record as the landing's own end does (gt-oxahwh). An
-		// agent bead that cannot be read keeps them too: the hook is unknown,
+		// intent record that cannot be read keeps them too: the hook is unknown,
 		// never clear. The read comes before the outbox copy and the delete.
 		fields, err := h.seatAgentFields(rec.Rig, rec.Polecat)
 		if err != nil {
-			return "cannot read its agent bead: " + err.Error()
+			return err.Error()
 		}
 		if fields != nil && strings.TrimSpace(fields.HookBead) != "" {
 			return "hook_bead=" + fields.HookBead + " is still set"
@@ -510,11 +510,11 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 // marker never decides it. The sandbox is deleted through the record deleter
 // only when the seat's end is recorded with landing facts, the landing record
 // proves the work landed, the seat still holds that landed bead and branch
-// (staleStoppedKeep), and the seat's agent bead records its work as safe
+// (staleStoppedKeep), and the seat's intent record records its work as safe
 // (stoppedCleanupKeep). The transcripts may not be copied out of a stopped
 // sandbox, so the delete is warned, naming the seat, and goes on. A seat whose
-// work is not proven landed stays, kept with stoppedUnlandedReason. The agent
-// bead's ended state is deliberately not an alternative: only a kept record with
+// work is not proven landed stays, kept with stoppedUnlandedReason. The intent
+// record's ended state is deliberately not an alternative: only a kept record with
 // landing facts, bound to the seat's current bead and branch, authorizes the
 // delete. It returns the reason the sandbox is kept, or "" when it was deleted
 // (gt-7h38pd, gt-nb2xnw).
@@ -561,20 +561,20 @@ func (h *patrolScanHost) endStoppedSandbox(caller, name string, rec session.Sand
 // branch: its hook names a different bead, or its branch is not the landed one.
 // A seat whose hook is clear and whose branch is the landed one passes, which is
 // what gt done leaves after a landing. A mismatch keeps the sandbox, records the
-// keep with sandboxKeptRecordStaleReason, and returns it. A seat whose agent bead
-// cannot be read is kept with the read's error and nothing recorded. It returns
-// "" when the facts describe the seat (gt-7h38pd).
+// keep with sandboxKeptRecordStaleReason, and returns it. A seat whose intent
+// record cannot be read is kept with the read's error and nothing recorded. It
+// returns "" when the facts describe the seat (gt-7h38pd).
 //
-// A same-bead sling with the same branch name is not told apart here: the agent
-// bead carries no sling time, and the sling helper the landing path uses
+// A same-bead sling with the same branch name is not told apart here: the intent
+// record carries no sling time, and the sling helper the landing path uses
 // (land.SlungAtIn) answers per bead, not per seat.
 func (h *patrolScanHost) staleStoppedKeep(rig, name string, landing sandboxSeatLanding) string {
 	fields, err := h.seatAgentFields(rig, name)
 	switch {
 	case err != nil:
-		return "cannot read its agent bead: " + err.Error()
+		return err.Error()
 	case fields == nil:
-		return "its agent bead is gone"
+		return "its seat record is silent"
 	}
 	hook := strings.TrimSpace(fields.HookBead)
 	branch := strings.TrimSpace(fields.Branch)
@@ -588,23 +588,23 @@ func (h *patrolScanHost) staleStoppedKeep(rig, name string, landing sandboxSeatL
 	return reason
 }
 
-// stoppedCleanupKeep checks that the seat's agent bead records its work as safe
-// before a Stopped sandbox is deleted on its landing facts. The landing proves
-// the bead the seat's record names landed, but a seat whose branch landed from
-// another branch, with its own commits unpushed, leaves work only the sandbox
-// volume holds: a cleanup_status polecat.CleanupStatus.IsSafe does not accept
-// keeps the sandbox and its record, with a reason naming the
-// value, so gt-nb2xnw cannot lose that work. An agent bead that cannot be read
-// or is gone keeps the sandbox with the read's reason and records nothing, as
-// staleStoppedKeep does. It returns "" when the bead records safe work
-// (gt-nb2xnw).
+// stoppedCleanupKeep checks that the seat's intent record records its work as
+// safe before a Stopped sandbox is deleted on its landing facts. The landing
+// proves the bead the seat's record names landed, but a seat whose branch landed
+// from another branch, with its own commits unpushed, leaves work only the
+// sandbox volume holds: a cleanup_status polecat.CleanupStatus.IsSafe does not
+// accept keeps the sandbox and its record, with a reason naming the
+// value, so gt-nb2xnw cannot lose that work. An intent record that cannot be
+// read or is silent keeps the sandbox with the read's reason and records
+// nothing, as staleStoppedKeep does. It returns "" when the record records safe
+// work (gt-nb2xnw).
 func (h *patrolScanHost) stoppedCleanupKeep(rig, name string, landing sandboxSeatLanding) string {
 	fields, err := h.seatAgentFields(rig, name)
 	switch {
 	case err != nil:
-		return "cannot read its agent bead: " + err.Error()
+		return err.Error()
 	case fields == nil:
-		return "its agent bead is gone"
+		return "its seat record is silent"
 	}
 	if status := polecat.CleanupStatus(fields.CleanupStatus); !status.IsSafe() {
 		reason := stoppedUnsafeCleanupReason(status)
@@ -615,9 +615,9 @@ func (h *patrolScanHost) stoppedCleanupKeep(rig, name string, landing sandboxSea
 }
 
 // stoppedUnsafeCleanupReason is the keep reason of a Stopped sandbox whose seat's
-// agent bead records a cleanup status that IsSafe does not accept, the same text
-// the landing's end gives the keep. A status nothing recorded renders <missing>
-// (gt-nb2xnw).
+// intent record records a cleanup status that IsSafe does not accept, the same
+// text the landing's end gives the keep. A status nothing recorded renders
+// <missing> (gt-nb2xnw).
 func stoppedUnsafeCleanupReason(status polecat.CleanupStatus) string {
 	return "cleanup_status=" + orMissing(status) + ": unpushed or unrecorded work keeps the seat"
 }

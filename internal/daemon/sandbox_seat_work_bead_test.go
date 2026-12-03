@@ -153,48 +153,33 @@ func TestAgentBeadRetireSeatHookRecordOnly(t *testing.T) {
 	}
 }
 
-// TestAgentBeadRetireSeatHookSilentRecord drives a silent intent record through
-// seatAgentFields (gt-3wo8n6): the record names no hook, so the agent bead's
-// hook_bead never answers one, while the bead's other fields stand. A silent
-// record with no agent bead answers nil, not an error.
-func TestAgentBeadRetireSeatHookSilentRecord(t *testing.T) {
+// TestAgentBeadRetireSeatAgentFieldsSilentRecord drives a silent intent record
+// through seatAgentFields and its caller (gt-42okop): the record names no
+// facts, so the function answers nil and the end keeps the seat with "its seat
+// record is silent". An agent bead that names a hook and cleanup status no
+// longer answers either.
+func TestAgentBeadRetireSeatAgentFieldsSilentRecord(t *testing.T) {
 	t.Parallel()
-	t.Run("a silent record answers the bead's other fields and no hook", func(t *testing.T) {
-		t.Parallel()
-		f := newSeatEndFake(t)
-		f.seatFields.HookBead = "gt-agent-hook"
-		f.seatFields.CleanupStatus = string(polecat.CleanupUnpushed)
-		f.seatFields.Agent = endSandboxIn
-		f.seatFields.Branch = endBranch
-		f.seatFields.ActiveMR = "gt-mr1"
-		f.seatFields.MRFailed = true
-		f.seedAgent()
+	f := newSeatEndFake(t)
+	// No turn state and no work bead: the record answers nothing about the
+	// seat, whatever else it holds.
+	f.seatFields.AgentState = ""
+	f.seatFields.HookBead = "gt-agent-hook"
+	f.seatFields.CleanupStatus = string(polecat.CleanupUnpushed)
+	f.seatFields.Agent = endSandboxIn
+	f.seatFields.Branch = endBranch
+	f.seatFields.ActiveMR = "gt-mr1"
+	f.seatFields.MRFailed = true
+	f.seedAgent()
 
-		fields, err := f.host.seatAgentFields(endRig, endPolecat)
-		if err != nil {
-			t.Fatalf("seatAgentFields: %v", err)
-		}
-		if fields == nil {
-			t.Fatal("seatAgentFields answered nil for a seat with an agent bead")
-		}
-		if fields.HookBead != "" {
-			t.Fatalf("seatAgentFields HookBead = %q; want empty on a silent record", fields.HookBead)
-		}
-		if fields.CleanupStatus != string(polecat.CleanupUnpushed) ||
-			fields.Agent != endSandboxIn || fields.Branch != endBranch ||
-			fields.ActiveMR != "gt-mr1" || !fields.MRFailed {
-			t.Fatalf("seatAgentFields = %+v; want the bead's other fields unchanged", fields)
-		}
-	})
-	t.Run("a silent record with no agent bead is nil", func(t *testing.T) {
-		t.Parallel()
-		f := newSeatEndFake(t)
-		fields, err := f.host.seatAgentFields(endRig, endPolecat)
-		if err != nil {
-			t.Fatalf("seatAgentFields: %v", err)
-		}
-		if fields != nil {
-			t.Fatalf("seatAgentFields = %+v; want nil for a silent record with no agent bead", fields)
-		}
-	})
+	fields, err := f.host.seatAgentFields(endRig, endPolecat)
+	if err != nil {
+		t.Fatalf("seatAgentFields: %v", err)
+	}
+	if fields != nil {
+		t.Fatalf("seatAgentFields = %+v; want nil for a silent record", fields)
+	}
+	if _, reason := f.host.measureSandboxSeatEnd(endRig, endPolecat, keptSeatLanding()); reason != "its seat record is silent" {
+		t.Fatalf("the end kept the seat with %q, want the silent-record reason", reason)
+	}
 }

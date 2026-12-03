@@ -49,7 +49,7 @@ type sandboxSeatLanding struct {
 	// submission stamp.
 	Submitted time.Time
 	Landed    bool
-	// AgentNotDone is set on an assignee-only offer whose agent bead had not
+	// AgentNotDone is set on an assignee-only offer whose intent record had not
 	// reached "done": only a held sandbox's ended marker shows such a seat
 	// finished, so the end keeps it when no held sandbox can say so (gt-xb20n9).
 	AgentNotDone bool
@@ -81,13 +81,13 @@ type sandboxSeatEnd struct {
 	// it, and the operator did not park or freeze it.
 	Retired bool
 	// HookBead is the work the seat still holds: the bead its intent record
-	// names, or the agent bead's hook when the record names none.
+	// names.
 	HookBead string
-	// Branch is the branch the agent bead records for the seat, and
-	// LandedBranch the branch its work was landed from.
+	// Branch is the branch the seat's sandbox record holds, and LandedBranch
+	// the branch its work was landed from.
 	Branch       string
 	LandedBranch string
-	// CleanupStatus is the git state gt done recorded on the agent bead.
+	// CleanupStatus is the git state the seat's intent record holds.
 	CleanupStatus polecat.CleanupStatus
 	// RulesPending is whether the jev_rules patrol may still ask about the
 	// seat's last submission: the battery reads the transcript out of the
@@ -227,11 +227,11 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// Nothing was measured, so no pass may still offer this seat's end; a
 		// record it left goes with the window that could have kept the seat.
 		h.expirePendingSeatEnd(rig, name)
-		log("kept: cannot read its agent bead: %v", err)
+		log("kept: %v", err)
 		return false
 	}
 	if fields == nil {
-		log("kept: no agent bead, so this town does not track it as a seat")
+		log("kept: its seat record is silent, so this town does not track it as a seat")
 		h.clearPendingSeatEnd(rig, name)
 		h.clearKeptSeat(rig, name)
 		return false
@@ -266,7 +266,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// sandbox's ended marker says so, which endHeldSandboxAtLanding reads
 		// below; a sandbox that is gone or failed has no marker to read (gt-xb20n9).
 		if landing.AgentNotDone && (end.SandboxGone || end.SandboxErrored) {
-			kept = "its agent bead is not done, and no held sandbox's ended marker shows the seat finished"
+			kept = "its seat record is not done, and no held sandbox's ended marker shows the seat finished"
 			h.clearPendingSeatEnd(rig, name)
 			return nil
 		}
@@ -557,10 +557,10 @@ func (h *patrolScanHost) expirePendingSeatEnd(rig, name string) {
 func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandboxSeatLanding) (sandboxSeatEnd, string) {
 	fields, err := h.seatAgentFields(rig, name)
 	if err != nil {
-		return sandboxSeatEnd{}, "cannot read its agent bead: " + err.Error()
+		return sandboxSeatEnd{}, err.Error()
 	}
 	if fields == nil {
-		return sandboxSeatEnd{}, "its agent bead is gone"
+		return sandboxSeatEnd{}, "its seat record is silent"
 	}
 	seat, sandboxed, err := h.openshellSeatFor(fields.Agent)
 	if err != nil {
@@ -688,60 +688,22 @@ func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
 	return cur.Time, true, nil
 }
 
-// seatAgentFields answers the seat's fields from its intent record. An answered
-// record is polecat.AgentFieldsFromFacts, with HookBead from seatRecordHook and
-// Branch from the seat's sandbox record, or the agent bead's Branch when that
-// names none. The agent bead's hook_bead is never read: the record alone
-// answers the hook. When the record names no agent or cleanup status, the
-// bead's stand, so a submitted record still identifies its sandbox seat;
-// active_mr and the failure flags, which the record cannot carry, are the
-// bead's too. A silent record names no hook, so it answers the bead's other
-// fields with an empty HookBead, and a silent record with no bead is nil. An
-// unreadable record is an error, never a free or finished seat.
+// seatAgentFields answers the seat's fields from its intent record alone. An
+// answered record is polecat.AgentFieldsFromFacts, with HookBead from
+// seatRecordHook and Branch from the seat's sandbox record; a silent record is
+// a seat with no facts, so it answers nil. An unreadable record is an error,
+// never a free or finished seat.
 func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, error) {
-	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, h.town())
-	if id == "" {
-		return nil, nil
-	}
-	_, beadFields, err := beads.GetAgentBead(h.recoveryBeads(), id)
-	if err != nil {
-		return nil, err
-	}
 	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
 	if err != nil {
-		// The callers prefix a failed read with "cannot read its agent bead";
-		// this message names the intent record, and seatfacts.Read names the
+		// The callers answer this error unchanged; seatfacts.Read names the
 		// seat, so the log says which read failed (gt-cfv8te).
 		return nil, fmt.Errorf("cannot read its intent record: %w", err)
 	}
 	fields, answered := polecat.AgentFieldsFromFacts(facts)
 	if !answered {
-		// A silent record names no hook: the bead's own hook_bead never
-		// answers one, so it keeps every other field and loses only that
-		// (gt-3wo8n6).
-		if beadFields == nil {
-			return nil, nil
-		}
-		silent := *beadFields
-		silent.HookBead = ""
-		return &silent, nil
-	}
-	var beadBranch string
-	if beadFields != nil {
-		beadBranch = beadFields.Branch
-		// A fact the record leaves empty is the bead's mirror of it: a
-		// submitted record names no agent and no cleanup, so the bead still
-		// identifies the sandbox seat and the git state gt done recorded.
-		// active_mr and mr_failed have no writer on the record, so the bead's
-		// always stand.
-		if fields.CleanupStatus == "" {
-			fields.CleanupStatus = beadFields.CleanupStatus
-		}
-		if fields.Agent == "" {
-			fields.Agent = beadFields.Agent
-		}
-		fields.ActiveMR = beadFields.ActiveMR
-		fields.MRFailed = beadFields.MRFailed
+		// A silent record names no facts: the seat has none.
+		return nil, nil
 	}
 	fields.HookBead = seatRecordHook(facts)
 	rec, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name))
@@ -751,12 +713,6 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 	fields.Branch = ""
 	if ok {
 		fields.Branch = strings.TrimSpace(rec.Branch)
-	}
-	if fields.Branch == "" {
-		// An answered seat with neither a sandbox record nor an agent bead
-		// has no branch to name: the empty Branch is intended, not a branch
-		// the read missed (gt-cfv8te).
-		fields.Branch = strings.TrimSpace(beadBranch)
 	}
 	return fields, nil
 }
@@ -1619,8 +1575,8 @@ func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFi
 		agentNotDone := false
 		if branch == "" {
 			// Only the assignee names this seat: its own branch is the one its
-			// agent bead records, and only while that bead still hooks this
-			// bead. A seat re-slung to other work is not this bead's seat.
+			// sandbox record holds, and only while its intent record still hooks
+			// this bead. A seat re-slung to other work is not this bead's seat.
 			resolved, reason, notDone, err := d.assigneeSeatBranch(rigName, name, w.BeadID)
 			switch {
 			case err != nil:
@@ -1639,61 +1595,31 @@ func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFi
 }
 
 // assigneeSeatBranch resolves the branch of a seat only the bead's assignee
-// names: the one its agent bead records. The seat is this bead's seat while
-// that agent bead still hooks beadID, or, after the gt done that cleared the
+// names: the one its sandbox record holds. The seat is this bead's seat while
+// its intent record still hooks beadID, or, after the gt done that cleared the
 // hook, while the bead is its last source issue: the seat's own finish is a
-// fact the end settles, not the offer (gt-m1qf31, gt-xb20n9). A seat whose
-// active merge request is still open is not offered: its work is under review,
-// so the host directories a rework may need stay (gt-vpskhx). A reason, not an
-// error, says why a readable agent bead does not resolve a branch; a read that
-// failed is returned as an error so its caller says which read failed.
+// fact the end settles, not the offer (gt-m1qf31, gt-xb20n9). A reason, not an
+// error, says why a readable seat does not resolve a branch; a read that failed
+// is returned as an error so its caller says which read failed.
 func (d *Daemon) assigneeSeatBranch(rig, name, beadID string) (branch, reason string, notDone bool, err error) {
 	fields, err := d.sandboxSeatEndHost().seatAgentFields(rig, name)
 	if err != nil {
-		return "", "", false, fmt.Errorf("cannot read its agent bead: %w", err)
+		return "", "", false, err
 	}
 	if fields == nil {
-		return "", "it has no agent bead", false, nil
+		return "", "its seat record is silent", false, nil
 	}
 	if reason = seatEndsBead(fields, beadID); reason != "" {
 		return "", reason, false, nil
 	}
-	if reason, err = mrUnderReview(d.rigWorkBeads(rig), fields.ActiveMR); err != nil {
-		return "", "", false, err
-	} else if reason != "" {
-		return "", reason, false, nil
-	}
 	if branch = strings.TrimSpace(fields.Branch); branch == "" {
-		return "", "its agent bead records no branch", false, nil
+		return "", "its sandbox record records no branch", false, nil
 	}
 	notDone = strings.TrimSpace(fields.HookBead) == "" && fields.AgentState != string(beads.AgentStateDone)
 	return branch, "", notDone, nil
 }
 
-// mrUnderReview names the seat's active merge request as the reason it is kept
-// while that bead is not terminal, or "" when there is none to wait for. The
-// MR bead is read through the bead reader the landing's seats are resolved
-// from; a read that fails or answers no bead is an error, so the caller keeps
-// the seat rather than end work it cannot account for (gt-vpskhx).
-func mrUnderReview(reader beadReader, activeMR string) (string, error) {
-	id := strings.TrimSpace(activeMR)
-	if id == "" {
-		return "", nil
-	}
-	mr, err := reader.Show(id)
-	if err != nil {
-		return "", fmt.Errorf("cannot read its MR bead %s: %w", id, err)
-	}
-	if mr == nil {
-		return "", fmt.Errorf("its MR bead %s cannot be read: the bead reader answered with no bead", id)
-	}
-	if beads.IssueStatus(mr.Status).IsTerminal() {
-		return "", nil
-	}
-	return "its work is still under review: active_mr=" + id + " status=" + orMissingText(mr.Status), nil
-}
-
-// seatEndsBead is why an assignee-only seat's agent bead does not name beadID
+// seatEndsBead is why an assignee-only seat's intent record does not name beadID
 // as its own work, or "" when it does. A set hook must be beadID: a seat a
 // sling gave other work is not this bead's seat. An empty hook is the state gt
 // done leaves, and it names the bead while the seat's last source issue is
@@ -1707,17 +1633,18 @@ func seatEndsBead(fields *beads.AgentFields, beadID string) string {
 	case hook == beadID:
 		return ""
 	case hook != "":
-		return fmt.Sprintf("its agent bead hooks %q", hook)
+		return fmt.Sprintf("its seat record hooks %q", hook)
 	}
 	if source := strings.TrimSpace(fields.LastSourceIssue); source != beadID {
-		return fmt.Sprintf("its agent bead's last source issue is %q, not the landed bead", source)
+		return fmt.Sprintf("its seat record's last source issue is %q, not the landed bead", source)
 	}
 	return ""
 }
 
 // landingSeats maps each polecat seat a landed bead was built on to the branch
 // its own READY TO LAND block named, and to "" for a seat only the assignee or
-// a holder note names: the caller resolves that one from its agent bead. Every
+// a holder note names: the caller resolves that one from its intent record and
+// sandbox record. Every
 // block is read (an earlier attempt of a rework is another seat), and the
 // assignee and each holder note count when they read <rig>/polecats/<name>. A
 // name that is not one path segment is skipped, and a bead left with no seat is
@@ -1756,8 +1683,8 @@ func landingSeats(reader beadReader, rig, beadID string) (map[string]string, err
 	}
 	// addAddress adds the seat an assignee-shaped address names
 	// ("<rig>/polecats/<name>") with no branch: the caller resolves its branch
-	// from its agent bead. A seat a READY TO LAND block already named keeps the
-	// block's branch, and any other address names no seat of this landing.
+	// from its sandbox record. A seat a READY TO LAND block already named keeps
+	// the block's branch, and any other address names no seat of this landing.
 	addAddress := func(address string) {
 		parts := strings.Split(address, "/")
 		if len(parts) != 3 || parts[0] != rig || parts[1] != "polecats" {

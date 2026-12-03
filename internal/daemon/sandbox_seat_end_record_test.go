@@ -20,10 +20,9 @@ import (
 
 var endRecordSeat = intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
 
-// seatEndCase is one end over a record built from edit; setup writes the rest.
+// seatEndCase is one end over a record built from edit.
 type seatEndCase struct {
 	edit            func(*intent.Record)
-	setup           func(*seatEndFake)
 	noSandboxRecord bool
 }
 
@@ -39,9 +38,6 @@ func runSeatEnd(t *testing.T, c seatEndCase) (bool, string) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
-	}
-	if c.setup != nil {
-		c.setup(f)
 	}
 	if !c.noSandboxRecord {
 		if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
@@ -96,32 +92,33 @@ func TestSandboxSeatEndRecordWorkBead(t *testing.T) {
 	}
 }
 
-// TestSandboxSeatEndRecordBeadAgent: an answered record that names no agent is
-// still the sandbox seat its agent bead records, so the end reaches its keep
-// checks instead of leaving a seat it cannot place.
-func TestSandboxSeatEndRecordBeadAgent(t *testing.T) {
+// TestSandboxSeatEndRecordNoAgent: a record that names no agent is not a
+// sandbox seat, so the end keeps it as a tmux one with no keep reason (gt-42okop).
+func TestSandboxSeatEndRecordNoAgent(t *testing.T) {
 	t.Parallel()
 	removed, logs := runSeatEnd(t, seatEndCase{
-		edit:  func(r *intent.Record) { r.Agent, r.WorkBead = "", endBead },
-		setup: func(f *seatEndFake) { f.seedAgent() },
+		edit: func(r *intent.Record) { r.Agent, r.WorkBead = "", endBead },
 	})
 	if removed {
 		t.Fatal("a seat whose record names no agent was ended")
 	}
-	if want := "kept: hook_bead=" + endBead + " is still set"; !strings.Contains(logs, want) {
-		t.Errorf("log does not name the hook (%q):\n%s", want, logs)
+	if strings.Contains(logs, "kept:") {
+		t.Errorf("a record that names no agent is not a sandbox seat, so the end keeps it as a tmux one without a keep reason; log:\n%s", logs)
 	}
 }
 
 // TestSandboxSeatEndRecordNoSandbox: an answered record with no sandbox record
-// keeps the agent bead's branch, so the landed seat still goes.
+// names no branch, so the landed seat is kept: the branch is the sandbox
+// record's alone (gt-42okop).
 func TestSandboxSeatEndRecordNoSandbox(t *testing.T) {
 	t.Parallel()
 	removed, logs := runSeatEnd(t, seatEndCase{noSandboxRecord: true,
-		edit:  func(r *intent.Record) { r.TurnState = string(beads.AgentStateDone) },
-		setup: func(f *seatEndFake) { f.seatFields.Branch = endBranch; f.seedAgent() }})
-	if !removed {
-		t.Fatalf("a landed seat with no sandbox record was kept:\n%s", logs)
+		edit: func(r *intent.Record) { r.TurnState = string(beads.AgentStateDone) }})
+	if removed {
+		t.Fatal("a landed seat with no sandbox record was ended")
+	}
+	if want := "kept: branch=<missing>"; !strings.Contains(logs, want) {
+		t.Errorf("log does not name %q:\n%s", want, logs)
 	}
 }
 

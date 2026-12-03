@@ -172,12 +172,11 @@ func TestPatrolKeepsAStoppedSandboxWithUnsafeWork(t *testing.T) {
 	}
 }
 
-// A Stopped sandbox is kept when the seat's agent bead cannot prove its work
-// safe: a push gt done recorded as failed, a bead that cannot be read, or a bead
-// that is gone. Each row deletes nothing, leaves the registry record in place,
-// and names the reason it kept the sandbox. Only the push failure is written to
-// the kept record; an unreadable bead keeps the reason the seat's end recorded
-// (gt-nb2xnw, gt-6fqewe).
+// A Stopped sandbox is kept when the seat's intent record cannot prove its work
+// safe: a record that cannot be read, or one that is silent. Each row deletes
+// nothing, leaves the registry record in place, and names the reason it kept the
+// sandbox. An unreadable or silent record keeps the reason the seat's end
+// recorded (gt-nb2xnw, gt-6fqewe).
 func TestPatrolKeepsAStoppedSandboxItCannotProveSafe(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -191,20 +190,26 @@ func TestPatrolKeepsAStoppedSandboxItCannotProveSafe(t *testing.T) {
 		wantRecorded string
 	}{
 		{
-			name: "an agent bead that cannot be read",
+			name: "an intent record that cannot be read",
 			setup: func(t *testing.T, p *keptSeatPatrol) {
-				p.agentDB.FailWith("show", errors.New("store unavailable"))
-			},
-			want: "cannot read its agent bead: store unavailable",
-		},
-		{
-			name: "an agent bead that is gone",
-			setup: func(t *testing.T, p *keptSeatPatrol) {
-				if err := p.agentDB.DeleteIssues(p.agentBead); err != nil {
+				path := endRecordSeat.Path(p.town)
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			},
-			want: "its agent bead is gone",
+			want: "cannot read its intent record",
+		},
+		{
+			name: "a silent intent record",
+			setup: func(t *testing.T, p *keptSeatPatrol) {
+				if err := intent.Remove(p.town, endRecordSeat); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: "its seat record is silent",
 		},
 	}
 	for _, tt := range tests {
@@ -240,18 +245,14 @@ func TestPatrolKeepsAStoppedSandboxItCannotProveSafe(t *testing.T) {
 	}
 }
 
-// A Stopped sandbox whose agent bead says push_failed true and whose cleanup
-// status is clean is deleted: the scan reads no push_failed (gt-rii78g). The
-// record is removed so the bead answers, the one path the field could take.
+// A Stopped sandbox whose agent bead says push_failed true and whose intent
+// record stands clean is deleted: the scan reads no push_failed (gt-rii78g).
 func TestAgentBeadRetireStoppedScanIgnoresPushFailed(t *testing.T) {
 	t.Parallel()
 	p := newStoppedSeatPatrol(t, true)
 	p.seatFields.PushFailed = true
 	p.seatFields.CleanupStatus = string(polecat.CleanupClean)
 	p.setAgent()
-	if err := intent.Remove(p.town, endRecordSeat); err != nil {
-		t.Fatal(err)
-	}
 	p.host.patrolScanSandboxRecords()
 
 	if want := []string{session.PolecatSessionName(session.DefaultPrefix, endPolecat)}; !reflect.DeepEqual(p.deleted, want) {
