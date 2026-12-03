@@ -176,7 +176,7 @@ func TestOverseerBeatRefusesStalledTown(t *testing.T) {
 		{name: "no seat and a backlog", backlog: 4, want: []string{"0 polecat seat(s) running", "4 unit(s) of backlog"}},
 		{name: "seats running with a backlog", running: 2, backlog: 4},
 		{name: "no seat and an empty backlog"},
-		{name: "running read error", runErr: errors.New("seats unreadable"), backErr: errors.New("backlog read before running"), want: []string{"gt overseer beat: reading running seats", "seats unreadable"}},
+		{name: "running read error", runErr: errors.New("reading running seats: seats unreadable"), backErr: errors.New("backlog read before running"), want: []string{"gt overseer beat: reading running seats: seats unreadable"}},
 		{name: "backlog read error", backErr: errors.New("board unreadable"), want: []string{"gt overseer beat: reading the backlog", "board unreadable"}},
 	}
 	for _, tt := range tests {
@@ -206,15 +206,24 @@ func TestOverseerBeatRefusesStalledTown(t *testing.T) {
 	}
 }
 
-// TestOverseerBeatLiveReadersRefuseWorkingAgainstATown runs the production readers, the attention
-// file and the bead plane's escalation count, against a temp town and an in-memory bead client, so
-// the wiring liveOverseerOpenWork builds is tested without a bd process (gt-4tbmv).
+// liveWithFakeSeats keeps the live attention and escalation readers and gives the seat and backlog
+// readers fakes. A working beat that clears the first two checks reaches those readers, and the
+// production ready board runs bd, which a unit test cannot fake (gt-3dqemn).
+func liveWithFakeSeats(live overseerOpenWork) overseerOpenWork {
+	live.running = func(string) (int, error) { return 2, nil }
+	live.backlog = func(string) (int, error) { return 4, nil }
+	return live
+}
+
+// TestOverseerBeatLiveReadersRefuseWorkingAgainstATown runs the production attention and escalation
+// readers, the attention file and the bead plane's escalation count, against a temp town and an
+// in-memory bead client, so the wiring liveOverseerOpenWork builds is tested without a bd process
+// (gt-4tbmv).
 func TestOverseerBeatLiveReadersRefuseWorkingAgainstATown(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	writeTestRigsConfig(t, town)
 	db := beadsfake.New()
-	live := liveOverseerOpenWork(func(string) beads.Client { return db })
+	live := liveWithFakeSeats(liveOverseerOpenWork(func(string) beads.Client { return db }))
 	var out bytes.Buffer
 	acked := overseerNow
 
@@ -241,7 +250,7 @@ func TestOverseerBeatLiveReadersRefuseWorkingAgainstATown(t *testing.T) {
 
 	// Everything triaged and no escalation open: working is recorded.
 	writeItems(attention.Item{Key: "esc:hq-esc1", AckedAt: &acked})
-	if err := overseerBeatWith(&out, town, overseer.StateWorking, "overseer", overseerNow, liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })); err != nil {
+	if err := overseerBeatWith(&out, town, overseer.StateWorking, "overseer", overseerNow, liveWithFakeSeats(liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() }))); err != nil {
 		t.Fatalf("working with nothing open = %v, want the heartbeat recorded", err)
 	}
 	if _, have, _ := overseer.ReadHeartbeat(town); !have {
@@ -272,8 +281,7 @@ func TestOverseerRefusalQuotesEachKey(t *testing.T) {
 func TestOverseerBeatLiveReaderCountsAcksFromAcksJSON(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	writeTestRigsConfig(t, town)
-	live := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
+	live := liveWithFakeSeats(liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() }))
 	var out bytes.Buffer
 
 	if err := attention.WriteState(town, attention.State{Updated: overseerNow, Items: []attention.Item{
@@ -337,8 +345,7 @@ func TestOverseerBeatMissingAcksCountsEveryItem(t *testing.T) {
 func TestOverseerBeatCountsAnAckedAtAsAcked(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	writeTestRigsConfig(t, town)
-	live := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
+	live := liveWithFakeSeats(liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() }))
 	acked := overseerNow
 	if err := attention.WriteState(town, attention.State{Updated: overseerNow, Items: []attention.Item{
 		{Key: "risk:gt-a:1", AckedAt: &acked},

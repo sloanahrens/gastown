@@ -536,7 +536,7 @@ flowchart LR
 - **Acknowledgement.** A person or the overseer acknowledges an item with a disposition (what was done). An acknowledged item stays in the state but `gt attention` hides it, unless `--all` is given, until the condition clears.
 - **Escalations.** Any agent can run `gt escalate` with a severity. Every escalation files a bead. High and critical also send email, and critical also sends a text. There is no mayor to route them; the overseer and operator sessions triage the beads.
 - **Questions.** An agent that needs a decision from the operator files a question item rather than a chat message, so the question survives the session that asked it.
-- **The overseer beat.** The overseer's heartbeat command reads the list of unacknowledged items and refuses to run when it cannot read the acknowledgements, rather than guess.
+- **The overseer beat.** The overseer's heartbeat command reads the list of unacknowledged items and refuses to run when it cannot read the acknowledgements, rather than guess. A working beat is also refused while the town is stalled: no polecat seat is running and the ready backlog is not empty.
 
 ## The security model
 

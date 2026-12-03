@@ -203,7 +203,8 @@ func overseerRefuseIfOpen(townRoot string, open overseerOpenWork) error {
 	if len(keys) == 0 && extra == 0 {
 		running, err := open.running(townRoot)
 		if err != nil {
-			return fmt.Errorf("gt overseer beat: reading running seats: %w", err)
+			// overseerRunningSeats already names what failed, so only the beat prefix is added.
+			return fmt.Errorf("gt overseer beat: %w", err)
 		}
 		backlog, err := open.backlog(townRoot)
 		if err != nil {
