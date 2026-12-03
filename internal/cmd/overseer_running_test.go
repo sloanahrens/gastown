@@ -1,0 +1,60 @@
+package cmd
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/steveyegge/gastown/internal/schedulerrun"
+)
+
+func TestOverseerRunningSeats(t *testing.T) {
+	t.Parallel()
+	snapshotErr := errors.New("seat store unreadable")
+	tests := []struct {
+		name    string
+		seats   schedulerrun.Seats
+		err     error
+		want    int
+		wantErr string
+	}{
+		{name: "no seat working", want: 0},
+		{name: "four seats working", seats: schedulerrun.Seats{Working: 4}, want: 4},
+		{name: "snapshot error", err: snapshotErr, wantErr: "reading running seats"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := overseerRunningSeats(t.TempDir(), func(string, bool) (schedulerrun.Seats, error) {
+				return tt.seats, tt.err
+			})
+			switch {
+			case tt.wantErr != "":
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !errors.Is(err, snapshotErr) {
+					t.Fatalf("overseerRunningSeats = %d, %v, want an error naming %q that wraps the snapshot error", got, err, tt.wantErr)
+				}
+			case err != nil:
+				t.Fatalf("overseerRunningSeats = %d, %v, want no error", got, err)
+			case got != tt.want:
+				t.Errorf("overseerRunningSeats = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestOverseerRunningSeatsReadsWithoutSweeping pins the snapshot call the
+// reader makes: the town root it was given, and clean=false so a heartbeat
+// check never sweeps stale seat reservations (gt-1l9x7e).
+func TestOverseerRunningSeatsReadsWithoutSweeping(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	var gotTown string
+	var gotClean bool
+	_, err := overseerRunningSeats(town, func(townRoot string, clean bool) (schedulerrun.Seats, error) {
+		gotTown, gotClean = townRoot, clean
+		return schedulerrun.Seats{}, nil
+	})
+	if err != nil || gotTown != town || gotClean {
+		t.Fatalf("snapshot(%q, %v), %v, want (%q, false) with no error", gotTown, gotClean, err, town)
+	}
+}
