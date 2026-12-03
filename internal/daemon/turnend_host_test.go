@@ -62,23 +62,17 @@ func TestTurnEndHostAgentRecord(t *testing.T) {
 	seat := intent.Seat{Rig: turnEndHostRig, Role: constants.RolePolecat, Name: turnEndHostName}
 	who := turnEndHostRig + "/polecats/" + turnEndHostName
 	ended := turnEndIngestAt(5)
-	fields := beads.AgentFields{
-		RoleType:        constants.RolePolecat,
-		Rig:             turnEndHostRig,
-		AgentState:      "done",
-		ExitType:        "COMPLETED",
-		CleanupStatus:   "clean",
-		LastSourceIssue: "gt-abc",
-	}
 	town := t.TempDir()
 	bd := newWorkBD(t)
 	// The bead the seat was slung on, and the agent bead mirroring the same
-	// turn.
+	// turn: the record carries no work bead after the ingest, so AgentRecord
+	// answers these facts from the bead (its still-live fallback).
 	bd.db.Seed(beads.Issue{ID: "gt-abc", Notes: land.FormatTurnEndNote(land.TurnEndNote{
 		Seat: who, State: "done", Exit: "COMPLETED", Cleanup: "clean", Ended: ended})})
 	bd.db.Seed(beads.Issue{
-		ID:          beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, turnEndHostRig), turnEndHostRig, turnEndHostName),
-		Description: beads.FormatAgentDescription(turnEndHostName, &fields),
+		ID: beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, turnEndHostRig), turnEndHostRig, turnEndHostName),
+		Description: "role_type: polecat\nrig: " + turnEndHostRig +
+			"\nagent_state: done\nhook_bead: null\ncleanup_status: clean\nexit_type: COMPLETED\nlast_source_issue: gt-abc\n",
 	})
 	var logs strings.Builder
 	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), clock: clockwork.NewFakeClockAt(turnEndIngestAt(9))}

@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 const (
@@ -41,9 +42,8 @@ func newTurnEndWiring(t *testing.T, on bool, rigs []string) *turnEndWiring {
 	// The rogue-bd walk is dated to now, so it is not due and the pass starts no tool.
 	d.rogueBDRun.record(clock.Now())
 	w := &turnEndWiring{d: d, seat: intent.Seat{Rig: turnEndWiringRig, Role: "polecat", Name: turnEndWiringSeat}}
+	seatrecord.Write(t, town, w.seat.Rig, w.seat.Name, seatrecord.Fields{AgentState: "working", HookBead: turnEndWiringBead})
 	seedSlungSubmittedSeat(t, town, w.seat, turnEndWiringBead)
-	bd.db.Seed(beads.Issue{ID: beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, w.seat.Rig), w.seat.Rig, w.seat.Name),
-		Description: beads.FormatAgentDescription(w.seat.Name, &beads.AgentFields{RoleType: "polecat", Rig: w.seat.Rig, AgentState: "working"})})
 	bd.db.Seed(beads.Issue{ID: turnEndWiringBead, Notes: land.FormatTurnEndNote(land.TurnEndNote{
 		Seat: w.seat.Rig + "/polecats/" + w.seat.Name, State: "COMPLETE", Exit: "0", Cleanup: "dirty", Ended: turnEndIngestAt(5)})})
 	return w

@@ -12,6 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // seatReadDaemon is a daemon over town whose bead reads answer bd, whose turn
@@ -35,11 +36,10 @@ func TestTurnEndSeatReadIngests(t *testing.T) {
 	t.Parallel()
 	rig, name := "gastown", "toast"
 	town, seat := t.TempDir(), intent.Seat{Rig: rig, Role: "polecat", Name: name}
+	seatrecord.Write(t, town, rig, name, seatrecord.Fields{AgentState: "working", HookBead: "gt-slung"})
 	seedSlungSubmittedSeat(t, town, seat, "gt-slung")
 	ended := turnEndIngestAt(5)
 	bd := newWorkBD(t)
-	bd.db.Seed(beads.Issue{ID: beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, rig), rig, name),
-		Description: beads.FormatAgentDescription(name, &beads.AgentFields{RoleType: "polecat", Rig: rig, AgentState: "working"})})
 	bd.db.Seed(beads.Issue{ID: "gt-slung", Notes: land.FormatTurnEndNote(land.TurnEndNote{
 		Seat: rig + "/polecats/" + name, State: "COMPLETE", Exit: "0", Cleanup: "dirty", Ended: ended})})
 	var logs bytes.Buffer

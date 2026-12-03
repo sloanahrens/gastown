@@ -267,29 +267,40 @@ func TestStop_FailedAgentBeadResetKeepsTheSeatParkedAndIsRetried(t *testing.T) {
 
 const nuxAgentBead = "gt-gastown-polecat-nux"
 
-// agentBeadFake is a store holding nux's agent bead, hooked to hook.
+// agentBeadFake is a store holding nux's agent bead, hooked to hook, as the
+// "key: value" description lines the reset reads and writes.
 func agentBeadFake(t *testing.T, hook string) *beadsfake.Fake {
 	t.Helper()
+	if hook == "" {
+		hook = "null"
+	}
 	c := beadsfake.New()
 	if _, err := c.Create(beads.CreateOptions{
 		ID: nuxAgentBead, Title: nuxAgentBead, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(nuxAgentBead, &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: "working", HookBead: hook,
-			Branch: "polecat/nux/gt-0pt32+x1", CleanupStatus: "has_unpushed",
-		}),
+		Description: nuxAgentBead + "\n\nrole_type: polecat\nrig: gastown\nagent_state: working\n" +
+			"hook_bead: " + hook + "\ncleanup_status: has_unpushed\n" +
+			"branch: polecat/nux/gt-0pt32+x1\n",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return c
 }
 
-func nuxAgentFields(t *testing.T, c beads.Client) *beads.AgentFields {
+// nuxAgentFields is nux's agent bead description as its field lines; an empty
+// value is written "null".
+func nuxAgentFields(t *testing.T, c beads.Client) map[string]string {
 	t.Helper()
 	issue, err := c.Show(nuxAgentBead)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return beads.ParseAgentFields(issue.Description)
+	fields := map[string]string{}
+	for _, line := range strings.Split(issue.Description, "\n") {
+		if k, v, ok := strings.Cut(line, ": "); ok {
+			fields[k] = v
+		}
+	}
+	return fields
 }
 
 // The release step resets the stopped seat's agent bead like a nuke: the hook
@@ -303,11 +314,11 @@ func TestResetOverrunAgentBead_ClearsTheHandedBackHook(t *testing.T) {
 	}
 
 	got := nuxAgentFields(t, c)
-	if got.HookBead != "" || got.Branch != "" || got.CleanupStatus != "" || got.AgentState != string(beads.AgentStateNuked) {
-		t.Errorf("agent bead after the reset = %+v, want hook, branch and cleanup cleared and state nuked", got)
+	if got["hook_bead"] != "null" || got["branch"] != "" || got["cleanup_status"] != "null" || got["agent_state"] != string(beads.AgentStateNuked) {
+		t.Errorf("agent bead after the reset = %v, want hook, branch and cleanup cleared and state nuked", got)
 	}
-	if got.RoleType != "polecat" || got.Rig != "gastown" {
-		t.Errorf("reset lost the identity fields: %+v", got)
+	if got["role_type"] != "polecat" || got["rig"] != "gastown" {
+		t.Errorf("reset lost the identity fields: %v", got)
 	}
 }
 
@@ -320,8 +331,8 @@ func TestResetOverrunAgentBead_LeavesAReSlungSeatAlone(t *testing.T) {
 	if err := resetOverrunAgentBead(c, nuxAgentBead, "gt-0pt32"); err != nil {
 		t.Fatal(err)
 	}
-	if got := nuxAgentFields(t, c); got.HookBead != "gt-newer" || got.AgentState != "working" {
-		t.Errorf("re-slung agent bead = %+v, want hook gt-newer and state working untouched", got)
+	if got := nuxAgentFields(t, c); got["hook_bead"] != "gt-newer" || got["agent_state"] != "working" {
+		t.Errorf("re-slung agent bead = %v, want hook gt-newer and state working untouched", got)
 	}
 
 	// Already reset by an earlier tick: nothing left to clear, nothing rewritten.
@@ -329,8 +340,8 @@ func TestResetOverrunAgentBead_LeavesAReSlungSeatAlone(t *testing.T) {
 	if err := resetOverrunAgentBead(unhooked, nuxAgentBead, "gt-0pt32"); err != nil {
 		t.Fatal(err)
 	}
-	if got := nuxAgentFields(t, unhooked); got.AgentState != "working" {
-		t.Errorf("agent bead with no hook was rewritten: %+v", got)
+	if got := nuxAgentFields(t, unhooked); got["agent_state"] != "working" {
+		t.Errorf("agent bead with no hook was rewritten: %v", got)
 	}
 
 	if err := resetOverrunAgentBead(beadsfake.New(), nuxAgentBead, "gt-0pt32"); err != nil {
@@ -351,8 +362,8 @@ func TestResetOverrunAgentBead_ReturnsAFailedRead(t *testing.T) {
 	}
 
 	c.FailWith("show", nil)
-	if got := nuxAgentFields(t, c); got.HookBead != "gt-0pt32" {
-		t.Errorf("agent bead after a failed read = %+v, want hook gt-0pt32 kept", got)
+	if got := nuxAgentFields(t, c); got["hook_bead"] != "gt-0pt32" {
+		t.Errorf("agent bead after a failed read = %v, want hook gt-0pt32 kept", got)
 	}
 }
 
@@ -364,8 +375,8 @@ func TestResetOverrunAgentBead_LeavesASeatWithNoBeadAlone(t *testing.T) {
 	if err := resetOverrunAgentBead(c, nuxAgentBead, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := nuxAgentFields(t, c); got.AgentState != "working" {
-		t.Errorf("agent bead with an empty bead was rewritten: %+v", got)
+	if got := nuxAgentFields(t, c); got["agent_state"] != "working" {
+		t.Errorf("agent bead with an empty bead was rewritten: %v", got)
 	}
 }
 

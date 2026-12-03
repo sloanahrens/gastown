@@ -10,16 +10,16 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
-// seedTurnEndSeat files seat name's submitted record slung on gt-name, its
-// polecat agent bead and gt-name's TURN END note that ended at turnEndIngestAt(minute).
+// seedTurnEndSeat files seat name's working record, submitted and slung on
+// gt-name, and gt-name's TURN END note that ended at turnEndIngestAt(minute).
 func seedTurnEndSeat(t *testing.T, town, rig string, bd *workBD, name string, minute int) {
 	t.Helper()
 	bead := "gt-" + name
+	seatrecord.Write(t, town, rig, name, seatrecord.Fields{AgentState: "working", HookBead: bead})
 	seedSlungSubmittedSeat(t, town, intent.Seat{Rig: rig, Role: "polecat", Name: name}, bead)
-	bd.db.Seed(beads.Issue{ID: beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, rig), rig, name),
-		Description: beads.FormatAgentDescription(name, &beads.AgentFields{RoleType: "polecat", Rig: rig, AgentState: "working"})})
 	bd.db.Seed(beads.Issue{ID: bead, Notes: land.FormatTurnEndNote(land.TurnEndNote{
 		Seat: rig + "/polecats/" + name, State: "COMPLETE", Exit: "0", Cleanup: "clean", Ended: turnEndIngestAt(minute)})})
 }
