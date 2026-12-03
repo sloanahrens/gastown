@@ -87,6 +87,10 @@ type sandboxSeatEnd struct {
 	// the branch its work was landed from.
 	Branch       string
 	LandedBranch string
+	// OtherBead is the bead the intent record names, as the hook or the bead
+	// the last turn ended on, when it is not the landed bead and the seat has
+	// no branch to say so: a seat that has moved on to other work.
+	OtherBead string
 	// CleanupStatus is the git state the seat's intent record holds.
 	CleanupStatus polecat.CleanupStatus
 	// RulesPending is whether the jev_rules patrol may still ask about the
@@ -173,6 +177,10 @@ func (e sandboxSeatEnd) keepReason() string {
 		return rulesPendingReason
 	case strings.TrimSpace(e.HookBead) != "":
 		return "hook_bead=" + e.HookBead + " is still set"
+	case strings.TrimSpace(e.Branch) == "" && strings.TrimSpace(e.OtherBead) != "":
+		// No sandbox branch, and the record names other work: the seat moved on.
+		// The moved-on patrol drops this keep by its prefix (gt-42okop).
+		return seatWorksKeepPrefix + e.OtherBead + ", not the landed bead"
 	case strings.TrimSpace(e.Branch) == "" || strings.TrimSpace(e.LandedBranch) == "":
 		return "branch=" + orMissingText(e.Branch) + " landed_branch=" + orMissingText(e.LandedBranch) + ": a branch nothing recorded cannot show this seat's work is the landed work"
 	case e.Branch != e.LandedBranch:
@@ -578,8 +586,15 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 	// names the landed bead. A record that names another bead leaves the branch
 	// empty, so the seat is kept with branch=<missing> (gt-42okop).
 	branch := strings.TrimSpace(fields.Branch)
-	if branch == "" && seatNamesLandedBead(fields, hookBead, landing.BeadID) {
-		branch = strings.TrimSpace(landing.Branch)
+	otherBead := ""
+	if branch == "" {
+		if seatNamesLandedBead(fields, hookBead, landing.BeadID) {
+			branch = strings.TrimSpace(landing.Branch)
+		} else if other := strings.TrimSpace(hookBead); other != "" {
+			otherBead = other
+		} else {
+			otherBead = strings.TrimSpace(fields.LastSourceIssue)
+		}
 	}
 	end := sandboxSeatEnd{
 		SandboxSeat:   sandboxed,
@@ -587,6 +602,7 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 		HookBead:      hookBead,
 		Branch:        branch,
 		LandedBranch:  strings.TrimSpace(landing.Branch),
+		OtherBead:     otherBead,
 		CleanupStatus: polecat.CleanupStatus(fields.CleanupStatus),
 	}
 	if sandboxed {

@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -57,10 +56,9 @@ func TestSeatEndRecordWire(t *testing.T) {
 			f.seatDirs()
 			f.writeSeatRecordAt(start)
 			if tt.brokenStart {
-				path := filepath.Join(session.SandboxRegistryDir(f.town), f.host.sessionName(endRig, endPolecat)+".json")
-				if err := os.WriteFile(path, []byte("{"), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				// An unreadable sandbox record now keeps the seat (gt-42okop), so an
+				// unknown start is a record that carries no start stamp.
+				f.writeSeatRecordAt(time.Time{})
 			}
 			if tt.seedBead != "" {
 				f.agentDB.Seed(beads.Issue{ID: tt.seedBead, Title: "seat"})

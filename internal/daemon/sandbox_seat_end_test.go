@@ -106,6 +106,8 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 			AgentState: string(beads.AgentStateDone),
 			RoleType:   "polecat", Rig: endRig, Agent: endSandboxIn,
 			Branch: endBranch, CleanupStatus: string(polecat.CleanupClean),
+			// A finished turn keeps the bead it ended on as the last work bead.
+			LastSourceIssue: endBead,
 		},
 	}
 	f.agentBead = beads.AgentBeadIDFor(constants.RolePolecat, endRig, endPolecat, town)
@@ -233,7 +235,12 @@ func writeSeatRecordFor(t *testing.T, town, rig, name string, f beads.AgentField
 		}
 	case string(beads.AgentStateDone), string(beads.AgentStateStuck), string(beads.AgentStateAwaitingGate):
 		// A turn end's hook goes to the record as its work bead, with the state
-		// (gt-42okop); seatrecord.Write below writes both.
+		// (gt-42okop); seatrecord.Write below writes both. A finished turn also
+		// keeps the bead it ended on as the last work bead, as gt done records
+		// it, so the seat end can tell which bead the seat last worked.
+		if f.LastSourceIssue == "" {
+			f.LastSourceIssue = f.HookBead
+		}
 	case "":
 		if f.HookBead == "" {
 			return // a silent record: nothing to write
@@ -556,9 +563,19 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 		},
 		{
 			// The intent record names another bead, so no landed branch stands in
-			// for the missing sandbox record and the seat is kept (gt-42okop).
-			name: "an errored sandbox with no record whose intent record names another bead keeps the seat for its missing branch", exists: true, phase: "Error",
+			// for the missing sandbox record: the seat moved on, and is kept with
+			// the reason the moved-on patrol drops by (gt-42okop).
+			name: "an errored sandbox with no record whose intent record names another bead keeps the seat as moved on", exists: true, phase: "Error",
 			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = "gt-other1" },
+			landing: finished, desired: intent.DesiredStop,
+			wantAsked: true,
+			wantLog:   "kept: the seat works gt-other1, not the landed bead",
+		},
+		{
+			// The intent record names no bead at all, so nothing says which work the
+			// seat holds and the missing branch keeps it.
+			name: "an errored sandbox with no record whose intent record names no bead keeps the seat for its missing branch", exists: true, phase: "Error",
+			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = "" },
 			landing: finished, desired: intent.DesiredStop,
 			wantAsked: true,
 			wantLog:   "kept: branch=<missing>",
@@ -833,6 +850,9 @@ func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 		liveSession bool
 		tmuxErr     bool
 		gone        bool
+		// otherBead records the seat's finished turn as ended on a bead other than
+		// the landed one.
+		otherBead   bool
 		wantAsked   bool
 		wantDeleted bool
 		wantReason  string
@@ -877,9 +897,17 @@ func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 			wantReason: "its ended sandbox could not be deleted: gateway unreachable",
 		},
 		{
-			name: "a sandbox with no record keeps the seat for its missing branch", landing: landed, marker: true,
+			// With no sandbox record the landed branch stands in, because the
+			// seat's intent record names the landed bead; the seat is then kept
+			// for the missing record's deleter, not for a missing branch.
+			name: "a sandbox with no record takes the landed branch when its record names the landed bead", landing: landed, marker: true,
 			noRecord:   true,
-			wantReason: "branch=<missing>",
+			wantReason: "its sandbox record is absent, so no deleter names its sandbox",
+		},
+		{
+			name: "a sandbox with no record and a seat record naming another bead keeps the seat as moved on", landing: landed, marker: true,
+			noRecord: true, otherBead: true, gone: true,
+			wantReason: "the seat works gt-other, not the landed bead",
 		},
 		{
 			// The seat end reads the branch from the record, so a record it
@@ -916,6 +944,14 @@ func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 				if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 					Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
 					Branch: f.seatFields.Branch,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.otherBead {
+				if _, err := intent.Update(f.town, endRecordSeat, func(r *intent.Record) error {
+					r.LastWorkBead = "gt-other"
+					return nil
 				}); err != nil {
 					t.Fatal(err)
 				}

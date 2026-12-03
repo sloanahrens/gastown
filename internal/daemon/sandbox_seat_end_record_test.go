@@ -102,8 +102,10 @@ func TestSandboxSeatEndRecordNoAgent(t *testing.T) {
 	if removed {
 		t.Fatal("a seat whose record names no agent was ended")
 	}
-	if strings.Contains(logs, "kept:") {
-		t.Errorf("a record that names no agent is not a sandbox seat, so the end keeps it as a tmux one without a keep reason; log:\n%s", logs)
+	// A tmux seat keeps today's behavior silently (sandbox_seat_end.go): the
+	// end writes no line at all, neither a keep reason nor a failure.
+	if strings.TrimSpace(logs) != "" {
+		t.Errorf("a record that names no agent is not a sandbox seat, so the end keeps it as a tmux one and logs nothing; log:\n%s", logs)
 	}
 }
 

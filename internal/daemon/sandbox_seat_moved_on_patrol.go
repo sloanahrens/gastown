@@ -6,6 +6,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"github.com/steveyegge/gastown/internal/session"
 )
 
 // movedOnLogPrefix namespaces this pass's keep-log keys: the gateway-silent
@@ -47,7 +49,26 @@ func (h *patrolScanHost) movedOnSeat(rig, name, path string) (movedOn bool, land
 	if err != nil {
 		return false, "", err
 	}
-	return fields != nil && seatMovedOn(strings.TrimSpace(fields.Branch), rec.Landing.BeadID), rec.Landing.BeadID, nil
+	if fields == nil {
+		return false, rec.Landing.BeadID, nil
+	}
+	if branch := strings.TrimSpace(fields.Branch); branch != "" {
+		return seatMovedOn(branch, rec.Landing.BeadID), rec.Landing.BeadID, nil
+	}
+	// A sandbox record that names no branch tells nothing, so the seat stays
+	// kept. A sandbox record that is gone (the patrol removes it once the gateway
+	// holds no such sandbox) took the seat's branch with it, and the intent
+	// record's bead answers instead: a seat whose record holds a bead other than
+	// the landed one, as its hook or the bead its last turn ended on, has moved
+	// on (gt-42okop).
+	if _, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name)); err != nil || ok {
+		return false, rec.Landing.BeadID, err
+	}
+	other := strings.TrimSpace(fields.HookBead)
+	if other == "" {
+		other = strings.TrimSpace(fields.LastSourceIssue)
+	}
+	return other != "" && rec.Landing.BeadID != "" && other != rec.Landing.BeadID, rec.Landing.BeadID, nil
 }
 
 // movedOnAfter reports whether seat sorts after the rig/name cursor in the order

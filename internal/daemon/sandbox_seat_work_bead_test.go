@@ -137,6 +137,9 @@ func TestAgentBeadRetireSeatHookRecordOnly(t *testing.T) {
 	if _, err := intent.Update(f.town, endRecordSeat, func(r *intent.Record) error {
 		r.TurnState = string(beads.AgentStateStuck)
 		r.ExitType = done.ExitEscalated
+		// The fixture writes the hook on the record as well; this row is the
+		// record that names none.
+		r.WorkBead, r.SlungBead = "", ""
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -164,6 +167,7 @@ func TestAgentBeadRetireSeatAgentFieldsSilentRecord(t *testing.T) {
 	// No turn state and no work bead: the record answers nothing about the
 	// seat, whatever else it holds.
 	f.seatFields.AgentState = ""
+	f.seatFields.LastSourceIssue = ""
 	f.seatFields.HookBead = "gt-agent-hook"
 	f.seatFields.CleanupStatus = string(polecat.CleanupUnpushed)
 	f.seatFields.Agent = endSandboxIn

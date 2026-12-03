@@ -721,6 +721,12 @@ func TestPatrolKeepsAStoppedSandboxOfAReusedSeat(t *testing.T) {
 			p := newStoppedSeatPatrol(t, true)
 			tt.reslung(p)
 			p.setAgent()
+			// setAgent rewrites the record as a finished turn, which names no
+			// hook; the reused seat is slung on a new bead, so the record names it
+			// again after the rewrite.
+			if tt.holdBead != "<missing>" {
+				seedRecordWorkBead(t, p.town, tt.holdBead)
+			}
 			var logs strings.Builder
 			p.host.d.logger = log.New(&logs, "", 0)
 

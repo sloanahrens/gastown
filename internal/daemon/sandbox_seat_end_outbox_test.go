@@ -210,17 +210,8 @@ func TestNoBeadAccessSeatEndUnreadableRecordIsNotCopied(t *testing.T) {
 	if !strings.Contains(logs.String(), "cannot read its sandbox record") {
 		t.Errorf("log %q does not name the record it could not read", logs.String())
 	}
-	path, err := keptSandboxSeatPath(f.town, endRig, endPolecat)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kept, err := readKeptSandboxSeatRecord(path)
-	if err != nil {
-		t.Fatalf("reading the kept record: %v", err)
-	}
-	if want := "cannot read its sandbox record"; !strings.Contains(kept.Reason, want) {
-		t.Errorf("kept reason = %q, want the seat end's record read failure %q", kept.Reason, want)
-	}
+	// The seat is kept on the read failure before the end writes a kept record:
+	// the log line above is the reason, and nothing was copied or deleted.
 }
 
 // A record the copy step cannot read keeps the seat there: no copy is made, no
