@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
@@ -145,7 +146,7 @@ func TestGoneContainerFailureCarriesDetail(t *testing.T) {
 	for _, tt := range tests {
 		fatal := &recordingFatal{TB: t}
 		state, logTail := dockerContainerReads(tt.ctr)
-		failContainerInit(fatal, b, gone, state, logTail)
+		failContainerInit(fatal, &doltVerdict{}, b, gone, state, logTail)
 		if !strings.HasPrefix(fatal.msg, "bd init failed: the test Dolt container is gone: "+gone.Error()+": ") {
 			t.Fatalf("%s: failure = %q, want the original gone message first", tt.name, fatal.msg)
 		}
@@ -169,10 +170,134 @@ func TestGoneContainerNilContainer(t *testing.T) {
 		t.Fatalf("dockerContainerReads(nil) reads = %v, %v, want both nil", state, logTail)
 	}
 	fatal := &recordingFatal{TB: t}
-	failContainerInit(fatal, b, gone, state, logTail)
+	failContainerInit(fatal, &doltVerdict{}, b, gone, state, logTail)
 
 	want := "bd init failed: the test Dolt container is gone: " + gone.Error() + ": no shared Dolt container was started"
 	if fatal.msg != want {
 		t.Fatalf("failure = %q, want %q", fatal.msg, want)
 	}
+}
+
+// TestContainerInitVerdict: a gone-container init records the failure its
+// message names, so a later init fails at once with that cause and reads
+// nothing; a bd answer fails alone and records nothing (gt-knhj2h).
+func TestContainerInitVerdict(t *testing.T) {
+	t.Parallel()
+	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
+	gone := fmt.Errorf("bd init: read tcp 127.0.0.1:65473->127.0.0.1:55107: i/o timeout")
+	answered := fmt.Errorf("bd init --prefix toolongprefix: Error: prefix must be 2-8 characters")
+	earlier := errors.New("the shared Dolt container exited 137")
+	const tail = "Server ready. Accepting connections."
+	detail := "status exited, exit code 137, not OOM-killed, finish time not reported\n" + fmt.Sprintf("--- container logs (last %d lines) ---", startupLogTailLines) + "\n" + tail
+	goneMsg := "bd init failed: the test Dolt container is gone: " + gone.Error() + ": " + detail
+	tests := []struct {
+		name        string
+		recorded    error
+		err         error
+		want        string
+		wantRead    bool
+		wantVerdict string // the verdict text after the call; "" means none
+	}{
+		{"gone container records and names its detail", nil, gone, goneMsg, true, goneMsg},
+		{"a recorded verdict fails at once", earlier, gone, "shared test Dolt server failed earlier: " + earlier.Error(), false, earlier.Error()},
+		{"a bd answer records nothing", nil, answered, "bd init failed: " + answered.Error(), false, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var v doltVerdict
+			v.record(tt.recorded)
+			read := false
+			state := func(context.Context) (string, int, bool, time.Time, error) {
+				read = true
+				return "exited", 137, false, time.Time{}, nil
+			}
+			logTail := func(context.Context) (string, error) { read = true; return tail, nil }
+			rec := &recordingFatal{TB: t}
+			failContainerInit(rec, &v, b, tt.err, state, logTail)
+			if rec.msg != tt.want {
+				t.Errorf("failure = %q, want %q", rec.msg, tt.want)
+			}
+			if read != tt.wantRead {
+				t.Errorf("read the container = %v, want %v", read, tt.wantRead)
+			}
+			got := v.current()
+			if tt.wantVerdict == "" {
+				if got != nil {
+					t.Errorf("verdict = %v, want none", got)
+				}
+			} else if got == nil || got.Error() != tt.wantVerdict {
+				t.Errorf("verdict = %v, want %q", got, tt.wantVerdict)
+			}
+		})
+	}
+}
+
+// TestContainerInitVerdictConcurrent: init failures that reach the
+// gone-container path together keep exactly one cause, and every caller fails
+// with the cause kept rather than its own (gt-knhj2h).
+func TestContainerInitVerdictConcurrent(t *testing.T) {
+	t.Parallel()
+	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
+	const callers = 8
+	gones := make([]error, callers)
+	for i := range gones {
+		gones[i] = fmt.Errorf("bd init: caller %d: read tcp 127.0.0.1:65473->127.0.0.1:55107: i/o timeout", i)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		var v doltVerdict
+		release := make(chan struct{})
+		state := func(context.Context) (string, int, bool, time.Time, error) {
+			select {
+			case <-release:
+			case <-t.Context().Done():
+				return "", 0, false, time.Time{}, t.Context().Err()
+			}
+			return "exited", 137, false, time.Time{}, nil
+		}
+		logTail := func(context.Context) (string, error) { return "Server ready.", nil }
+		type callerFatal struct {
+			index int
+			msg   string
+		}
+		finished := make(chan callerFatal, callers)
+		for i := 0; i < callers; i++ {
+			go func() {
+				rec := &recordingFatal{TB: t}
+				failContainerInit(rec, &v, b, gones[i], state, logTail)
+				finished <- callerFatal{i, rec.msg}
+			}()
+		}
+		// The state read holds every caller before any can record, so all pass
+		// the verdict check with none recorded; closing release races the records.
+		synctest.Wait()
+		close(release)
+		msgs := make([]string, callers)
+		for i := 0; i < callers; i++ {
+			select {
+			case f := <-finished:
+				msgs[f.index] = f.msg
+			case <-t.Context().Done():
+				t.Fatalf("%d of %d callers finished", i, callers)
+			}
+		}
+		kept := v.current()
+		if kept == nil {
+			t.Fatal("no verdict recorded")
+		}
+		named := 0
+		for _, gone := range gones {
+			if strings.Contains(kept.Error(), gone.Error()) {
+				named++
+			}
+		}
+		if named != 1 {
+			t.Fatalf("verdict %q names %d callers' init errors, want exactly 1", kept, named)
+		}
+		for i, msg := range msgs {
+			if !strings.Contains(msg, kept.Error()) {
+				t.Errorf("caller %d failed with %q, want the kept cause %q", i, msg, kept)
+			}
+		}
+	})
 }

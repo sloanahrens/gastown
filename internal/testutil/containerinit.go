@@ -44,7 +44,9 @@ func classifyContainerInit(b *beads.Beads, err error) containerInitOutcome {
 }
 
 // FailContainerInit fails t on a container-backed bd init error, saying
-// whether the shared test Dolt container was gone or bd answered. Both fail:
+// whether the shared test Dolt container was gone or bd answered. A gone
+// container records the process-wide verdict, so every later FailContainerInit
+// fails at once with that first cause instead of re-reading Docker. Both fail:
 // the caller opted in to the container tests (GT_TEST_DOCKER=1), so a container
 // that went away is lost coverage, not an absence of evidence to skip on — and
 // a blanket skip leaves the suite green while hiding exactly the regressions it
@@ -52,7 +54,7 @@ func classifyContainerInit(b *beads.Beads, err error) containerInitOutcome {
 func FailContainerInit(t *testing.T, b *beads.Beads, err error) {
 	t.Helper()
 	state, logTail := dockerContainerReads(doltCtr)
-	failContainerInit(t, b, err, state, logTail)
+	failContainerInit(t, &sharedDoltVerdict, b, err, state, logTail)
 }
 
 // goneContainerReadTimeout bounds the Docker reads a gone-container failure
@@ -60,13 +62,22 @@ func FailContainerInit(t *testing.T, b *beads.Beads, err error) {
 const goneContainerReadTimeout = 15 * time.Second
 
 // failContainerInit is FailContainerInit with the gone-container reads passed
-// in, so a test drives the failure without a container (gt-z0l8xi).
-func failContainerInit(t testing.TB, b *beads.Beads, err error, state containerState, logTail containerLog) {
+// in (gt-z0l8xi). A gone container records v as the verdict before it fails, so
+// every later init fails at once with that first cause (gt-knhj2h).
+func failContainerInit(t testing.TB, v *doltVerdict, b *beads.Beads, err error, state containerState, logTail containerLog) {
 	t.Helper()
+	// A real Fatalf never returns; one that does must not classify or read a
+	// server already known dead.
+	if failIfDoltServerFailed(t, v) {
+		return
+	}
 	if classifyContainerInit(b, err) == containerInitGone {
 		ctx, cancel := context.WithTimeout(context.Background(), goneContainerReadTimeout)
 		defer cancel()
-		t.Fatalf("bd init failed: the test Dolt container is gone: %v: %s", err, goneContainerDetail(ctx, state, logTail))
+		cause := fmt.Errorf("bd init failed: the test Dolt container is gone: %v: %s", err, goneContainerDetail(ctx, state, logTail))
+		// Deciding and recording are one step, so a concurrent caller that loses
+		// the race fails with the cause kept, not its own.
+		t.Fatalf("%v", v.firstOrRecord(cause))
 		return
 	}
 	t.Fatalf("bd init failed: %v", err)
