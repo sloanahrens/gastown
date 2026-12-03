@@ -119,7 +119,7 @@ func TestAgentBeadRetireRecordedAgentRecordOnly(t *testing.T) {
 func TestPatrolSeatCapRecordCensus(t *testing.T) {
 	t.Parallel()
 	settings := seatMapSettings(threeSeats)
-	h, _ := seatLiveHost(t, settings, []sessionEnv{{rig: "gastown", name: "ruby", agent: "claude-haiku"}}, noAgentRecord)
+	h, _ := seatLiveHost(t, settings, []sessionEnv{{rig: "gastown", name: "ruby", agent: "claude-haiku"}}, silentRecord)
 	h.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
 		return seatfacts.Facts{Agent: "claude-sonnet"}, nil
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // recordReap is one reap scenario: a town with one registry record, a fake tmux
@@ -1232,13 +1233,17 @@ func TestPatrolScanLeavesAKeptRecordWithoutLandingFactsAlone(t *testing.T) {
 }
 
 // keptNoSandboxPatrol is the gateway-silent kept record of the fixture seat with
-// no sandbox record: its agent bead is seeded so the seat's own gateway (gw1 in
-// endSettings) resolves, and every gateway ask is recorded with the gateway it
-// went to. up is the answer per gateway: a gateway not listed has no sandbox.
+// no sandbox record: its intent record names the seat's agent so the seat's own
+// gateway (gw1 in endSettings) resolves, and every gateway ask is recorded with
+// the gateway it went to. up is the answer per gateway: a gateway not listed has
+// no sandbox.
 func keptNoSandboxPatrol(t *testing.T, up map[string]bool) (*keptSeatPatrol, *[]string, *strings.Builder) {
 	t.Helper()
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
 	p.seedAgent()
+	// The agent is the intent record's: the fixture seat's record is silent about
+	// its state, so seedAgent does not write the record, and the agent is set here.
+	seatrecord.Write(t, p.town, endRig, endPolecat, seatrecord.Fields{Agent: endSandboxIn})
 	var asked []string
 	p.host.sandboxExists = func(gateway, name string) (bool, error) {
 		asked = append(asked, gateway)
