@@ -85,6 +85,10 @@ func (k *podDaemonKubectl) run(_ context.Context, _ string, _ []string, _ string
 	case containsArg(args, "get") && containsArg(args, "deployment/"+k8sdaemon.DashboardName):
 		// The dashboard's existence read: the town this fake stands in for has one.
 		return "deployment.apps/" + k8sdaemon.DashboardName + "\n", 0, nil
+	case containsArg(args, "get") && containsArg(args, "cronjob/"+registryPruneCronJob):
+		// The registry prune CronJob's existence read: this fake's cluster has no
+		// CronJob, so --ignore-not-found prints nothing.
+		return "", 0, nil
 	case containsArg(args, "get"):
 		return podListJSON(k.pods...), 0, nil
 	case containsArg(args, "polecat-devtag"):
@@ -1264,3 +1268,31 @@ func (s stubPlanProbes) GCDue(context.Context) (bool, string, error) {
 	return false, "", nil
 }
 func (s stubPlanProbes) ImagePublished(context.Context, string) (bool, error) { return true, nil }
+
+// TestPodDaemonSwapFakesAnswerAnAbsentCronJob checks the two fakes the update pod
+// tests drive answer the registry prune CronJob existence read the way a cluster
+// with no CronJob does: an empty string and no error. Without a case of its own,
+// each fake's generic get answers the pod list, which the swap reads as a name
+// other than the CronJob's.
+func TestPodDaemonSwapFakesAnswerAnAbsentCronJob(t *testing.T) {
+	t.Parallel()
+	args := []string{"get", "cronjob/" + registryPruneCronJob, "-o", "name", "--ignore-not-found"}
+	fakes := []struct {
+		name string
+		run  func(context.Context, string, []string, string, ...string) (string, int, error)
+	}{
+		{"podDaemonKubectl", (&podDaemonKubectl{pods: []podPairPod{runningPod("gastown-daemon-old", podSwapOldDaemonRef)}}).run},
+		{"podPairKubectl", (&podPairKubectl{pods: []podPairPod{runningPod("gastown-daemon-old", podSwapOldDaemonRef)}}).run},
+	}
+	for _, f := range fakes {
+		t.Run(f.name, func(t *testing.T) {
+			out, _, err := f.run(context.Background(), "", nil, "", args...)
+			if err != nil {
+				t.Fatalf("%s returned error %v for the registry prune CronJob existence read, want none", f.name, err)
+			}
+			if out != "" {
+				t.Errorf("%s answered the registry prune CronJob existence read with %q, want an empty answer for an absent CronJob", f.name, out)
+			}
+		})
+	}
+}
