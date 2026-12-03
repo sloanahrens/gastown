@@ -170,7 +170,7 @@ flowchart TB
 
 ### The daemon
 
-The daemon is one long-running program. It does not think about code. It keeps the town moving by running a fixed set of jobs on timers, called ticks or patrols. A set of patrols and checks turn what goes wrong into an item in the attention queue. The dog steps are daemon jobs; the dog role is retired.
+The daemon is one long-running program. It does not think about code. It keeps the town moving by running a fixed set of jobs on timers, called ticks or patrols. A set of patrols and checks turn what goes wrong into an item in the attention queue. The dog steps are daemon jobs; the dog role is retired. In the table, On means the patrol runs in a town that has not configured it: the daemon fills in the lifecycle defaults (`internal/daemon/lifecycle_defaults.go`), or a missing key counts as on (`IsPatrolEnabled` in `internal/daemon/types.go`).
 
 | Job | What it does | On by default | Settings key |
 |-----|--------------|---------------|--------------|
@@ -191,13 +191,27 @@ The daemon is one long-running program. It does not think about code. It keeps t
 | om-lessons (`om_lessons`) | Files draft directive-edit beads from a week of om review records, once a week (`daemon.patrols.om_lessons.interval`, 168 hours). | Off | `daemon.patrols.om_lessons.enabled` |
 | Rework numbers (`rework_numbers`) | Writes the rework program's weekly numbers document. | Off | `daemon.patrols.rework_numbers.enabled` |
 | Workspace reconcile (`workspace_reconcile`) | Pushes the town's workspace to the bd gateway when `BD_GATEWAY_URL` names one, every 5 minutes (`daemon.patrols.workspace_reconcile.interval`). | On | `daemon.patrols.workspace_reconcile.enabled` |
-| Wisp reaper (`wisp_reaper`) | Closes wisps older than 24 hours (`daemon.patrols.wisp_reaper.max_age`), deletes closed wisps older than 7 days (`daemon.patrols.wisp_reaper.delete_age`) and auto-closes issues untouched for 30 days (`daemon.patrols.wisp_reaper.stale_issue_age`), on an hourly tick (`daemon.patrols.wisp_reaper.interval`). | On | `daemon.patrols.wisp_reaper.enabled` |
+| Wisp reaper (`wisp_reaper`) | Closes wisps older than 24 hours (`daemon.patrols.wisp_reaper.max_age`), deletes closed wisps older than 7 days (`daemon.patrols.wisp_reaper.delete_age`) and auto-closes issues untouched for 30 days (`daemon.patrols.wisp_reaper.stale_issue_age`), every 30 minutes (`daemon.patrols.wisp_reaper.interval`). | On | `daemon.patrols.wisp_reaper.enabled` |
 | Doctor dog (`doctor_dog`) | Checks the production databases for latency, connections, orphan databases and a stale nightly backup, and reports its advice, every 5 minutes (`daemon.patrols.doctor_dog.interval`). | On | `daemon.patrols.doctor_dog.enabled` |
 | Compactor dog (`compactor_dog`) | Escalates once a database's commit count reaches 2000 (`daemon.patrols.compactor_dog.threshold`) on a tick of 24 hours (`daemon.patrols.compactor_dog.interval`), and does not compact. | On | `daemon.patrols.compactor_dog.enabled` |
 | Checkpoint dog (`checkpoint_dog`) | Auto-commits dirty polecat worktrees every 10 minutes (`daemon.patrols.checkpoint_dog.interval`). | On | `daemon.patrols.checkpoint_dog.enabled` |
 | hm sync (`hm_sync`) | Runs `hm sync` every 30 minutes (`daemon.patrols.hm_sync.interval`) so history-man's index stays current. | Off | `daemon.patrols.hm_sync.enabled` |
 | CI engine prune (`disk_maintenance`) | Removes unused images, stopped containers, anonymous volumes and build cache from the CI runner's Docker engine, once an hour (`daemon.patrols.disk_maintenance.ci_engine_prune_interval`). | Off | `daemon.patrols.disk_maintenance.enabled`; the other `ci_engine_*` keys tune it |
 | Jev readers (`jev_*`) | Nineteen readers ask Jev a question about the town and log what it answers: `jev_dedupe`, `jev_attention`, `jev_landing`, `jev_submission`, `jev_drift`, `jev_testsel`, `jev_failcause`, `jev_targets`, `jev_dispatch`, `jev_conflict`, `jev_progress`, `jev_stale`, `jev_notes`, `jev_scorecard`, `jev_logtriage`, `jev_rework`, `jev_omclass`, `jev_thrash` and `jev_rules`. | Off | `daemon.patrols.jev_<name>.enabled` |
+| JSONL git backup (`jsonl_git_backup`) | Exports issues to JSONL, scrubs ephemeral data and pushes them to a git repository, every 15 minutes. | On | `daemon.patrols.jsonl_git_backup.enabled` |
+| Patrol scan (`patrol_scan`) | Restarts confirmed-dead polecats that hold unfinished work, closes orphaned work molecules and reports stranded work once per window. | Off in code; a new town's generated config turns it on (`NewDaemonPatrolConfig` in `internal/config/types.go`) | `daemon.patrols.patrol_scan.enabled` |
+| Events prune (`events_prune`) | Bounds the raw event log `.events.jsonl`. | On | `daemon.patrols.events_prune.enabled` |
+| Town-state backup (`town_state_backup`) | Copies the town's configuration files into the JSONL backup repository. | Off | `daemon.patrols.town_state_backup.enabled` |
+| Overseer report (`overseer_report`) | Writes the overseer's digest for the dashboard's Report pane. | Off | `daemon.patrols.overseer_report.enabled` |
+| Bird reports (`bird_reports`) | Raises `bird-report-stale:<name>` while a bird's `daily.json` is missing, unreadable or too old. | Off | `daemon.patrols.bird_reports.enabled` |
+| Findings filer (`findings_filer`) | Files one Found bead per `FINDING:` comment that `gt done` recorded, every 10 minutes. | Off | `daemon.patrols.findings_filer.enabled` |
+| Resource sampler (`resource_sampler`) | Appends the host's CPU and memory rows the metrics snapshot reads. | On | `daemon.patrols.resource_sampler.enabled` |
+| Git hygiene (`git_hygiene`) | Cleans merged and orphaned branches and runs `git gc` in each rig's repository. | On | `daemon.patrols.git_hygiene.enabled` |
+| Rebuild gt (`rebuild_gt`) | Rebuilds the installed `gt` from main when it falls behind. | On | `daemon.patrols.rebuild_gt.enabled` |
+| Rebuild om, rebuild hm (`rebuild_om`, `rebuild_hm`) | Keep the installed `om` and `hm` at their origins' main. | Off | `daemon.patrols.rebuild_om.enabled`, `daemon.patrols.rebuild_hm.enabled` |
+| Cluster drift (`cluster_drift`) | Compares the live control cluster with a render of the green commit and raises `cluster.drift` when they differ. | Off | `daemon.patrols.cluster_drift.enabled` |
+| Scheduled slings (`scheduled_slings`) | Dispatches a formula onto a rig on an interval, one bead per run. | Off | `daemon.patrols.scheduled_slings.enabled` |
+| Landing infra (`landing_infra`) | Probes the Forgejo instance and the CI runners a rig lands through, so an outage shows on the town health line. | On | `daemon.patrols.landing_infra.enabled` |
 
 The table leaves out the detail that does not fit a row. These notes keep it, one job each.
 
@@ -581,7 +595,7 @@ These are stated plans and open questions, not running systems.
 - **The drift compare.** `clusterDriftRun` in `internal/daemon/cluster_drift_patrol.go` answers that no compare is wired on main, so the drift patrol cannot raise `cluster.drift` until one is. It is tracked as gt-v49mtr.
 - **Polecats with no bead access.** This is the planned end state of `files` mode: a sandbox seat holds no route to Dolt and runs no `bd` or `gt` call that reads or writes a bead. The task arrives as a file at spawn, and the result leaves as an outbox the host validates and applies. It is tracked from `gt-1m0kb`.
 
-Dolt, the Postgres databases and the retrieval models stay on the Mac by the operator's rule. That rule belongs to the local era. Open question, not a plan: when the town moves to the cloud, where Dolt, Postgres and the retrieval models live is undecided (`~/.claude` bead `claude-q3f.12`). The deploy values already separate a `cloud` environment from the local one (`deploy/k8s/values/cloud`), so the manifests name an environment in one place.
+Dolt, the Postgres databases and the retrieval models run on the Mac today: `gt-dolt` in Docker Desktop, `hm-postgres`, and ollama and llama-server, read live on 2026-12-02 (bead gt-1c1ryq). Open question, not a plan: when the town moves to the cloud, where they live is undecided (`~/.claude` bead `claude-q3f.12`). The deploy values already separate a `cloud` environment from the local one (`deploy/k8s/values/cloud`), so the manifests name an environment in one place.
 
 ## Reading the live town
 
