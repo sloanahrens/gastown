@@ -17,11 +17,12 @@ import (
 )
 
 // TestIntegrationCheckRecoveryReportsParkedAsNotReusable is the gt-b2jk0
-// regression, driven through checkRecoveryForPolecat — the per-polecat body
-// both `gt polecat check-recovery <rig>/<polecat>` and
-// `gt polecat check-recovery-batch <rig>` run. The batch differs only in that
-// it arms the preloaded agent-bead map first, so the "batch preloaded" case
-// below drives that same branch with a non-nil map.
+// regression, driven through checkRecoveryForPolecatWith — the body
+// checkRecoveryForPolecat hands both `gt polecat check-recovery
+// <rig>/<polecat>` and `gt polecat check-recovery-batch <rig>`. The check
+// answers a seat's fields from its intent record, so each case supplies the
+// record read through the sandboxSeatEnv seam; the one case that must fail
+// closed on a malformed record instead reads the real temp-town record.
 //
 // Before the fix, an operator (or script) reading check-recovery for a parked
 // seat was told reusable=true / idle-preserved while the allocator refused to
@@ -44,13 +45,14 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		polecatName = "slate"
 		branch      = "polecat/slate/gt-2knum"
 	)
-	agentBeadID := "gt-" + rigName + "-polecat-" + polecatName
 
-	// newFixture builds one isolated seat: an idle polecat whose agent bead
-	// recorded a clean cleanup_status, in a fresh clean worktree on a
+	// newFixture builds one isolated seat: an idle polecat whose intent record
+	// reported a clean cleanup_status, in a fresh clean worktree on a
 	// polecat/-prefixed branch. This is the exact baseline the allocator calls
-	// reusable and the list calls idle-preserved.
-	newFixture := func(t *testing.T) (*rig.Rig, string, *recoveryDB, *polecat.Polecat) {
+	// reusable and the list calls idle-preserved. The full check answers the
+	// seat's fields from its record, not its agent bead, so the record function
+	// is the seat's answer; the park marker stays a real file in the temp town.
+	newFixture := func(t *testing.T) (*rig.Rig, string, *recoveryDB, *polecat.Polecat, sandboxSeatEnv) {
 		t.Helper()
 		townRoot := t.TempDir()
 		r := &rig.Rig{Name: rigName, Path: filepath.Join(townRoot, rigName)}
@@ -58,18 +60,15 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		repo := setupGitStateRemoteRepo(t)
 		runGitCmd(t, repo, "switch", "-c", branch, "main")
 
-		db := &recoveryDB{Fake: beadsfake.New()}
-		db.Seed(beads.Issue{
-			ID: agentBeadID, Title: "Polecat " + polecatName, Status: "open",
-			Labels:      []string{"gt:agent"},
-			Description: "role_type: polecat\nrig: " + rigName + "\nagent_state: idle\ncleanup_status: clean\nactive_mr: null\n",
-		})
+		record := func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+			return &beads.AgentFields{AgentState: "idle", CleanupStatus: "clean"}, nil
+		}
 
 		p := &polecat.Polecat{
 			Name: polecatName, Rig: rigName, State: polecat.StateIdle,
 			ClonePath: repo, Branch: branch,
 		}
-		return r, townRoot, db, p
+		return r, townRoot, &recoveryDB{Fake: beadsfake.New()}, p, sandboxSeatEnv{seatFields: record}
 	}
 
 	parkMarker := func(t *testing.T, townRoot string) {
@@ -107,17 +106,17 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 
 	t.Run("an unparked seat is unchanged", func(t *testing.T) {
 		t.Parallel()
-		r, _, db, p := newFixture(t)
-		status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
+		r, _, db, p, env := newFixture(t)
+		status := checkRecoveryForPolecatWith(env, db, r, rigName, polecatName, p, false)
 		assertStatus(t, status, true, "idle-preserved")
 	})
 
 	t.Run("a parked seat is not reusable", func(t *testing.T) {
 		t.Parallel()
-		r, townRoot, db, p := newFixture(t)
+		r, townRoot, db, p, env := newFixture(t)
 		parkMarker(t, townRoot)
 
-		status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
+		status := checkRecoveryForPolecatWith(env, db, r, rigName, polecatName, p, false)
 		assertStatus(t, status, false, polecat.WorkstateReuseStatusParked)
 		if status.Reason != polecat.WorkstateReasonParked {
 			t.Errorf("reason = %q, want %q", status.Reason, polecat.WorkstateReasonParked)
@@ -129,19 +128,9 @@ func TestIntegrationCheckRecoveryReportsParkedAsNotReusable(t *testing.T) {
 		}
 	})
 
-	t.Run("the by-ID agent bead read reports the same", func(t *testing.T) {
-		t.Parallel()
-		r, townRoot, db, p := newFixture(t)
-		parkMarker(t, townRoot)
-
-		// The seeded agent bead is read by its ID, the one read check-recovery makes.
-		status := checkRecoveryForPolecat(db, r, rigName, polecatName, p, false)
-		assertStatus(t, status, false, polecat.WorkstateReuseStatusParked)
-	})
-
 	t.Run("an unreadable marker fails closed with the reason shown", func(t *testing.T) {
 		t.Parallel()
-		r, townRoot, db, p := newFixture(t)
+		r, townRoot, db, p, _ := newFixture(t)
 
 		// The marker file and the intent record share one path, so this
 		// "{not json" file is an unreadable intent record. check-recovery reads
