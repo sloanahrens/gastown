@@ -420,7 +420,7 @@ func TestDashSeatCacheReusesUntilKeyOrTTLChanges(t *testing.T) {
 		t.Fatalf("same key missed: %+v %v", got, ok)
 	}
 	if _, ok := c.get("gastown/agate", "k2"); ok {
-		t.Error("a changed agent bead, work or session must re-classify")
+		t.Error("a changed record, work or session must re-classify")
 	}
 	now = now.Add(5 * time.Minute)
 	if _, ok := c.get("gastown/agate", "k1"); ok {
@@ -750,7 +750,7 @@ func TestDashDispatchesReadTheBeadsFirstDispatch(t *testing.T) {
 // TO LAND block records a submission that ended its run is dated from the
 // dispatch after it, so a rework re-slung after a landing rejection reads its
 // own age and not the submitted run's (gt-chd44). A bead the log does not date
-// falls back to the agent bead's last write, as it did before (gt-tzbtf).
+// gets the zero time, the agent bead no longer dating it (agent bead retirement).
 func TestDashHookTimeDatesASubmittedBeadFromItsRework(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -770,22 +770,20 @@ func TestDashHookTimeDatesASubmittedBeadFromItsRework(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dispatch reader: %v", err)
 	}
-	agentUpdated := time.Date(2026, 10, 27, 9, 5, 0, 0, time.UTC)
-
 	ready := &beads.Issue{ID: "gt-a", Notes: "READY TO LAND\nBranch: polecat/capable/gt-a+x\nHead: " +
 		strings.Repeat("a", 40) + "\nTarget: main\nWorker: capable\nSubmitted: 2026-10-27T10:00:00Z\n"}
-	if got, want := dashHookTime(town, agentUpdated, ready, dispatched, dispatches), time.Date(2026, 10, 27, 11, 0, 0, 0, time.UTC); !got.Equal(want) {
+	if got, want := dashHookTime(town, ready, dispatched, dispatches), time.Date(2026, 10, 27, 11, 0, 0, 0, time.UTC); !got.Equal(want) {
 		t.Errorf("hook time = %v, want the dispatch after the submission, %v", got, want)
 	}
 
 	unsubmitted := &beads.Issue{ID: "gt-b"}
-	if got, want := dashHookTime(town, agentUpdated, unsubmitted, dispatched, dispatches), time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC); !got.Equal(want) {
+	if got, want := dashHookTime(town, unsubmitted, dispatched, dispatches), time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC); !got.Equal(want) {
 		t.Errorf("hook time = %v, want the bead's first dispatch, %v", got, want)
 	}
 
 	undated := &beads.Issue{ID: "gt-undated"}
-	if got := dashHookTime(town, agentUpdated, undated, dispatched, dispatches); !got.Equal(agentUpdated) {
-		t.Errorf("hook time = %v, want the agent bead's last write %v", got, agentUpdated)
+	if got := dashHookTime(town, undated, dispatched, dispatches); !got.IsZero() {
+		t.Errorf("hook time = %v, want the zero time for a bead the log does not date", got)
 	}
 }
 
@@ -804,12 +802,11 @@ func TestDashHookTimeDatesARestartedSeatFromTheGuardsRestart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dispatch reader: %v", err)
 	}
-	agentUpdated := time.Date(2026, 10, 27, 9, 5, 0, 0, time.UTC)
 	bead := &beads.Issue{ID: "gt-a"}
 	dispatch := time.Date(2026, 10, 27, 11, 0, 0, 0, time.UTC)
 	restart := time.Date(2026, 10, 27, 13, 0, 0, 0, time.UTC)
 
-	if got := dashHookTime(town, agentUpdated, bead, dispatched, dispatches); !got.Equal(dispatch) {
+	if got := dashHookTime(town, bead, dispatched, dispatches); !got.Equal(dispatch) {
 		t.Fatalf("hook time = %v, want the dispatch %v before any restart is saved", got, dispatch)
 	}
 
@@ -824,7 +821,7 @@ func TestDashHookTimeDatesARestartedSeatFromTheGuardsRestart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stateDir, "gt-a.json"), []byte(state), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := dashHookTime(town, agentUpdated, bead, dispatched, dispatches); !got.Equal(restart) {
+	if got := dashHookTime(town, bead, dispatched, dispatches); !got.Equal(restart) {
 		t.Errorf("hook time = %v, want the guard's restart %v", got, restart)
 	}
 }
