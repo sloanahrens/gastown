@@ -42,12 +42,11 @@ const (
 	// for days does not ask bd for every bead closed since.
 	overseerReportLookback = 24 * time.Hour
 
-	// overseerReportMaxBytes caps one report at 60 KiB, the size the dashboard's
-	// report reader refused above before that reader was removed.
+	// overseerReportMaxBytes caps one report at 60 KiB.
 	overseerReportMaxBytes = 60 << 10
 
-	// overseerReportLayout is a report file's name, which the dashboard reader
-	// parses for the report's time: the UTC instant of its slot, then .md.
+	// overseerReportLayout is a report file's name, which the patrol parses to
+	// find the previous report: the UTC instant of its slot, then .md.
 	overseerReportLayout = "20060102T150405Z"
 	overseerReportExt    = ".md"
 
