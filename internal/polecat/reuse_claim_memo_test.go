@@ -76,3 +76,32 @@ func TestAgentBeadRetireSlingReadsEachBeadFromTheStore(t *testing.T) {
 		t.Errorf("two asks for %s read the store %d times, want 2: a read was served by a memo", "p1", got)
 	}
 }
+
+// TestAgentBeadRetireReuseLeavesAnOpenMemoAlone: a reuse no longer touches the
+// agent-bead memo. With a memo open and the seat's bead already read through it,
+// ReuseIdlePolecat's own read of that bead and a later read both come from the
+// memo, so the store saw exactly one read in all. Before gt-mthvj7 the reuse
+// forgot the seat's entry when it started and again when it returned, so the
+// same sequence read the store three times; that is what makes this test fail on
+// the merge base.
+func TestAgentBeadRetireReuseLeavesAnOpenMemoAlone(t *testing.T) {
+	t.Parallel()
+	mgr, _, db, _, _ := canonicalWithPolecats(t, true, "p1")
+	counter := installShowCounter(mgr, db)
+	id := mgr.agentBeadID("p1")
+	end := mgr.ShareAgentBeadReads()
+	defer end()
+
+	if _, _, err := mgr.ReadAgentBead(id); err != nil {
+		t.Fatalf("first ReadAgentBead(%s): %v", id, err)
+	}
+	if _, err := mgr.ReuseIdlePolecat("p1", AddOptions{HookBead: "gt-next"}); err != nil {
+		t.Fatalf("ReuseIdlePolecat(p1): %v", err)
+	}
+	if _, _, err := mgr.ReadAgentBead(id); err != nil {
+		t.Fatalf("second ReadAgentBead(%s): %v", id, err)
+	}
+	if got := counter.count(id); got != 1 {
+		t.Errorf("the store read %s %d times across read, reuse and read, want 1: the reuse dropped the open memo's entry", id, got)
+	}
+}
