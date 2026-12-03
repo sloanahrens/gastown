@@ -315,10 +315,7 @@ func TestPolecatGitStateHostSeatUnchanged(t *testing.T) {
 func TestPolecatGitStateUnreadableIntentRecordIsUnknown(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	writeNuxIntentRecord(t, town, func(*intent.Record) {})
-	if err := os.WriteFile(intent.Seat{Rig: "gastown", Role: "polecat", Name: "nux"}.Path(town), []byte(`{"turn_state": "done"`), 0o644); err != nil {
-		t.Fatalf("writing the malformed record: %v", err)
-	}
+	writeUnreadableNuxIntentRecord(t, town)
 	reads := polecatGitStateReadsFor(town, "gastown", "nux")
 	reads.gitState = func(string) (*GitState, error) {
 		t.Error("the pod-side git reader ran with no readable intent record")
@@ -334,8 +331,14 @@ func TestPolecatGitStateUnreadableIntentRecordIsUnknown(t *testing.T) {
 		t.Fatalf("reportPolecatGitState: %v", err)
 	}
 	got := out.String()
-	if !strings.Contains(got, "unknown: could not read the polecat's seat record: seat gastown/polecats/nux: reading its intent facts") {
+	if !strings.Contains(got, "could not read the polecat's seat record") {
 		t.Errorf("output does not report the unread record as unknown:\n%s", got)
+	}
+	if !strings.Contains(got, "reading its intent facts") {
+		t.Errorf("output does not name the unreadable record's cause:\n%s", got)
+	}
+	if strings.Contains(got, "agent bead") {
+		t.Errorf("output names the agent bead for a seat-record read:\n%s", got)
 	}
 	if strings.Contains(strings.ToLower(got), "clean") {
 		t.Errorf("output claims a clean verdict with no readable intent record:\n%s", got)

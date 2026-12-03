@@ -1526,7 +1526,7 @@ type polecatGitStateReads struct {
 // polecatGitStateReadsFor builds the real reads for one polecat. Agent names
 // come from its intent record alone, because the sandbox probe finds a seat by
 // agent name; a seat whose record is silent records none, so it is a host seat,
-// the manager's own rule.
+// the manager's own rule, even when a sandbox record is present.
 func polecatGitStateReadsFor(townRoot, rigName, polecatName string) polecatGitStateReads {
 	return polecatGitStateReads{
 		agent: func() (string, error) {
@@ -3550,9 +3550,9 @@ func preserveFailureBlocker(rigName, polecatName string, force, acknowledged boo
 
 // nukeSeatOriginFromReads is the seat question with its reads passed in: the
 // agent name and seat kind of polecatGitStateReadsFor, and origin's tip read.
-// A silent intent record is a host seat; an unreadable one leaves the seat's
-// kind unknown, which is an error because an unknown seat cannot be shown to be
-// a host seat.
+// A silent intent record is a host seat, even when a sandbox record is present;
+// an unreadable one leaves the seat's kind unknown, which is an error because an
+// unknown seat cannot be shown to be a host seat.
 func nukeSeatOriginFromReads(reads polecatGitStateReads, originTip func(branch string) (string, error), sessionName string) nukeSeatOrigin {
 	return func(branch string) (string, bool, error) {
 		agent, err := reads.agent()
