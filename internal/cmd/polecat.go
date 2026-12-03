@@ -3442,9 +3442,6 @@ type nukeDeps struct {
 	// ForgetKept removes the nuked seat's kept sandbox-seat record. nil: the
 	// daemon's removal under the rig's town root.
 	ForgetKept func(rig, name string) error
-	// ResetAgentBead resets the seat's agent bead for reuse when its worktree is
-	// already gone. nil: resetPolecatAgentBeadForReuse, which reads bd.
-	ResetAgentBead func(rigName, polecatName string) error
 	// ReadHook reads a seat with no polecat record's hooked bead from its
 	// seat record, else its agent bead. nil: readAgentHookBeadFn.
 	ReadHook func() string
@@ -3620,12 +3617,6 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		return err
 	}
 
-	resetAgentBead := deps.ResetAgentBead
-	if resetAgentBead == nil {
-		resetAgentBead = func(rigName, polecatName string) error {
-			return resetPolecatAgentBeadForReuse(r, rigName, polecatName)
-		}
-	}
 	readHook := deps.ReadHook
 	if readHook == nil {
 		readHook = func() string { return readAgentHookBeadFn(r, rigName, polecatName) }
@@ -3832,7 +3823,6 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	)
 
 	// Step 3: Delete worktree (nuclear=true to bypass safety checks for stale polecats)
-	var resetErr error
 	if err := mgr.RemoveWithOptions(polecatName, polecat.RemoveOptions{
 		Force:   opts.Force,
 		Nuclear: true,
@@ -3841,7 +3831,6 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		if errors.Is(err, polecat.ErrPolecatNotFound) {
 			fmt.Fprintf(out, "  %s worktree already gone\n", style.Dim.Render("○"))
 			worktreeAbsent = true
-			resetErr = resetAgentBead(rigName, polecatName)
 		} else {
 			return fmt.Errorf("worktree removal failed: %w", err)
 		}
@@ -3907,11 +3896,16 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path))
 	}
 
-	// A seat with no session, no worktree and no agent bead was gone before this
-	// nuke: name what is missing instead of reporting "Nuked 1 polecat(s)". A
-	// reset that failed for any other reason keeps today's success.
-	if sessionAbsent && worktreeAbsent && errors.Is(resetErr, beads.ErrNotFound) {
-		return fmt.Errorf("no polecat %s/%s: no session, no worktree, no agent bead", rigName, polecatName)
+	// A seat with no session, no worktree and no intent record was gone before
+	// this nuke: name what is missing instead of "Nuked 1 polecat(s)". A record
+	// the seat owns keeps success; an unreadable one says so (gt-g7nf8x).
+	if sessionAbsent && worktreeAbsent {
+		present, err := intent.Exists(filepath.Dir(r.Path), polecatIntentSeat(rigName, polecatName))
+		if err != nil {
+			fmt.Fprintf(out, "  %s seat record: %v\n", style.Warning.Render("⚠"), err)
+		} else if !present {
+			return fmt.Errorf("no polecat %s/%s: no session, no worktree, no seat record", rigName, polecatName)
+		}
 	}
 
 	// gt-7kr: destruction left no audit trail — nuke never emitted a feed
@@ -4107,25 +4101,6 @@ func formatActorIdentity(roleInfo RoleInfo) string {
 	default:
 		return string(roleInfo.Role)
 	}
-}
-
-func resetPolecatAgentBeadForReuse(r *rig.Rig, rigName, polecatName string) error {
-	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
-	return resetSeatAgentBead(agentBeadID, func() error {
-		return beads.ResetAgentBeadForReuse(beads.New(r.Path), agentBeadID, "nuked")
-	})
-}
-
-// resetSeatAgentBead resets an agent bead for reuse and prints the outcome. The
-// reset is injected so a unit test can drive both answers without bd; the error
-// is returned because its not-found answer says whether the bead existed.
-func resetSeatAgentBead(agentBeadID string, reset func() error) error {
-	if err := reset(); err != nil {
-		fmt.Printf("  %s agent bead not found or already cleaned\n", style.Dim.Render("○"))
-		return fmt.Errorf("resetting agent bead %s: %w", agentBeadID, err)
-	}
-	fmt.Printf("  %s reset agent bead %s\n", style.Success.Render("✓"), agentBeadID)
-	return nil
 }
 
 // nukeCleanupMolecules burns any molecule attached to a work bead during polecat nuke.
