@@ -100,8 +100,14 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 		town:    town,
 		agentDB: beadsfake.New(),
 		seatFields: beads.AgentFields{
-			RoleType: "polecat", Rig: endRig, Agent: endSandboxIn,
+			// A fresh fixture is the finished seat the seat end most often
+			// judges: its record answers a done turn, so a test that wants
+			// another state sets it explicitly.
+			AgentState: string(beads.AgentStateDone),
+			RoleType:   "polecat", Rig: endRig, Agent: endSandboxIn,
 			Branch: endBranch, CleanupStatus: string(polecat.CleanupClean),
+			// A finished turn keeps the bead it ended on as the last work bead.
+			LastSourceIssue: endBead,
 		},
 	}
 	f.agentBead = beads.AgentBeadIDFor(constants.RolePolecat, endRig, endPolecat, town)
@@ -204,19 +210,73 @@ func seatAgentDescription(title string, f beads.AgentFields) string {
 		title, f.RoleType, f.Rig, recorded, f.Branch, f.ActiveMR, f.MRFailed, f.PushFailed)
 }
 
-// writeSeatRecord writes f to the seat's intent record when the record answers it.
+// writeSeatRecord writes seat endRig/name's facts to its intent record.
 func writeSeatRecord(t *testing.T, town, name string, f beads.AgentFields) {
 	t.Helper()
-	if !seatRecordHolds(f) {
+	writeSeatRecordFor(t, town, endRig, name, f)
+}
+
+// writeSeatRecordFor writes seat rig/name's facts to its intent record: the turn
+// end or sling its state names, with its hook, and the other facts. A seat with
+// no state and a hooked bead is a fact no record can hold, so the record takes
+// the other facts and the caller seeds the hook on the bead. A state that is no
+// record state fails the test, as seatrecord.Write does, rather than being
+// skipped.
+func writeSeatRecordFor(t *testing.T, town, rig, name string, f beads.AgentFields) {
+	t.Helper()
+	switch f.AgentState {
+	case string(beads.AgentStateWorking):
+		if f.HookBead == "" {
+			// A working seat with no hooked bead is no sling the record can
+			// hold: write its state as the turn state so the record is not
+			// silent.
+			writeSeatRecordFacts(t, town, rig, name, f, string(beads.AgentStateWorking))
+			return
+		}
+	case string(beads.AgentStateDone), string(beads.AgentStateStuck), string(beads.AgentStateAwaitingGate):
+		// A turn end's hook goes to the record as its work bead, with the state
+		// (gt-42okop); seatrecord.Write below writes both. A finished turn also
+		// keeps the bead it ended on as the last work bead, as gt done records
+		// it, so the seat end can tell which bead the seat last worked.
+		if f.LastSourceIssue == "" {
+			f.LastSourceIssue = f.HookBead
+		}
+	case "":
+		if f.HookBead == "" {
+			return // a silent record: nothing to write
+		}
+		// An empty state with a hooked bead is a fact no record can hold:
+		// write the other facts, and the caller seeds the hook.
+		writeSeatRecordFacts(t, town, rig, name, f, "")
 		return
+	default:
+		t.Fatalf("agent state %q is not a seat record state, so the record cannot hold it", f.AgentState)
 	}
-	seatrecord.Write(t, town, endRig, name, seatrecord.Fields{
+	seatrecord.Write(t, town, rig, name, seatrecord.Fields{
 		AgentState: f.AgentState, HookBead: f.HookBead, ExitType: f.ExitType,
 		CleanupStatus: f.CleanupStatus, Agent: f.Agent, LastSourceIssue: f.LastSourceIssue,
 	})
 }
 
-// seedAgent writes the seat's facts to its intent record and agent bead.
+// writeSeatRecordFacts writes the record fields that need no state, and the
+// turn state turnState when it names one.
+func writeSeatRecordFacts(t *testing.T, town, rig, name string, f beads.AgentFields, turnState string) {
+	t.Helper()
+	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
+	if _, err := intent.Update(town, seat, func(r *intent.Record) error {
+		r.ExitType, r.CleanupStatus, r.Agent, r.LastWorkBead = f.ExitType, f.CleanupStatus, f.Agent, f.LastSourceIssue
+		if turnState != "" {
+			r.TurnState = turnState
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// seedAgent writes the seat's facts to its intent record and agent bead. The
+// seat end reads the record; the bead stays for the readers that still take
+// their facts from it.
 func (f *seatEndFake) seedAgent() {
 	f.t.Helper()
 	writeSeatRecord(f.t, f.town, endPolecat, f.seatFields)
@@ -232,6 +292,17 @@ func (f *seatEndFake) seedAgent() {
 func (f *seatEndFake) setAgent() {
 	f.t.Helper()
 	writeSeatRecord(f.t, f.town, endPolecat, f.seatFields)
+	// The branch comes from the sandbox record now, so a test that rewrites the
+	// facts rewrites it there too when a record exists.
+	sessionName := f.host.sessionName(endRig, endPolecat)
+	if rec, ok, err := session.ReadSandboxRecord(f.town, sessionName); err != nil {
+		f.t.Fatal(err)
+	} else if ok {
+		rec.Branch = f.seatFields.Branch
+		if err := session.WriteSandboxRecord(f.town, rec); err != nil {
+			f.t.Fatal(err)
+		}
+	}
 	desc := seatAgentDescription(f.agentBead, f.seatFields)
 	if err := f.agentDB.Update(f.agentBead, beads.UpdateOptions{Description: &desc}); err != nil {
 		f.t.Fatal(err)
@@ -283,6 +354,8 @@ func seedRecordWorkBeadFor(t *testing.T, town, name, workBead string) {
 	t.Helper()
 	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: name}
 	if _, err := intent.Update(town, seat, func(r *intent.Record) error {
+		// A work bead still set is not a finished turn: the seat keeps it.
+		r.TurnState = ""
 		r.WorkBead = workBead
 		return nil
 	}); err != nil {
@@ -322,6 +395,20 @@ func (f *seatEndFake) seatDirs() polecat.SandboxSeatHostDirs {
 		}
 	}
 	return dirs
+}
+
+// seedSandboxBranch writes the seat's sandbox registry record with its branch,
+// the record the end reads the branch from now that no agent bead answers it.
+func (f *seatEndFake) seedSandboxBranch() {
+	f.t.Helper()
+	rec := session.SandboxRecord{
+		Session: f.host.sessionName(endRig, endPolecat),
+		Rig:     endRig, Polecat: endPolecat, Gateway: "gw1",
+		Branch: f.seatFields.Branch,
+	}
+	if err := session.WriteSandboxRecord(f.town, rec); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 // privateLandingsDir is a directory a landings file accepts. Its writer refuses
@@ -466,9 +553,32 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 			wantRemoved: true, wantAsked: true, wantDeleted: true,
 		},
 		{
+			// The sandbox record names no branch, so the landed branch stands in
+			// because the intent record names the landed bead as its last work
+			// bead (gt-42okop).
 			name: "an errored sandbox with no record is deleted by its seat's gateway and the seat goes", exists: true, phase: "Error",
-			noRecord: true, landing: finished, desired: intent.DesiredStop,
+			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = endBead },
+			landing: finished, desired: intent.DesiredStop,
 			wantRemoved: true, wantAsked: true, wantDeleted: true,
+		},
+		{
+			// The intent record names another bead, so no landed branch stands in
+			// for the missing sandbox record: the seat moved on, and is kept with
+			// the reason the moved-on patrol drops by (gt-42okop).
+			name: "an errored sandbox with no record whose intent record names another bead keeps the seat as moved on", exists: true, phase: "Error",
+			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = "gt-other1" },
+			landing: finished, desired: intent.DesiredStop,
+			wantAsked: true,
+			wantLog:   "kept: the seat works gt-other1, not the landed bead",
+		},
+		{
+			// The intent record names no bead at all, so nothing says which work the
+			// seat holds and the missing branch keeps it.
+			name: "an errored sandbox with no record whose intent record names no bead keeps the seat for its missing branch", exists: true, phase: "Error",
+			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = "" },
+			landing: finished, desired: intent.DesiredStop,
+			wantAsked: true,
+			wantLog:   "kept: branch=<missing>",
 		},
 		{
 			name: "an errored sandbox of an unlanded seat is kept and not deleted", exists: true, phase: "Error",
@@ -598,9 +708,13 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 				f.deleted = append(f.deleted, rec.Session)
 				return tt.deleteErr
 			}
-			if tt.exists && !tt.noRecord {
+			if !tt.noRecord {
+				// The registry record outlives the sandbox it names, and its
+				// branch is what the end reads now that no agent bead answers
+				// one, whether or not the gateway still has the sandbox.
 				if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 					Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
+					Branch: f.seatFields.Branch,
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -680,6 +794,7 @@ func TestSeatEndAtLandingDeletesTheSandboxWhenTheMarkerIsSet(t *testing.T) {
 	sessionName := f.host.sessionName(endRig, endPolecat)
 	if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 		Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
+		Branch: f.seatFields.Branch,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -735,6 +850,9 @@ func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 		liveSession bool
 		tmuxErr     bool
 		gone        bool
+		// otherBead records the seat's finished turn as ended on a bead other than
+		// the landed one.
+		otherBead   bool
 		wantAsked   bool
 		wantDeleted bool
 		wantReason  string
@@ -779,16 +897,24 @@ func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 			wantReason: "its ended sandbox could not be deleted: gateway unreachable",
 		},
 		{
-			name: "a sandbox with no record is left for the patrol", landing: landed, marker: true,
+			// With no sandbox record the landed branch stands in, because the
+			// seat's intent record names the landed bead; the seat is then kept
+			// for the missing record's deleter, not for a missing branch.
+			name: "a sandbox with no record takes the landed branch when its record names the landed bead", landing: landed, marker: true,
 			noRecord:   true,
 			wantReason: "its sandbox record is absent, so no deleter names its sandbox",
 		},
 		{
-			// The copy step reads the record first and keeps the seat on that
-			// read (gt-p0nzjw), so the landing never reaches its own read.
-			name: "an unreadable record keeps the sandbox", landing: landed, marker: true,
+			name: "a sandbox with no record and a seat record naming another bead keeps the seat as moved on", landing: landed, marker: true,
+			noRecord: true, otherBead: true, gone: true,
+			wantReason: "the seat works gt-other, not the landed bead",
+		},
+		{
+			// The seat end reads the branch from the record, so a record it
+			// cannot read keeps the seat before any outbox copy.
+			name: "an unreadable record keeps the seat", landing: landed, marker: true,
 			corruptRec: true,
-			wantReason: "its sandbox record cannot be read, so its outbox is not copied out:",
+			wantReason: "cannot read its sandbox record",
 		},
 	}
 	for _, tt := range tests {
@@ -817,6 +943,15 @@ func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 			case !tt.noRecord:
 				if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 					Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
+					Branch: f.seatFields.Branch,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.otherBead {
+				if _, err := intent.Update(f.town, endRecordSeat, func(r *intent.Record) error {
+					r.LastWorkBead = "gt-other"
+					return nil
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -869,6 +1004,7 @@ func TestSeatEndAtLandingKeepsTheSeatWhenItsRecordCannotBeRemoved(t *testing.T) 
 	dirs := f.seatDirs()
 	if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 		Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
+		Branch: f.seatFields.Branch,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -893,15 +1029,17 @@ func TestSeatEndAtLandingKeepsTheSeatWhenItsRecordCannotBeRemoved(t *testing.T) 
 	}
 }
 
-// An agent bead that cannot be read is not "no bead": the seat is kept and
-// nothing is measured or removed.
-func TestEndFinishedSandboxSeatKeepsASeatWithAnUnreadableAgentBead(t *testing.T) {
+// An intent record that cannot be read is not "no facts": the seat is kept
+// with the read's error and nothing is measured or removed.
+func TestEndFinishedSandboxSeatKeepsASeatWithAnUnreadableSeatRecord(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
-	f.agentDB.FailWith("show", errors.New("bd: database is locked"))
+	f.brokenRecord()
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
 	dirs := f.seatDirs()
 	if f.host.endFinishedSandboxSeat(endRig, endPolecat, sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}) {
-		t.Error("a seat whose agent bead cannot be read was ended")
+		t.Error("a seat whose intent record cannot be read was ended")
 	}
 	if !dirExists(t, dirs.PolecatDir) {
 		t.Error("the seat directory was removed")
@@ -909,18 +1047,21 @@ func TestEndFinishedSandboxSeatKeepsASeatWithAnUnreadableAgentBead(t *testing.T)
 	if len(f.gwAsked) != 0 {
 		t.Errorf("gateway asked %v; want nothing asked", f.gwAsked)
 	}
+	if want := "kept: cannot read its intent record"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log %q does not name the read's error (%q)", logs.String(), want)
+	}
 }
 
-// A polecat with no agent bead is not a seat this town tracks: nothing is read
-// from the gateway, nothing is removed, and the keep is logged.
-func TestEndFinishedSandboxSeatWithoutAnAgentBead(t *testing.T) {
+// A polecat with a silent intent record is not a seat this town tracks:
+// nothing is read from the gateway, nothing is removed, and the keep is logged.
+func TestEndFinishedSandboxSeatWithASilentRecord(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	var logs strings.Builder
 	f.host.d.logger = log.New(&logs, "", 0)
 	dirs := f.seatDirs()
 	if f.host.endFinishedSandboxSeat(endRig, endPolecat, sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}) {
-		t.Error("a seat with no agent bead was ended")
+		t.Error("a seat with a silent record was ended")
 	}
 	if !dirExists(t, dirs.PolecatDir) {
 		t.Error("the seat directory was removed")
@@ -928,7 +1069,7 @@ func TestEndFinishedSandboxSeatWithoutAnAgentBead(t *testing.T) {
 	if len(f.gwAsked) != 0 {
 		t.Errorf("gateway asked %v; want nothing asked", f.gwAsked)
 	}
-	if !strings.Contains(logs.String(), "kept: no agent bead") {
+	if !strings.Contains(logs.String(), "kept: its seat record is silent") {
 		t.Errorf("log %q does not say the seat was kept", logs.String())
 	}
 }
@@ -963,6 +1104,7 @@ func TestEndFinishedSandboxSeatMeasuresTheGatewayUnderTheSeatLock(t *testing.T) 
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	lockPath := filepath.Join(f.town, endRig, ".runtime", "locks", "polecat-"+endPolecat+".lock")
 	asked := 0
 	f.host.sandboxExists = func(gateway, name string) (bool, error) {
@@ -1166,6 +1308,23 @@ func seedSeatAgent(t *testing.T, d *Daemon, agents *beadsfake.Fake, name string,
 	fields.RoleType = constants.RolePolecat
 	fields.Rig = endRig
 	writeSeatRecord(t, d.config.TownRoot, name, fields)
+	// The offer reads the hook from the intent record and the branch from the
+	// sandbox record now, so it seeds both.
+	if err := session.WriteSandboxRecord(d.config.TownRoot, session.SandboxRecord{
+		Session: session.PolecatSessionName(session.DefaultPrefix, name),
+		Rig:     endRig, Polecat: name, Gateway: "gw1", Branch: fields.Branch,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if fields.HookBead != "" {
+		seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: name}
+		if _, err := intent.Update(d.config.TownRoot, seat, func(r *intent.Record) error {
+			r.WorkBead = fields.HookBead
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := agents.Create(beads.CreateOptions{
 		ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
 		Description: seatAgentDescription(id, fields),
@@ -1284,10 +1443,16 @@ func TestTakeoverSeatEndDoesNotOfferAnUnfitHolder(t *testing.T) {
 		{"a holder whose record hooks other work", endRig + "/polecats/cheedo", func(t *testing.T, d *Daemon, agents *beadsfake.Fake) {
 			seedSeatAgent(t, d, agents, "cheedo", beads.AgentFields{HookBead: "gt-other1", Branch: "polecat/cheedo/gt-other1+x1"})
 			seedRecordWorkBeadFor(t, d.config.TownRoot, "cheedo", "gt-other1")
-		}, `its agent bead hooks "gt-other1"`},
-		{"a holder whose agent bead cannot be read", endRig + "/polecats/cheedo", func(_ *testing.T, _ *Daemon, agents *beadsfake.Fake) {
-			agents.FailWith("show", errors.New("bd show: store unavailable"))
-		}, "cannot read its agent bead"},
+		}, `its seat record hooks "gt-other1"`},
+		{"a holder whose seat record cannot be read", endRig + "/polecats/cheedo", func(t *testing.T, d *Daemon, _ *beadsfake.Fake) {
+			path := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: "cheedo"}.Path(d.config.TownRoot)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "cannot read its intent record"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1435,9 +1600,10 @@ func TestTakeoverSeatEndWithoutABeadOffersNothing(t *testing.T) {
 	}
 }
 
-// An assignee-only seat whose agent bead cannot show its own branch is not
-// offered, and the line says which read or which fact refused it (gt-m1qf31).
-func TestTakeoverSeatEndDoesNotOfferWhatItsAgentBeadCannotShow(t *testing.T) {
+// An assignee-only seat whose intent record or sandbox record cannot show its
+// own branch is not offered, and the line says which read or which fact refused
+// it (gt-m1qf31).
+func TestTakeoverSeatEndDoesNotOfferWhatItsSeatCannotShow(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
 	const branch = "crew/overseer/" + endBead
@@ -1446,11 +1612,17 @@ func TestTakeoverSeatEndDoesNotOfferWhatItsAgentBeadCannotShow(t *testing.T) {
 		seed    func(t *testing.T, d *Daemon, agents *beadsfake.Fake)
 		wantLog string
 	}{
-		{"unreadable agent bead", func(t *testing.T, _ *Daemon, agents *beadsfake.Fake) {
-			agents.FailWith("show", errors.New("bd show: store unavailable"))
-		}, "cannot read its agent bead"},
-		{"no agent bead", func(*testing.T, *Daemon, *beadsfake.Fake) {}, "it has no agent bead"},
-		{"agent bead records no branch", func(t *testing.T, d *Daemon, agents *beadsfake.Fake) {
+		{"unreadable seat record", func(t *testing.T, d *Daemon, _ *beadsfake.Fake) {
+			path := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: "ace"}.Path(d.config.TownRoot)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "cannot read its intent record"},
+		{"a silent record", func(*testing.T, *Daemon, *beadsfake.Fake) {}, "its seat record is silent"},
+		{"a sandbox record that names no branch", func(t *testing.T, d *Daemon, agents *beadsfake.Fake) {
 			seedSeatAgent(t, d, agents, "ace", beads.AgentFields{HookBead: endBead})
 			seedRecordWorkBeadFor(t, d.config.TownRoot, "ace", endBead)
 		}, "records no branch"},
@@ -1797,6 +1969,7 @@ func TestEndFinishedSandboxSeatLogsAPartialRemovalAsSuch(t *testing.T) {
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	f.removeErr = errors.New("removing /town/gastown/polecats/agate: permission denied")
 	f.removeDeleted = true
 
@@ -1822,6 +1995,7 @@ func TestSandboxSeatEnderDefaultPathEndsTheSeat(t *testing.T) {
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	dirs := f.seatDirs()
+	f.seedSandboxBranch()
 	const head = "0123456789abcdef"
 	landings := &land.LandingsFile{Path: filepath.Join(privateLandingsDir(t), "landings.jsonl")}
 	if err := landings.Append(land.LandingRecord{BeadID: endBead, Head: head, Branch: endBranch}); err != nil {
@@ -1899,13 +2073,13 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 			// terminal failure, nothing does, and the seat is kept.
 			name:  "a working seat whose sandbox the gateway no longer has is kept",
 			state: string(beads.AgentStateWorking), lastSource: endBead,
-			wantLog: "kept: its agent bead is not done",
+			wantLog: "kept: its seat record is not done",
 		},
 		{
 			name:  "a working seat whose sandbox is in a terminal failure is kept",
 			state: string(beads.AgentStateWorking), lastSource: endBead,
 			held: true, errored: true,
-			wantLog: "kept: its agent bead is not done",
+			wantLog: "kept: its seat record is not done",
 		},
 		{
 			// Offered as before, and kept by keepReason's own hook rule: an
@@ -1919,7 +2093,7 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 			name:  "a seat whose record hooks another bead is not offered",
 			state: string(beads.AgentStateDone), hook: "gt-other1", lastSource: endBead,
 			recordWorkBead: "gt-other1",
-			wantLog:        `not offered: its agent bead hooks "gt-other1"`,
+			wantLog:        `not offered: its seat record hooks "gt-other1"`,
 		},
 	}
 	for _, tt := range tests {
@@ -1935,10 +2109,12 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 				seedRecordWorkBead(t, f.town, tt.recordWorkBead)
 			}
 			dirs := f.seatDirs()
+			f.seedSandboxBranch()
 			if tt.held {
 				sessionName := f.host.sessionName(endRig, endPolecat)
 				if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 					Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
+					Branch: f.seatFields.Branch,
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -2040,6 +2216,7 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 			sessionName := f.host.sessionName(endRig, endPolecat)
 			if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 				Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "gw1",
+				Branch: f.seatFields.Branch,
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -2131,6 +2308,7 @@ func TestTakeoverSeatEndKeepsAnUncommittedOrUnpushedDoneSeat(t *testing.T) {
 			f.seatFields.LastSourceIssue = endBead
 			f.seatFields.CleanupStatus = string(tt.cleanup)
 			f.seedAgent()
+			f.seedSandboxBranch()
 			f.retire(intent.DesiredStop)
 			dirs := f.seatDirs()
 			var logs strings.Builder
@@ -2169,113 +2347,12 @@ func TestAgentBeadRetireSeatEndIgnoresPushFailed(t *testing.T) {
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 
 	if !f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding()) {
 		t.Fatal("a landed, clean seat whose bead says push_failed was kept")
 	}
 }
-
-// A seat that ran gt done on the landed bead can still have its work under
-// review: its agent bead names an active merge request, and gt done cleared the
-// hook, so the takeover landing's assignee-only offer is the only offer that
-// seat gets. An MR bead that is not closed keeps the seat and its host
-// directories, the only copy a rework may need; a closed MR lets the end go on.
-// The MR bead is read through the same bead reader the landing resolves its
-// seats from; a read that fails, or answers no bead, keeps the seat rather than
-// end work it cannot account for (gt-vpskhx).
-func TestTakeoverSeatEndKeepsASeatWithAnOpenMR(t *testing.T) {
-	t.Parallel()
-	const head = "0123456789abcdef"
-	const branch = "crew/overseer/" + endBead
-	const mrID = "gt-mr-open1"
-	tests := []struct {
-		name     string
-		read     func(id string) (*beads.Issue, error)
-		wantGone bool
-		wantLog  string
-	}{
-		{
-			name: "a seat whose MR is still open keeps its host directories",
-			read: func(id string) (*beads.Issue, error) {
-				return &beads.Issue{ID: id, Status: string(beads.StatusOpen)}, nil
-			},
-			wantLog: "not offered: its work is still under review: active_mr=" + mrID + " status=open",
-		},
-		{
-			name: "a closed MR does not keep the seat",
-			read: func(id string) (*beads.Issue, error) {
-				return &beads.Issue{ID: id, Status: string(beads.StatusClosed)}, nil
-			},
-			wantGone: true,
-			wantLog:  "removed its host directories: the seat is finished",
-		},
-		{
-			name: "an MR bead that cannot be read keeps the seat",
-			read: func(string) (*beads.Issue, error) {
-				return nil, errors.New("bd show: store unavailable")
-			},
-			wantLog: "not offered: cannot read its MR bead " + mrID,
-		},
-		{
-			name:    "an MR bead the reader answers with nothing keeps the seat",
-			read:    func(string) (*beads.Issue, error) { return nil, nil },
-			wantLog: "not offered: its MR bead " + mrID + " cannot be read",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			f := newSeatEndFake(t)
-			// gt done left the hook empty and the landed bead as the seat's last
-			// source issue; the open MR is the one fact that still says its work
-			// is not finished.
-			f.seatFields.AgentState = string(beads.AgentStateDone)
-			f.seatFields.LastSourceIssue = endBead
-			f.seatFields.ActiveMR = mrID
-			f.seedAgent()
-			f.retire(intent.DesiredStop)
-			dirs := f.seatDirs()
-			var logs strings.Builder
-			d := f.host.d
-			d.logger = log.New(&logs, "", 0)
-			d.openWorkBeads = func([]string, time.Duration) workBeadReader {
-				return seatMRReader{read: tt.read}
-			}
-			d.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
-			// The production end step over the harness's agent-bead and gateway
-			// seams: the offer runs into the real keepReason.
-			d.endSandboxSeat = f.host.endFinishedSandboxSeat
-
-			d.runSandboxSeatEnd(endRig, landingRecord(t, head, branch),
-				land.Work{BeadID: endBead, Head: head, Branch: branch, Worker: "town/crew/overseer"})
-
-			if gone := !dirExists(t, dirs.PolecatDir); gone != tt.wantGone {
-				t.Errorf("seat directory removed = %v, want %v\nlog:\n%s", gone, tt.wantGone, logs.String())
-			}
-			if gone := !dirExists(t, dirs.PromptFile); gone != tt.wantGone {
-				t.Errorf("prompt file removed = %v, want %v", gone, tt.wantGone)
-			}
-			if !strings.Contains(logs.String(), tt.wantLog) {
-				t.Errorf("log =\n%s\nwant it to carry %q", logs.String(), tt.wantLog)
-			}
-		})
-	}
-}
-
-// seatMRReader is a rig bead store that answers the landed bead for the
-// landing's seat resolution and lets four rows decide the seat's MR answer.
-type seatMRReader struct {
-	read func(id string) (*beads.Issue, error)
-}
-
-func (r seatMRReader) Show(id string) (*beads.Issue, error) {
-	if id == endBead {
-		return &beads.Issue{ID: endBead, Assignee: endRig + "/polecats/" + endPolecat}, nil
-	}
-	return r.read(id)
-}
-
-func (seatMRReader) List(beads.ListOptions) ([]*beads.Issue, error) { return nil, nil }
 
 // TestSandboxSeatEndHostWiresTheUsageRecordStore: the host the daemon's own
 // seat end runs on carries the town's usage_records store, so a seat's record
@@ -2304,6 +2381,7 @@ func TestSandboxSeatEnderDefaultPathKeepsASeatUntilTheRulesAsk(t *testing.T) {
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	dirs := f.seatDirs()
+	f.seedSandboxBranch()
 	const head = "0123456789abcdef"
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	submitted := now.Add(-10 * time.Minute)
@@ -2363,6 +2441,7 @@ func seatEndWaitingForRules(t *testing.T, now time.Time) (*seatEndFake, *clockwo
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
+	f.seedSandboxBranch()
 	clk := clockwork.NewFakeClockAt(now)
 	f.host.d.clock = clk
 	f.host.d.patrolConfig = jevRulesOnly()
@@ -2485,10 +2564,10 @@ func TestEndFinishedSandboxSeatRecordsThePendingSeatUnderTheSeatLock(t *testing.
 func TestEndFinishedSandboxSeatExpiresAStalePendingRecord(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	// unreadableBead, unreadableGateway and lockedOut are the three ways a pass
+	// unreadableRecord, unreadableGateway and lockedOut are the three ways a pass
 	// measures nothing: before the lock, inside it, and unable to take it.
-	unreadableBead := func(f *seatEndFake) {
-		f.agentDB.FailWith("show", errors.New("dolt: connection refused"))
+	unreadableRecord := func(f *seatEndFake) {
+		f.brokenRecord()
 	}
 	unreadableGateway := func(f *seatEndFake) {
 		f.host.sandboxExists = func(string, string) (bool, error) {
@@ -2513,8 +2592,8 @@ func TestEndFinishedSandboxSeatExpiresAStalePendingRecord(t *testing.T) {
 	}{
 		// The recorded submission is ten minutes before now, so the window
 		// closes fifty minutes after now.
-		{name: "inside the window the record stays", advance: 30 * time.Minute, change: unreadableBead, wantRecord: true},
-		{name: "past the window the record goes", advance: 50 * time.Minute, change: unreadableBead},
+		{name: "inside the window the record stays", advance: 30 * time.Minute, change: unreadableRecord, wantRecord: true},
+		{name: "past the window the record goes", advance: 50 * time.Minute, change: unreadableRecord},
 		{name: "an unreadable gateway inside the lock expires too", advance: 50 * time.Minute, change: unreadableGateway},
 		{name: "a lock that cannot be taken expires too", advance: 50 * time.Minute, change: lockedOut},
 	}
@@ -2596,9 +2675,9 @@ func TestRetryPendingSandboxSeatEnds(t *testing.T) {
 			wantAsked: true,
 		},
 		{
-			name: "the agent bead is gone",
+			name: "the seat record is silent",
 			change: func(f *seatEndFake, _ *clockwork.FakeClock) {
-				if err := f.agentDB.DeleteIssues(f.agentBead); err != nil {
+				if err := intent.Remove(f.town, endRecordSeat); err != nil {
 					f.t.Fatal(err)
 				}
 			},

@@ -58,8 +58,8 @@ type recordReapOpts struct {
 	noDeleter  bool          // neither a seam nor a linked deleter exists
 	copyErr    error         // the outbox copy fails
 	noOutbox   bool          // the outbox copy succeeds but the seat wrote no file
-	hook       string        // the seat's agent bead hook
-	agentErr   error         // the seat's agent bead cannot be read
+	hook       string        // the seat's intent record hook
+	agentErr   error         // the seat's intent record cannot be read; not-found is silent
 }
 
 const recordReapSession = "gt-capable"
@@ -80,9 +80,10 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 	if err := session.WriteSandboxRecord(town, rec); err != nil {
 		t.Fatal(err)
 	}
-	// The seat's agent bead: its hook decides whether the patrol may end a held
-	// sandbox, and a store that refuses the read keeps it (gt-oxahwh). Production
-	// still reads this bead, so the bead that deletes that read deletes this seed.
+	// The town's bead store: the seat's own bead and the outbox writes land here.
+	// The seat's hook and cleanup status come from its intent record (seeded
+	// below); the agent bead stays beside it for the readers that still take
+	// their facts from it.
 	agents := beadsfake.New()
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rec.Rig, rec.Polecat, town)
 	if _, err := agents.Create(beads.CreateOptions{
@@ -92,6 +93,27 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 		}),
 	}); err != nil {
 		t.Fatal(err)
+	}
+	// The seat's fields come from its intent record now: a hook is its work
+	// bead, and a record that cannot be read (anything but not-found) is the
+	// read that keeps the held sandbox.
+	seat := intent.Seat{Rig: rec.Rig, Role: constants.RolePolecat, Name: rec.Polecat}
+	switch {
+	case o.agentErr != nil && !errors.Is(o.agentErr, beads.ErrNotFound):
+		path := seat.Path(town)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	case o.hook != "":
+		if _, err := intent.Update(town, seat, func(r *intent.Record) error {
+			r.WorkBead = o.hook
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r.agents = agents
 	openRecoveryBeads := func([]string) beads.Client { return agents }
@@ -176,19 +198,19 @@ func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatStillHooksABead(t *te
 	}
 }
 
-// An agent bead that cannot be read keeps the held sandbox and its record: the
-// hook is unknown, never clear (gt-oxahwh).
-func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseAgentBeadCannotBeRead(t *testing.T) {
+// An intent record that cannot be read keeps the held sandbox and its record:
+// the hook is unknown, never clear (gt-oxahwh).
+func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatRecordCannotBeRead(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, agentErr: errors.New("dolt unavailable")})
 	r.host.patrolScanSandboxRecords()
 	if !r.recorded() {
-		t.Error("the record was removed although its agent bead could not be read")
+		t.Error("the record was removed although its seat record could not be read")
 	}
 	if len(r.order) != 0 {
-		t.Errorf("the pass went on to %v although the agent bead could not be read", r.order)
+		t.Errorf("the pass went on to %v although the seat record could not be read", r.order)
 	}
-	if want := "cannot read its agent bead: dolt unavailable"; !strings.Contains(r.logs.String(), want) {
+	if want := "cannot read its intent record"; !strings.Contains(r.logs.String(), want) {
 		t.Errorf("log = %q, want it to name %q", r.logs.String(), want)
 	}
 }
@@ -221,7 +243,7 @@ func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseAgentBeadReadFailsWithAny
 		wantOrder string // the copy and the delete the pass makes, "" for neither
 		wantLog   string // a fragment the pass logs, "" for no assertion
 	}{
-		{"dolt_timeout_keeps_the_record", errors.New("dolt: context deadline exceeded"), "", "cannot read its agent bead"},
+		{"dolt_timeout_keeps_the_record", errors.New("dolt: context deadline exceeded"), "", "cannot read its intent record"},
 		{"wrapped_not_found_deletes_the_sandbox", fmt.Errorf("queued read: %w", beads.ErrNotFound), "copy,delete", ""},
 	}
 	for _, tt := range tests {
@@ -971,6 +993,7 @@ func (p *keptSeatPatrol) registryRecord(t *testing.T) {
 		Rig:       endRig,
 		Polecat:   endPolecat,
 		Gateway:   "gw1",
+		Branch:    p.seatFields.Branch,
 		CreatedAt: p.clk.Now().Add(-time.Hour),
 	}
 	if err := session.WriteSandboxRecord(p.town, rec); err != nil {
@@ -1747,7 +1770,8 @@ func TestSandboxSeatEndCompletionsAskOutsideTheTickBudget(t *testing.T) {
 		// The record's session name is the one the seat's end asks about, the
 		// name the launch writes, not the polecat name its kept record is keyed by.
 		if err := session.WriteSandboxRecord(town, session.SandboxRecord{
-			Session: "gt-" + n, Rig: endRig, Polecat: n, Gateway: "gw1", CreatedAt: clk.Now().Add(-time.Hour),
+			Session: "gt-" + n, Rig: endRig, Polecat: n, Gateway: "gw1",
+			Branch: endBranch, CreatedAt: clk.Now().Add(-time.Hour),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -1756,12 +1780,13 @@ func TestSandboxSeatEndCompletionsAskOutsideTheTickBudget(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		fields := beads.AgentFields{
+			AgentState: string(beads.AgentStateDone), RoleType: "polecat", Rig: endRig,
+			Agent: endSandboxIn, Branch: endBranch, CleanupStatus: string(polecat.CleanupClean),
+		}
+		writeSeatRecordFor(t, town, endRig, n, fields)
 		// Production still reads this bead, so the bead that deletes that read deletes this seed.
 		id := beads.AgentBeadIDFor(constants.RolePolecat, endRig, n, town)
-		fields := beads.AgentFields{
-			RoleType: "polecat", Rig: endRig, Agent: endSandboxIn,
-			Branch: endBranch, CleanupStatus: string(polecat.CleanupClean),
-		}
 		if _, err := agentDB.Create(beads.CreateOptions{
 			ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
 			Description: beads.FormatAgentDescription(id, &fields),

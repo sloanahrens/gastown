@@ -29,6 +29,7 @@ func TestNoBeadAccessSeatEndCopiesTheOutboxBeforeTheDelete(t *testing.T) {
 	sessionName := f.host.sessionName(endRig, endPolecat)
 	if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 		Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
+		Branch: f.seatFields.Branch,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +69,7 @@ func TestNoBeadAccessSeatEndFailedCopyOutKeepsTheSeat(t *testing.T) {
 	sessionName := f.host.sessionName(endRig, endPolecat)
 	if err := session.WriteSandboxRecord(f.town, session.SandboxRecord{
 		Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s",
+		Branch: f.seatFields.Branch,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +119,7 @@ func TestNoBeadAccessSeatEndWithoutAnOutboxRemovesTheSeat(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	dirs := f.seatDirs()
 	// The sandbox is still there and errored, so this end deletes it: the copy
@@ -149,6 +152,7 @@ func TestNoBeadAccessSeatEndSkipsTheCopyWhenTheSandboxIsGone(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error {
@@ -203,20 +207,11 @@ func TestNoBeadAccessSeatEndUnreadableRecordIsNotCopied(t *testing.T) {
 	if deleted != 0 {
 		t.Errorf("the sandbox was deleted %d times on a record the host could not read, want it kept", deleted)
 	}
-	if !strings.Contains(logs.String(), "its outbox is not copied out") {
+	if !strings.Contains(logs.String(), "cannot read its sandbox record") {
 		t.Errorf("log %q does not name the record it could not read", logs.String())
 	}
-	path, err := keptSandboxSeatPath(f.town, endRig, endPolecat)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kept, err := readKeptSandboxSeatRecord(path)
-	if err != nil {
-		t.Fatalf("reading the kept record: %v", err)
-	}
-	if want := "its sandbox record cannot be read, so its outbox is not copied out"; !strings.Contains(kept.Reason, want) {
-		t.Errorf("kept reason = %q, want the copy step's record read failure %q", kept.Reason, want)
-	}
+	// The seat is kept on the read failure before the end writes a kept record:
+	// the log line above is the reason, and nothing was copied or deleted.
 }
 
 // A record the copy step cannot read keeps the seat there: no copy is made, no
@@ -284,7 +279,7 @@ func TestCopySeatOutboxKeepsTheSeatWhenTheRecordReturnsBeforeTheDelete(t *testin
 	f.retire(intent.DesiredStop)
 	dirs := f.seatDirs()
 	sessionName := f.host.sessionName(endRig, endPolecat)
-	record := session.SandboxRecord{Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s"}
+	record := session.SandboxRecord{Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "k8s", Branch: f.seatFields.Branch}
 	if err := session.WriteSandboxRecord(f.town, record); err != nil {
 		t.Fatal(err)
 	}
@@ -331,9 +326,9 @@ func TestCopySeatOutboxKeepsTheSeatWhenTheRecordReturnsBeforeTheDelete(t *testin
 	}
 }
 
-// An errored sandbox with no record is still deleted at the seat end, so its
-// outbox is copied from the gateway the end measured the sandbox at, the record
-// that delete builds when none names it.
+// An errored sandbox with no record is still copied from at the seat end: the
+// outbox copy runs before the branch guard reads the seat's record, so the copy
+// is made from the gateway the end measured the sandbox at.
 func TestNoBeadAccessSeatEndCopiesThroughItsGatewayWithoutARecord(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -444,6 +439,7 @@ func TestNoBeadAccessSeatEndFilesTheOutboxEscalation(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "")
@@ -538,6 +534,7 @@ func TestNoBeadAccessSeatEndRetriesOnlyTheEscalation(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "")
@@ -587,6 +584,7 @@ func TestNoBeadAccessSeatEndAppliesTheOutboxTitle(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "")
@@ -614,6 +612,7 @@ func TestNoBeadAccessSeatEndAppliesAnOutboxOnce(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "## Acceptance\n\n- [ ] the fix holds\n")
@@ -663,6 +662,7 @@ func TestNoBeadAccessSeatEndDoesNotFileTheEscalationTwice(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "")
@@ -700,6 +700,7 @@ func TestNoBeadAccessSeatEndNotesWithoutAResultAreReported(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "")
@@ -768,6 +769,7 @@ func TestNoBeadAccessSeatEndReappliesAnUnreadableAppliedRecord(t *testing.T) {
 			t.Parallel()
 			f := newSeatEndFake(t)
 			f.seedAgent()
+			f.seedSandboxBranch()
 			f.retire(intent.DesiredStop)
 			f.seatDirs()
 			seedSeatBead(t, f, "")
@@ -847,6 +849,7 @@ func TestNoBeadAccessSeatEndRefusedOutboxIsNotApplied(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "")
@@ -1005,6 +1008,7 @@ func TestNoBeadAccessSeatEndRetriesOnlyTheRefusedWrite(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	f.seedAgent()
+	f.seedSandboxBranch()
 	f.retire(intent.DesiredStop)
 	f.seatDirs()
 	seedSeatBead(t, f, "")

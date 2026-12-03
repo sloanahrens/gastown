@@ -34,6 +34,8 @@ func (f *seatEndFake) writeSeatRecordAt(start time.Time) {
 		Gateway: "gw1",
 		Profile: "polecat-default",
 		Image:   "gastown-polecat:dev",
+		// The branch the seat's end reads now that no agent bead answers it.
+		Branch: f.seatFields.Branch,
 		// The seat's start is the stamp the usage record counts from.
 		CreatedAt: start,
 	}
@@ -172,8 +174,6 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 	end := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name string
-		// noRecord leaves the seat's sandbox record gone, so its start is unknown.
-		noRecord bool
 		// files are the transcripts the lister names, under the town.
 		files func(t *testing.T, town string) []string
 		// listErr fails the listing.
@@ -182,12 +182,7 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 		writeErr error
 		// badWorkspace replaces the town's workspace map with one that does not parse.
 		badWorkspace bool
-		// corruptRecord leaves the seat's sandbox record unreadable.
-		corruptRecord bool
-		// unreadableLedger makes the seat-end ledger a directory, so the start of a
-		// seat whose record is gone cannot be read.
-		unreadableLedger bool
-		wantWrites       int
+		wantWrites   int
 		// wantNotWritten and wantIncomplete count the two outcome lines: a refusal
 		// that wrote nothing, and a record written with transcripts not read in full.
 		wantNotWritten int
@@ -203,33 +198,6 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 			name: "a transcript with no session id is logged once and writes nothing",
 			files: func(_ *testing.T, town string) []string {
 				return []string{filepath.Join(town, "transcripts", ".jsonl")}
-			},
-			wantWrites: 0, wantNotWritten: 1,
-		},
-		{
-			name:          "an unreadable sandbox record is logged once and writes nothing",
-			corruptRecord: true,
-			files: func(t *testing.T, town string) []string {
-				path := filepath.Join(town, "transcripts", "seat.jsonl")
-				writeUsageTranscript(t, path, start.Add(time.Hour), seatCallLine("ok", 1, 0, 1))
-				return []string{path}
-			},
-			wantWrites: 0, wantNotWritten: 1,
-		},
-		{
-			name:          "an unreadable sandbox record with no transcript is logged once and writes nothing",
-			corruptRecord: true,
-			files:         func(*testing.T, string) []string { return nil },
-			wantWrites:    0, wantNotWritten: 1,
-		},
-		{
-			name:             "an unreadable ledger for a seat whose record is gone is logged once and writes nothing",
-			noRecord:         true,
-			unreadableLedger: true,
-			files: func(t *testing.T, town string) []string {
-				path := filepath.Join(town, "transcripts", "seat.jsonl")
-				writeUsageTranscript(t, path, start.Add(time.Hour), seatCallLine("ok", 1, 0, 1))
-				return []string{path}
 			},
 			wantWrites: 0, wantNotWritten: 1,
 		},
@@ -280,16 +248,6 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 			wantWrites: 1, wantNotWritten: 1,
 		},
 		{
-			name:     "a seat whose sandbox record is gone is logged once and writes nothing",
-			noRecord: true,
-			files: func(t *testing.T, town string) []string {
-				path := filepath.Join(town, "transcripts", "seat.jsonl")
-				writeUsageTranscript(t, path, start.Add(time.Hour), seatCallLine("ok", 1, 0, 1))
-				return []string{path}
-			},
-			wantWrites: 0, wantNotWritten: 1,
-		},
-		{
 			name: "a town whose workspace map does not parse is logged once and writes nothing",
 			files: func(t *testing.T, town string) []string {
 				path := filepath.Join(town, "transcripts", "seat.jsonl")
@@ -317,20 +275,9 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 			f.retire(intent.DesiredStop)
 			dirs := f.seatDirs()
 			f.host.d.clock = clockwork.NewFakeClockAt(end)
-			if !tt.noRecord {
-				f.writeSeatRecordAt(start)
-			}
-			if tt.corruptRecord {
-				record := filepath.Join(session.SandboxRegistryDir(f.town), f.host.sessionName(endRig, endPolecat)+".json")
-				writeUsageTranscript(t, record, start, "{not json")
-			}
+			f.writeSeatRecordAt(start)
 			if tt.badWorkspace {
 				writeTownFile(t, f.town, workspaceid.File, "{not json")
-			}
-			if tt.unreadableLedger {
-				if err := os.MkdirAll(session.SandboxSeatLedgerPath(f.town), 0o755); err != nil {
-					t.Fatal(err)
-				}
 			}
 			var logs bytes.Buffer
 			f.host.d.logger = log.New(&logs, "", 0)
@@ -502,30 +449,6 @@ func TestSeatEndUsageUnlistedSeamRefuses(t *testing.T) {
 	}
 }
 
-// seatLedgerLine is one seat-end line as a removal appends it, for a test that
-// stages the ledger a teardown leaves behind.
-type seatLedgerLine struct {
-	Session   string    `json:"session"`
-	Rig       string    `json:"rig"`
-	Polecat   string    `json:"polecat"`
-	CreatedAt time.Time `json:"created_at"`
-	EndedAt   time.Time `json:"ended_at"`
-}
-
-// seatLedgerText is the seat-end ledger holding lines, one JSON object a line.
-func seatLedgerText(t *testing.T, lines ...seatLedgerLine) string {
-	t.Helper()
-	var text string
-	for _, line := range lines {
-		data, err := json.Marshal(line)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text += string(data) + "\n"
-	}
-	return text
-}
-
 // writeSeatLedgerText stages the town's seat-end ledger with text.
 func writeSeatLedgerText(t *testing.T, town, text string) {
 	t.Helper()
@@ -538,10 +461,10 @@ func writeSeatLedgerText(t *testing.T, town, text string) {
 	}
 }
 
-// TestSeatEndUsageSurvivesTheRecordTeardown: the teardown every path runs removes
-// the seat's sandbox record before the landing's seat end, and the usage record
-// still counts from the seat's start, which the removal handed on in the ledger.
-func TestSeatEndUsageSurvivesTheRecordTeardown(t *testing.T) {
+// TestSeatEndUsageCountsFromTheSandboxRecordStart: the seat end reads the start
+// of the seat whose branch it measured from the same sandbox record, so the
+// usage record counts from that start.
+func TestSeatEndUsageCountsFromTheSandboxRecordStart(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
 	submitted := start.Add(30 * time.Minute)
@@ -552,23 +475,6 @@ func TestSeatEndUsageSurvivesTheRecordTeardown(t *testing.T) {
 	dirs := f.seatDirs()
 	f.host.d.clock = clockwork.NewFakeClockAt(end)
 	f.writeSeatRecordAt(start)
-	if err := session.RemoveSandboxRecordAt(f.town, f.host.sessionName(endRig, endPolecat), f.host.d.clk().Now); err != nil {
-		t.Fatalf("the teardown's removal: %v", err)
-	}
-	if _, ok, _ := session.ReadSandboxRecord(f.town, f.host.sessionName(endRig, endPolecat)); ok {
-		t.Fatal("the seat's record survived the teardown")
-	}
-	ledger, err := os.ReadFile(session.SandboxSeatLedgerPath(f.town))
-	if err != nil {
-		t.Fatalf("reading the seat-end ledger: %v", err)
-	}
-	var removed seatLedgerLine
-	if err := json.Unmarshal(ledger, &removed); err != nil {
-		t.Fatalf("the seat-end line: %v", err)
-	}
-	if !removed.EndedAt.Equal(end) {
-		t.Errorf("the removal's ended_at = %v, want the daemon's clock %v", removed.EndedAt, end)
-	}
 	seat := filepath.Join(f.town, "transcripts", "new-session.jsonl")
 	writeUsageTranscript(t, seat, start.Add(time.Hour), seatCallLine("new", 100, 50, 20))
 	f.host.seatUsage.list = func(_, _ string) ([]string, error) { return []string{seat}, nil }
@@ -609,10 +515,10 @@ func TestSeatEndUsageSurvivesTheRecordTeardown(t *testing.T) {
 	}
 }
 
-// TestSeatEndUsageSkipsAnUnrelatedUnparseableLine: a ledger line that does not
-// parse and names no seat is skipped, and the log names its line. It does not
-// stop this seat, whose own line still gives its start.
-func TestSeatEndUsageSkipsAnUnrelatedUnparseableLine(t *testing.T) {
+// TestSeatEndUsageIgnoresTheLedgerWhenTheRecordAnswers: the sandbox record's
+// start answers the usage record, so an unparseable ledger beside it neither
+// stops the write nor has to be read.
+func TestSeatEndUsageIgnoresTheLedgerWhenTheRecordAnswers(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
 	submitted := start.Add(30 * time.Minute)
@@ -622,8 +528,8 @@ func TestSeatEndUsageSkipsAnUnrelatedUnparseableLine(t *testing.T) {
 	f.retire(intent.DesiredStop)
 	dirs := f.seatDirs()
 	f.host.d.clock = clockwork.NewFakeClockAt(end)
-	own := seatLedgerLine{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, CreatedAt: start, EndedAt: end}
-	writeSeatLedgerText(t, f.town, "not json\n"+seatLedgerText(t, own))
+	f.writeSeatRecordAt(start)
+	writeSeatLedgerText(t, f.town, "not json\n")
 	seat := filepath.Join(f.town, "transcripts", "new-session.jsonl")
 	writeUsageTranscript(t, seat, start.Add(time.Hour), seatCallLine("new", 100, 50, 20))
 	f.host.seatUsage.list = func(_, _ string) ([]string, error) { return []string{seat}, nil }
@@ -640,100 +546,51 @@ func TestSeatEndUsageSkipsAnUnrelatedUnparseableLine(t *testing.T) {
 		t.Fatal("the finished seat was not removed")
 	}
 	if len(calls) != 1 {
-		t.Fatalf("usage writes = %d, want 1: an unrelated bad line stopped this seat; log:\n%s", len(calls), logs.String())
+		t.Fatalf("usage writes = %d, want 1: the record's start did not answer; log:\n%s", len(calls), logs.String())
 	}
 	if !calls[0].rec.Start.Equal(start) {
 		t.Errorf("record start = %v, want the seat's start %v", calls[0].rec.Start, start)
-	}
-	if !strings.Contains(logs.String(), "seat-end ledger line 1 does not parse") {
-		t.Errorf("log does not name the skipped line 1:\n%s", logs.String())
 	}
 	if dirExists(t, dirs.PolecatDir) {
 		t.Error("the seat's directories are still there after the removal")
 	}
 }
 
-// TestSeatEndUsageRefusesAStartItCannotMatch: when the record is gone and the
-// ledger cannot name the seat's start, no usage record is written, the failure
-// is logged once, and the seat is still removed.
-func TestSeatEndUsageRefusesAStartItCannotMatch(t *testing.T) {
+// TestSeatEndUsageRefusesAZeroRecordStart: a sandbox record that names no start
+// writes no usage record, the failure is logged once, and the seat is still
+// removed.
+func TestSeatEndUsageRefusesAZeroRecordStart(t *testing.T) {
 	t.Parallel()
-	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
-	submitted := start.Add(30 * time.Minute)
 	end := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
-	// own is the seat's line: the record that was alive at the submission.
-	own := func(name string, created, ended time.Time) seatLedgerLine {
-		return seatLedgerLine{Session: name, Rig: endRig, Polecat: endPolecat, CreatedAt: created, EndedAt: ended}
+	f := newSeatEndFake(t)
+	f.seedAgent()
+	f.retire(intent.DesiredStop)
+	dirs := f.seatDirs()
+	f.host.d.clock = clockwork.NewFakeClockAt(end)
+	f.writeSeatRecordAt(time.Time{})
+	seat := filepath.Join(f.town, "transcripts", "new-session.jsonl")
+	writeUsageTranscript(t, seat, end.Add(-time.Hour), seatCallLine("new", 100, 50, 20))
+	f.host.seatUsage.list = func(_, _ string) ([]string, error) { return []string{seat}, nil }
+	writes := 0
+	f.host.seatUsage.write = func(string, dashboard.UsageRecord, []string) error {
+		writes++
+		return nil
 	}
-	tests := []struct {
-		name string
-		// ledger is the seat-end ledger the teardown left, given the seat's session name.
-		ledger    func(t *testing.T, name string) string
-		submitted time.Time
-	}{
-		{
-			name: "a predecessor's line ended before the submission",
-			ledger: func(t *testing.T, name string) string {
-				return seatLedgerText(t, own(name, start.Add(-3*time.Hour), start.Add(-2*time.Hour)))
-			},
-			submitted: submitted,
-		},
-		{
-			name: "two records alive at the submission",
-			ledger: func(t *testing.T, name string) string {
-				return seatLedgerText(t, own(name, start, start.Add(2*time.Hour)), own(name, start.Add(-time.Hour), start.Add(2*time.Hour)))
-			},
-			submitted: submitted,
-		},
-		{
-			name: "a line that does not parse and names this seat",
-			ledger: func(_ *testing.T, name string) string {
-				return `{"session":"` + name + `",` + "\n"
-			},
-			submitted: submitted,
-		},
-		{
-			name: "a submission with no stamp",
-			ledger: func(t *testing.T, name string) string {
-				return seatLedgerText(t, own(name, start, start.Add(2*time.Hour)))
-			},
-			submitted: time.Time{},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			f := newSeatEndFake(t)
-			f.seedAgent()
-			f.retire(intent.DesiredStop)
-			dirs := f.seatDirs()
-			f.host.d.clock = clockwork.NewFakeClockAt(end)
-			writeSeatLedgerText(t, f.town, tt.ledger(t, f.host.sessionName(endRig, endPolecat)))
-			seat := filepath.Join(f.town, "transcripts", "new-session.jsonl")
-			writeUsageTranscript(t, seat, start.Add(time.Hour), seatCallLine("new", 100, 50, 20))
-			f.host.seatUsage.list = func(_, _ string) ([]string, error) { return []string{seat}, nil }
-			writes := 0
-			f.host.seatUsage.write = func(string, dashboard.UsageRecord, []string) error {
-				writes++
-				return nil
-			}
-			var logs bytes.Buffer
-			f.host.d.logger = log.New(&logs, "", 0)
+	var logs bytes.Buffer
+	f.host.d.logger = log.New(&logs, "", 0)
 
-			finished := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Submitted: tt.submitted, Landed: true}
-			if !f.host.endFinishedSandboxSeat(endRig, endPolecat, finished) {
-				t.Fatal("a seat whose start cannot be matched was not removed")
-			}
-			if writes != 0 {
-				t.Errorf("usage writes = %d, want 0", writes)
-			}
-			if got := strings.Count(logs.String(), "usage record is not written"); got != 1 {
-				t.Errorf("usage failures logged %d times, want 1; log:\n%s", got, logs.String())
-			}
-			if dirExists(t, dirs.PolecatDir) {
-				t.Error("the seat's directories are still there after the removal")
-			}
-		})
+	finished := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
+	if !f.host.endFinishedSandboxSeat(endRig, endPolecat, finished) {
+		t.Fatal("a seat whose record names no start was not removed")
+	}
+	if writes != 0 {
+		t.Errorf("usage writes = %d, want 0", writes)
+	}
+	if got := strings.Count(logs.String(), "usage record is not written"); got != 1 {
+		t.Errorf("usage failures logged %d times, want 1; log:\n%s", got, logs.String())
+	}
+	if dirExists(t, dirs.PolecatDir) {
+		t.Error("the seat's directories are still there after the removal")
 	}
 }
 
