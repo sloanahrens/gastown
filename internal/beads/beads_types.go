@@ -611,7 +611,7 @@ func ensureDatabaseInitialized(beadsDir string) error {
 		retryCmd.Dir = parentDir
 		retryCmd.Env = migrateEnv
 		util.SetDetachedProcessGroup(retryCmd)
-		_, _ = retryCmd.CombinedOutput() // Best effort on retry — CreateAgentBead fallback handles failure
+		_, _ = retryCmd.CombinedOutput() // Best effort on retry — a missing wisps table still fails the first ephemeral write (GH#1769)
 	}
 
 	return nil
