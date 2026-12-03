@@ -39,6 +39,7 @@ func digestProposal(id, name string, current, prior int) omlessons.Proposal {
 }
 
 func TestOmLessonsDigestClassTable(t *testing.T) {
+	t.Parallel()
 	proposals := []omlessons.Proposal{
 		{ID: "om-b", Name: "beta", Current: omlessons.ClassCounts{Findings: 5, Beads: 2}, Prior: omlessons.ClassCounts{Findings: 1, Beads: 1}, Examples: []string{"gt-1", "gt-2", "gt-3"}},
 		{ID: "om-a", Name: "alpha", Current: omlessons.ClassCounts{Findings: 7, Beads: 3}},
@@ -60,7 +61,24 @@ func TestOmLessonsDigestClassTable(t *testing.T) {
 	}
 }
 
+func TestOmLessonsDigestEmptyProposals(t *testing.T) {
+	t.Parallel()
+	title, body, err := omLessonsDigest(nil, omLessonsDigestTestWindow)
+	if err != nil {
+		t.Fatalf("omLessonsDigest: %v", err)
+	}
+	if want := "om lessons digest: 2026-W48"; title != want {
+		t.Errorf("title = %q, want %q", title, want)
+	}
+	for _, heading := range []string{"Class table", "Jumped", "No directive ruling yet"} {
+		if got := digestSection(t, heading); got != "None." {
+			t.Errorf("%s with no proposals = %q, want %q; body:\n%s", heading, got, "None.", body)
+		}
+	}
+}
+
 func TestOmLessonsDigestJumped(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name string
 		p    omlessons.Proposal
@@ -77,7 +95,25 @@ func TestOmLessonsDigestJumped(t *testing.T) {
 	}
 }
 
+func TestOmLessonsDigestJumpedListsEachJumpedClass(t *testing.T) {
+	t.Parallel()
+	// Two jumped classes and two that do not, in one digest: the jumped lines
+	// keep the class table's order (current findings descending, then ID).
+	got := digestSection(t, "Jumped",
+		digestProposal("om-b", "b", 4, 1),
+		digestProposal("om-a", "a", 3, 1),
+		digestProposal("om-c", "c", 9, 5),
+		digestProposal("om-d", "d", 2, 0),
+	)
+	want := "- om-b (b): 4 finding(s) on 1 bead(s), prior 1 on 1; examples none\n" +
+		"- om-a (a): 3 finding(s) on 1 bead(s), prior 1 on 1; examples none"
+	if got != want {
+		t.Errorf("Jumped =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestOmLessonsDigestNoRuling(t *testing.T) {
+	t.Parallel()
 	gap := "gap: no numbered rule covers it"
 	rows := []struct {
 		name string
@@ -95,7 +131,24 @@ func TestOmLessonsDigestNoRuling(t *testing.T) {
 	}
 }
 
+func TestOmLessonsDigestNoRulingListsEachGapClass(t *testing.T) {
+	t.Parallel()
+	gap := "gap: no numbered rule covers it"
+	// Two gap classes and a too-few gap class: only the two are listed, in the
+	// class table's order (current findings descending, then ID).
+	first := omlessons.Proposal{ID: "om-g1", Name: "g1", Coverage: gap, Current: omlessons.ClassCounts{Findings: 2}}
+	second := omlessons.Proposal{ID: "om-g2", Name: "g2", Coverage: gap, Current: omlessons.ClassCounts{Findings: 6}}
+	tooFew := omlessons.Proposal{ID: "om-t", Name: "t", TooFew: true, Coverage: gap, Current: omlessons.ClassCounts{Findings: 7}}
+	got := digestSection(t, "No directive ruling yet", first, second, tooFew)
+	want := "- om-g2 (g2): " + gap + "\n" +
+		"- om-g1 (g1): " + gap
+	if got != want {
+		t.Errorf("No directive ruling yet =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestOmLessonsDigestRefusesEmptyWindow(t *testing.T) {
+	t.Parallel()
 	title, body, err := omLessonsDigest([]omlessons.Proposal{digestProposal("om-x", "x", 5, 0)}, "")
 	if err == nil {
 		t.Fatal("omLessonsDigest with an empty window returned no error")

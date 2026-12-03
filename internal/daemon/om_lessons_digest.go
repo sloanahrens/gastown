@@ -1,7 +1,5 @@
 package daemon
 
-// The om lessons digest text (gt-ming99): a pure function, no file, clock or bead.
-
 import (
 	"errors"
 	"fmt"
@@ -16,6 +14,8 @@ const (
 	omLessonsDigestExamples = 2
 	// omLessonsDigestJumpMin is the fewest current findings that count as jumped.
 	omLessonsDigestJumpMin = 3
+	// omLessonsDigestJumpRatio is the multiple of prior findings the current ones must reach to count as jumped.
+	omLessonsDigestJumpRatio = 2
 )
 
 // omLessonsDigest builds the digest bead's title and body for one window. The
@@ -36,7 +36,7 @@ func omLessonsDigest(proposals []omlessons.Proposal, window string) (title, body
 	for _, p := range sorted {
 		line := omLessonsDigestLine(p)
 		table = append(table, line)
-		if p.Current.Findings >= omLessonsDigestJumpMin && p.Current.Findings >= 2*p.Prior.Findings {
+		if p.Current.Findings >= omLessonsDigestJumpMin && p.Current.Findings >= omLessonsDigestJumpRatio*p.Prior.Findings {
 			jumped = append(jumped, line)
 		}
 		if !p.TooFew && strings.HasPrefix(p.Coverage, "gap") {
