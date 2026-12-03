@@ -1742,10 +1742,10 @@ func TestWorkstateDispositionForPolecat_StashScopedToOwningSeat(t *testing.T) {
 }
 
 // TestReuseIdlePolecatRefusesAClaimedSeat pins gt-x1xqqp: a seat that a first
-// sling claimed through ReuseIdlePolecat for bead A (its agent bead spawning,
-// hook_bead=A, the work bead open and not yet hooked) is refused to a second
-// sling for bead B with ErrPolecatNeedsRecovery, so the second sling moves on
-// to another seat instead of resetting the claimed one. The gate is not
+// sling claimed through ReuseIdlePolecat for bead A (its intent record holds
+// the fresh open sling for A, the work bead open and not yet hooked) is refused
+// to a second sling for bead B with ErrPolecatNeedsRecovery, so the second sling
+// moves on to another seat instead of resetting the claimed one. The gate is not
 // relaxed here; this test keeps the refusal from changing silently.
 func TestReuseIdlePolecatRefusesAClaimedSeat(t *testing.T) {
 	t.Parallel()
