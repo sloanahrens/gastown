@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/dispatch"
@@ -37,4 +40,28 @@ func (d *Daemon) createOmLessonsDigestBead(window string, proposals []omlessons.
 		return "", fmt.Errorf("om_lessons: filing the digest %q: %w", opts.Title, err)
 	}
 	return bead.ID, nil
+}
+
+// omLessonsDigestKey is the marker the filed-classes record uses for the week's
+// digest; class ids never start with an underscore, so it cannot collide with one.
+const omLessonsDigestKey = "_digest"
+
+// omLessonsDigestWeek reads the town root, the ISO week of at, the classes that
+// week already filed, and whether the record holds the digest key. It reads
+// only, and a load error is returned rather than read as an empty record, which
+// would file the week's digest a second time.
+func (d *Daemon) omLessonsDigestWeek(at time.Time) (townRoot, week string, filed map[string]bool, already bool, err error) {
+	if d.config == nil {
+		return "", "", nil, false, errors.New("om_lessons: the daemon names no town, so the proposals have no directory to name")
+	}
+	townRoot = strings.TrimSpace(d.config.TownRoot)
+	if townRoot == "" {
+		return "", "", nil, false, errors.New("om_lessons: the daemon names no town root, so the filed classes have no record to live in")
+	}
+	week = omLessonsISOWeek(at)
+	filed, err = loadOmLessonsFiled(townRoot, week)
+	if err != nil {
+		return townRoot, week, nil, false, fmt.Errorf("om_lessons: reading the classes filed in %s: %w", week, err)
+	}
+	return townRoot, week, filed, filed[omLessonsDigestKey], nil
 }
