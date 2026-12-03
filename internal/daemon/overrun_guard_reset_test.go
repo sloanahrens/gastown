@@ -441,7 +441,7 @@ func TestStop_FailedWorktreeResetStillReleasesTheSeat(t *testing.T) {
 	d.runOverrunGuard(f.seams())
 
 	want := []string{"pause gastown/capable", "stop gastown/capable", "checkpoint gastown/capable", "push gastown/capable",
-		"hand-back gastown/capable", "reset-agent-bead gastown/capable",
+		"hand-back gastown/capable",
 		"reset-worktree gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
 	calls := slices.DeleteFunc(slices.Clone(f.calls), func(c string) bool { return strings.HasPrefix(c, "recheck") })
 	if !slices.Equal(calls, want) {

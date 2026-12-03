@@ -45,18 +45,17 @@ func TestStop_OrderIsPauseStopCheckpointHandBack(t *testing.T) {
 		"push gastown/capable",
 		"hand-back gastown/capable",
 		"recheck gastown/capable", // the seat is still ours before the release
-		"reset-agent-bead gastown/capable",
 		"record-cleanup gastown/capable",
 		"retire gastown/capable",
 	}
 	if !reflect.DeepEqual(f.calls, want) {
-		t.Errorf("call order = %q, want %q (push before the hand-back, reset then cleanup then retire after it)", f.calls, want)
+		t.Errorf("call order = %q, want %q (push before the hand-back, cleanup then retire after it)", f.calls, want)
 	}
 	if len(f.pushed) != 1 || f.pushed[0] != "gt-aaa11 polecat/capable/gt-aaa11+x1" {
 		t.Errorf("push got %q, want the bead and its branch", f.pushed)
 	}
-	if len(f.agentBeadsReset) != 1 || f.agentBeadsReset[0] != "gt-aaa11" {
-		t.Errorf("agent bead reset for %q, want gt-aaa11", f.agentBeadsReset)
+	if len(f.agentBeadsReset) != 0 {
+		t.Errorf("agent bead reset for %q, want none: the release writes no agent bead", f.agentBeadsReset)
 	}
 	if len(f.handedBack) != 1 || f.handedBack[0] != "gt-aaa11 polecat/capable/gt-aaa11+x1 20m0s" {
 		t.Errorf("hand-back got %q, want the bead, its branch and 20m0s", f.handedBack)
@@ -315,7 +314,7 @@ func TestStop_FailedReleaseAfterHandBackKeepsTheStopPending(t *testing.T) {
 	f.now = f.now.Add(time.Minute)
 	d.runOverrunGuard(f.seams())
 
-	want := []string{"recheck gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "reset-agent-bead gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
+	want := []string{"recheck gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("resumed call order = %q, want %q", f.calls, want)
 	}
@@ -371,7 +370,7 @@ func TestStop_FailedMarkerClearKeepsTheStopPending(t *testing.T) {
 	d.runOverrunGuard(f.seams())
 
 	// The resumed stop looks at the seat before and after stopping the session.
-	want := []string{"recheck gastown/capable", "stop gastown/capable", "recheck gastown/capable", "checkpoint gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "reset-agent-bead gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
+	want := []string{"recheck gastown/capable", "stop gastown/capable", "recheck gastown/capable", "checkpoint gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("resumed call order = %q, want %q (no second pause)", f.calls, want)
 	}
@@ -516,7 +515,7 @@ func TestStop_FailedCheckpointRetriesWithoutRepeatingEarlierSteps(t *testing.T) 
 	f.seats, f.calls, f.failOn = nil, nil, nil
 	f.now = f.now.Add(time.Minute)
 	d.runOverrunGuard(f.seams())
-	want = []string{"recheck gastown/capable", "checkpoint gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "reset-agent-bead gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
+	want = []string{"recheck gastown/capable", "checkpoint gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("retry calls = %q, want %q", f.calls, want)
 	}
@@ -541,7 +540,7 @@ func TestStop_FailedHandBackRetriesAndStaysUnfinished(t *testing.T) {
 	f.seats, f.calls, f.failOn = nil, nil, nil
 	f.now = f.now.Add(time.Minute)
 	d.runOverrunGuard(f.seams())
-	if want := []string{"recheck gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "reset-agent-bead gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}; !reflect.DeepEqual(f.calls, want) {
+	if want := []string{"recheck gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}; !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("retry calls = %q, want the hand-back and the release", f.calls)
 	}
 	st, _ = readOverrunState(d.config.TownRoot, "gt-aaa11")
@@ -614,7 +613,6 @@ func TestStop_SandboxRemovalIsOrderedAfterTheStopBeforeTheCheckpoint(t *testing.
 		"push gastown/capable",
 		"hand-back gastown/capable",
 		"recheck gastown/capable",
-		"reset-agent-bead gastown/capable",
 		"record-cleanup gastown/capable",
 		"retire gastown/capable",
 	}
@@ -677,7 +675,6 @@ func TestStop_RefusedSandboxPushHoldsTheStopAndNamesTheSandbox(t *testing.T) {
 		"push gastown/capable",
 		"hand-back gastown/capable",
 		"recheck gastown/capable",
-		"reset-agent-bead gastown/capable",
 		"record-cleanup gastown/capable",
 		"retire gastown/capable",
 	}
@@ -2021,7 +2018,7 @@ func TestOverrunStopResumeDuringHandBackKeepsNewSling(t *testing.T) {
 	d.runOverrunGuard(seams)
 
 	for _, call := range f.calls {
-		for _, release := range []string{"reset-agent-bead", "record-cleanup", "retire"} {
+		for _, release := range []string{"record-cleanup", "retire"} {
 			if strings.HasPrefix(call, release) {
 				t.Errorf("%s ran after the seat was taken back; calls = %q", release, f.calls)
 			}

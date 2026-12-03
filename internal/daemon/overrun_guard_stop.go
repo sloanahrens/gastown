@@ -77,11 +77,11 @@ const (
 //     (handBackEndingMolecule), so the run leaves none open. The attention
 //     item for the stop is derived from that hand-back
 //     (collectOverrunStopped);
-//  6. release the seat: reset its agent bead (hook_bead cleared, so the roster
-//     stops counting it as dead-hooked), record the cleanup status that reset
-//     clears, then retire the seat — end the pause and stop its record in the
-//     one write — so the polecat name and its worktree can take new work and
-//     nothing reads the sessionless seat as a running seat whose session died.
+//  6. release the seat: record the cleanup status, then retire the seat — end
+//     the pause and stop its record in the one write — so the polecat name and
+//     its worktree can take new work and nothing reads the sessionless seat as
+//     a running seat whose session died. No agent bead is written: giving back
+//     the claim on the intent record is what frees the seat.
 //     The kept branch is safe without the park: it is on origin and the bead's
 //     comment names it. When the push is confirmed — origin, read back with
 //     ls-remote, holds the worktree's HEAD or a history carrying every patch of
@@ -754,9 +754,9 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	}
 	// The push and the hand-back are the slow steps, and the seat can be taken
 	// back during them: an operator resumes it and a new sling lands on the
-	// name. Step 6 writes the seat's agent bead, cleanup status and intent
-	// record, which would then be that sling's, so look again first. The bead
-	// is already handed back; only the release is left to its new holder.
+	// name. Step 6 writes the seat's cleanup status and intent record, which
+	// would then be that sling's, so look again first. The bead is already
+	// handed back; only the release is left to its new holder.
 	if s.stopLapsed != nil {
 		why, err := s.stopLapsed(seat, true)
 		if err != nil {
@@ -777,17 +777,8 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	// parked. A failed step leaves the stop pending, so the next tick repeats
 	// the hand-back (HandBack finishes a bead it already released) and the
 	// release. Every step runs while the pause still keeps a new sling off the
-	// name: one that still names the handed-back bead reads as a dead-hooked
-	// seat to the pool roster, and a seat retired out from under a new sling
-	// would lose that sling's record.
-	if s.resetAgentBead != nil {
-		reset := seat
-		reset.Bead = st.Bead
-		if err := s.resetAgentBead(reset); err != nil {
-			d.logger.Printf("overrun_guard: WARNING: %s: agent bead not reset after the hand-back of %s: %v", who, st.Bead, err)
-			return
-		}
-	}
+	// name, since a seat retired out from under a new sling would lose that
+	// sling's record.
 	// A confirmed push leaves nothing in the worktree that origin lacks, so the
 	// seat goes idle before its cleanup status is probed. PushedAt is set only
 	// by a push this stop made; a give-up returned above. The reset rechecks the
@@ -800,18 +791,17 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 			d.logger.Printf("overrun_guard: WARNING: %s: worktree not reset after the push of %s: %v", who, branch, err)
 		}
 	}
-	// The cleanup status the reset above cleared is recorded next, while the
-	// pause still keeps a new sling off the name: without it a later
-	// `gt polecat nuke` refuses the seat it was told to release, for a
-	// cleanup_status=<missing> the release itself created (gt-6ixtp). A probe
-	// that cannot read the worktree records unknown, and a failed write is
-	// logged rather than retried: it holds no work back.
+	// The cleanup status is recorded next, while the pause still keeps a new
+	// sling off the name: without it a later `gt polecat nuke` refuses the seat
+	// it was told to release, for a cleanup_status=<missing> the release itself
+	// created (gt-6ixtp). A probe that cannot read the worktree records unknown,
+	// and a failed write is logged rather than retried: it holds no work back.
 	if s.recordCleanup != nil {
 		if err := s.recordCleanup(seat); err != nil {
 			d.logger.Printf("overrun_guard: WARNING: %s: cleanup status not recorded for the released seat %s: %v", who, st.Bead, err)
 		}
 	}
-	// Retire last: it ends the hold and stops the seat's record in one write,
+	// Retire: it ends the hold and stops the seat's record in one write,
 	// so no reader sees a running seat whose session is gone (gt-6ixtp). A
 	// failure leaves the hold standing, so the next tick retries the release,
 	// and the seat stays parked (and named by nobody) until it works.
@@ -823,7 +813,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	}
 	// The retire above ended the hold ClearClaim refuses, so give the claim
 	// back now. A record that no longer holds this bead is left alone; a failed
-	// clear is reported and fails the release step, as a failed reset is.
+	// clear is reported and fails the release step.
 	clear := seat
 	clear.Bead = st.Bead
 	if err := d.overrunClearClaim(clear); err != nil {

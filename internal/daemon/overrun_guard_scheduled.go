@@ -196,12 +196,12 @@ func (d *Daemon) overrunScheduledStop(s overrunSeams, seat overrunSeat, st overr
 		}
 	}
 
-	// 5. Release the seat, in the order overrunStop releases one: reset the
-	// agent bead (it still names the closed run), record the cleanup status
-	// the reset clears (so gt polecat nuke accepts the seat), and retire last
-	// (ends the pause and stops the seat's record in one write). Every step
-	// runs while the pause still keeps a new sling off the name; a failure
-	// leaves the stop pending and the next tick repeats from here.
+	// 5. Release the seat: reset the agent bead (it still names the closed
+	// run), record the cleanup status the reset clears (so gt polecat nuke
+	// accepts the seat), and retire last (ends the pause and stops the seat's
+	// record in one write). Every step runs while the pause still keeps a new
+	// sling off the name; a failure leaves the stop pending and the next tick
+	// repeats from here.
 	if st.ClosedAt.IsZero() {
 		// No close seam: the bead is still hooked, so leave the seat paused.
 		st.StoppedAt = now
