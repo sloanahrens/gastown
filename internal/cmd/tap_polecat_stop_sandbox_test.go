@@ -79,7 +79,7 @@ func TestEndSandboxSessionIfDone(t *testing.T) {
 		{"has_stash", with(func(f *beads.AgentFields) { f.CleanupStatus = "has_stash" }), nil, false, `cleanup_status is "has_stash"`},
 		{"unknown_cleanup", with(func(f *beads.AgentFields) { f.CleanupStatus = "" }), nil, false, `cleanup_status is ""`},
 		{"hook_still_set", with(func(f *beads.AgentFields) { f.HookBead = "gt-x" }), nil, false, "hook_bead gt-x is still set"},
-		{"missing", nil, nil, false, "no agent bead"},
+		{"missing", nil, nil, false, "no seat record"},
 		{"unreadable", nil, errors.New("dolt unreachable"), false, "dolt unreachable"},
 	}
 	backends := []string{session.BackendOpenShell, session.BackendTmux, ""} // "" is a host session with no backend set
@@ -122,6 +122,19 @@ func TestEndSandboxSessionIfDone(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestAgentBeadRetireStopHookNeedsRecord: a silent intent record refuses the stop without reading an agent bead.
+func TestAgentBeadRetireStopHookNeedsRecord(t *testing.T) {
+	t.Parallel()
+	var logged bytes.Buffer
+	e := sandboxSessionEnd{schedule: func(string, time.Duration) error { return nil }, log: &logged}
+	if endSandboxSessionIfDone(e, stopEnv(map[string]string{"GT_SESSION_BACKEND": session.BackendOpenShell}), t.TempDir(), "gastown", "ember", "gt-ember") {
+		t.Fatal("a silent record cleared the sandbox stop")
+	}
+	if !strings.Contains(logged.String(), "no seat record") {
+		t.Errorf("log %q, want the no-seat-record refusal", logged.String())
 	}
 }
 

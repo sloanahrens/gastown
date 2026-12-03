@@ -24,8 +24,8 @@ const sandboxEndDelay = 10 * time.Second
 // sandboxSessionEnd is what ending a finished sandbox polecat's session reads
 // and does. The zero value is the real process.
 type sandboxSessionEnd struct {
-	// fields reads the polecat's seat fields: its intent record, else its agent
-	// bead; nil is the town's beads database (the sandbox reaches it over Dolt).
+	// fields reads the polecat's seat fields from its intent record; nil is
+	// readSeatAgentFields.
 	fields func(townRoot, rig, polecat string) (*beads.AgentFields, error)
 	// schedule kills the agent's tmux session after delay, detached from the
 	// hook; nil starts a detached shell.
@@ -93,7 +93,7 @@ func finalStuckExit(f *beads.AgentFields) bool {
 func sandboxPolecatNotFinished(f *beads.AgentFields) string {
 	switch {
 	case f == nil:
-		return "no agent bead"
+		return "no seat record"
 	case f.AgentState != string(beads.AgentStateDone) && !finalStuckExit(f):
 		return fmt.Sprintf("agent_state is %q, not done", f.AgentState)
 	case f.HookBead != "":
@@ -106,15 +106,10 @@ func sandboxPolecatNotFinished(f *beads.AgentFields) string {
 	return ""
 }
 
-// readSeatAgentFields answers the polecat's seat fields: its intent record when
-// that answers, else its agent bead.
+// readSeatAgentFields answers the polecat's seat fields from its intent record
+// alone; a silent record is a seat with no fields.
 func readSeatAgentFields(townRoot, rig, polecatName string) (*beads.AgentFields, error) {
-	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, polecatName, townRoot)
-	if id == "" {
-		return nil, fmt.Errorf("no agent bead id for %s/%s", rig, polecatName)
-	}
-	_, fields, err := beads.GetAgentBead(beads.New(townRoot), id)
-	return seatFieldsFromRecord(townRoot, rig, polecatName, fields, err)
+	return seatFieldsFromRecord(townRoot, rig, polecatName, nil, nil)
 }
 
 // seatFieldsFromRecord answers the polecat's fields from its intent record when
