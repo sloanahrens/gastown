@@ -1,6 +1,7 @@
 package gocacheprog
 
 import (
+	"encoding/hex"
 	"errors"
 	"strconv"
 	"time"
@@ -18,7 +19,8 @@ type Entry struct {
 }
 
 // Store is the cache the server answers requests from. Serve calls its methods
-// concurrently, so an implementation must be safe for concurrent use.
+// concurrently, so an implementation must be safe for concurrent use. Ids are
+// the go command's raw bytes in hex: Serve converts at the protocol boundary.
 type Store interface {
 	// Get returns the entry for actionID, or ErrMiss when the store has none.
 	Get(actionID []byte) (Entry, error)
@@ -29,7 +31,8 @@ type Store interface {
 // Stats counts the server's requests: Gets counts every get read and Hits plus
 // Misses is how they were answered (a store fault is a miss), Puts counts every
 // put read and PutBytes the bodies the store accepted, HitBytes sums the sizes
-// of the objects hits name, and Errors counts store faults and unknown commands.
+// of the objects hits name, and Errors counts store faults, stored ids the go
+// command cannot use, and unknown commands.
 type Stats struct {
 	Gets     int
 	Hits     int
@@ -46,7 +49,7 @@ func answer(req *Request, store Store, stats *Stats) (*Response, bool) {
 	switch req.Command {
 	case CmdGet:
 		stats.Gets++
-		e, err := store.Get(req.ActionID)
+		e, err := store.Get(storeID(req.ActionID))
 		if errors.Is(err, ErrMiss) {
 			stats.Misses++
 			return &Response{ID: req.ID, Miss: true}, false
@@ -57,12 +60,19 @@ func answer(req *Request, store Store, stats *Stats) (*Response, bool) {
 			stats.Errors++
 			return &Response{ID: req.ID, Miss: true}, false
 		}
+		outputID, err := hex.DecodeString(string(e.OutputID))
+		if len(e.OutputID) == 0 || err != nil {
+			// An id the go command cannot use is a miss: the build reruns.
+			stats.Misses++
+			stats.Errors++
+			return &Response{ID: req.ID, Miss: true}, false
+		}
 		stats.Hits++
 		stats.HitBytes += e.Size
-		return &Response{ID: req.ID, OutputID: e.OutputID, Size: e.Size, Time: &e.Time, DiskPath: e.DiskPath}, false
+		return &Response{ID: req.ID, OutputID: outputID, Size: e.Size, Time: &e.Time, DiskPath: e.DiskPath}, false
 	case CmdPut:
 		stats.Puts++
-		path, err := store.Put(req.ActionID, req.OutputID, req.Body)
+		path, err := store.Put(storeID(req.ActionID), storeID(req.OutputID), req.Body)
 		if err != nil {
 			stats.Errors++
 			return &Response{ID: req.ID, Err: err.Error()}, false
@@ -80,4 +90,10 @@ func answer(req *Request, store Store, stats *Stats) (*Response, bool) {
 	}
 	stats.Errors++
 	return &Response{ID: req.ID, Err: "gocacheprog: unknown command " + strconv.Quote(string(req.Command))}, false
+}
+
+// storeID returns id in the form Store methods take: the go command's raw bytes
+// as hex.
+func storeID(id []byte) []byte {
+	return []byte(hex.EncodeToString(id))
 }
