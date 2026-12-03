@@ -66,6 +66,18 @@ func (r *Reader) Next() (*Request, error) {
 	if err := json.Unmarshal(line, &req); err != nil {
 		return nil, fmt.Errorf("gocacheprog: malformed request: %w", err)
 	}
+	// The go command ends every request line with a blank line: json.Encoder
+	// has already written the newline, and it writes one more before any body.
+	// Consume that separator so the next request or body line is not read as a
+	// blank line. A blank line where a request is expected still reaches the
+	// unmarshal above and is refused.
+	if b, err := r.br.Peek(1); err != nil {
+		if err != io.EOF { // io.EOF: the stream ended right after the request line
+			return nil, fmt.Errorf("gocacheprog: request %d: separator: %w", req.ID, err)
+		}
+	} else if b[0] == '\n' {
+		r.br.Discard(1) //nolint:errcheck // Peek(1) proved the byte is buffered, so Discard(1) takes it
+	}
 	switch {
 	case req.BodySize < 0:
 		return nil, fmt.Errorf("gocacheprog: request %d: negative body size %d", req.ID, req.BodySize)
