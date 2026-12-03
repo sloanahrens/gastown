@@ -309,6 +309,119 @@ func TestRunawayBeadTripwireCountFailureAlertsThroughTheProductionSeam(t *testin
 	}
 }
 
+// markLinesUnstopped checks a marked seat was left running, with its mark saved.
+func markLinesUnstopped(t *testing.T, d *Daemon, f *overrunFake) {
+	t.Helper()
+	if len(f.stops) != 0 || len(f.handedBack) != 0 {
+		t.Errorf("stops %v, hand-backs %v; want neither: the tripwire is off", f.stops, f.handedBack)
+	}
+	st, err := readOverrunState(d.config.TownRoot, stopSeat.Bead)
+	if err != nil {
+		t.Fatalf("readOverrunState: %v", err)
+	}
+	if want := overrunSlung.Add(12 * time.Minute); !st.NudgedAt.Equal(want) {
+		t.Errorf("mark = %v, want %v: the mark stands", st.NudgedAt, want)
+	}
+}
+
+// TestRunawayBeadMarkLinesLogsTheCount: with the tripwire off, a marked seat's added lines are counted once and logged at the mark (gt-y5mlyj).
+func TestRunawayBeadMarkLinesLogsTheCount(t *testing.T) {
+	t.Parallel()
+	d, buf := tripwireDaemon(t, false, 0)
+	f := newOverrunFake(12*time.Minute, stopSeat)
+	seams := f.seams()
+	counted := 0
+	seams.addedLines = func(overrunSeat) (int, error) { counted++; return 412, nil }
+
+	d.runOverrunGuard(seams)
+
+	want := "overrun_guard: tripwire off: gastown/capable on gt-aaa11 has 412 added lines at the mark"
+	if log := buf.String(); !strings.Contains(log, want) {
+		t.Errorf("log lacks %q:\n%s", want, log)
+	}
+	if counted != 1 {
+		t.Errorf("added lines counted %d times, want once at the mark", counted)
+	}
+	markLinesUnstopped(t, d, f)
+}
+
+// TestRunawayBeadMarkLinesCountFailsLeavesTheMark: a failed count is logged, raises no alert, and leaves the mark and the running seat alone (gt-y5mlyj).
+func TestRunawayBeadMarkLinesCountFailsLeavesTheMark(t *testing.T) {
+	t.Parallel()
+	d, buf := tripwireDaemon(t, false, 0)
+	f := newOverrunFake(12*time.Minute, stopSeat)
+	seams := f.seams()
+	seams.addedLines = func(overrunSeat) (int, error) { return 0, errors.New("git diff: no such ref") }
+	alerted := 0
+	seams.countFailed = func(overrunSeat, error) error { alerted++; return nil }
+
+	d.runOverrunGuard(seams)
+
+	want := "overrun_guard: tripwire off: cannot count the lines added on gt-aaa11: git diff: no such ref"
+	if log := buf.String(); !strings.Contains(log, want) {
+		t.Errorf("log lacks %q:\n%s", want, log)
+	}
+	if alerted != 0 {
+		t.Errorf("countFailed alerted %d times, want none: the tripwire is off", alerted)
+	}
+	markLinesUnstopped(t, d, f)
+}
+
+// TestRunawayBeadMarkLinesNilSeamWritesNothing: with no seam, a marked seat
+// writes no "tripwire off" line (gt-y5mlyj).
+func TestRunawayBeadMarkLinesNilSeamWritesNothing(t *testing.T) {
+	t.Parallel()
+	d, buf := tripwireDaemon(t, false, 0)
+	f := newOverrunFake(12*time.Minute, stopSeat)
+	seams := f.seams()
+
+	d.runOverrunGuard(seams)
+
+	if log := buf.String(); strings.Contains(log, "tripwire off") {
+		t.Errorf("nil seam wrote a measurement:\n%s", log)
+	}
+	markLinesUnstopped(t, d, f)
+}
+
+// TestRunawayBeadMarkLinesTripwireOnWritesNoLine: with a positive limit the tripwire's own stop runs and no "tripwire off" line is written (gt-y5mlyj).
+func TestRunawayBeadMarkLinesTripwireOnWritesNoLine(t *testing.T) {
+	t.Parallel()
+	d, buf := tripwireDaemon(t, false, 300)
+	f := newOverrunFake(12*time.Minute, stopSeat)
+	seams := f.seams()
+	seams.addedLines = func(overrunSeat) (int, error) { return 412, nil }
+
+	d.runOverrunGuard(seams)
+
+	if log := buf.String(); strings.Contains(log, "tripwire off") {
+		t.Errorf("the tripwire's own path wrote a measurement:\n%s", log)
+	}
+	if len(f.stops) != 1 || f.stops[0] != "gastown/capable" {
+		t.Fatalf("stops = %v, want one of gastown/capable", f.stops)
+	}
+}
+
+// TestRunawayBeadMarkLinesDryRunWritesNothing: a dry run writes no mark and so no "tripwire off" line, even with the tripwire off and a seam set (gt-y5mlyj).
+func TestRunawayBeadMarkLinesDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
+	d, buf := tripwireDaemon(t, true, 0)
+	f := newOverrunFake(12*time.Minute, stopSeat)
+	seams := f.seams()
+	seams.addedLines = func(overrunSeat) (int, error) { return 412, nil }
+
+	d.runOverrunGuard(seams)
+
+	if log := buf.String(); strings.Contains(log, "tripwire off") {
+		t.Errorf("dry run wrote a measurement:\n%s", log)
+	}
+	if len(f.nudges) != 0 || len(f.stops) != 0 || len(f.handedBack) != 0 {
+		t.Errorf("dry run acted: nudges %v, stops %v, hand-backs %v", f.nudges, f.stops, f.handedBack)
+	}
+	if st, err := readOverrunState(d.config.TownRoot, stopSeat.Bead); err != nil || !st.NudgedAt.IsZero() {
+		t.Errorf("dry run wrote state %+v (err %v), want none", st, err)
+	}
+}
+
 // TestRunawayBeadTripwireAlertDeliveryFailureIsLogged: when the production
 // alert cannot be delivered, the guard logs that the seat is blind and the
 // track standing, rather than reporting a blind tripwire as alerted. The

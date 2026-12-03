@@ -1043,6 +1043,9 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 				continue
 			}
 			d.logger.Printf("overrun_guard: marked %s on %s after %s; no message sent", who, seat.Bead, elapsed.Round(time.Second))
+			if splitAddedLines <= 0 {
+				d.overrunMarkLines(s, seat, elapsed)
+			}
 			// The mark is the tripwire's moment: a seat that has already added
 			// the limit's worth of lines is stopped here and its bead handed
 			// back for a split, rather than run on to the 20 minute stop.
@@ -1127,6 +1130,20 @@ func (d *Daemon) overrunTripwireReason(s overrunSeams, seat overrunSeat, elapsed
 	}
 	return fmt.Sprintf("tripwire: %d added lines at %s, at or over split_added_lines %d; split the bead",
 		n, elapsed.Round(time.Second), limit)
+}
+
+// overrunMarkLines logs a marked seat's added lines while the tripwire is off,
+// so a day of them measures what seats add at the mark without a dry run (gt-y5mlyj).
+func (d *Daemon) overrunMarkLines(s overrunSeams, seat overrunSeat, _ time.Duration) {
+	if s.addedLines == nil {
+		return
+	}
+	n, err := s.addedLines(seat)
+	if err != nil {
+		d.logger.Printf("overrun_guard: tripwire off: cannot count the lines added on %s: %v", seat.Bead, err)
+		return
+	}
+	d.logger.Printf("overrun_guard: tripwire off: %s/%s on %s has %d added lines at the mark", seat.Rig, seat.Polecat, seat.Bead, n)
 }
 
 // overrunStaleStopRefusal returns why the guard will not stop a seat judged on
