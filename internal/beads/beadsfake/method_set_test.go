@@ -180,7 +180,7 @@ var engineVerbs = map[string]string{
 	"IsBeadsRepo":                  "reports whether the working directory holds a beads database",
 	"ListAgentBeads":               "lists agent beads, from the preload snapshot when warm",
 	"ListAgentBeadsFromWisps":      "lists the agent beads that live in the wisps table",
-	"ListMergeRequests":            "lists merge-request beads from the wisp cache (internal/cmd's polecatMRLister)",
+	"ListMergeRequests":            "lists merge-request beads from the wisp cache (the merge-request helpers in internal/beads/merge_pending.go and beads_mr.go)",
 	"ListWispIDs":                  "lists wisp ids for the orphan-agent sweep (doctor)",
 	"MigrateRepoID":                "moves a repo's beads to the prefix's canonical database (rig manager)",
 	"PreloadBeads":                 "warms the wisps and issues snapshots from one bd sql read",

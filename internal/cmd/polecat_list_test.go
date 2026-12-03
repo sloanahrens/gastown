@@ -15,140 +15,6 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// mrBead builds a merge-request wisp description the way gt done writes it.
-func mrBead(id, worker, rig, status, closeReason string, opts ...func(*beads.Issue)) *beads.Issue {
-	description := "branch: polecat/" + worker + "/gt-abc\n" +
-		"target: main\n" +
-		"source_issue: gt-abc\n" +
-		"rig: " + rig + "\n" +
-		"worker: " + worker + "\n"
-	if closeReason != "" {
-		description += "close_reason: " + closeReason + "\n"
-	}
-	issue := &beads.Issue{ID: id, Title: "Merge: gt-abc", Status: status, Description: description, Labels: []string{"gt:merge-request"}}
-	for _, opt := range opts {
-		opt(issue)
-	}
-	return issue
-}
-
-func claimedMR(id, worker, rig string) *beads.Issue {
-	mr := mrBead(id, worker, rig, "open", "")
-	mr.Assignee = "gastown/refinery"
-	return mr
-}
-
-func blockedMR(id, worker, rig string) *beads.Issue {
-	mr := mrBead(id, worker, rig, "open", "")
-	mr.BlockedBy = []string{"gt-blocker"}
-	return mr
-}
-
-// TestPolecatMRStatus covers every value PolecatListItem.MRStatus can take, so
-// the dashboard (gt-kqi2) never has to guess what a status means: the queue
-// states come from the same derivation `gt mq list` uses, and the terminal ones
-// say how the MR left the queue.
-func TestPolecatMRStatus(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		mr   *beads.Issue
-		want string
-	}{
-		{name: "no bead is missing", mr: nil, want: polecatMRStatusMissing},
-		{name: "unblocked and unclaimed is ready", mr: mrBead("gt-mr1", "topaz", "gastown", "open", ""), want: polecatMRStatusReady},
-		{name: "unresolved blocker is blocked", mr: blockedMR("gt-mr1", "topaz", "gastown"), want: polecatMRStatusBlocked},
-		{name: "refinery claim is open (in flight)", mr: claimedMR("gt-mr1", "topaz", "gastown"), want: polecatMRStatusOpen},
-		{name: "closed with close_reason merged is merged", mr: mrBead("gt-mr1", "topaz", "gastown", "closed", "merged"), want: polecatMRStatusMerged},
-		{name: "closed with close_reason rejected is rejected", mr: mrBead("gt-mr1", "topaz", "gastown", "closed", "rejected"), want: polecatMRStatusRejected},
-		{name: "closed with a conflict close reason is rejected", mr: mrBead("gt-mr1", "topaz", "gastown", "closed", "conflict"), want: polecatMRStatusRejected},
-		{name: "closed without a close reason is rejected", mr: mrBead("gt-mr1", "topaz", "gastown", "closed", ""), want: polecatMRStatusRejected},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := polecatMRStatusFor(tt.mr); got != tt.want {
-				t.Fatalf("polecatMRStatusFor() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-// TestPolecatMRIndexStatusFor guards the join itself: the agent bead's
-// active_mr wins, the worker key is the fallback for a polecat whose pointer
-// was already cleared, and a pointer with no bead behind it reports missing
-// rather than silently nothing.
-func TestPolecatMRIndexStatusFor(t *testing.T) {
-	t.Parallel()
-	open := mrBead("gt-mr-open", "topaz", "gastown", "open", "")
-	merged := mrBead("gt-mr-merged", "flint", "gastown", "closed", "merged")
-	otherRig := mrBead("gt-mr-other", "topaz", "greenplace", "open", "")
-	unkeyed := &beads.Issue{ID: "gt-mr-unkeyed", Status: "open"}
-
-	index := buildPolecatMRIndex("gastown", []*beads.Issue{open, merged, otherRig, unkeyed, nil})
-
-	tests := []struct {
-		name       string
-		activeMR   string
-		worker     string
-		wantID     string
-		wantStatus string
-	}{
-		{name: "active_mr wins", activeMR: "gt-mr-open", worker: "topaz", wantID: "gt-mr-open", wantStatus: polecatMRStatusReady},
-		{name: "merged active_mr reports merged", activeMR: "gt-mr-merged", worker: "flint", wantID: "gt-mr-merged", wantStatus: polecatMRStatusMerged},
-		{name: "worker key fills a cleared pointer", worker: "topaz", wantID: "gt-mr-open", wantStatus: polecatMRStatusReady},
-		{name: "stale pointer falls back to the worker's queued MR", activeMR: "gt-mr-reaped", worker: "topaz", wantID: "gt-mr-open", wantStatus: polecatMRStatusReady},
-		{name: "pointer with no bead and no queued MR is missing", activeMR: "gt-mr-reaped", worker: "flint", wantID: "gt-mr-reaped", wantStatus: polecatMRStatusMissing},
-		{name: "polecat with no MR reports nothing", wantID: "", wantStatus: ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			id, status := index.statusFor(tt.activeMR, tt.worker)
-			if id != tt.wantID || status != tt.wantStatus {
-				t.Fatalf("statusFor(%q, %q) = (%q, %q), want (%q, %q)", tt.activeMR, tt.worker, id, status, tt.wantID, tt.wantStatus)
-			}
-		})
-	}
-
-	t.Run("an index that never loaded claims nothing", func(t *testing.T) {
-		// A failed rig-wide query must not turn every active_mr into "missing":
-		// the queue was never read, so the inventory has no state to report and
-		// the blocker text says unknown instead.
-		id, status := polecatMRIndex{}.statusFor("gt-mr-open", "topaz")
-		if id != "" || status != "" {
-			t.Fatalf("unloaded index statusFor = (%q, %q), want empty", id, status)
-		}
-	})
-
-	t.Run("another rig's MR is indexed out entirely", func(t *testing.T) {
-		if _, ok := index.byID["gt-mr-other"]; ok {
-			t.Error("buildPolecatMRIndex kept an MR belonging to another rig")
-		}
-	})
-
-	t.Run("closed MRs never answer the worker key", func(t *testing.T) {
-		if _, ok := index.byWorker["flint"]; ok {
-			t.Error("byWorker holds a terminal MR — a stale merged MR would be reported as current work")
-		}
-	})
-
-	t.Run("newest open MR wins for a re-submitted worker", func(t *testing.T) {
-		older := mrBead("gt-mr-old", "topaz", "gastown", "open", "")
-		older.CreatedAt = "2026-09-19T10:00:00Z"
-		newer := mrBead("gt-mr-new", "topaz", "gastown", "open", "")
-		newer.CreatedAt = "2026-09-19T12:00:00Z"
-		// Newest first and oldest first must agree: the pick may not depend on
-		// the order the lister happened to return.
-		for _, mrs := range [][]*beads.Issue{{newer, older}, {older, newer}} {
-			index := buildPolecatMRIndex("gastown", mrs)
-			if id, _ := index.statusFor("", "topaz"); id != "gt-mr-new" {
-				t.Fatalf("statusFor(worker) = %q, want gt-mr-new", id)
-			}
-		}
-	})
-}
-
 // TestPolecatAgentMRDetails pins the text output: only what the join actually
 // found is claimed, and a polecat with neither agent nor MR adds no line.
 func TestPolecatAgentMRDetails(t *testing.T) {
@@ -160,7 +26,7 @@ func TestPolecatAgentMRDetails(t *testing.T) {
 	}{
 		{name: "neither", item: PolecatListItem{Rig: "gastown", Name: "topaz"}, want: ""},
 		{name: "agent only", item: PolecatListItem{Agent: "flash"}, want: "agent=flash"},
-		{name: "agent and MR", item: PolecatListItem{Agent: "flash", MRID: "gt-mr1", MRStatus: polecatMRStatusReady}, want: "agent=flash mr=gt-mr1 ready"},
+		{name: "agent and MR", item: PolecatListItem{Agent: "flash", MRID: "gt-mr1", MRStatus: "ready"}, want: "agent=flash mr=gt-mr1 ready"},
 		{name: "MR without a status", item: PolecatListItem{MRID: "gt-mr1"}, want: "mr=gt-mr1"},
 	}
 
@@ -212,7 +78,7 @@ func TestPolecatListJSONAddsAgentAndMRFields(t *testing.T) {
 	t.Parallel()
 	encoded, err := json.Marshal(PolecatListItem{
 		Rig: "gastown", Name: "topaz", State: polecat.StateWorking,
-		Agent: "flash", MRID: "gt-mr1", MRStatus: polecatMRStatusReady,
+		Agent: "flash", MRID: "gt-mr1", MRStatus: "ready",
 	})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
