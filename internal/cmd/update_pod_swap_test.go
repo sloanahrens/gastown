@@ -72,6 +72,10 @@ type podSwapFake struct {
 	// answer, else podSwapCronJobArgs. cronJobArgsExit fails it.
 	cronJobArgsOut  string
 	cronJobArgsExit int
+	// The CronJob's patch: cronJobPatchExit and cronJobPatchErr fail that last
+	// step, so a test holds Apply's failure there.
+	cronJobPatchExit int
+	cronJobPatchErr  error
 }
 
 // podSwapCronJobArgs is the args the default answer names: a --keep-digest with an
@@ -88,6 +92,12 @@ func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, 
 			return f.cronJobArgsOut, 0, nil
 		}
 		return podSwapCronJobArgs, 0, nil
+	}
+	if containsArg(args, "patch") && containsArg(args, "cronjob/"+registryPruneCronJob) {
+		if f.cronJobPatchErr != nil || f.cronJobPatchExit != 0 {
+			return podSwapOutput, f.cronJobPatchExit, f.cronJobPatchErr
+		}
+		return podSwapOutput, 0, nil
 	}
 	if containsArg(args, "cronjob/"+registryPruneCronJob) {
 		if f.cronJobErr != nil || f.cronJobExit != 0 {
@@ -1528,5 +1538,85 @@ func TestPodDaemonSwapRefusesCronJobArgsWithNoKeepDigest(t *testing.T) {
 	}
 	if slices.ContainsFunc(fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") }) {
 		t.Errorf("commands = %+v, want none before the args step holds", fake.calls)
+	}
+}
+
+// TestPodDaemonSwapStopsWhenTheCronJobPatchFails: a CronJob patch that fails
+// returns Apply's last step's error with nothing run after it, never its output.
+func TestPodDaemonSwapStopsWhenTheCronJobPatchFails(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		fake podSwapFake
+		want string
+	}{
+		{"a patch that exits nonzero", podSwapFake{cronJobPatchExit: 1}, "kubectl for the registry prune CronJob's patch exited 1"},
+		{"a patch the runner cannot start", podSwapFake{cronJobPatchErr: errors.New("kubectl not found")}, "running kubectl for the registry prune CronJob's patch"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := tt.fake
+			err := podSwapFor(&fake).Apply(context.Background(), podSwapPair)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), podSwapOutput) {
+				t.Fatalf("Apply error = %v, want one naming %q and not the output", err, tt.want)
+			}
+			if last := fake.calls[len(fake.calls)-1].args; !containsArg(last, "patch") || !containsArg(last, "cronjob/"+registryPruneCronJob) {
+				t.Errorf("last command = %q, want the failed CronJob patch with nothing after it", last)
+			}
+		})
+	}
+}
+
+// lastCronJobPatchMoved decodes the last CronJob patch in calls: its image and its keep-digest.
+func lastCronJobPatchMoved(t *testing.T, calls []podSwapCall) (image, digest string) {
+	t.Helper()
+	for i := len(calls) - 1; i >= 0; i-- {
+		args := calls[i].args
+		if !containsArg(args, "patch") || !containsArg(args, "cronjob/"+registryPruneCronJob) {
+			continue
+		}
+		var body podSwapCronJobBody
+		if err := json.Unmarshal([]byte(args[len(args)-1]), &body); err != nil {
+			t.Fatalf("CronJob patch body is not JSON: %v", err)
+		}
+		containers := body.Spec.JobTemplate.Spec.Template.Spec.Containers
+		if len(containers) != 1 {
+			t.Fatalf("CronJob patch containers = %+v, want the one prune container", containers)
+		}
+		for j, arg := range containers[0].Args {
+			if arg == pruneKeepDigestFlag && j+1 < len(containers[0].Args) {
+				return containers[0].Image, containers[0].Args[j+1]
+			}
+		}
+		t.Fatalf("CronJob patch args %q hold no %s with a digest", containers[0].Args, pruneKeepDigestFlag)
+	}
+	t.Fatalf("commands = %+v, want the CronJob's patch", calls)
+	return "", ""
+}
+
+// TestPodDaemonSwapRestoreMovesTheCronJobBack: restoring the previous pair runs
+// Apply again and patches the CronJob back to the previous image and keep-digest.
+func TestPodDaemonSwapRestoreMovesTheCronJobBack(t *testing.T) {
+	t.Parallel()
+	previous := update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon@sha256:" + strings.Repeat("d", 64), Polecat: podSwapPolecatRef}
+	keepDigest := "prune\n" + pruneKeepDigestFlag + "\nsha256:"
+	fake := &podSwapFake{cronJobArgsOut: keepDigest + strings.Repeat("d", 64) + "\n--dry-run=false\n"}
+	swap := podSwapFor(fake)
+
+	if err := swap.Apply(context.Background(), podSwapPair); err != nil {
+		t.Fatalf("Apply the roll: %v", err)
+	}
+	if image, digest := lastCronJobPatchMoved(t, fake.calls); image != podSwapPair.Daemon || digest != "sha256:"+strings.Repeat("e", 64) {
+		t.Errorf("roll CronJob patch = image %q, keep-digest %q, want the pair's %q and its digest", image, digest, podSwapPair.Daemon)
+	}
+
+	// The roll left the CronJob on the new digest; the restore reads it and sets the previous.
+	fake.cronJobArgsOut = keepDigest + strings.Repeat("e", 64) + "\n--dry-run=false\n"
+	before := len(fake.calls)
+	if err := swap.Apply(context.Background(), previous); err != nil {
+		t.Fatalf("Apply the restore: %v", err)
+	}
+	if image, digest := lastCronJobPatchMoved(t, fake.calls[before:]); image != previous.Daemon || digest != "sha256:"+strings.Repeat("d", 64) {
+		t.Errorf("restore CronJob patch = image %q, keep-digest %q, want the previous pair's %q and its digest", image, digest, previous.Daemon)
 	}
 }
