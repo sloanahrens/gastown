@@ -598,6 +598,59 @@ func TestCleanupStatusReconcileCandidateRequiresStrictPredicates(t *testing.T) {
 	}
 }
 
+func TestAgentBeadRetireReconcileDone(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	seat := polecatIntentSeat("gastown", "nitro")
+	status := &RecoveryStatus{
+		CleanupStatus: polecat.CleanupUnpushed,
+		Verdict:       "SAFE_TO_NUKE",
+		Branch:        "polecat/nitro",
+		MQStatus:      "submitted",
+	}
+	reconcileCleanupStatusIfSafe(status, town, seat, &polecat.Polecat{State: polecat.StateIdle}, &beads.AgentFields{
+		AgentState:    string(beads.AgentStateDone),
+		CleanupStatus: string(polecat.CleanupUnpushed),
+	})
+
+	if status.CleanupStatus != polecat.CleanupClean || !status.Reconciled {
+		t.Fatalf("status after reconcile = (%q, reconciled=%v), want clean true", status.CleanupStatus, status.Reconciled)
+	}
+	rec, err := intent.Read(town, seat)
+	if err != nil {
+		t.Fatalf("read the intent record: %v", err)
+	}
+	if rec.CleanupStatus != string(polecat.CleanupClean) {
+		t.Fatalf("recorded cleanup_status = %q, want %q", rec.CleanupStatus, polecat.CleanupClean)
+	}
+}
+
+func TestAgentBeadRetireReconcileStrictStates(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		state beads.AgentState
+	}{
+		{name: "working record blocks", state: beads.AgentStateWorking},
+		{name: "stuck record blocks", state: beads.AgentStateStuck},
+		{name: "awaiting-gate record blocks", state: beads.AgentStateAwaitingGate},
+	}
+
+	status := &RecoveryStatus{CleanupStatus: polecat.CleanupUnpushed, Verdict: "SAFE_TO_NUKE", Branch: "polecat/nitro", MQStatus: "submitted"}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			seat := polecatIntentSeat("gastown", "nitro")
+			reconcileCleanupStatusIfSafe(status, t.TempDir(), seat, &polecat.Polecat{State: polecat.StateIdle}, &beads.AgentFields{
+				AgentState:    string(tt.state),
+				CleanupStatus: string(polecat.CleanupUnpushed),
+			})
+			if status.Reconciled || status.CleanupStatus != polecat.CleanupUnpushed {
+				t.Fatalf("status after reconcile = (%q, reconciled=%v), want %q unreconciled", status.CleanupStatus, status.Reconciled, polecat.CleanupUnpushed)
+			}
+		})
+	}
+}
+
 func TestHookBeadSafeForCleanup(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
