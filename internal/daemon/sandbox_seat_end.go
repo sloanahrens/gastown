@@ -573,11 +573,19 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 	if err != nil {
 		return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
 	}
+	// The seat's branch is its sandbox record's. With no record, or one that
+	// names no branch, the landed branch stands in only when the intent record
+	// names the landed bead. A record that names another bead leaves the branch
+	// empty, so the seat is kept with branch=<missing> (gt-42okop).
+	branch := strings.TrimSpace(fields.Branch)
+	if branch == "" && seatNamesLandedBead(fields, hookBead, landing.BeadID) {
+		branch = strings.TrimSpace(landing.Branch)
+	}
 	end := sandboxSeatEnd{
 		SandboxSeat:   sandboxed,
 		Landed:        landing.Landed,
 		HookBead:      hookBead,
-		Branch:        strings.TrimSpace(fields.Branch),
+		Branch:        branch,
 		LandedBranch:  strings.TrimSpace(landing.Branch),
 		CleanupStatus: polecat.CleanupStatus(fields.CleanupStatus),
 	}
@@ -616,6 +624,16 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 		end.SeatRecord, end.HasSeatRecord = seatRecord, true
 	}
 	return end, ""
+}
+
+// seatNamesLandedBead reports whether a seat's intent record names beadID, the
+// landed bead, as the work bead it holds (hookBead) or as its last work bead.
+// An empty beadID names nothing, so a landing with no bead never matches.
+func seatNamesLandedBead(fields *beads.AgentFields, hookBead, beadID string) bool {
+	if beadID == "" {
+		return false
+	}
+	return strings.TrimSpace(hookBead) == beadID || strings.TrimSpace(fields.LastSourceIssue) == beadID
 }
 
 // rulesPendingWindow is how long after its submission a seat waits for the
@@ -1644,11 +1662,11 @@ func seatEndsBead(fields *beads.AgentFields, beadID string) string {
 // landingSeats maps each polecat seat a landed bead was built on to the branch
 // its own READY TO LAND block named, and to "" for a seat only the assignee or
 // a holder note names: the caller resolves that one from its intent record and
-// sandbox record. Every
-// block is read (an earlier attempt of a rework is another seat), and the
-// assignee and each holder note count when they read <rig>/polecats/<name>. A
-// name that is not one path segment is skipped, and a bead left with no seat is
-// an error: the caller ends nothing rather than guess (gt-m1qf31).
+// sandbox record. Every block is read (an earlier attempt of a rework is
+// another seat), and the assignee and each holder note count when they read
+// <rig>/polecats/<name>. A name that is not one path segment is skipped, and a
+// bead left with no seat is an error: the caller ends nothing rather than guess
+// (gt-m1qf31).
 func landingSeats(reader beadReader, rig, beadID string) (map[string]string, error) {
 	if reader == nil {
 		return nil, errors.New("no bead reader is wired to resolve its seats")

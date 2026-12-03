@@ -214,9 +214,12 @@ func writeSeatRecord(t *testing.T, town, name string, f beads.AgentFields) {
 	writeSeatRecordFor(t, town, endRig, name, f)
 }
 
-// writeSeatRecordFor writes seat rig/name's facts to its intent record. Every
-// fact the record can hold is written; a state the record cannot hold stays on
-// the agent bead the caller seeds beside it.
+// writeSeatRecordFor writes seat rig/name's facts to its intent record: the turn
+// end or sling its state names, with its hook, and the other facts. A seat with
+// no state and a hooked bead is a fact no record can hold, so the record takes
+// the other facts and the caller seeds the hook on the bead. A state that is no
+// record state fails the test, as seatrecord.Write does, rather than being
+// skipped.
 func writeSeatRecordFor(t *testing.T, town, rig, name string, f beads.AgentFields) {
 	t.Helper()
 	switch f.AgentState {
@@ -228,15 +231,9 @@ func writeSeatRecordFor(t *testing.T, town, rig, name string, f beads.AgentField
 			writeSeatRecordFacts(t, town, rig, name, f, string(beads.AgentStateWorking))
 			return
 		}
-	case string(beads.AgentStateDone):
-		if f.HookBead != "" {
-			// A done turn names no hook: a hook still on the bead is not a fact
-			// the record holds. Write the finished turn and the other facts,
-			// and the caller keeps the hook on the bead.
-			writeSeatRecordFacts(t, town, rig, name, f, string(beads.AgentStateDone))
-			return
-		}
-	case string(beads.AgentStateStuck), string(beads.AgentStateAwaitingGate):
+	case string(beads.AgentStateDone), string(beads.AgentStateStuck), string(beads.AgentStateAwaitingGate):
+		// A turn end's hook goes to the record as its work bead, with the state
+		// (gt-42okop); seatrecord.Write below writes both.
 	case "":
 		if f.HookBead == "" {
 			return // a silent record: nothing to write
@@ -246,7 +243,7 @@ func writeSeatRecordFor(t *testing.T, town, rig, name string, f beads.AgentField
 		writeSeatRecordFacts(t, town, rig, name, f, "")
 		return
 	default:
-		return // a state that is no record field: the agent bead carries it
+		t.Fatalf("agent state %q is not a seat record state, so the record cannot hold it", f.AgentState)
 	}
 	seatrecord.Write(t, town, rig, name, seatrecord.Fields{
 		AgentState: f.AgentState, HookBead: f.HookBead, ExitType: f.ExitType,
@@ -549,10 +546,20 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 			wantRemoved: true, wantAsked: true, wantDeleted: true,
 		},
 		{
-			// The branch is the sandbox record's alone now, so a sandbox with no
-			// record names none and the seat waits on the missing fact.
-			name: "an errored sandbox with no record keeps the seat for its missing branch", exists: true, phase: "Error",
-			noRecord: true, landing: finished, desired: intent.DesiredStop,
+			// The sandbox record names no branch, so the landed branch stands in
+			// because the intent record names the landed bead as its last work
+			// bead (gt-42okop).
+			name: "an errored sandbox with no record is deleted by its seat's gateway and the seat goes", exists: true, phase: "Error",
+			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = endBead },
+			landing: finished, desired: intent.DesiredStop,
+			wantRemoved: true, wantAsked: true, wantDeleted: true,
+		},
+		{
+			// The intent record names another bead, so no landed branch stands in
+			// for the missing sandbox record and the seat is kept (gt-42okop).
+			name: "an errored sandbox with no record whose intent record names another bead keeps the seat for its missing branch", exists: true, phase: "Error",
+			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = "gt-other1" },
+			landing: finished, desired: intent.DesiredStop,
 			wantAsked: true,
 			wantLog:   "kept: branch=<missing>",
 		},
