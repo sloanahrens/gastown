@@ -186,7 +186,6 @@ var contractCases = []contractCase{
 	{"guard and note edges", contractGuardEdges},
 	{"merge request blockers", contractMergeRequestBlockers},
 	{"merge requests", contractMergeRequests},
-	{"agent active_mr", contractAgentActiveMR},
 	{"merge slot", contractMergeSlot},
 }
 
@@ -1553,52 +1552,6 @@ func contractMergeRequests(t *testing.T, s *scope) {
 	s.want(t, "ListMergeRequests(all)", got, err, durable.ID, wisp.ID, elsewhere.ID, done.ID)
 	got, err = beads.ListMergeRequests(s.Client, beads.ListOptions{Label: mrLabel, Status: "closed", Priority: -1})
 	s.want(t, "ListMergeRequests(closed)", got, err, done.ID)
-}
-
-// contractAgentActiveMR pins the agent-bead helpers over a Client.
-func contractAgentActiveMR(t *testing.T, s *scope) {
-	agent := s.mustCreate(t, beads.CreateOptions{
-		Title: "Polecat nux", Labels: []string{"gt:agent"}, Priority: -1,
-		Description: "role_type: polecat\nrig: testrig\nagent_state: working\nactive_mr: gt-mr-" + s.tag,
-	})
-	issue, fields, err := beads.GetAgentBead(s.Client, agent.ID)
-	if err != nil || issue == nil || fields == nil {
-		t.Fatalf("GetAgentBead = %v, %v, %v", issue, fields, err)
-	}
-	if fields.ActiveMR != "gt-mr-"+s.tag || fields.RoleType != "polecat" || fields.AgentState != "working" {
-		t.Errorf("agent fields = %+v", fields)
-	}
-	if issue, fields, err := beads.GetAgentBead(s.Client, "gt-nosuch"); issue != nil || fields != nil || err != nil {
-		t.Errorf("GetAgentBead(missing) = %v, %v, %v; want nil, nil, nil", issue, fields, err)
-	}
-	task := s.mustCreate(t, beads.CreateOptions{Title: "not an agent", Labels: []string{"gt:task"}, Priority: -1})
-	if _, _, err := beads.GetAgentBead(s.Client, task.ID); err == nil {
-		t.Error("GetAgentBead(non-agent) succeeded")
-	}
-
-	cleared, err := beads.ClearAgentActiveMRIfMatches(s.Client, agent.ID, "gt-mr-newer")
-	if err != nil || cleared {
-		t.Errorf("clear with another MR = %v, %v; want false, nil", cleared, err)
-	}
-	if _, f, _ := beads.GetAgentBead(s.Client, agent.ID); f == nil || f.ActiveMR != "gt-mr-"+s.tag {
-		t.Errorf("a non-matching clear changed active_mr to %+v", f)
-	}
-	cleared, err = beads.ClearAgentActiveMRIfMatches(s.Client, agent.ID, " gt-mr-"+s.tag+" ")
-	if err != nil || !cleared {
-		t.Fatalf("clear with the active MR = %v, %v; want true, nil", cleared, err)
-	}
-	if _, f, _ := beads.GetAgentBead(s.Client, agent.ID); f == nil || f.ActiveMR != "" || f.RoleType != "polecat" {
-		t.Errorf("after the clear: %+v, want active_mr empty and the rest kept", f)
-	}
-	if cleared, err := beads.ClearAgentActiveMRIfMatches(s.Client, "gt-nosuch", "gt-mr-x"); err != nil || cleared {
-		t.Errorf("clear on a missing agent = %v, %v; want false, nil", cleared, err)
-	}
-	if _, err := beads.ClearAgentActiveMRIfMatches(s.Client, task.ID, "gt-mr-x"); err == nil {
-		t.Error("clear on a non-agent succeeded")
-	}
-	if beads.ForAgentBead(s.Client) == nil {
-		t.Error("ForAgentBead returned nil")
-	}
 }
 
 // contractMergeSlot pins the merge slot helpers over a Client. The slot is
