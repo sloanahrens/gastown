@@ -167,7 +167,6 @@ func TestAgentBeadRetireSeatHookSilentRecord(t *testing.T) {
 		f.seatFields.Agent = endSandboxIn
 		f.seatFields.Branch = endBranch
 		f.seatFields.ActiveMR = "gt-mr1"
-		f.seatFields.PushFailed = true
 		f.seatFields.MRFailed = true
 		f.seedAgent()
 
@@ -183,7 +182,7 @@ func TestAgentBeadRetireSeatHookSilentRecord(t *testing.T) {
 		}
 		if fields.CleanupStatus != string(polecat.CleanupUnpushed) ||
 			fields.Agent != endSandboxIn || fields.Branch != endBranch ||
-			fields.ActiveMR != "gt-mr1" || !fields.PushFailed || !fields.MRFailed {
+			fields.ActiveMR != "gt-mr1" || !fields.MRFailed {
 			t.Fatalf("seatAgentFields = %+v; want the bead's other fields unchanged", fields)
 		}
 	})

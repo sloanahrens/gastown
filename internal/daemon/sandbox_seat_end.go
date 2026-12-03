@@ -89,8 +89,6 @@ type sandboxSeatEnd struct {
 	LandedBranch string
 	// CleanupStatus is the git state gt done recorded on the agent bead.
 	CleanupStatus polecat.CleanupStatus
-	// PushFailed is the push failure gt done recorded.
-	PushFailed bool
 	// RulesPending is whether the jev_rules patrol may still ask about the
 	// seat's last submission: the battery reads the transcript out of the
 	// host worktree this step removes (gt-381oj).
@@ -171,8 +169,6 @@ func (e sandboxSeatEnd) keepReason() string {
 		return "no landing record proves its work landed (unlanded)"
 	case !e.CleanupStatus.IsSafe():
 		return "cleanup_status=" + orMissing(e.CleanupStatus) + ": unpushed or unrecorded work keeps the seat"
-	case e.PushFailed:
-		return "push_failed=true: the seat's branch never reached origin"
 	case e.RulesPending:
 		return rulesPendingReason
 	case strings.TrimSpace(e.HookBead) != "":
@@ -584,7 +580,6 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 		Branch:        strings.TrimSpace(fields.Branch),
 		LandedBranch:  strings.TrimSpace(landing.Branch),
 		CleanupStatus: polecat.CleanupStatus(fields.CleanupStatus),
-		PushFailed:    fields.PushFailed,
 	}
 	if sandboxed {
 		exists, err := h.sandboxStillExists(seat.gateway, h.sessionName(rig, name))
@@ -737,8 +732,8 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 		// A fact the record leaves empty is the bead's mirror of it: a
 		// submitted record names no agent and no cleanup, so the bead still
 		// identifies the sandbox seat and the git state gt done recorded.
-		// active_mr and the failure flags have no writer on the record, so the
-		// bead's always stand.
+		// active_mr and mr_failed have no writer on the record, so the bead's
+		// always stand.
 		if fields.CleanupStatus == "" {
 			fields.CleanupStatus = beadFields.CleanupStatus
 		}
@@ -746,7 +741,6 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 			fields.Agent = beadFields.Agent
 		}
 		fields.ActiveMR = beadFields.ActiveMR
-		fields.PushFailed = beadFields.PushFailed
 		fields.MRFailed = beadFields.MRFailed
 	}
 	fields.HookBead = seatRecordHook(facts)

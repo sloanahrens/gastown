@@ -504,11 +504,6 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 			landing: finished, desired: intent.DesiredStop, wantAsked: true,
 		},
 		{
-			name:    "a recorded push failure keeps it",
-			fields:  func(f *beads.AgentFields) { f.PushFailed = true },
-			landing: finished, desired: intent.DesiredStop, wantAsked: true,
-		},
-		{
 			name: "a sandbox still there keeps it", exists: true,
 			landing: finished, desired: intent.DesiredStop, wantAsked: true,
 		},
@@ -1654,7 +1649,6 @@ func TestSandboxSeatEndKeepReasons(t *testing.T) {
 		{"unpushed", func(e *sandboxSeatEnd) { e.CleanupStatus = polecat.CleanupUnpushed }, "has_unpushed", false},
 		{"uncommitted", func(e *sandboxSeatEnd) { e.CleanupStatus = polecat.CleanupUncommitted }, "has_uncommitted", false},
 		{"missing status", func(e *sandboxSeatEnd) { e.CleanupStatus = "" }, "<missing>", false},
-		{"push failed", func(e *sandboxSeatEnd) { e.PushFailed = true }, "push_failed=true", false},
 		{"rules ask pending", func(e *sandboxSeatEnd) { e.RulesPending = true }, "jev_rules has not yet asked about this submission", false},
 		// The may-go baseline beside it: the seat is landed, clean and retired,
 		// and only an outstanding rules ask holds it.
@@ -2166,50 +2160,18 @@ func TestTakeoverSeatEndKeepsAnUncommittedOrUnpushedDoneSeat(t *testing.T) {
 	}
 }
 
-// A seat that ran gt done on the landed bead can have lost its push: its agent
-// bead is done, its hook is empty and its last source issue is the landed bead,
-// but the push_failed gt done recorded says its branch never reached origin.
-// The landing offers it through the bead's assignee, and the real keepReason
-// must keep it with the push_failed reason, leaving its host directories - the
-// only host copy of that work - where they are. With keepReason's push_failed
-// rule removed the same seat is removed and this test fails (gt-2gdiax).
-func TestTakeoverSeatEndKeepsADoneSeatWhosePushFailed(t *testing.T) {
+// A landed, clean seat whose agent bead says push_failed is removed: the seat
+// end no longer reads that field (gt-rko6l6).
+func TestAgentBeadRetireSeatEndIgnoresPushFailed(t *testing.T) {
 	t.Parallel()
-	const head = "0123456789abcdef"
-	const branch = "crew/overseer/" + endBead
 	f := newSeatEndFake(t)
-	// gt done left the hook empty and the landed bead as the seat's last
-	// source issue; the recorded push failure is the one fact that still says
-	// its work never reached origin. The cleanup status stays clean, the
-	// harness default, so the cleanup-status rule cannot answer first.
-	f.seatFields.AgentState = string(beads.AgentStateDone)
-	f.seatFields.LastSourceIssue = endBead
 	f.seatFields.PushFailed = true
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
-	dirs := f.seatDirs()
-	var logs strings.Builder
-	d := f.host.d
-	d.logger = log.New(&logs, "", 0)
-	d.openWorkBeads = func([]string, time.Duration) workBeadReader {
-		return workBeadStore{endBead: &beads.Issue{ID: endBead, Assignee: endRig + "/polecats/" + endPolecat}}
-	}
-	d.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
-	// The production end step over the harness's agent-bead and gateway
-	// seams: the offer runs into the real keepReason.
-	d.endSandboxSeat = f.host.endFinishedSandboxSeat
+	f.seatDirs()
 
-	d.runSandboxSeatEnd(endRig, landingRecord(t, head, branch),
-		land.Work{BeadID: endBead, Head: head, Branch: branch, Worker: "town/crew/overseer"})
-
-	if !dirExists(t, dirs.PolecatDir) {
-		t.Errorf("seat directory removed, want it kept\nlog:\n%s", logs.String())
-	}
-	if !dirExists(t, dirs.PromptFile) {
-		t.Error("prompt file removed, want it kept")
-	}
-	if want := "kept: push_failed=true: the seat's branch never reached origin"; !strings.Contains(logs.String(), want) {
-		t.Errorf("log =\n%s\nwant it to carry %q", logs.String(), want)
+	if !f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding()) {
+		t.Fatal("a landed, clean seat whose bead says push_failed was kept")
 	}
 }
 

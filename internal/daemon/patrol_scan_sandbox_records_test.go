@@ -1157,7 +1157,7 @@ func TestPatrolScanLeavesASeatKeptForAnotherReasonKept(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC)
 	p := newKeptSeatPatrol(t, now)
-	p.seatFields.PushFailed = true
+	p.seatFields.CleanupStatus = string(polecat.CleanupUnpushed)
 	p.seedAgent()
 	p.retire(intent.DesiredStop)
 	p.seatDirs()
