@@ -2548,6 +2548,20 @@ func TestPoolSeatWorkFactsDecidesSubmittedSeat(t *testing.T) {
 	}
 }
 
+// TestAgentBeadRetirePoolSeatReadIgnoresPushFailed: a bead saying push_failed
+// true still reads PushFailed false (gt-dfcky0); poolReadSeatBeads copies none.
+func TestAgentBeadRetirePoolSeatReadIgnoresPushFailed(t *testing.T) {
+	t.Parallel()
+	fields := &beads.AgentFields{PushFailed: true}
+	seat, _, err := poolReadSeatBeads(t.TempDir(), "gastown", "ember", poolSeatReadsAnswering(t, fields, polecatActiveWorkEvidence{}))
+	if err != nil {
+		t.Fatalf("poolReadSeatBeads: %v", err)
+	}
+	if seat.facts.PushFailed {
+		t.Fatal("seat facts PushFailed = true, want the pool seat read to copy no push_failed")
+	}
+}
+
 // poolSeatReadsAnswering is the seat read's collaborators with the polecat's
 // seat fields and its assigned work answered from canned values. The by-id
 // lookup fails the test if it is reached: the seat fields these reads answer

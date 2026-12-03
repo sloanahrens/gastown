@@ -1048,7 +1048,6 @@ func poolReadSeatBeads(townRoot, rigName, polecatName string, reads poolSeatRead
 	facts := polecat.WorkstateFacts{
 		State:         state,
 		CleanupStatus: polecat.CleanupStatus(fields.CleanupStatus),
-		PushFailed:    fields.PushFailed,
 		MRFailed:      fields.MRFailed,
 		Branch:        fields.Branch,
 		HookBeadSafe:  true,
