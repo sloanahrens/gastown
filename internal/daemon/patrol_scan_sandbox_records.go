@@ -592,8 +592,8 @@ func (h *patrolScanHost) staleStoppedKeep(rig, name string, landing sandboxSeatL
 // before a Stopped sandbox is deleted on its landing facts. The landing proves
 // the bead the seat's record names landed, but a seat whose branch landed from
 // another branch, with its own commits unpushed, leaves work only the sandbox
-// volume holds: a cleanup_status polecat.CleanupStatus.IsSafe does not accept,
-// or push_failed, keeps the sandbox and its record, with a reason naming the
+// volume holds: a cleanup_status polecat.CleanupStatus.IsSafe does not accept
+// keeps the sandbox and its record, with a reason naming the
 // value, so gt-nb2xnw cannot lose that work. An agent bead that cannot be read
 // or is gone keeps the sandbox with the read's reason and records nothing, as
 // staleStoppedKeep does. It returns "" when the bead records safe work
@@ -611,10 +611,6 @@ func (h *patrolScanHost) stoppedCleanupKeep(rig, name string, landing sandboxSea
 		h.recordKeptSeat(rig, name, landing, reason)
 		return reason
 	}
-	if fields.PushFailed {
-		h.recordKeptSeat(rig, name, landing, stoppedPushFailedReason)
-		return stoppedPushFailedReason
-	}
 	return ""
 }
 
@@ -625,12 +621,6 @@ func (h *patrolScanHost) stoppedCleanupKeep(rig, name string, landing sandboxSea
 func stoppedUnsafeCleanupReason(status polecat.CleanupStatus) string {
 	return "cleanup_status=" + orMissing(status) + ": unpushed or unrecorded work keeps the seat"
 }
-
-// stoppedPushFailedReason is the keep reason of a Stopped sandbox whose seat's
-// agent bead records a push failure, the same text the landing's end gives the
-// keep: the branch never reached origin, so the sandbox holds its only copy
-// (gt-nb2xnw).
-const stoppedPushFailedReason = "push_failed=true: the seat's branch never reached origin"
 
 // recordDeleter is the record deleter a held sandbox is deleted through: the
 // seam when one is set, else session.SandboxDeleter. It is nil when the binary

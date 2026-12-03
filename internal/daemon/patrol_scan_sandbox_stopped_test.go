@@ -240,6 +240,25 @@ func TestPatrolKeepsAStoppedSandboxItCannotProveSafe(t *testing.T) {
 	}
 }
 
+// A Stopped sandbox whose agent bead says push_failed true and whose cleanup
+// status is clean is deleted: the scan reads no push_failed (gt-rii78g). The
+// record is removed so the bead answers, the one path the field could take.
+func TestAgentBeadRetireStoppedScanIgnoresPushFailed(t *testing.T) {
+	t.Parallel()
+	p := newStoppedSeatPatrol(t, true)
+	p.seatFields.PushFailed = true
+	p.seatFields.CleanupStatus = string(polecat.CleanupClean)
+	p.setAgent()
+	if err := intent.Remove(p.town, endRecordSeat); err != nil {
+		t.Fatal(err)
+	}
+	p.host.patrolScanSandboxRecords()
+
+	if want := []string{session.PolecatSessionName(session.DefaultPrefix, endPolecat)}; !reflect.DeepEqual(p.deleted, want) {
+		t.Fatalf("sandboxes deleted = %v, want %v", p.deleted, want)
+	}
+}
+
 // A Stopped sandbox whose work is not proven landed stays, and its kept record
 // carries the stopped, work not proven landed reason, which the kept-seat item
 // raises once the seat has been kept for the attention window (gt-7h38pd).
