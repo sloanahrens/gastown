@@ -466,8 +466,17 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 				t.Errorf("summary = %q, want it to carry the reason %q", items[0].Summary, tt.want)
 			}
 			if tt.wantLog == "" {
-				if got := f.logs.String(); got != "" {
-					t.Errorf("logged %q, want no read failure logged", got)
+				// The fallback to the agent bead now says why the intent record
+				// was silent; that line is not a read failure, so ignore it and
+				// still fail on any other line.
+				var other strings.Builder
+				for _, line := range strings.Split(f.logs.String(), "\n") {
+					if line != "" && !strings.Contains(line, "intent record silent") {
+						other.WriteString(line)
+					}
+				}
+				if other.Len() != 0 {
+					t.Errorf("logged %q, want no read failure logged", f.logs.String())
 				}
 			} else if !strings.Contains(f.logs.String(), tt.wantLog) {
 				t.Errorf("logged %q, want the read failure %q", f.logs.String(), tt.wantLog)

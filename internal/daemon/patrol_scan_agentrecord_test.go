@@ -263,8 +263,9 @@ func TestPatrolAgentRecordSilentLog(t *testing.T) {
 		name    string
 		facts   seatfacts.Facts
 		readErr error
+		wantLog bool // the record is silent, so the line is written
 	}{
-		{name: "silent record"},
+		{name: "silent record", wantLog: true},
 		{name: "answering record", facts: seatfacts.Facts{TurnState: "done", WorkBead: "gt-work"}},
 		{name: "unreadable record", readErr: readErr},
 	}
@@ -286,7 +287,7 @@ func TestPatrolAgentRecordSilentLog(t *testing.T) {
 			if !errors.Is(err, tc.readErr) {
 				t.Fatalf("AgentRecord error = %v, want %v", err, tc.readErr)
 			}
-			if tc.readErr != nil || tc.facts.WorkBead != "" { // not the silent fallback
+			if !tc.wantLog {
 				if logs.Len() != 0 {
 					t.Fatalf("logs = %q, want no line", logs.String())
 				}
