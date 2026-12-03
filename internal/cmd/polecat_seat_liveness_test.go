@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -155,37 +156,30 @@ func TestPolecatSeatLivenessAsksForTheSeat(t *testing.T) {
 	}
 }
 
-// TestPolecatSeatLivenessReadsThroughTheSlingMemo: the cap asks the manager for
-// the seat's agent bead, so the sling's open memo serves a bead the seat
-// listing already read. The cap asks twice; a read that bypassed the memo
-// would pay the store a second time for the same seat, and a read that
-// bypassed the manager would not pay the store at all (gt-atlmw2).
-func TestPolecatSeatLivenessReadsThroughTheSlingMemo(t *testing.T) {
+// TestPolecatSeatLivenessAsksTheManagerEachTime: the cap asks the manager for
+// the seat's agent bead on every question. The sling opens no memo, so each ask
+// reads the store (gt-mthvj7).
+func TestPolecatSeatLivenessAsksTheManagerEachTime(t *testing.T) {
 	t.Parallel()
 	store := livenessSeatStore(t, livenessAgent)
 	mgr := livenessManager(t, store)
 	counter := livenessCounter(mgr, livenessSandboxProbe(false, nil))
-
-	end := mgr.ShareAgentBeadReads()
-	defer end()
 
 	for i := 0; i < 2; i++ {
 		if counter(livenessPolecat) {
 			t.Fatalf("question %d: sandbox-gone seat counted as live", i+1)
 		}
 	}
-	if got := store.count(livenessBeadID); got != 1 {
-		t.Errorf("agent bead read from the store %d times, want 1: the cap read past the sling memo", got)
+	if got := store.count(livenessBeadID); got != 2 {
+		t.Errorf("two asks read the agent bead from the store %d times, want 2", got)
 	}
 }
 
-// TestRealIdleReuseEnvSeatReadSharesTheSlingMemo drives the production wiring
-// function, not the counter helper: the seat question realIdleReuseEnv builds
-// for the cap must ask the sling's polecat manager, so a bead the seat listing
-// already read is not read from the store again (gt-atlmw2). A read that
-// bypassed the manager's memo pays the store a second time; one that bypassed
-// the manager does not pay this store at all.
-func TestRealIdleReuseEnvSeatReadSharesTheSlingMemo(t *testing.T) {
+// TestRealIdleReuseEnvSeatReadAsksTheManagerEachTime drives the production
+// wiring function, not the counter helper: the seat question realIdleReuseEnv
+// builds asks the sling's polecat manager on every question, and with no memo
+// open each ask reads the store (gt-mthvj7).
+func TestRealIdleReuseEnvSeatReadAsksTheManagerEachTime(t *testing.T) {
 	t.Parallel()
 	rigPath := filepath.Join(t.TempDir(), "gastown")
 	if err := os.MkdirAll(rigPath, 0o755); err != nil {
@@ -198,17 +192,43 @@ func TestRealIdleReuseEnvSeatReadSharesTheSlingMemo(t *testing.T) {
 	mgr := polecat.NewManagerWithStore(r, nil, nil, townRegistry(), store)
 	env := realIdleReuseEnv(slingStores{}, nil, r, filepath.Dir(rigPath), "gastown", func(string) {}, mgr, nil)
 
-	end := mgr.ShareAgentBeadReads()
-	defer end()
-
-	// The cap asks twice about one seat: the first question reads the store,
-	// the second must be answered from the memo.
+	// The cap asks twice about one seat: each question reads the store.
 	for i := 0; i < 2; i++ {
 		if !env.seatLive(livenessPolecat) {
 			t.Fatalf("question %d: host seat not counted", i+1)
 		}
 	}
-	if got := store.count(livenessBeadID); got != 1 {
-		t.Errorf("agent bead read from the store %d times, want 1: realIdleReuseEnv does not ask the sling's manager through its memo", got)
+	if got := store.count(livenessBeadID); got != 2 {
+		t.Errorf("two asks read the agent bead from the store %d times, want 2: realIdleReuseEnv must ask the manager each time, not a shared memo", got)
+	}
+}
+
+// TestAgentBeadRetireLeavesNoProductionCaller is the grep acceptance box of
+// gt-mthvj7: no non-test source outside the memo file names the memo API, so
+// the sling opens no memo and every agent-bead read goes to bd (see the
+// git-grep half of pool_hook_retire_test.go for the pattern). It is red while a
+// production caller remains.
+func TestAgentBeadRetireLeavesNoProductionCaller(t *testing.T) {
+	t.Parallel()
+	for _, dir := range []string{".", "../polecat"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("reading %s: %v", dir, err)
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "agent_bead_memo.go" {
+				continue
+			}
+			src, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatalf("reading %s/%s: %v", dir, name, err)
+			}
+			for _, symbol := range []string{"ShareAgentBeadReads", "forgetAgentBead"} {
+				if strings.Contains(string(src), symbol) {
+					t.Errorf("%s/%s still names %s: a production caller remains", dir, name, symbol)
+				}
+			}
+		}
 	}
 }
