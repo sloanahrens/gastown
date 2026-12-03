@@ -96,7 +96,7 @@ var classes = []Class{
 	},
 	{
 		ID: "scope-widened", Name: "the change reaches past its scope", Rule: 9,
-		Title: []string{"outside the scope", "out of scope", "scope", "unrelated", "unexplained"},
+		Title: []string{"outside the scope", "outside the stated scope", "outside the bead's", "unrelated", "unexplained"},
 		Claim: []string{"unrelated", "outside the stated scope", "widens the", "not part of the bead"},
 	},
 	{
