@@ -54,8 +54,8 @@ var pinnedKeywords = map[string]struct{ Title, Claim []string }{
 		Claim: []string{"would still pass", "still passes", "went red", "goes red", "fails when removed", "would pass with"},
 	},
 	"wall-clock-wait": {
-		Title: []string{"sleep", "wall clock", "wall-clock", "polls until", "busy-wait", "a wait of"},
-		Claim: []string{"sleep", "wall clock", "wall-clock", "the real clock", "waits for the clock", "real time"},
+		Title: []string{"sleeps", "a sleep", "time.sleep", "sleeping", "wall clock", "wall-clock", "polls until", "busy-wait", "a wait of"},
+		Claim: []string{"sleeps", "a sleep", "time.sleep", "sleeping", "wall clock", "wall-clock", "the real clock", "waits for the clock", "real time"},
 	},
 	"non-hermetic-test": {
 		Title: []string{"non-hermetic", "not hermetic", "hermetic", "host's", "hosts", "environment variable", "package-level", "global state", "live town", "tempdir"},
@@ -199,6 +199,42 @@ func TestClassifyScopeWidenedNeedsAWidening(t *testing.T) {
 	for _, tc := range cases {
 		if got := Classify(tc.f); got != tc.want {
 			t.Errorf("%s: Classify(title %q) = %q, want %q", tc.name, tc.f.Title, got, tc.want)
+		}
+	}
+}
+
+// TestClassifyWallClockNeedsASleep: a finding that says there is no sleep is
+// praise for a clock-driven test, not a wait on the wall clock, so it joins no
+// row; a finding that names a sleep or the wall clock still joins wall-clock-wait.
+func TestClassifyWallClockNeedsASleep(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		f    land.ReviewFindingText
+		want string
+	}{
+		{"praise for a fake clock and no sleep", land.ReviewFindingText{
+			Title: "the test uses a fake clock and contains no sleep",
+		}, Unclassified},
+		{"praise for a wait driven by the injected clock", land.ReviewFindingText{
+			Claim: "the wait is driven by the injected clock, so there is no sleep",
+		}, Unclassified},
+		{"a test that sleeps waiting for the daemon", land.ReviewFindingText{
+			Title: "the test sleeps waiting for the daemon",
+		}, "wall-clock-wait"},
+		{"a sleep before the check", land.ReviewFindingText{
+			Title: "a sleep before the check",
+		}, "wall-clock-wait"},
+		{"a loop that sleeps on the wall clock", land.ReviewFindingText{
+			Title: "the loop sleeps on the wall clock",
+		}, "wall-clock-wait"},
+		{"a real wall-clock window", land.ReviewFindingText{
+			Title: "Off-switch test relies on a real 100 ms wall-clock window, against the bead's no-sleep constraint",
+		}, "wall-clock-wait"},
+	}
+	for _, tc := range cases {
+		if got := Classify(tc.f); got != tc.want {
+			t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.f.Title, tc.f.Claim, got, tc.want)
 		}
 	}
 }

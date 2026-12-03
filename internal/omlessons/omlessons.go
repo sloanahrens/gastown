@@ -76,8 +76,8 @@ var classes = []Class{
 	},
 	{
 		ID: "wall-clock-wait", Name: "a wait or sleep on the wall clock", Rule: 0,
-		Title: []string{"sleep", "wall clock", "wall-clock", "polls until", "busy-wait", "a wait of"},
-		Claim: []string{"sleep", "wall clock", "wall-clock", "the real clock", "waits for the clock", "real time"},
+		Title: []string{"sleeps", "a sleep", "time.sleep", "sleeping", "wall clock", "wall-clock", "polls until", "busy-wait", "a wait of"},
+		Claim: []string{"sleeps", "a sleep", "time.sleep", "sleeping", "wall clock", "wall-clock", "the real clock", "waits for the clock", "real time"},
 	},
 	{
 		ID: "non-hermetic-test", Name: "package state or a test on the host", Rule: 7,
