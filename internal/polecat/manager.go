@@ -4119,21 +4119,6 @@ func (m *Manager) lookupHooked(assignee string, batch *beadsBatch) (*beads.Issue
 	return hookedBeads[0], nil
 }
 
-// lookupAgentBead returns the agent bead and its parsed fields for agentID,
-// preferring batch data (see beadsBatch) over a per-polecat bd call.
-func (m *Manager) lookupAgentBead(agentID string, batch *beadsBatch) (*beads.Issue, *beads.AgentFields, error) { //nolint:unparam // the issue is part of the lookup API; current callers only need the fields
-	if batch != nil && batch.agentBeadsByID != nil {
-		issue, ok := batch.agentBeadsByID[agentID]
-		if !ok || issue == nil {
-			return nil, nil, nil
-		}
-		fields := beads.ParseAgentFields(issue.Description)
-		fields.AgentState = beads.ResolveAgentState(issue.Description, issue.AgentState)
-		return issue, fields, nil
-	}
-	return m.readAgentBead(agentID)
-}
-
 // lookupAssignedIssue returns GetAssignedIssue's result for assignee,
 // preferring batch data (see beadsBatch) over a per-polecat bd call.
 func (m *Manager) lookupAssignedIssue(assignee string, batch *beadsBatch) (*beads.Issue, error) {
