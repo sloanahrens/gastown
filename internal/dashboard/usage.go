@@ -10,10 +10,10 @@ import (
 // The Usage panel's payload: what the town spent over the last day, folded out
 // of the per-record files the usage scan writes under
 // <town>/.runtime/usage/beads. The reader that opens those files lives with the
-// town's other readers, internal/cmd/dashboard_usage.go, for the reason the
-// deep review reader's does; this file holds the payload's types (the record's
-// from usagerecord) and the arithmetic that turns records into them, so the
-// windows and the sort order are testable without a disk.
+// town's other readers, internal/cmd/dashboard_usage.go; this file holds the
+// payload's types (the record's from usagerecord) and the arithmetic that turns
+// records into them, so the windows and the sort order are testable without a
+// disk.
 
 // The classes a record's own class field carries.
 const (

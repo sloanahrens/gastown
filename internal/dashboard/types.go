@@ -1036,10 +1036,6 @@ type State struct {
 	// read from the files it writes under the town root. It is nil until the
 	// reader first reports.
 	Overseer *Overseer `json:"overseer,omitempty"`
-	// DeepReview is the scheduled deep review's next run and last ten runs,
-	// read from the gastown rig's beads database. It is nil until the reader
-	// first reports.
-	DeepReview *DeepReview `json:"deepreview,omitempty"`
 	// Usage is the town's spend over the last day, folded from the records the
 	// usage scan writes under the town root. It is nil until the reader first
 	// reports.
@@ -1239,8 +1235,6 @@ type Config struct {
 	Questions func() *Questions
 	// Overseer reads the overseer's heartbeat and journal.
 	Overseer func() *Overseer
-	// DeepReview reads the scheduled deep review's next run and last runs.
-	DeepReview func() *DeepReview
 	// Usage reads the town's spend over the last day from the usage scan's
 	// records.
 	Usage func() *Usage
@@ -1324,7 +1318,6 @@ type Config struct {
 	ReportsEvery      time.Duration
 	QuestionsEvery    time.Duration
 	OverseerEvery     time.Duration
-	DeepReviewEvery   time.Duration
 	UsageEvery        time.Duration
 	ClaudePlanEvery   time.Duration
 	ReworkEvery       time.Duration
@@ -1405,9 +1398,6 @@ func (c *Config) defaults() {
 	// The heartbeat and journal are two small files and one bd list for the
 	// question count; the silence window is minutes, so a minute is slack.
 	def(&c.OverseerEvery, 60*time.Second)
-	// A deep review runs about daily, so the minute is slack to spare; the
-	// reader lists beads and runs bd per listed run for its comment count.
-	def(&c.DeepReviewEvery, 60*time.Second)
 	// The scan writes a record when a run ends, so the payload changes on the
 	// hour at its fastest, and the reader re-decodes only the files whose mtime
 	// moved: a poll is little more than a directory listing.
