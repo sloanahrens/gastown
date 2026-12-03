@@ -291,9 +291,8 @@ slot for it. The session's own exported value is deliberately not an input: the 
 decision and the environment the suite reads are one fact (gt-0hbm).
 
 **Presubmits are capped townwide.** Each `gt done` runs its local gate on the host, and
-three to five at once starved it (2026-10-20: host idle 0-2%, `bd` reads from 0.3 s to
-5-12 s). A presubmit pool of its own caps them at `operational.daemon.presubmit_pool`
-(default `2`). A `gt done` past the cap waits for a free slot inside the gate's 60-minute
+three to five at once starved it. A presubmit pool of its own caps them at
+`operational.daemon.presubmit_pool` (default `2`). A `gt done` past the cap waits for a free slot inside the gate's 60-minute
 budget, logs one line once the wait passes 60 s, and shows in `gt slot status` under
 "Presubmit pool". It never takes a container-gate slot, and a landing never waits on it.
 
@@ -307,9 +306,8 @@ polecat's sandbox pod and the landing worker's gate are bounded elsewhere, so th
 take no CPU-class slot.
 
 **Whole-tree runs are capped (gt-dhcmp).** A whole-tree test run is the heaviest thing a
-seat starts, and several at once starve the landing gate: on 2026-10-03 whole-suite runs
-from several seats pushed one landing's gate to 5m02s against a 26-39s norm. The
-container-gate pool now caps the full-suite class at `container_gate.max_full_suites`
+seat starts, and several at once starve the landing gate. The container-gate pool caps the
+full-suite class at `container_gate.max_full_suites`
 concurrent holders townwide (default `1`; `0` disables the cap). A role is full-suite
 class when it ends in `/full-suite`, `/tier-sweep` or `/flake-sweep`, so a session
 wrapping its own whole-tree run asks for the cap by naming its role that way:
@@ -513,21 +511,14 @@ NaN has no point (`ErrNoMinutes`) and is never read as 1.
   failed label write is logged and not retried; the landing stands.
 
 **What the estimate predicts.** The estimate is the expected polecat minutes for
-a bead's first review round. The figures below were measured on 2026-11-18. On
-325 first-round beads its median error is 2.5 minutes, and it runs about 19
-percent high. A bead that takes two review rounds runs about twice the estimate,
-and one that takes three runs about three times. The median polecat minutes are
-6.1 for one review round, 17.4 for two and 28.4 for three (427 beads). The
-estimate cannot see rework: it is made before the first review round.
-
-**Chance of a second round.** On 2854 beads measured on 2026-11-18, a bead took
-a second review round 8 percent of the time under 100 added lines, 22 percent
-for 100 to 300 added lines, 41 percent for 300 to 500 and 66 percent over 500.
+a bead's first review round. It cannot see rework, because it is made before the
+first round; `gt metrics storypoints-eval` prints its current error by review
+rounds and seat class.
 
 **Measure.** `sp-actual:N` is the time the bead's polecat seats spent hooked on
 it, the `polecat_secs` of its landing record. `gt metrics storypoints-eval` sets
 the estimate against that measure and prints its error in minutes, by review
-rounds and seat class. It is how the error above is measured.
+rounds and seat class. It is how the estimate's error is measured.
 
 **`gt spec estimate <bead-id> [--force] [--dry-run] [--json]`.** It hashes the
 bead's Goal, Constraints, Acceptance and Size sections and its Acceptance field.
