@@ -4586,26 +4586,17 @@ func (m *Manager) DetectStalePolecats(threshold int) ([]*StalenessInfo, error) {
 			info.HasUncommittedWork = true
 		}
 
-		// A record that names a turn state, or is slung and still working,
-		// answers the seat's state itself: a stuck or awaiting-gate turn, or a
-		// live sling, protects it. A record naming only a work bead answers
-		// done with no turn state, so it keeps the agent bead's state, which
-		// protects an awaiting-gate seat from cleanup; a silent record does
-		// too. An unreadable record is returned, never read as a free seat
-		// (gt-gbtpjw).
+		// A record that answers the seat's state sets it: a recorded turn state
+		// (a stuck or awaiting-gate turn protects the seat), a live sling
+		// (working), or a work bead with no turn state (done). A silent record
+		// leaves it empty, so the seat has no facts to protect it. An unreadable
+		// record is returned, never read as a free seat (gt-gbtpjw).
 		facts, readErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, p.Name))
 		if readErr != nil {
 			return nil, readErr
 		}
-		fields, answered := AgentFieldsFromFacts(facts)
-		if facts.TurnState != "" || (answered && fields.AgentState == string(beads.AgentStateWorking)) {
+		if fields, answered := AgentFieldsFromFacts(facts); answered {
 			info.AgentState = fields.AgentState
-		} else {
-			agentID := m.agentBeadID(p.Name)
-			_, beadFields, berr := beads.GetAgentBead(m.agentBeads(), agentID)
-			if berr == nil && beadFields != nil {
-				info.AgentState = beadFields.AgentState
-			}
 		}
 
 		// Pause gate (gt-ahik): the marker file, not the bead mirror, is the
@@ -4690,7 +4681,7 @@ func assessStaleness(info *StalenessInfo, threshold int) (bool, string) {
 	}
 
 	// Check for non-observable states that indicate intentional pause
-	// (stuck, awaiting-gate are still stored in beads per gt-zecmc)
+	// (stuck, awaiting-gate are recorded as the seat's turn state)
 	if beads.AgentState(info.AgentState).ProtectsFromCleanup() {
 		return false, fmt.Sprintf("agent_state=%s (intentional pause)", info.AgentState)
 	}

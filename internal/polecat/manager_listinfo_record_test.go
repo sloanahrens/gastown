@@ -33,21 +33,21 @@ func TestManagerListInfoRecordWorking(t *testing.T) {
 }
 
 // TestManagerListInfoRecordSilent: a record that answers nothing about the
-// seat leaves the agent bead's state as the listing's answer.
+// seat leaves the listing's state empty; the agent bead is not read (gt-8h5ktu).
 func TestManagerListInfoRecordSilent(t *testing.T) {
 	t.Parallel()
-	if got := recordListing(t, intent.Record{Agent: "claude-sonnet"}, "stuck"); got != "stuck" {
-		t.Errorf("toast agent_state = %q, want %q", got, "stuck")
+	if got := recordListing(t, intent.Record{Agent: "claude-sonnet"}, "stuck"); got != "" {
+		t.Errorf("toast agent_state = %q, want empty", got)
 	}
 }
 
 // TestManagerListInfoRecordWorkBeadOnly: a record that names only a work bead
-// keeps the agent bead's state, so an awaiting-gate seat stays protected from
-// cleanup (the record itself answers done).
+// answers done with no turn state, so the listing reports done and the agent
+// bead's awaiting-gate is ignored (gt-8h5ktu).
 func TestManagerListInfoRecordWorkBeadOnly(t *testing.T) {
 	t.Parallel()
-	if got := recordListing(t, intent.Record{WorkBead: "gt-work"}, "awaiting-gate"); got != "awaiting-gate" {
-		t.Errorf("toast agent_state = %q, want %q", got, "awaiting-gate")
+	if got := recordListing(t, intent.Record{WorkBead: "gt-work"}, "awaiting-gate"); got != string(beads.AgentStateDone) {
+		t.Errorf("toast agent_state = %q, want %q", got, beads.AgentStateDone)
 	}
 }
 
