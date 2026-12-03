@@ -29,10 +29,10 @@ func TestPolecatDryRunRecordStatus(t *testing.T) {
 	}
 }
 
-// TestPolecatDryRunRecordUnreadable: an unreadable record prints the cannot-read line and no bead cleanup status (gt-opzonu).
+// TestPolecatDryRunRecordUnreadable: an unreadable record prints the cannot-read line and no cleanup status (gt-opzonu).
 func TestPolecatDryRunRecordUnreadable(t *testing.T) {
 	t.Parallel()
-	text := dryRunRecordListing(t, t.TempDir(), &beads.AgentFields{CleanupStatus: "clean"},
+	text := dryRunRecordListing(t, t.TempDir(), nil,
 		func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
 			return nil, errors.New("the record cannot be parsed")
 		})
@@ -40,16 +40,19 @@ func TestPolecatDryRunRecordUnreadable(t *testing.T) {
 		t.Errorf("dry-run safety listing lacks the cannot-read Seat record line:\n%s", text)
 	}
 	if strings.Contains(text, "Cleanup status") {
-		t.Errorf("dry-run safety listing prints a bead cleanup status for an unreadable record:\n%s", text)
+		t.Errorf("dry-run safety listing prints a cleanup status for an unreadable record:\n%s", text)
 	}
 }
 
-// TestPolecatDryRunRecordNoActiveMR: a bead carrying active_mr draws no Active MR line (gt-opzonu).
-func TestPolecatDryRunRecordNoActiveMR(t *testing.T) {
+// TestDryRunSafetyRecordIgnoresAgentBead: a silent record prints the git-state and no-agent-bead lines, not the cleanup status its agent bead carries.
+func TestDryRunSafetyRecordIgnoresAgentBead(t *testing.T) {
 	t.Parallel()
-	text := dryRunRecordListing(t, t.TempDir(), &beads.AgentFields{CleanupStatus: "clean", ActiveMR: "mr-1"}, nil)
-	if strings.Contains(text, "Active MR") {
-		t.Errorf("dry-run safety listing prints an Active MR line:\n%s", text)
+	text := dryRunRecordListing(t, t.TempDir(), &beads.AgentFields{CleanupStatus: "unpushed"}, nil)
+	if !strings.Contains(text, "Git state:") || !strings.Contains(text, "unknown (no agent bead)") {
+		t.Errorf("dry-run safety listing lacks the git-state or no-agent-bead line for a silent record:\n%s", text)
+	}
+	if strings.Contains(text, "Cleanup status") {
+		t.Errorf("dry-run safety listing prints the agent bead's cleanup status for a silent record:\n%s", text)
 	}
 }
 
