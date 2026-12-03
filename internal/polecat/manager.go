@@ -697,16 +697,6 @@ func (m *Manager) agentBeads() beads.Client {
 	return m.agentBD
 }
 
-// readAgentBead reads one agent bead from bd.
-func (m *Manager) readAgentBead(agentID string) (*beads.Issue, *beads.AgentFields, error) {
-	return beads.GetAgentBead(m.agentBeads(), agentID)
-}
-
-// ReadAgentBead is readAgentBead's exported face for the cap's seat question.
-func (m *Manager) ReadAgentBead(agentID string) (*beads.Issue, *beads.AgentFields, error) {
-	return m.readAgentBead(agentID)
-}
-
 // assigneeID returns the beads assignee identifier for a polecat.
 // Format: "rig/polecats/polecatName" (e.g., "gastown/polecats/Toast")
 func (m *Manager) assigneeID(name string) string {
