@@ -29,7 +29,7 @@ func (v *doltVerdict) firstOrRecord(err error) error {
 
 // record keeps err when no error is kept yet. A nil error, or any error after
 // the first, changes nothing.
-func (v *doltVerdict) record(err error) { v.firstOrRecord(err) }
+func (v *doltVerdict) record(err error) { _ = v.firstOrRecord(err) }
 
 // current returns the first kept error, or nil when none has been recorded.
 func (v *doltVerdict) current() error {
