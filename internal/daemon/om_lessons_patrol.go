@@ -392,8 +392,10 @@ func (d *Daemon) recordOmLessonsFilingFailure(filing *omLessonsFilingError, will
 }
 
 // runOmLessonsTick runs one pass: it calls the run seam once, then files the
-// proposals it built. A daemon built without a run seam runs the pass over the
-// town's own review records and directives.
+// proposals it built and the week's digest. A daemon built without a run seam
+// runs the pass over the town's own review records and directives. The digest
+// is filed after the proposals even when no class has enough findings for one,
+// and a failed proposal filing does not stop it: both errors are returned joined.
 func (d *Daemon) runOmLessonsTick(ctx context.Context, at time.Time) ([]omlessons.Proposal, error) {
 	run := d.omLessonsRun
 	if run == nil {
@@ -410,7 +412,19 @@ func (d *Daemon) runOmLessonsTick(ctx context.Context, at time.Time) ([]omlesson
 	if err != nil {
 		return proposals, err
 	}
-	return proposals, d.fileOmLessonsProposals(at, omlessons.DefaultDays, proposals)
+	// Read the window once, so the proposals and the digest count over the same
+	// days and one seam can drive the window error both calls share.
+	days := d.omLessonsDays
+	if days == 0 {
+		days = omlessons.DefaultDays
+	}
+	proposalsErr := d.fileOmLessonsProposals(at, days, proposals)
+	span, err := omlessons.Windows(at, time.Time{}, days)
+	if err != nil {
+		return proposals, errors.Join(proposalsErr, fmt.Errorf("om_lessons: %w", err))
+	}
+	digestErr := d.fileOmLessonsDigest(at, omLessonsWindowLine(span), proposals)
+	return proposals, errors.Join(proposalsErr, digestErr)
 }
 
 // omLessonsDayLayout formats the window's first and last days, as the
