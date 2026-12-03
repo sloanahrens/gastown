@@ -121,11 +121,11 @@
             "resources": {
               "limits": {
                 "cpu": "16",
-                "memory": "12Gi"
+                "memory": "20Gi"
               },
               "requests": {
                 "cpu": "4",
-                "memory": "8Gi"
+                "memory": "10Gi"
               }
             },
             "restartPolicy": "Always",
