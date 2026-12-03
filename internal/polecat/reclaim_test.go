@@ -214,9 +214,9 @@ func TestAgentBeadRetireReclaimWorkBead(t *testing.T) {
 }
 
 // TestAgentBeadRetireReclaimUnreadableRecord: an intent record that exists but
-// cannot be parsed refuses the reclaim at seatWorkBead's caller
-// (ReclaimBrokenIdlePolecat's work_bead wrapper), because the hook it would
-// name cannot be verified, and the seat stays in place.
+// cannot be parsed refuses the reclaim at SeatFields' caller
+// (ReclaimBrokenIdlePolecat's seat_record wrapper), before the load, and the
+// seat stays in place.
 func TestAgentBeadRetireReclaimUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, added, _ := canonicalWithPolecats(t, true, "toast")
@@ -233,8 +233,8 @@ func TestAgentBeadRetireReclaimUnreadableRecord(t *testing.T) {
 		t.Fatalf("break worktree .git: %v", err)
 	}
 	err := mgr.ReclaimBrokenIdlePolecat("toast")
-	if err == nil || !strings.Contains(err.Error(), "work_bead:") || !strings.Contains(err.Error(), "malformed intent record") {
-		t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the work_bead refusal naming the unreadable record", err)
+	if err == nil || !strings.Contains(err.Error(), "not safe to reclaim: seat_record:") || !strings.Contains(err.Error(), "malformed intent record") {
+		t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the seat_record refusal naming the unreadable record", err)
 	}
 	if _, statErr := os.Stat(mgr.polecatDir("toast")); statErr != nil {
 		t.Fatalf("polecat dir should be preserved after the refused reclaim: %v", statErr)
