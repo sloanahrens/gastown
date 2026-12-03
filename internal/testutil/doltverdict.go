@@ -13,19 +13,17 @@ type doltVerdict struct {
 // sharedDoltVerdict is the process's one verdict.
 var sharedDoltVerdict doltVerdict
 
-// record keeps err when no error is kept yet, and reports whether this call kept
-// it. A nil error, or any error after the first, changes nothing.
-func (v *doltVerdict) record(err error) bool {
+// record keeps err when no error is kept yet. A nil error, or any error after
+// the first, changes nothing.
+func (v *doltVerdict) record(err error) {
 	if err == nil {
-		return false
+		return
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.err != nil {
-		return false
+	if v.err == nil {
+		v.err = err
 	}
-	v.err = err
-	return true
 }
 
 // current returns the first kept error, or nil when none has been recorded.
