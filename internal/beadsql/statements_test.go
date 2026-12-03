@@ -298,7 +298,7 @@ func TestPreloadReadCarriesItsDependencyArms(t *testing.T) {
 	}
 
 	// The wisps arm must stay unfiltered by label and by status: bucketing the
-	// wisp cache happens in Go, and ListAgentBeadsFromWisps runs type/ID
+	// wisp cache happens in Go, and the wisp snapshot reader runs type/ID
 	// fallbacks over wisps a label join cannot see (gt-92zx). Labels and
 	// statuses scope the issues arms alone, which is what lets one statement
 	// answer for both tables.
