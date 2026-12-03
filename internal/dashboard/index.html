@@ -3329,6 +3329,17 @@ function systemUpdateLastGreenLine(su) {
   return el("div", "surow sulastgreen", "last green " + sha + when + " · " + ahead);
 }
 
+// systemUpdateRenderDriftLine is the warning the update run's verify step leaves
+// when the render drift check could not read the cluster or found it differing
+// (gt-xr2l8v): the step's own detail, drawn as text. A run with no verify step,
+// a verify step with no such detail, or the detail on another step draws no line.
+function systemUpdateRenderDriftLine(u) {
+  const verify = ((u && u.steps) || []).find(st => st && st.name === "verify");
+  const detail = verify && typeof verify.detail === "string" ? verify.detail : "";
+  if (!detail.includes("render drift") && !detail.includes("render differs")) return null;
+  return el("div", "warnc", detail);
+}
+
 // now is the clock as systemUpdateSweepWhen takes it, handed down so a caller
 // can pass a fixed time (gt-h698cz).
 function renderSystemUpdates(s, now) {
@@ -3341,6 +3352,8 @@ function renderSystemUpdates(s, now) {
   const box = $("systemupdates"), rows = (su && su.rows) || [], chips = [];
   box.replaceChildren();
   if (banner) box.append(systemUpdateBannerLine(banner, (su && su.rows) || []));
+  const drift = systemUpdateRenderDriftLine(s.update);
+  if (drift) box.append(drift);
   if (sweep && !sweepUnknown) for (const line of systemUpdateSweepBlock(sweep)) box.append(line);
   const lastGreen = su && systemUpdateLastGreenLine(su);
   if (lastGreen) box.append(lastGreen);
@@ -6329,7 +6342,7 @@ const PANES = {
   // section's: opening that section draws it, and a closed one leaves it be.
   disk: {sec: "machine", body: ["disk"], read: s => s.disk, draw: s => renderDisk(s)},
   forgejo: {sec: "forgejo", body: ["forgejoacts", "forgejo"], read: s => s.forgejo, draw: s => renderForgejo(s)},
-  systemupdates: {sec: "systemupdates", body: ["systemupdates"], read: s => s.system_updates, draw: s => renderSystemUpdates(s)},
+  systemupdates: {sec: "systemupdates", body: ["systemupdates"], read: s => [s.system_updates, s.update], draw: s => renderSystemUpdates(s)},
   jobs: {sec: "jobs", body: ["jobs"], read: s => [s.jobs, readInput(s, "jobs")], draw: s => renderJobs(s)},
   jev: {sec: "jev", body: ["jev"], read: s => [s.jev_scorecard, s.jev_summary, s.jev_spend, readInput(s, "jev_scorecard")], draw: s => renderJev(s)},
   dolt: {sec: "dolt", body: ["dolt"], read: s => [s.dolt, readInput(s, "dolt")], draw: s => renderDolt(s)},

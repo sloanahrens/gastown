@@ -793,3 +793,75 @@ func TestSystemUpdatesSweepVerdicts(t *testing.T) {
 		}
 	}
 }
+
+// systemUpdateRunWithSteps is an update run that has ended with the given steps.
+func systemUpdateRunWithSteps(outcome string, steps ...any) map[string]any {
+	return map[string]any{"running": false, "run_id": "run-7", "source": "daemon", "outcome": outcome, "elapsed_sec": 600, "steps": steps}
+}
+
+// An ok update whose verify step says the render drift check could not read the
+// cluster, or found it differing, draws one warning line above the commit rows
+// with that detail as its text. Any other run draws none, and a changed run
+// redraws the pane.
+func TestSystemUpdatesShowsRenderDrift(t *testing.T) {
+	t.Parallel()
+
+	row := map[string]any{"sha": "abcdef123456"}
+	reading := func(update map[string]any) map[string]any {
+		s := systemUpdatesState(systemUpdatesSources{}, row)
+		if update != nil {
+			s["update"] = update
+		}
+		return s
+	}
+
+	for _, detail := range []string{"render drift: unreadable", "render differs: 3 objects (run gt town cluster roll)"} {
+		t.Run("an ok run draws its verify detail: "+detail, func(t *testing.T) {
+			t.Parallel()
+
+			dom := newPageDOM(t)
+			dom.call(t, "renderSystemUpdates", reading(systemUpdateRunWithSteps("ok", updateStep("verify", "ok", detail))))
+			line := dom.descend(t, "systemupdates", 0)
+			if kids := dom.element(t, "systemupdates").Kids; line.Text != detail || !strings.Contains(" "+line.Class+" ", " warnc ") || kids != 2 {
+				t.Errorf("the first line reads %q in class %q, %d children drawn, want %q in warnc above the one row", line.Text, line.Class, kids, detail)
+			}
+		})
+	}
+
+	for name, update := range map[string]map[string]any{
+		"no update section":                  nil,
+		"a verify step with no detail":       systemUpdateRunWithSteps("ok", updateStep("verify", "ok", "")),
+		"a verify step naming another fault": systemUpdateRunWithSteps("ok", updateStep("verify", "ok", "2 polecats left")),
+		"a drift detail on another step":     systemUpdateRunWithSteps("ok", updateStep("install", "ok", "render drift: unreadable")),
+	} {
+		t.Run("draws no warning for "+name, func(t *testing.T) {
+			t.Parallel()
+
+			dom := newPageDOM(t)
+			dom.call(t, "renderSystemUpdates", reading(update))
+			if got := dom.element(t, "systemupdates").Kids; got != 1 {
+				t.Errorf("the pane drew %d children for %s, want the one commit row and no warning", got, name)
+			}
+		})
+	}
+
+	t.Run("a changed update redraws the pane", func(t *testing.T) {
+		t.Parallel()
+
+		dom := newPageDOMOpening(t, "systemupdates")
+		if dom.fold(t, "systemupdates").Collapsed {
+			t.Fatal("the System updates section is open here, so its body is what a push draws")
+		}
+		draws := countPaneDraws(t, dom, "systemupdates")
+		pushState(t, dom, reading(nil))
+		// The same commits and no update: nothing the pane reads has moved.
+		pushState(t, dom, reading(nil))
+		if got := draws(); got != 1 {
+			t.Errorf("the same reading drew #systemupdates %d times, want the one draw it had", got)
+		}
+		pushState(t, dom, reading(systemUpdateRunWithSteps("ok", updateStep("verify", "ok", "render drift: unreadable"))))
+		if got := draws(); got != 2 {
+			t.Errorf("a changed update drew #systemupdates %d times, want 2", got)
+		}
+	})
+}
