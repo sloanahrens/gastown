@@ -485,6 +485,54 @@ func TestTownClusterDriftComparesTrackerdAndTheBdGateway(t *testing.T) {
 	}
 }
 
+// TestTownClusterDriftDefaultsAnEmptyRecordedGatewayTokenSecret: a recorded flag
+// set whose bd-gateway token Secret is empty renders the gateway with the default
+// Secret, so the drift does not refuse, and a recorded name still wins over it.
+func TestTownClusterDriftDefaultsAnEmptyRecordedGatewayTokenSecret(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		recorded string
+		want     string
+	}{
+		{name: "an empty recorded Secret renders the default", want: defaultBdGatewayTokenSecret},
+		{name: "a recorded Secret wins over the default", recorded: "ops-gateway-tokens", want: "ops-gateway-tokens"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, out, town := driftControlObjectSeams(t, func(f *clusterRenderFlags) {
+				f.bdGatewayTokenSecret = tc.recorded
+			})
+			flags := driftTestFlags(t, town)
+			if flags.bdGatewayTokenSecret != tc.recorded {
+				t.Fatalf("the recorded flags name the Secret %q, want %q", flags.bdGatewayTokenSecret, tc.recorded)
+			}
+			m := driftTestRendered(t, d, flags)
+			if got := driftGatewayTokenSecret(t, m.BdGatewayDeployment); got != tc.want {
+				t.Errorf("the rendered gateway mounts the Secret %q, want %q", got, tc.want)
+			}
+			d.kubectl = driftAnswering(t, m, nil)
+			if err := runClusterDrift(context.Background(), d); err != nil {
+				t.Fatalf("exit = %d, want 0 (err: %v); printed:\n%s", driftExit(err), err, out.String())
+			}
+		})
+	}
+}
+
+// driftGatewayTokenSecret is the Secret the gateway Deployment mounts its tokens
+// from; a gateway with no such volume fails the test.
+func driftGatewayTokenSecret(t *testing.T, gateway k8sdaemon.Deployment) string {
+	t.Helper()
+	for _, vol := range gateway.Spec.Template.Spec.Volumes {
+		if vol.Name == liveBdGatewayTokenSecretVolume && vol.Secret != nil {
+			return vol.Secret.SecretName
+		}
+	}
+	t.Fatalf("the gateway Deployment mounts no %q volume", liveBdGatewayTokenSecretVolume)
+	return ""
+}
+
 // TestTownClusterDriftStaticComparesAPriorityClassThroughTheCompare holds the
 // embedded static set through the whole compare: a PriorityClass whose live
 // value differs is reported by kind, name and path with exit 1, and one the
