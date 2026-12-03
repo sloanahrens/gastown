@@ -853,7 +853,8 @@ const tierSweepPolecatImageFile = "/run/gt/image/polecat-image"
 
 // tierSweepBeadStore is the bead store the sweep files and closes beads
 // through. It declares ForceCloseWithReason, not CloseWithReason, because a
-// green tier closes the sweep bead past an open cause bead (gt-8km8uo).
+// sweep bead is the daemon's own red-unit record, closed past an open cause
+// whether the tier went green or the run produced no result (gt-8km8uo).
 type tierSweepBeadStore interface {
 	Create(opts beads.CreateOptions) (*beads.Issue, error)
 	AddComment(id, text string) error

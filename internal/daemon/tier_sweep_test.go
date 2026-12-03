@@ -291,8 +291,38 @@ func TestTierSweepCloseClosesBlockedBeads(t *testing.T) {
 	}
 	tierSweepCloseGreen(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{"./a": {id: "gt-red"}})
 	tierSweepCloseNoRunBead(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{tierSweepRunnerNoResult: {id: "gt-norun"}})
-	if len(bd.closed) != 2 {
-		t.Fatalf("closed = %q, want both sweep beads force-closed past the block", bd.closed)
+	joined := strings.Join(bd.closed, "\n")
+	for _, want := range []string{
+		"gt-red (shell tier green on main at ",
+		"gt-norun (shell run produced no result at ",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("closed = %q, want an entry %q", bd.closed, want)
+		}
+	}
+}
+
+// failingCloseBeads refuses every force close, to drive the logged-failure
+// branch of both closing callers.
+type failingCloseBeads struct{ tierSweepFakeBeads }
+
+func (*failingCloseBeads) ForceCloseWithReason(string, ...string) error {
+	return errors.New("bd: the database is read-only")
+}
+
+// TestTierSweepCloseLogsFailedForceClose pins that a refused force close is
+// logged, not swallowed, for both the green and the no-result caller.
+func TestTierSweepCloseLogsFailedForceClose(t *testing.T) {
+	t.Parallel()
+	d, _, _, logs := newTierSweepDaemon(t, time.Now(), "gastown")
+	bd := &failingCloseBeads{}
+	tierSweepCloseGreen(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{"./a": {id: "gt-red"}})
+	tierSweepCloseNoRunBead(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{tierSweepRunnerNoResult: {id: "gt-norun"}})
+	got := logs.String()
+	for _, id := range []string{"gt-red", "gt-norun"} {
+		if !strings.Contains(got, "closing "+id) {
+			t.Errorf("log = %q, want a line naming the failed force close of %s", got, id)
+		}
 	}
 }
 
