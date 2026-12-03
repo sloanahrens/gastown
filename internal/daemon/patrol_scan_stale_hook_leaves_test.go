@@ -43,7 +43,7 @@ func TestClearStaleHookLeaves(t *testing.T) {
 			if cleared {
 				t.Error("ClearStaleHook = true, want the record left alone")
 			}
-			if hook := s.hook(); hook != tt.wantHook {
+			if hook := s.agentBeadHook(); hook != tt.wantHook {
 				t.Errorf("agent bead hook = %q, want %q untouched", hook, tt.wantHook)
 			}
 			if asked := len(s.gateway) > 0; asked != tt.wantAsked {

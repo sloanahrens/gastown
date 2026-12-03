@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 const (
@@ -59,14 +60,12 @@ func newStaleHook(t *testing.T, o staleHookOpts) *staleHook {
 	writeTownFile(t, town, "settings/config.json", staleHookSettings)
 	s := &staleHook{t: t, town: town, agentDB: beadsfake.New()}
 	s.agentBead = beads.AgentBeadIDFor(constants.RolePolecat, staleHookRig, staleHookPolecat, town)
-	if _, err := s.agentDB.Create(beads.CreateOptions{
-		ID: s.agentBead, Title: s.agentBead, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(s.agentBead, &beads.AgentFields{
-			RoleType: "polecat", Rig: staleHookRig, AgentState: "spawning", HookBead: o.hook, Agent: o.agent,
-		}),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	fields := beads.AgentFields{RoleType: constants.RolePolecat, Rig: staleHookRig, HookBead: o.hook, Agent: o.agent}
+	s.agentDB.Seed(beads.Issue{
+		ID: s.agentBead, Title: s.agentBead, Labels: []string{"gt:agent"}, HookBead: o.hook,
+		Description: seatAgentDescription(s.agentBead, fields),
+	})
+	seatrecord.Write(t, town, staleHookRig, staleHookPolecat, seatrecord.Fields{Agent: o.agent})
 	if o.hook != "" {
 		if err := intent.RecordSlungBead(town, staleHookClaimSeat, o.hook, "gt sling", beadsfake.Epoch); err != nil {
 			t.Fatal(err)
@@ -104,13 +103,16 @@ func (s *staleHook) reap() bool {
 	return s.host.reapStaleSandboxHook(staleHookRig, staleHookPolecat, staleHookSession, staleHookWork)
 }
 
-func (s *staleHook) hook() string {
+// agentBeadHook is the hook slot of the seeded agent bead. Production never
+// writes that bead, so it must read back what was seeded; the record's own
+// work bead is checked through staleHookClaim.
+func (s *staleHook) agentBeadHook() string {
 	s.t.Helper()
 	issue, err := s.agentDB.Show(s.agentBead)
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	return beads.ParseAgentFields(issue.Description).HookBead
+	return issue.HookBead
 }
 
 // A sandbox seat whose sandbox and record are gone and whose work was handed
@@ -144,6 +146,7 @@ func TestReapStaleSandboxHook(t *testing.T) {
 			t.Parallel()
 			s := newStaleHook(t, tt.opts)
 			before := staleHookClaim(t, s).SlungBead
+			workBefore := staleHookClaim(t, s).WorkBead
 			wantAfter := before
 			if tt.wantReap {
 				wantAfter = ""
@@ -154,8 +157,11 @@ func TestReapStaleSandboxHook(t *testing.T) {
 			if after := staleHookClaim(t, s).SlungBead; after != wantAfter {
 				t.Errorf("claim %q became %q after the reap, want %q", before, after, wantAfter)
 			}
-			if s.hook() != tt.opts.hook {
-				t.Errorf("agent bead hook = %q, want %q untouched", s.hook(), tt.opts.hook)
+			if work := staleHookClaim(t, s).WorkBead; work != workBefore {
+				t.Errorf("record work bead %q became %q after the reap, want it untouched", workBefore, work)
+			}
+			if s.agentBeadHook() != tt.opts.hook {
+				t.Errorf("agent bead hook = %q, want %q untouched", s.agentBeadHook(), tt.opts.hook)
 			}
 			if asked := len(s.gateway) > 0; asked != tt.wantAsked {
 				t.Errorf("gateway asked = %v (%v), want %v", asked, s.gateway, tt.wantAsked)
@@ -216,7 +222,7 @@ func TestReapStaleSandboxHookKeepsAHookThisSeatStillHolds(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reapStaleSandboxHook = true, want the hook kept for this seat's own work")
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 }
@@ -242,7 +248,7 @@ func TestReapStaleSandboxHookKeepsAnUnassignedBeadThatIsNotOpen(t *testing.T) {
 			if s.reap() {
 				t.Fatalf("reapStaleSandboxHook = true for an unassigned %s bead, want the hook kept", tt.workStatus)
 			}
-			if got := s.hook(); got != staleHookWork {
+			if got := s.agentBeadHook(); got != staleHookWork {
 				t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 			}
 		})
@@ -260,7 +266,7 @@ func TestReapStaleSandboxHookKeepsAHookWhileTheSandboxExists(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reapStaleSandboxHook = true, want the hook kept while the sandbox exists")
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 	if len(s.gateway) != 1 || s.gateway[0] != "gw1|"+staleHookSession {
@@ -283,8 +289,8 @@ func TestReapStaleSandboxHookWithUnreadableRegistryReapsNothing(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reaped with an unreadable registry record")
 	}
-	if s.hook() != staleHookWork {
-		t.Errorf("hook = %q, want untouched", s.hook())
+	if s.agentBeadHook() != staleHookWork {
+		t.Errorf("hook = %q, want untouched", s.agentBeadHook())
 	}
 	if len(s.gateway) != 0 {
 		t.Errorf("gateway asked %v, want no question", s.gateway)
@@ -293,9 +299,8 @@ func TestReapStaleSandboxHookWithUnreadableRegistryReapsNothing(t *testing.T) {
 
 // crashedSandboxSeat runs the crash path for a dead sandbox seat whose work
 // was handed back, through checkPolecatHealth, the daemon's own call site. The
-// seat's intent record holds claimBead on the hooked work. It returns the agent
-// bead's hook and the seat's intent claim after the pass, the gateway questions
-// asked, and the daemon's log.
+// seat's intent record holds claimBead on the hooked work. It returns the work
+// bead the record names, its intent claim, the gateway questions asked, and the log.
 func crashedSandboxSeat(t *testing.T, sandboxExists bool, claimBead string) (hook, claim string, asked []string, logged string) {
 	t.Helper()
 	const rig, name = "myr", "mycat"
@@ -306,8 +311,8 @@ func crashedSandboxSeat(t *testing.T, sandboxExists bool, claimBead string) (hoo
 	agentBead := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, town)
 	if _, err := agentDB.Create(beads.CreateOptions{
 		ID: agentBead, Title: agentBead, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(agentBead, &beads.AgentFields{
-			RoleType: "polecat", Rig: rig, AgentState: "working", HookBead: staleHookWork, Agent: "deepseek-flash-sandbox",
+		Description: seatAgentDescription(agentBead, beads.AgentFields{
+			RoleType: constants.RolePolecat, Rig: rig, AgentState: "working", HookBead: staleHookWork, Agent: "deepseek-flash-sandbox",
 		}),
 	}); err != nil {
 		t.Fatal(err)
@@ -315,10 +320,9 @@ func crashedSandboxSeat(t *testing.T, sandboxExists bool, claimBead string) (hoo
 
 	bd := newWorkBD(t)
 	bd.db.Seed(beads.Issue{ID: staleHookWork, Status: "open", UpdatedAt: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)})
-	// The seat's intent record names the work and holds claimBead. Without the
-	// work the crash path finds nothing to reap; a claim on the reaped bead is
-	// released.
-	writeJSONFile(t, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}.Path(town), intent.Record{WorkBead: staleHookWork, SlungBead: claimBead})
+	writeJSONFile(t, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}.Path(town), intent.Record{
+		WorkBead: staleHookWork, SlungBead: claimBead, Agent: "deepseek-flash-sandbox",
+	})
 
 	var logBuf strings.Builder
 	d := &Daemon{
@@ -337,20 +341,16 @@ func crashedSandboxSeat(t *testing.T, sandboxExists bool, claimBead string) (hoo
 	}
 	d.checkPolecatHealth(rig, name)
 
-	issue, err := agentDB.Show(agentBead)
-	if err != nil {
-		t.Fatal(err)
-	}
 	rec, err := intent.Read(town, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return beads.ParseAgentFields(issue.Description).HookBead, rec.SlungBead, asked, logBuf.String()
+	return rec.WorkBead, rec.SlungBead, asked, logBuf.String()
 }
 
 // A dead sandbox seat whose sandbox is gone and whose work was handed back has
 // its claim released by the crash path, and is not sent to the restart that
-// would otherwise follow. The agent bead's hook is left as it is.
+// would otherwise follow. The work bead its record names is left as it is.
 func TestCheckPolecatHealth_ReapsStaleSandboxHook(t *testing.T) {
 	t.Parallel()
 	hook, claim, asked, logged := crashedSandboxSeat(t, false, staleHookWork)
@@ -361,7 +361,7 @@ func TestCheckPolecatHealth_ReapsStaleSandboxHook(t *testing.T) {
 		t.Errorf("claim = %q after the crash pass, want released", claim)
 	}
 	if hook != staleHookWork {
-		t.Errorf("agent bead hook = %q after the crash pass, want untouched", hook)
+		t.Errorf("record work bead = %q after the crash pass, want untouched", hook)
 	}
 	if len(asked) != 1 || asked[0] != "gw1|myr-mycat" {
 		t.Errorf("gateway asked %v, want the seat profile's gateway and the session's sandbox name", asked)
@@ -380,7 +380,7 @@ func TestCheckPolecatHealth_LeavesHookWhenSandboxStillExists(t *testing.T) {
 	t.Parallel()
 	hook, claim, asked, logged := crashedSandboxSeat(t, true, staleHookWork)
 	if hook != staleHookWork {
-		t.Errorf("agent bead hook = %q, want %q untouched", hook, staleHookWork)
+		t.Errorf("record work bead = %q, want %q untouched", hook, staleHookWork)
 	}
 	if claim != staleHookWork {
 		t.Errorf("claim = %q, want %q untouched", claim, staleHookWork)
@@ -396,7 +396,7 @@ func TestCheckPolecatHealth_LeavesHookWhenSandboxStillExists(t *testing.T) {
 // A crash of a sandbox seat whose claim names another bead releases nothing:
 // the claim clear only gives back a claim on the reaped bead. The crash handler
 // therefore falls through to the restart decision instead of returning early,
-// and the agent bead's hook is left as it is.
+// and the work bead its record names is left as it is.
 func TestCrashStaleHookClaimOtherBeadFallsThrough(t *testing.T) {
 	t.Parallel()
 	hook, claim, asked, logged := crashedSandboxSeat(t, false, "gt-other")
@@ -404,7 +404,7 @@ func TestCrashStaleHookClaimOtherBeadFallsThrough(t *testing.T) {
 		t.Errorf("claim = %q after the crash pass, want the other bead's claim untouched", claim)
 	}
 	if hook != staleHookWork {
-		t.Errorf("agent bead hook = %q after the crash pass, want %q untouched", hook, staleHookWork)
+		t.Errorf("record work bead = %q after the crash pass, want %q untouched", hook, staleHookWork)
 	}
 	if len(asked) != 1 || asked[0] != "gw1|myr-mycat" {
 		t.Errorf("gateway asked %v, want one question so the claim clear was reached", asked)
@@ -426,7 +426,7 @@ func TestReapStaleSandboxHookWithoutSettingsReapsNothing(t *testing.T) {
 	if s.reap() {
 		t.Fatal("reaped with unreadable settings")
 	}
-	if s.hook() != staleHookWork {
-		t.Errorf("hook = %q, want untouched", s.hook())
+	if s.agentBeadHook() != staleHookWork {
+		t.Errorf("hook = %q, want untouched", s.agentBeadHook())
 	}
 }

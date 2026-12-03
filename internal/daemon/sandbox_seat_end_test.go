@@ -25,6 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 const (
@@ -183,22 +184,55 @@ func seatEndTownErr(town string) error {
 	return nil
 }
 
-// seedAgent writes the seat's agent bead from f.seatFields.
+// seatRecordHolds reports whether f's facts answer from the seat's intent
+// record: a turn end, or a working seat's slung hook. A done turn has no hook,
+// so a done seat that still hooks a bead stays on the bead fallback.
+func seatRecordHolds(f beads.AgentFields) bool {
+	return f.AgentState == "stuck" || f.AgentState == "awaiting-gate" ||
+		(f.AgentState == "working" && f.HookBead != "") || (f.AgentState == "done" && f.HookBead == "")
+}
+
+// seatAgentDescription is the bead a seat's fallback readers parse: the facts
+// an intent record cannot answer, and its facts while the record is silent.
+func seatAgentDescription(title string, f beads.AgentFields) string {
+	recorded := ""
+	if !seatRecordHolds(f) {
+		recorded = fmt.Sprintf("agent_state: %s\nhook_bead: %s\ncleanup_status: %s\nexit_type: %s\nagent: %s\nlast_source_issue: %s\n",
+			f.AgentState, f.HookBead, f.CleanupStatus, f.ExitType, f.Agent, f.LastSourceIssue)
+	}
+	return fmt.Sprintf("%s\n\nrole_type: %s\nrig: %s\n%sbranch: %s\nactive_mr: %s\nmr_failed: %t\npush_failed: %t",
+		title, f.RoleType, f.Rig, recorded, f.Branch, f.ActiveMR, f.MRFailed, f.PushFailed)
+}
+
+// writeSeatRecord writes f to the seat's intent record when the record answers it.
+func writeSeatRecord(t *testing.T, town, name string, f beads.AgentFields) {
+	t.Helper()
+	if !seatRecordHolds(f) {
+		return
+	}
+	seatrecord.Write(t, town, endRig, name, seatrecord.Fields{
+		AgentState: f.AgentState, HookBead: f.HookBead, ExitType: f.ExitType,
+		CleanupStatus: f.CleanupStatus, Agent: f.Agent, LastSourceIssue: f.LastSourceIssue,
+	})
+}
+
+// seedAgent writes the seat's facts to its intent record and agent bead.
 func (f *seatEndFake) seedAgent() {
 	f.t.Helper()
+	writeSeatRecord(f.t, f.town, endPolecat, f.seatFields)
 	if _, err := f.agentDB.Create(beads.CreateOptions{
 		ID: f.agentBead, Title: f.agentBead, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(f.agentBead, &f.seatFields),
+		Description: seatAgentDescription(f.agentBead, f.seatFields),
 	}); err != nil {
 		f.t.Fatal(err)
 	}
 }
 
-// setAgent rewrites the seat's agent bead from f.seatFields, so a test can
-// change a fact between two passes of the end.
+// setAgent rewrites the seat's facts between two passes of the end.
 func (f *seatEndFake) setAgent() {
 	f.t.Helper()
-	desc := beads.FormatAgentDescription(f.agentBead, &f.seatFields)
+	writeSeatRecord(f.t, f.town, endPolecat, f.seatFields)
+	desc := seatAgentDescription(f.agentBead, f.seatFields)
 	if err := f.agentDB.Update(f.agentBead, beads.UpdateOptions{Description: &desc}); err != nil {
 		f.t.Fatal(err)
 	}
@@ -1126,7 +1160,7 @@ func seatEndCalls(t *testing.T, bead *beads.Issue, logs io.Writer) (*Daemon, *[]
 	return d, &got, agents
 }
 
-// seedSeatAgent writes the agent bead of the polecat seat name, so a landing
+// seedSeatAgent writes seat name's intent record and agent bead, so a landing
 // that names the seat only by the bead's assignee can resolve its branch.
 func seedSeatAgent(t *testing.T, d *Daemon, agents *beadsfake.Fake, name string, fields beads.AgentFields) {
 	t.Helper()
@@ -1136,9 +1170,10 @@ func seedSeatAgent(t *testing.T, d *Daemon, agents *beadsfake.Fake, name string,
 	}
 	fields.RoleType = constants.RolePolecat
 	fields.Rig = endRig
+	writeSeatRecord(t, d.config.TownRoot, name, fields)
 	if _, err := agents.Create(beads.CreateOptions{
 		ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(id, &fields),
+		Description: seatAgentDescription(id, fields),
 	}); err != nil {
 		t.Fatal(err)
 	}

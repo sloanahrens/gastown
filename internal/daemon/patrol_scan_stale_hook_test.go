@@ -31,7 +31,7 @@ func TestClearStaleHookClears(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ClearStaleHook: %v", err)
 	}
-	if hook := s.hook(); !cleared || hook != staleHookWork {
+	if hook := s.agentBeadHook(); !cleared || hook != staleHookWork {
 		t.Fatalf("cleared = %v, hook = %q, want the closed work bead's claim released and the hook untouched", cleared, hook)
 	}
 	if len(s.gateway) != 1 || s.gateway[0] != "gw1|"+staleHookSession {
@@ -46,7 +46,7 @@ func TestClearStaleHookNotOffered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ClearStaleHook: %v", err)
 	}
-	if hook := s.hook(); cleared || hook != staleHookWork || len(s.gateway) != 0 {
+	if hook := s.agentBeadHook(); cleared || hook != staleHookWork || len(s.gateway) != 0 {
 		t.Fatalf("cleared = %v, hook = %q, gateway = %v, want the hook kept", cleared, hook, s.gateway)
 	}
 }
@@ -67,7 +67,7 @@ func TestClearStaleHookUnreadable(t *testing.T) {
 	if err == nil || cleared {
 		t.Fatalf("cleared = %v, err = %v, want the unreadable record reported", cleared, err)
 	}
-	if got := s.hook(); got != staleHookWork {
+	if got := s.agentBeadHook(); got != staleHookWork {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 }
