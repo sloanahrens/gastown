@@ -334,7 +334,7 @@ func TestPolecatGitStateUnreadableIntentRecordIsUnknown(t *testing.T) {
 		t.Fatalf("reportPolecatGitState: %v", err)
 	}
 	got := out.String()
-	if !strings.Contains(got, "unknown: could not read the polecat's agent bead: seat gastown/polecats/nux: reading its intent facts") {
+	if !strings.Contains(got, "unknown: could not read the polecat's seat record: seat gastown/polecats/nux: reading its intent facts") {
 		t.Errorf("output does not report the unread record as unknown:\n%s", got)
 	}
 	if strings.Contains(strings.ToLower(got), "clean") {

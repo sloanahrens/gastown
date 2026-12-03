@@ -1560,7 +1560,7 @@ func reportPolecatGitState(w io.Writer, rigName, polecatName, clonePath, session
 	if reads.probe != nil {
 		agent, err := reads.agent()
 		if err != nil {
-			return reportPolecatGitStateUnknown(w, rigName, polecatName, fmt.Sprintf("could not read the polecat's agent bead: %v", err), jsonOut)
+			return reportPolecatGitStateUnknown(w, rigName, polecatName, fmt.Sprintf("could not read the polecat's seat record: %v", err), jsonOut)
 		}
 		if live, sandboxed := reads.probe(agent, sessionName); sandboxed {
 			reason := strings.TrimSpace(live.FailedReason)

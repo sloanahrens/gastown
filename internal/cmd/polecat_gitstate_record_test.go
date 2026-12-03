@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"strings"
@@ -88,6 +89,19 @@ func TestAgentBeadRetireGitStateSilentAndError(t *testing.T) {
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("agent() error = %v, want one naming %q", err, tc.wantErr)
+				}
+				// The failed read is reported against the seat record, never the agent bead.
+				var out bytes.Buffer
+				reads := polecatGitStateReadsFor(town, "gastown", "nux")
+				reads.probe = func(string, string) (polecat.LiveGitState, bool) {
+					t.Error("the sandbox probe ran with an unreadable record")
+					return polecat.LiveGitState{}, false
+				}
+				if err := reportPolecatGitState(&out, "gastown", "nux", "/stale/host/clone", "gt-nux", reads, false); err != nil {
+					t.Fatalf("reportPolecatGitState: %v", err)
+				}
+				if got := out.String(); !strings.Contains(got, "could not read the polecat's seat record") || strings.Contains(got, "agent bead") {
+					t.Errorf("report = %q, want the seat record named and no agent bead", got)
 				}
 				return
 			}
