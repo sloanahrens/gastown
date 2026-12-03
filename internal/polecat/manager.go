@@ -3298,8 +3298,9 @@ func (m *Manager) List() ([]*Polecat, error) {
 			if !m.exists(name) {
 				return // Skip invalid polecats (leaves nil in results)
 			}
-			// The record's own read error is kept; other load errors skip (gt-t2vwit).
-			if _, err := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name)); err != nil {
+			// The seat record's and the sandbox record's own read errors are kept;
+			// other load errors skip (gt-t2vwit, gt-bzxl8k).
+			if _, err := m.SeatFields(name, nil); err != nil {
 				recordErrs[idx] = err
 				return
 			}
@@ -3312,7 +3313,7 @@ func (m *Manager) List() ([]*Polecat, error) {
 	}
 	wg.Wait()
 
-	// An unreadable seat record fails the listing; the first in seat order wins.
+	// An unreadable seat or sandbox record fails the listing; the first in seat order wins.
 	for _, err := range recordErrs {
 		if err != nil {
 			return nil, err
