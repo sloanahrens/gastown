@@ -901,6 +901,45 @@ func TestOmLessonsFailLoudFilingFailure(t *testing.T) {
 	omLessonsFailLoudCase(t, d, town, &calls, d.notify().(*notifyfake.Recorder), "the beads client refused the create")
 }
 
+// TestOmLessonsFilingFailurePayloadKeys: a failed filing records exactly the
+// patrol and the error in the town feed. A failed pass no longer retries, so the
+// payload carries no retry wording: a reader sees the failure and nothing about
+// a retry that will not happen.
+func TestOmLessonsFilingFailurePayloadKeys(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC) // 2026-W47
+	town := t.TempDir()
+	d := omLessonsTestDaemon(t, io.Discard)
+	d.config.TownRoot = town
+	d.clock = clockwork.NewFakeClockAt(at)
+	d.openNoticeBeads = func() notifyBeadWriter {
+		return omLessonsRefusingWriter{err: errors.New("the beads client refused the create")}
+	}
+	d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
+		return []omlessons.Proposal{{ID: "fail-open", Name: "an error reads as success"}}, nil
+	}
+	var payloads []map[string]interface{}
+	d.omLessonsFeedFn = func(_ string, payload map[string]interface{}) error {
+		payloads = append(payloads, payload)
+		return nil
+	}
+
+	omLessonsOneCheck(t, d)
+	if len(payloads) != 1 {
+		t.Fatalf("a failed filing recorded %d feed event(s), want one", len(payloads))
+	}
+	payload := payloads[0]
+	if got := len(payload); got != 2 {
+		t.Errorf("the feed payload holds %d key(s) %v, want exactly patrol and error", got, payload)
+	}
+	if got := payload["patrol"]; got != omLessonsPatrol {
+		t.Errorf("the feed payload's patrol = %v, want %q", got, omLessonsPatrol)
+	}
+	if got, ok := payload["error"].(string); !ok || got == "" {
+		t.Errorf("the feed payload's error = %v, want the filing failure's text", payload["error"])
+	}
+}
+
 // TestOmLessonsFailLoudReadFailure: a pass that fails before it files anything —
 // here its review-record read — escalates once under om_lessons_failed and
 // spends the week, so the next check is not due.
