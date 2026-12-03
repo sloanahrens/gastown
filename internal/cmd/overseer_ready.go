@@ -2,7 +2,11 @@ package cmd
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // overseerBacklog counts the ready beads waiting for a polecat seat. The board
@@ -16,4 +20,54 @@ func overseerBacklog(board func() specBoardRead) (int, error) {
 		return 0, fmt.Errorf("reading the ready board: %s", strings.Join(read.Errors, "; "))
 	}
 	return len(read.Candidates), nil
+}
+
+// overseerBoard builds the ready board the backlog counter reads: the held
+// tick's board, specTickBoard with no retry, memo or drop, so the read writes no
+// bead. Its dependencies are the ones of the `board := specTickBoard(` call in
+// internal/cmd/spec.go, with an ownerless quiet-rig memory and IsRigParkedOrDocked.
+//
+// A town whose settings or rig list cannot be read returns a board whose read
+// reports the error, never an empty board, so the counter fails loud. The ready
+// read itself runs bd, which a unit test cannot fake; its failures reach the
+// counter the same way, through specBoardRead.Errors.
+func overseerBoard(townRoot string) func() specBoardRead {
+	ts, _, err := specTickTown(townRoot)
+	if err != nil {
+		return overseerBoardFailure(err)
+	}
+	// A registry that will not load fails the board, not an empty rig list.
+	rigs, err := specTownRigs(townRoot)
+	if err != nil {
+		return overseerBoardFailure(fmt.Errorf("cannot read the town's rig list: %w", err))
+	}
+	reads := newSpecTickReads()
+	board := specTickBoard(specTickBoardDeps{
+		townRoot:    townRoot,
+		maxPriority: ts.PolecatPool.GetMaxPriority(),
+		reads:       reads,
+		ready:       specReadyBoard,
+		rigStatus:   IsRigParkedOrDocked,
+		// The heads notice has no reader here, and nil heads read every rig.
+		heads:  specTickHeadsHold(townRoot, rigs, slingStores{}, func(string, ...any) {}),
+		memory: loadSpecAnnotated("", ""),
+		now:    time.Now,
+		detailStore: func(rig string) beads.Client {
+			return beads.NewPinned(beads.ResolveBeadsDir(filepath.Join(townRoot, rig)))
+		},
+		rigs: rigs,
+		blocked: func(beadsDir string) ([]*beads.Issue, error) {
+			return beads.NewPinned(beadsDir).Blocked()
+		},
+	})
+	return func() specBoardRead { return board(nil, nil, nil) }
+}
+
+// overseerBoardFailure answers every read of a board that could not be built
+// with err: a dependency that will not read is an error the counter reports,
+// never an empty board.
+func overseerBoardFailure(err error) func() specBoardRead {
+	return func() specBoardRead {
+		return specBoardRead{Errors: []string{err.Error()}}
+	}
 }
