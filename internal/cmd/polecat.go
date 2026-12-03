@@ -1797,8 +1797,8 @@ func runPolecatCheckRecovery(cmd *cobra.Command, args []string) error {
 // bulk merge-request fetch across all of them (gt-b839, follow-up to gt-ct3)
 // instead of paying for both, per polecat, the way N independent
 // 'gt polecat check-recovery' subprocess invocations would. A seat the sweep
-// can settle from its preloaded agent bead and the one session read pays none
-// of the per-polecat probes.
+// can settle from its seat record and the one session read pays none of the
+// per-polecat probes.
 func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	rigName := args[0]
 
@@ -1839,8 +1839,8 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "warning: failed to list tmux sessions: %v — every seat gets the full check\n", sessionErr)
 	}
 
-	// The record is the seat's own account of its turn; it outranks the stale
-	// bead the batch preloaded (gt-1qmign).
+	// The record is the seat's own account of its turn, and the batch's
+	// record-only shortcut reads it alone (gt-1qmign).
 	townRoot := filepath.Dir(r.Path)
 	record := func(rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
 		return townSeatAgentFields(townRoot, rigName, polecatName, beadFields)
@@ -1877,55 +1877,11 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// recoveryBatchRecordRead answers a seat's agent fields from its intent record,
-// the fields a preloaded agent bead supplies when the record is silent. A test
-// replaces it to drive the record's answer.
+// recoveryBatchRecordRead answers a seat's agent fields from its intent record.
+// The batch calls it with nil bead fields, so the record alone decides, and a
+// nil or failed answer sends the seat to the full check. A test replaces it to
+// drive the record's answer.
 type recoveryBatchRecordRead func(rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
-
-// recoveryBatchShortcut answers a polecat from the batch's preloaded agent bead,
-// its seat record and its one session read, without the per-directory bd and
-// git probes. A preloaded bead's fields are resolved through the record first,
-// so a record that says working outranks a stale idle bead; a record that cannot
-// be read sends the seat to the full check, as does a seat with no preloaded
-// bead. A seat the record left unclearable reports the record's agent state in
-// its reason. Only the preloaded map is consulted, never recoveryAgentBead's
-// per-ID fallback: that read is the bd call this shortcut exists to avoid.
-func recoveryBatchShortcut(sessions polecatSessionSet, preloaded map[string]*beads.Issue, agentBeadID, rigName, polecatName string, p *polecat.Polecat, record recoveryBatchRecordRead) (RecoveryStatus, bool) {
-	// p.Issue is the canonical hooked work in the direct-tracking model, where
-	// the agent bead's hook_bead is already empty while a work bead is assigned.
-	if p.Issue != "" {
-		return RecoveryStatus{}, false
-	}
-	fields := recoveryBatchFields(preloaded, agentBeadID)
-	if fields == nil {
-		// No preloaded bead: the record is never read, so it cannot clear a seat
-		// whose agent bead was absent. The full check probes the seat.
-		return RecoveryStatus{}, false
-	}
-	resolved, err := record(rigName, polecatName, fields)
-	if err != nil {
-		return RecoveryStatus{}, false
-	}
-	fromRecord := resolved != nil && resolved != fields
-	if fromRecord {
-		// The record carries no merge-request or push state: the bead's guards
-		// still hold a seat the record calls idle and clean.
-		guarded := *resolved
-		guarded.ActiveMR, guarded.PushFailed, guarded.MRFailed = fields.ActiveMR, fields.PushFailed, fields.MRFailed
-		resolved = &guarded
-	}
-	fields = resolved
-	_, hasSession := sessions.lookup(rigName, polecatName)
-	if !recoveryBatchIdle(fields, hasSession) {
-		if fromRecord {
-			// Name the record's state, so a record verdict reads apart from the
-			// read error answered above.
-			return RecoveryStatus{Rig: rigName, Polecat: polecatName, Reason: "record-state-" + fields.AgentState}, false
-		}
-		return RecoveryStatus{}, false
-	}
-	return idleRecoveryStatus(rigName, polecatName, p, fields), true
-}
 
 // recoveryBatchRecordShortcut answers a polecat from its seat record alone: the
 // record is read with nil bead fields, so no preloaded agent bead and no
@@ -1949,11 +1905,11 @@ func recoveryBatchRecordShortcut(sessions polecatSessionSet, rigName, polecatNam
 	return idleRecoveryStatus(rigName, polecatName, p, fields), true
 }
 
-// recoveryBatchIdle reports whether the agent bead alone clears the seat: it
-// was preloaded, nothing is on the hook, no session is alive, the agent state is
-// done or idle, and the recorded cleanup status is clean with no active MR and
-// no failed push or MR. A bead recording anything else, or no cleanup status,
-// goes to the full check, which probes the worktree.
+// recoveryBatchIdle reports whether the seat's fields alone clear it: nothing
+// is on the hook, no session is alive, the agent state is done or idle, and the
+// recorded cleanup status is clean with no active MR and no failed push or MR.
+// Fields recording anything else, or no cleanup status, go to the full check,
+// which probes the worktree.
 func recoveryBatchIdle(fields *beads.AgentFields, hasSession bool) bool {
 	if fields == nil || hasSession || fields.HookBead != "" {
 		return false
@@ -1965,27 +1921,9 @@ func recoveryBatchIdle(fields *beads.AgentFields, hasSession bool) bool {
 	return state == beads.AgentStateDone || state == beads.AgentStateIdle
 }
 
-// recoveryBatchFields answers an agent bead's parsed fields from the batch's
-// preloaded map, nil when the map does not hold the id. A nil answer sends the
-// polecat through the full check: the bulk list is open beads plus wisps, so a
-// closed agent bead is simply absent, and "not preloaded" must not read as
-// "nothing to recover".
-func recoveryBatchFields(preloaded map[string]*beads.Issue, agentBeadID string) *beads.AgentFields {
-	issue, ok := preloaded[agentBeadID]
-	if !ok || issue == nil {
-		return nil
-	}
-	fields := beads.ParseAgentFields(issue.Description)
-	if fields == nil {
-		return nil
-	}
-	fields.AgentState = beads.ResolveAgentState(issue.Description, issue.AgentState)
-	return fields
-}
-
 // idleRecoveryStatus is the check-recovery report for a seat recoveryBatchIdle
-// cleared: the one the full check gives an idle, clean polecat, with a reason
-// that names the agent bead so a reader can tell which path answered.
+// cleared: the one the full check gives an idle, clean polecat, with the
+// idle-from-agent-bead reason so a reader can tell which path answered.
 func idleRecoveryStatus(rig, name string, p *polecat.Polecat, fields *beads.AgentFields) RecoveryStatus {
 	branch := p.Branch
 	if branch == "" {
