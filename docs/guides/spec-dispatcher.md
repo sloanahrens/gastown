@@ -350,7 +350,7 @@ sling. Past it the guard stops the session with the same deliberate-stop record
 down, logs `overrun_guard: stopped scheduled <rig>/<polecat> on <bead> after
 <elapsed>` and adds one comment to the bead naming the limit. It then closes the
 run bead (clearing its assignee first) and releases the seat the way an ordinary
-overrun stop does: reset the agent bead, record the cleanup status, retire the
+overrun stop does: record the cleanup status, retire the
 seat. It does not hand the bead back as work, label it `needs-split`, checkpoint
 or push: a scheduled run is report-only, and the `scheduled_slings` patrol
 creates the next one on the entry's own interval and gate (a run left hooked
