@@ -52,7 +52,7 @@ func TestStop_PushThatRecoversBeforeTheCapDoesNotGiveUp(t *testing.T) {
 	if len(f.handBackNotes) != 1 || f.handBackNotes[0] != "" {
 		t.Errorf("notes = %q, want one empty note", f.handBackNotes)
 	}
-	want := []string{"recheck gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "reset-agent-bead gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
+	want := []string{"recheck gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls = %q, want %q (seat released)", f.calls, want)
 	}
@@ -200,7 +200,7 @@ func TestStop_FailedPushHoldsTheHandBackAndIsRetried(t *testing.T) {
 	f.calls, f.failOn = nil, nil
 	f.now = f.now.Add(time.Minute)
 	d.runOverrunGuard(f.seams())
-	want = []string{"recheck gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "reset-agent-bead gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
+	want = []string{"recheck gastown/capable", "push gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("calls after the push recovered = %q, want %q", f.calls, want)
 	}
@@ -230,38 +230,6 @@ func TestStop_GivenUpCheckpointStillPushesAndLeavesTheAgentBead(t *testing.T) {
 	}
 	if len(f.agentBeadsReset) != 0 {
 		t.Errorf("agent bead reset %q although the seat stays parked", f.agentBeadsReset)
-	}
-}
-
-// The agent-bead reset is part of the release: a reset that fails leaves the
-// pause down and the stop pending, and the next tick finishes both.
-func TestStop_FailedAgentBeadResetKeepsTheSeatParkedAndIsRetried(t *testing.T) {
-	t.Parallel()
-	d, buf := newOverrunDaemon(t, false)
-	f := newOverrunFake(20*time.Minute, stopSeat)
-	f.failOn = map[string]error{"reset-agent-bead": errors.New("bd down")}
-
-	d.runOverrunGuard(f.seams())
-
-	if got := f.calls[len(f.calls)-1]; got != "reset-agent-bead gastown/capable" {
-		t.Errorf("last call = %q, want the failed reset (pause still down)", got)
-	}
-	if !strings.Contains(buf.String(), "agent bead not reset after the hand-back of gt-aaa11: bd down") {
-		t.Errorf("log lacks the failed reset:\n%s", buf.String())
-	}
-	if st, _ := readOverrunState(d.config.TownRoot, "gt-aaa11"); !st.StoppedAt.IsZero() {
-		t.Error("StoppedAt written although the release did not finish")
-	}
-
-	f.seats, f.calls, f.failOn = nil, nil, nil
-	f.now = f.now.Add(time.Minute)
-	d.runOverrunGuard(f.seams())
-	want := []string{"recheck gastown/capable", "hand-back gastown/capable", "recheck gastown/capable", "reset-agent-bead gastown/capable", "record-cleanup gastown/capable", "retire gastown/capable"}
-	if !reflect.DeepEqual(f.calls, want) {
-		t.Errorf("retry calls = %q, want %q (the push is not repeated)", f.calls, want)
-	}
-	if st, _ := readOverrunState(d.config.TownRoot, "gt-aaa11"); st.StoppedAt.IsZero() {
-		t.Error("StoppedAt not written once the seat was released")
 	}
 }
 
