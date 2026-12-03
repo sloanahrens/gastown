@@ -66,18 +66,18 @@ const goneContainerReadTimeout = 15 * time.Second
 // every later init fails at once with that first cause (gt-knhj2h).
 func failContainerInit(t testing.TB, v *doltVerdict, b *beads.Beads, err error, state containerState, logTail containerLog) {
 	t.Helper()
-	failIfDoltServerFailed(t, v)
 	// A real Fatalf never returns; one that does must not classify or read a
 	// server already known dead.
-	if v.current() != nil {
+	if failIfDoltServerFailed(t, v) {
 		return
 	}
 	if classifyContainerInit(b, err) == containerInitGone {
 		ctx, cancel := context.WithTimeout(context.Background(), goneContainerReadTimeout)
 		defer cancel()
 		cause := fmt.Errorf("bd init failed: the test Dolt container is gone: %v: %s", err, goneContainerDetail(ctx, state, logTail))
-		v.record(cause)
-		t.Fatalf("%v", cause)
+		// Deciding and recording are one step, so a concurrent caller that loses
+		// the race fails with the cause kept, not its own.
+		t.Fatalf("%v", v.firstOrRecord(cause))
 		return
 	}
 	t.Fatalf("bd init failed: %v", err)
