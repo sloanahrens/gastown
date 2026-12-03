@@ -78,8 +78,8 @@ var pinnedKeywords = map[string]struct{ Title, Claim []string }{
 		Claim: []string{"secret", "password", "credential", "token", "captured"},
 	},
 	"script-holds-logic": {
-		Title: []string{"shell script", "script", ".sh", "python"},
-		Claim: []string{"script", "shell"},
+		Title: []string{"shell script", "new script", "python script", "bash script", ".sh file", ".py file"},
+		Claim: []string{"shell script", "new script", "python script", "bash script", "adds a script"},
 	},
 	"unverified-claim": {
 		Title: []string{"no shown output", "without output", "no output", "unfalsifiable", "verification claim", "says it passed"},
@@ -236,6 +236,45 @@ func TestClassifyWallClockNeedsASleep(t *testing.T) {
 		if got := Classify(tc.f); got != tc.want {
 			t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.f.Title, tc.f.Claim, got, tc.want)
 		}
+	}
+}
+
+// notScriptHoldsLogic is the want of a row that may join any class but script-holds-logic.
+const notScriptHoldsLogic = "not script-holds-logic"
+
+// TestClassifyScriptNeedsAScript: a finding that only names a description or a
+// scripts/ path is not a report that a script holds logic, so it joins any class
+// but script-holds-logic; a finding that says a shell, bash or python script was
+// added still joins it.
+func TestClassifyScriptNeedsAScript(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		f    land.ReviewFindingText
+		want string // the class it joins, or notScriptHoldsLogic for any other
+	}{
+		{"the word script inside description", land.ReviewFindingText{
+			Title: "report's --date flag is not mentioned",
+			Claim: "The README's one-sentence description of the run directory does not say this.",
+		}, notScriptHoldsLogic},
+		{"check scripts under scripts/", land.ReviewFindingText{
+			Title: "Gate commands not executed in this review",
+			Claim: "The bead's gate (go vet ./cmd/bd and two check scripts under the scripts directory: see scripts/check-versions.sh, see scripts/check-build-tags.sh) was not run during this review.",
+		}, notScriptHoldsLogic},
+		{"a scripts/ path in a commit message", land.ReviewFindingText{
+			Title: "Pin sha not independently verified against origin/main",
+			Claim: "The commit message says `./<scripts directory>/generate-cli-docs.sh --check` passed (see scripts/generate-cli-docs.sh) against it; that result is not re-run here.",
+		}, notScriptHoldsLogic},
+		{"a shell script holds the parser", land.ReviewFindingText{Title: "new parsing logic added to a shell script"}, "script-holds-logic"},
+		{"a python script parses the log", land.ReviewFindingText{Title: "a new python script parses the log"}, "script-holds-logic"},
+		{"the new script holds the parser", land.ReviewFindingText{Claim: "the new script holds the parser"}, "script-holds-logic"},
+	}
+	for _, tc := range cases {
+		got := Classify(tc.f)
+		if got == tc.want || (tc.want == notScriptHoldsLogic && got != "script-holds-logic") {
+			continue
+		}
+		t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.f.Title, tc.f.Claim, got, tc.want)
 	}
 }
 
