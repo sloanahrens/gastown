@@ -117,27 +117,22 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 	result := &SafetyCheckResult{
 		Polecat: fmt.Sprintf("%s/%s", rigName, polecatName),
 	}
-	// Facts for reusableSeatBlockedOnlyByCleanup; false when there is no agent bead.
+	// Facts for reusableSeatBlockedOnlyByCleanup; false when there is no intent record.
 	var hookSafe, gitSafe, beadTerminal bool
 
 	// Get polecat info for branch name
 	polecatInfo, infoErr := getPolecat(polecatName)
 
-	// Check 1: Unpushed commits via cleanup_status or git state
-	agentBeadID := polecatBeadIDForRig(r, rigName, polecatName)
-	agentIssue, beadFields, beadErr := beads.GetAgentBead(bd, agentBeadID)
-	if beadErr != nil {
-		beadFields = nil // a failed read contributes no fields
-	}
-	// The intent record decides the seat's agent fields, falling back to the
-	// agent bead when it is silent; an unreadable record refuses the check
-	// instead of falling through to git (gt-u955yi).
-	fields, seatErr := sandboxEnv.readSeatFields(filepath.Dir(r.Path), rigName, polecatName, beadFields)
+	// Check 1: Unpushed commits via cleanup_status or git state. The intent
+	// record alone decides the seat's agent fields: a silent record falls through
+	// to git, and an unreadable record refuses the check instead (gt-u955yi).
+	// The agent bead is retired, so it is not read here.
+	fields, seatErr := sandboxEnv.readSeatFields(filepath.Dir(r.Path), rigName, polecatName, nil)
 
 	if seatErr != nil {
 		result.Reasons = append(result.Reasons, fmt.Sprintf("seat_record lookup_error: %v", seatErr))
 	} else if fields == nil {
-		// No agent bead and no intent record - fall back to git check
+		// No intent record - fall back to git check
 		if infoErr == nil && polecatInfo != nil {
 			gitState, gitErr := getGitState(polecatInfo.ClonePath)
 			result.GitState = gitState
@@ -159,7 +154,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 			currentIssue = polecatInfo.Issue
 		}
 		sourceHint := agentSourceIssueHint(currentIssue, fields)
-		hookBead := agentHookBead(agentIssue, fields)
+		hookBead := agentHookBead(nil, fields)
 		// A sandbox seat's host worktree is a stale leftover: its git state is the
 		// gateway's answer, and the host clone is never measured (gt-qq6rg.2).
 		sandboxLive, sandboxed := sandboxEnv.probe(strings.TrimSpace(fields.Agent), polecatSessionNameIn(rigName, polecatName))
