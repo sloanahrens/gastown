@@ -2280,9 +2280,11 @@ type PolecatPool struct {
 	// decodes.
 	Mode string `json:"mode,omitempty"`
 	// ShapeGate is what the dispatcher does with a candidate's shape lint
-	// (`gt spec lint`, gt-mmsr2) before it slings it: "off" runs no lint,
-	// "warn" slings the bead anyway and leaves the verdict on it as a
-	// comment, "refuse" skips the bead and labels it (gt-cq5gb). Default
+	// (`gt spec lint`, gt-mmsr2) before it slings it: "off" runs no lint;
+	// "warn" holds a refused bead with one SHAPE comment and no label, and
+	// holds a bead that needs planning under needs-planning; "refuse" holds
+	// a refused bead and labels it needs-shape (gt-cq5gb). A bead labeled
+	// spec-shape-waived is slung under any gate. Default
 	// "warn": a day of data before the overseer flips it to refuse.
 	ShapeGate string `json:"shape_gate,omitempty"`
 }
