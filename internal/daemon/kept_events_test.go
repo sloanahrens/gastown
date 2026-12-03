@@ -3,15 +3,19 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
 	"github.com/steveyegge/gastown/internal/testutil"
 )
@@ -121,6 +125,98 @@ func TestKeepEventsFromTheAttentionTick(t *testing.T) {
 		path := keptEventsPath(f.d.config.TownRoot)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("a tick with no transition left %s behind: stat returned %v", path, err)
+		}
+	})
+}
+
+// TestKeepEventsFromALandingRejection: a refusal the rig's landing worker
+// records leaves one warn alert in the town's events file, and a refusal with
+// no bead id keeps nothing (gt-j8w2fk).
+func TestKeepEventsFromALandingRejection(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 6, 0, 0, 0, time.UTC)
+	const bead = "gt-abc"
+
+	// rejectionFixture builds the rig's landing worker through the production
+	// builder, so the hook under test is the one the daemon sets on its Lander.
+	rejectionFixture := func(t *testing.T, logs *bytes.Buffer) (*Daemon, *land.Lander) {
+		t.Helper()
+		townRoot := t.TempDir()
+		promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
+		writeRigsJSON(t, townRoot, []string{"gastown"})
+		d := newForgejoPromoteDaemon(t, townRoot, "")
+		d.logger = log.New(logs, "", 0)
+		d.clock = clockwork.NewFakeClockAt(now)
+		w, err := d.newRigLandingWorker("gastown")
+		if err != nil {
+			t.Fatalf("newRigLandingWorker: %v", err)
+		}
+		lander, ok := w.Lander.(*land.Lander)
+		if !ok {
+			t.Fatalf("worker Lander = %T, want *land.Lander", w.Lander)
+		}
+		if lander.Rejected == nil {
+			t.Fatal("the rig's landing worker sets no Rejected hook: a refusal reaches no events file")
+		}
+		return d, lander
+	}
+
+	t.Run("a landing rejection leaves one alert in the events file", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		d, lander := rejectionFixture(t, &logs)
+
+		lander.Rejected(land.Work{BeadID: bead, Rig: "gastown"},
+			land.Rejection{Kind: land.RejectGate, Reason: "gate red on internal/daemon"})
+
+		got := keptEventsAt(t, d.config.TownRoot)
+		if len(got) != 1 || !got[0].At.Equal(now) {
+			t.Fatalf("events file = %+v, want one alert at the daemon clock %v", got, now)
+		}
+		a := got[0]
+		a.At = now
+		want := dashboard.Alert{
+			ID:    fmt.Sprintf("reject-%s-gate-%d", bead, now.UnixNano()),
+			At:    now,
+			Level: dashboard.LevelWarn,
+			Key:   "reject:gt-abc:gate",
+			Title: "a landing was rejected (gate)",
+			Text:  "gt-abc: rejected (gate): gate red on internal/daemon",
+			Bead:  bead,
+		}
+		if a != want {
+			t.Fatalf("alert = %+v, want %+v", a, want)
+		}
+	})
+
+	t.Run("a rejection with no bead keeps nothing", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		d, lander := rejectionFixture(t, &logs)
+
+		lander.Rejected(land.Work{}, land.Rejection{Kind: land.RejectGate, Reason: "gate red"})
+
+		path := keptEventsPath(d.config.TownRoot)
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("a rejection with no bead left %s behind: stat returned %v", path, err)
+		}
+		if !strings.Contains(logs.String(), "no bead id") {
+			t.Fatalf("a rejection with no bead was not logged: %q", logs.String())
+		}
+	})
+
+	t.Run("a long reason is clipped to 300 characters", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		d, lander := rejectionFixture(t, &logs)
+		reason := strings.Repeat("x", 400)
+
+		lander.Rejected(land.Work{BeadID: bead}, land.Rejection{Kind: land.RejectGate, Reason: reason})
+
+		got := keptEventsAt(t, d.config.TownRoot)
+		full := bead + ": rejected (gate): " + reason
+		if len(got) != 1 || got[0].Text != full[:300] {
+			t.Fatalf("events file = %+v, want one alert with the text cut to 300 characters", got)
 		}
 	})
 }
