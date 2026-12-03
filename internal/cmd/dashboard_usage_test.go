@@ -75,9 +75,8 @@ func writeUsageState(t *testing.T, usageRoot string, at time.Time) {
 	setUsageMtime(t, path, at)
 }
 
-// The reading the panel draws: the records the scan wrote, the scan's own
-// state file and the sessions it could not match, and nothing that is not a
-// record.
+// The reading the panel draws: the records the scan wrote and the scan's own
+// state file, and nothing that is not a record.
 func TestUsageReaderAggregatesTheRecordsDirectory(t *testing.T) {
 	t.Parallel()
 
@@ -91,10 +90,6 @@ func TestUsageReaderAggregatesTheRecordsDirectory(t *testing.T) {
 
 	usageRoot := filepath.Dir(records)
 	writeUsageState(t, usageRoot, usageReaderNow.Add(-3*time.Hour))
-	unmatched := "one session\nanother session\n\n"
-	if err := os.WriteFile(filepath.Join(usageRoot, usageUnmatchedFile), []byte(unmatched), 0o644); err != nil {
-		t.Fatal(err)
-	}
 
 	u := newDashUsageReader(root).read(usageReaderNow)
 
@@ -114,9 +109,6 @@ func TestUsageReaderAggregatesTheRecordsDirectory(t *testing.T) {
 	// the panel's stamp is the newest record's end instead.
 	if want := usageReaderNow.Add(-time.Hour).UTC().Format(time.RFC3339); u.AsOf != want {
 		t.Errorf("as of = %q, want the newest record's end %q", u.AsOf, want)
-	}
-	if u.Unmatched != 2 {
-		t.Errorf("unmatched = %d, want the file's two sessions", u.Unmatched)
 	}
 }
 
@@ -308,7 +300,7 @@ func TestUsageReaderTellsAnEmptyDayFromAnUnreadableOne(t *testing.T) {
 	if u.Unavailable {
 		t.Errorf("an empty records directory read as unavailable: %+v", u)
 	}
-	if len(u.TopBeads) != 0 || u.Skipped != 0 || u.Incomplete != 0 || u.Unmatched != 0 {
+	if len(u.TopBeads) != 0 || u.Skipped != 0 || u.Incomplete != 0 {
 		t.Errorf("an empty day is not empty: %+v", u)
 	}
 	// With no record there is no instant to draw the stamp from.

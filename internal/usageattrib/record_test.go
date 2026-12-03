@@ -845,7 +845,7 @@ func TestRecordIsReadByTheConsumers(t *testing.T) {
 	// The dashboard's payload is folded from the decoded records by AggregateUsage, the same
 	// function the reader calls. internal/cmd's reader itself is unexported and not reachable here.
 	now := time.Date(2026, 10, 12, 20, 0, 0, 0, time.UTC)
-	u := dashboard.AggregateUsage([]dashboard.UsageRecord{decoded}, now, 0)
+	u := dashboard.AggregateUsage([]dashboard.UsageRecord{decoded}, now)
 	var calls, uncached int64
 	for _, row := range u.ByClassModel {
 		calls += row.Calls

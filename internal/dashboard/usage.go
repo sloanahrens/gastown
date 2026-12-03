@@ -113,9 +113,6 @@ type Usage struct {
 	DeepReviewRuns []UsageDeepReviewRow `json:"deep_review_runs"`
 	TopBeads       []UsageTopBead       `json:"top_beads"`
 	Over20         []UsageOver20Bead    `json:"over20"`
-	// Unmatched counts the transcript sessions the scan could match to no bead.
-	// The reader reads it off unmatched.jsonl.
-	Unmatched int `json:"unmatched"`
 	// Incomplete counts the records still marked incomplete: runs that never
 	// finished, whose totals would understate the day.
 	Incomplete int `json:"incomplete"`
@@ -142,10 +139,9 @@ type Usage struct {
 // records carry no cost estimate, so the estimate cannot order them, while
 // DeepSeek's estimate is a rate over those same tokens and so separates the
 // records that spent them equally.
-func AggregateUsage(recs []UsageRecord, now time.Time, unmatched int) Usage {
+func AggregateUsage(recs []UsageRecord, now time.Time) Usage {
 	u := Usage{
 		Window:         usageWindowName,
-		Unmatched:      unmatched,
 		ByClassModel:   []UsageClassModelRow{},
 		DeepReviewRuns: []UsageDeepReviewRow{},
 		TopBeads:       []UsageTopBead{},
