@@ -61,7 +61,7 @@ func (s *seatShadowTown) agentBead(rig, name, agent, hook string) {
 	}
 	if _, err := s.db.Create(beads.CreateOptions{
 		ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(id, &beads.AgentFields{
+		Description: legacyAgentDescription(beads.AgentFields{
 			RoleType: "polecat", Rig: rig, AgentState: "working", HookBead: hook, Agent: agent,
 		}),
 	}); err != nil {

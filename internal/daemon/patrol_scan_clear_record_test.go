@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,12 +18,41 @@ import (
 var clearSeat = intent.Seat{Rig: "myr", Role: constants.RolePolecat, Name: "mycat"}
 var clearEnded = time.Date(2026, 11, 29, 13, 5, 0, 0, time.UTC)
 
+// legacyAgentDescription renders the key: value lines the retired agent-bead
+// formatter wrote, so a test can still seed the agent bead its fixture needs:
+// the production AgentRecord fallback parses these lines from the description.
+func legacyAgentDescription(f beads.AgentFields) string {
+	lines := []string{"role_type: " + f.RoleType, "agent_state: " + f.AgentState}
+	if f.Rig != "" {
+		lines = append(lines, "rig: "+f.Rig)
+	}
+	if f.HookBead != "" {
+		lines = append(lines, "hook_bead: "+f.HookBead)
+	}
+	if f.CleanupStatus != "" {
+		lines = append(lines, "cleanup_status: "+f.CleanupStatus)
+	}
+	if f.Agent != "" {
+		lines = append(lines, "agent: "+f.Agent)
+	}
+	if f.Branch != "" {
+		lines = append(lines, "branch: "+f.Branch)
+	}
+	if f.ExitType != "" {
+		lines = append(lines, "exit_type: "+f.ExitType)
+	}
+	if f.LastSourceIssue != "" {
+		lines = append(lines, "last_source_issue: "+f.LastSourceIssue)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // clearTown files the seat's agent bead and returns a host, its fake, the town and the bead id.
 func clearTown(t *testing.T, state, exit string) (*patrolScanHost, *beadsfake.Fake, string, string) {
 	t.Helper()
 	town, db := t.TempDir(), beadsfake.New()
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "myr"), "myr", "mycat")
-	db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription("mycat", &beads.AgentFields{RoleType: constants.RolePolecat, Rig: "myr", AgentState: state, ExitType: exit})})
+	db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(beads.AgentFields{RoleType: constants.RolePolecat, Rig: "myr", AgentState: state, ExitType: exit})})
 	return &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}}, openRecoveryBeads: func([]string) beads.Client { return db }}, db, town, id
 }
 
@@ -91,8 +121,11 @@ func wantBead(t *testing.T, db *beadsfake.Fake, id, state, exit string) {
 	if err != nil {
 		t.Fatalf("show the agent bead: %v", err)
 	}
-	if f := beads.ParseAgentFields(is.Description); f == nil || string(beads.AgentState(f.AgentState)) != state || f.ExitType != exit {
-		t.Fatalf("agent bead fields = %+v; want state %q exit %q", f, state, exit)
+	desc := is.Description
+	if !strings.Contains(desc, "agent_state: "+state) ||
+		(exit == "" && strings.Contains(desc, "exit_type:")) ||
+		(exit != "" && !strings.Contains(desc, "exit_type: "+exit)) {
+		t.Fatalf("agent bead description = %q; want state %q exit %q", desc, state, exit)
 	}
 }
 

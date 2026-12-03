@@ -139,7 +139,7 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 			fields := agentBeadRetireFields
 			fields.Rig = rig
 			fields.HookBead = tc.beadHook
-			bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
+			bd.db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(fields)})
 			got, err := h.AgentRecord(rig, name)
 			if err != nil {
 				t.Fatalf("AgentRecord: %v", err)
@@ -168,7 +168,7 @@ func TestAgentBeadRetireRecordFallbackNoHook(t *testing.T) {
 	fields := agentBeadRetireFields
 	fields.Rig = rig
 	fields.HookBead = "gt-hook"
-	bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
+	bd.db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(fields)})
 	got, err := h.AgentRecord(rig, name)
 	if err != nil {
 		t.Fatalf("AgentRecord: %v", err)
@@ -225,7 +225,7 @@ func TestAgentBeadRetireEquivalence(t *testing.T) {
 				AgentState: tc.state, ExitType: tc.exit, CleanupStatus: tc.cleanup, LastSourceIssue: last}
 			beadAt := retireFactsNow.Add(time.Minute)
 			bd.db.Seed(beads.Issue{ID: id, UpdatedAt: beadAt.Format(time.RFC3339),
-				Description: beads.FormatAgentDescription(tc.seat, &fields)})
+				Description: legacyAgentDescription(fields)})
 			got, err := h.AgentRecord(rig, tc.seat)
 			if err != nil {
 				t.Fatalf("AgentRecord: %v", err)

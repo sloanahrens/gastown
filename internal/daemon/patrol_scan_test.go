@@ -119,7 +119,7 @@ func TestPatrolScanAgentRecordReadsTheBead(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
 	const id = "gt-myr-polecat-mycat"
-	bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription("mycat", &beads.AgentFields{
+	bd.db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(beads.AgentFields{
 		RoleType:        constants.RolePolecat,
 		Rig:             "myr",
 		AgentState:      "stuck",
@@ -289,10 +289,10 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 	db := beadsfake.New()
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "myr"), "myr", "mycat")
 	moved := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "myr"), "myr", "moved")
-	db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription("mycat", &beads.AgentFields{
+	db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(beads.AgentFields{
 		RoleType: constants.RolePolecat, Rig: "myr", AgentState: "stuck", ExitType: done.ExitEscalated,
 		HookBead: "", LastSourceIssue: "be-src"})})
-	db.Seed(beads.Issue{ID: moved, Description: beads.FormatAgentDescription("moved", &beads.AgentFields{
+	db.Seed(beads.Issue{ID: moved, Description: legacyAgentDescription(beads.AgentFields{
 		RoleType: constants.RolePolecat, Rig: "myr", AgentState: "stuck", ExitType: done.ExitEscalated})})
 	h := &patrolScanHost{
 		d:                 &Daemon{config: &Config{TownRoot: townRoot}},
@@ -309,12 +309,11 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := beads.ParseAgentFields(is.Description)
-	if beads.AgentState(f.AgentState) != beads.AgentStateStuck || f.ExitType != done.ExitEscalated {
-		t.Fatalf("agent bead = state %q exit %q, want it left stuck and escalated", f.AgentState, f.ExitType)
+	if !strings.Contains(is.Description, "agent_state: stuck") || !strings.Contains(is.Description, "exit_type: "+done.ExitEscalated) {
+		t.Fatalf("agent bead description = %q, want it left stuck and escalated", is.Description)
 	}
-	if f.LastSourceIssue != "be-src" {
-		t.Fatalf("last_source_issue = %q; the clear must leave the bead alone", f.LastSourceIssue)
+	if !strings.Contains(is.Description, "last_source_issue: be-src") {
+		t.Fatalf("agent bead description = %q; the clear must leave the bead alone", is.Description)
 	}
 	wantRecord(t, townRoot, "", "")
 
@@ -331,8 +330,8 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := beads.ParseAgentFields(is.Description).AgentState; got != "stuck" {
-		t.Fatalf("moved seat state = %q, want it left stuck", got)
+	if !strings.Contains(is.Description, "agent_state: stuck") {
+		t.Fatalf("moved seat description = %q, want it left stuck", is.Description)
 	}
 	// A seat with no agent bead is cleared and answers true: the bead is never
 	// read to decide.
@@ -350,7 +349,7 @@ func TestPatrolScanClearStuckExitDeferred(t *testing.T) {
 	townRoot := t.TempDir()
 	db := beadsfake.New()
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "myr"), "myr", "mycat")
-	db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription("mycat", &beads.AgentFields{
+	db.Seed(beads.Issue{ID: id, Description: legacyAgentDescription(beads.AgentFields{
 		RoleType: constants.RolePolecat, Rig: "myr", AgentState: "stuck", ExitType: done.ExitDeferred,
 		LastSourceIssue: "be-src"})})
 	h := &patrolScanHost{
@@ -370,10 +369,9 @@ func TestPatrolScanClearStuckExitDeferred(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := beads.ParseAgentFields(is.Description)
-	if beads.AgentState(f.AgentState) != beads.AgentStateStuck || f.ExitType != done.ExitDeferred || f.LastSourceIssue != "be-src" {
-		t.Fatalf("agent bead = state %q exit %q source %q, want it left stuck and deferred with its source kept",
-			f.AgentState, f.ExitType, f.LastSourceIssue)
+	if !strings.Contains(is.Description, "agent_state: stuck") || !strings.Contains(is.Description, "exit_type: "+done.ExitDeferred) ||
+		!strings.Contains(is.Description, "last_source_issue: be-src") {
+		t.Fatalf("agent bead description = %q, want it left stuck and deferred with its source kept", is.Description)
 	}
 }
 
