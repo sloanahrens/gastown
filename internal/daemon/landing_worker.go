@@ -727,6 +727,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	// no-transcript note is logged once for it.
 	usage := d.omUsageSinkFor(townRoot)
 	lander := newRigLander(rigPath, townRoot)
+	// Each refusal the lander records is kept as an alert in the town's events
+	// file (gt-j8w2fk).
+	lander.Rejected = d.keepRejection
 	lander.Repo = repo
 	lander.Remote = landingRemote
 	lander.WorkRoot = workRoot
