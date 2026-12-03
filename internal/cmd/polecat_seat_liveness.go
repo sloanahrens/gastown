@@ -26,13 +26,21 @@ type liveSeatCounter func(polecatName string) bool
 // affirmative "gone" (polecat.SandboxSeatGitState's live source) does not: a
 // sandbox seat's directory is a seed worktree the sandbox never writes to, so
 // nothing live is left behind it (gt-xlazq).
+//
+// After the bead read, mgr.SeatFields answers the seat's agent fields: the
+// intent record first, the bead fields only when it is silent, and a record
+// that cannot be read returns true without asking the probe.
 func newLiveSeatCounter(mgr *polecat.Manager, agentBeadID func(polecatName string) string,
 	sessionName func(polecatName string) string, probe sandboxSeatProbe) liveSeatCounter {
 	return func(name string) bool {
 		if mgr == nil || probe == nil {
 			return true
 		}
-		_, fields, err := mgr.ReadAgentBead(agentBeadID(name))
+		_, beadFields, err := mgr.ReadAgentBead(agentBeadID(name))
+		if err != nil || beadFields == nil {
+			return true
+		}
+		fields, err := mgr.SeatFields(name, beadFields)
 		if err != nil || fields == nil {
 			return true
 		}
