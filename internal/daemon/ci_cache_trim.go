@@ -129,13 +129,16 @@ const (
 // whole module directories under pkg/mod, trimmed by the module programs, not
 // single files; such a volume is always capped. lru marks a volume trimmed by
 // the least-recently-used program: its cap is no constant in this table but the
-// setting ci_gocache_cap_bytes, which the pass copies into the row it runs.
+// setting ci_gocache_cap_bytes, which the pass copies into the row it runs. npm
+// marks a capped file volume whose apply empties the npm index when it removes
+// content; its dry run still lists.
 type ciCacheVolume struct {
 	name    string
 	root    string
 	capKiB  int64
 	modules bool
 	lru     bool
+	npm     bool
 }
 
 // unit names what a volume's trim removes, for its log lines.
@@ -158,7 +161,7 @@ func (v ciCacheVolume) capped() bool {
 // order the first two volumes run in is unchanged.
 var ciCacheVolumes = []ciCacheVolume{
 	{name: ciCacheGocacheVolume, root: ciCacheVolumeRoot(ciCacheGocacheVolume), lru: true},
-	{name: ciCacheNpmVolume, root: ciCacheVolumeRoot(ciCacheNpmVolume), capKiB: ciCacheNpmCapKiB},
+	{name: ciCacheNpmVolume, root: ciCacheVolumeRoot(ciCacheNpmVolume), capKiB: ciCacheNpmCapKiB, npm: true},
 	{name: ciCacheGomodVolume, root: ciCacheVolumeRoot(ciCacheGomodVolume), capKiB: ciCacheGomodCapKiB, modules: true},
 }
 
@@ -368,8 +371,8 @@ fi
 // everything under _cacache/index-v5 in the same pass, decided from the removal's
 // own list; the index directory stays. npm then refetches on a missing index
 // entry, a cold miss, never a stale entry naming content the pass deleted. The
-// count includes the index files. Nothing selects it yet: the next bead wires
-// the ci-npm row to it.
+// count includes the index files. The ci-npm row selects it for the apply; the
+// dry run keeps the list script.
 const ciCacheNpmTrimScript = `set -eu
 root=$1; age=$2; cap=$3
 [ -d "$root" ] || { echo "volume path not found" >&2; exit 3; }
@@ -936,9 +939,11 @@ func ciCacheTrimScriptArgs(script string, v ciCacheVolume, minutes int64, extra 
 // program in both modes, at the cap and the floor: list mode for a dry run, so
 // the list is the files the apply would remove, and apply mode for the removal.
 // A module volume runs its module programs, which take the cap in both modes,
-// since the module dry run lists only what the apply would remove. An apply on a
-// capped file volume passes the cap, and an apply on an uncapped volume runs the
-// age rule alone, exactly as the trim always has. The LRU program's arguments
+// since the module dry run lists only what the apply would remove. An apply on
+// the npm volume runs the npm program, whose removal also empties the npm index;
+// an apply on any other capped file volume passes the cap, and an apply on an
+// uncapped volume runs the age rule alone, exactly as the trim always has. The
+// LRU program's arguments
 // are refused when they cannot be built from digits, never passed on.
 func ciCacheTrimProgram(mode string, v ciCacheVolume, minutes int64) ([]string, error) {
 	capArg := strconv.FormatInt(v.capKiB, 10)
@@ -954,6 +959,8 @@ func ciCacheTrimProgram(mode string, v ciCacheVolume, minutes int64) ([]string, 
 		return ciCacheTrimScriptArgs(ciCacheModuleTrimScript, v, minutes, capArg), nil
 	case mode != agentconfig.DiskMaintenanceModeApply:
 		return ciCacheTrimScriptArgs(ciCacheListScript, v, minutes), nil
+	case v.npm:
+		return ciCacheTrimScriptArgs(ciCacheNpmTrimScript, v, minutes, capArg), nil
 	case v.capKiB > 0:
 		return ciCacheTrimScriptArgs(ciCacheCappedTrimScript, v, minutes, capArg), nil
 	default:
