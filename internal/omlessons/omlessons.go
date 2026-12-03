@@ -106,8 +106,8 @@ var classes = []Class{
 	},
 	{
 		ID: "script-holds-logic", Name: "a new script holds the logic", Rule: 8,
-		Title: []string{"shell script", "script", ".sh", "python"},
-		Claim: []string{"script", "shell"},
+		Title: []string{"shell script", "new script", "python script", "bash script", ".sh file", ".py file"},
+		Claim: []string{"shell script", "new script", "python script", "bash script", "adds a script"},
 	},
 	{
 		ID: "unverified-claim", Name: "a verification claim shows no output", Rule: 6,
