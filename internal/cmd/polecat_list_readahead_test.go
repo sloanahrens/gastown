@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // readAheadBd answers the seat build from fixtures and records each batched
@@ -52,21 +54,21 @@ func (b *readAheadBd) run(_ context.Context, _ string, args []string) ([]byte, [
 	return []byte("[]"), nil, nil
 }
 
-// seatReadAheadBuild lays out one nux seat whose agent bead carries ids no seat
-// read returns, so a bd call naming one took a seat field from the bead.
+// seatReadAheadBuild lays out one nux seat whose record names ids no seat read
+// returns, and an agent bead that names none, so a bd call naming a record id
+// took a seat field from the record rather than the seat read.
 func seatReadAheadBuild(t *testing.T) (string, *rig.Rig, *readAheadBd) {
 	t.Helper()
 	rigPath := routeRigTown(t, "")
 	seatBuildWorktree(t, rigPath)
 	r := &rig.Rig{Name: "gastown", Path: rigPath}
+	seatrecord.Write(t, filepath.Dir(rigPath), "gastown", "nux", seatrecord.Fields{
+		AgentState: "working", HookBead: "gt-bead-hook", LastSourceIssue: "gt-bead-source",
+	})
 	agent, err := json.Marshal([]*beads.Issue{{
 		ID:     polecatBeadIDForRig(r, "gastown", "nux"),
 		Status: string(beads.StatusOpen),
 		Labels: []string{"gt:agent"},
-		Description: beads.FormatAgentDescription("Polecat nux", &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateWorking),
-			HookBead: "gt-bead-hook", LastSourceIssue: "gt-bead-source",
-		}),
 	}})
 	if err != nil {
 		t.Fatalf("marshal the agent bead: %v", err)

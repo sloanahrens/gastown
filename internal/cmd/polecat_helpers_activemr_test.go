@@ -8,20 +8,18 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
-// An active_mr on the agent bead adds no reason and sets no ActiveMR, even when
-// the MR it names is open (gt-ckbj4y).
+// A seat whose record names no active_mr adds no reason and sets no ActiveMR;
+// the field is not one a record holds, even with an open MR bead present
+// (gt-ckbj4y).
 func TestPolecatSafetyActiveMRIgnored(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	fake := mrlessBeads{beadsfake.New()}
-	agentID := polecatBeadIDForRig(r, "gastown", "slate")
-	fields := &beads.AgentFields{RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateIdle), CleanupStatus: string(polecat.CleanupClean), ActiveMR: "gt-mr1"}
-	if _, err := fake.Create(beads.CreateOptions{ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1, Description: beads.FormatAgentDescription(agentID, fields)}); err != nil {
-		t.Fatal(err)
-	}
+	seatrecord.Write(t, town, "gastown", "slate", seatrecord.Fields{AgentState: "done", CleanupStatus: "clean"})
 	fake.Seed(beads.Issue{ID: "gt-mr1", Status: "open"})
 	env := sandboxSeatEnv{probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false }}
 	get := func(string) (*polecat.Polecat, error) { return &polecat.Polecat{Name: "slate"}, nil }
