@@ -128,6 +128,7 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 		wantBeadRead bool
 	}{
 		{name: "facts that answer build the record with no agent bead read", facts: answer, want: fromFacts},
+		// The two rows that read the bead drive the fallback: the bead that deletes the fallback deletes them.
 		{name: "facts that cannot answer read the agent bead", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
 		{name: "a recorded turn state and an empty work bead answer no hook", beadHook: "gt-hook", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
 	}
@@ -168,6 +169,7 @@ func TestAgentBeadRetireRecordFallbackNoHook(t *testing.T) {
 	fields := agentBeadRetireFields
 	fields.Rig = rig
 	fields.HookBead = "gt-hook"
+	// This seed drives the bead fallback: the bead that deletes the fallback deletes it.
 	bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
 	got, err := h.AgentRecord(rig, name)
 	if err != nil {
@@ -218,7 +220,7 @@ func TestAgentBeadRetireEquivalence(t *testing.T) {
 				t.Fatalf("agentRecordFromFacts(%+v) answered false, want the shape's record", facts)
 			}
 
-			// Zero facts cannot answer, so AgentRecord reads the seeded bead.
+			// Zero facts cannot answer, so AgentRecord reads the seeded bead: this row drives the fallback, and the bead that deletes the fallback deletes it.
 			h, bd := recordFromIntentHost(t, rig, tc.seat, seatfacts.Facts{})
 			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, tc.seat)
 			fields := beads.AgentFields{RoleType: constants.RolePolecat, Rig: rig, HookBead: work,

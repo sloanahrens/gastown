@@ -17,12 +17,13 @@ import (
 var clearSeat = intent.Seat{Rig: "myr", Role: constants.RolePolecat, Name: "mycat"}
 var clearEnded = time.Date(2026, 11, 29, 13, 5, 0, 0, time.UTC)
 
-// clearTown files the seat's agent bead and returns a host, its fake, the town and the bead id.
-func clearTown(t *testing.T, state, exit string) (*patrolScanHost, *beadsfake.Fake, string, string) {
+// clearTown returns a host, an empty fake, the town and the seat's bead id. It
+// seeds nothing: the clear decides from the intent record alone, so a fixture
+// writes that record (seedTurn) and no test needs an agent bead.
+func clearTown(t *testing.T) (*patrolScanHost, *beadsfake.Fake, string, string) {
 	t.Helper()
 	town, db := t.TempDir(), beadsfake.New()
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, "myr"), "myr", "mycat")
-	db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription("mycat", &beads.AgentFields{RoleType: constants.RolePolecat, Rig: "myr", AgentState: state, ExitType: exit})})
 	return &patrolScanHost{d: &Daemon{config: &Config{TownRoot: town}}, openRecoveryBeads: func([]string) beads.Client { return db }}, db, town, id
 }
 
@@ -85,17 +86,6 @@ func seedTurnName(t *testing.T, town, name, turnState, exit string) {
 	}
 }
 
-func wantBead(t *testing.T, db *beadsfake.Fake, id, state, exit string) {
-	t.Helper()
-	is, err := db.Show(id)
-	if err != nil {
-		t.Fatalf("show the agent bead: %v", err)
-	}
-	if f := beads.ParseAgentFields(is.Description); f == nil || string(beads.AgentState(f.AgentState)) != state || f.ExitType != exit {
-		t.Fatalf("agent bead fields = %+v; want state %q exit %q", f, state, exit)
-	}
-}
-
 func wantRecord(t *testing.T, town, state, exit string) {
 	t.Helper()
 	rec, err := intent.Read(town, clearSeat)
@@ -112,20 +102,19 @@ func wantNoBeadCalls(t *testing.T, c *beadCallCounter) {
 }
 
 // TestAgentBeadRetireClearStuckExit: a record that reads stuck with the wanted
-// exit clears with no agent-bead call at all, and the bead keeps reading stuck
-// whatever it says.
+// exit clears with no agent-bead call at all, clearing the turn and exit while
+// the record keeps the work bead the turn ran on.
 func TestAgentBeadRetireClearStuckExit(t *testing.T) {
 	t.Parallel()
-	h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
+	h, db, town, _ := clearTown(t)
 	calls := countBeadCalls(h, db)
 	seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
 	if changed, err := h.ClearStuckExit("myr", "mycat", done.ExitEscalated); err != nil || !changed {
 		t.Fatalf("ClearStuckExit = %v, %v; want true, nil", changed, err)
 	}
 	wantNoBeadCalls(t, calls)
-	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
-	if rec, err := intent.Read(town, clearSeat); err != nil || rec.TurnState != "" || rec.ExitType != "" || !rec.TurnEndedAt.Equal(clearEnded) {
-		t.Fatalf("record = %+v (read error %v); want turn and exit empty, TurnEndedAt %s", rec, err, clearEnded)
+	if rec, err := intent.Read(town, clearSeat); err != nil || rec.TurnState != "" || rec.ExitType != "" || !rec.TurnEndedAt.Equal(clearEnded) || rec.LastWorkBead != "gt-work" {
+		t.Fatalf("record = %+v (read error %v); want turn and exit empty, TurnEndedAt %s and last work bead gt-work", rec, err, clearEnded)
 	}
 	if err := intent.IngestTurnEnd(town, clearSeat, intent.TurnEnd{TurnState: string(beads.AgentStateStuck), ExitType: done.ExitEscalated}, clearEnded, "gt done", clearEnded.Add(time.Minute)); err != nil {
 		t.Fatalf("IngestTurnEnd = %v, want nil", err)
@@ -150,7 +139,7 @@ func TestAgentBeadRetireClearStuckExitNoMatchAndError(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
+			h, db, town, _ := clearTown(t)
 			calls := countBeadCalls(h, db)
 			if tc.seed {
 				seedTurn(t, town, tc.state, tc.exit)
@@ -170,7 +159,6 @@ func TestAgentBeadRetireClearStuckExitNoMatchAndError(t *testing.T) {
 				t.Fatalf("ClearStuckExit = %v, %v; want false, nil", changed, err)
 			}
 			wantNoBeadCalls(t, calls)
-			wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
 			if tc.unreadable {
 				if after, err := os.ReadFile(clearSeat.Path(town)); err != nil || string(after) != string(broken) {
 					t.Fatalf("unreadable record rewritten to %s (read error %v)", after, err)
@@ -201,7 +189,7 @@ func TestAgentBeadRetireClearStuckExitRecordAnswers(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitDeferred)
+			h, db, town, id := clearTown(t)
 			calls := countBeadCalls(h, db)
 			calls.agentID = id
 			h.d.openWorkBeads = func([]string, time.Duration) workBeadReader { return calls }
@@ -226,10 +214,10 @@ func TestAgentBeadRetireClearStuckExitRecordAnswers(t *testing.T) {
 }
 
 // TestTurnEndClearFails: an unwritable record errors with its file and the
-// agent bead unchanged, and a retry after repair clears it.
+// record unchanged, and a retry after repair clears it.
 func TestTurnEndClearFails(t *testing.T) {
 	t.Parallel()
-	h, db, town, id := clearTown(t, string(beads.AgentStateStuck), done.ExitEscalated)
+	h, db, town, _ := clearTown(t)
 	calls := countBeadCalls(h, db)
 	seedTurn(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
 	// A file where the record's lock directory belongs fails the record write.
@@ -244,7 +232,6 @@ func TestTurnEndClearFails(t *testing.T) {
 		t.Fatalf("ClearStuckExit = %v, %v; want false, an error", changed, err)
 	}
 	wantNoBeadCalls(t, calls)
-	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
 	wantRecord(t, town, string(beads.AgentStateStuck), done.ExitEscalated)
 	if err := os.Remove(blocked); err != nil {
 		t.Fatal(err)
@@ -253,6 +240,5 @@ func TestTurnEndClearFails(t *testing.T) {
 		t.Fatalf("ClearStuckExit after repair = %v, %v; want true, nil", changed, err)
 	}
 	wantNoBeadCalls(t, calls)
-	wantBead(t, db, id, string(beads.AgentStateStuck), done.ExitEscalated)
 	wantRecord(t, town, "", "")
 }
