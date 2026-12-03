@@ -184,7 +184,7 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 		badWorkspace bool
 		// noRecord leaves the sandbox record gone, so the start comes from the ledger.
 		noRecord bool
-		// unreadableLedger makes the seat-end ledger a directory.
+		// unreadableLedger points the seat-end ledger at itself, so its read fails.
 		unreadableLedger bool
 		// wantReason is a refusal the log must name, since a count alone passes without the read.
 		wantReason string
@@ -263,7 +263,7 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 				return []string{path}
 			},
 			wantWrites: 0, wantNotWritten: 1,
-			wantReason: "reading the seat-end ledger",
+			wantReason: "reading its start from the seat-end ledger",
 		},
 		{
 			name: "a town whose workspace map does not parse is logged once and writes nothing",
@@ -297,7 +297,11 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 				f.writeSeatRecordAt(start)
 			}
 			if tt.unreadableLedger {
-				if err := os.MkdirAll(session.SandboxSeatLedgerPath(f.town), 0o755); err != nil {
+				path := session.SandboxSeatLedgerPath(f.town)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Base(path), path); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -320,7 +324,7 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 				},
 			}
 
-			finished := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
+			finished := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Submitted: start, Landed: true}
 			if !f.host.endFinishedSandboxSeat(endRig, endPolecat, finished) {
 				t.Fatal("a usage failure kept the seat")
 			}
