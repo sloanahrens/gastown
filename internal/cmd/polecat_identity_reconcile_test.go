@@ -174,6 +174,126 @@ func TestAgentBeadRetireDryRun(t *testing.T) {
 	})
 }
 
+// rigRowDB is the rig database a --rig-row run reads and deletes from. It
+// records every delete call so a refusal can be shown to have deleted nothing.
+type rigRowDB struct {
+	issue   *beads.Issue
+	fields  *beads.AgentFields
+	readErr error
+	delErr  error
+	deleted []string
+}
+
+func (d *rigRowDB) GetAgentBeadInStoreOnly(string) (*beads.Issue, *beads.AgentFields, error) {
+	return d.issue, d.fields, d.readErr
+}
+
+func (d *rigRowDB) DeleteLegacyAgentBead(id string) error {
+	if d.delErr != nil {
+		return d.delErr
+	}
+	d.deleted = append(d.deleted, id)
+	return nil
+}
+
+// rigRowCase drives one runReconcileRigRow call against the rig fake. Every
+// error must name the ID; wantErr names the deciding phrase.
+type rigRowCase struct {
+	name       string
+	id         string
+	status     beads.IssueStatus
+	fields     *beads.AgentFields
+	absent     bool
+	readErr    error
+	delErr     error
+	apply      bool
+	deleteOnly bool
+	wantErr    string
+	wantOut    string
+	wantNoOut  string
+	wantDelete bool
+}
+
+func runRigRowCases(t *testing.T, cases []rigRowCase) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var issue *beads.Issue
+			if !tc.absent {
+				issue = &beads.Issue{ID: tc.id, Status: string(tc.status)}
+			}
+			db := &rigRowDB{issue: issue, fields: tc.fields, readErr: tc.readErr, delErr: tc.delErr}
+			reads := rigRowStores{pinned: func(string) rigRowStore { return db }}
+			deletes := rigRowDeleteStores{pinned: func(string) rigRowDeleter { return db }}
+			var out bytes.Buffer
+			err := runReconcileRigRow(&out, reads, deletes, setupReconcileTown(t, nil).townRoot, tc.id, tc.apply, tc.deleteOnly)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), tc.id) {
+					t.Fatalf("error = %v, want one naming %q and containing %q", err, tc.id, tc.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("runReconcileRigRow: %v", err)
+			}
+			if tc.wantOut != "" && !strings.Contains(out.String(), tc.wantOut) {
+				t.Errorf("output does not contain %q:\n%s", tc.wantOut, out.String())
+			}
+			if tc.wantNoOut != "" && strings.Contains(out.String(), tc.wantNoOut) {
+				t.Errorf("output must not contain %q:\n%s", tc.wantNoOut, out.String())
+			}
+			if got := len(db.deleted) == 1 && db.deleted[0] == tc.id; got != tc.wantDelete {
+				t.Errorf("deleted = %v, want deleted=%v", db.deleted, tc.wantDelete)
+			}
+		})
+	}
+}
+
+func TestAgentBeadRetireRigRowDeletesFinished(t *testing.T) {
+	t.Parallel()
+	done := &beads.AgentFields{AgentState: string(beads.AgentStateDone)}
+	runRigRowCases(t, []rigRowCase{
+		{name: "apply deletes a closed row", id: garnetID, status: beads.StatusClosed, fields: done, apply: true, deleteOnly: true, wantOut: "deleted " + garnetID + ": rig row removed", wantDelete: true},
+		{name: "apply deletes an open done row", id: garnetID, status: beads.StatusOpen, fields: done, apply: true, deleteOnly: true, wantOut: "deleted " + garnetID, wantDelete: true},
+		{name: "dry run only reports", id: garnetID, status: beads.StatusClosed, fields: done, deleteOnly: true, wantOut: "would delete " + garnetID, wantNoOut: "deleted " + garnetID},
+	})
+}
+
+func TestAgentBeadRetireRigRowRefusesWorkingSeat(t *testing.T) {
+	t.Parallel()
+	runRigRowCases(t, []rigRowCase{
+		{name: "an open working seat is refused", id: garnetID, status: beads.StatusOpen, fields: &beads.AgentFields{AgentState: string(beads.AgentStateWorking)}, apply: true, deleteOnly: true, wantErr: string(beads.AgentStateWorking)},
+		{name: "a closed row still holding a hook is refused", id: garnetID, status: beads.StatusClosed, fields: &beads.AgentFields{AgentState: string(beads.AgentStateDone), HookBead: "gt-work"}, apply: true, deleteOnly: true, wantErr: "hook_bead"},
+	})
+}
+
+func TestAgentBeadRetireRigRowKeepsTownRefusal(t *testing.T) {
+	t.Parallel()
+	// Without --rig-row the town path still refuses a town-routed id, as today.
+	runReconcileCases(t, []reconcileCase{
+		{name: "town path refuses a town-routed record", id: "hq-deacon", apply: true, deleteOnly: true, wantErr: "routes to the town database"},
+	})
+	runRigRowCases(t, []rigRowCase{
+		{name: "rig path refuses a town-routed record", id: "hq-deacon", apply: true, deleteOnly: true, wantErr: "routes to the town database"},
+		{name: "--rig-row without --delete-only is refused", id: garnetID, status: beads.StatusClosed, fields: &beads.AgentFields{AgentState: string(beads.AgentStateDone)}, apply: true, wantErr: "--delete-only"},
+		{name: "--rig-row without an id is refused", id: "", apply: true, deleteOnly: true, wantErr: "an id is required"},
+	})
+}
+
+func TestAgentBeadRetireRigRowRefusesBadRead(t *testing.T) {
+	t.Parallel()
+	runRigRowCases(t, []rigRowCase{
+		{name: "an unreadable row is returned unchanged", id: garnetID, readErr: errors.New("dolt connection refused"), apply: true, deleteOnly: true, wantErr: "reading rig row"},
+		{name: "an absent row is refused", id: garnetID, absent: true, apply: true, deleteOnly: true, wantErr: "not present in its rig database"},
+	})
+}
+
+func TestAgentBeadRetireRigRowDeleteFailure(t *testing.T) {
+	t.Parallel()
+	runRigRowCases(t, []rigRowCase{
+		{name: "a delete failure is returned", id: garnetID, status: beads.StatusClosed, fields: &beads.AgentFields{AgentState: string(beads.AgentStateDone)}, delErr: errors.New("dolt connection refused"), apply: true, deleteOnly: true, wantErr: "deleting rig row"},
+	})
+}
+
 func TestResolveReconcileID(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

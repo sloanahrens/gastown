@@ -17,6 +17,7 @@ import (
 var (
 	polecatIdentityReconcileApply      bool
 	polecatIdentityReconcileDeleteOnly bool
+	polecatIdentityReconcileRigRow     bool
 	polecatIdentityReconcileID         string
 )
 
@@ -33,6 +34,11 @@ A row that still holds work (hook_bead set) or has not finished is refused.
 The delete is store-pinned: an ID the town database does not hold is refused,
 so a live seat whose row is in the rig database is never touched, and bd's
 prefix routing cannot redirect the delete to the rig row (gt-1361).
+
+With --rig-row, --delete-only deletes ONE finished gt:agent row from the rig
+database its ID routes to instead of the town database, for rows the town
+database does not hold. A row that still holds work (hook_bead set) or is not
+finished is refused by the same verdict.
 
 The positional argument accepts:
   <rig>/<name>        polecat worker
@@ -55,6 +61,9 @@ above cannot reconstruct.`,
 		if err != nil {
 			return err
 		}
+		if polecatIdentityReconcileRigRow {
+			return runReconcileRigRow(os.Stdout, rigRowStores{}, rigRowDeleteStores{}, townRoot, id, polecatIdentityReconcileApply, polecatIdentityReconcileDeleteOnly)
+		}
 		return runReconcile(os.Stdout, reconcileStores{}, townRoot, id, polecatIdentityReconcileApply, polecatIdentityReconcileDeleteOnly)
 	},
 }
@@ -62,6 +71,7 @@ above cannot reconstruct.`,
 func init() {
 	polecatIdentityReconcileCmd.Flags().BoolVar(&polecatIdentityReconcileApply, "apply", false, "perform the delete (default is dry-run)")
 	polecatIdentityReconcileCmd.Flags().BoolVar(&polecatIdentityReconcileDeleteOnly, "delete-only", false, "delete the legacy town row; the only supported mode")
+	polecatIdentityReconcileCmd.Flags().BoolVar(&polecatIdentityReconcileRigRow, "rig-row", false, "with --delete-only, delete a finished agent row from its own rig database instead of the town database")
 	polecatIdentityReconcileCmd.Flags().StringVar(&polecatIdentityReconcileID, "id", "", "raw agent bead ID to delete, bypassing <rig>/<name> parsing")
 	polecatIdentityCmd.AddCommand(polecatIdentityReconcileCmd)
 }
@@ -170,4 +180,51 @@ func legacyRowRefusal(id string, issue *beads.Issue, fields *beads.AgentFields) 
 		return ""
 	}
 	return fmt.Sprintf("refusing %s: agent_state is %q, not a finished state (done, closed, stuck or deferred)", id, fields.AgentState)
+}
+
+// rigRowDeleter is a pinned rig database as runReconcileRigRow deletes from it.
+type rigRowDeleter interface {
+	DeleteLegacyAgentBead(id string) error
+}
+
+// rigRowDeleteStores opens the rig database a deletable row is deleted from.
+// The zero value is beads.NewPinned; unit tests answer from fakes.
+type rigRowDeleteStores struct {
+	pinned func(dir string) rigRowDeleter
+}
+
+func (s rigRowDeleteStores) pinnedAt(dir string) rigRowDeleter {
+	if s.pinned == nil {
+		return beads.NewPinned(dir)
+	}
+	return s.pinned(dir)
+}
+
+// runReconcileRigRow is the testable core of `gt polecat identity reconcile
+// --rig-row`: it deletes ONE finished gt:agent row from the rig database its
+// ID routes to, writing nothing before --apply.
+func runReconcileRigRow(out io.Writer, reads rigRowStores, deletes rigRowDeleteStores, townRoot, id string, apply, deleteOnly bool) error {
+	if !deleteOnly {
+		return fmt.Errorf("refusing %s: --rig-row requires --delete-only", id)
+	}
+	if id == "" {
+		return errors.New("refusing --rig-row: an id is required (--id or <rig>/<name>)")
+	}
+	status, fields, err := readRigRow(townRoot, id, reads)
+	if err != nil {
+		return err
+	}
+	if deletable, reason := rigRowVerdict(status, fields); !deletable {
+		return fmt.Errorf("refusing %s: %s", id, reason)
+	}
+	if !apply {
+		fmt.Fprintf(out, "dry-run: nothing written; --apply --delete-only --rig-row would delete %s from its rig database.\n", id)
+		return nil
+	}
+	rigDir := beads.ResolveBeadsDirForID(beads.GetTownBeadsPath(townRoot), id)
+	if err := deletes.pinnedAt(rigDir).DeleteLegacyAgentBead(id); err != nil {
+		return fmt.Errorf("deleting rig row %s: %w", id, err)
+	}
+	fmt.Fprintf(out, "deleted %s: rig row removed\n", id)
+	return nil
 }
