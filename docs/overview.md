@@ -1,13 +1,8 @@
 # Understanding Gas Town
 
-Gas Town is an orchestration layer that treats AI agent work as structured data.
-Every action is attributed. Every agent has a track record. Every piece of work
-has provenance.
-
-As AI agents become central to engineering workflows, teams face new challenges:
-accountability (who did what, which agent introduced this bug), quality (which
-agents are reliable, which need tuning), efficiency (how to route work to the
-right agent), and scale (how to coordinate agents across repos and teams).
+Gas Town is an orchestration layer that treats AI agent work as structured data:
+every action is attributed to a named agent, and every piece of work has a
+record of how it landed.
 
 The daemon is not an agent. It is a Go process that supervises agents and lands
 work: it is the only process that kills or restarts a session, and its landing
@@ -51,6 +46,6 @@ A piece of work takes this path ([the town in ten lines](architecture.md#the-tow
 
 - Before changing how any part of the town works, read [architecture.md](architecture.md) - every moving part of the town and how one piece of work travels from an idea to a published commit.
 - When a term in a doc or a command name is unfamiliar, check [glossary.md](glossary.md) - the terms: MEOW, GUPP, NDI, town and rig.
-- When you want the reason a feature exists, read [why-these-features.md](why-these-features.md) - the rationale: the work ledger, attribution, work history and capability-based routing.
+- When you want the reason a feature exists, read [why-these-features.md](why-these-features.md) - the rationale: attribution, work history, decomposition and validation.
 - Before reasoning about what a polecat does between sessions, read [concepts/polecat-lifecycle.md](concepts/polecat-lifecycle.md) - the polecat's three lifecycle layers and its operating states.
 - When you configure the town, run a command, or write a formula, read [reference.md](reference.md) - technical reference for Gas Town internals.

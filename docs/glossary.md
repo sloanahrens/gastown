@@ -1,6 +1,6 @@
 # Gas Town Glossary
 
-Gas Town is an agentic development environment for managing multiple Claude Code instances simultaneously using the `gt` and `bd` (Beads) binaries, coordinated with tmux in git-managed directories.
+Gas Town is an agentic development environment that runs many coding agents at once through the `gt` and `bd` (Beads) binaries, in git-managed directories.
 
 ## Core Principles
 
@@ -32,10 +32,10 @@ The daemon's per-rig loop that lands work. It picks up beads labelled `gt:ready-
 ## Rig-Level Roles
 
 ### Polecat
-Worker agents with persistent identity but ephemeral sessions. Each polecat has a permanent agent bead, CV chain, and work history that accumulates across assignments. Sessions and sandboxes are ephemeral — spawned for specific tasks, cleaned up on completion — but the identity persists. They work in isolated git worktrees to avoid conflicts.
+Worker agents with persistent identity but ephemeral sessions. Each polecat has a permanent name and agent bead; its work history is the beads it closed and their landing records. Sessions and sandboxes are ephemeral, spawned for a task and cleaned up on completion, but the identity persists. They work in isolated git worktrees to avoid conflicts.
 
 ### Session backend
-How a polecat's process is hosted. `tmux` runs it in a tmux session on the host (today's only backend); `openshell` runs it in a tmux session inside an OpenShell sandbox.
+How a polecat's process is hosted. `tmux` runs it in a tmux session on the host; `openshell` runs it in a tmux session inside an OpenShell sandbox (a seat's `backend`, `internal/config/seats.go`).
 
 ### Sandbox
 An OpenShell workload holding one polecat's clone and tmux server, fenced by a policy, named `gt-<rig>-<polecat>` like the tmux session.
@@ -78,7 +78,7 @@ A Fibonacci size of a bead's polecat time. `sp:N` is the estimate label. The [St
 Assigning work to agents via `gt sling`. When you sling work to a Polecat or Crew member, you're putting it on their Hook for execution.
 
 ### Nudging
-Real-time messaging between agents with `gt nudge`. Nudges allow immediate communication without going through the mail system.
+Immediate text sent to a running session with `gt nudge <target> [message]`.
 
 ### Handoff
 Agent session refresh via `/handoff`. When context gets full or an agent needs a fresh start, handoff transfers work state to a new session.

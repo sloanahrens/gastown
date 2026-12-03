@@ -1,267 +1,48 @@
 # Why These Features?
 
-> Gas Town's architecture explained through enterprise AI challenges
-
-## The Problem
-
-You have AI agents. Maybe a lot of them. They're writing code, reviewing PRs,
-fixing bugs, adding features. But you can't answer basic questions:
-
-- **Who did what?** Which agent wrote this buggy code?
-- **Who's reliable?** Which agents consistently deliver quality?
-- **Who can do this?** Which agent should handle this Go refactor?
-- **What's connected?** Does this frontend change depend on a backend PR?
-- **What's the full picture?** How's the project doing across 12 repos?
-
-Traditional tools don't help. CI/CD tracks builds, not capability. Git tracks
-commits, not agent performance. Project management tracks tickets, not the
-nuanced reality of who actually did what, and how well.
-
-## The Solution: A Work Ledger
-
-Gas Town treats work as structured data. Every action is recorded. Every agent
-has a track record. Every piece of work has provenance.
-
-This isn't about surveillance. It's about **visibility** - the same visibility
-you'd expect from any serious engineering system.
-
----
-
-## Feature: Entity Tracking and Attribution
-
-**The problem:** You deploy 50 agents across 10 projects. One of them introduces
-a critical bug. Which one? Traditional git blame shows a generic "AI Assistant"
-or worse, the human's name.
-
-**The solution:** Every Gas Town agent has a distinct identity. Every action is
-attributed:
-
-```
-Git commits:    gastown/polecats/toast <gastown.polecats.toast@gastown.local>
-Beads records:  created_by: gastown/crew/joe
-Event logs:     actor: gastown/polecats/nux
-```
-
-**Why it matters:**
-- **Debugging:** Trace problems to specific agents
-- **Compliance:** Audit trails for SOX, GDPR, enterprise policy
-- **Accountability:** Know exactly who touched what, when
-
----
-
-## Feature: Work History (Agent CVs)
-
-**The problem:** You want to assign a complex Go refactor. You have 20 agents.
-Some are great at Go. Some have never touched it. Some are flaky. How do you
-choose?
-
-**The solution:** Every agent accumulates a work history, read from the beads it
-has closed. Each closed bead records who was assigned the work. A bead that landed
-also records the landing commit in its close reason:
-
-```bash
-# What has this agent done? Closed work assigned to it
-bd list --assignee gastown/polecats/toast --status closed
-```
-
-**Why it matters:**
-- **Performance management:** Objective data on agent reliability
-- **Capability matching:** Route work to proven agents
-- **Continuous improvement:** Identify underperforming agents for tuning
-
-This is particularly valuable when **A/B testing models**. Deploy Claude vs GPT
-on similar tasks, track their completion rates and quality, make informed decisions.
-
----
-
-## Feature: Capability-Based Routing
-
-> **Status: Planned** — Skill tracking and automatic routing are not yet implemented. Work assignment is currently manual via `gt sling`.
-
-**The problem:** You have work in Go, Python, TypeScript, Rust. You have agents
-with varying capabilities. Manual assignment doesn't scale.
-
-**The solution:** Work carries skill requirements. Agents have demonstrated
-capabilities (derived from their work history). Matching is automatic:
-
-```text
-# Planned: agent capabilities derived from work history
-# gastown/polecats/toast → go: 47 tasks, python: 12 tasks, typescript: 3 tasks
-
-# Planned: route based on fit
-gt dispatch gt-xyz --prefer-skill=go
-```
-
-**Why it matters:**
-- **Efficiency:** Right agent for the right task
-- **Quality:** Agents work in their strengths
-- **Scale:** No human bottleneck on assignment
-
----
-
-## Feature: Recursive Work Decomposition
-
-**The problem:** Enterprise projects are complex. A "feature" becomes 50 tasks
-across 8 repos involving 4 teams. Flat issue lists don't capture this structure.
-
-**The solution:** Work decomposes naturally:
-
-```
-Epic: User Authentication System
-├── Feature: Login Flow
-│   ├── Task: API endpoint
-│   ├── Task: Frontend component
-│   └── Task: Integration tests
-├── Feature: Session Management
-│   └── ...
-└── Feature: Password Reset
-    └── ...
-```
-
-Each level has its own chain. Roll-ups are automatic. You always know where
-you stand.
-
-**Why it matters:**
-- **Visibility:** See the forest and the trees
-- **Coordination:** Dependencies are explicit
-- **Progress tracking:** Accurate status at every level
-
----
-
-## Feature: Cross-Project References
-
-**The problem:** Your frontend can't ship until the backend API lands. They're
-in different repos. Traditional tools don't track this.
-
-**The solution:** Explicit cross-project dependencies:
-
-```
-depends_on:
-  beads://github/acme/backend/be-456  # Backend API
-  beads://github/acme/shared/sh-789   # Shared types
-```
-
-**Why it matters:**
-- **No surprises:** You know what's blocking
-- **Coordination:** Teams see their impact on others
-- **Planning:** Realistic schedules based on actual dependencies
-
----
-
-## Feature: Federation
-
-> **Status: Planned** — Federation via the Highway Operations Protocol (HOP) is designed but not yet implemented. Gas Town currently operates as a single-town system.
-
-**The problem:** Enterprise projects span multiple repositories, multiple teams,
-sometimes multiple organizations (contractors, partners). Visibility is fragmented.
-
-**The solution:** Federated workspaces that reference each other:
-
-```bash
-# Register remote workspace
-gt remote add partner hop://partner.com/their-project
-```
-
-Querying across registered workspaces is part of the same planned work; no `bd`
-command does it yet.
-
-**Why it matters:**
-- **Enterprise scale:** Not limited to single-repo thinking
-- **Contractor coordination:** Track delegated work
-- **Distributed teams:** Unified view despite separate repos
-
----
-
-## Feature: Validation and Quality Gates
-
-**The problem:** An agent says "done." Is it actually done? Is the code quality
-acceptable? Did it pass review?
-
-**The solution:** Structured validation with attribution. The daemon's landing
-worker merges the branch and writes a `LANDING RECORD` block onto the work bead
-(internal/land/note.go), carrying the gate result, the om verdict and score, and
-the route that landed it (`daemon`):
-
-```
-LANDING RECORD
-landed_commit: a3c4ea9a5
-patch_id: <patch-id>
-target: main
-base: <base-sha>
-branch: polecat/nux/gt-xyz+mv8d7k47
-head: <head-sha>
-gate_result: pass (lint exit 0 12s, test exit 0 96s)
-om_verdict: approve
-om_score: 0.9000
-route: daemon
-landed_at: 2025-01-15T10:30:00Z
-```
-
-**Why it matters:**
-- **Quality control:** Don't trust, verify
-- **Audit trails:** Who approved what, when
-- **Process enforcement:** Gates are data, not just policy
-
----
-
-## Feature: Real-Time Activity Feed
-
-**The problem:** Complex multi-agent work is opaque. You don't know what's
-happening until it's done (or failed).
-
-**The solution:** Work state as a real-time stream:
-
-```bash
-bd events tail --follow
-
-[14:32:08] + patrol-x7k.arm-ace bonded (5 steps)
-[14:32:09] → patrol-x7k.arm-ace.capture in_progress
-[14:32:10] ✓ patrol-x7k.arm-ace.capture completed
-[14:32:14] ✓ patrol-x7k.arm-ace.decide completed
-[14:32:17] ✓ patrol-x7k.arm-ace COMPLETE
-```
-
-**Why it matters:**
-- **Debugging in real-time:** See problems as they happen
-- **Status awareness:** Always know what's running
-- **Pattern recognition:** Spot bottlenecks and inefficiencies
-
----
-
-## The Enterprise Value Proposition
-
-Gas Town is a developer tool - like an IDE, but for AI orchestration. However,
-the architecture provides enterprise-grade foundations:
-
-| Capability | Developer Benefit | Enterprise Benefit |
-|------------|-------------------|-------------------|
-| Attribution | Debug agent issues | Compliance audits |
-| Work history | Tune agent assignments | Performance management |
-| Skill routing | Faster task completion | Resource optimization |
-| Federation | Multi-repo projects | Cross-org visibility |
-| Validation | Quality assurance | Process enforcement |
-| Activity feed | Real-time debugging | Operational awareness |
-
-**For model evaluation:** Deploy different models on comparable tasks, track
-outcomes objectively, make data-driven decisions about which models to use where.
-
-**For long-horizon projects:** See how agents perform not just on single tasks,
-but across complex, multi-phase, cross-functional initiatives.
-
-**For cross-functional teams:** Unified visibility across repos, teams, and
-even organizations.
-
----
-
-## Design Philosophy
-
-These features aren't bolted on. They're foundational:
-
-1. **Attribution is not optional.** Every action has an actor.
-2. **Work is data.** Not just tickets - structured, queryable data.
-3. **History matters.** Track records determine trust.
-4. **Scale is assumed.** Multi-repo, multi-agent, multi-org from day one.
-5. **Verification over trust.** Quality gates are first-class primitives.
-
-Gas Town is built to answer the questions enterprises will ask as AI agents
-become central to their engineering workflows.
+Gas Town runs many AI agents on real repositories. Three questions keep coming
+up, and each feature below answers one of them. For the machine as a whole read
+[architecture.md](architecture.md).
+
+- **Who did what?** A commit that names "an AI assistant" cannot be traced to
+  the agent that wrote the bug.
+- **How well did it go?** A claim of "done" is not evidence that the work
+  passed review.
+- **What is blocking what?** Flat issue lists do not show that one change waits
+  on another.
+
+## Attribution
+
+Every agent has its own name, and every record carries it: the git author and
+committer are the bare agent name with a `<name>@gastown.local` address, a bead's
+`created_by` and assignee are the agent address, and each event has an `actor`.
+See [Agent identity](concepts/identity.md).
+
+## Work history
+
+An agent's history is read from the beads it closed: each closed bead records who
+was assigned the work, and a bead that landed records the landing commit. The same
+data compares agents and models; [identity.md](concepts/identity.md)
+shows the counts. Automatic routing by an agent's record is not built: work is
+assigned by `gt sling` and the spec dispatcher.
+
+## Decomposition and dependencies
+
+Work breaks into epics, features and tasks as beads with parent links, and a bead
+can depend on another, so what is blocking what is data, not a note. The spec
+dispatcher hands out only shaped beads whose dependencies are met.
+
+## Validation
+
+An agent's "done" is a claim. The daemon's landing worker builds a candidate,
+runs the gate on it and has om review it, and only then merges
+([ADR 0004](adr/0004-daemon-lands-work.md)). It writes a `LANDING RECORD` block
+onto the work bead (`internal/land/note.go`) with `landed_commit`, `patch_id`,
+`target`, `base`, `branch`, `head`, `gate_result`, `om_verdict`, `om_score`,
+`route` and `landed_at`, so who approved what, and when, is data on the bead.
+
+## Principles
+
+1. Attribution is not optional: every action has an actor.
+2. Work is data: queryable records, not tickets.
+3. Verification over trust: gates and review are steps of the path, not advice.
