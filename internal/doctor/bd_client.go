@@ -85,7 +85,6 @@ type doctorBeads interface {
 	beads.Client
 	bdRepairer
 	ListWispIDs() (map[string]bool, error)
-	CreateAgentBead(id, title string, fields *beads.AgentFields) (*beads.Issue, error)
 }
 
 var _ doctorBeads = (*beads.Beads)(nil)
