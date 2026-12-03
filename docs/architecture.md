@@ -74,7 +74,7 @@ flowchart TB
     subgraph MAC["The Mac (macOS)"]
         direction TB
         SESS["Agent sessions<br/>overseer, birds, crew<br/>(claude in terminals)"]
-        LAUNCHD["launchd jobs<br/>com.gastown.colima-vms,<br/>com.gastown.forward-bd-gateway,<br/>com.gastown.forward-trackerd,<br/>stats and spend watchers"]
+        LAUNCHD["launchd jobs<br/>com.gastown.colima-vms,<br/>com.gastown.forward-trackerd,<br/>com.gastown.forward-dashboard,<br/>stats and spend watchers"]
         TUN["Colima SSH forwarding<br/>port 3000 to Forgejo"]
         RET["hm retrieval models<br/>embedder and reranker<br/>(ollama, llama-server)"]
 
@@ -100,7 +100,7 @@ flowchart TB
         end
     end
 
-    CLOUD["Colima profile cloud<br/>owned by the gt-cloud macOS user<br/>patrol and release bot"]
+    CLOUD["separate Colima profile<br/>owned by the gt-cloud macOS user<br/>patrol and release bot"]
 
     SESS -->|"through gt-wrap"| BD
     NSGT -->|"through gt-wrap"| BD
@@ -116,14 +116,14 @@ flowchart TB
 
 What each machine does:
 
-- **The Mac.** It hosts the human-facing sessions (the overseer, the birds and any crew session) and the launchd jobs that start the virtual machines at login. Port 3000 on the Mac is Colima's SSH port forward, which publishes Forgejo from the `gt-control` VM. It is not a town relay. The Mac's own tools reach Forgejo at `127.0.0.1:3000`, and a sandbox reaches it through the `forgejo` name its cluster points at the Mac. A launchd job, `com.gastown.dolt-stats`, installed by hand as [the dolt container guide](guides/dolt-container.md#recording-gt-dolts-memory-and-cpu) says, records gt-dolt's memory and CPU once a minute.
+- **The Mac.** It hosts the human-facing sessions (the overseer, the birds and any crew session) and the launchd jobs that start the virtual machines at login. Port 3000 on the Mac is Colima's SSH port forward, which publishes Forgejo from the `gt-control` VM; it listens on all interfaces, not only on loopback. It is not a town relay. The Mac's own tools reach Forgejo at `127.0.0.1:3000`, and a sandbox reaches it through the `forgejo` name its cluster points at the Mac. A launchd job, `com.gastown.dolt-stats`, installed from `deploy/launchd/com.gastown.dolt-stats.plist` as [the dolt container guide](guides/dolt-container.md#recording-gt-dolts-memory-and-cpu) says, records gt-dolt's memory and CPU once a minute. Other jobs watch the host: `com.gastown.host-load`, `com.gastown.deepseek-spend-watch`, the `com.gastown.mac-watch` family and, as a system daemon, `com.gastown.kalloc-sample`.
 - **Docker Desktop.** Four database containers live here because they must survive everything else. `gt-dolt` is the Dolt server that holds every bead. `forgejo-db-1` is the Postgres that holds Forgejo's data. `hm-postgres` is the Postgres with the pgvector extension that holds history-man's index. `tracker-tracker-db-1` is the Postgres for the tracker, defined in `deploy/tracker/docker-compose.yml`. The bd gateway `gt-bd` is not a database but a front for `bd`. It runs in the same compose unit as `gt-dolt`.
 - **The Dolt compose unit.** `gt dolt start`, `stop` and `status` with `--compose-unit` operate that unit. Before changing its compose file or its host mounts, read [the compose unit](design/bd-container.md#the-compose-unit) in the bd container design.
 - **Colima VM `gt-control`.** A single-node k3s cluster, the *control cluster*. It runs the daemon, the dashboard, Forgejo and its runner, and the tier sweep Jobs. Section [The control plane](#the-control-plane) covers it.
 - **Colima VM `gt-sbx`.** A three-node kind cluster, the *sandbox cluster*. The OpenShell gateway lives here and creates one pod per running polecat. The gateway and the agent-sandbox controller run Guaranteed (requests equal limits), so the kubelet evicts them last under memory pressure. [The sandbox cluster design](design/k8s-sandboxes.md) has the sizes, the inotify limit and the bootstrap rules. The OpenShell render (`deploy/k8s/sbx/openshell.go`) drops the chart's helm hook documents and every Secret from the objects it applies, and names the Secrets for the existence check. A sandbox can reach only what its policy allows.
 - **VM DNS repair.** When a Mac reboot leaves a Colima VM's resolver stale, the start-up repair rewrites it; [the sandbox cluster design](design/k8s-sandboxes.md#vm-dns-after-a-mac-reboot) says what it changes and what it restarts.
-- **The retrieval models.** history-man's embedder and reranker run on the Mac through ollama and llama-server. By the operator's rule they stay local, like Dolt and the Postgres databases.
-- **The gt-cloud deployer.** A separate Colima profile, `cloud`, owned by its own macOS user, `gt-cloud`, and started by the launchd job `local.gt-cloud.colima`. Two more launchd jobs run as that user on a schedule: `local.gt-cloud.patrol`, which writes a report and a heartbeat under the shared gt-cloud reports directory, and `local.gt-cloud.releasebot`, the release bot. A third job, the cloud query runner `local.gt-cloud.cloudquery`, starts when a request file lands in the shared queries directory and writes its answer under the shared reports directory: it is how the town reads cloud state without holding a cloud key. It holds the cloud-side keys and is kept apart from the rest on purpose. See [Future work](#future-work).
+- **The retrieval models.** history-man's embedder and reranker run on the Mac through ollama and llama-server.
+- **The gt-cloud deployer.** A separate Colima profile owned by its own macOS user, `gt-cloud`. Its jobs are system LaunchDaemons that run as that user: `local.gt-cloud.colima` starts the profile and keeps it running, `local.gt-cloud.patrol` writes a report under the shared gt-cloud reports directory and `local.gt-cloud.releasebot`, the release bot, each run every 30 minutes, and the cloud query runner `local.gt-cloud.cloudquery` runs when a request file lands in the shared queries directory and every 5 minutes, writing its answer under the shared reports directory: it is how the town reads cloud state without holding a cloud key. The deployer holds the cloud-side keys, and its home is unreadable to the operator's account on purpose. See [Future work](#future-work).
 
 ## The control plane
 
@@ -574,7 +574,7 @@ flowchart TB
 
 These are stated plans and open questions, not running systems.
 
-- **What the gt-cloud deployer becomes.** The deployer is still a Colima profile on the Mac with its own macOS account and launchd jobs, while the rest of the town now runs in the control cluster. What it becomes is undecided: its own Kubernetes cluster, an isolated namespace in the control cluster with its credentials kept apart, or a cloud-side runner. The answer decides where the release bot and the per-app deploy runners live. It is tracked as devops bead `dv-8qse`.
+- **What the gt-cloud deployer becomes.** The deployer is still a Colima profile on the Mac with its own macOS account and launchd jobs, while the rest of the town now runs in the control cluster. What it becomes is undecided: its own Kubernetes cluster, an isolated namespace in the control cluster with its credentials kept apart, or a cloud-side runner. The answer decides where the release bot and the per-app deploy runners live. Nobody owns the decision and no plan exists; it is made when the Kubernetes-era work starts.
 - **Retiring `<rig>/mayor/rig`.** Each rig used to keep a working clone under `mayor/rig` that held its beads directory, directives and plugin source. These are moving to the bare repository, `<rig>/.beads`, `<town>/directives` and a build checkout under `.runtime/`. Until the work is complete a rig may still hold the old directory.
 
 - **Rolling Deployment specs.** The update Job moves images but not Deployment specs. The plan is to record the render flags beside `images.yaml`, report drift against the live objects, and let the Job apply a render when only environment, image, annotation, resource and probe fields differ, raising an attention item for any other difference (beads `gt-uzllg0`, `gt-67hb1x`, `gt-py6f37` and `gt-k4ldi8`).
