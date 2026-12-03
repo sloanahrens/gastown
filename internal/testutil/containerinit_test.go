@@ -145,7 +145,7 @@ func TestGoneContainerFailureCarriesDetail(t *testing.T) {
 	for _, tt := range tests {
 		fatal := &recordingFatal{TB: t}
 		state, logTail := dockerContainerReads(tt.ctr)
-		failContainerInit(fatal, b, gone, state, logTail)
+		failContainerInit(fatal, &doltVerdict{}, b, gone, state, logTail)
 		if !strings.HasPrefix(fatal.msg, "bd init failed: the test Dolt container is gone: "+gone.Error()+": ") {
 			t.Fatalf("%s: failure = %q, want the original gone message first", tt.name, fatal.msg)
 		}
@@ -169,10 +169,61 @@ func TestGoneContainerNilContainer(t *testing.T) {
 		t.Fatalf("dockerContainerReads(nil) reads = %v, %v, want both nil", state, logTail)
 	}
 	fatal := &recordingFatal{TB: t}
-	failContainerInit(fatal, b, gone, state, logTail)
+	failContainerInit(fatal, &doltVerdict{}, b, gone, state, logTail)
 
 	want := "bd init failed: the test Dolt container is gone: " + gone.Error() + ": no shared Dolt container was started"
 	if fatal.msg != want {
 		t.Fatalf("failure = %q, want %q", fatal.msg, want)
+	}
+}
+
+// TestContainerInitVerdict: a gone-container init records the failure its
+// message names, so a later init fails at once with that cause and reads
+// nothing; a bd answer fails alone and records nothing (gt-knhj2h).
+func TestContainerInitVerdict(t *testing.T) {
+	t.Parallel()
+	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
+	gone := fmt.Errorf("bd init: read tcp 127.0.0.1:65473->127.0.0.1:55107: i/o timeout")
+	answered := fmt.Errorf("bd init --prefix toolongprefix: Error: prefix must be 2-8 characters")
+	earlier := errors.New("the shared Dolt container exited 137")
+	const tail = "Server ready. Accepting connections."
+	detail := "status exited, exit code 137, not OOM-killed, finish time not reported\n" + fmt.Sprintf("--- container logs (last %d lines) ---", startupLogTailLines) + "\n" + tail
+	tests := []struct {
+		name     string
+		recorded error
+		err      error
+		want     string
+		wantRead bool
+	}{
+		{"gone container records and names its detail", nil, gone, "bd init failed: the test Dolt container is gone: " + gone.Error() + ": " + detail, true},
+		{"a recorded verdict fails at once", earlier, gone, "shared test Dolt server failed earlier: " + earlier.Error(), false},
+		{"a bd answer records nothing", nil, answered, "bd init failed: " + answered.Error(), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var v doltVerdict
+			v.record(tt.recorded)
+			read := false
+			state := func(context.Context) (string, int, bool, time.Time, error) { read = true; return "exited", 137, false, time.Time{}, nil }
+			logTail := func(context.Context) (string, error) { read = true; return tail, nil }
+			rec := &recordingFatal{TB: t}
+			failContainerInit(rec, &v, b, tt.err, state, logTail)
+			if rec.msg != tt.want {
+				t.Errorf("failure = %q, want %q", rec.msg, tt.want)
+			}
+			if read != tt.wantRead {
+				t.Errorf("read the container = %v, want %v", read, tt.wantRead)
+			}
+			saved := v.current()
+			switch {
+			case tt.recorded != nil && saved != tt.recorded:
+				t.Errorf("verdict = %v, want the first cause kept", saved)
+			case tt.recorded == nil && tt.err != gone && saved != nil:
+				t.Errorf("verdict = %v after a bd answer, want none", saved)
+			case tt.recorded == nil && tt.err == gone && (saved == nil || saved.Error() != rec.msg):
+				t.Errorf("verdict = %v, want the failure message", saved)
+			}
+		})
 	}
 }
