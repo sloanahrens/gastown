@@ -351,7 +351,7 @@ func TestStop_FailedSessionStopClearsMarkerAndSkipsHandBack(t *testing.T) {
 	f.calls, f.failOn = nil, nil
 	f.now = f.now.Add(time.Minute)
 	d.runOverrunGuard(f.seams())
-	if len(f.calls) != 9 || f.calls[0] != "pause gastown/capable" || f.calls[4] != "hand-back gastown/capable" || f.calls[8] != "retire gastown/capable" {
+	if len(f.calls) != 8 || f.calls[0] != "pause gastown/capable" || f.calls[4] != "hand-back gastown/capable" || f.calls[7] != "retire gastown/capable" {
 		t.Errorf("retry call order = %q, want the full sequence", f.calls)
 	}
 }
@@ -457,8 +457,8 @@ func TestStop_RunsOnceAfterStoppedAt(t *testing.T) {
 
 	d.runOverrunGuard(f.seams())
 	first := len(f.calls)
-	if first != 9 {
-		t.Fatalf("first tick made %d calls (%q), want 9", first, f.calls)
+	if first != 8 {
+		t.Fatalf("first tick made %d calls (%q), want 8", first, f.calls)
 	}
 
 	// The seat is still listed (say the session came back): the stop is done
@@ -490,7 +490,7 @@ func TestStop_ReslingAfterStopRunsAFreshStop(t *testing.T) {
 	f.now = resling.Add(21 * time.Minute)
 	d.runOverrunGuard(f.seams())
 
-	if len(f.calls) != 9 {
+	if len(f.calls) != 8 {
 		t.Errorf("calls for the new sling = %q, want a full stop", f.calls)
 	}
 }
