@@ -1323,7 +1323,7 @@ func TestPodDaemonSwapPruneCronJob(t *testing.T) {
 		{name: "a read that exits nonzero is refused", fake: podSwapFake{cronJob: present, cronJobExit: 1}, pair: podSwapPair, wantErr: "kubectl for the registry prune CronJob's existence read exited 1"},
 		{name: "a read that cannot run is refused", fake: podSwapFake{cronJob: present, cronJobErr: errors.New("kubectl not found")}, pair: podSwapPair, wantErr: "running kubectl for the registry prune CronJob's existence read"},
 		{name: "a daemon image that is not a digest reference is refused", fake: podSwapFake{cronJob: present}, pair: update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon:latest", Polecat: podSwapPolecatRef}, wantErr: "is not one the registry prune CronJob takes"},
-		{name: "a daemon digest the prune cannot keep is refused", fake: podSwapFake{cronJob: present}, pair: update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon@sha256:" + strings.Repeat("A", 64), Polecat: podSwapPolecatRef}, wantErr: "is not one the registry prune CronJob takes"},
+		{name: "a daemon digest with uppercase hex is refused", fake: podSwapFake{cronJob: present}, pair: update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon@sha256:" + strings.Repeat("A", 64), Polecat: podSwapPolecatRef}, wantErr: "is not one the registry prune CronJob takes"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

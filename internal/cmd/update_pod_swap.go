@@ -295,9 +295,8 @@ type registryPruneMove struct {
 // empty answer is absent and is not checked against the image: there is nothing to
 // move. The CronJob's own name is present; any other answer, a nonzero exit or a
 // runner error is an error naming the existence read, so an unreadable cluster
-// never reads as a CronJob that is not there. A daemon image that is not a digest
-// reference, or whose digest the prune would refuse as --keep-digest, is an error
-// naming the image: the CronJob is not moved to it.
+// never reads as a CronJob that is not there. A daemon image imagevalues.ValidRef
+// rejects is an error naming the image: the CronJob is not moved to it.
 func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (registryPruneMove, error) {
 	const step = "the registry prune CronJob's existence read"
 	out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "name", "--ignore-not-found")
@@ -311,8 +310,7 @@ func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) 
 	default:
 		return registryPruneMove{}, fmt.Errorf("%s printed a name other than the registry prune CronJob's", step)
 	}
-	_, digest, _ := strings.Cut(pair.Daemon, "@")
-	if !imagevalues.ValidRef(pair.Daemon) || update.CheckPruneKeepDigest(digest) != nil {
+	if !imagevalues.ValidRef(pair.Daemon) {
 		return registryPruneMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
 	}
 	return registryPruneMove{present: true}, nil
