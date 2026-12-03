@@ -567,10 +567,11 @@ GATE_WALLS = -jsonl .runtime/metrics/gate-walls.jsonl -run gate-$$(date +%s)-$$$
 # It runs under umask 022 whatever the caller's is (gt-nmd2xg), so a CI job
 # container that starts open cannot fail a test a seat passed. Each recipe line
 # is its own shell, so each line that writes files sets the umask itself.
-# The red-on-base check (gt-kelgqa) runs after the unit tier, the vet and the
-# error-branch check have all passed, and before the verdict. A failed stage
-# keeps its own verdict and runs no redbase. A redbase failure exits non-zero
-# with "gate: FAILED at redbase".
+# The red-on-base check (gt-kelgqa) starts beside the integration vet at nice
+# 19, writes its output to a temp file, and is waited for after the
+# error-branch check and before the verdict (gt-2x1etm). A failed unit tier,
+# vet or error-branch check keeps its own verdict and ignores redbase's; a
+# redbase failure exits non-zero with "gate: FAILED at redbase".
 gate-test: GATE_START := $(shell date +%s)
 gate-test:
 	@old=$$(umask); umask 022; echo "gate: umask was $$old, running under 0022" >&2
@@ -605,8 +606,8 @@ gate-test:
 	@# TERM (bash defers traps until a foreground child exits); the trap walks
 	@# this shell's whole descendant tree (pgrep -P), so it stops the suite
 	@# whether it is a direct child or behind the CPU-class wrapper. The
-	@# integration vet runs in the background beside it and the same trap
-	@# stops it (gt-w3aby, gt-0h1w5j).
+	@# integration vet and the red-on-base check run in the background beside
+	@# it and the same trap stops them (gt-w3aby, gt-0h1w5j, gt-2x1etm).
 	@# The JSON is written to a temp file and fed to tierwall once the suite
 	@# ends, not piped: a backgrounded pipeline reports only its last element,
 	@# so a pipe would hand back tierwall's status instead of go test's, and
@@ -627,11 +628,14 @@ gate-test:
 	@# -p and each test binary's GOMAXPROCS are the CPU quota, read once here
 	@# (gt-g9fnsa): a job sees NumCPU under a narrower cgroup quota and goes
 	@# throttled, so its wall must track the quota. A failed run stops the gate.
-	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$cover" ] && rm -f "$$cover"; exit 130' INT TERM; \
+	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$cover" ] && rm -f "$$cover"; [ -n "$$rbout" ] && rm -f "$$rbout"; exit 130' INT TERM; \
 	q=$$(go run ./internal/testpolicy/cmd/cpuquota) || { echo "gate: FAILED at cpuquota" >&2; exit 1; }; \
 	case $$q in ''|*[!0-9]*) echo "gate: FAILED at cpuquota" >&2; exit 1;; esac; \
 	cover=$$(mktemp) || { echo "gate: FAILED at cover profile" >&2; exit 1; }; \
 	stream=$$(mktemp); \
+	rbout=$$(mktemp) || { echo "gate: FAILED at redbase" >&2; exit 1; }; \
+	rb0=$$(date +%s); \
+	{ nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE) & rbpid=$$!; } >"$$rbout" 2>&1; \
 	go run ./internal/testpolicy/cmd/integrationvet & vet=$$!; \
 	$(CPU_CLASS) GOMAXPROCS=$$q GT_TEST_DOCKER=0 go test -p $$q -timeout 20m ./... -ldflags='-s -w' -coverprofile="$$cover" -json >"$$stream" & gt=$$!; \
 	wait $$gt; go_rc=$$?; \
@@ -643,8 +647,8 @@ gate-test:
 	eb=0; if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ]; then t0=$$(date +%s); go run ./internal/presubmit/cmd/errbranch -base $(PRESUBMIT_BASE) -cover "$$cover" || eb=$$?; echo "gate: check errbranch $$(( $$(date +%s) - t0 ))s" >&2; fi; \
 	rm -f "$$cover"; \
 	if [ $$eb -ne 0 ]; then echo "gate: FAILED at errbranch" >&2; exit 1; fi; \
-	rb=0; if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$eb -eq 0 ]; then t0=$$(date +%s); go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE) || rb=$$?; echo "gate: check redbase $$(( $$(date +%s) - t0 ))s" >&2; fi; \
-	if [ $$rb -ne 0 ]; then echo "gate: FAILED at redbase" >&2; exit 1; fi; \
+	rb=0; wait $$rbpid || rb=$$?; cat "$$rbout" >&2; echo "gate: check redbase $$(( $$(date +%s) - rb0 ))s" >&2; rm -f "$$rbout"; \
+	if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$rb -ne 0 ]; then echo "gate: FAILED at redbase" >&2; exit 1; fi; \
 	wall=$$(( $$(date +%s) - $(GATE_START) )); \
 	go run ./internal/testpolicy/cmd/gateverdict -unit $$go_rc -vet $$vet_rc -wall $$wall
 

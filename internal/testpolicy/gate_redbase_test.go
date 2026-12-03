@@ -9,8 +9,9 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
-// The stages of gate-test's red-on-base check (gt-kelgqa), as the Makefile
-// writes them, with each recipe line's continuation backslash removed.
+// The stages of gate-test's old red-on-base check (gt-kelgqa), as the Makefile wrote them before
+// gt-2x1etm, with each recipe line's continuation backslash removed. The pin test refuses this
+// form now that the check starts beside the unit tier.
 const (
 	gateRedbaseErrbranch = `if [ $$eb -ne 0 ]; then echo "gate: FAILED at errbranch" >&2; exit 1; fi;`
 	gateRedbaseGuard     = `rb=0; if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$eb -eq 0 ]; then t0=$$(date +%s); go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE) || rb=$$?;`
@@ -37,10 +38,11 @@ func gateRedbaseRecipe(lines ...string) string {
 	return "gate-test:\n\t" + strings.Join(lines, " \\\n\t") + "\n"
 }
 
-// gateRedbaseProblem returns why makefile's gate-test recipe does not run the red-on-base check
-// after the unit tier, the vet and the error-branch check have passed, and before the verdict, or
-// "". A failed earlier stage keeps its own verdict and runs no redbase, so the check is gated on
-// all three. A redbase failure prints the FAILED line and exits non-zero.
+// gateRedbaseProblem returns why makefile's gate-test recipe does not start the red-on-base check
+// beside the unit tier and wait for it after the error-branch check, before the verdict, or "".
+// The old form, which ran the check after the unit tier, the vet and the error-branch check, is
+// refused (gt-2x1etm). A failed earlier stage keeps its own verdict and ignores redbase's; a
+// redbase failure prints the FAILED line and exits non-zero.
 func gateRedbaseProblem(makefile string) string {
 	m := gateRecipe.FindStringSubmatch(makefile)
 	if m == nil {
@@ -50,25 +52,10 @@ func gateRedbaseProblem(makefile string) string {
 	if !strings.Contains(sh, gateRedbaseRun) {
 		return "gate-test does not run the red-on-base check"
 	}
-	if strings.Contains(sh, gateRedbaseBesideStart) {
-		return gateRedbaseBesideProblem(sh)
+	if !strings.Contains(sh, gateRedbaseBesideStart) {
+		return "the red-on-base check does not start beside the unit tier"
 	}
-	guard := strings.Index(sh, gateRedbaseGuard)
-	if guard < 0 {
-		return "the red-on-base check runs when an earlier stage may have failed"
-	}
-	if !strings.Contains(sh, gateRedbaseSeconds) {
-		return "the red-on-base check prints no gate: check redbase <seconds>s line"
-	}
-	exit := strings.Index(sh, gateRedbaseExit)
-	if exit < 0 {
-		return "the red-on-base failure does not exit non-zero with gate: FAILED at redbase"
-	}
-	errbranch, verdict := strings.Index(sh, gateRedbaseErrbranch), strings.Index(sh, gateVerdictCall)
-	if errbranch < 0 || verdict < 0 || errbranch > guard || guard > exit || exit > verdict {
-		return "the red-on-base check is not between the error-branch check and the verdict"
-	}
-	return ""
+	return gateRedbaseBesideProblem(sh)
 }
 
 // gateRedbaseBesideProblem returns why the beside-form recipe sh does not wait for and report its
@@ -109,58 +96,24 @@ func TestGateRedbase(t *testing.T) {
 	}
 }
 
-// TestGateRedbaseRejects fails each refusal gateRedbaseProblem makes, each from one changed stage
-// of an otherwise passing recipe, and asserts the message that refusal returns.
-func TestGateRedbaseRejects(t *testing.T) {
+// TestGateRedbaseBesideMakefileIsNewForm accepts the Makefile's beside-form recipe and refuses a
+// recipe with no red-on-base check and the old form, which ran it after the unit tier, the vet and
+// the error-branch check (gt-2x1etm).
+func TestGateRedbaseBesideMakefileIsNewForm(t *testing.T) {
 	t.Parallel()
-	mutate := func(s, old, repl string) string {
-		t.Helper()
-		if !strings.Contains(s, old) {
-			t.Fatalf("the fixture has no %q to change", old)
-		}
-		return strings.Replace(s, old, repl, 1)
-	}
-	runLine := gateRedbaseGuard + " " + gateRedbaseSeconds
-	valid := gateRedbaseRecipe(gateRedbaseErrbranch, runLine, gateRedbaseExit, gateRedbaseVerdict)
 	const (
-		noRecipe  = "the Makefile has no gate-test recipe"
-		noRun     = "gate-test does not run the red-on-base check"
-		unguarded = "the red-on-base check runs when an earlier stage may have failed"
-		noSeconds = "the red-on-base check prints no gate: check redbase <seconds>s line"
-		noExit    = "the red-on-base failure does not exit non-zero with gate: FAILED at redbase"
-		misplaced = "the red-on-base check is not between the error-branch check and the verdict"
+		noRecipe = "the Makefile has no gate-test recipe"
+		noRun    = "gate-test does not run the red-on-base check"
+		oldForm  = "the red-on-base check does not start beside the unit tier"
 	)
 	for _, tc := range []struct{ name, want, makefile string }{
-		{"the fixture passes", "", valid},
+		{"the Makefile", "", string(readMakefile(t))},
 		{"no recipe", noRecipe, "all:\n\t@true\n"},
-		{"no redbase run", noRun, mutate(valid, "cmd/redbase", "cmd/other")},
-		{"guard drops the unit tier", unguarded, mutate(valid, "[ $$go_rc -eq 0 ] && ", "")},
-		{"guard drops the vet", unguarded, mutate(valid, "[ $$vet_rc -eq 0 ] && ", "")},
-		{"guard drops the error-branch check", unguarded, mutate(valid, " && [ $$eb -eq 0 ]", "")},
-		{"no seconds line", noSeconds, mutate(valid, gateRedbaseSeconds, "fi;")},
-		{"seconds line names another check", noSeconds, mutate(valid, "gate: check redbase", "gate: check rb")},
-		{"failure does not exit", noExit, mutate(valid, `at redbase" >&2; exit 1; fi;`, `at redbase" >&2; fi;`)},
-		{"failure line names another stage", noExit, mutate(valid, `at redbase" >&2`, `at rb" >&2`)},
-		{"no error-branch check before it", misplaced, gateRedbaseRecipe(runLine, gateRedbaseExit, gateRedbaseVerdict)},
-		{"verdict before the redbase run", misplaced, gateRedbaseRecipe(gateRedbaseErrbranch, gateRedbaseVerdict, runLine, gateRedbaseExit)},
-		{"redbase run before the error-branch check", misplaced, gateRedbaseRecipe(runLine, gateRedbaseErrbranch, gateRedbaseExit, gateRedbaseVerdict)},
-		{"failure exit after the verdict", misplaced, gateRedbaseRecipe(gateRedbaseErrbranch, runLine, gateRedbaseVerdict, gateRedbaseExit)},
+		{"no redbase run", noRun, gateRedbaseRecipe(gateRedbaseErrbranch, gateRedbaseBesideWait, gateRedbaseBesideExit, gateRedbaseVerdict)},
+		{"the old form", oldForm, gateRedbaseRecipe(gateRedbaseErrbranch, gateRedbaseGuard+" "+gateRedbaseSeconds, gateRedbaseExit, gateRedbaseVerdict)},
 	} {
 		if got := gateRedbaseProblem(tc.makefile); got != tc.want {
 			t.Errorf("%s: gateRedbaseProblem = %q, want %q", tc.name, got, tc.want)
-		}
-	}
-}
-
-// TestGateRedbaseBesideAcceptsBothForms accepts the present recipe and the beside-form recipe.
-func TestGateRedbaseBesideAcceptsBothForms(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ name, makefile string }{
-		{"the present recipe", gateRedbaseRecipe(gateRedbaseErrbranch, gateRedbaseGuard+" "+gateRedbaseSeconds, gateRedbaseExit, gateRedbaseVerdict)},
-		{"the beside-form recipe", gateRedbaseBesideValid()},
-	} {
-		if got := gateRedbaseProblem(tc.makefile); got != "" {
-			t.Errorf("%s: gateRedbaseProblem = %q, want accepted", tc.name, got)
 		}
 	}
 }
