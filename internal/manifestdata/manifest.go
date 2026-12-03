@@ -199,7 +199,7 @@ func Default(dirs DirNames) *Manifest {
 		{Path: ".runtime/bead-respawn-counts.json", Owner: OwnerDaemon, Why: "the per-bead respawn counts gt sling records (internal/polecat/respawn_count.go RecordBeadRespawnMark), read by the jev scorecard (internal/jev/scorecard/thrash.go)"},
 		{Path: ".runtime/bead-respawn-counts.json.flock", Owner: OwnerDaemon, Why: "the flock internal/polecat/respawn_count.go takes beside bead-respawn-counts.json"},
 		{Path: ".runtime/claude-plan", Owner: OwnerDaemon, Why: "the Claude plan samples ~/.claude/statusline-command.sh appends, with the closeouts and trim gt dashboard writes (internal/dashboard/claude_plan_month.go)"},
-		{Path: ".runtime/watch", Owner: OwnerDaemon, Why: "the watch feed gt tail and gt report read (internal/cmd/tail_sources.go); gt dashboard rewrites spend.json there while a page is open (internal/cmd/dashboard.go)"},
+		{Path: ".runtime/watch", Owner: OwnerDaemon, Why: "the watch feed gt tail and gt report read (internal/cmd/tail_sources.go); the daemon's balance patrol rewrites spend.json there (internal/dashboard/spend_watch.go WriteSpendReading)"},
 		{Path: ".runtime/jev-dataset", Owner: OwnerDaemon, Why: "the dataset tables gt jev dataset writes (internal/jev/dataset/dataset.go)"},
 		{Path: ".runtime/dashboard-load.jsonl", Owner: OwnerDaemon, Why: "the host load history internal/daemon/load_history.go recordLoadSample appends, read by gt dashboard (internal/cmd/dashboard_trend.go dashLoads.points)"},
 		{Path: ".runtime/sling-context-scan", Owner: OwnerDaemon, Why: "the full sling-context scan's outcome marker, recorded by the heartbeat (internal/schedulerrun/contexts.go) through internal/beads/sling_context_stamp.go RecordSlingContextScan"},
