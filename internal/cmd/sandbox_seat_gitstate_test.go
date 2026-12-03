@@ -222,7 +222,7 @@ func TestPoolSeatReadsASandboxSeatFromTheGateway(t *testing.T) {
 func TestSandboxSeatProbeIsWiredIntoTheListAndThePool(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	if env := polecatListInventoryEnv(filepath.Join(town, "gastown"), "gastown", "ember", polecatMRIndex{}, nil, polecatSpawnFacts{}); env.SandboxSeat == nil {
+	if env := polecatListInventoryEnv(filepath.Join(town, "gastown"), "gastown", "ember", nil, polecatSpawnFacts{}); env.SandboxSeat == nil {
 		t.Error("polecatListInventoryEnv leaves the sandbox probe unset")
 	}
 	if reads := poolSeatReadsForTown(town); reads.sandboxSeat == nil {

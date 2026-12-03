@@ -700,9 +700,9 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 			}
 			if !ok {
 				// Nothing in the inventory reads the merge-request index
-				// (gt-t9yiiw), so a re-classified seat passes the zero index
-				// and reads its hook and source beads straight from the rig.
-				env := polecatListInventoryEnv(rigPath, rig, name, polecatMRIndex{}, rigBeads,
+				// (gt-t9yiiw), so a re-classified seat reads its hook and
+				// source beads straight from the rig.
+				env := polecatListInventoryEnv(rigPath, rig, name, rigBeads,
 					polecatSpawnFacts{UpdatedAt: clock, Grace: spawnWindow, Now: now})
 				if seatErr != nil {
 					item = buildPolecatInventoryItemFromEvidence(rig, name, fields, polecatActiveWorkLookupError(seatErr), sessions, env)

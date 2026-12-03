@@ -155,7 +155,7 @@ func TestBuildPolecatInventoryItemResolvesTheRigDefaultBranch(t *testing.T) {
 			t.Parallel()
 			seat := newRigLandedSeat(t)
 			live := polecat.LiveGitState{Branch: landedSeatBranch, Source: polecat.GitStateSourceLive, UnpushedCommits: 1}
-			env := polecatListInventoryEnv(seat.rigPath, "gastown", "nitro", polecatMRIndex{}, nil, polecatSpawnFacts{})
+			env := polecatListInventoryEnv(seat.rigPath, "gastown", "nitro", nil, polecatSpawnFacts{})
 			if env.WorktreePath != seat.worktree {
 				t.Fatalf("env.WorktreePath = %q, want the seat's worktree %q", env.WorktreePath, seat.worktree)
 			}
