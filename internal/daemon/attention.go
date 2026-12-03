@@ -15,6 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/bdgateway"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/formula"
 	"github.com/steveyegge/gastown/internal/git"
@@ -632,6 +633,15 @@ func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev 
 	// the next tick instead of skipping them.
 	src.diskWarnBeats = beats
 	src.repeatedAt = repeatedAt
+	// The same transitions, once durable, also become the wake alerts the
+	// town's dashboard events file keeps, so the EVENTS feed holds them across
+	// restarts and while no page is open (gt-n3lyiq). Only a tick whose append
+	// landed reaches here: a failed append keeps no alert, as it keeps no event.
+	if d.alerter == nil {
+		d.alerter = dashboard.NewAlerter(d.clk().Now)
+	}
+	raised, _ := d.alerter.ObserveAttention(res.Events, acks)
+	d.keepEvents(raised)
 	// One line per transition, and nothing on a tick with no change: the line
 	// is the signal, not a per-beat heartbeat. It says what the append just
 	// made durable, so the tick that delivered nothing says nothing here.
