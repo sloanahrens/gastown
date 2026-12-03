@@ -48,14 +48,14 @@ const (
 	// section and in the bead's field alike: gt done reads the field while
 	// `gt spec lint` reads the section, and the lint refuses two lists that
 	// disagree (gt-hgt9j.2).
-	imagePinsRefreshAcceptance = "- [ ] deploy/daemon/image-pins and deploy/polecat/seed-pins name each source tip named in this bead's Goal, and git diff shows only those commit lines changed"
+	imagePinsRefreshAcceptance = "- [ ] deploy/daemon/image-pins names each source tip named in this bead's Goal, deploy/polecat/seed-pins changes only on the lines this bead's Goal names for it, and git diff shows only those commit lines changed"
 
 	// imagePinsRefreshGateBD and imagePinsRefreshAcceptanceBD replace the Gate
 	// and the acceptance list once bd is among the pins: a bd move also sets the
 	// bdPin constant the ctxlabels test holds (gt-h51lnb).
 	imagePinsRefreshGateBD = "The landing gate runs go test ./internal/daemonimage -count=1 and go test ./internal/ci/ctxlabels -count=1."
 
-	imagePinsRefreshAcceptanceBD = "- [ ] deploy/daemon/image-pins and deploy/polecat/seed-pins name each source tip named in this bead's Goal, and git diff shows only those commit lines and the bdPin constant changed"
+	imagePinsRefreshAcceptanceBD = "- [ ] deploy/daemon/image-pins names each source tip named in this bead's Goal, deploy/polecat/seed-pins changes only on the lines this bead's Goal names for it, and git diff shows only those commit lines and the bdPin constant changed"
 
 	// imagePinsRefreshOverseerHeading labels the apply command. It is the
 	// overseer's route, not the seat's: it needs the four source checkouts,
