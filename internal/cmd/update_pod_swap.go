@@ -297,6 +297,11 @@ type registryPruneMove struct {
 // runner error is an error naming the existence read, so an unreadable cluster
 // never reads as a CronJob that is not there. A daemon image imagevalues.ValidRef
 // rejects is an error naming the image: the CronJob is not moved to it.
+//
+// For a present CronJob the patch sets the prune container's image to the pair's
+// daemon image and the element after --keep-digest to the pair's digest, keeping the
+// other args in order. A failed args read, or a list with no --keep-digest or one
+// that ends on it, is an error naming the args read.
 func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (registryPruneMove, error) {
 	const step = "the registry prune CronJob's existence read"
 	out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "name", "--ignore-not-found")
@@ -313,7 +318,22 @@ func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) 
 	if !imagevalues.ValidRef(pair.Daemon) {
 		return registryPruneMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
 	}
-	return registryPruneMove{present: true}, nil
+	const argsStep = "the registry prune CronJob's args read"
+	out, err = s.kubectlOutput(ctx, argsStep, "get", "cronjob/"+registryPruneCronJob, "-o", registryPruneArgsJSONPath)
+	if err != nil {
+		return registryPruneMove{}, err
+	}
+	// ValidRef above guarantees the @ that starts the digest.
+	_, digest, _ := strings.Cut(pair.Daemon, "@")
+	args, err := keepDigestArgs(registryPruneArgs(out), digest)
+	if err != nil {
+		return registryPruneMove{}, fmt.Errorf("%s: %w", argsStep, err)
+	}
+	patch, err := s.encode(cronJobPatch(pair.Daemon, args))
+	if err != nil {
+		return registryPruneMove{}, fmt.Errorf("encoding the registry prune CronJob's pod patch: %w", err)
+	}
+	return registryPruneMove{present: true, patch: patch}, nil
 }
 
 // out is the writer Apply's line goes to: Out when set, else nowhere.
@@ -698,6 +718,8 @@ const (
 	registryPruneCronJob   = "gt-registry-prune"
 	registryPruneContainer = "prune"
 	pruneKeepDigestFlag    = "--keep-digest"
+	// registryPruneArgsJSONPath prints the prune container's args one per line.
+	registryPruneArgsJSONPath = `jsonpath={range .spec.jobTemplate.spec.template.spec.containers[?(@.name=="prune")].args[*]}{@}{"\n"}{end}`
 )
 
 // keepDigestArgs returns args with the element after each --keep-digest set to
@@ -721,6 +743,16 @@ func keepDigestArgs(args []string, digest string) ([]string, error) {
 		return nil, errors.New("the list has no --keep-digest, so nothing is patched")
 	}
 	return next, nil
+}
+
+// registryPruneArgs splits the args read's answer into the prune container's args:
+// an empty answer is an empty list, else one arg per line, with the newline that
+// ends the last line dropped.
+func registryPruneArgs(out string) []string {
+	if out == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 }
 
 // cronJobPatch is the strategic-merge patch that sets the image and the args of the
