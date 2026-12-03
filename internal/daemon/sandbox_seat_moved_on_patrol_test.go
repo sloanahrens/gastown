@@ -339,7 +339,7 @@ func seedMovedOnSeatBead(t *testing.T, f *seatEndFake, rig, name string) {
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, f.town)
 	if _, err := f.agentDB.Create(beads.CreateOptions{
 		ID: id, Title: id, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(id, &f.seatFields),
+		Description: seatAgentDescription(id, f.seatFields),
 	}); err != nil {
 		t.Fatal(err)
 	}

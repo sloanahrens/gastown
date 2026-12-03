@@ -21,6 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // TestCheckPolecatHealth_DetectsCrashedPolecat verifies that checkPolecatHealth
@@ -372,20 +373,12 @@ func TestCheckPolecatHealth_CrashSendsNoMail(t *testing.T) {
 	}
 }
 
-// stoppedOnEscalationBD returns a work-bead database on which myr/polecats/
-// mycat's agent bead reads the record gt done's ESCALATED exit writes (stuck,
-// exit ESCALATED, holding hooked bead), beside an escalation the seat raised
-// for that bead in the given state.
-func stoppedOnEscalationBD(t *testing.T, townRoot, bead, escalation, raisedBy string, escalationOpen bool) *workBD {
+// stoppedOnEscalationBD returns a work-bead database on which myr/polecats/mycat's
+// intent record carries seat, beside an escalation the seat raised for that bead.
+func stoppedOnEscalationBD(t *testing.T, townRoot, bead, escalation, raisedBy string, escalationOpen bool, seat seatrecord.Fields) *workBD {
 	t.Helper()
 	bd := hookedWorkBD(t, bead, time.Hour)
-	bd.db.Seed(beads.Issue{
-		ID: beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "myr"), "myr", "mycat"),
-		Description: beads.FormatAgentDescription("mycat", &beads.AgentFields{
-			RoleType: constants.RolePolecat, Rig: "myr", AgentState: "stuck", ExitType: done.ExitEscalated,
-			HookBead: bead, LastSourceIssue: bead,
-		}),
-	})
+	seatrecord.Write(t, townRoot, "myr", "mycat", seat)
 	status := "open"
 	if !escalationOpen {
 		status = "closed"
@@ -422,7 +415,8 @@ func TestCheckPolecatHealth_HoldsASeatWaitingOnItsEscalation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			townRoot := t.TempDir()
-			bd := stoppedOnEscalationBD(t, townRoot, "gt-xyz", "hq-wisp-1", tc.raisedBy, tc.escalationOpen)
+			bd := stoppedOnEscalationBD(t, townRoot, "gt-xyz", "hq-wisp-1", tc.raisedBy, tc.escalationOpen,
+				seatrecord.Fields{AgentState: "stuck", HookBead: "gt-xyz", ExitType: done.ExitEscalated, LastSourceIssue: "gt-xyz"})
 
 			var logBuf strings.Builder
 			d := &Daemon{
@@ -461,13 +455,8 @@ func TestCheckPolecatHealth_HoldsASeatWaitingOnItsEscalation(t *testing.T) {
 func TestCheckPolecatHealth_HoldNeedsTheEscalatedRecord(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
-	bd := stoppedOnEscalationBD(t, townRoot, "gt-xyz", "hq-wisp-1", "myr/polecats/mycat", true)
-	bd.db.Seed(beads.Issue{
-		ID: beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(townRoot, "myr"), "myr", "mycat"),
-		Description: beads.FormatAgentDescription("mycat", &beads.AgentFields{
-			RoleType: constants.RolePolecat, Rig: "myr", AgentState: "working", HookBead: "gt-xyz",
-		}),
-	})
+	bd := stoppedOnEscalationBD(t, townRoot, "gt-xyz", "hq-wisp-1", "myr/polecats/mycat", true,
+		seatrecord.Fields{AgentState: "working", HookBead: "gt-xyz"})
 
 	var logBuf strings.Builder
 	d := &Daemon{
