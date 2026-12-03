@@ -64,6 +64,44 @@ func TestCloudChecksLineDrawsTheStateTheReaderDecided(t *testing.T) {
 	}
 }
 
+// The header note is the one line a folded Cloud section shows, so a checks
+// reading that stopped must reach it as words, not only as the body line the
+// fold hides. A fresh reading adds only its failures, and no reading adds
+// nothing. The note is driven through renderCloud, so a cloudNote that is never
+// wired into the header fails here.
+func TestCloudNoteNamesStoppedChecks(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		checks map[string]any
+		want   string
+	}{
+		{"a stale reading names the day it last ran", map[string]any{"state": "stale", "at": "2026-11-04T12:00:00Z"}, "cloud checks not running (last 11-04)"},
+		{"a reading never stamped says last never", map[string]any{"state": "stale", "at": neverStamp}, "cloud checks not running (last never)"},
+		{"an unreadable reading says so", map[string]any{"state": "error"}, "cloud checks unreadable"},
+		{"a fresh reading adds only its failures", map[string]any{"state": "fresh", "failed": 2}, "2 checks failing"},
+		{"a fresh single failure", map[string]any{"state": "fresh", "failed": 1}, "1 check failing"},
+		{"a fresh reading with no failures adds nothing", map[string]any{"state": "fresh", "failed": 0}, ""},
+		{"no reading adds nothing", nil, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dom := newPageDOM(t)
+			cloud := map[string]any{}
+			if tc.checks != nil {
+				cloud["checks"] = tc.checks
+			}
+			dom.call(t, "renderCloud", map[string]any{"cloud": cloud})
+			if got := dom.element(t, "cloudnote").Text; got != tc.want {
+				t.Errorf("the folded header note reads %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // The line sits above the patrol's findings and is drawn whatever the patrol's
 // own state is, so a missing patrol report cannot hide the checks.
 func TestCloudChecksLineSitsAboveThePatrolFindings(t *testing.T) {
