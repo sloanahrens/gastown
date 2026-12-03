@@ -99,9 +99,10 @@ func createStalePolecatCommit(t *testing.T, w *world, repoPath, startPoint, bran
 func TestManagerGetMapsDoneAgentStateFromBead(t *testing.T) {
 	t.Parallel()
 	bd := newPolecatDB()
-	bd.setAgent(t, "gt-testrig-polecat-toast", func(f *beads.AgentFields) { f.Rig = "testrig"; f.AgentState = "done" })
 
 	townRoot := t.TempDir()
+	// The done state is the seat record's: a done turn with no work bead.
+	seatrecord.Write(t, townRoot, "testrig", "toast", seatrecord.Fields{AgentState: "done"})
 	rigPath := filepath.Join(townRoot, "testrig")
 	if err := os.MkdirAll(filepath.Join(rigPath, "polecats", "toast", "testrig"), 0755); err != nil {
 		t.Fatalf("mkdir polecat path: %v", err)
@@ -1492,11 +1493,11 @@ func TestReuseIdlePolecat_RunsSetupCommand(t *testing.T) {
 // cap the moment agent_state=done accumulates and nothing is ever idle.
 func TestFindIdlePolecat_AcceptsDoneCandidateWithZeroIdle(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
 
-	// From here on 'show' reports agent_state=done instead of idle, with
-	// the same clean facts (no hook, no active MR) otherwise.
-	bd.setAgent(t, "gt-rig-polecat-toast", func(f *beads.AgentFields) { f.AgentState = "done" })
+	// From here on the seat's record reports a done turn, clean and unhooked:
+	// the settled bead's clean facts, now on a done turn.
+	seatrecord.Write(t, mgr.townRoot, "rig", "toast", seatrecord.Fields{AgentState: "done", CleanupStatus: "clean"})
 
 	found, err := mgr.FindIdlePolecat()
 	if err != nil {
@@ -1647,17 +1648,17 @@ func TestSetupShellCommand(t *testing.T) {
 // same facts unverified, so it keeps failing closed regardless of git state.
 func TestWorkstateDispositionForPolecat_MissingCleanupStatusClearsOnVerifiedLiveGit(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
 
-	// Swap to a mock bd that omits cleanup_status entirely while everything
-	// else (agent_state, hook_bead) still reads as idle/unhooked, and the
-	// worktree itself is locally clean, verified by workstateInputForPolecat's
-	// own live probe (GitStateSourceLive) — not a bypass of it.
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.CleanupStatus = "" })
+	// A done turn whose record carries no cleanup_status, with the agent bead
+	// still readable (so agentBeadRead is true) and no hook, and the worktree
+	// itself locally clean, verified by workstateInputForPolecat's own live
+	// probe (GitStateSourceLive) — not a bypass of it.
+	seatrecord.Write(t, mgr.townRoot, "rig", "toast", seatrecord.Fields{AgentState: "done"})
 
 	d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, "")
 	if d.Verdict != WorkstateVerdictSafeToNuke {
-		t.Fatalf("WorkstateDispositionForPolecat() verdict = %s (reason=%s blockers=%v), want %s — a verified-clean live probe plus safe hook/MR must clear a missing cleanup_status on a bead that was actually read",
+		t.Fatalf("WorkstateDispositionForPolecat() verdict = %s (reason=%s blockers=%v), want %s — a verified-clean live probe plus safe hook/MR must clear a missing cleanup_status on a seat whose agent bead was actually read",
 			d.Verdict, d.Reason, d.Blockers, WorkstateVerdictSafeToNuke)
 	}
 	if !d.Reusable || !d.SafeToNuke {
@@ -2261,11 +2262,12 @@ func TestReclaimBrokenIdlePolecatMissingCleanupStatusReclaimable(t *testing.T) {
 		t.Fatalf("remove worktree: %v", err)
 	}
 
-	// Swap to a bd that omits cleanup_status entirely, matching a
+	// Swap to a seat that omits cleanup_status entirely, matching a
 	// polecat that never ran a fresh cleanup check against the (now gone)
-	// worktree.
+	// worktree: the record's done turn carries none, and the settled bead
+	// supplies the branch the MR check reads.
 	bd.settleAgent(t, mgr.agentBeadID("toast"), p.Branch)
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.CleanupStatus = "" })
+	seatrecord.Write(t, mgr.townRoot, "rig", "toast", seatrecord.Fields{AgentState: "done"})
 
 	if err := mgr.ReclaimBrokenIdlePolecat("toast"); err != nil {
 		t.Fatalf("ReclaimBrokenIdlePolecat: %v, want success — a gone worktree with no branch/MR/active work at risk must be reclaimable despite a missing cleanup_status", err)
@@ -3521,14 +3523,12 @@ func TestRemoveDeletesThePolecatsIntentRecord(t *testing.T) {
 // still needs the record.
 func TestRemoveKeepsTheIntentRecordWhenTheRemovalIsRefused(t *testing.T) {
 	t.Parallel()
-	mgr, _, bd, _, _ := canonicalWithPolecats(t, false, "toast")
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-		f.CleanupStatus = string(CleanupUncommitted)
-	})
+	mgr, _, _, _, _ := canonicalWithPolecats(t, false, "toast")
+	// The record's done turn reports uncommitted work, which is what a
+	// non-forced removal must refuse; the record is the fixture the test then
+	// proves the refused removal keeps.
 	seat := intent.Seat{Rig: "rig", Role: "polecat", Name: "toast"}
-	if _, err := intent.Update(mgr.townRoot, seat, func(r *intent.Record) error { return nil }); err != nil {
-		t.Fatalf("writing the intent record: %v", err)
-	}
+	seatrecord.Write(t, mgr.townRoot, "rig", "toast", seatrecord.Fields{AgentState: "done", CleanupStatus: string(CleanupUncommitted)})
 
 	if err := mgr.Remove("toast", false); err == nil {
 		t.Fatal("Remove of a polecat with uncommitted work succeeded, want a refusal")
@@ -3551,8 +3551,15 @@ func TestRemoveKeepsTheIntentRecordWhenTheRemovalIsRefused(t *testing.T) {
 func TestRemoveIgnoresActiveMR(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
-	bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) {
-		f.ActiveMR = "gt-mr-nowhere"
+	// No writer names an active MR since the merge queue was deleted, and the
+	// seat record holds none, so the legacy field lives only in the bead's
+	// description; the removal must still not refuse for it.
+	bd.Seed(beads.Issue{
+		ID:          mgr.agentBeadID("toast"),
+		Title:       "agent",
+		Labels:      []string{"gt:agent"},
+		Status:      "open",
+		Description: "agent_state: idle\ncleanup_status: clean\nactive_mr: gt-mr-nowhere",
 	})
 
 	if err := mgr.Remove("toast", false); err != nil {
@@ -4140,10 +4147,10 @@ func TestRemove_UnjudgeableWithoutForceKeepsClone(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			mgr, _, bd, _, w := canonicalWithPolecats(t, true, "toast")
-			// A polecat that never reported a cleanup_status is the one that
-			// takes the git probe rather than the self-reported path.
-			bd.setAgent(t, mgr.agentBeadID("toast"), func(f *beads.AgentFields) { f.CleanupStatus = "" })
+			mgr, _, _, _, w := canonicalWithPolecats(t, true, "toast")
+			// A seat whose record reports no cleanup_status takes the git probe
+			// rather than the self-reported path.
+			seatrecord.Write(t, mgr.townRoot, "rig", "toast", seatrecord.Fields{AgentState: "done"})
 			mgr.gits = unjudgeableOpener(w, mgr.clonePath("toast"), tt.facts)
 
 			err := mgr.Remove("toast", tt.force)
