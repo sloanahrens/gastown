@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"syscall"
 
 	"github.com/steveyegge/gastown/internal/presubmit"
 )
@@ -23,7 +24,29 @@ func main() {
 	check := func(base, dir string, out io.Writer) (bool, error) {
 		return presubmit.RedBaseRunCheck(adapters, base, dir, out)
 	}
-	os.Exit(presubmit.RedBaseExit(os.Args[1:], os.Stdout, os.Stderr, os.MkdirTemp, os.RemoveAll, check))
+	os.Exit(presubmit.RedBaseExit(os.Args[1:], os.Stdout, os.Stderr, presubmit.RedBaseStableDir(os.TempDir(), os.Getuid(), redBaseStableFS{}), os.RemoveAll, check))
+}
+
+// redBaseStableFS is the real filesystem RedBaseStableDir uses (gt-nh8o4f).
+type redBaseStableFS struct{}
+
+func (redBaseStableFS) RemoveAll(path string) error { return os.RemoveAll(path) }
+
+func (redBaseStableFS) MkdirAll(path string, mode os.FileMode) error {
+	return os.MkdirAll(path, mode)
+}
+
+func (redBaseStableFS) Lstat(path string) (out presubmit.RedBaseStableInfo, err error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return
+	}
+	uid := -1 // a file whose owner the platform does not report matches no caller
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		uid = int(st.Uid) //nolint:gosec // G115: every target this builds for is 64-bit
+	}
+	out = presubmit.RedBaseStableInfo{Dir: info.IsDir(), Symlink: info.Mode()&os.ModeSymlink != 0, Uid: uid}
+	return
 }
 
 // gitOutput runs git in the working directory. Standard error reaches the terminal; only standard
