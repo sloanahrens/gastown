@@ -275,10 +275,12 @@ rig, but without spawning one 'gt polecat check-recovery' subprocess per
 polecat.
 
 check-recovery's per-polecat cost is dominated by bd subprocess round trips:
-one bulk agent-bead fetch and one bulk merge-request fetch, shared by every
-polecat in the sweep, replace what would otherwise be that many repeated
-full-table scans (see gt-b839, follow-up to gt-ct3). Each polecat's git-state
-check still runs per-worktree — that part is unavoidable and not a bd cost.
+one bulk merge-request fetch, shared by every polecat in the sweep, replaces
+what would otherwise be that many repeated full-table scans (see gt-b839,
+follow-up to gt-ct3). Each polecat that reaches the full check reads its own
+agent bead by ID, so the sweep makes no bulk agent-bead read (agent bead
+retirement, gt-cpoc12). Each polecat's git-state check still runs
+per-worktree — that part is unavoidable and not a bd cost.
 
 Examples:
   gt polecat check-recovery-batch greenplace
@@ -1793,12 +1795,13 @@ func runPolecatCheckRecovery(cmd *cobra.Command, args []string) error {
 }
 
 // runPolecatCheckRecoveryBatch answers check-recovery for every polecat in a
-// rig within one process, sharing a single bulk agent-bead fetch and a single
-// bulk merge-request fetch across all of them (gt-b839, follow-up to gt-ct3)
-// instead of paying for both, per polecat, the way N independent
-// 'gt polecat check-recovery' subprocess invocations would. A seat the sweep
-// can settle from its seat record and the one session read pays none of the
-// per-polecat probes.
+// rig within one process, sharing a single bulk merge-request fetch across all
+// of them (gt-b839, follow-up to gt-ct3) instead of paying for it, per polecat,
+// the way N independent 'gt polecat check-recovery' subprocess invocations
+// would. Each polecat that reaches the full check reads its agent bead by ID;
+// there is no bulk agent-bead read (agent bead retirement, gt-cpoc12). A seat
+// the sweep can settle from its seat record and the one session read pays none
+// of the per-polecat probes.
 func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	rigName := args[0]
 
@@ -1808,21 +1811,17 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	}
 
 	bd := beads.New(r.Path)
-	// The two bulk reads degrade independently into a warning, so a failed one
-	// leaves its lookup empty and every polecat falls back to its own per-ID
-	// bd read instead of the sweep silently reporting the same wrong data for
-	// all of them — the same degrade-per-query pattern loadBeadsBatch uses for
-	// runPolecatList (gt-ls4u).
+	// The merge-request preload degrades into a warning, so a failed one leaves
+	// every polecat to its own per-ID bd list instead of the sweep silently
+	// reporting the same wrong data for all of them — the same
+	// degrade-per-query pattern loadBeadsBatch uses for runPolecatList
+	// (gt-ls4u). It stays a store-side preload (PreloadMergeRequests) because
+	// the wisp index it warms is engine state no Client method exposes
+	// (gt-7iwy0.4.7 notes).
 	//
-	// The agent beads are held as a map and looked up per polecat, the shape
-	// manager.go's lookupAgentBead uses; the merge requests stay a store-side
-	// preload (PreloadMergeRequests) because the wisp index it warms is engine
-	// state no Client method exposes (gt-7iwy0.4.7 notes).
-	agentBeadsByID, agentErr := beads.ListAgentBeads(bd)
-	if agentErr != nil {
-		fmt.Fprintf(os.Stderr, "warning: failed to preload agent beads in %s: %v — falling back to per-polecat bd show\n", rigName, agentErr)
-		agentBeadsByID = nil
-	}
+	// There is no bulk agent-bead read: a polecat that reaches the full check
+	// reads its agent bead by ID, as the single 'gt polecat check-recovery'
+	// invocation does (agent bead retirement, gt-cpoc12).
 	if err := bd.PreloadMergeRequests(); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: failed to preload merge requests in %s: %v — falling back to per-polecat bd list\n", rigName, err)
 	}
@@ -1861,7 +1860,7 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 				continue
 			}
 		}
-		statuses = append(statuses, checkRecoveryForPolecat(bd, agentBeadsByID, r, rigName, polecatName, p, polecatCheckRecoveryBatchReconcile))
+		statuses = append(statuses, checkRecoveryForPolecat(bd, nil, r, rigName, polecatName, p, polecatCheckRecoveryBatchReconcile))
 	}
 
 	if polecatCheckRecoveryBatchJSON {
@@ -1951,8 +1950,7 @@ func idleRecoveryStatus(rig, name string, p *polecat.Polecat, fields *beads.Agen
 // per-polecat body both runPolecatCheckRecovery (a single polecat) and
 // runPolecatCheckRecoveryBatch (every polecat in a rig, sharing one bd instance
 // and its preloaded merge requests) drive; the two callers differ only in how
-// many times they call it and whether a bulk agent-bead list arms the
-// per-polecat lookup first.
+// many times they call it.
 func checkRecoveryForPolecat(bd recoveryBeads, preloadedAgentBeads map[string]*beads.Issue, r *rig.Rig, rigName, polecatName string, p *polecat.Polecat, reconcileCleanup bool) RecoveryStatus {
 	return checkRecoveryForPolecatWith(sandboxSeatEnv{probe: sandboxSeatProbeWithPhase(filepath.Dir(r.Path), nil, session.GatewaySandboxPhase)}, bd, preloadedAgentBeads, r, rigName, polecatName, p, reconcileCleanup)
 }
@@ -2496,11 +2494,11 @@ type recoveryBeads interface {
 	FindMRForBranchAny(branch string) (*beads.Issue, error)
 }
 
-// recoveryAgentBead answers one polecat's agent bead from the batch caller's
-// preloaded map when it is in there, and with a per-ID read otherwise. The map
-// is the bulk read's answer, not the last word: the list it came from is open
-// beads plus wisps, so an ID it does not hold (a closed agent bead) still
-// resolves through its own read — the same degrade-per-item shape
+// recoveryAgentBead answers one polecat's agent bead from a caller's preloaded
+// map when it is in there, and with a per-ID read otherwise. The map, when a
+// caller passes one, is a bulk read's answer, not the last word: the list it
+// came from is open beads plus wisps, so an ID it does not hold (a closed agent
+// bead) still resolves through its own read — the same degrade-per-item shape
 // manager.go's lookupAgentBead gives the runPolecatList batch, and the one
 // gt-b839 relies on here.
 func recoveryAgentBead(bd recoveryBeads, preloaded map[string]*beads.Issue, agentBeadID string) (*beads.Issue, *beads.AgentFields, error) {
