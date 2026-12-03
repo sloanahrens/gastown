@@ -31,6 +31,7 @@ var lessonFinding = map[string]land.ReviewFindingText{
 	"secret-in-output":     {Title: "the error echoes captured command output"},
 	"script-holds-logic":   {Title: "new parsing logic added to a shell script"},
 	"unverified-claim":     {Title: "the verification claim has no shown output"},
+	"reviewer-did-not-run": {Title: "Gate not run in this review"},
 }
 
 // pinnedKeywords spells out each row's keywords here rather than read them from
@@ -84,6 +85,10 @@ var pinnedKeywords = map[string]struct{ Title, Claim []string }{
 	"unverified-claim": {
 		Title: []string{"no shown output", "without output", "no output", "unfalsifiable", "verification claim", "says it passed"},
 		Claim: []string{"no output", "not shown", "without showing", "did not show", "unfalsifiable"},
+	},
+	"reviewer-did-not-run": {
+		Title: []string{"gate not run", "gate not executed", "gate commands not executed", "test not run here", "test-first order", "integration-tagged tests not checked"},
+		Claim: []string{"not run during this review", "not executed during this review", "not re-run here"},
 	},
 }
 
@@ -308,6 +313,48 @@ func TestClassifySecretNeedsALeak(t *testing.T) {
 			continue
 		}
 		t.Errorf("%s: Classify(title %q, claim %q) = %q, want %q", tc.name, tc.title, tc.claim, got, tc.want)
+	}
+}
+
+// notReviewerDidNotRun is the want of a row that may join any class but
+// reviewer-did-not-run.
+const notReviewerDidNotRun = "not reviewer-did-not-run"
+
+// TestClassifyReviewerDidNotRun: the spellings om wrote when it could not run
+// the gate or judge test-first order join reviewer-did-not-run; a finding that
+// only names a file or a missing test does not (gt-r9fpg6).
+func TestClassifyReviewerDidNotRun(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		title, claim, want string // a want of notReviewerDidNotRun admits any other class
+	}{
+		{"Gate not run in this review", "", "reviewer-did-not-run"},
+		{"Gate not executed in this review", "", "reviewer-did-not-run"},
+		{"Gate not executed by this review", "", "reviewer-did-not-run"},
+		{"Gate not executed during review", "", "reviewer-did-not-run"},
+		// be-fuu5 fd6f00b8e7d4
+		{"Gate commands not executed in this review", "", "reviewer-did-not-run"},
+		// al-ydc 8561c9fbf989
+		{"Gate and hygiene test not run here", "", "reviewer-did-not-run"},
+		{"Test-first order is not visible in the commit history", "", "reviewer-did-not-run"},
+		{"Test-first order not verifiable from the commit", "", "reviewer-did-not-run"},
+		{"Test-first order cannot be confirmed from the commit", "", "reviewer-did-not-run"},
+		{"Test-first order not visible in history", "", "reviewer-did-not-run"},
+		{"Test-first order is not evidenced in the commit", "", "reviewer-did-not-run"},
+		{"Integration-tagged tests not checked", "", "reviewer-did-not-run"},
+		// be-c0kf f087c248e507: the claim says the gate result was not re-run.
+		{"Pin sha not independently verified against origin/main", "that result is not re-run here", "reviewer-did-not-run"},
+		// be-fuu5 8813d6032e1a: names a file, not a gate that was skipped.
+		{"Remaining .githooks reader in CI fixture is piece 4's job", "", notReviewerDidNotRun},
+		// be-ilif 164b590b2395: names a missing test, not a gate that was skipped.
+		{"Parse-error path now returns an error without a test", "", notReviewerDidNotRun},
+	}
+	for _, tc := range cases {
+		got := Classify(land.ReviewFindingText{Title: tc.title, Claim: tc.claim})
+		if got == tc.want || (tc.want == notReviewerDidNotRun && got != "reviewer-did-not-run") {
+			continue
+		}
+		t.Errorf("Classify(title %q, claim %q) = %q, want %q", tc.title, tc.claim, got, tc.want)
 	}
 }
 

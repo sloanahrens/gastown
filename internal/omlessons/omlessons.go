@@ -114,6 +114,11 @@ var classes = []Class{
 		Title: []string{"no shown output", "without output", "no output", "unfalsifiable", "verification claim", "says it passed"},
 		Claim: []string{"no output", "not shown", "without showing", "did not show", "unfalsifiable"},
 	},
+	{
+		ID: "reviewer-did-not-run", Name: "om could not run the gate or check test-first order", Rule: 0,
+		Title: []string{"gate not run", "gate not executed", "gate commands not executed", "test not run here", "test-first order", "integration-tagged tests not checked"},
+		Claim: []string{"not run during this review", "not executed during this review", "not re-run here"},
+	},
 }
 
 // ClassNames maps each class id of the table to its name, so a battery can
