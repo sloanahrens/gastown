@@ -30,9 +30,6 @@ const (
 	// usageRecordsSubdir holds the scan's per-record files: <bead>.work.json
 	// and <bead>.om.json, plus one per deep-review run.
 	usageRecordsSubdir = "beads"
-	// usageUnmatchedFile holds one line per transcript session the scan matched
-	// to no bead.
-	usageUnmatchedFile = "unmatched.jsonl"
 	// usageRecordsExt is the only extension the reader opens.
 	usageRecordsExt = ".json"
 	// usageStaleRecord is how old a record file may be and still be read for the
@@ -155,7 +152,7 @@ func (r *dashUsageReader) read(now time.Time) *dashboard.Usage {
 		return unavailableUsage(err)
 	}
 	recs := r.merge(rows, entries, since)
-	u := dashboard.AggregateUsage(recs, now, r.unmatched())
+	u := dashboard.AggregateUsage(recs, now)
 	u.AsOf = usageAsOf(recs)
 	u.Note = note
 	return &u
@@ -420,23 +417,6 @@ func (r *dashUsageReader) decode(path string) dashboard.UsageRecord {
 		return dashboard.UsageRecord{}
 	}
 	return rec
-}
-
-// unmatched counts the lines of unmatched.jsonl: one per transcript session the
-// scan matched to no bead. A file that is not there counts none, since the
-// count annotates the day's payload rather than being it.
-func (r *dashUsageReader) unmatched() int {
-	b, err := os.ReadFile(filepath.Join(r.dir, usageUnmatchedFile))
-	if err != nil {
-		return 0
-	}
-	n := 0
-	for _, line := range strings.Split(string(b), "\n") {
-		if strings.TrimSpace(line) != "" {
-			n++
-		}
-	}
-	return n
 }
 
 // usageAsOf is how fresh the records are, as the page draws it: the newest

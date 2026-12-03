@@ -42,7 +42,7 @@ func TestAggregateUsageCountsRecordsThatEndedWithinTheDay(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			u := AggregateUsage([]UsageRecord{usageWorkRec("gt-abc", tt.end, 100)}, usageNow, 0)
+			u := AggregateUsage([]UsageRecord{usageWorkRec("gt-abc", tt.end, 100)}, usageNow)
 			if got := len(u.TopBeads); (got == 1) != tt.want {
 				t.Fatalf("a record ending %s gave %d top beads, want in-window=%v", tt.end, got, tt.want)
 			}
@@ -62,7 +62,7 @@ func TestAggregateUsageCountsIncompleteRecordsApartFromTheTotals(t *testing.T) {
 	running := usageWorkRec("gt-running", usageNow.Add(-time.Hour), 9000)
 	running.Complete = false
 
-	u := AggregateUsage([]UsageRecord{done, running}, usageNow, 0)
+	u := AggregateUsage([]UsageRecord{done, running}, usageNow)
 
 	if u.Incomplete != 1 {
 		t.Errorf("incomplete = %d, want 1", u.Incomplete)
@@ -85,7 +85,7 @@ func TestAggregateUsageSkipsARecordWithNoEndRatherThanFailing(t *testing.T) {
 	t.Parallel()
 
 	var noEnd UsageRecord
-	u := AggregateUsage([]UsageRecord{noEnd, usageWorkRec("gt-abc", usageNow, 100)}, usageNow, 0)
+	u := AggregateUsage([]UsageRecord{noEnd, usageWorkRec("gt-abc", usageNow, 100)}, usageNow)
 
 	if u.Skipped != 1 {
 		t.Errorf("skipped = %d, want 1", u.Skipped)
@@ -99,7 +99,7 @@ func TestAggregateUsageSkipsARecordWithNoEndRatherThanFailing(t *testing.T) {
 	odd := usageWorkRec("gt-odd", usageNow, -5)
 	odd.WallS = -1
 	odd.Models["deepseek-flash"] = UsageModel{Calls: -3, EstCostUSD: -0.5}
-	u = AggregateUsage([]UsageRecord{odd}, usageNow, 0)
+	u = AggregateUsage([]UsageRecord{odd}, usageNow)
 	if len(u.TopBeads) != 1 || u.Skipped != 0 {
 		t.Errorf("an odd record was dropped instead of drawn: %+v", u)
 	}
@@ -123,7 +123,7 @@ func TestAggregateUsageAddsModelsIntoClassAndModelRows(t *testing.T) {
 		"deepseek-flash": {Calls: 3, Input: 200, Output: 100, CacheCreation: 20, EstCostUSD: 0.30},
 	}
 
-	u := AggregateUsage([]UsageRecord{first, second}, usageNow, 0)
+	u := AggregateUsage([]UsageRecord{first, second}, usageNow)
 
 	want := []UsageClassModelRow{
 		{Class: UsageClassOMReview, Model: "deepseek-flash", Calls: 3, Uncached: 320, EstCostUSD: 0.30},
@@ -155,7 +155,7 @@ func TestAggregateUsageSortsEqualCostRowsByName(t *testing.T) {
 	c.Class = UsageClassDeepReview
 	c.Models = map[string]UsageModel{"b-model": {Calls: 1, EstCostUSD: 0.10}}
 
-	u := AggregateUsage([]UsageRecord{a, b, c}, usageNow, 0)
+	u := AggregateUsage([]UsageRecord{a, b, c}, usageNow)
 
 	got := []string{u.ByClassModel[0].Class + "/" + u.ByClassModel[0].Model,
 		u.ByClassModel[1].Class + "/" + u.ByClassModel[1].Model,
@@ -183,7 +183,7 @@ func TestAggregateUsageNamesTheLastFiveDeepReviews(t *testing.T) {
 		recs = append(recs, r)
 	}
 
-	u := AggregateUsage(recs, usageNow, 0)
+	u := AggregateUsage(recs, usageNow)
 
 	if len(u.DeepReviewRuns) != 5 {
 		t.Fatalf("deep review rows = %d, want 5", len(u.DeepReviewRuns))
@@ -216,7 +216,7 @@ func TestAggregateUsageRanksTopBeadsByUncachedTokens(t *testing.T) {
 	tieHigh := usageWorkRec("gt-high", usageNow, 50)
 	tieHigh.EstCostUSD = 0.90
 
-	u := AggregateUsage(append(recs, tieLow, tieHigh), usageNow, 0)
+	u := AggregateUsage(append(recs, tieLow, tieHigh), usageNow)
 
 	if len(u.TopBeads) != 5 {
 		t.Fatalf("top beads = %d, want 5", len(u.TopBeads))
@@ -230,7 +230,7 @@ func TestAggregateUsageRanksTopBeadsByUncachedTokens(t *testing.T) {
 		}
 	}
 
-	tie := AggregateUsage([]UsageRecord{tieLow, tieHigh}, usageNow, 0)
+	tie := AggregateUsage([]UsageRecord{tieLow, tieHigh}, usageNow)
 	if tie.TopBeads[0].Bead != "gt-high" {
 		t.Errorf("equal-token records did not break on cost: %+v", tie.TopBeads)
 	}
@@ -261,7 +261,7 @@ func TestAggregateUsageNamesSlowWorkBeadsFor48Hours(t *testing.T) {
 	review.Class = UsageClassOMReview
 	review.WallS = 9000
 
-	u := AggregateUsage([]UsageRecord{slow, edge, in47, out49, old, windowEdge, review}, usageNow, 0)
+	u := AggregateUsage([]UsageRecord{slow, edge, in47, out49, old, windowEdge, review}, usageNow)
 
 	got := []string{}
 	for _, r := range u.Over20 {
@@ -281,23 +281,6 @@ func TestAggregateUsageNamesSlowWorkBeadsFor48Hours(t *testing.T) {
 	}
 }
 
-// The reader's two counts are what the scan could not place: sessions matched
-// to no bead, and records no window could hold. They pass through untouched.
-func TestAggregateUsageCarriesTheReadersCounts(t *testing.T) {
-	t.Parallel()
-
-	u := AggregateUsage(nil, usageNow, 7)
-	if u.Unmatched != 7 || u.Incomplete != 0 || u.Skipped != 0 {
-		t.Errorf("counts = unmatched %d, incomplete %d, skipped %d; want 7, 0, 0", u.Unmatched, u.Incomplete, u.Skipped)
-	}
-	if u.Unavailable {
-		t.Error("an aggregate reports itself unavailable")
-	}
-	if len(u.ByClassModel) != 0 || len(u.TopBeads) != 0 || len(u.Over20) != 0 || len(u.DeepReviewRuns) != 0 {
-		t.Errorf("no records gave rows: %+v", u)
-	}
-}
-
 // The payload's JSON names are the page's contract, and the record's are the
 // scan's: these lock both, so bead 3/3 can promise a page field that the reader
 // bead actually fills (gt-xyzs8).
@@ -311,14 +294,14 @@ func TestUsagePayloadAndRecordCarryTheAgreedJSONNames(t *testing.T) {
 		DeepReviewRuns: []UsageDeepReviewRow{{Bead: "gt-a", End: "2026-10-14T09:00:00Z"}},
 		TopBeads:       []UsageTopBead{{Bead: "gt-a", Rig: "gastown"}},
 		Over20:         []UsageOver20Bead{{Bead: "gt-a", Rig: "gastown"}},
-		Unmatched:      1, Incomplete: 2, Skipped: 3,
+		Incomplete:     2, Skipped: 3,
 	})
 	if err != nil {
 		t.Fatalf("marshalling the payload: %v", err)
 	}
 	for _, want := range []string{
 		`"as_of"`, `"window"`, `"by_class_model"`, `"deep_review_runs"`, `"top_beads"`,
-		`"over20"`, `"unmatched"`, `"incomplete"`, `"skipped"`, `"class"`, `"model"`,
+		`"over20"`, `"incomplete"`, `"skipped"`, `"class"`, `"model"`,
 		`"uncached"`, `"est_cost_usd"`, `"subagent_share"`, `"test_runs"`, `"failed_test_runs"`,
 	} {
 		if !strings.Contains(string(payload), want) {
@@ -355,7 +338,7 @@ func TestUsagePayloadAndRecordCarryTheAgreedJSONNames(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"bead":`), &bad); err == nil {
 		t.Error("a truncated scan file parsed into a record")
 	}
-	if u := AggregateUsage([]UsageRecord{bad}, usageNow, 0); u.Skipped != 1 {
+	if u := AggregateUsage([]UsageRecord{bad}, usageNow); u.Skipped != 1 {
 		t.Errorf("the zero record was not skipped: %+v", u)
 	}
 }
@@ -403,6 +386,47 @@ func TestUsageRecordWorkspaceRoundTrip(t *testing.T) {
 		}
 		if _, ok := fields["workspace"]; ok {
 			t.Errorf("a record with no workspace wrote one: %s", payload)
+		}
+	})
+}
+
+// The payload no longer carries the retired scan's unmatched count, and the
+// figures the page still draws keep their JSON names and values (gt-vh1oic).
+func TestUsageCarriesNoUnmatchedCount(t *testing.T) {
+	t.Parallel()
+
+	encoded, err := json.Marshal(Usage{
+		AsOf: "2026-10-14T11:00:00Z", Window: usageWindowName, Incomplete: 2, Skipped: 3,
+		ByClassModel:   []UsageClassModelRow{{Class: "polecat"}},
+		DeepReviewRuns: []UsageDeepReviewRow{{Bead: "gt-a"}}, TopBeads: []UsageTopBead{{Bead: "gt-a"}},
+		Over20: []UsageOver20Bead{{Bead: "gt-a"}},
+	})
+	if err != nil {
+		t.Fatalf("marshalling the usage payload: %v", err)
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatalf("decoding the usage payload: %v", err)
+	}
+	t.Run("no unmatched key", func(t *testing.T) {
+		t.Parallel()
+		if _, ok := payload["unmatched"]; ok {
+			t.Errorf("the usage payload carries an unmatched key: %s", encoded)
+		}
+	})
+	t.Run("other usage figures unchanged", func(t *testing.T) {
+		t.Parallel()
+		for key, want := range map[string]string{
+			"as_of": `"2026-10-14T11:00:00Z"`, "window": `"24h"`, "incomplete": "2", "skipped": "3",
+		} {
+			if got := string(payload[key]); got != want {
+				t.Errorf("usage %s = %s, want %s", key, got, want)
+			}
+		}
+		for _, key := range []string{"by_class_model", "deep_review_runs", "top_beads", "over20"} {
+			if _, ok := payload[key]; !ok {
+				t.Errorf("the usage payload has no %q key: %s", key, encoded)
+			}
 		}
 	})
 }
