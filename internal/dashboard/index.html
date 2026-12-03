@@ -360,6 +360,7 @@ section[data-fold="jev.batteries"]>.body{overflow-x:auto}
 #alertsctl{cursor:pointer;background:none;font:inherit;font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 #alertsctl.on{color:var(--teal);border-color:var(--teal)}
 #events{max-height:40vh;overflow:auto;padding:4px 0}
+.evkept{color:var(--dim);font-size:11px;padding-top:4px}
 /* The stamp column is as wide as its stamp and the event's text spans the row
    below it, so neither breaks up in a narrow panel (gt-y3fau, gt-vsorla). */
 .evrow{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px;padding:2px 12px;overflow-wrap:anywhere}
@@ -483,7 +484,7 @@ a.dhrow:hover{background:#19212b}
 <div class="grid">
   <div class="col">
     <section data-fold="attention"><h2>Attention <span class="chips" id="attentionchips"></span> <span class="r" id="attentionnote"></span></h2><div class="body" id="attention"></div></section>
-    <section id="eventssec" data-fold="events" data-default-collapsed><h2>EVENTS <span class="chips" id="eventschips"></span> <span class="r" id="eventsnote"></span></h2><div class="body" id="events"></div></section>
+    <section id="eventssec" data-fold="events" data-default-collapsed><h2>EVENTS <span class="chips" id="eventschips"></span> <span class="r" id="eventsnote"></span></h2><div class="body"><div class="evkept" id="eventskept"></div><div id="events"></div></div></section>
     <section id="activitysec" data-fold="activity" data-default-collapsed><h2>Town activity <span class="r" id="activitynote"></span></h2><div class="body" id="activity"></div></section>
     <section data-fold="rigs"><h2>Rigs <span class="r" id="rigsnote"></span></h2><div class="body" id="rigs"></div></section>
     <section data-fold="jobs"><h2><span class="suico" id="jobsico"></span>Maintenance jobs <span class="r" id="jobsnote"></span></h2><div class="body" id="jobs"></div></section>
@@ -5616,6 +5617,9 @@ function markTitle() {
 // recent list, so the feed keeps each id once. While the panel is shut its header
 // counts what is unread; opening the panel reads it.
 const EVENTS_KEPT = 100;
+// EVENTS_KEPT_NOTE is the line above the feed: what the town's events file keeps
+// across a restart, the attention alerts and the landing rejections.
+const EVENTS_KEPT_NOTE = "kept across restarts: attention and landing rejections";
 const eventIDs = new Set();
 let eventLines = [];      // newest first
 let eventsUnread = 0;
@@ -5712,10 +5716,12 @@ function paintEventStats(now) {
   if (st.ageSec != null) chips.push(el("span", "echip", "newest " + fmtDur(st.ageSec) + " ago"));
   $("eventschips").replaceChildren(...chips);
 }
-// paintEvents draws the feed, its header count and the header's stats. The count
-// sits in the header's note, which the fold hides while the panel is shut and
-// shows as its summary; the stats sit beside it in the heading, which stays.
+// paintEvents draws the line above the feed, the feed, its header count and the
+// header's stats. The count sits in the header's note, which the fold hides while
+// the panel is shut and shows as its summary; the stats sit beside it in the
+// heading, which stays.
 function paintEvents() {
+  $("eventskept").textContent = EVENTS_KEPT_NOTE;
   const box = $("events");
   box.replaceChildren(...eventLines.map(eventRow));
   if (!eventLines.length) box.append(el("div", "empty", "no events yet"));

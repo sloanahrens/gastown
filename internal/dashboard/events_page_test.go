@@ -645,3 +645,37 @@ func drawnStampCell(t *testing.T, dom *pageDOM) (row, stamp string) {
 	}
 	return row, stamp
 }
+
+// The EVENTS panel says what its history keeps across a restart: the attention
+// alerts and the landing rejections (gt-km2t68). The line sits above the list and
+// is drawn with no event in it, so a reader who has seen no alert yet still learns
+// what the feed keeps, and it is not a row of the feed.
+func TestEventsSaysWhatIsKept(t *testing.T) {
+	t.Parallel()
+
+	const want = "kept across restarts: attention and landing rejections"
+	dom := newPageDOM(t)
+
+	stateAlerts(t, dom) // a reading with no alerts, so the page paints the empty feed
+	if got := dom.element(t, "eventskept").Text; got != want {
+		t.Errorf("with no events the line reads %q, want %q", got, want)
+	}
+
+	streamAlert(t, dom, rejectedAlert(1, "gt-x"))
+	if got := dom.element(t, "eventskept").Text; got != want {
+		t.Errorf("with one event the line reads %q, want %q", got, want)
+	}
+	if n := len(feedLines(t, dom)); n != 1 {
+		t.Errorf("the feed holds %d rows with the line drawn, want the one alert", n)
+	}
+}
+
+// The line is dim, the color the page draws its captions in, so it reads as a
+// note about the feed and not as an alert (gt-km2t68).
+func TestEventsKeptLineIsDim(t *testing.T) {
+	t.Parallel()
+
+	if got := cssDecls(t, "evkept")["color"]; got != "var(--dim)" {
+		t.Errorf("the .evkept rule sets color %q, want the page's dim token var(--dim)", got)
+	}
+}
