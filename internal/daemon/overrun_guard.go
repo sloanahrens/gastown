@@ -1044,7 +1044,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 			}
 			d.logger.Printf("overrun_guard: marked %s on %s after %s; no message sent", who, seat.Bead, elapsed.Round(time.Second))
 			if splitAddedLines <= 0 {
-				d.overrunMarkLines(s, seat, elapsed)
+				d.overrunMarkLines(s, seat)
 			}
 			// The mark is the tripwire's moment: a seat that has already added
 			// the limit's worth of lines is stopped here and its bead handed
@@ -1134,7 +1134,7 @@ func (d *Daemon) overrunTripwireReason(s overrunSeams, seat overrunSeat, elapsed
 
 // overrunMarkLines logs a marked seat's added lines while the tripwire is off,
 // so a day of them measures what seats add at the mark without a dry run (gt-y5mlyj).
-func (d *Daemon) overrunMarkLines(s overrunSeams, seat overrunSeat, _ time.Duration) {
+func (d *Daemon) overrunMarkLines(s overrunSeams, seat overrunSeat) {
 	if s.addedLines == nil {
 		return
 	}

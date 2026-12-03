@@ -76,8 +76,9 @@ func TestRunawayBeadTripwireAtTheMarkStops(t *testing.T) {
 
 // TestRunawayBeadTripwireLeavesTheMark: a count under the limit, a limit of 0
 // and an unset seam each leave the marked seat running, with the mark saved and
-// no stop. The count is read only when a positive limit meets a set seam, so a
-// town with the tripwire off reads no worktree at all (gt-uj5a1i).
+// no stop. A positive limit reads the count to decide the tripwire; when the
+// tripwire is off (limit 0) the live mark reads the seat's added lines once to
+// log them, and never stops the seat (gt-uj5a1i, gt-y5mlyj).
 func TestRunawayBeadTripwireLeavesTheMark(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -87,7 +88,7 @@ func TestRunawayBeadTripwireLeavesTheMark(t *testing.T) {
 		wantCounted bool
 	}{
 		{name: "under the limit", limit: 300, seam: func(overrunSeat) (int, error) { return 250, nil }, wantCounted: true},
-		{name: "limit off", limit: 0, seam: func(overrunSeat) (int, error) { return 350, nil }},
+		{name: "limit off", limit: 0, seam: func(overrunSeat) (int, error) { return 350, nil }, wantCounted: true},
 		{name: "no seam", limit: 300},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
