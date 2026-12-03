@@ -36,23 +36,23 @@ func seatReadsOver(store beads.Client) poolSeatReads {
 	}
 }
 
-// seedPolecatAgentBead gives name an agent bead naming hook as its hook, and the
-// intent record those facts mirror when the seat has none: the seat read answers
-// from the record, not the bead (gt-fqlkmr). A record cannot hold idle, so the
-// last turn is recorded done, which is the state a cleanly finished seat reads.
+// seedPolecatAgentBead gives name a bare agent bead and the intent record that
+// carries the seat's facts: the seat read answers from the record, not the bead
+// (gt-fqlkmr). A record cannot hold idle, so the last turn is recorded done,
+// which is the state a cleanly finished seat reads.
 func seedPolecatAgentBead(t *testing.T, db *beadsfake.Fake, town, rig, name, hook string) {
 	t.Helper()
 	seedPolecatAgentBeadOnly(db, town, rig, name, hook)
 	seedSeatRecordForHook(t, town, rig, name, hook)
 }
 
-// seedPolecatAgentBeadOnly gives name an agent bead naming hook as its hook and
-// writes no intent record, for a fixture that means the seat's record to be
-// silent. The seat read takes no fact from the bead (gt-fqlkmr), so the
-// description is the legacy literal a fixture needs only to name the hook.
-func seedPolecatAgentBeadOnly(db *beadsfake.Fake, town, rig, name, hook string) {
+// seedPolecatAgentBeadOnly gives name a bare agent bead and writes no intent
+// record, for a fixture that means the seat's record to be silent. No seat read
+// takes a fact from the bead (gt-fqlkmr), so the bead carries none; its
+// presence is the whole fixture and the hook argument is the caller's own.
+func seedPolecatAgentBeadOnly(db *beadsfake.Fake, town, rig, name, _ string) {
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, rig), rig, name)
-	db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}, Description: "hook_bead: " + hook})
+	db.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Labels: []string{"gt:agent"}})
 }
 
 // seedSeatRecordForHook writes the seat's intent record with the hook and the
@@ -379,14 +379,21 @@ func closedSourceOf(name string) string { return "gt-old-" + name }
 // holdSeatHook gives a fixture polecat an open hook and the hint hint, so the
 // cheap hold read finds its seat held and the full seat read runs for it — the
 // read a test about the full read's own lookups needs. The seat's facts are its
-// intent record's (gt-fqlkmr): a done turn on the open hook, with the hint as
-// its last source issue, keeps the clean cleanup status the record already
-// carried.
+// intent record's (gt-fqlkmr). The helper changes only the turn's state, its
+// work bead and its last source issue: the record keeps the exit type, cleanup
+// status and agent a test wrote there.
 func holdSeatHook(t *testing.T, town string, db *beadsfake.Fake, rig, name, hint string) {
 	t.Helper()
 	hook := "gt-hook-" + name
+	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
+	rec, err := intent.Read(town, seat)
+	if err != nil {
+		t.Fatalf("reading the intent record for %s/%s: %v", rig, name, err)
+	}
 	seatrecord.Write(t, town, rig, name, seatrecord.Fields{
-		AgentState: "done", HookBead: hook, CleanupStatus: "clean", LastSourceIssue: hint,
+		AgentState: "done", HookBead: hook,
+		ExitType: rec.ExitType, CleanupStatus: rec.CleanupStatus, Agent: rec.Agent,
+		LastSourceIssue: hint,
 	})
 	db.Seed(beads.Issue{ID: hook, Status: string(beads.StatusOpen)})
 }
