@@ -346,6 +346,17 @@ func dashboardWatchDir(townRoot string) string {
 	return filepath.Join(dashboardRuntimeDir(townRoot), "watch")
 }
 
+// dashboardKeptEvents returns the reader that puts the alerts the town's
+// dashboard events file holds into the hub as it starts, so the EVENTS feed
+// opens with what the daemon kept instead of watching it arrive as news. The
+// daemon writes the file; the dashboard reads it and writes nothing.
+func dashboardKeptEvents(townRoot string) func() ([]dashboard.Alert, error) {
+	path := filepath.Join(dashboardRuntimeDir(townRoot), "dashboard-events.jsonl")
+	return func() ([]dashboard.Alert, error) {
+		return dashboard.ReadEvents(path)
+	}
+}
+
 // dashboardCloudChecksPath is where the devops rig's cloud-check plugin writes
 // its status inside the town: one JSON file per run, overwritten each time.
 func dashboardCloudChecksPath(townRoot string) string {
@@ -653,6 +664,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		Dispatch:       om.dispatch,
 		Attention:      dashboard.NewAttentionFollower(townRoot).Read,
 		AttentionItems: dashboard.NewAttentionFollower(townRoot).Items,
+		KeptEvents:     dashboardKeptEvents(townRoot),
 		NeedsHuman:     attentionScoreReader.Scores,
 		LandingRisk:    landingRiskReader.Risks,
 		Models:         models.read,
