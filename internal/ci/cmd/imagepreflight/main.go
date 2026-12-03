@@ -105,7 +105,7 @@ func pinCheck(registry pincheck.Registry) func() error {
 	return func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), pinCheckTimeout)
 		defer cancel()
-		return checkPinnedImages(ctx, registry, templates.DigestPinnedImages())
+		return checkPinnedImages(ctx, registry, templates.DigestPinnedImages(), time.Now)
 	}
 }
 
@@ -114,11 +114,14 @@ func pinCheck(registry pincheck.Registry) func() error {
 // and each dead digest with its position. A pin the registry cannot be asked
 // about and an unreachable registry are refusals too: a pin nobody could check
 // is not a pin that still holds, and a check given no pin at all verifies
-// nothing.
-func checkPinnedImages(ctx context.Context, registry pincheck.Registry, refs []string) error {
+// nothing. A registry that fails is usually a transient fault, so that refusal
+// also names the seconds the check had run and the bound it had left, both
+// measured by the injected clock.
+func checkPinnedImages(ctx context.Context, registry pincheck.Registry, refs []string, clock func() time.Time) error {
 	if len(refs) == 0 {
 		return errors.New("no digest-pinned image was named to check")
 	}
+	start := clock()
 	for _, pinned := range refs {
 		ref, err := registryRef(pinned)
 		if err != nil {
@@ -126,7 +129,12 @@ func checkPinnedImages(ctx context.Context, registry pincheck.Registry, refs []s
 		}
 		res, err := pincheck.Check(ctx, registry, ref, []string{pinnedPlatform})
 		if err != nil {
-			return fmt.Errorf("the pinned image %s cannot be checked: %w", pinned, err)
+			now := clock()
+			if deadline, ok := ctx.Deadline(); ok {
+				remaining := max(deadline.Sub(now), 0)
+				return fmt.Errorf("the pinned image %s cannot be checked after %.1fs of a %.1fs check: %w", pinned, now.Sub(start).Seconds(), remaining.Seconds(), err)
+			}
+			return fmt.Errorf("the pinned image %s cannot be checked after %.1fs with no bound: %w", pinned, now.Sub(start).Seconds(), err)
 		}
 		if len(res.Dead) > 0 {
 			return fmt.Errorf("the pinned image %s has layers the registry no longer serves: %s", pinned, strings.Join(res.Dead, ", "))
