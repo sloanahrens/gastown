@@ -9,7 +9,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"testing/iotest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/gocacheprog"
@@ -86,17 +85,6 @@ func TestReaderGoCommandFraming(t *testing.T) {
 	}
 }
 
-// A peek error that is not EOF is reported, not mistaken for a clean end.
-func TestReaderSeparatorError(t *testing.T) {
-	t.Parallel()
-	req := strings.NewReader(`{"ID":7,"Command":"get"}` + "\n")
-	r := gocacheprog.NewReader(io.MultiReader(req, iotest.ErrReader(errors.New("boom"))))
-	_, err := r.Next()
-	if err == nil || errors.Is(err, io.EOF) || !strings.Contains(err.Error(), "separator") || !strings.Contains(err.Error(), "boom") {
-		t.Fatalf("Next = %v, want a separator error carrying boom", err)
-	}
-}
-
 // want is the message each refusal must carry, so a guard that stops firing
 // fails its row.
 func TestReaderErrors(t *testing.T) {
@@ -104,8 +92,8 @@ func TestReaderErrors(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{"cut object", `{"ID":1,"Command":"get"`, "cut request"},
 		{"malformed object", "{\"ID\":1,\n", "malformed request"},
-		{"blank line where a request is expected", "\n", "malformed request"},
 		{"body missing", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n", "request 42: body: unexpected EOF"},
+		{"body missing after the separator", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n\n", "request 42: body: unexpected EOF"},
 		{"body not a string", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n123\n", "request 42: body is not a JSON string"},
 		{"body not base64", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n\"abc\"\n", "request 42: body is not base64"},
 		{"body too short", "{\"ID\":42,\"Command\":\"put\",\"BodySize\":3}\n\"aGk=\"\n", "request 42: body is 2 bytes, want 3"},

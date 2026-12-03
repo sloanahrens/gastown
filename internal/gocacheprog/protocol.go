@@ -55,28 +55,28 @@ func NewReader(r io.Reader) *Reader { return &Reader{bufio.NewReader(r)} }
 // Next returns the next request with its body; io.EOF marks only a clean end
 // between requests.
 func (r *Reader) Next() (*Request, error) {
-	line, err := r.br.ReadBytes('\n')
-	if err != nil {
-		if err == io.EOF && len(line) == 0 {
-			return nil, io.EOF
+	// The go command writes a blank line after every request line: json.Encoder
+	// has already ended the request, and it writes one more before a body. A
+	// blank line where a request is expected is that separator, not a request,
+	// so it is skipped. Next issues no read after that line, so a client that
+	// sends a request and waits for its answer does not block here.
+	var line []byte
+	var err error
+	for {
+		line, err = r.br.ReadBytes('\n')
+		if err != nil {
+			if err == io.EOF && len(line) == 0 {
+				return nil, io.EOF
+			}
+			return nil, fmt.Errorf("gocacheprog: cut request: %w", cut(err))
 		}
-		return nil, fmt.Errorf("gocacheprog: cut request: %w", cut(err))
+		if len(line) > 1 || line[0] != '\n' {
+			break
+		}
 	}
 	var req Request
 	if err := json.Unmarshal(line, &req); err != nil {
 		return nil, fmt.Errorf("gocacheprog: malformed request: %w", err)
-	}
-	// The go command ends every request line with a blank line: json.Encoder
-	// has already written the newline, and it writes one more before any body.
-	// Consume that separator so the next request or body line is not read as a
-	// blank line. A blank line where a request is expected still reaches the
-	// unmarshal above and is refused.
-	if b, err := r.br.Peek(1); err != nil {
-		if err != io.EOF { // io.EOF: the stream ended right after the request line
-			return nil, fmt.Errorf("gocacheprog: request %d: separator: %w", req.ID, err)
-		}
-	} else if b[0] == '\n' {
-		r.br.Discard(1) //nolint:errcheck // Peek(1) proved the byte is buffered, so Discard(1) takes it
 	}
 	switch {
 	case req.BodySize < 0:
@@ -89,6 +89,14 @@ func (r *Reader) Next() (*Request, error) {
 	line, err = r.br.ReadBytes('\n')
 	if err != nil {
 		return nil, fmt.Errorf("gocacheprog: request %d: body: %w", req.ID, cut(err))
+	}
+	// The go command writes the separator blank line before the body as well.
+	// Skip at most one blank line: that is the framing it writes.
+	if len(line) == 1 && line[0] == '\n' {
+		line, err = r.br.ReadBytes('\n')
+		if err != nil {
+			return nil, fmt.Errorf("gocacheprog: request %d: body: %w", req.ID, cut(err))
+		}
 	}
 	var s string
 	if err := json.Unmarshal(line, &s); err != nil {
