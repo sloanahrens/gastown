@@ -13,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/done"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // TestDoneCloseDescendantsWithChildren verifies that when gt done is called
@@ -134,11 +135,12 @@ func TestDoneStateUpdateRecordsTheTurnEnd(t *testing.T) {
 	}
 }
 
-// doneAgentBead is polecat gastown/nux's agent bead, working on
-// gt-base-123.
+// doneAgentBead is polecat gastown/nux's agent bead, the display mirror. gt
+// done reads no seat fact from it: the seat's facts live in its intent record,
+// which the test runner seeds with seatrecord.Write, and only the legacy
+// done-cp labels are still cleared from the bead.
 func doneAgentBead() beads.Issue {
-	return beads.Issue{ID: "gt-gastown-polecat-nux", Title: "Polecat nux", Status: "open", Labels: []string{"gt:agent"},
-		Description: beads.FormatAgentDescription("Polecat nux", &beads.AgentFields{RoleType: "polecat", Rig: "gastown", AgentState: "working", HookBead: "gt-base-123"})}
+	return beads.Issue{ID: "gt-gastown-polecat-nux", Title: "Polecat nux", Status: "open", Labels: []string{"gt:agent"}}
 }
 
 // doneMoleculeDB holds the agent bead and the hooked base bead, whose
@@ -286,6 +288,10 @@ func runDoneStateUpdateReporting(t *testing.T, rec *doneRecorder, exitType strin
 		t.Fatalf("write routes.jsonl: %v", err)
 	}
 	rec.townRoot = townRoot
+	// The agent bead description used to carry these seat facts. gt done reads
+	// none of them from the bead now, so the same fixture facts are written to
+	// the seat's intent record: polecat gastown/nux working on gt-base-123.
+	seatrecord.Write(t, townRoot, "gastown", "nux", seatrecord.Fields{AgentState: "working", HookBead: "gt-base-123"})
 	env := doneStateEnv{
 		getenv: envMap(map[string]string{"GT_ROLE": "polecat", "GT_RIG": "gastown", "GT_POLECAT": "nux"}),
 		routed: func(string) beads.Client { return rec },

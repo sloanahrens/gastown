@@ -221,7 +221,7 @@ func resetDoneFlagsForTest(t *testing.T) {
 	t.Helper()
 	oldIssue, oldStatus, oldCleanupStatus, oldTarget := doneIssue, doneStatus, doneCleanupStatus, doneTarget
 	oldFindings := doneFindings
-	oldUpdateAgentStateOnDoneFn := updateAgentStateOnDoneFn
+	oldAgentStateOnDoneFn := updateAgentStateOnDoneFn
 	doneIssue = ""
 	doneStatus = ExitCompleted
 	doneCleanupStatus = ""
@@ -230,7 +230,7 @@ func resetDoneFlagsForTest(t *testing.T) {
 	t.Cleanup(func() {
 		doneIssue, doneStatus, doneCleanupStatus, doneTarget = oldIssue, oldStatus, oldCleanupStatus, oldTarget
 		doneFindings = oldFindings
-		updateAgentStateOnDoneFn = oldUpdateAgentStateOnDoneFn
+		updateAgentStateOnDoneFn = oldAgentStateOnDoneFn
 	})
 	// No test runs the rig's real gate; a test that cares replaces this.
 	useDoneGate(t, passingDoneGate())
