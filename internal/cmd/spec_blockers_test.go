@@ -304,6 +304,70 @@ func TestSpecSlingRefusesABeadWhoseDependencyListIsUnread(t *testing.T) {
 	h.wantNo("hook")
 }
 
+// A rework sling carries a resume branch the admission must not skip: an open
+// blocker refuses it before any spawn or hook, and --force does not open it
+// (gt-8x7lal). The existing rows never set a resume branch.
+func TestSpecSlingRefusesAReworkWithAnOpenBlocker(t *testing.T) {
+	t.Parallel()
+	dep := func(id, status string) beads.IssueDep {
+		return beads.IssueDep{ID: id, Status: status, DependencyType: "blocks"}
+	}
+	const resume = "polecat/garnet/gt-abc123+muu1"
+	cases := []struct {
+		name  string
+		deps  []beads.IssueDep
+		force bool
+	}{
+		{name: "open blocker", deps: []beads.IssueDep{dep("gt-frtad", "open")}},
+		{name: "in progress blocker", deps: []beads.IssueDep{dep("gt-frtad", "in_progress")}},
+		{name: "open blocker under force", deps: []beads.IssueDep{dep("gt-frtad", "open")}, force: true},
+		{name: "one of two open under force", deps: []beads.IssueDep{dep("gt-done1", "closed"), dep("gt-frtad", "deferred")}, force: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newSlingHarness(t)
+			h.addBead(slingBead, beadInfo{Dependencies: tc.deps})
+			h.run.beadInfoInTown = refuseOpenBlockers(h.run.beadInfoInTown)
+			p := executeParams()
+			p.ResumeBranch, p.Force = resume, tc.force
+
+			_, err := h.run.executeSling(p)
+			wantSlingErr(t, err, "blocked by gt-frtad")
+			if !isSpecSlingRefusal(err) {
+				t.Errorf("%q is not read as a deferral: the tick would label the bead dispatch-failed", err)
+			}
+			h.wantNo("spawn")
+			h.wantNo("hook")
+		})
+	}
+}
+
+// A rework whose blocker has closed dispatches with its resume branch intact,
+// so the rows above refuse the blocker and not every rework (gt-8x7lal).
+func TestSpecSlingDispatchesAReworkWhoseBlockerClosed(t *testing.T) {
+	t.Parallel()
+	const resume = "polecat/garnet/gt-abc123+muu1"
+	h := newSlingHarness(t)
+	h.addBead(slingBead, beadInfo{Dependencies: []beads.IssueDep{{ID: "gt-frtad", Status: "closed", DependencyType: "blocks"}}})
+	h.run.beadInfoInTown = refuseOpenBlockers(h.run.beadInfoInTown)
+	var got SlingSpawnOptions
+	h.run.spawnPolecat = func(rig string, opts SlingSpawnOptions) (*SpawnedPolecatInfo, error) {
+		got = opts
+		return h.newSpawn(rig), nil
+	}
+	p := executeParams()
+	p.ResumeBranch = resume
+
+	if _, err := h.run.executeSling(p); err != nil {
+		t.Fatalf("executeSling: %v", err)
+	}
+	if got.ResumeBranch != resume {
+		t.Errorf("spawn ResumeBranch = %q, want %q", got.ResumeBranch, resume)
+	}
+	h.wantCalls("spawn", "spawn gastown")
+}
+
 // A degraded duplicate pool only warns: the bead's own show answered and shows
 // no open blocker, so it still dispatches (gt-ewrtm).
 func TestSpecSlingDispatchesWhenOnlyThePoolFetchFailed(t *testing.T) {
