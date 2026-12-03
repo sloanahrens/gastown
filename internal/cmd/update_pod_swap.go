@@ -40,7 +40,9 @@ func isDNSLabel(name string) bool {
 // Deployment exists and moves it only when it does and the pair names its image.
 // It patches what it moves, then waits for each rollout, so the pair moves as one
 // step and the caller's wait, restore and escalation work as they do for the
-// container daemon. RunningPair reads the pair the Deployment runs now, which an
+// container daemon. It also moves the registry prune CronJob, when the cluster
+// has one, after the daemon's rollout and the dashboard's step, with no wait.
+// RunningPair reads the pair the Deployment runs now, which an
 // install records before it swaps: the update Job's init container rewrites the
 // values file with the new pair first. Apply refuses a pair whose daemon, polecat
 // or bd gateway is not a digest reference, and a swap missing its context,
@@ -175,10 +177,13 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 // Apply patches the bd gateway's Deployment when the cluster has one and the pair
 // names its image, waits for that rollout, then patches the daemon's Deployment
 // and the dashboard's when the cluster has one, and waits for each of those. All
-// the bodies are encoded, and the cluster is asked which Deployments exist, before
-// any patch runs, and a failed step stops the swap at that step. The caller
-// restores the previous pair through this same Apply, which asks the same
-// question and moves whichever Deployments exist.
+// the bodies are encoded, and the cluster is asked which Deployments and registry
+// prune CronJob exist, before any patch runs, and a failed step stops the swap at
+// that step. After the daemon's rollout and the dashboard's step, a CronJob the
+// cluster has is patched to the pair and not waited on; when the cluster has none
+// Apply prints registryPruneAbsentLine. The caller restores the previous pair
+// through this same Apply, which asks the same question and moves whichever
+// Deployments and CronJob exist.
 func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	if err := s.validate(pair); err != nil {
 		return err
@@ -202,6 +207,10 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 		return err
 	}
 	gatewayPresent, err := s.gatewayPresent(ctx)
+	if err != nil {
+		return err
+	}
+	move, err := s.pruneCronJob(ctx, pair)
 	if err != nil {
 		return err
 	}
@@ -237,6 +246,12 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	} else {
 		fmt.Fprintln(s.out(), dashboardAbsentLine)
 	}
+	if move.present {
+		// The CronJob goes last and is not waited on: it has no rollout, and its
+		// next scheduled Job takes the pair up.
+		return s.kubectl(ctx, "the registry prune CronJob's patch", "patch", "cronjob/"+registryPruneCronJob, "--type=strategic", "-p", move.patch)
+	}
+	fmt.Fprintln(s.out(), registryPruneAbsentLine)
 	return nil
 }
 
