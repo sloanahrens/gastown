@@ -101,11 +101,6 @@ func (db doctorDB) ListWispIDs() (map[string]bool, error) {
 	return ids, nil
 }
 
-func (db doctorDB) CreateAgentBead(id, title string, fields *beads.AgentFields) (*beads.Issue, error) {
-	db.town.note(&db.town.created, id, db.dir)
-	return db.Create(beads.CreateOptions{ID: id, Title: title, Description: beads.FormatAgentDescription(title, fields), Labels: []string{"gt:agent"}, Priority: -1})
-}
-
 func (db doctorDB) EnsureRigBead(name string, fields *beads.RigFields) (*beads.Issue, error) {
 	if existing, err := db.Show(rigBeadIDFor(name, fields)); err == nil {
 		return existing, nil
@@ -184,9 +179,6 @@ func (noBeadsDB) TransferIfAssignee(string, string, string, string) (bool, error
 }
 func (noBeadsDB) ChildrenOf(...string) (map[string][]*beads.Issue, error) { return nil, errNoDatabase }
 func (noBeadsDB) ListWispIDs() (map[string]bool, error)                   { return nil, errNoDatabase }
-func (noBeadsDB) CreateAgentBead(string, string, *beads.AgentFields) (*beads.Issue, error) {
-	return nil, errNoDatabase
-}
 func (noBeadsDB) EnsureRigBead(string, *beads.RigFields) (*beads.Issue, error) {
 	return nil, errNoDatabase
 }
