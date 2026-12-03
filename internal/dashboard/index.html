@@ -2524,11 +2524,18 @@ const cloudOpen = new Set();
 const findingID = f => [f.project, f.resource, f.kind, f.detail].join("\u0000");
 
 // The pane's header note: the patrol's own state, and a fresh run's failures
-// beside it, so the operator reads one line rather than two.
+// beside it, so the operator reads one line rather than two. A checks reading
+// that stopped — stale or unreadable — names that here too: the header is the
+// one line a folded Cloud section shows, so what it says is what the operator
+// sees without opening it.
 function cloudNote(c, checks) {
   const parts = [c.note || c.state || ""];
   if (checks && checks.state === "fresh" && checks.failed > 0) {
     parts.push(checks.failed + (checks.failed === 1 ? " check failing" : " checks failing"));
+  } else if (checks && checks.state === "error") {
+    parts.push("cloud checks unreadable");
+  } else if (checks && checks.state !== "fresh") {
+    parts.push("cloud checks not running (last " + (neverRead(checks.at) ? "never" : new Date(checks.at).toISOString().slice(5, 10)) + ")");
   }
   return parts.filter(Boolean).join(" · ");
 }
