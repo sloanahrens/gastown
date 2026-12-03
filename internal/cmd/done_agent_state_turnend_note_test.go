@@ -81,7 +81,7 @@ func TestTurnEndNoteFromCmdRetryWrite(t *testing.T) {
 func TestTurnEndNoteFromCmdSkipped(t *testing.T) {
 	t.Parallel()
 	base := beads.Issue{ID: "gt-base-123", Title: "Base bead", Status: string(beads.StatusHooked)}
-	crew := beads.Issue{ID: "gt-gastown-crew-bob", Title: "Crew bob", Status: "open", Labels: []string{"gt:agent"}, Description: beads.FormatAgentDescription("Crew bob", &beads.AgentFields{RoleType: "crew", Rig: "gastown", AgentState: "working", HookBead: "gt-base-123"})}
+	crew := beads.Issue{ID: "gt-gastown-crew-bob", Title: "Crew bob", Status: "open", Labels: []string{"gt:agent"}}
 	tests := []struct {
 		name, issueID string
 		env           map[string]string

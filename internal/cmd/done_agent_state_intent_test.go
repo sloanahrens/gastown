@@ -12,6 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // doneIntentSeat is the polecat seat the agent-state path ends a turn on.
@@ -49,12 +50,15 @@ func pendingForExit(exit string) beads.AgentFieldUpdates {
 }
 
 // doneIntentTown seeds a town with the agent bead, the hooked work bead, and a
-// fake store so gt done's state write runs without bd.
+// fake store so gt done's state write runs without bd. The seat's facts — nux
+// working on gt-base-123 — are written to its intent record, not to the agent
+// bead's description: no production read takes them from the bead any more.
 func doneIntentTown(t *testing.T) (string, *beadsfake.Fake) {
 	t.Helper()
 	townRoot := doneBatchTown(t)
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
 	db.Seed(doneAgentBead(), beads.Issue{ID: "gt-base-123", Title: "Base bead", Status: string(beads.StatusHooked)})
+	seatrecord.Write(t, townRoot, "gastown", "nux", seatrecord.Fields{AgentState: "working", HookBead: "gt-base-123"})
 	return townRoot, db
 }
 
@@ -112,8 +116,9 @@ func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 	t.Parallel()
 	townRoot, db := doneIntentTown(t)
 	// A regular file where the intent lock directory belongs fails the record
-	// write at once, without depending on file modes.
-	if err := os.MkdirAll(filepath.Join(townRoot, ".runtime"), 0o755); err != nil {
+	// write at once, without depending on file modes. The seed write above
+	// made that directory, so remove it first.
+	if err := os.RemoveAll(filepath.Join(townRoot, ".runtime", "locks")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(townRoot, ".runtime", "locks"), []byte("not a directory"), 0o644); err != nil {
@@ -173,11 +178,10 @@ func TestAgentBeadRetireTurnEndNamesNoSeatForCrew(t *testing.T) {
 	townRoot := doneBatchTown(t)
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
 	db.Seed(beads.Issue{
-		ID:          "gt-gastown-crew-bob",
-		Title:       "Crew bob",
-		Status:      "open",
-		Labels:      []string{"gt:agent"},
-		Description: beads.FormatAgentDescription("Crew bob", &beads.AgentFields{RoleType: "crew", Rig: "gastown", AgentState: "working", HookBead: "gt-base-123"}),
+		ID:     "gt-gastown-crew-bob",
+		Title:  "Crew bob",
+		Status: "open",
+		Labels: []string{"gt:agent"},
 	}, beads.Issue{ID: "gt-base-123", Title: "Base bead", Status: string(beads.StatusHooked)})
 	var warned []string
 	env := doneIntentEnv(t, db, &warned)

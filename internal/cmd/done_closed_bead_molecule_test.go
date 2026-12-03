@@ -172,9 +172,8 @@ func TestDoneDeferredExitShowErrorKeepsMoleculeRecoverable(t *testing.T) {
 	if got := mustShowBead(t, db, "gt-wisp-xyz").Status; got != "open" {
 		t.Errorf("molecule gt-wisp-xyz = %s, want open: a retry is what ends it", got)
 	}
-	agent := mustShowBead(t, db, "gt-gastown-polecat-nux")
-	if got := beads.ParseAgentFields(agent.Description).HookBead; got != "gt-base-123" {
-		t.Errorf("agent hook_bead = %q, want gt-base-123 still set for the retry", got)
+	if got := readDoneIntent(t, rec.townRoot).LastWorkBead; got != "gt-base-123" {
+		t.Errorf("the seat's last_work_bead = %q, want gt-base-123 still named for the retry", got)
 	}
 }
 
