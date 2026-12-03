@@ -92,20 +92,30 @@ func runOverseerBeat(cmd *cobra.Command, _ []string) error {
 }
 
 // overseerOpenWork reads what a working beat must see at zero: the keys of the
-// unacknowledged attention items and the count of open escalations. It is a
-// parameter and not a package variable, so a test passes its own readers.
+// unacknowledged attention items, the count of open escalations, the polecat
+// seats running and the ready backlog. It is a parameter and not a package
+// variable, so a test passes its own readers.
 type overseerOpenWork struct {
 	items       func(townRoot string) ([]string, error)
 	escalations func(townRoot string) (int, error)
+	running     func(townRoot string) (int, error)
+	backlog     func(townRoot string) (int, error)
 }
 
-// liveOverseerOpenWork reads the town's attention store and the bead plane. newClient gives the
-// bead client for a town; production passes overseerBeadsClient, a test passes a fake.
+// liveOverseerOpenWork reads the town's attention store, the bead plane, the
+// running polecat seats and the ready board. newClient gives the bead client
+// for a town; production passes overseerBeadsClient, a test passes a fake.
 func liveOverseerOpenWork(newClient func(townRoot string) beads.Client) overseerOpenWork {
 	return overseerOpenWork{
 		items: overseerUnackedItems,
 		escalations: func(townRoot string) (int, error) {
 			return countOpenEscalations(newClient(townRoot))
+		},
+		running: func(townRoot string) (int, error) {
+			return overseerRunningSeats(townRoot, schedulerSeats)
+		},
+		backlog: func(townRoot string) (int, error) {
+			return overseerBacklog(overseerBoard(townRoot))
 		},
 	}
 }
