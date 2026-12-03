@@ -61,11 +61,8 @@ rules:
   - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["create"]
-  # The registry prune CronJob pins the daemon image by digest, so the prune follows
-  # the roll (gt-ju40s8). The next piece's CronJob step reads and patches it; this grant
-  # names that one CronJob with get and patch, and nothing else. The apply is the
-  # overseer's step: until the overseer applies this file, the live Role lacks the rule
-  # and the cluster-drift compare reports it.
+  # Registry prune CronJob follows the roll (gt-ju40s8): get and patch on that one
+  # CronJob. The overseer applies this file; until then the drift compare reports it.
   - apiGroups: ["batch"]
     resources: ["cronjobs"]
     resourceNames: ["gt-registry-prune"]

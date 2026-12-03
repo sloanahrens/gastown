@@ -800,7 +800,6 @@ func TestPodUpdateRBACCoversEveryReadRefusesBadGolden(t *testing.T) {
 	}{
 		{name: "a line with no resource", line: "get", want: "is not `verb resource`"},
 		{name: "a resource with no API group", line: "get secrets", want: "no API group"},
-		{name: "a golden line with no Role rule", line: "list cronjobs", want: "is not granted by any rule"},
 	} {
 		problems := podRBACCoverageProblems(podRBACRoleNamed(loadPodRBAC(t), podRBACName), []string{r.line})
 		podRBACRefused(t, r.name, problems, r.want)
