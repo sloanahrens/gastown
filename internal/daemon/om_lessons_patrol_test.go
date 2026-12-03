@@ -541,16 +541,19 @@ func (w *omLessonsSwitchableWriter) Create(opts beads.CreateOptions) (*beads.Iss
 	return w.inner.Create(opts)
 }
 
-// omLessonsSelectiveWriter is a beads client that refuses the create of one
-// class's proposal and passes every other create to inner.
+// omLessonsSelectiveWriter is a beads client that refuses one create and passes
+// every other to inner: the proposal of the class named by refuse, or, when
+// refusePrefix is set, any title with that prefix.
 type omLessonsSelectiveWriter struct {
-	inner  notifyBeadWriter
-	refuse string
-	err    error
+	inner        notifyBeadWriter
+	refuse       string
+	refusePrefix string
+	err          error
 }
 
 func (w omLessonsSelectiveWriter) Create(opts beads.CreateOptions) (*beads.Issue, error) {
-	if strings.Contains(opts.Title, "("+w.refuse+")") {
+	if (w.refuse != "" && strings.Contains(opts.Title, "("+w.refuse+")")) ||
+		(w.refusePrefix != "" && strings.HasPrefix(opts.Title, w.refusePrefix)) {
 		return nil, w.err
 	}
 	return w.inner.Create(opts)
@@ -577,23 +580,6 @@ func (w *omLessonsWatchingWriter) Create(opts beads.CreateOptions) (*beads.Issue
 	}
 	slices.Sort(ids)
 	w.seen = append(w.seen, ids)
-	return w.inner.Create(opts)
-}
-
-// omLessonsCreateLog is a beads client that keeps the titles of its creates in
-// the order they were made, and refuses with err each create refuse names.
-type omLessonsCreateLog struct {
-	inner  *beadsfake.Fake
-	refuse func(title string) bool
-	err    error
-	titles []string
-}
-
-func (w *omLessonsCreateLog) Create(opts beads.CreateOptions) (*beads.Issue, error) {
-	w.titles = append(w.titles, opts.Title)
-	if w.refuse != nil && w.refuse(opts.Title) {
-		return nil, w.err
-	}
 	return w.inner.Create(opts)
 }
 
@@ -1736,18 +1722,23 @@ func TestReworkProgramOmLessonsRunRefusesAnUnreadableInput(t *testing.T) {
 	}
 }
 
-// omLessonsDigestTitles runs one pass over records and returns the titles of the
-// beads it created, in the order it created them.
-func omLessonsDigestTitles(t *testing.T, at time.Time, records []land.ReviewRecord) []string {
+// omLessonsDigestFiled runs one pass over records and returns the beads it
+// filed in bd's order: newest first, so the digest the pass files after the
+// proposals is listed ahead of them.
+func omLessonsDigestFiled(t *testing.T, at time.Time, records []land.ReviewRecord) []*beads.Issue {
 	t.Helper()
-	creates := &omLessonsCreateLog{inner: beadsfake.New()}
+	bd := beadsfake.New()
 	d := omLessonsTestDaemon(t, io.Discard)
-	d.openNoticeBeads = func() notifyBeadWriter { return creates }
+	d.openNoticeBeads = func() notifyBeadWriter { return bd }
 	d.omLessonsRun = omLessonsPass(omLessonsFakeSources(records, map[string]bool{"1": true}))
 	if _, err := d.runOmLessonsTick(context.Background(), at); err != nil {
 		t.Fatalf("the pass over a fake record source: %v", err)
 	}
-	return creates.titles
+	filed, err := bd.List(beads.ListOptions{Status: "all"})
+	if err != nil {
+		t.Fatalf("listing the beads the pass filed: %v", err)
+	}
+	return filed
 }
 
 // TestOmLessonsDigestTickFilesDigestAfterProposals: a pass over a class past the
@@ -1755,9 +1746,15 @@ func omLessonsDigestTitles(t *testing.T, at time.Time, records []land.ReviewReco
 func TestOmLessonsDigestTickFilesDigestAfterProposals(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
-	titles := omLessonsDigestTitles(t, at, omLessonsFailOpenWeek(at))
-	if len(titles) != 2 || !strings.HasPrefix(titles[0], "om lessons: ") || !strings.HasPrefix(titles[1], "om lessons digest: ") {
-		t.Errorf("the pass created %q, want the fail-open proposal and then one digest", titles)
+	filed := omLessonsDigestFiled(t, at, omLessonsFailOpenWeek(at))
+	if len(filed) != 2 {
+		t.Fatalf("the pass filed %d bead(s), want the proposal and one digest", len(filed))
+	}
+	if !strings.HasPrefix(filed[0].Title, "om lessons digest: ") {
+		t.Errorf("the newest bead is %q, want the digest filed after the proposal", filed[0].Title)
+	}
+	if !strings.HasPrefix(filed[1].Title, "om lessons: ") {
+		t.Errorf("the older bead is %q, want the fail-open proposal", filed[1].Title)
 	}
 }
 
@@ -1767,9 +1764,9 @@ func TestOmLessonsDigestTickFilesDigestWithoutProposals(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
 	// Two findings is under the floor, so fail-open has no draft.
-	titles := omLessonsDigestTitles(t, at, omLessonsFailOpenWeek(at)[:2])
-	if len(titles) != 1 || !strings.HasPrefix(titles[0], "om lessons digest: ") {
-		t.Errorf("the pass created %q, want one digest and no proposal", titles)
+	filed := omLessonsDigestFiled(t, at, omLessonsFailOpenWeek(at)[:2])
+	if len(filed) != 1 || !strings.HasPrefix(filed[0].Title, "om lessons digest: ") {
+		t.Errorf("the pass filed %d bead(s), want one digest and no proposal", len(filed))
 	}
 }
 
@@ -1782,21 +1779,23 @@ func TestOmLessonsDigestTickJoinsBothErrors(t *testing.T) {
 	refused := errors.New("the beads client refused the create")
 	cases := []struct {
 		name   string
-		refuse func(title string) bool
+		refuse func(inner notifyBeadWriter) notifyBeadWriter
 		named  string // the failure the returned error must name
 		kept   string // the title prefix of the filing that still happened
 	}{
-		{"the proposal is refused", func(title string) bool { return strings.Contains(title, "(fail-open)") }, "filing the proposal for fail-open", "om lessons digest: "},
-		{"the digest is refused", func(title string) bool { return strings.HasPrefix(title, "om lessons digest: ") }, "filing the digest", "om lessons: "},
+		{"the proposal is refused", func(inner notifyBeadWriter) notifyBeadWriter {
+			return omLessonsSelectiveWriter{inner: inner, refuse: "fail-open", err: refused}
+		}, "filing the proposal for fail-open", "om lessons digest: "},
+		{"the digest is refused", func(inner notifyBeadWriter) notifyBeadWriter {
+			return omLessonsSelectiveWriter{inner: inner, refusePrefix: "om lessons digest: ", err: refused}
+		}, "filing the digest", "om lessons: "},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			bd := beadsfake.New()
 			d := omLessonsTestDaemon(t, io.Discard)
-			d.openNoticeBeads = func() notifyBeadWriter {
-				return &omLessonsCreateLog{inner: bd, refuse: c.refuse, err: refused}
-			}
+			d.openNoticeBeads = func() notifyBeadWriter { return c.refuse(bd) }
 			d.omLessonsRun = omLessonsPass(omLessonsFakeSources(omLessonsFailOpenWeek(at), map[string]bool{"1": true}))
 
 			_, err := d.runOmLessonsTick(context.Background(), at)
@@ -1818,6 +1817,60 @@ func TestOmLessonsDigestTickJoinsBothErrors(t *testing.T) {
 			}
 			if kept != 1 {
 				t.Errorf("the filing that was not refused left %d bead(s) titled %q..., want one", kept, c.kept)
+			}
+		})
+	}
+}
+
+// TestOmLessonsDigestTickWindowErrorFilesNoDigest: a window the tick cannot build
+// — days below one, which the shipped const never asks for — returns that error
+// joined with the proposal filing's own and files no digest. The window is read
+// once, so both calls fail on the same value.
+func TestOmLessonsDigestTickWindowErrorFilesNoDigest(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name     string
+		config   *Config
+		records  []land.ReviewRecord
+		contains []string
+	}{
+		{
+			name:     "no proposals filed: the window error alone",
+			config:   &Config{TownRoot: t.TempDir()},
+			contains: []string{"want at least one day"},
+		},
+		{
+			name:     "the proposal filing also failed: both errors are joined",
+			records:  omLessonsFailOpenWeek(at),
+			contains: []string{"want at least one day", "names no town"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			bd := beadsfake.New()
+			d := omLessonsTestDaemon(t, io.Discard)
+			d.config = c.config
+			d.omLessonsDays = -1
+			d.openNoticeBeads = func() notifyBeadWriter { return bd }
+			d.omLessonsRun = omLessonsPass(omLessonsFakeSources(c.records, map[string]bool{"1": true}))
+
+			if _, err := d.runOmLessonsTick(context.Background(), at); err == nil {
+				t.Fatal("a window of -1 days returned no error")
+			} else {
+				for _, want := range c.contains {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("the tick returned %q, want it to name %q", err, want)
+					}
+				}
+			}
+			filed, err := bd.List(beads.ListOptions{Status: "all"})
+			if err != nil {
+				t.Fatalf("listing the beads the tick filed: %v", err)
+			}
+			if len(filed) != 0 {
+				t.Errorf("the tick filed %d bead(s) despite the window error, want none", len(filed))
 			}
 		})
 	}

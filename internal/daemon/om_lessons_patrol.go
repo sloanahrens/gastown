@@ -412,8 +412,14 @@ func (d *Daemon) runOmLessonsTick(ctx context.Context, at time.Time) ([]omlesson
 	if err != nil {
 		return proposals, err
 	}
-	proposalsErr := d.fileOmLessonsProposals(at, omlessons.DefaultDays, proposals)
-	span, err := omlessons.Windows(at, time.Time{}, omlessons.DefaultDays)
+	// Read the window once, so the proposals and the digest count over the same
+	// days and one seam can drive the window error both calls share.
+	days := d.omLessonsDays
+	if days == 0 {
+		days = omlessons.DefaultDays
+	}
+	proposalsErr := d.fileOmLessonsProposals(at, days, proposals)
+	span, err := omlessons.Windows(at, time.Time{}, days)
 	if err != nil {
 		return proposals, errors.Join(proposalsErr, fmt.Errorf("om_lessons: %w", err))
 	}

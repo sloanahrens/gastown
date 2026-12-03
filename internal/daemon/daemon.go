@@ -1771,6 +1771,10 @@ type Daemon struct {
 	// which proposes nothing until a later bead fills the body, and a test sets
 	// it to count the passes.
 	omLessonsRun omLessonsRunFunc
+	// omLessonsDays is the window the tick files its proposals and digest over:
+	// zero is omlessons.DefaultDays, and a test sets a shorter one to drive the
+	// window error the shipped const never reaches (gt-ggivc1).
+	omLessonsDays int
 	// newOmLessonsTicker is where the patrol's ticker comes from: nil is
 	// time.NewTicker, and a test sets it to record the cadence.
 	newOmLessonsTicker func(interval time.Duration) (ticks <-chan time.Time, stop func())
