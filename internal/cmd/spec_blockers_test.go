@@ -353,6 +353,7 @@ func TestSpecSlingDispatchesAReworkWhoseBlockerClosed(t *testing.T) {
 	h.run.beadInfoInTown = refuseOpenBlockers(h.run.beadInfoInTown)
 	var got SlingSpawnOptions
 	h.run.spawnPolecat = func(rig string, opts SlingSpawnOptions) (*SpawnedPolecatInfo, error) {
+		h.record("spawn %s", rig)
 		got = opts
 		return h.newSpawn(rig), nil
 	}
