@@ -573,33 +573,6 @@ func TestWriterReadOnly(t *testing.T) {
 		assert.Equal(t, 1, opens, "a read-only report directory was tried again after its refusal")
 		assert.Len(t, logs, 1, "a read-only report directory logs one line: %q", logs)
 	})
-
-	t.Run("spend_watch", func(t *testing.T) {
-		t.Parallel()
-
-		report := spendReport(t, 74.55, 1.25, 2.5)
-		h := NewHub(Config{
-			Now:      func() time.Time { return spendWatchNow },
-			Spend:    func() json.RawMessage { return report },
-			WatchDir: filepath.Join(t.TempDir(), "watch"),
-		})
-		var creates int
-		var logs []string
-		h.spendWatch.create = func(string) (spendTempFile, error) {
-			creates++
-			return nil, &fs.PathError{Op: "open", Path: "spend.json", Err: syscall.EROFS}
-		}
-		h.spendWatch.logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-
-		h.pollSpend()
-		h.pollSpend()
-
-		st := h.State()
-		assert.Equal(t, 1, creates, "a read-only watch directory was tried again after its refusal")
-		assert.Len(t, logs, 1, "a read-only watch directory logs one line: %q", logs)
-		assert.False(t, st.Reads[SourceSpend].Error, "a read-only watch file is a state, not a failed read")
-		assert.NotEmpty(t, st.Spend, "the page lost its in-memory report to the refusal")
-	})
 }
 
 // A writer built with no logf still latches on a read-only refusal: it stops
@@ -624,29 +597,6 @@ func TestLatchReadOnlyNilLogger(t *testing.T) {
 			require.Len(t, rows, 1, "a read-only run did not answer with its rows")
 		}
 		assert.Equal(t, 1, opens, "a nil logf let the read-only report directory be tried again")
-	})
-
-	t.Run("spend_watch", func(t *testing.T) {
-		t.Parallel()
-
-		report := spendReport(t, 74.55, 1.25, 2.5)
-		h := NewHub(Config{
-			Now:      func() time.Time { return spendWatchNow },
-			Spend:    func() json.RawMessage { return report },
-			WatchDir: filepath.Join(t.TempDir(), "watch"),
-		})
-		var creates int
-		h.spendWatch.create = func(string) (spendTempFile, error) {
-			creates++
-			return nil, &fs.PathError{Op: "open", Path: "spend.json", Err: syscall.EROFS}
-		}
-		h.spendWatch.logf = nil
-
-		h.pollSpend()
-		h.pollSpend()
-
-		assert.Equal(t, 1, creates, "a nil logf let the read-only watch directory be tried again")
-		assert.NotEmpty(t, h.State().Spend, "the page lost its in-memory report to the refusal")
 	})
 }
 

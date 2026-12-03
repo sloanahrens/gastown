@@ -36,17 +36,14 @@ const (
 type Hub struct {
 	cfg Config
 
-	mu    sync.Mutex
-	state State
-	// spendWatch keeps the watch file current from the spend report. It is
-	// touched only by the spend poll, which runs one at a time.
-	spendWatch *spendWatchWriter
-	ring       []Entry
-	seq        int64
-	subs       map[*Sub]struct{}
-	gating     map[string]bool // beads the landing worker is gating right now
-	polecats   []Polecat
-	jevGood    map[string]time.Time // battery -> when its line last read good
+	mu       sync.Mutex
+	state    State
+	ring     []Entry
+	seq      int64
+	subs     map[*Sub]struct{}
+	gating   map[string]bool // beads the landing worker is gating right now
+	polecats []Polecat
+	jevGood  map[string]time.Time // battery -> when its line last read good
 
 	// cloudAt is the last cloud read and cloudMissing whether that machine had
 	// no cloud patrol and no app power line, which is what re-reads one at the
@@ -132,17 +129,16 @@ type Sub struct {
 func NewHub(cfg Config) *Hub {
 	cfg.defaults()
 	return &Hub{
-		cfg:        cfg,
-		state:      State{SpendReason: cfg.SpendReason},
-		spendWatch: &spendWatchWriter{create: createSpendTemp, logf: warnf},
-		subs:       map[*Sub]struct{}{},
-		gating:     map[string]bool{},
-		jevGood:    map[string]time.Time{},
-		listSent:   map[string][]byte{},
-		wake:       make(chan struct{}),
-		pollGate:   make(chan struct{}, maxParallelPolls),
-		alerts:     NewAlerter(cfg.Now),
-		logf:       warnf,
+		cfg:      cfg,
+		state:    State{SpendReason: cfg.SpendReason},
+		subs:     map[*Sub]struct{}{},
+		gating:   map[string]bool{},
+		jevGood:  map[string]time.Time{},
+		listSent: map[string][]byte{},
+		wake:     make(chan struct{}),
+		pollGate: make(chan struct{}, maxParallelPolls),
+		alerts:   NewAlerter(cfg.Now),
+		logf:     warnf,
 		after: func(d time.Duration) (<-chan time.Time, func()) {
 			t := time.NewTimer(d)
 			return t.C, func() { t.Stop() }
@@ -1311,14 +1307,6 @@ func (h *Hub) pollSpend() {
 	if h.cfg.SpendHours != nil {
 		read = h.cfg.SpendHours()
 	}
-	// The reading the rest of the town reads is kept current from the report
-	// this poll just took, before the lock: the write is the disk's, and the
-	// hub's lock does not wait on it. A report that never came back writes
-	// nothing, so a failed read leaves the file's own age showing.
-	var writeErr error
-	if len(sp) != 0 {
-		writeErr = h.spendWatch.write(h.cfg.WatchDir, sp)
-	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.cfg.SpendHours != nil {
@@ -1339,16 +1327,8 @@ func (h *Hub) pollSpend() {
 	}
 	h.state.Spend = sp
 	h.rebuildCostChartsLocked()
-	// The report answered, so the panel draws it either way; a watch file that
-	// could not be rewritten is a problem with the copy every other reader
-	// takes, and it is recorded on the spend read's status so the Reads pane
-	// names it rather than leaving it silent. The next successful write clears
-	// it.
-	if writeErr != nil {
-		h.readFailedLocked(SourceSpend, h.cfg.SpendEvery)
-	} else {
-		h.readOKLocked(SourceSpend, h.cfg.SpendEvery)
-	}
+	// The report answered, so the panel draws it and the read is good.
+	h.readOKLocked(SourceSpend, h.cfg.SpendEvery)
 	h.publishLocked()
 }
 
