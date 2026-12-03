@@ -115,7 +115,7 @@ The shape input does, for three reasons.
    2026-10-26..11-06, n=1797 (weights.json, `trained_on`). The landing record's
    medians for that era are lower: 7.0 minutes on the Haiku seat and 8.6 on the
    DeepSeek seat, with a pooled training-period median of 7.4 and p70 of 13.0
-   ([retrospective](2026-11-11-story-points-retrospective.md) sections 1 and 2),
+   (the 2026-11-11 story-points retrospective, since removed),
    the order a geometric mean takes above the median of a right-skewed
    distribution. A prose-heavy bead is lifted from that centre, never lowered.
 3. The two features that lift it measure prose, not work. `dlen` is
