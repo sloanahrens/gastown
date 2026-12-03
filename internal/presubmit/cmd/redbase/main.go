@@ -24,11 +24,13 @@ func main() {
 	check := func(base, dir string, out io.Writer) (bool, error) {
 		return presubmit.RedBaseRunCheck(adapters, base, dir, out)
 	}
-	os.Exit(presubmit.RedBaseExit(os.Args[1:], os.Stdout, os.Stderr, presubmit.RedBaseStableDir(os.TempDir(), os.Getuid(), redBaseStableFS{}), os.RemoveAll, check))
+	os.Exit(presubmit.RedBaseExit(os.Args[1:], os.Stdout, os.Stderr, presubmit.RedBaseStableDir(os.TempDir(), os.Getuid(), redBaseStableFS{lstat: os.Lstat}), os.RemoveAll, check))
 }
 
 // redBaseStableFS is the real filesystem RedBaseStableDir uses (gt-nh8o4f).
-type redBaseStableFS struct{}
+type redBaseStableFS struct {
+	lstat func(string) (os.FileInfo, error) // os.Lstat in production; a test injects a fake
+}
 
 func (redBaseStableFS) RemoveAll(path string) error { return os.RemoveAll(path) }
 
@@ -36,14 +38,14 @@ func (redBaseStableFS) MkdirAll(path string, mode os.FileMode) error {
 	return os.MkdirAll(path, mode)
 }
 
-func (redBaseStableFS) Lstat(path string) (out presubmit.RedBaseStableInfo, err error) {
-	info, err := os.Lstat(path)
+func (fs redBaseStableFS) Lstat(path string) (out presubmit.RedBaseStableInfo, err error) {
+	info, err := fs.lstat(path)
 	if err != nil {
 		return
 	}
 	uid := -1 // a file whose owner the platform does not report matches no caller
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		uid = int(st.Uid) //nolint:gosec // G115: every target this builds for is 64-bit
+		uid = int(st.Uid) //nolint:gosec // G115: uid_t is 32-bit, and on a 32-bit target this conversion wraps exactly as os.Getuid does, so the two ids still compare equal
 	}
 	out = presubmit.RedBaseStableInfo{Dir: info.IsDir(), Symlink: info.Mode()&os.ModeSymlink != 0, Uid: uid}
 	return

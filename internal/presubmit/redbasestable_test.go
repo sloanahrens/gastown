@@ -19,12 +19,16 @@ var redBaseStableParent = filepath.Join("/fake-root", "gt-redbase-"+strconv.Itoa
 type redBaseStableFake struct {
 	info                          RedBaseStableInfo
 	lstatErr, removeErr, mkdirErr error
+	missing                       bool // Lstat says the parent is absent until a make creates it
 	log                           []string
 	mode                          os.FileMode
 }
 
 func (f *redBaseStableFake) Lstat(path string) (RedBaseStableInfo, error) {
 	f.log = append(f.log, "Lstat "+path)
+	if f.missing {
+		return RedBaseStableInfo{}, os.ErrNotExist
+	}
 	return f.info, f.lstatErr
 }
 func (f *redBaseStableFake) RemoveAll(path string) error {
@@ -34,6 +38,7 @@ func (f *redBaseStableFake) RemoveAll(path string) error {
 func (f *redBaseStableFake) MkdirAll(path string, mode os.FileMode) error {
 	f.log = append(f.log, "MkdirAll "+path)
 	f.mode = mode
+	f.missing = false
 	return f.mkdirErr
 }
 
@@ -64,10 +69,9 @@ func redBaseStableRefuses(t *testing.T, info RedBaseStableInfo, want string) {
 }
 
 func TestRedBaseStableDirReusesPath(t *testing.T) {
-	f := &redBaseStableFake{info: redBaseStableOK(), lstatErr: os.ErrNotExist}
+	f := &redBaseStableFake{info: redBaseStableOK(), missing: true}
 	mkdirTemp := RedBaseStableDir("/fake-root", redBaseStableUID, f)
 	first, err := mkdirTemp("", "redbase-*")
-	f.lstatErr = nil // the first call's make created the parent
 	second, err2 := mkdirTemp("/other", "ignored-*")
 	if err != nil || err2 != nil {
 		t.Fatalf("calls = (%v, %v), want no error", err, err2)
@@ -77,6 +81,22 @@ func TestRedBaseStableDirReusesPath(t *testing.T) {
 	}
 	if f.mode != 0o700 {
 		t.Errorf("make mode = %o, want 0700", f.mode)
+	}
+}
+func TestRedBaseStableDirChecksCreatedParent(t *testing.T) {
+	f := &redBaseStableFake{info: RedBaseStableInfo{Symlink: true, Uid: redBaseStableUID}, missing: true}
+	err := redBaseStableRun(f)
+	if err == nil || !strings.Contains(err.Error(), redBaseStableParent) || !strings.Contains(err.Error(), "is a symlink") {
+		t.Fatalf("err = %v, want a refusal naming %q as a symlink after the make", err, redBaseStableParent)
+	}
+	if last := f.log[len(f.log)-1]; last != "Lstat "+redBaseStableParent {
+		t.Errorf("calls = %v, want the created parent inspected again last", f.log)
+	}
+}
+func TestRedBaseStableDirRecheckError(t *testing.T) {
+	f := &redBaseStableFake{lstatErr: errRedBaseStable, missing: true}
+	if err := redBaseStableRun(f); !errors.Is(err, errRedBaseStable) {
+		t.Fatalf("err = %v, want %v", err, errRedBaseStable)
 	}
 }
 func TestRedBaseStableDirClearsLeftover(t *testing.T) {
