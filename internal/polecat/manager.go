@@ -4152,16 +4152,15 @@ func (m *Manager) lookupAssignedIssue(assignee string, batch *beadsBatch) (*bead
 //  2. Legacy agent hook_bead that still points to a currently hooked bead for this assignee
 //     → working (compatibility fallback during migration)
 //  3. Issue assigned via beads assignee (open/in_progress/hooked) → working
-//  4. A fresh open sling on the intent record, or an agent bead spawning with
-//     a hook_bead not yet hooked, with no assigned issue → spawning (the
-//     sling's claim, gt-lgcwd6)
+//  4. A fresh open sling on the intent record, with no assigned issue →
+//     spawning (the sling's claim, gt-lgcwd6)
 //  5. Live session without active issue + clean cleanup → idle
 //  6. Live session without active issue + non-clean/unknown cleanup → review-needed
 //  7. Beads query failure + live/dead session → review-needed/stalled fallback
 //
 // Every "work assigned but no live session" outcome is spawning inside the
-// spawn grace and stalled after it (see sessionDownState) — the agent bead and
-// the record are loaded up front; a fresh open sling owns the claim.
+// spawn grace and stalled after it (see sessionDownState) — the intent record
+// is loaded up front; a fresh open sling owns the claim.
 func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error) {
 	// Use clonePath which handles both new (polecats/<name>/<rigname>/)
 	// and old (polecats/<name>/) structures
@@ -4188,39 +4187,23 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	sessionRunning, sessionStale := m.polecatSessionState(name)
 	sessionDead := m.tmux != nil && (!sessionRunning || sessionStale)
 
-	// Agent bead, loaded up front: its agent_state and update time are what
-	// tell a dispatch that is still starting up (spawning, touched inside the
-	// grace window) from a session that died mid-work (gt-yteq). batch-aware,
-	// so List() still issues one rig-wide query rather than one per polecat.
-	agentID := m.agentBeadID(name)
-	agentIssue, beadFields, agentErr := m.lookupAgentBead(agentID, batch)
-	if agentErr != nil {
-		beadFields = nil
-	}
-	var agentStateRaw string
-	if beadFields != nil {
-		agentStateRaw = beadFields.AgentState
-	}
-	spawning := SpawnGrace(agentStateRaw, AgentBeadUpdatedAt(agentIssue), m.clk().Now(), m.spawnGraceWindow)
-
-	// The hook fallback and the done state come from the record when it answers,
-	// else the agent bead; an unreadable record is an error, never an idle seat.
+	// The intent record is the only source for the seat's claim, hook fallback
+	// and done state; an unreadable record is an error, never an idle seat.
 	rec, err := intent.Read(m.townRoot, intentSeat(m.rig.Name, name))
 	if err != nil {
 		return nil, fmt.Errorf("seat %s: %w", intentSeat(m.rig.Name, name), err)
 	}
-	fields, err := m.SeatFields(name, beadFields)
+	fields, err := m.SeatFields(name, nil)
 	if err != nil {
 		return nil, err
 	}
-	// A sling claims the seat in the record before writing the agent bead, so a
-	// fresh open-sling claim holds the seat with no bead; past the window it is stale.
+	// A sling claims the seat in the record before the work bead is hooked, so a
+	// fresh open-sling claim holds the seat; past the window it is stale.
 	openSling := rec.SlungBead != "" && rec.TurnState == "" && rec.TurnEndedAt.IsZero()
-	recordSpawning := openSling && !sessionRunning && m.spawnGraceWindow > 0 && !rec.SlungAt.IsZero() &&
+	spawning := openSling && !sessionRunning && m.spawnGraceWindow > 0 && !rec.SlungAt.IsZero() &&
 		m.clk().Now().Sub(rec.SlungAt) < m.spawnGraceWindow
-	claim := freshClaim(spawning, beadFields)
-	spawning = spawning || recordSpawning
-	if recordSpawning {
+	var claim string
+	if spawning {
 		claim = rec.SlungBead
 	}
 
@@ -4245,7 +4228,7 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	// Compatibility fallback: if legacy hook_bead is still set, only trust it when
 	// it resolves to a currently hooked bead for this assignee. This avoids stale
 	// issue reporting when hook_bead diverges from the work bead state.
-	if agentErr == nil && fields != nil && fields.HookBead != "" {
+	if fields != nil && fields.HookBead != "" {
 		if hookIssue, err := m.beads.Show(fields.HookBead); err == nil &&
 			isCurrentHookedIssueForAssignee(hookIssue, assignee) {
 			state := StateWorking
@@ -4267,7 +4250,7 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	// or with empty hook_bead)
 	issue, beadsErr := m.lookupAssignedIssue(assignee, batch)
 	if beadsErr != nil {
-		// A fresh claim on the record or bead wins over the fallback below and
+		// A fresh claim on the record wins over the fallback below and
 		// must hold through a Dolt or bd outage (gt-lgcwd6).
 		if claim != "" {
 			return &Polecat{
@@ -4305,16 +4288,16 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 	}
 
 	agentState := StateIdle
-	if agentErr == nil && fields != nil {
+	if fields != nil {
 		switch beads.AgentState(strings.TrimSpace(fields.AgentState)) {
 		case beads.AgentStateDone:
 			agentState = StateDone
 		}
 	}
 
-	// The claim is evidence of a taken seat: a sling writes the record, then
-	// spawning + hook_bead on the bead, before hooking the work bead, so in that
-	// gap a second sling would take the seat (gt-lgcwd6). Past the grace it is stale.
+	// The claim is evidence of a taken seat: a sling writes the record before
+	// hooking the work bead, so in that gap a second sling would take the seat
+	// (gt-lgcwd6). Past the grace it is stale.
 	if issueID == "" && claim != "" {
 		return &Polecat{
 			Name:      name,
@@ -4344,18 +4327,6 @@ func (m *Manager) loadFromBeads(name string, batch *beadsBatch) (*Polecat, error
 		Branch:    branchName,
 		Issue:     issueID,
 	}, nil
-}
-
-// freshClaim is the work bead the agent bead's claim names while the claim is
-// fresh, and "" when there is none. A sling writes spawning + hook_bead before
-// it hooks the work bead, so a spawning agent bead inside the spawn grace
-// (spawning, from SpawnGrace) with a hook_bead is a seat already taken
-// (gt-lgcwd6); past the grace the claim is stale and proves nothing.
-func freshClaim(spawning bool, fields *beads.AgentFields) string {
-	if !spawning || fields == nil {
-		return ""
-	}
-	return fields.HookBead
 }
 
 func (m *Manager) polecatSessionState(name string) (running bool, stale bool) {

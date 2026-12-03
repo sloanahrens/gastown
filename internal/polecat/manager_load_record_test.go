@@ -59,18 +59,19 @@ func TestManagerLoadRecordUnreadable(t *testing.T) {
 	}
 }
 
-// TestManagerLoadRecordBeadFallbackAndPrecedence: a silent record leaves the
-// done state to the agent bead, and a record that answers done beats a bead
-// still saying working.
-func TestManagerLoadRecordBeadFallbackAndPrecedence(t *testing.T) {
+// TestManagerLoadRecordIgnoresAgentBead: the agent bead's done state never
+// answers for a seat. A silent record leaves the seat idle, and a record that
+// answers done beats a bead still saying working.
+func TestManagerLoadRecordIgnoresAgentBead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		bead   string
 		record *intent.Record
+		want   State
 	}{
-		{"silent record falls back to the bead's done", "done", nil},
-		{"the record's done beats the bead's working", "working", &intent.Record{TurnState: "done"}},
+		{"silent record ignores the bead's done", "done", nil, StateIdle},
+		{"the record's done beats the bead's working", "working", &intent.Record{TurnState: "done"}, StateDone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -79,8 +80,8 @@ func TestManagerLoadRecordBeadFallbackAndPrecedence(t *testing.T) {
 			if tc.record != nil {
 				writeSeatRecord(t, mgr, "toast", *tc.record)
 			}
-			if p, err := mgr.Get("toast"); err != nil || p.State != StateDone || p.Issue != "" {
-				t.Fatalf("Get(toast) = %+v, %v, want done with no issue", p, err)
+			if p, err := mgr.Get("toast"); err != nil || p.State != tc.want || p.Issue != "" {
+				t.Fatalf("Get(toast) = %+v, %v, want %s with no issue", p, err, tc.want)
 			}
 		})
 	}
@@ -92,23 +93,6 @@ type agentReadFails struct{ beads.Client }
 
 func (agentReadFails) Show(string) (*beads.Issue, error) {
 	return nil, errors.New("bd show: dolt unreachable")
-}
-
-// TestManagerLoadRecordBeadErrorIgnored: when the agent bead cannot be read,
-// neither the record's hook nor its done state answers for the seat.
-func TestManagerLoadRecordBeadErrorIgnored(t *testing.T) {
-	t.Parallel()
-	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
-	mgr.agentBD = agentReadFails{mgr.agentBD}
-	bd.Seed(beads.Issue{ID: "gt-work", Title: "work", Status: beads.StatusHooked, Assignee: mgr.assigneeID("toast"), Ephemeral: true})
-	writeSeatRecord(t, mgr, "toast", intent.Record{TurnState: "done", WorkBead: "gt-work"})
-	p, err := mgr.Get("toast")
-	if err != nil {
-		t.Fatalf("Get(toast): %v", err)
-	}
-	if p.State != StateIdle || p.Issue != "" {
-		t.Fatalf("seat = %s on %q, want idle with no issue", p.State, p.Issue)
-	}
 }
 
 // brokenWorktree removes p's .git, the structural damage a reclaim is for.

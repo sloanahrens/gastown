@@ -1742,10 +1742,10 @@ func TestWorkstateDispositionForPolecat_StashScopedToOwningSeat(t *testing.T) {
 }
 
 // TestReuseIdlePolecatRefusesAClaimedSeat pins gt-x1xqqp: a seat that a first
-// sling claimed through ReuseIdlePolecat for bead A (its agent bead spawning,
-// hook_bead=A, the work bead open and not yet hooked) is refused to a second
-// sling for bead B with ErrPolecatNeedsRecovery, so the second sling moves on
-// to another seat instead of resetting the claimed one. The gate is not
+// sling claimed through ReuseIdlePolecat for bead A (its intent record holds
+// the fresh open sling for A, the work bead open and not yet hooked) is refused
+// to a second sling for bead B with ErrPolecatNeedsRecovery, so the second sling
+// moves on to another seat instead of resetting the claimed one. The gate is not
 // relaxed here; this test keeps the refusal from changing silently.
 func TestReuseIdlePolecatRefusesAClaimedSeat(t *testing.T) {
 	t.Parallel()
@@ -4206,32 +4206,6 @@ func TestDetectStalePolecats_UnjudgeableComparisonReportsWork(t *testing.T) {
 		return
 	}
 	t.Fatalf("DetectStalePolecats reported no polecat named toast: %+v", infos)
-}
-
-// TestFreshClaim pins the decision loadFromBeads makes from the agent bead's
-// claim: only a spawning bead inside the spawn grace that names a hook_bead is
-// a claim, and the claim is that bead.
-func TestFreshClaim(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		spawning bool
-		fields   *beads.AgentFields
-		want     string
-	}{
-		{"fresh claim", true, &beads.AgentFields{HookBead: "gt-x"}, "gt-x"},
-		{"past the grace", false, &beads.AgentFields{HookBead: "gt-x"}, ""},
-		{"no hook_bead", true, &beads.AgentFields{}, ""},
-		{"no agent fields", true, nil, ""},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := freshClaim(tc.spawning, tc.fields); got != tc.want {
-				t.Errorf("freshClaim(%v, %+v) = %q, want %q", tc.spawning, tc.fields, got, tc.want)
-			}
-		})
-	}
 }
 
 // assignedLookupFails is a work-bead store whose assigned-issue query fails, as

@@ -74,11 +74,11 @@ const (
 	StateSubmitted State = "submitted"
 
 	// StateSpawning means the polecat was dispatched but has not come up yet:
-	// the agent bead still says agent_state=spawning and was written inside the
-	// spawn grace window (config.RecoveryThresholds.HeartbeatStartupGrace,
-	// default 5m), while no tmux session is live yet. Without it, "work
-	// assigned + no session" read as stalled within seconds of dispatch, and
-	// the restart paths chased sessions that were still booting (gt-yteq).
+	// its intent record holds a fresh open sling, written inside the spawn grace
+	// window (config.RecoveryThresholds.HeartbeatStartupGrace, default 5m),
+	// while no tmux session is live yet. Without it, "work assigned + no
+	// session" read as stalled within seconds of dispatch, and the restart
+	// paths chased sessions that were still booting (gt-yteq).
 	// Past the grace window the same evidence is StateStalled: a session that
 	// never came up.
 	StateSpawning State = "spawning"
