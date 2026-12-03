@@ -10,6 +10,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/session"
@@ -50,23 +51,32 @@ type failingShowBeads struct{ notFoundBeads }
 
 func (failingShowBeads) Show(string) (*beads.Issue, error) { return nil, errors.New("dolt down") }
 
-// The verdict flips to NEEDS_RECOVERY on a failed reconcile, so the flags
-// DecideWorkstate derived from SAFE_TO_NUKE must flip with it: --json must not
-// report safe_to_nuke true beside needs_recovery true. The rest of the status
-// must read like a native NEEDS_RECOVERY for the same recorded cleanup_status —
-// reason, reuse_status, counts_toward_capacity and recovery actions — or the
-// seat reads as one that is neither at capacity nor recoverable (gt-y6mhx).
-func TestReconcileCleanupStatusFailureClearsSafeToNuke(t *testing.T) {
+// TestAgentBeadRetireReconcileWriteFails: a reconcile that cannot write the
+// seat's intent record reports the failure on the status. The verdict flips to
+// NEEDS_RECOVERY from SAFE_TO_NUKE, so the flags DecideWorkstate derived from
+// the old verdict flip with it (--json must not report safe_to_nuke true beside
+// needs_recovery true), the rest of the status reads like a native
+// NEEDS_RECOVERY for the same recorded cleanup_status, and the status the write
+// could not replace stays as recorded (gt-y6mhx, gt-xewp5b).
+func TestAgentBeadRetireReconcileWriteFails(t *testing.T) {
 	t.Parallel()
-	for name, updater := range map[string]beads.Client{
-		"update fails": func() beads.Client {
-			u := newCleanupUpdater(t, polecat.CleanupUnpushed)
-			u.err = errors.New("bd update failed")
-			return u
-		}(),
-		"updater unavailable": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
+	tests := []struct {
+		name   string
+		block  bool // make the seat's record path uncreatable
+		noSeat bool // no seat to name, so the write must refuse
+	}{
+		{name: "record write fails", block: true},
+		{name: "seat unavailable", noSeat: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			town, seat := t.TempDir(), polecatIntentSeat("gastown", "nitro")
+			if tt.block {
+				blockIntentRecordDir(t, town, seat)
+			}
+			if tt.noSeat {
+				seat = intent.Seat{}
+			}
 			status := &RecoveryStatus{
 				CleanupStatus:        polecat.CleanupUnpushed,
 				Verdict:              "SAFE_TO_NUKE",
@@ -78,13 +88,17 @@ func TestReconcileCleanupStatusFailureClearsSafeToNuke(t *testing.T) {
 				Reusable:             true,
 				CountsTowardCapacity: true,
 			}
-			reconcileCleanupStatusIfSafe(status, updater, "gt-gastown-polecat-nitro", &polecat.Polecat{State: polecat.StateIdle}, &beads.AgentFields{
+			reconcileCleanupStatusIfSafe(status, town, seat, &polecat.Polecat{State: polecat.StateIdle}, &beads.AgentFields{
 				AgentState:    string(beads.AgentStateIdle),
 				CleanupStatus: string(polecat.CleanupUnpushed),
 			})
 
 			if status.Verdict != "NEEDS_RECOVERY" || !status.NeedsRecovery {
 				t.Fatalf("verdict = %q needs_recovery = %v, want NEEDS_RECOVERY true", status.Verdict, status.NeedsRecovery)
+			}
+			if status.CleanupStatus != polecat.CleanupUnpushed {
+				t.Errorf("cleanup_status = %q, want the unchanged %q after a failed write",
+					status.CleanupStatus, polecat.CleanupUnpushed)
 			}
 			if status.SafeToNuke || status.Reusable {
 				t.Errorf("safe_to_nuke=%v reusable=%v, want both false beside NEEDS_RECOVERY",
@@ -111,6 +125,19 @@ func TestReconcileCleanupStatusFailureClearsSafeToNuke(t *testing.T) {
 					status.Blockers, cleanupReconcileFailedBlocker)
 			}
 		})
+	}
+}
+
+// blockIntentRecordDir puts a regular file where the seat's record directory
+// must be, so the intent write cannot create it and SetCleanupStatus fails.
+func blockIntentRecordDir(t *testing.T, town string, seat intent.Seat) {
+	t.Helper()
+	recordDir := filepath.Dir(seat.Path(town))
+	if err := os.MkdirAll(filepath.Dir(recordDir), 0o755); err != nil {
+		t.Fatalf("seed the record's parent: %v", err)
+	}
+	if err := os.WriteFile(recordDir, nil, 0o644); err != nil {
+		t.Fatalf("block the record directory: %v", err)
 	}
 }
 

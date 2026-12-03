@@ -11,6 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/git/gitfake"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/session"
@@ -784,11 +785,14 @@ func TestCheckPolecatSafetyOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *
 	}
 }
 
-// --reconcile-cleanup rewrites the stale has_unpushed a reaped sandbox seat
-// carries once its issue is landed and no branch for it survives on origin, and
-// leaves the record alone for every case that keeps today's refusal — here a
-// no-changes close, which is not a landing (gt-xhnn3).
-func TestCheckRecoveryReconcilesCleanupOfALandedSandboxSeatWithNoBranch(t *testing.T) {
+// TestAgentBeadRetireReconcileRecord: --reconcile-cleanup rewrites the stale
+// has_unpushed a reaped sandbox seat carries once its issue is landed and no
+// branch for it survives on origin, writing only the seat's intent record. It
+// leaves both the record and the agent bead alone for every case that keeps
+// today's refusal — here a no-changes close, which is not a landing — and the
+// reconciled seat's agent bead still carries the stale status, because the
+// reconcile no longer writes it (gt-xhnn3, gt-xewp5b).
+func TestAgentBeadRetireReconcileRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
@@ -837,16 +841,26 @@ func TestCheckRecoveryReconcilesCleanupOfALandedSandboxSeatWithNoBranch(t *testi
 			if got.Reconciled != tt.wantClean {
 				t.Errorf("reconciled = %v, want %v (verdict %s reason %s blockers %v)", got.Reconciled, tt.wantClean, got.Verdict, got.Reason, got.Blockers)
 			}
+			rec, err := intent.Read(town, polecatIntentSeat("gastown", "ember"))
+			if err != nil {
+				t.Fatalf("read the intent record: %v", err)
+			}
+			want := ""
+			if tt.wantClean {
+				want = string(polecat.CleanupClean)
+			}
+			if rec.CleanupStatus != want {
+				t.Errorf("intent record cleanup_status = %q, want %q", rec.CleanupStatus, want)
+			}
+			// No agent-bead call is made: the stale status the bead held is
+			// still there whether or not the record was reconciled.
 			_, fields, err := beads.GetAgentBead(db, agentID)
 			if err != nil || fields == nil {
 				t.Fatalf("rereading the agent bead: %v", err)
 			}
-			want := polecat.CleanupUnpushed
-			if tt.wantClean {
-				want = polecat.CleanupClean
-			}
-			if polecat.CleanupStatus(fields.CleanupStatus) != want {
-				t.Errorf("recorded cleanup_status = %q, want %q", fields.CleanupStatus, want)
+			if polecat.CleanupStatus(fields.CleanupStatus) != polecat.CleanupUnpushed {
+				t.Errorf("agent bead cleanup_status = %q, want the untouched %q",
+					fields.CleanupStatus, polecat.CleanupUnpushed)
 			}
 		})
 	}

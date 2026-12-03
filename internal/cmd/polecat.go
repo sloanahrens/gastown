@@ -2245,7 +2245,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, pr
 	applyWorkstateDispositionToRecoveryStatus(&status, disposition)
 
 	if reconcileCleanup {
-		reconcileCleanupStatusIfSafe(&status, bd, agentBeadID, p, fields)
+		reconcileCleanupStatusIfSafe(&status, filepath.Dir(r.Path), polecatIntentSeat(rigName, polecatName), p, fields)
 	}
 
 	return status
@@ -2530,11 +2530,10 @@ func applyWorkstateDispositionToRecoveryStatus(status *RecoveryStatus, dispositi
 	}
 }
 
-// recoveryBeads is the bead store check-recovery reads: the Client surface the
-// agent-bead free functions run over (beads.GetAgentBead,
-// beads.UpdateAgentCleanupStatus), plus the merge-request lookup that is still
-// a *Beads method. *beads.Beads and a beadsfake-backed test store both
-// implement it.
+// recoveryBeads is the bead store check-recovery reads: the Client surface
+// beads.GetAgentBead runs over, plus the merge-request lookup that is still a
+// *Beads method. *beads.Beads and a beadsfake-backed test store both implement
+// it.
 type recoveryBeads interface {
 	beads.Client
 	FindMRForBranchAny(branch string) (*beads.Issue, error)
@@ -2675,18 +2674,22 @@ func hookBeadSafeForCleanup(bd issueShower, hookBead string) polecat.HookBeadDis
 }
 
 // reconcileCleanupStatusIfSafe rewrites a stale cleanup_status to clean when
-// the predicates allow it. The write is the beads.UpdateAgentCleanupStatus free
-// function over the same Client the rest of check-recovery reads.
-func reconcileCleanupStatusIfSafe(status *RecoveryStatus, updater beads.Client, agentBeadID string, p *polecat.Polecat, fields *beads.AgentFields) {
+// the predicates allow it. The write is the seat's intent record, the same
+// record gt done's cleanup self-report writes (recordCleanupStatusInIntent in
+// internal/done), so no agent bead is involved.
+func reconcileCleanupStatusIfSafe(status *RecoveryStatus, townRoot string, seat intent.Seat, p *polecat.Polecat, fields *beads.AgentFields) {
 	previous, ok := cleanupStatusReconcileCandidate(status, p, fields)
 	if !ok {
 		return
 	}
-	if updater == nil {
-		failCleanupReconcile(status, cleanupReconcileFailedBlocker+": updater unavailable")
+	// A seat this write cannot name is a failed reconcile, not a skipped one:
+	// SetCleanupStatus on the zero seat would write a record the readers never
+	// look up while the report claims the status is clean.
+	if townRoot == "" || seat.Role == "" {
+		failCleanupReconcile(status, cleanupReconcileFailedBlocker+": seat unavailable")
 		return
 	}
-	if err := beads.UpdateAgentCleanupStatus(updater, agentBeadID, string(polecat.CleanupClean)); err != nil {
+	if err := intent.SetCleanupStatus(townRoot, seat, string(polecat.CleanupClean), cleanupReconcileActor, time.Now()); err != nil {
 		failCleanupReconcile(status, fmt.Sprintf("%s: %v", cleanupReconcileFailedBlocker, err))
 		return
 	}
@@ -2700,6 +2703,11 @@ func reconcileCleanupStatusIfSafe(status *RecoveryStatus, updater beads.Client, 
 // derived by matching that blocker, exactly as the stash action matches
 // git_state=has_stash (gt-y6mhx).
 const cleanupReconcileFailedBlocker = "cleanup_reconcile_failed"
+
+// cleanupReconcileActor is the writer named to SetCleanupStatus. That write
+// records no actor (gt-v8ivf9), so the value only keeps the call shaped like
+// recordCleanupStatusInIntent's "gt done".
+const cleanupReconcileActor = "gt polecat check-recovery"
 
 // failCleanupReconcile turns a SAFE_TO_NUKE status into NEEDS_RECOVERY after a
 // failed reconcile. The verdict flips together with the flags DecideWorkstate
