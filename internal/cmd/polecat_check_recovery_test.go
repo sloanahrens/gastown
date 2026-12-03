@@ -10,6 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // fakeMRFinder is a test stub for the mrFinder interface used by applyMQCheck.
@@ -862,19 +863,18 @@ func (f fakeRecoveryBackend) GetAssignedIssue(assignee string) (*beads.Issue, er
 // gt-ido acceptance test: it must not start from a hand-built WorkstateInput
 // or WorkstateFacts literal — that shortcut is exactly how gt-7kr, gt-14a,
 // and gt-hsg each passed their own regression tests while the live CLI still
-// produced SAFE_TO_NUKE. Instead it decodes a REAL agent-bead description
-// (the same "key: value" text FormatAgentDescription writes and bd would
-// actually store, cleanup_status and hook_bead both literally "null") via
-// beads.ParseAgentFields, then drives runPolecatCheckRecovery's own
-// else-branch fact-gathering sequence — recoveryHookBead,
-// hookBeadSafeForCleanup, partialSpawnWithoutDurableHook,
+// produced SAFE_TO_NUKE. Instead it reads a REAL seat record through the
+// production reader (townSeatAgentFields), the stored facts a retired agent-bead
+// description used to carry (cleanup_status and hook_bead both empty), then
+// drives runPolecatCheckRecovery's own else-branch fact-gathering sequence —
+// recoveryHookBead, hookBeadSafeForCleanup, partialSpawnWithoutDurableHook,
 // applyGitStateToWorkstateFacts — before handing the result to
 // polecat.NewWorkstateInput/DecideWorkstate.
 //
 // Both cases model mgr.Get's p as stale: State=Idle, Issue="", even though
 // the polecat is genuinely still holding an open, non-terminal bead that
 // only the direct-tracking assignee query (fakeRecoveryBackend.assignedIssue)
-// can see — the legacy hook_bead field and p agree on "no hook" while both
+// can see — the hook field and p agree on "no hook" while both
 // are wrong. Case one additionally sets cleanup_status=clean, isolating the
 // hook-bead signal as the ONLY thing standing between this fixture and a
 // false SAFE_TO_NUKE.
@@ -885,24 +885,29 @@ func TestCheckRecoveryElseBranchEndToEndFromRealAgentBeadDescription(t *testing.
 	bd := fakeRecoveryBackend{showIssue: hookedIssue, assignedIssue: hookedIssue}
 
 	tests := []struct {
-		name        string
-		description string
+		name    string
+		cleanup string
 	}{
 		{
-			name: "clean cleanup_status alone must not clear a polecat only the direct-tracking query still sees as hooked",
-			description: "role_type: polecat\nrig: gastown\nagent_state: idle\n" +
-				"hook_bead: null\ncleanup_status: clean\nactive_mr: null\n",
+			name:    "clean cleanup_status alone must not clear a polecat only the direct-tracking query still sees as hooked",
+			cleanup: string(polecat.CleanupClean),
 		},
 		{
 			name: "null cleanup_status compounds with the same undetected hook",
-			description: "role_type: polecat\nrig: gastown\nagent_state: idle\n" +
-				"hook_bead: null\ncleanup_status: null\nactive_mr: null\n",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fields := beads.ParseAgentFields(tt.description)
+			town := t.TempDir()
+			seatrecord.Write(t, town, "gastown", "amethyst", seatrecord.Fields{AgentState: "done", CleanupStatus: tt.cleanup})
+			fields, err := townSeatAgentFields(town, "gastown", "amethyst", nil)
+			if err != nil {
+				t.Fatalf("reading the seat record: %v", err)
+			}
+			if fields == nil {
+				t.Fatal("the seat record answered no fields")
+			}
 			agentIssue := &beads.Issue{ID: beads.PolecatBeadIDWithPrefix("gt", "gastown", "amethyst")}
 			p := &polecat.Polecat{State: polecat.StateIdle, Issue: ""}
 

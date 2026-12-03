@@ -12,6 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // A refusal is not a failure: the nuke did not happen, so the gate must return
@@ -124,7 +125,7 @@ func TestNukeNonRefusalFailureExitsOne(t *testing.T) {
 	}
 }
 
-// A finished seat whose agent bead never recorded a cleanup_status (it was
+// A finished seat whose record never recorded a cleanup_status (it was
 // hand-slung and never ran gt done) is not blocked by that gap alone: its hook
 // bead is closed, so the hook is stale, its work is terminal, and the live git
 // probe is clean, so the nuke gate reads it as clear (gt-pojsio).
@@ -133,16 +134,9 @@ func TestNukeSafetyClearsAFinishedSeatWithAMissingCleanupStatus(t *testing.T) {
 	town := t.TempDir()
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	fake := mrlessBeads{beadsfake.New()}
-	agentID := polecatBeadIDForRig(r, "gastown", "ember")
-	if _, err := fake.Create(beads.CreateOptions{
-		ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateSpawning),
-			Agent: sandboxSeatAgent, Branch: "polecat/ember/gt-a+x", LastSourceIssue: "gt-work", HookBead: "gt-work",
-		}),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	writeSeatFacts(t, town, "gastown", "ember", "polecat/ember/gt-a+x", seatrecord.Fields{
+		AgentState: "done", Agent: sandboxSeatAgent, LastSourceIssue: "gt-work", HookBead: "gt-work",
+	})
 	if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,73 +162,43 @@ func TestNukeSafetyClearsAFinishedSeatWithAMissingCleanupStatus(t *testing.T) {
 	}
 }
 
-// A paused seat whose hook_bead is open and unassigned was handed back: the
-// overrun guard stopped it and its bead carries no claim, so nuking the seat
-// destroys no assignment and the gate reads safe with HookStale set. The same
-// hook on a starting seat still blocks — it carries that reference from spawn
-// until the sling claim, and the bead alone cannot tell the two apart
-// (gt-8aksz7).
+// A starting seat carries its hook_bead from spawn until its sling claim, so
+// an open, unassigned bead under it is not a hand-back: the nuke gate keeps the
+// hook blocker (gt-8aksz7). The paused state that marks a hand-back is one a
+// seat record cannot hold, so that branch is pinned where the state is a plain
+// string: TestNukeHookDisposition.
 func TestNukeSafetyHandedBackHook(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name       string
-		agentState beads.AgentState
-		wantBlock  bool
-	}{
-		{name: "paused seat with a handed-back hook passes", agentState: beads.AgentStatePaused},
-		{name: "starting seat with the same hook keeps its blocker", agentState: beads.AgentStateSpawning, wantBlock: true},
+	town := t.TempDir()
+	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+	fake := mrlessBeads{beadsfake.New()}
+	writeSeatFacts(t, town, "gastown", "ember", "", seatrecord.Fields{
+		AgentState: "working", HookBead: "gt-work", CleanupStatus: string(polecat.CleanupClean),
+	})
+	// No Assignee: an open bead with no claim is what a hand-back leaves.
+	if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			town := t.TempDir()
-			r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
-			fake := mrlessBeads{beadsfake.New()}
-			agentID := polecatBeadIDForRig(r, "gastown", "ember")
-			if _, err := fake.Create(beads.CreateOptions{
-				ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-				Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-					RoleType: "polecat", Rig: "gastown", AgentState: string(tt.agentState),
-					CleanupStatus: string(polecat.CleanupClean), LastSourceIssue: "gt-work", HookBead: "gt-work",
-				}),
-			}); err != nil {
-				t.Fatal(err)
-			}
-			// No Assignee: an open bead with no claim is what a hand-back leaves.
-			if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
-				t.Fatal(err)
-			}
-			env := sandboxSeatEnv{
-				probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false },
-			}
-			get := func(string) (*polecat.Polecat, error) {
-				return &polecat.Polecat{Name: "ember", ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}, nil
-			}
+	env := sandboxSeatEnv{
+		probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false },
+	}
+	get := func(string) (*polecat.Polecat, error) {
+		return &polecat.Polecat{Name: "ember", ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}, nil
+	}
 
-			result := checkPolecatSafetyWith("gastown", "ember", r, get, fake, env)
+	result := checkPolecatSafetyWith("gastown", "ember", r, get, fake, env)
 
-			if tt.wantBlock {
-				if !result.Blocked {
-					t.Fatalf("nuke allowed a %s seat with an open unassigned hook", tt.agentState)
-				}
-				if len(result.Reasons) != 1 || result.Reasons[0] != "hook_bead=gt-work status=open" {
-					t.Errorf("refusal reasons = %q, want exactly [hook_bead=gt-work status=open]", strings.Join(result.Reasons, " | "))
-				}
-				if result.HookStale {
-					t.Error("HookStale = true for a blocked hook, want false")
-				}
-				return
-			}
-			if result.Blocked || len(result.Reasons) != 0 {
-				t.Fatalf("nuke refused a handed-back hook: blocked=%v reasons=%q", result.Blocked, strings.Join(result.Reasons, " | "))
-			}
-			if !result.HookStale {
-				t.Error("HookStale = false, want true for a handed-back hook")
-			}
-			if result.HookBead != "gt-work" {
-				t.Errorf("HookBead = %q, want gt-work", result.HookBead)
-			}
-		})
+	if !result.Blocked {
+		t.Fatalf("nuke allowed a starting seat with an open unassigned hook: reasons=%q", strings.Join(result.Reasons, " | "))
+	}
+	if len(result.Reasons) != 1 || result.Reasons[0] != "hook_bead=gt-work status=open" {
+		t.Errorf("refusal reasons = %q, want exactly [hook_bead=gt-work status=open]", strings.Join(result.Reasons, " | "))
+	}
+	if result.HookStale {
+		t.Error("HookStale = true for a blocked hook, want false")
+	}
+	if result.HookBead != "gt-work" {
+		t.Errorf("HookBead = %q, want gt-work", result.HookBead)
 	}
 }
 
@@ -248,16 +212,9 @@ func TestNukeSafetyRefusesAMissingCleanupStatusWhenGitIsNotSafe(t *testing.T) {
 	town := t.TempDir()
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	fake := mrlessBeads{beadsfake.New()}
-	agentID := polecatBeadIDForRig(r, "gastown", "ember")
-	if _, err := fake.Create(beads.CreateOptions{
-		ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateSpawning),
-			Agent: sandboxSeatAgent, Branch: "polecat/ember/gt-a+x", LastSourceIssue: "gt-work", HookBead: "gt-work",
-		}),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	writeSeatFacts(t, town, "gastown", "ember", "polecat/ember/gt-a+x", seatrecord.Fields{
+		AgentState: "done", Agent: sandboxSeatAgent, LastSourceIssue: "gt-work", HookBead: "gt-work",
+	})
 	if _, err := fake.Create(beads.CreateOptions{ID: "gt-work", Title: "work", Priority: 2}); err != nil {
 		t.Fatal(err)
 	}

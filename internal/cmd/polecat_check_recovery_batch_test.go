@@ -5,6 +5,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // TestRecoveryBatchIdle pins the one condition that lets the batch sweep
@@ -158,40 +159,35 @@ func TestIdleRecoveryStatus(t *testing.T) {
 }
 
 // TestRecoveryBatchShortcut drives the sweep's per-polecat decision end to end
-// over a preloaded agent bead and a session set. Each false row is a seat the
-// batch hands to checkRecoveryForPolecat.
+// over a preloaded bead, a seat record and a session set. Each false row is a
+// seat the batch hands to checkRecoveryForPolecat; the preloaded bead carries
+// only its id, and the seat's facts come from its intent record as the
+// production reader answers them.
 func TestRecoveryBatchShortcut(t *testing.T) {
 	t.Parallel()
 
 	const beadID = "gt-gastown-polecat-toast"
-	agentBead := func(f beads.AgentFields) map[string]*beads.Issue {
-		f.RoleType = "polecat"
-		f.Rig = "gastown"
-		return map[string]*beads.Issue{beadID: {ID: beadID, Description: beads.FormatAgentDescription("toast", &f)}}
-	}
-	cleanDone := beads.AgentFields{AgentState: string(beads.AgentStateDone), CleanupStatus: string(polecat.CleanupClean)}
+	preload := map[string]*beads.Issue{beadID: {ID: beadID}}
+	cleanDone := seatrecord.Fields{AgentState: "done", CleanupStatus: string(polecat.CleanupClean)}
 	live := polecatSessionSet{polecatSessionKey("gastown", "toast"): polecatSessionEntry{Name: "gt-toast"}}
 
 	tests := []struct {
 		name     string
 		sessions polecatSessionSet
 		preload  map[string]*beads.Issue
+		seat     seatrecord.Fields
 		issue    string
 		want     bool
 	}{
-		{name: "done, clean, no session", preload: agentBead(cleanDone), want: true},
-		{name: "another seat's session does not count", preload: agentBead(cleanDone), sessions: polecatSessionSet{polecatSessionKey("gastown", "nux"): polecatSessionEntry{Name: "gt-nux"}}, want: true},
-		{name: "live session", preload: agentBead(cleanDone), sessions: live, want: false},
-		{name: "assigned work bead", preload: agentBead(cleanDone), issue: "gt-abc", want: false},
-		{name: "agent bead not preloaded", preload: nil, want: false},
+		{name: "done, clean, no session", preload: preload, seat: cleanDone, want: true},
+		{name: "another seat's session does not count", preload: preload, seat: cleanDone, sessions: polecatSessionSet{polecatSessionKey("gastown", "nux"): polecatSessionEntry{Name: "gt-nux"}}, want: true},
+		{name: "live session", preload: preload, seat: cleanDone, sessions: live, want: false},
+		{name: "assigned work bead", preload: preload, seat: cleanDone, issue: "gt-abc", want: false},
+		{name: "agent bead not preloaded", preload: nil, seat: cleanDone, want: false},
 		{
 			name:    "uncommitted work recorded",
-			preload: agentBead(beads.AgentFields{AgentState: string(beads.AgentStateDone), CleanupStatus: string(polecat.CleanupUncommitted)}),
-			want:    false,
-		},
-		{
-			name:    "no cleanup status recorded",
-			preload: agentBead(beads.AgentFields{AgentState: string(beads.AgentStateIdle)}),
+			preload: preload,
+			seat:    seatrecord.Fields{AgentState: "done", CleanupStatus: string(polecat.CleanupUncommitted)},
 			want:    false,
 		},
 	}
@@ -199,8 +195,13 @@ func TestRecoveryBatchShortcut(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			town := t.TempDir()
+			seatrecord.Write(t, town, "gastown", "toast", tt.seat)
+			record := func(rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
+				return townSeatAgentFields(town, rigName, polecatName, beadFields)
+			}
 			p := &polecat.Polecat{Name: "toast", Branch: "polecat/toast/gt-abc", Issue: tt.issue}
-			status, ok := recoveryBatchShortcut(tt.sessions, tt.preload, beadID, "gastown", "toast", p, silentRecord)
+			status, ok := recoveryBatchShortcut(tt.sessions, tt.preload, beadID, "gastown", "toast", p, record)
 			if ok != tt.want {
 				t.Fatalf("recoveryBatchShortcut ok = %v, want %v (status %+v)", ok, tt.want, status)
 			}
