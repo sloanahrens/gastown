@@ -220,8 +220,8 @@ func (r *listRecorder) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 	return r.Client.List(opts)
 }
 
-// A P2 agent wisp must survive the wisp read: CreateAgentBead passes no
-// --priority, so bd files agent wisps at its default P2 and a zero-value
+// A P2 agent wisp must survive the wisp read: an agent wisp created without
+// --priority is filed by bd at its default P2, and a zero-value
 // ListOptions.Priority reads P0 only (gt-vqkah).
 func TestLoadAgentBeadsFromReadsAgentWispsAtAnyPriority(t *testing.T) {
 	t.Parallel()
