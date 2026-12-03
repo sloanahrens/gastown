@@ -21,6 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 	"github.com/steveyegge/gastown/internal/style"
@@ -1012,6 +1013,11 @@ type poolSeatBeadRead struct {
 	// hookedBead is hookBead when the reference resolved to live work, "" when
 	// it is absent, unreadable, or names work that is not live (gt-75fma5).
 	hookedBead string
+	// record is the seat's intent facts as the batch already read them, and
+	// recordRead reports it read them, so the silent-seat rule below judges a
+	// record the batch holds rather than reading it a second time (gt-7ce4d8).
+	record     seatfacts.Facts
+	recordRead bool
 }
 
 // poolReadSeatBeads reads and folds the beads one seat read decides from — the
@@ -1130,10 +1136,35 @@ func poolPolecatSeatStateWith(townRoot, rigName, polecatName string, reads poolS
 // the seat with.
 func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, reads poolSeatReads, bd beads.Client, seat poolSeatBeadRead) (poolSeatState, error) {
 	if seat.fields == nil {
-		// No agent bead: nothing to read, and safest read is "still occupied"
-		// (see polecatSeatOccupied's fail-open note) rather than a disposition
-		// that happens to read as idle-pr-open by construction. No work is
-		// named, so a seat with no live session is not a held one either.
+		// No fields: the record is silent, and the safest read is "still
+		// occupied" (see polecatSeatOccupied's fail-open note), so a seat with
+		// no live session is not a held one either.
+		//
+		// The record the overrun stop releases is the one measured exception
+		// (gt-7ce4d8): Retire and the claim clear leave desired=stop, not held,
+		// with work_bead, turn_state and slung_bead all empty, so the session
+		// ended with nothing waiting to land and the seat does not count
+		// toward capacity. The facts are the batch's own read of the record
+		// (seat.record) or, for a read outside the batch, one read here; every
+		// other silent record keeps the fail-open count.
+		rec, recRead := seat.record, seat.recordRead
+		if !recRead && townRoot != "" {
+			// A seat read that did not come through the batch (the sling's own,
+			// poolPolecatSeatStateWith) holds no record yet: read the seat's own
+			// once here. An unreadable record fails loud and holds the seat.
+			f, err := seatfacts.Read(townRoot, polecatIntentSeat(rigName, polecatName))
+			if err != nil {
+				return poolSeatState{}, err
+			}
+			rec, recRead = f, true
+		}
+		if recRead && rec.Desired == intent.DesiredStop && !rec.Held &&
+			rec.WorkBead == "" && rec.TurnState == "" && rec.SlungBead == "" {
+			return poolSeatState{
+				DeadDisposition: polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSafeToNuke, Reason: "stopped"},
+				DeadRead:        true,
+			}, nil
+		}
 		return poolSeatState{Disposition: polecat.WorkstateDisposition{ReuseStatus: ""}}, nil
 	}
 	facts := seat.facts

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/agentpause"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -68,13 +69,18 @@ func TestAgentBeadRetireDeadHookedSecondAskReusesTheRead(t *testing.T) {
 // TestAgentBeadRetireDeadHookedCountReadsTheRecord is gt-ejojbn: the count takes
 // a sessionless seat's work bead from its intent record (poolSeatWorkBead). The
 // record is the seat read's only field source now (gt-fqlkmr), so an empty
-// work_bead names no work and a clean finished turn frees the seat.
+// work_bead names no work and a clean finished turn frees the seat. It is also
+// the silent-seat rule's test (gt-7ce4d8): the stopped silent row frees the
+// seat, and each row after it is one fact the rule must still count.
 func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	t.Parallel()
+	now := time.Unix(1760000000, 0)
+	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}
 	cases := []struct {
 		name   string
-		bead   string // the in-progress bead in the store
-		record intent.Record
+		bead   string                  // the in-progress bead in the store
+		record intent.Record           // used when build is nil
+		build  func(town string) error // the record write a town makes on the seat
 		want   bool
 	}{
 		{
@@ -88,29 +94,149 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 			record: intent.Record{TurnState: "done", CleanupStatus: "clean"},
 			want:   false,
 		},
+		{
+			name:  "a stopped silent record with no agent bead is freed",
+			build: func(town string) error { return stopSeat(town, seat, "gt-hook", now) },
+			want:  false,
+		},
+		{
+			name:  "a silent record that is not stopped keeps the count",
+			build: func(town string) error { return intent.SetCleanupStatus(town, seat, "clean", "gt done", now) },
+			want:  true,
+		},
+		{
+			name:  "a stopped record that is held keeps the count",
+			build: func(town string) error { return afterStop(town, seat, now, func(r *intent.Record) { r.Frozen = true }) },
+			want:  true,
+		},
+		// A record naming work or a turn answers the record's state rules, so
+		// these two rows are counted by the full read and never reach the
+		// silent-seat rule; they pin that neither shape is freed by it.
+		{
+			name: "a stopped record with a work bead keeps the count",
+			bead: "gt-work",
+			build: func(town string) error {
+				return afterStop(town, seat, now, func(r *intent.Record) { r.WorkBead = "gt-work" })
+			},
+			want: true,
+		},
+		{
+			name: "a stopped record with a turn state keeps the count",
+			build: func(town string) error {
+				return afterStop(town, seat, now, func(r *intent.Record) { r.TurnState = "stuck" })
+			},
+			want: true,
+		},
+		{
+			name:  "a stopped record with a slung bead keeps the count",
+			build: func(town string) error { return slungStoppedSeat(town, seat, "gt-slung", now) },
+			want:  true,
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			town, db, batch := deadHookedSeatTown(t, "ember", "")
-			if tc.bead != "" {
-				db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
-			}
-			writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town, tc.record)
+	// Each row runs through the batch's read and through the sling's own seat
+	// read, poolPolecatSeatStateWith, which the batch's cache never fills: the
+	// silent-seat rule must answer both the same (gt-7ce4d8).
+	for _, path := range []string{"batch", "direct"} {
+		for _, tc := range cases {
+			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				town, db, batch := deadHookedSeatTown(t, "ember", "")
+				disposition := batch.disposition
+				if path == "direct" {
+					disposition = func(rig, name string) (poolSeatState, error) {
+						return poolPolecatSeatStateWith(town, rig, name, batch.seatReads(rig))
+					}
+				}
+				if tc.bead != "" {
+					db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
+				}
+				if tc.build != nil {
+					if err := tc.build(town); err != nil {
+						t.Fatalf("writing the seat's record: %v", err)
+					}
+				} else {
+					writeIntentRecord(t, seat, town, tc.record)
+				}
 
-			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, time.Unix(1760000000, 0))
-			if err != nil {
-				t.Fatalf("poolDeadHookedSessions: %v", err)
+				seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), disposition, nil, now)
+				if err != nil {
+					t.Fatalf("poolDeadHookedSessions: %v", err)
+				}
+				counted := false
+				for _, s := range seats {
+					counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
+				}
+				if counted != tc.want {
+					t.Fatalf("dead-hooked seats = %+v, want the seat counted %v", seats, tc.want)
+				}
+			})
+		}
+	}
+	for _, path := range []string{"batch", "direct"} {
+		t.Run(path+"/a silent record that cannot be read keeps the seat", func(t *testing.T) {
+			t.Parallel()
+			town, _, batch := deadHookedSeatTown(t, "ember", "")
+			if err := os.MkdirAll(filepath.Dir(seat.Path(town)), 0o755); err != nil {
+				t.Fatalf("mkdir the record's directory: %v", err)
+			}
+			if err := os.WriteFile(seat.Path(town), []byte("{"), 0o644); err != nil {
+				t.Fatalf("writing the broken record: %v", err)
+			}
+			disposition := batch.disposition
+			if path == "direct" {
+				disposition = func(rig, name string) (poolSeatState, error) {
+					return poolPolecatSeatStateWith(town, rig, name, batch.seatReads(rig))
+				}
+			}
+			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), disposition, nil, now)
+			if err == nil {
+				t.Fatal("poolDeadHookedSessions returned no error for an unreadable record")
 			}
 			counted := false
 			for _, s := range seats {
 				counted = counted || (s.rig == "gastown" && s.polecat == "ember" && s.deadHooked)
 			}
-			if counted != tc.want {
-				t.Fatalf("dead-hooked seats = %+v, want the seat counted %v", seats, tc.want)
+			if !counted {
+				t.Fatalf("an unreadable record freed the seat: %+v", seats)
 			}
 		})
 	}
+}
+
+// stopSeat applies the overrun stop's own writes to the seat (gt-7ce4d8).
+func stopSeat(town string, seat intent.Seat, bead string, now time.Time) error {
+	if err := intent.RecordClaim(town, seat, "deepseek-flash", bead, "gt sling", now); err != nil {
+		return err
+	}
+	if err := agentpause.Retire(town, seat.Rig, seat.Role, seat.Name, "overrun_guard"); err != nil {
+		return err
+	}
+	_, err := intent.ClearClaim(town, seat, bead, "overrun_guard", now)
+	return err
+}
+
+// afterStop applies edit, one fact a stopped seat can still hold, to the record
+// stopSeat leaves.
+func afterStop(town string, seat intent.Seat, now time.Time, edit func(*intent.Record)) error {
+	if err := stopSeat(town, seat, "gt-hook", now); err != nil {
+		return err
+	}
+	_, err := intent.Update(town, seat, func(r *intent.Record) error { edit(r); return nil })
+	return err
+}
+
+// slungStoppedSeat is a stopped record whose sling is still open and whose turn
+// has ended: the claim was never cleared, and the recorded turn end is what
+// leaves the seat silent to the record's state rules with the sling still set.
+func slungStoppedSeat(town string, seat intent.Seat, bead string, now time.Time) error {
+	if err := intent.RecordClaim(town, seat, "deepseek-flash", bead, "gt sling", now); err != nil {
+		return err
+	}
+	ended := now.Add(time.Minute)
+	if err := intent.IngestTurnEnd(town, seat, intent.TurnEnd{CleanupStatus: "clean"}, ended, "gt done", ended); err != nil {
+		return err
+	}
+	return agentpause.Retire(town, seat.Rig, seat.Role, seat.Name, "overrun_guard")
 }
 
 // TestAgentBeadRetireDeadHookedRefusesAnUnshapedWorkBead: the record's work_bead
@@ -283,5 +409,28 @@ func TestAgentBeadRetireLandingReadFailureKeepsTheProbedCount(t *testing.T) {
 	}
 	if seats != nil || probed != 1 {
 		t.Fatalf("seats = %+v, probed = %d, want none and the walk's 1", seats, probed)
+	}
+}
+
+// TestAgentBeadRetireDirectReadHoldsAnUnreadableRecord: the early return of the
+// seat state reads the record itself when the read came from outside the batch
+// (gt-7ce4d8), so a seam that answers no fields without reading the record
+// still fails closed on a record that cannot be read.
+func TestAgentBeadRetireDirectReadHoldsAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}
+	if err := os.MkdirAll(filepath.Dir(seat.Path(town)), 0o755); err != nil {
+		t.Fatalf("mkdir the record's directory: %v", err)
+	}
+	if err := os.WriteFile(seat.Path(town), []byte("{"), 0o644); err != nil {
+		t.Fatalf("writing the broken record: %v", err)
+	}
+	reads := poolSeatReadsForStores(slingStores{})
+	reads.open = func(string) beads.Client { return newCountingStore(beadsfake.New()) }
+	reads.seatFields = func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return nil, nil }
+	state, err := poolPolecatSeatStateWith(town, "gastown", "ember", reads)
+	if err == nil {
+		t.Fatalf("poolPolecatSeatStateWith returned no error for an unreadable record: %+v", state)
 	}
 }

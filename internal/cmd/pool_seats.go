@@ -443,6 +443,12 @@ func (b *poolSeatBatch) seatWorkBeadRead(rigName, polecatName string, reads pool
 		return seat, bd, nil
 	}
 	facts, readErr := seatfacts.Read(b.townRoot, polecatIntentSeat(rigName, polecatName))
+	if readErr == nil {
+		// The record read here is the seat's own: keep it on the seat so the
+		// silent-seat rule reads this one rather than a second read, and the
+		// cached seat answers a later ask with it (gt-7ce4d8).
+		seat.record, seat.recordRead = facts, true
+	}
 	workBead, err := poolSeatWorkBead(facts, readErr, seat.hookBead)
 	if err != nil {
 		return poolSeatBeadRead{}, bd, err
@@ -1036,9 +1042,8 @@ func poolDeadHookedSessions(townRoot string, pool *config.PolecatPool, dispositi
 
 // poolDeadSeatCounted reports whether a sessionless seat holds the pool's
 // seat: unless its dead read was measured and says it does not count toward
-// capacity. A read that never reached a disposition (no agent bead, an early
-// return) has DeadRead false, and that zero value counts the seat rather than
-// freeing it.
+// capacity. A read that never reached a disposition has DeadRead false, and
+// that zero value counts the seat rather than freeing it.
 func poolDeadSeatCounted(state poolSeatState) bool {
 	return !state.DeadRead || state.DeadDisposition.CountsTowardCapacity
 }
