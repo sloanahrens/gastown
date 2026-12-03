@@ -1473,13 +1473,17 @@ func (m *SessionManager) erroredSandboxKeep(polecat string) string {
 }
 
 // polecatAgentFields answers polecat's agent fields from its intent record, as
-// Manager.SeatFields does, and never from the agent bead. A silent record is nil
-// fields and no error; a record that cannot be read is an error naming the seat.
+// Manager.SeatFields does, and never from the agent bead. A name that is not one
+// path segment is refused before any record path is built. A silent record is
+// nil fields and no error; a record that cannot be read is an error naming the
+// seat.
 func (m *SessionManager) polecatAgentFields(polecat string) (*beads.AgentFields, error) {
-	seat := intentSeat(m.rig.Name, polecat)
-	facts, err := seatfacts.Read(filepath.Dir(m.rig.Path), seat)
+	if err := CheckSandboxSeatNames(m.rig.Name, polecat); err != nil {
+		return nil, err
+	}
+	facts, err := seatfacts.Read(filepath.Dir(m.rig.Path), intentSeat(m.rig.Name, polecat))
 	if err != nil {
-		return nil, fmt.Errorf("seat %s: %w", seat, err)
+		return nil, err
 	}
 	// AgentFieldsFromFacts returns nil fields for a silent record.
 	fields, _ := AgentFieldsFromFacts(facts)

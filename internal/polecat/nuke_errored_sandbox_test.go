@@ -400,7 +400,6 @@ func TestNukeErroredSandboxNoRecordRefusesUnsafeName(t *testing.T) {
 	res := runNukeStop(t, nukeStopCase{
 		phase:    "Error",
 		polecat:  "To ast",
-		silent:   true,
 		noRecord: true,
 		settings: nukeSandboxSettings,
 	})

@@ -591,6 +591,35 @@ func TestAgentBeadRetireSessionManagerReadsRecordAlone(t *testing.T) {
 	}
 }
 
+// TestPolecatAgentFieldsRefusesUnsafeName: a polecat name that is not one path
+// segment is refused before the seat's record path is built, so the read never
+// runs. Without the refusal these names name a record and read it as silent.
+func TestPolecatAgentFieldsRefusesUnsafeName(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		polecat string
+	}{
+		{name: "traversal", polecat: "../../x"},
+		{name: "nested", polecat: "a/b"},
+		{name: "empty", polecat: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			m := &SessionManager{rig: &rig.Rig{Name: "test-rig", Path: filepath.Join(town, "test-rig")}}
+			fields, err := m.polecatAgentFields(tt.polecat)
+			if fields != nil {
+				t.Errorf("fields = %+v for an unsafe polecat name, want nil", fields)
+			}
+			if err == nil || !strings.Contains(err.Error(), "is not a single path segment") {
+				t.Errorf("err = %v, want the unsafe-name refusal", err)
+			}
+		})
+	}
+}
+
 func TestCaptureNotFound(t *testing.T) {
 	t.Parallel()
 
