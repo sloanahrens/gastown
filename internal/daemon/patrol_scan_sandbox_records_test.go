@@ -21,6 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -1376,7 +1377,7 @@ func TestPatrolScanKeptRecordNoSandboxGatewayErrorStays(t *testing.T) {
 func TestPatrolScanKeptRecordNoSandboxUnknownGatewayStays(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
-	p.host.agentRecord = func(string, string) (string, error) { return "", nil }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{}, nil }
 	p.host.patrolScanSandboxRecords()
 
 	if n := keptSeatCount(t, p.town); n != 1 {
@@ -1430,7 +1431,7 @@ func TestPatrolScanKeptRecordNoSandboxAsksShareOneBudget(t *testing.T) {
 	}
 	p.host.sandboxEndedMarker = func(string, string) (bool, error) { return false, nil }
 	p.host.sandboxRecordBudget = 1
-	p.host.agentRecord = func(string, string) (string, error) { return endSandboxIn, nil }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return seatfacts.Facts{Agent: endSandboxIn}, nil }
 
 	const total = 1*gatewayAsksPerTickFactor + 1
 	p.host.patrolScanSandboxRecords()
@@ -1456,7 +1457,9 @@ func TestPatrolScanKeptRecordNoSandboxAsksShareOneBudget(t *testing.T) {
 func TestPatrolScanKeptRecordNoSandboxUnresolvedSeatLogsOncePerReason(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
-	p.host.agentRecord = func(string, string) (string, error) { return "", errors.New("agent bead unreadable") }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{}, errors.New("record unreadable")
+	}
 	p.host.patrolScanSandboxRecords()
 	p.host.patrolScanSandboxRecords()
 
@@ -1466,13 +1469,15 @@ func TestPatrolScanKeptRecordNoSandboxUnresolvedSeatLogsOncePerReason(t *testing
 	if len(*asked) != 0 {
 		t.Errorf("gateways asked = %v, want none", *asked)
 	}
-	want := "kept record of " + endRig + "/" + endPolecat + " kept: cannot resolve its gateway: reading the recorded agent of " + endRig + "/" + endPolecat + ": agent bead unreadable"
+	want := "kept record of " + endRig + "/" + endPolecat + " kept: cannot resolve its gateway: reading the recorded agent of " + endRig + "/" + endPolecat + ": reading the intent record of " + endRig + "/" + endPolecat + ": record unreadable"
 	if got := strings.Count(logs.String(), want); got != 1 {
 		t.Errorf("the keep was logged %d times over two ticks, want once:\n%s", got, logs.String())
 	}
-	p.host.agentRecord = func(string, string) (string, error) { return "", errors.New("another reason") }
+	p.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{}, errors.New("another reason")
+	}
 	p.host.patrolScanSandboxRecords()
-	if !strings.Contains(logs.String(), "reading the recorded agent of "+endRig+"/"+endPolecat+": another reason") {
+	if !strings.Contains(logs.String(), "reading the intent record of "+endRig+"/"+endPolecat+": another reason") {
 		t.Errorf("a changed reason was not logged:\n%s", logs.String())
 	}
 }

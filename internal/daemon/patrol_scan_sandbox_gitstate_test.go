@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 )
 
 // A sandbox seat's host worktree is a stale leftover, so patrol's git state for
@@ -47,9 +49,9 @@ func TestPatrolScanGitStateOfASandboxSeat(t *testing.T) {
 			wantProbe: true,
 		},
 		{
-			name:     "unreadable_agent_bead_is_unknown_and_never_probed",
-			agentErr: errors.New("bd down"),
-			wantErr:  "bd down",
+			name:     "unreadable_record_is_unknown_and_never_probed",
+			agentErr: errors.New("record down"),
+			wantErr:  "record down",
 		},
 	}
 	for _, tt := range tests {
@@ -60,8 +62,11 @@ func TestPatrolScanGitStateOfASandboxSeat(t *testing.T) {
 			probed := false
 			var asked []string
 			h := &patrolScanHost{
-				d:           &Daemon{config: &Config{TownRoot: town}},
-				agentRecord: func(string, string) (string, error) { return tt.agent, tt.agentErr },
+				d: &Daemon{config: &Config{TownRoot: town}},
+				// The seat's agent is the intent record's, never an agent bead's.
+				seatFacts: func(string, intent.Seat) (seatfacts.Facts, error) {
+					return seatfacts.Facts{Agent: tt.agent}, tt.agentErr
+				},
 				gitState: func(string) polecat.LiveGitState {
 					probed = true
 					// The stale worktree of a sandbox seat: one commit that only the sandbox
