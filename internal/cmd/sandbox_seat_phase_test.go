@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // checkRecoveryOfListedSandboxSeat runs check-recovery for the sandbox seat
@@ -22,16 +22,9 @@ func checkRecoveryOfListedSandboxSeat(t *testing.T, phase sandboxPhaseFunc) Reco
 	town := sandboxSeatTown(t)
 	r := rigWithBareRepo(t, town)
 	db := mrlessBeads{beadsfake.New()}
-	agentID := polecatBeadIDForRig(r, "gastown", "ember")
-	if _, err := db.Create(beads.CreateOptions{
-		ID: agentID, Title: agentID, Labels: []string{"gt:agent"}, Priority: -1,
-		Description: beads.FormatAgentDescription(agentID, &beads.AgentFields{
-			RoleType: "polecat", Rig: "gastown", AgentState: string(beads.AgentStateDone),
-			CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent, Branch: "polecat/ember/gt-a+x",
-		}),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	writeSeatFacts(t, town, "gastown", "ember", "polecat/ember/gt-a+x", seatrecord.Fields{
+		AgentState: "done", CleanupStatus: string(polecat.CleanupClean), Agent: sandboxSeatAgent,
+	})
 	p := &polecat.Polecat{
 		Name: "ember", State: polecat.StateDone, Branch: "polecat/ember/gt-a+x",
 		ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown"),
