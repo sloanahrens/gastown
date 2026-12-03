@@ -352,3 +352,34 @@ func TestAgentBeadRetireTurnStateWindow(t *testing.T) {
 		})
 	}
 }
+
+// TestSilence holds Silence to "" for each way State answers, and to the
+// sentence that names what was missing for a record State finds silent.
+func TestSilence(t *testing.T) {
+	t.Parallel()
+	ended := "slung_bead gt-x but turn ended at 2026-11-15T12:00:00Z with no turn_state"
+	tests := []struct {
+		name string
+		f    Facts
+		want string
+	}{
+		{"a turn state answers", Facts{TurnState: "done"}, ""},
+		{"an open sling answers", Facts{SlungBead: "gt-x"}, ""},
+		{"a work bead answers", Facts{WorkBead: "gt-x"}, ""},
+		{"the zero facts name each empty", Facts{}, "turn_state empty, slung_bead empty, work_bead empty"},
+		{"a sling whose turn ended with no turn state", Facts{SlungBead: "gt-x", TurnEndedAt: retireNow}, ended},
+		{
+			"a sling ended in another zone names the UTC time",
+			Facts{SlungBead: "gt-x", TurnEndedAt: time.Date(2026, 11, 15, 14, 0, 0, 0, time.FixedZone("CEST", 2*60*60))},
+			ended,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := Silence(tc.f); got != tc.want {
+				t.Errorf("Silence(%+v) = %q, want %q", tc.f, got, tc.want)
+			}
+		})
+	}
+}

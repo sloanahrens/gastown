@@ -112,6 +112,33 @@ func State(f Facts) (state, workBead string, answered bool) {
 	return "", "", false
 }
 
+// Silence returns the one-line reason State found no answer in f, and "" when
+// State answers, so a caller that falls back to the agent bead can log why.
+func Silence(f Facts) string {
+	if _, _, answered := State(f); answered {
+		return ""
+	}
+	// A sling whose turn ended with no turn_state is silent for a different
+	// reason than a record with no facts at all: name the bead and the instant,
+	// in UTC so lines from seats in different zones compare.
+	if f.SlungBead != "" && !f.TurnEndedAt.IsZero() {
+		return fmt.Sprintf("slung_bead %s but turn ended at %s with no turn_state",
+			f.SlungBead, f.TurnEndedAt.UTC().Format(time.RFC3339))
+	}
+	// State reads these three facts in this order; name the empty ones in it.
+	var empty []string
+	if f.TurnState == "" {
+		empty = append(empty, "turn_state empty")
+	}
+	if f.SlungBead == "" {
+		empty = append(empty, "slung_bead empty")
+	}
+	if f.WorkBead == "" {
+		empty = append(empty, "work_bead empty")
+	}
+	return strings.Join(empty, ", ")
+}
+
 // Disagreement is one fact the intent record and the agent bead answer
 // differently.
 type Disagreement struct {
