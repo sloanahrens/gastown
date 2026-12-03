@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/agentpause"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -71,10 +72,13 @@ func TestAgentBeadRetireDeadHookedSecondAskReusesTheRead(t *testing.T) {
 // work_bead names no work and a clean finished turn frees the seat.
 func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	t.Parallel()
+	now := time.Unix(1760000000, 0)
+	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}
 	cases := []struct {
 		name   string
-		bead   string // the in-progress bead in the store
-		record intent.Record
+		bead   string                  // the in-progress bead in the store
+		record intent.Record           // used when build is nil
+		build  func(town string) error // the record write a town makes on the seat
 		want   bool
 	}{
 		{
@@ -88,6 +92,32 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 			record: intent.Record{TurnState: "done", CleanupStatus: "clean"},
 			want:   false,
 		},
+		{
+			name:  "a stopped silent record with no agent bead is freed",
+			build: func(town string) error { return stopSeat(town, seat, "gt-hook", now) },
+			want:  false,
+		},
+		{
+			name:  "a slung seat with no work bead and no stop keeps the count",
+			build: func(town string) error { return intent.MarkSlung(town, seat, "deepseek-flash", "gt sling", now) },
+			want:  true,
+		},
+		{
+			name:   "a held seat keeps the count",
+			record: intent.Record{Desired: intent.DesiredPark},
+			want:   true,
+		},
+		{
+			name:   "a recorded turn state keeps the count",
+			record: intent.Record{TurnState: "stuck"},
+			want:   true,
+		},
+		{
+			name:  "an open sling keeps the count",
+			bead:  "gt-slung",
+			build: func(town string) error { return intent.RecordSlungBead(town, seat, "gt-slung", "gt sling", now) },
+			want:  true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,9 +126,15 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 			if tc.bead != "" {
 				db.Seed(beads.Issue{ID: tc.bead, Status: string(beads.StatusInProgress)})
 			}
-			writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, town, tc.record)
+			if tc.build != nil {
+				if err := tc.build(town); err != nil {
+					t.Fatalf("writing the seat's record: %v", err)
+				}
+			} else {
+				writeIntentRecord(t, seat, town, tc.record)
+			}
 
-			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, time.Unix(1760000000, 0))
+			seats, _, err := poolDeadHookedSessions(town, seatPool("deepseek-flash", 3), batch.disposition, nil, now)
 			if err != nil {
 				t.Fatalf("poolDeadHookedSessions: %v", err)
 			}
@@ -111,6 +147,32 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a silent record that cannot be read keeps the seat", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		if err := os.MkdirAll(filepath.Dir(seat.Path(town)), 0o755); err != nil {
+			t.Fatalf("mkdir the record's directory: %v", err)
+		}
+		if err := os.WriteFile(seat.Path(town), []byte("{"), 0o644); err != nil {
+			t.Fatalf("writing the broken record: %v", err)
+		}
+		state, err := poolPolecatSeatStateFromBeadRead(town, "gastown", "ember", poolSeatReads{}, nil, poolSeatBeadRead{})
+		if err == nil || !poolDeadSeatCounted(state) {
+			t.Fatalf("state = %+v, err = %v, want the read's error and the seat kept", state, err)
+		}
+	})
+}
+
+// stopSeat applies the overrun stop's own writes to the seat (gt-7ce4d8).
+func stopSeat(town string, seat intent.Seat, bead string, now time.Time) error {
+	if err := intent.RecordClaim(town, seat, "deepseek-flash", bead, "gt sling", now); err != nil {
+		return err
+	}
+	if err := agentpause.Retire(town, seat.Rig, seat.Role, seat.Name, "overrun_guard"); err != nil {
+		return err
+	}
+	_, err := intent.ClearClaim(town, seat, bead, "overrun_guard", now)
+	return err
 }
 
 // TestAgentBeadRetireDeadHookedRefusesAnUnshapedWorkBead: the record's work_bead

@@ -21,6 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 	"github.com/steveyegge/gastown/internal/style"
@@ -1130,10 +1131,26 @@ func poolPolecatSeatStateWith(townRoot, rigName, polecatName string, reads poolS
 // the seat with.
 func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, reads poolSeatReads, bd beads.Client, seat poolSeatBeadRead) (poolSeatState, error) {
 	if seat.fields == nil {
-		// No agent bead: nothing to read, and safest read is "still occupied"
-		// (see polecatSeatOccupied's fail-open note) rather than a disposition
-		// that happens to read as idle-pr-open by construction. No work is
-		// named, so a seat with no live session is not a held one either.
+		// No fields: the record is silent, and the safest read is "still
+		// occupied" (see polecatSeatOccupied's fail-open note), so a seat with
+		// no live session is not a held one either.
+		//
+		// The record the overrun stop releases is the one measured exception
+		// (gt-7ce4d8): Retire and the claim clear leave desired=stop, not held,
+		// with work_bead, turn_state and slung_bead all empty, so the session
+		// ended with nothing waiting to land and the seat does not count
+		// toward capacity. Every other silent record keeps the fail-open count;
+		// an unreadable one is an error that holds the seat.
+		record, err := seatfacts.Read(townRoot, polecatIntentSeat(rigName, polecatName))
+		if err != nil {
+			return poolSeatState{}, err
+		}
+		if record.Desired == intent.DesiredStop && !record.Held && record.WorkBead == "" && record.TurnState == "" && record.SlungBead == "" {
+			return poolSeatState{
+				DeadDisposition: polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSafeToNuke, Reason: "stopped"},
+				DeadRead:        true,
+			}, nil
+		}
 		return poolSeatState{Disposition: polecat.WorkstateDisposition{ReuseStatus: ""}}, nil
 	}
 	facts := seat.facts

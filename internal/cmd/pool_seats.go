@@ -1036,9 +1036,8 @@ func poolDeadHookedSessions(townRoot string, pool *config.PolecatPool, dispositi
 
 // poolDeadSeatCounted reports whether a sessionless seat holds the pool's
 // seat: unless its dead read was measured and says it does not count toward
-// capacity. A read that never reached a disposition (no agent bead, an early
-// return) has DeadRead false, and that zero value counts the seat rather than
-// freeing it.
+// capacity. A read that never reached a disposition has DeadRead false, and
+// that zero value counts the seat rather than freeing it.
 func poolDeadSeatCounted(state poolSeatState) bool {
 	return !state.DeadRead || state.DeadDisposition.CountsTowardCapacity
 }
