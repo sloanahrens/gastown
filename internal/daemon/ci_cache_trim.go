@@ -317,7 +317,7 @@ done < "$emptied"
 // ciCacheAgeRemoval is the removal both apply programs share. It reads root and
 // age, and before, the size before the removal, which the program that includes
 // it sets: it removes the files past the age, then the empty directories the
-// removal left below the top level, and reports the count and the size after.
+// removal left below the top level, and leaves the count in removed.
 // The top level's own directories are the cache's 256 two-hex-digit shards,
 // which Go creates once and does not recreate: removing an emptied one loses
 // every write that hashes into it (gt-qaqvf4).
@@ -327,7 +327,11 @@ find "$root" -mindepth 2 -type f -mmin +"$age" -print -delete > "$list"
 emptied=$list
 ` + ciCacheRmEmptied + `find "$root" -mindepth 2 -type d -empty -mmin +"$age" -delete
 removed=$(wc -l < "$list" | tr -d ' ')
-after=$(du -sk "$root" | cut -f1)
+`
+
+// ciCacheTrimReport prints the three lines the daemon's parser reads after a
+// removal, with after_kib read once every step is done.
+const ciCacheTrimReport = `after=$(du -sk "$root" | cut -f1)
 echo "before_kib=$before"
 echo "removed=$removed"
 echo "after_kib=$after"
@@ -340,7 +344,7 @@ const ciCacheTrimScript = `set -eu
 root=$1; age=$2
 [ -d "$root" ] || { echo "volume path not found" >&2; exit 3; }
 before=$(du -sk "$root" | cut -f1)
-` + ciCacheAgeRemoval
+` + ciCacheAgeRemoval + ciCacheTrimReport
 
 // ciCacheCappedTrimScript is the capped volume's apply program. Its arguments are
 // the volume root, the age in minutes and the cap in KiB. At or under the cap it
@@ -356,7 +360,32 @@ echo "removed=0"
 echo "after_kib=$before"
 exit 0
 fi
-` + ciCacheAgeRemoval
+` + ciCacheAgeRemoval + ciCacheTrimReport
+
+// ciCacheNpmTrimScript is the ci-npm apply program (gt-6ap3x1): the capped
+// program's arguments and at-or-under-cap exit, then over the cap the age
+// removal, and when that removal deleted a file under _cacache/content-v2,
+// everything under _cacache/index-v5 in the same pass, decided from the removal's
+// own list; the index directory stays. npm then refetches on a missing index
+// entry, a cold miss, never a stale entry naming content the pass deleted. The
+// count includes the index files. Nothing selects it yet: the next bead wires
+// the ci-npm row to it.
+const ciCacheNpmTrimScript = `set -eu
+root=$1; age=$2; cap=$3
+[ -d "$root" ] || { echo "volume path not found" >&2; exit 3; }
+before=$(du -sk "$root" | cut -f1)
+if [ "$before" -le "$cap" ]; then
+echo "before_kib=$before"
+echo "removed=0"
+echo "after_kib=$before"
+exit 0
+fi
+` + ciCacheAgeRemoval + `if [ -d "$root/_cacache/index-v5" ] && grep -qF -- "$root/_cacache/content-v2/" "$list"; then
+index_files=$(find "$root/_cacache/index-v5" -mindepth 1 -type f -print | wc -l | tr -d ' ')
+find "$root/_cacache/index-v5" -mindepth 1 -delete
+removed=$((removed + index_files))
+fi
+` + ciCacheTrimReport
 
 // ciCacheLRUTrimScript is the ci-gocache program: every file below the top level
 // past the age, then, while the selection still leaves the volume over its cap,

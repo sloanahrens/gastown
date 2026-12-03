@@ -10,6 +10,8 @@ package daemon
 
 import (
 	"bytes"
+	"crypto/sha512"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
@@ -306,6 +308,7 @@ func TestIntegrationCICacheTrimScripts(t *testing.T) {
 			{name: "the dry run", script: ciCacheListScript},
 			{name: "the apply", script: ciCacheTrimScript},
 			{name: "the capped apply", script: ciCacheCappedTrimScript, extra: []string{"1024"}},
+			{name: "the npm apply", script: ciCacheNpmTrimScript, extra: []string{"1024"}},
 			{name: "the module dry run", script: ciCacheModuleListScript, extra: []string{"1024"}},
 			{name: "the module apply", script: ciCacheModuleTrimScript, extra: []string{"1024"}},
 		} {
@@ -325,6 +328,118 @@ func TestIntegrationCICacheTrimScripts(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestIntegrationCICacheTrimNpmIndex proves the npm program's rule (gt-6ap3x1):
+// a pass that deletes a content file empties the index in the same pass, so no
+// index entry names content that is gone; the other rows guard that rule.
+func TestIntegrationCICacheTrimNpmIndex(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	capOne := func(*testing.T, string) string { return "1" }
+	capSize := func(t *testing.T, root string) string { return strconv.FormatInt(ciCacheLRUBefore(t, root), 10) }
+	capAbove := func(t *testing.T, root string) string { return strconv.FormatInt(ciCacheLRUBefore(t, root)+1, 10) }
+	for _, tt := range []struct {
+		name      string
+		script    string
+		old       bool
+		capOf     func(t *testing.T, root string) string
+		dangling  bool
+		removed   int64
+		indexKept bool
+	}{
+		{"the npm apply empties the index when a content file is removed", ciCacheNpmTrimScript, true, capOne, false, 2, false},
+		{"the capped apply leaves the index naming the missing content", ciCacheCappedTrimScript, true, capOne, true, 1, true},
+		{"a pass that removed no content file keeps the young index bucket", ciCacheNpmTrimScript, false, capOne, false, 0, true},
+		{"at the cap nothing is removed and the index stays", ciCacheNpmTrimScript, true, capSize, false, 0, true},
+		{"under the cap nothing is removed and the index stays", ciCacheNpmTrimScript, true, capAbove, false, 0, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			content, index := ciCacheNpmTree(t, root, now, tt.old)
+			stdout, stderr, status := ciCacheScriptRun(t, tt.script, root, ciCacheScriptAgeMinutes, tt.capOf(t, root))
+			if status != 0 {
+				t.Fatalf("the apply exited %d: %s", status, stderr)
+			}
+			reply, err := parseCICacheTrimReply([]byte(stdout))
+			if err != nil {
+				t.Fatalf("the apply's reply does not parse: %v:\n%s", err, stdout)
+			}
+			if reply.removed != tt.removed {
+				t.Errorf("removed = %d, want %d", reply.removed, tt.removed)
+			}
+			if got := ciCacheNpmDangling(t, root, index); got != tt.dangling {
+				t.Errorf("the index names missing content = %t, want %t", got, tt.dangling)
+			}
+			if _, err := os.Stat(index); (err == nil) != tt.indexKept {
+				t.Errorf("the index file's presence is wrong (stat error %v), want present=%t", err, tt.indexKept)
+			}
+			if _, err := os.Stat(content); (err == nil) != (tt.removed == 0) {
+				t.Errorf("the content file's presence is wrong (stat error %v)", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, "_cacache", "index-v5")); err != nil {
+				t.Errorf("the index directory is gone: %v", err)
+			}
+		})
+	}
+}
+
+// ciCacheNpmTree writes a cache under root whose young index file names the
+// content file by its sha512 digest, dating the content file before the age when
+// old is true.
+func ciCacheNpmTree(t *testing.T, root string, now time.Time, old bool) (content, index string) {
+	t.Helper()
+	body := []byte("npm tarball\n")
+	sum := sha512.Sum512(body)
+	hexSum := hex.EncodeToString(sum[:])
+	content = filepath.Join(root, "_cacache", "content-v2", "sha512", hexSum[0:2], hexSum[2:4], hexSum[4:])
+	index = filepath.Join(root, "_cacache", "index-v5", "ab", "cd", "entry")
+	entry := []byte("npm:request-cache\tsha512-" + hexSum + "\n")
+	for path, data := range map[string][]byte{content: body, index: entry} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("making the directory of %s: %v", path, err)
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatalf("writing %s: %v", path, err)
+		}
+	}
+	mtime := now.Add(-time.Minute)
+	if old {
+		mtime = now.Add(-ciCacheScriptOldAge)
+	}
+	if err := os.Chtimes(content, mtime, mtime); err != nil {
+		t.Fatalf("dating the content file: %v", err)
+	}
+	if err := os.Chtimes(index, now.Add(-time.Minute), now.Add(-time.Minute)); err != nil {
+		t.Fatalf("dating the index file: %v", err)
+	}
+	return content, index
+}
+
+// ciCacheNpmDangling reports whether the index file names a content-v2 file that
+// is not there. A gone index file names nothing.
+func ciCacheNpmDangling(t *testing.T, root, index string) bool {
+	t.Helper()
+	data, err := os.ReadFile(index)
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	if err != nil {
+		t.Fatalf("reading the index file: %v", err)
+	}
+	_, named, ok := strings.Cut(string(data), "sha512-")
+	if !ok || len(named) < 128 {
+		t.Fatalf("the index file names no content digest")
+	}
+	content := filepath.Join(root, "_cacache", "content-v2", "sha512", named[0:2], named[2:4], named[4:128])
+	if _, err := os.Stat(content); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("reading the content file: %v", err)
+		}
+		return true
+	}
+	return false
 }
 
 // ciCacheModuleDir is a module directory the module tree writes, relative to the
