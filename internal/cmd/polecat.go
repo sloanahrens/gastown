@@ -1509,14 +1509,14 @@ func runPolecatGitState(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("polecat '%s' not found in rig '%s'", polecatName, rigName)
 	}
 
-	reads := polecatGitStateReadsFor(beads.New(r.Path), filepath.Dir(r.Path), rigName, polecatName, polecatBeadIDForRig(r, rigName, polecatName))
+	reads := polecatGitStateReadsFor(filepath.Dir(r.Path), rigName, polecatName)
 	return reportPolecatGitState(os.Stdout, r.Name, polecatName, p.ClonePath, polecatSessionNameIn(rigName, polecatName), reads, polecatGitStateJSON)
 }
 
 // polecatGitStateReads is what the git-state command asks about one seat: the
-// agent name its intent record or agent bead answers (an unreadable either is
-// an error), the sandbox probe (ok false is a host seat), and the reader for a
-// host seat's pod-side worktree.
+// agent name its intent record answers (an unreadable record is an error), the
+// sandbox probe (ok false is a host seat), and the reader for a host seat's
+// pod-side worktree.
 type polecatGitStateReads struct {
 	agent    func() (string, error)
 	probe    func(agent, sessionName string) (polecat.LiveGitState, bool)
@@ -1524,21 +1524,18 @@ type polecatGitStateReads struct {
 }
 
 // polecatGitStateReadsFor builds the real reads for one polecat. Agent names
-// come from its intent record when it answers and from its agent bead
-// otherwise, because the sandbox probe finds a seat by agent name; a seat that
-// records none is a host seat, the manager's own rule.
-func polecatGitStateReadsFor(bd beads.Client, townRoot, rigName, polecatName, agentBeadID string) polecatGitStateReads {
+// come from its intent record alone, because the sandbox probe finds a seat by
+// agent name; a seat whose record is silent records none, so it is a host seat,
+// the manager's own rule.
+func polecatGitStateReadsFor(townRoot, rigName, polecatName string) polecatGitStateReads {
 	return polecatGitStateReads{
 		agent: func() (string, error) {
-			// GetAgentBead answers nil fields when the bead read fails; only an
-			// intent record that answers nothing makes that failure the answer.
-			_, beadFields, beadErr := beads.GetAgentBead(bd, agentBeadID)
-			fields, err := townSeatAgentFields(townRoot, rigName, polecatName, beadFields)
+			fields, err := townSeatAgentFields(townRoot, rigName, polecatName, nil)
 			if err != nil {
 				return "", err
 			}
 			if fields == nil {
-				return "", beadErr
+				return "", nil
 			}
 			return strings.TrimSpace(fields.Agent), nil
 		},
@@ -3553,9 +3550,9 @@ func preserveFailureBlocker(rigName, polecatName string, force, acknowledged boo
 
 // nukeSeatOriginFromReads is the seat question with its reads passed in: the
 // agent name and seat kind of polecatGitStateReadsFor, and origin's tip read.
-// A missing agent bead is a host seat, as checkPolecatSafety answers it; an
-// unreadable one leaves the seat's kind unknown, which is an error because an
-// unknown seat cannot be shown to be a host seat.
+// A silent intent record is a host seat; an unreadable one leaves the seat's
+// kind unknown, which is an error because an unknown seat cannot be shown to be
+// a host seat.
 func nukeSeatOriginFromReads(reads polecatGitStateReads, originTip func(branch string) (string, error), sessionName string) nukeSeatOrigin {
 	return func(branch string) (string, bool, error) {
 		agent, err := reads.agent()
@@ -3684,7 +3681,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		seatOrigin := deps.SeatOrigin
 		if seatOrigin == nil {
 			seatOrigin = nukeSeatOriginFromReads(
-				polecatGitStateReadsFor(beads.New(r.Path), filepath.Dir(r.Path), rigName, polecatName, polecatBeadIDForRig(r, rigName, polecatName)),
+				polecatGitStateReadsFor(filepath.Dir(r.Path), rigName, polecatName),
 				rigOriginTip(r.Path),
 				polecatSessionNameIn(rigName, polecatName),
 			)

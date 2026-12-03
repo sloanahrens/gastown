@@ -8,9 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -143,26 +142,20 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-// gitStateSeatFixtures is a polecat's agent bead and the reads the command
-// builds from it, before a test replaces the sandbox probe and the git reader.
+// gitStateSeatFixtures is a polecat's reads the command builds from its intent
+// record, before a test replaces the sandbox probe and the git reader.
 type gitStateSeatFixtures struct {
-	reads       polecatGitStateReads
-	agentBeadID string
+	reads polecatGitStateReads
 }
 
-// newGitStateSeatFixtures stores an agent bead recording agentName (none when
-// empty) and returns the production reads over it, so a test drives the real
-// agent-bead read and only the gateway and git seams are faked.
+// newGitStateSeatFixtures writes an intent record recording agentName and
+// returns the production reads over it, so a test drives the real record read
+// and only the gateway and git seams are faked.
 func newGitStateSeatFixtures(t *testing.T, agentName string) gitStateSeatFixtures {
 	t.Helper()
-	bd := beadsfake.New()
-	beadID := "gt-gastown-polecat-nux"
-	description := ""
-	if agentName != "" {
-		description = "agent: " + agentName + "\n"
-	}
-	bd.Seed(beads.Issue{ID: beadID, Type: "agent", Description: description})
-	return gitStateSeatFixtures{reads: polecatGitStateReadsFor(bd, t.TempDir(), "gastown", "nux", beadID), agentBeadID: beadID}
+	town := t.TempDir()
+	writeNuxIntentRecord(t, town, func(r *intent.Record) { r.TurnState, r.Agent = "working", agentName })
+	return gitStateSeatFixtures{reads: polecatGitStateReadsFor(town, "gastown", "nux")}
 }
 
 // TestPolecatGitStateSandboxSeatUnknown is gt-ue5ady: a sandbox seat edits and
@@ -316,33 +309,36 @@ func TestPolecatGitStateHostSeatUnchanged(t *testing.T) {
 	}
 }
 
-// TestPolecatGitStateUnreadableAgentBeadIsUnknown refuses a clean verdict when
-// the agent bead cannot be read: without the recorded agent the seat could be a
-// sandbox seat, so the pod-side worktree is not evidence either way.
-func TestPolecatGitStateUnreadableAgentBeadIsUnknown(t *testing.T) {
+// TestPolecatGitStateUnreadableIntentRecordIsUnknown refuses a clean verdict when
+// the intent record cannot be read: without the recorded agent the seat could be
+// a sandbox seat, so the pod-side worktree is not evidence either way.
+func TestPolecatGitStateUnreadableIntentRecordIsUnknown(t *testing.T) {
 	t.Parallel()
-	bd := beadsfake.New()
-	bd.FailWith("show", errors.New("dolt unreachable"))
-	f := gitStateSeatFixtures{reads: polecatGitStateReadsFor(bd, t.TempDir(), "gastown", "nux", "gt-gastown-polecat-nux")}
-	f.reads.gitState = func(string) (*GitState, error) {
-		t.Error("the pod-side git reader ran with no readable agent bead")
+	town := t.TempDir()
+	writeNuxIntentRecord(t, town, func(*intent.Record) {})
+	if err := os.WriteFile(intent.Seat{Rig: "gastown", Role: "polecat", Name: "nux"}.Path(town), []byte(`{"turn_state": "done"`), 0o644); err != nil {
+		t.Fatalf("writing the malformed record: %v", err)
+	}
+	reads := polecatGitStateReadsFor(town, "gastown", "nux")
+	reads.gitState = func(string) (*GitState, error) {
+		t.Error("the pod-side git reader ran with no readable intent record")
 		return nil, errors.New("unreachable")
 	}
-	f.reads.probe = func(string, string) (polecat.LiveGitState, bool) {
+	reads.probe = func(string, string) (polecat.LiveGitState, bool) {
 		t.Error("the sandbox probe ran with no recorded agent name")
 		return polecat.LiveGitState{}, false
 	}
 
 	var out bytes.Buffer
-	if err := reportPolecatGitState(&out, "gastown", "nux", "/stale/host/clone", "gt-nux", f.reads, false); err != nil {
+	if err := reportPolecatGitState(&out, "gastown", "nux", "/stale/host/clone", "gt-nux", reads, false); err != nil {
 		t.Fatalf("reportPolecatGitState: %v", err)
 	}
 	got := out.String()
-	if !strings.Contains(got, "unknown: could not read the polecat's agent bead: dolt unreachable") {
-		t.Errorf("output does not report the unread bead as unknown:\n%s", got)
+	if !strings.Contains(got, "unknown: could not read the polecat's agent bead: seat gastown/polecats/nux: reading its intent facts") {
+		t.Errorf("output does not report the unread record as unknown:\n%s", got)
 	}
 	if strings.Contains(strings.ToLower(got), "clean") {
-		t.Errorf("output claims a clean verdict with no readable agent bead:\n%s", got)
+		t.Errorf("output claims a clean verdict with no readable intent record:\n%s", got)
 	}
 }
 
@@ -358,10 +354,8 @@ func TestPolecatGitStateWiredProbeReadsSandboxSeat(t *testing.T) {
 	if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: sessionName, Rig: "gastown", Polecat: "nux"}); err != nil {
 		t.Fatalf("WriteSandboxRecord: %v", err)
 	}
-	bd := beadsfake.New()
-	const beadID = "gt-gastown-polecat-nux"
-	bd.Seed(beads.Issue{ID: beadID, Type: "agent", Description: "agent: " + sandboxSeatAgent + "\n"})
-	reads := polecatGitStateReadsFor(bd, town, "gastown", "nux", beadID)
+	writeNuxIntentRecord(t, town, func(r *intent.Record) { r.TurnState, r.Agent = "working", sandboxSeatAgent })
+	reads := polecatGitStateReadsFor(town, "gastown", "nux")
 	gitCalled := false
 	reads.gitState = func(string) (*GitState, error) {
 		gitCalled = true
