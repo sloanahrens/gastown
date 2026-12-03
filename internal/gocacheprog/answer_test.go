@@ -1,20 +1,31 @@
 package gocacheprog
 
 import (
+	"bytes"
+	"encoding/hex"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
 
+// hexOf returns id as the store holds it: the go command's raw bytes in hex.
+func hexOf(id string) string { return hex.EncodeToString([]byte(id)) }
+
+// putIDs are the ids a put reached the store with, as the store saw them.
+type putIDs struct{ actionID, outputID string }
+
 // fakeStore answers Get from entries and fails every Get with getErr when that
 // is set, so a row can tell a store read from a store read that faulted. Put
-// returns putPath, or putErr when that is set.
+// returns putPath, or putErr when that is set, and records the ids it saw in
+// seenPut when that is set.
 type fakeStore struct {
 	entries map[string]Entry
 	getErr  error
 	putPath string
 	putErr  error
+	seenPut *putIDs
 }
 
 func (f fakeStore) Get(actionID []byte) (Entry, error) {
@@ -29,6 +40,9 @@ func (f fakeStore) Get(actionID []byte) (Entry, error) {
 }
 
 func (f fakeStore) Put(actionID, outputID, body []byte) (string, error) {
+	if f.seenPut != nil {
+		*f.seenPut = putIDs{actionID: string(actionID), outputID: string(outputID)}
+	}
 	if f.putErr != nil {
 		return "", f.putErr
 	}
@@ -51,7 +65,8 @@ func (c *closeCounter) Close() error {
 func TestAnswer(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	hit := Entry{OutputID: []byte("out"), Size: 12, Time: now, DiskPath: "/store/out"}
+	hit := Entry{OutputID: []byte(hexOf("out")), Size: 12, Time: now, DiskPath: "/store/out"}
+	seenPut := &putIDs{}
 	tests := []struct {
 		name       string
 		req        Request
@@ -60,11 +75,12 @@ func TestAnswer(t *testing.T) {
 		wantStop   bool
 		wantStats  Stats
 		wantCloses int
+		wantPut    *putIDs
 	}{
 		{
 			name:      "hit returns the entry and counts it",
 			req:       Request{ID: 1, Command: CmdGet, ActionID: []byte("key")},
-			store:     fakeStore{entries: map[string]Entry{"key": hit}},
+			store:     fakeStore{entries: map[string]Entry{hexOf("key"): hit}},
 			want:      Response{ID: 1, OutputID: []byte("out"), Size: 12, Time: &now, DiskPath: "/store/out"},
 			wantStats: Stats{Gets: 1, Hits: 1, HitBytes: 12},
 		},
@@ -83,11 +99,26 @@ func TestAnswer(t *testing.T) {
 			wantStats: Stats{Gets: 1, Misses: 1, Errors: 1},
 		},
 		{
+			name:      "hit whose stored output id is not hex is a miss and an error",
+			req:       Request{ID: 11, Command: CmdGet, ActionID: []byte("key")},
+			store:     fakeStore{entries: map[string]Entry{hexOf("key"): {OutputID: []byte("not hex"), Size: 12}}},
+			want:      Response{ID: 11, Miss: true},
+			wantStats: Stats{Gets: 1, Misses: 1, Errors: 1},
+		},
+		{
 			name:      "put returns the disk path and counts its bytes",
 			req:       Request{ID: 4, Command: CmdPut, ActionID: []byte("key"), OutputID: []byte("out"), Body: []byte("hello")},
 			store:     fakeStore{putPath: "/store/key"},
 			want:      Response{ID: 4, DiskPath: "/store/key"},
 			wantStats: Stats{Puts: 1, PutBytes: 5},
+		},
+		{
+			name:      "put reaches the store with raw 32-byte ids as 64 hex characters",
+			req:       Request{ID: 10, Command: CmdPut, ActionID: bytes.Repeat([]byte{0xab}, 32), OutputID: bytes.Repeat([]byte{0xcd}, 32), Body: []byte("hello")},
+			store:     fakeStore{putPath: "/store/key", seenPut: seenPut},
+			want:      Response{ID: 10, DiskPath: "/store/key"},
+			wantStats: Stats{Puts: 1, PutBytes: 5},
+			wantPut:   &putIDs{actionID: strings.Repeat("ab", 32), outputID: strings.Repeat("cd", 32)},
 		},
 		{
 			name:      "failing put is answered with err and adds no put bytes",
@@ -143,6 +174,10 @@ func TestAnswer(t *testing.T) {
 			}
 			if stats != tt.wantStats {
 				t.Errorf("stats = %+v, want %+v", stats, tt.wantStats)
+			}
+			fs, ok := tt.store.(fakeStore)
+			if tt.wantPut != nil && (!ok || fs.seenPut == nil || *fs.seenPut != *tt.wantPut) {
+				t.Errorf("store saw put ids %+v, want %+v", fs.seenPut, *tt.wantPut)
 			}
 			closes := 0
 			if c, ok := tt.store.(*closeCounter); ok {

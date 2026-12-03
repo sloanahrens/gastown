@@ -1,8 +1,11 @@
 package gocacheprog_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +18,10 @@ import (
 
 	"github.com/steveyegge/gastown/internal/gocacheprog"
 )
+
+// storeHex returns an id as the store holds it: the raw bytes the go command
+// sends, in hex.
+func storeHex(raw string) string { return hex.EncodeToString([]byte(raw)) }
 
 // missStore misses every get, accepts every put and counts its Close calls.
 type missStore struct{ closes int }
@@ -126,7 +133,7 @@ func TestServeEndOfInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Serve = %v, want nil", err)
 	}
-	want := []gocacheprog.Response{handshake, {ID: 1, Miss: true}, {ID: 2, DiskPath: "/store/new"}}
+	want := []gocacheprog.Response{handshake, {ID: 1, Miss: true}, {ID: 2, DiskPath: "/store/" + storeHex("new")}}
 	got := decodeResponses(t, buf.String())
 	slices.SortFunc(got, func(a, b gocacheprog.Response) int { return cmp.Compare(a.ID, b.ID) })
 	if !reflect.DeepEqual(got, want) {
@@ -137,6 +144,57 @@ func TestServeEndOfInput(t *testing.T) {
 	}
 	if store.closes != 0 {
 		t.Errorf("store closed %d times, want 0", store.closes)
+	}
+}
+
+// TestServeRawIDsRoundTrip sends a put and a get through Serve to one Disk
+// store. The ids go in as the go command's raw bytes, and the hit returns the
+// put's OutputID bytes and size.
+func TestServeRawIDsRoundTrip(t *testing.T) {
+	t.Parallel()
+	disk, err := gocacheprog.NewDisk(t.TempDir(), func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) })
+	if err != nil {
+		t.Fatalf("NewDisk: %v", err)
+	}
+	actionID := bytes.Repeat([]byte{0xa1}, 32)
+	outputID := bytes.Repeat([]byte{0x7f}, 32)
+	body := []byte("compile output")
+	put, err := json.Marshal(gocacheprog.Request{ID: 1, Command: gocacheprog.CmdPut, ActionID: actionID, OutputID: outputID, BodySize: int64(len(body))})
+	if err != nil {
+		t.Fatalf("marshal put: %v", err)
+	}
+	putBody, err := json.Marshal(base64.StdEncoding.EncodeToString(body))
+	if err != nil {
+		t.Fatalf("marshal put body: %v", err)
+	}
+	// Two sessions: Serve answers requests at once, so a stream holding both
+	// could read the get before the put has landed.
+	var out strings.Builder
+	if _, err := gocacheprog.Serve(context.Background(), strings.NewReader(string(put)+"\n"+string(putBody)+"\n"), &out, disk); err != nil {
+		t.Fatalf("Serve put = %v, want nil", err)
+	}
+	putGot := decodeResponses(t, out.String())
+	if len(putGot) != 2 || putGot[1].Err != "" {
+		t.Fatalf("put responses = %+v, want the handshake and a put with no error", putGot)
+	}
+	get, err := json.Marshal(gocacheprog.Request{ID: 2, Command: gocacheprog.CmdGet, ActionID: actionID})
+	if err != nil {
+		t.Fatalf("marshal get: %v", err)
+	}
+	out.Reset()
+	stats, err := gocacheprog.Serve(context.Background(), strings.NewReader(string(get)+"\n"), &out, disk)
+	if err != nil {
+		t.Fatalf("Serve get = %v, want nil", err)
+	}
+	got := decodeResponses(t, out.String())
+	if len(got) != 2 {
+		t.Fatalf("responses = %+v, want the handshake and the get", got)
+	}
+	if resp := got[1]; resp.Miss || !bytes.Equal(resp.OutputID, outputID) || resp.Size != int64(len(body)) {
+		t.Errorf("get response = %+v, want the hit for output id %x at size %d", resp, outputID, len(body))
+	}
+	if wantStats := (gocacheprog.Stats{Gets: 1, Hits: 1, HitBytes: int64(len(body))}); stats != wantStats {
+		t.Errorf("stats = %+v, want %+v", stats, wantStats)
 	}
 }
 
@@ -195,7 +253,7 @@ func TestServeSession(t *testing.T) {
 	putTime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	hitTime := putTime.Add(-time.Hour)
 	store := &traceStore{
-		entries: map[string]gocacheprog.Entry{"hit": {OutputID: []byte("old"), Size: 10, Time: hitTime, DiskPath: "/store/old"}},
+		entries: map[string]gocacheprog.Entry{storeHex("hit"): {OutputID: []byte(storeHex("old")), Size: 10, Time: hitTime, DiskPath: "/store/old"}},
 		now:     putTime,
 		trace:   &trace,
 	}
@@ -218,7 +276,7 @@ func TestServeSession(t *testing.T) {
 		handshake,
 		{ID: 1, OutputID: []byte("old"), Size: 10, Time: &hitTime, DiskPath: "/store/old"},
 		{ID: 2, Miss: true},
-		{ID: 3, DiskPath: "/store/new"},
+		{ID: 3, DiskPath: "/store/" + storeHex("new")},
 		{ID: 4, OutputID: []byte("old"), Size: 10, Time: &hitTime, DiskPath: "/store/old"},
 		{ID: 5},
 	}
@@ -248,8 +306,8 @@ func TestServeSession(t *testing.T) {
 	}
 	// The session does not read the put back, since answers may run at once, so
 	// check the entry the store holds under the put's action ID ("aw==" is "k").
-	wantEntry := gocacheprog.Entry{OutputID: []byte("new"), Size: 5, Time: putTime, DiskPath: "/store/new"}
-	if got := store.entries["k"]; !reflect.DeepEqual(got, wantEntry) {
+	wantEntry := gocacheprog.Entry{OutputID: []byte(storeHex("new")), Size: 5, Time: putTime, DiskPath: "/store/" + storeHex("new")}
+	if got := store.entries[storeHex("k")]; !reflect.DeepEqual(got, wantEntry) {
 		t.Errorf("stored entry = %+v, want %+v", got, wantEntry)
 	}
 }
@@ -271,8 +329,8 @@ func settle[T any](t *testing.T, ch <-chan T, what string) T {
 	return zero
 }
 
-// hit is the entry heldStore answers with.
-var hit = gocacheprog.Entry{OutputID: []byte("x"), Size: 3, DiskPath: "/store/x"}
+// hit is the entry heldStore answers with, as the store holds it.
+var hit = gocacheprog.Entry{OutputID: []byte(storeHex("x")), Size: 3, DiskPath: "/store/x"}
 
 // heldStore holds every get whose action ID is in hold until release, answers the
 // rest at once, counts the gets it received, and counts the held gets it finished.
@@ -358,7 +416,7 @@ func serve(t *testing.T, in io.Reader, out io.Writer, store *heldStore, stop fun
 func TestServeParallelAnswersTogether(t *testing.T) {
 	t.Parallel()
 	var trace []string
-	store := &heldStore{hold: []string{"a"}, started: make(chan struct{}, 2), release: make(chan struct{}), trace: &trace}
+	store := &heldStore{hold: []string{storeHex("a")}, started: make(chan struct{}, 2), release: make(chan struct{}), trace: &trace}
 	// Both gets are held, so both must be in flight together before either is
 	// answered. The close follows them on the same input.
 	in := `{"ID":1,"Command":"get","ActionID":"YQ=="}` + "\n" +
@@ -396,7 +454,7 @@ func TestServeParallelAnswersTogether(t *testing.T) {
 
 func TestServeParallelHeldGetThenBadLine(t *testing.T) {
 	t.Parallel()
-	store := &heldStore{hold: []string{"a", "b"}, started: make(chan struct{}, 2), release: make(chan struct{})}
+	store := &heldStore{hold: []string{storeHex("a"), storeHex("b")}, started: make(chan struct{}, 2), release: make(chan struct{})}
 	// Both gets are held, and the input then holds a line that is not a request.
 	in := `{"ID":1,"Command":"get","ActionID":"YQ=="}` + "\n" +
 		`{"ID":2,"Command":"get","ActionID":"Yg=="}` + "\n" +
@@ -429,7 +487,7 @@ func TestServeParallelHeldGetThenBadLine(t *testing.T) {
 
 func TestServeParallelEndOfInputHeldWriteError(t *testing.T) {
 	t.Parallel()
-	store := &heldStore{hold: []string{"a"}, started: make(chan struct{}, 1), release: make(chan struct{})}
+	store := &heldStore{hold: []string{storeHex("a")}, started: make(chan struct{}, 1), release: make(chan struct{})}
 	// The get is held, and the input then ends. The handshake is the only write
 	// the writer accepts, so the held get's response write fails after the end
 	// of input, and Serve must return that write error, not nil.
@@ -470,7 +528,7 @@ func (g *gateReader) Read(p []byte) (int, error) {
 
 func TestServeParallelWriteErrorStartsNoRequest(t *testing.T) {
 	t.Parallel()
-	store := &heldStore{hold: []string{"a"}, started: make(chan struct{}, 1), release: make(chan struct{})}
+	store := &heldStore{hold: []string{storeHex("a")}, started: make(chan struct{}, 1), release: make(chan struct{})}
 	// The first get is held in the store. The second is answered at once, and its
 	// response write fails. The third waits behind gate, which the test opens only
 	// after that write has failed: a Serve that reads on and starts it has no
