@@ -52,7 +52,8 @@ func newSeatShadowTown(t *testing.T, settings string, sessions []sessionEnv) *se
 	}
 }
 
-// agentBead creates the agent bead of rig/name, recording agent and hook.
+// agentBead creates the agent bead of rig/name, recording agent and hook. Production
+// still reads this bead, so the bead that deletes that read deletes this seed.
 func (s *seatShadowTown) agentBead(rig, name, agent, hook string) {
 	s.t.Helper()
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rig, name, s.town)

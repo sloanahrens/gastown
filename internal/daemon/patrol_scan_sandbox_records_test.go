@@ -79,7 +79,8 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 		t.Fatal(err)
 	}
 	// The seat's agent bead: its hook decides whether the patrol may end a held
-	// sandbox, and a store that refuses the read keeps it (gt-oxahwh).
+	// sandbox, and a store that refuses the read keeps it (gt-oxahwh). Production
+	// still reads this bead, so the bead that deletes that read deletes this seed.
 	agents := beadsfake.New()
 	id := beads.AgentBeadIDFor(constants.RolePolecat, rec.Rig, rec.Polecat, town)
 	if _, err := agents.Create(beads.CreateOptions{
@@ -1745,6 +1746,7 @@ func TestSandboxSeatEndCompletionsAskOutsideTheTickBudget(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		// Production still reads this bead, so the bead that deletes that read deletes this seed.
 		id := beads.AgentBeadIDFor(constants.RolePolecat, endRig, n, town)
 		fields := beads.AgentFields{
 			RoleType: "polecat", Rig: endRig, Agent: endSandboxIn,
