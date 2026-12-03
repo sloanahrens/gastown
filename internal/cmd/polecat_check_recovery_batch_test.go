@@ -80,11 +80,6 @@ func TestRecoveryBatchIdle(t *testing.T) {
 			want:   false,
 		},
 		{
-			name:   "done after a failed push",
-			fields: with(fields(beads.AgentStateDone, ""), func(f *beads.AgentFields) { f.PushFailed = true }),
-			want:   false,
-		},
-		{
 			name:   "done after a failed merge request",
 			fields: with(fields(beads.AgentStateDone, ""), func(f *beads.AgentFields) { f.MRFailed = true }),
 			want:   false,
@@ -98,6 +93,19 @@ func TestRecoveryBatchIdle(t *testing.T) {
 				t.Fatalf("recoveryBatchIdle(%+v, hasSession=%v) = %v, want %v", tt.fields, tt.hasSession, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetireRecoveryBatchIdleIgnoresPushFailed: a done, clean seat
+// whose fields say push_failed true still clears the batch shortcut, because
+// recoveryBatchIdle reads no push_failed (gt-uaid4h). Without that change the
+// shortcut sends the seat to the full check and ok is false.
+func TestAgentBeadRetireRecoveryBatchIdleIgnoresPushFailed(t *testing.T) {
+	t.Parallel()
+	fields := &beads.AgentFields{AgentState: string(beads.AgentStateDone), CleanupStatus: string(polecat.CleanupClean), PushFailed: true}
+	record := func(string, string, *beads.AgentFields) (*beads.AgentFields, error) { return fields, nil }
+	if _, ok := recoveryBatchRecordShortcut(polecatSessionSet{}, "gastown", "toast", &polecat.Polecat{}, record); !ok {
+		t.Fatal("recoveryBatchRecordShortcut ok = false, want a done, clean seat with push_failed cleared")
 	}
 }
 
