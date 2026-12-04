@@ -428,13 +428,11 @@ func sandboxBeadsMetadata(rel string, raw []byte, controlPlaneHost string) ([]by
 }
 
 // rigRedirectTarget returns the pointer a rig's .beads holds in place of the
-// beads: the path from the rig directory to the rig's first beads directory.
-func rigRedirectTarget(rig string) (string, error) {
-	workspace, err := filepath.Rel(rig, filepath.FromSlash(config.RigBeadsDirs(rig)[0]))
-	if err != nil {
-		return "", fmt.Errorf("sandbox: rig redirect target for %s: %w", rig, err)
-	}
-	return filepath.ToSlash(workspace) + "\n", nil
+// beads: the path from the rig directory to the rig's first beads directory,
+// which always sits under the rig, so the pointer is that directory with the
+// rig's own prefix taken off.
+func rigRedirectTarget(rig string) string {
+	return strings.TrimPrefix(path.Clean(config.RigBeadsDirs(rig)[0]), rig+"/") + "\n"
 }
 
 // addRoutedRigBeads adds the beads metadata and config of every rig the
@@ -483,12 +481,8 @@ func addRoutedRigBeads(town townReader, s SkeletonSpec, routes []beads.Route, ad
 		// A workspace elsewhere than the rig's own .beads gets the pointer the
 		// seat's own rig gets; route.Path == rig is the workspace itself.
 		if route.Path != rig {
-			redirect, err := rigRedirectTarget(rig)
-			if err != nil {
-				return err
-			}
 			addDir(path.Join(rig, ".beads"))
-			add(path.Join(rig, ".beads", "redirect"), []byte(redirect))
+			add(path.Join(rig, ".beads", "redirect"), []byte(rigRedirectTarget(rig)))
 		}
 		// A rig with no config.yaml is still carried: bd opens the database
 		// without one, and the seat's own rig stays the only rig whose config
@@ -608,11 +602,7 @@ func skeletonEntries(s SkeletonSpec) ([]skeletonEntry, error) {
 	// polecat's worktree, points the worktree at this otherwise empty directory
 	// and bd finds no workspace. The pointer names the rig's tracked workspace,
 	// the first of the directories gastown looks in on the host.
-	redirect, err := rigRedirectTarget(s.Rig)
-	if err != nil {
-		return nil, err
-	}
-	add(s.Rig+"/.beads/redirect", []byte(redirect))
+	add(s.Rig+"/.beads/redirect", []byte(rigRedirectTarget(s.Rig)))
 
 	// gt reads these files as they are; sanitizeFile is what keeps a token or a
 	// credential-carrying URL out of them. The rig's metadata.json is optional:
