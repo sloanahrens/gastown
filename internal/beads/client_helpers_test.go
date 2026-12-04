@@ -127,43 +127,8 @@ func TestListAgentBeadsIssueWinsOverWisp(t *testing.T) {
 	}
 }
 
-// TestUpdateAgentStateOverClient covers the read-modify-write: the state
-// lands in the description and the bead's other fields survive it.
-func TestUpdateAgentStateOverClient(t *testing.T) {
-	t.Parallel()
-	c := beadsfake.New()
-
-	const id = "gt-gastown-polecat-toast"
-	findAgentBeads(t, c, id, &beads.AgentFields{
-		RoleType: "polecat", Rig: "gastown", AgentState: "spawning", HookBead: "gt-7iwy0.4.6",
-	})
-
-	if err := beads.UpdateAgentState(c, id, "working"); err != nil {
-		t.Fatalf("UpdateAgentState: %v", err)
-	}
-
-	_, fields, err := beads.GetAgentBead(c, id)
-	if err != nil {
-		t.Fatalf("GetAgentBead: %v", err)
-	}
-	if fields == nil {
-		t.Fatal("GetAgentBead returned no fields after UpdateAgentState")
-	}
-	if fields.AgentState != "working" {
-		t.Errorf("AgentState = %q, want working", fields.AgentState)
-	}
-	if fields.RoleType != "polecat" || fields.Rig != "gastown" || fields.HookBead != "gt-7iwy0.4.6" {
-		t.Errorf("UpdateAgentState lost the bead's other fields: %+v", fields)
-	}
-
-	// A bead that is not there is an error, not a silent success.
-	if err := beads.UpdateAgentState(c, "gt-gastown-polecat-absent", "working"); err == nil {
-		t.Error("UpdateAgentState on a missing bead returned nil, want an error")
-	}
-}
-
-// TestAgentNotificationLevelOverClient covers the DND level read and write,
-// including the default a bead with no level answers.
+// TestAgentNotificationLevelOverClient covers the DND level read: the default
+// a bead with no level answers, and a missing bead answering the same default.
 func TestAgentNotificationLevelOverClient(t *testing.T) {
 	t.Parallel()
 	c := beadsfake.New()
@@ -174,26 +139,6 @@ func TestAgentNotificationLevelOverClient(t *testing.T) {
 	// Unset reads as the normal default.
 	if level, err := beads.GetAgentNotificationLevel(c, id); err != nil || level != beads.NotifyNormal {
 		t.Errorf("GetAgentNotificationLevel with no level = %q, %v; want %q, nil", level, err, beads.NotifyNormal)
-	}
-
-	if err := beads.UpdateAgentNotificationLevel(c, id, beads.NotifyMuted); err != nil {
-		t.Fatalf("UpdateAgentNotificationLevel(muted): %v", err)
-	}
-	if level, err := beads.GetAgentNotificationLevel(c, id); err != nil || level != beads.NotifyMuted {
-		t.Errorf("GetAgentNotificationLevel = %q, %v; want %q, nil", level, err, beads.NotifyMuted)
-	}
-
-	// "" resets to the default.
-	if err := beads.UpdateAgentNotificationLevel(c, id, ""); err != nil {
-		t.Fatalf("UpdateAgentNotificationLevel(\"\"): %v", err)
-	}
-	if level, err := beads.GetAgentNotificationLevel(c, id); err != nil || level != beads.NotifyNormal {
-		t.Errorf("GetAgentNotificationLevel after reset = %q, %v; want %q, nil", level, err, beads.NotifyNormal)
-	}
-
-	// An unknown level is refused before anything is written.
-	if err := beads.UpdateAgentNotificationLevel(c, id, "loud"); err == nil {
-		t.Error("UpdateAgentNotificationLevel(loud) returned nil, want a refusal")
 	}
 
 	// A missing agent bead reads as the default; it is not an error.
@@ -242,10 +187,46 @@ func TestAgentBeadRetireClientStillListsAndShows(t *testing.T) {
 	t.Errorf("List did not return %s", id)
 }
 
-// retiredAgentBeadNames are the helpers this bead retired.
+// TestAgentBeadRetireUpdateClientStillListsAndShows: retiring the update
+// family must leave the client able to list and show an ordinary bead.
+func TestAgentBeadRetireUpdateClientStillListsAndShows(t *testing.T) {
+	t.Parallel()
+	c := beadsfake.New()
+	const id = "gt-gastown-task-ordinary"
+	if _, err := c.Create(beads.CreateOptions{ID: id, Title: "ordinary work", Priority: -1}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	shown, err := c.Show(id)
+	if err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if shown == nil || shown.ID != id {
+		t.Fatalf("Show = %#v, want %s", shown, id)
+	}
+	if beads.IsAgentBead(shown) {
+		t.Errorf("ordinary bead %s reads as an agent bead", id)
+	}
+	listed, err := c.List(beads.ListOptions{Status: "all", Priority: -1})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	for _, issue := range listed {
+		if issue.ID == id {
+			return
+		}
+	}
+	t.Errorf("List did not return %s", id)
+}
+
+// retiredAgentBeadNames are the helpers this series retired: the create family
+// (gt-mqrvpu) and the update family (gt-lnobre).
 var retiredAgentBeadNames = []string{
 	"CreateAgentBead", "CreateOrReopenAgentBead",
 	"ResetAgentBeadForReuse", "DeleteLegacyAgentBead",
+	"UpdateAgentDescriptionFields", "UpdateAgentState",
+	"UpdateAgentCleanupStatus", "ClearAgentActiveMRIfMatches",
+	"UpdateAgentActiveMR", "UpdateAgentNotificationLevel",
+	"UpdateAgentCompletion", "ClearAgentCompletion",
 }
 
 // agentBeadRetireNames returns the retired names src mentions (comments included).

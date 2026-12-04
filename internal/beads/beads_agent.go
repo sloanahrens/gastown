@@ -15,8 +15,7 @@ import (
 )
 
 // lockAgentBead acquires an exclusive file lock for a specific agent bead ID.
-// This prevents concurrent read-modify-write races in the agent-bead writers:
-// UpdateAgentDescriptionFields, ClearAgentActiveMRIfMatches and
+// This prevents concurrent read-modify-write races in the agent-bead writer
 // ResetAgentBeadWhileHooked. Caller must defer fl.Unlock().
 func (b *Beads) lockAgentBead(id string) (*flock.Flock, error) {
 	lockDir := filepath.Join(b.getResolvedBeadsDir(), ".locks")
@@ -219,10 +218,9 @@ func ParseAgentFields(description string) *AgentFields {
 // Hook slot on agent beads is no longer maintained. Work bead status=hooked
 // and assignee=<agent> is the authoritative source for hook tracking.
 
-// AgentFieldUpdates specifies which agent description fields to update.
-// Only non-nil fields are modified; nil fields are left unchanged.
-// This allows multiple fields to be updated in a single read-modify-write
-// cycle, avoiding races where concurrent callers overwrite each other's changes.
+// AgentFieldUpdates carries a turn's completion facts and cleanup_status from
+// gt done to the seat's intent-record write. A nil field carries no value; the
+// zero value means the caller gathered none.
 type AgentFieldUpdates struct {
 	AgentState        *string // Sync description agent_state with column (gt-ulom)
 	CleanupStatus     *string
@@ -238,108 +236,6 @@ type AgentFieldUpdates struct {
 	MRFailed        *bool
 	PushFailed      *bool // True when branch push to origin failed (gas-556)
 	CompletionTime  *string
-}
-
-// UpdateAgentDescriptionFields atomically updates one or more agent description
-// fields in a single Show-Parse-Modify-Update cycle. This prevents the race
-// condition where concurrent callers updating different fields overwrite each
-// other because the entire description is replaced.
-func (b *Beads) UpdateAgentDescriptionFields(id string, updates AgentFieldUpdates) error {
-	return UpdateAgentDescriptionFields(b, id, updates)
-}
-
-// validate refuses an update no agent bead may carry.
-func (updates AgentFieldUpdates) validate() error {
-	if updates.NotificationLevel != nil {
-		level := *updates.NotificationLevel
-		if level != "" && level != NotifyVerbose && level != NotifyNormal && level != NotifyMuted {
-			return fmt.Errorf("invalid notification level %q: must be verbose, normal, or muted", level)
-		}
-	}
-	return nil
-}
-
-// updateAgentDescriptionFields is the Show-Parse-Modify-Update cycle, with
-// updates already validated. *Beads runs it under the agent-bead lock.
-func updateAgentDescriptionFields(c Client, id string, updates AgentFieldUpdates) error {
-	issue, err := c.Show(id)
-	if err != nil {
-		return err
-	}
-
-	fields := ParseAgentFields(issue.Description)
-
-	if updates.AgentState != nil {
-		fields.AgentState = *updates.AgentState
-	}
-	if updates.CleanupStatus != nil {
-		fields.CleanupStatus = *updates.CleanupStatus
-	}
-	if updates.ActiveMR != nil {
-		fields.ActiveMR = *updates.ActiveMR
-	}
-	if updates.NotificationLevel != nil {
-		fields.NotificationLevel = *updates.NotificationLevel
-	}
-	if updates.Mode != nil {
-		fields.Mode = *updates.Mode
-	}
-	if updates.HookBead != nil {
-		fields.HookBead = *updates.HookBead
-	}
-	// Completion metadata fields (gt-x7t9)
-	if updates.ExitType != nil {
-		fields.ExitType = *updates.ExitType
-	}
-	if updates.MRID != nil {
-		fields.MRID = *updates.MRID
-	}
-	if updates.Branch != nil {
-		fields.Branch = *updates.Branch
-	}
-	if updates.LastSourceIssue != nil {
-		fields.LastSourceIssue = *updates.LastSourceIssue
-	}
-	if updates.MRFailed != nil {
-		fields.MRFailed = *updates.MRFailed
-	}
-	if updates.PushFailed != nil {
-		fields.PushFailed = *updates.PushFailed
-	}
-	if updates.CompletionTime != nil {
-		fields.CompletionTime = *updates.CompletionTime
-	}
-
-	description := FormatAgentDescription(issue.Title, fields)
-	return c.Update(id, UpdateOptions{Description: &description})
-}
-
-// UpdateAgentCleanupStatus updates the cleanup_status field in an agent bead.
-// This is called by the polecat to self-report its git state (ZFC compliance).
-// Valid statuses: clean, has_uncommitted, has_stash, has_unpushed
-func (b *Beads) UpdateAgentCleanupStatus(id string, cleanupStatus string) error {
-	return UpdateAgentCleanupStatus(b, id, cleanupStatus)
-}
-
-// ClearAgentActiveMRIfMatches clears active_mr only when it still references
-// expectedMR. It returns true when a clear was written.
-func (b *Beads) ClearAgentActiveMRIfMatches(id string, expectedMR string) (bool, error) {
-	if target := b.agentBeadTarget(); target != b {
-		return target.ClearAgentActiveMRIfMatches(id, expectedMR)
-	}
-
-	id = strings.TrimSpace(id)
-	expectedMR = strings.TrimSpace(expectedMR)
-	if id == "" || expectedMR == "" {
-		return false, nil
-	}
-
-	fl, lockErr := b.lockAgentBead(id)
-	if lockErr != nil {
-		return false, fmt.Errorf("locking agent bead %s: %w", id, lockErr)
-	}
-	defer unlockAgentBead(fl)
-	return clearAgentActiveMRIfMatches(b, id, expectedMR)
 }
 
 // CompletionMetadata holds the fields written by gt done to record

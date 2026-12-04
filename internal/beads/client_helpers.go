@@ -3,7 +3,6 @@ package beads
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/gofrs/flock"
 )
@@ -18,13 +17,12 @@ import (
 // function the Client path runs. beadsfake.RunClientContract pins the two
 // paths to the same answers.
 //
-// The agent-bead writes below take that split one step further: they route
-// through ForAgentBead themselves and take the agent-bead lock when the
-// Client keeps one, so UpdateAgentDescriptionFields and the one-field setters
-// built on it run the same read-modify-write under the same lock whatever
-// the Client is. The reads differ only in what a Client can answer from
-// memory: ListAgentBeads consults a *Beads' preload snapshot and falls through
-// to a query for everyone else.
+// The agent-bead reset below takes that split one step further: it routes
+// through ForAgentBead and takes the agent-bead lock when the Client keeps
+// one, so the read-modify-write runs under the same lock whatever the Client
+// is. The reads differ only in what a Client can answer from memory:
+// ListAgentBeads consults a *Beads' preload snapshot and falls through to a
+// query for everyone else.
 
 // ListMergeRequests returns the merge-request beads matching opts, durable
 // issues and wisps alike, hydrated with their full details. opts.Label
@@ -93,45 +91,6 @@ func getAgentBead(c Client, id string) (*Issue, *AgentFields, error) {
 	return agentBeadFields(id, issue)
 }
 
-// ClearAgentActiveMRIfMatches clears an agent bead's active_mr only while it
-// still names expectedMR, and reports whether it wrote the clear. A missing
-// agent bead is not an error (false, nil); a bead that is not an agent bead
-// is.
-func ClearAgentActiveMRIfMatches(c Client, id, expectedMR string) (bool, error) {
-	if b, ok := c.(*Beads); ok {
-		return b.ClearAgentActiveMRIfMatches(id, expectedMR)
-	}
-	return clearAgentActiveMRIfMatches(c, strings.TrimSpace(id), strings.TrimSpace(expectedMR))
-}
-
-// clearAgentActiveMRIfMatches is the read-compare-write, with id and
-// expectedMR already trimmed. *Beads runs it under the agent-bead lock.
-func clearAgentActiveMRIfMatches(c Client, id, expectedMR string) (bool, error) {
-	if id == "" || expectedMR == "" {
-		return false, nil
-	}
-	issue, err := c.Show(id)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	if !IsAgentBead(issue) {
-		return false, fmt.Errorf("%s is not an agent bead", id)
-	}
-	fields := ParseAgentFields(issue.Description)
-	if strings.TrimSpace(fields.ActiveMR) != expectedMR {
-		return false, nil
-	}
-	fields.ActiveMR = ""
-	description := FormatAgentDescription(issue.Title, fields)
-	if err := c.Update(id, UpdateOptions{Description: &description}); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
 // ForAgentBead returns the Client agent-bead operations should go through:
 // (*Beads).ForAgentBead for a *Beads, which routes each agent bead ID to its
 // canonical database, and c itself for any other Client, which is one
@@ -164,23 +123,6 @@ func lockAgentBeadFor(c Client, id string) (func(), error) {
 		return nil, fmt.Errorf("locking agent bead %s: %w", id, err)
 	}
 	return func() { unlockAgentBead(fl) }, nil
-}
-
-// UpdateAgentDescriptionFields updates the agent description fields updates
-// sets, in one read-modify-write of the bead's description. The write goes to
-// the agent's canonical database (ForAgentBead) and, on a *Beads, under the
-// agent-bead lock.
-func UpdateAgentDescriptionFields(c Client, id string, updates AgentFieldUpdates) error {
-	if err := updates.validate(); err != nil {
-		return err
-	}
-	target := ForAgentBead(c)
-	release, err := lockAgentBeadFor(target, id)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return updateAgentDescriptionFields(target, id, updates)
 }
 
 // ListAgentBeads returns every agent bead in one pass, keyed by ID: the
@@ -222,31 +164,6 @@ func agentBeadsFromWisps(wisps []*Issue) map[string]*Issue {
 	return result
 }
 
-// UpdateAgentState sets an agent bead's agent_state field. bd >= 0.62 has no
-// supported `bd agent state` writer, so the state is written into the
-// description; readers mirror that contract via ResolveAgentState.
-func UpdateAgentState(c Client, id string, state string) error {
-	return UpdateAgentDescriptionFields(c, id, AgentFieldUpdates{AgentState: &state})
-}
-
-// UpdateAgentCleanupStatus sets the cleanup_status field: the polecat's
-// self-reported git state (clean, has_uncommitted, has_stash, has_unpushed).
-func UpdateAgentCleanupStatus(c Client, id string, cleanupStatus string) error {
-	return UpdateAgentDescriptionFields(c, id, AgentFieldUpdates{CleanupStatus: &cleanupStatus})
-}
-
-// UpdateAgentActiveMR sets active_mr, the merge request the agent currently
-// holds; "" clears the field.
-func UpdateAgentActiveMR(c Client, id string, activeMR string) error {
-	return UpdateAgentDescriptionFields(c, id, AgentFieldUpdates{ActiveMR: &activeMR})
-}
-
-// UpdateAgentNotificationLevel sets the notification_level (DND) field. Valid
-// levels are verbose, normal and muted; "" resets to the normal default.
-func UpdateAgentNotificationLevel(c Client, id string, level string) error {
-	return UpdateAgentDescriptionFields(c, id, AgentFieldUpdates{NotificationLevel: &level})
-}
-
 // GetAgentNotificationLevel returns an agent's notification level, "normal"
 // when the agent bead or the field is absent.
 func GetAgentNotificationLevel(c Client, id string) (string, error) {
@@ -260,17 +177,9 @@ func GetAgentNotificationLevel(c Client, id string) (string, error) {
 	return fields.NotificationLevel, nil
 }
 
-// UpdateAgentCompletion writes all of meta to the agent bead in one
-// read-modify-write: the completion state gt done records for the witness to
-// read instead of POLECAT_DONE mail (gt-x7t9).
-func UpdateAgentCompletion(c Client, id string, meta *CompletionMetadata) error {
-	return UpdateAgentDescriptionFields(c, id, CompletionUpdates(meta))
-}
-
-// CompletionUpdates is the field set UpdateAgentCompletion writes, for a caller
-// that folds the completion metadata into a larger agent-bead write of its own:
-// every UpdateAgentDescriptionFields call is one Dolt commit, so gt done sends
-// the metadata, cleanup_status, the hook clear and the final agent_state as one.
+// CompletionUpdates is the completion metadata as an AgentFieldUpdates value,
+// for gt done to carry a turn's completion facts together with the
+// cleanup_status it reports on the seat's intent record.
 func CompletionUpdates(meta *CompletionMetadata) AgentFieldUpdates {
 	mrFailed := meta.MRFailed
 	pushFailed := meta.PushFailed
@@ -283,22 +192,6 @@ func CompletionUpdates(meta *CompletionMetadata) AgentFieldUpdates {
 		PushFailed:      &pushFailed,
 		CompletionTime:  &meta.CompletionTime,
 	}
-}
-
-// ClearAgentCompletion removes every completion metadata field, resetting an
-// agent bead that is being re-slung with new work.
-func ClearAgentCompletion(c Client, id string) error {
-	empty := ""
-	notFailed := false
-	return UpdateAgentDescriptionFields(c, id, AgentFieldUpdates{
-		ExitType:        &empty,
-		MRID:            &empty,
-		Branch:          &empty,
-		LastSourceIssue: &empty,
-		MRFailed:        &notFailed,
-		PushFailed:      &notFailed,
-		CompletionTime:  &empty,
-	})
 }
 
 // ResetAgentBeadWhileHooked clears the seat's work fields (hook_bead, active_mr,
