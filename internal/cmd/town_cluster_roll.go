@@ -114,7 +114,7 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error)) e
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
-	return runTownClusterRoll(clusterRollDepsFor(townRoot, productionPodExec, cmd.OutOrStdout(), landingWait, runsWait, rolloutWait, dryRun))
+	return runTownClusterRoll(clusterRollDepsFor(townRoot, productionPodExec, productionRunsSeam(), cmd.OutOrStdout(), landingWait, runsWait, rolloutWait, dryRun))
 }
 
 // clusterRollDeps is what the cluster roll runs with: the applier, the landing
@@ -139,18 +139,23 @@ type clusterRollDeps struct {
 }
 
 // clusterRollDepsFor is the production roll's deps: the applier over the render
-// seams, the operator's kubeconfig and kubectl, and the landing hold's store in
-// the daemon pod, run through exec; a store that cannot be built is carried in
-// err. The two wait reads are not wired here, so a real roll refuses before the
-// hold; --dry-run needs neither.
-func clusterRollDepsFor(townRoot string, exec podExec, out io.Writer, landingWait, runsWait, rolloutWait time.Duration, dryRun bool) clusterRollDeps {
+// seams and kubectl, the landing hold's store and landing health read in the pod
+// run through exec, and the run list over the seam's rig repos. A store or run
+// list that cannot be built is carried in err: a real roll refuses on it before
+// the hold, and a dry run does not.
+func clusterRollDepsFor(townRoot string, exec podExec, seam runnerRollRunsSeam, out io.Writer, landingWait, runsWait, rolloutWait time.Duration, dryRun bool) clusterRollDeps {
 	// The command found the town already; the render takes that root rather than
 	// searching for one again that the hold path and the render could disagree on.
 	render := realClusterRenderDeps(out)
 	render.findTown = func() (string, error) { return townRoot, nil }
 	store, storeErr := podHoldStore(townRoot, exec)
+	runs, runsErr := runnerRollRunsRead(townRoot, seam)
+	if runsErr != nil {
+		// A run list that cannot be built still returns its reason, never a clean read.
+		runs = func(context.Context) ([]runnerroll.WorkflowRun, error) { return nil, runsErr }
+	}
 	return clusterRollDeps{
-		err: storeErr,
+		err: errors.Join(storeErr, runsErr),
 		apply: &clusterRollApplier{
 			render:      render,
 			kubectl:     realRunFunc(),
@@ -159,6 +164,8 @@ func clusterRollDepsFor(townRoot string, exec podExec, out io.Writer, landingWai
 		},
 		store:       store,
 		holdPath:    filepath.Join(townRoot, runnerroll.LandingHoldName),
+		landing:     podLandingRead(townRoot, newPodRunner(exec)),
+		runs:        runs,
 		clock:       wallRollClock{},
 		now:         time.Now,
 		signals:     liveRollSignals,
