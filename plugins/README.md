@@ -25,8 +25,8 @@ A script-type plugin names what the daemon runs under `[execution]`:
 A plugin that sets both runs the binary; the shim is a stepping stone to a
 port, not a second entry point. The binary is a build artifact: `make build`
 writes it into the plugin directory, which `gt plugin sync` then copies to the
-town, so a sync ahead of a build ships a plugin whose entry point is missing.
-The binary path resolves inside the plugin
+town, so a sync ahead of a build keeps the town's previous binary until a sync
+follows the build. The binary path resolves inside the plugin
 directory: an absolute path, a `..` that leaves it, or a symlink whose target
 lies outside fails parsing, and the scanner warns and skips the plugin. A
 timeout, an exit code, `[plugin-result skipped]`, a deferral and the run
@@ -101,7 +101,7 @@ is the source of truth. The daemon runs plugins out of
 
 An edit made directly under `<town_root>/plugins` is a draft, not a change: the
 next `gt plugin sync` overwrites it. Land the edit here first. A gate edited
-there is a silent park (gt-o1z7).
+there is a silent park (gt-o1z7). A sync keeps the town copy's bin/ files the source lacks.
 
 One caller pushes this directory to the runtime copy, and it is not a
 guarantee that the runtime copy is current:

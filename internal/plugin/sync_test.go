@@ -602,10 +602,10 @@ func TestSyncPlugins_ProtectsAFileBesideTheBinary(t *testing.T) {
 	}
 }
 
-// An unbuilt source names a binary it does not carry yet; the runtime copy's
-// entry point is kept, since copying would leave the plugin with nothing to
-// run.
-func TestSyncPlugins_ProtectsTheBinaryAnUnbuiltSourceLacks(t *testing.T) {
+// An unbuilt source names a binary it does not carry yet. That binary is a
+// build output, not an edit, so the plugin is copied with nothing protected and
+// the carry keeps the runtime binary: the plugin keeps its entry point (gt-0wbp2t).
+func TestSyncPlugins_KeepsTheBinaryAnUnbuiltSourceLacks(t *testing.T) {
 	t.Parallel()
 	srcDir := t.TempDir()
 	dstDir := t.TempDir()
@@ -619,12 +619,111 @@ func TestSyncPlugins_ProtectsTheBinaryAnUnbuiltSourceLacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string][]string{"p": {"bin/p"}}; !reflect.DeepEqual(result.Protected, want) {
-		t.Errorf("Protected = %v, want %v", result.Protected, want)
+	if !reflect.DeepEqual(result.Copied, []string{"p"}) || len(result.Protected) != 0 {
+		t.Errorf("Copied = %v, Protected = %v; want p copied with nothing protected", result.Copied, result.Protected)
 	}
 	data, _ := os.ReadFile(filepath.Join(dstDir, "p", "bin", "p"))
 	if string(data) != "shipped" {
 		t.Errorf("runtime binary = %q, want it kept", data)
+	}
+}
+
+// The runner also prefers the per-OS build, bin/<os>-<arch>/<name>, over the
+// declared path. An unbuilt source carries neither, so the runtime copy's
+// per-OS build is a build output too and is kept with nothing protected.
+func TestSyncPlugins_KeepsThePerOSBuildAnUnbuiltSourceLacks(t *testing.T) {
+	t.Parallel()
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	hist := &fakeHistory{}
+	manifest := "+++\nname = \"p\"\n\n[execution]\ntype = \"script\"\nbinary = \"bin/p\"\n+++\n"
+	createTestPlugin(t, srcDir, "p", manifest, nil)
+	hist.commit(t, srcDir)
+	writePluginBinary(t, dstDir, "p", manifest, "shipped")
+	perOS := filepath.Join(dstDir, "p", "bin", "linux-arm64")
+	if err := os.MkdirAll(perOS, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(perOS, "p"), []byte("per-os shipped"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := syncPlugins(srcDir, dstDir, SyncOptions{}, hist.source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(result.Copied, []string{"p"}) || len(result.Protected) != 0 {
+		t.Errorf("Copied = %v, Protected = %v; want p copied with nothing protected", result.Copied, result.Protected)
+	}
+	for rel, want := range map[string]string{"bin/p": "shipped", "bin/linux-arm64/p": "per-os shipped"} {
+		data, err := os.ReadFile(filepath.Join(dstDir, "p", filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != want {
+			t.Errorf("runtime %s = %q, want it kept as %q", rel, data, want)
+		}
+	}
+}
+
+// isBuildOutputOf accepts the declared binary and its per-OS build beside it.
+func TestIsBuildOutputOfDeclaredAndPerOSBuild(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		binary, rel string
+	}{
+		{"bin/p", "bin/p"},
+		{"bin/p", "bin/linux-arm64/p"},
+		{"p", "p"},
+		{"p", "linux-arm64/p"},
+	} {
+		if !isBuildOutputOf(tc.binary, tc.rel) {
+			t.Errorf("isBuildOutputOf(%q, %q) = false, want true", tc.binary, tc.rel)
+		}
+	}
+}
+
+// A file beside the binary is an operator edit, not a build output.
+func TestIsBuildOutputOfFileBesideTheBinary(t *testing.T) {
+	t.Parallel()
+	if isBuildOutputOf("bin/p", "bin/helper") {
+		t.Error(`isBuildOutputOf("bin/p", "bin/helper") = true, want false`)
+	}
+}
+
+// A binary that leaves the plugin directory with a leading ../ names no build
+// output, even beside a rel that would match a binary inside bin/.
+func TestIsBuildOutputOfBinaryWithLeadingDotDot(t *testing.T) {
+	t.Parallel()
+	if isBuildOutputOf("../bin/p", "bin/linux-arm64/p") {
+		t.Error(`isBuildOutputOf("../bin/p", "bin/linux-arm64/p") = true, want false`)
+	}
+}
+
+// A binary that is not a clean path is refused even though its cleaned form,
+// bin/p, would match the rel: only the binary's own check refuses it here.
+func TestIsBuildOutputOfBinaryNotClean(t *testing.T) {
+	t.Parallel()
+	if isBuildOutputOf("bin/../bin/p", "bin/linux-arm64/p") {
+		t.Error(`isBuildOutputOf("bin/../bin/p", "bin/linux-arm64/p") = true, want false`)
+	}
+}
+
+// A per-OS directory name is letters and digits joined by one dash; a name
+// with two dashes is not an os-arch build directory.
+func TestIsBuildOutputOfOSArchWithTwoDashes(t *testing.T) {
+	t.Parallel()
+	if isBuildOutputOf("bin/p", "bin/linux-arm-64/p") {
+		t.Error(`isBuildOutputOf("bin/p", "bin/linux-arm-64/p") = true, want false`)
+	}
+}
+
+// A rel that climbs with .. and comes back into bin/ is not a clean path inside
+// the plugin directory, so it is no build output.
+func TestIsBuildOutputOfPathLeavingBin(t *testing.T) {
+	t.Parallel()
+	if isBuildOutputOf("bin/p", "bin/../bin/linux-arm64/p") {
+		t.Error(`isBuildOutputOf("bin/p", "bin/../bin/linux-arm64/p") = true, want false`)
 	}
 }
 
