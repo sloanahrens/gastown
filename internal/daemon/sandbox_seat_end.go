@@ -1283,6 +1283,18 @@ func (h *patrolScanHost) fileSeatEscalation(beadID, actor, text string) error {
 	return nil
 }
 
+// seatEndEscalate skips a request the outbox poll already raised, even one since closed, and returns the error of an unreadable record rather than filing it again (gt-3jt9j3).
+func (h *patrolScanHost) seatEndEscalate(beadID, actor, text string) error {
+	raised, err := h.d.outboxPollFiledRecord(h.town()).hasRaised(notify.FingerprintLabel(seatEscalationKey(beadID, text)))
+	if err != nil {
+		return err
+	}
+	if raised {
+		return nil
+	}
+	return h.fileSeatEscalation(beadID, actor, text)
+}
+
 // seatEscalationKey is the alert key one outbox escalation request is filed
 // under, whoever files it: the bead it is about and the request's own text. A
 // key of the bead alone would take a second, different request for a repeat of
