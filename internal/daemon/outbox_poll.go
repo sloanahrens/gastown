@@ -168,7 +168,11 @@ func (d *Daemon) outboxPollFiling() outboxPollFileFunc {
 // again and tries again while its record lives (gt-0ghqvp). A stop the record
 // refuses is logged here and the request still finishes: the escalation is
 // already filed, and returning the error would leave the request unrecorded, so
-// the next tick would file the same escalation again.
+// the next tick would file the same escalation again. A daemon that dies between
+// the escalation's write and the stop's loses neither: the request is recorded as
+// filed only after the stop is recorded (gt-0ghqvp), so the next tick hands it
+// over again, finds the open escalation of the same fingerprint and writes
+// nothing for it (fileSeatEscalation), and records the stop then.
 func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPollRequest) error {
 	decoded, err := outbox.Validate(req.Result, req.Notes, req.Bead)
 	if err != nil {

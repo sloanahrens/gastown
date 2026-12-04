@@ -948,8 +948,10 @@ func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 }
 
 // TestOutboxPollRecordsEscalationStop: an escalation above LOW records its seat's
-// stop; a LOW escalation, a result with none, and a refused stop record none. A
-// refused stop is logged and the escalation is filed once (gt-8a9g4q).
+// stop, and one whose severity string the seat-end helper does not know is above
+// LOW too, filed as the helper's default of medium; a LOW escalation, a result
+// with none, and a refused stop record none. A refused stop is logged and the
+// escalation is filed once (gt-8a9g4q).
 func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 	t.Parallel()
 	raise := func(severity string) string {
@@ -967,6 +969,9 @@ func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 	}{
 		{name: "a MEDIUM escalation records the stop", result: raise("medium"), ticks: 1, wantStop: true, wantFiled: 1},
 		{name: "a HIGH escalation records the stop", result: raise("high"), ticks: 1, wantStop: true, wantFiled: 1},
+		// The seat end files an unrecognized severity as its default of medium
+		// (seatEscalationSeverity), so a seat that escalated at one is stopped too.
+		{name: "a severity the helper does not know is medium and records the stop", result: raise("bogus"), ticks: 1, wantStop: true, wantFiled: 1},
 		{name: "a LOW escalation records no stop", result: raise("low"), ticks: 1, wantStop: false, wantFiled: 1},
 		{name: "a result with no escalation records no stop", result: `{"bead_id":"gt-able","status":"deferred"}`, ticks: 1, wantStop: false, wantFiled: 0},
 		{name: "a refused stop is logged and the escalation is filed once", result: raise("high"), corrupt: true, ticks: 2, wantStop: false, wantFiled: 1, wantLog: "the escalation is filed, but the seat's stop is not recorded: read the intent record", wantLogs: 1},
