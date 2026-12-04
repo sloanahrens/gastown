@@ -1100,14 +1100,15 @@ const (
 )
 
 // driftRecordedValue returns the object a recorded fixture compares: the object
-// a captured document holds under its _capture header, or a bare document
-// unchanged. A header that does not name the cluster, the instant and the uid,
-// or a captured document that holds no object, is an error naming the file, so
-// the failure shows which fixture is broken.
+// a captured document holds under its _capture header. A document with no
+// header is refused, naming the file and saying a recorded object is captured
+// with `gt town cluster capture`, never written by hand; so is a header that
+// does not name the cluster, the instant and the uid, or a captured document
+// that holds no object, so the failure shows which fixture is broken.
 func driftRecordedValue(name string, document map[string]any) (map[string]any, error) {
 	raw, captured := document["_capture"]
 	if !captured {
-		return document, nil
+		return nil, fmt.Errorf("%s: the recorded object has no _capture header; a recorded object is captured with gt town cluster capture, never written by hand", name)
 	}
 	header, ok := raw.(map[string]any)
 	if !ok {
@@ -1147,15 +1148,16 @@ func driftRecordedObject(t *testing.T, name string) map[string]any {
 }
 
 // TestDriftRecordedValue covers the unwrap a captured fixture needs: a document
-// with the _capture header returns the object it holds, a bare document comes
-// back unchanged, and a broken capture fails naming the file.
+// with the _capture header returns the object it holds, a document with no
+// header is refused naming the file and the capture command, and a broken
+// capture fails naming the file.
 func TestDriftRecordedValue(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name, file, body, want, wantErr string
 	}{
 		{name: "a captured document returns its inner object", file: "wrapped.json", body: `{"_capture":{"cluster":"gt-sbx","at":"2026-11-25T18:00:00Z","uid":"u-1"},"object":{"kind":"ConfigMap","metadata":{"uid":"u-1"}}}`, want: `{"kind":"ConfigMap","metadata":{"uid":"u-1"}}`},
-		{name: "a bare document is returned unchanged", file: "bare.json", body: `{"kind":"ConfigMap","metadata":{"uid":"u-2"}}`, want: `{"kind":"ConfigMap","metadata":{"uid":"u-2"}}`},
+		{name: "a document with no capture header is refused", file: "bare.json", body: `{"kind":"ConfigMap","metadata":{"uid":"u-2"}}`, wantErr: "gt town cluster capture"},
 		{name: "an empty cluster is refused", file: "cluster.json", body: `{"_capture":{"cluster":"","at":"2026-11-25T18:00:00Z","uid":"u-1"},"object":{"metadata":{"uid":"u-1"}}}`, wantErr: "cluster"},
 		{name: "an empty at is refused", file: "at.json", body: `{"_capture":{"cluster":"gt-sbx","at":"","uid":"u-1"},"object":{"metadata":{"uid":"u-1"}}}`, wantErr: "at"},
 		{name: "an empty uid is refused", file: "uid.json", body: `{"_capture":{"cluster":"gt-sbx","at":"2026-11-25T18:00:00Z","uid":""},"object":{"metadata":{"uid":"u-1"}}}`, wantErr: "uid"},
