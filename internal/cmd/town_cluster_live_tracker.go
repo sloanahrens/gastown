@@ -97,3 +97,36 @@ func liveTrackerDSNSecret(container map[string]any) (string, error) {
 	}
 	return name, nil
 }
+
+// liveDaemonTrackerURL reports whether the daemon container's env holds a
+// TRACKER_URL entry, which the daemon carries when the tracker is rendered; the
+// entry's value is never read. A nil daemon object, a missing daemon container,
+// an env that is absent or not a list, and an entry that is not an object are
+// refused, so a daemon that cannot be read never reads as lacking TRACKER_URL.
+func liveDaemonTrackerURL(daemon map[string]any) (bool, error) {
+	if daemon == nil {
+		return false, fmt.Errorf("the live daemon object is missing, so %s is not read", k8sdaemon.TrackerURLEnv)
+	}
+	container, err := liveContainer(daemon, liveDaemonContainer, false)
+	if err != nil {
+		return false, err
+	}
+	if container == nil {
+		return false, fmt.Errorf("the live daemon object has no %q container, so %s is not read", liveDaemonContainer, k8sdaemon.TrackerURLEnv)
+	}
+	env, ok := container["env"].([]any)
+	if !ok {
+		return false, fmt.Errorf("the %q container's env is absent or not a list, so %s is not read", liveDaemonContainer, k8sdaemon.TrackerURLEnv)
+	}
+	found := false
+	for _, item := range env {
+		each, ok := item.(map[string]any)
+		if !ok {
+			return false, fmt.Errorf("the %q container's env holds an entry that is not an object", liveDaemonContainer)
+		}
+		if each["name"] == k8sdaemon.TrackerURLEnv {
+			found = true
+		}
+	}
+	return found, nil
+}

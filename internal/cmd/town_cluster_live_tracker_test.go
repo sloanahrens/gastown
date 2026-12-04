@@ -51,3 +51,39 @@ func TestLiveTracker(t *testing.T) {
 		})
 	}
 }
+
+// TestLiveDaemonTrackerURL holds liveDaemonTrackerURL to the TRACKER_URL entry it
+// reads, each refusal it makes, and never returning the entry's value.
+func TestLiveDaemonTrackerURL(t *testing.T) {
+	t.Parallel()
+	const trackerValue = "http://trackerd:7434"
+	cases := []struct {
+		name, daemon, wantErr string
+		want                  bool
+	}{
+		{name: "a daemon env holding TRACKER_URL reads true", daemon: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon","env":[{"name":"` + k8sdaemon.TrackerURLEnv + `","value":"` + trackerValue + `"}]}]}}}}`, want: true},
+		{name: "a daemon env lacking TRACKER_URL reads false", daemon: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon","env":[{"name":"OTHER","value":"x"}]}]}}}}`},
+		{name: "a nil daemon object is refused", daemon: `null`, wantErr: "the live daemon object is missing"},
+		{name: "a daemon with no daemon container is refused", daemon: `{"spec":{"template":{"spec":{"containers":[{"name":"trackerd"}]}}}}`, wantErr: `has no "daemon" container`},
+		{name: "a daemon container with no env list is refused", daemon: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`, wantErr: "env is absent or not a list"},
+		{name: "an env that is not a list is refused", daemon: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon","env":"TRACKER_URL"}]}}}}`, wantErr: "env is absent or not a list"},
+		{name: "an env entry that is not an object is refused", daemon: `{"spec":{"template":{"spec":{"containers":[{"name":"daemon","env":[{"name":"` + k8sdaemon.TrackerURLEnv + `","value":"` + trackerValue + `"},"x"]}]}}}}`, wantErr: "holds an entry that is not an object"},
+		{name: "containers that is not a list is refused", daemon: `{"spec":{"template":{"spec":{"containers":"daemon"}}}}`, wantErr: "containers is not a list"},
+		{name: "a daemon with no pod spec is refused", daemon: `{"spec":{}}`, wantErr: "spec.template.spec is missing or not an object"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := liveDaemonTrackerURL(liveDecoded(t, tc.daemon))
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || strings.Contains(err.Error(), trackerValue) || got {
+					t.Fatalf("liveDaemonTrackerURL() = %v, %v; want an error containing %q, no value, and false", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("liveDaemonTrackerURL() = %v, %v; want %v, no error", got, err, tc.want)
+			}
+		})
+	}
+}
