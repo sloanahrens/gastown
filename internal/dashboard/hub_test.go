@@ -129,7 +129,7 @@ func TestHubSendsTheListEventsOnlyWhenTheyChange(t *testing.T) {
 	page, _ := h.Subscribe()
 	defer h.Unsubscribe(page)
 
-	lists := []string{"trend.recent", "queue.ready", "queue.blocked"}
+	lists := []string{"trend.recent", "queue.ready", "queue.blocked", "queue.totals"}
 
 	h.pollTrend()
 	h.pollQueue()
@@ -150,12 +150,50 @@ func TestHubSendsTheListEventsOnlyWhenTheyChange(t *testing.T) {
 	h.pollQueue()
 	changed := drainFrames(page)
 	assert.Equal(t, 1, eventCount(changed, "queue.ready"), "queue.ready changed and was not sent")
+	assert.Equal(t, 1, eventCount(changed, "queue.totals"), "queue.totals changed and was not sent")
 	assert.Equal(t, 0, eventCount(changed, "trend.recent"), "trend.recent did not change and was sent")
 	assert.Equal(t, 0, eventCount(changed, "queue.blocked"), "queue.blocked did not change and was sent")
 
 	landed = append(landed, LandingRow{At: now, Bead: "gt-10", Outcome: "landed"})
 	h.pollTrend()
 	assert.Equal(t, 1, eventCount(drainFrames(page), "trend.recent"), "trend.recent changed and was not sent")
+}
+
+// Each queue list holds at most queueMaxRows rows per store, so a reader that
+// counts the rows of queue.ready or queue.blocked undercounts a longer queue.
+// queue.totals carries the true counts beside the capped rows (gt-8hdkh5).
+func TestQueueTotalsCountPastTheRowCap(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	ready := make([]QueueBead, 68)
+	for i := range ready {
+		ready[i] = QueueBead{ID: fmt.Sprintf("gt-r%d", i), Rig: "gastown"}
+	}
+	blocked := make([]QueueBead, 51)
+	for i := range blocked {
+		blocked[i] = QueueBead{ID: fmt.Sprintf("gt-b%d", i), Rig: "gastown"}
+	}
+	h := NewHub(Config{
+		Now: func() time.Time { return now },
+		Queue: func() *Queue {
+			return &Queue{At: now, Ready: ready, ReadyTotal: 71, Blocked: blocked, BlockedTotal: 79}
+		},
+	})
+	h.pollQueue()
+
+	page, initial := h.Subscribe()
+	defer h.Unsubscribe(page)
+
+	data, ok := frameData(initial, "queue.totals")
+	require.True(t, ok, "queue.totals is not in a late page's first frames")
+
+	var totals map[string]int
+	require.NoError(t, json.Unmarshal([]byte(data), &totals))
+	assert.Equal(t, 71, totals["ready"], "queue.totals undercounted the ready beads past the row cap")
+	assert.Equal(t, 68, totals["ready_rows"], "queue.totals did not carry the ready rows sent")
+	assert.Equal(t, 79, totals["blocked"], "queue.totals undercounted the blocked beads past the row cap")
+	assert.Equal(t, 51, totals["blocked_rows"], "queue.totals did not carry the blocked rows sent")
 }
 
 // A list that will not encode is left out of its event: a null in its place would
@@ -414,7 +452,7 @@ func TestHubLateSubscriberGetsBothListsAndTheStateWithoutThem(t *testing.T) {
 	for _, f := range initial {
 		joined.Write(f)
 	}
-	for _, ev := range []string{"trend.recent", "queue.ready", "queue.blocked"} {
+	for _, ev := range []string{"trend.recent", "queue.ready", "queue.blocked", "queue.totals"} {
 		assert.Equal(t, 1, eventCount(joined.String(), ev), "%s is not in the first frames of a late page", ev)
 	}
 
