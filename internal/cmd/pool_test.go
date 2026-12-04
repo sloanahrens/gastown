@@ -685,13 +685,50 @@ func TestPoolShowFilesMode(t *testing.T) {
 	}
 }
 
-// A seat in the default mode, or with no sandbox, prints no mode text (gt-kupnj9).
-func TestPoolShowDefaultModeSeatsPrintNoModeText(t *testing.T) {
+// show marks a seat on a profile that names no bead_access as file mode, the
+// default WithDefaults fills, and a seat on a profile that states dolt as not;
+// a seat with no sandbox prints no mode text (gt-dy02ob).
+func TestPoolShowFilesModeFollowsTheDefault(t *testing.T) {
 	t.Parallel()
-	settings := `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"},"claude-haiku":{"command":"claude"},"deepseek-flash":{"command":"claude"}},"sandboxes":{"dolt-box":{"image":"i","policy":"p"},"explicit-dolt":{"image":"i","policy":"p","bead_access":"dolt"}},"polecat_pool":{"seats":{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"dolt-box"},"claude-haiku":{"cap":1},"deepseek-flash":{"cap":1,"backend":"openshell","sandbox":"explicit-dolt"}}}}`
-	got := poolFilesModePage(t, settings)
-	if !strings.Contains(got, "claude-haiku    0/1  open\n") || strings.Contains(got, "mode") {
-		t.Errorf("show lacks the sandboxless seat's plain line or prints mode text:\n%s", got)
+	tests := []struct {
+		name      string
+		sandboxes string
+		seats     string
+		want      string
+		wantMode  bool
+	}{
+		{
+			name:      "profile that names no bead_access is file mode",
+			sandboxes: `{"unset-box":{"image":"i","policy":"p"}}`,
+			seats:     `{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"unset-box"}}`,
+			want:      "claude-sonnet  0/2  open, files mode\n",
+			wantMode:  true,
+		},
+		{
+			name:      "profile that states dolt is not file mode",
+			sandboxes: `{"dolt-box":{"image":"i","policy":"p","bead_access":"dolt"}}`,
+			seats:     `{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"dolt-box"}}`,
+			want:      "claude-sonnet  0/2  open\n",
+		},
+		{
+			name:      "seat with no sandbox prints no mode text",
+			sandboxes: `{"dolt-box":{"image":"i","policy":"p","bead_access":"dolt"}}`,
+			seats:     `{"claude-sonnet":{"cap":2}}`,
+			want:      "claude-sonnet  0/2  open\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			settings := `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"}},"sandboxes":` + tc.sandboxes + `,"polecat_pool":{"seats":` + tc.seats + `}}`
+			got := poolFilesModePage(t, settings)
+			if !strings.Contains(got, tc.want) {
+				t.Fatalf("show lacks %q:\n%s", tc.want, got)
+			}
+			if gotMode := strings.Contains(got, "files mode"); gotMode != tc.wantMode {
+				t.Errorf("show files mode = %v, want %v:\n%s", gotMode, tc.wantMode, got)
+			}
+		})
 	}
 }
 

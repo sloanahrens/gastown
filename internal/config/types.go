@@ -1894,8 +1894,8 @@ type SandboxProfile struct {
 	KubernetesCacheClaim string `json:"kubernetes_cache_claim,omitempty"`
 	// BeadAccess is where the seat's task lives: SandboxBeadAccessFiles (the
 	// default) or SandboxBeadAccessDolt, which keeps the bead store as a rollback.
-	// WithDefaults fills the default and Validate refuses any other value; nothing
-	// acts on the value yet (gt-1m0kb).
+	// WithDefaults fills the default and Validate refuses any other value
+	// (gt-1m0kb).
 	BeadAccess string `json:"bead_access,omitempty"`
 	// KubernetesNamespace names the namespace the gateway places this profile's
 	// sandbox pods in; "" means defaultSandboxKubernetesNamespace (see

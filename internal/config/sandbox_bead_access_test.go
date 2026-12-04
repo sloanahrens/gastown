@@ -87,29 +87,30 @@ func TestSandboxProfileWithDefaultsFillsBeadAccess(t *testing.T) {
 	}
 }
 
-// A profile that names no bead_access gets file mode from WithDefaults, and the
-// defaulted profile is valid (gt-dy02ob). It fails if WithDefaults fills dolt.
-func TestNoBeadAccessUnsetProfileValidatesAsFiles(t *testing.T) {
+// A profile that names no bead_access gets file mode from WithDefaults and
+// validates, and an explicit dolt, the rollback, is kept as dolt (gt-dy02ob).
+// It fails if WithDefaults fills dolt for the unset row.
+func TestNoBeadAccessDefaultIsFiles(t *testing.T) {
 	t.Parallel()
-	profile := SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s"}
-	defaulted := profile.WithDefaults()
-	if defaulted.BeadAccess != SandboxBeadAccessFiles {
-		t.Fatalf("WithDefaults().BeadAccess = %q, want %q", defaulted.BeadAccess, SandboxBeadAccessFiles)
+	tests := []struct {
+		name string
+		set  string
+		want string
+	}{
+		{name: "unset profile defaults to files", want: SandboxBeadAccessFiles},
+		{name: "explicit dolt is kept", set: SandboxBeadAccessDolt, want: SandboxBeadAccessDolt},
 	}
-	if err := defaulted.Validate("gastown"); err != nil {
-		t.Fatalf("Validate of the defaulted profile: %v", err)
-	}
-}
-
-// An explicit dolt is the rollback and survives WithDefaults unchanged (gt-dy02ob).
-func TestNoBeadAccessExplicitDoltIsKept(t *testing.T) {
-	t.Parallel()
-	profile := SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s", BeadAccess: SandboxBeadAccessDolt}
-	defaulted := profile.WithDefaults()
-	if defaulted.BeadAccess != SandboxBeadAccessDolt {
-		t.Fatalf("WithDefaults().BeadAccess = %q, want %q", defaulted.BeadAccess, SandboxBeadAccessDolt)
-	}
-	if err := defaulted.Validate("gastown"); err != nil {
-		t.Fatalf("Validate of the dolt profile: %v", err)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			profile := SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s", BeadAccess: tc.set}
+			defaulted := profile.WithDefaults()
+			if defaulted.BeadAccess != tc.want {
+				t.Fatalf("WithDefaults().BeadAccess = %q, want %q", defaulted.BeadAccess, tc.want)
+			}
+			if err := defaulted.Validate("gastown"); err != nil {
+				t.Fatalf("Validate of the defaulted profile: %v", err)
+			}
+		})
 	}
 }

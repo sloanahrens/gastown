@@ -168,7 +168,7 @@ func poolSeatMapOf(ts *config.TownSettings, now time.Time) (poolSeatMapView, err
 	}
 	v := poolSeatMapView{seats: seats, now: now, filesMode: map[string]bool{}}
 	for _, s := range seats {
-		v.filesMode[s.Agent] = s.Sandbox != "" && ts.Sandboxes[s.Sandbox].BeadAccess == config.SandboxBeadAccessFiles
+		v.filesMode[s.Agent] = s.Sandbox != "" && ts.Sandboxes[s.Sandbox].WithDefaults().BeadAccess == config.SandboxBeadAccessFiles
 	}
 	if ts.PolecatPool != nil {
 		v.maxTotal = ts.PolecatPool.MaxTotal
