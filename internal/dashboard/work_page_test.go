@@ -777,7 +777,7 @@ func TestTheWorkSummaryHasNoLandingTile(t *testing.T) {
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
 	}, workQueueReading(57, 8, 5)))
 
-	tiles := workSummary(t, dom)
+	tiles := summaryTiles(t, dom)
 	if landing, ok := tiles["landing"]; ok {
 		t.Errorf("the summary row draws a landing tile (%q), want the fold header and the tab to carry that count alone", landing)
 	}
@@ -787,6 +787,29 @@ func TestTheWorkSummaryHasNoLandingTile(t *testing.T) {
 	if summary := dom.fold(t, "beads").Summary; !strings.Contains(summary, "8 landing") {
 		t.Errorf("the beads fold header reads %q, want it to still name 8 landing", summary)
 	}
+}
+
+// summaryTiles is the Work summary row's tiles, label → count, read from the
+// panel that holds the row. With a seat drawn the row sits under the Polecats
+// panel, which workSummary does not search, so this looks in both panels the
+// way TestTheReadyTileAndQueueListNameWhatTheyCount does.
+func summaryTiles(t *testing.T, dom *pageDOM) map[string]string {
+	t.Helper()
+
+	v, err := dom.vm.RunString(`JSON.stringify((() => {
+		const out = {};
+		const sum = __byId["polecats"].children.__arr.concat(__byId["beads"].children.__arr).find(c => String(c.className).split(" ").indexOf("wsum") >= 0);
+		if (sum) for (const x of sum.children) out[String(x.children[1].textContent)] = String(x.children[0].textContent);
+		return out;
+	})())`)
+	if err != nil {
+		t.Fatalf("reading the summary row's tiles: %v", err)
+	}
+	var out map[string]string
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		t.Fatalf("reading the summary row's tiles: %v", err)
+	}
+	return out
 }
 
 // TestTheBeadsNoteShowsTheDispatcherTickAge reads the Beads note back over a
