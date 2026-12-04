@@ -948,7 +948,8 @@ func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 }
 
 // TestOutboxPollRecordsEscalationStop: an escalation above LOW records its seat's
-// stop; a LOW escalation, a result with none, and a refused stop record none (gt-8a9g4q).
+// stop; a LOW escalation, a result with none, and a refused stop record none. A
+// refused stop is logged and the escalation is filed once (gt-8a9g4q).
 func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 	t.Parallel()
 	raise := func(severity string) string {
@@ -958,15 +959,17 @@ func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 		name      string
 		result    string
 		corrupt   bool   // the seat's intent record is not a record
-		wantStop  bool   // the record reads stuck after the tick
-		wantFiled int    // escalation beads the tick files
-		wantLog   string // the tick logs a line naming this, if set
+		ticks     int    // ticks the poll runs over the same outbox
+		wantStop  bool   // the record reads stuck after the ticks
+		wantFiled int    // escalation beads the ticks file in all
+		wantLog   string // a line the ticks log, if set
+		wantLogs  int    // the number of lines that name wantLog
 	}{
-		{"a MEDIUM escalation records the stop", raise("medium"), false, true, 1, ""},
-		{"a HIGH escalation records the stop", raise("high"), false, true, 1, ""},
-		{"a LOW escalation records no stop", raise("low"), false, false, 1, ""},
-		{"a result with no escalation records no stop", `{"bead_id":"gt-able","status":"deferred"}`, false, false, 0, ""},
-		{"a refused stop is logged and the escalation stays filed", raise("high"), true, false, 1, "the escalation is filed, but the seat's stop is not recorded: read the intent record"},
+		{name: "a MEDIUM escalation records the stop", result: raise("medium"), ticks: 1, wantStop: true, wantFiled: 1},
+		{name: "a HIGH escalation records the stop", result: raise("high"), ticks: 1, wantStop: true, wantFiled: 1},
+		{name: "a LOW escalation records no stop", result: raise("low"), ticks: 1, wantStop: false, wantFiled: 1},
+		{name: "a result with no escalation records no stop", result: `{"bead_id":"gt-able","status":"deferred"}`, ticks: 1, wantStop: false, wantFiled: 0},
+		{name: "a refused stop is logged and the escalation is filed once", result: raise("high"), corrupt: true, ticks: 2, wantStop: false, wantFiled: 1, wantLog: "the escalation is filed, but the seat's stop is not recorded: read the intent record", wantLogs: 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -983,14 +986,20 @@ func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 			bd := beadsfake.New()
 			var logged bytes.Buffer
 			poll := outboxPollTestPoll(t, town, exec, outboxPollTestFiling(t, town, bd, &logged), &logged)
-			if err := poll.tick(context.Background()); err != nil {
-				t.Fatalf("tick: %v", err)
+			for i := 0; i < tc.ticks; i++ {
+				if err := poll.tick(context.Background()); err != nil {
+					t.Fatalf("tick %d: %v", i+1, err)
+				}
 			}
 			if got := outboxPollEscalations(t, bd); len(got) != tc.wantFiled {
 				t.Errorf("the tick filed %d escalation beads, want %d", len(got), tc.wantFiled)
 			}
-			if got := logged.String(); (tc.wantLog == "" && got != "") || !strings.Contains(got, tc.wantLog) {
-				t.Errorf("the tick's log is %q, want it to name %q", got, tc.wantLog)
+			if tc.wantLog == "" {
+				if got := logged.String(); got != "" {
+					t.Errorf("the ticks logged %q, want nothing", got)
+				}
+			} else if n := strings.Count(logged.String(), tc.wantLog); n != tc.wantLogs {
+				t.Errorf("the ticks logged %q %d times, want %d: a refused stop is logged once, the request is not run again", tc.wantLog, n, tc.wantLogs)
 			}
 			if tc.corrupt {
 				return
