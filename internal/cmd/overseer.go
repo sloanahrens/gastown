@@ -13,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/overseer"
+	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -115,7 +116,9 @@ func liveOverseerOpenWork(newClient func(townRoot string) beads.Client) overseer
 			return overseerRunningSeats(townRoot, overseerSeats)
 		},
 		backlog: func(townRoot string) (int, error) {
-			return overseerBacklog(overseerBoard(townRoot))
+			return overseerBacklog(overseerBoard(townRoot), func() ([]session.SandboxRecord, error) {
+				return specLiveSandboxRecords(townRoot)
+			})
 		},
 	}
 }

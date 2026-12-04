@@ -16,12 +16,16 @@ import (
 // before it reads candidates, so a report would read zero while the hold stalls
 // the town. A board with read errors is an error and never a count, so an
 // unread board cannot pass for an empty one.
-func overseerBacklog(board func() specBoardRead) (int, error) {
+func overseerBacklog(board func() specBoardRead, records func() ([]session.SandboxRecord, error)) (int, error) {
 	read := board()
 	if len(read.Errors) > 0 {
 		return 0, fmt.Errorf("reading the ready board: %s", strings.Join(read.Errors, "; "))
 	}
-	return len(read.Candidates), nil
+	held, err := records()
+	if err != nil {
+		return 0, fmt.Errorf("reading the sandbox records: %w", err)
+	}
+	return countUnheldCandidates(read.Candidates, held), nil
 }
 
 // countUnheldCandidates is the number of ready candidates no live sandbox

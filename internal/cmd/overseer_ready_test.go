@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +38,7 @@ func TestOverseerBacklogCountsTheReadyBoard(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := overseerBacklog(func() specBoardRead { return tc.board })
+			got, err := overseerBacklog(func() specBoardRead { return tc.board }, noSandboxRecords)
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("overseerBacklog error = %v, want nil", err)
@@ -49,6 +50,67 @@ func TestOverseerBacklogCountsTheReadyBoard(t *testing.T) {
 				t.Fatalf("overseerBacklog count = %d, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+// noSandboxRecords reads a town with no live sandbox: no record and no error.
+func noSandboxRecords() ([]session.SandboxRecord, error) { return nil, nil }
+
+// TestOverseerBacklogReadsTheSandboxRecords: a record naming a candidate holds it
+// out of the count, a records error is never a count, and a board error wins.
+func TestOverseerBacklogReadsTheSandboxRecords(t *testing.T) {
+	t.Parallel()
+	errRegistry := errors.New("registry unreadable")
+	two := specBoardRead{Candidates: []specCandidate{{Spec: specdispatch.Spec{ID: "gt-a"}}, {Spec: specdispatch.Spec{ID: "gt-b"}}}}
+	failing := func() ([]session.SandboxRecord, error) { return nil, errRegistry }
+	holdA := func() ([]session.SandboxRecord, error) {
+		return []session.SandboxRecord{{Branch: "polecat/capable/gt-a"}}, nil
+	}
+	tests := []struct {
+		name    string
+		board   specBoardRead
+		records func() ([]session.SandboxRecord, error)
+		want    int
+		wantErr string
+	}{
+		{"a record holding a candidate leaves it out of the count", two, holdA, 1, ""},
+		{"an unreadable record set is an error, not a count", two, failing, 0, "reading the sandbox records: registry unreadable"},
+		{"a board error comes before the records are read", specBoardRead{Errors: []string{"beads: timeout"}}, failing, 0, "reading the ready board: beads: timeout"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := overseerBacklog(func() specBoardRead { return tc.board }, tc.records)
+			gotErr := ""
+			if err != nil {
+				gotErr = err.Error()
+			}
+			if gotErr != tc.wantErr {
+				t.Fatalf("overseerBacklog error = %q, want %q", gotErr, tc.wantErr)
+			}
+			if got != tc.want {
+				t.Fatalf("overseerBacklog count = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestOverseerBacklogReadsTheSandboxRegistry: the beat's backlog reader refuses a
+// registry entry that names no sandbox, instead of reading it as no holds.
+func TestOverseerBacklogReadsTheSandboxRegistry(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(town, "mayor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(town, "mayor", "rigs.json"), `{"version":1,"rigs":{}}`)
+	if err := os.MkdirAll(session.SandboxRegistryDir(town), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The space makes the name invalid under the sandbox session-name rule.
+	writeTestFile(t, filepath.Join(session.SandboxRegistryDir(town), "not a sandbox.json"), `{}`)
+	_, err := liveOverseerOpenWork(overseerBeadsClient).backlog(town)
+	if err == nil || !strings.Contains(err.Error(), "does not name a sandbox") {
+		t.Fatalf("backlog error = %v, want %q", err, "does not name a sandbox")
 	}
 }
 
@@ -110,7 +172,7 @@ func TestOverseerBoardReportsADependencyFailureAsABoardError(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeTestFile(t, path, tc.content)
-			if _, err := overseerBacklog(overseerBoard(town)); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			if _, err := overseerBacklog(overseerBoard(town), noSandboxRecords); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("overseerBacklog error = %v, want %q", err, tc.wantErr)
 			}
 		})
