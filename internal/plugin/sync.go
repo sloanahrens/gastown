@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,11 +257,52 @@ func copyDir(src, dst string) error {
 		return err
 	}
 
+	// The source checkout never builds bin/, so keep the runtime's builds (gt-0wbp2t).
+	if err := carryBuildOutputs(src, dst, tmpDir); err != nil {
+		return fmt.Errorf("carrying build outputs: %w", err)
+	}
+
 	// Atomic swap: remove old dst, rename temp into place.
 	if err := os.RemoveAll(dst); err != nil {
 		return fmt.Errorf("removing old destination: %w", err)
 	}
 	return os.Rename(tmpDir, dst)
+}
+
+// carryBuildOutputs copies into tmp the regular files under dst/bin that src
+// does not have at the same path. The swap in copyDir would otherwise drop
+// builds the source never made. A file src also has is left to src, and
+// symlinks and directories are not carried.
+func carryBuildOutputs(src, dst, tmp string) error {
+	info, err := os.Lstat(filepath.Join(dst, "bin"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return nil // a symlink or file named bin holds no build outputs
+	}
+	return fs.WalkDir(os.DirFS(dst), "bin", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		name := filepath.FromSlash(p)
+		if _, err := os.Lstat(filepath.Join(src, name)); err == nil {
+			return nil // the source ships this file, so the source wins
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		out := filepath.Join(tmp, name)
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		return copyFile(filepath.Join(dst, name), out)
+	})
 }
 
 func copyFile(src, dst string) error {
