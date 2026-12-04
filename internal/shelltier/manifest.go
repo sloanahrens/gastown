@@ -101,7 +101,7 @@ func Manifest() []Entry {
 		{Path: ".githooks/pre-push_test.sh", StubsGo: "none: names no go command",
 			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/"}},
 		{Path: "scripts/post-land-shell_test.sh", StubsGo: "stub: scripts/post-land-shell_test.sh:16 writes a fake go into FAKE_BIN",
-			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/", "plugins/"}},
+			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/", "plugins/", "go.mod", "go.sum", "cmd/"}},
 	}
 }
 
