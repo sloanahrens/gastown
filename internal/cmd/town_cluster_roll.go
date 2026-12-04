@@ -114,7 +114,7 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error)) e
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
-	return runTownClusterRoll(clusterRollDepsFor(townRoot, cmd.OutOrStdout(), landingWait, runsWait, rolloutWait, dryRun))
+	return runTownClusterRoll(clusterRollDepsFor(townRoot, productionPodExec, cmd.OutOrStdout(), landingWait, runsWait, rolloutWait, dryRun))
 }
 
 // clusterRollDeps is what the cluster roll runs with: the applier, the landing
@@ -139,21 +139,25 @@ type clusterRollDeps struct {
 }
 
 // clusterRollDepsFor is the production roll's deps: the applier over the render
-// seams, the operator's kubeconfig and kubectl. The hold store and the two wait
-// reads are not wired here, as the gate runner roll's are not, so a real roll
-// refuses before it takes the hold; --dry-run needs neither.
-func clusterRollDepsFor(townRoot string, out io.Writer, landingWait, runsWait, rolloutWait time.Duration, dryRun bool) clusterRollDeps {
+// seams, the operator's kubeconfig and kubectl, and the landing hold's store in
+// the daemon pod, run through exec; a store that cannot be built is carried in
+// err. The two wait reads are not wired here, so a real roll refuses before the
+// hold; --dry-run needs neither.
+func clusterRollDepsFor(townRoot string, exec podExec, out io.Writer, landingWait, runsWait, rolloutWait time.Duration, dryRun bool) clusterRollDeps {
 	// The command found the town already; the render takes that root rather than
 	// searching for one again that the hold path and the render could disagree on.
 	render := realClusterRenderDeps(out)
 	render.findTown = func() (string, error) { return townRoot, nil }
+	store, storeErr := podHoldStore(townRoot, exec)
 	return clusterRollDeps{
+		err: storeErr,
 		apply: &clusterRollApplier{
 			render:      render,
 			kubectl:     realRunFunc(),
 			rolloutWait: rolloutWait,
 			out:         out,
 		},
+		store:       store,
 		holdPath:    filepath.Join(townRoot, runnerroll.LandingHoldName),
 		clock:       wallRollClock{},
 		now:         time.Now,
