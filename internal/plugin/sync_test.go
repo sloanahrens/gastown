@@ -644,7 +644,7 @@ func TestSyncPlugins_KeepsThePerOSBuildAnUnbuiltSourceLacks(t *testing.T) {
 	if err := os.MkdirAll(perOS, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(perOS, "p"), []byte("per-os shipped"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(perOS, "p"), []byte("per-os shipped"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -692,11 +692,20 @@ func TestIsBuildOutputOfFileBesideTheBinary(t *testing.T) {
 }
 
 // A binary that leaves the plugin directory with a leading ../ names no build
-// output, even for a rel that matches it exactly.
+// output, even beside a rel that would match a binary inside bin/.
 func TestIsBuildOutputOfBinaryWithLeadingDotDot(t *testing.T) {
 	t.Parallel()
-	if isBuildOutputOf("../bin/p", "../bin/linux-arm64/p") {
-		t.Error(`isBuildOutputOf("../bin/p", "../bin/linux-arm64/p") = true, want false`)
+	if isBuildOutputOf("../bin/p", "bin/linux-arm64/p") {
+		t.Error(`isBuildOutputOf("../bin/p", "bin/linux-arm64/p") = true, want false`)
+	}
+}
+
+// A binary that is not a clean path is refused even though its cleaned form,
+// bin/p, would match the rel: only the binary's own check refuses it here.
+func TestIsBuildOutputOfBinaryNotClean(t *testing.T) {
+	t.Parallel()
+	if isBuildOutputOf("bin/../bin/p", "bin/linux-arm64/p") {
+		t.Error(`isBuildOutputOf("bin/../bin/p", "bin/linux-arm64/p") = true, want false`)
 	}
 }
 
