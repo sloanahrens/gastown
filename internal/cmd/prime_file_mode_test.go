@@ -112,6 +112,25 @@ func TestNoBeadAccessPrimeFileModePrintsFromTaskFile(t *testing.T) {
 	})
 }
 
+// A file-mode seat's hook output may be cut to a preview, so the section that
+// carries the task tells it to read the whole file before the task text (gt-4rhpju).
+func TestNoBeadAccessPrimeFileModeTellsTheSeatToReadTheWholeFile(t *testing.T) {
+	t.Parallel()
+	work := primeWork{fileMode: true, task: "## Goal\n\nRead it.\n", taskPath: filepath.Join(t.TempDir(), "TASK.md")}
+	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag"}
+
+	out := primeFileModePayload(ctx, work, "", false).render(0)
+	catAt := strings.Index(out, "`cat "+work.taskPath+"`")
+	readAt := strings.Index(out, "Constraints and Acceptance")
+	taskAt := strings.Index(out, "## 📋 Your task")
+	if catAt < 0 || readAt < 0 || taskAt < 0 {
+		t.Fatalf("output must name cat %s and Constraints and Acceptance before the task heading:\n%s", work.taskPath, out)
+	}
+	if catAt > taskAt || readAt > taskAt {
+		t.Errorf("the read-the-whole-file line sits after the task heading; a preview cut would hide it:\n%s", out)
+	}
+}
+
 // A file-mode seat whose TASK.md is missing or unreadable is an error naming
 // the path, never a fall back to the bead store (gt-w1mzol).
 func TestNoBeadAccessPrimeFileModeMissingTaskNamesThePath(t *testing.T) {
