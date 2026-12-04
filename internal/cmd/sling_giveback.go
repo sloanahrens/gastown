@@ -45,6 +45,8 @@ func slingGiveBackReason(err error) (reason string, giveBack bool) {
 	switch {
 	case errors.Is(err, session.ErrImageDrift):
 		return "an image-drift deferral", true
+	case errors.Is(err, session.ErrSandboxNameHeld):
+		return "a seat name still held by a sandbox", true
 	case errors.Is(err, ErrBondLockTimeout):
 		return "a bond-lock deferral", true
 	// The two seat-branch refusals of internal/sling/run.go carry this type;
