@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // seatResultCap is outbox's cap on result.json (maxResultBytes), repeated here
@@ -76,6 +77,23 @@ func sandboxFileSeatNotSubmitted(seatRoot, head string) string {
 		return fmt.Sprintf("submission head %q is not the worktree head %q", submissionHead, head)
 	}
 	return ""
+}
+
+// fileSeatFrom answers the file-mode seat root holding the working directory
+// getwd gives and the head headOf reads there. With no ancestor holding a
+// file-mode seat it answers "", "", nil without calling headOf; every error
+// comes back as the seam gave it.
+func fileSeatFrom(getwd func() (string, error), headOf func(dir string) (string, error)) (string, string, error) {
+	dir, err := getwd()
+	if err != nil {
+		return "", "", err
+	}
+	root, err := taskfile.FindSeatRoot(dir)
+	if err != nil || root == "" {
+		return "", "", err
+	}
+	head, err := headOf(dir)
+	return root, head, err
 }
 
 // readCapped reads at most one byte past the cap from path. A file over the cap

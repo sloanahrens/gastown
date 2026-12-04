@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // seatWith returns a seat root whose outbox holds what place puts at
@@ -192,6 +194,96 @@ func TestReadFileSeatResult(t *testing.T) {
 			}
 			if status != "" || head != "" {
 				t.Errorf("refused result returned status %q and head %q, want none", status, head)
+			}
+		})
+	}
+}
+
+// fileSeat returns a temp root holding marker at .gt/task/MODE and dir, the
+// working directory under its sandbox town root; markerDir puts a directory at
+// the marker path instead, and an empty marker writes none.
+func fileSeat(t *testing.T, marker string, markerDir bool) (root, dir string) {
+	t.Helper()
+	root = t.TempDir()
+	taskDir := filepath.Join(root, taskfile.SeatTaskDir)
+	if err := os.MkdirAll(taskDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	markerPath := filepath.Join(taskDir, taskfile.ModeFile)
+	switch {
+	case markerDir:
+		if err := os.Mkdir(markerPath, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	case marker != "":
+		if err := os.WriteFile(markerPath, []byte(marker), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir = filepath.Join(root, taskfile.SeatTownDir, "work")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return root, dir
+}
+
+func TestFileSeatFrom(t *testing.T) {
+	t.Parallel()
+	getwdErr, headErr := errors.New("getwd failed"), errors.New("head failed")
+	seat := func(marker string, markerDir bool) func(*testing.T) (string, string) {
+		return func(t *testing.T) (string, string) { return fileSeat(t, marker, markerDir) }
+	}
+	cases := []struct {
+		name       string
+		setup      func(*testing.T) (string, string)
+		getwd      error
+		headOf     error
+		wantSeat   bool
+		wantHead   string
+		wantErr    error
+		wantErrSub string
+		wantCalls  int
+	}{
+		{"seat root with a head", seat(taskfile.ModeFiles, false), nil, nil, true, "abc123", nil, "", 1},
+		{"getwd error", seat(taskfile.ModeFiles, false), getwdErr, nil, false, "", getwdErr, "", 0},
+		{"unreadable marker", seat("", true), nil, nil, false, "", nil, "cannot be read", 0},
+		// The walk reaches the filesystem root: no marker may sit above the temp dir.
+		{"no file-mode seat", seat("", false), nil, nil, false, "", nil, "", 0},
+		{"headOf error", seat(taskfile.ModeFiles, false), nil, headErr, true, "abc123", headErr, "", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root, dir := tc.setup(t)
+			var calls int
+			getwd := func() (string, error) {
+				if tc.getwd != nil {
+					return "", tc.getwd
+				}
+				return dir, nil
+			}
+			headOf := func(string) (string, error) {
+				calls++
+				return "abc123", tc.headOf
+			}
+			gotRoot, gotHead, err := fileSeatFrom(getwd, headOf)
+			wantRoot := ""
+			if tc.wantSeat {
+				wantRoot = root
+			}
+			if gotRoot != wantRoot || gotHead != tc.wantHead {
+				t.Errorf("root, head = %q, %q; want %q, %q", gotRoot, gotHead, wantRoot, tc.wantHead)
+			}
+			if calls != tc.wantCalls {
+				t.Errorf("headOf called %d times, want %d", calls, tc.wantCalls)
+			}
+			switch {
+			case tc.wantErr != nil && !errors.Is(err, tc.wantErr):
+				t.Errorf("err = %v, want %v", err, tc.wantErr)
+			case tc.wantErrSub != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErrSub)):
+				t.Errorf("err = %v, want it to contain %q", err, tc.wantErrSub)
+			case tc.wantErr == nil && tc.wantErrSub == "" && err != nil:
+				t.Errorf("err = %v, want none", err)
 			}
 		})
 	}
