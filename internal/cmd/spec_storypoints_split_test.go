@@ -440,29 +440,28 @@ func TestSpecDispatchSplitRouteAlreadyLabeledNotTouched(t *testing.T) {
 	}
 }
 
-// A bead sent back for rework is never held for splitting: its work is already
-// on a branch, and the findings a rejection appends raise its estimate over the
-// trigger the first pass stayed under (gt-bj22wp). The exemption reads the
-// label before the estimate, so the route spends no estimate on the bead, and
-// a bead without the label is still judged and held. Its SpecStoryPointStep
-// prefix, like its sibling's, is what the gate line's -run
-// StoryPointStep|SpecStoryPoint filter selects; a rename that drops the prefix
-// hides both tests from that filter (gt-g9gpv0).
-func TestSpecStoryPointStepNeverHoldsAReworkBead(t *testing.T) {
+// A bead sent back for rework is judged like any other bead (gt-r1dek8). Its
+// work is on a branch, but a rework round is dispatched to a seat chosen by the
+// pool and rebuilds from main, so holding it for a split loses nothing the
+// exemption protected (gt-bj22wp's premise, checked against the 12-04 dispatch
+// lines). The findings a rejection appends can raise its estimate over the
+// trigger, and the route holds it when they do; under the trigger it is slung.
+// Its SpecStoryPoint prefix is what the gate line's -run filter selects; a
+// rename that drops the prefix hides the test from that filter (gt-g9gpv0).
+func TestSpecStoryPointStepHoldsAReworkBeadOverTheTrigger(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name      string
-		labels    []string
-		wantCalls int
-		wantHeld  bool
+		name     string
+		minutes  float64
+		wantHeld bool
 	}{
-		{name: "a rework bead", labels: []string{reworkLabel}, wantCalls: 0},
-		{name: "a bead without the label", wantCalls: 1, wantHeld: true},
+		{name: "a rework bead over the trigger", minutes: 11.2, wantHeld: true},
+		{name: "a rework bead under the trigger", minutes: 9},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
-			spec.Labels = tc.labels
+			spec.Labels = []string{reworkLabel}
 			f := newFakeSpecTown(spec)
 			env := f.env()
 			env.After = neverTimer
@@ -470,12 +469,12 @@ func TestSpecStoryPointStepNeverHoldsAReworkBead(t *testing.T) {
 			calls := 0
 			env.StoryPointEstimate = func(context.Context, string) (specEstimateOutcome, error) {
 				calls++
-				return splitOutcome("estimated", 13, 11.2, "all", "nearest beads: gt-b"), nil
+				return splitOutcome("estimated", 13, tc.minutes, "all", "nearest beads: gt-b"), nil
 			}
 			r := runSpecDispatchCycle(env)
 
-			if calls != tc.wantCalls {
-				t.Errorf("estimated the bead %d time(s), want %d", calls, tc.wantCalls)
+			if calls != 1 {
+				t.Errorf("estimated the bead %d time(s), want 1", calls)
 			}
 			if tc.wantHeld {
 				if !slices.Contains(f.labels["gt-a"], specdispatch.SplitLabel) {
@@ -502,18 +501,19 @@ func TestSpecStoryPointStepNeverHoldsAReworkBead(t *testing.T) {
 				t.Errorf("split hold lines = %q, want none", lines)
 			}
 			if got := strings.Join(f.slung, " "); got != "gt-a" {
-				t.Errorf("slung %q, want gt-a: a rework bead is never held for splitting", got)
+				t.Errorf("slung %q, want gt-a", got)
 			}
 		})
 	}
 }
 
-// The rework exemption covers every hold the route writes, including the one
-// for a bead already wearing the split label: the route must not hold a bead
-// whose work is on a branch, so it writes nothing and runs no estimate
-// (gt-bj22wp). The ready query filters a split bead before the candidate loop,
-// so the guard this pins is the one for a label that lands mid-tick.
-func TestSpecStoryPointStepReworkExemptionCoversTheSplitHold(t *testing.T) {
+// A rework bead that already wears the split label is held, not skipped: the
+// route writes no estimate for it and returns the hold line the label
+// records, as it does for any bead already labeled (gt-r1dek8). The ready query
+// filters a split bead before the candidate loop, so the guard this pins is the
+// one for a label that lands mid-tick. Its SpecStoryPoint prefix is what the
+// gate line's -run filter selects (gt-g9gpv0).
+func TestSpecStoryPointStepHoldsAReworkBeadWithTheSplitLabel(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown()
 	env := f.env()
@@ -524,14 +524,17 @@ func TestSpecStoryPointStepReworkExemptionCoversTheSplitHold(t *testing.T) {
 		calls++
 		return splitOutcome("estimated", 13, 20, "all", ""), nil
 	}
-	latest := specdispatch.Spec{ID: "gt-a", Labels: []string{reworkLabel, specdispatch.SplitLabel}}
+	latest := specdispatch.Spec{ID: "gt-a", Labels: []string{reworkLabel, "sp:13", "sp-rung:all", "sp-minutes:20", specdispatch.SplitLabel}}
 	step := specStoryPointStep(env, "gt-a", latest)
 
 	if calls != 0 {
-		t.Errorf("estimated a rework bead %d time(s), want none", calls)
+		t.Errorf("estimated an already-labeled rework bead %d time(s), want none", calls)
 	}
-	if step.Hold != "" || len(step.Notices) != 0 || len(step.Errors) != 0 {
-		t.Errorf("step = %+v, want no hold, notice or error", step)
+	if step.Hold == "" {
+		t.Errorf("step = %+v, want the rework bead held", step)
+	}
+	if len(step.Notices) != 0 || len(step.Errors) != 0 {
+		t.Errorf("step = %+v, want no notice or error", step)
 	}
 }
 
@@ -562,15 +565,6 @@ func TestSpecStoryPointSlungReasons(t *testing.T) {
 		wantLabel string
 		wantCalls int
 	}{
-		{
-			name:    "a rework bead",
-			trigger: 11,
-			labels:  []string{reworkLabel, "sp:13", "sp-rung:all", "sp-minutes:12"},
-			estimate: func(context.Context, string) (specEstimateOutcome, error) {
-				return splitOutcome("estimated", 13, 12, "all", ""), nil
-			},
-			wantLabel: "sp-slung:rework",
-		},
 		{
 			name:    "a shape-only estimate",
 			trigger: 11,

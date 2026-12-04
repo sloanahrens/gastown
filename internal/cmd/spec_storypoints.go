@@ -60,9 +60,6 @@ const specSPSlungPrefix = "sp-slung:"
 // The reasons the sp-slung label records, one for each way the split route
 // leaves a bead at or over its trigger to a seat.
 const (
-	// specSPSlungRework marks a bead sent back for rework: its work is already
-	// on a branch, so the route neither judges nor holds it (gt-bj22wp).
-	specSPSlungRework = "rework"
 	// specSPSlungShape marks a bead whose estimate came from the shape-only
 	// rung, the weakest one, which the route never acts on.
 	specSPSlungShape = "shape"
@@ -128,17 +125,6 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 	// run writes a new sp-minutes label over it.
 	var earlier specEstimateOutcome
 	specEstimateFromLabels(&earlier, latest.Labels)
-	// A bead sent back for rework already has its work on a branch, and the
-	// findings a rejection appends can raise its estimate over the trigger the
-	// first pass stayed under: splitting it would lose that branch, so the
-	// route neither judges nor holds it (gt-bj22wp). The label the bead is
-	// slung with says the rework is why (gt-l04nj0).
-	if latest.HasLabel(reworkLabel) {
-		if line := specSPSlung(env, beadID, latest, earlier.Minutes, 0, specSPSlungRework); line != "" {
-			res.Errors = append(res.Errors, line)
-		}
-		return res
-	}
 	splitOver := env.StoryPointSplitOver
 	if splitOver > 0 && latest.HasLabel(specdispatch.SplitLabel) {
 		// The ready board reads a split bead apart from the candidates, so this
