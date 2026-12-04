@@ -293,8 +293,8 @@ func TestFetchedPinsAreStalenessChecked(t *testing.T) {
 				t.Errorf("tip fetch = %v, want main:refs/remotes/origin/main", argv)
 			}
 			if strings.Contains(argv[len(argv)-2], "/devops.git") {
-				if len(argv) != 4 || argv[1] != "--filter=blob:none" {
-					t.Errorf("devops tip fetch = %v, want --filter=blob:none and no --depth", argv)
+				if len(argv) != 5 || argv[1] != "--filter=blob:none" || argv[2] != "--unshallow" {
+					t.Errorf("devops tip fetch = %v, want --filter=blob:none --unshallow and no --depth", argv)
 				}
 				continue
 			}
