@@ -247,7 +247,9 @@ Service to ClusterIP with no external address, so nothing wider is admitted.
 
 When the images workflow has published a green commit's daemon and polecat
 images as a pair, and the pair is newer than the running commit, the attention
-queue gains a *deploy-pair-ready* item.
+queue gains a *deploy-pair-ready* item. A green commit that changes only
+documentation, markdown, test sources or testdata raises none, since the update
+patrol would not roll it.
 
 Before the check calls a pair ready, it reads the bd commit the green commit's
 `deploy/daemon/image-pins` names. It compares the schema level that commit
