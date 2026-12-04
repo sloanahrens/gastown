@@ -1243,10 +1243,59 @@ func TestClusterRollCheckSeamsMissingStoreUnchanged(t *testing.T) {
 // town a second time.
 func TestClusterRollDepsUseTheTownTheCommandFound(t *testing.T) {
 	t.Parallel()
-	d := clusterRollDepsFor("/town", io.Discard, time.Minute, time.Minute, time.Minute, false)
+	d := clusterRollDepsFor("/town", nil, io.Discard, time.Minute, time.Minute, time.Minute, false)
 
 	got, err := d.apply.render.findTown()
 	if err != nil || got != "/town" {
 		t.Errorf("the render's town = %q, %v, want the /town the command found", got, err)
+	}
+}
+
+// TestClusterRollDepsForWiresThePodHoldStore: the store is built over the exec
+// given, so a Create reaches that exec with the hold path under the town root.
+func TestClusterRollDepsForWiresThePodHoldStore(t *testing.T) {
+	t.Parallel()
+	var argv []string
+	fakePodExec := func(_ context.Context, got []string, _ []byte) ([]byte, int, error) {
+		argv = got
+		return []byte("created\n"), 0, nil
+	}
+	d := clusterRollDepsFor("/town", fakePodExec, io.Discard, time.Minute, time.Minute, time.Minute, false)
+	if d.err != nil || d.store == nil {
+		t.Fatalf("deps error = %v, store nil = %t; want a store and no error", d.err, d.store == nil)
+	}
+	if err := d.store.Create(t.Context(), "owner furiosa\n"); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !slices.Contains(argv, filepath.Join("/town", runnerroll.LandingHoldName)) {
+		t.Errorf("argv %q does not name the hold path under the town root", argv)
+	}
+}
+
+// TestClusterRollDepsForLeavesTheWaitReadsUnwired: with the store built, a real
+// roll still refuses for the two wait reads this command does not wire yet.
+func TestClusterRollDepsForLeavesTheWaitReadsUnwired(t *testing.T) {
+	t.Parallel()
+	fakePodExec := func(context.Context, []string, []byte) ([]byte, int, error) { return nil, 0, nil }
+	d := clusterRollDepsFor("/town", fakePodExec, io.Discard, time.Minute, time.Minute, time.Minute, false)
+
+	if err := d.checkSeams(); err == nil || !strings.Contains(err.Error(), "a real roll needs the landing health read, the run list,") {
+		t.Fatalf("checkSeams = %v, want a refusal naming the landing health read and the run list", err)
+	}
+}
+
+// TestClusterRollDepsForEmptyTownRootRefuses: a town root with no hold store is the
+// deps error, and a real roll refuses on it before it reads the cluster.
+func TestClusterRollDepsForEmptyTownRootRefuses(t *testing.T) {
+	t.Parallel()
+	d := clusterRollDepsFor("", nil, io.Discard, time.Minute, time.Minute, time.Minute, false)
+	d.apply.kubectl = func(context.Context, string, []string, string, ...string) (string, int, error) {
+		t.Error("read the cluster before refusing a set-up error")
+		return "", 0, nil
+	}
+
+	err := runTownClusterRoll(d)
+	if err == nil || !strings.HasPrefix(err.Error(), "the roll cannot be set up") || !strings.Contains(err.Error(), "no town root for the landing hold") {
+		t.Fatalf("err = %v, want \"the roll cannot be set up\" naming the empty town root", err)
 	}
 }
