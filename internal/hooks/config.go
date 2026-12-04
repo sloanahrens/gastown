@@ -1104,7 +1104,9 @@ func runsRetiredGTSubcommand(command string) bool {
 
 // FileModeDropsCommand reports whether a no-bead-access seat must not run a
 // hook command, judged by the first word that is not a leading NAME=value
-// assignment, because such a command reads bead state the seat does not have.
+// assignment. It names only the mail check and mail inbox, which read bead
+// state the seat does not have; the stop hook reads no bead, so a file-mode
+// seat keeps it.
 func FileModeDropsCommand(command string) bool {
 	fields := strings.Fields(command)
 	for len(fields) > 0 && isEnvAssignment(fields[0]) {
@@ -1116,8 +1118,6 @@ func FileModeDropsCommand(command string) bool {
 	switch fields[1] {
 	case "mail":
 		return fields[2] == "check" || fields[2] == "inbox"
-	case "tap":
-		return fields[2] == "polecat-stop-check"
 	}
 	return false
 }
