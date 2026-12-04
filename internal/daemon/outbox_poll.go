@@ -36,6 +36,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
@@ -173,6 +174,9 @@ func (d *Daemon) outboxPollFiling() outboxPollFileFunc {
 // filed only after the stop is recorded (gt-0ghqvp), so the next tick hands it
 // over again, finds the open escalation of the same fingerprint and writes
 // nothing for it (fileSeatEscalation), and records the stop then.
+//
+// An escalation the poll files is also recorded as raised, so the seat end
+// skips the same request (gt-f9wbc8).
 func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPollRequest) error {
 	decoded, err := outbox.Validate(req.Result, req.Notes, req.Bead)
 	if err != nil {
@@ -192,6 +196,11 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 	// whose content changed, or for one an earlier filing refused.
 	if err := outbox.Apply(store, req.Bead, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, "", carried, outbox.OriginTip{}); err != nil {
 		return err
+	}
+	// The key fileSeatEscalation fingerprints the bead by, so the seat end finds it raised.
+	raised := notify.FingerprintLabel(seatEscalationKey(req.Bead, decoded.Escalation.Text))
+	if err := h.d.outboxPollFiledRecord(h.town()).recordRaised(raised); err != nil {
+		h.d.logger.Printf("outbox_poll: seat %s: the escalation is filed, but the poll could not record it as raised, so the seat end may raise it again: %v", req.Seat, err)
 	}
 	if !escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
 		return nil

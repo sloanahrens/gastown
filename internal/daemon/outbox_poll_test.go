@@ -21,6 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -944,6 +945,80 @@ func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 	// the poll writing them here would write them twice.
 	if issue, err := bd.Show("gt-able"); err == nil {
 		t.Errorf("the poll wrote the seat's bead mid-run: %#v", issue)
+	}
+}
+
+// TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation: a filed escalation's key
+// is recorded as raised for the seat end (gt-f9wbc8). A request with no
+// escalation, or one the validator refuses, records no key. A raised-key write
+// that fails is logged, and the escalation is still filed once.
+func TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation(t *testing.T) {
+	t.Parallel()
+	key := notify.FingerprintLabel(seatEscalationKey("gt-able", "HELP: x\n\nSeverity: high"))
+	escalated := `{"bead_id":"gt-able","status":"deferred","escalation":{"text":"HELP: x\n\nSeverity: high"}}`
+	tests := []struct {
+		name, result, wantLog   string
+		breakRecord, wantRaised bool
+		wantFiled               int
+	}{
+		{name: "a filed escalation records its key", result: escalated, wantFiled: 1, wantRaised: true},
+		{name: "no escalation records no key", result: `{"bead_id":"gt-able","status":"deferred"}`},
+		{name: "a refused request records no key", result: `{"bead_id":"gt-other","status":"deferred","escalation":{"text":"HELP: x\n\nSeverity: high"}}`, wantLog: "bead_id is not the bead the seat was given"},
+		{name: "a raised-key write that fails is logged", result: escalated, breakRecord: true, wantFiled: 1, wantLog: "seat sbx-able: the escalation is filed, but the poll could not record it as raised"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			outboxPollSeatRecord(t, town, "sbx-able", "gt-able")
+			exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&tc.result, nil)}}
+			bd := beadsfake.New()
+			var logged bytes.Buffer
+			d := outboxPollTestDaemon(t, true, &logged)
+			d.config.TownRoot, d.prefixRegistryFn = town, rigPrefixes("gastown")
+			d.clock = clockwork.NewFakeClockAt(time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC))
+			d.openRecoveryBeads = func([]string) beads.Client { return bd }
+			if tc.breakRecord {
+				// A dangling symlink for the record directory: no record is read, none is written.
+				dir := filepath.Dir(outboxPollFiledPath(town))
+				if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+					t.Fatalf("creating the record directory's parent: %v", err)
+				}
+				if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), dir); err != nil {
+					t.Fatalf("symlinking the record directory: %v", err)
+				}
+			}
+			// Each tick closes what it filed, so only the poll's own record stops the second tick filing it again.
+			for tick := 1; tick <= 2; tick++ {
+				poll := d.liveOutboxPoll()
+				poll.exec = exec
+				if err := poll.tick(context.Background()); err != nil {
+					t.Fatalf("tick %d: %v", tick, err)
+				}
+				open, err := beads.ListEscalations(bd)
+				if err != nil {
+					t.Fatalf("listing the open escalations: %v", err)
+				}
+				for _, esc := range open {
+					if err := bd.Close(esc.ID); err != nil {
+						t.Fatalf("closing %s: %v", esc.ID, err)
+					}
+				}
+			}
+			if got := outboxPollEscalations(t, bd); len(got) != tc.wantFiled {
+				t.Errorf("the ticks filed %d escalation beads, want %d", len(got), tc.wantFiled)
+			}
+			raised, err := newOutboxPollFiled(outboxPollFiledPath(town)).hasRaised(key)
+			if err != nil {
+				t.Fatalf("reading the raised keys: %v", err)
+			}
+			if raised != tc.wantRaised {
+				t.Errorf("the key is raised %v, want %v", raised, tc.wantRaised)
+			}
+			if got := logged.String(); tc.wantLog == "" && got != "" || tc.wantLog != "" && !strings.Contains(got, tc.wantLog) {
+				t.Errorf("the ticks logged %q, want it to name %q", got, tc.wantLog)
+			}
+		})
 	}
 }
 
