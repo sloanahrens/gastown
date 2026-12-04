@@ -349,8 +349,50 @@ func TestPromotePushesExactlyTheGreenCommitToMainWithTheDeployKey(t *testing.T) 
 	if fetch.remote != fx.p.Target {
 		t.Errorf("fetch remote = %q, want the promote target", fetch.remote)
 	}
-	if strings.Join(fetch.env, " ") != env {
-		t.Errorf("fetch env = %v, want the push's env %v: one identity for the fetch and the push", fetch.env, got.env)
+	// The fetch keeps the bare key environment: the push adds the bitmap config
+	// after it (TestPromotePushNoBitmapKeyEnvStaysFirst), not the fetch.
+	if want := fx.p.keyEnv(); strings.Join(fetch.env, " ") != strings.Join(want, " ") {
+		t.Errorf("fetch env = %v, want the deploy key env %v: one identity for the fetch and the push", fetch.env, want)
+	}
+}
+
+// A push to any rig runs with the key environment, then pack.useBitmaps=false:
+// a bitmap a shallow repository wrote stops short at its boundary (gt-u08cgr).
+func TestPromotePushNoBitmapAnyRig(t *testing.T) {
+	t.Parallel()
+	for _, rig := range []string{"gastown", "devops", "beads"} {
+		t.Run(rig, func(t *testing.T) {
+			t.Parallel()
+			fx := newPromoterFixture(t)
+			fx.p.Rig = rig
+			fx.p.Target = "git@github.com:example/" + rig + ".git"
+			fx.repo.tip = "aaaa1111"
+
+			fx.p.Promote(State{}, "bbbb2222")
+			if len(fx.repo.pushes) != 1 {
+				t.Fatalf("pushes = %+v, want one", fx.repo.pushes)
+			}
+			want := append(fx.p.keyEnv(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=pack.useBitmaps", "GIT_CONFIG_VALUE_0=false")
+			if got := fx.repo.pushes[0].env; !reflect.DeepEqual(got, want) {
+				t.Errorf("push env = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestPromotePushNoBitmapKeyEnvStaysFirst(t *testing.T) {
+	t.Parallel()
+	fx := newPromoterFixture(t)
+	fx.repo.tip = "aaaa1111"
+
+	fx.p.Promote(State{}, "bbbb2222")
+	if len(fx.repo.pushes) != 1 {
+		t.Fatalf("pushes = %+v, want one", fx.repo.pushes)
+	}
+	keyEnv := fx.p.keyEnv()
+	got := fx.repo.pushes[0].env
+	if len(got) < len(keyEnv) || !reflect.DeepEqual(got[:len(keyEnv)], keyEnv) {
+		t.Errorf("push env = %v, want the key environment %v first", got, keyEnv)
 	}
 }
 
