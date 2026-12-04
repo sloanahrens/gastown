@@ -16,12 +16,12 @@ var recordBase = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
 // recordHost is a reap host whose intent-record read (a field the test
 // replaces, never a town write) answers facts or readErr, over an agent bead
-// hooked on hook (or not) and a bead closedID closed at closedAt.
+// hooked on hook (or not) — a decoy the clock must not read — and a bead
+// closedID closed at closedAt.
 func recordHost(t *testing.T, facts seatfacts.Facts, readErr error, hook, closedID string, closedAt time.Time) (*patrolScanHost, *workBD) {
 	t.Helper()
 	bd := newWorkBD(t)
-	agent := beads.Issue{ID: beads.PolecatBeadIDWithPrefix("gt", "gastown", "onyx"),
-		UpdatedAt: recordBase.Format(time.RFC3339)}
+	agent := beads.Issue{ID: beads.PolecatBeadIDWithPrefix("gt", "gastown", "onyx")}
 	if hook != "" {
 		agent.Description = beads.FormatAgentDescription("onyx", &beads.AgentFields{
 			RoleType: constants.RolePolecat, Rig: "gastown", HookBead: hook})
@@ -71,9 +71,9 @@ func TestAgentBeadRetireReapHookRecordOnly(t *testing.T) {
 		close time.Time
 		want  time.Time
 	}{
-		{"a recorded turn answers its work bead", seatfacts.Facts{TurnState: "working", WorkBead: "gt-work"}, "gt-work", recordBase.Add(time.Hour), recordBase.Add(time.Hour)},
-		{"a finished seat answers its last work bead", seatfacts.Facts{TurnState: "done", LastWorkBead: "gt-last"}, "gt-last", recordBase.Add(2 * time.Hour), recordBase.Add(2 * time.Hour)},
-		{"a silent record answers none, not the agent bead's hook", seatfacts.Facts{}, "gt-hook", recordBase.Add(3 * time.Hour), recordBase},
+		{"a recorded turn answers its work bead", seatfacts.Facts{UpdatedAt: recordBase, TurnState: "working", WorkBead: "gt-work"}, "gt-work", recordBase.Add(time.Hour), recordBase.Add(time.Hour)},
+		{"a finished seat answers its last work bead", seatfacts.Facts{UpdatedAt: recordBase, TurnState: "done", LastWorkBead: "gt-last"}, "gt-last", recordBase.Add(2 * time.Hour), recordBase.Add(2 * time.Hour)},
+		{"a silent record answers none, not the agent bead's hook", seatfacts.Facts{UpdatedAt: recordBase}, "gt-hook", recordBase.Add(3 * time.Hour), recordBase},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestAgentBeadRetireReapHookRecordOnly(t *testing.T) {
 func TestAgentBeadRetireReapHookUnreadable(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("the intent record is unreadable")
-	h, bd := recordHost(t, seatfacts.Facts{}, readErr, "gt-hook", "gt-hook", recordBase.Add(3*time.Hour))
+	h, bd := recordHost(t, seatfacts.Facts{UpdatedAt: recordBase}, readErr, "gt-hook", "gt-hook", recordBase.Add(3*time.Hour))
 	got, err := h.IdleSince("gastown", "onyx")
 	if !errors.Is(err, readErr) || !got.IsZero() {
 		t.Fatalf("IdleSince = %v, %v, want the zero time and %v", got, err, readErr)
