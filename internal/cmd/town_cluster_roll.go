@@ -65,9 +65,9 @@ which works while the daemon is down.
 The hold is released on every exit path, SIGINT and SIGTERM included, so a
 failed apply, rollout or Ready wait releases it and exits non-zero.
 
-A real roll needs the landing hold store and the two wait reads; this build
-wires neither, so it refuses before taking the hold and --dry-run is the ready
-path. Run it in the town root.
+A real roll takes the landing hold, waits for the landing pass in flight and
+the gate and post-land runs, and only then applies; --dry-run takes no hold and
+writes nothing. Run it in the town root.
 
 Examples:
   gt town cluster roll --dry-run

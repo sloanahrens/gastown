@@ -1366,3 +1366,29 @@ func TestClusterRollDepsForEmptyTownRootRefuses(t *testing.T) {
 		t.Fatalf("err = %v, want \"the roll cannot be set up\" naming the empty town root", err)
 	}
 }
+
+// TestClusterRollHelpTakesTheHoldAndTheWaits pins the help sentence a real roll
+// shows now the hold and waits are wired (gt-llht88): it takes the hold and
+// waits, and --dry-run takes nothing.
+func TestClusterRollHelpTakesTheHoldAndTheWaits(t *testing.T) {
+	t.Parallel()
+	// The sentence is the paragraph before the examples, which ends the help.
+	paragraphs := strings.Split(townClusterRollCmd.Long, "\n\n")
+	sentence := paragraphs[len(paragraphs)-2]
+	if !strings.HasPrefix(sentence, "A real roll") {
+		t.Fatalf("the help paragraph before the examples = %q, want the sentence on what a real roll does", sentence)
+	}
+	cases := []struct {
+		text    string
+		contain bool
+	}{
+		{"wires neither", false},
+		{"--dry-run takes no hold", true},
+		{"the landing hold", true},
+	}
+	for _, tc := range cases {
+		if got := strings.Contains(sentence, tc.text); got != tc.contain {
+			t.Errorf("the sentence contains %q = %t, want %t", tc.text, got, tc.contain)
+		}
+	}
+}
