@@ -170,7 +170,9 @@ func TestQueuePartitionCoversEveryReadyBeadOnce(t *testing.T) {
 // back: their seven counts sum to the ready total, each chip filters the list to
 // exactly its own beads, and a second click clears it. The town store's piece
 // chip lists the town's ready beads, as the store chip beside it does; the
-// shape chips never count them (gt-xwul0).
+// shape chips never count them (gt-xwul0). Each listed row wears the piece it
+// is counted in: the claimed bead is tagged "claimed", not the "held" its
+// shape would give it, and a hold-labelled bead is tagged "held" (gt-ejkvre).
 func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 	t.Parallel()
 
@@ -190,6 +192,8 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 		{"held", false, []string{"gt-held"}},
 		{"town store", true, []string{"hq-town"}},
 	}
+	// A row's tag wears the piece, so a claimed bead is not tagged "held" (gt-ejkvre).
+	rowTag := map[string]string{"claimed": "claimed", "held": "held"}
 	sum := 0
 	for _, c := range cases {
 		got := chipNamed(t, chips, c.chip)
@@ -217,6 +221,15 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 		}
 		if got := queueRowIDs(t, dom); !slices.Equal(got, c.rows) {
 			t.Errorf("the %q chip lists %q, want %q", c.chip, got, c.rows)
+		}
+		if want := rowTag[c.chip]; want != "" {
+			rows := queueRows(t, dom)
+			if len(rows) != 1 {
+				t.Fatalf("the %q chip draws %d rows, want one", c.chip, len(rows))
+			}
+			if tag, ok := leafSaying(rows[0], "tag", want); !ok || tag.Text != want {
+				t.Errorf("the %s row's tag reads %q, want %q", c.rows[0], tag.Text, want)
+			}
 		}
 		if c.exact {
 			clickQueueChipExact(t, dom, c.chip)
