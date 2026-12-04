@@ -1946,3 +1946,78 @@ func TestPatrolScanSandboxRecordsHookedSeatOutboxIsApplied(t *testing.T) {
 		t.Errorf("log = %q, want it to name %q", r.logs.String(), want)
 	}
 }
+
+// A held, ended sandbox whose seat still hooks its bead copies and applies
+// nothing while the ended marker is unset (gt-1r2ey0).
+func TestPatrolScanSandboxRecordsHookedSeatMarkerUnsetAppliesNothing(t *testing.T) {
+	t.Parallel()
+	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: false, hook: endBead})
+	seedEndedSeatBead(t, r)
+	r.host.patrolScanSandboxRecords()
+	issue, err := r.agents.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.order) != 0 || issue.Notes != "" || beads.HasLabel(issue, land.LabelReadyToLand) || !r.recorded() {
+		t.Errorf("order = %v, notes = %q, labels = %v, record kept = %v: the outbox was copied or applied with the ended marker unset", r.order, issue.Notes, issue.Labels, r.recorded())
+	}
+}
+
+// A failed copy of a held, ended sandbox's outbox logs why it is not applied,
+// naming the record, and keeps the seat with the hook reason (gt-1r2ey0).
+func TestPatrolScanSandboxRecordsHookedSeatCopyErrorLogsTheReason(t *testing.T) {
+	t.Parallel()
+	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead, copyErr: errors.New("exec: transport error")})
+	r.host.patrolScanSandboxRecords()
+	for _, want := range []string{
+		"patrol_scan: sandbox record " + recordReapSession + ": its ended seat's outbox is not applied: " + outboxNotCopiedReason + ": exec: transport error",
+		"hook_bead=" + endBead + " is still set",
+	} {
+		if !strings.Contains(r.logs.String(), want) {
+			t.Errorf("log = %q, want it to contain %q", r.logs.String(), want)
+		}
+	}
+	if !r.recorded() || strings.Join(r.order, ",") != "copy" {
+		t.Errorf("order = %v, record kept = %v: want only the failed copy, with the record kept", r.order, r.recorded())
+	}
+}
+
+// An unreadable intent record of a held, ended sandbox copies nothing and keeps
+// the sandbox and its record with the read's error: the hook is unknown
+// (gt-1r2ey0).
+func TestPatrolScanSandboxRecordsHookedSeatUnreadableIntentCopiesNothing(t *testing.T) {
+	t.Parallel()
+	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, agentErr: errors.New("dolt unavailable")})
+	r.host.patrolScanSandboxRecords()
+	if len(r.order) != 0 || !r.recorded() {
+		t.Errorf("order = %v, record kept = %v: an unreadable intent record copies nothing and keeps the record", r.order, r.recorded())
+	}
+	if want := "kept: cannot read its intent record: "; !strings.Contains(r.logs.String(), want) {
+		t.Errorf("log = %q, want it to contain %q", r.logs.String(), want)
+	}
+}
+
+// A second patrol pass over an outbox an earlier pass applied to a hooked, ended
+// seat writes no second READY TO LAND block and no second ready label
+// (gt-1r2ey0).
+func TestPatrolScanSandboxRecordsHookedSeatSecondPassWritesNothingAgain(t *testing.T) {
+	t.Parallel()
+	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
+	seedEndedSeatBead(t, r)
+	endedSeatOutboxCopy(r, endedSeatSubmission(), "the seat's note\n")
+	r.host.patrolScanSandboxRecords()
+	r.host.patrolScanSandboxRecords()
+	issue, err := r.agents.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := 0
+	for _, l := range issue.Labels {
+		if l == land.LabelReadyToLand {
+			labels++
+		}
+	}
+	if got := strings.Count(issue.Notes, land.ReadyNoteMarker); got != 1 || labels != 1 {
+		t.Errorf("after two passes: %d %s blocks and %d %s labels, want 1 of each", got, land.ReadyNoteMarker, labels, land.LabelReadyToLand)
+	}
+}

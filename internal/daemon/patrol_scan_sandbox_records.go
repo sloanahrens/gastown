@@ -499,7 +499,9 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 			// holds the seat lock (endHeldSandbox), as the landing's end does. The
 			// apply's reason is logged by gt-1r2ey0; the sandbox and the record are
 			// kept either way.
-			_ = h.applyEndedSeatOutbox(rec, fields.HookBead)
+			if reason := h.applyEndedSeatOutbox(rec, fields.HookBead); reason != "" {
+				h.d.logger.Printf("patrol_scan: sandbox record %s: its ended seat's outbox is not applied: %s", name, reason)
+			}
 			return "hook_bead=" + fields.HookBead + " is still set"
 		}
 		if reason := h.copySeatOutboxFor(rec); reason != "" {
