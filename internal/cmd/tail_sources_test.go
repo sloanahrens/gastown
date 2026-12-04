@@ -1143,7 +1143,7 @@ func TestTailDeploySourceFirstReadHidesTheSummary(t *testing.T) {
 	track = newTailDeploys(fixedNow, ancestry, from)
 	s := &tailDeploySource{inner: &daemonSource{dir: dir, cutoff: track.logCutoff(from), loc: tailTestLoc, now: fixedNow}, track: track, from: from}
 	s.Poll()
-	if len(duringGits) != 1 || duringGits[0] != (tailDeploySummary{}) {
+	if len(duringGits) != 1 || !reflect.DeepEqual(duringGits[0], tailDeploySummary{}) {
 		t.Fatalf("snapshot during the first poll = %+v; want the zero summary", duringGits)
 	}
 	if snap := track.snapshot(); snap.Landed != 1 || snap.Waiting != 0 {
@@ -1156,7 +1156,7 @@ func TestTailDeploySourceFirstReadHidesTheSummary(t *testing.T) {
 			"2026/09/30 08:20:00 landing_worker: [land] gt-2: landed 3333cccc on origin/main (patch-id 9f)\n"+
 			"2026/09/30 08:25:00 upgrade-restart: running 2222bbbb covers marker 2222bbbb; cleared\n")
 	s.Poll()
-	if len(duringGits) != 2 || duringGits[1] == (tailDeploySummary{}) {
+	if len(duringGits) != 2 || reflect.DeepEqual(duringGits[1], tailDeploySummary{}) {
 		t.Fatalf("snapshot during a later poll = %+v; want the figures", duringGits)
 	}
 
@@ -1167,7 +1167,7 @@ func TestTailDeploySourceFirstReadHidesTheSummary(t *testing.T) {
 	failing := &tailDeploySource{inner: &daemonSource{dir: empty, cutoff: other.logCutoff(from), loc: tailTestLoc, now: fixedNow}, track: other, from: from}
 	failing.Poll()
 	other.observe([]tailLine{daemonAt("2026-09-30T13:05:00Z", "landing_worker: [land] gt-3: landed 4444dddd on origin/main (patch-id aa)")})
-	if snap := other.snapshot(); snap != (tailDeploySummary{}) {
+	if snap := other.snapshot(); !reflect.DeepEqual(snap, tailDeploySummary{}) {
 		t.Fatalf("snapshot after a failed first read = %+v; want the zero summary", snap)
 	}
 	appendFile(t, filepath.Join(empty, "daemon.log"), "2026/09/30 08:20:00 hm witness started\n")

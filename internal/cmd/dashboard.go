@@ -810,14 +810,22 @@ func dashboardSummary(townRoot string, deploys *tailDeploys, recs *dashLandings,
 			m := d.MedianMin
 			s.MedianDeployMin = &m
 		}
-		w := d.Waiting
-		s.DeployWaiting = &w
+		applyDeployWaiting(&s, d)
 		if d.HasOldest {
 			sec := int64(d.OldestWaiting / time.Second)
 			s.OldestDeploySec = &sec
 		}
 	}
 	return s
+}
+
+// applyDeployWaiting copies the tracker's waiting figures into the summary: the
+// count and the ids it counts, oldest first. It is separate from
+// dashboardSummary so a test drives the copy without that function's readers.
+func applyDeployWaiting(s *dashboard.Summary, d tailDeploySummary) {
+	w := d.Waiting
+	s.DeployWaiting = &w
+	s.DeployWaitingBeads = d.WaitingBeads
 }
 
 // dashboardPolecats fills the summary's polecat table from the seats. The seats
