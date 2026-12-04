@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -624,5 +625,79 @@ func TestDashboardDeploys_ReadsBackToTheLandingsTable(t *testing.T) {
 	}
 	if age := time.Since(track.logCutoff(cutoff)); age < trendHours*time.Hour-time.Minute || age > trendHours*time.Hour+time.Minute {
 		t.Fatalf("logCutoff = %v back; want the table's whole %v", age, trendHours*time.Hour)
+	}
+}
+
+// TestSnapshotNamesTheWaitingBeads: the summary carries the ids of the beads
+// its Waiting count names, oldest first and capped at
+// dashboard.DeployWaitingBeadsMax, while Waiting itself stays the whole count
+// (gt-becesk).
+func TestSnapshotNamesTheWaitingBeads(t *testing.T) {
+	t.Parallel()
+
+	t.Run("middle landing deployed", func(t *testing.T) {
+		t.Parallel()
+		track := newTailDeploys(fixedNow, fakeTailAncestry("2222bbbb dddddddd"), at("2026-09-30T13:00:00Z"))
+		track.observe([]tailLine{
+			daemonAt("2026-09-30T13:01:00Z", "landing_worker: [land] gt-1: landed 1111aaaa on origin/main (patch-id 1)"),
+			daemonAt("2026-09-30T13:02:00Z", "landing_worker: [land] gt-2: landed 2222bbbb on origin/main (patch-id 2)"),
+			daemonAt("2026-09-30T13:03:00Z", "landing_worker: [land] gt-3: landed 3333cccc on origin/main (patch-id 3)"),
+			daemonAt("2026-09-30T13:04:00Z", "upgrade-restart: running dddddddd covers marker dddddddd; cleared"),
+		})
+		s := track.snapshot()
+		if s.Waiting != 2 || !reflect.DeepEqual(s.WaitingBeads, []string{"gt-1", "gt-3"}) {
+			t.Fatalf("snapshot = Waiting %d, ids %v; want gt-1 and gt-3 waiting", s.Waiting, s.WaitingBeads)
+		}
+	})
+
+	t.Run("count above the cap", func(t *testing.T) {
+		t.Parallel()
+		base := at("2026-09-30T13:00:00Z")
+		track := newTailDeploys(fixedNow, fakeTailAncestry(), base)
+		var lines []tailLine
+		var want []string
+		for i := 1; i <= dashboard.DeployWaitingBeadsMax+5; i++ {
+			bead := fmt.Sprintf("gt-%d", i)
+			lines = append(lines, daemonAt(
+				base.Add(time.Duration(i)*time.Minute).Format(time.RFC3339),
+				fmt.Sprintf("landing_worker: [land] %s: landed %08x on origin/main (patch-id %d)", bead, i, i)))
+			if i <= dashboard.DeployWaitingBeadsMax {
+				want = append(want, bead)
+			}
+		}
+		track.observe(lines)
+		s := track.snapshot()
+		total := dashboard.DeployWaitingBeadsMax + 5
+		if s.Waiting != total || !reflect.DeepEqual(s.WaitingBeads, want) {
+			t.Fatalf("snapshot = Waiting %d, %d ids; want waiting %d with the oldest %d",
+				s.Waiting, len(s.WaitingBeads), total, dashboard.DeployWaitingBeadsMax)
+		}
+	})
+
+	t.Run("no bead waiting", func(t *testing.T) {
+		t.Parallel()
+		track := newTailDeploys(fixedNow, fakeTailAncestry("1111aaaa 2222bbbb"), at("2026-09-30T13:00:00Z"))
+		track.observe([]tailLine{
+			daemonAt("2026-09-30T13:01:00Z", "landing_worker: [land] gt-1: landed 1111aaaa on origin/main (patch-id 1)"),
+			daemonAt("2026-09-30T13:02:00Z", "upgrade-restart: running 2222bbbb covers marker 2222bbbb; cleared"),
+		})
+		if s := track.snapshot(); s.Waiting != 0 || len(s.WaitingBeads) != 0 {
+			t.Fatalf("snapshot = Waiting %d, ids %v; want none waiting", s.Waiting, s.WaitingBeads)
+		}
+	})
+}
+
+// TestApplyDeployWaitingCarriesTheIds: dashboardSummary's copy of the waiting
+// figures is the pure helper, so a unit test drives it without the readers
+// that reach real processes (gt-becesk).
+func TestApplyDeployWaitingCarriesTheIds(t *testing.T) {
+	t.Parallel()
+	var s dashboard.Summary
+	applyDeployWaiting(&s, tailDeploySummary{Waiting: 2, WaitingBeads: []string{"gt-1", "gt-3"}})
+	if s.DeployWaiting == nil || *s.DeployWaiting != 2 {
+		t.Fatalf("DeployWaiting = %v; want 2", s.DeployWaiting)
+	}
+	if !reflect.DeepEqual(s.DeployWaitingBeads, []string{"gt-1", "gt-3"}) {
+		t.Fatalf("DeployWaitingBeads = %v; want gt-1 and gt-3", s.DeployWaitingBeads)
 	}
 }

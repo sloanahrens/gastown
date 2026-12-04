@@ -251,6 +251,9 @@ func (r ReadStatus) StaleNow(now time.Time) bool {
 	return r.Every > 0 && now.Sub(r.At) > time.Duration(r.Every*float64(readStaleFactor)*float64(time.Second))
 }
 
+// DeployWaitingBeadsMax is the most ids DeployWaitingBeads carries.
+const DeployWaitingBeadsMax = 20
+
 // Summary is the slow-changing state of the town. A pointer or zero field the
 // reader could not fill is left out of the page rather than shown as zero.
 type Summary struct {
@@ -270,7 +273,10 @@ type Summary struct {
 
 	MedianDeployMin *float64 `json:"median_deploy_min,omitempty"`
 	DeployWaiting   *int     `json:"deploy_waiting,omitempty"`
-	OldestDeploySec *int64   `json:"oldest_deploy_waiting_sec,omitempty"`
+	// DeployWaitingBeads are the ids of the beads deploy_waiting counts, oldest
+	// first, at most DeployWaitingBeadsMax (gt-becesk).
+	DeployWaitingBeads []string `json:"deploy_waiting_beads,omitempty"`
+	OldestDeploySec    *int64   `json:"oldest_deploy_waiting_sec,omitempty"`
 
 	// SeatsError says the seats reader failed on this poll: Polecats holds no
 	// reading, which the hub reads as "keep the previous seats" rather than as a

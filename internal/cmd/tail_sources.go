@@ -1878,6 +1878,10 @@ type tailDeploySummary struct {
 	Waiting       int
 	OldestWaiting time.Duration
 	HasOldest     bool
+
+	// WaitingBeads holds the ids of the beads Waiting counts, oldest first,
+	// capped at dashboard.DeployWaitingBeadsMax (gt-becesk).
+	WaitingBeads []string
 }
 
 // snapshot reads the tracker's state: the median dispatched-to-deployed
@@ -1909,6 +1913,9 @@ func (t *tailDeploys) snapshot() tailDeploySummary {
 		s.Landed++
 		if r.deployed.IsZero() {
 			s.Waiting++
+			if len(s.WaitingBeads) < dashboard.DeployWaitingBeadsMax {
+				s.WaitingBeads = append(s.WaitingBeads, bead)
+			}
 			if age := now.Sub(r.landed); !s.HasOldest || age > s.OldestWaiting {
 				s.OldestWaiting, s.HasOldest = age, true
 			}
