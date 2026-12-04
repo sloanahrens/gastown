@@ -822,6 +822,17 @@ function seatFacts(m) {
   return out;
 }
 
+// oldestWaiting names the oldest beads the awaiting fact counts, up to five, and
+// how many the count holds past them. A summary without the ids (an older
+// server) draws no list, so its tip stays what it was.
+function oldestWaiting(sm) {
+  const ids = Array.isArray(sm.deploy_waiting_beads) ? sm.deploy_waiting_beads : [];
+  if (!ids.length) return "";
+  const shown = ids.slice(0, 5);
+  const more = sm.deploy_waiting - shown.length;
+  return " · oldest: " + shown.join(", ") + (more > 0 ? " and " + more + " more" : "");
+}
+
 // renderStrip is the page's one status strip, and the whole of its top: the
 // day's shape and what needs the operator as one line of facts, each drawn once
 // from the reader that owns it — the landings off the Landings pane's own
@@ -956,7 +967,7 @@ function renderStrip(s) {
   fact(box, sm.median_deploy_min == null ? "–" : Math.round(sm.median_deploy_min) + "m", "to ship",
     {cls: sm.median_deploy_min == null ? "" : "v", tip: "the median dispatch→deploy" + (sm.deploy_waiting ? " · " + sm.deploy_waiting + " landed and awaiting a daemon roll" : "")});
   if (sm.deploy_waiting > 0) fact(box, String(sm.deploy_waiting), "awaiting daemon roll",
-    {tip: "gastown beads that landed and are not yet in the running daemon's build: the next daemon restart that installs a build containing them ships them. App rigs' staging deploys are in the Deploys block and are not counted here"});
+    {tip: "gastown beads that landed and are not yet in the running daemon's build: the next daemon restart that installs a build containing them ships them. App rigs' staging deploys are in the Deploys block and are not counted here" + oldestWaiting(sm)});
 }
 
 // The models line opens the seat table and the model-per-role table the strip's
