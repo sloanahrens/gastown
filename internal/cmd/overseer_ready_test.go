@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
@@ -46,6 +47,28 @@ func TestOverseerBacklogCountsTheReadyBoard(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Fatalf("overseerBacklog count = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCountUnheldCandidates(t *testing.T) {
+	t.Parallel()
+	candidates := []specCandidate{{Spec: specdispatch.Spec{ID: "gt-abc"}}, {Spec: specdispatch.Spec{ID: "gt-def"}}, {Spec: specdispatch.Spec{ID: "gt-ghi"}}}
+	tests := []struct {
+		name    string
+		records []session.SandboxRecord
+		want    int
+	}{
+		{"a candidate named by a record's branch is not counted", []session.SandboxRecord{{Branch: "polecat/capable/gt-abc"}}, 2},
+		{"a longer id sharing the prefix names another bead", []session.SandboxRecord{{Branch: "polecat/capable/gt-abcd"}}, 3},
+		{"no records counts every candidate", nil, 3},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := countUnheldCandidates(candidates, tc.records); got != tc.want {
+				t.Fatalf("countUnheldCandidates = %d, want %d", got, tc.want)
 			}
 		})
 	}
