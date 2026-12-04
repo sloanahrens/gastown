@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,11 +257,61 @@ func copyDir(src, dst string) error {
 		return err
 	}
 
+	// The source checkout never builds bin/, so keep the runtime's builds (gt-0wbp2t).
+	carrier := buildCarrier{fsys: os.DirFS(dst), copyFile: copyFile}
+	if err := carrier.carry(src, dst, tmpDir); err != nil {
+		return fmt.Errorf("carrying build outputs: %w", err)
+	}
+
 	// Atomic swap: remove old dst, rename temp into place.
 	if err := os.RemoveAll(dst); err != nil {
 		return fmt.Errorf("removing old destination: %w", err)
 	}
 	return os.Rename(tmpDir, dst)
+}
+
+// buildCarrier carries a runtime copy's build outputs across the swap in
+// copyDir. Its reads go through fsys (rooted at the runtime copy) and
+// copyFile, so a test can make either fail on any filesystem, root included.
+type buildCarrier struct {
+	fsys     fs.FS
+	copyFile func(from, to string) error
+}
+
+// carry copies into tmp the regular files under dst/bin that src does not have
+// at the same path. The swap in copyDir would otherwise drop builds the source
+// never made. A file src also has is left to src, and symlinks and
+// directories are not carried.
+func (c buildCarrier) carry(src, dst, tmp string) error {
+	info, err := os.Lstat(filepath.Join(dst, "bin"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return nil // a symlink or file named bin holds no build outputs
+	}
+	return fs.WalkDir(c.fsys, "bin", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		name := filepath.FromSlash(p)
+		if _, err := os.Lstat(filepath.Join(src, name)); err == nil {
+			return nil // the source ships this file, so the source wins
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		out := filepath.Join(tmp, name)
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		return c.copyFile(filepath.Join(dst, name), out)
+	})
 }
 
 func copyFile(src, dst string) error {
