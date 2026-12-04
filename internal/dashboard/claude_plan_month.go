@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -20,8 +19,8 @@ import (
 
 // The Claude plan's month rollup folds the weekly windows into the plan's own
 // billing month, which runs from one renewal day to the next, so the operator
-// can see whether a $200 plan is the right size (gt-bcq4m). Closed windows are
-// recorded in weeks.jsonl beside the samples, so the rollup outlives the series.
+// can see whether a $200 plan is the right size (gt-bcq4m). The daemon records
+// the closed windows in weeks.jsonl; the reader only reads that history (gt-3a3ave).
 
 const (
 	// ClaudePlanDefaultRenewalDay is the renewal day when the operator names none.
@@ -36,11 +35,6 @@ const (
 
 	// claudePlanMaxWeekLineBytes caps one history row; a real row is under a hundred bytes.
 	claudePlanMaxWeekLineBytes = 64 << 10
-
-	// claudePlanTrimSlackDays is how far past the retention the oldest sample
-	// must be before the series is rewritten, so the rewrite runs about once a
-	// week rather than on every poll once the series is full.
-	claudePlanTrimSlackDays = 7
 )
 
 // ClaudePlanWeek is one weekly window as the rollup reads it.
@@ -307,57 +301,36 @@ func claudePlanWindowInstants(samples []ClaudePlanSample) []int64 {
 	return instants
 }
 
-// claudePlanWeeks is the history the rollup reads: the recorded windows plus the
-// window the newest reading is in. Windows whose reset has passed are recorded
-// on the first poll that meets them.
+// claudePlanWeeks is the history the rollup reads: the recorded windows, the
+// windows the samples name, and the window the newest reading is in. The daemon
+// records the closed windows, so this only folds them in with the series.
 //
 // A window both name is closed at the larger figure, since within a window the
-// percentage only rises. The rows appended to the file are unchanged.
+// percentage only rises.
 //
-// The returned error says the history could not be read or a closeout could not
-// be written; the weeks are still the best the poll can answer. An unreadable
-// history is never appended to, since every window in the samples would look new.
-// A closeout the filesystem refuses as read-only is not an error: a read-only
-// town's history is written by the daemon, so the refusal is that writer's state.
+// The returned error says the history could not be read; the weeks, still the
+// best the poll can answer, are returned beside it.
 func (r *ClaudePlanReader) claudePlanWeeks(samples []ClaudePlanSample, now time.Time) ([]ClaudePlanWeek, error) {
-	return r.claudePlanWeeksWith(samples, now, appendClaudePlanWeeks)
-}
-
-// claudePlanWeeksWith is claudePlanWeeks with its closeout append injected, so a
-// test refuses the append the way a read-only town does without a read-only
-// mount. The append runs only when the history read succeeded.
-func (r *ClaudePlanReader) claudePlanWeeksWith(samples []ClaudePlanSample, now time.Time, appendWeeks func(path string, weeks []ClaudePlanWeek) error) ([]ClaudePlanWeek, error) {
 	history, readErr := r.readHistory()
 	weeks := claudePlanWeeksFromSamples(samples)
 	weeks = append(claudePlanCarriedWeeks(samples, weeks, history, now), weeks...)
 	sort.SliceStable(weeks, func(i, j int) bool { return weeks[i].ResetsAt < weeks[j].ResetsAt })
-	var fresh []ClaudePlanWeek
 	for _, w := range weeks {
 		if i := claudePlanWeekIndex(history, w); i >= 0 {
 			history[i].FinalPct = max(history[i].FinalPct, w.FinalPct)
 			continue
 		}
-		switch {
-		case w.ResetsAt > now.Unix():
+		if w.ResetsAt > now.Unix() {
 			w.InProgress = true
-		case readErr == nil:
-			fresh = append(fresh, w)
 		}
 		history = append(history, w)
 	}
-	if len(fresh) == 0 {
-		return history, readErr
-	}
-	appendErr := appendWeeks(r.historyPath, fresh)
-	if IsReadOnlyErr(appendErr) {
-		appendErr = nil
-	}
-	return history, errors.Join(readErr, appendErr)
+	return history, readErr
 }
 
 // readHistory is the closeouts on record: the series-side file's and, when the
-// reader appends elsewhere, the file at historyPath's, each window once. An
-// error from either read is returned, and the caller then appends nothing.
+// reader reads another, the file at historyPath's, each window once. An error
+// from either read is returned beside the rows the other gave.
 func (r *ClaudePlanReader) readHistory() ([]ClaudePlanWeek, error) {
 	history, err := readClaudePlanWeeks(r.seriesHistoryPath)
 	if r.historyPath == r.seriesHistoryPath {
@@ -561,115 +534,7 @@ func readClaudePlanWeeks(path string) ([]ClaudePlanWeek, error) {
 	return weeks, nil
 }
 
-// appendClaudePlanWeeks adds the rows to the history in one O_APPEND write, so
-// rows from concurrent appenders interleave whole.
-func appendClaudePlanWeeks(path string, weeks []ClaudePlanWeek) error {
-	var buf bytes.Buffer
-	for _, week := range weeks {
-		line, err := json.Marshal(week)
-		if err != nil {
-			return err
-		}
-		buf.Write(append(line, '\n'))
-	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(buf.Bytes()); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
-}
-
 // claudePlanWeeksPath is the history beside the series at samplesPath.
 func claudePlanWeeksPath(samplesPath string) string {
 	return filepath.Join(filepath.Dir(samplesPath), claudePlanWeeksFile)
-}
-
-// trimClaudePlanSamplesHook rewrites the series without the lines older than
-// cutoff once its oldest line is claudePlanTrimSlackDays past it, and does
-// nothing before then.
-//
-// The status line appends to the same path, so the rewrite is a rename. An
-// append that opened the old file before the rename lands in the old inode,
-// which f still holds: the bytes f yields after the rename are re-appended to
-// the new file. Only a write delayed past that read is lost.
-//
-// beforeRewrite runs between the read and the rewrite, so a test can append in
-// that window; an error it returns ends the trim and is the trim's, which is how
-// a test drives the refusal a read-only mount gives without one (gt-wndup3).
-func trimClaudePlanSamplesHook(path string, cutoff time.Time, beforeRewrite func() error) error {
-	oldest, ok, err := oldestClaudePlanSample(path)
-	if err != nil {
-		return err
-	}
-	if !ok || oldest >= cutoff.Add(-claudePlanTrimSlackDays*24*time.Hour).Unix() {
-		return nil
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	var kept []byte
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 4096), claudePlanMaxLineBytes)
-	for sc.Scan() {
-		var s ClaudePlanSample
-		// An undatable line is a torn append and goes with the old ones.
-		if err := json.Unmarshal(sc.Bytes(), &s); err != nil || s.T < cutoff.Unix() {
-			continue
-		}
-		kept = append(append(kept, sc.Bytes()...), '\n')
-	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	if beforeRewrite != nil {
-		if err := beforeRewrite(); err != nil {
-			return err
-		}
-	}
-	if err := atomicfile.WriteFile(path, kept, info.Mode().Perm()); err != nil {
-		return err
-	}
-	orphaned, err := io.ReadAll(f)
-	if err != nil || len(orphaned) == 0 {
-		return err
-	}
-	out, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		return err
-	}
-	if _, err := out.Write(orphaned); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
-}
-
-// oldestClaudePlanSample is the instant of the series' first dated line, read
-// from the head of the file, and false when the head holds none. A missing
-// series is an error, not an empty one.
-func oldestClaudePlanSample(path string) (int64, bool, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, false, err
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(io.LimitReader(f, claudePlanTailBytes))
-	sc.Buffer(make([]byte, 0, 4096), claudePlanMaxLineBytes)
-	for sc.Scan() {
-		var s ClaudePlanSample
-		if err := json.Unmarshal(sc.Bytes(), &s); err == nil && s.T > 0 {
-			return s.T, true, nil
-		}
-	}
-	return 0, false, sc.Err()
 }

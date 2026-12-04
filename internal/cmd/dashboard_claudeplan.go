@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -48,8 +47,8 @@ func dashboardClaudePlanPath(townRoot string) string {
 
 // dashboardClaudePlanWeeksPath is the town's weekly closeout history: one JSON
 // line per closed week, beside dashboardClaudePlanPath. The series may be read
-// from the home directory, which the pod mounts read-only, so the closeouts are
-// appended here whichever series file answers (gt-rk08p0).
+// from the home directory, which the pod mounts read-only, so the history is
+// read here whichever series file answers (gt-rk08p0).
 func dashboardClaudePlanWeeksPath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "claude-plan", "weeks.jsonl")
 }
@@ -141,13 +140,6 @@ func newDashboardClaudePlanRead(townRoot string, rows costSamplesRead, home func
 		at := now()
 		file := resolveClaudePlanFile(townRoot, home, stat, whyLog)
 		weeks := dashboardClaudePlanWeeksPath(townRoot)
-		// The reader makes the history's directory only when the rows answer, so a
-		// town whose runtime directory does not exist yet would fail its closeout
-		// here. A failed mkdir is logged and surfaces as the reader's state_error
-		// when the append then fails.
-		if err := os.MkdirAll(filepath.Dir(weeks), 0o755); err != nil {
-			whyLog.claudePlanSeries(file, fmt.Sprintf("weekly history directory: %v", err))
-		}
 		read := newDashboardClaudePlanReader(file, usage, planUSDMonth).WithRenewalDay(renewalDay).
 			WithHistoryPath(weeks)
 		samples, unusable, err := claudePlanRowSamples(rows, at)
