@@ -1543,6 +1543,7 @@ function renderBeads(s, force) {
   paintsRead(box, $("beadsnote"), rQueue);
   const parts = [];
   if (q) parts.push(neverRead(q.at) ? "queue never read" : "queue read " + age(q.at) + " ago");
+  if (q && !neverRead(q.verdicts_at)) parts.push("dispatcher tick " + age(q.verdicts_at) + " ago");
   if (rQueue && rQueue.stale) parts.push(rQueue.error ? "the queue read failed" : "the queue read is old");
   $("beadsnote").textContent = parts.join(" · ");
 
