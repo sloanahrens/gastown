@@ -165,6 +165,9 @@ type clusterRenderFlags struct {
 	trackerBackup       bool
 	trackerBackupImage  string
 	daemonBdGatewayURL  string
+	// noDaemonTrackerURL keeps TRACKER_URL off the daemon container while trackerd
+	// renders; it needs tracker.
+	noDaemonTrackerURL bool
 	// daemonBdGatewayURLSet is whether the flag was named at all, so an empty value
 	// is refused rather than read as absent.
 	daemonBdGatewayURLSet bool
@@ -360,6 +363,8 @@ func init() {
 		"also write trackerd's Service and Deployment beside the daemon's; it needs --tracker-dsn-secret and --proxy-image (a live render only)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.trackerDSNSecret, "tracker-dsn-secret", "",
 		"the name of the Secret whose dsn key holds the tracker's connection string; the render prints the name and never reads the DSN; it needs --tracker")
+	townClusterRenderCmd.Flags().BoolVar(&clusterRender.noDaemonTrackerURL, "no-daemon-tracker-url", false,
+		"the daemon container carries no TRACKER_URL although trackerd renders; needs --tracker")
 
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.trackerBackup, "tracker-backup", false,
 		"also write the nightly tracker dump beside trackerd: the tracker-backup claim and its CronJob, after trackerd's Deployment; it needs --tracker and --tracker-backup-image")
@@ -484,6 +489,8 @@ func (f clusterRenderFlags) validate() error {
 		return errors.New("--tracker-backup needs --tracker: the dump reads the DSN trackerd reads, so name --tracker with it, or drop the flag")
 	case f.trackerBackup && strings.TrimSpace(f.trackerBackupImage) == "":
 		return errors.New("--tracker-backup needs --tracker-backup-image: name the postgres image the dump runs in, or the CronJob has no image to run")
+	case f.noDaemonTrackerURL && !f.tracker:
+		return errors.New("--no-daemon-tracker-url needs --tracker: it keeps TRACKER_URL off the daemon while trackerd runs, so name --tracker with it, or drop the flag")
 	case !f.trackerBackup && strings.TrimSpace(f.trackerBackupImage) != "":
 		return errors.New("--tracker-backup-image is for the nightly dump: name --tracker-backup with it, or drop the flag")
 	case !filepath.IsAbs(f.configDir):
@@ -572,6 +579,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"dashboard", &f.dashboard, r.dashboard},
 		{"bd-gateway-service-policy-applied", &f.bdGatewayServicePolicyApplied, r.bdGatewayServicePolicyApplied},
 		{"tracker", &f.tracker, r.tracker},
+		{"no-daemon-tracker-url", &f.noDaemonTrackerURL, r.noDaemonTrackerURL},
 		{"tracker-backup", &f.trackerBackup, r.trackerBackup},
 		{"include-static", &f.includeStatic, r.includeStatic},
 	}
@@ -997,6 +1005,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		Dashboard:               f.dashboard,
 		BdGatewayURL:            strings.TrimSpace(f.bdGatewayURL),
 		Tracker:                 f.tracker,
+		NoTrackerURL:            f.noDaemonTrackerURL,
 		TrackerDSNSecret:        strings.TrimSpace(f.trackerDSNSecret),
 		TrackerBackup:           f.trackerBackup,
 		TrackerBackupImage:      strings.TrimSpace(f.trackerBackupImage),
