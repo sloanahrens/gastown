@@ -103,6 +103,31 @@ func TestNoBeadAccessPolecatFormulaDefinesTheSeatSourceOnce(t *testing.T) {
 	}
 }
 
+// TestNoBeadAccessPolecatFormulaNamesTheTickCommand pins that a file-mode
+// seat is told TASK.md is read-only and how to tick a box, so it can satisfy
+// gt done's refusal of an unticked box (gt-1zy6hr, gt-x9vat1).
+func TestNoBeadAccessPolecatFormulaNamesTheTickCommand(t *testing.T) {
+	t.Parallel()
+	var load string
+	for _, s := range noBeadAccessPolecatSteps(t) {
+		if s.ID == "load-context" {
+			load = s.Description
+			break
+		}
+	}
+	if load == "" {
+		t.Fatal("mol-polecat-work has no load-context step, so it defines no seat's source")
+	}
+	for _, want := range []string{
+		"TASK.md is read-only",
+		"gt bead tick {{issue}}",
+	} {
+		if !strings.Contains(load, want) {
+			t.Errorf("load-context does not tell a file-mode seat %q; it must name the tick command and that TASK.md is read-only", want)
+		}
+	}
+}
+
 // seatSourceProblems lists every way a formula breaks the single-source rule:
 // load-context must define both of a seat's sources, and no other step may name
 // where facts live.

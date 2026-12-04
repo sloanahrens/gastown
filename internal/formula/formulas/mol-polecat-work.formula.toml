@@ -92,8 +92,10 @@ it, a file-mode seat reads TASK.md, which `gt prime` printed at spawn: its
 `Rejection unchanged` sections carry the same facts as the bead. In file mode
 every `gt bead note`, `gt bead comment` and `gt bead update` this formula names
 appends to the outbox beside TASK.md, and the host applies it to the bead when
-the seat ends. Every later step names one source per fact and points back to
-this paragraph.
+the seat ends. TASK.md is read-only; tick each acceptance box your work
+satisfies with gt bead tick {{issue}} "<the box text, exactly as written>",
+which appends the tick to the outbox, before gt done. Every later step names
+one source per fact and points back to this paragraph.
 
 **3. Check for prior landing rejection context:**
 
