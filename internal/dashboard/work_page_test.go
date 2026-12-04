@@ -669,6 +669,43 @@ func TestStepWispRetireTheBlockedLineCountsEveryBlockedBead(t *testing.T) {
 	}
 }
 
+// TestTheBlockedLineNamesTheDeferredBeads drives the blocked line over a queue
+// whose blocked list parks beads on a decision: it counts every blocked bead,
+// names the deferred part on hover, and draws the old line for none (gt-2bhv03).
+func TestTheBlockedLineNamesTheDeferredBeads(t *testing.T) {
+	t.Parallel()
+
+	const why = "deferred beads wait on a decision, not on a bead"
+	tests := []struct {
+		name     string
+		deferred int
+		sends    bool
+		want     string
+	}{
+		{"deferred beads above zero", 9, true, "77 beads blocked (9 deferred)"},
+		{"no deferred beads", 0, true, "77 beads blocked"},
+		{"no deferred field", 0, false, "77 beads blocked"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			q := workQueueReading(57, 1, 77)
+			if tt.sends {
+				q["blocked_deferred"] = tt.deferred
+			}
+			dom := newPageDOM(t)
+			callWork(t, dom, workState(nil, q))
+			line := workChild(t, dom, "wblocked")
+			if line.Text != tt.want {
+				t.Errorf("the blocked line reads %q, want %q", line.Text, tt.want)
+			}
+			if got := strings.Contains(line.Title, why); got != (tt.deferred > 0) {
+				t.Errorf("the blocked line's title reads %q, want the deferred reason only when deferred beads are named", line.Title)
+			}
+		})
+	}
+}
+
 // TestTheWorkPanelFoldsTheWholeQueueList reads the queue list back as one
 // disclosure inside the panel, open on a fresh page load (gt-u9o36).
 func TestTheWorkPanelFoldsTheWholeQueueList(t *testing.T) {
