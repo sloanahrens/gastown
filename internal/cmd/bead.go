@@ -896,16 +896,24 @@ func readSeatOutboxFile(fsys outboxFS, path string) ([]byte, error) {
 // then the conflict is reported (gt-xmogc2).
 const tickAttempts = 3
 
-// tick flips the one unchecked acceptance box whose text is box. Each attempt
-// reads the field now, not at any earlier read, so a box another writer added
-// since the caller started is kept, and it names the box by text, not
-// position. A box that is no longer in the field refuses with the field as it
-// stands now. The write carries bd's --if-acceptance guard: the sha256 of the
-// block this attempt read. A writer that landed between the read and the write
-// makes bd refuse (ErrGuardNotHeld), so the amendment is never overwritten; the
-// next attempt re-reads and re-ticks. After tickAttempts refusals the conflict
-// is reported and nothing more is written.
+// tick flips the one unchecked acceptance box whose text is box. A file-mode
+// seat records the tick in its outbox instead and reads no bead (tickToOutbox).
+// Otherwise each attempt reads the field now, not at any earlier read, so a box
+// another writer added since the caller started is kept, and it names the box
+// by text, not position. A box that is no longer in the field refuses with the
+// field as it stands now. The write carries bd's --if-acceptance guard: the
+// sha256 of the block this attempt read. A writer that landed between the read
+// and the write makes bd refuse (ErrGuardNotHeld), so the amendment is never
+// overwritten; the next attempt re-reads and re-ticks. After tickAttempts
+// refusals the conflict is reported and nothing more is written.
 func (v *beadVerbs) tick(id, box string) error {
+	seat, err := v.fileOutbox()
+	if err != nil {
+		return err
+	}
+	if seat != nil {
+		return v.tickToOutbox(seat, id, box)
+	}
 	for attempt := 1; ; attempt++ {
 		is, err := v.client.Show(id)
 		if err != nil {
