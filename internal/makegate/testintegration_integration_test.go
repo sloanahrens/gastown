@@ -13,7 +13,7 @@ import (
 )
 
 // The test-integration cases: one test per case in lines 605-651 of
-// scripts/makefile-gate_test.sh. Six run `make -n test-integration` in the
+// the retired makefile-gate shell test (deleted by gt-u560q.28). Six run `make -n test-integration` in the
 // checkout under test through RealMake: -n prints the recipe and runs nothing,
 // so no case starts a container or reaches a network. The seventh exercises
 // the no-filter check itself on the recipe it must reject. Every name carries

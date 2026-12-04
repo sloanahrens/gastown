@@ -13,7 +13,7 @@ import (
 )
 
 // The polecat-image cases: one test per case in lines 441-600 of
-// scripts/makefile-gate_test.sh, from the BD_SRC guard through the empty-bd
+// the retired makefile-gate shell test (deleted by gt-u560q.28), from the BD_SRC guard through the empty-bd
 // commit refusal. Each case runs the real recipe against a scratch checkout in
 // the test's temp directory, with a fake go and docker first on PATH, so no
 // case reads the live town, the caller's repository or the host's toolchain.

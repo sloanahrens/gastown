@@ -9,7 +9,7 @@ import (
 )
 
 // The seed stage and pins cases: one test per case in the block of
-// scripts/makefile-gate_test.sh from its `SEEDTMP` fixture through the stale-pin
+// the retired makefile-gate shell test (deleted by gt-u560q.28) from its `SEEDTMP` fixture through the stale-pin
 // case. Unlike the dry-run families, these drive the real recipe against a
 // Sandbox town of temp git checkouts, so a refusal is seen as a non-zero exit
 // and the code that names it. Every name carries the TestIntegrationSeed prefix

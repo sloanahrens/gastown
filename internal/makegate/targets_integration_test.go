@@ -14,7 +14,7 @@ import (
 )
 
 // The test-slow, test-makefile and polecat sandbox cases: one test per case in
-// the block of scripts/makefile-gate_test.sh that runs from `echo "test-slow"`
+// the block of the retired makefile-gate shell test (deleted by gt-u560q.28) that runs from `echo "test-slow"`
 // through the openshell-providers case. Each name carries the
 // TestIntegrationTargets prefix so the bead's
 // `-run 'TestIntegrationTargets|TestIntegrationPolecatImageDry'` covers the

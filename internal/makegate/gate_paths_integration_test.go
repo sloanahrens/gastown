@@ -9,7 +9,7 @@ import (
 )
 
 // The gate failure-path cases: one test per case in the block of
-// scripts/makefile-gate_test.sh from its "gate: failure paths, driven with
+// the retired makefile-gate shell test (deleted by gt-u560q.28) from its "gate: failure paths, driven with
 // stubs" heading through the Go suite case. Each runs the real gate recipe
 // against a GateSandbox's stub go, golangci-lint and exec-tax preflight, so
 // every red stage is seen to exit non-zero without building or linting the
