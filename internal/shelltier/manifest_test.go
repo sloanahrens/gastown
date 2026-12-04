@@ -205,11 +205,11 @@ func TestMakefileGateRunsOnShelltierChanges(t *testing.T) {
 	// The selection is the production matcher's: a change to a Go file under
 	// internal/shelltier must run the shell test whose declared triggers include
 	// internal/, and a none: row must not run on a Go change its own triggers do
-	// not name. The probe is go.mod rather than
-	// internal/shelltier because an entry whose script reads a path under
-	// internal/ declares internal/ as a trigger, which
-	// TestEveryReferencedRepoPathIsATrigger requires; go.mod stands in for the
-	// Go tree no entry names, so the assertion holds for every none: row.
+	// not name. The probe is go.mod rather than internal/shelltier because an
+	// entry whose script reads a path under internal/ declares internal/ as a
+	// trigger, which TestEveryReferencedRepoPathIsATrigger requires; go.mod
+	// stands in for the Go tree no entry names, so the assertion holds for
+	// every none: row.
 	goChange := []string{"internal/shelltier/manifest.go"}
 	goModChange := []string{"go.mod"}
 	var gateSeen, exemptSeen bool
