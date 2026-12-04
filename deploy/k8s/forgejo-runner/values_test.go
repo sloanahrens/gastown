@@ -11,8 +11,8 @@ import (
 
 // controlClusterValues is values.control.yaml as the control cluster is meant to
 // run: the values read on 2026-11-18, the engine's requests as the live cluster
-// was patched to run them below its limit, and the operator's capacity of three
-// (gt-jp8axa).
+// was patched to run them below its limit, and the operator's capacity of one
+// (gt-mkl4oj).
 func controlClusterValues() Values {
 	return Values{
 		Namespace: "forgejo",
@@ -21,7 +21,7 @@ func controlClusterValues() Values {
 			"node:docker://data.forgejo.org/oci/node:20.19",
 			"ci-base:docker://ci-base:latest",
 		},
-		Capacity:            2,
+		Capacity:            1,
 		ForgejoHostIP:       "10.43.130.32",
 		DindStorage:         "40Gi",
 		RunnerStorage:       "1Gi",
@@ -117,20 +117,19 @@ func TestControlValuesSwitchTheCacheProgramOn(t *testing.T) {
 	}
 }
 
-// TestControlValuesCapacity holds the control values' capacity to the two jobs
-// the operator wants until the load scenario has run (gt-n1kfdu), both as the file
-// sets it and as the config.yml the runner mounts carries it.
+// TestControlValuesCapacity holds the control values' capacity to the one gate
+// job the runner takes at a time (gt-mkl4oj), in the file and the mounted config.yml.
 func TestControlValuesCapacity(t *testing.T) {
 	t.Parallel()
 	v, err := ControlValues()
 	if err != nil {
 		t.Fatalf("ControlValues: %v", err)
 	}
-	if v.Capacity != 2 {
-		t.Errorf("ControlValues().Capacity = %d, want 2", v.Capacity)
+	if v.Capacity != 1 {
+		t.Errorf("ControlValues().Capacity = %d, want 1", v.Capacity)
 	}
-	if got := decodeConfig(t, mustBuild(t, v)).Runner.Capacity; got != 2 {
-		t.Errorf("the rendered config.yml capacity = %d, want 2", got)
+	if got := decodeConfig(t, mustBuild(t, v)).Runner.Capacity; got != 1 {
+		t.Errorf("the rendered config.yml capacity = %d, want 1", got)
 	}
 }
 

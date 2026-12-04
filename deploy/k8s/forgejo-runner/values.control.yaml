@@ -6,10 +6,9 @@
 # a knob added here must first exist in Values (gt-q2nigb). It holds labels, an
 # address and sizes, and no credential.
 namespace: forgejo
-# Two concurrent jobs until the load scenario has run, so one change to the
-# runner is measured at a time; three jobs (gt-jp8axa, gt-s47qp4.10) return
-# after that test.
-capacity: 2
+# One job at a time: one gate job owns the whole engine, and other jobs run on
+# forgejo-runner-aux (gt-mkl4oj).
+capacity: 1
 labels:
   - "docker-cli:docker://data.forgejo.org/oci/docker:28.5-cli"
   - "node:docker://data.forgejo.org/oci/node:20.19"
@@ -20,8 +19,7 @@ runnerStorage: 1Gi
 runnerResources:
   cpu: "1"
   memory: 1Gi
-# The limit is 16 CPUs and cpuQuota holds a job at 8, so the two concurrent jobs
-# (capacity 2) together fit the limit. The control VM has 18 vCPUs.
+# The limit is 16 CPUs and cpuQuota holds a job at 8, so one gate job fits the limit. The control VM has 18 vCPUs.
 dindResources:
   cpu: "16"
   memory: 20Gi
