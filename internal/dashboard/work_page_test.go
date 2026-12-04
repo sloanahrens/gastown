@@ -654,10 +654,13 @@ func TestStepWispRetireTheBlockedLineCountsEveryBlockedBead(t *testing.T) {
 	}, workQueueReading(57, 1, 3)))
 
 	sum := workChild(t, dom, "wsum")
-	for _, want := range []string{"1", "start now", "57", "ready", "1", "landing"} {
+	for _, want := range []string{"1", "start now", "57", "ready"} {
 		if !strings.Contains(sum.Text, want) {
 			t.Errorf("the queue summary reads %q, want %q in it", sum.Text, want)
 		}
+	}
+	if strings.Contains(sum.Text, "landing") {
+		t.Errorf("the queue summary reads %q, want no landing tile: the fold header and the tab carry that count", sum.Text)
 	}
 
 	line := workChild(t, dom, "wblocked")
@@ -760,6 +763,55 @@ func TestTheReadyTileAndQueueListNameWhatTheyCount(t *testing.T) {
 	if !strings.Contains(head, "the queue list · ") || strings.Contains(head, "the full queue list") || !strings.Contains(head, "beads in progress are in none of them") {
 		t.Errorf("the list's summary and hover read %q, want the queue list titled and its hover saying what it leaves out", head)
 	}
+}
+
+// TestTheWorkSummaryHasNoLandingTile draws the queue with 8 beads waiting to
+// land and reads the summary row back: the ready tile stays, and no landing tile
+// counts the waiting beads, since the Beads fold header and the tab already name
+// that count. The fold header still reads "8 landing" (gt-0whtj6).
+func TestTheWorkSummaryHasNoLandingTile(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	st := workState([]any{
+		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
+	}, workQueueReading(57, 8, 5))
+	callWork(t, dom, st)
+
+	tiles := summaryTiles(t, dom)
+	if landing, ok := tiles["landing"]; ok {
+		t.Errorf("the summary row draws a landing tile (%q), want the fold header and the tab to carry that count alone", landing)
+	}
+	if got := tiles["ready"]; got != "57" {
+		t.Errorf("the ready tile reads %q, want 57", got)
+	}
+	renderWorkReading(t, dom, st)
+	if summary := dom.fold(t, "beads").Summary; !strings.Contains(summary, "8 landing") {
+		t.Errorf("the beads fold header reads %q, want it to still name 8 landing", summary)
+	}
+}
+
+// summaryTiles is the Work summary row's tiles, label → count, read from the
+// panel that holds the row. With a seat drawn the row sits under the Polecats
+// panel, which workSummary does not search, so this looks in both panels the
+// way TestTheReadyTileAndQueueListNameWhatTheyCount does.
+func summaryTiles(t *testing.T, dom *pageDOM) map[string]string {
+	t.Helper()
+
+	v, err := dom.vm.RunString(`JSON.stringify((() => {
+		const out = {};
+		const sum = __byId["polecats"].children.__arr.concat(__byId["beads"].children.__arr).find(c => String(c.className).split(" ").indexOf("wsum") >= 0);
+		if (sum) for (const x of sum.children) out[String(x.children[1].textContent)] = String(x.children[0].textContent);
+		return out;
+	})())`)
+	if err != nil {
+		t.Fatalf("reading the summary row's tiles: %v", err)
+	}
+	var out map[string]string
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		t.Fatalf("reading the summary row's tiles: %v", err)
+	}
+	return out
 }
 
 // TestTheBeadsNoteShowsTheDispatcherTickAge reads the Beads note back over a
