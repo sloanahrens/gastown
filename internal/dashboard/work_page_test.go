@@ -659,6 +659,9 @@ func TestStepWispRetireTheBlockedLineCountsEveryBlockedBead(t *testing.T) {
 			t.Errorf("the queue summary reads %q, want %q in it", sum.Text, want)
 		}
 	}
+	if strings.Contains(sum.Text, "landing") {
+		t.Errorf("the queue summary reads %q, want no landing tile: the fold header and the tab carry that count", sum.Text)
+	}
 
 	line := workChild(t, dom, "wblocked")
 	if !strings.Contains(line.Text, "3 beads blocked") {
