@@ -954,9 +954,9 @@ function renderStrip(s) {
     {cls: a.behind || "",
      tip: sm.main_tip ? "the installed gt against main " + sm.main_tip + " (" + (sm.installed_gt || "?") + "), as of the install repo's last fetch" : "the installed gt against main, as of the install repo's last fetch"});
   fact(box, sm.median_deploy_min == null ? "–" : Math.round(sm.median_deploy_min) + "m", "to ship",
-    {cls: sm.median_deploy_min == null ? "" : "v", tip: "the median dispatch→deploy" + (sm.deploy_waiting ? " · " + sm.deploy_waiting + " landed and awaiting a deploy" : "") + " · the Deploys block has the runs"});
-  if (sm.deploy_waiting > 0) fact(box, String(sm.deploy_waiting), "awaiting deploy",
-    {tip: "beads that landed and are waiting for their deploy; the Deploys block has the runs"});
+    {cls: sm.median_deploy_min == null ? "" : "v", tip: "the median dispatch→deploy" + (sm.deploy_waiting ? " · " + sm.deploy_waiting + " landed and awaiting a daemon roll" : "")});
+  if (sm.deploy_waiting > 0) fact(box, String(sm.deploy_waiting), "awaiting daemon roll",
+    {tip: "gastown beads that landed and are not yet in the running daemon's build: the next daemon restart that installs a build containing them ships them. App rigs' staging deploys are in the Deploys block and are not counted here"});
 }
 
 // The models line opens the seat table and the model-per-role table the strip's
