@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -30,16 +31,8 @@ func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead s
 		log("not reaped: cannot read the work bead: %v", err)
 		return false
 	}
-	assignee := strings.TrimSpace(issue.Assignee)
-	reason := ""
-	switch {
-	case issue.Status == "closed":
-		reason = "the work is closed"
-	case assignee != "" && assignee != rig+"/polecats/"+name:
-		reason = "the work went to another seat"
-	case issue.Status == "open" && assignee == "":
-		reason = "the work was handed back"
-	default:
+	reason := handedBackReason(issue, rig, name)
+	if reason == "" {
 		return false
 	}
 	seat, ok, err := h.openshellSeat(rig, name)
@@ -80,6 +73,24 @@ func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead s
 		log("claim on %s released: the sandbox is gone and %s", hookBead, reason)
 	}
 	return released
+}
+
+// handedBackReason names why the work bead no longer belongs to the seat rig/name,
+// or returns "" while it still does or its status is not one the reap acts on.
+// It is one function so a second caller that releases a bead reads the
+// handed-back rule the way the reap does.
+func handedBackReason(issue *beads.Issue, rig, name string) string {
+	assignee := strings.TrimSpace(issue.Assignee)
+	switch {
+	case issue.Status == "closed":
+		return "the work is closed"
+	case assignee != "" && assignee != rig+"/polecats/"+name:
+		return "the work went to another seat"
+	case issue.Status == "open" && assignee == "":
+		return "the work was handed back"
+	default:
+		return ""
+	}
 }
 
 // openshellSeatInfo is the part of an openshell seat the reap reads.
