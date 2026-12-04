@@ -985,7 +985,12 @@ func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 			if tc.corrupt {
 				writeJSONFile(t, seat.Path(town), "not a record")
 			} else {
-				seedIntentRecord(t, town, seat, func(r *intent.Record) { r.SlungBead = "gt-able" })
+				// A turn end applies only to a seat slung before it ended (turnEndApplies),
+				// so the seed carries the sling time, an hour before the poll's fake clock.
+				seedIntentRecord(t, town, seat, func(r *intent.Record) {
+					r.SlungBead = "gt-able"
+					r.SlungAt = time.Date(2026, 11, 19, 8, 0, 0, 0, time.UTC)
+				})
 			}
 			exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&tc.result, nil)}}
 			bd := beadsfake.New()
