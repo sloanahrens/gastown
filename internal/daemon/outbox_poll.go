@@ -752,9 +752,11 @@ func outboxPollRequestHash(req outboxPollRequest) string {
 }
 
 // outboxPollFiledFile is the file's shape: every request hash the poll has
-// filed, as lowercase hex, in sorted order.
+// filed, as lowercase hex, and every raised escalation key, each in sorted
+// order. A file with no "raised" key loads with no raised keys.
 type outboxPollFiledFile struct {
-	Filed []string `json:"filed"`
+	Filed  []string `json:"filed"`
+	Raised []string `json:"raised,omitempty"`
 }
 
 // outboxPollFiled is the poll's record of the requests it has filed, by content
@@ -775,6 +777,7 @@ type outboxPollFiled struct {
 	loaded bool
 	err    error
 	hashes map[string]struct{}
+	raised map[string]struct{}
 }
 
 // newOutboxPollFiled returns the record of one poll's filed requests, reading
@@ -802,6 +805,7 @@ func (f *outboxPollFiled) loadLocked() error {
 	body, err := os.ReadFile(f.path)
 	if errors.Is(err, os.ErrNotExist) {
 		f.hashes = make(map[string]struct{})
+		f.raised = make(map[string]struct{})
 		return nil
 	}
 	if err != nil {
@@ -816,6 +820,10 @@ func (f *outboxPollFiled) loadLocked() error {
 	f.hashes = make(map[string]struct{}, len(file.Filed))
 	for _, hash := range file.Filed {
 		f.hashes[hash] = struct{}{}
+	}
+	f.raised = make(map[string]struct{}, len(file.Raised))
+	for _, key := range file.Raised {
+		f.raised[key] = struct{}{}
 	}
 	return nil
 }
@@ -854,22 +862,53 @@ func (f *outboxPollFiled) record(hash string) error {
 	return f.writeLocked()
 }
 
-// writeLocked replaces the file with the set: a reader sees either the previous
-// set or this one, never a half-written file. The directory is the poll's own
+// hasRaised reports whether key is an escalation the poll has raised. An
+// unreadable file is an error, never false, or the seat end raises it again.
+func (f *outboxPollFiled) hasRaised(key string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.loadLocked(); err != nil {
+		return false, err
+	}
+	_, ok := f.raised[key]
+	return ok, nil
+}
+
+// recordRaised remembers key as an escalation request the poll has raised, and
+// writes the whole record back, as record does for a hash.
+func (f *outboxPollFiled) recordRaised(key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.loadLocked(); err != nil {
+		return err
+	}
+	f.raised[key] = struct{}{}
+	return f.writeLocked()
+}
+
+// writeLocked replaces the file with the sets: a reader sees either the previous
+// sets or these, never a half-written file. The directory is the poll's own
 // and private, and the file is replaced through atomicfile, which writes a temp
 // file beside it and renames it over.
 func (f *outboxPollFiled) writeLocked() error {
-	hashes := make([]string, 0, len(f.hashes))
-	for hash := range f.hashes {
-		hashes = append(hashes, hash)
-	}
-	sort.Strings(hashes)
 	dir := filepath.Dir(f.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("creating %s: %w", dir, err)
 	}
-	if err := atomicfile.WriteJSONWithPerm(f.path, outboxPollFiledFile{Filed: hashes}, 0o600); err != nil {
+	file := outboxPollFiledFile{Filed: outboxPollSortedSet(f.hashes), Raised: outboxPollSortedSet(f.raised)}
+	if err := atomicfile.WriteJSONWithPerm(f.path, file, 0o600); err != nil {
 		return fmt.Errorf("writing the poll's filed requests to %s: %w", f.path, err)
 	}
 	return nil
+}
+
+// outboxPollSortedSet lists set's members in sorted order, so the file's bytes
+// do not depend on map order.
+func outboxPollSortedSet(set map[string]struct{}) []string {
+	members := make([]string, 0, len(set))
+	for member := range set {
+		members = append(members, member)
+	}
+	sort.Strings(members)
+	return members
 }
