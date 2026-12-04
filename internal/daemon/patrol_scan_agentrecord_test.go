@@ -39,7 +39,8 @@ var agentBeadRetireFields = beads.AgentFields{
 
 // TestAgentBeadRetireFromFacts holds agentRecordFromFacts to its contract: a
 // work bead gives a record with every field mapped, and an empty one answers
-// false whatever the turn state, however much a last work bead survives.
+// false whatever the turn state, however much a last work bead survives, unless
+// the facts record a turn that ended (a turn state and a turn end time).
 func TestAgentBeadRetireFromFacts(t *testing.T) {
 	t.Parallel()
 	full := seatfacts.Facts{TurnState: "stuck", ExitType: "DEFERRED", CleanupStatus: "has_unpushed",
@@ -51,6 +52,16 @@ func TestAgentBeadRetireFromFacts(t *testing.T) {
 	stuckNoWork.WorkBead = ""
 	noWork.TurnState, noWork.WorkBead = "", ""
 	noState.State = ""
+	// ended is a turn that ended with no work bead: the record names its last
+	// bead, and the turn end time is what makes it a turn that ended.
+	ended := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", CleanupStatus: "has_unpushed",
+		LastWorkBead: "gt-last", TurnEndedAt: retireFactsNow, UpdatedAt: retireFactsNow}
+	endedRecord := patrolscan.AgentRecord{State: "stuck", ExitType: "ESCALATED", CleanupStatus: "has_unpushed",
+		LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}
+	deferred, endedNoTime, endedNoState := ended, ended, ended
+	deferred.ExitType = "DEFERRED"
+	endedNoTime.TurnEndedAt = time.Time{}
+	endedNoState.TurnState = ""
 	tests := []struct {
 		name  string
 		facts seatfacts.Facts
@@ -61,6 +72,12 @@ func TestAgentBeadRetireFromFacts(t *testing.T) {
 		{name: "a work bead alone gives a record", facts: noTurn, want: noState, ok: true},
 		{name: "a stuck turn state with an empty work bead answers false", facts: stuckNoWork},
 		{name: "neither a turn state nor a work bead answers false, though a last work bead survives", facts: noWork},
+		{name: "an ESCALATED turn with a turn end time and an empty work bead answers the record", facts: ended, want: endedRecord, ok: true},
+		{name: "a DEFERRED turn with a turn end time and an empty work bead answers the record", facts: deferred,
+			want: patrolscan.AgentRecord{State: "stuck", ExitType: "DEFERRED", CleanupStatus: "has_unpushed",
+				LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}, ok: true},
+		{name: "the same ESCALATED turn with no turn end time answers false", facts: endedNoTime},
+		{name: "an empty turn state with a turn end time answers false", facts: endedNoState},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,6 +139,8 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 		HookBead: "gt-hook", LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}
 	noWork := answer
 	noWork.WorkBead = ""
+	escalated := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", CleanupStatus: "has_unpushed",
+		LastWorkBead: "gt-last", TurnEndedAt: retireFactsNow, UpdatedAt: retireFactsNow}
 	tests := []struct {
 		name         string
 		beadHook     string
@@ -130,6 +149,9 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 		wantBeadRead bool
 	}{
 		{name: "facts that answer build the record with no agent bead read", facts: answer, want: fromFacts},
+		{name: "an ESCALATED turn with a turn end time builds the record with no agent bead read", facts: escalated,
+			want: patrolscan.AgentRecord{State: "stuck", ExitType: "ESCALATED", CleanupStatus: "has_unpushed",
+				LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}},
 		// The two rows that read the bead drive the fallback: the bead that deletes the fallback deletes them.
 		{name: "facts that cannot answer read the agent bead", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
 		{name: "a recorded turn state and an empty work bead answer no hook", beadHook: "gt-hook", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
