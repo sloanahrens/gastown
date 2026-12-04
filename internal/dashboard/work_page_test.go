@@ -762,6 +762,40 @@ func TestTheReadyTileAndQueueListNameWhatTheyCount(t *testing.T) {
 	}
 }
 
+// TestTheBeadsNoteShowsTheDispatcherTickAge reads the Beads note back over a
+// queue read 44 seconds old: a queue reading that carries the dispatcher's
+// ledger stamp adds the tick's age after the queue read's, and one without a
+// ledger adds nothing (gt-xzjepo).
+func TestTheBeadsNoteShowsTheDispatcherTickAge(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name     string
+		verdicts string
+		want     string
+	}{
+		{"a ledger stamp adds the tick", base.Add(-49 * time.Second).Format(time.RFC3339), "queue read 44s ago · dispatcher tick 49s ago"},
+		{"no ledger adds nothing", "", "queue read 44s ago"},
+	}
+	for _, tt := range tests {
+		q := workQueueReading(57, 1, 3)
+		q["at"] = base.Add(-44 * time.Second).Format(time.RFC3339)
+		if tt.verdicts != "" {
+			q["verdicts_at"] = tt.verdicts
+		}
+		st := workState([]any{}, q)
+		st["reads"].(map[string]any)["queue"] = map[string]any{"at": q["at"], "every_sec": 60}
+
+		dom := newPageDOM(t)
+		workClock(t, dom, base)
+		callWork(t, dom, st)
+		if note := dom.element(t, "beadsnote").Text; note != tt.want {
+			t.Errorf("%s: the Beads note reads %q, want %q", tt.name, note, tt.want)
+		}
+	}
+}
+
 // queueListOpen reads whether the Work panel's queue list is drawn open.
 func queueListOpen(t *testing.T, dom *pageDOM) string {
 	t.Helper()
