@@ -1618,7 +1618,7 @@ func TestOpenShellCheckSandboxGTRefusesWhenTheSourceCheckoutIsUnknown(t *testing
 
 // A create the gateway refuses asks whether the name is held, and a name no
 // sandbox holds leaves the create's own failure standing: nothing is deleted and
-// nothing further runs (gt-vgm971).
+// no further create runs (gt-vgm971).
 func TestOpenShellPrepareCreateFailureWithTheNameFreeMakesNoFurtherCalls(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -1632,9 +1632,12 @@ func TestOpenShellPrepareCreateFailureWithTheNameFreeMakesNoFurtherCalls(t *test
 	if err == nil || !strings.Contains(err.Error(), "creating sandbox") {
 		t.Fatalf("err = %v, want creating sandbox", err)
 	}
+	// The first get is the replace path's question whether the name is held; the
+	// second is the wrapper's, which marks the create failure when it is. Neither
+	// is a delete, so nothing is removed.
 	calls := fake.Calls()
-	if len(calls) != 2 || calls[0][2] != "create" || calls[1][2] != "get" {
-		t.Fatalf("calls = %q, want the create and the question whether the name is held", calls)
+	if len(calls) != 3 || calls[0][2] != "create" || calls[1][2] != "get" || calls[2][2] != "get" {
+		t.Fatalf("calls = %q, want the create and two questions whether the name is held", calls)
 	}
 	if _, ok, _ := ReadSandboxRecord(town, openshellTestSession); ok {
 		t.Fatal("a failed Prepare left a sandbox record behind")
