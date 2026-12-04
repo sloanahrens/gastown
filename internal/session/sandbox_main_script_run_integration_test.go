@@ -187,17 +187,18 @@ func TestIntegrationSandboxMainScriptRunEndsWhenThePaneDiesWithStatus2(t *testin
 	if len(marker) != 0 {
 		t.Fatalf("the marker holds %q, want it empty", marker)
 	}
-	// Two live polls and two dead polls each sleep for the poll interval; the
-	// third dead poll ends the loop without a sleep. A script that read the live
-	// polls as gone would end after three polls and sleep only twice.
+	// Every poll sleeps for the poll interval, the one that ends the loop
+	// included: two live polls and three dead polls sleep five times. A script
+	// that read the live polls as gone would end after three polls and sleep
+	// only three times.
 	polls := 0
 	for _, s := range sleeps {
 		if strings.HasPrefix(s, "2 ") {
 			polls++
 		}
 	}
-	if polls != 4 {
-		t.Fatalf("the script slept for %d polls, want 4 (two live, two dead); sleeps %q", polls, sleeps)
+	if polls != 5 {
+		t.Fatalf("the script slept for %d polls, want 5 (two live, three dead); sleeps %q", polls, sleeps)
 	}
 	if last := sleeps[len(sleeps)-1]; last != "1800 marker=yes" {
 		t.Fatalf("last sleep = %q, want the hold %q with the marker already written", last, "1800 marker=yes")
