@@ -41,7 +41,7 @@ type costSamplesRead func(kind string, since time.Time, limit int) ([]beads.Samp
 
 // dashboardClaudePlanPath is the town's own Claude plan series: one JSON line
 // per reading, under the town's runtime directory. It is the fallback the plan
-// meter reads while the town has no claude_plan row.
+// meter reads when the rows are absent, unreadable, unusable or older than it.
 func dashboardClaudePlanPath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "claude-plan", "samples.jsonl")
 }
@@ -130,17 +130,12 @@ func claudePlanRowSamples(read costSamplesRead, now time.Time) ([]dashboard.Clau
 	return samples, unusable, nil
 }
 
-// newDashboardClaudePlanRead is the plan meter's read for the hub. It chooses
-// the series on every poll, never once at build: the town's claude_plan rows
-// answer while it has any, and the series file answers only while no row
-// exists, so the first row the status line writes is read at the next poll. The
-// why-log names the source that answered, once per change. A rows read that
-// fails, or that fills the scan cap so the window's start is not known to be in
-// it, falls back to the file with the reason logged, so a bd hiccup does not
-// blank a meter whose old series is still there (gt-hutsr6). Rows that carry no
-// complete reading are named in the log beside whichever source answered, so a
-// fallback over unusable rows is not read as a town that has no rows
-// (gt-u9dsir).
+// newDashboardClaudePlanRead is the plan meter's read for the hub, choosing the
+// series on every poll: the claude_plan rows answer while their newest usable
+// reading is at least as new as the series file's newest sample, so a row left
+// behind cannot hold a meter the live file has moved past (gt-26om4h). A failed
+// rows read or file-time read is logged and the fallback answers; unusable rows
+// are named beside whichever source answered (gt-hutsr6, gt-u9dsir).
 func newDashboardClaudePlanRead(townRoot string, rows costSamplesRead, home func() (string, error), stat func(string) (fs.FileInfo, error), whyLog *dashWhyLog, usage *dashUsageReader, planUSDMonth float64, renewalDay int, now func() time.Time) func() *dashboard.ClaudePlan {
 	return func() *dashboard.ClaudePlan {
 		at := now()
@@ -164,8 +159,22 @@ func newDashboardClaudePlanRead(townRoot string, rows costSamplesRead, home func
 		case err != nil:
 			whyLog.claudePlanSeries(file, fmt.Sprintf("reading the claude_plan rows: %v", err))
 		case len(samples) > 0:
-			whyLog.claudePlanSeries(claudePlanSourceRows, why)
-			read = read.WithSamples(samples)
+			// The rows read lists newest first, so samples[0] is the newest usable row.
+			fileNewest, ferr := dashboard.NewestClaudePlanSampleAt(file)
+			prefix := ""
+			if why != "" {
+				prefix = why + "; "
+			}
+			switch {
+			case ferr != nil:
+				whyLog.claudePlanSeries(claudePlanSourceRows, prefix+fmt.Sprintf("reading the series file's newest sample: %v", ferr))
+				read = read.WithSamples(samples)
+			case samples[0].T < fileNewest:
+				whyLog.claudePlanSeries(file, prefix+"the newest claude_plan row is older than the series file's newest sample")
+			default:
+				whyLog.claudePlanSeries(claudePlanSourceRows, why)
+				read = read.WithSamples(samples)
+			}
 		default:
 			whyLog.claudePlanSeries(file, why)
 		}

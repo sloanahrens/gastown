@@ -100,6 +100,43 @@ func TestClaudePlanReadPrefersTheCostRows(t *testing.T) {
 	}
 }
 
+// TestClaudePlanReadFileWinsWhenItIsNewer: a row left behind does not hold the
+// meter, so the newer file answers and the why-log names it (gt-26om4h).
+func TestClaudePlanReadFileWinsWhenItIsNewer(t *testing.T) {
+	t.Parallel()
+
+	town := t.TempDir()
+	file := writeClaudePlanSeries(t, town, fixedClaudePlanNow) // the file stands at 38%
+	var logged []string
+	p := claudePlanRead(t, town, rowsOf(claudePlanRow(fixedClaudePlanNow.Add(-time.Minute), 3, 7)), &logged)()
+	if p.WeeklyPct != 38 {
+		t.Errorf("a row older than the file gave %v%%, want the file's 38%%", p.WeeklyPct)
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], file) || strings.Contains(logged[0], claudePlanSourceRows) {
+		t.Errorf("the why-log = %q, want one line naming %s, not the older rows", logged, file)
+	}
+}
+
+// TestClaudePlanReadRowsAnswerWhenTheFileTimeFails: a file whose newest sample
+// cannot be read is a failed read, not a town without one, so the poll names it
+// and the rows answer (gt-26om4h).
+func TestClaudePlanReadRowsAnswerWhenTheFileTimeFails(t *testing.T) {
+	t.Parallel()
+
+	town := t.TempDir()
+	if err := os.MkdirAll(dashboardClaudePlanPath(town), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var logged []string
+	p := claudePlanRead(t, town, rowsOf(claudePlanRow(fixedClaudePlanNow, 3, 7)), &logged)()
+	if p.WeeklyPct != 7 {
+		t.Errorf("the meter reads %v%%, want the rows' 7%%", p.WeeklyPct)
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], claudePlanSourceRows) || !strings.Contains(logged[0], "newest sample") {
+		t.Errorf("the why-log = %q, want one line naming %q and the failed file-time read", logged, claudePlanSourceRows)
+	}
+}
+
 // TestClaudePlanReadFallsBackToTheSeriesFile: while the town has no claude_plan
 // row the series file answers, and the why-log names the file it read, so a
 // town that has not started recording rows still draws its meter. The line
