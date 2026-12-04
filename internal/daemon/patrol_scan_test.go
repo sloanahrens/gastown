@@ -113,11 +113,12 @@ func TestPatrolScanSpawnGraceMatchesPolecat(t *testing.T) {
 }
 
 // AgentRecord answers the fields that tell a finished turn from a held seat: a
-// record that can answer gives agent_state, the gt done exit type, the cleanup
-// status, the source issue the turn ran on and its own work bead as the hook. A
-// seat whose record cannot answer falls back to the agent bead's structured
-// state, and an omitted field is empty, not an error.
-func TestPatrolScanAgentRecordReadsTheBead(t *testing.T) {
+// seat whose intent record can answer gives agent_state, the gt done exit type,
+// the cleanup status, the source issue the turn ran on and its own work bead as
+// the hook. A seat with no recorded turn answers the empty record with a nil
+// error and reads no agent bead: the record is the source of truth, and an
+// empty State is unknown (gt-a58nn4).
+func TestPatrolScanAgentRecordReadsTheRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	seatrecord.Write(t, town, "myr", "mycat", seatrecord.Fields{
@@ -125,6 +126,7 @@ func TestPatrolScanAgentRecordReadsTheBead(t *testing.T) {
 		CleanupStatus: "has_unpushed", LastSourceIssue: "gt-source",
 	})
 	bd := newWorkBD(t)
+	// A bead that would answer "working" if AgentRecord still read it.
 	bd.db.Seed(beads.Issue{ID: "gt-myr-polecat-plain", AgentState: "working"})
 	d := &Daemon{config: &Config{TownRoot: town}, openWorkBeads: bd.open}
 	h := &patrolScanHost{d: d}
@@ -141,9 +143,8 @@ func TestPatrolScanAgentRecordReadsTheBead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AgentRecord(plain): %v", err)
 	}
-	if plain.State != "working" || plain.ExitType != "" || plain.CleanupStatus != "" ||
-		plain.HookBead != "" || plain.LastSourceIssue != "" {
-		t.Fatalf("AgentRecord(plain) = %+v, want working and no exit metadata", plain)
+	if plain != (patrolscan.AgentRecord{}) {
+		t.Fatalf("AgentRecord(plain) = %+v, want the empty record: a silent record reads no agent bead", plain)
 	}
 }
 

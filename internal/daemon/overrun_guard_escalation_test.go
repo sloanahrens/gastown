@@ -92,13 +92,19 @@ func TestOverrunGuardEscalationWaiting(t *testing.T) {
 		t.Errorf("waiting after a failed read = %v, %v; want false and an error", got, err)
 	}
 
-	// An unreadable agent bead (the record answers nothing, so AgentRecord
-	// falls back to it) is the same error: the guard counts all of the seat's
-	// time rather than guess it is stopped.
+	// An unreadable intent record is the same error: the guard counts all of
+	// the seat's time rather than guess it is stopped.
 	norecord := newWorkBD(t)
 	norecord.db.Seed(escalation("hq-wisp-open", "gastown/polecats/capable", "gt-esc1", "gt-esc1: a decision", "open"))
-	norecord.showErr = errors.New("bd show: connection refused")
-	dNoRecord := &Daemon{config: &Config{TownRoot: t.TempDir()}, openWorkBeads: norecord.open}
+	noRecordRoot := t.TempDir()
+	noRecordSeat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "capable"}
+	if _, err := intent.Update(noRecordRoot, noRecordSeat, func(*intent.Record) error { return nil }); err != nil {
+		t.Fatalf("creating the record: %v", err)
+	}
+	if err := os.WriteFile(noRecordSeat.Path(noRecordRoot), []byte("{"), 0o644); err != nil {
+		t.Fatalf("breaking the record: %v", err)
+	}
+	dNoRecord := &Daemon{config: &Config{TownRoot: noRecordRoot}, openWorkBeads: norecord.open}
 	got, err = newOverrunEscalationReader(dNoRecord).waiting(overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-esc1"})
 	if err == nil || got {
 		t.Errorf("waiting after a failed record read = %v, %v; want false and an error", got, err)

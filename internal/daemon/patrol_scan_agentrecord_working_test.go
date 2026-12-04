@@ -33,7 +33,8 @@ func TestPatrolAgentRecordWorkingRecord(t *testing.T) {
 }
 
 // TestPatrolAgentRecordWorkingSilent: a record that says nothing about the seat
-// is not answered, so AgentRecord returns the agent bead's values.
+// answers the empty record with a nil error and reads no agent bead: the
+// record is the source of truth, and an empty State is unknown (gt-a58nn4).
 func TestPatrolAgentRecordWorkingSilent(t *testing.T) {
 	t.Parallel()
 	const rig, name = "working", "silent"
@@ -46,8 +47,11 @@ func TestPatrolAgentRecordWorkingSilent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AgentRecord: %v", err)
 	}
-	if got != agentBeadRetireBead {
-		t.Fatalf("AgentRecord = %+v, want the agent bead's %+v", got, agentBeadRetireBead)
+	if got != (patrolscan.AgentRecord{}) {
+		t.Fatalf("AgentRecord = %+v, want the empty record: a silent record is unknown", got)
+	}
+	if calls := bd.calls(t); calls != "" {
+		t.Fatalf("bead reads = %q, want none: a silent record reads no agent bead", calls)
 	}
 }
 

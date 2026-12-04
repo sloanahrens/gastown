@@ -1239,8 +1239,9 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	now := s.o.Now()
 
 	// Hazard 1 (gt-x45us): a polecat that parked itself is not a crash,
-	// whatever else the record says. The agent bead is read only here, only
-	// to refuse, and an unreadable one is Unknown.
+	// whatever else the record says. The agent record is read here, only to
+	// refuse, and an unreadable one is Unknown. A silent record is an empty
+	// State, neither parked nor spawning (gt-a58nn4).
 	agent, err := s.env.AgentRecord(rig, name)
 	if err != nil {
 		return unknown("agent state unreadable", err)
