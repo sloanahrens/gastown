@@ -6516,9 +6516,10 @@ const FOLD_DEFAULT_OPEN = ["news", "landings"];
 // again. A toggle still works for the rest of the page session (gt-7swd8).
 const FOLD_ALWAYS_CLOSED = ["cost"];
 // FOLD_AGE_RE matches one part of a note that says only how long ago its pane
-// was read — "read 51s ago", "seats read 3m ago". A note that is only ages
-// tells a closed section nothing, which is what the summary line is for.
-const FOLD_AGE_RE = /(^|\s)read\s+\S+\s+ago$/;
+// was read — "read 51s ago", "seats read 3m ago" — or when the dispatcher last
+// ticked, "dispatcher tick 49s ago". A note that is only ages tells a closed
+// section nothing, which is what the summary line is for.
+const FOLD_AGE_RE = /(^|\s)(read|dispatcher tick)\s+\S+\s+ago$/;
 function foldNoteIsAge(text) {
   const parts = String(text || "").split(" · ").map(p => p.trim()).filter(Boolean);
   return parts.length > 0 && parts.every(p => FOLD_AGE_RE.test(p));
