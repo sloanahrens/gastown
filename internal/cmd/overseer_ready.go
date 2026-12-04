@@ -15,13 +15,19 @@ import (
 // is the ready board itself, not a dry-run tick report: a held tick returns
 // before it reads candidates, so a report would read zero while the hold stalls
 // the town. A board with read errors is an error and never a count, so an
-// unread board cannot pass for an empty one.
-func overseerBacklog(board func() specBoardRead) (int, error) {
+// unread board cannot pass for an empty one. A candidate a live sandbox record
+// holds is left out, since the dispatcher skips it; a records read error is
+// returned, never a count.
+func overseerBacklog(board func() specBoardRead, records func() ([]session.SandboxRecord, error)) (int, error) {
 	read := board()
 	if len(read.Errors) > 0 {
 		return 0, fmt.Errorf("reading the ready board: %s", strings.Join(read.Errors, "; "))
 	}
-	return len(read.Candidates), nil
+	held, err := records()
+	if err != nil {
+		return 0, fmt.Errorf("reading the sandbox records: %w", err)
+	}
+	return countUnheldCandidates(read.Candidates, held), nil
 }
 
 // countUnheldCandidates is the number of ready candidates no live sandbox
