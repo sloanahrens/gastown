@@ -478,6 +478,10 @@ type patrolScanHost struct {
 	// (gt-381oj). A seam for the write that fails, which a town's filesystem
 	// need not produce.
 	writePendingSeatEnd func(townRoot, rig, name string, landing sandboxSeatLanding) error
+	// landedTurnEnd is recordLandedTurnEnd when nil: it records a landed
+	// file-mode seat's finished turn. A seam for the write that fails, which a
+	// town's filesystem need not produce (gt-an1h38).
+	landedTurnEnd func(townRoot string, seat intent.Seat, beadID string, now time.Time) error
 	// keptSeatWrite is writeKeptSandboxSeat when nil: it records the gateway keep
 	// of a seat, so the tally's alarm is raised when the write fails (gt-7h38pd).
 	// A seam for the write that fails, which a town's filesystem need not produce.
@@ -546,6 +550,17 @@ func (h *patrolScanHost) Polecats(rig string) ([]string, error) {
 
 func (h *patrolScanHost) Intent(rig, name string) (intent.Record, error) {
 	return intent.Read(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
+}
+
+// recordLandedTurn records a landed file-mode seat's finished turn through
+// landedTurnEnd when set, recordLandedTurnEnd when nil, and returns the error
+// unchanged (gt-an1h38).
+func (h *patrolScanHost) recordLandedTurn(rig, name, beadID string) error {
+	write := h.landedTurnEnd
+	if write == nil {
+		write = recordLandedTurnEnd
+	}
+	return write(h.town(), supervisor.IntentSeat(h.seat(rig, name)), beadID, h.d.clk().Now())
 }
 
 func (h *patrolScanHost) Assess(rig, name string) liveness.Result {
