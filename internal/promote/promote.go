@@ -186,7 +186,12 @@ func (p *Promoter) Promote(st State, commit string) State {
 			return p.diverged(st, tip, commit)
 		}
 	}
-	if err := p.Repo.PushWithEnv(p.Target, commit+":"+MainRef, false, p.keyEnv()); err != nil {
+	// A reachability bitmap written while this repository was shallow stops
+	// short at the boundary commit, and a push that reuses it omits a parent
+	// once the repository is complete. pack.useBitmaps=false makes the push
+	// walk the real history instead.
+	pushEnv := append(p.keyEnv(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=pack.useBitmaps", "GIT_CONFIG_VALUE_0=false")
+	if err := p.Repo.PushWithEnv(p.Target, commit+":"+MainRef, false, pushEnv); err != nil {
 		p.logf("pushing %s to %s: %v", short(commit), p.safeTarget(), err)
 		return p.recordError(st, fmt.Sprintf("pushing %s to %s: %v", short(commit), p.safeTarget(), err))
 	}
