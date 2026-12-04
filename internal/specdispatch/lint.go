@@ -1014,8 +1014,8 @@ func storyPointsSizeRefusal(s Spec, overMinutes float64) (Refusal, bool) {
 		return Refusal{}, false
 	}
 	return Refusal{Field: "size", Reason: fmt.Sprintf(
-		"%s is at or over lint_over_minutes %s: split the bead into beads of about twenty minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks %s with a comment passes)",
-		label, minutesString(overMinutes), sizeOkLabel)}, true
+		"%s is at or over lint_over_minutes %s: split the bead into beads under %s minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks %s with a comment passes)",
+		label, minutesString(overMinutes), minutesString(overMinutes), sizeOkLabel)}, true
 }
 
 // storyPointsEstimateRefusal is the estimate requirement's verdict on a spec:

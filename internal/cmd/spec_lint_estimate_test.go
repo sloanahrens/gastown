@@ -21,20 +21,28 @@ import (
 func TestSpecLintEstimateFlag(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name    string
-		minutes float64
-		want    int
+		name     string
+		minutes  float64
+		lintOver float64
+		want     int
 		// wantOut are phrases the verdict line must carry.
 		wantOut string
 	}{
-		{name: "the estimate is at or over the setting", minutes: 12.3, want: specLintExitRefused, wantOut: "sp-minutes:12.3"},
-		{name: "the estimate is under the setting", minutes: 8.8, want: 0},
+		{
+			name: "the estimate is at or over the setting", minutes: 12.3, lintOver: 11, want: specLintExitRefused,
+			wantOut: "sp-minutes:12.3 is at or over lint_over_minutes 11: split the bead into beads under 11 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks size-ok with a comment passes)",
+		},
+		{
+			name: "the estimate is at or over a ten-minute setting", minutes: 12.3, lintOver: 10, want: specLintExitRefused,
+			wantOut: "sp-minutes:12.3 is at or over lint_over_minutes 10: split the bead into beads under 10 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks size-ok with a comment passes)",
+		},
+		{name: "the estimate is under the setting", minutes: 8.8, lintOver: 11, want: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			stub := &specEstimateStub{result: estimate.Result{Points: 13, Minutes: tc.minutes, Inputs: []string{"shape", "jev"}, Rung: "all"}}
 			opts := specLintOpts{
-				LintOverMinutes: 11,
+				LintOverMinutes: tc.lintOver,
 				Estimate: specLintEstimateRunFor(
 					func(string) specEstimateStore { return specEstimateSeed() },
 					func(string) specEstimateRunner { return specEstimateRunnerFor(stub) }),
@@ -54,7 +62,7 @@ func TestSpecLintEstimateFlag(t *testing.T) {
 				}
 				return
 			}
-			for _, want := range []string{tc.wantOut, "size:", "lint_over_minutes 11", "split the bead into beads of about twenty minutes each"} {
+			for _, want := range []string{tc.wantOut, "size:"} {
 				if !strings.Contains(out.String(), want) {
 					t.Errorf("verdict %q does not name %q", out.String(), want)
 				}

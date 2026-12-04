@@ -70,7 +70,7 @@ func TestStoryPointsLintGate(t *testing.T) {
 			refuse: true,
 			wantReason: []string{
 				"sp-minutes:12.3", "lint_over_minutes 11", "at or over",
-				"split the bead into beads of about twenty minutes each, one deliverable each",
+				"split the bead into beads under 11 minutes each, one deliverable each",
 				"remove the label with the reason",
 			},
 		},
