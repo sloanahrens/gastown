@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/agentpause"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/estop"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -225,13 +226,20 @@ func TestCheckPolecatHealth_CrashFromWorkBeadWithoutAgentBead(t *testing.T) {
 	}
 }
 
-// seedAgentState seeds the seat's agent bead with an agent_state, the way gt
-// sling writes agent_state=spawning at dispatch. updated is the bead's last
-// write, which for a polecat that is up is still the spawn (gt-i3ky2).
-func (b *workBD) seedAgentState(state string, updated time.Time) {
-	b.db.Seed(beads.Issue{ID: "gt-myr-polecat-mycat",
-		Description: "role_type: polecat\nrig: myr\nagent_state: " + state + "\n",
-		UpdatedAt:   updated.UTC().Format(time.RFC3339)})
+// seedSeatTurn seeds the seat's intent record with a turn_state and the hooked
+// work bead, the way gt sling records agent_state=spawning at dispatch. updated
+// is the record's last write, which for a polecat that is up is still the spawn
+// (gt-i3ky2). The crash path reads this record and never the deleted agent bead
+// (gt-a58nn4).
+func seedSeatTurn(t *testing.T, townRoot, state string, updated time.Time) {
+	t.Helper()
+	if _, err := intent.Update(townRoot, intent.Seat{Rig: "myr", Role: constants.RolePolecat, Name: "mycat"},
+		func(r *intent.Record) error {
+			r.TurnState, r.WorkBead, r.UpdatedAt = state, "gt-work1", updated
+			return nil
+		}); err != nil {
+		t.Fatalf("writing the seat's record: %v", err)
+	}
 }
 
 // The spawn grace comes from the work bead's hook and the seat's agent
@@ -242,8 +250,8 @@ func TestCheckPolecatHealth_SpawnGraceFromWorkBead(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
 	bd.seed("gt-work1", "hooked", time.Now().Add(-time.Minute))
-	bd.seedAgentState("spawning", time.Now().Add(-time.Minute))
 	d, logBuf := reaperDaemon(t, bd)
+	seedSeatTurn(t, d.config.TownRoot, "spawning", time.Now().Add(-time.Minute))
 	d.tmux = newFakeTmux(newFixedClock())
 
 	d.checkPolecatHealth("myr", "mycat")
@@ -279,8 +287,8 @@ func TestCheckPolecatHealth_SpawnGraceNeedsASpawningAgentState(t *testing.T) {
 			t.Parallel()
 			bd := newWorkBD(t)
 			bd.seed("gt-work1", "hooked", time.Now().Add(-tc.age))
-			bd.seedAgentState(tc.state, time.Now().Add(-tc.agentAge))
 			d, logBuf := reaperDaemon(t, bd)
+			seedSeatTurn(t, d.config.TownRoot, tc.state, time.Now().Add(-tc.agentAge))
 			d.tmux = newFakeTmux(newFixedClock())
 
 			d.checkPolecatHealth("myr", "mycat")
@@ -289,12 +297,10 @@ func TestCheckPolecatHealth_SpawnGraceNeedsASpawningAgentState(t *testing.T) {
 			if got != tc.crashed {
 				t.Fatalf("crash detected = %v, want %v; log: %s", got, tc.crashed, logBuf)
 			}
-			// The record is read once on the crash path, only to refuse a
-			// report (the spawn grace here, the seat's own escalation below);
-			// the work the crash is reported on comes from the work bead
-			// (G1-01, TestCheckPolecatHealth_CrashFromWorkBeadWithoutAgentBead).
-			if !strings.Contains(bd.calls(t), "gt-myr-polecat-mycat") {
-				t.Fatalf("the crash path did not read the record it refuses on:\n%s", bd.calls(t))
+			// The crash path refuses on the seat's intent record alone; the
+			// deleted agent bead is never read (gt-a58nn4).
+			if strings.Contains(bd.calls(t), "gt-myr-polecat-mycat") {
+				t.Fatalf("the crash path read an agent bead:\n%s", bd.calls(t))
 			}
 		})
 	}

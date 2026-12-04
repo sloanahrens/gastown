@@ -18,17 +18,8 @@ import (
 // retireFactsNow is the fixed record write time the rows use.
 var retireFactsNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
-// agentBeadRetireBead is the agent bead the AgentRecord rows read: a finished
-// turn whose state, exit and cleanup the intent record can be held against.
-var agentBeadRetireBead = patrolscan.AgentRecord{
-	State:           "stuck",
-	ExitType:        "DEFERRED",
-	CleanupStatus:   "has_unpushed",
-	LastSourceIssue: "gt-last",
-}
-
-// agentBeadRetireFields is the same bead in the fields the fake beads database
-// answers AgentRecord with.
+// agentBeadRetireFields is the agent bead the silent rows seed: a bead whose
+// values differ from the empty record, so a read of it would show.
 var agentBeadRetireFields = beads.AgentFields{
 	RoleType:        constants.RolePolecat,
 	ExitType:        "DEFERRED",
@@ -113,7 +104,7 @@ func TestAgentBeadRetireRecordUnreadable(t *testing.T) {
 
 // recordFromIntentHost is a host over a temp town with no intent record on
 // disk, whose intent-record read answers facts, and whose fake beads database
-// it hands back so a row can hold AgentRecord to reading the agent bead or not.
+// it hands back so a row can hold AgentRecord to reading no agent bead.
 func recordFromIntentHost(t *testing.T, rig, name string, facts seatfacts.Facts) (*patrolScanHost, *workBD) {
 	t.Helper()
 	bd := newWorkBD(t)
@@ -125,11 +116,10 @@ func recordFromIntentHost(t *testing.T, rig, name string, facts seatfacts.Facts)
 }
 
 // TestAgentBeadRetireRecordFromIntent: AgentRecord answers a seat whose
-// intent-record facts can build the record with that record and does not read
-// the agent bead; a seat whose facts cannot answer reads the agent bead and
-// returns its turn state, exit type, cleanup status and last source issue,
-// but never its hook: the hook comes from the record alone, so a bead that
-// names one beside a record naming no work answers none.
+// intent-record facts can build the record with that record and reads no agent
+// bead. A silent record answers the empty record with a nil error and reads no
+// bead either: the agent beads are deleted town-wide, so the record is the
+// source of truth and an empty State is unknown (gt-a58nn4).
 func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 	t.Parallel()
 	const rig, name = "retire", "record-from-intent"
@@ -137,24 +127,20 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 		WorkBead: "gt-hook", LastWorkBead: "gt-last", UpdatedAt: retireFactsNow}
 	fromFacts := patrolscan.AgentRecord{State: "stuck", ExitType: "DEFERRED", CleanupStatus: "has_unpushed",
 		HookBead: "gt-hook", LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}
-	noWork := answer
-	noWork.WorkBead = ""
 	escalated := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", CleanupStatus: "has_unpushed",
 		LastWorkBead: "gt-last", TurnEndedAt: retireFactsNow, UpdatedAt: retireFactsNow}
 	tests := []struct {
-		name         string
-		beadHook     string
-		facts        seatfacts.Facts
-		want         patrolscan.AgentRecord
-		wantBeadRead bool
+		name  string
+		facts seatfacts.Facts
+		want  patrolscan.AgentRecord
 	}{
-		{name: "facts that answer build the record with no agent bead read", facts: answer, want: fromFacts},
-		{name: "an ESCALATED turn with a turn end time builds the record with no agent bead read", facts: escalated,
+		{name: "facts that answer build the record", facts: answer, want: fromFacts},
+		{name: "an ESCALATED turn with a turn end time builds the record", facts: escalated,
 			want: patrolscan.AgentRecord{State: "stuck", ExitType: "ESCALATED", CleanupStatus: "has_unpushed",
 				LastSourceIssue: "gt-last", UpdatedAt: retireFactsNow}},
-		// The two rows that read the bead drive the fallback: the bead that deletes the fallback deletes them.
-		{name: "facts that cannot answer read the agent bead", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
-		{name: "a recorded turn state and an empty work bead answer no hook", beadHook: "gt-hook", facts: noWork, want: agentBeadRetireBead, wantBeadRead: true},
+		// The silent row holds a bead that would answer differently: a read of
+		// it would return the bead's state, so the empty record proves no read.
+		{name: "a silent record answers the empty record and reads no bead", facts: seatfacts.Facts{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -163,7 +149,6 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
 			fields := agentBeadRetireFields
 			fields.Rig = rig
-			fields.HookBead = tc.beadHook
 			bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
 			got, err := h.AgentRecord(rig, name)
 			if err != nil {
@@ -172,111 +157,17 @@ func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 			if got != tc.want {
 				t.Fatalf("AgentRecord = %+v, want %+v", got, tc.want)
 			}
-			calls := bd.calls(t)
-			if read := strings.Contains(calls, "show "+id); read != tc.wantBeadRead {
-				t.Fatalf("agent bead read = %v, want %v (reads: %q)", read, tc.wantBeadRead, calls)
-			}
-		})
-	}
-}
-
-// TestAgentBeadRetireRecordFallbackNoHook: when the intent record cannot
-// answer, AgentRecord still reads the agent bead's turn state, exit type,
-// cleanup status and last source issue, but never its hook_bead. The seat's
-// hook comes from the record alone, so a bead whose hook is set beside a
-// record naming no work answers no hook (gt-4xcr46).
-func TestAgentBeadRetireRecordFallbackNoHook(t *testing.T) {
-	t.Parallel()
-	const rig, name = "retire", "fallback-no-hook"
-	h, bd := recordFromIntentHost(t, rig, name, seatfacts.Facts{})
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
-	fields := agentBeadRetireFields
-	fields.Rig = rig
-	fields.HookBead = "gt-hook"
-	// This seed drives the bead fallback: the bead that deletes the fallback deletes it.
-	bd.db.Seed(beads.Issue{ID: id, Description: beads.FormatAgentDescription(name, &fields)})
-	got, err := h.AgentRecord(rig, name)
-	if err != nil {
-		t.Fatalf("AgentRecord: %v", err)
-	}
-	if got.HookBead != "" {
-		t.Fatalf("AgentRecord HookBead = %q, want empty: the bead's hook_bead is not read", got.HookBead)
-	}
-	if got != agentBeadRetireBead {
-		t.Fatalf("AgentRecord = %+v, want the bead's other values %+v", got, agentBeadRetireBead)
-	}
-}
-
-// TestAgentBeadRetireEquivalence: for each of the five shapes a turn can end
-// in, the record agentRecordFromFacts builds from the seat's intent facts
-// equals the record AgentRecord reads from the agent bead. Each row seeds the
-// bead with the shape's turn_state, exit_type and cleanup_status so the two
-// sources describe the same seat. Two fields cannot be equal: UpdatedAt, since
-// each source carries its own last write, and HookBead, since the bead's
-// hook_bead is no longer read — the seat's hook comes from the record alone.
-// Every row pins both and leaves only them out; the other fields are compared
-// exactly, and a row is red if any differs.
-func TestAgentBeadRetireEquivalence(t *testing.T) {
-	t.Parallel()
-	const rig, work, last = "retire", "gt-work", "gt-last"
-	tests := []struct {
-		name    string // the shape, as the goal names it
-		seat    string // the bead name the row seeds
-		state   string // agent_state, which is the record's turn_state
-		exit    string // exit_type
-		cleanup string // cleanup_status
-	}{
-		// done and COMPLETED are the done state with and without the exit type
-		// the completion records; awaiting-gate is the legacy held seat.
-		{name: "done", seat: "equiv-done", state: "done", cleanup: "clean"},
-		{name: "stuck with exit ESCALATED", seat: "equiv-escalated", state: "stuck", exit: "ESCALATED", cleanup: "has_unpushed"},
-		{name: "awaiting-gate", seat: "equiv-awaiting-gate", state: "awaiting-gate", cleanup: "has_uncommitted"},
-		{name: "DEFERRED", seat: "equiv-deferred", state: "stuck", exit: "DEFERRED", cleanup: "has_uncommitted"},
-		{name: "COMPLETED", seat: "equiv-completed", state: "done", exit: "COMPLETED", cleanup: "clean"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			facts := seatfacts.Facts{TurnState: tc.state, ExitType: tc.exit, CleanupStatus: tc.cleanup,
-				WorkBead: work, LastWorkBead: last, UpdatedAt: retireFactsNow}
-			want, ok := agentRecordFromFacts(facts)
-			if !ok {
-				t.Fatalf("agentRecordFromFacts(%+v) answered false, want the shape's record", facts)
-			}
-
-			// Zero facts cannot answer, so AgentRecord reads the seeded bead: this row drives the fallback, and the bead that deletes the fallback deletes it.
-			h, bd := recordFromIntentHost(t, rig, tc.seat, seatfacts.Facts{})
-			id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, tc.seat)
-			fields := beads.AgentFields{RoleType: constants.RolePolecat, Rig: rig, HookBead: work,
-				AgentState: tc.state, ExitType: tc.exit, CleanupStatus: tc.cleanup, LastSourceIssue: last}
-			beadAt := retireFactsNow.Add(time.Minute)
-			bd.db.Seed(beads.Issue{ID: id, UpdatedAt: beadAt.Format(time.RFC3339),
-				Description: beads.FormatAgentDescription(tc.seat, &fields)})
-			got, err := h.AgentRecord(rig, tc.seat)
-			if err != nil {
-				t.Fatalf("AgentRecord: %v", err)
-			}
-
-			// The fields that cannot be equal, pinned so dropping them below
-			// does not hide a wrong value.
-			if !got.UpdatedAt.Equal(beadAt) || !want.UpdatedAt.Equal(retireFactsNow) {
-				t.Fatalf("updated_at bead=%v record=%v, want each source's own write", got.UpdatedAt, want.UpdatedAt)
-			}
-			if got.HookBead != "" {
-				t.Fatalf("agent bead record HookBead = %q, want empty: the record alone answers the hook", got.HookBead)
-			}
-			got.HookBead = want.HookBead
-			got.UpdatedAt, want.UpdatedAt = time.Time{}, time.Time{}
-			if got != want {
-				t.Fatalf("agent bead record = %+v, intent-facts record = %+v: they differ on a field that must match", got, want)
+			if calls := bd.calls(t); strings.Contains(calls, "show "+id) {
+				t.Fatalf("agent bead read: %q, want no bead read", calls)
 			}
 		})
 	}
 }
 
 // TestPatrolAgentRecordSilentLog: AgentRecord logs why the intent record gave
-// no answer, exactly once, naming the seat and the record's facts, only on the
-// fallback to the agent bead; a record that answers or cannot be read logs none.
+// no answer, exactly once, naming the seat and the record's facts, only for a
+// silent record, whose answer is the empty record; a record that answers or
+// cannot be read logs none.
 func TestPatrolAgentRecordSilentLog(t *testing.T) {
 	t.Parallel()
 	const rig, name = "silent", "log"
@@ -316,12 +207,12 @@ func TestPatrolAgentRecordSilentLog(t *testing.T) {
 				return
 			}
 			want := "patrol_scan: " + rig + "/" + name + ": intent record silent (" +
-				seatfacts.Silence(tc.facts) + "); reading the agent bead\n"
+				seatfacts.Silence(tc.facts) + "); no agent bead is read\n"
 			if logs.String() != want {
 				t.Fatalf("logs = %q, want exactly one line %q", logs.String(), want)
 			}
-			if got.State != agentBeadRetireBead.State {
-				t.Fatalf("AgentRecord state = %q, want the agent bead's %q", got.State, agentBeadRetireBead.State)
+			if got != (patrolscan.AgentRecord{}) {
+				t.Fatalf("AgentRecord = %+v, want the empty record: a silent record is unknown", got)
 			}
 		})
 	}

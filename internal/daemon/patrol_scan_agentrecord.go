@@ -22,11 +22,11 @@ import (
 // work bead: a working seat has not submitted, so its open sling names the
 // bead it holds, and State and HookBead then come from State.
 //
-// Anything else answers false and the caller reads the agent bead for the
-// turn state: a State answer naming no work bead never means the seat holds no
-// work — an escalated or deferred turn keeps its bead open (P2.1, gt-o3ab78,
-// gt-jsnbb8). The bead's hook_bead is not read on that path either: the hook
-// comes from the record alone (gt-3wo8n6, gt-q23arx).
+// Anything else answers false and the caller answers the empty record: a State
+// answer naming no work bead never means the seat holds no work — an escalated
+// or deferred turn keeps its bead open, and no agent bead is read to fill the
+// gap (P2.1, gt-o3ab78, gt-jsnbb8, gt-a58nn4). The hook comes from the record
+// alone (gt-3wo8n6, gt-q23arx).
 func agentRecordFromFacts(f seatfacts.Facts) (patrolscan.AgentRecord, bool) {
 	state, hookBead := f.TurnState, f.WorkBead
 	if f.WorkBead == "" {

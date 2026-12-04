@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"errors"
 	"os"
 	"testing"
 	"time"
@@ -54,14 +53,10 @@ func TestClearStaleHookNotOffered(t *testing.T) {
 func TestClearStaleHookUnreadable(t *testing.T) {
 	t.Parallel()
 	s := newClearStaleHook(t, staleHookOpts{agent: "deepseek-flash-sandbox", hook: staleHookWork}, beadsfake.Epoch.Add(time.Hour))
-	bd := newWorkBD(t)
-	bd.showErr = errors.New("dolt: connection refused")
-	s.host.d.openWorkBeads = bd.open
-	// The fixture's intent claim would answer the agent record on its own; with
-	// no intent record the read falls back to the agent bead, which is the
-	// unreadable one.
-	if err := os.Remove(staleHookClaimSeat.Path(s.town)); err != nil {
-		t.Fatalf("remove the intent record: %v", err)
+	// The intent record is the only source of the agent record: an unreadable
+	// one is the error, and no agent bead is read to answer for it (gt-a58nn4).
+	if err := os.WriteFile(staleHookClaimSeat.Path(s.town), []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("break the intent record: %v", err)
 	}
 	cleared, err := s.host.ClearStaleHook(staleHookRig, staleHookPolecat)
 	if err == nil || cleared {

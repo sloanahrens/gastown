@@ -42,7 +42,7 @@ func keptSeatRecord(t *testing.T, town, name, bead, reason string, age time.Dura
 	}
 }
 
-// keptSeatAgentID is the agent bead the daemon reads for gastown/name.
+// keptSeatAgentID is the agent bead id gastown/name's fake reader can seed.
 func keptSeatAgentID(f *attentionFixture, name string) string {
 	town := f.d.config.TownRoot
 	return beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, attentionRig), attentionRig, name)
@@ -51,6 +51,31 @@ func keptSeatAgentID(f *attentionFixture, name string) string {
 // keptSeatIntentSeat is the intent record key of gastown/name.
 func keptSeatIntentSeat(name string) intent.Seat {
 	return intent.Seat{Rig: attentionRig, Role: constants.RolePolecat, Name: name}
+}
+
+// keptSeatTurn writes gastown/name's turn record, turn_state state on bead, so
+// AgentRecord answers it from the record alone and reads no agent bead
+// (gt-a58nn4).
+func keptSeatTurn(t *testing.T, f *attentionFixture, name, state, bead string) {
+	t.Helper()
+	if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat(name), func(r *intent.Record) error {
+		r.TurnState, r.WorkBead = state, bead
+		return nil
+	}); err != nil {
+		t.Fatalf("writing the turn record of %s: %v", name, err)
+	}
+}
+
+// keptSeatUnreadableTurn writes a record at gastown/name's path that cannot be
+// decoded, so AgentRecord returns its read error.
+func keptSeatUnreadableTurn(t *testing.T, f *attentionFixture, name string) {
+	t.Helper()
+	if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat(name), func(*intent.Record) error { return nil }); err != nil {
+		t.Fatalf("creating the record of %s: %v", name, err)
+	}
+	if err := os.WriteFile(keptSeatIntentSeat(name).Path(f.d.config.TownRoot), []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("breaking the record of %s: %v", name, err)
+	}
 }
 
 // keptSeatHooked gives gastown/name the intent record the daemon reads, slung
@@ -235,18 +260,15 @@ func TestKeptSeatAttentionNamesAnUnrecordedBead(t *testing.T) {
 	}
 }
 
-// An alarm-only gateway tally raises its kept-seat item unless the seat's agent
-// bead reads nuked: a nuked seat is already gone, so the tally alone raises
-// nothing for it (gt-5bch6b). The working and failed-read rows are
+// An alarm-only gateway tally raises its kept-seat item unless the seat's
+// record reads nuked: a nuked seat is already gone, so the tally alone raises
+// nothing for it (gt-5bch6b). The working and unreadable rows are
 // TestAlarmOnlyKeptSeatItem's; this pins the collector on the loop that swaps
 // the item builder in.
 func TestKeptSeatAttentionSkipsANukedAlarmOnlySeat(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, keptSeatAttentionNow)
-	id := keptSeatAgentID(f, "capable")
-	f.d.openWorkBeads = keptSeatHookReader{issues: map[string]*beads.Issue{
-		id: {ID: id, Description: "agent_state: " + string(beads.AgentStateNuked)},
-	}}.open
+	keptSeatTurn(t, f, "capable", string(beads.AgentStateNuked), "gt-work")
 	f.d.gatewayTallies = map[string]gatewayTally{
 		gatewayTallyKey(attentionRig, "capable"): {alarm: "cannot count gateway tries for gastown/capable"},
 	}
@@ -315,8 +337,8 @@ func TestKeptSeatAttentionSkipsAReSlungSeatWithItsSandboxNotGone(t *testing.T) {
 // longer live work, the reason is one a re-sling does not withhold, or the hook
 // cannot be read — never a skip (gt-jw437c, gt-b87gmu). The
 // sandbox-not-confirmed-gone reason's rows pin the same raises for a closed new
-// bead, a hook on the record's bead, a gateway alarm and an unreadable agent
-// bead (gt-xqa3hs); a gateway alarm raises whatever the hook says.
+// bead, a hook on the record's bead, a gateway alarm and an unreadable record
+// (gt-xqa3hs); a gateway alarm raises whatever the hook says.
 func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -387,23 +409,19 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 			want: "cannot count gateway tries",
 		},
 		{
-			name: "a sandbox not confirmed gone whose agent bead cannot be read",
+			name: "a sandbox not confirmed gone whose record cannot be read",
 			setup: func(t *testing.T, f *attentionFixture) {
 				keptSeatRecord(t, f.d.config.TownRoot, "capable", "gt-old1", sandboxNotGoneReason, 3*time.Hour)
-				id := keptSeatAgentID(f, "capable")
-				f.d.openWorkBeads = keptSeatHookReader{fail: map[string]error{id: errors.New("bd show: store unavailable")}}.open
+				keptSeatUnreadableTurn(t, f, "capable")
 			},
 			want:    sandboxNotGoneReason,
 			wantLog: "cannot read its hook",
 		},
 		{
-			name: "the agent bead cannot be read",
+			name: "the record cannot be read",
 			setup: func(t *testing.T, f *attentionFixture) {
 				keptSeatRetiredSince(t, f.d.config.TownRoot, "capable", "gt-old1", 3*time.Hour)
-				id := keptSeatAgentID(f, "capable")
-				f.d.openWorkBeads = keptSeatHookReader{
-					fail: map[string]error{id: errors.New("bd show: store unavailable")},
-				}.open
+				keptSeatUnreadableTurn(t, f, "capable")
 			},
 			want:    retiredRecordKeepReason,
 			wantLog: "cannot read its hook",
@@ -466,9 +484,9 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 				t.Errorf("summary = %q, want it to carry the reason %q", items[0].Summary, tt.want)
 			}
 			if tt.wantLog == "" {
-				// The fallback to the agent bead now says why the intent record
-				// was silent; that line is not a read failure, so ignore it and
-				// still fail on any other line.
+				// A silent intent record says why it gave no answer; that line
+				// is not a read failure, so ignore it and still fail on any
+				// other line.
 				var other strings.Builder
 				for _, line := range strings.Split(f.logs.String(), "\n") {
 					if line != "" && !strings.Contains(line, "intent record silent") {
@@ -527,85 +545,77 @@ func TestBeadIsLiveWorkReadFailureAndNoBeadAreErrors(t *testing.T) {
 	}
 }
 
-// keptSeatNuked answers whether the seat's agent bead reads agent_state nuked:
-// true for nuked, false for another state, and false with the cause on a read
-// that fails (gt-btnzan).
+// keptSeatNuked answers whether the seat's record reads turn_state nuked: true
+// for nuked, false for another state and for a silent record, and the read's
+// error on a record that cannot be read. A silent record reads no agent bead,
+// though a seeded one would read nuked (gt-btnzan, gt-a58nn4).
 func TestKeptSeatNuked(t *testing.T) {
 	t.Parallel()
-	cause := errors.New("bd show: store unavailable")
 	tests := []struct {
-		name    string
-		state   string
-		fail    bool
-		want    bool
-		wantErr string
+		name       string
+		state      string // the record's turn_state; "" for a silent record
+		unreadable bool
+		want       bool
 	}{
-		{name: "an agent bead reading nuked", state: string(beads.AgentStateNuked), want: true},
-		{name: "an agent bead reading working", state: string(beads.AgentStateWorking)},
-		{
-			name:    "a failed read",
-			fail:    true,
-			wantErr: "cannot read its agent bead: bd show: store unavailable",
-		},
+		{name: "a record reading nuked", state: string(beads.AgentStateNuked), want: true},
+		{name: "a record reading working", state: string(beads.AgentStateWorking)},
+		{name: "a silent record"},
+		{name: "a record that cannot be read", unreadable: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newAttentionFixture(t, keptSeatAttentionNow)
-			id := keptSeatAgentID(f, "capable")
-			r := keptSeatHookReader{issues: map[string]*beads.Issue{
-				id: {ID: id, Description: "agent_state: " + tt.state},
-			}}
-			if tt.fail {
-				r = keptSeatHookReader{fail: map[string]error{id: cause}}
+			if tt.unreadable {
+				keptSeatUnreadableTurn(t, f, "capable")
+			} else if tt.state != "" {
+				keptSeatTurn(t, f, "capable", tt.state, "gt-work")
 			}
-			f.d.openWorkBeads = r.open
 
 			nuked, err := f.src.keptSeatNuked(attentionRig, "capable")
 			if nuked != tt.want {
 				t.Errorf("keptSeatNuked = %t beside %v, want %t", nuked, err, tt.want)
 			}
-			if tt.wantErr == "" {
+			if !tt.unreadable {
 				if err != nil {
 					t.Errorf("keptSeatNuked err = %v, want nil", err)
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("keptSeatNuked err = %v, want it to carry %q", err, tt.wantErr)
-			}
-			if !errors.Is(err, cause) {
-				t.Errorf("keptSeatNuked err = %v, want it to wrap the cause", err)
+			if err == nil || !strings.Contains(err.Error(), "cannot read its record") ||
+				!strings.Contains(err.Error(), "malformed intent record") {
+				t.Errorf("keptSeatNuked err = %v, want it to name the unreadable record", err)
 			}
 		})
 	}
 }
 
 // alarmOnlyKeptSeatItem builds the alarm-only kept-seat item unless the seat's
-// agent bead reads nuked: nuked raises nothing, and a failed read raises the
+// record reads nuked: nuked raises nothing, and an unreadable record raises the
 // item all the same and logs the seat and the error (gt-kgawkr).
 func TestAlarmOnlyKeptSeatItem(t *testing.T) {
 	t.Parallel()
 	const alarm = "cannot count gateway tries for gastown/capable"
-	cause := errors.New("bd show: store unavailable")
 	tests := []struct {
-		name, state  string
-		fail, wantOK bool
+		name       string
+		state      string // the record's turn_state; "" for a silent record
+		unreadable bool
+		wantOK     bool
 	}{
-		{name: "an agent bead reading nuked", state: string(beads.AgentStateNuked)},
-		{name: "an agent bead reading working", state: string(beads.AgentStateWorking), wantOK: true},
-		{name: "a failed read", fail: true, wantOK: true},
+		{name: "a record reading nuked", state: string(beads.AgentStateNuked)},
+		{name: "a record reading working", state: string(beads.AgentStateWorking), wantOK: true},
+		{name: "a silent record", wantOK: true},
+		{name: "a record that cannot be read", unreadable: true, wantOK: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newAttentionFixture(t, keptSeatAttentionNow)
-			id := keptSeatAgentID(f, "capable")
-			r := keptSeatHookReader{issues: map[string]*beads.Issue{id: {ID: id, Description: "agent_state: " + tt.state}}}
-			if tt.fail {
-				r = keptSeatHookReader{fail: map[string]error{id: cause}}
+			if tt.unreadable {
+				keptSeatUnreadableTurn(t, f, "capable")
+			} else if tt.state != "" {
+				keptSeatTurn(t, f, "capable", tt.state, "gt-work")
 			}
-			f.d.openWorkBeads = r.open
 
 			item, ok := f.src.alarmOnlyKeptSeatItem(attentionRig, "capable", alarm)
 			if ok != tt.wantOK {
@@ -622,9 +632,11 @@ func TestAlarmOnlyKeptSeatItem(t *testing.T) {
 				item.Rig != attentionRig || item.Bead != "" || item.Summary != want {
 				t.Errorf("item = %+v, want the alarm-only item of gastown/capable, summary %q", item, want)
 			}
-			logs := f.logs.String()
-			if tt.fail && (!strings.Contains(logs, "gastown/capable") || !strings.Contains(logs, cause.Error())) {
-				t.Errorf("logged %q, want the seat gastown/capable and the error %q", logs, cause.Error())
+			if tt.unreadable {
+				logs := f.logs.String()
+				if !strings.Contains(logs, "gastown/capable") || !strings.Contains(logs, "malformed intent record") {
+					t.Errorf("logged %q, want the seat gastown/capable and the unreadable record", logs)
+				}
 			}
 		})
 	}

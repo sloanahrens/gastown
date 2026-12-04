@@ -22,8 +22,8 @@ import (
 // nobody ended.
 
 // finishedSeat is one seat the walk lists: its bare name, the work bead its
-// record names, that bead's status, the agent state, and how long ago the
-// agent bead was last written (the done time the rule ages from).
+// record names, that bead's status, the turn state, and how long ago the
+// record was last written (the done time the rule ages from).
 type finishedSeat struct {
 	name   string
 	bead   string
@@ -32,19 +32,23 @@ type finishedSeat struct {
 	age    time.Duration
 }
 
-// finishedSeatTown points the walk at seats and answers their agent and work
-// bead reads from memory, dated against keptSeatAttentionNow. It returns the
-// reader so a test can break one read and keep the rest.
+// finishedSeatTown points the walk at seats and writes their intent records,
+// dated against keptSeatAttentionNow: the turn ended age ago on its work bead,
+// which is the record's last write. It answers the work beads' status reads
+// from memory and returns the reader so a test can break one read and keep the
+// rest.
 func finishedSeatTown(t *testing.T, f *attentionFixture, seats ...finishedSeat) keptSeatHookReader {
 	t.Helper()
 	r := keptSeatHookReader{issues: map[string]*beads.Issue{}}
 	var walk []townhealth.Seat
 	for _, s := range seats {
-		id := keptSeatAgentID(f, s.name)
-		r.issues[id] = &beads.Issue{
-			ID:          id,
-			UpdatedAt:   keptSeatAttentionNow.Add(-s.age).Format(time.RFC3339),
-			Description: "agent_state: " + s.state + "\nlast_source_issue: " + s.bead,
+		ended := keptSeatAttentionNow.Add(-s.age)
+		if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat(s.name), func(rec *intent.Record) error {
+			rec.TurnState, rec.WorkBead, rec.LastWorkBead = s.state, s.bead, s.bead
+			rec.TurnEndedAt, rec.UpdatedAt = ended, ended
+			return nil
+		}); err != nil {
+			t.Fatalf("writing the record of %s: %v", s.name, err)
 		}
 		if s.bead != "" {
 			r.issues[s.bead] = &beads.Issue{ID: s.bead, Status: s.status}
@@ -182,8 +186,12 @@ func TestSeatFinishedLingeringRaisesForAParkedSeat(t *testing.T) {
 				finishedSeat{name: "capable", bead: "gt-abc12", status: string(tc.status), state: tc.state, age: 31 * time.Minute},
 			)
 			if tc.held {
-				seat := intent.Seat{Rig: attentionRig, Role: constants.RolePolecat, Name: "capable"}
-				writeJSONFile(t, seat.Path(f.d.config.TownRoot), intent.Record{Desired: intent.DesiredPark})
+				if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat("capable"), func(rec *intent.Record) error {
+					rec.Desired = intent.DesiredPark
+					return nil
+				}); err != nil {
+					t.Fatalf("parking the seat: %v", err)
+				}
 			}
 			c := collectorFor(t, f.src, attention.KindSeatFinishedLingering)
 
@@ -227,7 +235,12 @@ func TestSeatFinishedLingeringUnreadableIntentSkipsThatSeat(t *testing.T) {
 	if err := os.WriteFile(broken.Path(f.d.config.TownRoot), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	writeJSONFile(t, intent.Seat{Rig: attentionRig, Role: constants.RolePolecat, Name: "nux"}.Path(f.d.config.TownRoot), intent.Record{Desired: intent.DesiredPark})
+	if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat("nux"), func(rec *intent.Record) error {
+		rec.Desired = intent.DesiredPark
+		return nil
+	}); err != nil {
+		t.Fatalf("parking the seat: %v", err)
+	}
 	f.src.prev = attention.State{Items: []attention.Item{
 		{Key: "seat-finished:gastown/capable", Kind: attention.KindSeatFinishedLingering, Severity: attention.SeverityLow, Rig: attentionRig, Bead: "gt-abc12"},
 	}}
@@ -352,7 +365,9 @@ func TestSeatFinishedLingeringOneBrokenSeatDoesNotFreezeTheOthers(t *testing.T) 
 		broken,
 		finishedSeat{name: "nux", bead: "gt-abc13", status: string(beads.StatusClosed), state: "done", age: 31 * time.Minute},
 	)
-	r.fail = map[string]error{keptSeatAgentID(f, broken.name): errors.New("bedrock: bd unavailable")}
+	if err := os.WriteFile(keptSeatIntentSeat(broken.name).Path(f.d.config.TownRoot), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	f.d.openWorkBeads = r.open
 	c := collectorFor(t, f.src, attention.KindSeatFinishedLingering)
 
@@ -378,19 +393,12 @@ func TestSeatFinishedLingeringBrokenSeatKeepsItsPreviousItem(t *testing.T) {
 		read func(t *testing.T, f *attentionFixture)
 	}{
 		{
-			name: "the agent bead read fails",
+			name: "the record cannot be read",
 			read: func(t *testing.T, f *attentionFixture) {
-				r := finishedSeatTown(t, f, seat)
-				r.fail = map[string]error{keptSeatAgentID(f, seat.name): readFails}
-				f.d.openWorkBeads = r.open
-			},
-		},
-		{
-			name: "the agent bead reads as no bead",
-			read: func(t *testing.T, f *attentionFixture) {
-				r := finishedSeatTown(t, f, seat)
-				r.noBead = map[string]bool{keptSeatAgentID(f, seat.name): true}
-				f.d.openWorkBeads = r.open
+				finishedSeatTown(t, f, seat)
+				if err := os.WriteFile(keptSeatIntentSeat(seat.name).Path(f.d.config.TownRoot), []byte("{"), 0o644); err != nil {
+					t.Fatal(err)
+				}
 			},
 		},
 		{
@@ -412,9 +420,13 @@ func TestSeatFinishedLingeringBrokenSeatKeepsItsPreviousItem(t *testing.T) {
 		{
 			name: "the record carries no update time",
 			read: func(t *testing.T, f *attentionFixture) {
-				r := finishedSeatTown(t, f, seat)
-				r.issues[keptSeatAgentID(f, seat.name)].UpdatedAt = ""
-				f.d.openWorkBeads = r.open
+				finishedSeatTown(t, f, seat)
+				if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat(seat.name), func(rec *intent.Record) error {
+					rec.UpdatedAt = time.Time{}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
 			},
 		},
 	}
@@ -493,20 +505,6 @@ func TestSeatFinishedLingeringLogsTheSkippedSeats(t *testing.T) {
 		reason    string
 	}{
 		{
-			name: "the agent bead read fails",
-			breakRead: func(t *testing.T, f *attentionFixture, r *keptSeatHookReader) {
-				r.fail = map[string]error{keptSeatAgentID(f, "capable"): errors.New("bd show: agent bead unavailable")}
-			},
-			reason: "bd show: agent bead unavailable",
-		},
-		{
-			name: "the agent bead reads as no issue",
-			breakRead: func(t *testing.T, f *attentionFixture, r *keptSeatHookReader) {
-				r.noBead = map[string]bool{keptSeatAgentID(f, "capable"): true}
-			},
-			reason: "bd show {agent}: no issue",
-		},
-		{
 			name: "the work bead read fails",
 			breakRead: func(t *testing.T, f *attentionFixture, r *keptSeatHookReader) {
 				r.fail = map[string]error{"gt-abc12": errors.New("bd show: work bead unavailable")}
@@ -521,11 +519,16 @@ func TestSeatFinishedLingeringLogsTheSkippedSeats(t *testing.T) {
 			reason: "gt-abc12 reads as no bead",
 		},
 		{
-			name: "the agent bead has no update time",
+			name: "the record has no update time",
 			breakRead: func(t *testing.T, f *attentionFixture, r *keptSeatHookReader) {
-				r.issues[keptSeatAgentID(f, "capable")].UpdatedAt = ""
+				if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat("capable"), func(rec *intent.Record) error {
+					rec.UpdatedAt = time.Time{}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
 			},
-			reason: "agent bead has no update time",
+			reason: "record has no update time",
 		},
 	}
 	for _, tc := range cases {
@@ -547,8 +550,7 @@ func TestSeatFinishedLingeringLogsTheSkippedSeats(t *testing.T) {
 			if len(items) != 1 || items[0].Key != "seat-finished:gastown/nux" {
 				t.Fatalf("items = %+v, want the judged seat's item", items)
 			}
-			reason := strings.ReplaceAll(tc.reason, "{agent}", keptSeatAgentID(f, "capable"))
-			want := "attention: seat-finished: gastown/capable not judged: " + reason + "; the others are judged"
+			want := "attention: seat-finished: gastown/capable not judged: " + tc.reason + "; the others are judged"
 			if got := seatFinishedLines(f.logs.String()); !slices.Equal(got, []string{want}) {
 				t.Errorf("log lines = %q, want one line %q", got, want)
 			}
@@ -564,8 +566,8 @@ func TestSeatFinishedLingeringLogsTheSkippedSeats(t *testing.T) {
 			finishedSeat{name: "opal", bead: "gt-abc14", status: string(beads.StatusClosed), state: "done", age: 31 * time.Minute},
 		)
 		r.fail = map[string]error{
-			keptSeatAgentID(f, "capable"): errors.New("bd show: agent bead unavailable"),
-			"gt-abc13":                    errors.New("bd show: work bead unavailable"),
+			"gt-abc12": errors.New("bd show: work bead unavailable"),
+			"gt-abc13": errors.New("bd show: work bead unavailable"),
 		}
 		f.d.openWorkBeads = r.open
 		c := collectorFor(t, f.src, attention.KindSeatFinishedLingering)
@@ -577,7 +579,7 @@ func TestSeatFinishedLingeringLogsTheSkippedSeats(t *testing.T) {
 		if len(items) != 1 || items[0].Key != "seat-finished:gastown/opal" {
 			t.Fatalf("items = %+v, want only the judged seat's item", items)
 		}
-		want := "attention: seat-finished: gastown/capable not judged: bd show: agent bead unavailable; " +
+		want := "attention: seat-finished: gastown/capable not judged: bd show: work bead unavailable; " +
 			"gastown/nux not judged: bd show: work bead unavailable; the others are judged"
 		if got := seatFinishedLines(f.logs.String()); !slices.Equal(got, []string{want}) {
 			t.Errorf("log lines = %q, want one line %q", got, want)
@@ -604,7 +606,7 @@ func TestSeatFinishedLingeringLogsTheSkippedSeats(t *testing.T) {
 }
 
 // seatFinishedLines is the log lines the seat-finished collector wrote; the
-// daemon's other lines (the agent bead shadow) are left out.
+// daemon's other lines (the silent-record line) are left out.
 func seatFinishedLines(logs string) []string {
 	var lines []string
 	for _, line := range strings.Split(logs, "\n") {

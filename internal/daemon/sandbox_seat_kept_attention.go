@@ -42,7 +42,7 @@ const retiredRecordKeepReason = "the seat's record does not say stop: something 
 // raised at once, naming the alarm, whatever the record says: a record that
 // cannot be read is then no collect failure, since the alarm already raised its
 // seat (gt-7h38pd). A seat whose tally is the only trace of it (its record cannot
-// be read or written) is raised the same way, unless its agent bead reads nuked:
+// be read or written) is raised the same way, unless its record reads nuked:
 // a nuked seat is already gone, so the tally alone raises nothing for it
 // (gt-5bch6b).
 //
@@ -146,16 +146,16 @@ func (s *attentionSources) keptSeatReSlung(seat KeptSandboxSeat) (bool, error) {
 	return beadIsLiveWork(h, seat.Rig, hook)
 }
 
-// keptSeatNuked reports whether the seat's agent bead reads agent_state nuked,
-// the state `gt polecat nuke` writes, read the way keptSeatReSlung reads it
-// (patrolScanHost.AgentRecord). A failed read is the error, never "not nuked":
-// the caller decides, because nuked is the answer that withholds an item
-// (gt-btnzan).
+// keptSeatNuked reports whether the seat's record reads turn_state nuked, the
+// state `gt polecat nuke` writes, read the way keptSeatReSlung reads it
+// (patrolScanHost.AgentRecord), which reads no agent bead (gt-a58nn4). A failed
+// read is the error, never "not nuked": the caller decides, because nuked is
+// the answer that withholds an item (gt-btnzan).
 func (s *attentionSources) keptSeatNuked(rig, name string) (bool, error) {
 	h := &patrolScanHost{d: s.d}
 	rec, err := h.AgentRecord(rig, name)
 	if err != nil {
-		return false, fmt.Errorf("cannot read its agent bead: %w", err)
+		return false, fmt.Errorf("cannot read its record: %w", err)
 	}
 	return rec.State == string(beads.AgentStateNuked), nil
 }

@@ -727,20 +727,19 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 	return intent.ClearLanded(h.town(), supervisor.IntentSeat(h.seat(rig, name)), workBead, patrolscan.Actor, h.d.clk().Now())
 }
 
-// AgentRecord reads the polecat's agent record: the state, the exit type and
-// the cleanup status the agent bead still carries. One record answers all
-// three, since they are one record of how the last turn ended.
+// AgentRecord reads the polecat's agent record: the state, the exit type, the
+// cleanup status and the last source issue. One record answers all of them,
+// since they are one record of how the last turn ended.
 //
 // It first brings the seat's intent record up to its TURN END note
 // (ingestSeatTurnEnd, gt-ril4va) and reads that record: an unreadable one
-// returns its error before the bead is read, since a seat whose record cannot
-// be read is not a free seat (gt-4g762z). When the record's facts can build the
-// record they are the answer and the agent bead is not read (agentRecordFromFacts,
-// gt-o3ab78). Otherwise it logs the seat and why the record was silent, so the
-// fallback is visible, and the agent bead answers the turn state, exit type,
-// cleanup status and last source issue. Its hook_bead is never read: the hook
-// comes from the record alone, so a record that names no hook names none
-// (gt-3wo8n6, gt-q23arx).
+// returns its error, since a seat whose record cannot be read is not a free
+// seat (gt-4g762z). When the record's facts can build the record they are the
+// answer (agentRecordFromFacts, gt-o3ab78). A silent record is logged and
+// answers the empty record with a nil error: the agent beads are deleted
+// town-wide, so no bead is read (gt-a58nn4), and an empty State is unknown.
+// The hook comes from the record alone, so a record that names no hook names
+// none (gt-3wo8n6, gt-q23arx).
 func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, error) {
 	h.ingestSeatTurnEnd(rig, name)
 	seat := supervisor.IntentSeat(h.seat(rig, name))
@@ -752,29 +751,10 @@ func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, 
 		return rec, nil
 	}
 	if h.d.logger != nil {
-		h.d.logger.Printf("patrol_scan: %s/%s: intent record silent (%s); reading the agent bead",
+		h.d.logger.Printf("patrol_scan: %s/%s: intent record silent (%s); no agent bead is read",
 			rig, name, seatfacts.Silence(facts))
 	}
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, name)
-	issue, err := h.readBeads(rig).Show(id)
-	if err != nil {
-		return patrolscan.AgentRecord{}, err
-	}
-	if issue == nil {
-		// Fail closed: a read that answered nothing is not "no state", which
-		// the tick would read as a free seat.
-		return patrolscan.AgentRecord{}, fmt.Errorf("bd show %s: no issue", id)
-	}
-	rec := patrolscan.AgentRecord{
-		State:     beads.ResolveAgentState(issue.Description, issue.AgentState),
-		UpdatedAt: polecat.AgentBeadUpdatedAt(issue),
-	}
-	if f := beads.ParseAgentFields(issue.Description); f != nil {
-		rec.ExitType = f.ExitType
-		rec.CleanupStatus = f.CleanupStatus
-		rec.LastSourceIssue = f.LastSourceIssue
-	}
-	return rec, nil
+	return patrolscan.AgentRecord{}, nil
 }
 
 // seatFactsReader is seatfacts.Read unless a test substituted a fake: the unit

@@ -89,7 +89,7 @@ const (
 	// and short enough that the queue does not become a history file
 	// (gt-vsct7.4).
 	attentionRiskPathWindow = 7 * 24 * time.Hour
-	// attentionSeatFinishedLinger is how long a seat whose agent bead says done
+	// attentionSeatFinishedLinger is how long a seat whose record says done
 	// and whose last work bead reads closed may stand in the walk before it is
 	// an item. The landing hook ends a landed seat at once, so half an hour is
 	// past every normal end (gt-klpqb3).
@@ -2335,15 +2335,15 @@ func (s *attentionSources) collectPolecatStall(ctx context.Context) ([]attention
 	return out, nil
 }
 
-// collectSeatFinishedLingering raises one low item per seat whose agent bead
-// says done, whose last work bead reads closed, and which has stood that way
+// collectSeatFinishedLingering raises one low item per seat whose record says
+// done, whose last work bead reads closed, and which has stood that way
 // longer than attentionSeatFinishedLinger (gt-klpqb3, gt-qj3fvz): the turn
 // ended and its work landed, yet the walk still lists the seat. Done is the
 // state a COMPLETED exit writes; stuck is the state a DEFERRED or ESCALATED
 // exit writes (done.DoneTurnState), so either ends a turn.
 //
 // A seat whose intent record is held (desired park, or frozen) is judged the
-// same way whatever its agent state (gt-s4ywbt): the overrun guard parks a
+// same way whatever its turn state (gt-s4ywbt): the overrun guard parks a
 // seat by writing that record and leaves the state as the turn left it, so a
 // seat the town parked and never ended is a finished seat nobody ended too.
 // Its last bead closed and its record old enough is the item, and its summary
@@ -2352,7 +2352,7 @@ func (s *attentionSources) collectPolecatStall(ctx context.Context) ([]attention
 // summary otherwise names the state it judged. A seat
 // whose bead is open is rework with its branch preserved and never raises.
 //
-// A seat's failed read is not the collection's: an unreadable agent bead, a
+// A seat's failed read is not the collection's: an unreadable intent record, a
 // work bead that cannot be shown, and a record with no update time each skip
 // that seat alone, keeping its previous item when the last tick raised one, so
 // the other seats are still judged (gt-ujxfez). A tick that skips any seat logs
@@ -2360,10 +2360,10 @@ func (s *attentionSources) collectPolecatStall(ctx context.Context) ([]attention
 // seat walk is the collection's own read, so a walk that cannot be listed still
 // fails it and the queue keeps every previous item.
 //
-// The age is the agent bead's last write (polecat.AgentBeadUpdatedAt,
-// patrolscan.AgentRecord.UpdatedAt), so a later write to the agent bead of a
-// finished seat restarts the window: the item clears and only comes back once
-// that write is itself older than attentionSeatFinishedLinger.
+// The age is the record's last write (patrolscan.AgentRecord.UpdatedAt), so a
+// later write to the record of a finished seat restarts the window: the item
+// clears and only comes back once that write is itself older than
+// attentionSeatFinishedLinger.
 func (s *attentionSources) collectSeatFinishedLingering(_ context.Context) ([]attention.Item, error) {
 	seats, err := s.seats()
 	if err != nil {
@@ -2422,7 +2422,7 @@ func (s *attentionSources) collectSeatFinishedLingering(_ context.Context) ([]at
 		// be judged: the seat is skipped rather than its age read as zero (which
 		// would raise every time).
 		if rec.UpdatedAt.IsZero() {
-			skip(errors.New("agent bead has no update time"))
+			skip(errors.New("record has no update time"))
 			continue
 		}
 		done := s.now.Sub(rec.UpdatedAt)
