@@ -362,20 +362,16 @@ func TestOverseerBeatCountsAnAckedAtAsAcked(t *testing.T) {
 }
 
 // TestLiveOverseerOpenWorkWiresTheRunningReader: the live open-work struct
-// carries the stalled-town seat reader wired to the production read, so a town
-// whose settings cannot be read is refused, not answered with a zero (gt-zqzouj).
+// carries the stalled-town seat reader wired to the production seat scan, so a
+// town whose rigs config cannot be read is refused, not answered with a zero
+// (gt-zqzouj).
 func TestLiveOverseerOpenWorkWiresTheRunningReader(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	path := filepath.Join(town, "settings", "config.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, path, `{`)
 	live := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
 
 	_, err := live.running(town)
-	if err == nil || !strings.Contains(err.Error(), "reading running seats") || !strings.Contains(err.Error(), "loading town settings") {
+	if err == nil || !strings.Contains(err.Error(), "reading running seats") || !strings.Contains(err.Error(), "loading rigs config for the seat snapshot") {
 		t.Fatalf("live running reader = %v, want the production seat reader's refusal", err)
 	}
 }

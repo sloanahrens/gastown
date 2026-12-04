@@ -112,7 +112,7 @@ func liveOverseerOpenWork(newClient func(townRoot string) beads.Client) overseer
 			return countOpenEscalations(newClient(townRoot))
 		},
 		running: func(townRoot string) (int, error) {
-			return overseerRunningSeats(townRoot, schedulerSeats)
+			return overseerRunningSeats(townRoot, overseerSeats)
 		},
 		backlog: func(townRoot string) (int, error) {
 			return overseerBacklog(overseerBoard(townRoot))
