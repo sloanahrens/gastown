@@ -773,9 +773,10 @@ func TestTheWorkSummaryHasNoLandingTile(t *testing.T) {
 	t.Parallel()
 
 	dom := newPageDOM(t)
-	renderWorkReading(t, dom, workState([]any{
+	st := workState([]any{
 		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
-	}, workQueueReading(57, 8, 5)))
+	}, workQueueReading(57, 8, 5))
+	callWork(t, dom, st)
 
 	tiles := summaryTiles(t, dom)
 	if landing, ok := tiles["landing"]; ok {
@@ -784,6 +785,7 @@ func TestTheWorkSummaryHasNoLandingTile(t *testing.T) {
 	if got := tiles["ready"]; got != "57" {
 		t.Errorf("the ready tile reads %q, want 57", got)
 	}
+	renderWorkReading(t, dom, st)
 	if summary := dom.fold(t, "beads").Summary; !strings.Contains(summary, "8 landing") {
 		t.Errorf("the beads fold header reads %q, want it to still name 8 landing", summary)
 	}
