@@ -152,20 +152,12 @@ func TestPreloadBeadsWithoutIssueScope(t *testing.T) {
 }
 
 // TestPreloadedBeadsAnswerEveryReader is the gt-0hmt2 fix end to end: with
-// the snapshot warm, ListAgentBeads, ListMergeRequests and ListIssueStatuses
-// spawn no bd process of their own. The stub fails bd list, bd query and
-// bd mol, so any of them falling back is a test failure; the log then shows the
-// one preload query and nothing else.
+// the snapshot warm, ListMergeRequests and ListIssueStatuses spawn no bd
+// process of their own. The stub fails bd list, bd query and bd mol, so either
+// of them falling back is a test failure; the log then shows the one preload
+// query and nothing else.
 func TestPreloadedBeadsAnswerEveryReader(t *testing.T) {
 	b, logPath := preloadedIssueSnapshotBeads(t)
-
-	agents, err := b.ListAgentBeads()
-	if err != nil {
-		t.Fatalf("ListAgentBeads() error = %v", err)
-	}
-	if len(agents) != 1 || agents["gt-gastown-polecat-a"] == nil {
-		t.Errorf("ListAgentBeads() = %v, want only gt-gastown-polecat-a (the closed agent bead is hidden, as bd list hides it)", agents)
-	}
 
 	// The MR issues half comes back from the snapshot; the hydration bd show
 	// then finds none of them, which is the stub's doing and not under test.
@@ -244,16 +236,8 @@ func TestIssueSnapshotFallsThroughWhenNotCovered(t *testing.T) {
 	if _, ok := cold.list(ListOptions{Label: "gt:merge-request", Priority: -1}); ok {
 		t.Error("nil snapshot answered list")
 	}
-	if _, ok := cold.agentBeads(); ok {
-		t.Error("nil snapshot answered agentBeads")
-	}
 	if _, ok := cold.byStatus([]IssueStatus{StatusOpen}); ok {
 		t.Error("nil snapshot answered byStatus")
-	}
-
-	agentless := &issueSnapshot{labels: map[string]bool{"gt:merge-request": true}}
-	if _, ok := agentless.agentBeads(); ok {
-		t.Error("snapshot not warmed for gt:agent answered agentBeads")
 	}
 }
 

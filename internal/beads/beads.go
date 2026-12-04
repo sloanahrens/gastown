@@ -1098,17 +1098,6 @@ type Beads struct {
 	// on a *Beads held across writes that could create/close wisps mid-run.
 	wispCache map[string][]*Issue
 
-	// wispSnapshot is every wisp the same PreloadBeads() read returned, before
-	// bucketing into wispCache by label. It exists because the two consumers
-	// need different things from one read: ListMergeRequests wants the
-	// label-filtered bucket, while ListAgentBeadsFromWisps must still see wisps
-	// whose label metadata is missing, since its legacy type-field and
-	// ID-pattern fallbacks exist precisely for those. A label-filtered query
-	// cannot answer that — the join drops any wisp without a gt:agent label
-	// row — so the agent side reads this. nil means "not warmed": the reader
-	// runs its own "bd mol wisp list" unchanged.
-	wispSnapshot []*Issue
-
 	// wispDetails is the dependency arm of the same PreloadBeads() read: every
 	// wisp that read returned, with the dependency rows it carried for them
 	// (preloadDetails). ListMergeRequests' hydration answers from it for a wisp
@@ -1116,11 +1105,10 @@ type Beads struct {
 	// "not warmed", and hydration runs bd show as before.
 	wispDetails *preloadDetails
 
-	// issueSnapshot is the issues-table counterpart of wispSnapshot, warmed by
-	// the same PreloadBeads() read (beads_issue_snapshot.go). listIssues,
-	// ListAgentBeads and ListIssueStatuses answer from it when it covers the
-	// question asked and otherwise run their own bd subprocess unchanged. Same
-	// caveat as the other caches: it never refreshes.
+	// issueSnapshot is the issues-table half of the PreloadBeads() read
+	// (beads_issue_snapshot.go). listIssues and ListIssueStatuses answer from
+	// it when it covers the question asked and otherwise run their own bd
+	// subprocess unchanged. Same caveat as the other caches: it never refreshes.
 	issueSnapshot *issueSnapshot
 
 	// sqlRefusals is the bd sql refusal memory the reads share (WithSQLRefusalMemory).
@@ -1422,17 +1410,6 @@ func (b *Beads) ForAgentBead() *Beads {
 		observe:      b.observe,
 		bondRootOnly: b.bondRootOnly,
 	})
-}
-
-// agentBeadTarget returns the wrapper agent-bead helpers should delegate to.
-// Pinned (noRoute) and agent-scoped wrappers already target the right
-// database(s); anything else re-roots through ForAgentBead so per-ID
-// dual-scope resolution applies.
-func (b *Beads) agentBeadTarget() *Beads {
-	if b.noRoute || b.agentScope {
-		return b
-	}
-	return b.ForAgentBead()
 }
 
 // safeWorkDirForBeadsDir returns a subprocess cwd for beadsDir: its parent
@@ -3151,11 +3128,9 @@ func (b *Beads) ListMergeRequests(opts ListOptions) ([]*Issue, error) {
 	}
 
 	// 2. Query the wisps table for merge-request wisps with full data. A
-	// PreloadBeads cache covering this label (gt-92zx: shared with
-	// ListAgentBeadsFromWisps so both answer from one bd sql round trip
-	// instead of each paying their own) answers from memory; otherwise this
-	// runs the label's own wisps query here. The status filter that used to
-	// live in the SQL WHERE clause is applied below instead, since the cache
+	// PreloadBeads cache covering this label (gt-92zx) answers from memory;
+	// otherwise this runs the label's own wisps query here. The status filter
+	// that used to live in the SQL WHERE clause is applied below instead, since the cache
 	// is fetched unfiltered by status.
 	label := opts.Label
 	if label == "" {
@@ -3188,7 +3163,7 @@ func (b *Beads) ListMergeRequests(opts ListOptions) ([]*Issue, error) {
 // mrWispStatusMatches replicates the wisps-table status filter
 // ListMergeRequests used to build inline in SQL (w.status = '<status>', or
 // 1=1 for "all"), now applied client-side so the underlying read can be shared
-// with ListAgentBeadsFromWisps via PreloadBeads.
+// through PreloadBeads.
 func mrWispStatusMatches(status, filter string) bool {
 	if filter == "" {
 		filter = "open"
@@ -3203,11 +3178,6 @@ func mrWispStatusMatches(status, filter string) bool {
 // the given labels, via one bd sql round trip. ListMergeRequests uses this —
 // an MR *is* the wisp carrying gt:merge-request, so the label filter is the
 // definition, not a narrowing of it.
-//
-// ListAgentBeadsFromWisps must NOT read this: the INNER JOIN makes a wisp
-// without the label row invisible, which is exactly the set its type/ID
-// fallbacks exist to catch. It reads the unfiltered PreloadBeads snapshot
-// instead (gt-92zx).
 func (b *Beads) listWispsByLabels(labels []string) ([]*Issue, error) {
 	if len(labels) == 0 {
 		return nil, nil

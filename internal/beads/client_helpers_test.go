@@ -33,100 +33,6 @@ func findAgentBeads(t *testing.T, c beads.Client, id string, fields *beads.Agent
 	return issue
 }
 
-// TestListAgentBeadsOverClient covers the two sources ListAgentBeads merges:
-// the durable issues carrying gt:agent, and the wisps that are agent beads —
-// found by their label here, and by their ID shape in the shared-ID test
-// below.
-func TestListAgentBeadsOverClient(t *testing.T) {
-	t.Parallel()
-	c := beadsfake.New()
-
-	want := "gt-gastown-polecat-toast"
-	findAgentBeads(t, c, want, &beads.AgentFields{RoleType: "polecat", Rig: "gastown", AgentState: "working"})
-
-	// A wisp is an agent bead when it carries the label, even though bd's
-	// wisp JSON is not guaranteed to report one (beads_agent.go's
-	// isAgentBeadByID is the fallback for that).
-	wisp, err := c.Create(beads.CreateOptions{Title: "wisp agent", Labels: []string{"gt:agent"}, Ephemeral: true, Priority: -1})
-	if err != nil {
-		t.Fatalf("creating agent wisp: %v", err)
-	}
-	// A wisp that is not an agent bead must not appear.
-	if _, err := c.Create(beads.CreateOptions{Title: "ordinary wisp", Labels: []string{"gt:work"}, Ephemeral: true, Priority: -1}); err != nil {
-		t.Fatalf("creating ordinary wisp: %v", err)
-	}
-
-	agents, err := beads.ListAgentBeads(c)
-	if err != nil {
-		t.Fatalf("ListAgentBeads: %v", err)
-	}
-	if len(agents) != 2 {
-		t.Fatalf("ListAgentBeads = %d agents (%v), want the durable bead and the agent wisp", len(agents), agentIDs(agents))
-	}
-	if agents[want] == nil {
-		t.Errorf("ListAgentBeads is missing the durable agent bead %s", want)
-	}
-	if agents[wisp.ID] == nil {
-		t.Errorf("ListAgentBeads is missing the agent wisp %s", wisp.ID)
-	}
-}
-
-// wispSource is a beadsfake with a scripted wisp read. A Fake keys every row
-// by ID in one map, so it cannot hold a durable issue and a wisp under the
-// same ID the way bd's two tables can; ListAgentBeads' precedence between
-// them — and its ID-shape fallback for a wisp with no usable metadata — are
-// what this Client exists to exercise.
-type wispSource struct {
-	*beadsfake.Fake
-	wisps []*beads.Issue
-}
-
-var _ beads.Client = (*wispSource)(nil)
-
-func (w *wispSource) List(opts beads.ListOptions) ([]*beads.Issue, error) {
-	if opts.Ephemeral {
-		return w.wisps, nil
-	}
-	return w.Fake.List(opts)
-}
-
-// TestListAgentBeadsIssueWinsOverWisp covers the duplicate-ID rule: an agent
-// bead present in both tables is reported from the issues table, whose row
-// carries the labels and type bd list's metadata comes from.
-func TestListAgentBeadsIssueWinsOverWisp(t *testing.T) {
-	t.Parallel()
-	fake := beadsfake.New()
-
-	const shared = "gt-gastown-polecat-toast"
-	findAgentBeads(t, fake, shared, &beads.AgentFields{RoleType: "polecat", Rig: "gastown", AgentState: "working"})
-
-	c := &wispSource{Fake: fake, wisps: []*beads.Issue{
-		// The same ID as the durable bead: the issue must win.
-		{ID: shared, Title: "wisp copy", Labels: []string{"gt:agent"}, Type: "task", Ephemeral: true},
-		// No label and no type: the ID shape (prefix-rig-role) is the only
-		// thing marking this one an agent bead.
-		{ID: "gt-gastown-crew-max", Title: "crew by ID shape", Ephemeral: true},
-		// Neither label, type nor ID shape: not an agent bead.
-		{ID: "gt-wisp-plain", Title: "plain wisp", Labels: []string{"gt:work"}, Type: "task", Ephemeral: true},
-	}}
-
-	agents, err := beads.ListAgentBeads(c)
-	if err != nil {
-		t.Fatalf("ListAgentBeads: %v", err)
-	}
-	if len(agents) != 2 {
-		t.Fatalf("ListAgentBeads = %d agents (%v), want the shared ID and the ID-shape wisp", len(agents), agentIDs(agents))
-	}
-	if got := agents[shared]; got == nil {
-		t.Fatalf("ListAgentBeads is missing %s", shared)
-	} else if got.Title != shared {
-		t.Errorf("%s came from the wisp table (title %q); the issues-table row must win", shared, got.Title)
-	}
-	if agents["gt-gastown-crew-max"] == nil {
-		t.Errorf("ListAgentBeads dropped the wisp whose only agent marker is its ID shape")
-	}
-}
-
 // TestAgentNotificationLevelOverClient covers the DND level read: the default
 // a bead with no level answers, and a missing bead answering the same default.
 func TestAgentNotificationLevelOverClient(t *testing.T) {
@@ -145,15 +51,6 @@ func TestAgentNotificationLevelOverClient(t *testing.T) {
 	if level, err := beads.GetAgentNotificationLevel(c, "gt-gastown-polecat-absent"); err != nil || level != beads.NotifyNormal {
 		t.Errorf("GetAgentNotificationLevel of a missing bead = %q, %v; want %q, nil", level, err, beads.NotifyNormal)
 	}
-}
-
-// agentIDs returns the IDs of a map of agent beads, for failure messages.
-func agentIDs(agents map[string]*beads.Issue) []string {
-	ids := make([]string, 0, len(agents))
-	for id := range agents {
-		ids = append(ids, id)
-	}
-	return ids
 }
 
 // TestAgentBeadRetireClientStillListsAndShows: retiring the create family must
@@ -188,7 +85,7 @@ func TestAgentBeadRetireClientStillListsAndShows(t *testing.T) {
 }
 
 // retiredAgentBeadNames are the helpers this series retired: the create family
-// (gt-mqrvpu) and the update family (gt-lnobre).
+// (gt-mqrvpu), the update family (gt-lnobre) and the read family (gt-g80pqi).
 var retiredAgentBeadNames = []string{
 	"CreateAgentBead", "CreateOrReopenAgentBead",
 	"ResetAgentBeadForReuse", "DeleteLegacyAgentBead",
@@ -196,6 +93,8 @@ var retiredAgentBeadNames = []string{
 	"UpdateAgentCleanupStatus", "ClearAgentActiveMRIfMatches",
 	"UpdateAgentActiveMR", "UpdateAgentNotificationLevel",
 	"UpdateAgentCompletion", "ClearAgentCompletion",
+	"GetAgentBead", "GetAgentBeadInStoreOnly",
+	"ListAgentBeads", "ListAgentBeadsFromWisps",
 }
 
 // agentBeadRetireNames returns the retired names src mentions (comments included).

@@ -3,7 +3,6 @@ package beads
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -252,60 +251,6 @@ type CompletionMetadata struct {
 	CompletionTime string // RFC3339 timestamp
 }
 
-// GetAgentBeadInStoreOnly retrieves an agent bead by ID, but ONLY if it is
-// physically present in THIS wrapper's own database — never resolving via
-// bd's per-ID prefix routing (routes.jsonl). `bd show <id>` and `bd delete
-// <id>` fall back to routes.jsonl whenever the ID isn't found in the local
-// store, silently substituting a DIFFERENT database's row for the same ID
-// (gt-1361: this deleted a live rig agent bead when a legacy town copy had
-// already been removed). `bd list --id <id>` has no such fallback — it only
-// ever returns rows physically in the database bd resolves for this
-// wrapper — so it is the only per-ID lookup safe to use where the wrapper's
-// own database is the point (e.g. reconciling a legacy town row against its
-// rig row, where operating on the wrong database is unrecoverable).
-//
-// Returns nil, nil if absent from THIS database, regardless of whether some
-// other database has a row under the same ID.
-func (b *Beads) GetAgentBeadInStoreOnly(id string) (*Issue, *AgentFields, error) {
-	out, err := b.run("list", "--id", id, "--include-infra", "--all", "--json", "--flat", "--no-pager")
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := RequireJSON(out, "bd list"); err != nil {
-		return nil, nil, err
-	}
-	var issues []*Issue
-	if err := json.Unmarshal(out, &issues); err != nil {
-		return nil, nil, fmt.Errorf("parsing bd list output: %w", err)
-	}
-	for _, issue := range issues {
-		if issue.ID != id {
-			continue
-		}
-		if !IsAgentBead(issue) {
-			return nil, nil, fmt.Errorf("issue %s is not an agent bead (type=%s)", id, issue.Type)
-		}
-		fields := ParseAgentFields(issue.Description)
-		fields.AgentState = ResolveAgentState(issue.Description, issue.AgentState)
-		return issue, fields, nil
-	}
-	return nil, nil, nil
-}
-
-// GetAgentBead retrieves an agent bead by ID.
-// Returns nil if not found.
-//
-// The per-ID read resolves through agentBeadTarget() first: the redirect
-// re-roots to a freshly constructed *Beads (see ForAgentBead) in the agent
-// bead's canonical database, and a wrapper already rooted there reads it
-// directly.
-func (b *Beads) GetAgentBead(id string) (*Issue, *AgentFields, error) {
-	if target := b.agentBeadTarget(); target != b {
-		return target.GetAgentBead(id)
-	}
-	return getAgentBead(b, id)
-}
-
 // agentBeadFields validates issue as an agent bead and parses its fields —
 // the shared tail of the paths that already hold the issue.
 func agentBeadFields(id string, issue *Issue) (*Issue, *AgentFields, error) {
@@ -316,114 +261,6 @@ func agentBeadFields(id string, issue *Issue) (*Issue, *AgentFields, error) {
 	fields := ParseAgentFields(issue.Description)
 	fields.AgentState = ResolveAgentState(issue.Description, issue.AgentState)
 	return issue, fields, nil
-}
-
-// ListAgentBeads returns all agent beads in a single query.
-// Returns a map of agent bead ID to Issue.
-//
-// Queries both the issues table (authoritative metadata source) and the
-// wisps table (fallback existence source). Issues take precedence for duplicate
-// IDs so labels/type are preserved for doctor validation.
-//
-// A failed wisps read is returned with no map: the answer is unknown, not
-// none, so a caller cannot read it as "no wisp-backed agent beads" (gt-c07xhh).
-func (b *Beads) ListAgentBeads() (map[string]*Issue, error) {
-	// Query issues table first. Issues include labels and type metadata used by
-	// doctor checks (for example, validating gt:agent labels).
-	// Agent beads are type=agent (infrastructure), hidden by bd list default filter.
-	// Use --include-infra so they appear in results.
-	//
-	// A PreloadBeads snapshot covering gt:agent answers from memory instead
-	// (gt-0hmt2).
-	issues, cached := b.issueSnapshot.agentBeads()
-	if !cached {
-		out, err := b.run("list", "--label=gt:agent", "--include-infra", "--limit=0", "--json", "--flat", "--no-pager")
-		if err != nil {
-			return nil, err
-		}
-		if jsonErr := json.Unmarshal(out, &issues); jsonErr != nil {
-			return nil, fmt.Errorf("parsing bd list --json output: %w (raw output %d bytes)", jsonErr, len(out))
-		}
-	}
-	issuesByID := make(map[string]*Issue)
-	for _, issue := range issues {
-		issuesByID[issue.ID] = issue
-	}
-
-	// Query wisps table as a fallback source.
-	// Keep issues-table entries when both exist for the same ID so richer
-	// metadata (labels/type) is preserved.
-	wispBeads, err := b.ListAgentBeadsFromWisps()
-	if err != nil {
-		return nil, err
-	}
-
-	return mergeAgentBeadSources(issuesByID, wispBeads), nil
-}
-
-// mergeAgentBeadSources merges issue-backed and wisp-backed agent bead maps.
-// Issues are authoritative because they carry full metadata (labels/type),
-// while wisps are treated as a fallback existence source.
-func mergeAgentBeadSources(issuesByID, wispsByID map[string]*Issue) map[string]*Issue {
-	merged := make(map[string]*Issue, len(issuesByID)+len(wispsByID))
-	for id, issue := range issuesByID {
-		merged[id] = issue
-	}
-	for id, issue := range wispsByID {
-		if _, exists := merged[id]; !exists {
-			merged[id] = issue
-		}
-	}
-	return merged
-}
-
-// ListAgentBeadsFromWisps queries the wisps table for agent beads.
-// Returns nil, nil when bd answers that there are no wisps (its not_found
-// answer).
-//
-// Every other failed read, and a body that cannot be parsed, is returned
-// wrapped by markUnavailable, because the answer is unknown and never none. A missing wisps table is not one of them:
-// bd answers it with exit 0 and an empty list, so the only "no wisps" failure
-// is not_found (gt-c07xhh).
-//
-// A PreloadBeads(...) snapshot is checked first: it answers from the one bd
-// sql round trip that call already paid for (gt-92zx), instead of this
-// spawning its own "bd mol wisp list" over every wisp in the rig.
-//
-// That snapshot is the *unfiltered* wisps read, not the gt:agent-labeled
-// subset, and the distinction is load-bearing: the two fallbacks below exist
-// for wisps whose label/type metadata is missing or unreliable, so narrowing
-// the input to wisps that carry the gt:agent label would make exactly those
-// fallbacks unreachable and silently drop a live polecat from the result.
-func (b *Beads) ListAgentBeadsFromWisps() (map[string]*Issue, error) {
-	var wisps []*Issue
-	if b.wispSnapshot != nil {
-		wisps = b.wispSnapshot
-	} else {
-		out, err := b.run("mol", "wisp", "list", "--json")
-		if err != nil {
-			if errors.Is(err, ErrNotFound) {
-				// bd answered that the wisps table holds nothing: no
-				// wisp-backed agent beads, not an unknown answer.
-				return nil, nil
-			}
-			return nil, markUnavailable(err)
-		}
-
-		// bd mol wisp list --json returns {"wisps": [...], "count": N, ...}
-		var wrapper struct {
-			Wisps []*Issue `json:"wisps"`
-		}
-		if err := json.Unmarshal(out, &wrapper); err != nil {
-			// A body that does not parse is an unknown answer, never none: bd
-			// answered something this reader cannot read, so a caller must not
-			// take it for "no wisp-backed agent beads" (gt-c07xhh).
-			return nil, markUnavailable(fmt.Errorf("reading the wisp list: %w", err))
-		}
-		wisps = wrapper.Wisps
-	}
-
-	return agentBeadsFromWisps(wisps), nil
 }
 
 // AgentBeadsFromWisps classifies wisps as agent beads, keyed by ID, by the test

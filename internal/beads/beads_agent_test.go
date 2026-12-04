@@ -2,8 +2,6 @@ package beads
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -12,124 +10,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 )
-
-func installMockBDFixedShowOutput(t *testing.T, showOutput string) {
-	t.Helper()
-
-	binDir := t.TempDir()
-	if runtime.GOOS == "windows" {
-		scriptPath := filepath.Join(binDir, "bd.cmd")
-		script := "@echo off\r\n" +
-			"setlocal EnableDelayedExpansion\r\n" +
-			"set \"cmd=\"\r\n" +
-			":findcmd\r\n" +
-			"if \"%~1\"==\"\" goto havecmd\r\n" +
-			"set \"arg=%~1\"\r\n" +
-			"if /I \"!arg:~0,2!\"==\"--\" (\r\n" +
-			"  shift\r\n" +
-			"  goto findcmd\r\n" +
-			")\r\n" +
-			"set \"cmd=%~1\"\r\n" +
-			":havecmd\r\n" +
-			"if /I \"%cmd%\"==\"version\" exit /b 0\r\n" +
-			"if /I \"%cmd%\"==\"show\" (\r\n" +
-			"  echo(%MOCK_BD_SHOW_OUTPUT%\r\n" +
-			"  exit /b 0\r\n" +
-			")\r\n" +
-			"exit /b 0\r\n"
-		if err := os.WriteFile(scriptPath, []byte(script), 0644); err != nil {
-			t.Fatalf("write mock bd: %v", err)
-		}
-		t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-		t.Setenv("MOCK_BD_SHOW_OUTPUT", showOutput)
-		return
-	}
-
-	script := `#!/bin/sh
-cmd=""
-for arg in "$@"; do
-  case "$arg" in
-    --*) ;;
-    *) cmd="$arg"; break ;;
-  esac
-done
-
-case "$cmd" in
-  version)
-    exit 0
-    ;;
-  show)
-    printf '%s\n' "$MOCK_BD_SHOW_OUTPUT"
-    exit 0
-    ;;
-  *)
-    exit 0
-    ;;
-esac
-`
-	scriptPath := filepath.Join(binDir, "bd")
-	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
-		t.Fatalf("write mock bd: %v", err)
-	}
-
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("MOCK_BD_SHOW_OUTPUT", showOutput)
-}
-
-func TestGetAgentBead_PrefersDescriptionAgentState(t *testing.T) {
-	tmpDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmpDir, ".beads"), 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
-	}
-
-	installMockBDFixedShowOutput(t, `[{"id":"gt-gastown-polecat-nux","title":"Polecat nux","issue_type":"agent","labels":["gt:agent"],"description":"role_type: polecat\nrig: gastown\nagent_state: spawning\nhook_bead: null","agent_state":"idle"}]`)
-
-	bd := NewIsolated(tmpDir)
-	issue, fields, err := bd.GetAgentBead("gt-gastown-polecat-nux")
-	if err != nil {
-		t.Fatalf("GetAgentBead: %v", err)
-	}
-	if issue == nil {
-		t.Fatal("GetAgentBead returned nil issue")
-	}
-	if fields == nil {
-		t.Fatal("GetAgentBead returned nil fields")
-	}
-	if issue.AgentState != "idle" {
-		t.Fatalf("issue.AgentState = %q, want %q", issue.AgentState, "idle")
-	}
-	// Description agent_state ("spawning") now takes priority over the legacy
-	// structured column ("idle") per the bd 0.62+ contract.
-	if fields.AgentState != "spawning" {
-		t.Fatalf("fields.AgentState = %q, want %q (description should win)", fields.AgentState, "spawning")
-	}
-}
-
-func TestGetAgentBead_FallsBackToDescriptionAgentState(t *testing.T) {
-	tmpDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmpDir, ".beads"), 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
-	}
-
-	installMockBDFixedShowOutput(t, `[{"id":"gt-gastown-polecat-nux","title":"Polecat nux","issue_type":"agent","labels":["gt:agent"],"description":"role_type: polecat\nrig: gastown\nagent_state: spawning\nhook_bead: null"}]`)
-
-	bd := NewIsolated(tmpDir)
-	_, fields, err := bd.GetAgentBead("gt-gastown-polecat-nux")
-	if err != nil {
-		t.Fatalf("GetAgentBead: %v", err)
-	}
-	if fields == nil {
-		t.Fatal("GetAgentBead returned nil fields")
-	}
-	if fields.AgentState != "spawning" {
-		t.Fatalf("fields.AgentState = %q, want %q", fields.AgentState, "spawning")
-	}
-}
 
 func TestIsAgentBeadByID(t *testing.T) {
 	t.Parallel()
@@ -174,56 +58,6 @@ func TestIsAgentBeadByID(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestMergeAgentBeadSources(t *testing.T) {
-	t.Parallel()
-	t.Run("issues override duplicate wisp ids", func(t *testing.T) {
-		issuesByID := map[string]*Issue{
-			"hq-deacon": {ID: "hq-deacon", Type: "agent", Labels: []string{"gt:agent"}},
-		}
-		wispsByID := map[string]*Issue{
-			"hq-deacon": {ID: "hq-deacon"},
-		}
-
-		merged := mergeAgentBeadSources(issuesByID, wispsByID)
-		if len(merged) != 1 {
-			t.Fatalf("len(merged) = %d, want 1", len(merged))
-		}
-		if merged["hq-deacon"].Type != "agent" {
-			t.Fatalf("merged issue type = %q, want %q", merged["hq-deacon"].Type, "agent")
-		}
-		if len(merged["hq-deacon"].Labels) != 1 || merged["hq-deacon"].Labels[0] != "gt:agent" {
-			t.Fatalf("merged labels = %v, want [gt:agent]", merged["hq-deacon"].Labels)
-		}
-	})
-
-	t.Run("wisps are included when missing from issues", func(t *testing.T) {
-		issuesByID := map[string]*Issue{
-			"hq-mayor": {ID: "hq-mayor", Type: "agent", Labels: []string{"gt:agent"}},
-		}
-		wispsByID := map[string]*Issue{
-			"bom-bti_ops_match-witness": {ID: "bom-bti_ops_match-witness"},
-		}
-
-		merged := mergeAgentBeadSources(issuesByID, wispsByID)
-		if len(merged) != 2 {
-			t.Fatalf("len(merged) = %d, want 2", len(merged))
-		}
-		if _, ok := merged["hq-mayor"]; !ok {
-			t.Fatalf("expected hq-mayor in merged set")
-		}
-		if _, ok := merged["bom-bti_ops_match-witness"]; !ok {
-			t.Fatalf("expected bom-bti_ops_match-witness in merged set")
-		}
-	})
-
-	t.Run("handles nil maps", func(t *testing.T) {
-		merged := mergeAgentBeadSources(nil, nil)
-		if len(merged) != 0 {
-			t.Fatalf("len(merged) = %d, want 0", len(merged))
-		}
-	})
 }
 
 // setupDualScopeTown creates a town fixture with one rig (gastown, prefix gt-)
@@ -312,32 +146,6 @@ esac
 	return townRoot, rigBeadsDir, townBeadsDir, logPath
 }
 
-// TestGetAgentBead_DoesNotFallBackToLegacyTownBead: with no rig-local row,
-// GetAgentBead returns not-found (nil, nil, nil) and never probes the town
-// database. The legacy fallback is what let stale town rows answer for
-// migrated agents (hq-kt9y1 census: 10/30 gastown polecats diverged).
-func TestGetAgentBead_DoesNotFallBackToLegacyTownBead(t *testing.T) {
-	_, rigBeadsDir, townBeadsDir, logPath := setupDualScopeTown(t,
-		func(_, town string) string { return town })
-
-	bd := NewWithBeadsDir(filepath.Dir(rigBeadsDir), rigBeadsDir).ForAgentBead()
-	issue, fields, err := bd.GetAgentBead("gt-gastown-polecat-rust")
-	if err != nil {
-		t.Fatalf("GetAgentBead: %v", err)
-	}
-	if issue != nil || fields != nil {
-		t.Fatalf("GetAgentBead returned the legacy town row (issue=%v); rig-prefixed IDs must resolve rig-local only", issue)
-	}
-
-	logBytes, err := os.ReadFile(logPath)
-	if err != nil {
-		t.Fatalf("read mock log: %v", err)
-	}
-	if strings.Contains(string(logBytes), "beads_dir="+townBeadsDir+" args=show") {
-		t.Fatalf("GetAgentBead probed the town database for a rig-prefixed ID; log:\n%s", logBytes)
-	}
-}
-
 // TestForAgentBead_KeepsWrapperDatabaseForLists: ForAgentBead no longer
 // re-roots the wrapper to the town database, so list-style operations on a
 // rig wrapper list the rig database.
@@ -346,8 +154,8 @@ func TestForAgentBead_KeepsWrapperDatabaseForLists(t *testing.T) {
 		func(rig, _ string) string { return rig })
 
 	bd := NewWithBeadsDir(filepath.Dir(rigBeadsDir), rigBeadsDir).ForAgentBead()
-	if _, err := bd.ListAgentBeads(); err != nil {
-		t.Fatalf("ListAgentBeads: %v", err)
+	if _, err := bd.List(ListOptions{Label: "gt:agent", IncludeInfra: true, Priority: -1}); err != nil {
+		t.Fatalf("List: %v", err)
 	}
 
 	logBytes, err := os.ReadFile(logPath)
@@ -356,10 +164,10 @@ func TestForAgentBead_KeepsWrapperDatabaseForLists(t *testing.T) {
 	}
 	logOutput := string(logBytes)
 	if !strings.Contains(logOutput, "beads_dir="+rigBeadsDir+" args=list") {
-		t.Fatalf("ListAgentBeads on a rig wrapper did not list the rig database; log:\n%s", logOutput)
+		t.Fatalf("List on a rig wrapper did not list the rig database; log:\n%s", logOutput)
 	}
 	if strings.Contains(logOutput, "beads_dir="+townBeadsDir+" args=list") {
-		t.Fatalf("ListAgentBeads on a rig wrapper listed the town database; log:\n%s", logOutput)
+		t.Fatalf("List on a rig wrapper listed the town database; log:\n%s", logOutput)
 	}
 }
 
@@ -497,265 +305,38 @@ func TestForAgentBeadKeepsOptions(t *testing.T) {
 	}
 }
 
-// TestGetAgentBead_DualScopePrefersRigLocal verifies that when the bead exists
-// rig-local, reads resolve there without needing the town fallback.
-func TestGetAgentBead_DualScopePrefersRigLocal(t *testing.T) {
-	_, rigBeadsDir, townBeadsDir, logPath := setupDualScopeTown(t,
-		func(rig, _ string) string { return rig })
-
-	bd := NewWithBeadsDir(filepath.Dir(rigBeadsDir), rigBeadsDir).ForAgentBead()
-	issue, fields, err := bd.GetAgentBead("gt-gastown-polecat-rust")
-	if err != nil {
-		t.Fatalf("GetAgentBead: %v", err)
-	}
-	if issue == nil || fields == nil {
-		t.Fatalf("GetAgentBead did not find rig-local bead (issue=%v fields=%v)", issue, fields)
-	}
-
-	logBytes, err := os.ReadFile(logPath)
-	if err != nil {
-		t.Fatalf("read mock log: %v", err)
-	}
-	logOutput := string(logBytes)
-	if strings.Contains(logOutput, "beads_dir="+townBeadsDir+" args=show") {
-		t.Fatalf("GetAgentBead probed the town database despite a rig-local bead; log:\n%s", logOutput)
-	}
-}
-
-// installMockRoutingBD simulates bd's real behavior once an ID is no longer
-// present in the local store: `show`/`delete` fall back to routes.jsonl
-// prefix routing and silently return/mutate a DIFFERENT database's row for
-// the same ID, while `list --id` never does (gt-1361 — this rerouting is
-// what deleted a live rig agent bead for real, once the legacy town copy
-// under the same ID had already been removed). reroutedJSON is what a
-// rerouting `show`/`delete` would find instead of "not found"; the ID is
-// never present in this store's own `list` results.
-func installMockRoutingBD(t *testing.T, reroutedJSON string) (logPath string) {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses Unix shell script mock for bd")
-	}
-
-	binDir := t.TempDir()
-	logPath = filepath.Join(binDir, "bd.log")
-	script := fmt.Sprintf(`#!/bin/sh
-LOG=%q
-REROUTED='%s'
-printf '%%s\n' "$*" >> "$LOG"
-cmd=""
-for arg in "$@"; do
-  case "$arg" in
-    --*) continue ;;
-  esac
-  cmd="$arg"
-  break
-done
-case "$cmd" in
-  version)
-    exit 0
-    ;;
-  show)
-    # Simulates routes.jsonl fallback: not found locally, routed elsewhere.
-    printf '%%s\n' "$REROUTED"
-    exit 0
-    ;;
-  delete)
-    # A real rerouting bd would delete the routed (wrong) row here. The
-    # fixed code must never reach this for an ID absent from the local
-    # store, so any invocation is itself a test failure signal via the log.
-    exit 0
-    ;;
-  list)
-    printf '%%s\n' '[]'
-    exit 0
-    ;;
-  *)
-    exit 0
-    ;;
-esac
-`, logPath, reroutedJSON)
-	if err := os.WriteFile(filepath.Join(binDir, "bd"), []byte(script), 0755); err != nil {
-		t.Fatalf("write mock bd: %v", err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return logPath
-}
-
-func TestGetAgentBeadInStoreOnly_IgnoresReroutedShowResult(t *testing.T) {
-	rerouted := map[string]any{
-		"id":          "gt-gastown-polecat-garnet",
-		"title":       "polecat garnet",
-		"issue_type":  "task",
-		"status":      "open",
-		"labels":      []string{"gt:agent"},
-		"description": "polecat garnet\n\nrole_type: polecat\nrig: gastown\nagent_state: done\n",
-	}
-	b, err := json.Marshal([]any{rerouted})
-	if err != nil {
-		t.Fatal(err)
-	}
-	installMockRoutingBD(t, string(b))
-
-	store := NewRigLocal(t.TempDir())
-	issue, fields, err := store.GetAgentBeadInStoreOnly("gt-gastown-polecat-garnet")
-	if err != nil {
-		t.Fatalf("GetAgentBeadInStoreOnly: %v", err)
-	}
-	if issue != nil || fields != nil {
-		t.Fatalf("expected nil (absent from this store), got issue=%v fields=%v — a rerouted `show` result leaked through", issue, fields)
-	}
-}
-
-// TestListAgentBeadsPassesNoLimit: bd list stops at 50 rows unless told
-// otherwise, so ListAgentBeads must ask for all of them or the doctor checks
-// report the agent beads past the page as missing.
-func TestListAgentBeadsPassesNoLimit(t *testing.T) {
+// TestAgentBeadRetireReadAPIIsGone proves the agent-bead read API is gone from
+// the package's sources, not only from their callers: a FuncDecl carrying one
+// of the four retired names is a declaration the deletion missed. Methods and
+// free functions both match by name, so the Client-level twins fail it too.
+func TestAgentBeadRetireReadAPIIsGone(t *testing.T) {
 	t.Parallel()
-	const total = 60 // past bd list's default page of 50
-	rec := newRecorder(func(args []string) reply {
-		if len(args) >= 3 && args[0] == "mol" && args[1] == "wisp" && args[2] == "list" {
-			return reply{stdout: `{"wisps": [], "count": 0}`}
-		}
-		if len(args) == 0 || args[0] != "list" {
-			return reply{}
-		}
-		limit := 50 // bd list's page size; --limit=0 lifts it
-		for _, a := range args {
-			if v, ok := strings.CutPrefix(a, "--limit="); ok {
-				limit, _ = strconv.Atoi(v)
-			}
-		}
-		rows := total
-		if limit > 0 {
-			rows = min(rows, limit)
-		}
-		issues := make([]*Issue, 0, rows)
-		for i := 0; i < rows; i++ {
-			issues = append(issues, &Issue{ID: fmt.Sprintf("gt-r-polecat-p%02d", i), Labels: []string{"gt:agent"}})
-		}
-		out, _ := json.Marshal(issues)
-		return reply{stdout: string(out)}
-	})
-	b := newRecordedBeads(t.TempDir(), rec)
-
-	got, err := b.ListAgentBeads()
+	retired := map[string]bool{
+		"GetAgentBead":            true,
+		"GetAgentBeadInStoreOnly": true,
+		"ListAgentBeads":          true,
+		"ListAgentBeadsFromWisps": true,
+	}
+	entries, err := os.ReadDir(".")
 	if err != nil {
-		t.Fatalf("ListAgentBeads: %v", err)
+		t.Fatalf("read package directory: %v", err)
 	}
-	if len(got) != total {
-		t.Errorf("ListAgentBeads returned %d agent beads, want all %d; argv: %q", len(got), total, rec.argvs())
-	}
-}
-
-// TestListAgentBeadsWispReadFailure: a `bd mol wisp list` that failed is not
-// "no wisp-backed agent beads". Only bd's not_found answer means that, and a
-// missing wisps table is not a failure at all (bd answers exit 0 with an empty
-// list). Every other failure leaves the answer unknown, so both functions
-// return it and ListAgentBeads returns no map (gt-c07xhh).
-func TestListAgentBeadsWispReadFailure(t *testing.T) {
-	t.Parallel()
-	const (
-		issueBacked = "gt-r-polecat-from-issues"
-		wispBacked  = "gt-r-polecat-from-wisps"
-	)
-	issueRows := `[{"id":"` + issueBacked + `","title":"from issues","status":"open","type":"agent","labels":["gt:agent"]}]`
-
-	tests := []struct {
-		name                 string
-		wisps                reply
-		wantErr              bool
-		wantStoreUnavailable bool
-		wantBeads            []string
-	}{
-		{
-			name:                 "store unavailable exit 25",
-			wisps:                reply{stderr: "Error: database did not answer", err: exitError{code: bdStoreUnavailableExit}},
-			wantErr:              true,
-			wantStoreUnavailable: true,
-		},
-		{
-			name:    "untyped failure exit 1 with stderr",
-			wisps:   reply{stderr: "Error: something broke", err: exitError{code: 1}},
-			wantErr: true,
-		},
-		{
-			name:    "stdout that is not json",
-			wisps:   reply{stdout: "Error: the wisps table is locked, try again"},
-			wantErr: true,
-		},
-		{
-			name:    "empty stdout",
-			wisps:   reply{stdout: ""},
-			wantErr: true,
-		},
-		{
-			name:      "not_found envelope",
-			wisps:     reply{stdout: `{"error":{"kind":"not_found"}}`, err: exitError{code: bdNotFoundExit}},
-			wantBeads: []string{issueBacked},
-		},
-		{
-			name:      "empty wisps list for a missing table",
-			wisps:     reply{stdout: `{"wisps": [], "count": 0}`},
-			wantBeads: []string{issueBacked},
-		},
-		{
-			name:      "wisp read still merges as fallback",
-			wisps:     reply{stdout: `{"wisps": [{"id":"` + wispBacked + `","status":"open","type":"agent"}], "count": 1}`},
-			wantBeads: []string{issueBacked, wispBacked},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			rec := newRecorder(func(args []string) reply {
-				if len(args) >= 3 && args[0] == "mol" && args[1] == "wisp" && args[2] == "list" {
-					return tt.wisps
-				}
-				if len(args) > 0 && args[0] == "list" {
-					return reply{stdout: issueRows}
-				}
-				return reply{}
-			})
-			b := newRecordedBeads(t.TempDir(), rec)
-
-			gotWisps, err := b.ListAgentBeadsFromWisps()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("ListAgentBeadsFromWisps() error = %v, want error = %v", err, tt.wantErr)
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if ok && retired[fn.Name.Name] {
+				t.Errorf("%s declares %s, want the agent-bead read API retired", name, fn.Name.Name)
 			}
-			if tt.wantErr {
-				if gotWisps != nil {
-					t.Errorf("ListAgentBeadsFromWisps() = %v, want no map when the read failed", gotWisps)
-				}
-				if !errors.Is(err, ErrUnavailable) {
-					t.Errorf("ListAgentBeadsFromWisps() error = %v, want ErrUnavailable", err)
-				}
-				if got := IsStoreUnavailable(err); got != tt.wantStoreUnavailable {
-					t.Errorf("IsStoreUnavailable(ListAgentBeadsFromWisps() error) = %v, want %v", got, tt.wantStoreUnavailable)
-				}
-			}
-
-			got, err := b.ListAgentBeads()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("ListAgentBeads() error = %v, want error = %v (argv: %q)", err, tt.wantErr, rec.argvs())
-			}
-			if tt.wantErr {
-				if got != nil {
-					t.Errorf("ListAgentBeads() = %v, want no map when the wisps read failed", got)
-				}
-				if !errors.Is(err, ErrUnavailable) {
-					t.Errorf("ListAgentBeads() error = %v, want ErrUnavailable", err)
-				}
-				return
-			}
-			if len(got) != len(tt.wantBeads) {
-				t.Fatalf("ListAgentBeads() = %v, want %v", got, tt.wantBeads)
-			}
-			for _, id := range tt.wantBeads {
-				if _, ok := got[id]; !ok {
-					t.Errorf("ListAgentBeads() is missing %s: %v", id, got)
-				}
-			}
-		})
+		}
 	}
 }
 

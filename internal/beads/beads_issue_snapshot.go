@@ -34,8 +34,7 @@ func (s *issueSnapshot) detail(id string) (*Issue, bool) {
 // Two of bd list's defaults are reproduced. An empty status means "not
 // closed", and ephemeral issues are hidden. bd list also hides infrastructure
 // issue types unless asked; that only matters for a label whose issues can
-// have such a type, and the labels this snapshot is warmed for (gt:agent,
-// which has its own reader below, and gt:merge-request) do not.
+// have such a type.
 func (s *issueSnapshot) list(opts ListOptions) ([]*Issue, bool) {
 	if s == nil || opts.Label == "" || !s.labels[opts.Label] {
 		return nil, false
@@ -66,23 +65,6 @@ func (s *issueSnapshot) list(opts ListOptions) ([]*Issue, bool) {
 			}
 		}
 		out = append(out, issue)
-	}
-	return out, true
-}
-
-// agentBeads answers ListAgentBeads' issues-table read: `bd list
-// --label=gt:agent --include-infra`, i.e. every not-closed gt:agent issue,
-// ephemeral or not.
-func (s *issueSnapshot) agentBeads() ([]*Issue, bool) {
-	const label = "gt:agent"
-	if s == nil || !s.labels[label] {
-		return nil, false
-	}
-	var out []*Issue
-	for _, issue := range s.issues {
-		if HasLabel(issue, label) && IssueStatus(issue.Status) != StatusClosed {
-			out = append(out, issue)
-		}
 	}
 	return out, true
 }

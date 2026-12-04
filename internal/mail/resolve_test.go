@@ -439,7 +439,7 @@ func TestResolveWithVisited_ThreadsCycleDetection(t *testing.T) {
 }
 
 // agentBeadCallRecorder records the agent-bead reads a resolver makes: a
-// List is beads.ListAgentBeads, a Show is beads.GetAgentBead. Every other
+// A List is an agent-bead list, a Show is an agent-bead lookup. Every other
 // client method panics on the nil embedded interface.
 type agentBeadCallRecorder struct {
 	beads.Client

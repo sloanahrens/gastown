@@ -20,9 +20,7 @@ import (
 // The agent-bead reset below takes that split one step further: it routes
 // through ForAgentBead and takes the agent-bead lock when the Client keeps
 // one, so the read-modify-write runs under the same lock whatever the Client
-// is. The reads differ only in what a Client can answer from memory:
-// ListAgentBeads consults a *Beads' preload snapshot and falls through to a
-// query for everyone else.
+// is.
 
 // ListMergeRequests returns the merge-request beads matching opts, durable
 // issues and wisps alike, hydrated with their full details. opts.Label
@@ -70,16 +68,6 @@ func finishMergeRequests(c Client, issues, wisps []*Issue, opts ListOptions) ([]
 	return hydrateMergeRequestDetails(c, filterMergeRequestsByRig(issues, opts.Rig))
 }
 
-// GetAgentBead returns an agent bead and its parsed fields; nil, nil, nil
-// when id does not exist, and an error when it exists but is not an agent
-// bead.
-func GetAgentBead(c Client, id string) (*Issue, *AgentFields, error) {
-	if b, ok := c.(*Beads); ok {
-		return b.GetAgentBead(id)
-	}
-	return getAgentBead(c, id)
-}
-
 func getAgentBead(c Client, id string) (*Issue, *AgentFields, error) {
 	issue, err := c.Show(id)
 	if err != nil {
@@ -125,32 +113,6 @@ func lockAgentBeadFor(c Client, id string) (func(), error) {
 	return func() { unlockAgentBead(fl) }, nil
 }
 
-// ListAgentBeads returns every agent bead in one pass, keyed by ID: the
-// durable issues carrying the gt:agent label, merged with the wisps that are
-// agent beads, an issue winning a duplicate ID.
-//
-// Agent beads are infrastructure rows that bd list hides by default, so the
-// issues half asks for them; the wisp half is the fallback existence source
-// for agents that live as wisps, which is also why it is read unfiltered —
-// see agentBeadsFromWisps. A *Beads answers from its PreloadBeads snapshot
-// when one covers gt:agent.
-func ListAgentBeads(c Client) (map[string]*Issue, error) {
-	if b, ok := c.(*Beads); ok {
-		return b.ListAgentBeads()
-	}
-	issues, err := c.List(ListOptions{Label: "gt:agent", IncludeInfra: true, Priority: -1})
-	if err != nil {
-		return nil, err
-	}
-	issuesByID := make(map[string]*Issue, len(issues))
-	for _, issue := range issues {
-		issuesByID[issue.ID] = issue
-	}
-	// As on *Beads, a failed wisp read degrades to the issues alone.
-	wisps, _ := c.List(ListOptions{Ephemeral: true, Priority: -1})
-	return mergeAgentBeadSources(issuesByID, agentBeadsFromWisps(wisps)), nil
-}
-
 // agentBeadsFromWisps selects the agent beads among wisps, keyed by ID: on
 // the type and label test, then on the ID shape for the wisps whose JSON
 // omits issue_type and labels (isAgentBeadByID).
@@ -167,7 +129,7 @@ func agentBeadsFromWisps(wisps []*Issue) map[string]*Issue {
 // GetAgentNotificationLevel returns an agent's notification level, "normal"
 // when the agent bead or the field is absent.
 func GetAgentNotificationLevel(c Client, id string) (string, error) {
-	_, fields, err := GetAgentBead(c, id)
+	_, fields, err := getAgentBead(ForAgentBead(c), id)
 	if err != nil {
 		return "", err
 	}
