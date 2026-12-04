@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -262,6 +263,13 @@ func (r escalateRun) escalateToOutbox(description, severity string) error {
 	// A seat that has not ended has written no result.json: the request starts
 	// one, deferred, since a seat that escalates has not finished. A result the
 	// seat already wrote keeps its status, its ticks and its findings.
+	//
+	// A request the outbox already carries — the first, or one appended after
+	// furtherRequestMarker — is a repeat: nothing is written and the success
+	// lines still print. A different request is appended after the marker, so
+	// the changed bytes are a new content hash the host raises once (gt-0a77cl).
+	requestText := escalationRequestText(description, severity, r.reason)
+	write := true
 	existing := outbox.Result{Status: outbox.StatusDeferred}
 	if len(raw) > 0 {
 		decoded, err := outbox.Validate(raw, notes, beadID)
@@ -269,26 +277,35 @@ func (r escalateRun) escalateToOutbox(description, severity string) error {
 			return fmt.Errorf("gt escalate: the outbox %s does not validate, so no request is written: %w", resultPath, err)
 		}
 		if decoded.Escalation != nil {
-			return fmt.Errorf("gt escalate: the outbox %s already carries the escalation request %q, which the host raises; a second request is not written", resultPath, decoded.Escalation.Text)
+			write = !slices.Contains(strings.Split(decoded.Escalation.Text, furtherRequestMarker), requestText)
+			if write {
+				requestText = decoded.Escalation.Text + furtherRequestMarker + requestText
+			}
 		}
 		existing = decoded
 	}
 
-	existing.Escalation = &outbox.Escalation{Text: escalationRequestText(description, severity, r.reason)}
+	existing.Escalation = &outbox.Escalation{Text: requestText}
 	next := outbox.Encode(beadID, existing)
 	if _, err := outbox.Validate(next, notes, beadID); err != nil {
 		return fmt.Errorf("gt escalate: the request does not validate, so it is not written: %w", err)
 	}
 
 	if r.dryRun {
+		if !write {
+			fmt.Fprintf(r.out, "Would write no request: %s already carries it\n", resultPath)
+			return nil
+		}
 		fmt.Fprintf(r.out, "Would write the escalation request to %s:\n", resultPath)
 		fmt.Fprintf(r.out, "  Severity: %s\n", severity)
 		fmt.Fprintf(r.out, "  Description: %s\n", description)
 		fmt.Fprintf(r.out, "  Reason: %s\n", reasonDisplay(r.reason))
 		return nil
 	}
-	if err := r.writeSeatResult(outboxDir, resultPath, next); err != nil {
-		return err
+	if write {
+		if err := r.writeSeatResult(outboxDir, resultPath, next); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(r.out, "📢 Escalation request written to the outbox: %s\n", resultPath)
 	fmt.Fprintf(r.out, "  Severity: %s\n", severity)
@@ -308,6 +325,11 @@ func escalationRequestText(description, severity, reason string) string {
 	}
 	return text
 }
+
+// furtherRequestMarker separates the seat's first escalation request from each
+// later one appended to it. A request equal to any segment the marker splits the
+// carried text into is a repeat and writes nothing (gt-0a77cl).
+const furtherRequestMarker = "\n\nFurther request:\n"
 
 // taskFileBeadID is the bead id the seat's task file names in its heading,
 // "# TASK <id>: <title>" (taskfile.heading writes the title only when it has

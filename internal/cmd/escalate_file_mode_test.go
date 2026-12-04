@@ -225,26 +225,83 @@ func TestNoBeadAccessFileModeEscalateRefusesAnInvalidSeverity(t *testing.T) {
 	}
 }
 
-// TestNoBeadAccessFileModeEscalateRefusesASecondRequest: a request the host has
-// not raised yet is the seat's only one; a second is refused and the first is
-// left as it was.
-func TestNoBeadAccessFileModeEscalateRefusesASecondRequest(t *testing.T) {
+// TestNoBeadAccessFileModeEscalateAppendsASecondRequest: a later blocker is
+// appended after "Further request:" to the request the outbox carries, so one
+// escalation reaches the host with both texts (gt-0a77cl).
+func TestNoBeadAccessFileModeEscalateAppendsASecondRequest(t *testing.T) {
+	t.Parallel()
+	seat := newFileModeSeat(t, fileModeTask)
+	for _, req := range []string{"HELP: the first request", "HELP: the second request"} {
+		if err := seat.r.escalate([]string{req}); err != nil {
+			t.Fatalf("escalate %q: %v", req, err)
+		}
+	}
+	res, err := outbox.Validate(seat.written(t), nil, "gt-abc1")
+	if err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	want := "HELP: the first request\n\nSeverity: high\n\nFurther request:\nHELP: the second request\n\nSeverity: high"
+	if res.Escalation == nil || res.Escalation.Text != want {
+		t.Errorf("escalation = %+v, want %q", res.Escalation, want)
+	}
+	if len(seat.beadCalls) != 0 {
+		t.Errorf("reached for a bead: %v", seat.beadCalls)
+	}
+}
+
+// TestNoBeadAccessFileModeEscalateRepeatIsANoOp: the first request twice, and a
+// request twice after it was appended, each leave result.json as it was and
+// still print the success lines; a third, different request appends after the
+// second (gt-0a77cl).
+func TestNoBeadAccessFileModeEscalateRepeatIsANoOp(t *testing.T) {
+	t.Parallel()
+	seat := newFileModeSeat(t, fileModeTask)
+	for _, req := range []string{"HELP: the first request", "HELP: the second request"} {
+		if err := seat.r.escalate([]string{req}); err != nil {
+			t.Fatalf("escalate %q: %v", req, err)
+		}
+		before := seat.written(t)
+		if err := seat.r.escalate([]string{req}); err != nil {
+			t.Fatalf("repeat %q: %v", req, err)
+		}
+		if got := seat.written(t); string(got) != string(before) {
+			t.Errorf("the repeat of %q rewrote result.json", req)
+		}
+	}
+	if err := seat.r.escalate([]string{"HELP: the third request"}); err != nil {
+		t.Fatalf("third escalate: %v", err)
+	}
+	res, err := outbox.Validate(seat.written(t), nil, "gt-abc1")
+	if err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	want := "HELP: the first request\n\nSeverity: high" +
+		"\n\nFurther request:\nHELP: the second request\n\nSeverity: high" +
+		"\n\nFurther request:\nHELP: the third request\n\nSeverity: high"
+	if res.Escalation == nil || res.Escalation.Text != want {
+		t.Errorf("escalation = %+v, want %q", res.Escalation, want)
+	}
+	if n := strings.Count(seat.out.String(), "Escalation request written to the outbox"); n != 5 {
+		t.Errorf("the success line printed %d times, want 5", n)
+	}
+}
+
+// TestNoBeadAccessFileModeEscalateRefusesAnOverCapSecondRequest: an appended
+// combination past result.json's cap is refused by the validator, and the first
+// request stays as it was (gt-0a77cl).
+func TestNoBeadAccessFileModeEscalateRefusesAnOverCapSecondRequest(t *testing.T) {
 	t.Parallel()
 	seat := newFileModeSeat(t, fileModeTask)
 	if err := seat.r.escalate([]string{"HELP: the first request"}); err != nil {
 		t.Fatalf("first escalate: %v", err)
 	}
-	first := seat.written(t)
-
-	err := seat.r.escalate([]string{"HELP: the second request"})
-	if err == nil || !strings.Contains(err.Error(), "already carries the escalation request") {
-		t.Fatalf("err = %v, want the second-request refusal", err)
+	before := seat.written(t)
+	err := seat.r.escalate([]string{strings.Repeat("x", 70<<10)})
+	if err == nil || !strings.Contains(err.Error(), "more than the 65536-byte cap") {
+		t.Fatalf("err = %v, want the over-cap refusal", err)
 	}
-	if got := seat.written(t); string(got) != string(first) {
-		t.Errorf("the refused request rewrote result.json:\nfirst:\n%s\nsecond:\n%s", first, got)
-	}
-	if len(seat.beadCalls) != 0 {
-		t.Errorf("a refused request reached for a bead: %v", seat.beadCalls)
+	if got := seat.written(t); string(got) != string(before) {
+		t.Errorf("the refused request rewrote result.json")
 	}
 }
 
