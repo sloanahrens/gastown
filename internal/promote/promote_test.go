@@ -551,3 +551,140 @@ func TestPromoteSkipsARigWithNoTarget(t *testing.T) {
 		t.Errorf("state = %+v, pushes = %+v; want a rig with no target untouched", st, fx.repo.pushes)
 	}
 }
+
+// unshallowRepo is a Repo whose repository may be shallow. IsShallow and
+// FetchUnshallow answer as scripted, and a push to a shallow repository that
+// was not completed fails, so a push that ran before the completion records an
+// error instead of a promotion.
+type unshallowRepo struct {
+	*recordingRepo
+	shallow    bool
+	shallowErr error
+	fetchErr   error
+	unshallows []unshallowCall
+	completed  bool
+}
+
+type unshallowCall struct {
+	remote, refspec string
+	timeout         time.Duration
+}
+
+func (r *unshallowRepo) IsShallow() (bool, error) {
+	return r.shallow, r.shallowErr
+}
+
+func (r *unshallowRepo) FetchUnshallow(remote, refspec string, timeout time.Duration) error {
+	r.unshallows = append(r.unshallows, unshallowCall{remote: remote, refspec: refspec, timeout: timeout})
+	if r.fetchErr != nil {
+		return r.fetchErr
+	}
+	r.completed = true
+	return nil
+}
+
+func (r *unshallowRepo) PushWithEnv(remote, refspec string, force bool, env []string) error {
+	if r.shallow && !r.completed {
+		r.pushErr = errors.New("push to a shallow repository that was not completed")
+	}
+	return r.recordingRepo.PushWithEnv(remote, refspec, force, env)
+}
+
+func TestPromoteUnshallowShallowRepoIsCompletedBeforePush(t *testing.T) {
+	t.Parallel()
+	fx := newPromoterFixture(t)
+	fx.repo.tip = "aaaa1111"
+	repo := &unshallowRepo{recordingRepo: fx.repo, shallow: true}
+	fx.p.Repo = repo
+
+	st := fx.p.Promote(State{}, "bbbb2222")
+	want := []unshallowCall{{remote: "origin", refspec: "+refs/heads/main:refs/remotes/origin/main", timeout: 5 * time.Minute}}
+	if !reflect.DeepEqual(repo.unshallows, want) {
+		t.Fatalf("unshallows = %+v, want %+v", repo.unshallows, want)
+	}
+	if len(fx.repo.pushes) != 1 {
+		t.Fatalf("pushes = %+v, want one after the repository was completed", fx.repo.pushes)
+	}
+	if st.LastError != "" || st.LastPromoted != "bbbb2222" {
+		t.Errorf("state = %+v, want the commit promoted once the repository was complete", st)
+	}
+}
+
+func TestPromoteUnshallowCompleteRepoPushesWithoutFetch(t *testing.T) {
+	t.Parallel()
+	fx := newPromoterFixture(t)
+	fx.repo.tip = "aaaa1111"
+	repo := &unshallowRepo{recordingRepo: fx.repo, shallow: false}
+	fx.p.Repo = repo
+
+	st := fx.p.Promote(State{}, "bbbb2222")
+	if len(repo.unshallows) != 0 {
+		t.Errorf("unshallows = %+v, want none for a complete repository", repo.unshallows)
+	}
+	if len(fx.repo.pushes) != 1 {
+		t.Fatalf("pushes = %+v, want one", fx.repo.pushes)
+	}
+	if st.LastError != "" || st.LastPromoted != "bbbb2222" {
+		t.Errorf("state = %+v, want the commit promoted", st)
+	}
+}
+
+func TestPromoteUnshallowPlainRepoPushesAsBefore(t *testing.T) {
+	t.Parallel()
+	fx := newPromoterFixture(t)
+	fx.repo.tip = "aaaa1111"
+
+	st := fx.p.Promote(State{}, "bbbb2222")
+	if len(fx.repo.pushes) != 1 {
+		t.Fatalf("pushes = %+v, want one for a Repo without the shallow methods", fx.repo.pushes)
+	}
+	if st.LastError != "" || st.LastPromoted != "bbbb2222" {
+		t.Errorf("state = %+v, want the commit promoted", st)
+	}
+}
+
+func TestPromoteUnshallowFailedShallowReadRecordsErrorAndPushesNothing(t *testing.T) {
+	t.Parallel()
+	fx := newPromoterFixture(t)
+	fx.repo.tip = "aaaa1111"
+	fx.p.Repo = &unshallowRepo{recordingRepo: fx.repo, shallowErr: errors.New("fatal: not a git repository")}
+
+	st := fx.p.Promote(State{}, "bbbb2222")
+	if !strings.Contains(st.LastError, "making the repository complete before pushing bbbb222") {
+		t.Errorf("LastError = %q, want it to name the completion step", st.LastError)
+	}
+	if !strings.Contains(st.LastError, "reading whether the repository is shallow") || !strings.Contains(st.LastError, "not a git repository") {
+		t.Errorf("LastError = %q, want the failed shallow read named with git's error", st.LastError)
+	}
+	if len(fx.repo.pushes) != 0 {
+		t.Errorf("pushes = %+v, want none when the shallow read failed", fx.repo.pushes)
+	}
+	if st.LastPromoted != "" {
+		t.Errorf("LastPromoted = %q, want it unchanged", st.LastPromoted)
+	}
+}
+
+func TestPromoteUnshallowFailedFetchRecordsErrorAndPushesNothing(t *testing.T) {
+	t.Parallel()
+	fx := newPromoterFixture(t)
+	fx.repo.tip = "aaaa1111"
+	repo := &unshallowRepo{recordingRepo: fx.repo, shallow: true, fetchErr: errors.New("fatal: the remote end hung up unexpectedly")}
+	fx.p.Repo = repo
+
+	st := fx.p.Promote(State{}, "bbbb2222")
+	if len(repo.unshallows) != 1 {
+		t.Fatalf("unshallows = %+v, want the fetch attempted once", repo.unshallows)
+	}
+	if !strings.Contains(st.LastError, "making the repository complete before pushing bbbb222") {
+		t.Errorf("LastError = %q, want it to name the completion step", st.LastError)
+	}
+	if !strings.Contains(st.LastError, "completing the shallow repository") || !strings.Contains(st.LastError, "the remote end hung up unexpectedly") {
+		t.Errorf("LastError = %q, want the failed fetch named with git's error", st.LastError)
+	}
+	if len(fx.repo.pushes) != 0 {
+		t.Errorf("pushes = %+v, want none when the fetch failed", fx.repo.pushes)
+	}
+	if st.LastPromoted != "" {
+		t.Errorf("LastPromoted = %q, want it unchanged", st.LastPromoted)
+	}
+}

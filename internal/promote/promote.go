@@ -42,6 +42,23 @@ const KeyPlaceholder = "<promote-key>"
 // still goes to MainRef.
 const TargetMainRef = "refs/promote/target-main"
 
+// unshallowRemote, unshallowRefspec and unshallowTimeout bound the fetch that
+// completes a shallow repository before a push: the rig's own origin, the
+// history of MainRef alone, and five minutes at most.
+const (
+	unshallowRemote  = "origin"
+	unshallowRefspec = "+" + MainRef + ":refs/remotes/origin/main"
+	unshallowTimeout = 5 * time.Minute
+)
+
+// shallowRepo is what a shallow repository is completed with. Repo does not
+// carry it, so a stub without these methods is pushed to as before; unshallow's
+// type assertion is the whole seam.
+type shallowRepo interface {
+	IsShallow() (bool, error)
+	FetchUnshallow(remote, refspec string, timeout time.Duration) error
+}
+
 // State is what a rig's promotion remembers between verdicts. It lives inside
 // the red-main state JSON (landworker.MainState) so the main verdict's owner
 // and every reader of a rig's promotion share one record and one file
@@ -191,6 +208,12 @@ func (p *Promoter) Promote(st State, commit string) State {
 	// once the repository is complete. pack.useBitmaps=false makes the push
 	// walk the real history instead.
 	pushEnv := append(p.keyEnv(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=pack.useBitmaps", "GIT_CONFIG_VALUE_0=false")
+	// A shallow boundary commit names a parent no pack holds, and GitHub's
+	// index-pack refuses the push, so the history is made whole first (gt-i38gi2).
+	if err := p.unshallow(); err != nil {
+		p.logf("making the repository complete before pushing %s: %v", short(commit), err)
+		return p.recordError(st, fmt.Sprintf("making the repository complete before pushing %s: %v", short(commit), err))
+	}
 	if err := p.Repo.PushWithEnv(p.Target, commit+":"+MainRef, false, pushEnv); err != nil {
 		p.logf("pushing %s to %s: %v", short(commit), p.safeTarget(), err)
 		return p.recordError(st, fmt.Sprintf("pushing %s to %s: %v", short(commit), p.safeTarget(), err))
@@ -201,6 +224,26 @@ func (p *Promoter) Promote(st State, commit string) State {
 	st.LastError = ""
 	st.GitHubDiverged = nil
 	return st
+}
+
+// unshallow completes the rig's repository when it is shallow. A Repo that does
+// not satisfy shallowRepo has nothing to complete and returns nil.
+func (p *Promoter) unshallow() error {
+	sr, ok := p.Repo.(shallowRepo)
+	if !ok {
+		return nil
+	}
+	shallow, err := sr.IsShallow()
+	if err != nil {
+		return fmt.Errorf("reading whether the repository is shallow: %w", err)
+	}
+	if !shallow {
+		return nil
+	}
+	if err := sr.FetchUnshallow(unshallowRemote, unshallowRefspec, unshallowTimeout); err != nil {
+		return fmt.Errorf("completing the shallow repository: %w", err)
+	}
+	return nil
 }
 
 // recordError notes a failure and clears nothing else, so LastPromoted keeps
