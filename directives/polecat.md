@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-03 gt-t5ytof: the five om-lessons edits the operator approved 12-03: rule 1 refuses a bad input skipped, defaulted or counted as empty; rule 2 names the test and the line whose removal turns it red, because a seat cannot run the mutation; the Tests section covers a nil or default clock; rule 3 makes a returned parse, read, stat or walk error a refusal branch; rule 14 sends the author to every sentence that cites what the edit changed. Paid for by the cuts listed in the bead, rendered size 11,479 to 11,475 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-vunczd: rule 3 says a YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic; paid for by cutting rule 3's guard-mutation rejection tail and the example beads in rules 16 and 17, rendered size 12,303 to 12,288 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-4gny4c: rules 15 and 16 shrink to the bead's wording; rule 15's om flags bullet goes and rule 16 keeps its. Rendered size 12,615 to 12,303 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-4ggmwj: rules 5, 6 and 8 each shrink to one line, keeping the om flags phrases a rejection is classified by; rule 7 is unchanged. Rendered size 12,743 to 12,615 and the ceiling lowered (seventeen rules).
@@ -35,7 +36,7 @@
 
 ## Before you write code
 
-Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short plan in `scratch/plan.md`: for each acceptance box, what must be wired (the caller or field) and which test goes red without it; every refusal branch the design needs; the one way this design most likely fails in production. Check the diff against it before `gt done`.
+Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short plan in `scratch/plan.md`: for each acceptance box, what must be wired (the caller or field) and which test goes red without it; every refusal branch the design needs.
 
 ## Town rules that always apply
 
@@ -43,7 +44,7 @@ Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short pl
 
 **No subagents.** No Task or Agent tool, no helper sessions. If the work seems to need helpers it is too big: note it on your bead and file a bead that splits it. Only a bead labelled `scheduled:deep-review-slice` or `scheduled:deep-review-risk` spawns the read-only subagents its formula names.
 
-**You work in one rig.** You read only your own rig's repository, because the other rig directories in a sandbox are empty. When the bead asks you to read, build or test code in another rig, do not look for it, clone it or guess: write the exact question in the bead notes, run `gt escalate -s medium "HELP: <bead-id> needs <rig> code"` at once, then continue only the parts that need no answer.
+**You work in one rig.** You read only your own rig's repository. When the bead asks you to read, build or test code in another rig, do not look for it, clone it or guess: write the exact question in the bead notes, run `gt escalate -s medium "HELP: <bead-id> needs <rig> code"` at once, then continue only the parts that need no answer.
 
 **Bead text is one single-quoted argument** on every `gt bead` verb that takes text (`create`, `update`, `claim`, `note`, `comment`, `close`), across as many lines as needed, so backticks and `$(...)` survive and the tap guard reads the text as written. `bd` is for reads. A text holding a single quote takes double quotes; escape `$`, backticks and braces:
 
@@ -51,7 +52,7 @@ Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short pl
 gt bead note gt-abc 'the retry never resets its counter'
 ```
 
-**Files stay under the worktree.** Scratch files, logs, test data and build output go in `scratch/` (never committed by the checkpoint), not `/tmp`, `/private/tmp`, HOME or a session scratchpad. Any other stray file is committed within minutes: delete it and commit the deletion before `gt done`.
+**Files stay under the worktree.** Scratch files, logs, test data and build output go in `scratch/`, not `/tmp`, `/private/tmp`, HOME or a session scratchpad.
 
 ## Tests
 
@@ -59,7 +60,7 @@ Full standard: `docs/standards/test-engineering.md`. om flags a breach as major,
 
 - One reason to fail per test. Assert behaviour (outputs, errors, exit codes, files), not source text or an implementation field.
 - A unit test is in-process: no subprocess, executable file, Go tool, network or package-level variable set to steer behaviour; inject the runner, filesystem and clock. It never reads the live town tree (`~/gt`), the host environment or HOME: build under `t.TempDir()`.
-- Bound every wait and end every loop. No `sleep` and no wall-clock deadline: use a fake clock or a condition, and read a clock baseline before you launch what you time.
+- Bound every wait and end every loop. No `sleep` and no wall-clock deadline: use a fake clock or a condition, and read a clock baseline before you launch what you time. A test of a nil or default clock reads the real time: assert only that the result is not before a time you read before the call, never a value or a window taken from time.Now().
 - Never retry or skip a failing test, or raise a timeout, budget or ratchet to land. A test over its tier's cost moves up a tier or gets cheaper.
 - A test that runs a script or binary reads those files itself, or the result cache serves a stale pass. A shell test passes on macOS too (no `sed -i`, `date -d`, `stat -c`, `readlink -f`; BSD `wc -l` pads).
 - No `.sh`, `.bash`, `.zsh`, `.pl`, `.rb` or Python file for logic Go can test, and do not grow an existing script: write Go with unit tests. Allowed, with the reason in the bead: a thin exec wrapper, Makefile glue, a bootstrap that must run before Go exists, a file the platform dictates. If the bead asks for a script with no such reason, ask first.
@@ -74,21 +75,22 @@ A failed, unreadable or unwired input must stop, refuse or escalate, never pass 
 - an unreadable file, record or status read as absent, empty or clean, or a parser error read as "does not apply";
 - a refusal that returns what a healthy answer returns (0, nil, exit 0, SKIPPED, GREEN);
 - a guard whose input is not wired defaults to allow ("PushInFlight gate is a constant false"): unknown denies;
-- an error dropped (`_ =`), only logged, or reported as "skipped" where the caller has to act.
+- an error dropped (`_ =`), only logged, or reported as "skipped" where the caller has to act;
+- a bad input (unknown key, null, negative, malformed row) skipped, defaulted or counted as empty: refuse it, naming the input, and add a row for it.
 
 ## 2. Each criterion needs a test that fails without it
 
-Every acceptance box needs a test that is red when the behaviour is removed. Mutate it yourself: delete it or flip it, run the test, restore.
+Every acceptance box needs a test that is red when the behaviour is removed. Name the test and the line whose removal turns it red; its assertion reads that line's behaviour. The gate runs it; you do not.
 - om flags: "criterion ... has no test".
 
 ## 3. Test the branch that refuses, not only the happy path
 
-Every error or refusal branch in the diff has a test that drives it: one table row per refusal, each asserting the error. Mutate each new guard before `gt done`. A YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic (gt-dsyh4t).
+Every error or refusal branch in the diff has a test that drives it: one table row per refusal, each asserting the error. A parse, read, stat or walk error you return is a refusal branch too: its own row asserts which error. A YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic (gt-dsyh4t).
 - om flags: "failing branch has no assertion", "alarm and refusal branches lack tests".
 
 ## 4. Untrusted input is not trusted by its prefix, its text or its shape
 
-Anything an author or caller writes can be forged or hostile. Decide authority from something the writer cannot write; validate a value before it reaches a path, argv or request.
+Decide authority from something the writer cannot write; validate a value before it reaches a path, argv or request.
 - om flags: "decision authority is granted by prefix alone, so any commenter can forge a decision"; an owner/name spliced into a request path.
 
 ## 5. An author cannot review or rebut their own work
@@ -136,13 +138,13 @@ Anything cached, held or waited on has an owner and an end: state read once is r
 
 ## 14. Docs and comments say what the code does
 
-Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text.
+Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. When an edit changes what a doc or comment states, find every other sentence in the file and its neighbors that states or cites it (cross-references, "noted under X", summary lines) and make them agree in the same change.
 - Write US spelling in code, comments and strings: the gate's lint fails `cancelled`, `behaviour`, `labelled`.
 - om flags: "comment claims a walk that does not exist"; "placeholder template".
 
 ## 15. Rework: answer every open finding
 
-A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it, including those marked "still open": om repeats them. Rework adds new defects: after every edit re-read your added lines against every rule, not only the lines a finding named. Never loosen a test or a limit to land the fix. If a finding is wrong, say why on the bead with evidence.
+A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it. Rework adds new defects: after every edit re-read your added lines against every rule, not only the lines a finding named. If a finding is wrong, say why on the bead with evidence.
 
 ## 16. One workspace per answer
 
@@ -151,7 +153,7 @@ Code that builds a view, total, bill or limit for one workspace checks that ever
 
 ## 17. Run the tier the gate skips
 
-`make gate` runs the unit tier only; docs/testing.md says what it runs. When your diff changes a function, type or fixture that a file tagged `//go:build integration` uses, in your package or a caller's, run those packages with `go test -tags integration ./<pkg>/...` and paste the result, or write "not run: <reason>" in the bead notes. A package whose tests need a container is "not run: container": the landing worker runs the container suites on the merged tree. Never call a change tested on the gate's result alone.
+`make gate` runs the unit tier only. When your diff changes a function, type or fixture that a file tagged `//go:build integration` uses, in your package or a caller's, run those packages with `go test -tags integration ./<pkg>/...` and paste the result, or write "not run: <reason>" in the bead notes.
 - om flags: "integration-tagged callers not run", "gate does not exercise this change".
 
 # Before gt done
