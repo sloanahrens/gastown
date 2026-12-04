@@ -3,8 +3,12 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
@@ -56,4 +60,75 @@ func outboxTickIndex(boxes []taskfile.Box, text string) (int, error) {
 func tickBoxFirstLine(text string) string {
 	first, _, _ := strings.Cut(text, "\n")
 	return strings.TrimSpace(first)
+}
+
+// tickToOutbox records one TASK.md acceptance box as ticked in a file-mode
+// seat's outbox result.json and reaches for no bead, as noteToOutbox and
+// updateToOutbox do for their verbs (gt-2cun08).
+func (v *beadVerbs) tickToOutbox(seat *seatOutbox, id, box string) error {
+	if err := ownBeadWrite(seat, "ticking", id); err != nil {
+		return err
+	}
+	taskText, err := os.ReadFile(filepath.Join(filepath.Dir(seat.dir), "task", "TASK.md"))
+	if err != nil {
+		return fmt.Errorf("not ticking %s: its TASK.md cannot be read, so its acceptance boxes are unknown: %w", seat.beadID, err)
+	}
+	boxes, err := taskfile.ParseBoxes(string(taskText))
+	if err != nil {
+		return fmt.Errorf("not ticking %s: TASK.md's acceptance boxes cannot be read: %w", seat.beadID, err)
+	}
+	err = v.writeOutboxFile(seat, "ticking", outbox.ResultFile, func(fsys outboxFS) ([]byte, error) {
+		return v.outboxResultWithTick(seat, boxes, box, fsys)
+	})
+	if errors.Is(err, errTickBoxAlreadyTicked) {
+		_, err = fmt.Fprintf(v.out, "✓ %s already has %q ticked\n", id, box)
+		return err
+	}
+	if err == nil {
+		_, err = fmt.Fprintf(v.out, "✓ Ticked %q on %s (written to the outbox)\n", box, id)
+	}
+	return err
+}
+
+// outboxResultWithTick is the result.json a file-mode tick leaves: the file as
+// it stands, with box's index added to Ticked once, in ascending order. A seat
+// that has not ended has no result.json, so the one a tick starts is deferred,
+// never done (gt-2cun08).
+func (v *beadVerbs) outboxResultWithTick(seat *seatOutbox, boxes []taskfile.Box, box string, fsys outboxFS) ([]byte, error) {
+	notes, err := readSeatOutboxFile(fsys, filepath.Join(seat.dir, outbox.NotesFile))
+	if err != nil {
+		return nil, fmt.Errorf("not ticking %s: its outbox notes cannot be read: %w", seat.beadID, err)
+	}
+	raw, err := readSeatOutboxFile(fsys, filepath.Join(seat.dir, outbox.ResultFile))
+	if err != nil {
+		return nil, fmt.Errorf("not ticking %s: its outbox result cannot be read: %w", seat.beadID, err)
+	}
+	existing := outbox.Result{Status: outbox.StatusDeferred}
+	var next []byte
+	if len(raw) > 0 {
+		existing, err = outbox.Validate(raw, notes, seat.beadID)
+	}
+	if err == nil {
+		// A TASK.md box the result already ticks must not answer as unticked, so
+		// the ticks result.json carries mark their boxes before box is found.
+		for _, i := range existing.Ticked {
+			if i >= 0 && i < len(boxes) {
+				boxes[i].Ticked = true
+			}
+		}
+		var idx int
+		if idx, err = outboxTickIndex(boxes, box); err != nil {
+			return nil, err
+		}
+		existing.Ticked = append(existing.Ticked, idx)
+		sort.Ints(existing.Ticked)
+		next = outbox.Encode(seat.beadID, existing)
+		// The host validates result.json at seat end. Running the same rules now
+		// refuses a tick the host would refuse while the seat can still report it.
+		_, err = outbox.Validate(next, notes, seat.beadID)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("not ticking %s: the outbox result does not validate, so no tick is written: %w", seat.beadID, err)
+	}
+	return next, nil
 }
