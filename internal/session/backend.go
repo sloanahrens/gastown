@@ -36,8 +36,8 @@ type Profile struct {
 	// KubernetesCacheClaim is the shared claim a kubernetes driver mounts at
 	// /tmp/gt-cache, outside /sandbox; "" means no cache mount (gt-zl804).
 	KubernetesCacheClaim string
-	// BeadAccess is where the seat's task lives: config.SandboxBeadAccessDolt
-	// (the default) or config.SandboxBeadAccessFiles. The config conversion
+	// BeadAccess is where the seat's task lives: config.SandboxBeadAccessFiles
+	// (the default) or config.SandboxBeadAccessDolt. The config conversion
 	// fills the default; the runtime archive reads it to stage the files-mode
 	// marker (gt-3qkaws).
 	BeadAccess string

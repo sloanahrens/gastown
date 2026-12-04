@@ -13,6 +13,7 @@ func TestRefuseBeadAccessChange(t *testing.T) {
 	access := func(value string) map[string]string { return map[string]string{"sbx-haiku": value} }
 	haiku := config.Seat{Agent: "haiku", Cap: 2, Sandbox: "sbx-haiku"}
 	refused := `sandbox profile "sbx-haiku": bead_access changes from "dolt" to "files" while seat "haiku" takes ordinary beads on it; set the seat's cap to 0 or make it pinned_only first`
+	refusedToDolt := `sandbox profile "sbx-haiku": bead_access changes from "files" to "dolt" while seat "haiku" takes ordinary beads on it; set the seat's cap to 0 or make it pinned_only first`
 	tests := []struct {
 		name      string
 		oldAccess map[string]string
@@ -30,8 +31,8 @@ func TestRefuseBeadAccessChange(t *testing.T) {
 		{"first offending seat by sorted agent", access("dolt"), access("files"),
 			[]config.Seat{{Agent: "zeta", Cap: 1, Sandbox: "sbx-haiku"}, {Agent: "alpha", Cap: 1, Sandbox: "sbx-haiku"}},
 			`sandbox profile "sbx-haiku": bead_access changes from "dolt" to "files" while seat "alpha" takes ordinary beads on it; set the seat's cap to 0 or make it pinned_only first`},
-		{"empty reads as dolt, to dolt", access(""), access("dolt"), []config.Seat{haiku}, ""},
-		{"empty reads as dolt, to files", access(""), access("files"), []config.Seat{haiku}, refused},
+		{"empty reads as files, to dolt", access(""), access("dolt"), []config.Seat{haiku}, refusedToDolt},
+		{"empty reads as files, to files", access(""), access("files"), []config.Seat{haiku}, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

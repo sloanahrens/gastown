@@ -1892,9 +1892,10 @@ type SandboxProfile struct {
 	// PVC. Validate refuses it on a docker profile (the Docker cache path is
 	// closed).
 	KubernetesCacheClaim string `json:"kubernetes_cache_claim,omitempty"`
-	// BeadAccess is where the seat's task lives: SandboxBeadAccessDolt (the
-	// default) or SandboxBeadAccessFiles. WithDefaults fills the default and
-	// Validate refuses any other value; nothing acts on the value yet (gt-1m0kb).
+	// BeadAccess is where the seat's task lives: SandboxBeadAccessFiles (the
+	// default) or SandboxBeadAccessDolt, which keeps the bead store as a rollback.
+	// WithDefaults fills the default and Validate refuses any other value
+	// (gt-1m0kb).
 	BeadAccess string `json:"bead_access,omitempty"`
 	// KubernetesNamespace names the namespace the gateway places this profile's
 	// sandbox pods in; "" means defaultSandboxKubernetesNamespace (see
@@ -1943,12 +1944,17 @@ const (
 )
 
 // The places a seat's task may live, the values SandboxProfile.BeadAccess
-// accepts: dolt (the default) keeps the task in the bead store, files reads it
-// from a task file in the sandbox (gt-1m0kb).
+// accepts: files (the default) reads the task from a task file in the sandbox,
+// dolt keeps the task in the bead store (gt-1m0kb).
 const (
 	SandboxBeadAccessDolt  = "dolt"
 	SandboxBeadAccessFiles = "files"
 )
+
+// SandboxBeadAccessDefault is the mode a profile that names no bead_access
+// runs in: file mode, the value WithDefaults fills for an unset bead_access
+// (gt-dy02ob).
+const SandboxBeadAccessDefault = SandboxBeadAccessFiles
 
 // forgejoPolecatProvider is the gateway provider profile that binds Forgejo
 // for a polecat sandbox; a profile with ForgejoPerSeat must list it (gt-qxgxom).
@@ -1983,7 +1989,7 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 		p.Driver = SandboxDriverDocker
 	}
 	if p.BeadAccess == "" {
-		p.BeadAccess = SandboxBeadAccessDolt
+		p.BeadAccess = SandboxBeadAccessDefault
 	}
 	return p
 }
