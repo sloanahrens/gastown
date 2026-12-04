@@ -14,10 +14,9 @@ import (
 //
 // Wisps and issues travel together because one caller wants both at once and
 // each read is a subprocess. The wisp side is unfiltered — the whole wisps
-// table, split into per-label buckets in Go — because ListAgentBeadsFromWisps
-// runs type/ID fallbacks over wisps whose label metadata is missing, and a
-// label-filtered query cannot see them (gt-92zx). Labels and statuses scope the
-// issues side.
+// table, split into per-label buckets in Go — because a label-filtered query
+// cannot see wisps whose label metadata is missing (gt-92zx). Labels and
+// statuses scope the issues side.
 //
 // The caches never refresh — the same caveat as PreloadMergeRequests: don't
 // hold this instance across writes that could create or change those rows
@@ -66,7 +65,6 @@ func (b *Beads) PreloadBeads(labels []string, statuses []IssueStatus) error {
 		}
 	}
 	b.wispCache = cache
-	b.wispSnapshot = wisps
 	b.wispDetails = newPreloadDetails(wisps, halves.wispDeps)
 
 	// The issues half, recording what the read covers: a reader answers from

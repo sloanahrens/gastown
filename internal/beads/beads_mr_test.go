@@ -466,7 +466,7 @@ esac
 // PreloadBeads([]string{"gt:agent", "gt:merge-request"}, ...) call can warm
 // both caches at once. It also logs every invocation, so a test can assert
 // PreloadBeads costs exactly one bd sql round trip and that a subsequent
-// ListAgentBeadsFromWisps / ListMergeRequests reads the cache instead of
+// ListMergeRequests reads the cache instead of
 // spawning its own (gt-92zx).
 //
 // The unlabeled wisp is the regression case for the editorial rejection on
@@ -506,7 +506,7 @@ case "${1:-}" in
     exit 0
     ;;
   "mol")
-    echo 'ListAgentBeadsFromWisps should have used the preloaded cache' >&2
+    echo 'bd mol wisp list ran; the preloaded wisp cache should have answered' >&2
     exit 7
     ;;
   *)
@@ -552,12 +552,11 @@ func TestPreloadBeadsSingleQuery(t *testing.T) {
 }
 
 // TestPreloadBeadsWispsArmIsUnfiltered: the read's wisps arm must take the
-// whole wisps table, not a label-filtered subset. ListAgentBeadsFromWisps runs
-// its type/ID fallbacks over whatever the preload read, so a `WHERE l.label IN`
-// there would make those fallbacks unreachable for exactly the wisps that need
-// them and silently drop a live polecat from the listing — the regression the
-// editorial gate caught on the first attempt (gt-92zx). Asserting on the query
-// text is the point: the behavior it protects is an absence, which the stub's
+// whole wisps table, not a label-filtered subset. A `WHERE l.label IN` there
+// would hide every wisp whose label metadata is missing from the preloaded
+// read, the regression the editorial gate caught on the first attempt
+// (gt-92zx). Asserting on the query text is the point: the behavior it protects
+// is an absence, which the stub's
 // happy data cannot show.
 //
 // It is specifically the wisps arm that has to stay unfiltered. One statement
@@ -578,7 +577,7 @@ func TestPreloadBeadsWispsArmIsUnfiltered(t *testing.T) {
 	}
 	wispsArm := preloadWispsArm(t, string(logData))
 	if strings.Contains(wispsArm, "label IN") {
-		t.Fatalf("the wisps arm filters its rows by label; the preloaded snapshot must be the full wisps read so ListAgentBeadsFromWisps's fallbacks still see unlabeled wisps\narm:\n%s", wispsArm)
+		t.Fatalf("the wisps arm filters its rows by label; the preloaded read must take the full wisps table so wisps without label metadata are not hidden (gt-92zx)\narm:\n%s", wispsArm)
 	}
 	if strings.Contains(wispsArm, "'gt:agent'") || strings.Contains(wispsArm, "'gt:merge-request'") {
 		t.Fatalf("the wisps arm carries a label literal; bucketing belongs in Go so one read serves both consumers\narm:\n%s", wispsArm)
@@ -625,35 +624,6 @@ func TestListMergeRequestsUsesPreloadedWispCache(t *testing.T) {
 	}
 	if count := strings.Count(string(logData), "sql --json"); count != 1 {
 		t.Fatalf("sql --json count = %d, want 1 (the preload's, none from ListMergeRequests)\nlog:\n%s", count, logData)
-	}
-}
-
-// TestListAgentBeadsFromWispsUsesPreloadedCache covers the gt-92zx fix: once
-// PreloadBeads has warmed the cache, ListAgentBeadsFromWisps reads it
-// instead of running its own "bd mol wisp list" (the stub fails the test if
-// that subcommand is invoked). The unlabeled wisp must still come back — a
-// cached run has to classify the same wisps an uncached one would (gt-92zx,
-// editorial rejection attempt 1).
-func TestListAgentBeadsFromWispsUsesPreloadedCache(t *testing.T) {
-	installPreloadBDStub(t)
-
-	b := New(t.TempDir())
-	if err := b.PreloadBeads(preloadTestLabels, preloadTestStatuses); err != nil {
-		t.Fatalf("PreloadBeads() error = %v", err)
-	}
-
-	agents, err := b.ListAgentBeadsFromWisps()
-	if err != nil {
-		t.Fatalf("ListAgentBeadsFromWisps() error = %v", err)
-	}
-	if agent, ok := agents["gt-om-witness"]; !ok || agent.ID != "gt-om-witness" {
-		t.Fatalf("ListAgentBeadsFromWisps() = %#v, want gt-om-witness", agents)
-	}
-	if _, ok := agents["gt-gastown-polecat-bare"]; !ok {
-		t.Fatalf("ListAgentBeadsFromWisps() dropped the wisp that is an agent bead by ID pattern only — the preloaded snapshot must be the unfiltered wisps read: %#v", agents)
-	}
-	if _, ok := agents["gt-wisp-mr"]; ok {
-		t.Fatalf("ListAgentBeadsFromWisps() should not include the merge-request wisp: %#v", agents)
 	}
 }
 

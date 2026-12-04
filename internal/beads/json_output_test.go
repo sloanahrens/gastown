@@ -24,7 +24,6 @@ func TestNonJSONOutputIsAnError(t *testing.T) {
 			"ListAssignedIssueStatuses": func() error { _, err := b.ListAssignedIssueStatuses("rig/polecats/x", StatusOpen); return err },
 			"PreloadBeads":              func() error { return b.PreloadBeads([]string{"gt:agent"}, nil) },
 			"ListRigBeads":              func() error { _, err := ListRigBeads(b); return err },
-			"GetAgentBeadInStoreOnly":   func() error { _, _, err := b.GetAgentBeadInStoreOnly("gt-x"); return err },
 		}
 		for name, call := range calls {
 			err := call()

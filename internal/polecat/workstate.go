@@ -195,7 +195,7 @@ func labelFactSources(in WorkstateInput, d WorkstateDisposition) WorkstateDispos
 // GitDirty/StashCount/UnpushedCommits — it says nothing about hook_bead,
 // push_failed, mr_failed or active_mr, which is exactly the information a
 // missing or unreadable agent bead leaves unverified (see
-// GetAgentBead(...) returning not-found as (nil, nil, nil) in
+// the agent-bead read returning not-found as (nil, nil, nil) in
 // workstateInputForPolecat and checkRecoveryForPolecat's no-agent-bead
 // branch, both of which default CleanupStatus to CleanupUnknown on purpose
 // for this reason). Demoting missing/unknown here on gitStateSource alone
