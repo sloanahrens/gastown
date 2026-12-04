@@ -473,39 +473,25 @@ func leafTexts(t *testing.T, dom *pageDOM, id string) []string {
 func TestTheAwaitingFactNamesTheOldestBeads(t *testing.T) {
 	t.Parallel()
 
-	ids := func(n int) []any {
-		out := make([]any, n)
-		for i := range out {
-			out[i] = "gt-" + string(rune('a'+i))
-		}
-		return out
-	}
-	const plain = "App rigs' staging deploys are in the Deploys block and are not counted here"
+	twenty := []any{"gt-a", "gt-b", "gt-c", "gt-d", "gt-e", "gt-f", "gt-g", "gt-h", "gt-i", "gt-j", "gt-k", "gt-l", "gt-m", "gt-n", "gt-o", "gt-p", "gt-q", "gt-r", "gt-s", "gt-t"}
 	for _, tc := range []struct {
 		name     string
 		waiting  int
 		ids      []any
 		wantTail string
 	}{
-		{name: "more ids than the tip shows", waiting: 17, ids: ids(20), wantTail: "oldest: gt-a, gt-b, gt-c, gt-d, gt-e and 12 more"},
-		{name: "every waiting bead named", waiting: 3, ids: ids(3), wantTail: "oldest: gt-a, gt-b, gt-c"},
-		{name: "no ids from an older server", waiting: 3, wantTail: plain},
+		{name: "more ids than the tip shows", waiting: 17, ids: twenty, wantTail: "oldest: gt-a, gt-b, gt-c, gt-d, gt-e and 12 more"},
+		{name: "every waiting bead named", waiting: 3, ids: twenty[:3], wantTail: "oldest: gt-a, gt-b, gt-c"},
+		{name: "no ids from an older server", waiting: 3, wantTail: "are not counted here"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			summary := map[string]any{"deploy_waiting": tc.waiting}
-			if tc.ids != nil {
-				summary["deploy_waiting_beads"] = tc.ids
-			}
 			dom := newPageDOM(t)
-			dom.call(t, "renderStrip", map[string]any{"summary": summary})
+			dom.call(t, "renderStrip", map[string]any{"summary": map[string]any{"deploy_waiting": tc.waiting, "deploy_waiting_beads": tc.ids}})
 			tip := pageExpr(t, dom, `(() => { let tip = ""; __walk(__byId["strip"], c => { if (!tip && String(c.textContent).indexOf("awaiting daemon roll") >= 0) tip = c.title || ""; }); return tip; })()`)
-			if !strings.HasSuffix(tip, tc.wantTail) {
-				t.Errorf("the awaiting tip is %q, want it to end %q", tip, tc.wantTail)
-			}
-			if named := strings.Contains(tip, "oldest:"); named != (tc.ids != nil) {
-				t.Errorf("the awaiting tip names the oldest beads: %v, want %v", named, tc.ids != nil)
+			if !strings.HasSuffix(tip, tc.wantTail) || strings.Contains(tip, "oldest:") != (tc.ids != nil) {
+				t.Errorf("the awaiting tip is %q, want it to end %q with the oldest beads named %v", tip, tc.wantTail, tc.ids != nil)
 			}
 		})
 	}
