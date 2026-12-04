@@ -19,21 +19,25 @@ import (
 // stays a record of changes plus a heartbeat.
 const DedupeWindow = 10 * time.Minute
 
-// ClaudePlan is one claude_plan cost sample: the two limit windows the
-// status line reports, and the time the sample was taken (UTC).
+// ClaudePlan is one claude_plan cost sample: the limit windows the status line
+// reports, and the time the sample was taken (UTC).
 type ClaudePlan struct {
 	At               time.Time
 	FiveHourPct      float64
 	FiveHourResetsAt time.Time
+	// FiveHourAbsent marks a weekly-only reading: no five_hour window was sent,
+	// so the five-hour fields stay zero rather than carry a measured zero.
+	FiveHourAbsent   bool
 	SevenDayPct      float64
 	SevenDayResetsAt time.Time
 }
 
-// SameValues reports whether two samples carry the same four limit values.
-// The sample time does not count: the dedupe compares readings, not clocks.
+// SameValues reports whether two samples carry the same limit values, the
+// absence of a five-hour window included, and ignores the sample time.
 func (p ClaudePlan) SameValues(o ClaudePlan) bool {
 	return p.FiveHourPct == o.FiveHourPct &&
 		p.FiveHourResetsAt.Equal(o.FiveHourResetsAt) &&
+		p.FiveHourAbsent == o.FiveHourAbsent &&
 		p.SevenDayPct == o.SevenDayPct &&
 		p.SevenDayResetsAt.Equal(o.SevenDayResetsAt)
 }
@@ -75,9 +79,11 @@ type rateLimits struct {
 // ParseStatusLine reads one status-line JSON document and returns the plan
 // reading it carries, with At left zero for the caller to set. A document with
 // no rate_limits (an API-key session, or one before its first response) returns
-// ok=false and no error: there is nothing to record. A document that is not
-// JSON, or whose rate_limits is missing a window or a field, is an error, so a
-// broken payload is never recorded as an absent one.
+// ok=false and no error: there is nothing to record. A rate_limits with a valid
+// seven_day and no five_hour is a weekly-only reading, ok=true with
+// FiveHourAbsent set. Any other broken payload is an error, never an absent
+// reading: not JSON, a rate_limits that is not an object or lacks seven_day,
+// and a present window with a field missing or a percentage outside 0..100.
 func ParseStatusLine(data []byte) (plan ClaudePlan, ok bool, err error) {
 	var line statusLine
 	if err := json.Unmarshal(data, &line); err != nil {
@@ -90,20 +96,25 @@ func ParseStatusLine(data []byte) (plan ClaudePlan, ok bool, err error) {
 	if err := json.Unmarshal(line.RateLimits, &limits); err != nil {
 		return ClaudePlan{}, false, fmt.Errorf("rate_limits: %w", err)
 	}
-	fh, err := window("five_hour", limits.FiveHour)
-	if err != nil {
-		return ClaudePlan{}, false, err
-	}
 	sd, err := window("seven_day", limits.SevenDay)
 	if err != nil {
 		return ClaudePlan{}, false, err
 	}
-	return ClaudePlan{
-		FiveHourPct:      fh.pct,
-		FiveHourResetsAt: fh.resetsAt,
+	plan = ClaudePlan{
 		SevenDayPct:      sd.pct,
 		SevenDayResetsAt: sd.resetsAt,
-	}, true, nil
+	}
+	if limits.FiveHour == nil {
+		plan.FiveHourAbsent = true
+		return plan, true, nil
+	}
+	fh, err := window("five_hour", limits.FiveHour)
+	if err != nil {
+		return ClaudePlan{}, false, err
+	}
+	plan.FiveHourPct = fh.pct
+	plan.FiveHourResetsAt = fh.resetsAt
+	return plan, true, nil
 }
 
 type parsedWindow struct {
