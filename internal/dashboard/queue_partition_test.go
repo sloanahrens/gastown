@@ -52,21 +52,28 @@ func headerTile(tiles []queueHeaderTile, label string) (queueHeaderTile, bool) {
 // partitionQueue is a ready list holding one bead of every piece the panel
 // partitions ready work into: one the dispatcher would slot, one waiting for a
 // seat, one its last tick passed over for a guard's reason, one needing
-// shaping, one held by an assignee and one in the town store.
+// shaping, one an agent has claimed, one a hold label holds and one in the town
+// store.
 func partitionQueue() map[string]any {
+	claimed := readyRow("gt-claimed", "held")
+	claimed["assignee"] = "gastown/polecats/dag"
+	holdLabeled := readyRow("gt-held", "held")
+	holdLabeled["assignee"] = "gastown/polecats/dag"
+	holdLabeled["labels"] = []string{"operator-only"}
 	return queueRead(
 		readyRow("gt-now", "ok"),
 		skippedRow("gt-seat", "2026-10-29T11:58:00Z", "no seat: over the town total", 4),
 		skippedRow("gt-guard", "2026-10-29T11:58:00Z", "hold: ~/gt/seat-refill.hold is present", 3),
 		readyRow("gt-fix", "fix"),
-		readyRow("gt-held", "held"),
+		claimed,
+		holdLabeled,
 		townRow("hq-town", "ok"),
 	)
 }
 
-// partitionPieces is the six pieces in the order both the header and the chips
-// must draw them, with the word each one counts under in each row: the header
-// says "need shaping" and the chip kept its longer "needs shaping".
+// partitionPieces is the seven pieces in the order both the header and the
+// chips must draw them, with the word each one counts under in each row: the
+// header says "need shaping" and the chip kept its longer "needs shaping".
 var partitionPieces = []struct {
 	piece, chip string
 	count       int
@@ -75,6 +82,7 @@ var partitionPieces = []struct {
 	{"waiting for a seat", "waiting for a seat", 1},
 	{"skipped by a guard", "skipped by a guard", 1},
 	{"need shaping", "needs shaping", 1},
+	{"claimed", "claimed", 1},
 	{"held", "held", 1},
 	{"town store", "town store", 1},
 }
@@ -111,8 +119,8 @@ func clickQueueChipExact(t *testing.T, dom *pageDOM, label string) {
 }
 
 // TestQueuePartitionCoversEveryReadyBeadOnce draws a ready list holding one
-// bead of every piece and reads the header back: the six piece counts are the
-// fixture's own, they sum to the ready total, and the chips count the same
+// bead of every piece and reads the header back: the seven piece counts are
+// the fixture's own, they sum to the ready total, and the chips count the same
 // beads. A bead counted in two pieces (or in none) makes the sum wrong, and a
 // chip that counts differently from the header splits the one partition into
 // two (gt-xwul0).
@@ -138,14 +146,14 @@ func TestQueuePartitionCoversEveryReadyBeadOnce(t *testing.T) {
 		}
 		sum += n
 	}
-	if sum != 6 {
-		t.Errorf("the six pieces sum to %d, want the ready total 6: one bead of each, none counted twice", sum)
+	if sum != 7 {
+		t.Errorf("the seven pieces sum to %d, want the ready total 7: one bead of each, none counted twice", sum)
 	}
-	if ready, ok := headerTile(tiles, "ready"); !ok || ready.Count != "6" {
-		t.Errorf("the header reads the ready total as %+v, want 6 beside the pieces", ready)
+	if ready, ok := headerTile(tiles, "ready"); !ok || ready.Count != "7" {
+		t.Errorf("the header reads the ready total as %+v, want 7 beside the pieces", ready)
 	}
 
-	// The chips read the same six counts: the header and the chips are one
+	// The chips read the same seven counts: the header and the chips are one
 	// partition, not two counts of the same list.
 	for _, w := range partitionPieces {
 		got := chipNamed(t, chips, w.chip)
@@ -159,7 +167,7 @@ func TestQueuePartitionCoversEveryReadyBeadOnce(t *testing.T) {
 }
 
 // TestQueueChipsSumToTheReadyTotal draws the same partition and reads the chips
-// back: their six counts sum to the ready total, each chip filters the list to
+// back: their seven counts sum to the ready total, each chip filters the list to
 // exactly its own beads, and a second click clears it. The town store's piece
 // chip lists the town's ready beads, as the store chip beside it does; the
 // shape chips never count them (gt-xwul0).
@@ -178,6 +186,7 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 		{"waiting for a seat", false, []string{"gt-seat"}},
 		{"skipped by a guard", false, []string{"gt-guard"}},
 		{"needs shaping", false, []string{"gt-fix"}},
+		{"claimed", false, []string{"gt-claimed"}},
 		{"held", false, []string{"gt-held"}},
 		{"town store", true, []string{"hq-town"}},
 	}
@@ -193,13 +202,13 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 		}
 		sum += n
 	}
-	if sum != 6 {
-		t.Errorf("the six chips sum to %d, want the ready total 6", sum)
+	if sum != 7 {
+		t.Errorf("the seven chips sum to %d, want the ready total 7", sum)
 	}
 
 	// A cleared shape filter lists every ready bead outside the town store, in
 	// the reading's own order.
-	unfiltered := []string{"gt-now", "gt-seat", "gt-guard", "gt-fix", "gt-held"}
+	unfiltered := []string{"gt-now", "gt-seat", "gt-guard", "gt-fix", "gt-claimed", "gt-held"}
 	for _, c := range cases {
 		if c.exact {
 			clickQueueChipExact(t, dom, c.chip)
@@ -228,7 +237,7 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 }
 
 // TestQueueHeaderNamesWhatItCounts draws the partition and reads the header
-// back as a whole: the tiles are exactly the six pieces in the partition's
+// back as a whole: the tiles are exactly the seven pieces in the partition's
 // order and then the ready and landing totals, each piece's tooltip names the
 // rule it counts, and a piece counting nothing is left out rather than drawn
 // as a zero (gt-xwul0). Reading the whole row, not one label at a time, is what
@@ -244,13 +253,14 @@ func TestQueueHeaderNamesWhatItCounts(t *testing.T) {
 		{"1", "waiting for a seat", "seat"},
 		{"1", "skipped by a guard", "passed over"},
 		{"1", "need shaping", "shaping"},
-		{"1", "held", "assignee"},
+		{"1", "claimed", "assignee"},
+		{"1", "held", "hold label"},
 		{"1", "town store", "town's own store"},
-		{"6", "ready", "nothing blocking"},
+		{"7", "ready", "nothing blocking"},
 		{"0", "landing", "landing worker"},
 	}
 	if len(tiles) != len(want) {
-		t.Fatalf("the header draws %d tiles %+v, want exactly the six pieces and the two totals %+v", len(tiles), tiles, want)
+		t.Fatalf("the header draws %d tiles %+v, want exactly the seven pieces and the two totals %+v", len(tiles), tiles, want)
 	}
 	for i, w := range want {
 		got := tiles[i]
@@ -296,7 +306,7 @@ func TestQueueTownPieceClearsWithTheRig(t *testing.T) {
 	}
 
 	clickQueueChip(t, dom, "gastown")
-	if got, want := queueRowIDs(t, dom), []string{"gt-now", "gt-seat", "gt-guard", "gt-fix", "gt-held"}; !slices.Equal(got, want) {
+	if got, want := queueRowIDs(t, dom), []string{"gt-now", "gt-seat", "gt-guard", "gt-fix", "gt-claimed", "gt-held"}; !slices.Equal(got, want) {
 		t.Errorf("after picking a rig the list reads %q, want every ready bead in it %q", got, want)
 	}
 	for _, c := range queueChips(t, dom) {

@@ -5978,18 +5978,20 @@ function isReadyToDispatch(b) { return DISPATCH_PIECES.indexOf(readyPiece(b)) >=
 // chips both draw (gt-xwul0): every ready bead is in exactly one piece, and
 // the pieces add up to the ready rows this read carried. The order is the order
 // both draw. "now", "seat" and "guard" are the "ready to dispatch" union,
-// split by what the dispatcher's last tick decided; "split" and "held" are the
-// beads another route holds, which are not ready to dispatch (gt-bgumb7); the
-// town store's beads are never dispatched, so they keep a piece of their own
-// (gt-50dkq). The header's ready total is the server's own count, exact even
-// when it capped the rows.
+// split by what the dispatcher's last tick decided; "split" is the beads the
+// split route holds, "claimed" the open beads an agent has claimed, and "held"
+// the beads a hold label holds, none of them ready to dispatch (gt-bgumb7);
+// the town store's beads are never dispatched, so they keep a piece of their
+// own (gt-50dkq). The header's ready total is the server's own count, exact
+// even when it capped the rows.
 const READY_PIECES = [
   {key: "now", label: "start now", chip: "start now", tip: "ready beads the spec dispatcher would slot on its next tick: shaped, unassigned and in a rig that is not parked"},
   {key: "seat", label: "waiting for a seat", chip: "waiting for a seat", tip: "ready beads the dispatcher's last tick passed over only because every seat is taken or capped; they go in priority order as seats free up"},
   {key: "guard", label: "skipped by a guard", chip: "skipped by a guard", tip: "ready beads the dispatcher's last tick passed over for another reason: a hold, a startup backoff or a per-tick limit"},
   {key: "split", label: "held for splitting", chip: "split", tip: "ready beads the split route holds: their estimate is at or over the split trigger, so a person or a bird cuts them into beads a seat can take before one is slung"},
   {key: "fix", label: "need shaping", chip: "needs shaping", tip: "ready beads the dispatcher will not take as they stand: a required field is missing, it needs shaping or planning, it is not a work bead, or its rig is parked"},
-  {key: "held", label: "held", chip: "held", tip: "ready beads a person holds: an assignee, or a hold label such as operator-only or held. The spec dispatcher takes only unassigned, unheld beads"},
+  {key: "claimed", label: "claimed", chip: "claimed", tip: "open beads an agent has claimed: they have an assignee and no hold label, and the spec dispatcher takes only unassigned beads"},
+  {key: "held", label: "held", chip: "held", tip: "ready beads a hold label such as operator-only or held keeps it for a person"},
   {key: "town", label: "town store", chip: "town store", tip: "the town's own store (hq): the spec dispatcher reads each rig's store, never this one, so these beads are never dispatched"},
 ];
 
@@ -5997,16 +5999,18 @@ const READY_PIECES = [
 // header counts these pieces, the chips filter by them and the row filter
 // reads them, so the three cannot say different things (gt-xwul0). A bead the
 // split route holds, or one a hold label holds for a person, is that hold's
-// piece before it is the shape its text lints to (gt-bgumb7). A shape the
-// dispatcher will not take and nobody holds (an epic, a bead for the planner,
-// a parked rig's bead) is the need-shaping piece: the page has no other.
+// piece before it is the shape its text lints to (gt-bgumb7). A bead shaped
+// "held" carries an assignee and no hold label, so it is claimed, perhaps by
+// an agent, and not ready to dispatch. A shape the dispatcher will not take
+// and nobody holds (an epic, a bead for the planner, a parked rig's bead) is
+// the need-shaping piece: the page has no other.
 function readyPiece(b) {
   if (isTownStore(b)) return "town";
   if (splitHeld(b)) return "split";
   if (heldByLabel(b)) return "held";
   if (b.shape === "ok") return "now";
   if (b.shape === "skipped") return skipClass(b.skip_reason || b.shape_note) === "waiting for a seat" ? "seat" : "guard";
-  if (b.shape === "held") return "held";
+  if (b.shape === "held") return "claimed";
   return "fix";
 }
 
@@ -6151,12 +6155,12 @@ function drawQueueList(box, s) {
         const on = qShape === p.key;
         chip(p.chip, inRig.filter(b => readyPiece(b) === p.key).length, on, () => { qShape = on ? "all" : p.key; renderBeads(state, true); }, p.tip);
       });
-      // The held piece counts by the partition rule, not by the shape alone: a
-      // bead an assignee holds and one a hold label keeps off the dispatcher
-      // are the same news to the operator, and the tile beside this chip counts
-      // them together (gt-j70o5, gt-bgumb7).
+      // The held piece counts by the partition rule: only a bead a hold label
+      // keeps for a person, whether or not it also has an assignee. A bead an
+      // agent claimed with an assignee and no hold label is the claimed chip's,
+      // above (gt-j70o5, gt-bgumb7).
       chip("held", inRig.filter(b => readyPiece(b) === "held").length, qShape === "held", () => { qShape = qShape === "held" ? "all" : "held"; renderBeads(state, true); },
-        "a person holds it — an assignee, or a hold label such as operator-only or held: the spec dispatcher takes only unassigned, unheld beads");
+        "a hold label such as operator-only or held keeps it for a person");
       // The last piece of the partition: the town store's beads, which the
       // all-stores view leaves to a chip of their own and which no shape of is
       // dispatched (gt-50dkq). It is drawn only here, where its count is the
