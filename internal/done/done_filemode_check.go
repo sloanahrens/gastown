@@ -127,7 +127,7 @@ func refuseUntickedSeatBoxes(seat seatFileReader) error {
 	for _, line := range unticked {
 		fmt.Fprintf(&b, "  %s\n", line)
 	}
-	b.WriteString("Tick each box the work satisfies, then run gt done again. A box the work does not satisfy is unfinished work: finish it, or gt escalate.")
+	b.WriteString("Tick each box the work satisfies with gt bead tick <bead id> \"<box text>\" (TASK.md is read-only; the tick goes to the outbox), then run gt done again. A box the work does not satisfy is unfinished work: finish it, or gt escalate.")
 	return errors.New(b.String())
 }
 
