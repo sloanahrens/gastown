@@ -1637,5 +1637,94 @@ func TestNoBeadAccessOutboxPollParseKeepsTheSeatsBytes(t *testing.T) {
 	}
 }
 
+// TestNoBeadAccessOutboxPollFiledRecordRaisedKeys: a raised key is had after the
+// record is read back from its file, and a record(hash) written after it keeps
+// the key, so the seat end can ask whether the poll already raised a request
+// (gt-f9wbc8).
+func TestNoBeadAccessOutboxPollFiledRecordRaisedKeys(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		drive func(f *outboxPollFiled) error
+	}{
+		{
+			name:  "a raised key is had after a reload",
+			drive: func(f *outboxPollFiled) error { return f.recordRaised("a-key") },
+		},
+		{
+			name: "a record(hash) after recordRaised keeps the key",
+			drive: func(f *outboxPollFiled) error {
+				if err := f.recordRaised("a-key"); err != nil {
+					return err
+				}
+				return f.record("a-hash")
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if err := tc.drive(newOutboxPollFiled(outboxPollFiledPath(town))); err != nil {
+				t.Fatalf("writing the record: %v", err)
+			}
+			raised, err := newOutboxPollFiled(outboxPollFiledPath(town)).hasRaised("a-key")
+			if err != nil || !raised {
+				t.Errorf("hasRaised after a reload is %v, %v, want the raised key had", raised, err)
+			}
+		})
+	}
+}
+
+// TestNoBeadAccessOutboxPollFiledRecordLegacyFileHasNoRaisedKeys: a file written
+// before raised keys existed, with only "filed", loads with its hashes and no
+// raised key (gt-f9wbc8).
+func TestNoBeadAccessOutboxPollFiledRecordLegacyFileHasNoRaisedKeys(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	outboxPollWriteFiled(t, town, "{\"filed\":[\"a-hash\"]}\n")
+	filed := newOutboxPollFiled(outboxPollFiledPath(town))
+	if hashed, err := filed.has("a-hash"); err != nil || !hashed {
+		t.Errorf("has on a legacy file is %v, %v, want its hash had", hashed, err)
+	}
+	if raised, err := filed.hasRaised("a-key"); err != nil || raised {
+		t.Errorf("hasRaised on a legacy file is %v, %v, want no raised key", raised, err)
+	}
+}
+
+// TestNoBeadAccessOutboxPollFiledRecordRefusesARaisedKeyOfAFileItCannotRead: the
+// raised look-up and the raised write refuse a file that does not parse, as the
+// hash look-up and write do, rather than answering false (gt-f9wbc8).
+func TestNoBeadAccessOutboxPollFiledRecordRefusesARaisedKeyOfAFileItCannotRead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		drive func(f *outboxPollFiled) error
+	}{
+		{
+			name: "the raised look-up",
+			drive: func(f *outboxPollFiled) error {
+				_, err := f.hasRaised("a-key")
+				return err
+			},
+		},
+		{
+			name:  "the raised write",
+			drive: func(f *outboxPollFiled) error { return f.recordRaised("a-key") },
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			outboxPollWriteFiled(t, town, "not the file's shape\n")
+			err := tc.drive(newOutboxPollFiled(outboxPollFiledPath(town)))
+			if err == nil || !strings.Contains(err.Error(), "do not parse") {
+				t.Errorf("the record's error is %v, want it to refuse the file it cannot read", err)
+			}
+		})
+	}
+}
+
 // ptrText returns a pointer to text, for a read's file contents.
 func ptrText(text string) *string { return &text }
