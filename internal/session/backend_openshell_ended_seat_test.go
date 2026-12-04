@@ -434,6 +434,41 @@ func verbsOf(calls [][]string) []string {
 	return out
 }
 
+// The ended marker's text is what the sandbox answers: the marker's text,
+// "absent" when there is none, "empty" for the empty marker an older script
+// wrote; a failed exec is an error naming the sandbox (gt-s76jzi).
+func TestSandboxEndedMarkerText(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		stdout  string
+		runErr  error
+		want    string
+		wantErr string
+	}{
+		{name: "marker_holds_the_status", stdout: "1700000000 1 2\n", want: "1700000000 1 2"},
+		{name: "no_marker", stdout: "absent\n", want: "absent"},
+		{name: "empty_marker", stdout: "", want: "empty"},
+		{name: "exec_fails_names_the_sandbox", runErr: errors.New("gateway unreachable"), wantErr: "gt-capable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cli := &sandbox.CLI{Run: markerReply(tt.stdout, tt.runErr, new([]string))}
+			got, err := sandboxEndedMarkerTextWith(cli, "gt-capable")
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want an error naming %s", err, tt.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("reading the marker text: %v", err)
+			} else if got != tt.want {
+				t.Errorf("marker text = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func countOf(values []string, want string) int {
 	n := 0
 	for _, v := range values {

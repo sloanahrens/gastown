@@ -638,6 +638,30 @@ func sandboxEndedMarkerPresentWith(cli *sandbox.CLI, name string) (bool, error) 
 	return false, fmt.Errorf("sandbox %s gave an unrecognized answer to the ended marker question", name)
 }
 
+// endedMarkerTextScript prints the marker's text, or "absent" when it is missing; head bounds a runaway marker.
+const endedMarkerTextScript = `if test -e "` + sandboxHome + `/` + sandboxEndedMarker + `"; then head -c 200 "` + sandboxHome + `/` + sandboxEndedMarker + `"; else echo absent; fi`
+
+// SandboxEndedMarkerText returns what the ended marker of the sandbox called
+// name on gateway says: its text, "absent" when there is none, or "empty" when
+// it is empty; a failed exec is an error (gt-s76jzi).
+func SandboxEndedMarkerText(gateway, name string) (string, error) {
+	return sandboxEndedMarkerTextWith(&sandbox.CLI{Gateway: gateway}, name)
+}
+
+// sandboxEndedMarkerTextWith is SandboxEndedMarkerText over a caller-built CLI.
+func sandboxEndedMarkerTextWith(cli *sandbox.CLI, name string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), sandboxPhaseTimeout)
+	defer cancel()
+	out, _, err := cli.Exec(ctx, name, nil, []string{"sh", "-c", endedMarkerTextScript}, nil)
+	if err != nil {
+		return "", fmt.Errorf("reading sandbox %s's ended marker: %w", name, err)
+	}
+	if text := strings.TrimSpace(string(out)); text != "" {
+		return text, nil
+	}
+	return "empty", nil
+}
+
 // Stop stops the sandbox, keeping its workspace and record.
 func (b *openshellBackend) Stop(session string) error {
 	return b.cli.Stop(context.Background(), session)
