@@ -1392,9 +1392,10 @@ function workSeats(box, s, pcs, r) {
   if (idle.length) fold(idle.length + " idle (free to take work; the model is chosen when work is dispatched)", idle, openIdle, v => { openIdle = v; });
 }
 
-// blockedLine counts the beads waiting on another bead, and says so when the
-// count is not a whole reading: the queue read failed, the page was sent no
-// count, or a store could not be read.
+// blockedLine counts the beads the blocked list holds — those waiting on
+// another bead and those deferred on a decision, which it names — and says so
+// when the count is not a whole reading: the queue read failed, the page was
+// sent no count, or a store could not be read.
 function blockedLine(q, r) {
   const line = el("div", "wblocked");
   const gap = why => {
@@ -1405,12 +1406,15 @@ function blockedLine(q, r) {
   };
   if (r && r.error) return gap("the queue read failed");
   if (typeof q.blocked_total !== "number") return gap("the server sent no blocked count");
-  const blocked = q.blocked_total, down = q.unreadable || [];
+  const blocked = q.blocked_total, down = q.unreadable || [], deferred = q.blocked_deferred;
+  const namesDeferred = typeof deferred === "number" && deferred > 0;
   if (down.length) line.className = "wblocked warnc";
   if (down.length) line.append(el("span", "", "at least "));
   line.append(el("b", "", String(blocked)), el("span", "", blocked === 1 ? " bead blocked" : " beads blocked"));
+  if (namesDeferred) line.append(el("span", "", " (" + deferred + " deferred)"));
   if (down.length) line.append(el("span", "", " · " + down.join(", ") + " unreadable"));
   line.title = "beads waiting on another bead to close";
+  if (namesDeferred) line.title += " · deferred beads wait on a decision, not on a bead";
   if (down.length) line.title += " · the stores named could not be read, so their beads are not counted";
   return line;
 }
