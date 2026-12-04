@@ -416,8 +416,9 @@ func TestFoldSummaryComesFromTheReading(t *testing.T) {
 		t.Errorf("the closed polecats section reads %q, want %q", got, want)
 	}
 	// Every field has its own count, so the line proves which figure feeds
-	// which word: one shaped ready bead dispatches of 61 open.
-	if got, want := dom.fold(t, "beads").Summary, "1+ dispatchable · 61 ready · 5 landing · 29 blocked"; got != want {
+	// which word: one shaped ready bead dispatches of 61 open, and the one
+	// unshaped row other than the 59 cut rows is not dispatchable (gt-vlilx4).
+	if got, want := dom.fold(t, "beads").Summary, "1+ dispatchable · 61 ready (1 not dispatchable) · 5 landing · 29 blocked"; got != want {
 		t.Errorf("the closed beads section reads %q, want %q", got, want)
 	}
 	// The summary's working count is the top strip's: both leave out the polecat
@@ -620,6 +621,51 @@ func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 	renderWorkReading(t, unread, workState(pcs, nil))
 	if f := unread.fold(t, "beads"); f.Summary != "" || !f.SummaryHidden {
 		t.Errorf("beads with no queue read shows the summary %q (hidden=%v), want none", f.Summary, f.SummaryHidden)
+	}
+}
+
+// The Beads fold header names how much of the ready total no dispatcher will take (gt-vlilx4).
+func TestBeadsHeaderNamesReadyBeadsNotDispatchable(t *testing.T) {
+	t.Parallel()
+	claimed := func(id string) map[string]any {
+		row := readyRow(id, "held")
+		row["assignee"] = "gastown/polecats/dag"
+		return row
+	}
+	rows := []map[string]any{readyRow("gt-now", "ok")}
+	for i := 0; i < 60; i++ {
+		rows = append(rows, claimed("gt-claimed"+strconv.Itoa(i)))
+	}
+	for i := 0; i < 13; i++ {
+		rows = append(rows, townRow("hq-town"+strconv.Itoa(i), "ok"))
+	}
+	mixed := queueRead(rows...)
+	mixed["ready_total"] = 74
+	var takeable []map[string]any
+	for i := 0; i < 5; i++ {
+		takeable = append(takeable, readyRow("gt-take"+strconv.Itoa(i), "ok"))
+	}
+	for _, tt := range []struct {
+		name  string
+		queue map[string]any
+		want  string
+		plain bool
+	}{
+		{"claimed and town-store beads are not dispatchable", mixed, "74 ready (73 not dispatchable)", false},
+		{"every ready bead is dispatchable", queueRead(takeable...), "5 ready", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dom := newPageDOM(t)
+			renderWorkReading(t, dom, workState([]any{}, tt.queue))
+			got := dom.fold(t, "beads").Summary
+			if !strings.Contains(got, tt.want) {
+				t.Errorf("the beads summary reads %q, want it to contain %q", got, tt.want)
+			}
+			if tt.plain && strings.Contains(got, "(") {
+				t.Errorf("the beads summary reads %q, want no not-dispatchable count", got)
+			}
+		})
 	}
 }
 
