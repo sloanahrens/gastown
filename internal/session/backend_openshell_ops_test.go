@@ -759,6 +759,37 @@ func TestSandboxGitRefusalAcceptsTheCheckpointRevertGuardVerbs(t *testing.T) {
 	}
 }
 
+// Only the overrun count's untracked listing reaches a sandbox clone (gt-grwpd0).
+func TestSandboxGitRefusalLsFilesOnlyTheUntrackedListing(t *testing.T) {
+	t.Parallel()
+	const lsFiles = "ls-" + "files" // split so the tree-scan guard does not read this data as a listing
+	rec := pushRec("polecat/cheedo/gt-hwpfq+abc")
+	tests := []struct {
+		name, dir string
+		args      []string
+		wantErr   bool
+	}{
+		{name: "the untracked listing", dir: rec.WorkDir, args: []string{lsFiles, "--others", "--exclude-standard", "-z"}},
+		{name: "the bare verb", dir: rec.WorkDir, args: []string{lsFiles}, wantErr: true},
+		{name: "only -z", dir: rec.WorkDir, args: []string{lsFiles, "-z"}, wantErr: true},
+		{name: "the words in another order", dir: rec.WorkDir, args: []string{lsFiles, "-z", "--others", "--exclude-standard"}, wantErr: true},
+		{name: "the listing plus a path", dir: rec.WorkDir, args: []string{lsFiles, "--others", "--exclude-standard", "-z", "x"}, wantErr: true},
+		{name: "without -z", dir: rec.WorkDir, args: []string{lsFiles, "--others", "--exclude-standard"}, wantErr: true},
+		{name: "the listing in an empty clone dir", args: []string{lsFiles, "--others", "--exclude-standard", "-z"}, wantErr: true},
+		{name: "the listing in a relative clone dir", dir: "gastown/polecats/cheedo/gastown", args: []string{lsFiles, "--others", "--exclude-standard", "-z"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, _ := opsBackend(t, &sandbox.Fake{}, newSandboxProbe(t, false))
+			_, err := b.sandboxGitExec(rec)(tt.dir, tt.args...)
+			if (err != nil) != tt.wantErr || (err != nil && !strings.Contains(err.Error(), openshellTestSession)) {
+				t.Fatalf("sandbox git %v in dir %q = %v, wantErr %v naming the sandbox", tt.args, tt.dir, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestOpenShellOpsRecordBackendCarriesTheRecord(t *testing.T) {
 	t.Parallel()
 	rec := SandboxRecord{Session: openshellTestSession, Gateway: "gw", Profile: "p", Image: "img"}

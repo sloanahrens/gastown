@@ -236,6 +236,9 @@ func sandboxGitRefusal(rec SandboxRecord, dir string, args []string) error {
 		}
 		return fmt.Errorf("sandbox %s: refusing git remote subcommand %q: only `remote get-url <name>` runs in a sandbox clone", rec.Session, args[1])
 	}
+	if verb == "ls-files" && !sandboxGitLsFilesRead(args) {
+		return fmt.Errorf("sandbox %s: refusing git ls-files %v: only `ls-files --others --exclude-standard -z` runs in a sandbox clone", rec.Session, args[1:])
+	}
 	for _, arg := range args[1:] {
 		switch {
 		case strings.ContainsAny(arg, "\n\x00"):
@@ -256,6 +259,14 @@ func sandboxGitRemoteRead(args []string) bool {
 	return len(args) == 3 && args[1] == "get-url" && args[2] != "" && !strings.HasPrefix(args[2], "-")
 }
 
+// sandboxGitLsFilesRead reports whether args is the one `ls-files` shape a
+// caller runs in a sandbox clone: the untracked-file listing AddedLinesSince
+// counts the added lines of. Every other ls-files call selects another set, so
+// only this one reaches the sandbox.
+func sandboxGitLsFilesRead(args []string) bool {
+	return len(args) == 4 && args[1] == "--others" && args[2] == "--exclude-standard" && args[3] == "-z"
+}
+
 // sandboxGitVerbs are the git verbs the overrun save and the checkpoint
 // revert guard run in a sandbox clone. Anything else is refused: with no way
 // to tell a branch from another command, only the verbs those callers use
@@ -274,8 +285,9 @@ var sandboxGitVerbs = map[string]bool{
 	"cat-file": true,
 	// The guard's plumbing reads, and the base-ref probe that decides whether
 	// the fork's upstream is the clean target. `remote` reaches git only as
-	// `remote get-url <name>` (sandboxGitRemoteRead).
-	"write-tree": true, "ls-tree": true, "remote": true,
+	// `remote get-url <name>` (sandboxGitRemoteRead), and `ls-files` only as
+	// the overrun count's untracked listing (sandboxGitLsFilesRead).
+	"write-tree": true, "ls-tree": true, "remote": true, "ls-files": true,
 }
 
 // sandboxGitDeniedLong are the long options that change what git runs. git
