@@ -1243,7 +1243,7 @@ func TestClusterRollCheckSeamsMissingStoreUnchanged(t *testing.T) {
 // town a second time.
 func TestClusterRollDepsUseTheTownTheCommandFound(t *testing.T) {
 	t.Parallel()
-	d := clusterRollDepsFor("/town", nil, io.Discard, time.Minute, time.Minute, time.Minute, false)
+	d := clusterRollDepsFor("/town", nil, fixedRunsSeam(), io.Discard, time.Minute, time.Minute, time.Minute, false)
 
 	got, err := d.apply.render.findTown()
 	if err != nil || got != "/town" {
@@ -1260,7 +1260,7 @@ func TestClusterRollDepsForWiresThePodHoldStore(t *testing.T) {
 		argv = got
 		return []byte("created\n"), 0, nil
 	}
-	d := clusterRollDepsFor("/town", fakePodExec, io.Discard, time.Minute, time.Minute, time.Minute, false)
+	d := clusterRollDepsFor("/town", fakePodExec, fixedRunsSeam(), io.Discard, time.Minute, time.Minute, time.Minute, false)
 	if d.err != nil || d.store == nil {
 		t.Fatalf("deps error = %v, store nil = %t; want a store and no error", d.err, d.store == nil)
 	}
@@ -1272,23 +1272,90 @@ func TestClusterRollDepsForWiresThePodHoldStore(t *testing.T) {
 	}
 }
 
-// TestClusterRollDepsForLeavesTheWaitReadsUnwired: with the store built, a real
-// roll still refuses for the two wait reads this command does not wire yet.
-func TestClusterRollDepsForLeavesTheWaitReadsUnwired(t *testing.T) {
+// TestClusterRollDepsForReadsWired: with a seam that builds, every read is wired.
+func TestClusterRollDepsForReadsWired(t *testing.T) {
 	t.Parallel()
-	fakePodExec := func(context.Context, []string, []byte) ([]byte, int, error) { return nil, 0, nil }
-	d := clusterRollDepsFor("/town", fakePodExec, io.Discard, time.Minute, time.Minute, time.Minute, false)
-
-	if err := d.checkSeams(); err == nil || !strings.Contains(err.Error(), "a real roll needs the landing health read, the run list,") {
-		t.Fatalf("checkSeams = %v, want a refusal naming the landing health read and the run list", err)
+	fake := &fakePodExec{stdout: landingReport(t, "", 2, true)}
+	lister := &rollLister{}
+	seam := runnerRollRunsSeam{
+		client: func() (runnerroll.ForgejoRunLister, error) { return lister, nil },
+		repos:  func(string) ([]string, error) { return []string{"acme/widgets"}, nil },
 	}
+	d := clusterRollDepsFor("/town", fake.exec, seam, io.Discard, time.Minute, time.Minute, time.Minute, false)
+	if d.err != nil || d.store == nil || d.landing == nil || d.runs == nil {
+		t.Fatalf("deps error = %v, store nil = %t, runs nil = %t; want every seam wired and no error", d.err, d.store == nil, d.runs == nil)
+	}
+	if err := d.checkSeams(); err != nil {
+		t.Fatalf("checkSeams = %v, want nil with every seam wired", err)
+	}
+	if _, passes, known, err := d.landing(t.Context()); err != nil || passes != 2 || !known {
+		t.Errorf("landing read = (%d, %t, %v), want (2, true, nil)", passes, known, err)
+	}
+	if _, err := d.runs(t.Context()); err != nil || len(lister.requests) == 0 || !strings.HasPrefix(lister.requests[0], "acme/widgets ") {
+		t.Errorf("run list read asked %q, %v, want the rig repo acme/widgets", lister.requests, err)
+	}
+}
+
+// assertClusterRollRefusesReads checks that the deps error, checkSeams, the run
+// list read and the roll each name want, and that nothing runs in the pod or
+// reads the cluster.
+func assertClusterRollRefusesReads(t *testing.T, seam runnerRollRunsSeam, want string) {
+	t.Helper()
+	noPod := func(context.Context, []string, []byte) ([]byte, int, error) {
+		t.Error("ran a pod command: the roll took the hold before refusing")
+		return nil, 0, nil
+	}
+	d := clusterRollDepsFor("/town", noPod, seam, io.Discard, time.Minute, time.Minute, time.Minute, false)
+	d.apply.kubectl = func(context.Context, string, []string, string, ...string) (string, int, error) {
+		t.Error("read the cluster before refusing a set-up error")
+		return "", 0, nil
+	}
+	_, readErr := d.runs(t.Context())
+	refusals := map[string]error{
+		"the deps error":    d.err,
+		"checkSeams":        d.checkSeams(),
+		"the run list read": readErr,
+		"the roll":          runTownClusterRoll(d),
+	}
+	for what, err := range refusals {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s = %v, want it to name %q", what, err, want)
+		}
+	}
+}
+
+// TestClusterRollDepsForReadsRepoListFails: a rig repo list that cannot be read.
+func TestClusterRollDepsForReadsRepoListFails(t *testing.T) {
+	t.Parallel()
+	assertClusterRollRefusesReads(t, runnerRollRunsSeam{
+		client: func() (runnerroll.ForgejoRunLister, error) { return &rollLister{}, nil },
+		repos:  func(string) ([]string, error) { return nil, errors.New("registry unreadable") },
+	}, "registry unreadable")
+}
+
+// TestClusterRollDepsForReadsNoRepos: a town that names no rig repos.
+func TestClusterRollDepsForReadsNoRepos(t *testing.T) {
+	t.Parallel()
+	assertClusterRollRefusesReads(t, runnerRollRunsSeam{
+		client: func() (runnerroll.ForgejoRunLister, error) { return &rollLister{}, nil },
+		repos:  func(string) ([]string, error) { return nil, nil },
+	}, "names no Forgejo rig repos")
+}
+
+// TestClusterRollDepsForReadsClientFails: a viewer client that cannot be built.
+func TestClusterRollDepsForReadsClientFails(t *testing.T) {
+	t.Parallel()
+	assertClusterRollRefusesReads(t, runnerRollRunsSeam{
+		client: func() (runnerroll.ForgejoRunLister, error) { return nil, errors.New("no viewer token file") },
+		repos:  func(string) ([]string, error) { return []string{"acme/widgets"}, nil },
+	}, "no viewer token file")
 }
 
 // TestClusterRollDepsForEmptyTownRootRefuses: a town root with no hold store is the
 // deps error, and a real roll refuses on it before it reads the cluster.
 func TestClusterRollDepsForEmptyTownRootRefuses(t *testing.T) {
 	t.Parallel()
-	d := clusterRollDepsFor("", nil, io.Discard, time.Minute, time.Minute, time.Minute, false)
+	d := clusterRollDepsFor("", nil, fixedRunsSeam(), io.Discard, time.Minute, time.Minute, time.Minute, false)
 	d.apply.kubectl = func(context.Context, string, []string, string, ...string) (string, int, error) {
 		t.Error("read the cluster before refusing a set-up error")
 		return "", 0, nil
