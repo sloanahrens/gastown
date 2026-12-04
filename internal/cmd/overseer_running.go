@@ -17,3 +17,22 @@ func overseerRunningSeats(townRoot string, snapshot func(townRoot string, clean 
 	}
 	return seats.Working, nil
 }
+
+// overseerSeats reports the seat picture the overseer beat reads. It scans
+// every seat with polecatSeatSnapshotForTown, because the admission snapshot
+// behind schedulerSeats reports Working 0 at scheduler.max_polecats -1 or 0
+// (gt-k7qlpp). A scan error is returned as it comes.
+func overseerSeats(townRoot string, _ bool) (schedulerrun.Seats, error) {
+	snapshot, err := polecatSeatSnapshotForTown(slingStores{}, townRoot, townRegistry(), nil)
+	if err != nil {
+		return schedulerrun.Seats{}, err
+	}
+	return schedulerrun.Seats{
+		Max:             snapshot.Max,
+		Working:         snapshot.Working,
+		RecoveryBlocked: snapshot.RecoveryBlocked,
+		ReusableIdle:    snapshot.ReusableIdle,
+		Parked:          snapshot.Parked,
+		PendingMR:       snapshot.PendingMR,
+	}, nil
+}

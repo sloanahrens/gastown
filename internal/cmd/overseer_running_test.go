@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/schedulerrun"
 )
 
@@ -57,4 +59,32 @@ func TestOverseerRunningSeatsReadsWithoutSweeping(t *testing.T) {
 	if err != nil || gotTown != town || gotClean {
 		t.Fatalf("snapshot(%q, %v), %v, want (%q, false) with no error", gotTown, gotClean, err, town)
 	}
+}
+
+// TestOverseerSeatsScansAnUncappedTown: at scheduler.max_polecats -1 the
+// admission snapshot never scans a seat, so a failing session listing is an
+// error only from the uncapped scan the beat reads (gt-k7qlpp).
+func TestOverseerSeatsScansAnUncappedTown(t *testing.T) {
+	t.Parallel()
+	t.Run("a failing session listing is an error", func(t *testing.T) {
+		t.Parallel()
+		townRoot := setupPolecatCapacityTestTown(t, -1)
+		listErr := errors.New("tmux down")
+		townSessionListers.Store(townRoot, func() ([]string, error) { return nil, listErr })
+		if _, err := overseerSeats(townRoot, false); !errors.Is(err, listErr) {
+			t.Fatalf("overseerSeats error = %v, want one wrapping the listing error", err)
+		}
+		running := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
+		if _, err := running.running(townRoot); !errors.Is(err, listErr) {
+			t.Fatalf("running error = %v, want one wrapping the listing error", err)
+		}
+	})
+	t.Run("an empty town at -1 reads no seat working", func(t *testing.T) {
+		t.Parallel()
+		if seats, err := overseerSeats(setupPolecatCapacityTestTown(t, -1), false); err != nil {
+			t.Fatalf("overseerSeats: %v", err)
+		} else if seats.Working != 0 {
+			t.Fatalf("overseerSeats Working = %d, want 0", seats.Working)
+		}
+	})
 }
