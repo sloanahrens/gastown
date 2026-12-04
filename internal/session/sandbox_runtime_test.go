@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/hooks"
 	"github.com/steveyegge/gastown/internal/promptstamp"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
@@ -911,11 +912,14 @@ func TestNoBeadAccessPrepareStagesTheFileModeMarkerFromTheProfile(t *testing.T) 
 	}
 }
 
-// A file-mode spawn's uploaded settings drop the mail check and the
-// bead-reading stop hook, and a dolt-mode or unset spawn's are their unchanged
-// render; every guard survives both (gt-1m0kb F6). The mode is the profile's.
+// A file-mode spawn's uploaded settings follow the file-mode drop rule: the
+// mail check and mail inbox are gone and the stop hook follows
+// hooks.FileModeDropsCommand; a dolt-mode or unset spawn's are their unchanged
+// render, which holds all three; every guard survives both (gt-1m0kb F6). The
+// mode is the profile's.
 func TestNoBeadAccessRuntimeArchiveSettingsFollowTheFileModeProfile(t *testing.T) {
 	t.Parallel()
+	const stopCommand = "gt tap polecat-stop-check"
 	town, work := openshellTown(t)
 	writeOpenshellFile(t, filepath.Join(town, openshellTestRig, "polecats", ".claude", "settings.json"), polecatHostSettings)
 	const settingsPath = "gt/" + openshellTestRig + "/polecats/.claude/settings.json"
@@ -923,10 +927,11 @@ func TestNoBeadAccessRuntimeArchiveSettingsFollowTheFileModeProfile(t *testing.T
 		name         string
 		beadAccess   string
 		wantMailStop bool
+		wantStop     bool
 	}{
-		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles},
-		{name: "dolt profile", beadAccess: config.SandboxBeadAccessDolt, wantMailStop: true},
-		{name: "unset profile", wantMailStop: true},
+		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles, wantStop: !hooks.FileModeDropsCommand(stopCommand)},
+		{name: "dolt profile", beadAccess: config.SandboxBeadAccessDolt, wantMailStop: true, wantStop: true},
+		{name: "unset profile", wantMailStop: true, wantStop: true},
 	}
 	for _, tc := range cases {
 		// Not parallel: the subtests share one town and render the same
@@ -941,10 +946,13 @@ func TestNoBeadAccessRuntimeArchiveSettingsFollowTheFileModeProfile(t *testing.T
 				t.Fatalf("buildRuntimeArchiveLogging: %v", err)
 			}
 			body := untarRuntime(t, data)[settingsPath].body
-			for _, hook := range []string{"gt mail check --inject", "gt mail inbox", "gt tap polecat-stop-check"} {
+			for _, hook := range []string{"gt mail check --inject", "gt mail inbox"} {
 				if got := strings.Contains(body, hook); got != tc.wantMailStop {
 					t.Errorf("uploaded settings hold %q = %v, want %v:\n%s", hook, got, tc.wantMailStop, body)
 				}
+			}
+			if got := strings.Contains(body, stopCommand); got != tc.wantStop {
+				t.Errorf("uploaded settings hold %q = %v, want %v:\n%s", stopCommand, got, tc.wantStop, body)
 			}
 			for _, guard := range polecatGuardCommands {
 				if !strings.Contains(body, guard) {
