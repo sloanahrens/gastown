@@ -328,9 +328,9 @@ Flags:
 	}
 }
 
-// IdleSince is the grace clock: the later of the agent bead's update and the
-// hooked work bead's close (its update when never closed), plus a parked
-// seat's park time.
+// IdleSince is the grace clock: the later of the seat record's write time and
+// the hooked work bead's close (its update when never closed), plus a parked
+// seat's park time. The agent bead is not read at all.
 func TestReapIdleSince(t *testing.T) {
 	t.Parallel()
 	base := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
@@ -339,23 +339,22 @@ func TestReapIdleSince(t *testing.T) {
 
 	cases := []struct {
 		name      string
-		agentAt   time.Time
+		recordAt  time.Time
 		workAt    time.Time
 		workClose time.Time
 		parkedAt  time.Time
 		want      time.Time
 	}{
-		{name: "agent update only", agentAt: base, want: base},
-		{name: "close is later than the agent bead", agentAt: base, workClose: base.Add(time.Hour), want: base.Add(time.Hour)},
-		{name: "an open work bead's update counts", agentAt: base, workAt: base.Add(30 * time.Minute), want: base.Add(30 * time.Minute)},
-		{name: "the close wins over the update", agentAt: base, workAt: base.Add(time.Minute), workClose: base.Add(2 * time.Hour), want: base.Add(2 * time.Hour)},
-		{name: "a park stamps the clock", agentAt: base, parkedAt: base.Add(3 * time.Hour), want: base.Add(3 * time.Hour)},
+		{name: "record write only", recordAt: base, want: base},
+		{name: "close is later than the record's write", recordAt: base, workClose: base.Add(time.Hour), want: base.Add(time.Hour)},
+		{name: "an open work bead's update counts", recordAt: base, workAt: base.Add(30 * time.Minute), want: base.Add(30 * time.Minute)},
+		{name: "the close wins over the update", recordAt: base, workAt: base.Add(time.Minute), workClose: base.Add(2 * time.Hour), want: base.Add(2 * time.Hour)},
+		{name: "a park stamps the clock", recordAt: base, parkedAt: base.Add(3 * time.Hour), want: base.Add(3 * time.Hour)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bd := newWorkBD(t)
-			agent := beads.Issue{ID: agentID, UpdatedAt: tc.agentAt.Format(time.RFC3339)}
 			work := beads.Issue{ID: workID, Status: "open"}
 			if !tc.workAt.IsZero() {
 				work.UpdatedAt = tc.workAt.Format(time.RFC3339)
@@ -364,13 +363,13 @@ func TestReapIdleSince(t *testing.T) {
 				work.Status = "closed"
 				work.ClosedAt = tc.workClose.Format(time.RFC3339)
 			}
-			// The hooked work bead comes from the seat's record, not the agent bead.
-			facts := seatfacts.Facts{}
+			// The clock starts from the record's last write; the agent bead does
+			// not exist, so a read of it would fail the call.
+			facts := seatfacts.Facts{UpdatedAt: tc.recordAt}
 			if !tc.workAt.IsZero() || !tc.workClose.IsZero() {
 				facts.LastWorkBead = workID
 				bd.db.Seed(work)
 			}
-			bd.db.Seed(agent)
 			h := reapHost(t, enabledCleanup("gastown"), bd, nil)
 			h.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return facts, nil }
 			if !tc.parkedAt.IsZero() {
@@ -386,6 +385,9 @@ func TestReapIdleSince(t *testing.T) {
 			if !got.Equal(tc.want) {
 				t.Fatalf("IdleSince = %v, want %v", got, tc.want)
 			}
+			if calls := bd.calls(t); strings.Contains(calls, "show "+agentID) {
+				t.Fatalf("reads = %q, want no read of the agent bead", calls)
+			}
 		})
 	}
 }
@@ -395,20 +397,13 @@ func TestReapIdleSince(t *testing.T) {
 func TestReapIdleSinceUnreadableIsAnError(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
-	bd.db.Seed(beads.Issue{ID: beads.PolecatBeadIDWithPrefix("gt", "gastown", "onyx"),
-		UpdatedAt: time.Now().Format(time.RFC3339)})
 	bd.showErr = errors.New("bd show: connection refused")
 	h := reapHost(t, enabledCleanup("gastown"), bd, nil)
+	h.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{LastWorkBead: "gt-work1"}, nil
+	}
 	if got, err := h.IdleSince("gastown", "onyx"); err == nil {
 		t.Fatalf("IdleSince answered %v on a failed read, want an error", got)
-	}
-
-	// A seat with no agent bead at all fails closed too: a missing record is
-	// not "idle since forever".
-	plain := newWorkBD(t)
-	h = reapHost(t, enabledCleanup("gastown"), plain, nil)
-	if _, err := h.IdleSince("gastown", "onyx"); err == nil {
-		t.Fatal("IdleSince answered for a seat with no agent bead, want an error")
 	}
 }
 
@@ -556,12 +551,11 @@ func TestReapOptionsWiring(t *testing.T) {
 	}
 }
 
-// A seat whose agent bead records no timestamp is the zero time, which the
-// pure pass reads as not eligible.
+// A seat whose record was never written and whose work bead has no timestamp
+// is the zero time, which the pure pass reads as not eligible.
 func TestReapIdleSinceWithNoTimestampsIsZero(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
-	bd.db.Seed(beads.Issue{ID: beads.PolecatBeadIDWithPrefix("gt", "gastown", "onyx")})
 	h := reapHost(t, enabledCleanup("gastown"), bd, nil)
 	got, err := h.IdleSince("gastown", "onyx")
 	if err != nil {
@@ -572,13 +566,19 @@ func TestReapIdleSinceWithNoTimestampsIsZero(t *testing.T) {
 	}
 }
 
-// A malformed timestamp is unreadable input, not an absent one.
+// A malformed timestamp on the hooked work bead is unreadable input, not an
+// absent one.
 func TestReapIdleSinceMalformedTimestampIsAnError(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
-	bd.db.Seed(beads.Issue{ID: beads.PolecatBeadIDWithPrefix("gt", "gastown", "onyx"),
-		UpdatedAt: "yesterday"})
+	bd.db.Seed(beads.Issue{ID: "gt-work1", Status: "open", UpdatedAt: "yesterday"})
 	h := reapHost(t, enabledCleanup("gastown"), bd, nil)
+	h.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{
+			UpdatedAt:    time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC),
+			LastWorkBead: "gt-work1",
+		}, nil
+	}
 	if _, err := h.IdleSince("gastown", "onyx"); err == nil {
 		t.Fatal("IdleSince accepted a malformed timestamp")
 	}

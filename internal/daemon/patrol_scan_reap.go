@@ -357,35 +357,22 @@ func exitCodeOf(err error) int {
 	return -1
 }
 
-// IdleSince is the later of the seat's agent bead update and its hooked work
-// bead's close (its last update when never closed); a parked seat also counts
-// its park time. The hooked work bead comes from the seat's record alone
-// (reapHookFromFacts), never the agent bead (gt-q23arx). An unreadable input is
-// an error; a seat with no readable input is the zero time, which the pure pass
-// reads as not eligible.
+// IdleSince is the later of the seat's record write time (its facts' UpdatedAt)
+// and its hooked work bead's close (its last update when never closed); a
+// parked seat also counts its park time. The hooked work bead comes from the
+// seat's record alone (reapHookFromFacts), never the agent bead (gt-q23arx),
+// and the clock starts from the record's last write, not the agent bead the
+// town deleted (gt-a58nn4). An unreadable input is an error; a seat with no
+// readable input is the zero time, which the pure pass reads as not eligible.
 func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	if !h.reapCoversRig(rig) {
 		return time.Time{}, h.reapNotCovered(rig)
 	}
-	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(h.town(), rig), rig, polecat)
-	agent, err := h.readBeads(rig).Show(id)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("bd show %s: %w", id, err)
-	}
-	if agent == nil {
-		return time.Time{}, fmt.Errorf("bd show %s: no issue", id)
-	}
-	var since time.Time
-	updated, err := parseBeadTime("updated_at", agent.UpdatedAt)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("agent bead %s: %w", id, err)
-	}
-	since = laterTime(since, updated)
-
 	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, polecat)))
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read the seat facts of %s/%s: %w", rig, polecat, err)
 	}
+	since := facts.UpdatedAt
 	if hook := reapHookFromFacts(facts); hook != "" {
 		work, err := h.readBeads(rig).Show(hook)
 		if err != nil {
