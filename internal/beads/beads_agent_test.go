@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -753,5 +756,45 @@ func TestListAgentBeadsWispReadFailure(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetireUpdateAPIIsGone proves the update family is gone from the
+// package's sources, not only from their callers: a FuncDecl carrying one of
+// the eight retired names is a declaration the deletion missed. The check reads
+// the package directory the test runs in, so a tree that still declares a
+// helper fails it.
+func TestAgentBeadRetireUpdateAPIIsGone(t *testing.T) {
+	t.Parallel()
+	retired := map[string]bool{
+		"UpdateAgentDescriptionFields": true,
+		"UpdateAgentState":             true,
+		"UpdateAgentCleanupStatus":     true,
+		"ClearAgentActiveMRIfMatches":  true,
+		"UpdateAgentActiveMR":          true,
+		"UpdateAgentNotificationLevel": true,
+		"UpdateAgentCompletion":        true,
+		"ClearAgentCompletion":         true,
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read package directory: %v", err)
+	}
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if ok && retired[fn.Name.Name] {
+				t.Errorf("%s declares %s, want the update API retired", name, fn.Name.Name)
+			}
+		}
 	}
 }

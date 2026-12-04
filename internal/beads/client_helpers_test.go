@@ -187,37 +187,6 @@ func TestAgentBeadRetireClientStillListsAndShows(t *testing.T) {
 	t.Errorf("List did not return %s", id)
 }
 
-// TestAgentBeadRetireUpdateClientStillListsAndShows: retiring the update
-// family must leave the client able to list and show an ordinary bead.
-func TestAgentBeadRetireUpdateClientStillListsAndShows(t *testing.T) {
-	t.Parallel()
-	c := beadsfake.New()
-	const id = "gt-gastown-task-ordinary"
-	if _, err := c.Create(beads.CreateOptions{ID: id, Title: "ordinary work", Priority: -1}); err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	shown, err := c.Show(id)
-	if err != nil {
-		t.Fatalf("Show: %v", err)
-	}
-	if shown == nil || shown.ID != id {
-		t.Fatalf("Show = %#v, want %s", shown, id)
-	}
-	if beads.IsAgentBead(shown) {
-		t.Errorf("ordinary bead %s reads as an agent bead", id)
-	}
-	listed, err := c.List(beads.ListOptions{Status: "all", Priority: -1})
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	for _, issue := range listed {
-		if issue.ID == id {
-			return
-		}
-	}
-	t.Errorf("List did not return %s", id)
-}
-
 // retiredAgentBeadNames are the helpers this series retired: the create family
 // (gt-mqrvpu) and the update family (gt-lnobre).
 var retiredAgentBeadNames = []string{
