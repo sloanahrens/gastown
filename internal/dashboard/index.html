@@ -6001,9 +6001,11 @@ const READY_PIECES = [
 // split route holds, or one a hold label holds for a person, is that hold's
 // piece before it is the shape its text lints to (gt-bgumb7). A bead shaped
 // "held" carries an assignee and no hold label, so it is claimed, perhaps by
-// an agent, and not ready to dispatch. A shape the dispatcher will not take
-// and nobody holds (an epic, a bead for the planner, a parked rig's bead) is
-// the need-shaping piece: the page has no other.
+// an agent, and not ready to dispatch. The ready row's tag reads this same
+// rule, so a shape-held bead wears claimed rather than held (gt-ejkvre). A
+// shape the dispatcher will not take and nobody holds (an epic, a bead for the
+// planner, a parked rig's bead) is the need-shaping piece: the page has no
+// other.
 function readyPiece(b) {
   if (isTownStore(b)) return "town";
   if (splitHeld(b)) return "split";
@@ -6262,7 +6264,10 @@ function drawQueueList(box, s) {
       } else { const g = el("span", "tag warnc", skipWhy(reason) ? "skipped: " + skipWhy(reason) : "skipped"); g.title = "the dispatcher's last real tick passed this bead over; the line below says why and since when"; t.append(document.createTextNode(" "), g); }
     }
     else if (b.shape === "parked") { const g = el("span", "tag", "rig parked"); g.title = b.shape_note || ""; t.append(document.createTextNode(" "), g); }
-    else if (b.shape === "held") { const g = el("span", "tag", "held"); g.title = b.shape_note || ""; t.append(document.createTextNode(" "), g); }
+    // The tag reads the piece readyPiece names, not the shape alone: a
+    // shape-held bead carries an assignee and no hold label, so the piece calls
+    // it claimed and the row says claimed rather than held (gt-ejkvre).
+    else if (b.shape === "held") { const g = el("span", "tag", readyPiece(b)); g.title = "an agent claimed this bead: it has an assignee and no hold label, so the spec dispatcher leaves it for that agent"; t.append(document.createTextNode(" "), g); }
     else if (b.shape === "fix") { const g = el("span", "tag warnc", "needs shaping"); g.title = b.shape_note || ""; t.append(document.createTextNode(" "), g); }
     else if (b.shape === "planning") { const g = el("span", "tag", "needs planning"); g.title = b.shape_note || ""; t.append(document.createTextNode(" "), g); }
     else if (unshaped[b.id]) t.append(document.createTextNode(" "), el("span", "tag warnc", "unshaped"));
