@@ -201,7 +201,8 @@ type pairFixture struct {
 	apiOverride pairReadyAPI
 	reg         pairReadyRegistry
 	// git is the rig's bare clone. The default holds no commits, so every commit
-	// is missing and the check falls back to the API's comparisons.
+	// is missing and the check falls back to the API's comparisons; its diff reads
+	// an empty range, so the build-path check answers unknown and raises as before.
 	git pairReadyGit
 	// pins reads the green commit's image-pins file for the skew guard. The
 	// default names a bd pin whose level the fixture's default skew reads agree
@@ -227,7 +228,7 @@ func newPairFixture(t *testing.T) *pairFixture {
 	world := gitfake.New()
 	bare := t.TempDir()
 	world.InitBare(t, bare)
-	fx.git = world.Open(bare).(pairReadyGit)
+	fx.git = pairEmptyRange{world.Open(bare)}
 	fx.api = &fakePairAPI{
 		branches: []forgejo.Branch{pairBranch(pairGreen)},
 		compares: map[string]int{
@@ -2246,4 +2247,133 @@ func pairItemKeys(items []attention.Item) []string {
 		keys = append(keys, it.Key)
 	}
 	return keys
+}
+
+// pairEmptyRange is the fixture's default clone: it holds no commits, and its
+// diff of any range names no path, so the build-path check reads the range as
+// unknown and raises the item it raised before the check.
+type pairEmptyRange struct{ gitfake.Repo }
+
+func (pairEmptyRange) DiffNameOnly(string, string) ([]string, error) { return nil, nil }
+
+// pairDiffRead is a gitfake clone whose diff reads the range as gitfake does,
+// unless err is set: then every range read fails with err.
+type pairDiffRead struct {
+	gitfake.Repo
+	err error
+}
+
+func (c *pairDiffRead) DiffNameOnly(base, head string) ([]string, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
+	return c.Repo.DiffNameOnly(base, head)
+}
+
+// pairRangeHistory is a bare clone as a gitfake repository, one commit on main
+// for each of files, oldest first. Each commit writes its files over the one
+// before it, so the range from a commit to the next holds what the next one
+// writes and nothing else.
+func pairRangeHistory(t *testing.T, files ...map[string]string) (gitfake.Repo, []string) {
+	t.Helper()
+	world := gitfake.New()
+	bare := t.TempDir()
+	world.InitBare(t, bare)
+	var commits []string
+	for i, f := range files {
+		commits = append(commits, world.Commit(t, bare, "main", "commit "+strconv.Itoa(i), f))
+	}
+	return world.Open(bare), commits
+}
+
+// TestPairReadyItemsBuildFreeDocsOnlyRaisesNoItem: a green commit whose range from
+// the running commit changes only docs/x.md, with both images published and the
+// ledger known, raises no deploy-pair-ready item, and the check says why.
+func TestPairReadyItemsBuildFreeDocsOnlyRaisesNoItem(t *testing.T) {
+	t.Parallel()
+	clone, c := pairRangeHistory(t, map[string]string{"f": "0"}, map[string]string{"docs/x.md": "x"})
+	fx := newPairCloneFixture(t, clone, c[0], c[1])
+
+	fx.run(pairT0)
+
+	assert.Empty(t, fx.check.observed(), "a docs-only green raised an item")
+	assert.Equal(t, []string{"deploy pair check: gastown: green/" + c[1][:12] +
+		" changes no build path since the running commit, so no pair-ready item is raised"}, fx.logs)
+}
+
+// TestPairReadyItemsBuildFreeDocsPlusCmdRaisesTheItem: the same range plus one
+// internal/cmd file changes a build path, so the green raises its item.
+func TestPairReadyItemsBuildFreeDocsPlusCmdRaisesTheItem(t *testing.T) {
+	t.Parallel()
+	clone, c := pairRangeHistory(t, map[string]string{"f": "0"},
+		map[string]string{"docs/x.md": "x", "internal/cmd/x.go": "package cmd"})
+	fx := newPairCloneFixture(t, clone, c[0], c[1])
+
+	fx.run(pairT0)
+
+	items := fx.check.observed()
+	require.Len(t, items, 1, "the check raised %d items, want the ready one", len(items))
+	assert.Equal(t, "deploy-pair-ready:gastown:"+c[1][:12], items[0].Key)
+	assert.Empty(t, fx.logs)
+}
+
+// TestPairReadyItemsBuildFreeDocsOnlyIsNotInTheReadyList: a docs-only green is not
+// ready, so it supersedes nothing: the failed build behind it keeps its item.
+func TestPairReadyItemsBuildFreeDocsOnlyIsNotInTheReadyList(t *testing.T) {
+	t.Parallel()
+	clone, c := pairRangeHistory(t, map[string]string{"f": "0"},
+		map[string]string{"docs/a.md": "a"}, map[string]string{"docs/x.md": "x"})
+	fx := newPairSupersedeFixture(t, clone, c[0], c[1], c[2])
+
+	fx.run(pairT0)
+
+	keys := pairItemKeys(fx.check.observed())
+	assert.NotContains(t, keys, "deploy-pair-ready:gastown:"+c[2][:12], "a docs-only green raised its ready item")
+	assert.Contains(t, keys, "images-failed:gastown:"+c[1][:12], "a docs-only green superseded the failed build behind it")
+}
+
+// TestPairReadyItemsBuildFreeReadErrorRaisesTheItem: a range the clone cannot diff
+// raises the item as before, and the check logs the unreadable build path.
+func TestPairReadyItemsBuildFreeReadErrorRaisesTheItem(t *testing.T) {
+	t.Parallel()
+	clone, c := pairRangeHistory(t, map[string]string{"f": "0"}, map[string]string{"docs/x.md": "x"})
+	fx := newPairCloneFixture(t, &pairDiffRead{Repo: clone, err: errors.New("exit status 128")}, c[0], c[1])
+
+	fx.run(pairT0)
+
+	items := fx.check.observed()
+	require.Len(t, items, 1, "a failed range read raised %d items, want the ready one", len(items))
+	assert.Equal(t, "deploy-pair-ready:gastown:"+c[1][:12], items[0].Key)
+	assert.Contains(t, strings.Join(fx.logs, "\n"), "deploy pair check: gastown: green/"+c[1][:12]+": build-path read failed:")
+}
+
+// TestPairReadyItemsBuildFreeClearsThePreviousItem: a range that could not be read
+// raised the green's item; once the range reads as docs-only, the next pass clears it.
+func TestPairReadyItemsBuildFreeClearsThePreviousItem(t *testing.T) {
+	t.Parallel()
+	clone, c := pairRangeHistory(t, map[string]string{"f": "0"}, map[string]string{"docs/x.md": "x"})
+	diff := &pairDiffRead{Repo: clone, err: errors.New("exit status 128")}
+	fx := newPairCloneFixture(t, diff, c[0], c[1])
+	fx.run(pairT0)
+	require.Len(t, fx.check.observed(), 1, "the unreadable range did not raise the item the next pass must clear")
+
+	diff.err = nil
+	fx.run(pairT0.Add(pairReadyInterval))
+
+	assert.Empty(t, fx.check.observed(), "the docs-only green's item was not cleared on the next pass")
+}
+
+// TestPairReadyItemsBuildFreeNoCloneRaisesTheItem: a rig with no clone cannot diff
+// the range, so the green raises its item as before, with no build-path read.
+func TestPairReadyItemsBuildFreeNoCloneRaisesTheItem(t *testing.T) {
+	t.Parallel()
+	fx := newPairFixture(t)
+	fx.git = nil
+
+	fx.run(pairT0)
+
+	items := fx.check.observed()
+	require.Len(t, items, 1, "the check raised %d items, want the ready one", len(items))
+	assert.Equal(t, "deploy-pair-ready:gastown:"+pairGreen12, items[0].Key)
+	assert.Empty(t, fx.logs)
 }

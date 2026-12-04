@@ -811,8 +811,9 @@ type pairReadyGreen struct {
 
 // pairReadyItems reads one rig and returns the items it raises: one for each
 // green commit newer than running whose daemon and polecat images are both in
-// the registry at its stamp, one for each green commit newer than running that
-// the update ledger records as refused, one for each commit whose pair is
+// the registry at its stamp, unless its range from running is read as changing
+// no build path, one for each green commit newer than running that the update
+// ledger records as refused, one for each commit whose pair is
 // missing past pairReadyStuckAfter, and one for each commit whose pair is
 // missing and whose images workflow run ended failed or canceled. A read that
 // cannot list the branches returns an error, so the caller keeps what the rig
@@ -922,6 +923,17 @@ func pairReadyItems(ctx context.Context, r pairReadyRig, running string, now tim
 			}
 			if skewed != nil {
 				out = append(out, pairReadySkewItem(r.Rig, g, pin, *skewed))
+				continue
+			}
+			// A green that changes no build path since the running commit needs no
+			// pair: the roll would change nothing, so it raises no ready item and
+			// supersedes nothing. An unreadable range leaves the green as it was judged.
+			buildFree, err := pairReadyBuildFree(r, running, g.sha)
+			if err != nil {
+				logf("deploy pair check: %s: green/%s: build-path read failed: %v", r.Rig, g.sha12, err)
+			}
+			if err == nil && buildFree {
+				logf("deploy pair check: %s: green/%s changes no build path since the running commit, so no pair-ready item is raised", r.Rig, g.sha12)
 				continue
 			}
 			// Only the pair-ready item makes the green ready: a roll takes it, so a
