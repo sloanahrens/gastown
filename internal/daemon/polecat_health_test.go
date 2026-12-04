@@ -24,12 +24,27 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
+// absenceFakeTmux is fakeTmux answering AbsenceReason with reason, so a test
+// can say why the daemon read the session absent (gt-s76jzi). The dead decision
+// still comes from the session the fake holds or lacks, so a test can say the
+// session reads present on re-ask without reviving it.
+type absenceFakeTmux struct {
+	*fakeTmux
+	reason string
+}
+
+func (f *absenceFakeTmux) AbsenceReason(string) string { return f.reason }
+
 // TestCheckPolecatHealth_DetectsCrashedPolecat verifies that checkPolecatHealth
 // does detect a crash for a polecat in agent_state=working with a dead session.
 // This ensures the spawning guard in issue #1752 does not accidentally suppress
-// legitimate crash detection for polecats that were running normally.
+// legitimate crash detection for polecats that were running normally. The
+// CRASH DETECTED line carries the absence reason, including the one that says
+// the session reads present on re-ask: the reason never suppresses the crash
+// (gt-s76jzi).
 func TestCheckPolecatHealth_DetectsCrashedPolecat(t *testing.T) {
 	t.Parallel()
+	absent := "tmux server up, session absent; 0 other session(s)"
 	bd := hookedWorkBD(t, "gt-xyz", time.Hour)
 
 	townRoot := t.TempDir()
@@ -37,7 +52,7 @@ func TestCheckPolecatHealth_DetectsCrashedPolecat(t *testing.T) {
 	d := &Daemon{
 		config:        &Config{TownRoot: townRoot},
 		logger:        log.New(&logBuf, "", 0),
-		tmux:          newFakeTmux(newFixedClock()),
+		tmux:          &absenceFakeTmux{fakeTmux: newFakeTmux(newFixedClock()), reason: absent},
 		notifier:      notifyfake.New(),
 		openWorkBeads: bd.open,
 		execCmd:       bd.run,
@@ -49,6 +64,9 @@ func TestCheckPolecatHealth_DetectsCrashedPolecat(t *testing.T) {
 	if !strings.Contains(got, "CRASH DETECTED") {
 		t.Errorf("expected CRASH DETECTED for working polecat with dead session, got: %q", got)
 	}
+	if !strings.Contains(got, "("+absent+")") {
+		t.Errorf("expected CRASH DETECTED to name the absence reason %q, got: %q", absent, got)
+	}
 
 	// The session_death event must land in the daemon's configured TownRoot,
 	// not in a town root resolved from the test process's cwd (gt-x9o).
@@ -58,6 +76,23 @@ func TestCheckPolecatHealth_DetectsCrashedPolecat(t *testing.T) {
 	}
 	if !strings.Contains(string(eventsData), events.TypeSessionDeath) {
 		t.Errorf("events file missing session_death event: %q", eventsData)
+	}
+
+	// A session the fake says is present on re-ask still logs the crash, with
+	// that reason on the line: the patrol decides what to do with it.
+	reAsk := "session present on re-ask: the earlier read was wrong"
+	var reAskBuf strings.Builder
+	reAskDaemon := &Daemon{
+		config:        &Config{TownRoot: t.TempDir()},
+		logger:        log.New(&reAskBuf, "", 0),
+		tmux:          &absenceFakeTmux{fakeTmux: newFakeTmux(newFixedClock()), reason: reAsk},
+		notifier:      notifyfake.New(),
+		openWorkBeads: bd.open,
+		execCmd:       bd.run,
+	}
+	reAskDaemon.checkPolecatHealth("myr", "mycat")
+	if line := reAskBuf.String(); !strings.Contains(line, "CRASH DETECTED") || !strings.Contains(line, "("+reAsk+")") {
+		t.Errorf("expected CRASH DETECTED naming the re-ask reason %q, got: %q", reAsk, line)
 	}
 }
 
