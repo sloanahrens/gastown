@@ -115,6 +115,61 @@ func TestSandboxFileSeatNotSubmitted(t *testing.T) {
 	}
 }
 
+func TestSandboxSessionEndFileSeatSubmitted(t *testing.T) {
+	t.Parallel()
+	seamErr := errors.New("seam failed")
+	cases := []struct {
+		name string
+		// fileSeat is the fake seam; t builds any seat root it answers.
+		fileSeat   func(t *testing.T) (string, string, error)
+		wantHead   string
+		wantSubmit bool
+	}{
+		{
+			name: "submitted at the head",
+			fileSeat: func(t *testing.T) (string, string, error) {
+				return seatWith(file(`{"status":"done","submission":{"head":"abc123"}}`))(t), "abc123", nil
+			},
+			wantHead:   "abc123",
+			wantSubmit: true,
+		},
+		{
+			name: "different submission head",
+			fileSeat: func(t *testing.T) (string, string, error) {
+				return seatWith(file(`{"status":"done","submission":{"head":"def456"}}`))(t), "abc123", nil
+			},
+		},
+		{
+			// A root of "" is no file-mode seat. This row does not discriminate
+			// the root guard, which is defense in depth (see its comment in
+			// fileSeatSubmitted); it pins the empty-root answer as the amended
+			// acceptance says, not that the guard is what produces it.
+			name: "no file-mode seat",
+			fileSeat: func(*testing.T) (string, string, error) {
+				return "", "", nil
+			},
+		},
+		{
+			// A valid submitted seat root comes back with an error: without the
+			// error refusal the answer would be the head and true.
+			name: "seam error",
+			fileSeat: func(t *testing.T) (string, string, error) {
+				return seatWith(file(`{"status":"done","submission":{"head":"abc123"}}`))(t), "abc123", seamErr
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := sandboxSessionEnd{fileSeat: func() (string, string, error) { return tc.fileSeat(t) }}
+			head, submitted := e.fileSeatSubmitted()
+			if head != tc.wantHead || submitted != tc.wantSubmit {
+				t.Errorf("head, submitted = %q, %v; want %q, %v", head, submitted, tc.wantHead, tc.wantSubmit)
+			}
+		})
+	}
+}
+
 func TestReadFileSeatResult(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

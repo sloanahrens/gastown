@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/steveyegge/gastown/internal/callercwd"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
@@ -94,6 +96,34 @@ func fileSeatFrom(getwd func() (string, error), headOf func(dir string) (string,
 	}
 	head, err := headOf(dir)
 	return root, head, err
+}
+
+// fileSeatSubmitted answers whether this seat submitted at its worktree HEAD:
+// the HEAD, and true, when a file-mode seat holds the working directory and the
+// seat's own outbox result reports that HEAD submitted. A seam error, a root of
+// "" (no file-mode seat), or an outbox that does not show the HEAD submitted
+// answers "", false. It logs nothing and reads no agent field.
+func (e sandboxSessionEnd) fileSeatSubmitted() (head string, submitted bool) {
+	fileSeat := e.fileSeat
+	if fileSeat == nil {
+		fileSeat = func() (string, string, error) {
+			return fileSeatFrom(callercwd.Require, func(dir string) (string, error) {
+				return git.NewGit(dir).Rev("HEAD")
+			})
+		}
+	}
+	root, head, err := fileSeat()
+	// The root check is defense in depth, not a refusal any test drives alone:
+	// sandboxFileSeatNotSubmitted refuses an absent result.json too, so a root of
+	// "" would come back refused anyway. It stays because an empty root would
+	// otherwise have the outbox read a path relative to the working directory.
+	if err != nil || root == "" {
+		return "", false
+	}
+	if sandboxFileSeatNotSubmitted(root, head) != "" {
+		return "", false
+	}
+	return head, true
 }
 
 // readCapped reads at most one byte past the cap from path. A file over the cap
