@@ -1423,6 +1423,14 @@ function dispatchableCount(q) {
   return ((q && q.ready) || []).filter(b => readyPiece(b) === "now").length;
 }
 
+// readyNotDispatchable is how many of the ready total no dispatcher will take:
+// the total less the rows in the dispatchable pieces and the cut rows the feed
+// never sent, so a capped feed never inflates it (gt-vlilx4).
+function readyNotDispatchable(q) {
+  const dispatched = ((q && q.ready) || []).filter(isReadyToDispatch).length;
+  return Math.max(0, (q.ready_total || 0) - dispatched - readyUncounted(q));
+}
+
 // readyUncounted is how many ready beads the server counted but sent no row
 // for: the feed caps the rows it sends per store while ready_total stays exact,
 // so those beads belong to no piece (gt-h3yjd1). A total at or under the rows
@@ -6529,13 +6537,15 @@ const FOLD_SUMMARY = {
   // The Beads panel in one line: the four figures its summary row and blocked
   // line read. No queue read yet is no line, not four zeros (gt-lpo20). The
   // dispatchable figure takes a plus when the feed cut the rows it counts from
-  // (gt-h3yjd1).
+  // (gt-h3yjd1). The ready figure names how much of the total no dispatcher
+  // will take, so 74 ready does not read as 74 available (gt-vlilx4).
   beads: s => {
     const q = s && s.queue;
     if (!q) return null;
+    const notDispatchable = readyNotDispatchable(q);
     return [
       dispatchableCount(q) + (readyUncounted(q) ? "+" : "") + " dispatchable",
-      (q.ready_total || 0) + " ready",
+      (q.ready_total || 0) + " ready" + (notDispatchable ? " (" + notDispatchable + " not dispatchable)" : ""),
       (q.landing_total || 0) + " landing",
       (q.blocked_total || 0) + " blocked",
     ].join(" · ");
