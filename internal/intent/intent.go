@@ -14,8 +14,9 @@
 // as paused.
 //
 // The record never depends on Dolt: it is read and written with plain file
-// I/O, so liveness decisions work when the store is down. Agent beads are
-// display mirrors of it, written after it, never read for a decision.
+// I/O, so liveness decisions work when the store is down. It is the one
+// record of a seat: agent beads, the store's per-seat copy, no longer exist,
+// their rows deleted once the readers moved here (gt-y2fe8r).
 //
 // Every reader fails CLOSED. A record that exists but cannot be read or
 // parsed reads as held (parked and frozen) and returns an error: the callers
