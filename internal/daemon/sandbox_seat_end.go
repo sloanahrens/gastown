@@ -984,13 +984,13 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 // never asked twice, while a failed read or write keeps the seat (gt-e1sd0v).
 func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervisor.Seat, decoded outbox.Result, rec appliedSeatOutbox) string {
 	if !rec.Escalated {
-		if err := h.fileSeatEscalation(beadID, seat.Address(), decoded.Escalation.Text); err != nil {
+		if err := h.seatEndEscalate(beadID, seat.Address(), decoded.Escalation.Text); err != nil {
 			return outboxEscalationReason + ": " + err.Error()
 		}
 		rec.Escalated = true
 	}
 	if !rec.Ready {
-		store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.fileSeatEscalation}
+		store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.seatEndEscalate}
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		err := outbox.MarkReady(store, beadID, who, decoded, h.submissionOrigin(rig, decoded))
 		var refusal *outbox.ReadyRefusal

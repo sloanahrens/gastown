@@ -774,6 +774,49 @@ func TestNoBeadAccessSeatEndSkipsAnEscalationThePollRaised(t *testing.T) {
 	}
 }
 
+// A retry skips an escalation the poll raised, files one it did not, and keeps the seat on an unparsable record (gt-myploy).
+func TestNoBeadAccessSeatEndRetrySkipsAnEscalationThePollRaised(t *testing.T) {
+	t.Parallel()
+	const text = "HELP: the acceptance list names a missing file\n\nSeverity: high"
+	key := notify.FingerprintLabel(seatEscalationKey(endBead, text))
+	tests := []struct {
+		name, record string
+		want         int // escalation beads after the retry, the poll's closed one included
+		wantKept     bool
+	}{
+		{"the request the poll raised", `{"filed":[],"raised":["` + key + `"]}`, 1, false},
+		{"no key the poll raised", `{"filed":[],"raised":[]}`, 2, false},
+		{"a raised record that does not parse", "not the file's shape\n", 1, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.seedAgent()
+			f.retire(intent.DesiredStop)
+			seedSeatBead(t, f, "")
+			writeSeatOutbox(t, f.town, seatOutboxEscalation(), "")
+			outboxPollWriteFiled(t, f.town, tc.record)
+			// The poll's escalation for the request, already closed.
+			esc, err := beads.CreateEscalationBead(f.agentDB, "HELP: the acceptance list names a missing file", &beads.EscalationFields{Reason: text, Fingerprint: key})
+			if err == nil {
+				err = f.agentDB.Close(esc.ID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.host.recordAppliedSeatOutbox(endRig, endPolecat, appliedSeatOutbox{Bead: endBead, Digest: seatOutboxDigest([]byte(seatOutboxEscalation()), nil)})
+			reason := f.host.applySeatOutbox(endRig, endPolecat, endBead)
+			if got := len(outboxPollEscalations(t, f.agentDB)); got != tc.want || strings.HasPrefix(reason, outboxEscalationReason) != tc.wantKept {
+				t.Errorf("the retry left %d escalation beads and reason %q, want %d beads and kept %v", got, reason, tc.want, tc.wantKept)
+			}
+			if applied, _, err := readAppliedSeatOutbox(f.town, endRig, endPolecat); err != nil || applied.Escalated == tc.wantKept {
+				t.Errorf("the applied record is %+v (err %v), want escalated %v", applied, err, !tc.wantKept)
+			}
+		})
+	}
+}
+
 // A seat that wrote notes but no result.json is reported: the notes are not
 // applied, since nothing names the outcome they belong to, and the copy keeps
 // them (gt-s4gfph).
