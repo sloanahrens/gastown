@@ -270,6 +270,7 @@ func renderFlagBooleans() []renderFlagBool {
 		{"dashboard", func(f clusterRenderFlags) bool { return f.dashboard }, func(f *clusterRenderFlags, v bool) { f.dashboard = v }},
 		{"bdGatewayServicePolicyApplied", func(f clusterRenderFlags) bool { return f.bdGatewayServicePolicyApplied }, func(f *clusterRenderFlags, v bool) { f.bdGatewayServicePolicyApplied = v }},
 		{"tracker", func(f clusterRenderFlags) bool { return f.tracker }, func(f *clusterRenderFlags, v bool) { f.tracker = v }},
+		{"noDaemonTrackerURL", func(f clusterRenderFlags) bool { return f.noDaemonTrackerURL }, func(f *clusterRenderFlags, v bool) { f.noDaemonTrackerURL = v }},
 		{"trackerBackup", func(f clusterRenderFlags) bool { return f.trackerBackup }, func(f *clusterRenderFlags, v bool) { f.trackerBackup = v }},
 		{"includeStatic", func(f clusterRenderFlags) bool { return f.includeStatic }, func(f *clusterRenderFlags, v bool) { f.includeStatic = v }},
 		{"mountedSecretsGiven", func(f clusterRenderFlags) bool { return f.mountedSecretsGiven }, func(f *clusterRenderFlags, v bool) { f.mountedSecretsGiven = v }},
@@ -645,6 +646,7 @@ var renderFlagRecordNames = map[string]string{
 	"trackerDSNSecret":              "TrackerDSNSecret",
 	"trackerBackup":                 "TrackerBackup",
 	"trackerBackupImage":            "TrackerBackupImage",
+	"noDaemonTrackerURL":            "NoDaemonTrackerURL",
 	"daemonBdGatewayURL":            "DaemonBdGatewayURL",
 	"includeStatic":                 "IncludeStatic",
 	"cluster":                       "Cluster",
@@ -704,6 +706,41 @@ func TestRenderFlagsRecordCoversTheFlagStruct(t *testing.T) {
 		if name := recordType.Field(i).Name; !recorded[name] {
 			t.Errorf("renderFlagsRecord.%s holds no clusterRenderFlags field, so it is written and never replayed", name)
 		}
+	}
+}
+
+// TestClusterRenderNoDaemonTrackerURLRecord: the record holds the switch, so a
+// replay with nothing named keeps it on, and a record written before the key
+// existed loads it off, the flag's default.
+func TestClusterRenderNoDaemonTrackerURLRecord(t *testing.T) {
+	t.Parallel()
+	f := renderFlagsFixture()
+	f.noDaemonTrackerURL = true
+	path := filepath.Join(t.TempDir(), "render-flags.json")
+	if err := saveRenderFlags(path, f); err != nil {
+		t.Fatalf("saveRenderFlags: %v", err)
+	}
+	loaded, ok, err := loadRenderFlags(path)
+	if err != nil || !ok {
+		t.Fatalf("loadRenderFlags = (%t, %v), want the record", ok, err)
+	}
+	if !loaded.noDaemonTrackerURL {
+		t.Error("the recorded switch loads off, want the on it was saved with")
+	}
+	replay, err := (clusterRenderFlags{}).withRecorded(loaded, func(string) bool { return false })
+	if err != nil {
+		t.Fatalf("withRecorded with nothing named: %v", err)
+	}
+	if !replay.noDaemonTrackerURL {
+		t.Error("a replay with nothing named drops the recorded switch")
+	}
+	old := filepath.Join(t.TempDir(), "render-flags.json")
+	if err := os.WriteFile(old, []byte(`{"dir": "/repo/gastown"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := loadRenderFlags(old)
+	if err != nil || !ok || got.noDaemonTrackerURL {
+		t.Fatalf("the old record = %+v, ok %t, err %v; want the switch off", got, ok, err)
 	}
 }
 

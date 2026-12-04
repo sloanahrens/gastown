@@ -2681,6 +2681,41 @@ func TestTownClusterRenderTrackerDoesNotReadTheDSN(t *testing.T) {
 	}
 }
 
+// TestClusterRenderNoDaemonTrackerURLBuildsValues: --no-daemon-tracker-url with
+// --tracker sets Values.NoTrackerURL beside Values.Tracker, so the daemon's pod
+// carries no TRACKER_URL while trackerd renders.
+func TestClusterRenderNoDaemonTrackerURLBuildsValues(t *testing.T) {
+	t.Parallel()
+	f := clusterRenderFixture(t)
+	f.tracker = true
+	f.trackerDSNSecret = "gt-trackerd-dsn"
+	f.proxyImage = clusterRenderDaemonDigest
+	f.noDaemonTrackerURL = true
+	d := clusterRenderDepsAt(t, clusterRenderTestTown(t), io.Discard)
+	v, _, _, err := clusterRenderValues(d, f, d.findTown)
+	if err != nil {
+		t.Fatalf("clusterRenderValues: %v", err)
+	}
+	if !v.NoTrackerURL || !v.Tracker {
+		t.Errorf("Values carries NoTrackerURL %t and Tracker %t, want both set", v.NoTrackerURL, v.Tracker)
+	}
+}
+
+// TestClusterRenderNoDaemonTrackerURLRefusedWithoutTracker: the switch keeps
+// TRACKER_URL off the daemon only while trackerd renders, so without --tracker the
+// render refuses it by name before it writes anything.
+func TestClusterRenderNoDaemonTrackerURLRefusedWithoutTracker(t *testing.T) {
+	t.Parallel()
+	f := clusterRenderFixture(t)
+	f.noDaemonTrackerURL = true
+	var out bytes.Buffer
+	requireErrorNames(t, runClusterRender(clusterRenderTestDeps(t, &out), f),
+		"--no-daemon-tracker-url needs --tracker: it keeps TRACKER_URL off the daemon while trackerd runs, so name --tracker with it, or drop the flag")
+	if _, err := os.Stat(f.out); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("--out was created by a refused render: stat = %v", err)
+	}
+}
+
 // TestTownClusterRenderTrackerBackupFlag holds --tracker-backup: the dump's claim
 // and CronJob follow trackerd's Deployment in apply order, each refusal names the
 // flag it is about before anything is written, and the render names the image and
