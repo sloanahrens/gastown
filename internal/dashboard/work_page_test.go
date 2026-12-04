@@ -727,8 +727,38 @@ func TestTheWorkPanelFoldsTheWholeQueueList(t *testing.T) {
 	if open.String() != "true" {
 		t.Errorf("the queue list starts folded, want it open on the first render")
 	}
-	if !strings.Contains(list.Text, "the full queue list") {
+	if !strings.Contains(list.Text, "the queue list · ") {
 		t.Errorf("the list's summary reads %q", list.Text)
+	}
+}
+
+// TestTheReadyTileAndQueueListNameWhatTheyCount drives the panel over a queue
+// of 57 ready, 1 landing and 5 blocked beads, and reads back what the ready
+// tile and the queue list say they count: the tile's hover names the kinds the
+// ready count leaves out, and the list is titled the queue list with a hover
+// that says which beads it does not hold (gt-3y3h8w).
+func TestTheReadyTileAndQueueListNameWhatTheyCount(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	callWork(t, dom, workState([]any{
+		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
+	}, workQueueReading(57, 1, 5)))
+
+	tip := pageExpr(t, dom, `(() => {
+		const sum = __byId["polecats"].children.__arr.concat(__byId["beads"].children.__arr).find(c => String(c.className).split(" ").indexOf("wsum") >= 0);
+		return sum.children.__arr.find(t => t.children.__arr.some(k => k.textContent === "ready")).title;
+	})()`)
+	if !strings.Contains(tip, "bookkeeping records") || !strings.Contains(tip, "bd ready shows more") {
+		t.Errorf("the ready tile's hover reads %q, want it to name the kinds the count leaves out", tip)
+	}
+
+	head := pageExpr(t, dom, `(() => {
+		const d = __byId["beads"].children.__arr.find(c => String(c.className).indexOf("wqueue") >= 0);
+		return d.children.__arr[0].textContent + "|" + d.children.__arr[0].title;
+	})()`)
+	if !strings.Contains(head, "the queue list · ") || strings.Contains(head, "the full queue list") || !strings.Contains(head, "beads in progress are in none of them") {
+		t.Errorf("the list's summary and hover read %q, want the queue list titled and its hover saying what it leaves out", head)
 	}
 }
 
