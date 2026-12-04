@@ -9,11 +9,8 @@ import (
 	"io/fs"
 	"math"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
-	"syscall"
 	"time"
 )
 
@@ -30,11 +27,8 @@ import (
 // cannot parse is skipped: a series with one garbled append still measures the
 // week.
 //
-// The reader also writes, to files under <town>/.runtime/claude-plan/ only: the
-// weekly closeouts the month rollup reads, and the trim that keeps the status
-// line's series to claudePlanRetentionDays. The series is the status line's
-// file, so the trim is the one place the dashboard rewrites another writer's
-// data (gt-bcq4m).
+// The reader is read-only: it folds the weekly closeouts the daemon records into
+// the month rollup and writes neither the series nor the history (gt-3a3ave).
 
 const (
 	// claudePlanStale is how long after its newest sample the series reads as
@@ -80,10 +74,6 @@ const (
 	// recomputes, so two readings of it agree within seconds; two windows are
 	// seven days apart, so this slack never merges them.
 	claudePlanWindowSlackSecs = 60
-
-	// claudePlanRetentionDays is how long the raw series is kept; the weekly
-	// history outlives it.
-	claudePlanRetentionDays = 90
 )
 
 // ClaudePlanSample is one line of the status line's series, written with the
@@ -153,11 +143,11 @@ type ClaudePlan struct {
 	// usage records are both absent where the dashboard runs, so the pane has
 	// nothing to read and is not a failed read. Unavailable is set with it.
 	Reason string `json:"reason,omitempty"`
-	// StateError names what the poll could not do: the closeout history or trim
-	// write that failed, or the price table the API-equivalent figures could not
-	// use. The numbers above are still the poll's best answer; the page shows the
-	// error on hover, so a history that stopped growing is not mistaken for a
-	// healthy one, and a missing figure is not read as a month of no spend.
+	// StateError names what the poll could not do: the history read that failed,
+	// or the price table the API-equivalent figures could not use. The numbers
+	// above are still the poll's best answer; the page shows the error on hover,
+	// so a history that cannot be read is not mistaken for one with no weeks,
+	// and a missing figure is not read as a month of no spend.
 	StateError string `json:"state_error,omitempty"`
 
 	// ClaudePlanMonth is the billing month's rollup (gt-bcq4m).
@@ -171,15 +161,15 @@ type ClaudePlan struct {
 }
 
 // ClaudePlanReader reads a status line series from the path it was given, and
-// keeps the series' trim and the weekly history. The history is the file beside
-// the series unless WithHistoryPath names another. Reads are serialized, so
-// concurrent callers in one process record a closeout once.
+// reads the weekly history beside it so the month rollup outlives the series.
+// The history is the file beside the series unless WithHistoryPath names
+// another.
 type ClaudePlanReader struct {
-	mu   sync.Mutex
 	path string
-	// historyPath is where closed weeks are appended. seriesHistoryPath is the
-	// history beside the series, which is always read, so the weeks recorded
-	// there count even when historyPath names another file.
+	// historyPath is where closed weeks are read besides the series' own.
+	// seriesHistoryPath is the history beside the series, which is always read,
+	// so the weeks recorded there count even when historyPath names another
+	// file.
 	historyPath       string
 	seriesHistoryPath string
 	planUSDMonth      float64
@@ -200,10 +190,6 @@ type ClaudePlanReader struct {
 	// rows. A non-nil slice is folded instead of the file at path; the closeout
 	// history beside path is still read (gt-hutsr6).
 	given []ClaudePlanSample
-	// beforeTrimRewrite is the trim's beforeRewrite seam, which a test sets to
-	// inject the refusal a temporary directory cannot produce; nil in
-	// production.
-	beforeTrimRewrite func() error
 }
 
 // NewClaudePlanReader returns a reader of the series at path, pricing its
@@ -228,10 +214,9 @@ func (r *ClaudePlanReader) WithRenewalDay(day int) *ClaudePlanReader {
 	return r
 }
 
-// WithHistoryPath appends closed weeks to the file at path instead of the one
-// beside the series. The series-side history is still read, so the weeks
-// recorded there stay in the month rollup, and a window both files hold counts
-// once.
+// WithHistoryPath reads closed weeks from the file at path as well as the one
+// beside the series, so the weeks recorded there stay in the month rollup and a
+// window both files hold counts once.
 func (r *ClaudePlanReader) WithHistoryPath(path string) *ClaudePlanReader {
 	r.historyPath = path
 	return r
@@ -267,15 +252,9 @@ func (r *ClaudePlanReader) WithSamples(samples []ClaudePlanSample) *ClaudePlanRe
 
 // Read returns the block's payload from the series as it stands at now: a file
 // that is missing or unreadable is an unavailable block, never an empty week.
-// A series given by WithSamples is folded in place of the file.
-//
-// The poll also records windows whose reset has passed and trims the series. A
-// failure of either leaves the week and month as drawn, and is reported in
-// StateError except a trim the filesystem refuses as read-only (gt-wndup3): a
-// town whose .runtime is not writable still draws its week.
+// A series given by WithSamples is folded in place of the file. The read writes
+// nothing; the daemon records the closed weeks (gt-3a3ave).
 func (r *ClaudePlanReader) Read(now time.Time) *ClaudePlan {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	given := r.given != nil
 	samples := r.given
 	var err error
@@ -290,21 +269,6 @@ func (r *ClaudePlanReader) Read(now time.Time) *ClaudePlan {
 			p.Reason = NotInClusterReason
 		}
 	} else {
-		if given {
-			// The rows answered, so this town may have never written a series
-			// file, and the closeout history's directory is one the dashboard
-			// must make before it appends there.
-			if err := os.MkdirAll(filepath.Dir(r.historyPath), 0o755); err != nil {
-				stateErrs = append(stateErrs, fmt.Errorf("weekly history directory: %w", err))
-			}
-		} else if err := trimClaudePlanSamplesHook(r.path, now.Add(-claudePlanRetentionDays*24*time.Hour), r.beforeTrimRewrite); err != nil {
-			// On a read-only mount the series belongs to the status line
-			// writing it, so the trim's refusal is that mount's state and not
-			// a failure of the poll (gt-wndup3). Any other failure is reported.
-			if !errors.Is(err, syscall.EROFS) {
-				stateErrs = append(stateErrs, fmt.Errorf("series trim: %w", err))
-			}
-		}
 		p = ComputeClaudePlan(samples, now, r.planUSDMonth)
 		if err := r.attachAPIEquivalent(&p, now); err != nil {
 			stateErrs = append(stateErrs, err)

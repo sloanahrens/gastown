@@ -46,14 +46,6 @@ func claudePlanRow(at time.Time, fiveHour, sevenDay int) beads.Sample {
 	}
 }
 
-// claudePlanRowAt is claudePlanRow with the weekly window's reset named, for a
-// reading from a window that has already rolled over.
-func claudePlanRowAt(at, sevenResets time.Time, fiveHour, sevenDay int) beads.Sample {
-	row := claudePlanRow(at, fiveHour, sevenDay)
-	row.SevenDayResetsAt = &sevenResets
-	return row
-}
-
 // rowsOf answers a rows read with rows, newest first as bd lists them.
 func rowsOf(rows ...beads.Sample) costSamplesRead {
 	return func(string, time.Time, int) ([]beads.Sample, error) { return rows, nil }
@@ -298,28 +290,6 @@ func TestClaudePlanReadSkipsPartialRows(t *testing.T) {
 	}
 	if !strings.Contains(logged[0], "unusable claude_plan rows: 1") {
 		t.Errorf("the why-log = %q, want the fallback to name the row it could not use, not read as no rows", logged)
-	}
-}
-
-// TestClaudePlanRowsRecordTheirHistoryInAFreshTown: a town whose rows are its
-// only series has no .runtime/claude-plan yet, and the closeout of a window
-// that rolled over is written there anyway, so the month rollup keeps its
-// history without a state error on the page.
-func TestClaudePlanRowsRecordTheirHistoryInAFreshTown(t *testing.T) {
-	t.Parallel()
-
-	town := t.TempDir()
-	rows := []beads.Sample{
-		claudePlanRow(fixedClaudePlanNow, 8, 38),
-		claudePlanRowAt(fixedClaudePlanNow.Add(-30*time.Hour), fixedClaudePlanNow.Add(-time.Hour), 5, 20),
-	}
-	p := claudePlanRead(t, town, rowsOf(rows...), nil)()
-
-	if p.StateError != "" {
-		t.Errorf("the rows' first poll reports %q, want no state error", p.StateError)
-	}
-	if _, err := os.Stat(filepath.Join(town, ".runtime", "claude-plan", "weeks.jsonl")); err != nil {
-		t.Errorf("the closed window was not recorded: %v", err)
 	}
 }
 

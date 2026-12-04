@@ -4,13 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -382,314 +379,6 @@ func TestClaudePlanMonthReachesThePayload(t *testing.T) {
 	}
 }
 
-// planWeeksFile is the history beside a series, decoded as the reader decodes
-// it: the rows written, in the order they were written.
-func planWeeksFile(t *testing.T, samplesPath string) []ClaudePlanWeek {
-	t.Helper()
-	weeks, err := readClaudePlanWeeks(claudePlanWeeksPath(samplesPath))
-	if err != nil {
-		t.Fatalf("reading the weekly history: %v", err)
-	}
-	return weeks
-}
-
-// A window is recorded when its reset passes, and once: the polls after it meet
-// the same window in the samples' tail for days, and every one of them must find
-// the row already there rather than append a second. The window still running is
-// counted in the month and never written, since its percentage is not final.
-func TestClaudePlanReaderRecordsEachWeekOnce(t *testing.T) {
-	t.Parallel()
-
-	resetsClosed, resetsOpen := planDate(2026, time.October, 12), planDate(2026, time.October, 19)
-	path := claudePlanFile(t,
-		planLine(planDate(2026, time.October, 10), 5, 30, resetsClosed.Unix()),
-		planLine(planDate(2026, time.October, 11), 5, 44, resetsClosed.Unix()),
-		planLine(planDate(2026, time.October, 15), 3, 12, resetsOpen.Unix()),
-		planLine(claudePlanNow, 4, 14, resetsOpen.Unix()),
-	)
-	r := NewClaudePlanReader(path, 200)
-
-	for poll := 0; poll < 3; poll++ {
-		p := r.Read(claudePlanNow)
-		if p.Unavailable {
-			t.Fatalf("poll %d read an unavailable meter: %+v", poll, p)
-		}
-		// The closed window's last reading is its final percentage, and the open
-		// one counts at where the week stands.
-		if p.WeeksCounted != 2 || !p.OpenWeek {
-			t.Errorf("poll %d counted %d weeks (open %v), want the closed one and the open one",
-				poll, p.WeeksCounted, p.OpenWeek)
-		}
-		// The open window resets after the billing month ends, so the month
-		// holds six of its seven days: (44 + 12) of a week's value.
-		if !near(p.ValueUsedUSD, 25.79) {
-			t.Errorf("poll %d: month_value_used_usd = %v, want 25.79", poll, p.ValueUsedUSD)
-		}
-		if weeks := planWeeksFile(t, path); len(weeks) != 1 {
-			t.Fatalf("poll %d left %d history rows, want the closed window's one: %+v", poll, len(weeks), weeks)
-		}
-	}
-
-	rows := planWeeksFile(t, path)
-	want := ClaudePlanWeek{
-		StartAt:  resetsClosed.Add(-claudePlanWeekDays * 24 * time.Hour).Unix(),
-		ResetsAt: resetsClosed.Unix(),
-		FinalPct: 44,
-	}
-	if rows[0] != want {
-		t.Errorf("the history row is %+v, want %+v", rows[0], want)
-	}
-}
-
-// A window whose reset instant the API reports a few seconds apart is one
-// window, in the history as in the pace: two polls that disagree by seconds must
-// not record the same week twice.
-func TestClaudePlanReaderRecordsAWindowOnceAcrossItsCountdowns(t *testing.T) {
-	t.Parallel()
-
-	resets := planDate(2026, time.October, 12)
-	path := claudePlanFile(t,
-		planLine(planDate(2026, time.October, 11), 5, 44, resets.Unix()-4),
-		planLine(claudePlanNow, 5, 47, resets.Unix()),
-	)
-	r := NewClaudePlanReader(path, 200)
-
-	for poll := 0; poll < 2; poll++ {
-		r.Read(claudePlanNow)
-		if weeks := planWeeksFile(t, path); len(weeks) != 1 {
-			t.Fatalf("poll %d left %d history rows for one window, want 1: %+v", poll, len(weeks), weeks)
-		}
-	}
-}
-
-// A poll that finds the series' oldest line past the retention and its slack
-// rewrites the file without the lines older than the retention, by a rename
-// rather than in place.
-func TestClaudePlanReaderTrimsTheSeriesToNinetyDays(t *testing.T) {
-	t.Parallel()
-
-	cutoff := claudePlanNow.Add(-claudePlanRetentionDays * 24 * time.Hour)
-	slack := claudePlanTrimSlackDays * 24 * time.Hour
-	resets := planDate(2026, time.October, 19).Unix()
-	keep := func(at time.Time, pct float64) string { return planLine(at, 5, pct, resets) }
-	path := claudePlanFile(t,
-		keep(cutoff.Add(-slack-25*time.Hour), 10),
-		keep(cutoff.Add(-time.Hour), 20),
-		keep(claudePlanNow.Add(-48*time.Hour), 30),
-		keep(claudePlanNow, 38),
-	)
-	before, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
-	if p.Unavailable || p.WeeklyPct != 38 {
-		t.Fatalf("the trimmed series read as %+v, want the newest line at 38%%", p)
-	}
-
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("the series holds %d lines after the trim, want the two inside the retention: %q",
-			len(lines), body)
-	}
-	for _, gone := range []string{"\"seven_day\":10", "\"seven_day\":20"} {
-		if strings.Contains(string(body), gone) {
-			t.Errorf("the trim left a line older than the retention behind: %s", body)
-		}
-	}
-	after, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if os.SameFile(before, after) {
-		t.Error("the trim rewrote the series in place: a concurrent reader can see it truncated")
-	}
-	if before.Mode() != after.Mode() {
-		t.Errorf("the trimmed series is %v, want the series' own %v", after.Mode(), before.Mode())
-	}
-	// Only the series and the history may sit beside it: no temp file survives.
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if e.Name() != filepath.Base(path) && e.Name() != claudePlanWeeksFile {
-			t.Errorf("the trim left %q beside the series", e.Name())
-		}
-	}
-
-	NewClaudePlanReader(path, 200).Read(claudePlanNow)
-	again, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !os.SameFile(after, again) {
-		t.Error("a series with nothing old left in it was rewritten")
-	}
-}
-
-// A line past the retention but within the slack is left alone, so the rewrite
-// runs about once a week and not on every poll once the series is full.
-func TestClaudePlanReaderLeavesLinesInsideTheTrimSlack(t *testing.T) {
-	t.Parallel()
-
-	cutoff := claudePlanNow.Add(-claudePlanRetentionDays * 24 * time.Hour)
-	resets := planDate(2026, time.October, 19).Unix()
-	path := claudePlanFile(t,
-		planLine(cutoff.Add(-24*time.Hour), 5, 10, resets),
-		planLine(claudePlanNow, 5, 38, resets),
-	)
-	before, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	NewClaudePlanReader(path, 200).Read(claudePlanNow)
-
-	after, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !os.SameFile(before, after) {
-		t.Error("a series one day past the retention was rewritten inside the slack")
-	}
-}
-
-// A line the status line appends to the old file while the trim is rewriting it
-// is carried into the new one rather than lost with the old inode.
-func TestTrimClaudePlanSamplesKeepsAnAppendMadeDuringTheRewrite(t *testing.T) {
-	t.Parallel()
-
-	cutoff := claudePlanNow.Add(-claudePlanRetentionDays * 24 * time.Hour)
-	resets := planDate(2026, time.October, 19).Unix()
-	path := claudePlanFile(t,
-		planLine(cutoff.Add(-claudePlanTrimSlackDays*24*time.Hour-time.Hour), 5, 10, resets),
-		planLine(claudePlanNow.Add(-time.Hour), 5, 30, resets),
-	)
-	racing := planLine(claudePlanNow, 5, 38, resets)
-
-	err := trimClaudePlanSamplesHook(path, cutoff, func() error {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-		if err != nil {
-			t.Error(err)
-			return nil
-		}
-		defer f.Close()
-		if _, err := f.WriteString(racing + "\n"); err != nil {
-			t.Error(err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	samples, err := readClaudePlanSamples(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(samples) != 2 || samples[0].SevenDay != 30 || samples[1].SevenDay != 38 {
-		t.Errorf("the trimmed series holds %+v, want the line kept and the line appended mid-rewrite", samples)
-	}
-}
-
-// A closeout that cannot be written is reported on the payload and leaves the
-// week the poll drew as it was.
-func TestClaudePlanReaderReportsAStateWriteThatFailed(t *testing.T) {
-	t.Parallel()
-
-	resets := planDate(2026, time.October, 12)
-	path := claudePlanFile(t,
-		planLine(planDate(2026, time.October, 11), 5, 44, resets.Unix()),
-		planLine(claudePlanNow, 4, 14, planDate(2026, time.October, 19).Unix()),
-	)
-	// A directory where the history file belongs makes the closeout append fail.
-	if err := os.Mkdir(claudePlanWeeksPath(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
-
-	if !strings.Contains(p.StateError, "weekly history") {
-		t.Errorf("state_error = %q, want it to name the weekly history", p.StateError)
-	}
-	if p.Unavailable || p.WeeklyPct != 14 {
-		t.Errorf("a failed state write changed the week: %+v", p)
-	}
-
-	clean := NewClaudePlanReader(claudePlanFile(t, planLine(claudePlanNow, 4, 14, planDate(2026, time.October, 19).Unix())), 200).Read(claudePlanNow)
-	if clean.StateError != "" {
-		t.Errorf("a poll with nothing to write reported %q", clean.StateError)
-	}
-}
-
-// A closeout the history refuses as read-only is the daemon's to write, so it is
-// no state error and the week stays counted (gt-69bh4u). Other refusals are
-// reported, and an unreadable history is never appended to.
-func TestClaudePlanReadOnlyHistoryIsQuiet(t *testing.T) {
-	t.Parallel()
-
-	resetsClosed, resetsOpen := planDate(2026, time.October, 12), planDate(2026, time.October, 19)
-	samples := []ClaudePlanSample{
-		planSample(planDate(2026, time.October, 11), 44, resetsClosed.Unix()),
-		planSample(claudePlanNow, 14, resetsOpen.Unix()),
-	}
-	closed := ClaudePlanWeek{StartAt: resetsClosed.Add(-claudePlanWeekDays * 24 * time.Hour).Unix(), ResetsAt: resetsClosed.Unix(), FinalPct: 44}
-	open := ClaudePlanWeek{StartAt: resetsOpen.Add(-claudePlanWeekDays * 24 * time.Hour).Unix(), ResetsAt: resetsOpen.Unix(), FinalPct: 14, InProgress: true}
-	rows := []struct {
-		name         string
-		unreadable   bool // a directory where the history file belongs
-		appendErr    error
-		wantErr      error
-		wantAppended bool
-	}{
-		{name: "a read-only refusal of the closeout is quiet", appendErr: &fs.PathError{Op: "open", Path: "weeks.jsonl", Err: syscall.EROFS}, wantAppended: true},
-		{name: "another append failure is reported", appendErr: &fs.PathError{Op: "open", Path: "weeks.jsonl", Err: syscall.ENOSPC}, wantErr: syscall.ENOSPC, wantAppended: true},
-		{name: "an unreadable history is reported and nothing is appended", unreadable: true, wantErr: syscall.EISDIR},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			path := claudePlanFile(t)
-			if row.unreadable {
-				if err := os.Mkdir(claudePlanWeeksPath(path), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			var appended []ClaudePlanWeek
-			appendWeeks := func(_ string, weeks []ClaudePlanWeek) error {
-				appended = append(appended, weeks...)
-				return row.appendErr
-			}
-
-			weeks, err := NewClaudePlanReader(path, 200).claudePlanWeeksWith(samples, claudePlanNow, appendWeeks)
-
-			if !errors.Is(err, row.wantErr) {
-				t.Errorf("error = %v, want %v", err, row.wantErr)
-			}
-			var wantAppended []ClaudePlanWeek
-			if row.wantAppended {
-				wantAppended = []ClaudePlanWeek{closed}
-			}
-			if !reflect.DeepEqual(appended, wantAppended) {
-				t.Errorf("appended %+v, want %+v", appended, wantAppended)
-			}
-			if want := []ClaudePlanWeek{closed, open}; !reflect.DeepEqual(weeks, want) {
-				t.Errorf("weeks = %+v, want %+v", weeks, want)
-			}
-			if m := ComputeClaudePlanMonth(weeks, claudePlanNow, 200, ClaudePlanDefaultRenewalDay); m.WeeksCounted != 2 {
-				t.Errorf("month counted %d weeks, want the closed and the open one", m.WeeksCounted)
-			}
-		})
-	}
-}
-
 // Two closeouts for one window, as two pollers can leave, count as one week.
 func TestReadClaudePlanWeeksCountsADuplicatedCloseoutOnce(t *testing.T) {
 	t.Parallel()
@@ -708,35 +397,6 @@ func TestReadClaudePlanWeeksCountsADuplicatedCloseoutOnce(t *testing.T) {
 	}
 	if len(weeks) != 1 {
 		t.Errorf("the history reads as %d weeks, want the one window: %+v", len(weeks), weeks)
-	}
-}
-
-// Concurrent reads of one reader record a closed window once.
-func TestClaudePlanReaderRecordsAWindowOnceAcrossConcurrentReads(t *testing.T) {
-	t.Parallel()
-
-	resets := planDate(2026, time.October, 12)
-	path := claudePlanFile(t,
-		planLine(planDate(2026, time.October, 11), 5, 44, resets.Unix()),
-		planLine(claudePlanNow, 4, 14, planDate(2026, time.October, 19).Unix()),
-	)
-	r := NewClaudePlanReader(path, 200)
-	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r.Read(claudePlanNow)
-		}()
-	}
-	wg.Wait()
-
-	body, err := os.ReadFile(claudePlanWeeksPath(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rows := strings.Count(string(body), "\n"); rows != 1 {
-		t.Errorf("the history holds %d rows after concurrent reads, want 1: %s", rows, body)
 	}
 }
 
@@ -842,33 +502,26 @@ func TestClaudePlanLargerCloseoutWins(t *testing.T) {
 }
 
 // A poll that first meets a reset after the tail has grown past the readings
-// that named the week before it still closes that week: its bounds are the
-// newest reset less a week, and its last percentage the newest reading from
-// before its reset, so a reset nothing polled across leaves no hole in the month
-// (gt-qt4os).
+// that named the week before it still closes that week: its last percentage is
+// the newest reading from before its reset, so a reset nothing polled across
+// leaves no hole in the month (gt-qt4os).
 func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 	t.Parallel()
 
 	open := planDate(2026, time.October, 19).Unix()
-	carried := planDate(2026, time.October, 12)
 	for _, tt := range []struct {
 		name        string
 		samples     []string
-		recorded    bool
-		wantPct     float64
 		wantCounted int
 	}{
 		{
-			// Every reading the tail still holds came after its reset, so the
-			// week has no last reading. The reading after the reset is the next
-			// week's, so the week is unmeasured: it is not recorded, and the month
-			// counts one week fewer.
+			// Every reading the tail still holds came after its reset, so the week
+			// has no last reading and the month counts one fewer.
 			name: "the tail has outgrown the week's readings",
 			samples: []string{
 				planLine(planDate(2026, time.October, 14), 4, 12, open),
 				planLine(claudePlanNow, 4, 14, open),
 			},
-			recorded:    false,
 			wantCounted: 3,
 		},
 		{
@@ -879,21 +532,16 @@ func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 				planLine(planDate(2026, time.October, 14), 4, 12, open),
 				planLine(claudePlanNow, 4, 14, open),
 			},
-			recorded:    true,
-			wantPct:     80,
 			wantCounted: 4,
 		},
 		{
-			// A reading of 0 from before the reset is a real reading: the week is
-			// recorded at 0, not left out as unmeasured.
-			name: "a reading of 0 before the reset is recorded at 0",
+			// A reading of 0 before the reset is a real reading, so the week counts at 0.
+			name: "a reading of 0 before the reset counts at 0",
 			samples: []string{
 				planLine(planDate(2026, time.October, 4), 3, 0, planDate(2026, time.October, 5).Unix()),
 				planLine(planDate(2026, time.October, 14), 4, 12, open),
 				planLine(claudePlanNow, 4, 14, open),
 			},
-			recorded:    true,
-			wantPct:     0,
 			wantCounted: 4,
 		},
 	} {
@@ -907,43 +555,12 @@ func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			r := NewClaudePlanReader(path, 200)
-			p := r.Read(claudePlanNow)
+			p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
 			if p.Unavailable {
 				t.Fatalf("the poll read an unavailable meter: %+v", p)
 			}
-
-			want := ClaudePlanWeek{
-				StartAt:  carried.Add(-claudePlanWeekDays * 24 * time.Hour).Unix(),
-				ResetsAt: carried.Unix(),
-				FinalPct: tt.wantPct,
-			}
-			rows := planWeeksFile(t, path)
-			got, ok := ClaudePlanWeek{}, false
-			for _, w := range rows {
-				if claudePlanSameWindow(w.ResetsAt, want.ResetsAt) {
-					got, ok = w, true
-				}
-			}
-			if tt.recorded {
-				if !ok {
-					t.Fatalf("the history holds no week for the reset the tail outgrew, want %+v: %+v", want, rows)
-				}
-				if got != want {
-					t.Errorf("the carried week is %+v, want %+v", got, want)
-				}
-			} else if ok {
-				t.Errorf("the history holds a week for a reset no reading precedes, want none: %+v", got)
-			}
 			if p.WeeksCounted != tt.wantCounted {
 				t.Errorf("month_weeks = %d, want %d", p.WeeksCounted, tt.wantCounted)
-			}
-
-			// The next poll finds the carry recorded, or still unmeasured, and
-			// adds no row it did not add the first time.
-			r.Read(claudePlanNow)
-			if again := planWeeksFile(t, path); len(again) != len(rows) {
-				t.Errorf("a second poll left %d rows, want the %d the first wrote: %+v", len(again), len(rows), again)
 			}
 		})
 	}
@@ -982,10 +599,12 @@ func TestClaudePlanReaderClosesWeeksFromTheWholeSeries(t *testing.T) {
 
 	p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
 	if p.Unavailable || p.StateError != "" {
-		t.Fatalf("the poll read an unavailable meter or failed a state write: %+v", p)
+		t.Fatalf("the poll read an unavailable meter or reported an error: %+v", p)
 	}
-	if got, want := planWeeksFile(t, path), []ClaudePlanWeek{planWeek(early, 66)}; !reflect.DeepEqual(got, want) {
-		t.Errorf("the history holds %+v, want the early week closed at its last reading %+v", got, want)
+	// The tail no longer holds the early week, so only the whole read can give
+	// it its last reading: the month counts it and the open week.
+	if p.WeeksCounted != 2 {
+		t.Errorf("month_weeks = %d, want the early week and the open one", p.WeeksCounted)
 	}
 }
 
@@ -1050,7 +669,7 @@ func TestClaudePlanReaderFallsBackToTheTailWhenTheWholeReadFails(t *testing.T) {
 	open := planDate(2026, time.October, 19).Unix()
 	closed := planDate(2026, time.October, 12)
 	lines := []string{
-		// The first line is dated and recent, so the trim finds nothing to drop.
+		// A dated reading before the line the whole read cannot scan.
 		planLine(planDate(2026, time.October, 4), 4, 60, early),
 		// A line the whole read cannot scan sits before the tail, so only the whole
 		// read meets it.
@@ -1076,13 +695,13 @@ func TestClaudePlanReaderFallsBackToTheTailWhenTheWholeReadFails(t *testing.T) {
 	}
 	// Only the tail holds the closed week's readings: the early week sits before
 	// the tail and is not closed, which is what a whole read would have done.
-	if got, want := planWeeksFile(t, path), []ClaudePlanWeek{planWeek(closed, 66)}; !reflect.DeepEqual(got, want) {
-		t.Errorf("the history holds %+v, want the tail's closed week %+v", got, want)
+	if p.WeeksCounted != 2 {
+		t.Errorf("month_weeks = %d, want the tail's closed week and the open one", p.WeeksCounted)
 	}
 }
 
-// Every week a poll missed is closed, oldest first, each at the last reading the
-// tail holds from before its reset; the carry stops at the history's last week.
+// Every week a poll missed counts in the month, oldest first, each at the last
+// reading the tail holds from before its reset.
 func TestClaudePlanReaderCarriesEveryMissedWeek(t *testing.T) {
 	t.Parallel()
 
@@ -1098,36 +717,24 @@ func TestClaudePlanReaderCarriesEveryMissedWeek(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := NewClaudePlanReader(path, 200)
-	r.Read(claudePlanNow)
-	want := []ClaudePlanWeek{
-		planWeek(planDate(2026, time.September, 21), 70),
-		planWeek(planDate(2026, time.September, 28), 50),
-		planWeek(planDate(2026, time.October, 5), 50),
-		planWeek(planDate(2026, time.October, 12), 50),
-	}
-	if got := planWeeksFile(t, path); !reflect.DeepEqual(got, want) {
-		t.Errorf("the history holds %+v, want %+v", got, want)
-	}
-
-	r.Read(claudePlanNow)
-	if again := planWeeksFile(t, path); len(again) != len(want) {
-		t.Errorf("a second poll left %d rows, want the %d the first wrote", len(again), len(want))
+	p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
+	// The history's week, the three carried ones and the open week.
+	if p.WeeksCounted != 5 {
+		t.Errorf("month_weeks = %d, want the history's week, the three it missed and the open one", p.WeeksCounted)
 	}
 }
 
-// The carry leaves a window alone when its reset has not passed, when a sample
-// already names it, or when the history already records it; with an empty
-// history it carries nothing.
+// The carry leaves a window alone when its reset has not passed or when a sample
+// already names it; an empty history carries nothing.
 func TestClaudePlanCarryGuards(t *testing.T) {
 	t.Parallel()
 
 	oct := func(d int) time.Time { return planDate(2026, time.October, d) }
 	for _, tt := range []struct {
-		name    string
-		history []ClaudePlanWeek
-		samples []string
-		want    []ClaudePlanWeek
+		name        string
+		history     []ClaudePlanWeek
+		samples     []string
+		wantCounted int
 	}{
 		{
 			// Nothing is recorded yet, so there is no hole to fill.
@@ -1136,11 +743,12 @@ func TestClaudePlanCarryGuards(t *testing.T) {
 				planLine(oct(14), 4, 12, oct(19).Unix()),
 				planLine(claudePlanNow, 4, 14, oct(19).Unix()),
 			},
+			wantCounted: 1,
 		},
 		{
 			// The newest window's reset is still ahead, so only the week before it
 			// closes, at the reading the tail holds from before its reset; the
-			// reset ahead is never recorded.
+			// reset ahead is never counted.
 			name:    "a reset still ahead is not closed",
 			history: []ClaudePlanWeek{planWeek(oct(5), 66)},
 			samples: []string{
@@ -1148,10 +756,10 @@ func TestClaudePlanCarryGuards(t *testing.T) {
 				planLine(oct(14), 4, 12, oct(26).Unix()),
 				planLine(claudePlanNow, 4, 14, oct(26).Unix()),
 			},
-			want: []ClaudePlanWeek{planWeek(oct(5), 66), planWeek(oct(12), 50)},
+			wantCounted: 2,
 		},
 		{
-			// A sample names the week, so its own last reading is recorded and the
+			// A sample names the week, so its own last reading stands and the
 			// carry does not replace it.
 			name:    "a week a sample names keeps the sample's reading",
 			history: []ClaudePlanWeek{planWeek(oct(5), 66)},
@@ -1160,17 +768,7 @@ func TestClaudePlanCarryGuards(t *testing.T) {
 				planLine(oct(14), 4, 40, oct(12).Unix()),
 				planLine(claudePlanNow, 4, 14, oct(19).Unix()),
 			},
-			want: []ClaudePlanWeek{planWeek(oct(5), 66), planWeek(oct(12), 40)},
-		},
-		{
-			// The history already records the week, so the poll adds no second row.
-			name:    "a week the history records is not carried again",
-			history: []ClaudePlanWeek{planWeek(oct(5), 66), planWeek(oct(12), 70)},
-			samples: []string{
-				planLine(oct(14), 4, 12, oct(19).Unix()),
-				planLine(claudePlanNow, 4, 14, oct(19).Unix()),
-			},
-			want: []ClaudePlanWeek{planWeek(oct(5), 66), planWeek(oct(12), 70)},
+			wantCounted: 3,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1182,9 +780,9 @@ func TestClaudePlanCarryGuards(t *testing.T) {
 				}
 			}
 
-			NewClaudePlanReader(path, 200).Read(claudePlanNow)
-			if got := planWeeksFile(t, path); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("the history holds %+v, want %+v", got, tt.want)
+			p := NewClaudePlanReader(path, 200).Read(claudePlanNow)
+			if p.WeeksCounted != tt.wantCounted {
+				t.Errorf("month_weeks = %d, want %d", p.WeeksCounted, tt.wantCounted)
 			}
 		})
 	}
