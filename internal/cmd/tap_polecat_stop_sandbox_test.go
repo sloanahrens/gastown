@@ -39,6 +39,10 @@ func runSandboxStop(backend string, fields *beads.AgentFields, readErr error) sa
 			return nil
 		},
 		log: &logged,
+		// No file-mode seat: a row whose fields do not say finished must not read
+		// this process's directory and git HEAD, so the answer never depends on
+		// where the test runs.
+		fileSeat: func() (string, string, error) { return "", "", nil },
 	}
 	r.ended = endSandboxSessionIfDone(e, stopEnv(map[string]string{"GT_SESSION_BACKEND": backend}), "/town", "gastown", "capable", "gt-capable")
 	r.logged = logged.String()
@@ -132,7 +136,7 @@ func TestEndSandboxSessionIfDone(t *testing.T) {
 func TestAgentBeadRetireStopHookNeedsRecord(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
-	e := sandboxSessionEnd{schedule: func(string, time.Duration) error { return nil }, log: &logged}
+	e := sandboxSessionEnd{schedule: func(string, time.Duration) error { return nil }, log: &logged, fileSeat: func() (string, string, error) { return "", "", nil }}
 	if endSandboxSessionIfDone(e, stopEnv(map[string]string{"GT_SESSION_BACKEND": session.BackendOpenShell}), t.TempDir(), "gastown", "ember", "gt-ember") {
 		t.Fatal("a silent record cleared the sandbox stop")
 	}
