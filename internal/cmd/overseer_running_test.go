@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -61,30 +62,35 @@ func TestOverseerRunningSeatsReadsWithoutSweeping(t *testing.T) {
 	}
 }
 
-// TestOverseerSeatsScansAnUncappedTown: at scheduler.max_polecats -1 the
+// TestOverseerSeatsScansAnUncappedTown: at scheduler.max_polecats -1 or 0 the
 // admission snapshot never scans a seat, so a failing session listing is an
 // error only from the uncapped scan the beat reads (gt-k7qlpp).
 func TestOverseerSeatsScansAnUncappedTown(t *testing.T) {
 	t.Parallel()
-	t.Run("a failing session listing is an error", func(t *testing.T) {
-		t.Parallel()
-		townRoot := setupPolecatCapacityTestTown(t, -1)
-		listErr := errors.New("tmux down")
-		townSessionListers.Store(townRoot, func() ([]string, error) { return nil, listErr })
-		if _, err := overseerSeats(townRoot, false); !errors.Is(err, listErr) {
-			t.Fatalf("overseerSeats error = %v, want one wrapping the listing error", err)
-		}
-		running := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
-		if _, err := running.running(townRoot); !errors.Is(err, listErr) {
-			t.Fatalf("running error = %v, want one wrapping the listing error", err)
-		}
-	})
-	t.Run("an empty town at -1 reads no seat working", func(t *testing.T) {
-		t.Parallel()
-		if seats, err := overseerSeats(setupPolecatCapacityTestTown(t, -1), false); err != nil {
-			t.Fatalf("overseerSeats: %v", err)
-		} else if seats.Working != 0 {
-			t.Fatalf("overseerSeats Working = %d, want 0", seats.Working)
-		}
-	})
+	for _, maxPolecats := range []int{-1, 0} {
+		t.Run(fmt.Sprintf("cap %d", maxPolecats), func(t *testing.T) {
+			t.Parallel()
+			t.Run("a failing session listing is an error", func(t *testing.T) {
+				t.Parallel()
+				townRoot := setupPolecatCapacityTestTown(t, maxPolecats)
+				listErr := errors.New("tmux down")
+				townSessionListers.Store(townRoot, func() ([]string, error) { return nil, listErr })
+				if _, err := overseerSeats(townRoot, false); !errors.Is(err, listErr) {
+					t.Fatalf("overseerSeats error = %v, want one wrapping the listing error", err)
+				}
+				running := liveOverseerOpenWork(func(string) beads.Client { return beadsfake.New() })
+				if _, err := running.running(townRoot); !errors.Is(err, listErr) {
+					t.Fatalf("running error = %v, want one wrapping the listing error", err)
+				}
+			})
+			t.Run("an empty town reads no seat working", func(t *testing.T) {
+				t.Parallel()
+				if seats, err := overseerSeats(setupPolecatCapacityTestTown(t, maxPolecats), false); err != nil {
+					t.Fatalf("overseerSeats: %v", err)
+				} else if seats.Working != 0 {
+					t.Fatalf("overseerSeats Working = %d, want 0", seats.Working)
+				}
+			})
+		})
+	}
 }
