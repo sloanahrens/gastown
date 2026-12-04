@@ -57,6 +57,27 @@ func readFileSeatResult(seatRoot string) (status, submissionHead, reason string)
 	return wire.Status, submissionHead, ""
 }
 
+// sandboxFileSeatNotSubmitted returns why a file-mode seat's own outbox does not
+// show its work submitted at head, or "" when result.json reports status "done"
+// with a submission head equal to head. An empty head never matches, so a seat
+// whose worktree head could not be read is never taken as submitted.
+func sandboxFileSeatNotSubmitted(seatRoot, head string) string {
+	status, submissionHead, reason := readFileSeatResult(seatRoot)
+	switch {
+	case reason != "":
+		return reason
+	case head == "":
+		return "the worktree head is empty"
+	case status != "done":
+		return fmt.Sprintf("status is %q, not done", status)
+	case submissionHead == "":
+		return "result.json has no submission head"
+	case submissionHead != head:
+		return fmt.Sprintf("submission head %q is not the worktree head %q", submissionHead, head)
+	}
+	return ""
+}
+
 // readCapped reads at most one byte past the cap from path. A file over the cap
 // is then seen as over it, even one that grew after it was stat'd, and the read
 // takes at most that much memory.
