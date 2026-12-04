@@ -51,8 +51,10 @@ func (e sandboxSessionEnd) logf(format string, args ...any) {
 // exits and the gateway deletes the sandbox. It reports whether it scheduled the
 // end. A host session, a polecat that has not finished, or one that still holds
 // unpushed work, is left alone: the sandbox clone holds the only copy of that
-// work. A sandbox session it leaves is logged with the reason, so a sandbox that
-// stays up can be explained.
+// work. A file-mode seat has no agent fields to say it finished, so when they do
+// not say so, its own outbox showing its work submitted at its HEAD ends it
+// instead. A sandbox session it leaves is logged with the reason, so a sandbox
+// that stays up can be explained.
 func endSandboxSessionIfDone(e sandboxSessionEnd, getenv func(string) string, townRoot, rig, polecatName, sessionName string) bool {
 	if getenv("GT_SESSION_BACKEND") != session.BackendOpenShell {
 		return false
@@ -61,25 +63,35 @@ func endSandboxSessionIfDone(e sandboxSessionEnd, getenv func(string) string, to
 	if read == nil {
 		read = readSeatAgentFields
 	}
-	fields, err := read(townRoot, rig, polecatName)
-	if err != nil {
-		e.logf("leaving session %s: could not read the seat fields of %s/%s: %v", sessionName, rig, polecatName, err)
-		return false
-	}
-	if why := sandboxPolecatNotFinished(fields); why != "" {
-		e.logf("leaving session %s: %s", sessionName, why)
-		return false
-	}
 	schedule := e.schedule
 	if schedule == nil {
 		schedule = scheduleSandboxSessionKill
 	}
-	if err := schedule(sessionName, sandboxEndDelay); err != nil {
-		e.logf("could not schedule the end of session %s: %v", sessionName, err)
-		return false
+	// endSession is the one path to the kill, for the field answer and the
+	// file-mode answer alike: only the line it logs differs.
+	endSession := func(format string, args ...any) bool {
+		if err := schedule(sessionName, sandboxEndDelay); err != nil {
+			e.logf("could not schedule the end of session %s: %v", sessionName, err)
+			return false
+		}
+		e.logf(format, args...)
+		return true
 	}
-	e.logf("gt done completed and the branch is pushed; ending session %s in %s so the sandbox can be deleted", sessionName, sandboxEndDelay)
-	return true
+	fields, err := read(townRoot, rig, polecatName)
+	var left string // why the fields do not end the session, or "" when they do
+	if err != nil {
+		left = fmt.Sprintf("could not read the seat fields of %s/%s: %v", rig, polecatName, err)
+	} else {
+		left = sandboxPolecatNotFinished(fields)
+	}
+	if left == "" {
+		return endSession("gt done completed and the branch is pushed; ending session %s in %s so the sandbox can be deleted", sessionName, sandboxEndDelay)
+	}
+	if head, submitted := e.fileSeatSubmitted(); submitted {
+		return endSession("file-mode seat submitted at %s; ending session %s in %s so the sandbox can be deleted", head, sessionName, sandboxEndDelay)
+	}
+	e.logf("leaving session %s: %s", sessionName, left)
+	return false
 }
 
 // finalStuckExit reports whether f is the record gt done writes for a final
