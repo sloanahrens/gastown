@@ -390,6 +390,32 @@ func polecatCapacitySnapshotForTownNoCleanup(stores slingStores, townRoot string
 	return snapshot, nil
 }
 
+// polecatSeatSnapshotForTown counts the town's seats whether or not
+// scheduler.max_polecats caps it. The admission snapshot above returns before it
+// scans a seat at -1 and 0, so its Working is always 0 there; this scan has no
+// cap check and reads no admission reservation. reg names the rigs the session
+// names belong to (townRegistry() in production), and a nil seatFields reads
+// each seat's intent record. A read that fails is an error, never zero seats.
+func polecatSeatSnapshotForTown(stores slingStores, townRoot string, reg *session.PrefixRegistry, seatFields polecatCapacitySeatFields) (polecatCapacitySnapshot, error) {
+	var snapshot polecatCapacitySnapshot
+	rigsConfig, err := config.LoadRigsConfig(filepath.Join(townRoot, "mayor", "rigs.json"))
+	if err != nil {
+		return snapshot, fmt.Errorf("loading rigs config for the seat snapshot: %w", err)
+	}
+	sessions, err := currentPolecatSessions(townRoot, reg)
+	if err != nil {
+		return snapshot, fmt.Errorf("reading sessions for the seat snapshot: %w", err)
+	}
+	for rigName := range rigsConfig.Rigs {
+		usedBefore := snapshot.capacityUsed
+		if err := applyRigOccupancyToCapacitySnapshot(stores, &snapshot, townRoot, rigName, sessions, seatFields); err != nil {
+			return snapshot, err
+		}
+		snapshot.trackRigUsage(rigName, snapshot.capacityUsed-usedBefore)
+	}
+	return snapshot, nil
+}
+
 // polecatCapacitySeatFields reads one seat's agent fields from its intent
 // record. Capacity passes nil bead fields, so a silent record leaves the seat
 // with no facts; nil is townSeatAgentFields.
