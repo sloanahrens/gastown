@@ -104,6 +104,11 @@ type Queue struct {
 	LandingTotal int         `json:"landing_total"`
 	Blocked      []QueueBead `json:"blocked"`
 	BlockedTotal int         `json:"blocked_total"`
+	// BlockedDeferred is the number of beads in the blocked list whose status
+	// is deferred: a bead parked on a decision, not waiting on another bead. It
+	// is counted over the whole list before the rows are capped, so it can never
+	// exceed BlockedTotal (gt-bxt1y9).
+	BlockedDeferred int `json:"blocked_deferred"`
 	// The exact number of beads per store in each list, which the capped rows
 	// above cannot give: the page's filter chips read these.
 	ReadyRigs   map[string]int `json:"ready_rigs"`

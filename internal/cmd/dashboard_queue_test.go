@@ -453,6 +453,42 @@ func TestStepWispRetireBlockedTotalCountsPastTheRowCap(t *testing.T) {
 	}
 }
 
+// The deferred count is taken over the whole blocked list, before the rows are
+// capped, so a bead the page cannot see is still counted (gt-bxt1y9).
+func TestQueueCountsDeferredBlockedBeadsPastTheRowCap(t *testing.T) {
+	t.Parallel()
+	var many []*beads.Issue
+	for i := 0; i < 45; i++ {
+		iss := &beads.Issue{ID: fmt.Sprintf("gt-%02d", i), Title: "waits"}
+		if i < 41 {
+			iss.Status = string(beads.StatusDeferred)
+		}
+		many = append(many, iss)
+	}
+	tests := []struct {
+		name    string
+		blocked []*beads.Issue
+		want    int
+		total   int // 0: the case proves nothing about the cap
+		shown   int
+	}{
+		{"one of three is deferred", []*beads.Issue{
+			{ID: "gt-a", Status: string(beads.StatusDeferred)}, {ID: "gt-b"}, {ID: "gt-c"},
+		}, 1, 0, 0},
+		{"41 of 45 past the row cap", many, 41, 45, 40},
+		{"none deferred", []*beads.Issue{{ID: "gt-a"}, {ID: "gt-b"}, {ID: "gt-c"}}, 0, 0, 0},
+	}
+	for _, tt := range tests {
+		q := queueReaderOver(map[string]dashQueueStore{"hq": &fakeQueueStore{blocked: tt.blocked}}, "hq").read(time.Now())
+		if q.BlockedDeferred != tt.want {
+			t.Errorf("%s: deferred = %d, want %d", tt.name, q.BlockedDeferred, tt.want)
+		}
+		if tt.total != 0 && (q.BlockedTotal != tt.total || len(q.Blocked) != tt.shown) {
+			t.Errorf("%s: blocked = %d rows of %d, want %d of %d", tt.name, len(q.Blocked), q.BlockedTotal, tt.shown, tt.total)
+		}
+	}
+}
+
 // The Rigs panel's rows come from the same read as the queue: one per known
 // rig in registry order, hq left out (it is the town store, not a rig), and a
 // store this read could not reach left blank rather than shown as empty.
