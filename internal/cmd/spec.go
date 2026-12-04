@@ -3940,6 +3940,12 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 			entry.Line = fmt.Sprintf("%s: sling deferred, the sandbox pod could not be placed: %s", id, firstErrLine(err))
 			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
 		}
+		// A held sandbox name is the seat's precondition, not the bead's: the next
+		// tick slings the bead again once the sandbox is gone (gt-uq19mj).
+		if errors.Is(err, session.ErrSandboxNameHeld) {
+			entry.Line = fmt.Sprintf("%s: sling deferred, the gateway still holds a sandbox of the seat's name: %s", id, firstErrLine(err))
+			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
+		}
 		if isSpecSlingRefusal(err) {
 			entry.Line = fmt.Sprintf("%s: sling deferred: %s", id, firstErrLine(err))
 			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry, refused: true})

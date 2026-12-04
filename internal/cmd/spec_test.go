@@ -2296,6 +2296,40 @@ func TestSpecDispatchUnplaceablePodIsADeferralNotAFailure(t *testing.T) {
 	}
 }
 
+// A sandbox name the gateway still holds defers the bead like an unplaceable pod
+// (gt-uq19mj). A sling error that does not wrap the refusal still labels it.
+func TestSpecDispatchNameHeldIsADeferralNotAFailure(t *testing.T) {
+	t.Parallel()
+	nameHeld := fmt.Errorf("starting polecat session: creating sandbox dv-rudder: %w: %w", session.ErrSandboxNameHeld, errors.New("being deleted"))
+	for _, tc := range []struct {
+		name     string
+		err      error
+		deferred bool
+	}{
+		{"name_held_defers", nameHeld, true},
+		{"other_failure_labels", errors.New("starting polecat session: quota exceeded"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
+			f.slingErrs["gt-a"] = []error{tc.err}
+			r := runSpecDispatchCycle(f.env())
+			if labeled := slices.Contains(f.labels["gt-a"], specdispatch.DispatchFailedLabel); labeled == tc.deferred {
+				t.Errorf("labels = %v, want %s added = %v", f.labels["gt-a"], specdispatch.DispatchFailedLabel, !tc.deferred)
+			}
+			if !tc.deferred {
+				return
+			}
+			if len(r.Failed) != 0 || len(r.Deferred) != 1 || len(f.slung) != 0 || len(f.notes["gt-a"]) != 0 {
+				t.Fatalf("failed %+v deferred %+v slung %v notes %v; want 0 failed, 1 deferred, no note", r.Failed, r.Deferred, f.slung, f.notes["gt-a"])
+			}
+			if line := r.Deferred[0].Line; !strings.Contains(line, "still holds a sandbox of the seat's name") {
+				t.Errorf("deferral line = %q, want it to name the held seat name", line)
+			}
+		})
+	}
+}
+
 // A bond that could not take the town bond lock within its wait never reached
 // bd, so it is not Dolt contention, but it defers the bead the way contention
 // does: the queue that outlasted the bound is the town's load, not the bead's,
