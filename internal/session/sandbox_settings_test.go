@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/hooks"
 )
 
 // doltModeSettingsFixture is the dolt-mode seat's render of polecatHostSettings,
@@ -313,30 +314,41 @@ func TestRewriteTownRootChangesWholePathsOnly(t *testing.T) {
 }
 
 // TestNoBeadAccessFileModeSeatSettingsDropMailAndKeepEveryGuard is the seat's
-// rendered hook set in file mode (gt-1m0kb F6): the mail check, the mail inbox
-// and the bead-reading stop hook are gone, and every guard, the prime hook and
-// the nudge drain stay.
+// rendered hook set in file mode (gt-1m0kb F6): the mail check and the mail
+// inbox are gone, the stop hook follows hooks.FileModeDropsCommand, and every
+// guard, the prime hook and the nudge drain stay.
 func TestNoBeadAccessFileModeSeatSettingsDropMailAndKeepEveryGuard(t *testing.T) {
 	t.Parallel()
+	const stopCommand = "gt tap polecat-stop-check"
+	stopKept := !hooks.FileModeDropsCommand(stopCommand)
 	out, err := renderSandboxSettingsForSeat([]byte(polecatHostSettings), config.SandboxBeadAccessFiles)
 	if err != nil {
 		t.Fatalf("renderSandboxSettingsForSeat(files): %v", err)
 	}
 	got := hookCommands(t, out)
 
+	dropped := []string{"mail check", "mail inbox"}
+	if !stopKept {
+		dropped = append(dropped, "polecat-stop-check")
+	}
 	for event, commands := range got {
 		for _, command := range commands {
-			for _, gone := range []string{"mail check", "mail inbox", "polecat-stop-check"} {
+			for _, gone := range dropped {
 				if strings.Contains(command, gone) {
 					t.Errorf("file-mode seat still runs %q (%s)", command, event)
 				}
 			}
 		}
 	}
-	for _, event := range []string{"Stop", "UserPromptSubmit"} {
-		if _, present := got[event]; present {
-			t.Errorf("file-mode seat keeps a %s hook: %q", event, got[event])
+	if _, present := got["UserPromptSubmit"]; present {
+		t.Errorf("file-mode seat keeps a UserPromptSubmit hook: %q", got["UserPromptSubmit"])
+	}
+	if stopKept {
+		if want := "/usr/local/bin/gt tap polecat-stop-check"; !slices.Contains(got["Stop"], want) {
+			t.Errorf("file-mode seat lost the stop hook %q, got %q", want, got["Stop"])
 		}
+	} else if _, present := got["Stop"]; present {
+		t.Errorf("file-mode seat keeps a Stop hook: %q", got["Stop"])
 	}
 	for _, guard := range polecatGuardCommands {
 		if !slices.Contains(got["PreToolUse"], guard) && !slices.Contains(got["PermissionRequest"], guard) {
