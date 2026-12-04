@@ -95,6 +95,22 @@ func TestNoBeadAccessCheckSeatFiles(t *testing.T) {
 	}
 }
 
+// TestNoBeadAccessUntickedRefusalNamesTheTickCommand: the refusal tells a
+// file-mode seat to tick with gt bead tick <bead id> "<box text>", and that
+// TASK.md is read-only and the tick goes to the outbox (gt-08m6bq).
+func TestNoBeadAccessUntickedRefusalNamesTheTickCommand(t *testing.T) {
+	t.Parallel()
+	want := []string{`gt bead tick <bead id> "<box text>"`, "TASK.md is read-only", "the tick goes to the outbox"}
+	for name, tc := range map[string]seatCase{
+		"an unticked box names the tick command and the read-only TASK.md": {seat: seatFiles([]taskfile.Box{{Text: "the first box"}}, outbox.Result{}), want: want},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkRefusal(t, tc)
+		})
+	}
+}
+
 // TestNoBeadAccessCheckReplacement: a result that resends the acceptance block
 // may change tick marks only; the same boxes are then judged by its marks and
 // its own ticked_boxes.
