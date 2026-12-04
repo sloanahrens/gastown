@@ -116,6 +116,7 @@ type replacedSeatOpts struct {
 	recordGateway      string // the record's gateway; "" is the profile's
 	recordSession      string // the record filed under the held name names this session instead
 	getErr             error  // the gateway cannot say whether the name is held
+	getErrLater        bool   // the first question is answered; getErr applies from the second
 	marker             string // the ended marker answer: "present", "absent" or ""
 	markerErr          error  // the ended marker exec fails
 	listErr            error  // the transcript listing exec fails
@@ -136,6 +137,8 @@ func TestOpenShellPrepareCreateOverAHeldSeatRefusals(t *testing.T) {
 		wantErr     string
 		wantDeletes int
 		wantCreates int
+		wantHeld    bool // the error satisfies ErrSandboxNameHeld
+		wantBare    bool // the error does not satisfy ErrSandboxNameHeld
 	}{
 		{
 			name:        "no sandbox holds the name",
@@ -218,6 +221,28 @@ func TestOpenShellPrepareCreateOverAHeldSeatRefusals(t *testing.T) {
 			wantDeletes: 1,
 			wantCreates: 2,
 		},
+		{
+			name:        "the create over a live sandbox holding the name is refused",
+			opts:        replacedSeatOpts{held: true, record: true, marker: "absent"},
+			wantErr:     "creating sandbox",
+			wantCreates: 1,
+			wantHeld:    true,
+		},
+		{
+			name:        "the name is still held when the create after the delete is refused",
+			opts:        replacedSeatOpts{held: true, record: true, marker: "present", secondRefused: true},
+			wantErr:     "creating sandbox",
+			wantDeletes: 1,
+			wantCreates: 2,
+			wantHeld:    true,
+		},
+		{
+			name:        "the gateway cannot say whether the name is held after the refusal",
+			opts:        replacedSeatOpts{held: true, getErr: errors.New("gateway unreachable"), getErrLater: true},
+			wantErr:     "no record of it, so its seat is unknown",
+			wantCreates: 1,
+			wantBare:    true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -282,6 +307,7 @@ func TestOpenShellPrepareCreateOverAHeldSeatRefusals(t *testing.T) {
 				held:          tt.opts.held,
 				marker:        tt.opts.marker,
 				getErr:        tt.opts.getErr,
+				getErrLater:   tt.opts.getErrLater,
 				markerErr:     tt.opts.markerErr,
 				listErr:       tt.opts.listErr,
 				deleteErr:     tt.opts.deleteErr,
@@ -293,6 +319,12 @@ func TestOpenShellPrepareCreateOverAHeldSeatRefusals(t *testing.T) {
 			_, err := b.Prepare(context.Background(), openshellSpawn(town, work))
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			if tt.wantHeld && !errors.Is(err, ErrSandboxNameHeld) {
+				t.Errorf("err = %v, want ErrSandboxNameHeld: the gateway still holds the name", err)
+			}
+			if tt.wantBare && errors.Is(err, ErrSandboxNameHeld) {
+				t.Errorf("err = %v, want no ErrSandboxNameHeld: the gateway did not answer whether the name is held", err)
 			}
 			verbs := verbsOf(gw.calls)
 			if got := countOf(verbs, "delete"); got != tt.wantDeletes {
@@ -330,6 +362,8 @@ type replacedSeatGateway struct {
 	marker        string
 	listing       string // the transcript listing's answer
 	getErr        error
+	getErrLater   bool // getErr applies from the second get
+	gets          int
 	markerErr     error
 	listErr       error
 	deleteErr     error
@@ -352,7 +386,8 @@ func (g *replacedSeatGateway) run(_ context.Context, argv []string, _ []byte, _ 
 		}
 		return nil, nil, nil
 	case "get":
-		if g.getErr != nil {
+		g.gets++
+		if g.getErr != nil && (!g.getErrLater || g.gets > 1) {
 			return nil, nil, g.getErr
 		}
 		if !g.held {

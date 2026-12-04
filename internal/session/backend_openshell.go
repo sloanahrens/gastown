@@ -1044,7 +1044,17 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	return &Prepared{WorkDir: sandboxCommonWork, Env: b.agentEnv(spec, workDir, tracker), OmitSecretPrefix: true}, nil
 }
 
-// createOrReplaceEndedSeat creates the sandbox, and a create the gateway
+// createOrReplaceEndedSeat creates the sandbox. A failed create whose name the
+// gateway still holds is wrapped with ErrSandboxNameHeld (gt-kv0axf), so the
+// caller can tell the seat name is held; the create's own error text stands.
+func (b *openshellBackend) createOrReplaceEndedSeat(ctx context.Context, create sandbox.CreateSpec) error {
+	if err := b.replaceEndedSeat(ctx, create); err != nil {
+		return b.markNameHeld(ctx, create.Name, err)
+	}
+	return nil
+}
+
+// replaceEndedSeat creates the sandbox, and a create the gateway
 // refuses because the seat name is held by a sandbox whose seat has ended
 // deletes that sandbox and creates once more (gt-vgm971). A finished seat's
 // sandbox stays up, with its ended marker set, for the profile's hold until the
@@ -1052,7 +1062,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 // that window must not fail. The gateway answers whether the name is taken: the
 // create error's text is not read for it. Nothing is deleted, and the create's
 // own error stands, when no sandbox holds the name or the one that does is live.
-func (b *openshellBackend) createOrReplaceEndedSeat(ctx context.Context, create sandbox.CreateSpec) error {
+func (b *openshellBackend) replaceEndedSeat(ctx context.Context, create sandbox.CreateSpec) error {
 	createErr := b.cli.Create(ctx, create)
 	if createErr == nil {
 		return nil
