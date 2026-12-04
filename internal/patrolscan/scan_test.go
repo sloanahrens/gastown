@@ -924,6 +924,7 @@ func TestSpawnGraceTracksTheAgentStateNotTheWorkBeadWrite(t *testing.T) {
 		want     Outcome
 	}{
 		{"working seat with a bead written 30s ago is a crash, not a dispatch", "working", 30 * time.Second, 30 * time.Second, OutcomeRestarted},
+		{"a silent record (empty State) with a bead written 30s ago is a crash, not a dispatch", "", 30 * time.Second, 30 * time.Second, OutcomeRestarted},
 		{"spawning seat inside the window may be starting up", "spawning", 30 * time.Second, 30 * time.Second, OutcomeSkipped},
 		{"spawning seat older than the window never came up", "spawning", 10 * time.Minute, 10 * time.Minute, OutcomeRestarted},
 		// gt-i3ky2: nothing moves the record off spawning once the session is
