@@ -334,6 +334,14 @@ func (r *dashQueueReader) read(now time.Time) *dashboard.Queue {
 	}
 	q.Ready, q.ReadyTotal, q.ReadyRigs = dashboard.CapQueueRows(kept)
 	q.Landing, q.LandingTotal, q.LandingRigs = dashboard.CapQueueRows(landing)
+	// The blocked list mixes beads parked on a decision with beads waiting on
+	// another. Count the deferred ones over the whole list, before the cap below
+	// trims the rows, so the count can never exceed the total (gt-bxt1y9).
+	for _, b := range blocked {
+		if b.Status == string(beads.StatusDeferred) {
+			q.BlockedDeferred++
+		}
+	}
 	q.Blocked, q.BlockedTotal, q.BlockedRigs = dashboard.CapQueueRows(blocked)
 	// A waiting bead's seat has finished, so its spans log reads the way a
 	// rejected row's does: asOf zero, the whole attempt. Only the rows the
