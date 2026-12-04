@@ -1222,6 +1222,9 @@ type fakeProcess struct {
 	// kill did not reach.
 	stubborn bool
 	bound    context.Context
+	// beforeWait, when set, runs first in Wait, so a test can release a read that
+	// only the call's end may release.
+	beforeWait func()
 	// cpuUser and cpuSys stand in for the user and system times a process
 	// state reports after Wait; cpuKnown is false when the fake has none.
 	cpuUser, cpuSys time.Duration
@@ -1316,6 +1319,9 @@ func (p *fakeProcess) CloseOutputs() {
 }
 
 func (p *fakeProcess) Wait() (int, error) {
+	if p.beforeWait != nil {
+		p.beforeWait()
+	}
 	if p.bound == nil {
 		return -1, errors.New("fakeProcess.Wait: no test bound was attached")
 	}
@@ -1863,6 +1869,145 @@ func TestExecutorGivesUpOnAPumpThatIgnoresTheClose(t *testing.T) {
 	}
 	if late := readFrames(t, out.Bytes()); len(late) != 2 {
 		t.Errorf("a pump written after the call ended changed the stream: %+v", late)
+	}
+}
+
+// TestFrameWriterClosedPumpsDropsPumpWrite: after closePumps a pump's write returns
+// nil, reaches no client and is not counted as in progress.
+func TestFrameWriterClosedPumpsDropsPumpWrite(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	fw := &frameWriter{w: &out}
+	fw.closePumps()
+	if err := fw.write(FrameStdout, []byte("late")); err != nil || out.Len() != 0 || fw.writesInProgress() != 0 {
+		t.Errorf("a closed pump's write = %v with %d client bytes and %d in progress, want nil, none, none", err, out.Len(), fw.writesInProgress())
+	}
+}
+
+// TestFrameWriterClosedPumpsEndingsStillWritten: the ending and an exit after it
+// still reach the client, in order, once the pumps are closed.
+func TestFrameWriterClosedPumpsEndingsStillWritten(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	fw := &frameWriter{w: &out}
+	fw.closePumps()
+	writeEnding(fw, CodeTimeout, 124, "the call ended")
+	if err := fw.exit(0); err != nil {
+		t.Fatal(err)
+	}
+	if frames := readFrames(t, out.Bytes()); len(frames) != 3 || frames[0].Kind != FrameError || frames[1].Kind != FrameExit || frames[2].Kind != FrameExit {
+		t.Errorf("the stream is %+v, want the error frame, the ending's exit, then exit 0", frames)
+	}
+}
+
+// TestFrameWriterClosedPumpsKeepsEarlierWrite: only the writes made after closePumps
+// are dropped; a write made before it still reaches the client.
+func TestFrameWriterClosedPumpsKeepsEarlierWrite(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	fw := &frameWriter{w: &out}
+	if err := fw.write(FrameStdout, []byte("before")); err != nil {
+		t.Fatal(err)
+	}
+	fw.closePumps()
+	if err := fw.write(FrameStdout, []byte("late")); err != nil {
+		t.Fatal(err)
+	}
+	if got := streamOf(readFrames(t, out.Bytes()), FrameStdout); got != "before" {
+		t.Errorf("the client read %q on stdout, want %q", got, "before")
+	}
+}
+
+// stdoutBlocks is a client that stopped reading stdout: its first stdout frame
+// signals entered and blocks until the test ends. Other frames are kept as written.
+type stdoutBlocks struct {
+	ctx     context.Context
+	entered chan<- struct{}
+	unread  chan struct{} // never sent to; the blocked write ends with ctx
+	buf     bytes.Buffer
+}
+
+func (w *stdoutBlocks) Write(p []byte) (int, error) {
+	if FrameKind(p[0]) == FrameStdout {
+		select {
+		case w.entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-w.unread:
+		case <-w.ctx.Done():
+		}
+	}
+	return w.buf.Write(p)
+}
+
+// runTimedOut runs a call that its 20 ms limit ends, with a 5 ms kill grace, and
+// fails the test unless Exec returns ErrTimeout within the test's bound.
+func runTimedOut(t *testing.T, bd *fakeProcess, client io.Writer) {
+	t.Helper()
+	ctx := waitCtx(t)
+	e := newTestExecutorGrace(t, testWorkspace(t), &fakeRunner{queue: []Process{bd}}, 5*time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		done <- e.Exec(context.Background(), Request{Argv: []string{"list"}, Rig: "gastown", TimeoutMS: 20}, nil, client)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrTimeout) {
+			t.Fatalf("Exec = %v, want ErrTimeout", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("Exec was held past the call's limit")
+	}
+}
+
+// TestFrameWriterClosedPumpsIdleBranch: the drain gives up on a pump that is neither
+// writing nor ending, and that pump's read is released only when the call's Wait
+// runs. Its late stdout write must not take the lock the ending frames need, so the
+// client that stopped reading stdout gets the error and exit frames and nothing else.
+func TestFrameWriterClosedPumpsIdleBranch(t *testing.T) {
+	t.Parallel()
+	ctx := waitCtx(t)
+	release, ended := make(chan struct{}), make(chan struct{})
+	entered := make(chan struct{}, 1)
+	bd := newBlockingFake("")
+	bd.stdout = stubbornReader{release: release, ended: ended, n: new(atomic.Int32)}
+	bd.beforeWait = func() {
+		close(release)
+		select {
+		case <-entered:
+		case <-ended:
+		case <-ctx.Done():
+		}
+	}
+	client := &stdoutBlocks{ctx: t.Context(), entered: entered, unread: make(chan struct{})}
+	runTimedOut(t, bd, client)
+	if frames := readFrames(t, client.buf.Bytes()); len(frames) != 2 || frames[0].Kind != FrameError || frames[1].Kind != FrameExit {
+		t.Errorf("the client got %+v, want the error frame and the exit frame only", frames)
+	}
+}
+
+// TestFrameWriterClosedPumpsLateReadAfterReturn: a pump the drain gave up on, and
+// released only after Exec returned, writes nothing: the stream still ends with the
+// ending frames.
+func TestFrameWriterClosedPumpsLateReadAfterReturn(t *testing.T) {
+	t.Parallel()
+	release, ended := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	releasePump := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releasePump)
+	bd := newBlockingFake("")
+	bd.stdout = stubbornReader{release: release, ended: ended, n: new(atomic.Int32)}
+	var out bytes.Buffer
+	runTimedOut(t, bd, &out)
+	releasePump()
+	select {
+	case <-ended:
+	case <-waitCtx(t).Done():
+		t.Fatal("the released pump never finished its late read")
+	}
+	if frames := readFrames(t, out.Bytes()); len(frames) != 2 || frames[0].Kind != FrameError || frames[1].Kind != FrameExit {
+		t.Errorf("a pump released after the call ended changed the stream: %+v", frames)
 	}
 }
 

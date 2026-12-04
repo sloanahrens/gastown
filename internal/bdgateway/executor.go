@@ -526,6 +526,10 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 					case idleGraces >= maxPumpGraces:
 						record(fmt.Errorf("bdgateway: %d stream pump(s) did not end within %d grace periods of the call's end", pending, maxPumpGraces))
 						pumpsEnded = false
+						// A pump given up on here was not in a write at the last grace, but
+						// it may write once it is scheduled. Its writes are dropped; the
+						// ending frames are still written.
+						fw.closePumps()
 						pending = 0
 					default:
 						inWriteBefore = false
@@ -1012,6 +1016,10 @@ type frameWriter struct {
 	// discard, once set, makes every write a no-op that does not touch the lock:
 	// the client stopped reading and a pump blocked in a write holds the lock.
 	discard atomic.Bool
+	// pumpsClosed, once set, makes the pumps' writes no-ops that do not touch the
+	// lock: the drain gave up on a pump that was not in a write, and its later write
+	// must not hold the lock the ending frames wait for (closePumps).
+	pumpsClosed atomic.Bool
 	// holds counts how many times a write took the lock; an ending is one hold.
 	holds atomic.Int32
 }
@@ -1019,7 +1027,17 @@ type frameWriter struct {
 // writesInProgress is how many writes to the client have begun and not ended.
 func (f *frameWriter) writesInProgress() int { return int(f.writing.Load()) }
 
+// closePumps drops every later pump write without touching the lock. A pump already
+// inside write when this is set is not interrupted: the window between its check
+// in write and its lock is one scheduling gap, and that write still takes the lock.
+func (f *frameWriter) closePumps() { f.pumpsClosed.Store(true) }
+
+// write is the pump path: copy is its only caller. Once the pumps are closed it
+// returns nil before it counts the write or takes the lock.
 func (f *frameWriter) write(kind FrameKind, payload []byte) error {
+	if f.pumpsClosed.Load() {
+		return nil
+	}
 	return f.send(Frame{Kind: kind, Payload: payload})
 }
 
