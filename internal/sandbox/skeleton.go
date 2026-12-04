@@ -427,14 +427,26 @@ func sandboxBeadsMetadata(rel string, raw []byte, controlPlaneHost string) ([]by
 	return out, nil
 }
 
+// rigRedirectTarget returns the pointer a rig's .beads holds in place of the
+// beads: the path from the rig directory to the rig's first beads directory.
+func rigRedirectTarget(rig string) (string, error) {
+	workspace, err := filepath.Rel(rig, filepath.FromSlash(config.RigBeadsDirs(rig)[0]))
+	if err != nil {
+		return "", fmt.Errorf("sandbox: rig redirect target for %s: %w", rig, err)
+	}
+	return filepath.ToSlash(workspace) + "\n", nil
+}
+
 // addRoutedRigBeads adds the beads metadata and config of every rig the
 // town's routes table names, at the workspace the seat resolves that rig to.
 // The seat's own rig is rendered by the caller and skipped here, and so is any
 // further route for a rig the table already named: the first is the one
 // ResolveRepoAliasBeadsDir finds, so the others are not addresses the seat
 // uses. A rig whose host workspace holds no metadata is skipped: it costs that
-// rig's alias in the seat, not the seat. A read that fails otherwise is
-// returned, as the rest of this render does (gt-dmtmv).
+// rig's alias in the seat, not the seat. A rig whose workspace is not its own
+// .beads also gets the rig's redirect pointer, as the seat's own rig does. A
+// read that fails otherwise is returned, as the rest of this render does
+// (gt-dmtmv).
 func addRoutedRigBeads(town townReader, s SkeletonSpec, routes []beads.Route, add func(string, []byte), addDir func(string)) error {
 	carried := map[string]bool{}
 	for _, route := range routes {
@@ -468,6 +480,16 @@ func addRoutedRigBeads(town townReader, s SkeletonSpec, routes []beads.Route, ad
 			return err
 		}
 		add(metadataRel, out)
+		// A workspace elsewhere than the rig's own .beads gets the pointer the
+		// seat's own rig gets; route.Path == rig is the workspace itself.
+		if route.Path != rig {
+			redirect, err := rigRedirectTarget(rig)
+			if err != nil {
+				return err
+			}
+			addDir(path.Join(rig, ".beads"))
+			add(path.Join(rig, ".beads", "redirect"), []byte(redirect))
+		}
 		// A rig with no config.yaml is still carried: bd opens the database
 		// without one, and the seat's own rig stays the only rig whose config
 		// the render requires (gt-z7ut1).
@@ -586,11 +608,11 @@ func skeletonEntries(s SkeletonSpec) ([]skeletonEntry, error) {
 	// polecat's worktree, points the worktree at this otherwise empty directory
 	// and bd finds no workspace. The pointer names the rig's tracked workspace,
 	// the first of the directories gastown looks in on the host.
-	workspace, err := filepath.Rel(s.Rig, filepath.FromSlash(config.RigBeadsDirs(s.Rig)[0]))
+	redirect, err := rigRedirectTarget(s.Rig)
 	if err != nil {
-		return nil, fmt.Errorf("sandbox: rig redirect target for %s: %w", s.Rig, err)
+		return nil, err
 	}
-	add(s.Rig+"/.beads/redirect", []byte(filepath.ToSlash(workspace)+"\n"))
+	add(s.Rig+"/.beads/redirect", []byte(redirect))
 
 	// gt reads these files as they are; sanitizeFile is what keeps a token or a
 	// credential-carrying URL out of them. The rig's metadata.json is optional:

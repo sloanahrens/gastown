@@ -82,3 +82,46 @@ func TestSkeletonRedirectSetupLandsOnTheSharedBeads(t *testing.T) {
 		t.Errorf("redirect target = %q, want %q", got, want)
 	}
 }
+
+// TestRoutedRigRedirectPointsAtTheWorkspace: a routed rig whose workspace is not
+// its own .beads gets the seat's own rig's pointer; a rig with no metadata or
+// that is its own workspace gets none.
+func TestRoutedRigRedirectPointsAtTheWorkspace(t *testing.T) {
+	t.Parallel()
+	const beadsMetadata = `{"dolt_database":"be","dolt_server_host":"127.0.0.1","dolt_server_port":3307}`
+	tests := []struct {
+		name, route  string
+		files        map[string]string
+		rig          string
+		wantRedirect bool
+	}{
+		{"workspace under mayor/rig", `{"prefix":"be-","path":"beads/mayor/rig"}`, map[string]string{"beads/mayor/rig/.beads/metadata.json": beadsMetadata}, "beads", true},
+		{"workspace is the rig's own .beads", `{"prefix":"be-","path":"beads"}`, map[string]string{"beads/.beads/metadata.json": beadsMetadata}, "beads", false},
+		{"no host metadata", `{"prefix":"gh-","path":"ghost/mayor/rig"}`, nil, "ghost", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			files := minimalTown()
+			files[".beads/routes.jsonl"] += tc.route + "\n"
+			for rel, body := range tc.files {
+				files[rel] = body
+			}
+			got, err := renderTown(t, writeTown(t, files))
+			if err != nil {
+				t.Fatalf("RenderSkeleton: %v", err)
+			}
+			redirectRel := "gt/" + tc.rig + "/.beads/redirect"
+			redirect, ok := got[redirectRel]
+			if !tc.wantRedirect {
+				if ok {
+					t.Errorf("%s = %q, want no redirect", redirectRel, redirect)
+				}
+				return
+			}
+			if want := got["gt/gastown/.beads/redirect"]; string(redirect) != string(want) {
+				t.Errorf("%s = %q, want %q: the pointer the seat's own rig gets", redirectRel, redirect, want)
+			}
+		})
+	}
+}
