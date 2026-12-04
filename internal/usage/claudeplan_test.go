@@ -115,7 +115,6 @@ func TestParseStatusLineRefusesBrokenPayloads(t *testing.T) {
 	cases := map[string]string{
 		"not JSON":               `{"rate_limits":`,
 		"empty input":            ``,
-		"five_hour missing":      `{"rate_limits":{"seven_day":{"used_percentage":1,"resets_at":1}}}`,
 		"seven_day missing":      `{"rate_limits":{"five_hour":{"used_percentage":1,"resets_at":1}}}`,
 		"pct missing":            `{"rate_limits":{"five_hour":{"resets_at":1},"seven_day":{"used_percentage":1,"resets_at":1}}}`,
 		"resets missing":         `{"rate_limits":{"five_hour":{"used_percentage":1},"seven_day":{"used_percentage":1,"resets_at":1}}}`,
@@ -134,6 +133,49 @@ func TestParseStatusLineRefusesBrokenPayloads(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestParseStatusLineWeeklyOnly covers a status line that reports only the
+// seven-day window: a weekly-only reading, refusals, and SameValues.
+func TestParseStatusLineWeeklyOnly(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		doc     string
+		wantErr bool
+	}{
+		"weekly only is a reading":     {doc: `{"rate_limits":{"seven_day":{"used_percentage":23,"resets_at":1794700000}}}`},
+		"broken five_hour is refused":  {doc: `{"rate_limits":{"five_hour":{"resets_at":1},"seven_day":{"used_percentage":23,"resets_at":1794700000}}}`, wantErr: true},
+		"missing seven_day is refused": {doc: `{"rate_limits":{"five_hour":{"used_percentage":1,"resets_at":1}}}`, wantErr: true},
+		"neither window is refused":    {doc: `{"rate_limits":{}}`, wantErr: true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, ok, err := ParseStatusLine([]byte(c.doc))
+			if c.wantErr {
+				if err == nil || ok {
+					t.Fatalf("ok=%v err=%v, want a refusal", ok, err)
+				}
+				return
+			}
+			if err != nil || !ok {
+				t.Fatalf("ok=%v err=%v, want a reading", ok, err)
+			}
+			if !got.FiveHourAbsent || got.FiveHourPct != 0 || !got.FiveHourResetsAt.IsZero() {
+				t.Errorf("five-hour = absent:%v pct:%v resets:%v; want absent with zero fields", got.FiveHourAbsent, got.FiveHourPct, got.FiveHourResetsAt)
+			}
+			if got.SevenDayPct != 23 || got.SevenDayResetsAt.Unix() != 1794700000 {
+				t.Errorf("seven-day = %v, %v; want 23, epoch 1794700000", got.SevenDayPct, got.SevenDayResetsAt)
+			}
+		})
+	}
+	t.Run("SameValues tells weekly-only from full", func(t *testing.T) {
+		full := ClaudePlan{SevenDayPct: 23, SevenDayResetsAt: time.Unix(1794700000, 0).UTC()}
+		weeklyOnly := full
+		weeklyOnly.FiveHourAbsent = true
+		if weeklyOnly.SameValues(full) {
+			t.Error("SameValues = true, want false: the readings differ in FiveHourAbsent")
+		}
+	})
 }
 
 func TestParseStatusLineAcceptsPercentageBounds(t *testing.T) {
