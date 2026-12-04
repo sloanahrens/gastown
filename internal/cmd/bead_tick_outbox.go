@@ -109,8 +109,8 @@ func (v *beadVerbs) outboxResultWithTick(seat *seatOutbox, boxes []taskfile.Box,
 		existing, err = outbox.Validate(raw, notes, seat.beadID)
 	}
 	if err == nil {
-		// A TASK.md box the result already ticks must not answer as unticked, so
-		// the ticks result.json carries mark their boxes before box is found.
+		// Mark the boxes result.json already ticks first, so a box that is
+		// already ticked is not found again as an unticked one.
 		for _, i := range existing.Ticked {
 			if i >= 0 && i < len(boxes) {
 				boxes[i].Ticked = true
