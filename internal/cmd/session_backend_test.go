@@ -155,7 +155,7 @@ func TestSessionBackendForAgentCarriesForgejoPerSeat(t *testing.T) {
 }
 
 // The profile's bead_access reaches the session profile the resolver is handed,
-// and an unset value arrives as the dolt default (gt-1m0kb call site).
+// and an unset value arrives as the files default (gt-1m0kb call site).
 func TestSessionBackendForAgentCarriesBeadAccess(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -163,7 +163,7 @@ func TestSessionBackendForAgentCarriesBeadAccess(t *testing.T) {
 		set  string
 		want string
 	}{
-		{"unset arrives as the dolt default", "", config.SandboxBeadAccessDolt},
+		{"unset arrives as the files default", "", config.SandboxBeadAccessFiles},
 		{"dolt is carried", config.SandboxBeadAccessDolt, config.SandboxBeadAccessDolt},
 		{"files is carried", config.SandboxBeadAccessFiles, config.SandboxBeadAccessFiles},
 	}

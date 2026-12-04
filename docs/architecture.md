@@ -369,7 +369,7 @@ Agent definitions in `settings/config.json` name a command, a model and an envir
 
 ### Bead access
 
-A sandbox profile's `bead_access` says where the seat's task lives, and its default is `dolt`. In `dolt` mode the seat calls `bd` and reaches Dolt through the sandbox policy. In `files` mode the seat reads its task from `TASK.md`, which the spawn stages, and it writes its bead changes to an outbox. The host applies the outbox when the seat ends, and it applies an escalation in the outbox sooner, while the seat still runs. A `files` seat's settings drop the hooks that read beads. The network policy is the same in both modes, so a `files` seat can still reach Dolt today. Removing that route is the planned end state, which [Future work](#future-work) describes (`internal/config/types.go`, `internal/session/sandbox_runtime.go`).
+A sandbox profile's `bead_access` says where the seat's task lives, and its default is `files`. In `files` mode the seat reads its task from `TASK.md`, which the spawn stages, and it writes its bead changes to an outbox. In `dolt` mode, which a profile keeps as the rollback, the seat calls `bd` and reaches Dolt through the sandbox policy. The host applies the outbox when the seat ends, and it applies an escalation in the outbox sooner, while the seat still runs. A `files` seat's settings drop the hooks that read beads. The network policy is the same in both modes, so a `files` seat can still reach Dolt today. Removing that route is the planned end state, which [Future work](#future-work) describes (`internal/config/types.go`, `internal/session/sandbox_runtime.go`).
 
 ### How a polecat is isolated
 

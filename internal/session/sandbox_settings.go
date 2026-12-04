@@ -43,8 +43,7 @@ func renderSandboxSettings(raw []byte) ([]byte, error) {
 // sandbox profile names beadAccess: a file-mode seat (bead_access files) also
 // drops every hook command hooks.FileModeDropsCommand names, because such a
 // seat reads no bead and the mail and stop hooks do (gt-1m0kb, F6). Any other
-// value, including the empty string config fills with the dolt default,
-// renders exactly as renderSandboxSettings.
+// value, including the empty string, renders exactly as renderSandboxSettings.
 func renderSandboxSettingsForSeat(raw []byte, beadAccess string) ([]byte, error) {
 	if beadAccess != config.SandboxBeadAccessFiles {
 		return renderSandboxSettings(raw)
