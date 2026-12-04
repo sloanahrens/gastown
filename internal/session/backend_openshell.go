@@ -97,41 +97,44 @@ const excludeScript = `mkdir -p "$1/.git/info" && printf '%s\n' "$2" >> "$1/.git
 // start creates that one on this server, and tmux refuses a duplicate.
 const sandboxHolderSession = "boot"
 
-// sandboxMainScript is the sandbox's main process, created with --no-keep so the
-// gateway deletes the sandbox when it exits. It starts the tmux server the host's
-// exec'd commands talk to, waits for the host to start the agent's session on it,
-// and exits once the session has been seen gone, or all its panes dead, on three
-// polls in a row. A poll counts only on a positive answer: the panes were read
-// and none is alive, or tmux's server answered and has no such session. A poll
-// that reads a live pane resets that count. When tmux cannot be asked at all the
-// answer is unknown: the count is left as it is, so a transient failure never
-// deletes a live sandbox. A tmux that stays unreachable for sandboxTmuxLostPolls
-// polls in a row has lost the agent with it, and the script exits so the sandbox
+// sandboxMainScript is the sandbox's main process, created with --no-keep so
+// the gateway deletes the sandbox when it exits. It starts the tmux server the
+// host's exec'd commands talk to, waits for the host to start the agent's
+// session on it, and exits once the session has been seen gone, or all its
+// panes dead, on three polls in a row. A poll counts only on a positive
+// answer: the panes were read and none is alive, or tmux's server answered and
+// has no such session. A poll that reads a live pane resets that count. Each
+// poll reads the dead flag, exit status and signal of the panes it lists, and
+// the loop keeps the newest answer in $last so a later write can record how
+// the agent's pane ended. When tmux cannot be asked at all the answer is
+// unknown: the count is left as it is, so a transient failure never deletes a
+// live sandbox. A tmux that stays unreachable for sandboxTmuxLostPolls polls
+// in a row has lost the agent with it, and the script exits so the sandbox
 // does not outlive it. It exits 1 when the session never appears, so a launch
 // that failed after the sandbox was made also ends the sandbox.
 //
-// When the poll loop ends the script writes the sandboxEndedMarker file under the
-// home and keeps the sandbox up for the hold, so the daemon can copy the seat's
-// transcripts out before it deletes the sandbox. The loop ends on a gone session
-// or on the unreachable limit, and the hold follows either way. A script that
-// exits 1 writes no marker and holds nothing: the holder or the agent's session
-// never started, or the marker could not be written, and a missing marker tells
-// the daemon there is nothing to copy.
+// When the poll loop ends the script writes the sandboxEndedMarker file under
+// the home and keeps the sandbox up for the hold, so the daemon can copy the
+// seat's transcripts out before it deletes the sandbox. The loop ends on a
+// gone session or on the unreachable limit, and the hold follows either way. A
+// script that exits 1 writes no marker and holds nothing: the holder or the
+// agent's session never started, or the marker could not be written, and a
+// missing marker tells the daemon there is nothing to copy.
 //
-// Positional arguments: $1 the session name; $2 seconds to wait for the session
-// (default sandboxSessionWaitSeconds); $3 the poll interval in seconds (2); $4
-// the sandbox home, where the tmux session starts and the marker is written
-// (default sandboxHome); $5 the unreachable-poll limit (default
-// sandboxTmuxLostPolls); $6 the hold in seconds (default sandboxEndedHoldDefault);
-// $7 the seat's rig, $8 its polecat and $9 the bead it was slung, empty without
-// one, none of which the script reads. Only $1 and $6 through $9 are set in
-// production.
+// Positional arguments: $1 the session name; $2 seconds to wait for the
+// session (default sandboxSessionWaitSeconds); $3 the poll interval in seconds
+// (2); $4 the sandbox home, where the tmux session starts and the marker is
+// written (default sandboxHome); $5 the unreachable-poll limit (default
+// sandboxTmuxLostPolls); $6 the hold in seconds (default
+// sandboxEndedHoldDefault); $7 the seat's rig, $8 its polecat and $9 the bead
+// it was slung, empty without one, none of which the script reads. Only $1 and
+// $6 through $9 are set in production.
 const sandboxMainScript = `S="$1"; W="${2:-` + sandboxSessionWaitSeconds + `}"; P="${3:-2}"; D="${4:-` + sandboxHome + `}"; U="${5:-` + sandboxTmuxLostPolls + `}"; H="${6:-` + sandboxEndedHoldDefault + `}"; T="tmux -L ` + SandboxTmuxSocket + `"; ` +
 	`$T new-session -d -s ` + sandboxHolderSession + ` -c "$D" || exit 1; ` +
 	`i=0; until $T has-session -t "=$S" 2>/dev/null; do i=$((i+1)); [ "$i" -gt "$W" ] && exit 1; sleep 1; done; ` +
 	`gone=0; unk=0; while [ "$gone" -lt 3 ] && [ "$unk" -lt "$U" ]; do ` +
-	`if out=$($T list-panes -t "=$S" -F '#{pane_dead}' 2>/dev/null); then unk=0; ` +
-	`if printf '%s\n' "$out" | grep -qx 0; then gone=0; else gone=$((gone+1)); fi; ` +
+	`if out=$($T list-panes -t "=$S" -F '#{pane_dead} #{pane_dead_status} #{pane_dead_signal}' 2>/dev/null); then unk=0; last=$out; ` +
+	`if printf '%s\n' "$out" | grep -q '^0 '; then gone=0; else gone=$((gone+1)); fi; ` +
 	`elif $T list-sessions >/dev/null 2>&1; then unk=0; gone=$((gone+1)); ` +
 	`else unk=$((unk+1)); fi; ` +
 	`sleep "$P"; done; ` +
