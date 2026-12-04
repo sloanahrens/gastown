@@ -761,9 +761,9 @@ func TestAttentionCollector_RejectedTwice(t *testing.T) {
 	for _, it := range items {
 		byKey[it.Key] = it
 	}
-	owned, ok := byKey["rework:gt-twice"]
+	owned, ok := byKey["rework:gt-twice:2"]
 	if !ok || owned.Kind != attention.KindRejectedTwice {
-		t.Fatalf("items = %+v, want rework:gt-twice", items)
+		t.Fatalf("items = %+v, want rework:gt-twice:2", items)
 	}
 	if owned.Owner != "dipper" || owned.WaitingOn != "rework by dipper, attempt 2" {
 		t.Errorf("owned item owner %q waiting %q, want dipper and rework by dipper, attempt 2", owned.Owner, owned.WaitingOn)
@@ -772,15 +772,38 @@ func TestAttentionCollector_RejectedTwice(t *testing.T) {
 		t.Errorf("owned rejected-twice classifies as %s, want pipeline", got)
 	}
 	// Nobody owns the orphan, so it waits on a person: the act path is reachable.
-	orphan, ok := byKey["rework:gt-orphan"]
+	orphan, ok := byKey["rework:gt-orphan:2"]
 	if !ok {
-		t.Fatalf("items = %+v, want rework:gt-orphan", items)
+		t.Fatalf("items = %+v, want rework:gt-orphan:2", items)
 	}
 	if orphan.Owner != "" || orphan.WaitingOn != "" {
 		t.Errorf("orphan owner %q waiting %q, want neither", orphan.Owner, orphan.WaitingOn)
 	}
 	if got := attention.Classify(orphan); got != attention.ClassAct {
 		t.Errorf("orphan rejected-twice classifies as %s, want act", got)
+	}
+
+	// The count is part of the key, so an ack of this round must not hide the
+	// next one (gt-r1dek8): ack the two-rejection item, then reject the same
+	// bead once more and look for a new, unacked item.
+	if err := attention.Acknowledge(f.d.config.TownRoot, "rework:gt-twice:2", now); err != nil {
+		t.Fatalf("Acknowledge: %v", err)
+	}
+	f.src.rework = func(context.Context, string) ([]*beads.Issue, error) {
+		return []*beads.Issue{
+			{ID: "gt-twice", Status: "open", UpdatedAt: "t5", Assignee: "dipper", Notes: reworkNotes(3)},
+		}, nil
+	}
+	next := f.collect(t, f.src.collectRejectedTwice)
+	if len(next) != 1 || next[0].Key != "rework:gt-twice:3" {
+		t.Fatalf("items = %+v, want one rework:gt-twice:3 item", next)
+	}
+	acks, err := attention.ReadAcks(f.d.config.TownRoot)
+	if err != nil {
+		t.Fatalf("ReadAcks: %v", err)
+	}
+	if attention.AckedKey(acks, next[0].Key) {
+		t.Errorf("acks = %+v, want the three-rejection item unacked", acks.Acks)
 	}
 
 	// Once the bead lands it is closed, so the read stops listing it.

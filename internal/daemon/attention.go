@@ -1828,8 +1828,10 @@ func (s *attentionSources) logEscalationOnce(logged map[string]string, escID, co
 // collectRejectedTwice raises one item per actionable rework bead whose notes
 // record at least attentionRejectedTwice MERGE REJECTION blocks: the landing
 // loop has refused it twice, so the next round is a polecat session and a gate
-// run spent on a bead that is not converging (gt-28ibg). It clears when the
-// bead lands or closes, because the read lists open, actionable beads only.
+// run spent on a bead that is not converging (gt-28ibg). The key carries the
+// rejection count, so an ack covers one round and the next rejection is a new
+// item (gt-r1dek8). It clears when the bead lands or closes, because the read
+// lists open, actionable beads only.
 //
 // The notes are read with one bd show per candidate, cached by updated_at:
 // the list carries no notes, and a bead that has not changed since the last
@@ -1861,7 +1863,7 @@ func (s *attentionSources) collectRejectedTwice(ctx context.Context) ([]attentio
 				waiting = fmt.Sprintf("rework by %s, attempt %d", owner, n)
 			}
 			out = append(out, attention.Item{
-				Key:       "rework:" + is.ID,
+				Key:       fmt.Sprintf("rework:%s:%d", is.ID, n),
 				Kind:      attention.KindRejectedTwice,
 				Severity:  attention.SeverityHigh,
 				Rig:       rig,
