@@ -1,0 +1,70 @@
+package cmd
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/steveyegge/gastown/internal/outbox"
+)
+
+// seatResultCap is outbox's cap on result.json (maxResultBytes), repeated here
+// because the outbox package keeps it unexported.
+const seatResultCap = 64 << 10
+
+// seatResultWire is the part of result.json the Stop hook decides from.
+type seatResultWire struct {
+	Status     string `json:"status"`
+	Submission *struct {
+		Head string `json:"head"`
+	} `json:"submission"`
+}
+
+// readFileSeatResult reads and decodes a file-mode seat's outbox result.json
+// under seatRoot. It answers the status and submission head, with reason "" when
+// the file decodes as one JSON object (the head is "" when there is no
+// submission); any other case answers a reason naming what was found.
+func readFileSeatResult(seatRoot string) (status, submissionHead, reason string) {
+	path := filepath.Join(seatRoot, outbox.Dir, outbox.ResultFile)
+	// Stat before open: opening a FIFO in place would block, and a stat tells it
+	// apart without opening it.
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return "", "", "result.json is absent"
+	}
+	if err == nil && !info.Mode().IsRegular() {
+		return "", "", "result.json is unreadable: not a regular file"
+	}
+	raw, err := readCapped(path)
+	if err != nil {
+		return "", "", "result.json is unreadable: " + err.Error()
+	}
+	if len(raw) > seatResultCap {
+		return "", "", fmt.Sprintf("result.json is more than the %d-byte cap", seatResultCap)
+	}
+	var wire *seatResultWire
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return "", "", "result.json does not decode as one JSON object: " + err.Error()
+	}
+	if wire == nil {
+		return "", "", "result.json is null, not one JSON object"
+	}
+	if wire.Submission != nil {
+		submissionHead = wire.Submission.Head
+	}
+	return wire.Status, submissionHead, ""
+}
+
+// readCapped reads at most one byte past the cap from path. A file over the cap
+// is then seen as over it, even one that grew after it was stat'd, and the read
+// takes at most that much memory.
+func readCapped(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, seatResultCap+1))
+}
