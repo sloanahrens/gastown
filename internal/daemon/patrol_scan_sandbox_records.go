@@ -492,6 +492,14 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 			return err.Error()
 		}
 		if fields != nil && strings.TrimSpace(fields.HookBead) != "" {
+			// A seat that ended after a good gt done still hooks its bead until it
+			// lands, and a file-mode seat's submission reaches the bead only by this
+			// apply: without it the bead never gets its ready-to-land label and the
+			// scan restarts the seat as dead (gt-soi3ie, gt-jzn2z4). The caller
+			// holds the seat lock (endHeldSandbox), as the landing's end does. The
+			// apply's reason is logged by gt-1r2ey0; the sandbox and the record are
+			// kept either way.
+			_ = h.applyEndedSeatOutbox(rec, fields.HookBead)
 			return "hook_bead=" + fields.HookBead + " is still set"
 		}
 		if reason := h.copySeatOutboxFor(rec); reason != "" {
