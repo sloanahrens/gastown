@@ -262,7 +262,7 @@ func readDaemonConfig(path string) (map[string]any, error) {
 	}
 	// The loader reports an offset into the file's bytes, so it validates the
 	// bytes this read returned, and the tree comes from those same bytes.
-	if _, err := validateDaemonConfigDocument(path, data); err != nil {
+	if _, _, err := validateDaemonConfigDocument(path, data); err != nil {
 		return nil, err
 	}
 	return config.DecodeRawJSON(path, data)
@@ -272,17 +272,26 @@ func readDaemonConfig(path string) (map[string]any, error) {
 // settings/config.json document: the kernel load and the one daemon patrol
 // validator, which includes the container_off step audit. Nothing here is a
 // second copy of a daemon check (gt-yjzepk.4).
-func validateDaemonConfigDocument(path string, data []byte) (*config.TownSettings, error) {
-	settings, _, err := townconfig.ValidateSettingsDocument(path, data)
+func validateDaemonConfigDocument(path string, data []byte) (*config.TownSettings, []config.Seat, error) {
+	settings, seats, err := townconfig.ValidateSettingsDocument(path, data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if settings.Daemon != nil {
 		if err := config.ValidateDaemonPatrolConfig(settings.Daemon); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, nil, fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	return settings, nil
+	return settings, seats, nil
+}
+
+// beadAccessByProfile maps each sandbox profile of settings to its bead_access.
+func beadAccessByProfile(settings *config.TownSettings) map[string]string {
+	access := make(map[string]string, len(settings.Sandboxes))
+	for name, profile := range settings.Sandboxes {
+		access[name] = profile.BeadAccess
+	}
+	return access
 }
 
 // applyDaemonConfigChange applies change to the file's document under its lock. A
@@ -318,9 +327,20 @@ func applyDaemonConfigChange(e configDaemonEnv, label string, change func(tree m
 		// A tree decoded from JSON, with values parsed the same way, always
 		// encodes.
 		data, _ := json.Marshal(newTree)
-		settings, err := validateDaemonConfigDocument(path, data)
+		settings, seats, err := validateDaemonConfigDocument(path, data)
 		if err != nil {
 			return err
+		}
+		// A first write has nothing to compare. An old document the loader
+		// refuses leaves its profiles unknown, so it refuses the change (gt-x9shtm).
+		if exists {
+			oldSettings, _, err := validateDaemonConfigDocument(path, *cur)
+			if err != nil {
+				return err
+			}
+			if err := refuseBeadAccessChange(beadAccessByProfile(oldSettings), beadAccessByProfile(settings), seats); err != nil {
+				return err
+			}
 		}
 		if err := refuseNewLiteralSecrets(path, oldTree, newTree, settings); err != nil {
 			return err
