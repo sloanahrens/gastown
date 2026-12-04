@@ -1952,8 +1952,8 @@ const (
 )
 
 // SandboxBeadAccessDefault is the mode a profile that names no bead_access
-// runs in: file mode, filled by WithDefaults and read by anything that sees an
-// unset value (gt-dy02ob).
+// runs in: file mode, the value WithDefaults fills for an unset bead_access
+// (gt-dy02ob).
 const SandboxBeadAccessDefault = SandboxBeadAccessFiles
 
 // forgejoPolecatProvider is the gateway provider profile that binds Forgejo

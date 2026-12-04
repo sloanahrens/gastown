@@ -712,7 +712,7 @@ func TestPoolShowFilesModeFollowsTheDefault(t *testing.T) {
 		},
 		{
 			name:      "seat with no sandbox prints no mode text",
-			sandboxes: `{"dolt-box":{"image":"i","policy":"p","bead_access":"dolt"}}`,
+			sandboxes: `{"dolt-box":{"image":"i","policy":"p","gateway":"k8s","bead_access":"dolt"}}`,
 			seats:     `{"claude-sonnet":{"cap":2}}`,
 			want:      "claude-sonnet  0/2  open\n",
 		},
