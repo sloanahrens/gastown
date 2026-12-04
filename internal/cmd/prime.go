@@ -389,6 +389,7 @@ func primeFileModeTaskSection(ctx RoleContext, work primeWork) string {
 	var b strings.Builder
 	b.WriteString("\n## 🚨 AUTONOMOUS WORK MODE 🚨\n\n")
 	fmt.Fprintf(&b, "This seat is in file mode: its assignment is the task file at %s, and it has no bead access.\n\n", work.taskPath)
+	fmt.Fprintf(&b, "Hook output is shown to you cut to a short preview: before anything else run `cat %s` and read the whole file, its Constraints and Acceptance sections included.\n\n", work.taskPath)
 	fmt.Fprintf(&b, "1. Announce: \"%s\" (ONE line, no elaboration)\n", buildRoleAnnouncement(ctx))
 	b.WriteString("2. Work the task below in order - it is the whole assignment\n")
 	if ctx.Role == RolePolecat {
