@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
 // overseerBacklog counts the ready beads waiting for a polecat seat. The board
@@ -20,6 +22,21 @@ func overseerBacklog(board func() specBoardRead) (int, error) {
 		return 0, fmt.Errorf("reading the ready board: %s", strings.Join(read.Errors, "; "))
 	}
 	return len(read.Candidates), nil
+}
+
+// countUnheldCandidates is the number of ready candidates no live sandbox
+// record holds: the dispatcher skips a candidate whose id a record's branch
+// names (specdispatch.LiveSeatHold), so the overseer beat's backlog must not
+// count it (gt-ic2vsw). gt-abc is counted while a record names gt-abcd, because
+// the hold matches a whole id token and not a shared prefix.
+func countUnheldCandidates(candidates []specCandidate, records []session.SandboxRecord) int {
+	n := 0
+	for _, c := range candidates {
+		if _, held := specdispatch.LiveSeatHold(c.Spec.ID, records); !held {
+			n++
+		}
+	}
+	return n
 }
 
 // overseerBoard builds the ready board the backlog counter reads: the held
