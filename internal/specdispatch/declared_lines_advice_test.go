@@ -19,7 +19,7 @@ func declaredLinesSpec(size string, labels ...string) Spec {
 // added lines than its band's median gets one line naming the median and the
 // refusal gt done applies, twice the median; a declaration at or above the
 // median, a missing label, a missing or unparsable Change line, and minutes
-// outside the table get none. The median is 109 at 9.8 minutes and 67 at 8.
+// outside the table get none. The median is 99 at 9.8 minutes and 66 at 8.
 func TestDeclaredLinesAdvice(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -29,11 +29,11 @@ func TestDeclaredLinesAdvice(t *testing.T) {
 		want   string
 	}{
 		{"30 declared at 9.8 minutes", "Change: at most 30 added lines.", []string{"sp-minutes:9.8"},
-			"the Change line declares 30 added lines; beads estimated at 9.8 minutes landed with a median of 109: this is advice, declare the lines you count; gt done refuses past 218 added lines"},
+			"the Change line declares 30 added lines; beads estimated at 9.8 minutes landed with a median of 99: this is advice, declare the lines you count; gt done refuses past 198 added lines"},
 		{"35 declared at 8 minutes", "Change: at most 35 added lines.", []string{"sp-minutes:8"},
-			"the Change line declares 35 added lines; beads estimated at 8.0 minutes landed with a median of 67: this is advice, declare the lines you count; gt done refuses past 134 added lines"},
-		{"67 declared at the median at 8 minutes", "Change: at most 67 added lines.", []string{"sp-minutes:8"}, ""},
-		{"109 declared at the median at 9.8 minutes", "Change: at most 109 added lines.", []string{"sp-minutes:9.8"}, ""},
+			"the Change line declares 35 added lines; beads estimated at 8.0 minutes landed with a median of 66: this is advice, declare the lines you count; gt done refuses past 132 added lines"},
+		{"66 declared at the median at 8 minutes", "Change: at most 66 added lines.", []string{"sp-minutes:8"}, ""},
+		{"99 declared at the median at 9.8 minutes", "Change: at most 99 added lines.", []string{"sp-minutes:9.8"}, ""},
 		{"227 declared at 9.8 minutes", "Change: at most 227 added lines.", []string{"sp-minutes:9.8"}, ""},
 		{"no label", "Change: at most 30 added lines.", nil, ""},
 		{"no change line", "one worker, one landing.", []string{"sp-minutes:9.8"}, ""},

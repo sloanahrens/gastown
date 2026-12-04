@@ -12,10 +12,10 @@ func TestLandedLinesFindsTheBand(t *testing.T) {
 	}{
 		{0, LinesBand{0, 5, 70, 2, 4, 9, 27}},
 		{4.99, LinesBand{0, 5, 70, 2, 4, 9, 27}},
-		{5, LinesBand{5, 7, 293, 10, 30, 64, 101}},
-		{7, LinesBand{7, 9, 721, 38, 67, 119, 236}},
-		{9, LinesBand{9, 10, 647, 58, 109, 216, 454}},
-		{10, LinesBand{10, 12, 489, 111, 246, 468, 794}},
+		{5, LinesBand{5, 7, 153, 8, 30, 49, 60}},
+		{7, LinesBand{7, 9, 685, 45, 66, 94, 131}},
+		{9, LinesBand{9, 10, 529, 70, 99, 134, 174}},
+		{10, LinesBand{10, 12, 100, 100, 140, 183, 230}},
 		{12, LinesBand{12, 16, 76, 139, 256, 475, 859}},
 		{15.99, LinesBand{12, 16, 76, 139, 256, 475, 859}},
 	} {
@@ -45,9 +45,9 @@ func TestLineFloor(t *testing.T) {
 		want   int
 		found  bool
 	}{
-		{[]string{"sp-minutes:8"}, 67, true},
-		{[]string{"sp-minutes:9.5"}, 109, true},
-		{[]string{"sp-minutes:10.5"}, 246, true},
+		{[]string{"sp-minutes:8"}, 66, true},
+		{[]string{"sp-minutes:9.5"}, 99, true},
+		{[]string{"sp-minutes:10.5"}, 140, true},
 		{[]string{"sp:5", "bird-filed"}, 0, false},
 		{[]string{"sp-minutes:abc"}, 0, false},
 		{[]string{"sp-minutes:8", "sp-minutes:9.5"}, 0, false},
