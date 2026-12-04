@@ -1349,11 +1349,11 @@ func promotions(in Inputs) []Field {
 
 // promoteField is one rig's verdict: RED when the two mains diverged, DEGRADED
 // when the last promotion failed or a green candidate has waited past
-// PromoteWait, and otherwise green with the lag GitHub is behind by. A
-// release-driven rig is never judged by the wait: its candidate awaits the
-// next release. A question the record cannot answer — a rig that never
-// promoted, a candidate with no verdict time — is UNKNOWN with its reason
-// rather than red.
+// PromoteWait, and otherwise green with the lag GitHub is behind by. A rig
+// nobody has promoted to yet reads as a pending first promotion (firstPromotion).
+// A release-driven rig is never judged by the wait: its candidate awaits the
+// next release. A question the record cannot answer — a candidate with no
+// verdict time, a failed read — is UNKNOWN with its reason rather than red.
 func promoteField(in Inputs, p RigPromotion) Field {
 	switch {
 	case p.Err != nil:
@@ -1370,7 +1370,7 @@ func promoteField(in Inputs, p RigPromotion) Field {
 		return Field{Name: FieldPromote, Rig: p.Rig, Tag: Recorded, Verdict: Red, Value: "diverged",
 			Detail: fmt.Sprintf("%s is not an ancestor of the green commit %s; reconcile the two by hand", where, short(p.Green))}
 	case p.LastPromoted == "":
-		return unknown(FieldPromote, p.Rig, "", errors.New("never promoted to the target"))
+		return firstPromotion(in, p)
 	case p.Green == "":
 		return unknown(FieldPromote, p.Rig, "", errors.New("no green verdict recorded"))
 	}
@@ -1400,6 +1400,27 @@ func promoteField(in Inputs, p RigPromotion) Field {
 	if waited := in.Now.Sub(p.GreenAt); in.Thresholds.PromoteWait > 0 && waited >= in.Thresholds.PromoteWait {
 		f.Verdict = Degraded
 		f.Detail = fmt.Sprintf("green %s unpromoted for %s", short(p.Green), Short(waited))
+	}
+	return f
+}
+
+// firstPromotion reads a rig nobody has promoted to as NEW and green while its
+// first candidate is pending, so a new promote target does not hold the probe
+// back (gt-of8m17). The wait still degrades it unless the rig is release-driven.
+func firstPromotion(in Inputs, p RigPromotion) Field {
+	f := Field{Name: FieldPromote, Rig: p.Rig, Tag: New, Verdict: Green, Value: "never promoted"}
+	switch waited := in.Now.Sub(p.GreenAt); {
+	case p.Green == "":
+		f.Detail = "awaiting the first green verdict"
+	case p.ReleaseDriven:
+		f.Detail = "awaiting the first release"
+	case p.GreenAt.IsZero():
+		return unknown(FieldPromote, p.Rig, "", fmt.Errorf("no verdict time for the green commit %s", short(p.Green)))
+	case in.Thresholds.PromoteWait > 0 && waited >= in.Thresholds.PromoteWait:
+		return Field{Name: FieldPromote, Rig: p.Rig, Tag: Recorded, Verdict: Degraded, Value: "never promoted",
+			Detail: fmt.Sprintf("green %s unpromoted for %s; never promoted", short(p.Green), Short(waited))}
+	default:
+		f.Detail = "awaiting the first promotion"
 	}
 	return f
 }
