@@ -656,6 +656,45 @@ func TestPoolPinnedOnlySeatShowsAndSurvivesSet(t *testing.T) {
 	}
 }
 
+// poolFilesModePage is the seat-map page for settings in a town of its own, read
+// with no live counts (gt-kupnj9).
+func poolFilesModePage(t *testing.T, settings string) string {
+	t.Helper()
+	root := poolTestTown(t, settings, "")
+	ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runPoolSeatMapShow(&out, root, ts, time.Now(), poolShowLive{ok: true}); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+// show says a file-mode seat after its pinned-only part: a file-mode seat has no
+// tick path, so the page must say so (gt-kupnj9).
+func TestPoolShowFilesMode(t *testing.T) {
+	t.Parallel()
+	settings := `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"},"deepseek-flash":{"command":"claude"}},"sandboxes":{"files-box":{"image":"i","policy":"p","bead_access":"files"}},"polecat_pool":{"seats":{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"files-box"},"deepseek-flash":{"cap":1,"pinned_only":true,"backend":"openshell","sandbox":"files-box"}}}}`
+	got := poolFilesModePage(t, settings)
+	for _, want := range []string{"claude-sonnet   0/2  open, files mode\n", "deepseek-flash  0/1  open, pinned-only, files mode\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("show output lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+// A seat in the default mode, or with no sandbox, prints no mode text (gt-kupnj9).
+func TestPoolShowDefaultModeSeatsPrintNoModeText(t *testing.T) {
+	t.Parallel()
+	settings := `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"},"claude-haiku":{"command":"claude"},"deepseek-flash":{"command":"claude"}},"sandboxes":{"dolt-box":{"image":"i","policy":"p"},"explicit-dolt":{"image":"i","policy":"p","bead_access":"dolt"}},"polecat_pool":{"seats":{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"dolt-box"},"claude-haiku":{"cap":1},"deepseek-flash":{"cap":1,"backend":"openshell","sandbox":"explicit-dolt"}}}}`
+	got := poolFilesModePage(t, settings)
+	if !strings.Contains(got, "claude-haiku    0/1  open\n") || strings.Contains(got, "mode") {
+		t.Errorf("show lacks the sandboxless seat's plain line or prints mode text:\n%s", got)
+	}
+}
+
 // A picture that could not be read is no count: show names the caps and the
 // total cap rather than inventing a zero (gt-bc9b6).
 func TestPoolShowSeatMapNamesTheCapsWithoutARoster(t *testing.T) {
