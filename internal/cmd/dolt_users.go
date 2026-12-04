@@ -285,9 +285,10 @@ var doltUsersCmd = &cobra.Command{
 password is empty.
 
 Each line names one account as user@host and prints "password: empty" or
-"password: set". Then "town credential file: absent" or "town credential file:
-present, user <name>" tells whether the town's credential file is there, and
-one summary line counts the accounts and the empty passwords among them.
+"password: set". The line after the accounts is either
+"town credential file: absent" or "town credential file: present, user <name>",
+which tells whether the town's credential file is there. One summary line then
+counts the accounts and the empty passwords among them.
 
 The command asks the server to compare each authentication string with the
 empty string, so the string itself is never read, printed or logged.

@@ -71,6 +71,7 @@ func TestDoltUsersPrintsEachAccount(t *testing.T) {
 
 	want := "root@%        password: empty\n" +
 		"app@10.0.0.1  password: set\n" +
+		"town credential file: absent\n" +
 		"2 accounts, 1 with an empty password\n"
 	if got := out.String(); got != want {
 		t.Errorf("output =\n%q\nwant\n%q", got, want)
@@ -128,7 +129,23 @@ func TestDoltUsersSummaryCountsOneAccount(t *testing.T) {
 	if err := runDoltUsers(context.Background(), usersDeps(&out, reader), false); err != nil {
 		t.Fatalf("runDoltUsers: %v", err)
 	}
-	want := "root@%  password: set\n1 account, none with an empty password\n"
+	want := "root@%  password: set\ntown credential file: absent\n1 account, none with an empty password\n"
+	if got := out.String(); got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+// A control character in an account name is printed as a space, so a server
+// name cannot move the cursor or set the title of the terminal it lands in.
+func TestDoltUsersSanitizesControlCharactersInAccountNames(t *testing.T) {
+	t.Parallel()
+	reader := &fakeUsersReader{accounts: []doltUserAccount{{User: "ro\x07ot", Host: "%"}}}
+	var out bytes.Buffer
+
+	if err := runDoltUsers(context.Background(), usersDeps(&out, reader), false); err != nil {
+		t.Fatalf("runDoltUsers: %v", err)
+	}
+	want := "ro ot@%  password: set\ntown credential file: absent\n1 account, none with an empty password\n"
 	if got := out.String(); got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
