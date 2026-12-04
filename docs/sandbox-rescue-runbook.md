@@ -8,6 +8,7 @@ volume on its node. The volume name, node and commit ids below belong to the 202
 gt-cheedo (bead gt-o9qmfe); step 1 reads the seat's own volume and node, and step 3 its commits and transcripts.
 Since gt-5uf21m a file-mode seat's Stop hook ends the session about a minute after `gt done` once its own outbox shows the submission at HEAD, so a file-mode seat still running 20 minutes after `gt done` is a defect to file as a bead, not a seat to rescue by hand.
 The patrol's record pass applies an ended file-mode seat's outbox to its bead before landing (gt-nlauy8), so a seat whose finished work waits only in its sandbox outbox is not a seat to rescue: the bead carries its READY TO LAND block and ready-to-land label within one patrol pass after the seat ends, and the landing worker takes it from there.
+The pinned-only pool seat sbx-haiku-files takes only a bead labelled agent:sbx-haiku-files, and every other bead goes to the ordinary seats.
 
 The operator's shell on the Mac runs steps 1 to 4, and has the `colima-gt-sbx` docker context; the PVC copy and bundle stay under `~/gt/.runtime/rescue`. The daemon pod runs what the Mac's `gt` wrapper sends it and holds the `openshell` gateway, so the pod commands in step 5 carry only pod paths. The overseer runs every step; a bird session may run steps 1 to 3, and step 4 only when the overseer says so. Step 5 is the overseer's, after step 4's read-back.
 
