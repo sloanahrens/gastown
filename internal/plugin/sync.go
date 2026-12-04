@@ -230,6 +230,36 @@ func DirHash(dir string) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
+// driftHash is DirHash for the drift report: the directory bin directly under
+// dir is skipped, so a built binary the source does not carry is not drift
+// (gt-0wbp2t). dirsMatch keeps DirHash, so the sync still ships a rebuilt bin.
+func driftHash(dir string) string {
+	h := sha256.New()
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		if d.IsDir() && rel == "bin" {
+			return filepath.SkipDir
+		}
+		h.Write([]byte(rel))
+		if d.IsDir() {
+			return nil
+		}
+		data, err := os.ReadFile(path) //nolint:gosec // G304: walking trusted plugin directory
+		if err != nil {
+			return err
+		}
+		h.Write(data)
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
 // copyDir recursively copies a directory, replacing the destination atomically.
 // It copies to a temp directory in the same parent, then swaps via rename.
 func copyDir(src, dst string) error {
@@ -421,8 +451,8 @@ func DetectDrift(sourceDir, targetDir string) (*DriftReport, error) {
 		}
 		delete(tgtPlugins, entry.Name())
 
-		srcHash := DirHash(srcDir)
-		dstHash := DirHash(dstDir)
+		srcHash := driftHash(srcDir)
+		dstHash := driftHash(dstDir)
 		if srcHash != dstHash {
 			report.Drifted = append(report.Drifted, DriftEntry{
 				Name:       entry.Name(),

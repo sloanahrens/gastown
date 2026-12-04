@@ -341,6 +341,98 @@ func TestDetectDrift_ExtraInTarget(t *testing.T) {
 	}
 }
 
+// driftOf is DetectDrift over two plugin roots, failing the test on error.
+func driftOf(t *testing.T, srcDir, dstDir string) *DriftReport {
+	t.Helper()
+	report, err := DetectDrift(srcDir, dstDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return report
+}
+
+// writeDriftFile writes content to path, creating its parent directories.
+func writeDriftFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A runtime copy holding a build the source lacks is in sync: only bin/ differs.
+func TestDriftHashIgnoresBin(t *testing.T) {
+	t.Parallel()
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	manifest := "+++\nname = \"p\"\n+++\n"
+	createTestPlugin(t, srcDir, "p", manifest, nil)
+	writePluginBinary(t, dstDir, "p", manifest, "built")
+
+	if report := driftOf(t, srcDir, dstDir); report.HasDrift() {
+		t.Errorf("HasDrift = true, Drifted = %v; want a bin-only difference in sync", report.Drifted)
+	}
+}
+
+// A differing file outside bin/ is drift even when bin/ matches.
+func TestDriftHashIgnoresBinOutsideFileStillHashed(t *testing.T) {
+	t.Parallel()
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	writePluginBinary(t, srcDir, "p", "+++\nname = \"p\"\n+++\nv2", "same")
+	writePluginBinary(t, dstDir, "p", "+++\nname = \"p\"\n+++\nv1", "same")
+
+	if report := driftOf(t, srcDir, dstDir); len(report.Drifted) != 1 || report.Drifted[0].Name != "p" {
+		t.Errorf("Drifted = %v, want p", report.Drifted)
+	}
+}
+
+// Only the bin directly under a plugin is skipped: a bin nested deeper is hashed.
+func TestDriftHashIgnoresBinNestedBinStillHashed(t *testing.T) {
+	t.Parallel()
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	manifest := "+++\nname = \"p\"\n+++\n"
+	createTestPlugin(t, srcDir, "p", manifest, nil)
+	createTestPlugin(t, dstDir, "p", manifest, nil)
+	writeDriftFile(t, filepath.Join(srcDir, "p", "sub", "bin", "x"), "a")
+	writeDriftFile(t, filepath.Join(dstDir, "p", "sub", "bin", "x"), "b")
+
+	if report := driftOf(t, srcDir, dstDir); len(report.Drifted) != 1 || report.Drifted[0].Name != "p" {
+		t.Errorf("Drifted = %v, want p", report.Drifted)
+	}
+}
+
+// A file driftHash cannot read empties the source hash, so the plugin reads as
+// drift rather than as in sync.
+func TestDriftHashIgnoresBinUnreadableFileReadsAsDrift(t *testing.T) {
+	t.Parallel()
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	manifest := "+++\nname = \"p\"\n+++\n"
+	createTestPlugin(t, srcDir, "p", manifest, nil)
+	createTestPlugin(t, dstDir, "p", manifest, nil)
+	if err := os.Symlink("missing", filepath.Join(srcDir, "p", "dangling")); err != nil {
+		t.Fatal(err)
+	}
+
+	if report := driftOf(t, srcDir, dstDir); len(report.Drifted) != 1 || report.Drifted[0].SourceHash != "" {
+		t.Errorf("Drifted = %v, want p with an empty source hash", report.Drifted)
+	}
+}
+
+// A directory driftHash cannot walk empties the hash, so the plugin reads as
+// drift. A missing directory fails the walk at its root for any user, root
+// included, so the row needs no chmod and no skip.
+func TestDriftHashIgnoresBinMissingDirReadsEmpty(t *testing.T) {
+	t.Parallel()
+	if got := driftHash(filepath.Join(t.TempDir(), "absent")); got != "" {
+		t.Errorf("driftHash(missing dir) = %q, want the empty hash", got)
+	}
+}
+
 // buildCall is one call a fake build-checkout resolver received.
 type buildCall struct{ townRoot, rig, rev string }
 
