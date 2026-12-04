@@ -61,6 +61,17 @@ func TestSlingGiveBackReason(t *testing.T) {
 			reason: "image-drift",
 		},
 		{
+			name:   "a seat name still held by a sandbox",
+			err:    fmt.Errorf("starting session: %w", session.ErrSandboxNameHeld),
+			reason: "seat name still held",
+		},
+		{
+			// The sentinel is what buys the give-back: the same text without
+			// it is a failure the town cannot place, and keeps its count.
+			name: "a held seat name with no sentinel",
+			err:  errors.New("starting session: the gateway still holds a sandbox of the seat's name"),
+		},
+		{
 			name:   "a session sentinel",
 			err:    fmt.Errorf("starting polecat session: %w", polecat.ErrSessionRunning),
 			reason: "session",
