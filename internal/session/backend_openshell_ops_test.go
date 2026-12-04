@@ -193,12 +193,39 @@ func TestOpenShellOpsProgressSampleTranscriptReadFailureIsUnknown(t *testing.T) 
 
 func TestOpenShellOpsProgressSampleReportsNoSession(t *testing.T) {
 	t.Parallel()
-	b, _ := opsBackend(t, &sandbox.Fake{}, newSandboxProbe(t, false))
-
-	res := b.ProgressSample(openshellTestSession, liveness.Input{Now: time.Unix(1760000200, 0)})
-
-	if res.Verdict != liveness.Dead || res.Reason != liveness.ReasonNoSession {
-		t.Fatalf("result = %v %q, want dead %q", res.Verdict, res.Reason, liveness.ReasonNoSession)
+	// A Dead answer over a non-terminal gateway phase names the phase, so a
+	// seat the gateway still calls Ready is told from one whose sandbox is gone
+	// (gt-1qx6lm).
+	tests := []struct {
+		name        string
+		fake        *sandbox.Fake
+		withSession bool
+		probe       liveness.Probe
+		wantVerdict liveness.Verdict
+		wantReason  string
+		wantDead    int
+	}{
+		{name: "dead names the gateway phase", fake: &sandbox.Fake{Reply: map[string]string{"get": openshellReadyReply}}, wantVerdict: liveness.Dead, wantReason: liveness.ReasonNoSession + "; sandbox phase Ready", wantDead: 1},
+		{name: "dead keeps the plain reason when the phase read fails", fake: &sandbox.Fake{Err: map[string]error{"get": errors.New("exit status 1")}}, wantVerdict: liveness.Dead, wantReason: liveness.ReasonNoSession, wantDead: 1},
+		{name: "dead keeps the plain reason when the gateway says nothing", fake: &sandbox.Fake{}, wantVerdict: liveness.Dead, wantReason: liveness.ReasonNoSession, wantDead: 1},
+		{name: "an unanswered tmux keeps its reason", fake: &sandbox.Fake{Reply: map[string]string{"get": openshellReadyReply}}, probe: unansweredProbe{err: errors.New("sandbox is not ready")}, wantVerdict: liveness.Unknown, wantReason: "session query failed"},
+		{name: "an answering tmux keeps its reason", fake: &sandbox.Fake{}, withSession: true, wantVerdict: liveness.Alive, wantReason: "baseline sample"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, _ := opsBackend(t, tt.fake, newSandboxProbe(t, tt.withSession))
+			if tt.probe != nil {
+				b.probe = func(string) liveness.Probe { return tt.probe }
+			}
+			res := b.ProgressSample(openshellTestSession, liveness.Input{Now: time.Unix(1760000200, 0)})
+			if res.Verdict != tt.wantVerdict || res.Reason != tt.wantReason {
+				t.Fatalf("result = %v %q, want %v %q", res.Verdict, res.Reason, tt.wantVerdict, tt.wantReason)
+			}
+			if tt.wantDead > 0 && (res.Sample == nil || res.Sample.DeadSamples != tt.wantDead) {
+				t.Fatalf("sample = %+v, want %d dead samples", res.Sample, tt.wantDead)
+			}
+		})
 	}
 }
 
