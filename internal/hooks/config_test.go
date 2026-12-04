@@ -1575,9 +1575,10 @@ func gtInvokedWith(command string) string {
 }
 
 // TestNoBeadAccessFileModeDropsCommand pins the predicate a file-mode seat's
-// settings render uses (gt-1m0kb F6): only the mail check, the mail inbox and
-// the bead-reading stop hook are named after any leading NAME=value
-// assignments are skipped; every guard, prime and the nudge drain are not.
+// settings render uses (gt-1m0kb F6): only the mail check and the mail inbox
+// are named, after any leading NAME=value assignments are skipped. The stop
+// hook reads no bead, so it is kept; every guard, prime and the nudge drain
+// are kept too.
 func TestNoBeadAccessFileModeDropsCommand(t *testing.T) {
 	t.Parallel()
 	for command, want := range map[string]bool{
@@ -1585,8 +1586,8 @@ func TestNoBeadAccessFileModeDropsCommand(t *testing.T) {
 		"/usr/local/bin/gt mail check --inject":    true,
 		"gt mail inbox":                            true,
 		"/Users/x/.local/bin/gt mail inbox":        true,
-		"gt tap polecat-stop-check":                true,
-		"/usr/local/bin/gt tap polecat-stop-check": true,
+		"gt tap polecat-stop-check":                false,
+		"/usr/local/bin/gt tap polecat-stop-check": false,
 		"FOO=1 gt mail inbox":                      true,
 		"FOO=1 BAR=2 gt mail check --inject":       true,
 		"FOO=1 gt prime --hook":                    false,
@@ -1613,9 +1614,9 @@ func TestNoBeadAccessFileModeDropsCommand(t *testing.T) {
 }
 
 // TestNoBeadAccessFileModeHookSetKeepsEveryGuard pins gt-1m0kb F6 against the
-// real polecat hook set: a file-mode seat loses exactly the mail check and the
-// stop hook, and keeps every guard (guards make no bead call), the prime hook
-// and the nudge drain.
+// real polecat hook set: a file-mode seat loses exactly the mail check, and
+// keeps the stop hook (it reads no bead), every guard (guards make no bead
+// call), the prime hook and the nudge drain.
 func TestNoBeadAccessFileModeHookSetKeepsEveryGuard(t *testing.T) {
 	t.Parallel()
 	home := configHome{home: t.TempDir()}
@@ -1637,7 +1638,7 @@ func TestNoBeadAccessFileModeHookSetKeepsEveryGuard(t *testing.T) {
 		}
 	}
 
-	wantDropped := []string{"gt mail check --inject", "gt tap polecat-stop-check"}
+	wantDropped := []string{"gt mail check --inject"}
 	slices.Sort(dropped)
 	if !slices.Equal(dropped, wantDropped) {
 		t.Errorf("file-mode seat drops %q, want exactly %q", dropped, wantDropped)
