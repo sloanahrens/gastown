@@ -5,7 +5,7 @@ failed, suspended, or stays outside Ready (Provisioning included), and before an
 `openshell sandbox delete` of it. `openshell sandbox start` refuses an Error sandbox and
 `openshell sandbox exec` needs a running pod, so the commits are reached through the workspace
 volume on its node. The volume name, node and commit ids below belong to the 2026-11-19 rescue of
-gt-cheedo (bead gt-o9qmfe); step 1 reads the seat's own volume and node, and step 3 its commits.
+gt-cheedo (bead gt-o9qmfe); step 1 reads the seat's own volume and node, and step 3 its commits and transcripts.
 
 The operator's shell on the Mac runs steps 1 to 4, and has the `colima-gt-sbx` docker context; the PVC copy and bundle stay under `~/gt/.runtime/rescue`. The daemon pod runs what the Mac's `gt` wrapper sends it and holds the `openshell` gateway, so the pod commands in step 5 carry only pod paths. The overseer runs every step; a bird session may run steps 1 to 3, and step 4 only when the overseer says so. Step 5 is the overseer's, after step 4's read-back.
 
@@ -58,7 +58,7 @@ du -sh ~/gt/.runtime/rescue/gt-cheedo-pvc-copy
 gt-cheedo's copy is 130 MB. `docker cp` reads the node's disk, so nothing on the cluster changes;
 run no node disk maintenance until the copy completes.
 
-## Step 3: save the commits as a bundle (read-only)
+## Step 3: save the commits and the transcripts (read-only)
 
 The seat's worktree in the copy is `gt/<rig>/polecats/<name>/<repo>`, here `gt/gastown/polecats/cheedo/gastown`.
 
@@ -71,6 +71,14 @@ git bundle verify ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-95b0512c.bundle
 
 `git bundle verify` must answer okay before step 4, one ref at 95b0512c requiring a8f9da44, because
 the bundle is the copy that survives the delete.
+
+The seat's transcripts are in the seat's Claude project directory (the worktree path with each slash turned into a dash) in the step 2 copy, so copy it beside the bundle and keep the copy until the bead lands, as the bundle is kept. The daemon also copies the transcripts at seat end to `.runtime/usage/transcripts/<rig>/<name>` in the pod and archives the previous one under `.runtime/usage/transcript-archive/<rig>/<name>`, and a hand delete bypasses that copy, which is why this step exists.
+
+```bash
+D=$(find ~/gt/.runtime/rescue/cheedo-pvc-copy -type d -name projects -path "*claude*")
+cp -R "$D" ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-transcripts
+ls ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-transcripts/*.jsonl
+```
 
 ## Step 4: put the tip on origin (write step)
 
