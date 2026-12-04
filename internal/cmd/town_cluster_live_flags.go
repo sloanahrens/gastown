@@ -60,6 +60,7 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		trackerDSNSecret:        parts.tracker.trackerDSNSecret,
 		trackerBackup:           parts.tracker.trackerBackup,
 		trackerBackupImage:      parts.tracker.trackerBackupImage,
+		noDaemonTrackerURL:      parts.tracker.noDaemonURL,
 		dashboard:               parts.dashboard.dashboard,
 		dashboardCPURequest:     parts.dashboard.dashboardCPURequest,
 		bdGatewayURL:            parts.dashboard.bdGatewayURL,

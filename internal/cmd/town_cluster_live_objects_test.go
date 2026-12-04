@@ -21,7 +21,7 @@ var (
 func liveClusterObjects(t *testing.T) liveObjects {
 	t.Helper()
 	return liveObjects{
-		daemon:    liveDecoded(t, `{"spec":{"template":{"metadata":{"annotations":{"`+k8sdaemon.PolecatImageAnnotation+`":"polecat@sha256:2"}},"spec":{"hostAliases":[{"ip":"192.168.64.1","hostnames":["host.docker.internal"]}],"containers":[{"name":"`+liveDaemonContainer+`","args":["--forge-host","forge.example"],"env":[{"name":"`+k8sdaemon.BdGatewayURLEnv+`","value":"http://gw.example"}],"resources":{"requests":{"cpu":"2"},"limits":{"cpu":"4","memory":"8Gi"}}}],"initContainers":[{"name":"`+k8sdaemon.RegistryProxyContainer+`","image":"proxy@sha256:1","resources":{"requests":{"cpu":"1"}}},{"name":"`+k8sdaemon.GatewayProxyContainer+`","image":"proxy@sha256:1","resources":{"requests":{"cpu":"1"}}}],"volumes":[{"name":"`+k8sdaemon.DoltBackupClaim+`","hostPath":{"path":"`+k8sdaemon.DoltBackupPath+`"}},{"name":"`+k8sdaemon.TownStateBackupVolume+`","hostPath":{"path":"/t"}},{"name":"`+k8sdaemon.CloudReportsVolume+`","hostPath":{"path":"/r"}},{"name":"`+k8sdaemon.CloudReleasesVolume+`","hostPath":{"path":"/l"}},{"name":"`+k8sdaemon.HMConfigSecretName+`","secret":{"secretName":"`+k8sdaemon.HMConfigSecretName+`"}}]}}}}`),
+		daemon:    liveDecoded(t, `{"spec":{"template":{"metadata":{"annotations":{"`+k8sdaemon.PolecatImageAnnotation+`":"polecat@sha256:2"}},"spec":{"hostAliases":[{"ip":"192.168.64.1","hostnames":["host.docker.internal"]}],"containers":[{"name":"`+liveDaemonContainer+`","args":["--forge-host","forge.example"],"env":[{"name":"`+k8sdaemon.BdGatewayURLEnv+`","value":"http://gw.example"},{"name":"`+k8sdaemon.TrackerURLEnv+`","value":"http://trackerd:7434"}],"resources":{"requests":{"cpu":"2"},"limits":{"cpu":"4","memory":"8Gi"}}}],"initContainers":[{"name":"`+k8sdaemon.RegistryProxyContainer+`","image":"proxy@sha256:1","resources":{"requests":{"cpu":"1"}}},{"name":"`+k8sdaemon.GatewayProxyContainer+`","image":"proxy@sha256:1","resources":{"requests":{"cpu":"1"}}}],"volumes":[{"name":"`+k8sdaemon.DoltBackupClaim+`","hostPath":{"path":"`+k8sdaemon.DoltBackupPath+`"}},{"name":"`+k8sdaemon.TownStateBackupVolume+`","hostPath":{"path":"/t"}},{"name":"`+k8sdaemon.CloudReportsVolume+`","hostPath":{"path":"/r"}},{"name":"`+k8sdaemon.CloudReleasesVolume+`","hostPath":{"path":"/l"}},{"name":"`+k8sdaemon.HMConfigSecretName+`","secret":{"secretName":"`+k8sdaemon.HMConfigSecretName+`"}}]}}}}`),
 		dashboard: liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"`+k8sdaemon.DashboardName+`","env":[{"name":"`+k8sdaemon.BdGatewayURLEnv+`","value":"http://bd.example"}],"resources":{"requests":{"cpu":"100m"}}}]}}}}`),
 		tracker:   liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"`+k8sdaemon.TrackerName+`","env":[{"name":"`+k8sdaemon.TrackerDSNEnv+`","valueFrom":{"secretKeyRef":{"name":"tracker-dsn","key":"dsn"}}}]}]}}}}`),
 		gateway:   liveDecoded(t, `{"spec":{"replicas":2,"template":{"spec":{"containers":[{"name":"`+k8sdaemon.BdGatewayName+`","command":["bdgw","serve","--max-concurrent","8"],"resources":{"requests":{"cpu":"1"}}}],"volumes":[{"name":"`+liveBdGatewayTokenSecretVolume+`","secret":{"secretName":"bd-tokens"}}]}}}}`),
@@ -110,6 +110,62 @@ func TestTownClusterLiveFlagsFromObjectsRefuses(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, clusterRenderFlags{}) {
 				t.Errorf("flags = %#v, want the zero value", got)
+			}
+		})
+	}
+}
+
+// TestLiveFlagsDaemonTrackerURL holds the recorded --no-daemon-tracker-url to
+// the live trackerd and daemon env, and to the reader's refusal.
+func TestLiveFlagsDaemonTrackerURL(t *testing.T) {
+	t.Parallel()
+	daemonContainer := func(t *testing.T, o *liveObjects) map[string]any {
+		t.Helper()
+		pod := o.daemon["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
+		return pod["containers"].([]any)[0].(map[string]any)
+	}
+	// withoutTrackerURL is a cluster that runs trackerd but never gave the daemon TRACKER_URL.
+	withoutTrackerURL := func(t *testing.T, o *liveObjects) {
+		daemonContainer(t, o)["env"] = []any{map[string]any{"name": k8sdaemon.BdGatewayURLEnv, "value": "http://gw.example"}}
+	}
+	cases := []struct {
+		name    string
+		mutate  func(t *testing.T, o *liveObjects)
+		want    bool
+		wantErr string
+	}{
+		{name: "a live trackerd with a daemon env lacking TRACKER_URL records true", mutate: withoutTrackerURL, want: true},
+		{name: "a live trackerd with TRACKER_URL in the daemon env records false"},
+		{name: "no trackerd records false", mutate: func(t *testing.T, o *liveObjects) {
+			o.tracker, o.backup = nil, nil
+			withoutTrackerURL(t, o)
+		}},
+		{name: "an unreadable daemon env fails the recording", mutate: func(t *testing.T, o *liveObjects) {
+			daemonContainer(t, o)["env"] = "TRACKER_URL"
+		}, wantErr: "so TRACKER_URL is not read"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			objs := liveClusterObjects(t)
+			if tc.mutate != nil {
+				tc.mutate(t, &objs)
+			}
+			got, err := liveFlagsFromObjects(objs, "gt", liveObjectsXDG, liveObjectsNoHome)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("liveFlagsFromObjects() = %#v, %v; want an error containing %q", got, err, tc.wantErr)
+				}
+				if !reflect.DeepEqual(got, clusterRenderFlags{}) {
+					t.Errorf("flags = %#v, want the zero value", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("liveFlagsFromObjects: %v", err)
+			}
+			if got.noDaemonTrackerURL != tc.want {
+				t.Errorf("noDaemonTrackerURL = %t, want %t", got.noDaemonTrackerURL, tc.want)
 			}
 		})
 	}

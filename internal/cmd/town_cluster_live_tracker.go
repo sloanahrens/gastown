@@ -12,6 +12,9 @@ type liveTrackerFlags struct {
 	trackerDSNSecret   string
 	trackerBackup      bool
 	trackerBackupImage string
+	// noDaemonURL records that the daemon's env has no TRACKER_URL while
+	// trackerd renders; liveFlagsFromObjects sets it from liveDaemonTrackerURL.
+	noDaemonURL bool
 }
 
 // liveTracker reads trackerd's flags from deploy and the dump CronJob's from
