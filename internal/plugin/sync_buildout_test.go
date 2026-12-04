@@ -95,22 +95,6 @@ func TestCarryBuildOutputs(t *testing.T) {
 			wantErr: true,
 			want:    map[string]string{"plugin.md": "old", "bin/p": "shipped"},
 		},
-		{
-			name:    "UnreadableBuildFileFailsSync",
-			src:     map[string]string{"plugin.md": "new"},
-			dst:     map[string]string{"plugin.md": "old", "bin/p": "shipped"},
-			setup:   func(t *testing.T, dstDir string) { lockPath(t, filepath.Join(dstDir, "bin", "p")) },
-			wantErr: true,
-			want:    map[string]string{"plugin.md": "old"},
-		},
-		{
-			name:    "UnlistableBuildDirFailsSync",
-			src:     map[string]string{"plugin.md": "new"},
-			dst:     map[string]string{"plugin.md": "old", "bin/locked/p": "shipped"},
-			setup:   func(t *testing.T, dstDir string) { lockPath(t, filepath.Join(dstDir, "bin", "locked")) },
-			wantErr: true,
-			want:    map[string]string{"plugin.md": "old"},
-		},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
@@ -182,19 +166,60 @@ func assertAbsent(t *testing.T, dir string, rels ...string) {
 	}
 }
 
-// lockPath drops p to mode 000 until the test ends, so the carry cannot read
-// it. Root reads such a path anyway, so the test is skipped there.
-func lockPath(t *testing.T, p string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("root reads a mode 000 path, so the carry cannot fail on it")
+// failingFS is the runtime copy's file system with one directory whose listing
+// fails, which no real directory does for root.
+type failingFS struct {
+	fs.FS
+	dir string
+	err error
+}
+
+func (f failingFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == f.dir {
+		return nil, f.err
 	}
-	if err := os.Chmod(p, 0o000); err != nil {
-		t.Fatal(err)
+	return fs.ReadDir(f.FS, name)
+}
+
+// TestCarryBuildOutputsSeams drives the carrier directly with a failing listing
+// and a failing copy: each error return surfaces the injected error, whatever
+// user runs the test.
+func TestCarryBuildOutputsSeams(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	rows := []struct {
+		name  string
+		dst   map[string]string
+		fsys  func(dstDir string) fs.FS
+		copy  func(from, to string) error
+		wants error
+	}{
+		{
+			name: "ListingErrorFailsTheCarry",
+			dst:  map[string]string{"bin/locked/p": "shipped"},
+			fsys: func(dstDir string) fs.FS {
+				return failingFS{FS: os.DirFS(dstDir), dir: "bin/locked", err: boom}
+			},
+			copy:  copyFile,
+			wants: boom,
+		},
+		{
+			name:  "CopyErrorFailsTheCarry",
+			dst:   map[string]string{"bin/p": "shipped"},
+			fsys:  func(dstDir string) fs.FS { return os.DirFS(dstDir) },
+			copy:  func(string, string) error { return boom },
+			wants: boom,
+		},
 	}
-	t.Cleanup(func() {
-		if err := os.Chmod(p, 0o755); err != nil {
-			t.Error(err)
-		}
-	})
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srcDir, dstDir := carryCase(t, map[string]string{"plugin.md": "new"}, tc.dst)
+			c := buildCarrier{fsys: tc.fsys(dstDir), copyFile: tc.copy}
+			if err := c.carry(srcDir, dstDir, t.TempDir()); !errors.Is(err, tc.wants) {
+				t.Fatalf("carry error = %v, want %v", err, tc.wants)
+			}
+			assertFiles(t, dstDir, tc.dst)
+		})
+	}
 }

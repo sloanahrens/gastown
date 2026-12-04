@@ -258,7 +258,8 @@ func copyDir(src, dst string) error {
 	}
 
 	// The source checkout never builds bin/, so keep the runtime's builds (gt-0wbp2t).
-	if err := carryBuildOutputs(src, dst, tmpDir); err != nil {
+	carrier := buildCarrier{fsys: os.DirFS(dst), copyFile: copyFile}
+	if err := carrier.carry(src, dst, tmpDir); err != nil {
 		return fmt.Errorf("carrying build outputs: %w", err)
 	}
 
@@ -269,11 +270,19 @@ func copyDir(src, dst string) error {
 	return os.Rename(tmpDir, dst)
 }
 
-// carryBuildOutputs copies into tmp the regular files under dst/bin that src
-// does not have at the same path. The swap in copyDir would otherwise drop
-// builds the source never made. A file src also has is left to src, and
-// symlinks and directories are not carried.
-func carryBuildOutputs(src, dst, tmp string) error {
+// buildCarrier carries a runtime copy's build outputs across the swap in
+// copyDir. Its reads go through fsys (rooted at the runtime copy) and
+// copyFile, so a test can make either fail on any filesystem, root included.
+type buildCarrier struct {
+	fsys     fs.FS
+	copyFile func(from, to string) error
+}
+
+// carry copies into tmp the regular files under dst/bin that src does not have
+// at the same path. The swap in copyDir would otherwise drop builds the source
+// never made. A file src also has is left to src, and symlinks and
+// directories are not carried.
+func (c buildCarrier) carry(src, dst, tmp string) error {
 	info, err := os.Lstat(filepath.Join(dst, "bin"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -284,7 +293,7 @@ func carryBuildOutputs(src, dst, tmp string) error {
 	if !info.IsDir() {
 		return nil // a symlink or file named bin holds no build outputs
 	}
-	return fs.WalkDir(os.DirFS(dst), "bin", func(p string, d fs.DirEntry, err error) error {
+	return fs.WalkDir(c.fsys, "bin", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -301,7 +310,7 @@ func carryBuildOutputs(src, dst, tmp string) error {
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return err
 		}
-		return copyFile(filepath.Join(dst, name), out)
+		return c.copyFile(filepath.Join(dst, name), out)
 	})
 }
 
