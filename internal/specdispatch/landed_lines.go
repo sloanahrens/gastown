@@ -1,17 +1,19 @@
 package specdispatch
 
 // landedLines is the added lines beads landed with, grouped by the minutes
-// their bead was estimated at (gt-ysvmfw). It is read from the landings table
-// on 2026-11-22 and counts only landings that carry both an sp_minutes estimate
-// and a lines_added diff size. A band holds minutes from MinMinutes up to, not
-// including, MaxMinutes. Recalibrate from the landings table when the estimator
-// changes.
+// their bead was estimated at (gt-ysvmfw). It is measured from 1509 gastown
+// landings of beads filed after 2026-11-27 05:57Z that carry both an sp-minutes
+// label and added lines (git show --numstat -M of each landing commit and the
+// current sp-minutes label), on 2026-12-04, and recorded on gt-gi7uir. A band
+// holds minutes from MinMinutes up to, not including, MaxMinutes. The 0 to 5 and
+// 12 to 16 rows are the old ones: their new samples had fewer than 30 landings.
+// Recalibrate from the landings table when the estimator changes.
 var landedLines = []LinesBand{
 	{0, 5, 70, 2, 4, 9, 27},
-	{5, 7, 293, 10, 30, 64, 101},
-	{7, 9, 721, 38, 67, 119, 236},
-	{9, 10, 647, 58, 109, 216, 454},
-	{10, 12, 489, 111, 246, 468, 794},
+	{5, 7, 153, 8, 30, 49, 60},
+	{7, 9, 685, 45, 66, 94, 131},
+	{9, 10, 529, 70, 99, 134, 174},
+	{10, 12, 100, 100, 140, 183, 230},
 	{12, 16, 76, 139, 256, 475, 859},
 }
 

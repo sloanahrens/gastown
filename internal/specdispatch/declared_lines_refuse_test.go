@@ -18,7 +18,7 @@ func TestDeclaredLinesNeverRefuse(t *testing.T) {
 	}{
 		{"30 declared at 8 minutes", workerSizeWithBudget("Change: at most 30 added lines in 2 files."), []string{"sp-minutes:8"}, true},
 		{"30 declared at 9.8 minutes", workerSizeWithBudget("Change: at most 30 added lines in 2 files."), []string{"sp-minutes:9.8"}, true},
-		{"67 declared at the median at 8 minutes", workerSizeWithBudget("Change: at most 67 added lines in 2 files."), []string{"sp-minutes:8"}, false},
+		{"66 declared at the median at 8 minutes", workerSizeWithBudget("Change: at most 66 added lines in 2 files."), []string{"sp-minutes:8"}, false},
 		{"120 declared at 8 minutes", workerSizeWithBudget("Change: at most 120 added lines in 2 files."), []string{"sp-minutes:8"}, false},
 		{"no sp-minutes label", workerSizeWithBudget("Change: at most 30 added lines in 2 files."), nil, false},
 		{"no Change line", "One worker, one landing.", []string{"sp-minutes:8"}, false},

@@ -135,7 +135,7 @@ func TestLineLimitReportCountError(t *testing.T) {
 
 // TestLineLimitReadsTheBandFloor: the check judges at the larger of the bead's
 // declared limit and the band median its sp-minutes label reads, so a bead
-// declaring 40 passes 218 added lines at sp-minutes:9.5 and is refused at 219,
+// declaring 40 passes 198 added lines at sp-minutes:9.5 and is refused at 199,
 // while a label that reads no floor leaves the declared limit in charge
 // (gt-3mcn7b).
 func TestLineLimitReadsTheBandFloor(t *testing.T) {
@@ -147,8 +147,8 @@ func TestLineLimitReadsTheBandFloor(t *testing.T) {
 		added  int
 		refuse bool
 	}{
-		{"floor binds, at twice", "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, 218, false},
-		{"floor binds, past twice", "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, 219, true},
+		{"floor binds, at twice", "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, 198, false},
+		{"floor binds, past twice", "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, 199, true},
 		{"declared binds, at twice", "Change: at most 150 added lines in 2 files.", []string{"sp-minutes:9.5"}, 300, false},
 		{"declared binds, past twice", "Change: at most 150 added lines in 2 files.", []string{"sp-minutes:9.5"}, 301, true},
 		{"no label, at twice", "Change: at most 40 added lines in 2 files.", nil, 80, false},
@@ -172,14 +172,14 @@ func TestLineLimitReadsTheBandFloor(t *testing.T) {
 func TestLineLimitFloorWording(t *testing.T) {
 	t.Parallel()
 	var out, errOut bytes.Buffer
-	err := reportLineLimit(&out, &errOut, func() (int, error) { return 219, nil }, "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, true)
+	err := reportLineLimit(&out, &errOut, func() (int, error) { return 199, nil }, "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, true)
 	if err == nil {
-		t.Fatal("reportLineLimit accepted 219 added lines past twice the 109-line band floor")
+		t.Fatal("reportLineLimit accepted 199 added lines past twice the 99-line band floor")
 	}
 	for _, phrase := range []string{
-		"Change exceeds the 109-added-line constraint: 219 added lines",
+		"Change exceeds the 99-added-line constraint: 199 added lines",
 		"against 40 declared",
-		"the sp-minutes band floor of 109 is the larger",
+		"the sp-minutes band floor of 99 is the larger",
 	} {
 		if !strings.Contains(out.String(), phrase) {
 			t.Errorf("the over-limit line lacks %q:\n%s", phrase, out.String())
