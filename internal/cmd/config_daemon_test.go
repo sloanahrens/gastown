@@ -1187,8 +1187,10 @@ func TestConfigDaemonRefusesAnExhaustedBackupName(t *testing.T) {
 	}
 }
 
-// daemonConfigBeadAccessFixture is one unpinned cap-1 openshell seat on sbx-haiku.
-const daemonConfigBeadAccessFixture = `{"type": "town-settings", "version": 1, "daemon": {"type": "daemon-patrol-config", "version": 1}, "sandboxes": {"sbx-haiku": {"image": "registry.test/polecat:1", "policy": "policy/haiku.yaml", "gateway": "k8s"}}, "polecat_pool": {"seats": {"claude": {"cap": 1, "backend": "openshell", "sandbox": "sbx-haiku"}}}}`
+// daemonConfigBeadAccessFixture is one unpinned cap-1 openshell seat on
+// sbx-haiku, whose profile states dolt: a profile that names none runs in files
+// mode, so a stated dolt is the rollback a change to files moves away from.
+const daemonConfigBeadAccessFixture = `{"type": "town-settings", "version": 1, "daemon": {"type": "daemon-patrol-config", "version": 1}, "sandboxes": {"sbx-haiku": {"image": "registry.test/polecat:1", "policy": "policy/haiku.yaml", "gateway": "k8s", "bead_access": "dolt"}}, "polecat_pool": {"seats": {"claude": {"cap": 1, "backend": "openshell", "sandbox": "sbx-haiku"}}}}`
 
 func TestConfigDaemonSetRefusesBeadAccessChange(t *testing.T) {
 	t.Parallel()

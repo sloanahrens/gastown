@@ -15,8 +15,8 @@ Approach A: `TASK.md` in, outbox out, sandbox seats only. One bead per task, und
 | 0 Remove what the seat calls and should not | the four local-review-round beads, the step-wisp removal chain | the `gt review-preview` command is gone from `internal/cmd`; the step-wisp chain was not re-checked |
 | 1 The task file | T1 assembler, T2 parity with `gt prime`, T3 written at spawn, T4 depth-one snapshot, T5 rework facts | `internal/taskfile` exists, with `internal/cmd/taskfile_prime_parity_test.go` (T2) |
 | 2 The outbox | O1 schema and validator, O2 host apply, O3 copy-out at seat end, O4 HELP request, O5 landing block | `internal/outbox`, `internal/seatship/outbox.go` and the daemon's `outbox_poll.go` (O4) exist |
-| 3 File-mode client | F1 profile key, F2 prime and hook, F3 bead note and update, F4 escalate, F5 done, F6 hooks, F7 formula text | F1 exists (`bead_access: files|dolt`, default `dolt`, `internal/config/types.go`); F3's write-through is in `internal/cmd/bead.go`; F2, F4 to F7 were not verified |
-| 4 Proof, flip, cleanup | P1 live proof on one seat, P2 flip the default and delete the `dolt:` policy block and the 3307 Service, P3 delete the Dolt path from `gt prime` and `gt done` in sandbox mode | not done: the default is still `dolt` and `deploy/k8s/policy/kind.yaml` still has its `dolt:` block |
+| 3 File-mode client | F1 profile key, F2 prime and hook, F3 bead note and update, F4 escalate, F5 done, F6 hooks, F7 formula text | F1 exists (`bead_access: files|dolt`, default `files` since gt-dy02ob, `internal/config/types.go`); F3's write-through is in `internal/cmd/bead.go`; F2, F4 to F7 were not verified |
+| 4 Proof, flip, cleanup | P1 live proof on one seat, P2 flip the default and delete the `dolt:` policy block and the 3307 Service, P3 delete the Dolt path from `gt prime` and `gt done` in sandbox mode | partly done: the default is `files` since gt-dy02ob, and `deploy/k8s/policy/kind.yaml` still has its `dolt:` block |
 
 ## Open points the first beads had to settle
 

@@ -10,7 +10,8 @@ import (
 
 // refuseBeadAccessChange refuses a changed bead_access while an unpinned seat
 // with cap above 0 runs on that profile, naming the first such seat by Agent.
-// A profile in one map only is no change; an empty value reads as dolt.
+// A profile in one map only is no change; an empty value reads as files, the
+// default WithDefaults fills.
 func refuseBeadAccessChange(oldAccess, newAccess map[string]string, seats []config.Seat) error {
 	for _, profile := range slices.Sorted(maps.Keys(newAccess)) {
 		oldValue, inOld := oldAccess[profile]
@@ -34,10 +35,11 @@ func refuseBeadAccessChange(oldAccess, newAccess map[string]string, seats []conf
 	return nil
 }
 
-// beadAccessMode reads an unset bead_access as dolt.
+// beadAccessMode reads an unset bead_access as config.SandboxBeadAccessDefault,
+// the mode WithDefaults fills (gt-dy02ob).
 func beadAccessMode(value string) string {
 	if value == "" {
-		return config.SandboxBeadAccessDolt
+		return config.SandboxBeadAccessDefault
 	}
 	return value
 }

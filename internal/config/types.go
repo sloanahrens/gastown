@@ -1951,6 +1951,11 @@ const (
 	SandboxBeadAccessFiles = "files"
 )
 
+// SandboxBeadAccessDefault is the mode a profile that names no bead_access
+// runs in: file mode, filled by WithDefaults and read by anything that sees an
+// unset value (gt-dy02ob).
+const SandboxBeadAccessDefault = SandboxBeadAccessFiles
+
 // forgejoPolecatProvider is the gateway provider profile that binds Forgejo
 // for a polecat sandbox; a profile with ForgejoPerSeat must list it (gt-qxgxom).
 const forgejoPolecatProvider = "forgejo-polecat"
@@ -1984,7 +1989,7 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 		p.Driver = SandboxDriverDocker
 	}
 	if p.BeadAccess == "" {
-		p.BeadAccess = SandboxBeadAccessFiles
+		p.BeadAccess = SandboxBeadAccessDefault
 	}
 	return p
 }
