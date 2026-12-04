@@ -9,7 +9,7 @@ import (
 )
 
 // The tracker module cases: one test per case in
-// scripts/makefile-gate_test.sh from "green stubs: the tracker module is
+// the retired makefile-gate shell test (deleted by gt-u560q.28) from "green stubs: the tracker module is
 // vetted and tested after the root suite" through "a lint finding in the
 // tracker module fails the gate and names the module". Each runs the real
 // gate recipe against a GateSandbox's stub go, golangci-lint and exec-tax

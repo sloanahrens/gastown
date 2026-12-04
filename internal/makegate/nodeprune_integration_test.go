@@ -12,7 +12,7 @@ import (
 )
 
 // The node prune and polecat sandbox-target cases: one test per case in the
-// block of scripts/makefile-gate_test.sh from the default-off prune case through
+// block of the retired makefile-gate shell test (deleted by gt-u560q.28) from the default-off prune case through
 // the phony targets case. The dry runs read polecat-image's recipe; the two
 // prune cases run polecat-node-prune for real against a stub docker staged under
 // the test's temp directory, so no case reaches the host's docker or its nodes.

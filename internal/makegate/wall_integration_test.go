@@ -9,7 +9,7 @@ import (
 )
 
 // The test-integration-wall cases: one test per case in lines 663-729 of
-// scripts/makefile-gate_test.sh. Every case is a dry run, `make -n
+// the retired makefile-gate shell test (deleted by gt-u560q.28). Every case is a dry run, `make -n
 // test-integration-wall`, which prints the recipe and runs nothing, so no case
 // starts a container or reaches a network. The wall recipe reruns
 // test-integration's two suite commands through one tierwall run, uncached, and

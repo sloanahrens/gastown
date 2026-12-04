@@ -9,7 +9,7 @@ import (
 )
 
 // The presubmit, interrupt and test-slow cases: one test per case in lines 882
-// to 925 of scripts/makefile-gate_test.sh. Each runs the real recipe (the gate,
+// to 925 of the retired makefile-gate shell test (deleted by gt-u560q.28). Each runs the real recipe (the gate,
 // presubmit, test-slow or test-integration) in a scratch checkout against stub
 // go, golangci-lint, exec-tax preflight and shell-tests, so a stage's exit
 // status is seen without building, linting or testing the checkout under test.

@@ -14,7 +14,7 @@ import (
 
 // The second nine gate-shape cases: the container opt-in, the one -timeout, and
 // the entry points the gate series retired. Each test is named after its case
-// in scripts/makefile-gate_test.sh and its comment names the mutation that
+// in the retired makefile-gate shell test (deleted by gt-u560q.28) and its comment names the mutation that
 // turns it red. Every name carries the TestIntegrationGate prefix so the bead's
 // `-run 'TestIntegrationGate'` covers the family, including the cases whose
 // shell title does not mention the gate.
