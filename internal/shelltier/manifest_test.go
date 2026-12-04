@@ -200,7 +200,7 @@ func TestEveryEntryDeclaresItsGoUse(t *testing.T) {
 	}
 }
 
-func TestMakefileGateRunsOnShelltierChanges(t *testing.T) {
+func TestShelltierChangesRunTheShellTest(t *testing.T) {
 	t.Parallel()
 	// The selection is the production matcher's: a change to a Go file under
 	// internal/shelltier must run the shell test whose declared triggers include
