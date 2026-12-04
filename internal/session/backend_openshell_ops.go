@@ -451,8 +451,10 @@ func (b *openshellBackend) ProgressSample(session string, in liveness.Input) liv
 // stopped being Ready, so a patrol that first looks minutes into the failure
 // does not add that lag to the seat's hold (gt-j18af). Any other phase, and a
 // Ready one in particular, starts the clock over and leaves the tmux answer
-// standing. A gateway that cannot answer leaves it standing too: an outage is
-// not a dead sandbox.
+// standing; a Dead answer over such a phase names it in the reason, so a seat
+// whose sandbox the gateway still calls Ready is not mistaken for one whose
+// sandbox is gone (gt-1qx6lm). A gateway that cannot answer leaves the answer
+// standing too: an outage is not a dead sandbox.
 //
 // The gateway is asked only when the tmux sample is not Alive. A tmux that
 // answers is proof the sandbox runs, so a healthy seat costs no gateway call
@@ -480,6 +482,9 @@ func (b *openshellBackend) phaseVerdict(session string, in liveness.Input, res l
 		return res
 	}
 	if !sandboxPhaseTerminal(st.Phase) {
+		if res.Verdict == liveness.Dead {
+			res.Reason = fmt.Sprintf("%s; sandbox phase %s", res.Reason, st.Phase)
+		}
 		b.phases().forget(session)
 		return res
 	}
