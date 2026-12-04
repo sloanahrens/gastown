@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -36,6 +39,10 @@ func runSandboxStop(backend string, fields *beads.AgentFields, readErr error) sa
 			return nil
 		},
 		log: &logged,
+		// No file-mode seat: a row whose fields do not say finished must not read
+		// this process's directory and git HEAD, so the answer never depends on
+		// where the test runs.
+		fileSeat: func() (string, string, error) { return "", "", nil },
 	}
 	r.ended = endSandboxSessionIfDone(e, stopEnv(map[string]string{"GT_SESSION_BACKEND": backend}), "/town", "gastown", "capable", "gt-capable")
 	r.logged = logged.String()
@@ -129,7 +136,7 @@ func TestEndSandboxSessionIfDone(t *testing.T) {
 func TestAgentBeadRetireStopHookNeedsRecord(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
-	e := sandboxSessionEnd{schedule: func(string, time.Duration) error { return nil }, log: &logged}
+	e := sandboxSessionEnd{schedule: func(string, time.Duration) error { return nil }, log: &logged, fileSeat: func() (string, string, error) { return "", "", nil }}
 	if endSandboxSessionIfDone(e, stopEnv(map[string]string{"GT_SESSION_BACKEND": session.BackendOpenShell}), t.TempDir(), "gastown", "ember", "gt-ember") {
 		t.Fatal("a silent record cleared the sandbox stop")
 	}
@@ -271,5 +278,127 @@ func TestSandboxKillCommandKeepsAFractionalDelay(t *testing.T) {
 	cmd := sandboxKillCommand("gt-capable", 1500*time.Millisecond)
 	if got := cmd.Args[len(cmd.Args)-1]; got != "1.5" {
 		t.Errorf("delay argument = %q, want 1.5 (args %q)", got, cmd.Args)
+	}
+}
+
+// fileSeatStop is one endSandboxSessionIfDone call of a file-mode seat: the agent
+// fields it reads and the result.json in its seat root ("" writes none).
+type fileSeatStop struct {
+	fields  *beads.AgentFields
+	readErr error
+	result  string
+}
+
+// fileSeatStopRun records one fileSeatStop: the ended answer, how often the
+// file-mode seam was asked, what was scheduled, and the log.
+type fileSeatStopRun struct {
+	ended     bool
+	seatCalls int
+	scheduled []string
+	logged    string
+}
+
+// runFileSeatStop calls endSandboxSessionIfDone with the file-mode seam answering
+// a seat root under t.TempDir() at HEAD abc123.
+func runFileSeatStop(t *testing.T, in fileSeatStop) fileSeatStopRun {
+	t.Helper()
+	root := t.TempDir()
+	if in.result != "" {
+		dir := filepath.Join(root, outbox.Dir)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, outbox.ResultFile), []byte(in.result), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var r fileSeatStopRun
+	var logged bytes.Buffer
+	e := sandboxSessionEnd{
+		fields: func(_, _, _ string) (*beads.AgentFields, error) { return in.fields, in.readErr },
+		schedule: func(s string, _ time.Duration) error {
+			r.scheduled = append(r.scheduled, s)
+			return nil
+		},
+		log: &logged,
+		fileSeat: func() (string, string, error) {
+			r.seatCalls++
+			return root, "abc123", nil
+		},
+	}
+	r.ended = endSandboxSessionIfDone(e, stopEnv(map[string]string{"GT_SESSION_BACKEND": session.BackendOpenShell}), "/town", "gastown", "capable", "gt-capable")
+	r.logged = logged.String()
+	return r
+}
+
+const fileSeatSubmittedResult = `{"status":"done","submission":{"head":"abc123"}}`
+
+// A file-mode seat whose fields do not say finished ends when its outbox shows
+// its work submitted at its HEAD, and the log names that HEAD.
+func TestEndSandboxSessionIfDoneFileSeatSubmittedAfterFieldReason(t *testing.T) {
+	t.Parallel()
+	r := runFileSeatStop(t, fileSeatStop{
+		fields: &beads.AgentFields{AgentState: "working"},
+		result: fileSeatSubmittedResult,
+	})
+	if !r.ended || r.seatCalls != 1 || len(r.scheduled) != 1 || r.scheduled[0] != "gt-capable" {
+		t.Fatalf("ended=%v seatCalls=%d scheduled=%v, want ended once for gt-capable", r.ended, r.seatCalls, r.scheduled)
+	}
+	want := "polecat-stop-check: file-mode seat submitted at abc123; ending session gt-capable in 10s so the sandbox can be deleted\n"
+	if r.logged != want {
+		t.Errorf("log = %q, want %q", r.logged, want)
+	}
+}
+
+// A file-mode seat whose fields cannot be read ends the same way when its outbox
+// shows it submitted at its HEAD.
+func TestEndSandboxSessionIfDoneFileSeatSubmittedAfterFieldReadError(t *testing.T) {
+	t.Parallel()
+	r := runFileSeatStop(t, fileSeatStop{
+		readErr: errors.New("dolt unreachable"),
+		result:  fileSeatSubmittedResult,
+	})
+	if !r.ended || r.seatCalls != 1 || len(r.scheduled) != 1 {
+		t.Fatalf("ended=%v seatCalls=%d scheduled=%v, want ended once", r.ended, r.seatCalls, r.scheduled)
+	}
+	want := "polecat-stop-check: file-mode seat submitted at abc123; ending session gt-capable in 10s so the sandbox can be deleted\n"
+	if r.logged != want {
+		t.Errorf("log = %q, want %q", r.logged, want)
+	}
+}
+
+// Fields that say finished end the session as they always have, and never ask
+// the file-mode seam.
+func TestEndSandboxSessionIfDoneFileSeatFieldsFinishedGuard(t *testing.T) {
+	t.Parallel()
+	r := runFileSeatStop(t, fileSeatStop{
+		fields: &beads.AgentFields{AgentState: "done", CleanupStatus: "clean", ExitType: "COMPLETED"},
+		result: fileSeatSubmittedResult,
+	})
+	if !r.ended {
+		t.Fatalf("ended = false, want true (log %q)", r.logged)
+	}
+	if r.seatCalls != 0 {
+		t.Errorf("file-mode seam asked %d time(s), want 0", r.seatCalls)
+	}
+	if !strings.Contains(r.logged, "gt done completed and the branch is pushed") {
+		t.Errorf("log = %q, want the gt done line", r.logged)
+	}
+}
+
+// A file-mode seat whose outbox does not show it submitted at its HEAD is left
+// with the field reason as its only log line.
+func TestEndSandboxSessionIfDoneFileSeatNotSubmitted(t *testing.T) {
+	t.Parallel()
+	r := runFileSeatStop(t, fileSeatStop{
+		fields: &beads.AgentFields{AgentState: "working"},
+		result: `{"status":"working","submission":{"head":"abc123"}}`,
+	})
+	if r.ended || len(r.scheduled) != 0 || r.seatCalls != 1 {
+		t.Fatalf("ended=%v scheduled=%v seatCalls=%d, want left alone after one seam call", r.ended, r.scheduled, r.seatCalls)
+	}
+	want := "polecat-stop-check: leaving session gt-capable: agent_state is \"working\", not done\n"
+	if r.logged != want {
+		t.Errorf("log = %q, want %q", r.logged, want)
 	}
 }
