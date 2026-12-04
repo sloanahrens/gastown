@@ -22,6 +22,7 @@ func TestOutboxTickIndex(t *testing.T) {
 		{"surrounding whitespace", []taskfile.Box{{Text: "first"}, {Text: "second"}}, "  second \n", 1, nil, nil},
 		{"missing", []taskfile.Box{{Text: "first"}, {Text: "second"}}, "third", -1, errTickBoxNotFound, []string{"first", "second"}},
 		{"blank text", []taskfile.Box{{Text: "first"}}, "   ", -1, errTickBoxNotFound, nil},
+		{"no boxes", nil, "first", -1, errTickBoxNotFound, nil},
 		{"ambiguous", []taskfile.Box{{Text: "same"}, {Text: "same"}}, "same", -1, errTickBoxAmbiguous, nil},
 		{"already ticked", []taskfile.Box{{Text: "only", Ticked: true}}, "only", -1, errTickBoxAlreadyTicked, nil},
 	}
