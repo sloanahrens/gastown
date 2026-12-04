@@ -23,13 +23,15 @@ const (
 	maxParallelPolls = 3
 )
 
-// The lists the state frame leaves out, each sent as its own event. They are the
-// bulk of the frame and change at most about once a minute, so each goes out only
-// when its bytes changed (gt-6ecd0).
+// The lists the state frame leaves out, each sent as its own event, with the
+// queue's totals beside its capped rows so a reader that counts rows still gets
+// the true counts. The lists are the bulk of the frame and change at most about
+// once a minute, so each goes out only when its bytes changed (gt-6ecd0).
 const (
 	evTrendRecent  = "trend.recent"
 	evQueueReady   = "queue.ready"
 	evQueueBlocked = "queue.blocked"
+	evQueueTotals  = "queue.totals"
 )
 
 // Hub polls the readers while a page is open and fans their results out.
@@ -620,9 +622,21 @@ func (h *Hub) listEvents() []listEvent {
 		out = append(out, listEvent{evTrendRecent, t.Recent})
 	}
 	if q := h.state.Queue; q != nil {
-		out = append(out, listEvent{evQueueReady, q.Ready}, listEvent{evQueueBlocked, q.Blocked})
+		out = append(out, listEvent{evQueueReady, q.Ready}, listEvent{evQueueBlocked, q.Blocked}, listEvent{evQueueTotals, queueTotals(q)})
 	}
 	return out
+}
+
+// queueTotals is the queue's true counts, sent beside the capped rows: each list
+// holds at most queueMaxRows rows per store, so a reader that counts the rows of
+// queue.ready or queue.blocked undercounts a longer queue (gt-8hdkh5).
+func queueTotals(q *Queue) map[string]int {
+	return map[string]int{
+		"ready":        q.ReadyTotal,
+		"ready_rows":   len(q.Ready),
+		"blocked":      q.BlockedTotal,
+		"blocked_rows": len(q.Blocked),
+	}
 }
 
 // listFramesLocked returns the list events to send: every list when all is set,
