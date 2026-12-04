@@ -67,6 +67,41 @@ func TestWorkQueueEmptyDispatchableView(t *testing.T) {
 	}
 }
 
+// TestEmptyDispatchableViewNamesClaimedBeadsApart draws the default view over a
+// ready list of one bead needing shaping, two an agent has claimed and three a
+// hold label keeps (gt-3spbos): the empty dispatchable view names the claimed
+// beads apart from the held ones, and drops the held count when no bead is held.
+func TestEmptyDispatchableViewNamesClaimedBeadsApart(t *testing.T) {
+	t.Parallel()
+
+	rows := []map[string]any{readyRow("gt-fix", "fix")}
+	for _, id := range []string{"gt-claimed", "gt-claimed-two"} {
+		b := readyRow(id, "held")
+		b["assignee"] = "gastown/polecats/dag"
+		rows = append(rows, b)
+	}
+	for _, label := range []string{"operator-only", "held", "needs-human"} {
+		b := readyRow("gt-held-"+label, "held")
+		b["labels"] = []string{label}
+		rows = append(rows, b)
+	}
+
+	var empty string
+	queueReadBack(t, drawQueuePage(t, queueRead(rows...)), "__qEmpty()", &empty)
+	for _, want := range []string{"2 beads claimed by an agent", "3 beads are held"} {
+		if !strings.Contains(empty, want) {
+			t.Errorf("the empty dispatchable view reads %q, want it to name %q", empty, want)
+		}
+	}
+
+	// The two claimed beads alone name no held count: the view drops the held
+	// part instead of reading "0 beads are held".
+	queueReadBack(t, drawQueuePage(t, queueRead(rows[:3]...)), "__qEmpty()", &empty)
+	if strings.Contains(empty, "beads are held") {
+		t.Errorf("the empty dispatchable view reads %q, want no held count with no held bead", empty)
+	}
+}
+
 // TestWorkQueueMarksBeadsHeldByAnAssignee reads the embedded page (gt-j70o5):
 // the dispatcher takes only unassigned beads, so a bead someone holds has to
 // be told apart from free work — a tag on the row, a chip that filters to it —

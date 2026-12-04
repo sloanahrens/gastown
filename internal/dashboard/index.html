@@ -6205,12 +6205,17 @@ function drawQueueList(box, s) {
       const inRig = all.filter(inStore);
       const shaping = inRig.filter(b => readyPiece(b) === "fix").length;
       const split = inRig.filter(b => readyPiece(b) === "split").length;
+      const claimed = inRig.filter(b => readyPiece(b) === "claimed").length;
       const held = inRig.filter(b => readyPiece(b) === "held").length;
       const parts = [];
       if (inRig.length) {
         parts.push(shaping === 1 ? "1 bead needs shaping" : shaping + " beads need shaping");
         if (split) parts.push(split === 1 ? "1 bead is held for splitting" : split + " beads are held for splitting");
-        parts.push(held === 1 ? "1 bead is held" : held + " beads are held");
+        // A claimed bead has an assignee and no hold label, so the partition
+        // calls it claimed: name it apart from the held beads, and drop either
+        // part when it has none to name (gt-3spbos).
+        if (claimed) parts.push(claimed === 1 ? "1 bead claimed by an agent" : claimed + " beads claimed by an agent");
+        if (held) parts.push(held === 1 ? "1 bead is held" : held + " beads are held");
       }
       // The dispatchable view leaves the town store out, so an empty one names
       // the beads waiting there rather than reading as a town with no work
