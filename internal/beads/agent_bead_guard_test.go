@@ -19,12 +19,9 @@ var agentBeadIdentRE = regexp.MustCompile(`(?i)agentbead|agentid\b|witnessbeadid
 
 // agentBeadHelpers are the agent-bead helper names that must only be called on
 // the store they route from — the agent-scoped or pinned wrapper, or a free
-// function's Client — never chained directly onto beads.New*(). The two write
-// helpers are free functions now (gt-7iwy0.4.13); their names stay listed so the
-// guard still fires if a same-named method ever comes back.
+// function's Client — never chained directly onto beads.New*().
 var agentBeadHelpers = map[string]bool{
-	"UpdateAgentCleanupStatus":     true,
-	"UpdateAgentDescriptionFields": true, "CreateAgentBead": true,
+	"CreateAgentBead":         true,
 	"CreateOrReopenAgentBead": true, "ResetAgentBeadForReuse": true,
 	"ListAgentBeads": true, "GetAgentBead": true,
 }
@@ -145,14 +142,14 @@ func TestAgentBeadGuardDetectsEachPattern(t *testing.T) {
 		"bd.Run":       `package x; func f(bd *BdCli, workDir, agentBeadID string) { _ = bd.Run(workDir, "update", agentBeadID, "--description", "d") }`,
 		"BdCmd":        `package x; func f(agentID string) { _ = BdCmd("update", agentID, "--status=open") }`,
 		"exec.Command": `package x; import "os/exec"; func f(witnessBeadID string) { _ = exec.Command("bd", "close", witnessBeadID) }`,
-		"bare chain":   `package x; func f(id string) { _ = beads.New("/x").UpdateAgentCleanupStatus(id, "clean") }`,
+		"bare chain":   `package x; func f(id string) { _, _, _ = beads.New("/x").GetAgentBead(id) }`,
 	}
 	for name, src := range cases {
 		if v := agentBeadShellWrites(t, name+".go", []byte(src)); len(v) == 0 {
 			t.Errorf("%s: guard did not flag %q", name, src)
 		}
 	}
-	clean := `package x; func f(id string) { _ = beads.UpdateAgentCleanupStatus(beads.New("/x"), id, "clean"); _ = beads.NewRigLocal("/x").GetAgentBead(id) }`
+	clean := `package x; func f(id string) { _, _, _ = beads.GetAgentBead(beads.New("/x"), id); _ = beads.NewRigLocal("/x").GetAgentBead(id) }`
 	if v := agentBeadShellWrites(t, "clean.go", []byte(clean)); len(v) != 0 {
 		t.Errorf("guard flagged compliant code: %v", v)
 	}

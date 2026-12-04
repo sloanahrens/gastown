@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -78,90 +81,6 @@ esac
 	t.Setenv("MOCK_BD_SHOW_OUTPUT", showOutput)
 }
 
-func installMockBDShowRecorder(t *testing.T, showOutput string) string {
-	t.Helper()
-
-	binDir := t.TempDir()
-	logPath := filepath.Join(binDir, "bd.log")
-
-	script := `#!/bin/sh
-LOG_FILE='` + logPath + `'
-printf '%s\n' "$*" >> "$LOG_FILE"
-
-cmd=""
-for arg in "$@"; do
-  case "$arg" in
-    --*) ;;
-    *) cmd="$arg"; break ;;
-  esac
-done
-
-case "$cmd" in
-  version)
-    exit 0
-    ;;
-  show)
-    printf '%s\n' "$MOCK_BD_SHOW_OUTPUT"
-    exit 0
-    ;;
-  update)
-    exit 0
-    ;;
-  *)
-    exit 0
-    ;;
-esac
-`
-	scriptPath := filepath.Join(binDir, "bd")
-	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
-		t.Fatalf("write mock bd: %v", err)
-	}
-
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("MOCK_BD_SHOW_OUTPUT", showOutput)
-	return logPath
-}
-
-func installMockBDRequireExplicitBeadsDir(t *testing.T, expectedBeadsDir string) {
-	t.Helper()
-
-	binDir := t.TempDir()
-	script := fmt.Sprintf(`#!/bin/sh
-cmd=""
-for arg in "$@"; do
-  case "$arg" in
-    --*) ;;
-    *) cmd="$arg"; break ;;
-  esac
-done
-
-target="${BEADS_DIR:-$(pwd)/.beads}"
-if [ "$target" != "%s" ]; then
-  echo "wrong target $target" >&2
-  exit 9
-fi
-
-case "$cmd" in
-  version)
-    exit 0
-    ;;
-  show)
-    printf '%%s\n' '[{"id":"gt-gastown-polecat-nux","title":"Polecat nux","issue_type":"agent","labels":["gt:agent"],"description":"role_type: polecat\nrig: gastown\nagent_state: idle\nhook_bead: null","agent_state":"idle"}]'
-    exit 0
-    ;;
-  *)
-    exit 0
-    ;;
-esac
-`, expectedBeadsDir)
-	scriptPath := filepath.Join(binDir, "bd")
-	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
-		t.Fatalf("write mock bd: %v", err)
-	}
-
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
 func TestGetAgentBead_PrefersDescriptionAgentState(t *testing.T) {
 	tmpDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(tmpDir, ".beads"), 0755); err != nil {
@@ -209,131 +128,6 @@ func TestGetAgentBead_FallsBackToDescriptionAgentState(t *testing.T) {
 	}
 	if fields.AgentState != "spawning" {
 		t.Fatalf("fields.AgentState = %q, want %q", fields.AgentState, "spawning")
-	}
-}
-
-func TestUpdateAgentState_UsesUpdateDescriptionPath(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses Unix shell script mocks for bd")
-	}
-	tmpDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmpDir, ".beads"), 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
-	}
-
-	logPath := installMockBDShowRecorder(t, `[{"id":"gt-gastown-polecat-nux","title":"Polecat nux","issue_type":"agent","labels":["gt:agent"],"description":"role_type: polecat\nrig: gastown\nagent_state: spawning\nhook_bead: null"}]`)
-	bd := NewIsolated(tmpDir)
-
-	if err := UpdateAgentState(bd, "gt-gastown-polecat-nux", "working"); err != nil {
-		t.Fatalf("UpdateAgentState: %v", err)
-	}
-
-	logOutput := readMockBDLog(t, logPath)
-	if !strings.Contains(logOutput, "show gt-gastown-polecat-nux --json") {
-		t.Fatalf("mock bd log %q missing show call", logOutput)
-	}
-	if !strings.Contains(logOutput, "update gt-gastown-polecat-nux") {
-		t.Fatalf("mock bd log %q missing update call", logOutput)
-	}
-	// Should NOT use the obsolete bd agent state or bd set-state path
-	if strings.Contains(logOutput, "agent state") || strings.Contains(logOutput, "set-state") {
-		t.Fatalf("mock bd log %q unexpectedly used obsolete bd agent state / set-state path", logOutput)
-	}
-}
-
-func TestClearAgentActiveMRIfMatchesClearsExactMatch(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses Unix shell script mocks for bd")
-	}
-	tmpDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmpDir, ".beads"), 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
-	}
-
-	logPath := installMockBDShowRecorder(t, `[{"id":"gt-gastown-polecat-nux","title":"Polecat nux","issue_type":"agent","labels":["gt:agent"],"description":"role_type: polecat\nrig: gastown\nagent_state: working\nactive_mr: gt-wisp-old\ncleanup_status: clean"}]`)
-	bd := NewIsolated(tmpDir)
-
-	cleared, err := bd.ClearAgentActiveMRIfMatches("gt-gastown-polecat-nux", "gt-wisp-old")
-	if err != nil {
-		t.Fatalf("ClearAgentActiveMRIfMatches: %v", err)
-	}
-	if !cleared {
-		t.Fatal("ClearAgentActiveMRIfMatches cleared = false, want true")
-	}
-
-	logOutput := readMockBDLog(t, logPath)
-	if !strings.Contains(logOutput, "show gt-gastown-polecat-nux --json") || !strings.Contains(logOutput, "update gt-gastown-polecat-nux") {
-		t.Fatalf("mock bd log %q missing show/update", logOutput)
-	}
-}
-
-func TestClearAgentActiveMRIfMatchesNoopsWhenDifferent(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses Unix shell script mocks for bd")
-	}
-	tmpDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmpDir, ".beads"), 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
-	}
-
-	logPath := installMockBDShowRecorder(t, `[{"id":"gt-gastown-polecat-nux","title":"Polecat nux","issue_type":"agent","labels":["gt:agent"],"description":"role_type: polecat\nrig: gastown\nagent_state: working\nactive_mr: gt-wisp-new"}]`)
-	bd := NewIsolated(tmpDir)
-
-	cleared, err := bd.ClearAgentActiveMRIfMatches("gt-gastown-polecat-nux", "gt-wisp-old")
-	if err != nil {
-		t.Fatalf("ClearAgentActiveMRIfMatches: %v", err)
-	}
-	if cleared {
-		t.Fatal("ClearAgentActiveMRIfMatches cleared = true, want false")
-	}
-
-	logOutput := readMockBDLog(t, logPath)
-	if strings.Contains(logOutput, "update gt-gastown-polecat-nux") {
-		t.Fatalf("mock bd log %q unexpectedly updated mismatched active_mr", logOutput)
-	}
-}
-
-func TestClearAgentActiveMRIfMatchesRejectsNonAgent(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses Unix shell script mocks for bd")
-	}
-	tmpDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmpDir, ".beads"), 0755); err != nil {
-		t.Fatalf("mkdir .beads: %v", err)
-	}
-
-	logPath := installMockBDShowRecorder(t, `[{"id":"gt-task","title":"Task","issue_type":"task","labels":["gt:task"],"description":"active_mr: gt-wisp-old"}]`)
-	bd := NewIsolated(tmpDir)
-
-	cleared, err := bd.ClearAgentActiveMRIfMatches("gt-task", "gt-wisp-old")
-	if err == nil {
-		t.Fatal("ClearAgentActiveMRIfMatches expected non-agent error")
-	}
-	if cleared {
-		t.Fatal("ClearAgentActiveMRIfMatches cleared = true, want false")
-	}
-
-	logOutput := readMockBDLog(t, logPath)
-	if strings.Contains(logOutput, "update gt-task") {
-		t.Fatalf("mock bd log %q unexpectedly updated non-agent", logOutput)
-	}
-}
-
-func TestUpdateAgentState_UsesExplicitBeadsDir(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses Unix shell script mocks for bd")
-	}
-	workDir := t.TempDir()
-	targetBeadsDir := filepath.Join(t.TempDir(), ".beads")
-	if err := os.MkdirAll(targetBeadsDir, 0755); err != nil {
-		t.Fatalf("mkdir target .beads: %v", err)
-	}
-
-	installMockBDRequireExplicitBeadsDir(t, targetBeadsDir)
-
-	bd := NewWithBeadsDir(workDir, targetBeadsDir)
-	if err := UpdateAgentState(bd, "gt-gastown-polecat-nux", "spawning"); err != nil {
-		t.Fatalf("UpdateAgentState: %v", err)
 	}
 }
 
@@ -962,5 +756,45 @@ func TestListAgentBeadsWispReadFailure(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAgentBeadRetireUpdateAPIIsGone proves the update family is gone from the
+// package's sources, not only from their callers: a FuncDecl carrying one of
+// the eight retired names is a declaration the deletion missed. The check reads
+// the package directory the test runs in, so a tree that still declares a
+// helper fails it.
+func TestAgentBeadRetireUpdateAPIIsGone(t *testing.T) {
+	t.Parallel()
+	retired := map[string]bool{
+		"UpdateAgentDescriptionFields": true,
+		"UpdateAgentState":             true,
+		"UpdateAgentCleanupStatus":     true,
+		"ClearAgentActiveMRIfMatches":  true,
+		"UpdateAgentActiveMR":          true,
+		"UpdateAgentNotificationLevel": true,
+		"UpdateAgentCompletion":        true,
+		"ClearAgentCompletion":         true,
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read package directory: %v", err)
+	}
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if ok && retired[fn.Name.Name] {
+				t.Errorf("%s declares %s, want the update API retired", name, fn.Name.Name)
+			}
+		}
 	}
 }
