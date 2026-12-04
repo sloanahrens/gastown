@@ -947,6 +947,65 @@ func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 	}
 }
 
+// TestOutboxPollRecordsEscalationStop: an escalation above LOW records its seat's
+// stop; a LOW escalation, a result with none, and a refused stop record none (gt-8a9g4q).
+func TestOutboxPollRecordsEscalationStop(t *testing.T) {
+	t.Parallel()
+	raise := func(severity string) string {
+		return fmt.Sprintf(`{"bead_id":"gt-able","status":"deferred","escalation":{"text":"HELP: x\n\nSeverity: %s"}}`, severity)
+	}
+	tests := []struct {
+		name      string
+		result    string
+		corrupt   bool   // the seat's intent record is not a record
+		wantStop  bool   // the record reads stuck after the tick
+		wantFiled int    // escalation beads the tick files
+		wantLog   string // the tick logs a line naming this, if set
+	}{
+		{"a MEDIUM escalation records the stop", raise("medium"), false, true, 1, ""},
+		{"a HIGH escalation records the stop", raise("high"), false, true, 1, ""},
+		{"a LOW escalation records no stop", raise("low"), false, false, 1, ""},
+		{"a result with no escalation records no stop", `{"bead_id":"gt-able","status":"deferred"}`, false, false, 0, ""},
+		{"a refused stop is logged and the escalation stays filed", raise("high"), true, false, 1, "the escalation is filed, but the seat's stop is not recorded: read the intent record"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			outboxPollSeatRecord(t, town, "sbx-able", "gt-able")
+			seat := intent.Seat{Rig: "gastown", Role: "polecat", Name: "able"}
+			if tc.corrupt {
+				writeJSONFile(t, seat.Path(town), "not a record")
+			} else {
+				seedIntentRecord(t, town, seat, func(r *intent.Record) { r.SlungBead = "gt-able" })
+			}
+			exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&tc.result, nil)}}
+			bd := beadsfake.New()
+			var logged bytes.Buffer
+			poll := outboxPollTestPoll(t, town, exec, outboxPollTestFiling(t, town, bd, &logged), &logged)
+			if err := poll.tick(context.Background()); err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+			if got := outboxPollEscalations(t, bd); len(got) != tc.wantFiled {
+				t.Errorf("the tick filed %d escalation beads, want %d", len(got), tc.wantFiled)
+			}
+			if got := logged.String(); (tc.wantLog == "" && got != "") || !strings.Contains(got, tc.wantLog) {
+				t.Errorf("the tick's log is %q, want it to name %q", got, tc.wantLog)
+			}
+			if tc.corrupt {
+				return
+			}
+			rec, err := intent.Read(town, seat)
+			if err != nil {
+				t.Fatalf("read back the seat's record: %v", err)
+			}
+			if stuck := rec.TurnState == string(beads.AgentStateStuck); stuck != tc.wantStop {
+				t.Errorf("the seat's turn state is %q, want stuck %v", rec.TurnState, tc.wantStop)
+			}
+		})
+	}
+}
+
 // TestNoBeadAccessOutboxPollRefusesAnInvalidRequest: a request whose outbox the
 // validator, or Apply's own guards, refuse creates no escalation and is logged
 // with the seat named (gt-dq4ce6).
