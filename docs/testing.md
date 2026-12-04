@@ -20,7 +20,7 @@ Writing a guard test that reads files its own package does not own, such as one 
 
 Adding a branch check? Judge the branch in `internal/presubmit` over readers — the diff and whatever else the check reads — so its tests run no process, and write the command that reads the real files under `internal/presubmit/cmd`. Wire it into the landing gate rather than `make presubmit` alone: the Makefile calls it from `gate-branch-checks` (before lint) or `gate-test` (after the build), as it calls `internal/land/cmd/changedpkgs` for presubmit.
 
-A nested module is invisible to `go test ./...` and `golangci-lint` at the root. The Makefile's `NESTED_MODULES` (plugins and `tracker/`) are built by the gate and presubmit; `TESTED_MODULES` (today `tracker/`, the town tracker) are also vetted and tested after the root suite in `make gate`, tested by `make presubmit` when the branch changes them, and linted by `make lint`. Add a module to `TESTED_MODULES` only with its own cases in `scripts/makefile-gate_test.sh`. `tracker/` tests that need a real PostgreSQL 17 (`tracker/store/pgtest`) carry the `integration` tag and run in `make test-integration`, not in the gate; set `TRACKER_PG_BIN` when `postgres` is not on `PATH` or in the Homebrew keg.
+A nested module is invisible to `go test ./...` and `golangci-lint` at the root. The Makefile's `NESTED_MODULES` (plugins and `tracker/`) are built by the gate and presubmit; `TESTED_MODULES` (today `tracker/`, the town tracker) are also vetted and tested after the root suite in `make gate`, tested by `make presubmit` when the branch changes them, and linted by `make lint`. Add a module to `TESTED_MODULES` only with its own cases in the retired makefile-gate shell test (deleted by gt-u560q.28). `tracker/` tests that need a real PostgreSQL 17 (`tracker/store/pgtest`) carry the `integration` tag and run in `make test-integration`, not in the gate; set `TRACKER_PG_BIN` when `postgres` is not on `PATH` or in the Homebrew keg.
 
 Exit codes, for every target:
 - 0 means green.
@@ -40,7 +40,7 @@ The integration vet is a Go command (`internal/testpolicy/cmd/integrationvet`) t
 
 A whole-tree run takes the slot even when it starts no container: the pool caps the full-suite class at one holder townwide, so name the role `<rig>/<who>/full-suite` when you wrap one (`gt slot run --role gastown/crew/<who>/full-suite -- make test`). This is what keeps several whole-suite runs from starving the landing gate (gt-dhcmp); details in [Reference](reference.md), "Whole-tree runs are capped". The tier sweep takes the token itself as `<rig>/tier-sweep`, and is the only full-suite holder its stage runs under.
 
-Both container targets also write `GT_TEST_DOLT_INIT_CONCURRENCY` at the scheduler town slot count — 8 since gt-ik4a1.4.14, which measured it against 4 — declared by `internal/cmd`'s `schedulerTownSlots`. Package `beads` reads it at `init()`, so it has to be in the environment before the test binary starts, and a town slot cap wider than the pool's default of 4 just queues the inits (gt-ik4a1.4.9, gt-ik4a1.4.12). `TestMakefileHandsTheContainerOptInToTheSuite` and `scripts/makefile-gate_test.sh` read the count from that declaration, so raising the slot cap without the recipes fails a test.
+Both container targets also write `GT_TEST_DOLT_INIT_CONCURRENCY` at the scheduler town slot count — 8 since gt-ik4a1.4.14, which measured it against 4 — declared by `internal/cmd`'s `schedulerTownSlots`. Package `beads` reads it at `init()`, so it has to be in the environment before the test binary starts, and a town slot cap wider than the pool's default of 4 just queues the inits (gt-ik4a1.4.9, gt-ik4a1.4.12). `TestMakefileHandsTheContainerOptInToTheSuite` and `internal/makegate (the ported cases)` read the count from that declaration, so raising the slot cap without the recipes fails a test.
 
 The integration tier runs every test in an integration-tagged file; the tag selects the tier, and the name does not. No `-run` name filter, because a filter admits only the names it matches and the tag never says which those are: a file tagged with a second tag, or naming its tests something else, is skipped silently — `-run '^TestIntegration'` left ~120 of them running nowhere (gt-ik4a1.2).
 
@@ -49,7 +49,7 @@ A test in this tier that cannot pass gets one of two answers, never a filter:
 - **delete it**, naming it and the reason in the commit that deletes it, as the triage rules below require; or
 - **skip it in place**, with the blocker named — a bead id and the evidence — so the missing coverage is visible in the run.
 
-`scripts/makefile-gate_test.sh` pins the no-filter rule and exercises it on the recipe this target carried before gt-ik4a1.2.
+The retired makefile-gate shell test (deleted by gt-u560q.28) pins the no-filter rule and exercises it on the recipe this target carried before gt-ik4a1.2.
 
 The bd gateway's real-bd proofs in `internal/bdgateway` skip unless their inputs are set, and `proofPrereqs` names every missing one in the skip line. Set `BD_PROOF_BEAD` (a bead id the Dolt database holds) and `BEADS_DOLT_SERVER_HOST` with `BEADS_DOLT_SERVER_PORT` (the town's Dolt endpoint, which `gt dolt status` names), point `BD_REAL_BIN` at a native bd at the town's schema, and set `BD_PROOF_REQUIRE=1` so a missing input fails instead of skipping; run the proof by hand from the repository root with `BD_PROOF_BEAD=<bead> BEADS_DOLT_SERVER_HOST=127.0.0.1 BEADS_DOLT_SERVER_PORT=3307 BD_REAL_BIN=<bd> BD_PROOF_REQUIRE=1 go test -tags integration ./internal/bdgateway -count=1`.
 
@@ -57,7 +57,7 @@ A package whose unit-tier test files call a container entry point is Docker-back
 - it fails on a Docker-backed package that is not listed;
 - it fails on a listed package that no longer calls an entry point.
 
-`scripts/makefile-gate_test.sh` pins the contract through a dry run of make (its `-n` flag): the stage order, no `gt slot run`, the opt-in written off, the test-Dolt init pool at the town slot count, the deleted targets gone, and every `docker.txt` package in the integration tier.
+The retired makefile-gate shell test (deleted by gt-u560q.28) pins the contract through a dry run of make (its `-n` flag): the stage order, no `gt slot run`, the opt-in written off, the test-Dolt init pool at the town slot count, the deleted targets gone, and every `docker.txt` package in the integration tier.
 
 ## Two tiers
 

@@ -25,7 +25,7 @@
 # trigger by trigger, so a trigger added to the manifest cannot leave this skip
 # behind, and the post-land revert reads the same union (gt-u560q.9, gt-vt2g4).
 # internal/ covers internal/cmd/scheduler_integration_test.go, from which
-# scripts/makefile-gate_test.sh reads schedulerTownSlots (gt-tqxdd).
+# internal/makegate (the ported cases) reads schedulerTownSlots (gt-tqxdd).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
