@@ -947,6 +947,84 @@ func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 	}
 }
 
+// TestOutboxPollRecordsEscalationStop: an escalation above LOW records its seat's
+// stop, and one whose severity string the seat-end helper does not know is above
+// LOW too, filed as the helper's default of medium; a LOW escalation, a result
+// with none, and a refused stop record none. A refused stop is logged and the
+// escalation is filed once (gt-8a9g4q).
+func TestOutboxPollRecordsEscalationStop(t *testing.T) {
+	t.Parallel()
+	raise := func(severity string) string {
+		return fmt.Sprintf(`{"bead_id":"gt-able","status":"deferred","escalation":{"text":"HELP: x\n\nSeverity: %s"}}`, severity)
+	}
+	tests := []struct {
+		name      string
+		result    string
+		corrupt   bool   // the seat's intent record is not a record
+		ticks     int    // ticks the poll runs over the same outbox
+		wantStop  bool   // the record reads stuck after the ticks
+		wantFiled int    // escalation beads the ticks file in all
+		wantLog   string // a line the ticks log, if set
+		wantLogs  int    // the number of lines that name wantLog
+	}{
+		{name: "a MEDIUM escalation records the stop", result: raise("medium"), ticks: 1, wantStop: true, wantFiled: 1},
+		{name: "a HIGH escalation records the stop", result: raise("high"), ticks: 1, wantStop: true, wantFiled: 1},
+		// The seat end files an unrecognized severity as its default of medium
+		// (seatEscalationSeverity), so a seat that escalated at one is stopped too.
+		{name: "a severity the helper does not know is medium and records the stop", result: raise("bogus"), ticks: 1, wantStop: true, wantFiled: 1},
+		{name: "a LOW escalation records no stop", result: raise("low"), ticks: 1, wantStop: false, wantFiled: 1},
+		{name: "a result with no escalation records no stop", result: `{"bead_id":"gt-able","status":"deferred"}`, ticks: 1, wantStop: false, wantFiled: 0},
+		{name: "a refused stop is logged and the escalation is filed once", result: raise("high"), corrupt: true, ticks: 2, wantStop: false, wantFiled: 1, wantLog: "the escalation is filed, but the seat's stop is not recorded: read the intent record", wantLogs: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			outboxPollSeatRecord(t, town, "sbx-able", "gt-able")
+			seat := intent.Seat{Rig: "gastown", Role: "polecat", Name: "able"}
+			if tc.corrupt {
+				writeJSONFile(t, seat.Path(town), "not a record")
+			} else {
+				// A turn end applies only to a seat slung before it ended (turnEndApplies),
+				// so the seed carries the sling time, an hour before the poll's fake clock.
+				seedIntentRecord(t, town, seat, func(r *intent.Record) {
+					r.SlungBead = "gt-able"
+					r.SlungAt = time.Date(2026, 11, 19, 8, 0, 0, 0, time.UTC)
+				})
+			}
+			exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&tc.result, nil)}}
+			bd := beadsfake.New()
+			var logged bytes.Buffer
+			poll := outboxPollTestPoll(t, town, exec, outboxPollTestFiling(t, town, bd, &logged), &logged)
+			for i := 0; i < tc.ticks; i++ {
+				if err := poll.tick(context.Background()); err != nil {
+					t.Fatalf("tick %d: %v", i+1, err)
+				}
+			}
+			if got := outboxPollEscalations(t, bd); len(got) != tc.wantFiled {
+				t.Errorf("the tick filed %d escalation beads, want %d", len(got), tc.wantFiled)
+			}
+			if tc.wantLog == "" {
+				if got := logged.String(); got != "" {
+					t.Errorf("the ticks logged %q, want nothing", got)
+				}
+			} else if n := strings.Count(logged.String(), tc.wantLog); n != tc.wantLogs {
+				t.Errorf("the ticks logged %q %d times, want %d: a refused stop is logged once, the request is not run again", tc.wantLog, n, tc.wantLogs)
+			}
+			if tc.corrupt {
+				return
+			}
+			rec, err := intent.Read(town, seat)
+			if err != nil {
+				t.Fatalf("read back the seat's record: %v", err)
+			}
+			if stuck := rec.TurnState == string(beads.AgentStateStuck); stuck != tc.wantStop {
+				t.Errorf("the seat's turn state is %q, want stuck %v", rec.TurnState, tc.wantStop)
+			}
+		})
+	}
+}
+
 // TestNoBeadAccessOutboxPollRefusesAnInvalidRequest: a request whose outbox the
 // validator, or Apply's own guards, refuse creates no escalation and is logged
 // with the seat named (gt-dq4ce6).

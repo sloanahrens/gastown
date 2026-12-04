@@ -25,6 +25,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/outbox"
@@ -159,10 +161,18 @@ func (d *Daemon) outboxPollFiling() outboxPollFileFunc {
 // one place its notes, ticks, findings and status are written; a poll that
 // wrote them here would write them twice.
 //
-// A read the validator refuses, and an escalation the store refuses, are
-// returned for the tick to log with the seat named, and nothing is filed for
+// An escalation above LOW also records the seat's stop in its intent record
+// (gt-8a9g4q). A read the validator refuses, and an escalation the store refuses,
+// are returned for the tick to log with the seat named, and nothing is filed for
 // them. They are not recorded as filed either, so the next tick reads the seat
-// again and tries again while its record lives (gt-0ghqvp).
+// again and tries again while its record lives (gt-0ghqvp). A stop the record
+// refuses is logged here and the request still finishes: the escalation is
+// already filed, and returning the error would leave the request unrecorded, so
+// the next tick would file the same escalation again. A daemon that dies between
+// the escalation's write and the stop's loses neither: the request is recorded as
+// filed only after the stop is recorded (gt-0ghqvp), so the next tick hands it
+// over again, finds the open escalation of the same fingerprint and writes
+// nothing for it (fileSeatEscalation), and records the stop then.
 func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPollRequest) error {
 	decoded, err := outbox.Validate(req.Result, req.Notes, req.Bead)
 	if err != nil {
@@ -180,7 +190,23 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 	// The poll calls this once per request content: readAndFile skips a request
 	// an earlier tick filed (gt-0ghqvp), so this runs again only for a request
 	// whose content changed, or for one an earlier filing refused.
-	return outbox.Apply(store, req.Bead, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, "", carried, outbox.OriginTip{})
+	if err := outbox.Apply(store, req.Bead, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, "", carried, outbox.OriginTip{}); err != nil {
+		return err
+	}
+	if !escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
+		return nil
+	}
+	if err := h.recordEscalationStop(req.Rig, req.Polecat, req.Bead, h.d.clk().Now()); err != nil {
+		h.d.logger.Printf("outbox_poll: seat %s: the escalation is filed, but the seat's stop is not recorded: %v; the escalation is not filed again", req.Seat, err)
+	}
+	return nil
+}
+
+// escalationStopsSeat reports whether an escalation at severity stops its seat:
+// every level above LOW does, in the priority order config.ValidSeverities gives.
+func escalationStopsSeat(severity string) bool {
+	levels := config.ValidSeverities()
+	return slices.Index(levels, severity) > slices.Index(levels, config.SeverityLow)
 }
 
 // errOutboxPollNoFilingSeam is the tick's refusal when no filing seam is
