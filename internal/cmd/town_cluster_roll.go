@@ -122,6 +122,7 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error)) e
 // source, the bounds and the flags. The production command builds it with
 // clusterRollDepsFor.
 type clusterRollDeps struct {
+	err         error
 	apply       *clusterRollApplier
 	store       runnerroll.HoldStore
 	holdPath    string
@@ -211,6 +212,9 @@ func rollContextFrom(signals rollSignals) (context.Context, context.CancelFunc) 
 // checkSeams refuses a real roll whose hold or waits are not wired, before it
 // reads the cluster: a roll that cannot take the hold must not diff anything.
 func (d clusterRollDeps) checkSeams() error {
+	if d.err != nil {
+		return fmt.Errorf("the roll cannot be set up: %w", d.err)
+	}
 	var missing []string
 	if d.store == nil {
 		missing = append(missing, "the landing hold store")

@@ -1194,6 +1194,50 @@ func TestTownClusterRollRealRollNeedsTheHoldAndWaits(t *testing.T) {
 	}
 }
 
+// TestClusterRollCheckSeamsSetUpErrorRefuses: a set-up error refuses with every seam wired.
+func TestClusterRollCheckSeamsSetUpErrorRefuses(t *testing.T) {
+	t.Parallel()
+	setUp := errors.New("the run list's repo set is empty")
+	f := clusterRollFourDeployments(t)
+	f.deps.err = setUp
+
+	err := runTownClusterRoll(f.deps)
+	if err == nil || !strings.HasPrefix(err.Error(), "the roll cannot be set up") || !strings.Contains(err.Error(), setUp.Error()) {
+		t.Fatalf("err = %v, want \"the roll cannot be set up\" naming %q", err, setUp)
+	}
+	if len(f.events.calls) != 0 {
+		t.Errorf("calls = %v, want no hold taken", f.events.calls)
+	}
+}
+
+// TestClusterRollCheckSeamsSetUpErrorBeforeMissingSeams: the set-up error wins over missing seams.
+func TestClusterRollCheckSeamsSetUpErrorBeforeMissingSeams(t *testing.T) {
+	t.Parallel()
+	setUp := errors.New("the hold path's token file is unreadable")
+	f := clusterRollFourDeployments(t)
+	f.deps.err, f.deps.store, f.deps.landing, f.deps.runs = setUp, nil, nil, nil
+
+	err := runTownClusterRoll(f.deps)
+	if err == nil || !strings.HasPrefix(err.Error(), "the roll cannot be set up") || !strings.Contains(err.Error(), setUp.Error()) {
+		t.Fatalf("err = %v, want the set-up error %q ahead of the missing seams", err, setUp)
+	}
+}
+
+// TestClusterRollCheckSeamsMissingStoreUnchanged: a nil hold store keeps its existing refusal.
+func TestClusterRollCheckSeamsMissingStoreUnchanged(t *testing.T) {
+	t.Parallel()
+	f := clusterRollFourDeployments(t)
+	f.deps.store = nil
+
+	err := runTownClusterRoll(f.deps)
+	if err == nil || !strings.Contains(err.Error(), "a real roll needs the landing hold store") {
+		t.Fatalf("err = %v, want the refusal naming the landing hold store", err)
+	}
+	if len(f.events.calls) != 0 {
+		t.Errorf("calls = %v, want no hold taken", f.events.calls)
+	}
+}
+
 // TestClusterRollDepsUseTheTownTheCommandFound: the production deps hand the
 // render the root the command looked up, so the roll does not search for the
 // town a second time.
