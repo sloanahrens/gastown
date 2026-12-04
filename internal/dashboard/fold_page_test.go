@@ -438,6 +438,56 @@ func TestFoldSummaryComesFromTheReading(t *testing.T) {
 	}
 }
 
+// A closed Beads header shows its counts line when the note is only ages, as it
+// is when the queue carries the dispatcher's ledger stamp: the tick's age is an
+// age part too, not real text that hides the counts (gt-bsrgpt). A warning part
+// the note can draw is real text, so the note shows in the header's place.
+func TestFoldSummaryBeadsIgnoresTickAge(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		warning bool
+		want    []string
+		absent  []string
+	}{
+		{"a note of ages shows the counts", false, []string{"dispatchable", "landing"}, []string{"dispatcher tick"}},
+		{"a warning part shows the note", true, []string{"the queue read failed"}, []string{"dispatchable"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			q := workQueueReading(57, 1, 3)
+			q["at"] = base.Add(-44 * time.Second).Format(time.RFC3339)
+			q["verdicts_at"] = base.Add(-49 * time.Second).Format(time.RFC3339)
+			st := workState([]any{}, q)
+			read := map[string]any{"at": q["at"], "every_sec": 60}
+			if tt.warning {
+				read["error"], read["stale"] = true, true
+			}
+			st["reads"].(map[string]any)["queue"] = read
+
+			dom := newPageDOM(t)
+			workClock(t, dom, base)
+			renderWorkReading(t, dom, st)
+
+			got := dom.fold(t, "beads").Summary
+			for _, want := range tt.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s: the closed beads header reads %q, want it to contain %q", tt.name, got, want)
+				}
+			}
+			for _, absent := range tt.absent {
+				if strings.Contains(got, absent) {
+					t.Errorf("%s: the closed beads header reads %q, want no %q", tt.name, got, absent)
+				}
+			}
+		})
+	}
+}
+
 // A closed section is still drawn into: the render functions write their panes
 // whatever the fold says, so opening it shows the last reading with no fetch.
 func TestFoldClosedSectionKeepsUpWithTheReading(t *testing.T) {
