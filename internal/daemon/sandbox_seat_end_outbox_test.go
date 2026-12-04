@@ -13,6 +13,7 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -690,6 +691,43 @@ func TestNoBeadAccessSeatEndDoesNotFileTheEscalationTwice(t *testing.T) {
 	}
 	if len(escalations) != 1 {
 		t.Fatalf("two passes filed %d escalation beads, want one: %+v", len(escalations), escalations)
+	}
+}
+
+// A seat-end raise skips a request the poll already raised and closed, still files a different one, and fails on an unreadable record (gt-3jt9j3).
+func TestNoBeadAccessSeatEndEscalateSkipsWhatThePollRaised(t *testing.T) {
+	t.Parallel()
+	const text = "HELP: nothing lands\n\nSeverity: high"
+	raised := `{"filed":[],"raised":["` + notify.FingerprintLabel(seatEscalationKey(endBead, text)) + `"]}`
+	tests := []struct {
+		name, record, text string
+		want               int
+		wantErr            bool
+	}{
+		{"a key the poll raised, its escalation closed", raised, text, 1, false},
+		{"a key for a different text", raised, "HELP: something else\n\nSeverity: high", 2, false},
+		{"a record that does not parse", "not the file's shape\n", text, 1, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			outboxPollWriteFiled(t, f.town, tc.record)
+			esc, err := beads.CreateEscalationBead(f.agentDB, "HELP: nothing lands", &beads.EscalationFields{Reason: text, Fingerprint: notify.FingerprintLabel(seatEscalationKey(endBead, text))})
+			if err == nil {
+				err = f.agentDB.Close(esc.ID)
+			}
+			if err != nil {
+				t.Fatalf("preparing the poll's closed escalation: %v", err)
+			}
+			err = f.host.seatEndEscalate(endBead, "furiosa", tc.text)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("seatEndEscalate error = %v, want error %v", err, tc.wantErr)
+			}
+			if got := len(outboxPollEscalations(t, f.agentDB)); got != tc.want {
+				t.Errorf("seatEndEscalate left %d escalation beads, want %d", got, tc.want)
+			}
+		})
 	}
 }
 
