@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -147,5 +148,44 @@ func TestNoBeadAccessTickToOutboxRefuses(t *testing.T) {
 				t.Errorf("the bead store was written for a refused tick: %v", store.calls)
 			}
 		})
+	}
+}
+
+// A result.json that replaced its acceptance block moves the tick index onto
+// that block: "the second box" sits at TASK.md index 1 but at replacement index
+// 0, and the tick records 0, the index untickedBoxes reads back (gt-mo8pp0).
+func TestNoBeadAccessTickToOutboxReadsTheReplacementBlock(t *testing.T) {
+	t.Parallel()
+	const previous = `{"bead_id":"gt-own1","status":"deferred","acceptance":"## Acceptance\n- [ ] the second box\n- [ ] a replacement-only box"}`
+	v, store, _, seat, root := tickSeat(t, "first box", "the second box")
+	writeOutboxResult(t, root, previous)
+	if err := v.tickToOutbox(seat, "gt-own1", "the second box"); err != nil {
+		t.Fatalf("tick = %v", err)
+	}
+	r := outboxResult(t, root, "gt-own1")
+	if r == nil || !reflect.DeepEqual(r.Ticked, []int{0}) {
+		t.Fatalf("the outbox = %+v, want ticked [0] in the replacement block", r)
+	}
+	if len(store.calls) != 0 {
+		t.Errorf("the bead store was written in file mode: %v", store.calls)
+	}
+}
+
+// A tick whose write fails at the rename keeps the result.json it started with,
+// so a killed seat never leaves the outbox half-written (gt-mo8pp0).
+func TestNoBeadAccessTickToOutboxFailedWriteKeepsThePreviousResult(t *testing.T) {
+	t.Parallel()
+	const previous = `{"bead_id":"gt-own1","status":"deferred","ticked_boxes":[0]}`
+	v, store, _, seat, root := tickSeat(t, "first box", "second box")
+	path := writeOutboxResult(t, root, previous)
+	v.outboxFS = failingOutboxFS{renameErr: errors.New("the seat was killed mid-write")}
+	if err := v.tickToOutbox(seat, "gt-own1", "second box"); err == nil {
+		t.Fatal("a tick whose rename failed reported success")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != previous {
+		t.Errorf("result.json = %q (read error %v) after a failed tick, want the previous %q", got, err, previous)
+	}
+	if len(store.calls) != 0 {
+		t.Errorf("the bead store was written for a failed tick: %v", store.calls)
 	}
 }
