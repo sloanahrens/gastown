@@ -762,6 +762,30 @@ func TestTheReadyTileAndQueueListNameWhatTheyCount(t *testing.T) {
 	}
 }
 
+// TestTheWorkSummaryHasNoLandingTile draws the queue with 8 beads waiting to
+// land and reads the summary row back: the ready tile stays, and no landing tile
+// counts the waiting beads, since the Beads fold header and the tab already name
+// that count. The fold header still reads "8 landing" (gt-0whtj6).
+func TestTheWorkSummaryHasNoLandingTile(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	renderWorkReading(t, dom, workState([]any{
+		seat("gastown", "dementus", "working", "gt-vcr3z", "one Work panel", "deepseek-flash", time.Minute),
+	}, workQueueReading(57, 8, 5)))
+
+	tiles := workSummary(t, dom)
+	if landing, ok := tiles["landing"]; ok {
+		t.Errorf("the summary row draws a landing tile (%q), want the fold header and the tab to carry that count alone", landing)
+	}
+	if got := tiles["ready"]; got != "57" {
+		t.Errorf("the ready tile reads %q, want 57", got)
+	}
+	if summary := dom.fold(t, "beads").Summary; !strings.Contains(summary, "8 landing") {
+		t.Errorf("the beads fold header reads %q, want it to still name 8 landing", summary)
+	}
+}
+
 // TestTheBeadsNoteShowsTheDispatcherTickAge reads the Beads note back over a
 // queue read 44 seconds old: a queue reading that carries the dispatcher's
 // ledger stamp adds the tick's age after the queue read's, and one without a

@@ -251,7 +251,7 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 
 // TestQueueHeaderNamesWhatItCounts draws the partition and reads the header
 // back as a whole: the tiles are exactly the seven pieces in the partition's
-// order and then the ready and landing totals, each piece's tooltip names the
+// order and then the ready total, each piece's tooltip names the
 // rule it counts, and a piece counting nothing is left out rather than drawn
 // as a zero (gt-xwul0). Reading the whole row, not one label at a time, is what
 // catches a second tile counting a piece the header already names.
@@ -270,10 +270,9 @@ func TestQueueHeaderNamesWhatItCounts(t *testing.T) {
 		{"1", "held", "hold label"},
 		{"1", "town store", "town's own store"},
 		{"7", "ready", "nothing blocking"},
-		{"0", "landing", "landing worker"},
 	}
 	if len(tiles) != len(want) {
-		t.Fatalf("the header draws %d tiles %+v, want exactly the seven pieces and the two totals %+v", len(tiles), tiles, want)
+		t.Fatalf("the header draws %d tiles %+v, want exactly the seven pieces and the ready total %+v", len(tiles), tiles, want)
 	}
 	for i, w := range want {
 		got := tiles[i]
@@ -292,10 +291,9 @@ func TestQueueHeaderNamesWhatItCounts(t *testing.T) {
 	want = []struct{ count, piece, rule string }{
 		{"1", "start now", "slot"},
 		{"1", "ready", "nothing blocking"},
-		{"0", "landing", "landing worker"},
 	}
 	if len(tiles) != len(want) {
-		t.Fatalf("a one-piece header draws %+v, want the non-empty piece and the two totals", tiles)
+		t.Fatalf("a one-piece header draws %+v, want the non-empty piece and the ready total", tiles)
 	}
 	for i, w := range want {
 		if got := tiles[i]; got.Label != w.piece || got.Count != w.count {

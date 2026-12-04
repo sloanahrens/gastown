@@ -1467,7 +1467,6 @@ function workQueue(box, s, q, r) {
   const uncounted = readyUncounted(q);
   if (uncounted) add(uncounted, "not counted", "these ready beads are past the list's row limit and are in no piece");
   add(q.ready_total || 0, "ready", "open beads with nothing blocking them, less epics and bookkeeping records: bd ready shows more; claimed, held and town-store beads are counted here and are never dispatched");
-  add(q.landing_total || 0, "landing", "submitted and waiting for the landing worker");
   box.append(sum);
   box.append(blockedLine(q, r));
 
