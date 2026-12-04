@@ -77,8 +77,8 @@ func TestManifestEntriesExist(t *testing.T) {
 
 func TestManifestOrderIsToday(t *testing.T) {
 	t.Parallel()
-	// The first 8 are the scripts/test-makefile.sh order, ending with
-	// makefile-gate_test.sh; the last two are the extras the shell tier adds.
+	// The first 7 are the scripts/test-makefile.sh order; the last two are the
+	// extras the shell tier adds.
 	want := []string{
 		"scripts/check-install-path_test.sh",
 		"scripts/polecat-go-floor_test.sh",
@@ -87,7 +87,6 @@ func TestManifestOrderIsToday(t *testing.T) {
 		"scripts/gate-vs-load_test.sh",
 		"deploy/k8s/kind/kind_test.sh",
 		"scripts/resource-sampler_test.sh",
-		"scripts/makefile-gate_test.sh",
 		".githooks/pre-push_test.sh",
 		"scripts/post-land-shell_test.sh",
 	}
@@ -201,21 +200,22 @@ func TestEveryEntryDeclaresItsGoUse(t *testing.T) {
 	}
 }
 
-func TestMakefileGateRunsOnShelltierChanges(t *testing.T) {
+func TestShelltierChangesRunTheShellTest(t *testing.T) {
 	t.Parallel()
 	// The selection is the production matcher's: a change to a Go file under
-	// internal/shelltier must run the go: row, and a none: row must not run on a
-	// Go change its own triggers do not name. The probe is go.mod rather than
-	// internal/shelltier because an entry whose script reads a path under
-	// internal/ declares internal/ as a trigger, which
-	// TestEveryReferencedRepoPathIsATrigger requires; go.mod stands in for the
-	// Go tree no entry names, so the assertion holds for every none: row.
+	// internal/shelltier must run the shell test whose declared triggers include
+	// internal/, and a none: row must not run on a Go change its own triggers do
+	// not name. The probe is go.mod rather than internal/shelltier because an
+	// entry whose script reads a path under internal/ declares internal/ as a
+	// trigger, which TestEveryReferencedRepoPathIsATrigger requires; go.mod
+	// stands in for the Go tree no entry names, so the assertion holds for
+	// every none: row.
 	goChange := []string{"internal/shelltier/manifest.go"}
 	goModChange := []string{"go.mod"}
 	var gateSeen, exemptSeen bool
 	for _, e := range Manifest() {
 		switch {
-		case e.Path == "scripts/makefile-gate_test.sh":
+		case e.Path == "scripts/post-land-shell_test.sh":
 			if !tiertrigger.Runs(e.TriggersOrDefault(), goChange, false) {
 				t.Fatalf("a change to %s does not run %s (triggers %q)", goChange[0], e.Path, e.TriggersOrDefault())
 			}
@@ -228,7 +228,7 @@ func TestMakefileGateRunsOnShelltierChanges(t *testing.T) {
 		}
 	}
 	if !gateSeen {
-		t.Fatal("scripts/makefile-gate_test.sh is not in the manifest")
+		t.Fatal("scripts/post-land-shell_test.sh is not in the manifest")
 	}
 	if !exemptSeen {
 		t.Fatal("no none: entry in the manifest, so the exemption is not shown")
