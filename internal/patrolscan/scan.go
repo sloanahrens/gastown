@@ -771,6 +771,12 @@ type StreamCutDater interface {
 	StreamCutAt(rig, name string) (bool, time.Time, error)
 }
 
+// ReleasedClaimEnv is the optional Env extension that clears a live seat's claim
+// on a work bead the town handed back; a host without it has no such rule.
+type ReleasedClaimEnv interface {
+	ClearReleasedClaim(rig, polecat string) (bool, error)
+}
+
 // UnnamedEscalationFiler is the optional Env extension that tells the overseer about a seat
 // that stopped on ESCALATED without filing an escalation that names its bead: it files one on the
 // seat's behalf, idempotently by its own key. A host without it files nothing.
@@ -1119,6 +1125,10 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		// An unreadable model stream must not skip an answered escalation, so the
 		// two rules run through one helper (gt-qmf0d3).
 		if f, ok := s.reviveCutThenAnswered(rig, name, res, memo); ok {
+			return f, true
+		}
+		// A live seat that idled after its bead was handed back keeps its claim (gt-28n9jb).
+		if f, ok := s.clearReleasedClaim(rig, name, res, memo); ok {
 			return f, true
 		}
 		return Finding{}, false
@@ -1965,6 +1975,45 @@ func (s *Scanner) memoWork(memo *workMemo, rig, name string) (*Work, error) {
 		memo.work, memo.err = s.env.AssignedWork(rig, name)
 	}
 	return memo.work, memo.err
+}
+
+// clearReleasedClaim frees the claim of a live seat that idled after its bead
+// was handed back without gt done, so its record still holds the slung bead with
+// no turn state. It applies only to a seat quiet for reviveQuiet with no work
+// assigned to it. An unreadable record or work bead is Unknown; a failed clear
+// is Failed.
+func (s *Scanner) clearReleasedClaim(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
+	clearer, ok := s.env.(ReleasedClaimEnv)
+	if !ok || res.QuietFor < reviveQuiet {
+		return Finding{}, false
+	}
+	f := Finding{Kind: "seat", Subject: name}
+	rec, err := s.env.Intent(rig, name)
+	if err != nil {
+		f.Outcome, f.Detail = OutcomeUnknown, "intent record unreadable: "+err.Error()
+		return f, true
+	}
+	if rec.TurnState != "" || rec.SlungBead == "" {
+		return Finding{}, false
+	}
+	work, err := s.reviveWork(rig, name, memo)
+	if err != nil {
+		f.Outcome, f.Detail = OutcomeUnknown, "quiet seat's work unreadable: "+err.Error()
+		return f, true
+	}
+	if work != nil {
+		return Finding{}, false
+	}
+	released, err := clearer.ClearReleasedClaim(rig, name)
+	if err != nil {
+		f.Outcome, f.Detail = OutcomeFailed, err.Error()
+		return f, true
+	}
+	if !released {
+		return Finding{}, false
+	}
+	f.Outcome, f.Detail = OutcomeCleared, "claim on "+rec.SlungBead+" released: its bead was handed back"
+	return f, true
 }
 
 // reviveWork returns the work bead a quiet live seat may be revived for: an
