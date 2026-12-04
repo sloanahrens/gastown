@@ -530,6 +530,24 @@ func readClaudePlanSamples(path string) ([]ClaudePlanSample, error) {
 	return decodeClaudePlanSeries(path, claudePlanTailBytes)
 }
 
+// NewestClaudePlanSampleAt answers the epoch second of the newest sample in the
+// series at path, read from its tail. A missing file or one with no sample
+// answers (0, nil); any other read error is returned with the path.
+func NewestClaudePlanSampleAt(path string) (int64, error) {
+	samples, err := decodeClaudePlanSeries(path, claudePlanTailBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("reading the claude plan series %s: %w", path, err)
+	}
+	var newest int64
+	for _, s := range samples {
+		newest = max(newest, s.T)
+	}
+	return newest, nil
+}
+
 // readClaudePlanSeries decodes the whole series from its first line, the way
 // readClaudePlanSamples decodes the tail. The weekly closeouts read it, so a
 // week whose readings have aged out of the tail is still closed (gt-qr5tha).

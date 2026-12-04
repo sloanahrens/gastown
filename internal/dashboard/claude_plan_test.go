@@ -384,3 +384,39 @@ func TestClaudePlanReaderReadsTheTailOfALongSeries(t *testing.T) {
 		t.Errorf("the payload from the long series is %+v, want the newest line at 38%%", p)
 	}
 }
+
+func TestNewestClaudePlanSampleAtReturnsTheLargestT(t *testing.T) {
+	t.Parallel()
+
+	path := claudePlanFile(t,
+		planLine(claudePlanNow.Add(-time.Minute), 4, 30, 0),
+		planLine(claudePlanNow, 4, 55, 0),
+		planLine(claudePlanNow.Add(-2*time.Minute), 4, 20, 0),
+	)
+	if got, err := NewestClaudePlanSampleAt(path); err != nil || got != claudePlanNow.Unix() {
+		t.Errorf("NewestClaudePlanSampleAt = %d, %v; want %d, nil", got, err, claudePlanNow.Unix())
+	}
+}
+
+// A file that is not there and one with no sample both answer zero, not an
+// error.
+func TestNewestClaudePlanSampleAtMissingAndEmpty(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{filepath.Join(t.TempDir(), "samples.jsonl"), claudePlanFile(t)} {
+		if got, err := NewestClaudePlanSampleAt(path); got != 0 || err != nil {
+			t.Errorf("NewestClaudePlanSampleAt(%s) = %d, %v; want 0, nil", filepath.Base(path), got, err)
+		}
+	}
+}
+
+// A directory is a read that failed, not a series with no sample, so the error
+// names the path.
+func TestNewestClaudePlanSampleAtRefusesADirectory(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if got, err := NewestClaudePlanSampleAt(dir); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Errorf("NewestClaudePlanSampleAt(dir) = %d, %v; want an error naming %s", got, err, dir)
+	}
+}
