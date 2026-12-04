@@ -1466,7 +1466,7 @@ function workQueue(box, s, q, r) {
   READY_PIECES.forEach(p => { if (pieces[p.key]) add(pieces[p.key], p.label, p.tip); });
   const uncounted = readyUncounted(q);
   if (uncounted) add(uncounted, "not counted", "these ready beads are past the list's row limit and are in no piece");
-  add(q.ready_total || 0, "ready", "open beads with nothing blocking them");
+  add(q.ready_total || 0, "ready", "open beads with nothing blocking them, less epics and bookkeeping records: bd ready shows more; claimed, held and town-store beads are counted here and are never dispatched");
   add(q.landing_total || 0, "landing", "submitted and waiting for the landing worker");
   box.append(sum);
   box.append(blockedLine(q, r));
@@ -1476,7 +1476,9 @@ function workQueue(box, s, q, r) {
   d.open = openQueueList;
   d.ontoggle = () => { openQueueList = d.open; };
   const total = (q.ready_total || 0) + (q.landing_total || 0) + (q.blocked_total || 0);
-  d.append(el("summary", "title", "the full queue list · " + total + " beads"));
+  const head = el("summary", "title", "the queue list · " + total + " beads");
+  head.title = "ready, waiting to land and blocked beads; beads in progress are in none of them";
+  d.append(head);
   const list = el("div", "qlist");
   drawQueueList(list, s);
   d.append(list);
