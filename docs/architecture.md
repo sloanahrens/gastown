@@ -314,7 +314,7 @@ flowchart LR
     FJ["Forgejo"] --> FPG[("Forgejo Postgres")]
 ```
 
-- **Dolt on port 3307.** Dolt is a SQL database with git-like history. One server holds a database for each rig's beads and one for the town. Everything that reads or writes a bead goes through `bd`, which talks to this server. A rig's beads directory holds small configuration files; the beads themselves are held by the server. If Dolt is down, the town cannot read its work, so Dolt is the single most important process to keep healthy.
+- **Dolt on port 3307.** Dolt is a SQL database with git-like history. One server holds a database for each rig's beads and one for the town. Everything that reads or writes a bead goes through `bd`, which reaches this server through the bd gateway (`BD_GATEWAY_URL`) and talks to it directly only when that variable is unset. A rig's beads directory holds small configuration files; the beads themselves are held by the server. If Dolt is down, the town cannot read its work, so Dolt is the single most important process to keep healthy.
 - **Dolt backups.** In a nightly maintenance window the daemon writes a backup of each database into a dated directory, keeps the newest 14 (`internal/doltbackup`), and renames a directory to its date only when every database is in it, so a directory with a date is always complete. To restore a database from one, read `docs/dolt-restore.md`.
 - **The JSONL export.** On a timer the daemon can export beads as plain text into a git repository. It is a passive copy for recovery and inspection, not a sync channel.
 - **history-man's Postgres.** `hm` indexes beads, docs, review verdicts and commit messages into a Postgres with vector search, so an agent can ask "what did we decide about this" and get ranked sources.
