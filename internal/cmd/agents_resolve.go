@@ -401,9 +401,8 @@ func listAgentIssues(db beads.Client) ([]*beads.Issue, error) {
 }
 
 func listAgentWisps(db beads.Client) ([]*beads.Issue, error) {
-	// Same trap as listAgentIssues: CreateAgentBead passes no --priority, so bd
-	// files agent wisps at its default P2 and the zero value here would read
-	// P0 only (gt-vqkah).
+	// Same trap as listAgentIssues: agent wisps were filed at bd's default P2,
+	// not P0, so the zero value here would read P0 only (gt-vqkah).
 	return db.List(beads.ListOptions{
 		Ephemeral: true,
 		Label:     "gt:agent",

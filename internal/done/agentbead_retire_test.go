@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,10 +56,22 @@ func scanNonTestGo(t *testing.T, tree *gosrc.Tree, dir string, visit func(path s
 	}
 }
 
-// agentBeadCreators builds the forbidden set from internal/beads: every exported AgentBead creator.
+// fixedAgentBeadCreators stay forbidden after their API is deleted (gt-pxhg8u).
+var fixedAgentBeadCreators = []string{
+	"CreateAgentBead",
+	"CreateOrReopenAgentBead",
+	"ResetAgentBeadForReuse",
+	"DeleteLegacyAgentBead",
+}
+
+// agentBeadCreators builds the forbidden set from every AgentBead creator the scan finds in dir,
+// plus the fixed names that outlive the API (gt-pxhg8u).
 func agentBeadCreators(t *testing.T, tree *gosrc.Tree, dir string) map[string]bool {
 	t.Helper()
 	forbidden := map[string]bool{}
+	for _, name := range fixedAgentBeadCreators {
+		forbidden[name] = true
+	}
 	scanNonTestGo(t, tree, dir, func(path string, src []byte) {
 		file, err := parser.ParseFile(token.NewFileSet(), path, src, 0)
 		if err != nil {
@@ -75,10 +88,38 @@ func agentBeadCreators(t *testing.T, tree *gosrc.Tree, dir string) map[string]bo
 			}
 		}
 	})
-	if !forbidden["CreateAgentBead"] || !forbidden["CreateOrReopenAgentBead"] {
-		t.Fatalf("forbidden set %v omits a known creator; the build from internal/beads is broken", forbidden)
-	}
 	return forbidden
+}
+
+// TestAgentBeadRetireFixedCreatorNamesStayForbidden: the fixed creators are forbidden even when no scanned package declares them (gt-pxhg8u).
+func TestAgentBeadRetireFixedCreatorNamesStayForbidden(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "fixture.go"), []byte("package fixture\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	forbidden := agentBeadCreators(t, gosrc.For(dir), dir)
+	for _, name := range fixedAgentBeadCreators {
+		if !forbidden[name] {
+			t.Errorf("forbidden set omits %s; deleting the API would let it back in", name)
+		}
+	}
+}
+
+// TestAgentBeadRetireScanFindsDeclaredCreators: the scan still finds an exported creator a package declares, beside the fixed names (gt-pxhg8u).
+func TestAgentBeadRetireScanFindsDeclaredCreators(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	src := "package fixture\n\nfunc CreateWidgetAgentBead() {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "fixture.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	forbidden := agentBeadCreators(t, gosrc.For(dir), dir)
+	for _, name := range append([]string{"CreateWidgetAgentBead"}, fixedAgentBeadCreators...) {
+		if !forbidden[name] {
+			t.Errorf("forbidden set omits %s; the scan no longer finds declared creators", name)
+		}
+	}
 }
 
 // TestAgentBeadRetireNoRecreate scans internal/done so a call that creates or reopens an agent bead fails (gt-pb64nj).
@@ -102,6 +143,9 @@ func TestAgentBeadRetireNoRecreate(t *testing.T) {
 	}
 	check("direct call", "package done\nfunc f(bd beads.Client, ctx Agent) { ensureAgentBeadExists(bd, \"gt-x\", ctx) }\n", "ensureAgentBeadExists", false)
 	check("alias of a selector", "package done\nvar create = beads.CreateOrReopenAgentBead\nfunc f() { create(nil, \"gt-x\", \"\", nil) }\n", "CreateOrReopenAgentBead", false)
+	for _, name := range fixedAgentBeadCreators {
+		check("call to "+name, "package done\nfunc f() { "+name+"(nil, \"gt-x\") }\n", name, false)
+	}
 	check("clean source", "package done\nfunc f(bd beads.Client) { _ = beads.ForAgentBead(bd) }\n", "", false)
 	check("unparseable source", "package done\nfunc (", "", true)
 	var violations []string

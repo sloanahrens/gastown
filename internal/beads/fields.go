@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Note: AgentFields, ParseAgentFields, FormatAgentDescription, and CreateAgentBead are in beads.go
+// Note: AgentFields, ParseAgentFields, and FormatAgentDescription are in beads.go
 
 // AttachmentFields holds the attachment info for pinned beads.
 // These fields track which molecule is attached to a handoff/pinned bead.
