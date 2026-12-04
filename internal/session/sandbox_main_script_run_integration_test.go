@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,9 @@ import (
 type mainScriptFakes struct {
 	newSessionFails bool   // the holder session cannot start
 	hasSession      bool   // the agent's session exists
-	paneDead        bool   // the agent's pane reads dead
+	paneDead        bool   // the agent's pane reads dead once livePolls reads have read it alive
+	livePolls       int    // list-panes answers that read the agent's pane alive before paneDead
+	deadStatus      int    // the dead pane's pane_dead_status
 	tmuxUnreachable bool   // tmux answers no list call
 	waitSeconds     string // $2: how long the script waits for the session
 	lostPolls       string // $5: the unreachable-poll limit; "" takes the default
@@ -39,7 +42,7 @@ func runMainScript(t *testing.T, f mainScriptFakes, hold string) (exit int, slee
 	}
 	logPath := filepath.Join(root, "sleeps.log")
 	marker := filepath.Join(f.home, sandboxEndedMarker)
-	writeFakeTool(t, filepath.Join(bin, "tmux"), fakeTmux(f))
+	writeFakeTool(t, filepath.Join(bin, "tmux"), fakeTmux(f, filepath.Join(root, "polls.count")))
 	writeFakeTool(t, filepath.Join(bin, "sleep"), fakeSleep(logPath, marker))
 
 	args := []string{"-c", sandboxMainScript, "sh", fakeMainSession, f.waitSeconds, "2", f.home, f.lostPolls, hold}
@@ -76,9 +79,12 @@ func writeFakeTool(t *testing.T, path, body string) {
 }
 
 // fakeTmux answers the script's calls from f: the holder starts or fails, the
-// agent's session exists or not, its pane reads dead or alive, and tmux may be
-// unreachable for every list call.
-func fakeTmux(f mainScriptFakes) string {
+// agent's session exists or not, and tmux may be unreachable for every list
+// call. A pane answers in the script's poll format, the dead flag, exit status
+// and signal: alive is "0" with empty fields, dead is "1" with f.deadStatus.
+// countFile holds how many list-panes calls the fake has answered, so a dead
+// pane reads alive for its first f.livePolls calls.
+func fakeTmux(f mainScriptFakes, countFile string) string {
 	newSession := "exit 0"
 	if f.newSessionFails {
 		newSession = "exit 1"
@@ -87,13 +93,14 @@ func fakeTmux(f mainScriptFakes) string {
 	if f.hasSession {
 		has = "exit 0"
 	}
-	pane := "echo 0"
+	pane := "echo '0  '"
 	list := "exit 0"
 	switch {
 	case f.tmuxUnreachable:
 		pane, list = "exit 1", "exit 1"
 	case f.paneDead:
-		pane = "echo 1"
+		pane = "n=$(cat '" + countFile + "' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '" + countFile + "'; " +
+			"if [ \"$n\" -le " + strconv.Itoa(f.livePolls) + " ]; then echo '0  '; else echo '1 " + strconv.Itoa(f.deadStatus) + " '; fi"
 	}
 	//testpolicy:allow no-exec-files — the body of the fake tmux that writeFakeTool puts in the test's t.TempDir() for the script to run
 	return "#!/bin/sh\n" +
@@ -156,6 +163,44 @@ func TestIntegrationSandboxMainScriptRunHoldsWhenTmuxStaysUnreachable(t *testing
 	}
 	if last := sleeps[len(sleeps)-1]; last != "1800 marker=yes" {
 		t.Fatalf("last sleep = %q, want the hold %q; sleeps %q", last, "1800 marker=yes", sleeps)
+	}
+}
+
+// The agent's pane is alive for two polls, then dies with exit status 2. The
+// live polls keep the script running, and the dead polls end it as they do for
+// any dead pane: exit 0, the marker written empty, and the hold once.
+func TestIntegrationSandboxMainScriptRunEndsWhenThePaneDiesWithStatus2(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	f := mainScriptFakes{hasSession: true, paneDead: true, livePolls: 2, deadStatus: 2, waitSeconds: "5", home: home}
+	exit, sleeps, marked := runMainScript(t, f, "1800")
+	if exit != 0 {
+		t.Fatalf("exit = %d, want 0 after the agent's pane died with status 2", exit)
+	}
+	if !marked {
+		t.Fatalf("no %s under %s after the agent's pane died", sandboxEndedMarker, home)
+	}
+	marker, err := os.ReadFile(filepath.Join(home, sandboxEndedMarker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(marker) != 0 {
+		t.Fatalf("the marker holds %q, want it empty", marker)
+	}
+	// Two live polls and two dead polls each sleep for the poll interval; the
+	// third dead poll ends the loop without a sleep. A script that read the live
+	// polls as gone would end after three polls and sleep only twice.
+	polls := 0
+	for _, s := range sleeps {
+		if strings.HasPrefix(s, "2 ") {
+			polls++
+		}
+	}
+	if polls != 4 {
+		t.Fatalf("the script slept for %d polls, want 4 (two live, two dead); sleeps %q", polls, sleeps)
+	}
+	if last := sleeps[len(sleeps)-1]; last != "1800 marker=yes" {
+		t.Fatalf("last sleep = %q, want the hold %q with the marker already written", last, "1800 marker=yes")
 	}
 }
 

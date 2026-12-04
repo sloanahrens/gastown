@@ -5114,9 +5114,28 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 		return
 	}
 
+	// The cause belongs on the line (gt-s76jzi): a re-ask on the server that
+	// serves the session says whether the server is gone, the session alone is
+	// gone, or the earlier read was wrong. It is charged to the seat like the
+	// other tmux calls and runs only on this crash path, so a healthy pass pays
+	// nothing for it. sessionTmux does not declare it, so the surface is asked
+	// for it by type assertion; one that does not offer it leaves the line as
+	// it was.
+	type absenceNamer interface{ AbsenceReason(string) string }
+	var absence string
+	d.timeSeatCall(tm, seatTmux, func() {
+		if namer, ok := d.tmux.(absenceNamer); ok {
+			absence = namer.AbsenceReason(sessionName)
+		}
+	})
+	suffix := ""
+	if absence != "" {
+		suffix = " (" + absence + ")"
+	}
+
 	// Polecat has work but session is dead - this is a crash!
-	d.logger.Printf("CRASH DETECTED: polecat %s/%s has hook_bead=%s but session %s is dead",
-		rigName, polecatName, hookBead, sessionName)
+	d.logger.Printf("CRASH DETECTED: polecat %s/%s has hook_bead=%s but session %s is dead%s",
+		rigName, polecatName, hookBead, sessionName, suffix)
 
 	// Track this death for mass death detection
 	d.recordSessionDeath(sessionName)
