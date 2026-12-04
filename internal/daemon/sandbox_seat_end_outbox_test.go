@@ -731,6 +731,49 @@ func TestNoBeadAccessSeatEndEscalateSkipsWhatThePollRaised(t *testing.T) {
 	}
 }
 
+// A first pass files no escalation the outbox poll already raised, and keeps
+// the seat when the poll's raised record cannot be read (gt-4bg3oc).
+func TestNoBeadAccessSeatEndSkipsAnEscalationThePollRaised(t *testing.T) {
+	t.Parallel()
+	const text = "HELP: the acceptance list names a missing file\n\nSeverity: high"
+	raised := `{"filed":[],"raised":["` + notify.FingerprintLabel(seatEscalationKey(endBead, text)) + `"]}`
+	tests := []struct {
+		name, record string
+		wantKept     bool
+	}{
+		{"the request the poll raised", raised, false},
+		{"a raised record that does not parse", "not the file's shape\n", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.seedAgent()
+			f.retire(intent.DesiredStop)
+			seedSeatBead(t, f, "")
+			writeSeatOutbox(t, f.town, seatOutboxEscalation(), "")
+			outboxPollWriteFiled(t, f.town, tc.record)
+			esc, err := beads.CreateEscalationBead(f.agentDB, "HELP: the acceptance list names a missing file", &beads.EscalationFields{Reason: text, Fingerprint: notify.FingerprintLabel(seatEscalationKey(endBead, text))})
+			if err == nil {
+				err = f.agentDB.Close(esc.ID)
+			}
+			if err != nil {
+				t.Fatalf("preparing the poll's closed escalation: %v", err)
+			}
+			reason := f.host.applySeatOutbox(endRig, endPolecat, endBead)
+			if kept := reason != ""; kept != tc.wantKept {
+				t.Fatalf("applySeatOutbox kept the seat for %q, want kept %v", reason, tc.wantKept)
+			}
+			if tc.wantKept && !strings.HasPrefix(reason, outboxEscalationReason) {
+				t.Errorf("kept reason = %q, want %q", reason, outboxEscalationReason)
+			}
+			if got := len(outboxPollEscalations(t, f.agentDB)); got != 1 {
+				t.Errorf("the first pass left %d escalation beads, want the poll's one alone", got)
+			}
+		})
+	}
+}
+
 // A seat that wrote notes but no result.json is reported: the notes are not
 // applied, since nothing names the outcome they belong to, and the copy keeps
 // them (gt-s4gfph).

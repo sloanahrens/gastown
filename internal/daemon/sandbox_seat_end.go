@@ -934,7 +934,8 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	if err != nil {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
-	store := &seatOutboxStore{bd: bd, escalate: h.fileSeatEscalation}
+	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
+	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), decoded, h.submissionOrigin(rig, decoded))
 	if applyErr != nil {
 		// Never swallowed: the copy on the host is where an operator finds what
