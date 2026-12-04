@@ -1211,14 +1211,14 @@ func TestPromotions(t *testing.T) {
 		"promote/diverged":       Red,
 		"promote/diverged-first": Red,
 		"promote/untimed":        VerdictUnknown,
-		"promote/never":          VerdictUnknown,
+		"promote/never":          Green,
 		"promote/unreadable":     VerdictUnknown,
 	} {
 		got := field(t, r, key)
 		if got.Verdict != want {
 			t.Errorf("%s = %+v, want %s", key, got, want)
 		}
-		if got.Value != "0 behind" && got.Value != "3 behind" && want != Red && want != VerdictUnknown {
+		if got.Value != "0 behind" && got.Value != "3 behind" && got.Value != "never promoted" && want != Red && want != VerdictUnknown {
 			t.Errorf("%s value = %q, want the lag", key, got.Value)
 		}
 		if want != Green && got.Detail == "" {
@@ -1265,7 +1265,7 @@ func TestPromoteAwaitingRelease(t *testing.T) {
 		"promote/at-green":           Green,
 		"promote/failed":             Degraded,
 		"promote/diverged":           Red,
-		"promote/never":              VerdictUnknown,
+		"promote/never":              Green,
 		"promote/unreadable":         VerdictUnknown,
 		"promote/not-release-driven": Degraded,
 	} {
@@ -1284,11 +1284,100 @@ func TestPromoteAwaitingRelease(t *testing.T) {
 	if got := field(t, r, "promote/failed"); got.Detail != "pushing bbbb2222: rejected" {
 		t.Errorf("promote/failed detail = %q, want the recorded error", got.Detail)
 	}
-	if got := field(t, r, "promote/never"); !strings.Contains(got.Detail, "never promoted") {
-		t.Errorf("promote/never detail = %q, want the never-promoted reason", got.Detail)
+	if got := field(t, r, "promote/never"); got.Tag != New || got.Value != "never promoted" || got.Detail != "awaiting the first release" {
+		t.Errorf("promote/never = %+v, want a NEW never-promoted field awaiting the first release", got)
 	}
 	if got := field(t, r, "promote/not-release-driven"); !strings.Contains(got.Detail, "unpromoted for 6h") {
 		t.Errorf("promote/not-release-driven detail = %q, want the wait", got.Detail)
+	}
+}
+
+// firstPromotionReport is a town whose only promoting rig is p.
+func firstPromotionReport(p RigPromotion) Report {
+	f := healthy()
+	f.promotions = []RigPromotion{p}
+	return Compute(context.Background(), inputs(f))
+}
+
+// No green commit yet: the first promotion is pending, NEW and green (gt-of8m17).
+func TestPromoteFirstPromotionNoGreenIsNew(t *testing.T) {
+	t.Parallel()
+	got := field(t, firstPromotionReport(RigPromotion{Rig: "first"}), "promote/first")
+	if got.Verdict != Green || got.Tag != New || got.Value != "never promoted" || got.Detail != "awaiting the first green verdict" {
+		t.Errorf("promote/first = %+v, want a NEW green never-promoted field awaiting the first green verdict", got)
+	}
+}
+
+// A fresh green candidate nobody has promoted yet is a pending first promotion.
+func TestPromoteFirstPromotionFreshGreenIsNew(t *testing.T) {
+	t.Parallel()
+	got := field(t, firstPromotionReport(RigPromotion{Rig: "first", Green: "bbbb2222", GreenAt: ago(time.Hour)}), "promote/first")
+	if got.Verdict != Green || got.Tag != New || got.Value != "never promoted" || got.Detail != "awaiting the first promotion" {
+		t.Errorf("promote/first = %+v, want a NEW green never-promoted field awaiting the first promotion", got)
+	}
+}
+
+// A release-driven first candidate awaits the first release, never the wait.
+func TestPromoteFirstPromotionReleaseDrivenIsNew(t *testing.T) {
+	t.Parallel()
+	p := RigPromotion{Rig: "first", Green: "bbbb2222", GreenAt: ago(DefaultPromoteWait), ReleaseDriven: true}
+	got := field(t, firstPromotionReport(p), "promote/first")
+	if got.Verdict != Green || got.Tag != New || got.Value != "never promoted" || got.Detail != "awaiting the first release" {
+		t.Errorf("promote/first = %+v, want a NEW green never-promoted field awaiting the first release", got)
+	}
+}
+
+// Ready accepts a report whose promote field is a pending first promotion.
+func TestPromoteFirstPromotionReadyAcceptsIt(t *testing.T) {
+	t.Parallel()
+	r := firstPromotionReport(RigPromotion{Rig: "first", Green: "bbbb2222", GreenAt: ago(time.Hour)})
+	if ok, reason := Ready(r, now, DefaultStaleAfter); !ok {
+		t.Errorf("Ready = false (%s), want a pending first promotion to be ready", reason)
+	}
+}
+
+// A first candidate past PromoteWait degrades, and the detail names the wait.
+func TestPromoteFirstPromotionWaitedDegrades(t *testing.T) {
+	t.Parallel()
+	got := field(t, firstPromotionReport(RigPromotion{Rig: "first", Green: "bbbb2222", GreenAt: ago(DefaultPromoteWait)}), "promote/first")
+	if got.Verdict != Degraded || got.Tag != Recorded || got.Detail != "green bbbb2222 unpromoted for 6h; never promoted" {
+		t.Errorf("promote/first = %+v, want DEGRADED RECORDED naming the 6h wait and never promoted", got)
+	}
+}
+
+// A divergence is judged before the first promotion question, so it stays RED.
+func TestPromoteFirstPromotionDivergedStaysRed(t *testing.T) {
+	t.Parallel()
+	p := RigPromotion{Rig: "first", Green: "bbbb2222", GreenAt: ago(time.Hour), Diverged: true, DivergedTip: "cccc3333"}
+	if got := field(t, firstPromotionReport(p), "promote/first"); got.Verdict != Red {
+		t.Errorf("promote/first = %+v, want RED", got)
+	}
+}
+
+// A failed read of the promotion record stays UNKNOWN, not a pending promotion.
+func TestPromoteFirstPromotionReadErrorStaysUnknown(t *testing.T) {
+	t.Parallel()
+	p := RigPromotion{Rig: "first", Green: "bbbb2222", GreenAt: ago(time.Hour), Err: errors.New("corrupt state")}
+	if got := field(t, firstPromotionReport(p), "promote/first"); got.Verdict != VerdictUnknown {
+		t.Errorf("promote/first = %+v, want UNKNOWN", got)
+	}
+}
+
+// A rig that has promoted but has no green commit is still UNKNOWN.
+func TestPromoteFirstPromotionPromotedNoGreenStaysUnknown(t *testing.T) {
+	t.Parallel()
+	got := field(t, firstPromotionReport(RigPromotion{Rig: "first", LastPromoted: "aaaa1111"}), "promote/first")
+	if got.Verdict != VerdictUnknown || got.Detail != "no green verdict recorded" {
+		t.Errorf("promote/first = %+v, want UNKNOWN with no green verdict recorded", got)
+	}
+}
+
+// No verdict time means the wait cannot be judged: UNKNOWN.
+func TestPromoteFirstPromotionNoVerdictTimeStaysUnknown(t *testing.T) {
+	t.Parallel()
+	got := field(t, firstPromotionReport(RigPromotion{Rig: "first", Green: "bbbb2222"}), "promote/first")
+	if got.Verdict != VerdictUnknown || !strings.Contains(got.Detail, "no verdict time") {
+		t.Errorf("promote/first = %+v, want UNKNOWN for the missing verdict time", got)
 	}
 }
 
