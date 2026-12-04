@@ -55,8 +55,8 @@ func TestTurnEndHostLogsFailure(t *testing.T) {
 }
 
 // TestTurnEndHostAgentRecord: one AgentRecord read brings the seat's record up
-// to its TURN END note before the shadow compares, so the record holds the
-// note's facts, no disagreement is logged, and the bead's values are returned.
+// to its TURN END note and answers from that turn end, so the record holds the
+// note's facts, no hook, and no fallback to the agent bead is logged.
 func TestTurnEndHostAgentRecord(t *testing.T) {
 	t.Parallel()
 	seat := intent.Seat{Rig: turnEndHostRig, Role: constants.RolePolecat, Name: turnEndHostName}
@@ -65,8 +65,8 @@ func TestTurnEndHostAgentRecord(t *testing.T) {
 	town := t.TempDir()
 	bd := newWorkBD(t)
 	// The bead the seat was slung on, and the agent bead mirroring the same
-	// turn: the record carries no work bead after the ingest, so AgentRecord
-	// answers these facts from the bead (its still-live fallback).
+	// turn. The record answers from its own turn end, so AgentRecord never
+	// reads the agent bead.
 	bd.db.Seed(beads.Issue{ID: "gt-abc", Notes: land.FormatTurnEndNote(land.TurnEndNote{
 		Seat: who, State: "done", Exit: "COMPLETED", Cleanup: "clean", Ended: ended})})
 	bd.db.Seed(beads.Issue{
@@ -84,23 +84,20 @@ func TestTurnEndHostAgentRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AgentRecord: %v", err)
 	}
-	want := patrolscan.AgentRecord{State: "done", ExitType: "COMPLETED", CleanupStatus: "clean", LastSourceIssue: "gt-abc"}
-	if got != want {
-		t.Fatalf("AgentRecord = %+v, want the bead's %+v", got, want)
-	}
 	rec, err := intent.Read(town, seat)
 	if err != nil {
 		t.Fatalf("read the record: %v", err)
+	}
+	want := patrolscan.AgentRecord{State: "done", ExitType: "COMPLETED", CleanupStatus: "clean", LastSourceIssue: "gt-abc", UpdatedAt: rec.UpdatedAt}
+	if got != want {
+		t.Fatalf("AgentRecord = %+v, want the record's %+v", got, want)
 	}
 	if rec.TurnState != "done" || rec.ExitType != "COMPLETED" || rec.CleanupStatus != "clean" ||
 		rec.LastWorkBead != "gt-abc" || !rec.TurnEndedAt.Equal(ended) || rec.Actor != patrolscan.Actor {
 		t.Fatalf("record = %+v, want the note's facts, TurnEndedAt %s and actor %q", rec, ended, patrolscan.Actor)
 	}
-	// The record's turn state answers but names no work bead, so it cannot
-	// build the agent record and the fallback to the bead logs why: an empty
-	// Silence, since State did find a turn state.
-	wantLog := "patrol_scan: " + turnEndHostRig + "/" + turnEndHostName +
-		": intent record silent (); reading the agent bead\n"
+	// The record answers from its own turn end, so no fallback line is logged.
+	wantLog := ""
 	if logs.String() != wantLog {
 		t.Fatalf("logged %q, want %q", logs.String(), wantLog)
 	}
