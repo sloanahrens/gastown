@@ -188,11 +188,12 @@ func TestCarryBuildOutputsSeams(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")
 	rows := []struct {
-		name  string
-		dst   map[string]string
-		fsys  func(dstDir string) fs.FS
-		copy  func(from, to string) error
-		wants error
+		name     string
+		dst      map[string]string
+		tmpFiles map[string]string // files already in the temp dir the carry fills
+		fsys     func(dstDir string) fs.FS
+		copy     func(from, to string) error
+		wants    error // the error the carry must return; nil means any error
 	}{
 		{
 			name: "ListingErrorFailsTheCarry",
@@ -210,13 +211,23 @@ func TestCarryBuildOutputsSeams(t *testing.T) {
 			copy:  func(string, string) error { return boom },
 			wants: boom,
 		},
+		{
+			name:     "TempParentNotADirectoryFailsTheCarry",
+			dst:      map[string]string{"bin/p": "shipped"},
+			tmpFiles: map[string]string{"bin": "a file where the carry needs a directory"},
+			fsys:     func(dstDir string) fs.FS { return os.DirFS(dstDir) },
+			copy:     copyFile,
+		},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			srcDir, dstDir := carryCase(t, map[string]string{"plugin.md": "new"}, tc.dst)
+			tmp := t.TempDir()
+			writeTree(t, tmp, tc.tmpFiles)
 			c := buildCarrier{fsys: tc.fsys(dstDir), copyFile: tc.copy}
-			if err := c.carry(srcDir, dstDir, t.TempDir()); !errors.Is(err, tc.wants) {
+			err := c.carry(srcDir, dstDir, tmp)
+			if err == nil || (tc.wants != nil && !errors.Is(err, tc.wants)) {
 				t.Fatalf("carry error = %v, want %v", err, tc.wants)
 			}
 			assertFiles(t, dstDir, tc.dst)
