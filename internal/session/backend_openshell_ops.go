@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -209,7 +210,9 @@ func (b *openshellBackend) sandboxGitExec(rec SandboxRecord) func(dir string, ar
 // to the sandbox. It refuses a clone directory that is empty, relative, or
 // holds ".." or a newline, a first argument outside sandboxGitVerbs, and an
 // argument that is an option able to change what git runs or that holds a
-// newline or NUL. A refusal names the sandbox and, when one is known, the git
+// newline or NUL. The one exception is the untracked-line count's grep
+// (sandboxGitGrepCount), admitted only when each path it names is relative and
+// holds no "..". A refusal names the sandbox and, when one is known, the git
 // verb and subcommand. SandboxGitRefusal reports the same rule to a caller that
 // must know which calls a sandbox seat's handle may issue (gt-fzuvn5).
 func sandboxGitRefusal(rec SandboxRecord, dir string, args []string) error {
@@ -217,7 +220,8 @@ func sandboxGitRefusal(rec SandboxRecord, dir string, args []string) error {
 		return fmt.Errorf("sandbox %s: refusing a git call with no verb", rec.Session)
 	}
 	verb := args[0]
-	if !sandboxGitVerbs[verb] {
+	grepCount := sandboxGitGrepCount(args)
+	if !grepCount && !sandboxGitVerbs[verb] {
 		return fmt.Errorf("sandbox %s: refusing git verb %q: not a command the overrun save runs", rec.Session, verb)
 	}
 	switch {
@@ -238,6 +242,9 @@ func sandboxGitRefusal(rec SandboxRecord, dir string, args []string) error {
 	}
 	if verb == "ls-files" && !sandboxGitLsFilesRead(args) {
 		return fmt.Errorf("sandbox %s: refusing git ls-files %v: only `ls-files --others --exclude-standard -z` runs in a sandbox clone", rec.Session, args[1:])
+	}
+	if grepCount {
+		return nil
 	}
 	for _, arg := range args[1:] {
 		switch {
@@ -265,6 +272,22 @@ func sandboxGitRemoteRead(args []string) bool {
 // only this one reaches the sandbox.
 func sandboxGitLsFilesRead(args []string) bool {
 	return len(args) == 4 && args[1] == "--others" && args[2] == "--exclude-standard" && args[3] == "-z"
+}
+
+// sandboxGitGrepCount reports whether args is the untracked-line count's grep
+// (AddedLinesSince): an empty pattern over one or more paths, each non-empty,
+// free of newline and NUL, and inside the clone (relative, no "..").
+func sandboxGitGrepCount(args []string) bool {
+	head := []string{"--literal-pathspecs", "grep", "--no-index", "-c", "-z", "", "--"}
+	if len(args) <= len(head) || !slices.Equal(args[:len(head)], head) {
+		return false
+	}
+	for _, p := range args[len(head):] {
+		if p == "" || strings.ContainsAny(p, "\n\x00") || path.IsAbs(p) || strings.Contains(p, "..") {
+			return false
+		}
+	}
+	return true
 }
 
 // sandboxGitVerbs are the git verbs the overrun save and the checkpoint
