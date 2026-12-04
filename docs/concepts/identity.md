@@ -31,10 +31,29 @@ The git, bead and event records above name the agent, not the operator.
 
 ## Persistence
 
-A polecat has a persistent name and agent bead but ephemeral sessions and
-sandboxes: each work session is a fresh Claude context, and the worktree is
-retired after cleanup. See [polecat-lifecycle.md](polecat-lifecycle.md). Work
-credit is the agent bead and the landing record on each bead.
+A polecat has a persistent name but ephemeral sessions and sandboxes: each
+work session is a fresh Claude context, and the worktree is retired after
+cleanup. See [polecat-lifecycle.md](polecat-lifecycle.md). Work credit is the
+landing record on each bead.
+
+A seat's one record is its intent record: one JSON file per seat under the
+town runtime directory, `<town>/.runtime/agents/<rig>/<role>[.<name>].json`,
+with no rig directory for a town-level seat (`internal/intent`). The pause
+marker is part of the same file, and it is read and written with plain file
+I/O, so the supervisor's decisions work when Dolt is down. Agent beads no
+longer exist: the store's per-seat copy was retired field by field, and its
+rows were deleted once the readers moved
+([design](../plans/2026-11-15-agent-bead-retirement-design.md)).
+
+| Agent-bead fact | Where it lives now |
+|-----------------|--------------------|
+| `hook_bead` | `slung_bead` while the turn runs; `work_bead` once the work is submitted for landing |
+| `agent_state` paused or parked | `desired` `park`, with `frozen` for a supervisor freeze; the pause fields stay as they were |
+| `agent_state` submitted | `desired` `submitted` |
+| `agent_state` working, done, stuck or idle | derived when read from `turn_state`, `slung_bead`, `work_bead` and `turn_ended_at` |
+| `exit_type`, `cleanup_status`, `last_source_issue` | `exit_type`, `cleanup_status`, `last_work_bead` |
+| `role_type`, `rig` | the seat name, which the record's path spells out |
+| `active_mr`, `notification_level` | neither has a decision reader left: the reaper protects a merge-request wisp by its own state, and the mute path went with the bead |
 
 ## Comparing agents
 
