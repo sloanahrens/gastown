@@ -288,6 +288,66 @@ func TestCredentialFileDrainSkipsAndWarns(t *testing.T) {
 	}
 }
 
+// TestTownCredentialUserMissingAndPresent: a town with no credential file names
+// no user and no error, and a present file returns its user, never its password.
+func TestTownCredentialUserMissingAndPresent(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if user, present, err := TownCredentialUser(town); err != nil || present || user != "" {
+		t.Fatalf("absent file: TownCredentialUser = (%q, %v, %v), want (\"\", false, nil)", user, present, err)
+	}
+	writeTownCredential(t, town, "user=gt\npassword=hunter2\n", 0o600)
+	if user, present, err := TownCredentialUser(town); err != nil || !present || user != "gt" {
+		t.Fatalf("present file: TownCredentialUser = (%q, %v, %v), want (\"gt\", true, nil)", user, present, err)
+	}
+}
+
+// TestTownCredentialUserRefusesABadFile: an unreadable, insecure, malformed or
+// user-less file is an error that names the file and holds no value from it.
+func TestTownCredentialUserRefusesABadFile(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name           string
+		body           string
+		mode           os.FileMode
+		settingsIsFile bool
+	}{
+		{name: "insecure mode", body: "user=gt\npassword=hunter2\n", mode: 0o644},
+		{name: "malformed", body: "user=gt\npassword=hunter2\nextra=1\n", mode: 0o600},
+		{name: "names no user", body: "password=hunter2\n", mode: 0o600},
+		// A settings path that is a file cannot be opened, even by root.
+		{name: "unreadable", settingsIsFile: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			path := filepath.Join(town, "settings", "dolt-credentials")
+			if tc.settingsIsFile {
+				if err := os.WriteFile(filepath.Join(town, "settings"), nil, 0o600); err != nil {
+					t.Fatalf("WriteFile settings: %v", err)
+				}
+			} else {
+				writeTownCredential(t, town, tc.body, tc.mode)
+				// Chmod, not the write mode, so the mode holds under any umask.
+				if err := os.Chmod(path, tc.mode); err != nil {
+					t.Fatalf("Chmod %s: %v", path, err)
+				}
+			}
+			user, present, err := TownCredentialUser(town)
+			if err == nil {
+				t.Fatalf("TownCredentialUser accepted the file: user %q, present %v", user, present)
+			}
+			if !strings.Contains(err.Error(), path) {
+				t.Errorf("error %q does not name the file %q", err, path)
+			}
+			if strings.Contains(err.Error(), "hunter2") {
+				t.Errorf("error %q holds the password", err)
+			}
+		})
+	}
+}
+
 // TestReadTownCredentialFileRefusesUnknownKey: a file with an unknown key is
 // refused with an error that names the file and holds no value from it.
 func TestReadTownCredentialFileRefusesUnknownKey(t *testing.T) {
