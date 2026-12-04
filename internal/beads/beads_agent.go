@@ -16,8 +16,8 @@ import (
 
 // lockAgentBead acquires an exclusive file lock for a specific agent bead ID.
 // This prevents concurrent read-modify-write races in the agent-bead writers:
-// CreateOrReopenAgentBead, ResetAgentBeadForReuse and the store path of
-// UpdateAgentDescriptionFields. Caller must defer fl.Unlock().
+// UpdateAgentDescriptionFields, ClearAgentActiveMRIfMatches and
+// ResetAgentBeadWhileHooked. Caller must defer fl.Unlock().
 func (b *Beads) lockAgentBead(id string) (*flock.Flock, error) {
 	lockDir := filepath.Join(b.getResolvedBeadsDir(), ".locks")
 	if err := os.MkdirAll(lockDir, 0755); err != nil {
@@ -213,86 +213,6 @@ func ParseAgentFields(description string) *AgentFields {
 	}
 
 	return fields
-}
-
-// CreateAgentBead creates an agent bead for tracking agent lifecycle.
-// The ID format is: <prefix>-<rig>-<role>-<name> (e.g., gt-gastown-polecat-Toast)
-// Use AgentBeadID() helper to generate correct IDs.
-// The created_by field is populated from BD_ACTOR env var for provenance tracking.
-//
-// This function automatically ensures custom types are configured in the target
-// database before creating the bead. This handles multi-repo routing scenarios
-// where the bead may be routed to a different database than the one this wrapper
-// is connected to.
-func (b *Beads) CreateAgentBead(id, title string, fields *AgentFields) (*Issue, error) {
-	// Guard against flag-like titles (gt-e0kx5: --help garbage beads)
-	if IsFlagLikeTitle(title) {
-		return nil, fmt.Errorf("refusing to create agent bead: %w (got %q)", ErrFlagTitle, title)
-	}
-
-	// Creates always land in the canonical database: rig-local for
-	// rig-prefixed agents, town for hq- global agents (gt-8we).
-	target := b.agentBeadCreateTarget(id)
-	targetDir := target.getResolvedBeadsDir()
-
-	description := FormatAgentDescription(title, fields)
-
-	// Ensure the target database has the custom types configured. A failure is
-	// reported rather than swallowed: creates of a custom type in this
-	// database fail if this did (gt-fcxe9.11).
-	if err := EnsureCustomTypes(targetDir); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not configure custom types in %s: %v\n", targetDir, err)
-	}
-
-	buildArgs := func() []string {
-		a := []string{"create", "--json",
-			"--id=" + id,
-			"--title=" + title,
-			"--description=" + description,
-			"--type=task",
-			"--labels=gt:agent",
-		}
-		if NeedsForceForID(id) {
-			a = append(a, "--force")
-		}
-		// Default actor from BD_ACTOR env var for provenance tracking
-		// Uses getActor() to respect isolated mode (tests)
-		if actor := target.getActor(); actor != "" {
-			a = append(a, "--actor="+actor)
-		}
-		return a
-	}
-
-	out, err := target.run(buildArgs()...)
-	if err != nil {
-		out, err = target.run(buildArgs()...)
-		if err != nil {
-			return nil, fmt.Errorf("creating %s: bd create failed: %w", id, err)
-		}
-	}
-
-	var issue Issue
-	if err := json.Unmarshal(out, &issue); err != nil {
-		return nil, fmt.Errorf("parsing bd create output: %w", err)
-	}
-
-	// Note: role slot no longer set - role definitions are config-based
-	// Note: hook_bead slot no longer set - bd slot removed in v0.62 (hq-l6mm5)
-
-	return &issue, nil
-}
-
-func labelsForAgentBeadReuse(existing []string) []string {
-	labels := []string{"gt:agent"}
-	seen := map[string]bool{"gt:agent": true}
-	for _, label := range existing {
-		if !strings.HasPrefix(label, "safety_stop:") || seen[label] {
-			continue
-		}
-		labels = append(labels, label)
-		seen[label] = true
-	}
-	return labels
 }
 
 // SetHookBead and ClearHookBead removed (hq-l6mm5).
@@ -666,32 +586,4 @@ func (b *Beads) ListWispIDs() (map[string]bool, error) {
 		result[w.ID] = true
 	}
 	return result, nil
-}
-
-// DeleteLegacyAgentBead permanently deletes an agent bead row from the
-// database this wrapper is PINNED to. It exists for the gt-a6g reconcile
-// command only: the wrapper must be pinned (NewRigLocal) so the caller has
-// chosen the database explicitly, and the row must be an agent bead.
-//
-// The existence check MUST use GetAgentBeadInStoreOnly, never Show: `bd
-// show`/`bd delete` fall back to routes.jsonl prefix routing when the ID
-// isn't found in the local store, so a plain Show here would silently
-// confirm presence via a DIFFERENT (routed) database, and the `bd delete`
-// that followed would then delete THAT database's row instead of refusing
-// (gt-1361 — this is how a live rig agent bead got deleted for real: the
-// town copy of the same ID had already been removed by an earlier partial
-// run, and `bd delete <id>` from the town directory silently routed to,
-// and deleted, the canonical rig row).
-func (b *Beads) DeleteLegacyAgentBead(id string) error {
-	if !b.noRoute {
-		return fmt.Errorf("DeleteLegacyAgentBead requires a pinned wrapper (beads.NewRigLocal)")
-	}
-	issue, _, err := b.GetAgentBeadInStoreOnly(id)
-	if err != nil {
-		return err
-	}
-	if issue == nil {
-		return fmt.Errorf("refusing to delete %s: not present in this database (bd delete would silently reroute via routes.jsonl and delete the wrong row)", id)
-	}
-	return b.deleteBead(id)
 }

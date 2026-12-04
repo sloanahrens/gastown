@@ -1491,21 +1491,6 @@ func (b *Beads) agentBeadCanonicalDir(id string) string {
 	return ResolveBeadsDirForID(GetTownBeadsPath(townRoot), id)
 }
 
-// agentBeadCreateTarget returns a wrapper pinned to the database where a NEW
-// agent bead must be created: its canonical (prefix-routed) database. This is
-// what makes spawn paths create rig-LOCAL agent beads (gt-8we).
-// Pinned wrappers (doctor's NewRigLocal) are returned unchanged.
-func (b *Beads) agentBeadCreateTarget(id string) *Beads {
-	if b.noRoute {
-		return b
-	}
-	dir := b.agentBeadCanonicalDir(id)
-	if dir == "" {
-		return b
-	}
-	return b.pinnedToBeadsDir(dir)
-}
-
 // resolveAgentBead returns a wrapper pinned to the canonical database for
 // this agent bead ID: the database its prefix routes to (rig-local for rig
 // agents, town for hq- agents). No existence probe and no town fallback: a

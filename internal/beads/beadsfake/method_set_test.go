@@ -169,8 +169,6 @@ var engineVerbs = map[string]string{
 	"ClearAgentActiveMRIfMatches":  "clears an agent bead's active_mr while it still names the expected MR",
 	"ContainerUnavailable":         "classifies a bd failure as a container/database outage (internal/testutil)",
 	"Cook":                         "cooks a formula through the engine (formula cook, doctor's overlay check)",
-	"CreateAgentBead":              "creates an agent bead in its canonical database (doctor's agent-bead check)",
-	"DeleteLegacyAgentBead":        "removes a legacy agent bead",
 	"DemoteToWisp":                 "moves an ephemeral-flagged issue into the wisps table (doctor's misclassified-wisp repair)",
 	"FindMRForBranchAny":           "finds a merge-request bead for a branch in any status (polecat recovery)",
 	"ForAgentBead":                 "hands back a Client scoped to the agent-bead store, the agent write helpers' entry point",

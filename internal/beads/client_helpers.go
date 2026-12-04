@@ -25,12 +25,6 @@ import (
 // the Client is. The reads differ only in what a Client can answer from
 // memory: ListAgentBeads consults a *Beads' preload snapshot and falls through
 // to a query for everyone else.
-//
-// The creates are the one write family that keeps its *Beads branch: creating
-// an agent bead also chooses its canonical database and configures that
-// database's custom types, which a bare Client cannot name (gt-8we).
-// CreateOrReopenAgentBead's reopen and ResetAgentBeadForReuse's routing are on
-// the store for the same reason.
 
 // ListMergeRequests returns the merge-request beads matching opts, durable
 // issues and wisps alike, hydrated with their full details. opts.Label
@@ -307,182 +301,13 @@ func ClearAgentCompletion(c Client, id string) error {
 	})
 }
 
-// CreateAgentBead creates an agent bead. A *Beads create lands in the ID's
-// canonical (prefix-routed) database and configures that database's custom
-// types before it writes (gt-8we, gt-fcxe9.11) — store concerns a bare Client
-// has no way to name, so they stay on the *Beads method. Any other Client is
-// one database and one schema, and runs createAgentBead.
-func CreateAgentBead(c Client, id, title string, fields *AgentFields) (*Issue, error) {
-	if b, ok := c.(*Beads); ok {
-		return b.CreateAgentBead(id, title, fields)
-	}
-	return createAgentBead(c, id, title, fields)
-}
-
-// createAgentBead is the Client create path, over Client.Create so a fake can
-// script it. Client.Create supplies --force for an ID whose prefix the database
-// would not read (NeedsForceForID) and records the actor the raw call passed.
-func createAgentBead(c Client, id, title string, fields *AgentFields) (*Issue, error) {
-	// Guard against flag-like titles (gt-e0kx5: --help garbage beads)
-	if IsFlagLikeTitle(title) {
-		return nil, fmt.Errorf("refusing to create agent bead: %w (got %q)", ErrFlagTitle, title)
-	}
-	return c.Create(CreateOptions{
-		ID:          id,
-		Title:       title,
-		Description: FormatAgentDescription(title, fields),
-		Labels:      []string{"gt:agent"},
-		// Priority -1 leaves bd's own default in place, as this create's raw
-		// argv did by not passing --priority at all.
-		Priority: -1,
-	})
-}
-
-// CreateOrReopenAgentBead creates an agent bead, or updates the bead already
-// under that ID when the create is refused. A *Beads create-failure path goes
-// through bd's reopen, which no Client method covers; any other Client falls
-// back to the status update the store itself falls back to when reopen fails.
-func CreateOrReopenAgentBead(c Client, id, title string, fields *AgentFields) (*Issue, error) {
-	if b, ok := c.(*Beads); ok {
-		return storeCreateOrReopenAgentBead(b, id, title, fields)
-	}
-	return createOrReopenAgentBead(c, id, title, fields)
-}
-
-// storeCreateOrReopenAgentBead is CreateOrReopenAgentBead's *Beads path: a
-// polecat nuked and re-spawned under the same name leaves a bead under the ID,
-// so a refused create updates it instead of failing on the unique constraint.
-// Its create is CreateAgentBead, which lands in the ID's canonical
-// (prefix-routed) database and configures that database's custom types; its
-// reopen is bd's own, which the Client path has no method for, so a legacy
-// closed bead comes back open before the update. Both the reopen and the
-// update run under the store's agent-bead lock (gt-joazs).
-func storeCreateOrReopenAgentBead(b *Beads, id, title string, fields *AgentFields) (*Issue, error) {
-	// First try to create the bead (no lock needed - create is atomic)
-	issue, err := b.CreateAgentBead(id, title, fields)
-	if err == nil {
-		return issue, nil
-	}
-
-	// Create failed - need to do Show→Reopen→Update which requires locking
-	// to prevent concurrent modifications (e.g. nuke clearing fields while
-	// spawn is updating them). See gt-joazs.
-	fl, lockErr := b.lockAgentBead(id)
-	if lockErr != nil {
-		return nil, fmt.Errorf("locking agent bead %s: %w", id, lockErr)
-	}
-	defer func() { unlockAgentBead(fl) }()
-
-	// Create failed - check if bead already exists (handles both open and closed states)
-	createErr := err
-
-	// Dual-scope: the bead may live in its canonical (rig-local) database or,
-	// for legacy agents, in the town database (gt-8we).
-	target := b.resolveAgentBead(id)
-
-	existing, showErr := target.Show(id)
-	if showErr != nil {
-		// Bead doesn't exist (or can't be read) - return original create error
-		return nil, createErr
-	}
-
-	// If bead is closed, reopen it first
-	if existing.Status == "closed" {
-		if _, reopenErr := target.run("reopen", id, "--reason=re-spawning agent"); reopenErr != nil {
-			// Reopen failed - try setting status to open via update as fallback
-			// This handles Dolt backends where bd reopen may not work
-			openStatus := "open"
-			if updateErr := target.Update(id, UpdateOptions{Status: &openStatus}); updateErr != nil {
-				return nil, fmt.Errorf("could not reopen agent bead %s (reopen: %v, update: %v, original: %v)",
-					id, reopenErr, updateErr, createErr)
-			}
-		}
-	}
-
-	// Update the bead with new fields and ensure gt:agent label is set.
-	// Agent beads use type=task (a valid built-in type) and are identified
-	// by the gt:agent label, not by type (see IsAgentBead).
-	description := FormatAgentDescription(title, fields)
-	updateOpts := UpdateOptions{
-		Title:       &title,
-		Description: &description,
-		SetLabels:   labelsForAgentBeadReuse(existing.Labels),
-	}
-	if err := target.Update(id, updateOpts); err != nil {
-		return nil, fmt.Errorf("updating agent bead: %w", err)
-	}
-
-	// Note: role slot no longer set - role definitions are config-based
-	// Note: hook_bead slot no longer set - bd slot removed in v0.62 (hq-l6mm5)
-
-	// Return the updated bead
-	return target.Show(id)
-}
-
-// createOrReopenAgentBead is CreateOrReopenAgentBead's Client path: create,
-// then on failure the locked read-modify-write that reopens a closed bead and
-// rewrites title, description and labels. It takes the agent-bead lock when c
-// keeps one, the same guard the store's path runs under (gt-joazs).
-func createOrReopenAgentBead(c Client, id, title string, fields *AgentFields) (*Issue, error) {
-	issue, createErr := createAgentBead(c, id, title, fields)
-	if createErr == nil {
-		return issue, nil
-	}
-
-	target := ForAgentBead(c)
-	release, lockErr := lockAgentBeadFor(target, id)
-	if lockErr != nil {
-		return nil, lockErr
-	}
-	defer release()
-
-	existing, showErr := target.Show(id)
-	if showErr != nil {
-		// No bead under this ID to reopen: the original create error stands.
-		return nil, createErr
-	}
-	if existing.Status == "closed" {
-		open := "open"
-		if updateErr := target.Update(id, UpdateOptions{Status: &open}); updateErr != nil {
-			return nil, fmt.Errorf("could not reopen agent bead %s (update: %v, original: %v)",
-				id, updateErr, createErr)
-		}
-	}
-
-	description := FormatAgentDescription(title, fields)
-	if updateErr := target.Update(id, UpdateOptions{
-		Title:       &title,
-		Description: &description,
-		SetLabels:   labelsForAgentBeadReuse(existing.Labels),
-	}); updateErr != nil {
-		return nil, fmt.Errorf("updating agent bead: %w", updateErr)
-	}
-	return target.Show(id)
-}
-
-// ResetAgentBeadForReuse clears every mutable field on an agent bead without
-// closing it, leaving agent_state=nuked so a re-spawn updates it in place
-// instead of running bd's close/reopen cycle (gt-14b8o). A *Beads reset routes
-// the ID to its canonical database; any other Client is one database.
-func ResetAgentBeadForReuse(c Client, id, reason string) error {
-	if b, ok := c.(*Beads); ok {
-		return storeResetAgentBeadForReuse(b, id)
-	}
-	target := ForAgentBead(c)
-	release, err := lockAgentBeadFor(target, id)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return resetAgentBeadForReuse(target, id)
-}
-
-// ResetAgentBeadWhileHooked resets agent bead id (ResetAgentBeadForReuse) only
-// while its hook_bead is still bead, and reports whether it did. A bead that is
-// missing, already reset, or hooked to other work (the seat took new work) is
-// left alone, so a rollback never clobbers a seat that has moved on. The hook is
-// read and the reset written under the agent-bead lock, so a concurrent
-// re-sling cannot slip in between the two.
+// ResetAgentBeadWhileHooked clears the seat's work fields (hook_bead, active_mr,
+// cleanup_status, mode and the completion metadata), leaving agent_state=nuked,
+// but only while its hook_bead is still bead, and reports whether it did. A bead
+// that is missing, already reset, or hooked to other work (the seat took new
+// work) is left alone, so a rollback never clobbers a seat that has moved on.
+// The hook is read and the reset written under the agent-bead lock, so a
+// concurrent re-sling cannot slip in between the two.
 func ResetAgentBeadWhileHooked(c Client, id, bead, reason string) (bool, error) {
 	if bead == "" {
 		return false, nil
@@ -505,33 +330,7 @@ func ResetAgentBeadWhileHooked(c Client, id, bead, reason string) (bool, error) 
 	return resetAgentBeadIf(target, id, stillHooked)
 }
 
-// storeResetAgentBeadForReuse is ResetAgentBeadForReuse's *Beads path: the ID
-// routes to its canonical database and the lock is the store's own. The
-// read-modify-write is shared with the Client path (resetAgentBeadForReuse).
-func storeResetAgentBeadForReuse(b *Beads, id string) error {
-	// Lock the agent bead to prevent concurrent read-modify-write races.
-	// Without this, a concurrent CreateOrReopenAgentBead could overwrite
-	// the nuked state we're about to set. See gt-joazs.
-	fl, lockErr := b.lockAgentBead(id)
-	if lockErr != nil {
-		return fmt.Errorf("locking agent bead %s: %w", id, lockErr)
-	}
-	defer func() { unlockAgentBead(fl) }()
-
-	// Dual-scope: rig-local (canonical) first, town fallback for legacy
-	// agent beads (gt-8we).
-	target := b.resolveAgentBead(id)
-	return resetAgentBeadForReuse(target, id)
-}
-
-// resetAgentBeadForReuse is the read-modify-write of ResetAgentBeadForReuse,
-// with the ID already routed and the agent-bead lock already held.
-func resetAgentBeadForReuse(c Client, id string) error {
-	_, err := resetAgentBeadIf(c, id, nil)
-	return err
-}
-
-// resetAgentBeadIf is resetAgentBeadForReuse for a bead that passes
+// resetAgentBeadIf is the reset read-modify-write for a bead that passes
 // shouldReset (nil: always), and reports whether it reset. A bead that does not
 // exist is not reset when a condition is given, and is an error otherwise.
 func resetAgentBeadIf(c Client, id string, shouldReset func(*AgentFields) bool) (bool, error) {
