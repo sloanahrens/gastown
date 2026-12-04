@@ -441,9 +441,12 @@ func (b *openshellBackend) SessionExists(session string) (bool, error) {
 	return b.probeFor(session).HasSession(session)
 }
 
-// ProgressSample runs liveness.Assess against the sandbox's tmux server. The
-// transcript is read inside the sandbox unless the caller supplied a lookup:
-// the host's .claude-town never sees it.
+// ProgressSample runs liveness.Assess against the sandbox's tmux server. Assess
+// reads the transcript inside the sandbox unless the caller supplied one: the
+// host's .claude-town never sees it. noSessionButWriting runs before
+// phaseVerdict, so a no-session answer over a transcript written within
+// sandboxWritingWindow does not read dead on a missed tmux probe (gt-9rbwt1,
+// gt-ev1liq).
 func (b *openshellBackend) ProgressSample(session string, in liveness.Input) liveness.Result {
 	if in.Session == "" {
 		in.Session = session
@@ -464,6 +467,7 @@ func (b *openshellBackend) ProgressSample(session string, in liveness.Input) liv
 	if readErr != nil && res.Verdict == liveness.Alive {
 		res = liveness.Result{Verdict: liveness.Unknown, Reason: "transcript query failed", Err: readErr, Sample: in.Prev}
 	}
+	res = b.noSessionButWriting(session, in, res)
 	return b.phaseVerdict(session, in, res)
 }
 

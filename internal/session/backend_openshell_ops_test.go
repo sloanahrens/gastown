@@ -229,6 +229,36 @@ func TestOpenShellOpsProgressSampleReportsNoSession(t *testing.T) {
 	}
 }
 
+func TestOpenShellOpsProgressSampleAppliesNoSessionButWriting(t *testing.T) {
+	t.Parallel()
+	const path = sandboxProjectsDir + "/-sandbox-gt-gastown/9f2.jsonl"
+	now := time.Unix(1760000200, 0)
+	// The dead streak so far: a seat still writing keeps it, no transcript advances it.
+	prev := &intent.Progress{SampledAt: now.Add(-time.Minute), DeadSamples: 2}
+	tests := []struct {
+		name     string
+		fake     *sandbox.Fake
+		want     liveness.Verdict
+		wantDead int
+	}{
+		{name: "a no-session sample over a fresh transcript is unknown and keeps the dead streak", fake: &sandbox.Fake{Reply: map[string]string{"exec": "1760000170 40960 " + path + "\n", "get": openshellReadyReply}}, want: liveness.Unknown, wantDead: 2},
+		{name: "the same sample with no transcript stays dead and advances the streak", fake: &sandbox.Fake{Reply: map[string]string{"get": openshellReadyReply}}, want: liveness.Dead, wantDead: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, _ := opsBackend(t, tt.fake, newSandboxProbe(t, false))
+			res := b.ProgressSample(openshellTestSession, liveness.Input{Now: now, Prev: prev})
+			if res.Verdict != tt.want {
+				t.Fatalf("verdict = %v (%s), want %v", res.Verdict, res.Reason, tt.want)
+			}
+			if res.Sample == nil || res.Sample.DeadSamples != tt.wantDead {
+				t.Fatalf("sample = %+v, want %d dead samples", res.Sample, tt.wantDead)
+			}
+		})
+	}
+}
+
 func TestOpenShellOpsParseTranscriptStat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
