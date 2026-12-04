@@ -1570,31 +1570,51 @@ func envMap(env []string) map[string]string {
 }
 
 // stalledWriter is a client stream that stopped reading: every Write blocks until
-// release is closed.
-type stalledWriter struct{ release <-chan struct{} }
+// release is closed. The first Write signals entered, so the caller knows the pump
+// is inside a write before it ends the call.
+type stalledWriter struct {
+	entered chan<- struct{}
+	release <-chan struct{}
+}
 
 func (w stalledWriter) Write(p []byte) (int, error) {
+	select {
+	case w.entered <- struct{}{}:
+	default:
+	}
 	<-w.release
 	return len(p), nil
 }
 
 // TestExecutorStalledClientStream: a pump blocked writing to a client that
 // stopped reading must not hold Exec past the deadline plus the kill grace. The
-// wait is bounded by the test's own deadline, not by the code under test.
+// call is ended by the caller's cancel once the pump is blocked in a write, so the
+// drain always finds the pump inside its write and the call ends with
+// ErrClientGone. The wait is bounded by the test's own deadline, not by the code
+// under test.
 func TestExecutorStalledClientStream(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
+	entered := make(chan struct{}, 1)
 	proc := newBlockingFake("output the client never reads")
 	e := newTestExecutorGrace(t, testWorkspace(t), &fakeRunner{queue: []Process{proc}}, 50*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- e.Exec(context.Background(), Request{Argv: []string{"list"}, Rig: "gastown", TimeoutMS: 20}, nil, stalledWriter{release})
+		done <- e.Exec(ctx, Request{Argv: []string{"list"}, Rig: "gastown", TimeoutMS: 60000}, nil, stalledWriter{entered, release})
 	}()
 	select {
+	case <-entered:
+	case <-waitCtx(t).Done():
+		t.Fatal("the stalled client stream was never written to")
+	}
+	cancel()
+	select {
 	case err := <-done:
-		if err == nil {
-			t.Fatal("Exec returned nil although the client stream stalled and the deadline fired")
+		if !errors.Is(err, ErrClientGone) {
+			t.Fatalf("Exec = %v, want ErrClientGone once the caller ended the call", err)
 		}
 	case <-waitCtx(t).Done():
 		t.Fatal("Exec was held past the deadline plus the kill grace by a stalled client stream")
