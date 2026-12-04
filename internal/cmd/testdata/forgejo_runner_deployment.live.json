@@ -1,194 +1,203 @@
 {
-  "apiVersion": "apps/v1",
-  "kind": "Deployment",
-  "metadata": {
-    "annotations": {
-      "deployment.kubernetes.io/revision": "4"
-    },
-    "creationTimestamp": "2026-11-15T10:00:00Z",
-    "generation": 4,
-    "labels": {
-      "app.kubernetes.io/managed-by": "gt",
-      "app.kubernetes.io/name": "forgejo-runner"
-    },
-    "name": "forgejo-runner",
-    "namespace": "forgejo",
-    "resourceVersion": "12345",
-    "uid": "5d0e6a2c-0000-4000-8000-000000000000"
+  "_capture": {
+    "at": "2026-12-04T00:25:16Z",
+    "cluster": "control",
+    "uid": "2f97b851-39b2-414a-a0af-cbf6c748df03"
   },
-  "spec": {
-    "progressDeadlineSeconds": 600,
-    "replicas": 1,
-    "revisionHistoryLimit": 10,
-    "selector": {
-      "matchLabels": {
+  "object": {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "annotations": {
+        "deployment.kubernetes.io/revision": "16"
+      },
+      "creationTimestamp": "2026-11-04T17:39:58Z",
+      "generation": 18,
+      "labels": {
+        "app.kubernetes.io/managed-by": "gt",
         "app.kubernetes.io/name": "forgejo-runner"
-      }
+      },
+      "name": "forgejo-runner",
+      "namespace": "forgejo",
+      "uid": "2f97b851-39b2-414a-a0af-cbf6c748df03"
     },
-    "strategy": {
-      "type": "Recreate"
-    },
-    "template": {
-      "metadata": {
-        "annotations": {
-          "gt.dev/config-digest": "sha256:3cb322af0320",
-          "kubectl.kubernetes.io/restartedAt": "2026-11-15T10:30:00Z"
-        },
-        "creationTimestamp": null,
-        "labels": {
-          "app.kubernetes.io/managed-by": "gt",
+    "spec": {
+      "progressDeadlineSeconds": 600,
+      "replicas": 1,
+      "revisionHistoryLimit": 10,
+      "selector": {
+        "matchLabels": {
           "app.kubernetes.io/name": "forgejo-runner"
         }
       },
-      "spec": {
-        "containers": [
-          {
-            "command": [
-              "forgejo-runner",
-              "--config",
-              "/config/config.yml",
-              "daemon"
-            ],
-            "env": [
-              {
-                "name": "DOCKER_HOST",
-                "value": "tcp://127.0.0.1:2376"
-              },
-              {
-                "name": "DOCKER_TLS_VERIFY",
-                "value": "1"
-              },
-              {
-                "name": "DOCKER_CERT_PATH",
-                "value": "/certs/client"
-              }
-            ],
-            "image": "data.forgejo.org/forgejo/runner:13.2.0",
-            "imagePullPolicy": "IfNotPresent",
-            "name": "runner",
-            "resources": {
-              "limits": {
-                "cpu": "1",
-                "memory": "1Gi"
-              },
-              "requests": {
-                "cpu": "1",
-                "memory": "1Gi"
-              }
-            },
-            "terminationMessagePath": "/dev/termination-log",
-            "volumeMounts": [
-              {
-                "mountPath": "/data",
-                "name": "data"
-              },
-              {
-                "mountPath": "/certs",
-                "name": "docker-certs",
-                "readOnly": true
-              },
-              {
-                "mountPath": "/config",
-                "name": "config",
-                "readOnly": true
-              }
-            ],
-            "workingDir": "/data"
-          }
-        ],
-        "dnsPolicy": "ClusterFirst",
-        "hostAliases": [
-          {
-            "hostnames": [
-              "forgejo"
-            ],
-            "ip": "10.43.130.32"
-          }
-        ],
-        "initContainers": [
-          {
-            "args": [
-              "--insecure-registry=forgejo:3000"
-            ],
-            "env": [
-              {
-                "name": "DOCKER_TLS_CERTDIR",
-                "value": "/certs"
-              }
-            ],
-            "image": "data.forgejo.org/oci/docker:dind",
-            "imagePullPolicy": "IfNotPresent",
-            "name": "dind",
-            "resources": {
-              "limits": {
-                "cpu": "16",
-                "memory": "20Gi"
-              },
-              "requests": {
-                "cpu": "4",
-                "memory": "10Gi"
-              }
-            },
-            "restartPolicy": "Always",
-            "securityContext": {
-              "privileged": true
-            },
-            "startupProbe": {
-              "exec": {
-                "command": [
-                  "test",
-                  "-f",
-                  "/certs/client/cert.pem"
-                ]
-              },
-              "failureThreshold": 60,
-              "periodSeconds": 2
-            },
-            "terminationMessagePath": "/dev/termination-log",
-            "volumeMounts": [
-              {
-                "mountPath": "/certs",
-                "name": "docker-certs"
-              },
-              {
-                "mountPath": "/var/lib/docker",
-                "name": "dind-data"
-              }
-            ]
-          }
-        ],
-        "priorityClassName": "gt-ci-gate",
-        "restartPolicy": "Always",
-        "shareProcessNamespace": true,
-        "terminationGracePeriodSeconds": 660,
-        "volumes": [
-          {
-            "configMap": {
-              "name": "forgejo-runner-config"
-            },
-            "name": "config"
+      "strategy": {
+        "type": "Recreate"
+      },
+      "template": {
+        "metadata": {
+          "annotations": {
+            "gt.dev/config-digest": "sha256:3cb322af0320",
+            "kubectl.kubernetes.io/restartedAt": "2026-11-25T12:04:07-06:00"
           },
-          {
-            "emptyDir": {},
-            "name": "docker-certs"
-          },
-          {
-            "name": "data",
-            "persistentVolumeClaim": {
-              "claimName": "forgejo-runner-data"
+          "labels": {
+            "app.kubernetes.io/managed-by": "gt",
+            "app.kubernetes.io/name": "forgejo-runner"
+          }
+        },
+        "spec": {
+          "containers": [
+            {
+              "command": [
+                "forgejo-runner",
+                "--config",
+                "/config/config.yml",
+                "daemon"
+              ],
+              "env": [
+                {
+                  "name": "DOCKER_HOST",
+                  "value": "tcp://127.0.0.1:2376"
+                },
+                {
+                  "name": "DOCKER_TLS_VERIFY",
+                  "value": "1"
+                },
+                {
+                  "name": "DOCKER_CERT_PATH",
+                  "value": "/certs/client"
+                }
+              ],
+              "image": "data.forgejo.org/forgejo/runner:13.2.0",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "runner",
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "1Gi"
+                },
+                "requests": {
+                  "cpu": "1",
+                  "memory": "1Gi"
+                }
+              },
+              "terminationMessagePath": "/dev/termination-log",
+              "terminationMessagePolicy": "File",
+              "volumeMounts": [
+                {
+                  "mountPath": "/data",
+                  "name": "data"
+                },
+                {
+                  "mountPath": "/certs",
+                  "name": "docker-certs",
+                  "readOnly": true
+                },
+                {
+                  "mountPath": "/config",
+                  "name": "config",
+                  "readOnly": true
+                }
+              ],
+              "workingDir": "/data"
             }
-          },
-          {
-            "name": "dind-data",
-            "persistentVolumeClaim": {
-              "claimName": "forgejo-runner-dind"
+          ],
+          "dnsPolicy": "ClusterFirst",
+          "hostAliases": [
+            {
+              "hostnames": [
+                "forgejo"
+              ],
+              "ip": "10.43.130.32"
             }
-          }
-        ]
+          ],
+          "initContainers": [
+            {
+              "args": [
+                "--insecure-registry=forgejo:3000"
+              ],
+              "env": [
+                {
+                  "name": "DOCKER_TLS_CERTDIR",
+                  "value": "/certs"
+                }
+              ],
+              "image": "data.forgejo.org/oci/docker:dind",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "dind",
+              "resources": {
+                "limits": {
+                  "cpu": "16",
+                  "memory": "20Gi"
+                },
+                "requests": {
+                  "cpu": "4",
+                  "memory": "10Gi"
+                }
+              },
+              "restartPolicy": "Always",
+              "securityContext": {
+                "privileged": true
+              },
+              "startupProbe": {
+                "exec": {
+                  "command": [
+                    "test",
+                    "-f",
+                    "/certs/client/cert.pem"
+                  ]
+                },
+                "failureThreshold": 60,
+                "periodSeconds": 2,
+                "successThreshold": 1,
+                "timeoutSeconds": 1
+              },
+              "terminationMessagePath": "/dev/termination-log",
+              "terminationMessagePolicy": "File",
+              "volumeMounts": [
+                {
+                  "mountPath": "/certs",
+                  "name": "docker-certs"
+                },
+                {
+                  "mountPath": "/var/lib/docker",
+                  "name": "dind-data"
+                }
+              ]
+            }
+          ],
+          "priorityClassName": "gt-ci-gate",
+          "restartPolicy": "Always",
+          "schedulerName": "default-scheduler",
+          "securityContext": {},
+          "shareProcessNamespace": true,
+          "terminationGracePeriodSeconds": 660,
+          "volumes": [
+            {
+              "configMap": {
+                "defaultMode": 420,
+                "name": "forgejo-runner-config"
+              },
+              "name": "config"
+            },
+            {
+              "emptyDir": {},
+              "name": "docker-certs"
+            },
+            {
+              "name": "data",
+              "persistentVolumeClaim": {
+                "claimName": "forgejo-runner-data"
+              }
+            },
+            {
+              "name": "dind-data",
+              "persistentVolumeClaim": {
+                "claimName": "forgejo-runner-dind"
+              }
+            }
+          ]
+        }
       }
     }
-  },
-  "status": {
-    "readyReplicas": 1
   }
 }
