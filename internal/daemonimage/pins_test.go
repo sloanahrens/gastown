@@ -487,7 +487,7 @@ func TestCheckPinsFallsBackToTheStaticListWithANoteWhenGoListFails(t *testing.T)
 		t.Parallel()
 		f := newPinsGit()
 		devopsCounts(f, 54, 1, time.Hour)
-		f.answer[fetchedMainKey(devopsPin.URL, "--filter=blob:none")] = ""
+		f.answer[fetchedMainKey(devopsPin.URL, "--filter=blob:none", "--unshallow")] = ""
 		var out strings.Builder
 		if err := checkFetchedPin(f.run, failingGoList, &out, pinsTestDir, devopsPin, pinsTestPath); err != nil {
 			t.Fatalf("checkFetchedPin: %v", err)
@@ -711,13 +711,14 @@ func fetchedMainKey(url string, flags ...string) string {
 
 // TestCheckFetchedPinFetchesFilteredFullHistoryForAPinWithPaths: a pin the image
 // builds from listed paths is compared against a main fetched with
-// --filter=blob:none and no --depth, since the path-limited count needs history
-// back to a pin more than fetchTipDepth commits behind.
+// --filter=blob:none, --unshallow and no --depth, since the path-limited count
+// needs history back to a pin more than fetchTipDepth commits behind and the
+// pin's own depth-1 fetch left it a shallow boundary.
 func TestCheckFetchedPinFetchesFilteredFullHistoryForAPinWithPaths(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
 	devopsCounts(f, 54, 1, time.Hour)
-	want := fetchedMainKey(devopsPin.URL, "--filter=blob:none")
+	want := fetchedMainKey(devopsPin.URL, "--filter=blob:none", "--unshallow")
 	f.answer[want] = ""
 	if err := checkFetchedPin(f.run, coveredGoList, io.Discard, pinsTestDir, devopsPin, pinsTestPath); err != nil {
 		t.Fatalf("checkFetchedPin: %v", err)
@@ -729,6 +730,46 @@ func TestCheckFetchedPinFetchesFilteredFullHistoryForAPinWithPaths(t *testing.T)
 		if strings.HasPrefix(call, pinsTestDir+" fetch") && strings.Contains(call, "--depth") {
 			t.Errorf("the guard depth-limited the fetch for a pin with paths: %q", call)
 		}
+	}
+}
+
+// TestCheckFetchedPinUnshallowsAPinWithPaths: FetchSource leaves a fetched pin
+// a shallow boundary, so a count whose parent is older main history reads
+// commits behind the pin as ahead of it. The guard's tip fetch removes that cut;
+// this fake git answers the counts with the miscount until the --unshallow fetch
+// runs, so the pass note proves the unshallow fetch ran first.
+func TestCheckFetchedPinUnshallowsAPinWithPaths(t *testing.T) {
+	t.Parallel()
+	f := newPinsGit()
+	devopsCounts(f, 3, 1, time.Hour)
+	unshallowKey := fetchedMainKey(devopsPin.URL, "--filter=blob:none", "--unshallow")
+	f.answer[unshallowKey] = ""
+	counts := []string{
+		pinsTestDir + " rev-list --count " + pinsTestPin + ".." + pinsTestMain,
+		inputCountKey(),
+	}
+	unshallowed := false
+	git := func(dir string, args ...string) ([]byte, error) {
+		key := dir + " " + strings.Join(args, " ")
+		if key == unshallowKey {
+			unshallowed = true
+		}
+		for _, count := range counts {
+			if key == count && !unshallowed {
+				return []byte("3340\n"), nil
+			}
+		}
+		return f.run(dir, args...)
+	}
+	var out strings.Builder
+	if err := checkFetchedPin(git, coveredGoList, &out, pinsTestDir, devopsPin, pinsTestPath); err != nil {
+		t.Fatalf("checkFetchedPin = %v, want the counts after the unshallow fetch", err)
+	}
+	if !hasCall(f, unshallowKey) {
+		t.Errorf("the guard did not unshallow the fetched tree: calls %v, want %q", f.calls, unshallowKey)
+	}
+	if !strings.Contains(out.String(), "is 3 commits behind") {
+		t.Errorf("notes = %q, want the pass note counting 3 behind", out.String())
 	}
 }
 
@@ -754,14 +795,14 @@ func TestCheckFetchedPinKeepsTheDepthLimitForAPinWithoutPaths(t *testing.T) {
 	}
 }
 
-// TestCheckFetchedPinFetchFailureIsStillRefused: a failed filtered fetch is the
-// existing refusal naming the pin, never a pass.
+// TestCheckFetchedPinFetchFailureIsStillRefused: a failed unshallow fetch is the
+// existing refusal naming the pin, never a pass, and nothing is counted.
 func TestCheckFetchedPinFetchFailureIsStillRefused(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
 	devopsCounts(f, 54, 1, time.Hour)
 	f.answer[fetchedMainKey(devopsPin.URL, "--depth", strconv.Itoa(MaxPinBehind+1))] = ""
-	f.errs[fetchedMainKey(devopsPin.URL, "--filter=blob:none")] = errors.New("no such ref")
+	f.errs[fetchedMainKey(devopsPin.URL, "--filter=blob:none", "--unshallow")] = errors.New("no such ref")
 	err := checkFetchedPin(f.run, coveredGoList, io.Discard, pinsTestDir, devopsPin, pinsTestPath)
 	if err == nil {
 		t.Fatal("checkFetchedPin passed a pin whose main fetch failed")
@@ -769,6 +810,11 @@ func TestCheckFetchedPinFetchFailureIsStillRefused(t *testing.T) {
 	for _, want := range []string{"pin-drift guard:", "cannot fetch main", "devops"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("checkFetchedPin error = %q, want it to contain %q", err, want)
+		}
+	}
+	for _, call := range f.calls {
+		if strings.Contains(call, " rev-list --count ") {
+			t.Errorf("the guard counted after the failed fetch: %q", call)
 		}
 	}
 }

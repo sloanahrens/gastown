@@ -185,8 +185,11 @@ const fetchTipDepth = MaxPinBehind + 1
 // into origin/main, through git, and then applies the rules CheckPins applies to
 // a checkout. A pin with input paths is counted only over the commits touching
 // them, which needs the history back to the pin: that fetch takes no --depth and
-// asks for no blobs, since the count compares trees. A pin without input paths
-// needs only the commits a whole-repository count walks, so its fetch stays at
+// asks for no blobs, since the count compares trees. It also passes --unshallow:
+// FetchSource fetched the pin at depth 1, which makes the pin a shallow boundary
+// whose parents git hides, and a commit behind the pin whose parent is older main
+// history would then count as ahead of it. A pin without input paths needs only
+// the commits a whole-repository count walks, so its fetch stays at
 // fetchTipDepth. A tip fetch that fails and a tip that cannot be read are
 // errors: a fetched pin with no main to compare against is refused, never
 // passed. Its caller has refused a nil git, as FetchSource does before the
@@ -194,7 +197,7 @@ const fetchTipDepth = MaxPinBehind + 1
 func checkFetchedPin(git bdbuild.Git, goList goListRunner, notes io.Writer, dir string, pin Pin, pinsPath string) error {
 	argv := []string{"fetch"}
 	if len(PinInputPaths(pin.Name)) != 0 {
-		argv = append(argv, "--filter=blob:none")
+		argv = append(argv, "--filter=blob:none", "--unshallow")
 	} else {
 		argv = append(argv, "--depth", strconv.Itoa(fetchTipDepth))
 	}
