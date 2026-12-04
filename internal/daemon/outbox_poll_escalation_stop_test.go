@@ -14,8 +14,8 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 )
 
-// TestRecordEscalationStop: a file-mode seat that escalates above LOW writes
-// no turn end, so the stop must reach its intent record or the seat reads as working.
+// TestRecordEscalationStop: a file-mode seat that escalates writes no turn end,
+// so the stop must reach its intent record or the seat reads as working.
 func TestRecordEscalationStop(t *testing.T) {
 	t.Parallel()
 	const rig, name, bead = "gastown", "furiosa", "gt-6ipsl6"
