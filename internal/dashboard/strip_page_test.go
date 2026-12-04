@@ -203,12 +203,12 @@ func TestTheStripDrawsTheTilesReadingsWhateverTheySay(t *testing.T) {
 			t.Errorf("renderStrip does not draw this reading in every state: no %q", want)
 		}
 	}
-	if !strings.Contains(body, `  if (sm.deploy_waiting > 0) fact(box, String(sm.deploy_waiting), "awaiting deploy",`) {
+	if !strings.Contains(body, `  if (sm.deploy_waiting > 0) fact(box, String(sm.deploy_waiting), "awaiting daemon roll",`) {
 		t.Error("renderStrip does not draw the deploy backlog the tiles carried")
 	}
 	// The reading is in the title of the fact it belongs to, where the tile had
 	// it in the tile's own sub-line.
-	if !strings.Contains(body, `landed and awaiting a deploy`) || !strings.Contains(body, `the Machine pane has the curve`) {
+	if !strings.Contains(body, `landed and awaiting a daemon roll`) || !strings.Contains(body, `the Machine pane has the curve`) {
 		t.Error("the strip does not carry the detail the tiles showed beside these three readings")
 	}
 }
