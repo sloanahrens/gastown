@@ -16,8 +16,10 @@
 # them turned every post-land check on main red from 7ae99ed7 (gt-b14yam).
 # TestPostLandWorkflowKeepsHistoryAndTags pins both.
 #
-# No concurrency block on purpose: a cancelled or replaced run would leave a
-# failure or no status on a commit that did nothing wrong.
+# No concurrency block on purpose: Forgejo then cancels the earlier run of this
+# workflow when the next push to main arrives, which saves runner time. A
+# canceled status is no verdict (gt-ybeeqc), and a newer green on a descendant
+# commit clears the older entry (gt-82n9ew).
 name: post-land
 on:
   push:
