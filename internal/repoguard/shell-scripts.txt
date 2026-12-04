@@ -30,7 +30,6 @@ scripts/deep-review_test.sh	port: gt-tpg0p
 scripts/gate-vs-load_test.sh	port: gt-tpg0p
 scripts/install-local_test.sh	port: gt-tpg0p
 scripts/lint-lock-wait.sh	glue: Makefile target
-scripts/makefile-gate_test.sh	port: gt-tpg0p
 scripts/polecat-go-floor_test.sh	port: gt-tpg0p
 scripts/post-land-shell.sh	port: gt-tpg0p
 scripts/post-land-shell_test.sh	port: gt-tpg0p
