@@ -152,14 +152,16 @@ func (o doltUsersOpener) open(ctx context.Context) (doltUsersReader, error) {
 // so no unit test opens a connection.
 type doltUsersDeps struct {
 	open func(ctx context.Context) (doltUsersReader, error)
+	file func() (user string, present bool, err error)
 	out  io.Writer
 }
 
-// runDoltUsers prints one line per account and a summary. With check set it
-// also returns an error naming every account whose password is empty, which
-// makes gt exit 1. A server it cannot reach, a read that fails, no account at
-// all and a write that fails each return an error before or instead of an
-// account list: a list that is missing or partial would read as a complete one.
+// runDoltUsers prints one line per account, the town file line and a summary.
+// With check set it also returns an error naming every account whose password
+// is empty, which makes gt exit 1. A server it cannot reach, a read that fails,
+// no account at all, a town file it cannot read and a write that fails each
+// return an error before or instead of an account list: a list that is missing
+// or partial would read as a complete one.
 func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	reader, err := deps.open(ctx)
 	if err != nil {
@@ -174,7 +176,11 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	if len(accounts) == 0 {
 		return errors.New("the server listed no accounts in mysql.user")
 	}
-	if err := printDoltUsers(deps.out, accounts); err != nil {
+	user, present, err := deps.file()
+	if err != nil {
+		return err
+	}
+	if err := printDoltUsers(deps.out, accounts, townFileStatusLine(user, present)); err != nil {
 		return err
 	}
 	if !check {
@@ -193,10 +199,33 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	return fmt.Errorf("accounts with an empty password: %s", strings.Join(weak, ", "))
 }
 
-// printDoltUsers writes one line per account and the summary. Names are padded
-// to the widest, so the password column lines up and a weak account is one the
-// reader can pick out.
-func printDoltUsers(w io.Writer, accounts []doltUserAccount) error {
+// townFileStatusLine is the town file line: the user the file names, or absent.
+func townFileStatusLine(user string, present bool) string {
+	if !present {
+		return "town credential file: absent"
+	}
+	return "town credential file: present, user " + sanitizeDoltTopCell(user)
+}
+
+// townFileReader reads the town's credential file under the root findTownRoot returns.
+func townFileReader(findTownRoot func() (string, error)) func() (string, bool, error) {
+	return func() (string, bool, error) {
+		townRoot, err := findTownRoot()
+		if err != nil {
+			return "", false, fmt.Errorf("not in a Gas Town workspace: %w", err)
+		}
+		user, present, err := doltserver.TownCredentialUser(townRoot)
+		if err != nil {
+			return "", false, fmt.Errorf("reading the town credential file: %w", err)
+		}
+		return user, present, nil
+	}
+}
+
+// printDoltUsers writes one line per account, the town file line and the
+// summary. Names are padded to the widest, so the password column lines up and a
+// weak account is one the reader can pick out.
+func printDoltUsers(w io.Writer, accounts []doltUserAccount, fileStatus string) error {
 	names := make([]string, len(accounts))
 	width := 0
 	empty := 0
@@ -219,7 +248,7 @@ func printDoltUsers(w io.Writer, accounts []doltUserAccount) error {
 			return err
 		}
 	}
-	_, err := fmt.Fprintln(w, doltUsersSummary(len(accounts), empty))
+	_, err := fmt.Fprintf(w, "%s\n%s\n", fileStatus, doltUsersSummary(len(accounts), empty))
 	return err
 }
 
@@ -241,7 +270,7 @@ func doltUsersRealDeps(out io.Writer) doltUsersDeps {
 		findTownRoot: workspace.FindFromCwdOrError,
 		openDB:       func(dsn string) (*sql.DB, error) { return sql.Open("mysql", dsn) },
 	}
-	return doltUsersDeps{open: opener.open, out: out}
+	return doltUsersDeps{open: opener.open, file: townFileReader(opener.findTownRoot), out: out}
 }
 
 var doltUsersCheck bool
@@ -256,8 +285,10 @@ var doltUsersCmd = &cobra.Command{
 password is empty.
 
 Each line names one account as user@host and prints "password: empty" or
-"password: set", then one summary line counts the accounts and the empty
-passwords among them.
+"password: set". The line after the accounts is either
+"town credential file: absent" or "town credential file: present, user <name>",
+which tells whether the town's credential file is there. One summary line then
+counts the accounts and the empty passwords among them.
 
 The command asks the server to compare each authentication string with the
 empty string, so the string itself is never read, printed or logged.

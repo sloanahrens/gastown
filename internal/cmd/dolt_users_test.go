@@ -47,6 +47,7 @@ func (r *fakeUsersReader) Close() error {
 func usersDeps(out *bytes.Buffer, reader doltUsersReader) doltUsersDeps {
 	return doltUsersDeps{
 		open: func(context.Context) (doltUsersReader, error) { return reader, nil },
+		file: func() (string, bool, error) { return "", false, nil },
 		out:  out,
 	}
 }
@@ -70,6 +71,7 @@ func TestDoltUsersPrintsEachAccount(t *testing.T) {
 
 	want := "root@%        password: empty\n" +
 		"app@10.0.0.1  password: set\n" +
+		"town credential file: absent\n" +
 		"2 accounts, 1 with an empty password\n"
 	if got := out.String(); got != want {
 		t.Errorf("output =\n%q\nwant\n%q", got, want)
@@ -127,7 +129,23 @@ func TestDoltUsersSummaryCountsOneAccount(t *testing.T) {
 	if err := runDoltUsers(context.Background(), usersDeps(&out, reader), false); err != nil {
 		t.Fatalf("runDoltUsers: %v", err)
 	}
-	want := "root@%  password: set\n1 account, none with an empty password\n"
+	want := "root@%  password: set\ntown credential file: absent\n1 account, none with an empty password\n"
+	if got := out.String(); got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+// A control character in an account name is printed as a space, so a server
+// name cannot move the cursor or set the title of the terminal it lands in.
+func TestDoltUsersSanitizesControlCharactersInAccountNames(t *testing.T) {
+	t.Parallel()
+	reader := &fakeUsersReader{accounts: []doltUserAccount{{User: "ro\x07ot", Host: "%"}}}
+	var out bytes.Buffer
+
+	if err := runDoltUsers(context.Background(), usersDeps(&out, reader), false); err != nil {
+		t.Fatalf("runDoltUsers: %v", err)
+	}
+	want := "ro ot@%  password: set\ntown credential file: absent\n1 account, none with an empty password\n"
 	if got := out.String(); got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
@@ -191,11 +209,86 @@ func TestDoltUsersReportsWriteError(t *testing.T) {
 	reader := &fakeUsersReader{accounts: []doltUserAccount{{User: "root", Host: "%"}}}
 	deps := doltUsersDeps{
 		open: func(context.Context) (doltUsersReader, error) { return reader, nil },
+		file: func() (string, bool, error) { return "", false, nil },
 		out:  failingUsersWriter{},
 	}
 
 	if err := runDoltUsers(context.Background(), deps, false); !errors.Is(err, errUsersWrite) {
 		t.Errorf("runDoltUsers error = %v, want %v", err, errUsersWrite)
+	}
+}
+
+// writeTownDoltFile writes body as town's credential file with perm; an empty body writes none.
+func writeTownDoltFile(t *testing.T, town, body string, perm os.FileMode) {
+	t.Helper()
+	dir := filepath.Join(town, "settings")
+	if body == "" {
+		return
+	}
+	if err := errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "dolt-credentials"), []byte(body), perm)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The file line says whether the town's credential file is present and which
+// user it names; the password in the file never reaches the output.
+func TestDoltUsersPrintsTheFileStatusNotThePassword(t *testing.T) {
+	t.Parallel()
+	const storedWord = "fixture-pass-4471"
+	for _, tc := range []struct{ name, body, line string }{
+		{"absent", "", "town credential file: absent\n"},
+		{"present", "user=ops\npassword=" + storedWord + "\n", "town credential file: present, user ops\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeTownDoltFile(t, town, tc.body, 0o600)
+			var out bytes.Buffer
+			deps := usersDeps(&out, &fakeUsersReader{accounts: []doltUserAccount{{User: "root", Host: "%"}}})
+			deps.file = townFileReader(func() (string, error) { return town, nil })
+
+			err := runDoltUsers(context.Background(), deps, false)
+			want := "root@%  password: set\n" + tc.line + "1 account, none with an empty password\n"
+			if got := out.String(); err != nil || got != want || strings.Contains(got, storedWord) {
+				t.Errorf("runDoltUsers error = %v, output = %q, want %q and no password", err, got, want)
+			}
+		})
+	}
+}
+
+// A credential file that is insecure or malformed, or a town that cannot be
+// found, is an error naming the file or the cause, and no account list is printed.
+func TestDoltUsersRefusesAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+	errTownNotFound := errors.New("no town here")
+	for _, tc := range []struct {
+		name, body string
+		perm       os.FileMode
+		lookup     error
+		want       []string
+	}{
+		{"insecure mode", "user=ops\n", 0o644, nil, []string{"reading the town credential file", "dolt-credentials"}},
+		{"malformed line", "user=ops\nnot-a-pair\n", 0o600, nil, []string{"reading the town credential file", "dolt-credentials"}},
+		{"no town", "", 0o600, errTownNotFound, []string{"not in a Gas Town workspace", "no town here"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeTownDoltFile(t, town, tc.body, tc.perm)
+			var out bytes.Buffer
+			deps := usersDeps(&out, &fakeUsersReader{accounts: []doltUserAccount{{User: "root", Host: "%"}}})
+			deps.file = townFileReader(func() (string, error) { return town, tc.lookup })
+
+			err := runDoltUsers(context.Background(), deps, false)
+			for _, w := range tc.want {
+				if err == nil || !strings.Contains(err.Error(), w) {
+					t.Errorf("runDoltUsers error = %v, want it to contain %q", err, w)
+				}
+			}
+			if out.Len() != 0 {
+				t.Errorf("printed %q before the refusal, want nothing", out.String())
+			}
+		})
 	}
 }
 
