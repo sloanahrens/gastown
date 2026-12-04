@@ -76,7 +76,7 @@ rm -rf "$R"
 
 # --- A recent change to each kind of input runs the tier ---
 # internal/cmd/scheduler_integration_test.go is Go but a shell-tier input
-# (gt-tqxdd): makefile-gate_test.sh reads schedulerTownSlots out of it. go.mod
+# (gt-tqxdd): internal/makegate (the ported cases) reads schedulerTownSlots out of it. go.mod
 # and cmd/ are manifest Go triggers too, since the post-land revert blames a
 # landing by the same union (gt-vt2g4).
 for path in scripts/install-local_test.sh plugins/p/run.sh .githooks/pre-push Makefile go.mod internal/shelltier/run.go cmd/tier-sweep/main.go internal/tiersweep/sweep.go internal/testpolicy/docker.txt internal/cmd/scheduler_integration_test.go; do

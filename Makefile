@@ -216,7 +216,7 @@ POLE_SEED_DIR ?= $(CURDIR)/deploy/polecat/seed
 POLE_SEED_BUILD_RIG ?= gastown
 # The checkout the build rig's sources are read from: the one make runs in,
 # whose HEAD is POLE_COMMIT, because polecat-image refuses a tree with any
-# change (gt-omnuhc). The fixture towns in scripts/makefile-gate_test.sh and
+# change (gt-omnuhc). The fixture towns in the retired makefile-gate shell test (deleted by gt-u560q.28) and
 # internal/makegate keep their own checkouts.
 POLE_BUILD_SRC ?= $(CURDIR)
 # Removing the old images from the sandbox nodes is opt-in, so a build changes
@@ -249,7 +249,7 @@ endif
 # polecat-seed-stage writes POLE_SEED_DIR: each pinned rig at its pin, and
 # POLE_SEED_BUILD_RIG at POLE_COMMIT. The Dockerfile bind-mounts the directory for
 # its seed RUN and copies none of it into the image. Before changing the recipe,
-# read scripts/makefile-gate_test.sh, which runs this target against a fixture town.
+# read the retired makefile-gate shell test (deleted by gt-u560q.28), which runs this target against a fixture town.
 polecat-seed-stage:
 	@test -s $(POLE_SEED_PINS) || { echo "polecat-image: $(POLE_SEED_PINS) is missing or empty; run make polecat-seed-pins and commit it" >&2; exit 2; }
 	@rm -rf "$(POLE_SEED_DIR)" && mkdir -p "$(POLE_SEED_DIR)"
@@ -484,7 +484,7 @@ TESTED_MODULES := $(patsubst %/go.mod,%,$(wildcard tracker/go.mod))
 
 # The shell tests, run by test-slow after the gate: the shelltier Go runner runs
 # every manifest entry as `bash <path>` and exits 0 green, 1 red, 2 on a usage
-# or log-dir failure. A make variable only so scripts/makefile-gate_test.sh can
+# or log-dir failure. A make variable only so the retired makefile-gate shell test (deleted by gt-u560q.28) can
 # drive the failure paths with a stub command.
 SHELL_TESTS ?= go run ./internal/shelltier/cmd/shelltier --all
 
@@ -492,7 +492,7 @@ SHELL_TESTS ?= go run ./internal/shelltier/cmd/shelltier --all
 # exec of a fresh program costs in this process tree and warns, naming itself
 # on a "gate: WARNING" line, when the tree pays a macOS scan per new
 # executable. A warning fails nothing; the landing worker copies it into the
-# landing record. A make variable only so scripts/makefile-gate_test.sh can
+# landing record. A make variable only so the retired makefile-gate shell test (deleted by gt-u560q.28) can
 # drive the warning path with a stub.
 EXEC_TAX_PREFLIGHT ?= go run ./internal/exectax/cmd/preflight
 
@@ -775,7 +775,7 @@ DOCKER_PKGS := $(addprefix ./,$(shell sed -e 's/\#.*//' internal/testpolicy/dock
 # setup queues as soon as the slot cap rises above that (gt-ik4a1.4.9,
 # gt-ik4a1.4.12). It is a literal, like GT_TEST_DOCKER, so an inherited value
 # cannot decide it; TestMakefileHandsTheContainerOptInToTheSuite and
-# scripts/makefile-gate_test.sh read schedulerTownSlots and fail on drift.
+# internal/makegate (the ported cases) read schedulerTownSlots and fail on drift.
 #
 # Before changing this target, read the gate section of docs/testing.md: it
 # holds when each tier runs, and INTEGRATION_GO_TEST, the runner swap CI uses

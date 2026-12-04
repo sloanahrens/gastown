@@ -3,7 +3,7 @@
 # beside the Go suite. `make test-makefile` runs them alone. They live here,
 # not in the Makefile, so the gate recipe runs them without recursing through
 # $(MAKE), which make would execute even under `make -n`
-# (scripts/makefile-gate_test.sh reads the gate that way).
+# (internal/makegate (the ported cases) reads the gate that way).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
