@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
@@ -109,6 +110,7 @@ func (v *beadVerbs) outboxResultWithTick(seat *seatOutbox, boxes []taskfile.Box,
 		existing, err = outbox.Validate(raw, notes, seat.beadID)
 	}
 	if err == nil {
+		boxes = tickBoxes(boxes, existing)
 		// Mark the boxes result.json already ticks first, so a box that is
 		// already ticked is not found again as an unticked one.
 		for _, i := range existing.Ticked {
@@ -131,4 +133,23 @@ func (v *beadVerbs) outboxResultWithTick(seat *seatOutbox, boxes []taskfile.Box,
 		return nil, fmt.Errorf("not ticking %s: the outbox result does not validate, so no tick is written: %w", seat.beadID, err)
 	}
 	return next, nil
+}
+
+// tickBoxes returns the boxes a tick's index counts: when result.json carries an
+// acceptance replacement, that block's boxes, else the TASK.md boxes. The block
+// is read from the same items untickedBoxes (internal/done) reads with
+// beads.AcceptanceBoxes: AcceptanceItems keeps every item of that walk, so its
+// boxed ones are AcceptanceBoxes' boxes in the same order, and an index a tick
+// records is the index untickedBoxes reads back (gt-mo8pp0).
+func tickBoxes(taskBoxes []taskfile.Box, r outbox.Result) []taskfile.Box {
+	if r.Acceptance == nil {
+		return taskBoxes
+	}
+	var boxes []taskfile.Box
+	for _, item := range beads.AcceptanceItems(*r.Acceptance) {
+		if item.Boxed {
+			boxes = append(boxes, taskfile.Box{Text: item.Box, Ticked: item.Checked})
+		}
+	}
+	return boxes
 }
