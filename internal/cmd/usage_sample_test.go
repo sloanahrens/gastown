@@ -362,6 +362,94 @@ func completeClaudePlanSample(at time.Time, fivePct, sevenPct float64) beads.Sam
 	}
 }
 
+func weeklyOnlyClaudePlanSample(at, sevenResets time.Time) beads.Sample {
+	sevenPct := 12.0
+	return beads.Sample{Kind: beads.SampleKindClaudePlan, At: at, SevenDayPct: &sevenPct, SevenDayResetsAt: &sevenResets}
+}
+
+// TestClaudePlanWeeklyOnlyRow: a weekly-only reading is stored with no five-hour window and reads back the same, while a partial row is refused.
+func TestClaudePlanWeeklyOnlyRow(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	sevenResets := time.Unix(1794700000, 0).UTC()
+	weeklyOnly := usage.ClaudePlan{At: at, FiveHourAbsent: true, SevenDayPct: 12, SevenDayResetsAt: sevenResets}
+	writeWeekly := func(t *testing.T, f *beadsfake.Fake) {
+		t.Helper()
+		if err := (clientClaudePlanStore{client: f}).WriteClaudePlanAfter(context.Background(), weeklyOnly, nil); err != nil {
+			t.Fatalf("WriteClaudePlanAfter: %v", err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		{"the write leaves the five-hour fields nil", func(t *testing.T) {
+			f := beadsfake.New()
+			writeWeekly(t, f)
+			row := fakeClaudePlanRows(t, f)[0]
+			if row.FiveHourPct != nil || row.FiveHourResetsAt != nil ||
+				row.SevenDayPct == nil || *row.SevenDayPct != 12 || row.SevenDayResetsAt == nil ||
+				!row.SevenDayResetsAt.Equal(sevenResets) {
+				t.Errorf("stored row = %+v, want nil five-hour fields and seven-day 12 at %v", row, sevenResets)
+			}
+		}},
+		{"the read of a nil-five row gives FiveHourAbsent", func(t *testing.T) {
+			f := beadsfake.New()
+			if err := f.WriteCostSample(context.Background(), weeklyOnlyClaudePlanSample(at, sevenResets)); err != nil {
+				t.Fatalf("seed the weekly-only row: %v", err)
+			}
+			got, err := (clientClaudePlanStore{client: f}).NewestClaudePlan(context.Background())
+			if err != nil || got == nil || !got.FiveHourAbsent || got.FiveHourPct != 0 || !got.FiveHourResetsAt.IsZero() {
+				t.Fatalf("NewestClaudePlan = %+v, %v; want a weekly-only reading", got, err)
+			}
+		}},
+		{"a row with one five-hour field is an error", func(t *testing.T) {
+			rows := []beads.Sample{completeClaudePlanSample(at, 41, 12), completeClaudePlanSample(at, 41, 12)}
+			rows[0].FiveHourResetsAt = nil
+			rows[1].FiveHourPct = nil
+			for _, row := range rows {
+				if _, err := claudePlanOfSample(row); err == nil {
+					t.Errorf("row %+v: err = nil, want half a five-hour window refused", row)
+				}
+			}
+		}},
+		{"a row without a seven-day field is an error", func(t *testing.T) {
+			rows := []beads.Sample{weeklyOnlyClaudePlanSample(at, sevenResets), weeklyOnlyClaudePlanSample(at, sevenResets)}
+			rows[0].SevenDayPct = nil
+			rows[1].SevenDayResetsAt = nil
+			for _, row := range rows {
+				if _, err := claudePlanOfSample(row); err == nil {
+					t.Errorf("row %+v: err = nil, want a partial row refused", row)
+				}
+			}
+		}},
+		{"write then read of a weekly-only reading is the same reading", func(t *testing.T) {
+			f := beadsfake.New()
+			writeWeekly(t, f)
+			got, err := (clientClaudePlanStore{client: f}).NewestClaudePlan(context.Background())
+			if err != nil || got == nil || !got.At.Equal(at) || !got.SameValues(weeklyOnly) {
+				t.Errorf("round trip = %+v, %v; want %+v", got, err, weeklyOnly)
+			}
+		}},
+		{"claudePlanRowSamples carries the weekly-only sample", func(t *testing.T) {
+			samples, unusable, err := claudePlanRowSamples(func(string, time.Time, int) ([]beads.Sample, error) {
+				return []beads.Sample{weeklyOnlyClaudePlanSample(at, sevenResets)}, nil
+			}, at)
+			if err != nil || unusable != 0 || len(samples) != 1 {
+				t.Fatalf("samples = %d, unusable = %d, err = %v; want one usable sample", len(samples), unusable, err)
+			}
+			if s := samples[0]; s.FiveHour != 0 || s.SevenDay != 12 || s.SevenDayResetsAt != sevenResets.Unix() || s.T != at.Unix() {
+				t.Errorf("sample = %+v; want five-hour 0 and seven-day 12 at %v", s, sevenResets.Unix())
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tc.run(t)
+		})
+	}
+}
+
 func TestUsageSampleSkipsAnIncompleteNewestRow(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

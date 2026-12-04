@@ -63,16 +63,16 @@ type clientClaudePlanStore struct {
 const newestRowScan = 32
 
 // NewestClaudePlan returns the newest claude_plan row that carries a reading,
-// or nil when the scanned rows hold none. A row missing one of the four
-// readings is not a reading, so it is skipped rather than read as zero or as an
-// error: one partial row another writer left must not wedge every later write,
-// which are the writes that would put a complete row on top. A window with no
-// reading in it is nil too: finding nothing to dedupe against is not a failure,
-// and the write that follows can only put a complete row over partial ones,
-// never worsen the window. A complete row older than the window is not seen
-// either, so the first write after thirty-two newer partial rows is not
-// deduped against it: one extra row, never a lost one. Only a read that fails
-// is an error.
+// or nil when the scanned rows hold none. A row missing either seven-day field
+// or half a five-hour window is not a reading, so it is skipped rather than
+// read as zero or as an error: one partial row another writer left must not
+// wedge every later write, which are the writes that would put a complete row
+// on top. A window with no reading in it is nil too: finding nothing to dedupe
+// against is not a failure, and the write that follows can only put a complete
+// row over partial ones, never worsen the window. A complete row older than the
+// window is not seen either, so the first write after thirty-two newer partial
+// rows is not deduped against: one extra row, never a lost one. Only a read
+// that fails is an error.
 func (s clientClaudePlanStore) NewestClaudePlan(ctx context.Context) (*usage.ClaudePlan, error) {
 	rows, err := s.client.ReadCostSamples(ctx, beads.SampleKindClaudePlan, time.Time{}, newestRowScan)
 	if err != nil {
@@ -113,7 +113,7 @@ func (s clientClaudePlanStore) WriteClaudePlanAfter(ctx context.Context, p usage
 }
 
 // sameClaudePlan reports whether two newest-row readings are the same row: both
-// absent, or both present at the same sample time with the same four values.
+// absent, or both present at the same sample time with the same limit values.
 func sameClaudePlan(a, b *usage.ClaudePlan) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -121,33 +121,36 @@ func sameClaudePlan(a, b *usage.ClaudePlan) bool {
 	return a.At.Equal(b.At) && a.SameValues(*b)
 }
 
-// claudePlanOfSample reads a stored claude_plan row. Every reading must be
-// present for the row to be a plan reading.
+// claudePlanOfSample reads a stored claude_plan row. A row with both seven-day
+// fields and neither five-hour field is weekly-only; any other partial row errors.
 func claudePlanOfSample(s beads.Sample) (usage.ClaudePlan, error) {
 	switch {
-	case s.FiveHourPct == nil:
+	case s.FiveHourPct == nil && s.FiveHourResetsAt != nil:
 		return usage.ClaudePlan{}, fmt.Errorf("row has no five_hour_pct")
-	case s.FiveHourResetsAt == nil:
+	case s.FiveHourPct != nil && s.FiveHourResetsAt == nil:
 		return usage.ClaudePlan{}, fmt.Errorf("row has no five_hour_resets_at")
 	case s.SevenDayPct == nil:
 		return usage.ClaudePlan{}, fmt.Errorf("row has no seven_day_pct")
 	case s.SevenDayResetsAt == nil:
 		return usage.ClaudePlan{}, fmt.Errorf("row has no seven_day_resets_at")
 	}
-	return usage.ClaudePlan{
+	p := usage.ClaudePlan{
 		At:               s.At.UTC(),
-		FiveHourPct:      *s.FiveHourPct,
-		FiveHourResetsAt: s.FiveHourResetsAt.UTC(),
 		SevenDayPct:      *s.SevenDayPct,
 		SevenDayResetsAt: s.SevenDayResetsAt.UTC(),
-	}, nil
+	}
+	p.FiveHourAbsent = s.FiveHourPct == nil
+	if !p.FiveHourAbsent {
+		p.FiveHourPct, p.FiveHourResetsAt = *s.FiveHourPct, s.FiveHourResetsAt.UTC()
+	}
+	return p, nil
 }
 
-// sampleOfClaudePlan is p as the claude_plan row the store appends.
+// sampleOfClaudePlan is p as its row; a weekly-only reading has nil five-hour fields.
 func sampleOfClaudePlan(p usage.ClaudePlan) beads.Sample {
 	fivePct, sevenPct := p.FiveHourPct, p.SevenDayPct
 	fiveResets, sevenResets := p.FiveHourResetsAt, p.SevenDayResetsAt
-	return beads.Sample{
+	row := beads.Sample{
 		Kind:             beads.SampleKindClaudePlan,
 		At:               p.At.UTC(),
 		FiveHourPct:      &fivePct,
@@ -155,6 +158,10 @@ func sampleOfClaudePlan(p usage.ClaudePlan) beads.Sample {
 		SevenDayPct:      &sevenPct,
 		SevenDayResetsAt: &sevenResets,
 	}
+	if p.FiveHourAbsent {
+		row.FiveHourPct, row.FiveHourResetsAt = nil, nil
+	}
+	return row
 }
 
 var usageCmd = &cobra.Command{
@@ -184,9 +191,9 @@ Stdin is the status-line hook's payload. The fields read are
 rate_limits.five_hour and rate_limits.seven_day, each with used_percentage
 (0-100) and resets_at (epoch seconds). Other fields are ignored.
 
-Dedupe: a reading whose four values match the newest claude_plan row is not
-written again while that row is under ten minutes old. A row older than that,
-or a reading with any value changed, is written.
+Dedupe: a reading whose limit values (absence of a five-hour window included)
+match the newest claude_plan row is not written again while that row is under
+ten minutes old. Otherwise any reading is written, a seven_day-only one included.
 
 A payload with no rate_limits (an API-key session, or one before its first
 response) writes nothing and exits 0.
