@@ -168,11 +168,11 @@ func TestWorkTownStoreChip(t *testing.T) {
 	if got := chipNamed(t, chips, "town store, not dispatched"); got.Count != "2" || got.On {
 		t.Errorf("the town store chip reads %+v, want count 2 and closed", got)
 	}
-	// The all-stores count is the ready tab's own view of the list, so it reads
+	// The rig-stores count is the ready tab's own view of the list, so it reads
 	// the rig stores' beads alone: the server's total covers the town store too
-	// (gt-50dkq).
-	if got := chipNamed(t, chips, "all stores"); got.Count != "1" || !got.On {
-		t.Errorf("the all stores chip reads %+v, want count 1 (the rig's bead) and open on a fresh page", got)
+	// (gt-50dkq, gt-o14luy).
+	if got := chipNamed(t, chips, "rig stores"); got.Count != "1" || !got.On {
+		t.Errorf("the rig stores chip reads %+v, want count 1 (the rig's bead) and open on a fresh page", got)
 	}
 	if got := workSummary(t, dom)["start now"]; got != "1" {
 		t.Errorf("the start now tile counts %q, want 1 (the rig's bead alone)", got)

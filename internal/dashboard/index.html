@@ -6124,7 +6124,8 @@ function drawQueueList(box, s) {
     const f = el("div", "qtabs");
     const chip = (label, count, on, fn, tip) => { const b = el("button", "chip" + (on ? " on" : ""), label); if (tip) b.title = tip; b.append(el("b", "", String(count))); b.onclick = fn; f.append(b); };
     if (rigNames.length > 1 || townListed) {
-      chip("all stores", listTotal, qRig === "all", () => { qRig = "all"; renderBeads(state, true); });
+      chip(qTab === "ready" ? "rig stores" : "all stores", listTotal, qRig === "all", () => { qRig = "all"; renderBeads(state, true); },
+        qTab === "ready" ? "the rig stores' ready beads; the town store's beads are the chip beside it and are never dispatched" : "");
       const parkedRigs = q.parked_rigs || [];
       // The town's store is named for what it means to the operator: its beads
       // are listed like any store's, and the dispatcher never takes them.
