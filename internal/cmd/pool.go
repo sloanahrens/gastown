@@ -154,6 +154,8 @@ type poolSeatMapView struct {
 	maxTotal *int
 	timezone string
 	now      time.Time
+	// filesMode is whether each seat's sandbox profile keeps its task in files.
+	filesMode map[string]bool
 }
 
 // poolSeatMapOf validates and sorts the file's seat map through config.Seats,
@@ -164,7 +166,10 @@ func poolSeatMapOf(ts *config.TownSettings, now time.Time) (poolSeatMapView, err
 	if err != nil {
 		return poolSeatMapView{}, fmt.Errorf("reading the seat map: %w", err)
 	}
-	v := poolSeatMapView{seats: seats, now: now}
+	v := poolSeatMapView{seats: seats, now: now, filesMode: map[string]bool{}}
+	for _, s := range seats {
+		v.filesMode[s.Agent] = s.Sandbox != "" && ts.Sandboxes[s.Sandbox].BeadAccess == config.SandboxBeadAccessFiles
+	}
 	if ts.PolecatPool != nil {
 		v.maxTotal = ts.PolecatPool.MaxTotal
 		v.timezone = ts.PolecatPool.Timezone
@@ -199,6 +204,9 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 		state := v.seatState(s)
 		if s.PinnedOnly {
 			state += ", pinned-only"
+		}
+		if v.filesMode[s.Agent] {
+			state += ", files mode"
 		}
 		fmt.Fprintf(w, "%-*s  %s  %s\n", width, s.Agent, live.seatCount(s.Agent, s.Cap), state)
 		writeHeldSeats(w, s.Agent, live.live[s.Agent], s.Cap, live.heldFor(s.Agent))
