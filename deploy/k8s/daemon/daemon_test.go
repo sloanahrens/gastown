@@ -566,6 +566,56 @@ func TestDaemonDeploymentCarriesTheTrackerURL(t *testing.T) {
 	}
 }
 
+// TestDaemonNoTrackerURLWithTheTracker holds Values.NoTrackerURL to its one
+// effect: with the tracker rendered and the switch set, trackerd is still built
+// and the daemon container carries no TRACKER_URL. The control row, the same
+// render with the switch unset, shows the switch is what removes the name.
+func TestDaemonNoTrackerURLWithTheTracker(t *testing.T) {
+	t.Parallel()
+
+	held := trackerValues(t)
+	held.NoTrackerURL = true
+	for _, tc := range []struct {
+		name   string
+		values Values
+		want   []string
+	}{
+		{"the switch set", held, nil},
+		{"the switch unset", trackerValues(t), []string{"http://trackerd:7433"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			built := mustBuild(t, tc.values)
+			if built.TrackerDeployment.Kind == "" {
+				t.Fatalf("the tracker is not rendered with %s, so the daemon's env proves nothing", tc.name)
+			}
+			ctr := built.Deployment.Spec.Template.Spec.Containers[0]
+			if got := envValuesNamed(ctr, TrackerURLEnv); !slices.Equal(got, tc.want) {
+				t.Errorf("the daemon container carries %s = %q, want exactly %q", TrackerURLEnv, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDaemonNoTrackerURLRefusedWithoutTheTracker holds the refusal of the switch
+// with no tracker to read it: Build refuses it, and the error names both fields,
+// so the caller can see which one to drop.
+func TestDaemonNoTrackerURLRefusedWithoutTheTracker(t *testing.T) {
+	t.Parallel()
+
+	v := goldenValues(t)
+	v.NoTrackerURL = true
+	_, err := Build(v)
+	if err == nil {
+		t.Fatal("Build accepted Values.NoTrackerURL without Values.Tracker")
+	}
+	for _, field := range []string{"Values.NoTrackerURL", "Values.Tracker"} {
+		if !strings.Contains(err.Error(), field) {
+			t.Errorf("Build refused the switch with %q, want the error to name %q", err, field)
+		}
+	}
+}
+
 // TestTrackerDaemonGolden holds the daemon Deployment's shape when the tracker
 // is rendered: the pod's environment gains TRACKER_URL and nothing else moves.
 // It is the daemon's golden; the tracker's own objects are walked by

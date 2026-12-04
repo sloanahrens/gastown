@@ -857,13 +857,21 @@ type Values struct {
 	// Values.ProxyImage that publishes it on TrackerPort. It needs
 	// TrackerDSNSecret and refuses an empty ProxyImage, since the relay has no
 	// image without it; a rehearsal refuses it, as it refuses the dashboard. Set,
-	// the daemon container also carries TRACKER_URL, the Service's URL.
+	// the daemon container also carries TRACKER_URL, the Service's URL, unless
+	// NoTrackerURL holds it back.
 	Tracker bool
 	// TrackerDSNSecret is the name of the Secret whose dsn key holds the tracker's
 	// connection string; the trackerd container reads it into TRACKER_DSN. The DSN
 	// itself never reaches the render. Set without Tracker it is refused, since
 	// nothing would read it.
 	TrackerDSNSecret string
+	// NoTrackerURL keeps the daemon container from carrying TRACKER_URL while
+	// trackerd renders, so a town that runs trackerd but has not pointed its daemon
+	// at it can still be rendered: a roll would otherwise point every wrapped bd at
+	// trackerd. The switch sits in the environment the dashboard shares, so the
+	// dashboard drops TRACKER_URL too. Set without Tracker it is refused, naming both
+	// fields, since nothing would read it.
+	NoTrackerURL bool
 	// TrackerBackup renders the nightly dump beside the tracker: a CronJob that runs
 	// trackerbackup in TrackerBackupImage against the DSN Secret trackerd reads, and
 	// the claim the dumps land on. It needs Tracker, since it reads the DSN the
@@ -1606,7 +1614,8 @@ func sharedEnvironment(v Values) []EnvVar {
 	if v.ForgeHost != "" {
 		env = append(env, EnvVar{Name: forgejoAPIURLEnv, Value: "http://" + v.ForgeHost + "/api/v1"})
 	}
-	if v.Tracker {
+	// NoTrackerURL holds the name back while the tracker renders.
+	if v.Tracker && !v.NoTrackerURL {
 		env = append(env, EnvVar{Name: TrackerURLEnv, Value: trackerURL()})
 	}
 	return env
@@ -2508,14 +2517,18 @@ func dashboardResources(v Values) *ContainerResources {
 }
 
 // validateTracker refuses the tracker values its pod cannot render: a DSN Secret
-// name that is not a Secret name, a DSN Secret with no tracker to read it, and a
-// tracker with no DSN Secret or no relay image. The relay's image is Values.ProxyImage,
-// so an empty one leaves the sidecar with nothing to run; a rehearsal refuses the
-// tracker, as it refuses the dashboard, since trackerd is a live-pod piece.
+// name that is not a Secret name, a DSN Secret or a NoTrackerURL switch with no
+// tracker to read it, and a tracker with no DSN Secret or no relay image. The
+// relay's image is Values.ProxyImage, so an empty one leaves the sidecar with
+// nothing to run; a rehearsal refuses the tracker, as it refuses the dashboard,
+// since trackerd is a live-pod piece.
 func (v Values) validateTracker() error {
 	if !v.Tracker {
 		if v.TrackerDSNSecret != "" {
 			return errors.New("Values.TrackerDSNSecret is set but Values.Tracker is not: the DSN Secret belongs to the trackerd Deployment, so set Tracker or drop the name")
+		}
+		if v.NoTrackerURL {
+			return errors.New("Values.NoTrackerURL is set but Values.Tracker is not: the switch holds TRACKER_URL back from the daemon while trackerd renders, and nothing renders trackerd without Tracker, so set Tracker or drop the switch")
 		}
 		return nil
 	}
