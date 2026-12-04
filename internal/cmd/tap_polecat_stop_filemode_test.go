@@ -141,7 +141,7 @@ func TestSandboxSessionEndFileSeatSubmitted(t *testing.T) {
 		},
 		{
 			// A root of "" is no file-mode seat. This row does not discriminate
-			// the root guard, which is defence in depth (see its comment in
+			// the root guard, which is defense in depth (see its comment in
 			// fileSeatSubmitted); it pins the empty-root answer as the amended
 			// acceptance says, not that the guard is what produces it.
 			name: "no file-mode seat",

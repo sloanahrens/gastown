@@ -112,7 +112,7 @@ func (e sandboxSessionEnd) fileSeatSubmitted() (head string, submitted bool) {
 		}
 	}
 	root, head, err := fileSeat()
-	// The root check is defence in depth, not a refusal any test drives alone:
+	// The root check is defense in depth, not a refusal any test drives alone:
 	// sandboxFileSeatNotSubmitted refuses an absent result.json too, so a root of
 	// "" would come back refused anyway. It stays because an empty root would
 	// otherwise have the outbox read a path relative to the working directory.
