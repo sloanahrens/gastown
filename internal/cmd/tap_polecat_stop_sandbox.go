@@ -32,6 +32,9 @@ type sandboxSessionEnd struct {
 	schedule func(sessionName string, delay time.Duration) error
 	// log receives the one line saying what happened; nil is stderr.
 	log io.Writer
+	// fileSeat answers the file-mode seat root and its worktree HEAD; nil is
+	// fileSeatFrom(os.Getwd, git.NewGit(dir).Rev("HEAD")).
+	fileSeat func() (root, head string, err error)
 }
 
 // logf writes one polecat-stop-check line to e.log.
