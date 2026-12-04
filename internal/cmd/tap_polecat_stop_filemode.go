@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/steveyegge/gastown/internal/callercwd"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
@@ -106,7 +107,7 @@ func (e sandboxSessionEnd) fileSeatSubmitted() (head string, submitted bool) {
 	fileSeat := e.fileSeat
 	if fileSeat == nil {
 		fileSeat = func() (string, string, error) {
-			return fileSeatFrom(os.Getwd, func(dir string) (string, error) {
+			return fileSeatFrom(callercwd.Require, func(dir string) (string, error) {
 				return git.NewGit(dir).Rev("HEAD")
 			})
 		}
