@@ -790,6 +790,56 @@ func TestSandboxGitRefusalLsFilesOnlyTheUntrackedListing(t *testing.T) {
 	}
 }
 
+// Only the untracked-line count's grep reaches a sandbox clone, with an empty
+// pattern over relative paths inside it (gt-lmjw6x).
+func TestSandboxGitRefusalGrepCountOnlyTheUntrackedCount(t *testing.T) {
+	t.Parallel()
+	const literal = "--literal-pathspecs"
+	tests := []struct {
+		name string
+		args []string
+		sent bool
+	}{
+		{name: "one path", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "a.go"}, sent: true},
+		{name: "three paths", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "a.go", "d/b.go", "c d.go"}, sent: true},
+		{name: "without --no-index", args: []string{literal, "grep", "-c", "-z", "", "--", "a.go"}},
+		{name: "without -c", args: []string{literal, "grep", "--no-index", "-z", "", "--", "a.go"}},
+		{name: "without -z", args: []string{literal, "grep", "--no-index", "-c", "", "--", "a.go"}},
+		{name: "a non-empty pattern", args: []string{literal, "grep", "--no-index", "-c", "-z", "x", "--", "a.go"}},
+		{name: "no -- separator", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "a.go"}},
+		{name: "no path after --", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--"}},
+		{name: "an empty path", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "a.go", ""}},
+		{name: "a path holding a newline", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "a\nb.go"}},
+		{name: "a path up a directory", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "../x"}},
+		{name: "an absolute path", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "/etc/passwd"}},
+		{name: "a .. segment in the middle", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "a/../../x"}},
+		{name: "a .. segment after a directory", args: []string{literal, "grep", "--no-index", "-c", "-z", "", "--", "a/../b"}},
+		{name: "a leading --literal-pathspecs before status", args: []string{literal, "status", "--porcelain"}},
+		{name: "grep -e with the other options", args: []string{literal, "grep", "--no-index", "-c", "-z", "-e", "x", "--", "a.go"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &sandbox.Fake{Reply: map[string]string{"exec": "ok"}}
+			b, _ := opsBackend(t, fake, newSandboxProbe(t, false))
+			rec := pushRec("polecat/cheedo/gt-hwpfq+abc")
+
+			out, err := b.sandboxGitExec(rec)(rec.WorkDir, tt.args...)
+			calls := fake.Calls()
+			if !tt.sent {
+				if err == nil || !strings.Contains(err.Error(), openshellTestSession) || len(calls) != 0 {
+					t.Fatalf("sandbox git %v = %q, %v, calls %v; want a refusal naming the sandbox and no exec", tt.args, out, err, calls)
+				}
+				return
+			}
+			want := append([]string{"--", "git", "-C", rec.WorkDir}, tt.args...)
+			if err != nil || len(calls) != 1 || !reflect.DeepEqual(calls[0][len(calls[0])-len(want):], want) {
+				t.Fatalf("sandbox git %v = %v, calls %v; want one exec ending %v", tt.args, err, calls, want)
+			}
+		})
+	}
+}
+
 func TestOpenShellOpsRecordBackendCarriesTheRecord(t *testing.T) {
 	t.Parallel()
 	rec := SandboxRecord{Session: openshellTestSession, Gateway: "gw", Profile: "p", Image: "img"}
