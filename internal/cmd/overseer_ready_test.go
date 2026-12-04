@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -94,23 +95,53 @@ func TestOverseerBacklogReadsTheSandboxRecords(t *testing.T) {
 	}
 }
 
-// TestOverseerBacklogReadsTheSandboxRegistry: the beat's backlog reader refuses a
-// registry entry that names no sandbox, instead of reading it as no holds.
+// TestOverseerBacklogReadsTheSandboxRegistry: the production reader set installs
+// the live registry reader, and the beat's backlog leaves out a candidate a
+// record holds. The board is a fake, so the wiring runs without the production
+// board read's bd process.
 func TestOverseerBacklogReadsTheSandboxRegistry(t *testing.T) {
 	t.Parallel()
-	town := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(town, "mayor"), 0o755); err != nil {
-		t.Fatal(err)
+	readers := liveOverseerBacklogReaders()
+	if got, want := reflect.ValueOf(readers.records).Pointer(), reflect.ValueOf(specLiveSandboxRecords).Pointer(); got != want {
+		t.Fatal("the production backlog reader set does not install specLiveSandboxRecords")
 	}
-	writeTestFile(t, filepath.Join(town, "mayor", "rigs.json"), `{"version":1,"rigs":{}}`)
-	if err := os.MkdirAll(session.SandboxRegistryDir(town), 0o755); err != nil {
-		t.Fatal(err)
+	readers.board = func(string) func() specBoardRead {
+		return func() specBoardRead {
+			return specBoardRead{Candidates: []specCandidate{
+				{Spec: specdispatch.Spec{ID: "gt-a"}},
+				{Spec: specdispatch.Spec{ID: "gt-b"}},
+			}}
+		}
 	}
-	// The space makes the name invalid under the sandbox session-name rule.
-	writeTestFile(t, filepath.Join(session.SandboxRegistryDir(town), "not a sandbox.json"), `{}`)
-	_, err := liveOverseerOpenWork(overseerBeadsClient).backlog(town)
-	if err == nil || !strings.Contains(err.Error(), "does not name a sandbox") {
-		t.Fatalf("backlog error = %v, want %q", err, "does not name a sandbox")
+	readers.records = func(string) ([]session.SandboxRecord, error) {
+		return []session.SandboxRecord{{Branch: "polecat/capable/gt-a"}}, nil
+	}
+	got, err := liveOverseerOpenWork(overseerBeadsClient, readers).backlog(t.TempDir())
+	if err != nil || got != 1 {
+		t.Fatalf("backlog = %d, %v; want 1, nil for the one candidate no record holds", got, err)
+	}
+}
+
+// TestOverseerBacklogRefusesARecordNamingNoSandbox: a registry entry that names
+// no sandbox is the production records reader's refusal, and the beat's backlog
+// returns it through the wiring instead of a count. The board is a fake; only
+// the records reader is the live one.
+func TestOverseerBacklogRefusesARecordNamingNoSandbox(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	registry := session.SandboxRegistryDir(townRoot)
+	if err := os.MkdirAll(registry, 0o755); err != nil {
+		t.Fatalf("create the sandbox registry: %v", err)
+	}
+	writeTestFile(t, filepath.Join(registry, "-names-no-sandbox.json"), "{}")
+	readers := liveOverseerBacklogReaders()
+	readers.board = func(string) func() specBoardRead {
+		return func() specBoardRead {
+			return specBoardRead{Candidates: []specCandidate{{Spec: specdispatch.Spec{ID: "gt-a"}}}}
+		}
+	}
+	if _, err := liveOverseerOpenWork(overseerBeadsClient, readers).backlog(townRoot); err == nil || !strings.Contains(err.Error(), "does not name a sandbox") {
+		t.Fatalf("backlog error = %v, want the refusal that the registry entry does not name a sandbox", err)
 	}
 }
 

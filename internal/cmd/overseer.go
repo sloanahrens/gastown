@@ -103,10 +103,30 @@ type overseerOpenWork struct {
 	backlog     func(townRoot string) (int, error)
 }
 
+// overseerBacklogReaders are the two readers the beat's backlog takes: the
+// ready board and the live sandbox records. liveOverseerBacklogReaders is the
+// production default; a test passes its own so the backlog wiring runs without
+// the production board read's bd process.
+type overseerBacklogReaders struct {
+	board   func(townRoot string) func() specBoardRead
+	records func(townRoot string) ([]session.SandboxRecord, error)
+}
+
+// liveOverseerBacklogReaders is the production reader set: the live ready board
+// and the live sandbox registry.
+func liveOverseerBacklogReaders() overseerBacklogReaders {
+	return overseerBacklogReaders{board: overseerBoard, records: specLiveSandboxRecords}
+}
+
 // liveOverseerOpenWork reads the town's attention store, the bead plane, the
 // running polecat seats and the ready board. newClient gives the bead client
-// for a town; production passes overseerBeadsClient, a test passes a fake.
-func liveOverseerOpenWork(newClient func(townRoot string) beads.Client) overseerOpenWork {
+// for a town; production passes overseerBeadsClient, a test passes a fake. A
+// test may pass readers to replace the production backlog readers.
+func liveOverseerOpenWork(newClient func(townRoot string) beads.Client, readers ...overseerBacklogReaders) overseerOpenWork {
+	backlogReaders := liveOverseerBacklogReaders()
+	if len(readers) > 0 {
+		backlogReaders = readers[0]
+	}
 	return overseerOpenWork{
 		items: overseerUnackedItems,
 		escalations: func(townRoot string) (int, error) {
@@ -116,8 +136,8 @@ func liveOverseerOpenWork(newClient func(townRoot string) beads.Client) overseer
 			return overseerRunningSeats(townRoot, overseerSeats)
 		},
 		backlog: func(townRoot string) (int, error) {
-			return overseerBacklog(overseerBoard(townRoot), func() ([]session.SandboxRecord, error) {
-				return specLiveSandboxRecords(townRoot)
+			return overseerBacklog(backlogReaders.board(townRoot), func() ([]session.SandboxRecord, error) {
+				return backlogReaders.records(townRoot)
 			})
 		},
 	}
