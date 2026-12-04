@@ -6,26 +6,30 @@ import (
 
 // bead_access names where a seat's task lives: dolt is the bead store, files is
 // the no-bead-access mode, unset is valid (WithDefaults fills it as files), and
-// any other value is refused with an error naming the profile and the key
-// (gt-1m0kb).
+// any other value is refused with an error naming the profile and the key. A
+// valid profile's mode after WithDefaults is read with it (gt-1m0kb, gt-dy02ob).
 func TestSandboxProfileBeadAccess(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
 		profile SandboxProfile
+		want    string // BeadAccess after WithDefaults; unused when wantErr is set
 		wantErr string // the exact error; "" means valid
 	}{
 		{
-			name:    "unset validates",
+			name:    "unset validates and defaults to files",
 			profile: SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s"},
+			want:    SandboxBeadAccessFiles,
 		},
 		{
-			name:    "dolt validates",
+			name:    "dolt validates and is kept",
 			profile: SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s", BeadAccess: SandboxBeadAccessDolt},
+			want:    SandboxBeadAccessDolt,
 		},
 		{
-			name:    "files validates",
+			name:    "files validates and is kept",
 			profile: SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s", BeadAccess: SandboxBeadAccessFiles},
+			want:    SandboxBeadAccessFiles,
 		},
 		{
 			name:    "an unknown value is refused naming the profile and the key",
@@ -50,6 +54,9 @@ func TestSandboxProfileBeadAccess(t *testing.T) {
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("Validate: %v", err)
+				}
+				if got := tc.profile.WithDefaults().BeadAccess; got != tc.want {
+					t.Fatalf("WithDefaults().BeadAccess = %q, want %q", got, tc.want)
 				}
 				return
 			}
