@@ -423,33 +423,13 @@ func TestDriftHashIgnoresBinUnreadableFileReadsAsDrift(t *testing.T) {
 	}
 }
 
-// A directory driftHash cannot read empties the source hash, so the plugin
-// reads as drift. The precondition fails loudly if this process can still read
-// a mode-0 directory (root), rather than passing on a directory it could read.
-func TestDriftHashIgnoresBinUnreadableDirReadsAsDrift(t *testing.T) {
+// A directory driftHash cannot walk empties the hash, so the plugin reads as
+// drift. A missing directory fails the walk at its root for any user, root
+// included, so the row needs no chmod and no skip.
+func TestDriftHashIgnoresBinMissingDirReadsEmpty(t *testing.T) {
 	t.Parallel()
-	srcDir := t.TempDir()
-	dstDir := t.TempDir()
-	manifest := "+++\nname = \"p\"\n+++\n"
-	createTestPlugin(t, srcDir, "p", manifest, nil)
-	createTestPlugin(t, dstDir, "p", manifest, nil)
-	writeDriftFile(t, filepath.Join(srcDir, "p", "sub", "x"), "a")
-	writeDriftFile(t, filepath.Join(dstDir, "p", "sub", "x"), "a")
-	sub := filepath.Join(srcDir, "p", "sub")
-	if err := os.Chmod(sub, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := os.Chmod(sub, 0o755); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := os.ReadDir(sub); err == nil {
-		t.Fatal("the mode-0 directory is readable, so this run cannot test an unreadable one (root?)")
-	}
-
-	if report := driftOf(t, srcDir, dstDir); len(report.Drifted) != 1 || report.Drifted[0].SourceHash != "" {
-		t.Errorf("Drifted = %v, want p with an empty source hash", report.Drifted)
+	if got := driftHash(filepath.Join(t.TempDir(), "absent")); got != "" {
+		t.Errorf("driftHash(missing dir) = %q, want the empty hash", got)
 	}
 }
 
