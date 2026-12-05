@@ -78,10 +78,6 @@ type StillRunningError struct {
 }
 
 func (e *StillRunningError) Error() string {
-	if e.RunID == 0 {
-		// earlier() reads only the status, so it has no run to name.
-		return fmt.Sprintf("%s: %s had not reported when the %s CI wait closed; its run may still be going", e.Context, shortSHA(e.SHA), e.wait)
-	}
 	return fmt.Sprintf("%s: run %d on %s was still running when the %s CI wait closed", e.Context, e.RunID, shortSHA(e.SHA), e.wait)
 }
 func (e *StillRunningError) Unwrap() error { return ErrCIStillRunning }
@@ -531,14 +527,17 @@ func (g *CandidateGate) waitedOut(parent context.Context, wf GateWorkflow, res C
 // earlier reads the verdict a gate left on sha after the landing that pushed it
 // deleted the candidate branch: a run still going at that landing's window close
 // may report after the delete, and its red is otherwise never seen (gt-q6okcx).
-// It reads the status once and never waits: the caller decides how long to wait
-// on a run still going, so this read cannot hold a landing. A red the run judged
-// is the work's, and res carries the job log tail; a read still pending is the
-// run going, and res wraps ErrCIStillRunning. A pass is not adopted: the caller's
-// rebuilt merge commit is another SHA, and nothing in the landing proves the two
-// trees equal, so it runs a fresh gate. A read error, an infrastructure red
-// (state returns ErrCISilence) and a red whose run cannot be read leave no
-// verdict: res carries the error, and the caller runs a fresh gate too.
+// It reads the status once and the run list at most once, and never waits. A
+// red the run judged is the work's, and res carries the job log tail. A pending
+// or absent status is held only while that run is still running and started
+// under two CI windows ago: the earlier attempt's window ended when it left the
+// run going, and this landing's is the second, so a run past both is lost, not
+// slow (gt-aguy3b). The age counts from Started, since the worker keeps no
+// time. A pass is not adopted: the caller's rebuilt merge commit is another
+// SHA, and nothing proves the trees equal, so it runs a fresh gate. A read
+// error, an infrastructure red (state returns ErrCISilence), a red whose run
+// cannot be read, and every other pending or absent form leave no verdict: res
+// carries the error when there is one, and the caller gates afresh.
 func (g *CandidateGate) earlier(parent context.Context, wf GateWorkflow, sha string) (CandidateResult, bool) {
 	res := CandidateResult{SHA: sha, Context: wf.Context()}
 	verdict, err := g.state(parent, wf, &res)
@@ -558,7 +557,16 @@ func (g *CandidateGate) earlier(parent context.Context, wf GateWorkflow, sha str
 	case CandidatePassed:
 		return res, false
 	}
-	res.Err = &StillRunningError{SHA: sha, Context: wf.Context(), wait: g.waitTimeout()}
+	// No verdict yet: hold only a young run still going from the earlier gate.
+	run, err := g.runFor(parent, sha)
+	if err != nil || run.Status != forgejo.RunStatusRunning {
+		return res, false
+	}
+	started, err := time.Parse(time.RFC3339, run.Started)
+	if err != nil || g.now().Sub(started) >= 2*g.waitTimeout() {
+		return res, false
+	}
+	res.Err = &StillRunningError{SHA: sha, RunID: run.ID, Context: wf.Context(), wait: g.waitTimeout()}
 	return res, true
 }
 
