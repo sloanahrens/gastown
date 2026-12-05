@@ -353,7 +353,7 @@ func containerStartError(ctx context.Context, ctr testcontainers.Container, err 
 // containerStartHooks is one container start plus what the retry does with a
 // failed one. Fields rather than direct calls so the wait and retry path is
 // testable with a fake (gt-jvve); the production set is in
-// runDoltContainerWithRetry.
+// doltContainerStartHooks.
 type containerStartHooks struct {
 	start  func(ctx context.Context) (testcontainers.Container, error)
 	settle func(ctx context.Context, ctr testcontainers.Container)
