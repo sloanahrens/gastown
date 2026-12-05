@@ -232,6 +232,7 @@ func (p *doltDBPool) create() error {
 // shared container's sync.Once, so no test can reach the container until it
 // returns. It installs the pool as the source of isolated beads Inits.
 func createDoltPool(port int) error {
+	start := time.Now()
 	p, err := doltPoolInitSetting.layout(newDoltDBPool, port, doltPoolSpares, doltPoolSQLDatabases)
 	if err != nil {
 		return err
@@ -240,17 +241,32 @@ func createDoltPool(port int) error {
 	// nothing else; a fresh container holding anything more means the image
 	// changed under doltImageDatabases, and the guard would misjudge it.
 	if err := verifyDoltCatalogAt(port, nil); err != nil {
+		p.setBuilt(start, err)
 		return fmt.Errorf("dolt test pool: the fresh container is not what doltImageDatabases describes: %w", err)
 	}
 	if err := p.create(); err != nil {
 		p.close()
+		p.setBuilt(start, err)
 		return err
 	}
+	p.setBuilt(start, nil)
 	sharedDoltPool.Lock()
 	sharedDoltPool.p = p
 	sharedDoltPool.Unlock()
 	beads.SetTestDatabaseSource(p.initSource)
 	return nil
+}
+
+// setBuilt records the time from start as the pool's build time unless
+// buildErr is set: the layout, the template build, the databases and the
+// catalog check. A failed build is never published, so it records nothing.
+func (p *doltDBPool) setBuilt(start time.Time, buildErr error) {
+	if buildErr != nil {
+		return
+	}
+	p.mu.Lock()
+	p.times.built = time.Since(start)
+	p.mu.Unlock()
 }
 
 // initSource is the pool's beads.SetTestDatabaseSource: it leases a bd init
@@ -329,11 +345,16 @@ func (p *doltDBPool) acquire(kind doltLeaseKind, owner, ownerDir string) (*doltP
 			return nil, p.exhausted(kind)
 		}
 		timer := time.NewTimer(min(remaining, doltPoolReclaimPoll))
+		blocked := time.Now()
 		select {
 		case <-freed:
 		case <-timer.C:
 		}
 		timer.Stop()
+		waited := time.Since(blocked)
+		p.mu.Lock()
+		p.times.waited += waited
+		p.mu.Unlock()
 	}
 }
 
