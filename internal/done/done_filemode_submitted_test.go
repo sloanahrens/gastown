@@ -8,6 +8,36 @@ import (
 	"github.com/steveyegge/gastown/internal/outbox"
 )
 
+// TestSubmittedAfterPushDropsAFailedPushEscalation: a push that succeeds after
+// a failed push drops the failure's escalation and keeps every other field.
+func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
+	seat, failed := &outbox.Escalation{Text: "HELP: a missing file"}, &outbox.Escalation{Text: failedPushEscalation + ": connection reset by peer"}
+	for name, tc := range map[string]struct{ in, want *outbox.Escalation }{
+		"the failed push alone":   {in: failed},
+		"a seat text in front":    {in: &outbox.Escalation{Text: seat.Text + "\n\n" + failed.Text}, want: seat},
+		"a seat text alone":       {in: seat, want: seat},
+		"the phrase mid-sentence": {in: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}, want: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}},
+		"no escalation":           {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := submittedAfterPush(outbox.Result{Status: outbox.StatusDeferred, Ticked: []int{0}, Escalation: tc.in}, "b", "0123abcd", "main", time.Time{})
+			if !reflect.DeepEqual(got.Escalation, tc.want) || got.Status != outbox.StatusDone || got.Submission == nil || !reflect.DeepEqual(got.Ticked, []int{0}) {
+				t.Fatalf("result = %+v, want escalation %+v, status done, a submission and the tick kept", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDeferredAfterFailedPushTextStartsWithTheFailedPushEscalation pins the
+// text withoutFailedPush recognizes to the one deferredAfterFailedPush writes.
+func TestDeferredAfterFailedPushTextStartsWithTheFailedPushEscalation(t *testing.T) {
+	got := deferredAfterFailedPush(outbox.Result{}, nil)
+	if got.Escalation == nil || got.Escalation.Text != failedPushEscalation {
+		t.Fatalf("escalation = %+v, want text %q", got.Escalation, failedPushEscalation)
+	}
+}
+
 // TestNoBeadAccessSubmittedKeepsTheOutbox: the result of a successful push is a
 // landing the host validates — status done, the branch, head and target, the
 // seat's stamp — and it keeps every field the seat had already written, its
