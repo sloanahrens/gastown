@@ -4,6 +4,9 @@ import (
 	"github.com/steveyegge/gastown/internal/outbox"
 )
 
+// failedPushEscalation is the text a failed push's escalation starts with.
+const failedPushEscalation = "the push of the branch failed"
+
 // deferredAfterFailedPush returns r as the result of a push that failed: status
 // deferred, no submission, and an escalation whose text names the failure. An
 // escalation the seat wrote earlier keeps its text in front of the failure;
@@ -11,7 +14,7 @@ import (
 func deferredAfterFailedPush(r outbox.Result, pushErr error) outbox.Result {
 	r.Status = outbox.StatusDeferred
 	r.Submission = nil
-	text := "the push of the branch failed"
+	text := failedPushEscalation
 	if pushErr != nil {
 		text += ": " + pushErr.Error()
 	}
