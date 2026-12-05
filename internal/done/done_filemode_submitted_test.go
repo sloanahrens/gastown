@@ -10,15 +10,13 @@ import (
 	"github.com/steveyegge/gastown/internal/outbox"
 )
 
-// TestSubmittedAfterPushDropsAFailedPushEscalation: a push that succeeds after
-// a failed push drops the failure's escalation and keeps every other field.
+// TestSubmittedAfterPushDropsAFailedPushEscalation: a success after a failed push drops only the failure's escalation.
 func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
-	pushErr := errors.New("connection reset by peer")
 	seat := &outbox.Escalation{Text: "HELP: a missing file"}
 	seatHoldingSeparator := deferredAfterFailedPush(outbox.Result{Escalation: &outbox.Escalation{Text: "saw it\n\n" + failedPushEscalation}}, nil).Escalation
 	for name, tc := range map[string]struct{ in, want *outbox.Escalation }{
-		"the failed push alone":   {in: deferredAfterFailedPush(outbox.Result{}, pushErr).Escalation},
-		"a seat text in front":    {in: deferredAfterFailedPush(outbox.Result{Escalation: seat}, pushErr).Escalation, want: seat},
+		"the failed push alone":   {in: deferredAfterFailedPush(outbox.Result{}, errors.New("connection reset by peer")).Escalation},
+		"a seat text in front":    {in: deferredAfterFailedPush(outbox.Result{Escalation: seat}, errors.New("connection reset by peer")).Escalation, want: seat},
 		"a seat text alone":       {in: seat, want: seat},
 		"seat with separator":     {in: seatHoldingSeparator, want: &outbox.Escalation{Text: "saw it\n\n" + failedPushEscalation}},
 		"the phrase mid-sentence": {in: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}, want: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}},
@@ -34,13 +32,10 @@ func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
 	}
 }
 
-// TestDeferredAfterFailedPushTextStartsWithTheFailedPushEscalation pins the
-// text withoutFailedPush recognizes to the one deferredAfterFailedPush writes,
-// with a push error: the case a bare constant comparison would not cover.
 func TestDeferredAfterFailedPushTextStartsWithTheFailedPushEscalation(t *testing.T) {
-	got := deferredAfterFailedPush(outbox.Result{}, errors.New("connection reset by peer"))
-	if got.Escalation == nil || !strings.HasPrefix(got.Escalation.Text, failedPushEscalation) {
-		t.Fatalf("escalation = %+v, want text starting with %q", got.Escalation, failedPushEscalation)
+	got := deferredAfterFailedPush(outbox.Result{}, errors.New("connection reset by peer")).Escalation
+	if got == nil || !strings.HasPrefix(got.Text, failedPushEscalation) {
+		t.Fatalf("escalation = %+v, want text starting with %q", got, failedPushEscalation)
 	}
 }
 
