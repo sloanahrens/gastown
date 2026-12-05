@@ -1509,3 +1509,32 @@ func TestDeploymentDriftHidesAnUnreviewedValue(t *testing.T) {
 		})
 	}
 }
+
+// TestDriftOmittedFalse holds a rendered root globalDefault false against an
+// absent live key to no drift, and every other shape to its line (gt-n8064e).
+func TestDriftOmittedFalse(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name           string
+		rendered, live map[string]any
+		want           []string
+	}{
+		{"a rendered root false against an absent key", map[string]any{"kind": "PriorityClass", "globalDefault": false}, map[string]any{"kind": "PriorityClass"}, nil},
+		{"a rendered root true against an absent key", map[string]any{"kind": "PriorityClass", "globalDefault": true}, map[string]any{"kind": "PriorityClass"}, []string{driftWantAbsentLine(t, "globalDefault", driftHiddenMarker, true)}},
+		{"a rendered root false against a live true", map[string]any{"kind": "PriorityClass", "globalDefault": false}, map[string]any{"kind": "PriorityClass", "globalDefault": true}, []string{driftWantLine(t, "globalDefault", driftHiddenMarker, false, true)}},
+		{"a nested globalDefault false against an absent key", map[string]any{"kind": "PriorityClass", "spec": map[string]any{"globalDefault": false}}, map[string]any{"kind": "PriorityClass", "spec": map[string]any{}}, []string{driftWantAbsentLine(t, "spec.globalDefault", driftHiddenMarker, false)}},
+		{"a false under a key the table does not name", map[string]any{"kind": "PriorityClass", "preemptionPolicy": false}, map[string]any{"kind": "PriorityClass"}, []string{driftWantAbsentLine(t, "preemptionPolicy", driftHiddenMarker, false)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := objectDrift("PriorityClass", tc.rendered, tc.live)
+			if err != nil {
+				t.Fatalf("objectDrift: %v", err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("drift = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

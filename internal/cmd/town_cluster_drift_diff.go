@@ -39,6 +39,24 @@ var serverSetRootKeys = map[string]bool{
 	"status": true,
 }
 
+// serverOmittedFalseRootKeys are the root keys whose false the API server does
+// not store, so a rendered false against an absent live key is equal. It is a
+// reviewed list: a key joins it only after the live JSON of that kind is read
+// and shown to omit the false. globalDefault, the only false the static set
+// renders, joined it so (gt-n8064e, gt-bwl8ta).
+var serverOmittedFalseRootKeys = map[string]bool{"globalDefault": true}
+
+// driftOmittedFalse reports whether a rendered root value equals an absent live
+// key: only at the object's root, only a key the reviewed table names, and only
+// a rendered bool false (gt-n8064e).
+func driftOmittedFalse(parent, key string, rendered any) bool {
+	if parent != "" || !serverOmittedFalseRootKeys[key] {
+		return false
+	}
+	value, ok := rendered.(bool)
+	return ok && !value
+}
+
 // objectDrift lists every rendered field of a kind object the live one lacks or
 // carries differently, one sorted line per field naming its JSON path and a
 // fingerprint of each side, never either value, and refuses either side that
@@ -99,6 +117,9 @@ func (w *driftWalk) object(path string, rendered, live map[string]any) {
 		childPath := joinPath(path, key)
 		liveValue, ok := live[key]
 		if !ok {
+			if driftOmittedFalse(path, key, rendered[key]) {
+				continue
+			}
 			w.absent(childPath, rendered[key])
 			continue
 		}
