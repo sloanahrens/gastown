@@ -2374,3 +2374,67 @@ func TestCandidateGateRecordsNoSilence(t *testing.T) {
 		t.Fatalf("Recorder called %d time(s) for a silent gate, want none", calls)
 	}
 }
+
+// TestCandidateEarlierRun: a candidate's verdict is read by SHA after the
+// landing that pushed it deleted the branch (gt-q6okcx). A red the run judged
+// is adopted with its job log tail and no push; a read still pending is the run
+// going; a pass, a failed read and an infrastructure red are no verdict, so the
+// caller gates afresh.
+func TestCandidateEarlierRun(t *testing.T) {
+	t.Parallel()
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	wf := GateWorkflow{Name: "ci", Job: "gate"}
+	red := []forgejo.CommitStatus{status(forgejo.StateFailure, wf.Context())}
+	refused := errors.New("connection refused")
+	tests := []struct {
+		name      string
+		client    *fakeForgejo
+		wantOK    bool
+		wantState CandidateState
+		wantTail  string
+		// wantErr is the error the result must carry, wrapped; nil means none.
+		wantErr error
+	}{
+		{name: "a red with a job log is the verdict",
+			client: &fakeForgejo{statuses: red,
+				runs: []forgejo.ActionRun{{ID: 7, CommitSHA: sha, Status: "failure"}},
+				jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}},
+				log:  gateJobLog("⭐ Run Main actions/checkout@v4", "make gate", "--- FAIL: TestThing")},
+			wantOK: true, wantState: CandidateFailed, wantTail: "--- FAIL: TestThing"},
+		{name: "a pending read is the run still going",
+			client: &fakeForgejo{statuses: []forgejo.CommitStatus{status(forgejo.StatePending, wf.Context())}},
+			wantOK: true, wantState: CandidateSilent, wantErr: ErrCIStillRunning},
+		{name: "a pass is never adopted",
+			client: &fakeForgejo{statuses: []forgejo.CommitStatus{status(forgejo.StateSuccess, wf.Context())}}},
+		{name: "a status read that fails is no verdict",
+			client: &fakeForgejo{err: refused}, wantErr: refused},
+		{name: "a cancelled run is infrastructure",
+			client:  &fakeForgejo{statuses: red, runs: []forgejo.ActionRun{{ID: 7, CommitSHA: sha, Status: "cancelled"}}},
+			wantErr: ErrCISilence},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			res, ok := fastGate(tt.client).earlier(context.Background(), wf, sha)
+			if ok != tt.wantOK || res.State != tt.wantState || res.SHA != sha || res.Context != wf.Context() || res.Pushed {
+				t.Fatalf("earlier() = %+v, ok %v; want SHA %s as %s, State %v, ok %v, no push",
+					res, ok, shortSHA(sha), wf.Context(), tt.wantState, tt.wantOK)
+			}
+			if tt.wantTail != "" && !strings.Contains(res.Tail, tt.wantTail) {
+				t.Fatalf("tail = %q; want the failing job log naming %q", res.Tail, tt.wantTail)
+			}
+			if !errors.Is(res.Err, tt.wantErr) {
+				t.Fatalf("err = %v; want %v", res.Err, tt.wantErr)
+			}
+			if tt.wantErr == ErrCIStillRunning {
+				var still *StillRunningError
+				if !errors.As(res.Err, &still) || still.RunID != 0 || strings.Contains(res.Err.Error(), "run 0") {
+					t.Fatalf("err = %v; want a *StillRunningError on %s naming no run", res.Err, shortSHA(sha))
+				}
+			}
+			if tt.client.polls != 1 {
+				t.Fatalf("status reads = %d; want the one read", tt.client.polls)
+			}
+		})
+	}
+}

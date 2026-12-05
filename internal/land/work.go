@@ -101,6 +101,9 @@ type Work struct {
 	BeadID string
 	Rig    string
 	Branch string
+	// PendingGate is the candidate SHA a previous attempt left running, set by
+	// the landing worker; empty otherwise (gt-q6okcx).
+	PendingGate string
 	// Head is the commit gt done pushed and verified on the rig's landing
 	// remote (gt-fn9e6.9), origin by default. Land merges this commit, never
 	// whatever the branch holds later.
