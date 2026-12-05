@@ -762,6 +762,7 @@ type pushGit interface {
 	MergeBase(a, b string) (string, error)
 	CommitsAhead(base, branch string) (int, error)
 	Cherry(upstream, head string) (string, error)
+	UpdateRef(ref, commit string) error
 }
 
 // The production push step hands in *git.Git, so this fails the build if its
@@ -789,9 +790,17 @@ func isNonFastForwardRejection(err error) bool {
 // again is classified the same way, once. A diverged branch whose local commits
 // are all on origin by patch identity counts as pushed; any other diverged branch
 // is refused with the divergence named, and nothing is forced (gt-gii34,
-// gt-mqxa26).
+// gt-mqxa26). Every accepted outcome records the host head as the published tip
+// at refs/gt/published/<branch> so a later push can tell a superseded host tip
+// from a lost one; a failed record is written to stderr, never failing the push (gt-iiwpry).
 func pushOrAcceptRemoteAhead(g pushGit, branch string) error {
-	return pushAfterRefusal(g, branch, g.Push("origin", branch, false), true)
+	if err := pushAfterRefusal(g, branch, g.Push("origin", branch, false), true); err != nil {
+		return err
+	}
+	if err := markPublished(g, branch); err != nil {
+		fmt.Fprintf(os.Stderr, "branch %s: recording the published tip failed: %v\n", branch, err)
+	}
+	return nil
 }
 
 // pushAfterRefusal classifies a push origin refused, pushErr, against the head
