@@ -531,21 +531,28 @@ func (g *CandidateGate) waitedOut(parent context.Context, wf GateWorkflow, res C
 // earlier reads the verdict a gate left on sha after the landing that pushed it
 // deleted the candidate branch: a run still going at that landing's window close
 // may report after the delete, and its red is otherwise never seen (gt-q6okcx).
-// It reads the status once, since a landed verdict is posted or never will be.
-// A red the run judged is the work's, and res carries the job log tail; a read
-// still pending is the run going, and res wraps ErrCIStillRunning. A pass is not
-// adopted: the caller's rebuilt merge commit is another SHA, and nothing in the
-// landing proves the two trees equal, so it runs a fresh gate. A read error and
-// an infrastructure red (state returns ErrCISilence) leave no verdict, and the
-// caller runs a fresh gate too.
+// It reads the status once and never waits: the caller decides how long to wait
+// on a run still going, so this read cannot hold a landing. A red the run judged
+// is the work's, and res carries the job log tail; a read still pending is the
+// run going, and res wraps ErrCIStillRunning. A pass is not adopted: the caller's
+// rebuilt merge commit is another SHA, and nothing in the landing proves the two
+// trees equal, so it runs a fresh gate. A read error, an infrastructure red
+// (state returns ErrCISilence) and a red whose run cannot be read leave no
+// verdict: res carries the error, and the caller runs a fresh gate too.
 func (g *CandidateGate) earlier(parent context.Context, wf GateWorkflow, sha string) (CandidateResult, bool) {
 	res := CandidateResult{SHA: sha, Context: wf.Context()}
 	verdict, err := g.state(parent, wf, &res)
 	if err != nil {
+		res.Err = err
 		return res, false
 	}
 	switch verdict {
 	case CandidateFailed:
+		if res.RunStatus == candidateRunUnknown {
+			res.Err = fmt.Errorf("%w: %s on %s: the run that tested it could not be read, so no infrastructure check applies",
+				ErrCISilence, wf.Context(), shortSHA(sha))
+			return res, false
+		}
 		res.State = CandidateFailed
 		return res, true
 	case CandidatePassed:

@@ -2378,8 +2378,8 @@ func TestCandidateGateRecordsNoSilence(t *testing.T) {
 // TestCandidateEarlierRun: a candidate's verdict is read by SHA after the
 // landing that pushed it deleted the branch (gt-q6okcx). A red the run judged
 // is adopted with its job log tail and no push; a read still pending is the run
-// going; a pass, a failed read and an infrastructure red are no verdict, so the
-// caller gates afresh.
+// going; a pass, a failed read, an infrastructure red and a red whose run cannot
+// be read are no verdict, so the caller gates afresh.
 func TestCandidateEarlierRun(t *testing.T) {
 	t.Parallel()
 	const sha = "0123456789abcdef0123456789abcdef01234567"
@@ -2408,8 +2408,11 @@ func TestCandidateEarlierRun(t *testing.T) {
 			client: &fakeForgejo{statuses: []forgejo.CommitStatus{status(forgejo.StateSuccess, wf.Context())}}},
 		{name: "a status read that fails is no verdict",
 			client: &fakeForgejo{err: refused}, wantErr: refused},
-		{name: "a cancelled run is infrastructure",
-			client:  &fakeForgejo{statuses: red, runs: []forgejo.ActionRun{{ID: 7, CommitSHA: sha, Status: "cancelled"}}},
+		{name: "a canceled run is infrastructure",
+			client:  &fakeForgejo{statuses: red, runs: []forgejo.ActionRun{{ID: 7, CommitSHA: sha, Status: candidateRunCancelled}}},
+			wantErr: ErrCISilence},
+		{name: "a red whose run cannot be read is no verdict",
+			client:  &fakeForgejo{statuses: red, runsErr: refused},
 			wantErr: ErrCISilence},
 	}
 	for _, tt := range tests {
