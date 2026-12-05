@@ -347,6 +347,9 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 	// still going holds the landing with nothing pushed (gt-bvnowt).
 	if w.PendingGate != "" {
 		if prior, ok := g.earlier(ctx, wf, w.PendingGate); ok {
+			// The verdict is about the earlier attempt's SHA, but it is this
+			// landing's candidate branch: the red's log line names it.
+			prior.Branch = res.Branch
 			return prior
 		}
 	}
