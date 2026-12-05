@@ -78,6 +78,10 @@ type StillRunningError struct {
 }
 
 func (e *StillRunningError) Error() string {
+	if e.RunID == 0 {
+		// earlier() reads only the status, so it has no run to name.
+		return fmt.Sprintf("%s: %s had not reported when the %s CI wait closed; its run may still be going", e.Context, shortSHA(e.SHA), e.wait)
+	}
 	return fmt.Sprintf("%s: run %d on %s was still running when the %s CI wait closed", e.Context, e.RunID, shortSHA(e.SHA), e.wait)
 }
 func (e *StillRunningError) Unwrap() error { return ErrCIStillRunning }
@@ -522,6 +526,40 @@ func (g *CandidateGate) waitedOut(parent context.Context, wf GateWorkflow, res C
 	}
 	res.Err = fmt.Errorf("%w: %s reported nothing on %s within %s", ErrCISilence, wf.Context(), shortSHA(res.SHA), g.waitTimeout())
 	return res
+}
+
+// earlier reads the verdict a gate left on sha after the landing that pushed it
+// deleted the candidate branch: a run still going at that landing's window close
+// may report after the delete, and its red is otherwise never seen (gt-q6okcx).
+// It reads the status once and never waits: the caller decides how long to wait
+// on a run still going, so this read cannot hold a landing. A red the run judged
+// is the work's, and res carries the job log tail; a read still pending is the
+// run going, and res wraps ErrCIStillRunning. A pass is not adopted: the caller's
+// rebuilt merge commit is another SHA, and nothing in the landing proves the two
+// trees equal, so it runs a fresh gate. A read error, an infrastructure red
+// (state returns ErrCISilence) and a red whose run cannot be read leave no
+// verdict: res carries the error, and the caller runs a fresh gate too.
+func (g *CandidateGate) earlier(parent context.Context, wf GateWorkflow, sha string) (CandidateResult, bool) {
+	res := CandidateResult{SHA: sha, Context: wf.Context()}
+	verdict, err := g.state(parent, wf, &res)
+	if err != nil {
+		res.Err = err
+		return res, false
+	}
+	switch verdict {
+	case CandidateFailed:
+		if res.RunStatus == candidateRunUnknown {
+			res.Err = fmt.Errorf("%w: %s on %s: the run that tested it could not be read, so no infrastructure check applies",
+				ErrCISilence, wf.Context(), shortSHA(sha))
+			return res, false
+		}
+		res.State = CandidateFailed
+		return res, true
+	case CandidatePassed:
+		return res, false
+	}
+	res.Err = &StillRunningError{SHA: sha, Context: wf.Context(), wait: g.waitTimeout()}
+	return res, true
 }
 
 // state reads the required context's status on the candidate commit. A context
