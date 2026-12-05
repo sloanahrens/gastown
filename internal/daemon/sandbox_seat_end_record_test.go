@@ -68,7 +68,7 @@ func TestSandboxSeatEndRecordDone(t *testing.T) {
 func TestSandboxSeatEndRecordWorking(t *testing.T) {
 	t.Parallel()
 	removed, logs := runSeatEnd(t, seatEndCase{edit: func(r *intent.Record) {
-		r.SlungBead, r.SlungAt, r.WorkBead = endBead, testEpoch, endBead
+		r.SlungBead, r.SlungAt, r.WorkBead = "gt-other1", testEpoch, endBead
 	}})
 	if removed {
 		t.Fatal("a seat whose record is working was ended")
