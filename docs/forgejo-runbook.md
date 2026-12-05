@@ -37,9 +37,11 @@ to repeat after a partial failure:
   what that role does: `polecat` `write:repository`; `landing`
   `write:repository,read:user` (it reads its own login); `registry`
   `write:package,read:package` only, which pushes images with no repository
-  scope at all; `viewer` `read:repository,read:user,read:package`. An unknown
-  role is an error, not a default scope. A token minted by an earlier version
-  keeps its old scope until `--rotate` replaces it;
+  scope at all; `viewer` `read:repository,read:user,read:package`; `release`
+  `write:repository,read:user` with no token here: its token belongs to
+  another account. An unknown role is an error, not a default scope. A token
+  minted by an earlier version keeps its old scope until `--rotate` replaces
+  it;
 - for each `--repo OWNER/NAME`, each role's collaborator access, the viewer
   bot's read access, and then the one branch-protection rule the landing path
   depends on. The access comes first on
@@ -94,6 +96,18 @@ landings. One run creates the bot and its token and grants the repo:
 
 ```bash
 sudo -u gt-forge gt-approve run <provision rule> -- --role viewer --repo OWNER/NAME
+```
+
+The release bot's write access on an app repository comes from a run naming
+`--role release --skip-tokens`: its token belongs to another account, so the
+run mints and revokes none, and naming `release` without `--skip-tokens` is
+refused before any request. The repository also gets the workflow-file hook
+list entry and the closed `main` rule like any rig repository, and a second run
+sends no write. No `v*` tag rule is made here: forgejo-protect (devops) makes
+it, reading its repositories from the app registry.
+
+```bash
+sudo -u gt-forge gt-approve run <provision rule> -- --role release --skip-tokens --repo OWNER/NAME
 ```
 
 `--dry-run` reads the live state and prints what it would write without
