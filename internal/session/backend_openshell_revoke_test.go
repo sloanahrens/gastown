@@ -160,6 +160,7 @@ func TestOpenShellOpsDeleteRevokeFailureWarnsAndDeletes(t *testing.T) {
 	if _, err := os.Stat(tokenPath); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("token file stat = %v, want it gone even though the revoke failed", err)
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], seattoken.PolecatSeat(openshellTestRig, openshellTestPolecat).String()) {
 		t.Errorf("warnings = %q, want one naming the seat", warnings)
 	}
@@ -266,6 +267,7 @@ func TestOpenShellOpsDeleteWarnsWhenTheRecordNamesNoSeat(t *testing.T) {
 	if len(revoker.actors) != 0 {
 		t.Errorf("revoked %v for a record that names no seat, want nothing", revoker.actors)
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "names no seat") {
 		t.Errorf("warnings = %q, want one saying the record names no seat", warnings)
 	}

@@ -346,6 +346,7 @@ func TestSeatDenialsAfterAFailedStep(t *testing.T) {
 			if err != nil || deleteCallIndex(calls) < 0 {
 				t.Fatalf("deleteSeatSandbox = %v, calls = %v; want the sandbox deleted", err, calls)
 			}
+			*warnings = nonMarkerWarnings(*warnings)
 			if len(*warnings) != 1 || !strings.Contains((*warnings)[0], openshellTestSession) || !strings.Contains((*warnings)[0], "denial lines") {
 				t.Fatalf("warnings = %q, want one naming the sandbox and its denial lines", *warnings)
 			}
