@@ -681,15 +681,26 @@ type seatSandboxDelete struct {
 	revoke bool
 }
 
-// deleteSeatSandbox deletes the sandbox rec describes: the seat's transcripts
-// are saved first, then its denial lines, then its peak row is read, then the
-// sandbox is deleted, and its token ends when d.revoke. It is the one delete
-// sequence the three recorded-seat callers share (Delete, the patrol's record
-// delete and createOrReplaceEndedSeat); the caller removes the record
-// afterwards. A failed delete returns *sandboxDeleteFailed, so a caller with
-// wording of its own for that step can tell it from a failed transcript copy;
-// its message is the gateway error's.
+// deleteSeatSandbox deletes the sandbox rec describes: the ended marker is
+// read and logged first, then the seat's transcripts are saved, then its denial
+// lines, then its peak row is read, then the sandbox is deleted, and its token
+// ends when d.revoke. It is the one delete sequence the three recorded-seat
+// callers share (Delete, the patrol's record delete and
+// createOrReplaceEndedSeat); the caller removes the record afterwards. A failed
+// delete returns *sandboxDeleteFailed, so a caller with wording of its own for
+// that step can tell it from a failed transcript copy; its message is the
+// gateway error's.
 func (b *openshellBackend) deleteSeatSandbox(rec SandboxRecord, d seatSandboxDelete) error {
+	// The marker holds the agent's last pane status and dies with its sandbox,
+	// so it is read and logged first; a gone sandbox has none, and any other
+	// read failure is named without stopping the delete (gt-s76jzi).
+	if text, err := sandboxEndedMarkerTextWith(b.cli, rec.Session); err != nil {
+		if !isSandboxNotFound(err) {
+			b.warn("sandbox %s ended: marker unread: %v", rec.Session, err)
+		}
+	} else {
+		b.warn("sandbox %s ended: marker %q", rec.Session, text)
+	}
 	if d.stopOnCopyFailure {
 		if err := b.saveSeatTranscripts(rec); err != nil {
 			return err
