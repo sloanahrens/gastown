@@ -423,3 +423,103 @@ func TestDoltPoolClosingLineCarriesTheTimes(t *testing.T) {
 		t.Errorf("closing line = %q, want %q", got, want)
 	}
 }
+
+// TestDoltPoolTimesCountBuild: a build that took 3s of fake time records 3s,
+// and a failed build records nothing, since it is never published.
+func TestDoltPoolTimesCountBuild(t *testing.T) {
+	t.Parallel()
+	noContainer := errors.New("no container")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want time.Duration
+	}{
+		{"a successful build records its time", nil, 3 * time.Second},
+		{"a failed build records nothing", noContainer, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p, _ := newFakeDoltPool(t, 1, 0)
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				time.Sleep(3 * time.Second) //testpolicy:allow no-sleep — fake time inside the synctest bubble
+				p.setBuilt(start, tc.err)
+			})
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.times.built != tc.want {
+				t.Errorf("times after a build = built %v, want %v", p.times.built, tc.want)
+			}
+		})
+	}
+}
+
+// TestDoltPoolTimesCountALeaseWait: a lease that blocked 5s of fake time for a
+// release adds 5s, and a lease that found a database at once adds nothing.
+func TestDoltPoolTimesCountALeaseWait(t *testing.T) {
+	t.Parallel()
+	p, _ := newFakeDoltPool(t, 1, 0)
+	p.wait = time.Hour
+	synctest.Test(t, func(t *testing.T) {
+		held, err := p.acquire(leaseInit, "TestHolder", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.mu.Lock()
+		uncontended := p.times.waited
+		p.mu.Unlock()
+		if uncontended != 0 {
+			t.Errorf("an uncontended lease waited %v, want 0", uncontended)
+		}
+		leased := make(chan *doltPoolEntry, 1)
+		go func() {
+			e, err := p.acquire(leaseInit, "TestWaiter", "")
+			if err != nil {
+				t.Errorf("waiting lease: %v", err)
+			}
+			leased <- e
+		}()
+		time.Sleep(5 * time.Second) //testpolicy:allow no-sleep — fake time inside the synctest bubble
+		// The waiter has now blocked 5s of fake time.
+		synctest.Wait()
+		if err := p.release(held); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait() // the waiter's lease returned
+		select {
+		case e := <-leased:
+			if e != held {
+				t.Fatalf("waiter got %v, want the released database", e)
+			}
+		default:
+			t.Fatal("the waiter's lease did not return")
+		}
+		p.mu.Lock()
+		waited := p.times.waited
+		p.mu.Unlock()
+		if waited != 5*time.Second {
+			t.Errorf("times after a 5s wait = waited %v, want 5s", waited)
+		}
+	})
+}
+
+// TestDoltPoolTimesCountAnExhaustedWait: a lease that waited its whole 4s for a
+// database that never came adds 4s before it fails.
+func TestDoltPoolTimesCountAnExhaustedWait(t *testing.T) {
+	t.Parallel()
+	p, _ := newFakeDoltPool(t, 1, 0)
+	p.wait = 4 * time.Second
+	if _, err := p.acquire(leaseInit, "TestHolder", ""); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		if _, err := p.acquire(leaseInit, "TestWaiter", ""); err == nil || !strings.Contains(err.Error(), "no free database") {
+			t.Fatalf("exhausted lease = %v, want the exhaustion error", err)
+		}
+	})
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.times.waited != 4*time.Second {
+		t.Errorf("times after an exhausted 4s wait = waited %v, want 4s", p.times.waited)
+	}
+}
