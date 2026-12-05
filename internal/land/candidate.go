@@ -332,7 +332,8 @@ const (
 )
 
 // Run pushes head as w's candidate branch and waits for the gate workflow's
-// verdict on it.
+// verdict on it. With w.PendingGate set it first returns that earlier attempt's
+// red or still-running error without a push; otherwise it pushes and waits.
 func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, head string) CandidateResult {
 	res := CandidateResult{Branch: w.Candidate(), SHA: head}
 	wf, err := LoadGateWorkflow(dir, g.workflow())

@@ -2479,21 +2479,29 @@ func (r *pushCountingRepo) Push(remote, refspec string, force bool) error {
 }
 
 // TestCandidateRunReadsAnEarlierRun: Run reads a previous attempt's gate from
-// Work.PendingGate before pushing (gt-bvnowt): a red is the landing's with no
-// push, a run still going holds the landing with no push, a pass is not
-// adopted so it pushes afresh, and no PendingGate reads nothing.
+// Work.PendingGate before pushing (gt-bvnowt): a red or a still-running run is
+// returned with no push, and every form earlier() will not hold pushes afresh.
 func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
 	const prior = "0123456789abcdef0123456789abcdef01234567"
 	wf := GateWorkflow{Name: "ci", Job: "gate"}
-	red := &fakeForgejo{statuses: []forgejo.CommitStatus{status(forgejo.StateFailure, wf.Context())},
+	now := time.Date(2026, 12, 5, 18, 0, 0, 0, time.UTC)
+	refused := errors.New("connection refused")
+	one := func(s forgejo.CommitState) []forgejo.CommitStatus {
+		return []forgejo.CommitStatus{status(s, wf.Context())}
+	}
+	passed := func() *fakeForgejo { return &fakeForgejo{statuses: one(forgejo.StateSuccess)} }
+	red := &fakeForgejo{statuses: one(forgejo.StateFailure),
 		runs: []forgejo.ActionRun{{ID: 7, CommitSHA: prior, Status: "failure"}},
 		jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}},
 		log:  gateJobLog("⭐ Run Main actions/checkout@v4", "make gate", "--- FAIL: TestThing")}
-	reply := func(s forgejo.CommitState) *fakeForgejo {
-		return &fakeForgejo{statuses: []forgejo.CommitStatus{status(s, wf.Context())}}
-	} // one status read, the last repeating
+	// The run is young enough for silenceGate's 200 ms window to hold it.
+	running := &fakeForgejo{statuses: one(forgejo.StatePending),
+		runs: []forgejo.ActionRun{{ID: 8, CommitSHA: prior, Status: forgejo.RunStatusRunning,
+			Started: now.Add(-100 * time.Millisecond).Format(time.RFC3339)}}}
+	cancelled := &fakeForgejo{statuses: one(forgejo.StateFailure),
+		runs: []forgejo.ActionRun{{ID: 7, CommitSHA: prior, Status: candidateRunCancelled}}}
 	sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
 	for _, tt := range []struct {
 		name, pending string
@@ -2504,22 +2512,27 @@ func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
 		pushes, polls int
 	}{
 		{name: "a red earlier run is the verdict and nothing is pushed", pending: prior, client: red, state: CandidateFailed, tail: "--- FAIL: TestThing", polls: 1},
-		{name: "a pending earlier run holds the landing and nothing is pushed", pending: prior, client: reply(forgejo.StatePending), err: ErrCIStillRunning, polls: 1},
-		{name: "a passed earlier run is not adopted: one fresh push", pending: prior, client: reply(forgejo.StateSuccess), state: CandidatePassed, pushes: 1, polls: 2},
-		{name: "no pending gate reads nothing: a plain run's one push and read", client: reply(forgejo.StateSuccess), state: CandidatePassed, pushes: 1, polls: 1},
+		{name: "a running earlier run holds the landing and nothing is pushed", pending: prior, client: running, err: ErrCIStillRunning, polls: 1},
+		{name: "a passed earlier run is not adopted: one fresh push", pending: prior, client: passed(), state: CandidatePassed, pushes: 1, polls: 2},
+		{name: "a failed status read is no verdict: one fresh push", pending: prior, client: &fakeForgejo{err: refused}, err: refused, pushes: 1, polls: -1},
+		{name: "a cancelled earlier run is infrastructure: one fresh push", pending: prior, client: cancelled, err: ErrCISilence, pushes: 1, polls: -1},
+		{name: "an absent status with no run is no verdict: one fresh push", pending: prior, client: &fakeForgejo{}, err: ErrCISilence, pushes: 1, polls: -1},
+		{name: "an empty PendingGate reads no earlier status: a plain run's one push and read", client: passed(), state: CandidatePassed, pushes: 1, polls: 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := f.work
 			w.PendingGate = tt.pending
+			gate := silenceGate(tt.client)
+			gate.Now = func() time.Time { return now }
 			repo := &pushCountingRepo{Repo: f.git.Open(f.repo)}
-			res := silenceGate(tt.client).Run(context.Background(), repo, writeGateWorkflow(t, gateWorkflowYAML), w, sha)
+			res := gate.Run(context.Background(), repo, writeGateWorkflow(t, gateWorkflowYAML), w, sha)
 			if res.State != tt.state || !errors.Is(res.Err, tt.err) {
 				t.Fatalf("Run = state %v err %v; want state %v err %v", res.State, res.Err, tt.state, tt.err)
 			}
 			if tt.tail != "" && !strings.Contains(res.Tail, tt.tail) {
 				t.Fatalf("tail = %q; want %q in it", res.Tail, tt.tail)
 			}
-			if repo.pushes != tt.pushes || tt.client.polls != tt.polls {
+			if repo.pushes != tt.pushes || (tt.polls >= 0 && tt.client.polls != tt.polls) {
 				t.Fatalf("pushes = %d, status reads = %d; want %d and %d", repo.pushes, tt.client.polls, tt.pushes, tt.polls)
 			}
 		})
