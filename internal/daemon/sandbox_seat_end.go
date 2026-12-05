@@ -582,7 +582,7 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 		return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
 	}
 	// A landed file-mode seat's gt done returns before done.Run, so the landing
-	// records the turn before measuring: the re-read hook is empty, cleanup decides (gt-a58nn4).
+	// records the turn before measuring: the re-read hook and cleanup decide (gt-a58nn4).
 	if landing.Landed && sandboxed {
 		if err := h.recordLandedTurn(rig, name, landing.BeadID); err != nil {
 			return sandboxSeatEnd{}, "cannot record its landed turn end: " + err.Error()
