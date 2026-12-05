@@ -35,7 +35,9 @@ func (r *fakeResets) all() []string {
 
 // newFakeDoltPool is a pool whose databases were never created: each entry's
 // initial commit is "init<i>", resets are recorded, and a lease that finds
-// nothing free fails at once.
+// nothing free fails at once. Call it inside a synctest bubble when a lease
+// must block: p.freed is made here, and a channel made outside the bubble never
+// counts as durably blocked, so the fake clock would not advance.
 func newFakeDoltPool(t *testing.T, spares, sqlDBs int) (*doltDBPool, *fakeResets) {
 	t.Helper()
 	p, err := newDoltDBPool(0, spares, sqlDBs)
@@ -439,17 +441,17 @@ func TestDoltPoolTimesCountBuild(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p, _ := newFakeDoltPool(t, 1, 0)
 			synctest.Test(t, func(t *testing.T) {
+				p, _ := newFakeDoltPool(t, 1, 0)
 				start := time.Now()
 				time.Sleep(3 * time.Second) //testpolicy:allow no-sleep — fake time inside the synctest bubble
 				p.setBuilt(start, tc.err)
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				if p.times.built != tc.want {
+					t.Errorf("times after a build = built %v, want %v", p.times.built, tc.want)
+				}
 			})
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			if p.times.built != tc.want {
-				t.Errorf("times after a build = built %v, want %v", p.times.built, tc.want)
-			}
 		})
 	}
 }
@@ -458,9 +460,9 @@ func TestDoltPoolTimesCountBuild(t *testing.T) {
 // release adds 5s, and a lease that found a database at once adds nothing.
 func TestDoltPoolTimesCountALeaseWait(t *testing.T) {
 	t.Parallel()
-	p, _ := newFakeDoltPool(t, 1, 0)
-	p.wait = time.Hour
 	synctest.Test(t, func(t *testing.T) {
+		p, _ := newFakeDoltPool(t, 1, 0)
+		p.wait = time.Hour
 		held, err := p.acquire(leaseInit, "TestHolder", "")
 		if err != nil {
 			t.Fatal(err)
@@ -507,19 +509,19 @@ func TestDoltPoolTimesCountALeaseWait(t *testing.T) {
 // database that never came adds 4s before it fails.
 func TestDoltPoolTimesCountAnExhaustedWait(t *testing.T) {
 	t.Parallel()
-	p, _ := newFakeDoltPool(t, 1, 0)
-	p.wait = 4 * time.Second
-	if _, err := p.acquire(leaseInit, "TestHolder", ""); err != nil {
-		t.Fatal(err)
-	}
 	synctest.Test(t, func(t *testing.T) {
+		p, _ := newFakeDoltPool(t, 1, 0)
+		p.wait = 4 * time.Second
+		if _, err := p.acquire(leaseInit, "TestHolder", ""); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := p.acquire(leaseInit, "TestWaiter", ""); err == nil || !strings.Contains(err.Error(), "no free database") {
 			t.Fatalf("exhausted lease = %v, want the exhaustion error", err)
 		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.times.waited != 4*time.Second {
+			t.Errorf("times after an exhausted 4s wait = waited %v, want 4s", p.times.waited)
+		}
 	})
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.times.waited != 4*time.Second {
-		t.Errorf("times after an exhausted 4s wait = waited %v, want 4s", p.times.waited)
-	}
 }
