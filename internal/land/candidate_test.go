@@ -1406,6 +1406,58 @@ func TestCandidateGateWaitIs20Minutes(t *testing.T) {
 	}
 }
 
+// TestCandidateWaitedOutNamesARunningGate: a run still running when the CI wait
+// window closes is progress, not silence (gt-bvnowt), not the other endings.
+func TestCandidateWaitedOutNamesARunningGate(t *testing.T) {
+	t.Parallel()
+	pending := status(forgejo.StatePending, "ci / gate (push)")
+	tests := []struct {
+		name     string
+		client   *fakeForgejo
+		run      *forgejo.ActionRun
+		canceled bool
+	}{
+		{name: "pending context, running run", client: &fakeForgejo{statuses: []forgejo.CommitStatus{pending}}, run: &forgejo.ActionRun{ID: 26819, Status: forgejo.RunStatusRunning}},
+		{name: "absent context, running run", client: &fakeForgejo{}, run: &forgejo.ActionRun{ID: 26820, Status: forgejo.RunStatusRunning}},
+		{name: "waiting run", client: &fakeForgejo{statuses: []forgejo.CommitStatus{pending}}, run: &forgejo.ActionRun{ID: 26821, Status: forgejo.RunStatusWaiting}},
+		{name: "unreadable run list", client: &fakeForgejo{statuses: []forgejo.CommitStatus{pending}, runsErr: errors.New("connection refused")}},
+		{name: "canceled landing", client: &fakeForgejo{statuses: []forgejo.CommitStatus{pending}, statusErrs: []error{context.Canceled}}, canceled: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
+			if tt.run != nil {
+				tt.run.CommitSHA = sha
+				tt.client.runs = []forgejo.ActionRun{*tt.run}
+			}
+			parent, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.canceled {
+				cancel()
+			}
+			res := silenceGate(tt.client).Run(parent, f.git.Open(f.repo), writeGateWorkflow(t, gateWorkflowYAML), f.work, sha)
+			var still *StillRunningError
+			switch {
+			case tt.run != nil && tt.run.Status == forgejo.RunStatusRunning:
+				if res.State != CandidateSilent || res.RunStatus != forgejo.RunStatusRunning || !errors.Is(res.Err, ErrCIStillRunning) ||
+					errors.Is(res.Err, ErrCISilence) || !errors.As(res.Err, &still) || still.SHA != sha || still.RunID != tt.run.ID {
+					t.Fatalf("state = %v, RunStatus = %q, err = %v; want silent with a *StillRunningError for %s run %d, not ErrCISilence", res.State, res.RunStatus, res.Err, shortSHA(sha), tt.run.ID)
+				}
+			case tt.canceled:
+				if !errors.Is(res.Err, context.Canceled) || errors.Is(res.Err, ErrCIStillRunning) || errors.Is(res.Err, ErrCISilence) {
+					t.Fatalf("err = %v; want the landing's cancellation, neither sentinel", res.Err)
+				}
+			default:
+				if !errors.Is(res.Err, ErrCISilence) || errors.Is(res.Err, ErrCIStillRunning) {
+					t.Fatalf("err = %v; want ErrCISilence", res.Err)
+				}
+			}
+		})
+	}
+}
+
 // TestCandidateGateWindowComesFromTheSeam: with windowContext set, the wait runs
 // under the seam's context, asked for the gate's wait timeout. A window that is
 // already canceled ends the wait after one read with ErrCISilence; a window that

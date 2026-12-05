@@ -65,6 +65,23 @@ const (
 // infra retry").
 var ErrCISilence = errors.New("the candidate gate reported no verdict")
 
+// ErrCIStillRunning is why the gate reports no verdict when its run was still
+// running as the window closed: progress, not a dead runner (gt-bvnowt).
+var ErrCIStillRunning = errors.New("the candidate gate was still running")
+
+// StillRunningError is a run still going at window close; it wraps ErrCIStillRunning, never ErrCISilence (gt-bvnowt).
+type StillRunningError struct {
+	SHA     string
+	RunID   int64
+	Context string
+	wait    time.Duration
+}
+
+func (e *StillRunningError) Error() string {
+	return fmt.Sprintf("%s: run %d on %s was still running when the %s CI wait closed", e.Context, e.RunID, shortSHA(e.SHA), e.wait)
+}
+func (e *StillRunningError) Unwrap() error { return ErrCIStillRunning }
+
 // GateWorkflow identifies a rig's gate workflow by what CI reports it under:
 // the workflow's name and the job whose verdict is the required commit status.
 // Both are read from the workflow file, so renaming either is a one-file
@@ -220,9 +237,9 @@ type CandidateResult struct {
 	// with no log directory, an unreadable log, or a write that failed.
 	GateLog string
 	// RunStatus is the status of the run that tested SHA: for a red context,
-	// whether the run behind it ran, or ended without judging the work. It is
-	// "unknown" when no run could be read, so a red verdict never claims a run
-	// it did not see (gt-fn9e6.16).
+	// whether it ran or ended without judging the work; for a silent context
+	// whose run was still going, "running". It is "unknown" when no run could
+	// be read, so a red verdict never claims a run it did not see (gt-fn9e6.16).
 	RunStatus string
 	// Err is why no verdict was reached — the workflow file, the push, the API
 	// — or that the wait ended with nothing reported. A result carrying Err is
@@ -490,12 +507,17 @@ func (g *CandidateGate) wait(parent context.Context, wf GateWorkflow, res Candid
 	}
 }
 
-// waitedOut is the result of a wait whose window closed: the landing's own
-// error when it was canceled or ran out of time, ErrCISilence when only the CI
-// wait's window ended. Neither is a verdict about CI.
+// waitedOut is a wait whose window closed: the landing's own error when it was
+// canceled, ErrCIStillRunning when the run was still going, else ErrCISilence.
 func (g *CandidateGate) waitedOut(parent context.Context, wf GateWorkflow, res CandidateResult) CandidateResult {
 	if parent.Err() != nil {
 		res.Err = parent.Err()
+		return res
+	}
+	// The window is closed, so the read takes the parent (bounded by callTimeout); only a running run is progress.
+	if run, err := g.runFor(parent, res.SHA); err == nil && run.Status == forgejo.RunStatusRunning {
+		res.RunStatus = run.Status
+		res.Err = &StillRunningError{SHA: res.SHA, RunID: run.ID, Context: wf.Context(), wait: g.waitTimeout()}
 		return res
 	}
 	res.Err = fmt.Errorf("%w: %s reported nothing on %s within %s", ErrCISilence, wf.Context(), shortSHA(res.SHA), g.waitTimeout())
