@@ -332,7 +332,8 @@ const (
 )
 
 // Run pushes head as w's candidate branch and waits for the gate workflow's
-// verdict on it.
+// verdict on it. With w.PendingGate set it first returns that earlier attempt's
+// red or still-running error without a push; otherwise it pushes and waits.
 func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, head string) CandidateResult {
 	res := CandidateResult{Branch: w.Candidate(), SHA: head}
 	wf, err := LoadGateWorkflow(dir, g.workflow())
@@ -341,6 +342,17 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 		return res
 	}
 	res.Context = wf.Context()
+	// A previous attempt may have left a gate still running on PendingGate: read
+	// its verdict before pushing, so a red it judged is this landing's and a run
+	// still going holds the landing with nothing pushed (gt-bvnowt).
+	if w.PendingGate != "" {
+		if prior, ok := g.earlier(ctx, wf, w.PendingGate); ok {
+			// The verdict is about the earlier attempt's SHA, but it is this
+			// landing's candidate branch: the red's log line names it.
+			prior.Branch = res.Branch
+			return prior
+		}
+	}
 	if err := g.push(wt, res.Branch, head); err != nil {
 		res.Err = err
 		return res

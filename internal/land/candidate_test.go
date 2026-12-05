@@ -2466,3 +2466,70 @@ func TestCandidateEarlierRun(t *testing.T) {
 		})
 	}
 }
+
+// pushCountingRepo counts the pushes a gate makes through it.
+type pushCountingRepo struct {
+	Repo
+	pushes int
+}
+
+func (r *pushCountingRepo) Push(remote, refspec string, force bool) error {
+	r.pushes++
+	return r.Repo.Push(remote, refspec, force)
+}
+
+// TestCandidateRunReadsAnEarlierRun: Run reads a previous attempt's gate from
+// Work.PendingGate before pushing (gt-bvnowt): a red or a still-running run is
+// returned with no push, and every form earlier() cannot hold pushes afresh.
+func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
+	t.Parallel()
+	f := newLandFixture(t)
+	const prior = "0123456789abcdef0123456789abcdef01234567"
+	now, wf := time.Date(2026, 12, 5, 18, 0, 0, 0, time.UTC), GateWorkflow{Name: "ci", Job: "gate"}
+	at := func(state forgejo.CommitState) forgejo.CommitStatus { return status(state, wf.Context()) }
+	pass := func() *fakeForgejo { return &fakeForgejo{statuses: []forgejo.CommitStatus{at(forgejo.StateSuccess)}} }
+	red := &fakeForgejo{statuses: []forgejo.CommitStatus{at(forgejo.StateFailure)},
+		runs: []forgejo.ActionRun{{ID: 7, CommitSHA: prior, Status: candidateRunFailure}},
+		jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: candidateJobFailure}},
+		log:  gateJobLog("⭐ Run Main actions/checkout@v4", "make gate", "--- FAIL: TestThing")}
+	// RFC3339 carries whole seconds, so an earlier offset reads past earlier()'s two-window bound.
+	running := &fakeForgejo{statuses: []forgejo.CommitStatus{at(forgejo.StatePending)},
+		runs: []forgejo.ActionRun{{ID: 8, CommitSHA: prior, Status: forgejo.RunStatusRunning, Started: now.Format(time.RFC3339)}}}
+	canceled := &fakeForgejo{statuses: []forgejo.CommitStatus{at(forgejo.StateFailure), at(forgejo.StateSuccess)}, runs: []forgejo.ActionRun{{ID: 7, CommitSHA: prior, Status: candidateRunCancelled}}}
+	sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
+	for _, tt := range []struct {
+		name, pending string
+		client        *fakeForgejo
+		state         CandidateState
+		err           error
+		tail          string
+		pushes, polls int
+		least         int // when set, the reads must reach polls instead of equaling it: the wait ends by its window
+	}{
+		{name: "a red earlier run is the verdict and nothing is pushed", pending: prior, client: red, state: CandidateFailed, tail: "--- FAIL: TestThing", polls: 1},
+		{name: "a running earlier run holds the landing and nothing is pushed", pending: prior, client: running, err: ErrCIStillRunning, polls: 1},
+		{name: "a passed earlier run is not adopted: one fresh push", pending: prior, client: pass(), state: CandidatePassed, pushes: 1, polls: 2},
+		{name: "an errored earlier status read is no verdict: one fresh push", pending: prior, state: CandidatePassed, pushes: 1, polls: 2, client: &fakeForgejo{statuses: []forgejo.CommitStatus{at(forgejo.StateSuccess)}, statusErrs: []error{errors.New("connection refused")}}},
+		{name: "a canceled earlier run is infrastructure: one fresh push", pending: prior, client: canceled, state: CandidatePassed, pushes: 1, polls: 2},
+		{name: "an absent status with no run is no verdict: one fresh push", pending: prior, client: &fakeForgejo{}, err: ErrCISilence, pushes: 1, polls: 2, least: 2},
+		{name: "an empty PendingGate reads no earlier status: a plain run's one push and read", client: pass(), state: CandidatePassed, pushes: 1, polls: 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := f.work
+			w.PendingGate = tt.pending
+			gate := silenceGate(tt.client)
+			gate.Now = func() time.Time { return now }
+			repo := &pushCountingRepo{Repo: f.git.Open(f.repo)}
+			res := gate.Run(context.Background(), repo, writeGateWorkflow(t, gateWorkflowYAML), w, sha)
+			if res.Branch != w.Candidate() || res.State != tt.state || !errors.Is(res.Err, tt.err) {
+				t.Fatalf("Run = branch %q state %v err %v; want %q, state %v err %v", res.Branch, res.State, res.Err, w.Candidate(), tt.state, tt.err)
+			}
+			if tt.tail != "" && !strings.Contains(res.Tail, tt.tail) {
+				t.Fatalf("tail = %q; want %q in it", res.Tail, tt.tail)
+			}
+			if repo.pushes != tt.pushes || (tt.least == 0 && tt.client.polls != tt.polls) || tt.client.polls < tt.least {
+				t.Fatalf("pushes = %d, status reads = %d; want %d pushes and %d reads", repo.pushes, tt.client.polls, tt.pushes, tt.polls)
+			}
+		})
+	}
+}
