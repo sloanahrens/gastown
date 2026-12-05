@@ -1,8 +1,8 @@
 package session
 
 import (
+	"bytes"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -290,11 +290,10 @@ func TestPushDivergedRefusedWhenCherryFails(t *testing.T) {
 
 // TestPushRecordsThePublishedTip pins that every accepted push records the host
 // head at refs/gt/published/<branch>, a refused push records nothing, and a
-// failed record is written to stderr without failing the push (gt-iiwpry).
-// Not parallel: it swaps os.Stderr.
-//
-//testpolicy:allow parallel — captures the process-wide stderr the failed record is written to
+// failed record is reported to the warning writer without failing the push
+// (gt-iiwpry).
 func TestPushRecordsThePublishedTip(t *testing.T) {
+	t.Parallel()
 	rejected := errors.New(" ! [rejected]        b -> b (non-fast-forward)")
 	revs := map[string]string{"refs/heads/b": "aaa", "refs/remotes/origin/b": "bbb"}
 	cases := []struct {
@@ -302,38 +301,29 @@ func TestPushRecordsThePublishedTip(t *testing.T) {
 		git         fakePushGit
 		wantRefused bool
 		wantUpdates string // UpdateRef calls, joined with commas
-		wantStderr  string // the record-failure line; "" wants none
+		wantWarn    string // the record-failure line; "" wants none
 	}{
 		{"clean_push", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa"}}, false, "refs/gt/published/b=aaa", ""},
 		{"origin_equal", fakePushGit{pushErr: rejected, revs: map[string]string{"refs/heads/b": "aaa", "refs/remotes/origin/b": "aaa"}}, false, "refs/gt/published/b=aaa", ""},
 		{"origin_ahead", fakePushGit{pushErr: rejected, revs: revs, ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}}, false, "refs/gt/published/b=aaa", ""},
 		{"local_commits_on_origin_by_patch_identity", fakePushGit{pushErr: rejected, revs: revs, mergeBase: "mmm", localOnly: 1, remoteOnly: 17, cherryOut: "- aaa\n"}, false, "refs/gt/published/b=aaa", ""},
 		{"diverged_refusal", fakePushGit{pushErr: rejected, revs: revs, mergeBase: "mmm", localOnly: 2, remoteOnly: 1}, true, "", ""},
-		{"record_failure_keeps_the_push", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa"}, updateErr: errors.New("update failed")}, false, "refs/gt/published/b=aaa", "branch b: recording the published tip failed: branch b: mark published tip: update failed"},
+		{"record_failure_keeps_the_push", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa"}, updateErr: errors.New("update failed")}, false, "refs/gt/published/b=aaa", "branch b: recording the published tip failed: update failed\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			stderr, err := os.CreateTemp(t.TempDir(), "stderr")
-			if err != nil {
-				t.Fatalf("temp stderr file: %v", err)
-			}
-			old := os.Stderr
-			os.Stderr = stderr                 //testpolicy:allow no-global-swap — the failed record goes to the process's os.Stderr
-			defer func() { os.Stderr = old }() //testpolicy:allow no-global-swap — restores stderr for later tests
-			pushErr := pushOrAcceptRemoteAhead(&tc.git, "b")
+			t.Parallel()
+			g := tc.git
+			var warn bytes.Buffer
+			pushErr := pushOrAcceptRemoteAheadTo(&g, "b", &warn)
 			if gotRefused := pushErr != nil; gotRefused != tc.wantRefused {
 				t.Fatalf("error = %v, want refused = %v", pushErr, tc.wantRefused)
 			}
-			if got := strings.Join(tc.git.updates, ","); got != tc.wantUpdates {
+			if got := strings.Join(g.updates, ","); got != tc.wantUpdates {
 				t.Errorf("UpdateRef calls = %q, want %q", got, tc.wantUpdates)
 			}
-			warned, err := os.ReadFile(stderr.Name())
-			if err != nil {
-				t.Fatalf("read temp stderr file: %v", err)
-			}
-			failed := strings.Contains(string(warned), "recording the published tip failed")
-			if failed != (tc.wantStderr != "") || !strings.Contains(string(warned), tc.wantStderr) {
-				t.Errorf("stderr = %q, want the record-failure line %q", warned, tc.wantStderr)
+			if got := warn.String(); got != tc.wantWarn {
+				t.Errorf("warning = %q, want %q", got, tc.wantWarn)
 			}
 		})
 	}
