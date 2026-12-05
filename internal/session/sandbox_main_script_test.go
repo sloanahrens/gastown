@@ -22,7 +22,7 @@ const fakeMainSession = "gt-test-polecat"
 func TestSandboxMainScriptTextHoldsOnlyAfterThePollLoop(t *testing.T) {
 	t.Parallel()
 	const loopEnd = `sleep "$P"; done; `
-	tail := `touch "$D/` + sandboxEndedMarker + `" || exit 1; sleep "$H"; exit 0`
+	tail := `printf '%s %s\n' "$(date +%s)" "${last:-none}" > "$D/` + sandboxEndedMarker + `" || exit 1; sleep "$H"; exit 0`
 	end := strings.Index(sandboxMainScript, loopEnd)
 	if end < 0 {
 		t.Fatalf("the script has no poll loop end %q", loopEnd)
