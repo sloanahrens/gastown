@@ -138,10 +138,12 @@ const sandboxMainScript = `S="$1"; W="${2:-` + sandboxSessionWaitSeconds + `}"; 
 	`elif $T list-sessions >/dev/null 2>&1; then unk=0; gone=$((gone+1)); ` +
 	`else unk=$((unk+1)); fi; ` +
 	`sleep "$P"; done; ` +
-	`touch "$D/` + sandboxEndedMarker + `" || exit 1; sleep "$H"; exit 0`
+	`printf '%s %s\n' "$(date +%s)" "${last:-none}" > "$D/` + sandboxEndedMarker + `" || exit 1; sleep "$H"; exit 0`
 
-// sandboxEndedMarker is the empty file the main script writes under the sandbox
-// home once the agent's session has ended (gt-yck7hz).
+// sandboxEndedMarker is the file the main script writes under the sandbox home
+// once the agent's session has ended, holding the seconds it ended and the
+// pane's last poll answer, or none when the poll never answered (gt-yck7hz,
+// gt-s76jzi).
 const sandboxEndedMarker = ".gt-agent-ended"
 
 // sandboxEndedHoldDefault is the hold $6 defaults to when a caller leaves it
