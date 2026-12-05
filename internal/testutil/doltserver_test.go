@@ -3,6 +3,7 @@
 package testutil
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -166,6 +167,33 @@ func TestAwaitDoltReadyDoesNotSpendThePollBudgetInRealTime(t *testing.T) {
 	for i, d := range sleeps {
 		if d != mappedPortPollInterval {
 			t.Fatalf("sleep %d = %s, want the poll interval %s", i, d, mappedPortPollInterval)
+		}
+	}
+}
+
+func TestTimedContainerStartWritesItsLine(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		took time.Duration
+		ctr  testcontainers.Container
+		err  error
+		want string
+	}{
+		{3234 * time.Millisecond, &testcontainers.DockerContainer{}, nil, "testutil: Dolt container ready in 3.23s\n"},
+		{1500 * time.Millisecond, &testcontainers.DockerContainer{}, errors.New("port not found"), "testutil: Dolt container start failed after 1.5s\n"},
+		{1500 * time.Millisecond, nil, errors.New("port not found"), "testutil: Dolt container start failed after 1.5s\n"},
+	}
+	for _, tt := range tests {
+		clock := []time.Time{{}, time.Time{}.Add(tt.took)}
+		now := func() time.Time {
+			next := clock[0]
+			clock = clock[1:]
+			return next
+		}
+		var out bytes.Buffer
+		ctr, err := timedContainerStart(&out, now, func(context.Context) (testcontainers.Container, error) { return tt.ctr, tt.err })(context.Background())
+		if ctr != tt.ctr || err != tt.err || out.String() != tt.want {
+			t.Fatalf("start = (%v, %v), line %q; want (%v, %v), line %q", ctr, err, out.String(), tt.ctr, tt.err, tt.want)
 		}
 	}
 }

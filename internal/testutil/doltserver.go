@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -414,11 +415,26 @@ func noContainer(ctr testcontainers.Container) bool {
 	return false
 }
 
+// timedContainerStart wraps start to write one line to w with how long each call took.
+func timedContainerStart(w io.Writer, now func() time.Time, start func(context.Context) (testcontainers.Container, error)) func(context.Context) (testcontainers.Container, error) {
+	return func(ctx context.Context) (testcontainers.Container, error) {
+		began := now()
+		ctr, err := start(ctx)
+		took := now().Sub(began).Round(10 * time.Millisecond)
+		if err != nil {
+			fmt.Fprintf(w, "testutil: Dolt container start failed after %s\n", took)
+			return ctr, err
+		}
+		fmt.Fprintf(w, "testutil: Dolt container ready in %s\n", took)
+		return ctr, nil
+	}
+}
+
 // runDoltContainerWithRetry starts a Dolt container, retrying the transient
 // startup failures up to startupAttempts times.
 func runDoltContainerWithRetry(ctx context.Context) (testcontainers.Container, error) {
 	return retryContainerStart(ctx, containerStartHooks{
-		start:          runDoltContainer,
+		start:          timedContainerStart(os.Stderr, time.Now, runDoltContainer),
 		settle:         settleDoltContainer,
 		reap:           reapFailedContainer,
 		logs:           containerLogTail,
