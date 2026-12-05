@@ -1177,6 +1177,47 @@ func TestClusterDriftObjectKinds(t *testing.T) {
 	}
 }
 
+// TestDriftRulesCompareAsASet holds the root rules list to a set compare: the
+// same grants in another order are no difference, and a changed grant, an extra
+// or missing rule, a non-object entry or a nested spec.rules still differs.
+func TestDriftRulesCompareAsASet(t *testing.T) {
+	t.Parallel()
+	rule := func(group, resource string) map[string]any {
+		return map[string]any{"apiGroups": []any{group}, "resources": []any{resource}, "verbs": []any{"get", "list"}}
+	}
+	rules := func(list ...any) map[string]any { return map[string]any{"rules": list} }
+	spec := func(list ...any) map[string]any { return map[string]any{"spec": map[string]any{"rules": list}} }
+	cases := []struct {
+		name           string
+		rendered, live map[string]any
+		want           []string
+		prefix         string
+	}{
+		{"another order", rules(rule("", "pods"), rule("batch", "cronjobs"), rule("scheduling.k8s.io", "priorityclasses")), rules(rule("batch", "cronjobs"), rule("scheduling.k8s.io", "priorityclasses"), rule("", "pods")), []string{}, ""},
+		// The rules sort batch, scheduling, then the empty apiGroup, so the changed rule is index 1.
+		{"one rule's verbs changed", rules(rule("", "pods"), rule("batch", "cronjobs"), rule("scheduling.k8s.io", "priorityclasses")), rules(rule("", "pods"), rule("batch", "cronjobs"), map[string]any{"apiGroups": []any{"scheduling.k8s.io"}, "resources": []any{"priorityclasses"}, "verbs": []any{"get"}}), []string{driftWantLine(t, "rules[1].verbs", driftHiddenMarker, []any{"get", "list"}, []any{"get"})}, ""},
+		{"a live extra rule", rules(rule("", "pods"), rule("batch", "cronjobs")), rules(rule("", "pods"), rule("batch", "cronjobs"), rule("apps", "deployments")), nil, "rules: "},
+		{"a missing live rule", rules(rule("", "pods"), rule("batch", "cronjobs")), rules(rule("", "pods")), nil, "rules: "},
+		{"an entry that is not an object", rules(rule("batch", "cronjobs"), "not-an-object"), rules("not-an-object", rule("batch", "cronjobs")), nil, "rules[0]: "},
+		{"a nested spec.rules list", spec(rule("batch", "cronjobs"), rule("scheduling.k8s.io", "priorityclasses")), spec(rule("scheduling.k8s.io", "priorityclasses"), rule("batch", "cronjobs")), nil, "spec.rules[0]"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := objectDrift("ClusterRole", tc.rendered, tc.live)
+			if err != nil {
+				t.Fatalf("objectDrift: %v", err)
+			}
+			if tc.want != nil && slices.Equal(got, tc.want) {
+				return
+			}
+			if tc.want != nil || !slices.ContainsFunc(got, func(line string) bool { return strings.HasPrefix(line, tc.prefix) }) || (tc.prefix == "rules: " && len(got) != 1) {
+				t.Fatalf("drift = %q, want %q or %q", got, tc.want, tc.prefix)
+			}
+		})
+	}
+}
+
 // driftRunnerConfigText is the gate runner's config.yml the compare reads: the
 // label its jobs run on and the container options it passes.
 func driftRunnerConfigText(label, options string) string {

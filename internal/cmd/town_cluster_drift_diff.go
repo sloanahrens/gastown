@@ -191,6 +191,10 @@ func (w *driftWalk) list(path string, rendered, live []any) {
 			return
 		}
 	}
+	// The root rules list compares as a set; a nested rules list stays positional (gt-shtsqb).
+	if path == "rules" {
+		rendered, live = driftSortRules(rendered), driftSortRules(live)
+	}
 	// A positional list's length is part of its value: a live command with one
 	// extra argument runs something the render never named, and is drift even
 	// though that entry alone is live-only (gt-jqfk62).
@@ -201,6 +205,43 @@ func (w *driftWalk) list(path string, rendered, live []any) {
 	for i, entry := range rendered {
 		w.value(path+"["+strconv.Itoa(i)+"]", entry, live[i])
 	}
+}
+
+// driftSortRules returns rules ordered by each rule's key, so a Role or
+// ClusterRole whose grants come in another order is not drift. The key is its
+// apiGroups, resources, resourceNames, nonResourceURLs and verbs, each sorted and
+// comma-joined and the five pipe-joined; the verbs come last so a rule whose
+// verbs changed keeps its place among rules with other resources. A printed index
+// is the sorted position, and the exceptions file holds no entry today
+// (exceptions: []), so no path moves. A non-object entry keeps the order.
+func driftSortRules(rules []any) []any {
+	for _, rule := range rules {
+		if _, ok := rule.(map[string]any); !ok {
+			return rules
+		}
+	}
+	sorted := slices.Clone(rules)
+	slices.SortStableFunc(sorted, func(a, b any) int {
+		return strings.Compare(driftRuleKey(a.(map[string]any)), driftRuleKey(b.(map[string]any)))
+	})
+	return sorted
+}
+
+// driftRuleKey is one rule's key for driftSortRules.
+func driftRuleKey(rule map[string]any) string {
+	fields := make([]string, 0, 5)
+	for _, name := range []string{"apiGroups", "resources", "resourceNames", "nonResourceURLs", "verbs"} {
+		var texts []string
+		entries, _ := rule[name].([]any)
+		for _, entry := range entries {
+			if text, ok := entry.(string); ok {
+				texts = append(texts, text)
+			}
+		}
+		slices.Sort(texts)
+		fields = append(fields, strings.Join(texts, ","))
+	}
+	return strings.Join(fields, "|")
 }
 
 // keyedList matches entries by the field that identifies them, so an order the
