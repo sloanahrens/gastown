@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -369,5 +370,56 @@ func TestParseUndropRefusal(t *testing.T) {
 		if strings.Join(got, ",") != strings.Join(c.want, ",") {
 			t.Errorf("parseUndropRefusal(%q) = %q, want %q", c.msg, got, c.want)
 		}
+	}
+}
+
+// resetOnce leases one database, releases it through a reset that takes d and
+// returns resetErr, and returns the pool and its times.
+func resetOnce(t *testing.T, d time.Duration, resetErr error) (*doltDBPool, doltPoolTimes) {
+	t.Helper()
+	p, _ := newFakeDoltPool(t, 4, 0)
+	p.reset = func(*doltPoolEntry, string) error { time.Sleep(d); return resetErr } //testpolicy:allow no-sleep — fake time inside the synctest bubble
+	e, err := p.acquire(leaseInit, "TestResetter", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		if err := p.release(e); (err != nil) != (resetErr != nil) {
+			t.Fatalf("release = %v, want failure %v", err, resetErr != nil)
+		}
+	})
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p, p.times
+}
+
+// TestDoltPoolTimesCountReset: a 2s reset adds 2s and one reset.
+func TestDoltPoolTimesCountReset(t *testing.T) {
+	t.Parallel()
+	if _, got := resetOnce(t, 2*time.Second, nil); got.reset != 2*time.Second || got.resets != 1 {
+		t.Errorf("times after a 2s reset = %v, want 2s and 1 reset", got)
+	}
+}
+
+// TestDoltPoolTimesCountAFailedReset: a failed reset still took its time, so a
+// failed 3s reset adds 3s and one reset.
+func TestDoltPoolTimesCountAFailedReset(t *testing.T) {
+	t.Parallel()
+	_, got := resetOnce(t, 3*time.Second, errors.New("reset left uncommitted changes"))
+	if got.reset != 3*time.Second || got.resets != 1 {
+		t.Errorf("times after a failed 3s reset = %v, want 3s and 1 reset", got)
+	}
+}
+
+// TestDoltPoolClosingLineCarriesTheTimes: the line releaseDoltPool prints ends
+// with the times.
+func TestDoltPoolClosingLineCarriesTheTimes(t *testing.T) {
+	t.Parallel()
+	p, _ := resetOnce(t, 2*time.Second, nil)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	want := "testutil: Dolt test pool: 1 leases (0 of a returned database), at most 1 at once, of 0 bd init, 4 spare and 0 SQL databases; built 0s, leases waited 0s, 1 resets took 2s"
+	if got := p.report(); got != want {
+		t.Errorf("closing line = %q, want %q", got, want)
 	}
 }
