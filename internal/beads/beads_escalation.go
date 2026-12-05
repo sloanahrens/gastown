@@ -141,12 +141,26 @@ func FormatEscalationDescription(title string, fields *EscalationFields) string 
 	return strings.Join(lines, "\n")
 }
 
+var escalationFieldKeys = map[string]bool{
+	"severity": true, "reason": true, "source": true, "escalated_by": true, "escalated_at": true, "acked_by": true, "acked_at": true, "closed_by": true,
+	"closed_reason": true, "related_bead": true, "original_severity": true, "reescalation_count": true, "last_reescalated_at": true,
+	"last_reescalated_by": true, "fingerprint": true, "occurrences": true, "last_seen_at": true, "last_notified_at": true,
+}
+
+func isEscalationFieldLine(line string) bool {
+	colon := strings.Index(line, ":")
+	return colon != -1 && escalationFieldKeys[strings.ToLower(strings.TrimSpace(line[:colon]))]
+}
+
 // ParseEscalationFields extracts escalation fields from an issue's description.
+// A reason spans lines until one starts another field (a seat's "Severity: high")
+// or the description ends; blank lines inside are kept and trailing ones dropped.
 func ParseEscalationFields(description string) *EscalationFields {
 	fields := &EscalationFields{}
+	lines := strings.Split(description, "\n")
 
-	for _, line := range strings.Split(description, "\n") {
-		line = strings.TrimSpace(line)
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
 		if line == "" {
 			continue
 		}
@@ -162,11 +176,22 @@ func ParseEscalationFields(description string) *EscalationFields {
 			value = ""
 		}
 
+		if strings.EqualFold(key, "reason") {
+			reason := []string{value}
+			for next := i + 1; next < len(lines) && !isEscalationFieldLine(lines[next]); next++ {
+				reason = append(reason, lines[next])
+				i = next
+			}
+			for len(reason) > 1 && strings.TrimSpace(reason[len(reason)-1]) == "" {
+				reason = reason[:len(reason)-1]
+			}
+			fields.Reason = strings.Join(reason, "\n")
+			continue
+		}
+
 		switch strings.ToLower(key) {
 		case "severity":
 			fields.Severity = value
-		case "reason":
-			fields.Reason = value
 		case "source":
 			fields.Source = value
 		case "escalated_by":

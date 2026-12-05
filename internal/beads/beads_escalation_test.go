@@ -269,6 +269,32 @@ fingerprint: escalation-fp:abc123def456`,
 	}
 }
 
+// A reason's continuation lines survive the close/ack/re-escalate rewrite (gt-bcizpl).
+func TestParseEscalationFieldsKeepsAMultiLineReason(t *testing.T) {
+	t.Parallel()
+	multi := "git push failed\nTo http://example.invalid/gastown.git\n ! [rejected] main -> main"
+	tests := []struct{ name, desc, reason, severity, source string }{
+		{"three lines end at source", "severity: high\nreason: " + multi + "\nsource: patrol:witness", multi, "high", "patrol:witness"},
+		{"one line unchanged", "severity: low\nreason: Agent stuck for 1h\nsource: patrol:witness", "Agent stuck for 1h", "low", "patrol:witness"},
+		{"blank line inside kept", "reason: first paragraph\n\nsecond paragraph\nsource: daemon", "first paragraph\n\nsecond paragraph", "", "daemon"},
+		{"trailing blanks trimmed", "reason: only line\n\n\nsource: daemon", "only line", "", "daemon"},
+		{"field line ends reason", "reason: push failed\nSeverity: high\nsource: daemon", "push failed", "high", "daemon"},
+		{"round trip", FormatEscalationDescription("t", &EscalationFields{Severity: "high", Reason: multi, Source: "s"}), multi, "high", "s"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := ParseEscalationFields(tt.desc)
+			if got.Reason != tt.reason || got.Severity != tt.severity || got.Source != tt.source {
+				t.Errorf("got %q/%q/%q, want %q/%q/%q", got.Reason, got.Severity, got.Source, tt.reason, tt.severity, tt.source)
+			}
+			if tt.name == "round trip" && FormatEscalationDescription("t", got) != tt.desc {
+				t.Errorf("Format(Parse(Format)) = %q, want the original %q", FormatEscalationDescription("t", got), tt.desc)
+			}
+		})
+	}
+}
+
 func TestEscalationFieldsRoundTrip(t *testing.T) {
 	t.Parallel()
 	original := &EscalationFields{
