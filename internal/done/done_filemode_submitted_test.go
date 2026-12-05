@@ -1,7 +1,9 @@
 package done
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,13 +13,18 @@ import (
 // TestSubmittedAfterPushDropsAFailedPushEscalation: a push that succeeds after
 // a failed push drops the failure's escalation and keeps every other field.
 func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
-	seat, failed := &outbox.Escalation{Text: "HELP: a missing file"}, &outbox.Escalation{Text: failedPushEscalation + ": connection reset by peer"}
+	pushErr := errors.New("connection reset by peer")
+	seat := &outbox.Escalation{Text: "HELP: a missing file"}
+	failed := deferredAfterFailedPush(outbox.Result{}, pushErr).Escalation
+	seatThenFailed := deferredAfterFailedPush(outbox.Result{Escalation: seat}, pushErr).Escalation
+	seatHoldingSeparator := deferredAfterFailedPush(outbox.Result{Escalation: &outbox.Escalation{Text: "saw it\n\n" + failedPushEscalation}}, nil).Escalation
 	for name, tc := range map[string]struct{ in, want *outbox.Escalation }{
-		"the failed push alone":   {in: failed},
-		"a seat text in front":    {in: &outbox.Escalation{Text: seat.Text + "\n\n" + failed.Text}, want: seat},
-		"a seat text alone":       {in: seat, want: seat},
-		"the phrase mid-sentence": {in: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}, want: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}},
-		"no escalation":           {},
+		"the failed push alone":             {in: failed},
+		"a seat text in front":              {in: seatThenFailed, want: seat},
+		"a seat text alone":                 {in: seat, want: seat},
+		"a seat text holding the separator": {in: seatHoldingSeparator, want: &outbox.Escalation{Text: "saw it\n\n" + failedPushEscalation}},
+		"the phrase mid-sentence":           {in: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}, want: &outbox.Escalation{Text: "saw " + failedPushEscalation + " once"}},
+		"no escalation":                     {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -30,11 +37,17 @@ func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
 }
 
 // TestDeferredAfterFailedPushTextStartsWithTheFailedPushEscalation pins the
-// text withoutFailedPush recognizes to the one deferredAfterFailedPush writes.
+// text withoutFailedPush recognizes to the one deferredAfterFailedPush writes,
+// with and without a push error.
 func TestDeferredAfterFailedPushTextStartsWithTheFailedPushEscalation(t *testing.T) {
-	got := deferredAfterFailedPush(outbox.Result{}, nil)
-	if got.Escalation == nil || got.Escalation.Text != failedPushEscalation {
-		t.Fatalf("escalation = %+v, want text %q", got.Escalation, failedPushEscalation)
+	for name, pushErr := range map[string]error{"no push error": nil, "a push error": errors.New("connection reset by peer")} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := deferredAfterFailedPush(outbox.Result{}, pushErr)
+			if got.Escalation == nil || !strings.HasPrefix(got.Escalation.Text, failedPushEscalation) {
+				t.Fatalf("escalation = %+v, want text starting with %q", got.Escalation, failedPushEscalation)
+			}
+		})
 	}
 }
 
