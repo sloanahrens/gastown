@@ -143,6 +143,7 @@ func TestOpenShellOpsDeleteFailedCopyLogsOneLineAndStillDeletes(t *testing.T) {
 	if ok {
 		t.Error("record survived Delete after a failed copy")
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], openshellTestSession) || !strings.Contains(warnings[0], "copying its transcripts out failed") {
 		t.Fatalf("warnings = %q, want one line naming the sandbox", warnings)
 	}
@@ -203,6 +204,7 @@ func TestOpenShellOpsDeleteCopyDownloadsOnlyWhatTheCapKeeps(t *testing.T) {
 	if want := []string{"middle.jsonl", "new.jsonl"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("kept transcripts = %v, want %v", names, want)
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "stopped at the 10-byte cap") || !strings.Contains(warnings[0], "1 older files") {
 		t.Fatalf("warnings = %q, want one line saying the copy stopped at the cap", warnings)
 	}
@@ -242,6 +244,7 @@ func TestOpenShellOpsDeleteCopyLeavesOtherProjectFoldersOutOfTheCap(t *testing.T
 	if skipped != 0 {
 		t.Errorf("copy reports %d files cut by the cap, want none: other folders do not count", skipped)
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 0 {
 		t.Errorf("warnings = %q, want none", warnings)
 	}
@@ -296,6 +299,7 @@ func TestOpenShellOpsDeleteDownloadThatWritesNothingFailsTheCopy(t *testing.T) {
 	if callIndex(fake.Calls(), "delete") < 0 {
 		t.Fatalf("openshell calls = %v, want the sandbox deleted", fake.Calls())
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "copying its transcripts out failed") {
 		t.Fatalf("warnings = %q, want one line saying the copy failed", warnings)
 	}
@@ -319,6 +323,7 @@ func TestOpenShellOpsDeleteMalformedListingDownloadsNothing(t *testing.T) {
 	if callIndex(fake.Calls(), "download") >= 0 {
 		t.Fatalf("openshell calls = %v, want no download from a listing that does not parse", fake.Calls())
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "copying its transcripts out failed") {
 		t.Fatalf("warnings = %q, want one line saying the copy failed", warnings)
 	}
@@ -622,6 +627,7 @@ func TestOpenShellOpsDeleteCopyThatCannotMakeItsFolderFailsTheCopy(t *testing.T)
 	if got := downloadedRemotes(fake.Calls()); !reflect.DeepEqual(got, []string{top}) {
 		t.Errorf("downloads = %v, want only %s before the folder fails", got, top)
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "copying its transcripts out failed") {
 		t.Fatalf("warnings = %q, want one line saying the copy failed", warnings)
 	}
@@ -661,6 +667,7 @@ func TestOpenShellOpsDeleteCapRecordThatCannotBeWrittenFailsTheCopy(t *testing.T
 	if callIndex(fake.Calls(), "delete") < 0 {
 		t.Fatalf("openshell calls = %v, want the sandbox deleted", fake.Calls())
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "copying its transcripts out failed") || !strings.Contains(warnings[0], "recording the transcripts the cap left out") {
 		t.Fatalf("warnings = %q, want one line saying the cap record could not be written", warnings)
 	}
@@ -690,6 +697,7 @@ func TestOpenShellOpsDeleteCopyRefusesASizeThatOverflowsTheCap(t *testing.T) {
 	if got, want := downloadedRemotes(fake.Calls()), []string{small}; !reflect.DeepEqual(got, want) {
 		t.Errorf("downloads = %v, want only the transcript that fits the cap: %v", got, want)
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "1 older files") {
 		t.Fatalf("warnings = %q, want one line saying the cap left one file out", warnings)
 	}
@@ -713,6 +721,7 @@ func TestOpenShellOpsDeleteOfAGoneSandboxCopiesNothingAndWarnsNothing(t *testing
 	if callIndex(fake.Calls(), "download") >= 0 {
 		t.Fatalf("openshell calls = %v, want no download from a sandbox that is gone", fake.Calls())
 	}
+	warnings = nonMarkerWarnings(warnings)
 	if len(warnings) != 0 {
 		t.Fatalf("warnings = %q, want none for a sandbox that is already gone", warnings)
 	}

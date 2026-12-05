@@ -1017,3 +1017,15 @@ func writeOpsRecord(t *testing.T, b *openshellBackend) {
 		t.Fatal(err)
 	}
 }
+
+// nonMarkerWarnings drops the ended-marker line every seat delete logs, so a
+// test of another warning counts only the lines it is about.
+func nonMarkerWarnings(warnings []string) []string {
+	out := make([]string, 0, len(warnings))
+	for _, w := range warnings {
+		if !strings.Contains(w, " ended: marker ") {
+			out = append(out, w)
+		}
+	}
+	return out
+}
