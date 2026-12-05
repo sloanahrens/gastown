@@ -142,6 +142,7 @@ type doltDBPool struct {
 	db          *sql.DB
 
 	leases, reuses, inUse, peak int
+	times                       doltPoolTimes
 	reclaimErrs                 []error // failed resets of reclaimed bd init leases
 }
 
@@ -395,9 +396,13 @@ func (p *doltDBPool) recordHead(e *doltPoolEntry) error {
 // release resets e to its head and ends its lease. An entry that cannot be
 // reset is never leased again, and the error says why.
 func (p *doltDBPool) release(e *doltPoolEntry) error {
+	start := time.Now()
 	err := p.reset(e, e.head)
+	took := time.Since(start)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.times.reset += took
+	p.times.resets++
 	if err != nil {
 		err = fmt.Errorf("dolt test pool: returning %s (leased by %s) to the pool: %w", e.name, e.owner, err)
 		e.broken = err
@@ -636,6 +641,13 @@ func checkDoltPoolCatalog(p *doltDBPool) error {
 	return nil
 }
 
+// report is releaseDoltPool's first line: the pool's use, then its times. The
+// caller holds p.mu.
+func (p *doltDBPool) report() string {
+	return fmt.Sprintf("testutil: Dolt test pool: %d leases (%d of a returned database), at most %d at once, of %d bd init, %d spare and %d SQL databases; %s",
+		p.leases, p.reuses, p.peak, len(p.inits), len(p.spares), len(p.sql), p.times.line())
+}
+
 // releaseDoltPool checks the shared container's catalog (checkDoltPoolCatalog),
 // reports the pool's use, then forgets the pool. It runs while the container
 // is still up, just before it is terminated, and its error fails the package:
@@ -659,8 +671,7 @@ func releaseDoltPool() error {
 			}
 		}
 	}
-	fmt.Fprintf(os.Stderr, "testutil: Dolt test pool: %d leases (%d of a returned database), at most %d at once, of %d bd init, %d spare and %d SQL databases\n",
-		p.leases, p.reuses, p.peak, len(p.inits), len(p.spares), len(p.sql))
+	fmt.Fprintln(os.Stderr, p.report())
 	if len(stuck) > 0 {
 		sort.Strings(stuck)
 		fmt.Fprintf(os.Stderr, "testutil: Dolt test pool: %d bd init leases never ended, because their directory outlived the test: %s\n",
