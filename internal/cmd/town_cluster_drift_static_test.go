@@ -83,7 +83,7 @@ func TestTownClusterDriftStaticReportsAnRBACDifference(t *testing.T) {
 		resource string
 		path     string
 	}{
-		{resource: "clusterrole/gt-drift-reader", path: "rules[0].verbs"},
+		{resource: "clusterrole/gt-drift-reader", path: "rules[1].verbs"},
 		{resource: "rolebinding/sweep-runner", path: "subjects[0].name"},
 	}
 	for _, tc := range cases {
