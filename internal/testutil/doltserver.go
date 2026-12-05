@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -352,7 +353,7 @@ func containerStartError(ctx context.Context, ctr testcontainers.Container, err 
 // containerStartHooks is one container start plus what the retry does with a
 // failed one. Fields rather than direct calls so the wait and retry path is
 // testable with a fake (gt-jvve); the production set is in
-// runDoltContainerWithRetry.
+// doltContainerStartHooks.
 type containerStartHooks struct {
 	start  func(ctx context.Context) (testcontainers.Container, error)
 	settle func(ctx context.Context, ctr testcontainers.Container)
@@ -414,17 +415,43 @@ func noContainer(ctr testcontainers.Container) bool {
 	return false
 }
 
-// runDoltContainerWithRetry starts a Dolt container, retrying the transient
-// startup failures up to startupAttempts times.
-func runDoltContainerWithRetry(ctx context.Context) (testcontainers.Container, error) {
-	return retryContainerStart(ctx, containerStartHooks{
-		start:          runDoltContainer,
+// timedContainerStart wraps start so every call writes one line to w with how
+// long it took, at 10ms resolution: "testutil: Dolt container ready in <d>" on
+// success, "testutil: Dolt container start failed after <d>" on an error. A
+// retried start prints one line per attempt. It returns start's container and
+// error unchanged.
+func timedContainerStart(w io.Writer, now func() time.Time, start func(context.Context) (testcontainers.Container, error)) func(context.Context) (testcontainers.Container, error) {
+	return func(ctx context.Context) (testcontainers.Container, error) {
+		began := now()
+		ctr, err := start(ctx)
+		took := now().Sub(began).Round(10 * time.Millisecond)
+		if err != nil {
+			fmt.Fprintf(w, "testutil: Dolt container start failed after %s\n", took)
+			return ctr, err
+		}
+		fmt.Fprintf(w, "testutil: Dolt container ready in %s\n", took)
+		return ctr, nil
+	}
+}
+
+// doltContainerStartHooks is runDoltContainerWithRetry's hook set: the start it
+// is given, timed to w, plus the retry's settle, reap, logs and sleep hooks.
+func doltContainerStartHooks(w io.Writer, now func() time.Time, start func(context.Context) (testcontainers.Container, error)) containerStartHooks {
+	return containerStartHooks{
+		start:          timedContainerStart(w, now, start),
 		settle:         settleDoltContainer,
 		reap:           reapFailedContainer,
 		logs:           containerLogTail,
 		sleep:          time.Sleep,
 		attemptTimeout: startAttemptTimeout,
-	})
+	}
+}
+
+// runDoltContainerWithRetry starts a Dolt container, retrying the transient
+// startup failures up to startupAttempts times. Every attempt logs its duration
+// to stderr.
+func runDoltContainerWithRetry(ctx context.Context) (testcontainers.Container, error) {
+	return retryContainerStart(ctx, doltContainerStartHooks(os.Stderr, time.Now, runDoltContainer))
 }
 
 // terminateContainer stops and removes ctr, bounded by terminateTimeout.
