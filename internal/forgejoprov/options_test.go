@@ -382,3 +382,26 @@ func TestRunbookNamesViewerScopes(t *testing.T) {
 		t.Errorf("the runbook's role list does not name the viewer's scopes: want %q", want)
 	}
 }
+
+// TestRunbookNamesReleaseRole checks the runbook names the release role's scopes
+// as the role table mints them and carries its grant command, on the text with
+// its whitespace collapsed; an unreadable runbook fails the test.
+func TestRunbookNamesReleaseRole(t *testing.T) {
+	t.Parallel()
+	scopes, known := RoleScopes("release")
+	if !known {
+		t.Fatalf("RoleScopes(release) reports no such role")
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "forgejo-runbook.md"))
+	if err != nil {
+		t.Fatalf("read the runbook: %v", err)
+	}
+	text := strings.Join(strings.Fields(string(raw)), " ")
+	want := "`release` `" + strings.Join(scopes, ",") + "`"
+	if !strings.Contains(text, want) {
+		t.Errorf("the runbook's role list does not name the release role's scopes: want %q", want)
+	}
+	if want := "--role release --skip-tokens"; !strings.Contains(text, want) {
+		t.Errorf("the runbook does not carry the release grant command: want %q", want)
+	}
+}
