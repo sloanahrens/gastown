@@ -387,8 +387,16 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		if err != nil {
 			return err
 		}
+		// An absent object is every field absent, so no field path matches it; an
+		// entry whose path is driftAbsentPath explains the whole absence instead,
+		// and only while the object stays absent. Its lines print explained and
+		// count as no difference; an absent object with no such entry stays drift.
+		explainedAbsent := absent && driftAbsentExplained(target.exceptionObject(), exceptions)
 		unexplained, explained := lines, []string(nil)
-		if !absent {
+		switch {
+		case explainedAbsent:
+			unexplained, explained = nil, lines
+		case !absent:
 			unexplained, explained = filterExplained(lines, target.exceptionObject(), exceptions)
 		}
 		for _, line := range unexplained {
@@ -397,7 +405,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		for _, line := range explained {
 			fmt.Fprintf(d.out, "%s: explained: %s\n", target.resource, line)
 		}
-		differed = differed || absent || len(unexplained) > 0
+		differed = differed || (absent && !explainedAbsent) || len(unexplained) > 0
 	}
 	// The Forgejo server's objects are read beside the rest, with the exceptions
 	// loaded above: a difference there is the same exit 1, and an object that

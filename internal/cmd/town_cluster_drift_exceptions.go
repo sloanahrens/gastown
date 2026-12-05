@@ -20,6 +20,10 @@ const driftExceptionDateLayout = "2006-01-02"
 // it, so "ClusterRole//gt-sweep-reader" and "Role/gt/gt-update" both have three.
 const driftExceptionObjectParts = 3
 
+// driftAbsentPath is the path an entry names to explain an object the cluster
+// does not hold at all: a static object the operator ruled to leave unapplied.
+const driftAbsentPath = "(absent)"
+
 // driftException is one live difference the operator has explained: the object
 // as "<Kind>/<namespace>/<name>", the path the compare prints, the owner who
 // decided the difference stands and why, and the last day the decision holds.
@@ -143,6 +147,13 @@ func exceptionExplains(exceptions []driftException, object, path string) bool {
 		}
 	}
 	return false
+}
+
+// driftAbsentExplained reports whether an exception explains object's absence:
+// an entry of that object whose path is driftAbsentPath. An entry for another
+// object, or one whose path is a field, explains no absence.
+func driftAbsentExplained(object string, exceptions []driftException) bool {
+	return exceptionExplains(exceptions, object, driftAbsentPath)
 }
 
 // driftLinePath is the JSON path a compare line names: the text before the

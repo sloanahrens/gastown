@@ -212,8 +212,8 @@ func (w *driftWalk) list(path string, rendered, live []any) {
 // apiGroups, resources, resourceNames, nonResourceURLs and verbs, each sorted and
 // comma-joined and the five pipe-joined; the verbs come last so a rule whose
 // verbs changed keeps its place among rules with other resources. A printed index
-// is the sorted position, and the exceptions file holds no entry today
-// (exceptions: []), so no path moves. A non-object entry keeps the order.
+// is the sorted position; the checked-in entries name whole absent objects, not a
+// rules path, so no path moves. A non-object entry keeps the order.
 func driftSortRules(rules []any) []any {
 	for _, rule := range rules {
 		if _, ok := rule.(map[string]any); !ok {
