@@ -581,6 +581,21 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 	if err != nil {
 		return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
 	}
+	// A landed file-mode seat's gt done returns before done.Run, so the landing
+	// records the turn before measuring: the re-read hook is empty, cleanup decides (gt-a58nn4).
+	if landing.Landed && sandboxed {
+		if err := h.recordLandedTurn(rig, name, landing.BeadID); err != nil {
+			return sandboxSeatEnd{}, "cannot record its landed turn end: " + err.Error()
+		}
+		fields, err = h.seatAgentFields(rig, name)
+		if err != nil {
+			return sandboxSeatEnd{}, err.Error()
+		}
+		hookBead, err = h.sandboxSeatWorkBead(rig, name)
+		if err != nil {
+			return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
+		}
+	}
 	// The seat's branch is its sandbox record's. With no record, or one that
 	// names no branch, the landed branch stands in only when the intent record
 	// names the landed bead. A record that names another bead leaves the branch

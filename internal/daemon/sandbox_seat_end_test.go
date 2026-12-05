@@ -780,6 +780,61 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 	}
 }
 
+// TestEndFinishedSandboxSeatRecordsALandedFileSeatsTurn: a file-mode gt done returns before done.Run, so the landing records its turn end (gt-a58nn4).
+func TestEndFinishedSandboxSeatRecordsALandedFileSeatsTurn(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name          string
+		landedTurnEnd func(string, intent.Seat, string, time.Time) error
+		wantRemoved   bool
+		wantLog       string
+	}{
+		{"a landed file seat with no turn facts is ended and its record reads clean", nil, true,
+			"removed its host directories: the seat is finished"},
+		{"a record that cannot be written keeps the seat",
+			func(string, intent.Seat, string, time.Time) error { return errors.New("not writable") }, false,
+			"cannot record its landed turn end: not writable"},
+		{"a record the recorder leaves unreadable keeps the seat",
+			func(townRoot string, seat intent.Seat, _ string, _ time.Time) error {
+				return os.WriteFile(seat.Path(townRoot), []byte("{not json"), 0o600)
+			}, false, "cannot read its intent record"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
+			seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
+			if _, err := intent.Update(f.town, seat, func(r *intent.Record) error {
+				r.Agent, r.Desired = endSandboxIn, intent.DesiredStop
+				r.SlungBead, r.SlungAt = endBead, testEpoch
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			f.host.landedTurnEnd = tt.landedTurnEnd
+			landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
+			if removed := f.host.endFinishedSandboxSeat(endRig, endPolecat, landed); removed != tt.wantRemoved {
+				t.Errorf("removed = %v, want %v: %s", removed, tt.wantRemoved, logs.String())
+			}
+			if !strings.Contains(logs.String(), tt.wantLog) {
+				t.Errorf("log = %s, want it to carry %q", logs.String(), tt.wantLog)
+			}
+			if !tt.wantRemoved {
+				return // a kept seat's record may be the one the recorder left unreadable
+			}
+			rec, err := intent.Read(f.town, seat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rec.CleanupStatus != string(polecat.CleanupClean) || rec.TurnState != string(beads.AgentStateDone) {
+				t.Errorf("record reads %q/%q, want clean/done", rec.CleanupStatus, rec.TurnState)
+			}
+		})
+	}
+}
+
 // A landed seat whose gateway still holds its sandbox, with the ended marker
 // set, is ended at the landing (gt-0vb2fy). The seat end is the one the
 // after-landing hook runs. It calls the record deleter once with the seat's
