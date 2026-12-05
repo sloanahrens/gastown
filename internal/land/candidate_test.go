@@ -2377,21 +2377,30 @@ func TestCandidateGateRecordsNoSilence(t *testing.T) {
 
 // TestCandidateEarlierRun: a candidate's verdict is read by SHA after the
 // landing that pushed it deleted the branch (gt-q6okcx). A red the run judged
-// is adopted with its job log tail and no push; a read still pending is the run
-// going; a pass, a failed read, an infrastructure red and a red whose run cannot
-// be read are no verdict, so the caller gates afresh.
+// is adopted with its job log tail and no push. A pending or absent status is
+// held only for a young running run (gt-aguy3b); a stale or queued run, no run,
+// an unreadable run, a pass, a failed read, an infrastructure red and a red
+// whose run cannot be read are no verdict, so the caller gates afresh.
 func TestCandidateEarlierRun(t *testing.T) {
 	t.Parallel()
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	wf := GateWorkflow{Name: "ci", Job: "gate"}
+	pending := []forgejo.CommitStatus{status(forgejo.StatePending, wf.Context())}
 	red := []forgejo.CommitStatus{status(forgejo.StateFailure, wf.Context())}
 	refused := errors.New("connection refused")
+	now := time.Date(2026, 12, 5, 18, 0, 0, 0, time.UTC)
+	recent := now.Add(-5 * time.Minute).Format(time.RFC3339)
+	stale := now.Add(-41 * time.Minute).Format(time.RFC3339)
+	running := func(id int64, started string) []forgejo.ActionRun {
+		return []forgejo.ActionRun{{ID: id, CommitSHA: sha, Status: forgejo.RunStatusRunning, Started: started}}
+	}
 	tests := []struct {
 		name      string
 		client    *fakeForgejo
 		wantOK    bool
 		wantState CandidateState
 		wantTail  string
+		wantRunID int64
 		// wantErr is the error the result must carry, wrapped; nil means none.
 		wantErr error
 	}{
@@ -2401,9 +2410,23 @@ func TestCandidateEarlierRun(t *testing.T) {
 				jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}},
 				log:  gateJobLog("⭐ Run Main actions/checkout@v4", "make gate", "--- FAIL: TestThing")},
 			wantOK: true, wantState: CandidateFailed, wantTail: "--- FAIL: TestThing"},
-		{name: "a pending read is the run still going",
-			client: &fakeForgejo{statuses: []forgejo.CommitStatus{status(forgejo.StatePending, wf.Context())}},
-			wantOK: true, wantState: CandidateSilent, wantErr: ErrCIStillRunning},
+		{name: "a pending status with a young running run is held",
+			client: &fakeForgejo{statuses: pending, runs: running(7, recent)},
+			wantOK: true, wantState: CandidateSilent, wantRunID: 7, wantErr: ErrCIStillRunning},
+		{name: "a pending status with a running run past the bound is no verdict",
+			client: &fakeForgejo{statuses: pending, runs: running(7, stale)}},
+		{name: "an absent status with a young running run is held",
+			client: &fakeForgejo{runs: running(8, recent)},
+			wantOK: true, wantState: CandidateSilent, wantRunID: 8, wantErr: ErrCIStillRunning},
+		{name: "an absent status with no run is no verdict",
+			client: &fakeForgejo{}},
+		{name: "a pending status with a running run started unreadably is no verdict",
+			client: &fakeForgejo{statuses: pending, runs: running(9, "")}},
+		{name: "a pending status with a waiting run is no verdict",
+			client: &fakeForgejo{statuses: pending,
+				runs: []forgejo.ActionRun{{ID: 10, CommitSHA: sha, Status: forgejo.RunStatusWaiting, Started: recent}}}},
+		{name: "a pending status whose run list fails is no verdict",
+			client: &fakeForgejo{statuses: pending, runsErr: refused}},
 		{name: "a pass is never adopted",
 			client: &fakeForgejo{statuses: []forgejo.CommitStatus{status(forgejo.StateSuccess, wf.Context())}}},
 		{name: "a status read that fails is no verdict",
@@ -2418,7 +2441,9 @@ func TestCandidateEarlierRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, ok := fastGate(tt.client).earlier(context.Background(), wf, sha)
+			gate := fastGate(tt.client)
+			gate.Now = func() time.Time { return now }
+			res, ok := gate.earlier(context.Background(), wf, sha)
 			if ok != tt.wantOK || res.State != tt.wantState || res.SHA != sha || res.Context != wf.Context() || res.Pushed {
 				t.Fatalf("earlier() = %+v, ok %v; want SHA %s as %s, State %v, ok %v, no push",
 					res, ok, shortSHA(sha), wf.Context(), tt.wantState, tt.wantOK)
@@ -2431,8 +2456,8 @@ func TestCandidateEarlierRun(t *testing.T) {
 			}
 			if tt.wantErr == ErrCIStillRunning {
 				var still *StillRunningError
-				if !errors.As(res.Err, &still) || still.RunID != 0 || strings.Contains(res.Err.Error(), "run 0") {
-					t.Fatalf("err = %v; want a *StillRunningError on %s naming no run", res.Err, shortSHA(sha))
+				if !errors.As(res.Err, &still) || still.RunID != tt.wantRunID {
+					t.Fatalf("err = %v; want a *StillRunningError on %s naming run %d", res.Err, shortSHA(sha), tt.wantRunID)
 				}
 			}
 			if tt.client.polls != 1 {
