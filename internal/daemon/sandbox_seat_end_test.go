@@ -2045,6 +2045,8 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 		// recordWorkBead seeds the work bead the seat's intent record names, so a
 		// row can test the hook the record holds.
 		recordWorkBead string
+		// recordTurn seeds the turn state the seat's intent record holds.
+		recordTurn string
 	}{
 		{
 			name:  "a done seat with no READY block is ended",
@@ -2087,7 +2089,8 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 			// only names the seat the offer resolves.
 			name:  "a seat that still hooks the landed bead is offered and kept by the hook",
 			state: string(beads.AgentStateWorking), hook: endBead, recordWorkBead: endBead,
-			wantLog: "kept: hook_bead=" + endBead + " is still set",
+			recordTurn: string(beads.AgentStateStuck),
+			wantLog:    "kept: hook_bead=" + endBead + " is still set",
 		},
 		{
 			name:  "a seat whose record hooks another bead is not offered",
@@ -2107,6 +2110,9 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 			f.retire(intent.DesiredStop)
 			if tt.recordWorkBead != "" {
 				seedRecordWorkBead(t, f.town, tt.recordWorkBead)
+			}
+			if tt.recordTurn != "" {
+				writeSeatRecordFacts(t, f.town, endRig, endPolecat, f.seatFields, tt.recordTurn)
 			}
 			dirs := f.seatDirs()
 			f.seedSandboxBranch()
