@@ -174,27 +174,56 @@ func TestAwaitDoltReadyDoesNotSpendThePollBudgetInRealTime(t *testing.T) {
 func TestTimedContainerStartWritesItsLine(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
+		name string
 		took time.Duration
 		ctr  testcontainers.Container
 		err  error
 		want string
 	}{
-		{3234 * time.Millisecond, &testcontainers.DockerContainer{}, nil, "testutil: Dolt container ready in 3.23s\n"},
-		{1500 * time.Millisecond, &testcontainers.DockerContainer{}, errors.New("port not found"), "testutil: Dolt container start failed after 1.5s\n"},
-		{1500 * time.Millisecond, nil, errors.New("port not found"), "testutil: Dolt container start failed after 1.5s\n"},
+		{"success says ready", 3234 * time.Millisecond, &testcontainers.DockerContainer{}, nil, "testutil: Dolt container ready in 3.23s\n"},
+		{"failure says it failed", 1500 * time.Millisecond, &testcontainers.DockerContainer{}, errors.New("port not found"), "testutil: Dolt container start failed after 1.5s\n"},
+		{"failure with a nil container still says one line", 1500 * time.Millisecond, nil, errors.New("port not found"), "testutil: Dolt container start failed after 1.5s\n"},
 	}
 	for _, tt := range tests {
-		clock := []time.Time{{}, time.Time{}.Add(tt.took)}
-		now := func() time.Time {
-			next := clock[0]
-			clock = clock[1:]
-			return next
-		}
-		var out bytes.Buffer
-		ctr, err := timedContainerStart(&out, now, func(context.Context) (testcontainers.Container, error) { return tt.ctr, tt.err })(context.Background())
-		if ctr != tt.ctr || err != tt.err || out.String() != tt.want {
-			t.Fatalf("start = (%v, %v), line %q; want (%v, %v), line %q", ctr, err, out.String(), tt.ctr, tt.err, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			clock := []time.Time{{}, time.Time{}.Add(tt.took)}
+			now := func() time.Time {
+				next := clock[0]
+				clock = clock[1:]
+				return next
+			}
+			var out bytes.Buffer
+			ctr, err := timedContainerStart(&out, now, func(context.Context) (testcontainers.Container, error) { return tt.ctr, tt.err })(context.Background())
+			if ctr != tt.ctr || err != tt.err || out.String() != tt.want {
+				t.Fatalf("%s: start = (%v, %v), line %q; want (%v, %v), line %q", tt.name, ctr, err, out.String(), tt.ctr, tt.err, tt.want)
+			}
+		})
+	}
+}
+
+// TestDoltContainerStartHooksTimeTheStart holds runDoltContainerWithRetry's
+// hook set to the timer: retryContainerStart over doltContainerStartHooks
+// writes the ready line for the start it runs. It fails if the production hooks
+// stop wrapping the start in timedContainerStart.
+func TestDoltContainerStartHooksTimeTheStart(t *testing.T) {
+	t.Parallel()
+	clock := []time.Time{{}, time.Time{}.Add(2 * time.Second)}
+	now := func() time.Time {
+		next := clock[0]
+		clock = clock[1:]
+		return next
+	}
+	want := &testcontainers.DockerContainer{}
+	var out bytes.Buffer
+	got, err := retryContainerStart(context.Background(), doltContainerStartHooks(&out, now,
+		func(context.Context) (testcontainers.Container, error) { return want, nil }))
+	if err != nil || got != want {
+		t.Fatalf("start = (%v, %v), want (%v, nil)", got, err, want)
+	}
+	wantLine := "testutil: Dolt container ready in 2s\n"
+	if out.String() != wantLine {
+		t.Fatalf("line = %q, want %q: the production hooks do not time the start", out.String(), wantLine)
 	}
 }
 

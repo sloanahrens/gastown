@@ -415,7 +415,11 @@ func noContainer(ctr testcontainers.Container) bool {
 	return false
 }
 
-// timedContainerStart wraps start to write one line to w with how long each call took.
+// timedContainerStart wraps start so every call writes one line to w with how
+// long it took, at 10ms resolution: "testutil: Dolt container ready in <d>" on
+// success, "testutil: Dolt container start failed after <d>" on an error. A
+// retried start prints one line per attempt. It returns start's container and
+// error unchanged.
 func timedContainerStart(w io.Writer, now func() time.Time, start func(context.Context) (testcontainers.Container, error)) func(context.Context) (testcontainers.Container, error) {
 	return func(ctx context.Context) (testcontainers.Container, error) {
 		began := now()
@@ -430,17 +434,24 @@ func timedContainerStart(w io.Writer, now func() time.Time, start func(context.C
 	}
 }
 
-// runDoltContainerWithRetry starts a Dolt container, retrying the transient
-// startup failures up to startupAttempts times.
-func runDoltContainerWithRetry(ctx context.Context) (testcontainers.Container, error) {
-	return retryContainerStart(ctx, containerStartHooks{
-		start:          timedContainerStart(os.Stderr, time.Now, runDoltContainer),
+// doltContainerStartHooks is runDoltContainerWithRetry's hook set: the start it
+// is given, timed to w, plus the retry's settle, reap, logs and sleep hooks.
+func doltContainerStartHooks(w io.Writer, now func() time.Time, start func(context.Context) (testcontainers.Container, error)) containerStartHooks {
+	return containerStartHooks{
+		start:          timedContainerStart(w, now, start),
 		settle:         settleDoltContainer,
 		reap:           reapFailedContainer,
 		logs:           containerLogTail,
 		sleep:          time.Sleep,
 		attemptTimeout: startAttemptTimeout,
-	})
+	}
+}
+
+// runDoltContainerWithRetry starts a Dolt container, retrying the transient
+// startup failures up to startupAttempts times. Every attempt logs its duration
+// to stderr.
+func runDoltContainerWithRetry(ctx context.Context) (testcontainers.Container, error) {
+	return retryContainerStart(ctx, doltContainerStartHooks(os.Stderr, time.Now, runDoltContainer))
 }
 
 // terminateContainer stops and removes ctr, bounded by terminateTimeout.
