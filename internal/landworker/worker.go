@@ -2171,7 +2171,7 @@ func (w *Worker) infraFailure(id, stage string, err error, rep *Report) {
 	if !st.until.IsZero() && !w.now().Before(st.until) {
 		// The park ran out (only a clock that jumped past it gets here): this
 		// failure is a new run and is as loud as the first.
-		st.failures, st.ciSilences, st.escalated, st.failingEscalated, st.pendingGate = 0, 0, false, false, ""
+		st.failures, st.ciSilences, st.escalated, st.failingEscalated = 0, 0, false, false
 		st.parked = false
 		delete(st.annotated, "infra")
 	}

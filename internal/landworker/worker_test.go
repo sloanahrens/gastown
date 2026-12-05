@@ -1589,15 +1589,16 @@ func TestClassifyCISilenceIsInfrastructure(t *testing.T) {
 // clears it, and the error is not counted as a CI silence (gt-bbh235).
 func TestWorkerCarriesAStillRunningGateToTheNextAttempt(t *testing.T) {
 	t.Parallel()
-	running := func() error { return &land.StillRunningError{SHA: "abc", RunID: 7} }
+	running := func(sha string) error { return &land.StillRunningError{SHA: sha, RunID: 7} }
 	for _, tc := range []struct {
 		name string
 		errs []error // nil lands
 		want []string
 	}{
-		{"carried", []error{running(), nil}, []string{"", "abc"}},
-		{"cleared after a landing", []error{running(), nil, nil}, []string{"", "abc", ""}},
-		{"not a CI silence", []error{running()}, []string{""}},
+		{"carried", []error{running("abc"), nil}, []string{"", "abc"}},
+		{"cleared after a landing", []error{running("abc"), nil, nil}, []string{"", "abc", ""}},
+		{"not a CI silence", []error{running("abc")}, []string{""}},
+		{"still running after the park expired", []error{running("abc"), running("def"), nil}, []string{"", "abc", "def"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
