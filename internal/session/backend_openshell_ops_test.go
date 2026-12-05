@@ -324,9 +324,11 @@ func TestOpenShellOpsDeleteRemovesTheSandboxAndItsRecord(t *testing.T) {
 	if err := b.Delete(openshellTestSession); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	// The sandbox holds no transcript, so the copy lists it and downloads
-	// nothing; its denial lines and peak row are read before it goes.
+	// The ended marker is read first, then the sandbox holds no transcript, so
+	// the copy lists it and downloads nothing; its denial lines and peak row are
+	// read before it goes.
 	want := [][]string{
+		sandboxExec("sh", "-c", endedMarkerTextScript),
 		{"openshell", "sandbox", "exec", "-n", openshellTestSession, "--no-tty", "--no-login-shell", "--", "find", sandboxProjectsDir, "-type", "f", "-name", "*.jsonl", "-printf", `%T@ %s %p\n`},
 		{"openshell", "logs", openshellTestSession, "--since", "24h", "--source", "sandbox", "-n", "2000"},
 		sandboxExec(seatPeakArgv...),
@@ -337,6 +339,74 @@ func TestOpenShellOpsDeleteRemovesTheSandboxAndItsRecord(t *testing.T) {
 	}
 	if _, ok, _ := ReadSandboxRecord(b.townRoot, openshellTestSession); ok {
 		t.Fatal("record survived Delete")
+	}
+}
+
+// TestDeleteSeatSandbox: every seat delete logs how the seat ended, read from
+// its ended marker before the sandbox that holds it goes. The marker's text is
+// logged in full, a failed read is named "marker unread" and never stops the
+// delete, and a sandbox that is already gone logs nothing (gt-s76jzi).
+func TestDeleteSeatSandbox(t *testing.T) {
+	t.Parallel()
+	const markerText = "1700000000 1 2"
+	tests := []struct {
+		name      string
+		marker    string
+		markerErr error
+		want      []string
+		contains  string
+	}{
+		{
+			name:   "the marker's text is logged in full",
+			marker: markerText + "\n",
+			want:   []string{`sandbox ` + openshellTestSession + ` ended: marker "` + markerText + `"`},
+		},
+		{
+			name:      "a failed read logs marker unread and the delete goes on",
+			markerErr: errors.New("gateway unreachable"),
+			contains:  "marker unread",
+		},
+		{
+			name:      "an already gone sandbox logs nothing",
+			markerErr: errors.New(`sandbox "` + openshellTestSession + `" not found`),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &sandbox.Fake{}
+			run := fake.Runner()
+			b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+			b.cli.Run = func(ctx context.Context, argv []string, stdin []byte, env []string) ([]byte, []byte, error) {
+				if slices.Contains(argv, endedMarkerTextScript) {
+					return []byte(tt.marker), nil, tt.markerErr
+				}
+				return run(ctx, argv, stdin, env)
+			}
+			warnings := seatPeakWarnings(b)
+			writeOpsRecord(t, b)
+
+			if err := b.Delete(openshellTestSession); err != nil {
+				t.Fatalf("Delete: %v", err)
+			}
+			switch {
+			case tt.want != nil:
+				if !slices.Equal(*warnings, tt.want) {
+					t.Fatalf("warnings = %q, want the single line %q", *warnings, tt.want)
+				}
+			case tt.contains != "":
+				if len(*warnings) != 1 || !strings.Contains((*warnings)[0], tt.contains) || !strings.Contains((*warnings)[0], openshellTestSession) {
+					t.Fatalf("warnings = %q, want one line naming the sandbox and %q", *warnings, tt.contains)
+				}
+			default:
+				if len(*warnings) != 0 {
+					t.Fatalf("warnings = %q, want none for an already gone sandbox", *warnings)
+				}
+			}
+			if _, ok, _ := ReadSandboxRecord(b.townRoot, openshellTestSession); ok {
+				t.Error("record survived Delete")
+			}
+		})
 	}
 }
 
