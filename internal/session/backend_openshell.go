@@ -865,6 +865,33 @@ func divergenceOf(g pushGit, branch, local, remote string) (divergence, error) {
 	return divergence{Branch: branch, Local: local, Remote: remote, MergeBase: base, LocalOnly: localOnly, RemoteOnly: remoteOnly}, nil
 }
 
+// publishedRef is the ref that records branch's last published tip on Forgejo.
+func publishedRef(branch string) string {
+	return "refs/gt/published/" + branch
+}
+
+// publishedGit is the part of *git.Git markPublished uses.
+type publishedGit interface {
+	Rev(ref string) (string, error)
+	UpdateRef(ref, commit string) error
+}
+
+// The production caller hands in *git.Git.
+var _ publishedGit = (*git.Git)(nil)
+
+// markPublished records branch's head as the tip the host last published to
+// Forgejo, so a later push can tell a superseded host tip from a lost one.
+func markPublished(g publishedGit, branch string) error {
+	head, err := g.Rev("refs/heads/" + branch)
+	if err == nil {
+		err = g.UpdateRef(publishedRef(branch), head)
+	}
+	if err != nil {
+		return fmt.Errorf("branch %s: mark published tip: %w", branch, err)
+	}
+	return nil
+}
+
 func (b *openshellBackend) Name() string     { return BackendOpenShell }
 func (b *openshellBackend) Tmux() *tmux.Tmux { return b.tmux }
 

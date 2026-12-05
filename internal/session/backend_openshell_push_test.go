@@ -279,3 +279,56 @@ func TestPushDivergedRefusedWhenCherryFails(t *testing.T) {
 		})
 	}
 }
+
+// fakePublishedGit answers Rev from revs and records each UpdateRef call.
+type fakePublishedGit struct {
+	revs              map[string]string
+	revErr, updateErr error
+	updates           []string
+}
+
+func (f *fakePublishedGit) Rev(ref string) (string, error) { return f.revs[ref], f.revErr }
+
+func (f *fakePublishedGit) UpdateRef(ref, commit string) error {
+	f.updates = append(f.updates, ref+"="+commit)
+	return f.updateErr
+}
+
+// markPublished records the branch head at refs/gt/published/<branch>; a second
+// call after the head moved moves it, a Rev failure writes nothing, and an
+// UpdateRef failure returns its error (gt-bk46k4).
+func TestMarkPublished(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, head, second string
+		revErr, updateErr  error
+		wantErr            string
+		want               []string
+	}{
+		{"sets_the_ref_to_the_head", "aaa", "", nil, nil, "", []string{"refs/gt/published/b=aaa"}},
+		{"second_call_sets_the_new_head", "aaa", "bbb", nil, nil, "", []string{"refs/gt/published/b=aaa", "refs/gt/published/b=bbb"}},
+		{"rev_failure_returns_and_writes_nothing", "", "", errors.New("rev failed"), nil, "branch b: mark published tip: rev failed", nil},
+		{"update_failure_returns_the_error", "aaa", "", nil, errors.New("update failed"), "branch b: mark published tip: update failed", []string{"refs/gt/published/b=aaa"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := &fakePublishedGit{revs: map[string]string{"refs/heads/b": tc.head}, revErr: tc.revErr, updateErr: tc.updateErr}
+			err := markPublished(g, "b")
+			if tc.second != "" {
+				g.revs["refs/heads/b"] = tc.second
+				err = markPublished(g, "b")
+			}
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("error = %v, want none", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want it to name %q", err, tc.wantErr)
+			}
+			if got, want := strings.Join(g.updates, ","), strings.Join(tc.want, ","); got != want {
+				t.Errorf("updates = %q, want %q", got, want)
+			}
+		})
+	}
+}
