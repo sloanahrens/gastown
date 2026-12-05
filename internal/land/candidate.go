@@ -341,6 +341,14 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 		return res
 	}
 	res.Context = wf.Context()
+	// A previous attempt may have left a gate still running on PendingGate: read
+	// its verdict before pushing, so a red it judged is this landing's and a run
+	// still going holds the landing with nothing pushed (gt-bvnowt).
+	if w.PendingGate != "" {
+		if prior, ok := g.earlier(ctx, wf, w.PendingGate); ok {
+			return prior
+		}
+	}
 	if err := g.push(wt, res.Branch, head); err != nil {
 		res.Err = err
 		return res
