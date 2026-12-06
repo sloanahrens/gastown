@@ -803,8 +803,8 @@ func otherRigRefusals(s Spec, sections map[string]string) []Refusal {
 //  9. a bead whose own sp-minutes label is at or over LintOptions'
 //     LintOverMinutes is refused, with the label, the setting and the split
 //     rule named; a label that does not read, or two that disagree, leaves the
-//     gate unrun and says so in Warnings, and a bead labeled size-ok or whose
-//     rung is none passes (gt-mtzx6s)
+//     gate unrun and says so in Warnings, and a rework bead labeled size-ok or
+//     whose rung is none passes (gt-mtzx6s, gt-530mb8)
 //  10. a bead carrying no sp-minutes label at all is refused when
 //     LintOptions.RequireEstimate asks for one, naming the two commands that
 //     write it; a bead whose label does not read, or whose labels disagree, is
@@ -998,13 +998,18 @@ func ownerSessionSize(s Spec, size string) bool {
 const (
 	minutesLabelPrefix = "sp-minutes:"
 	noneRungLabel      = "sp-rung:none"
+	// reworkLabel marks a bead sent back for rework. Only a rework bead can
+	// wear size-ok past the gate: the overseer's waiver is for a rework already
+	// built on its kept branch (gt-530mb8).
+	reworkLabel = "rework"
 )
 
 // storyPointsSizeRefusal is the size gate's verdict on a spec: the refusal when
 // the bead's own estimate says it is at or over overMinutes, false otherwise.
-// Off (overMinutes <= 0) reads no label. A bead labeled size-ok passes — the
-// overseer accepted its estimate — and so does one whose rung is none: no
-// estimate could be made, so no label can judge the size.
+// Off (overMinutes <= 0) reads no label. A rework bead labeled size-ok passes —
+// the overseer accepted its estimate — and so does one whose rung is none: no
+// estimate could be made, so no label can judge the size. A bead labeled
+// size-ok without rework is refused like any other.
 func storyPointsSizeRefusal(s Spec, overMinutes float64) (Refusal, bool) {
 	if !sizeGateApplies(s, overMinutes) {
 		return Refusal{}, false
@@ -1014,7 +1019,7 @@ func storyPointsSizeRefusal(s Spec, overMinutes float64) (Refusal, bool) {
 		return Refusal{}, false
 	}
 	return Refusal{Field: "size", Reason: fmt.Sprintf(
-		"%s is at or over lint_over_minutes %s: split the bead into beads under %s minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks %s with a comment passes)",
+		"%s is at or over lint_over_minutes %s: split the bead into beads under %s minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a rework bead the overseer marks %s with a comment passes, when its work is already built on its kept branch)",
 		label, minutesString(overMinutes), minutesString(overMinutes), sizeOkLabel)}, true
 }
 
@@ -1264,10 +1269,12 @@ func StoryPointsSizeGateWarning(s Spec, overMinutes float64) string {
 }
 
 // sizeGateApplies reports whether the size gate reads s at all: it is off at
-// zero or below, and a bead the overseer waived (size-ok) or one with no
-// estimate (sp-rung:none) is never judged by a label.
+// zero or below, and a bead with no estimate (sp-rung:none) is never judged by
+// a label. A bead the overseer waived (size-ok) is exempt only when it is also
+// a rework (gt-530mb8): size-ok on any other bead does not waive the gate.
 func sizeGateApplies(s Spec, overMinutes float64) bool {
-	return overMinutes > 0 && !s.HasLabel(sizeOkLabel) && !s.HasLabel(noneRungLabel)
+	waived := s.HasLabel(sizeOkLabel) && s.HasLabel(reworkLabel)
+	return overMinutes > 0 && !waived && !s.HasLabel(noneRungLabel)
 }
 
 // storyPointsMinutes reads the one sp-minutes:<n> label among labels. A label

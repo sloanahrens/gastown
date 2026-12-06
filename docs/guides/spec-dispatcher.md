@@ -37,7 +37,7 @@ lessons the lint cannot check.
 | the bead's own `sp-minutes` label is at or over `story_points.lint_over_minutes`, when that setting is above 0 | `size` |
 | Size says one worker, one landing | `size` |
 
-A bead the size gate passes — one labeled `size-ok`, one whose `sp-rung` is
+A bead the size gate passes — a rework labeled `size-ok`, one whose `sp-rung` is
 none, or one whose label does not read — is not refused; [the configuration
 reference](../reference.md) says what each case means for dispatch.
 

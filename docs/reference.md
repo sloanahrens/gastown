@@ -574,9 +574,10 @@ A bead with no text has no estimate, and a canceled run has none either.
   whose `sp-minutes` label is at or over this many minutes and says to split it
   (gt-mtzx6s). The check reads the label already on the bead and never estimates
   one itself. Zero, the default, is off, and lint changes nothing. A bead
-  labeled `size-ok`, or one whose `sp-rung` is none, passes; a label that cannot
-  be read (malformed, or two that disagree) passes with a `WARN` line saying the
-  gate did not run.
+  whose `sp-rung` is none passes, and so does a rework bead labeled `size-ok`
+  (gt-530mb8); a `size-ok` bead that is not a rework is refused. A label that
+  cannot be read (malformed, or two that disagree) passes with a `WARN` line
+  saying the gate did not run.
 
 - `auto_adopt` lets the weekly retrain adopt its proposed weights. Off, the
   default, the weekly run adopts by the rank rule alone, as before the key
