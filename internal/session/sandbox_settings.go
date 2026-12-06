@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/hooks"
 )
 
@@ -29,25 +28,15 @@ var pythonInterpreterRE = regexp.MustCompile(`^python(3(\.\d+)*)?$`)
 
 // renderSandboxSettings is the host's Claude settings for use inside a
 // sandbox: every hook that runs gt keeps its arguments and runs the image's gt;
-// the host-only python path guard is dropped; any other hook is an error, never
-// a silent drop. Everything outside "hooks" is copied.
+// the host-only python path guard is dropped; every hook command
+// hooks.FileModeDropsCommand names is dropped, because every sandbox seat reads
+// its assignment from TASK.md and no bead (gt-1m0kb F6, gt-d8wdny); any other
+// hook is an error, never a silent drop. Everything outside "hooks" is copied.
 //
 // A hooks structure it cannot inspect is an error for the same reason: a
 // malformed file must not pass host paths into the sandbox or lose hooks
 // without saying so.
 func renderSandboxSettings(raw []byte) ([]byte, error) {
-	return renderSandboxSettingsWith(raw, nil)
-}
-
-// renderSandboxSettingsForSeat is renderSandboxSettings for a seat whose
-// sandbox profile names beadAccess: a file-mode seat (bead_access files) also
-// drops every hook command hooks.FileModeDropsCommand names, because such a
-// seat reads no bead and the mail and stop hooks do (gt-1m0kb, F6). Any other
-// value, including the empty string, renders exactly as renderSandboxSettings.
-func renderSandboxSettingsForSeat(raw []byte, beadAccess string) ([]byte, error) {
-	if beadAccess != config.SandboxBeadAccessFiles {
-		return renderSandboxSettings(raw)
-	}
 	return renderSandboxSettingsWith(raw, hooks.FileModeDropsCommand)
 }
 

@@ -1,21 +1,13 @@
 package session
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/hooks"
 )
-
-// doltModeSettingsFixture is the dolt-mode seat's render of polecatHostSettings,
-// checked in so that the render is pinned to fixed bytes rather than to a
-// second call of the renderer under test.
-const doltModeSettingsFixture = "testdata/polecat_settings_dolt.golden.json"
 
 // openshellHostSettings is a host polecat settings.json: gt hooks at the
 // host's gt, the host-only python path guard, and keys outside "hooks".
@@ -123,32 +115,6 @@ func hookCommands(t *testing.T, settings []byte) map[string][]string {
 		}
 	}
 	return out
-}
-
-// assertDoltModeHookSet checks settings still hold every hook a dolt-mode seat
-// runs (gt-1m0kb F6), so a hook dropped from the render is caught even when the
-// fixture was rewritten to match it.
-func assertDoltModeHookSet(t *testing.T, settings []byte) {
-	t.Helper()
-	got := hookCommands(t, settings)
-	for _, guard := range polecatGuardCommands {
-		if !slices.Contains(got["PreToolUse"], guard) && !slices.Contains(got["PermissionRequest"], guard) {
-			t.Errorf("dolt-mode seat lost the guard %q", guard)
-		}
-	}
-	for _, want := range []struct {
-		event, command string
-	}{
-		{"SessionStart", "/usr/local/bin/gt prime --hook"},
-		{"PostToolUse", "/usr/local/bin/gt tap nudge-drain"},
-		{"Stop", "/usr/local/bin/gt tap polecat-stop-check"},
-		{"UserPromptSubmit", "/usr/local/bin/gt mail check --inject"},
-		{"UserPromptSubmit", "/usr/local/bin/gt mail inbox"},
-	} {
-		if !slices.Contains(got[want.event], want.command) {
-			t.Errorf("dolt-mode seat lost the %s hook %q, got %q", want.event, want.command, got[want.event])
-		}
-	}
 }
 
 func TestRenderSandboxSettingsKeepsGtHooksAndDropsOnlyThePathGuard(t *testing.T) {
@@ -313,17 +279,18 @@ func TestRewriteTownRootChangesWholePathsOnly(t *testing.T) {
 	}
 }
 
-// TestNoBeadAccessFileModeSeatSettingsDropMailAndKeepEveryGuard is the seat's
-// rendered hook set in file mode (gt-1m0kb F6): the mail check and the mail
-// inbox are gone, the stop hook follows hooks.FileModeDropsCommand, and every
-// guard, the prime hook and the nudge drain stay.
-func TestNoBeadAccessFileModeSeatSettingsDropMailAndKeepEveryGuard(t *testing.T) {
+// TestNoBeadAccessSeatSettingsDropMailAndKeepEveryGuard is the seat's rendered
+// hook set (gt-1m0kb F6, gt-d8wdny): every sandbox seat reads TASK.md and no
+// bead, so the mail check and the mail inbox are gone, the stop hook follows
+// hooks.FileModeDropsCommand, and every guard, the prime hook and the nudge
+// drain stay.
+func TestNoBeadAccessSeatSettingsDropMailAndKeepEveryGuard(t *testing.T) {
 	t.Parallel()
 	const stopCommand = "gt tap polecat-stop-check"
 	stopKept := !hooks.FileModeDropsCommand(stopCommand)
-	out, err := renderSandboxSettingsForSeat([]byte(polecatHostSettings), config.SandboxBeadAccessFiles)
+	out, err := renderSandboxSettings([]byte(polecatHostSettings))
 	if err != nil {
-		t.Fatalf("renderSandboxSettingsForSeat(files): %v", err)
+		t.Fatalf("renderSandboxSettings: %v", err)
 	}
 	got := hookCommands(t, out)
 
@@ -352,7 +319,7 @@ func TestNoBeadAccessFileModeSeatSettingsDropMailAndKeepEveryGuard(t *testing.T)
 	}
 	for _, guard := range polecatGuardCommands {
 		if !slices.Contains(got["PreToolUse"], guard) && !slices.Contains(got["PermissionRequest"], guard) {
-			t.Errorf("file-mode seat lost the guard %q", guard)
+			t.Errorf("seat lost the guard %q", guard)
 		}
 	}
 	for event, want := range map[string]string{
@@ -360,35 +327,7 @@ func TestNoBeadAccessFileModeSeatSettingsDropMailAndKeepEveryGuard(t *testing.T)
 		"PostToolUse":  "/usr/local/bin/gt tap nudge-drain",
 	} {
 		if !slices.Contains(got[event], want) {
-			t.Errorf("file-mode seat lost the %s hook %q, got %q", event, want, got[event])
+			t.Errorf("seat lost the %s hook %q, got %q", event, want, got[event])
 		}
-	}
-}
-
-// TestNoBeadAccessDoltModeSeatSettingsUnchanged pins that bead access other
-// than files renders the settings exactly as before (gt-1m0kb F6): byte for
-// byte the checked-in fixture, which holds the mail check, the mail inbox and
-// the stop hook intact. The hook-presence check runs against the fixture too,
-// so a hook edited out of both the render and the fixture still fails.
-func TestNoBeadAccessDoltModeSeatSettingsUnchanged(t *testing.T) {
-	t.Parallel()
-	want, err := os.ReadFile(doltModeSettingsFixture)
-	if err != nil {
-		t.Fatalf("reading the dolt-mode fixture: %v", err)
-	}
-	assertDoltModeHookSet(t, want)
-	for _, beadAccess := range []string{config.SandboxBeadAccessDolt, ""} {
-		t.Run("bead_access="+beadAccess, func(t *testing.T) {
-			t.Parallel()
-			got, err := renderSandboxSettingsForSeat([]byte(polecatHostSettings), beadAccess)
-			if err != nil {
-				t.Fatalf("renderSandboxSettingsForSeat(%q): %v", beadAccess, err)
-			}
-			assertDoltModeHookSet(t, got)
-			if !bytes.Equal(got, want) {
-				t.Errorf("bead_access %q changed the rendered settings:\ngot:\n%s\nwant (%s):\n%s",
-					beadAccess, got, doltModeSettingsFixture, want)
-			}
-		})
 	}
 }

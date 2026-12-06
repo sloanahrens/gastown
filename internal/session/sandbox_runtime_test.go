@@ -964,26 +964,22 @@ func TestNoBeadAccessPrepareStagesTheFileModeMarker(t *testing.T) {
 	}
 }
 
-// A file-mode spawn's uploaded settings follow the file-mode drop rule: the
-// mail check and mail inbox are gone and the stop hook follows
-// hooks.FileModeDropsCommand; a dolt-mode or unset spawn's are their unchanged
-// render, which holds all three; every guard survives both (gt-1m0kb F6). The
-// mode is the profile's.
-func TestNoBeadAccessRuntimeArchiveSettingsFollowTheFileModeProfile(t *testing.T) {
+// Every sandbox spawn drops the hooks hooks.FileModeDropsCommand names — the
+// mail check and inbox — keeps the stop hook per that rule and every guard,
+// whatever bead_access says (gt-1m0kb F6, gt-d8wdny).
+func TestNoBeadAccessRuntimeArchiveSettingsDropMailHooksForEveryProfile(t *testing.T) {
 	t.Parallel()
 	const stopCommand = "gt tap polecat-stop-check"
 	town, work := openshellTown(t)
 	writeOpenshellFile(t, filepath.Join(town, openshellTestRig, "polecats", ".claude", "settings.json"), polecatHostSettings)
 	const settingsPath = "gt/" + openshellTestRig + "/polecats/.claude/settings.json"
 	cases := []struct {
-		name         string
-		beadAccess   string
-		wantMailStop bool
-		wantStop     bool
+		name       string
+		beadAccess string
 	}{
-		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles, wantStop: !hooks.FileModeDropsCommand(stopCommand)},
-		{name: "dolt profile", beadAccess: config.SandboxBeadAccessDolt, wantMailStop: true, wantStop: true},
-		{name: "unset profile", wantMailStop: true, wantStop: true},
+		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles},
+		{name: "dolt profile", beadAccess: config.SandboxBeadAccessDolt},
+		{name: "unset profile"},
 	}
 	for _, tc := range cases {
 		// Not parallel: the subtests share one town and render the same
@@ -999,12 +995,12 @@ func TestNoBeadAccessRuntimeArchiveSettingsFollowTheFileModeProfile(t *testing.T
 			}
 			body := untarRuntime(t, data)[settingsPath].body
 			for _, hook := range []string{"gt mail check --inject", "gt mail inbox"} {
-				if got := strings.Contains(body, hook); got != tc.wantMailStop {
-					t.Errorf("uploaded settings hold %q = %v, want %v:\n%s", hook, got, tc.wantMailStop, body)
+				if strings.Contains(body, hook) {
+					t.Errorf("uploaded settings still hold %q:\n%s", hook, body)
 				}
 			}
-			if got := strings.Contains(body, stopCommand); got != tc.wantStop {
-				t.Errorf("uploaded settings hold %q = %v, want %v:\n%s", stopCommand, got, tc.wantStop, body)
+			if stopKept := !hooks.FileModeDropsCommand(stopCommand); strings.Contains(body, stopCommand) != stopKept {
+				t.Errorf("uploaded settings hold %q = %v, want %v:\n%s", stopCommand, !stopKept, stopKept, body)
 			}
 			for _, guard := range polecatGuardCommands {
 				if !strings.Contains(body, guard) {
