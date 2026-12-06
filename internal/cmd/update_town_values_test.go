@@ -350,3 +350,37 @@ func TestUpdateTownValuesProductionWriterWritesTheTownCopy(t *testing.T) {
 		t.Errorf("the town's secrets manifest = %q, %v; want the pinned %q", secrets, err, townPinnedManifest)
 	}
 }
+
+// TestWriteTownSecretsManifestRefusals pins the two refusals the command rows
+// above cannot reach: a run with no pinned read wired, and a manifest path that
+// cannot be replaced because a non-empty directory sits there. The second names
+// the path and the commit, so the operator sees which roll left no manifest.
+func TestWriteTownSecretsManifestRefusals(t *testing.T) {
+	t.Parallel()
+	t.Run("no pinned read is wired", func(t *testing.T) {
+		t.Parallel()
+		err := writeTownSecretsManifest(nil, t.TempDir(), rollbackNewCommit)
+		if err == nil || !strings.Contains(err.Error(), "no pinned secrets manifest read is wired") {
+			t.Fatalf("err = %v, want the unwired refusal", err)
+		}
+	})
+	t.Run("a directory sits at the manifest path", func(t *testing.T) {
+		t.Parallel()
+		townRoot := t.TempDir()
+		path := filepath.Join(townRoot, "gastown", secretsManifestRelPath)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(path, "held"), []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		read := func(string, string) ([]byte, error) { return []byte(townPinnedManifest), nil }
+		err := writeTownSecretsManifest(read, townRoot, rollbackNewCommit)
+		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), rollbackNewCommit) {
+			t.Fatalf("err = %v, want a refusal naming %s and %s", err, path, rollbackNewCommit)
+		}
+		if _, statErr := os.Stat(filepath.Join(path, "held")); statErr != nil {
+			t.Errorf("the directory's content was disturbed: %v", statErr)
+		}
+	})
+}
