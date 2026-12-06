@@ -15,6 +15,8 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
@@ -865,5 +867,63 @@ func TestPoolSeatBatchRecordPrefetchNames(t *testing.T) {
 	}
 	if rb.held["gt-old-p01"] == nil || rb.held["gt-old-p02"] == nil {
 		t.Errorf("held = %v, want both prefetched source issues", rb.held)
+	}
+}
+
+// TestPoolSeatBatchSubmittedSandboxSeat: a working seat with no session whose
+// assigned bead carries gt:ready-to-land is free only when the batch's probe
+// answers it as a sandbox (gt-e3kool).
+func TestPoolSeatBatchSubmittedSandboxSeat(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name      string
+		sandboxed bool
+	}{
+		{"sandbox seat frees its slot", true},
+		{"host answer keeps the seat counted", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeTestRigsConfig(t, town, "gastown")
+			writeTownPolecatDir(t, town, "gastown", "ember")
+			seatrecord.Write(t, town, "gastown", "ember", seatrecord.Fields{
+				AgentState: "working", HookBead: "gt-landing", CleanupStatus: "clean", Agent: "deepseek-flash",
+			})
+			db := beadsfake.New()
+			db.Seed(beads.Issue{
+				ID: "gt-landing", Status: beads.StatusHooked, Assignee: "gastown/polecats/ember",
+				Labels: []string{land.LabelReadyToLand},
+			})
+			batch := batchOverStore(town, db)
+			batch.sandboxSeat = func(string, string) (polecat.LiveGitState, bool) {
+				return polecat.LiveGitState{Source: polecat.GitStateSourceLive}, tt.sandboxed
+			}
+
+			state, err := batch.disposition("gastown", "ember")
+			if err != nil {
+				t.Fatalf("disposition: %v", err)
+			}
+			if state.DeadSubmitted != tt.sandboxed {
+				t.Errorf("DeadSubmitted = %v, want %v: %+v", state.DeadSubmitted, tt.sandboxed, state)
+			}
+		})
+	}
+}
+
+// TestPoolSeatBatchWiresTheSandboxProbe: a batch with a town root carries the
+// town's probe, one with none carries nil (gt-e3kool).
+func TestPoolSeatBatchWiresTheSandboxProbe(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		town string
+		want bool
+	}{
+		{t.TempDir(), true},
+		{"", false},
+	} {
+		if got := newPoolSeatBatch(tt.town, nil, nil).sandboxSeat != nil; got != tt.want {
+			t.Errorf("batch for town %q carries a sandbox probe = %v, want %v", tt.town, got, tt.want)
+		}
 	}
 }

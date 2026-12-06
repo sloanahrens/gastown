@@ -321,6 +321,10 @@ type poolSeatBatch struct {
 	show     func(bd beads.Client, id string) (*beads.Issue, error)
 	// bound is how many rigs readRigs reads at once; zero is poolSeatRigReads.
 	bound int
+	// sandboxSeat answers a sandbox seat's git state for every seat the batch
+	// reads, so a submitted sandbox seat is counted as the per-seat read counts
+	// it. newPoolSeatBatch sets it; nil leaves every seat to the worktree probe.
+	sandboxSeat sandboxSeatProbe
 
 	mu   sync.Mutex
 	rigs map[string]*rigSeatBatch
@@ -368,7 +372,12 @@ var assignedStatuses = []string{string(beads.StatusOpen), string(beads.StatusInP
 // newPoolSeatBatch builds the batch over the stores store returns, and show,
 // the by-id read the hook reference follows.
 func newPoolSeatBatch(townRoot string, store func(rigName string) beads.Client, show func(bd beads.Client, id string) (*beads.Issue, error)) *poolSeatBatch {
-	return &poolSeatBatch{townRoot: townRoot, store: store, show: show, bound: poolSeatRigReads, rigs: map[string]*rigSeatBatch{}}
+	b := &poolSeatBatch{townRoot: townRoot, store: store, show: show, bound: poolSeatRigReads, rigs: map[string]*rigSeatBatch{}}
+	if townRoot != "" {
+		// One probe for the batch, as poolSeatReadsForTown wires the per-seat read.
+		b.sandboxSeat = sandboxSeatProbeFor(townRoot, nil)
+	}
+	return b
 }
 
 // seatReads is the polecat's seat reads this batch answers for rigName: the
@@ -382,7 +391,8 @@ func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 		assigned: func(_ assignedIssueLookup, rig, name string) polecatActiveWorkEvidence {
 			return poolAssignedWorkEvidence(rb.store, rig, name)
 		},
-		show: func(_ beads.Client, id string) (*beads.Issue, error) { return b.show(rb.store, id) },
+		show:        func(_ beads.Client, id string) (*beads.Issue, error) { return b.show(rb.store, id) },
+		sandboxSeat: b.sandboxSeat,
 	}
 	if rb.assigned != nil {
 		reads.assigned = func(_ assignedIssueLookup, rig, name string) polecatActiveWorkEvidence {
