@@ -74,7 +74,9 @@ func beadsErrorForStatus(status BeadsStatus) error {
 	case BeadsNotFound:
 		return fmt.Errorf("beads (bd) not found in PATH\n\nFix: %s", BDInstallHint)
 	default:
-		return fmt.Errorf("beads (bd) is on PATH but its version could not be determined\n\nFix: %s", BDInstallHint)
+		// The Mac's bd is a wrapper into the daemon pod, so an unreadable
+		// version may mean the pod is down, not that bd needs reinstalling.
+		return fmt.Errorf("beads (bd) is on PATH but its version could not be determined\n\nIf bd is the pod wrapper, the daemon pod may be down: check `gt town reboot-check`.\nOtherwise, fix: %s", BDInstallHint)
 	}
 }
 
