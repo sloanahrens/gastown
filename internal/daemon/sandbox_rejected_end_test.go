@@ -27,8 +27,31 @@ func TestRejectedBranchEndDeletesTheSeatsSandbox(t *testing.T) {
 	f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error { steps = append(steps, "copy"); return nil }
 	f.host.sandboxDeleter = func(string, session.SandboxRecord) error { steps = append(steps, "delete"); return nil }
 
-	if why := f.host.rejectedBranchEnd(endBranch)("test", sessionName, rec); why != "" {
+	if why := f.host.rejectedBranchEnd(endBranch, "")("test", sessionName, rec); why != "" {
 		t.Fatalf("the rejected branch's end answered %q, want the sandbox deleted", why)
+	}
+	if len(steps) != 2 || steps[0] != "copy" || steps[1] != "delete" {
+		t.Fatalf("end steps = %q, want the outbox copied and then the sandbox deleted", steps)
+	}
+}
+
+// A rejected seat still hooked to the rejected bead is not kept by the hook
+// rule: the outbox is copied and the sandbox deleted (gt-8vko7e).
+func TestRejectedEndDropsASeatThatHooksTheRejectedBead(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	f.seatFields.AgentState = "working"
+	f.seatFields.HookBead = endBead
+	f.seedAgent()
+	sessionName := f.host.sessionName(endRig, endPolecat)
+	rec := session.SandboxRecord{Session: sessionName, Rig: endRig, Polecat: endPolecat, Gateway: "gw1", Branch: endBranch}
+	f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+	var steps []string
+	f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error { steps = append(steps, "copy"); return nil }
+	f.host.sandboxDeleter = func(string, session.SandboxRecord) error { steps = append(steps, "delete"); return nil }
+
+	if why := f.host.rejectedBranchEnd(endBranch, endBead)("test", sessionName, rec); why != "" {
+		t.Fatalf("the rejected end answered %q, want the hooked seat freed", why)
 	}
 	if len(steps) != 2 || steps[0] != "copy" || steps[1] != "delete" {
 		t.Fatalf("end steps = %q, want the outbox copied and then the sandbox deleted", steps)
@@ -71,7 +94,7 @@ func TestRejectedBranchEndKeepsTheSandbox(t *testing.T) {
 			f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error { copied++; return nil }
 			f.host.sandboxDeleter = func(string, session.SandboxRecord) error { deleted++; return nil }
 
-			if why := f.host.rejectedBranchEnd(tt.branch)("test", sessionName, rec); why != tt.want {
+			if why := f.host.rejectedBranchEnd(tt.branch, "")("test", sessionName, rec); why != tt.want {
 				t.Errorf("the end answered %q, want %q", why, tt.want)
 			}
 			if copied != 0 || deleted != 0 {
@@ -185,7 +208,7 @@ func TestRejectedSeatSandboxIsDeletedWhenItsSeatHasEnded(t *testing.T) {
 	var logs strings.Builder
 	f.host.d.logger = log.New(&logs, "", 0)
 
-	f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch)
+	f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, "")
 
 	if want := []string{sessionName}; !reflect.DeepEqual(f.deleted, want) {
 		t.Fatalf("sandboxes deleted at the rejection = %v, want %v", f.deleted, want)
@@ -234,7 +257,7 @@ func TestRejectedSeatSandboxIsKeptForThePatrol(t *testing.T) {
 			var logs strings.Builder
 			f.host.d.logger = log.New(&logs, "", 0)
 
-			f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch)
+			f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, "")
 
 			if len(f.deleted) != 0 {
 				t.Errorf("sandboxes deleted = %v, want none for the patrol", f.deleted)
@@ -254,8 +277,9 @@ func TestRejectedSeatSandboxIsKeptForThePatrol(t *testing.T) {
 }
 
 // A rejected polecat's seat end runs off the landing's goroutine through the
-// seat-end accounting: the seam is called once with the rig, the worker and the
-// branch, while a crew branch and a stopping daemon start nothing (gt-i1hxzr).
+// seat-end accounting: the seam is called once with the rig, the worker, the
+// branch and the rejected bead, while a crew branch and a stopping daemon start
+// nothing (gt-i1hxzr, gt-8vko7e).
 func TestStartRejectedSandboxEndNamesTheSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -264,9 +288,9 @@ func TestStartRejectedSandboxEndNamesTheSeat(t *testing.T) {
 		stop bool
 		want []string
 	}{
-		{"a polecat's work", land.Work{Worker: endPolecat, Branch: endBranch}, false, []string{endRig + "|" + endPolecat + "|" + endBranch}},
-		{"a crew branch", land.Work{Worker: endPolecat, Branch: "crew/" + endPolecat + "/gt-n4xq8+x1"}, false, nil},
-		{"a stopping daemon", land.Work{Worker: endPolecat, Branch: endBranch}, true, nil},
+		{"a polecat's work", land.Work{Worker: endPolecat, Branch: endBranch, BeadID: endBead}, false, []string{endRig + "|" + endPolecat + "|" + endBranch + "|" + endBead}},
+		{"a crew branch", land.Work{Worker: endPolecat, Branch: "crew/" + endPolecat + "/gt-n4xq8+x1", BeadID: endBead}, false, nil},
+		{"a stopping daemon", land.Work{Worker: endPolecat, Branch: endBranch, BeadID: endBead}, true, nil},
 	}
 	for _, tt := range tests {
 		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
@@ -274,7 +298,7 @@ func TestStartRejectedSandboxEndNamesTheSeat(t *testing.T) {
 			d.beginSandboxSeatEndStop()
 		}
 		var calls []string
-		d.endRejectedSandbox = func(rig, name, branch string) { calls = append(calls, rig+"|"+name+"|"+branch) }
+		d.endRejectedSandbox = func(rig, name, branch, bead string) { calls = append(calls, rig+"|"+name+"|"+branch+"|"+bead) }
 		d.startRejectedSandboxEnd(endRig, tt.work)
 		waitSeatEndCycles(t, d)
 		if !reflect.DeepEqual(calls, tt.want) {
