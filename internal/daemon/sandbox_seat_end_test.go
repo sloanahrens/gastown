@@ -2235,6 +2235,10 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 		seat     func(*seatEndFake)
 		wantGone bool
 		wantLog  string
+		// wantCopied is how often the seat's outbox is copied out before the
+		// end decides: a moved-on seat's outbox belongs to its new run and is
+		// left alone (gt-wipy7q).
+		wantCopied int
 		// recordWorkBead seeds the work bead the seat's intent record names, so
 		// the end's hook keep comes from the record, as it does for a re-slung
 		// seat whose record names the new sling.
@@ -2249,6 +2253,9 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 			},
 			recordWorkBead: "gt-other1",
 			wantLog:        "kept: hook_bead=gt-other1 is still set",
+			// Its outbox belongs to the run that works gt-other1, so this
+			// landing neither copies nor applies it (gt-wipy7q).
+			wantCopied: 0,
 		},
 		{
 			name: "the same seat clean and done with no hook is removed",
@@ -2256,8 +2263,9 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 				f.seatFields.LastSourceIssue = endBead
 				f.seatFields.AgentState = string(beads.AgentStateDone)
 			},
-			wantGone: true,
-			wantLog:  "removed its host directories: the seat is finished",
+			wantGone:   true,
+			wantLog:    "removed its host directories: the seat is finished",
+			wantCopied: 1,
 		},
 	}
 	for _, tt := range tests {
@@ -2312,8 +2320,8 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 			d.runSandboxSeatEnd(endRig, landingRecord(t, head, branch),
 				land.Work{BeadID: endBead, Head: head, Branch: branch, Worker: "town/crew/overseer"})
 
-			if copied != 1 {
-				t.Errorf("its outbox was copied out %d times, want once before any delete: %s", copied, logs.String())
+			if copied != tt.wantCopied {
+				t.Errorf("its outbox was copied out %d times, want %d: %s", copied, tt.wantCopied, logs.String())
 			}
 			if gone := !dirExists(t, dirs.PolecatDir); gone != tt.wantGone {
 				t.Errorf("seat directory removed = %v, want %v\nlog:\n%s", gone, tt.wantGone, logs.String())

@@ -302,12 +302,20 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 			}
 			recordPath = path
 		}
+		// A seat the town has re-slung works another bead, and its sandbox,
+		// outbox and intent record belong to that run. Its outbox is neither
+		// copied nor applied here: the landed bead's end must not read another
+		// run's result as its own, even to refuse it (gt-wipy7q).
+		movedOn := seatMovedOn(end.Branch, landing.BeadID)
+		if movedOn {
+			log("its seat works another bead than the landed one: its outbox is left for that run")
+		}
 		// Everything the seat wrote leaves the sandbox before the sandbox does:
 		// its outbox here, and its transcripts in the delete below. Both calls
 		// this pass can make to delete a sandbox follow this step, so a copy that
 		// fails keeps the seat and leaves the only copy of the seat's words where
 		// it is (gt-c6tofd).
-		if !hasRecord && !end.SandboxGone {
+		if !movedOn && !hasRecord && !end.SandboxGone {
 			if why := h.copySeatOutbox(rig, name, end.Gateway); why != "" {
 				kept = why
 				h.clearPendingSeatEnd(rig, name)
@@ -318,10 +326,12 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// the seat afterwards: its HELP request is the seat's ask for a human
 		// at the moment it ended, so it is filed before any delete can make the
 		// seat wait a whole patrol tick (gt-s4gfph).
-		if why := h.applySeatOutbox(rig, name, landing.BeadID); why != "" {
-			kept = why
-			h.clearPendingSeatEnd(rig, name)
-			return nil
+		if !movedOn {
+			if why := h.applySeatOutbox(rig, name, landing.BeadID); why != "" {
+				kept = why
+				h.clearPendingSeatEnd(rig, name)
+				return nil
+			}
 		}
 		// A sandbox the gateway still holds is ended here, at the landing, once
 		// every other fact releases the seat (gt-0vb2fy). The probe takes that
