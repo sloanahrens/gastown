@@ -30,6 +30,10 @@ const profileKind = "gt-kind"
 
 var kindListArgv = []string{"colima", "list", "--json"}
 
+// kindNodeStartArgv starts the gt-kind node after its VM; the docker context is
+// named because the global one cannot be trusted, and the node holds the cluster (gt-r4cgp0).
+var kindNodeStartArgv = []string{"docker", "--context", "colima-" + profileKind, "start", "gt-local-control-plane"}
+
 // A failed repair's report row names the repair rather than a command: the
 // error it carries already names the command that failed, and a repair that
 // failed in a read ran no repair command at all (gt-4eig1r).
@@ -212,9 +216,9 @@ func (s *startRun) repairRegistry(StartStep) {
 	}
 }
 
-// startKind starts the gt-kind VM when colima lists it, and reports nothing when
-// it does not. A failed list, or output that is empty or does not decode, is a
-// failed step, never read as "not listed" (gt-na3ujb).
+// startKind starts the gt-kind VM when colima lists it, then its control-plane
+// node once the VM started. A failed list, or output that is empty or does not
+// decode, is a failed step, never read as "not listed" (gt-na3ujb, gt-r4cgp0).
 func (s *startRun) startKind(StartStep) {
 	listed, err := kindListed(s.ctx, s.run)
 	if err != nil {
@@ -224,7 +228,22 @@ func (s *startRun) startKind(StartStep) {
 		return
 	}
 	if listed {
+		// startVM records a failed start in s.failed, so an unchanged count is a
+		// success.
+		failed := len(s.failed)
 		s.startVM(StartStep{Name: profileKind, profile: profileKind})
+		if len(s.failed) == failed {
+			s.startKindNode()
+		}
+	}
+}
+
+// startKindNode starts the gt-kind VM's control-plane node (gt-r4cgp0).
+func (s *startRun) startKindNode() {
+	_, err := s.run(s.ctx, kindNodeStartArgv[0], kindNodeStartArgv[1:]...)
+	s.report.add(profileKind, strings.Join(kindNodeStartArgv, " "), err)
+	if err != nil {
+		s.failed = append(s.failed, fmt.Errorf("%s: %w", strings.Join(kindNodeStartArgv, " "), err))
 	}
 }
 

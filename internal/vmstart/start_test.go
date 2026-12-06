@@ -41,6 +41,9 @@ func startArgv(profile string) []string {
 var containersArgv = []string{"docker", "--context", "colima-gt-sbx", "start",
 	"gt-sbx-control-plane", "gt-sbx-worker", "gt-sbx-worker2", "gt-registry"}
 
+// kindNodeArgv is written out so a change to Start's node start fails a test.
+var kindNodeArgv = []string{"docker", "--context", "colima-gt-kind", "start", "gt-local-control-plane"}
+
 // vmListArgv is the VM list call. healthyRepairs answers it with gt-sbx only,
 // and planOrderErr expects it as gt-kind's first call once that step exists.
 var vmListArgv = []string{"colima", "list", "--json"}
@@ -537,24 +540,24 @@ func TestVMStartRepairsReport(t *testing.T) {
 // kindListing is colima's list with gt-sbx and a stopped gt-kind.
 const kindListing = `{"name":"gt-sbx","status":"Running"}` + "\n" + `{"name":"gt-kind","status":"Stopped"}` + "\n"
 
-// TestVMStartAppsVM: a gt-kind colima lists is started after the registry step,
-// with no DNS read for it, and its start is the run's last row.
+// TestVMStartAppsVM: a listed gt-kind's VM start is followed by its node start.
 func TestVMStartAppsVM(t *testing.T) {
 	t.Parallel()
 	starts := startStarts()
 	starts[cmdKey(vmListArgv)] = []reply{{out: kindListing}}
 	starts[cmdKey(startArgv(profileKind))] = []reply{{}}
+	starts[cmdKey(kindNodeArgv)] = []reply{{}}
 	r := &queueRunner{queues: startQueues(starts)}
 	report, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv, startArgv(profileKind))
+	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv, startArgv(profileKind), kindNodeArgv)
 	if !reflect.DeepEqual(r.calls, want) {
 		t.Fatalf("calls = %q, want %q", r.calls, want)
 	}
-	if row := report[len(report)-1]; row.Profile != profileKind || row.Err != nil {
-		t.Fatalf("last row = %+v, want the ok %s start: %s", row, profileKind, report)
+	if row := report[len(report)-1]; row.Profile != profileKind || row.Command != cmdKey(kindNodeArgv) || row.Err != nil {
+		t.Fatalf("last row = %+v, want the ok %s node start: %s", row, profileKind, report)
 	}
 }
 
@@ -570,6 +573,47 @@ func TestVMStartAppsVMAbsent(t *testing.T) {
 	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
 	if !reflect.DeepEqual(r.calls, want) || len(report) != 3 {
 		t.Fatalf("calls = %q, report = %s, want the list read alone and no %s row", r.calls, report, profileKind)
+	}
+}
+
+// TestVMStartAppsNodeSkipped: a failed VM start or an unlisted gt-kind runs no node.
+func TestVMStartAppsNodeSkipped(t *testing.T) {
+	t.Parallel()
+	exit := errors.New("exit status 1")
+	cases := map[string]struct {
+		list  reply
+		start []reply
+	}{
+		"failed VM start": {list: reply{out: kindListing}, start: []reply{{err: exit}, {err: exit}, {err: exit}}},
+		"not listed":      {list: reply{out: `{"name":"gt-sbx","status":"Running"}`}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			starts := startStarts()
+			starts[cmdKey(vmListArgv)], starts[cmdKey(startArgv(profileKind))] = []reply{tc.list}, tc.start
+			r := &queueRunner{queues: startQueues(starts)}
+			_, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test")
+			if (err != nil) != (tc.start != nil) {
+				t.Fatalf("Start error = %v, want error = %t", err, tc.start != nil)
+			}
+			if at := callIndexAfter(r.calls, kindNodeArgv, 0); at >= 0 {
+				t.Fatalf("node start ran at call %d, want none: %q", at, r.calls)
+			}
+		})
+	}
+}
+
+// TestVMStartAppsNodeError: a failed node start is named in Start's error and report row.
+func TestVMStartAppsNodeError(t *testing.T) {
+	t.Parallel()
+	exit := errors.New("exit status 1")
+	starts := startStarts()
+	starts[cmdKey(vmListArgv)], starts[cmdKey(startArgv(profileKind))], starts[cmdKey(kindNodeArgv)] = []reply{{out: kindListing}}, []reply{{}}, []reply{{err: exit}}
+	r := &queueRunner{queues: startQueues(starts)}
+	report, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test")
+	if err == nil || !strings.Contains(err.Error(), cmdKey(kindNodeArgv)) || !reportFailed(report, profileKind) {
+		t.Fatalf("Start error = %v, want the failed node start named with its row: %s", err, report)
 	}
 }
 
