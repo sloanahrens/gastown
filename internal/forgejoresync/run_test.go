@@ -18,7 +18,7 @@ import (
 // runWork is the scratch directory the fake makes, and runScratch the bare repository inside it.
 const (
 	runGitHub  = "https://github.com/acme/rig.git"
-	runForgejo = "http://forgejo.test/acme/rig.git"
+	runForgejo = forgejotest.APIRoot + "/acme/rig.git"
 	runWork    = "/scratch"
 	runScratch = runWork + "/refs.git"
 )
