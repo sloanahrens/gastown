@@ -19,6 +19,10 @@ const riskPathWarnMin = 3
 // (gt-d4uh4f, gt-mtzx6s).
 const sizeOkLabel = "size-ok"
 
+// SizeOkLabel is sizeOkLabel for the spec dispatcher, which keeps a size-ok
+// rework on the branch its work is built on (gt-df6pa4).
+const SizeOkLabel = sizeOkLabel
+
 // riskPathWarnText is the one WARN line a bead naming riskPathWarnMin or more
 // risk paths gets: the count, the paths and the rule.
 const riskPathWarnText = "%d risk paths named (one risk path per bead): %s"

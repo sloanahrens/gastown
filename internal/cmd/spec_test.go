@@ -1822,6 +1822,89 @@ func TestSpecDispatchSlingsFreshWithoutAResumeLine(t *testing.T) {
 	}
 }
 
+// TestSpecDispatchSizeOkRework: a size-ok rework is slung onto its kept
+// branch and held for splitting when it has none (gt-df6pa4).
+func TestSpecDispatchSizeOkRework(t *testing.T) {
+	t.Parallel()
+	const branch = "polecat/mica/gt-a+mu1"
+	rejection := func(branch string) string {
+		return land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Branch: branch, Reason: "gate refused"})
+	}
+	sizeOkRework := func(notes string) specdispatch.Spec {
+		s := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
+		s.Labels = []string{land.LabelRework, specdispatch.SizeOkLabel}
+		s.Notes = notes
+		return s
+	}
+
+	t.Run("the last rejection block's branch on origin is resumed", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(sizeOkRework(rejection(branch)))
+		f.originBranches["gastown/"+branch] = true
+
+		r := runSpecDispatchCycle(f.env())
+		if got := strings.Join(f.slungResume, "|"); got != branch {
+			t.Fatalf("slung %v resume %q, want the rejection branch %q", f.slung, got, branch)
+		}
+		if len(r.Dispatched) != 1 || !strings.Contains(r.Dispatched[0].Line, "resumed "+branch) {
+			t.Fatalf("dispatched = %+v, want the line to name the resumed branch", r.Dispatched)
+		}
+	})
+
+	t.Run("a size-ok rework with no kept branch is held for splitting", func(t *testing.T) {
+		t.Parallel()
+		rows := []struct{ name, note string }{
+			{"no branch named", ""},
+			{"the branch is gone", rejection(branch)},
+		}
+		for _, row := range rows {
+			t.Run(row.name, func(t *testing.T) {
+				t.Parallel()
+				f := newFakeSpecTown(sizeOkRework(row.note))
+				r := runSpecDispatchCycle(f.env())
+				if len(f.slung) != 0 {
+					t.Fatalf("slung %v, want none: the size-ok rework has no kept branch", f.slung)
+				}
+				if len(r.Skipped) != 1 ||
+					!strings.Contains(r.Skipped[0].Line, "size-ok rework has no kept branch") ||
+					!strings.Contains(r.Skipped[0].Line, "must be split") {
+					t.Fatalf("skipped = %+v, want the no-kept-branch split line", r.Skipped)
+				}
+			})
+		}
+	})
+
+	t.Run("a failed origin probe is an error and no sling", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(sizeOkRework(rejection(branch)))
+		f.originErr = errors.New("origin unreachable")
+
+		r := runSpecDispatchCycle(f.env())
+		if len(f.slung) != 0 {
+			t.Fatalf("slung %v, want none: the branch could not be checked", f.slung)
+		}
+		if len(r.Errors) != 1 || !strings.Contains(r.Errors[0], "cannot check resume branch") {
+			t.Fatalf("report = %+v, want one error naming the uncheckable branch", r)
+		}
+	})
+
+	t.Run("a rework without size-ok behaves as before", func(t *testing.T) {
+		t.Parallel()
+		s := sizeOkRework(rejection(branch))
+		s.Labels = []string{land.LabelRework}
+		f := newFakeSpecTown(s)
+		f.originBranches["gastown/"+branch] = true
+
+		r := runSpecDispatchCycle(f.env())
+		if len(f.slung) != 1 || f.slungResume[0] != "" {
+			t.Fatalf("slung %v resume %v, want today's fresh sling: no resume_branch note", f.slung, f.slungResume)
+		}
+		if len(r.Dispatched) != 1 || strings.Contains(r.Dispatched[0].Line, "resum") {
+			t.Fatalf("dispatched = %+v, want no resume note", r.Dispatched)
+		}
+	})
+}
+
 // TestSpecDispatchHoldsACandidateWhenOriginCannotBeChecked: a resume branch
 // that cannot be verified is unknown, not gone, so the bead is left for the
 // next tick instead of being handed to a polecat starting from main.

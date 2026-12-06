@@ -3350,8 +3350,17 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		// A bead readied again after its holder died carries the branch its
 		// work survives on (patrol_scan's resume_branch note). Continuing that
 		// branch keeps the work; a fresh sling would start a second polecat
-		// from main over it (gt-gzhin.2).
+		// from main over it (gt-gzhin.2). A size-ok rework takes its branch
+		// from its last rejection block when no resume_branch note names one,
+		// since the waived size is work already built on that branch; with no
+		// kept branch it is held for splitting instead (gt-df6pa4).
+		sizeOkRework := full.HasLabel(land.LabelRework) && full.HasLabel(specdispatch.SizeOkLabel)
 		recorded := patrolscan.ResumeBranchFromNotes(full.Notes)
+		if sizeOkRework && recorded == "" {
+			if rejection, ok := land.ParseRejectionNote(full.Notes); ok {
+				recorded = rejection.Branch
+			}
+		}
 		resume, gone := "", ""
 		if recorded != "" {
 			exists, err := env.BranchOnOrigin(c.Rig, recorded)
@@ -3361,11 +3370,20 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 				report.Errors = append(report.Errors, fmt.Sprintf("%s: cannot check resume branch %s: %v", id, recorded, err))
 				continue
 			}
+			if !exists && sizeOkRework {
+				line := fmt.Sprintf("%s: %ssize-ok rework has no kept branch on origin (branch %s is gone); it must be split", id, specdispatch.SkipSplitOver, recorded)
+				report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Line: line})
+				continue
+			}
 			if exists {
 				resume = recorded
 			} else {
 				gone = recorded
 			}
+		} else if sizeOkRework {
+			line := fmt.Sprintf("%s: %ssize-ok rework has no kept branch named; it must be split", id, specdispatch.SkipSplitOver)
+			report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Line: line})
+			continue
 		}
 		// The overrun-stop flag, decided on the seat the tick just chose
 		// (gt-b9j3o.4): a bead in the box is slung as it would be, and the note
