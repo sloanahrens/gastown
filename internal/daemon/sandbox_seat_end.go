@@ -966,7 +966,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
-	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate}
+	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), decoded, h.submissionOrigin(rig, decoded))
 	if applyErr != nil {
 		// Never swallowed: the copy on the host is where an operator finds what
@@ -1032,7 +1032,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		rec.Escalated = true
 	}
 	if !rec.Ready {
-		store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.seatEndEscalate}
+		store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		err := outbox.MarkReady(store, beadID, who, decoded, h.submissionOrigin(rig, decoded))
 		var refusal *outbox.ReadyRefusal
@@ -1082,6 +1082,17 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 	}
 	h.recordAppliedSeatOutbox(rig, name, rec)
 	return ""
+}
+
+// readyStampTouch touches the rig's ready stamp, as gt done does, so an idle
+// landing worker lists the bead on its next pass. A failed touch is logged with
+// the rig and does not fail the submission, which is already labeled.
+func (h *patrolScanHost) readyStampTouch(rig string) func() {
+	return func() {
+		if err := land.TouchReadyStamp(h.town(), rig, time.Now()); err != nil {
+			h.d.logger.Printf("sandbox seat end %s: cannot touch its ready stamp, so the landing worker lists the bead at its ceiling: %v", rig, err)
+		}
+	}
 }
 
 // submissionOrigin is origin's answer for the branch a seat's outbox submitted,
@@ -1142,6 +1153,9 @@ type seatOutboxStore struct {
 	// only names the writes a retry makes. When it is set, every write outside
 	// it is skipped, so the retry does not repeat what an earlier pass wrote.
 	only map[string]bool
+	// readyMarked runs once the ready write persisted, touching the rig's ready
+	// stamp. A nil field calls nothing.
+	readyMarked func()
 	// pending names the writes that returned an error, in the order Apply made
 	// them.
 	pending []string
@@ -1251,8 +1265,12 @@ func (s *seatOutboxStore) MarkReadyToLand(beadID, note string) error {
 	err := s.markReadyToLand(beadID, note)
 	if err != nil {
 		s.readyErr = err
+		return err
 	}
-	return err
+	if s.readyMarked != nil {
+		s.readyMarked()
+	}
+	return nil
 }
 
 // markReadyToLand is MarkReadyToLand without the failure kept.
