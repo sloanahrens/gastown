@@ -134,17 +134,17 @@ type RevertReader interface {
 
 var _ RevertReader = (*Git)(nil)
 
-// DetectRevertedMerges reports the changes merged into target that
+// DetectRevertedMergesFrom reports the changes merged into target that
 // headTreeRef undoes, and the changes it relocates within their own package.
-// An empty report means headTreeRef's diff against target removes only content
-// headTreeRef itself introduced.
+// It measures from headCommit: the merge base it diffs against is the merge
+// base of target and headCommit. An empty report means headTreeRef's diff
+// against target removes only content headTreeRef itself introduced.
 //
-// headTreeRef names the tree being checked for content, not which commit the
-// candidate descends from — that is always g's actual HEAD, since the merge
-// base of an as-yet-uncommitted change is the merge base of the commit it
-// will be committed onto. Pass "HEAD" when the content in question is already
-// committed there; pass a bare tree object (e.g. from `git write-tree`) to
-// check content still staged in the index before committing it.
+// headTreeRef names the tree being checked for content, not the commit the
+// candidate descends from — that is headCommit, which may differ from the
+// checked-out HEAD when the candidate is a branch in a bare repository. Pass
+// a bare tree object (e.g. from `git write-tree`) as headTreeRef to check
+// content still staged in the index before committing it.
 //
 // Two shapes are detected, both anchored on the same fact — that headTreeRef
 // carries a live target content state that target has moved past:
@@ -176,10 +176,10 @@ var _ RevertReader = (*Git)(nil)
 // is reported as neither — the candidate is not reverting the package, it is
 // deleting it, which is a thing its own bead has to say and not something a
 // stale tree can be distinguished from here.
-func DetectRevertedMerges(g RevertReader, target, headTreeRef string) (RevertReport, error) {
-	mergeBase, err := g.MergeBase(target, "HEAD")
+func DetectRevertedMergesFrom(g RevertReader, target, headCommit, headTreeRef string) (RevertReport, error) {
+	mergeBase, err := g.MergeBase(target, headCommit)
 	if err != nil {
-		return RevertReport{}, fmt.Errorf("resolving merge base of HEAD and %s: %w", target, err)
+		return RevertReport{}, fmt.Errorf("resolving merge base of %s and %s: %w", headCommit, target, err)
 	}
 	baseBlobs, err := g.TreeFileBlobs(mergeBase)
 	if err != nil {
@@ -261,6 +261,11 @@ func DetectRevertedMerges(g RevertReader, target, headTreeRef string) (RevertRep
 		report.Reverted = addPath(report.Reverted, revertedAt, ch.Commit, ch.Path)
 	}
 	return report, nil
+}
+
+// DetectRevertedMerges is DetectRevertedMergesFrom with "HEAD" as headCommit.
+func DetectRevertedMerges(g RevertReader, target, headTreeRef string) (RevertReport, error) {
+	return DetectRevertedMergesFrom(g, target, "HEAD", headTreeRef)
 }
 
 // addPath records path under commit in bucket, merging into the entry the same
