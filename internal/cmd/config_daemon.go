@@ -285,15 +285,6 @@ func validateDaemonConfigDocument(path string, data []byte) (*config.TownSetting
 	return settings, seats, nil
 }
 
-// beadAccessByProfile maps each sandbox profile of settings to its bead_access.
-func beadAccessByProfile(settings *config.TownSettings) map[string]string {
-	access := make(map[string]string, len(settings.Sandboxes))
-	for name, profile := range settings.Sandboxes {
-		access[name] = profile.BeadAccess
-	}
-	return access
-}
-
 // applyDaemonConfigChange applies change to the file's document under its lock. A
 // document the loader refuses, one holding a new literal token, or a held lock
 // leaves the file and the backups as they were: a write that fails after its
@@ -327,18 +318,14 @@ func applyDaemonConfigChange(e configDaemonEnv, label string, change func(tree m
 		// A tree decoded from JSON, with values parsed the same way, always
 		// encodes.
 		data, _ := json.Marshal(newTree)
-		settings, seats, err := validateDaemonConfigDocument(path, data)
+		settings, _, err := validateDaemonConfigDocument(path, data)
 		if err != nil {
 			return err
 		}
 		// A first write has nothing to compare. An old document the loader
-		// refuses leaves its profiles unknown, so it refuses the change (gt-x9shtm).
+		// refuses is refused, never written over (gt-x9shtm).
 		if exists {
-			oldSettings, _, err := validateDaemonConfigDocument(path, *cur)
-			if err != nil {
-				return err
-			}
-			if err := refuseBeadAccessChange(beadAccessByProfile(oldSettings), beadAccessByProfile(settings), seats); err != nil {
+			if _, _, err := validateDaemonConfigDocument(path, *cur); err != nil {
 				return err
 			}
 		}

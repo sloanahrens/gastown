@@ -1192,42 +1192,29 @@ func TestConfigDaemonRefusesAnExhaustedBackupName(t *testing.T) {
 // mode, so a stated dolt is the rollback a change to files moves away from.
 const daemonConfigBeadAccessFixture = `{"type": "town-settings", "version": 1, "daemon": {"type": "daemon-patrol-config", "version": 1}, "sandboxes": {"sbx-haiku": {"image": "registry.test/polecat:1", "policy": "policy/haiku.yaml", "gateway": "k8s", "bead_access": "dolt"}}, "polecat_pool": {"seats": {"claude": {"cap": 1, "backend": "openshell", "sandbox": "sbx-haiku"}}}}`
 
-func TestConfigDaemonSetRefusesBeadAccessChange(t *testing.T) {
+func TestConfigDaemonSetWritesBeadAccessChange(t *testing.T) {
 	t.Parallel()
 
-	t.Run("an unpinned live seat refuses the change and writes nothing", func(t *testing.T) {
+	t.Run("an unpinned live seat no longer refuses the change", func(t *testing.T) {
 		t.Parallel()
 		townRoot, path := daemonConfigTown(t, daemonConfigBeadAccessFixture)
 		env, out, _ := daemonConfigTestEnv(townRoot, time.Now())
 		before := daemonConfigMustRead(t, path)
-		err := configDaemonSet(env, "sandboxes.sbx-haiku.bead_access", `"files"`, "files")
-		if want := `sandbox profile "sbx-haiku": bead_access changes from "dolt" to "files" while seat "claude"`; err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("set bead_access files = %v, want a refusal naming the profile and the seat", err)
-		}
-		if after := daemonConfigMustRead(t, path); !bytes.Equal(after, before) {
-			t.Errorf("file after the refused change = %q, want it unchanged", after)
-		}
-		if got := daemonConfigBackups(t, path); len(got) != 0 || out.Len() != 0 {
-			t.Errorf("refused change left backups %v and output %q, want none", got, out)
-		}
-	})
-
-	t.Run("the change is written once the seat is pinned_only", func(t *testing.T) {
-		t.Parallel()
-		townRoot, path := daemonConfigTown(t, daemonConfigBeadAccessFixture)
-		env, _, _ := daemonConfigTestEnv(townRoot, time.Now())
-		if err := configDaemonSet(env, "polecat_pool.seats.claude.pinned_only", "true", "pin"); err != nil {
-			t.Fatalf("pin the seat = %v", err)
-		}
 		if err := configDaemonSet(env, "sandboxes.sbx-haiku.bead_access", `"files"`, "files"); err != nil {
-			t.Fatalf("set bead_access files on a pinned seat = %v, want it written", err)
+			t.Fatalf("set bead_access files = %v, want it written", err)
 		}
 		if got := daemonConfigDocument(t, path)["sandboxes"].(map[string]any)["sbx-haiku"].(map[string]any)["bead_access"]; got != "files" {
 			t.Errorf("bead_access = %v, want files", got)
 		}
+		if after := daemonConfigMustRead(t, path); bytes.Equal(after, before) {
+			t.Error("file after the change is unchanged, want the new document")
+		}
+		if len(daemonConfigBackups(t, path)) != 1 || out.Len() == 0 {
+			t.Errorf("written change left backups %v and output %q, want one backup and a diff", daemonConfigBackups(t, path), out)
+		}
 	})
 
-	t.Run("an old document the loader refuses is refused, not compared", func(t *testing.T) {
+	t.Run("an old document the loader refuses is still refused", func(t *testing.T) {
 		t.Parallel()
 		townRoot, path := daemonConfigTown(t, strings.Replace(daemonConfigBeadAccessFixture, `"version": 1`, `"version": 99`, 1))
 		env, _, _ := daemonConfigTestEnv(townRoot, time.Now())
