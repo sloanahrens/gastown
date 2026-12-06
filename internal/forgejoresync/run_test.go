@@ -771,24 +771,49 @@ func TestRunBrokerOriginSetsTheGitTokenOnlyForTheBrokerToken(t *testing.T) {
 	}
 }
 
-// TestRunBrokerOriginRefusesAForeignRemote checks a run with the broker token and a Forgejo remote
-// on another host refuses before any API request, stage or restore, and logs a line naming
-// --forgejo-url that holds no token. Mutation: drop the origin check and the run proceeds, so the
-// exit code and the empty request and event lists go red.
+// TestRunBrokerOriginRefusesAForeignRemote checks a broker-token run with a Forgejo remote outside
+// the API's origin refuses before any API request, stage or restore, and logs a line naming
+// --forgejo-url that holds no token. The web-origin row sits on the web root's origin alone, which
+// is no allowance. Mutation: accept the web origin and the web-origin row goes red.
 func TestRunBrokerOriginRefusesAForeignRemote(t *testing.T) {
 	t.Parallel()
-	fx := newRunFixture(t, runSetup{tokenVar: forgejoprov.BrokerTokenEnv})
-	fx.resync.Opts.ForgejoURL = "http://git.elsewhere.invalid/acme/rig.git"
-	if rc := fx.resync.Run(); rc != ExitFailure {
-		t.Fatalf("Run = %d, want 1; logs %q", rc, fx.logs)
+	cases := []struct{ name, webURL, forgejo string }{
+		{name: "another host", forgejo: "http://git.elsewhere.invalid/acme/rig.git"},
+		{name: "web origin only", webURL: "http://forgejo.test", forgejo: "http://forgejo.test/acme/rig.git"},
 	}
-	if len(fx.auths) != 0 || len(fx.events) != 0 || len(fx.calls) != 0 {
-		t.Fatalf("refused run sent work: auths %v, events %v, restore calls %d", fx.auths, fx.events, len(fx.calls))
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newRunFixture(t, runSetup{tokenVar: forgejoprov.BrokerTokenEnv})
+			fx.resync.Opts.WebURL = c.webURL
+			fx.resync.Opts.ForgejoURL = c.forgejo
+			if rc := fx.resync.Run(); rc != ExitFailure {
+				t.Fatalf("Run = %d, want 1; logs %q", rc, fx.logs)
+			}
+			if len(fx.auths) != 0 || len(fx.events) != 0 || len(fx.calls) != 0 {
+				t.Fatalf("refused run sent work: auths %v, events %v, restore calls %d", fx.auths, fx.events, len(fx.calls))
+			}
+			if !slices.ContainsFunc(fx.logs, func(line string) bool { return strings.Contains(line, "--forgejo-url") }) {
+				t.Fatalf("logs %q do not name --forgejo-url", fx.logs)
+			}
+			assertNoTokenAnywhere(t, fx)
+		})
 	}
-	if !slices.ContainsFunc(fx.logs, func(line string) bool { return strings.Contains(line, "--forgejo-url") }) {
-		t.Fatalf("logs %q do not name --forgejo-url", fx.logs)
+}
+
+// TestRunBrokerOriginStandInKeepsAForeignRemote checks the origin check covers the broker token
+// alone: a run with FORGEJO_ADMIN_TOKEN and a Forgejo remote on another host goes on and keeps
+// gitToken empty. Mutation: apply the origin check to every run and this goes red on the exit code.
+func TestRunBrokerOriginStandInKeepsAForeignRemote(t *testing.T) {
+	t.Parallel()
+	fx := newRunFixture(t, runSetup{tokenVar: "FORGEJO_ADMIN_TOKEN"})
+	fx.resync.Opts.ForgejoURL = "http://forgejo.test/acme/rig.git"
+	if rc := fx.resync.Run(); rc != ExitOK {
+		t.Fatalf("Run = %d, want 0; logs %q", rc, fx.logs)
 	}
-	assertNoTokenAnywhere(t, fx)
+	if got := fx.resync.gitToken.Reveal(); got != "" {
+		t.Fatal("gitToken is set for a stand-in token")
+	}
 }
 
 // TestRunRestoreTakesItsConfigDirFromTheEnvironment checks the restore runs the provisioner with
