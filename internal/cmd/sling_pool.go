@@ -694,6 +694,9 @@ type poolSeatState struct {
 	// rather than one that takes an occupied seat (gt-v5n2be, gt-dtx3ht).
 	DeadRead bool
 	HookHeld bool
+	// DeadSubmitted: a sandbox seat with no session has its bead submitted for
+	// landing, so DeadDisposition reads idle-submitted (gt-mxsmuv).
+	DeadSubmitted bool
 	// HookedBead is the id of the live work the seat's hook reference names,
 	// "" when the reference is absent, cannot be read, or names no live work.
 	// A running sling and the seat hooking its bead are one seat, so the pool
@@ -1188,7 +1191,8 @@ func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, rea
 	// A sandbox seat's host worktree is a stale leftover whose commits read as
 	// unpushed, so its state comes from the gateway instead (gt-a0x2w).
 	var worktree string
-	if sandboxLive, sandboxed := reads.sandboxSeatState(seat.fields.Agent, polecatSessionNameIn(rigName, polecatName)); sandboxed {
+	sandboxLive, sandboxed := reads.sandboxSeatState(seat.fields.Agent, polecatSessionNameIn(rigName, polecatName))
+	if sandboxed {
 		// No host worktree for a sandbox seat: the landed evidence below must not
 		// read the stale one either.
 		sandboxLive.ApplyFacts(&facts)
@@ -1231,11 +1235,19 @@ func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, rea
 	// today is freed by this one.
 	dead := facts
 	dead.AgentBeadRead = true
+	// A sandbox seat's turn is recorded only at the landing, so it still reads as
+	// working. Its submitted bead is the landing worker's, not a blocker (gt-mxsmuv).
+	deadSubmitted := sandboxed && seat.workSubmitted && !facts.MRFailed
+	if deadSubmitted {
+		dead.HookBeadSubmitted = true
+		dead.ActiveWorkBlocker = ""
+	}
 	return poolSeatState{
 		Disposition:     d,
 		AgentWorking:    beads.AgentState(strings.TrimSpace(seat.fields.AgentState)).IsActive(),
 		DeadDisposition: polecat.DecideWorkstate(polecat.NewWorkstateInput(dead)),
 		DeadRead:        true,
+		DeadSubmitted:   deadSubmitted,
 		HookHeld:        seat.held,
 		HookedBead:      seat.hookedBead,
 	}, nil
