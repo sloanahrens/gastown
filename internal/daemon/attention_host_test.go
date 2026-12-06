@@ -11,6 +11,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/hostprobe"
 )
 
 // fakeHost is a hostProbes whose answers a test sets. The zero value is not
@@ -31,6 +32,10 @@ type fakeHost struct {
 	forgejoErr          error
 	diskCalls, memCalls int
 	forgejoCalls        int
+	// backupUpload is the upload reading a test sets; nil with no backupErr is
+	// a host whose uploader is not installed (gt-vsn1yl).
+	backupUpload *hostprobe.Field[hostprobe.BackupUpload]
+	backupErr    error
 }
 
 // noForgejo is a town that runs no Forgejo: the production health probe built
@@ -82,6 +87,12 @@ func (f *fakeHost) MemFreePct(context.Context) (float64, error) {
 func (f *fakeHost) ForgejoHealthy(context.Context) error {
 	f.forgejoCalls++
 	return f.forgejoErr
+}
+
+// BackupUpload answers the reading a test sets, and nil with no error otherwise:
+// a host whose uploader is not installed.
+func (f *fakeHost) BackupUpload() (*hostprobe.Field[hostprobe.BackupUpload], error) {
+	return f.backupUpload, f.backupErr
 }
 
 // hostItems are the items of the state that name a host rule or probe.
