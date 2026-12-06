@@ -64,10 +64,8 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) 
 	}
 	if dropped {
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: deleted its held sandbox at the rejection", rig, name)
-		if cleared, err := h.ClearStaleHook(rig, name); err != nil {
+		if _, err := h.ClearStaleHook(rig, name); err != nil {
 			h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot clear its claim after deleting its sandbox: %v", rig, name, err)
-		} else if cleared {
-			h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cleared its claim after deleting its sandbox", rig, name)
 		}
 	}
 }

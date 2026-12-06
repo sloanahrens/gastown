@@ -115,6 +115,9 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 	// The origin a seat's ready write reads; a test about origin's answer replaces it.
 	f.origin = &pushStubGit{originRefs: []git.RemoteRef{{Name: "refs/heads/" + endBranch, Hash: endSubmittedHead}}}
 	d.openGitFn = func(string) daemonGit { return f.origin }
+	// The work-bead reader a stale-hook clear reaches is the fixture's own, so a
+	// seat end reads only fake beads and never the real bd client (gt-nayme0).
+	d.openWorkBeads = func([]string, time.Duration) workBeadReader { return f.agentDB }
 	d.rulesCursorAt = func(string) (time.Time, bool, error) {
 		if f.cursorErr != nil {
 			return time.Time{}, false, f.cursorErr

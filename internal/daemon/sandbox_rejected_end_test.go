@@ -367,7 +367,6 @@ func rejectedClaimedSeat(t *testing.T, assignee string) *seatEndFake {
 	f.seatFields.AgentState, f.seatFields.HookBead = "working", endBead
 	f.seedAgent()
 	f.agentDB.Seed(beads.Issue{ID: endBead, Title: "work", Status: "open", Assignee: assignee})
-	f.host.d.openWorkBeads = func([]string, time.Duration) workBeadReader { return f.agentDB }
 	f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
 	rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1", Branch: endBranch, CreatedAt: time.Now().Add(-time.Minute)}
 	if err := session.WriteSandboxRecord(f.town, rec); err != nil {
@@ -376,12 +375,46 @@ func rejectedClaimedSeat(t *testing.T, assignee string) *seatEndFake {
 	return f
 }
 
+// After the rejection end deletes the sandbox, a seat whose work bead is open
+// and unassigned gives up its claim, and the reap's own `claim on <bead>
+// released` is the only line the clear adds (gt-nayme0).
 func TestRejectedEndClearsTheSeatsClaim(t *testing.T) {
 	t.Parallel()
 	f := rejectedClaimedSeat(t, "")
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
 	f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, endBead)
 	if rec, err := f.host.AgentRecord(endRig, endPolecat); err != nil || rec.HookBead != "" {
 		t.Errorf("seat claim after the rejection = %q, %v; want it cleared", rec.HookBead, err)
+	}
+	got := logs.String()
+	if n := strings.Count(got, "claim on "+endBead+" released"); n != 1 {
+		t.Errorf("log = %q, want one `claim on %s released` line, got %d", got, endBead, n)
+	}
+	if strings.Contains(got, "cleared its claim after deleting its sandbox") {
+		t.Errorf("log = %q, want no second line for the clear", got)
+	}
+}
+
+// A clear that fails after the delete logs one line naming the seat; the
+// failure changes nothing else (gt-nayme0).
+func TestRejectedEndLogsAFailedClear(t *testing.T) {
+	t.Parallel()
+	f := rejectedClaimedSeat(t, "")
+	// The deleter deletes the sandbox as the fixture does and then breaks the
+	// seat's intent record, so the clear that follows cannot read the claim. A
+	// record broken earlier would keep the sandbox and never reach the clear.
+	f.host.sandboxDeleter = func(_ string, rec session.SandboxRecord) error {
+		f.deleted = append(f.deleted, rec.Session)
+		f.brokenRecord()
+		return nil
+	}
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, endBead)
+	got := logs.String()
+	if !strings.Contains(got, "cannot clear its claim") || !strings.Contains(got, endRig+"/"+endPolecat) {
+		t.Errorf("log = %q, want a failed-clear line naming %s/%s", got, endRig, endPolecat)
 	}
 }
 
