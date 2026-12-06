@@ -3,6 +3,7 @@ package forgejoresync
 import (
 	"context"
 	"io/fs"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -102,5 +103,50 @@ func TestForgejoGitCommandCarriesTheTokenOnlyAsTheHeader(t *testing.T) {
 	}
 	if want := []string{"git", "ls-remote", remote}; !slices.Equal(cmd.Args, want) {
 		t.Errorf("the command's Args = %q, want %q", cmd.Args, want)
+	}
+}
+
+// TestForgejoGitRunnerRefusalNeverRuns: a token or url forgejoGitCommand refuses makes
+// the Runner return that refusal, wrapped as "git ls-remote: ...", and never call run.
+// Mutation: call run on a refusal too, and the run count goes non-zero.
+func TestForgejoGitRunnerRefusalNeverRuns(t *testing.T) {
+	t.Parallel()
+	const remote = "http://forgejo:3000/acme/gastown.git"
+	token, err := forgejoprov.ResolveAdminToken(
+		func(string) string { return forgejotest.AdminToken },
+		func(string) ([]byte, error) { return nil, fs.ErrNotExist },
+		"")
+	if err != nil {
+		t.Fatalf("resolve admin token: %v", err)
+	}
+	parent := []string{"PATH=/usr/bin"}
+	tests := []struct {
+		name, remote string
+		token        forgejoprov.Secret
+	}{
+		{"empty token", remote, forgejoprov.Secret{}},
+		{"url with user info", "http://gt:hunter2@forgejo:3000/acme/gastown.git", token},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, refusal := forgejoprov.GitExtraHeaderEnv(parent, tc.remote, tc.token)
+			if refusal == nil {
+				t.Fatal("GitExtraHeaderEnv accepted the row; the row does not exercise a refusal")
+			}
+			runs := 0
+			runner := forgejoGitRunnerWith(gitTimeout, func() []string { return parent }, tc.remote, tc.token,
+				func(*exec.Cmd) ([]byte, error) {
+					runs++
+					return nil, nil
+				})
+			_, err := runner(context.Background(), []string{"git", "ls-remote", tc.remote})
+			if runs != 0 {
+				t.Errorf("run was called %d times on a refusal, want 0", runs)
+			}
+			if want := "git ls-remote: " + refusal.Error(); err == nil || err.Error() != want {
+				t.Errorf("Runner error = %v, want %q", err, want)
+			}
+		})
 	}
 }
