@@ -830,3 +830,57 @@ func TestRunWithNoRuleLiftsNothingAndRestores(t *testing.T) {
 		t.Fatalf("restore ran %d times, want 1", len(fx.calls))
 	}
 }
+
+// brokerGitToken returns the token a run under the broker holds, resolved the way Run resolves it.
+func brokerGitToken(t *testing.T) forgejoprov.Secret {
+	t.Helper()
+	token, err := forgejoprov.ResolveAdminToken(func(string) string { return forgejotest.AdminToken }, func(string) ([]byte, error) { return nil, fs.ErrNotExist }, "")
+	if err != nil {
+		t.Fatalf("resolve the broker token: %v", err)
+	}
+	return token
+}
+
+// TestGitSelectionUsesTheTokenOnlyWhenSet checks git() hands a run holding the broker's token the
+// binary built for the Forgejo remote, and a run without one the plain binary. Mutation: return
+// the Forgejo binary for every run, or the plain one for every run, and a row goes red.
+func TestGitSelectionUsesTheTokenOnlyWhenSet(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		token      forgejoprov.Secret
+		forgejoRun bool
+	}{
+		{name: "broker token", token: brokerGitToken(t), forgejoRun: true},
+		{name: "no token"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := &Resync{Opts: &Options{ForgejoURL: runForgejo}, gitToken: c.token}
+			got := r.git()
+			exec, ok := got.(ExecGit)
+			if !ok {
+				t.Fatalf("git() = %T, want ExecGit", got)
+			}
+			if gotRunner := exec.ForgejoRun != nil; gotRunner != c.forgejoRun {
+				t.Fatalf("ForgejoRun set = %t, want %t", gotRunner, c.forgejoRun)
+			}
+			if c.forgejoRun && exec.ForgejoURL != runForgejo {
+				t.Fatalf("ForgejoURL = %q, want %q", exec.ForgejoURL, runForgejo)
+			}
+		})
+	}
+}
+
+// TestGitSelectionKeepsASuppliedGit checks a Resync set with a Git returns that exact Git, even
+// with the broker's token held. Mutation: drop the r.Git check and the result is an ExecGit, so
+// this goes red.
+func TestGitSelectionKeepsASuppliedGit(t *testing.T) {
+	t.Parallel()
+	mirror := newFakeMirror(new([]string))
+	r := &Resync{Opts: &Options{ForgejoURL: runForgejo}, Git: mirror, gitToken: brokerGitToken(t)}
+	if got := r.git(); got != mirror {
+		t.Fatalf("git() = %T, want the supplied Git", got)
+	}
+}

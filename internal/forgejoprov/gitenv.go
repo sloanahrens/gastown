@@ -17,9 +17,11 @@ var gitScrubbedVars = []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"}
 //
 // Recorded departure (overseer, gt-tpg0p.93): the approved scrub was the admin
 // token's two names; this drops every *_TOKEN name, deny by default. It is safe
-// because no git child here reads a token from its environment: git takes its
-// credential from the remote URL or from a credential helper, and the helper
-// (gt git-credential-forgejo) reads a token file named by flag.
+// because no git child here reads a credential from a *_TOKEN variable: git
+// takes its credential from the remote URL or from a credential helper, and the
+// helper (gt git-credential-forgejo) reads a token file named by flag. The
+// resync's Forgejo calls receive the broker token only as the header
+// GitExtraHeaderEnv lays over the child's environment.
 // TestIntegrationGitAuthenticatesWithTheTokenVariablesStripped proves a real git
 // call still authenticates through gitCommandIn with the variables stripped.
 func GitChildEnv(environ []string) []string {
