@@ -2099,3 +2099,47 @@ func TestPatrolScanSandboxRecordsHookedSeatSecondPassWritesNothingAgain(t *testi
 		t.Errorf("after two passes: %d %s blocks and %d %s labels, want 1 of each", got, land.ReadyNoteMarker, labels, land.LabelReadyToLand)
 	}
 }
+
+// A hook a landing rejected ends as the rejection's end does: copy once, delete,
+// remove the record. A hook the seat works on keeps it; an unreadable one copies nothing (gt-dd66pj).
+func TestPatrolScanEndFreesARejectedHook(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name                    string
+		status, assignee        string
+		labels                  []string
+		readErr                 error
+		wantCopies, wantDeletes int
+		wantKept, wantApplied   bool
+		wantLog                 string
+	}{
+		{"open unassigned rework bead frees the seat", "open", "", []string{land.LabelRework}, nil, 1, 1, false, false, ""},
+		{"hooked by the seat keeps it and applies its outbox", "hooked", "gastown/polecats/capable", nil, nil, 1, 0, true, true, "hook_bead=" + endBead + " is still set"},
+		{"unreadable hook keeps the seat with nothing copied", "open", "", []string{land.LabelRework}, errors.New("connection refused"), 0, 0, true, false, "cannot read its hook bead"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
+			seedEndedSeatBead(t, r)
+			if err := r.agents.Update(endBead, beads.UpdateOptions{Status: &tt.status, Assignee: &tt.assignee, AddLabels: tt.labels}); err != nil {
+				t.Fatal(err)
+			}
+			endedSeatOutboxCopy(r, endedSeatSubmission(), "the seat's note\n")
+			copies, copyOutbox := 0, r.host.sandboxOutboxCopy
+			r.host.sandboxOutboxCopy = func(town string, rec session.SandboxRecord) error { copies++; return copyOutbox(town, rec) }
+			if tt.readErr != nil {
+				r.host.openRecoveryBeads = func([]string) beads.Client { return failingShowClient{Client: r.agents, err: tt.readErr} }
+			}
+			r.host.patrolScanSandboxRecords()
+			issue, err := r.agents.Show(endBead)
+			if err != nil {
+				t.Fatal(err)
+			}
+			applied := strings.Contains(issue.Notes, land.ReadyNoteMarker)
+			if copies != tt.wantCopies || len(r.deleterCalls) != tt.wantDeletes || r.recorded() != tt.wantKept || applied != tt.wantApplied || !strings.Contains(r.logs.String(), tt.wantLog) {
+				t.Errorf("copies %d, deletes %d, kept %v, applied %v, log %q: want copies %d, deletes %d, kept %v, applied %v, log containing %q", copies, len(r.deleterCalls), r.recorded(), applied, r.logs.String(), tt.wantCopies, tt.wantDeletes, tt.wantKept, tt.wantApplied, tt.wantLog)
+			}
+		})
+	}
+}

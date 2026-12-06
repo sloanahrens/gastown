@@ -464,7 +464,7 @@ func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.Sandbox
 // whose intent record cannot be read, keeps the sandbox and its record as well
 // (gt-oxahwh), unless its hook names rejectedBead, the bead a rejected landing
 // left the seat hooked to (gt-hcccy1): that seat is ended as one with no hook.
-// An empty rejectedBead keeps every hook. caller labels the
+// An empty rejectedBead keeps a hook no landing rejected (gt-dd66pj). caller labels the
 // delete it logs, since both the record pass and the landing's end call it.
 func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool, rejectedBead string) string {
 	ended, err := h.sandboxEndedMarkerSet(rec.Gateway, name)
@@ -493,6 +493,16 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 		fields, err := h.seatAgentFields(rec.Rig, rec.Polecat)
 		if err != nil {
 			return err.Error()
+		}
+		// A rejection's end can be lost at a restart (gt-dd66pj): ask the hook bead.
+		if fields != nil && rejectedBead == "" {
+			rejected, keep := h.hookWasRejected(fields.HookBead)
+			if keep != "" {
+				return keep
+			}
+			if rejected {
+				rejectedBead = fields.HookBead
+			}
 		}
 		if fields != nil && rejectedSeatHookKeeps(fields.HookBead, rejectedBead) {
 			// A seat that ended after a good gt done still hooks its bead until it
