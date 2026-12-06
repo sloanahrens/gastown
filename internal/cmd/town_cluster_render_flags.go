@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
 )
@@ -25,6 +26,21 @@ const renderFlagsRelPath = "deploy/values/render-flags.json"
 // for the values file (gt-uzllg0).
 func renderFlagsPathIn(townRoot string) string {
 	return filepath.Join(townRoot, "gastown", renderFlagsRelPath)
+}
+
+// recordedFlagsNote names the recorded render flags file at path and when it
+// was last written, so that a command reading a stale file shows which file it
+// read and how old it was instead of reporting that file's flags as current.
+//
+// stat is the only input: the function reads no clock and no file. It returns
+// one line without a newline, and a file whose modification time cannot be
+// read is reported in that line rather than returned as an error.
+func recordedFlagsNote(path string, stat func(string) (fs.FileInfo, error)) string {
+	info, err := stat(path)
+	if err != nil {
+		return fmt.Sprintf("recorded render flags: %s, modified time unreadable: %v", path, err)
+	}
+	return fmt.Sprintf("recorded render flags: %s, modified %s", path, info.ModTime().UTC().Format(time.RFC3339))
 }
 
 // renderFlagsRecord is the typed file: the flags of `gt town cluster render`
