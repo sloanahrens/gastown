@@ -2948,7 +2948,9 @@ type tierSweepLaunch struct {
 // and replaced (gt-z4ppb).
 //
 // A launch that failed, a budget that passed with no result, and a result the
-// daemon cannot read are all RED with tierSweepRunnerNoResult, never GREEN.
+// daemon cannot read are all RED with tierSweepRunnerNoResult, never GREEN. An
+// adopted run whose ended Job leaves no result is dropped and launched once
+// more, so a restart does not record RED for a run nothing tested (gt-23heja).
 // The run starts its own engine, so the stage takes no container-gate slot:
 // this path builds no gate and no step, and the stage handed to it has its slot
 // flag cleared.
@@ -3018,6 +3020,9 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 		}
 	}
 
+	// A wait above zero came from the run's launch record, so this cycle
+	// adopted a run another started (gt-23heja).
+	adopted := wait > 0
 	if wait == 0 {
 		// An image that follows the installed build is put in the sweep engine
 		// before anything starts: a run whose image is not there fails in its
@@ -3167,14 +3172,24 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 		}
 		if copied {
 			// The copy is on the host now, so it is read without waiting for the
-			// next tick. A read that still finds nothing means the copy did not
-			// write the result: that is RED, not another copy.
+			// next tick.
 			res, err := sweeprunner.Read(spec.OutDir, spec.Rig, spec.SHA)
-			stop()
-			if err != nil {
-				return tierSweepRunnerNoResultStage(started, err, false)
+			if err == nil {
+				stop()
+				return d.tierSweepRunnerStageResult(st, spec, res, started, stageStart)
 			}
-			return d.tierSweepRunnerStageResult(st, spec, res, started, stageStart)
+			// An adopted run whose ended Job leaves no result was lost with the
+			// daemon that started it: drop it and launch it once more (gt-23heja).
+			if tierSweepRunLost(adopted, err) {
+				if derr := d.tierSweepDropLostRun(spec, stop); derr != nil {
+					return tierSweepRunnerNoResultStage(started, derr, false)
+				}
+				return d.tierSweepRunRunner(ctx, st, spec)
+			}
+			// The copy wrote nothing for a run this stage launched: that is RED,
+			// not another copy.
+			stop()
+			return tierSweepRunnerNoResultStage(started, err, false)
 		}
 		// A run still going (its status read succeeded and nothing was copied) has
 		// its progress record copied out on each poll, and its dind sidecar's
