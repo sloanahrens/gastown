@@ -180,7 +180,7 @@ type openshellBackend struct {
 	profile  Profile
 	wait     func(ctx context.Context, d time.Duration) error
 	render   func(sandbox.SkeletonSpec) ([]byte, error)
-	push     func(bareRepo, branch string) error
+	push     func(bareRepo, workDir, branch string) error
 	tmux     *tmux.Tmux // the routed client for the session Prepare made
 	// probe is the tmux surface existence and liveness read for a session;
 	// nil means the routed client that runs inside the sandbox. Tests set it.
@@ -750,7 +750,8 @@ func waitFor(ctx context.Context, d time.Duration) error {
 }
 
 // pushToForgejo pushes branch from the rig's bare repo to origin (Forgejo).
-func pushToForgejo(bareRepo, branch string) error {
+// workDir is the seat's host worktree; it is not used yet.
+func pushToForgejo(bareRepo, workDir, branch string) error {
 	return pushOrAcceptRemoteAhead(git.NewGitWithDir(bareRepo, ""), branch)
 }
 
@@ -1081,7 +1082,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	// The clone inside the sandbox fetches the branch, so it must exist on
 	// Forgejo before the sandbox is created.
 	if err := spec.Trace.Phase("push", func() error {
-		return b.push(filepath.Join(spec.TownRoot, spec.Rig, ".repo.git"), spec.Branch)
+		return b.push(filepath.Join(spec.TownRoot, spec.Rig, ".repo.git"), spec.HostWorkDir, spec.Branch)
 	}); err != nil {
 		return nil, &pushFailed{branch: spec.Branch, cause: err}
 	}
