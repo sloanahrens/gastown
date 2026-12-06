@@ -387,9 +387,8 @@ func TestResolveIgnoreCleanupStatusGoneWorktreeStillGated(t *testing.T) {
 // the full NewWorkstateInput/DecideWorkstate path for the gt-2h6 scenario: a
 // structurally gone worktree (GitCheckFailed=true, CleanupStatus missing)
 // must resolve to disposition Reason="git-check-failed" with exactly the
-// blocker "git_state=unknown" — the shape brokenIdleReclaimDispositionBlocker
-// treats as reclaimable — as long as nothing else is at risk. A hooked bead
-// or a pending active MR must still block, proving the new exception does
+// blocker "git_state=unknown" — as long as nothing else is at risk. A hooked
+// bead or a pending active MR must still block, proving the new exception does
 // not blanket-waive real risk signals.
 func TestNewWorkstateInputGoneWorktreeReclaimableOnlyWhenNoOtherRisk(t *testing.T) {
 	t.Parallel()
@@ -409,9 +408,6 @@ func TestNewWorkstateInputGoneWorktreeReclaimableOnlyWhenNoOtherRisk(t *testing.
 		if len(d.Blockers) != 1 || d.Blockers[0] != "git_state=unknown" {
 			t.Fatalf("Blockers = %v, want exactly [git_state=unknown]", d.Blockers)
 		}
-		if brokenIdleReclaimDispositionBlocker(d) != "" {
-			t.Fatalf("brokenIdleReclaimDispositionBlocker() = %q, want empty (reclaimable)", brokenIdleReclaimDispositionBlocker(d))
-		}
 	})
 
 	t.Run("hooked bead still blocks despite gone worktree", func(t *testing.T) {
@@ -419,8 +415,8 @@ func TestNewWorkstateInputGoneWorktreeReclaimableOnlyWhenNoOtherRisk(t *testing.
 		f.HookBead = "gt-x8y"
 		f.HookBeadSafe = false
 		d := DecideWorkstate(NewWorkstateInput(f))
-		if brokenIdleReclaimDispositionBlocker(d) == "" {
-			t.Fatalf("expected hooked bead to block reclaim, got disposition %+v", d)
+		if d.Reason == "git-check-failed" && len(d.Blockers) == 1 && d.Blockers[0] == "git_state=unknown" {
+			t.Fatalf("expected hooked bead to block, got disposition %+v", d)
 		}
 	})
 
@@ -428,8 +424,8 @@ func TestNewWorkstateInputGoneWorktreeReclaimableOnlyWhenNoOtherRisk(t *testing.
 		f := base
 		f.ActiveMRBlocker = "active_mr=gt-wisp-rxnx status=open"
 		d := DecideWorkstate(NewWorkstateInput(f))
-		if brokenIdleReclaimDispositionBlocker(d) == "" {
-			t.Fatalf("expected pending active MR to block reclaim, got disposition %+v", d)
+		if d.Reason == "git-check-failed" && len(d.Blockers) == 1 && d.Blockers[0] == "git_state=unknown" {
+			t.Fatalf("expected pending active MR to block, got disposition %+v", d)
 		}
 	})
 }

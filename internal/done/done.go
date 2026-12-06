@@ -504,7 +504,7 @@ func observeCleanupStatus(g cleanupStatusGit, branch string) string {
 // exited 0 and logged "[done]". The cleanup_status self-report used to be
 // skipped the same way, leaving a slot that reads cleanup_status=<missing>
 // with no later writer to repair it; it now writes the seat's intent record,
-// which needs no agent bead (see selfReportCleanupStatus and reclaim.go).
+// which needs no agent bead (see selfReportCleanupStatus).
 //
 // detect is the CLI layer's role detection (nil when the caller has none);
 // getenv reads GT_ROLE and friends through it.
@@ -563,9 +563,9 @@ func resolveCleanupStatusForSelfReport(doneCleanupStatus, observedStatus string)
 // completed gt done leaves a value.
 //
 // cleanup_status is the durable evidence that decides whether a slot may be
-// reclaimed (nuke, check-recovery, broken-idle reclaim), and nothing else ever
-// fills it in — reclaim.go documents that a missing/unknown status can never
-// become anything else. A path that skips this write therefore strands the slot
+// reclaimed (nuke, check-recovery), and nothing else ever fills it in: a
+// missing/unknown status never becomes anything else. A path that skips this
+// write therefore strands the slot
 // permanently and drives re-dispatch storms (hq-vx224: flint, granite, shale,
 // agate, basalt ... blocked cleanup rig-wide).
 //
