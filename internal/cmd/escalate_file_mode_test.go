@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/callercwd"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
@@ -128,6 +129,145 @@ func TestNoBeadAccessFileModeEscalateWritesTheOutboxRequest(t *testing.T) {
 	}
 	if !strings.Contains(seat.out.String(), seat.resultPath()) {
 		t.Errorf("output does not name the outbox it wrote:\n%s", seat.out.String())
+	}
+}
+
+// TestNoBeadAccessFileModeEscalatePushesTheBranch: a file-mode escalation pushes
+// the seat's branch once, before result.json is written, and carries the line the
+// push answers after the reason, so the host knows the sandbox may hold the only
+// copy of the commits (gt-acdlvm). A dry run pushes nothing and writes nothing,
+// and a seat with no push function writes the request as before.
+func TestNoBeadAccessFileModeEscalatePushesTheBranch(t *testing.T) {
+	t.Parallel()
+	const (
+		description = "HELP: the build is missing a credential"
+		reason      = "the acceptance names a missing file"
+		pushLine    = "git push of polecat/furiosa/gt-abc1 was refused (exit status 1)"
+		base        = description + "\n\nSeverity: high\nReason: " + reason
+	)
+
+	t.Run("a clean push runs once before the request is written", func(t *testing.T) {
+		t.Parallel()
+		seat := newFileModeSeat(t, fileModeTask)
+		seat.r.reason = reason
+		var calls int
+		var before resultFile
+		seat.r.pushBranch = func() string {
+			calls++
+			before = resultState(t, seat)
+			return ""
+		}
+
+		if err := seat.r.escalate(strings.Fields(description)); err != nil {
+			t.Fatalf("escalate: %v", err)
+		}
+		if calls != 1 {
+			t.Fatalf("the push ran %d times, want once", calls)
+		}
+		if !before.missing {
+			t.Errorf("the push ran after result.json was already there: %+v", before)
+		}
+		res, err := outbox.Validate(seat.written(t), nil, "gt-abc1")
+		if err != nil {
+			t.Fatalf("the written outbox does not validate: %v", err)
+		}
+		if res.Escalation == nil || res.Escalation.Text != base {
+			t.Errorf("escalation = %+v, want text %q: a clean push adds no line", res.Escalation, base)
+		}
+	})
+
+	t.Run("a refused push adds its line after the reason", func(t *testing.T) {
+		t.Parallel()
+		seat := newFileModeSeat(t, fileModeTask)
+		seat.r.reason = reason
+		var calls int
+		seat.r.pushBranch = func() string {
+			calls++
+			return pushLine
+		}
+
+		if err := seat.r.escalate(strings.Fields(description)); err != nil {
+			t.Fatalf("escalate: %v", err)
+		}
+		if calls != 1 {
+			t.Fatalf("the push ran %d times, want once", calls)
+		}
+		res, err := outbox.Validate(seat.written(t), nil, "gt-abc1")
+		if err != nil {
+			t.Fatalf("the written outbox does not validate: %v", err)
+		}
+		if want := base + "\n" + pushLine; res.Escalation == nil || res.Escalation.Text != want {
+			t.Errorf("escalation = %+v, want text %q", res.Escalation, want)
+		}
+	})
+
+	t.Run("a dry run pushes nothing and writes nothing", func(t *testing.T) {
+		t.Parallel()
+		seat := newFileModeSeat(t, fileModeTask)
+		seat.r.dryRun = true
+		var calls int
+		seat.r.pushBranch = func() string {
+			calls++
+			return pushLine
+		}
+
+		if err := seat.r.escalate(strings.Fields(description)); err != nil {
+			t.Fatalf("escalate: %v", err)
+		}
+		if calls != 0 {
+			t.Errorf("a dry run pushed the branch %d times, want none", calls)
+		}
+		if _, statErr := os.Stat(filepath.Join(seat.gt, "outbox")); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Errorf("a dry run wrote the outbox (stat err %v)", statErr)
+		}
+	})
+
+	t.Run("a seat with no push function writes the request as before", func(t *testing.T) {
+		t.Parallel()
+		seat := newFileModeSeat(t, fileModeTask)
+		seat.r.reason = reason
+		seat.r.pushBranch = nil
+
+		if err := seat.r.escalate(strings.Fields(description)); err != nil {
+			t.Fatalf("escalate: %v", err)
+		}
+		res, err := outbox.Validate(seat.written(t), nil, "gt-abc1")
+		if err != nil {
+			t.Fatalf("the written outbox does not validate: %v", err)
+		}
+		if res.Escalation == nil || res.Escalation.Text != base {
+			t.Errorf("escalation = %+v, want text %q", res.Escalation, base)
+		}
+	})
+}
+
+// TestNoBeadAccessFileModeEscalatePushesTheUnreadableBranch: the directory the
+// push would run in cannot be resolved, so the request is still written and
+// carries the unread line (gt-acdlvm).
+//
+//testpolicy:allow parallel — GT_CALLER_CWD is the input under test, which t.Setenv shares with the whole process
+func TestNoBeadAccessFileModeEscalatePushesTheUnreadableBranch(t *testing.T) {
+	const (
+		description = "HELP: the build is missing a credential"
+		reason      = "the acceptance names a missing file"
+	)
+	//testpolicy:allow no-env — GT_CALLER_CWD is the input under test
+	t.Setenv(callercwd.EnvCallerCwd, filepath.Join(t.TempDir(), "gastown", "polecats", "furiosa"))
+
+	seat := newFileModeSeat(t, fileModeTask)
+	seat.r.reason = reason
+	seat.r.pushBranch = pushSeatBranch
+
+	if err := seat.r.escalate(strings.Fields(description)); err != nil {
+		t.Fatalf("escalate: %v", err)
+	}
+	res, err := outbox.Validate(seat.written(t), nil, "gt-abc1")
+	if err != nil {
+		t.Fatalf("the written outbox does not validate: %v", err)
+	}
+	want := description + "\n\nSeverity: high\nReason: " + reason + "\n" + escalatePushUnread
+	if res.Escalation == nil || res.Escalation.Text != want {
+		t.Errorf("escalation = %+v, want text %q", res.Escalation, want)
 	}
 }
 
