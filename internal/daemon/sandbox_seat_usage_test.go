@@ -905,6 +905,34 @@ func TestSeatEndUsageRowFailureKeepsTheFile(t *testing.T) {
 	}
 }
 
+// TestErrNoTranscriptSinceStart: the refusal names the start it judged, in UTC
+// however the start was zoned, and which of the two sources the transcripts came
+// from.
+func TestErrNoTranscriptSinceStart(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		fromCopy bool
+		start    time.Time
+		want     string
+	}{
+		{"the sandbox copy", true, time.Date(2026, 12, 6, 9, 59, 30, 0, time.UTC),
+			"none of its 82 transcripts was written since it started at 2026-12-06T09:59:30Z, so none is its own (transcripts from the sandbox copy)"},
+		{"the host's project directories", false, time.Date(2026, 12, 6, 9, 59, 30, 0, time.UTC),
+			"none of its 82 transcripts was written since it started at 2026-12-06T09:59:30Z, so none is its own (transcripts from the host's project directories)"},
+		{"a start in another zone is printed in UTC", true, time.Date(2026, 12, 6, 10, 59, 30, 0, time.FixedZone("CET", 60*60)),
+			"none of its 82 transcripts was written since it started at 2026-12-06T09:59:30Z, so none is its own (transcripts from the sandbox copy)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if err := errNoTranscriptSinceStart(82, tt.fromCopy, tt.start); err == nil || err.Error() != tt.want {
+				t.Errorf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 // usageLogLines returns the log lines about a usage record.
 func usageLogLines(log string) []string {
 	var out []string

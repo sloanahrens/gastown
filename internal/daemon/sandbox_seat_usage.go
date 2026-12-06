@@ -52,6 +52,17 @@ var errNoSeatStart = errors.New("its sandbox record is gone, so its start is unk
 // seat's transcripts are not read, and no record is written.
 var errSeatUsageUnlisted = errors.New("no transcript lister is wired, so its transcripts are not read")
 
+// errNoTranscriptSinceStart is the refusal when every transcript the seat end
+// judged predates the seat's start, so all are a predecessor's; it names both.
+func errNoTranscriptSinceStart(n int, fromCopy bool, start time.Time) error {
+	source := "transcripts from the host's project directories"
+	if fromCopy {
+		source = "transcripts from the sandbox copy"
+	}
+	return fmt.Errorf("none of its %d transcripts was written since it started at %s, so none is its own (%s)",
+		n, start.UTC().Format(time.RFC3339), source)
+}
+
 // errSeatNoTranscriptOnHost is the refusal when the host's Claude project
 // directories hold no transcript for the seat's worktree. The lister does not say
 // why none is there, so the reason offers the sandbox location as a possibility only.
@@ -151,7 +162,7 @@ func (h *patrolScanHost) writeSeatUsage(rig, name string, landing sandboxSeatLan
 	if len(sessions) == 0 {
 		if len(readErrs) == 0 {
 			// Every transcript was last written before the start: each is a predecessor's.
-			return "", nil, fmt.Errorf("none of its %d transcripts was written since it started, so none is its own", len(paths))
+			return "", nil, errNoTranscriptSinceStart(len(paths), fromCopy, start)
 		}
 		return "", nil, errors.Join(readErrs...)
 	}
