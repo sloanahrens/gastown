@@ -18,7 +18,7 @@ func GitExtraHeaderEnv(environ []string, remoteURL string, token Secret) ([]stri
 		return nil, errors.New("the git credential token is empty")
 	}
 	if err := refuseUnsafeToken(value); err != nil {
-		return nil, err
+		return nil, errors.New("the git credential token holds whitespace, a quote or a backslash; refusing to use it")
 	}
 	u, err := url.Parse(remoteURL)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 )
 
 func TestGitExtraHeaderEnvAddsTheHeader(t *testing.T) {
+	t.Parallel()
 	const remote, token = "https://forgejo.example/town/repo.git", "gt-forgejo-header-token"
 	header := func(n int) []string {
 		return []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(n+1), "GIT_CONFIG_KEY_" + strconv.Itoa(n) + "=http." + remote + ".extraheader", "GIT_CONFIG_VALUE_" + strconv.Itoa(n) + "=Authorization: token " + token}
@@ -24,7 +25,7 @@ func TestGitExtraHeaderEnvAddsTheHeader(t *testing.T) {
 			t.Fatalf("GitExtraHeaderEnv() error = %v", err)
 		}
 		if !slices.Equal(got, tc.want) {
-			t.Errorf("GitExtraHeaderEnv() = %d entries, want %d", len(got), len(tc.want))
+			t.Errorf("GitExtraHeaderEnv() = %q, want %q", got, tc.want)
 		}
 		if !slices.Equal(tc.in, before) {
 			t.Error("GitExtraHeaderEnv modified its input")
@@ -33,6 +34,7 @@ func TestGitExtraHeaderEnvAddsTheHeader(t *testing.T) {
 }
 
 func TestGitExtraHeaderEnvRefuses(t *testing.T) {
+	t.Parallel()
 	const remote = "http://forgejo.example/town/repo.git"
 	token := newSecret("gt-forgejo-header-token")
 	for _, tc := range []struct {
@@ -41,7 +43,7 @@ func TestGitExtraHeaderEnvRefuses(t *testing.T) {
 		token           Secret
 	}{
 		{"empty token", remote, "token is empty", nil, Secret{}},
-		{"unsafe token", remote, "whitespace", nil, newSecret("bad token")},
+		{"unsafe token", remote, "git credential token holds whitespace", nil, newSecret("bad token")},
 		{"unparseable URL", "http://exa mple.com/repo", "does not parse", nil, token},
 		{"scheme", "ssh://forgejo.example/town/repo.git", "scheme is not http or https", nil, token},
 		{"empty host", "http:///town/repo.git", "no host", nil, token},
@@ -64,6 +66,7 @@ func TestGitExtraHeaderEnvRefuses(t *testing.T) {
 }
 
 func TestGitExtraHeaderEnvNeverLeaksTheToken(t *testing.T) {
+	t.Parallel()
 	const token, password = "gt-forgejo-header-token", "url-password-7f3a"
 	secret := newSecret(token)
 	for _, r := range []struct {
