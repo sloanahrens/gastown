@@ -239,7 +239,6 @@ func TestNoBeadAccessFileModePrintsTheSubmittedNote(t *testing.T) {
 		wantErrText string
 	}{
 		"a successful submission prints the note once with the 8-character head": {git: fakeDoneSeatGit{branch: branch, head: full, defaultBranch: "main"}, wantHead: full[:8]},
-		"a head shorter than 8 characters is named whole":                        {git: fakeDoneSeatGit{branch: branch, head: "abc", defaultBranch: "main"}, wantHead: "abc"},
 		"a failed push prints no note":                                           {git: fakeDoneSeatGit{branch: branch, head: full, pushErr: pushErr}, wantErr: pushErr},
 		"a failed outbox write prints no note":                                   {git: fakeDoneSeatGit{branch: branch, head: full, defaultBranch: "main"}, lockDir: true, wantErrText: "the outbox lock cannot be taken"},
 	} {
@@ -273,6 +272,18 @@ func TestNoBeadAccessFileModePrintsTheSubmittedNote(t *testing.T) {
 				t.Errorf("warnings = %q, want the note once naming %q at head %q", warn.String(), branch, tc.wantHead)
 			}
 		})
+	}
+}
+
+// TestFileModeSubmittedNoteNamesAShortHeadWhole: the note shortens a head to
+// eight characters and names a shorter one whole. A submission never carries a
+// short head (the outbox refuses one), so the function is driven directly.
+func TestFileModeSubmittedNoteNamesAShortHeadWhole(t *testing.T) {
+	t.Parallel()
+	for head, want := range map[string]string{"abc": " at abc to the outbox", strings.Repeat("ab", 20): " at abababab to the outbox"} {
+		if got := fileModeSubmittedNote("polecat/furiosa/gt-seat2+abc", head); !strings.Contains(got, want) {
+			t.Errorf("fileModeSubmittedNote(%q) = %q, want it to contain %q", head, got, want)
+		}
 	}
 }
 
