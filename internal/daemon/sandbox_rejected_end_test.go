@@ -58,6 +58,41 @@ func TestRejectedEndDropsASeatThatHooksTheRejectedBead(t *testing.T) {
 	}
 }
 
+// The rejection's end keeps a seat hooked to another bead and one whose intent record cannot be read, answering each row's reason and deleting nothing (gt-hcccy1).
+func TestRejectedEndKeepsOtherHooks(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		broken bool
+		want   string
+	}{
+		{"a hook naming another bead", false, "hook_bead=gt-other1 is still set"},
+		{"an unreadable record", true, "cannot read its intent record: reading seat facts for"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.seatFields.AgentState, f.seatFields.HookBead = "working", "gt-other1"
+			f.seedAgent()
+			if tt.broken {
+				f.brokenRecord()
+			}
+			rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1", Branch: endBranch}
+			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+			copied := 0
+			f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error { copied++; return nil }
+			why := f.host.rejectedBranchEnd(endBranch, endBead)("test", rec.Session, rec)
+			if !strings.Contains(why, tt.want) {
+				t.Errorf("the end answered %q, want it carrying %q", why, tt.want)
+			}
+			if len(f.deleted) != 0 || (tt.broken && copied != 0) {
+				t.Errorf("the end acted on a kept seat: copied %d outboxes, deleted %d sandboxes", copied, len(f.deleted))
+			}
+		})
+	}
+}
+
 // The end a rejection runs keeps a sandbox whose record does not name the
 // rejected branch, and one whose ended marker is not set: each refusal answers a
 // reason of its own, and neither the copy nor the deleter runs (gt-5fld0g).
