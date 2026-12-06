@@ -255,6 +255,66 @@ func TestGitExecEndsOptionsBeforeURL(t *testing.T) {
 	}
 }
 
+// urlOps are the operations that take a url, so a routing test drives each one.
+var urlOps = []struct {
+	name string
+	call func(g ExecGit, url string) error
+}{
+	{"LsRemote", func(g ExecGit, url string) error { _, err := g.LsRemote(url); return err }},
+	{"Fetch", func(g ExecGit, url string) error { return g.Fetch("scratch/refs.git", url, Refspecs...) }},
+	{"PushPrune", func(g ExecGit, url string) error { return g.PushPrune("scratch/refs.git", url, Refspecs...) }},
+}
+
+// checkRoute drives every url-taking operation on url and fails unless all of
+// them reached the runner the case expects.
+func checkRoute(t *testing.T, name string, g ExecGit, url string, run, onForgejo *fakeRunner, wantForgejo bool) {
+	t.Helper()
+	for _, op := range urlOps {
+		if err := op.call(g, url); err != nil {
+			t.Fatalf("%s: %v", op.name, err)
+		}
+	}
+	want, other := run.calls, onForgejo.calls
+	if wantForgejo {
+		want, other = other, want
+	}
+	if len(want) != len(urlOps) || len(other) != 0 {
+		t.Fatalf("%s: %d calls on the expected runner and %d on the other, want %d and 0", name, len(want), len(other), len(urlOps))
+	}
+}
+
+// TestRunnerForRoutesByURL pins that a call for ForgejoURL runs on ForgejoRun
+// and a call for any other url on Run.
+func TestRunnerForRoutesByURL(t *testing.T) {
+	t.Parallel()
+	const forgejo = "https://forgejo.example/acme/gastown.git"
+	run, onForgejo := &fakeRunner{}, &fakeRunner{}
+	g := ExecGit{Run: run.run, ForgejoURL: forgejo, ForgejoRun: onForgejo.run}
+	checkRoute(t, "ForgejoURL", g, forgejo, run, onForgejo, true)
+	run.calls, onForgejo.calls = nil, nil
+	checkRoute(t, "another url", g, "https://github.com/acme/gastown.git", run, onForgejo, false)
+}
+
+// TestRunnerForFallsBackToRun pins that Run takes every call when ForgejoRun is
+// nil or ForgejoURL and the call's url are both empty, and that InitBare, which
+// has no url, always runs on Run.
+func TestRunnerForFallsBackToRun(t *testing.T) {
+	t.Parallel()
+	const forgejo = "https://forgejo.example/acme/gastown.git"
+	run := &fakeRunner{}
+	checkRoute(t, "ForgejoRun nil", ExecGit{Run: run.run, ForgejoURL: forgejo}, forgejo, run, &fakeRunner{}, false)
+	run.calls = nil
+	onForgejo := &fakeRunner{}
+	checkRoute(t, "ForgejoURL empty", ExecGit{Run: run.run, ForgejoRun: onForgejo.run}, "", run, onForgejo, false)
+	run.calls = nil
+	if err := (ExecGit{Run: run.run, ForgejoURL: forgejo, ForgejoRun: onForgejo.run}).InitBare("scratch/refs.git"); err != nil {
+		t.Fatalf("InitBare: %v", err)
+	}
+	if len(run.calls) != 1 || len(onForgejo.calls) != 0 {
+		t.Fatalf("InitBare: %d calls on Run and %d on ForgejoRun, want 1 and 0", len(run.calls), len(onForgejo.calls))
+	}
+}
+
 // TestGitCommandDisablesPrompt pins that a git process is built with terminal
 // prompting off and with the argv it was given. The command is built, never
 // started, so no process runs.
