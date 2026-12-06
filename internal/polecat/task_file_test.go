@@ -10,6 +10,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/revertwaiver"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -210,6 +211,48 @@ func TestSessionManagerTaskFileCarriesTheBeadsFields(t *testing.T) {
 			}
 			if got := len(out.warnings); got != 0 {
 				t.Errorf("warnings = %q, want none for a readable bead", out.warnings)
+			}
+		})
+	}
+}
+
+// A sandbox spawn hands the seat the work bead's deletes-by-spec waiver only
+// when the bead claims one: the spec carries the bead's description as its
+// WaiverFile for a labeled bead and nothing for any other bead (gt-btubsc).
+func TestSpawnPassesTheWaiverFile(t *testing.T) {
+	t.Parallel()
+	const waiver = "delete internal/old/a.go\n"
+	tests := []struct {
+		name string
+		opts beads.CreateOptions
+		want []byte
+	}{
+		{
+			name: "labeled bead carries its description",
+			opts: beads.CreateOptions{
+				Title:       "Drop the old package",
+				Description: waiver,
+				Labels:      []string{revertwaiver.Label},
+			},
+			want: []byte(waiver),
+		},
+		{
+			name: "unlabeled bead carries none",
+			opts: spawnBead(),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			db := beadsfake.New()
+			issue := slungBead(t, db, tt.opts)
+			out := launchForTaskFile(t, db, issue.ID)
+			if out.err == nil || !strings.Contains(out.err.Error(), "stop after prepare") {
+				t.Fatalf("launch = %v, want the backend's stop error after Prepare", out.err)
+			}
+			spec := preparedSpawnSpec(t, out)
+			if string(spec.WaiverFile) != string(tt.want) {
+				t.Errorf("SpawnSpec.WaiverFile = %q, want %q", spec.WaiverFile, tt.want)
 			}
 		})
 	}
