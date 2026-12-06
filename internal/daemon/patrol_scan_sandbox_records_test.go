@@ -533,35 +533,72 @@ func TestPatrolScanSandboxRecordsYoungMarkerErrorKeeps(t *testing.T) {
 	}
 }
 
-// A young record's ended-marker question is a gateway question, so the walk spends
-// it from the tick's budget whether or not the marker is set. A walk over one
-// young ended record asks the marker, the existence and the phase question, three
-// where it asked two before; an unended one asks only the marker; and a marker
-// that errors is still a question asked (gt-6eb78g).
-func TestPatrolScanSandboxRecordsYoungMarkerQuestionIsBudgeted(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name       string
-		marker     bool
-		markerErr  error
-		wantBudget int // the questions the walk spent from the tick's budget
-	}{
-		{"ended_young_record_asks_three", true, nil, 3},
-		{"unended_young_record_asks_only_the_marker", false, nil, 1},
-		{"marker_error_is_still_a_question", false, errors.New("gateway unreachable"), 1},
+// writeYoungRecords writes one young record per name, a minute old at the clock.
+func writeYoungRecords(t *testing.T, town string, clk interface{ Now() time.Time }, names []string) {
+	t.Helper()
+	for _, n := range names {
+		rec := session.SandboxRecord{Session: n, Gateway: "gw1", CreatedAt: clk.Now().Add(-time.Minute)}
+		if err := session.WriteSandboxRecord(town, rec); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: tt.marker, markerErr: tt.markerErr})
-			r.host.patrolScanSandboxRecords()
-			if len(r.markerAsked) != 1 {
-				t.Fatalf("ended marker asked %v times, want once", r.markerAsked)
-			}
-			if got := r.host.asks.asked; got != tt.wantBudget {
-				t.Errorf("budget spent = %d (gateway asked %v, marker asked %v), want %d", got, r.asked, r.markerAsked, tt.wantBudget)
-			}
-		})
+}
+
+// A tick asks the ended marker of at most sandboxRecordBudget young records: a
+// young record it probes for the marker counts as checked whether or not the
+// marker is set, so the walk cannot ask markers beyond its budget. The next
+// tick continues after the first's last name and reaches the rest (gt-6eb78g).
+func TestPatrolScanSandboxRecordsYoungMarkerQuestionIsBoundedPerTick(t *testing.T) {
+	t.Parallel()
+	const budget = 2
+	town := t.TempDir()
+	clk := newFixedClock()
+	names := []string{"gt-m00", "gt-m01", "gt-m02", "gt-m03"} // two ticks' worth
+	writeYoungRecords(t, town, clk, names)
+	var markerAsked []string
+	h := &patrolScanHost{
+		d:             &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0), tmux: newFakeTmux(clk), clock: clk},
+		sandboxExists: func(string, string) (bool, error) { return false, nil },
+		sandboxEndedMarker: func(_, name string) (bool, error) {
+			markerAsked = append(markerAsked, name)
+			return false, nil // unended: the walk keeps the record under its grace
+		},
+		sandboxRecordBudget: budget,
+	}
+
+	h.patrolScanSandboxRecords()
+	if want := names[:budget]; !slices.Equal(markerAsked, want) {
+		t.Fatalf("first tick asked ended markers for %v, want exactly its budget of %d: %v", markerAsked, budget, want)
+	}
+	markerAsked = nil
+	h.patrolScanSandboxRecords()
+	if want := names[budget:]; !slices.Equal(markerAsked, want) {
+		t.Errorf("second tick asked %v, want the rest %v", markerAsked, want)
+	}
+}
+
+// The young ended-marker question is outside the tick's gateway budget: a walk
+// over more young unended records than that budget could afford still leaves the
+// kept-record drop pass its questions, so the same tick asks the gateway about a
+// gateway-silent kept seat and drops it (gt-6eb78g).
+func TestPatrolScanSandboxRecordsYoungMarkersLeaveTheDropPassItsBudget(t *testing.T) {
+	t.Parallel()
+	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	p.host.sandboxRecordBudget = 2
+	names := []string{"gt-y00", "gt-y01", "gt-y02", "gt-y03", "gt-y04", "gt-y05"}
+	writeYoungRecords(t, p.town, p.clk, names)
+	p.host.sandboxEndedMarker = func(_, _ string) (bool, error) { return false, nil }
+
+	p.host.patrolScanSandboxRecords()
+
+	if want := []string{"gw1"}; !slices.Equal(*asked, want) {
+		t.Errorf("gateways asked = %v, want only the kept seat's %v: the drop pass must still ask after the young records", *asked, want)
+	}
+	if n := keptSeatCount(t, p.town); n != 0 {
+		t.Errorf("kept seats = %d, want the gateway-silent kept record dropped", n)
+	}
+	if want := "dropped: its sandbox record is gone and the gateway has no sandbox"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log lacks %q:\n%s", want, logs.String())
 	}
 }
 
@@ -825,9 +862,9 @@ func churnHost(town string, clk *clockwork.FakeClock, budget int, asked *[]strin
 }
 
 // The walk keeps its place when records come and go between ticks: a record
-// removed under the cursor does not restart the walk, a record still inside the
-// grace uses none of the budget, and a record added behind the cursor is judged
-// once the walk wraps.
+// removed under the cursor does not restart the walk, a young record asked its
+// ended marker counts as checked, and a record added behind the cursor is
+// judged once the walk wraps.
 func TestPatrolScanSandboxRecordsCursorSurvivesChurn(t *testing.T) {
 	t.Parallel()
 	t.Run("removed_cursor_record_does_not_restart_the_walk", func(t *testing.T) {
@@ -851,21 +888,24 @@ func TestPatrolScanSandboxRecordsCursorSurvivesChurn(t *testing.T) {
 			t.Errorf("second tick asked %v, want %v: the walk resumes after the removed cursor name", asked, want)
 		}
 	})
-	t.Run("young_records_use_no_budget", func(t *testing.T) {
+	t.Run("young_records_count_as_checked", func(t *testing.T) {
 		t.Parallel()
 		town := t.TempDir()
 		clk := newFixedClock()
-		for _, n := range []string{"gt-a", "gt-b"} {
-			if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: n, CreatedAt: clk.Now().Add(-time.Minute)}); err != nil {
-				t.Fatal(err)
-			}
-		}
+		writeYoungRecords(t, town, clk, []string{"gt-a", "gt-b"})
 		writeOldRecords(t, town, clk, []string{"gt-c", "gt-d", "gt-e"})
 		var asked []string
 		h := churnHost(town, clk, 2, &asked)
+		// Each young record counts as checked once it is asked its ended marker, so
+		// the two fill this tick's budget and the old records wait for the next.
+		h.patrolScanSandboxRecords()
+		if len(asked) != 0 {
+			t.Fatalf("first tick asked the gateway about %v, want only the young records' markers", asked)
+		}
+		asked = nil
 		h.patrolScanSandboxRecords()
 		if want := []string{"gt-c", "gt-d"}; !reflect.DeepEqual(asked, want) {
-			t.Errorf("tick asked %v, want %v: the young records are skipped without costing the budget", asked, want)
+			t.Errorf("second tick asked %v, want %v: the cursor continues past the young records", asked, want)
 		}
 	})
 	t.Run("record_added_behind_the_cursor_is_judged_after_the_wrap", func(t *testing.T) {

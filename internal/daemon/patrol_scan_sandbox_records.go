@@ -23,31 +23,31 @@ const (
 	sandboxRecordsPerTick = 20
 	// gatewayAsksPerTickFactor is how many gateway questions a tick may ask for
 	// each record it may check: the existence question and the phase question.
-	// A young record's ended-marker question is spent from the same budget on top
-	// of these (see gatewayAskBudget).
 	gatewayAsksPerTickFactor = 2
 )
 
 // gatewayAskBudget bounds the gateway questions the record walk and the
 // kept-record drop pass ask in one patrol tick. The walk spends from it as it
-// asks: at most twice per record it checks (the existence and phase questions),
-// and one more for each young record it probes for its ended marker
-// (youngSeatEnded), whether or not that marker is set. The drop pass takes what
-// is left: the budget is sized as the walk's most plus a reserve, so a busy walk
-// cannot starve the drop pass. A completion (completeKeptSeatEnd) is outside it:
-// it follows a record the walk has just removed, so it cannot wait for a later
-// tick, and its seat end asks the gateway at most four questions (existence,
-// phase, outbox copy, errored-sandbox removal). A tick's gateway questions are
-// therefore at most the budget plus four per checked record.
+// asks, at most twice per record it checks (the existence and phase questions).
+// A young record's ended-marker question (youngSeatEnded) is outside it: the
+// walk asks at most one per record it checks, because a young record it probes
+// for the marker counts as checked whether or not that marker is set. The drop
+// pass takes what is left: the budget is sized as the walk's most plus a
+// reserve, so a busy walk cannot starve the drop pass. A completion
+// (completeKeptSeatEnd) is outside it too: it follows a record the walk has just
+// removed, so it cannot wait for a later tick, and its seat end asks the
+// gateway at most four questions (existence, phase, outbox copy,
+// errored-sandbox removal). A tick's gateway questions are therefore at most
+// the budget plus four per checked record, plus one ended-marker question per
+// young record checked.
 type gatewayAskBudget struct {
 	left  int
 	asked int
 }
 
 // newGatewayAskBudget sizes the tick's budget for a walk of at most records
-// records, each of which may ask the gateway twice (a young one also its ended
-// marker, see gatewayAskBudget), plus a reserve of half as many questions that
-// only the drop pass may spend.
+// records, each of which may ask the gateway twice, plus a reserve of half as
+// many questions that only the drop pass may spend.
 func newGatewayAskBudget(records int) *gatewayAskBudget {
 	return &gatewayAskBudget{left: records*gatewayAsksPerTickFactor + max(1, records/2)}
 }
@@ -111,11 +111,14 @@ func (b *gatewayAskBudget) takeDrop() bool {
 //
 // At most sandboxRecordsPerTick records are checked per tick, live ones
 // included, and each tick continues after the record the last one ended on, so
-// every record is judged within a bounded number of ticks. The walk's questions
-// (at most two per checked record, and one more per young record probed for its
-// ended marker) and those of the kept-record drop pass come out of one per-tick
-// budget (gatewayAskBudget); the questions a completion asks (completeKeptSeatEnd)
-// do not, and are at most four per removed record.
+// every record is judged within a bounded number of ticks. A young record the
+// walk probes for its ended marker counts as checked whether or not the marker
+// is set, so at most sandboxRecordsPerTick markers are asked in a tick. The
+// walk's existence and phase questions, at most two per checked record, and
+// those of the kept-record drop pass come out of one per-tick budget
+// (gatewayAskBudget); the ended-marker question is outside that budget and
+// bounded by the records checked. Completion questions (completeKeptSeatEnd)
+// are outside it too, at most four per removed record.
 // A failed removal is logged and the pass goes on.
 //
 // A seat the end kept is only released once its sandbox is gone, and a pass
@@ -144,8 +147,8 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		if err != nil || !ok {
 			continue
 		}
-		// A young record is judged only when its seat has ended (gt-6eb78g): it is
-		// probed as any record is, and it counts as checked only once it is judged.
+		// A young record is judged only when its seat has ended (gt-6eb78g); it
+		// counts as checked once it is asked its marker, whether or not it is set.
 		young := recordUnderGrace(now, rec.CreatedAt, h.sandboxDeadSamples(rec))
 		if !young {
 			checked++
@@ -171,12 +174,11 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 			continue
 		}
 		if young {
-			// The ended-marker question is a gateway question, counted either way.
-			h.asks.spend()
+			// Asking the marker counts the record: the question is outside the budget.
+			checked++
 			if !h.youngSeatEnded(name, rec) {
 				continue
 			}
-			checked++
 		}
 		h.asks.spend()
 		exists, err := h.sandboxStillExists(rec.Gateway, name)
