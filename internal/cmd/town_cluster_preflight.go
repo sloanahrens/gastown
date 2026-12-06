@@ -2,13 +2,18 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/steveyegge/gastown/internal/secretpreflight"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // renderedMountedSecrets returns the Secrets the rendered Deployments in dir mount,
@@ -71,4 +76,71 @@ func planRenderedKind(raw []byte) (string, error) {
 	}
 	kind, _ := doc["kind"].(string)
 	return kind, nil
+}
+
+// checkRenderedSecrets asks the cluster behind kubeContext for each Secret the
+// rendered Deployments in dir mount, writing `present <namespace>/<name>` or
+// `missing <namespace>/<name>` per Secret and asking every namespace even after
+// a missing one. It returns an error when the render or a read fails, or any
+// Secret is missing, and never reads a failed read as missing. A render with no
+// mounted Secret writes `no mounted Secrets` and returns nil.
+func checkRenderedSecrets(ctx context.Context, kube update.RunFunc, kubeContext, dir string, out io.Writer) error {
+	mounted, err := renderedMountedSecrets(dir)
+	if err != nil {
+		return err
+	}
+	var lines, missing []string
+	if len(mounted) == 0 {
+		lines = append(lines, "no mounted Secrets")
+	}
+	names := map[string][]string{}
+	var order []string
+	for _, mount := range mounted {
+		if _, ok := names[mount.namespace]; !ok {
+			order = append(order, mount.namespace)
+		}
+		names[mount.namespace] = append(names[mount.namespace], mount.name)
+	}
+	runner := renderedSecretRunner(kube)
+	for _, namespace := range order {
+		absent, err := secretpreflight.Missing(ctx, runner, kubeContext, namespace, names[namespace])
+		if err != nil {
+			return fmt.Errorf("checking the Secrets the Deployments mount in namespace %s (%s): %w", namespace, strings.Join(names[namespace], ", "), err)
+		}
+		isAbsent := make(map[string]bool, len(absent))
+		for _, name := range absent {
+			isAbsent[name] = true
+		}
+		for _, name := range names[namespace] {
+			verb := "present"
+			if isAbsent[name] {
+				verb = "missing"
+				missing = append(missing, namespace+"/"+name)
+			}
+			lines = append(lines, verb+" "+namespace+"/"+name)
+		}
+	}
+	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
+		return fmt.Errorf("writing the preflight result: %w", err)
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("the cluster behind context %s does not hold mounted Secrets: %s", kubeContext, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// renderedSecretRunner reads through kube under the context Missing names,
+// keeping its --context argument, and carries a failed exit's status so only
+// NotFound reads as absent.
+func renderedSecretRunner(kube update.RunFunc) secretpreflight.Runner {
+	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		out, exit, err := kube(ctx, "", nil, name, args...)
+		if err != nil {
+			return nil, err
+		}
+		if exit != 0 {
+			return []byte(out), &planSecretExit{code: exit}
+		}
+		return []byte(out), nil
+	}
 }
