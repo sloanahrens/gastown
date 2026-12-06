@@ -165,6 +165,19 @@ func TestClusterPreflightCheckRenderedSecrets(t *testing.T) {
 	}
 }
 
+// TestClusterPreflightCheckRenderedSecretsCount: one present and one missing
+// Secret end the output with the count of volume-mounted Secrets checked.
+func TestClusterPreflightCheckRenderedSecretsCount(t *testing.T) {
+	t.Parallel()
+	dir := clusterPreflightFiles(map[string]string{"one.yaml": clusterPreflightOne})(t, t.TempDir())
+	var out strings.Builder
+	err := checkRenderedSecrets(context.Background(), clusterPreflightKubectl(map[string]bool{"present-one": true}, nil), "ctx-name", dir, &out)
+	const want = "checked 2 volume-mounted Secrets of Deployments"
+	if got := strings.TrimSpace(out.String()); !strings.HasSuffix(got, want) {
+		t.Fatalf("checkRenderedSecrets = %v and wrote %q, want it to end with %q", err, got, want)
+	}
+}
+
 // TestClusterPreflightCheckRenderedSecretsNone: a render with no mounted Secret
 // writes `no mounted Secrets` and returns nil.
 func TestClusterPreflightCheckRenderedSecretsNone(t *testing.T) {
@@ -242,5 +255,22 @@ func TestClusterPreflightCheckRenderedSecretsRefuses(t *testing.T) {
 				t.Fatalf("checkRenderedSecrets wrote %q, want no missing line", out.String())
 			}
 		})
+	}
+}
+
+// TestClusterPreflightCheckRenderedSecretsNoCountOnError: a preflight that
+// fails returns its error and writes no checked line.
+func TestClusterPreflightCheckRenderedSecretsNoCountOnError(t *testing.T) {
+	t.Parallel()
+	dir := clusterPreflightFiles(map[string]string{"one.yaml": clusterPreflightOne})(t, t.TempDir())
+	kube := func(context.Context, string, []string, string, ...string) (string, int, error) {
+		return "", 0, errors.New("the Secret read failed")
+	}
+	var out strings.Builder
+	if err := checkRenderedSecrets(context.Background(), kube, "ctx-name", dir, &out); err == nil {
+		t.Fatal("checkRenderedSecrets = nil, want the read failure")
+	}
+	if strings.Contains(out.String(), "checked") {
+		t.Fatalf("checkRenderedSecrets wrote %q, want no checked line", out.String())
 	}
 }
