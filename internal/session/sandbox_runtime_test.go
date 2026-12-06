@@ -124,8 +124,8 @@ func TestBuildRuntimeArchiveHoldsTheRenderedSettingsAndPrompt(t *testing.T) {
 	}
 	got := untarRuntime(t, data)
 	dir := "gt/" + openshellTestRig + "/polecats/.claude/"
-	if len(got) != 7 {
-		t.Fatalf("archive entries = %v, want .claude.json, .gitconfig, .githelper, settings.json, the system prompt, %s/ and %s", got, runtimeTaskDir, runtimeTaskFile)
+	if len(got) != 8 {
+		t.Fatalf("archive entries = %v, want .claude.json, .gitconfig, .githelper, settings.json, the system prompt, %s/, %s and %s", got, runtimeTaskDir, runtimeTaskFile, runtimeModeFile)
 	}
 	if !strings.Contains(got[dir+"settings.json"].body, "/usr/local/bin/gt prime --hook") {
 		t.Errorf("settings.json was not rendered for the sandbox:\n%s", got[dir+"settings.json"].body)
@@ -687,44 +687,48 @@ func TestBuildRuntimeArchiveStampsNothingWhenThePromptStoreFails(t *testing.T) {
 }
 
 // A spawn that carries task text stages it at .gt/task/TASK.md in a directory
-// the archive creates, and a spawn with no task text stages nothing: its entry
-// set stays the five files every spawn gets. The file is read-only but readable
-// by every account in the sandbox, since the seat reads it and never writes it
-// (gt-0ne2hw).
+// the archive creates, with the file-mode marker beside it. The file is
+// read-only but readable by every account in the sandbox, since the seat reads
+// it and never writes it (gt-0ne2hw). A spawn with no or empty task text is
+// refused: every sandbox seat reads its assignment from TASK.md alone
+// (gt-vcvu51, gt-9olxox).
 func TestRuntimeArchiveStagesTheTaskFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
 	const taskText = "## Goal\n\nFinish the hooked bead (gt-0ne2hw).\n"
-	wantEntries := func(staged bool) map[string]int64 {
+	wantEntries := func() map[string]int64 {
 		claudeDir := "gt/" + openshellTestRig + "/polecats/.claude/"
-		entries := map[string]int64{
+		return map[string]int64{
 			".claude.json":              0o600,
 			".gitconfig":                0o644,
 			".githelper":                0o755,
 			claudeDir + "settings.json": 0o644,
 			claudeDir + "system-prompt-" + openshellTestPolecat + ".md": 0o644,
+			path.Dir(runtimeTaskFile) + "/":                             0o755,
+			runtimeTaskFile:                                             0o444,
+			runtimeModeFile:                                             0o444,
 		}
-		if staged {
-			entries[path.Dir(runtimeTaskFile)+"/"] = 0o755
-			entries[runtimeTaskFile] = 0o444
-		}
-		return entries
 	}
 	cases := []struct {
-		name   string
-		task   []byte
-		staged bool
+		name string
+		task []byte
 	}{
-		{name: "task text", task: []byte(taskText), staged: true},
-		{name: "no task text", task: nil, staged: false},
-		{name: "empty task text", task: []byte{}, staged: false},
+		{name: "task text", task: []byte(taskText)},
+		{name: "no task text", task: nil},
+		{name: "empty task text", task: []byte{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := openshellSpawn(town, work)
 			spec.TaskFile = tc.task
+			if len(tc.task) == 0 {
+				if _, err := buildRuntimeArchiveLogging(spec, openshellTestGitEmail, io.Discard, openshellPromptRender, nil, sandboxTracker{}); err == nil {
+					t.Fatal("buildRuntimeArchiveLogging with no task text = nil error; the seat would read no assignment")
+				}
+				return
+			}
 			entries := untarRuntime(t, openshellArchiveBytes(t, spec, sandboxTracker{}))
-			want := wantEntries(tc.staged)
+			want := wantEntries()
 			if len(entries) != len(want) {
 				t.Fatalf("archive entries = %v, want %v", entries, want)
 			}
@@ -755,31 +759,25 @@ func TestRuntimeArchiveStagesTheTaskFile(t *testing.T) {
 }
 
 // A spawn that carries the bead's description as a waiver stages it at
-// .gt/task/DELETES_BY_SPEC.md; an empty one stages nothing (gt-btubsc).
+// .gt/task/DELETES_BY_SPEC.md; an empty one stages no waiver entry, while the
+// task text and the file-mode marker every spawn stages stay (gt-btubsc).
 func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
 	const waiverText = "The bead's description, carrying the deletes-by-spec claim (gt-btubsc).\n"
 	cases := []struct {
-		name       string
-		waiver     []byte
-		beadAccess string
-		wantEntry  bool
+		name      string
+		waiver    []byte
+		wantEntry bool
 	}{
 		{name: "waiver text", waiver: []byte(waiverText), wantEntry: true},
 		{name: "empty waiver text", waiver: []byte{}},
-		// A waiver alone creates the directory: no task text, no files marker.
-		{name: "waiver with no task text and no files mode", waiver: []byte(waiverText), beadAccess: config.SandboxBeadAccessDolt, wantEntry: true},
 	}
 	for _, tc := range cases {
 		// Not parallel: the subtests share one town and render the same
 		// system prompt into it.
 		t.Run(tc.name, func(t *testing.T) {
 			spec := openshellSpawn(town, work)
-			// This test needs a spawn with no task text: the waiver alone stages
-			// the task directory, and an empty waiver stages none of it.
-			spec.TaskFile = nil
-			spec.Profile = Profile{BeadAccess: tc.beadAccess}
 			spec.WaiverFile = tc.waiver
 			entries := untarRuntime(t, openshellArchiveBytes(t, spec, sandboxTracker{}))
 
@@ -787,9 +785,18 @@ func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
 			if ok != tc.wantEntry {
 				t.Fatalf("the archive stages %s = %v, want %v", runtimeWaiverFile, ok, tc.wantEntry)
 			}
-			_, dirOK := entries[runtimeTaskDir+"/"]
-			if dirOK != tc.wantEntry {
-				t.Errorf("the archive stages %s/ = %v, want %v", runtimeTaskDir, dirOK, tc.wantEntry)
+			if task, ok := entries[runtimeTaskFile]; !ok {
+				t.Errorf("the archive stages no %s", runtimeTaskFile)
+			} else if task.body != openshellTestTaskFile {
+				t.Errorf("%s = %q, want the shared task text", runtimeTaskFile, task.body)
+			}
+			if marker, ok := entries[runtimeModeFile]; !ok {
+				t.Errorf("the archive stages no %s", runtimeModeFile)
+			} else if marker.body != taskfile.ModeFiles {
+				t.Errorf("%s = %q, want %q", runtimeModeFile, marker.body, taskfile.ModeFiles)
+			}
+			if _, dirOK := entries[runtimeTaskDir+"/"]; !dirOK {
+				t.Errorf("the archive stages no %s/", runtimeTaskDir)
 			}
 			if !tc.wantEntry {
 				return
@@ -804,11 +811,11 @@ func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
 	}
 }
 
-// A files-mode profile's archive carries .gt/task/MODE with ModeFiles, and a
-// dolt-mode or unset one carries no marker: the seat learns its bead access
-// from the archive alone and asks no bead (gt-3qkaws). The marker's body is the
-// one taskfile.FileMode reads as true, and the task directory is staged once,
-// whether the spawn carries the marker, the task text or both.
+// Every sandbox spawn's archive carries .gt/task/MODE with ModeFiles, whatever
+// the profile's bead access says: the seat learns its bead access from the
+// archive alone and asks no bead (gt-3qkaws). The value "dolt" has had no route
+// to Dolt since gt-cgtvb8, so a seat spawned that way could not work
+// (gt-9olxox). The marker's body is the one taskfile.FileMode reads as true.
 func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -816,13 +823,9 @@ func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 	cases := []struct {
 		name       string
 		beadAccess string
-		task       []byte
-		want       bool
 	}{
-		{name: "files mode", beadAccess: config.SandboxBeadAccessFiles, task: []byte(taskText), want: true},
-		{name: "files mode with task text", beadAccess: config.SandboxBeadAccessFiles, task: []byte(taskText), want: true},
+		{name: "files mode", beadAccess: config.SandboxBeadAccessFiles},
 		{name: "dolt mode", beadAccess: config.SandboxBeadAccessDolt},
-		{name: "dolt mode with task text", beadAccess: config.SandboxBeadAccessDolt, task: []byte(taskText)},
 		{name: "unset bead access"},
 	}
 	for _, tc := range cases {
@@ -831,59 +834,60 @@ func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := openshellSpawn(town, work)
 			spec.Profile = Profile{BeadAccess: tc.beadAccess}
-			spec.TaskFile = tc.task
+			spec.TaskFile = []byte(taskText)
 			archive := openshellArchiveBytes(t, spec, sandboxTracker{})
 			entries := untarRuntime(t, archive)
 
 			marker, ok := entries[runtimeModeFile]
-			if ok != tc.want {
-				t.Fatalf("the archive stages %s = %v, want %v", runtimeModeFile, ok, tc.want)
+			if !ok {
+				t.Fatalf("the archive stages no %s; a %q profile's seat would read dolt mode", runtimeModeFile, tc.beadAccess)
 			}
-			if tc.want {
-				if marker.body != taskfile.ModeFiles {
-					t.Errorf("%s = %q, want %q", runtimeModeFile, marker.body, taskfile.ModeFiles)
-				}
-				if marker.mode != 0o444 {
-					t.Errorf("%s mode = %o, want 444", runtimeModeFile, marker.mode)
-				}
+			if marker.body != taskfile.ModeFiles {
+				t.Errorf("%s = %q, want %q", runtimeModeFile, marker.body, taskfile.ModeFiles)
 			}
-			_, dirOK := entries[runtimeTaskDir+"/"]
-			if wantDir := tc.want || len(tc.task) > 0; dirOK != wantDir {
-				t.Errorf("the archive stages %s/ = %v, want %v", runtimeTaskDir, dirOK, wantDir)
+			if marker.mode != 0o444 {
+				t.Errorf("%s mode = %o, want 444", runtimeModeFile, marker.mode)
+			}
+			if _, dirOK := entries[runtimeTaskDir+"/"]; !dirOK {
+				t.Errorf("the archive stages no %s/", runtimeTaskDir)
 			}
 			// The marker the archive stages is the one the seat's reader finds
 			// where the archive extracts it.
 			root := t.TempDir()
 			extractRuntime(t, archive, root)
-			if got := taskfile.FileMode(filepath.Join(root, runtimeTaskDir)); got != tc.want {
-				t.Errorf("FileMode on the extracted %s = %v, want %v", runtimeTaskDir, got, tc.want)
+			if got := taskfile.FileMode(filepath.Join(root, runtimeTaskDir)); !got {
+				t.Errorf("FileMode on the extracted %s = false, want true", runtimeTaskDir)
 			}
 		})
 	}
 }
 
-// A files-mode spawn with no task text is refused: its seat reads its assignment
-// from TASK.md alone, so it could neither read its work nor escalate. The refusal
-// names the seat and its work bead, builds no archive, and comes before the prompt
-// is rendered or stamped on the bead (gt-vcvu51).
-func TestNoBeadAccessRuntimeArchiveRefusesAFileModeSeatWithoutATaskFile(t *testing.T) {
+// A sandbox spawn with no task text is refused, whatever its profile's bead
+// access says: its seat reads its assignment from TASK.md alone, so it could
+// neither read its work nor escalate. The refusal names the seat and its work
+// bead, builds no archive, and comes before the prompt is rendered or stamped
+// on the bead (gt-vcvu51, gt-9olxox).
+func TestNoBeadAccessRuntimeArchiveRefusesASeatWithoutATaskFile(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name     string
-		task     []byte
-		bead     string
-		wantWork string
+		name       string
+		beadAccess string
+		task       []byte
+		bead       string
+		wantWork   string
 	}{
-		{name: "no task text", bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
-		{name: "empty task text", task: []byte{}, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
-		{name: "no work bead", wantWork: "no work bead"},
+		{name: "files mode no task text", beadAccess: config.SandboxBeadAccessFiles, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "dolt mode no task text", beadAccess: config.SandboxBeadAccessDolt, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "unset bead access no task text", bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "empty task text", beadAccess: config.SandboxBeadAccessFiles, task: []byte{}, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "no work bead", beadAccess: config.SandboxBeadAccessDolt, wantWork: "no work bead"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			town, work := openshellTown(t)
 			spec := openshellSpawn(town, work)
-			spec.Profile = Profile{BeadAccess: config.SandboxBeadAccessFiles}
+			spec.Profile = Profile{BeadAccess: tc.beadAccess}
 			spec.TaskFile = tc.task
 			spec.WorkBeadID = tc.bead
 			rendered := false
@@ -911,17 +915,16 @@ func TestNoBeadAccessRuntimeArchiveRefusesAFileModeSeatWithoutATaskFile(t *testi
 	}
 }
 
-// Prepare stages the marker from the profile the backend was built with: the
-// runtime archive reads spec.Profile, which Prepare fills from its own profile
-// rather than trusting the spec's (gt-3qkaws).
-func TestNoBeadAccessPrepareStagesTheFileModeMarkerFromTheProfile(t *testing.T) {
+// Prepare stages the file-mode marker for every sandbox seat, whatever the
+// profile the backend was built with says: every sandbox spawn is files mode
+// (gt-3qkaws, gt-9olxox).
+func TestNoBeadAccessPrepareStagesTheFileModeMarker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name       string
 		beadAccess string
-		want       bool
 	}{
-		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles, want: true},
+		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles},
 		{name: "dolt profile", beadAccess: config.SandboxBeadAccessDolt},
 	}
 	for _, tc := range cases {
@@ -954,9 +957,8 @@ func TestNoBeadAccessPrepareStagesTheFileModeMarkerFromTheProfile(t *testing.T) 
 			if uploaded == nil {
 				t.Fatal("Prepare uploaded no runtime archive")
 			}
-			_, ok := untarRuntime(t, uploaded)[runtimeModeFile]
-			if ok != tc.want {
-				t.Errorf("the archive Prepare uploaded stages %s = %v, want %v", runtimeModeFile, ok, tc.want)
+			if _, ok := untarRuntime(t, uploaded)[runtimeModeFile]; !ok {
+				t.Errorf("the archive Prepare uploaded stages no %s; a %q profile's seat would read dolt mode", runtimeModeFile, tc.beadAccess)
 			}
 		})
 	}
