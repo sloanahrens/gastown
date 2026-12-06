@@ -261,10 +261,10 @@ func TestCheckPolecatHealth_SpawnGraceFromWorkBead(t *testing.T) {
 	}
 }
 
-// gt-6hby3: a working polecat keeps writing its own work bead, so the bead is
-// recent whenever the session dies. The daemon's crash detector held that
-// write as evidence of a dispatch, which delayed the report on every tick.
-// Only an explicit spawning agent state earns the window (issue #1752).
+// gt-6hby3: a working polecat keeps writing its own work bead, so a recent
+// bead write alone is not a dispatch (issue #1752). Every row here pins a
+// verdict that holds under both the spawning-only rule and gt-mlw14n's rule;
+// the old-rule row, a working seat with both times fresh, moved to gt-mlw14n.
 func TestCheckPolecatHealth_SpawnGraceNeedsASpawningAgentState(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -274,7 +274,8 @@ func TestCheckPolecatHealth_SpawnGraceNeedsASpawningAgentState(t *testing.T) {
 		agentAge time.Duration
 		crashed  bool
 	}{
-		{"working seat with a work bead written 30s ago is a crash, not a dispatch", "working", 30 * time.Second, 30 * time.Second, true},
+		{"working record 15 minutes old with a work bead written 30s ago is a crash", "working", 30 * time.Second, 15 * time.Minute, true},
+		{"working seat with a work bead 10 minutes old is a crash", "working", 10 * time.Minute, 30 * time.Second, true},
 		{"spawning seat inside the window may be starting up", "spawning", 30 * time.Second, 30 * time.Second, false},
 		{"spawning seat older than the window never came up", "spawning", 10 * time.Minute, 10 * time.Minute, true},
 		// gt-i3ky2: the record stays spawning while the polecat works, so
