@@ -40,27 +40,31 @@ func TestRebootCheckHostVMsRows(t *testing.T) {
 		{
 			name: "both running as one array",
 			run: vmListing(`[{"name":"gt-control","status":"Running"},` +
-				`{"name":"gt-sbx","status":"Running"}]`),
+				`{"name":"gt-sbx","status":"Running"},` +
+				`{"name":"gt-kind","status":"Running"}]`),
 			wantOK:     true,
 			wantDetail: "gt-control, gt-sbx running",
 		},
 		{
 			name: "both running as one object per line",
 			run: vmListing("{\"name\":\"gt-sbx\",\"status\":\"Running\"}\n" +
-				"{\"name\":\"gt-control\",\"status\":\"Running\"}\n"),
+				"{\"name\":\"gt-control\",\"status\":\"Running\"}\n" +
+				"{\"name\":\"gt-kind\",\"status\":\"Running\"}\n"),
 			wantOK:     true,
 			wantDetail: "gt-control, gt-sbx running",
 		},
 		{
 			name: "one stopped",
 			run: vmListing(`[{"name":"gt-control","status":"Running"},` +
-				`{"name":"gt-sbx","status":"Stopped"}]`),
+				`{"name":"gt-sbx","status":"Stopped"},` +
+				`{"name":"gt-kind","status":"Running"}]`),
 			wantDetail: "not running: gt-sbx (Stopped)",
 			wantFix:    fix,
 		},
 		{
-			name:       "one missing from the list",
-			run:        vmListing(`[{"name":"gt-control","status":"Running"}]`),
+			name: "one missing from the list",
+			run: vmListing(`[{"name":"gt-control","status":"Running"},` +
+				`{"name":"gt-kind","status":"Running"}]`),
 			wantDetail: "not running: gt-sbx (not listed)",
 			wantFix:    fix,
 		},
@@ -159,7 +163,8 @@ func TestRebootCheckHostChecksOrder(t *testing.T) {
 			return []byte("gt-dolt\nhm-postgres\nforgejo-db-1\n"), nil
 		case "colima":
 			return []byte(`[{"name":"gt-control","status":"Running"},` +
-				`{"name":"gt-sbx","status":"Running"}]`), nil
+				`{"name":"gt-sbx","status":"Running"},` +
+				`{"name":"gt-kind","status":"Running"}]`), nil
 		}
 		return nil, fmt.Errorf("unexpected command %q", name)
 	}
@@ -200,7 +205,7 @@ func TestRebootCheckHostVMsReadOnly(t *testing.T) {
 		out  string
 		err  error
 	}{
-		{name: "both running", out: `[{"name":"gt-control","status":"Running"},{"name":"gt-sbx","status":"Running"}]`},
+		{name: "both running", out: `[{"name":"gt-control","status":"Running"},{"name":"gt-sbx","status":"Running"},{"name":"gt-kind","status":"Running"}]`},
 		{name: "one stopped", out: `[{"name":"gt-control","status":"Running"},{"name":"gt-sbx","status":"Stopped"}]`},
 		{name: "output that cannot be read", out: "not json"},
 		{name: "a failed call", err: errors.New("exit status 1")},
@@ -246,7 +251,8 @@ func TestRebootCheckHostChecksReadOnly(t *testing.T) {
 			return []byte("gt-dolt\nhm-postgres\n"), nil
 		case "colima":
 			return []byte(`[{"name":"gt-control","status":"Running"},` +
-				`{"name":"gt-sbx","status":"Running"}]`), nil
+				`{"name":"gt-sbx","status":"Running"},` +
+				`{"name":"gt-kind","status":"Running"}]`), nil
 		}
 		return nil, fmt.Errorf("unexpected command %q", name)
 	}

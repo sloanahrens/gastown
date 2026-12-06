@@ -65,6 +65,10 @@ func (h *townVMsStartHost) runner(_ context.Context, name string, args ...string
 	}
 	switch name {
 	case "colima":
+		// The VM list: gt-sbx is Running and no gt-kind is listed.
+		if strings.Join(args, " ") == "list --json" {
+			return []byte(`{"name":"gt-sbx","status":"Running"}` + "\n"), nil
+		}
 		if len(args) > 0 && args[0] == "ssh" {
 			return []byte("nameserver 192.168.5.2\ngetent: github.com\n"), nil
 		}
