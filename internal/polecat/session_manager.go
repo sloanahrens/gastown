@@ -905,6 +905,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 			LocalExcludePatterns: rig.LocalExcludePatterns(),
 			WorkBeadID:           taskID,
 			TaskFile:             m.taskFileFor(taskIssue, workDir),
+			WaiverFile:           waiverFileFor(taskIssue),
 			Env:                  envVars,
 			Trace:                opts.Trace,
 		})
