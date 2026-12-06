@@ -14,8 +14,7 @@ var (
 	errRemoteNotAPIOrigin = errors.New("--forgejo-url: git remote is not the Forgejo API origin the broker token may go to")
 )
 
-// checkForgejoRemoteOrigin accepts remoteURL only if its scheme, host and port equal an
-// allowed URL's, so the broker token reaches only the API's Forgejo. The port compares as written.
+// checkForgejoRemoteOrigin accepts remoteURL only on an allowed URL's exact scheme, host and port.
 func checkForgejoRemoteOrigin(remoteURL string, allowed ...string) error {
 	remote, err := url.Parse(remoteURL)
 	if err != nil {

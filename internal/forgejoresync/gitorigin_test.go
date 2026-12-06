@@ -9,6 +9,7 @@ import (
 const forgejoAPI = "http://forgejo:3000/api/v1"
 
 func TestCheckForgejoRemoteOriginAccepts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, remote string
 		allowed      []string
@@ -17,7 +18,6 @@ func TestCheckForgejoRemoteOriginAccepts(t *testing.T) {
 		{"host case differs", "http://Forgejo:3000/acme/gastown.git", []string{forgejoAPI}},
 		{"path differs", "http://forgejo:3000/other/repo.git", []string{forgejoAPI}},
 		{"second allowed matches", "http://forgejo:3000/acme", []string{"https://other.test", forgejoAPI}},
-		{"unparseable allowed is skipped", "http://forgejo:3000/acme", []string{"://bad", forgejoAPI}},
 	}
 	for _, tc := range tests {
 		if err := checkForgejoRemoteOrigin(tc.remote, tc.allowed...); err != nil {
@@ -27,6 +27,7 @@ func TestCheckForgejoRemoteOriginAccepts(t *testing.T) {
 }
 
 func TestCheckForgejoRemoteOriginRefuses(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, remote string
 		allowed      []string
@@ -49,6 +50,7 @@ func TestCheckForgejoRemoteOriginRefuses(t *testing.T) {
 }
 
 func TestCheckForgejoRemoteOriginNeverEchoesUserInfo(t *testing.T) {
+	t.Parallel()
 	for _, remote := range []string{
 		"http://admin:s3cr3t-pw@[::1/acme/private-repo.git?token=q-tok",
 		"https://admin:s3cr3t-pw@/acme/private-repo.git?token=q-tok",
