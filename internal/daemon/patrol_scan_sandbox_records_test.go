@@ -533,6 +533,38 @@ func TestPatrolScanSandboxRecordsYoungMarkerErrorKeeps(t *testing.T) {
 	}
 }
 
+// A young record's ended-marker question is a gateway question, so the walk spends
+// it from the tick's budget whether or not the marker is set. A walk over one
+// young ended record asks the marker, the existence and the phase question, three
+// where it asked two before; an unended one asks only the marker; and a marker
+// that errors is still a question asked (gt-6eb78g).
+func TestPatrolScanSandboxRecordsYoungMarkerQuestionIsBudgeted(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		marker     bool
+		markerErr  error
+		wantBudget int // the questions the walk spent from the tick's budget
+	}{
+		{"ended_young_record_asks_three", true, nil, 3},
+		{"unended_young_record_asks_only_the_marker", false, nil, 1},
+		{"marker_error_is_still_a_question", false, errors.New("gateway unreachable"), 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: tt.marker, markerErr: tt.markerErr})
+			r.host.patrolScanSandboxRecords()
+			if len(r.markerAsked) != 1 {
+				t.Fatalf("ended marker asked %v times, want once", r.markerAsked)
+			}
+			if got := r.host.asks.asked; got != tt.wantBudget {
+				t.Errorf("budget spent = %d (gateway asked %v, marker asked %v), want %d", got, r.asked, r.markerAsked, tt.wantBudget)
+			}
+		})
+	}
+}
+
 // A held sandbox whose ended marker is set has its outbox copied to the host
 // before the deleter runs, and the copy is on disk afterwards: a files-mode
 // seat's result is in that outbox and nowhere else (gt-qem69c).

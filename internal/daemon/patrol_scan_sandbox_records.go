@@ -23,13 +23,17 @@ const (
 	sandboxRecordsPerTick = 20
 	// gatewayAsksPerTickFactor is how many gateway questions a tick may ask for
 	// each record it may check: the existence question and the phase question.
+	// A young record's ended-marker question is spent from the same budget on top
+	// of these (see gatewayAskBudget).
 	gatewayAsksPerTickFactor = 2
 )
 
 // gatewayAskBudget bounds the gateway questions the record walk and the
 // kept-record drop pass ask in one patrol tick. The walk spends from it as it
-// asks, at most twice per record it checks, and the drop pass takes what is
-// left: the budget is sized as the walk's most plus a reserve, so a busy walk
+// asks: at most twice per record it checks (the existence and phase questions),
+// and one more for each young record it probes for its ended marker
+// (youngSeatEnded), whether or not that marker is set. The drop pass takes what
+// is left: the budget is sized as the walk's most plus a reserve, so a busy walk
 // cannot starve the drop pass. A completion (completeKeptSeatEnd) is outside it:
 // it follows a record the walk has just removed, so it cannot wait for a later
 // tick, and its seat end asks the gateway at most four questions (existence,
@@ -41,8 +45,9 @@ type gatewayAskBudget struct {
 }
 
 // newGatewayAskBudget sizes the tick's budget for a walk of at most records
-// records, each of which may ask the gateway twice, plus a reserve of half as
-// many questions that only the drop pass may spend.
+// records, each of which may ask the gateway twice (a young one also its ended
+// marker, see gatewayAskBudget), plus a reserve of half as many questions that
+// only the drop pass may spend.
 func newGatewayAskBudget(records int) *gatewayAskBudget {
 	return &gatewayAskBudget{left: records*gatewayAsksPerTickFactor + max(1, records/2)}
 }
@@ -69,7 +74,8 @@ func (b *gatewayAskBudget) takeDrop() bool {
 // looking occupied. A record is removed only when all hold, and any one that
 // cannot be answered leaves it:
 //   - it is at least sandboxRecordGrace old, unless a dead sample of its seat
-//     lifts the grace (gt-svowzx);
+//     lifts the grace (gt-svowzx), or its session is not live and its ended
+//     marker is set: a young record that has ended is judged too (gt-6eb78g);
 //   - no live session answers to its name (the routed tmux client asks the
 //     sandbox itself, so a running sandboxed seat is live). A tmux error is no
 //     proof the session is gone, so the gateway's phase decides it: a Stopped
@@ -106,9 +112,10 @@ func (b *gatewayAskBudget) takeDrop() bool {
 // At most sandboxRecordsPerTick records are checked per tick, live ones
 // included, and each tick continues after the record the last one ended on, so
 // every record is judged within a bounded number of ticks. The walk's questions
-// (at most two per checked record) and those of the kept-record drop pass come
-// out of one per-tick budget (gatewayAskBudget); the questions a completion
-// asks (completeKeptSeatEnd) do not, and are at most four per removed record.
+// (at most two per checked record, and one more per young record probed for its
+// ended marker) and those of the kept-record drop pass come out of one per-tick
+// budget (gatewayAskBudget); the questions a completion asks (completeKeptSeatEnd)
+// do not, and are at most four per removed record.
 // A failed removal is logged and the pass goes on.
 //
 // A seat the end kept is only released once its sandbox is gone, and a pass
@@ -138,7 +145,7 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 			continue
 		}
 		// A young record is judged only when its seat has ended (gt-6eb78g): it is
-		// probed as any record is, and it costs the budget only once it is judged.
+		// probed as any record is, and it counts as checked only once it is judged.
 		young := recordUnderGrace(now, rec.CreatedAt, h.sandboxDeadSamples(rec))
 		if !young {
 			checked++
@@ -164,6 +171,8 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 			continue
 		}
 		if young {
+			// The ended-marker question is a gateway question, counted either way.
+			h.asks.spend()
 			if !h.youngSeatEnded(name, rec) {
 				continue
 			}
