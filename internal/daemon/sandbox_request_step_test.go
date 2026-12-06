@@ -261,3 +261,32 @@ func TestSandboxRequestStepListFailure(t *testing.T) {
 		t.Errorf("log %q does not say the records could not be listed", r.logs.String())
 	}
 }
+
+// TestSandboxRequestStepRefusalLoggedOnce logs a refused name once over two heartbeats.
+func TestSandboxRequestStepRefusalLoggedOnce(t *testing.T) {
+	t.Parallel()
+	r := newRequestStepRig(t, nil)
+	r.record(t, "other-abc", "gastown", "abc")
+	r.d.sandboxRequestStep()
+	r.d.sandboxRequestStep()
+	if got, n := r.lowers(), strings.Count(r.logs.String(), "seat other-abc"); len(got) != 0 || n != 1 {
+		t.Errorf("lowered %v and named the seat %d times in %q, want none and once", got, n, r.logs.String())
+	}
+}
+
+// TestSandboxRequestStepRefusalRecovers lowers a refused seat once its rig is listed.
+func TestSandboxRequestStepRefusalRecovers(t *testing.T) {
+	t.Parallel()
+	r := newRequestStepRig(t, nil)
+	r.record(t, "nw-abc", "nowhere", "abc")
+	r.d.sandboxRequestStep()
+	r.d.prefixRegistryFn = func() *session.PrefixRegistry {
+		reg := session.NewPrefixRegistry()
+		reg.Register("nw", "nowhere")
+		return reg
+	}
+	r.d.sandboxRequestStep()
+	if got := r.lowers(); len(got) != 1 || !slices.Contains(got[0], "default--nw-abc") {
+		t.Fatalf("after the rig was listed, lowered %v, want pod default--nw-abc", got)
+	}
+}
