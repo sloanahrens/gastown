@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"net"
@@ -762,6 +763,7 @@ type pushGit interface {
 	MergeBase(a, b string) (string, error)
 	CommitsAhead(base, branch string) (int, error)
 	Cherry(upstream, head string) (string, error)
+	UpdateRef(ref, commit string) error
 }
 
 // The production push step hands in *git.Git, so this fails the build if its
@@ -781,17 +783,40 @@ func isNonFastForwardRejection(err error) bool {
 
 // pushOrAcceptRemoteAhead pushes branch to origin. A sandbox pushes its commits
 // straight to Forgejo, so a seat that is started again finds the host branch
-// behind its remote counterpart and the push is rejected non-fast-forward. After
-// the fetch, the rejected branch is classified (branchRelation): an equal or
-// behind remote counts as pushed, since the clone inside the sandbox fetches
+// behind its remote counterpart and the push is rejected non-fast-forward.
+// After the fetch, the rejected branch is classified (branchRelation): an equal
+// or behind remote counts as pushed, since the clone inside the sandbox fetches
 // what origin holds ahead of the host. A local head that is ahead means the
 // refusal is stale, so the plain push runs again, and a retry origin refuses
 // again is classified the same way, once. A diverged branch whose local commits
-// are all on origin by patch identity counts as pushed; any other diverged branch
-// is refused with the divergence named, and nothing is forced (gt-gii34,
-// gt-mqxa26).
+// are all on origin by patch identity counts as pushed; any other diverged
+// branch is refused with the divergence named, and nothing is forced (gt-gii34,
+// gt-mqxa26). Every accepted outcome records the host head as the published tip
+// at refs/gt/published/<branch> so a later push can tell a superseded host tip
+// from a lost one; a failed record is reported on stderr, never failing the
+// push (gt-iiwpry).
 func pushOrAcceptRemoteAhead(g pushGit, branch string) error {
-	return pushAfterRefusal(g, branch, g.Push("origin", branch, false), true)
+	return pushOrAcceptRemoteAheadTo(g, branch, os.Stderr)
+}
+
+// pushOrAcceptRemoteAheadTo is pushOrAcceptRemoteAhead with the writer a failed
+// published-tip record is reported to, so a test reads the line it writes
+// instead of replacing the process's os.Stderr.
+func pushOrAcceptRemoteAheadTo(g pushGit, branch string, warn io.Writer) error {
+	if err := pushAfterRefusal(g, branch, g.Push("origin", branch, false), true); err != nil {
+		return err
+	}
+	if err := markPublished(g, branch); err != nil {
+		// markPublished names the branch already; report the cause it wraps so
+		// the line names the branch once.
+		cause := err
+		if inner := errors.Unwrap(err); inner != nil {
+			cause = inner
+		}
+		fmt.Fprintf(warn, "branch %s: recording the published tip failed: %v\n",
+			branch, cause)
+	}
+	return nil
 }
 
 // pushAfterRefusal classifies a push origin refused, pushErr, against the head

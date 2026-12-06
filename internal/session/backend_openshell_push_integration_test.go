@@ -26,6 +26,9 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 		if err := pushOrAcceptRemoteAhead(pushReplayGit(host), "feature"); err != nil {
 			t.Fatalf("first push of a new branch: %v", err)
 		}
+		if got, want := cloneReplayGit(t, host, "rev-parse", "refs/gt/published/feature"), cloneReplayGit(t, host, "rev-parse", "HEAD"); got != want {
+			t.Errorf("published tip = %s, want the host's HEAD %s", got, want)
+		}
 	})
 	t.Run("a remote ahead of the host is accepted", func(t *testing.T) {
 		t.Parallel()
@@ -38,6 +41,9 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 		}
 		if err := pushOrAcceptRemoteAhead(g, "b"); err != nil {
 			t.Fatalf("remote ahead: %v", err)
+		}
+		if got, want := cloneReplayGit(t, host, "rev-parse", "refs/gt/published/b"), cloneReplayGit(t, host, "rev-parse", "HEAD"); got != want {
+			t.Errorf("published tip = %s, want the host's HEAD %s", got, want)
 		}
 	})
 	t.Run("a diverged remote is refused and left alone", func(t *testing.T) {
@@ -58,6 +64,9 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 		}
 		if tip := pushReplayRemoteTip(t, host, "b"); tip != sandboxTip {
 			t.Errorf("remote b = %s, want the sandbox's %s: nothing may be forced", tip, sandboxTip)
+		}
+		if published := cloneReplayGit(t, host, "for-each-ref", "refs/gt/published/b"); published != "" {
+			t.Errorf("refs/gt/published/b = %q, want no record for a refused push", published)
 		}
 	})
 }
