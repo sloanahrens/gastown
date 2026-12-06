@@ -123,10 +123,11 @@ func TestPatrolScanCutsSweep(t *testing.T) {
 	}
 }
 
-// TestPatrolScanCutsTrigger: a free flag runs one sweep and the sweep releases
-// the flag; a held flag and an inactive patrol run none (gt-pgdyvf). Each case
-// runs in a synctest bubble, so synctest.Wait joins the sweep goroutine that
-// patrolScanCycles tracks without a wall-clock wait.
+// TestPatrolScanCutsTrigger: a free flag runs one cut sweep and then the
+// sandbox record pass, and the sweep releases the flag; a held flag and an
+// inactive patrol run neither, and a nil config runs nothing (gt-pgdyvf,
+// gt-gyyh72). Each case runs in a synctest bubble, so synctest.Wait joins the
+// sweep goroutine that patrolScanCycles tracks without a wall-clock wait.
 func TestPatrolScanCutsTrigger(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -142,20 +143,21 @@ func TestPatrolScanCutsTrigger(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				town := t.TempDir()
+				// One registry record from the record pass's own fakes: the fixed
+				// clock, the fake tmux and the gateway answer that says the sandbox
+				// is gone, so a pass that ran removes the record and logs it.
+				r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1"})
+				town := r.town
+				d := r.host.d
+				d.sandboxExists = r.host.sandboxExists
+				d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+					PatrolScan: &PatrolScanConfig{Enabled: tc.active},
+				}}
 				registerTestRigs(t, town, map[string]string{"alpha": "al"})
 				// alpha's polecats path is a file, so the sweep cannot list it
 				// and logs the error: a sweep that ran is visible in the log.
 				mustMkdirAll(t, filepath.Join(town, "alpha"))
 				writeFile(t, filepath.Join(town, "alpha", "polecats"), "")
-				var buf bytes.Buffer
-				d := &Daemon{
-					config: &Config{TownRoot: town},
-					logger: log.New(&buf, "", 0),
-					patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-						PatrolScan: &PatrolScanConfig{Enabled: tc.active},
-					}},
-				}
 				d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) {
 					return &beads.Issue{ID: id}, nil
 				}
@@ -164,8 +166,19 @@ func TestPatrolScanCutsTrigger(t *testing.T) {
 				d.triggerPatrolScanCuts()
 				synctest.Wait()
 
-				if got, want := strings.Contains(buf.String(), "patrol_scan: alpha: error: "), tc.swept; got != want {
-					t.Errorf("log = %q; swept alpha = %v, want %v", buf.String(), got, want)
+				if got, want := strings.Contains(r.logs.String(), "patrol_scan: alpha: error: "), tc.swept; got != want {
+					t.Errorf("log = %q; swept alpha = %v, want %v", r.logs.String(), got, want)
+				}
+				want := "patrol_scan: sandbox record " + recordReapSession + " removed: the gateway has no such sandbox"
+				if got := strings.Contains(r.logs.String(), want); got != tc.swept {
+					t.Errorf("log = %q; the record pass ran = %v, want %v", r.logs.String(), got, tc.swept)
+				}
+				wantLeft := 1
+				if tc.swept {
+					wantLeft = 0
+				}
+				if left := len(session.ListSandboxSessions(town)); left != wantLeft {
+					t.Errorf("registry records left = %d, want %d", left, wantLeft)
 				}
 				if got := d.patrolScanRunning.Load(); got != tc.held {
 					t.Errorf("patrolScanRunning = %v after the trigger, want %v: the sweep releases the flag it took and leaves a held one alone", got, tc.held)
@@ -173,6 +186,29 @@ func TestPatrolScanCutsTrigger(t *testing.T) {
 			})
 		})
 	}
+
+	// A nil config runs neither sweep: the record pass reads the town through
+	// d.config, so without the guard it would panic.
+	t.Run("nil config", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1"})
+			d := r.host.d
+			d.sandboxExists = r.host.sandboxExists
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				PatrolScan: &PatrolScanConfig{Enabled: true},
+			}}
+			d.config = nil
+			d.triggerPatrolScanCuts()
+			synctest.Wait()
+			if got := r.logs.String(); got != "" {
+				t.Errorf("log = %q, want nothing: a nil config runs neither sweep", got)
+			}
+			if left := len(session.ListSandboxSessions(r.town)); left != 1 {
+				t.Errorf("registry records left = %d, want 1: a nil config removes no record", left)
+			}
+		})
+	})
 }
 
 // TestPatrolScanCutsAll: an active patrol sweeps its rigs, and an inactive
