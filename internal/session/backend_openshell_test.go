@@ -223,9 +223,6 @@ func TestOpenShellPrepareBuildsTheSandboxInOrder(t *testing.T) {
 		"--cpu", "4", "--memory", "8Gi",
 		"--label", "polecat=sandbox-ace", "--label", "rig=gastown",
 		"--env-from", "BD_ACTOR=GT_SANDBOX_ENV_BD_ACTOR",
-		"--env-from", "BEADS_DOLT_SERVER_HOST=GT_SANDBOX_ENV_BEADS_DOLT_SERVER_HOST",
-		"--env-from", "BEADS_DOLT_SERVER_MODE=GT_SANDBOX_ENV_BEADS_DOLT_SERVER_MODE",
-		"--env-from", "BEADS_DOLT_SERVER_PORT=GT_SANDBOX_ENV_BEADS_DOLT_SERVER_PORT",
 		"--env-from", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=GT_SANDBOX_ENV_CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 		"--env-from", "DISABLE_AUTOUPDATER=GT_SANDBOX_ENV_DISABLE_AUTOUPDATER",
 		"--env-from", "DO_NOT_TRACK=GT_SANDBOX_ENV_DO_NOT_TRACK",
@@ -817,18 +814,24 @@ func TestOpenShellPrepareHandsBackTheSandboxEnv(t *testing.T) {
 	// what the sandbox's tmux server is named, so the test must not track the
 	// constant it is checking.
 	for k, want := range map[string]string{
-		"GT_TOWN_ROOT":           "/sandbox/gt",
-		"GT_ROOT":                "/sandbox/gt",
-		"GT_POLECAT_PATH":        openshellTestWorkDir,
-		"GT_SESSION_BACKEND":     "openshell",
-		"GT_TMUX_SOCKET":         "gt",
-		"BEADS_DOLT_SERVER_HOST": "host.docker.internal",
-		"GT_BRANCH":              openshellTestBranch,
-		"CLAUDE_CONFIG_DIR":      "",
-		"ANTHROPIC_AUTH_TOKEN":   "",
+		"GT_TOWN_ROOT":         "/sandbox/gt",
+		"GT_ROOT":              "/sandbox/gt",
+		"GT_POLECAT_PATH":      openshellTestWorkDir,
+		"GT_SESSION_BACKEND":   "openshell",
+		"GT_TMUX_SOCKET":       "gt",
+		"GT_BRANCH":            openshellTestBranch,
+		"CLAUDE_CONFIG_DIR":    "",
+		"ANTHROPIC_AUTH_TOKEN": "",
 	} {
 		if got := prep.Env[k]; got != want {
 			t.Errorf("Env[%s] = an unexpected value, want %q", k, want)
+		}
+	}
+	// The sandbox's Dolt endpoint is the skeleton's .beads/metadata.json, not
+	// an env var: a BEADS_DOLT_ key here would override that file (gt-lt6opj).
+	for k := range prep.Env {
+		if strings.HasPrefix(k, "BEADS_DOLT_") {
+			t.Errorf("Env[%s] names a BEADS_DOLT_ variable; the sandbox env must carry none", k)
 		}
 	}
 	if b.Tmux() == nil {
@@ -859,9 +862,9 @@ func TestOpenShellForgejoHostFallsBackToTheControlPlaneHost(t *testing.T) {
 	}
 }
 
-// Prepare gives the skeleton and the agent's env the control-plane host even
-// when the profile names another Forgejo host: only the clone URL the session
-// start derives moves (gt-k42fg).
+// Prepare gives the skeleton the control-plane host even when the profile names
+// another Forgejo host: only the clone URL the session start derives moves
+// (gt-k42fg).
 func TestOpenShellPrepareKeepsDoltAtTheControlPlaneHost(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -876,15 +879,11 @@ func TestOpenShellPrepareKeepsDoltAtTheControlPlaneHost(t *testing.T) {
 		return []byte("skeleton"), nil
 	}
 
-	prep, err := b.Prepare(context.Background(), openshellSpawn(town, work))
-	if err != nil {
+	if _, err := b.Prepare(context.Background(), openshellSpawn(town, work)); err != nil {
 		t.Fatalf("Prepare: %v", err)
 	}
 	if skeleton.ControlPlaneHost != "dolt.internal" {
 		t.Errorf("skeleton ControlPlaneHost = %q, want the control-plane host dolt.internal", skeleton.ControlPlaneHost)
-	}
-	if got := prep.Env["BEADS_DOLT_SERVER_HOST"]; got != "dolt.internal" {
-		t.Errorf("Env[BEADS_DOLT_SERVER_HOST] is not the control-plane host dolt.internal")
 	}
 }
 
