@@ -66,6 +66,16 @@ func keptSeatTurn(t *testing.T, f *attentionFixture, name, state, bead string) {
 	}
 }
 
+// keptSeatSilentRecord writes gastown/name's intent record with no turn state,
+// no sling and no work bead, so AgentRecord reads a present record that says
+// nothing rather than an absent one.
+func keptSeatSilentRecord(t *testing.T, f *attentionFixture, name string) {
+	t.Helper()
+	if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat(name), func(*intent.Record) error { return nil }); err != nil {
+		t.Fatalf("writing the silent record of %s: %v", name, err)
+	}
+}
+
 // keptSeatUnreadableTurn writes a record at gastown/name's path that cannot be
 // decoded, so AgentRecord returns its read error.
 func keptSeatUnreadableTurn(t *testing.T, f *attentionFixture, name string) {
@@ -553,13 +563,15 @@ func TestKeptSeatNuked(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
-		state      string // the record's turn_state; "" for a silent record
+		state      string // the record's turn_state; "" when it names none
+		silent     bool   // seed a present record with no facts
 		unreadable bool
 		want       bool
 	}{
 		{name: "a record reading nuked", state: string(beads.AgentStateNuked), want: true},
 		{name: "a record reading working", state: string(beads.AgentStateWorking)},
-		{name: "a silent record"},
+		{name: "a silent record", silent: true},
+		{name: "an absent record"},
 		{name: "a record that cannot be read", unreadable: true},
 	}
 	for _, tt := range tests {
@@ -568,6 +580,8 @@ func TestKeptSeatNuked(t *testing.T) {
 			f := newAttentionFixture(t, keptSeatAttentionNow)
 			if tt.unreadable {
 				keptSeatUnreadableTurn(t, f, "capable")
+			} else if tt.silent {
+				keptSeatSilentRecord(t, f, "capable")
 			} else if tt.state != "" {
 				keptSeatTurn(t, f, "capable", tt.state, "gt-work")
 			}
