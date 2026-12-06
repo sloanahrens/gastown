@@ -81,9 +81,12 @@ func planRenderedKind(raw []byte) (string, error) {
 // checkRenderedSecrets asks the cluster behind kubeContext for each Secret the
 // rendered Deployments in dir mount, writing `present <namespace>/<name>` or
 // `missing <namespace>/<name>` per Secret and asking every namespace even after
-// a missing one. It returns an error when the render or a read fails, or any
-// Secret is missing, and never reads a failed read as missing. A render with no
-// mounted Secret writes `no mounted Secrets` and returns nil.
+// a missing one. When the Deployments mount a Secret it writes, last, `checked
+// <n> volume-mounted Secrets of Deployments`, so a pass is not read as covering
+// the Secrets named by env or envFrom, or another kind, which it does not read.
+// It returns an error when the render or a read fails, or any Secret is missing,
+// and never reads a failed read as missing. A render with no mounted Secret
+// writes `no mounted Secrets` and returns nil.
 func checkRenderedSecrets(ctx context.Context, kube update.RunFunc, kubeContext, dir string, out io.Writer) error {
 	mounted, err := renderedMountedSecrets(dir)
 	if err != nil {
@@ -119,6 +122,9 @@ func checkRenderedSecrets(ctx context.Context, kube update.RunFunc, kubeContext,
 			}
 			lines = append(lines, verb+" "+namespace+"/"+name)
 		}
+	}
+	if len(mounted) > 0 {
+		lines = append(lines, fmt.Sprintf("checked %d volume-mounted Secrets of Deployments", len(mounted)))
 	}
 	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
 		return fmt.Errorf("writing the preflight result: %w", err)
