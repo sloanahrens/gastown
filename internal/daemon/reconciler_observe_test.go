@@ -133,6 +133,7 @@ func TestReconcilerObserveDatabaseArchive(t *testing.T) {
 		archiveDir string
 		cfg        *config.ReconcilerConfig
 		fsys       fs.FS
+		clock      func() time.Time
 		wantNone   bool
 		want       reconcile.Verdict
 		wantAge    time.Duration
@@ -148,6 +149,9 @@ func TestReconcilerObserveDatabaseArchive(t *testing.T) {
 		{name: "missing archive directory is overdue with no result", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{}, fsys: fstest.MapFS{}, want: reconcile.VerdictOverdue, wantErr: reconcile.ErrNoResult},
 		{name: "unreadable archive directory is unknown", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{}, fsys: observeFailingFS{err: fs.ErrPermission}, want: reconcile.VerdictUnknown, wantErr: fs.ErrPermission},
 		{name: "archive dated after now is unknown", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{}, fsys: archiveFile(-time.Hour), want: reconcile.VerdictUnknown},
+		{name: "an archive written during the pass is ok with a later clock", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{}, fsys: archiveFile(-time.Second), clock: func() time.Time { return now.Add(2 * time.Second) }, want: reconcile.VerdictOK, wantAge: time.Second},
+		{name: "an archive an hour ahead is still unknown with a later clock", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{}, fsys: archiveFile(-time.Hour), clock: func() time.Time { return now.Add(2 * time.Second) }, want: reconcile.VerdictUnknown},
+		{name: "a clock earlier than now never moves the judge back", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{}, fsys: archiveFile(-time.Second), clock: func() time.Time { return now.Add(-5 * time.Second) }, want: reconcile.VerdictUnknown},
 		{name: "unparseable limit is unknown", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{ArchiveLimit: "soon"}, fsys: archiveFile(10 * time.Hour), want: reconcile.VerdictUnknown, wantAnyErr: true},
 		{name: "unparseable grace is unknown", archiveDir: archiveDir, cfg: &config.ReconcilerConfig{Grace: "later"}, fsys: archiveFile(10 * time.Hour), want: reconcile.VerdictUnknown, wantAnyErr: true},
 		{name: "relative archive directory is unknown", archiveDir: "relative/dolt-archive", cfg: &config.ReconcilerConfig{}, fsys: archiveFile(10 * time.Hour), want: reconcile.VerdictUnknown, wantAnyErr: true},
@@ -157,7 +161,7 @@ func TestReconcilerObserveDatabaseArchive(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := observeDatabaseDuties(t.Context(), now, tt.cfg, dutyInputs{archiveDir: tt.archiveDir, fsys: tt.fsys})
+			got := observeDatabaseDuties(t.Context(), now, tt.cfg, dutyInputs{archiveDir: tt.archiveDir, fsys: tt.fsys, clock: tt.clock})
 			archive := observationsFor(got, config.ReconcilerDutyArchive)
 			if tt.wantNone {
 				if len(archive) != 0 {

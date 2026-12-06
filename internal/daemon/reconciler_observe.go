@@ -27,6 +27,10 @@ type dutyInputs struct {
 	archiveErr  error
 	readGCState func() ([]byte, error)
 	fsys        fs.FS // os.DirFS("/") in production
+	// clock is the time read after the archive directory is listed; nil keeps
+	// the pass's now. The archive duty judges at it when it is later than now,
+	// so a file the nightly window wrote during the pass is not dated after it.
+	clock func() time.Time
 }
 
 // observeDuties judges the maintenance duties against the live inputs one pass
@@ -53,6 +57,7 @@ func (d *Daemon) observeDuties(ctx context.Context, now time.Time) []reconcile.O
 		databases:   func(ctx context.Context) ([]string, error) { return m.serverDatabases(d) },
 		readGCState: readGCState,
 		fsys:        os.DirFS("/"),
+		clock:       d.clk().Now,
 	}
 	in.backupRoot, in.backupErr = m.backupRoot()
 	in.archiveDir, in.archiveErr = d.maintenanceArchiveDir()
@@ -200,7 +205,9 @@ func observeBackupDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInput
 // observeArchiveDuty judges the archive duty. A failed archive-setting read, a
 // refused setting, a relative directory and a missing filesystem reach
 // reconcile.Evaluate as its read error, so none of them reads as fresh; a read
-// error is judged by Evaluate as it says.
+// error is judged by Evaluate as it says. The result is judged at now, or at a
+// later clock read when one is wired, so a file the nightly window wrote while
+// the pass ran is not dated after the judge.
 func observeArchiveDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs) reconcile.Observation {
 	duty := reconcile.Duty{Name: config.ReconcilerDutyArchive}
 	fail := func(err error) reconcile.Observation {
@@ -230,5 +237,14 @@ func observeArchiveDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInpu
 		rel = "."
 	}
 	lastGood, err := reconcile.ArchiveLastGood(in.fsys, rel)
-	return reconcile.Evaluate(duty, now, lastGood, err)
+	// The directory was listed after the pass took now, and the nightly window
+	// may have written the file since. Judge at a later clock read, but never
+	// at an earlier one, so a file dated after the read is still unknown.
+	at := now
+	if in.clock != nil {
+		if read := in.clock(); read.After(now) {
+			at = read
+		}
+	}
+	return reconcile.Evaluate(duty, at, lastGood, err)
 }
