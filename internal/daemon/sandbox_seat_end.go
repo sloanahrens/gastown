@@ -17,6 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/jev/battery"
 	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
@@ -968,12 +969,19 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
 	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
 	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
+	toApply := decoded
 	if decoded.Submission == nil && decoded.Escalation != nil && escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
 		if err := h.recordEscalationStop(rig, name, beadID, h.d.clk().Now()); err != nil {
 			h.d.logger.Printf("sandbox seat end %s/%s: the seat's stop for its escalation is not recorded: %v", rig, name, err)
 		}
+		// A seat recorded ESCALATED on this bead stays hooked, so its deferred status is not written (gt-qxlclw).
+		if rec, err := intent.Read(h.town(), supervisor.IntentSeat(seat)); err != nil {
+			h.d.logger.Printf("sandbox seat end %s/%s: its intent record cannot be read, so its bead %s is deferred: %v", rig, name, beadID, err)
+		} else if rec.ExitType == done.ExitEscalated && rec.LastWorkBead == beadID {
+			toApply.Status = outbox.StatusDone
+		}
 	}
-	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), decoded, h.submissionOrigin(rig, decoded))
+	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, h.submissionOrigin(rig, decoded))
 	if applyErr != nil {
 		// Never swallowed: the copy on the host is where an operator finds what
 		// the bead did not get. Every write the store refused keeps the seat, and
