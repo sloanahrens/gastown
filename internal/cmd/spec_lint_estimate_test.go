@@ -30,11 +30,11 @@ func TestSpecLintEstimateFlag(t *testing.T) {
 	}{
 		{
 			name: "the estimate is at or over the setting", minutes: 12.3, lintOver: 11, want: specLintExitRefused,
-			wantOut: "sp-minutes:12.3 is at or over lint_over_minutes 11: split the bead into beads under 11 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks size-ok with a comment passes)",
+			wantOut: "sp-minutes:12.3 is at or over lint_over_minutes 11: split the bead into beads under 11 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a rework bead the overseer marks size-ok with a comment passes, when its work is already built on its kept branch)",
 		},
 		{
 			name: "the estimate is at or over a ten-minute setting", minutes: 12.3, lintOver: 10, want: specLintExitRefused,
-			wantOut: "sp-minutes:12.3 is at or over lint_over_minutes 10: split the bead into beads under 10 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks size-ok with a comment passes)",
+			wantOut: "sp-minutes:12.3 is at or over lint_over_minutes 10: split the bead into beads under 10 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a rework bead the overseer marks size-ok with a comment passes, when its work is already built on its kept branch)",
 		},
 		{name: "the estimate is under the setting", minutes: 8.8, lintOver: 11, want: 0},
 	} {

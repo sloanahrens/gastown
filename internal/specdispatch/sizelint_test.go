@@ -48,9 +48,10 @@ func TestStoryPointsLintOffChangesNothing(t *testing.T) {
 // With lint_over_minutes set, a bead whose own sp-minutes label is at or over
 // it is refused with the label, the setting and the split rule named. An
 // estimate under the setting passes, and so does a bead with no label, one
-// whose rung is none, and one the overseer marked size-ok. A label that cannot
-// be read passes the gate but says so: an unjudged bead is not a small one
-// (gt-mtzx6s).
+// whose rung is none, and a rework the overseer marked size-ok. A size-ok bead
+// that is not a rework is refused, and the refusal names the rework bead the
+// waiver is for. A label that cannot be read passes the gate but says so: an
+// unjudged bead is not a small one (gt-mtzx6s, gt-530mb8).
 func TestStoryPointsLintGate(t *testing.T) {
 	t.Parallel()
 	const over = 11
@@ -100,6 +101,12 @@ func TestStoryPointsLintGate(t *testing.T) {
 		{
 			name:   "a rework the overseer marked size-ok",
 			labels: []string{"sp-minutes:40", "rework", "size-ok"},
+		},
+		{
+			name:       "a size-ok bead that is not a rework is refused",
+			labels:     []string{"sp-minutes:40", "size-ok"},
+			refuse:     true,
+			wantReason: []string{"sp-minutes:40", "lint_over_minutes 11", "at or over", "a rework bead the overseer marks size-ok with a comment passes, when its work is already built on its kept branch"},
 		},
 		{
 			name:     "a minutes label that does not parse",

@@ -32,7 +32,7 @@ func TestSpecLintSizeGate(t *testing.T) {
 			wantCode: specLintExitRefused,
 			wantOut: []string{
 				"size:",
-				"sp-minutes:12.3 is at or over lint_over_minutes 11: split the bead into beads under 11 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks size-ok with a comment passes)",
+				"sp-minutes:12.3 is at or over lint_over_minutes 11: split the bead into beads under 11 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a rework bead the overseer marks size-ok with a comment passes, when its work is already built on its kept branch)",
 			},
 		},
 		{
@@ -41,7 +41,7 @@ func TestSpecLintSizeGate(t *testing.T) {
 			lintOver: 10,
 			wantCode: specLintExitRefused,
 			wantOut: []string{
-				"sp-minutes:12.3 is at or over lint_over_minutes 10: split the bead into beads under 10 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a bead the overseer marks size-ok with a comment passes)",
+				"sp-minutes:12.3 is at or over lint_over_minutes 10: split the bead into beads under 10 minutes each, one deliverable each, or remove the label with the reason if the estimate is wrong (a rework bead the overseer marks size-ok with a comment passes, when its work is already built on its kept branch)",
 			},
 		},
 		{

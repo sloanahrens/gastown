@@ -15,8 +15,9 @@ const riskPathWarnMin = 3
 // sizeOkLabel is the overseer's waiver of a bead's size: a bead wearing it is
 // one the overseer has looked at and accepted, so the risk-path warning is not
 // repeated on it. The lint reads the same label in the story-point size gate,
-// which passes a bead wearing it whatever its sp-minutes label says
-// (gt-d4uh4f, gt-mtzx6s).
+// which passes a rework bead wearing it whatever its sp-minutes label says; a
+// size-ok bead that is not a rework is still gated (gt-d4uh4f, gt-mtzx6s,
+// gt-530mb8).
 const sizeOkLabel = "size-ok"
 
 // SizeOkLabel is sizeOkLabel for the spec dispatcher, which keeps a size-ok
