@@ -14,21 +14,28 @@ import (
 // throwaway file or adds a built executable to it. It runs the revert report
 // first, then the two reports checkBranchForSubmit runs, in that order, and
 // returns the first refusal. allowThrowawayPaths skips the two file reports
-// only: the revert report always runs.
-func CheckFileModeBranch(g *git.Git, baseRef string, allowThrowawayPaths bool) error {
+// only: the revert report always runs. taskDir is the seat's task directory,
+// where the revert report reads the seat's deletes-by-spec waiver.
+func CheckFileModeBranch(g *git.Git, baseRef string, allowThrowawayPaths bool, taskDir string) error {
 	revert := func() error {
 		return fileModeRevertCheck(g, func() (git.RevertReport, error) {
 			return git.DetectRevertedMerges(g, baseRef, "HEAD")
-		}, baseRef)
+		}, baseRef, taskDir)
 	}
 	return checkFileModeBranch(os.Stderr, g, baseRef, allowThrowawayPaths, revert, reportThrowawayPaths, reportBuiltBinaries)
 }
 
-// fileModeRevertCheck is the revert report for a seat with no source bead. Its
-// refusal says to escalate: there is no bead to record a deletes-by-spec waiver on.
-func fileModeRevertCheck(g revertReportGit, detect func() (git.RevertReport, error), baseRef string) error {
-	if err := reportRevertedMergesWith(g, detect, baseRef); err != nil {
-		return fmt.Errorf("%w\nIf the task asks for this deletion, gt escalate: a file-mode seat has no bead to record a deletes-by-spec waiver on.", err)
+// fileModeRevertCheck is the revert report for a seat with no source bead: it
+// reads the seat's deletes-by-spec waiver from taskDir, and a waiver that names
+// every reverted path lets the deletion through. Any other refused branch says
+// to escalate, since only the bead's description can waive the deletion.
+func fileModeRevertCheck(g revertReportGit, detect func() (git.RevertReport, error), baseRef, taskDir string) error {
+	waive, err := readSeatWaiver(taskDir)
+	if err != nil {
+		return err
+	}
+	if _, err := revertedMergesReport(g, detect, baseRef, waive); err != nil {
+		return fmt.Errorf("%w\nIf the task asks for this deletion, gt escalate: the bead's description must name every deleted path.", err)
 	}
 	return nil
 }
