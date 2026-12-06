@@ -917,6 +917,28 @@ func markPublished(g publishedGit, branch string) error {
 	return nil
 }
 
+// supersedeGit is the part of *git.Git hostTipSuperseded reads.
+type supersedeGit interface {
+	Rev(ref string) (string, error)
+	IsAncestor(ancestor, descendant string) (bool, error)
+}
+
+// hostTipSuperseded reports whether the host head local of branch was published
+// to Forgejo once: the published ref is local or a descendant of it, so a remote
+// rewritten since loses no host-only commit (gt-bcizpl). False on a missing ref,
+// a failed read, or local past the published tip.
+func hostTipSuperseded(g supersedeGit, branch, local string) bool {
+	published, err := g.Rev(publishedRef(branch))
+	if err != nil {
+		return false
+	}
+	if published == local {
+		return true
+	}
+	ok, err := g.IsAncestor(local, published)
+	return err == nil && ok
+}
+
 func (b *openshellBackend) Name() string     { return BackendOpenShell }
 func (b *openshellBackend) Tmux() *tmux.Tmux { return b.tmux }
 
