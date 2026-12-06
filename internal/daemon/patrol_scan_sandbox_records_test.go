@@ -425,6 +425,42 @@ func TestPatrolScanSandboxRecordYoungSampledDead(t *testing.T) {
 	})
 }
 
+// A record still under the grace with no dead sample is left alone whatever its
+// session answers: a live one, a probe that errors, or a dead one whose ended
+// marker is unset. The outbox is not copied or applied and the record stays, so
+// a later change that lets an ended young seat through must keep these three
+// cases as they are.
+func TestPatrolScanSandboxRecordsYoungRecordIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		live     bool
+		probeErr error
+	}{
+		{"live_session", true, nil},
+		{"session_probe_error", false, errors.New("tmux: server timed out")},
+		// No live session and, with the fixture's default, its ended marker is
+		// unset: the gateway still has the sandbox, so only the grace leaves it.
+		{"dead_session_marker_unset", false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, hook: endBead, liveTmux: tt.live})
+			if tt.probeErr != nil {
+				r.host.d.tmux.(*fakeTmux).hasErr = tt.probeErr
+			}
+			r.host.patrolScanSandboxRecords()
+			if len(r.copied) != 0 || len(r.deleterCalls) != 0 {
+				t.Errorf("copied outboxes = %v, deleted sandboxes = %v: a young record under the grace must be left alone", r.copied, r.deleterCalls)
+			}
+			if !r.recorded() {
+				t.Error("the record of a young seat under the grace was removed")
+			}
+		})
+	}
+}
+
 // A held sandbox whose ended marker is set has its outbox copied to the host
 // before the deleter runs, and the copy is on disk afterwards: a files-mode
 // seat's result is in that outbox and nowhere else (gt-qem69c).
