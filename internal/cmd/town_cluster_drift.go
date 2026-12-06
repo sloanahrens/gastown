@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -60,7 +61,8 @@ it.
 
 Nothing is applied and no file is written; the only cluster calls are the reads.
 The flags come from the recorded file, so a live render must have run with
---record-flags first.`,
+--record-flags first. For the control cluster, the first line on stderr names the
+recorded-flags file the compare read and its modification time, before any difference.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return runClusterDrift(cmd.Context(), driftDepsFor(cmd.OutOrStdout(), clusterDrift))
@@ -114,6 +116,8 @@ type clusterDriftDeps struct {
 	now           func() time.Time
 	kubectl       update.RunFunc
 	out           io.Writer
+	// notes takes the control compare's recorded-flags line; nil prints nothing.
+	notes io.Writer
 	// cluster is the cluster the run compares, empty or clusterControl for the
 	// control cluster, and execVia the form the gt-sbx reads take to reach kubectl.
 	cluster string
@@ -134,6 +138,7 @@ func realClusterDriftDeps(out io.Writer) clusterDriftDeps {
 		now:           time.Now,
 		kubectl:       realRunFunc(),
 		out:           out,
+		notes:         os.Stderr,
 	}
 }
 
@@ -325,6 +330,10 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	}
 	if !ok {
 		return noRenderRecordError{err: fmt.Errorf("no live render has recorded its flags at %s, so there is no render to compare the live Deployments with; run a live render with --record-flags first", recordPath)}
+	}
+	// Written before the first cluster read, so a stale record shows first (gt-fnuryn).
+	if d.notes != nil && d.render.stat != nil {
+		fmt.Fprintln(d.notes, recordedFlagsNote(recordPath, d.render.stat))
 	}
 	// The record is under the root the run already found, so the values assembly
 	// takes the same root rather than a second lookup that could disagree with it.
