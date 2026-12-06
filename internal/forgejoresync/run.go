@@ -295,10 +295,16 @@ func (r *Resync) removeWork() {
 	r.work = ""
 }
 
-// git returns the git seam, or the git binary when none is set.
+// git returns the git seam, or the git binary when none is set. A run holding the
+// broker's token returns the binary built for the Forgejo remote, so each Forgejo
+// call carries the token as a one-call header; a run without one returns the plain
+// binary. A Git the caller set is used as it is.
 func (r *Resync) git() Git {
 	if r.Git != nil {
 		return r.Git
+	}
+	if r.gitToken.Reveal() != "" {
+		return NewExecGitForForgejo(r.runContext(), r.Opts.ForgejoURL, r.gitToken)
 	}
 	return NewExecGit(r.runContext())
 }
