@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
+	"github.com/steveyegge/gastown/internal/taskmap"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -272,5 +275,40 @@ func TestClusterPreflightCheckRenderedSecretsNoCountOnError(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "checked") {
 		t.Fatalf("checkRenderedSecrets wrote %q, want no checked line", out.String())
+	}
+}
+
+// TestClusterPreflightCommandName: named preflight, registered, both flags required.
+func TestClusterPreflightCommandName(t *testing.T) {
+	t.Parallel()
+	cmd := newTownClusterPreflightCmd()
+	if cmd.Name() != "preflight" {
+		t.Fatalf("Name() = %q, want preflight", cmd.Name())
+	}
+	if !slices.ContainsFunc(townClusterCmd.Commands(), func(c *cobra.Command) bool { return c.Name() == "preflight" }) {
+		t.Fatal("townClusterCmd holds no preflight subcommand, want it registered")
+	}
+	for _, flag := range []string{"render", "kube-context"} {
+		f := cmd.Flags().Lookup(flag)
+		if f == nil || !slices.Equal(f.Annotations[cobra.BashCompOneRequiredFlag], []string{"true"}) {
+			t.Errorf("--%s is not marked required", flag)
+		}
+	}
+}
+
+// TestClusterPreflightCommandArgs: Args refuses a positional argument.
+func TestClusterPreflightCommandArgs(t *testing.T) {
+	t.Parallel()
+	cmd := newTownClusterPreflightCmd()
+	if err := cmd.Args(cmd, []string{"extra"}); err == nil {
+		t.Fatal("Args([extra]) = nil, want a refusal of the positional argument")
+	}
+}
+
+// TestClusterPreflightTaskmapEntry: the task map places the command in group host.
+func TestClusterPreflightTaskmapEntry(t *testing.T) {
+	t.Parallel()
+	if e, ok := taskmap.Lookup("town cluster preflight"); !ok || e.Group != "host" {
+		t.Fatalf("taskmap.Lookup(town cluster preflight) = %+v, %v; want group host", e, ok)
 	}
 }

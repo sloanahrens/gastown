@@ -10,11 +10,45 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
 	"github.com/steveyegge/gastown/internal/secretpreflight"
 	"github.com/steveyegge/gastown/internal/update"
 )
+
+// townClusterPreflightCmd is `gt town cluster preflight`, registered by init below.
+var townClusterPreflightCmd = newTownClusterPreflightCmd()
+
+// newTownClusterPreflightCmd builds the command over checkRenderedSecrets.
+func newTownClusterPreflightCmd() *cobra.Command {
+	var render, kubeContext string
+	cmd := &cobra.Command{
+		Use:   "preflight",
+		Short: "Check that the cluster holds each Secret the rendered Deployments mount",
+		Long: `Check that the cluster behind --kube-context holds each Secret the Deployments in
+the --render directory mount as a volume. Only those volume-mounted Secrets of
+Deployments are checked, not a Secret named by env or envFrom, or one of another kind.
+
+It prints present or missing for each Secret, then the count checked, or no
+mounted Secrets when none is mounted. It exits non-zero when any is missing.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return checkRenderedSecrets(cmd.Context(), realRunFunc(), kubeContext, render, cmd.OutOrStdout())
+		},
+	}
+	cmd.Flags().StringVar(&render, "render", "", "the directory a render wrote (required)")
+	cmd.Flags().StringVar(&kubeContext, "kube-context", "", "the kubeconfig context of the cluster to ask (required)")
+	// Each flag is defined just above, and MarkFlagRequired's only error is an
+	// unknown name, so marking them cannot fail.
+	_ = cmd.MarkFlagRequired("render")
+	_ = cmd.MarkFlagRequired("kube-context")
+	return cmd
+}
+
+func init() {
+	townClusterCmd.AddCommand(townClusterPreflightCmd)
+}
 
 // renderedMountedSecrets returns the Secrets the rendered Deployments in dir mount,
 // once each. It refuses a file it cannot read, a subdirectory or a file with an
