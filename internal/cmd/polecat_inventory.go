@@ -69,6 +69,11 @@ type polecatInventoryEnv struct {
 	// the zero value: it reports counts, not rows, and names no agent.
 	Agent string
 	Spawn polecatSpawnFacts
+	// DeadSamples counts consecutive patrol samples that found the seat's
+	// session gone, from its intent record's Progress; 0 when none or
+	// unreadable. The list reads one as not running; the pool's threshold
+	// still decides restarts.
+	DeadSamples int
 	// WorktreePath is the polecat's git worktree, probed live so the reuse
 	// verdict re-derives from measured git state instead of the recorded
 	// cleanup_status hint (claude-41j.1 D9). Empty means "no live probe" — the
@@ -363,7 +368,7 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 		Name:           polecatName,
 		Agent:          env.Agent,
 		State:          polecat.StateIdle,
-		SessionRunning: running,
+		SessionRunning: running && env.DeadSamples == 0,
 		SessionName:    entry.Name,
 	}
 
@@ -534,6 +539,9 @@ func polecatListInventoryEnv(rigPath, rigName, polecatName string, issueSource p
 		// A rig lives directly under the town root, which is where the seat's
 		// intent record lives.
 		Agent: polecatSeatAgent(filepath.Dir(rigPath), rigName, polecatName),
+		// The patrol's dead samples for the seat: a seat it found gone is not
+		// listed as running (gt-6o9a9i).
+		DeadSamples: polecatSeatDeadSamples(filepath.Dir(rigPath), rigName, polecatName),
 		// Status consumers poll this command, so it must not pay a network
 		// round trip per seat: the probe reads branch preservation from the
 		// rig's local refs instead of running an ls-remote per seat (gt-8q0s).
@@ -567,6 +575,19 @@ func polecatListInventoryEnv(rigPath, rigName, polecatName string, issueSource p
 func polecatSeatAgent(townRoot, rigName, polecatName string) string {
 	rec, _ := intent.Read(townRoot, polecatIntentSeat(rigName, polecatName))
 	return strings.TrimSpace(rec.Agent)
+}
+
+// polecatSeatDeadSamples is how many consecutive patrol samples found the
+// seat's session gone, from the progress its intent record carries (the patrol
+// writes it; sandboxSeatDeathsFor reads the same field). A record with no
+// progress, or one that cannot be read, counts none, as polecatSeatAgent reads
+// an unreadable record.
+func polecatSeatDeadSamples(townRoot, rigName, polecatName string) int {
+	rec, _ := intent.Read(townRoot, polecatIntentSeat(rigName, polecatName))
+	if rec.Progress == nil {
+		return 0
+	}
+	return rec.Progress.DeadSamples
 }
 
 // parkedReason is polecat.ParkedReuseBlocker without the boolean: "" means the

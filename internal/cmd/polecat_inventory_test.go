@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
@@ -628,6 +629,48 @@ func TestBuildPolecatInventoryItemTerminalBeadPreservedCommits(t *testing.T) {
 				t.Fatalf("capacityUsed = %d, want %d (snapshot %+v)", snapshot.capacityUsed, wantUsed, snapshot)
 			}
 		})
+	}
+}
+
+// TestPolecatInventorySandboxSeatSampledDead: the list reads a sandbox seat as
+// running while its record exists and the patrol has not sampled its session
+// gone. One dead sample is enough to read it not running; the pool's threshold
+// still decides restarts.
+func TestPolecatInventorySandboxSeatSampledDead(t *testing.T) {
+	t.Parallel()
+	listed := newPolecatSessionSet(polecatTestRegistry(), []string{"gt-sandbox"})
+	tests := []struct {
+		name        string
+		sessions    polecatSessionSet
+		deadSamples int
+		wantRunning bool
+	}{
+		{name: "listed with no dead sample is running", sessions: listed, wantRunning: true},
+		{name: "listed with a dead sample is not running", sessions: listed, deadSamples: 1},
+		{name: "not listed with no dead sample is not running", sessions: polecatSessionSet{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			item := buildPolecatInventoryItem("gastown", "sandbox", cleanIdleAgentFields(), nil, tt.sessions,
+				polecatInventoryEnv{DeadSamples: tt.deadSamples})
+			if item.SessionRunning != tt.wantRunning {
+				t.Fatalf("session_running = %v, want %v with %d dead samples", item.SessionRunning, tt.wantRunning, tt.deadSamples)
+			}
+		})
+	}
+
+	// The list env reads the dead sample from the record the patrol writes.
+	town := t.TempDir()
+	if _, err := intent.Update(town, polecatIntentSeat("gastown", "sandbox"), func(r *intent.Record) error {
+		r.Progress = &intent.Progress{DeadSamples: 1}
+		return nil
+	}); err != nil {
+		t.Fatalf("recording the patrol's dead sample: %v", err)
+	}
+	env := polecatListInventoryEnv(filepath.Join(town, "gastown"), "gastown", "sandbox", nil, polecatSpawnFacts{})
+	if item := buildPolecatInventoryItem("gastown", "sandbox", cleanIdleAgentFields(), nil, listed, env); item.SessionRunning {
+		t.Fatalf("listed seat the patrol sampled dead reads running: %+v", item)
 	}
 }
 
