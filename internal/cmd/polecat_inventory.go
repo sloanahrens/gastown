@@ -144,8 +144,20 @@ type polecatSpawnFacts struct {
 }
 
 // spawning reports whether this polecat's agent bead still reads as starting up.
+// A seat's agent state comes from its intent record, which reports a slung seat
+// as working and never as spawning; its clock is the sling time, so a working
+// seat inside the grace is still starting too (gt-s76jzi).
 func (f polecatSpawnFacts) spawning(agentState string) bool {
-	return polecat.SpawnGrace(agentState, f.UpdatedAt, f.Now, f.Grace)
+	if polecat.SpawnGrace(agentState, f.UpdatedAt, f.Now, f.Grace) {
+		return true
+	}
+	if !strings.EqualFold(strings.TrimSpace(agentState), string(beads.AgentStateWorking)) {
+		return false
+	}
+	if f.UpdatedAt.IsZero() || f.UpdatedAt.After(f.Now) {
+		return false
+	}
+	return f.Now.Sub(f.UpdatedAt) < f.Grace
 }
 
 type polecatActiveWorkEvidence struct {

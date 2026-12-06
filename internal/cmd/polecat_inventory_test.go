@@ -133,9 +133,21 @@ func TestBuildPolecatInventoryItemSpawnGrace(t *testing.T) {
 			wantState:  polecat.StateStalled,
 		},
 		{
-			name:       "hooked bead, no session, working state is stalled",
+			name:       "hooked bead, no session, working 30s after the sling is spawning",
 			agentState: string(beads.AgentStateWorking),
 			updatedAt:  now.Add(-30 * time.Second),
+			wantState:  polecat.StateSpawning,
+		},
+		{
+			name:       "hooked bead, no session, working 6m after the sling is stalled",
+			agentState: string(beads.AgentStateWorking),
+			updatedAt:  now.Add(-6 * time.Minute),
+			wantState:  polecat.StateStalled,
+		},
+		{
+			name:       "hooked bead, no session, working with a zero clock is stalled",
+			agentState: string(beads.AgentStateWorking),
+			updatedAt:  time.Time{},
 			wantState:  polecat.StateStalled,
 		},
 	}
