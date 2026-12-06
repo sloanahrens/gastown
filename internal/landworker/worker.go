@@ -359,6 +359,10 @@ type Worker struct {
 	lastPollEnd   time.Time
 	lastListEmpty bool
 	lastListCount int
+	// loggedListCount is the ready list count noteListCount last logged, and
+	// listCountLogged whether it logged one at all (gt-ijgohw).
+	loggedListCount int
+	listCountLogged bool
 	// stampUnreadable is true while the last ready-stamp read failed, so the
 	// fallback to listing the board is logged once for the run of failures,
 	// not once per idle pass (gt-5obd1).
@@ -693,6 +697,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 	w.lastListAt = listedAt
 	w.lastListEmpty = len(issues) == 0
 	w.lastListCount = len(issues)
+	w.noteListCount(len(issues))
 	// The count the queue reads until this rig's next pass (gt-hw6ih). It is
 	// the whole list, not the beads this pass still has to land, because the
 	// column it answers counts what waits.
