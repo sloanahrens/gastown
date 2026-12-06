@@ -45,7 +45,6 @@ func TestSbxStaticDocumentsByNameAndFile(t *testing.T) {
 		{"priority-classes.yaml", sched, "PriorityClass", "gt-ci-gate", "", true},
 		{"priority-classes.yaml", sched, "PriorityClass", "gt-ci", "", true},
 		{services, "v1", "Service", "control-plane", "openshell", false},
-		{services, "v1", "Service", "dolt", "openshell", false},
 		{services, "v1", "Service", "forgejo", "openshell", false},
 		{services, "v1", "Service", "tracker", "openshell", false},
 		{"kind/gateway-nodeport.yaml", "v1", "Service", "openshell-nodeport", "openshell", false},
@@ -70,7 +69,7 @@ func TestSbxStaticDocumentsByNameAndFile(t *testing.T) {
 
 	t.Run("a dropped file's documents are reported", func(t *testing.T) {
 		t.Parallel()
-		problems := sbxDocumentProblems(got, slices.Delete(slices.Clone(wants), 4, 8))
+		problems := sbxDocumentProblems(got, slices.Delete(slices.Clone(wants), 4, 7))
 		if !slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, services) }) {
 			t.Fatalf("dropping %s from the table reported %q, want a problem naming the file", services, problems)
 		}
@@ -79,7 +78,7 @@ func TestSbxStaticDocumentsByNameAndFile(t *testing.T) {
 	t.Run("two swapped rows are reported", func(t *testing.T) {
 		t.Parallel()
 		swapped := slices.Clone(wants)
-		swapped[8], swapped[9] = swapped[9], swapped[8]
+		swapped[7], swapped[8] = swapped[8], swapped[7]
 		problems := sbxDocumentProblems(got, swapped)
 		if !slices.ContainsFunc(problems, func(p string) bool {
 			return strings.Contains(p, "kind/gateway-nodeport.yaml") && strings.Contains(p, "gt-cache/claim.yaml")

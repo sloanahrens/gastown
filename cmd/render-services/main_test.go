@@ -16,15 +16,15 @@ func fakeRead(files map[string]string) func(string) ([]byte, error) {
 	}
 }
 
-func TestRenderServicesWritesFourServicesForTheHostsFile(t *testing.T) {
+func TestRenderServicesWritesThreeServicesForTheHostsFile(t *testing.T) {
 	t.Parallel()
 	var out, errw bytes.Buffer
 	read := fakeRead(map[string]string{"values/lab/hosts.yaml": "control_plane_host: cp.example\n"})
 	if code := run([]string{"values/lab/hosts.yaml"}, read, &out, &errw); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errw.String())
 	}
-	if n := strings.Count(out.String(), "externalName: cp.example}"); n != 4 {
-		t.Errorf("%d Services name cp.example, want 4:\n%s", n, out.String())
+	if n := strings.Count(out.String(), "externalName: cp.example}"); n != 3 {
+		t.Errorf("%d Services name cp.example, want 3:\n%s", n, out.String())
 	}
 	if !strings.Contains(out.String(), "values/lab/hosts.yaml") {
 		t.Errorf("the header does not name the environment's hosts file:\n%s", out.String())
@@ -84,8 +84,8 @@ func TestRegistryForwardFlag(t *testing.T) {
 		if code := run([]string{hosts}, read, &out, &errw); code != 0 {
 			t.Fatalf("exit %d, stderr %q", code, errw.String())
 		}
-		if strings.Contains(out.String(), "DaemonSet") || strings.Count(out.String(), "kind: Service") != 4 {
-			t.Errorf("without the flag the output is not the four Services:\n%s", out.String())
+		if strings.Contains(out.String(), "DaemonSet") || strings.Count(out.String(), "kind: Service") != 3 {
+			t.Errorf("without the flag the output is not the three Services:\n%s", out.String())
 		}
 	})
 

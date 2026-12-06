@@ -9,11 +9,6 @@ spec: {type: ExternalName, externalName: CONTROL_PLANE_HOST}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: dolt, namespace: openshell}
-spec: {type: ExternalName, externalName: CONTROL_PLANE_HOST}
----
-apiVersion: v1
-kind: Service
 metadata: {name: forgejo, namespace: openshell}
 spec: {type: ExternalName, externalName: CONTROL_PLANE_HOST}
 ---

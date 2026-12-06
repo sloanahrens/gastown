@@ -8,11 +8,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ControlPlaneServiceNames are the four names a sandbox uses for the control
+// ControlPlaneServiceNames are the three names a sandbox uses for the control
 // plane. Each is an ExternalName Service to the environment's control-plane
 // host; moving a service into a cluster later replaces its ExternalName with a
-// selector Service of the same name.
-var ControlPlaneServiceNames = []string{"control-plane", "dolt", "forgejo", "tracker"}
+// selector Service of the same name. The dolt name is absent on purpose: the
+// sandbox holds no route to the data plane (gt-cgtvb8).
+var ControlPlaneServiceNames = []string{"control-plane", "forgejo", "tracker"}
 
 // externalNameOK is what an environment's control_plane_host may be: a DNS name
 // or an upper-case placeholder for one. Nothing that could end the scalar or

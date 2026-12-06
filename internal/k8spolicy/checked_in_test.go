@@ -80,9 +80,9 @@ func kindDrift(t *testing.T, dockerPath, kindPath string) string {
 }
 
 // servicesProblems parses the multi-document Services file and returns what is
-// wrong with it: it must define exactly the four Services control-plane, dolt,
-// forgejo and tracker, each of type ExternalName to host.lima.internal, none with
-// a selector. An empty result means the file is as the cluster expects.
+// wrong with it: it must define exactly the three Services control-plane,
+// forgejo and tracker, each of type ExternalName to host.lima.internal, none
+// with a selector. An empty result means the file is as the cluster expects.
 func servicesProblems(text string) []string {
 	type service struct {
 		Kind     string `yaml:"kind"`
@@ -120,13 +120,13 @@ func servicesProblems(text string) []string {
 			problems = append(problems, fmt.Sprintf("Service %s has a selector", name))
 		}
 	}
-	for _, name := range []string{"control-plane", "dolt", "forgejo", "tracker"} {
+	for _, name := range []string{"control-plane", "forgejo", "tracker"} {
 		if !seen[name] {
 			problems = append(problems, "no Service named "+name)
 		}
 	}
-	if len(seen) != 4 {
-		problems = append(problems, fmt.Sprintf("%d distinct Services, want 4", len(seen)))
+	if len(seen) != 3 {
+		problems = append(problems, fmt.Sprintf("%d distinct Services, want 3", len(seen)))
 	}
 	return problems
 }
@@ -201,7 +201,7 @@ func TestKindDriftOnACopyOfKindYaml(t *testing.T) {
 
 // TestCheckedInServices checks the Services rules on a stored copy of the
 // Services file (testdata/services.yaml) and on versions of it with one thing
-// wrong: a missing Service, a selector, another type, another target, a fifth
+// wrong: a missing Service, a selector, another type, another target, an extra
 // Service and a document that is not a Service.
 func TestCheckedInServices(t *testing.T) {
 	t.Parallel()
@@ -209,16 +209,16 @@ func TestCheckedInServices(t *testing.T) {
 	if got := servicesProblems(good); len(got) != 0 {
 		t.Fatalf("the stored services file has problems: %v", got)
 	}
-	dolt := "metadata: {name: dolt, namespace: openshell}\nspec: {type: ExternalName, externalName: host.lima.internal}"
-	if !strings.Contains(good, dolt) {
-		t.Fatal("the stored services file no longer holds the dolt Service this test edits")
+	forgejo := "metadata: {name: forgejo, namespace: openshell}\nspec: {type: ExternalName, externalName: host.lima.internal}"
+	if !strings.Contains(good, forgejo) {
+		t.Fatal("the stored services file no longer holds the forgejo Service this test edits")
 	}
 	cases := []struct{ name, text, want string }{
-		{"a Service is missing", strings.Replace(good, "name: dolt,", "name: dolt2,", 1), "no Service named dolt"},
-		{"a selector", strings.Replace(good, dolt, "metadata: {name: dolt, namespace: openshell}\nspec: {type: ExternalName, externalName: host.lima.internal, selector: {app: dolt}}", 1), "Service dolt has a selector"},
-		{"another type", strings.Replace(good, dolt, strings.Replace(dolt, "type: ExternalName", "type: ClusterIP", 1), 1), "Service dolt is ClusterIP"},
-		{"another target", strings.Replace(good, dolt, strings.Replace(dolt, "host.lima.internal", "elsewhere.example", 1), 1), `to "elsewhere.example"`},
-		{"a fifth Service", good + "---\napiVersion: v1\nkind: Service\nmetadata: {name: extra, namespace: openshell}\nspec: {type: ExternalName, externalName: host.lima.internal}\n", "5 distinct Services, want 4"},
+		{"a Service is missing", strings.Replace(good, "name: forgejo,", "name: forgejo2,", 1), "no Service named forgejo"},
+		{"a selector", strings.Replace(good, forgejo, "metadata: {name: forgejo, namespace: openshell}\nspec: {type: ExternalName, externalName: host.lima.internal, selector: {app: forgejo}}", 1), "Service forgejo has a selector"},
+		{"another type", strings.Replace(good, forgejo, strings.Replace(forgejo, "type: ExternalName", "type: ClusterIP", 1), 1), "Service forgejo is ClusterIP"},
+		{"another target", strings.Replace(good, forgejo, strings.Replace(forgejo, "host.lima.internal", "elsewhere.example", 1), 1), `to "elsewhere.example"`},
+		{"a fourth Service", good + "---\napiVersion: v1\nkind: Service\nmetadata: {name: extra, namespace: openshell}\nspec: {type: ExternalName, externalName: host.lima.internal}\n", "4 distinct Services, want 3"},
 		{"not a Service", good + "---\nkind: ConfigMap\n", `a document is a "ConfigMap"`},
 		{"unparseable", "kind: [", "does not parse"},
 	}

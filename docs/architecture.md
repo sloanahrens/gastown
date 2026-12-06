@@ -369,11 +369,11 @@ Agent definitions in `settings/config.json` name a command, a model and an envir
 
 ### Bead access
 
-A sandbox profile's `bead_access` says where the seat's task lives, and its default is `files`. In `files` mode the seat reads its task from `TASK.md`, which the spawn stages, and it writes its bead changes to an outbox. In `dolt` mode, which a profile keeps as the rollback, the seat calls `bd` and reaches Dolt through the sandbox policy. The host applies the outbox when the seat ends, and it applies an escalation in the outbox sooner, while the seat still runs. A `files` seat's settings drop the hooks that read beads. The network policy is the same in both modes, so a `files` seat can still reach Dolt today. Removing that route is the planned end state, which [Future work](#future-work) describes (`internal/config/types.go`, `internal/session/sandbox_runtime.go`).
+A sandbox profile's `bead_access` says where the seat's task lives, and its default is `files`. In `files` mode the seat reads its task from `TASK.md`, which the spawn stages, and it writes its bead changes to an outbox. In `dolt` mode, which a profile keeps as the rollback, the seat calls `bd`, but the sandbox policy holds no route to Dolt (gt-cgtvb8), so that mode no longer reaches it. The host applies the outbox when the seat ends, and it applies an escalation in the outbox sooner, while the seat still runs. A `files` seat's settings drop the hooks that read beads. The network policy is the same in both modes and holds no route to Dolt, the planned end state that [Future work](#future-work) describes (`internal/config/types.go`, `internal/session/sandbox_runtime.go`).
 
 ### How a polecat is isolated
 
-A sandbox is a pod created by the OpenShell gateway from a profile (image, cpu and memory limits, a node selector, a cache claim, a network policy and a list of providers). The policy denies by default. In either bead access mode, a polecat reaches Dolt, Forgejo and a tracker only through named Services in the sandbox cluster, which point at the Mac, and reaches the model through the provider attached to its seat. A sandbox's town carries the town's formulas, so a seat cooks its own checklist.
+A sandbox is a pod created by the OpenShell gateway from a profile (image, cpu and memory limits, a node selector, a cache claim, a network policy and a list of providers). The policy denies by default. In either bead access mode, a polecat reaches Forgejo and a tracker only through named Services in the sandbox cluster, which point at the Mac, and reaches the model through the provider attached to its seat. A sandbox's town carries the town's formulas, so a seat cooks its own checklist.
 
 ## Rigs and repositories
 
@@ -567,7 +567,7 @@ flowchart TB
     BIRD -. "no access" .-> ADMIN
 ```
 
-**Sandboxes.** A polecat runs in a pod whose policy denies everything by default. Its network reaches only the named Services (Dolt, Forgejo, the tracker, the control-plane host) and the model provider attached to its seat. A seat's result leaves as an outbox: the seat writes `result.json` and `notes.md`. The host validates the outbox and applies it to the bead when the seat ends. An escalation in the outbox is applied sooner, while the seat still runs.
+**Sandboxes.** A polecat runs in a pod whose policy denies everything by default. Its network reaches only the named Services (Forgejo, the tracker, the control-plane host) and the model provider attached to its seat. A seat's result leaves as an outbox: the seat writes `result.json` and `notes.md`. The host validates the outbox and applies it to the bead when the seat ends. An escalation in the outbox is applied sooner, while the seat still runs.
 
 **Bot identities.** Each automated actor has its own Forgejo account with the narrowest token that works: the landing bot pushes `land/**` and merges; polecats push work branches; a viewer reads; a registry bot pushes images (the prune of old tags, which needs its write token, runs by hand outside the daemon pod). The daemon holds the bot tokens and the per-rig GitHub deploy keys as Secrets, and agents never see a raw secret in their prompts or files.
 
