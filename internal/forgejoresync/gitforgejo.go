@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"time"
 
@@ -33,6 +34,21 @@ func forgejoGitRunnerWith(bound time.Duration, environ func() []string, remoteUR
 		}
 		return run(cmd)
 	})
+}
+
+// NewExecGitForForgejo returns the Git a run holding the broker token uses,
+// running under ctx: ForgejoURL's calls carry the token as a one-call header
+// through ForgejoRun, every other call stays on Run, and no process starts until
+// a call does.
+func NewExecGitForForgejo(ctx context.Context, forgejoURL string, token forgejoprov.Secret) ExecGit {
+	return ExecGit{
+		Context:    ctx,
+		Run:        RunExec,
+		ForgejoURL: forgejoURL,
+		ForgejoRun: maskRunnerErrors(token, forgejoGitRunnerWith(gitTimeout, os.Environ, forgejoURL, token, func(cmd *exec.Cmd) ([]byte, error) {
+			return cmd.Output()
+		})),
+	}
 }
 
 // maskRunnerErrors is inner with the token scrubbed out of every error it returns:
