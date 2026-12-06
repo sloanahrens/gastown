@@ -86,18 +86,3 @@ func brokenIdleReclaimMRBlocker(branch string, mr *beads.Issue, err error) strin
 	}
 	return ""
 }
-
-func (m *Manager) brokenIdleReclaimSessionBlocker(name string) string {
-	if m.tmux == nil {
-		return "session_state=unverified"
-	}
-	sessionName := m.sessionName(name)
-	running, err := m.tmux.HasSession(sessionName)
-	if err != nil {
-		return fmt.Sprintf("session_state=lookup_error: %v", err)
-	}
-	if running {
-		return "session_state=running"
-	}
-	return ""
-}
