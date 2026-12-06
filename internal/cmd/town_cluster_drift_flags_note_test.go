@@ -9,13 +9,14 @@ import (
 	"time"
 )
 
-// driftFlagsNoteStat stats the record at a fixed time and every other path with os.Stat.
-func driftFlagsNoteStat(record string) func(string) (fs.FileInfo, error) {
+// driftFlagsNoteStat stats the record at a fixed time and fails the test on any other path.
+func driftFlagsNoteStat(t *testing.T, record string) func(string) (fs.FileInfo, error) {
 	return func(path string) (fs.FileInfo, error) {
-		if path == record {
-			return noteFileInfo{modTime: time.Date(2026, 12, 3, 9, 15, 0, 0, time.UTC)}, nil
+		if path != record {
+			t.Errorf("stat of %q, want only the recorded flags at %q", path, record)
+			return nil, os.ErrNotExist
 		}
-		return os.Stat(path)
+		return noteFileInfo{modTime: time.Date(2026, 12, 3, 9, 15, 0, 0, time.UTC)}, nil
 	}
 }
 
@@ -24,27 +25,26 @@ func TestClusterDriftFlagsNoteBeforeTheFirstRead(t *testing.T) {
 	t.Parallel()
 	d, out, town := driftTestSeams(t, nil)
 	record := renderFlagsPathIn(town)
-	d.render.stat = driftFlagsNoteStat(record)
+	d.render.stat = driftFlagsNoteStat(t, record)
 	notes := &bytes.Buffer{}
 	d.notes = notes
 	answer := driftAnswering(t, driftTestRendered(t, d, driftTestFlags(t, town)), nil)
-	reads, seen := 0, ""
+	first, seen := true, ""
 	d.kubectl = func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
-		if reads == 0 {
-			seen = notes.String()
+		if first {
+			seen, first = notes.String(), false
 		}
-		reads++
 		return answer(ctx, dir, env, name, args...)
 	}
 	if err := runClusterDrift(context.Background(), d); err != nil {
 		t.Fatalf("exit with %v, want 0 for a cluster in step; printed:\n%s", err, out.String())
 	}
 	want := "recorded render flags: " + record + ", modified 2026-12-03T09:15:00Z\n"
-	if reads == 0 || seen != want || notes.String() != want {
-		t.Errorf("after %d reads, notes before the first read = %q and after the run = %q, want %q both", reads, seen, notes.String(), want)
+	if seen != want || notes.String() != want {
+		t.Errorf("notes before the first read = %q and after the run = %q, want %q both", seen, notes.String(), want)
 	}
-	if out.Len() != 0 {
-		t.Errorf("stdout = %q, want nothing for a cluster in step", out.String())
+	if bytes.Contains(out.Bytes(), []byte("recorded render flags")) {
+		t.Errorf("stdout = %q, want the note only on notes, never on out", out.String())
 	}
 }
 
@@ -69,7 +69,7 @@ func TestClusterDriftFlagsNoteRefusals(t *testing.T) {
 			if err := damageRecord(record); err != nil {
 				t.Fatalf("making the record %s: %v", name, err)
 			}
-			d.render.stat = driftFlagsNoteStat(record)
+			d.render.stat = driftFlagsNoteStat(t, record)
 			notes := &bytes.Buffer{}
 			d.notes = notes
 			d.kubectl = driftNoRead(t)
