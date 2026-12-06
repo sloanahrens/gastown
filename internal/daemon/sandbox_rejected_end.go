@@ -14,16 +14,17 @@ import (
 // rejected branch. An empty branch and a record naming another branch both keep
 // the sandbox, with a reason naming both branches: a pool seat reuses the
 // polecat's name, so the record may be a later seat's whose sandbox is not the
-// rejected seat's. Every other answer is endHeldSandboxCopyingOutbox, whose
-// refusals stand (gt-5fld0g).
-func (h *patrolScanHost) rejectedBranchEnd(branch string) func(caller, name string, rec session.SandboxRecord) string {
+// rejected seat's. Every other answer is endHeldSandboxWith with the outbox
+// copied, whose refusals stand (gt-5fld0g); a hook naming bead does not keep
+// the seat (gt-8vko7e).
+func (h *patrolScanHost) rejectedBranchEnd(branch, bead string) func(caller, name string, rec session.SandboxRecord) string {
 	want := strings.TrimSpace(branch)
 	return func(caller, name string, rec session.SandboxRecord) string {
 		have := strings.TrimSpace(rec.Branch)
 		if want == "" || have != want {
 			return "branch=" + orMissingText(have) + " rejected_branch=" + orMissingText(want) + ": the sandbox record does not name the rejected branch"
 		}
-		return h.endHeldSandboxCopyingOutbox(caller, name, rec)
+		return h.endHeldSandboxWith(caller, name, rec, true, bead)
 	}
 }
 
@@ -46,15 +47,15 @@ func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 // dispatch. rejectedSeatRecord answers the record only when the seat's session
 // is not live, and deleteHeldSandbox then deletes the sandbox under the seat
 // lock with rejectedBranchEnd, which ends it only while the record still names
-// the rejected branch and removes the record on success. A keep writes one log
-// line naming the seat and the reason; no kept record is written and no host
-// directory is removed (gt-l6ekgh).
-func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch string) {
+// the rejected branch, frees a seat whose hook names bead, and removes the
+// record on success. A keep writes one log line naming the seat and the reason;
+// no kept record is written and no host directory is removed (gt-l6ekgh).
+func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) {
 	rec, ok := h.rejectedSeatRecord(rig, name)
 	if !ok {
 		return // the seat keeps its record for the patrol, with its own reason
 	}
-	dropped, why := h.deleteHeldSandbox(h.sessionName(rig, name), rec, h.rejectedBranchEnd(branch))
+	dropped, why := h.deleteHeldSandbox(h.sessionName(rig, name), rec, h.rejectedBranchEnd(branch, bead))
 	if why != "" {
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: kept its held sandbox: %s", rig, name, why)
 		return
@@ -66,7 +67,7 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch string) {
 
 // rejectedSandboxEnder is the end a rejected seat's held sandbox runs:
 // endRejectedSeatSandbox unless the daemon was given one.
-func (d *Daemon) rejectedSandboxEnder() func(rig, name, branch string) {
+func (d *Daemon) rejectedSandboxEnder() func(rig, name, branch, bead string) {
 	if d.endRejectedSandbox != nil {
 		return d.endRejectedSandbox
 	}
@@ -76,14 +77,15 @@ func (d *Daemon) rejectedSandboxEnder() func(rig, name, branch string) {
 // startRejectedSandboxEnd starts a rejected seat's sandbox end off the landing's
 // goroutine through the seat-end accounting: a stopping daemon starts none, and a
 // failure never takes the landing down. It returns at once and never fails its
-// caller. Not yet called (gt-i1hxzr).
+// caller. The landing's bead id goes with the seat, so the end frees a seat still
+// hooked to the rejected bead (gt-i1hxzr, gt-8vko7e).
 func (d *Daemon) startRejectedSandboxEnd(rigName string, w land.Work) {
 	name, ok := rejectedSandboxSeat(rigName, w)
 	if !ok {
 		return
 	}
 	d.startSandboxSeatEndStep(rigName+"/"+name, func() {
-		d.rejectedSandboxEnder()(rigName, name, w.Branch)
+		d.rejectedSandboxEnder()(rigName, name, w.Branch, w.BeadID)
 	})
 }
 

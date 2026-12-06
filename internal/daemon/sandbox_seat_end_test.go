@@ -2980,7 +2980,7 @@ func TestLandingWorkerAfterRejectedEndsTheSeatsSandbox(t *testing.T) {
 	writeRigsJSON(t, townRoot, []string{endRig})
 	d := newForgejoPromoteDaemon(t, townRoot, endRig)
 	var calls []string
-	d.endRejectedSandbox = func(rig, name, branch string) {
+	d.endRejectedSandbox = func(rig, name, branch, bead string) {
 		calls = append(calls, rig+"|"+name+"|"+branch)
 	}
 	w, err := d.newRigLandingWorker(endRig)
