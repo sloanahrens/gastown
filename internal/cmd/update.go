@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,7 +19,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	daemonfiles "github.com/steveyegge/gastown/deploy/daemon"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/bdskew"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -679,6 +682,9 @@ func runUpdate(cmd *cobra.Command, req updateRequest, seams updateSeams) error {
 	if pod != nil && req.Images != "" && !req.DryRun && st.Outcome == update.OutcomeOK {
 		path := imagevalues.PathIn(filepath.Join(townRoot, "gastown"))
 		townValuesErr = writeTownValues(seams.WriteTownValues, path, imagesValues)
+		if townValuesErr == nil {
+			townValuesErr = writeTownSecretsManifest(townRoot)
+		}
 	}
 	if err := writeUpdateResult(out, st, req.JSON); err != nil {
 		fmt.Fprintf(errOut, "gt update: %v\n", err)
@@ -711,6 +717,26 @@ func writeTownValues(write func(path string, v imagevalues.Values) error, path s
 	}
 	if err := write(path, v); err != nil {
 		return fmt.Errorf("writing the town's images file %s: %w", path, err)
+	}
+	return nil
+}
+
+// writeTownSecretsManifest creates deploy/daemon/secrets.yaml in the town's gastown
+// checkout when it holds none, so the drift compare finds one beside the values
+// file (gt-94auc7). A file already there is kept.
+func writeTownSecretsManifest(townRoot string) error {
+	path := filepath.Join(townRoot, "gastown", "deploy", "daemon", "secrets.yaml")
+	switch _, err := os.Lstat(path); {
+	case err == nil:
+		return nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("reading the town's secrets manifest %s: %w", path, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
+	}
+	if err := atomicfile.WriteFile(path, daemonfiles.SecretsManifest, 0o644); err != nil {
+		return fmt.Errorf("writing the town's secrets manifest %s: %w", path, err)
 	}
 	return nil
 }

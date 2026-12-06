@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	daemonfiles "github.com/steveyegge/gastown/deploy/daemon"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -111,6 +112,54 @@ func TestUpdateTownValuesWritesOnAnOKPodRun(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "outcome: "+string(update.OutcomeOK)) {
 		t.Errorf("report does not print the ok outcome:\n%s", stdout)
+	}
+}
+
+// TestUpdateTownSecretsManifest: an ok pod roll leaves deploy/daemon/secrets.yaml
+// in the checkout (gt-94auc7). A file already there is kept; a path that cannot be
+// made refuses the command.
+func TestUpdateTownSecretsManifest(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		at      string // a file written under gastown before the run, when set
+		seed    string
+		refused bool
+		want    string
+	}{
+		{name: "absent", want: string(daemonfiles.SecretsManifest)},
+		{name: "present", at: "deploy/daemon/secrets.yaml", seed: "own\n", want: "own\n"},
+		{name: "blocked", at: "deploy/daemon", seed: "not a directory\n", refused: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := newTownValuesCommand(t, okUpdateRun)
+			gastown := filepath.Join(c.townRoot, "gastown")
+			if tc.at != "" {
+				p := filepath.Join(gastown, tc.at)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(tc.seed), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, _, stderr := runUpdateCommand(t, context.Background(), c.seams, c.podRunArgs()...)
+			if tc.refused {
+				if code != 1 || !strings.Contains(stderr, "secrets manifest") {
+					t.Fatalf("exit = %d, want 1 naming the secrets manifest; stderr:\n%s", code, stderr)
+				}
+				return
+			}
+			if code != 0 {
+				t.Fatalf("exit = %d, want 0; stderr:\n%s", code, stderr)
+			}
+			got, err := os.ReadFile(filepath.Join(gastown, "deploy", "daemon", "secrets.yaml"))
+			if err != nil || string(got) != tc.want {
+				t.Errorf("the drift compare reads %q, %v; want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 
