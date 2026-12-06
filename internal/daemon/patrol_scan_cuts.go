@@ -36,19 +36,22 @@ func (d *Daemon) patrolScanCuts(h *patrolScanHost) {
 	d.sweepCuts(h, d.getPatrolRigs("patrol_scan"))
 }
 
-// triggerPatrolScanCuts runs one cut sweep on its own goroutine, under
-// patrolScanRunning, so a cut seat is revived between patrol passes. It does
-// nothing when the patrol is inactive; a held flag skips the sweep with no log
-// line. The goroutine is counted in patrolScanCycles (gt-pgdyvf).
+// triggerPatrolScanCuts runs one cut sweep and then the sandbox record pass on
+// its own goroutine, under patrolScanRunning, so a cut seat is revived and an
+// ended files-mode seat's result is applied between full patrol passes. It does
+// nothing when the patrol is inactive or d.config is nil; a held flag skips
+// both with no log line. The goroutine is counted in patrolScanCycles
+// (gt-pgdyvf, gt-gyyh72).
 func (d *Daemon) triggerPatrolScanCuts() {
-	if !d.isPatrolActive("patrol_scan") {
+	if !d.isPatrolActive("patrol_scan") || d.config == nil {
 		return
 	}
 	d.patrolScanCycles.Add(1)
 	go func() {
 		defer d.patrolScanCycles.Done()
 		runUnderPatrolScanFlag(&d.patrolScanRunning, func() {
-			d.patrolScanCuts(&patrolScanHost{d: d})
+			h := &patrolScanHost{d: d, sandboxExists: d.sandboxExists}
+			runBetweenPassSweeps(func() { d.patrolScanCuts(h) }, h.patrolScanSandboxRecords, d.clk().Now, d.logger.Printf)
 		})
 	}()
 }
