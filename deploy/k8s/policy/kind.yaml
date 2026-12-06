@@ -68,9 +68,9 @@ network_policies:
       - path: /usr/bin/git
       - path: /usr/local/bin/gt
 
-  # trackerd, the town's issue service, on the same port forward as Dolt. Plain
-  # TCP with no request rules for now: TLS is not terminated here (it arrives
-  # when trackerd leaves the host), and token injection is a later bead.
+  # trackerd, the town's issue service. Plain TCP with no request rules for
+  # now: TLS is not terminated here (it arrives when trackerd leaves the
+  # host), and token injection is a later bead.
   tracker:
     endpoints:
       - host: tracker.openshell.svc.cluster.local
