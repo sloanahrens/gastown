@@ -50,7 +50,7 @@ jobs:
           fetch-depth: 0   # the shell tier's version stamp (git describe) reads the history
       - name: fetch the tags
         run: git fetch --no-tags --prune origin "+refs/tags/*:refs/tags/*"
-      - run: GT_TEST_DOCKER=0 bash scripts/post-land-shell.sh
+      - run: GT_TEST_DOCKER=0 go run ./cmd/tier-sweep shell
 `
 
 // oneWorkflow is a files map holding a single workflow at the path a rig uses.

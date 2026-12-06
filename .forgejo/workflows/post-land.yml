@@ -9,9 +9,10 @@
 # TestPostLandWorkflowContextIsTheRigSetting holds both halves to the context it
 # must name (gt-gg9hv.7.1).
 #
-# The checkout takes the full history; the step below fetches the tags. Under
-# GITHUB_ACTIONS post-land-shell.sh skips its first-parent window (gt-phsp89),
-# but the shell tier still stamps versions with git describe, and
+# The checkout takes the full history; the step below fetches the tags. The last
+# step runs the shell tier (go run ./cmd/tier-sweep shell, which scripts/
+# post-land-shell.sh only exec'd under GITHUB_ACTIONS), and that tier still stamps
+# versions with git describe, and
 # scripts/makefile-gate_test.sh fails without the history and the tags: removing
 # them turned every post-land check on main red from 7ae99ed7 (gt-b14yam).
 # TestPostLandWorkflowKeepsHistoryAndTags pins both.
@@ -34,4 +35,4 @@ jobs:
           fetch-depth: 0   # the shell tier's version stamp (git describe) reads the history
       - name: fetch the tags
         run: git fetch --no-tags --prune origin "+refs/tags/*:refs/tags/*"
-      - run: GT_TEST_DOCKER=0 bash scripts/post-land-shell.sh
+      - run: GT_TEST_DOCKER=0 go run ./cmd/tier-sweep shell
