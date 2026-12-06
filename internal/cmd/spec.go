@@ -122,7 +122,7 @@ var specCmd = &cobra.Command{
 }
 
 var specLintCmd = &cobra.Command{
-	Use:   "lint <bead-id>",
+	Use:   "lint <bead-id>...",
 	Short: "Check a work bead's shape against the spec template; exit 0 when clean",
 	Long: `Check a work bead's shape against the spec template — the same lint the
 spec dispatcher runs before it allocates a seat.
@@ -163,6 +163,10 @@ the same way and never refuses one for its type. The label spec is retired: it
 is accepted and ignored. Epics, agent beads (gt:agent) and wisps are refused
 as "not a work bead" without reading a shape.
 
+Several bead ids run in one process: each bead lints in turn, its verdict line
+printed in order, and the exit code is the worst of them. --json and --graph
+describe one bead, so each refuses more than one id.
+
 Prints one line naming the bead and the first missing field. --json prints
 {id, ok, needs_planning, refusals[], advice[], warnings[], hints[]} instead,
 listing every failure; advice, warnings and hints are present only when there
@@ -190,7 +194,7 @@ Exit codes:
   1  refused: a required field is missing, or --estimate's estimator failed
   2  needs planning: label needs-planning, a Size that says planning, or more
      than 6 acceptance items`,
-	Args:          cobra.ExactArgs(1),
+	Args:          cobra.MinimumNArgs(1),
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE:          runSpecLint,
@@ -1311,6 +1315,23 @@ func specPeerHeldPinnedTo(warn io.Writer, stores slingStores, townRoot, beadsDir
 	return specPeerHeldFrom(stores.pinnedAt(beadsDir), knobs, peer, pool)
 }
 
+// runSpecLintSeveral is gt spec lint with two or more ids: each bead lints in
+// order, and the command answers the worst code rather than stopping at a
+// refusal. --json and --graph describe one bead, so each refuses more than one
+// id before any lint runs (gt-afq2ui).
+func runSpecLintSeveral(args []string, asJSON, graph bool, one func(id string) int) error {
+	if asJSON {
+		return errors.New("--json prints one bead's report; gt spec lint takes one bead id with --json")
+	}
+	if graph {
+		return errors.New("--graph checks one epic's children; gt spec lint takes one bead id with --graph")
+	}
+	if code := lintEachBead(args, one); code != 0 {
+		return NewSilentExit(code)
+	}
+	return nil
+}
+
 func runSpecLint(cmd *cobra.Command, args []string) error {
 	townRoot, _ := workspace.FindFromCwd()
 	return runSpecLintOn(cmd, args, townRoot, specLintGraph, slingStores{})
@@ -1326,6 +1347,20 @@ func runSpecLintOn(cmd *cobra.Command, args []string, townRoot string, graph boo
 // flag values given, so a test drives the flags without swapping the package
 // variables.
 func runSpecLintOnWith(cmd *cobra.Command, args []string, townRoot string, graph bool, stores slingStores, withEstimate, allowUnestimated bool) error {
+	if len(args) > 1 {
+		return runSpecLintSeveral(args, specLintJSON, graph, func(id string) int {
+			err := runSpecLintOnWith(cmd, []string{id}, townRoot, false, stores, withEstimate, allowUnestimated)
+			code, ok := IsSilentExit(err)
+			if err != nil && !ok {
+				// A failure that is not a verdict would otherwise be lost: the
+				// several-bead run has one return, and lintEachBead carries only
+				// its code.
+				fmt.Fprintf(cmd.ErrOrStderr(), "%s: spec lint failed: %v\n", id, err)
+				code = specLintExitRefused
+			}
+			return code
+		})
+	}
 	if graph {
 		// --graph checks an epic's children, so there is no one bead for
 		// --estimate to estimate; the pair is refused rather than silently
