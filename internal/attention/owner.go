@@ -59,6 +59,8 @@ var ruleOwners = map[string]Owner{
 	// A failed or stale dump is the town's own backup to rerun and verify
 	// before a person is woken (gt-q8nbzp).
 	RuleHostForgejoBackup: OwnerOverseer,
+	// The town's own backup upload, rerun before a person is woken (gt-58arok).
+	RuleHostBackupUpload: OwnerOverseer,
 	// A silent overseer cannot wake itself; the daemon pushes to the human
 	// instead (gt-3a6h6).
 	RuleOverseerSilent: OwnerOperator,
