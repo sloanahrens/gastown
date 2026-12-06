@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jonboulle/clockwork"
 
@@ -32,7 +33,7 @@ type requestStepRig struct {
 // the kubeconfig is chosen by.
 func newRequestStepRig(t *testing.T, env map[string]string) *requestStepRig {
 	t.Helper()
-	clk := clockwork.NewFakeClock()
+	clk := clockwork.NewFakeClockAt(time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC))
 	r := &requestStepRig{tm: newFakeTmux(clk), cli: newFakeCLI(nil), logs: &bytes.Buffer{}, ended: true}
 	r.d = &Daemon{
 		config:  &Config{TownRoot: t.TempDir()},
