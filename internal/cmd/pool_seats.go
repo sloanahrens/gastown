@@ -1069,6 +1069,8 @@ const (
 	// deadClassNeedsRecovery waits for a person (gt-mge5pt).
 	deadClassEnding        = "ending"
 	deadClassNeedsRecovery = "needs-recovery"
+	// deadClassAwaitingPatrol is a needs-recovery seat the patrol has yet to judge (gt-8t1s66).
+	deadClassAwaitingPatrol = "awaiting-patrol"
 )
 
 // recoveryClass names the class a reuse status prints: ending for a recovery
@@ -1113,8 +1115,11 @@ func deadSeatClass(state poolSeatState) string {
 // state read failed passes deadClassUnread. runsNothing is the seat's measured
 // answer from seatRunsNothing, false for a seat whose read failed.
 func deadHookedSeat(townRoot, rigName, name, fallbackAgent, hookedBead, class string, runsNothing bool, now time.Time) poolSession {
-	rec, _ := intent.Read(townRoot, polecatIntentSeat(rigName, name))
+	rec, recErr := intent.Read(townRoot, polecatIntentSeat(rigName, name))
 	stale := parkedStale(townRoot, rigName, name, now)
+	if class == deadClassNeedsRecovery && patrolUnjudged(townRoot, rigName, name, rec, recErr) {
+		class = deadClassAwaitingPatrol
+	}
 	return poolSession{
 		name:        "dead/" + rigName + "/" + name,
 		agent:       slungAgent(rec, fallbackAgent),
@@ -1127,6 +1132,16 @@ func deadHookedSeat(townRoot, rigName, name, fallbackAgent, hookedBead, class st
 		hookedBead:  hookedBead,
 		runsNothing: runsNothing,
 	}
+}
+
+// patrolUnjudged reports whether the patrol still has to judge a dead seat: its
+// sandbox and intent records read, and its dead samples are short of the count.
+func patrolUnjudged(townRoot, rigName, name string, rec intent.Record, recErr error) bool {
+	sandbox := session.PolecatSessionName(beads.GetPrefixForRig(townRoot, rigName), name)
+	if _, ok, err := session.ReadSandboxRecord(townRoot, sandbox); err != nil || !ok || recErr != nil {
+		return false
+	}
+	return rec.Progress == nil || !deadseats.Confirmed(rec.Progress.DeadSamples, sandboxDeadSamples(townRoot))
 }
 
 // parkedStale reports whether the seat was parked more than
