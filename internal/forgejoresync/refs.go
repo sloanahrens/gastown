@@ -95,12 +95,27 @@ type Git interface {
 type Runner func(ctx context.Context, argv []string) ([]byte, error)
 
 // ExecGit is Git backed by the git binary, run through Run under the run's
-// context.
+// context. A call for ForgejoURL runs through ForgejoRun instead, when it is
+// set, so the Forgejo remote can run under the credential header while every
+// GitHub call keeps Run.
 type ExecGit struct {
 	// Context is the run's context, which each call derives its own from; nil
 	// means context.Background().
 	Context context.Context
 	Run     Runner
+	// ForgejoURL is the remote url whose calls run through ForgejoRun; empty,
+	// or with a nil ForgejoRun, leaves every call on Run.
+	ForgejoURL string
+	ForgejoRun Runner
+}
+
+// runnerFor returns the Runner a call for url runs through: ForgejoRun when it
+// is set and url is ForgejoURL, else Run.
+func (g ExecGit) runnerFor(url string) Runner {
+	if g.ForgejoRun != nil && g.ForgejoURL != "" && url == g.ForgejoURL {
+		return g.ForgejoRun
+	}
+	return g.Run
 }
 
 // NewExecGit returns the Git the command uses in production, running under ctx.
@@ -192,7 +207,7 @@ func execRunner(start func(ctx context.Context, name string, args ...string) ([]
 // LsRemote lists the branches and tags of url. The "--" ends the options, so a
 // url that starts with "-" is read as a repository, never as a git option.
 func (g ExecGit) LsRemote(url string) ([]byte, error) {
-	return g.Run(g.runContext(), []string{"git", "ls-remote", "--heads", "--tags", "--refs", "--", url})
+	return g.runnerFor(url)(g.runContext(), []string{"git", "ls-remote", "--heads", "--tags", "--refs", "--", url})
 }
 
 // InitBare creates a bare repository at dir, the scratch the mirror is built in.
@@ -204,7 +219,7 @@ func (g ExecGit) InitBare(dir string) error {
 // Fetch fetches refspecs from url into the repository at dir. The "--" keeps a
 // url that starts with "-" from being read as a git option.
 func (g ExecGit) Fetch(dir, url string, refspecs ...string) error {
-	_, err := g.Run(g.runContext(), append([]string{"git", "-C", dir, "fetch", "--quiet", "--", url}, refspecs...))
+	_, err := g.runnerFor(url)(g.runContext(), append([]string{"git", "-C", dir, "fetch", "--quiet", "--", url}, refspecs...))
 	return err
 }
 
@@ -212,7 +227,7 @@ func (g ExecGit) Fetch(dir, url string, refspecs ...string) error {
 // ref at url that the refspecs do not name. The "--" keeps a url that starts
 // with "-" from being read as a git option.
 func (g ExecGit) PushPrune(dir, url string, refspecs ...string) error {
-	_, err := g.Run(g.runContext(), append([]string{"git", "-C", dir, "push", "--prune", "--quiet", "--", url}, refspecs...))
+	_, err := g.runnerFor(url)(g.runContext(), append([]string{"git", "-C", dir, "push", "--prune", "--quiet", "--", url}, refspecs...))
 	return err
 }
 
