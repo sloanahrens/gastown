@@ -172,11 +172,13 @@ func (d *Daemon) outboxPollFiling() outboxPollFileFunc {
 // the next tick would file the same escalation again. A daemon that dies between
 // the escalation's write and the stop's loses neither: the request is recorded as
 // filed only after the stop is recorded (gt-0ghqvp), so the next tick hands it
-// over again, finds the open escalation of the same fingerprint and writes
-// nothing for it (fileSeatEscalation), and records the stop then.
+// over again, its escalate path writes no second escalation for it, and records
+// the stop then.
 //
-// An escalation the poll files is also recorded as raised, so the seat end
-// skips the same request (gt-f9wbc8).
+// The store's escalate is outboxPollEscalate. A readable raised record goes
+// through seatEndEscalate, which records the key it files so the seat end skips
+// the same request (gt-f9wbc8); an unreadable one does not block the poll's
+// filing (gt-b9xyqw).
 func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPollRequest) error {
 	decoded, err := outbox.Validate(req.Result, req.Notes, req.Bead)
 	if err != nil {
@@ -186,7 +188,7 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 		return nil
 	}
 	seat := h.seat(req.Rig, req.Polecat)
-	store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.fileSeatEscalation}
+	store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.outboxPollEscalate}
 	// Apply writes the parts of the result it carries, so this one carries the
 	// escalation alone. StatusDone is the status on which Apply writes no
 	// status: the seat still runs, and its end sets it.
@@ -197,11 +199,6 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 	if err := outbox.Apply(store, req.Bead, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, "", carried, outbox.OriginTip{}); err != nil {
 		return err
 	}
-	// The key fileSeatEscalation fingerprints the bead by, so the seat end finds it raised.
-	raised := notify.FingerprintLabel(seatEscalationKey(req.Bead, decoded.Escalation.Text))
-	if err := h.d.outboxPollFiledRecord(h.town()).recordRaised(raised); err != nil {
-		h.d.logger.Printf("outbox_poll: seat %s: the escalation is filed, but the poll could not record it as raised, so the seat end may raise it again: %v", req.Seat, err)
-	}
 	if !escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
 		return nil
 	}
@@ -209,6 +206,21 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 		h.d.logger.Printf("outbox_poll: seat %s: the escalation is filed, but the seat's stop is not recorded: %v; the escalation is not filed again", req.Seat, err)
 	}
 	return nil
+}
+
+// outboxPollEscalate files an escalation request the poll read. An unreadable
+// raised record does not stop it filing: the record only says what an earlier
+// route raised, so the escalation is filed through fileSeatEscalation, which
+// still skips an escalation of the same request that is open, and the unreadable
+// record is logged. A record that reads goes through seatEndEscalate, the path
+// the seat end runs, so a request either route raised is raised once (gt-b9xyqw).
+func (h *patrolScanHost) outboxPollEscalate(beadID, actor, text string) error {
+	key := notify.FingerprintLabel(seatEscalationKey(beadID, text))
+	if _, err := h.d.outboxPollFiledRecord(h.town()).hasRaised(key); err != nil {
+		h.d.logger.Printf("outbox_poll: the raised record cannot be read, so the escalation about %s is filed, skipping only an escalation of it that is open: %v", beadID, err)
+		return h.fileSeatEscalation(beadID, actor, text)
+	}
+	return h.seatEndEscalate(beadID, actor, text)
 }
 
 // escalationStopsSeat reports whether an escalation at severity stops its seat:
