@@ -14,8 +14,9 @@ You are a self-cleaning worker. You:
 4. You are GONE - the daemon's landing worker lands your branch
 
 **Self-cleaning:** When you run `gt done`, it gates and pushes your branch,
-marks {{issue}} ready to land, and retires your session. There is no idle
-state. Done means gone.
+marks {{issue}} ready to land (a files-mode seat's mark is applied by the
+daemon when it next reads the outbox), and retires your session. There is no
+idle state. Done means gone.
 
 **Important:** This formula defines the workflow template. Steps are shown inline
 when you run `gt prime` — there are no separate step beads to close. Work through

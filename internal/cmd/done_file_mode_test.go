@@ -224,21 +224,24 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	}
 }
 
-// TestNoBeadAccessFileModePrintsTheSubmittedNote: a landed submission prints its
+// TestNoBeadAccessFileModePrintsTheSubmittedNote: a submitted run prints its
 // note once with the short head; a failed push or outbox write prints none.
 func TestNoBeadAccessFileModePrintsTheSubmittedNote(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/furiosa/gt-seat2+abc"
 	full := strings.Repeat("ab", 20)
+	pushErr := errors.New("push refused")
 	for name, tc := range map[string]struct {
-		git      fakeDoneSeatGit
-		lockDir  bool
-		wantHead string
+		git         fakeDoneSeatGit
+		lockDir     bool
+		wantHead    string
+		wantErr     error
+		wantErrText string
 	}{
 		"a successful submission prints the note once with the 8-character head": {git: fakeDoneSeatGit{branch: branch, head: full, defaultBranch: "main"}, wantHead: full[:8]},
 		"a head shorter than 8 characters is named whole":                        {git: fakeDoneSeatGit{branch: branch, head: "abc", defaultBranch: "main"}, wantHead: "abc"},
-		"a failed push prints no note":                                           {git: fakeDoneSeatGit{branch: branch, head: full, pushErr: errors.New("push refused")}},
-		"a failed outbox write prints no note":                                   {git: fakeDoneSeatGit{branch: branch, head: full, defaultBranch: "main"}, lockDir: true},
+		"a failed push prints no note":                                           {git: fakeDoneSeatGit{branch: branch, head: full, pushErr: pushErr}, wantErr: pushErr},
+		"a failed outbox write prints no note":                                   {git: fakeDoneSeatGit{branch: branch, head: full, defaultBranch: "main"}, lockDir: true, wantErrText: "the outbox lock cannot be taken"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -251,14 +254,20 @@ func TestNoBeadAccessFileModePrintsTheSubmittedNote(t *testing.T) {
 			g := tc.git // a copy: pushes is recorded under this subtest's parallel run
 			var warn strings.Builder
 			_, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0))
-			if g.pushes != 1 || (err == nil) != (tc.wantHead != "") {
-				t.Fatalf("runDoneFileMode = (pushes %d, err %v), want one push and an error only where no note is printed", g.pushes, err)
+			if g.pushes != 1 {
+				t.Fatalf("pushes = %d, want one", g.pushes)
 			}
 			if tc.wantHead == "" {
-				if strings.Contains(warn.String(), "outbox") {
-					t.Errorf("warnings = %q, want no submitted note", warn.String())
+				if err == nil || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) || !strings.Contains(err.Error(), tc.wantErrText) {
+					t.Fatalf("runDoneFileMode error = %v, want %v naming %q", err, tc.wantErr, tc.wantErrText)
+				}
+				if warn.Len() != 0 {
+					t.Errorf("warnings = %q, want none on a failed submission", warn.String())
 				}
 				return
+			}
+			if err != nil {
+				t.Fatalf("runDoneFileMode error = %v, want none", err)
 			}
 			if n := strings.Count(warn.String(), "\n"); n != 1 || !strings.Contains(warn.String(), branch+" at "+tc.wantHead+" ") || strings.Contains(warn.String(), full) {
 				t.Errorf("warnings = %q, want the note once naming %q at head %q", warn.String(), branch, tc.wantHead)
