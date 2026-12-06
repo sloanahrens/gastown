@@ -73,6 +73,7 @@ func newRestoreFixture(t *testing.T, c restoreCase) *restoreFixture {
 			Repo:       liftRepo,
 			APIURL:     "http://127.0.0.1:3000/api/v1",
 			WebURL:     "http://127.0.0.1:3000",
+			ForgejoURL: "http://127.0.0.1:3000/" + liftRepo + ".git",
 			MainBranch: branch,
 			BackupDir:  liftBackupDir,
 			DryRun:     c.dryRun,
