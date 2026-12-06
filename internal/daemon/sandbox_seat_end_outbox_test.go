@@ -965,6 +965,57 @@ func TestNoBeadAccessSeatEndUnreadableEscalationLookupKeepsTheSeat(t *testing.T)
 	}
 }
 
+// A seat the town has re-slung works another bead, and its sandbox, outbox and
+// intent record belong to that run. The landed bead's end leaves the outbox
+// alone: it neither copies nor applies it, so another run's result is never
+// read as the landed bead's, not even to be refused, and the seat is kept
+// (gt-wipy7q).
+func TestNoBeadAccessSeatEndLeavesAMovedOnSeatsOutbox(t *testing.T) {
+	t.Parallel()
+	const movedBead = "gt-moved"
+	f := newSeatEndFake(t)
+	f.seatFields.Branch = "polecat/" + endPolecat + "/" + movedBead + "+mxc1mezl"
+	f.seedAgent()
+	f.seedSandboxBranch()
+	f.retire(intent.DesiredStop)
+	f.seatDirs()
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, `{"bead_id":"`+movedBead+`","status":"done",`+
+		`"escalation":{"text":"HELP: the other run needs a hand\n\nSeverity: high"}}`, "")
+	copies := 0
+	f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error {
+		copies++
+		return nil
+	}
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+
+	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
+	if f.host.endFinishedSandboxSeat(endRig, endPolecat, landed) {
+		t.Fatal("the seat end removed a seat that works another bead than the landed one")
+	}
+	if copies != 0 {
+		t.Errorf("its outbox was copied out %d times, want it left for the run it belongs to", copies)
+	}
+	if strings.Contains(logs.String(), "its outbox is not applied") {
+		t.Errorf("the end read another run's outbox as the landed bead's:\n%s", logs.String())
+	}
+	path, err := appliedSeatOutboxPath(f.town, endRig, endPolecat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its outbox left an applied record, want nothing applied (stat: %v)", err)
+	}
+	escalations, err := beads.ListEscalations(f.agentDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(escalations) != 0 {
+		t.Errorf("the moved-on outbox filed %d escalation beads, want none", len(escalations))
+	}
+}
+
 // An outbox the validator refuses is reported and not applied, and it does not
 // keep the seat: the sandbox holds the same bytes, so a later pass would refuse
 // them the same way, and the copy stays on the host for an operator
