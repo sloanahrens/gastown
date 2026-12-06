@@ -377,6 +377,54 @@ func TestPatrolScanSandboxRecords(t *testing.T) {
 	}
 }
 
+// A young record whose seat the patrol has sampled dead is judged without
+// waiting out the grace; one with no dead sample is still skipped, and one
+// whose intent record cannot be read keeps its grace (gt-svowzx).
+func TestPatrolScanSandboxRecordYoungSampledDead(t *testing.T) {
+	t.Parallel()
+	young := time.Minute
+	t.Run("dead_sample_ends_the_sandbox", func(t *testing.T) {
+		t.Parallel()
+		r := newRecordReap(t, recordReapOpts{age: young, gateway: "gw1", exists: true, marker: true})
+		seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "capable"}
+		if _, err := intent.Update(r.town, seat, func(rec *intent.Record) error {
+			rec.Progress = &intent.Progress{DeadSamples: 1}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		r.host.patrolScanSandboxRecords()
+		if got, want := strings.Join(r.order, ","), "copy,delete"; got != want {
+			t.Fatalf("order of the copy and the delete = %q, want %q", got, want)
+		}
+		if r.recorded() {
+			t.Error("the record survived although its seat was sampled dead and its sandbox was deleted")
+		}
+	})
+	t.Run("no_dead_sample_keeps_the_grace", func(t *testing.T) {
+		t.Parallel()
+		r := newRecordReap(t, recordReapOpts{age: young, gateway: "gw1", exists: true, marker: true})
+		r.host.patrolScanSandboxRecords()
+		if len(r.asked) != 0 {
+			t.Errorf("gateway asked %v although a young record with no dead sample is under the grace", r.asked)
+		}
+		if !r.recorded() {
+			t.Error("the record was removed although it is under the grace")
+		}
+	})
+	t.Run("unreadable_intent_record_keeps_the_grace", func(t *testing.T) {
+		t.Parallel()
+		r := newRecordReap(t, recordReapOpts{age: young, gateway: "gw1", exists: true, marker: true, agentErr: errors.New("dolt unavailable")})
+		r.host.patrolScanSandboxRecords()
+		if len(r.asked) != 0 {
+			t.Errorf("gateway asked %v although the seat's intent record could not be read", r.asked)
+		}
+		if !r.recorded() {
+			t.Error("the record was removed although its seat's intent record could not be read")
+		}
+	})
+}
+
 // A held sandbox whose ended marker is set has its outbox copied to the host
 // before the deleter runs, and the copy is on disk afterwards: a files-mode
 // seat's result is in that outbox and nowhere else (gt-qem69c).
