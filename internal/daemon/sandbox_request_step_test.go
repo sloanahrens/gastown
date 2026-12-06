@@ -45,6 +45,13 @@ func newRequestStepRig(t *testing.T, env map[string]string) *requestStepRig {
 			getenv:  func(key string) string { return env[key] },
 			environ: func() []string { return nil },
 		},
+		prefixRegistryFn: func() *session.PrefixRegistry {
+			reg := session.NewPrefixRegistry()
+			for _, p := range [][2]string{{"gt", "gastown"}, {"dv", "devops"}, {"be", "beads"}, {"om", "om"}} {
+				reg.Register(p[0], p[1])
+			}
+			return reg
+		},
 	}
 	r.d.sandboxRequestEndedMarker = func(gateway, name string) (bool, error) {
 		r.asked = append(r.asked, gateway+"|"+name)
@@ -53,10 +60,17 @@ func newRequestStepRig(t *testing.T, env map[string]string) *requestStepRig {
 	return r
 }
 
-// seat writes the registry record of session name, as the openshell backend does.
-func (r *requestStepRig) seat(t *testing.T, name string) {
+// seat writes the record of an ended seat of rig, whose session name is that
+// rig's polecat session for polecat, as the openshell backend writes it.
+func (r *requestStepRig) seat(t *testing.T, rig, polecat string) {
 	t.Helper()
-	rec := session.SandboxRecord{Session: name, Rig: "gastown", Polecat: "abc", Gateway: "gw", Profile: "p", Image: "i"}
+	r.record(t, session.PolecatSessionName(r.d.prefixRegistry().AllRigs()[rig], polecat), rig, polecat)
+}
+
+// record writes name as a sandbox record of rig and polecat.
+func (r *requestStepRig) record(t *testing.T, name, rig, polecat string) {
+	t.Helper()
+	rec := session.SandboxRecord{Session: name, Rig: rig, Polecat: polecat, Gateway: "gw", Profile: "p", Image: "i"}
 	if err := session.WriteSandboxRecord(r.d.config.TownRoot, rec); err != nil {
 		t.Fatalf("WriteSandboxRecord(%s): %v", name, err)
 	}
@@ -85,7 +99,7 @@ func TestSandboxRequestStepListed(t *testing.T) {
 		t.Error("sandbox-request is not lifecycle, so an E-stopped town would still change seats")
 	}
 	r := newRequestStepRig(t, nil)
-	r.seat(t, requestStepSeat)
+	r.seat(t, "gastown", "abc")
 	heartbeatSteps[i].run(r.d)
 	if got := r.lowers(); len(got) != 1 {
 		t.Fatalf("the listed step lowered %d pods, want 1: %v", len(got), got)
@@ -108,7 +122,7 @@ func TestSandboxRequestStepBindings(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			r := newRequestStepRig(t, tc.env)
-			r.seat(t, requestStepSeat)
+			r.seat(t, "gastown", "abc")
 			r.d.sandboxRequestStep()
 
 			if want := []string{"gw|" + requestStepSeat}; !slices.Equal(r.asked, want) {
@@ -129,6 +143,26 @@ func TestSandboxRequestStepBindings(t *testing.T) {
 	}
 }
 
+// TestSandboxRequestStepEveryRigPrefix lowers an ended seat of every rig by
+// its own prefix, naming its pod from that prefix.
+func TestSandboxRequestStepEveryRigPrefix(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ rig, prefix, polecat string }{
+		{"gastown", "gt", "abc"}, {"devops", "dv", "mariner"},
+		{"beads", "be", "slit"}, {"om", "om", "furiosa"},
+	} {
+		t.Run(tc.rig, func(t *testing.T) {
+			t.Parallel()
+			r := newRequestStepRig(t, nil)
+			r.seat(t, tc.rig, tc.polecat)
+			r.d.sandboxRequestStep()
+			if got := r.lowers(); len(got) != 1 || !slices.Contains(got[0], "default--"+tc.prefix+"-"+tc.polecat) {
+				t.Fatalf("lowered %v, want pod default--%s-%s", got, tc.prefix, tc.polecat)
+			}
+		})
+	}
+}
+
 // TestSandboxRequestStepRefuses lowers nothing for a seat the pass must leave
 // alone: a live session, an unset marker, a name that is not a seat's, or a
 // record that cannot be read.
@@ -139,17 +173,20 @@ func TestSandboxRequestStepRefuses(t *testing.T) {
 		setup func(t *testing.T, r *requestStepRig)
 	}{
 		{"live session", func(t *testing.T, r *requestStepRig) {
-			r.seat(t, requestStepSeat)
+			r.seat(t, "gastown", "abc")
 			if err := r.tm.NewSessionWithCommandAndEnv(requestStepSeat, "", "claude", nil); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"ended marker unset", func(t *testing.T, r *requestStepRig) {
 			r.ended = false
-			r.seat(t, requestStepSeat)
+			r.seat(t, "gastown", "abc")
 		}},
-		{"not a seat session", func(t *testing.T, r *requestStepRig) { r.seat(t, "other-abc") }},
-		{"seat prefix alone", func(t *testing.T, r *requestStepRig) { r.seat(t, "gt-") }},
+		{"not a seat session", func(t *testing.T, r *requestStepRig) { r.record(t, "other-abc", "gastown", "abc") }},
+		{"seat prefix alone", func(t *testing.T, r *requestStepRig) { r.record(t, "gt-", "gastown", "abc") }},
+		{"rig not listed", func(t *testing.T, r *requestStepRig) { r.record(t, "nowhere-abc", "nowhere", "abc") }},
+		{"empty polecat", func(t *testing.T, r *requestStepRig) { r.record(t, "gt-", "gastown", "") }},
+		{"another rig's prefix", func(t *testing.T, r *requestStepRig) { r.record(t, "dv-abc", "gastown", "abc") }},
 		{"unreadable record", func(t *testing.T, r *requestStepRig) {
 			dir := session.SandboxRegistryDir(r.d.config.TownRoot)
 			if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -176,7 +213,7 @@ func TestSandboxRequestStepRefuses(t *testing.T) {
 func TestSandboxRequestStepMemory(t *testing.T) {
 	t.Parallel()
 	r := newRequestStepRig(t, nil)
-	r.seat(t, requestStepSeat)
+	r.seat(t, "gastown", "abc")
 	r.d.sandboxRequestStep()
 	r.d.sandboxRequestStep()
 	if got := r.lowers(); len(got) != 1 {
@@ -192,7 +229,7 @@ func TestSandboxRequestStepRetriesFailedLower(t *testing.T) {
 	r.cli.answer = func(cliCall) cliReply {
 		return cliReply{stderr: "Error from server (Forbidden): pods/resize is forbidden", code: 1}
 	}
-	r.seat(t, requestStepSeat)
+	r.seat(t, "gastown", "abc")
 	r.d.sandboxRequestStep()
 	r.d.sandboxRequestStep()
 	if got := r.lowers(); len(got) != 2 {
