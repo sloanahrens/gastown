@@ -22,10 +22,10 @@ func vmRow(run Runner) Row {
 	return RunAll(context.Background(), []Check{VMCheck(run)})[0]
 }
 
-// TestRebootCheckHostVMsRows pins the VMs check's findings: OK when gt-control
-// and gt-sbx are Running, a not-OK row with the start fix when one is not, and
-// a not-OK row when the output cannot be read, never an OK from nothing
-// (gt-qrc7hp).
+// TestRebootCheckHostVMsRows pins the VMs check's findings: OK when gt-control,
+// gt-sbx and gt-kind are Running, a not-OK row with the start fix when one is
+// not (an unlisted gt-kind names devops jobhost up), and a not-OK row when the
+// output cannot be read, never an OK from nothing (gt-qrc7hp, gt-cxlxr0).
 func TestRebootCheckHostVMsRows(t *testing.T) {
 	t.Parallel()
 	const fix = "gt town vms start"
@@ -43,7 +43,7 @@ func TestRebootCheckHostVMsRows(t *testing.T) {
 				`{"name":"gt-sbx","status":"Running"},` +
 				`{"name":"gt-kind","status":"Running"}]`),
 			wantOK:     true,
-			wantDetail: "gt-control, gt-sbx running",
+			wantDetail: "gt-control, gt-sbx, gt-kind running",
 		},
 		{
 			name: "both running as one object per line",
@@ -51,7 +51,7 @@ func TestRebootCheckHostVMsRows(t *testing.T) {
 				"{\"name\":\"gt-control\",\"status\":\"Running\"}\n" +
 				"{\"name\":\"gt-kind\",\"status\":\"Running\"}\n"),
 			wantOK:     true,
-			wantDetail: "gt-control, gt-sbx running",
+			wantDetail: "gt-control, gt-sbx, gt-kind running",
 		},
 		{
 			name: "one stopped",
@@ -62,6 +62,21 @@ func TestRebootCheckHostVMsRows(t *testing.T) {
 			wantFix:    fix,
 		},
 		{
+			name: "gt-kind stopped",
+			run: vmListing(`[{"name":"gt-control","status":"Running"},` +
+				`{"name":"gt-sbx","status":"Running"},` +
+				`{"name":"gt-kind","status":"Stopped"}]`),
+			wantDetail: "not running: gt-kind (Stopped)",
+			wantFix:    fix,
+		},
+		{
+			name: "gt-kind not listed",
+			run: vmListing(`[{"name":"gt-control","status":"Running"},` +
+				`{"name":"gt-sbx","status":"Running"}]`),
+			wantDetail: "not running: gt-kind (not listed; create it with devops jobhost up)",
+			wantFix:    fix,
+		},
+		{
 			name: "one missing from the list",
 			run: vmListing(`[{"name":"gt-control","status":"Running"},` +
 				`{"name":"gt-kind","status":"Running"}]`),
@@ -69,9 +84,9 @@ func TestRebootCheckHostVMsRows(t *testing.T) {
 			wantFix:    fix,
 		},
 		{
-			name:       "an empty list names both VMs",
+			name:       "an empty list names all three VMs",
 			run:        vmListing(`[]`),
-			wantDetail: "not running: gt-control (not listed), gt-sbx (not listed)",
+			wantDetail: "not running: gt-control (not listed), gt-sbx (not listed), gt-kind (not listed; create it with devops jobhost up)",
 			wantFix:    fix,
 		},
 		{
