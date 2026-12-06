@@ -314,6 +314,55 @@ func TestCheckPolecatHealth_SpawningGuardExpires(t *testing.T) {
 	}
 }
 
+// Held only while the record and the work bead are both fresh (gt-uc58f9).
+func TestCheckPolecatHealth_HoldsASlungSeatInsideTheSpawnGrace(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name      string
+		workAgo   time.Duration
+		recordAgo time.Duration
+		noRecord  bool
+		held      bool
+	}{
+		{name: "fresh dispatch and fresh record", workAgo: 100 * time.Second, held: true},
+		{name: "work hooked past the grace", workAgo: 10 * time.Minute},
+		{name: "record written past the grace", workAgo: 100 * time.Second, recordAgo: 10 * time.Minute},
+		{name: "no intent record", workAgo: 100 * time.Second, noRecord: true},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			if !tc.noRecord {
+				seat := intent.Seat{Rig: "myr", Role: constants.RolePolecat, Name: "mycat"}
+				if err := intent.RecordClaim(townRoot, seat, "", "gt-xyz", "gt sling", time.Now().Add(-tc.recordAgo)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bd := hookedWorkBD(t, "gt-xyz", tc.workAgo)
+			var logBuf strings.Builder
+			d := &Daemon{
+				config:        &Config{TownRoot: townRoot},
+				logger:        log.New(&logBuf, "", 0),
+				tmux:          newFakeTmux(newFixedClock()),
+				notifier:      notifyfake.New(),
+				openWorkBeads: bd.open,
+				execCmd:       bd.run,
+			}
+
+			d.checkPolecatHealth("myr", "mycat")
+
+			got := logBuf.String()
+			switch {
+			case tc.held && (!strings.Contains(got, "Skipping crash detection") || !strings.Contains(got, "may be spawning") || strings.Contains(got, "CRASH DETECTED")):
+				t.Errorf("expected the slung seat held inside the spawn grace, got: %q", got)
+			case !tc.held && !strings.Contains(got, "CRASH DETECTED"):
+				t.Errorf("expected CRASH DETECTED, got: %q", got)
+			}
+		})
+	}
+}
+
 // TestCheckPolecatHealth_SkipsClosedHookBead verifies that checkPolecatHealth
 // does NOT fire CRASHED_POLECAT when the hook_bead is already closed.
 // This is the regression test for the false-positive spam bug (issue hq-1o7):

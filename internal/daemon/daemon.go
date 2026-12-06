@@ -5069,21 +5069,21 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 	// Spawn grace (gt-6hby3): gt sling hooks the work bead before the tmux
 	// session exists, so a bead hooked moments ago with no session yet may be
 	// a polecat starting up, and reporting it would double-spawn (issue
-	// #1752). Only an explicit spawning agent state earns the grace
-	// (polecat.SpawnGrace): a running polecat keeps writing its own work
-	// bead, so that write says nothing about a dispatch. The agent record is
-	// read lazily, inside the window only, and never to find the work
-	// (G1-01); one that cannot be read proves no dispatch. Its own last write
-	// dates the spawn, so a record left at spawning by a polecat that has run
-	// longer than the window earns nothing (gt-i3ky2).
+	// #1752). A slung seat's record reads working, not spawning, and its own
+	// time dates the dispatch: seatStartingUp holds the seat while its record
+	// and work bead were both written inside the window (gt-uc58f9). A
+	// running polecat keeps writing its own work bead, so that write alone
+	// says nothing about a dispatch. The agent record is read lazily, inside
+	// the window only, and never to find the work (G1-01); one that cannot
+	// be read proves no dispatch.
+	// A record older than the window
+	// earns nothing (gt-i3ky2).
 	if !workUpdated.IsZero() {
 		if age := time.Since(workUpdated); age < polecatSpawnGrace {
 			var rec patrolscan.AgentRecord
 			var ok bool
 			d.timeSeatCall(tm, seatBD, func() { rec, ok = d.polecatAgentRecord(rigName, polecatName) })
-			if ok &&
-				polecat.SpawnGrace(rec.State, workUpdated, time.Now(), polecatSpawnGrace) &&
-				polecat.SpawnGrace(rec.State, rec.UpdatedAt, time.Now(), polecatSpawnGrace) {
+			if ok && seatStartingUp(rec, workUpdated, time.Now()) {
 				skipped = true
 				d.crashSkipLog.logf(d.logger.Printf, rigName+"/"+polecatName, "Skipping crash detection for %s/%s: work %s hooked %s ago and agent_state=%s, polecat may be spawning",
 					rigName, polecatName, hookBead, age.Round(time.Second), rec.State)
