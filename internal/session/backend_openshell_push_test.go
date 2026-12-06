@@ -396,7 +396,7 @@ func TestHostTipSuperseded(t *testing.T) {
 		{"local_equals_published_tip", fakePushGit{revs: published}, "bbb", true},
 		{"local_is_ancestor_of_published_tip", fakePushGit{revs: published, ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}}, "aaa", true},
 		{"local_is_past_published_tip", fakePushGit{revs: published, ancestors: map[[2]string]bool{{"bbb", "ccc"}: true}}, "ccc", false},
-		{"published_ref_missing", fakePushGit{ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}}, "aaa", false},
+		{"published_ref_missing", fakePushGit{ancestors: map[[2]string]bool{{"aaa", "bbb"}: true, {"aaa", ""}: true}}, "aaa", false},
 		{"ancestry_error", fakePushGit{revs: published, ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}, ancestorEr: errors.New("git failed")}, "aaa", false},
 	}
 	for _, tc := range cases {
