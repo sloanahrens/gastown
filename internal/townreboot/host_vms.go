@@ -10,9 +10,14 @@ import (
 	"strings"
 )
 
-// vmProfiles are the two Colima VMs a reboot leaves stopped: the control
-// cluster's and the sandbox's, in the order the check reads them (gt-qrc7hp).
-var vmProfiles = []string{"gt-control", "gt-sbx"}
+// vmProfiles are the three Colima VMs a reboot leaves stopped: the control
+// cluster's, the sandbox's and the kind cluster's, in the order the check reads
+// them (gt-qrc7hp, gt-cxlxr0).
+var vmProfiles = []string{"gt-control", "gt-sbx", "gt-kind"}
+
+// vmKind is the kind cluster's VM. `gt town vms start` does not create it, so a
+// missing one names devops jobhost up instead (gt-cxlxr0).
+const vmKind = "gt-kind"
 
 // vmRunning is the status `colima list --json` reports for a started VM.
 const vmRunning = "Running"
@@ -28,8 +33,8 @@ type vmInstance struct {
 	Status string `json:"status"`
 }
 
-// VMCheck reads the Colima VMs over run and passes when gt-control and gt-sbx
-// are Running (gt-qrc7hp).
+// VMCheck reads the Colima VMs over run and passes when gt-control, gt-sbx and
+// gt-kind are Running (gt-qrc7hp, gt-cxlxr0).
 func VMCheck(run Runner) Check {
 	return Check{
 		Name: "vms",
@@ -58,6 +63,8 @@ func VMCheck(run Runner) Check {
 			var notRunning []string
 			for _, name := range vmProfiles {
 				switch s, listed := status[name]; {
+				case !listed && name == vmKind:
+					notRunning = append(notRunning, name+" (not listed; create it with devops jobhost up)")
 				case !listed:
 					notRunning = append(notRunning, name+" (not listed)")
 				case s != vmRunning:
