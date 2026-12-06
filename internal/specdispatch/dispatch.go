@@ -456,13 +456,16 @@ type HeldSeat struct {
 
 // classWord is the word a sessionless seat's class prints as, where the class
 // says who acts: ending clears itself, needs-recovery waits for the overseer
-// (gt-2jxns2). Every other class prints as its own name.
+// (gt-2jxns2), awaiting-patrol waits for the patrol to judge it (gt-2wem8f).
+// Every other class prints as its own name.
 func classWord(class string) string {
 	switch class {
 	case "ending":
 		return "ending (clears itself)"
 	case "needs-recovery":
 		return "needs the overseer"
+	case "awaiting-patrol":
+		return "waiting for the patrol to judge it"
 	}
 	return class
 }
@@ -490,8 +493,8 @@ func HeldSeatList(seats []HeldSeat) string {
 // (gt-4h6z5c). Each class prints as the state reads: a seat whose agent state
 // says working prints as working, because a polecat that crashed mid-work
 // leaves the same state, so the word claims only what the reading shows
-// (gt-gzaica). ending and needs-recovery print as classWord says, so the line
-// says who acts on the seat (gt-2jxns2).
+// (gt-gzaica). ending, needs-recovery and awaiting-patrol print as classWord
+// says, so the line says who acts on the seat (gt-2jxns2, gt-2wem8f).
 func DeadHookedCount(n int, classes map[string]int) string {
 	if n == 0 {
 		return ""

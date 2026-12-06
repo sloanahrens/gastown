@@ -240,7 +240,7 @@ func TestPoolShowPrintsEachSeatAndTheKeysRead(t *testing.T) {
 	}
 	// This reading counts no sessionless seat, so the legend sentence does not
 	// print; a reading with one prints it under the live line (gt-6pip61).
-	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
+	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; waiting for the patrol to judge it means the patrol acts next; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
 	if strings.Contains(got, noSession) {
 		t.Errorf("a reading with no sessionless seat printed the no-session legend:\n%s", got)
 	}
@@ -1168,7 +1168,7 @@ func TestPoolShowSaysWhatTheLiveFigureCounts(t *testing.T) {
 	}
 	const line = "live = counted seats other than those with no session; it includes seats mid-landing and sling claims, so it is not a count of running sessions"
 	// The sentence under it says who acts on a seat with no session (gt-6pip61).
-	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
+	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; waiting for the patrol to judge it means the patrol acts next; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
 	for _, c := range []struct {
 		name string
 		live poolShowLive
