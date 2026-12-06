@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -30,23 +31,34 @@ func backupUploadItems(t *testing.T, s *attentionSources) []attention.Item {
 }
 
 // TestHostBackupUploadCollect: a stale reading reaches the item list through
-// the registered source, and a fresh reading or a nil field raises none.
+// the registered source, and a fresh reading or a host with no uploader raises none.
 func TestHostBackupUploadCollect(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	fresh := hostprobe.BackupUpload{ForgejoDump: now.Add(-time.Hour), ForgejoRepos: now.Add(-time.Hour), Dolt: now.Add(-time.Hour)}
 	for _, tt := range []struct {
 		name  string
-		field *hostprobe.Field[hostprobe.BackupUpload]
+		build func(t *testing.T) *attentionSources
 		want  string // "" wants no item
 	}{
-		{"stale through the source", &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now}}, "forgejo-dump last good upload is 37h0m0s old"},
-		{"fresh", &hostprobe.Field[hostprobe.BackupUpload]{Value: fresh}, ""},
-		{"not installed", nil, ""},
+		{"stale through the source", func(t *testing.T) *attentionSources {
+			return backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now}})
+		}, "forgejo-dump last good upload is 37h0m0s old"},
+		{"stale through the host", func(t *testing.T) *attentionSources {
+			h := healthyHost()
+			h.backupUpload = &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now}}
+			return &attentionSources{host: h, now: now}
+		}, "forgejo-dump last good upload is 37h0m0s old"},
+		{"fresh", func(t *testing.T) *attentionSources {
+			return backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: fresh})
+		}, ""},
+		{"not installed", func(t *testing.T) *attentionSources {
+			return &attentionSources{host: healthyHost(), now: now}
+		}, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			items := backupUploadItems(t, backupUploadSource(t, now, tt.field))
+			items := backupUploadItems(t, tt.build(t))
 			if tt.want == "" {
 				if len(items) != 0 {
 					t.Fatalf("items = %+v, want none", items)
@@ -66,24 +78,33 @@ func TestHostBackupUploadCollect(t *testing.T) {
 func TestHostBackupUploadCollectUnreadable(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	readFailed := errors.New("upload read failed")
 	for _, tt := range []struct {
-		name   string
-		s      *attentionSources
-		remove bool
-		want   error
+		name  string
+		build func(t *testing.T) *attentionSources
+		want  error
 	}{
-		{"refused", backupUploadSource(t, now, nil), true, errProbeFileRefused},
-		{"outside container mode", &attentionSources{host: attentionHostProbes(t.TempDir(), func(string) string { return "" }, nil, nil), now: now}, false, errBackupUploadNotPublished},
+		{"refused", func(t *testing.T) *attentionSources {
+			s := backupUploadSource(t, now, nil)
+			if err := os.Remove(s.host.(fileHostProbes).path); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}, errProbeFileRefused},
+		{"outside container mode", func(t *testing.T) *attentionSources {
+			return &attentionSources{host: attentionHostProbes(t.TempDir(), func(string) string { return "" }, nil, nil), now: now}
+		}, errBackupUploadNotPublished},
+		{"host read fails", func(t *testing.T) *attentionSources {
+			h := healthyHost()
+			h.backupErr = readFailed
+			return &attentionSources{host: h, now: now}
+		}, readFailed},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			tt.s.prev = attention.State{Items: []attention.Item{{Key: attention.RuleHostBackupUpload, Kind: attention.KindHostBackupUpload, Summary: "held"}}}
-			if tt.remove {
-				if err := os.Remove(tt.s.host.(fileHostProbes).path); err != nil {
-					t.Fatal(err)
-				}
-			}
-			st := attention.State{Items: backupUploadItems(t, tt.s)}
+			s := tt.build(t)
+			s.prev = attention.State{Items: []attention.Item{{Key: attention.RuleHostBackupUpload, Kind: attention.KindHostBackupUpload, Summary: "held"}}}
+			st := attention.State{Items: backupUploadItems(t, s)}
 			probe, ok := attention.Find(st, hostProbeFailedPrefix+hostProbeBackupUpload)
 			if !ok || probe.Kind != attention.KindHostProbe || probe.Severity != attention.SeverityLow || !strings.Contains(probe.Summary, tt.want.Error()) {
 				t.Fatalf("probe item = %+v (found %v), want a low item naming %q", probe, ok, tt.want)

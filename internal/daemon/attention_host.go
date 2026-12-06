@@ -100,6 +100,10 @@ type hostProbes interface {
 	// be resolved, so the instance is unknown; any other error is the instance
 	// not answering.
 	ForgejoHealthy(ctx context.Context) error
+	// BackupUpload is the published upload reading, nil for a probe file
+	// without the field. errBackupUploadNotPublished says the reading exists
+	// only in the probe file; a refused file is an error, never a nil field.
+	BackupUpload() (*hostprobe.Field[hostprobe.BackupUpload], error)
 }
 
 // attentionHostProbes picks the host reads: in container mode the probe file a
