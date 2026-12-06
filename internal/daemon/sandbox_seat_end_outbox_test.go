@@ -1286,10 +1286,16 @@ func TestNoBeadAccessSeatEndEscalatedBeadStaysHooked(t *testing.T) {
 	}
 }
 
-// The poll reads a request the seat end filed and closed: no second escalation (gt-b9xyqw).
+// The poll reads a request the seat end filed and closed: no second escalation,
+// and the poll records the seat's stop for it (gt-b9xyqw).
 func TestNoBeadAccessOutboxPollSkipsWhatTheSeatEndRaised(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
+	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
+	seedIntentRecord(t, f.town, seat, func(r *intent.Record) {
+		r.SlungBead = endBead
+		r.SlungAt = time.Date(2026, 11, 16, 8, 0, 0, 0, time.UTC)
+	})
 	if err := f.host.seatEndEscalate(endBead, endRig+"/polecats/"+endPolecat, "HELP: the acceptance list names a missing file\n\nSeverity: high"); err != nil {
 		t.Fatal(err)
 	}
@@ -1306,6 +1312,48 @@ func TestNoBeadAccessOutboxPollSkipsWhatTheSeatEndRaised(t *testing.T) {
 	}
 	if got := outboxPollEscalations(t, f.agentDB); len(got) != 1 {
 		t.Errorf("the seat end and the poll filed %d escalation beads for one request, want one: %+v", len(got), got)
+	}
+	rec, err := intent.Read(f.town, seat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.ExitType != done.ExitEscalated {
+		t.Errorf("the seat's exit type = %q, want %q: the poll records the stop of a closed request it skipped", rec.ExitType, done.ExitEscalated)
+	}
+}
+
+// With the seat end's escalation still open, the poll files no second one (gt-b9xyqw).
+func TestNoBeadAccessOutboxPollSkipsAnOpenSeatEndEscalation(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	if err := f.host.seatEndEscalate(endBead, endRig+"/polecats/"+endPolecat, "HELP: the acceptance list names a missing file\n\nSeverity: high"); err != nil {
+		t.Fatal(err)
+	}
+	req := outboxPollRequest{Rig: endRig, Polecat: endPolecat, Bead: endBead, Result: []byte(seatOutboxEscalation())}
+	if err := outboxPollTestFiling(t, f.town, f.agentDB, io.Discard)(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if got := outboxPollEscalations(t, f.agentDB); len(got) != 1 {
+		t.Errorf("the seat end and the poll filed %d escalation beads for one open request, want one: %+v", len(got), got)
+	}
+}
+
+// An unreadable raised record does not block the poll's filing: it is logged,
+// and the escalation is filed through the open-escalation check (gt-b9xyqw).
+func TestNoBeadAccessOutboxPollFilesThroughAnUnreadableRaisedRecord(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	outboxPollWriteFiled(t, f.town, "not the poll's record\n")
+	var logs strings.Builder
+	req := outboxPollRequest{Rig: endRig, Polecat: endPolecat, Bead: endBead, Result: []byte(seatOutboxEscalation())}
+	if err := outboxPollTestFiling(t, f.town, f.agentDB, &logs)(context.Background(), req); err != nil {
+		t.Fatalf("the poll kept a request it could file: %v", err)
+	}
+	if got, err := beads.ListEscalations(f.agentDB); err != nil || len(got) != 1 {
+		t.Errorf("escalation beads = %d, %v; want the one the poll filed", len(got), err)
+	}
+	if !strings.Contains(logs.String(), "the raised record cannot be read") {
+		t.Errorf("log %q does not name the raised record it could not read", logs.String())
 	}
 }
 

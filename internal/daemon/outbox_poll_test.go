@@ -951,7 +951,7 @@ func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 // TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation: a filed escalation's key
 // is recorded as raised for the seat end (gt-f9wbc8). A request with no
 // escalation, or one the validator refuses, records no key. A raised-key write
-// that fails is logged, and the escalation is still filed once.
+// the seat end cannot make is logged once, and the escalation is still filed once.
 func TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation(t *testing.T) {
 	t.Parallel()
 	key := notify.FingerprintLabel(seatEscalationKey("gt-able", "HELP: x\n\nSeverity: high"))
@@ -959,12 +959,13 @@ func TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation(t *testing.T) {
 	tests := []struct {
 		name, result, wantLog   string
 		breakRecord, wantRaised bool
-		wantFiled               int
+		wantFiled, wantLogs     int
 	}{
 		{name: "a filed escalation records its key", result: escalated, wantFiled: 1, wantRaised: true},
 		{name: "no escalation records no key", result: `{"bead_id":"gt-able","status":"deferred"}`},
-		{name: "a refused request records no key", result: `{"bead_id":"gt-other","status":"deferred","escalation":{"text":"HELP: x\n\nSeverity: high"}}`, wantLog: "bead_id is not the bead the seat was given"},
-		{name: "a raised-key write that fails is logged", result: escalated, breakRecord: true, wantFiled: 1, wantLog: "seat sbx-able: the escalation is filed, but the poll could not record it as raised"},
+		// The refused request is not recorded as filed, so each of the two ticks retries and logs it.
+		{name: "a refused request records no key", result: `{"bead_id":"gt-other","status":"deferred","escalation":{"text":"HELP: x\n\nSeverity: high"}}`, wantLog: "bead_id is not the bead the seat was given", wantLogs: 2},
+		{name: "a raised-key write that fails is logged", result: escalated, breakRecord: true, wantFiled: 1, wantLog: "could not be recorded as raised", wantLogs: 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1015,8 +1016,12 @@ func TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation(t *testing.T) {
 			if raised != tc.wantRaised {
 				t.Errorf("the key is raised %v, want %v", raised, tc.wantRaised)
 			}
-			if got := logged.String(); tc.wantLog == "" && got != "" || tc.wantLog != "" && !strings.Contains(got, tc.wantLog) {
-				t.Errorf("the ticks logged %q, want it to name %q", got, tc.wantLog)
+			got := logged.String()
+			switch {
+			case tc.wantLog == "" && got != "":
+				t.Errorf("the ticks logged %q, want nothing", got)
+			case tc.wantLog != "" && strings.Count(got, tc.wantLog) != tc.wantLogs:
+				t.Errorf("the ticks logged %q, want it to name %q %d times", got, tc.wantLog, tc.wantLogs)
 			}
 		})
 	}
