@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,6 +88,13 @@ func keptSeatUnreadableTurn(t *testing.T, f *attentionFixture, name string) {
 		t.Fatalf("breaking the record of %s: %v", name, err)
 	}
 }
+
+// keptSeatDirOnLog makes the record path a directory when the daemon logs a
+// line: AgentRecord reads an absent record, logs it silent and returns, so the
+// existence check after it finds a directory where the record should be.
+type keptSeatDirOnLog struct{ path string }
+
+func (w keptSeatDirOnLog) Write(p []byte) (int, error) { return len(p), os.MkdirAll(w.path, 0o755) }
 
 // keptSeatHooked gives gastown/name the intent record the daemon reads, slung
 // on hook (empty for no hook), the agent bead beside it, and answers the hooked
@@ -555,10 +563,10 @@ func TestBeadIsLiveWorkReadFailureAndNoBeadAreErrors(t *testing.T) {
 	}
 }
 
-// keptSeatNuked answers whether the seat's record reads turn_state nuked: true
-// for nuked, false for another state and for a silent record, and the read's
-// error on a record that cannot be read. A silent record reads no agent bead,
-// though a seeded one would read nuked (gt-btnzan, gt-a58nn4).
+// keptSeatNuked answers whether the seat is nuked: true for a record reading
+// nuked, an absent record, and a record removed the way the nuke removes it;
+// false for another state and for a silent record; and the read's error on a
+// record that cannot be read (gt-btnzan, gt-a58nn4, gt-cg3w3q).
 func TestKeptSeatNuked(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -566,13 +574,18 @@ func TestKeptSeatNuked(t *testing.T) {
 		state      string // the record's turn_state; "" when it names none
 		silent     bool   // seed a present record with no facts
 		unreadable bool
+		removed    bool   // seed a record, then remove it the way the nuke does
+		dir        bool   // the record path is a directory when the existence check runs
+		wantErr    string // a substring the error must carry; "" for no error
 		want       bool
 	}{
 		{name: "a record reading nuked", state: string(beads.AgentStateNuked), want: true},
 		{name: "a record reading working", state: string(beads.AgentStateWorking)},
 		{name: "a silent record", silent: true},
-		{name: "an absent record"},
-		{name: "a record that cannot be read", unreadable: true},
+		{name: "an absent record", want: true},
+		{name: "a record removed the way the nuke removes it", state: string(beads.AgentStateWorking), removed: true, want: true},
+		{name: "a record that cannot be read", unreadable: true, wantErr: "cannot read its record"},
+		{name: "a record path that is a directory", dir: true, wantErr: "cannot tell whether its record is gone"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -585,40 +598,46 @@ func TestKeptSeatNuked(t *testing.T) {
 			} else if tt.state != "" {
 				keptSeatTurn(t, f, "capable", tt.state, "gt-work")
 			}
+			if tt.removed {
+				if err := intent.Remove(f.d.config.TownRoot, keptSeatIntentSeat("capable")); err != nil {
+					t.Fatalf("removing the record of capable: %v", err)
+				}
+			}
+			if tt.dir {
+				f.d.logger = log.New(keptSeatDirOnLog{path: keptSeatIntentSeat("capable").Path(f.d.config.TownRoot)}, "", 0)
+			}
 
 			nuked, err := f.src.keptSeatNuked(attentionRig, "capable")
 			if nuked != tt.want {
 				t.Errorf("keptSeatNuked = %t beside %v, want %t", nuked, err, tt.want)
 			}
-			if !tt.unreadable {
-				if err != nil {
-					t.Errorf("keptSeatNuked err = %v, want nil", err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), "cannot read its record") ||
-				!strings.Contains(err.Error(), "malformed intent record") {
-				t.Errorf("keptSeatNuked err = %v, want it to name the unreadable record", err)
+			switch {
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Errorf("keptSeatNuked err = %v, want it to carry %q", err, tt.wantErr)
+			case tt.wantErr == "" && err != nil:
+				t.Errorf("keptSeatNuked err = %v, want nil", err)
 			}
 		})
 	}
 }
 
-// alarmOnlyKeptSeatItem builds the alarm-only kept-seat item unless the seat's
-// record reads nuked: nuked raises nothing, and an unreadable record raises the
-// item all the same and logs the seat and the error (gt-kgawkr).
+// alarmOnlyKeptSeatItem builds the alarm-only kept-seat item unless the seat is
+// nuked: nuked raises nothing, a present record in any other state raises the
+// item, and an unreadable record raises the item all the same and logs the seat
+// and the error (gt-kgawkr, gt-cg3w3q).
 func TestAlarmOnlyKeptSeatItem(t *testing.T) {
 	t.Parallel()
 	const alarm = "cannot count gateway tries for gastown/capable"
 	tests := []struct {
 		name       string
-		state      string // the record's turn_state; "" for a silent record
+		state      string // the record's turn_state; "" when it names none
+		silent     bool   // seed a present record with no facts
 		unreadable bool
 		wantOK     bool
 	}{
 		{name: "a record reading nuked", state: string(beads.AgentStateNuked)},
 		{name: "a record reading working", state: string(beads.AgentStateWorking), wantOK: true},
-		{name: "a silent record", wantOK: true},
+		{name: "a silent record", silent: true, wantOK: true},
 		{name: "a record that cannot be read", unreadable: true, wantOK: true},
 	}
 	for _, tt := range tests {
@@ -627,6 +646,8 @@ func TestAlarmOnlyKeptSeatItem(t *testing.T) {
 			f := newAttentionFixture(t, keptSeatAttentionNow)
 			if tt.unreadable {
 				keptSeatUnreadableTurn(t, f, "capable")
+			} else if tt.silent {
+				keptSeatSilentRecord(t, f, "capable")
 			} else if tt.state != "" {
 				keptSeatTurn(t, f, "capable", tt.state, "gt-work")
 			}

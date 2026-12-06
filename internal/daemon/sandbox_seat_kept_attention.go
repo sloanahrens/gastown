@@ -9,7 +9,9 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/livework"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // keptSeatAttentionAfter is how long a kept sandbox seat may stand before the
@@ -42,7 +44,7 @@ const retiredRecordKeepReason = "the seat's record does not say stop: something 
 // raised at once, naming the alarm, whatever the record says: a record that
 // cannot be read is then no collect failure, since the alarm already raised its
 // seat (gt-7h38pd). A seat whose tally is the only trace of it (its record cannot
-// be read or written) is raised the same way, unless its record reads nuked:
+// be read or written) is raised the same way, unless the seat is nuked:
 // a nuked seat is already gone, so the tally alone raises nothing for it
 // (gt-5bch6b).
 //
@@ -146,22 +148,31 @@ func (s *attentionSources) keptSeatReSlung(seat KeptSandboxSeat) (bool, error) {
 	return beadIsLiveWork(h, seat.Rig, hook)
 }
 
-// keptSeatNuked reports whether the seat's record reads turn_state nuked, the
-// state `gt polecat nuke` writes, read the way keptSeatReSlung reads it
-// (patrolScanHost.AgentRecord), which reads no agent bead (gt-a58nn4). A failed
-// read is the error, never "not nuked": the caller decides, because nuked is
-// the answer that withholds an item (gt-btnzan).
+// keptSeatNuked reports whether the seat is nuked: its record reads turn_state
+// nuked, or there is no record at all. `gt polecat nuke` removes the seat and
+// its record (Manager.releaseSeat, clearIntentRecord), so the absence of a
+// record is the trace the nuke leaves (gt-cg3w3q). The record is read through
+// AgentRecord, which reads no agent bead (gt-a58nn4): a record that is present
+// and silent, or in another state, is not nuked, and a failed read or check is
+// the error, never "not nuked" (gt-btnzan), because nuked withholds an item.
 func (s *attentionSources) keptSeatNuked(rig, name string) (bool, error) {
 	h := &patrolScanHost{d: s.d}
 	rec, err := h.AgentRecord(rig, name)
 	if err != nil {
 		return false, fmt.Errorf("cannot read its record: %w", err)
 	}
-	return rec.State == string(beads.AgentStateNuked), nil
+	if rec.State == string(beads.AgentStateNuked) {
+		return true, nil
+	}
+	present, err := intent.Exists(s.d.config.TownRoot, supervisor.IntentSeat(h.seat(rig, name)))
+	if err != nil {
+		return false, fmt.Errorf("cannot tell whether its record is gone: %w", err)
+	}
+	return !present, nil
 }
 
 // alarmOnlyKeptSeatItem builds the kept-seat item of a gateway tally with no
-// readable record to raise, unless the seat reads nuked: nuked is the trace of
+// readable record to raise, unless the seat is nuked: nuked is the trace of
 // a seat already gone. A failed read withholds nothing: the item is raised all
 // the same and the log names the seat and the error, because nuked is the one
 // answer that withholds an item (gt-kgawkr).
