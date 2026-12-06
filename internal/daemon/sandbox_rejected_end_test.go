@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -358,5 +359,88 @@ func TestRejectedSandboxEndDefaultsToTheSeatEndHost(t *testing.T) {
 	waitSeatEndCycles(t, f.host.d)
 	if got := logs.String(); strings.Contains(got, "panicked") {
 		t.Errorf("log = %q, want no panic line for a seat with no sandbox record", got)
+	}
+}
+
+func rejectedClaimedSeat(t *testing.T, assignee string) *seatEndFake {
+	f := newSeatEndFake(t)
+	f.seatFields.AgentState, f.seatFields.HookBead = "working", endBead
+	f.seedAgent()
+	f.agentDB.Seed(beads.Issue{ID: endBead, Title: "work", Status: "open", Assignee: assignee})
+	f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+	rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1", Branch: endBranch, CreatedAt: time.Now().Add(-time.Minute)}
+	if err := session.WriteSandboxRecord(f.town, rec); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// After the rejection end deletes the sandbox, a seat whose work bead is open
+// and unassigned gives up its claim, and the reap's own `claim on <bead>
+// released` is the only line the clear adds (gt-nayme0).
+func TestRejectedEndClearsTheSeatsClaim(t *testing.T) {
+	t.Parallel()
+	f := rejectedClaimedSeat(t, "")
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, endBead)
+	if rec, err := f.host.AgentRecord(endRig, endPolecat); err != nil || rec.HookBead != "" {
+		t.Errorf("seat claim after the rejection = %q, %v; want it cleared", rec.HookBead, err)
+	}
+	got := logs.String()
+	if n := strings.Count(got, "claim on "+endBead+" released"); n != 1 {
+		t.Errorf("log = %q, want one `claim on %s released` line, got %d", got, endBead, n)
+	}
+	if strings.Contains(got, "cleared its claim after deleting its sandbox") {
+		t.Errorf("log = %q, want no second line for the clear", got)
+	}
+}
+
+// A clear that fails after the delete logs one line naming the seat; the
+// failure changes nothing else (gt-nayme0).
+func TestRejectedEndLogsAFailedClear(t *testing.T) {
+	t.Parallel()
+	f := rejectedClaimedSeat(t, "")
+	// The deleter deletes the sandbox as the fixture does and then breaks the
+	// seat's intent record, so the clear that follows cannot read the claim. A
+	// record broken earlier would keep the sandbox and never reach the clear.
+	f.host.sandboxDeleter = func(_ string, rec session.SandboxRecord) error {
+		f.deleted = append(f.deleted, rec.Session)
+		f.brokenRecord()
+		return nil
+	}
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, endBead)
+	got := logs.String()
+	if !strings.Contains(got, "cannot clear its claim") || !strings.Contains(got, endRig+"/"+endPolecat) {
+		t.Errorf("log = %q, want a failed-clear line naming %s/%s", got, endRig, endPolecat)
+	}
+}
+
+// The claim stays unless the delete, the unassigned bead and the gateway's absence all hold (gt-nayme0).
+func TestRejectedEndKeepsTheClaim(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		ended    bool
+		assignee string
+		exists   bool
+	}{
+		{"the delete did not happen", false, "", false},
+		{"the work bead is still the seat's", true, endRig + "/polecats/" + endPolecat, false},
+		{"the gateway still has the sandbox", true, "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := rejectedClaimedSeat(t, tt.assignee)
+			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return tt.ended, nil }
+			f.host.sandboxExists = func(string, string) (bool, error) { return tt.exists, nil }
+			f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, endBead)
+			if rec, err := f.host.AgentRecord(endRig, endPolecat); err != nil || rec.HookBead != endBead {
+				t.Errorf("seat claim after the rejection = %q, %v; want %q kept", rec.HookBead, err, endBead)
+			}
+		})
 	}
 }
