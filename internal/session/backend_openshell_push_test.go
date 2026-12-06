@@ -381,3 +381,31 @@ func TestMarkPublished(t *testing.T) {
 		})
 	}
 }
+
+// TestHostTipSuperseded pins that a host head at or behind the published tip is
+// superseded, and that a head past it, a missing ref or a failed read is not (gt-bcizpl).
+func TestHostTipSuperseded(t *testing.T) {
+	t.Parallel()
+	published := map[string]string{publishedRef("b"): "bbb"}
+	cases := []struct {
+		name  string
+		git   fakePushGit
+		local string
+		want  bool
+	}{
+		{"local_equals_published_tip", fakePushGit{revs: published}, "bbb", true},
+		{"local_is_ancestor_of_published_tip", fakePushGit{revs: published, ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}}, "aaa", true},
+		{"local_is_past_published_tip", fakePushGit{revs: published, ancestors: map[[2]string]bool{{"bbb", "ccc"}: true}}, "ccc", false},
+		{"published_ref_missing", fakePushGit{ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}}, "aaa", false},
+		{"ancestry_error", fakePushGit{revs: published, ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}, ancestorEr: errors.New("git failed")}, "aaa", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := tc.git
+			if got := hostTipSuperseded(&g, "b", tc.local); got != tc.want {
+				t.Errorf("hostTipSuperseded(%q) = %v, want %v", tc.local, got, tc.want)
+			}
+		})
+	}
+}
