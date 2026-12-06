@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
@@ -535,6 +536,58 @@ func TestSpecStoryPointStepHoldsAReworkBeadWithTheSplitLabel(t *testing.T) {
 	}
 	if len(step.Notices) != 0 || len(step.Errors) != 0 {
 		t.Errorf("step = %+v, want no notice or error", step)
+	}
+}
+
+// TestSpecStoryPointStepSlingsASizeOkRework is gt-egtgf5: a rework bead wearing
+// size-ok, estimated over the trigger, is not held. It gets the sp-slung:size-ok
+// reason and no split label or note. The other two label sets carry one of the
+// two labels, so the route holds them as before.
+func TestSpecStoryPointStepSlingsASizeOkRework(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		labels   []string
+		wantHeld bool
+	}{
+		{name: "a size-ok rework over the trigger", labels: []string{land.LabelRework, specdispatch.SizeOkLabel}},
+		{name: "size-ok without rework", labels: []string{specdispatch.SizeOkLabel}, wantHeld: true},
+		{name: "rework without size-ok", labels: []string{land.LabelRework}, wantHeld: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFakeSpecTown()
+			env := f.env()
+			env.After = neverTimer
+			env.StoryPointSplitOver = 11
+			env.StoryPointEstimate = func(context.Context, string) (specEstimateOutcome, error) {
+				return splitOutcome("estimated", 13, 20, "all", ""), nil
+			}
+			step := specStoryPointStep(env, "gt-a", specdispatch.Spec{ID: "gt-a", Labels: tc.labels})
+
+			if len(step.Errors) != 0 {
+				t.Errorf("errors = %q, want none", step.Errors)
+			}
+			slung := splitSlungLabels(f, "gt-a")
+			if tc.wantHeld {
+				if step.Hold == "" || !slices.Contains(f.labels["gt-a"], specdispatch.SplitLabel) {
+					t.Errorf("hold = %q, labels = %v, want the bead held with %s", step.Hold, f.labels["gt-a"], specdispatch.SplitLabel)
+				}
+				if len(slung) != 0 {
+					t.Errorf("sp-slung labels = %q, want none on a held bead", slung)
+				}
+				return
+			}
+			if step.Hold != "" {
+				t.Errorf("hold = %q, want the bead slung", step.Hold)
+			}
+			if slices.Contains(f.labels["gt-a"], specdispatch.SplitLabel) || len(splitNotes(f, "gt-a")) != 0 {
+				t.Errorf("labels = %v, notes = %q, want no split label or note", f.labels["gt-a"], splitNotes(f, "gt-a"))
+			}
+			if !slices.Equal(slung, []string{"sp-slung:size-ok"}) {
+				t.Errorf("sp-slung labels = %q, want exactly [sp-slung:size-ok]", slung)
+			}
+		})
 	}
 }
 
