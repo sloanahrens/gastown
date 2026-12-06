@@ -109,6 +109,7 @@ func TestSlingRefusesUnslingableBeads(t *testing.T) {
 		{name: "flag-like title", bead: beadInfo{Title: "--help"}, want: "looks like a CLI flag"},
 		{name: "deferred status", bead: beadInfo{Status: "deferred"}, want: "is deferred"},
 		{name: "deferred under force", bead: beadInfo{Status: "deferred"}, force: true},
+		{name: "deferral phrase in the description only", bead: beadInfo{Description: "Status: deferred"}},
 		{name: "operator label", bead: beadInfo{Labels: []string{dispatch.OperatorLabel}}, want: dispatch.SlingRefusalMarker},
 		{name: "person assignee", bead: beadInfo{Assignee: "Test Operator"}, want: "is the operator's work"},
 		{name: "operator label under force", bead: beadInfo{Labels: []string{dispatch.OperatorLabel}}, force: true},
