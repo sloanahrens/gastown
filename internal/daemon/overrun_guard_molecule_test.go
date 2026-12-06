@@ -11,6 +11,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
@@ -21,15 +22,23 @@ const (
 
 var molSteps = []string{"gt-wisp-s1", "gt-wisp-s2", "gt-wisp-s3"}
 
-// molStore is beadsfake behind overrunHandBackStore, with Children failing on
-// demand to stand for a molecule that cannot be read, Show failing its next
-// showFails reads of the work bead to stand for a bead that cannot be read,
-// and a close that refuses closeRefused to stand for bd skipping an issue.
+// molStore is beadsfake behind overrunHandBackStore, with childrenErr, showFails,
+// appendErr and closeRefused failing those calls on demand, to stand for the
+// molecule and bead reads, the notes write and the closed issue bd can refuse.
 type molStore struct {
 	*beadsfake.Fake
 	childrenErr  error
 	showFails    int
 	closeRefused map[string]bool
+	appendErr    error
+}
+
+// AppendNotes fails on demand, to stand for a notes write bd refuses.
+func (s *molStore) AppendNotes(id, note string) error {
+	if s.appendErr != nil {
+		return s.appendErr
+	}
+	return s.Fake.AppendNotes(id, note)
 }
 
 func (s *molStore) Show(id string) (*beads.Issue, error) {
@@ -349,6 +358,71 @@ func TestHandBackEndingMolecule_RepeatedHandBackIsQuiet(t *testing.T) {
 	}
 	if strings.Contains(log, "ended molecule") || strings.Contains(log, "left open") {
 		t.Errorf("repeat hand-back touched the ended molecule:\n%s", log)
+	}
+}
+
+// A rework hand-back records its kept branch in the bead's notes before the
+// bead is opened, where the dispatcher reads it, and a failed read or append
+// returns before the hand-back: a repeat and the other kinds write no line.
+func TestHandBackEndingMoleculeRecordsResumeBranch(t *testing.T) {
+	t.Parallel()
+	rework := stopSeat
+	rework.ReworkSHA = "7c9c188f"
+	noWork := stopSeat
+	noWork.NoWork = true
+	other := "gastown/polecats/someone-else"
+
+	tests := []struct {
+		name         string
+		seat         overrunSeat
+		setup        func(t *testing.T, s *molStore)
+		repeat       bool
+		wantErr      string
+		wantStatus   string
+		wantAssignee string
+		wantBranch   string
+	}{
+		{"a rework hand-back records the branch", rework, nil, false, "", "open", "", stopSeat.Branch},
+		// The failed append leaves the bead hooked and assigned: the note ran before the open.
+		{"a failed append returns before the hand-back", rework, func(t *testing.T, s *molStore) { s.appendErr = errors.New("notes write refused") }, false, "notes write refused", "hooked", overrunSeatAssignee(rework), ""},
+		{"an unreadable bead returns before the hand-back", rework, func(t *testing.T, s *molStore) { s.showFails = 1 }, false, "read bead", "hooked", overrunSeatAssignee(rework), ""},
+		{"a repeat writes no second line", rework, nil, true, "", "open", "", stopSeat.Branch},
+		{"a no-work hand-back writes no line", noWork, nil, false, "", "open", "", ""},
+		{"another polecat's bead writes no line", rework, func(t *testing.T, s *molStore) {
+			if err := s.Update(molWorkBead, beads.UpdateOptions{Assignee: &other}); err != nil {
+				t.Fatal(err)
+			}
+		}, false, "skipped", "hooked", other, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newMolStore(t)
+			if tc.setup != nil {
+				tc.setup(t, s)
+			}
+			_, err := s.handBackAs(t, tc.seat)
+			if tc.repeat && err == nil {
+				_, err = s.handBackAs(t, tc.seat)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("hand-back error = %v, want one naming %q", err, tc.wantErr)
+			}
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("hand-back: %v", err)
+			}
+
+			work := s.work(t)
+			if work.Status != tc.wantStatus || work.Assignee != tc.wantAssignee {
+				t.Errorf("bead = status %q assignee %q, want %q and %q", work.Status, work.Assignee, tc.wantStatus, tc.wantAssignee)
+			}
+			if got := patrolscan.ResumeBranchFromNotes(work.Notes); got != tc.wantBranch {
+				t.Errorf("resume branch = %q, want %q", got, tc.wantBranch)
+			}
+			if n := strings.Count(work.Notes, patrolscan.ResumeBranchKey); n > 1 {
+				t.Errorf("%d resume_branch lines, want at most one", n)
+			}
+		})
 	}
 }
 

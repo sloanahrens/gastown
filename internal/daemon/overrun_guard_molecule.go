@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
@@ -21,6 +22,7 @@ const overrunMoleculeReason = "overrun stop: bead handed back"
 type overrunHandBackStore interface {
 	Show(id string) (*beads.Issue, error)
 	Update(id string, opts beads.UpdateOptions) error
+	AppendNotes(id, note string) error
 	AddCommentAs(id, author, comment string) error
 	Children(parentID string) ([]*beads.Issue, error)
 	ForceCloseWithReason(reason string, ids ...string) error
@@ -37,19 +39,24 @@ type overrunHandBackStore interface {
 //
 // The molecule is named from the bead before the hand-back: once the bead is
 // open and unassigned the dispatcher can re-sling it and replace the
-// attachment, and the new run's molecule is not this one to end. It fails
-// closed: a molecule that cannot be read or closed is logged and the hand-back
-// stands, since the bead going back to the pool matters more than the
-// molecule, and releasing the seat must not wait on it. The stop does not
-// repeat a hand-back for the molecule alone; it repeats one only when it
-// could not save its progress, and that repeat tries the molecule again. A
-// hand-back that is skipped or fails ends nothing.
+// attachment, and the new run's molecule is not this one to end. A rework
+// hand-back records the seat's kept branch in the bead's notes from that same
+// read, before the bead is opened; when the read or the append fails it
+// returns the error instead, so the stop repeats and the bead is never
+// released without its branch (gt-123cpj). The molecule itself fails closed:
+// one that cannot be read or closed is logged and the hand-back stands, since
+// the bead going back to the pool matters more than the molecule, and
+// releasing the seat must not wait on it. The stop does not repeat a hand-back
+// for the molecule alone; it repeats one only when it could not save its
+// progress, and that repeat tries the molecule again. A hand-back that is
+// skipped or fails ends nothing.
 func handBackEndingMolecule(ctx context.Context, store overrunHandBackStore, logf func(format string, args ...any),
 	seat overrunSeat, elapsed time.Duration, note string) error {
 	molID := ""
-	if is, err := store.Show(seat.Bead); err != nil {
-		logf("overrun_guard: %s/%s: cannot read %s for its molecule; handing it back without ending one: %v",
-			seat.Rig, seat.Polecat, seat.Bead, err)
+	is, showErr := store.Show(seat.Bead)
+	if showErr != nil {
+		logf("overrun_guard: %s/%s: cannot read %s for its molecule: %v",
+			seat.Rig, seat.Polecat, seat.Bead, showErr)
 	} else if att := beads.ParseAttachmentFields(is); att != nil {
 		molID = strings.TrimSpace(att.AttachedMolecule)
 	}
@@ -61,6 +68,16 @@ func handBackEndingMolecule(ctx context.Context, store overrunHandBackStore, log
 	case seat.NoWork:
 		err = polecat.HandBackNoWork(ctx, w, seat.Bead, assignee, elapsed, note)
 	case seat.ReworkSHA != "":
+		// The dispatcher reads the resume branch from the bead's notes, so it
+		// must be there before the hand-back opens the bead and a tick can
+		// sling it. A read or append that fails stops the hand-back: the stop
+		// repeats, and the bead is never released without its branch.
+		if showErr != nil {
+			return fmt.Errorf("record resume branch on %s: read bead: %w", seat.Bead, showErr)
+		}
+		if err := recordOverrunResumeBranch(store, seat, is); err != nil {
+			return err
+		}
 		err = polecat.HandBackRework(ctx, w, seat.Bead, assignee, seat.Branch, seat.ReworkSHA, elapsed, note)
 	case seat.EmptyBranchTarget != "":
 		err = polecat.HandBackEmptyBranch(ctx, w, seat.Bead, assignee, seat.Branch, seat.EmptyBranchTarget, elapsed, note)
@@ -81,6 +98,20 @@ func handBackEndingMolecule(ctx context.Context, store overrunHandBackStore, log
 	}
 	if n > 0 {
 		logf("overrun_guard: %s/%s: ended molecule %s of %s (%d bead(s) closed)", seat.Rig, seat.Polecat, molID, seat.Bead, n)
+	}
+	return nil
+}
+
+// recordOverrunResumeBranch records seat.Branch on is where the dispatcher
+// reads it back for the next sling. A bead the seat no longer owns and one
+// whose notes already name the branch get no line, so a repeat stop adds no
+// second line.
+func recordOverrunResumeBranch(store overrunHandBackStore, seat overrunSeat, is *beads.Issue) error {
+	if !overrunSeatOwnsBead(seat, is.Status, is.Assignee) || patrolscan.ResumeBranchFromNotes(is.Notes) == seat.Branch {
+		return nil
+	}
+	if err := store.AppendNotes(seat.Bead, patrolscan.ResumeBranchNote(seat.Branch)); err != nil {
+		return fmt.Errorf("record resume branch on %s: %w", seat.Bead, err)
 	}
 	return nil
 }
