@@ -78,6 +78,8 @@ func TestRejectedEndKeepsOtherHooks(t *testing.T) {
 			if tt.broken {
 				f.brokenRecord()
 			}
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
 			rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1", Branch: endBranch}
 			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
 			copied := 0
@@ -86,8 +88,11 @@ func TestRejectedEndKeepsOtherHooks(t *testing.T) {
 			if !strings.Contains(why, tt.want) {
 				t.Errorf("the end answered %q, want it carrying %q", why, tt.want)
 			}
-			if len(f.deleted) != 0 || (tt.broken && copied != 0) {
+			if len(f.deleted) != 0 || copied != 0 {
 				t.Errorf("the end acted on a kept seat: copied %d outboxes, deleted %d sandboxes", copied, len(f.deleted))
+			}
+			if strings.Contains(logs.String(), "its ended seat's outbox is not applied") {
+				t.Errorf("the end logged an outbox refusal for a seat it keeps:\n%s", logs.String())
 			}
 		})
 	}
