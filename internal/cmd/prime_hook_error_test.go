@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/cli"
 )
 
 // The hook delivers a SessionStart command's STDOUT to the model and shows its
@@ -32,11 +34,22 @@ func TestHookQueryErrorBannerNamesTheBdProbeAndTheBashDenial(t *testing.T) {
 		"bd list --limit 1",
 		"up to 3 times",
 		"Port 3307 from bash, nc or curl is denied by the sandbox policy and is not evidence of an outage",
-		"Escalate only if all 3 probes fail",
+		"A seat in a sandbox has no route to Dolt by design",
+		"reports the failed command and its error",
+		// The ban on Dolt commands is part of the sandbox sentence, so it binds
+		// the sandbox seat only.
+		"never as a Dolt outage, and it runs no Dolt command (`" + cli.Name() + " dolt status` included)",
 	} {
 		if !strings.Contains(banner, want) {
 			t.Errorf("banner lacks %q:\n%s", want, banner)
 		}
+	}
+	// A Dolt-connected session must not be told to run no diagnostics.
+	if strings.Contains(banner, "Do not run `") {
+		t.Errorf("banner bans Dolt commands for every seat, not only the sandbox seat:\n%s", banner)
+	}
+	if strings.Contains(banner, "Escalate only if all 3 probes fail") {
+		t.Errorf("banner still tells the seat to escalate on a failed probe:\n%s", banner)
 	}
 }
 

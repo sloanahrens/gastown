@@ -394,7 +394,8 @@ func hookQueryErrorBanner(err error) string {
 		"Your work may still be assigned. Do NOT close any beads.\n" +
 		"Probe with `bd list --limit 1`, retried up to 3 times about 10 seconds apart; a first call can fail and the next succeed.\n" +
 		"Port 3307 from bash, nc or curl is denied by the sandbox policy and is not evidence of an outage; do not poll it, `bd` is the probe.\n" +
-		"Escalate only if all 3 probes fail, and say so. Then wait for resolution.\n\n"
+		"A seat in a sandbox has no route to Dolt by design, so if all 3 probes fail it reports the failed command and its error in its escalation, never as a Dolt outage, and it runs no Dolt command (`" + cli.Name() + " dolt status` included).\n" +
+		"Then wait for resolution.\n\n"
 }
 
 // primeStartupDirectiveAllowed reports whether the "no work on your hook" startup
