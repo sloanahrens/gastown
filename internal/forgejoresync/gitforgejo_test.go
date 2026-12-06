@@ -57,10 +57,9 @@ func TestForgejoGitCommandRefuses(t *testing.T) {
 }
 
 // TestForgejoGitCommandCarriesTheTokenOnlyAsTheHeader: on success the token is one
-// header triple in the environment and in no other entry; the token names are
-// dropped, HOME, PATH and GIT_TERMINAL_PROMPT=0 are kept, and Args are the name and
-// args given. Mutation: lay no header, or keep a token name, and it goes red. The
-// messages name a key or a count, never the token value.
+// header triple and in no other entry; the token names are dropped, HOME, PATH and
+// GIT_TERMINAL_PROMPT=0 are kept, and Args are the name and args given. Mutation: lay
+// no header, or keep a token name, and it goes red. Messages name a key or count only.
 func TestForgejoGitCommandCarriesTheTokenOnlyAsTheHeader(t *testing.T) {
 	t.Parallel()
 	const remote = "https://forgejo:3000/acme/gastown.git"
@@ -71,26 +70,22 @@ func TestForgejoGitCommandCarriesTheTokenOnlyAsTheHeader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve admin token: %v", err)
 	}
-	environ := []string{
+	parent := []string{
 		forgejoprov.BrokerTokenEnv + "=" + forgejotest.AdminToken,
 		"FORGEJO_ADMIN_TOKEN=" + forgejotest.AdminToken,
 		"GITHUB_TOKEN=" + forgejotest.AdminToken,
-		"HOME=/home/test",
-		"PATH=/usr/bin",
+		"HOME=/home/test", "PATH=/usr/bin",
 	}
-	cmd, err := forgejoGitCommand(context.Background(), environ, remote, token, "git", "ls-remote", remote)
+	cmd, err := forgejoGitCommand(context.Background(), parent, remote, token, "git", "ls-remote", remote)
 	if err != nil {
 		t.Fatalf("forgejoGitCommand refused a valid remote and token: %v", err)
 	}
-	wants := []string{
+	for _, want := range []string{
 		"GIT_CONFIG_COUNT=1",
 		"GIT_CONFIG_KEY_0=http." + remote + ".extraheader",
 		"GIT_CONFIG_VALUE_0=Authorization: token " + token.Reveal(),
-		"HOME=/home/test",
-		"PATH=/usr/bin",
-		"GIT_TERMINAL_PROMPT=0",
-	}
-	for _, want := range wants {
+		"HOME=/home/test", "PATH=/usr/bin", "GIT_TERMINAL_PROMPT=0",
+	} {
 		if !slices.Contains(cmd.Env, want) {
 			key, _, _ := strings.Cut(want, "=")
 			t.Errorf("the command's environment lacks the %s entry", key)
@@ -101,14 +96,9 @@ func TestForgejoGitCommandCarriesTheTokenOnlyAsTheHeader(t *testing.T) {
 			t.Errorf("the command's environment still holds %s", name)
 		}
 	}
-	holding := 0
-	for _, kv := range cmd.Env {
-		if strings.Contains(kv, token.Reveal()) {
-			holding++
-		}
-	}
-	if holding != 1 {
-		t.Errorf("the token is in %d environment entries, want exactly 1", holding)
+	holding := slices.DeleteFunc(slices.Clone(cmd.Env), func(kv string) bool { return !strings.Contains(kv, token.Reveal()) })
+	if len(holding) != 1 {
+		t.Errorf("the token is in %d environment entries, want exactly 1", len(holding))
 	}
 	if want := []string{"git", "ls-remote", remote}; !slices.Equal(cmd.Args, want) {
 		t.Errorf("the command's Args = %q, want %q", cmd.Args, want)
