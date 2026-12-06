@@ -2,8 +2,6 @@ package polecat
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -93,46 +91,4 @@ type agentReadFails struct{ beads.Client }
 
 func (agentReadFails) Show(string) (*beads.Issue, error) {
 	return nil, errors.New("bd show: dolt unreachable")
-}
-
-// brokenWorktree removes p's .git, the structural damage a reclaim is for.
-func brokenWorktree(t *testing.T, p *Polecat) {
-	t.Helper()
-	if err := os.Remove(filepath.Join(p.ClonePath, ".git")); err != nil {
-		t.Fatalf("break worktree .git: %v", err)
-	}
-}
-
-// TestManagerReclaimDoneSeat: a seat its record calls done with no issue is
-// reclaimable, and a record naming a hook still refuses it.
-func TestManagerReclaimDoneSeat(t *testing.T) {
-	t.Parallel()
-	t.Run("done with no issue reclaims", func(t *testing.T) {
-		t.Parallel()
-		mgr, _, _, added, _ := canonicalWithPolecats(t, true, "toast")
-		mgr.tmux = newFakeProbe()
-		writeSeatRecord(t, mgr, "toast", intent.Record{TurnState: "done"})
-		writeSandboxBranch(t, mgr, added["toast"].Branch)
-		brokenWorktree(t, added["toast"])
-		if err := mgr.ReclaimBrokenIdlePolecat("toast"); err != nil {
-			t.Fatalf("ReclaimBrokenIdlePolecat = %v, want the reclaim to proceed", err)
-		}
-		if _, err := os.Stat(mgr.polecatDir("toast")); !os.IsNotExist(err) {
-			t.Fatalf("polecat dir still exists after reclaim, stat err=%v", err)
-		}
-	})
-	t.Run("a record naming a hook refuses", func(t *testing.T) {
-		t.Parallel()
-		mgr, _, _, added, _ := canonicalWithPolecats(t, true, "toast")
-		mgr.tmux = newFakeProbe()
-		writeSeatRecord(t, mgr, "toast", intent.Record{WorkBead: "gt-work"})
-		brokenWorktree(t, added["toast"])
-		err := mgr.ReclaimBrokenIdlePolecat("toast")
-		if err == nil || !strings.Contains(err.Error(), "hook_bead=gt-work") {
-			t.Fatalf("ReclaimBrokenIdlePolecat = %v, want a hook_bead=gt-work refusal", err)
-		}
-		if _, statErr := os.Stat(mgr.polecatDir("toast")); statErr != nil {
-			t.Fatalf("polecat dir should be preserved after the refusal: %v", statErr)
-		}
-	})
 }

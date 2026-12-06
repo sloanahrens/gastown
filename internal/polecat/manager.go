@@ -1959,82 +1959,6 @@ func (m *Manager) warnf(format string, args ...any) {
 	style.PrintWarning(format, args...)
 }
 
-// ReclaimBrokenIdlePolecat removes a structurally broken idle sandbox before any
-// new hook is attached. It deliberately uses the normal non-force removal path.
-func (m *Manager) ReclaimBrokenIdlePolecat(name string) (retErr error) {
-
-	fl, err := m.lockPolecat(name)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = fl.Unlock() }()
-
-	if !m.exists(name) {
-		return ErrPolecatNotFound
-	}
-
-	// The seat's fields come from its intent record alone (gt-9cglrh): an
-	// unreadable record refuses by naming the seat before the load, and a
-	// silent one refuses as a seat with no facts, whatever its agent bead says.
-	fields, err := m.SeatFields(name, nil)
-	if err != nil {
-		return fmt.Errorf("not safe to reclaim: seat_record: %w", err)
-	}
-	if fields == nil {
-		return errors.New("not safe to reclaim: seat_record is silent")
-	}
-
-	// The seat's work bead comes from its intent record, which outlives the
-	// agent bead's mirror of it (gt-vlzitq). A record that cannot be read
-	// leaves the hook unverified, so the reclaim is refused rather than
-	// falling back to the bead. Reading it before loadFromBeads makes this the
-	// reclaim's own refusal, so the work_bead wrapper, not the loader's raw
-	// read error, is what a caller sees for an unreadable record.
-	facts, factsErr := seatfacts.Read(m.townRoot, intentSeat(m.rig.Name, name))
-	hookBead, err := seatWorkBead(facts, factsErr)
-	if err != nil {
-		return fmt.Errorf("not safe to reclaim: work_bead: %w", err)
-	}
-
-	current, err := m.loadFromBeads(name, nil)
-	if err != nil {
-		return err
-	}
-	// A done seat with no active issue is settled too, once its record answers it (gt-t2vwit).
-	if (current.State != StateIdle && current.State != StateDone) || current.Issue != "" {
-		return fmt.Errorf("not a clean idle polecat: state=%s issue=%s", current.State, current.Issue)
-	}
-
-	if err := verifyWorktreeExists(m.gits, current.ClonePath); err == nil {
-		return fmt.Errorf("worktree is healthy: %s", current.ClonePath)
-	} else if !IsStructuralWorktreeError(err) {
-		return fmt.Errorf("worktree check did not prove structural damage: %w", err)
-	}
-
-	if blocker := brokenIdleReclaimAgentBlocker(fields, hookBead, true); blocker != "" {
-		return fmt.Errorf("not safe to reclaim: %s", blocker)
-	}
-	if blocker := m.brokenIdleReclaimSessionBlocker(name); blocker != "" {
-		return fmt.Errorf("not safe to reclaim: %s", blocker)
-	}
-	issues, err := m.beads.ListByAssignee(m.assigneeID(name))
-	if err != nil {
-		return fmt.Errorf("not safe to reclaim: assigned_work lookup_error: %w", err)
-	}
-	if work := activeWorkBeadsForCleanup(issues); len(work) > 0 {
-		return fmt.Errorf("not safe to reclaim: assigned_work=%s status=%s", work[0].ID, work[0].Status)
-	}
-	if blocker := brokenIdleReclaimDispositionBlocker(m.WorkstateDispositionForPolecat(name, current.State, current.Issue)); blocker != "" {
-		return fmt.Errorf("not safe to reclaim: %s", blocker)
-	}
-	mr, mrErr := beads.FindMRForBranch(m.agentBeads(), fields.Branch)
-	if blocker := brokenIdleReclaimMRBlocker(fields.Branch, mr, mrErr); blocker != "" {
-		return fmt.Errorf("not safe to reclaim: %s", blocker)
-	}
-
-	return m.removeWithOptionsLocked(name, RemoveOptions{})
-}
-
 // verifyRemovalComplete checks that polecat directories were actually removed.
 // If they still exist, it attempts more aggressive cleanup and returns an error
 // describing what couldn't be removed.
@@ -3611,12 +3535,9 @@ func (m *Manager) measureHostWorktreeFacts(facts *WorkstateFacts, fields *beads.
 		facts.MQLookupFailed = true
 	}
 	// Leave GitCheckFailedReason unset on a failed probe: the classifier's own
-	// "git_state=unknown" fallback is load-bearing here.
-	// brokenIdleReclaimDispositionBlocker (reclaim.go) reclaims a structurally
-	// broken idle polecat only when the disposition's single blocker is exactly
-	// "git_state=unknown", so a richer reason string would read to that gate as
-	// a *different* blocker and strand the slot. The detailed reason belongs to
-	// the list path (ProbeLiveGitState), which has no such gate.
+	// "git_state=unknown" fallback is the blocker a caller reads here. The
+	// detailed reason belongs to the list path (ProbeLiveGitState), which
+	// reports it.
 	// An unjudged comparison (git.ErrComparisonUnjudgeable) needs no
 	// probeReportsWork reading here, unlike the discard guards: it is an error,
 	// so it takes the else branch and fails the git check, the stricter of the
