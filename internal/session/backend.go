@@ -87,6 +87,11 @@ type SpawnSpec struct {
 	// sandbox's runtime archive at /sandbox/.gt/task/TASK.md, outside the
 	// seat's worktree (gt-0ne2hw). Nothing sets it yet (gt-kplyw2).
 	TaskFile []byte
+	// WaiverFile is the bead description a file-mode seat reads to see its
+	// bead's deletes-by-spec claim, empty for none. A non-empty value is
+	// staged read-only at /sandbox/.gt/task/DELETES_BY_SPEC.md (gt-btubsc).
+	// Nothing sets it yet.
+	WaiverFile []byte
 	// TrackerTokenPlaceholder stages SandboxTrackerPlaceholder in a
 	// tracker-routed sandbox's token file. False keeps today's 0400 file
 	// holding the real token; nothing sets it true until the per-seat
