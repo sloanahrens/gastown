@@ -2,6 +2,7 @@ package vmstart
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,6 +23,12 @@ const (
 // the sandbox VM (gt-igzpx9).
 var containerStartArgv = []string{"docker", "--context", "colima-" + profileSandbox,
 	"start", "gt-sbx-control-plane", "gt-sbx-worker", "gt-sbx-worker2", "gt-registry"}
+
+// profileKind is the VM started last, and only when colima lists it: a colima
+// start of a missing profile would create a default-sized VM (gt-na3ujb).
+const profileKind = "gt-kind"
+
+var kindListArgv = []string{"colima", "list", "--json"}
 
 // A failed repair's report row names the repair rather than a command: the
 // error it carries already names the command that failed, and a repair that
@@ -83,6 +90,7 @@ var startPlan = []StartStep{
 	{Name: "containers", run: (*startRun).startContainers},
 	{Name: "DNS", run: (*startRun).repairDNS},
 	{Name: "registry", run: (*startRun).repairRegistry},
+	{Name: profileKind, run: (*startRun).startKind},
 }
 
 // StartPlan returns the steps a start runs, in order, as a copy (gt-2dbzp1).
@@ -202,4 +210,45 @@ func (s *startRun) repairRegistry(StartStep) {
 		s.report.add(profileSandbox, registryRepairRow, err)
 		s.failed = append(s.failed, err)
 	}
+}
+
+// startKind starts the gt-kind VM when colima lists it, and reports nothing when
+// it does not. A failed list, or output that is empty or does not decode, is a
+// failed step, never read as "not listed" (gt-na3ujb).
+func (s *startRun) startKind(StartStep) {
+	listed, err := kindListed(s.ctx, s.run)
+	if err != nil {
+		command := strings.Join(kindListArgv, " ")
+		s.report.add(profileKind, command, err)
+		s.failed = append(s.failed, fmt.Errorf("%s: %w", command, err))
+		return
+	}
+	if listed {
+		s.startVM(StartStep{Name: profileKind, profile: profileKind})
+	}
+}
+
+// kindListed reports whether colima lists the gt-kind VM in any status. The
+// decoder's error is replaced by a fixed one, because its text quotes a byte of
+// the output.
+func kindListed(ctx context.Context, run Runner) (bool, error) {
+	out, err := run(ctx, kindListArgv[0], kindListArgv[1:]...)
+	if err != nil {
+		return false, err
+	}
+	text := strings.TrimSpace(string(out))
+	if text == "" {
+		return false, errors.New("no output")
+	}
+	listed := false
+	for _, line := range strings.Split(text, "\n") {
+		var vm struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal([]byte(line), &vm) != nil {
+			return false, errors.New("output does not decode")
+		}
+		listed = listed || vm.Name == profileKind
+	}
+	return listed, nil
 }

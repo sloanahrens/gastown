@@ -65,8 +65,10 @@ func newTownVMsStartCmd(env townVMsStartEnv) *cobra.Command {
 		Use:   "start",
 		Short: "Start both Colima VMs, start the sandbox containers and repair DNS and the registry",
 		Long: `Run the reboot recovery internal/vmstart.Start describes: bring the sandbox VM
-up, then the control VM, start the sandbox VM's kind nodes and registry, and
-repair the DNS of both VMs and the Mac's registry forward.
+up, then the control VM, start the sandbox VM's kind nodes and registry, repair
+the DNS of both VMs and the Mac's registry forward, and last start the gt-kind
+VM when colima lists it. A gt-kind VM that is not listed is left alone: devops
+jobhost up creates it.
 
 Each step the run performed is printed as one line: the VM profile, the command
 and "ok" or its error. A failed step is recorded and the steps that can still
