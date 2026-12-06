@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,20 @@ type listedRoleReadLister struct {
 
 func (f listedRoleReadLister) ListSessions() ([]string, error) { return f.names, nil }
 
+// poolSeatTally splits a listing into the seats it counts live and the seats it
+// lists only as dead-hooked. A dead-hooked seat holds its cap slot but is not
+// live, so the length of the whole listing is not the live count.
+func poolSeatTally(sessions []poolSession) (live, deadHooked int) {
+	for _, s := range sessions {
+		if s.deadHooked {
+			deadHooked++
+		} else {
+			live++
+		}
+	}
+	return live, deadHooked
+}
+
 // A sandboxed seat whose GT_ROLE read fails is counted live from its record (gt-cv3tf8).
 func TestPoolLiveRoleFromRecord(t *testing.T) {
 	t.Parallel()
@@ -33,14 +48,15 @@ func TestPoolLiveRoleFromRecord(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name    string
-		roleErr error
-		record  bool // the seat's sandbox record is in the town
-		want    int  // seats counted live
+		name     string
+		roleErr  error
+		record   bool // the seat's sandbox record is in the town
+		wantLive int  // seats counted live by every reader
+		wantDead int  // seats poolOccupiedSessions lists only as dead-hooked
 	}{
-		{"a failed role read answered from the record counts the seat live", gatewayErr, true, 1},
-		{"a session reported not found stays out", goneErr, true, 0},
-		{"a failed role read with no record stays out", gatewayErr, false, 0},
+		{"a failed role read answered from the record counts the seat live", gatewayErr, true, 1, 0},
+		{"a session reported not found is listed dead-hooked, not live", goneErr, true, 0, 1},
+		{"a failed role read with no record is listed dead-hooked, not live", gatewayErr, false, 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -57,8 +73,8 @@ func TestPoolLiveRoleFromRecord(t *testing.T) {
 			if err != nil {
 				t.Fatalf("poolOccupiedSessions: %v", err)
 			}
-			if len(got) != tc.want {
-				t.Errorf("poolOccupiedSessions counted %d live seats, want %d (%+v)", len(got), tc.want, got)
+			if live, dead := poolSeatTally(got); live != tc.wantLive || dead != tc.wantDead {
+				t.Errorf("poolOccupiedSessions counted %d live and %d dead-hooked seats, want %d and %d (%+v)", live, dead, tc.wantLive, tc.wantDead, got)
 			}
 
 			router := &poolRouter{townRoot: town, sessions: func() sessionLister { return lister }}
@@ -66,8 +82,21 @@ func TestPoolLiveRoleFromRecord(t *testing.T) {
 			if err != nil {
 				t.Fatalf("router lister: %v", err)
 			}
-			if len(routed) != tc.want {
-				t.Errorf("router lister counted %d live seats, want %d (%+v)", len(routed), tc.want, routed)
+			if live, _ := poolSeatTally(routed); live != tc.wantLive {
+				t.Errorf("router lister counted %d live seats, want %d (%+v)", live, tc.wantLive, routed)
+			}
+
+			// The sling-side recount reads the live sessions through the same
+			// wrapped lister (spec.go, specRecountSeatFor). Its total counts the
+			// seats it lists, so a seat the wrap leaves out counts 0 there.
+			var snap atomic.Pointer[poolSeatSnapshot]
+			recount := specRecountSeatFor(town, seatPool("deepseek-flash", 3), func() sessionLister { return lister }, &snap, time.Now)
+			counted, err := recount("deepseek-flash")
+			if err != nil {
+				t.Fatalf("recount: %v", err)
+			}
+			if counted.Total != tc.wantLive {
+				t.Errorf("recount counted %d seats, want %d (%+v)", counted.Total, tc.wantLive, counted)
 			}
 		})
 	}

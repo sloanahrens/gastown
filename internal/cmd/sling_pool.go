@@ -1976,7 +1976,8 @@ func (r *poolRouter) lister() sessionLister {
 }
 
 // recordRoleListerFor wraps lister in recordRoleLister, so a sandboxed seat
-// whose GT_ROLE read fails stays live (gt-cv3tf8). No town, no record to read.
+// whose GT_ROLE read fails with an error other than not-found is answered from
+// its record (gt-cv3tf8). No town, no record to read.
 func recordRoleListerFor(townRoot string, lister sessionLister) sessionLister {
 	if townRoot == "" {
 		return lister

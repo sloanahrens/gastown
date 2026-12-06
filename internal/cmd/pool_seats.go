@@ -133,8 +133,10 @@ func poolOccupiedSessions(t sessionLister, townRoot string, disposition polecatD
 // answers with the walk's probed count; only a failure before the walk (the
 // session list) reports 0.
 func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition polecatDispositionFunc, work poolSeatWorkFunc, pool *config.PolecatPool, now func() time.Time, deadSandbox sandboxSeatDeadFunc) ([]poolSession, int, error) {
-	// A running sandboxed seat whose GT_ROLE read fails is answered from its
-	// sandbox record, so it is counted live (gt-cv3tf8).
+	// A sandboxed seat whose GT_ROLE read fails with an error other than
+	// not-found is answered from its sandbox record when the record names a
+	// role, so it is counted live (gt-cv3tf8). A not-found read and a seat with
+	// no record are left as the read gave them.
 	t = recordRoleListerFor(townRoot, t)
 	// One record read serves both seat reads of the picture, so the seat-class
 	// read and the landed read see the same answer for a seat and warn once.
