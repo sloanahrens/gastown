@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	daemonfiles "github.com/steveyegge/gastown/deploy/daemon"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -36,6 +35,23 @@ func (r *townValuesRecord) write(path string, v imagevalues.Values) error {
 	r.path = path
 	r.values = v
 	return r.err
+}
+
+// townPinnedManifest is the manifest the fixture's pinned commit holds. It is not
+// the binary's embedded copy, so a test tells the two apart.
+const townPinnedManifest = "pinned at the images commit\n"
+
+// pinnedManifestRead is the pinned-commit read a town-values test injects: it
+// records the commit asked for and answers with data or err.
+type pinnedManifestRead struct {
+	commit string
+	data   []byte
+	err    error
+}
+
+func (r *pinnedManifestRead) read(_ string, commit string) ([]byte, error) {
+	r.commit = commit
+	return r.data, r.err
 }
 
 // townValuesCommand is gt update over seams a test can inspect: the town and
@@ -73,9 +89,10 @@ func newTownValuesCommand(t *testing.T, run func(context.Context, update.Deps, u
 		PodRun: func(context.Context, string, []string, string, ...string) (string, int, error) {
 			return "", 0, nil
 		},
-		Notifier:        func(string) notify.Notifier { return notifyfake.New() },
-		Images:          podPairImages(podPairManifest),
-		WriteTownValues: record.write,
+		Notifier:              func(string) notify.Notifier { return notifyfake.New() },
+		Images:                podPairImages(podPairManifest),
+		WriteTownValues:       record.write,
+		PinnedSecretsManifest: (&pinnedManifestRead{data: []byte(townPinnedManifest)}).read,
 	}
 	return townValuesCommand{seams: seams, record: record, townRoot: townRoot, images: images}
 }
@@ -115,26 +132,31 @@ func TestUpdateTownValuesWritesOnAnOKPodRun(t *testing.T) {
 	}
 }
 
-// TestUpdateTownSecretsManifest: an ok pod roll leaves deploy/daemon/secrets.yaml
-// in the checkout (gt-94auc7). A file already there is kept; a path that cannot be
-// made refuses the command.
+// TestUpdateTownSecretsManifest: an ok pod roll writes the checkout's
+// deploy/daemon/secrets.yaml from the commit the images pin, the copy the drift
+// compare reads (gt-94auc7). The bytes are the pinned commit's, never the
+// embedded copy, and replace a copy already there. A commit with no manifest and
+// a path that cannot be made both refuse the command.
 func TestUpdateTownSecretsManifest(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name    string
 		at      string // a file written under gastown before the run, when set
 		seed    string
+		readErr error
 		refused bool
-		want    string
 	}{
-		{name: "absent", want: string(daemonfiles.SecretsManifest)},
-		{name: "present", at: "deploy/daemon/secrets.yaml", seed: "own\n", want: "own\n"},
+		{name: "absent"},
+		{name: "present: a stale copy is replaced", at: "deploy/daemon/secrets.yaml", seed: "stale\n"},
 		{name: "blocked", at: "deploy/daemon", seed: "not a directory\n", refused: true},
+		{name: "the pinned commit holds no manifest", readErr: errors.New("path not in commit"), refused: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			c := newTownValuesCommand(t, okUpdateRun)
+			pinned := &pinnedManifestRead{data: []byte(townPinnedManifest), err: tc.readErr}
+			c.seams.PinnedSecretsManifest = pinned.read
 			gastown := filepath.Join(c.townRoot, "gastown")
 			if tc.at != "" {
 				p := filepath.Join(gastown, tc.at)
@@ -155,9 +177,12 @@ func TestUpdateTownSecretsManifest(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit = %d, want 0; stderr:\n%s", code, stderr)
 			}
-			got, err := os.ReadFile(filepath.Join(gastown, "deploy", "daemon", "secrets.yaml"))
-			if err != nil || string(got) != tc.want {
-				t.Errorf("the drift compare reads %q, %v; want %q", got, err, tc.want)
+			if pinned.commit != rollbackNewCommit {
+				t.Errorf("read the manifest at %q, want the images commit %q", pinned.commit, rollbackNewCommit)
+			}
+			got, err := os.ReadFile(filepath.Join(gastown, secretsManifestRelPath))
+			if err != nil || string(got) != townPinnedManifest {
+				t.Errorf("the drift compare reads %q, %v; want the pinned %q", got, err, townPinnedManifest)
 			}
 		})
 	}
