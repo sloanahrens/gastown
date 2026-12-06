@@ -2,6 +2,8 @@ package forgejoresync
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os/exec"
 	"time"
 
@@ -31,4 +33,25 @@ func forgejoGitRunnerWith(bound time.Duration, environ func() []string, remoteUR
 		}
 		return run(cmd)
 	})
+}
+
+// maskRunnerErrors is inner with the token scrubbed out of every error it returns:
+// git, a proxy or the OS can echo a header or URL into an error, and the run logs
+// each stage error. On success the result is returned untouched. An error whose text
+// holds nothing Scrub masks wraps the original with %w, so errors.Is and errors.As
+// still find it. An error that does hold the token wraps no cause: the cause's text
+// would carry the token, so the new error is plain text.
+func maskRunnerErrors(token forgejoprov.Secret, inner Runner) Runner {
+	return func(ctx context.Context, argv []string) ([]byte, error) {
+		out, err := inner(ctx, argv)
+		if err == nil {
+			return out, nil
+		}
+		msg := err.Error()
+		masked := token.Scrub(msg)
+		if masked == msg {
+			return out, fmt.Errorf("%w", err)
+		}
+		return out, errors.New(masked)
+	}
 }
