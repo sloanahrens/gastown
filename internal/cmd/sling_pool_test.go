@@ -2562,6 +2562,52 @@ func TestAgentBeadRetirePoolSeatReadIgnoresPushFailed(t *testing.T) {
 	}
 }
 
+// TestPoolSeatBeadReadWorkSubmitted pins the bead half of a submitted seat
+// (gt-7215ia): workSubmitted is true only when the assigned bead carries
+// gt:ready-to-land and the hook names no live work. A files-mode seat never
+// records its turn, so this read is what says its work waits to land.
+func TestPoolSeatBeadReadWorkSubmitted(t *testing.T) {
+	t.Parallel()
+	const held, other = "gt-held", "gt-other"
+	ready := &beads.Issue{ID: held, Status: string(beads.IssueStatusHooked), Labels: []string{land.LabelReadyToLand}}
+	unlabeled := &beads.Issue{ID: held, Status: string(beads.IssueStatusHooked)}
+	liveOther := &beads.Issue{ID: other, Status: string(beads.StatusInProgress)}
+	cases := []struct {
+		name      string
+		hookBead  string
+		hook      *beads.Issue
+		assigned  *beads.Issue
+		assignErr error
+		want      bool
+	}{
+		{"hooked assigned bead carries ready-to-land", held, ready, ready, nil, true},
+		{"no label on the assigned bead", held, unlabeled, unlabeled, nil, false},
+		{"failed assigned-work read", held, ready, nil, errors.New("bd: connection refused"), false},
+		{"hook names other live work", other, liveOther, ready, nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			reads := poolSeatReads{
+				seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+					return &beads.AgentFields{HookBead: c.hookBead}, nil
+				},
+				assigned: func(assignedIssueLookup, string, string) polecatActiveWorkEvidence {
+					return poolAssignedWorkEvidence(&fakeAssignedIssues{issue: c.assigned, err: c.assignErr}, "gastown", "ember")
+				},
+				show: func(beads.Client, string) (*beads.Issue, error) { return c.hook, nil },
+			}
+			seat, _, err := poolReadSeatBeads(t.TempDir(), "gastown", "ember", reads)
+			if err != nil {
+				t.Fatalf("poolReadSeatBeads: %v", err)
+			}
+			if seat.workSubmitted != c.want {
+				t.Errorf("workSubmitted = %v, want %v (hook %q, assigned %+v)", seat.workSubmitted, c.want, c.hookBead, c.assigned)
+			}
+		})
+	}
+}
+
 // poolSeatReadsAnswering is the seat read's collaborators with the polecat's
 // seat fields and its assigned work answered from canned values. The by-id
 // lookup fails the test if it is reached: the seat fields these reads answer
