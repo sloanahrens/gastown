@@ -3,11 +3,14 @@ package done
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/builtbinary"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // fileModeReports stands in for the two reports and records which ran.
@@ -49,9 +52,9 @@ func revertClean() (git.RevertReport, error) {
 	return git.RevertReport{}, nil
 }
 
-// revertCheck is the revert report with the detection given, reading the fake worktree.
-func revertCheck(detect func() (git.RevertReport, error)) func() error {
-	return func() error { return fileModeRevertCheck(fileModeRevertGit{}, detect, "origin/main") }
+// revertCheck is the revert report with the detection given and no waiver.
+func revertCheck(t *testing.T, detect func() (git.RevertReport, error)) func() error {
+	return func() error { return fileModeRevertCheck(fileModeRevertGit{}, detect, "origin/main", t.TempDir()) }
 }
 
 // TestNoBeadAccessRefusesFirstReport: a refusal or read failure from either
@@ -77,7 +80,7 @@ func TestNoBeadAccessRefusesFirstReport(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := tc.reports
-			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(revertClean), s.throwaway, s.binaries)
+			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(t, revertClean), s.throwaway, s.binaries)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("checkFileModeBranch() = %v, want %v", err, tc.want)
 			}
@@ -92,7 +95,7 @@ func TestNoBeadAccessRefusesFirstReport(t *testing.T) {
 func TestNoBeadAccessCleanBranchReturnsNil(t *testing.T) {
 	t.Parallel()
 	s := &fileModeReports{}
-	if err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(revertClean), s.throwaway, s.binaries); err != nil {
+	if err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(t, revertClean), s.throwaway, s.binaries); err != nil {
 		t.Fatalf("checkFileModeBranch() = %v, want nil for a clean branch", err)
 	}
 }
@@ -103,7 +106,7 @@ func TestNoBeadAccessAllowSkipsBothWithWarning(t *testing.T) {
 	t.Parallel()
 	s := &fileModeReports{throwawayErr: errors.New("throwaway refusal"), binaryErr: errors.New("binary refusal")}
 	var warn bytes.Buffer
-	if err := checkFileModeBranch(&warn, nil, "origin/main", true, revertCheck(revertClean), s.throwaway, s.binaries); err != nil {
+	if err := checkFileModeBranch(&warn, nil, "origin/main", true, revertCheck(t, revertClean), s.throwaway, s.binaries); err != nil {
 		t.Fatalf("checkFileModeBranch() = %v, want nil with the allow option set", err)
 	}
 	if s.throwawayRan || s.binaryRan {
@@ -138,7 +141,7 @@ func TestNoBeadAccessRevertRunsFirst(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := &fileModeReports{}
-			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", tc.allow, revertCheck(tc.detect), s.throwaway, s.binaries)
+			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", tc.allow, revertCheck(t, tc.detect), s.throwaway, s.binaries)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("checkFileModeBranch() = %v, want a refusal %v", err, tc.wantErr)
 			}
@@ -153,7 +156,7 @@ func TestNoBeadAccessRevertRunsFirst(t *testing.T) {
 // and tells the seat to escalate, since a file-mode seat has no bead to waive a deletion on.
 func TestNoBeadAccessRevertRefusalSaysEscalate(t *testing.T) {
 	t.Parallel()
-	err := fileModeRevertCheck(fileModeRevertGit{}, revertDetected, "origin/main")
+	err := fileModeRevertCheck(fileModeRevertGit{}, revertDetected, "origin/main", t.TempDir())
 	if err == nil {
 		t.Fatal("fileModeRevertCheck() = nil, want a refusal for a detected revert")
 	}
@@ -169,8 +172,44 @@ func TestNoBeadAccessRevertRefusalSaysEscalate(t *testing.T) {
 func TestNoBeadAccessDetectionErrorRefuses(t *testing.T) {
 	t.Parallel()
 	detectErr := errors.New("detection failed")
-	err := fileModeRevertCheck(fileModeRevertGit{}, func() (git.RevertReport, error) { return git.RevertReport{}, detectErr }, "origin/main")
+	err := fileModeRevertCheck(fileModeRevertGit{}, func() (git.RevertReport, error) { return git.RevertReport{}, detectErr }, "origin/main", t.TempDir())
 	if !errors.Is(err, detectErr) {
 		t.Fatalf("fileModeRevertCheck() = %v, want the detection error %v", err, detectErr)
+	}
+}
+
+// TestFileModeRevertCheckHonorsTheWaiver: the revert report reads the seat's
+// staged deletes-by-spec waiver, so a deletion the bead's spec names submits,
+// and a partly named, absent or unreadable waiver each refuses with its own
+// reason.
+func TestFileModeRevertCheckHonorsTheWaiver(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, waiver, want string
+		dir                bool
+	}{
+		{"every path named", "remove internal/x/x.go", "", false},
+		{"only some named", "remove internal/other/x.go", "unnamed: internal/x/x.go", false},
+		{"no waiver", "", "the bead's description must name every deleted path", false},
+		{"an unreadable waiver", "", "reading the seat waiver", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			taskDir := t.TempDir()
+			path := filepath.Join(taskDir, taskfile.WaiverFile)
+			if tc.dir {
+				if err := os.Mkdir(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			} else if tc.waiver != "" {
+				if err := os.WriteFile(path, []byte(tc.waiver), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := fileModeRevertCheck(fileModeRevertGit{}, revertDetected, "origin/main", taskDir)
+			if (err == nil) != (tc.want == "") || (err != nil && !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("fileModeRevertCheck() = %v, want a refusal containing %q", err, tc.want)
+			}
+		})
 	}
 }

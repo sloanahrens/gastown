@@ -195,10 +195,26 @@ func runDone(cmd *cobra.Command, args []string) error {
 		return done.Run(opts)
 	}
 	seatGit := git.NewGit(cwd)
-	check := func(baseRef string) error {
-		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths)
-	}
+	check := fileModeBranchCheck(cwd, func(baseRef, taskDir string) error {
+		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths, taskDir)
+	})
 	return runDoneWork(cwd, opts, seatGit, check, done.Run, os.Stderr, time.Now().UTC())
+}
+
+// fileModeBranchCheck finds the seat root and hands check its task directory,
+// where the revert report reads the deletes-by-spec waiver; a root it cannot
+// find or read refuses rather than submitting with the waiver absent.
+func fileModeBranchCheck(cwd string, check func(baseRef, taskDir string) error) func(baseRef string) error {
+	return func(baseRef string) error {
+		root, err := taskfile.FindSeatRoot(cwd)
+		if err != nil {
+			return fmt.Errorf("cannot submit: %w", err)
+		}
+		if root == "" {
+			return errors.New("cannot submit: the seat root cannot be found, so the deletes-by-spec waiver cannot be read")
+		}
+		return check(baseRef, filepath.Join(root, taskfile.SeatTaskDir))
+	}
 }
 
 // runDoneWork runs a non-flags gt done through its seams. submit is the dolt

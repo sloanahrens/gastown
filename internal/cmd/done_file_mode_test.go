@@ -515,3 +515,51 @@ func TestNoBeadAccessDoneRunsTheSubmissionForADoltSeat(t *testing.T) {
 		t.Fatalf("dolt gt done ran the submission %d time(s), want once; the injected door must be the one the dolt path uses", submits)
 	}
 }
+
+// TestRunDoneWork drives the command's branch check: an unknown or unreadable
+// seat root refuses before the check runs, and a file-mode submission hands the
+// check the seat's task directory, whose refusal reaches the caller before the
+// push and writes nothing to the outbox.
+func TestRunDoneWork(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		markerDir bool
+		wantText  string
+	}{
+		// The walk reaches the filesystem root: this row assumes no seat marker above the temp dir.
+		{"a seat root that cannot be found refuses", false, "the seat root cannot be found"},
+		{"a seat marker that cannot be read refuses", true, "cannot be read"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			if tc.markerDir {
+				if err := os.MkdirAll(filepath.Join(root, taskfile.SeatTaskDir, taskfile.ModeFile), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			called := false
+			err := fileModeBranchCheck(root, func(string, string) error { called = true; return nil })("origin/main")
+			if called || err == nil || !strings.Contains(err.Error(), tc.wantText) {
+				t.Fatalf("check = %v (check called %v), want a refusal containing %q", err, called, tc.wantText)
+			}
+		})
+	}
+	t.Run("a check refusal writes nothing", func(t *testing.T) {
+		t.Parallel()
+		root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+		refusal := errors.New("branch check refusal")
+		var taskDir string
+		check := fileModeBranchCheck(worktree, func(_, dir string) error { taskDir = dir; return refusal })
+		g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main"}
+		err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, check, func(done.Options) error { t.Errorf("the dolt submission ran"); return nil }, io.Discard, time.Unix(1, 0))
+		wantDir := filepath.Join(root, taskfile.SeatTaskDir)
+		if !errors.Is(err, refusal) || g.pushes != 0 || taskDir != wantDir {
+			t.Fatalf("runDoneWork = %v, pushes %d, task dir %q; want %v, no push, dir %q", err, g.pushes, taskDir, refusal, wantDir)
+		}
+		if _, statErr := os.Stat(filepath.Join(root, outbox.Dir, outbox.ResultFile)); !os.IsNotExist(statErr) {
+			t.Errorf("outbox result.json stat = %v, want nothing written", statErr)
+		}
+	})
+}
