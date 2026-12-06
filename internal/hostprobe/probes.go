@@ -143,6 +143,10 @@ type Probes struct {
 	// before the field decodes to nil, which a reader takes as unknown, not as
 	// a dump at the zero time.
 	ForgejoBackup *Field[ForgejoBackup] `json:"forgejo_backup"`
+	// BackupUpload is a pointer for the same reason as Launchd: a file written
+	// before the field decodes to nil, which a reader takes as unknown, not as
+	// uploads at the zero time.
+	BackupUpload *Field[BackupUpload] `json:"backup_upload"`
 	// DesktopPrune is a pointer for the same reason as Launchd: a file written
 	// before the field decodes to nil, which a reader takes as unknown, not as
 	// a cleanup at the zero time.
