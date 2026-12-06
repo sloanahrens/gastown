@@ -67,6 +67,10 @@ const runtimeTaskFile = runtimeTaskDir + "/TASK.md"
 // taskfile.FileMode reads to learn where the seat's task lives (gt-3qkaws).
 const runtimeModeFile = runtimeTaskDir + "/" + taskfile.ModeFile
 
+// runtimeWaiverFile is the waiver's name in runtimeTaskDir: the bead
+// description taskfile.WaiverFile names (gt-btubsc).
+const runtimeWaiverFile = runtimeTaskDir + "/" + taskfile.WaiverFile
+
 // SandboxTrackerPlaceholder is the value a tracker-routed sandbox's token file
 // holds when the spawn asks for a placeholder instead of the seat's real token;
 // the client sends it as its bearer value and the supervisor swaps in the real
@@ -89,8 +93,9 @@ type promptCommentStore interface {
 // prompt, so a missing one is an error. A rig or polecat name that is not one
 // path segment is an error too. A tracker-routed seat's archive also carries
 // its token file at .tracker/token (gt-p85pw.84), a spec with task text carries
-// it at .gt/task/TASK.md (gt-0ne2hw), and a files-mode spec carries the
-// file-mode marker beside it (gt-3qkaws). A files-mode spec with no task text
+// it at .gt/task/TASK.md (gt-0ne2hw), a files-mode spec carries the file-mode
+// marker beside it (gt-3qkaws), and a spec with a waiver carries it at
+// .gt/task/DELETES_BY_SPEC.md (gt-btubsc). A files-mode spec with no task text
 // is an error: its seat would read no assignment (gt-vcvu51).
 //
 // The spawn log, the renderer and the comment store are seams: the production
@@ -198,9 +203,10 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	// A files-mode profile also gets the marker taskfile.FileMode reads, so the
 	// seat learns its bead access from the archive alone (gt-3qkaws). Only
 	// files mode stages it: a dolt-mode or unset profile stages none, and the
-	// seat then reads dolt mode. The directory entry is staged once, for
-	// whichever of the two the spawn carries.
-	if len(spec.TaskFile) > 0 || filesMode {
+	// seat then reads dolt mode. A spawn that carries the bead's description as
+	// a waiver stages it too (gt-btubsc). The directory entry is staged once,
+	// for whichever of the three the spawn carries.
+	if len(spec.TaskFile) > 0 || filesMode || len(spec.WaiverFile) > 0 {
 		files = append(files, runtimeFile{runtimeTaskDir, nil, 0o755, true})
 	}
 	if len(spec.TaskFile) > 0 {
@@ -208,6 +214,9 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	}
 	if filesMode {
 		files = append(files, runtimeFile{runtimeModeFile, []byte(taskfile.ModeFiles), 0o444, false})
+	}
+	if len(spec.WaiverFile) > 0 {
+		files = append(files, runtimeFile{runtimeWaiverFile, spec.WaiverFile, 0o444, false})
 	}
 	// The bytes are kept by hash so a rejection can be joined to the prompt its
 	// author had (gt-js6di). A store failure is logged and never fails the spawn.

@@ -17,6 +17,10 @@ const (
 	// ModeFiles is the marker's value for a seat that reads its task from
 	// TASK.md rather than from its bead in Dolt.
 	ModeFiles = "files"
+	// WaiverFile is the seat's copy of the bead description when the bead
+	// carries the deletes-by-spec label; a file-mode seat reads it, because
+	// TASK.md carries no labels (gt-btubsc).
+	WaiverFile = "DELETES_BY_SPEC.md"
 )
 
 // FileMode reports whether the seat whose task directory is root is in file

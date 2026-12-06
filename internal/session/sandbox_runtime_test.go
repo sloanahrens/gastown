@@ -754,6 +754,53 @@ func TestRuntimeArchiveStagesTheTaskFile(t *testing.T) {
 	}
 }
 
+// A spawn that carries the bead's description as a waiver stages it at
+// .gt/task/DELETES_BY_SPEC.md; an empty one stages nothing (gt-btubsc).
+func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
+	t.Parallel()
+	town, work := openshellTown(t)
+	const waiverText = "The bead's description, carrying the deletes-by-spec claim (gt-btubsc).\n"
+	cases := []struct {
+		name       string
+		waiver     []byte
+		beadAccess string
+		wantEntry  bool
+	}{
+		{name: "waiver text", waiver: []byte(waiverText), wantEntry: true},
+		{name: "empty waiver text", waiver: []byte{}},
+		// A waiver alone creates the directory: no task text, no files marker.
+		{name: "waiver with no task text and no files mode", waiver: []byte(waiverText), beadAccess: config.SandboxBeadAccessDolt, wantEntry: true},
+	}
+	for _, tc := range cases {
+		// Not parallel: the subtests share one town and render the same
+		// system prompt into it.
+		t.Run(tc.name, func(t *testing.T) {
+			spec := openshellSpawn(town, work)
+			spec.Profile = Profile{BeadAccess: tc.beadAccess}
+			spec.WaiverFile = tc.waiver
+			entries := untarRuntime(t, openshellArchiveBytes(t, spec, sandboxTracker{}))
+
+			entry, ok := entries[runtimeWaiverFile]
+			if ok != tc.wantEntry {
+				t.Fatalf("the archive stages %s = %v, want %v", runtimeWaiverFile, ok, tc.wantEntry)
+			}
+			_, dirOK := entries[runtimeTaskDir+"/"]
+			if dirOK != tc.wantEntry {
+				t.Errorf("the archive stages %s/ = %v, want %v", runtimeTaskDir, dirOK, tc.wantEntry)
+			}
+			if !tc.wantEntry {
+				return
+			}
+			if entry.body != waiverText {
+				t.Errorf("%s = %q, want exactly the spec's waiver text", runtimeWaiverFile, entry.body)
+			}
+			if entry.mode != 0o444 {
+				t.Errorf("%s mode = %o, want 444", runtimeWaiverFile, entry.mode)
+			}
+		})
+	}
+}
+
 // A files-mode profile's archive carries .gt/task/MODE with ModeFiles, and a
 // dolt-mode or unset one carries no marker: the seat learns its bead access
 // from the archive alone and asks no bead (gt-3qkaws). The marker's body is the
