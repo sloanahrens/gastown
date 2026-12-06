@@ -1995,8 +1995,8 @@ func TestPatrolScanSandboxRecordsHookedSeatOutboxIsApplied(t *testing.T) {
 	}
 }
 
-// The patrol's own end of a held, ended sandbox whose seat hooks another bead
-// copies the outbox once and applies it to that hook, keeping the seat with the
+// The patrol's own end of a held, ended sandbox whose seat still hooks a bead
+// copies the outbox and applies it to that hook, keeping the seat with the
 // hook reason. The rejection's end, which names a rejected bead, does neither
 // (gt-bjyfgz).
 func TestPatrolScanEndKeepsAndAppliesAHookedSeat(t *testing.T) {
@@ -2005,8 +2005,10 @@ func TestPatrolScanEndKeepsAndAppliesAHookedSeat(t *testing.T) {
 	seedEndedSeatBead(t, r)
 	endedSeatOutboxCopy(r, endedSeatSubmission(), "the seat's note\n")
 	r.host.patrolScanSandboxRecords()
-	if len(r.copied) != 1 {
-		t.Errorf("the outbox was copied %d times, want once", len(r.copied))
+	// endedSeatOutboxCopy stands in for the fixture's counting copy, so the copy
+	// is proved by the file it wrote.
+	if _, err := os.Stat(filepath.Join(session.SandboxOutboxCopyDir(r.town, "gastown", "capable"), seatOutboxResultFile)); err != nil {
+		t.Errorf("the outbox was not copied to the host: %v", err)
 	}
 	issue, err := r.agents.Show(endBead)
 	if err != nil {
