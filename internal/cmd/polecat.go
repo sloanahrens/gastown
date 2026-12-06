@@ -500,7 +500,8 @@ type PolecatListItem struct {
 	ReuseStatus          string   `json:"reuse_status,omitempty"`
 	Blockers             []string `json:"blockers,omitempty"`
 	// SessionRunning is true when the seat's session is listed: for a sandbox
-	// seat its record exists in the sandbox registry and tmux inside is not asked (gt-kxlgzr).
+	// seat its record exists in the sandbox registry, tmux inside is not asked,
+	// and the patrol has not sampled its session gone (gt-kxlgzr, gt-6o9a9i).
 	SessionRunning   bool   `json:"session_running"`
 	Zombie           bool   `json:"zombie,omitempty"`
 	Foreign          bool   `json:"foreign,omitempty"`
@@ -956,11 +957,12 @@ func polecatListRigArgNote(all bool, args []string) string {
 
 // polecatListRunningLegend returns the legend line `gt polecat list` appends
 // when a row prints the filled session mark: the session is listed, and for a
-// sandbox seat its record exists while the tmux inside is not asked (gt-kxlgzr).
+// sandbox seat its record exists and the patrol has not sampled its session
+// gone (gt-kxlgzr, gt-6o9a9i).
 func polecatListRunningLegend(rows []PolecatListItem) string {
 	for _, p := range rows {
 		if p.SessionRunning {
-			return style.Success.Render("●") + " = session listed; for a sandbox seat its record exists and the session itself was not asked"
+			return style.Success.Render("●") + " = session listed; for a sandbox seat its record exists and the patrol has not sampled its session gone"
 		}
 	}
 	return ""
