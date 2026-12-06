@@ -365,7 +365,7 @@ the network:
 bd list --limit 1                   # the probe: succeeds if Dolt answers
 ```
 
-A seat in a sandbox has no route to Dolt, so a `bd` or `{{ cmd }} bead` call that fails
+A seat in a sandbox has no route to Dolt, so a `bd` call or a bead read that fails
 with a connection or permission error is a blocker for that one call and never a Dolt
 outage. Retry that call up to **3 times, about 10 seconds apart** (a first call right after
 a session starts can fail and the next succeed). If it still fails, go on with whatever
@@ -378,7 +378,7 @@ policy while Dolt is healthy. Do not poll the port with a shell loop, and do not
 refused shell connection, or a `{{ cmd }} dolt status` that disagrees with `bd`, as an outage.
 `bd` is the one authority.
 
-Never run `{{ cmd }} dolt` commands, and never restart Dolt.
+Never run a Dolt command (`{{ cmd }} dolt status` included), and never restart Dolt.
 
 Every `gt bead create`, `gt bead note`, `{{ cmd }} mail send` = 1 permanent Dolt commit.
 Use `{{ cmd }} nudge` (zero cost) instead of mail when possible.
