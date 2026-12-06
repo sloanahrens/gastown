@@ -56,29 +56,25 @@ func openshellSeatToken(t *testing.T, town string) string {
 // tracker joined it.
 func openshellDoltContract() map[string]string {
 	return map[string]string{
-		"GT_TOWN_ROOT":           "/sandbox/gt",
-		"GT_ROOT":                "/sandbox/gt",
-		"GT_RIG":                 openshellTestRig,
-		"GT_POLECAT":             openshellTestPolecat,
-		"GT_ROLE":                openshellTestRig + "/polecats/" + openshellTestPolecat,
-		"BD_ACTOR":               openshellTestRig + "/polecats/" + openshellTestPolecat,
-		"GT_SESSION_BACKEND":     BackendOpenShell,
-		"GT_TMUX_SOCKET":         "gt",
-		"BEADS_DOLT_SERVER_MODE": "1",
-		"BEADS_DOLT_SERVER_HOST": defaultControlPlaneHost,
-		"BEADS_DOLT_SERVER_PORT": "3307",
-		"DO_NOT_TRACK":           "1",
-		"DISABLE_AUTOUPDATER":    "1",
+		"GT_TOWN_ROOT":        "/sandbox/gt",
+		"GT_ROOT":             "/sandbox/gt",
+		"GT_RIG":              openshellTestRig,
+		"GT_POLECAT":          openshellTestPolecat,
+		"GT_ROLE":             openshellTestRig + "/polecats/" + openshellTestPolecat,
+		"BD_ACTOR":            openshellTestRig + "/polecats/" + openshellTestPolecat,
+		"GT_SESSION_BACKEND":  BackendOpenShell,
+		"GT_TMUX_SOCKET":      "gt",
+		"DO_NOT_TRACK":        "1",
+		"DISABLE_AUTOUPDATER": "1",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 	}
 }
 
 // openshellContractOnTracker is the Dolt contract plus the three tracker
 // variables, so the table below states exactly what the tracker adds. host is
-// the control-plane host the profile names, which is also the Dolt host.
+// the control-plane host the profile names, the one plain http may carry.
 func openshellContractOnTracker(url, host string) map[string]string {
 	env := openshellDoltContract()
-	env["BEADS_DOLT_SERVER_HOST"] = host
 	env["TRACKER_URL"] = url
 	env["TRACKER_ALLOW_HTTP_HOST"] = host
 	env["TRACKER_TOKEN_FILE"] = "/sandbox/.tracker/token"

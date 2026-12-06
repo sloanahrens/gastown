@@ -46,7 +46,6 @@ const (
 	sandboxCommonWork       = "/sandbox/gt/work" // the link each seat's worktree sits behind; the seat starts here (gt-f80lq2)
 	sandboxCacheDir         = "/tmp/gt-cache"    // the cache claim's mount point, outside /sandbox
 	dockerCacheDir          = "/sandbox/.cache"  // the docker cache volume's mount point
-	sandboxDoltPort         = "3307"
 	defaultControlPlaneHost = "host.docker.internal"
 	skeletonArchive         = "town-skel.tgz"
 	workspaceArchiveName    = "workspace.tgz"
@@ -1672,8 +1671,9 @@ func (b *openshellBackend) usesDockerVolumes() bool {
 }
 
 // contract is the environment the sandbox carries for the gt and bd it runs:
-// the in-sandbox town root, the identity and Dolt endpoint of this polecat,
-// and, for a rig the town routes to the tracker, that tracker's endpoint. A
+// the in-sandbox town root, the identity of this polecat, and, for a rig the
+// town routes to the tracker, that tracker's endpoint. The sandbox's Dolt
+// endpoint is not here: the town skeleton's .beads/metadata.json carries it. A
 // kubernetes profile that names the shared cache claim also points Go's two
 // caches into it. A Dolt rig's contract is otherwise unchanged.
 func (b *openshellBackend) contract(spec SpawnSpec, tracker sandboxTracker) map[string]string {
@@ -1690,12 +1690,9 @@ func (b *openshellBackend) contract(spec SpawnSpec, tracker sandboxTracker) map[
 		// in the sandbox derives its socket from the town path (/sandbox/gt), asks
 		// a server that is not there, and its tmux reads (the Stop hook's pane
 		// scan, among others) fail.
-		"GT_TMUX_SOCKET":                           SandboxTmuxSocket,
-		"BEADS_DOLT_SERVER_MODE":                   "1",
-		"BEADS_DOLT_SERVER_HOST":                   b.controlPlaneHost(),
-		"BEADS_DOLT_SERVER_PORT":                   sandboxDoltPort,
-		"DO_NOT_TRACK":                             "1",
-		"DISABLE_AUTOUPDATER":                      "1",
+		"GT_TMUX_SOCKET":      SandboxTmuxSocket,
+		"DO_NOT_TRACK":        "1",
+		"DISABLE_AUTOUPDATER": "1",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 	}
 	if b.profile.Driver == DriverKubernetes && b.profile.KubernetesCacheClaim != "" {
