@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/reconcile"
 )
@@ -58,6 +59,7 @@ func liveDaemon(t *testing.T, now time.Time) *Daemon {
 	return &Daemon{
 		config: &Config{TownRoot: town},
 		logger: log.New(io.Discard, "", 0),
+		clock:  clockwork.NewFakeClockAt(now),
 		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 			Reconciler: &config.ReconcilerConfig{},
 			ScheduledMaintenance: &ScheduledMaintenanceConfig{
@@ -122,6 +124,16 @@ func TestReconcilerLiveInputsWired(t *testing.T) {
 			},
 			want:    "archive=unknown! backup=ok gc:gastown=ok gc:hq=ok town_state=ok",
 			errText: "relative/archive"},
+		{name: "an archive file written during the pass reads ok with a later clock",
+			change: func(d *Daemon) {
+				archive := d.patrolConfig.Patrols.ScheduledMaintenance.ArchiveDir
+				at := now.Add(time.Second)
+				if err := os.Chtimes(filepath.Join(archive, "dolt-log-gt-20261125.csv.gz"), at, at); err != nil {
+					t.Fatal(err)
+				}
+				d.clock.(*clockwork.FakeClock).Advance(2 * time.Second)
+			},
+			want: "archive=ok backup=ok gc:gastown=ok gc:hq=ok town_state=ok"},
 		{name: "an unreadable gc state is an unknown gc",
 			change: func(d *Daemon) {
 				path := maintenanceGCStatePath(d.config.TownRoot)
