@@ -740,10 +740,10 @@ func writeTownSecretsManifest(read func(townRoot, commit string) ([]byte, error)
 	}
 	path := filepath.Join(townRoot, "gastown", secretsManifestRelPath)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("writing the town's secrets manifest %s: %w", path, err)
+		return fmt.Errorf("writing the town's secrets manifest %s from %s: %w", path, commit, err)
 	}
 	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
-		return fmt.Errorf("writing the town's secrets manifest %s: %w", path, err)
+		return fmt.Errorf("writing the town's secrets manifest %s from %s: %w", path, commit, err)
 	}
 	return nil
 }
