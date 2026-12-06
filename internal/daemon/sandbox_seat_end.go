@@ -837,6 +837,10 @@ type appliedSeatOutbox struct {
 	Digest    string `json:"digest"`
 	Escalated bool   `json:"escalated"`
 	Ready     bool   `json:"ready"`
+	// ReadFails counts consecutive passes whose origin read of the submission
+	// failed; ReadError is that read's last failure (gt-qmwe3r).
+	ReadFails int    `json:"read_fails,omitempty"`
+	ReadError string `json:"read_error,omitempty"`
 	// Pending names the writes the store refused, so a later pass makes those
 	// alone rather than repeating the notes and findings an earlier pass wrote.
 	// A record without it predates the field: only the two writes above are
@@ -947,6 +951,8 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 			Digest:    digest,
 			Escalated: applied.Escalated || decoded.Escalation == nil,
 			Ready:     applied.Ready || decoded.Submission == nil,
+			ReadFails: applied.ReadFails,
+			ReadError: applied.ReadError,
 			Pending:   applied.Pending,
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
@@ -975,13 +981,23 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	if readyErr == nil && errors.As(applyErr, &readErr) {
 		readyErr = readErr
 	}
-	h.recordAppliedSeatOutbox(rig, name, appliedSeatOutbox{
+	rec := appliedSeatOutbox{
 		Bead:      beadID,
 		Digest:    digest,
 		Escalated: store.escalationErr == nil,
 		Ready:     readyErr == nil,
+		ReadFails: applied.ReadFails,
+		ReadError: applied.ReadError, // a failed bead write leaves them as they were
 		Pending:   store.pending,
-	})
+	}
+	switch {
+	case readErr != nil:
+		rec.ReadFails++
+		rec.ReadError = readErr.Error()
+	case readyErr == nil:
+		rec.ReadFails, rec.ReadError = 0, ""
+	}
+	h.recordAppliedSeatOutbox(rig, name, rec)
 	if store.escalationErr != nil {
 		return outboxEscalationReason + ": " + store.escalationErr.Error()
 	}
@@ -1006,7 +1022,8 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 // that skips every write outside Pending (gt-s4gfph, gt-kj60e4).
 //
 // The ready retry reads origin again: origin's refusal settles the step and is
-// never asked twice, while a failed read or write keeps the seat (gt-e1sd0v).
+// never asked twice, while a failed read or write keeps the seat (gt-e1sd0v),
+// the failed read counted in the record for a later bead to raise (gt-qmwe3r).
 func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervisor.Seat, decoded outbox.Result, rec appliedSeatOutbox) string {
 	if !rec.Escalated {
 		if err := h.seatEndEscalate(beadID, seat.Address(), decoded.Escalation.Text); err != nil {
@@ -1019,16 +1036,28 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		err := outbox.MarkReady(store, beadID, who, decoded, h.submissionOrigin(rig, decoded))
 		var refusal *outbox.ReadyRefusal
+		var readErr *outbox.OriginReadError
 		switch {
 		case errors.As(err, &refusal):
 			// Origin's answer is final: the block is never written, and the
 			// record settles the step rather than asking again (gt-e1sd0v).
 			h.d.logger.Printf("sandbox seat end %s/%s: its submission gets no %s block: %v", rig, name, land.ReadyNoteMarker, err)
+			rec.ReadFails, rec.ReadError = 0, ""
+		case errors.As(err, &readErr):
+			// A failed read keeps the seat; the count says how many consecutive
+			// passes have failed it, so a later bead can raise them (gt-qmwe3r).
+			rec.ReadFails++
+			rec.ReadError = readErr.Error()
+			h.d.logger.Printf("sandbox seat end %s/%s: the origin read of its submission failed: %v", rig, name, err)
+			h.recordAppliedSeatOutbox(rig, name, rec)
+			return outboxReadyReason + ": " + err.Error()
 		case err != nil:
 			// The record keeps the ready write pending, so the next pass
 			// retries it; the escalation this pass filed stays recorded.
 			h.recordAppliedSeatOutbox(rig, name, rec)
 			return outboxReadyReason + ": " + err.Error()
+		default:
+			rec.ReadFails, rec.ReadError = 0, "" // the block is written, so no read is outstanding
 		}
 		rec.Ready = true
 	}
