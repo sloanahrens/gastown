@@ -1822,8 +1822,9 @@ func TestSpecDispatchSlingsFreshWithoutAResumeLine(t *testing.T) {
 	}
 }
 
-// TestSpecDispatchSizeOkRework: a size-ok rework is slung onto its kept
-// branch and held for splitting when it has none (gt-df6pa4).
+// TestSpecDispatchSizeOkRework: a rework is slung onto the branch its last
+// rejection names when it is on origin, and a size-ok rework is held for
+// splitting when it has no kept branch (gt-df6pa4, gt-3wrd9x).
 func TestSpecDispatchSizeOkRework(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/mica/gt-a+mu1"
@@ -1888,16 +1889,63 @@ func TestSpecDispatchSizeOkRework(t *testing.T) {
 		}
 	})
 
-	t.Run("a rework without size-ok behaves as before", func(t *testing.T) {
-		t.Parallel()
-		s := sizeOkRework(rejection(branch))
+	// reworkOnly is a rework without size-ok: no split hold applies to it.
+	reworkOnly := func(notes string) specdispatch.Spec {
+		s := sizeOkRework(notes)
 		s.Labels = []string{land.LabelRework}
+		return s
+	}
+
+	t.Run("a rework without size-ok whose last rejection names a branch on origin is resumed", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(reworkOnly(rejection(branch)))
+		f.originBranches["gastown/"+branch] = true
+
+		r := runSpecDispatchCycle(f.env())
+		if got := strings.Join(f.slungResume, "|"); got != branch {
+			t.Fatalf("slung %v resume %q, want the rejection branch %q", f.slung, got, branch)
+		}
+		if len(r.Dispatched) != 1 || !strings.Contains(r.Dispatched[0].Line, "resumed "+branch) {
+			t.Fatalf("dispatched = %+v, want the line to name the resumed branch", r.Dispatched)
+		}
+	})
+
+	t.Run("a rework without size-ok whose branch is gone is slung fresh", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(reworkOnly(rejection(branch)))
+
+		r := runSpecDispatchCycle(f.env())
+		if len(f.slung) != 1 || f.slungResume[0] != "" {
+			t.Fatalf("slung %v resume %v, want a fresh sling: the branch is gone", f.slung, f.slungResume)
+		}
+		if len(r.Dispatched) != 1 || !strings.Contains(r.Dispatched[0].Line, "resume branch "+branch+" gone") {
+			t.Fatalf("dispatched = %+v, want the line to name the gone branch", r.Dispatched)
+		}
+	})
+
+	t.Run("a resume_branch note wins over the rejection block", func(t *testing.T) {
+		t.Parallel()
+		const recorded = "polecat/mica/gt-a+mu2"
+		f := newFakeSpecTown(reworkOnly(patrolscan.ResumeBranchNote(recorded) + "\n" + rejection(branch)))
+		f.originBranches["gastown/"+recorded] = true
+		f.originBranches["gastown/"+branch] = true
+
+		runSpecDispatchCycle(f.env())
+		if got := strings.Join(f.slungResume, "|"); got != recorded {
+			t.Fatalf("slung %v resume %q, want the resume_branch note's %q", f.slung, got, recorded)
+		}
+	})
+
+	t.Run("a bead without rework ignores its rejection block", func(t *testing.T) {
+		t.Parallel()
+		s := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
+		s.Notes = rejection(branch)
 		f := newFakeSpecTown(s)
 		f.originBranches["gastown/"+branch] = true
 
 		r := runSpecDispatchCycle(f.env())
 		if len(f.slung) != 1 || f.slungResume[0] != "" {
-			t.Fatalf("slung %v resume %v, want today's fresh sling: no resume_branch note", f.slung, f.slungResume)
+			t.Fatalf("slung %v resume %v, want today's fresh sling: no rework, no resume branch", f.slung, f.slungResume)
 		}
 		if len(r.Dispatched) != 1 || strings.Contains(r.Dispatched[0].Line, "resum") {
 			t.Fatalf("dispatched = %+v, want no resume note", r.Dispatched)
