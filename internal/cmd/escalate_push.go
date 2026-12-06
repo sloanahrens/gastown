@@ -14,33 +14,38 @@ type escalatePushGit interface {
 	Push(remote, branch string, force bool) error
 }
 
+// escalatePushUnread is the line for a branch that cannot be named to push.
+const escalatePushUnread = "the escalated branch could not be read, so its commits may exist only in the sandbox"
+
 // pushEscalatedBranch pushes a file-mode seat's branch to origin before it
 // escalates, so the sandbox is not the only copy of the seat's commits. It
 // answers "" when the branch was pushed (never forced) or is the remote's
 // default branch; otherwise it answers the line the escalation text carries.
 func pushEscalatedBranch(g escalatePushGit) string {
 	branch, err := g.CurrentBranch()
-	if err != nil {
-		return fmt.Sprintf("the escalated branch could not be read (%v)", err)
-	}
-	if branch == "" || branch == "HEAD" {
-		return "the escalated branch could not be read (empty or detached)"
+	if err != nil || branch == "" || branch == "HEAD" {
+		return escalatePushUnread
 	}
 	if branch == g.RemoteDefaultBranch() {
 		return ""
 	}
 	if err := g.Push("origin", branch, false); err != nil {
-		return fmt.Sprintf("the escalated branch %s could not be pushed (%s); the sandbox holds the only copy of its commits", branch, pushErrorText(err))
+		return fmt.Sprintf("git push of %s was refused (%s)", branch, pushExitStatus(err))
 	}
 	return ""
 }
 
-// pushErrorText is the error's message alone, dropping a refused push's
-// captured stdout, which the escalation line must not repeat (gt-yxicfw).
-func pushErrorText(err error) string {
+// pushExitStatus is git's exit status for a failed push, read from the
+// *git.GitError the push returns. It never reads the error's text: GitError
+// and a push's error both render captured stdout or stderr, which the
+// escalation line must not carry (gt-yxicfw).
+func pushExitStatus(err error) string {
 	var ge *git.GitError
 	if errors.As(err, &ge) {
-		return ge.Error()
+		var coded interface{ ExitCode() int }
+		if errors.As(ge.Err, &coded) {
+			return fmt.Sprintf("exit status %d", coded.ExitCode())
+		}
 	}
-	return err.Error()
+	return "no exit status"
 }

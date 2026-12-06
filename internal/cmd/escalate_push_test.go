@@ -9,60 +9,83 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 )
 
+const (
+	escalatePushSeat    = "polecat/capable/gt-yxicfw"
+	escalatePushHookOut = "hook: no pushes today"
+	escalatePushGitErr  = "error: failed to push some refs"
+)
+
 type pushCall struct {
 	remote, branch string
 	force          bool
 }
 
-type fakeEscalatePushGit struct {
+// fakePushGit is a hand-written escalatePushGit that records each push.
+type fakePushGit struct {
 	branch, defaultBranch string
-	branchErr, pushErr    error
+	branchErr             error
 	pushes                []pushCall
 }
 
-func (f *fakeEscalatePushGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
-func (f *fakeEscalatePushGit) RemoteDefaultBranch() string    { return f.defaultBranch }
-func (f *fakeEscalatePushGit) Push(remote, branch string, force bool) error {
+func (f *fakePushGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
+func (f *fakePushGit) RemoteDefaultBranch() string    { return f.defaultBranch }
+func (f *fakePushGit) Push(remote, branch string, force bool) error {
 	f.pushes = append(f.pushes, pushCall{remote, branch, force})
-	return f.pushErr
+	return nil
+}
+
+// pushExitErr is a runner's error for a git call that exited with a status.
+type pushExitErr int
+
+func (e pushExitErr) Error() string { return "exited" }
+func (e pushExitErr) ExitCode() int { return int(e) }
+
+// refusedPushGit is a real *git.Git whose pushes are refused as git refuses
+// one: a pre-push hook's stdout, git's stderr, exit status 1. The seat's branch
+// is answered for rev-parse; every other call answers nothing, so the default
+// branch falls back to its own default.
+func refusedPushGit(t *testing.T) *git.Git {
+	return git.NewGitWithExec(t.TempDir(), func(c git.ExecCall) (string, string, error) {
+		args := c.Args()
+		switch {
+		case args[0] == "push":
+			return escalatePushHookOut, escalatePushGitErr, pushExitErr(1)
+		case args[0] == "rev-parse" && args[1] == "--abbrev-ref":
+			return escalatePushSeat, "", nil
+		}
+		return "", "", nil
+	})
 }
 
 func TestPushEscalatedBranch(t *testing.T) {
 	t.Parallel()
-	const seat = "polecat/capable/gt-yxicfw"
-	const hook = "hook: no pushes today"
-	// A refused push's message carries the pre-push hook's captured stdout and
-	// unwraps to the *git.GitError holding git's own summary, as git.Push's does.
-	refused := errors.Join(&git.GitError{Command: "push", Stderr: "error: failed to push some refs"}, errors.New(hook))
 	tests := []struct {
 		name       string
-		g          *fakeEscalatePushGit
-		want       []string
+		g          escalatePushGit
+		want       string // a substring of the answer; "" means the answer is empty
 		wantPushes []pushCall
 	}{
-		{"pushed once", &fakeEscalatePushGit{branch: seat, defaultBranch: "main"}, nil, []pushCall{{"origin", seat, false}}},
-		{"push refused", &fakeEscalatePushGit{branch: seat, defaultBranch: "main", pushErr: refused}, []string{seat, "failed to push some refs", "only copy"}, []pushCall{{"origin", seat, false}}},
-		{"default branch", &fakeEscalatePushGit{branch: "main", defaultBranch: "main"}, nil, nil},
-		{"unreadable branch", &fakeEscalatePushGit{defaultBranch: "main", branchErr: errors.New("not a repo")}, []string{"could not be read", "not a repo"}, nil},
-		{"empty branch name", &fakeEscalatePushGit{defaultBranch: "main"}, []string{"could not be read"}, nil},
+		{"pushed once", &fakePushGit{branch: escalatePushSeat, defaultBranch: "main"}, "", []pushCall{{"origin", escalatePushSeat, false}}},
+		{"push refused", refusedPushGit(t), "git push of " + escalatePushSeat + " was refused (exit status 1)", nil},
+		{"default branch", &fakePushGit{branch: "main", defaultBranch: "main"}, "", nil},
+		{"unreadable branch", &fakePushGit{defaultBranch: "main", branchErr: errors.New("not a repo")}, "may exist only in the sandbox", nil},
+		{"empty branch name", &fakePushGit{defaultBranch: "main"}, "may exist only in the sandbox", nil},
+		{"detached HEAD", &fakePushGit{branch: "HEAD", defaultBranch: "main"}, "may exist only in the sandbox", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := pushEscalatedBranch(tt.g)
-			if tt.want == nil && got != "" {
-				t.Errorf("answer = %q, want empty", got)
+			if (tt.want == "") != (got == "") || !strings.Contains(got, tt.want) {
+				t.Errorf("answer = %q, want it to contain %q", got, tt.want)
 			}
-			for _, want := range tt.want {
-				if !strings.Contains(got, want) {
-					t.Errorf("answer %q lacks %q", got, want)
+			for _, captured := range []string{escalatePushHookOut, escalatePushGitErr} {
+				if strings.Contains(got, captured) {
+					t.Errorf("answer %q carries captured git output %q", got, captured)
 				}
 			}
-			if strings.Contains(got, hook) {
-				t.Errorf("answer %q repeats the hook's captured stdout", got)
-			}
-			if !reflect.DeepEqual(tt.g.pushes, tt.wantPushes) {
-				t.Errorf("pushes = %+v, want %+v", tt.g.pushes, tt.wantPushes)
+			if f, ok := tt.g.(*fakePushGit); ok && !reflect.DeepEqual(f.pushes, tt.wantPushes) {
+				t.Errorf("pushes = %+v, want %+v", f.pushes, tt.wantPushes)
 			}
 		})
 	}
