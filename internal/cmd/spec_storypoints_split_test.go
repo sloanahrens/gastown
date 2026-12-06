@@ -845,6 +845,48 @@ func TestSplitLabelStaleOnWeakRung(t *testing.T) {
 	}
 }
 
+// TestSpecSplitStaleSizeOkRework is gt-clqup4: a split label the route added to a
+// size-ok rework is stale whatever estimate it carries, so the tick drops it and
+// the bead is offered to dispatch again, and its line and note say the bead is a
+// size-ok rework. A person's split label, size-ok without rework, and a trigger
+// of 0 are not stale. The estimates are over the trigger, so only the size-ok
+// rule can make a row stale.
+func TestSpecSplitStaleSizeOkRework(t *testing.T) {
+	t.Parallel()
+	t.Run("the line and note name size-ok", func(t *testing.T) {
+		t.Parallel()
+		labels := []string{specdispatch.SplitLabel, specSplitAutoLabel, land.LabelRework, specdispatch.SizeOkLabel, "sp-minutes:12.8", "sp-rung:all"}
+		if line := specSplitStaleLine("gt-a", labels, 10); !strings.Contains(line, "size-ok") || strings.Contains(line, "under the") {
+			t.Errorf("line = %q, want it to name size-ok and not an estimate under the trigger", line)
+		}
+		if note := specSplitStaleNote(labels, 10); !strings.Contains(note, "size-ok") || strings.Contains(note, "under the") {
+			t.Errorf("note = %q, want it to name size-ok and not an estimate under the trigger", note)
+		}
+	})
+	for _, tc := range []struct {
+		name    string
+		labels  []string
+		trigger float64
+		want    bool
+	}{
+		{"an auto-held size-ok rework over the trigger",
+			[]string{specdispatch.SplitLabel, specSplitAutoLabel, land.LabelRework, specdispatch.SizeOkLabel, "sp-minutes:12.8", "sp-rung:all"}, 10, true},
+		{"a person's split label on a size-ok rework",
+			[]string{specdispatch.SplitLabel, land.LabelRework, specdispatch.SizeOkLabel, "sp-minutes:12.8", "sp-rung:all"}, 10, false},
+		{"size-ok without rework",
+			[]string{specdispatch.SplitLabel, specSplitAutoLabel, specdispatch.SizeOkLabel, "sp-minutes:12.8", "sp-rung:all"}, 10, false},
+		{"a size-ok rework with the trigger off",
+			[]string{specdispatch.SplitLabel, specSplitAutoLabel, land.LabelRework, specdispatch.SizeOkLabel, "sp-minutes:12.8", "sp-rung:all"}, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := specSplitLabelStale(tc.labels, tc.trigger); got != tc.want {
+				t.Errorf("specSplitLabelStale(%v, %v) = %v, want %v", tc.labels, tc.trigger, got, tc.want)
+			}
+		})
+	}
+}
+
 // splitStaleNotes returns the stale-drop notes the tick left on a fake town's
 // bead.
 func splitStaleNotes(f *fakeSpecTown, id string) []string {
