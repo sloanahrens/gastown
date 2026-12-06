@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -161,6 +162,7 @@ func clusterRollDepsFor(townRoot string, exec podExec, seam runnerRollRunsSeam, 
 			kubectl:     realRunFunc(),
 			rolloutWait: rolloutWait,
 			out:         out,
+			notes:       os.Stderr,
 		},
 		store:       store,
 		holdPath:    filepath.Join(townRoot, runnerroll.LandingHoldName),
@@ -392,6 +394,9 @@ type clusterRollApplier struct {
 	// rolloutWait bounds each Deployment's rollout status wait.
 	rolloutWait time.Duration
 	out         io.Writer
+	// notes takes the recorded-flags line, printed before the hold; nil prints
+	// nothing, so a test that does not set it sees the roll's output unchanged.
+	notes io.Writer
 }
 
 // Name names the target in the roll's messages.
@@ -430,6 +435,11 @@ func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 	}
 	if !ok {
 		return k8sdaemon.Manifests{}, fmt.Errorf("no live render has recorded its flags at %s, so there is no render to apply; run a live render with --record-flags first", recordPath)
+	}
+	// Written before the hold, so a roll about to render from a stale record
+	// shows which file it read and how old it was in its first line (gt-06mbjc).
+	if a.notes != nil && a.render.stat != nil {
+		fmt.Fprintln(a.notes, recordedFlagsNote(recordPath, a.render.stat))
 	}
 	// The record is under the root this function just found, so the values
 	// assembly takes that same root rather than a second lookup.
