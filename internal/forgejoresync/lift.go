@@ -85,6 +85,9 @@ type Resync struct {
 	RemoveAll func(path string) error
 	// work is the scratch directory the fetch stage made; Run removes it on every path.
 	work string
+	// gitToken is the broker's token, kept for the Forgejo git calls. Run sets it only when the
+	// token came from the broker; a stand-in token leaves it empty.
+	gitToken forgejoprov.Secret
 }
 
 // LiftProtection removes the protection rule on MainBranch so the admin push
