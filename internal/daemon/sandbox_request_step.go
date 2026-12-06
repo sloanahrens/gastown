@@ -19,7 +19,7 @@ const sandboxRequestStepTimeout = 30 * time.Second
 
 // sandboxRequestStep runs the request pass once for this heartbeat. The pass is
 // built fresh each time, so its seams are read when it runs; only the seats it
-// has lowered are kept on the daemon, so a seat is lowered once across heartbeats.
+// has lowered or refused are kept on the daemon, so each is acted on once.
 func (d *Daemon) sandboxRequestStep() {
 	host := &patrolScanHost{d: d, sandboxEndedMarker: d.sandboxRequestEndedMarker}
 	kubeconfig := diskMaintKubeconfig(d.config.TownRoot, d.diskMaintenanceSeams().getenv)
@@ -29,7 +29,7 @@ func (d *Daemon) sandboxRequestStep() {
 		marker:  host.sandboxEndedMarkerSet,
 		lower: func(rec session.SandboxRecord) error {
 			if !d.sandboxRequestSeatSession(rec) {
-				return fmt.Errorf("sandbox record names session %q, which is not a seat session of rig %q", rec.Session, rec.Rig)
+				return fmt.Errorf("%w: sandbox record names session %q, which is not a seat session of rig %q", errSandboxRequestRefused, rec.Session, rec.Rig)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), sandboxRequestStepTimeout)
 			defer cancel()
@@ -37,9 +37,11 @@ func (d *Daemon) sandboxRequestStep() {
 		},
 		logf:    d.sandboxRequestLogf,
 		lowered: d.sandboxRequestLowered,
+		refused: d.sandboxRequestRefused,
 	}
 	pass.run()
 	d.sandboxRequestLowered = pass.lowered
+	d.sandboxRequestRefused = pass.refused
 }
 
 // sandboxRequestRecords lists the town's sandbox records. A record that cannot

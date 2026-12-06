@@ -138,6 +138,8 @@ type Daemon struct {
 	// request step has lowered, so a later heartbeat does not lower them again
 	// (gt-y3lxve).
 	sandboxRequestLowered map[string]bool
+	// sandboxRequestRefused remembers the seats refused for a name no retry can fix (gt-dg31ij).
+	sandboxRequestRefused map[string]bool
 
 	// movedOnCursor is the rig/name of the last kept record the moved-on pass
 	// read, so the next tick starts after it and a kept record cannot spend
