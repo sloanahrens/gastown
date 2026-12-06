@@ -1608,7 +1608,7 @@ func TestWorkerCarriesAStillRunningGateToTheNextAttempt(t *testing.T) {
 			h.w.Escalate = func(string, string, string) { escalations.Add(1) }
 			h.lander.fn = func(n int, _ land.Work) (land.Result, error) { return land.Result{}, tc.errs[n-1] }
 			// A still-running error parks the bead; the park ending lets the next
-			// pass land it, with the pending SHA still on the bead.
+			// pass try again, with the pending SHA still on the bead.
 			for i, want := range tc.want {
 				h.w.Pass(context.Background())
 				if len(h.lander.calls) != i+1 {
