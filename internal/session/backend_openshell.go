@@ -750,9 +750,10 @@ func waitFor(ctx context.Context, d time.Duration) error {
 }
 
 // pushToForgejo pushes branch from the rig's bare repo to origin (Forgejo).
-// workDir is the seat's host worktree; it is not used yet.
+// workDir is the seat's host worktree, where a rejected push moves a superseded
+// host branch to origin's tip.
 func pushToForgejo(bareRepo, workDir, branch string) error {
-	return pushOrAcceptRemoteAhead(git.NewGitWithDir(bareRepo, ""), branch)
+	return pushOrAcceptRemoteAhead(git.NewGitWithDir(bareRepo, ""), workDir, branch)
 }
 
 // pushGit is the part of *git.Git the push step uses.
@@ -795,16 +796,18 @@ func isNonFastForwardRejection(err error) bool {
 // gt-mqxa26). Every accepted outcome records the host head as the published tip
 // at refs/gt/published/<branch> so a later push can tell a superseded host tip
 // from a lost one; a failed record is reported on stderr, never failing the
-// push (gt-iiwpry).
-func pushOrAcceptRemoteAhead(g pushGit, branch string) error {
-	return pushOrAcceptRemoteAheadTo(g, branch, os.Stderr)
+// push (gt-iiwpry). A diverged host branch whose published tip origin has since
+// replaced is moved to origin's tip in workDir, the old tip kept at a backup ref
+// (gt-bcizpl).
+func pushOrAcceptRemoteAhead(g pushGit, workDir, branch string) error {
+	return pushOrAcceptRemoteAheadTo(g, workDir, branch, os.Stderr)
 }
 
-// pushOrAcceptRemoteAheadTo is pushOrAcceptRemoteAhead with the writer a failed
-// published-tip record is reported to, so a test reads the line it writes
-// instead of replacing the process's os.Stderr.
-func pushOrAcceptRemoteAheadTo(g pushGit, branch string, warn io.Writer) error {
-	if err := pushAfterRefusal(g, branch, g.Push("origin", branch, false), true); err != nil {
+// pushOrAcceptRemoteAheadTo is pushOrAcceptRemoteAhead with the writer its
+// lines are reported to, so a test reads them instead of replacing the
+// process's os.Stderr.
+func pushOrAcceptRemoteAheadTo(g pushGit, workDir, branch string, warn io.Writer) error {
+	if err := pushAfterRefusal(g, hostWorktree(workDir), branch, g.Push("origin", branch, false), true, warn); err != nil {
 		return err
 	}
 	if err := markPublished(g, branch); err != nil {
@@ -820,11 +823,23 @@ func pushOrAcceptRemoteAheadTo(g pushGit, branch string, warn io.Writer) error {
 	return nil
 }
 
+// hostWorktree is the git handle for the seat's host worktree, or nil when
+// workDir is empty so the push falls through to the divergence refusal as
+// before. The handle runs git in workDir itself: a host worktree is not a bare
+// repo, so naming it with --git-dir would be read as a missing repository.
+func hostWorktree(workDir string) hostBranchGit {
+	if workDir == "" {
+		return nil
+	}
+	return git.NewGit(workDir)
+}
+
 // pushAfterRefusal classifies a push origin refused, pushErr, against the head
-// origin holds now. mayRetry allows one plain retry when the local head is ahead;
-// the classification of a refused retry runs with mayRetry false, so a local head
+// origin holds now. host is the seat's host worktree, or nil when the push has
+// none. mayRetry allows one plain retry when the local head is ahead; the
+// classification of a refused retry runs with mayRetry false, so a local head
 // that is still ahead is refused rather than pushed a third time (gt-mqr7w1).
-func pushAfterRefusal(g pushGit, branch string, pushErr error, mayRetry bool) error {
+func pushAfterRefusal(g pushGit, host hostBranchGit, branch string, pushErr error, mayRetry bool, warn io.Writer) error {
 	if pushErr == nil {
 		return nil
 	}
@@ -853,7 +868,7 @@ func pushAfterRefusal(g pushGit, branch string, pushErr error, mayRetry bool) er
 		if !mayRetry {
 			return fmt.Errorf("branch %s is ahead of origin, and origin refused its plain push again; nothing is forced: %s", branch, refusalLine(pushErr.Error()))
 		}
-		return pushAfterRefusal(g, branch, g.Push("origin", branch, false), false)
+		return pushAfterRefusal(g, host, branch, g.Push("origin", branch, false), false, warn)
 	}
 	// A sandbox rebases and pushes its branch, so the host can hold commits that
 	// origin has under other shas. Origin is the truth for a sandbox seat: the
@@ -865,6 +880,18 @@ func pushAfterRefusal(g pushGit, branch string, pushErr error, mayRetry bool) er
 	if out, err := g.Cherry(remote, local); err == nil && strings.TrimSpace(out) != "" && git.CountCherryUnmergedCommits(out) == 0 {
 		fmt.Fprintf(os.Stderr, "branch %s: local %s, origin %s: local commits are on origin by patch identity; nothing to push\n", branch, local, remote)
 		return nil
+	}
+	// A seat restarted after its rework rebased and pushed the branch: the host
+	// tip that was published is not on origin's history any more, so origin holds
+	// the branch's successor and moving the host branch to it loses no host-only
+	// commit (gt-bcizpl). A host head past the published tip, a missing published
+	// ref, a dirty worktree or a failed move falls through to the refusal below.
+	if host != nil && hostTipSuperseded(g, branch, local) {
+		if err := fastForwardHost(host, branch, local, remote); err == nil {
+			fmt.Fprintf(warn, "branch %s: host %s was published and origin's %s replaced it; the host branch was moved to origin's tip, the old tip kept at %s\n",
+				branch, shortSHA(local), shortSHA(remote), supersededRef(branch, local))
+			return nil
+		}
 	}
 	d, err := divergenceOf(g, branch, local, remote)
 	if err != nil {
@@ -951,6 +978,15 @@ type hostBranchGit interface {
 // The production caller hands in *git.Git.
 var _ hostBranchGit = (*git.Git)(nil)
 
+// shortSHA is the first 12 hex digits of sha, the length a line naming a commit
+// prints it at.
+func shortSHA(sha string) string { return sha[:min(12, len(sha))] }
+
+// supersededRef is the ref a superseded host tip is kept at.
+func supersededRef(branch, local string) string {
+	return "refs/gt/superseded/" + branch + "/" + shortSHA(local)
+}
+
 // fastForwardHost moves branch in the host worktree from local to remote, the tip
 // Forgejo holds, keeping local at refs/gt/superseded/<branch>/<local[:12]> first
 // and never pushing. A worktree that is dirty or cannot be read is refused before
@@ -961,7 +997,7 @@ func fastForwardHost(h hostBranchGit, branch, local, remote string) error {
 	if err != nil || dirty {
 		return fmt.Errorf("branch %s: the host worktree has uncommitted changes or could not be read, so it is not reset to origin's tip %s", branch, remote)
 	}
-	backup := "refs/gt/superseded/" + branch + "/" + local[:min(12, len(local))]
+	backup := supersededRef(branch, local)
 	if err := h.UpdateRef(backup, local); err != nil {
 		return fmt.Errorf("branch %s: back up the superseded host tip %s at %s: %w", branch, local, backup, err)
 	}
