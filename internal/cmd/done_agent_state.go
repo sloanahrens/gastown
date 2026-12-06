@@ -408,8 +408,9 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	// good — one leaked root per scheduled run, hourly, until the store held 35
 	// (gt-x1d8s). The terminal-bead check is gt-mddzp's, for the same reason.
 	// A workflow step's DEFERRED exit is a completion, not a pause, so the block
-	// below still owns that case.
-	if hookedBeadID != "" && exitType == done.ExitDeferred && !isWorkflowStep {
+	// below still owns that case. A file-mode seat skips this block too, having
+	// no route to Dolt: its deferred turn ends through the outbox (gt-ndl59j).
+	if hookedBeadID != "" && exitType == done.ExitDeferred && !isWorkflowStep && !fileModeSeatCwd(cwd) {
 		hookBd, _, _ := done.RoutedIssueBeadsIn(beadsPath, hookedBeadID, e.sourceOpener())
 		hookedBead, hookedErr := hookBd.Show(hookedBeadID)
 		switch {

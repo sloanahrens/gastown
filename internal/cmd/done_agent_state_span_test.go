@@ -276,6 +276,45 @@ func TestEscalatedDoneInAFileModeSeatTouchesNoBead(t *testing.T) {
 	}
 }
 
+// TestDeferredDoneInAFileModeSeatTouchesNoBead: a seat has no route to Dolt, so
+// its DEFERRED exit reads no bead and the turn still ends; a host session still
+// reads the hooked bead and refuses the turn when the read fails (gt-ndl59j).
+func TestDeferredDoneInAFileModeSeatTouchesNoBead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		seat      bool
+		wantErr   bool
+		wantShows int
+	}{
+		{"a file-mode seat", true, false, 0},
+		{"a host session", false, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := escalatedTown(t)
+			db := beadsfake.New(beadsfake.WithPrefix("gt"))
+			seedEscalatedBead(db)
+			failing := &beadCallCounter{Client: showFailingBeads{Client: db}, id: "gt-blocked"}
+			cwd := filepath.Join(townRoot, "gastown")
+			if tc.seat {
+				_, cwd = newDoneFileSeat(t, taskfile.ModeFiles)
+			}
+
+			_, err := updateAgentStateOnDoneIn(submittedSpanEnv(failing), cwd, townRoot, done.ExitDeferred, "gt-blocked", beads.AgentFieldUpdates{})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("deferred gt done error = %v, want an error = %t", err, tc.wantErr)
+			}
+			if tc.wantErr && !strings.Contains(err.Error(), "resolving hooked bead") {
+				t.Errorf("error = %v, want it to name resolving the hooked bead", err)
+			}
+			if failing.shows != tc.wantShows {
+				t.Errorf("gt-blocked Show calls = %d, want %d", failing.shows, tc.wantShows)
+			}
+		})
+	}
+}
+
 // TestCompletedDoneWritesNoSecondEnd: a repeated gt done on the same submitted
 // bead finds the attempt already closed, so it leaves the log alone instead of
 // appending an end pair every run.
