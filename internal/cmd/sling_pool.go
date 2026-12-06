@@ -1018,6 +1018,8 @@ type poolSeatBeadRead struct {
 	// record the batch holds rather than reading it a second time (gt-7ce4d8).
 	record     seatfacts.Facts
 	recordRead bool
+	// workSubmitted: the assigned work is gt:ready-to-land and the hook is not live (gt-7215ia).
+	workSubmitted bool
 }
 
 // poolReadSeatBeads reads and folds the beads one seat read decides from — the
@@ -1094,14 +1096,18 @@ func poolReadSeatBeads(townRoot, rigName, polecatName string, reads poolSeatRead
 	if hookErr == nil && hookIssue != nil && !polecat.IsSubmittedWork(hookIssue) && polecat.IsHookActiveStatus(hookIssue.Status) {
 		hookedBead = hookBead
 	}
+	// A failed assigned-work read is not submitted: its evidence has Submitted
+	// false, so the seat is not submitted (gt-7215ia).
+	workSubmitted := assigned.Submitted && hd.Blocker == ""
 	return poolSeatBeadRead{
-		fields:     fields,
-		facts:      facts,
-		hint:       hint,
-		hookBead:   hookBead,
-		hd:         hd,
-		held:       held,
-		hookedBead: hookedBead,
+		fields:        fields,
+		facts:         facts,
+		hint:          hint,
+		hookBead:      hookBead,
+		hd:            hd,
+		held:          held,
+		hookedBead:    hookedBead,
+		workSubmitted: workSubmitted,
 	}, bd, nil
 }
 
