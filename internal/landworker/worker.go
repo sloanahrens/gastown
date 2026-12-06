@@ -410,6 +410,9 @@ type beadState struct {
 	// an infrastructure failure, and a pass that consumed no stored verdict,
 	// resets it.
 	ciSilences int
+	// pendingGate is the SHA of a gate the previous landing left running, handed
+	// on as Work.PendingGate; in memory, so a restart runs a fresh gate (gt-bbh235).
+	pendingGate string
 	// escalated marks that this run of failures has raised an escalation
 	// through any rule, so a lint timeout or a CI silence that escalated at
 	// the same count does not escalate again through the general rule.
@@ -1626,11 +1629,21 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	if timeout <= 0 {
 		timeout = DefaultLandTimeout
 	}
+	// A gate the previous landing left running hands its SHA on (gt-bbh235).
+	work.PendingGate = w.bead(work.BeadID).pendingGate
 	lctx, cancel := context.WithTimeout(ctx, timeout)
 	res, err := w.Lander.Land(lctx, work)
 	cancel()
 
 	st := w.bead(work.BeadID)
+	// A still-running gate keeps its SHA for the next landing; any other outcome
+	// consumed or replaced it.
+	st.pendingGate = ""
+	var still *land.StillRunningError
+	if errors.As(err, &still) {
+		st.pendingGate = still.SHA
+		w.logf("gate for %s still running at %s (run %d) after the wait; the next attempt reads its verdict before pushing", work.BeadID, short(still.SHA), still.RunID)
+	}
 	_, wasRepair := w.pendingRepair[work.BeadID]
 	// Only a new landing carries the label's request: a repair finishes a
 	// landing an earlier pass already accounted for (gt-3qmv4.2).

@@ -1584,6 +1584,48 @@ func TestClassifyCISilenceIsInfrastructure(t *testing.T) {
 	}
 }
 
+// TestWorkerCarriesAStillRunningGateToTheNextAttempt: a gate left running hands
+// its SHA to the bead's next landing as Work.PendingGate, any other outcome
+// clears it, and the error is not counted as a CI silence (gt-bbh235).
+func TestWorkerCarriesAStillRunningGateToTheNextAttempt(t *testing.T) {
+	t.Parallel()
+	running := func(sha string) error { return &land.StillRunningError{SHA: sha, RunID: 7} }
+	for _, tc := range []struct {
+		name string
+		errs []error // nil lands
+		want []string
+	}{
+		{"carried", []error{running("abc"), nil}, []string{"", "abc"}},
+		{"cleared after a landing", []error{running("abc"), nil, nil}, []string{"", "abc", ""}},
+		{"not a CI silence", []error{running("abc")}, []string{""}},
+		{"still running after the park expired", []error{running("abc"), running("def"), nil}, []string{"", "abc", "def"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.seedReady(t, "gt-abc")
+			var escalations atomic.Int32
+			h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+			h.lander.fn = func(n int, _ land.Work) (land.Result, error) { return land.Result{}, tc.errs[n-1] }
+			// A still-running error parks the bead; the park ending lets the next
+			// pass try again, with the pending SHA still on the bead.
+			for i, want := range tc.want {
+				h.w.Pass(context.Background())
+				if len(h.lander.calls) != i+1 {
+					t.Fatalf("after attempt %d Land was called %d times; want %d", i+1, len(h.lander.calls), i+1)
+				}
+				if got := h.lander.calls[i].PendingGate; got != want {
+					t.Fatalf("attempt %d carried PendingGate %q; want %q", i+1, got, want)
+				}
+				h.now = h.now.Add(infraParkWait)
+			}
+			if s, e := h.w.bead("gt-abc").ciSilences, escalations.Load(); s != 0 || e != 0 {
+				t.Fatalf("still-running gate counted %d CI silences and %d escalations; want none", s, e)
+			}
+		})
+	}
+}
+
 // TestPassRepeatedCISilencesEscalateEachAttempt: DefaultCISilenceEscalateAfter
 // candidate-gate silences in a row raise one escalation naming the bead, and
 // further silences stay quiet (gt-fn9e6.5).
