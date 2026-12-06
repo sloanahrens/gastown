@@ -1,0 +1,90 @@
+package daemon
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/steveyegge/gastown/internal/session"
+)
+
+const requestPassSeat = "gt-abc"
+
+// answers answers a pass's probes and records what it lowered and logged.
+type answers struct {
+	recs          []session.SandboxRecord
+	listErr       error
+	live          func(string) (bool, error)
+	marker        func(string, string) (bool, error)
+	fail          bool
+	lowered, logs []string
+}
+
+func (a *answers) pass() *sandboxRequestPass {
+	return &sandboxRequestPass{records: func() ([]session.SandboxRecord, error) { return a.recs, a.listErr }, live: a.live, marker: a.marker,
+		lower: func(rec session.SandboxRecord) error {
+			a.lowered = append(a.lowered, rec.Session)
+			if a.fail {
+				return fmt.Errorf("refused")
+			}
+			return nil
+		},
+		logf: func(f string, x ...any) { a.logs = append(a.logs, fmt.Sprintf(f, x...)) }}
+}
+
+func requestPassRecord() []session.SandboxRecord {
+	return []session.SandboxRecord{{Session: requestPassSeat, Gateway: "gw"}}
+}
+
+func noSession(string) (bool, error)         { return false, nil }
+func markerSet(string, string) (bool, error) { return true, nil }
+
+func TestSandboxRequestPassOnce(t *testing.T) {
+	a := &answers{recs: requestPassRecord(), live: noSession, marker: markerSet}
+	p := a.pass()
+	p.run()
+	p.run()
+	if len(a.lowered) != 1 || len(a.logs) != 1 {
+		t.Fatalf("two passes lowered %v and logged %v, want one each", a.lowered, a.logs)
+	}
+}
+
+func TestSandboxRequestPassKeeps(t *testing.T) {
+	for i, tc := range []struct {
+		live    func(string) (bool, error)
+		marker  func(string, string) (bool, error)
+		listErr error
+	}{
+		{live: func(string) (bool, error) { return true, nil }},
+		{live: func(string) (bool, error) { return false, fmt.Errorf("tmux") }},
+		{live: noSession, marker: func(string, string) (bool, error) { return false, fmt.Errorf("exec") }},
+		{live: noSession, marker: func(string, string) (bool, error) { return false, nil }},
+		{listErr: fmt.Errorf("registry")},
+	} {
+		a := &answers{recs: requestPassRecord(), live: tc.live, marker: tc.marker, listErr: tc.listErr}
+		a.pass().run()
+		if len(a.lowered) != 0 || len(a.logs) != 1 {
+			t.Fatalf("row %d lowered %v and logged %v, want nothing and one line", i, a.lowered, a.logs)
+		}
+	}
+}
+
+func TestSandboxRequestPassRetry(t *testing.T) {
+	a := &answers{recs: requestPassRecord(), live: noSession, marker: markerSet, fail: true}
+	p := a.pass()
+	p.run()
+	if len(a.lowered) != 1 {
+		t.Fatalf("a failed lower ran %v, want once", a.lowered)
+	}
+	a.fail, a.lowered = false, nil
+	p.run()
+	if len(a.lowered) != 1 {
+		t.Fatalf("the failed lower was not tried again: %v", a.lowered)
+	}
+	a.recs, a.lowered = nil, nil
+	p.run()
+	a.recs = requestPassRecord()
+	p.run()
+	if len(a.lowered) != 1 {
+		t.Fatalf("a record that disappeared and returned lowered %v, want once", a.lowered)
+	}
+}
