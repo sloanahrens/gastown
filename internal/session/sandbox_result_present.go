@@ -22,7 +22,8 @@ func sandboxOutboxResultPresentWith(cli *sandbox.CLI, name string) (bool, error)
 	defer cancel()
 	out, _, err := cli.Exec(ctx, name, nil, []string{"sh", "-c", resultPresentScript}, nil)
 	if err != nil {
-		return false, fmt.Errorf("asking sandbox %s for its outbox result: %w", name, err)
+		// Exec's error carries stderr, so report the failure without wrapping it.
+		return false, fmt.Errorf("asking sandbox %s for its outbox result: exec failed", name)
 	}
 	switch strings.TrimSpace(string(out)) {
 	case "present":
