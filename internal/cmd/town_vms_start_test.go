@@ -166,11 +166,14 @@ func TestTownVMsStartDryRun(t *testing.T) {
 		if err != nil {
 			t.Fatalf("start --dry-run = %v, want exits 0", err)
 		}
-		if want := "gt-sbx\ngt-control\ncontainers\nDNS\nregistry\n"; stdout != want {
+		if want := "gt-sbx\ngt-control\ncontainers\nDNS\nregistry\ngt-kind\n"; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 		if len(host.calls) != 0 {
 			t.Errorf("start --dry-run ran %d commands, want none: %v", len(host.calls), host.calls)
+		}
+		if help := newTownVMsStartCmd(townVMsStartFakeEnv(host)).Long; !strings.Contains(help, "gt-kind") {
+			t.Errorf("start help = %q, want it to name the gt-kind step", help)
 		}
 	})
 	t.Run("a failed print is an error", func(t *testing.T) {

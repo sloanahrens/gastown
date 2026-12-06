@@ -165,7 +165,7 @@ func TestVMStartPlanOrder(t *testing.T) {
 	for _, step := range StartPlan() {
 		names = append(names, step.Name)
 	}
-	if want := []string{"gt-sbx", "gt-control", "containers", "DNS", "registry"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"gt-sbx", "gt-control", "containers", "DNS", "registry", "gt-kind"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("StartPlan returns %q, want %q", names, want)
 	}
 
@@ -261,8 +261,8 @@ func TestVMStartRunRetries(t *testing.T) {
 			} else if err != nil {
 				t.Fatalf("Start: %v", err)
 			}
-			want := append([][]string{startArgv("gt-sbx"), startArgv("gt-sbx"), startArgv("gt-sbx"),
-				startArgv("gt-control"), containersArgv}, repairReads...)
+			want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-sbx"), startArgv("gt-sbx"),
+				startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
 			if !reflect.DeepEqual(r.calls, want) {
 				t.Fatalf("calls = %q, want %q", r.calls, want)
 			}
@@ -363,7 +363,7 @@ func TestVMStartRunError(t *testing.T) {
 	if !strings.Contains(err.Error(), strings.Join(containersArgv, " ")) {
 		t.Fatalf("error = %q, want it to name %q", err, strings.Join(containersArgv, " "))
 	}
-	want := append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...)
+	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
 	if !reflect.DeepEqual(r.calls, want) {
 		t.Fatalf("calls = %q, want %q", r.calls, want)
 	}
@@ -378,11 +378,13 @@ func TestVMStartRepairsOrder(t *testing.T) {
 	if _, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test"); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if len(r.calls) != 3+len(repairReads) {
-		t.Fatalf("calls = %q, want the three starts and then %q", r.calls, repairReads)
+	// The repairs are followed by the gt-kind list, the last call of the run.
+	after := append(append([][]string{}, repairReads...), vmListArgv)
+	if len(r.calls) != 3+len(after) {
+		t.Fatalf("calls = %q, want the three starts and then %q", r.calls, after)
 	}
-	if got := r.calls[3:]; !reflect.DeepEqual(got, repairReads) {
-		t.Fatalf("calls after the container start = %q, want %q", got, repairReads)
+	if got := r.calls[3:]; !reflect.DeepEqual(got, after) {
+		t.Fatalf("calls after the container start = %q, want %q", got, after)
 	}
 }
 
@@ -508,8 +510,9 @@ func TestVMStartRepairsReport(t *testing.T) {
 		if n := len(report); n == 0 || report[n-1].Command != dnsRepairRow || report[n-1].Err == nil {
 			t.Fatalf("report = %s, want the failed %s repair recorded", report, dnsRepairRow)
 		}
-		if got := r.calls[len(r.calls)-1]; !reflect.DeepEqual(got, registryCurlArgv) {
-			t.Fatalf("last call = %q, want the registry read %q after the failed DNS repair", got, registryCurlArgv)
+		// The gt-kind list follows the registry read, which is the call before it.
+		if got := r.calls[len(r.calls)-2]; !reflect.DeepEqual(got, registryCurlArgv) {
+			t.Fatalf("call before the gt-kind list = %q, want the registry read %q after the failed DNS repair", got, registryCurlArgv)
 		}
 	})
 
@@ -529,6 +532,84 @@ func TestVMStartRepairsReport(t *testing.T) {
 			t.Fatalf("report = %s, want the failed %s repair recorded", report, registryRepairRow)
 		}
 	})
+}
+
+// kindListing is colima's list with gt-sbx and a stopped gt-kind.
+const kindListing = `{"name":"gt-sbx","status":"Running"}` + "\n" + `{"name":"gt-kind","status":"Stopped"}` + "\n"
+
+// TestVMStartAppsVM: a gt-kind colima lists is started after the registry step,
+// with no DNS read for it, and its start is the run's last row.
+func TestVMStartAppsVM(t *testing.T) {
+	t.Parallel()
+	starts := startStarts()
+	starts[cmdKey(vmListArgv)] = []reply{{out: kindListing}}
+	starts[cmdKey(startArgv(profileKind))] = []reply{{}}
+	r := &queueRunner{queues: startQueues(starts)}
+	report, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv, startArgv(profileKind))
+	if !reflect.DeepEqual(r.calls, want) {
+		t.Fatalf("calls = %q, want %q", r.calls, want)
+	}
+	if row := report[len(report)-1]; row.Profile != profileKind || row.Err != nil {
+		t.Fatalf("last row = %+v, want the ok %s start: %s", row, profileKind, report)
+	}
+}
+
+// TestVMStartAppsVMAbsent: a gt-kind colima does not list gets the list read
+// alone: no start, no report row and no error.
+func TestVMStartAppsVMAbsent(t *testing.T) {
+	t.Parallel()
+	r := &queueRunner{queues: startQueues(startStarts())}
+	report, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
+	if !reflect.DeepEqual(r.calls, want) || len(report) != 3 {
+		t.Fatalf("calls = %q, report = %s, want the list read alone and no %s row", r.calls, report, profileKind)
+	}
+}
+
+// TestVMStartAppsVMErrors: a failed list, empty or undecodable list output, and
+// a failed gt-kind start each make Start return an error naming the failed call,
+// with a failed gt-kind row; the earlier VM rows stay ok.
+func TestVMStartAppsVMErrors(t *testing.T) {
+	t.Parallel()
+	exit := errors.New("exit status 1")
+	list := strings.Join(vmListArgv, " ")
+	cases := map[string]struct {
+		list      reply
+		start     []reply
+		wantNamed string
+	}{
+		"failed list read":   {list: reply{err: exit}, wantNamed: list},
+		"empty output":       {list: reply{}, wantNamed: list},
+		"undecodable output": {list: reply{out: "gt-kind\n"}, wantNamed: list},
+		"failed VM start": {list: reply{out: kindListing}, start: []reply{{err: exit}, {err: exit}, {err: exit}},
+			wantNamed: strings.Join(startArgv(profileKind), " ")},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			starts := startStarts()
+			starts[cmdKey(vmListArgv)] = []reply{tc.list}
+			starts[cmdKey(startArgv(profileKind))] = tc.start
+			r := &queueRunner{queues: startQueues(starts)}
+			report, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test")
+			if err == nil || !strings.Contains(err.Error(), tc.wantNamed) {
+				t.Fatalf("Start error = %v, want it to name %q: %s", err, tc.wantNamed, report)
+			}
+			if !reportFailed(report, profileKind) || reportFailed(report, profileSandbox) || reportFailed(report, profileControl) {
+				t.Fatalf("report = %s, want a failed %s row and no other failed row", report, profileKind)
+			}
+			if started := callIndexAfter(r.calls, startArgv(profileKind), 0) >= 0; started != (tc.start != nil) {
+				t.Fatalf("gt-kind start ran = %t, want %t: calls = %q", started, tc.start != nil, r.calls)
+			}
+		})
+	}
 }
 
 // TestVMStartRunRefuses: a nil runner or a nil sleep is refused before any
