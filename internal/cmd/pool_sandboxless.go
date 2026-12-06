@@ -24,10 +24,14 @@ func poolSandboxAgentRead(townRoot string, warnOut io.Writer) func(agent string)
 
 // seatRunsNothing reports whether a seat's own read found nothing held and
 // nobody working: a measured sessionless disposition (DeadRead), no live work
-// in flight and an idle agent bead. A read that errored is a seat the pool
-// cannot see, not one it may free, so it answers false (gt-n54w0f).
+// in flight and either an idle agent bead or a submitted one. A sandbox seat's
+// bead still reads AgentWorking after the seat is submitted, because its turn
+// is recorded only at the landing, so DeadSubmitted frees it before the landing
+// (gt-mxsmuv). A read that errored is a seat the pool cannot see, not one it
+// may free, so it answers false (gt-n54w0f).
 func seatRunsNothing(state poolSeatState, err error) bool {
-	return err == nil && state.DeadRead && !state.HookHeld && !state.AgentWorking
+	return err == nil && state.DeadRead && !state.HookHeld &&
+		(!state.AgentWorking || state.DeadSubmitted)
 }
 
 // poolSandboxRecordRead is the hasRecord read withoutSandboxlessSeats takes: it

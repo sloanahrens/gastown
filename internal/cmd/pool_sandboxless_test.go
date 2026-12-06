@@ -25,6 +25,7 @@ func TestPoolSandboxlessRunsNothing(t *testing.T) {
 		{"unmeasured seat", poolSeatState{}, nil, false},
 		{"held work", poolSeatState{DeadRead: true, HookHeld: true}, nil, false},
 		{"working agent bead", poolSeatState{DeadRead: true, AgentWorking: true}, nil, false},
+		{"working agent bead on a submitted seat", poolSeatState{DeadRead: true, AgentWorking: true, DeadSubmitted: true}, nil, true},
 		{"read error", poolSeatState{DeadRead: true}, readErr, false},
 	}
 	for _, tt := range tests {
