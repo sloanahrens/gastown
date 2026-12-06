@@ -61,6 +61,8 @@ const (
 	// failed or is stale, so the freshness arithmetic is the alarm (gt-q8nbzp).
 	RuleHostForgejoBackup = "host.forgejo_backup_stale"
 	RuleHostProbe         = "host.probe_failed"
+	// RuleHostBackupUpload is the backup upload duty's rule (gt-58arok).
+	RuleHostBackupUpload = "host.backup_upload_stale"
 	// RuleHostGoCacheTrim is the Go cache duty's rule: the last completed trim
 	// is stale or its newest run failed, so the freshness arithmetic is the
 	// alarm (gt-a0sewj).
@@ -373,6 +375,8 @@ var ruleFlags = map[string]RuleFlags{
 	// A dump that failed or went stale is the town's backup falling behind: the
 	// overseer repairs it before a person is woken (gt-q8nbzp).
 	RuleHostForgejoBackup: flagsAsk,
+	// A failed or late backup upload: the overseer reruns it (gt-58arok).
+	RuleHostBackupUpload: flagsAsk,
 	// A cycle the guard holds past its bound blocks every later cycle: the
 	// tiers the sweep alone gates go unmeasured until someone looks.
 	RuleTierSweepStuck: flagsWake,
@@ -664,6 +668,7 @@ var kindRules = map[Kind]string{
 	KindHostDesktopPrune:              RuleHostDesktopPrune,
 	KindHostForgejo:                   RuleHostForgejoDown,
 	KindHostForgejoBackup:             RuleHostForgejoBackup,
+	KindHostBackupUpload:              RuleHostBackupUpload,
 	KindConfigEnvShadowed:             RuleConfigEnvShadowed,
 	KindConfigParseFailed:             RuleConfigParseFailed,
 	KindHostProbe:                     RuleHostProbe,
