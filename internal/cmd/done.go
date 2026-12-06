@@ -368,7 +368,7 @@ func fileModeSubmittedNote(branch, head string) string {
 	if len(head) > 8 {
 		head = head[:8]
 	}
-	return fmt.Sprintf("submitted %s at %s to the outbox; the daemon marks the bead ready to land when it next reads the outbox, so a bead still showing hooked is expected and gt done or an escalation should not be repeated", branch, head)
+	return fmt.Sprintf("submitted %s at %s to the outbox; the daemon marks the bead ready to land when it next reads the outbox, so a bead still showing hooked is expected and neither gt done nor an escalation should be repeated", branch, head)
 }
 
 // doneFileFindings returns the findings a file-mode submission records in
