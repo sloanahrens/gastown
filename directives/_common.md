@@ -15,8 +15,8 @@ Applies to every agent working this rig, whatever formula is running.
   units for logic, golden files for prompts, stub-backend e2e for CLI behavior.
   No model calls in tests, ever.
 - A bug fix includes a test that fails before the fix and passes after.
-- Tests assert external behavior (outputs, exit codes, files written), never
-  implementation details.
+- New Test/t.Run: t.Parallel() first, no t.Setenv (docs/testing.md: parallel,
+  no-env).
 - While you work, run only the one test or file that covers what you just
   changed. Never run the same command twice without an edit in between.
 - Run `gt done` last: runs presubmit (`docs/testing.md`), lint included;
