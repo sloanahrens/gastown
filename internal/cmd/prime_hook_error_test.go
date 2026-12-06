@@ -32,11 +32,14 @@ func TestHookQueryErrorBannerNamesTheBdProbeAndTheBashDenial(t *testing.T) {
 		"bd list --limit 1",
 		"up to 3 times",
 		"Port 3307 from bash, nc or curl is denied by the sandbox policy and is not evidence of an outage",
-		"Escalate only if all 3 probes fail",
+		"never as a Dolt outage",
 	} {
 		if !strings.Contains(banner, want) {
 			t.Errorf("banner lacks %q:\n%s", want, banner)
 		}
+	}
+	if strings.Contains(banner, "Escalate only if all 3 probes fail") {
+		t.Errorf("banner still tells the seat to escalate on a failed probe:\n%s", banner)
 	}
 }
 
