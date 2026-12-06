@@ -668,7 +668,6 @@ func TestPoolShowPrintsNoFilesMode(t *testing.T) {
 	}{
 		{"profile states files", "files-box", `{"files-box":{"image":"i","policy":"p","bead_access":"files"}}`},
 		{"profile names no bead_access", "unset-box", `{"unset-box":{"image":"i","policy":"p"}}`},
-		{"profile states dolt", "dolt-box", `{"dolt-box":{"image":"i","policy":"p","bead_access":"dolt"}}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

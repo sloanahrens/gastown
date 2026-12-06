@@ -811,36 +811,31 @@ func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
 	}
 }
 
-// Every sandbox spawn's archive carries .gt/task/MODE with ModeFiles, whatever
-// the profile's bead access says: the seat learns its bead access from the
-// archive alone and asks no bead (gt-3qkaws). The value "dolt" has had no route
-// to Dolt since gt-cgtvb8, so a seat spawned that way could not work
-// (gt-9olxox). The marker's body is the one taskfile.FileMode reads as true.
+// Every sandbox spawn's archive carries .gt/task/MODE with ModeFiles: the seat
+// learns its bead access from the archive alone and asks no bead (gt-3qkaws).
+// "dolt" has no route to Dolt since gt-cgtvb8, so no spawn names it (gt-9olxox,
+// gt-v25tch). The marker's body is the one taskfile.FileMode reads as true.
 func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
 	const taskText = "## Goal\n\nFinish the hooked bead (gt-3qkaws).\n"
 	cases := []struct {
-		name       string
-		beadAccess string
+		name string
 	}{
-		{name: "files mode", beadAccess: config.SandboxBeadAccessFiles},
-		{name: "dolt mode", beadAccess: config.SandboxBeadAccessDolt},
-		{name: "unset bead access"},
+		{name: "files mode"},
 	}
 	for _, tc := range cases {
 		// Not parallel: the subtests share one town and render the same
 		// system prompt into it.
 		t.Run(tc.name, func(t *testing.T) {
 			spec := openshellSpawn(town, work)
-			spec.Profile = Profile{BeadAccess: tc.beadAccess}
 			spec.TaskFile = []byte(taskText)
 			archive := openshellArchiveBytes(t, spec, sandboxTracker{})
 			entries := untarRuntime(t, archive)
 
 			marker, ok := entries[runtimeModeFile]
 			if !ok {
-				t.Fatalf("the archive stages no %s; a %q profile's seat would read dolt mode", runtimeModeFile, tc.beadAccess)
+				t.Fatalf("the archive stages no %s; the seat would read dolt mode", runtimeModeFile)
 			}
 			if marker.body != taskfile.ModeFiles {
 				t.Errorf("%s = %q, want %q", runtimeModeFile, marker.body, taskfile.ModeFiles)
@@ -862,32 +857,26 @@ func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 	}
 }
 
-// A sandbox spawn with no task text is refused, whatever its profile's bead
-// access says: its seat reads its assignment from TASK.md alone, so it could
-// neither read its work nor escalate. The refusal names the seat and its work
-// bead, builds no archive, and comes before the prompt is rendered or stamped
-// on the bead (gt-vcvu51, gt-9olxox).
+// A sandbox spawn with no task text is refused: its seat reads its assignment
+// from TASK.md alone. The refusal names the seat and its work bead, builds no
+// archive, and comes before any render or stamp on the bead (gt-vcvu51, gt-9olxox).
 func TestNoBeadAccessRuntimeArchiveRefusesASeatWithoutATaskFile(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name       string
-		beadAccess string
-		task       []byte
-		bead       string
-		wantWork   string
+		name     string
+		task     []byte
+		bead     string
+		wantWork string
 	}{
-		{name: "files mode no task text", beadAccess: config.SandboxBeadAccessFiles, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
-		{name: "dolt mode no task text", beadAccess: config.SandboxBeadAccessDolt, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
-		{name: "unset bead access no task text", bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
-		{name: "empty task text", beadAccess: config.SandboxBeadAccessFiles, task: []byte{}, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
-		{name: "no work bead", beadAccess: config.SandboxBeadAccessDolt, wantWork: "no work bead"},
+		{name: "no task text", bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "empty task text", task: []byte{}, bead: "gt-vcvu51", wantWork: "work bead gt-vcvu51"},
+		{name: "no work bead", wantWork: "no work bead"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			town, work := openshellTown(t)
 			spec := openshellSpawn(town, work)
-			spec.Profile = Profile{BeadAccess: tc.beadAccess}
 			spec.TaskFile = tc.task
 			spec.WorkBeadID = tc.bead
 			rendered := false
@@ -915,25 +904,20 @@ func TestNoBeadAccessRuntimeArchiveRefusesASeatWithoutATaskFile(t *testing.T) {
 	}
 }
 
-// Prepare stages the file-mode marker for every sandbox seat, whatever the
-// profile the backend was built with says: every sandbox spawn is files mode
-// (gt-3qkaws, gt-9olxox).
+// Prepare stages the file-mode marker for every sandbox seat: every sandbox
+// spawn is files mode (gt-3qkaws, gt-9olxox, gt-v25tch).
 func TestNoBeadAccessPrepareStagesTheFileModeMarker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name       string
-		beadAccess string
+		name string
 	}{
-		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles},
-		{name: "dolt profile", beadAccess: config.SandboxBeadAccessDolt},
+		{name: "files profile"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			town, work := openshellTown(t)
 			fake := openshellPrepareFake(map[string]string{"get": openshellReadyReply})
-			profile := openshellTestProfile
-			profile.BeadAccess = tc.beadAccess
-			b, _ := openshellTestBackend(town, profile, fake)
+			b, _ := openshellTestBackend(town, openshellTestProfile, fake)
 
 			// The staging directory is removed before Prepare returns, so the
 			// test reads the archive while the upload runs.
@@ -958,15 +942,15 @@ func TestNoBeadAccessPrepareStagesTheFileModeMarker(t *testing.T) {
 				t.Fatal("Prepare uploaded no runtime archive")
 			}
 			if _, ok := untarRuntime(t, uploaded)[runtimeModeFile]; !ok {
-				t.Errorf("the archive Prepare uploaded stages no %s; a %q profile's seat would read dolt mode", runtimeModeFile, tc.beadAccess)
+				t.Errorf("the archive Prepare uploaded stages no %s; the seat would read dolt mode", runtimeModeFile)
 			}
 		})
 	}
 }
 
 // Every sandbox spawn drops the hooks hooks.FileModeDropsCommand names — the
-// mail check and inbox — keeps the stop hook per that rule and every guard,
-// whatever bead_access says (gt-1m0kb F6, gt-d8wdny).
+// mail check and inbox — keeps the stop hook per that rule and every guard
+// (gt-1m0kb F6, gt-d8wdny, gt-v25tch).
 func TestNoBeadAccessRuntimeArchiveSettingsDropMailHooksForEveryProfile(t *testing.T) {
 	t.Parallel()
 	const stopCommand = "gt tap polecat-stop-check"
@@ -974,20 +958,15 @@ func TestNoBeadAccessRuntimeArchiveSettingsDropMailHooksForEveryProfile(t *testi
 	writeOpenshellFile(t, filepath.Join(town, openshellTestRig, "polecats", ".claude", "settings.json"), polecatHostSettings)
 	const settingsPath = "gt/" + openshellTestRig + "/polecats/.claude/settings.json"
 	cases := []struct {
-		name       string
-		beadAccess string
+		name string
 	}{
-		{name: "files profile", beadAccess: config.SandboxBeadAccessFiles},
-		{name: "dolt profile", beadAccess: config.SandboxBeadAccessDolt},
-		{name: "unset profile"},
+		{name: "sandbox spawn"},
 	}
 	for _, tc := range cases {
 		// Not parallel: the subtests share one town and render the same
 		// system prompt into it.
 		t.Run(tc.name, func(t *testing.T) {
 			spec := openshellSpawn(town, work)
-			spec.Profile = Profile{BeadAccess: tc.beadAccess}
-			// The files profile refuses a spawn with no task text (gt-vcvu51).
 			spec.TaskFile = []byte("## Goal\n\nFinish the hooked bead.\n")
 			data, err := buildRuntimeArchiveLogging(spec, openshellTestGitEmail, io.Discard, openshellPromptRender, nil, sandboxTracker{})
 			if err != nil {

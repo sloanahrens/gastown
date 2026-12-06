@@ -36,11 +36,6 @@ type Profile struct {
 	// KubernetesCacheClaim is the shared claim a kubernetes driver mounts at
 	// /tmp/gt-cache, outside /sandbox; "" means no cache mount (gt-zl804).
 	KubernetesCacheClaim string
-	// BeadAccess is where the seat's task lives: config.SandboxBeadAccessFiles
-	// (the default) or config.SandboxBeadAccessDolt. The config conversion
-	// fills the default; the runtime archive reads it to stage the files-mode
-	// marker (gt-3qkaws).
-	BeadAccess string
 	// EndedHoldSeconds is how long the sandbox stays up after the agent's session
 	// ends, so the daemon can copy the seat's transcripts out (gt-yck7hz). 0 is
 	// config.DefaultSandboxEndedHoldSeconds.
@@ -97,7 +92,6 @@ type SpawnSpec struct {
 	// holding the real token; nothing sets it true until the per-seat
 	// provider is wired (gt-874y8).
 	TrackerTokenPlaceholder bool
-	Profile                 Profile
 	// Env is the startup environment the backend must set on the sandbox
 	// (the GT_* identity, the Dolt endpoint, the agent preset's non-secret
 	// vars). The tmux backend ignores it: StartSession sets the same vars.
