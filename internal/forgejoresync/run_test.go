@@ -740,6 +740,57 @@ func TestRunPresentsTheResolvedTokenOnEveryCall(t *testing.T) {
 	}
 }
 
+// TestRunBrokerOriginSetsTheGitTokenOnlyForTheBrokerToken checks a run whose Forgejo remote sits on
+// the API's origin goes on, keeps the broker's token for the git calls, and leaves gitToken empty
+// for a stand-in token. Mutation: set gitToken for every token source and the stand-in row goes red.
+func TestRunBrokerOriginSetsTheGitTokenOnlyForTheBrokerToken(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		tokenVar string
+		kept     bool
+	}{
+		{name: "broker token", tokenVar: forgejoprov.BrokerTokenEnv, kept: true},
+		{name: "stand-in override", tokenVar: "FORGEJO_ADMIN_TOKEN", kept: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newRunFixture(t, runSetup{tokenVar: c.tokenVar})
+			if rc := fx.resync.Run(); rc != ExitOK {
+				t.Fatalf("Run = %d, want 0; logs %q", rc, fx.logs)
+			}
+			got := fx.resync.gitToken.Reveal()
+			if c.kept && got != forgejotest.AdminToken {
+				t.Fatal("gitToken does not hold the broker token")
+			}
+			if !c.kept && got != "" {
+				t.Fatal("gitToken is set for a stand-in token")
+			}
+		})
+	}
+}
+
+// TestRunBrokerOriginRefusesAForeignRemote checks a run with the broker token and a Forgejo remote
+// on another host refuses before any API request, stage or restore, and logs a line naming
+// --forgejo-url that holds no token. Mutation: drop the origin check and the run proceeds, so the
+// exit code and the empty request and event lists go red.
+func TestRunBrokerOriginRefusesAForeignRemote(t *testing.T) {
+	t.Parallel()
+	fx := newRunFixture(t, runSetup{tokenVar: forgejoprov.BrokerTokenEnv})
+	fx.resync.Opts.ForgejoURL = "http://git.elsewhere.invalid/acme/rig.git"
+	if rc := fx.resync.Run(); rc != ExitFailure {
+		t.Fatalf("Run = %d, want 1; logs %q", rc, fx.logs)
+	}
+	if len(fx.auths) != 0 || len(fx.events) != 0 || len(fx.calls) != 0 {
+		t.Fatalf("refused run sent work: auths %v, events %v, restore calls %d", fx.auths, fx.events, len(fx.calls))
+	}
+	if !slices.ContainsFunc(fx.logs, func(line string) bool { return strings.Contains(line, "--forgejo-url") }) {
+		t.Fatalf("logs %q do not name --forgejo-url", fx.logs)
+	}
+	assertNoTokenAnywhere(t, fx)
+}
+
 // TestRunRestoreTakesItsConfigDirFromTheEnvironment checks the restore runs the provisioner with
 // the config directory the run's environment names, so its token files land there and not under
 // HOME. Mutation: derive the config dir from HOME alone and the path goes red.

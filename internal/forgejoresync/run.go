@@ -49,6 +49,15 @@ func (r *Resync) Run() (rc int) {
 		}
 		return ExitFailure
 	}
+	if r.getenv()(forgejoprov.BrokerTokenEnv) != "" {
+		// The broker's token may go only to the API's origin, so the check runs before any
+		// request. Nothing was lifted yet, so this refusal owes no restore.
+		if err := checkForgejoRemoteOrigin(r.Opts.ForgejoURL, r.Opts.APIURL); err != nil {
+			r.logf("%v", err)
+			return ExitFailure
+		}
+		r.gitToken = token
+	}
 	ready = true
 	if r.Client == nil {
 		r.Client = &forgejoprov.Client{API: r.Opts.APIURL, HTTP: r.HTTP, Token: token, DryRun: r.Opts.DryRun}
