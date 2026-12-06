@@ -4432,7 +4432,7 @@ func specDispatchRoster(reads *specTickReads, townRoot string, ts *config.TownSe
 			},
 			ts,
 			func(seats poolSeatSnapshot) func() ([]poolSession, error) {
-				return snapshotOccupied(seats, poolSeatAgentFor(townRoot), lister, sandboxSeatDeathsFor(townRoot), time.Now)
+				return snapshotOccupied(seats, poolSeatAgentFor(townRoot), func() sessionLister { return recordRoleListerFor(townRoot, lister()) }, sandboxSeatDeathsFor(townRoot), time.Now)
 			},
 			// Kept for the slings: each one's seat decision reads this
 			// snapshot plus the live sessions and claims of its moment
@@ -4520,7 +4520,7 @@ func specRecountSeatFor(townRoot string, pool *config.PolecatPool, lister func()
 		if kept := snapshot.Load(); kept != nil {
 			seats = *kept
 		}
-		sessions, err := snapshotOccupied(seats, poolSeatAgentFor(townRoot), lister, sandboxSeatDeathsFor(townRoot), now)()
+		sessions, err := snapshotOccupied(seats, poolSeatAgentFor(townRoot), func() sessionLister { return recordRoleListerFor(townRoot, lister()) }, sandboxSeatDeathsFor(townRoot), now)()
 		if err != nil {
 			return specSeatRecount{Cap: seat.Cap, MaxTotal: maxTotal}, err
 		}
@@ -4966,7 +4966,7 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 			trace := newSpecSlingTrace(time.Now, os.Stderr)
 			var occupied func() ([]poolSession, error)
 			if seats := snapshot.Load(); seats != nil {
-				occupied = snapshotOccupied(*seats, poolSeatAgentFor(townRoot), newPoolSessionLister, sandboxSeatDeathsFor(townRoot), time.Now)
+				occupied = snapshotOccupied(*seats, poolSeatAgentFor(townRoot), func() sessionLister { return recordRoleListerFor(townRoot, newPoolSessionLister()) }, sandboxSeatDeathsFor(townRoot), time.Now)
 			}
 			name, err := slingSpec(townRoot, c, resumeBranch, seat, occupied, trace, docked, staleSeats.get(), townRegistry().PrefixForRig)
 			slingTraces.add(specSlingTraceLine(c.Spec.ID, seat.Agent, trace, err))

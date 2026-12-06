@@ -1972,7 +1972,17 @@ func (r *poolRouter) seatSnapshot() (poolSeatSnapshot, error) {
 // router's sessions, read through the sling's census (censusLister), so the
 // seat decision and the admission probe each sandboxed seat once.
 func (r *poolRouter) lister() sessionLister {
-	return censusLister{r.sessions()}
+	return recordRoleListerFor(r.townRoot, censusLister{r.sessions()})
+}
+
+// recordRoleListerFor wraps lister in recordRoleLister, so a sandboxed seat
+// whose GT_ROLE read fails with an error other than not-found is answered from
+// its record (gt-cv3tf8). No town, no record to read.
+func recordRoleListerFor(townRoot string, lister sessionLister) sessionLister {
+	if townRoot == "" {
+		return lister
+	}
+	return recordRoleLister{sessionLister: lister, townRoot: townRoot}
 }
 
 // poolSeatSnapshot is the seat picture of one spec dispatch tick: the roster's
