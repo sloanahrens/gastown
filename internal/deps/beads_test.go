@@ -87,6 +87,29 @@ func TestBeadsErrorForStatus(t *testing.T) {
 	}
 }
 
+// TestBeadsUnknownNamesTheDownPod pins the likelier cause of an unreadable bd
+// version: on this town bd may be a wrapper into the daemon pod, so the warning
+// names the pod check before it names a reinstall.
+func TestBeadsUnknownNamesTheDownPod(t *testing.T) {
+	t.Parallel()
+	unknown := beadsErrorForStatus(BeadsUnknown)
+	if unknown == nil {
+		t.Fatal("BeadsUnknown: want error, got nil")
+	}
+	for _, want := range []string{"version could not be determined", "gt town reboot-check", "make safe-install"} {
+		if !strings.Contains(unknown.Error(), want) {
+			t.Errorf("BeadsUnknown error lacks %q: %v", want, unknown)
+		}
+	}
+	notFound := beadsErrorForStatus(BeadsNotFound)
+	if notFound == nil {
+		t.Fatal("BeadsNotFound: want error, got nil")
+	}
+	if strings.Contains(notFound.Error(), "reboot-check") {
+		t.Errorf("BeadsNotFound error names the pod check: %v", notFound)
+	}
+}
+
 // TestNoBDGoInstallAnywhere fails on any non-test source that would install
 // or tell someone to install bd with go install: upstream bd@latest over
 // the fork migrates or skews production.
