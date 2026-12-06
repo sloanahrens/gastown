@@ -656,77 +656,39 @@ func TestPoolPinnedOnlySeatShowsAndSurvivesSet(t *testing.T) {
 	}
 }
 
-// poolFilesModePage is the seat-map page for settings in a town of its own, read
-// with no live counts (gt-kupnj9).
-func poolFilesModePage(t *testing.T, settings string) string {
-	t.Helper()
-	root := poolTestTown(t, settings, "")
-	ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(root))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := runPoolSeatMapShow(&out, root, ts, time.Now(), poolShowLive{ok: true}); err != nil {
-		t.Fatal(err)
-	}
-	return out.String()
-}
-
-// show says a file-mode seat after its pinned-only part: a file-mode seat has no
-// tick path, so the page must say so (gt-kupnj9).
-func TestPoolShowFilesMode(t *testing.T) {
-	t.Parallel()
-	settings := `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"},"deepseek-flash":{"command":"claude"}},"sandboxes":{"files-box":{"image":"i","policy":"p","bead_access":"files"}},"polecat_pool":{"seats":{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"files-box"},"deepseek-flash":{"cap":1,"pinned_only":true,"backend":"openshell","sandbox":"files-box"}}}}`
-	got := poolFilesModePage(t, settings)
-	for _, want := range []string{"claude-sonnet   0/2  open, files mode\n", "deepseek-flash  0/1  open, pinned-only, files mode\n"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("show output lacks %q:\n%s", want, got)
-		}
-	}
-}
-
-// show marks a seat on a profile that names no bead_access as file mode, the
-// default WithDefaults fills, and a seat on a profile that states dolt as not;
-// a seat with no sandbox prints no mode text (gt-dy02ob).
-func TestPoolShowFilesModeFollowsTheDefault(t *testing.T) {
+// show prints no "files mode" suffix for a seat on a sandbox profile, whatever
+// the profile's bead_access says: every sandbox spawn is files mode now, so the
+// suffix named nothing (gt-6cpi1k).
+func TestPoolShowPrintsNoFilesMode(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
+		sandbox   string
 		sandboxes string
-		seats     string
-		want      string
-		wantMode  bool
 	}{
-		{
-			name:      "profile that names no bead_access is file mode",
-			sandboxes: `{"unset-box":{"image":"i","policy":"p"}}`,
-			seats:     `{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"unset-box"}}`,
-			want:      "claude-sonnet  0/2  open, files mode\n",
-			wantMode:  true,
-		},
-		{
-			name:      "profile that states dolt is not file mode",
-			sandboxes: `{"dolt-box":{"image":"i","policy":"p","bead_access":"dolt"}}`,
-			seats:     `{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":"dolt-box"}}`,
-			want:      "claude-sonnet  0/2  open\n",
-		},
-		{
-			name:      "seat with no sandbox prints no mode text",
-			sandboxes: `{"dolt-box":{"image":"i","policy":"p","gateway":"k8s","bead_access":"dolt"}}`,
-			seats:     `{"claude-sonnet":{"cap":2}}`,
-			want:      "claude-sonnet  0/2  open\n",
-		},
+		{"profile states files", "files-box", `{"files-box":{"image":"i","policy":"p","bead_access":"files"}}`},
+		{"profile names no bead_access", "unset-box", `{"unset-box":{"image":"i","policy":"p"}}`},
+		{"profile states dolt", "dolt-box", `{"dolt-box":{"image":"i","policy":"p","bead_access":"dolt"}}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			settings := `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"}},"sandboxes":` + tc.sandboxes + `,"polecat_pool":{"seats":` + tc.seats + `}}`
-			got := poolFilesModePage(t, settings)
-			if !strings.Contains(got, tc.want) {
-				t.Fatalf("show lacks %q:\n%s", tc.want, got)
+			settings := fmt.Sprintf(`{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"}},"sandboxes":%s,"polecat_pool":{"seats":{"claude-sonnet":{"cap":2,"backend":"openshell","sandbox":%q}}}}`, tc.sandboxes, tc.sandbox)
+			root := poolTestTown(t, settings, "")
+			ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(root))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if gotMode := strings.Contains(got, "files mode"); gotMode != tc.wantMode {
-				t.Errorf("show files mode = %v, want %v:\n%s", gotMode, tc.wantMode, got)
+			var out bytes.Buffer
+			if err := runPoolSeatMapShow(&out, root, ts, time.Now(), poolShowLive{ok: true}); err != nil {
+				t.Fatal(err)
+			}
+			got := out.String()
+			if !strings.Contains(got, "claude-sonnet  0/2  open\n") {
+				t.Fatalf("show lacks the seat line:\n%s", got)
+			}
+			if strings.Contains(got, "files mode") {
+				t.Errorf("show printed a files mode suffix:\n%s", got)
 			}
 		})
 	}
