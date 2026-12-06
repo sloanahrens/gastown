@@ -93,10 +93,10 @@ type promptCommentStore interface {
 // prompt, so a missing one is an error. A rig or polecat name that is not one
 // path segment is an error too. A tracker-routed seat's archive also carries
 // its token file at .tracker/token (gt-p85pw.84), a spec with task text carries
-// it at .gt/task/TASK.md (gt-0ne2hw), a files-mode spec carries the file-mode
-// marker beside it (gt-3qkaws), and a spec with a waiver carries it at
-// .gt/task/DELETES_BY_SPEC.md (gt-btubsc). A files-mode spec with no task text
-// is an error: its seat would read no assignment (gt-vcvu51).
+// it at .gt/task/TASK.md and the file-mode marker beside it (gt-0ne2hw,
+// gt-3qkaws, gt-9olxox), and a spec with a waiver carries it at
+// .gt/task/DELETES_BY_SPEC.md (gt-btubsc). A spec with no task text is an
+// error: its seat would read no assignment (gt-vcvu51).
 //
 // The spawn log, the renderer and the comment store are seams: the production
 // caller passes its own, and a test captures the uploaded prompt's hash line
@@ -109,10 +109,11 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	if err := requireRuntimeSegment("polecat", spec.Polecat); err != nil {
 		return nil, err
 	}
-	// A file-mode seat reads its assignment from TASK.md alone, so a spawn with no
-	// task text would leave it unable to work, finish or escalate. The refusal
-	// comes before anything is written or posted (gt-vcvu51).
-	if spec.Profile.BeadAccess == config.SandboxBeadAccessFiles && len(spec.TaskFile) == 0 {
+	// Every sandbox seat reads its assignment from TASK.md alone, so a spawn with
+	// no task text would leave it unable to work, finish or escalate. The refusal
+	// comes before anything is written or posted, whatever the profile's bead
+	// access says (gt-vcvu51, gt-9olxox).
+	if len(spec.TaskFile) == 0 {
 		work := "no work bead"
 		if spec.WorkBeadID != "" {
 			work = "work bead " + spec.WorkBeadID
@@ -130,7 +131,6 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	// A file-mode seat reads no bead, so its settings drop the hooks that do:
 	// the mail check and the bead-reading stop hook (gt-1m0kb, F6). Every
 	// other profile renders the settings unchanged.
-	filesMode := spec.Profile.BeadAccess == config.SandboxBeadAccessFiles
 	dir := filepath.Join(spec.TownRoot, spec.Rig, "polecats", ".claude")
 	rawSettings, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err != nil {
@@ -194,27 +194,21 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 			runtimeFile{runtimeTrackerToken, token, 0o400, false},
 		)
 	}
-	// A no-bead-access seat reads its task from a file instead of its bead
+	// Every sandbox seat reads its task from a file instead of its bead
 	// (gt-1m0kb). The archive stages it at 0444 in a 0755 directory: the mode
 	// stops an accidental edit, not a deliberate one, since the seat owns both
-	// and can chmod the file or replace it (gt-0ne2hw). A dolt-mode or unset
-	// spawn with no task text stages none; files mode was refused above.
+	// and can chmod the file or replace it (gt-0ne2hw). A missing task text was
+	// refused above.
 	//
-	// A files-mode profile also gets the marker taskfile.FileMode reads, so the
-	// seat learns its bead access from the archive alone (gt-3qkaws). Only
-	// files mode stages it: a dolt-mode or unset profile stages none, and the
-	// seat then reads dolt mode. A spawn that carries the bead's description as
-	// a waiver stages it too (gt-btubsc). The directory entry is staged once,
-	// for whichever of the three the spawn carries.
-	if len(spec.TaskFile) > 0 || filesMode || len(spec.WaiverFile) > 0 {
-		files = append(files, runtimeFile{runtimeTaskDir, nil, 0o755, true})
-	}
-	if len(spec.TaskFile) > 0 {
-		files = append(files, runtimeFile{runtimeTaskFile, spec.TaskFile, 0o444, false})
-	}
-	if filesMode {
-		files = append(files, runtimeFile{runtimeModeFile, []byte(taskfile.ModeFiles), 0o444, false})
-	}
+	// Every seat also gets the marker taskfile.FileMode reads, so it learns its
+	// bead access from the archive alone (gt-3qkaws): every sandbox spawn is
+	// files mode, whatever the profile says (gt-9olxox). A spawn that carries
+	// the bead's description as a waiver stages it too (gt-btubsc).
+	files = append(files,
+		runtimeFile{runtimeTaskDir, nil, 0o755, true},
+		runtimeFile{runtimeTaskFile, spec.TaskFile, 0o444, false},
+		runtimeFile{runtimeModeFile, []byte(taskfile.ModeFiles), 0o444, false},
+	)
 	if len(spec.WaiverFile) > 0 {
 		files = append(files, runtimeFile{runtimeWaiverFile, spec.WaiverFile, 0o444, false})
 	}
