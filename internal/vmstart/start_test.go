@@ -41,6 +41,10 @@ func startArgv(profile string) []string {
 var containersArgv = []string{"docker", "--context", "colima-gt-sbx", "start",
 	"gt-sbx-control-plane", "gt-sbx-worker", "gt-sbx-worker2", "gt-registry"}
 
+// vmListArgv is the VM list call. healthyRepairs answers it with gt-sbx only,
+// and planOrderErr expects it as gt-kind's first call once that step exists.
+var vmListArgv = []string{"colima", "list", "--json"}
+
 // recordingSleep records every pause Start takes.
 func recordingSleep(slept *[]time.Duration) func(time.Duration) {
 	return func(d time.Duration) { *slept = append(*slept, d) }
@@ -63,6 +67,7 @@ func healthyRepairs() map[string][]reply {
 		cmdKey(registryLsofArgv):       {{out: "p4242\n"}},
 		cmdKey(repairPSArgv("4242")):   {{out: startListenerSandbox}},
 		cmdKey(registryCurlArgv):       {{out: "200"}},
+		cmdKey(vmListArgv):             {{out: `{"name":"gt-sbx","status":"Running"}`}},
 	}
 }
 
@@ -135,6 +140,7 @@ func planOrderErr(calls [][]string) error {
 		"containers": containersArgv,
 		"DNS":        readArgv("gt-sbx"),
 		"registry":   registryLsofArgv,
+		"gt-kind":    vmListArgv,
 	}
 	prev := -1
 	for _, step := range StartPlan() {
