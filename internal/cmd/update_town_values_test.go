@@ -169,8 +169,8 @@ func TestUpdateTownSecretsManifest(t *testing.T) {
 			}
 			code, _, stderr := runUpdateCommand(t, context.Background(), c.seams, c.podRunArgs()...)
 			if tc.refused {
-				if code != 1 || !strings.Contains(stderr, "secrets manifest") {
-					t.Fatalf("exit = %d, want 1 naming the secrets manifest; stderr:\n%s", code, stderr)
+				if code != 1 || !strings.Contains(stderr, "secrets manifest") || !strings.Contains(stderr, rollbackNewCommit) {
+					t.Fatalf("exit = %d, want 1 naming the secrets manifest and the commit; stderr:\n%s", code, stderr)
 				}
 				return
 			}
@@ -315,8 +315,11 @@ func TestUpdateTownValuesUnwiredSeamIsRefused(t *testing.T) {
 
 // TestUpdateTownValuesProductionWriterWritesTheTownCopy: the production seams'
 // writer, under the command's own run, leaves the town's copy at the pair the
-// --images file names. Every real-world seam but the writer is faked, so a
-// production command that stops wiring the writer fails here.
+// --images file names, and the pinned secrets manifest read leaves the town's
+// copy of deploy/daemon/secrets.yaml. Every real-world seam but the two writes
+// is faked, so a production command that stops wiring either writer fails here.
+// The pinned read is faked too: the production read opens the rig's bare clone,
+// which this temporary town does not hold.
 func TestUpdateTownValuesProductionWriterWritesTheTownCopy(t *testing.T) {
 	t.Parallel()
 	c := newTownValuesCommand(t, okUpdateRun)
@@ -329,6 +332,7 @@ func TestUpdateTownValuesProductionWriterWritesTheTownCopy(t *testing.T) {
 	seams.PodRun = c.seams.PodRun
 	seams.Notifier = c.seams.Notifier
 	seams.InPod = func() bool { return false }
+	seams.PinnedSecretsManifest = (&pinnedManifestRead{data: []byte(townPinnedManifest)}).read
 
 	code, _, stderr := runUpdateCommand(t, context.Background(), seams, c.podRunArgs()...)
 	if code != 0 {
@@ -340,5 +344,9 @@ func TestUpdateTownValuesProductionWriterWritesTheTownCopy(t *testing.T) {
 	}
 	if want := townValuesPair(); got != want {
 		t.Errorf("town values = %+v, want %+v", got, want)
+	}
+	secrets, err := os.ReadFile(filepath.Join(c.townRoot, "gastown", secretsManifestRelPath))
+	if err != nil || string(secrets) != townPinnedManifest {
+		t.Errorf("the town's secrets manifest = %q, %v; want the pinned %q", secrets, err, townPinnedManifest)
 	}
 }
