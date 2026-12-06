@@ -3351,12 +3351,15 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		// work survives on (patrol_scan's resume_branch note). Continuing that
 		// branch keeps the work; a fresh sling would start a second polecat
 		// from main over it (gt-gzhin.2). A size-ok rework takes its branch
-		// from its last rejection block when no resume_branch note names one,
-		// since the waived size is work already built on that branch; with no
-		// kept branch it is held for splitting instead (gt-df6pa4).
-		sizeOkRework := full.HasLabel(land.LabelRework) && full.HasLabel(specdispatch.SizeOkLabel)
+		// from its last rejection block when no resume_branch note names one:
+		// the rejected attempt's work is built on that branch, so a fresh sling
+		// from main would redo it. A size-ok rework with no kept branch on origin
+		// is held for splitting instead (gt-df6pa4); one without size-ok that has
+		// lost its branch is slung fresh (gt-3wrd9x).
+		rework := full.HasLabel(land.LabelRework)
+		sizeOkRework := rework && full.HasLabel(specdispatch.SizeOkLabel)
 		recorded := patrolscan.ResumeBranchFromNotes(full.Notes)
-		if sizeOkRework && recorded == "" {
+		if rework && recorded == "" {
 			if rejection, ok := land.ParseRejectionNote(full.Notes); ok {
 				recorded = rejection.Branch
 			}
