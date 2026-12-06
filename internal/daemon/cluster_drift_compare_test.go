@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/attention"
 )
 
 // fakeDriftStart is an injected start that records its one call and answers
@@ -172,6 +174,24 @@ func TestClusterDriftCompareNamesTheMissingReadGrant(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestClusterDriftProbeMissingManifestStaysUnreadable: a drift run whose secrets
+// manifest is still missing exits 2, and the probe answers that error, so the
+// collector raises cluster.drift_unreadable and clears nothing (gt-94auc7).
+func TestClusterDriftProbeMissingManifestStaysUnreadable(t *testing.T) {
+	t.Parallel()
+	fake := &fakeDriftStart{
+		stderr: []byte("reading the secrets manifest /town/gastown/deploy/daemon/secrets.yaml: open /town/gastown/deploy/daemon/secrets.yaml: no such file or directory\n"),
+		exit:   2,
+	}
+	exe := func() (string, error) { return "/opt/gt/bin/gt", nil }
+	s := &attentionSources{
+		clusterDriftEnabled: func() bool { return true },
+		clusterDriftAnswer:  newClusterDriftCompare(exe, fake.start),
+	}
+	assertClusterDriftItem(t, collectClusterDriftOnce(t, s),
+		attention.RuleClusterDriftUnreadable, attention.KindClusterDriftUnreadable)
 }
 
 // TestClusterDriftCompareOtherErrorsPassThrough: an exit 2 answer with no grant

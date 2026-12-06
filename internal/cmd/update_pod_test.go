@@ -236,7 +236,8 @@ func captureWiredInstall(t *testing.T, extra ...string) wiredInstall {
 		Images:    podPairImages(podPairManifest),
 		// The town's copy is not what this fixture reads: it records the write
 		// rather than leaving the run to a writer the test did not wire.
-		WriteTownValues: noTownValuesWrite,
+		WriteTownValues:       noTownValuesWrite,
+		PinnedSecretsManifest: (&pinnedManifestRead{data: []byte(townPinnedManifest)}).read,
 		// The preflight is not what this fixture reads: its pairs pass the gate,
 		// the pair-level check and the registry match included.
 		Preflight: preflightPassing,
@@ -465,7 +466,8 @@ func runCountedPodCommand(t *testing.T, withImages bool, args ...string) (podRun
 		InPod:     func() bool { return true },
 		// The town's copy is not what this fixture reads: an ok run with --images
 		// writes through this and touches no file.
-		WriteTownValues: noTownValuesWrite,
+		WriteTownValues:       noTownValuesWrite,
+		PinnedSecretsManifest: (&pinnedManifestRead{data: []byte(townPinnedManifest)}).read,
 	}
 	if withImages {
 		values := filepath.Join(townRoot, "images.yaml")

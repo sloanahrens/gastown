@@ -631,7 +631,7 @@ Facts that change are read, not written down.
 - **Tier sweep.** The run of the slow test tiers, one cycle an hour by default. `daemon.patrols.tier_sweep.interval` sets another interval.
 - **Green ref.** The `green/<sha12>` branch published when a whole sweep cycle is green.
 - **Promotion.** The fast-forward push of a green commit to GitHub.
-- **Deploy pair.** The daemon and polecat image digests built from one green commit, plus the bd gateway's digest when one was built. `deploy/values/images.yaml` in the town's gastown rig records them (the repository does not carry the file).
+- **Deploy pair.** The daemon and polecat image digests built from one green commit, plus the bd gateway's digest when one was built. `deploy/values/images.yaml` in the town's gastown rig records them (the repository does not carry the file). An ok roll also writes `deploy/daemon/secrets.yaml` into that checkout, read from the commit the pair pins, so the drift compare reads the manifest those images were built with.
 - **Roll.** The move of the cluster to a deploy pair. The `gt-update-<sha12>` Job moves the bd gateway, the daemon and the dashboard in that order. `gt town cluster roll` and `gt town runner roll` are the attended commands for the daemon namespace and the gate runner.
 - **Attention queue.** The derived list of conditions that need a human.
 - **Hold and ESTOP.** The files that stop dispatch. Owned by the overseer (hold) and the operator (ESTOP).

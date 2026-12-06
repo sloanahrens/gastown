@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/bdskew"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -386,6 +387,11 @@ type updateSeams struct {
 	// with no seam wired is refused, as podDaemonDeps refuses a nil PodRun: a
 	// skipped write leaves the town's copy stale, which rolls the daemon back.
 	WriteTownValues func(path string, v imagevalues.Values) error
+	// PinnedSecretsManifest reads deploy/daemon/secrets.yaml at commit from the
+	// gastown rig's clone. An ok pod roll writes that copy into the town's
+	// checkout for the drift compare, so the compare reads the manifest the
+	// pinned images were built with. A nil read refuses the write.
+	PinnedSecretsManifest func(townRoot, commit string) ([]byte, error)
 	// Preflight runs the daemon's pre-roll checks over a town root. A digest
 	// install runs it before anything is installed or swapped, in this process,
 	// so it is the new image's own gt and bd that are checked. The install
@@ -441,8 +447,9 @@ func productionUpdateSeams() updateSeams {
 		InPod:      func() bool { return runsInPod(os.Getenv) },
 		// A pod roll leaves the town's own values file at the pair it rolled to,
 		// so the town's readers see it without an overseer copying the file.
-		WriteTownValues: imagevalues.Write,
-		Preflight:       runPreflightChecks,
+		WriteTownValues:       imagevalues.Write,
+		PinnedSecretsManifest: townPinnedSecretsManifest,
+		Preflight:             runPreflightChecks,
 		// The pair-level check reads the pair's bd pin and level from the rigs'
 		// bare clones and the database's level through the town's own store.
 		PairLevel: pairLevelReads{
@@ -679,6 +686,9 @@ func runUpdate(cmd *cobra.Command, req updateRequest, seams updateSeams) error {
 	if pod != nil && req.Images != "" && !req.DryRun && st.Outcome == update.OutcomeOK {
 		path := imagevalues.PathIn(filepath.Join(townRoot, "gastown"))
 		townValuesErr = writeTownValues(seams.WriteTownValues, path, imagesValues)
+		if townValuesErr == nil {
+			townValuesErr = writeTownSecretsManifest(seams.PinnedSecretsManifest, townRoot, imagesValues.Commit)
+		}
 	}
 	if err := writeUpdateResult(out, st, req.JSON); err != nil {
 		fmt.Fprintf(errOut, "gt update: %v\n", err)
@@ -713,6 +723,36 @@ func writeTownValues(write func(path string, v imagevalues.Values) error, path s
 		return fmt.Errorf("writing the town's images file %s: %w", path, err)
 	}
 	return nil
+}
+
+// writeTownSecretsManifest writes the town's checkout deploy/daemon/secrets.yaml
+// from the commit the images pin, so the drift compare reads the manifest those
+// images were built with (gt-94auc7). It is rewritten on every ok roll, as the
+// values file is, so a copy from an older commit cannot stay. A read the commit
+// cannot answer, and a path that cannot be made, both refuse.
+func writeTownSecretsManifest(read func(townRoot, commit string) ([]byte, error), townRoot, commit string) error {
+	if read == nil {
+		return errors.New("no pinned secrets manifest read is wired")
+	}
+	data, err := read(townRoot, commit)
+	if err != nil {
+		return fmt.Errorf("reading the pinned secrets manifest at %s: %w", commit, err)
+	}
+	path := filepath.Join(townRoot, "gastown", secretsManifestRelPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("writing the town's secrets manifest %s from %s: %w", path, commit, err)
+	}
+	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
+		return fmt.Errorf("writing the town's secrets manifest %s from %s: %w", path, commit, err)
+	}
+	return nil
+}
+
+// townPinnedSecretsManifest reads the secrets manifest at commit from the gastown
+// rig's bare clone, the repository the images' pins are read from. A clone or a
+// commit that cannot answer is an error.
+func townPinnedSecretsManifest(townRoot, commit string) ([]byte, error) {
+	return git.NewGit(constants.RigBareRepoPath(filepath.Join(townRoot, "gastown"))).ShowFileBytesAtRev(commit, filepath.ToSlash(secretsManifestRelPath))
 }
 
 // updateOutcomeTerminal reports whether the outcome says how the run ended,

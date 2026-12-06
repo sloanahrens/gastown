@@ -840,6 +840,10 @@ func TestTownClusterDriftRefusesInputsItCannotRead(t *testing.T) {
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("error %q does not hold %q", err, tc.want)
 			}
+			var exit *ExitCodeError
+			if !errors.As(err, &exit) || exit.Code != driftExitUnreadable {
+				t.Errorf("exit for an unread input = %v, want the unreadable status %d", err, driftExitUnreadable)
+			}
 		})
 	}
 }
