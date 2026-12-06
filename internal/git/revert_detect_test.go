@@ -2,7 +2,11 @@
 
 package git
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+)
 
 // moveLine is what lets the relocation reading see code that crossed a package
 // boundary: the move rewrites the qualifiers around the code it carries, so the
@@ -230,5 +234,43 @@ func TestSecond(t *testing.T) {
 	}
 	if len(report.Relocated) != 1 {
 		t.Errorf("the deleted line is unaccounted for: relocated %+v; want the commit, not silence", report.Relocated)
+	}
+}
+
+// recordingRevertReader records the merge base it was asked for and fails it.
+type recordingRevertReader struct {
+	fakeRevertTree
+	a, b string
+}
+
+func (f *recordingRevertReader) MergeBase(a, b string) (string, error) {
+	f.a, f.b = a, b
+	return "", errors.New("no merge base")
+}
+
+// DetectRevertedMergesFrom measures from the given commit; DetectRevertedMerges from HEAD (gt-s7z7fp).
+func TestDetectRevertedMergesFrom(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		detect   func(RevertReader) (RevertReport, error)
+		wantHead string
+	}{
+		{"a given commit", func(g RevertReader) (RevertReport, error) {
+			return DetectRevertedMergesFrom(g, "main", "abc123", "tree")
+		}, "abc123"},
+		{"HEAD", func(g RevertReader) (RevertReport, error) { return DetectRevertedMerges(g, "main", "tree") }, "HEAD"},
+	} {
+		fake := &recordingRevertReader{}
+		_, err := tt.detect(fake)
+		if err == nil {
+			t.Fatalf("%s: merge base failed but the detector reported no error", tt.name)
+		}
+		if fake.a != "main" || fake.b != tt.wantHead {
+			t.Errorf("%s: merge base asked for %q and %q, want %q and %q", tt.name, fake.a, fake.b, "main", tt.wantHead)
+		}
+		if !strings.Contains(err.Error(), tt.wantHead) {
+			t.Errorf("%s: merge base error %q does not name %q", tt.name, err, tt.wantHead)
+		}
 	}
 }
