@@ -337,7 +337,7 @@ func TestPatrolScanSandboxRecords(t *testing.T) {
 		{"old_record_gateway_has_no_sandbox", recordReapOpts{age: old, gateway: "gw1"}, true, true, false, false, ""},
 		{"old_record_with_no_gateway_named", recordReapOpts{age: old}, true, true, false, false, ""},
 		{"record_without_a_date_counts_as_old", recordReapOpts{age: -1, gateway: "gw1"}, true, true, false, false, ""},
-		{"young_record_is_kept", recordReapOpts{age: sandboxRecordGrace - time.Second, gateway: "gw1"}, false, false, false, false, ""},
+		{"young_record_is_kept", recordReapOpts{age: sandboxRecordGrace - time.Second, gateway: "gw1"}, false, false, true, false, ""},
 		{"gateway_unreachable_keeps_the_record", recordReapOpts{age: old, gateway: "gw1", existsErr: errors.New("connection refused")}, false, true, false, false, ""},
 		{"live_session_keeps_the_record", recordReapOpts{age: old, gateway: "gw1", liveTmux: true}, false, false, false, false, ""},
 		{"held_sandbox_with_marker_is_deleted_through_deleter", recordReapOpts{age: old, gateway: "gw1", exists: true, marker: true}, true, true, true, true, ""},
@@ -378,8 +378,8 @@ func TestPatrolScanSandboxRecords(t *testing.T) {
 }
 
 // A young record whose seat the patrol has sampled dead is judged without
-// waiting out the grace; one with no dead sample is still skipped, and one
-// whose intent record cannot be read keeps its grace (gt-svowzx).
+// waiting out the grace; one with no dead sample and no ended marker is still
+// skipped, and one whose intent record cannot be read is kept (gt-svowzx).
 func TestPatrolScanSandboxRecordYoungSampledDead(t *testing.T) {
 	t.Parallel()
 	young := time.Minute
@@ -403,7 +403,8 @@ func TestPatrolScanSandboxRecordYoungSampledDead(t *testing.T) {
 	})
 	t.Run("no_dead_sample_keeps_the_grace", func(t *testing.T) {
 		t.Parallel()
-		r := newRecordReap(t, recordReapOpts{age: young, gateway: "gw1", exists: true, marker: true})
+		// The seat has not ended: its marker is unset, so the grace holds.
+		r := newRecordReap(t, recordReapOpts{age: young, gateway: "gw1", exists: true, marker: false})
 		r.host.patrolScanSandboxRecords()
 		if len(r.asked) != 0 {
 			t.Errorf("gateway asked %v although a young record with no dead sample is under the grace", r.asked)
@@ -412,12 +413,14 @@ func TestPatrolScanSandboxRecordYoungSampledDead(t *testing.T) {
 			t.Error("the record was removed although it is under the grace")
 		}
 	})
-	t.Run("unreadable_intent_record_keeps_the_grace", func(t *testing.T) {
+	t.Run("unreadable_intent_record_is_kept", func(t *testing.T) {
 		t.Parallel()
+		// The seat has ended, so the walk asks the gateway; the unreadable intent
+		// record then keeps the sandbox, copying and deleting nothing.
 		r := newRecordReap(t, recordReapOpts{age: young, gateway: "gw1", exists: true, marker: true, agentErr: errors.New("dolt unavailable")})
 		r.host.patrolScanSandboxRecords()
-		if len(r.asked) != 0 {
-			t.Errorf("gateway asked %v although the seat's intent record could not be read", r.asked)
+		if len(r.order) != 0 {
+			t.Errorf("order = %v although the seat's intent record could not be read", r.order)
 		}
 		if !r.recorded() {
 			t.Error("the record was removed although its seat's intent record could not be read")
@@ -458,6 +461,75 @@ func TestPatrolScanSandboxRecordsYoungRecordIsLeftAlone(t *testing.T) {
 				t.Error("the record of a young seat under the grace was removed")
 			}
 		})
+	}
+}
+
+// A young record whose seat has ended is judged inside the grace: a record one
+// minute old, with no live session and its ended marker set, applies its hooked
+// seat's outbox in that walk, as an old record does (gt-6eb78g).
+func TestPatrolScanSandboxRecordsYoungEndedHookedSeatOutboxIsApplied(t *testing.T) {
+	t.Parallel()
+	r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
+	seedEndedSeatBead(t, r)
+	endedSeatOutboxCopy(r, endedSeatSubmission(), "the seat's note\n")
+	r.host.patrolScanSandboxRecords()
+	issue, err := r.agents.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(issue.Notes, land.ReadyNoteMarker) || !beads.HasLabel(issue, land.LabelReadyToLand) {
+		t.Errorf("bead notes = %q, labels = %v: want the seat's %s block and %s label", issue.Notes, issue.Labels, land.ReadyNoteMarker, land.LabelReadyToLand)
+	}
+	if len(r.deleterCalls) != 0 || !r.recorded() {
+		t.Errorf("deleted %v, record kept = %v: the seat still hooks its bead, so the sandbox and record stay", r.deleterCalls, r.recorded())
+	}
+}
+
+// A young record whose session probe errors is skipped whatever its gateway
+// says: a Stopped phase lets go only a record the grace no longer holds, so the
+// gateway is not asked the phase for it (gt-6eb78g).
+func TestPatrolScanSandboxRecordsYoungProbeErrorIsSkipped(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		status func(gateway, name string) (sandbox.Status, error)
+	}{
+		{"running_sandbox", readySandboxStatus},
+		{"stopped_sandbox", stoppedStatus},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: true})
+			r.host.d.tmux.(*fakeTmux).hasErr = errors.New("tmux: server timed out")
+			var phased []string
+			r.host.sandboxStatus = func(gateway, name string) (sandbox.Status, error) {
+				phased = append(phased, name)
+				return tt.status(gateway, name)
+			}
+			r.host.patrolScanSandboxRecords()
+			if len(phased) != 0 {
+				t.Errorf("phase asked for %v: a young record whose probe errors is skipped without a phase question", phased)
+			}
+			if len(r.copied) != 0 || len(r.deleterCalls) != 0 || !r.recorded() {
+				t.Errorf("copied %v, deleted %v, record kept = %v: a young record whose probe errors must be left alone", r.copied, r.deleterCalls, r.recorded())
+			}
+		})
+	}
+}
+
+// A young record whose ended marker cannot be asked is kept under its grace: the
+// marker's error is no proof the seat has ended, so the gateway is not asked
+// for the sandbox (gt-6eb78g).
+func TestPatrolScanSandboxRecordsYoungMarkerErrorKeeps(t *testing.T) {
+	t.Parallel()
+	r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: true, markerErr: errors.New("gateway unreachable")})
+	r.host.patrolScanSandboxRecords()
+	if len(r.asked) != 0 || len(r.copied) != 0 || len(r.deleterCalls) != 0 || !r.recorded() {
+		t.Errorf("asked %v, copied %v, deleted %v, record kept = %v: a young record whose marker errors must be left alone", r.asked, r.copied, r.deleterCalls, r.recorded())
+	}
+	if want := "cannot ask its ended marker"; !strings.Contains(r.logs.String(), want) {
+		t.Errorf("log = %q, want it to contain %q", r.logs.String(), want)
 	}
 }
 

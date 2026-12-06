@@ -137,10 +137,12 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		if err != nil || !ok {
 			continue
 		}
-		if recordUnderGrace(now, rec.CreatedAt, h.sandboxDeadSamples(rec)) {
-			continue
+		// A young record is judged only when its seat has ended (gt-6eb78g): it is
+		// probed as any record is, and it costs the budget only once it is judged.
+		young := recordUnderGrace(now, rec.CreatedAt, h.sandboxDeadSamples(rec))
+		if !young {
+			checked++
 		}
-		checked++
 		// A tmux error is no proof the session is gone: the same fail-closed rule
 		// the landing path follows (gt-0vb2fy). A Stopped sandbox cannot answer the
 		// probe at all, so its gateway phase decides it here, as it does for a held
@@ -148,6 +150,9 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		// (gt-94q4eh).
 		live, err := h.sandboxSeatSessionLive(name)
 		if err != nil {
+			if young {
+				continue // a young record with a probe error is skipped, Stopped or not
+			}
 			if h.probeErrorStopped(rec) {
 				h.endListedSandbox(name, rec, h.endStoppedSandbox)
 				continue
@@ -157,6 +162,12 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		}
 		if live {
 			continue
+		}
+		if young {
+			if !h.youngSeatEnded(name, rec) {
+				continue
+			}
+			checked++
 		}
 		h.asks.spend()
 		exists, err := h.sandboxStillExists(rec.Gateway, name)
