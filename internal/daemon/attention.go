@@ -847,6 +847,10 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// field raises nothing, and only a test fake's host lacks the read
 		// (gt-m662a3).
 		{kind: attention.KindHostDesktopPrune, collect: s.collectHostDesktopPrune},
+		// The backup upload duty, from the probe file's field; a nil field
+		// raises nothing because the uploader is not installed, and only a
+		// test fake's host lacks the read (gt-vsn1yl).
+		{kind: attention.KindHostBackupUpload, collect: s.collectHostBackupUpload},
 		// The drift compare's answer, off until the overseer turns the patrol
 		// on after the read grant is applied (gt-b6j1k5).
 		{kind: attention.KindClusterDrift, collect: s.collectClusterDrift},
