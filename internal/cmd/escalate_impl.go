@@ -15,9 +15,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/callercwd"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/events"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/mail"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
@@ -64,6 +66,10 @@ type escalateRun struct {
 	// beadsClient opens the town's beads, where the cleared escalations'
 	// delivery beads live.
 	beadsClient func(townRoot string) beads.Client
+	// pushBranch pushes a file-mode seat's branch before its request is written,
+	// and answers the line the request carries when the push failed, "" when it
+	// did not (gt-acdlvm). A nil pushBranch pushes nothing.
+	pushBranch func() string
 }
 
 func escalateRunFromFlags() escalateRun {
@@ -90,7 +96,21 @@ func escalateRunFromFlags() escalateRun {
 		raise:       notify.Raise,
 		clear:       notify.Clear,
 		beadsClient: func(townRoot string) beads.Client { return beads.New(beads.ResolveBeadsDir(townRoot)) },
+		pushBranch:  pushSeatBranch,
 	}
+}
+
+// pushSeatBranch pushes the branch the caller's working directory is on, for a
+// file-mode escalation (gt-acdlvm). The caller's directory is required rather
+// than fallen back on: gt may run where the seat's worktree is not, and pushing
+// from this process's directory would push the wrong branch. A directory that
+// cannot be resolved answers the unread line instead of pushing.
+func pushSeatBranch() string {
+	cwd, err := callercwd.Require()
+	if err != nil {
+		return escalatePushUnread
+	}
+	return pushEscalatedBranch(git.NewGit(cwd))
 }
 
 // escalate files the escalation described by args.
@@ -231,6 +251,10 @@ func (r escalateRun) inFileMode() (bool, error) {
 // request into the escalation bead from there, at seat end or on its outbox
 // poll (gt-1m0kb, gt-5rmlks). severity has already been validated by escalate.
 //
+// The seat's branch is pushed once before the request is built (pushBranch,
+// not on a dry run). A push that failed is named on its own line in the request;
+// the push never refuses the request (gt-acdlvm).
+//
 // The request is raised on the seat's own bead, the one result.json names, so
 // --related does not apply, and nothing carries --source or --fingerprint: the
 // outbox holds the escalation as one text, and the severity and the reason
@@ -263,26 +287,35 @@ func (r escalateRun) escalateToOutbox(description, severity string) error {
 	// A seat that has not ended has written no result.json: the request starts
 	// one, deferred, since a seat that escalates has not finished. A result the
 	// seat already wrote keeps its status, its ticks and its findings.
-	//
-	// A request the outbox already carries — the first, or one appended after
-	// furtherRequestMarker — is a repeat: nothing is written and the success
-	// lines still print. A different request is appended after the marker, so
-	// the changed bytes are a new content hash the host raises once (gt-0a77cl).
-	requestText := escalationRequestText(description, severity, r.reason)
-	write := true
 	existing := outbox.Result{Status: outbox.StatusDeferred}
 	if len(raw) > 0 {
 		decoded, err := outbox.Validate(raw, notes, beadID)
 		if err != nil {
 			return fmt.Errorf("gt escalate: the outbox %s does not validate, so no request is written: %w", resultPath, err)
 		}
-		if decoded.Escalation != nil {
-			write = !slices.Contains(strings.Split(decoded.Escalation.Text, furtherRequestMarker), requestText)
-			if write {
-				requestText = decoded.Escalation.Text + furtherRequestMarker + requestText
-			}
-		}
 		existing = decoded
+	}
+
+	// The branch is pushed before the request is built, so a push that failed
+	// is named in the request: the host then knows the sandbox holds the only
+	// copy of the seat's commits (gt-acdlvm). A push never refuses the request.
+	requestText := escalationRequestText(description, severity, r.reason)
+	if !r.dryRun && r.pushBranch != nil {
+		if line := r.pushBranch(); line != "" {
+			requestText += "\n" + line
+		}
+	}
+
+	// A request the outbox already carries — the first, or one appended after
+	// furtherRequestMarker — is a repeat: nothing is written and the success
+	// lines still print. A different request is appended after the marker, so
+	// the changed bytes are a new content hash the host raises once (gt-0a77cl).
+	write := true
+	if existing.Escalation != nil {
+		write = !slices.Contains(strings.Split(existing.Escalation.Text, furtherRequestMarker), requestText)
+		if write {
+			requestText = existing.Escalation.Text + furtherRequestMarker + requestText
+		}
 	}
 
 	existing.Escalation = &outbox.Escalation{Text: requestText}
