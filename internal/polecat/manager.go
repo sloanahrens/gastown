@@ -2700,7 +2700,11 @@ func (m *Manager) claimBranch(g gitRepo, branch, bead string, exempt ...string) 
 		return err
 	}
 	if releaseErr := m.releaseHolder(held.holder, branch, bead); releaseErr != nil {
-		return fmt.Errorf("%w\n(holder not released: %v)", err, releaseErr)
+		// A dispatcher records only the first line, so the reason the holder was
+		// kept sits there, ahead of the holder path that line ends with (gt-pugp1q).
+		reason := strings.ReplaceAll(releaseErr.Error(), "\n", " ")
+		detail := strings.TrimPrefix(held.Error(), ErrBranchHeld.Error()+": ")
+		return fmt.Errorf("%w (holder not released: %s): %s", ErrBranchHeld, reason, detail)
 	}
 	return heldByOtherWorktree(g, branch, exempt...)
 }
