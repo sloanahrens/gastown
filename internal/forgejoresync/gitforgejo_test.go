@@ -2,6 +2,7 @@ package forgejoresync
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os/exec"
 	"slices"
@@ -194,4 +195,57 @@ func TestForgejoGitRunnerRunsTheCommandWithTheHeader(t *testing.T) {
 			t.Errorf("the command's environment lacks the %s entry", key)
 		}
 	}
+}
+
+// TestMaskRunnerErrorsMasksTheToken: an inner error that echoes the token, and an
+// Authorization line carrying it, comes back masked as [redacted] with no wrapped
+// cause, since a cause would carry the token. Mutation: drop the Scrub call.
+func TestMaskRunnerErrorsMasksTheToken(t *testing.T) {
+	t.Parallel()
+	token, err := forgejoprov.ResolveAdminToken(func(string) string { return forgejotest.AdminToken }, func(string) ([]byte, error) { return nil, fs.ErrNotExist }, "")
+	if err != nil {
+		t.Fatalf("resolve admin token: %v", err)
+	}
+	echoed := "fatal: unable to access the remote echoed " + token.Reveal() + "\nAuthorization: token " + token.Reveal() + "\n"
+	const want = "fatal: unable to access the remote echoed [redacted]\nAuthorization: [redacted]\n"
+	inner := func(context.Context, []string) ([]byte, error) { return nil, errors.New(echoed) }
+	_, got := maskRunnerErrors(token, inner)(context.Background(), []string{"git", "ls-remote"})
+	if got == nil {
+		t.Fatal("maskRunnerErrors returned no error, want the masked inner error")
+	}
+	if got.Error() != want {
+		t.Errorf("masked error = %d bytes, want the scrubbed %d-byte text", len(got.Error()), len(want))
+	}
+	if errors.Unwrap(got) != nil {
+		t.Error("masked error wraps a cause, which holds the token; want none")
+	}
+}
+
+// TestMaskRunnerErrorsKeepsACleanErrorAndASuccess: a clean inner error wraps the original,
+// so errors.Is and errors.As find it; a success returns the output untouched.
+// Mutation: drop the %w wrap and errors.Is goes false.
+func TestMaskRunnerErrorsKeepsACleanErrorAndASuccess(t *testing.T) {
+	t.Parallel()
+	token, err := forgejoprov.ResolveAdminToken(func(string) string { return forgejotest.AdminToken }, func(string) ([]byte, error) { return nil, fs.ErrNotExist }, "")
+	if err != nil {
+		t.Fatalf("resolve admin token: %v", err)
+	}
+	t.Run("clean error wraps the original", func(t *testing.T) {
+		t.Parallel()
+		cause := &fs.PathError{Op: "exec", Path: "git", Err: fs.ErrNotExist}
+		inner := func(context.Context, []string) ([]byte, error) { return nil, cause }
+		_, got := maskRunnerErrors(token, inner)(context.Background(), []string{"git", "ls-remote"})
+		var pathErr *fs.PathError
+		if !errors.Is(got, fs.ErrNotExist) || !errors.As(got, &pathErr) {
+			t.Errorf("masked error %v does not wrap the inner *fs.PathError", got)
+		}
+	})
+	t.Run("success returns the output untouched", func(t *testing.T) {
+		t.Parallel()
+		inner := func(context.Context, []string) ([]byte, error) { return []byte("refs"), nil }
+		out, got := maskRunnerErrors(token, inner)(context.Background(), []string{"git", "ls-remote"})
+		if got != nil || string(out) != "refs" {
+			t.Errorf("success = (%q, %v), want (%q, nil)", out, got, "refs")
+		}
+	})
 }
