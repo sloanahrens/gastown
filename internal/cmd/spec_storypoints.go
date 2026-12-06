@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 	"github.com/steveyegge/gastown/internal/storypoints"
 	"github.com/steveyegge/gastown/internal/storypoints/estimate"
@@ -68,6 +69,10 @@ const (
 	specSPSlungUnjudged = "unjudged"
 	// specSPSlungOff marks a bead slung while the split route's trigger was 0.
 	specSPSlungOff = "off"
+	// specSPSlungSizeOk marks a size-ok rework bead at or over the trigger: its
+	// work is already built on its kept branch, so the route slings it instead
+	// of holding it for a split (gt-egtgf5).
+	specSPSlungSizeOk = "size-ok"
 )
 
 // errNoStoryPointEstimator reports a tick that has the setting on and no
@@ -192,6 +197,16 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 			if line := specSPSlung(env, beadID, latest, earlier.Minutes, minutes, specSPSlungShape); line != "" {
 				res.Errors = append(res.Errors, line)
 			}
+		}
+		return res
+	}
+	// A size-ok rework is not held. Its size was waived on the operator's ruling
+	// (12-04) because the work is already built on its kept branch, so the route
+	// slings it, records size-ok as the reason, and writes no split label or note
+	// (gt-egtgf5).
+	if latest.HasLabel(land.LabelRework) && latest.HasLabel(specdispatch.SizeOkLabel) {
+		if line := specSPSlung(env, beadID, latest, earlier.Minutes, minutes, specSPSlungSizeOk); line != "" {
+			res.Errors = append(res.Errors, line)
 		}
 		return res
 	}
