@@ -758,6 +758,26 @@ func TestHeldSeatListNamesTheTwoClasses(t *testing.T) {
 	}
 }
 
+// TestClassWordAwaitingPatrol prints a held seat and a dead-hooked count of class
+// awaiting-patrol in words that say the patrol acts next, not that nobody does
+// (gt-2wem8f).
+func TestClassWordAwaitingPatrol(t *testing.T) {
+	t.Parallel()
+	const word = "waiting for the patrol to judge it"
+	t.Run("held seat", func(t *testing.T) {
+		t.Parallel()
+		if got, want := HeldSeatList([]HeldSeat{{Name: "gastown/a", State: "awaiting-patrol"}}), "gastown/a:"+word; got != want {
+			t.Errorf("HeldSeatList(awaiting-patrol) = %q, want %q", got, want)
+		}
+	})
+	t.Run("dead-hooked count", func(t *testing.T) {
+		t.Parallel()
+		if got, want := DeadHookedCount(1, map[string]int{"awaiting-patrol": 1}), "1 with no session (1 "+word+")"; got != want {
+			t.Errorf("DeadHookedCount(1, awaiting-patrol) = %q, want %q", got, want)
+		}
+	})
+}
+
 // TestDeadHookedCountWithNoClassIsUnchanged keeps the plain term when no class is
 // known, when the classes fall short of or pass the count, and when one is negative.
 // A ending or needs-recovery class whose sum misses the count names nothing either
