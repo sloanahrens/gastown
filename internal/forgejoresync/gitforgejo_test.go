@@ -150,3 +150,48 @@ func TestForgejoGitRunnerRefusalNeverRuns(t *testing.T) {
 		})
 	}
 }
+
+// TestForgejoGitRunnerRunsTheCommandWithTheHeader: on success run gets a command whose
+// environment holds the header triple after environ's GIT_CONFIG_COUNT=2. Mutation: lay
+// no header, or ignore environ, and it goes red.
+func TestForgejoGitRunnerRunsTheCommandWithTheHeader(t *testing.T) {
+	t.Parallel()
+	const remote = "https://forgejo:3000/acme/gastown.git"
+	token, err := forgejoprov.ResolveAdminToken(
+		func(string) string { return forgejotest.AdminToken },
+		func(string) ([]byte, error) { return nil, fs.ErrNotExist },
+		"")
+	if err != nil {
+		t.Fatalf("resolve admin token: %v", err)
+	}
+	environ := []string{"GIT_CONFIG_COUNT=2", "HOME=/home/test", "PATH=/usr/bin"}
+	var got *exec.Cmd
+	runs := 0
+	runner := forgejoGitRunnerWith(gitTimeout, func() []string { return environ }, remote, token,
+		func(cmd *exec.Cmd) ([]byte, error) {
+			runs++
+			got = cmd
+			return []byte("refs"), nil
+		})
+	out, err := runner(context.Background(), []string{"git", "ls-remote", remote})
+	if err != nil {
+		t.Fatalf("Runner returned an error on success: %v", err)
+	}
+	if runs != 1 {
+		t.Fatalf("run was called %d times, want 1", runs)
+	}
+	if string(out) != "refs" {
+		t.Errorf("Runner output = %q, want run's output %q", out, "refs")
+	}
+	for _, want := range []string{
+		"GIT_CONFIG_COUNT=3",
+		"GIT_CONFIG_KEY_2=http." + remote + ".extraheader",
+		"GIT_CONFIG_VALUE_2=Authorization: token " + token.Reveal(),
+		"HOME=/home/test", "PATH=/usr/bin", "GIT_TERMINAL_PROMPT=0",
+	} {
+		if !slices.Contains(got.Env, want) {
+			key, _, _ := strings.Cut(want, "=")
+			t.Errorf("the command's environment lacks the %s entry", key)
+		}
+	}
+}
