@@ -229,100 +229,6 @@ func polecatIntegrationEnabled(townRoot, rigName string) bool {
 	return true
 }
 
-// brokenIdleReclaimer is the polecat-manager surface the pre-allocation
-// broken-idle reclaim sweep needs.
-type brokenIdleReclaimer interface {
-	List() ([]*polecat.Polecat, error)
-	ReclaimBrokenIdlePolecat(name string) error
-}
-
-// reclaimBrokenIdleUnlessNamed runs the pool-wide broken-idle reclaim before
-// a rig sling allocates. A named sling touches no polecat but its own
-// (gt-2w4f9), so it skips the sweep. What the sweep tried is noted on the
-// sling's trace under the reclaim stage (gt-h4rlbi), so the dispatcher's log
-// shows whether the reclaim fired.
-func reclaimBrokenIdleUnlessNamed(polecatMgr brokenIdleReclaimer, opts SlingSpawnOptions) {
-	// The reclaim is its own stage on the sling's note: it reads every seat and
-	// runs before the admission lock, so its cost is charged apart from the lock
-	// wait and the capacity scan that follow (gt-2y9m8r). Recorded on every
-	// return, a named sling's skipped sweep included, so each note has the same
-	// stage list.
-	if opts.Name != "" {
-		opts.step("reclaim")
-		return
-	}
-	attempts := &reclaimAttempts{inner: polecatMgr}
-	reclaimed, err := reclaimBrokenIdlePolecatForSling(attempts, verifyWorktreeExists)
-	opts.step("reclaim")
-	if err != nil {
-		style.PrintWarning("could not reclaim broken idle polecat before allocation: %v", err)
-		attempts.notes = append(attempts.notes, fmt.Sprintf("reclaim list failed: %v", err))
-	} else if reclaimed {
-		fmt.Println("  Allocating fresh polecat after reclaiming broken idle sandbox...")
-	}
-	// A note attaches to the last phase recorded, which is the reclaim stage
-	// above, so it follows that step. A sweep that tried nothing adds none.
-	if len(attempts.notes) > 0 {
-		opts.trace.Note(strings.Join(attempts.notes, "; "))
-	}
-}
-
-// reclaimAttempts is the sweep's manager with each reclaim it tries recorded
-// by name and outcome. It passes every call through, so the candidates the
-// sweep picks and what it removes are unchanged.
-type reclaimAttempts struct {
-	inner brokenIdleReclaimer
-	notes []string
-}
-
-func (a *reclaimAttempts) List() ([]*polecat.Polecat, error) {
-	return a.inner.List()
-}
-
-func (a *reclaimAttempts) ReclaimBrokenIdlePolecat(name string) error {
-	if err := a.inner.ReclaimBrokenIdlePolecat(name); err != nil {
-		a.notes = append(a.notes, fmt.Sprintf("reclaim refused %s: %v", name, err))
-		return err
-	}
-	a.notes = append(a.notes, "reclaimed "+name)
-	return nil
-}
-
-// reclaimBrokenIdlePolecatForSling offers the first broken idle or done seat to
-// the reclaimer. verify inspects a candidate's worktree: nil means it is
-// present and usable, and an error IsStructuralWorktreeError recognizes means
-// the seat may be reclaimed. Production passes verifyWorktreeExists.
-func reclaimBrokenIdlePolecatForSling(polecatMgr brokenIdleReclaimer, verify func(clonePath string) error) (bool, error) {
-	polecats, err := polecatMgr.List()
-	if err != nil {
-		return false, err
-	}
-
-	for _, candidate := range polecats {
-		// A done seat with no issue has submitted and landed its work, and a
-		// structurally missing worktree leaves nothing on disk to lose, so it is
-		// offered like an idle seat (gt-xj1gq1). The issue check still runs, so
-		// a done seat that carries an issue is skipped as an idle one is.
-		if candidate == nil || (candidate.State != polecat.StateIdle && candidate.State != polecat.StateDone) || candidate.Issue != "" {
-			continue
-		}
-		verifyErr := verify(candidate.ClonePath)
-		if verifyErr == nil || !polecat.IsStructuralWorktreeError(verifyErr) {
-			continue
-		}
-
-		fmt.Printf("  Reclaiming broken idle polecat %s before allocation: %v\n", candidate.Name, verifyErr)
-		if err := polecatMgr.ReclaimBrokenIdlePolecat(candidate.Name); err != nil {
-			fmt.Printf("  Broken idle polecat %s was not safe to reclaim: %v\n", candidate.Name, err)
-			continue
-		}
-		fmt.Printf("  %s Broken idle polecat %s reclaimed before assigning new work\n", style.Bold.Render("✓"), candidate.Name)
-		return true, nil
-	}
-
-	return false, nil
-}
-
 // idlePolecatReuse is the polecat-manager surface the idle-reuse path needs.
 type idlePolecatReuse interface {
 	IdlePolecats() (iter.Seq[*polecat.Polecat], error)
@@ -1136,12 +1042,6 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 	if err := slingBlocked(townRoot, rigName, ringHoldNow, estop.ActiveFor, parked); err != nil {
 		return nil, err
 	}
-
-	// The reclaim sweep frees a slot that counts toward capacity, so it runs
-	// before admission: after it, a rig whose slots are all held by broken
-	// sandboxes refuses the spawn, and the refusal stops the sweep that would
-	// free one (gt-1kbi).
-	reclaimBrokenIdleUnlessNamed(polecatMgr, opts)
 
 	var admission *polecatAdmissionHandle
 	if !opts.SkipAdmission {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -491,41 +490,5 @@ func TestResolveTarget_NamedRefusalNotDoubled(t *testing.T) {
 	}
 	if strings.Count(strings.SplitN(err.Error(), "\n", 2)[0], "garnet") != 1 {
 		t.Fatalf("first line names the polecat more than once: %q", strings.SplitN(err.Error(), "\n", 2)[0])
-	}
-}
-
-// brokenIdleReclaimerFake records whether the pre-allocation reclaim sweep ran.
-type brokenIdleReclaimerFake struct {
-	listCalls int
-	reclaimed []string
-	polecats  []*polecat.Polecat
-}
-
-func (f *brokenIdleReclaimerFake) List() ([]*polecat.Polecat, error) {
-	f.listCalls++
-	return f.polecats, nil
-}
-
-func (f *brokenIdleReclaimerFake) ReclaimBrokenIdlePolecat(name string) error {
-	f.reclaimed = append(f.reclaimed, name)
-	return nil
-}
-
-// TestReclaimBrokenIdleUnlessNamed: a named sling must not sweep other
-// polecats; a rig sling still does.
-func TestReclaimBrokenIdleUnlessNamed(t *testing.T) {
-	t.Parallel()
-	broken := &polecat.Polecat{Name: "agate", State: polecat.StateIdle, ClonePath: filepath.Join(t.TempDir(), "gone")}
-
-	named := &brokenIdleReclaimerFake{polecats: []*polecat.Polecat{broken}}
-	reclaimBrokenIdleUnlessNamed(named, SlingSpawnOptions{Name: "garnet"})
-	if named.listCalls != 0 || len(named.reclaimed) != 0 {
-		t.Fatalf("named sling swept the pool: list=%d reclaimed=%v", named.listCalls, named.reclaimed)
-	}
-
-	rigSling := &brokenIdleReclaimerFake{polecats: []*polecat.Polecat{broken}}
-	reclaimBrokenIdleUnlessNamed(rigSling, SlingSpawnOptions{})
-	if rigSling.listCalls != 1 || len(rigSling.reclaimed) != 1 || rigSling.reclaimed[0] != "agate" {
-		t.Fatalf("rig sling did not sweep: list=%d reclaimed=%v", rigSling.listCalls, rigSling.reclaimed)
 	}
 }
