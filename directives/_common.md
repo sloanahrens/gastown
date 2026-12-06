@@ -12,20 +12,20 @@
 Applies to every agent working this rig, whatever formula is running.
 
 - Changed behavior ships with tests at the repo's established seams: table-driven
-  units, golden files for prompts, stub-backend e2e. No model calls in tests, ever.
+  units for logic, golden files for prompts, stub-backend e2e for CLI behavior.
+  No model calls in tests, ever.
 - A bug fix includes a test that fails before the fix and passes after.
-- Every new Test function and t.Run body calls t.Parallel() first, and no test
-  uses t.Setenv: the gate's internal/testpolicy refuses both, and a seat cannot
-  run that check.
-- While you work, run only the test or file covering your change; never rerun a
-  command without an edit in between.
+- Each new Test and t.Run calls t.Parallel() first; no t.Setenv. Only the gate runs
+  testpolicy, a seat cannot (docs/testing.md, rules parallel and no-env).
+- While you work, run only the one test or file that covers what you just
+  changed. Never run the same command twice without an edit in between.
 - Run `gt done` last: runs presubmit (`docs/testing.md`), lint included;
   fix what it names, rerun. Never run `make test`, `make lint` or
   `make gate`: the landing runs the full gate; om weighs tests by `.om.json`.
   Tick a lint passes box once `go vet` and the Gate pass; untick it if the
-  landing's lint fails. Never leave it unticked.
+  landing's lint fails. Never leave it unticked for a human.
 - A failing test your diff does not touch has a cause. Do not file a bead: run
   `gt done --status DEFERRED --finding "<test name, full output, how you ran it>"`
-  and the town files the Found bead. Do not retry it or add sleeps or longer
-  timeouts to make it pass.
+  and the town files the Found bead. Do not retry it, and do not add retries,
+  sleeps or longer timeouts to make it pass.
 - A fix to a `tap_guard_*.go` file starts with a corpus row in `internal/cmd/testdata/guard_corpus.tsv` (command, context, verdict, bead id, stamp) that documents the case and carries the new stamp; `TestGuardChangeAddsCorpusRow` names the stamp to add.
