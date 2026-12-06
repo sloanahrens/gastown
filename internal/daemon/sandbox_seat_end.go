@@ -967,6 +967,12 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	}
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
 	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
+	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
+	if decoded.Submission == nil && decoded.Escalation != nil && escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
+		if err := h.recordEscalationStop(rig, name, beadID, h.d.clk().Now()); err != nil {
+			h.d.logger.Printf("sandbox seat end %s/%s: the seat's stop for its escalation is not recorded: %v", rig, name, err)
+		}
+	}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), decoded, h.submissionOrigin(rig, decoded))
 	if applyErr != nil {
 		// Never swallowed: the copy on the host is where an operator finds what

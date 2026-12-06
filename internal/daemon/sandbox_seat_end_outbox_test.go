@@ -12,6 +12,8 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/sandbox"
@@ -1173,6 +1175,52 @@ func TestNoBeadAccessSeatEndFailedNoteWriteKeepsTheSeat(t *testing.T) {
 	}
 	if kept.Reason != want {
 		t.Errorf("kept record reason = %q, want %q", kept.Reason, want)
+	}
+}
+
+// slungSeatEnd is a seat slung on endBead with no turn end and an outbox holding result (gt-uds0gt).
+func slungSeatEnd(t *testing.T, result string) *seatEndFake {
+	t.Helper()
+	f := newSeatEndFake(t)
+	writeJSONFile(t, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town), &intent.Record{Agent: endSandboxIn, SlungBead: endBead, SlungAt: time.Date(2026, 11, 16, 8, 0, 0, 0, time.UTC)})
+	f.seatDirs()
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, result, "")
+	return f
+}
+
+// A seat end records the ESCALATED stop of a slung seat whose outbox asks for help above LOW (gt-uds0gt).
+func TestNoBeadAccessSeatEndRecordsEscalationStop(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, result, state, exit string }{
+		{"medium escalation", `{"bead_id":"` + endBead + `","status":"done","escalation":{"text":"HELP: a missing file\n\nSeverity: medium"}}`, string(beads.AgentStateStuck), done.ExitEscalated},
+		{"low escalation", `{"bead_id":"` + endBead + `","status":"done","escalation":{"text":"HELP: a missing file\n\nSeverity: low"}}`, "", ""},
+		{"no escalation", `{"bead_id":"` + endBead + `","status":"done"}`, "", ""},
+		{"submission", endedSeatSubmission(), "", ""},
+	} {
+		f := slungSeatEnd(t, tc.result)
+		f.host.endFinishedSandboxSeat(endRig, endPolecat, sandboxSeatLanding{BeadID: endBead, Branch: endBranch})
+		rec, err := intent.Read(f.town, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat})
+		if err != nil || rec.TurnState != tc.state || rec.ExitType != tc.exit {
+			t.Errorf("%s: record %+v, %v; want turn state %q, exit %q", tc.name, rec, err, tc.state, tc.exit)
+		}
+	}
+}
+
+// A stop the record cannot take is logged with its seat, and the escalation is still filed (gt-uds0gt).
+func TestNoBeadAccessSeatEndStopWriteFails(t *testing.T) {
+	t.Parallel()
+	f := slungSeatEnd(t, seatOutboxEscalation())
+	// A file where the record's lock directory goes: the record still reads, its write fails.
+	writeJSONFile(t, filepath.Join(f.town, ".runtime", "locks", "intent", endRig), "not a directory")
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	f.host.endFinishedSandboxSeat(endRig, endPolecat, sandboxSeatLanding{BeadID: endBead, Branch: endBranch})
+	if got, err := beads.ListEscalations(f.agentDB); err != nil || len(got) != 1 {
+		t.Errorf("escalation beads = %d, %v; want the one the outbox filed", len(got), err)
+	}
+	if want := "sandbox seat end " + endRig + "/" + endPolecat + ": the seat's stop"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log %q does not name the seat's stop, want %q", logs.String(), want)
 	}
 }
 
