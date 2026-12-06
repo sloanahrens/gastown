@@ -224,6 +224,49 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	}
 }
 
+// TestNoBeadAccessFileModePrintsTheSubmittedNote: a landed submission prints its
+// note once with the short head; a failed push or outbox write prints none.
+func TestNoBeadAccessFileModePrintsTheSubmittedNote(t *testing.T) {
+	t.Parallel()
+	const branch = "polecat/furiosa/gt-seat2+abc"
+	full := strings.Repeat("ab", 20)
+	for name, tc := range map[string]struct {
+		git      fakeDoneSeatGit
+		lockDir  bool
+		wantHead string
+	}{
+		"a successful submission prints the note once with the 8-character head": {git: fakeDoneSeatGit{branch: branch, head: full, defaultBranch: "main"}, wantHead: full[:8]},
+		"a head shorter than 8 characters is named whole":                        {git: fakeDoneSeatGit{branch: branch, head: "abc", defaultBranch: "main"}, wantHead: "abc"},
+		"a failed push prints no note":                                           {git: fakeDoneSeatGit{branch: branch, head: full, pushErr: errors.New("push refused")}},
+		"a failed outbox write prints no note":                                   {git: fakeDoneSeatGit{branch: branch, head: full, defaultBranch: "main"}, lockDir: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			if tc.lockDir {
+				if err := os.MkdirAll(filepath.Join(root, outbox.Dir, "..", outboxLockFile), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			g := tc.git // a copy: pushes is recorded under this subtest's parallel run
+			var warn strings.Builder
+			_, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0))
+			if g.pushes != 1 || (err == nil) != (tc.wantHead != "") {
+				t.Fatalf("runDoneFileMode = (pushes %d, err %v), want one push and an error only where no note is printed", g.pushes, err)
+			}
+			if tc.wantHead == "" {
+				if strings.Contains(warn.String(), "outbox") {
+					t.Errorf("warnings = %q, want no submitted note", warn.String())
+				}
+				return
+			}
+			if n := strings.Count(warn.String(), "\n"); n != 1 || !strings.Contains(warn.String(), branch+" at "+tc.wantHead+" ") || strings.Contains(warn.String(), full) {
+				t.Errorf("warnings = %q, want the note once naming %q at head %q", warn.String(), branch, tc.wantHead)
+			}
+		})
+	}
+}
+
 // TestNoBeadAccessFileModeRecordsFindings: a file-mode COMPLETED submit writes
 // each --finding into result.json marked and cleaned. A finding empty once
 // cleaned warns once and is not sent, and the submission is still written.

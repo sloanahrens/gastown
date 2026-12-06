@@ -86,7 +86,8 @@ git add <files> && git commit -m "<what the change does> (issue-id)"
 gt done   # ← MANDATORY FINAL STEP
 ```
 
-`gt done` pushes your branch, marks the bead ready to land, and exits your
+`gt done` pushes your branch, marks the bead ready to land (a files-mode seat's
+mark is applied by the daemon when it next reads the outbox), and exits your
 session. You never push to main and never open a PR — the landing worker lands
 it. The full checklist is in the formula steps `gt prime` renders.
 
