@@ -348,7 +348,11 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 				seat.beadID, sub, recorded, warn)
 			return next, err
 		}
-		return (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, compose)
+		err = (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, compose)
+		if err == nil {
+			fmt.Fprintln(warn, fileModeSubmittedNote(branch, head))
+		}
+		return err
 	}, func(error) error {
 		// Only a push that reached the remote and failed is deferred; a refusal
 		// from the base fetch, the branch check or the branch read writes nothing.
@@ -357,6 +361,14 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		}
 		return (&beadVerbs{}).writeDeferredOutboxResult(seat, pushFailed)
 	})
+}
+
+// fileModeSubmittedNote is the note a file-mode seat prints once its submission is in the outbox.
+func fileModeSubmittedNote(branch, head string) string {
+	if len(head) > 8 {
+		head = head[:8]
+	}
+	return fmt.Sprintf("submitted %s at %s to the outbox; the daemon marks the bead ready to land when it next reads the outbox, so a bead still showing hooked is expected and neither gt done nor an escalation should be repeated", branch, head)
 }
 
 // doneFileFindings returns the findings a file-mode submission records in
