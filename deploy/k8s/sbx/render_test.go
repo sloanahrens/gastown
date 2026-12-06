@@ -86,7 +86,6 @@ func TestSbxRenderOrder(t *testing.T) {
 		"Service/openshell/openshell",
 		"Service/openshell/openshell-nodeport",
 		"Service/openshell/control-plane",
-		"Service/openshell/dolt",
 		"Service/openshell/forgejo",
 		"Service/openshell/tracker",
 		"PersistentVolumeClaim/openshell/gt-cache",

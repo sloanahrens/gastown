@@ -37,7 +37,6 @@ metadata:
 var sbxStaticOrder = []struct{ kind, name string }{
 	{"Service", "openshell-nodeport"},
 	{"Service", "control-plane"},
-	{"Service", "dolt"},
 	{"Service", "forgejo"},
 	{"Service", "tracker"},
 	{"PersistentVolumeClaim", "gt-cache"},

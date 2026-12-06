@@ -313,7 +313,7 @@ func TestControlPlaneServicesAreExternalNames(t *testing.T) {
 				t.Errorf("%s: service %s externalName = %v, want the hosts file's control_plane_host %v", env, name, got, want)
 			}
 		}
-		for _, w := range []string{"control-plane", "dolt", "forgejo", "tracker"} {
+		for _, w := range []string{"control-plane", "forgejo", "tracker"} {
 			if !seen[w] {
 				t.Errorf("%s: service %s is missing", env, w)
 			}

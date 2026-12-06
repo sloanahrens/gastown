@@ -1,12 +1,11 @@
 # Gas Town polecat sandbox policy.
 #
-# Deny by default. The control plane stays on the Mac: Dolt on :3307 and
-# Forgejo on :3000 are reached through in-cluster Services. The model
-# endpoint comes from the attached provider profile (deepseek), not from here.
+# Deny by default. The control plane stays on the Mac: Forgejo on :3000 is
+# reached through in-cluster Services. The model endpoint comes from
+# the attached provider profile (deepseek), not from here.
 # Every inspected endpoint enforces; the remaining width (any repository on
-# Forgejo, any Dolt database the bd user may open) is the subject of the
-# hardening ticket on map claude-q3f (per-polecat Dolt users, a push rule
-# limited to the polecat's own branch).
+# Forgejo) is the subject of the hardening ticket on map claude-q3f (a push
+# rule limited to the polecat's own branch).
 version: 1
 
 filesystem_policy:
@@ -67,21 +66,6 @@ network_policies:
           - allow: { method: POST, path: "/*/*.git/git-receive-pack" }
     binaries:
       - path: /usr/bin/git
-      - path: /usr/local/bin/gt
-
-  # bd and gt talk to the Dolt SQL server. MySQL wire: the server speaks
-  # first, so TLS is not terminated here and there are no request rules;
-  # authorization is the Dolt user's grants, which the hardening ticket
-  # narrows per polecat.
-  dolt:
-    endpoints:
-      - host: control-plane.openshell.svc.cluster.local
-        allowed_ips: ["192.168.5.2/32"]
-        port: 3307
-        protocol: tcp
-        tls: skip
-    binaries:
-      - path: /usr/local/bin/bd
       - path: /usr/local/bin/gt
 
   # trackerd, the town's issue service, on the same port forward as Dolt. Plain

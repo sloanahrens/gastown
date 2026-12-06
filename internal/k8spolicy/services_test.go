@@ -63,7 +63,7 @@ func TestRenderServicesRefusalsNameTheirCause(t *testing.T) {
 	}
 }
 
-func TestRenderServicesNamesTheFourServicesWithTheHost(t *testing.T) {
+func TestRenderServicesNamesTheThreeServicesWithTheHost(t *testing.T) {
 	t.Parallel()
 	got, err := RenderServices("lab", []byte("control_plane_host: cp.example\n"))
 	if err != nil {
@@ -74,7 +74,7 @@ func TestRenderServicesNamesTheFourServicesWithTheHost(t *testing.T) {
 			t.Errorf("no Service named %s in:\n%s", name, got)
 		}
 	}
-	if n := strings.Count(got, "externalName: cp.example}"); n != 4 {
-		t.Errorf("%d Services point at cp.example, want 4", n)
+	if n := strings.Count(got, "externalName: cp.example}"); n != 3 {
+		t.Errorf("%d Services point at cp.example, want 3", n)
 	}
 }

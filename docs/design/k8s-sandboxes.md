@@ -5,7 +5,7 @@ DeepSeek polecats run in OpenShell sandboxes on Kubernetes, first on a local kin
 ## Principles
 
 - **Same artifacts, different values.** `deploy/k8s/` holds the install and one values file per environment (`values/kind.yaml` today, a GKE file later).
-- **Stable names for the control plane.** Sandboxes reach Dolt and Forgejo as `dolt` and `forgejo` Services. They point at the Mac now; moving either service into the cluster later swaps what stands behind the name, with no policy or image change.
+- **Stable names for the control plane.** Sandboxes reach Forgejo as the `forgejo` Service. It points at the Mac now; moving it into the cluster later swaps what stands behind the name, with no policy or image change.
 - **The Mac daemon stays the control plane** until the cutover work is decided.
 - **Isolated from the town by default.** The kind VM has its own Colima profile, and the gateway is registered in a private CLI config (`XDG_CONFIG_HOME`).
 
@@ -13,7 +13,7 @@ DeepSeek polecats run in OpenShell sandboxes on Kubernetes, first on a local kin
 
 1. The gateway is reached on a fixed loopback port through a kind port mapping and a NodePort Service, not `kubectl port-forward`.
 2. A local registry runs beside kind; the polecat image is published to it, and the profile image becomes a registry reference.
-3. Sandboxes use the stable `dolt` and `forgejo` names.
+3. Sandboxes use the stable `forgejo` name.
 4. No persistent per-rig Go build cache at first; measure cold builds, then add a module proxy if needed.
 5. First seat `deepseek-flash-sandbox-k8s` at cap 1, done when five beads land through it.
 6. Order: kind wiring and registry, small backend beads, one bead end to end, then Dolt and Forgejo in-cluster, then GKE.
@@ -58,7 +58,7 @@ also the order the set and the plan list the files in:
 3. The PriorityClasses from `deploy/k8s/priority-classes.yaml`, through `k8s.SbxStatic` (`deploy/k8s/sbx_static.go`).
 4. The other agent-sandbox objects, in manifest order. The controller Deployment is patched here.
 5. The OpenShell chart's objects: `helm template` output with the hook documents and the Secrets removed (`deploy/k8s/sbx/openshell.go`). A namespaced object whose document names no namespace gets `openshell`, the release namespace, written into its document (`readChartObject`). The gateway StatefulSet is re-encoded Guaranteed at 500m CPU and 1Gi memory.
-6. The static Services `openshell-nodeport`, `control-plane`, `dolt`, `forgejo` and `tracker`, then the PersistentVolumeClaim `gt-cache` (`sbxStaticOrder` in `render.go`; sources `deploy/k8s/kind/gateway-nodeport.yaml`, `deploy/k8s/values/kind/control-plane-services.yaml` and `deploy/k8s/gt-cache/claim.yaml`).
+6. The static Services `openshell-nodeport`, `control-plane`, `forgejo` and `tracker`, then the PersistentVolumeClaim `gt-cache` (`sbxStaticOrder` in `render.go`; sources `deploy/k8s/kind/gateway-nodeport.yaml`, `deploy/k8s/values/kind/control-plane-services.yaml` and `deploy/k8s/gt-cache/claim.yaml`).
 7. The ConfigMap `gt-bootstrap` in `openshell`, last. Its `helm` key holds the chart version and the SHA-256 of the values file.
 
 The render refuses a Secret in the composed list (`checkNoSecrets`) and two objects with the same kind, namespace and name (`checkDuplicates`).

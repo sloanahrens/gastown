@@ -86,7 +86,7 @@ func endpointOf(t *testing.T, out, port string) []string {
 // the defaults. It is the ONE test of this package that reads the live
 // deploy/polecat/policy.yaml (the work item allows one); every other test uses a
 // stored fixture under testdata: no Docker host is left, the header names the route, and exactly
-// 11 lines differ (the header line removed and added, and for each of the three
+// 8 lines differ (the header line removed and added, and for each of the two
 // endpoints the host line removed and added and the pin added). Each endpoint
 // holds the name and the pin of its own port.
 func TestRenderDefaultsOnTheDockerPolicy(t *testing.T) {
@@ -99,15 +99,14 @@ func TestRenderDefaultsOnTheDockerPolicy(t *testing.T) {
 	if strings.Contains(out, "Docker Desktop") {
 		t.Errorf("the header still claims a Docker host alias")
 	}
-	if !strings.Contains(out, "Forgejo on :3000 are reached through in-cluster Services.") {
+	if !strings.Contains(out, "reached through in-cluster Services.") {
 		t.Errorf("the header does not name the in-cluster route")
 	}
-	if got := changedLines(base, out); got != 11 {
-		t.Errorf("the render differs from the Docker policy in %d lines, want 11", got)
+	if got := changedLines(base, out); got != 8 {
+		t.Errorf("the render differs from the Docker policy in %d lines, want 8", got)
 	}
 	pin := `        allowed_ips: ["192.168.5.2/32"]`
 	for _, tc := range []struct{ port, host string }{
-		{"3307", DefaultDoltHost},
 		{"3000", DefaultForgejoHost},
 		{"7433", DefaultTrackerHost},
 	} {
