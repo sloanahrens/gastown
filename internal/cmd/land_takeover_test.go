@@ -54,6 +54,7 @@ type recordingTakeoverBeads struct {
 	updates     []beads.UpdateOptions
 	failOn      int
 	dropLabels  bool
+	dropStatus  bool
 	omitNotesOn int
 }
 
@@ -64,6 +65,9 @@ func (r *recordingTakeoverBeads) Update(id string, opts beads.UpdateOptions) err
 	}
 	if r.dropLabels {
 		opts.AddLabels, opts.RemoveLabels = nil, nil
+	}
+	if r.dropStatus {
+		opts.Status = nil
 	}
 	if len(r.updates) == r.omitNotesOn {
 		opts.AppendNotes = ""
@@ -262,6 +266,7 @@ func TestLandTakeoverRefusesWithoutWriting(t *testing.T) {
 		{name: "branch is empty", labels: escalated, tip: takeoverTip, edit: func(r *takeoverRequest) { r.Branch = "" }, wantText: "names no branch"},
 		{name: "target is empty", labels: escalated, tip: takeoverTip, edit: func(r *takeoverRequest) { r.Target = "" }, wantText: "target branch is empty"},
 		{name: "bead is closed", status: beads.StatusClosed, labels: escalated, tip: takeoverTip, wantText: "not waiting to land"},
+		{name: "bead is pinned", status: beads.IssueStatusPinned, labels: escalated, tip: takeoverTip, wantText: "it is pinned, which a takeover cannot make landable"},
 		{name: "bead cannot be read", labels: escalated, tip: takeoverTip, showFails: true, wantText: "reading " + takeoverBeadID},
 	}
 	for _, tc := range cases {
@@ -281,8 +286,8 @@ func TestLandTakeoverRefusesWithoutWriting(t *testing.T) {
 			if err == nil {
 				t.Fatal("takeover succeeded, want a refusal")
 			}
-			if !strings.Contains(err.Error(), tc.wantText) {
-				t.Errorf("refusal %q does not say %q", err, tc.wantText)
+			if !strings.Contains(err.Error(), tc.wantText) || strings.Contains(err.Error(), "re-run") {
+				t.Errorf("refusal %q does not say %q, or advises a re-run that cannot help before a write", err, tc.wantText)
 			}
 			if len(bd.updates) != 0 {
 				t.Errorf("a refused takeover wrote %d updates, want none: %+v", len(bd.updates), bd.updates)
@@ -530,6 +535,45 @@ func TestLandTakeoverFailsWhenTheLabelsDoNotPersist(t *testing.T) {
 	}
 	if len(bd.updates) != 3 {
 		t.Errorf("made %d writes, want 3 before the read-back", len(bd.updates))
+	}
+}
+
+// TestLandTakeoverRestoresADeferredBead: a deferred bead's label write carries
+// status hooked, an in_progress bead's carries none, and a status the read-back
+// still finds non-actionable is refused.
+func TestLandTakeoverRestoresADeferredBead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, wantStatus, wantErr string
+		status                    beads.IssueStatus
+		dropStatus                bool
+	}{
+		{name: "deferred bead is written hooked", status: beads.StatusDeferred, wantStatus: string(beads.IssueStatusHooked)},
+		{name: "in_progress bead writes no status", status: beads.StatusInProgress},
+		{name: "status that does not persist is refused", status: beads.StatusDeferred, dropStatus: true, wantErr: "reads back as deferred"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bd := newTakeoverBeads(tc.status, []string{land.LabelNeedsOverseer})
+			bd.dropStatus = tc.dropStatus
+			err := takeOverLanding(bd, &fakeTakeoverRemote{tip: takeoverTip}, "origin", takeoverRequestFor(nil), &bytes.Buffer{})
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("takeover error = %v, want it to name %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || len(bd.updates) != 3 {
+				t.Fatalf("takeover = %v after %d writes, want success after 3 (the READY block, the waiver, the labels)", err, len(bd.updates))
+			}
+			var got string
+			if s := bd.updates[2].Status; s != nil {
+				got = *s
+			}
+			if got != tc.wantStatus {
+				t.Errorf("label write status = %q, want %q", got, tc.wantStatus)
+			}
+		})
 	}
 }
 

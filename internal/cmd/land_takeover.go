@@ -247,6 +247,11 @@ func takeOverLanding(bd landTakeoverBeads, remote landTakeoverRemote, remoteName
 	if beads.IssueStatus(strings.TrimSpace(issue.Status)).IsTerminal() {
 		return fmt.Errorf("refusing takeover of %s: it is %s, so it is not waiting to land", req.BeadID, issue.Status)
 	}
+	switch beads.IssueStatus(strings.TrimSpace(issue.Status)) {
+	case beads.StatusOpen, beads.StatusInProgress, beads.IssueStatusHooked, beads.StatusDeferred:
+	default:
+		return fmt.Errorf("refusing takeover of %s: it is %s, which a takeover cannot make landable; change its status first", req.BeadID, issue.Status)
+	}
 	forced := !beads.HasLabel(issue, land.LabelNeedsOverseer)
 	if forced && force == "" {
 		return fmt.Errorf("refusing takeover of %s: it is not escalated (no %s label); pass --force <reason> to take it over anyway", req.BeadID, land.LabelNeedsOverseer)
@@ -283,10 +288,14 @@ func takeOverLanding(bd landTakeoverBeads, remote landTakeoverRemote, remoteName
 	if err := bd.Update(req.BeadID, beads.UpdateOptions{AppendNotes: land.FormatOverseerReviewedNote(tip)}); err != nil {
 		return fmt.Errorf("writing the %s note on %s: %w", land.OverseerReviewedMarker, req.BeadID, err)
 	}
-	if err := bd.Update(req.BeadID, beads.UpdateOptions{
+	labels := beads.UpdateOptions{
 		AddLabels:    []string{land.LabelOverseerReviewed, land.LabelReadyToLand},
 		RemoveLabels: []string{land.LabelNeedsOverseer, land.LabelNeedsHuman, land.LabelNeedsOperator, land.LabelRework},
-	}); err != nil {
+	}
+	if status, ok := takeoverStatus(issue.Status); ok {
+		labels.Status = &status
+	}
+	if err := bd.Update(req.BeadID, labels); err != nil {
 		return fmt.Errorf("setting the takeover labels on %s; its notes already carry the block and the waiver, so re-run the takeover: %w", req.BeadID, err)
 	}
 	// bd reporting success is not proof the write persisted (GH#1945).
@@ -297,6 +306,9 @@ func takeOverLanding(bd landTakeoverBeads, remote landTakeoverRemote, remoteName
 	if after == nil || !beads.HasLabel(after, land.LabelReadyToLand) || !land.OverseerReviewed(after, tip) ||
 		beads.HasLabel(after, land.LabelRework) || land.HasNeedsPerson(after) {
 		return fmt.Errorf("%s does not read back as taken over after the writes (%s, %s, the takeover labels); re-run the takeover", req.BeadID, land.ReadyNoteMarker, land.OverseerReviewedMarker)
+	}
+	if _, restored := takeoverStatus(issue.Status); restored && !beads.IssueStatus(strings.TrimSpace(after.Status)).IsActionable() {
+		return fmt.Errorf("%s reads back as %s, a status the landing worker does not land; re-run the takeover", req.BeadID, after.Status)
 	}
 	if !takeoverBlockRecorded(after, branch, tip) {
 		return fmt.Errorf("%s does not read back its %s block for %s at %s; re-run the takeover", req.BeadID, land.ReadyNoteMarker, branch, tip)
