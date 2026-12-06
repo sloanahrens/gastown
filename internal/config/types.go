@@ -1892,10 +1892,8 @@ type SandboxProfile struct {
 	// PVC. Validate refuses it on a docker profile (the Docker cache path is
 	// closed).
 	KubernetesCacheClaim string `json:"kubernetes_cache_claim,omitempty"`
-	// BeadAccess is where the seat's task lives: SandboxBeadAccessFiles (the
-	// default) or SandboxBeadAccessDolt, which keeps the bead store as a rollback.
-	// WithDefaults fills the default and Validate refuses any other value
-	// (gt-1m0kb).
+	// BeadAccess is where the seat's task lives: Validate accepts "" and files
+	// only, since every sandbox seat is files mode (gt-v25tch).
 	BeadAccess string `json:"bead_access,omitempty"`
 	// KubernetesNamespace names the namespace the gateway places this profile's
 	// sandbox pods in; "" means defaultSandboxKubernetesNamespace (see
@@ -1943,18 +1941,8 @@ const (
 	SandboxDriverKubernetes = "kubernetes"
 )
 
-// The places a seat's task may live, the values SandboxProfile.BeadAccess
-// accepts: files (the default) reads the task from a task file in the sandbox,
-// dolt keeps the task in the bead store (gt-1m0kb).
-const (
-	SandboxBeadAccessDolt  = "dolt"
-	SandboxBeadAccessFiles = "files"
-)
-
-// SandboxBeadAccessDefault is the mode a profile that names no bead_access
-// runs in: file mode, the value WithDefaults fills for an unset bead_access
-// (gt-dy02ob).
-const SandboxBeadAccessDefault = SandboxBeadAccessFiles
+// SandboxBeadAccessFiles is the only bead_access value a profile may state.
+const SandboxBeadAccessFiles = "files"
 
 // forgejoPolecatProvider is the gateway provider profile that binds Forgejo
 // for a polecat sandbox; a profile with ForgejoPerSeat must list it (gt-qxgxom).
@@ -1988,9 +1976,6 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 	if p.Driver == "" {
 		p.Driver = SandboxDriverDocker
 	}
-	if p.BeadAccess == "" {
-		p.BeadAccess = SandboxBeadAccessDefault
-	}
 	return p
 }
 
@@ -2000,7 +1985,7 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 // escape); each provider must be named; CPU and Memory, when set, must be k8s
 // quantities; ForgejoHost, when set, must be a bare host name; ForgejoPerSeat,
 // when set, needs forgejo-polecat among providers; BeadAccess, when set, is
-// dolt or files; Driver, when set, is docker or kubernetes, and a
+// files; Driver, when set, is docker or kubernetes, and a
 // kubernetes profile sets no CacheVolume (a Docker volume does not exist there;
 // a k8s cache is a separate design), and a kubernetes profile may name a
 // KubernetesCacheClaim that is a DNS-1123 name, which a docker profile may not
@@ -2037,9 +2022,9 @@ func (p SandboxProfile) Validate(name string) error {
 		return fmt.Errorf("sandboxes.%s.forgejo_per_seat: requires the %s provider in providers", name, forgejoPolecatProvider)
 	}
 	switch p.BeadAccess {
-	case "", SandboxBeadAccessDolt, SandboxBeadAccessFiles:
+	case "", SandboxBeadAccessFiles:
 	default:
-		return fmt.Errorf("sandboxes.%s.bead_access %q: want dolt or files", name, p.BeadAccess)
+		return fmt.Errorf("sandboxes.%s.bead_access %q: want files", name, p.BeadAccess)
 	}
 	switch p.Driver {
 	case "", SandboxDriverDocker:
