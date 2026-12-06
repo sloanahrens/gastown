@@ -445,11 +445,11 @@ func (h *patrolScanHost) withSeatLock(rig, name string, fn func() error) error {
 // copies the outbox before it gets here, so it calls endHeldSandbox, which does
 // not.
 func (h *patrolScanHost) endHeldSandboxCopyingOutbox(caller, name string, rec session.SandboxRecord) string {
-	return h.endHeldSandboxWith(caller, name, rec, true)
+	return h.endHeldSandboxWith(caller, name, rec, true, "")
 }
 
 func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.SandboxRecord) string {
-	return h.endHeldSandboxWith(caller, name, rec, false)
+	return h.endHeldSandboxWith(caller, name, rec, false, "")
 }
 
 // endHeldSandboxWith ends a held sandbox the gateway still has, whose seat has
@@ -461,9 +461,11 @@ func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.Sandbox
 // so a seat still starting or crashed is never deleted here. With copyOutbox,
 // the patrol's own path, a seat whose intent record still hooks a bead, or
 // whose intent record cannot be read, keeps the sandbox and its record as well
-// (gt-oxahwh). caller labels the
+// (gt-oxahwh), unless its hook names rejectedBead, the bead a rejected landing
+// left the seat hooked to (gt-hcccy1): that seat is ended as one with no hook.
+// An empty rejectedBead keeps every hook. caller labels the
 // delete it logs, since both the record pass and the landing's end call it.
-func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool) string {
+func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool, rejectedBead string) string {
 	ended, err := h.sandboxEndedMarkerSet(rec.Gateway, name)
 	if err != nil {
 		return "cannot ask its sandbox for its ended marker: " + err.Error()
@@ -491,7 +493,7 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 		if err != nil {
 			return err.Error()
 		}
-		if fields != nil && strings.TrimSpace(fields.HookBead) != "" {
+		if fields != nil && rejectedSeatHookKeeps(fields.HookBead, rejectedBead) {
 			// A seat that ended after a good gt done still hooks its bead until it
 			// lands, and a file-mode seat's submission reaches the bead only by this
 			// apply: without it the bead never gets its ready-to-land label and the
