@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/sweeprunner"
@@ -16,9 +17,11 @@ const tierSweepRunnerSidecarBudget = 30 * time.Second
 
 // tierSweepRunnerSidecar runs the plan's Sidecar step, parses the dind sidecar's
 // cgroup counters it prints, and stores them in the run's output directory. A
-// plan with no Sidecar step stores nothing. A failed step quotes the last
-// stderr lines, and an output parseDindCgroup refuses is returned; either way
-// nothing is stored (gt-ios201).
+// plan with no Sidecar step stores nothing. A failed step that is early or done
+// (tierSweepSidecarEarly) returns nil and stores nothing, so the next poll reads
+// it (gt-vg7y6r). Any other failed step quotes the last stderr lines, and an
+// output parseDindCgroup refuses is returned; either way nothing is stored
+// (gt-ios201).
 func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Spec) error {
 	cfg := tierSweepRunnerConfig(d.patrol())
 	if cfg == nil {
@@ -40,6 +43,11 @@ func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Sp
 	defer cancel()
 	stdout, stderr, err := d.runCmd(exec.CommandContext(stepCtx, step.Argv[0], step.Argv[1:]...)) //nolint:gosec // G204: the argv a Backend rendered from a validated Spec, run directly and never through a shell
 	if err != nil {
+		// A read that is early or done is not a failure: nothing is stored and
+		// the next poll reads it (gt-vg7y6r).
+		if tierSweepSidecarEarly(stderr) {
+			return nil
+		}
 		if tail := lastLines(string(stderr)); tail != "" {
 			err = fmt.Errorf("%w (stderr: %s)", err, tail)
 		}
@@ -53,4 +61,28 @@ func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Sp
 		return fmt.Errorf("storing run %s's dind cgroup: %w", spec.RunID, err)
 	}
 	return nil
+}
+
+// tierSweepSidecarEarly reports whether a failed dind cgroup read's stderr says
+// the read is early or done rather than failed: the pod has no host yet, the
+// dind container is not started yet, or the pod already succeeded. The first
+// and third are the progress read's predicates (gt-oqdxd5, gt-95haa0), reused
+// unchanged. The dind container's missing-container line is checked here, one
+// line holding both it and the upgrade phrase, compared without regard to case.
+// The runner container's own message, a refused connection and the upgrade
+// phrase alone are failures.
+func tierSweepSidecarEarly(stderr []byte) bool {
+	if tierSweepProgressUnscheduled(stderr) || tierSweepProgressPodSucceeded(stderr) {
+		return true
+	}
+	const (
+		upgrade = "unable to upgrade connection"
+		noDind  = `container not found ("dind")`
+	)
+	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
+		if strings.Contains(line, upgrade) && strings.Contains(line, noDind) {
+			return true
+		}
+	}
+	return false
 }

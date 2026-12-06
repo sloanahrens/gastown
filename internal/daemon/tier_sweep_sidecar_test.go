@@ -35,6 +35,10 @@ func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 		{name: "an unknown backend is refused", badBackend: true, wantErr: "podman"},
 		{name: "a spec no backend renders is refused", badSpec: true, wantErr: "cpus"},
 		{name: "a failed run stores nothing and quotes its stderr", runStderr: "error: the sidecar is gone", wantErr: "the sidecar is gone"},
+		{name: "a pod with no host yet is early", runStderr: "error: unable to upgrade connection: pod p does not have a host assigned"},
+		{name: "a dind container not started is early", runStderr: `error: unable to upgrade connection: container not found ("dind")`},
+		{name: "a pod that already succeeded is done", runStderr: "error: cannot exec into a container in a completed pod; current phase is Succeeded"},
+		{name: "a missing runner container is still a failure", runStderr: `error: unable to upgrade connection: container not found ("runner")`, wantErr: "runner"},
 		{name: "an unparsable read stores nothing", stdout: "usage_usec nope\n", wantErr: "usage_usec is not an integer"},
 		{name: "an unwritable run directory stores nothing", stdout: good, missingDir: true, wantErr: "no such file or directory"},
 	} {
@@ -85,6 +89,33 @@ func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 				if !strings.Contains(string(data), want) {
 					t.Errorf("stored %q, want it to contain %s", data, want)
 				}
+			}
+		})
+	}
+}
+
+// TestTierSweepSidecarEarly: a failed dind cgroup read is early or done for the
+// three shapes the progress read also treats that way, and a failure for the
+// runner container's own message, a refused connection and the upgrade phrase
+// alone (gt-vg7y6r).
+func TestTierSweepSidecarEarly(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		stderr string
+		want   bool
+	}{
+		{name: "a pod with no host yet is early", stderr: "error: unable to upgrade connection: pod p does not have a host assigned", want: true},
+		{name: "a dind container not started is early", stderr: `error: unable to upgrade connection: container not found ("dind")`, want: true},
+		{name: "a pod that already succeeded is done", stderr: "error: cannot exec into a container in a completed pod; current phase is Succeeded", want: true},
+		{name: "a runner container's missing container is a failure", stderr: `error: unable to upgrade connection: container not found ("runner")`},
+		{name: "a refused connection is a failure", stderr: "error: dial tcp 10.0.0.1:10250: connect: connection refused"},
+		{name: "the upgrade phrase alone is a failure", stderr: "error: unable to upgrade connection: forbidden"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tierSweepSidecarEarly([]byte(tc.stderr)); got != tc.want {
+				t.Errorf("tierSweepSidecarEarly(%q) = %t, want %t", tc.stderr, got, tc.want)
 			}
 		})
 	}
