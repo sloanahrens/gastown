@@ -409,3 +409,73 @@ func TestHostTipSuperseded(t *testing.T) {
 		})
 	}
 }
+
+// fakeHostBranchGit scripts fastForwardHost's host-branch calls and records them
+// in order, so a row asserts the backup precedes the reset and a refusal moves
+// nothing.
+type fakeHostBranchGit struct {
+	dirty               bool
+	updateErr, resetErr error
+	head                string   // what Rev answers for the host branch
+	calls               []string // "dirty", "backup <ref>=<sha>", "reset <ref>", "rev <ref>"
+}
+
+func (f *fakeHostBranchGit) HasUncommittedChanges() (bool, error) {
+	f.calls = append(f.calls, "dirty")
+	return f.dirty, nil
+}
+func (f *fakeHostBranchGit) UpdateRef(ref, commit string) error {
+	f.calls = append(f.calls, "backup "+ref+"="+commit)
+	return f.updateErr
+}
+func (f *fakeHostBranchGit) ResetHard(ref string) error {
+	f.calls = append(f.calls, "reset "+ref)
+	return f.resetErr
+}
+func (f *fakeHostBranchGit) Rev(ref string) (string, error) {
+	f.calls = append(f.calls, "rev "+ref)
+	return f.head, nil
+}
+
+// TestFastForwardHost pins that a superseded host branch is moved to origin's tip
+// by a backup ref then a reset, never a push; that a dirty worktree, a failed
+// backup, a failed reset and a head that is not origin's tip each refuse, and a
+// refusal writes no backup and runs no reset (gt-bcizpl).
+func TestFastForwardHost(t *testing.T) {
+	t.Parallel()
+	const (
+		local  = "0123456789abcdef0123" // the backup ref keeps its first 12
+		remote = "fedcba9876543210fedc"
+		backup = "backup refs/gt/superseded/b/0123456789ab=" + local
+	)
+	cases := []struct {
+		name      string
+		git       fakeHostBranchGit
+		wantCalls []string
+		wantText  []string // the refusal names each of these; nil means no error
+	}{
+		{"clean_worktree_backs_up_then_resets", fakeHostBranchGit{head: remote}, []string{"dirty", backup, "reset " + remote, "rev refs/heads/b"}, nil},
+		{"dirty_worktree_refused", fakeHostBranchGit{dirty: true}, []string{"dirty"}, []string{"branch b", "uncommitted changes"}},
+		{"backup_write_fails_no_reset", fakeHostBranchGit{updateErr: errors.New("update-ref failed")}, []string{"dirty", backup}, []string{"branch b"}},
+		{"reset_fails_backup_kept", fakeHostBranchGit{resetErr: errors.New("reset failed")}, []string{"dirty", backup, "reset " + remote}, []string{"branch b"}},
+		{"read_back_differs_from_remote", fakeHostBranchGit{head: "cccc"}, []string{"dirty", backup, "reset " + remote, "rev refs/heads/b"}, []string{"branch b"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := tc.git
+			err := fastForwardHost(&g, "b", local, remote)
+			if (err != nil) != (tc.wantText != nil) {
+				t.Fatalf("error = %v, want a refusal %v", err, tc.wantText != nil)
+			}
+			for _, want := range tc.wantText {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("refusal = %q, want it to name %q", err.Error(), want)
+				}
+			}
+			if got, want := strings.Join(g.calls, " | "), strings.Join(tc.wantCalls, " | "); got != want {
+				t.Errorf("calls = %q, want %q", g.calls, tc.wantCalls)
+			}
+		})
+	}
+}

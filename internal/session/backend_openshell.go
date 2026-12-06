@@ -939,6 +939,41 @@ func hostTipSuperseded(g supersedeGit, branch, local string) bool {
 	return err == nil && ok
 }
 
+// hostBranchGit is the part of *git.Git fastForwardHost moves a host branch with.
+type hostBranchGit interface {
+	Rev(ref string) (string, error)
+	UpdateRef(ref, commit string) error
+	HasUncommittedChanges() (bool, error)
+	ResetHard(ref string) error
+}
+
+// The production caller hands in *git.Git.
+var _ hostBranchGit = (*git.Git)(nil)
+
+// fastForwardHost moves branch in the host worktree from local to remote, the tip
+// Forgejo holds, keeping local at refs/gt/superseded/<branch>/<local[:12]> first
+// and never pushing. A worktree that is dirty or cannot be read is refused before
+// anything moves; a diverged host branch is reconciled to origin, never forced
+// over it (gt-bcizpl).
+func fastForwardHost(h hostBranchGit, branch, local, remote string) error {
+	dirty, err := h.HasUncommittedChanges()
+	if err != nil || dirty {
+		return fmt.Errorf("branch %s: the host worktree has uncommitted changes or could not be read, so it is not reset to origin's tip %s", branch, remote)
+	}
+	backup := "refs/gt/superseded/" + branch + "/" + local[:min(12, len(local))]
+	if err := h.UpdateRef(backup, local); err != nil {
+		return fmt.Errorf("branch %s: back up the superseded host tip %s at %s: %w", branch, local, backup, err)
+	}
+	if err := h.ResetHard(remote); err != nil {
+		return fmt.Errorf("branch %s: reset the host worktree to origin's tip %s: %w", branch, remote, err)
+	}
+	head, err := h.Rev("refs/heads/" + branch)
+	if err != nil || head != remote {
+		return fmt.Errorf("branch %s: the host head reads %q after the reset, want origin's tip %s", branch, head, remote)
+	}
+	return nil
+}
+
 func (b *openshellBackend) Name() string     { return BackendOpenShell }
 func (b *openshellBackend) Tmux() *tmux.Tmux { return b.tmux }
 
