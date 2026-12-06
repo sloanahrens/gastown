@@ -108,8 +108,8 @@ func openshellSpawn(town, work string) SpawnSpec {
 // pushCall is one push from the rig's bare repo, with how many openshell
 // calls had been made when it ran.
 type pushCall struct {
-	bare, branch string
-	sandboxCalls int
+	bare, workDir, branch string
+	sandboxCalls          int
 }
 
 // openshellTestBackend is a backend whose openshell and git are recorded,
@@ -122,8 +122,8 @@ func openshellTestBackend(town string, p Profile, fake *sandbox.Fake) (*openshel
 		profile:  p,
 		wait:     func(context.Context, time.Duration) error { return nil },
 		render:   func(sandbox.SkeletonSpec) ([]byte, error) { return []byte("skeleton"), nil },
-		push: func(bare, branch string) error {
-			*pushes = append(*pushes, pushCall{bare: bare, branch: branch, sandboxCalls: len(fake.Calls())})
+		push: func(bare, workDir, branch string) error {
+			*pushes = append(*pushes, pushCall{bare: bare, workDir: workDir, branch: branch, sandboxCalls: len(fake.Calls())})
 			return nil
 		},
 		imageGT: func(context.Context, string) (string, error) { return openshellTestGTCommit, nil },
@@ -204,7 +204,7 @@ func TestOpenShellPrepareBuildsTheSandboxInOrder(t *testing.T) {
 		t.Fatalf("Prepare: %v", err)
 	}
 
-	wantPush := []pushCall{{bare: filepath.Join(town, openshellTestRig, ".repo.git"), branch: openshellTestBranch, sandboxCalls: 0}}
+	wantPush := []pushCall{{bare: filepath.Join(town, openshellTestRig, ".repo.git"), workDir: work, branch: openshellTestBranch, sandboxCalls: 0}}
 	if !reflect.DeepEqual(*pushes, wantPush) {
 		t.Fatalf("pushes = %+v, want %+v (the branch must reach Forgejo before the sandbox exists)", *pushes, wantPush)
 	}
@@ -2360,7 +2360,7 @@ func TestOpenShellPrepareStopsWhenThePushFails(t *testing.T) {
 	town, work := openshellTown(t)
 	fake := openshellPrepareFake(map[string]string{"get": openshellReadyReply})
 	b, _ := openshellTestBackend(town, openshellTestProfile, fake)
-	b.push = func(string, string) error { return errors.New("forgejo unreachable") }
+	b.push = func(string, string, string) error { return errors.New("forgejo unreachable") }
 
 	_, err := b.Prepare(context.Background(), openshellSpawn(town, work))
 	if err == nil || !strings.Contains(err.Error(), "pushing "+openshellTestBranch) {

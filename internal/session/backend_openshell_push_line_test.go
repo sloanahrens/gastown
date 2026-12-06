@@ -20,7 +20,7 @@ func TestOpenShellPreparePushErrorOneLine(t *testing.T) {
 	town, work := openshellTown(t)
 	b, _ := openshellTestBackend(town, openshellTestProfile, openshellPrepareFake(nil))
 	cause := pushCause{"To http://forgejo:3000/sloan/gastown.git\n ! [rejected]        b -> b (non-fast-forward)\nerror: failed to push some refs"}
-	b.push = func(string, string) error { return cause }
+	b.push = func(string, string, string) error { return cause }
 
 	_, err := b.Prepare(context.Background(), openshellSpawn(town, work))
 	if err == nil {
