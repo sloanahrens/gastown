@@ -168,7 +168,7 @@ func TestPushOrAcceptRemoteAhead(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			g := tc.git
-			err := pushOrAcceptRemoteAhead(&g, "b")
+			err := pushOrAcceptRemoteAhead(&g, "", "b")
 			switch {
 			case tc.wantAccepted:
 				if err != nil {
@@ -213,7 +213,7 @@ func TestPushDivergedAcceptedWhenLocalCommitsAreOnOrigin(t *testing.T) {
 		remoteOnly: 17,
 		cherryOut:  "- aaa\n",
 	}
-	if err := pushOrAcceptRemoteAhead(g, "b"); err != nil {
+	if err := pushOrAcceptRemoteAhead(g, "", "b"); err != nil {
 		t.Fatalf("error = %v, want the diverged branch accepted", err)
 	}
 	if g.pushes != 1 {
@@ -235,7 +235,7 @@ func TestPushDivergedRefusedWhenLocalHasUniqueCommit(t *testing.T) {
 		remoteOnly: 17,
 		cherryOut:  "- ccc\n+ aaa\n",
 	}
-	err := pushOrAcceptRemoteAhead(g, "b")
+	err := pushOrAcceptRemoteAhead(g, "", "b")
 	var diverged *BranchDivergedError
 	if !errors.As(err, &diverged) {
 		t.Fatalf("error = %v, want a BranchDivergedError", err)
@@ -273,7 +273,7 @@ func TestPushDivergedRefusedWhenCherryFails(t *testing.T) {
 				cherryOut:  tc.cherryOut,
 				cherryErr:  tc.cherryErr,
 			}
-			err := pushOrAcceptRemoteAhead(g, "b")
+			err := pushOrAcceptRemoteAhead(g, "", "b")
 			var diverged *BranchDivergedError
 			if !errors.As(err, &diverged) {
 				t.Fatalf("error = %v, want a BranchDivergedError", err)
@@ -315,7 +315,7 @@ func TestPushRecordsThePublishedTip(t *testing.T) {
 			t.Parallel()
 			g := tc.git
 			var warn bytes.Buffer
-			pushErr := pushOrAcceptRemoteAheadTo(&g, "b", &warn)
+			pushErr := pushOrAcceptRemoteAheadTo(&g, "", "b", &warn)
 			if gotRefused := pushErr != nil; gotRefused != tc.wantRefused {
 				t.Fatalf("error = %v, want refused = %v", pushErr, tc.wantRefused)
 			}
@@ -475,6 +475,76 @@ func TestFastForwardHost(t *testing.T) {
 			}
 			if got, want := strings.Join(g.calls, " | "), strings.Join(tc.wantCalls, " | "); got != want {
 				t.Errorf("calls = %q, want %q", g.calls, tc.wantCalls)
+			}
+		})
+	}
+}
+
+// TestPushMovesASupersededHostBranch pins that a diverged host branch whose tip
+// was published and that origin has replaced is moved to origin's tip with the
+// old tip backed up, and that every other diverged case is refused with nothing
+// moved (gt-bcizpl). A nil host goes through pushOrAcceptRemoteAhead with an
+// empty workDir, the case a push with no host worktree still refuses.
+func TestPushMovesASupersededHostBranch(t *testing.T) {
+	t.Parallel()
+	rejected := errors.New(" ! [rejected]        b -> b (non-fast-forward)")
+	const (
+		local  = "0123456789abcdef0123"
+		remote = "fedcba9876543210fedc"
+		short  = "0123456789ab"
+	)
+	diverged := map[string]string{"refs/heads/b": local, "refs/remotes/origin/b": remote}
+	published := func(sha string) map[string]string { return withRef(diverged, publishedRef("b"), sha) }
+	// refused is the diverged pair with the merge-base and counts a refusal names.
+	refused := func(revs map[string]string) fakePushGit {
+		return fakePushGit{pushErr: rejected, revs: revs, mergeBase: "mmm", localOnly: 2, remoteOnly: 1}
+	}
+	backup := "backup refs/gt/superseded/b/" + short + "=" + local
+	moved := "branch b: host " + short + " was published and origin's fedcba987654 replaced it; the host branch was moved to origin's tip, the old tip kept at refs/gt/superseded/b/" + short + "\n"
+	cases := []struct {
+		name      string
+		git       fakePushGit
+		host      *fakeHostBranchGit // nil: pushOrAcceptRemoteAhead with an empty workDir
+		wantErr   bool
+		wantCalls string
+		wantWarn  string
+	}{
+		{"published_tip_at_host_head_moves", fakePushGit{pushErr: rejected, revs: published(local)}, &fakeHostBranchGit{head: remote}, false,
+			"dirty | " + backup + " | reset " + remote + " | rev refs/heads/b", moved},
+		{"published_ref_missing_refused", refused(diverged), &fakeHostBranchGit{head: remote}, true, "", ""},
+		{"host_head_past_published_ref_refused", refused(published("aaa")), &fakeHostBranchGit{head: remote}, true, "", ""},
+		{"dirty_worktree_refused", refused(published(local)), &fakeHostBranchGit{dirty: true}, true, "dirty", ""},
+		{"move_fails_refused", refused(published(local)), &fakeHostBranchGit{resetErr: errors.New("reset failed")}, true,
+			"dirty | " + backup + " | reset " + remote, ""},
+		{"empty_workdir_refused", refused(published(local)), nil, true, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := tc.git
+			var warn bytes.Buffer
+			var err error
+			if tc.host == nil {
+				err = pushOrAcceptRemoteAhead(&g, "", "b")
+			} else {
+				err = pushAfterRefusal(&g, tc.host, "b", rejected, true, &warn)
+			}
+			if gotErr := err != nil; gotErr != tc.wantErr {
+				t.Fatalf("error = %v, want refused = %v", err, tc.wantErr)
+			}
+			if tc.wantErr && !errors.As(err, new(*BranchDivergedError)) {
+				t.Errorf("error = %v, want a BranchDivergedError", err)
+			}
+			if tc.host != nil {
+				if got := strings.Join(tc.host.calls, " | "); got != tc.wantCalls {
+					t.Errorf("host calls = %q, want %q", got, tc.wantCalls)
+				}
+			}
+			if got := warn.String(); got != tc.wantWarn {
+				t.Errorf("warning = %q, want %q", got, tc.wantWarn)
+			}
+			if g.forced {
+				t.Error("a force push was asked for")
 			}
 		})
 	}

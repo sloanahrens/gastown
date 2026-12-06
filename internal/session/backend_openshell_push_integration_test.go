@@ -23,7 +23,7 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 		host := pushReplayHost(t, remote, "main")
 		cloneReplayGit(t, host, "checkout", "-q", "-b", "feature")
 		cloneReplayGit(t, host, "commit", "-q", "--allow-empty", "-m", "feature")
-		if err := pushOrAcceptRemoteAhead(pushReplayGit(host), "feature"); err != nil {
+		if err := pushOrAcceptRemoteAhead(pushReplayGit(host), host, "feature"); err != nil {
 			t.Fatalf("first push of a new branch: %v", err)
 		}
 		if got, want := cloneReplayGit(t, host, "rev-parse", "refs/gt/published/feature"), cloneReplayGit(t, host, "rev-parse", "HEAD"); got != want {
@@ -39,7 +39,7 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 		if err := g.Push("origin", "b", false); err == nil || !strings.Contains(err.Error(), "[rejected]") {
 			t.Fatalf("setup: a plain push = %v, want git's [rejected] refusal", err)
 		}
-		if err := pushOrAcceptRemoteAhead(g, "b"); err != nil {
+		if err := pushOrAcceptRemoteAhead(g, host, "b"); err != nil {
 			t.Fatalf("remote ahead: %v", err)
 		}
 		if got, want := cloneReplayGit(t, host, "rev-parse", "refs/gt/published/b"), cloneReplayGit(t, host, "rev-parse", "HEAD"); got != want {
@@ -58,7 +58,7 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 		cloneReplayGit(t, host, "add", "host.txt")
 		cloneReplayGit(t, host, "commit", "-q", "-m", "host work")
 		sandboxTip := pushReplaySandboxCommit(t, remote, "b")
-		err := pushOrAcceptRemoteAhead(pushReplayGit(host), "b")
+		err := pushOrAcceptRemoteAhead(pushReplayGit(host), host, "b")
 		if err == nil || !strings.Contains(err.Error(), "[rejected]") {
 			t.Fatalf("diverged push = %v, want the push's own [rejected] refusal", err)
 		}
@@ -69,6 +69,59 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 			t.Errorf("refs/gt/published/b = %q, want no record for a refused push", published)
 		}
 	})
+	t.Run("a superseded host branch is moved to the remote tip", func(t *testing.T) {
+		t.Parallel()
+		remote := cloneReplayRemote(t, []string{"main", "b"})
+		host := pushReplayHost(t, remote, "b")
+		// The host publishes its first build, as the seat's first spawn does.
+		commitReplayFile(t, host, "first.txt", "first build\n", "first build")
+		first := cloneReplayGit(t, host, "rev-parse", "HEAD")
+		if err := pushOrAcceptRemoteAhead(pushReplayGit(host), host, "b"); err != nil {
+			t.Fatalf("publishing the first build: %v", err)
+		}
+		// The restarted seat rebases onto a moved main and reworks the branch,
+		// replacing the first build's patch, then pushes it to origin.
+		sandbox := pushReplayHost(t, remote, "main")
+		commitReplayFile(t, sandbox, "main.txt", "main moved\n", "main moved")
+		cloneReplayGit(t, sandbox, "push", "-q", "origin", "main")
+		cloneReplayGit(t, sandbox, "checkout", "-q", "b")
+		cloneReplayGit(t, sandbox, "rebase", "-q", "main")
+		writeReplayFile(t, sandbox, "first.txt", "first build, reworked\n")
+		cloneReplayGit(t, sandbox, "commit", "-q", "-a", "--amend", "--no-edit")
+		commitReplayFile(t, sandbox, "rework.txt", "rework\n", "rework")
+		remoteTip := cloneReplayGit(t, sandbox, "rev-parse", "HEAD")
+		cloneReplayGit(t, sandbox, "push", "-q", "--force", "origin", "b")
+
+		if err := pushOrAcceptRemoteAhead(pushReplayGit(host), host, "b"); err != nil {
+			t.Fatalf("restart push: %v", err)
+		}
+		if got := cloneReplayGit(t, host, "rev-parse", "HEAD"); got != remoteTip {
+			t.Errorf("host HEAD = %s, want the remote tip %s", got, remoteTip)
+		}
+		if got := cloneReplayGit(t, host, "rev-parse", "refs/gt/superseded/b/"+first[:12]); got != first {
+			t.Errorf("refs/gt/superseded/b/%s = %s, want the first build %s", first[:12], got, first)
+		}
+		if tip := pushReplayRemoteTip(t, host, "b"); tip != remoteTip {
+			t.Errorf("remote b = %s, want the sandbox's %s: the move must not push", tip, remoteTip)
+		}
+	})
+}
+
+// commitReplayFile writes name into dir and commits it, so a replay branch
+// carries a real patch: git cherry matches empty patches to each other.
+func commitReplayFile(t *testing.T, dir, name, content, msg string) {
+	t.Helper()
+	writeReplayFile(t, dir, name, content)
+	cloneReplayGit(t, dir, "add", name)
+	cloneReplayGit(t, dir, "commit", "-q", "-m", msg)
+}
+
+// writeReplayFile writes content to name under dir, leaving the index alone.
+func writeReplayFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // pushReplayHost clones remote into a fresh host repo and checks out branch.
