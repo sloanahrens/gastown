@@ -176,7 +176,8 @@ func (d *Daemon) outboxPollFiling() outboxPollFileFunc {
 // nothing for it (fileSeatEscalation), and records the stop then.
 //
 // An escalation the poll files is also recorded as raised, so the seat end
-// skips the same request (gt-f9wbc8).
+// skips the same request (gt-f9wbc8). It files through the seat end's seam, so
+// either route raises a request once (gt-b9xyqw).
 func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPollRequest) error {
 	decoded, err := outbox.Validate(req.Result, req.Notes, req.Bead)
 	if err != nil {
@@ -186,7 +187,7 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 		return nil
 	}
 	seat := h.seat(req.Rig, req.Polecat)
-	store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.fileSeatEscalation}
+	store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.seatEndEscalate}
 	// Apply writes the parts of the result it carries, so this one carries the
 	// escalation alone. StatusDone is the status on which Apply writes no
 	// status: the seat still runs, and its end sets it.

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -1282,6 +1283,53 @@ func TestNoBeadAccessSeatEndEscalatedBeadStaysHooked(t *testing.T) {
 	}
 	if got, err := beads.ListEscalations(f.agentDB); err != nil || len(got) != 1 {
 		t.Errorf("escalation beads = %d, %v; want the one the outbox filed", len(got), err)
+	}
+}
+
+// The poll reads a request the seat end filed and closed: no second escalation (gt-b9xyqw).
+func TestNoBeadAccessOutboxPollSkipsWhatTheSeatEndRaised(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	if err := f.host.seatEndEscalate(endBead, endRig+"/polecats/"+endPolecat, "HELP: the acceptance list names a missing file\n\nSeverity: high"); err != nil {
+		t.Fatal(err)
+	}
+	open, err := beads.ListEscalations(f.agentDB)
+	if err != nil || len(open) != 1 {
+		t.Fatalf("the seat end left %d open escalations, %v; want one", len(open), err)
+	}
+	if err := f.agentDB.Close(open[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	req := outboxPollRequest{Rig: endRig, Polecat: endPolecat, Bead: endBead, Result: []byte(seatOutboxEscalation())}
+	if err := outboxPollTestFiling(t, f.town, f.agentDB, io.Discard)(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if got := outboxPollEscalations(t, f.agentDB); len(got) != 1 {
+		t.Errorf("the seat end and the poll filed %d escalation beads for one request, want one: %+v", len(got), got)
+	}
+}
+
+// A raised record the seat end cannot write is logged, and the request stays filed (gt-b9xyqw).
+func TestNoBeadAccessSeatEndRaisedRecordWriteFails(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	// A dangling symlink where the record's directory goes: the record reads as absent, and no write reaches it.
+	if err := os.MkdirAll(constants.TownRuntimePath(f.town), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), filepath.Dir(outboxPollFiledPath(f.town))); err != nil {
+		t.Fatal(err)
+	}
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	if err := f.host.seatEndEscalate(endBead, endRig+"/polecats/"+endPolecat, "HELP: the acceptance list names a missing file\n\nSeverity: high"); err != nil {
+		t.Fatalf("the seat end kept a request it filed: %v", err)
+	}
+	if got, err := beads.ListEscalations(f.agentDB); err != nil || len(got) != 1 {
+		t.Errorf("escalation beads = %d, %v; want the one the seat end filed", len(got), err)
+	}
+	if !strings.Contains(logs.String(), "could not be recorded as raised") {
+		t.Errorf("log %q does not name the raised record that was not written", logs.String())
 	}
 }
 

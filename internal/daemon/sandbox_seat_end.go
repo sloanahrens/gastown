@@ -1371,15 +1371,23 @@ func (h *patrolScanHost) fileSeatEscalation(beadID, actor, text string) error {
 }
 
 // seatEndEscalate skips a request the outbox poll already raised, even one since closed, and returns the error of an unreadable record rather than filing it again (gt-3jt9j3).
+// A request it files is recorded as raised, so the poll skips it too once the escalation is closed (gt-b9xyqw).
 func (h *patrolScanHost) seatEndEscalate(beadID, actor, text string) error {
-	raised, err := h.d.outboxPollFiledRecord(h.town()).hasRaised(notify.FingerprintLabel(seatEscalationKey(beadID, text)))
+	key := notify.FingerprintLabel(seatEscalationKey(beadID, text))
+	raised, err := h.d.outboxPollFiledRecord(h.town()).hasRaised(key)
 	if err != nil {
 		return err
 	}
 	if raised {
 		return nil
 	}
-	return h.fileSeatEscalation(beadID, actor, text)
+	if err := h.fileSeatEscalation(beadID, actor, text); err != nil {
+		return err
+	}
+	if err := h.d.outboxPollFiledRecord(h.town()).recordRaised(key); err != nil {
+		h.d.logger.Printf("sandbox seat end: the escalation about %s is filed, but could not be recorded as raised, so the outbox poll may raise it again: %v", beadID, err)
+	}
+	return nil
 }
 
 // seatEscalationKey is the alert key one outbox escalation request is filed
