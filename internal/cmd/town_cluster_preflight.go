@@ -12,7 +12,9 @@ import (
 )
 
 // renderedMountedSecrets returns the Secrets the rendered Deployments in dir mount,
-// once each. It refuses a file it cannot read, and a directory with no Deployment.
+// once each. It refuses a file it cannot read, a subdirectory or a file with an
+// extension other than .yaml or .yml (a render writes a flat directory of YAML),
+// and a directory with no Deployment.
 func renderedMountedSecrets(dir string) ([]planMountedSecret, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -21,10 +23,13 @@ func renderedMountedSecrets(dir string) ([]planMountedSecret, error) {
 	var bodies [][]byte
 	deployments := 0
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".yaml" {
-			continue
-		}
 		path := filepath.Join(dir, entry.Name())
+		if entry.IsDir() {
+			return nil, fmt.Errorf("the rendered directory %s holds the subdirectory %s, and a render writes a flat directory", dir, path)
+		}
+		if ext := filepath.Ext(entry.Name()); ext != ".yaml" && ext != ".yml" {
+			return nil, fmt.Errorf("the rendered file %s has the extension %q, and only .yaml and .yml files are read", path, ext)
+		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read the rendered file %s: %w", path, err)

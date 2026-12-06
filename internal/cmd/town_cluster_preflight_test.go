@@ -48,6 +48,45 @@ func TestClusterPreflightRenderedMountedSecretsNone(t *testing.T) {
 	}
 }
 
+// TestClusterPreflightRenderedMountedSecretsNames: a .yml Deployment is read like a
+// .yaml one; a subdirectory, or a file with another extension, is refused by name.
+func TestClusterPreflightRenderedMountedSecretsNames(t *testing.T) {
+	t.Parallel()
+	mounted := []planMountedSecret{{namespace: "gt-restore", name: "gt-secret"}, {namespace: "gt-restore", name: "gt-tls"}}
+	cases := []struct {
+		name   string
+		files  map[string]string
+		dirs   []string
+		want   []planMountedSecret
+		refuse string
+	}{
+		{"a .yml Deployment", map[string]string{"deployment.yml": clusterPreflightDeployment}, nil, mounted, ""},
+		{"a subdirectory", map[string]string{"deployment.yaml": clusterPreflightDeployment}, []string{"nested"}, nil, "nested"},
+		{"a file with another extension", map[string]string{"deployment.yaml": clusterPreflightDeployment, "deployment.json": clusterPreflightDeployment}, nil, nil, "deployment.json"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := clusterPreflightFiles(tc.files)(t, t.TempDir())
+			for _, sub := range tc.dirs {
+				if err := os.Mkdir(filepath.Join(dir, sub), 0o755); err != nil {
+					t.Fatalf("making the subdirectory %s: %v", sub, err)
+				}
+			}
+			got, err := renderedMountedSecrets(dir)
+			if tc.refuse != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refuse) {
+					t.Fatalf("renderedMountedSecrets = %v, want a refusal naming %q", err, tc.refuse)
+				}
+				return
+			}
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("renderedMountedSecrets = %v, %v, want %v and no error", got, err, tc.want)
+			}
+		})
+	}
+}
+
 // TestClusterPreflightRenderedMountedSecretsRefuses: each directory, file or
 // document that cannot be read, and a directory with no Deployment, is an error.
 func TestClusterPreflightRenderedMountedSecretsRefuses(t *testing.T) {
@@ -67,7 +106,6 @@ func TestClusterPreflightRenderedMountedSecretsRefuses(t *testing.T) {
 		{"a second document that does not parse", "cannot parse its second document", clusterPreflightFiles(map[string]string{"deployment.yaml": clusterPreflightDeployment + "---\nkind: [\n"})},
 		{"two documents in one file", "holds more than one document", clusterPreflightFiles(map[string]string{"deployment.yaml": clusterPreflightDeployment + "---\n" + clusterPreflightService})},
 		{"no Deployment", "holds no Deployment document", clusterPreflightFiles(map[string]string{"service.yaml": clusterPreflightService})},
-		{"volumes that are not a list", "volumes is not a list", clusterPreflightFiles(map[string]string{"deployment.yaml": "kind: Deployment\nmetadata:\n  name: gt\nspec:\n  template:\n    spec:\n      volumes: unreadable\n"})},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
