@@ -349,11 +349,15 @@ func specSplitRungActs(rung string) bool {
 // and leaves the split label in place, so the label outlives the estimate it
 // was cut for (gt-07z6ay). A label at a rung the route does not act on is stale
 // whatever minutes it carries; a label set with no readable rung, or a trigger
-// of 0, is never stale (gt-ie2ehm).
+// of 0, is never stale (gt-ie2ehm). A split label the route added to a size-ok
+// rework is stale whatever estimate it carries (gt-clqup4).
 func specSplitLabelStale(labels []string, trigger float64) bool {
 	spec := specdispatch.Spec{Labels: labels}
 	if trigger <= 0 || !spec.HasLabel(specdispatch.SplitLabel) {
 		return false
+	}
+	if specSplitSizeOkAuto(labels) {
+		return true
 	}
 	var o specEstimateOutcome
 	specEstimateFromLabels(&o, labels)
@@ -365,6 +369,17 @@ func specSplitLabelStale(labels []string, trigger float64) bool {
 		return false
 	}
 	return minutes < trigger
+}
+
+// specSplitSizeOkAuto reports whether a bead wears a split label the route added
+// to a size-ok rework: the split label with its sp-split-auto marker, the rework
+// label and size-ok. The route slings a size-ok rework rather than holding it
+// (gt-egtgf5), so such a label is stale whatever estimate the bead carries. A
+// split label without the marker is a person's, and this does not match it.
+func specSplitSizeOkAuto(labels []string) bool {
+	spec := specdispatch.Spec{Labels: labels}
+	return spec.HasLabel(specdispatch.SplitLabel) && spec.HasLabel(specSplitAutoLabel) &&
+		spec.HasLabel(land.LabelRework) && spec.HasLabel(specdispatch.SizeOkLabel)
 }
 
 // specSplitRungWeak reports whether rung is one the split route should not hold
@@ -424,6 +439,9 @@ func specSplitStaleDropper(trigger float64, dryRun bool, annotate func(beadID, k
 // outlived: the minutes and rung the labels record and the trigger they are
 // under, or the weak rung that made the label stale by itself.
 func specSplitStaleLine(beadID string, labels []string, trigger float64) string {
+	if specSplitSizeOkAuto(labels) {
+		return fmt.Sprintf("%s: split label stale: the bead is a size-ok rework, so the route slings it rather than holding it for splitting", beadID)
+	}
 	var o specEstimateOutcome
 	specEstimateFromLabels(&o, labels)
 	minutes, rung, _ := specSplitVerdict(specStoryPointAnswer{outcome: o})
@@ -439,6 +457,10 @@ func specSplitStaleLine(beadID string, labels []string, trigger float64) string 
 // that made the label stale, and what the route did with the label. One line,
 // because it is a record of a decision and not a second copy of the hold note.
 func specSplitStaleNote(labels []string, trigger float64) string {
+	if specSplitSizeOkAuto(labels) {
+		return fmt.Sprintf("%s: the bead is a size-ok rework, so the route slings it rather than holding it for splitting; the label is stale, so the dispatcher drops it and offers the bead to dispatch again.",
+			specSplitStaleNotePrefix)
+	}
 	var o specEstimateOutcome
 	specEstimateFromLabels(&o, labels)
 	minutes, rung, _ := specSplitVerdict(specStoryPointAnswer{outcome: o})
