@@ -124,8 +124,8 @@ func TestBuildRuntimeArchiveHoldsTheRenderedSettingsAndPrompt(t *testing.T) {
 	}
 	got := untarRuntime(t, data)
 	dir := "gt/" + openshellTestRig + "/polecats/.claude/"
-	if len(got) != 5 {
-		t.Fatalf("archive entries = %v, want .claude.json, .gitconfig, .githelper, settings.json and the system prompt", got)
+	if len(got) != 7 {
+		t.Fatalf("archive entries = %v, want .claude.json, .gitconfig, .githelper, settings.json, the system prompt, %s/ and %s", got, runtimeTaskDir, runtimeTaskFile)
 	}
 	if !strings.Contains(got[dir+"settings.json"].body, "/usr/local/bin/gt prime --hook") {
 		t.Errorf("settings.json was not rendered for the sandbox:\n%s", got[dir+"settings.json"].body)
@@ -776,6 +776,9 @@ func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
 		// system prompt into it.
 		t.Run(tc.name, func(t *testing.T) {
 			spec := openshellSpawn(town, work)
+			// This test needs a spawn with no task text: the waiver alone stages
+			// the task directory, and an empty waiver stages none of it.
+			spec.TaskFile = nil
 			spec.Profile = Profile{BeadAccess: tc.beadAccess}
 			spec.WaiverFile = tc.waiver
 			entries := untarRuntime(t, openshellArchiveBytes(t, spec, sandboxTracker{}))

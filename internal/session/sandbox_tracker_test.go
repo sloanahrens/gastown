@@ -407,7 +407,7 @@ func openshellArchiveWithToken(t *testing.T, spec SpawnSpec) map[string]runtimeE
 }
 
 // wantTrackerArchiveModes is the exact entry set of a tracker-routed seat's
-// runtime archive and each entry's mode: the five a spawn with no tracker gets,
+// runtime archive and each entry's mode: the seven a spawn with no tracker gets,
 // plus the tracker's directory and token file. A test compares the whole set
 // against it, so an entry added, dropped or given another mode fails rather
 // than passing as something a denylist of credential names permits.
@@ -423,6 +423,8 @@ func wantTrackerArchiveModes() map[string]int64 {
 		".githelper":                0o755,
 		claudeDir + "settings.json": 0o644,
 		claudeDir + "system-prompt-" + openshellTestPolecat + ".md": 0o644,
+		path.Dir(runtimeTaskFile) + "/":                             0o755,
+		runtimeTaskFile:                                             0o444,
 		path.Dir(runtimeTrackerToken) + "/":                         0o700,
 		runtimeTrackerToken:                                         0o400,
 	}

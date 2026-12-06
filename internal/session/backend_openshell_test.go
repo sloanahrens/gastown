@@ -41,6 +41,10 @@ const (
 	openshellProvisioningReply = `{"name":"gt-gastown-sandbox-ace","phase":"Provisioning","conditions":[{"type":"Ready","status":"False"}]}`
 )
 
+// openshellTestTaskFile is the task text every shared test spawn carries, so a
+// spawn built from openshellSpawn needs no per-test task (gt-bkmmqw).
+const openshellTestTaskFile = "## Goal\n\nFinish the hooked bead (gt-bkmmqw).\n"
+
 // openshellTestExcludePatterns stands in for rig.LocalExcludePatterns(): the
 // session package does not import internal/rig, whose closure carries beads,
 // and internal/polecat pins the caller's wiring of the real list.
@@ -93,6 +97,7 @@ func openshellSpawn(town, work string) SpawnSpec {
 		Branch:      openshellTestBranch,
 		RepoURL:     openshellTestRepoURL,
 		HostWorkDir: work,
+		TaskFile:    []byte(openshellTestTaskFile),
 
 		LocalExcludePatterns: openshellTestExcludePatterns,
 		Env: map[string]string{
