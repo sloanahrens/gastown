@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -193,6 +194,49 @@ func TestForgejoGitRunnerRunsTheCommandWithTheHeader(t *testing.T) {
 		if !slices.Contains(got.Env, want) {
 			key, _, _ := strings.Cut(want, "=")
 			t.Errorf("the command's environment lacks the %s entry", key)
+		}
+	}
+}
+
+// TestNewExecGitForForgejoSetsBothRunners: the result keeps RunExec on Run, the url given
+// on ForgejoURL, and a ForgejoRun; dropping either runner or the url goes red.
+func TestNewExecGitForForgejoSetsBothRunners(t *testing.T) {
+	t.Parallel()
+	const remote = "https://forgejo:3000/acme/gastown.git"
+	got := NewExecGitForForgejo(context.Background(), remote, forgejoprov.Secret{})
+	if got.Run == nil {
+		t.Fatal("Run is nil, want RunExec")
+	}
+	if reflect.ValueOf(got.Run).Pointer() != reflect.ValueOf(RunExec).Pointer() {
+		t.Error("Run is not RunExec")
+	}
+	if got.ForgejoURL != remote {
+		t.Errorf("ForgejoURL = %q, want the url given", got.ForgejoURL)
+	}
+	if got.ForgejoRun == nil {
+		t.Error("ForgejoRun is nil, want the Forgejo runner")
+	}
+}
+
+// TestNewExecGitForForgejoRefusesAnEmptyToken: a ForgejoRun call under an empty token
+// returns the header builder's refusal, holds none of the url's user info, and starts
+// no process: the exact refusal text is not an exec error. Mutation: start the command
+// on refusal, and the error is exec's.
+func TestNewExecGitForForgejoRefusesAnEmptyToken(t *testing.T) {
+	t.Parallel()
+	const remote = "http://gt:hunter2@forgejo:3000/acme/gastown.git"
+	got := NewExecGitForForgejo(context.Background(), remote, forgejoprov.Secret{})
+	_, err := got.ForgejoRun(context.Background(), []string{"no-such-git-binary", "ls-remote", remote})
+	if err == nil {
+		t.Fatal("ForgejoRun returned no error for an empty token")
+	}
+	const want = "no-such-git-binary ls-remote: the git credential token is empty"
+	if err.Error() != want {
+		t.Errorf("ForgejoRun error = %q, want the refusal %q", err, want)
+	}
+	for _, userInfo := range []string{"gt:hunter2", "hunter2"} {
+		if strings.Contains(err.Error(), userInfo) {
+			t.Errorf("ForgejoRun error holds the url's user info (%d bytes), want none", len(userInfo))
 		}
 	}
 }
