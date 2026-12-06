@@ -43,7 +43,7 @@ func TestExecuteSlingRefusals(t *testing.T) {
 		{name: "deferred", bead: &beadInfo{Status: "deferred"}, errSub: "is deferred", errMsg: "deferred"},
 		// A dead holder auto-forces, but only an explicit --force passes the
 		// deferred gate.
-		{name: "deferred with a dead holder", bead: &beadInfo{Status: "hooked", Assignee: holder, Description: "status: deferred"},
+		{name: "deferred with a dead holder", bead: &beadInfo{Status: "deferred", Assignee: holder},
 			setup: func(h *slingHarness) { h.dead[holder] = true }, errSub: "is deferred"},
 		{name: "operator", bead: &beadInfo{Labels: []string{dispatch.OperatorLabel}}, errSub: dispatch.SlingRefusalMarker, errMsg: "operator-reserved"},
 		// Work gt done submitted to the landing worker stays its work, for the
