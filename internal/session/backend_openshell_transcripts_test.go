@@ -730,6 +730,47 @@ func TestOpenShellOpsDeleteOfAGoneSandboxCopiesNothingAndWarnsNothing(t *testing
 	}
 }
 
+func saveSeatWithCopy(t *testing.T, stderr string) (string, string, error) {
+	t.Helper()
+	fake := &sandbox.Fake{Err: map[string]error{"exec": errors.New("exit status 1")}, Stderr: map[string]string{"exec": stderr}}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+	b.cli.Run = copyingRunner(fake, "", nil)
+	copied := filepath.Join(SandboxTranscriptCopyDir(b.townRoot, openshellTestRig, openshellTestPolecat), seatFolder(), "ses-1.jsonl")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(copied), 0o755), os.WriteFile(copied, []byte("tttt"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	return copied, filepath.Join(SandboxTranscriptArchiveDir(b.townRoot, openshellTestRig, openshellTestPolecat), "ses-1.jsonl"),
+		b.saveSeatTranscripts(SandboxRecord{Session: openshellTestSession, Rig: openshellTestRig, Polecat: openshellTestPolecat})
+}
+
+func TestSaveSeatTranscriptsKeepsTheCopyOfAGoneSandbox(t *testing.T) {
+	t.Parallel()
+	copied, archived, err := saveSeatWithCopy(t, "sandbox not found: "+openshellTestSession)
+	if err != nil {
+		t.Fatalf("saveSeatTranscripts = %v, want a sandbox that is gone to save as success", err)
+	}
+	if body, err := os.ReadFile(copied); err != nil || string(body) != "tttt" {
+		t.Errorf("copy = %q, %v, want the copy an earlier delete made left in place", body, err)
+	}
+	if _, err := os.Stat(archived); !os.IsNotExist(err) {
+		t.Errorf("copy archived for a sandbox that is gone: stat err = %v", err)
+	}
+}
+
+func TestSaveSeatTranscriptsClearsTheCopyOnAFailedListing(t *testing.T) {
+	t.Parallel()
+	copied, archived, err := saveSeatWithCopy(t, "gateway unreachable")
+	if err == nil || !strings.Contains(err.Error(), "listing its transcripts") {
+		t.Fatalf("saveSeatTranscripts = %v, want the failed listing returned", err)
+	}
+	if _, err := os.Stat(copied); !os.IsNotExist(err) {
+		t.Errorf("copy left in place by a failed listing: stat err = %v", err)
+	}
+	if body, err := os.ReadFile(archived); err != nil || string(body) != "tttt" {
+		t.Errorf("archive = %q, %v, want the previous copy archived", body, err)
+	}
+}
+
 // writeSeatRecord writes the test seat's record with the time its sandbox was
 // created, which is when the seat started.
 func writeSeatRecord(t *testing.T, b *openshellBackend, createdAt time.Time) {

@@ -137,6 +137,13 @@ func (b *openshellBackend) saveSeatTranscripts(rec SandboxRecord) error {
 		return nil
 	}
 	dest := SandboxTranscriptCopyDir(b.townRoot, rec.Rig, rec.Polecat)
+	ctx, cancel := context.WithTimeout(context.Background(), sandboxDownloadTimeout)
+	defer cancel()
+	// A gone sandbox has no transcripts, so the copy an earlier delete made stays.
+	listed, listErr := b.ListSeatTranscripts(ctx, rec)
+	if isSandboxNotFound(listErr) {
+		return nil
+	}
 	// The previous copy is archived before the prune, which would otherwise delete it unarchived.
 	if err := archiveCopiedTranscripts(dest, SandboxTranscriptArchiveDir(b.townRoot, rec.Rig, rec.Polecat)); err != nil {
 		b.warn("sandbox %s: archiving the previous transcript copy failed, so the transcripts it did not archive are cleared with it: %v", rec.Session, err)
@@ -152,15 +159,8 @@ func (b *openshellBackend) saveSeatTranscripts(rec SandboxRecord) error {
 	if err := os.RemoveAll(dest); err != nil {
 		return fmt.Errorf("sandbox %s: clearing its transcript copy failed, so it is not copied: %w", rec.Session, err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sandboxDownloadTimeout)
-	defer cancel()
-	listed, err := b.ListSeatTranscripts(ctx, rec)
-	if isSandboxNotFound(err) {
-		// A sandbox that is already gone has no transcripts to copy.
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("sandbox %s: copying its transcripts out failed, so its seat end cannot read them: %w", rec.Session, err)
+	if listErr != nil {
+		return fmt.Errorf("sandbox %s: copying its transcripts out failed, so its seat end cannot read them: %w", rec.Session, listErr)
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return fmt.Errorf("sandbox %s: creating its transcript copy failed, so it is not copied: %w", rec.Session, err)
