@@ -1,11 +1,17 @@
 package cmd
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 const clusterPreflightDeployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: gt\n  namespace: gt-restore\nspec:\n  template:\n    spec:\n      volumes: [{name: a, secret: {secretName: gt-secret}}, {name: b, secret: {secretName: gt-tls}}]\n"
@@ -113,6 +119,127 @@ func TestClusterPreflightRenderedMountedSecretsRefuses(t *testing.T) {
 			dir := tc.setup(t, t.TempDir())
 			if _, err := renderedMountedSecrets(dir); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("renderedMountedSecrets = %v, want a refusal naming %q", err, tc.want)
+			}
+		})
+	}
+}
+
+const clusterPreflightOne = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: gt\n  namespace: ns-one\nspec:\n  template:\n    spec:\n      volumes: [{name: a, secret: {secretName: absent-one}}, {name: b, secret: {secretName: present-one}}]\n"
+const clusterPreflightTwo = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: gt\n  namespace: ns-two\nspec:\n  template:\n    spec:\n      volumes: [{name: a, secret: {secretName: absent-two}}]\n"
+
+// clusterPreflightKubectl answers a Secret get from held, with a NotFound failure
+// for the rest, recording each call's arguments in calls.
+func clusterPreflightKubectl(held map[string]bool, calls *[][]string) update.RunFunc {
+	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+		if calls != nil {
+			*calls = append(*calls, append([]string{name}, args...))
+		}
+		secret := args[len(args)-1]
+		if !held[secret] {
+			return fmt.Sprintf("Error from server (NotFound): secrets %q not found\n", secret), 1, nil
+		}
+		return "NAME  TYPE  DATA  AGE\n" + secret + "  Opaque  1  1d\n", 0, nil
+	}
+}
+
+// TestClusterPreflightCheckRenderedSecrets: two namespaces, each mounting an
+// absent Secret, write both missing lines and return an error, and a present
+// Secret writes present.
+func TestClusterPreflightCheckRenderedSecrets(t *testing.T) {
+	t.Parallel()
+	dir := clusterPreflightFiles(map[string]string{"one.yaml": clusterPreflightOne, "two.yaml": clusterPreflightTwo})(t, t.TempDir())
+	var out strings.Builder
+	err := checkRenderedSecrets(context.Background(), clusterPreflightKubectl(map[string]bool{"present-one": true}, nil), "ctx-one", dir, &out)
+	if err == nil {
+		t.Fatal("checkRenderedSecrets = nil, want an error naming the two absent Secrets")
+	}
+	for _, want := range []string{"missing ns-one/absent-one", "present ns-one/present-one", "missing ns-two/absent-two"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("checkRenderedSecrets wrote %q, want a line %q", out.String(), want)
+		}
+	}
+	for _, want := range []string{"ns-one/absent-one", "ns-two/absent-two"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("checkRenderedSecrets = %v, want the error to name %q", err, want)
+		}
+	}
+}
+
+// TestClusterPreflightCheckRenderedSecretsNone: a render with no mounted Secret
+// writes `no mounted Secrets` and returns nil.
+func TestClusterPreflightCheckRenderedSecretsNone(t *testing.T) {
+	t.Parallel()
+	dir := clusterPreflightFiles(map[string]string{"deployment.yaml": "kind: Deployment\nmetadata:\n  namespace: gt-restore\nspec:\n  template:\n    spec: {}\n"})(t, t.TempDir())
+	var out strings.Builder
+	if err := checkRenderedSecrets(context.Background(), clusterPreflightKubectl(nil, nil), "ctx-name", dir, &out); err != nil {
+		t.Fatalf("checkRenderedSecrets with no mounted Secret = %v, want nil", err)
+	}
+	if !strings.Contains(out.String(), "no mounted Secrets") {
+		t.Fatalf("checkRenderedSecrets wrote %q, want `no mounted Secrets`", out.String())
+	}
+}
+
+// TestClusterPreflightCheckRenderedSecretsArgs: the runner receives the context
+// name and the Deployment's namespace, and no output flag.
+func TestClusterPreflightCheckRenderedSecretsArgs(t *testing.T) {
+	t.Parallel()
+	dir := clusterPreflightFiles(map[string]string{"one.yaml": clusterPreflightOne})(t, t.TempDir())
+	var calls [][]string
+	var out strings.Builder
+	if err := checkRenderedSecrets(context.Background(), clusterPreflightKubectl(map[string]bool{"absent-one": true, "present-one": true}, &calls), "ctx-name", dir, &out); err != nil {
+		t.Fatalf("checkRenderedSecrets = %v, want both present Secrets checked", err)
+	}
+	if len(calls) != 2 {
+		t.Fatalf("the fake runner received %d calls, want one per Secret", len(calls))
+	}
+	for _, call := range calls {
+		if !slices.Contains(call, "--context") || !slices.Contains(call, "ctx-name") || !slices.Contains(call, "-n") || !slices.Contains(call, "ns-one") {
+			t.Fatalf("the runner received %v, want the context name and the Deployment namespace", call)
+		}
+		if slices.Contains(call, "-o") || slices.Contains(call, "--output") {
+			t.Fatalf("the runner received %v, want no output flag", call)
+		}
+	}
+}
+
+// TestClusterPreflightCheckRenderedSecretsRefuses: a directory that cannot be
+// read, a preflight that failed, and a write that fails each return an error and
+// write no missing line.
+func TestClusterPreflightCheckRenderedSecretsRefuses(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		dir  func(*testing.T) string
+		kube func() update.RunFunc
+		w    func() io.Writer
+	}{
+		{"a directory that cannot be read", func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }, func() update.RunFunc { return clusterPreflightKubectl(nil, nil) }, nil},
+		{"a preflight that failed", func(t *testing.T) string {
+			return clusterPreflightFiles(map[string]string{"one.yaml": clusterPreflightOne})(t, t.TempDir())
+		}, func() update.RunFunc {
+			return func(context.Context, string, []string, string, ...string) (string, int, error) {
+				return "", 0, errors.New("the Secret read failed")
+			}
+		}, nil},
+		{"a write that failed", func(t *testing.T) string {
+			return clusterPreflightFiles(map[string]string{"one.yaml": clusterPreflightOne})(t, t.TempDir())
+		}, func() update.RunFunc {
+			return clusterPreflightKubectl(map[string]bool{"absent-one": true, "present-one": true}, nil)
+		}, func() io.Writer { return failingWriter{} }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out strings.Builder
+			var writer io.Writer = &out
+			if tc.w != nil {
+				writer = tc.w()
+			}
+			if err := checkRenderedSecrets(context.Background(), tc.kube(), "ctx-name", tc.dir(t), writer); err == nil {
+				t.Fatalf("checkRenderedSecrets = nil, want an error for %s", tc.name)
+			}
+			if strings.Contains(out.String(), "missing") {
+				t.Fatalf("checkRenderedSecrets wrote %q, want no missing line", out.String())
 			}
 		})
 	}
