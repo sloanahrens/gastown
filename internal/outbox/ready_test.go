@@ -170,6 +170,48 @@ func TestNoBeadAccessApplyRefusesABadSubmission(t *testing.T) {
 	}
 }
 
+// TestMarkReadyHostRefusal: a host refusal in OriginTip is final once origin's
+// tip matches: no block, and the refusal's text returned. A failed read stays an
+// OriginReadError, origin's own refusal keeps its text, and an empty refusal
+// writes the block (gt-k20xw2).
+func TestMarkReadyHostRefusal(t *testing.T) {
+	t.Parallel()
+	const hostRefusal = "the host refuses the submission: its revert recheck failed"
+	const wantNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable"
+	submitted := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main"}
+	tests := []struct {
+		name        string
+		origin      OriginTip
+		wantErr     string
+		wantRefusal bool
+		wantRetry   bool
+		wantCalls   []storeCall
+	}{
+		{name: "a tip that matches with a refusal writes no block", origin: OriginTip{Head: submitted.Head, Held: true, Refusal: hostRefusal}, wantErr: hostRefusal, wantRefusal: true},
+		{name: "a failed read with a refusal is still a read failure", origin: OriginTip{Err: errors.New("could not resolve host: origin"), Refusal: hostRefusal}, wantErr: "cannot be read", wantRetry: true},
+		{name: "origin's own refusal keeps its text", origin: OriginTip{Refusal: hostRefusal}, wantErr: "origin holds no branch", wantRefusal: true},
+		{name: "an empty refusal writes the block", origin: OriginTip{Head: submitted.Head, Held: true}, wantCalls: []storeCall{{op: "MarkReadyToLand", beadID: testBead, text: wantNote}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			store := &fakeStore{}
+			err := Apply(store, testBead, testSeat, acceptance, Result{Status: StatusDone, Submission: submitted}, tt.origin)
+			if (err == nil) != (tt.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("Apply() error = %v, want it to name %q", err, tt.wantErr)
+			}
+			var refusal *ReadyRefusal
+			var readFailure *OriginReadError
+			if errors.As(err, &refusal) != tt.wantRefusal || errors.As(err, &readFailure) != tt.wantRetry {
+				t.Errorf("Apply() error = %v, want a ReadyRefusal %v and an OriginReadError %v", err, tt.wantRefusal, tt.wantRetry)
+			}
+			if !reflect.DeepEqual(store.calls, tt.wantCalls) {
+				t.Errorf("Apply() calls = %#v, want %#v", store.calls, tt.wantCalls)
+			}
+		})
+	}
+}
+
 // TestNoBeadAccessApplyFailedReadyWriteIsReported: a block the store refused is
 // the failure Apply returns, and the note written before it stays written
 // (gt-qk3ppr).
