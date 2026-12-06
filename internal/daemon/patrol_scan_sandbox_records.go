@@ -68,7 +68,8 @@ func (b *gatewayAskBudget) takeDrop() bool {
 // its main process exits, and its record would otherwise keep the pinned seat
 // looking occupied. A record is removed only when all hold, and any one that
 // cannot be answered leaves it:
-//   - it is at least sandboxRecordGrace old;
+//   - it is at least sandboxRecordGrace old, unless a dead sample of its seat
+//     lifts the grace (gt-svowzx);
 //   - no live session answers to its name (the routed tmux client asks the
 //     sandbox itself, so a running sandboxed seat is live). A tmux error is no
 //     proof the session is gone, so the gateway's phase decides it: a Stopped
@@ -136,7 +137,7 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		if err != nil || !ok {
 			continue
 		}
-		if !rec.CreatedAt.IsZero() && now.Sub(rec.CreatedAt) < sandboxRecordGrace {
+		if recordUnderGrace(now, rec.CreatedAt, h.sandboxDeadSamples(rec)) {
 			continue
 		}
 		checked++
