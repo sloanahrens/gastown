@@ -78,6 +78,9 @@ var beadsExemptCommands = map[string]bool{
 	"git-credential-forgejo": true, // Runs on every git push; reads one file, needs no bd (gt-dhjz6)
 
 	"gate": true, // The gate model reads git, go list and saved logs; no beads (gt-gg9hv.71)
+
+	"reboot-check": true, // Runs while the daemon pod is down, so the Mac's bd wrapper cannot report a version
+	"vms":          true, // Reboot recovery (town vms start) runs while the daemon pod is down
 }
 
 // Commands exempt from the town root branch warning.
