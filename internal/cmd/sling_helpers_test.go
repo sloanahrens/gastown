@@ -31,6 +31,8 @@ func TestIsDeferredBead(t *testing.T) {
 		{"in_progress bead is not deferred", &beadInfo{Status: "in_progress", Description: "working on it"}, false},
 		{"deferred status", &beadInfo{Status: "deferred", Description: "some task"}, true},
 		{"deferred keyword not in deferral phrase", &beadInfo{Status: "open", Description: "the user deferred this action"}, false},
+		{"description has the status-colon-deferred line", &beadInfo{Status: "open", Description: "Status: deferred"}, false},
+		{"description has the post-launch deferral phrase", &beadInfo{Status: "open", Description: "this work is deferred to post-launch"}, false},
 		{"empty description", &beadInfo{Status: "open", Description: ""}, false},
 		{"hooked bead not deferred", &beadInfo{Status: "hooked", Description: "some work"}, false},
 	}

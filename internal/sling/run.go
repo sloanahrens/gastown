@@ -722,21 +722,12 @@ func buildFormulaVars(rigCmdVars, userVars []string, spawnBaseBranch, resumeBran
 	return vars
 }
 
-// IsDeferredBead checks whether a bead should be rejected from dispatching
-// because it has been deferred. Returns true if the bead has status "deferred"
-// or if its description contains deferral keywords like "deferred to
-// post-launch".
+// IsDeferredBead reports whether a bead's status is "deferred", the only
+// source of deferral: bd defer, the file-mode outbox apply and the patrol's
+// DeferBlocked all set it, so a description that mentions the deferral phrase
+// no longer refuses the bead (gt-1326mw).
 func IsDeferredBead(info *Bead) bool {
-	if info.Status == "deferred" {
-		return true
-	}
-	desc := strings.ToLower(info.Description)
-	if strings.Contains(desc, "deferred to post-launch") ||
-		strings.Contains(desc, "deferred to post launch") ||
-		strings.Contains(desc, "status: deferred") {
-		return true
-	}
-	return false
+	return info.Status == "deferred"
 }
 
 // RawMetadataRollbackReason marks the rollback of a dispatch that failed

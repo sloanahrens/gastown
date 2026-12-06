@@ -651,8 +651,8 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		return fmt.Errorf("bead %s is %s (work already completed)", beadID, info.Status)
 	}
 
-	// Guard against slinging deferred beads (gt-1326mw).
-	// Deferred work (e.g., "deferred to post-launch") should not consume polecat slots.
+	// Guard against slinging deferred beads (gt-1326mw): a bead whose status is
+	// deferred should not consume polecat slots.
 	// Use --force to override when intentionally re-activating deferred work.
 	if isDeferredBead(info) && !r.opts.force {
 		return fmt.Errorf("refusing to sling deferred bead %s: %q\nDeferred work should not consume polecat slots. Use --force to override", beadID, info.Title)
