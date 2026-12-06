@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/session"
@@ -9,8 +10,8 @@ import (
 
 const requestPassSeat = "gt-abc"
 
-// answers answers a pass's probes and records what it lowered and logged.
-type answers struct {
+// requestPassAnswers answers a pass's probes and records what it lowered and logged.
+type requestPassAnswers struct {
 	recs          []session.SandboxRecord
 	listErr       error
 	live          func(string) (bool, error)
@@ -19,7 +20,7 @@ type answers struct {
 	lowered, logs []string
 }
 
-func (a *answers) pass() *sandboxRequestPass {
+func (a *requestPassAnswers) pass() *sandboxRequestPass {
 	return &sandboxRequestPass{records: func() ([]session.SandboxRecord, error) { return a.recs, a.listErr }, live: a.live, marker: a.marker,
 		lower: func(rec session.SandboxRecord) error {
 			a.lowered = append(a.lowered, rec.Session)
@@ -39,7 +40,8 @@ func noSession(string) (bool, error)         { return false, nil }
 func markerSet(string, string) (bool, error) { return true, nil }
 
 func TestSandboxRequestPassOnce(t *testing.T) {
-	a := &answers{recs: requestPassRecord(), live: noSession, marker: markerSet}
+	t.Parallel()
+	a := &requestPassAnswers{recs: requestPassRecord(), live: noSession, marker: markerSet}
 	p := a.pass()
 	p.run()
 	p.run()
@@ -49,6 +51,7 @@ func TestSandboxRequestPassOnce(t *testing.T) {
 }
 
 func TestSandboxRequestPassKeeps(t *testing.T) {
+	t.Parallel()
 	for i, tc := range []struct {
 		live    func(string) (bool, error)
 		marker  func(string, string) (bool, error)
@@ -60,20 +63,28 @@ func TestSandboxRequestPassKeeps(t *testing.T) {
 		{live: noSession, marker: func(string, string) (bool, error) { return false, nil }},
 		{listErr: fmt.Errorf("registry")},
 	} {
-		a := &answers{recs: requestPassRecord(), live: tc.live, marker: tc.marker, listErr: tc.listErr}
+		a := &requestPassAnswers{recs: requestPassRecord(), live: tc.live, marker: tc.marker, listErr: tc.listErr}
 		a.pass().run()
 		if len(a.lowered) != 0 || len(a.logs) != 1 {
 			t.Fatalf("row %d lowered %v and logged %v, want nothing and one line", i, a.lowered, a.logs)
+		}
+		// A row that reached a record names its seat; a list that failed names no seat.
+		if named := strings.Contains(a.logs[0], "seat "+requestPassSeat); named != (tc.listErr == nil) {
+			t.Errorf("row %d logged %q; names the seat = %v, want %v", i, a.logs[0], named, tc.listErr == nil)
 		}
 	}
 }
 
 func TestSandboxRequestPassRetry(t *testing.T) {
-	a := &answers{recs: requestPassRecord(), live: noSession, marker: markerSet, fail: true}
+	t.Parallel()
+	a := &requestPassAnswers{recs: requestPassRecord(), live: noSession, marker: markerSet, fail: true}
 	p := a.pass()
 	p.run()
 	if len(a.lowered) != 1 {
 		t.Fatalf("a failed lower ran %v, want once", a.lowered)
+	}
+	if len(a.logs) != 1 || !strings.Contains(a.logs[0], "seat "+requestPassSeat) || !strings.Contains(a.logs[0], "the next pass tries again") {
+		t.Fatalf("a failed lower logged %v, want one line naming the seat and the retry", a.logs)
 	}
 	a.fail, a.lowered = false, nil
 	p.run()
