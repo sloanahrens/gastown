@@ -130,6 +130,15 @@ type Daemon struct {
 	// survives records coming and going between ticks.
 	sandboxRecordCursor string
 
+	// sandboxRequestEndedMarker asks a sandbox whether its ended marker is set
+	// for the sandbox CPU request step; nil asks the gateway (gt-y3lxve). A seam
+	// for the unit tier, which has no gateway to exec in.
+	sandboxRequestEndedMarker func(gateway, name string) (bool, error)
+	// sandboxRequestLowered remembers the seats whose pod CPU request the
+	// request step has lowered, so a later heartbeat does not lower them again
+	// (gt-y3lxve).
+	sandboxRequestLowered map[string]bool
+
 	// movedOnCursor is the rig/name of the last kept record the moved-on pass
 	// read, so the next tick starts after it and a kept record cannot spend
 	// every tick's budget.
@@ -3392,6 +3401,12 @@ var heartbeatSteps = []heartbeatStep{
 	// Clean up orphaned claude subagent processes (memory leak prevention)
 	// These are Task tool subagents that didn't clean up after completion.
 	{name: "orphan-processes", lifecycle: true, run: (*Daemon).cleanupOrphanedProcesses},
+
+	// Lower the CPU request of each ended seat's sandbox pod once, so a sandbox
+	// waiting for its landing stops reserving a seat-sized request (gt-y3lxve).
+	// lifecycle: it changes the seats the scheduler places, which the town
+	// E-stop holds.
+	{name: "sandbox-request", lifecycle: true, run: (*Daemon).sandboxRequestStep},
 
 	// Prune stale local polecat tracking branches across all rig clones.
 	// When polecats push branches to origin, other clones create local tracking
