@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/cli"
 )
 
 // The hook delivers a SessionStart command's STDOUT to the model and shows its
@@ -32,7 +34,10 @@ func TestHookQueryErrorBannerNamesTheBdProbeAndTheBashDenial(t *testing.T) {
 		"bd list --limit 1",
 		"up to 3 times",
 		"Port 3307 from bash, nc or curl is denied by the sandbox policy and is not evidence of an outage",
+		"A seat in a sandbox has no route to Dolt by design",
+		"report the failed command and its error",
 		"never as a Dolt outage",
+		"Do not run `" + cli.Name() + " dolt status`",
 	} {
 		if !strings.Contains(banner, want) {
 			t.Errorf("banner lacks %q:\n%s", want, banner)
