@@ -1267,3 +1267,51 @@ func TestNoBeadAccessSeatEndRetriesOnlyTheRefusedWrite(t *testing.T) {
 		t.Errorf("the bead carries %d findings, want the seat's one: %+v", len(comments), comments)
 	}
 }
+
+// A seat recorded ESCALATED on its bead keeps the bead open and files the escalation (gt-qxlclw).
+func TestNoBeadAccessSeatEndEscalatedBeadStaysHooked(t *testing.T) {
+	t.Parallel()
+	f := slungSeatEnd(t, `{"bead_id":"`+endBead+`","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: high"}}`)
+	f.host.endFinishedSandboxSeat(endRig, endPolecat, sandboxSeatLanding{BeadID: endBead, Branch: endBranch})
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status != string(beads.StatusOpen) {
+		t.Errorf("bead status = %q, want %q", issue.Status, beads.StatusOpen)
+	}
+	if got, err := beads.ListEscalations(f.agentDB); err != nil || len(got) != 1 {
+		t.Errorf("escalation beads = %d, %v; want the one the outbox filed", len(got), err)
+	}
+}
+
+// A bead stays deferred unless its seat's record reads ESCALATED for it, and an
+// unreadable record is logged with its seat (gt-qxlclw).
+func TestNoBeadAccessSeatEndStillDefers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		record     any // a JSON string is no record, so it reads as unreadable
+		unreadable bool
+	}{
+		{"another exit", intent.Record{SlungBead: endBead, TurnState: string(beads.AgentStateStuck), ExitType: done.ExitDeferred, LastWorkBead: endBead}, false},
+		{"another bead", intent.Record{SlungBead: endBead, TurnState: string(beads.AgentStateStuck), ExitType: done.ExitEscalated, LastWorkBead: "gt-other"}, false},
+		{"unreadable record", "not a record", true},
+	} {
+		f := slungSeatEnd(t, `{"bead_id":"`+endBead+`","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: high"}}`)
+		writeJSONFile(t, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town), tc.record)
+		var logs strings.Builder
+		f.host.d.logger = log.New(&logs, "", 0)
+		f.host.applySeatOutbox(endRig, endPolecat, endBead)
+		issue, err := f.agentDB.Show(endBead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if issue.Status != string(beads.StatusDeferred) {
+			t.Errorf("%s: bead status = %q, want %q", tc.name, issue.Status, beads.StatusDeferred)
+		}
+		if tc.unreadable && !strings.Contains(logs.String(), "sandbox seat end "+endRig+"/"+endPolecat+": its intent record cannot be read") {
+			t.Errorf("%s: log %q does not name the seat and its unreadable record", tc.name, logs.String())
+		}
+	}
+}
