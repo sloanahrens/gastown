@@ -501,9 +501,14 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 			// scan restarts the seat as dead (gt-soi3ie, gt-jzn2z4). The caller
 			// holds the seat lock (endHeldSandbox), as the landing's end does. The
 			// apply's reason is logged by gt-1r2ey0; the sandbox and the record are
-			// kept either way.
-			if reason := h.applyEndedSeatOutbox(rec, fields.HookBead); reason != "" {
-				h.d.logger.Printf("patrol_scan: sandbox record %s: its ended seat's outbox is not applied: %s", name, reason)
+			// kept either way. A rejection's end holds the rejected run's sandbox,
+			// whose outbox belongs to the rejected bead, not to the bead this seat
+			// now hooks, so only the patrol's own end (no rejected bead) applies it
+			// (gt-bjyfgz).
+			if rejectedBead == "" {
+				if reason := h.applyEndedSeatOutbox(rec, fields.HookBead); reason != "" {
+					h.d.logger.Printf("patrol_scan: sandbox record %s: its ended seat's outbox is not applied: %s", name, reason)
+				}
 			}
 			return "hook_bead=" + fields.HookBead + " is still set"
 		}

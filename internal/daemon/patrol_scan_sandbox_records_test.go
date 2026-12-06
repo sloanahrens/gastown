@@ -1995,6 +1995,36 @@ func TestPatrolScanSandboxRecordsHookedSeatOutboxIsApplied(t *testing.T) {
 	}
 }
 
+// The patrol's own end of a held, ended sandbox whose seat still hooks a bead
+// copies the outbox and applies it to that hook, keeping the seat with the
+// hook reason. The rejection's end, which names a rejected bead, does neither
+// (gt-bjyfgz).
+func TestPatrolScanEndKeepsAndAppliesAHookedSeat(t *testing.T) {
+	t.Parallel()
+	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
+	seedEndedSeatBead(t, r)
+	endedSeatOutboxCopy(r, endedSeatSubmission(), "the seat's note\n")
+	r.host.patrolScanSandboxRecords()
+	// endedSeatOutboxCopy stands in for the fixture's counting copy, so the copy
+	// is proved by the file it wrote.
+	if _, err := os.Stat(filepath.Join(session.SandboxOutboxCopyDir(r.town, "gastown", "capable"), seatOutboxResultFile)); err != nil {
+		t.Errorf("the outbox was not copied to the host: %v", err)
+	}
+	issue, err := r.agents.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(issue.Notes, land.ReadyNoteMarker) || !beads.HasLabel(issue, land.LabelReadyToLand) {
+		t.Errorf("bead notes = %q, labels = %v: want the seat's %s block and %s label", issue.Notes, issue.Labels, land.ReadyNoteMarker, land.LabelReadyToLand)
+	}
+	if len(r.deleterCalls) != 0 || !r.recorded() {
+		t.Errorf("deleted %v, record kept = %v: the seat still hooks its bead, so the sandbox and record stay", r.deleterCalls, r.recorded())
+	}
+	if want := "hook_bead=" + endBead + " is still set"; !strings.Contains(r.logs.String(), want) {
+		t.Errorf("log = %q, want it to name %q", r.logs.String(), want)
+	}
+}
+
 // A held, ended sandbox whose seat still hooks its bead copies and applies
 // nothing while the ended marker is unset (gt-1r2ey0).
 func TestPatrolScanSandboxRecordsHookedSeatMarkerUnsetAppliesNothing(t *testing.T) {
