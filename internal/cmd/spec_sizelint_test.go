@@ -140,7 +140,7 @@ func TestStoryPointsLintWireReadsTheDaemonConfig(t *testing.T) {
 
 // TestStoryPointsLintTickHoldsAnOverSizeCandidate: the dispatcher's shape gate
 // holds a candidate the size gate refuses and slings the ones under it, one
-// whose rung is none and one the overseer waived with size-ok (gt-mtzx6s).
+// whose rung is none (gt-mtzx6s).
 func TestStoryPointsLintTickHoldsAnOverSizeCandidate(t *testing.T) {
 	t.Parallel()
 	over := cleanSpec("gt-over", 2, "2026-09-29T10:00:00Z")
@@ -149,18 +149,16 @@ func TestStoryPointsLintTickHoldsAnOverSizeCandidate(t *testing.T) {
 	under.Labels = []string{"sp-minutes:8.8"}
 	noRung := cleanSpec("gt-norung", 2, "2026-09-29T10:02:00Z")
 	noRung.Labels = []string{"sp-minutes:40", "sp-rung:none"}
-	waived := cleanSpec("gt-waived", 2, "2026-09-29T10:03:00Z")
-	waived.Labels = []string{"sp-minutes:40", "size-ok"}
 
-	f := newFakeSpecTown(over, under, noRung, waived)
+	f := newFakeSpecTown(over, under, noRung)
 	env := f.env()
 	env.ShapeGate = specdispatch.ShapeGateWarn
 	env.StoryPointLintOver = 11
 	env.PerTick = 4
 	r := runSpecDispatchCycle(env)
 
-	if got := strings.Join(f.slung, " "); got != "gt-under gt-norung gt-waived" {
-		t.Fatalf("slung %q, want the three beads the size gate passes", got)
+	if got := strings.Join(f.slung, " "); got != "gt-under gt-norung" {
+		t.Fatalf("slung %q, want the two beads the size gate passes", got)
 	}
 	if len(r.Skipped) != 1 || !strings.Contains(r.Skipped[0].Line, "gt-over: unshaped: size") {
 		t.Fatalf("skipped = %+v, want gt-over held on its size", r.Skipped)

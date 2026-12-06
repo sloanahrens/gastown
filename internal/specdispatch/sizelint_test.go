@@ -98,8 +98,8 @@ func TestStoryPointsLintGate(t *testing.T) {
 			labels: []string{"sp-minutes:40", "sp-rung:none"},
 		},
 		{
-			name:   "the overseer marked size-ok",
-			labels: []string{"sp-minutes:40", "size-ok"},
+			name:   "a rework the overseer marked size-ok",
+			labels: []string{"sp-minutes:40", "rework", "size-ok"},
 		},
 		{
 			name:     "a minutes label that does not parse",
