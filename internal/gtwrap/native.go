@@ -44,7 +44,9 @@ const (
 // (gt-v5dblz); and town deployer serve is the run that LaunchDaemon starts on
 // WatchPaths, so without the entry the Mac's gt would send it into the daemon
 // pod (gt-fqsb68). csr, kubeconfig, admin-check and request also refuse inside a
-// pod by themselves.
+// pod by themselves. town cluster preflight checks the rendered cluster directory
+// and the kubeconfig, both on the Mac, so it runs there rather than in the daemon
+// pod (gt-5g3oev).
 var gtHostCommands = []string{
 	"town forward plist",
 	"maint plan",
@@ -59,6 +61,7 @@ var gtHostCommands = []string{
 	"town deployer admin-check",
 	"town deployer request",
 	"town deployer serve",
+	"town cluster preflight",
 }
 
 // Native is a tool the config runs on the Mac instead of in the daemon image. The

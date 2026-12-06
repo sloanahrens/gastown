@@ -76,6 +76,10 @@ func TestNativeCoversGtHostCommands(t *testing.T) {
 		{name: "the town runner group alone", args: []string{"town", "runner"}, want: false},
 		{name: "an unlisted town runner leaf", args: []string{"town", "runner", "logs"}, want: false},
 		{name: "an unlisted town subcommand", args: []string{"town", "status"}, want: false},
+		{name: "town cluster preflight", args: []string{"town", "cluster", "preflight"}, want: true},
+		{name: "town cluster preflight with flags", args: []string{"town", "cluster", "preflight", "--dry-run"}, want: true},
+		{name: "town cluster render", args: []string{"town", "cluster", "render"}, want: false},
+		{name: "the town cluster group alone", args: []string{"town", "cluster"}, want: false},
 		{name: "no arguments", args: nil, want: false},
 	}
 	for _, tt := range tests {
