@@ -50,15 +50,19 @@ type Seat struct {
 
 // OriginTip is origin's answer for a submission's branch: the commit at
 // refs/heads/<branch>, Held false when origin holds no branch of that name, and
-// Err the read's own failure. The zero value holds no branch and writes no block.
+// Err the read's own failure. Refusal is the host's refusal of the submission,
+// returned once origin's tip matches; the zero value holds no branch and writes
+// no block.
 type OriginTip struct {
-	Head string
-	Held bool
-	Err  error
+	Head    string
+	Held    bool
+	Err     error
+	Refusal string
 }
 
 // ReadyRefusal is origin's final answer that the submission is not landable: no
-// branch of that name, no commit for it, or a tip at another commit.
+// branch of that name, no commit for it, a tip at another commit, or the host's
+// Refusal while origin's tip matches.
 type ReadyRefusal struct{ reason error }
 
 func (e *ReadyRefusal) Error() string { return e.reason.Error() }
@@ -70,8 +74,8 @@ type OriginReadError struct{ reason error }
 func (e *OriginReadError) Error() string { return e.reason.Error() }
 
 // submissionOnOrigin returns why origin's tip does not show s's branch at the
-// head it reported, or nil; a failed read is an OriginReadError, every other
-// answer a ReadyRefusal.
+// head it reported, or why the host refuses it, or nil; a failed read is an
+// OriginReadError, every other answer a ReadyRefusal.
 func submissionOnOrigin(s *Submission, origin OriginTip) error {
 	head := strings.TrimSpace(origin.Head)
 	switch {
@@ -83,6 +87,8 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 		return &ReadyRefusal{reason: fmt.Errorf("origin names no commit for branch %q", s.Branch)}
 	case !strings.HasPrefix(head, s.Head):
 		return &ReadyRefusal{reason: fmt.Errorf("origin's branch %q is at %s, not the reported head %s", s.Branch, head, s.Head)}
+	case origin.Refusal != "":
+		return &ReadyRefusal{reason: errors.New(origin.Refusal)}
 	}
 	return nil
 }
@@ -103,7 +109,7 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // seat's own stamp, using the builder gt done writes its block with
 // (gt-kepije). That block and the ready label in the one store write are what
 // the landing worker finds the bead by, only when origin's tip of the branch is
-// the reported head (gt-e1sd0v).
+// the reported head and the host sets no refusal (gt-e1sd0v, gt-k20xw2).
 //
 // The writes run in that order, and every one is attempted even after an
 // earlier one failed, so one failed write neither hides the writes after it nor
@@ -189,8 +195,9 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 // block unwritten, what Validate refuses and what a hand-built Result can still
 // carry: a status other than StatusDone, an empty branch, head or target, and a
 // branch or head git would not accept. It refuses one whose tip on origin is not
-// the reported head with a ReadyRefusal, and one whose tip could not be read
-// with an OriginReadError: only the first is final (gt-e1sd0v). The Worker line
+// the reported head, or that the host's Refusal names, with a ReadyRefusal, and
+// one whose tip could not be read with an OriginReadError: only the first is
+// final (gt-e1sd0v, gt-k20xw2). The Worker line
 // is seat.Worker, never a value from the outbox. The block is written through
 // the store's ReadyStore: a store that cannot write it refuses the submission
 // rather than dropping it.
