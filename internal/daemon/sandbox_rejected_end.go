@@ -48,8 +48,10 @@ func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 // is not live, and deleteHeldSandbox then deletes the sandbox under the seat
 // lock with rejectedBranchEnd, which ends it only while the record still names
 // the rejected branch, frees a seat whose hook names bead, and removes the
-// record on success. A keep writes one log line naming the seat and the reason;
-// no kept record is written and no host directory is removed (gt-l6ekgh).
+// record on success, then ClearStaleHook releases the seat's claim where its
+// conditions hold (gt-nayme0). A keep writes one log line naming the seat and
+// the reason; no kept record is written and no host directory is removed
+// (gt-l6ekgh).
 func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) {
 	rec, ok := h.rejectedSeatRecord(rig, name)
 	if !ok {
@@ -62,6 +64,11 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) 
 	}
 	if dropped {
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: deleted its held sandbox at the rejection", rig, name)
+		if cleared, err := h.ClearStaleHook(rig, name); err != nil {
+			h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot clear its claim after deleting its sandbox: %v", rig, name, err)
+		} else if cleared {
+			h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cleared its claim after deleting its sandbox", rig, name)
+		}
 	}
 }
 
