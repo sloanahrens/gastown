@@ -12,6 +12,7 @@ import (
 
 // TestSubmittedAfterPushDropsAFailedPushEscalation: a success after a failed push drops only the failure's escalation.
 func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
+	t.Parallel()
 	seat := &outbox.Escalation{Text: "HELP: a missing file"}
 	seatHoldingSeparator := deferredAfterFailedPush(outbox.Result{Escalation: &outbox.Escalation{Text: "saw it\n\n" + failedPushEscalation}}, nil).Escalation
 	for name, tc := range map[string]struct{ in, want *outbox.Escalation }{
@@ -33,6 +34,7 @@ func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
 }
 
 func TestDeferredAfterFailedPushTextStartsWithTheFailedPushEscalation(t *testing.T) {
+	t.Parallel()
 	got := deferredAfterFailedPush(outbox.Result{}, errors.New("connection reset by peer")).Escalation
 	if got == nil || !strings.HasPrefix(got.Text, failedPushEscalation) {
 		t.Fatalf("escalation = %+v, want text starting with %q", got, failedPushEscalation)
