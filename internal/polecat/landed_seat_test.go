@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/land/landtest"
@@ -107,6 +108,56 @@ func TestSubmissionLandedReadsTheLandingRecord(t *testing.T) {
 			}
 			if got != c.want {
 				t.Fatalf("SubmissionLanded = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestSubmissionLandedFilesModeSeat pins the second case: a files-mode seat has
+// no submission in its record, so its finished turn (turn_state done on the bead
+// it was slung, recordLandedTurnEnd) is what a landing answers. Only a landing of
+// that bead written at or after the sling frees the seat.
+func TestSubmissionLandedFilesModeSeat(t *testing.T) {
+	t.Parallel()
+	const bead = "gt-b00f7h"
+	slung := time.Date(2026, time.December, 6, 9, 0, 0, 0, time.UTC)
+	doneSeat := func(at time.Time) intent.Record {
+		return intent.Record{TurnState: string(beads.AgentStateDone), SlungBead: bead, SlungAt: at}
+	}
+	cases := []struct {
+		name    string
+		rec     intent.Record
+		landed  []time.Time // records written to the rig's landing log for bead
+		noLog   bool        // no landing log at all
+		want    bool
+		wantErr bool
+	}{
+		{name: "a done turn landed after its sling releases the seat", rec: doneSeat(slung), landed: []time.Time{slung.Add(time.Hour)}, want: true},
+		{name: "a landing stamped exactly at the sling releases the seat", rec: doneSeat(slung), landed: []time.Time{slung}, want: true},
+		{name: "a landing older than the sling does not release the seat", rec: doneSeat(slung), landed: []time.Time{slung.Add(-time.Hour)}},
+		{name: "a zero sling time is not landed even with a later landing", rec: doneSeat(time.Time{}), landed: []time.Time{slung.Add(time.Hour)}},
+		{name: "no landing record keeps the seat held", rec: doneSeat(slung), noLog: true},
+		{name: "a turn state that is not done keeps the seat held", rec: intent.Record{TurnState: string(beads.AgentStateStuck), SlungBead: bead, SlungAt: slung}, landed: []time.Time{slung.Add(time.Hour)}},
+		{name: "an unreadable landing log is an error", rec: doneSeat(slung), wantErr: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			switch {
+			case c.wantErr:
+				// The rig's landing log path is a directory, so the read fails.
+				landtest.MakeLandingLogUnreadable(t, town, landedSeatTestRig)
+			case !c.noLog:
+				recs := make([]land.LandingRecord, 0, len(c.landed))
+				for _, at := range c.landed {
+					recs = append(recs, land.LandingRecord{BeadID: bead, Rig: landedSeatTestRig, Head: "abc123", LandedAt: at})
+				}
+				landtest.WriteLandingLog(t, town, landedSeatTestRig, recs...)
+			}
+			got, err := SubmissionLanded(town, landedSeatTestRig, c.rec)
+			if c.wantErr != (err != nil) || got != c.want {
+				t.Fatalf("SubmissionLanded = %v, %v; want %v, wantErr %v", got, err, c.want, c.wantErr)
 			}
 		})
 	}
