@@ -14,6 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat/spans"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // spanEvent is one line of a bead's span log as a test reads it back.
@@ -218,6 +219,60 @@ func TestEscalatedDoneClosesTheSpanItsSlingStarted(t *testing.T) {
 	runEscalatedDone(t, db, filepath.Join(townRoot, "gastown"), townRoot)
 	if again := readSpanLog(t, townRoot, "gt-blocked"); len(again) != 2 {
 		t.Errorf("span log = %+v after a repeated escalated exit, want it unchanged", again)
+	}
+}
+
+// beadCallCounter counts the reads and comments on bead id only.
+type beadCallCounter struct {
+	beads.Client
+	id              string
+	shows, comments int
+}
+
+func (c *beadCallCounter) Show(id string) (*beads.Issue, error) {
+	if id == c.id {
+		c.shows++
+	}
+	return c.Client.Show(id)
+}
+
+func (c *beadCallCounter) AddComment(id, text string) error {
+	if id == c.id {
+		c.comments++
+	}
+	return c.Client.AddComment(id, text)
+}
+
+// TestEscalatedDoneInAFileModeSeatTouchesNoBead: a seat has no route to Dolt,
+// so its ESCALATED exit leaves the hooked bead alone; a host session still
+// reads and notes it (gt-wdv37g).
+func TestEscalatedDoneInAFileModeSeatTouchesNoBead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                    string
+		seat                    bool
+		wantShows, wantComments int
+	}{
+		{"a file-mode seat", true, 0, 0},
+		{"a host session", false, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := escalatedTown(t)
+			db := beadsfake.New(beadsfake.WithPrefix("gt"))
+			seedEscalatedBead(db)
+			counted := &beadCallCounter{Client: db, id: "gt-blocked"}
+			cwd := filepath.Join(townRoot, "gastown")
+			if tc.seat {
+				_, cwd = newDoneFileSeat(t, taskfile.ModeFiles)
+			}
+			if _, err := updateAgentStateOnDoneIn(submittedSpanEnv(counted), cwd, townRoot, done.ExitEscalated, "gt-blocked", beads.AgentFieldUpdates{}); err != nil {
+				t.Fatalf("escalated gt done: %v", err)
+			}
+			if counted.shows != tc.wantShows || counted.comments != tc.wantComments {
+				t.Errorf("gt-blocked calls = %d Show, %d AddComment; want %d, %d", counted.shows, counted.comments, tc.wantShows, tc.wantComments)
+			}
+		})
 	}
 }
 

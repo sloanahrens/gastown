@@ -372,8 +372,10 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	// does: an already-closed bead gets its molecule cleaned up like any other
 	// closed hook (gt-mddzp) and no note, and a rig identity bead gets neither.
 	// A bead whose status cannot be read gets no note either; the escalation
-	// itself was raised with gt escalate and does not depend on it.
-	if hookedBeadID != "" && exitType == done.ExitEscalated {
+	// itself was raised with gt escalate and does not depend on it. A
+	// file-mode seat skips this block, having no route to Dolt: its escalation
+	// reaches the host through the outbox (gt-cgtvb8).
+	if hookedBeadID != "" && exitType == done.ExitEscalated && !fileModeSeatCwd(cwd) {
 		hookBd, _, _ := done.RoutedIssueBeadsIn(beadsPath, hookedBeadID, e.sourceOpener())
 		hookedBead, hookedErr := hookBd.Show(hookedBeadID)
 		switch {
