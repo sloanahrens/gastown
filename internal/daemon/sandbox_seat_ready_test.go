@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -545,5 +546,109 @@ func TestNoBeadAccessSeatEndRefusesAReadyNoteItCannotRead(t *testing.T) {
 	}
 	if strings.Contains(issue.Notes, land.ReadyNoteMarker) || beads.HasLabel(issue, land.LabelReadyToLand) {
 		t.Errorf("the refused note was written anyway: %q %v", issue.Notes, issue.Labels)
+	}
+}
+
+// readyStampAt is the rig's ready stamp in town, or the zero time when none was written.
+func readyStampAt(t *testing.T, town string) time.Time {
+	t.Helper()
+	stamp, err := land.ReadyStamp(town, endRig)
+	if err != nil {
+		t.Fatalf("reading the ready stamp: %v", err)
+	}
+	return stamp
+}
+
+// The applied submission touches the rig's ready stamp, so an idle landing
+// worker lists the bead on its next pass.
+func TestSeatReadyStampAppliedSubmissionTouchesTheStamp(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, seatOutboxSubmission(), "")
+
+	before := time.Now()
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("applySeatOutbox reason = %q, want none", reason)
+	}
+	if stamp := readyStampAt(t, f.town); stamp.Before(before.Truncate(time.Second)) {
+		t.Errorf("ready stamp = %v, want it written at or after %v", stamp, before)
+	}
+}
+
+// The retry through finishSeatOutbox touches the stamp too: the first pass,
+// whose label was refused, leaves none.
+func TestSeatReadyStampRetryTouchesTheStamp(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, seatOutboxSubmission(), "")
+	f.host.d.logger = log.New(io.Discard, "", 0)
+	f.host.openRecoveryBeads = func([]string) beads.Client { return readyRefusingClient{Client: f.agentDB} }
+
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxReadyReason) {
+		t.Fatalf("first pass reason = %q, want it kept for %q", reason, outboxReadyReason)
+	}
+	if stamp := readyStampAt(t, f.town); !stamp.IsZero() {
+		t.Fatalf("ready stamp = %v after the refused first pass, want none", stamp)
+	}
+
+	f.host.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
+	before := time.Now()
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("retry pass reason = %q, want none", reason)
+	}
+	if stamp := readyStampAt(t, f.town); stamp.Before(before.Truncate(time.Second)) {
+		t.Errorf("ready stamp = %v, want it written at or after %v", stamp, before)
+	}
+}
+
+// A head origin refuses writes no block and touches no stamp.
+func TestSeatReadyStampRefusedHeadLeavesNoStamp(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, seatOutboxSubmission(), "")
+	f.host.d.logger = log.New(io.Discard, "", 0)
+	f.origin.originRefs = []git.RemoteRef{{Name: "refs/heads/" + endBranch, Hash: "fedcba9876543210fedcba9876543210fedcba98"}}
+
+	f.host.applySeatOutbox(endRig, endPolecat, endBead)
+	if stamp := readyStampAt(t, f.town); !stamp.IsZero() {
+		t.Errorf("ready stamp = %v, want none for a refused head", stamp)
+	}
+}
+
+// A stamp that cannot be written leaves the bead labeled and keeps no seat: the
+// stamp's directory is a regular file, so the touch fails and logs one line.
+func TestSeatReadyStampUnwritableStampKeepsTheLabel(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, seatOutboxSubmission(), "")
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	stampPath, err := land.ReadyStampPath(f.town, endRig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(filepath.Dir(stampPath)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Dir(stampPath), []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("applySeatOutbox reason = %q, want none: a stamp is not the submission", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !beads.HasLabel(issue, land.LabelReadyToLand) {
+		t.Errorf("bead labels = %v, want %s", issue.Labels, land.LabelReadyToLand)
+	}
+	if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, endRig) {
+		t.Errorf("log %q, want one line naming rig %s", got, endRig)
 	}
 }
