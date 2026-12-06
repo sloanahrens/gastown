@@ -1327,9 +1327,16 @@ func (w *Worker) offerReview(ctx context.Context, issues []*beads.Issue, landing
 // pruneStored drops the review-ahead store's records for beads the pass's ready
 // list does not name, once for the worker's life; a bead back from rework costs
 // at most one review again (gt-vlecqo). A failed call is one log line and is
-// not repeated; a nil field and a failed list prune nothing.
+// not repeated; a nil field, a failed list and an empty list prune nothing.
 func (w *Worker) pruneStored(issues []*beads.Issue) {
 	if w.PruneStored == nil || w.prunedStored {
+		return
+	}
+	// An empty list names no bead, so it says nothing about which stored reviews
+	// still wait, and the first list after a restart can read empty while the
+	// queue holds them: pruning on it would drop them all. Wait for a list that
+	// names a bead (gt-xrgiwm).
+	if len(issues) == 0 {
 		return
 	}
 	keep := make(map[string]bool, len(issues))

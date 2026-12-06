@@ -60,6 +60,25 @@ func TestPruneStored(t *testing.T) {
 		}
 	})
 
+	t.Run("an empty list leaves the one prune for a later pass", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		var calls []map[string]bool
+		h.w.PruneStored = func(keep map[string]bool) (int, error) {
+			calls = append(calls, keep)
+			return 0, nil
+		}
+		h.w.Pass(context.Background())
+		if len(calls) != 0 {
+			t.Fatalf("an empty board called PruneStored %d times; want none", len(calls))
+		}
+		h.seedReady(t, "gt-abc")
+		h.w.Pass(context.Background())
+		if len(calls) != 1 || len(calls[0]) != 1 || !calls[0]["gt-abc"] {
+			t.Fatalf("calls after the good pass = %v; want one keeping exactly gt-abc", calls)
+		}
+	})
+
 	t.Run("a failed prune is one log line and is not repeated", func(t *testing.T) {
 		t.Parallel()
 		h := newHarness(t)
