@@ -11,13 +11,14 @@ import (
 	"github.com/steveyegge/gastown/internal/hostprobe"
 )
 
-// backupUploadSource is the sources a tick hands the collector, its host publishing field.
-func backupUploadSource(t *testing.T, now time.Time, field *hostprobe.Field[hostprobe.BackupUpload]) *attentionSources {
+// backupUploadSource is the sources a tick hands the collector, its host publishing
+// field, and the probe file's path so a test can take the file away.
+func backupUploadSource(t *testing.T, now time.Time, field *hostprobe.Field[hostprobe.BackupUpload]) (*attentionSources, string) {
 	t.Helper()
 	p := newFileHostProbes(t.TempDir(), nil, nil)
 	p.now = func() time.Time { return now }
 	writeFileProbes(t, p, hostprobe.Probes{At: now, BackupUpload: field})
-	return &attentionSources{host: p, now: now}
+	return &attentionSources{host: p, now: now}, p.path
 }
 
 // backupUploadItems runs the table entry for the kind, so a dropped entry fails here.
@@ -42,7 +43,8 @@ func TestHostBackupUploadCollect(t *testing.T) {
 		want  string // "" wants no item
 	}{
 		{"stale through the source", func(t *testing.T) *attentionSources {
-			return backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now}})
+			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now}})
+			return s
 		}, "forgejo-dump last good upload is 37h0m0s old"},
 		{"stale through the host", func(t *testing.T) *attentionSources {
 			h := healthyHost()
@@ -50,7 +52,8 @@ func TestHostBackupUploadCollect(t *testing.T) {
 			return &attentionSources{host: h, now: now}
 		}, "forgejo-dump last good upload is 37h0m0s old"},
 		{"fresh", func(t *testing.T) *attentionSources {
-			return backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: fresh})
+			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: fresh})
+			return s
 		}, ""},
 		{"not installed", func(t *testing.T) *attentionSources {
 			return &attentionSources{host: healthyHost(), now: now}
@@ -85,8 +88,8 @@ func TestHostBackupUploadCollectUnreadable(t *testing.T) {
 		want  error
 	}{
 		{"refused", func(t *testing.T) *attentionSources {
-			s := backupUploadSource(t, now, nil)
-			if err := os.Remove(s.host.(fileHostProbes).path); err != nil {
+			s, path := backupUploadSource(t, now, nil)
+			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
 			return s

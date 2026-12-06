@@ -17,7 +17,8 @@ const hostProbeBackupUpload = "backup upload"
 var errBackupUploadNotPublished = errors.New("the backup upload state is published only in the probe file, which the daemon reads in container mode")
 
 // BackupUpload is the probe file's field; a refused file is an error, never a
-// nil field that would read as an installed uploader with no uploads (gt-vsn1yl).
+// nil field, because a nil field means the uploader is not installed and raises
+// nothing (gt-vsn1yl).
 func (p fileHostProbes) BackupUpload() (*hostprobe.Field[hostprobe.BackupUpload], error) {
 	pr, err := p.probes()
 	if err != nil {
