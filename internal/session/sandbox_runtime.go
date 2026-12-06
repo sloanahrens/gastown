@@ -128,15 +128,14 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	if err != nil {
 		return nil, err
 	}
-	// A file-mode seat reads no bead, so its settings drop the hooks that do:
-	// the mail check and the bead-reading stop hook (gt-1m0kb, F6). Every
-	// other profile renders the settings unchanged.
+	// Every sandbox seat reads its assignment from TASK.md and no bead, so every
+	// profile's settings drop the hooks that read one (gt-1m0kb F6, gt-d8wdny).
 	dir := filepath.Join(spec.TownRoot, spec.Rig, "polecats", ".claude")
 	rawSettings, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err != nil {
 		return nil, fmt.Errorf("polecat settings: %w", err)
 	}
-	settings, err := renderSandboxSettingsForSeat(rawSettings, spec.Profile.BeadAccess)
+	settings, err := renderSandboxSettings(rawSettings)
 	if err != nil {
 		return nil, err
 	}
