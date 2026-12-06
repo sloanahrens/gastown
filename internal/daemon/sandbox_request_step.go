@@ -8,7 +8,6 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/session"
@@ -29,8 +28,8 @@ func (d *Daemon) sandboxRequestStep() {
 		live:    host.sandboxSeatSessionLive,
 		marker:  host.sandboxEndedMarkerSet,
 		lower: func(rec session.SandboxRecord) error {
-			if !sandboxRequestSeatSession(rec.Session) {
-				return fmt.Errorf("sandbox record names session %q, which is not a gt-<seat> session name", rec.Session)
+			if !d.sandboxRequestSeatSession(rec) {
+				return fmt.Errorf("sandbox record names session %q, which is not a seat session of rig %q", rec.Session, rec.Rig)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), sandboxRequestStepTimeout)
 			defer cancel()
@@ -65,11 +64,16 @@ func (d *Daemon) sandboxRequestRecords(host *patrolScanHost) ([]session.SandboxR
 	return recs, nil
 }
 
-// sandboxRequestSeatSession reports whether name is a seat's session name: the
-// gt- prefix and a seat after it. Only such a name reaches the pod name.
-func sandboxRequestSeatSession(name string) bool {
-	seat, ok := strings.CutPrefix(name, "gt-")
-	return ok && seat != "" && session.ValidSandboxSessionName(name)
+// sandboxRequestSeatSession reports whether rec names a seat's session: the
+// registry lists rec.Rig and rec.Session is its polecat's name for rec.Polecat.
+// Only such a name reaches the pod name.
+func (d *Daemon) sandboxRequestSeatSession(rec session.SandboxRecord) bool {
+	prefix, ok := d.prefixRegistry().AllRigs()[rec.Rig]
+	if rec.Polecat == "" || !ok {
+		return false
+	}
+	return rec.Session == session.PolecatSessionName(prefix, rec.Polecat) &&
+		session.ValidSandboxSessionName(rec.Session)
 }
 
 // sandboxRequestLogf writes one line to the daemon log when there is a logger.
