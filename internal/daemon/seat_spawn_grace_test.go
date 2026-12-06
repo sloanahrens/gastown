@@ -8,7 +8,11 @@ import (
 )
 
 func TestSeatStartingUp(t *testing.T) {
-	now := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	t.Parallel()
+	// now is one minute past the zero time. now.Sub saturates across centuries,
+	// so with a 2026 clock an unset time reads as stale even without the IsZero
+	// guards, and the zero-time rows could not tell a dropped guard from a kept one.
+	now := time.Time{}.Add(time.Minute)
 	for _, tt := range []struct {
 		name, state string
 		rec, work   time.Time
@@ -17,6 +21,7 @@ func TestSeatStartingUp(t *testing.T) {
 		{"working, both 100s old", "working", now.Add(-100 * time.Second), now.Add(-100 * time.Second), true},
 		{"spawning, both fresh", "spawning", now.Add(-time.Second), now.Add(-time.Second), true},
 		{"working, record exactly at the grace", "working", now.Add(-polecatSpawnGrace), now.Add(-time.Second), false},
+		{"working, work bead exactly at the grace", "working", now.Add(-time.Second), now.Add(-polecatSpawnGrace), false},
 		{"working, work bead past the grace", "working", now.Add(-time.Second), now.Add(-6 * time.Minute), false},
 		{"working, record past the grace", "working", now.Add(-6 * time.Minute), now.Add(-time.Second), false},
 		{"done, both fresh", "done", now.Add(-time.Second), now.Add(-time.Second), false},
