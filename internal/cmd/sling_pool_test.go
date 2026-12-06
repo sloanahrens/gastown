@@ -2608,6 +2608,70 @@ func TestPoolSeatBeadReadWorkSubmitted(t *testing.T) {
 	}
 }
 
+// TestPoolSubmittedSandboxSeat pins the sessionless read of a sandbox seat whose
+// assigned bead is submitted for landing (gt-mxsmuv). The live disposition and
+// AgentWorking match the same seat with its bead not submitted.
+func TestPoolSubmittedSandboxSeat(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name              string
+		sandboxed         bool
+		submitted         bool
+		mrFailed          bool
+		wantDeadSubmitted bool
+	}{
+		{"working sandbox seat, bead carries ready-to-land", true, true, false, true},
+		{"working sandbox seat, bead not submitted", true, false, false, false},
+		{"working sandbox seat, merge request failed", true, true, true, false},
+		{"host seat, bead carries ready-to-land", false, true, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := poolSubmittedSeatState(t, c.sandboxed, c.submitted, c.mrFailed)
+			control := poolSubmittedSeatState(t, c.sandboxed, false, c.mrFailed)
+			if got.DeadSubmitted != c.wantDeadSubmitted {
+				t.Errorf("DeadSubmitted = %v, want %v (dead %+v)", got.DeadSubmitted, c.wantDeadSubmitted, got.DeadDisposition)
+			}
+			if idle := got.DeadDisposition.ReuseStatus == "idle-submitted"; idle != c.wantDeadSubmitted {
+				t.Errorf("dead read idle-submitted = %v, want %v (%+v)", idle, c.wantDeadSubmitted, got.DeadDisposition)
+			}
+			if !reflect.DeepEqual(got.Disposition, control.Disposition) {
+				t.Errorf("Disposition = %+v, want the unsubmitted seat's %+v", got.Disposition, control.Disposition)
+			}
+			if !got.AgentWorking || got.AgentWorking != control.AgentWorking {
+				t.Errorf("AgentWorking = %v, want true and the unsubmitted seat's %v", got.AgentWorking, control.AgentWorking)
+			}
+		})
+	}
+}
+
+// poolSubmittedSeatState reads a working seat with no session, whose assigned
+// bead is submitted or not; a host seat has no worktree here, so nothing is probed.
+func poolSubmittedSeatState(t *testing.T, sandboxed, submitted, mrFailed bool) poolSeatState {
+	t.Helper()
+	town := t.TempDir()
+	writeTestRigsConfig(t, town, "gastown")
+	ready := &beads.Issue{ID: "gt-held", Status: string(beads.IssueStatusHooked), Labels: []string{land.LabelReadyToLand}}
+	fields := &beads.AgentFields{AgentState: string(beads.AgentStateWorking), HookBead: ready.ID, MRFailed: mrFailed, CleanupStatus: string(polecat.CleanupClean), Branch: "polecat/ember/gt-held"}
+	assigned := polecatActiveWorkEvidence{BlocksCleanup: true, CountsTowardCapacity: true, Blocker: "assigned_work=gt-held status=hooked", Submitted: submitted}
+	reads := poolSeatReads{
+		seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) { return fields, nil },
+		assigned:   func(assignedIssueLookup, string, string) polecatActiveWorkEvidence { return assigned },
+		show:       func(beads.Client, string) (*beads.Issue, error) { return ready, nil },
+	}
+	if sandboxed {
+		reads.sandboxSeat = func(string, string) (polecat.LiveGitState, bool) {
+			return polecat.LiveGitState{Source: polecat.GitStateSourceLive, Branch: fields.Branch}, true
+		}
+	}
+	state, err := poolPolecatSeatStateWith(town, "gastown", "ember", reads)
+	if err != nil {
+		t.Fatalf("poolPolecatSeatStateWith: %v", err)
+	}
+	return state
+}
+
 // poolSeatReadsAnswering is the seat read's collaborators with the polecat's
 // seat fields and its assigned work answered from canned values. The by-id
 // lookup fails the test if it is reached: the seat fields these reads answer
