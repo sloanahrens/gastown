@@ -823,7 +823,8 @@ func logHasTestFailure(log string) bool {
 func isTestFailureMarker(line string) bool {
 	return failedTestRE.MatchString(line) || failLineRE.MatchString(line) ||
 		panicLineRE.MatchString(line) || ruleReportRE.MatchString(line) ||
-		shellFailRowRE.MatchString(line) || fileLineRE.MatchString(line)
+		shellFailRowRE.MatchString(line) || stalePinRE.MatchString(line) ||
+		fileLineRE.MatchString(line)
 }
 
 // shellFailRowRE is the row a shell test prints when it fails: "FAIL: <name>"
@@ -831,6 +832,10 @@ func isTestFailureMarker(line string) bool {
 // A "PASS:" row, a "FAILED" summary and prose that only contains FAIL do not
 // match.
 var shellFailRowRE = regexp.MustCompile(`^ *FAIL: `)
+
+// stalePinRE is the pin check's "STALE: sha256-<arch> is ..." line, which names
+// the digest a rework copies (gt-93f5n1). STALE after other text does not match.
+var stalePinRE = regexp.MustCompile(`^STALE: `)
 
 // fileLineRE matches a finding's own line: a path with a file extension, a
 // line number and an optional column, as golangci-lint, go vet and a compile
@@ -1007,8 +1012,8 @@ func isFailureMarker(line string) bool {
 	return failedTestRE.MatchString(line) || failLineRE.MatchString(line) ||
 		panicLineRE.MatchString(line) || makeErrorRE.MatchString(line) ||
 		ruleReportRE.MatchString(line) || shellFailRowRE.MatchString(line) ||
-		fileLineRE.MatchString(line) || gateFailedRE.MatchString(line) ||
-		strings.Contains(line, buildFailedMarker)
+		stalePinRE.MatchString(line) || fileLineRE.MatchString(line) ||
+		gateFailedRE.MatchString(line) || strings.Contains(line, buildFailedMarker)
 }
 
 // forgejoTimestampRE is the timestamp Forgejo prefixes every line of a job log

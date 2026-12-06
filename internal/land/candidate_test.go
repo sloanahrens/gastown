@@ -742,10 +742,10 @@ func TestFailureExcerptNamesAShellTestRow(t *testing.T) {
 }
 
 // TestFailureExcerptReadsShellPassAndProseAsNoFailure: only a shell row that
-// starts with FAIL after its indent is a failing row. A PASS row, a summary
-// line whose word is FAILED, and prose that merely contains FAIL name no
-// failure, so a red whose tail holds only them does not stand as the source
-// (gt-t2amjn).
+// starts with FAIL after its indent, or a STALE: pin line, is a failing row. A
+// PASS row, a summary line whose word is FAILED, and prose that merely contains
+// FAIL name no failure, so a red whose tail holds only them does not stand as
+// the source (gt-t2amjn).
 func TestFailureExcerptReadsShellPassAndProseAsNoFailure(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -763,11 +763,49 @@ func TestFailureExcerptReadsShellPassAndProseAsNoFailure(t *testing.T) {
 		{"indented test output", "    y_test.go:12: want 3, got 1", false},
 		{"tab-indented trace", "\t/src/pkg/cache.go:41 +0x2c", false},
 		{"file and line finding", "internal/x/y.go:12:3: undefined: zz", true},
+		{"pin check STALE line", "STALE: sha256-amd64 is 1111aaaa, the build of this tree is 2222bbbb: run gt-host pin --write", true},
+		{"STALE after other text", "pin check: STALE: sha256-amd64 is 1111aaaa, the build of this tree is 2222bbbb", false},
 	}
 	for _, tt := range tests {
 		if got := isTestFailureMarker(tt.line); got != tt.want {
 			t.Errorf("%s: isTestFailureMarker(%q) = %v, want %v", tt.name, tt.line, got, tt.want)
 		}
+	}
+}
+
+// TestFailureExcerptKeepsTheStalePinLines: the STALE lines are the digests a
+// rework copies, kept whole whether the tail is capped or not (gt-93f5n1).
+func TestFailureExcerptKeepsTheStalePinLines(t *testing.T) {
+	t.Parallel()
+	stale := []string{
+		"STALE: sha256-amd64 is 1111aaaa, the build of this tree is 2222bbbb: run gt-host pin --write",
+		"STALE: sha256-arm64 is 3333cccc, the build of this tree is 4444dddd: run gt-host pin --write",
+	}
+	pin := []string{"go run ./cmd/gt-host pin", stale[0], stale[1], "exit status 1"}
+	end := []string{"make: *** [Makefile:290: gate] Error 1", "[runner]: exitcode 2"}
+	check := append(append([]string{}, pin...), end...)
+	filler := strings.Repeat(gateJobLog("ok  \tgithub.com/x/filler\t0.1s"), candidateTailBytes/40+1)
+	tests := []struct {
+		name string
+		log  string
+	}{
+		{"passing lines exceed the budget", gateJobLog(append(passingGatePackages(), check...)...)},
+		{"the tail cap cuts the pin check off", gateJobLog(pin...) + filler + gateJobLog(end...)},
+		{"the pin check sits inside the capped tail", filler + gateJobLog(check...)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := failureExcerpt(excerptSource(tt.log), gateTailLines)
+			for _, want := range stale {
+				if !strings.Contains(got, want) {
+					t.Errorf("excerpt does not carry %q:\n%s", want, got)
+				}
+			}
+			if n := strings.Count(got, "\n"); n > gateTailLines {
+				t.Errorf("excerpt is %d lines, over the %d-line budget:\n%s", n, gateTailLines, got)
+			}
+		})
 	}
 }
 
