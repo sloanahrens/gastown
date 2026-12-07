@@ -186,13 +186,13 @@ func TestRejectedSeatRecordAnswersTheSeatsRecord(t *testing.T) {
 	f := newSeatEndFake(t)
 	var logs strings.Builder
 	f.host.d.logger = log.New(&logs, "", 0)
-	if got, ok := f.host.rejectedSeatRecord(endRig, endPolecat); got != (session.SandboxRecord{}) || ok {
-		t.Errorf("rejectedSeatRecord = %+v, %v; want no record and false", got, ok)
+	if got, ok, absent := f.host.rejectedSeatRecord(endRig, endPolecat); got != (session.SandboxRecord{}) || ok || !absent {
+		t.Errorf("rejectedSeatRecord = %+v, %v, absent %v; want no record, false, absent", got, ok, absent)
 	}
 	rec := session.SandboxRecord{Session: "gt-agate", Rig: endRig, Polecat: endPolecat, Gateway: "gw1"}
 	f.host.d.readSandboxRecord = func(string, string) (session.SandboxRecord, bool, error) { return rec, true, nil }
-	if got, ok := f.host.rejectedSeatRecord(endRig, endPolecat); got != rec || !ok {
-		t.Errorf("rejectedSeatRecord = %+v, %v; want the seat's record", got, ok)
+	if got, ok, absent := f.host.rejectedSeatRecord(endRig, endPolecat); got != rec || !ok || absent {
+		t.Errorf("rejectedSeatRecord = %+v, %v, absent %v; want the seat's record", got, ok, absent)
 	}
 	if logs.Len() != 0 {
 		t.Errorf("logged %q, want nothing", logs.String())
@@ -225,9 +225,9 @@ func TestRejectedSeatRecordKeepsTheSeatForThePatrol(t *testing.T) {
 			}
 			var logs strings.Builder
 			f.host.d.logger = log.New(&logs, "", 0)
-			_, answered := f.host.rejectedSeatRecord(endRig, endPolecat)
-			if answered || !strings.Contains(logs.String(), endRig+"/"+endPolecat) || !strings.Contains(logs.String(), tt.want) || strings.Count(logs.String(), "\n") != 1 {
-				t.Errorf("rejectedSeatRecord answered %v; log = %q, want false and one line naming %s/%s with %q", answered, logs.String(), endRig, endPolecat, tt.want)
+			_, answered, absent := f.host.rejectedSeatRecord(endRig, endPolecat)
+			if answered || absent || !strings.Contains(logs.String(), endRig+"/"+endPolecat) || !strings.Contains(logs.String(), tt.want) || strings.Count(logs.String(), "\n") != 1 {
+				t.Errorf("rejectedSeatRecord answered %v, absent %v; log = %q, want false, not absent and one line naming %s/%s with %q", answered, absent, logs.String(), endRig, endPolecat, tt.want)
 			}
 		})
 	}
@@ -510,6 +510,86 @@ func TestRejectedEndRecordsCleanCleanup(t *testing.T) {
 			rec, err := intent.Read(f.town, seat)
 			if err != nil || rec.CleanupStatus != tt.want || rec.TurnState != "" {
 				t.Errorf("record = status %q, turn state %q, err %v; want status %q and no turn state", rec.CleanupStatus, rec.TurnState, err, tt.want)
+			}
+		})
+	}
+}
+
+// A rejected seat with no sandbox record is freed only when its intent record
+// still hooks the rejected bead: that seat loses its claim and records clean;
+// every other answer changes nothing (gt-3omogk).
+func TestRejectedEndWithoutASandboxRecord(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, hook, state, bead   string
+		live, broken, wantRelease bool
+		probe, readErr            error
+		wantHook, wantCleanup     string
+	}{
+		{"the rejected bead", endBead, "working", endBead, false, false, true, nil, nil, "", string(polecat.CleanupClean)},
+		{"another bead", "gt-other1", "working", endBead, false, false, false, nil, nil, "gt-other1", ""},
+		{"no hook", "", "done", endBead, false, false, false, nil, nil, "", ""},
+		{"an empty rejected bead", "", "done", "", false, false, false, nil, nil, "", ""},
+		{"a live session", endBead, "working", endBead, true, false, false, nil, nil, endBead, ""},
+		{"a probe error", endBead, "working", endBead, false, false, false, errors.New("timed out"), nil, endBead, ""},
+		{"an unreadable sandbox record", endBead, "working", endBead, false, false, false, nil, errors.New("bad json"), endBead, ""},
+		{"an unreadable intent record", "", "done", endBead, false, true, false, nil, nil, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.seatFields.AgentState, f.seatFields.HookBead, f.seatFields.CleanupStatus = tt.state, tt.hook, ""
+			f.seedAgent()
+			if tt.hook != "" {
+				f.agentDB.Seed(beads.Issue{ID: tt.hook, Title: "work", Status: "open", Assignee: ""})
+			}
+			if tt.live {
+				f.host.d.tmux.(*fakeTmux).addSession(f.host.sessionName(endRig, endPolecat), "claude", testEpoch)
+			}
+			if tt.probe != nil {
+				f.host.d.tmux.(*fakeTmux).hasErr = tt.probe
+			}
+			if tt.readErr != nil {
+				f.host.d.readSandboxRecord = func(string, string) (session.SandboxRecord, bool, error) {
+					return session.SandboxRecord{}, false, tt.readErr
+				}
+			}
+			seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
+			var before []byte
+			if tt.broken {
+				f.brokenRecord()
+				b, err := os.ReadFile(seat.Path(f.town))
+				if err != nil {
+					t.Fatal(err)
+				}
+				before = b
+			}
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
+
+			f.host.endRejectedSeatSandbox(endRig, endPolecat, endBranch, tt.bead)
+
+			got := logs.String()
+			if tt.broken {
+				if n := strings.Count(got, "\n"); n != 1 || !strings.Contains(got, endRig+"/"+endPolecat) {
+					t.Errorf("log = %q, want one line naming %s/%s", got, endRig, endPolecat)
+				}
+				if after, err := os.ReadFile(seat.Path(f.town)); err != nil || string(after) != string(before) {
+					t.Errorf("record after the rejection = %q, %v; want it untouched", after, err)
+				}
+				return
+			}
+			if released := strings.Contains(got, "claim on "+tt.hook+" released"); released != tt.wantRelease {
+				t.Errorf("release line present = %v, want %v (log %q)", released, tt.wantRelease, got)
+			}
+			rec, err := intent.Read(f.town, seat)
+			if err != nil {
+				t.Fatalf("reading the record after the rejection: %v", err)
+			}
+			if rec.SlungBead != tt.wantHook || rec.WorkBead != "" || rec.CleanupStatus != tt.wantCleanup {
+				t.Errorf("record after the rejection = slung %q, work %q, cleanup %q; want slung %q, no work, cleanup %q",
+					rec.SlungBead, rec.WorkBead, rec.CleanupStatus, tt.wantHook, tt.wantCleanup)
 			}
 		})
 	}

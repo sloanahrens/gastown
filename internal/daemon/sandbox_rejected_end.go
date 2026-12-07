@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -52,12 +53,16 @@ func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 // lock with rejectedBranchEnd, which ends it only while the record still names
 // the rejected branch, frees a seat whose hook names bead, and removes the
 // record on success, then ClearStaleHook releases the seat's claim where its
-// conditions hold (gt-nayme0). A keep writes one log line naming the seat and
-// the reason; no kept record is written and no host directory is removed
+// conditions hold (gt-nayme0). A seat with no sandbox record left releases its
+// claim only (gt-3omogk). A keep writes one log line naming the seat and the
+// reason; no kept record is written and no host directory is removed
 // (gt-l6ekgh).
 func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) {
-	rec, ok := h.rejectedSeatRecord(rig, name)
+	rec, ok, absent := h.rejectedSeatRecord(rig, name)
 	if !ok {
+		if absent {
+			h.releaseRejectedSeatClaim(rig, name, bead)
+		}
 		return // the seat keeps its record for the patrol, with its own reason
 	}
 	dropped, why := h.deleteHeldSandbox(h.sessionName(rig, name), rec, h.rejectedBranchEnd(branch, bead))
@@ -72,6 +77,29 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) 
 		}
 		h.recordRejectedCleanStatus(rig, name)
 	}
+}
+
+// releaseRejectedSeatClaim releases a rejected seat's claim when its sandbox
+// record is already gone, running the delete path's two calls in its order.
+// Only a record still hooking the rejected bead is released; another hook, none
+// and a record that cannot be read all change nothing (gt-3omogk).
+func (h *patrolScanHost) releaseRejectedSeatClaim(rig, name, bead string) {
+	bead = strings.TrimSpace(bead)
+	if bead == "" {
+		return // an unknown bead is no claim to release
+	}
+	facts, err := seatfacts.Read(h.town(), intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name})
+	if err != nil {
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot read its intent record to release its claim: %v", rig, name, err)
+		return
+	}
+	if _, hook, _ := seatfacts.State(facts); strings.TrimSpace(hook) != bead {
+		return // the seat holds no claim on the rejected bead
+	}
+	if _, err := h.ClearStaleHook(rig, name); err != nil {
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot clear its claim after deleting its sandbox: %v", rig, name, err)
+	}
+	h.recordRejectedCleanStatus(rig, name)
 }
 
 // recordRejectedCleanStatus records clean as a rejected seat's cleanup status
@@ -131,22 +159,24 @@ func (d *Daemon) startRejectedSandboxEnd(rigName string, w land.Work) {
 // rejectedSeatRecord answers whether a rejected seat has a sandbox record the
 // patrol may judge now: that record and true only when no session is live and
 // the record reads. A live session, an unanswerable probe and an unreadable
-// record answer false and log why; no record answers false and logs nothing (gt-a6dc64).
-func (h *patrolScanHost) rejectedSeatRecord(rig, name string) (session.SandboxRecord, bool) {
+// record answer false with absent false and log why; no record answers false
+// with absent true, the one answer the seat end releases the claim on
+// (gt-a6dc64, gt-3omogk).
+func (h *patrolScanHost) rejectedSeatRecord(rig, name string) (rec session.SandboxRecord, ok, absent bool) {
 	sessionName := h.sessionName(rig, name)
 	live, err := h.sandboxSeatSessionLive(sessionName)
 	switch {
 	case err != nil:
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot ask tmux whether its session is live, so its record is not read: %v", rig, name, err)
-		return session.SandboxRecord{}, false
+		return session.SandboxRecord{}, false, false
 	case live:
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: its session is still live, so its record is not read", rig, name)
-		return session.SandboxRecord{}, false
+		return session.SandboxRecord{}, false, false
 	}
-	rec, ok, err := h.d.readSandboxRecordFor(h.town(), sessionName)
+	rec, ok, err = h.d.readSandboxRecordFor(h.town(), sessionName)
 	if err != nil {
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: its sandbox record cannot be read: %v", rig, name, err)
-		return session.SandboxRecord{}, false
+		return session.SandboxRecord{}, false, false
 	}
-	return rec, ok
+	return rec, ok, !ok
 }
