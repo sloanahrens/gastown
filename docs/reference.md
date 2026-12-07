@@ -551,8 +551,9 @@ on the log scale with equal weight. The rung is set by which inputs were used:
 - **Embedding** embeds the Constraints and Acceptance text with an ollama
   embedder and reads the result through a ridge regression. It needs
   `embedder_url` and `embedder_model` below.
-- **Jev** is the dispatch battery's `fits_twenty_minutes` answer, asked with no
-  seat. It needs the `patrols.jev_dispatch` battery to open.
+- **Jev** is not built: `gt spec estimate` never asks it. The inputs built today
+  are shape and embedding, and the `all` and `shape-jev` rungs appear only on
+  labels made by earlier estimates.
 
 An input whose dependency is absent or fails is skipped and named in the note.
 A bead with no text has no estimate, and a canceled run has none either.
