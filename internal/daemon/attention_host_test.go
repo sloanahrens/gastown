@@ -43,6 +43,9 @@ type fakeHost struct {
 	// goCacheTrim is the trim reading a test sets; nil with no error is a host
 	// with no published trim reading (gt-ewvydy).
 	goCacheTrim *hostprobe.Field[hostprobe.GoCacheTrim]
+	// desktopPrune is the cleanup reading a test sets; nil is a probe file
+	// without the field.
+	desktopPrune *hostprobe.Field[hostprobe.DesktopPrune]
 }
 
 // noForgejo is a town that runs no Forgejo: the production health probe built
@@ -112,6 +115,12 @@ func (f *fakeHost) ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBackup], e
 // a host with no published trim reading.
 func (f *fakeHost) GoCacheTrim() (*hostprobe.Field[hostprobe.GoCacheTrim], error) {
 	return f.goCacheTrim, nil
+}
+
+// DesktopPrune answers the reading a test sets, and nil otherwise: a probe file
+// without the cleanup field.
+func (f *fakeHost) DesktopPrune() (*hostprobe.Field[hostprobe.DesktopPrune], error) {
+	return f.desktopPrune, nil
 }
 
 // hostItems are the items of the state that name a host rule or probe.

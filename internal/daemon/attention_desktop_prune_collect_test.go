@@ -10,6 +10,11 @@ import (
 	"github.com/steveyegge/gastown/internal/hostprobe"
 )
 
+// hostProbes carries the Docker Desktop cleanup read, so a host that lacks it
+// does not compile: the read is not an optional interface a host may quietly
+// omit (gt-1a240o).
+var _ = hostProbes.DesktopPrune
+
 // desktopPruneSource is the sources a tick hands the collector, its host publishing field as a Mac does.
 func desktopPruneSource(t *testing.T, now time.Time, field *hostprobe.Field[hostprobe.DesktopPrune]) *attentionSources {
 	t.Helper()
@@ -42,17 +47,25 @@ func TestDesktopPruneCollect(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		field *hostprobe.Field[hostprobe.DesktopPrune]
+		fake  *fakeHost
 		text  string // "" wants no item
 	}{
-		{"stale", &hostprobe.Field[hostprobe.DesktopPrune]{Value: hostprobe.DesktopPrune{LastGood: now.Add(-100 * time.Hour)}}, "100h0m0s ago"},
-		{"fresh", &hostprobe.Field[hostprobe.DesktopPrune]{Value: hostprobe.DesktopPrune{LastGood: now.Add(-time.Hour)}}, ""},
-		{"never completed", &hostprobe.Field[hostprobe.DesktopPrune]{}, "no Docker Desktop cleanup has completed"},
-		{"failed", &hostprobe.Field[hostprobe.DesktopPrune]{Err: "exit 1"}, "Docker Desktop cleanup failed: exit 1"},
-		{"not published", nil, ""},
+		{"stale", &hostprobe.Field[hostprobe.DesktopPrune]{Value: hostprobe.DesktopPrune{LastGood: now.Add(-100 * time.Hour)}}, nil, "100h0m0s ago"},
+		{"fresh", &hostprobe.Field[hostprobe.DesktopPrune]{Value: hostprobe.DesktopPrune{LastGood: now.Add(-time.Hour)}}, nil, ""},
+		{"never completed", &hostprobe.Field[hostprobe.DesktopPrune]{}, nil, "no Docker Desktop cleanup has completed"},
+		{"failed", &hostprobe.Field[hostprobe.DesktopPrune]{Err: "exit 1"}, nil, "Docker Desktop cleanup failed: exit 1"},
+		{"not published", nil, nil, ""},
+		{"stale through fakeHost", nil, &fakeHost{desktopPrune: &hostprobe.Field[hostprobe.DesktopPrune]{Value: hostprobe.DesktopPrune{LastGood: now.Add(-100 * time.Hour)}}}, "100h0m0s ago"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			items := desktopPruneCollect(t, desktopPruneSource(t, now, tt.field))
+			var s *attentionSources
+			if tt.fake != nil {
+				s = &attentionSources{host: tt.fake, now: now}
+			} else {
+				s = desktopPruneSource(t, now, tt.field)
+			}
+			items := desktopPruneCollect(t, s)
 			if tt.text == "" {
 				if len(items) != 0 {
 					t.Fatalf("items = %+v, want none", items)
