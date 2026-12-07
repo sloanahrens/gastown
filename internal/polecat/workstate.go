@@ -850,9 +850,12 @@ func NewWorkstateInput(f WorkstateFacts) WorkstateInput {
 // An empty work bead keeps the caller's hook: a seat can finish a turn without
 // naming the bead, and clearing the hook there would read an agent bead that
 // still holds work as free. A silent record (no turn state, no open sling and
-// no work bead) falls back to the agent bead, so f comes back unchanged. A
-// record that could not be read is an error with no facts: the decision fails
-// closed instead of reading a bead the record's failure left unverified.
+// no work bead) changes no hook or state. Its recorded cleanup_status still
+// carries over, because ClearClaim leaves it behind after a rejected seat's
+// claim is released (gt-e60dy6, gt-gw4l9o), and MarkSlung clears it, so it
+// belongs to the seat's last run. A record that could not be read is an error
+// with no facts: the decision fails closed instead of reading a bead the
+// record's failure left unverified.
 //
 // The caller classifies the hook bead the returned facts name. The fold may
 // move HookBead to the work bead the record names, so a classification made
@@ -863,6 +866,9 @@ func workstateFactsFromSeat(f WorkstateFacts, facts seatfacts.Facts, readErr err
 	}
 	state, workBead, answered := seatfacts.State(facts)
 	if !answered {
+		if facts.CleanupStatus != "" {
+			f.CleanupStatus = CleanupStatus(facts.CleanupStatus)
+		}
 		return f, nil
 	}
 	if workBead != "" {
