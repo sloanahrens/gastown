@@ -1599,3 +1599,96 @@ func TestClusterRollHelpTakesTheHoldAndTheWaits(t *testing.T) {
 		}
 	}
 }
+
+// TestTownClusterRollRefusesStaleImageValues: a real roll compares the image
+// values file the render reads with the daemon pod's copy before the hold; a
+// difference or a failed read refuses naming the file, equal files go on. The
+// fixture records no polecat image, so these rows prove the refusal applies
+// without one: the render takes the daemon and bd images from that file too.
+func TestTownClusterRollRefusesStaleImageValues(t *testing.T) {
+	t.Parallel()
+	equal := func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }
+	tests := []struct {
+		name     string
+		pod      func(context.Context, string) ([]byte, error)
+		local    func(string) ([]byte, error)
+		wantErr  []string
+		wantHold bool
+	}{
+		{
+			name:    "a differing file",
+			pod:     func(context.Context, string) ([]byte, error) { return []byte("daemon: older\n"), nil },
+			wantErr: []string{"differs", "copy the pod's file over the local one"},
+		},
+		{
+			name:    "a failed pod read",
+			pod:     func(context.Context, string) ([]byte, error) { return nil, errors.New("kubectl exited 1") },
+			wantErr: []string{"in the daemon pod", "kubectl exited 1"},
+		},
+		{
+			name: "a failed local read",
+			pod:  equal,
+			local: func(path string) ([]byte, error) {
+				if strings.HasSuffix(path, imagevalues.DefaultRelPath) {
+					return nil, errors.New("permission denied")
+				}
+				return os.ReadFile(path)
+			},
+			wantErr: []string{"permission denied"},
+		},
+		{name: "equal files", pod: equal, wantHold: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := clusterRollFourDeployments(t)
+			// The expected path comes from the fixture's town and the recorded
+			// directory, never from a value the code under test sets.
+			town, err := f.deps.apply.render.findTown()
+			if err != nil {
+				t.Fatalf("the fixture's town: %v", err)
+			}
+			wantPath := imagevalues.PathIn(driftTestFlags(t, town).dir)
+			f.deps.podReadFile = tc.pod
+			if tc.local != nil {
+				f.deps.apply.render.readFile = tc.local
+			}
+			err = runTownClusterRoll(f.deps)
+			if tc.wantHold {
+				if err != nil || !slices.Contains(f.events.calls, "hold:create") {
+					t.Fatalf("roll = %v, calls = %v, want the hold taken", err, f.events.calls)
+				}
+				return
+			}
+			if err == nil || len(f.events.calls) != 0 {
+				t.Fatalf("err = %v, calls = %v, want a refusal before the hold", err, f.events.calls)
+			}
+			for _, want := range append([]string{wantPath}, tc.wantErr...) {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %v, want it to name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+// TestClusterRollDepsForWiresTheImageValuesRead: the reader clusterRollDepsFor
+// builds runs cat in the daemon pod through the exec it is given.
+func TestClusterRollDepsForWiresTheImageValuesRead(t *testing.T) {
+	t.Parallel()
+	var argv []string
+	fakeExec := func(_ context.Context, got []string, _ []byte) ([]byte, int, error) {
+		argv = got
+		return []byte("daemon: x\n"), 0, nil
+	}
+	d := clusterRollDepsFor("/town", fakeExec, fixedRunsSeam(), io.Discard, time.Minute, time.Minute, time.Minute, false)
+	path := filepath.Join("/town", "gastown", imagevalues.DefaultRelPath)
+	got, err := d.podReadFile(t.Context(), path)
+	if err != nil || string(got) != "daemon: x\n" {
+		t.Fatalf("podReadFile = %q, %v, want the exec's stdout", got, err)
+	}
+	want := []string{"kubectl", "exec", "-i", podRunDeployment, "-c", podRunContainer, "-n", podRunNamespace, "--", "cat", "--", path}
+	if !slices.Equal(argv, want) {
+		t.Errorf("argv = %q, want %q", argv, want)
+	}
+}
