@@ -2,6 +2,7 @@ package rehearsal
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,36 @@ func TestRehearsalExecRunRefusesWithoutProcess(t *testing.T) {
 			}
 			if tc.notIn != "" && strings.Contains(err.Error(), tc.notIn) {
 				t.Errorf("ExecRun error = %q, want no argv past the second word (%q)", err, tc.notIn)
+			}
+		})
+	}
+}
+
+// TestBdDirectory splits the rig directory off a bd -C argv; any other argv
+// comes back unchanged with an empty dir, so ExecRun runs it where it always ran.
+func TestBdDirectory(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		argv     []string
+		wantDir  string
+		wantRest []string
+	}{
+		{name: "bd -C names the rig directory", argv: []string{"bd", "-C", "rehearsal", "create"}, wantDir: "rehearsal", wantRest: []string{"bd", "create"}},
+		{name: "bd without -C is unchanged", argv: []string{"bd", "show"}, wantRest: []string{"bd", "show"}},
+		{name: "another program with -C is unchanged", argv: []string{"gt", "-C", "x"}, wantRest: []string{"gt", "-C", "x"}},
+		{name: "a trailing bd -C has no directory", argv: []string{"bd", "-C"}, wantRest: []string{"bd", "-C"}},
+		{name: "bd -C with an empty directory is unchanged", argv: []string{"bd", "-C", "", "create"}, wantRest: []string{"bd", "-C", "", "create"}},
+		{name: "an empty argv is unchanged", argv: nil, wantRest: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, rest := bdDirectory(tc.argv)
+			if dir != tc.wantDir {
+				t.Errorf("bdDirectory(%q) dir = %q, want %q", tc.argv, dir, tc.wantDir)
+			}
+			if !slices.Equal(rest, tc.wantRest) {
+				t.Errorf("bdDirectory(%q) argv = %q, want %q", tc.argv, rest, tc.wantRest)
 			}
 		})
 	}
