@@ -1469,7 +1469,8 @@ func (r *overrunSlungReader) record(seat overrunSeat) (intent.Record, error) {
 // dispatchAt is the time of the sling event slungAt starts from: the earliest
 // sling of the bead the run's end does not close, before the first-spawn rewrite.
 // It is false when the log holds no sling for the bead, or holds one that is
-// another seat's. Only a new sling moves it (gt-uojbm7).
+// another seat's, or the seat was slung another bead and not this one back
+// (gt-0rkq7c). Only a new sling moves it (gt-uojbm7).
 func (r *overrunSlungReader) dispatchAt(seat overrunSeat) (time.Time, bool) {
 	start, ok, named := r.dispatchStart(seat)
 	return start, named && ok
@@ -1506,8 +1507,8 @@ func (r *overrunSlungReader) dispatchStart(seat overrunSeat) (start time.Time, o
 		// The seat was slung another bead between this bead's slings, so the run
 		// is the one the later sling brought back; the sling before the
 		// interruption dates a run the seat spent on that other bead.
-		if resumed, interrupted := events.ResumedSince(r.evs, seat.Bead, seatAddress(seat), start); interrupted && !resumed.IsZero() {
-			return resumed, true, true
+		if resumed, interrupted := events.ResumedSince(r.evs, seat.Bead, seatAddress(seat), start); interrupted {
+			return resumed, !resumed.IsZero(), true
 		}
 		return start, true, true
 	}

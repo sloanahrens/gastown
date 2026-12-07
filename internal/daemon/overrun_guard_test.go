@@ -1304,15 +1304,17 @@ func TestOverrunSlungReader_DatesTheBeadsFirstDispatch(t *testing.T) {
 	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
 
 	// The other seat asks for the same bead's clock as the seat that was slung.
-	for _, seat := range []string{"capable", "rictus"} {
-		r := &overrunSlungReader{d: d}
-		got, ok := r.slungAt(overrunSeat{Rig: "gastown", Polecat: seat, Bead: "gt-aaa11"})
-		if !ok {
-			t.Fatalf("%s: slungAt: not found", seat)
-		}
-		if want := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC); !got.Equal(want) {
-			t.Errorf("%s: slungAt = %v, want the bead's first dispatch %v", seat, got, want)
-		}
+	// capable was slung gt-bbb22 at 12:40 and never gt-aaa11 back, so it has no
+	// clock for gt-aaa11 (gt-0rkq7c).
+	if got, ok := (&overrunSlungReader{d: d}).slungAt(overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"}); ok {
+		t.Errorf("capable: slungAt = %v, want no clock: slung gt-bbb22 at 12:40 and never gt-aaa11 back", got)
+	}
+	got, ok := (&overrunSlungReader{d: d}).slungAt(overrunSeat{Rig: "gastown", Polecat: "rictus", Bead: "gt-aaa11"})
+	if !ok {
+		t.Fatal("rictus: slungAt: not found")
+	}
+	if want := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("rictus: slungAt = %v, want the bead's first dispatch %v", got, want)
 	}
 
 	// A dispatch after the run's done event starts the clock over.
@@ -1325,7 +1327,7 @@ func TestOverrunSlungReader_DatesTheBeadsFirstDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &overrunSlungReader{d: d}
-	got, ok := r.slungAt(overrunSeat{Rig: "gastown", Polecat: "rictus", Bead: "gt-aaa11"})
+	got, ok = r.slungAt(overrunSeat{Rig: "gastown", Polecat: "rictus", Bead: "gt-aaa11"})
 	if !ok {
 		t.Fatal("slungAt: not found")
 	}
@@ -1408,6 +1410,52 @@ func TestOverrunSlungReader_AnotherBeadOnTheSeatStartsANewRun(t *testing.T) {
 	}
 	if got, ok := r.dispatchAt(seat); !ok || !got.Equal(want) {
 		t.Errorf("dispatchAt = %v, %v; want the sling that brought the bead back, %v", got, ok, want)
+	}
+}
+
+// A seat slung another bead since, and never this bead back, has no clock (gt-0rkq7c).
+func TestOverrunSlungReader_AnotherBeadSinceThenIsNoClock(t *testing.T) {
+	t.Parallel()
+	sling := func(ts, bead, target string) string {
+		return fmt.Sprintf(`{"ts":%q,"source":"gt","type":"sling","actor":%q,"payload":{"bead":%q,"target":%q},"visibility":"both"}`, ts, events.SpecDispatchActor, bead, target)
+	}
+	const bosun, anchor = "devops/polecats/bosun", "devops/polecats/anchor"
+	spawn := `{"ts":"2026-12-06T23:26:00Z","source":"gt","type":"spawn","actor":"gt","payload":{"rig":"devops","polecat":"bosun"},"visibility":"both"}`
+	first := sling("2026-12-06T23:18:00Z", "dv-ywoy2", bosun)
+	other := sling("2026-12-06T23:40:00Z", "dv-kkkk33", bosun)
+	seat := overrunSeat{Rig: "devops", Polecat: "bosun", Bead: "dv-ywoy2"}
+	clock := func(at time.Time, ok bool) string {
+		if !ok {
+			return ""
+		}
+		return at.UTC().Format(time.RFC3339)
+	}
+	for _, tt := range []struct {
+		name            string
+		events          []string
+		slung, dispatch string // the clocks slungAt and dispatchAt answer; "" for none
+	}{
+		{"another bead since, never this one back: no clock", []string{first, spawn, other}, "", ""},
+		{"this bead slung back after another: dated from that sling", []string{first, spawn, other, sling("2026-12-07T02:42:00Z", "dv-ywoy2", bosun)}, "2026-12-07T02:42:00Z", "2026-12-07T02:42:00Z"},
+		{"another bead slung to another seat: the first spawn, as before", []string{first, spawn, sling("2026-12-06T23:40:00Z", "dv-kkkk33", anchor)}, "2026-12-06T23:26:00Z", "2026-12-06T23:18:00Z"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if err := os.WriteFile(filepath.Join(town, events.EventsFile), []byte(strings.Join(tt.events, "\n")+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
+			r := &overrunSlungReader{d: d}
+			slung, ok := r.slungAt(seat)
+			dispatch, dispatchOK := r.dispatchAt(seat)
+			if got := clock(slung, ok); got != tt.slung {
+				t.Errorf("slungAt = %q, want %q", got, tt.slung)
+			}
+			if got := clock(dispatch, dispatchOK); got != tt.dispatch {
+				t.Errorf("dispatchAt = %q, want %q", got, tt.dispatch)
+			}
+		})
 	}
 }
 
