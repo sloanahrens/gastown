@@ -1,0 +1,54 @@
+package daemon
+
+import (
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/session"
+)
+
+// TestEscalationCloseOwed pins that the escalation-close pass runs no
+// between-pass sweep when none is owed and none when the patrol_scan flag is
+// held (gt-wpigb5). A pass that runs the sweep removes the stale registry
+// record, so a record still registered afterwards is a sweep that did not run;
+// the held row's owed sweep must survive for a release that actually happens.
+func TestEscalationCloseOwed(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name                    string
+		owed, patrolScanRunning bool
+	}{
+		{name: "not owed"},
+		{name: "flag held", owed: true, patrolScanRunning: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1"})
+				town := r.town
+				d := r.host.d
+				d.sandboxExists = r.host.sandboxExists
+				d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+					PatrolScan: &PatrolScanConfig{Enabled: true},
+				}}
+				// A run inside the interval, or the close pass yields to a due
+				// full patrol_scan pass and never reaches the flag.
+				savePatrolLastRunForTest(t, town, time.Now())
+				d.patrolScanRunning.Store(tc.patrolScanRunning)
+				d.patrolScanSweepOwed.Store(tc.owed)
+
+				d.triggerEscalationClosePass()
+				synctest.Wait()
+
+				if left := len(session.ListSandboxSessions(town)); left != 1 {
+					t.Errorf("registry records left = %d, want 1: the close pass ran a sweep", left)
+				}
+				if got := d.patrolScanSweepOwed.Load(); got != tc.owed {
+					t.Errorf("patrolScanSweepOwed = %v after the pass, want %v", got, tc.owed)
+				}
+			})
+		})
+	}
+}
