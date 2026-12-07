@@ -1,11 +1,16 @@
 package done
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -533,5 +538,69 @@ func TestUnchangedRejection_UnreadableFindingLineRefuses(t *testing.T) {
 	err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-2ci4n4", "origin/main", rejectedMR, settled)
 	if err == nil || !strings.Contains(err.Error(), "no change since the rejection") {
 		t.Fatalf("an identical head with an unreadable finding line was not refused: %v", err)
+	}
+}
+
+// fakeCommentsClient answers Comments; a non-nil err fails it.
+type fakeCommentsClient struct {
+	beads.Client
+	comments []beads.Comment
+	err      error
+	read     bool
+}
+
+func (f *fakeCommentsClient) Comments(string) ([]beads.Comment, error) {
+	f.read = true
+	return f.comments, f.err
+}
+
+// TestUnchangedRejection_SettledByBeadComments: an identical head submits when
+// the bead answers every finding with the overseer's REBUTTAL:, and stays
+// refused for a seat's own answer, a failed comment read or unreadable operator
+// settings; notes with no rejection read no comments. The refusal asks the seat
+// for help (gt-bj73dv).
+func TestUnchangedRejection_SettledByBeadComments(t *testing.T) {
+	t.Parallel()
+	findings := []land.Finding{{ID: "f-1", Severity: "major", Path: "a.go", Line: 3}, {ID: "f-2", Severity: "info", Path: "b.go", Line: 9}}
+	rejected := reviewRejection(1, rejectedTip, findings)
+	overseer := &fakeCommentsClient{comments: []beads.Comment{{Author: "town/crew/overseer", Text: "REBUTTAL: f-1 — held here"}, {Author: "town/crew/overseer", Text: "REBUTTAL: f-2 — checked"}}}
+	seat := &fakeCommentsClient{comments: []beads.Comment{{Author: "gastown/polecats/emerald", Text: "REBUTTAL: f-1"}}}
+	failing := &fakeCommentsClient{err: errors.New("bd unavailable")}
+	badTown := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(config.TownSettingsPath(badTown)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.TownSettingsPath(badTown), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name    string
+		notes   string
+		bd      *fakeCommentsClient
+		town    string
+		refused bool
+		read    bool
+	}{
+		{"every id rebutted by the overseer", rejected, overseer, "", false, true},
+		{"a seat's own rebuttal", reviewRejection(1, rejectedTip, findings[:1]), seat, "", true, true},
+		{"a failed comment read", reviewRejection(1, rejectedTip, findings[:1]), failing, "", true, true},
+		{"an unreadable operator setting", rejected, &fakeCommentsClient{comments: overseer.comments}, badTown, true, true},
+		{"notes with no rejection", "notes with no rejection", &fakeCommentsClient{}, "", false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			settled := settledReviewFindings(tc.bd, "gt-bj73dv", tc.notes, tc.town)
+			err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), tc.notes, "gt-bj73dv", "origin/main", rejectedMR, settled)
+			if (err != nil) != tc.refused {
+				t.Fatalf("refused = %v, want %v (err: %v)", err != nil, tc.refused, err)
+			}
+			if tc.bd.read != tc.read {
+				t.Fatalf("comments read = %v, want %v", tc.bd.read, tc.read)
+			}
+			if tc.refused && !strings.Contains(err.Error(), "ask for help") {
+				t.Errorf("the refusal does not tell the seat to ask for help: %v", err)
+			}
+		})
 	}
 }

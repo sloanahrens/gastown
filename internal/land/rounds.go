@@ -422,6 +422,19 @@ func rebuttedFinding(comments []beads.Comment, key FindingKey, op *config.Operat
 	return anyCommentNames(comments, rebuttalMarker, key, op)
 }
 
+// FindingSettledByDecision reports whether a REBUTTAL: or ACCEPTED-RISK: line
+// naming the finding id is written by the overseer or the operator
+// (isAcceptedRiskAuthor); a seat's own answer does not settle one. The landing
+// ledger keeps its own rule for who may rebut a changed head; this answers only
+// whether gt done may lift an unchanged resubmission (gt-bj73dv).
+func FindingSettledByDecision(comments []beads.Comment, id string, op *config.OperatorConfig) bool {
+	key := FindingKey{ID: strings.TrimSpace(id)}
+	if key.ID == "" {
+		return false
+	}
+	return acceptedFinding(comments, key, op) || rebuttedFinding(comments, key, op)
+}
+
 // anyCommentNames reports whether a comment that opens with marker and whose
 // author may write it names key.
 func anyCommentNames(comments []beads.Comment, marker string, key FindingKey, op *config.OperatorConfig) bool {
