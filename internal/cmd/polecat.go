@@ -3703,7 +3703,8 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// nuke, and before the molecule burn and the worktree removal. Its failure
 	// stops the nuke before both, leaving them for a retry, unless --force with
 	// --acknowledge-unpreserved lets it proceed.
-	if err := removeNukedSeatSandbox(deps.RemoveSandbox, beads.FindTownRoot(r.Path), rigName, polecatName,
+	// filepath.Dir(r.Path) is the town root: a loaded rig's Path is the town root joined with its name.
+	if err := removeNukedSeatSandbox(deps.RemoveSandbox, polecat.WithSandboxSeatLock, filepath.Dir(r.Path), rigName, polecatName,
 		polecatSessionNameIn(rigName, polecatName), opts.Force, opts.AcknowledgeUnpreserved, out); err != nil {
 		return err
 	}
