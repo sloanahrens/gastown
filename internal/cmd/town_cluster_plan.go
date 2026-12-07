@@ -182,8 +182,10 @@ nothing to any cluster, and sends each file as a server-side dry run. A Secret i
 compared on the fields its document declares and never on its data, which the
 cluster fills. After the phases, the plan prints, in the drift command's form,
 the compare's lines for the Deployments and the documents that differ from the
-live cluster. A StatefulSet and the ControllerRevision its status.updateRevision
-names are read with get only, the same way.
+live cluster. Each planned Deployment is kept on the live images the cluster runs,
+and one line per kept image prints before the differences. A StatefulSet and the
+ControllerRevision its status.updateRevision names are read with get only, the
+same way.
 
 Only --out is written: unlike a replay of the recorded flags, the plan does not
 settle the town's running values file, which a live render writes. Last, the
@@ -541,7 +543,11 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // is an error, never a missing Secret (gt-ettl5f). A plan whose only differences
 // are container images and the polecat-image annotation is refused, naming the
 // update Job that rolls an image, since an apply the plan drives would be a roll
-// with no wait and no record (gt-s3vqzy). The differences
+// with no wait and no record (gt-s3vqzy). Each planned Deployment the cluster
+// holds is kept on the live images it runs: the kept bytes are what it lists,
+// hashes and dry-runs, and they overwrite its file once the plan is not a roll;
+// a failed write refuses, and the kept lines print before the differences
+// (gt-5vohdq). The differences
 // print after the phases, the static objects' and the render's own phase P
 // documents' then each Deployment's in apply order, and the short id is the last
 // line. plan.json is written only after every
@@ -659,6 +665,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// images differ. The plan compares no other workload kind, so the refusal
 	// needs every Deployment comparable and every static object untouched.
 	var deployments, comparable, rolls int
+	var keptImages []string
+	var keptFiles []planFile
 	// A rendered Secret or Pod is left out of plan.json, the id, the counts and the
 	// dry runs. The Secret is still compared above; a Pod is the render's own, for
 	// by-hand use. So is a static ServiceAccount outside the render's namespace:
@@ -688,8 +696,20 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		if phase == planPhaseStatic && !phasePDiffers {
 			continue
 		}
-		files = append(files, planFile{Name: name, Data: bodies[i]})
-		sum := sha256.Sum256(bodies[i])
+		data := bodies[i]
+		if read.Kind == "Deployment" {
+			kept, keptLines, err := planKeepLiveImages(data, read.Live, read.Absent)
+			if err != nil {
+				return fmt.Errorf("gt town cluster plan: cannot compare the images %s names with the cluster's, so no plan.json was written: %w", name, err)
+			}
+			if len(keptLines) > 0 {
+				data, bodies[i] = kept, kept
+				keptImages = append(keptImages, keptLines...)
+				keptFiles = append(keptFiles, planFile{Name: name, Data: kept})
+			}
+		}
+		files = append(files, planFile{Name: name, Data: data})
+		sum := sha256.Sum256(data)
 		differences = append(differences, read.Lines...)
 		counts[phase]++
 		record.Files = append(record.Files, planRecordFile{Name: name, Phase: phase, SHA256: hex.EncodeToString(sum[:]), Revision: read.Revision, ResourceVersion: read.ResourceVersion, Absent: read.Absent})
@@ -713,6 +733,12 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// does not reach, so a plan holding nothing but a roll refuses (gt-s3vqzy).
 	if !differs && rolls > 0 && comparable == deployments {
 		return planImageRollRefusal()
+	}
+	// The kept bytes replace the rendered files only once the plan is not a roll.
+	for _, kept := range keptFiles {
+		if err := write(filepath.Join(outDir, kept.Name), kept.Data); err != nil {
+			return fmt.Errorf("gt town cluster plan: cannot write the kept images over %s, so no plan.json was written: %w", kept.Name, err)
+		}
 	}
 	full, short := planIDFor(cluster, files)
 	// A phase with files but no kubeconfig flag is refused: no identity is left to fall back on.
@@ -763,6 +789,10 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	fmt.Fprintf(out, "Phases in apply order: %s\n", strings.Join(held, ", then "))
 	// One line per omitted object, after the phases and before the differences.
 	for _, line := range omitted {
+		fmt.Fprintln(out, line)
+	}
+	// The kept images, so a preview never keeps one silently, then the differences.
+	for _, line := range keptImages {
 		fmt.Fprintln(out, line)
 	}
 	// The differences follow the phases, and the short id stays the last line.
