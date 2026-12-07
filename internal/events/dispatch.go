@@ -316,6 +316,52 @@ func FirstSpawnAfter(evs []Event, rig, polecat string, after time.Time) time.Tim
 	return first
 }
 
+// ResumedSince reports whether target was slung a bead other than bead at or
+// after since. interrupted is true when it was; resumed is then the earliest
+// sling of bead to target after the latest such interruption, zero when the
+// bead was never slung back. A sling whose time does not parse is skipped.
+func ResumedSince(evs []Event, bead, target string, since time.Time) (time.Time, bool) {
+	var interrupt time.Time
+	interrupted := false
+	for _, ev := range evs {
+		other, at, ok := slungTo(ev, target)
+		if !ok || other == bead || at.Before(since) {
+			continue
+		}
+		if !interrupted || at.After(interrupt) {
+			interrupt = at
+		}
+		interrupted = true
+	}
+	if !interrupted {
+		return time.Time{}, false
+	}
+	var resumed time.Time
+	for _, ev := range evs {
+		own, at, ok := slungTo(ev, target)
+		if !ok || own != bead || !at.After(interrupt) {
+			continue
+		}
+		if resumed.IsZero() || at.Before(resumed) {
+			resumed = at
+		}
+	}
+	return resumed, true
+}
+
+// slungTo is the bead ev slung to target and when; ok is false otherwise.
+func slungTo(ev Event, target string) (string, time.Time, bool) {
+	if ev.Type != TypeSling || ev.Payload["target"] != target {
+		return "", time.Time{}, false
+	}
+	bead := payloadBead(ev)
+	at, err := eventTime(ev)
+	if bead == "" || err != nil {
+		return "", time.Time{}, false
+	}
+	return bead, at, true
+}
+
 // runEndTime is when ev ended the bead's run: its "at" payload when the writer
 // recorded a time of its own, else its timestamp. The overrun guard's stop
 // writes "at", so a record repeated on a later tick (a hand-back that keeps
