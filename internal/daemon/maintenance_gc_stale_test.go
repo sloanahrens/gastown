@@ -40,6 +40,15 @@ func discoverStaleGCDatabases(d *Daemon, dbs ...string) {
 	d.maint.gcDatabases = func(string) ([]string, error) { return dbs, nil }
 }
 
+// tickList is the database list a tick takes, built as runScheduledMaintenance
+// builds it: through backupDatabases on the tick's gcExternal answer, once. Each
+// call is one tick, so a test that changes the fakes between ticks gets a fresh
+// list each time.
+func tickList(d *Daemon) func() ([]string, error) {
+	external, _ := d.maintenance().gcExternal(d)
+	return sync.OnceValues(func() ([]string, error) { return d.backupDatabases(external) })
+}
+
 func TestStaleMaintenanceGCs(t *testing.T) {
 	t.Parallel()
 	now := gcTestNow
@@ -136,7 +145,7 @@ func TestCheckStaleMaintenanceGCRaisesOneKeyAndClearsItAfterAGc(t *testing.T) {
 	recordRun(t, d, "hq", 1, 100*mib)  // current
 	discoverStaleGCDatabases(d, "gt", "hq")
 
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 
 	esc := rec.Escalations()
 	if len(esc) != 1 {
@@ -155,7 +164,7 @@ func TestCheckStaleMaintenanceGCRaisesOneKeyAndClearsItAfterAGc(t *testing.T) {
 
 	// A second tick on the same reading raises nothing more: gt escalate
 	// records a repeat, one Dolt write per call.
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 	if n := len(rec.Escalations()); n != 1 {
 		t.Errorf("escalations after a second tick = %d, want 1", n)
 	}
@@ -175,7 +184,7 @@ func TestCheckStaleMaintenanceGCRaisesOneKeyAndClearsItAfterAGc(t *testing.T) {
 	// A new process on the same town does not raise it again...
 	d2, rec2 := staleGCTestDaemon(t, town)
 	discoverStaleGCDatabases(d2, "gt", "hq")
-	d2.checkStaleMaintenanceGC(gcTestNow)
+	d2.checkStaleMaintenanceGC(gcTestNow, tickList(d2))
 	if n := len(rec2.Escalations()); n != 0 {
 		t.Errorf("a restarted daemon re-raised the open key: %+v", rec2.Escalations())
 	}
@@ -185,7 +194,7 @@ func TestCheckStaleMaintenanceGCRaisesOneKeyAndClearsItAfterAGc(t *testing.T) {
 	if err := recordMaintenanceGCRun(town, "gt", gcMeasure{total: 633 * mib}, gcMeasure{total: 480 * mib}, gcTestNow); err != nil {
 		t.Fatalf("record gc: %v", err)
 	}
-	d2.checkStaleMaintenanceGC(gcTestNow)
+	d2.checkStaleMaintenanceGC(gcTestNow, tickList(d2))
 
 	clears := rec2.Clears()
 	if len(clears) != 1 || !slices.Equal(clears[0].Fingerprints, []string{doltGCStaleAlertKey("gt")}) {
@@ -198,7 +207,7 @@ func TestCheckStaleMaintenanceGCRaisesOneKeyAndClearsItAfterAGc(t *testing.T) {
 	if st.StaleGCAlerts[doltGCStaleAlertKey("gt")] {
 		t.Errorf("state file still holds the cleared key: %v", st.StaleGCAlerts)
 	}
-	d2.checkStaleMaintenanceGC(gcTestNow)
+	d2.checkStaleMaintenanceGC(gcTestNow, tickList(d2))
 	if n := len(rec2.Escalations()); n != 0 {
 		t.Errorf("the cleared database raised again: %+v", rec2.Escalations())
 	}
@@ -220,7 +229,7 @@ func TestCheckStaleMaintenanceGCEmptyObjectStateIsTheUnreadableItem(t *testing.T
 		t.Fatal(err)
 	}
 
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 
 	if esc := rec.Escalations(); len(esc) != 1 || esc[0].Escalation.Fingerprint != doltGCStateUnreadableAlertKey {
 		t.Fatalf("escalations = %+v, want the one unreadable-state item", esc)
@@ -240,7 +249,7 @@ func TestCheckStaleMaintenanceGCUnreadableStateIsOneItem(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 
 	esc := rec.Escalations()
 	if len(esc) != 1 {
@@ -251,7 +260,7 @@ func TestCheckStaleMaintenanceGCUnreadableStateIsOneItem(t *testing.T) {
 	}
 	// One item, not one per database, and nothing is cleared: no database's
 	// age was judged.
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 	if n := len(rec.Escalations()); n != 1 {
 		t.Errorf("escalations after a second tick = %d, want 1", n)
 	}
@@ -263,7 +272,7 @@ func TestCheckStaleMaintenanceGCUnreadableStateIsOneItem(t *testing.T) {
 	if err := recordMaintenanceGCRun(town, "gt", gcMeasure{}, gcMeasure{}, gcTestNow); err != nil {
 		t.Fatalf("record gc: %v", err)
 	}
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 
 	clears := rec.Clears()
 	if len(clears) != 1 || !slices.Equal(clears[0].Fingerprints, []string{doltGCStateUnreadableAlertKey}) {
@@ -284,13 +293,13 @@ func TestCheckStaleMaintenanceGCClosesAKeyWhoseDatabaseIsDropped(t *testing.T) {
 	recordRun(t, d, "hq", 1, 100*mib)
 	discoverStaleGCDatabases(d, "gt", "hq")
 
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 	if n := len(rec.Escalations()); n != 1 {
 		t.Fatalf("escalations = %+v, want one for gt", rec.Escalations())
 	}
 
 	discoverStaleGCDatabases(d, "hq") // gt's database is gone
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 
 	clears := rec.Clears()
 	if len(clears) != 1 || !slices.Equal(clears[0].Fingerprints, []string{doltGCStaleAlertKey("gt")}) {
@@ -339,6 +348,34 @@ func TestScheduledMaintenanceTickCarriesTheStaleGCAlert(t *testing.T) {
 	}
 	if len(staleClears) != 1 {
 		t.Fatalf("clears = %+v, want one for gt after its gc", rec.Clears())
+	}
+}
+
+// A requested tick on an external server takes the database list once and
+// shares it: the stale database raises its key on that tick, the cycle runs,
+// and the server is listed one time, not once for the check and again for the
+// cycle.
+func TestScheduledMaintenanceTickListsServerOnce(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	d, rec := staleGCTestDaemon(t, town)
+	f := withGCFakes(t, d)
+	f.serverDBs = []string{"gt", "hq"}
+	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
+	recordRun(t, d, "gt", 12, 300*mib)
+	recordRun(t, d, "hq", 1, 300*mib)
+	d.patrolConfig = gcModeConfig()
+
+	requestedTick(t, d)
+
+	if f.serverCalls != 1 {
+		t.Errorf("server listed %d times on the tick, want once", f.serverCalls)
+	}
+	if esc := rec.Escalations(); len(esc) != 1 || esc[0].Escalation.Fingerprint != doltGCStaleAlertKey("gt") {
+		t.Fatalf("escalations on the tick = %+v, want one for the stale gt", esc)
+	}
+	if !slices.Contains(f.gcCalls, "gt") {
+		t.Errorf("gc calls = %v, want the cycle to gc the stale gt", f.gcCalls)
 	}
 }
 
@@ -393,11 +430,11 @@ func TestCheckStaleMaintenanceGCDoesNotWaitOnEscalations(t *testing.T) {
 
 	// The tick returns while the first escalation is still stuck: had it waited
 	// on the delivery, this call would never come back.
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 	<-stuck.entered // The delivery is under way, off this goroutine.
 
 	// Still stuck on the first alert: this tick starts no second delivery.
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 	if n := dispatched.Load(); n != 1 {
 		t.Errorf("dispatched %d deliveries across two ticks, want 1", n)
 	}
@@ -428,7 +465,7 @@ func TestCheckStaleMaintenanceGCRetriesAFailedRaiseOnALaterTick(t *testing.T) {
 	// is what this test is about (gt-2nh54).
 	clk := newFixedClock()
 	d.clock = clk
-	runOnClock(t, clk, time.Second, func() { d.checkStaleMaintenanceGC(gcTestNow) })
+	runOnClock(t, clk, time.Second, func() { d.checkStaleMaintenanceGC(gcTestNow, tickList(d)) })
 	st, err := loadMaintenanceGCState(town)
 	if err != nil {
 		t.Fatalf("load state: %v", err)
@@ -439,11 +476,11 @@ func TestCheckStaleMaintenanceGCRetriesAFailedRaiseOnALaterTick(t *testing.T) {
 
 	rec.Fail(notifyfake.KindEscalate, nil)
 	before := len(rec.Escalations())
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 	if got := len(rec.Escalations()) - before; got != 1 {
 		t.Fatalf("the next tick raised %d alert(s), want the retry", got)
 	}
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 	if got := len(rec.Escalations()) - before; got != 1 {
 		t.Errorf("an open alert was raised again: %d raises since the retry", got)
 	}
@@ -460,7 +497,7 @@ func TestCheckStaleMaintenanceGCExternalServer(t *testing.T) {
 	recordRun(t, d, "gt", 11, 100*mib)
 	recordRun(t, d, "hq", 1, 100*mib)
 
-	d.checkStaleMaintenanceGC(gcTestNow)
+	d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 
 	if esc := rec.Escalations(); len(esc) != 1 || esc[0].Escalation.Fingerprint != doltGCStaleAlertKey("gt") {
 		t.Fatalf("escalations = %+v, want one for the stale gt alone", esc)
@@ -488,10 +525,10 @@ func TestCheckStaleMaintenanceGCUnlistableDatabases(t *testing.T) {
 			var logs strings.Builder
 			d.logger = log.New(&logs, "", 0)
 			recordRun(t, d, "gt", 11, 100*mib)
-			d.checkStaleMaintenanceGC(gcTestNow) // raises gt's key
+			d.checkStaleMaintenanceGC(gcTestNow, tickList(d)) // raises gt's key
 
 			d.maint.serverDatabases = tc.list
-			d.checkStaleMaintenanceGC(gcTestNow)
+			d.checkStaleMaintenanceGC(gcTestNow, tickList(d))
 
 			if esc, clr := len(rec.Escalations()), len(rec.Clears()); esc != 1 || clr != 0 {
 				t.Errorf("escalations = %d, clears = %d on the unlistable tick, want 1 and 0", esc, clr)
