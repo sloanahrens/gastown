@@ -174,3 +174,26 @@ func TestSilentRecordCleanupStatus(t *testing.T) {
 		})
 	}
 }
+
+// TestSilentRecordReuseDecision writes the record the way a rejected seat's end
+// does: it records the slung bead, releases the claim, then records a clean
+// status. The reuse gate must read that status and answer reusable, so the
+// rework can take the seat (gt-mtjo0h).
+func TestSilentRecordReuseDecision(t *testing.T) {
+	t.Parallel()
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	bd.forgetAgent(mgr.agentBeadID("toast"))
+	seat := intentSeat(mgr.rig.Name, "toast")
+	if err := intent.RecordSlungBead(mgr.townRoot, seat, "gt-rejected", "toast", testEpoch); err != nil {
+		t.Fatalf("RecordSlungBead: %v", err)
+	}
+	if cleared, err := intent.ClearClaim(mgr.townRoot, seat, "gt-rejected", "toast", testEpoch); err != nil || !cleared {
+		t.Fatalf("ClearClaim = %v, %v, want the claim released", cleared, err)
+	}
+	if err := intent.SetCleanupStatus(mgr.townRoot, seat, "clean", "toast", testEpoch); err != nil {
+		t.Fatalf("SetCleanupStatus: %v", err)
+	}
+	if decision := mgr.reuseDecisionForPolecat("toast", StateIdle); !decision.Reusable {
+		t.Fatalf("reusable = false (%s), want reusable: the reuse gate must read the clean status a rejected seat's record keeps", decision.Reason)
+	}
+}
