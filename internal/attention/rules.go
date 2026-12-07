@@ -237,6 +237,11 @@ const (
 	// says whether its agent is working (gt-oq4ele).
 	RuleSandboxSilent = "sandbox.silent"
 
+	// RuleSeatOOM is a seat whose process was killed for memory: the agent
+	// stopped mid-work, so the overseer reads where the seat went over its
+	// memory before a person is woken (gt-68u2wx).
+	RuleSeatOOM = "seat.oom"
+
 	// RuleSeatSandboxStale is a seat's gateway sandbox left in a terminal
 	// failure phase: every sling to the seat name it names fails until the
 	// sandbox is deleted (gt-zapy97).
@@ -498,6 +503,10 @@ var ruleFlags = map[string]RuleFlags{
 	// stuck at a prompt, holding its bead: the overseer is woken to read the
 	// seat before the overrun bound stops it (gt-oq4ele).
 	RuleSandboxSilent: flagsWake,
+	// A seat killed for memory stopped mid-work and holds its bead: the
+	// overseer is woken to restart it and read what ran past its limit
+	// (gt-68u2wx).
+	RuleSeatOOM: flagsWake,
 	// A stale seat sandbox blocks its seat name for every sling: the overseer
 	// is woken to delete the sandbox and free the name (gt-zapy97).
 	RuleSeatSandboxStale: flagsWake,
@@ -706,6 +715,7 @@ var kindRules = map[Kind]string{
 	KindMetricsExtract:                RuleMetricsExtract,
 	KindSandboxPending:                RuleSandboxPending,
 	KindSandboxSilent:                 RuleSandboxSilent,
+	KindSeatOOM:                       RuleSeatOOM,
 	KindSeatSandboxStale:              RuleSeatSandboxStale,
 	KindSeatUnreachable:               RuleSeatUnreachable,
 	KindSeatFinishedLingering:         RuleSeatFinishedLingering,

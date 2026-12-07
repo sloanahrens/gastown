@@ -228,6 +228,9 @@ const (
 	// the window, so its agent may be stuck at a prompt with nothing in the
 	// queue saying so until the overrun bound (gt-oq4ele).
 	KindSandboxSilent Kind = "sandbox-silent"
+	// KindSeatOOM: a seat had a process killed for memory, so the agent it was
+	// running stopped mid-work without ending its turn (gt-68u2wx).
+	KindSeatOOM Kind = "seat-oom"
 	// KindSeatSandboxStale: a seat's gateway sandbox sits in a terminal
 	// failure phase, so its seat name fails every sling drawn for it until the
 	// sandbox is deleted (gt-zapy97).
@@ -327,7 +330,7 @@ func Kinds() []Kind {
 		KindDeployPairRefused, KindDeployPairGoListDegraded, KindDeployPairSkew, KindImagesFailed, KindImagesUnknown,
 		KindTierSweepImagesRetryExhausted,
 		KindConfigEnvShadowed, KindConfigParseFailed, KindSandboxSeatKept,
-		KindHoldStale, KindStoryPoints, KindOverrunBlind, KindJobOverdue, KindMetricsExtract, KindSandboxPending, KindSandboxSilent, KindSeatSandboxStale, KindSeatUnreachable,
+		KindHoldStale, KindStoryPoints, KindOverrunBlind, KindJobOverdue, KindMetricsExtract, KindSandboxPending, KindSandboxSilent, KindSeatOOM, KindSeatSandboxStale, KindSeatUnreachable,
 		KindUpdateRolledBack, KindUpdateMaintenance, KindStoryPointsDrift,
 		KindImagePinsStale, KindImagePinsUnreadable, KindImagePinsRefreshStuck,
 		KindImagePinsDeadLayer, KindGateSlow, KindGateRunLog, KindGateThrottleUnread, KindSeatFinishedLingering,
