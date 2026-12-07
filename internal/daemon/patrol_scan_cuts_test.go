@@ -124,10 +124,11 @@ func TestPatrolScanCutsSweep(t *testing.T) {
 }
 
 // TestPatrolScanCutsTrigger: a free flag runs one cut sweep and then the
-// sandbox record pass, and the sweep releases the flag; a held flag and an
-// inactive patrol run neither, and a nil config runs nothing (gt-pgdyvf,
-// gt-gyyh72). Each case runs in a synctest bubble, so synctest.Wait joins the
-// sweep goroutine that patrolScanCycles tracks without a wall-clock wait.
+// sandbox record pass, and the sweep releases the flag; a held flag runs
+// neither, leaves the sweep owed and logs the deferral; an inactive patrol runs
+// neither and owes nothing, and a nil config runs nothing (gt-pgdyvf,
+// gt-gyyh72, gt-fcc1d9). Each case runs in a synctest bubble, so synctest.Wait
+// joins the sweep goroutine that patrolScanCycles tracks without a wall-clock wait.
 func TestPatrolScanCutsTrigger(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -135,9 +136,10 @@ func TestPatrolScanCutsTrigger(t *testing.T) {
 		active bool
 		held   bool
 		swept  bool
+		owed   bool
 	}{
 		{name: "free flag", active: true, swept: true},
-		{name: "held flag", active: true, held: true},
+		{name: "held flag", active: true, held: true, owed: true},
 		{name: "inactive patrol", active: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -182,6 +184,12 @@ func TestPatrolScanCutsTrigger(t *testing.T) {
 				}
 				if got := d.patrolScanRunning.Load(); got != tc.held {
 					t.Errorf("patrolScanRunning = %v after the trigger, want %v: the sweep releases the flag it took and leaves a held one alone", got, tc.held)
+				}
+				if got := d.patrolScanSweepOwed.Load(); got != tc.owed {
+					t.Errorf("patrolScanSweepOwed = %v after the trigger, want %v: a sweep refused by a held flag stays owed", got, tc.owed)
+				}
+				if got := strings.Contains(r.logs.String(), owedDeferredLine); got != tc.owed {
+					t.Errorf("log = %q; the deferred line logged = %v, want %v", r.logs.String(), got, tc.owed)
 				}
 			})
 		})
