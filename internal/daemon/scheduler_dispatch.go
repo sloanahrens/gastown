@@ -35,10 +35,17 @@ func (d *Daemon) SetSchedulerDeps(deps schedulerrun.Deps) {
 // call, so the two run identical code.
 func (d *Daemon) dispatchScheduledWork(ctx context.Context) {
 	if d.schedulerDeps.Sling == nil {
+		// A daemon with no deps never dispatches, so it never rechecks a
+		// store: it keeps the last record standing rather than clearing items
+		// it has not re-read (gt-5jgv7r).
 		return
 	}
+	pass := d.schedulerPass
+	if pass == nil {
+		pass = schedulerrun.Run
+	}
 	writer := newSchedulerLogWriter(d.logger)
-	report, err := schedulerrun.Run(ctx, schedulerrun.Options{
+	report, err := pass(ctx, schedulerrun.Options{
 		TownRoot: d.config.TownRoot,
 		Actor:    schedulerRunActor,
 		Daemon:   true,
@@ -46,9 +53,12 @@ func (d *Daemon) dispatchScheduledWork(ctx context.Context) {
 		ErrOut:   writer,
 	}, d.schedulerDeps)
 	if err != nil {
+		// A pass that failed records nothing: the previous pass's items stand
+		// until a pass reads every store (gt-5jgv7r).
 		d.logger.Printf("Scheduler dispatch failed: %v", err)
 		return
 	}
+	d.schedulerStoreFor().record(report.SkippedStores)
 	if report.Dispatched > 0 || report.Failed > 0 {
 		d.logger.Printf("Scheduler dispatch: dispatched %d, failed %d, skipped %d (reason: %s)",
 			report.Dispatched, report.Failed, report.Skipped, report.Reason)

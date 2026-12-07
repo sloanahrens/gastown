@@ -446,6 +446,9 @@ type attentionSources struct {
 	// dispatchHeldAt is when the spec dispatcher's ticker last returned on the
 	// town hold, zero when never held (gt-87ot1n).
 	dispatchHeldAt func() time.Time
+	// schedulerStore is the stores the last scheduled-dispatch pass skipped;
+	// the record outlives this tick (gt-5jgv7r).
+	schedulerStore *schedulerStoreCollector
 	// daemonStartedAt is when this daemon started, the zero time when unknown;
 	// the spec dispatcher cannot record a run before then (gt-mgdb77).
 	daemonStartedAt func() time.Time
@@ -858,6 +861,8 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// on after the read grant is applied (gt-b6j1k5).
 		{kind: attention.KindClusterDrift, collect: s.collectClusterDrift},
 		{kind: attention.KindDispatchIdle, collect: s.collectDispatchIdle},
+		// The stores the last scheduled-dispatch pass skipped (gt-5jgv7r).
+		{kind: attention.KindSchedulerStoreUnreadable, collect: s.collectSchedulerStore},
 		// Raises nothing when no gateway is configured: gatewayCap is nil then
 		// (gt-01bka3).
 		{kind: attention.KindBDGatewayCapHit, collect: s.collectBDGatewayCap},
@@ -1231,6 +1236,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		}
 		return time.Time{}
 	}
+	s.schedulerStore = d.schedulerStoreFor()
 	// The start time comes from the state file the running daemon writes at
 	// startup, the same source townhealth reads; a missing or unreadable state
 	// is an unknown start, which skips nothing (gt-h9gvol).
