@@ -60,239 +60,6 @@ func catchUpGCStale(t *testing.T, d *Daemon, db string) {
 	recordCatchUpGC(t, d, db, catchUpNow.Add(-maintenanceCatchUpGCAge-time.Hour))
 }
 
-// A daemon that was down across the window takes the missed backup on the next
-// check outside it, and a database whose windows kept deferring is gc'd after
-// it (gt-uux5b).
-func TestBackupCatchUpTakesMissedBackupOutsideWindow(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 2 {
-		t.Fatalf("backup calls = %v, want gt and hq", f.backupCalls)
-	}
-	b, ok, err := doltbackup.Newest(f.backupRoot)
-	if err != nil || !ok {
-		t.Fatalf("no backup committed: %v", err)
-	}
-	if b.Path != doltbackup.Dir(f.backupRoot, catchUpNow) {
-		t.Errorf("backup = %s, want today's %s", b.Path, doltbackup.Dir(f.backupRoot, catchUpNow))
-	}
-	// Both databases have no recorded gc, so the catch-up gc follows the
-	// backup in the same pass — the backup is never the last word.
-	backed, gc := -1, -1
-	for i, e := range f.events {
-		if backed < 0 && strings.HasPrefix(e, "backup ") {
-			backed = i
-		}
-		if gc < 0 && strings.HasPrefix(e, "gc ") {
-			gc = i
-		}
-	}
-	if len(f.gcCalls) != 2 || backed < 0 || gc < 0 || gc < backed {
-		t.Errorf("gc calls = %v after backup calls %v: the gc must follow the backup", f.gcCalls, f.backupCalls)
-	}
-
-	// One catch-up: the next check finds today's backup and a recorded gc.
-	d.runScheduledMaintenance()
-	if len(f.backupCalls) != 2 {
-		t.Errorf("second check took another backup: %v", f.backupCalls)
-	}
-	if len(f.gcCalls) != 2 {
-		t.Errorf("second check gc'd again: %v", f.gcCalls)
-	}
-}
-
-// A backup inside the last day means nothing was missed.
-func TestBackupCatchUpSkipsWhenABackupIsRecent(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	d.maint.now = func() time.Time { return catchUpNow.Add(-2 * time.Hour) }
-	d.maintenanceBackup([]string{"gt", "hq"})
-	calls := len(f.backupCalls)
-	d.maint.now = func() time.Time { return catchUpNow }
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != calls {
-		t.Errorf("catch-up ran with a 2h-old backup: %v", f.backupCalls)
-	}
-}
-
-// A held container-gate slot (a landing gate, a polecat suite) does not defer
-// the catch-up: the copy is a server-side read, and waiting for the town to be
-// quiet kept a day-old backup waiting (gt-y6ovz, gt-3b4iou).
-func TestBackupCatchUpRunsBesideAHeldGateSlot(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	d.maint.slotHolders = func(string) ([]string, error) { return []string{"gastown/landing"}, nil }
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 2 {
-		t.Errorf("backup calls = %v, want gt and hq: a held slot deferred a day-old catch-up", f.backupCalls)
-	}
-}
-
-// The catch-up check and the dispatcher's tick fire into the same pass of the
-// run loop (gt-y6ovz: on 2026-10-05 every deferred check at 19:30:59, 19:36:13,
-// 19:40:59 and 19:46:05 had a spec_dispatch tick in flight, three of them
-// parked by the operator hold). A parked tick must not defer a backup that is
-// over a day old; the ticker starts none at all.
-func TestBackupCatchUpRunsWithTheDispatcherParked(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	d.ctx = context.Background()
-	writeOperatorHold(t, d.config.TownRoot)
-	release := make(chan struct{})
-	fake := newFakeCLIFor(func(cliCall) cliReply {
-		<-release
-		return cliReply{stdout: `{"roster": "deepseek-flash 1/3", "candidates": 0}`}
-	})
-	d.execCmd = fake.run
-	defer func() {
-		close(release)
-		d.specDispatchCycles.Wait()
-	}()
-
-	// The maintenance tick and this tick arrive together; whatever the tick
-	// does here, it is in flight while the check runs.
-	d.triggerSpecDispatch()
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 2 {
-		t.Errorf("backup calls = %v, want gt and hq: a parked dispatcher deferred a day-old catch-up", f.backupCalls)
-	}
-}
-
-// A backup is a read through the running server, so the soft work that shares
-// the maintenance check's run-loop pass — a dispatch tick, a patrol scan, the
-// dog cycle, a plugin run — must not defer a day-old
-// catch-up (gt-2m8sj: on 2026-10-05 19:30-19:46 and 2026-10-07 09:22-09:27 five
-// checks in a row deferred with a tick or a scan in flight, and the newest
-// backup reached 62h).
-func TestBackupCatchUpRunsBesideTicksScansAndDogCycles(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	d.scripts = newScriptRunner()
-	if !d.scripts.tryStart("rebuild-gt") {
-		t.Fatal("could not mark a plugin run in flight")
-	}
-	d.compactorDogMu.Lock()
-	d.compactorDogRunning = true
-	d.compactorDogMu.Unlock()
-	d.specDispatchRunning.Store(true)
-	d.patrolScanRunning.Store(true)
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 2 {
-		t.Errorf("backup calls = %v, want gt and hq: soft work deferred a day-old catch-up", f.backupCalls)
-	}
-}
-
-// The hard holds defer the gc, not the backup: a landing pass owns the
-// merged-tree gate, a slings cycle can be cut half-done and an install replaces
-// the binary, but the backup reads through the server and touches none of them
-// (gt-y6ovz, gt-3b4iou).
-func TestBackupCatchUpRunsBesideHardWork(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name string
-		set  func(t *testing.T, d *Daemon)
-	}{
-		{"landing pass", func(_ *testing.T, d *Daemon) {
-			d.landingStates.setBead("gastown", "gt-a", catchUpNow)
-		}},
-		{"scheduled slings cycle", func(_ *testing.T, d *Daemon) {
-			d.scheduledSlingsRunning.Store(true)
-		}},
-		{"install lock", func(t *testing.T, d *Daemon) {
-			holdInstallLock(t, writeInstallLock(t, d))
-		}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			d, f := catchUpDaemon(t)
-			var buf bytes.Buffer
-			d.logger = log.New(&buf, "", 0)
-			tc.set(t, d)
-
-			d.runScheduledMaintenance()
-
-			if len(f.backupCalls) != 2 {
-				t.Fatalf("backup calls = %v, want gt and hq: %s deferred a day-old catch-up", f.backupCalls, tc.name)
-			}
-			// A backup never logs the work-in-flight deferral (gt-3b4iou).
-			if strings.Contains(buf.String(), "daemon has work in flight") {
-				t.Errorf("log still carries the work-in-flight deferral:\n%s", buf.String())
-			}
-		})
-	}
-}
-
-// A failing catch-up escalates once and is not retried on the next 5-minute
-// ticks; the retry gap passing allows exactly one more attempt.
-func TestBackupCatchUpFailureIsThrottled(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	f.backupErr["gt"] = errors.New("disk full")
-
-	d.runScheduledMaintenance()
-	first := len(f.backupCalls)
-	if first == 0 || len(f.escalations) != 1 {
-		t.Fatalf("calls=%v escalations=%v, want an attempt and one escalation", f.backupCalls, f.escalations)
-	}
-
-	d.maint.now = func() time.Time { return catchUpNow.Add(5 * time.Minute) }
-	d.runScheduledMaintenance()
-	if len(f.backupCalls) != first || len(f.escalations) != 1 {
-		t.Errorf("retried within the gap: calls=%v escalations=%v", f.backupCalls, f.escalations)
-	}
-
-	d.maint.now = func() time.Time { return catchUpNow.Add(maintenanceCatchUpRetry + time.Minute) }
-	d.runScheduledMaintenance()
-	if len(f.backupCalls) <= first || len(f.escalations) != 2 {
-		t.Errorf("no retry after the gap: calls=%v escalations=%v", f.backupCalls, f.escalations)
-	}
-}
-
-// An unreadable backup root is not "a recent backup exists": it escalates, once
-// per retry gap, and takes no backup.
-func TestBackupCatchUpUnreadableRootEscalates(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	d.maint.backupRoot = func() (string, error) { return "", errors.New("no home") }
-
-	d.runScheduledMaintenance()
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 0 {
-		t.Errorf("took a backup with an unreadable root: %v", f.backupCalls)
-	}
-	if len(f.escalations) != 1 {
-		t.Errorf("escalations = %v, want exactly 1", f.escalations)
-	}
-}
-
-// A malformed window reads as "outside"; it must not enable catch-ups.
-func TestBackupCatchUpIgnoredWithMalformedWindow(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	d.patrolConfig.Patrols.ScheduledMaintenance.Window = "not-a-window"
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 0 {
-		t.Errorf("catch-up ran with a malformed window: %v", f.backupCalls)
-	}
-	if len(f.gcCalls) != 0 {
-		t.Errorf("catch-up gc ran with a malformed window: %v", f.gcCalls)
-	}
-}
-
 // --- the catch-up gc (gt-uux5b) -----------------------------------------------
 
 // Which databases a catch-up gc takes: past the catch-up age, or never gc'd.
@@ -493,8 +260,7 @@ func TestCatchUpGCWaitsForHardHoldsOnly(t *testing.T) {
 }
 
 // A gc that fails escalates once, and the catch-up does not rerun it on every
-// 5-minute tick: its own attempt timestamp bounds it to one per retry gap, and
-// the backup catch-up keeps its own.
+// 5-minute tick: its own attempt timestamp bounds it to one per retry gap.
 func TestCatchUpGCErrorEscalatesOnceAndIsThrottled(t *testing.T) {
 	t.Parallel()
 	d, f := catchUpGCDaemon(t)
@@ -512,18 +278,31 @@ func TestCatchUpGCErrorEscalatesOnceAndIsThrottled(t *testing.T) {
 		t.Errorf("retried within the gap: calls=%v escalations=%v", f.gcCalls, f.escalations)
 	}
 
-	d.maint.now = func() time.Time { return catchUpNow.Add(maintenanceCatchUpRetry + time.Minute) }
-	d.runScheduledMaintenance()
-	if len(f.gcCalls) != 2 || len(f.escalations) != 2 {
-		t.Errorf("no retry after the gap: calls=%v escalations=%v", f.gcCalls, f.escalations)
-	}
-	// The backup catch-up was not starved by the failing gc: its throttle is
-	// its own, so a backup stale by age is still taken.
-	f.backupCalls = nil
+	// Past the catch-up age the backup covers no database, so the tick takes no
+	// backup: the reconciler's cycle takes the next one.
 	d.maint.now = func() time.Time { return catchUpNow.Add(maintenanceCatchUpAge + time.Hour) }
 	d.runScheduledMaintenance()
-	if len(f.backupCalls) == 0 {
-		t.Error("the failing gc blocked the backup catch-up")
+	if len(f.backupCalls) != 0 {
+		t.Errorf("a tick past the catch-up age took a backup: %v", f.backupCalls)
+	}
+}
+
+// A backup root the gc cannot read escalates once and is not retried within the
+// retry gap: the gc cannot tell a backup covers it, so it runs no gc.
+func TestCatchUpGCUnreadableBackupEscalatesOnceAndIsThrottled(t *testing.T) {
+	t.Parallel()
+	d, f := catchUpGCDaemon(t)
+	catchUpGCStale(t, d, "gt")
+	d.maint.backupRoot = func() (string, error) { return "", errors.New("permission denied") }
+
+	d.maybeCatchUpGC(catchUpNow, false)
+	if len(f.gcCalls) != 0 || len(f.escalations) != 1 {
+		t.Fatalf("calls=%v escalations=%v, want no gc and one escalation", f.gcCalls, f.escalations)
+	}
+
+	d.maybeCatchUpGC(catchUpNow.Add(5*time.Minute), false)
+	if len(f.escalations) != 1 {
+		t.Errorf("retried within the gap: escalations=%v", f.escalations)
 	}
 }
 
@@ -582,8 +361,8 @@ func TestCatchUpGCEmptyObjectStateRunsNoGC(t *testing.T) {
 	}
 }
 
-// The gc never runs without a backup younger than the catch-up age: a backup
-// that failed leaves nothing on disk, and the next tick retries the backup.
+// The gc never runs without a backup younger than the catch-up age: with none
+// on disk, no gc runs.
 func TestCatchUpGCSkipsWithoutAFreshBackup(t *testing.T) {
 	t.Parallel()
 	d, f := catchUpDaemon(t)
@@ -613,69 +392,6 @@ func TestCatchUpGCSkipsWhileAGCCycleIsRunning(t *testing.T) {
 	d.runScheduledMaintenance()
 	if got := strings.Join(f.gcCalls, ","); got != "gt" {
 		t.Errorf("gc calls = %q, want gt once the cycle is clear", got)
-	}
-}
-
-// A missed backup is taken against an external server too: the server writes
-// the copy into the backup root, and its databases are listed through the
-// server, since the data dir is not this host's. The catch-up gc that follows
-// runs the same way, listed through the server and due weekly alone
-// (gt-lc16x3): each database's last gc is unrecorded here, so both are due.
-func TestBackupCatchUpRunsAgainstAnExternalServer(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	f.sizes = map[string]gcMeasure{} // nothing in the local data dir
-	f.serverDBs = []string{"gt", "hq"}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-
-	d.runScheduledMaintenance()
-
-	if strings.Join(f.backupCalls, ",") != "gt,hq" {
-		t.Errorf("backup calls = %v, want gt,hq listed through the server", f.backupCalls)
-	}
-	if b, ok, err := doltbackup.Newest(f.backupRoot); err != nil || !ok || !b.Has("gt") {
-		t.Errorf("no catch-up night holding gt: %+v (ok %v, err %v)", b, ok, err)
-	}
-	if got := strings.Join(f.gcCalls, ","); got != "gt,hq" {
-		t.Errorf("catch-up gc calls = %q, want gt,hq over SQL, name order with no size to sort by", got)
-	}
-}
-
-// A server that cannot list its databases takes no catch-up backup, the data dir
-// is not read in its place, and the failure escalates once.
-func TestBackupCatchUpExternalServerListFailureTakesNoBackup(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	f.sizes = map[string]gcMeasure{"hq": {1 * mib, 0}}
-	f.serverErr = errors.New("dolt is not answering")
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 0 {
-		t.Errorf("catch-up backup ran with no server list: %v", f.backupCalls)
-	}
-	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "listing the databases the Dolt server serves: dolt is not answering") {
-		t.Errorf("escalations = %v, want one naming the list failure", f.escalations)
-	}
-}
-
-// A server that serves no database takes no catch-up backup and escalates; the
-// throttle is set, so the next tick does not repeat the escalation.
-func TestBackupCatchUpExternalServerWithNoDatabasesEscalatesOnce(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	f.sizes = map[string]gcMeasure{"hq": {1 * mib, 0}}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-
-	d.runScheduledMaintenance()
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 0 {
-		t.Errorf("catch-up backup ran against a server with no databases: %v", f.backupCalls)
-	}
-	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "the Dolt server serves no databases") {
-		t.Errorf("escalations = %v, want one naming the empty server", f.escalations)
 	}
 }
 
@@ -791,71 +507,5 @@ func TestCatchUpGCInterruptedByShutdownIsNotThrottled(t *testing.T) {
 	d.runScheduledMaintenance()
 	if len(f.gcCalls) != 2 {
 		t.Errorf("gc calls = %v, want a second attempt on the next tick", f.gcCalls)
-	}
-}
-
-// A gc in flight (it owns the write side of doltMaintMu) held the backup off,
-// so the next tick retries it instead of waiting out the retry gap, and the
-// deferred line names the gc.
-func TestBackupCatchUpDeferredBackupRetriesNextTick(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	var buf bytes.Buffer
-	d.logger = log.New(&buf, "", 0)
-
-	d.doltMaintMu.Lock() // a gc in flight
-	d.runScheduledMaintenance()
-	d.doltMaintMu.Unlock()
-	if len(f.backupCalls) != 0 {
-		t.Fatalf("backup ran while a gc held the write side: %v", f.backupCalls)
-	}
-	if want := "catch-up backup deferred: backup: a gc is in flight"; !strings.Contains(buf.String(), want) {
-		t.Errorf("deferred line = %q, want it to carry %q", buf.String(), want)
-	}
-
-	d.maint.now = func() time.Time { return catchUpNow.Add(5 * time.Minute) }
-	d.runScheduledMaintenance()
-	if len(f.backupCalls) != 2 {
-		t.Errorf("backup calls = %v, want gt and hq on the tick after the deferral", f.backupCalls)
-	}
-}
-
-// A deferral the next tick retries is logged once per reason per retry gap,
-// not on every 5-minute tick, and a backup that runs forgets it.
-func TestBackupCatchUpDeferralLogIsThrottled(t *testing.T) {
-	t.Parallel()
-	d, f := catchUpDaemon(t)
-	var buf lockedBuffer
-	d.logger = log.New(&buf, "", 0)
-	deferrals := func() int { return strings.Count(buf.String(), "catch-up backup deferred") }
-	tick := func(after time.Duration) {
-		d.maint.now = func() time.Time { return catchUpNow.Add(after) }
-		d.runScheduledMaintenance()
-	}
-
-	d.doltMaintMu.Lock() // a gc in flight
-	for _, after := range []time.Duration{0, 5 * time.Minute, 10 * time.Minute} {
-		tick(after)
-	}
-	if n := deferrals(); n != 1 {
-		t.Errorf("%d deferral lines over three ticks, want 1:\n%s", n, buf.String())
-	}
-	tick(maintenanceCatchUpRetry)
-	if n := deferrals(); n != 2 {
-		t.Errorf("%d deferral lines after the retry gap, want 2:\n%s", n, buf.String())
-	}
-	d.doltMaintMu.Unlock()
-	if len(f.backupCalls) != 0 {
-		t.Fatalf("backup ran while a gc held the write side: %v", f.backupCalls)
-	}
-
-	// The gc finishes: the backup runs and the next hold is logged on its
-	// first tick, not after the previous reason's gap.
-	tick(maintenanceCatchUpRetry + 5*time.Minute)
-	if len(f.backupCalls) != 2 {
-		t.Fatalf("backup calls = %v, want gt and hq once the gc finished", f.backupCalls)
-	}
-	if why := d.catchUpDeferWhy; why != "" {
-		t.Errorf("deferral %q still remembered after the backup ran", why)
 	}
 }

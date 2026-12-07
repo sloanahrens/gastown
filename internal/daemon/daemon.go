@@ -942,23 +942,11 @@ type Daemon struct {
 	// busy tick's deferral can then never land between a cycle's result and
 	// the removal that tells its job to read it.
 	maintenanceRequestMu sync.Mutex
-	// catchUpAttemptAt is the UnixNano time of the last out-of-window
-	// catch-up backup attempt (or unreadable-backup-root report); it bounds
-	// retries to one per maintenanceCatchUpRetry (gt-wne04).
-	catchUpAttemptAt atomic.Int64
 	// catchUpGCAttemptAt is the UnixNano time of the last out-of-window
-	// catch-up gc attempt. It is the gc's own throttle (gt-uux5b): a failing
-	// gc escalates once and the outside-the-window check fires every 5
-	// minutes, and sharing catchUpAttemptAt would let it starve the backup
-	// catch-up.
+	// catch-up gc attempt. It is the gc's throttle (gt-uux5b): a failing gc
+	// escalates once and the outside-the-window check fires every 5 minutes,
+	// so without it the gc would rerun and re-escalate on every tick.
 	catchUpGCAttemptAt atomic.Int64
-	// catchUpDeferMu guards the two fields below: the last catch-up backup
-	// deferral logged and when. A held lock keeps the deferral true on every
-	// 5-minute tick, so a reason is logged once per maintenanceCatchUpRetry
-	// instead of on every tick.
-	catchUpDeferMu       sync.Mutex
-	catchUpDeferWhy      string
-	catchUpDeferLoggedAt time.Time
 	// maintenanceGCFinishedAt is the UnixNano time a gc cycle completed or
 	// failed (0 = none pending). The loop goroutine folds it into
 	// lastMaintenanceRun; a deferred cycle never sets it.

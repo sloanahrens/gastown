@@ -149,7 +149,7 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 }
 
 // runScheduledMaintenance serves the maintenance requests and runs the
-// catch-ups a tick carries. A tick with no request starts no cycle, inside the
+// catch-up gc a tick carries. A tick with no request starts no cycle, inside the
 // configured window or out of it: the reconciler starts one when a duty is due
 // (gt-usb54k), and such a tick runs only runUnrequestedTick. The stale-gc
 // alerts are settled before that, in the window and out of it
@@ -215,7 +215,7 @@ func (d *Daemon) runScheduledMaintenance() {
 
 	// The external-server answer is read once per tick, here, and every branch
 	// below takes this one answer: the gc gate, the backup's database list and
-	// the catch-ups cannot disagree about where the Dolt server is.
+	// the catch-up gc cannot disagree about where the Dolt server is.
 	external, why := d.maintenance().gcExternal(d)
 	// The tick's database list is taken at most once: the stale-gc check and the
 	// gc cycle share it, so an external server is listed once per tick.
@@ -258,7 +258,7 @@ func (d *Daemon) runScheduledMaintenance() {
 
 	// A tick with no request starts no cycle, inside the configured window or
 	// out of it: the reconciler starts one when a duty is due (gt-usb54k), and
-	// the tick runs only the catch-ups. A request runs the cycle at any time of
+	// the tick runs only the catch-up gc. A request runs the cycle at any time of
 	// day, so it skips the window and the gap since the last cycle.
 	if !requested {
 		d.runUnrequestedTick(now, external, window)
@@ -353,17 +353,13 @@ func (d *Daemon) runScheduledMaintenance() {
 }
 
 // runUnrequestedTick is the work of a tick that carries no request, inside the
-// window or outside it: a missed backup (gt-wne04) and, for a database whose
-// windows kept deferring, the gc that never ran (gt-uux5b). A database with
-// nothing else to do is a silent skip (this fires every 5 minutes).
+// window or outside it: for a database whose windows kept deferring, the gc
+// that never ran (gt-uux5b). A database with nothing else to do is a silent skip
+// (this fires every 5 minutes).
 func (d *Daemon) runUnrequestedTick(now time.Time, external bool, window string) {
-	// A malformed window also reads as "outside"; it must not enable
-	// catch-ups and hide that the window (and its gc) never runs.
+	// A malformed window also reads as "outside"; it must not enable the
+	// catch-up gc and hide that the window (and its gc) never runs.
 	if _, _, err := maintenanceWindowBounds(now, window); err == nil {
-		d.maybeCatchUpBackup(now, external)
-		// The gc's own freshness check still wants a backup, so a catch-up one
-		// dispatched just above defers the gc to a later tick rather than
-		// letting it run uncovered.
 		d.maybeCatchUpGC(now, external)
 	}
 }

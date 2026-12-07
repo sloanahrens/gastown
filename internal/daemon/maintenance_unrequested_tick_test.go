@@ -2,9 +2,9 @@ package daemon
 
 import "testing"
 
-// runUnrequestedTick takes the catch-ups for a window that parses and none for
-// one that does not: a catch-up there would hide that the window, and its gc,
-// never runs.
+// runUnrequestedTick takes the catch-up gc for a window that parses and none
+// for one that does not: a gc there would hide that the window, and its own
+// gc, never runs.
 func TestRunUnrequestedTick(t *testing.T) {
 	t.Parallel()
 	// staleGC has a recent backup on disk and one stale database, so only the
@@ -20,8 +20,7 @@ func TestRunUnrequestedTick(t *testing.T) {
 		window          string
 		backups, gcRuns int
 	}{
-		{"a missed backup, then its gc", catchUpDaemon, "03:00", 2, 2},
-		{"a missed backup, malformed window", catchUpDaemon, "not-a-window", 0, 0},
+		{"a missed backup is not caught up", catchUpDaemon, "03:00", 0, 0},
 		{"a stale gc", staleGC, "03:00", 0, 1},
 		{"a stale gc, malformed window", staleGC, "not-a-window", 0, 0},
 	} {

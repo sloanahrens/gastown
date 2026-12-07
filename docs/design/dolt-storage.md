@@ -433,19 +433,18 @@ the working set, dolt_ignored tables included, so the server never stops. The
 backup comes first because the gc is the step that has correlated with a Dolt
 panic: a failed backup escalates and skips that night's gc. A night already on
 disk is not taken again when a deferred gc retries. If the daemon was down
-across the window, the 5-minute check outside it catches up: a backup once the
-newest one is older than 24h plus the window length, deferring only while a gc
-holds the Dolt-task write side or another actor has paused Dolt — the copy is
-a server-side read, so no daemon work and no gate slot defers it (gt-wne04,
-gt-3b4iou) — and then the gc, for a database with no recorded gc or a last
-one older than eight days (gt-uux5b). The gc never runs without a backup
-younger than the catch-up age on disk, and it waits for the same hard-hold
+across the window, nothing outside it takes the backup: the reconciler starts
+the cycle that does, once a duty is due (gt-usb54k). The 5-minute check outside
+the window runs only the catch-up gc, for a database with no recorded gc or a
+last one older than eight days (gt-uux5b). The gc never runs without a backup
+younger than the catch-up age (24h plus the window length) on disk, and it
+waits for the same hard-hold
 guard the window's own cycle re-checks per database; a window that does not
 parse, an external server and an unreadable state file all mean no catch-up. A
 blocked or deferred catch-up retries on the next tick, counts toward no
 window's skipped-window streak, and leaves the next window's backup and gc
-untouched. A failed backup or gc escalates once and is not retried for 6 hours.
-Restore: `docs/dolt-restore.md`.
+untouched. A failed catch-up gc or an unreadable backup root or backup list
+escalates once and is not retried for 6 hours. Restore: `docs/dolt-restore.md`.
 
 Due databases run largest first, ties by name, one at a time, each bounded by 10
 minutes: a run that stops early must not cut off the database that needs the
