@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/steveyegge/gastown/internal/scheduler/capacity"
 	"github.com/steveyegge/gastown/internal/townhealth"
@@ -2074,6 +2076,13 @@ func (p SandboxProfile) Validate(name string) error {
 // cacheLibrariesModulePrefix is the prefix every seeded module path carries.
 const cacheLibrariesModulePrefix = "gt.local/"
 
+// validCacheLibrariesModule reports whether m is a clean path under the prefix
+// with no whitespace and no "@" (gt-rms7ma).
+func validCacheLibrariesModule(m string) bool {
+	return strings.HasPrefix(m, cacheLibrariesModulePrefix) && path.Clean(m) == m &&
+		!strings.ContainsFunc(m, unicode.IsSpace) && !strings.Contains(m, "@")
+}
+
 // validateCacheLibraries checks p.CacheLibraries for the profile name. The
 // proxy stays out of every error so a password in it never reaches a log.
 func (p SandboxProfile) validateCacheLibraries(name string) error {
@@ -2085,7 +2094,7 @@ func (p SandboxProfile) validateCacheLibraries(name string) error {
 		return fmt.Errorf("sandboxes.%s.cache_libraries.modules: required; list at least one module under %s", name, cacheLibrariesModulePrefix)
 	}
 	for i, m := range libs.Modules {
-		if !strings.HasPrefix(m, cacheLibrariesModulePrefix) || m == cacheLibrariesModulePrefix {
+		if !validCacheLibrariesModule(m) {
 			return fmt.Errorf("sandboxes.%s.cache_libraries.modules[%d] %q: want a module path under %s", name, i, m, cacheLibrariesModulePrefix)
 		}
 	}
