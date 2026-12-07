@@ -132,6 +132,10 @@ type workspaceDriftCheck struct {
 	pending       bool
 	pendingAbsent bool
 	signal        chan struct{}
+	// push records the loop's own last push's outcome, which the
+	// bd_gateway.workspace_push collector reads (gt-jpu1s0). It keeps its own
+	// lock, so recording a push never waits on the drift check's.
+	push workspacePushCollector
 }
 
 func newWorkspaceDriftCheck() *workspaceDriftCheck {
@@ -227,6 +231,9 @@ func runWorkspaceReconcile(ctx context.Context, clk clockwork.Clock, interval fu
 	// an absent refusal, so it starts the absent floor.
 	pushNow := func(absent bool) {
 		hash, err := push(bdgateway.AsOwnPush(ctx), townRoot)
+		// The loop's own push's error, or none when it stored, is what the
+		// bd_gateway.workspace_push collector raises and clears (gt-jpu1s0).
+		drift.push.record(err)
 		if err != nil {
 			logf("Workspace reconcile: the bd gateway's workspace was not updated; retrying at the next tick: %v", err)
 		} else {
