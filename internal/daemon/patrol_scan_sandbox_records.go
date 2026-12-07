@@ -140,6 +140,7 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 	cursor := h.d.sandboxRecordCursor
 	start := sort.Search(n, func(i int) bool { return names[i] > cursor }) % n
 	checked := 0
+	podOOMUnread := 0
 	for i := 0; i < n && checked < budget; i++ {
 		name := names[(start+i)%n]
 		h.d.sandboxRecordCursor = name
@@ -166,6 +167,8 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 			// ended and kept, whether or not a row is written (gt-nel7b4).
 			if h.allowPodOOMRead() {
 				h.recordPodOOM(name, rec)
+			} else {
+				podOOMUnread++
 			}
 			if young {
 				continue // a young record with a probe error is skipped, Stopped or not
@@ -224,6 +227,9 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		}
 		h.d.logger.Printf("patrol_scan: sandbox record %s removed: the gateway has no such sandbox (%s/%s)", name, rec.Rig, rec.Polecat)
 		h.completeKeptSeatEnd(rec)
+	}
+	if podOOMUnread > 0 {
+		h.d.logger.Printf("patrol_scan: %d seat pods unread: the record walk's pod read allowance of %d is spent", podOOMUnread, podOOMReadsPerHost)
 	}
 	h.dropKeptSandboxSeatsWithoutRecord()
 }
