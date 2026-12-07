@@ -108,6 +108,10 @@ type hostProbes interface {
 	// the field. errForgejoBackupNotPublished says the reading exists only in the
 	// probe file; a refused file is an error, never a nil field.
 	ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBackup], error)
+	// GoCacheTrim is the published trim reading, nil for a probe file without
+	// the field. errGoCacheTrimNotPublished says the reading exists only in the
+	// probe file; a refused file is an error, never a nil field.
+	GoCacheTrim() (*hostprobe.Field[hostprobe.GoCacheTrim], error)
 }
 
 // attentionHostProbes picks the host reads: in container mode the probe file a
