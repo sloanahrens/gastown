@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path"
 	"strings"
 	"unicode"
 )
@@ -103,14 +104,16 @@ func checkLibraryProxy(raw string) error {
 	return nil
 }
 
-// checkLibraryModules refuses an empty set, and a module outside LibraryModulePrefix or with whitespace or "@".
+// checkLibraryModules refuses an empty set, and a module that is not a clean path under
+// LibraryModulePrefix or holds whitespace or "@".
 func checkLibraryModules(modules []string) error {
 	if len(modules) == 0 {
 		return errors.New("the library Job names no module, so it would fill nothing")
 	}
 	for _, m := range modules {
-		if !strings.HasPrefix(m, LibraryModulePrefix) || strings.ContainsFunc(m, unicode.IsSpace) || strings.Contains(m, "@") {
-			return fmt.Errorf("the library Job module %q: want a path under %s with no whitespace or @", m, LibraryModulePrefix)
+		if !strings.HasPrefix(m, LibraryModulePrefix) || path.Clean(m) != m ||
+			strings.ContainsFunc(m, unicode.IsSpace) || strings.Contains(m, "@") {
+			return fmt.Errorf("the library Job module %q: want a clean path under %s with no whitespace or @", m, LibraryModulePrefix)
 		}
 	}
 	return nil
