@@ -124,7 +124,7 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 		}
 	}
 	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&r.logs, "", 0), tmux: tm, clock: clk,
-		openRecoveryBeads: openRecoveryBeads}
+		openRecoveryBeads: openRecoveryBeads, openWorkBeads: func([]string, time.Duration) workBeadReader { return agents }}
 	r.host = &patrolScanHost{d: d, openRecoveryBeads: openRecoveryBeads, sandboxExists: func(gateway, name string) (bool, error) {
 		r.asked = append(r.asked, gateway+"|"+name)
 		return o.exists, o.existsErr
@@ -304,6 +304,67 @@ func TestPatrolScanEndListedSandboxKeepsWithItsReason(t *testing.T) {
 	if want := "patrol_scan: sandbox record gt-capable kept: its ended marker is not set (gastown/capable)"; !strings.Contains(r.logs.String(), want) {
 		t.Errorf("log = %q, want it to contain %q", r.logs.String(), want)
 	}
+}
+
+// The walk's delete releases a removed seat's claim at once (gt-bueyfj): a
+// handed-back bead is released, and one in progress on the seat keeps its hook.
+func TestPatrolScanEndListedSandboxReleasesADeletedSeatsClaim(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name             string
+		status, assignee string
+		labels           []string
+		keep             string // the reason the end keeps the sandbox, "" to delete it
+		wantHook         string
+	}{
+		{"a handed-back rework bead is released", "open", "", []string{land.LabelRework}, "", ""},
+		{"a bead in progress on the seat keeps its hook", "in_progress", endRig + "/polecats/" + endPolecat, nil, "", endBead},
+		{"a kept sandbox releases nothing", "open", "", []string{land.LabelRework}, "its ended marker is not set", endBead},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.seatFields.AgentState, f.seatFields.HookBead = "working", endBead
+			f.seedAgent()
+			f.agentDB.Seed(beads.Issue{ID: endBead, Title: "work", Status: tt.status, Assignee: tt.assignee, Labels: tt.labels})
+			rec := writeEndListedRecord(t, f)
+			f.host.endListedSandbox(rec.Session, rec, func(string, string, session.SandboxRecord) string { return tt.keep })
+			agent, err := f.host.AgentRecord(endRig, endPolecat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if agent.HookBead != tt.wantHook {
+				t.Errorf("hook after the pass = %q, want %q", agent.HookBead, tt.wantHook)
+			}
+		})
+	}
+}
+
+// A release that fails is logged once, naming the seat (gt-bueyfj).
+func TestPatrolScanEndListedSandboxLogsAFailedRelease(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	f.seedAgent()
+	f.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+		return seatfacts.Facts{}, errors.New("intent record unreadable")
+	}
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	rec := writeEndListedRecord(t, f)
+	f.host.endListedSandbox(rec.Session, rec, func(string, string, session.SandboxRecord) string { return "" })
+	if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, endRig+"/"+endPolecat) {
+		t.Errorf("log = %q, want one line naming %s/%s", got, endRig, endPolecat)
+	}
+}
+
+func writeEndListedRecord(t *testing.T, f *seatEndFake) session.SandboxRecord {
+	t.Helper()
+	rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1"}
+	if err := session.WriteSandboxRecord(f.town, rec); err != nil {
+		t.Fatal(err)
+	}
+	return rec
 }
 
 func (r *recordReap) recorded() bool {

@@ -225,7 +225,8 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 // lists: end decides whether the sandbox goes, and deleteHeldSandbox deletes it
 // under the seat lock. A keep is settled with settleGatewayKeep and logged, and a
 // record the landing removed first is a quiet return. When the record is dropped,
-// the seat's kept end is completed (completeKeptSeatEnd). The method itself asks
+// the seat's kept end is completed (completeKeptSeatEnd), then its claim is
+// released where ClearStaleHook finds it stale (gt-bueyfj). The method itself asks
 // the gateway nothing: the caller has already judged the sandbox, by the walk's
 // existence and phase questions or, when the session probe errored, by the phase
 // question alone, and the end it runs asks its own.
@@ -240,6 +241,12 @@ func (h *patrolScanHost) endListedSandbox(name string, rec session.SandboxRecord
 		return // the landing removed the record first: nothing left here
 	}
 	h.completeKeptSeatEnd(rec)
+	if rec.Rig == "" || rec.Polecat == "" {
+		return // no seat, no claim
+	}
+	if _, err := h.ClearStaleHook(rec.Rig, rec.Polecat); err != nil {
+		h.d.logger.Printf("patrol_scan: sandbox seat %s/%s: cannot clear its claim after its sandbox was deleted: %v", rec.Rig, rec.Polecat, err)
+	}
 }
 
 // dropKeptSandboxSeatsWithoutRecord drops the gateway-silent kept record of a
