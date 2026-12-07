@@ -14,7 +14,9 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
@@ -49,9 +51,10 @@ type staleHookOpts struct {
 	hook         string // the agent bead's hook_bead
 	workStatus   string // the work bead's status, "" for no work bead
 	workAssignee string
-	record       bool  // a sandbox registry record exists
-	exists       bool  // the gateway has the sandbox
-	existsErr    error // the gateway cannot be asked
+	labels       []string // the work bead's labels
+	record       bool     // a sandbox registry record exists
+	exists       bool     // the gateway has the sandbox
+	existsErr    error    // the gateway cannot be asked
 }
 
 func newStaleHook(t *testing.T, o staleHookOpts) *staleHook {
@@ -73,7 +76,7 @@ func newStaleHook(t *testing.T, o staleHookOpts) *staleHook {
 	}
 	bd := newWorkBD(t)
 	if o.workStatus != "" {
-		if _, err := bd.db.Create(beads.CreateOptions{ID: staleHookWork, Title: "work", Priority: 2, Assignee: o.workAssignee}); err != nil {
+		if _, err := bd.db.Create(beads.CreateOptions{ID: staleHookWork, Title: "work", Priority: 2, Assignee: o.workAssignee, Labels: o.labels}); err != nil {
 			t.Fatal(err)
 		}
 		status := o.workStatus
@@ -428,5 +431,38 @@ func TestReapStaleSandboxHookWithoutSettingsReapsNothing(t *testing.T) {
 	}
 	if s.agentBeadHook() != staleHookWork {
 		t.Errorf("hook = %q, want untouched", s.agentBeadHook())
+	}
+}
+
+// A released claim on a rejected bead, one that wears the rework or needs-overseer
+// label and is not closed, leaves the seat's cleanup status clean, so the rework
+// is not refused its resume (gt-gw4l9o). A released claim on any other bead, and
+// a claim the reap does not release, record no status.
+func TestReapStaleSandboxHookRecordsCleanStatusForRejectedWork(t *testing.T) {
+	t.Parallel()
+	const sandboxAgent = "deepseek-flash-sandbox"
+	tests := []struct {
+		name       string
+		opts       staleHookOpts
+		wantReap   bool
+		wantStatus string
+	}{
+		{"rework_released_is_clean", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open", labels: []string{land.LabelRework}}, true, string(polecat.CleanupClean)},
+		{"needs_overseer_released_is_clean", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open", labels: []string{land.LabelNeedsOverseer}}, true, string(polecat.CleanupClean)},
+		{"unlabelled_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open"}, true, ""},
+		{"closed_rework_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", labels: []string{land.LabelRework}}, true, ""},
+		{"not_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open", labels: []string{land.LabelRework}, exists: true}, false, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newStaleHook(t, tt.opts)
+			if got := s.reap(); got != tt.wantReap {
+				t.Fatalf("reapStaleSandboxHook = %v, want %v", got, tt.wantReap)
+			}
+			if got := staleHookClaim(t, s).CleanupStatus; got != tt.wantStatus {
+				t.Errorf("cleanup status = %q, want %q", got, tt.wantStatus)
+			}
+		})
 	}
 }

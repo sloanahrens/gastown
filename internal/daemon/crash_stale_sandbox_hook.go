@@ -10,6 +10,7 @@ import (
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -21,7 +22,9 @@ const staleSandboxHookTimeout = 15 * time.Second
 // sandbox is gone and the work bead is no longer this seat's: it was handed
 // back, went to another seat, or is closed. It writes no agent bead; the claim
 // clear is what frees the seat. It reports whether the clear released the
-// claim. A condition it cannot answer leaves the claim alone.
+// claim. A condition it cannot answer leaves the claim alone. A released claim
+// on an open rejected bead also records the seat's clean cleanup status, so a
+// lost rejection end does not leave the rework's resume refused (gt-gw4l9o).
 func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead string) bool {
 	log := func(format string, args ...any) {
 		h.d.logger.Printf("Stale sandbox hook of %s/%s (%s): "+format, append([]any{rig, name, hookBead}, args...)...)
@@ -71,6 +74,9 @@ func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead s
 	}
 	if released {
 		log("claim on %s released: the sandbox is gone and %s", hookBead, reason)
+		if issue.Status != "closed" && (beads.HasLabel(issue, land.LabelRework) || beads.HasLabel(issue, land.LabelNeedsOverseer)) {
+			h.recordRejectedCleanStatus(rig, name)
+		}
 	}
 	return released
 }
