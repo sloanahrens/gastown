@@ -33,7 +33,7 @@ const (
 // load with launchctl (gt-6111kv); and town reboot-check reads the Mac's VMs,
 // processes, Docker, cluster and registry without changing anything (gt-9lciim).
 // town vms start and town reboot-check also refuse inside a pod by themselves.
-// The five deployer commands need the Mac's users and files the same way: town
+// The six deployer commands need the Mac's users and files the same way: town
 // deployer csr writes the deployer user's client key and prints its signing
 // request, and town deployer kubeconfig stores the signed certificate and writes
 // the kubeconfig beside the key, both only in a directory owned by that user
@@ -41,12 +41,14 @@ const (
 // kubeconfig, $KUBECONFIG else $HOME/.kube/config (gt-jqwtzl); town deployer
 // request writes a plan,
 // apply or rollback request into the inbox the deployer's LaunchDaemon reads
-// (gt-v5dblz); and town deployer serve is the run that LaunchDaemon starts on
-// WatchPaths, so without the entry the Mac's gt would send it into the daemon
-// pod (gt-fqsb68). csr, kubeconfig, admin-check and request also refuse inside a
-// pod by themselves. town cluster preflight checks the rendered cluster directory
-// and the kubeconfig, both on the Mac, so it runs there rather than in the daemon
-// pod (gt-5g3oev).
+// (gt-v5dblz); town deployer snapshot reads the Mac town's render record, image
+// values, secrets manifest and daemon environment to write the deployer's plan
+// inputs (gt-iumpun); and town deployer serve is the run that LaunchDaemon
+// starts on WatchPaths, so without the entry the Mac's gt would send it into the
+// daemon pod (gt-fqsb68). csr, kubeconfig, admin-check, request and snapshot
+// also refuse inside a pod by themselves. town cluster preflight checks the
+// rendered cluster directory and the kubeconfig, both on the Mac, so it runs
+// there rather than in the daemon pod (gt-5g3oev).
 var gtHostCommands = []string{
 	"town forward plist",
 	"maint plan",
@@ -60,6 +62,7 @@ var gtHostCommands = []string{
 	"town deployer kubeconfig",
 	"town deployer admin-check",
 	"town deployer request",
+	"town deployer snapshot",
 	"town deployer serve",
 	"town cluster preflight",
 }
