@@ -104,6 +104,10 @@ type hostProbes interface {
 	// without the field. errBackupUploadNotPublished says the reading exists
 	// only in the probe file; a refused file is an error, never a nil field.
 	BackupUpload() (*hostprobe.Field[hostprobe.BackupUpload], error)
+	// ForgejoBackup is the published dump reading, nil for a probe file without
+	// the field. errForgejoBackupNotPublished says the reading exists only in the
+	// probe file; a refused file is an error, never a nil field.
+	ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBackup], error)
 }
 
 // attentionHostProbes picks the host reads: in container mode the probe file a

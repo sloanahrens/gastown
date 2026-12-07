@@ -113,3 +113,35 @@ func TestHostForgejoBackupCollectOutsideContainerMode(t *testing.T) {
 		t.Errorf("items = %+v, want the held rule beside the probe item", st.Items)
 	}
 }
+
+// TestHostForgejoBackupCollectThroughFakeHost: a stale reading a host publishes
+// raises the item through the registered collector, and a host with no field
+// raises none.
+func TestHostForgejoBackupCollectThroughFakeHost(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name  string
+		field *hostprobe.Field[hostprobe.ForgejoBackup]
+		text  string // "" wants no item
+	}{
+		{"stale through fakeHost", &hostprobe.Field[hostprobe.ForgejoBackup]{Value: hostprobe.ForgejoBackup{LastGood: now.Add(-27 * time.Hour)}}, "27h0m0s old"},
+		{"no field through fakeHost", nil, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := healthyHost()
+			h.forgejoBackup = tt.field
+			items := forgejoBackupCollect(t, &attentionSources{host: h, now: now})
+			if tt.text == "" {
+				if len(items) != 0 {
+					t.Fatalf("items = %+v, want none", items)
+				}
+				return
+			}
+			if len(items) != 1 || items[0].Key != attention.RuleHostForgejoBackup || items[0].Kind != attention.KindHostForgejoBackup || items[0].Severity != attention.SeverityMedium || !strings.Contains(items[0].Summary, tt.text) {
+				t.Fatalf("items = %+v, want one medium %q item carrying %q", items, attention.RuleHostForgejoBackup, tt.text)
+			}
+		})
+	}
+}

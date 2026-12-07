@@ -16,13 +16,6 @@ const hostProbeForgejoBackup = "forgejo backup"
 // reading as a verified dump (gt-e8mwdq).
 var errForgejoBackupNotPublished = errors.New("the Forgejo backup state is published only in the probe file, which the daemon reads in container mode")
 
-// forgejoBackupProbe is the optional host read for the Forgejo dump duty: only
-// the Mac's probe file carries it, so it stays off hostProbes and its fakes (gt-e8mwdq).
-type forgejoBackupProbe interface {
-	// ForgejoBackup is the published reading, nil for a file without the field.
-	ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBackup], error)
-}
-
 // ForgejoBackup is the probe file's field; a refused file is an error, never a
 // nil field that would read as no dump recorded (gt-e8mwdq).
 func (p fileHostProbes) ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBackup], error) {
@@ -44,13 +37,7 @@ func (systemHostProbes) ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBacku
 // reading; a refused file, or a host that cannot read it, keeps the item an
 // earlier tick raised and raises the probe item (gt-e8mwdq).
 func (s *attentionSources) collectHostForgejoBackup(context.Context) ([]attention.Item, error) {
-	// Only a test fake lacks the method: every production host is a
-	// fileHostProbes or a systemHostProbes, and both implement it (gt-e8mwdq).
-	probe, ok := s.host.(forgejoBackupProbe)
-	if !ok {
-		return nil, nil
-	}
-	field, err := probe.ForgejoBackup()
+	field, err := s.host.ForgejoBackup()
 	if err != nil {
 		return s.hostProbeFailed(hostProbeForgejoBackup, err, attention.KindHostForgejoBackup), nil
 	}
