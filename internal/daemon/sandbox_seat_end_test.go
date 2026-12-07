@@ -151,6 +151,9 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 		// The ended marker is not set unless a test says so: a held sandbox the
 		// seat end asks about must never reach the real gateway exec.
 		sandboxEndedMarker: func(string, string) (bool, error) { return false, nil },
+		// A probe error reads the pod; the unit tier starts no kubectl (gt-nel7b4).
+		podOOMRun:    (&podOOMFake{}).run,
+		podOOMGetenv: func(string) string { return "" },
 		removeSandboxSeatDirs: func(rigPath, rig, name string) (bool, error) {
 			if f.removeErr != nil {
 				return f.removeDeleted, f.removeErr
