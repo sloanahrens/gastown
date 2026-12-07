@@ -11,8 +11,8 @@ import (
 // backupDateLayout is the daemon's dated backup directory name, <root>/<date>/<database>.
 const backupDateLayout = "2006-01-02"
 
-// BackupLastGood returns the modification time of the newest complete backup night under root: the newest directory named YYYY-MM-DD that holds a subdirectory for every name in databases. It returns ErrNoResult when no such night exists or root does not exist.
-func BackupLastGood(fsys fs.FS, root string, databases []string) (time.Time, error) {
+// BackupLastGood returns the modification time of the newest complete backup night under root: the newest directory named YYYY-MM-DD that holds a subdirectory for every database that existed when it was made. A database is required unless firstSeen puts its first sight after the night's modification time, so a nil map requires every database, and a night requiring none is not complete. It returns ErrNoResult when no such night exists or root does not exist.
+func BackupLastGood(fsys fs.FS, root string, databases []string, firstSeen map[string]time.Time) (time.Time, error) {
 	if len(databases) == 0 {
 		return time.Time{}, errors.New("backup: no databases listed")
 	}
@@ -40,16 +40,16 @@ func BackupLastGood(fsys fs.FS, root string, databases []string) (time.Time, err
 			continue
 		}
 		night := path.Join(root, entry.Name())
-		complete, err := nightComplete(fsys, night, databases)
+		info, err := entry.Info()
+		if err != nil {
+			return time.Time{}, fmt.Errorf("reading the backup night %s: %w", night, err)
+		}
+		complete, err := nightComplete(fsys, night, databases, firstSeen, info.ModTime())
 		if err != nil {
 			return time.Time{}, err
 		}
 		if !complete {
 			continue
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return time.Time{}, fmt.Errorf("reading the backup night %s: %w", night, err)
 		}
 		if !found || info.ModTime().After(newest) {
 			newest, found = info.ModTime(), true
@@ -61,8 +61,19 @@ func BackupLastGood(fsys fs.FS, root string, databases []string) (time.Time, err
 	return newest, nil
 }
 
-// nightComplete reports whether every database names a subdirectory in night.
-func nightComplete(fsys fs.FS, night string, databases []string) (bool, error) {
+// nightComplete reports whether every database that existed when the night was
+// made names a subdirectory in night; a night before any database existed is
+// not complete.
+func nightComplete(fsys fs.FS, night string, databases []string, firstSeen map[string]time.Time, made time.Time) (bool, error) {
+	required := make([]string, 0, len(databases))
+	for _, db := range databases {
+		if requiredAt(firstSeen, db, made) {
+			required = append(required, db)
+		}
+	}
+	if len(required) == 0 {
+		return false, nil
+	}
 	entries, err := fs.ReadDir(fsys, night)
 	if err != nil {
 		return false, fmt.Errorf("reading the backup night %s: %w", night, err)
@@ -71,10 +82,18 @@ func nightComplete(fsys fs.FS, night string, databases []string) (bool, error) {
 	for _, entry := range entries {
 		held[entry.Name()] = entry.IsDir()
 	}
-	for _, db := range databases {
+	for _, db := range required {
 		if !held[db] {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+// requiredAt reports whether a night made at made needs db: false only when
+// firstSeen puts db's first sight after made, so a database with no entry or
+// the zero time is required.
+func requiredAt(firstSeen map[string]time.Time, db string, made time.Time) bool {
+	seen, ok := firstSeen[db]
+	return !ok || !seen.After(made)
 }
