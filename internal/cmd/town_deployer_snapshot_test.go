@@ -76,7 +76,7 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 		wantFile  func(root string) string // the file the refusal must name
 		wantKey   string                   // the key the refusal must name, when set
 		wantLine  string                   // the location the refusal must name, when set
-		marker    string                   // a value that must never appear in the refusal
+		markers   []string                 // values that must never appear in the refusal
 		missing   bool
 		path      string // the input replaced with a directory, when set
 		flags     *clusterRenderFlags
@@ -95,18 +95,19 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 			wantFile: func(root string) string { return filepath.Join(root, "gastown", secretsManifestRelPath) }},
 		{name: "environment unreadable", env: func(string) (map[string]string, error) { return nil, errors.New("unreadable") },
 			wantFile: func(root string) string { return config.DaemonEnvPath(root) }},
-		{name: "secret-named key", wantKey: "DS_TOKEN", marker: "secret-value",
+		{name: "secret-named key", wantKey: "DS_TOKEN", markers: []string{"secret-value"},
 			wantFile: func(root string) string { return config.DaemonEnvPath(root) },
 			env: func(string) (map[string]string, error) {
 				return map[string]string{"GT_SNAPSHOT_ONE": "1", "DS_TOKEN": "secret-value"}, nil
 			}},
-		{name: "value holding a newline", wantKey: "GT_SNAPSHOT_ONE", marker: "first\nsecond",
+		{name: "value holding a newline", wantKey: "GT_SNAPSHOT_ONE",
+			markers:  []string{"snapshot-first-7c31", "snapshot-second-9a2d"},
 			wantFile: func(root string) string { return config.DaemonEnvPath(root) },
 			env: func(string) (map[string]string, error) {
-				return map[string]string{"GT_SNAPSHOT_ONE": "first\nsecond"}, nil
+				return map[string]string{"GT_SNAPSHOT_ONE": "snapshot-first-7c31\nsnapshot-second-9a2d"}, nil
 			}},
 		{name: "daemon.env line without '='", daemonEnv: "GT_SNAPSHOT_ONE=1\nsnapshot-marker-6b2e\n",
-			marker: "snapshot-marker-6b2e", wantLine: "line 2", env: snapshotContainerEnv,
+			markers: []string{"snapshot-marker-6b2e"}, wantLine: "line 2", env: snapshotContainerEnv,
 			wantFile: func(root string) string { return config.DaemonEnvPath(root) }},
 	}
 	for _, tt := range tests {
@@ -150,8 +151,10 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 			if tt.wantLine != "" && !strings.Contains(got, tt.wantLine) {
 				t.Errorf("the refusal does not name %q", tt.wantLine)
 			}
-			if tt.marker != "" && strings.Contains(got, tt.marker) {
-				t.Errorf("the refusal echoes a daemon.env value")
+			for _, marker := range tt.markers {
+				if strings.Contains(got, marker) {
+					t.Errorf("the refusal echoes a daemon.env value")
+				}
 			}
 		})
 	}

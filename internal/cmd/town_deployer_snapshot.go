@@ -36,9 +36,12 @@ func deployerSnapshotFiles(townRoot string, containerEnv func(string) (map[strin
 	rec.Dir, rec.Out = "", ""
 	// The record holds only strings, bools, ints and a string slice, so it encodes.
 	record, _ := json.MarshalIndent(rec, "", "  ")
-	files := map[string][]byte{filepath.Join("gastown", renderFlagsRelPath): record}
+	// Each key is the relative form of the path the town reads: the path
+	// function's answer with the root emptied, and the same filepath.Join for
+	// the secrets manifest.
+	files := map[string][]byte{renderFlagsPathIn(""): record}
 	for _, in := range []struct{ rel, path string }{
-		{filepath.Join("gastown", imagevalues.DefaultRelPath), imagevalues.PathIn(gastownDir)},
+		{imagevalues.PathIn("gastown"), imagevalues.PathIn(gastownDir)},
 		{filepath.Join("gastown", secretsManifestRelPath), filepath.Join(gastownDir, secretsManifestRelPath)},
 	} {
 		data, err := os.ReadFile(in.path)
@@ -63,6 +66,6 @@ func deployerSnapshotFiles(townRoot string, containerEnv func(string) (map[strin
 		}
 		daemonEnv = append(append(append(append(daemonEnv, name...), '='), value...), '\n')
 	}
-	files[filepath.Join("settings", "daemon.env")] = daemonEnv // config.DaemonEnvPath, relative to the town root
+	files[config.DaemonEnvPath("")] = daemonEnv
 	return files, nil
 }
