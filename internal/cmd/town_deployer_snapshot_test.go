@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,16 +13,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 )
 
 type snapshotEnvReader func(string) (map[string]string, error)
-
-// snapshotContainerEnv is the production reader: containerEnvFor, which drops secrets.
-func snapshotContainerEnv(root string) (map[string]string, error) {
-	return containerEnvFor(root, config.LoadDaemonEnv, settingsFS{readDir: os.ReadDir, read: os.ReadFile, eval: filepath.EvalSymlinks})
-}
 
 // snapshotFixture writes a town whose four inputs are readable and whose
 // daemon.env holds DS_TOKEN; its path values sit under /var/empty, never a home.
@@ -157,5 +157,139 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// snapshotCommandEnv is the command a test runs: outside a pod, on root's
+// fixture town, writing into out.
+func snapshotCommandEnv(root, out string, w io.Writer) townDeployerSnapshotEnv {
+	return townDeployerSnapshotEnv{out: out, getenv: func(string) string { return "" },
+		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, w: w}
+}
+
+func TestTownDeployerSnapshotWrites(t *testing.T) {
+	t.Parallel()
+	root, out := snapshotFixture(t), t.TempDir()
+	// A directory already under out keeps the 0700 it was made with unless the run sets it.
+	if err := os.Mkdir(filepath.Join(out, "gastown"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var printed bytes.Buffer
+	if err := runTownDeployerSnapshotIn(snapshotCommandEnv(root, out, &printed)); err != nil {
+		t.Fatalf("runTownDeployerSnapshotIn: %v", err)
+	}
+	files, err := deployerSnapshotFiles(root, snapshotContainerEnv)
+	if err != nil {
+		t.Fatalf("deployerSnapshotFiles: %v", err)
+	}
+	names := slices.Sorted(maps.Keys(files))
+	for _, rel := range names {
+		path := filepath.Join(out, rel)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("reading %s: %v", path, err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stating %s: %v", path, err)
+		}
+		if string(data) != string(files[rel]) || info.Mode().Perm() != 0o644 {
+			t.Errorf("%s holds %q mode %04o, want %q 0644", rel, data, info.Mode().Perm(), files[rel])
+		}
+	}
+	if len(names) != 4 {
+		t.Fatalf("wrote %d files, want 4", len(names))
+	}
+	for _, dir := range []string{"gastown", "settings"} {
+		info, err := os.Stat(filepath.Join(out, dir))
+		if err != nil {
+			t.Fatalf("stating %s: %v", dir, err)
+		}
+		if info.Mode().Perm() != 0o755 {
+			t.Errorf("the snapshot directory %s holds mode %04o, want 0755", dir, info.Mode().Perm())
+		}
+	}
+	if want := strings.Join(names, "\n") + "\n"; printed.String() != want {
+		t.Errorf("the command printed %q, want the names only %q", printed.String(), want)
+	}
+}
+
+func TestTownDeployerSnapshotRefuses(t *testing.T) {
+	t.Parallel()
+	absent := filepath.Join(t.TempDir(), "absent")
+	tests := []struct {
+		name  string
+		edit  func(*townDeployerSnapshotEnv, string) string // returns the text the refusal must name
+		calls int                                           // writes the run attempts; -1 skips
+	}{
+		{"inside a pod", func(e *townDeployerSnapshotEnv, _ string) string {
+			e.getenv = func(string) string { return "10.0.0.1" }
+			return "refuses inside a pod"
+		}, 0},
+		{"no --out", func(e *townDeployerSnapshotEnv, _ string) string { e.out = ""; return "needs --out" }, 0},
+		{"a relative --out", func(e *townDeployerSnapshotEnv, _ string) string { e.out = "relative/out"; return "is not absolute" }, 0},
+		{"an absent --out", func(e *townDeployerSnapshotEnv, _ string) string { e.out = absent; return absent }, 0},
+		{"the town cannot be found", func(e *townDeployerSnapshotEnv, _ string) string {
+			e.findTown = func() (string, error) { return "", errors.New("no town") }
+			return "finding the town root"
+		}, 0},
+		{"the snapshot refuses", func(e *townDeployerSnapshotEnv, root string) string {
+			_ = os.Remove(renderFlagsPathIn(root))
+			return "no render has recorded"
+		}, 0},
+		{"a directory cannot be made", func(e *townDeployerSnapshotEnv, _ string) string {
+			p := filepath.Join(e.out, "gastown")
+			_ = os.WriteFile(p, nil, 0o644)
+			return p
+		}, 0},
+		{"a directory mode cannot be set", func(e *townDeployerSnapshotEnv, _ string) string {
+			e.chmod = func(string, fs.FileMode) error { return errors.New("chmod refused") }
+			return "setting the mode of the snapshot directory"
+		}, 0},
+		{"a file cannot be written", func(e *townDeployerSnapshotEnv, _ string) string {
+			e.write = func(string, []byte) error { return errors.New("disk full") }
+			return filepath.Join(e.out, "gastown", secretsManifestRelPath)
+		}, -1},
+		{"the names cannot be printed", func(e *townDeployerSnapshotEnv, _ string) string {
+			e.w = failingDeployerWriter{}
+			return "printing the snapshot names"
+		}, 4},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := snapshotFixture(t)
+			env := snapshotCommandEnv(root, t.TempDir(), &bytes.Buffer{})
+			calls := 0
+			env.write = func(path string, data []byte) error { calls++; return snapshotWrite(path, data) }
+			want := tc.edit(&env, root)
+			if err := runTownDeployerSnapshotIn(env); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("runTownDeployerSnapshotIn = %v, want a refusal naming %q", err, want)
+			}
+			if tc.calls >= 0 && calls != tc.calls {
+				t.Errorf("the refusal attempted %d writes, want %d", calls, tc.calls)
+			}
+		})
+	}
+}
+
+func TestTownDeployerSnapshotFlagReadsRefuseAnUndefinedFlag(t *testing.T) {
+	t.Parallel()
+	err := runTownDeployerSnapshot(&cobra.Command{}, nil)
+	if err == nil || !strings.Contains(err.Error(), "reading --out") {
+		t.Fatalf("runTownDeployerSnapshot = %v, want a refusal naming --out", err)
+	}
+	if townDeployerSnapshotCmd.Flags().Lookup("out") == nil {
+		t.Error("gt town deployer snapshot has no --out flag")
+	}
+	if found := lookupCommand(rootCmd, []string{"town", "deployer", "snapshot"}); found != townDeployerSnapshotCmd {
+		t.Errorf("gt town deployer snapshot resolves to %v, want the snapshot command", found)
+	}
+}
+
+func TestTownDeployerSnapshotHelpStatesTheDirectoryMode(t *testing.T) {
+	t.Parallel()
+	if long := townDeployerSnapshotCmd.Long; !strings.Contains(long, "0755 on the directories it writes into under --out, ones already there included") {
+		t.Errorf("the snapshot help does not state the 0755 directory mode, existing ones included:\n%s", long)
 	}
 }
