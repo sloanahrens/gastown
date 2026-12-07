@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -283,6 +284,7 @@ func TestEvictRunReplacedBodySweptByLaterEviction(t *testing.T) {
 	must(t, err)
 	index := filepath.Join(dir, "index.jsonl")
 	must(t, WriteSnapshot(index, Index{"aa": {OutputID: "1d", Size: 3, PutTime: evictAt(0), LastUse: evictAt(0)}}))
+	must(t, os.Chtimes(index, evictNow.Add(-time.Hour), evictNow.Add(-time.Hour)))
 	own := evictJournal(t, dir, "own.log", evictAt(0), evictPut("aa", "2e", 5, evictAt(1)))
 	oldBody, newBody := filepath.Join(dir, "1d", "1d-d"), filepath.Join(dir, "2e", "2e-d")
 
@@ -294,7 +296,7 @@ func TestEvictRunReplacedBodySweptByLaterEviction(t *testing.T) {
 	if !exists(t, oldBody) {
 		t.Fatal("old body 1d was deleted by the first eviction; want it kept as the orphan's first sighting")
 	}
-	// The snapshot was just written, so the gate refuses until it is backdated.
+	// The first eviction wrote the snapshot again with the real clock, so the gate refuses until it is backdated.
 	must(t, os.Chtimes(index, evictNow.Add(-time.Hour), evictNow.Add(-time.Hour)))
 	if _, ran, err := Evict(dir, 1<<20, own, evictNow.Add(time.Hour)); err != nil || !ran {
 		t.Fatalf("later eviction ran %v with err %v; want true and nil", ran, err)
@@ -320,6 +322,24 @@ func TestEvictRunSweepFailureKeepsSummaryAndRemovesJournal(t *testing.T) {
 	}
 	if exists(t, own) {
 		t.Error("the own journal was not removed after a sweep failure")
+	}
+}
+
+// TestEvictRunSweepAndJournalRemovalBothFailJoinsErrors makes the sweep fail as in the test above and
+// the own journal a non-empty directory, so both errors come back joined and the summary is kept.
+func TestEvictRunSweepAndJournalRemovalBothFailJoinsErrors(t *testing.T) {
+	t.Parallel()
+	dir := evictRunCache(t)
+	own := filepath.Join(dir, "journal", "own.log")
+	must(t, os.Mkdir(filepath.Join(dir, "orphans.jsonl"), 0o755))
+	must(t, os.Remove(own))
+	writeDiskFile(t, filepath.Join(own, "x"), []byte("x"))
+	sum, ran, err := Evict(dir, 8, own, evictNow)
+	if !ran || sum.EvictedEntries != 1 || sum.EvictedBytes != 4 {
+		t.Fatalf("ran %v, evicted %d entries and %d bytes; want ran true, 1 entry and 4 bytes", ran, sum.EvictedEntries, sum.EvictedBytes)
+	}
+	if err == nil || !strings.Contains(err.Error(), "first-seen") || !strings.Contains(err.Error(), "remove journal") {
+		t.Fatalf("err %v; want one error naming both the first-seen read and the remove journal failure", err)
 	}
 }
 
