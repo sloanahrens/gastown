@@ -84,15 +84,21 @@ var deployerPolicyAllowed = map[string]deployerGrant{
 }
 
 // deployerReaderAllowed is the exact set the read supplement may grant: the
-// cluster-scoped kinds the all-objects drift compare reads, so a deployer
-// certificate can run the same reads. The daemon's own grant, gt-drift-reader,
-// names these kinds too, for a different subject; the two grants may name the
-// same kind and each is held to its own allowlist (gt-w6g6ok).
+// kinds the all-objects drift compare reads, so a deployer certificate can run
+// the same reads, and the Roles, RoleBindings and admission policies the
+// deployer's plan reads with its apply certificate (gt-2mjk4b). The daemon's
+// own grant, gt-drift-reader, names several of these kinds too, for a different
+// subject; the two grants may name the same kind and each is held to its own
+// allowlist (gt-w6g6ok).
 var deployerReaderAllowed = map[string]deployerGrant{
-	"clusterroles":        {deployerRBACGroup, deployerReaderVerbs},
-	"clusterrolebindings": {deployerRBACGroup, deployerReaderVerbs},
-	"priorityclasses":     {deployerSchedGroup, deployerReaderVerbs},
-	"namespaces":          {"", deployerReaderVerbs},
+	"roles":                             {deployerRBACGroup, deployerReaderVerbs},
+	"rolebindings":                      {deployerRBACGroup, deployerReaderVerbs},
+	"clusterroles":                      {deployerRBACGroup, deployerReaderVerbs},
+	"clusterrolebindings":               {deployerRBACGroup, deployerReaderVerbs},
+	"validatingadmissionpolicies":       {deployerAdmissionGroup, deployerReaderVerbs},
+	"validatingadmissionpolicybindings": {deployerAdmissionGroup, deployerReaderVerbs},
+	"priorityclasses":                   {deployerSchedGroup, deployerReaderVerbs},
+	"namespaces":                        {"", deployerReaderVerbs},
 }
 
 // deployerWorkloadKinds are the kinds only deployer-apply writes; the policy
@@ -631,6 +637,24 @@ func TestDeployerRBACRoles(t *testing.T) {
 				return appendDeployerRule(docs, deployerReaderRole, deployerRBACRule{APIGroups: []string{""}, Resources: []string{"configmaps"}, Verbs: []string{"get"}})
 			},
 			want: deployerViolation{Role: deployerReaderRole, Rule: readerRules + 1, Kind: deployerUnknownResource, Resource: "configmaps"},
+		},
+		{
+			name: "a write verb on the supplement's role reads",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				return editDeployerRole(docs, deployerReaderRole, func(d *deployerRBACDoc) {
+					d.Rules[0].Verbs = append(d.Rules[0].Verbs, "create")
+				})
+			},
+			want: deployerViolation{Role: deployerReaderRole, Rule: 1, Kind: deployerVerbOutsideBound, Resource: "roles", Verb: "create"},
+		},
+		{
+			name: "a write verb on the supplement's admission policy reads",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				return editDeployerRole(docs, deployerReaderRole, func(d *deployerRBACDoc) {
+					d.Rules[2].Verbs = append(d.Rules[2].Verbs, "update")
+				})
+			},
+			want: deployerViolation{Role: deployerReaderRole, Rule: 3, Kind: deployerVerbOutsideBound, Resource: "validatingadmissionpolicies", Verb: "update"},
 		},
 	}
 	for _, tc := range tests {
