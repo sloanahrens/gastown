@@ -1,4 +1,30 @@
 div
+  div class="kv"
+    div
+      b
+        "6"
+      span
+        "landed"
+    div title="the last 24 hours' landings, averaged per hour"
+      b
+        "0.3"
+      span
+        "landings/h 24h"
+    div title="landings in the rolling 60 minutes up to now, not the last clock hour"
+      b
+        "–"
+      span
+        "last hour"
+    div title="rejections in the last 24 hours, whatever the reason"
+      b class="warnc"
+        "1"
+      span
+        "rejected"
+    div title="landings as a share of landing attempts (landed + rejected)"
+      b
+        "86%"
+      span
+        "attempts landed"
   div class="lhead"
     button class="lheadbtn"
       span class="caret"
@@ -6,32 +32,6 @@ div
       span
         "figures and landings per hour"
     div class="lheadbody"
-      div class="kv"
-        div
-          b
-            "6"
-          span
-            "landed"
-        div title="the last 24 hours' landings, averaged per hour"
-          b
-            "0.3"
-          span
-            "landings/h 24h"
-        div title="landings in the rolling 60 minutes up to now, not the last clock hour"
-          b
-            "–"
-          span
-            "last hour"
-        div title="rejections in the last 24 hours, whatever the reason"
-          b class="warnc"
-            "1"
-          span
-            "rejected"
-        div title="landings as a share of landing attempts (landed + rejected)"
-          b
-            "86%"
-          span
-            "attempts landed"
       div class="k title"
         "landings per hour, red = rejected"
       div class="hbars"
@@ -53,10 +53,10 @@ div
           "HH:MM"
         span
           "now"
-  div class="empty"
-    "no stage lines in the last 24 hours"
-  div class="empty"
-    "no load history yet (it fills while a page is open)"
+      div class="empty"
+        "no stage lines in the last 24 hours"
+      div class="empty"
+        "no load history yet (it fills while a page is open)"
   section
     h2
       span class="caret"

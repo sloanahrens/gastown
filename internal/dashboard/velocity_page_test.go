@@ -118,13 +118,12 @@ type velocityFigureView struct {
 	Title string `json:"title"`
 }
 
-// readFigureRow reads the figures row, the stats the landings head's kv holds.
+// readFigureRow reads the figures row, the stats kv above the landings head.
 func readFigureRow(t *testing.T, p *pageDOM) []velocityFigureView {
 	t.Helper()
 
 	v, err := p.vm.RunString(`JSON.stringify((function () {
-  var body = __find(document.getElementById("trend"), ".lheadbody");
-  var kv = body && __find(body, ".kv");
+  var kv = __find(document.getElementById("trend"), ".kv");
   if (!kv) return null;
   return kv.children.__arr.map(function (d) {
     return {value: d.children.__arr[0].textContent, label: d.children.__arr[1].textContent, title: d.title};

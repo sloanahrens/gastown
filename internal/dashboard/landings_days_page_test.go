@@ -373,9 +373,9 @@ func TestLandingsDaySplit(t *testing.T) {
 		if got.Splits != 1 {
 			t.Fatalf("the body draws %d estsplit blocks, want one", got.Splits)
 		}
-		wantBody := []string{"kv", "k title", "hbars", "vpoints", "axis", "vdiff", "estsplit"}
+		wantBody := []string{"k title", "hbars", "vpoints", "axis", "vdiff", "estsplit", "empty", "empty", "k title"}
 		if !slices.Equal(got.Body, wantBody) {
-			t.Errorf("the body's children are %v, want %v: the split follows the difference rows", got.Body, wantBody)
+			t.Errorf("the body's children are %v, want %v: the split follows the difference rows and the notes follow the split", got.Body, wantBody)
 		}
 		if !slices.Equal(got.Split, []string{"estleft", "ldays"}) {
 			t.Errorf("the split holds %v, want the estimate text then the day chart", got.Split)
@@ -388,9 +388,9 @@ func TestLandingsDaySplit(t *testing.T) {
 				t.Errorf("the split holds a %q element, want the figures, bars, axis and difference rows outside it", outside)
 			}
 		}
-		// The stage, load and follow-up lines sit in the figures above the body:
-		// each is in the pane and not the split. The fixture has no stages or load,
-		// so the first two draw their empty notes.
+		// The stage, load and follow-up lines sit in the collapsible body below the
+		// bars: each is in the pane and not the split. The fixture has no stages or
+		// load, so the first two draw their empty notes.
 		for _, line := range []string{"no stage lines in the last 24 hours", "no load history yet", "follow-ups: "} {
 			if !strings.Contains(got.Pane, line) {
 				t.Errorf("the pane does not draw %q", line)
@@ -417,9 +417,9 @@ func TestLandingsDaySplit(t *testing.T) {
 			if got.Splits != 0 {
 				t.Fatalf("the body draws %d estsplit blocks, want none", got.Splits)
 			}
-			wantBody := []string{"kv", "k title", "hbars", "vpoints", "axis", "vdiff", "estdays", "estbands"}
+			wantBody := []string{"k title", "hbars", "vpoints", "axis", "vdiff", "estdays", "estbands", "empty", "empty", "k title"}
 			if !slices.Equal(got.Body, wantBody) {
-				t.Errorf("the body's children are %v, want %v: the day block then the band block, as before", got.Body, wantBody)
+				t.Errorf("the body's children are %v, want %v: the day block then the band block, then the notes", got.Body, wantBody)
 			}
 		})
 	}
