@@ -113,6 +113,8 @@ network_policies:
         protocol: rest
         access: read-only
         enforcement: enforce
+        # Scoped npm package names are sent as %2F.
+        allow_encoded_slash: true
     binaries:
       - path: /usr/bin/node
 
