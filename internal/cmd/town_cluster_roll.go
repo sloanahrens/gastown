@@ -157,6 +157,8 @@ type clusterRollDeps struct {
 	rolloutWait time.Duration
 	dryRun      bool
 	out         io.Writer
+	// podReadFile reads path in the daemon pod; nil reads nothing.
+	podReadFile func(ctx context.Context, path string) ([]byte, error)
 }
 
 // clusterRollDepsFor is the production roll's deps: the applier over the render
@@ -189,6 +191,7 @@ func clusterRollDepsFor(townRoot string, exec podExec, seam runnerRollRunsSeam, 
 		landing:     podLandingRead(townRoot, newPodRunner(exec)),
 		runs:        runs,
 		podReach:    podReachCheck(newPodRunner(exec)),
+		podReadFile: podFileRead(exec),
 		clock:       wallRollClock{},
 		now:         time.Now,
 		signals:     liveRollSignals,
@@ -257,6 +260,21 @@ func podReachCheck(run runnerroll.Runner) func(ctx context.Context) error {
 	}
 }
 
+// imageValuesReadWait bounds the pod read of the image values file before the
+// hold, so a wedged kubectl exec cannot hold the roll there.
+const imageValuesReadWait = 30 * time.Second
+
+// podFileRead reads a path in the daemon pod through exec, bounded to
+// imageValuesReadWait.
+func podFileRead(exec podExec) func(ctx context.Context, path string) ([]byte, error) {
+	run := newPodRunner(exec)
+	return func(ctx context.Context, path string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, imageValuesReadWait)
+		defer cancel()
+		return run(ctx, []string{"cat", "--", path}, nil)
+	}
+}
+
 // checkSeams refuses a real roll whose hold or waits are not wired, before it
 // reads the cluster: a roll that cannot take the hold must not diff anything.
 func (d clusterRollDeps) checkSeams() error {
@@ -286,6 +304,25 @@ func them(n int) string {
 		return "it"
 	}
 	return "them"
+}
+
+// checkImageValues refuses a real roll whose image values file differs from the
+// daemon pod's copy at the same path, or that either side cannot read: the
+// Mac's copy is not kept current, so a roll from it would render an older image.
+func (d clusterRollDeps) checkImageValues(ctx context.Context) error {
+	path := d.apply.imageValuesPath
+	local, err := d.apply.render.readFile(path)
+	if err != nil {
+		return fmt.Errorf("reading the image values file %s: %w", path, err)
+	}
+	pod, err := d.podReadFile(ctx, path)
+	if err != nil {
+		return fmt.Errorf("reading the image values file %s in the daemon pod: %w", path, err)
+	}
+	if !bytes.Equal(local, pod) {
+		return fmt.Errorf("the image values file %s differs from the daemon pod's copy, which holds the town's current images, so the roll would render an older image than the town runs: copy the pod's file over the local one", path)
+	}
+	return nil
 }
 
 // runTownClusterRoll runs the roll over the daemon namespace: runnerroll.Run
@@ -340,6 +377,14 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 	m, err := d.apply.manifests()
 	if err != nil {
 		return err
+	}
+	// A real roll checks the image values file against the daemon pod's before
+	// the hold: rendering from a stale local copy would apply an older image
+	// than the town runs (gt-t6sb8j).
+	if !d.dryRun && d.podReadFile != nil {
+		if err := d.checkImageValues(ctx); err != nil {
+			return err
+		}
 	}
 	target := &clusterRollTarget{applier: d.apply, manifests: m}
 
@@ -449,6 +494,9 @@ type clusterRollApplier struct {
 	// prints nothing, so a test that does not set it sees the roll's output
 	// unchanged.
 	notes io.Writer
+	// imageValuesPath is the image values file manifests read, recorded so the
+	// pre-hold check reads the same file.
+	imageValuesPath string
 }
 
 // Name names the target in the roll's messages.
@@ -476,7 +524,7 @@ func (a clusterRollApplier) Wired() error {
 // them otherwise. runTownClusterRoll calls it once and passes the result to the
 // diff, the apply and the ready wait. A document the roll does not apply refuses
 // the render here, before the hold is taken.
-func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
+func (a *clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 	root, err := a.render.findTown()
 	if err != nil {
 		return k8sdaemon.Manifests{}, fmt.Errorf("not in a Gas Town workspace, so the recorded render flags cannot be read: %w", err)
@@ -494,15 +542,17 @@ func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 	if a.notes != nil && a.render.stat != nil {
 		fmt.Fprintln(a.notes, recordedFlagsNote(recordPath, a.render.stat))
 	}
+	// Resolved the way clusterRenderValues does, so the pre-hold pod check reads
+	// the file the render reads; an empty recorded directory takes the default.
+	dir := flags.dir
+	if strings.TrimSpace(dir) == "" {
+		dir = filepath.Join(root, "gastown")
+	}
+	a.imageValuesPath = imagevalues.PathIn(dir)
 	// The update Job moves the image values without rewriting the recorded flags,
 	// so the roll renders the values' polecat reference, the image the daemon's
 	// test sweep runs, in place of the stale one the flags name (gt-3rpebl).
 	if flags.polecatImage != "" {
-		// An empty recorded directory defaults the way the render's does.
-		dir := flags.dir
-		if strings.TrimSpace(dir) == "" {
-			dir = filepath.Join(root, "gastown")
-		}
 		pair, ok, err := imagevalues.LoadIn(dir)
 		if err != nil {
 			return k8sdaemon.Manifests{}, fmt.Errorf("the recorded flags name the polecat image %s, but the image values under %s cannot be read: %w", flags.polecatImage, dir, err)
