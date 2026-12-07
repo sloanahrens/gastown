@@ -620,10 +620,10 @@ func LoadDaemonPatrolConfig(path string) (*DaemonPatrolConfig, error) {
 }
 
 // loadDaemonPatrolConfig is LoadDaemonPatrolConfig with the warnings it emits
-// on a bad overrun guard or story points value written to warn. The daemon's
-// own reader (ReadPatrolConfig) goes through here, so a typo in a duration or
-// line-count setting is reported each time the config is read rather than
-// silently replaced by the default.
+// on a bad overrun guard or story points value, and on the retired update
+// window, written to warn. The daemon's own reader (ReadPatrolConfig) goes
+// through here, so a typo in a duration or line-count setting is reported each
+// time the config is read rather than silently replaced by the default.
 func loadDaemonPatrolConfig(path string, warn io.Writer) (*DaemonPatrolConfig, error) {
 	data, label, err := readConfigFile(path)
 	if err != nil {
@@ -642,6 +642,7 @@ func loadDaemonPatrolConfig(path string, warn io.Writer) (*DaemonPatrolConfig, e
 	warnBadGateAllowance(warn, &config)
 	warnBadSplitAddedLines(warn, &config)
 	warnBadStoryPointsLintBudgetMaxLines(warn, &config)
+	warnUpdateWindow(warn, &config)
 	if err := validateDaemonPatrolConfigIdentity(&config); err != nil {
 		return nil, err
 	}
@@ -661,7 +662,8 @@ func SaveDaemonPatrolConfig(path string, config *DaemonPatrolConfig) error {
 
 // validateDaemonPatrolConfigIdentity checks the type and version: all a load
 // requires, since a bad scheduled_stop_after, gate_allowance,
-// split_added_lines or story_points.lint_budget_max_lines loads with a warning.
+// split_added_lines or story_points.lint_budget_max_lines loads with a warning,
+// as does the retired patrols.update.window.
 func validateDaemonPatrolConfigIdentity(c *DaemonPatrolConfig) error {
 	if c.Type != "daemon-patrol-config" && c.Type != "" {
 		return fmt.Errorf("%w: expected type 'daemon-patrol-config', got '%s'", ErrInvalidType, c.Type)
@@ -786,6 +788,14 @@ func warnBadSplitAddedLines(warn io.Writer, c *DaemonPatrolConfig) {
 func warnBadStoryPointsLintBudgetMaxLines(warn io.Writer, c *DaemonPatrolConfig) {
 	if n, bad := badStoryPointsLintBudgetMaxLines(c); bad {
 		fmt.Fprintf(warn, "warning: daemon.patrols.spec_dispatch.story_points.lint_budget_max_lines %d is below zero: want zero or more added lines, or absent for off; every reader refuses it\n", n)
+	}
+}
+
+// warnUpdateWindow says on warn that patrols.update.window is deprecated and
+// ignored. The value stays as written, so a save does not erase it.
+func warnUpdateWindow(warn io.Writer, c *DaemonPatrolConfig) {
+	if c.Patrols != nil && c.Patrols.Update != nil && c.Patrols.Update.Window != "" {
+		fmt.Fprintf(warn, "warning: %s is deprecated and ignored: the update job has no window; remove the key\n", UpdateWindowKey)
 	}
 }
 

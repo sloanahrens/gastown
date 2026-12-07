@@ -572,7 +572,7 @@ type PatrolsConfig struct {
 	// maintenance as one job) is due (internal/daemon/update_due.go). Off when
 	// absent: the job swaps the running binary and holds dispatch, so a town
 	// that has not asked for it must not get it from a default. Read through
-	// UpdateConfig.Settings, which also parses the window and the durations.
+	// UpdateConfig.Settings, which parses the durations.
 	Update *UpdateConfig `json:"update,omitempty"`
 
 	// RebuildOM keeps the installed om at the om origin's main
@@ -669,7 +669,6 @@ const (
 
 // The update block's defaults and bounds.
 const (
-	DefaultUpdateWindow      = "03:00"
 	DefaultUpdateMinInterval = 3 * time.Hour
 	DefaultUpdateMaxRuntime  = 2 * time.Hour
 
@@ -680,13 +679,13 @@ const (
 )
 
 // UpdateConfig is the daemon.patrols.update block: whether the daemon decides
-// that `gt update` is due, and the window and limits it decides with.
+// that `gt update` is due, and the limits it decides with.
 type UpdateConfig struct {
 	// Enabled turns the trigger on. Absent means off.
 	Enabled bool `json:"enabled"`
 
-	// Window is the daily start of the update window, HH:MM local time.
-	// Empty means DefaultUpdateWindow.
+	// Window is retired: no update window is read. The key still loads, and
+	// the load warns that it is ignored (warnUpdateWindow).
 	Window string `json:"window,omitempty"`
 
 	// MinInterval is how long after a run ends before main moving with
@@ -701,15 +700,14 @@ type UpdateConfig struct {
 
 // UpdateSettings is UpdateConfig parsed into the values the due check uses.
 type UpdateSettings struct {
-	Enabled                  bool
-	WindowHour, WindowMinute int
-	MinInterval, MaxRuntime  time.Duration
+	Enabled                 bool
+	MinInterval, MaxRuntime time.Duration
 }
 
 // Settings returns the update settings with the defaults applied. A nil
-// receiver gives the defaults with Enabled false. A window that is not HH:MM,
-// or a duration that does not parse or falls outside its bounds, is refused
-// rather than clamped, and the error names the daemon.json key.
+// receiver gives the defaults with Enabled false. A duration that does not
+// parse or falls outside its bounds is refused rather than clamped, and the
+// error names the daemon.json key. The retired window is not read.
 func (c *UpdateConfig) Settings() (UpdateSettings, error) {
 	cfg := UpdateConfig{}
 	if c != nil {
@@ -717,16 +715,7 @@ func (c *UpdateConfig) Settings() (UpdateSettings, error) {
 	}
 	s := UpdateSettings{Enabled: cfg.Enabled}
 
-	window := DefaultUpdateWindow
-	if set := strings.TrimSpace(cfg.Window); set != "" {
-		window = set
-	}
-	hour, minute, err := parseUpdateWindow(window)
-	if err != nil {
-		return UpdateSettings{}, fmt.Errorf("%s = %q: %w", UpdateWindowKey, window, err)
-	}
-	s.WindowHour, s.WindowMinute = hour, minute
-
+	var err error
 	if s.MinInterval, err = parseBoundedDuration(UpdateMinIntervalKey, cfg.MinInterval, DefaultUpdateMinInterval, MinUpdateMinInterval, MaxUpdateMinInterval); err != nil {
 		return UpdateSettings{}, err
 	}
@@ -734,29 +723,6 @@ func (c *UpdateConfig) Settings() (UpdateSettings, error) {
 		return UpdateSettings{}, err
 	}
 	return s, nil
-}
-
-// parseUpdateWindow parses HH:MM, with both parts exactly two digits so "3pm",
-// "3:00" and "+3:00" are refused rather than guessed at.
-func parseUpdateWindow(window string) (hour, minute int, err error) {
-	parts := strings.SplitN(window, ":", 2)
-	if len(parts) != 2 || !twoDigits(parts[0]) || !twoDigits(parts[1]) {
-		return 0, 0, errors.New("want HH:MM")
-	}
-	hour, _ = strconv.Atoi(parts[0])
-	if hour > 23 {
-		return 0, 0, errors.New("want an hour from 00 to 23")
-	}
-	minute, _ = strconv.Atoi(parts[1])
-	if minute > 59 {
-		return 0, 0, errors.New("want a minute from 00 to 59")
-	}
-	return hour, minute, nil
-}
-
-// twoDigits reports whether s is exactly two ASCII digits.
-func twoDigits(s string) bool {
-	return len(s) == 2 && s[0] >= '0' && s[0] <= '9' && s[1] >= '0' && s[1] <= '9'
 }
 
 // parseBoundedDuration reads one duration setting, keeping def when it is

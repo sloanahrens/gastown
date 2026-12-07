@@ -115,8 +115,10 @@ func TestUpdateTriggerStaysQuiet(t *testing.T) {
 			cfg:  &config.UpdateConfig{Enabled: false, Window: "03:00"},
 		},
 		{
+			// The window is retired and ignored; an unparsable duration is the
+			// remaining way a block fails to parse.
 			name: "invalid config",
-			cfg:  &config.UpdateConfig{Enabled: true, Window: "25:00"},
+			cfg:  &config.UpdateConfig{Enabled: true, MinInterval: "soon"},
 		},
 		{
 			name:       "standby",

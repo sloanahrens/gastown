@@ -287,25 +287,24 @@ func checkPatrolConfig(t *testing.T, doc *DaemonPatrolConfig, what, want string)
 	}
 }
 
-// TestValidateDaemonPatrolConfigUpdateWindow: the config write refuses an update
-// window the daemon's Settings parse refuses, naming the settings/config.json
-// key, and accepts HH:MM or none (gt-j6249n).
-func TestValidateDaemonPatrolConfigUpdateWindow(t *testing.T) {
+// TestValidateDaemonPatrolConfigRetiredUpdateWindow: the update window is
+// retired, so the config write accepts the key whatever its value; a window
+// nothing reads is no longer refused (gt-38wd6c).
+func TestValidateDaemonPatrolConfigRetiredUpdateWindow(t *testing.T) {
 	t.Parallel()
 
-	const key = "daemon.patrols.update.window"
-	cases := []struct{ what, window, want string }{
-		{"refuses 3pm", "3pm", key},
-		{"refuses 25:00", "25:00", key},
-		{"refuses 03:0", "03:0", key},
-		{"accepts HH:MM", "03:00", ""},
-		{"accepts empty", "", ""},
+	cases := []struct{ what, window string }{
+		{"former refusal 3pm", "3pm"},
+		{"former refusal 25:00", "25:00"},
+		{"former refusal 03:0", "03:0"},
+		{"HH:MM", "03:00"},
+		{"empty", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.what, func(t *testing.T) {
 			t.Parallel()
 			c := patrolDoc(func(p *PatrolsConfig) { p.Update = &UpdateConfig{Enabled: true, Window: tc.window} })
-			checkPatrolConfig(t, c, "window "+tc.window, tc.want)
+			checkPatrolConfig(t, c, "window "+tc.window, "")
 		})
 	}
 }
