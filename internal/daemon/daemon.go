@@ -140,6 +140,8 @@ type Daemon struct {
 	sandboxRequestLowered map[string]bool
 	// sandboxRequestRefused remembers the seats refused for a name no retry can fix (gt-dg31ij).
 	sandboxRequestRefused map[string]bool
+	// podOOMRead remembers the kills whose pod row was written (gt-locdrl).
+	podOOMRead map[podOOMKey]bool
 
 	// movedOnCursor is the rig/name of the last kept record the moved-on pass
 	// read, so the next tick starts after it and a kept record cannot spend
