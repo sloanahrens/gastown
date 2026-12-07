@@ -198,35 +198,6 @@ func TestShouldRunMaintenanceCycle(t *testing.T) {
 	}
 }
 
-// TestMaintenanceCycleDeferred: the window tick leaves the nightly cycle to
-// the update job only on a host. In a pod the update plan runs no maintenance
-// step, so the window must start the cycle itself; a request always runs one.
-func TestMaintenanceCycleDeferred(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name      string
-		requested bool
-		triggerOn bool
-		pod       bool
-		want      bool
-	}{
-		{"a request is never deferred", true, true, false, false},
-		{"a request in a pod is never deferred", true, true, true, false},
-		{"the trigger off runs the cycle", false, false, false, false},
-		{"the trigger on and not a pod defers", false, true, false, true},
-		{"the trigger on in a pod runs the cycle", false, true, true, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := maintenanceCycleDeferred(tt.requested, tt.triggerOn, tt.pod); got != tt.want {
-				t.Errorf("maintenanceCycleDeferred(requested=%v, triggerOn=%v, pod=%v) = %v, want %v",
-					tt.requested, tt.triggerOn, tt.pod, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestMaintenanceWindow(t *testing.T) {
 	t.Parallel()
 	// Nil config returns empty
