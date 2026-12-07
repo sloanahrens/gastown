@@ -9,6 +9,8 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
+const seedOutputTailLimit = 400
+
 // SeedLibraries downloads every published version of each module into the claim's module cache under root.
 func SeedLibraries(run SeedRunner, root, proxy, workDir string, modules []string, logf func(string, ...any)) error {
 	switch {
@@ -32,7 +34,7 @@ func SeedLibraries(run SeedRunner, root, proxy, workDir string, modules []string
 	for _, module := range modules {
 		out, err := run(SeedCmd{Dir: workDir, Argv: []string{"go", "list", "-m", "-versions", module}, Env: env, UID: -1, GID: -1})
 		if err != nil {
-			return fmt.Errorf("listing the published versions of %s: %w", module, err)
+			return seedFailure("listing the published versions of "+module, err, out)
 		}
 		// The go tool's other output may sit around the list line, so only the module's own line is read.
 		var versions []string
@@ -47,11 +49,20 @@ func SeedLibraries(run SeedRunner, root, proxy, workDir string, modules []string
 		}
 		for _, version := range versions {
 			pinned := module + "@" + version
-			if _, err := run(SeedCmd{Dir: workDir, Argv: []string{"go", "mod", "download", pinned}, Env: env, UID: -1, GID: -1}); err != nil {
-				return fmt.Errorf("downloading %s: %w", pinned, err)
+			out, err := run(SeedCmd{Dir: workDir, Argv: []string{"go", "mod", "download", pinned}, Env: env, UID: -1, GID: -1})
+			if err != nil {
+				return seedFailure("downloading "+pinned, err, out)
 			}
 		}
 		logf("seed: %s: %d published version(s) downloaded", module, len(versions))
 	}
 	return nil
+}
+
+// seedFailure adds the tail of the child's output, where go names its reason, to the error.
+func seedFailure(action string, err error, out string) error {
+	if len(out) > seedOutputTailLimit {
+		out = out[len(out)-seedOutputTailLimit:]
+	}
+	return fmt.Errorf("%s: %w: %s", action, err, out)
 }
