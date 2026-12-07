@@ -284,7 +284,7 @@ func TestWorkspaceDriftProbeRefusedReadsPushAfterTwoFailures(t *testing.T) {
 	r := startProbeRun(t)
 	start := r.clk.Now()
 	r.gw.setReadsDown(true)
-	for range 2 {
+	for i := 0; i < 2; i++ {
 		r.clk.Advance(workspaceProbeInterval)
 		awaitWaits(t, r.clk, 2)
 	}

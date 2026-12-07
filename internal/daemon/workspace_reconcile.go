@@ -293,8 +293,6 @@ func runWorkspaceReconcile(ctx context.Context, clk clockwork.Clock, interval fu
 			// The probe runs before its timer is re-armed, so a clock wait that sees the
 			// timer again knows the probe's answer is already observed.
 			probeOnce()
-			// Two probes that got no answer in a row push once the floor has passed
-			// since the last push.
 			if probeFails >= 2 && !clk.Now().Before(pushedAt.Add(workspaceAbsentFloor)) {
 				pushNow(false)
 			}
