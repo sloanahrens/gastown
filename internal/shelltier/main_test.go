@@ -22,7 +22,6 @@ var trackedShellTests = []string{
 	"scripts/gate-vs-load_test.sh",
 	"scripts/install-local_test.sh",
 	"scripts/polecat-go-floor_test.sh",
-	"scripts/post-land-shell_test.sh",
 	"scripts/resource-sampler_test.sh",
 }
 

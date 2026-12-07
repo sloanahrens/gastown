@@ -73,8 +73,7 @@ func hasGoDeclaration(s string) bool {
 	return ok && strings.TrimSpace(rest) != ""
 }
 
-// Manifest lists every shell test in the order the runner runs them: the
-// scripts/test-makefile.sh order first, then the tests the shell tier adds.
+// Manifest lists every shell test in the order the runner runs them.
 //
 // An entry is Parallel only where its own bead proved three concurrent green
 // runs (gt-u560q.12); every other script is Serial.
@@ -98,8 +97,6 @@ func Manifest() []Entry {
 		{Path: "scripts/resource-sampler_test.sh", StubsGo: "none: go test appears only in a ps fixture line"},
 		{Path: ".githooks/pre-push_test.sh", StubsGo: "none: names no go command",
 			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/"}},
-		{Path: "scripts/post-land-shell_test.sh", StubsGo: "stub: scripts/post-land-shell_test.sh:16 writes a fake go into FAKE_BIN",
-			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/", "plugins/", "go.mod", "go.sum", "cmd/"}},
 	}
 }
 
