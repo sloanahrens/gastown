@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -100,6 +101,9 @@ type SafetyCheckResult struct {
 	// Reusable: a missing cleanup_status is the only blocker and the bead is not
 	// terminal (gt-19ihi4). Blocked and Reasons keep their refusal values.
 	Reusable bool
+	// Note says a submitted hook's missing cleanup_status is the landing's to record
+	// (gt-6fo5hr); it is set only beside that reason in Reasons.
+	Note     string
 	GitState *GitState
 }
 
@@ -118,7 +122,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		Polecat: fmt.Sprintf("%s/%s", rigName, polecatName),
 	}
 	// Facts for reusableSeatBlockedOnlyByCleanup; false when there is no intent record.
-	var hookSafe, gitSafe, beadTerminal bool
+	var hookSafe, gitSafe, beadTerminal, hookSubmitted bool
 
 	// Get polecat info for branch name
 	polecatInfo, infoErr := getPolecat(polecatName)
@@ -237,6 +241,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 			// nuke destroys no assignment (gt-8aksz7).
 			disposition := nukeHookDisposition(bd, hookBead, fields.AgentState)
 			hookSafe = disposition.Safe
+			hookSubmitted = disposition.Submitted
 			if disposition.Safe {
 				result.HookStale = true
 			} else {
@@ -257,6 +262,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 	}
 
 	result.Reusable = reusableSeatBlockedOnlyByCleanup(result.CleanupStatus, result.Reasons, hookSafe, gitSafe, beadTerminal)
+	result.Note = submittedLandingNote(result.CleanupStatus, result.Reasons, hookSubmitted, result.HookBead)
 	result.Blocked = len(result.Reasons) > 0
 	return result
 }
@@ -269,6 +275,15 @@ func reusableSeatBlockedOnlyByCleanup(status polecat.CleanupStatus, reasons []st
 		return false
 	}
 	return len(reasons) == 1 && reasons[0] == cleanupStatusBlocker(status)
+}
+
+// submittedLandingNote is the Note for a submitted hook with a missing cleanup_status:
+// the landing records the status, so the seat is left alone (gt-6fo5hr).
+func submittedLandingNote(status polecat.CleanupStatus, reasons []string, hookSubmitted bool, hookBead string) string {
+	if status != "" || !hookSubmitted || !slices.Contains(reasons, cleanupStatusBlocker(status)) {
+		return ""
+	}
+	return fmt.Sprintf("%s is submitted for landing; the daemon records the cleanup status at the landing, so leave the seat", hookBead)
 }
 
 func rigPrefix(r *rig.Rig) string {
@@ -290,6 +305,9 @@ func displaySafetyCheckBlockedTo(w io.Writer, blocked []*SafetyCheckResult) {
 		fmt.Fprintf(w, "  %s:\n", style.Bold.Render(b.Polecat))
 		for _, r := range b.Reasons {
 			fmt.Fprintf(w, "    - %s\n", r)
+		}
+		if b.Note != "" {
+			fmt.Fprintf(w, "    - Note: %s\n", b.Note)
 		}
 		polecatList = append(polecatList, b.Polecat)
 	}
@@ -415,6 +433,9 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 		fmt.Fprintf(w, "    - Verdict: %s\n", style.Success.Render("clear"))
 	}
 	writeDryRunVerdictReasons(w, result)
+	if result.Note != "" {
+		fmt.Fprintf(w, "    - Note: %s\n", result.Note)
+	}
 }
 
 // writeDryRunVerdictReasons prints why the dry-run verdict refuses, one line per
