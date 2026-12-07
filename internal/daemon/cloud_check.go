@@ -73,6 +73,11 @@ const (
 	// pod. The daemon never runs elsewhere, so every run carries it.
 	cloudCheckHostEnv = "CLOUD_CHECK_HOST=pod"
 
+	// cloudCheckDevopsEnv names the town's devops repository, and
+	// cloudCheckDevopsRelPath is that bare repository inside the town root.
+	cloudCheckDevopsEnv     = "CLOUD_CHECK_DEVOPS"
+	cloudCheckDevopsRelPath = "devops/.repo.git"
+
 	// cloudCheckOffDirRelPath is the off-marker directory inside the town root:
 	// one <app>.off marker per app that is off on purpose.
 	cloudCheckOffDirRelPath = ".runtime/cloud-check/off"
@@ -382,6 +387,16 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 	default:
 		d.cloudCheckUnconfigured(fmt.Sprintf("cannot read the key file %s: %v; not running", keyFile, statErr))
 		return
+	}
+
+	// The child reads the templates' release calls from the town's devops
+	// repository; absent is fine, since the binary warns. Another stat error is
+	// logged and the check still runs.
+	devopsRepo := filepath.Join(d.config.TownRoot, cloudCheckDevopsRelPath)
+	if info, err := s.stat(devopsRepo); err == nil && info != nil && info.IsDir() {
+		extraEnv = append(extraEnv, cloudCheckDevopsEnv+"="+devopsRepo)
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		d.logger.Printf("cloud_check: cannot read the devops repository %s: %v; running without %s", devopsRepo, err, cloudCheckDevopsEnv)
 	}
 
 	ctx, cancel := d.cloudCheckContext()
