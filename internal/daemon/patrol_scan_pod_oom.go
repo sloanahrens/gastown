@@ -16,6 +16,16 @@ type podOOMKey struct {
 	createdAt int64
 }
 
+// podOOMReadsPerHost bounds the seat pod reads one patrol host allows; a host is
+// built per tick, so this bounds one tick (gt-bn9vu8).
+const podOOMReadsPerHost = 3
+
+// allowPodOOMRead reports whether this host may read one more seat pod (gt-bn9vu8).
+func (h *patrolScanHost) allowPodOOMRead() bool {
+	h.podOOMReads++
+	return h.podOOMReads <= podOOMReadsPerHost
+}
+
 // recordPodOOM writes the seat's end row when session's sandbox pod was
 // OOM-killed, and reports whether it wrote one. A gone pod writes and logs
 // nothing; a failed read or refused row logs once with the sandbox name (gt-g6dpyl).
