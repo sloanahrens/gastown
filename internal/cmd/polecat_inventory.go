@@ -446,6 +446,12 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 				// stays listed after gt done, so a listed session alone does
 				// not make a finished seat a worker (gt-fuyk2b).
 				item.State = polecat.StateSubmitted
+			case activeWorkEvidence.Submitted && !item.SessionRunning:
+				// The listed sandbox is still there, but the patrol sampled it
+				// dead, so the session is gone. Work submitted for landing
+				// reads submitted, not working: effectivePolecatState would
+				// rewrite working to stalled (gt-jh9xo4).
+				item.State = polecat.StateSubmitted
 			case running:
 				item.State = polecat.StateWorking
 			case activeWorkEvidence.Submitted:
