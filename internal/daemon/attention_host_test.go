@@ -36,6 +36,10 @@ type fakeHost struct {
 	// a host whose uploader is not installed (gt-vsn1yl).
 	backupUpload *hostprobe.Field[hostprobe.BackupUpload]
 	backupErr    error
+	// forgejoBackup is the dump reading a test sets; nil with no error is a
+	// probe file without the field.
+	forgejoBackup    *hostprobe.Field[hostprobe.ForgejoBackup]
+	forgejoBackupErr error
 }
 
 // noForgejo is a town that runs no Forgejo: the production health probe built
@@ -93,6 +97,12 @@ func (f *fakeHost) ForgejoHealthy(context.Context) error {
 // a host whose uploader is not installed.
 func (f *fakeHost) BackupUpload() (*hostprobe.Field[hostprobe.BackupUpload], error) {
 	return f.backupUpload, f.backupErr
+}
+
+// ForgejoBackup answers the reading a test sets, and nil with no error otherwise:
+// a probe file without the dump field.
+func (f *fakeHost) ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBackup], error) {
+	return f.forgejoBackup, f.forgejoBackupErr
 }
 
 // hostItems are the items of the state that name a host rule or probe.
