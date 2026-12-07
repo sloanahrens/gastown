@@ -981,6 +981,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 			toApply.Status = outbox.StatusDone
 		}
 	}
+	if h.readyBeadKeepsStatus(rig, name, beadID, issue, decoded) {
+		toApply.Status = outbox.StatusDone
+	}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, h.submissionOrigin(rig, decoded))
 	if applyErr != nil {
 		// Never swallowed: the copy on the host is where an operator finds what
@@ -1085,6 +1088,9 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		rest := decoded
 		rest.Submission = nil // the ready write is made above or settled, never pending
+		if h.readyBeadKeepsStatus(rig, name, beadID, issue, decoded) {
+			rest.Status = outbox.StatusDone
+		}
 		if err := outbox.Apply(store, beadID, who, beads.AcceptanceText(issue), rest, outbox.OriginTip{}); err != nil {
 			// The record keeps the writes this pass could not make pending, so
 			// the next pass makes those alone; those it made stay recorded.
@@ -1096,6 +1102,17 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 	}
 	h.recordAppliedSeatOutbox(rig, name, rec)
 	return ""
+}
+
+// readyBeadKeepsStatus reports whether a bead already waiting to land keeps its
+// status: the caller applies the outbox with StatusDone, so no deferred status
+// reaches a bead the landing worker must not skip (gt-1tljzf).
+func (h *patrolScanHost) readyBeadKeepsStatus(rig, name, beadID string, issue *beads.Issue, decoded outbox.Result) bool {
+	if decoded.Submission != nil || !beads.HasLabel(issue, land.LabelReadyToLand) {
+		return false
+	}
+	h.d.logger.Printf("sandbox seat end %s/%s: bead %s is already waiting to land, so its status is kept", rig, name, beadID)
+	return true
 }
 
 // readyStampTouch touches the rig's ready stamp, as gt done does, so an idle
