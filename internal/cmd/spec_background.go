@@ -55,6 +55,8 @@ type specSlingJob struct {
 	// runs later adds to the same run rather than starting every loss at
 	// attempt one (gt-kmkpao).
 	Contention *specdispatch.ContentionState `json:"contention,omitempty"`
+	// InheritedNote is the inheritance note the tick planned the sling with (gt-y0qnqh).
+	InheritedNote string `json:"inherited_note,omitempty"`
 }
 
 // specInFlight is a running sling as the daemon hands it to the tick: the
@@ -284,11 +286,12 @@ func specHandOffPendingSlings(env specDispatchEnv, pending []specPendingSling, r
 		if note != "" {
 			entry.Line += " (" + note + ")"
 		}
+		entry.Line += p.inheritedNote
 		report.Dispatched = append(report.Dispatched, entry)
 		report.Pending = append(report.Pending, specSlingJob{
 			Bead: p.id, Rig: p.c.Rig, Agent: p.seat.Agent, Reason: p.seat.Reason,
 			Resume: p.resume, Gone: p.gone, ShapeNote: p.shapeNote, OverrunNote: p.overrunNote,
-			LockTimeouts: p.lockTimeouts, Contention: p.contention, Run: p.c.Run,
+			LockTimeouts: p.lockTimeouts, Contention: p.contention, Run: p.c.Run, InheritedNote: p.inheritedNote,
 		})
 	}
 }
@@ -296,7 +299,7 @@ func specHandOffPendingSlings(env specDispatchEnv, pending []specPendingSling, r
 // pending is the job as the sling stage runs it.
 func (j specSlingJob) pending() specPendingSling {
 	spec := specdispatch.Spec{ID: j.Bead}
-	return specPendingSling{
+	p := specPendingSling{
 		c:            specCandidate{Spec: spec, Rig: j.Rig, Run: j.Run},
 		id:           j.Bead,
 		seat:         specdispatch.SeatChoice{Agent: j.Agent, Reason: j.Reason},
@@ -308,6 +311,8 @@ func (j specSlingJob) pending() specPendingSling {
 		contention:   j.Contention,
 		entry:        specDispatchEntry{Bead: j.Bead, Rig: j.Rig, Agent: j.Agent},
 	}
+	p.inheritedNote = j.InheritedNote
+	return p
 }
 
 // runSpecSlingJob makes one planned sling and reports it as the tick would

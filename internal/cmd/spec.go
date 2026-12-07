@@ -3495,7 +3495,8 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		// reads, was the tick: 45-70 s each in series, 2026-10-21).
 		c.order = len(pending)
 		pending = append(pending, specPendingSling{c: c, id: id, seat: seat, resume: resume, gone: gone, shapeNote: shapeNote, overrunNote: overrunNote,
-			lockTimeouts: specdispatch.LockTimeoutAttempts(latest.Metadata), contention: specContentionOf(latest.Metadata), entry: entry})
+			lockTimeouts: specdispatch.LockTimeoutAttempts(latest.Metadata), contention: specContentionOf(latest.Metadata),
+			inheritedNote: specInheritedNote(c.Spec.ID, c.Spec.Priority, read.Inherited), entry: entry})
 		slated[id] = true
 		budget.Bump(seat.Agent, budget.Now)
 	}
@@ -3700,7 +3701,10 @@ type specPendingSling struct {
 	// nil when it carried none: a loss this sling hits is one more attempt on
 	// that schedule (gt-kmkpao).
 	contention *specdispatch.ContentionState
-	entry      specDispatchEntry
+	// inheritedNote is the dry run's inheritance note, "" when the candidate
+	// inherits nothing better (gt-y0qnqh).
+	inheritedNote string
+	entry         specDispatchEntry
 }
 
 // specSlingOutcome is what one sling produced, applied to the report in
@@ -4146,6 +4150,7 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 		entry.Line += "; " + p.overrunNote
 		o.notes = append(o.notes, [2]string{specdispatch.OverrunNoteKey, p.overrunNote})
 	}
+	entry.Line += p.inheritedNote
 	o.entry = entry
 	if p.gone != "" {
 		note := fmt.Sprintf("%s%s: resume branch %s is gone from origin; dispatched fresh (gt-gzhin.3)", specDispatchNotePrefix, id, p.gone)
