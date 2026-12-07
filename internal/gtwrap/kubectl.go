@@ -101,7 +101,9 @@ type kubeLadder struct {
 // runs in the nearest existing ancestor under the pod root, and the tool is told
 // the caller's directory in GT_CALLER_CWD. A bd call that sets no BEADS_DIR, or
 // an empty one, is given the .beads directory nearest its working directory,
-// inside the town, so bd finds the same rig it did on the Mac. A credential in the
+// inside the town, so bd finds the same rig it did on the Mac; from below the town
+// root, a walk that finds only the town's .beads or none is given none, and the
+// pod's forwarder walks the pod's folders (gt-iht9t8). A credential in the
 // environment is dropped with a note, since the environment travels in the
 // kubectl argv.
 func (k Kubectl) Launch(call Call) (int, error) {
@@ -561,9 +563,12 @@ func podDir(town, root, dir string) (string, bool) {
 // to tell which rig the call runs in. A caller's BEADS_DIR that names a directory
 // is never overridden, and a working directory outside the town is left alone, so
 // the forwarder's own refusal stands. An empty BEADS_DIR names no directory, and
-// the forwarder reads it as no rig, so the walk answers it too (gt-icl6ru); every
-// entry naming the variable is dropped first, so the pod's env sees only the
-// walked value.
+// the forwarder reads it as no rig, so the walk answers it too (gt-icl6ru). A
+// call from below the town root whose walk finds only the town's own .beads, or
+// none, is sent with no BEADS_DIR and every entry naming it dropped, since the
+// Mac's copy of a rig may lack the rig's .beads while the pod holds it and the
+// town's database must not receive the call's beads (gt-iht9t8). When the walk
+// names one, its entries are dropped first, so the pod sees only the walked value.
 func (k Kubectl) settleBeadsDir(call *Call) error {
 	if call.Argv[0] != nativeBdTool {
 		return nil
@@ -582,21 +587,30 @@ func (k Kubectl) settleBeadsDir(call *Call) error {
 		}
 		kept = append(kept, entry)
 	}
-	call.Env = append(kept, beadsDirVar+"="+podBeads)
+	if podBeads != "" {
+		kept = append(kept, beadsDirVar+"="+podBeads)
+	}
+	call.Env = kept
 	return nil
 }
 
 // nearestBeadsDir walks from dir up to the town root and returns the .beads
 // directory nearest at or above it, named inside the pod, following the redirect
 // a worktree's .beads holds to the rig's beads directory (gt-8y5mcn). A
-// directory outside the town yields ok false. The town's own .beads answers a
-// walk that finds none, since the town always has beads. A .beads entry the stat
-// cannot read refuses: read as absent, it would send the call to another rig's
-// database.
+// directory outside the town yields ok false. A call from below the town root
+// whose walk finds only the town's own .beads, or none, yields ok true and an
+// empty name: the Mac's copy of the rig may lack its .beads while the pod holds
+// it, and the town's database must not receive the call's beads (gt-iht9t8). The
+// town root itself still names the town's .beads, and a walk that finds a .beads
+// below the root names that rig's. A .beads entry the stat cannot read refuses:
+// read as absent, it would send the call to another rig's database.
 func (k Kubectl) nearestBeadsDir(dir string) (string, bool, error) {
 	rel, inside, err := nearestBeadsRel(k.Town, dir, statDir(k.Stat), readFileOf(k.ReadFile))
 	if err != nil || !inside {
 		return "", inside, err
+	}
+	if (rel == "" || rel == beadsDirName) && filepath.Clean(dir) != filepath.Clean(k.Town) {
+		return "", true, nil
 	}
 	if rel == "" {
 		rel = beadsDirName

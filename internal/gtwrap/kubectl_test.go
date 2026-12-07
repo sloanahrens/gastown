@@ -1555,9 +1555,12 @@ func beadsDirsIn(argv []string) []string {
 // .beads directory nearest at or above its working directory, inside the town,
 // so the pod's bd forwarder names the rig the caller meant (gt-iy4cpy). The
 // nearest directory wins, a worktree's redirect is followed to the rig's beads
-// directory (gt-8y5mcn), the town's own .beads answers a walk that finds none, a
-// caller's BEADS_DIR is kept, an empty one is walked as if unset (gt-icl6ru), and
-// a directory outside the town gets none.
+// directory (gt-8y5mcn), a caller's BEADS_DIR is kept, an empty one is walked as
+// if unset (gt-icl6ru), and a directory outside the town gets none. A call from
+// below the town root whose walk finds only the town's own .beads, or none, gets
+// none, empty entry included, so the pod's forwarder walks the pod's folders and
+// the town's database never receives the call's beads (gt-iht9t8); the town root
+// itself keeps the town's .beads.
 func TestKubectlSettlesBeadsDir(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1566,6 +1569,8 @@ func TestKubectlSettlesBeadsDir(t *testing.T) {
 	mkdirTownDir(t, filepath.Join(town, "gastown", "crew", "nux"))
 	mkdirTownDir(t, filepath.Join(town, "gastown", "mayor", "rig", ".beads"))
 	mkdirTownDir(t, filepath.Join(town, "crew"))
+	// The Mac's copy of a rig that holds no .beads: the pod holds rehearsal/.beads.
+	mkdirTownDir(t, filepath.Join(town, "rehearsal"))
 	worktree := filepath.Join(town, "gastown", "polecats", "nux", "gastown")
 	writeRedirect(t, worktree, "../../../mayor/rig/.beads\n")
 	outside := t.TempDir()
@@ -1580,7 +1585,10 @@ func TestKubectlSettlesBeadsDir(t *testing.T) {
 		{"nearest rig", filepath.Join(town, "gastown"), nil, filepath.Join(town, "gastown", ".beads")},
 		{"nearest above", filepath.Join(town, "gastown", "crew", "nux"), nil, filepath.Join(town, "gastown", ".beads")},
 		{"worktree redirect", worktree, nil, filepath.Join(town, "gastown", "mayor", "rig", ".beads")},
-		{"town root", filepath.Join(town, "crew"), nil, filepath.Join(town, ".beads")},
+		{"town itself", town, nil, filepath.Join(town, ".beads")},
+		{"walk reaches the town root", filepath.Join(town, "crew"), nil, ""},
+		{"rig without beads", filepath.Join(town, "rehearsal"), nil, ""},
+		{"empty at rig without beads", filepath.Join(town, "rehearsal"), []string{"BEADS_DIR="}, ""},
 		{"set", filepath.Join(town, "gastown"), []string{"BEADS_DIR=" + setDir}, setDir},
 		{"empty", filepath.Join(town, "gastown"), []string{"BEADS_DIR="}, filepath.Join(town, "gastown", ".beads")},
 		{"outside", outside, nil, ""},
@@ -1600,7 +1608,7 @@ func TestKubectlSettlesBeadsDir(t *testing.T) {
 			got := beadsDirsIn(f.attached[0])
 			if tt.want == "" {
 				if len(got) != 0 {
-					t.Fatalf("argv carries BEADS_DIR entries %q; want none for a directory outside the town", got)
+					t.Fatalf("argv carries BEADS_DIR entries %q; want none", got)
 				}
 				return
 			}
@@ -1609,6 +1617,25 @@ func TestKubectlSettlesBeadsDir(t *testing.T) {
 				t.Fatalf("argv carries BEADS_DIR entries %q; want %q", got, want)
 			}
 		})
+	}
+}
+
+// TestKubectlSettlesBeadsDirNoBeadsUnderRoot: a town copy holding no .beads at
+// all sends a bd call below its root with none, since a walk that found nothing
+// names no rig and the pod's forwarder walks the pod's folders (gt-iht9t8).
+func TestKubectlSettlesBeadsDirNoBeadsUnderRoot(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	f := healthyKube()
+	exit, err := beadsTownKube(t, f, new(bytes.Buffer), town).Launch(kubeBdCall(t, filepath.Join(town, "rehearsal"), []string{"BEADS_DIR="}))
+	if exit != 0 || err != nil {
+		t.Fatalf("Launch = %d, %v; want 0, nil", exit, err)
+	}
+	if len(f.attached) != 1 {
+		t.Fatalf("attached %d commands, want 1", len(f.attached))
+	}
+	if got := beadsDirsIn(f.attached[0]); len(got) != 0 {
+		t.Fatalf("argv carries BEADS_DIR entries %q; want none", got)
 	}
 }
 
