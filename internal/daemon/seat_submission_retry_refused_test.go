@@ -47,11 +47,15 @@ func TestSeatRetryRefused(t *testing.T) {
 			f := newSeatEndFake(t)
 			seedSeatBead(t, f, "")
 			writeSeatOutbox(t, f.town, seatOutboxSubmission(), "")
-			f.origin.mergeBaseErr = errors.New("no merge base")
 			firstPass := &refusedOnceReadyClient{Client: f.agentDB}
 			f.host.openRecoveryBeads = func([]string) beads.Client { return firstPass }
 			require.True(t, strings.HasPrefix(f.host.applySeatOutbox(endRig, endPolecat, endBead), outboxReadyReason), "the first pass must keep the seat with the ready step pending")
 
+			// The retry is the pass that meets the reverting branch: the first
+			// pass met a store that refused its ready write with origin
+			// confirming the submission, so the first pass raises no refusal
+			// (gt-t1ymbo).
+			f.origin.mergeBaseErr = errors.New("no merge base")
 			f.host.openRecoveryBeads = func([]string) beads.Client { return tt.retry(f) }
 			require.Equal(t, tt.wantReason, f.host.applySeatOutbox(endRig, endPolecat, endBead))
 			issue, err := f.agentDB.Show(endBead)
