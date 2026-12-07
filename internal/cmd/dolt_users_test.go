@@ -37,6 +37,7 @@ var (
 	errUsersRead      = errors.New("server went away")
 	errUsersDatabases = errors.New("SHOW DATABASES failed")
 	errUsersGrants    = errors.New("SHOW GRANTS failed")
+	errUsersRows      = errors.New("the rows ended in an error")
 )
 
 func (r *fakeUsersReader) ReadAccounts(context.Context) ([]doltUserAccount, error) {
@@ -360,6 +361,7 @@ var (
 type usersFakeServer struct {
 	columns    []string
 	rows       [][]driver.Value
+	rowsErr    error // returned by Next once rows are spent, in place of io.EOF
 	connectErr error
 	queryErr   error
 	closed     bool
@@ -439,12 +441,13 @@ func (c *usersFakeConn) QueryContext(_ context.Context, query string, _ []driver
 	if columns == nil {
 		columns = []string{"user", "host", "authentication_string = ''"}
 	}
-	return &usersFakeRows{columns: columns, rows: c.server.rows}, nil
+	return &usersFakeRows{columns: columns, rows: c.server.rows, rowsErr: c.server.rowsErr}, nil
 }
 
 type usersFakeRows struct {
 	columns []string
 	rows    [][]driver.Value
+	rowsErr error
 	at      int
 }
 
@@ -453,6 +456,9 @@ func (r *usersFakeRows) Close() error      { return nil }
 
 func (r *usersFakeRows) Next(dest []driver.Value) error {
 	if r.at >= len(r.rows) {
+		if r.rowsErr != nil {
+			return r.rowsErr
+		}
 		return io.EOF
 	}
 	copy(dest, r.rows[r.at])
@@ -502,6 +508,18 @@ func TestDoltUsersReadsTheGatewayGrants(t *testing.T) {
 	}
 	if _, _, err := openFakeUsersReader(t, &usersFakeServer{rows: [][]driver.Value{{"gt"}}}).ReadGatewayGrants(context.Background()); err == nil {
 		t.Error("ReadGatewayGrants accepted a row that did not scan into one name")
+	}
+}
+
+// TestDoltUsersReadNamesRowsErr: a read whose rows end in an error returns that
+// error, so the gateway check treats the grants as unknown instead of reading
+// them as no database missing a grant.
+func TestDoltUsersReadNamesRowsErr(t *testing.T) {
+	t.Parallel()
+	server := &usersFakeServer{columns: []string{"name"}, rows: [][]driver.Value{{"gt"}}, rowsErr: errUsersRows}
+
+	if _, _, err := openFakeUsersReader(t, server).ReadGatewayGrants(context.Background()); !errors.Is(err, errUsersRows) {
+		t.Errorf("ReadGatewayGrants error = %v, want it to wrap %v", err, errUsersRows)
 	}
 }
 

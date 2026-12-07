@@ -23,8 +23,8 @@ const doltUsersQuery = "SELECT user, host, authentication_string = '' FROM mysql
 
 const (
 	doltGatewayUser        = "bdgw"
-	doltGatewayHost        = "%"
-	doltGatewayGrantsQuery = "SHOW GRANTS FOR '" + doltGatewayUser + "'@'" + doltGatewayHost + "'"
+	doltGatewayAccountHost = "%"
+	doltGatewayGrantsQuery = "SHOW GRANTS FOR '" + doltGatewayUser + "'@'" + doltGatewayAccountHost + "'"
 )
 
 // emptyPasswordFlag is the answer to the empty-password predicate. The server
@@ -121,7 +121,9 @@ func (r *mysqlUsersReader) ReadAccounts(ctx context.Context) ([]doltUserAccount,
 	return accounts, rows.Err()
 }
 
-// ReadGatewayGrants returns the served databases and the gateway's grant lines.
+// ReadGatewayGrants returns the served databases and the gateway's grant
+// lines. Either read failing returns an error: the caller treats the answer as
+// unknown, never as no grant missing.
 func (r *mysqlUsersReader) ReadGatewayGrants(ctx context.Context) ([]string, []string, error) {
 	databases, databasesErr := r.readNames(ctx, "SHOW DATABASES")
 	grants, grantsErr := r.readNames(ctx, doltGatewayGrantsQuery)
@@ -227,7 +229,7 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	if len(weak) > 0 {
 		return fmt.Errorf("accounts with an empty password: %s", strings.Join(weak, ", "))
 	}
-	if !slices.ContainsFunc(accounts, func(a doltUserAccount) bool { return a.User == doltGatewayUser && a.Host == doltGatewayHost }) {
+	if !slices.ContainsFunc(accounts, func(a doltUserAccount) bool { return a.User == doltGatewayUser && a.Host == doltGatewayAccountHost }) {
 		return nil
 	}
 	databases, grants, err := reader.ReadGatewayGrants(ctx)
@@ -241,7 +243,7 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	for i := range ungranted {
 		ungranted[i] = sanitizeDoltTopCell(ungranted[i])
 	}
-	return fmt.Errorf("databases with no grant for %s@%s: %s", doltGatewayUser, doltGatewayHost, strings.Join(ungranted, ", "))
+	return fmt.Errorf("databases with no grant for %s@%s: %s", doltGatewayUser, doltGatewayAccountHost, strings.Join(ungranted, ", "))
 }
 
 // townFileStatusLine is the town file line: the user the file names, or absent.
