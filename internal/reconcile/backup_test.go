@@ -33,21 +33,23 @@ func TestReconcileBackupLastGoodNewestCompleteNight(t *testing.T) {
 	t.Parallel()
 	dbs := []string{"town", "beads"}
 	n21 := time.Date(2026, 11, 21, 3, 0, 0, 0, time.UTC)
-	n22, n23 := n21.Add(24*time.Hour), n21.Add(48*time.Hour)
+	n22, n23, n24 := n21.Add(24*time.Hour), n21.Add(48*time.Hour), n21.Add(72*time.Hour)
 	older, newer := backupNight{"2026-11-21", n21, dbs}, backupNight{"2026-11-22", n22, dbs}
 	tests := []struct {
-		name string
-		tree fstest.MapFS
-		want time.Time
+		name      string
+		tree      fstest.MapFS
+		firstSeen map[string]time.Time
+		want      time.Time
 	}{
-		{"newest of two complete nights", backupTree(older, newer), n22},
-		{"a newer night missing one database is skipped", backupTree(older, newer, backupNight{"2026-11-23", n23, []string{"town"}}), n22},
-		{"a partial night is skipped", backupTree(older, newer, backupNight{"2026-11-23.partial", n23, dbs}), n22},
+		{"newest of two complete nights", backupTree(older, newer), nil, n22},
+		{"a newer night missing one database is skipped", backupTree(older, newer, backupNight{"2026-11-23", n23, []string{"town"}}), nil, n22},
+		{"a partial night is skipped", backupTree(older, newer, backupNight{"2026-11-23.partial", n23, dbs}), nil, n22},
+		{"added later", backupTree(backupNight{"2026-11-24", n24, []string{"town"}}), map[string]time.Time{"beads": n24.Add(time.Hour)}, n24},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := BackupLastGood(tt.tree, "backups", dbs)
+			got, err := BackupLastGood(tt.tree, "backups", dbs, tt.firstSeen)
 			if err != nil || !got.Equal(tt.want) {
 				t.Errorf("BackupLastGood() = %v, %v; want %v, nil", got, err, tt.want)
 			}
@@ -57,18 +59,28 @@ func TestReconcileBackupLastGoodNewestCompleteNight(t *testing.T) {
 
 func TestReconcileBackupLastGoodNoResult(t *testing.T) {
 	t.Parallel()
+	night := time.Date(2026, 11, 24, 3, 0, 0, 0, time.UTC)
+	townOnly := backupTree(backupNight{"2026-11-24", night, []string{"town"}})
 	tests := []struct {
-		name string
-		tree fs.FS
+		name      string
+		tree      fs.FS
+		firstSeen map[string]time.Time
 	}{
-		{"an empty root", backupTree()},
-		{"a root that does not exist", fstest.MapFS{}},
+		{"an empty root", backupTree(), nil},
+		{"a root that does not exist", fstest.MapFS{}, nil},
+		{"older database missing", townOnly, map[string]time.Time{"beads": night.Add(-time.Hour)}},
+		{"zero first-seen time", townOnly, map[string]time.Time{"beads": {}}},
+		{"nil map", townOnly, nil},
+		{"requires nothing", townOnly, map[string]time.Time{"town": night.Add(time.Hour), "beads": night.Add(time.Hour)}},
 	}
 	for _, tt := range tests {
-		got, err := BackupLastGood(tt.tree, "backups", []string{"town", "beads"})
-		if !errors.Is(err, ErrNoResult) || !got.IsZero() {
-			t.Errorf("%s: BackupLastGood() = %v, %v; want the zero time and ErrNoResult", tt.name, got, err)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := BackupLastGood(tt.tree, "backups", []string{"town", "beads"}, tt.firstSeen)
+			if !errors.Is(err, ErrNoResult) || !got.IsZero() {
+				t.Errorf("BackupLastGood() = %v, %v; want the zero time and ErrNoResult", got, err)
+			}
+		})
 	}
 }
 
@@ -87,7 +99,7 @@ func TestReconcileBackupLastGoodErrors(t *testing.T) {
 		{"a night whose stat fails", failingFS{MapFS: complete, noInfo: true}, []string{"town"}},
 	}
 	for _, tt := range tests {
-		got, err := BackupLastGood(tt.tree, "backups", tt.databases)
+		got, err := BackupLastGood(tt.tree, "backups", tt.databases, nil)
 		if err == nil || errors.Is(err, ErrNoResult) || !got.IsZero() {
 			t.Errorf("%s: BackupLastGood() = %v, %v; want the zero time and a plain error", tt.name, got, err)
 		}

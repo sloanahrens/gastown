@@ -198,7 +198,7 @@ func observeBackupDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInput
 	if rel == "" {
 		rel = "."
 	}
-	lastGood, err := reconcile.BackupLastGood(in.fsys, rel, databases)
+	lastGood, err := reconcile.BackupLastGood(in.fsys, rel, databases, nil)
 	return reconcile.Evaluate(duty, now, lastGood, err)
 }
 
