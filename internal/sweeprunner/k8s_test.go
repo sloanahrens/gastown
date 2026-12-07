@@ -502,13 +502,14 @@ func TestTeardownRemovesTheSyncPodButNotTheRepoClaim(t *testing.T) {
 	want := []struct {
 		resource string
 		selects  string
+		suffix   string
 	}{
 		// The sync pod is selected by the run label, so a launch that lost the
 		// create race removes no other run's pod.
-		{"pod", runLabelSelector(spec)},
-		{"job", JobName(spec)},
-		{"pod", readerName(spec)},
-		{"persistentvolumeclaim", OutClaimName(spec)},
+		{"pod", runLabelSelector(spec), ""},
+		{"job", JobName(spec), ""},
+		{"pod", readerName(spec), ""},
+		{"persistentvolumeclaim", OutClaimName(spec), "--ignore-not-found --wait=false"},
 	}
 	if len(teardown) != len(want) {
 		t.Fatalf("the plan renders %d teardown steps, want %d: %v", len(teardown), len(want), teardown)
@@ -517,6 +518,9 @@ func TestTeardownRemovesTheSyncPodButNotTheRepoClaim(t *testing.T) {
 		argv := teardown[i].Argv
 		if !slices.Contains(argv, "delete") || !slices.Contains(argv, w.resource) || !slices.Contains(argv, w.selects) {
 			t.Errorf("teardown %d runs %v, want the %s selected by %q removed", i, argv, w.resource, w.selects)
+		}
+		if w.suffix != "" && !strings.HasSuffix(strings.Join(argv, " "), "delete "+w.resource+" "+w.selects+" "+w.suffix) {
+			t.Errorf("teardown %d runs %v, want it to end %q", i, argv, "delete "+w.resource+" "+w.selects+" "+w.suffix)
 		}
 		if slices.Contains(argv, RepoClaimName(spec.Rig)) {
 			t.Errorf("teardown %d runs %v, which removes the repo claim %q every run reuses", i, argv, RepoClaimName(spec.Rig))
@@ -536,8 +540,8 @@ func TestRenderPlanSyncsTheRepoClaimFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rendering the golden spec: %v", err)
 	}
-	if len(plan.Apply) != 14 {
-		t.Fatalf("the plan applies %d steps, want the mirror's clone, its HEAD check and fetch, the repo claim, the wait out of a terminating sync pod, the sync pod, its Ready wait, the copy, the chown, its removal, the stale output claims' removal, the output claim, the cache claim and the Job: %v", len(plan.Apply), plan.Apply)
+	if len(plan.Apply) != 15 {
+		t.Fatalf("the plan applies %d steps, want the mirror's clone, its HEAD check and fetch, the repo claim, the wait out of a terminating sync pod, the sync pod, its Ready wait, the copy, the chown, its removal, the stale output claims' removal, the run's own claim's removal, the output claim, the cache claim and the Job: %v", len(plan.Apply), plan.Apply)
 	}
 
 	var repoClaim Claim
@@ -588,13 +592,13 @@ func TestRenderPlanSyncsTheRepoClaimFirst(t *testing.T) {
 	}
 
 	var outClaim Claim
-	if err := json.Unmarshal(plan.Apply[11].Stdin, &outClaim); err != nil {
+	if err := json.Unmarshal(plan.Apply[12].Stdin, &outClaim); err != nil {
 		t.Fatalf("the seventh apply is not a document: %v", err)
 	}
 	if outClaim.Metadata.Name != OutClaimName(spec) {
 		t.Errorf("the seventh apply is the claim %q, want the output claim %q", outClaim.Metadata.Name, OutClaimName(spec))
 	}
-	if string(plan.Apply[13].Stdin) != string(plan.Job.JSON()) {
+	if string(plan.Apply[14].Stdin) != string(plan.Job.JSON()) {
 		t.Errorf("the last apply does not carry the rendered Job document")
 	}
 }
@@ -707,8 +711,13 @@ func TestK8sOutputClaimIsLabelledAndStaleOnesAreDeleted(t *testing.T) {
 		t.Errorf("the output claim's labels are %v, want %v", out.Metadata.Labels, want)
 	}
 	selector := "gt.dev/kind=sweep-out,gt.dev/rig=" + spec.Rig + ",gt.dev/run!=" + runLabelValue(spec.RunID)
-	if got := strings.Join(plan.Apply[claimAt-1].Argv, " "); !strings.HasSuffix(got, "delete persistentvolumeclaim -l "+selector+" --ignore-not-found --wait=false") {
-		t.Errorf("the step before the output claim runs %q, want a delete of the rig's other output claims by %q", got, selector)
+	for off, tail := range map[int]string{
+		2: "delete persistentvolumeclaim -l " + selector + " --ignore-not-found --wait=false",
+		1: "delete persistentvolumeclaim " + OutClaimName(spec) + " --ignore-not-found --timeout=" + syncDeleteTimeout,
+	} {
+		if got := strings.Join(plan.Apply[claimAt-off].Argv, " "); !strings.HasSuffix(got, tail) {
+			t.Errorf("apply step %d runs %q, want it to end %q", claimAt-off, got, tail)
+		}
 	}
 	for _, name := range []string{RepoClaimName(spec.Rig), CacheClaimName(spec.Rig)} {
 		var c Claim

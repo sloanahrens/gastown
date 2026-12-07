@@ -1317,6 +1317,33 @@ func TestRenderPlanSyncStepFailureIsRed(t *testing.T) {
 	}
 }
 
+// TestRenderPlanOwnClaimRemovalFailureStopsTheLaunch fails the launch's removal of a
+// claim of its own run id: it stops there, applies neither document, and names the claim (gt-595q5q).
+func TestRenderPlanOwnClaimRemovalFailureStopsTheLaunch(t *testing.T) {
+	t.Parallel()
+	d, spec, st := runnerKubernetesDaemon(t, atHour(time.Now(), 15))
+	claim := sweeprunner.OutClaimName(spec)
+	cmds := &runnerFakeCmds{answer: func(argv []string) ([]byte, []byte, error) {
+		if slices.Contains(argv, "delete") && slices.Contains(argv, claim) {
+			return nil, []byte("error: the claim is still mounted by a pod\n"), errors.New("exit status 1")
+		}
+		return (&runnerCluster{t: t}).answer(argv)
+	}}
+	d.execCmd = cmds.run
+	if stage := d.tierSweepRunRunner(context.Background(), st, spec); stage.reason != tierSweepRunnerNoResult || stage.exitCode == 0 || !strings.Contains(stage.output, claim) {
+		t.Fatalf("stage = %+v, want RED naming the claim %q", stage, claim)
+	}
+	at := runnerCalls(cmds.ran, "delete", "persistentvolumeclaim", claim)
+	if len(at) == 0 {
+		t.Fatalf("the launch never removed the claim %q: %q", claim, cmds.ran)
+	}
+	for _, argv := range cmds.ran[at[0]:] {
+		if slices.Contains(strings.Fields(argv), "apply") {
+			t.Errorf("command %q applied after the claim's removal failed", argv)
+		}
+	}
+}
+
 // TestSweepMirrorWithNoRefsFailsBeforeTheFetch drives a mirror a killed clone left
 // behind (HEAD resolves to nothing): the HEAD check fails, the stage is RED naming
 // that step, and neither the fetch nor anything after it runs, so no full fetch
