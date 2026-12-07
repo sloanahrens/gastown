@@ -1621,7 +1621,7 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 		return err
 	}
 	rejectedTip := func(mrID string) (string, bool) { return rejectedTipFromMR(sub.sourceBD, mrID) }
-	return reportUnchangedSinceRejection(r.g, sourceNotes, r.issueID, baseRef, rejectedTip)
+	return reportUnchangedSinceRejection(r.g, sourceNotes, r.issueID, baseRef, rejectedTip, nil)
 }
 
 // rewriteBranchForSubmit squashes auto-save commits, then strips AI

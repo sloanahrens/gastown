@@ -71,7 +71,7 @@ func TestIntegrationReportUnchangedSinceRejection(t *testing.T) {
 	t.Parallel()
 	checkNotes := func(f rejectedReworkFixture, notes string) error {
 		tips := func(mrID string) (string, bool) { return f.rejectedSHA, mrID == "gt-wisp-v8j9" }
-		return reportUnchangedSinceRejection(git.NewGit(f.polecat), notes, "gt-0jzd5", "origin/main", tips)
+		return reportUnchangedSinceRejection(git.NewGit(f.polecat), notes, "gt-0jzd5", "origin/main", tips, nil)
 	}
 	check := func(f rejectedReworkFixture) error {
 		return checkNotes(f, rejectionNotes(f.branch, "gt-wisp-v8j9"))
