@@ -23,18 +23,39 @@ import (
 // fakeUsersReader answers a read from a scripted list. With err set, every
 // read fails instead.
 type fakeUsersReader struct {
-	accounts []doltUserAccount
-	err      error
-	closed   bool
+	accounts     []doltUserAccount
+	err          error
+	databases    []string
+	databasesErr error
+	grants       []string
+	grantsErr    error
+	grantReads   int // gateway-grant reads, so a server without bdgw reads none
+	closed       bool
 }
 
-var errUsersRead = errors.New("server went away")
+var (
+	errUsersRead      = errors.New("server went away")
+	errUsersDatabases = errors.New("SHOW DATABASES failed")
+	errUsersGrants    = errors.New("SHOW GRANTS failed")
+	errUsersRows      = errors.New("the rows ended in an error")
+)
 
 func (r *fakeUsersReader) ReadAccounts(context.Context) ([]doltUserAccount, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
 	return r.accounts, nil
+}
+
+func (r *fakeUsersReader) ReadGatewayGrants(context.Context) ([]string, []string, error) {
+	r.grantReads++
+	if r.databasesErr != nil {
+		return nil, nil, r.databasesErr
+	}
+	if r.grantsErr != nil {
+		return nil, nil, r.grantsErr
+	}
+	return r.databases, r.grants, nil
 }
 
 func (r *fakeUsersReader) Close() error {
@@ -44,7 +65,7 @@ func (r *fakeUsersReader) Close() error {
 
 // usersDeps builds deps around reader, so a test runs the command without a
 // workspace or a server.
-func usersDeps(out *bytes.Buffer, reader doltUsersReader) doltUsersDeps {
+func usersDeps(out io.Writer, reader doltUsersReader) doltUsersDeps {
 	return doltUsersDeps{
 		open: func(context.Context) (doltUsersReader, error) { return reader, nil },
 		file: func() (string, bool, error) { return "", false, nil },
@@ -117,6 +138,41 @@ func TestDoltUsersCheckPassesWhenEveryPasswordIsSet(t *testing.T) {
 	}
 	if !strings.HasSuffix(out.String(), "2 accounts, none with an empty password\n") {
 		t.Errorf("output = %q, want a summary saying no password is empty", out.String())
+	}
+}
+
+// TestDoltUsersGatewayGrants: --check reads the gateway's grants only when the
+// server holds bdgw@%, and fails on an ungranted database or a failed read.
+func TestDoltUsersGatewayGrants(t *testing.T) {
+	t.Parallel()
+	const grantGT, grantRiga = "GRANT SELECT ON `gt`.* TO `bdgw`@`%`", "GRANT SELECT ON `riga`.* TO `bdgw`@`%`"
+	root, gateway := doltUserAccount{User: "root", Host: "%"}, doltUserAccount{User: "bdgw", Host: "%"}
+	cases := []struct {
+		name      string
+		reader    *fakeUsersReader
+		want      string
+		wantReads int
+	}{
+		{"ungranted database", &fakeUsersReader{accounts: []doltUserAccount{root, gateway}, databases: []string{"gt", "riga"}, grants: []string{grantGT}}, "databases with no grant for bdgw@%: riga", 1},
+		{"every database granted", &fakeUsersReader{accounts: []doltUserAccount{root, gateway}, databases: []string{"gt", "riga"}, grants: []string{grantGT, grantRiga}}, "", 1},
+		{"no gateway account", &fakeUsersReader{accounts: []doltUserAccount{root}, databases: []string{"gt"}}, "", 0},
+		{"database list fails", &fakeUsersReader{accounts: []doltUserAccount{root, gateway}, databasesErr: errUsersDatabases}, "reading what the gateway's account may reach: SHOW DATABASES failed", 1},
+		{"grant read fails", &fakeUsersReader{accounts: []doltUserAccount{root, gateway}, grantsErr: errUsersGrants}, "reading what the gateway's account may reach: SHOW GRANTS failed", 1},
+		{"empty password first", &fakeUsersReader{accounts: []doltUserAccount{{User: "root", Host: "%", EmptyPassword: true}, gateway}, databases: []string{"gt"}}, "accounts with an empty password: root@%", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := runDoltUsers(context.Background(), usersDeps(io.Discard, tc.reader), true)
+			if tc.want == "" && err != nil {
+				t.Fatalf("--check refused a server it should pass: %v", err)
+			} else if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Errorf("error = %v, want one saying %q", err, tc.want)
+			}
+			if tc.reader.grantReads != tc.wantReads {
+				t.Errorf("gateway grant reads = %d, want %d", tc.reader.grantReads, tc.wantReads)
+			}
+		})
 	}
 }
 
@@ -305,6 +361,7 @@ var (
 type usersFakeServer struct {
 	columns    []string
 	rows       [][]driver.Value
+	rowsErr    error // returned by Next once rows are spent, in place of io.EOF
 	connectErr error
 	queryErr   error
 	closed     bool
@@ -374,7 +431,7 @@ func (c *usersFakeConn) Begin() (driver.Tx, error) {
 }
 
 func (c *usersFakeConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
-	if query != doltUsersQuery {
+	if query != doltUsersQuery && query != "SHOW DATABASES" && query != doltGatewayGrantsQuery {
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
 	if c.server.queryErr != nil {
@@ -384,12 +441,13 @@ func (c *usersFakeConn) QueryContext(_ context.Context, query string, _ []driver
 	if columns == nil {
 		columns = []string{"user", "host", "authentication_string = ''"}
 	}
-	return &usersFakeRows{columns: columns, rows: c.server.rows}, nil
+	return &usersFakeRows{columns: columns, rows: c.server.rows, rowsErr: c.server.rowsErr}, nil
 }
 
 type usersFakeRows struct {
 	columns []string
 	rows    [][]driver.Value
+	rowsErr error
 	at      int
 }
 
@@ -398,6 +456,9 @@ func (r *usersFakeRows) Close() error      { return nil }
 
 func (r *usersFakeRows) Next(dest []driver.Value) error {
 	if r.at >= len(r.rows) {
+		if r.rowsErr != nil {
+			return r.rowsErr
+		}
 		return io.EOF
 	}
 	copy(dest, r.rows[r.at])
@@ -432,6 +493,33 @@ func TestDoltUsersReadsTheAccounts(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("account %d = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// TestDoltUsersReadsTheGatewayGrants: both statements answer; a failed query or a row is an error.
+func TestDoltUsersReadsTheGatewayGrants(t *testing.T) {
+	t.Parallel()
+	ok := &usersFakeServer{columns: []string{"name"}, rows: [][]driver.Value{{"gt"}}}
+	if databases, grants, err := openFakeUsersReader(t, ok).ReadGatewayGrants(context.Background()); err != nil || len(databases) != 1 || databases[0] != "gt" || len(grants) != 1 || grants[0] != "gt" {
+		t.Errorf("ReadGatewayGrants = %v, %v, %v; want gt from each statement", databases, grants, err)
+	}
+	if _, _, err := openFakeUsersReader(t, &usersFakeServer{queryErr: errUsersRead}).ReadGatewayGrants(context.Background()); err == nil {
+		t.Error("ReadGatewayGrants accepted a failed query")
+	}
+	if _, _, err := openFakeUsersReader(t, &usersFakeServer{rows: [][]driver.Value{{"gt"}}}).ReadGatewayGrants(context.Background()); err == nil {
+		t.Error("ReadGatewayGrants accepted a row that did not scan into one name")
+	}
+}
+
+// TestDoltUsersReadNamesRowsErr: a read whose rows end in an error returns that
+// error, so the gateway check treats the grants as unknown instead of reading
+// them as no database missing a grant.
+func TestDoltUsersReadNamesRowsErr(t *testing.T) {
+	t.Parallel()
+	server := &usersFakeServer{columns: []string{"name"}, rows: [][]driver.Value{{"gt"}}, rowsErr: errUsersRows}
+
+	if _, _, err := openFakeUsersReader(t, server).ReadGatewayGrants(context.Background()); !errors.Is(err, errUsersRows) {
+		t.Errorf("ReadGatewayGrants error = %v, want it to wrap %v", err, errUsersRows)
 	}
 }
 

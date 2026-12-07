@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -14,11 +15,17 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// doltUsersQuery is the one statement the command issues. It asks the server to
+// doltUsersQuery is the accounts statement. It asks the server to
 // compare each authentication string with the empty string, so the string
 // itself never leaves the server and cannot reach this process's memory, its
 // output or its logs.
 const doltUsersQuery = "SELECT user, host, authentication_string = '' FROM mysql.user ORDER BY user, host"
+
+const (
+	doltGatewayUser        = "bdgw"
+	doltGatewayAccountHost = "%"
+	doltGatewayGrantsQuery = "SHOW GRANTS FOR '" + doltGatewayUser + "'@'" + doltGatewayAccountHost + "'"
+)
 
 // emptyPasswordFlag is the answer to the empty-password predicate. The server
 // types the comparison TINY and go-sql-driver/mysql (textRows.readRow, packets.go
@@ -69,15 +76,16 @@ func doltUserAccountName(a doltUserAccount) string {
 	return sanitizeDoltTopCell(a.User) + "@" + sanitizeDoltTopCell(a.Host)
 }
 
-// doltUsersReader reads the server's accounts. ReadAccounts returns one entry
+// doltUsersReader reads the server's accounts and grants. ReadAccounts returns one entry
 // per account, or an error: an empty slice with a nil error means the server
 // answered with no account, which the caller refuses.
 type doltUsersReader interface {
 	ReadAccounts(ctx context.Context) ([]doltUserAccount, error)
+	ReadGatewayGrants(ctx context.Context) (databases, grants []string, err error)
 	Close() error
 }
 
-// mysqlUsersReader reads mysql.user over one MySQL connection.
+// mysqlUsersReader reads the server over one MySQL connection.
 type mysqlUsersReader struct {
 	db *sql.DB
 }
@@ -111,6 +119,33 @@ func (r *mysqlUsersReader) ReadAccounts(ctx context.Context) ([]doltUserAccount,
 		accounts = append(accounts, account)
 	}
 	return accounts, rows.Err()
+}
+
+// ReadGatewayGrants returns the served databases and the gateway's grant
+// lines. Either read failing returns an error: the caller treats the answer as
+// unknown, never as no grant missing.
+func (r *mysqlUsersReader) ReadGatewayGrants(ctx context.Context) ([]string, []string, error) {
+	databases, databasesErr := r.readNames(ctx, "SHOW DATABASES")
+	grants, grantsErr := r.readNames(ctx, doltGatewayGrantsQuery)
+	return databases, grants, errors.Join(databasesErr, grantsErr)
+}
+
+// readNames returns one name per row of query, failing a row it cannot read as one.
+func (r *mysqlUsersReader) readNames(ctx context.Context, query string) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", query, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, errors.New("a row did not scan into a single name")
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }
 
 func (r *mysqlUsersReader) Close() error { return r.db.Close() }
@@ -158,10 +193,8 @@ type doltUsersDeps struct {
 
 // runDoltUsers prints one line per account, the town file line and a summary.
 // With check set it also returns an error naming every account whose password
-// is empty, which makes gt exit 1. A server it cannot reach, a read that fails,
-// no account at all, a town file it cannot read and a write that fails each
-// return an error before or instead of an account list: a list that is missing
-// or partial would read as a complete one.
+// is empty and, when the gateway's account exists, every served database it has
+// no grant on; a read or a write that fails is an error too.
 func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	reader, err := deps.open(ctx)
 	if err != nil {
@@ -193,10 +226,24 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 			weak = append(weak, doltUserAccountName(a))
 		}
 	}
-	if len(weak) == 0 {
+	if len(weak) > 0 {
+		return fmt.Errorf("accounts with an empty password: %s", strings.Join(weak, ", "))
+	}
+	if !slices.ContainsFunc(accounts, func(a doltUserAccount) bool { return a.User == doltGatewayUser && a.Host == doltGatewayAccountHost }) {
 		return nil
 	}
-	return fmt.Errorf("accounts with an empty password: %s", strings.Join(weak, ", "))
+	databases, grants, err := reader.ReadGatewayGrants(ctx)
+	if err != nil {
+		return fmt.Errorf("reading what the gateway's account may reach: %w", err)
+	}
+	ungranted := doltUngrantedDatabases(databases, grants)
+	if len(ungranted) == 0 {
+		return nil
+	}
+	for i := range ungranted {
+		ungranted[i] = sanitizeDoltTopCell(ungranted[i])
+	}
+	return fmt.Errorf("databases with no grant for %s@%s: %s", doltGatewayUser, doltGatewayAccountHost, strings.Join(ungranted, ", "))
 }
 
 // townFileStatusLine is the town file line: the user the file names, or absent.
@@ -293,9 +340,10 @@ counts the accounts and the empty passwords among them.
 The command asks the server to compare each authentication string with the
 empty string, so the string itself is never read, printed or logged.
 
-With --check the command exits 1 when any account has an empty password, and
-the error names those accounts. Use it before exposing the server, or after a
-change to its accounts.
+With --check the command exits 1 when any account has an empty password or,
+when the server holds the gateway's bdgw@% account, when a served database has
+no grant for it; the error names the accounts or the databases. Use it before
+exposing the server, or after a change to its accounts or grants.
 
 The command only reads. It never changes an account, a password or a grant.
 
@@ -308,5 +356,5 @@ Example:
 }
 
 func init() {
-	doltUsersCmd.Flags().BoolVar(&doltUsersCheck, "check", false, "exit 1 when any account has an empty password")
+	doltUsersCmd.Flags().BoolVar(&doltUsersCheck, "check", false, "exit 1 when any account has an empty password, or a served database has no grant for bdgw@%")
 }
