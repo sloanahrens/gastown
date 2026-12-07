@@ -533,8 +533,9 @@ func TestReadMaintenanceRequest(t *testing.T) {
 	}
 }
 
-// A request the tick cannot answer is removed and the tick runs as scheduled;
-// an inactive patrol answers it failed rather than leaving the job waiting.
+// A request the tick cannot answer is removed and the tick runs as if there
+// were none; an inactive patrol answers it failed rather than leaving the job
+// waiting.
 func TestMaintenanceRequestMalformedOrPatrolInactive(t *testing.T) {
 	t.Parallel()
 
@@ -555,9 +556,9 @@ func TestMaintenanceRequestMalformedOrPatrolInactive(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("malformed request still there: %v", err)
 		}
-		// As if there were none: the window's own cycle still runs.
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Errorf("gc calls = %q, want hq — the tick must run as if there were no request", got)
+		// As if there were none: a tick with no request starts no cycle.
+		if len(f.gcCalls) != 0 {
+			t.Errorf("gc calls = %q — the tick must start no cycle without a request", f.gcCalls)
 		}
 		if _, err := os.Stat(resultPath(dir)); !os.IsNotExist(err) {
 			t.Errorf("a malformed request was answered with a result")

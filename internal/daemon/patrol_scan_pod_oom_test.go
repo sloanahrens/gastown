@@ -68,6 +68,20 @@ func TestPatrolScanPodOOM(t *testing.T) {
 	}
 }
 
+// TestPatrolScanPodOOMReadBudget: one host allows three pod reads and then refuses; a new host allows again (gt-bn9vu8).
+func TestPatrolScanPodOOMReadBudget(t *testing.T) {
+	t.Parallel()
+	first, next := &patrolScanHost{}, &patrolScanHost{}
+	for i, want := range []bool{true, true, true, false, false} {
+		if got := first.allowPodOOMRead(); got != want {
+			t.Fatalf("read %d on one host: allowPodOOMRead() = %v, want %v", i+1, got, want)
+		}
+	}
+	if !next.allowPodOOMRead() {
+		t.Fatal("a new host refused its first read")
+	}
+}
+
 // TestPatrolScanPodOOMReadsOncePerKill: one pod read per recorded kill (gt-locdrl).
 func TestPatrolScanPodOOMReadsOncePerKill(t *testing.T) {
 	t.Parallel()

@@ -65,6 +65,14 @@ type recordReapOpts struct {
 
 const recordReapSession = "gt-capable"
 
+// fakePodReadOn gives h a pod read that reports a gone pod without running
+// kubectl: a session probe error sends the walk to that read for its OOM row,
+// and the unit tier starts no real command (gt-6b66ix).
+func fakePodReadOn(h *patrolScanHost) {
+	h.podOOMRun = func([]string) ([]byte, error) { return nil, nil }
+	h.podOOMGetenv = func(string) string { return "" }
+}
+
 func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 	t.Helper()
 	town := t.TempDir()
@@ -125,16 +133,18 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 	}
 	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&r.logs, "", 0), tmux: tm, clock: clk,
 		openRecoveryBeads: openRecoveryBeads, openWorkBeads: func([]string, time.Duration) workBeadReader { return agents }}
-	r.host = &patrolScanHost{d: d, openRecoveryBeads: openRecoveryBeads, sandboxExists: func(gateway, name string) (bool, error) {
-		r.asked = append(r.asked, gateway+"|"+name)
-		return o.exists, o.existsErr
-	}, sandboxStatus: func(string, string) (sandbox.Status, error) {
-		// A running sandbox: the phase question never reaches a real gateway.
-		return sandbox.Status{Phase: "Ready"}, nil
-	}, sandboxEndedMarker: func(gateway, name string) (bool, error) {
-		r.markerAsked = append(r.markerAsked, gateway+"|"+name)
-		return o.marker, o.markerErr
-	}, noSandboxDeleterLinked: o.noDeleter}
+	r.host = &patrolScanHost{d: d, openRecoveryBeads: openRecoveryBeads,
+		sandboxExists: func(gateway, name string) (bool, error) {
+			r.asked = append(r.asked, gateway+"|"+name)
+			return o.exists, o.existsErr
+		}, sandboxStatus: func(string, string) (sandbox.Status, error) {
+			// A running sandbox: the phase question never reaches a real gateway.
+			return sandbox.Status{Phase: "Ready"}, nil
+		}, sandboxEndedMarker: func(gateway, name string) (bool, error) {
+			r.markerAsked = append(r.markerAsked, gateway+"|"+name)
+			return o.marker, o.markerErr
+		}, noSandboxDeleterLinked: o.noDeleter}
+	fakePodReadOn(r.host)
 	// The outbox copy never reaches a real gateway: the seam writes a result
 	// file into the copy directory, as the real copy does for a seat that wrote
 	// one, and records the order against the deleter.
@@ -1062,6 +1072,7 @@ func TestPatrolScanSandboxRecordsKeepsEverythingWhenTmuxErrors(t *testing.T) {
 		},
 		sandboxRecordBudget: 10,
 	}
+	fakePodReadOn(h)
 
 	h.patrolScanSandboxRecords()
 

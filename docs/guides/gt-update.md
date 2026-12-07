@@ -22,8 +22,8 @@ saying whether it will run and why. A daemon running as a pod
 launching the roll — done, deferred, failed or timed out, the outcome is
 logged and the roll launches either way — so its plan reads none of the host's
 Dolt state and plans the maintenance step not to run. While the reconciler is
-off or shadow, the step starts nothing and reads done, and the maintenance
-window path runs the maintenance.
+off or shadow, the step starts nothing and reads done, and no maintenance cycle
+starts: the reconciler is the trigger for the nightly maintenance.
 `--dry-run` stops after the plan.
 
 | Step | What it does | When it skips |
@@ -191,8 +191,10 @@ gt daemon restart
 ```
 
 Switching `enabled` to false hands the decision back: `rebuild_gt` makes install
-decisions again, and the maintenance window tick starts the nightly cycle in its
-own window (`patrols.scheduled_maintenance.window`).
+decisions again, and the reconciler starts the nightly maintenance cycle when a
+maintenance duty is due — the configured window
+(`patrols.scheduled_maintenance.window`, the old `03:00` schedule) no longer
+starts it.
 
 ### In a pod: the roll starts as a Job
 
