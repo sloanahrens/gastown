@@ -620,10 +620,10 @@ func LoadDaemonPatrolConfig(path string) (*DaemonPatrolConfig, error) {
 }
 
 // loadDaemonPatrolConfig is LoadDaemonPatrolConfig with the warnings it emits
-// on a bad overrun guard or story points value written to warn. The daemon's
-// own reader (ReadPatrolConfig) goes through here, so a typo in a duration or
-// line-count setting is reported each time the config is read rather than
-// silently replaced by the default.
+// on a bad overrun guard or story points value, and on the retired update
+// window, written to warn. The daemon's own reader (ReadPatrolConfig) goes
+// through here, so a typo in a duration or line-count setting is reported each
+// time the config is read rather than silently replaced by the default.
 func loadDaemonPatrolConfig(path string, warn io.Writer) (*DaemonPatrolConfig, error) {
 	data, label, err := readConfigFile(path)
 	if err != nil {
@@ -662,7 +662,8 @@ func SaveDaemonPatrolConfig(path string, config *DaemonPatrolConfig) error {
 
 // validateDaemonPatrolConfigIdentity checks the type and version: all a load
 // requires, since a bad scheduled_stop_after, gate_allowance,
-// split_added_lines or story_points.lint_budget_max_lines loads with a warning.
+// split_added_lines or story_points.lint_budget_max_lines loads with a warning,
+// as does the retired patrols.update.window.
 func validateDaemonPatrolConfigIdentity(c *DaemonPatrolConfig) error {
 	if c.Type != "daemon-patrol-config" && c.Type != "" {
 		return fmt.Errorf("%w: expected type 'daemon-patrol-config', got '%s'", ErrInvalidType, c.Type)

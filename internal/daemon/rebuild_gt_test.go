@@ -1179,7 +1179,7 @@ func TestUpdateTriggerEnabledHelper(t *testing.T) {
 		{"unconfigured", nil, false},
 		{"disabled", updatePatrolConfig(&agentconfig.UpdateConfig{Enabled: false}), false},
 		{"enabled", updatePatrolConfig(&agentconfig.UpdateConfig{Enabled: true}), true},
-		{"enabled with an invalid config", updatePatrolConfig(&agentconfig.UpdateConfig{Enabled: true, Window: "3am"}), false},
+		{"enabled with an invalid config", updatePatrolConfig(&agentconfig.UpdateConfig{Enabled: true, MinInterval: "soon"}), false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

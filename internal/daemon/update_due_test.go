@@ -11,7 +11,6 @@ import (
 
 var testUpdateSettings = config.UpdateSettings{
 	Enabled:     true,
-	WindowHour:  3,
 	MinInterval: 3 * time.Hour,
 	MaxRuntime:  2 * time.Hour,
 }
@@ -386,7 +385,7 @@ func TestUpdateNeverDueUnderStandbyRunningPendingOrDisabled(t *testing.T) {
 		facts      UpdateFacts
 		wantReason string
 	}{
-		{"disabled", config.UpdateSettings{WindowHour: 3, MinInterval: 3 * time.Hour, MaxRuntime: 2 * time.Hour}, dueFacts, "disabled"},
+		{"disabled", config.UpdateSettings{MinInterval: 3 * time.Hour, MaxRuntime: 2 * time.Hour}, dueFacts, "disabled"},
 		{"standby", testUpdateSettings, UpdateFacts{Standby: "operator hold", MainMoved: true, Waiting: 1, LastEnded: now.Add(-4 * time.Hour)}, "operator hold"},
 		{"running", testUpdateSettings, UpdateFacts{Running: true, MainMoved: true, Waiting: 1, LastEnded: now.Add(-4 * time.Hour)}, "in progress"},
 		{"install pending", testUpdateSettings, UpdateFacts{InstallPending: true, MainMoved: true, Waiting: 1, LastEnded: now.Add(-4 * time.Hour)}, "install"},

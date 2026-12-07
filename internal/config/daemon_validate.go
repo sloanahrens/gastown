@@ -92,9 +92,9 @@ func ValidateDaemonPatrolConfig(c *DaemonPatrolConfig) error {
 		}
 	}
 	if u := c.Patrols.Update; u != nil {
-		// Settings is the parse the daemon's trigger runs, refusing the window
-		// and both durations. It names the patrols.update.<key> path; the
-		// operator edits daemon.patrols.update.<key> in settings/config.json.
+		// Settings is the parse the daemon's trigger runs, refusing both
+		// durations. It names the patrols.update.<key> path; the operator
+		// edits daemon.patrols.update.<key> in settings/config.json.
 		if _, err := u.Settings(); err != nil {
 			return fmt.Errorf("daemon.%w", err)
 		}
