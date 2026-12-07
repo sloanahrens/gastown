@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/runnerroll"
 	"github.com/steveyegge/gastown/internal/update"
 	"github.com/steveyegge/gastown/internal/workspace"
@@ -403,8 +404,10 @@ type clusterRollApplier struct {
 	// rolloutWait bounds each Deployment's rollout status wait.
 	rolloutWait time.Duration
 	out         io.Writer
-	// notes takes the recorded-flags line, printed before the hold; nil prints
-	// nothing, so a test that does not set it sees the roll's output unchanged.
+	// notes takes the recorded-flags line and, when the flags' polecat image is
+	// replaced, the line naming both references, printed before the hold; nil
+	// prints nothing, so a test that does not set it sees the roll's output
+	// unchanged.
 	notes io.Writer
 }
 
@@ -428,8 +431,9 @@ func (a clusterRollApplier) Wired() error {
 }
 
 // manifests is the one render the run applies: the flags the last live render
-// recorded, the image values file and the secrets manifest, built the way drift
-// builds them. runTownClusterRoll calls it once and passes the result to the
+// recorded with the image values' polecat image in place of the recorded one,
+// the image values file and the secrets manifest, built the way drift builds
+// them otherwise. runTownClusterRoll calls it once and passes the result to the
 // diff, the apply and the ready wait. A document the roll does not apply refuses
 // the render here, before the hold is taken.
 func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
@@ -449,6 +453,29 @@ func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 	// shows which file it read and how old it was in its first line (gt-06mbjc).
 	if a.notes != nil && a.render.stat != nil {
 		fmt.Fprintln(a.notes, recordedFlagsNote(recordPath, a.render.stat))
+	}
+	// The update Job moves the image values without rewriting the recorded flags,
+	// so the roll renders the values' polecat reference, the image the daemon's
+	// test sweep runs, in place of the stale one the flags name (gt-3rpebl).
+	if flags.polecatImage != "" {
+		// An empty recorded directory defaults the way the render's does.
+		dir := flags.dir
+		if strings.TrimSpace(dir) == "" {
+			dir = filepath.Join(root, "gastown")
+		}
+		pair, ok, err := imagevalues.LoadIn(dir)
+		if err != nil {
+			return k8sdaemon.Manifests{}, fmt.Errorf("the recorded flags name the polecat image %s, but the image values under %s cannot be read: %w", flags.polecatImage, dir, err)
+		}
+		if !ok {
+			return k8sdaemon.Manifests{}, fmt.Errorf("the recorded flags name the polecat image %s, but %s holds no image pair to read one from: run gt update images first", flags.polecatImage, imagevalues.PathIn(dir))
+		}
+		if pair.Polecat != flags.polecatImage {
+			if a.notes != nil {
+				fmt.Fprintf(a.notes, "the recorded flags name the polecat image %s, and the image values name %s: the roll renders the image values' reference\n", flags.polecatImage, pair.Polecat)
+			}
+			flags.polecatImage = pair.Polecat
+		}
 	}
 	// The record is under the root this function just found, so the values
 	// assembly takes that same root rather than a second lookup.
