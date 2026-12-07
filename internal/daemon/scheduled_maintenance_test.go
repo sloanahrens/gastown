@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +217,35 @@ func TestMaintenanceWindow(t *testing.T) {
 	}
 	if got := maintenanceWindow(config); got != "03:00" {
 		t.Errorf("expected 03:00, got %q", got)
+	}
+}
+
+// A config that still sets the retired window key loads and names it; the
+// tick's warning says the reconciler starts the cycle and the window still
+// bounds disk maintenance, not that the key has no effect (gt-e17res).
+func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
+	t.Parallel()
+	var cfg DaemonPatrolConfig
+	if err := agentconfig.DecodeJSONFile("daemon.json", []byte(`{"type":"daemon-patrol-config","version":1,"patrols":{"scheduled_maintenance":{"enabled":true,"window":"03:00"}}}`), &cfg); err != nil {
+		t.Fatalf("decoding a config that sets window: %v", err)
+	}
+	if keys := deprecatedMaintenanceKeys(&cfg); !slices.Contains(keys, "window") {
+		t.Errorf("deprecatedMaintenanceKeys = %v, want window", keys)
+	}
+	if keys := deprecatedMaintenanceKeys(maintenanceWindowAt("")); slices.Contains(keys, "window") {
+		t.Errorf("a config without window names it: %v", keys)
+	}
+
+	d, logs := gcTestDaemon(t)
+	withGCFakes(t, d).sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+	d.patrolConfig = &cfg
+	requestedTick(t, d)
+	out := logs.String()
+	if strings.Contains(out, "have no effect") {
+		t.Errorf("warning still says the window has no effect:\n%s", out)
+	}
+	if !strings.Contains(out, "the reconciler starts it") || !strings.Contains(out, "bounds disk maintenance") {
+		t.Errorf("warning does not say the reconciler starts the cycle and the window bounds disk maintenance:\n%s", out)
 	}
 }
 

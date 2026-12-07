@@ -1136,16 +1136,14 @@ func (c *OverrunGuardConfig) SplitAddedLinesOrOff() int {
 //
 //	gt config set maintenance.window 03:00
 //
-// In the window the daemon runs CALL dolt_gc('--full') on each database that
-// is due: weekly, or sooner when its old generation grew more than 20% since
-// its last gc (internal/daemon/maintenance_gc.go). The schedule is fixed by
-// policy (gt-8z769.3); only the window is configurable.
+// The reconciler starts a cycle when a duty is due; the window no longer
+// starts it, and the schedule is fixed by policy (gt-8z769.3).
 type ScheduledMaintenanceConfig struct {
 	// Enabled controls whether scheduled maintenance runs.
 	Enabled bool `json:"enabled"`
 
-	// Window is the time of day to start maintenance (e.g., "03:00").
-	// Uses 24-hour format HH:MM in local time.
+	// Window no longer starts the cycle (the reconciler does); it still bounds
+	// disk maintenance and stays parsed, in 24-hour HH:MM local time (gt-e17res).
 	Window string `json:"window,omitempty"`
 
 	// ArchiveDir is where the history archive writes each database's new
