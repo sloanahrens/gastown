@@ -660,6 +660,12 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 	// Only ~/gt/CLAUDE.md (town-root identity anchor) exists on disk.
 	// Full context is injected ephemerally by `gt prime` at session start.
 
+	// A tracked source repo's adopted .beads needs its metadata.json before
+	// InitRig picks its folder (gt-tcxp3f).
+	if err := claimRootBeads(doltserver.EnsureMetadataForBeadsDir, m.townRoot, rigPath, opts.Name); err != nil {
+		return nil, fmt.Errorf("claiming the rig's beads directory: %w", err)
+	}
+
 	// Create server-side database for this rig BEFORE initializing beads.
 	// InitBeads runs bd init --server which writes metadata.json, but the actual
 	// database in .dolt-data/ must exist first for bd config commands to work.
