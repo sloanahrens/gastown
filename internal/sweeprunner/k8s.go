@@ -377,9 +377,11 @@ type EmptyDirVolumeSource struct{}
 // is still active, because every run of the rig reads the one repo claim.
 // Apply then creates the repo claim, fills it through a short-lived root sync pod
 // (cleared, copied into, chowned to the runner, removed), and only then removes the
-// rig's other runs' output claims and creates this run's output claim, the cache claim and the Job. The teardown removes the sync
-// pod, the Job, the reader pod and the output claim, in that order, and never the
-// repo claim or the cache claim, which every run reuses. Poll reports when the
+// rig's other runs' output claims, removes any claim left under this run's own id and
+// waits for that removal, and creates this run's output claim, the cache claim and the
+// Job. The teardown removes the sync pod, the Job, the reader pod and the output claim,
+// in that order, without waiting for the claim's removal, and never the repo claim or
+// the cache claim, which every run reuses. Poll reports when the
 // run has ended and copies its result and its per-unit logs out of the output
 // claim onto the host; the caller reads the host copy, and runs the teardown
 // after that read.
@@ -462,8 +464,11 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// output claim is abandoned. --wait=false: one an old pod still
 			// mounts is removed when that pod ends and never holds the launch.
 			{Argv: kubectlArgv(spec, "delete", "persistentvolumeclaim", "-l", kindLabelKey+"="+sweepOutKind+","+rigLabelKey+"="+rigLabelValue(spec.Rig)+","+runLabelKey+"!="+runLabelValue(spec.RunID), "--ignore-not-found", "--wait=false")},
+			// A claim of this run's own name may still be going away: remove it and
+			// wait, so the apply below never lands on it; a pod still holding it fails.
+			{Argv: kubectlArgv(spec, "delete", "persistentvolumeclaim", claim.Metadata.Name, "--ignore-not-found", "--timeout="+syncDeleteTimeout)},
 			// The claim the Job writes its result to goes before the Job, which
-			// has nothing to write to otherwise.
+			// has nothing to write to otherwise; the delete above cleared it.
 			{Argv: kubectlArgv(spec, "apply", "-f", "-"), Stdin: claim.JSON()},
 			// The cache claim goes before the Job, which mounts it. It is applied
 			// and never removed: a run leaves the caches warm for the next one.
@@ -480,9 +485,9 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// The reader pod mounts the claim, so it goes before the claim does.
 			{Argv: kubectlArgv(spec, "delete", "pod", reader.Metadata.Name, "--ignore-not-found"), Teardown: true},
 			// The run's output claim is the caller's to create and its teardown
-			// removes it: a Job-only teardown leaves every run's claim behind
-			// (gt-7zy61).
-			{Argv: kubectlArgv(spec, "delete", "persistentvolumeclaim", claim.Metadata.Name, "--ignore-not-found"), Teardown: true},
+			// removes it (gt-7zy61). --wait=false: a pod still mounting it
+			// completes the removal, so the teardown never waits for it (gt-595q5q).
+			{Argv: kubectlArgv(spec, "delete", "persistentvolumeclaim", claim.Metadata.Name, "--ignore-not-found", "--wait=false"), Teardown: true},
 		},
 		Poll: &Poll{
 			Status: Step{Argv: kubectlArgv(spec, "get", "job", job.Metadata.Name, "-o", `jsonpath={.status.conditions[?(@.status=="True")].type}`)},

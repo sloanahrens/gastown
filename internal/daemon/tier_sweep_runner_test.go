@@ -1317,6 +1317,33 @@ func TestRenderPlanSyncStepFailureIsRed(t *testing.T) {
 	}
 }
 
+// TestRenderPlanOwnClaimRemovalFailureStopsTheLaunch fails the launch's removal of a
+// claim of its own run id: it stops there, applies neither document, and names the claim (gt-595q5q).
+func TestRenderPlanOwnClaimRemovalFailureStopsTheLaunch(t *testing.T) {
+	t.Parallel()
+	d, spec, st := runnerKubernetesDaemon(t, atHour(time.Now(), 15))
+	claim := sweeprunner.OutClaimName(spec)
+	cmds := &runnerFakeCmds{answer: func(argv []string) ([]byte, []byte, error) {
+		if slices.Contains(argv, "delete") && slices.Contains(argv, claim) {
+			return nil, []byte("error: the claim is still mounted by a pod\n"), errors.New("exit status 1")
+		}
+		return (&runnerCluster{t: t}).answer(argv)
+	}}
+	d.execCmd = cmds.run
+	if stage := d.tierSweepRunRunner(context.Background(), st, spec); stage.reason != tierSweepRunnerNoResult || stage.exitCode == 0 || !strings.Contains(stage.output, claim) {
+		t.Fatalf("stage = %+v, want RED naming the claim %q", stage, claim)
+	}
+	at := runnerCalls(cmds.ran, "delete", "persistentvolumeclaim", claim)
+	if len(at) == 0 {
+		t.Fatalf("the launch never removed the claim %q: %q", claim, cmds.ran)
+	}
+	for _, argv := range cmds.ran[at[0]:] {
+		if slices.Contains(strings.Fields(argv), "apply") {
+			t.Errorf("command %q applied after the claim's removal failed", argv)
+		}
+	}
+}
+
 // TestSweepMirrorWithNoRefsFailsBeforeTheFetch drives a mirror a killed clone left
 // behind (HEAD resolves to nothing): the HEAD check fails, the stage is RED naming
 // that step, and neither the fetch nor anything after it runs, so no full fetch
@@ -1862,10 +1889,11 @@ func TestTierSweepRunnerKubernetesTeardown(t *testing.T) {
 			lastCopy := copies[len(copies)-1]
 			deletes := runnerCalls(cmds.ran, "delete")
 			// The sync stage removes its pod itself, the launch removes the rig's
-			// stale output claims, and the teardown removes the sync pod again
-			// with --ignore-not-found along with the rest.
-			if len(deletes) != 6 {
-				t.Fatalf("removals = %d, want the sync stage's, the stale claims' and the teardown's four: %q", len(deletes), cmds.ran)
+			// stale output claims and a claim left under this run's own name, and
+			// the teardown removes the sync pod again with --ignore-not-found
+			// along with the rest.
+			if len(deletes) != 7 {
+				t.Fatalf("removals = %d, want the sync stage's, the stale claims', the run's own claim's and the teardown's four: %q", len(deletes), cmds.ran)
 			}
 			teardown := deletes[len(deletes)-4:]
 			for i, word := range []string{"pod", "job", "pod", "persistentvolumeclaim"} {
@@ -1902,19 +1930,20 @@ func TestTierSweepRunnerKubernetesRedAndTornDown(t *testing.T) {
 		failSyncCreate bool
 		failApply      int
 		// wantDeletes is the teardown's four removals, plus the sync stage's
-		// own removal and the stale output claims' when the launch reached them.
+		// own removal, the stale output claims' and the run's own claim's when
+		// the launch reached them.
 		wantDeletes int
 	}{
-		{name: "the Job ended with no result", status: "Failed", noResult: true, wantDeletes: 6},
-		{name: "the status cannot be read", statusErr: true, wantDeletes: 6},
-		{name: "the copy succeeds and writes nothing", status: "Complete", skipWrite: true, wantDeletes: 6},
-		{name: "the copy fails", status: "Complete", failCopy: true, wantDeletes: 6},
-		{name: "the reader pod never becomes ready", status: "Complete", failWait: true, wantDeletes: 6},
+		{name: "the Job ended with no result", status: "Failed", noResult: true, wantDeletes: 7},
+		{name: "the status cannot be read", statusErr: true, wantDeletes: 7},
+		{name: "the copy succeeds and writes nothing", status: "Complete", skipWrite: true, wantDeletes: 7},
+		{name: "the copy fails", status: "Complete", failCopy: true, wantDeletes: 7},
+		{name: "the reader pod never becomes ready", status: "Complete", failWait: true, wantDeletes: 7},
 		{name: "the repo claim cannot be applied", status: "Complete", failApply: 1, wantDeletes: 4},
 		{name: "the sync pod already exists", status: "Complete", failSyncCreate: true, wantDeletes: 4},
-		{name: "the output claim cannot be applied", status: "Complete", failApply: 2, wantDeletes: 6},
-		{name: "the Job cannot be applied", status: "Complete", failApply: 3, wantDeletes: 6},
-		{name: "the reader pod cannot be applied", status: "Complete", failApply: 4, wantDeletes: 6},
+		{name: "the output claim cannot be applied", status: "Complete", failApply: 2, wantDeletes: 7},
+		{name: "the Job cannot be applied", status: "Complete", failApply: 3, wantDeletes: 7},
+		{name: "the reader pod cannot be applied", status: "Complete", failApply: 4, wantDeletes: 7},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1943,7 +1972,7 @@ func TestTierSweepRunnerKubernetesRedAndTornDown(t *testing.T) {
 			// The teardown's four removals run whether or not the launch got as
 			// far as its own sync-pod removal.
 			if n := len(runnerCalls(cmds.ran, "delete")); n != tc.wantDeletes {
-				t.Errorf("removals = %d, want %d, the teardown's four and the sync stage's own when the launch reached it: %q", n, tc.wantDeletes, cmds.ran)
+				t.Errorf("removals = %d, want %d, the teardown's four, the sync stage's own, the stale claims' and the run's own claim's when the launch reached them: %q", n, tc.wantDeletes, cmds.ran)
 			}
 		})
 	}
@@ -1975,8 +2004,8 @@ func TestTierSweepRunnerKubernetesStatusReadRetried(t *testing.T) {
 	if !strings.Contains(stage.output, "integration GREEN passed=66") {
 		t.Errorf("stage output does not carry the copied verdict:\n%s", stage.output)
 	}
-	if n := len(runnerCalls(cmds.ran, "delete")); n != 6 {
-		t.Errorf("removals = %d, want the sync pod, the Job, the reader pod and the claim once the result was read, plus the sync stage's own removal and the stale claims': %q", n, cmds.ran)
+	if n := len(runnerCalls(cmds.ran, "delete")); n != 7 {
+		t.Errorf("removals = %d, want the sync pod, the Job, the reader pod and the claim once the result was read, plus the sync stage's own removal, the stale claims' and the run's own claim's: %q", n, cmds.ran)
 	}
 }
 
@@ -2363,15 +2392,20 @@ func TestTierSweepRunnerKubernetesCycleEndsDuringCollect(t *testing.T) {
 	if stage.reason != "" {
 		t.Errorf("stage reason = %q, want none: a cycle that ended the wait learned nothing about the tree", stage.reason)
 	}
-	// The sync stage removed its own pod while filling the claim; the run's Job
-	// and its output claim must stay for the next cycle to adopt.
+	// The sync stage removed its own pod while filling the claim, and the launch
+	// removes a claim left under the run's own name before it applies its own; the
+	// run's Job and the claim the launch applied must stay for the next cycle to
+	// adopt, so the teardown's own-claim removal (--wait=false) must not run.
 	for _, argv := range cmds.ran {
 		fields := strings.Fields(argv)
 		if !slices.Contains(fields, "delete") {
 			continue
 		}
-		if slices.Contains(fields, "job") || slices.Contains(fields, sweeprunner.OutClaimName(spec)) {
-			t.Errorf("the run's objects were removed on a cycle that only ended the wait: %q", argv)
+		if slices.Contains(fields, "job") {
+			t.Errorf("the run's Job was removed on a cycle that only ended the wait: %q", argv)
+		}
+		if slices.Contains(fields, sweeprunner.OutClaimName(spec)) && slices.Contains(fields, "--wait=false") {
+			t.Errorf("the run's output claim was removed on a cycle that only ended the wait: %q", argv)
 		}
 	}
 }
