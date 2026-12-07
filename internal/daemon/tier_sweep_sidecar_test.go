@@ -39,6 +39,7 @@ func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 		{name: "a dind container not started is early", runStderr: `error: unable to upgrade connection: container not found ("dind")`},
 		{name: "a pod that already succeeded is done", runStderr: "error: cannot exec into a container in a completed pod; current phase is Succeeded"},
 		{name: "a missing runner container is still a failure", runStderr: `error: unable to upgrade connection: container not found ("runner")`, wantErr: "runner"},
+		{name: "a runner container that has stopped is early", runStderr: "error: unable to upgrade connection: rpc error: code = Unknown desc = container not running (6f4c9a)"},
 		{name: "an unparsable read stores nothing", stdout: "usage_usec nope\n", wantErr: "usage_usec is not an integer"},
 		{name: "an unwritable run directory stores nothing", stdout: good, missingDir: true, wantErr: "no such file or directory"},
 	} {
@@ -95,9 +96,9 @@ func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 }
 
 // TestTierSweepSidecarEarly: a failed dind cgroup read is early or done for the
-// three shapes the progress read also treats that way, and a failure for the
-// runner container's own message, a refused connection and the upgrade phrase
-// alone (gt-vg7y6r).
+// four shapes the progress read also treats that way, and a failure for the
+// runner container's own missing-container message, a refused connection and the
+// upgrade phrase alone (gt-vg7y6r, gt-tujo6s).
 func TestTierSweepSidecarEarly(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -108,7 +109,10 @@ func TestTierSweepSidecarEarly(t *testing.T) {
 		{name: "a pod with no host yet is early", stderr: "error: unable to upgrade connection: pod p does not have a host assigned", want: true},
 		{name: "a dind container not started is early", stderr: `error: unable to upgrade connection: container not found ("dind")`, want: true},
 		{name: "a pod that already succeeded is done", stderr: "error: cannot exec into a container in a completed pod; current phase is Succeeded", want: true},
+		{name: "a runner container that has stopped is early", stderr: "error: unable to upgrade connection: rpc error: code = Unknown desc = container not running (6f4c9a)", want: true},
 		{name: "a runner container's missing container is a failure", stderr: `error: unable to upgrade connection: container not found ("runner")`},
+		{name: "the container-not-running phrase alone is a failure", stderr: "error: container not running (6f4c9a)"},
+		{name: "the two container-not-running phrases on separate lines are a failure", stderr: "error: unable to upgrade connection\nerror: container not running (6f4c9a)"},
 		{name: "a refused connection is a failure", stderr: "error: dial tcp 10.0.0.1:10250: connect: connection refused"},
 		{name: "the upgrade phrase alone is a failure", stderr: "error: unable to upgrade connection: forbidden"},
 	} {
