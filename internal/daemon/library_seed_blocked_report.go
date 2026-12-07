@@ -8,10 +8,12 @@ const librarySeedBlockedKey = "library-seed:blocked"
 
 // reportLibrarySeedBlocked raises one item, with a log line, when a sandbox
 // profile sets cache_libraries but the disk_maintenance patrol is off or not in
-// apply mode, and clears it once the seed can run. A profile read that fails is
+// apply mode, and clears it once the seed can run. runDiskMaintenance calls it
+// at most once per cache trim interval, patrol on or off, and only when it has
+// something to say or the item is open to clear. A profile read that fails is
 // logged and changes no item: an unanswered read is not a town that seeds
-// nothing. A failed send is logged. Nothing calls it yet (the call from
-// runDiskMaintenance is a later bead).
+// nothing. A failed send is logged. It is the only writer of
+// librarySeedBlockedKey.
 func (d *Daemon) reportLibrarySeedBlocked(ctx context.Context) {
 	profiles, err := d.diskMaintenanceSeams().sandboxes()
 	if err != nil {
