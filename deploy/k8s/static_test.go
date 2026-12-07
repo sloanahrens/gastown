@@ -88,6 +88,8 @@ func TestStaticObjectsDocuments(t *testing.T) {
 		{"priority-classes.yaml", sched, "PriorityClass", "gt-ci", "", true, false},
 		{"drift-rbac.yaml", rbac, "ClusterRole", driftReaderRole, "", true, false},
 		{"drift-rbac.yaml", rbac, "ClusterRoleBinding", driftReaderRole, "", true, false},
+		{"drift-rbac.yaml", rbac, "ClusterRole", driftUpdateRole, "", true, false},
+		{"drift-rbac.yaml", rbac, "ClusterRoleBinding", driftUpdateRole, "", true, false},
 		{"deployer-rbac.yaml", rbac, "Role", deployerApplyRole, deployerNamespace, false, false},
 		{"deployer-rbac.yaml", rbac, "RoleBinding", deployerApplyRole, deployerNamespace, false, false},
 		{"deployer-rbac.yaml", rbac, "ClusterRole", deployerPolicyRole, "", true, false},
