@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -14,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/steveyegge/gastown/internal/scheduler/capacity"
 	"github.com/steveyegge/gastown/internal/townhealth"
@@ -1892,6 +1895,9 @@ type SandboxProfile struct {
 	// PVC. Validate refuses it on a docker profile (the Docker cache path is
 	// closed).
 	KubernetesCacheClaim string `json:"kubernetes_cache_claim,omitempty"`
+	// CacheLibraries names the libraries the cache claim holds; nil means no
+	// library seeding. Validate requires a KubernetesCacheClaim with it.
+	CacheLibraries *SandboxCacheLibraries `json:"cache_libraries,omitempty"`
 	// BeadAccess is where the seat's task lives: Validate accepts "" and files
 	// only, since every sandbox seat is files mode (gt-v25tch).
 	BeadAccess string `json:"bead_access,omitempty"`
@@ -1910,6 +1916,13 @@ type SandboxProfile struct {
 	RuntimeClass  string              `json:"runtime_class,omitempty"`  // e.g. "gvisor"
 	Requests      *SandboxResources   `json:"requests,omitempty"`       // agent container CPU and memory requests
 	Limits        *SandboxResources   `json:"limits,omitempty"`         // agent container CPU and memory limits
+}
+
+// SandboxCacheLibraries is the set of Go modules a kubernetes profile's cache
+// claim holds: the proxy they come from and the module paths under gt.local/.
+type SandboxCacheLibraries struct {
+	Proxy   string   `json:"proxy"`   // an http or https URL with no user or password
+	Modules []string `json:"modules"` // module paths under gt.local/; at least one
 }
 
 // SandboxToleration is one Kubernetes toleration a sandbox pod carries.
@@ -1990,7 +2003,8 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 // a k8s cache is a separate design), and a kubernetes profile may name a
 // KubernetesCacheClaim that is a DNS-1123 name, which a docker profile may not
 // (gt-jofne). The kubernetes scheduling fields are refused on a docker profile
-// and checked for the pod and resources the gateway accepts.
+// and checked for the pod and resources the gateway accepts. CacheLibraries
+// needs a claim, gt.local/ modules and a credential-free http or https proxy.
 func (p SandboxProfile) Validate(name string) error {
 	if p.Image == "" {
 		return fmt.Errorf("sandboxes.%s.image: required", name)
@@ -2052,6 +2066,44 @@ func (p SandboxProfile) Validate(name string) error {
 		}
 	default:
 		return fmt.Errorf("sandboxes.%s.driver %q: want docker or kubernetes", name, p.Driver)
+	}
+	if p.CacheLibraries != nil {
+		return p.validateCacheLibraries(name)
+	}
+	return nil
+}
+
+// cacheLibrariesModulePrefix is the prefix every seeded module path carries.
+const cacheLibrariesModulePrefix = "gt.local/"
+
+// validCacheLibrariesModule reports whether m is a clean path under the prefix
+// with no whitespace and no "@" (gt-rms7ma).
+func validCacheLibrariesModule(m string) bool {
+	return strings.HasPrefix(m, cacheLibrariesModulePrefix) && path.Clean(m) == m &&
+		!strings.ContainsFunc(m, unicode.IsSpace) && !strings.Contains(m, "@")
+}
+
+// validateCacheLibraries checks p.CacheLibraries for the profile name. The
+// proxy stays out of every error so a password in it never reaches a log.
+func (p SandboxProfile) validateCacheLibraries(name string) error {
+	libs := p.CacheLibraries
+	if p.KubernetesCacheClaim == "" {
+		return fmt.Errorf("sandboxes.%s.cache_libraries: requires kubernetes_cache_claim; name the claim the libraries seed, or remove cache_libraries", name)
+	}
+	if len(libs.Modules) == 0 {
+		return fmt.Errorf("sandboxes.%s.cache_libraries.modules: required; list at least one module under %s", name, cacheLibrariesModulePrefix)
+	}
+	for i, m := range libs.Modules {
+		if !validCacheLibrariesModule(m) {
+			return fmt.Errorf("sandboxes.%s.cache_libraries.modules[%d] %q: want a module path under %s", name, i, m, cacheLibrariesModulePrefix)
+		}
+	}
+	u, err := url.Parse(libs.Proxy)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("sandboxes.%s.cache_libraries.proxy: want an http or https URL", name)
+	}
+	if u.User != nil {
+		return fmt.Errorf("sandboxes.%s.cache_libraries.proxy: want a URL with no user or password; move the credential out of the profile", name)
 	}
 	return nil
 }
