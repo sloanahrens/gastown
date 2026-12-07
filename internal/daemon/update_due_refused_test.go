@@ -12,7 +12,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/update"
-	"github.com/steveyegge/gastown/internal/version"
 )
 
 // TestPreRollGuardHoldsTheRefusedPair drives the heartbeat's update block with
@@ -23,8 +22,8 @@ import (
 func TestPreRollGuardHoldsTheRefusedPair(t *testing.T) {
 	t.Parallel()
 
-	// setUpdateSource reports this commit as the installed build, so it is the
-	// target a run would install.
+	// makeUpdateEventDue reports this commit as main's tip, so it is the target
+	// a run would install, and makes the event rule due.
 	const installed = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const otherCommit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	const refusal = "preflight pair: no digest for the daemon image"
@@ -38,7 +37,7 @@ func TestPreRollGuardHoldsTheRefusedPair(t *testing.T) {
 		{
 			name:         "no record leaves the decision as it was",
 			wantLaunches: 1,
-			wantLog:      "due (nightly",
+			wantLog:      "due (main moved",
 		},
 		{
 			name: "a record naming no refusal leaves the decision as it was",
@@ -46,7 +45,7 @@ func TestPreRollGuardHoldsTheRefusedPair(t *testing.T) {
 				Current: update.ImagePair{Daemon: "daemon:old", Polecat: "polecat:old", Commit: otherCommit},
 			},
 			wantLaunches: 1,
-			wantLog:      "due (nightly",
+			wantLog:      "due (main moved",
 		},
 		{
 			name: "a different pair commit is due as before",
@@ -55,7 +54,7 @@ func TestPreRollGuardHoldsTheRefusedPair(t *testing.T) {
 				RefusedReason: refusal,
 			},
 			wantLaunches: 1,
-			wantLog:      "due (nightly",
+			wantLog:      "due (main moved",
 		},
 		{
 			name: "the refused pair is not due",
@@ -75,7 +74,7 @@ func TestPreRollGuardHoldsTheRefusedPair(t *testing.T) {
 				Enabled: true,
 				Window:  "03:00",
 			})
-			setUpdateSource(t, d)
+			makeUpdateEventDue(t, d, installed)
 			if tt.record != nil {
 				ledger := update.FileImageLedger{Dir: update.Dir(d.config.TownRoot)}
 				if err := ledger.Write(*tt.record); err != nil {
@@ -316,7 +315,7 @@ func TestPreRollGuardAnUnreadableLedgerFirstRead(t *testing.T) {
 				t.Fatalf("launches = %d, want 1: no refusal was ever read, so nothing remembers one (log %q)", *launches, logs.String())
 			}
 			for _, want := range []string{
-				"update: due (nightly",
+				"update: due (main moved",
 				"update: the image ledger could not be read",
 			} {
 				if !strings.Contains(logs.String(), want) {
@@ -367,19 +366,16 @@ func TestPreRollGuardAnotherGuardStillHoldsOnADamagedLedger(t *testing.T) {
 	}
 }
 
-// newRefusedLedgerDaemon builds a trigger test daemon whose installed build is
-// installed, so a run would install that commit, and returns the path of the
-// image record the update command writes.
+// newRefusedLedgerDaemon builds a trigger test daemon whose main tip is
+// installed, so a run would install that commit and the event rule makes it
+// due, and returns the path of the image record the update command writes.
 func newRefusedLedgerDaemon(t *testing.T, installed string) (*Daemon, *bytes.Buffer, *int, string) {
 	t.Helper()
 	d, logs, launches, _ := newUpdateTriggerTestDaemon(t, &config.UpdateConfig{
 		Enabled: true,
 		Window:  "03:00",
 	})
-	createUpdateSource(t, d.config.TownRoot)
-	d.rebuildGTStaleFn = func(string) *version.StaleBinaryInfo {
-		return &version.StaleBinaryInfo{RepoCommit: installed}
-	}
+	makeUpdateEventDue(t, d, installed)
 	return d, logs, launches, filepath.Join(update.Dir(d.config.TownRoot), "images.json")
 }
 
@@ -413,7 +409,7 @@ func TestPreRollGuardARepairedLedgerRestoresTheHold(t *testing.T) {
 	d, logs, launches, path := newRefusedLedgerDaemon(t, installed)
 	writeImageRecordFile(t, path, "{")
 
-	// The damaged record turns the hold off, so the nightly window launches.
+	// The damaged record turns the hold off, so the event rule launches.
 	d.triggerUpdate()
 	if *launches != 1 {
 		t.Fatalf("launches after the damaged record = %d, want 1 (log %q)", *launches, logs.String())

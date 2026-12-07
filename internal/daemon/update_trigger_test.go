@@ -28,13 +28,13 @@ import (
 	"github.com/steveyegge/gastown/internal/version"
 )
 
-// updateTriggerTestTime is inside a 03:00 window, so the nightly rule alone
-// makes an enabled trigger due when nothing stands in its way.
-var updateTriggerTestTime = time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
+// updateTriggerTestTime is 12:00, outside the 03:00 window, so a trigger is due
+// here only by the event rule.
+var updateTriggerTestTime = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 
 // newUpdateTriggerTestDaemon builds a Daemon whose town is a temp dir and
-// whose update block is enabled inside the nightly window. The launcher is a
-// counter: nothing starts a process.
+// whose update block is enabled. The launcher is a counter: nothing starts a
+// process.
 func newUpdateTriggerTestDaemon(t *testing.T, cfg *config.UpdateConfig) (*Daemon, *bytes.Buffer, *int, *string) {
 	t.Helper()
 	town := t.TempDir()
@@ -71,17 +71,17 @@ func TestUpdateTriggerLaunchesWhenDue(t *testing.T) {
 		Enabled: true,
 		Window:  "03:00",
 	})
-	setUpdateSource(t, d)
+	makeUpdateEventDue(t, d, "")
 
 	d.triggerUpdate()
 
 	if *launches != 1 {
 		t.Fatalf("launches = %d, want exactly one", *launches)
 	}
-	if !strings.Contains(*reason, "nightly") {
-		t.Errorf("launch reason = %q, want it to name the nightly rule", *reason)
+	if !strings.Contains(*reason, "main moved") {
+		t.Errorf("launch reason = %q, want it to name the event rule", *reason)
 	}
-	if got := logs.String(); !strings.Contains(got, "update: due (nightly") || !strings.Contains(got, "launching gt update") {
+	if got := logs.String(); !strings.Contains(got, "update: due (main moved") || !strings.Contains(got, "launching gt update") {
 		t.Errorf("log = %q, want the due line naming the rule and the launch", got)
 	}
 }
@@ -192,7 +192,7 @@ func TestUpdateTriggerStaysQuiet(t *testing.T) {
 			Enabled: true,
 			Window:  "03:00",
 		})
-		setUpdateSource(t, d)
+		makeUpdateEventDue(t, d, "")
 		d.triggerUpdate()
 		// The fake clock has not moved: this is the next heartbeat, seconds
 		// after the launch, before the job's first state could land.
@@ -479,7 +479,7 @@ func TestUpdateFactsRefusesAnUnknownOutcome(t *testing.T) {
 }
 
 // A failed or aborted run on main's current target holds the heartbeat's
-// launch until main moves or a run succeeds, for the nightly rule as well.
+// launch until main moves or a run succeeds, under the event rule as well.
 func TestUpdateTriggerHoldsAFailedRunOnMainsTarget(t *testing.T) {
 	t.Parallel()
 
@@ -504,10 +504,7 @@ func TestUpdateTriggerHoldsAFailedRunOnMainsTarget(t *testing.T) {
 				Enabled: true,
 				Window:  "03:00",
 			})
-			createUpdateSource(t, d.config.TownRoot)
-			d.rebuildGTStaleFn = func(string) *version.StaleBinaryInfo {
-				return &version.StaleBinaryInfo{RepoCommit: main}
-			}
+			makeUpdateEventDue(t, d, main)
 			// The hold reads main's tip from origin, which is main here.
 			d.updateRemoteRun = (&updateRemoteFake{output: main + "\trefs/heads/main\n"}).run
 			store := update.Store{Dir: update.Dir(d.config.TownRoot)}
@@ -848,8 +845,8 @@ func TestUpdateFactsRemoteFailureLogsOnTransitions(t *testing.T) {
 }
 
 // A town with no gt source checkout has no main to read and no build to
-// install, so the trigger launches nothing even inside the nightly window: the
-// missing checkout is the reason, not a failed run holding an unknown main.
+// install, so the trigger launches nothing at any hour: the missing checkout is
+// the reason, not a failed run holding an unknown main.
 // The reason is logged once, so an operator sees the hold without a line on
 // every heartbeat.
 func TestUpdateTriggerDoesNotLaunchWithoutASource(t *testing.T) {
@@ -909,25 +906,34 @@ func TestUpdateTriggerReportsARepeatedHoldAfterALaunch(t *testing.T) {
 		Enabled: true,
 		Window:  "03:00",
 	})
-	setUpdateSource(t, d)
-	// Noon is outside the 03:00 window and main is current: nothing is due.
-	noon := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
-	d.clock = clockwork.NewFakeClockAt(noon)
+	source := createUpdateSource(t, d.config.TownRoot)
+	f := useGitfake(t, d)
+	f.InitRepo(t, source)
+	build := f.Commit(t, source, "main", "installed build", map[string]string{"a.txt": "a\n"})
+	moved := false
+	d.rebuildGTStaleFn = func(string) *version.StaleBinaryInfo {
+		return &version.StaleBinaryInfo{IsStale: moved, BinaryCommit: build, RepoCommit: build}
+	}
+
+	// Main is current: nothing is due.
 	d.triggerUpdate()
 	d.triggerUpdate()
 	if got := strings.Count(logs.String(), "nothing due"); got != 1 {
 		t.Fatalf("quiet lines = %d, want one for a reason that stands; log = %q", got, logs.String())
 	}
 
-	// The window opens and the launch retires the quiet reason.
-	d.clock = clockwork.NewFakeClockAt(updateTriggerTestTime)
+	// Main moves with a landing waiting: the launch retires the quiet reason.
+	moved = true
+	appendWaitingLanding(t, d)
 	d.triggerUpdate()
 	if *launches != 1 {
-		t.Fatalf("launches = %d, want one inside the nightly window", *launches)
+		t.Fatalf("launches = %d, want one while main is moved and a landing waits", *launches)
 	}
 
-	// The same hold returns that day and is reported again.
-	d.clock = clockwork.NewFakeClockAt(noon)
+	// Main comes back to the build once the launch's suppression has passed and
+	// the same hold returns, reported again.
+	moved = false
+	d.clock = clockwork.NewFakeClockAt(updateTriggerTestTime.Add(updateLaunchSuppression + time.Minute))
 	d.triggerUpdate()
 	if got := strings.Count(logs.String(), "nothing due"); got != 2 {
 		t.Errorf("quiet lines = %d, want the hold reported again after a launch; log = %q", got, logs.String())
@@ -953,8 +959,46 @@ func TestUpdateIsRegisteredAsALifecycleStep(t *testing.T) {
 	t.Fatal("heartbeatSteps has no step named \"update\"")
 }
 
+// makeUpdateEventDue gives d's town a checkout whose installed build is behind
+// main with a landing the build does not contain, so the event rule alone makes
+// an update due at any hour. repoCommit is main's tip the stale check reports;
+// empty means the installed build's own commit.
+func makeUpdateEventDue(t *testing.T, d *Daemon, repoCommit string) {
+	t.Helper()
+	source := createUpdateSource(t, d.config.TownRoot)
+	makeUpdateEventDueIn(t, d, useGitfake(t, d), source, repoCommit)
+}
+
+// makeUpdateEventDueIn is makeUpdateEventDue over a gitfake world the caller
+// already opened and whose checkout is the gt source at source.
+func makeUpdateEventDueIn(t *testing.T, d *Daemon, world *gitfake.Fake, source, repoCommit string) {
+	t.Helper()
+	world.InitRepo(t, source)
+	build := world.Commit(t, source, "main", "installed build", map[string]string{"a.txt": "a\n"})
+	if repoCommit == "" {
+		repoCommit = build
+	}
+	d.rebuildGTStaleFn = func(string) *version.StaleBinaryInfo {
+		return &version.StaleBinaryInfo{IsStale: true, BinaryCommit: build, RepoCommit: repoCommit}
+	}
+	appendWaitingLanding(t, d)
+}
+
+// appendWaitingLanding records a landing the installed build does not contain,
+// so the event rule has a landing waiting to deploy.
+func appendWaitingLanding(t *testing.T, d *Daemon) {
+	t.Helper()
+	lf, err := land.RigLandingsFile(d.config.TownRoot, "gastown")
+	if err != nil {
+		t.Fatalf("RigLandingsFile: %v", err)
+	}
+	if err := lf.Append(land.LandingRecord{BeadID: "waiting", LandedCommit: unknownCommit, LandedAt: updateTriggerTestTime}); err != nil {
+		t.Fatalf("append waiting landing: %v", err)
+	}
+}
+
 // setUpdateSource gives d's town a gt source checkout whose build is current
-// with main, so a launch is the nightly rule's decision alone.
+// with main, so nothing is due.
 func setUpdateSource(t *testing.T, d *Daemon) {
 	t.Helper()
 	createUpdateSource(t, d.config.TownRoot)
@@ -1115,7 +1159,7 @@ func TestUpdateTriggerBacksOffARefusedLaunch(t *testing.T) {
 		attempts++
 		return errors.New("refused")
 	}
-	setUpdateSource(t, d)
+	makeUpdateEventDue(t, d, "")
 
 	d.triggerUpdate()
 	// The next heartbeat is seconds later, with the launcher still refusing.
@@ -1336,7 +1380,7 @@ func TestUpdateLauncherBuildsADetachedCommand(t *testing.T) {
 		t.Error("the command was started; buildUpdateLaunch must only build it")
 	}
 
-	wantLog := filepath.Join(update.Dir(town), "launch-20260310T033000Z.log")
+	wantLog := filepath.Join(update.Dir(town), "launch-20260310T120000Z.log")
 	if logFile.Name() != wantLog {
 		t.Errorf("launch log = %q, want %q", logFile.Name(), wantLog)
 	}

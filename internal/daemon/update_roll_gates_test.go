@@ -23,16 +23,14 @@ import (
 func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 	t.Parallel()
 	now := updateTriggerTestTime
-	// A run that started before today's window opened and ended long ago: the
-	// nightly rule is due, and no hold but the one a row sets applies.
+	// A run that started a day ago and ended long ago: the event rule is due,
+	// and no hold but the one a row sets applies.
 	idle := update.State{
 		RunID:     "run-1",
 		StartedAt: now.Add(-24 * time.Hour),
 		EndedAt:   now.Add(-24*time.Hour + time.Minute),
 		Outcome:   update.OutcomeOK,
 	}
-	recentEnd := idle
-	recentEnd.EndedAt = now.Add(-30 * time.Minute)
 	// A run that started just now: a run open a day would be an overrun, which
 	// raises its own escalation on the daemon's clock and is not this hold.
 	running := idle
@@ -74,11 +72,6 @@ func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 			name:       "an unreadable Job list holds the roll",
 			listErr:    errors.New("the server refused the list"),
 			wantReason: "the update Jobs cannot be read",
-		},
-		{
-			name:       "a run that ended inside min_interval holds the roll",
-			state:      &recentEnd,
-			wantReason: "inside min_interval",
 		},
 		{
 			name: "a red tip holds the roll, though no red-main bead names it",
@@ -162,5 +155,25 @@ func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 			// {tip} stands for main's tip, a sha the rig makes at run time.
 			assert.Contains(t, r.logs.String(), strings.ReplaceAll(tt.wantReason, "{tip}", green[:12]))
 		})
+	}
+}
+
+// TestUpdateRollHoldMinInterval drives the min_interval hold directly. At
+// updateTriggerTestTime updateDue answers "nothing due" for a run that ended
+// inside min_interval, so the heartbeat never reaches updateRollHold; this test
+// reads the hold at its own seam.
+func TestUpdateRollHoldMinInterval(t *testing.T) {
+	t.Parallel()
+
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	settings, ok := r.d.updateSettings()
+	if !ok {
+		t.Fatal("updateSettings did not parse the enabled update block")
+	}
+	got := r.d.updateRollHold(updateTriggerTestTime, settings, UpdateFacts{
+		LastEnded: updateTriggerTestTime.Add(-30 * time.Minute),
+	}, "gastown")
+	if !strings.Contains(got, "inside min_interval") {
+		t.Errorf("hold = %q, want it to name min_interval", got)
 	}
 }
