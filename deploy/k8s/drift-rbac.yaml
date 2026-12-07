@@ -46,6 +46,8 @@ rules:
     resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
     verbs: ["get", "list"]
 ---
+# Both service accounts that run the compare are bound: the daemon's, which runs
+# the drift patrol, and gt-update's in gt, which runs the render-drift check.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
@@ -57,4 +59,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: daemon
+    namespace: gt
+  - kind: ServiceAccount
+    name: gt-update
     namespace: gt
