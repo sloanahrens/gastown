@@ -17,15 +17,17 @@ type Engine struct {
 
 // SquashSteps returns the "squash" step, which swaps the copy and judges the
 // run, and the "after-swap" step, which records main into kept for the gc step.
+// The squash step returns the run result beside its error, so the record keeps
+// the before-state a failed run had read.
 func SquashSteps(e Engine, kept *doltsquash.Before) []Step {
 	return []Step{
 		{Name: "squash", Do: func(ctx context.Context) (any, error) {
 			r, err := e.Squash(ctx)
 			if err != nil {
-				return nil, err
+				return r, err
 			}
 			if err := JudgeSquash(r); err != nil {
-				return nil, err
+				return r, err
 			}
 			return r, nil
 		}},
