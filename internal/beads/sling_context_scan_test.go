@@ -47,6 +47,11 @@ func TestSlingContextSearchDirs_TownRigsAndMayorRigsOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The mayor clone is a store the scan must return, so its .beads holds the
+	// metadata.json a real workspace does.
+	if err := os.WriteFile(filepath.Join(town, "beads", "mayor", "rig", ".beads", "metadata.json"), []byte(`{"dolt_database":"beads"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	writeTownRegistry(t, town, "beads", "gastown", "norig")
 
 	got, err := SlingContextSearchDirs(town)
@@ -106,6 +111,11 @@ func TestSlingContextSearchDirsSkipsMayorRigWithoutBeads(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(town, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// hasstore's mayor clone is a store the scan must return, so its .beads
+	// holds the metadata.json a real workspace does.
+	if err := os.WriteFile(filepath.Join(town, "hasstore", "mayor", "rig", ".beads", "metadata.json"), []byte(`{"dolt_database":"hasstore"}`), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	writeTownRegistry(t, town, "hasstore", "nostore")
 
