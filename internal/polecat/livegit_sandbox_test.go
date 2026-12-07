@@ -96,6 +96,83 @@ func judgeGoneIn(w *world, worktreePath, rigRoot, pushedBranch string) LiveGitSt
 	return sandboxSeatHostGitState(w.opener(), SandboxSeatGitState("", false, nil, "sb"), worktreePath, rigRoot, pushedBranch)
 }
 
+// hostHeadAtAnotherOriginBranch is the rictus/gt-4hzvlj shape (gt-dah9j9): the
+// host worktree stands at the head of origin's pushed branch, while the
+// recorded branch's origin tip is a different commit.
+func hostHeadAtAnotherOriginBranch(t *testing.T) (*world, string, string, string) {
+	t.Helper()
+	w, dir, branch := sandboxHostRepo(t)
+	const recorded = "polecat/toast/gt-a+y"
+	w.SetRef(t, dir, "refs/remotes/origin/"+recorded, w.rev(t, dir, "refs/heads/main"))
+	return w, dir, branch, recorded
+}
+
+// A gone sandbox seat whose host worktree HEAD is the head of an origin branch
+// holds no unpushed work: origin already has those commits, so a resume or nuke
+// is not blocked (gt-dah9j9). A HEAD no origin branch holds, a failed origin
+// listing, an unreadable HEAD, and a dirty worktree each still block.
+func TestSandboxSeatGoneHeadOnAnOriginBranch(t *testing.T) {
+	t.Parallel()
+	unreadable := func(w *world) gitOpener {
+		return gitOpener{open: func(dir string) gitRepo { return headUnreadableRepo{w.OpenBranchRepo(dir)} }}
+	}
+	for _, tc := range []struct {
+		name         string
+		prep         func(t *testing.T, w *world, dir, branch string)
+		opener       func(w *world) gitOpener
+		wantUnpushed int
+		wantDirty    bool
+	}{
+		{name: "a HEAD another origin branch holds reads zero unpushed"},
+		{
+			name: "a HEAD no origin branch holds keeps its count",
+			prep: func(t *testing.T, w *world, dir, branch string) {
+				w.DeleteRef(t, filepath.Join(filepath.Dir(dir), "origin"), "refs/heads/"+branch)
+			},
+			wantUnpushed: 1,
+		},
+		{
+			name: "a failed origin listing keeps the count",
+			prep: func(t *testing.T, w *world, dir, branch string) {
+				w.RemoveRepo(t, filepath.Join(filepath.Dir(dir), "origin"))
+			},
+			wantUnpushed: 1,
+		},
+		{name: "an unreadable HEAD keeps the count", opener: unreadable, wantUnpushed: 1},
+		{
+			name: "a dirty worktree still reads dirty",
+			prep: func(t *testing.T, w *world, dir, branch string) {
+				if err := os.WriteFile(filepath.Join(dir, "churn.txt"), []byte("churn\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantDirty: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w, dir, branch, recorded := hostHeadAtAnotherOriginBranch(t)
+			if tc.prep != nil {
+				tc.prep(t, w, dir, branch)
+			}
+			o := w.opener()
+			if tc.opener != nil {
+				o = tc.opener(w)
+			}
+			st := sandboxSeatHostGitState(o, SandboxSeatGitState("", false, nil, "sb"), dir, "", recorded)
+			if st.Source != GitStateSourceLive {
+				t.Fatalf("Source = %q, want live (reason %q)", st.Source, st.FailedReason)
+			}
+			if st.UnpushedCommits != tc.wantUnpushed {
+				t.Errorf("UnpushedCommits = %d, want %d", st.UnpushedCommits, tc.wantUnpushed)
+			}
+			if st.Dirty != tc.wantDirty {
+				t.Errorf("Dirty = %v, want %v", st.Dirty, tc.wantDirty)
+			}
+		})
+	}
+}
+
 // A gone sandbox seat is judged from its host worktree: commits whose patches
 // are already on the pushed branch are not unique work, a unique commit is
 // counted, and every way the comparison can fail is unknown rather than clean
@@ -224,6 +301,9 @@ func TestSandboxSeatGitStateGoneSandboxJudgesTheHostWorktree(t *testing.T) {
 	t.Run("the default-branch fallback still counts unique work", func(t *testing.T) {
 		t.Parallel()
 		w, dir, branch := sandboxHostRepo(t)
+		// The branch is gone from origin too: nothing origin holds is this
+		// commit, so the fallback to the default branch counts it (gt-dah9j9).
+		w.DeleteRef(t, filepath.Join(filepath.Dir(dir), "origin"), "refs/heads/"+branch)
 		w.DeleteRef(t, dir, "refs/remotes/origin/"+branch)
 		st := judgeGone(w, dir, branch)
 		if st.Source != GitStateSourceLive || st.UnpushedCommits != 1 {
