@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/sandbox"
 )
 
-const resultPresentScript = `if test -e "` + sandboxOutboxDir + `/` + sandboxOutboxResult + `"; then echo present; else echo absent; fi`
+const resultPresentScript = `if test -f "` + sandboxOutboxDir + `/` + sandboxOutboxResult + `"; then echo present; else echo absent; fi`
 
 // SandboxOutboxResultPresent reports whether name's outbox holds result.json
 // (gt-h7ft58); a failed exec or other answer is an error, never absent.
