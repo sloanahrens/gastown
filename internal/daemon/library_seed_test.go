@@ -1,0 +1,115 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/polecat/cachevol"
+)
+
+const (
+	librarySeedStateVerb  = "get job " + cachevol.DefaultLibraryJobName + " -n " + cacheTrimNamespace + " -o json"
+	librarySeedLogVerb    = "logs job/" + cachevol.DefaultLibraryJobName + " -n " + cacheTrimNamespace + " -c libs --tail=1"
+	librarySeedDeleteVerb = "delete job " + cachevol.DefaultLibraryJobName + " -n " + cacheTrimNamespace + " --ignore-not-found --wait=true --timeout=60s"
+	// librarySeedAbsent is kubectl's answer for a Job the cluster does not hold.
+	librarySeedAbsent = `Error from server (NotFound): jobs.batch "` + cachevol.DefaultLibraryJobName + `" not found`
+)
+
+// librarySeedProfiles is one kubernetes profile mounting the fixture's claim and
+// seeding it with the libraries named.
+func librarySeedProfiles(proxy string, modules ...string) map[string]agentconfig.SandboxProfile {
+	return map[string]agentconfig.SandboxProfile{
+		"polecat-default": {
+			Driver:               agentconfig.SandboxDriverKubernetes,
+			KubernetesCacheClaim: cacheTrimClaimName,
+			CacheLibraries:       &agentconfig.SandboxCacheLibraries{Proxy: proxy, Modules: modules},
+		},
+	}
+}
+
+// newLibrarySeedFixture is the trim fixture with one profile that seeds the
+// claim's libraries from a proxy.
+func newLibrarySeedFixture(t *testing.T, overrides map[string]cliReply) *cacheTrimFixture {
+	t.Helper()
+	f := newCacheTrimFixture(t, "", overrides)
+	f.setProfiles(librarySeedProfiles("http://forgejo:3000/go", "gt.local/devops"))
+	return f
+}
+
+// TestLibrarySeedClaim drives one row per job state and per error: an absent Job
+// ends in one apply and a completed one in a delete and an apply; a failed one
+// applies nothing and returns the parking error with its last log line; and a
+// profile, state-read, build, delete and apply error each name the claim.
+func TestLibrarySeedClaim(t *testing.T) {
+	t.Parallel()
+	complete := `{"status":{"conditions":[{"type":"Complete","status":"True"}]}}`
+	failed := `{"status":{"conditions":[{"type":"Failed","status":"True"}]}}`
+	for _, tc := range []struct {
+		name            string
+		setup           func(*cacheTrimFixture)
+		overrides       map[string]cliReply
+		image           string
+		applyCalls      int
+		deleteCalls     int
+		wantErr, parked bool
+		has             string
+	}{
+		{"absent", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}}, "gastown-polecat:dev", 1, 0, false, false, ""},
+		{"complete", nil, map[string]cliReply{librarySeedStateVerb: {stdout: complete}}, "gastown-polecat:dev", 1, 1, false, false, ""},
+		{"active", nil, map[string]cliReply{librarySeedStateVerb: {stdout: `{"status":{"active":1}}`}}, "gastown-polecat:dev", 0, 0, false, false, ""},
+		{"failed", nil, map[string]cliReply{librarySeedStateVerb: {stdout: failed}, librarySeedLogVerb: {stdout: "seed-libs: the proxy refused\n"}}, "gastown-polecat:dev", 0, 0, true, true, "seed-libs: the proxy refused"},
+		{"failed without a log line", nil, map[string]cliReply{librarySeedStateVerb: {stdout: failed}}, "gastown-polecat:dev", 0, 0, true, true, "its logs hold no line"},
+		{"the profiles cannot be read", func(f *cacheTrimFixture) {
+			f.d.diskMaint.sandboxes = func() (map[string]agentconfig.SandboxProfile, error) {
+				return nil, errors.New("the settings cannot be read")
+			}
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, ""},
+		{"no profile seeds the claim", func(f *cacheTrimFixture) {
+			f.setProfiles(map[string]agentconfig.SandboxProfile{
+				"polecat-default": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName},
+			})
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, ""},
+		{"two profiles seed different libraries", func(f *cacheTrimFixture) {
+			f.setProfiles(map[string]agentconfig.SandboxProfile{
+				"a": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName,
+					CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://a/go", Modules: []string{"gt.local/a"}}},
+				"b": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName,
+					CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://b/go", Modules: []string{"gt.local/b"}}},
+			})
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, ""},
+		{"the state read fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 0, true, false, ""},
+		{"the build refuses", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}}, "", 0, 0, true, false, ""},
+		{"the delete fails", nil, map[string]cliReply{librarySeedStateVerb: {stdout: complete}, librarySeedDeleteVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 1, true, false, ""},
+		{"the apply fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}, cacheTrimApplyVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 1, 0, true, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLibrarySeedFixture(t, tc.overrides)
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			err := f.d.librarySeedClaim(context.Background(), "/kubeconfig", cacheTrimClaim{ClaimName: cacheTrimClaimName}, tc.image, cacheTrimNamespace)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("librarySeedClaim = %v; want an error %v", err, tc.wantErr)
+			}
+			if err != nil && !strings.Contains(err.Error(), cacheTrimClaimName) {
+				t.Errorf("the error %q does not name the claim %s", err, cacheTrimClaimName)
+			}
+			if errors.Is(err, errLibrarySeedParked) != tc.parked {
+				t.Errorf("errors.Is(err, errLibrarySeedParked) = %v; want %v", errors.Is(err, errLibrarySeedParked), tc.parked)
+			}
+			if tc.has != "" && !strings.Contains(err.Error(), tc.has) {
+				t.Errorf("the error %q does not carry %q", err, tc.has)
+			}
+			if got := len(f.applyCalls()); got != tc.applyCalls {
+				t.Errorf("the seed made %d apply call(s); want %d", got, tc.applyCalls)
+			}
+			if _, deleted := f.indexOf(librarySeedDeleteVerb); deleted != (tc.deleteCalls > 0) {
+				t.Errorf("the seed deleted the Job: %v; want %v", deleted, tc.deleteCalls > 0)
+			}
+		})
+	}
+}
