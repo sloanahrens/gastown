@@ -25,26 +25,6 @@
     "reason": "Claude Code command the repository ships; only local Claude state is ignored"
   },
   {
-    "path": ".claude/skills/crew-commit/SKILL.md",
-    "rule": "forbidden directory",
-    "reason": "Claude Code command the repository ships; only local Claude state is ignored"
-  },
-  {
-    "path": ".claude/skills/ghi-list/SKILL.md",
-    "rule": "forbidden directory",
-    "reason": "Claude Code command the repository ships; only local Claude state is ignored"
-  },
-  {
-    "path": ".claude/skills/pr-list/SKILL.md",
-    "rule": "forbidden directory",
-    "reason": "Claude Code command the repository ships; only local Claude state is ignored"
-  },
-  {
-    "path": ".claude/skills/pr-sheriff/skill.md",
-    "rule": "forbidden directory",
-    "reason": "Claude Code command the repository ships; only local Claude state is ignored"
-  },
-  {
     "path": ".runtime/setup-hooks/01-git-config.sh",
     "rule": "forbidden directory",
     "reason": "setup hook the repository ships, not per-host session state"

@@ -47,6 +47,11 @@ func TestSlingContextSearchDirs_TownRigsAndMayorRigsOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The mayor clone is a store the scan must return, so its .beads holds the
+	// metadata.json a real workspace does.
+	if err := os.WriteFile(filepath.Join(town, "beads", "mayor", "rig", ".beads", "metadata.json"), []byte(`{"dolt_database":"beads"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	writeTownRegistry(t, town, "beads", "gastown", "norig")
 
 	got, err := SlingContextSearchDirs(town)
@@ -107,6 +112,11 @@ func TestSlingContextSearchDirsSkipsMayorRigWithoutBeads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// hasstore's mayor clone is a store the scan must return, so its .beads
+	// holds the metadata.json a real workspace does.
+	if err := os.WriteFile(filepath.Join(town, "hasstore", "mayor", "rig", ".beads", "metadata.json"), []byte(`{"dolt_database":"hasstore"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	writeTownRegistry(t, town, "hasstore", "nostore")
 
 	got, err := SlingContextSearchDirs(town)
@@ -119,6 +129,75 @@ func TestSlingContextSearchDirsSkipsMayorRigWithoutBeads(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("SlingContextSearchDirs = %v, want %v", got, want)
+	}
+}
+
+// A mayor/rig .beads is a store only with a metadata.json or a redirect. A
+// clone that tracks .beads holds only tracked files there, which are not a
+// store: the bd gateway has no workspace for them (the 12-06 rehearsal failures).
+func TestSlingContextSearchDirsMayorRigNeedsAStore(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		files []string
+		store bool
+	}{
+		{name: "only tracked files", files: []string{"config.yaml", "README.md"}},
+		{name: "a metadata.json", files: []string{"metadata.json"}, store: true},
+		{name: "only a redirect", files: []string{"redirect"}, store: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			mayorRigDir := filepath.Join(town, "rehearsal", "mayor", "rig")
+			beadsDir := filepath.Join(mayorRigDir, ".beads")
+			if err := os.MkdirAll(beadsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range tc.files {
+				if err := os.WriteFile(filepath.Join(beadsDir, name), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeTownRegistry(t, town, "rehearsal")
+
+			got, err := SlingContextSearchDirs(town)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{town}
+			if tc.store {
+				want = append(want, mayorRigDir)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("SlingContextSearchDirs = %v, want %v for a mayor/rig with %s", got, want, tc.name)
+			}
+		})
+	}
+}
+
+// A stat error other than not-exist keeps the mayor/rig, so the read fails
+// loudly instead of dropping the store. A .beads that is a regular file makes
+// stat under it fail with ENOTDIR.
+func TestSlingContextSearchDirsKeepsMayorRigWhoseStoreCannotBeStatted(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	mayorRigDir := filepath.Join(town, "rehearsal", "mayor", "rig")
+	if err := os.MkdirAll(mayorRigDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mayorRigDir, ".beads"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeTownRegistry(t, town, "rehearsal")
+
+	got, err := SlingContextSearchDirs(town)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{town, mayorRigDir}; !reflect.DeepEqual(got, want) {
+		t.Errorf("SlingContextSearchDirs = %v, want %v: a stat error other than not-exist keeps the mayor/rig", got, want)
 	}
 }
 
@@ -279,6 +358,13 @@ func newSlingScanFixture(t *testing.T) (string, map[string][]*Issue) {
 			t.Fatal(err)
 		}
 	}
+	// A mayor/rig .beads is a store only with a metadata.json or a redirect.
+	storeMayorRig := func(beadsDir string) string {
+		if err := os.WriteFile(filepath.Join(beadsDir, "metadata.json"), []byte(`{"dolt_database":"fixture"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return beadsDir
+	}
 	hold := func(label, beadsDir string, n int) {
 		for i := 0; i < n; i++ {
 			contexts[beadsDir] = append(contexts[beadsDir], &Issue{
@@ -292,7 +378,7 @@ func newSlingScanFixture(t *testing.T) (string, map[string][]*Issue) {
 	for i := 0; i < 5; i++ {
 		rig := fmt.Sprintf("rig%02d", i)
 		writeRedirect(mkdir(filepath.Join(rig, ".beads")), "mayor/rig/.beads")
-		hold(rig, mkdir(filepath.Join(rig, "mayor", "rig", ".beads")), 1)
+		hold(rig, storeMayorRig(mkdir(filepath.Join(rig, "mayor", "rig", ".beads"))), 1)
 	}
 	for i := 5; i < 9; i++ {
 		rig := fmt.Sprintf("rig%02d", i)
@@ -302,7 +388,7 @@ func newSlingScanFixture(t *testing.T) (string, map[string][]*Issue) {
 	for i := 9; i < 11; i++ {
 		rig := fmt.Sprintf("rig%02d", i)
 		hold(rig+"-rig", mkdir(filepath.Join(rig, ".beads")), 1)
-		hold(rig+"-mayor", mkdir(filepath.Join(rig, "mayor", "rig", ".beads")), 1)
+		hold(rig+"-mayor", storeMayorRig(mkdir(filepath.Join(rig, "mayor", "rig", ".beads"))), 1)
 	}
 	// Every rig the fixture builds is registered: the scan reads the registry,
 	// not the folders.

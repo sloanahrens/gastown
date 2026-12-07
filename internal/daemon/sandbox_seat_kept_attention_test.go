@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -516,6 +517,81 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 				}
 			} else if !strings.Contains(f.logs.String(), tt.wantLog) {
 				t.Errorf("logged %q, want the read failure %q", f.logs.String(), tt.wantLog)
+			}
+		})
+	}
+}
+
+// A submission read twice raises its seat's item at once, naming the seat, bead
+// and read error, with no age window (gt-pencmq).
+func TestKeptSeatAttentionRaisesAnUnreadSubmission(t *testing.T) {
+	t.Parallel()
+	const unreadItem = "sandbox-seat-kept:gastown/capable | gt-old1 | gastown/capable kept with an unread submission on gt-old1: could not resolve host: origin"
+	tests := []struct {
+		name    string
+		keptAge time.Duration
+		turn    string
+		hook    string
+		fault   string // "unreadable" or "hookFails" fails one check; "storeFile" fails the listing
+		want    []string
+		wantErr bool
+		wantLog string
+	}{
+		{name: "a submission unread twice raises one item", want: []string{unreadItem}},
+		{name: "a seat already raised keeps one item", keptAge: 31 * time.Minute, want: []string{"sandbox-seat-kept:gastown/capable | gt-old1 | gastown/capable kept 31m on gt-old1: " + keptSeatReason}},
+		{name: "a nuked seat raises none", turn: string(beads.AgentStateNuked)},
+		{name: "a re-slung seat raises none", hook: "gt-new1"},
+		{name: "a failed nuked check raises the item and logs the read", fault: "unreadable", want: []string{unreadItem}, wantLog: "cannot read its record"},
+		{name: "a failed re-slung check raises the item and logs the read", fault: "hookFails", want: []string{unreadItem}, wantLog: "cannot read the hooked bead gt-new1"},
+		{name: "a listing error fails the collection with the wrapped text", fault: "storeFile", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, keptSeatAttentionNow)
+			town := f.d.config.TownRoot
+			if tt.fault == "storeFile" {
+				writeRawFile(t, appliedSeatOutboxDir(town), "not a directory") // a file where the store should be
+			} else {
+				writeRawFile(t, recordPath(t, town, attentionRig, "capable"), `{"bead":"gt-old1","read_fails":2,"read_error":"could not resolve host: origin"}`)
+			}
+			keptSeatSilentRecord(t, f, "capable")
+			if tt.keptAge > 0 {
+				keptSeatSince(t, town, "capable", "gt-old1", tt.keptAge)
+			}
+			if tt.turn != "" {
+				keptSeatTurn(t, f, "capable", tt.turn, "gt-old1")
+			}
+			if tt.hook != "" {
+				keptSeatHooked(t, f, "capable", tt.hook, string(beads.StatusOpen))
+			}
+			switch tt.fault {
+			case "unreadable":
+				keptSeatUnreadableTurn(t, f, "capable")
+			case "hookFails":
+				if err := intent.RecordSlungBead(town, keptSeatIntentSeat("capable"), "gt-new1", "test", keptSeatAttentionNow); err != nil {
+					t.Fatal(err)
+				}
+				f.d.openWorkBeads = keptSeatHookReader{fail: map[string]error{"gt-new1": errors.New("bd show: store unavailable")}}.open
+			}
+			items, err := collectorFor(t, f.src, attention.KindSandboxSeatKept).collect(context.Background())
+			if gotErr := err != nil; gotErr != tt.wantErr {
+				t.Errorf("collect error = %v, want an error %t", err, tt.wantErr)
+			} else if err != nil && !strings.Contains(err.Error(), "unread seat submissions") {
+				t.Errorf("collect error = %v, want the wrapped text", err)
+			}
+			var got []string
+			for _, it := range items {
+				got = append(got, it.Key+" | "+it.Bead+" | "+it.Summary)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("items = %q, want %q", got, tt.want)
+			}
+			logged := f.logs.String()
+			if tt.wantLog != "" && !strings.Contains(logged, tt.wantLog) {
+				t.Errorf("logged %q, want the read failure %q", logged, tt.wantLog)
+			} else if tt.wantLog == "" && strings.Contains(logged, "attention: kept sandbox seat") {
+				t.Errorf("logged %q, want no kept-seat read failure", logged)
 			}
 		})
 	}

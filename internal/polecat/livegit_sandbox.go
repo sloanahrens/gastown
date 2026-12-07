@@ -186,6 +186,12 @@ func sandboxSeatGoneHostGitState(gits gitOpener, worktreePath, rigRoot, pushedBr
 		return liveGitUnknown(path, "comparing HEAD with "+ref, err)
 	}
 	unpushed := preservation.UnpreservedPatchCount
+	if unpushed > 0 && hostHeadIsOriginBranchHead(g) {
+		// Origin holds HEAD as a branch head, so it is not unpushed work even
+		// when this comparison chose another branch (gt-dah9j9). A failed
+		// listing or HEAD read keeps the measured count.
+		unpushed = 0
+	}
 	if recorded != "" {
 		// The worktree's HEAD is not the only copy of the seat's branch: the
 		// shared repository keeps the ref even when the worktree was reset or
@@ -346,6 +352,26 @@ func mergeSharedRepoUnpushed(sameBranch bool, headCount int, sharedCount int) in
 		return headCount
 	}
 	return headCount + sharedCount
+}
+
+// hostHeadIsOriginBranchHead reports whether HEAD's commit heads a branch
+// origin lists. It asks origin, not the clone's remote-tracking refs, which
+// outlive a deleted branch; a failed listing or HEAD read is false.
+func hostHeadIsOriginBranchHead(g gitRepo) bool {
+	head, err := g.Rev("HEAD")
+	if err != nil {
+		return false
+	}
+	refs, err := g.ListRemoteRefsWithHashes("origin", "refs/heads/")
+	if err != nil {
+		return false
+	}
+	for _, ref := range refs {
+		if ref.Hash == head {
+			return true
+		}
+	}
+	return false
 }
 
 // sandboxSeatNameFromWorktree returns the polecat name a host worktree path

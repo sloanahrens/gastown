@@ -11,8 +11,8 @@ import (
 )
 
 // MinClaudeCodeVersion is the minimum compatible Claude Code version for Gas Town.
-// v2.0.20 introduced the Skills system, which Gas Town uses for crew-commit,
-// ghi-list, pr-list, and pr-sheriff. See docs/design/claude-code-minimum-version.md.
+// v2.0.20 introduced the Skills system, which is the oldest Claude Code
+// feature this minimum asks for.
 const MinClaudeCodeVersion = "2.0.20"
 
 // RecommendedClaudeCodeVersion is the recommended version where skills and

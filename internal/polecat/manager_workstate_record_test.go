@@ -142,3 +142,58 @@ func TestManagerWorkstateRecordSubmittedNoBead(t *testing.T) {
 		t.Fatalf("verdict = %s blockers = %v, want SUBMITTED: a submitted record bead must read as landing work with no agent bead", d.Verdict, d.Blockers)
 	}
 }
+
+// TestSilentRecordCleanupStatus: a silent record (no turn, sling or work bead)
+// still carries the cleanup_status its last run recorded, so the work-state
+// input reads it instead of cleanup-unknown (gt-mtjo0h). The record is the
+// one the daemon leaves: agent and cleanup_status, nothing else, and the agent
+// bead is gone, so only the record can answer.
+func TestSilentRecordCleanupStatus(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		status string
+		want   CleanupStatus
+	}{
+		{name: "a clean status reads clean", status: "clean", want: CleanupClean},
+		{name: "a dirty status reads as recorded", status: "has_unpushed", want: CleanupUnpushed},
+		{name: "an empty status stays unknown", status: "", want: CleanupUnknown},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+			bd.forgetAgent(mgr.agentBeadID("toast"))
+			writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sbx-haiku", CleanupStatus: tt.status})
+			in := mgr.workstateInputForPolecat("toast", StateIdle, "")
+			if in.CleanupStatus != tt.want {
+				t.Fatalf("CleanupStatus = %q, want %q: a silent record's recorded status is its last run's", in.CleanupStatus, tt.want)
+			}
+			if in.HookBead != "" {
+				t.Fatalf("HookBead = %q, want no hook from a silent record", in.HookBead)
+			}
+		})
+	}
+}
+
+// TestSilentRecordReuseDecision writes the record the way a rejected seat's end
+// does: it records the slung bead, releases the claim, then records a clean
+// status. The reuse gate must read that status and answer reusable, so the
+// rework can take the seat (gt-mtjo0h).
+func TestSilentRecordReuseDecision(t *testing.T) {
+	t.Parallel()
+	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
+	bd.forgetAgent(mgr.agentBeadID("toast"))
+	seat := intentSeat(mgr.rig.Name, "toast")
+	if err := intent.RecordSlungBead(mgr.townRoot, seat, "gt-rejected", "toast", testEpoch); err != nil {
+		t.Fatalf("RecordSlungBead: %v", err)
+	}
+	if cleared, err := intent.ClearClaim(mgr.townRoot, seat, "gt-rejected", "toast", testEpoch); err != nil || !cleared {
+		t.Fatalf("ClearClaim = %v, %v, want the claim released", cleared, err)
+	}
+	if err := intent.SetCleanupStatus(mgr.townRoot, seat, "clean", "toast", testEpoch); err != nil {
+		t.Fatalf("SetCleanupStatus: %v", err)
+	}
+	if decision := mgr.reuseDecisionForPolecat("toast", StateIdle); !decision.Reusable {
+		t.Fatalf("reusable = false (%s), want reusable: the reuse gate must read the clean status a rejected seat's record keeps", decision.Reason)
+	}
+}
