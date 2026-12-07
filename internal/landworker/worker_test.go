@@ -1626,6 +1626,40 @@ func TestWorkerCarriesAStillRunningGateToTheNextAttempt(t *testing.T) {
 	}
 }
 
+// TestWorkerDropsAStillRunningGateForAnotherHead: a gate left running hands its
+// SHA only to a landing of the head it tested. A bead submitted again with
+// another head lands that head with no pending gate, so the old head's red
+// cannot reject it before the new head is pushed or tested (gt-jvfbem).
+func TestWorkerDropsAStillRunningGateForAnotherHead(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	h.lander.fn = func(n int, _ land.Work) (land.Result, error) {
+		if n == 1 {
+			return land.Result{}, &land.StillRunningError{SHA: "abc", RunID: 7}
+		}
+		return land.Result{}, nil
+	}
+	h.w.Pass(context.Background())
+	if len(h.lander.calls) != 1 {
+		t.Fatalf("first pass called Land %d times; want 1", len(h.lander.calls))
+	}
+	// The bead is submitted again with another head: the branch moves to it and
+	// the ready note names it.
+	const next = "3333333333333333333333333333333333333333"
+	h.remote.tips[branch] = next
+	h.bd.Seed(beads.Issue{ID: "gt-abc", Title: "work", Status: "hooked", Type: "task", Assignee: "gastown/polecats/opal",
+		Labels: []string{land.LabelReadyToLand}, Notes: land.FormatReadyNote(land.Work{Branch: branch, Head: next, Target: "main", Worker: "opal"}), UpdatedAt: seededRowAt})
+	h.now = h.now.Add(infraParkWait)
+	h.w.Pass(context.Background())
+	if len(h.lander.calls) != 2 {
+		t.Fatalf("second pass called Land %d times; want 2", len(h.lander.calls))
+	}
+	if got := h.lander.calls[1]; got.Head != next || got.PendingGate != "" {
+		t.Fatalf("second landing of head %s carried PendingGate %q; want head %s and no pending gate", got.Head, got.PendingGate, next)
+	}
+}
+
 // TestPassRepeatedCISilencesEscalateEachAttempt: DefaultCISilenceEscalateAfter
 // candidate-gate silences in a row raise one escalation naming the bead, and
 // further silences stay quiet (gt-fn9e6.5).
