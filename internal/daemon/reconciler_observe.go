@@ -122,7 +122,7 @@ func observeGCDuties(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs,
 	if lastGC == nil {
 		lastGC = map[string]time.Time{}
 	}
-	return reconcile.GCObservations(duty, now, lastGC, databases)
+	return reconcile.GCObservations(duty, now, lastGC, nil, databases)
 }
 
 // observeTownStateDuty judges the nightly town-state backup duty from the root
