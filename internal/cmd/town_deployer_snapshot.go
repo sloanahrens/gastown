@@ -147,6 +147,13 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	if err != nil {
 		return err
 	}
+	// Parsed from the bytes written below, before the first write, so a values
+	// file with no readable commit refuses with --out untouched.
+	images, err := imagevalues.Parse(files[imagevalues.PathIn("gastown")])
+	if err != nil {
+		return fmt.Errorf("gt town deployer snapshot: the image values %s: %w",
+			filepath.Join(townRoot, imagevalues.PathIn("gastown")), err)
+	}
 	names := slices.Sorted(maps.Keys(files))
 	for _, rel := range names {
 		if dir := filepath.Dir(rel); dir != "." {
@@ -159,8 +166,8 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 			return fmt.Errorf("writing the snapshot file %s: %w", path, err)
 		}
 	}
-	if _, err := fmt.Fprintln(env.w, strings.Join(names, "\n")); err != nil {
-		return fmt.Errorf("printing the snapshot names: %w", err)
+	if _, err := fmt.Fprintf(env.w, "%s\nimages from commit %s\n", strings.Join(names, "\n"), images.Commit); err != nil {
+		return fmt.Errorf("printing the snapshot names and the image values commit: %w", err)
 	}
 	return nil
 }

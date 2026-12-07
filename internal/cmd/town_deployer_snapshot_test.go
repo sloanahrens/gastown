@@ -36,8 +36,17 @@ func snapshotFixture(t *testing.T) string {
 		namespace: "snapshot-ns", mountedSecrets: []string{"settings-creds"}, mountedSecretsGiven: true}); err != nil {
 		t.Fatalf("write the recorded flags: %v", err)
 	}
-	writeTestFile(t, imagevalues.PathIn(gastownDir), "images\n")
 	writeTestFile(t, filepath.Join(gastownDir, secretsManifestRelPath), "secrets\n")
+	// The command parses the image values before writing, so the fixture holds a
+	// pair that parses.
+	images := imagevalues.Values{
+		Daemon:  "registry.test:5000/town/" + imagevalues.DaemonImage + "@sha256:" + strings.Repeat("1", 64),
+		Polecat: "registry.test:5000/town/" + imagevalues.PolecatImage + "@sha256:" + strings.Repeat("1", 64),
+		Commit:  "0123456789abcdef0123456789abcdef01234567",
+	}
+	if err := imagevalues.Write(imagevalues.PathIn(gastownDir), images); err != nil {
+		t.Fatalf("write the image values file: %v", err)
+	}
 	writeTestFile(t, config.DaemonEnvPath(root), "GT_SNAPSHOT_TWO=2\nDS_TOKEN=secret-value\nGT_SNAPSHOT_ONE=1\n")
 	return root
 }
@@ -48,6 +57,10 @@ func TestDeployerSnapshotFiles(t *testing.T) {
 	files, err := deployerSnapshotFiles(root, snapshotContainerEnv)
 	if err != nil {
 		t.Fatalf("deployerSnapshotFiles: %v", err)
+	}
+	images, err := os.ReadFile(imagevalues.PathIn(filepath.Join(root, "gastown")))
+	if err != nil {
+		t.Fatalf("reading the fixture image values: %v", err)
 	}
 	// The four paths are a set: sort both sides before comparing, and keep
 	// indexing the unsorted want below to read each file's contents.
@@ -62,7 +75,7 @@ func TestDeployerSnapshotFiles(t *testing.T) {
 	if rec.Dir != "" || rec.Out != "" || rec.Namespace != "snapshot-ns" {
 		t.Errorf("recorded flags = %+v, want dir and out empty and the rest unchanged", rec)
 	}
-	for path, content := range map[string]string{want[1]: "images\n", want[2]: "secrets\n", want[3]: "GT_SNAPSHOT_ONE=1\nGT_SNAPSHOT_TWO=2\n"} {
+	for path, content := range map[string]string{want[1]: string(images), want[2]: "secrets\n", want[3]: "GT_SNAPSHOT_ONE=1\nGT_SNAPSHOT_TWO=2\n"} {
 		if got := string(files[path]); got != content {
 			t.Errorf("%s = %q, want %q", path, got, content)
 		}
@@ -209,8 +222,16 @@ func TestTownDeployerSnapshotWrites(t *testing.T) {
 			t.Errorf("the snapshot directory %s holds mode %04o, want 0755", dir, info.Mode().Perm())
 		}
 	}
-	if want := strings.Join(names, "\n") + "\n"; printed.String() != want {
-		t.Errorf("the command printed %q, want the names only %q", printed.String(), want)
+	writtenData, err := os.ReadFile(filepath.Join(out, imagevalues.PathIn("gastown")))
+	if err != nil {
+		t.Fatalf("reading the written image values: %v", err)
+	}
+	written, err := imagevalues.Parse(writtenData)
+	if err != nil {
+		t.Fatalf("parsing the written image values: %v", err)
+	}
+	if want := strings.Join(names, "\n") + "\nimages from commit " + written.Commit + "\n"; printed.String() != want {
+		t.Errorf("the command printed %q, want the names and the commit %q", printed.String(), want)
 	}
 }
 
@@ -270,6 +291,31 @@ func TestTownDeployerSnapshotRefuses(t *testing.T) {
 				t.Errorf("the refusal attempted %d writes, want %d", calls, tc.calls)
 			}
 		})
+	}
+}
+
+func TestTownDeployerSnapshotRefusesImageValuesWithoutCommit(t *testing.T) {
+	t.Parallel()
+	root, out := snapshotFixture(t), t.TempDir()
+	imagesPath := imagevalues.PathIn(filepath.Join(root, "gastown"))
+	writeTestFile(t, imagesPath, "daemon: registry.test:5000/town/"+imagevalues.DaemonImage+"@sha256:"+strings.Repeat("1", 64)+
+		"\npolecat: registry.test:5000/town/"+imagevalues.PolecatImage+"@sha256:"+strings.Repeat("1", 64)+"\n")
+	calls := 0
+	env := snapshotCommandEnv(root, out, io.Discard)
+	env.write = func(string, []byte) error { calls++; return nil }
+	err := runTownDeployerSnapshotIn(env)
+	if err == nil || !strings.Contains(err.Error(), imagesPath) || !strings.Contains(err.Error(), "no commit") {
+		t.Fatalf("runTownDeployerSnapshotIn = %v, want a refusal naming %s and the commit line", err, imagesPath)
+	}
+	if calls != 0 {
+		t.Errorf("the refusal attempted %d writes, want 0", calls)
+	}
+	entries, readErr := os.ReadDir(out)
+	if readErr != nil {
+		t.Fatalf("reading --out: %v", readErr)
+	}
+	if len(entries) != 0 {
+		t.Errorf("the refusal left %d entries in --out, want none", len(entries))
 	}
 }
 
