@@ -301,6 +301,9 @@ type attentionSources struct {
 	// gatewayUnreachable is the bd_gateway.unreachable collector; nil leaves
 	// that read a no-op, as a daemon with no gateway configured has it.
 	gatewayUnreachable *gatewayUnreachableCollector
+	// workspacePush is the bd_gateway.workspace_push collector; nil leaves that
+	// read a no-op, as a daemon with no gateway configured has it (gt-jpu1s0).
+	workspacePush *workspacePushCollector
 	// staleWrapper is the stale-wrapper collector the stale-wrapper read runs;
 	// the pod's daemon builds it, and a host daemon leaves it nil because the
 	// wrapper revision file exists only under the pod's town root (gt-xz1bwr).
@@ -859,6 +862,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// (gt-01bka3).
 		{kind: attention.KindBDGatewayCapHit, collect: s.collectBDGatewayCap},
 		{kind: attention.KindBDGatewayUnreachable, collect: s.collectGatewayUnreachable},
+		// Raises nothing when no gateway is configured, and nothing while the
+		// reconcile loop's last push stored (gt-jpu1s0).
+		{kind: attention.KindBDGatewayWorkspacePush, collect: s.collectWorkspacePush},
 		{kind: attention.KindDeployFailed, collect: s.collectDeployFailures},
 		{kind: attention.KindBirdReportStale, collect: s.collectBirdReports},
 		{kind: attention.KindPostLandUnknown, collect: s.collectPostLandUnknown},
@@ -1419,6 +1425,13 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		}
 		d.gatewayUnreachable.mu.Unlock()
 		s.gatewayUnreachable = &d.gatewayUnreachable
+		// The workspace-push collector reads the reconcile loop's last push
+		// outcome. workspaceDrift is set only when startWorkspaceReconcile starts
+		// the loop, which also needs the workspace_reconcile patrol enabled; when
+		// it is nil the collector stays nil and raises nothing (gt-jpu1s0).
+		if d.workspaceDrift != nil {
+			s.workspacePush = &d.workspaceDrift.push
+		}
 	}
 	// Only the pod carries the Mac wrapper's revision, so only the pod's
 	// daemon builds this collector; a host daemon's nil raises nothing
