@@ -692,6 +692,9 @@ func jobListSource(backupRoot func() (string, error), townRoot string, now time.
 
 // jobReadingsFromJobs maps each job onto the fields the collector judges; state
 // and outcome are strings, so a state jobs gains later passes through unchanged.
+// Due comes from the newest run's recorded next-due only: the row's own Due is
+// also set from the cadence, and a cadence-judged job keeps its cadence text
+// (gt-clk042).
 func jobReadingsFromJobs(list []jobs.Job) []daemon.JobReading {
 	readings := make([]daemon.JobReading, 0, len(list))
 	for _, j := range list {
@@ -704,8 +707,8 @@ func jobReadingsFromJobs(list []jobs.Job) []daemon.JobReading {
 		if j.LastRun != nil {
 			r.LastRun = *j.LastRun
 		}
-		if j.Due != nil {
-			r.Due = *j.Due
+		if n := len(j.Runs); n > 0 && j.Runs[n-1].NextDue != nil {
+			r.Due = *j.Runs[n-1].NextDue
 		}
 		readings = append(readings, r)
 	}

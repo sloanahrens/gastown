@@ -12,6 +12,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/steveyegge/gastown/internal/daemon"
+	"github.com/steveyegge/gastown/internal/jobledger"
 	"github.com/steveyegge/gastown/internal/jobs"
 )
 
@@ -161,17 +162,54 @@ func TestDaemonJobListSourceMaps(t *testing.T) {
 	}
 }
 
-// TestJobReadingCarriesDue: the reading carries the row's due time; none stays
-// the zero time (gt-clk042).
+// TestJobReadingCarriesDue: the reading carries the newest run's recorded
+// next-due, never the row's due, which is also set from the cadence; a row
+// with no recorded next-due stays the zero time (gt-clk042).
 func TestJobReadingCarriesDue(t *testing.T) {
 	t.Parallel()
 	due := time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC)
-	got := jobReadingsFromJobs([]jobs.Job{
-		{Name: "registry_images_prune", State: jobs.StateOverdue, Due: &due},
-		{Name: "cache_trim", State: jobs.StateOK},
-	})
-	if len(got) != 2 || !got[0].Due.Equal(due) || !got[1].Due.IsZero() {
-		t.Fatalf("jobReadingsFromJobs() = %+v, want the first due %v and the second zero", got, due)
+	for _, tc := range []struct {
+		name string
+		job  jobs.Job
+		want time.Time
+	}{
+		{
+			name: "newest run records next due",
+			job: jobs.Job{
+				Name:  "registry_images_prune",
+				State: jobs.StateOverdue,
+				Runs:  []jobledger.Run{{Job: "registry_images_prune", NextDue: &due}},
+			},
+			want: due,
+		},
+		{
+			name: "row due is not copied",
+			job: jobs.Job{
+				Name:  "cache_trim",
+				State: jobs.StateOverdue,
+				Due:   &due,
+				Runs:  []jobledger.Run{{Job: "cache_trim"}},
+			},
+		},
+		{
+			name: "no runs",
+			job: jobs.Job{
+				Name:  "tier_sweep",
+				State: jobs.StateOK,
+				Due:   &due,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := jobReadingsFromJobs([]jobs.Job{tc.job})
+			if len(got) != 1 {
+				t.Fatalf("jobReadingsFromJobs() = %+v, want one reading", got)
+			}
+			if !got[0].Due.Equal(tc.want) {
+				t.Errorf("reading Due = %v, want %v", got[0].Due, tc.want)
+			}
+		})
 	}
 }
 

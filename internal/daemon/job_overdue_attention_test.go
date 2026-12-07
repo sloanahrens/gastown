@@ -102,6 +102,41 @@ func TestJobOverdueSummaryNamesTheDeadline(t *testing.T) {
 	}
 }
 
+// TestJobOverdueSummaryKeepsCadenceText: a job judged by its cadence keeps the
+// last-run-and-cadence text, and an overdue job with a recorded due but no run
+// keeps the no-run text (gt-clk042).
+func TestJobOverdueSummaryKeepsCadenceText(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 7, 22, 46, 32, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		reading JobReading
+		want    string
+	}{
+		{
+			name:    "cadence judged",
+			reading: JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: now.Add(-3 * time.Hour), Cadence: time.Hour},
+			want:    "maintenance job cache_trim is overdue: last run 3h0m ago, cadence 1h0m0s",
+		},
+		{
+			name:    "due with no run recorded",
+			reading: JobReading{Name: "registry_images_prune", State: jobStateOverdue, Due: now.Add(-time.Hour), Cadence: 24 * time.Hour},
+			want:    "maintenance job registry_images_prune is overdue: no run recorded, cadence 24h0m0s",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			items := jobOverdueItems(t, newAttentionFixture(t, now), []JobReading{tc.reading})
+			if len(items) != 1 {
+				t.Fatalf("items = %+v, want one for the overdue job", items)
+			}
+			if got := items[0].Summary; got != tc.want {
+				t.Errorf("summary = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // The wake key is raised only for the jobs of jobOverdueWakeJobs, and only
 // once now is more than twice their cadence past their last run: one test row
 // per entry of that table, each resolving through attention.RuleFor to

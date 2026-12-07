@@ -20,7 +20,8 @@ type JobReading struct {
 	Outcome string
 	// LastRun is the job's last completion, the zero time when none is recorded.
 	LastRun time.Time
-	// Due is the job's recorded next-due time, the zero time when none (gt-clk042).
+	// Due is the recorded next-due time of the job's newest run, never a
+	// cadence-derived one; the zero time when none is recorded (gt-clk042).
 	Due     time.Time
 	Cadence time.Duration
 }
