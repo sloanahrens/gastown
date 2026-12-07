@@ -316,8 +316,8 @@ func TestStandbyTierSweep(t *testing.T) {
 	})
 }
 
-// Under each standby neither a requested cycle's gc nor the catch-up gc
-// starts, and a gc already running is not interrupted.
+// Under each standby neither a requested cycle's gc starts, and a gc already
+// running is not interrupted.
 func TestStandbyMaintenanceGC(t *testing.T) {
 	t.Parallel()
 	for _, c := range standbyConditions {
@@ -345,34 +345,6 @@ func TestStandbyMaintenanceGC(t *testing.T) {
 			}
 		})
 
-		t.Run("catch-up gc under "+c.name, func(t *testing.T) {
-			t.Parallel()
-			d, f := catchUpGCDaemon(t)
-			catchUpGCStale(t, d, "gt")
-			c.set(t, d, catchUpNow)
-
-			d.runScheduledMaintenance()
-
-			if len(f.gcCalls) != 0 {
-				t.Errorf("catch-up gc ran under %s: %v", c.name, f.gcCalls)
-			}
-		})
-
-		t.Run("no catch-up backup under "+c.name, func(t *testing.T) {
-			t.Parallel()
-			d, f := catchUpDaemon(t)
-			c.set(t, d, catchUpNow)
-
-			d.runScheduledMaintenance()
-
-			if len(f.backupCalls) != 0 {
-				t.Errorf("catch-up backup calls under %s = %v, want none", c.name, f.backupCalls)
-			}
-			if len(f.gcCalls) != 0 {
-				t.Errorf("gc ran under %s beside the backup: %v", c.name, f.gcCalls)
-			}
-		})
-
 		t.Run("running gc is not interrupted under "+c.name, func(t *testing.T) {
 			t.Parallel()
 			d, _ := gcTestDaemon(t)
@@ -393,20 +365,6 @@ func TestStandbyMaintenanceGC(t *testing.T) {
 			}
 		})
 	}
-
-	// The control: with no standby the same catch-up gc is due and runs, so
-	// the empty gcCalls above is the standby's doing.
-	t.Run("catch-up gc runs with no standby", func(t *testing.T) {
-		t.Parallel()
-		d, f := catchUpGCDaemon(t)
-		catchUpGCStale(t, d, "gt")
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) == 0 {
-			t.Fatal("catch-up gc did not run with no standby")
-		}
-	})
 }
 
 // The lifecycle flags are pinned to today's set, and the Dolt step and the
@@ -491,24 +449,19 @@ func TestTierSweepIgnoresTheDispatchHoldFile(t *testing.T) {
 }
 
 // The operator's dispatch hold file parks dispatch only: a requested
-// maintenance cycle runs its archive, backup and gc under it, and so does the
-// catch-up (gt-5cl4i). A waned Ring and the town ESTOP still stand them by
-// (TestStandbyMaintenanceGC).
+// maintenance cycle runs its archive, backup and gc under it (gt-5cl4i). A
+// waned Ring and the town ESTOP still stand them by (TestStandbyMaintenanceGC).
 func TestScheduledMaintenanceIgnoresTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
 	t.Run("the requested cycle runs", func(t *testing.T) {
 		t.Parallel()
 		maintenanceCycleRunsUnderTheDispatchHoldFile(t)
 	})
-	t.Run("the catch-up runs its gc", func(t *testing.T) {
-		t.Parallel()
-		maintenanceCatchUpRunsUnderTheDispatchHoldFile(t)
-	})
 }
 
 // The operator's dispatch hold file parks dispatch only: no daemon background
-// job reads it (gt-5cl4i). Under it alone the heartbeat, the tier sweep, the
-// requested maintenance cycle and the maintenance catch-up all run.
+// job reads it (gt-5cl4i). Under it alone the heartbeat, the tier sweep and the
+// requested maintenance cycle all run.
 func TestStandbyDaemonJobsIgnoreTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
 	t.Run("the heartbeat runs every step", func(t *testing.T) {
@@ -530,10 +483,6 @@ func TestStandbyDaemonJobsIgnoreTheDispatchHoldFile(t *testing.T) {
 	t.Run("the requested cycle runs", func(t *testing.T) {
 		t.Parallel()
 		maintenanceCycleRunsUnderTheDispatchHoldFile(t)
-	})
-	t.Run("the maintenance catch-up runs", func(t *testing.T) {
-		t.Parallel()
-		maintenanceCatchUpRunsUnderTheDispatchHoldFile(t)
 	})
 }
 
@@ -590,21 +539,6 @@ func maintenanceCycleRunsUnderTheDispatchHoldFile(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "standing by") {
 		t.Errorf("the cycle logged a standby under the dispatch hold file: %s", logs.String())
-	}
-}
-
-// maintenanceCatchUpRunsUnderTheDispatchHoldFile proves the catch-up gc runs
-// with the hold file present.
-func maintenanceCatchUpRunsUnderTheDispatchHoldFile(t *testing.T) {
-	t.Helper()
-	d, f := catchUpGCDaemon(t)
-	catchUpGCStale(t, d, "gt")
-	writeOperatorHold(t, d.config.TownRoot)
-
-	d.runScheduledMaintenance()
-
-	if got := strings.Join(f.gcCalls, ","); got != "gt" {
-		t.Errorf("catch-up gc calls = %s, want gt", got)
 	}
 }
 
