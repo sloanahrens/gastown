@@ -26,11 +26,15 @@ const (
 // other step, so any other call panics on the nil embedded interface.
 type serveFakeSteps struct {
 	deployerinbox.Steps
-	calls int
+	calls   int
+	planErr error
 }
 
 func (f *serveFakeSteps) Plan(_ context.Context, _ string) (clusterapproval.Plan, error) {
 	f.calls++
+	if f.planErr != nil {
+		return clusterapproval.Plan{}, f.planErr
+	}
 	return clusterapproval.Plan{Cluster: clusterapproval.ClusterControl, SHA256: strings.Repeat("a1", 32), Phases: []string{"policy"}}, nil
 }
 
@@ -356,6 +360,54 @@ func TestTownDeployerServeOnceFails(t *testing.T) {
 				t.Errorf("runTownDeployerServeIn = %v, want an error containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// TestTownDeployerServePrintsFailedReason: a failed step's own error goes to the
+// command's output as one line naming the request, and the world-readable
+// answer file keeps only the fixed detail (gt-8ghj5q).
+func TestTownDeployerServePrintsFailedReason(t *testing.T) {
+	t.Parallel()
+	inbox, answers, state := newServeTestDirs(t)
+	writeServeRequest(t, inbox, serveOlderID)
+	// Token-shaped, so the answer file is held to carrying none of it.
+	cause := "kubectl: " + "AK" + "IA" + strings.Repeat("Q", 16)
+	var out bytes.Buffer
+	env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{planErr: errors.New(cause)}, now: serveClock, out: &out}
+
+	if err := runTownDeployerServeIn(context.Background(), env); err != nil {
+		t.Fatalf("runTownDeployerServeIn = %v, want the failed answer written and moved", err)
+	}
+
+	answerPath := filepath.Join(answers, serveOlderID+".json")
+	wantOut := "deployer: request " + serveOlderID + " failed: " + cause + "\n" +
+		"id: " + serveOlderID + "\nstatus: failed\nanswer: " + answerPath + "\n"
+	if out.String() != wantOut {
+		t.Errorf("the command printed %q, want %q", out.String(), wantOut)
+	}
+	got, err := os.ReadFile(answerPath)
+	if err != nil {
+		t.Fatalf("reading the answer: %v", err)
+	}
+	// The fixed fields alone, so a key added for the error would differ.
+	want := `{"id":"` + serveOlderID + `","status":"failed","plan_sha256":"","detail":"the plan step failed","at":"2026-11-19T18:15:00Z"}`
+	if string(got) != want {
+		t.Errorf("the answer file is %s, want %s: the step's error never enters the file", got, want)
+	}
+}
+
+// TestTownDeployerServeRefusesAFailedStepReasonThatCannotBePrinted: the reason
+// line's write failure is the run's error (gt-8ghj5q).
+func TestTownDeployerServeRefusesAFailedStepReasonThatCannotBePrinted(t *testing.T) {
+	t.Parallel()
+	inbox, answers, state := newServeTestDirs(t)
+	writeServeRequest(t, inbox, serveOlderID)
+	env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{planErr: errors.New("plan failed")}, now: serveClock, out: serveFailingWriter{}}
+
+	err := runTownDeployerServeIn(context.Background(), env)
+
+	if err == nil || !strings.Contains(err.Error(), "printing the failed step's reason") {
+		t.Errorf("runTownDeployerServeIn = %v, want an error naming the reason line", err)
 	}
 }
 
