@@ -306,11 +306,11 @@ func them(n int) string {
 	return "them"
 }
 
-// checkImageValues refuses a real roll whose image values file differs from the
-// daemon pod's copy at the same path, or that either side cannot read: the
-// Mac's copy is not kept current, so a roll from it would render an older image.
-func (d clusterRollDeps) checkImageValues(ctx context.Context) error {
-	path := d.apply.imageValuesPath
+// checkImageValues refuses a real roll whose image values file at path differs
+// from the daemon pod's copy at the same path, or that either side cannot read:
+// the Mac's copy is not kept current, so a roll from it would render an older
+// image. The render reaches it through clusterRollApplier.checkValues.
+func (d clusterRollDeps) checkImageValues(ctx context.Context, path string) error {
 	local, err := d.apply.render.readFile(path)
 	if err != nil {
 		return fmt.Errorf("reading the image values file %s: %w", path, err)
@@ -370,6 +370,17 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 		}
 	}()
 
+	// A real roll checks the image values file against the daemon pod's as the
+	// render reads it, before the hold: rendering from a stale local copy would
+	// apply an older image than the town runs (gt-t6sb8j). The check goes on the
+	// applier's own copy, so the caller's applier is left as it was.
+	if !d.dryRun && d.podReadFile != nil {
+		apply := *d.apply
+		apply.checkValues = func(path string) error {
+			return d.checkImageValues(ctx, path)
+		}
+		d.apply = &apply
+	}
 	// Render once, before the hold: the diff, the apply and the ready wait read
 	// this render, so a file that changes under the roll cannot make the decision
 	// and the applied set disagree. A document the roll does not apply refuses
@@ -377,14 +388,6 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 	m, err := d.apply.manifests()
 	if err != nil {
 		return err
-	}
-	// A real roll checks the image values file against the daemon pod's before
-	// the hold: rendering from a stale local copy would apply an older image
-	// than the town runs (gt-t6sb8j).
-	if !d.dryRun && d.podReadFile != nil {
-		if err := d.checkImageValues(ctx); err != nil {
-			return err
-		}
 	}
 	target := &clusterRollTarget{applier: d.apply, manifests: m}
 
@@ -494,9 +497,10 @@ type clusterRollApplier struct {
 	// prints nothing, so a test that does not set it sees the roll's output
 	// unchanged.
 	notes io.Writer
-	// imageValuesPath is the image values file manifests read, recorded so the
-	// pre-hold check reads the same file.
-	imageValuesPath string
+	// checkValues, when set, checks the image values file at path before the
+	// render reads it, and its error refuses the render. A real roll sets it to
+	// compare the file with the daemon pod's copy; a dry run leaves it nil.
+	checkValues func(path string) error
 }
 
 // Name names the target in the roll's messages.
@@ -524,7 +528,7 @@ func (a clusterRollApplier) Wired() error {
 // them otherwise. runTownClusterRoll calls it once and passes the result to the
 // diff, the apply and the ready wait. A document the roll does not apply refuses
 // the render here, before the hold is taken.
-func (a *clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
+func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 	root, err := a.render.findTown()
 	if err != nil {
 		return k8sdaemon.Manifests{}, fmt.Errorf("not in a Gas Town workspace, so the recorded render flags cannot be read: %w", err)
@@ -548,7 +552,14 @@ func (a *clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 	if strings.TrimSpace(dir) == "" {
 		dir = filepath.Join(root, "gastown")
 	}
-	a.imageValuesPath = imagevalues.PathIn(dir)
+	// The check runs whether or not a polecat image is recorded: the render takes
+	// the daemon and bd images from this file too, so a stale copy is refused
+	// either way. A dry run sets no check.
+	if a.checkValues != nil {
+		if err := a.checkValues(imagevalues.PathIn(dir)); err != nil {
+			return k8sdaemon.Manifests{}, err
+		}
+	}
 	// The update Job moves the image values without rewriting the recorded flags,
 	// so the roll renders the values' polecat reference, the image the daemon's
 	// test sweep runs, in place of the stale one the flags name (gt-3rpebl).

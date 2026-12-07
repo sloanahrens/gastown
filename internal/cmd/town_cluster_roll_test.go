@@ -1601,8 +1601,10 @@ func TestClusterRollHelpTakesTheHoldAndTheWaits(t *testing.T) {
 }
 
 // TestTownClusterRollRefusesStaleImageValues: a real roll compares the image
-// values file the render read with the daemon pod's copy before the hold; a
-// difference or a failed read refuses naming the file, equal files go on.
+// values file the render reads with the daemon pod's copy before the hold; a
+// difference or a failed read refuses naming the file, equal files go on. The
+// fixture records no polecat image, so these rows prove the refusal applies
+// without one: the render takes the daemon and bd images from that file too.
 func TestTownClusterRollRefusesStaleImageValues(t *testing.T) {
 	t.Parallel()
 	equal := func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }
@@ -1640,11 +1642,18 @@ func TestTownClusterRollRefusesStaleImageValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := clusterRollFourDeployments(t)
+			// The expected path comes from the fixture's town and the recorded
+			// directory, never from a value the code under test sets.
+			town, err := f.deps.apply.render.findTown()
+			if err != nil {
+				t.Fatalf("the fixture's town: %v", err)
+			}
+			wantPath := imagevalues.PathIn(driftTestFlags(t, town).dir)
 			f.deps.podReadFile = tc.pod
 			if tc.local != nil {
 				f.deps.apply.render.readFile = tc.local
 			}
-			err := runTownClusterRoll(f.deps)
+			err = runTownClusterRoll(f.deps)
 			if tc.wantHold {
 				if err != nil || !slices.Contains(f.events.calls, "hold:create") {
 					t.Fatalf("roll = %v, calls = %v, want the hold taken", err, f.events.calls)
@@ -1654,7 +1663,7 @@ func TestTownClusterRollRefusesStaleImageValues(t *testing.T) {
 			if err == nil || len(f.events.calls) != 0 {
 				t.Fatalf("err = %v, calls = %v, want a refusal before the hold", err, f.events.calls)
 			}
-			for _, want := range append([]string{f.deps.apply.imageValuesPath}, tc.wantErr...) {
+			for _, want := range append([]string{wantPath}, tc.wantErr...) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("err = %v, want it to name %q", err, want)
 				}
