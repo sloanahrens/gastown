@@ -450,8 +450,8 @@ func unchangedSinceRejectionRefusal(issueID, target, patchID string, found []unc
 	b.WriteString("Change the content so it answers them, then re-run gt done. What you would submit:\n")
 	fmt.Fprintf(&b, "  git diff %s...HEAD\n\n", target)
 	if reviewRejectionAmong(found) {
-		b.WriteString("If you think a finding is wrong, do not answer it yourself and resubmit: ask\n" +
-			"for help (gt escalate, or the HELP of your seat); the overseer or operator answers with a REBUTTAL: line per finding.")
+		b.WriteString("If you think a finding is wrong, do not answer it yourself and resubmit:\n" +
+			"ask for help (gt escalate, or the HELP of your seat); the overseer or operator answers with a REBUTTAL: line per finding.")
 	} else {
 		b.WriteString("If the gate finding is wrong and this diff is the right answer, escalate to your\n" +
 			"witness rather than resubmitting it unchanged.")
