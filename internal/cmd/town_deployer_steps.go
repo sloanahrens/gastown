@@ -55,8 +55,9 @@ type realSteps struct {
 // the deployer's kubeconfigs. The proposals and approvals directories sit beside
 // the inbox, as the answers directory does: the broker writes approvals into
 // the directory beside the runner's inbox. --town is the town the plan reads,
-// for a run under launchd, whose working directory is not the town.
-func newRealSteps(state, inbox, town string) *realSteps {
+// for a run under launchd, whose working directory is not the town. A gt-sbx run
+// names its cluster and reads its four inputs from sbxInputs.
+func newRealSteps(state, inbox, town, cluster, sbxInputs string) *realSteps {
 	dir := filepath.Dir(state)
 	s := &realSteps{
 		state:     state,
@@ -68,6 +69,15 @@ func newRealSteps(state, inbox, town string) *realSteps {
 			applyKubeconfig:  filepath.Join(dir, deployerNamedKubeconfig(deployercred.IdentityApply)),
 		},
 		kube: realRunFunc(),
+	}
+	if cluster == clusterSbx {
+		s.kubeconfigs.cluster = clusterSbx
+		s.kubeconfigs.sbx = planSbxInputs{
+			manifests: filepath.Join(sbxInputs, "agent-sandbox.yaml"),
+			chart:     filepath.Join(sbxInputs, "chart"),
+			values:    filepath.Join(sbxInputs, "values.yaml"),
+			helm:      filepath.Join(sbxInputs, "helm"),
+		}
 	}
 	s.render = func(ctx context.Context, kube update.RunFunc, out io.Writer, dir string, f planFlags) error {
 		return runTownClusterPlan(ctx, s.renderDeps(out), kube, out, dir, f, atomicfile.WriteJSON)
@@ -349,7 +359,12 @@ func recordID(name, id string) (int, error) {
 
 // Rollback undoes name only while the plan on disk is the one verified, and
 // returns the rollback code's error unchanged: what is approved is what is undone.
+// A gt-sbx plan is refused before anything is read: the rollback code undoes
+// Deployments, and a gt-sbx plan also holds a StatefulSet.
 func (s *realSteps) Rollback(ctx context.Context, name string, verified clusterapproval.Plan) error {
+	if s.kubeconfigs.cluster == clusterSbx {
+		return errors.New("gt town deployer steps: a gt-sbx plan is not rolled back: the rollback code undoes Deployments, and a gt-sbx plan also holds a StatefulSet")
+	}
 	dir, err := s.planDir(name)
 	if err != nil {
 		return err

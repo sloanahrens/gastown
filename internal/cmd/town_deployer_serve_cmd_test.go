@@ -95,7 +95,7 @@ func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel â€
 // TestTownDeployerServeCommandFlagErrors: a flag read that fails is an error naming that flag.
 func TestTownDeployerServeCommandFlagErrors(t *testing.T) {
 	t.Parallel()
-	names := []string{"once", "as-user", "inbox", "answers", "state"}
+	names := []string{"once", "as-user", "inbox", "answers", "state", "town", "cluster", "sbx-inputs"}
 	for i, missing := range names {
 		t.Run("reading --"+missing, func(t *testing.T) {
 			t.Parallel()
@@ -198,12 +198,44 @@ func TestTownDeployerServeRefusesRelativeTown(t *testing.T) { //testpolicy:allow
 	}
 }
 
+// TestTownDeployerServeRefusesCluster: an unknown --cluster, gt-sbx with no or
+// a relative --sbx-inputs, and a --sbx-inputs without gt-sbx are each refused
+// before the inbox is read, so no request is taken (gt-fu89x8).
+func TestTownDeployerServeRefusesCluster(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		cluster string
+		sbx     string
+		wantErr string
+	}{
+		{"an unknown cluster", "gt-prod", "", `--cluster "gt-prod" is not a cluster`},
+		{"gt-sbx with no --sbx-inputs", clusterSbx, "", "needs --sbx-inputs"},
+		{"gt-sbx with a relative --sbx-inputs", clusterSbx, "sbx-inputs", "--sbx-inputs \"sbx-inputs\" must be an absolute path"},
+		{"--sbx-inputs without gt-sbx", clusterControl, "/srv/sbx", "--sbx-inputs is for --cluster gt-sbx only"},
+	}
+	for _, tc := range tests {
+		t.Run("refuses "+tc.name+" and reads no inbox", func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			inbox := filepath.Join(root, "no-such-inbox")
+			cmd := serveCmdWithValues(t, "--once", "--as-user", "deployer", "--inbox", inbox, "--answers", filepath.Join(root, "answers"), "--state", filepath.Join(root, "state"), "--cluster", tc.cluster, "--sbx-inputs", tc.sbx)
+			host := townDeployerServeHost{getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000")}
+			err := runTownDeployerServeWithHost(cmd, host)
+
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("gt town deployer serve with --cluster %q --sbx-inputs %q = %v, want a refusal containing %q", tc.cluster, tc.sbx, err, tc.wantErr)
+			}
+		})
+	}
+}
+
 // serveCmdWithValues builds a command carrying serve's flags, parsed from args.
 func serveCmdWithValues(t *testing.T, args ...string) *cobra.Command {
 	t.Helper()
 	cmd := &cobra.Command{}
 	cmd.Flags().Bool("once", false, "")
-	for _, name := range []string{"as-user", "inbox", "answers", "state", "town"} {
+	for _, name := range []string{"as-user", "inbox", "answers", "state", "town", "cluster", "sbx-inputs"} {
 		cmd.Flags().String(name, "", "")
 	}
 	if err := cmd.Flags().Parse(args); err != nil {

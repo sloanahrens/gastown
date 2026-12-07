@@ -48,6 +48,8 @@ func init() {
 	townDeployerServeCmd.Flags().String("answers", "", "the directory answers are written into (required)")
 	townDeployerServeCmd.Flags().String("state", "", "the deployer's state directory, holding done/ (required)")
 	townDeployerServeCmd.Flags().String("town", "", "the town the plan reads, an absolute path; empty finds the town from the working directory")
+	townDeployerServeCmd.Flags().String("cluster", "", "the cluster the plan is for: "+clusterControl+", the default, or "+clusterSbx+", which needs --sbx-inputs")
+	townDeployerServeCmd.Flags().String("sbx-inputs", "", "the directory holding the gt-sbx plan's inputs; for --cluster "+clusterSbx+" only, an absolute path")
 	for _, name := range []string{"as-user", "inbox", "answers", "state"} {
 		_ = townDeployerServeCmd.MarkFlagRequired(name)
 	}
@@ -70,16 +72,16 @@ type townDeployerServeHost struct {
 	current func() (*user.User, error)
 }
 
-// runTownDeployerServeWithHost reads the flags and refuses a pod and a running
-// user other than --as-user before the run touches the inbox, by the rule the
-// deployer credential commands follow (gt-5wyd9y, gt-n0zcwa).
+// runTownDeployerServeWithHost reads the flags and refuses a bad --cluster and
+// --sbx-inputs pair, a pod and a running user other than --as-user before the
+// run touches the inbox; the last two follow gt-5wyd9y and gt-n0zcwa.
 func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost) error {
 	once, err := cmd.Flags().GetBool("once")
 	if err != nil {
 		return fmt.Errorf("reading --once: %w", err)
 	}
-	values := make(map[string]string, 5)
-	for _, name := range []string{"as-user", "inbox", "answers", "state", "town"} {
+	values := make(map[string]string, 7)
+	for _, name := range []string{"as-user", "inbox", "answers", "state", "town", "cluster", "sbx-inputs"} {
 		v, err := cmd.Flags().GetString(name)
 		if err != nil {
 			return fmt.Errorf("reading --%s: %w", name, err)
@@ -88,6 +90,10 @@ func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost
 	}
 	if values["as-user"] == "" {
 		return errors.New("gt town deployer serve needs --as-user: the deployer's directories are held by the deployer user")
+	}
+	cluster, err := servePlanCluster(values["cluster"], values["sbx-inputs"])
+	if err != nil {
+		return err
 	}
 	if host.getenv(podEnv) != "" {
 		return fmt.Errorf("gt town deployer serve refuses inside a pod, where %s is set: the deployer's inbox, answers and state are the host's directories", podEnv)
@@ -105,20 +111,39 @@ func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost
 		inbox:   values["inbox"],
 		answers: values["answers"],
 		state:   values["state"],
-		steps:   deployerSteps(serveSteps, values["state"], values["inbox"], values["town"]),
+		steps:   deployerSteps(serveSteps, values["state"], values["inbox"], values["town"], cluster, values["sbx-inputs"]),
 		now:     time.Now,
 		out:     cmd.OutOrStdout(),
 	})
 }
 
+// servePlanCluster checks the run's --cluster and --sbx-inputs pair and returns
+// the cluster its plan is for: empty reads as control, and a bad pair is refused
+// before the run reads the inbox, so no request is taken.
+func servePlanCluster(cluster, sbxInputs string) (string, error) {
+	if cluster == "" {
+		cluster = clusterControl
+	}
+	switch {
+	case cluster != clusterControl && cluster != clusterSbx:
+		return "", fmt.Errorf("gt town deployer serve: --cluster %q is not a cluster the plan knows: want %s or %s, so no request was read", cluster, clusterControl, clusterSbx)
+	case cluster == clusterControl && sbxInputs != "":
+		return "", fmt.Errorf("gt town deployer serve: --sbx-inputs is for --cluster %s only, so no request was read", clusterSbx)
+	case cluster == clusterSbx && sbxInputs == "":
+		return "", fmt.Errorf("gt town deployer serve: --cluster %s needs --sbx-inputs, an absolute path, so no request was read", clusterSbx)
+	case cluster == clusterSbx && !filepath.IsAbs(sbxInputs):
+		return "", fmt.Errorf("gt town deployer serve: --sbx-inputs %q must be an absolute path, so no request was read", sbxInputs)
+	}
+	return cluster, nil
+}
+
 // deployerSteps is the steps a serve run answers with: the injected steps when a
-// test set some, and the real steps built from --state, --inbox and --town
-// otherwise.
-func deployerSteps(injected deployerinbox.Steps, state, inbox, town string) deployerinbox.Steps {
+// test sets some, and the real steps built from the flags otherwise.
+func deployerSteps(injected deployerinbox.Steps, state, inbox, town, cluster, sbxInputs string) deployerinbox.Steps {
 	if injected != nil {
 		return injected
 	}
-	return newRealSteps(state, inbox, town)
+	return newRealSteps(state, inbox, town, cluster, sbxInputs)
 }
 
 // townDeployerServeEnv is what `gt town deployer serve` runs on: the flags' values
