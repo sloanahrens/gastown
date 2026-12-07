@@ -232,7 +232,7 @@ func runWorkspaceReconcile(ctx context.Context, clk clockwork.Clock, interval fu
 	pushNow := func(absent bool) {
 		hash, err := push(bdgateway.AsOwnPush(ctx), townRoot)
 		// The loop's own push's outcome is what the bd_gateway.workspace_push
-		// collector raises and clears (gt-jpu1s0). A push that shutdown cancelled
+		// collector raises and clears (gt-jpu1s0). A push that shutdown canceled
 		// records nothing, so the collector keeps the last outcome and a restart
 		// raises no item.
 		if err == nil || ctx.Err() == nil {

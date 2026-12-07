@@ -141,7 +141,7 @@ func TestWorkspacePushShutdown(t *testing.T) {
 			awaitIdle(t, clk)
 			before, _ := drift.push.collect(context.Background())
 			if (len(before) == 1) != (tc.first != nil) {
-				t.Fatalf("before the cancelled push: items %+v, want the first push's outcome", before)
+				t.Fatalf("before the canceled push: items %+v, want the first push's outcome", before)
 			}
 			advanceToTick(t, clk, config.DefaultWorkspaceReconcileInterval)
 			hang, cancel := context.WithTimeout(context.Background(), workspaceHangGuard)
@@ -156,7 +156,7 @@ func TestWorkspacePushShutdown(t *testing.T) {
 			}
 			after, err := drift.push.collect(context.Background())
 			if err != nil || !reflect.DeepEqual(after, before) {
-				t.Fatalf("after the cancelled push: items %+v, err %v; want the items before it, %+v", after, err, before)
+				t.Fatalf("after the canceled push: items %+v, err %v; want the items before it, %+v", after, err, before)
 			}
 		})
 	}
