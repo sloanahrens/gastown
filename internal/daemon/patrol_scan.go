@@ -455,6 +455,8 @@ type patrolScanHost struct {
 	// podOOMGetenv reads the environment that picks the pod read's kubeconfig
 	// when nil: os.Getenv (gt-g6dpyl).
 	podOOMGetenv func(string) string
+	// podOOMReads counts the seat pod read requests this host has answered (gt-bn9vu8).
+	podOOMReads int
 	// sandboxDeleter deletes a sandbox and its record when nil:
 	// session.SandboxDeleter. A seat end removes an errored sandbox through it.
 	sandboxDeleter func(townRoot string, rec session.SandboxRecord) error
