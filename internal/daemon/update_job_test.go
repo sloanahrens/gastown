@@ -141,7 +141,7 @@ type updateJobRig struct {
 func newUpdateJobRig(t *testing.T, cfg *config.UpdateConfig) *updateJobRig {
 	t.Helper()
 	d, logs, launches, _ := newUpdateTriggerTestDaemon(t, cfg)
-	setUpdateSource(t, d)
+	source := createUpdateSource(t, d.config.TownRoot)
 	clock := clockwork.NewFakeClockAt(updateTriggerTestTime)
 	d.clock = clock
 	town := d.config.TownRoot
@@ -154,6 +154,7 @@ func newUpdateJobRig(t *testing.T, cfg *config.UpdateConfig) *updateJobRig {
 		commits = append(commits, world.Commit(t, bare, "main", msg, map[string]string{"f": strconv.Itoa(i)}))
 	}
 	d.openGitFn = func(dir string) daemonGit { return world.Open(dir).(daemonGit) }
+	makeUpdateEventDueIn(t, d, world, source, commits[2])
 	d.podMode = true
 	// The rig sets no build commit, like a build that records none: runningCommit
 	// reads the values file, which names commits[1]. A test that needs the daemon's
@@ -1224,7 +1225,7 @@ func TestUpdateJobPodAndContainerModeCreatesTheJobOnly(t *testing.T) {
 func TestUpdateJobContainerModeKeepsTheDetachedChild(t *testing.T) {
 	t.Parallel()
 	d, _, launches, _ := newUpdateTriggerTestDaemon(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
-	setUpdateSource(t, d)
+	makeUpdateEventDue(t, d, "")
 	d.containerMode = true
 	cluster := &fakeUpdateJob{made: map[string][]byte{}}
 	d.updateJob = cluster
