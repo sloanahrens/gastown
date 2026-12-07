@@ -30,9 +30,10 @@ func peakSeat() Seat {
 // 300 s of CPU over a 600 s life is 50 percent of one core.
 func peakFiles() map[string]string {
 	return map[string]string{
-		"cpu.stat":    "usage_usec 300000000\nnr_periods 0\n",
-		"memory.peak": "2147483648\n",
-		"memory.max":  "4294967296\n",
+		"cpu.stat":      "usage_usec 300000000\nnr_periods 0\n",
+		"memory.peak":   "2147483648\n",
+		"memory.max":    "4294967296\n",
+		"memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n",
 	}
 }
 
@@ -115,6 +116,38 @@ func TestSeatPeakRowWritesTheMemoryLimitNullWhenUnlimited(t *testing.T) {
 	}
 	if got := peakJSON(t, row)["mem_limit_bytes"]; got != nil {
 		t.Errorf("mem_limit_bytes = %v, want null for a seat with no limit", got)
+	}
+}
+
+func TestSeatPeakRowReadsTheOOMKills(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		events string
+		want   any // the oom_kills the row carries: a count, or null
+	}{
+		{name: "a kill count", events: "low 0\nhigh 0\nmax 0\noom 1\noom_kill 2\n", want: float64(2)},
+		{name: "no oom_kill line", events: "low 0\nhigh 0\nmax 0\noom 1\n"},
+		{name: "oom_kill not a number", events: "oom_kill soon\n"},
+		{name: "a file the kernel does not publish", events: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			files := peakFiles()
+			files["memory.events"] = tc.events
+			row, err := SeatPeakRow(peakSeat(), peakStarted, peakEnded, peakRead(files))
+			if err != nil {
+				t.Fatalf("SeatPeakRow: %v", err)
+			}
+			fields := peakJSON(t, row)
+			if got, present := fields["oom_kills"]; !present || got != tc.want {
+				t.Errorf("oom_kills = %v (present %v), want %v", got, present, tc.want)
+			}
+			if got := fields["peak_mem_bytes"]; got != float64(1<<31) {
+				t.Errorf("peak_mem_bytes = %v, want the peak still written", got)
+			}
+		})
 	}
 }
 
