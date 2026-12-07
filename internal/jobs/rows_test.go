@@ -221,6 +221,27 @@ func TestJobsDoltBackupRow(t *testing.T) {
 	}
 }
 
+func TestJobsDoltBackupRowOverdue(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "dolt")
+	// The newest night finished a minute past the nightly cadence and its grace,
+	// so the row is overdue however healthy that night is.
+	finished := testNow.Add(-(nightlyCadence + graceOf(nightlyCadence) + time.Minute))
+	started := finished.Add(-5 * time.Minute)
+	writeBackupManifest(t, root, started.Format(backupDateLayout), fmt.Sprintf(
+		`{"started":%q,"finished":%q,"databases":["hq"],"method":"test"}`,
+		started.Format(time.RFC3339), finished.Format(time.RFC3339)))
+
+	j := jobsRow(t, t.TempDir(), Options{BackupRoot: root}, nil, doltBackupJobName)
+	if j.LastRun == nil || !j.LastRun.Equal(finished) {
+		t.Errorf("LastRun = %v, want the newest night's finish %v", j.LastRun, finished)
+	}
+	if j.State != StateOverdue {
+		t.Errorf("State = %q, want overdue for a night past the cadence %v plus grace %v",
+			j.State, nightlyCadence, graceOf(nightlyCadence))
+	}
+}
+
 func TestJobsDoltBackupRowNewestByName(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "dolt")
