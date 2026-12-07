@@ -1783,15 +1783,22 @@ func dashboardProbe(initialDelay, period, timeout, failures int32) *Probe {
 	}
 }
 
+const ledgerReaderFile = "ledger-reader.dsn"
+const dashboardLedgerReaderPath = manifestdata.LiveConfigDirPath + "/" + ledgerReaderFile
+
 // dashboardMounts are the dashboard's paths: the town state read-only, the viewer
 // token as one read-only file where the page reads it, the /tmp emptyDir, the om
 // config read-only when Values.OMToken is set, and the gateway token directory
-// read-only when Values.BdGatewayURL is set.
+// read-only when Values.BdGatewayURL is set. The ledger reader's DSN is read-only
+// when Values.Secrets lists it, and it is SELECT-only.
 func dashboardMounts(v Values) []VolumeMount {
 	m := []VolumeMount{
 		{Name: TownStateClaim, MountPath: TownRootPath, ReadOnly: true},
 		{Name: secretVolumeName(ViewerTokenFile), MountPath: dashboardViewerPath, SubPath: ViewerTokenFile, ReadOnly: true},
 		{Name: DashboardTmpVolume, MountPath: DashboardTmpPath},
+	}
+	if _, ok := v.secretEntry(ledgerReaderFile); ok {
+		m = append(m, VolumeMount{Name: secretVolumeName(ledgerReaderFile), MountPath: dashboardLedgerReaderPath, SubPath: ledgerReaderFile, ReadOnly: true})
 	}
 	if v.OMToken {
 		// The om config is read from the town-state volume beside the daemon's, at the
@@ -1810,8 +1817,9 @@ func dashboardMounts(v Values) []VolumeMount {
 }
 
 // dashboardVolumes are the dashboard's volumes: the town-state claim, the /tmp
-// emptyDir, the viewer Secret at the entry's manifest mode, and the gateway's
-// read-class token Secret when Values.BdGatewayURL is set.
+// emptyDir, the viewer Secret at the entry's manifest mode, the ledger reader's DSN
+// Secret when Values.Secrets lists it, and the gateway's read-class token Secret when
+// Values.BdGatewayURL is set. The DSN is SELECT-only, so no write-capable Secret is held.
 func dashboardVolumes(v Values) ([]Volume, error) {
 	viewer, ok := v.viewerEntry()
 	if !ok {
@@ -1825,6 +1833,13 @@ func dashboardVolumes(v Values) ([]Volume, error) {
 		{Name: TownStateClaim, PersistentVolumeClaim: &PVCVolumeSource{ClaimName: TownStateClaim}},
 		{Name: DashboardTmpVolume, EmptyDir: &EmptyDirVolumeSource{}},
 		token,
+	}
+	if reader, ok := v.secretEntry(ledgerReaderFile); ok {
+		vol, err := secretVolume(reader)
+		if err != nil {
+			return nil, fmt.Errorf("Values.Secrets %q: %w", reader.Name, err)
+		}
+		vols = append(vols, vol)
 	}
 	if v.BdGatewayURL != "" {
 		vols = append(vols, BdGatewayVolume(BdGatewayDashboardSecretName))
@@ -2572,8 +2587,13 @@ func (v Values) validateTrackerBackup() error {
 // viewerEntry is the Secrets entry of the read-only Forgejo token the dashboard
 // mounts, and whether Secrets names it.
 func (v Values) viewerEntry() (manifestdata.SecretFile, bool) {
+	return v.secretEntry(ViewerTokenFile)
+}
+
+// secretEntry is the Values.Secrets entry named name, and whether the render lists it.
+func (v Values) secretEntry(name string) (manifestdata.SecretFile, bool) {
 	for _, file := range v.Secrets {
-		if file.Name == ViewerTokenFile {
+		if file.Name == name {
 			return file, true
 		}
 	}

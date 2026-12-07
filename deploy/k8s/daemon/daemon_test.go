@@ -291,8 +291,8 @@ func TestDashboardGolden(t *testing.T) {
 
 // TestDashboardMountsTheClaimReadOnly walks the dashboard pod: the town state is
 // the only claim and it is read-only, the /tmp emptyDir is the only writable
-// mount, the ServiceAccount token is not mounted, the viewer token is the only
-// Secret, and the pod has no host path.
+// mount, the ServiceAccount token is not mounted, the viewer token and the ledger
+// reader's DSN when listed are the only Secrets, and the pod has no host path.
 func TestDashboardMountsTheClaimReadOnly(t *testing.T) {
 	t.Parallel()
 	pod := mustBuild(t, dashboardValues(t)).DashboardDeployment.Spec.Template.Spec
@@ -328,6 +328,10 @@ func TestDashboardMountsTheClaimReadOnly(t *testing.T) {
 	if got := volumeSecret(pod.Volumes, secretVolumeName(ViewerTokenFile)); got != SecretNamePrefix+ViewerTokenFile {
 		t.Errorf("the viewer volume carries Secret %q, want %q", got, SecretNamePrefix+ViewerTokenFile)
 	}
+	wantSecrets := 1
+	if slices.ContainsFunc(dashboardValues(t).Secrets, func(f manifestdata.SecretFile) bool { return f.Name == ledgerReaderName }) {
+		wantSecrets++
+	}
 	secrets, hostPaths := 0, 0
 	for _, vol := range pod.Volumes {
 		if vol.Secret != nil {
@@ -337,14 +341,42 @@ func TestDashboardMountsTheClaimReadOnly(t *testing.T) {
 			hostPaths++
 		}
 	}
-	if secrets != 1 {
-		t.Errorf("the dashboard pod mounts %d Secrets, want the viewer token alone", secrets)
+	if secrets != wantSecrets {
+		t.Errorf("the dashboard pod mounts %d Secrets, want %d: the viewer token and, when listed, the ledger reader's DSN", secrets, wantSecrets)
 	}
 	if hostPaths != 0 {
 		t.Errorf("the dashboard pod has %d host paths, want none", hostPaths)
 	}
 	if got := podEnvMap(ctr)[ConfigHomeEnv]; got != manifestdata.LiveOpenShellConfigHome {
 		t.Errorf("XDG_CONFIG_HOME = %q, want %q, where the viewer token is mounted", got, manifestdata.LiveOpenShellConfigHome)
+	}
+}
+
+// TestDashboardLedgerReaderMount holds the ledger reader's mount to the render's entry.
+func TestDashboardLedgerReaderMount(t *testing.T) {
+	t.Parallel()
+	for _, listed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("listed %v", listed), func(t *testing.T) {
+			t.Parallel()
+			v := dashboardValues(t)
+			if !listed {
+				v.Secrets = slices.DeleteFunc(v.Secrets, func(f manifestdata.SecretFile) bool { return f.Name == ledgerReaderName })
+			}
+			pod := mustBuild(t, v).DashboardDeployment.Spec.Template.Spec
+			vol := volumeNamed(pod.Volumes, secretVolumeName(ledgerReaderName))
+			mnt := volumeMountAt(pod.Containers[0].VolumeMounts, dashboardLedgerReaderPath)
+			if (vol != nil) != listed || (mnt != nil) != listed {
+				t.Fatalf("listed %v, but the dashboard has volume %v and mount %v", listed, vol != nil, mnt != nil)
+			}
+			if listed {
+				if vol.Secret == nil || vol.Secret.SecretName != SecretNamePrefix+ledgerReaderName || vol.Secret.DefaultMode == nil || *vol.Secret.DefaultMode != 0o600 {
+					t.Errorf("the ledger reader volume = %+v, want the Secret %s at mode 0600", vol, SecretNamePrefix+ledgerReaderName)
+				}
+				if mnt.Name != secretVolumeName(ledgerReaderName) || mnt.SubPath != ledgerReaderName || !mnt.ReadOnly {
+					t.Errorf("the mount at %s = %+v, want the ledger reader's volume, subPath %s, read-only", dashboardLedgerReaderPath, mnt, ledgerReaderName)
+				}
+			}
+		})
 	}
 }
 
@@ -504,6 +536,8 @@ func TestDashboardRefusals(t *testing.T) {
 			badMode.Secrets[i].Mode = "0644"
 		}
 	}
+	badReader := dashboardValues(t)
+	badReader.Secrets[slices.IndexFunc(badReader.Secrets, func(f manifestdata.SecretFile) bool { return f.Name == ledgerReaderName })].Mode = "0640"
 	for _, tc := range []struct {
 		name string
 		v    Values
@@ -512,6 +546,7 @@ func TestDashboardRefusals(t *testing.T) {
 		{"a rehearsal", rehearsal, "Values.Rehearsal"},
 		{"no viewer entry", noViewer, ViewerTokenFile},
 		{"a viewer entry with a mode that is not private", badMode, ViewerTokenFile},
+		{"a ledger reader entry with a mode that is not private", badReader, ledgerReaderName},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
