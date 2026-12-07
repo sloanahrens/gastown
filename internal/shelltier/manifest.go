@@ -96,7 +96,7 @@ func Manifest() []Entry {
 			Triggers: []string{"scripts/", "Makefile", "deploy/"}},
 		{Path: "scripts/resource-sampler_test.sh", StubsGo: "none: go test appears only in a ps fixture line"},
 		{Path: ".githooks/pre-push_test.sh", StubsGo: "none: names no go command",
-			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/"}},
+			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/", "cmd/tier-sweep/"}},
 	}
 }
 

@@ -128,8 +128,8 @@ var announcedScript = regexp.MustCompile(`(?m)^tier-sweep: shell (.*) \.\.\.$`)
 // TestIntegrationTargetsShellTestListRunsTheScriptsTheOldHandListSkipped checks
 // "the shelltier runner starts the scripts the old hand list skipped, and the
 // test-makefile recipe names no hand list".
-// Mutation: drop the entry from internal/shelltier's manifest, and
-// a script the runner owns stops running anywhere; restore a hand-written list in
+// Mutation: drop the entry from internal/shelltier's manifest, and the script
+// the runner owns stops running anywhere; restore a hand-written list in
 // test-makefile, and it drifts from the manifest again.
 //
 // The runner is given an empty root, so no script runs: each `bash <path>` finds

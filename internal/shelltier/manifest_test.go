@@ -202,23 +202,26 @@ func TestEveryEntryDeclaresItsGoUse(t *testing.T) {
 func TestShelltierChangesRunTheShellTest(t *testing.T) {
 	t.Parallel()
 	// The selection is the production matcher's: a change to a Go file under
-	// internal/shelltier must run the shell test whose declared triggers include
-	// internal/, and a none: row must not run on a Go change its own triggers do
-	// not name. The probe is go.mod rather than internal/shelltier because an
-	// entry whose script reads a path under internal/ declares internal/ as a
-	// trigger, which TestEveryReferencedRepoPathIsATrigger requires; go.mod
-	// stands in for the Go tree no entry names, so the assertion holds for
-	// every none: row.
+	// internal/shelltier or cmd/tier-sweep must run .githooks/pre-push_test.sh,
+	// the entry that declares those paths, and a none: row must not run on a Go
+	// change its own triggers do not name. The probe is go.mod rather than
+	// internal/shelltier because an entry whose script reads a path under
+	// internal/ declares internal/ as a trigger, which
+	// TestEveryReferencedRepoPathIsATrigger requires; go.mod stands in for the Go
+	// tree no entry names, so the assertion holds for every none: row.
 	goChange := []string{"internal/shelltier/manifest.go"}
+	tierChange := []string{"cmd/tier-sweep/main.go"}
 	goModChange := []string{"go.mod"}
-	var internalSeen, exemptSeen bool
+	var prePushSeen, exemptSeen bool
 	for _, e := range Manifest() {
 		switch {
-		case slices.Contains(e.Triggers, "internal/"):
-			if !tiertrigger.Runs(e.TriggersOrDefault(), goChange, false) {
-				t.Fatalf("a change to %s does not run %s (triggers %q)", goChange[0], e.Path, e.TriggersOrDefault())
+		case e.Path == ".githooks/pre-push_test.sh":
+			for _, change := range [][]string{goChange, tierChange} {
+				if !tiertrigger.Runs(e.TriggersOrDefault(), change, false) {
+					t.Fatalf("a change to %s does not run %s (triggers %q)", change[0], e.Path, e.TriggersOrDefault())
+				}
 			}
-			internalSeen = true
+			prePushSeen = true
 		case strings.HasPrefix(e.StubsGo, "none:") && hasReason(e.StubsGo):
 			if tiertrigger.Runs(e.TriggersOrDefault(), goModChange, false) {
 				t.Errorf("%s is exempt (%q) but runs on a change to %s", e.Path, e.StubsGo, goModChange[0])
@@ -226,8 +229,8 @@ func TestShelltierChangesRunTheShellTest(t *testing.T) {
 			exemptSeen = true
 		}
 	}
-	if !internalSeen {
-		t.Fatal("no entry declares an internal/ trigger, so the Go-change run is not shown")
+	if !prePushSeen {
+		t.Fatal(".githooks/pre-push_test.sh is not in the manifest, so the Go-change run is not shown")
 	}
 	if !exemptSeen {
 		t.Fatal("no none: entry in the manifest, so the exemption is not shown")

@@ -870,16 +870,18 @@ func TestShellTierInputsAreTheUnionWhenItCoversTheMachinery(t *testing.T) {
 	}
 }
 
-// TestShellTierInputsNameTheTierMachineryToday: the real manifest's rule names
-// every tier machinery path, whether an entry declares it or the fallback adds
-// it (gt-u560q.9).
-func TestShellTierInputsNameTheTierMachineryToday(t *testing.T) {
+// TestTheManifestUnionCoversTheTierMachinery: the entries' triggers reach the
+// tier's own machinery (today through the cmd/tier-sweep/ and internal/ triggers
+// of the .githooks/pre-push_test.sh entry), so ShellTierInputs adds no fallback
+// and the rule stays the union (gt-u560q.9).
+func TestTheManifestUnionCoversTheTierMachinery(t *testing.T) {
 	t.Parallel()
-	re := regexp.MustCompile(ShellTierInputs())
-	for _, machinery := range shellTierMachinery {
-		if !re.MatchString(machinery) {
-			t.Errorf("ShellTierInputs() = %q does not match the tier machinery %q", ShellTierInputs(), machinery)
-		}
+	var union []string
+	for _, e := range shelltier.Manifest() {
+		union = append(union, e.TriggersOrDefault()...)
+	}
+	if !shellTierCovers(union, shellTierMachinery) {
+		t.Fatalf("the manifest union %v does not cover the tier machinery %v, so the rule would add paths the union lacks", union, shellTierMachinery)
 	}
 }
 
