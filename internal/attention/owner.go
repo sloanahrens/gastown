@@ -279,6 +279,10 @@ var ruleOwners = map[string]Owner{
 	// at: the overseer reads the failure and releases the duty before a person
 	// is woken (gt-79mljv).
 	RuleDutyFailed: OwnerOverseer,
+	// A store the scheduler skipped is the town's own directory to read: the
+	// overseer finds why it could not be read before a person is woken
+	// (gt-janll6).
+	RuleSchedulerStoreUnreadable: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:

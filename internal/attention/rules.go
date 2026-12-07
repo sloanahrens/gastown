@@ -334,6 +334,11 @@ const (
 	// starts no cycle until the overseer acknowledges the failure, so the
 	// maintenance it owed does not run (gt-79mljv).
 	RuleDutyFailed = "reconciler.duty_failed"
+
+	// RuleSchedulerStoreUnreadable is a store directory the scheduler skipped
+	// because it could not read it, so the sling contexts in that store were
+	// not judged and the overseer is woken to read the directory (gt-janll6).
+	RuleSchedulerStoreUnreadable = "scheduler.store_unreadable"
 )
 
 var (
@@ -615,6 +620,10 @@ var ruleFlags = map[string]RuleFlags{
 	// maintenance it owed stays stopped: the overseer is woken to read the
 	// failure and release the duty (gt-79mljv).
 	RuleDutyFailed: flagsWake,
+	// A store the scheduler skipped was not judged for its sling contexts, so
+	// a scheduled run in it may never start: the overseer is woken to read why
+	// the directory could not be read (gt-janll6).
+	RuleSchedulerStoreUnreadable: flagsWake,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -735,6 +744,7 @@ var kindRules = map[Kind]string{
 	KindFormulasStale:                 RuleFormulasStale,
 	KindStaleWrapper:                  RuleStaleWrapper,
 	KindDutyFailed:                    RuleDutyFailed,
+	KindSchedulerStoreUnreadable:      RuleSchedulerStoreUnreadable,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under
