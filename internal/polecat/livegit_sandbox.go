@@ -325,8 +325,9 @@ func sharedRepoSeatRef(gits gitOpener, rigRoot, branch string) (g gitRepo, local
 
 // sharedRepoRefUnpushed counts the commits localRef holds whose patches are on
 // neither the pushed branch nor, when the repository never fetched it, the
-// remote's default branch. A comparison that cannot be read is an error, which
-// is never clean.
+// remote's default branch. A commit another origin branch heads is not unpushed
+// work, as for the worktree HEAD (gt-r93j9i). A comparison that cannot be read
+// is an error, which is never clean.
 func sharedRepoRefUnpushed(g gitRepo, localRef, branch string) (int, error) {
 	ref := "origin/" + branch
 	if _, err := g.Rev(ref); err != nil {
@@ -336,7 +337,14 @@ func sharedRepoRefUnpushed(g gitRepo, localRef, branch string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("comparing %s with %s: %w", localRef, ref, err)
 	}
-	return preservation.UnpreservedPatchCount, nil
+	count := preservation.UnpreservedPatchCount
+	if count > 0 {
+		// Ask origin only when something is unique here. A failed ref read keeps the count.
+		if head, err := g.Rev(localRef); err == nil && originListsCommit(g, head, localRef) {
+			return 0, nil
+		}
+	}
+	return count, nil
 }
 
 // mergeSharedRepoUnpushed combines the worktree's count with the shared
@@ -355,19 +363,27 @@ func mergeSharedRepoUnpushed(sameBranch bool, headCount int, sharedCount int) in
 }
 
 // hostHeadIsOriginBranchHead reports whether HEAD's commit heads a branch
-// origin lists. It asks origin, not the clone's remote-tracking refs, which
-// outlive a deleted branch; a failed listing or HEAD read is false.
+// origin lists; a failed HEAD read is false.
 func hostHeadIsOriginBranchHead(g gitRepo) bool {
 	head, err := g.Rev("HEAD")
 	if err != nil {
 		return false
 	}
+	return originListsCommit(g, head, "")
+}
+
+// originListsCommit reports whether origin lists a branch headed at commit,
+// other than the ref named except (empty names none). It asks origin, not the
+// clone's remote-tracking refs, which outlive a deleted branch; a failed listing
+// is false. except exists because a rig's shared repository may name itself as
+// origin, and then origin lists the very ref being judged (gt-r93j9i).
+func originListsCommit(g gitRepo, commit, except string) bool {
 	refs, err := g.ListRemoteRefsWithHashes("origin", "refs/heads/")
 	if err != nil {
 		return false
 	}
 	for _, ref := range refs {
-		if ref.Hash == head {
+		if ref.Hash == commit && ref.Name != except {
 			return true
 		}
 	}
