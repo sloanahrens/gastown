@@ -1514,7 +1514,8 @@ func (m *SessionManager) warnTaskFile(format string, args ...any) {
 // from, or nil when there is nothing to put in it. issue is the bead
 // validateIssue read for this launch, so the launch reads the work bead once;
 // the comments come from a call of their own because bd show --json leaves
-// their bodies out.
+// their bodies out. The dependency records come from issue.Dependencies, which
+// carries each dependency's status and type.
 //
 // A comments read that fails does not fail the start of a dolt-mode seat, which
 // keeps its Dolt access. The seat gets no file and one warning naming the bead
@@ -1538,7 +1539,7 @@ func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte 
 		Description: issue.Description,
 		Acceptance:  beads.AcceptanceText(issue),
 		Notes:       noteLines(issue.Notes),
-		Comments:    taskComments(comments),
+		Comments:    append(taskComments(comments), m.dependentOverseerComments(issue, workDir)...),
 		Rejections:  land.Rejections(issue.Notes),
 	}
 	// The unchanged fact is a rework fact: a bead no refusal has rejected gets
@@ -1553,6 +1554,33 @@ func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte 
 		}
 	}
 	return []byte(taskfile.Assemble(taskInputFromBead(fields)))
+}
+
+// dependentOverseerComments is the OVERSEER records of the closed blocking beads
+// issue waited on, prefixed with their bead for a seat with no bead store
+// (gt-qcy5oa). It reads issue's dependency list and no bead of its own. A failed
+// dependency comment read warns naming the bead and leaves its records out.
+func (m *SessionManager) dependentOverseerComments(issue *beads.Issue, workDir string) []beadTaskComment {
+	var out []beadTaskComment
+	for _, dep := range issue.Dependencies {
+		if dep.DependencyType != "blocks" || dep.Status != string(beads.StatusClosed) {
+			continue
+		}
+		comments, err := m.beadsFor(dep.ID, workDir).Comments(dep.ID)
+		if err != nil {
+			m.warnTaskFile("starting %s: cannot read dependency %s's comments for the task file, leaving its records out: %v", issue.ID, dep.ID, err)
+			continue
+		}
+		var kept []beads.Comment
+		for _, c := range comments {
+			if strings.HasPrefix(c.Text, "OVERSEER") {
+				c.Text = "From " + dep.ID + ": " + c.Text
+				kept = append(kept, c)
+			}
+		}
+		out = append(out, taskComments(kept)...)
+	}
+	return out
 }
 
 // removeSandbox pushes the work a stopped sandboxed session committed, then
