@@ -184,7 +184,7 @@ func EnsureCustomTypes(beadsDir string) error {
 	return ensureCustomTypes(beadsDir, os.Getenv)
 }
 
-// gatewayURLEnv names the bd gateway. Its presence turns EnsureCustomTypes off.
+// gatewayURLEnv names the bd gateway. A non-empty value turns EnsureCustomTypes off.
 const gatewayURLEnv = "BD_GATEWAY_URL"
 
 // ensureCustomTypes is EnsureCustomTypes with the environment passed in, so a

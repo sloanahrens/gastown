@@ -50,3 +50,23 @@ func TestTypesGatewaySkipsServerDirectory(t *testing.T) {
 		t.Fatalf("beads directory entries changed under a gateway: before %v, after %v", before, after)
 	}
 }
+
+// TestTypesGatewayExportedEntry: EnsureCustomTypes hands the real process
+// environment to the gateway check. This is the one row that sets a process
+// variable: the process-state cost is accepted for this row only, t.Setenv is
+// restored by the test framework, and the row does not call t.Parallel.
+func TestTypesGatewayExportedEntry(t *testing.T) {
+	t.Setenv(gatewayURLEnv, "https://gateway.example")
+
+	beadsDir := t.TempDir()
+	writeNamedBeadsWorkspace(t, beadsDir)
+	before := dirEntryNames(t, beadsDir)
+
+	if err := EnsureCustomTypes(beadsDir); err != nil {
+		t.Fatalf("EnsureCustomTypes with %s set: got error %v, want nil", gatewayURLEnv, err)
+	}
+
+	if after := dirEntryNames(t, beadsDir); !reflect.DeepEqual(before, after) {
+		t.Fatalf("beads directory entries changed under a gateway: before %v, after %v", before, after)
+	}
+}
