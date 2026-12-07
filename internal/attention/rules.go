@@ -314,6 +314,11 @@ const (
 	// the operator (gt-g7rdh4).
 	RuleBDGatewayUnreachable = "bd_gateway.unreachable"
 
+	// RuleBDGatewayWorkspacePush is a workspace push the bd gateway refused for
+	// the whole town: the shared copy is stale until a push succeeds
+	// (gt-20kvvn).
+	RuleBDGatewayWorkspacePush = "bd_gateway.workspace_push"
+
 	// RuleMainUnknown is a rig's red-main check that could not judge main for
 	// several runs in a row: the verdict is unknown, and no red-main bead can
 	// say so (gt-glc2yh).
@@ -597,6 +602,9 @@ var ruleFlags = map[string]RuleFlags{
 	// Calls the gateway refused are work that did not run, so the operator is
 	// woken the way the cap-hit rule wakes it (gt-q0eh0r).
 	RuleBdGatewayRefusals: flagsWake,
+	// A refused workspace push leaves the whole town's shared copy stale, so
+	// the operator is woken the way the unreachable rule wakes it (gt-20kvvn).
+	RuleBDGatewayWorkspacePush: flagsWake,
 	// Callers turned away at the gateway's cap are work that did not run, so
 	// the operator is woken the way an idle dispatcher wakes it (gt-7oy397).
 	// A main nobody could judge blocks the landings a red one does: it carries
@@ -731,6 +739,7 @@ var kindRules = map[Kind]string{
 	KindClusterDriftUnreadable:        RuleClusterDriftUnreadable,
 	KindBDGatewayCapHit:               RuleBDGatewayCapHit,
 	KindBDGatewayUnreachable:          RuleBDGatewayUnreachable,
+	KindBDGatewayWorkspacePush:        RuleBDGatewayWorkspacePush,
 	KindMainUnknown:                   RuleMainUnknown,
 	KindFormulasStale:                 RuleFormulasStale,
 	KindStaleWrapper:                  RuleStaleWrapper,
