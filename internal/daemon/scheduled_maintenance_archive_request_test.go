@@ -493,7 +493,7 @@ func TestArchiveRequestUnanswerable(t *testing.T) {
 
 	t.Run("malformed is dropped and the tick continues", func(t *testing.T) {
 		t.Parallel()
-		d, f := requestDaemon(t, gcTestNow) // inside the window: the scheduled cycle runs
+		d, f := requestDaemon(t, gcTestNow) // inside the 03:00 window, with no maintenance request
 		dir := update.Dir(d.config.TownRoot)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -503,12 +503,12 @@ func TestArchiveRequestUnanswerable(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		requestTickAndCycle(t, d)
+		d.runScheduledMaintenance()
 
 		mustNotExist(t, path, "the malformed archive request")
 		mustNotExist(t, archiveResultPath(dir), "an archive result for a malformed request")
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Errorf("gc calls = %q, want the scheduled cycle after the drop", got)
+		if len(f.gcCalls) != 0 {
+			t.Errorf("gc calls = %v — a tick with no request starts no cycle after the drop", f.gcCalls)
 		}
 	})
 

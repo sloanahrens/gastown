@@ -151,14 +151,16 @@ func maintenanceCycleDeferred(requested, triggerOn, pod bool) bool {
 	return !requested && triggerOn && !pod
 }
 
-// runScheduledMaintenance checks if we're in the maintenance window and, once
-// per window, dispatches a backup-then-gc cycle over every database in the
-// data dir. The stale-gc alerts are settled before the tick does any window
-// work, in the window and out of it (maintenance_gc_stale.go); an archive-now
-// request is served only after that check. A request file from the update job
-// runs a cycle at any hour and is answered through its result file
-// (maintenance_request.go). An archive-now request runs only the history
-// archive pass and answers it (scheduled_maintenance_archive_request.go).
+// runScheduledMaintenance serves the maintenance requests and runs the
+// catch-ups a tick carries. A tick with no request starts no cycle, inside the
+// configured window or out of it: the reconciler starts one when a duty is due
+// (gt-usb54k), and such a tick runs only runUnrequestedTick. The stale-gc
+// alerts are settled before that, in the window and out of it
+// (maintenance_gc_stale.go); an archive-now request is served only after that
+// check. A request file from the update job runs a cycle at any hour and is
+// answered through its result file (maintenance_request.go). An archive-now
+// request runs only the history archive pass and answers it
+// (scheduled_maintenance_archive_request.go).
 func (d *Daemon) runScheduledMaintenance() {
 	pc := d.patrol()
 	files := osRequestFiles{}
@@ -237,11 +239,10 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 
 	// The update job owns the nightly cycle when its trigger is on, except in
-	// a pod: the update plan runs no maintenance step for a pod target, so the
-	// window itself must start the cycle or none ever does. A B11 request is an
-	// instruction rather than this tick's decision, so it still runs the cycle;
-	// the stale-gc check above and the catch-up paths outside the window are
-	// the safety net and still run too.
+	// a pod, where the update plan runs no maintenance step and the cycle is
+	// started by request. A B11 request is an instruction rather than this
+	// tick's decision, so it still runs the cycle; the stale-gc check above
+	// and the catch-ups below are the safety net and still run too.
 	cycleDeferred := maintenanceCycleDeferred(requested, d.updateTriggerEnabled(), d.podMode)
 
 	window := maintenanceWindow(pc)
@@ -262,10 +263,11 @@ func (d *Daemon) runScheduledMaintenance() {
 	// the catch-ups cannot disagree about where the Dolt server is.
 	external, why := d.maintenance().gcExternal(d)
 
-	// A request runs the cycle at any time of day, so it skips the window and
-	// the gap since the last cycle; the catch-up work is for a tick without
-	// one, and a requested cycle replaces it.
-	if !requested && !isInMaintenanceWindow(now, window) {
+	// A tick with no request starts no cycle, inside the configured window or
+	// out of it: the reconciler starts one when a duty is due (gt-usb54k), and
+	// the tick runs only the catch-ups. A request runs the cycle at any time of
+	// day, so it skips the window and the gap since the last cycle.
+	if !requested {
 		d.runUnrequestedTick(now, external, window)
 		return
 	}
@@ -378,10 +380,10 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 }
 
-// runUnrequestedTick is the work of a tick that carries no request, outside the
-// window: a missed backup (gt-wne04) and, for a database whose windows kept
-// deferring, the gc that never ran (gt-uux5b). A database with nothing else to
-// do is a silent skip (this fires every 5 minutes).
+// runUnrequestedTick is the work of a tick that carries no request, inside the
+// window or outside it: a missed backup (gt-wne04) and, for a database whose
+// windows kept deferring, the gc that never ran (gt-uux5b). A database with
+// nothing else to do is a silent skip (this fires every 5 minutes).
 func (d *Daemon) runUnrequestedTick(now time.Time, external bool, window string) {
 	// A malformed window also reads as "outside"; it must not enable
 	// catch-ups and hide that the window (and its gc) never runs.

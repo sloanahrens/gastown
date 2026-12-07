@@ -1,7 +1,7 @@
 package daemon
 
 import (
-	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -282,9 +282,8 @@ func updateOnWindow(window string) *DaemonPatrolConfig {
 	return cfg
 }
 
-// TestMaintenanceWindowTickDefersWhenUpdateEnabled: the window tick starts no
-// cycle of its own once the update trigger is on; a B11 request still runs one,
-// and the feature off leaves the tick starting the cycle as before.
+// TestMaintenanceWindowTickDefersWhenUpdateEnabled: a tick with no request
+// starts no cycle with the update trigger on; a B11 request still runs one.
 func TestMaintenanceWindowTickDefersWhenUpdateEnabled(t *testing.T) {
 	t.Parallel()
 
@@ -318,19 +317,6 @@ func TestMaintenanceWindowTickDefersWhenUpdateEnabled(t *testing.T) {
 			t.Errorf("result = %+v, want run-update completed", res)
 		}
 	})
-
-	t.Run("the feature off starts the cycle as before", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, gcTestNow)
-		d.patrolConfig = maintenanceWindowAt("03:00")
-		d.patrolConfig.Patrols.Update = &agentconfig.UpdateConfig{Enabled: false}
-
-		requestTickAndCycle(t, d)
-
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Errorf("gc calls = %q with the update trigger off, want hq", got)
-		}
-	})
 }
 
 // A request serves the pod's nightly cycle even with the update trigger on: an
@@ -358,82 +344,32 @@ func TestMaintenanceRequestPodRunsTheCycleWithUpdateEnabled(t *testing.T) {
 	}
 }
 
-// TestScheduledMaintenancePodWindowStartsOnce pins the pod's night through the
-// real tick: inside the window, with the update trigger on and no request, one
-// tick starts one cycle, and the night's backup is committed before the gc runs
-// (gt-yoyddm). The second tick and the non-pod row are gt-oqf8e0.
-func TestScheduledMaintenancePodWindowStartsOnce(t *testing.T) {
+// TestScheduledMaintenanceTickStartsNoCycle: a tick with no request starts no
+// cycle even inside the configured window. The reconciler starts the cycle
+// when a duty is due; the tick's own work is the catch-ups (gt-usb54k). The
+// daemon's clock reads inside its 03:00 window, where the old code started one.
+func TestScheduledMaintenanceTickStartsNoCycle(t *testing.T) {
 	t.Parallel()
-	d, f, logs := requestDaemonWithLogs(t, gcTestNow)
-	d.podMode = true
-	f.serverDBs = []string{"hq"}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = updateOnWindow("03:00")
-	// Without a data dir on this host the week alone makes the gc due.
-	recordCatchUpGC(t, d, "hq", gcTestNow.Add(-8*24*time.Hour))
-
-	// The cycle's gc recorder runs this check itself: a gc that runs before the
-	// night's backup is committed is the one ordering the cycle exists to keep.
-	gcExec := d.maint.gcExec
-	d.maint.gcExec = func(ctx context.Context, daemon *Daemon, db string) error {
-		if !doltbackup.Taken(f.backupRoot, gcTestNow) {
-			t.Errorf("gc of %s ran before this night's backup was committed", db)
-		}
-		return gcExec(ctx, daemon, db)
+	d, f := requestDaemon(t, gcTestNow)
+	// Tonight's backup already on disk and a recent gc keep both catch-ups
+	// silent, so the assertions below see only a cycle's work: none may start.
+	if err := os.MkdirAll(doltbackup.PartialDir(f.backupRoot, gcTestNow), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := doltbackup.Commit(f.backupRoot, doltbackup.Manifest{Started: gcTestNow, Finished: gcTestNow, Databases: []string{"hq"}}); err != nil {
+		t.Fatal(err)
 	}
 
 	d.runScheduledMaintenance()
 
-	if got := strings.Join(f.backupCalls, ","); got != "hq" {
-		t.Fatalf("backup calls = %q for a window tick in a pod with the update trigger on, want hq once", got)
+	if len(f.backupCalls) != 0 {
+		t.Errorf("backup calls = %v for a tick with no request inside the window, want none", f.backupCalls)
 	}
-	if got := strings.Join(f.gcCalls, ","); got != "hq" {
-		t.Errorf("gc calls = %q after the backup, want hq once", got)
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc calls = %v for a tick with no request inside the window, want none", f.gcCalls)
 	}
-	if want := "in window 03:00, 1 database(s) discovered"; !strings.Contains(logs.String(), want) {
-		t.Errorf("the cycle did not start from the window: log lacks %q:\n%s", want, logs.String())
-	}
-}
-
-// TestScheduledMaintenancePodWindowOncePerWindow pins the window's second half:
-// the tick that starts a pod's night consumes the window, so a later tick in
-// the same window starts no second cycle (gt-oqf8e0). The first tick is
-// gt-yoyddm's; this pins what the next one must not do.
-func TestScheduledMaintenancePodWindowOncePerWindow(t *testing.T) {
-	t.Parallel()
-	d, f, logs := requestDaemonWithLogs(t, gcTestNow)
-	d.podMode = true
-	f.serverDBs = []string{"hq"}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = updateOnWindow("03:00")
-	// Without a data dir on this host the week alone makes the gc due.
-	recordCatchUpGC(t, d, "hq", gcTestNow.Add(-8*24*time.Hour))
-
-	// The first tick must genuinely consume the window — one backup, then one
-	// gc — or the second tick's silence would prove nothing.
-	d.runScheduledMaintenance()
-	if got := strings.Join(f.backupCalls, ","); got != "hq" {
-		t.Fatalf("the first tick's backup calls = %q, want hq once", got)
-	}
-	if got := strings.Join(f.gcCalls, ","); got != "hq" {
-		t.Fatalf("the first tick's gc calls = %q, want hq once", got)
-	}
-
-	// A later poll in the same window: the window is spent, so no second cycle
-	// starts. Clearing lastMaintenanceRun between the ticks makes this tick start
-	// the night again and is the mutation this test catches.
-	d.maint.now = func() time.Time { return gcTestNow.Add(30 * time.Minute) }
-	d.runScheduledMaintenance()
-
-	if got := strings.Join(f.backupCalls, ","); got != "hq" {
-		t.Errorf("the second tick in the same window ran another backup: backup calls = %q, want hq once", got)
-	}
-	if got := strings.Join(f.gcCalls, ","); got != "hq" {
-		t.Errorf("the second tick in the same window ran another gc: gc calls = %q, want hq once", got)
-	}
-	// A fresh cycle announces itself with this line; a second one would repeat it.
-	if got := strings.Count(logs.String(), "in window 03:00, 1 database(s) discovered"); got != 1 {
-		t.Errorf("the second tick in the same window started another cycle: the cycle-start line appears %d times, want once", got)
+	if d.maintenanceGCRunning.Load() {
+		t.Error("the tick left a cycle running")
 	}
 }
 
