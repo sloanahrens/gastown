@@ -942,6 +942,67 @@ func TestEscalationCloseStatePrunesUnlisted(t *testing.T) {
 	}
 }
 
+// A nudged id survives a save and a load.
+func TestEscalationCloseStateNudgedSurvivesSaveAndLoad(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "daemon", escalationCloseNudgeFile)
+	if err := saveEscalationCloseState(path, escalationCloseState{Nudged: map[string]bool{closeTestEscID: true}}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := loadEscalationCloseState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Nudged[closeTestEscID] {
+		t.Errorf("Nudged = %v after save and load, want %s", st.Nudged, closeTestEscID)
+	}
+}
+
+// A state file written before the nudged key existed loads the set empty.
+func TestEscalationCloseStateWithoutNudgedKeyLoadsEmpty(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), escalationCloseNudgeFile)
+	if err := os.WriteFile(path, []byte(`{"watch":{"hq-open":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := loadEscalationCloseState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Nudged) != 0 {
+		t.Errorf("Nudged = %v from a file without the key, want empty", st.Nudged)
+	}
+}
+
+// A complete pass drops a nudged id its rigs no longer list.
+func TestEscalationCloseStatePruneDropsUnlistedNudged(t *testing.T) {
+	t.Parallel()
+	seams := escalationCloseSeams{
+		escalations: func(string) ([]patrolscan.Escalation, error) {
+			return []patrolscan.Escalation{{ID: "hq-kept", EscalatedBy: closeTestSeat}}, nil
+		},
+		now:  time.Now,
+		save: func(escalationCloseState) error { return nil },
+		logf: func(string, ...any) {},
+	}
+	start := escalationCloseState{Nudged: map[string]bool{"hq-kept": true, "hq-gone": true}}
+	next := runEscalationCloseNudges(seams, start, []string{"gastown"})
+	if !next.Nudged["hq-kept"] || next.Nudged["hq-gone"] {
+		t.Errorf("Nudged = %v, want only hq-kept", next.Nudged)
+	}
+}
+
+// A clone shares no map with its source.
+func TestEscalationCloseStateCloneSharesNoNudged(t *testing.T) {
+	t.Parallel()
+	src := escalationCloseState{Nudged: map[string]bool{closeTestEscID: true}}
+	c := src.clone()
+	delete(c.Nudged, closeTestEscID)
+	if !src.Nudged[closeTestEscID] {
+		t.Error("clone shares its source's Nudged map")
+	}
+}
+
 // The escalations seam returns a slice its caller owns. A pass sorts the ids it
 // judged, so two passes handed one slice used to reorder it underneath each
 // other: a data race under -race, and the caller's order changed (gt-wgqrz7).
