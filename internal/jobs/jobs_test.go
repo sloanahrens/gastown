@@ -950,6 +950,32 @@ func TestJobsDoltGC(t *testing.T) {
 	}
 }
 
+func TestJobsDoltGCOverdue(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	// The newest gc finished a minute past the gc cadence and its grace, so the
+	// row is overdue.
+	lastGC := testNow.Add(-(daemon.MaintenanceGCCadence + graceOf(daemon.MaintenanceGCCadence) + time.Minute))
+	writeFile(t, filepath.Join(root, "daemon", "maintenance_state.json"),
+		`{"last_gc":{"hq":"`+lastGC.Format(time.RFC3339)+`"}}`)
+
+	jobs, err := List(root, Options{}, testNow)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	row, ok := findJob(jobs, doltGCName)
+	if !ok {
+		t.Fatalf("no %q row in %d rows", doltGCName, len(jobs))
+	}
+	if row.LastRun == nil || !row.LastRun.Equal(lastGC) {
+		t.Errorf("LastRun = %v, want the newest gc %v", row.LastRun, lastGC)
+	}
+	if row.State != StateOverdue {
+		t.Errorf("State = %q, want overdue for a gc past the cadence %v plus grace %v",
+			row.State, daemon.MaintenanceGCCadence, graceOf(daemon.MaintenanceGCCadence))
+	}
+}
+
 // TestJobDueAllowsTheRunDuration is bead gt-sn4eru: a job is due only after its
 // cadence, its newest run's own duration and the grace, so a 30-minute job
 // whose run takes 19 minutes is not overdue while that run's next cycle is
