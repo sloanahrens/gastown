@@ -338,7 +338,7 @@ func TestLiftDryRunWritesNothing(t *testing.T) {
 		t.Fatalf("dry run sent writes %v", fx.fake.Writes())
 	}
 	want := []string{
-		"+ write the main rule to " + liftFirstBackup,
+		"+ write the main rule to " + liftFirstBackup + " (dry run: not written)",
 		"+ DELETE /repos/acme/rig/branch_protections/main (dry run: not sent)",
 	}
 	if !slices.Equal(fx.logs, want) {
