@@ -11,7 +11,8 @@ import (
 )
 
 // MinClaudeCodeVersion is the minimum compatible Claude Code version for Gas Town.
-// v2.0.20 introduced the Skills system.
+// v2.0.20 introduced the Skills system, which is the oldest Claude Code
+// feature this minimum asks for.
 const MinClaudeCodeVersion = "2.0.20"
 
 // RecommendedClaudeCodeVersion is the recommended version where skills and
