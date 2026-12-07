@@ -258,6 +258,10 @@ func (s *healthSources) Dispatch() (townhealth.DispatchRecord, error) {
 	// as a dispatcher gone silent (spec_seats.go, gt-jdnab).
 	rec.Parked = s.d.specSeats.parked()
 	rec.Ticks = s.d.dispatchTickRecords()
+	// A lifted hold leaves no tick: the stored return time reads the gap (gt-w61yng).
+	if held := s.d.specDispatchHeldAt.Load(); held != nil {
+		rec.HeldAt = *held
+	}
 	return rec, nil
 }
 
