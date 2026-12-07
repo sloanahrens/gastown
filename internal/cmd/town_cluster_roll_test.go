@@ -1672,6 +1672,59 @@ func TestTownClusterRollRefusesStaleImageValues(t *testing.T) {
 	}
 }
 
+// TestTownClusterRollComparesRecordedFlags: a real roll compares the recorded
+// render flags with the daemon pod's copy before the hold. A difference prints
+// one line naming the file and the roll goes on; a failed read on either side
+// refuses naming the file.
+func TestTownClusterRollComparesRecordedFlags(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		fail   string // "pod" or "local" makes that read fail; empty compares
+		want   string
+		refuse bool
+	}{
+		{name: "differing flags"},
+		{name: "a failed pod read", fail: "pod", want: "in the daemon pod", refuse: true},
+		{name: "a failed local read", fail: "local", want: "permission denied", refuse: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			record := func(path string) bool { return strings.HasSuffix(path, renderFlagsRelPath) }
+			f := clusterRollFourDeployments(t)
+			f.deps.apply.notes = f.out
+			f.deps.podReadFile = func(_ context.Context, path string) ([]byte, error) {
+				if !record(path) {
+					return os.ReadFile(path)
+				}
+				switch tc.fail {
+				case "pod":
+					return nil, errors.New("kubectl exited 1")
+				case "local":
+					return os.ReadFile(path)
+				}
+				return []byte("other flags\n"), nil
+			}
+			f.deps.apply.render.readFile = func(path string) ([]byte, error) {
+				if record(path) && tc.fail == "local" {
+					return nil, errors.New("permission denied")
+				}
+				return os.ReadFile(path)
+			}
+			err := runTownClusterRoll(f.deps)
+			if tc.refuse {
+				if err == nil || len(f.events.calls) != 0 || !strings.Contains(err.Error(), renderFlagsRelPath) || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("err = %v, calls = %v, want a refusal naming the recorded flags before the hold", err, f.events.calls)
+				}
+				return
+			}
+			if line := renderFlagsRelPath + " differ from the daemon pod's copy"; err != nil || !slices.Contains(f.events.calls, "hold:create") || strings.Count(f.out.String(), line) != 1 {
+				t.Fatalf("err = %v, calls = %v, out = %q, want one line naming the recorded flags and the hold taken", err, f.events.calls, f.out.String())
+			}
+		})
+	}
+}
+
 // TestClusterRollDepsForWiresTheImageValuesRead: the reader clusterRollDepsFor
 // builds runs cat in the daemon pod through the exec it is given.
 func TestClusterRollDepsForWiresTheImageValuesRead(t *testing.T) {
