@@ -114,10 +114,13 @@ func parsePolicyBinaries(group string, v any) ([]string, error) {
 // reviewedEndpoint is the reviewed shape of one allowed host:port. An empty
 // access leaves the policy's default in force, and dolt alone has no
 // enforcement field because its MySQL handshake offers no request to inspect.
+// encodedSlash is "true" on the one endpoint that accepts scoped package names
+// as an encoded slash; every other endpoint leaves the field absent.
 type reviewedEndpoint struct {
-	protocol    string
-	access      string
-	enforcement string
+	protocol     string
+	access       string
+	enforcement  string
+	encodedSlash string
 }
 
 // The sandbox's egress is deny-by-default and exactly this list: the control
@@ -131,7 +134,7 @@ var reviewedEgress = map[string]reviewedEndpoint{
 	"proxy.golang.org:443":       {protocol: "rest", access: "read-only", enforcement: "enforce"},
 	"sum.golang.org:443":         {protocol: "rest", access: "read-only", enforcement: "enforce"},
 	"storage.googleapis.com:443": {protocol: "rest", access: "read-only", enforcement: "enforce"},
-	"registry.npmjs.org:443":     {protocol: "rest", access: "read-only", enforcement: "enforce"},
+	"registry.npmjs.org:443":     {protocol: "rest", access: "read-only", enforcement: "enforce", encodedSlash: "true"},
 	"fonts.googleapis.com:443":   {protocol: "rest", access: "read-only", enforcement: "enforce"},
 	"fonts.gstatic.com:443":      {protocol: "rest", access: "read-only", enforcement: "enforce"},
 }
@@ -168,6 +171,7 @@ func TestPolecatPolicyAllowsOnlyTheReviewedEgress(t *testing.T) {
 			{"protocol", reviewed.protocol},
 			{"access", reviewed.access},
 			{"enforcement", reviewed.enforcement},
+			{"allow_encoded_slash", reviewed.encodedSlash},
 		} {
 			if got := policyField(ep.doc[field.name]); got != field.want {
 				t.Errorf("%s (%s) %s = %q, want %q", key, ep.group, field.name, got, field.want)
