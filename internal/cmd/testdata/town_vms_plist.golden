@@ -23,7 +23,7 @@
 	<key>KeepAlive</key>
 	<false/>
 	<key>ProcessType</key>
-	<string>Background</string>
+	<string>Standard</string>
 	<key>StandardOutPath</key>
 	<string>/Users/x/gt/daemon/colima-vms.log</string>
 	<key>StandardErrorPath</key>
