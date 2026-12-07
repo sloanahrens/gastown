@@ -576,7 +576,7 @@ func TestRunProgramRefusesAnUnknownSubcommand(t *testing.T) {
 			if runs != 0 {
 				t.Errorf("runProgram(%q) started %d plugin runs, want none", tc.arg, runs)
 			}
-			want := "polecat-image: unknown subcommand " + tc.want + ": known are run, trim-cache, trim-paths, trim-list, node-prune, trim-list-write, seed-clone, seed-cache\n"
+			want := "polecat-image: unknown subcommand " + tc.want + ": known are run, trim-cache, trim-paths, trim-list, node-prune, trim-list-write, seed-clone, seed-cache, seed-libs\n"
 			if got := errOut.String(); got != want {
 				t.Errorf("runProgram(%q) said %q, want %q", tc.arg, got, want)
 			}
