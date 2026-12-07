@@ -1057,20 +1057,44 @@ func TestTownClusterRollRefusesInsideAPod(t *testing.T) {
 }
 
 // TestTownClusterRollDryRunSaysIfThePodIsReachable: a passing pod check prints the
-// reachable line; a failing one prints the steps and diff, then refuses at the hold.
+// reachable line; a failing one prints the steps and diff, then refuses at the
+// hold; a failed check survives a render that fails too.
 func TestTownClusterRollDryRunSaysIfThePodIsReachable(t *testing.T) {
 	t.Parallel()
-	for _, reach := range []error{nil, errors.New("kubectl exited 1")} {
-		f := clusterRollFourDeployments(t)
-		f.deps.dryRun = true
-		f.deps.podReach = func(context.Context) error { return reach }
-		err := runTownClusterRoll(f.deps)
-		printed := f.out.String()
-		said := strings.Contains(printed, "is reachable for the landing hold\n")
-		refused := err != nil && strings.Contains(err.Error(), "could not take the landing hold")
-		if said != (reach == nil) || refused != (reach != nil) || !strings.Contains(printed, "deployment/bd-gateway: ") || len(f.events.calls) != 0 {
-			t.Errorf("check %v: said = %t, refused = %t, err = %v; want the line or the refusal by the check, the diff printed, no hold; printed:\n%s", reach, said, refused, err, printed)
-		}
+	for _, tc := range []struct {
+		name       string
+		reach      error
+		renderFail bool
+	}{
+		{name: "reachable"},
+		{name: "not reachable", reach: errors.New("kubectl exited 1")},
+		{name: "not reachable, render fails", reach: errors.New("kubectl exited 1"), renderFail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := clusterRollFourDeployments(t)
+			f.deps.dryRun = true
+			f.deps.podReach = func(context.Context) error { return tc.reach }
+			if tc.renderFail {
+				f.deps.apply.render.findTown = func() (string, error) { return "", errors.New("no town") }
+			}
+			err := runTownClusterRoll(f.deps)
+			printed := f.out.String()
+			said := strings.Contains(printed, "is reachable for the landing hold\n")
+			if said != (tc.reach == nil) {
+				t.Errorf("reach line = %t, want %t; printed:\n%s", said, tc.reach == nil, printed)
+			}
+			if tc.renderFail {
+				if err == nil || !strings.Contains(err.Error(), "recorded render flags cannot be read") || !strings.Contains(err.Error(), "could not take the landing hold") {
+					t.Fatalf("err = %v, want both the render failure and the hold refusal", err)
+				}
+				return
+			}
+			refused := err != nil && strings.Contains(err.Error(), "could not take the landing hold")
+			if refused != (tc.reach != nil) || !strings.Contains(printed, "deployment/bd-gateway: ") || len(f.events.calls) != 0 {
+				t.Errorf("check %v: refused = %t, err = %v; want the refusal by the check, the diff printed, no hold; printed:\n%s", tc.reach, refused, err, printed)
+			}
+		})
 	}
 }
 
@@ -1085,8 +1109,9 @@ func TestTownClusterRollDryRunInAPodRunsNothingInThePod(t *testing.T) {
 			argvs = append(argvs, argv)
 			return nil, 0, nil
 		}
+		out := &bytes.Buffer{}
 		cmd := clusterRollFlagsCmd("")
-		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetOut(out)
 		if err := cmd.Flags().Set("dry-run", "true"); err != nil {
 			t.Fatalf("setting --dry-run: %v", err)
 		}
@@ -1097,6 +1122,9 @@ func TestTownClusterRollDryRunInAPodRunsNothingInThePod(t *testing.T) {
 		}
 		if wantRuns := map[bool]int{true: 0, false: 1}[pod != ""]; len(argvs) != wantRuns {
 			t.Errorf("pod %q: ran %d commands in the daemon pod, want %d", pod, len(argvs), wantRuns)
+		}
+		if pod != "" && strings.Contains(out.String(), "is reachable for the landing hold") {
+			t.Errorf("pod %q: printed the reach line, want none; printed:\n%s", pod, out.String())
 		}
 	}
 }

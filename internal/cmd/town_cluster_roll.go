@@ -243,10 +243,14 @@ func rollContextFrom(signals rollSignals) (context.Context, context.CancelFunc) 
 	}
 }
 
-// podReachCheck runs true in the daemon pod through run, bounded to 30 seconds.
+// podReachBound bounds the pod check. The check only advises, so a dry run must
+// not hang on a cluster that does not answer.
+const podReachBound = 30 * time.Second
+
+// podReachCheck runs true in the daemon pod through run, bounded to podReachBound.
 func podReachCheck(run runnerroll.Runner) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, podReachBound)
 		defer cancel()
 		_, err := run(ctx, []string{"true"}, nil)
 		return err
@@ -289,7 +293,7 @@ func them(n int) string {
 // its target. The render is built once, before the hold, and compared with the
 // live cluster, so an empty diff never restarts a clean cluster, a refused
 // render never takes the hold, and the applied set is the one that was compared.
-func runTownClusterRoll(d clusterRollDeps) error {
+func runTownClusterRoll(d clusterRollDeps) (err error) {
 	if d.out == nil {
 		return errors.New("the roll has nowhere to print, so an operator could not see the steps it took")
 	}
@@ -314,13 +318,20 @@ func runTownClusterRoll(d clusterRollDeps) error {
 	ctx, stop := d.rollContext()
 	defer stop()
 
-	// A failed check is returned after the dry run prints its steps and diff.
+	// A failed check is joined into whatever the dry run returns after it, so a
+	// render, a refused document or a compare error cannot hide it. When nothing
+	// else fails the dry run still prints its steps and diff first.
 	var reachErr error
 	if d.dryRun && d.podReach != nil {
 		if reachErr = d.podReach(ctx); reachErr == nil {
 			fmt.Fprintln(d.out, "the daemon pod is reachable for the landing hold")
 		}
 	}
+	defer func() {
+		if reachErr != nil {
+			err = errors.Join(err, fmt.Errorf("a real roll could not take the landing hold: %w", reachErr))
+		}
+	}()
 
 	// Render once, before the hold: the diff, the apply and the ready wait read
 	// this render, so a file that changes under the roll cannot make the decision
@@ -363,11 +374,7 @@ func runTownClusterRoll(d clusterRollDeps) error {
 		DryRun:      d.dryRun,
 		Step:        d.step,
 	}
-	runErr := runnerroll.Run(ctx, deps, target, opts)
-	if reachErr != nil {
-		return errors.Join(runErr, fmt.Errorf("a real roll could not take the landing hold: %w", reachErr))
-	}
-	return runErr
+	return runnerroll.Run(ctx, deps, target, opts)
 }
 
 // clusterRollTarget is the daemon namespace as runnerroll.Run's target: the one
