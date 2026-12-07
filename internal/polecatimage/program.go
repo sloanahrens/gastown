@@ -189,6 +189,7 @@ var helperRuns = []helperRun{
 	{"trim-list-write", func(c helperCall) int { return trimListWriteMain(c.args, c.stdout, c.stderr) }},
 	{"seed-clone", func(c helperCall) int { return seedCloneMain(c.args, c.stdout, c.stderr) }},
 	{"seed-cache", func(c helperCall) int { return seedCacheMain(c.args, c.stdout, c.stderr) }},
+	{"seed-libs", func(c helperCall) int { return seedLibsMain(c.args, c.stdout, c.stderr, execSeedRun) }},
 }
 
 // runProgramWith answers runProgram over entry, the plugin run it starts.
