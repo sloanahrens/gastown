@@ -26,13 +26,18 @@ func (m *Manager) ReserveForNuke(name string, refuse func() string) (release fun
 		return nil, err
 	}
 	defer func() { _ = fl.Unlock() }()
-	if _, parked := m.parkedReuseBlocker(name); !m.exists(name) || parked {
+	if !m.exists(name) {
 		return func() error { return nil }, nil
 	}
+	// Ask before the parked check: a record that cannot be read reads as
+	// parked, and a claim on a parked seat is still refused (gt-hbcl4d).
 	if refuse != nil {
 		if reason := refuse(); reason != "" {
 			return nil, fmt.Errorf("polecat %s not reserved for nuke: %s", name, reason)
 		}
+	}
+	if _, parked := m.parkedReuseBlocker(name); parked {
+		return func() error { return nil }, nil
 	}
 	if err = agentpause.Pause(m.townRoot, m.rig.Name, constants.RolePolecat, name, "being nuked", "polecat-nuke", ""); err != nil {
 		return nil, fmt.Errorf("parking polecat %s for nuke: %w", name, err)

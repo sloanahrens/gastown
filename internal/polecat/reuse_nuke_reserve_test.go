@@ -41,6 +41,25 @@ func TestReserveForNuke_RefuseReasonLeavesSeatUnparked(t *testing.T) {
 	}
 }
 
+// TestReserveForNuke_ParkedSeatRefusedLeavesPark: a parked seat still asks the
+// refuse function first, so a claim on it errors and the park is left
+// (gt-hbcl4d).
+func TestReserveForNuke_ParkedSeatRefusedLeavesPark(t *testing.T) {
+	t.Parallel()
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha")
+	parkPolecat(t, mgr, "alpha")
+	release, err := mgr.ReserveForNuke("alpha", func() string { return "claimed by a sling" })
+	if err == nil || !strings.Contains(err.Error(), "claimed by a sling") {
+		t.Fatalf("ReserveForNuke err = %v; want the refuse reason on a parked seat", err)
+	}
+	if release != nil {
+		t.Fatal("ReserveForNuke returned a release with its refusal")
+	}
+	if reason, parked := ParkedReuseBlocker(mgr.townRoot, mgr.rig.Name, "alpha"); !parked || !strings.Contains(reason, "operator parked") {
+		t.Fatalf("after refusal reason = %q, parked = %v; want the operator's park left", reason, parked)
+	}
+}
+
 // TestReserveForNuke_OperatorParkSurvivesRelease: an operator's park and reason survive release (gt-4j4wj6).
 func TestReserveForNuke_OperatorParkSurvivesRelease(t *testing.T) {
 	t.Parallel()
