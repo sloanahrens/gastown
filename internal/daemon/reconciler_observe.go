@@ -27,17 +27,30 @@ type dutyInputs struct {
 	archiveErr  error
 	readGCState func() ([]byte, error)
 	fsys        fs.FS // os.DirFS("/") in production
+	// readFirstSeen and writeFirstSeen keep when each database was first
+	// listed; logf reports a record the pass could not keep.
+	readFirstSeen  func() ([]byte, error)
+	writeFirstSeen func(map[string]time.Time) error
+	logf           func(format string, args ...any)
 	// clock is the time read after the archive directory is listed; nil keeps
 	// the pass's now. The archive duty judges at it when it is later than now,
 	// so a file the nightly window wrote during the pass is not dated after it.
 	clock func() time.Time
 }
 
+// log reports a line about a duty seam; a nil logf drops it.
+func (in dutyInputs) log(format string, args ...any) {
+	if in.logf != nil {
+		in.logf(format, args...)
+	}
+}
+
 // observeDuties judges the maintenance duties against the live inputs one pass
 // reads: the server's database list, the backup root, the archive setting, the
-// gc state and the town-state root. A seam that fails is carried into the
-// judgement as its error, so it reads unknown (or overdue with no result when
-// nothing can exist yet), never fresh. gt-m4ubr4 calls it from the pass.
+// gc state, the first-seen record and the town-state root. A seam that fails is
+// carried into the judgement as its error, so it reads unknown (or overdue with
+// no result when nothing can exist yet), never fresh. gt-m4ubr4 calls it from
+// the pass.
 func (d *Daemon) observeDuties(ctx context.Context, now time.Time) []reconcile.Observation {
 	pc := d.patrol()
 	var cfg *config.ReconcilerConfig
@@ -59,6 +72,12 @@ func (d *Daemon) observeDuties(ctx context.Context, now time.Time) []reconcile.O
 		fsys:        os.DirFS("/"),
 		clock:       d.clk().Now,
 	}
+	in.readFirstSeen, in.writeFirstSeen = d.firstSeenSeams()
+	in.logf = func(format string, args ...any) {
+		if d.logger != nil {
+			d.logger.Printf(format, args...)
+		}
+	}
 	in.backupRoot, in.backupErr = m.backupRoot()
 	in.archiveDir, in.archiveErr = d.maintenanceArchiveDir()
 	root, rootErr := d.townStateNightlyRoot()
@@ -68,8 +87,9 @@ func (d *Daemon) observeDuties(ctx context.Context, now time.Time) []reconcile.O
 // observeDatabaseDuties judges the maintenance duties at now against the limits
 // and grace in cfg. The databases are listed once for the backup and gc duties;
 // the archive duty is judged too when archiving is on or its setting was
-// refused. A failed listing makes the backup and gc observations unknown and
-// does not stop the archive read.
+// refused. A failed listing makes the backup and gc observations unknown, does
+// not stop the archive read, and neither reads nor writes the first-seen
+// record: the listing says nothing about which databases exist.
 func observeDatabaseDuties(ctx context.Context, now time.Time, cfg *config.ReconcilerConfig, in dutyInputs) []reconcile.Observation {
 	var databases []string
 	var listErr error
@@ -78,18 +98,24 @@ func observeDatabaseDuties(ctx context.Context, now time.Time, cfg *config.Recon
 	} else {
 		databases, listErr = in.databases(ctx)
 	}
-	obs := []reconcile.Observation{observeBackupDuty(now, cfg, in, databases, listErr)}
+	var firstSeen map[string]time.Time
+	if listErr == nil {
+		firstSeen = observeFirstSeen(now, in, databases)
+	}
+	obs := []reconcile.Observation{observeBackupDuty(now, cfg, in, databases, listErr, firstSeen)}
 	if in.archiveDir != "" || in.archiveErr != nil {
 		obs = append(obs, observeArchiveDuty(now, cfg, in))
 	}
-	return append(obs, observeGCDuties(now, cfg, in, databases, listErr)...)
+	return append(obs, observeGCDuties(now, cfg, in, databases, listErr, firstSeen)...)
 }
 
 // observeGCDuties judges each listed database's gc duty from the daemon's
-// maintenance state file. A missing state file is an empty map, so every
-// database reads overdue; a failed listing, an unreadable or unparseable state
-// and a refused setting are one duty-wide unknown observation with that error.
-func observeGCDuties(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs, databases []string, listErr error) []reconcile.Observation {
+// maintenance state file, and from firstSeen when it has no gc record so a new
+// database's clock starts when it was first listed. A missing state file is an
+// empty map, so every database reads overdue; a failed listing, an unreadable
+// or unparseable state and a refused setting are one duty-wide unknown
+// observation with that error.
+func observeGCDuties(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs, databases []string, listErr error, firstSeen map[string]time.Time) []reconcile.Observation {
 	duty := reconcile.Duty{Name: config.ReconcilerDutyGC}
 	fail := func(err error) []reconcile.Observation {
 		return []reconcile.Observation{reconcile.Evaluate(duty, now, time.Time{}, err)}
@@ -122,7 +148,7 @@ func observeGCDuties(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs,
 	if lastGC == nil {
 		lastGC = map[string]time.Time{}
 	}
-	return reconcile.GCObservations(duty, now, lastGC, nil, databases)
+	return reconcile.GCObservations(duty, now, lastGC, firstSeen, databases)
 }
 
 // observeTownStateDuty judges the nightly town-state backup duty from the root
@@ -164,10 +190,10 @@ func observeTownStateDuty(now time.Time, cfg *config.ReconcilerConfig, root stri
 }
 
 // observeBackupDuty judges the backup duty from the newest complete dated
-// backup night. A failed listing, a failed backup-root read, a refused setting,
-// a relative root and a missing filesystem are kept as the read error, so none
-// of them reads as fresh.
-func observeBackupDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs, databases []string, listErr error) reconcile.Observation {
+// backup night, which need not hold a database first seen after it. A failed
+// listing, a failed backup-root read, a refused setting, a relative root and a
+// missing filesystem are kept as the read error, so none reads as fresh.
+func observeBackupDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs, databases []string, listErr error, firstSeen map[string]time.Time) reconcile.Observation {
 	duty := reconcile.Duty{Name: config.ReconcilerDutyBackup}
 	fail := func(err error) reconcile.Observation {
 		return reconcile.Evaluate(duty, now, time.Time{}, err)
@@ -198,7 +224,7 @@ func observeBackupDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInput
 	if rel == "" {
 		rel = "."
 	}
-	lastGood, err := reconcile.BackupLastGood(in.fsys, rel, databases, nil)
+	lastGood, err := reconcile.BackupLastGood(in.fsys, rel, databases, firstSeen)
 	return reconcile.Evaluate(duty, now, lastGood, err)
 }
 
