@@ -8,10 +8,6 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// updateWindowLength is how long the nightly update window stays open after
-// its configured HH:MM start.
-const updateWindowLength = time.Hour
-
 // UpdateFacts is what the due check knows about the town. The caller gathers
 // it; updateDue reads nothing itself.
 type UpdateFacts struct {
@@ -106,22 +102,6 @@ func updateDue(now time.Time, s config.UpdateSettings, f UpdateFacts) (due bool,
 	if f.RunningBehindLastTarget && f.MainSHA == f.LastTarget {
 		return false, fmt.Sprintf("the running commit is behind the last roll's target %s: a rollback holds until main moves past it",
 			greenRefShortSHA(f.LastTarget))
-	}
-
-	// The nightly rule: one run per day, and only inside the hour that opens
-	// at the window start. A start late in the day opens a window that runs
-	// past midnight, so when now is before today's start the open one is the
-	// window yesterday's start left behind. LastStarted before that start
-	// means no run has started since it opened, so a zero LastStarted
-	// qualifies too. The hold above has already returned for a failed or
-	// aborted run on main's target, and the source check for a town that
-	// cannot update, so neither opens a window here.
-	windowStart := time.Date(now.Year(), now.Month(), now.Day(), s.WindowHour, s.WindowMinute, 0, 0, now.Location())
-	if now.Before(windowStart) {
-		windowStart = windowStart.AddDate(0, 0, -1)
-	}
-	if now.Before(windowStart.Add(updateWindowLength)) && f.LastStarted.Before(windowStart) {
-		return true, "nightly window is open and no run has started since it opened"
 	}
 
 	// The catch-up rule: main moved and something has been waiting long

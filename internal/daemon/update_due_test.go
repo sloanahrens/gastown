@@ -16,69 +16,43 @@ var testUpdateSettings = config.UpdateSettings{
 	MaxRuntime:  2 * time.Hour,
 }
 
-func TestUpdateDueNightlyWindowOncePerDay(t *testing.T) {
+// The clock's hour alone never makes an update due: the nightly window rule is
+// gone, and the former window is no different from any other hour. The event
+// rule fires there just as it does at noon.
+func TestUpdateDueFormerWindowDoesNotFire(t *testing.T) {
 	t.Parallel()
 
 	windowStart := time.Date(2026, 3, 10, 3, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name        string
-		now         time.Time
-		lastStarted time.Time
-		wantDue     bool
-		wantReason  string
+		name       string
+		now        time.Time
+		facts      UpdateFacts
+		wantDue    bool
+		wantReason string
 	}{
-		{"inside window, never run", windowStart.Add(30 * time.Minute), time.Time{}, true, "nightly"},
-		{"inside window, last run yesterday", windowStart.Add(30 * time.Minute), windowStart.AddDate(0, 0, -1).Add(10 * time.Minute), true, "nightly"},
-		{"inside window, run started just after it opened", windowStart.Add(30 * time.Minute), windowStart.Add(5 * time.Minute), false, "nothing due"},
-		{"inside window, run started exactly as it opened", windowStart.Add(30 * time.Minute), windowStart, false, "nothing due"},
-		{"at window start, run yesterday", windowStart, windowStart.AddDate(0, 0, -1), true, "nightly"},
-		{"at window end, never run", windowStart.Add(updateWindowLength), time.Time{}, false, "nothing due"},
-		{"before window, never run", windowStart.Add(-30 * time.Minute), time.Time{}, false, "nothing due"},
-		{"after window, never run", windowStart.Add(2 * time.Hour), time.Time{}, false, "nothing due"},
+		{"inside the former window, never run", windowStart.Add(30 * time.Minute), UpdateFacts{}, false, "nothing due"},
+		{"inside the former window, last run yesterday", windowStart.Add(30 * time.Minute), UpdateFacts{LastStarted: windowStart.AddDate(0, 0, -1).Add(10 * time.Minute)}, false, "nothing due"},
+		{"at the former window start", windowStart, UpdateFacts{LastStarted: windowStart.AddDate(0, 0, -1)}, false, "nothing due"},
+		{"before the former window", windowStart.Add(-30 * time.Minute), UpdateFacts{}, false, "nothing due"},
+		{"after the former window", windowStart.Add(2 * time.Hour), UpdateFacts{}, false, "nothing due"},
+		{
+			name:       "inside the former window, main moved and a landing waiting",
+			now:        windowStart.Add(30 * time.Minute),
+			facts:      UpdateFacts{MainMoved: true, Waiting: 1, LastEnded: windowStart.Add(-4 * time.Hour)},
+			wantDue:    true,
+			wantReason: "main moved",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			facts := UpdateFacts{LastStarted: tt.lastStarted}
-			due, reason := updateDue(tt.now, testUpdateSettings, facts)
+			due, reason := updateDue(tt.now, testUpdateSettings, tt.facts)
 			if due != tt.wantDue {
 				t.Fatalf("updateDue() due = %v, want %v (reason %q)", due, tt.wantDue, reason)
 			}
 			if !strings.Contains(reason, tt.wantReason) {
 				t.Errorf("updateDue() reason = %q, want it to contain %q", reason, tt.wantReason)
-			}
-		})
-	}
-}
-
-// A window that opens late in the day stays open into the next morning, and
-// still holds one run per window.
-func TestUpdateDueNightlyWindowCarriesPastMidnight(t *testing.T) {
-	t.Parallel()
-
-	settings := testUpdateSettings
-	settings.WindowHour, settings.WindowMinute = 23, 30
-	opened := time.Date(2026, 3, 10, 23, 30, 0, 0, time.UTC)
-	tests := []struct {
-		name        string
-		now         time.Time
-		lastStarted time.Time
-		wantDue     bool
-	}{
-		{"before midnight, no run since it opened", opened.Add(20 * time.Minute), opened.Add(-time.Hour), true},
-		{"after midnight, no run since it opened", opened.Add(45 * time.Minute), opened.Add(-time.Hour), true},
-		{"after midnight, run started inside the window", opened.Add(45 * time.Minute), opened.Add(10 * time.Minute), false},
-		{"after the window closed", opened.Add(updateWindowLength), opened.Add(-time.Hour), false},
-		{"the next evening before it opens", opened.Add(20 * time.Hour), opened.Add(-time.Hour), false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			due, reason := updateDue(tt.now, settings, UpdateFacts{LastStarted: tt.lastStarted})
-			if due != tt.wantDue {
-				t.Fatalf("updateDue() due = %v, want %v (reason %q)", due, tt.wantDue, reason)
 			}
 		})
 	}
@@ -119,9 +93,9 @@ func TestUpdateDueWhenMainMovedAfterMinInterval(t *testing.T) {
 	}
 }
 
-// A run that failed or aborted on main's current target is not due under
-// either rule until main moves; a run on an older target, or one that did not
-// fail, keeps today's answer.
+// A run that failed or aborted on main's current target is not due until main
+// moves; a run on an older target, or one that did not fail, is due whenever
+// the event rule fires.
 func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 	t.Parallel()
 
@@ -148,7 +122,7 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 			wantReason: "gt update by hand",
 		},
 		{
-			name: "aborted on main's target, nightly window open",
+			name: "aborted on main's target, inside the former window",
 			now:  nightly,
 			facts: UpdateFacts{
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
@@ -158,7 +132,7 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 			wantReason: "gt update by hand",
 		},
 		{
-			name: "failed on main's target, nightly window open, main unmoved",
+			name: "failed on main's target, inside the former window, main unmoved",
 			now:  nightly,
 			facts: UpdateFacts{
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
@@ -189,44 +163,37 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 			wantReason: "main moved",
 		},
 		{
-			name: "failed on an older target, nightly window open",
-			now:  nightly,
+			name: "partial on main's target, main moved and a landing waiting",
+			now:  noon,
 			facts: UpdateFacts{
-				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
-				LastOutcome: update.OutcomeFailed, LastTarget: older, MainSHA: target,
-			},
-			wantDue:    true,
-			wantReason: "nightly",
-		},
-		{
-			name: "partial on main's target, nightly window open",
-			now:  nightly,
-			facts: UpdateFacts{
-				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
+				MainMoved: true, Waiting: 1,
+				LastStarted: noon.Add(-5 * time.Hour), LastEnded: noon.Add(-4 * time.Hour),
 				LastOutcome: update.OutcomePartial, LastTarget: target, MainSHA: target,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 		{
-			name: "interrupted on main's target, nightly window open",
-			now:  nightly,
+			name: "interrupted on main's target, main moved and a landing waiting",
+			now:  noon,
 			facts: UpdateFacts{
-				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
+				MainMoved: true, Waiting: 1,
+				LastStarted: noon.Add(-5 * time.Hour), LastEnded: noon.Add(-4 * time.Hour),
 				LastOutcome: update.OutcomeInterrupted, LastTarget: target, MainSHA: target,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 		{
-			name: "ok on main's target, nightly window open",
-			now:  nightly,
+			name: "ok on main's target, main moved and a landing waiting",
+			now:  noon,
 			facts: UpdateFacts{
-				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
+				MainMoved: true, Waiting: 1,
+				LastStarted: noon.Add(-5 * time.Hour), LastEnded: noon.Add(-4 * time.Hour),
 				LastOutcome: update.OutcomeOK, LastTarget: target, MainSHA: target,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 	}
 
@@ -245,8 +212,8 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 }
 
 // A running commit behind the last roll's target is a deliberate rollback: it
-// holds while main still equals that target, under either rule, and is due as
-// before once main moves past it or when the fact is false.
+// holds while main still equals that target, and is due as before (by the
+// event rule) once main moves past it or when the fact is false.
 func TestUpdateDueRollbackHolds(t *testing.T) {
 	t.Parallel()
 
@@ -275,7 +242,7 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: holdReason,
 		},
 		{
-			name: "behind, main on the target, nightly window open: not due",
+			name: "behind, main on the target, inside the former window: not due",
 			now:  nightly,
 			facts: UpdateFacts{
 				RunningBehindLastTarget: true, LastTarget: target, MainSHA: target,
@@ -284,13 +251,13 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: holdReason,
 		},
 		{
-			name: "behind, main moved past the target, nightly window open: due",
+			name: "behind, main moved past the target, nothing waiting: not due",
 			now:  nightly,
 			facts: UpdateFacts{
 				RunningBehindLastTarget: true, LastTarget: target, MainSHA: moved,
 			},
-			wantDue:    true,
-			wantReason: "nightly",
+			wantDue:    false,
+			wantReason: "nothing due",
 		},
 		{
 			name: "behind, main moved past the target, a landing waiting: due",
@@ -303,13 +270,13 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: "main moved",
 		},
 		{
-			name: "not behind, main on the target, nightly window open: due",
+			name: "not behind, main on the target, nothing waiting: not due",
 			now:  nightly,
 			facts: UpdateFacts{
 				LastTarget: target, MainSHA: target,
 			},
-			wantDue:    true,
-			wantReason: "nightly",
+			wantDue:    false,
+			wantReason: "nothing due",
 		},
 		{
 			name: "not behind, main on the target, a landing waiting: due",
@@ -322,13 +289,13 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: "main moved",
 		},
 		{
-			name: "behind, main's sha unknown: due as before",
+			name: "behind, main's sha unknown, nothing waiting: not due",
 			now:  nightly,
 			facts: UpdateFacts{
 				RunningBehindLastTarget: true, LastTarget: target,
 			},
-			wantDue:    true,
-			wantReason: "nightly",
+			wantDue:    false,
+			wantReason: "nothing due",
 		},
 	}
 
@@ -361,7 +328,7 @@ func TestUpdateDueRefusesATownWithoutASource(t *testing.T) {
 		facts UpdateFacts
 	}{
 		{
-			name:  "the nightly window is open",
+			name:  "inside the former window",
 			now:   nightly,
 			facts: UpdateFacts{SourceMissing: true},
 		},
@@ -402,17 +369,13 @@ func TestUpdateNeverDueUnderStandbyRunningPendingOrDisabled(t *testing.T) {
 
 	now := time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
 	dueFacts := UpdateFacts{
-		Standby:        "",
-		Running:        false,
-		InstallPending: false,
-		MainMoved:      false,
-		Waiting:        0,
-		LastStarted:    time.Time{},
-		LastEnded:      time.Time{},
+		MainMoved: true,
+		Waiting:   1,
+		LastEnded: now.Add(-4 * time.Hour),
 	}
 
 	if due, reason := updateDue(now, testUpdateSettings, dueFacts); !due {
-		t.Fatalf("baseline updateDue() = false (%q), want the nightly rule to fire", reason)
+		t.Fatalf("baseline updateDue() = false (%q), want the event rule to fire", reason)
 	}
 
 	tests := []struct {

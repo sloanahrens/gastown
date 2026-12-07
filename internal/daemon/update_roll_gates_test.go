@@ -23,8 +23,8 @@ import (
 func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 	t.Parallel()
 	now := updateTriggerTestTime
-	// A run that started before today's window opened and ended long ago: the
-	// nightly rule is due, and no hold but the one a row sets applies.
+	// A run that started a day ago and ended long ago: the event rule is due,
+	// and no hold but the one a row sets applies.
 	idle := update.State{
 		RunID:     "run-1",
 		StartedAt: now.Add(-24 * time.Hour),
@@ -76,9 +76,9 @@ func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 			wantReason: "the update Jobs cannot be read",
 		},
 		{
-			name:       "a run that ended inside min_interval holds the roll",
+			name:       "a run that ended inside min_interval is not due",
 			state:      &recentEnd,
-			wantReason: "inside min_interval",
+			wantReason: "nothing due",
 		},
 		{
 			name: "a red tip holds the roll, though no red-main bead names it",
