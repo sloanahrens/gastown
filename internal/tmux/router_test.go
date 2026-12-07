@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // recordExec records every call and answers with reply.
@@ -67,6 +68,49 @@ func TestRouterSendsSessionCommandsToTheRoutedClient(t *testing.T) {
 	}
 	if !routed.Routed().noRoute {
 		t.Fatal("Routed must return a copy that never routes again")
+	}
+}
+
+// A routed session's creation time is read on the server that owns it; the
+// host client, where that session does not exist, must run nothing for it. A
+// session no router claims is still read on the host client.
+//
+//testpolicy:allow parallel — installs the process-wide session router, which another test must not see mid-run
+func TestRouterReadsSessionCreatedTimeFromTheOwningServer(t *testing.T) {
+	var hostCalls, routedCalls [][]string
+	host := newTmuxForTest("gt-test", recordExec(&hostCalls, "1700000000\n"), nil)
+	routed := newTmuxForTest("gt", recordExec(&routedCalls, "1700003600\n"), nil)
+	SetSessionRouter(func(session string) *Tmux {
+		if session == "gt-rig-box" {
+			return routed
+		}
+		return nil
+	})
+	t.Cleanup(func() { SetSessionRouter(nil) })
+
+	got, err := host.GetSessionCreatedTime("gt-rig-box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Unix(1700003600, 0); !got.Equal(want) {
+		t.Fatalf("routed session created time = %v, want %v", got, want)
+	}
+	if len(hostCalls) != 0 {
+		t.Fatalf("host client ran %v; a routed session's creation time must come from its own server", hostCalls)
+	}
+	if len(routedCalls) != 1 || !strings.Contains(strings.Join(routedCalls[0], " "), "list-sessions") {
+		t.Fatalf("routed calls = %v", routedCalls)
+	}
+
+	hostTime, err := host.GetSessionCreatedTime("gt-rig-local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Unix(1700000000, 0); !hostTime.Equal(want) {
+		t.Fatalf("unrouted session created time = %v, want %v", hostTime, want)
+	}
+	if len(hostCalls) != 1 {
+		t.Fatalf("unrouted session must be read on the host client: calls = %v", hostCalls)
 	}
 }
 
