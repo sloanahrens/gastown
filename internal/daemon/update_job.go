@@ -534,7 +534,7 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 		d.noteUpdateNotDue(why)
 		return
 	}
-	if hold := d.updateRollHold(now, settings, facts, pairReadyRigFor(items, sha)); hold != "" {
+	if hold := d.updateRollHold(now, facts, pairReadyRigFor(items, sha)); hold != "" {
 		d.noteUpdateNotDue(hold)
 		return
 	}
@@ -597,11 +597,12 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 // and a read that fails holds the roll rather than passing as clear:
 //   - an unfinished roll: a run is in progress (its heartbeat is fresh, or it
 //     launched inside the suppression window), or a gt-update-* Job is still active;
-//   - min_interval: the last run ended less than settings.MinInterval ago;
 //   - main's verdict: the post-land verdict of main's tip (mainVerdictHold).
 //
-// The failed-run hold on main's target is updateDue's, which runs before this.
-func (d *Daemon) updateRollHold(now time.Time, settings config.UpdateSettings, facts UpdateFacts, rig string) string {
+// The failed-run hold on main's target and the min_interval hold are updateDue's,
+// which runs before this: it answers due only when the last run ended at least
+// MinInterval ago, or none has ended.
+func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) string {
 	if facts.Running {
 		return "an update run is in progress"
 	}
@@ -611,10 +612,6 @@ func (d *Daemon) updateRollHold(now time.Time, settings config.UpdateSettings, f
 	}
 	if len(active) > 0 {
 		return "update Job " + strings.Join(active, ", ") + " is still active; not starting a roll"
-	}
-	if !facts.LastEnded.IsZero() && now.Sub(facts.LastEnded) < settings.MinInterval {
-		return fmt.Sprintf("the last update run ended %s ago, inside min_interval %s; not starting a roll",
-			formatUpdateAge(now.Sub(facts.LastEnded)), settings.MinInterval)
 	}
 	if rig == "" {
 		return "no rig names the pair-ready commit, so main's verdict cannot be read; not starting a roll"

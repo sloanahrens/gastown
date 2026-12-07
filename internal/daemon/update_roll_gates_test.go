@@ -158,22 +158,18 @@ func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 	}
 }
 
-// TestUpdateRollHoldMinInterval drives the min_interval hold directly. At
-// updateTriggerTestTime updateDue answers "nothing due" for a run that ended
-// inside min_interval, so the heartbeat never reaches updateRollHold; this test
-// reads the hold at its own seam.
-func TestUpdateRollHoldMinInterval(t *testing.T) {
+// TestUpdateRollHoldLeavesMinIntervalToDue checks that updateRollHold no longer
+// reads min_interval: a run ended 30 minutes ago still answers a hold inside
+// min_interval on base, but updateDue refuses that roll before updateRollHold
+// runs, so this seam must not report the min_interval hold.
+func TestUpdateRollHoldLeavesMinIntervalToDue(t *testing.T) {
 	t.Parallel()
 
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
-	settings, ok := r.d.updateSettings()
-	if !ok {
-		t.Fatal("updateSettings did not parse the enabled update block")
-	}
-	got := r.d.updateRollHold(updateTriggerTestTime, settings, UpdateFacts{
+	got := r.d.updateRollHold(updateTriggerTestTime, UpdateFacts{
 		LastEnded: updateTriggerTestTime.Add(-30 * time.Minute),
 	}, "gastown")
-	if !strings.Contains(got, "inside min_interval") {
-		t.Errorf("hold = %q, want it to name min_interval", got)
+	if strings.Contains(got, "inside min_interval") {
+		t.Errorf("hold = %q, want no min_interval hold: updateDue holds min_interval", got)
 	}
 }
