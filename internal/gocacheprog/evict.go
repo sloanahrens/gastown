@@ -12,7 +12,8 @@ import (
 // Evict runs one eviction of the store in dir so its bodies total at most maxBytes. ownJournal is
 // the caller's journal, already closed. A refused gate returns the zero summary and ran false. ran
 // is true once the snapshot is written: an earlier failure keeps every journal and returns ran
-// false; a failed journal removal after it returns the summary, ran true and the error.
+// false; a failed orphan sweep or journal removal after it returns the summary, ran true and the
+// error, joined when both fail.
 func Evict(dir string, maxBytes int64, ownJournal string, now time.Time) (Summary, bool, error) {
 	return evict(dir, maxBytes, ownJournal, now, nil, os.Remove)
 }
@@ -83,7 +84,12 @@ func evict(dir string, maxBytes int64, ownJournal string, now time.Time, beforeE
 		return Summary{}, false, err
 	}
 
+	// The sweep deletes orphan bodies the snapshot no longer names. A failure
+	// does not stop the journal removal.
 	var errs []error
+	if err := sweepOrphans(dir, ownJournal, idx, now, os.ReadDir); err != nil {
+		errs = append(errs, err)
+	}
 	for _, path := range append([]string{ownJournal}, notLive...) {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("gocacheprog: evict: remove journal %s: %w", path, err))

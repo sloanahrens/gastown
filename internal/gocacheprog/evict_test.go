@@ -272,6 +272,57 @@ func TestEvictRunJournalRemovalErrorKeepsSnapshot(t *testing.T) {
 	evictSnapshotAAandCC(t, dir)
 }
 
+// TestEvictRunReplacedBodySweptByLaterEviction puts aa as body 1d, then again as body 2e. The first
+// eviction keeps 1d, the orphan's first sighting; a later eviction deletes it.
+func TestEvictRunReplacedBodySweptByLaterEviction(t *testing.T) {
+	t.Parallel()
+	d, dir := newDisk(t)
+	_, err := d.Put([]byte("aa"), []byte("1d"), []byte("old"))
+	must(t, err)
+	_, err = d.Put([]byte("aa"), []byte("2e"), []byte("newer"))
+	must(t, err)
+	index := filepath.Join(dir, "index.jsonl")
+	must(t, WriteSnapshot(index, Index{"aa": {OutputID: "1d", Size: 3, PutTime: evictAt(0), LastUse: evictAt(0)}}))
+	own := evictJournal(t, dir, "own.log", evictAt(0), evictPut("aa", "2e", 5, evictAt(1)))
+	oldBody, newBody := filepath.Join(dir, "1d", "1d-d"), filepath.Join(dir, "2e", "2e-d")
+
+	sum, ran, err := Evict(dir, 1<<20, own, evictNow)
+	must(t, err)
+	if !ran || sum.EvictedEntries != 0 {
+		t.Fatalf("first eviction ran %v and evicted %d entries; want true and 0", ran, sum.EvictedEntries)
+	}
+	if !exists(t, oldBody) {
+		t.Fatal("old body 1d was deleted by the first eviction; want it kept as the orphan's first sighting")
+	}
+	// The snapshot was just written, so the gate refuses until it is backdated.
+	must(t, os.Chtimes(index, evictNow.Add(-time.Hour), evictNow.Add(-time.Hour)))
+	if _, ran, err := Evict(dir, 1<<20, own, evictNow.Add(time.Hour)); err != nil || !ran {
+		t.Fatalf("later eviction ran %v with err %v; want true and nil", ran, err)
+	}
+	if exists(t, oldBody) {
+		t.Error("old body 1d survived a later eviction; want the orphan sweep to delete it")
+	}
+	if !exists(t, newBody) {
+		t.Error("new body 2e was deleted; want it kept")
+	}
+}
+
+// TestEvictRunSweepFailureKeepsSummaryAndRemovesJournal makes the sweep fail after the snapshot is
+// written: orphans.jsonl is a directory, so its first-seen read fails.
+func TestEvictRunSweepFailureKeepsSummaryAndRemovesJournal(t *testing.T) {
+	t.Parallel()
+	dir := evictRunCache(t)
+	own := filepath.Join(dir, "journal", "own.log")
+	must(t, os.Mkdir(filepath.Join(dir, "orphans.jsonl"), 0o755))
+	sum, ran, err := Evict(dir, 8, own, evictNow)
+	if err == nil || !ran || sum.EvictedEntries != 1 || sum.EvictedBytes != 4 {
+		t.Fatalf("ran %v, evicted %d entries and %d bytes, err %v; want ran true, 1 entry, 4 bytes and an error", ran, sum.EvictedEntries, sum.EvictedBytes, err)
+	}
+	if exists(t, own) {
+		t.Error("the own journal was not removed after a sweep failure")
+	}
+}
+
 var errLeftover = errors.New("leftover test failure")
 
 func TestEvictLeftoverRemovesLeftoversInShards(t *testing.T) {
