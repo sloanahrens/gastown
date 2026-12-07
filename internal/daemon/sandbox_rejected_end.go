@@ -76,10 +76,11 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) 
 
 // recordRejectedCleanStatus records clean as a rejected seat's cleanup status
 // once its sandbox is deleted (gt-e60dy6): a files-mode seat never records one,
-// so the reuse decision reads it cleanup-unknown. Clean holds as
-// recordLandedTurnEnd says: a files-mode gt done refuses uncommitted work before
-// its push. It writes no turn state (ClearClaim refuses one), keeps a status
-// already recorded, and builds no absent record (gt-zgl13s).
+// so the reuse decision reads it cleanup-unknown. Clean is true because the
+// rejected head was pushed and submitted, and a files-mode gt done refuses
+// uncommitted work before its push, so the seat left no uncommitted work. It
+// writes no turn state (ClearClaim refuses one), keeps a status already
+// recorded, and builds no absent record (gt-zgl13s).
 func (h *patrolScanHost) recordRejectedCleanStatus(rig, name string) {
 	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
 	exists, err := intent.Exists(h.town(), seat)
@@ -94,7 +95,11 @@ func (h *patrolScanHost) recordRejectedCleanStatus(rig, name string) {
 	if !exists || rec.CleanupStatus != "" {
 		return
 	}
-	if err := intent.SetCleanupStatus(h.town(), seat, string(polecat.CleanupClean), patrolscan.Actor, h.d.clk().Now()); err != nil {
+	write := h.setCleanupStatus
+	if write == nil {
+		write = intent.SetCleanupStatus
+	}
+	if err := write(h.town(), seat, string(polecat.CleanupClean), patrolscan.Actor, h.d.clk().Now()); err != nil {
 		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot record its cleanup status in its intent record: %v", rig, name, err)
 	}
 }

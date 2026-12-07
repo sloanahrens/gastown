@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -449,29 +450,43 @@ func TestRejectedEndKeepsTheClaim(t *testing.T) {
 }
 
 // A rejected end records clean for a deleted sandbox and nothing for a kept one;
-// a recorded status stays, and a broken record logs one line (gt-e60dy6).
+// a recorded status stays, and a record that cannot be read or written logs one
+// line and leaves the record as it was (gt-e60dy6).
 func TestRejectedEndRecordsCleanCleanup(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name, status, want string
-		ended, broken      bool
+		name, status, want, logLine string
+		ended, broken, failWrite    bool
 	}{
-		{"a deleted sandbox records clean", "", string(polecat.CleanupClean), true, false},
-		{"a kept sandbox records nothing", "", "", false, false},
-		{"a recorded status is not overwritten", string(polecat.CleanupUnpushed), string(polecat.CleanupUnpushed), true, false},
-		{"a broken record logs one line", "", "", true, true},
+		{"a deleted sandbox records clean", "", string(polecat.CleanupClean), "", true, false, false},
+		{"a kept sandbox records nothing", "", "", "", false, false, false},
+		{"a recorded status is not overwritten", string(polecat.CleanupUnpushed), string(polecat.CleanupUnpushed), "", true, false, false},
+		{"a broken record logs one line", "", "", "rejected seat " + endRig + "/" + endPolecat + ": cannot read its intent record", true, true, false},
+		{"a failed cleanup-status write logs one line", "", "", "rejected seat " + endRig + "/" + endPolecat + ": cannot record its cleanup status", true, false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := rejectedClaimedSeat(t, "")
 			writeSeatRecordFacts(t, f.town, endRig, endPolecat, beads.AgentFields{CleanupStatus: tt.status}, "")
+			seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
 			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return tt.ended, nil }
+			var brokenBytes []byte
 			if tt.broken {
 				f.host.sandboxDeleter = func(_ string, rec session.SandboxRecord) error {
 					f.deleted = append(f.deleted, rec.Session)
 					f.brokenRecord()
+					b, err := os.ReadFile(seat.Path(f.town))
+					if err != nil {
+						t.Fatalf("reading the broken record: %v", err)
+					}
+					brokenBytes = b
 					return nil
+				}
+			}
+			if tt.failWrite {
+				f.host.setCleanupStatus = func(string, intent.Seat, string, string, time.Time) error {
+					return errors.New("disk full")
 				}
 			}
 			var logs strings.Builder
@@ -480,14 +495,19 @@ func TestRejectedEndRecordsCleanCleanup(t *testing.T) {
 			if deleted := len(f.deleted) == 1; deleted != tt.ended {
 				t.Errorf("sandbox deleted = %v, want %v", deleted, tt.ended)
 			}
+			if tt.logLine != "" {
+				if n := strings.Count(logs.String(), tt.logLine); n != 1 {
+					t.Errorf("log = %q, want one line %q, got %d", logs.String(), tt.logLine, n)
+				}
+			}
 			if tt.broken {
-				line := "rejected seat " + endRig + "/" + endPolecat + ": cannot read its intent record"
-				if n := strings.Count(logs.String(), line); n != 1 {
-					t.Errorf("log = %q, want one line %q, got %d", logs.String(), line, n)
+				after, err := os.ReadFile(seat.Path(f.town))
+				if err != nil || string(after) != string(brokenBytes) {
+					t.Errorf("record after the end = %q, %v; want the broken bytes %q untouched", after, err, brokenBytes)
 				}
 				return
 			}
-			rec, err := intent.Read(f.town, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat})
+			rec, err := intent.Read(f.town, seat)
 			if err != nil || rec.CleanupStatus != tt.want || rec.TurnState != "" {
 				t.Errorf("record = status %q, turn state %q, err %v; want status %q and no turn state", rec.CleanupStatus, rec.TurnState, err, tt.want)
 			}

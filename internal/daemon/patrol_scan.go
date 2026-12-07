@@ -482,6 +482,10 @@ type patrolScanHost struct {
 	// file-mode seat's finished turn. A seam for the write that fails, which a
 	// town's filesystem need not produce (gt-an1h38).
 	landedTurnEnd func(townRoot string, seat intent.Seat, beadID string, now time.Time) error
+	// setCleanupStatus is intent.SetCleanupStatus when nil: it records the clean
+	// status a rejected seat's end leaves on its intent record (gt-e60dy6). A
+	// seam for the write that fails, which a town's filesystem need not produce.
+	setCleanupStatus func(townRoot string, s intent.Seat, status, actor string, now time.Time) error
 	// keptSeatWrite is writeKeptSandboxSeat when nil: it records the gateway keep
 	// of a seat, so the tally's alarm is raised when the write fails (gt-7h38pd).
 	// A seam for the write that fails, which a town's filesystem need not produce.
