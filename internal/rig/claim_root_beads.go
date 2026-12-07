@@ -31,7 +31,9 @@ func claimRootBeads(write metadataWriter, townRoot, rigPath, rigName string) err
 	if !os.IsNotExist(err) {
 		return fmt.Errorf("checking %s: %w", metadataPath, err)
 	}
-	if err := write(townRoot, beadsDir, rigName, rigName); err != nil {
+	// No database is passed: the writer names the registry's dolt_database when
+	// the rig has one, else rigName (gt-y3pgh.11).
+	if err := write(townRoot, beadsDir, rigName); err != nil {
 		return fmt.Errorf("writing %s: %w", metadataPath, err)
 	}
 	return nil
