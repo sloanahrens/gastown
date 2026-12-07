@@ -704,6 +704,9 @@ func jobReadingsFromJobs(list []jobs.Job) []daemon.JobReading {
 		if j.LastRun != nil {
 			r.LastRun = *j.LastRun
 		}
+		if j.Due != nil {
+			r.Due = *j.Due
+		}
 		readings = append(readings, r)
 	}
 	return readings

@@ -80,6 +80,28 @@ func TestJobOverdueAttention(t *testing.T) {
 	}
 }
 
+// TestJobOverdueSummaryNamesTheDeadline: a job judged by its recorded next-due
+// time names the missed deadline, never the 24h cadence (gt-clk042).
+func TestJobOverdueSummaryNamesTheDeadline(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 7, 22, 46, 32, 0, time.UTC)
+	reading := JobReading{
+		Name:    "registry_images_prune",
+		State:   jobStateOverdue,
+		LastRun: time.Date(2026, 12, 7, 20, 30, 12, 0, time.UTC),
+		Due:     time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC),
+		Cadence: 24 * time.Hour,
+	}
+	items := jobOverdueItems(t, newAttentionFixture(t, now), []JobReading{reading})
+	const want = "maintenance job registry_images_prune is overdue: the next run was due 1m ago (last run 2h16m ago)"
+	if len(items) != 1 {
+		t.Fatalf("items = %+v, want one for the overdue job", items)
+	}
+	if got := items[0].Summary; got != want {
+		t.Errorf("summary = %q, want %q: the missed deadline, not the cadence", got, want)
+	}
+}
+
 // The wake key is raised only for the jobs of jobOverdueWakeJobs, and only
 // once now is more than twice their cadence past their last run: one test row
 // per entry of that table, each resolving through attention.RuleFor to
@@ -179,6 +201,8 @@ func TestJobOverdueAttentionFailed(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
 	failed := JobReading{Name: "cache_trim", State: "ok", Outcome: "failed", LastRun: jobOverdueNow.Add(-2 * time.Hour), Cadence: 24 * time.Hour}
+	// A recorded due time does not replace the failed text (gt-clk042).
+	failed.Due = jobOverdueNow.Add(-time.Hour)
 	for _, tc := range []struct {
 		name    string
 		reading JobReading

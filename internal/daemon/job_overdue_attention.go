@@ -20,6 +20,8 @@ type JobReading struct {
 	Outcome string
 	// LastRun is the job's last completion, the zero time when none is recorded.
 	LastRun time.Time
+	// Due is the job's recorded next-due time, the zero time when none (gt-clk042).
+	Due     time.Time
 	Cadence time.Duration
 }
 
@@ -233,8 +235,9 @@ func (s *attentionSources) jobOverdueTierSweepInFlight(r JobReading) bool {
 }
 
 // jobOverdueSummary is the item's text: a newest failed run says so and when
-// it ran; an overdue job names its last run age and cadence, or says no run is
-// recorded when its last run is the zero time (gt-03w0mb).
+// it ran; an overdue job names its last run age and its cadence, unless it
+// recorded a next-due time, which it names as the missed deadline (gt-clk042),
+// or with no run recorded it names the cadence alone (gt-03w0mb).
 func jobOverdueSummary(r JobReading, now time.Time) string {
 	if r.Outcome == jobOutcomeFailed {
 		if r.LastRun.IsZero() {
@@ -244,6 +247,10 @@ func jobOverdueSummary(r JobReading, now time.Time) string {
 	}
 	if r.LastRun.IsZero() {
 		return fmt.Sprintf("maintenance job %s is overdue: no run recorded, cadence %s", r.Name, r.Cadence)
+	}
+	if !r.Due.IsZero() {
+		return fmt.Sprintf("maintenance job %s is overdue: the next run was due %s ago (last run %s ago)",
+			r.Name, parkedAge(now.Sub(r.Due)), parkedAge(now.Sub(r.LastRun)))
 	}
 	return fmt.Sprintf("maintenance job %s is overdue: last run %s ago, cadence %s",
 		r.Name, parkedAge(now.Sub(r.LastRun)), r.Cadence)

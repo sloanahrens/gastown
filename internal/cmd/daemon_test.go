@@ -161,6 +161,20 @@ func TestDaemonJobListSourceMaps(t *testing.T) {
 	}
 }
 
+// TestJobReadingCarriesDue: the reading carries the row's due time; none stays
+// the zero time (gt-clk042).
+func TestJobReadingCarriesDue(t *testing.T) {
+	t.Parallel()
+	due := time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC)
+	got := jobReadingsFromJobs([]jobs.Job{
+		{Name: "registry_images_prune", State: jobs.StateOverdue, Due: &due},
+		{Name: "cache_trim", State: jobs.StateOK},
+	})
+	if len(got) != 2 || !got[0].Due.Equal(due) || !got[1].Due.IsZero() {
+		t.Fatalf("jobReadingsFromJobs() = %+v, want the first due %v and the second zero", got, due)
+	}
+}
+
 // TestDaemonJobListSourceIsWired pins that the daemon start code installs the
 // jobs.List-backed source and that a failed read comes back as its error, never
 // as an empty list the collector reads as clean.
