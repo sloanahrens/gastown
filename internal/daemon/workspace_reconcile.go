@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +20,7 @@ import (
 // missed a push converges within one interval. It runs only when the daemon's
 // environment names a gateway (BD_GATEWAY_URL): with none, the daemon starts and
 // patrols exactly as before. When BD_GATEWAY_PUSH_URL names the gateway's push
-// Service, the push and its probe go there instead of the gateway's own URL.
+// Service, the push goes there and the probe stays on the gateway's own URL.
 
 // startWorkspaceReconcile starts the reconcile when the patrol is enabled and a
 // gateway is configured, and reports whether it did; Run ignores the answer, and
@@ -42,9 +43,9 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 		push = d.workspacePusher.Push
 	} else {
 		// The installed pusher is what every writer of the town copy pushes
-		// through, so the reconcile and the writers share one push order. The probe
-		// is the same pusher's GET, so it reaches the gateway the same way. An
-		// empty push URL leaves the pusher on the gateway's own URL.
+		// through, so the reconcile and the writers share one push order. The push
+		// goes to the push Service when one is named; the probe reads the gateway's
+		// own URL, which routes only to ready pods.
 		pushURL := d.env(bdgateway.WorkspacePushURLEnv)
 		gateway := bdgateway.GatewayPusher{URL: url, PushURL: pushURL, TokenFile: d.env(bdgateway.WorkspaceTokenEnv), HTTP: d.workspaceHTTP, Observe: drift.observe}
 		install := d.installWorkspacePusher
@@ -185,7 +186,10 @@ func (c *workspaceDriftCheck) stored(hash string) {
 // workspaceProbeInterval. The probe's answer goes through the same drift check as
 // a push's answer, so a gateway that lost its workspace is seen within one probe
 // interval, whatever sent the daemon's last push. A probe that gets no answer is
-// logged when it starts failing and when it answers again, and triggers no push.
+// logged when it starts failing and when it answers again. An empty gateway sends
+// no answer, since its Service routes only to ready pods, so only a probe that got
+// no answer counts; two in a row push through the push Service once
+// workspaceAbsentFloor has passed, in about the floor rather than at the tick.
 //
 // A drift signal pushes before the next tick: at once when the last push is at
 // least workspaceDriftGap old, else at the end of that gap. A drift that an absent
@@ -208,16 +212,23 @@ func runWorkspaceReconcile(ctx context.Context, clk clockwork.Clock, interval fu
 		probeTimer     clockwork.Timer
 		probeC         <-chan time.Time
 		probeDown      bool
+		probeFails     int
 	)
 	// A nil probe leaves probeC nil, so the select never takes that case.
 	if probe != nil {
 		probeTimer = clk.NewTimer(workspaceProbeInterval)
 		probeC = probeTimer.Chan()
 	}
-	// probeOnce asks the gateway for its answer and logs only a change of state:
-	// the first failure after an answer, and the first answer after failures.
+	// probeOnce asks the gateway for its answer and logs only a change of state: the
+	// first failure after an answer, and the first answer after failures. Only a probe
+	// that got no answer counts toward the push below; any other outcome clears it.
 	probeOnce := func() {
 		err := probe(ctx)
+		if errors.Is(err, bdgateway.ErrProbeNoAnswer) {
+			probeFails++
+		} else {
+			probeFails = 0
+		}
 		switch {
 		case err != nil && !probeDown:
 			probeDown = true
@@ -282,6 +293,9 @@ func runWorkspaceReconcile(ctx context.Context, clk clockwork.Clock, interval fu
 			// The probe runs before its timer is re-armed, so a clock wait that sees the
 			// timer again knows the probe's answer is already observed.
 			probeOnce()
+			if probeFails >= 2 && !clk.Now().Before(pushedAt.Add(workspaceAbsentFloor)) {
+				pushNow(false)
+			}
 			probeTimer = clk.NewTimer(workspaceProbeInterval)
 			probeC = probeTimer.Chan()
 		case <-deferredC:
