@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -48,7 +49,10 @@ const retiredRecordKeepReason = "the seat's record does not say stop: something 
 // a nuked seat is already gone, so the tally alone raises nothing for it
 // (gt-5bch6b).
 //
-// The record is the only input. A record that cannot be read or decoded, or a
+// An applied-outbox submission unread twice raises at once unless the seat is nuked
+// or re-slung; a seat already raised keeps one item (unreadKeptSeatItem, gt-pencmq).
+//
+// The records are the only input. A record that cannot be read or decoded, or a
 // store that cannot be listed, fails the collection rather than passing as an
 // empty queue, so the previous tick's items are kept (collectAttention).
 func (s *attentionSources) collectKeptSandboxSeats(_ context.Context) ([]attention.Item, error) {
@@ -67,6 +71,10 @@ func (s *attentionSources) collectKeptSandboxSeats(_ context.Context) ([]attenti
 	}
 	if len(unalarmed) > 0 {
 		return nil, fmt.Errorf("unreadable kept sandbox seat records: %s", strings.Join(unalarmed, ", "))
+	}
+	unread, err := unreadSeatSubmissions(town)
+	if err != nil {
+		return nil, err
 	}
 	var out []attention.Item
 	seen := make(map[string]bool, len(seats))
@@ -111,6 +119,12 @@ func (s *attentionSources) collectKeptSandboxSeats(_ context.Context) ([]attenti
 	for _, key := range alarmOnly {
 		rig, name, _ := strings.Cut(key, "/")
 		if item, ok := s.alarmOnlyKeptSeatItem(rig, name, tallies[key].alarm); ok {
+			out = append(out, item)
+		}
+	}
+	for _, u := range unread {
+		item, ok := s.unreadKeptSeatItem(u)
+		if ok && !slices.ContainsFunc(out, func(it attention.Item) bool { return it.Key == item.Key }) {
 			out = append(out, item)
 		}
 	}
@@ -185,6 +199,27 @@ func (s *attentionSources) alarmOnlyKeptSeatItem(rig, name, alarm string) (atten
 		return attention.Item{}, false
 	}
 	return keptSeatItem(rig, name, "", "with no readable record", alarm), true
+}
+
+// unreadKeptSeatItem is the kept-seat item of a seat whose submission is unread
+// twice, or false when the seat is nuked or re-slung to live work. A failed check
+// raises the item and logs the error (gt-pencmq).
+func (s *attentionSources) unreadKeptSeatItem(u unreadSeatSubmission) (attention.Item, bool) {
+	seat := KeptSandboxSeat{Rig: u.Rig, Name: u.Polecat, Bead: u.Bead}
+	nuked, err := s.keptSeatNuked(seat.Rig, seat.Name)
+	if err != nil {
+		s.d.logger.Printf("attention: kept sandbox seat %s/%s: %v", seat.Rig, seat.Name, err)
+	}
+	if nuked {
+		return attention.Item{}, false
+	}
+	reSlung, err := s.keptSeatReSlung(seat)
+	if err != nil {
+		s.d.logger.Printf("attention: kept sandbox seat %s/%s: %v", seat.Rig, seat.Name, err)
+	} else if reSlung {
+		return attention.Item{}, false
+	}
+	return keptSeatItem(seat.Rig, seat.Name, seat.Bead, "with an unread submission", u.Error), true
 }
 
 // beadIsLiveWork reports whether the rig's bead id is live work, by

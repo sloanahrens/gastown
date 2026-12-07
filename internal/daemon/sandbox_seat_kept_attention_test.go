@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -515,6 +516,69 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 					t.Errorf("logged %q, want no read failure logged", f.logs.String())
 				}
 			} else if !strings.Contains(f.logs.String(), tt.wantLog) {
+				t.Errorf("logged %q, want the read failure %q", f.logs.String(), tt.wantLog)
+			}
+		})
+	}
+}
+
+// A submission read twice raises its seat's item at once, naming the seat, bead
+// and read error, with no age window (gt-pencmq).
+func TestKeptSeatAttentionRaisesAnUnreadSubmission(t *testing.T) {
+	t.Parallel()
+	const unreadItem = "sandbox-seat-kept:gastown/capable | gt-old1 | gastown/capable kept with an unread submission on gt-old1: could not resolve host: origin"
+	tests := []struct {
+		name       string
+		keptAge    time.Duration
+		turn       string
+		hook       string
+		unreadable bool
+		bad        bool
+		want       []string
+		wantErr    bool
+		wantLog    string
+	}{
+		{name: "a submission unread twice raises one item", want: []string{unreadItem}},
+		{name: "a seat already raised keeps one item", keptAge: 31 * time.Minute, want: []string{"sandbox-seat-kept:gastown/capable | gt-old1 | gastown/capable kept 31m on gt-old1: " + keptSeatReason}},
+		{name: "a nuked seat raises none", turn: string(beads.AgentStateNuked)},
+		{name: "a re-slung seat raises none", hook: "gt-new1"},
+		{name: "a failed check raises the item and logs the read", unreadable: true, want: []string{unreadItem}, wantLog: "cannot read its record"},
+		{name: "an undecodable applied-outbox record fails the collection", bad: true, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, keptSeatAttentionNow)
+			town := f.d.config.TownRoot
+			writeRawFile(t, recordPath(t, town, attentionRig, "capable"), `{"bead":"gt-old1","read_fails":2,"read_error":"could not resolve host: origin"}`)
+			keptSeatSilentRecord(t, f, "capable")
+			if tt.keptAge > 0 {
+				keptSeatSince(t, town, "capable", "gt-old1", tt.keptAge)
+			}
+			if tt.turn != "" {
+				keptSeatTurn(t, f, "capable", tt.turn, "gt-old1")
+			}
+			if tt.hook != "" {
+				keptSeatHooked(t, f, "capable", tt.hook, string(beads.StatusOpen))
+			}
+			if tt.unreadable {
+				keptSeatUnreadableTurn(t, f, "capable")
+			}
+			if tt.bad {
+				writeRawFile(t, recordPath(t, town, attentionRig, "bad"), "not json")
+			}
+			items, err := collectorFor(t, f.src, attention.KindSandboxSeatKept).collect(context.Background())
+			if (err != nil) != tt.wantErr {
+				t.Errorf("collect error = %v, want an error %t", err, tt.wantErr)
+			}
+			var got []string
+			for _, it := range items {
+				got = append(got, it.Key+" | "+it.Bead+" | "+it.Summary)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("items = %q, want %q", got, tt.want)
+			}
+			if !strings.Contains(f.logs.String(), tt.wantLog) {
 				t.Errorf("logged %q, want the read failure %q", f.logs.String(), tt.wantLog)
 			}
 		})
