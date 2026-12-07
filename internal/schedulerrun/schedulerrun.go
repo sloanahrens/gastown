@@ -137,6 +137,8 @@ type Report struct {
 	Reason     string
 	// Rigs are the target rigs that took a dispatch this run, each once.
 	Rigs []string
+	// SkippedStores names the beads stores the pass could not read.
+	SkippedStores []string
 }
 
 // ReasonInstallPending is the run reason when a pending install holds every
@@ -221,6 +223,8 @@ type schedulerDispatchPlan struct {
 	Scheduled   []ContextInfo
 	Ready       []capacity.PendingBead
 	Plan        capacity.DispatchPlan
+	// SkippedStores are the sling-context stores this plan's read could not reach.
+	SkippedStores []string
 }
 
 // Run performs one scheduler dispatch pass and reports what it did.
@@ -230,7 +234,13 @@ type schedulerDispatchPlan struct {
 // scheduler-dispatch lock so two dispatchers cannot double-sling a context,
 // and then runs one capacity.DispatchCycle.
 func Run(ctx context.Context, opts Options, deps Deps) (Report, error) {
-	r := &runner{opts: opts, deps: deps, actor: opts.Actor}
+	return runWith(ctx, opts, deps, contextStore{})
+}
+
+// runWith is Run reading sling contexts through contexts; the zero value is
+// production, and tests inject a partial scan.
+func runWith(ctx context.Context, opts Options, deps Deps, contexts contextStore) (Report, error) {
+	r := &runner{opts: opts, deps: deps, actor: opts.Actor, contexts: contexts}
 	if r.actor == "" {
 		r.actor = "scheduler"
 	}
@@ -260,7 +270,7 @@ func Run(ctx context.Context, opts Options, deps Deps) (Report, error) {
 		}
 		dispatchPlan.Plan = r.validateDryRun(opts.TownRoot, dispatchPlan.Plan)
 		r.printDryRunPlan(dispatchPlan)
-		return Report{}, nil
+		return Report{SkippedStores: dispatchPlan.SkippedStores}, nil
 	}
 
 	// The operator's town-wide dispatch hold parks the scheduler (gt-ifijm).
@@ -302,7 +312,7 @@ func Run(ctx context.Context, opts Options, deps Deps) (Report, error) {
 			r.printf("%s Scheduler is paused (by %s), skipping %d ready bead(s)\n",
 				style.Dim.Render("⏸"), dispatchPlan.State.PausedBy, len(dispatchPlan.Ready))
 		}
-		return Report{}, nil
+		return Report{SkippedStores: dispatchPlan.SkippedStores}, nil
 	}
 
 	// Nothing to dispatch when scheduler is in direct dispatch or disabled mode.
@@ -317,7 +327,7 @@ func Run(ctx context.Context, opts Options, deps Deps) (Report, error) {
 				r.printf("No ready beads scheduled for dispatch\n")
 			}
 		}
-		return Report{}, nil
+		return Report{SkippedStores: dispatchPlan.SkippedStores}, nil
 	}
 
 	// Wire up the DispatchCycle
@@ -362,6 +372,7 @@ func Run(ctx context.Context, opts Options, deps Deps) (Report, error) {
 		Skipped:    cycleReport.Skipped,
 		Reason:     cycleReport.Reason,
 	}
+	report.SkippedStores = dispatchPlan.SkippedStores
 	for rig := range successfulRigs {
 		report.Rigs = append(report.Rigs, rig)
 	}
@@ -523,7 +534,7 @@ func (r *runner) buildPlan(townRoot string, batchOverride int, cleanup bool) (*s
 	// own and only closes entries of that read, so the plan judges the same
 	// snapshot the cleanup closed from.
 	cleanStale := cleanup && !state.Paused && maxPolecats > 0
-	assessments, blockedErr := cycleContexts(townRoot, cleanStale, r.contexts, r.errOut())
+	assessments, skippedStores, blockedErr := cycleContextsReporting(townRoot, cleanStale, r.contexts, r.errOut())
 	if blockedErr != nil {
 		return nil, blockedErr
 	}
@@ -544,7 +555,7 @@ func (r *runner) buildPlan(townRoot string, batchOverride int, cleanup bool) (*s
 		}
 	}
 
-	return &schedulerDispatchPlan{
+	plan := &schedulerDispatchPlan{
 		State:       state,
 		MaxPolecats: maxPolecats,
 		BatchSize:   batchSize,
@@ -553,7 +564,9 @@ func (r *runner) buildPlan(townRoot string, batchOverride int, cleanup bool) (*s
 		Scheduled:   contextInfosFromAssessments(assessments),
 		Ready:       ready,
 		Plan:        dispatchPlan,
-	}, nil
+	}
+	plan.SkippedStores = skippedStores
+	return plan, nil
 }
 
 func (r *runner) printDryRunPlan(dispatchPlan *schedulerDispatchPlan) {
