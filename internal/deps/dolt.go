@@ -2,7 +2,10 @@ package deps
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -37,14 +40,20 @@ func CheckDolt() (DoltStatus, string, string) {
 	if err != nil {
 		return DoltNotFound, "", ""
 	}
-	return checkDoltVersion(context.Background(), path, execDoltVersion)
+	return checkDoltVersion(context.Background(), path, execDoltVersion, os.Stderr)
 }
 
-// checkDoltVersion bounds run to 10 seconds and classifies its result.
-func checkDoltVersion(ctx context.Context, path string, run func(ctx context.Context, path string) ([]byte, error)) (DoltStatus, string, string) {
+// checkDoltVersion bounds run to 10 seconds and classifies its result. When the
+// bound ends a run that printed a complete version line, that version answers
+// it and w gets one line saying so.
+func checkDoltVersion(ctx context.Context, path string, run func(ctx context.Context, path string) ([]byte, error), w io.Writer) (DoltStatus, string, string) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	output, err := run(ctx, path)
+	if version := parseDoltVersion(string(output)); errors.Is(ctx.Err(), context.DeadlineExceeded) && version != "" && strings.Contains(string(output), "dolt version "+version+"\n") {
+		fmt.Fprintf(w, "dolt version answered %s but had not exited after 10s; using that answer\n", version)
+		return doltStatusFromOutput(path, []byte("dolt version "+version+"\n"), nil)
+	}
 	return doltStatusFromOutput(path, output, err)
 }
 
