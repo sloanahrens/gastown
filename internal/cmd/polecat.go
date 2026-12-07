@@ -3372,6 +3372,9 @@ type nukeDeps struct {
 	// ShellCheck refuses a nuke run from a shell inside the polecat's
 	// worktree. nil: the Manager's own check against the process directory.
 	ShellCheck func(polecatName string) error
+	// Reserve parks the seat out of reuse for the nuke's duration, so a sling
+	// cannot claim it mid-removal (gt-hbcl4d). nil: the Manager's ReserveForNuke.
+	Reserve func(name string, refuse func() string) (release func() error, err error)
 	// Sessions stops the seat's tmux session. nil: the operator supervisor's
 	// polecat session manager over a fresh tmux.
 	Sessions polecatSessionStopper
@@ -3573,6 +3576,29 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	if err := shellCheck(polecatName); err != nil {
 		return err
 	}
+
+	// Park the seat before the first change so a sling cannot take it while it
+	// is removed (gt-hbcl4d); --force skips the live-claim check (gt-gfxvut).
+	// The defer lifts the park on a later refusal or failure; after a successful
+	// removal the seat record is gone and Resume is a no-op.
+	reserve := deps.Reserve
+	if reserve == nil {
+		reserve = mgr.ReserveForNuke
+	}
+	var refuse func() string
+	if !opts.Force {
+		refuse = func() string { return slingClaimReason(sandboxSeatEnv{}, filepath.Dir(r.Path), rigName, polecatName) }
+	}
+	release, err := reserve(polecatName, refuse)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if releaseErr := release(); releaseErr != nil {
+			fmt.Fprintf(out, "  %s could not lift the nuke park on %s: %v — run `gt agent resume` to clear it\n",
+				style.Warning.Render("⚠"), polecatName, releaseErr)
+		}
+	}()
 
 	readHook := deps.ReadHook
 	if readHook == nil {

@@ -737,3 +737,57 @@ func TestAgentBeadRetireNukeCallsNoAgentBead(t *testing.T) {
 		return true
 	})
 }
+
+// driveNukeWithReserve drives the fixture's nuke with reserve as its seat
+// reservation and remove as its sandbox-removal step.
+func driveNukeWithReserve(f *nukeE2E, force bool, sessions *noSession,
+	reserve func(string, func() string) (func() error, error), remove func(string) error) error {
+	r := &rig.Rig{Name: nukeE2ERig, Path: f.rigPath}
+	mgr := polecat.NewManagerWithStore(r, nil, nil, townRegistry(), f.store)
+	return nukePolecatFullWithOptions(nukeE2EPolecat, nukeE2ERig, mgr, r, nukePolecatOptions{
+		Force: force,
+		Deps: &nukeDeps{Sessions: sessions,
+			Releaser:      &fakeWorkReleaser{beads: map[string][2]string{nukeE2EBead: {"hooked", nukeE2EAgent}}},
+			SurvivingWork: func(string) (string, error) { return "", nil },
+			MoleculeBeads: f.store, SeatOrigin: nukeE2EHostSeat, RemoveSandbox: remove,
+			ForgetKept: func(string, string) error { return nil }, Out: &f.out, Reserve: reserve},
+	})
+}
+
+// TestNukeReserveRefusedStopsBeforeTheKill: a refused reservation is the nuke's
+// error with the session still alive and the worktree still there (gt-hbcl4d).
+func TestNukeReserveRefusedStopsBeforeTheKill(t *testing.T) {
+	t.Parallel()
+	f := newNukeE2E(t)
+	sessions := &noSession{}
+	refusal := errors.New("claimed by a sling")
+	var refuse func() string
+	err := driveNukeWithReserve(f, false, sessions,
+		func(_ string, r func() string) (func() error, error) { refuse = r; return nil, refusal },
+		nukeNoSandboxRemoval)
+	if err == nil || !strings.Contains(err.Error(), refusal.Error()) || sessions.stops != 0 || refuse == nil {
+		t.Fatalf("nuke = %v, stops = %d, refuse = %v; want the refusal, no kill and a refuse function", err, sessions.stops, refuse)
+	}
+	if _, statErr := os.Stat(f.polecatAt); statErr != nil {
+		t.Errorf("worktree gone after a refused reservation: %v", statErr)
+	}
+}
+
+// TestNukeReserveForceAndLateFailure: --force reserves with no refuse function,
+// and a later step's failure still lifts the park (gt-hbcl4d).
+func TestNukeReserveForceAndLateFailure(t *testing.T) {
+	t.Parallel()
+	f := newNukeE2E(t)
+	cause := errors.New("its sandbox was refused")
+	noRefuse, released := false, 0
+	err := driveNukeWithReserve(f, true, &noSession{},
+		func(_ string, refuse func() string) (func() error, error) {
+			noRefuse = refuse == nil
+			return func() error { released++; return errors.New("resume refused") }, nil
+		}, func(string) error { return cause })
+	if err == nil || !strings.Contains(err.Error(), cause.Error()) || !noRefuse || released != 1 ||
+		!strings.Contains(f.out.String(), "gt agent resume") {
+		t.Fatalf("nuke = %v, noRefuse = %v, releases = %d, out = %q; want the later failure, true, one release and the resume warning",
+			err, noRefuse, released, f.out.String())
+	}
+}
