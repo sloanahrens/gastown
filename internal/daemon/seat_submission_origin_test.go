@@ -1,0 +1,78 @@
+package daemon
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/outbox"
+)
+
+// seatOriginGit scripts origin through pushStubGit and delegates the revert detector's history reads to the fake worktree.
+type seatOriginGit struct{ *pushStubGit }
+
+func (g *seatOriginGit) MergeBase(a, b string) (string, error) {
+	return g.pushStubGit.daemonGit.MergeBase(a, b)
+}
+func (g *seatOriginGit) TreeFileBlobs(r string) (map[string]string, error) {
+	return g.pushStubGit.daemonGit.TreeFileBlobs(r)
+}
+func (g *seatOriginGit) CommitFileChanges(r string, limit int) ([]git.CommitFileChange, error) {
+	return g.pushStubGit.daemonGit.CommitFileChanges(r, limit)
+}
+
+// seatOriginFixture commits a tip that reverts origin/main's merged work; it returns the worktree, that tip, and the merge commit before it.
+func seatOriginFixture(t *testing.T) (daemonGit, string, string) {
+	t.Helper()
+	polecat, g := newCheckpointRevertScenario(t, &Daemon{})
+	clean := headOf(t, g)
+	writeWorkFiles(t, polecat, map[string]string{"keep.txt": "keep\n"})
+	mustNoErr(t, g.Add("keep.txt"))
+	mustNoErr(t, g.Commit("revert the merged keep.txt"))
+	return g.(daemonGit), headOf(t, g), clean
+}
+
+// TestSeatSubmissionOrigin (gt-kgj101): only a tip that shows the submission is rechecked for reverts; any other tip is answered as submissionOrigin found it.
+func TestSeatSubmissionOrigin(t *testing.T) {
+	t.Parallel()
+	const branch, other = "polecat/slit/gt-kgj101+x1", "fedcba9876543210fedcba9876543210fedcba98"
+	history, revertHead, cleanHead := seatOriginFixture(t)
+	fetchFail := errors.New("could not resolve host: origin")
+	waiving := &beads.Issue{Description: "Delete keep.txt.", Labels: []string{"deletes-by-spec"}}
+	held := func(head string) []git.RemoteRef { return []git.RemoteRef{{Name: "refs/heads/" + branch, Hash: head}} }
+	cases := []struct {
+		name, head  string
+		refs        []git.RemoteRef
+		fetchErr    error
+		issue       *beads.Issue
+		wantRefusal string
+		wantErr     error
+		fetches     int
+	}{
+		{"unwaived revert", revertHead, held(revertHead), nil, nil, "keep.txt", nil, 2},
+		{"waived revert", revertHead, held(revertHead), nil, waiving, "", nil, 2},
+		{"clean history", cleanHead, held(cleanHead), nil, nil, "", nil, 2},
+		{"failed fetch", revertHead, held(revertHead), fetchFail, nil, "", fetchFail, 1},
+		{"another commit", revertHead, held(other), nil, nil, "", nil, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}}
+			w := &seatOriginGit{&pushStubGit{daemonGit: history, originRefs: tc.refs, fetchErr: tc.fetchErr}}
+			d.openGitFn = func(string) daemonGit { return w }
+			got := (&patrolScanHost{d: d}).seatSubmissionOrigin("gastown", tc.issue, outbox.Result{Status: outbox.StatusDone, Submission: &outbox.Submission{Branch: branch, Head: tc.head, Target: "main"}})
+			if want := tc.refs[0].Hash; got.Head != want || !got.Held || !errors.Is(got.Err, tc.wantErr) {
+				t.Errorf("tip = %+v, want head %s held with err %v", got, want, tc.wantErr)
+			}
+			if (tc.wantRefusal == "" && got.Refusal != "") || (tc.wantRefusal != "" && !strings.Contains(got.Refusal, tc.wantRefusal)) {
+				t.Errorf("Refusal = %q, want %q", got.Refusal, tc.wantRefusal)
+			}
+			if len(w.fetches) != tc.fetches {
+				t.Errorf("fetches = %v, want %d", w.fetches, tc.fetches)
+			}
+		})
+	}
+}
