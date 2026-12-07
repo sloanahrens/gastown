@@ -197,17 +197,56 @@ func TestNoBeadAccessPolecatFormulaCitesTheTaskfileHeadings(t *testing.T) {
 	}
 }
 
-// TestNoBeadAccessPolecatBranchLookupPassesTheIDToGitAsAGlob keeps the rework
-// branch lookup from splicing the bead id into a grep pattern: the id is a
-// formula var, and git's glob is the one matcher that needs no escaping.
-func TestNoBeadAccessPolecatBranchLookupPassesTheIDToGitAsAGlob(t *testing.T) {
+// oneLineContains reports whether want sits inside one line of text. The
+// formula wraps its prose, so a phrase split across a line break is not stated
+// as that phrase and a check on the whole text would not see the break.
+func oneLineContains(text, want string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, want) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestNoBeadAccessPolecatReworkFetchesTheNamedBranch pins the rework branch
+// lookup: a sandbox clone fetches main only, so the step fetches the branch the
+// earlier rejection's `Branch:` line names and starts the seat's own branch at
+// its tip. It must keep a branch that already holds the earlier work, say what
+// a failed fetch means, and refuse an untrusted name before it reaches a shell.
+func TestNoBeadAccessPolecatReworkFetchesTheNamedBranch(t *testing.T) {
 	t.Parallel()
 	text := embeddedFormulaText(t, "mol-polecat-work")
-	if !strings.Contains(text, "git branch -r --list '*{{issue}}*'") {
-		t.Error("mol-polecat-work no longer finds the prior branch with `git branch -r --list '*{{issue}}*'`")
+	for _, want := range []string{
+		"`Branch:` line",
+		"keep that branch",
+		`git fetch origin '<rejected-branch>'`,
+		`git checkout -b "polecat/<name>/{{issue}}+$(openssl rand -hex 3)" FETCH_HEAD`,
+		"git rebase origin/{{base_branch}}",
+		"A fetch that fails means that branch is gone from origin",
+		"polecat/<name>/{{issue}}+<suffix>",
+		"lower-case letters, digits and hyphens",
+		"A refused name is not fetched",
+		"starting with a hyphen",
+		"holding whitespace",
+		"holding a shell metacharacter",
+		"not under polecat/",
+		"carrying another bead id",
+		"rejected-landing rework for THIS bead only",
+	} {
+		if !oneLineContains(text, want) {
+			t.Errorf("mol-polecat-work no longer states %q on one line", want)
+		}
 	}
-	if strings.Contains(text, "git branch -r | grep {{issue}}") {
-		t.Error("mol-polecat-work splices the bead id into a grep pattern; pass it to git as a glob instead")
+	for _, banned := range []string{
+		"git branch -r | grep {{issue}}",
+		"git branch -r --list '*{{issue}}*'",
+		"git checkout <rejected-branch>",
+		"git fetch origin <rejected-branch>",
+	} {
+		if strings.Contains(text, banned) {
+			t.Errorf("mol-polecat-work still carries %q", banned)
+		}
 	}
 }
 
