@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 )
@@ -36,6 +38,10 @@ type sandboxSeatEnv struct {
 	// the fields parsed from its agent bead; nil means townSeatAgentFields
 	// reads the seat's intent and sandbox records.
 	seatFields func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
+	// intentRead and now serve the sling claim check; nil means intent.Read and
+	// time.Now (gt-gfxvut).
+	intentRead func(townRoot string, s intent.Seat) (intent.Record, error)
+	now        func() time.Time
 }
 
 func (e sandboxSeatEnv) branchOnOrigin(rigPath, branch string) (bool, error) {

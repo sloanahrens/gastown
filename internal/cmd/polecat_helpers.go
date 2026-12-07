@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/style"
@@ -250,6 +252,11 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		}
 	}
 
+	// Check 4: a sling's claim, which the stale-hook check above passes (gt-gfxvut).
+	if claim := slingClaimReason(sandboxEnv, filepath.Dir(r.Path), rigName, polecatName); claim != "" {
+		result.Reasons = append(result.Reasons, claim)
+	}
+
 	// Check 2: Open MR beads for this branch
 	if infoErr == nil && polecatInfo != nil && polecatInfo.Branch != "" {
 		mr, mrErr := beads.FindMRForBranch(bd, polecatInfo.Branch)
@@ -265,6 +272,31 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 	result.Note = submittedLandingNote(result.CleanupStatus, result.Reasons, hookSubmitted, result.HookBead)
 	result.Blocked = len(result.Reasons) > 0
 	return result
+}
+
+// slingClaimWindow is how long a sling's claim on a seat counts as live: the
+// sling claims the seat before it hooks the bead (gt-gfxvut).
+const slingClaimWindow = 5 * time.Minute
+
+// slingClaimReason names a live sling claim on the seat, or "" when there is
+// none. An unreadable record adds no reason: the seat read already refuses it.
+func slingClaimReason(env sandboxSeatEnv, townRoot, rigName, polecatName string) string {
+	read := env.intentRead
+	if read == nil {
+		read = intent.Read
+	}
+	now := env.now
+	if now == nil {
+		now = time.Now
+	}
+	rec, err := read(townRoot, polecatIntentSeat(rigName, polecatName))
+	if err != nil || rec.SlungBead == "" || rec.TurnState != "" || !rec.TurnEndedAt.IsZero() {
+		return ""
+	}
+	if now().Sub(rec.SlungAt) >= slingClaimWindow {
+		return ""
+	}
+	return fmt.Sprintf("claimed by a sling for %s at %s", rec.SlungBead, rec.SlungAt.UTC().Format(time.RFC3339))
 }
 
 // reusableSeatBlockedOnlyByCleanup reports whether a missing cleanup_status is
