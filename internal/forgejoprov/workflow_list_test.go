@@ -476,6 +476,51 @@ func TestEnsureWorkflowProtectedRefusesWhenSiblingLockCannotBeMade(t *testing.T)
 	}
 }
 
+// TestEnsureWorkflowProtectedDryRunTakesNoLock: a dry run calls no lock, so a failing lock is never hit.
+func TestEnsureWorkflowProtectedDryRunTakesNoLock(t *testing.T) {
+	t.Parallel()
+	mem := newMemFiles()
+	mem.seed(testWorkflowList, "acme/other\n", workflowListMode)
+	if _, err := ensureWorkflowWith(mem, &listLock{acquireErr: errWorkflowFixture}, protectionRepo, true); err != nil {
+		t.Fatalf("dry run EnsureWorkflowProtected = %v, want nil: a dry run must not call the lock", err)
+	}
+}
+
+// TestEnsureWorkflowProtectedNamesNoneOnlyForAbsentFile: an absent lock file or list names
+// --workflow-list none and keeps the cause wrapped; a permission error does not.
+func TestEnsureWorkflowProtectedNamesNoneOnlyForAbsentFile(t *testing.T) {
+	t.Parallel()
+	absent := &fs.PathError{Op: "open", Path: testWorkflowList, Err: fs.ErrNotExist}
+	cases := []struct {
+		name             string
+		lockErr, readErr error
+		wantHint         bool
+	}{
+		{name: "an absent lock file", lockErr: absent, wantHint: true},
+		{name: "an absent list", readErr: absent, wantHint: true},
+		{name: "a permission error", readErr: &fs.PathError{Op: "open", Path: testWorkflowList, Err: fs.ErrPermission}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mem := newMemFiles()
+			mem.seed(testWorkflowList, "acme/other\n", workflowListMode)
+			mem.readErr = tc.readErr
+			_, err := ensureWorkflowWith(mem, &listLock{acquireErr: tc.lockErr}, protectionRepo, false)
+			cause := tc.lockErr
+			if cause == nil {
+				cause = tc.readErr
+			}
+			if !errors.Is(err, cause) {
+				t.Fatalf("EnsureWorkflowProtected error = %v, want the cause %v still wrapped", err, cause)
+			}
+			if got := strings.Contains(err.Error(), "--workflow-list none"); got != tc.wantHint {
+				t.Errorf("error = %q, names --workflow-list none %t, want %t", err, got, tc.wantHint)
+			}
+		})
+	}
+}
+
 // TestEnsureWorkflowProtectedAppendsOnce: a second provision of the same repository finds it
 // named by the first, so the list holds one line for it and the second call sends no write.
 func TestEnsureWorkflowProtectedAppendsOnce(t *testing.T) {

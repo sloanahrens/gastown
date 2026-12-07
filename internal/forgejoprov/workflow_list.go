@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 
 	"github.com/gofrs/flock"
@@ -28,6 +29,7 @@ const noWorkflowList = "none"
 //
 // The read and the write run under the list's lock, so two provisions appending at
 // once cannot each read the list before the other writes and drop the other's line.
+// A lock or read that fails with fs.ErrNotExist also names --workflow-list none.
 func (p *Provisioner) EnsureWorkflowProtected(repo, listPath string) (err error) {
 	if _, _, err := splitRepo(repo); err != nil {
 		return err
@@ -38,7 +40,7 @@ func (p *Provisioner) EnsureWorkflowProtected(repo, listPath string) (err error)
 	}
 	unlock, err := p.lockWorkflowList(listPath)
 	if err != nil {
-		return err
+		return outsidePodHint(err)
 	}
 	defer func() {
 		if uerr := unlock(); uerr != nil {
@@ -48,7 +50,7 @@ func (p *Provisioner) EnsureWorkflowProtected(repo, listPath string) (err error)
 	files := p.files()
 	data, err := files.ReadFile(listPath)
 	if err != nil {
-		return fmt.Errorf("read the workflow-file hook list %s: %w", listPath, err)
+		return outsidePodHint(fmt.Errorf("read the workflow-file hook list %s: %w", listPath, err))
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return fmt.Errorf("the workflow-file hook list %s is empty: refusing to provision %s, since the hook would protect nothing", listPath, repo)
@@ -84,6 +86,9 @@ func (p *Provisioner) EnsureWorkflowProtected(repo, listPath string) (err error)
 // list is replaced by a rename on every write, so a lock held on the old file would not
 // stop a second provision reading the list it is about to replace.
 func (p *Provisioner) lockWorkflowList(listPath string) (func() error, error) {
+	if p.Client.DryRun {
+		return func() error { return nil }, nil
+	}
 	if p.ListLock != nil {
 		return p.ListLock(listPath)
 	}
@@ -92,4 +97,12 @@ func (p *Provisioner) lockWorkflowList(listPath string) (func() error, error) {
 		return nil, fmt.Errorf("lock the workflow-file hook list %s: %w", listPath, err)
 	}
 	return fl.Unlock, nil
+}
+
+// outsidePodHint names --workflow-list none in an fs.ErrNotExist err; the cause stays wrapped.
+func outsidePodHint(err error) error {
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return fmt.Errorf("%w; outside the Forgejo pod, pass --workflow-list none", err)
 }
