@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
@@ -36,6 +39,55 @@ func TestReusableSeatBlockedOnlyByCleanup(t *testing.T) {
 			t.Parallel()
 			if got := reusableSeatBlockedOnlyByCleanup(tt.status, tt.reasons, tt.hookSafe, tt.gitSafe, tt.beadTerminal); got != tt.want {
 				t.Fatalf("reusableSeatBlockedOnlyByCleanup = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A sling's claim refuses the nuke while it is under five minutes old with no
+// turn ended on it; each row breaks one of those (gt-gfxvut).
+func TestCheckPolecatSafetySlingClaim(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 7, 14, 10, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		rec     intent.Record
+		readErr error
+		want    bool
+	}{
+		{name: "fresh open claim", rec: intent.Record{SlungBead: "gt-work", SlungAt: now.Add(-time.Minute)}, want: true},
+		{name: "claim at the window's edge", rec: intent.Record{SlungBead: "gt-work", SlungAt: now.Add(-5 * time.Minute)}},
+		{name: "claim older than the window", rec: intent.Record{SlungBead: "gt-work", SlungAt: now.Add(-6 * time.Minute)}},
+		{name: "turn ended", rec: intent.Record{SlungBead: "gt-work", SlungAt: now.Add(-time.Minute), TurnEndedAt: now.Add(-30 * time.Second)}},
+		{name: "turn state set", rec: intent.Record{SlungBead: "gt-work", SlungAt: now.Add(-time.Minute), TurnState: "done"}},
+		{name: "no claimed bead", rec: intent.Record{SlungAt: now.Add(-time.Minute)}},
+		{name: "unreadable record", rec: intent.Record{SlungBead: "gt-work", SlungAt: now.Add(-time.Minute)}, readErr: errors.New("unreadable"), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+			fake := mrlessBeads{beadsfake.New()}
+			// The seat's fields are clean and sandbox-free, so the only reason the
+			// check can add is the sling claim read from the intent record.
+			env := sandboxSeatEnv{
+				probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false },
+				seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+					return &beads.AgentFields{CleanupStatus: string(polecat.CleanupClean)}, nil
+				},
+				intentRead: func(string, intent.Seat) (intent.Record, error) { return tt.rec, tt.readErr },
+				now:        func() time.Time { return now },
+			}
+			get := func(string) (*polecat.Polecat, error) {
+				return &polecat.Polecat{Name: "ember", Branch: "polecat/ember/gt-a+x", ClonePath: filepath.Join(town, "gastown", "polecats", "ember", "gastown")}, nil
+			}
+
+			result := checkPolecatSafetyWith("gastown", "ember", r, get, fake, env)
+
+			reasons := strings.Join(result.Reasons, " | ")
+			if got := strings.Contains(reasons, "claimed by a sling for gt-work"); got != tt.want {
+				t.Fatalf("claim refusal = %v, want %v; reasons = %q", got, tt.want, reasons)
 			}
 		})
 	}
