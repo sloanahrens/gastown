@@ -1377,6 +1377,40 @@ func TestOverrunSlungReader_ASeatSpawnedAfterTheDispatchIsTimedFromTheSpawn(t *t
 	}
 }
 
+// A seat slung another bead between two slings of this bead was interrupted on
+// this bead: its run is dated from the sling that brought this bead back, not
+// from the first spawn of the run it spent on the other bead (gt-39mv11).
+func TestOverrunSlungReader_AnotherBeadOnTheSeatStartsANewRun(t *testing.T) {
+	t.Parallel()
+	at := func(hms string) string { return "2026-11-21T" + hms + "Z" }
+	sling := func(ts, bead string) string {
+		return fmt.Sprintf(`{"ts":%q,"source":"gt","type":"sling","actor":%q,"payload":{"bead":%q,"target":"devops/polecats/anchor"},"visibility":"both"}`, ts, events.SpecDispatchActor, bead)
+	}
+	spawn := func(ts string) string {
+		return fmt.Sprintf(`{"ts":%q,"source":"gt","type":"spawn","actor":"gt","payload":{"rig":"devops","polecat":"anchor"},"visibility":"both"}`, ts)
+	}
+	town := t.TempDir()
+	body := strings.Join([]string{
+		sling(at("07:08:18"), "dv-aaaa11"),
+		spawn(at("07:33:57")),
+		sling(at("07:40:00"), "dv-bbbb22"),
+		sling(at("07:50:00"), "dv-aaaa11"),
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(town, events.EventsFile), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}
+	r := &overrunSlungReader{d: d}
+	seat := overrunSeat{Rig: "devops", Polecat: "anchor", Bead: "dv-aaaa11"}
+	want, _ := time.Parse(time.RFC3339, at("07:50:00"))
+	if got, ok := r.slungAt(seat); !ok || !got.Equal(want) {
+		t.Errorf("slungAt = %v, %v; want the sling that brought the bead back, %v", got, ok, want)
+	}
+	if got, ok := r.dispatchAt(seat); !ok || !got.Equal(want) {
+		t.Errorf("dispatchAt = %v, %v; want the sling that brought the bead back, %v", got, ok, want)
+	}
+}
+
 // A submission for landing ends the run it was made in, so the bead's clock is
 // the first sling since the submission, not the dispatch the run began with
 // (gt-chd44). A bead that was never submitted keeps the first dispatch it was

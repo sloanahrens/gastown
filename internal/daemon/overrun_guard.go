@@ -1477,7 +1477,9 @@ func (r *overrunSlungReader) dispatchAt(seat overrunSeat) (time.Time, bool) {
 
 // dispatchStart reads the dispatch clock for seat: the sling event's time, ok
 // false when that run is not this seat's, and named false when the log holds no
-// sling for the bead at all.
+// sling for the bead at all. A seat slung another bead after the run's sling is
+// interrupted: the run is dated from the sling that brought the bead back to the
+// seat, not from the interrupted run's first spawn (gt-39mv11).
 func (r *overrunSlungReader) dispatchStart(seat overrunSeat) (start time.Time, ok, named bool) {
 	if !r.loaded {
 		r.loaded = true
@@ -1500,6 +1502,12 @@ func (r *overrunSlungReader) dispatchStart(seat overrunSeat) (start time.Time, o
 	if start, found := r.clock.StartSince(seat.Bead, end); found {
 		if !r.clockNamesSeat(seat, start) {
 			return time.Time{}, false, true
+		}
+		// The seat was slung another bead between this bead's slings, so the run
+		// is the one the later sling brought back; the sling before the
+		// interruption dates a run the seat spent on that other bead.
+		if resumed, interrupted := events.ResumedSince(r.evs, seat.Bead, seatAddress(seat), start); interrupted && !resumed.IsZero() {
+			return resumed, true, true
 		}
 		return start, true, true
 	}
