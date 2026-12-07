@@ -739,8 +739,7 @@ func TestAgentBeadRetireNukeCallsNoAgentBead(t *testing.T) {
 }
 
 // driveNukeWithReserve drives the fixture's nuke with reserve as its seat
-// reservation, claimEnv as the environment its refuse function reads, and remove
-// as its sandbox-removal step.
+// reservation, claimEnv for its refuse function, and remove as its sandbox step.
 func driveNukeWithReserve(f *nukeE2E, force bool, sessions *noSession, claimEnv sandboxSeatEnv,
 	reserve func(string, func() string) (func() error, error), remove func(string) error) error {
 	r := &rig.Rig{Name: nukeE2ERig, Path: f.rigPath}
@@ -766,8 +765,13 @@ func TestNukeReserveRefusedStopsBeforeTheKill(t *testing.T) {
 	err := driveNukeWithReserve(f, false, sessions, sandboxSeatEnv{},
 		func(_ string, r func() string) (func() error, error) { refuse = r; return nil, refusal },
 		nukeNoSandboxRemoval)
+	refuseReason := "nil (the nuke passed no refuse function)"
+	if refuse != nil {
+		refuseReason = refuse()
+	}
 	if err == nil || !strings.Contains(err.Error(), refusal.Error()) || sessions.stops != 0 || refuse == nil {
-		t.Fatalf("nuke = %v, stops = %d, refuse = %v; want the refusal, no kill and a refuse function", err, sessions.stops, refuse)
+		t.Fatalf("nuke = %v, stops = %d, refuse reason = %q; want the refusal, no kill and a refuse function",
+			err, sessions.stops, refuseReason)
 	}
 	if _, statErr := os.Stat(f.polecatAt); statErr != nil {
 		t.Errorf("worktree gone after a refused reservation: %v", statErr)
@@ -810,7 +814,6 @@ func TestNukeReserveLiveClaimThroughClaimEnv(t *testing.T) {
 		{"claim_past_window", slungAt.Add(10 * time.Minute), false, 1},
 	}
 	for _, tt := range rows {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newNukeE2E(t)
