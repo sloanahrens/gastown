@@ -63,6 +63,8 @@ type pruneTestRegistry struct {
 	// fails a delete after earlier ones succeeded.
 	deleteStatus      int
 	deleteStatusByTag map[string]int
+	// listingChanged makes the daemon listing report a total two short of what it serves.
+	listingChanged bool
 	// deletes is the packages API path of every DELETE the fake answered, and
 	// deleteCredentials the basic-auth credential each DELETE carried, in order.
 	deletes           []string
@@ -109,7 +111,11 @@ func (f *pruneTestRegistry) RoundTrip(req *http.Request) (*http.Response, error)
 	if err != nil {
 		return nil, err
 	}
-	return pruneTestResponse(req, http.StatusOK, body, len(f.tags[image])), nil
+	total := len(f.tags[image])
+	if f.listingChanged && image == imagevalues.DaemonImage {
+		total -= 2
+	}
+	return pruneTestResponse(req, http.StatusOK, body, total), nil
 }
 
 // manifest answers a manifest read of image at tag with the tag's manifest bytes
@@ -1644,4 +1650,55 @@ func TestUpdateImagesPruneKeepDigestRefusesBeforeAnyDelete(t *testing.T) {
 			}
 		})
 	}
+}
+
+func pruneTestDeferredSeams(reg *pruneTestRegistry, runs []jobledger.Run, now time.Time) (updateImagesSeams, *pruneTestRuns) {
+	ledger := &pruneTestRuns{runs: runs}
+	seams := pruneTestSeams(reg)
+	seams.PruneJobLedger = func(string) (updateImagesPruneRuns, error) { return ledger, nil }
+	seams.Now = func() time.Time { return now }
+	return seams, ledger
+}
+
+// TestUpdateImagesPruneListingChangeDefers: a scheduled run whose listing changed records a deferred run due the last ok run's due plus an hour.
+func TestUpdateImagesPruneListingChangeDefers(t *testing.T) {
+	t.Parallel()
+	due, wantDue, notify := time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 23, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 22, 46, 32, 0, time.UTC)
+	lastGood := jobledger.Run{Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeOK, EndedAt: time.Date(2026, 12, 7, 20, 30, 12, 0, time.UTC), NextDue: &due}
+	reg := pruneTestApplyPopulated(25)
+	reg.listingChanged = true
+	seams, ledger := pruneTestDeferredSeams(reg, []jobledger.Run{lastGood}, time.Date(2026, 12, 7, 22, 30, 4, 0, time.UTC))
+	out, err := runUpdateImagesPruneCmd(t, seams, "--apply", "--if-older-than=1h")
+	if err == nil || !errors.Is(err, update.ErrListingChanged) || out != "" || len(ledger.appended) != 1 {
+		t.Fatalf("prune over a changed listing: err %v, output %q, recorded %d", err, out, len(ledger.appended))
+	}
+	if run := ledger.appended[0]; run.Outcome != updateImagesPruneOutcomeDeferred || run.NextDue == nil || !run.NextDue.Equal(wantDue) || !run.NextDue.After(notify) || run.Stats["deleted"] != 0 || run.Stats["skipped"] != 0 {
+		t.Fatalf("deferred run = %+v, want deferred, zero counts and a due after %v", run, notify)
+	}
+}
+
+// TestUpdateImagesPruneDeferredRunDoesNotPark: a second collision keeps the due the first deferred run recorded, and a deferred newest run never parks.
+func TestUpdateImagesPruneDeferredRunDoesNotPark(t *testing.T) {
+	t.Parallel()
+	lastDue, deferredDue, now := time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 23, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 22, 35, 4, 0, time.UTC)
+	lastGood := jobledger.Run{Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeOK, EndedAt: time.Date(2026, 12, 7, 20, 30, 12, 0, time.UTC), NextDue: &lastDue}
+	deferred := jobledger.Run{Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeDeferred, EndedAt: now, NextDue: &deferredDue}
+	t.Run("a second collision keeps the same due", func(t *testing.T) {
+		t.Parallel()
+		reg := pruneTestApplyPopulated(25)
+		reg.listingChanged = true
+		seams, ledger := pruneTestDeferredSeams(reg, []jobledger.Run{lastGood, deferred}, now)
+		_, err := runUpdateImagesPruneCmd(t, seams, "--apply", "--if-older-than=1h")
+		if err == nil || len(ledger.appended) != 1 || ledger.appended[0].NextDue == nil || !ledger.appended[0].NextDue.Equal(deferredDue) {
+			t.Fatalf("second collision: err %v, recorded %+v, want one run due %v", err, ledger.appended, deferredDue)
+		}
+	})
+	t.Run("a deferred newest run does not park", func(t *testing.T) {
+		t.Parallel()
+		reg := pruneTestApplyPopulated(25)
+		seams, _ := pruneTestDeferredSeams(reg, []jobledger.Run{lastGood, deferred}, now)
+		if out, err := runUpdateImagesPruneCmd(t, seams, "--apply", "--if-older-than=1h"); err != nil || len(reg.deletes) == 0 {
+			t.Fatalf("a deferred newest run parked the next run: err %v, deletes %d, output %q", err, len(reg.deletes), out)
+		}
+	})
 }
