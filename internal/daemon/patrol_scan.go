@@ -452,6 +452,9 @@ type patrolScanHost struct {
 	// podOOMRun runs one `kubectl` argv when nil: the real command, which the
 	// caller bounds. A seam for the unit tier, which starts no process (gt-g6dpyl).
 	podOOMRun func(argv []string) ([]byte, error)
+	// podOOMGetenv reads the environment that picks the pod read's kubeconfig
+	// when nil: os.Getenv (gt-g6dpyl).
+	podOOMGetenv func(string) string
 	// sandboxDeleter deletes a sandbox and its record when nil:
 	// session.SandboxDeleter. A seat end removes an errored sandbox through it.
 	sandboxDeleter func(townRoot string, rec session.SandboxRecord) error
