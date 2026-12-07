@@ -559,10 +559,10 @@ func readLiveObject(ctx context.Context, d clusterDriftDeps, resource, namespace
 	}
 	out, exit, err := d.kubectl(ctx, "", nil, "kubectl", args...)
 	if err != nil {
-		return nil, false, fmt.Errorf("reading the live %s: %w", resource, err)
+		return nil, false, update.UnreadableError{Resource: resource, Err: fmt.Errorf("reading the live %s: %w", resource, err)}
 	}
 	if exit != 0 {
-		return nil, false, fmt.Errorf("the live %s could not be read: kubectl exited %d", resource, exit)
+		return nil, false, update.UnreadableError{Resource: resource, Err: fmt.Errorf("the live %s could not be read: kubectl exited %d", resource, exit)}
 	}
 	if strings.TrimSpace(out) == "" {
 		return nil, true, nil

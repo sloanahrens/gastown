@@ -234,3 +234,31 @@ func TestUpdateRenderDriftWiresTheHook(t *testing.T) {
 		t.Errorf("a refused record read as a missing one")
 	}
 }
+
+// TestRenderDriftHookReportsTheUnreadObject: a live read that exits nonzero or
+// does not run reaches the hook as an UnreadableError naming the object.
+func TestRenderDriftHookReportsTheUnreadObject(t *testing.T) {
+	t.Parallel()
+	answer := func(exit int, err error) update.RunFunc {
+		return func(context.Context, string, []string, string, ...string) (string, int, error) { return "", exit, err }
+	}
+	rows := []struct {
+		kubectl update.RunFunc
+		want    string
+	}{
+		{answer(1, nil), "the live deployment/daemon could not be read: kubectl exited 1"},
+		{answer(0, errors.New("kubectl not found")), "reading the live deployment/daemon: kubectl not found"},
+	}
+	for _, row := range rows {
+		d, _, _ := driftTestSeams(t, nil)
+		d.kubectl = row.kubectl
+		_, err := realRenderDrift(d)(context.Background())
+		var unreadable update.UnreadableError
+		if !errors.As(err, &unreadable) || unreadable.Resource != "deployment/"+k8sdaemon.Name {
+			t.Fatalf("hook error = %v, want an update.UnreadableError naming deployment/daemon", err)
+		}
+		if err.Error() != row.want {
+			t.Errorf("hook error = %q, want %q", err, row.want)
+		}
+	}
+}

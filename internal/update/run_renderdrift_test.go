@@ -304,6 +304,20 @@ func TestRenderDriftNoRecordNamesTheRecorder(t *testing.T) {
 	}
 }
 
+// TestRenderDriftLineNamesTheUnreadObject: an UnreadableError names its resource
+// in the line, and its error text stays out of it.
+func TestRenderDriftLineNamesTheUnreadObject(t *testing.T) {
+	t.Parallel()
+	const want = "render drift: unreadable (could not read deployment/daemon)"
+	f := newDriftFixture(t)
+	f.deps.RenderDrift = func(context.Context) (int, error) {
+		return 0, UnreadableError{Resource: "deployment/daemon", Err: errors.New("forbidden: secret-cluster-token")}
+	}
+	if detail := runRenderDrift(t, f); detail != want {
+		t.Errorf("verify Detail = %q, want %q", detail, want)
+	}
+}
+
 // TestRenderDriftErrorTextIsNotPrinted: the hook's error text can name what the
 // hook read, so it stays out of the log and the note.
 func TestRenderDriftErrorTextIsNotPrinted(t *testing.T) {
