@@ -37,6 +37,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dispatch"
+	"github.com/steveyegge/gastown/internal/revertwaiver"
 )
 
 // Labels and types the lint and the dispatcher key on.
@@ -932,6 +933,13 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 	}
 	failures = append(failures, otherRigRefusals(s, sections)...)
 	failures = append(failures, creatorCiteRefusals(s)...)
+	// A deletes-by-spec bead naming no path the revert waiver matches is
+	// refused here at filing, not after the work is done (gt-5ewgov).
+	if s.HasLabel(revertwaiver.Label) {
+		if r, refused := deletesBySpecRefusal(s.Description); refused {
+			failures = append(failures, r)
+		}
+	}
 	// A bead whose own estimate is at or over the operator's setting is
 	// refused here, when it is linted, rather than at the dispatcher's overrun
 	// stop (gt-mtzx6s). The check reads the label already on the bead and never
