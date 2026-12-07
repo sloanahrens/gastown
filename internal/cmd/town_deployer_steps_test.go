@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/clusterapproval"
 	"github.com/steveyegge/gastown/internal/deployerinbox"
 	"github.com/steveyegge/gastown/internal/update"
+	"github.com/steveyegge/gastown/internal/workspace"
 )
 
 // TestTownDeployerStepsCalls: the plan and apply steps call the plan and apply
@@ -171,7 +173,7 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		state := filepath.Join(dir, "state")
-		s := newRealSteps(state, filepath.Join(dir, "inbox"))
+		s := newRealSteps(state, filepath.Join(dir, "inbox"), "")
 		want := planFlags{
 			policyKubeconfig: filepath.Join(dir, "gt-deployer-policy.kubeconfig"),
 			applyKubeconfig:  filepath.Join(dir, "gt-deployer-apply.kubeconfig"),
@@ -836,9 +838,12 @@ func TestTownDeployerStepsProduction(t *testing.T) {
 
 	t.Run("no injected steps builds the production steps with the paths the broker uses", func(t *testing.T) {
 		t.Parallel()
-		got, ok := deployerSteps(nil, state, inbox).(*realSteps)
+		got, ok := deployerSteps(nil, state, inbox, "/srv/town").(*realSteps)
 		if !ok {
 			t.Fatalf("deployerSteps(nil, ...) is not the production steps")
+		}
+		if got.town != "/srv/town" {
+			t.Errorf("town = %q, want the --town /srv/town", got.town)
 		}
 		if got.approvals != "/srv/gt-deployer/approvals" {
 			t.Errorf("approvals = %q, want the broker's /srv/gt-deployer/approvals beside the inbox", got.approvals)
@@ -861,8 +866,42 @@ func TestTownDeployerStepsProduction(t *testing.T) {
 	t.Run("injected steps are returned unchanged", func(t *testing.T) {
 		t.Parallel()
 		injected := &realSteps{state: "injected"}
-		if got := deployerSteps(injected, state, inbox); got != injected {
+		if got := deployerSteps(injected, state, inbox, ""); got != injected {
 			t.Errorf("deployerSteps(injected, ...) = %v, want the injected steps unchanged", got)
+		}
+	})
+}
+
+// TestTownDeployerStepsPlanTown: the plan render reads the town --town names,
+// so a run under launchd needs no town of its own, and an empty --town keeps the
+// host's lookup from the working directory (gt-8pae9o).
+func TestTownDeployerStepsPlanTown(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the plan reads the town --town names", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		town := filepath.Join(dir, "town")
+		if err := os.MkdirAll(town, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		s := newRealSteps(filepath.Join(dir, "state"), filepath.Join(dir, "inbox"), town)
+
+		_, err := s.Plan(context.Background(), "plan")
+
+		if want := filepath.Join(town, "gastown", renderFlagsRelPath); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Plan with --town %s = %v, want the refusal to name %s", town, err, want)
+		}
+	})
+
+	t.Run("an empty --town keeps the host's town lookup", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		s := newRealSteps(filepath.Join(dir, "state"), filepath.Join(dir, "inbox"), "")
+		got := reflect.ValueOf(s.renderDeps(io.Discard).findTown).Pointer()
+		want := reflect.ValueOf(workspace.FindFromCwdOrError).Pointer()
+		if got != want {
+			t.Error("an empty --town replaced the host's town lookup")
 		}
 	})
 }

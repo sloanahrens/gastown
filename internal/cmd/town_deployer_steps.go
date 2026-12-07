@@ -35,6 +35,7 @@ const (
 // lookups are the test's seams.
 type realSteps struct {
 	state       string // the runner's --state
+	town        string // the runner's --town: the town the plan reads; empty finds it from the working directory
 	proposals   string // where WriteProposal writes
 	approvals   string // where Apply reads the record its approval step wrote
 	kubeconfigs planFlags
@@ -53,11 +54,13 @@ type realSteps struct {
 // its own. --state's parent is where `gt town deployer kubeconfig --dir` wrote
 // the deployer's kubeconfigs. The proposals and approvals directories sit beside
 // the inbox, as the answers directory does: the broker writes approvals into
-// the directory beside the runner's inbox.
-func newRealSteps(state, inbox string) *realSteps {
+// the directory beside the runner's inbox. --town is the town the plan reads,
+// for a run under launchd, whose working directory is not the town.
+func newRealSteps(state, inbox, town string) *realSteps {
 	dir := filepath.Dir(state)
 	s := &realSteps{
 		state:     state,
+		town:      town,
 		proposals: filepath.Join(filepath.Dir(inbox), "proposals"),
 		approvals: filepath.Join(filepath.Dir(inbox), "approvals"),
 		kubeconfigs: planFlags{
@@ -67,7 +70,7 @@ func newRealSteps(state, inbox string) *realSteps {
 		kube: realRunFunc(),
 	}
 	s.render = func(ctx context.Context, kube update.RunFunc, out io.Writer, dir string, f planFlags) error {
-		return runTownClusterPlan(ctx, realClusterRenderDeps(out), kube, out, dir, f, atomicfile.WriteJSON)
+		return runTownClusterPlan(ctx, s.renderDeps(out), kube, out, dir, f, atomicfile.WriteJSON)
 	}
 	s.apply = func(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath string, f planFlags) error {
 		return runTownClusterApply(ctx, kube, out, planDir, approvalPath, f, applyRecordVerifier(time.Now))
@@ -76,6 +79,18 @@ func newRealSteps(state, inbox string) *realSteps {
 		return runTownClusterRollback(ctx, kube, out, planDir, kubeconfig)
 	}
 	return s
+}
+
+// renderDeps is the plan render's host dependencies: the host's own, with
+// findTown fixed to --town when the run names one, so the plan reads that town
+// and never the working directory or the environment. An empty --town keeps the
+// host's dependencies unchanged.
+func (s *realSteps) renderDeps(out io.Writer) clusterRenderDeps {
+	d := realClusterRenderDeps(out)
+	if s.town != "" {
+		d.findTown = func() (string, error) { return s.town, nil }
+	}
+	return d
 }
 
 // Plan renders the plan named name into <state>/<name>, replacing the earlier

@@ -47,6 +47,7 @@ func init() {
 	townDeployerServeCmd.Flags().String("inbox", "", "the deployer's inbox directory (required)")
 	townDeployerServeCmd.Flags().String("answers", "", "the directory answers are written into (required)")
 	townDeployerServeCmd.Flags().String("state", "", "the deployer's state directory, holding done/ (required)")
+	townDeployerServeCmd.Flags().String("town", "", "the town the plan reads, an absolute path; empty finds the town from the working directory")
 	for _, name := range []string{"as-user", "inbox", "answers", "state"} {
 		_ = townDeployerServeCmd.MarkFlagRequired(name)
 	}
@@ -77,8 +78,8 @@ func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost
 	if err != nil {
 		return fmt.Errorf("reading --once: %w", err)
 	}
-	values := make(map[string]string, 4)
-	for _, name := range []string{"as-user", "inbox", "answers", "state"} {
+	values := make(map[string]string, 5)
+	for _, name := range []string{"as-user", "inbox", "answers", "state", "town"} {
 		v, err := cmd.Flags().GetString(name)
 		if err != nil {
 			return fmt.Errorf("reading --%s: %w", name, err)
@@ -100,28 +101,31 @@ func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost
 	}
 	return runTownDeployerServeIn(cmd.Context(), townDeployerServeEnv{
 		once:    once,
+		town:    values["town"],
 		inbox:   values["inbox"],
 		answers: values["answers"],
 		state:   values["state"],
-		steps:   deployerSteps(serveSteps, values["state"], values["inbox"]),
+		steps:   deployerSteps(serveSteps, values["state"], values["inbox"], values["town"]),
 		now:     time.Now,
 		out:     cmd.OutOrStdout(),
 	})
 }
 
 // deployerSteps is the steps a serve run answers with: the injected steps when a
-// test set some, and the real steps built from --state and --inbox otherwise.
-func deployerSteps(injected deployerinbox.Steps, state, inbox string) deployerinbox.Steps {
+// test set some, and the real steps built from --state, --inbox and --town
+// otherwise.
+func deployerSteps(injected deployerinbox.Steps, state, inbox, town string) deployerinbox.Steps {
 	if injected != nil {
 		return injected
 	}
-	return newRealSteps(state, inbox)
+	return newRealSteps(state, inbox, town)
 }
 
 // townDeployerServeEnv is what `gt town deployer serve` runs on: the flags' values
 // and the seams, so a test drives every refusal with its own steps.
 type townDeployerServeEnv struct {
 	once    bool
+	town    string // the run's --town, refused when it is not an absolute path
 	inbox   string
 	answers string
 	state   string
@@ -138,6 +142,12 @@ type townDeployerServeEnv struct {
 func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error {
 	if !env.once {
 		return errors.New("gt town deployer serve needs --once: it answers one request and exits, and no watch loop is built")
+	}
+	// A relative --town belongs to the working directory, which under launchd is
+	// not the town. It is refused before the inbox is read, so the request stays
+	// where the next run finds it.
+	if env.town != "" && !filepath.IsAbs(env.town) {
+		return fmt.Errorf("gt town deployer serve: --town %q must be an absolute path, so no request was read", env.town)
 	}
 	if env.steps == nil {
 		return errors.New("gt town deployer serve has no plan, apply or rollback steps wired, so it answers no request")
