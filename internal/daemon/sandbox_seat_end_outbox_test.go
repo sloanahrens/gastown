@@ -1479,3 +1479,60 @@ func TestNoBeadAccessSeatEndRetryLeavesAReadyBeadsStatus(t *testing.T) {
 		t.Errorf("bead status = %q, applied record %+v (%v, read %v): want the bead not deferred and nothing pending", issue.Status, applied, haveApplied, err)
 	}
 }
+
+// A submission applied to a seat slung for its bead marks the seat submitted, so
+// ClearLanded stops it. A record slung for another bead is not changed, and an
+// unreadable record is logged without keeping the seat (gt-fu5zg7).
+func TestNoBeadAccessSeatEndMarksTheSeatSubmitted(t *testing.T) {
+	t.Parallel()
+	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
+	for _, tc := range []struct {
+		name      string
+		slungBead string
+		broken    bool
+	}{
+		{"slung for the bead", endBead, false},
+		{"slung for another bead", "gt-other", false},
+		{"unreadable record", endBead, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			if tc.broken {
+				f.brokenRecord()
+			} else {
+				writeJSONFile(t, seat.Path(f.town), &intent.Record{Agent: endSandboxIn, SlungBead: tc.slungBead, SlungAt: testEpoch})
+			}
+			f.seatDirs()
+			seedSeatBead(t, f, "")
+			writeSeatOutbox(t, f.town, seatOutboxSubmission(), "")
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
+			if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+				t.Fatalf("the seat end kept a seat whose submission applied: %s", reason)
+			}
+			if tc.broken {
+				if !strings.Contains(logs.String(), "its submission of "+endBead+" is not marked submitted") {
+					t.Errorf("log %q does not name the submission that was not marked", logs.String())
+				}
+				return
+			}
+			rec, err := intent.Read(f.town, seat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.slungBead != endBead {
+				if rec.Submitted() || rec.WorkBead != "" {
+					t.Errorf("record = %+v, want the one slung for %s not changed", rec, tc.slungBead)
+				}
+				return
+			}
+			if !rec.Submitted() || rec.WorkBead != endBead {
+				t.Fatalf("record = %+v, want submitted for %s", rec, endBead)
+			}
+			if changed, err := intent.ClearLanded(f.town, seat, endBead, "landing worker", testEpoch); err != nil || !changed {
+				t.Errorf("ClearLanded changed = %v, err = %v, want the submitted seat stopped", changed, err)
+			}
+		})
+	}
+}

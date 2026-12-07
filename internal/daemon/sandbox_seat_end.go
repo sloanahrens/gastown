@@ -967,7 +967,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
-	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
+	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
 	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
 	toApply := decoded
 	if decoded.Submission == nil && decoded.Escalation != nil && escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
@@ -1066,7 +1066,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
 			return outboxReadyReason + ": " + err.Error()
 		}
-		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
+		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		err = outbox.MarkReady(store, beadID, who, decoded, tip)
 		var refusal *outbox.ReadyRefusal
@@ -1130,6 +1130,31 @@ func (h *patrolScanHost) readyBeadKeepsStatus(rig, name, beadID string, issue *b
 	}
 	h.d.logger.Printf("sandbox seat end %s/%s: bead %s is already waiting to land, so its status is kept", rig, name, beadID)
 	return true
+}
+
+// readyMarkedFor is the store's readyMarked for one seat's submission: it touches
+// the ready stamp, then marks the seat submitted for the bead (gt-fu5zg7).
+func (h *patrolScanHost) readyMarkedFor(rig, name, beadID string) func() {
+	touch := h.readyStampTouch(rig)
+	return func() {
+		touch()
+		h.markSeatSubmitted(rig, name, beadID)
+	}
+}
+
+// markSeatSubmitted marks the seat submitted for beadID once its ready write
+// persisted, so the landing stops the seat and its end writes the usage record.
+// A record slung for another bead is left alone. A failure is logged and does
+// not keep the seat: the patrol marks it on its next tick (gt-fu5zg7).
+func (h *patrolScanHost) markSeatSubmitted(rig, name, beadID string) {
+	seat := supervisor.IntentSeat(h.seat(rig, name))
+	rec, err := intent.Read(h.town(), seat)
+	if err == nil && rec.SlungBead == beadID {
+		err = intent.MarkSubmitted(h.town(), seat, beadID, "daemon/sandbox-seat-end", h.d.clk().Now())
+	}
+	if err != nil {
+		h.d.logger.Printf("sandbox seat end %s/%s: its submission of %s is not marked submitted, so the patrol marks it: %v", rig, name, beadID, err)
+	}
 }
 
 // readyStampTouch touches the rig's ready stamp, as gt done does, so an idle
@@ -1201,8 +1226,9 @@ type seatOutboxStore struct {
 	// only names the writes a retry makes. When it is set, every write outside
 	// it is skipped, so the retry does not repeat what an earlier pass wrote.
 	only map[string]bool
-	// readyMarked runs once the ready write persisted, touching the rig's ready
-	// stamp. A nil field calls nothing.
+	// readyMarked runs once the ready write persisted: it touches the rig's ready
+	// stamp and marks the seat submitted (readyMarkedFor). A nil field calls
+	// nothing.
 	readyMarked func()
 	// pending names the writes that returned an error, in the order Apply made
 	// them.
