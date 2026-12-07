@@ -518,3 +518,20 @@ func TestUnchangedRejection_SecondRejectionOfSameContentRefuses(t *testing.T) {
 		t.Fatalf("an identical head after a second review rejection was not refused: %v", err)
 	}
 }
+
+// TestUnchangedRejection_UnreadableFindingLineRefuses: a "- id:" line the guard
+// cannot read is not one the settled check can cover, so a block holding one
+// stays refused even when every id it can read is settled (gt-2ci4n4). The
+// empty id writes the unreadable line; f-2 is readable and settled.
+func TestUnchangedRejection_UnreadableFindingLineRefuses(t *testing.T) {
+	t.Parallel()
+	notes := reviewRejection(1, rejectedTip, []land.Finding{
+		{ID: "", Severity: "major", Path: "a.go", Line: 3},
+		{ID: "f-2", Severity: "info", Path: "b.go", Line: 9},
+	})
+	settled := func(string) bool { return true }
+	err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-2ci4n4", "origin/main", rejectedMR, settled)
+	if err == nil || !strings.Contains(err.Error(), "no change since the rejection") {
+		t.Fatalf("an identical head with an unreadable finding line was not refused: %v", err)
+	}
+}

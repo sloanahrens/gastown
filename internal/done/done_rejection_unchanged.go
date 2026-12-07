@@ -55,6 +55,10 @@ type rejectedAttempt struct {
 	// findingIDs are the findings the rejection recorded ("- id:<id> sev:..."
 	// lines); a review rejection lists what the author was asked to answer.
 	findingIDs []string
+	// unreadableFinding is set when a "- id:" line in the block does not match
+	// rejectionFindingLineRE. The settled check must not lift on a subset of
+	// the findings: an id it cannot read is one nobody has answered.
+	unreadableFinding bool
 }
 
 // rejectionKindsNotCausedByDiff are the rejection classes that say nothing
@@ -94,9 +98,12 @@ func rejectionKindFromSummary(summary string) string {
 }
 
 // rejectionFindingLineRE matches a whole finding line of FormatRejectionNote,
-// "- id:<id> sev:<severity> <path>:<line> — <title>": prose that happens to open
-// "- id:" names no finding. The path is lazy to the first ":N — ", as in land.
-var rejectionFindingLineRE = regexp.MustCompile(`^- id:(\S+) sev:\S+ (.*?):(\d+) — `)
+// "- id:<id> sev:<severity> <path>:<line> — <title>". The path is lazy to the
+// first ":N — ", as in land. A finding with no title ends at the dash, and the
+// reader trims the line, so the space after it is optional. A line opening
+// "- id:" that does not match is not read as a finding; the block is marked
+// unreadable instead.
+var rejectionFindingLineRE = regexp.MustCompile(`^- id:(\S+) sev:\S+ (.*?):(\d+) —(?: |$)`)
 
 // rejectionBlocksFromNotes returns every rejection block in a bead's notes, in
 // the order they were written, including ones that name no content. The last
@@ -104,7 +111,8 @@ var rejectionFindingLineRE = regexp.MustCompile(`^- id:(\S+) sev:\S+ (.*?):(\d+)
 // needs the blocks before any are dropped. Only the first Branch:/MR:/Head:/
 // Target tip: line in a block is read, with every finding line it records — the
 // block runs to the next marker, so later appended prose belongs to no
-// rejection.
+// rejection. A "- id:" line it cannot read marks the block unreadable rather
+// than dropping the finding.
 func rejectionBlocksFromNotes(notes string) []rejectedAttempt {
 	if !strings.Contains(notes, dispatch.MergeRejectionNoteMarker) {
 		return nil
@@ -116,8 +124,13 @@ func rejectionBlocksFromNotes(notes string) []rejectedAttempt {
 		a.summary = strings.TrimSpace(lines[0])
 		a.kind = rejectionKindFromSummary(a.summary)
 		for _, line := range lines[1:] {
-			if m := rejectionFindingLineRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			trimmed := strings.TrimSpace(line)
+			if m := rejectionFindingLineRE.FindStringSubmatch(trimmed); m != nil {
 				a.findingIDs = append(a.findingIDs, m[1])
+				continue
+			}
+			if strings.HasPrefix(trimmed, "- id:") {
+				a.unreadableFinding = true
 				continue
 			}
 			key, value, found := strings.Cut(line, ":")
@@ -288,8 +301,9 @@ func gateRejectionOfTheseAttempts(last rejectedAttempt, identical []unchangedRej
 // operator settled a finding id (never the seat's own answer), and every id the
 // rejection recorded must be settled. A gate rejection records no findings to
 // settle. A second rejection of the same content means the reviewer weighed the
-// answers already, and a block with no id records nothing to settle. nil settled
-// keeps every refusal.
+// answers already, and a block with no id records nothing to settle. A block
+// holding a "- id:" line it cannot read stays refused: an id the check cannot
+// read is one nobody has answered. nil settled keeps every refusal.
 func reviewRejectionLifted(blocks []rejectedAttempt, identical []unchangedRejection, settled func(id string) bool) bool {
 	if settled == nil {
 		return false
@@ -310,7 +324,7 @@ func reviewRejectionLifted(blocks []rejectedAttempt, identical []unchangedReject
 			only = &blocks[i]
 		}
 	}
-	if only == nil || len(only.findingIDs) == 0 {
+	if only == nil || len(only.findingIDs) == 0 || only.unreadableFinding {
 		return false
 	}
 	for _, id := range only.findingIDs {
