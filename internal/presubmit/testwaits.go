@@ -45,9 +45,10 @@ func ReadDiff(run Runner, base string) ([]byte, error) {
 
 // JudgeTestWaits reports the lines base...HEAD adds to _test.go files that wait with no bound: a channel receive,
 // a call to a method named Wait on any receiver, a `for` loop with no condition, or a `for range x` loop that names
-// no key or value, each outside a select statement with a second clause; a line already on the base is not judged
-// (gt-4ndz7z, gt-whjd81). synctest.Wait in a file that imports testing/synctest is the bubble barrier and is not a
-// wait (gt-10cacr).
+// no key or value over anything but an integer literal, each outside a select statement with a second clause; a line
+// already on the base is not judged (gt-4ndz7z, gt-whjd81). synctest.Wait in a file that imports testing/synctest is
+// the bubble barrier and is not a wait (gt-10cacr). `for range 3` is a count loop that ends on its own, so it is not a
+// finding (gt-20kl5n).
 func JudgeTestWaits(diff io.Reader, read FileReader) (TestWaitResult, error) {
 	var res TestWaitResult
 	added, err := addedLines(diff)
@@ -135,10 +136,11 @@ func importsSynctest(file *ast.File) bool {
 }
 
 // waitNodeLine reports the line of n when n waits with no bound: a channel receive, a call to a method named Wait,
-// a `for` loop with no condition, or a `for range x` loop that names no key or value. The judge reads syntax alone,
-// so it judges any method named Wait whatever its receiver, since it cannot tell a sync.WaitGroup or exec.Cmd from a
-// type with a Wait that never returns. A range loop that binds the element is left alone: syntax cannot tell a
-// channel, which ends only on close, from a table, which ends on its own, and table loops are the common case.
+// a `for` loop with no condition, or a `for range x` loop that names no key or value and does not range over an
+// integer literal. The judge reads syntax alone, so it judges any method named Wait whatever its receiver, since it
+// cannot tell a sync.WaitGroup or exec.Cmd from a type with a Wait that never returns. A range loop that binds the
+// element is left alone: syntax cannot tell a channel, which ends only on close, from a table, which ends on its own,
+// and table loops are the common case. `for range 3` counts to a literal bound, so it is left alone too (gt-20kl5n).
 // synctest.Wait in a file that imports the package is the exception: that barrier returns once every goroutine in
 // the bubble is blocked, or panics on deadlock, so it is always bounded (gt-10cacr).
 func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded bool) (int, bool) {
@@ -159,9 +161,15 @@ func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded bool) (int, b
 			return fset.Position(n.For).Line, true
 		}
 	case *ast.RangeStmt:
-		if n.Key == nil && n.Value == nil {
+		if n.Key == nil && n.Value == nil && !isIntLiteral(n.X) {
 			return fset.Position(n.For).Line, true
 		}
 	}
 	return 0, false
+}
+
+// isIntLiteral reports whether x is an integer literal such as 3, the bound of a count loop.
+func isIntLiteral(x ast.Expr) bool {
+	lit, ok := x.(*ast.BasicLit)
+	return ok && lit.Kind == token.INT
 }
