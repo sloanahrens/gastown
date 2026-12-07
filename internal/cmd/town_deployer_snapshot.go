@@ -47,18 +47,19 @@ func deployerSnapshotFiles(townRoot string, containerEnv func(string) (map[strin
 		}
 		files[in.rel] = data
 	}
+	envPath := config.DaemonEnvPath(townRoot)
 	env, err := containerEnv(townRoot)
 	if err != nil {
-		return nil, fmt.Errorf("gt town deployer snapshot: read the daemon environment %s: %w", config.DaemonEnvPath(townRoot), err)
+		return nil, fmt.Errorf("gt town deployer snapshot: read the daemon environment %s: %w", envPath, err)
 	}
 	var daemonEnv []byte
 	for _, name := range slices.Sorted(maps.Keys(env)) {
 		value := env[name]
 		if config.SecretNamePattern.MatchString(name) {
-			return nil, fmt.Errorf("gt town deployer snapshot: the daemon environment key %q is secret-named", name)
+			return nil, fmt.Errorf("gt town deployer snapshot: the daemon environment %s key %q is secret-named", envPath, name)
 		}
 		if strings.Contains(value, "\n") {
-			return nil, fmt.Errorf("gt town deployer snapshot: the daemon environment key %q holds a newline", name)
+			return nil, fmt.Errorf("gt town deployer snapshot: the daemon environment %s key %q holds a newline", envPath, name)
 		}
 		daemonEnv = append(append(append(append(daemonEnv, name...), '='), value...), '\n')
 	}

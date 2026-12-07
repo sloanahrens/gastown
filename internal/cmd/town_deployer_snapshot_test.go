@@ -70,23 +70,42 @@ func TestDeployerSnapshotFiles(t *testing.T) {
 func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		wantKey string
-		missing bool
-		path    string // the input replaced with a directory, when set
-		flags   *clusterRenderFlags
-		env     snapshotEnvReader
+		name      string
+		wantFile  func(root string) string // the file the refusal must name
+		wantKey   string                   // the key the refusal must name, when set
+		wantLine  string                   // the location the refusal must name, when set
+		marker    string                   // a value that must never appear in the refusal
+		missing   bool
+		path      string // the input replaced with a directory, when set
+		flags     *clusterRenderFlags
+		daemonEnv string // replaces settings/daemon.env, read through the real reader
+		env       snapshotEnvReader
 	}{
-		{name: "record missing", missing: true, env: snapshotContainerEnv},
-		{name: "record without mounted secrets", flags: &clusterRenderFlags{namespace: "snapshot-ns"}, env: snapshotContainerEnv},
-		{name: "record unreadable", path: "record", env: snapshotContainerEnv},
-		{name: "image values unreadable", path: "images", env: snapshotContainerEnv},
-		{name: "secrets manifest unreadable", path: "manifest", env: snapshotContainerEnv},
-		{name: "environment unreadable", env: func(string) (map[string]string, error) { return nil, errors.New("unreadable") }},
-		{name: "secret-named key", wantKey: "DS_TOKEN", env: func(string) (map[string]string, error) {
-			return map[string]string{"GT_SNAPSHOT_ONE": "1", "DS_TOKEN": "secret-value"}, nil
-		}},
-		{name: "value holding a newline", wantKey: "GT_SNAPSHOT_ONE", env: func(string) (map[string]string, error) { return map[string]string{"GT_SNAPSHOT_ONE": "1\n2"}, nil }},
+		{name: "record missing", missing: true, env: snapshotContainerEnv,
+			wantFile: func(root string) string { return renderFlagsPathIn(root) }},
+		{name: "record without mounted secrets", flags: &clusterRenderFlags{namespace: "snapshot-ns"}, env: snapshotContainerEnv,
+			wantFile: func(root string) string { return renderFlagsPathIn(root) }},
+		{name: "record unreadable", path: "record", env: snapshotContainerEnv,
+			wantFile: func(root string) string { return renderFlagsPathIn(root) }},
+		{name: "image values unreadable", path: "images", env: snapshotContainerEnv,
+			wantFile: func(root string) string { return imagevalues.PathIn(filepath.Join(root, "gastown")) }},
+		{name: "secrets manifest unreadable", path: "manifest", env: snapshotContainerEnv,
+			wantFile: func(root string) string { return filepath.Join(root, "gastown", secretsManifestRelPath) }},
+		{name: "environment unreadable", env: func(string) (map[string]string, error) { return nil, errors.New("unreadable") },
+			wantFile: func(root string) string { return config.DaemonEnvPath(root) }},
+		{name: "secret-named key", wantKey: "DS_TOKEN", marker: "secret-value",
+			wantFile: func(root string) string { return config.DaemonEnvPath(root) },
+			env: func(string) (map[string]string, error) {
+				return map[string]string{"GT_SNAPSHOT_ONE": "1", "DS_TOKEN": "secret-value"}, nil
+			}},
+		{name: "value holding a newline", wantKey: "GT_SNAPSHOT_ONE", marker: "first\nsecond",
+			wantFile: func(root string) string { return config.DaemonEnvPath(root) },
+			env: func(string) (map[string]string, error) {
+				return map[string]string{"GT_SNAPSHOT_ONE": "first\nsecond"}, nil
+			}},
+		{name: "daemon.env line without '='", daemonEnv: "GT_SNAPSHOT_ONE=1\nsnapshot-marker-6b2e\n",
+			marker: "snapshot-marker-6b2e", wantLine: "line 2", env: snapshotContainerEnv,
+			wantFile: func(root string) string { return config.DaemonEnvPath(root) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,12 +129,27 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tt.daemonEnv != "" {
+				writeTestFile(t, config.DaemonEnvPath(root), tt.daemonEnv)
+			}
 			files, err := deployerSnapshotFiles(root, tt.env)
 			if err == nil || files != nil {
-				t.Fatalf("deployerSnapshotFiles = %d files, %v, want a refusal with no files", len(files), err)
+				t.Fatalf("deployerSnapshotFiles = %d files, want a refusal with no files", len(files))
 			}
-			if got := err.Error(); tt.wantKey != "" && (!strings.Contains(got, tt.wantKey) || strings.Contains(got, "secret-value") || strings.Contains(got, "1\n2")) {
-				t.Errorf("the refusal does not name the key %q and nothing else: %v", tt.wantKey, got)
+			// The refusal text can hold a daemon.env value, so no message
+			// prints it: name the file, key or location that must be there.
+			got := err.Error()
+			if want := tt.wantFile(root); !strings.Contains(got, want) {
+				t.Errorf("the refusal does not name %s", want)
+			}
+			if tt.wantKey != "" && !strings.Contains(got, tt.wantKey) {
+				t.Errorf("the refusal does not name the key %q", tt.wantKey)
+			}
+			if tt.wantLine != "" && !strings.Contains(got, tt.wantLine) {
+				t.Errorf("the refusal does not name %q", tt.wantLine)
+			}
+			if tt.marker != "" && strings.Contains(got, tt.marker) {
+				t.Errorf("the refusal echoes a daemon.env value")
 			}
 		})
 	}
