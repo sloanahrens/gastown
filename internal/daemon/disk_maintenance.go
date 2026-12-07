@@ -215,13 +215,7 @@ func (d *Daemon) diskMaintenanceSeams() diskMaintSeams {
 		s.environ = os.Environ
 	}
 	if s.sandboxes == nil {
-		s.sandboxes = func() (map[string]agentconfig.SandboxProfile, error) {
-			ts, err := agentconfig.LoadTownSettings(agentconfig.TownSettingsPath(d.config.TownRoot))
-			if err != nil || ts == nil {
-				return nil, err
-			}
-			return ts.Sandboxes, nil
-		}
+		s.sandboxes = d.sandboxProfiles
 	}
 	if s.homeDir == nil {
 		s.homeDir = os.UserHomeDir
@@ -253,6 +247,16 @@ func (d *Daemon) diskMaintenanceSeams() diskMaintSeams {
 		s.runningTasks = d.ciEngineRunningTasks
 	}
 	return s
+}
+
+// sandboxProfiles reads the town's sandbox profiles: a failed read returns its
+// error, and a town that declares none is nil profiles and no error.
+func (d *Daemon) sandboxProfiles() (map[string]agentconfig.SandboxProfile, error) {
+	ts, err := agentconfig.LoadTownSettings(agentconfig.TownSettingsPath(d.config.TownRoot))
+	if err != nil || ts == nil {
+		return nil, err
+	}
+	return ts.Sandboxes, nil
 }
 
 // diskMaintenanceSettings returns the patrol's config block, or nil when the
@@ -665,9 +669,16 @@ func (d *Daemon) runDiskMaintenance() {
 // librarySeedBlockedName keys the schedule's last library seed report time.
 const librarySeedBlockedName = "library_seed_blocked"
 
-// runLibrarySeedBlockedTick starts the library seed report at most once per
-// cache trim interval, patrol on or off. The throttle is recorded here, and the
-// report runs off the loop goroutine.
+// runLibrarySeedBlockedTick reports library seeding that is configured but
+// cannot run, at most once per cache trim interval, patrol on or off. The tick
+// reads the town's profiles on the loop goroutine and asks librarySeedBlocked,
+// so a town with no cache_libraries dispatches nothing; it dispatches the
+// report when the sentence is not empty or when librarySeedBlockedKey is open,
+// so a block that has gone is cleared. The report runs off the loop goroutine.
+//
+// The profiles are the town's own read, not the pass seam: the tick runs on the
+// loop goroutine before the patrol is judged, and its read decides whether this
+// tick has anything to say.
 func (d *Daemon) runLibrarySeedBlockedTick() {
 	s := d.diskMaintenanceSeams()
 	now := s.now()
@@ -676,6 +687,19 @@ func (d *Daemon) runLibrarySeedBlockedTick() {
 		every, _ = diskMaintenanceCacheTrimEvery(nil) // the default; the patrol refuses the setting itself
 	}
 	if last := d.diskMaintSchedule.lastRunAt(librarySeedBlockedName); !last.IsZero() && now.Sub(last) < every {
+		return
+	}
+	profiles, err := d.sandboxProfiles()
+	if err != nil {
+		d.cacheTrimLogf("disk_maintenance: the sandbox profiles could not be read: %v; library seeding not judged", err)
+		return
+	}
+	mode, err := diskMaintenanceMode(d.patrol())
+	if err != nil {
+		mode = "invalid"
+	}
+	blocked := librarySeedBlocked(profiles, d.isPatrolActive("disk_maintenance"), mode)
+	if blocked == "" && !d.cacheTrimNoOp.alertOpen(librarySeedBlockedKey) {
 		return
 	}
 	d.diskMaintSchedule.record(librarySeedBlockedName, now)
