@@ -315,9 +315,11 @@ func (d *Daemon) outboxPollFiledRecord(townRoot string) *outboxPollFiled {
 // tick reads every running seat's outbox once and hands each one it finds to
 // the filing seam. A failure of the whole read — no town root, no exec seam, no
 // filing seam, no record of what it has filed that it can read, a registry that
-// cannot be listed — is the tick's error and no seat is read. One seat's
-// failure is logged and skipped: one wedged sandbox says nothing about the
-// rest.
+// cannot be listed — is the tick's error and no seat is read. One exception: a
+// filed record that does not parse is set aside and the seats are read with an
+// empty record, so one corrupt file does not stop every running seat's HELP
+// (gt-djco51). One seat's failure is logged and skipped: one wedged sandbox says
+// nothing about the rest.
 func (p *outboxPoll) tick(ctx context.Context) error {
 	if p.townRoot == "" {
 		return errors.New("no town root, so no seat is read")
@@ -331,17 +333,30 @@ func (p *outboxPoll) tick(ctx context.Context) error {
 	if p.filed == nil {
 		return errors.New("no record of the requests the poll filed, so no seat is read")
 	}
-	// A poll that cannot read what it filed cannot tell a new request from one
-	// it already filed, so it reads no seat: filing everything again is the
-	// duplicate the poll exists to avoid, and the seat end still files the
-	// outbox when the seat ends.
-	if err := p.filed.load(); err != nil {
-		return err
-	}
+	loadErr := p.filed.load()
 	logf := func(format string, args ...any) {
 		if p.logger != nil {
 			p.logger.Printf(format, args...)
 		}
+	}
+	// A poll that cannot read what it filed cannot tell a new request from one
+	// it already filed, so it reads no seat: filing everything again is the
+	// duplicate the poll exists to avoid, and the seat end still files the
+	// outbox when the seat ends. A record that does not parse is the one
+	// exception: it is set aside and the seats are read with an empty record,
+	// because a HELP is filed loud and never blocked (gt-djco51).
+	if loadErr != nil {
+		if !errors.Is(loadErr, errOutboxPollFiledDoesNotParse) {
+			return loadErr
+		}
+		path := p.filed.path
+		setAside := path + ".unparsed"
+		if err := os.Rename(path, setAside); err != nil {
+			return fmt.Errorf("setting aside the poll's unparsable filed requests %s as %s: %w", path, setAside, err)
+		}
+		logf("outbox_poll: the poll's filed requests in %s do not parse, so the tick set the file aside as %s and reads the seats with an empty record: an escalation the file recorded may be raised once more", path, setAside)
+		// The next live poll replaces the daemon's failed record when it reads it.
+		p.filed = newOutboxPollFiled(path)
 	}
 	seats, err := outboxPollSeats(p.townRoot)
 	if err != nil {
@@ -801,6 +816,11 @@ type outboxPollFiled struct {
 	raised map[string]struct{}
 }
 
+// errOutboxPollFiledDoesNotParse marks a record whose bytes do not parse: the
+// tick sets it aside and reads the seats with an empty record, while a record
+// that cannot be read refuses the tick (gt-djco51).
+var errOutboxPollFiledDoesNotParse = errors.New("do not parse")
+
 // newOutboxPollFiled returns the record of one poll's filed requests, reading
 // path when it is first asked.
 func newOutboxPollFiled(path string) *outboxPollFiled {
@@ -810,7 +830,7 @@ func newOutboxPollFiled(path string) *outboxPollFiled {
 // load reads the file into memory, once. A file that is not there is a poll
 // that has filed nothing yet; a file that cannot be read or does not parse is
 // an error, never an empty set: a poll that forgot what it filed would file
-// every request again. The failure is remembered for the poll's life, so a
+// every request again. The failure is remembered for the record's life, so a
 // tick's read costs at most one attempt.
 func (f *outboxPollFiled) load() error {
 	f.mu.Lock()
@@ -835,7 +855,7 @@ func (f *outboxPollFiled) loadLocked() error {
 	}
 	var file outboxPollFiledFile
 	if err := json.Unmarshal(body, &file); err != nil {
-		f.err = fmt.Errorf("the poll's filed requests in %s do not parse: %w", f.path, err)
+		f.err = fmt.Errorf("the poll's filed requests in %s: %w: %v", f.path, errOutboxPollFiledDoesNotParse, err)
 		return f.err
 	}
 	f.hashes = make(map[string]struct{}, len(file.Filed))

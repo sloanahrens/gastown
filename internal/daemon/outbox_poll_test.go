@@ -1364,8 +1364,9 @@ func TestNoBeadAccessOutboxPollFailedRecordLogLine(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollUnreadableRecordIsRetriedNextTick: the record the
 // daemon keeps for its life must not keep a read failure for its life too. A
-// record file that does not parse refuses the tick it is read in; once the file
-// is fixed the next tick reads it and files (gt-93p10b).
+// record file that cannot be read refuses the tick it is read in and is left
+// where the next tick reads it; once the file is fixed the next tick reads it
+// and files (gt-93p10b).
 func TestNoBeadAccessOutboxPollUnreadableRecordIsRetriedNextTick(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1381,11 +1382,16 @@ func TestNoBeadAccessOutboxPollUnreadableRecordIsRetriedNextTick(t *testing.T) {
 	d.prefixRegistryFn = rigPrefixes("gastown")
 	d.openRecoveryBeads = func([]string) beads.Client { return bd }
 
-	outboxPollWriteFiled(t, town, "not the file's shape\n")
+	if err := os.MkdirAll(outboxPollFiledPath(town), 0o700); err != nil {
+		t.Fatalf("making a directory where the record file belongs: %v", err)
+	}
 	first := d.liveOutboxPoll()
 	first.exec = exec
 	if err := first.tick(context.Background()); err == nil {
-		t.Fatal("the tick over an unparseable record succeeded, want a refusal")
+		t.Fatal("the tick over a record it cannot read succeeded, want a refusal")
+	}
+	if err := os.Remove(outboxPollFiledPath(town)); err != nil {
+		t.Fatalf("removing the directory where the record file belongs: %v", err)
 	}
 	outboxPollWriteFiled(t, town, `{"filed":[]}`)
 	second := d.liveOutboxPoll()
@@ -1398,10 +1404,83 @@ func TestNoBeadAccessOutboxPollUnreadableRecordIsRetriedNextTick(t *testing.T) {
 	}
 }
 
+// TestNoBeadAccessOutboxPollSetsAsideAnUnparsableRecord: a filed record that
+// does not parse is set aside, logged by both paths, and the seats are read
+// with an empty record; the rebuilt record stops the second tick filing the
+// same request again (gt-djco51).
+func TestNoBeadAccessOutboxPollSetsAsideAnUnparsableRecord(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	outboxPollSeatRecord(t, town, "sbx-able", "gt-able")
+	result := `{"bead_id":"gt-able","status":"deferred","escalation":{"text":"HELP: the seat is stuck\n\nSeverity: high"}}`
+	exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&result, nil)}}
+	bd := beadsfake.New()
+	var logged bytes.Buffer
+	poll := outboxPollTestPoll(t, town, exec, outboxPollTestFiling(t, town, bd, &logged), &logged)
+	filedPath := outboxPollFiledPath(town)
+	outboxPollWriteFiled(t, town, "not the file's shape\n")
+
+	if err := poll.tick(context.Background()); err != nil {
+		t.Fatalf("the tick over an unparsable record: %v", err)
+	}
+	if body, err := os.ReadFile(filedPath + ".unparsed"); err != nil || string(body) != "not the file's shape\n" {
+		t.Fatalf("the file set aside = %q, %v; want the record's bytes", body, err)
+	}
+	for _, want := range []string{"in " + filedPath, "as " + filedPath + ".unparsed", "raised once more"} {
+		if !strings.Contains(logged.String(), want) {
+			t.Errorf("the log line %q does not carry %q", logged.String(), want)
+		}
+	}
+	open, err := beads.ListEscalations(bd)
+	if err != nil || len(open) != 1 {
+		t.Fatalf("the first tick filed %d escalation beads, %v; want one", len(open), err)
+	}
+	if err := bd.Close(open[0].ID); err != nil {
+		t.Fatalf("closing the first tick's escalation: %v", err)
+	}
+	if err := poll.tick(context.Background()); err != nil {
+		t.Fatalf("the second tick: %v", err)
+	}
+	if got := outboxPollEscalations(t, bd); len(got) != 1 {
+		t.Errorf("two ticks over the request filed %d escalation beads, want one: %+v", len(got), got)
+	}
+}
+
+// TestNoBeadAccessOutboxPollUnparsableRecordRenameFails: a set-aside the tick
+// cannot make is its error and no seat is read; the next tick reads the same
+// record rather than filing on one it could not set aside (gt-djco51). The
+// rename fails because a non-empty directory sits where the set-aside belongs.
+func TestNoBeadAccessOutboxPollUnparsableRecordRenameFails(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	outboxPollSeatRecord(t, town, "sbx-able", "gt-able")
+	result := `{"bead_id":"gt-able","status":"deferred","escalation":{"text":"HELP: x"}}`
+	exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&result, nil)}}
+	bd := beadsfake.New()
+	var logged bytes.Buffer
+	poll := outboxPollTestPoll(t, town, exec, outboxPollTestFiling(t, town, bd, &logged), &logged)
+	outboxPollWriteFiled(t, town, "not the file's shape\n")
+	if err := os.MkdirAll(filepath.Join(outboxPollFiledPath(town)+".unparsed", "blocker"), 0o700); err != nil {
+		t.Fatalf("blocking the set-aside path: %v", err)
+	}
+
+	err := poll.tick(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "setting aside") {
+		t.Fatalf("the tick's error = %v, want the failed set-aside", err)
+	}
+	if len(exec.calls) != 0 {
+		t.Errorf("the tick read seats %v, want none when the set-aside fails", exec.calls)
+	}
+	if got := outboxPollEscalations(t, bd); len(got) != 0 {
+		t.Errorf("the tick filed %d escalation beads, want none: %+v", len(got), got)
+	}
+}
+
 // TestNoBeadAccessOutboxPollRefusesToReadSeatsItCannotRemember: a record of
-// what the poll filed that does not parse, or cannot be read, is the tick's
-// error and no seat is read: a poll that forgot what it filed would file every
-// request again, which is the duplicate it exists to prevent (gt-0ghqvp).
+// what the poll filed that cannot be read is the tick's error and no seat is
+// read: a poll that forgot what it filed would file every request again, which
+// is the duplicate it exists to prevent (gt-0ghqvp). A record that does not
+// parse is set aside instead (gt-djco51).
 func TestNoBeadAccessOutboxPollRefusesToReadSeatsItCannotRemember(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1409,14 +1488,6 @@ func TestNoBeadAccessOutboxPollRefusesToReadSeatsItCannotRemember(t *testing.T) 
 		write func(t *testing.T, town string)
 		want  string
 	}{
-		{
-			name: "the file does not parse",
-			write: func(t *testing.T, town string) {
-				t.Helper()
-				outboxPollWriteFiled(t, town, "not the file's shape\n")
-			},
-			want: "do not parse",
-		},
 		{
 			name: "the file cannot be read",
 			write: func(t *testing.T, town string) {
