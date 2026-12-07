@@ -739,14 +739,15 @@ func TestAgentBeadRetireNukeCallsNoAgentBead(t *testing.T) {
 }
 
 // driveNukeWithReserve drives the fixture's nuke with reserve as its seat
-// reservation and remove as its sandbox-removal step.
-func driveNukeWithReserve(f *nukeE2E, force bool, sessions *noSession,
+// reservation, claimEnv as the environment its refuse function reads, and remove
+// as its sandbox-removal step.
+func driveNukeWithReserve(f *nukeE2E, force bool, sessions *noSession, claimEnv sandboxSeatEnv,
 	reserve func(string, func() string) (func() error, error), remove func(string) error) error {
 	r := &rig.Rig{Name: nukeE2ERig, Path: f.rigPath}
 	mgr := polecat.NewManagerWithStore(r, nil, nil, townRegistry(), f.store)
 	return nukePolecatFullWithOptions(nukeE2EPolecat, nukeE2ERig, mgr, r, nukePolecatOptions{
 		Force: force,
-		Deps: &nukeDeps{Sessions: sessions,
+		Deps: &nukeDeps{Sessions: sessions, ClaimEnv: claimEnv,
 			Releaser:      &fakeWorkReleaser{beads: map[string][2]string{nukeE2EBead: {"hooked", nukeE2EAgent}}},
 			SurvivingWork: func(string) (string, error) { return "", nil },
 			MoleculeBeads: f.store, SeatOrigin: nukeE2EHostSeat, RemoveSandbox: remove,
@@ -762,7 +763,7 @@ func TestNukeReserveRefusedStopsBeforeTheKill(t *testing.T) {
 	sessions := &noSession{}
 	refusal := errors.New("claimed by a sling")
 	var refuse func() string
-	err := driveNukeWithReserve(f, false, sessions,
+	err := driveNukeWithReserve(f, false, sessions, sandboxSeatEnv{},
 		func(_ string, r func() string) (func() error, error) { refuse = r; return nil, refusal },
 		nukeNoSandboxRemoval)
 	if err == nil || !strings.Contains(err.Error(), refusal.Error()) || sessions.stops != 0 || refuse == nil {
@@ -780,7 +781,7 @@ func TestNukeReserveForceAndLateFailure(t *testing.T) {
 	f := newNukeE2E(t)
 	cause := errors.New("its sandbox was refused")
 	noRefuse, released := false, 0
-	err := driveNukeWithReserve(f, true, &noSession{},
+	err := driveNukeWithReserve(f, true, &noSession{}, sandboxSeatEnv{},
 		func(_ string, refuse func() string) (func() error, error) {
 			noRefuse = refuse == nil
 			return func() error { released++; return errors.New("resume refused") }, nil
@@ -789,5 +790,57 @@ func TestNukeReserveForceAndLateFailure(t *testing.T) {
 		!strings.Contains(f.out.String(), "gt agent resume") {
 		t.Fatalf("nuke = %v, noRefuse = %v, releases = %d, out = %q; want the later failure, true, one release and the resume warning",
 			err, noRefuse, released, f.out.String())
+	}
+}
+
+// TestNukeReserveLiveClaimThroughClaimEnv drives the reservation's refuse
+// function through the nuke with a claim planted in nukeDeps.ClaimEnv: a claim
+// inside the sling window stops the nuke with the bead named and no session
+// stop, while one past the window lets the nuke reach the kill (gt-hbcl4d).
+func TestNukeReserveLiveClaimThroughClaimEnv(t *testing.T) {
+	t.Parallel()
+	slungAt := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	rows := []struct {
+		name      string
+		now       time.Time
+		refused   bool
+		wantStops int
+	}{
+		{"live_claim", slungAt.Add(time.Minute), true, 0},
+		{"claim_past_window", slungAt.Add(10 * time.Minute), false, 1},
+	}
+	for _, tt := range rows {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newNukeE2E(t)
+			sessions := &noSession{}
+			env := sandboxSeatEnv{
+				intentRead: func(string, intent.Seat) (intent.Record, error) {
+					return intent.Record{SlungBead: nukeE2EBead, SlungAt: slungAt}, nil
+				},
+				now: func() time.Time { return tt.now },
+			}
+			// The reservation behaves like the production one: it asks refuse,
+			// and a non-empty reason is its refusal.
+			reserve := func(_ string, refuse func() string) (func() error, error) {
+				if reason := refuse(); reason != "" {
+					return nil, errors.New(reason)
+				}
+				return func() error { return nil }, nil
+			}
+			err := driveNukeWithReserve(f, false, sessions, env, reserve, nukeNoSandboxRemoval)
+			if tt.refused {
+				if err == nil || !strings.Contains(err.Error(), nukeE2EBead) || sessions.stops != tt.wantStops {
+					t.Fatalf("nuke = %v, stops = %d; want the claim refused naming %s and no session stop",
+						err, sessions.stops, nukeE2EBead)
+				}
+				return
+			}
+			if err != nil || sessions.stops != tt.wantStops {
+				t.Fatalf("nuke = %v, stops = %d; want a stale claim to go on to the kill and succeed",
+					err, sessions.stops)
+			}
+		})
 	}
 }

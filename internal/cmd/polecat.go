@@ -3375,6 +3375,10 @@ type nukeDeps struct {
 	// Reserve parks the seat out of reuse for the nuke's duration, so a sling
 	// cannot claim it mid-removal (gt-hbcl4d). nil: the Manager's ReserveForNuke.
 	Reserve func(name string, refuse func() string) (release func() error, err error)
+	// ClaimEnv is the seat environment the live-claim refuse function reads, so
+	// a test can plant a sling claim. Its zero value keeps the production read
+	// and clock (gt-hbcl4d).
+	ClaimEnv sandboxSeatEnv
 	// Sessions stops the seat's tmux session. nil: the operator supervisor's
 	// polecat session manager over a fresh tmux.
 	Sessions polecatSessionStopper
@@ -3587,7 +3591,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	}
 	var refuse func() string
 	if !opts.Force {
-		refuse = func() string { return slingClaimReason(sandboxSeatEnv{}, filepath.Dir(r.Path), rigName, polecatName) }
+		refuse = func() string { return slingClaimReason(deps.ClaimEnv, filepath.Dir(r.Path), rigName, polecatName) }
 	}
 	release, err := reserve(polecatName, refuse)
 	if err != nil {
