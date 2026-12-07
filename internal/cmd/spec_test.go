@@ -1758,6 +1758,76 @@ func TestSpecDryRunInheritance(t *testing.T) {
 	})
 }
 
+// TestSpecDispatchLiveLineNamesInheritance: a live tick names, on the line of a
+// candidate it ranked by inheritance, the priority and the bead it took it from,
+// as the dry run does (gt-y0qnqh). A background tick names it on the
+// background-sling line and on the slung line of the job that runs later. A
+// candidate that inherits nothing keeps its lines unchanged.
+func TestSpecDispatchLiveLineNamesInheritance(t *testing.T) {
+	t.Parallel()
+	const note = "; P0 by inheritance from gt-blocked"
+	// run ticks over the production candidate read and the inherited seam, so
+	// gt-blocker inherits P0 from gt-blocked and gt-plain inherits nothing.
+	run := func(t *testing.T, f *fakeSpecTown, background bool) specDispatchReport {
+		store := &specReadyStub{}
+		for _, s := range f.specs {
+			issue := issueOfSpec(s)
+			store.issues = append(store.issues, &issue)
+		}
+		blocked := []*beads.Issue{{ID: "gt-blocked", Priority: 0, BlockedBy: []string{"gt-blocker"}}}
+		env := f.env()
+		env.Background, env.PerTick = background, 2
+		env.Candidates = func() specBoardRead {
+			return specCandidatesDropping(specTown(t), 2, func(string) ([]*beads.Issue, error) { return specReadyBoardFrom(store) }, notDocked, nil, nil, nil, inheritedSeam([]string{"gastown"}, func(string) ([]*beads.Issue, error) { return blocked, nil }))
+		}
+		return runSpecDispatchCycle(env)
+	}
+	// expectNote checks the two candidates' lines: gt-blocker's ends with the
+	// note, gt-plain's names no inheritance.
+	expectNote := func(t *testing.T, entries []specDispatchEntry) {
+		t.Helper()
+		if len(entries) != 2 {
+			t.Fatalf("entries = %+v, want both candidates", entries)
+		}
+		for _, e := range entries {
+			if e.Bead == "gt-blocker" && !strings.HasSuffix(e.Line, note) {
+				t.Errorf("gt-blocker line = %q, want the %q suffix", e.Line, note)
+			}
+			if e.Bead == "gt-plain" && strings.Contains(e.Line, "inheritance") {
+				t.Errorf("gt-plain line = %q, want no inheritance note: it inherits nothing", e.Line)
+			}
+		}
+	}
+	newTown := func() *fakeSpecTown {
+		return newFakeSpecTown(cleanSpec("gt-blocker", 2, "2026-09-01T00:00:00Z"), cleanSpec("gt-plain", 2, "2026-09-02T00:00:00Z"))
+	}
+
+	t.Run("the foreground slung line", func(t *testing.T) {
+		t.Parallel()
+		expectNote(t, run(t, newTown(), false).Dispatched)
+	})
+	t.Run("the background-sling line and the job's slung line", func(t *testing.T) {
+		t.Parallel()
+		f := newTown()
+		planned := run(t, f, true)
+		expectNote(t, planned.Dispatched)
+
+		raw, err := json.Marshal(planned)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire struct{ Pending []specSlingJob }
+		if err := json.Unmarshal(raw, &wire); err != nil || len(wire.Pending) != 2 {
+			t.Fatalf("report did not carry the jobs: %v %s", err, raw)
+		}
+		var slung []specDispatchEntry
+		for _, job := range wire.Pending {
+			slung = append(slung, runSpecSlingJob(f.env(), job).Dispatched...)
+		}
+		expectNote(t, slung)
+	})
+}
+
 // TestSpecDispatchResumesARecordedBranch: a bead the patrol tick readied after
 // its polecat died is slung onto the branch its work survives on, and the tick
 // line names it (gt-gzhin.3).
