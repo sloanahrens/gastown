@@ -984,7 +984,14 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	if h.readyBeadKeepsStatus(rig, name, beadID, issue, decoded) {
 		toApply.Status = outbox.StatusDone
 	}
-	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, h.submissionOrigin(rig, decoded))
+	// The host's refusal of a submission is raised from the seat's address
+	// before its ready write, so a first pass files it too; a failed escalation
+	// leaves the ready step unsettled and keeps the seat (gt-t1ymbo).
+	tip := h.seatSubmissionOrigin(rig, issue, decoded)
+	if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
+		return outboxReadyReason + ": " + err.Error()
+	}
+	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, tip)
 	if applyErr != nil {
 		// Never swallowed: the copy on the host is where an operator finds what
 		// the bead did not get. Every write the store refused keeps the seat, and
