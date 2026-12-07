@@ -83,7 +83,9 @@ func TestCommandTokensResolve(t *testing.T) {
 	// to 210. The templates floor drops by the same 59 invocations.
 	// The openshell-providers port (gt-tpg0p) took the scripts floor to 1, a
 	// canary only.
-	floors := map[string]int{"formulas": 160, "templates": 230, "plugins": 1, "go": 17, "scripts": 1, "agent": 10}
+	// Ahead of gt-5pdg2r, which deletes the .claude skills and leaves .claude/commands/reaper.md
+	// and its 8 invocations as the whole agent source: floor 8.
+	floors := map[string]int{"formulas": 160, "templates": 230, "plugins": 1, "go": 17, "scripts": 1, "agent": 8}
 	counts := map[string]int{}
 	for _, r := range refs {
 		counts[refSource(r.File)]++
