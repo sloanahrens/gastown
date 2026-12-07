@@ -44,8 +44,9 @@ spec:
                 - --apply
                 - --max
                 - "30"
+                # 55m, under the hourly schedule: each start finds the last ok run older than 55m, where 1h skipped every other hour.
                 - --if-older-than
-                - 24h
+                - 55m
                 - --registry-token-file
                 - /run/gt/registry-delete/token
                 - --keep-digest
