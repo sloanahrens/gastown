@@ -1,176 +1,10 @@
 # Contributing to Gas Town
 
-Thanks for your interest in contributing! Gas Town is experimental software, and we welcome contributions that help explore these ideas.
+Before building or running tests, read [AGENTS.md](AGENTS.md) for the make targets. Before writing a test that can reach town state, read the rest of this page.
 
-## Getting Started
+## Hermetic test harness
 
-1. Fork the repository
-2. Clone your fork
-3. Install prerequisites (see README.md)
-4. Build and test: `go build -o gt ./cmd/gt && go test ./...`
-
-## Setting up a rig to contribute to Gas Town
-
-If you run a Gas Town rig against this repo, you don't own the canonical
-repository, so the rig must **fetch from upstream but push to your fork**.
-`gt rig add` has first-class support for this through `--push-url` and
-`--upstream-url`.
-
-1. Fork `gastownhall/gastown` on GitHub (gives you
-   `https://github.com/<you>/gastown`).
-2. Add the rig with fork routing:
-
-   ```bash
-   gt rig add gastown https://github.com/gastownhall/gastown \
-     --push-url     https://github.com/<you>/gastown \
-     --upstream-url https://github.com/gastownhall/gastown
-   ```
-
-What each flag does at the git-remote level:
-
-- The positional `<git-url>` (`https://github.com/gastownhall/gastown`)
-  becomes `origin`'s **fetch** URL — the rig pulls canonical history from
-  upstream.
-- `--push-url` sets `origin`'s **push** URL to your fork, so all pushes land
-  on `https://github.com/<you>/gastown` and never on the canonical repo.
-- `--upstream-url` adds a separate named `upstream` remote pointing at the
-  canonical repo, so rebases against `upstream/main` work without juggling
-  URLs.
-
-If you set up a rig **without** these flags and your fork's `main` has
-already been polluted, see
-[docs/guides/fork-rig-setup.md](docs/guides/fork-rig-setup.md) for
-verification and recovery steps.
-
-## Development Workflow
-
-We use a direct-to-main workflow for trusted contributors. For external contributors:
-
-1. Create a feature branch from `main`
-2. Make your changes
-3. Ensure tests pass: `go test ./...`
-4. Submit a pull request
-
-### PR Branch Naming
-
-**Never create PRs from your fork's `main` branch.** Always create a dedicated branch for each PR:
-
-```bash
-# Good - dedicated branch per PR
-git checkout -b fix/daemon-startup upstream/main
-git checkout -b feat/auto-seance upstream/main
-
-# Bad - PR from main accumulates unrelated commits
-git checkout main  # Don't PR from here!
-```
-
-Why this matters:
-- PRs from `main` accumulate ALL commits pushed to your fork
-- Multiple contributors pushing to the same fork's `main` creates chaos
-- Reviewers can't tell which commits belong to which PR
-- You can't have multiple PRs open simultaneously
-
-Branch naming conventions:
-- `fix/*` - Bug fixes
-- `feat/*` - New features
-- `refactor/*` - Code restructuring
-- `docs/*` - Documentation only
-
-## Code Style
-
-- Follow standard Go conventions (`gofmt`, `go vet`)
-- Keep functions focused and small
-- Add comments for non-obvious logic
-- Include tests for new functionality
-
-## Design Philosophy
-
-Gas Town follows two core principles that shape every contribution. Understanding
-these will save you (and reviewers) time.
-
-### Zero Framework Cognition (ZFC)
-
-**Go provides transport. Agents provide cognition.**
-
-Gas Town's Go code handles plumbing: tmux sessions, message delivery, hooks,
-nudges, file transport, and observability primitives (like `bd show --json`).
-All reasoning, judgment calls, and decision-making happen in the AI agents via
-molecule formulas and role templates.
-
-This means:
-- **No hardcoded thresholds in Go.** Don't write `if age > 5*time.Minute`
-  to decide if an agent is stuck. Expose the age as data and let the agent decide.
-- **No heuristics in Go.** Don't write detection logic that pattern-matches
-  agent behavior. Give agents the tools to observe, and let them reason.
-- **Formulas over subcommands.** If the feature is "detect X and do Y," it's
-  probably a molecule step, not a new `gt` subcommand.
-
-**The test:** Before adding Go code, ask yourself — *"Am I adding transport or
-cognition?"* If the answer is cognition, it should be a molecule step or
-formula instruction instead.
-
-For the full rationale, see
-[Zero Framework Cognition](https://steve-yegge.medium.com/zero-framework-cognition-a-way-to-build-resilient-ai-applications-56b090ed3e69).
-
-### Bitter Lesson Alignment
-
-Gas Town bets on models getting smarter, not on hand-crafted heuristics getting
-more elaborate. If an AI agent can observe data and reason about it, we expose
-the data (transport) rather than encoding the reasoning (cognition). Today's
-clumsy heuristic is tomorrow's technical debt — but a clean observability
-primitive ages well.
-
-**Examples:**
-
-| Good (transport) | Bad (cognition in Go) |
-|---|---|
-| `gt nudge <session> "message"` | Go code deciding *when* to nudge |
-| `bd show --json` exposing step status | Go code deciding *what* step status means |
-| `tmux has-session` checking liveness | Go code with hardcoded "stuck after N minutes" |
-
-## What to Contribute
-
-Good first contributions:
-- Bug fixes with clear reproduction steps
-- Documentation improvements
-- Test coverage for untested code paths
-- Small, focused features
-
-For larger changes, please open an issue first to discuss the approach.
-
-## Commit Messages
-
-- Use present tense ("Add feature" not "Added feature")
-- Keep the first line under 72 characters
-- Reference issues when applicable: `Fix timeout bug (gt-xxx)`
-
-## Testing
-
-Run the full test suite before submitting:
-
-```bash
-go test ./...
-```
-
-For specific packages:
-
-```bash
-go test ./internal/wisp/...
-go test ./cmd/gt/...
-```
-
-### Hermetic Test Harness
-
-gastown's tests routinely run from a worktree *inside a live Gas Town* (every
-polecat runs `go test ./...` from its sandbox under `~/gt`). Tests must never
-touch the surrounding town: no databases on the production Dolt server
-(`:3307`), no events appended to the live `.events.jsonl`, no files under the
-town root (gt-lwi).
-
-The harness in `internal/testutil/hermetic.go` provides this isolation
-process-wide. Packages whose tests can reach live town state (the beads SDK,
-`internal/doltserver`, or `gt`/`bd` subprocesses) must run under it — the
-`TestHermeticHarnessEnforced` test in `internal/testutil` fails otherwise:
+Tests run from worktrees inside a live town, and must never touch it: no databases on the production Dolt server, no events or files in the town. The header comment of `internal/testutil/hermetic.go` says what the harness changes. A package whose tests can reach town state (beads, Dolt, `gt` or `bd` subprocesses) runs under it, and `TestHermeticHarnessEnforced` fails the build otherwise:
 
 ```go
 func TestMain(m *testing.M) {
@@ -178,59 +12,15 @@ func TestMain(m *testing.M) {
 }
 ```
 
-The harness scrubs `GT_*`/`BD_*`/`BEADS_*` from the environment, redirects
-`HOME`, `CLAUDE_CONFIG_DIR`, and `GT_TOWN_ROOT` into a throwaway sandbox town,
-poisons the Dolt port variables so stray connections fail fast instead of
-reaching production, sets `GT_TEST_HERMETIC=1` (which makes `gt` subprocesses
-suppress cwd-resolved event writes), and — when running inside a live town —
-diffs the town before and after the tests, failing the run if anything leaked.
+For one test use `testutil`'s `HermeticTest(t)` or `ScratchTown(t)`. A package that needs setup around `m.Run()` uses `StartHermetic` and `Finish`, as `internal/daemon/testmain_test.go` does.
 
-Per-test helpers: `testutil.HermeticTest(t)` applies the same env treatment to
-a single test; `testutil.ScratchTown(t)` creates a temp town and chdirs into
-it for code that resolves the town root from the working directory. Packages
-needing setup around `m.Run()` use `testutil.StartHermetic` + `h.Finish(code)`
-directly (see `internal/daemon/testmain_test.go`).
+## Integration test guards
 
-### Integration Test Guards
+Integration tests carry the `integration` build tag. Pick the guard by what the test needs:
 
-Integration tests (tagged `//go:build integration`) require external resources
-that may not be available in every environment. Use the helpers in
-`internal/testutil` to skip gracefully when prerequisites are missing:
-
-| Helper | When to use |
-|--------|-------------|
-| `testutil.RequireDoltContainer(t)` | Test needs a running Dolt SQL server (starts a Docker container) |
-| `testutil.LeaseScratchDoltContainer(t)` | Code under test creates databases it names (gt install, gt rig add); the test leases a scratch server exclusively, reset to its starting catalog when the test ends. A parallel test takes `LeaseScratchDoltContainerEnv` instead |
-| `testutil.RequireTownEnv(t)` | Test needs a live Gas Town workspace (checks `workspace.FindFromCwd` + `rigs.json`); returns root path |
-
-**`requireDoltServer`** (in `internal/cmd`) is a local wrapper around
-`testutil.RequireDoltContainer` used by the `cmd` package's integration tests.
-
-**When to use which guard:**
-
-- Tests that connect to Dolt (create databases, run SQL) →
-  `RequireDoltContainer`, or `LeaseScratchDoltContainer` when the code under
-  test creates its own named databases
-- Tests that need a real Gas Town directory tree (shell out to `gt`/`bd` with
-  workspace detection) → `RequireTownEnv`
-- Tests that create their own temporary town via `t.TempDir()` → no guard needed
-  (they are self-contained)
-
-For packages with many Dolt-dependent tests, prefer adding
-`testutil.EnsureDoltContainerForTestMain()` in a `TestMain` function so all
-tests in the package share a single container.
-
-## Releasing
-
-Releases are cut from tags of the form `vX.Y.Z`. See [RELEASING.md](RELEASING.md)
-for the full workflow. One guardrail to know about:
-
-- `make check-version-tag` verifies the `Version` constant in
-  `internal/cmd/version.go` matches the tag at HEAD. The release workflow runs
-  this before GoReleaser and fails the release on mismatch. Prevents recurrence
-  of [#3459](https://github.com/steveyegge/gastown/issues/3459). Run it locally
-  after bumping if you want to catch drift before pushing the tag.
-
-## Questions?
-
-Open an issue for questions about contributing. We're happy to help!
+| Need | Guard in `internal/testutil` |
+|---|---|
+| A Dolt server | `RequireDoltContainer(t)`, which skips unless `GT_TEST_DOCKER=1` |
+| A server where the code creates its own named databases | `LeaseScratchDoltContainer(t)`; a parallel test uses `LeaseScratchDoltContainerEnv` |
+| A live town directory tree | `RequireTownEnv(t)` |
+| A temporary town the test builds itself | none |

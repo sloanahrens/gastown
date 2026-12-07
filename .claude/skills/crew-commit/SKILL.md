@@ -149,7 +149,7 @@ EOF
 ```
 feat: add retry logic to webhook delivery
 fix: prevent nil pointer when session token expires
-docs: clarify crew commit workflow in CONTRIBUTING.md
+docs: clarify crew commit workflow in AGENTS.md
 ```
 
 ---
