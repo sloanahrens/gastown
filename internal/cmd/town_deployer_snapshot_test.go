@@ -170,11 +170,12 @@ func snapshotCommandEnv(root, out string, w io.Writer) townDeployerSnapshotEnv {
 func TestTownDeployerSnapshotWrites(t *testing.T) {
 	t.Parallel()
 	root, out := snapshotFixture(t), t.TempDir()
+	// A directory already under out keeps the 0700 it was made with unless the run sets it.
+	if err := os.Mkdir(filepath.Join(out, "gastown"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	var printed bytes.Buffer
-	var modes []fs.FileMode
-	env := snapshotCommandEnv(root, out, &printed)
-	env.chmod = func(name string, mode fs.FileMode) error { modes = append(modes, mode); return os.Chmod(name, mode) }
-	if err := runTownDeployerSnapshotIn(env); err != nil {
+	if err := runTownDeployerSnapshotIn(snapshotCommandEnv(root, out, &printed)); err != nil {
 		t.Fatalf("runTownDeployerSnapshotIn: %v", err)
 	}
 	files, err := deployerSnapshotFiles(root, snapshotContainerEnv)
@@ -196,12 +197,16 @@ func TestTownDeployerSnapshotWrites(t *testing.T) {
 			t.Errorf("%s holds %q mode %04o, want %q 0644", rel, data, info.Mode().Perm(), files[rel])
 		}
 	}
-	if len(names) != 4 || len(modes) == 0 {
-		t.Fatalf("wrote %d files and set %d directory modes, want 4 and some", len(names), len(modes))
+	if len(names) != 4 {
+		t.Fatalf("wrote %d files, want 4", len(names))
 	}
-	for _, mode := range modes {
-		if mode != 0o755 {
-			t.Errorf("a snapshot directory was set to %04o, want 0755", mode)
+	for _, dir := range []string{"gastown", "settings"} {
+		info, err := os.Stat(filepath.Join(out, dir))
+		if err != nil {
+			t.Fatalf("stating %s: %v", dir, err)
+		}
+		if info.Mode().Perm() != 0o755 {
+			t.Errorf("the snapshot directory %s holds mode %04o, want 0755", dir, info.Mode().Perm())
 		}
 	}
 	if want := strings.Join(names, "\n") + "\n"; printed.String() != want {

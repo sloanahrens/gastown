@@ -80,7 +80,8 @@ var townDeployerSnapshotCmd = &cobra.Command{
 	Use:   "snapshot",
 	Short: "Write the deployer's plan inputs into --out",
 	Long: `Write the deployer's plan inputs into --out under their town-relative
-paths. --out must be an absolute directory that exists; a refusal writes nothing.`,
+paths. --out must be an absolute directory that exists; a refusal writes nothing.
+A write that fails partway leaves the files written before it in --out.`,
 	Args: cobra.NoArgs,
 	RunE: runTownDeployerSnapshot,
 }
@@ -163,8 +164,9 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	return nil
 }
 
-// makeSnapshotDirs makes rel under root one component at a time and sets each
-// directory to 0755: Mkdir's mode is cut by the umask, and the deployer must read.
+// makeSnapshotDirs makes rel under root one component at a time and sets the
+// mode of each directory it reaches to 0755, including one already present:
+// MkdirAll's mode is cut by the umask, and the deployer must read.
 func makeSnapshotDirs(chmod func(string, fs.FileMode) error, root, rel string) error {
 	dir := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
