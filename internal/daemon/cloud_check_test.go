@@ -102,6 +102,8 @@ func cloudCheckTestDaemon(t *testing.T, cfg *DaemonPatrolConfig, keyFile func(*a
 	}
 	d.cloudCheck.stat = stat
 	d.cloudCheck.keyFile = keyFile
+	// The token directory is the test's own, never the host's.
+	d.cloudCheck.tokenDir = func() (string, error) { return t.TempDir(), nil }
 	d.cloudCheck.dispatch = func(fn func()) { fn() }
 	d.cloudCheck.escalate = func(key, message string) error {
 		f.escalationKeys = append(f.escalationKeys, key)
@@ -293,11 +295,13 @@ func TestCloudCheckKeyless(t *testing.T) {
 		t.Fatalf("writing the key file: %v", err)
 	}
 	missing := filepath.Join(dir, "missing.json")
-	// defaultAbsent answers not-exist for the default key path and the devops repository.
+	// defaultAbsent answers not-exist for the default key path, the devops
+	// repository and the viewer credential file.
 	devopsTail := "/devops/" + constants.DirRepoGit
+	credTail := "/forgejo-" + agentconfig.ForgejoRoleViewer + ".env"
 	defaultAbsent := func(name string) (fs.FileInfo, error) {
-		if name != agentconfig.CloudCheckDefaultKeyFile && !strings.HasSuffix(name, devopsTail) {
-			t.Errorf("stat called for %q, want the default key path %q or the devops repository (...%s)", name, agentconfig.CloudCheckDefaultKeyFile, devopsTail)
+		if name != agentconfig.CloudCheckDefaultKeyFile && !strings.HasSuffix(name, devopsTail) && !strings.HasSuffix(name, credTail) {
+			t.Errorf("stat called for %q, want the default key path %q, the devops repository (...%s) or the viewer credential file (...%s)", name, agentconfig.CloudCheckDefaultKeyFile, devopsTail, credTail)
 		}
 		return nil, fs.ErrNotExist
 	}
@@ -485,6 +489,64 @@ func TestCloudCheckDevopsRepoEnv(t *testing.T) {
 			}
 			if tt.statErr != nil && (!strings.Contains(devops[0], repo) || !strings.Contains(devops[0], tt.statErr.Error())) {
 				t.Errorf("devops log line = %q, want it to name %q and %q", devops[0], repo, tt.statErr.Error())
+			}
+		})
+	}
+}
+
+// TestCloudCheckRunsCredentialEnv: only a regular viewer credential file in the
+// token directory reaches the child as CLOUD_CHECK_RUNS_CREDENTIAL_FILE; a
+// resolution or stat failure logs one line and still runs the check (gt-pg3xwy).
+func TestCloudCheckRunsCredentialEnv(t *testing.T) {
+	t.Parallel()
+	cred := "forgejo-" + agentconfig.ForgejoRoleViewer + ".env"
+	cases := []struct {
+		name     string
+		prepare  func(dir string) error
+		tokenErr error
+		statErr  error
+		want     bool
+		wantLog  string
+	}{
+		{"regular file", func(d string) error { return os.WriteFile(filepath.Join(d, cred), []byte("X"), 0o600) }, nil, nil, true, ""},
+		{"absent", nil, nil, nil, false, ""},
+		{"not a regular file", func(d string) error { return os.Mkdir(filepath.Join(d, cred), 0o755) }, nil, nil, false, ""},
+		{"token directory error", nil, errors.New("no home"), nil, false, "no home"},
+		{"stat error", nil, nil, fs.ErrPermission, false, fs.ErrPermission.Error()},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", ""),
+				func(*agentconfig.CloudCheckConfig) string { return "" },
+				func(name string) (fs.FileInfo, error) {
+					if !strings.HasSuffix(name, cred) {
+						return nil, fs.ErrNotExist
+					}
+					if tt.statErr != nil {
+						return nil, tt.statErr
+					}
+					return os.Stat(name)
+				})
+			dir := t.TempDir()
+			d.cloudCheck.tokenDir = func() (string, error) { return dir, nil }
+			if tt.tokenErr != nil {
+				d.cloudCheck.tokenDir = func() (string, error) { return "", tt.tokenErr }
+			} else if tt.prepare != nil {
+				if err := tt.prepare(dir); err != nil {
+					t.Fatalf("preparing the token directory: %v", err)
+				}
+			}
+			d.runCloudCheckPatrol()
+			if len(f.calls) != 1 {
+				t.Fatalf("ran %d checks, want 1", len(f.calls))
+			}
+			if got := slices.Contains(f.calls[0].env, cloudCheckRunsCredentialEnv+"="+filepath.Join(dir, cred)); got != tt.want {
+				t.Errorf("%s present = %v, want %v", cloudCheckRunsCredentialEnv, got, tt.want)
+			}
+			lines := strings.Count(logs.String(), "credential") + strings.Count(logs.String(), "token directory")
+			if (lines == 1) != (tt.wantLog != "") || (tt.wantLog != "" && !strings.Contains(logs.String(), tt.wantLog)) {
+				t.Errorf("log = %q, want one failure line naming %q", logs.String(), tt.wantLog)
 			}
 		})
 	}
