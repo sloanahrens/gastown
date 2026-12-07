@@ -26,15 +26,19 @@ type probeGateway struct {
 	live   string
 	absent bool
 	down   bool
-	puts   int
-	putc   chan int
+	// readsDown refuses reads while a PUT stores, as a pod that is not ready does.
+	readsDown bool
+	// readStatus, when nonzero, answers every read with that status and the live hash.
+	readStatus int
+	puts       int
+	putc       chan int
 }
 
 // Do answers one request. The reconcile loop and the probe both send through it.
 func (g *probeGateway) Do(req *http.Request) (*http.Response, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.down {
+	if g.down || (req.Method != http.MethodPut && g.readsDown) {
 		return nil, errors.New("connection refused")
 	}
 	if req.Method == http.MethodPut {
@@ -49,6 +53,9 @@ func (g *probeGateway) Do(req *http.Request) (*http.Response, error) {
 		g.puts++
 		g.putc <- g.puts
 		return g.answer(http.StatusOK, `{"manifest_sha":"`+doc.ManifestSHA+`"}`), nil
+	}
+	if g.readStatus != 0 {
+		return g.answer(g.readStatus, `{}`), nil
 	}
 	if g.absent {
 		return g.answer(http.StatusBadRequest, `{"code":"bad_request","message":"bdgateway: the workspace is not present: no tree"}`), nil
@@ -79,6 +86,18 @@ func (g *probeGateway) setDown(down bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.down = down
+}
+
+func (g *probeGateway) setReadsDown(down bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.readsDown = down
+}
+
+func (g *probeGateway) setReadStatus(status int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.readStatus = status
 }
 
 func (g *probeGateway) putCount() int {
@@ -253,5 +272,110 @@ func TestWorkspaceDriftProbeUnreachableLogsOnce(t *testing.T) {
 	}
 	if got := r.gw.putCount(); got != 1 {
 		t.Errorf("PUTs = %d after the gateway answers, want only the start push 1", got)
+	}
+}
+
+// TestWorkspaceDriftProbeRefusedReadsPushAfterTwoFailures: a gateway that refuses
+// every read while a PUT stores is a pod that is not ready: two failed probes push
+// nothing, and the third, with the floor passed, pushes.
+//
+//testpolicy:allow parallel — installs the process-wide workspace pusher the reconcile loop pushes through, which another test must not see mid-run
+func TestWorkspaceDriftProbeRefusedReadsPushAfterTwoFailures(t *testing.T) {
+	r := startProbeRun(t)
+	start := r.clk.Now()
+	r.gw.setReadsDown(true)
+	for range 2 {
+		r.clk.Advance(workspaceProbeInterval)
+		awaitWaits(t, r.clk, 2)
+	}
+	if got := r.gw.putCount(); got != 1 {
+		t.Fatalf("PUTs = %d after 2 failed probes, want only the start push 1 before the floor", got)
+	}
+	r.clk.Advance(workspaceProbeInterval)
+	if got := awaitPush(t, r.gw.putc); got != 2 {
+		t.Fatalf("PUT = %d, want the push the failed probes triggered, 2", got)
+	}
+	if got := r.clk.Now().Sub(start); got != 3*workspaceProbeInterval {
+		t.Errorf("the push came %s after the start, want %s, not the tick %s", got, 3*workspaceProbeInterval, config.DefaultWorkspaceReconcileInterval)
+	}
+}
+
+// TestWorkspaceDriftProbeOneFailureThenAnswerPushesNothing: an ordinary gateway
+// roll refuses one probe and answers the next; the count resets, so nothing is pushed.
+//
+//testpolicy:allow parallel — installs the process-wide workspace pusher the reconcile loop pushes through, which another test must not see mid-run
+func TestWorkspaceDriftProbeOneFailureThenAnswerPushesNothing(t *testing.T) {
+	r := startProbeRun(t)
+	r.gw.setReadsDown(true)
+	r.clk.Advance(workspaceProbeInterval)
+	awaitWaits(t, r.clk, 2)
+	r.gw.setReadsDown(false)
+	r.clk.Advance(workspaceProbeInterval)
+	awaitWaits(t, r.clk, 2)
+	if got := r.gw.putCount(); got != 1 {
+		t.Errorf("PUTs = %d after one failed probe and an answer, want only the start push 1", got)
+	}
+}
+
+// TestWorkspaceDriftProbeRepeatedFailuresPushAtTheFloor: while the gateway answers
+// nothing, push attempts stay at least workspaceAbsentFloor apart and the loop goes on.
+//
+//testpolicy:allow parallel — installs the process-wide workspace pusher the reconcile loop pushes through, which another test must not see mid-run
+func TestWorkspaceDriftProbeRepeatedFailuresPushAtTheFloor(t *testing.T) {
+	r := startProbeRun(t)
+	r.gw.setDown(true)
+	var rounds []int
+	for round := 1; round <= 6; round++ {
+		r.clk.Advance(workspaceProbeInterval)
+		awaitWaits(t, r.clk, 2)
+		if n := strings.Count(r.logs.String(), "workspace was not updated"); n > len(rounds) {
+			rounds = append(rounds, round)
+		}
+	}
+	if len(rounds) != 2 {
+		t.Fatalf("push attempts after 6 failed probes = %d, want 2: one at each floor", len(rounds))
+	}
+	if gap := rounds[1] - rounds[0]; gap < int(workspaceAbsentFloor/workspaceProbeInterval) {
+		t.Errorf("push attempts %d probes apart, want at least the floor, %d probes", gap, int(workspaceAbsentFloor/workspaceProbeInterval))
+	}
+}
+
+// TestWorkspaceDriftProbeAnsweredErrorPushesNothing: an answered error clears the count.
+//
+//testpolicy:allow parallel — installs the process-wide workspace pusher the reconcile loop pushes through, which another test must not see mid-run
+func TestWorkspaceDriftProbeAnsweredErrorPushesNothing(t *testing.T) {
+	tests := []struct {
+		name  string
+		steps []string // "refuse" gets no answer; "500" and "401" answer with that status
+	}{
+		{name: "an answer between unanswered probes", steps: []string{"refuse", "500", "refuse"}},
+		{name: "every probe answered 500", steps: []string{"500", "500", "500"}},
+		{name: "every probe answered 401", steps: []string{"401", "401", "401"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := startProbeRun(t)
+			for _, step := range tt.steps {
+				r.gw.setReadsDown(false)
+				r.gw.setReadStatus(0)
+				switch step {
+				case "refuse":
+					r.gw.setReadsDown(true)
+				case "500":
+					r.gw.setReadStatus(http.StatusInternalServerError)
+				case "401":
+					r.gw.setReadStatus(http.StatusUnauthorized)
+				}
+				r.clk.Advance(workspaceProbeInterval)
+				awaitWaits(t, r.clk, 2)
+			}
+			if got := r.gw.putCount(); got != 1 {
+				t.Errorf("PUTs = %d after %d probes, want only the start push 1", got, len(tt.steps))
+			}
+			if n := strings.Count(r.logs.String(), "did not answer the workspace probe"); n != 1 {
+				t.Errorf("the failing state logged %d times, want 1", n)
+			}
+			assertNoDrift(t, r.d)
+		})
 	}
 }
