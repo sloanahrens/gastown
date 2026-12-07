@@ -49,6 +49,14 @@ func requestDaemonWithLogs(t *testing.T, now time.Time) (*Daemon, *gcFakes, *byt
 	return d, f, logs
 }
 
+// recordCatchUpGC seeds a database's last patrol gc at.
+func recordCatchUpGC(t *testing.T, d *Daemon, db string, at time.Time) {
+	t.Helper()
+	if err := recordMaintenanceGCRun(d.config.TownRoot, db, gcMeasure{}, gcMeasure{}, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // requestTickAndCycle runs one poll tick and then the gc cycle it dispatched,
 // if any. Production dispatches a cycle off the heartbeat loop; holding it
 // here and running it after the tick returns means a test's assertions never
