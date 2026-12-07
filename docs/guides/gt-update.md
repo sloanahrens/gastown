@@ -157,7 +157,6 @@ document in `~/gt/mayor/daemon.json`.
     "patrols": {
       "update": {
         "enabled": true,
-        "window": "03:00",
         "min_interval": "3h",
         "max_runtime": "2h"
       }
@@ -169,18 +168,16 @@ document in `~/gt/mayor/daemon.json`.
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `enabled` | `false` | Whether the daemon decides when an update is due. Absent means off. |
-| `window` | `03:00` | The daily start, `HH:MM` local time with two-digit hour and minute. The window stays open for one hour. |
+| `window` | — | Retired: accepted and ignored, and the load warns to remove it. The update job has no window. |
 | `min_interval` | `3h` | How long after a run ends before main moving with a landing waiting makes the next run due. A Go duration from `30m` to `24h`. |
 | `max_runtime` | `2h` | How long a run may last before the daemon escalates `update:overrun`. A Go duration from `10m` to `12h`. |
 
-An update is due once a day inside the window that opens at `window`, when no
-run has started since it opened; or at any time when main differs from the
-installed build, at least one landing waits to deploy, and `min_interval` has
-passed since the last run ended. The daemon launches nothing while a run is in
-progress, while an install marker is pending, or in standby — the town ESTOP or
-a waned Ring.
+An update is due at any time when main differs from the installed build, at
+least one landing waits to deploy, and `min_interval` has passed since the last
+run ended. The daemon launches nothing while a run is in progress, while an
+install marker is pending, or in standby — the town ESTOP or a waned Ring.
 
-A run that ended failed or aborted on main's current target holds both rules:
+A run that ended failed or aborted on main's current target holds the rule:
 nothing launches until main moves to a new target or a run succeeds, and the
 reason says to run `gt update` by hand. A town with no gt source checkout has
 no main to read and no build to install, so nothing launches there either;
@@ -211,7 +208,7 @@ finds the first and starts nothing.
 
 - The switch is the same `patrols.update.enabled`. Off, a pod creates no Job,
   and the daemon logs `update: off in this pod` once per start.
-- On, a roll is due by the rules above and only when a pair-ready commit is
+- On, a roll is due by the rule above and only when a pair-ready commit is
   ahead of the running commit. A commit with only one of its two images
   published, or one equal to or older than the running commit, starts nothing.
 - The daemon also holds a roll while a `gt-update-*` Job for any commit is
