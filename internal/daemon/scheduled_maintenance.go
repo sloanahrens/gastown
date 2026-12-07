@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
@@ -143,14 +144,6 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 	return lastRun.IsZero() || now.Sub(lastRun) >= maintenanceCycleGap
 }
 
-// maintenanceCycleDeferred reports whether this tick leaves the nightly cycle
-// to the update job. An update-triggered roll plans no maintenance step for a
-// pod target, so in a pod the window starts the cycle itself; on a host the
-// job does, and the window stands aside.
-func maintenanceCycleDeferred(requested, triggerOn, pod bool) bool {
-	return !requested && triggerOn && !pod
-}
-
 // runScheduledMaintenance serves the maintenance requests and runs the
 // catch-ups a tick carries. A tick with no request starts no cycle, inside the
 // configured window or out of it: the reconciler starts one when a duty is due
@@ -216,11 +209,19 @@ func (d *Daemon) runScheduledMaintenance() {
 
 	now := d.maintenance().now()
 
+	// The external-server answer is read once per tick, here, and every branch
+	// below takes this one answer: the gc gate, the backup's database list and
+	// the catch-ups cannot disagree about where the Dolt server is.
+	external, why := d.maintenance().gcExternal(d)
+	// The tick's database list is taken at most once: the stale-gc check and the
+	// gc cycle share it, so an external server is listed once per tick.
+	list := sync.OnceValues(func() ([]string, error) { return d.backupDatabases(external) })
+
 	// The stale-gc check rides every tick, in the window and out of it: the
 	// failure it exists for is the window never opening at all, which an
 	// in-window check would sleep through (gt-2l9zd). It reads the state file,
 	// not the window, so it runs before the window is parsed.
-	d.checkStaleMaintenanceGC(now)
+	d.checkStaleMaintenanceGC(now, list)
 
 	// The daily squash check rides every tick too, and keeps its own daily
 	// gate: it reads the backup and Dolt numbers and is not tied to the window
@@ -238,13 +239,6 @@ func (d *Daemon) runScheduledMaintenance() {
 		return
 	}
 
-	// The update job owns the nightly cycle when its trigger is on, except in
-	// a pod, where the update plan runs no maintenance step and the cycle is
-	// started by request. A B11 request is an instruction rather than this
-	// tick's decision, so it still runs the cycle; the stale-gc check above
-	// and the catch-ups below are the safety net and still run too.
-	cycleDeferred := maintenanceCycleDeferred(requested, d.updateTriggerEnabled(), d.podMode)
-
 	window := maintenanceWindow(pc)
 	if window == "" && !requested {
 		d.logger.Printf("scheduled_maintenance: no window configured, skipping")
@@ -257,11 +251,6 @@ func (d *Daemon) runScheduledMaintenance() {
 	if window != "" && !d.maintenanceGCRunning.Load() {
 		d.closeDeferredGCWindow(now)
 	}
-
-	// The external-server answer is read once per tick, here, and every branch
-	// below takes this one answer: the gc gate, the backup's database list and
-	// the catch-ups cannot disagree about where the Dolt server is.
-	external, why := d.maintenance().gcExternal(d)
 
 	// A tick with no request starts no cycle, inside the configured window or
 	// out of it: the reconciler starts one when a duty is due (gt-usb54k), and
@@ -278,16 +267,6 @@ func (d *Daemon) runScheduledMaintenance() {
 		if at := time.Unix(0, finished); at.After(d.lastMaintenanceRun) {
 			d.lastMaintenanceRun = at
 		}
-	}
-
-	if !requested && !shouldRunMaintenanceCycle(now, d.lastMaintenanceRun) {
-		return // Already ran this window
-	}
-
-	// The update job asks for the nightly cycle through the maintenance
-	// request, so a tick with no request starts nothing here.
-	if cycleDeferred {
-		return
 	}
 
 	// A standby (the town ESTOP or a Waned Ring) starts no gc, but the
@@ -318,28 +297,17 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 	// The Dolt server's data dir is on this host unless it is external: then it
 	// is the pod's gt-dolt on the Mac (gt-lc16x3), and the gc still runs over
-	// SQL — only the database list and "due" change source. The list comes from
-	// the server (SHOW DATABASES, the backup's own lister), and with no data
-	// dir here there is no old-gen size to read, so the cycle's week alone
-	// decides and records no sizes.
+	// SQL — only the database list and "due" change source. The list is the
+	// tick's own (list above), from the server (SHOW DATABASES, the backup's own
+	// lister) or the data dir, and with no data dir here there is no old-gen
+	// size to read, so the cycle's week alone decides and records no sizes.
 	dataDir := d.maintenanceDataDir()
 	localDataDir := !external
-	var databases []string
-	if localDataDir {
-		databases, err = d.maintenance().gcDatabases(dataDir)
-	} else {
+	if !localDataDir {
 		d.logger.Printf("scheduled_maintenance: %s — listing the databases from the server; the gc runs over SQL, due weekly only", why)
-		databases, err = d.maintenance().serverDatabases(d)
 	}
+	databases, err := list()
 	if err != nil || len(databases) == 0 {
-		if !requested && external {
-			// The server's list is the night's whole database set, backup
-			// included: a failed or empty one fails the night and escalates,
-			// as it did when the backup was the only work an external server
-			// took (startStandbyBackup).
-			d.maintenanceBackupFailed(externalDatabasesError(databases, err), "")
-			return
-		}
 		d.logger.Printf("scheduled_maintenance: no databases discovered for %s (err=%v)", dataDir, err)
 		if requested {
 			detail := fmt.Sprintf("no databases discovered for %s", dataDir)

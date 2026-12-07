@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -53,14 +54,17 @@ func doltGCStaleAlertKey(db string) string { return doltGCStaleAlertKeyPrefix + 
 // One check is in flight at a time: a tick that finds the previous one still
 // delivering returns, and the next tick starts again from the state file, so a
 // slow Dolt neither stacks goroutines nor raises one alert twice at once.
-func (d *Daemon) checkStaleMaintenanceGC(now time.Time) {
+//
+// list is the tick's database list (runScheduledMaintenance): the check takes
+// it and lists nothing itself, so the tick lists the databases once.
+func (d *Daemon) checkStaleMaintenanceGC(now time.Time, list func() ([]string, error)) {
 	if !d.staleGCCheckRunning.CompareAndSwap(false, true) {
 		d.logger.Printf("scheduled_maintenance: stale-gc check still delivering from an earlier tick; skipping this one")
 		return
 	}
 	d.maintenance().dispatch(func() {
 		defer d.staleGCCheckRunning.Store(false)
-		d.settleStaleMaintenanceGC(now)
+		d.settleStaleMaintenanceGC(now, list)
 	})
 }
 
@@ -75,7 +79,7 @@ func (d *Daemon) checkStaleMaintenanceGC(now time.Time) {
 // escalation bead — a Dolt write per call — so only the transition into and out
 // of staleness costs one, and a daemon that restarted in between still clears
 // the key whose database recovered while it was down (gt-g49yk).
-func (d *Daemon) settleStaleMaintenanceGC(now time.Time) {
+func (d *Daemon) settleStaleMaintenanceGC(now time.Time, list func() ([]string, error)) {
 	st, err := loadMaintenanceGCState(d.config.TownRoot)
 	if err != nil {
 		// Fail closed. An unreadable file does not say every database is fine,
@@ -90,10 +94,18 @@ func (d *Daemon) settleStaleMaintenanceGC(now time.Time) {
 	// that would record it is the one that could not be read.
 	d.clearStaleGCStateUnreadable("the maintenance state file reads again")
 
-	databases, err := d.maintenance().gcDatabases(d.maintenanceDataDir())
-	if err != nil || len(databases) == 0 {
-		// The same discovery the gc cycle makes, and it logs its own failure.
+	// A cycle holds the gc flag and lists the databases for itself; this check
+	// stays off the list, and the next tick judges.
+	if d.maintenanceGCRunning.Load() {
+		return
+	}
+	databases, err := list()
+	if err == nil && len(databases) == 0 {
+		err = errors.New("found no databases")
+	}
+	if err != nil {
 		// No names means no database to judge and no stale key to clear.
+		d.logger.Printf("scheduled_maintenance: stale-gc check cannot list databases: %v", err)
 		return
 	}
 	stale, current := staleMaintenanceGCs(now, databases, st)
@@ -115,9 +127,9 @@ func (d *Daemon) settleStaleMaintenanceGC(now time.Time) {
 			recovered = append(recovered, key)
 		}
 	}
-	// A key whose database is no longer in the data dir is one no gc can ever
-	// close, so it goes with the ones that recovered. The order is fixed so a
-	// clear is reproducible.
+	// A key whose database is no longer listed is one no gc can ever close, so
+	// it goes with the ones that recovered. The order is fixed so a clear is
+	// reproducible.
 	var dropped []string
 	for key := range st.StaleGCAlerts {
 		if !discovered[key] {
