@@ -49,6 +49,8 @@ type Answer struct {
 	PlanSHA256 string    `json:"plan_sha256"`
 	Detail     string    `json:"detail"`
 	At         time.Time `json:"at"`
+	// Err is the failed step's own error, kept out of the world-readable file (gt-8ghj5q).
+	Err error `json:"-"`
 }
 
 // AnswerFS is the filesystem surface WriteAnswer writes through, so a test

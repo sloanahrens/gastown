@@ -390,7 +390,7 @@ func TestDeployerInboxHandleApplyFails(t *testing.T) {
 			steps:  &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan), applyErr: errors.New("kubectl: " + handleToken)},
 			calls:  []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Apply"},
 			detail: "the apply failed",
-			cause:  handleToken,
+			cause:  "kubectl: " + handleToken,
 		},
 	}
 	for _, tc := range cases {
@@ -405,8 +405,11 @@ func TestDeployerInboxHandleApplyFails(t *testing.T) {
 			if answer.Status != deployerinbox.StatusFailed {
 				t.Errorf("status = %q, want %q; detail %q", answer.Status, deployerinbox.StatusFailed, answer.Detail)
 			}
-			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) {
+			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) || strings.Contains(answer.Detail, handleToken) {
 				t.Errorf("detail = %q, want the fixed text %q and none of the step's error", answer.Detail, tc.detail)
+			}
+			if answer.Err == nil || answer.Err.Error() != tc.cause {
+				t.Errorf("Err = %v, want the step's error %q outside the file", answer.Err, tc.cause)
 			}
 			if !slices.Equal(tc.steps.calls, tc.calls) {
 				t.Errorf("calls = %v, want %v: no step runs after a failure", tc.steps.calls, tc.calls)
@@ -564,8 +567,11 @@ func TestDeployerInboxHandleFails(t *testing.T) {
 			if answer.Status != deployerinbox.StatusFailed {
 				t.Errorf("status = %q, want %q; detail %q", answer.Status, deployerinbox.StatusFailed, answer.Detail)
 			}
-			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) {
+			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) || strings.Contains(answer.Detail, handleToken) {
 				t.Errorf("detail = %q, want the fixed text %q and none of the step's error", answer.Detail, tc.detail)
+			}
+			if answer.Err == nil || answer.Err.Error() != tc.cause {
+				t.Errorf("Err = %v, want the step's error %q outside the file", answer.Err, tc.cause)
 			}
 			if !slices.Equal(tc.steps.calls, tc.calls) {
 				t.Errorf("calls = %v, want %v: no step runs after a failure", tc.steps.calls, tc.calls)
@@ -809,7 +815,7 @@ func TestDeployerInboxRollbackFails(t *testing.T) {
 			steps:  &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan), rollbackErr: errors.New("kubectl: " + handleToken)},
 			calls:  []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Rollback p"},
 			detail: "the rollback failed",
-			cause:  handleToken,
+			cause:  "kubectl: " + handleToken,
 		},
 	}
 	for _, tc := range cases {
@@ -824,8 +830,11 @@ func TestDeployerInboxRollbackFails(t *testing.T) {
 			if answer.Status != deployerinbox.StatusFailed {
 				t.Errorf("status = %q, want %q; detail %q", answer.Status, deployerinbox.StatusFailed, answer.Detail)
 			}
-			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) {
+			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) || strings.Contains(answer.Detail, handleToken) {
 				t.Errorf("detail = %q, want the fixed text %q and none of the step's error", answer.Detail, tc.detail)
+			}
+			if answer.Err == nil || answer.Err.Error() != tc.cause {
+				t.Errorf("Err = %v, want the step's error %q outside the file", answer.Err, tc.cause)
 			}
 			if !slices.Equal(tc.steps.calls, tc.calls) {
 				t.Errorf("calls = %v, want %v: no step runs after a failure", tc.steps.calls, tc.calls)

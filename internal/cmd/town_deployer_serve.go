@@ -244,6 +244,12 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	if err := os.Rename(path, filepath.Join(done, name)); err != nil {
 		return fmt.Errorf("moving the request %s into %s: %w", path, done, err)
 	}
+	// The answer file is world readable, so the step's error goes to the runner's log (gt-8ghj5q).
+	if answer.Err != nil {
+		if _, err := fmt.Fprintf(env.out, "deployer: request %s failed: %s\n", req.ID, oneLine(answer.Err.Error())); err != nil {
+			return fmt.Errorf("printing the failed step's reason for the request %s: %w", req.ID, err)
+		}
+	}
 	if _, err := fmt.Fprintf(env.out, "id: %s\nstatus: %s\nanswer: %s\n", req.ID, answer.Status, filepath.Join(env.answers, req.ID+".json")); err != nil {
 		return fmt.Errorf("the request %s is answered, but printing its status failed: %w", req.ID, err)
 	}

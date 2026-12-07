@@ -54,14 +54,14 @@ func Handle(ctx context.Context, steps Steps, req Request, now time.Time) Answer
 	case KindPlan:
 		plan, err := steps.Plan(ctx, req.Plan)
 		if err != nil {
-			return answerFailed(answer, detailPlanFailed)
+			return answerFailed(answer, detailPlanFailed, err)
 		}
 		proposal, id, err := clusterapproval.NewProposal(plan)
 		if err != nil {
 			return answerRefused(answer, err)
 		}
 		if err := steps.WriteProposal(ctx, req.Plan, proposal, id); err != nil {
-			return answerFailed(answer, detailWriteFailed)
+			return answerFailed(answer, detailWriteFailed, err)
 		}
 		answer.Status = StatusProposed
 		answer.PlanSHA256 = plan.SHA256
@@ -87,7 +87,7 @@ func handleApply(ctx context.Context, steps Steps, req Request, answer Answer, n
 		if errors.Is(err, ErrApplyRefused) {
 			return answerRefused(answer, ErrApplyRefused)
 		}
-		return answerFailed(answer, detailApplyFailed)
+		return answerFailed(answer, detailApplyFailed, err)
 	}
 	answer.Status = StatusApplied
 	answer.PlanSHA256 = plan.SHA256
@@ -104,7 +104,7 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 		return answer
 	}
 	if err := steps.Rollback(ctx, req.Plan, plan); err != nil {
-		return answerFailed(answer, detailRollbackFailed)
+		return answerFailed(answer, detailRollbackFailed, err)
 	}
 	answer.Status = StatusRolledBack
 	answer.PlanSHA256 = plan.SHA256
@@ -119,7 +119,7 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer, now time.Time) (clusterapproval.Plan, map[string]string, Answer, bool) {
 	plan, err := steps.Plan(ctx, req.Plan)
 	if err != nil {
-		return clusterapproval.Plan{}, nil, answerFailed(answer, detailPlanFailed), false
+		return clusterapproval.Plan{}, nil, answerFailed(answer, detailPlanFailed, err), false
 	}
 	_, id, err := clusterapproval.NewProposal(plan)
 	if err != nil {
@@ -131,11 +131,11 @@ func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer
 			// ErrNoApproval's own text, never the callee's wrapping of it.
 			return clusterapproval.Plan{}, nil, answerRefused(answer, fmt.Errorf("the plan %q is not approved yet: %w", req.Plan, ErrNoApproval)), false
 		}
-		return clusterapproval.Plan{}, nil, answerFailed(answer, detailRecordFailed), false
+		return clusterapproval.Plan{}, nil, answerFailed(answer, detailRecordFailed, err), false
 	}
 	live, err := steps.LiveVersions(ctx, plan)
 	if err != nil {
-		return clusterapproval.Plan{}, nil, answerFailed(answer, detailLiveFailed), false
+		return clusterapproval.Plan{}, nil, answerFailed(answer, detailLiveFailed, err), false
 	}
 	if err := clusterapproval.Verify(record, plan, live, now); err != nil {
 		return clusterapproval.Plan{}, nil, answerRefused(answer, err), false
@@ -155,10 +155,11 @@ const (
 	detailRollbackFailed = "the rollback failed"
 )
 
-// answerFailed records that a step errored and nothing further ran.
-func answerFailed(answer Answer, detail string) Answer {
+// answerFailed records that a step errored and nothing further ran (gt-8ghj5q).
+func answerFailed(answer Answer, detail string, cause error) Answer {
 	answer.Status = StatusFailed
 	answer.Detail = detail
+	answer.Err = cause
 	return answer
 }
 
