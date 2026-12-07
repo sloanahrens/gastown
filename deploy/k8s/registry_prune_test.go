@@ -114,7 +114,7 @@ func checkRegistryPrune(d registryPruneDoc) error {
 	if !slices.Contains(c.Args, "--apply") {
 		return errors.New("command has no --apply")
 	}
-	for _, f := range [][2]string{{"--max", "30"}, {"--if-older-than", "24h"}} {
+	for _, f := range [][2]string{{"--max", "30"}, {"--if-older-than", "55m"}} {
 		if v, ok := flagValue(c.Args, f[0]); !ok || v != f[1] {
 			return fmt.Errorf("command has no %s %s", f[0], f[1])
 		}
@@ -213,7 +213,8 @@ func TestRegistryPruneRefusesUnsafeManifest(t *testing.T) {
 		{"command not prune", "- prune\n", "- purge\n", "update images prune"},
 		{"missing --apply", "- --apply", "- --applied", "--apply"},
 		{"--max 31", `- "30"`, `- "31"`, "--max 30"},
-		{"--if-older-than 25h", "- 24h", "- 25h", "--if-older-than 24h"},
+		{"--if-older-than 24h", "- 55m", "- 24h", "--if-older-than 55m"},
+		{"--if-older-than 1h", "- 55m", "- 1h", "--if-older-than 55m"},
 		{"missing --registry-token-file", "- --registry-token-file", "- --registry-token", "--registry-token-file"},
 		{"token outside its mount", "/run/gt/registry-delete/token", "/run/gt/other/token", "not under a mount"},
 		{"missing --keep-digest", "- --keep-digest", "- --keep-digests", "--keep-digest"},
