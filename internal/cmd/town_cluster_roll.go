@@ -325,6 +325,25 @@ func (d clusterRollDeps) checkImageValues(ctx context.Context, path string) erro
 	return nil
 }
 
+// checkRecordFlags compares the recorded render flags file at path with the
+// daemon pod's copy. A difference prints one line naming the file and the roll
+// goes on: a deliberate record-live --replace differs on purpose (gt-0l0ocf).
+// A read that fails on either side is an error naming the file (gt-qs0xab).
+func (d clusterRollDeps) checkRecordFlags(ctx context.Context, path string) error {
+	local, err := d.apply.render.readFile(path)
+	if err != nil {
+		return fmt.Errorf("reading the recorded render flags %s: %w", path, err)
+	}
+	pod, err := d.podReadFile(ctx, path)
+	if err != nil {
+		return fmt.Errorf("reading the recorded render flags %s in the daemon pod: %w", path, err)
+	}
+	if !bytes.Equal(local, pod) && d.apply.notes != nil {
+		fmt.Fprintf(d.apply.notes, "the recorded render flags %s differ from the daemon pod's copy: a deliberate record-live --replace on the Mac differs on purpose, so the roll renders the local flags\n", path)
+	}
+	return nil
+}
+
 // runTownClusterRoll runs the roll over the daemon namespace: runnerroll.Run
 // owns the steps, and this supplies the namespace's applier, its step names and
 // its target. The render is built once, before the hold, and compared with the
@@ -372,13 +391,15 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 
 	// A real roll checks the image values file against the daemon pod's as the
 	// render reads it, before the hold: rendering from a stale local copy would
-	// apply an older image than the town runs (gt-t6sb8j). The check goes on the
-	// applier's own copy, so the caller's applier is left as it was.
+	// apply an older image than the town runs (gt-t6sb8j). It compares the
+	// recorded render flags the same way. The checks go on the applier's own
+	// copy, so the caller's applier is left as it was.
 	if !d.dryRun && d.podReadFile != nil {
 		apply := *d.apply
 		apply.checkValues = func(path string) error {
 			return d.checkImageValues(ctx, path)
 		}
+		apply.checkFlags = func(path string) error { return d.checkRecordFlags(ctx, path) }
 		d.apply = &apply
 	}
 	// Render once, before the hold: the diff, the apply and the ready wait read
@@ -501,6 +522,10 @@ type clusterRollApplier struct {
 	// render reads it, and its error refuses the render. A real roll sets it to
 	// compare the file with the daemon pod's copy; a dry run leaves it nil.
 	checkValues func(path string) error
+	// checkFlags, when set, compares the recorded render flags file at path with
+	// the daemon pod's copy: a difference is noted and the roll goes on, a failed
+	// read refuses.
+	checkFlags func(path string) error
 }
 
 // Name names the target in the roll's messages.
@@ -557,6 +582,14 @@ func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 	// either way. A dry run sets no check.
 	if a.checkValues != nil {
 		if err := a.checkValues(imagevalues.PathIn(dir)); err != nil {
+			return k8sdaemon.Manifests{}, err
+		}
+	}
+	// With the pod reader the values check uses, compare the recorded flags with
+	// the pod's copy: a difference is noted and the roll goes on, a failed read
+	// refuses before the hold (gt-qs0xab).
+	if a.checkFlags != nil {
+		if err := a.checkFlags(recordPath); err != nil {
 			return k8sdaemon.Manifests{}, err
 		}
 	}
