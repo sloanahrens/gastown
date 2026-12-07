@@ -738,6 +738,17 @@ func TestAgentBeadRetireNukeCallsNoAgentBead(t *testing.T) {
 	})
 }
 
+// nukeTestClaimEnv is a seat environment with no live claim and a fixed clock,
+// so a reserve test's refuse function reads neither the real record nor the
+// real clock (gt-hbcl4d).
+func nukeTestClaimEnv() sandboxSeatEnv {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	return sandboxSeatEnv{
+		intentRead: func(string, intent.Seat) (intent.Record, error) { return intent.Record{}, nil },
+		now:        func() time.Time { return now },
+	}
+}
+
 // driveNukeWithReserve drives the fixture's nuke with reserve as its seat
 // reservation, claimEnv for its refuse function, and remove as its sandbox step.
 func driveNukeWithReserve(f *nukeE2E, force bool, sessions *noSession, claimEnv sandboxSeatEnv,
@@ -762,7 +773,7 @@ func TestNukeReserveRefusedStopsBeforeTheKill(t *testing.T) {
 	sessions := &noSession{}
 	refusal := errors.New("claimed by a sling")
 	var refuse func() string
-	err := driveNukeWithReserve(f, false, sessions, sandboxSeatEnv{},
+	err := driveNukeWithReserve(f, false, sessions, nukeTestClaimEnv(),
 		func(_ string, r func() string) (func() error, error) { refuse = r; return nil, refusal },
 		nukeNoSandboxRemoval)
 	refuseReason := "nil (the nuke passed no refuse function)"
@@ -785,7 +796,7 @@ func TestNukeReserveForceAndLateFailure(t *testing.T) {
 	f := newNukeE2E(t)
 	cause := errors.New("its sandbox was refused")
 	noRefuse, released := false, 0
-	err := driveNukeWithReserve(f, true, &noSession{}, sandboxSeatEnv{},
+	err := driveNukeWithReserve(f, true, &noSession{}, nukeTestClaimEnv(),
 		func(_ string, refuse func() string) (func() error, error) {
 			noRefuse = refuse == nil
 			return func() error { released++; return errors.New("resume refused") }, nil
@@ -845,5 +856,35 @@ func TestNukeReserveLiveClaimThroughClaimEnv(t *testing.T) {
 					err, sessions.stops)
 			}
 		})
+	}
+}
+
+// TestNukeReserveUnreadableClaimStopsBeforeTheKill: a claim the nuke cannot
+// read refuses with the read error instead of reading as a clean seat
+// (gt-hbcl4d).
+func TestNukeReserveUnreadableClaimStopsBeforeTheKill(t *testing.T) {
+	t.Parallel()
+	f := newNukeE2E(t)
+	sessions := &noSession{}
+	readErr := errors.New("the seat store is unavailable")
+	env := sandboxSeatEnv{
+		intentRead: func(string, intent.Seat) (intent.Record, error) { return intent.Record{}, readErr },
+		now:        func() time.Time { return time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC) },
+	}
+	reserve := func(_ string, refuse func() string) (func() error, error) {
+		if refuse == nil {
+			return nil, errors.New("the nuke passed no refuse function")
+		}
+		if reason := refuse(); reason != "" {
+			return nil, errors.New(reason)
+		}
+		return func() error { return nil }, nil
+	}
+	err := driveNukeWithReserve(f, false, sessions, env, reserve, nukeNoSandboxRemoval)
+	if err == nil || !strings.Contains(err.Error(), "cannot read the seat record") || !strings.Contains(err.Error(), readErr.Error()) {
+		t.Fatalf("nuke = %v; want a refusal naming the seat-record read error", err)
+	}
+	if sessions.stops != 0 {
+		t.Fatalf("session stops = %d; want none after a refused reservation", sessions.stops)
 	}
 }

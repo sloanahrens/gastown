@@ -3591,7 +3591,20 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	}
 	var refuse func() string
 	if !opts.Force {
-		refuse = func() string { return slingClaimReason(deps.ClaimEnv, filepath.Dir(r.Path), rigName, polecatName) }
+		refuse = func() string {
+			townRoot := filepath.Dir(r.Path)
+			read := deps.ClaimEnv.intentRead
+			if read == nil {
+				read = intent.Read
+			}
+			// A claim the nuke cannot read must refuse, not read as a clean
+			// seat (gt-hbcl4d); slingClaimReason keeps its empty answer for
+			// the safety check, whose own seat read refuses.
+			if _, err := read(townRoot, polecatIntentSeat(rigName, polecatName)); err != nil {
+				return fmt.Sprintf("cannot read the seat record: %v", err)
+			}
+			return slingClaimReason(deps.ClaimEnv, townRoot, rigName, polecatName)
+		}
 	}
 	release, err := reserve(polecatName, refuse)
 	if err != nil {
