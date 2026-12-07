@@ -10,6 +10,11 @@ import (
 	"github.com/steveyegge/gastown/internal/hostprobe"
 )
 
+// hostProbes carries the Go cache trim read, so a host that lacks it does not
+// compile: the read is not an optional interface a host may quietly omit
+// (gt-ewvydy).
+var _ = hostProbes.GoCacheTrim
+
 // gocacheSource is the sources a tick hands the collector, its host publishing
 // field as a Mac's host agent does.
 func gocacheSource(t *testing.T, now time.Time, field *hostprobe.Field[hostprobe.GoCacheTrim]) *attentionSources {
@@ -37,24 +42,34 @@ func gocacheCollect(t *testing.T, s *attentionSources) []attention.Item {
 }
 
 // A published reading decides the rule: a stale, failed or absent trim raises
-// the item; a fresh one, or a file without the field, raises none.
+// the item; a fresh one, or a file without the field, raises none. The read is
+// part of hostProbes, so a fakeHost's stale reading reaches the same collector
+// (gt-ewvydy).
 func TestGoCacheTrimCollectReadsTheProbeFile(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	for _, tt := range []struct {
 		name  string
 		field *hostprobe.Field[hostprobe.GoCacheTrim]
+		fake  bool   // build the sources over a fakeHost instead of the probe file
 		text  string // "" wants no item
 	}{
-		{"stale", &hostprobe.Field[hostprobe.GoCacheTrim]{Value: hostprobe.GoCacheTrim{LastGood: now.Add(-13 * time.Hour)}}, "13h0m0s ago"},
-		{"fresh", &hostprobe.Field[hostprobe.GoCacheTrim]{Value: hostprobe.GoCacheTrim{LastGood: now.Add(-time.Hour)}}, ""},
-		{"no trim", &hostprobe.Field[hostprobe.GoCacheTrim]{}, "no Go cache trim has completed"},
-		{"failed", &hostprobe.Field[hostprobe.GoCacheTrim]{Err: "exit 1"}, "Go cache trim failed: exit 1"},
-		{"not published", nil, ""},
+		{"stale", &hostprobe.Field[hostprobe.GoCacheTrim]{Value: hostprobe.GoCacheTrim{LastGood: now.Add(-13 * time.Hour)}}, false, "13h0m0s ago"},
+		{"stale through fakeHost", &hostprobe.Field[hostprobe.GoCacheTrim]{Value: hostprobe.GoCacheTrim{LastGood: now.Add(-13 * time.Hour)}}, true, "13h0m0s ago"},
+		{"fresh", &hostprobe.Field[hostprobe.GoCacheTrim]{Value: hostprobe.GoCacheTrim{LastGood: now.Add(-time.Hour)}}, false, ""},
+		{"no trim", &hostprobe.Field[hostprobe.GoCacheTrim]{}, false, "no Go cache trim has completed"},
+		{"failed", &hostprobe.Field[hostprobe.GoCacheTrim]{Err: "exit 1"}, false, "Go cache trim failed: exit 1"},
+		{"not published", nil, false, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			items := gocacheCollect(t, gocacheSource(t, now, tt.field))
+			s := gocacheSource(t, now, tt.field)
+			if tt.fake {
+				h := healthyHost()
+				h.goCacheTrim = tt.field
+				s = &attentionSources{host: h, now: now}
+			}
+			items := gocacheCollect(t, s)
 			if tt.text == "" {
 				if len(items) != 0 {
 					t.Fatalf("items = %+v, want none", items)
