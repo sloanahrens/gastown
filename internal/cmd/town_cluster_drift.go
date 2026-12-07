@@ -476,6 +476,8 @@ type driftTarget struct {
 	// static object sets it; a rendered workload does not.
 	absentIsDrift bool
 	object        any
+
+	extraDifferences func(rendered, live map[string]any) ([]string, error)
 }
 
 // differences is every rendered field of the target the live object carries
@@ -505,6 +507,10 @@ func (t driftTarget) differencesAndAbsence(ctx context.Context, d clusterDriftDe
 		return lines, true, err
 	}
 	lines, err := objectDrift(t.kind, rendered, live)
+	if err == nil && t.extraDifferences != nil {
+		extra, extraErr := t.extraDifferences(rendered, live)
+		return append(lines, extra...), false, extraErr
+	}
 	return lines, false, err
 }
 
