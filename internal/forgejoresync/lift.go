@@ -127,7 +127,7 @@ func (r *Resync) LiftProtection() error {
 		return nil
 	}
 	if r.Opts.DryRun {
-		r.logf("+ write the %s rule to %s", branch, r.backupPath())
+		r.logf("+ write the %s rule to %s (dry run: not written)", branch, r.backupPath())
 		r.logf("+ DELETE %s (dry run: not sent)", rulePath)
 		return nil
 	}
