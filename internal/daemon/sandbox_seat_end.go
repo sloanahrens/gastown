@@ -1038,9 +1038,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 // pass wrote are not written again: the retry applies the outbox through a store
 // that skips every write outside Pending (gt-s4gfph, gt-kj60e4).
 //
-// The ready retry reads origin again: origin's refusal settles the step and is
-// never asked twice, while a failed read or write keeps the seat (gt-e1sd0v),
-// the failed read counted in the record for a later bead to raise (gt-qmwe3r).
+// The ready retry reads the bead and rechecks its branch for reverted work: a
+// refusal is escalated from the seat's address and settles the step; a failed
+// read or escalation keeps the seat (gt-e1sd0v, gt-qmwe3r, gt-21con4).
 func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervisor.Seat, decoded outbox.Result, rec appliedSeatOutbox) string {
 	if !rec.Escalated {
 		if err := h.seatEndEscalate(beadID, seat.Address(), decoded.Escalation.Text); err != nil {
@@ -1049,9 +1049,19 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		rec.Escalated = true
 	}
 	if !rec.Ready {
-		store := &seatOutboxStore{bd: h.recoveryBeads(), escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
+		bd := h.recoveryBeads()
+		issue, err := bd.Show(beadID)
+		if err != nil {
+			return outboxNotReadReason + ": cannot read its bead: " + err.Error()
+		}
+		tip := h.seatSubmissionOrigin(rig, issue, decoded)
+		// The escalation belongs to the ready step: until it is filed, the refusal is unraised.
+		if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
+			return outboxReadyReason + ": " + err.Error()
+		}
+		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyStampTouch(rig)}
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
-		err := outbox.MarkReady(store, beadID, who, decoded, h.submissionOrigin(rig, decoded))
+		err = outbox.MarkReady(store, beadID, who, decoded, tip)
 		var refusal *outbox.ReadyRefusal
 		var readErr *outbox.OriginReadError
 		switch {
