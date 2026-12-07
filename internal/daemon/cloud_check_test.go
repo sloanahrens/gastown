@@ -16,6 +16,7 @@ import (
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
 // cloudCheckNow is a fixed instant: every case that does not move the clock
@@ -229,16 +230,14 @@ func TestCloudCheckKeyless(t *testing.T) {
 		t.Fatalf("writing the key file: %v", err)
 	}
 	missing := filepath.Join(dir, "missing.json")
-	// The default path is absolute and outside the test's tree, so a row that
-	// leaves key_file empty is the production state of a pod without the
-	// Secret mounted.
+	// defaultAbsent answers not-exist for the default key path and the devops repository.
+	devopsTail := "/devops/" + constants.DirRepoGit
 	defaultAbsent := func(name string) (fs.FileInfo, error) {
-		if name != agentconfig.CloudCheckDefaultKeyFile {
-			t.Errorf("stat called for %q, want the default key path %q", name, agentconfig.CloudCheckDefaultKeyFile)
+		if name != agentconfig.CloudCheckDefaultKeyFile && !strings.HasSuffix(name, devopsTail) {
+			t.Errorf("stat called for %q, want the default key path %q or the devops repository (...%s)", name, agentconfig.CloudCheckDefaultKeyFile, devopsTail)
 		}
 		return nil, fs.ErrNotExist
 	}
-
 	cases := []struct {
 		name string
 		// keyFile is the setting the config block carries; empty is the default.
@@ -359,6 +358,70 @@ func TestCloudCheckPodEnv(t *testing.T) {
 			// entry may later carry a value a failure line must not show.
 			if env := f.calls[0].env; !slices.Contains(env, "CLOUD_CHECK_HOST=pod") {
 				t.Errorf("the child's environment holds %d entries; want one to be CLOUD_CHECK_HOST=pod", len(env))
+			}
+		})
+	}
+}
+
+// TestCloudCheckDevopsRepoEnv: a devops repository directory reaches the child as
+// CLOUD_CHECK_DEVOPS; absent or a plain file adds no entry, and a stat error adds
+// no entry but logs the one devops line.
+func TestCloudCheckDevopsRepoEnv(t *testing.T) {
+	t.Parallel()
+	const key = "/keys/gcp-key"
+	cases := []struct {
+		name    string
+		prepare func(repo string) error
+		statErr error
+		wantEnv bool
+	}{
+		{"directory", func(p string) error { return os.MkdirAll(p, 0o755) }, nil, true},
+		{"absent", func(string) error { return nil }, nil, false},
+		{"plain file", func(p string) error {
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(p, nil, 0o644)
+		}, nil, false},
+		{"stat error", func(string) error { return nil }, fs.ErrPermission, false},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+				func(*agentconfig.CloudCheckConfig) string { return key },
+				func(name string) (fs.FileInfo, error) {
+					if name == key {
+						return nil, nil
+					}
+					if tt.statErr != nil {
+						return nil, tt.statErr
+					}
+					return os.Stat(name)
+				})
+			repo := constants.RigBareRepoPath(filepath.Join(d.config.TownRoot, "devops"))
+			if err := tt.prepare(repo); err != nil {
+				t.Fatalf("preparing the devops path: %v", err)
+			}
+			d.runCloudCheckPatrol()
+			if len(f.calls) != 1 {
+				t.Fatalf("ran %d checks, want 1", len(f.calls))
+			}
+			if want := cloudCheckDevopsEnv + "=" + repo; slices.Contains(f.calls[0].env, want) != tt.wantEnv {
+				t.Errorf("env entry %q present = %v, want %v", want, !tt.wantEnv, tt.wantEnv)
+			}
+			// The patrol always logs its run line: judge devops lines, one per stat error.
+			var devops []string
+			for line := range strings.SplitSeq(logs.String(), "\n") {
+				if strings.Contains(line, "devops repository") {
+					devops = append(devops, strings.TrimSpace(line))
+				}
+			}
+			if len(devops) > 1 || (len(devops) == 1) != (tt.statErr != nil) {
+				t.Fatalf("logged %d devops lines: %q", len(devops), devops)
+			}
+			if tt.statErr != nil && (!strings.Contains(devops[0], repo) || !strings.Contains(devops[0], tt.statErr.Error())) {
+				t.Errorf("devops log line = %q, want it to name %q and %q", devops[0], repo, tt.statErr.Error())
 			}
 		})
 	}
