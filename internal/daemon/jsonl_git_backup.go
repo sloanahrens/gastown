@@ -390,6 +390,17 @@ func (d *Daemon) syncJsonlGitBackup() {
 		}
 	}
 
+	// A cycle the daemon's shutdown canceled during its exports says nothing
+	// about the databases it did not finish: the canceled exports are not
+	// failures, so the cycle raises and clears no alert, and the next whole
+	// cycle decides it (gt-tlahhv). The decision is the context's, not the
+	// error text.
+	if len(failed) > 0 && d.ctx != nil && d.ctx.Err() != nil {
+		d.logger.Printf("jsonl_git_backup: stopped by daemon shutdown with %d export(s) unfinished", len(failed))
+		cycle.skipStep("export", "daemon shutdown")
+		return
+	}
+
 	if exported == 0 {
 		// The all-failed case escalates like the init and no-databases paths: a
 		// cycle that exports nothing is a backup an operator must hear about
