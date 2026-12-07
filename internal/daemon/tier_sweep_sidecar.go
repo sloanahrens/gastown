@@ -65,14 +65,15 @@ func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Sp
 
 // tierSweepSidecarEarly reports whether a failed dind cgroup read's stderr says
 // the read is early or done rather than failed: the pod has no host yet, the
-// dind container is not started yet, or the pod already succeeded. The first
-// and third are the progress read's predicates (gt-oqdxd5, gt-95haa0), reused
-// unchanged. The dind container's missing-container line is checked here, one
-// line holding both it and the upgrade phrase, compared without regard to case.
-// The runner container's own message, a refused connection and the upgrade
-// phrase alone are failures.
+// dind container is not started yet, the pod already succeeded, or its runner
+// container has stopped. The first, third and fourth are the progress read's
+// predicates (gt-oqdxd5, gt-95haa0, gt-tujo6s), reused unchanged. The dind
+// container's missing-container line is checked here, one line holding both it
+// and the upgrade phrase, compared without regard to case. The runner
+// container's own missing-container message, a refused connection and the
+// upgrade phrase alone are failures.
 func tierSweepSidecarEarly(stderr []byte) bool {
-	if tierSweepProgressUnscheduled(stderr) || tierSweepProgressPodSucceeded(stderr) {
+	if tierSweepProgressUnscheduled(stderr) || tierSweepProgressPodSucceeded(stderr) || tierSweepProgressContainerStopped(stderr) {
 		return true
 	}
 	const (

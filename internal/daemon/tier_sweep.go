@@ -3957,10 +3957,11 @@ func tierSweepProgressMissing(stderr []byte) bool {
 // A plan with no Progress step, which is every plan the Docker backend renders,
 // has nothing to copy: it returns nil and writes nothing. So does a step that
 // failed because the run has not written progress.json yet (gt-u1gd0r), because
-// its pod is not yet scheduled onto a host (gt-oqdxd5), or because its runner
-// container is not started yet (gt-pxiy82): the next poll reads it. So does a
-// step that failed because its pod already completed successfully (gt-95haa0):
-// the status read that follows takes the verdict. A failed
+// its pod is not yet scheduled onto a host (gt-oqdxd5), because its runner
+// container is not started yet (gt-pxiy82) or has stopped since (gt-tujo6s): the
+// next poll reads it. So does a step that failed because its pod already
+// completed successfully (gt-95haa0): the status read that follows takes the
+// verdict. A failed
 // step for any other reason, or stdout that is not a JSON object, is returned
 // wrapped and leaves the record the last poll stored as it was. A failed step's
 // error carries the last lines of the stderr it printed, so the caller's log
@@ -4000,6 +4001,12 @@ func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.S
 		// A pod whose runner container has not started yet refuses the exec the
 		// same way: nothing is stored and the next poll reads it (gt-pxiy82).
 		if tierSweepProgressNoContainer(stderr) {
+			return nil
+		}
+		// A run whose runner container has stopped since it finished refuses the
+		// exec the same way: nothing is stored and the next poll reads it
+		// (gt-tujo6s).
+		if tierSweepProgressContainerStopped(stderr) {
 			return nil
 		}
 		// A short run can succeed between the status read and this one, leaving
@@ -4056,6 +4063,24 @@ func tierSweepProgressNoContainer(stderr []byte) bool {
 	)
 	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
 		if strings.Contains(line, upgrade) && strings.Contains(line, container) {
+			return true
+		}
+	}
+	return false
+}
+
+// tierSweepProgressContainerStopped reports whether a failed progress read's
+// stderr says the runner container of the pod it reads has stopped. One stderr
+// line must hold both the upgrade phrase and the stopped-container phrase,
+// compared without regard to case, so an upgrade that failed for another reason
+// is still the read's failure (gt-tujo6s).
+func tierSweepProgressContainerStopped(stderr []byte) bool {
+	const (
+		upgrade = "unable to upgrade connection"
+		stopped = "container not running"
+	)
+	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
+		if strings.Contains(line, upgrade) && strings.Contains(line, stopped) {
 			return true
 		}
 	}
