@@ -17,8 +17,8 @@ import (
 
 // steeringBeads is the spawn's bead reader as a test steers it: a real fake
 // store, with one Show call or every comments read failing on demand. Show
-// calls are counted from 1; the launch makes exactly one, validateIssue's,
-// which the task file also reads from.
+// calls are counted from 1; validateIssue makes the first and the task file's
+// dependency read the second. errID narrows a comments failure to one issue.
 type steeringBeads struct {
 	beads.Client
 	shows       int
@@ -26,6 +26,7 @@ type steeringBeads struct {
 	showErr     error
 	comments    []beads.Comment // when set, the answer to Comments
 	commentsErr error
+	errID       string // when set, commentsErr answers only for this id
 }
 
 func (s *steeringBeads) Show(id string) (*beads.Issue, error) {
@@ -37,7 +38,7 @@ func (s *steeringBeads) Show(id string) (*beads.Issue, error) {
 }
 
 func (s *steeringBeads) Comments(id string) ([]beads.Comment, error) {
-	if s.commentsErr != nil {
+	if s.commentsErr != nil && (s.errID == "" || s.errID == id) {
 		return nil, s.commentsErr
 	}
 	if s.comments != nil {
@@ -258,10 +259,11 @@ func TestSpawnPassesTheWaiverFile(t *testing.T) {
 	}
 }
 
-// The launch reads the work bead once, and the task file is built from that
-// read: validateIssue keeps the issue it read and the spawn hands it on rather
-// than reading the bead again (gt-8w5v21).
-func TestSessionManagerTaskFileReadsTheWorkBeadOnce(t *testing.T) {
+// The launch Shows the work bead once to validate it and once for the
+// dependency list the task file carries, and builds the file's fields from the
+// validation read rather than reading the bead again per field (gt-8w5v21,
+// gt-qcy5oa).
+func TestSessionManagerTaskFileShowsTheWorkBeadForItsDependencies(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
 	issue := slungBead(t, db, spawnBead())
@@ -274,8 +276,8 @@ func TestSessionManagerTaskFileReadsTheWorkBeadOnce(t *testing.T) {
 	if !strings.Contains(string(spec.TaskFile), issue.Title) {
 		t.Errorf("SpawnSpec.TaskFile = %q, want the bead's title %q", spec.TaskFile, issue.Title)
 	}
-	if reader.shows != 1 {
-		t.Errorf("Show calls = %d, want 1: the launch reads the work bead once", reader.shows)
+	if reader.shows != 2 {
+		t.Errorf("Show calls = %d, want 2: one validation read and one dependency read", reader.shows)
 	}
 }
 
@@ -364,6 +366,89 @@ func TestSessionManagerTaskFileKeepsACommentWithAnUnreadableTime(t *testing.T) {
 	}
 	if got := len(out.warnings); got != 0 {
 		t.Errorf("warnings = %q, want none", out.warnings)
+	}
+}
+
+// dependentOverseer and dependentOrdinary are the dependency's comments: the
+// record the seat must carry and one it must not.
+const dependentOverseer, dependentOrdinary = "OVERSEER digest: the measured value is 7", "an ordinary note on the dependency"
+
+// A closed blocking dependency's OVERSEER records reach the seat's task file,
+// prefixed with the bead they came from and after the work bead's own comments;
+// an open or non-blocking dependency adds nothing, nor does a dependency's other
+// comment or a failed dependency read, which warns naming its bead (gt-qcy5oa).
+func TestSessionManagerTaskFileCarriesDependentOverseerRecords(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		depType    string
+		closed     bool
+		wantRecord bool
+		warned     string // which read fails and the bead the warning names: "work", "dep", or ""
+	}{
+		{name: "closed blocking dependency", depType: "blocks", closed: true, wantRecord: true},
+		{name: "open blocking dependency", depType: "blocks"},
+		{name: "closed non-blocking dependency", depType: "related", closed: true},
+		{name: "the dependency list cannot be read", depType: "blocks", closed: true, warned: "work"},
+		{name: "a dependency's comments cannot be read", depType: "blocks", closed: true, warned: "dep"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			db := beadsfake.New()
+			work := slungBead(t, db, spawnBead())
+			dep, err := db.Create(beads.CreateOptions{Title: "the dependency"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range []struct{ author, text string }{{"overseer", dependentOverseer}, {"daemon", dependentOrdinary}} {
+				if err := db.AddCommentAs(dep.ID, c.author, c.text); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := db.AddTypedDependency(work.ID, dep.ID, tt.depType); err != nil {
+				t.Fatal(err)
+			}
+			if tt.closed {
+				if err := db.Close(dep.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reader := &steeringBeads{Client: db}
+			switch tt.warned {
+			case "work": // the task file's Show of the work bead
+				reader.failShowAt, reader.showErr = 2, errors.New("dolt is unavailable")
+			case "dep":
+				reader.commentsErr, reader.errID = errors.New("dolt is unavailable"), dep.ID
+			}
+			out := launchForTaskFile(t, reader, work.ID)
+			if out.err == nil || !strings.Contains(out.err.Error(), "stop after prepare") {
+				t.Fatalf("launch = %v, want the backend's stop error after Prepare", out.err)
+			}
+			text := string(preparedSpawnSpec(t, out).TaskFile)
+			if !strings.Contains(text, work.Title) {
+				t.Errorf("SpawnSpec.TaskFile = %q, want the work bead's fields", text)
+			}
+			record := "From " + dep.ID + ": " + dependentOverseer
+			if got := strings.Contains(text, record); got != tt.wantRecord {
+				t.Errorf("SpawnSpec.TaskFile carries %q = %v, want %v\n%s", record, got, tt.wantRecord, text)
+			}
+			if strings.Contains(text, dependentOrdinary) {
+				t.Errorf("SpawnSpec.TaskFile = %q, want the dependency's other comment left out", text)
+			}
+			if tt.wantRecord {
+				if own := strings.Index(text, "daemon: SP ESTIMATE v1 sp:8"); own < 0 || own > strings.Index(text, record) {
+					t.Errorf("SpawnSpec.TaskFile = %q, want the work bead's own comment before %q", text, record)
+				}
+			}
+			warned := map[string]string{"work": work.ID, "dep": dep.ID}[tt.warned]
+			switch {
+			case tt.warned == "" && len(out.warnings) != 0:
+				t.Errorf("warnings = %q, want none", out.warnings)
+			case tt.warned != "" && (len(out.warnings) != 1 || !strings.Contains(out.warnings[0], warned)):
+				t.Errorf("warnings = %q, want one naming %s", out.warnings, warned)
+			}
+		})
 	}
 }
 
