@@ -286,3 +286,10 @@ func TestTownDeployerSnapshotFlagReadsRefuseAnUndefinedFlag(t *testing.T) {
 		t.Errorf("gt town deployer snapshot resolves to %v, want the snapshot command", found)
 	}
 }
+
+func TestTownDeployerSnapshotHelpStatesTheDirectoryMode(t *testing.T) {
+	t.Parallel()
+	if long := townDeployerSnapshotCmd.Long; !strings.Contains(long, "0755 on the directories it writes into under --out, ones already there included") {
+		t.Errorf("the snapshot help does not state the 0755 directory mode, existing ones included:\n%s", long)
+	}
+}

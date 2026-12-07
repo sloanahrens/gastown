@@ -81,7 +81,8 @@ var townDeployerSnapshotCmd = &cobra.Command{
 	Short: "Write the deployer's plan inputs into --out",
 	Long: `Write the deployer's plan inputs into --out under their town-relative
 paths. --out must be an absolute directory that exists; a refusal writes nothing.
-A write that fails partway leaves the files written before it in --out.`,
+A write that fails partway leaves the files written before it in --out.
+It sets mode 0755 on the directories it writes into under --out, ones already there included.`,
 	Args: cobra.NoArgs,
 	RunE: runTownDeployerSnapshot,
 }
