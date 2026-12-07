@@ -107,9 +107,9 @@ func TestCheckPolecatSafetyRefusesAHookAssignedToThisSeat(t *testing.T) {
 }
 
 // TestCheckPolecatSafetyStaleCleanupHook: a sandbox seat whose cleanup_status
-// reads unpushed, whose last source issue is closed and whose sandbox answers
-// live and clean is not refused for a hook another seat now holds. The same
-// hook assigned to this seat still refuses it (gt-yu895w).
+// reads has_unpushed, whose last source issue is closed and whose sandbox
+// answers live and clean is not refused for a hook another seat now holds. The
+// same hook assigned to this seat still refuses it (gt-yu895w).
 func TestCheckPolecatSafetyStaleCleanupHook(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -126,7 +126,7 @@ func TestCheckPolecatSafetyStaleCleanupHook(t *testing.T) {
 		{
 			name:        "hook assigned to this seat is refused",
 			assignee:    "gastown/polecats/ember",
-			wantReasons: []string{"cleanup_status=unpushed", "hook_bead=gt-work status=hooked"},
+			wantReasons: []string{"cleanup_status=has_unpushed", "hook_bead=gt-work status=hooked"},
 		},
 	}
 	for _, tt := range tests {
@@ -139,7 +139,7 @@ func TestCheckPolecatSafetyStaleCleanupHook(t *testing.T) {
 			bd.Seed(beads.Issue{ID: "gt-work", Title: "work", Status: string(beads.IssueStatusHooked), Assignee: tt.assignee})
 			// The seat recorded a branch that origin still holds, so the sandbox
 			// lost-work check reads its work as preserved rather than unknown.
-			seat := &beads.AgentFields{AgentState: "done", HookBead: "gt-work", CleanupStatus: "unpushed", LastSourceIssue: "gt-src", Branch: "polecat/ember/gt-src"}
+			seat := &beads.AgentFields{AgentState: "done", HookBead: "gt-work", CleanupStatus: string(polecat.CleanupUnpushed), LastSourceIssue: "gt-src", Branch: "polecat/ember/gt-src"}
 			env := sandboxSeatEnv{
 				probe: func(string, string) (polecat.LiveGitState, bool) {
 					return polecat.LiveGitState{Source: polecat.GitStateSourceLive}, true
