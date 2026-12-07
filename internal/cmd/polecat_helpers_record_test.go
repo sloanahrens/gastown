@@ -61,6 +61,30 @@ func TestPolecatSafetyRecordUnreadable(t *testing.T) {
 	}
 }
 
+// TestCheckPolecatSafetyClearsAHookAssignedElsewhere: a seat whose recorded
+// hook names a bead another seat now holds is not refused for the hook. The
+// assignment moved after the hook was recorded, so nuking the seat destroys no
+// work of its own, and the hook reads stale rather than absent (gt-yu895w).
+func TestCheckPolecatSafetyClearsAHookAssignedElsewhere(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+	bd := mrlessBeads{beadsfake.New()}
+	bd.Seed(beads.Issue{ID: "gt-work", Title: "work", Status: string(beads.IssueStatusHooked), Assignee: "gastown/polecats/nux"})
+	seatrecord.Write(t, town, "gastown", "ember", seatrecord.Fields{AgentState: "done", HookBead: "gt-work", CleanupStatus: "clean"})
+	env := sandboxSeatEnv{probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false }}
+	get := func(string) (*polecat.Polecat, error) { return nil, nil }
+
+	result := checkPolecatSafetyWith("gastown", "ember", r, get, bd, env)
+
+	if result.Blocked || len(result.Reasons) != 0 {
+		t.Fatalf("blocked = %v reasons = %q, want no refusal", result.Blocked, result.Reasons)
+	}
+	if result.HookBead != "gt-work" || !result.HookStale {
+		t.Errorf("HookBead = %q HookStale = %v, want gt-work and stale", result.HookBead, result.HookStale)
+	}
+}
+
 // TestAgentBeadRetireSafetyCheckIgnoresAgentBead: a seat whose intent record is
 // silent is not refused by the agent bead beside it. The bead says
 // cleanup_status unpushed, which refused the nuke when the check read it; the

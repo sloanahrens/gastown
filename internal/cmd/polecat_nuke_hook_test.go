@@ -14,10 +14,14 @@ func TestNukeHookDisposition(t *testing.T) {
 	paused := string(beads.AgentStatePaused)
 	spawning := string(beads.AgentStateSpawning)
 	working := string(beads.AgentStateWorking)
+	emberSeat, nuxSeat := "gastown/polecats/ember", "gastown/polecats/nux"
 
 	openUnassigned := &beads.Issue{ID: "gt-work", Status: string(beads.StatusOpen)}
-	openAssigned := &beads.Issue{ID: "gt-work", Status: string(beads.StatusOpen), Assignee: "gastown/polecats/nux"}
+	openAssigned := &beads.Issue{ID: "gt-work", Status: string(beads.StatusOpen), Assignee: nuxSeat}
 	hooked := &beads.Issue{ID: "gt-work", Status: string(beads.IssueStatusHooked)}
+	hookedThisSeat := &beads.Issue{ID: "gt-work", Status: string(beads.IssueStatusHooked), Assignee: emberSeat}
+	hookedOtherSeat := &beads.Issue{ID: "gt-work", Status: string(beads.IssueStatusHooked), Assignee: nuxSeat}
+	hookedCrew := &beads.Issue{ID: "gt-work", Status: string(beads.IssueStatusHooked), Assignee: "gastown/crew/seagull"}
 	inProgress := &beads.Issue{ID: "gt-work", Status: string(beads.StatusInProgress)}
 	closed := &beads.Issue{ID: "gt-work", Status: string(beads.StatusClosed)}
 	deferred := &beads.Issue{ID: "gt-work", Status: string(beads.StatusDeferred)}
@@ -25,11 +29,12 @@ func TestNukeHookDisposition(t *testing.T) {
 	lookupErr := errors.New("dolt unreachable")
 
 	tests := []struct {
-		name       string
-		bd         issueShower
-		hookBead   string
-		agentState string
-		want       polecat.HookBeadDisposition
+		name        string
+		bd          issueShower
+		hookBead    string
+		agentState  string
+		seatAddress string
+		want        polecat.HookBeadDisposition
 	}{
 		{
 			name:       "paused seat with open unassigned hook is safe",
@@ -53,11 +58,36 @@ func TestNukeHookDisposition(t *testing.T) {
 			want:       polecat.HookBeadDisposition{Blocker: "hook_bead=gt-work status=open"},
 		},
 		{
-			name:       "paused seat with open assigned hook keeps its blocker",
-			bd:         fakeIssueShower{issue: openAssigned},
-			hookBead:   "gt-work",
-			agentState: paused,
-			want:       polecat.HookBeadDisposition{Blocker: "hook_bead=gt-work status=open"},
+			name:        "paused seat with open assigned hook keeps its blocker",
+			bd:          fakeIssueShower{issue: openAssigned},
+			hookBead:    "gt-work",
+			agentState:  paused,
+			seatAddress: nuxSeat,
+			want:        polecat.HookBeadDisposition{Blocker: "hook_bead=gt-work status=open"},
+		},
+		{
+			name:        "paused seat with the hooked bead assigned to itself keeps its blocker",
+			bd:          fakeIssueShower{issue: hookedThisSeat},
+			hookBead:    "gt-work",
+			agentState:  paused,
+			seatAddress: emberSeat,
+			want:        polecat.HookBeadDisposition{Blocker: "hook_bead=gt-work status=hooked"},
+		},
+		{
+			name:        "paused seat with the hooked bead assigned to another seat is safe",
+			bd:          fakeIssueShower{issue: hookedOtherSeat},
+			hookBead:    "gt-work",
+			agentState:  paused,
+			seatAddress: emberSeat,
+			want:        polecat.HookBeadDisposition{Safe: true},
+		},
+		{
+			name:        "paused seat with the hooked bead assigned to a crew bird is safe",
+			bd:          fakeIssueShower{issue: hookedCrew},
+			hookBead:    "gt-work",
+			agentState:  paused,
+			seatAddress: emberSeat,
+			want:        polecat.HookBeadDisposition{Safe: true},
 		},
 		{
 			name:       "paused seat with hooked hook keeps its blocker",
@@ -133,8 +163,8 @@ func TestNukeHookDisposition(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := nukeHookDisposition(tt.bd, tt.hookBead, tt.agentState); got != tt.want {
-				t.Errorf("nukeHookDisposition(%q, %q) = %+v, want %+v", tt.hookBead, tt.agentState, got, tt.want)
+			if got := nukeHookDisposition(tt.bd, tt.hookBead, tt.agentState, tt.seatAddress); got != tt.want {
+				t.Errorf("nukeHookDisposition(%q, %q, %q) = %+v, want %+v", tt.hookBead, tt.agentState, tt.seatAddress, got, tt.want)
 			}
 		})
 	}

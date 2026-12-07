@@ -2103,7 +2103,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 		// nuke gate already reads that handback as clearable, so recovery must
 		// not keep reporting hook-still-set for work the seat no longer holds
 		// (gt-srtykn).
-		facts.HookHandedBack = recoveryHookHandedBack(bd, hookBead, fields.AgentState, hookDisposition)
+		facts.HookHandedBack = recoveryHookHandedBack(bd, hookBead, fields.AgentState, assignee, hookDisposition)
 		facts.MRFailed = fields.MRFailed
 		partialSpawn, diagnostic := partialSpawnWithoutDurableHook(bd, fields, assignee, status.Issue)
 		if diagnostic != "" {

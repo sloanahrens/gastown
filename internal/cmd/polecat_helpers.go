@@ -161,6 +161,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		}
 		sourceHint := agentSourceIssueHint(currentIssue, fields)
 		hookBead := agentHookBead(nil, fields)
+		seatAddress := fmt.Sprintf("%s/polecats/%s", rigName, polecatName)
 		// A sandbox seat's host worktree is a stale leftover: its git state is the
 		// gateway's answer, and the host clone is never measured (gt-qq6rg.2).
 		sandboxLive, sandboxed := sandboxEnv.probe(strings.TrimSpace(fields.Agent), polecatSessionNameIn(rigName, polecatName))
@@ -221,7 +222,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 				CleanupStatus:        result.CleanupStatus,
 				AssignedBeadTerminal: beadTerminal,
 			}
-			applyHookDispositionToWorkstateFacts(&facts, hookBead, hookBeadSafeForCleanup(bd, hookBead))
+			applyHookDispositionToWorkstateFacts(&facts, hookBead, nukeHookDisposition(bd, hookBead, fields.AgentState, seatAddress))
 			if facts.CanIgnoreStaleCleanupStatusForNuke(gitSafe) {
 				// OK: stale self-report after terminal source and direct clean git.
 			} else {
@@ -241,7 +242,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 			// seat's handed-back hook is safe here as well: the overrun guard
 			// pauses the seat and leaves the bead open and unclaimed, so the
 			// nuke destroys no assignment (gt-8aksz7).
-			disposition := nukeHookDisposition(bd, hookBead, fields.AgentState)
+			disposition := nukeHookDisposition(bd, hookBead, fields.AgentState, seatAddress)
 			hookSafe = disposition.Safe
 			hookSubmitted = disposition.Submitted
 			if disposition.Safe {
