@@ -172,7 +172,8 @@ type escalationCloseState struct {
 	// ones still owed a nudge (the seat was busy, or a read or the send failed).
 	Watch map[string]bool `json:"watch,omitempty"`
 	// Nudged holds the closed escalations whose seat was nudged, so a later pass
-	// can follow them up. The pass does not write it yet.
+	// can follow them up: an ended seat is resumed, and a live one is left in
+	// the set until it ends or moves on.
 	Nudged map[string]bool `json:"nudged,omitempty"`
 	// Announced holds the escalations already nudged, or settled without a
 	// nudge because the seat no longer held their bead or had no live session.
@@ -237,8 +238,8 @@ const (
 	// bead, has no live session, or the escalation names no bead of a polecat
 	// seat. Nothing is retried.
 	escalationSettled
-	// escalationPending: the nudge is owed but cannot go yet, because the seat
-	// is busy or a read or the send failed. The next tick tries again.
+	// escalationPending: the close is kept for the next pass: its nudge is owed
+	// but cannot go yet, or its seat was already nudged and is still live.
 	escalationPending
 )
 
@@ -280,6 +281,10 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 
 // runEscalationCloseNudges is one tick's pass over the rigs. It starts from st
 // and returns the state it reached.
+//
+// A close whose seat was nudged is kept in Nudged and followed up on later
+// passes: an ended seat is resumed, one that no longer holds the bead is
+// settled, and a live one waits for a later pass (gt-0k1vty).
 //
 // Each announcement is sent, then saved, before the next escalation is judged.
 // Send before save means a crash between the two makes that nudge go out again
@@ -328,14 +333,26 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 			listed[e.ID] = true
 			switch {
 			case e.Open:
+				// A reopened escalation's next close is judged as a new one.
+				delete(cur.Nudged, e.ID)
 				cur.Watch[e.ID] = true
 			case slices.Contains(cur.Announced, e.ID):
 				delete(cur.Watch, e.ID)
+			case cur.Nudged[e.ID]:
+				// Already nudged: follow the seat up, and settle the close once
+				// it ends or no longer holds the bead.
+				if judgeEscalationClose(s, rig, e, budget, true) == escalationPending {
+					continue
+				}
+				cur.announce(e.ID)
+				if !persist() {
+					return false
+				}
 			case cur.Watch[e.ID], cur.closedSince(e):
 				if !cur.Watch[e.ID] {
 					budget.remaining++
 				}
-				outcome := judgeEscalationClose(s, rig, e, budget)
+				outcome := judgeEscalationClose(s, rig, e, budget, false)
 				budget.judged()
 				if outcome == escalationPending {
 					// Owed: the next tick judges it from the watch, since its
@@ -343,7 +360,13 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 					cur.Watch[e.ID] = true
 					continue
 				}
-				cur.announce(e.ID)
+				if outcome == escalationNudged {
+					// A later pass follows the seat up.
+					delete(cur.Watch, e.ID)
+					cur.Nudged[e.ID] = true
+				} else {
+					cur.announce(e.ID)
+				}
 				if !persist() {
 					return false
 				}
@@ -376,7 +399,10 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 // at its prompt. The nudge is sent with its share of what is left of the pass's
 // send budget, and one that starts after the budget is spent waits for the next
 // tick.
-func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escalation, budget *escalationSendBudget) escalationOutcome {
+//
+// followUp judges a close whose seat was already nudged: a live seat is kept
+// for a later pass, and an ended one is resumed and settled.
+func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escalation, budget *escalationSendBudget, followUp bool) escalationOutcome {
 	raw := strings.TrimSpace(e.EscalatedBy)
 	name, ok := strings.CutPrefix(raw, rig+"/polecats/")
 	named := ok && name != "" && !strings.ContainsAny(name, "/ \t\r\n")
@@ -423,6 +449,10 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 		}
 		s.logf("escalation_close: %s: %s settled without a nudge: seat session is not live", seat, e.ID)
 		return escalationSettled
+	}
+	if followUp {
+		// The seat has already had its close; a live one is left in Nudged.
+		return escalationPending
 	}
 	if !seatState.Idle {
 		return escalationPending
@@ -632,10 +662,11 @@ func (st escalationCloseState) closedSince(e patrolscan.Escalation) bool {
 	return !e.Open && !st.CheckedAt.IsZero() && e.ClosedAt.After(st.CheckedAt)
 }
 
-// announce records id as nudged or settled: it is no longer watched, and it is
+// announce records id as settled: it is no longer watched or nudged, and it is
 // kept among the newest announced ids.
 func (st *escalationCloseState) announce(id string) {
 	delete(st.Watch, id)
+	delete(st.Nudged, id)
 	st.Announced = append(st.Announced, id)
 	st.trim()
 }

@@ -296,7 +296,7 @@ func TestEscalationCloseNudgeWaitsForIdleSeat(t *testing.T) {
 
 // The state file is what a restarted daemon starts from. An escalation that
 // closed while the daemon was down is nudged once by the new daemon, and an
-// escalation already announced is not nudged again after a further restart.
+// escalation already nudged is not nudged again after a further restart.
 func TestEscalationCloseNudgeStateSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	w := newEscalationCloseTown(t)
@@ -326,13 +326,13 @@ func TestEscalationCloseNudgeStateSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(st.Announced, closeTestEscID) {
-		t.Errorf("persisted state does not announce %s: %+v", closeTestEscID, st)
+	if !st.Nudged[closeTestEscID] {
+		t.Errorf("persisted state does not record the nudge for %s: %+v", closeTestEscID, st)
 	}
 }
 
 // The pass judges each close against the state it starts from. A close is
-// announced only when its id was watched open; an id already announced is never
+// nudged only when its id was watched open; an id already announced is never
 // nudged again, even if the state still watches it.
 func TestRunEscalationCloseNudgesJudgesAgainstState(t *testing.T) {
 	t.Parallel()
@@ -359,7 +359,7 @@ func TestRunEscalationCloseNudgesJudgesAgainstState(t *testing.T) {
 		state escalationCloseState
 		want  bool
 	}{
-		{"closed and watched is announced", escalationCloseState{Watch: map[string]bool{closeTestEscID: true}}, true},
+		{"closed and watched is nudged", escalationCloseState{Watch: map[string]bool{closeTestEscID: true}}, true},
 		{"closed and never seen open is not",
 			escalationCloseState{}, false},
 		{"announced is not nudged again even while watched",
@@ -373,8 +373,8 @@ func TestRunEscalationCloseNudgesJudgesAgainstState(t *testing.T) {
 			if got := sent != ""; got != tt.want {
 				t.Errorf("nudged = %v, want %v (message %q)", got, tt.want, sent)
 			}
-			if tt.want && !slices.Contains(next.Announced, closeTestEscID) {
-				t.Errorf("next state does not announce %s after a nudge: %+v", closeTestEscID, next)
+			if tt.want && !next.Nudged[closeTestEscID] {
+				t.Errorf("next state does not follow up %s after a nudge: %+v", closeTestEscID, next)
 			}
 		})
 	}
@@ -979,11 +979,13 @@ func TestEscalationCloseStatePruneDropsUnlistedNudged(t *testing.T) {
 	t.Parallel()
 	seams := escalationCloseSeams{
 		escalations: func(string) ([]patrolscan.Escalation, error) {
-			return []patrolscan.Escalation{{ID: "hq-kept", EscalatedBy: closeTestSeat}}, nil
+			return []patrolscan.Escalation{{ID: "hq-kept", EscalatedBy: closeTestSeat, RelatedBead: closeTestBead}}, nil
 		},
-		now:  time.Now,
-		save: func(escalationCloseState) error { return nil },
-		logf: func(string, ...any) {},
+		holding: func(string, string) (string, error) { return closeTestBead, nil },
+		seat:    func(string, string) (escalationSeat, error) { return escalationSeat{Live: true}, nil },
+		now:     time.Now,
+		save:    func(escalationCloseState) error { return nil },
+		logf:    func(string, ...any) {},
 	}
 	start := escalationCloseState{Nudged: map[string]bool{"hq-kept": true, "hq-gone": true}}
 	next := runEscalationCloseNudges(seams, start, []string{"gastown"})
@@ -1847,7 +1849,7 @@ func TestJudgeEscalationCloseResumes(t *testing.T) {
 				s.resume = func(rig, name string) { resumes = append(resumes, resumeCall{rig, name}) }
 			}
 			budget := &escalationSendBudget{now: s.now, remaining: 1}
-			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget); got != tt.wantOutcome {
+			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget, false); got != tt.wantOutcome {
 				t.Errorf("outcome = %v, want %v", got, tt.wantOutcome)
 			}
 			if !slices.Equal(resumes, tt.wantResumes) {
@@ -1855,6 +1857,73 @@ func TestJudgeEscalationCloseResumes(t *testing.T) {
 			}
 			if len(sent) != tt.wantSent {
 				t.Errorf("sent %v, want %d nudges", sent, tt.wantSent)
+			}
+		})
+	}
+}
+
+// nudgedCloseSeams is one closed escalation whose seat was already nudged:
+// seat and holds are the follow-up's reads, and the counters record what it did.
+func nudgedCloseSeams(seat escalationSeat, holds string) (escalationCloseSeams, *int, *[]string) {
+	var resumes int
+	var sent []string
+	return escalationCloseSeams{
+		escalations: func(string) ([]patrolscan.Escalation, error) {
+			return []patrolscan.Escalation{closeTestEscalation(time.Time{})}, nil
+		},
+		holding: func(string, string) (string, error) { return holds, nil },
+		seat:    func(string, string) (escalationSeat, error) { return seat, nil },
+		resume:  func(string, string) { resumes++ },
+		nudge:   func(target, _ string, _ time.Duration) error { sent = append(sent, target); return nil },
+		now:     time.Now,
+		save:    func(escalationCloseState) error { return nil },
+		logf:    func(string, ...any) {},
+	}, &resumes, &sent
+}
+
+// A nudged seat whose session is gone on a later pass is resumed once and
+// settled; a live one is neither nudged again nor resumed; one that no longer
+// holds the bead is settled without a resume; a failed read keeps the close for
+// the next pass (gt-0k1vty).
+func TestEscalationCloseFollowsUpNudgedSeat(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	tests := []struct {
+		name    string
+		seat    escalationSeat
+		holds   string
+		brk     func(*escalationCloseSeams)
+		resumes int
+		// settled is whether the close is announced and no longer followed up.
+		settled bool
+	}{
+		{"ended seat is resumed once", escalationSeat{}, closeTestBead, nil, 1, true},
+		{"live seat is neither nudged nor resumed", escalationSeat{Live: true, Idle: true}, closeTestBead, nil, 0, false},
+		{"seat that moved on is not resumed", escalationSeat{}, "gt-work2", nil, 0, true},
+		{"held-bead read fails keeps it", escalationSeat{}, closeTestBead, func(s *escalationCloseSeams) {
+			s.holding = func(string, string) (string, error) { return "", boom }
+		}, 0, false},
+		{"session read fails keeps it", escalationSeat{}, closeTestBead, func(s *escalationCloseSeams) {
+			s.seat = func(string, string) (escalationSeat, error) { return escalationSeat{}, boom }
+		}, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			seams, resumes, sent := nudgedCloseSeams(tt.seat, tt.holds)
+			if tt.brk != nil {
+				tt.brk(&seams)
+			}
+			next := runEscalationCloseNudges(seams, escalationCloseState{Nudged: map[string]bool{closeTestEscID: true}}, []string{"gastown"})
+			if *resumes != tt.resumes || len(*sent) != 0 {
+				t.Errorf("resumes = %d, nudges = %d, want %d and none", *resumes, len(*sent), tt.resumes)
+			}
+			if next.Nudged[closeTestEscID] == tt.settled || slices.Contains(next.Announced, closeTestEscID) != tt.settled {
+				t.Errorf("state = %+v, want settled %v", next, tt.settled)
+			}
+			runEscalationCloseNudges(seams, next, []string{"gastown"})
+			if *resumes != tt.resumes || len(*sent) != 0 {
+				t.Errorf("next pass: resumes = %d, nudges = %d", *resumes, len(*sent))
 			}
 		})
 	}
