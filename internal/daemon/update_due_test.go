@@ -16,69 +16,30 @@ var testUpdateSettings = config.UpdateSettings{
 	MaxRuntime:  2 * time.Hour,
 }
 
-func TestUpdateDueNightlyWindowOncePerDay(t *testing.T) {
+// The clock's hour alone never makes an update due: at 03:30 with nothing
+// waiting, the event rule does not fire and no run is due.
+func TestUpdateDueIgnoresTheClockHour(t *testing.T) {
 	t.Parallel()
 
 	windowStart := time.Date(2026, 3, 10, 3, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name        string
-		now         time.Time
-		lastStarted time.Time
-		wantDue     bool
-		wantReason  string
+		name  string
+		now   time.Time
+		facts UpdateFacts
 	}{
-		{"inside window, never run", windowStart.Add(30 * time.Minute), time.Time{}, true, "nightly"},
-		{"inside window, last run yesterday", windowStart.Add(30 * time.Minute), windowStart.AddDate(0, 0, -1).Add(10 * time.Minute), true, "nightly"},
-		{"inside window, run started just after it opened", windowStart.Add(30 * time.Minute), windowStart.Add(5 * time.Minute), false, "nothing due"},
-		{"inside window, run started exactly as it opened", windowStart.Add(30 * time.Minute), windowStart, false, "nothing due"},
-		{"at window start, run yesterday", windowStart, windowStart.AddDate(0, 0, -1), true, "nightly"},
-		{"at window end, never run", windowStart.Add(updateWindowLength), time.Time{}, false, "nothing due"},
-		{"before window, never run", windowStart.Add(-30 * time.Minute), time.Time{}, false, "nothing due"},
-		{"after window, never run", windowStart.Add(2 * time.Hour), time.Time{}, false, "nothing due"},
+		{"at 03:30, never run", windowStart.Add(30 * time.Minute), UpdateFacts{}},
+		{"at 03:30, last run yesterday", windowStart.Add(30 * time.Minute), UpdateFacts{LastStarted: windowStart.AddDate(0, 0, -1)}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			facts := UpdateFacts{LastStarted: tt.lastStarted}
-			due, reason := updateDue(tt.now, testUpdateSettings, facts)
-			if due != tt.wantDue {
-				t.Fatalf("updateDue() due = %v, want %v (reason %q)", due, tt.wantDue, reason)
+			due, reason := updateDue(tt.now, testUpdateSettings, tt.facts)
+			if due {
+				t.Fatalf("updateDue() due = true (reason %q), want false: nothing is waiting", reason)
 			}
-			if !strings.Contains(reason, tt.wantReason) {
-				t.Errorf("updateDue() reason = %q, want it to contain %q", reason, tt.wantReason)
-			}
-		})
-	}
-}
-
-// A window that opens late in the day stays open into the next morning, and
-// still holds one run per window.
-func TestUpdateDueNightlyWindowCarriesPastMidnight(t *testing.T) {
-	t.Parallel()
-
-	settings := testUpdateSettings
-	settings.WindowHour, settings.WindowMinute = 23, 30
-	opened := time.Date(2026, 3, 10, 23, 30, 0, 0, time.UTC)
-	tests := []struct {
-		name        string
-		now         time.Time
-		lastStarted time.Time
-		wantDue     bool
-	}{
-		{"before midnight, no run since it opened", opened.Add(20 * time.Minute), opened.Add(-time.Hour), true},
-		{"after midnight, no run since it opened", opened.Add(45 * time.Minute), opened.Add(-time.Hour), true},
-		{"after midnight, run started inside the window", opened.Add(45 * time.Minute), opened.Add(10 * time.Minute), false},
-		{"after the window closed", opened.Add(updateWindowLength), opened.Add(-time.Hour), false},
-		{"the next evening before it opens", opened.Add(20 * time.Hour), opened.Add(-time.Hour), false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			due, reason := updateDue(tt.now, settings, UpdateFacts{LastStarted: tt.lastStarted})
-			if due != tt.wantDue {
-				t.Fatalf("updateDue() due = %v, want %v (reason %q)", due, tt.wantDue, reason)
+			if !strings.Contains(reason, "nothing due") {
+				t.Errorf("updateDue() reason = %q, want it to contain %q", reason, "nothing due")
 			}
 		})
 	}
