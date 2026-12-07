@@ -23,6 +23,7 @@ import (
 
 func init() {
 	SandboxDeleter = deleteSandboxRecord
+	SandboxDeleterStoppingOnCopyFailure = deleteSandboxRecordStoppingOnCopyFailure
 	SandboxPusher = pushSandboxRecord
 	SandboxLiveness = sampleSandboxRecord
 	SandboxGitExec = sandboxGitExecRecord
@@ -33,6 +34,13 @@ func init() {
 // ends the record's seat token as Delete does, so a patrol cleanup revokes too.
 func deleteSandboxRecord(townRoot string, rec SandboxRecord) error {
 	return recordBackend(townRoot, rec).deleteRecorded(rec)
+}
+
+// deleteSandboxRecordStoppingOnCopyFailure is
+// SandboxDeleterStoppingOnCopyFailure: deleteSandboxRecord, except that a
+// failed transcript copy is returned and keeps the sandbox.
+func deleteSandboxRecordStoppingOnCopyFailure(townRoot string, rec SandboxRecord) error {
+	return recordBackend(townRoot, rec).deleteRecordedStoppingOnCopyFailure(rec)
 }
 
 // pushSandboxRecord is SandboxPusher: the record's clone branch pushed to origin
@@ -775,6 +783,12 @@ func (b *openshellBackend) Delete(session string) error {
 // the sandbox may still run.
 func (b *openshellBackend) deleteRecorded(rec SandboxRecord) error {
 	return b.deleteSeatSandbox(rec, seatSandboxDelete{revoke: true})
+}
+
+// deleteRecordedStoppingOnCopyFailure is deleteRecorded with stopOnCopyFailure
+// set: a failed transcript copy returns and keeps the sandbox.
+func (b *openshellBackend) deleteRecordedStoppingOnCopyFailure(rec SandboxRecord) error {
+	return b.deleteSeatSandbox(rec, seatSandboxDelete{stopOnCopyFailure: true, revoke: true})
 }
 
 // revokeSeat ends the tracker token of the seat rec names. A failed revoke is a
