@@ -85,6 +85,82 @@ func TestCheckPolecatSafetyClearsAHookAssignedElsewhere(t *testing.T) {
 	}
 }
 
+// TestCheckPolecatSafetyRefusesAHookAssignedToThisSeat: a recorded hook naming
+// a bead this seat still holds refuses the nuke, so that bead's work is not
+// destroyed. The same bead assigned elsewhere is cleared above (gt-yu895w).
+func TestCheckPolecatSafetyRefusesAHookAssignedToThisSeat(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+	bd := mrlessBeads{beadsfake.New()}
+	bd.Seed(beads.Issue{ID: "gt-work", Title: "work", Status: string(beads.IssueStatusHooked), Assignee: "gastown/polecats/ember"})
+	seatrecord.Write(t, town, "gastown", "ember", seatrecord.Fields{AgentState: "done", HookBead: "gt-work", CleanupStatus: "clean"})
+	env := sandboxSeatEnv{probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false }}
+	get := func(string) (*polecat.Polecat, error) { return nil, nil }
+
+	result := checkPolecatSafetyWith("gastown", "ember", r, get, bd, env)
+
+	want := []string{"hook_bead=gt-work status=hooked"}
+	if !result.Blocked || !reflect.DeepEqual(result.Reasons, want) {
+		t.Fatalf("blocked = %v reasons = %q, want exactly %q", result.Blocked, result.Reasons, want)
+	}
+}
+
+// TestCheckPolecatSafetyStaleCleanupHook: a sandbox seat whose cleanup_status
+// reads unpushed, whose last source issue is closed and whose sandbox answers
+// live and clean is not refused for a hook another seat now holds. The same
+// hook assigned to this seat still refuses it (gt-yu895w).
+func TestCheckPolecatSafetyStaleCleanupHook(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name          string
+		assignee      string
+		wantReasons   []string
+		wantHookStale bool
+	}{
+		{
+			name:          "hook assigned to another seat adds no refusal",
+			assignee:      "gastown/polecats/nux",
+			wantHookStale: true,
+		},
+		{
+			name:        "hook assigned to this seat is refused",
+			assignee:    "gastown/polecats/ember",
+			wantReasons: []string{"cleanup_status=unpushed", "hook_bead=gt-work status=hooked"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+			bd := mrlessBeads{beadsfake.New()}
+			bd.Seed(beads.Issue{ID: "gt-src", Title: "source", Status: string(beads.StatusClosed)})
+			bd.Seed(beads.Issue{ID: "gt-work", Title: "work", Status: string(beads.IssueStatusHooked), Assignee: tt.assignee})
+			// The seat recorded a branch that origin still holds, so the sandbox
+			// lost-work check reads its work as preserved rather than unknown.
+			seat := &beads.AgentFields{AgentState: "done", HookBead: "gt-work", CleanupStatus: "unpushed", LastSourceIssue: "gt-src", Branch: "polecat/ember/gt-src"}
+			env := sandboxSeatEnv{
+				probe: func(string, string) (polecat.LiveGitState, bool) {
+					return polecat.LiveGitState{Source: polecat.GitStateSourceLive}, true
+				},
+				hostGitState: func(gone polecat.LiveGitState, _, _, _ string) polecat.LiveGitState { return gone },
+				remoteBranch: func(string, string) (bool, error) { return true, nil },
+				seatFields: func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error) {
+					return seat, nil
+				},
+			}
+			get := func(string) (*polecat.Polecat, error) { return nil, nil }
+
+			result := checkPolecatSafetyWith("gastown", "ember", r, get, bd, env)
+
+			if !reflect.DeepEqual(result.Reasons, tt.wantReasons) || result.HookStale != tt.wantHookStale {
+				t.Errorf("reasons = %q hook stale = %v, want reasons %q hook stale %v", result.Reasons, result.HookStale, tt.wantReasons, tt.wantHookStale)
+			}
+		})
+	}
+}
+
 // TestAgentBeadRetireSafetyCheckIgnoresAgentBead: a seat whose intent record is
 // silent is not refused by the agent bead beside it. The bead says
 // cleanup_status unpushed, which refused the nuke when the check read it; the
