@@ -1236,7 +1236,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		}
 		return time.Time{}
 	}
-	s.schedulerStore = schedulerStoreFor(d.config.TownRoot)
+	s.schedulerStore = d.schedulerStoreFor()
 	// The start time comes from the state file the running daemon writes at
 	// startup, the same source townhealth reads; a missing or unreadable state
 	// is an unknown start, which skips nothing (gt-h9gvol).

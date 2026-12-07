@@ -2,75 +2,112 @@ package daemon
 
 import (
 	"context"
-	"os"
-	"path/filepath"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/schedulerrun"
 )
 
-// TestSchedulerStorePasses: a pass that skipped a store raises its medium
-// scheduler-store-unreadable item, and the next full pass clears it.
-func TestSchedulerStorePasses(t *testing.T) {
+// schedulerStoreItems ticks the daemon's collector set at now and returns the
+// scheduler.store_unreadable items it raises. Going through the set
+// attentionSources builds also proves the record is wired to the collector
+// (gt-5jgv7r).
+func schedulerStoreItems(t *testing.T, d *Daemon, now time.Time) []attention.Item {
+	t.Helper()
+	for _, c := range d.attentionSources(now).collectors() {
+		if c.kind != attention.KindSchedulerStoreUnreadable {
+			continue
+		}
+		items, err := c.collect(t.Context())
+		if err != nil {
+			t.Fatalf("collect %q: %v", attention.KindSchedulerStoreUnreadable, err)
+		}
+		return items
+	}
+	t.Fatalf("the collector set does not raise %q", attention.KindSchedulerStoreUnreadable)
+	return nil
+}
+
+// TestSchedulerStorePassSeam drives dispatchScheduledWork through the pass
+// function: a report that skipped a store raises its item, and a following
+// report that read every store clears it.
+func TestSchedulerStorePassSeam(t *testing.T) {
 	t.Parallel()
 
-	c := &schedulerStoreCollector{}
-	c.record([]string{"/town/alpha/.beads"})
+	const skipped = "/town/alpha/.beads"
+	key := attention.RuleSchedulerStoreUnreadable + ":" + skipped
 
-	items, err := c.collect(context.Background())
-	if err != nil {
-		t.Fatalf("collect after a skipped pass: %v", err)
+	rows := []struct {
+		name    string
+		reports []schedulerrun.Report
+		want    []string
+	}{
+		{
+			name:    "a skipped store raises its item",
+			reports: []schedulerrun.Report{{SkippedStores: []string{skipped}}},
+			want:    []string{key},
+		},
+		{
+			name:    "a following full pass clears it",
+			reports: []schedulerrun.Report{{SkippedStores: []string{skipped}}, {}},
+			want:    nil,
+		},
 	}
-	if len(items) != 1 || items[0].Kind != attention.KindSchedulerStoreUnreadable ||
-		items[0].Key != attention.RuleSchedulerStoreUnreadable+":/town/alpha/.beads" ||
-		items[0].Severity != attention.SeverityMedium {
-		t.Fatalf("items after a skipped pass = %+v, want one medium %q item for the store",
-			items, attention.KindSchedulerStoreUnreadable)
-	}
+	for _, row := range rows {
+		row := row
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 
-	c.record(nil)
-	items, err = c.collect(context.Background())
-	if err != nil || len(items) != 0 {
-		t.Fatalf("after a full pass: items %+v, err %v; want none", items, err)
+			f := newAttentionFixture(t, refusalsTick)
+			f.d.schedulerDeps = schedulerDepsForTest()
+			next := 0
+			f.d.schedulerPass = func(context.Context, schedulerrun.Options, schedulerrun.Deps) (schedulerrun.Report, error) {
+				r := row.reports[next]
+				next++
+				return r, nil
+			}
+			for i := 0; i < len(row.reports); i++ {
+				f.d.dispatchScheduledWork(t.Context())
+			}
+
+			items := schedulerStoreItems(t, f.d, refusalsTick)
+			if len(items) != len(row.want) {
+				t.Fatalf("items = %+v, want keys %v", items, row.want)
+			}
+			for i := 0; i < len(row.want); i++ {
+				if items[i].Key != row.want[i] {
+					t.Fatalf("items = %+v, want keys %v", items, row.want)
+				}
+			}
+		})
 	}
 }
 
-// TestSchedulerStoreFailedPassKeepsItems: a dispatch pass that fails outright
-// records nothing, so the stores the previous pass skipped stay raised.
+// TestSchedulerStoreFailedPassKeepsItems: a pass that fails outright records
+// nothing, so the stores the previous pass skipped stay raised.
 func TestSchedulerStoreFailedPassKeepsItems(t *testing.T) {
 	t.Parallel()
 
+	const skipped = "/town/alpha/.beads"
 	f := newAttentionFixture(t, refusalsTick)
 	f.d.schedulerDeps = schedulerDepsForTest()
-	const skipped = "/town/alpha/.beads"
-	schedulerStoreFor(f.d.config.TownRoot).record([]string{skipped})
-
-	// A malformed scheduler state fails the pass inside planning, before it
-	// reads any store: the unit tier's way to make Run return an error.
-	runtimeDir := filepath.Join(f.d.config.TownRoot, ".runtime")
-	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
-		t.Fatal(err)
+	f.d.schedulerPass = func(context.Context, schedulerrun.Options, schedulerrun.Deps) (schedulerrun.Report, error) {
+		return schedulerrun.Report{SkippedStores: []string{skipped}}, nil
 	}
-	if err := os.WriteFile(filepath.Join(runtimeDir, "scheduler-state.json"), []byte("{not json"), 0o644); err != nil {
-		t.Fatal(err)
+	f.d.dispatchScheduledWork(t.Context())
+	if items := schedulerStoreItems(t, f.d, refusalsTick); len(items) != 1 {
+		t.Fatalf("after the skipped pass: items = %+v, want one for %q", items, skipped)
+	}
+
+	f.d.schedulerPass = func(context.Context, schedulerrun.Options, schedulerrun.Deps) (schedulerrun.Report, error) {
+		return schedulerrun.Report{}, errors.New("store read failed")
 	}
 	f.d.dispatchScheduledWork(t.Context())
 
-	s := f.d.attentionSources(refusalsTick)
-	var collect func(context.Context) ([]attention.Item, error)
-	for _, c := range s.collectors() {
-		if c.kind == attention.KindSchedulerStoreUnreadable {
-			collect = c.collect
-		}
-	}
-	if collect == nil {
-		t.Fatalf("the collector set does not raise %q", attention.KindSchedulerStoreUnreadable)
-	}
-	items, err := collect(t.Context())
-	if err != nil {
-		t.Fatalf("collect: %v", err)
-	}
+	items := schedulerStoreItems(t, f.d, refusalsTick)
 	if len(items) != 1 || items[0].Key != attention.RuleSchedulerStoreUnreadable+":"+skipped {
-		t.Fatalf("items = %+v, want the previous pass's skipped store kept", items)
+		t.Fatalf("after the failed pass: items = %+v, want the previous skipped store kept", items)
 	}
 }

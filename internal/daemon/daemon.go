@@ -410,6 +410,17 @@ type Daemon struct {
 	// SetSchedulerDeps; empty means this daemon does not dispatch.
 	schedulerDeps schedulerrun.Deps
 
+	// schedulerPass runs one scheduled-dispatch pass; nil means
+	// schedulerrun.Run. Tests replace it to drive a report without a store
+	// (gt-5jgv7r).
+	schedulerPass func(ctx context.Context, opts schedulerrun.Options, deps schedulerrun.Deps) (schedulerrun.Report, error)
+
+	// schedulerStore is the stores the last scheduled-dispatch pass skipped,
+	// the record the attention collector reads. The dispatch heartbeat and the
+	// attention tick share it, so it is built once under schedulerStoreMu.
+	schedulerStore   *schedulerStoreCollector
+	schedulerStoreMu sync.Mutex
+
 	// specSplitDeps are the collaborators the spec_split step runs on. The
 	// apply lives in package cmd, which starts this daemon, so it arrives
 	// through SetSpecSplitDeps rather than the daemon reaching back for it

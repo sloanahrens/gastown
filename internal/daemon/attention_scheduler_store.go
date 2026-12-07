@@ -31,24 +31,16 @@ func (c *schedulerStoreCollector) collect(context.Context) ([]attention.Item, er
 	return attention.SchedulerStoreItems(skipped), nil
 }
 
-// schedulerStoreRecords holds one collector per town: the record has to
-// outlive the attentionSources rebuilt every tick, and binding it to the town
-// keeps a daemon from reading another town's record.
-var schedulerStoreRecords = struct {
-	mu     sync.Mutex
-	byTown map[string]*schedulerStoreCollector
-}{byTown: map[string]*schedulerStoreCollector{}}
-
-// schedulerStoreFor returns townRoot's collector, creating it on first use.
-func schedulerStoreFor(townRoot string) *schedulerStoreCollector {
-	schedulerStoreRecords.mu.Lock()
-	defer schedulerStoreRecords.mu.Unlock()
-	c := schedulerStoreRecords.byTown[townRoot]
-	if c == nil {
-		c = &schedulerStoreCollector{}
-		schedulerStoreRecords.byTown[townRoot] = c
+// schedulerStoreFor returns the daemon's collector, creating it on first use.
+// The record has to outlive the attentionSources rebuilt every tick, and the
+// dispatch heartbeat and the attention tick both read it.
+func (d *Daemon) schedulerStoreFor() *schedulerStoreCollector {
+	d.schedulerStoreMu.Lock()
+	defer d.schedulerStoreMu.Unlock()
+	if d.schedulerStore == nil {
+		d.schedulerStore = &schedulerStoreCollector{}
 	}
-	return c
+	return d.schedulerStore
 }
 
 // collectSchedulerStore raises the items of the stores the last pass skipped.
