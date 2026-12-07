@@ -37,13 +37,21 @@ func CheckDolt() (DoltStatus, string, string) {
 	if err != nil {
 		return DoltNotFound, "", ""
 	}
+	return checkDoltVersion(context.Background(), path, execDoltVersion)
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+// checkDoltVersion bounds run to 10 seconds and classifies its result.
+func checkDoltVersion(ctx context.Context, path string, run func(ctx context.Context, path string) ([]byte, error)) (DoltStatus, string, string) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	output, err := run(ctx, path)
+	return doltStatusFromOutput(path, output, err)
+}
+
+func execDoltVersion(ctx context.Context, path string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, path, "version")
 	util.SetDetachedProcessGroup(cmd)
-	output, err := cmd.CombinedOutput()
-	return doltStatusFromOutput(path, output, err)
+	return cmd.CombinedOutput()
 }
 
 // doltStatusFromOutput classifies the result of running "<path> version".

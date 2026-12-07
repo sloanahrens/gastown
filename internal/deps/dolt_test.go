@@ -1,8 +1,11 @@
 package deps
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestParseDoltVersion(t *testing.T) {
@@ -56,6 +59,43 @@ func TestDoltStatusFromOutput(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCheckDoltVersionBound(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		run := func(ctx context.Context, path string) ([]byte, error) {
+			start := time.Now()
+			select {
+			case <-ctx.Done():
+			case <-t.Context().Done():
+			}
+			if err := ctx.Err(); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("runner's context ended with %v, want context.DeadlineExceeded", err)
+			}
+			if ended := time.Since(start); ended != 10*time.Second {
+				t.Errorf("runner's context ended after %v of fake time, want 10s", ended)
+			}
+			return nil, ctx.Err()
+		}
+		status, _, detail := checkDoltVersion(context.Background(), "/x/dolt", run)
+		if status != DoltExecFailed || detail != "at /x/dolt: context deadline exceeded" {
+			t.Errorf("checkDoltVersion = %d, %q; want %d, %q", status, detail, DoltExecFailed, "at /x/dolt: context deadline exceeded")
+		}
+	})
+}
+
+func TestCheckDoltVersionFailedRun(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		run := func(ctx context.Context, path string) ([]byte, error) {
+			return []byte("permission denied\n"), errors.New("exit status 1")
+		}
+		status, _, detail := checkDoltVersion(context.Background(), "/x/dolt", run)
+		if status != DoltExecFailed || detail != "at /x/dolt: permission denied" {
+			t.Errorf("checkDoltVersion = %d, %q; want %d, %q", status, detail, DoltExecFailed, "at /x/dolt: permission denied")
+		}
+	})
 }
 
 func TestMinDoltVersionBoundary(t *testing.T) {
