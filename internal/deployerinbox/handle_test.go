@@ -408,6 +408,9 @@ func TestDeployerInboxHandleApplyFails(t *testing.T) {
 			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) {
 				t.Errorf("detail = %q, want the fixed text %q and none of the step's error", answer.Detail, tc.detail)
 			}
+			if answer.Err == nil || answer.Err.Error() != tc.cause {
+				t.Errorf("Err = %v, want the step's error %q outside the file", answer.Err, tc.cause)
+			}
 			if !slices.Equal(tc.steps.calls, tc.calls) {
 				t.Errorf("calls = %v, want %v: no step runs after a failure", tc.steps.calls, tc.calls)
 			}
@@ -566,6 +569,9 @@ func TestDeployerInboxHandleFails(t *testing.T) {
 			}
 			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) {
 				t.Errorf("detail = %q, want the fixed text %q and none of the step's error", answer.Detail, tc.detail)
+			}
+			if answer.Err == nil || answer.Err.Error() != tc.cause {
+				t.Errorf("Err = %v, want the step's error %q outside the file", answer.Err, tc.cause)
 			}
 			if !slices.Equal(tc.steps.calls, tc.calls) {
 				t.Errorf("calls = %v, want %v: no step runs after a failure", tc.steps.calls, tc.calls)
@@ -767,6 +773,30 @@ func TestDeployerInboxRollbackNotAuto(t *testing.T) {
 	}
 }
 
+// TestHandleFailedStepCarriesTheStepError: failed plan, apply and rollback steps leave their own error on the answer for serve to log (gt-8ghj5q).
+func TestHandleFailedStepCarriesTheStepError(t *testing.T) {
+	t.Parallel()
+	plan := handlePlan()
+	cause := errors.New("kubectl: " + handleToken)
+	cases := []struct {
+		kind  string
+		steps *fakeSteps
+	}{
+		{deployerinbox.KindPlan, &fakeSteps{planErr: cause}},
+		{deployerinbox.KindApply, &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan), applyErr: cause}},
+		{deployerinbox.KindRollback, &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan), rollbackErr: cause}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
+			answer := deployerinbox.Handle(context.Background(), tc.steps, deployerinbox.Request{ID: handleRequestID, Kind: tc.kind, Plan: "p"}, handleNow)
+			if answer.Status != deployerinbox.StatusFailed || !errors.Is(answer.Err, cause) {
+				t.Errorf("answer = %q with Err %v, want failed with the step's error %v", answer.Status, answer.Err, cause)
+			}
+		})
+	}
+}
+
 // TestDeployerInboxRollbackFails: a failed step answers failed with fixed text, never its own error, and no step runs after it.
 func TestDeployerInboxRollbackFails(t *testing.T) {
 	t.Parallel()
@@ -826,6 +856,9 @@ func TestDeployerInboxRollbackFails(t *testing.T) {
 			}
 			if answer.Detail != tc.detail || strings.Contains(answer.Detail, tc.cause) {
 				t.Errorf("detail = %q, want the fixed text %q and none of the step's error", answer.Detail, tc.detail)
+			}
+			if answer.Err == nil || answer.Err.Error() != tc.cause {
+				t.Errorf("Err = %v, want the step's error %q outside the file", answer.Err, tc.cause)
 			}
 			if !slices.Equal(tc.steps.calls, tc.calls) {
 				t.Errorf("calls = %v, want %v: no step runs after a failure", tc.steps.calls, tc.calls)
