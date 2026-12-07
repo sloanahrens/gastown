@@ -811,15 +811,14 @@ func TestShellTierInputsCoverTheManifestTriggers(t *testing.T) {
 	}
 }
 
-// TestShellTierInputsCoverTodaysRule: every path family the rule this
-// replaces covered still matches, so building the rule from the manifest
-// cannot narrow the revert's blame rule (gt-u560q.9).
+// TestShellTierInputsCoverTodaysRule: every path family a shell test can still
+// move matches, so a landing that could have moved one is never called
+// innocent (gt-u560q.9).
 func TestShellTierInputsCoverTodaysRule(t *testing.T) {
 	t.Parallel()
 	re := regexp.MustCompile(ShellTierInputs())
 	for _, path := range []string{
 		"scripts/test-makefile.sh",
-		"plugins/town-metrics/plugin.md",
 		".githooks/pre-push",
 		"Makefile",
 		"internal/shelltier/manifest.go",
@@ -872,8 +871,9 @@ func TestShellTierInputsAreTheUnionWhenItCoversTheMachinery(t *testing.T) {
 }
 
 // TestTheManifestUnionCoversTheTierMachinery: the entries' triggers reach the
-// tier's own machinery (today through the GoTriggers one entry contributes), so
-// ShellTierInputs adds no fallback and the rule stays the union (gt-u560q.9).
+// tier's own machinery (today through the cmd/tier-sweep/ and internal/ triggers
+// of the .githooks/pre-push_test.sh entry), so ShellTierInputs adds no fallback
+// and the rule stays the union (gt-u560q.9).
 func TestTheManifestUnionCoversTheTierMachinery(t *testing.T) {
 	t.Parallel()
 	var union []string

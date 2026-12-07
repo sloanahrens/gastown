@@ -31,8 +31,5 @@ scripts/gate-vs-load_test.sh	port: gt-tpg0p
 scripts/install-local_test.sh	port: gt-tpg0p
 scripts/lint-lock-wait.sh	glue: Makefile target
 scripts/polecat-go-floor_test.sh	port: gt-tpg0p
-scripts/post-land-shell.sh	port: gt-tpg0p
-scripts/post-land-shell_test.sh	port: gt-tpg0p
 scripts/refresh-bd-command-tree.sh	glue: Makefile target
 scripts/resource-sampler_test.sh	port: gt-tpg0p
-scripts/test-makefile.sh	port: gt-tpg0p

@@ -79,7 +79,7 @@ town-level Gas Town beads.
     "lint_command": "",
     "test_command": "",
     "build_command": "",
-    "post_land_command": "bash scripts/post-land-shell.sh",
+    "post_land_command": "",
     "integration_branch_polecat_enabled": true
   },
   "dashboard": {
