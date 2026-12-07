@@ -642,6 +642,7 @@ func loadDaemonPatrolConfig(path string, warn io.Writer) (*DaemonPatrolConfig, e
 	warnBadGateAllowance(warn, &config)
 	warnBadSplitAddedLines(warn, &config)
 	warnBadStoryPointsLintBudgetMaxLines(warn, &config)
+	warnUpdateWindow(warn, &config)
 	if err := validateDaemonPatrolConfigIdentity(&config); err != nil {
 		return nil, err
 	}
@@ -786,6 +787,14 @@ func warnBadSplitAddedLines(warn io.Writer, c *DaemonPatrolConfig) {
 func warnBadStoryPointsLintBudgetMaxLines(warn io.Writer, c *DaemonPatrolConfig) {
 	if n, bad := badStoryPointsLintBudgetMaxLines(c); bad {
 		fmt.Fprintf(warn, "warning: daemon.patrols.spec_dispatch.story_points.lint_budget_max_lines %d is below zero: want zero or more added lines, or absent for off; every reader refuses it\n", n)
+	}
+}
+
+// warnUpdateWindow says on warn that patrols.update.window is deprecated and
+// ignored. The value stays as written, so a save does not erase it.
+func warnUpdateWindow(warn io.Writer, c *DaemonPatrolConfig) {
+	if c.Patrols != nil && c.Patrols.Update != nil && c.Patrols.Update.Window != "" {
+		fmt.Fprintf(warn, "warning: %s is deprecated and ignored: the update job has no window; remove the key\n", UpdateWindowKey)
 	}
 }
 
