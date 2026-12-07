@@ -127,7 +127,6 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 
 	const target, older = "a1b2c3", "0f0f0f"
 	noon := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
-	nightly := time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
 	lastNight := time.Date(2026, 3, 9, 3, 10, 0, 0, time.UTC)
 	tests := []struct {
 		name       string
@@ -148,8 +147,8 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 			wantReason: "gt update by hand",
 		},
 		{
-			name: "aborted on main's target, nightly window open",
-			now:  nightly,
+			name: "aborted on main's target, main unmoved",
+			now:  noon,
 			facts: UpdateFacts{
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
 				LastOutcome: update.OutcomeAborted, LastTarget: target, MainSHA: target,
@@ -158,8 +157,8 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 			wantReason: "gt update by hand",
 		},
 		{
-			name: "failed on main's target, nightly window open, main unmoved",
-			now:  nightly,
+			name: "failed on main's target, main unmoved",
+			now:  noon,
 			facts: UpdateFacts{
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
 				LastOutcome: update.OutcomeFailed, LastTarget: target, MainSHA: target,
@@ -169,7 +168,7 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 		},
 		{
 			name: "failed on main's target, main sha unknown",
-			now:  nightly,
+			now:  noon,
 			facts: UpdateFacts{
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
 				LastOutcome: update.OutcomeFailed, LastTarget: target,
@@ -189,44 +188,48 @@ func TestUpdateDueHoldsAFailedRunOnMainsTarget(t *testing.T) {
 			wantReason: "main moved",
 		},
 		{
-			name: "failed on an older target, nightly window open",
-			now:  nightly,
+			name: "failed on an older target, main moved and a landing waiting",
+			now:  noon,
 			facts: UpdateFacts{
+				MainMoved: true, Waiting: 1,
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
 				LastOutcome: update.OutcomeFailed, LastTarget: older, MainSHA: target,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 		{
-			name: "partial on main's target, nightly window open",
-			now:  nightly,
+			name: "partial on main's target, main moved and a landing waiting",
+			now:  noon,
 			facts: UpdateFacts{
+				MainMoved: true, Waiting: 1,
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
 				LastOutcome: update.OutcomePartial, LastTarget: target, MainSHA: target,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 		{
-			name: "interrupted on main's target, nightly window open",
-			now:  nightly,
+			name: "interrupted on main's target, main moved and a landing waiting",
+			now:  noon,
 			facts: UpdateFacts{
+				MainMoved: true, Waiting: 1,
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
 				LastOutcome: update.OutcomeInterrupted, LastTarget: target, MainSHA: target,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 		{
-			name: "ok on main's target, nightly window open",
-			now:  nightly,
+			name: "ok on main's target, main moved and a landing waiting",
+			now:  noon,
 			facts: UpdateFacts{
+				MainMoved: true, Waiting: 1,
 				LastStarted: lastNight, LastEnded: lastNight.Add(time.Minute),
 				LastOutcome: update.OutcomeOK, LastTarget: target, MainSHA: target,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 	}
 
@@ -253,7 +256,6 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 	const target = "0123456789abcdef0123456789abcdef01234567"
 	const moved = "fedcba9876543210fedcba9876543210fedcba98"
 	const holdReason = "the running commit is behind the last roll's target 0123456789ab: a rollback holds until main moves past it"
-	nightly := time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
 	noon := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	endedLongAgo := noon.Add(-4 * time.Hour)
 
@@ -275,8 +277,8 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: holdReason,
 		},
 		{
-			name: "behind, main on the target, nightly window open: not due",
-			now:  nightly,
+			name: "behind, main on the target, no landing waiting: not due",
+			now:  noon,
 			facts: UpdateFacts{
 				RunningBehindLastTarget: true, LastTarget: target, MainSHA: target,
 			},
@@ -284,13 +286,14 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: holdReason,
 		},
 		{
-			name: "behind, main moved past the target, nightly window open: due",
-			now:  nightly,
+			name: "behind, main moved past the target, two landings waiting: due",
+			now:  noon,
 			facts: UpdateFacts{
 				RunningBehindLastTarget: true, LastTarget: target, MainSHA: moved,
+				MainMoved: true, Waiting: 2, LastEnded: endedLongAgo,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 		{
 			name: "behind, main moved past the target, a landing waiting: due",
@@ -303,13 +306,14 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: "main moved",
 		},
 		{
-			name: "not behind, main on the target, nightly window open: due",
-			now:  nightly,
+			name: "not behind, main on the target, two landings waiting: due",
+			now:  noon,
 			facts: UpdateFacts{
 				LastTarget: target, MainSHA: target,
+				MainMoved: true, Waiting: 2, LastEnded: endedLongAgo,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 		{
 			name: "not behind, main on the target, a landing waiting: due",
@@ -322,13 +326,14 @@ func TestUpdateDueRollbackHolds(t *testing.T) {
 			wantReason: "main moved",
 		},
 		{
-			name: "behind, main's sha unknown: due as before",
-			now:  nightly,
+			name: "behind, main's sha unknown, main moved and a landing waiting: due",
+			now:  noon,
 			facts: UpdateFacts{
 				RunningBehindLastTarget: true, LastTarget: target,
+				MainMoved: true, Waiting: 1, LastEnded: endedLongAgo,
 			},
 			wantDue:    true,
-			wantReason: "nightly",
+			wantReason: "main moved",
 		},
 	}
 
@@ -354,15 +359,14 @@ func TestUpdateDueRefusesATownWithoutASource(t *testing.T) {
 
 	const target = "a1b2c3"
 	noon := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
-	nightly := time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
 	tests := []struct {
 		name  string
 		now   time.Time
 		facts UpdateFacts
 	}{
 		{
-			name:  "the nightly window is open",
-			now:   nightly,
+			name:  "main unmoved and nothing waiting",
+			now:   noon,
 			facts: UpdateFacts{SourceMissing: true},
 		},
 		{
@@ -375,10 +379,10 @@ func TestUpdateDueRefusesATownWithoutASource(t *testing.T) {
 		},
 		{
 			name: "the last run failed on main's target",
-			now:  nightly,
+			now:  noon,
 			facts: UpdateFacts{
 				SourceMissing: true, LastOutcome: update.OutcomeFailed, LastTarget: target,
-				LastStarted: nightly.AddDate(0, 0, -1), LastEnded: nightly.AddDate(0, 0, -1).Add(time.Minute),
+				LastStarted: noon.AddDate(0, 0, -1), LastEnded: noon.AddDate(0, 0, -1).Add(time.Minute),
 			},
 		},
 	}
@@ -400,19 +404,19 @@ func TestUpdateDueRefusesATownWithoutASource(t *testing.T) {
 func TestUpdateNeverDueUnderStandbyRunningPendingOrDisabled(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	dueFacts := UpdateFacts{
-		Standby:        "",
-		Running:        false,
-		InstallPending: false,
-		MainMoved:      false,
-		Waiting:        0,
-		LastStarted:    time.Time{},
-		LastEnded:      time.Time{},
+		MainMoved: true,
+		Waiting:   1,
+		LastEnded: now.Add(-4 * time.Hour),
 	}
 
-	if due, reason := updateDue(now, testUpdateSettings, dueFacts); !due {
-		t.Fatalf("baseline updateDue() = false (%q), want the nightly rule to fire", reason)
+	due, reason := updateDue(now, testUpdateSettings, dueFacts)
+	if !due {
+		t.Fatalf("baseline updateDue() = false (%q), want the event rule to fire", reason)
+	}
+	if !strings.Contains(reason, "main moved") {
+		t.Fatalf("baseline updateDue() reason = %q, want it to name main moved", reason)
 	}
 
 	tests := []struct {
@@ -422,9 +426,9 @@ func TestUpdateNeverDueUnderStandbyRunningPendingOrDisabled(t *testing.T) {
 		wantReason string
 	}{
 		{"disabled", config.UpdateSettings{WindowHour: 3, MinInterval: 3 * time.Hour, MaxRuntime: 2 * time.Hour}, dueFacts, "disabled"},
-		{"standby", testUpdateSettings, UpdateFacts{Standby: "operator hold", LastStarted: time.Time{}}, "operator hold"},
-		{"running", testUpdateSettings, UpdateFacts{Running: true, LastStarted: time.Time{}}, "in progress"},
-		{"install pending", testUpdateSettings, UpdateFacts{InstallPending: true, LastStarted: time.Time{}}, "install"},
+		{"standby", testUpdateSettings, UpdateFacts{Standby: "operator hold", MainMoved: true, Waiting: 1, LastEnded: now.Add(-4 * time.Hour)}, "operator hold"},
+		{"running", testUpdateSettings, UpdateFacts{Running: true, MainMoved: true, Waiting: 1, LastEnded: now.Add(-4 * time.Hour)}, "in progress"},
+		{"install pending", testUpdateSettings, UpdateFacts{InstallPending: true, MainMoved: true, Waiting: 1, LastEnded: now.Add(-4 * time.Hour)}, "install"},
 	}
 
 	for _, tt := range tests {
