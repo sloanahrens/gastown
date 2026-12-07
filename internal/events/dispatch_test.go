@@ -913,3 +913,47 @@ func TestFirstSpawnAfter(t *testing.T) {
 		})
 	}
 }
+
+// TestResumedSince: a seat slung another bead since the bound is interrupted, and
+// the bead is resumed at its earliest sling to the seat after that interruption.
+func TestResumedSince(t *testing.T) {
+	t.Parallel()
+	const seat, capable = "gastown/polecats/nux", "gastown/polecats/capable"
+	for _, tt := range []struct {
+		name        string
+		evs         []Event
+		since       string // "" for the zero time
+		want        string // "" for zero
+		interrupted bool
+	}{
+		{"interrupted, and the bead is slung back after it", []Event{dispatchSlingEv(t10, "gt-b", capable, seat), dispatchSlingEv(t11, "gt-a", capable, seat)}, t9, t11, true},
+		{"after the latest of two interruptions, the earliest sling of the bead answers", []Event{dispatchSlingEv(t10, "gt-b", capable, seat), dispatchSlingEv(t11, "gt-a", capable, seat), dispatchSlingEv(t12, "gt-b", capable, seat), dispatchSlingEv("2026-10-27T13:00:00Z", "gt-a", capable, seat), dispatchSlingEv("2026-10-27T14:00:00Z", "gt-a", capable, seat)}, t9, "2026-10-27T13:00:00Z", true},
+		{"interrupted and the bead never slung back is zero and true", []Event{dispatchSlingEv(t10, "gt-b", capable, seat)}, t9, "", true},
+		{"the bead's own slings alone do not interrupt", []Event{dispatchSlingEv(t10, "gt-a", capable, seat), dispatchSlingEv(t11, "gt-a", capable, seat)}, t9, "", false},
+		{"another bead slung to a different seat does not interrupt", []Event{dispatchSlingEv(t10, "gt-b", capable, capable), dispatchSlingEv(t11, "gt-a", capable, seat)}, t9, "", false},
+		{"another bead slung before since does not interrupt", []Event{dispatchSlingEv(t9, "gt-b", capable, seat), dispatchSlingEv(t11, "gt-a", capable, seat)}, t10, "", false},
+		{"another bead slung exactly at since interrupts", []Event{dispatchSlingEv(t10, "gt-b", capable, seat)}, t10, "", true},
+		{"another bead with an unparsable time does not interrupt", []Event{dispatchSlingEv("not-a-time", "gt-b", capable, seat)}, "", "", false},
+		{"a sling that names no bead does not interrupt", []Event{{Timestamp: t10, Type: TypeSling, Actor: capable, Payload: map[string]interface{}{"target": seat}}}, t9, "", false},
+		{"the bead's own sling with an unparsable time is skipped", []Event{dispatchSlingEv(t10, "gt-b", capable, seat), dispatchSlingEv("not-a-time", "gt-a", capable, seat)}, t9, "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			since := time.Time{}
+			if tt.since != "" {
+				since = mustTime(t, tt.since)
+			}
+			want := time.Time{}
+			if tt.want != "" {
+				want = mustTime(t, tt.want)
+			}
+			got, interrupted := ResumedSince(tt.evs, "gt-a", seat, since)
+			if interrupted != tt.interrupted {
+				t.Fatalf("ResumedSince interrupted = %t, want %t: the bound or target check is off", interrupted, tt.interrupted)
+			}
+			if !got.Equal(want) {
+				t.Errorf("ResumedSince resumed = %v, want %v: the earliest sling after the latest interruption", got, want)
+			}
+		})
+	}
+}
