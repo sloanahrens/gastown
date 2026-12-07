@@ -381,6 +381,10 @@ type Daemon struct {
 	// inject a counting reader so a step that reads the record twice fails.
 	readSandboxRecord func(townRoot, session string) (session.SandboxRecord, bool, error)
 
+	// sandboxOutboxResultPresent answers whether a sandbox seat's outbox holds
+	// the result it left; nil is session.SandboxOutboxResultPresent.
+	sandboxOutboxResultPresent func(gateway, name string) (bool, error)
+
 	// sandboxGitRunnerFn builds the in-sandbox git runner the overrun stop saves
 	// a sandbox seat's work through (see sandboxGitRunnerFor); nil is
 	// session.SandboxGitRunner. Tests hand it a scripted runner.
@@ -5153,6 +5157,29 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 	suffix := ""
 	if absence != "" {
 		suffix = " (" + absence + ")"
+	}
+
+	// A sandbox seat whose readable record and outbox probe say it left a
+	// result is skipped for patrol_scan to apply (gt-epmgy4); a missing or
+	// unreadable record and a failed probe prove no result, so the crash stands.
+	sandboxRec, sandboxed, sandboxErr := d.readSandboxRecordFor(d.config.TownRoot, sessionName)
+	if sandboxErr != nil {
+		d.logger.Printf("sandbox seat %s/%s: reading its sandbox record failed: %v", rigName, polecatName, sandboxErr)
+	}
+	if sandboxed {
+		probe := d.sandboxOutboxResultPresent
+		if probe == nil {
+			probe = session.SandboxOutboxResultPresent
+		}
+		present, probeErr := probe(sandboxRec.Gateway, sessionName)
+		if probeErr != nil {
+			d.logger.Printf("sandbox seat %s/%s: asking its sandbox for the outbox result failed: %v", rigName, polecatName, probeErr)
+		} else if present {
+			skipped = true
+			d.crashSkipLog.logf(d.logger.Printf, rigName+"/"+polecatName, "Skipping crash detection for %s/%s: it ended and left a result in its sandbox's outbox for patrol_scan to apply",
+				rigName, polecatName)
+			return
+		}
 	}
 
 	// Polecat has work but session is dead - this is a crash!
