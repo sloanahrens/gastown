@@ -10,15 +10,20 @@ Before restoring, read [the restore runbook](dolt-restore.md) for what makes a n
 NIGHT=2026-10-01 DB=gt TOKEN=rehearse1 PORT=13307   # TOKEN: 8 to 32 lowercase letters or digits
 ROOT="$HOME/gt/.runtime/squash-rehearsal-$(date +%Y%m%d-%H%M%S)"
 IMAGE=$(docker inspect --format '{{.Config.Image}}' gt-dolt)
-mkdir -p "$ROOT/data"
+mkdir -p "$ROOT/data" "$ROOT/backup"
 ```
 
 ## 2. Restore into the scratch directory (touches nothing live)
 
+Restore from a writable copy under `$ROOT`, never from the night: a read-only mount fails with "fslock new /backup/gt/LOCK: read-only file system", and `$ROOT` goes with the copy in step 5. The restore needs a commit author in a fresh container, so the config comes first.
+
 ```bash
-docker run --rm -w /data -v "$HOME/gt-backups/dolt/$NIGHT:/backup:ro" -v "$ROOT/data:/data" \
-  --entrypoint dolt "$IMAGE" backup restore "file:///backup/$DB" "$DB"
+cp -R "$HOME/gt-backups/dolt/$NIGHT/$DB" "$ROOT/backup/$DB"
+docker run --rm -w /data -v "$ROOT/backup:/backup" -v "$ROOT/data:/data" --entrypoint sh "$IMAGE" -c \
+  "dolt config --global --add user.name rehearsal && dolt config --global --add user.email rehearsal@gastown.local && dolt backup restore file:///backup/$DB $DB"
 ```
+
+Both 2026-12-06 failures exited 0, so read the output for an error line rather than trusting the exit status; the restore of `gt` that day took 4 minutes.
 
 ## 3. Serve it on a port other than 3307
 
