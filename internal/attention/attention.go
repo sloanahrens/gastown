@@ -289,6 +289,10 @@ const (
 	// KindBdGatewayRefusals: the bd gateway refused calls, whether at once or
 	// after the bounded wait for a slot, so those calls did not run (gt-q0eh0r).
 	KindBdGatewayRefusals Kind = "bd-gateway-refusals"
+	// KindBDGatewayWorkspacePush: a push of the bd gateway's workspace was
+	// refused for the whole town, so the shared copy stays at the last pushed
+	// state until a push succeeds (gt-20kvvn).
+	KindBDGatewayWorkspacePush Kind = "bd-gateway-workspace-push"
 	// KindMainUnknown: the rig's red-main check could not judge main for
 	// several runs in a row, so whether main is red is unknown (gt-glc2yh).
 	KindMainUnknown Kind = "main-unknown"
@@ -338,6 +342,7 @@ func Kinds() []Kind {
 		KindBDGatewayCapHit,
 		KindBDGatewayUnreachable,
 		KindBdGatewayRefusals,
+		KindBDGatewayWorkspacePush,
 		KindMainUnknown,
 		KindFormulasStale,
 		KindStaleWrapper,

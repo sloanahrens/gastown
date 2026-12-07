@@ -259,6 +259,10 @@ var ruleOwners = map[string]Owner{
 	// look at: the overseer finds what the gateway or Dolt could not answer
 	// before a person is woken (gt-g7rdh4).
 	RuleBDGatewayUnreachable: OwnerOverseer,
+	// A refused workspace push leaves the town's shared bd copy stale: the
+	// overseer reads the push error and retries it before a person is woken
+	// (gt-20kvvn).
+	RuleBDGatewayWorkspacePush: OwnerOverseer,
 	// A gateway at its cap is the town's own bd load to look at: the overseer
 	// finds the caller that held the slots before a person is woken (gt-7oy397).
 	// A gateway at its cap is the town's own bd load to look at: the overseer
