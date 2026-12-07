@@ -948,7 +948,7 @@ func TestTownClusterRollRefusesAFlagItCannotRead(t *testing.T) {
 			return "", nil
 		}
 
-		err := runTownClusterRollIn(clusterRollFlagsCmd(name), findTown)
+		err := runTownClusterRollIn(clusterRollFlagsCmd(name), findTown, adminCheckGetenv(nil))
 
 		if err == nil || !strings.Contains(err.Error(), "reading --"+name) {
 			t.Errorf("--%s missing: err = %v, want it to name reading --%s", name, err, name)
@@ -965,13 +965,68 @@ func TestTownClusterRollRefusesWhenTheTownIsNotFound(t *testing.T) {
 	cmd.SetOut(out)
 	findTown := func() (string, error) { return "", errors.New("no town above the working directory") }
 
-	err := runTownClusterRollIn(cmd, findTown)
+	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(nil))
 
 	if err == nil || !strings.Contains(err.Error(), "finding the town root") {
 		t.Fatalf("err = %v, want it to name finding the town root", err)
 	}
 	if out.Len() != 0 {
 		t.Errorf("the roll printed %q before refusing", out.String())
+	}
+}
+
+// TestTownClusterRollRefusesInsideAPod: a real roll in the daemon pod refuses
+// before it looks the town up or takes the hold, and names the Mac route.
+func TestTownClusterRollRefusesInsideAPod(t *testing.T) {
+	t.Parallel()
+	out := &bytes.Buffer{}
+	cmd := clusterRollFlagsCmd("")
+	cmd.SetOut(out)
+	findTown := func() (string, error) {
+		t.Error("the town was looked up although the roll refuses inside a pod")
+		return "", nil
+	}
+	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: "10.20.30.40"}))
+	if err == nil || out.Len() != 0 {
+		t.Fatalf("a real roll in a pod: error = %v, output = %q, want a refusal that prints nothing", err, out.String())
+	}
+	for _, want := range []string{podEnv, "landing hold", "on the Mac", "build gt from the commit the town runs", "image values and render flags", "./gt town cluster roll from the town root", "control cluster"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want it to hold %q", err, want)
+		}
+	}
+}
+
+// TestTownClusterRollDryRunInAPodPrintsTheRefusalLine: a dry run keeps running
+// in a pod and prints the one-line note; without the pod variable it prints
+// nothing. The town lookup's own error ends both runs.
+func TestTownClusterRollDryRunInAPodPrintsTheRefusalLine(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, pod string
+		wantLine  bool
+	}{
+		{name: "in a pod", pod: "10.20.30.40", wantLine: true},
+		{name: "outside a pod", wantLine: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out := &bytes.Buffer{}
+			cmd := clusterRollFlagsCmd("")
+			cmd.SetOut(out)
+			if err := cmd.Flags().Set("dry-run", "true"); err != nil {
+				t.Fatalf("setting --dry-run: %v", err)
+			}
+			findTown := func() (string, error) { return "", errors.New("no town above the working directory") }
+			err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: tc.pod}))
+
+			if err == nil || !strings.Contains(err.Error(), "finding the town root") {
+				t.Fatalf("error = %v, want the town lookup to have run and failed", err)
+			}
+			if got := strings.Contains(out.String(), "a real roll refuses here"); got != tc.wantLine {
+				t.Errorf("refusal line printed = %v, want %v; output:\n%s", got, tc.wantLine, out.String())
+			}
+		})
 	}
 }
 

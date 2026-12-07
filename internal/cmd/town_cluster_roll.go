@@ -68,7 +68,8 @@ failed apply, rollout or Ready wait releases it and exits non-zero.
 
 A real roll takes the landing hold, waits for the landing pass in flight and
 the gate and post-land runs, and only then applies; --dry-run takes no hold and
-writes nothing. Run it in the town root.
+writes nothing. Run it in the town root. A real roll refuses inside the daemon
+pod, where the landing hold cannot be taken: run it on the Mac instead.
 
 Examples:
   gt town cluster roll --dry-run
@@ -89,12 +90,14 @@ func init() {
 // runTownClusterRollCmd is what `gt town cluster roll` runs, in the town the
 // working directory is in.
 func runTownClusterRollCmd(cmd *cobra.Command, _ []string) error {
-	return runTownClusterRollIn(cmd, workspace.FindFromCwdOrError)
+	return runTownClusterRollIn(cmd, workspace.FindFromCwdOrError, os.Getenv)
 }
 
 // runTownClusterRollIn reads the roll's flags from cmd and runs the roll in the
-// town findTown names.
-func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error)) error {
+// town findTown names. A real roll refuses inside the daemon pod before the town
+// is looked up, since the pod's account may not take the landing hold; a dry run
+// there runs and prints that refusal as a note.
+func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), getenv func(string) string) error {
 	landingWait, err := cmd.Flags().GetDuration("landing-wait")
 	if err != nil {
 		return fmt.Errorf("reading --landing-wait: %w", err)
@@ -110,6 +113,12 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error)) e
 	dryRun, err := cmd.Flags().GetBool("dry-run")
 	if err != nil {
 		return fmt.Errorf("reading --dry-run: %w", err)
+	}
+	if getenv(podEnv) != "" {
+		if !dryRun {
+			return fmt.Errorf("gt town cluster roll refuses inside a pod, where %s is set: the daemon pod's account may not take the landing hold; on the Mac, build gt from the commit the town runs, copy the image values and render flags from the daemon pod, and run ./gt town cluster roll from the town root with a kubeconfig whose current context is the control cluster", podEnv)
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "a real roll refuses here, where %s is set: run ./gt town cluster roll on the Mac\n", podEnv)
 	}
 	townRoot, err := findTown()
 	if err != nil {
