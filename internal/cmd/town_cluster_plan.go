@@ -540,6 +540,15 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if cluster == clusterSbx {
 		return runSbxPlan(ctx, d, kube, out, outDir, kubeconfigs, writeJSON)
 	}
+	// Every live read is made as the deployer's apply identity; an empty flag
+	// leaves the reads on kube, and a bad kubeconfig refuses before any call.
+	if err := checkClusterKubeconfig(kubeconfigs.applyKubeconfig); err != nil {
+		return err
+	}
+	readKube := kube
+	if kubeconfigs.applyKubeconfig != "" {
+		readKube = applyKubeconfigRunner(kube, kubeconfigs.applyKubeconfig)
+	}
 	f, root, err := planRecordedFlags(d.findTown, outDir)
 	if err != nil {
 		return err
@@ -604,7 +613,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if unreviewed != "" {
 		return fmt.Errorf("gt town cluster plan: the plan holds %s, which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written", unreviewed)
 	}
-	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, kube, targets)
+	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, readKube, targets)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
@@ -612,11 +621,11 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// live object the way the static set's are, before any file is listed, since
 	// its difference decides whether phase P is listed whole. Every rendered file
 	// is read once, here, and the listing below uses these reads.
-	reads, renderedTargets, err := planRenderedReads(ctx, kube, names, bodies, staticDocs)
+	reads, renderedTargets, err := planRenderedReads(ctx, readKube, names, bodies, staticDocs)
 	if err != nil {
 		return err
 	}
-	lines, renderedDiffers, _, err := planStaticDifferences(ctx, d.encode, kube, renderedTargets)
+	lines, renderedDiffers, _, err := planStaticDifferences(ctx, d.encode, readKube, renderedTargets)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
