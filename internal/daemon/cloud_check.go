@@ -74,6 +74,10 @@ const (
 	// pod. The daemon never runs elsewhere, so every run carries it.
 	cloudCheckHostEnv = "CLOUD_CHECK_HOST=pod"
 
+	// cloudCheckRunsCredentialEnv gives the child the viewer's read-only runs
+	// credential path; the file is never read or logged (gt-pg3xwy).
+	cloudCheckRunsCredentialEnv = "CLOUD_CHECK_RUNS_CREDENTIAL_FILE"
+
 	// cloudCheckDevopsEnv names the town's devops repository: the child reads
 	// its workflow templates from the bare repository under the town root.
 	cloudCheckDevopsEnv = "CLOUD_CHECK_DEVOPS"
@@ -120,6 +124,8 @@ type cloudCheckSeams struct {
 	stat func(name string) (fs.FileInfo, error)
 	// keyFile resolves the key path from the setting; nil is KeyFilePath.
 	keyFile func(c *agentconfig.CloudCheckConfig) string
+	// tokenDir resolves the viewer's token directory; nil is the landing worker's.
+	tokenDir func() (string, error)
 	// dispatch runs a check off the loop goroutine, so a slow run does not hold
 	// the heartbeat. Nil means one goroutine per check.
 	dispatch func(fn func())
@@ -147,6 +153,9 @@ func (d *Daemon) cloudCheckSeamsOf() cloudCheckSeams {
 	}
 	if s.keyFile == nil {
 		s.keyFile = func(c *agentconfig.CloudCheckConfig) string { return c.KeyFilePath() }
+	}
+	if s.tokenDir == nil {
+		s.tokenDir = func() (string, error) { return landingWorkerConfig(d.patrol()).ForgejoTokenDir() }
 	}
 	if s.dispatch == nil {
 		s.dispatch = func(fn func()) { go fn() }
@@ -409,6 +418,9 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 		d.logger.Printf("cloud_check: cannot read the devops repository %s: %v; running without %s", devopsRepo, err, cloudCheckDevopsEnv)
 	}
 
+	// The child gets the credential's path only; gt never reads the file.
+	extraEnv = append(extraEnv, d.cloudCheckRunsCredentialEntry(s)...)
+
 	ctx, cancel := d.cloudCheckContext()
 	defer cancel()
 
@@ -461,6 +473,28 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 			d.cloudCheckAlertRaised.Store(true)
 		}
 	}
+}
+
+// cloudCheckRunsCredentialEntry returns the child's
+// CLOUD_CHECK_RUNS_CREDENTIAL_FILE entry for the viewer's read-only credential
+// file, or nil. An absent file says nothing; a resolution or stat failure logs
+// one line, because the check still runs (gt-pg3xwy).
+func (d *Daemon) cloudCheckRunsCredentialEntry(s cloudCheckSeams) []string {
+	tokenDir, err := s.tokenDir()
+	if err != nil {
+		d.logger.Printf("cloud_check: the viewer token directory: %v; running without %s", err, cloudCheckRunsCredentialEnv)
+		return nil
+	}
+	path := filepath.Join(tokenDir, "forgejo-"+agentconfig.ForgejoRoleViewer+".env")
+	info, err := s.stat(path)
+	switch {
+	case err == nil && info != nil && info.Mode().IsRegular():
+		return []string{cloudCheckRunsCredentialEnv + "=" + path}
+	case err == nil || errors.Is(err, fs.ErrNotExist):
+		return nil
+	}
+	d.logger.Printf("cloud_check: cannot read the viewer credential file %s: %v; running without %s", path, err, cloudCheckRunsCredentialEnv)
+	return nil
 }
 
 // cloudCheckLedger raises an item while the ledger is stale and clears it when
