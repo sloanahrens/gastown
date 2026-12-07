@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/session"
 )
 
 type podOOMView struct {
@@ -88,4 +90,47 @@ func podAgentOOM(podJSON []byte) (killed bool, finishedAt time.Time, memLimit *i
 		break
 	}
 	return true, finished, memLimit, nil
+}
+
+// podOOMSource is the row's source: a dead pod's OOMKilled status, not a
+// seat's end read.
+const podOOMSource = "pod-oom"
+
+// RecordPodOOM writes the seat's end row for a dead sandbox pod whose agent was
+// OOM-killed, appends it to the town's bead-peaks.jsonl, and reports whether it
+// wrote one. podJSON is `kubectl get pod -o json` output, read by podAgentOOM.
+// A pod that was not killed writes nothing and returns no error; a parser
+// refusal, a record seatFromRecord refuses, an empty town root, and a failed
+// append each return their error and write no row.
+func RecordPodOOM(townRoot string, rec session.SandboxRecord, podJSON []byte) (bool, error) {
+	seat, err := seatFromRecord(rec)
+	if err != nil {
+		return false, fmt.Errorf("pod oom: %w", err)
+	}
+	killed, endedAt, limit, err := podAgentOOM(podJSON)
+	if err != nil || !killed {
+		return false, err
+	}
+	if townRoot == "" {
+		return false, errors.New("pod oom: the town root is empty, so the row has no file to go to")
+	}
+	// The kernel killed the agent at its limit, so the peak is the limit; a pod
+	// whose limit does not read has no peak to state and writes 0.
+	var peak int64
+	if limit != nil {
+		peak = *limit
+	}
+	var started *string
+	if !rec.CreatedAt.IsZero() {
+		started = optionalString(rec.CreatedAt.UTC().Format(tsLayout))
+	}
+	kills := int64(1)
+	row := PeakRow{V: SchemaVersion, Bead: optionalString(seat.Bead), Rig: optionalString(seat.Rig),
+		Polecat: optionalString(seat.Polecat), Sandbox: seat.Name, StartedAt: started,
+		EndedAt: endedAt.UTC().Format(tsLayout), PeakMemBytes: peak, MemLimitBytes: limit,
+		OOMKills: &kills, Source: podOOMSource}
+	if err := appendSeatPeak(seatPeakMetricsDir(townRoot), row); err != nil {
+		return false, err
+	}
+	return true, nil
 }
