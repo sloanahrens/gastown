@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"testing"
 )
 
@@ -200,5 +201,51 @@ func TestWorkspaceDriftProbeUnreadableAnswer(t *testing.T) {
 	}
 	if observed != 0 {
 		t.Errorf("observed %d answers for an unreadable answer, want none", observed)
+	}
+}
+
+// TestWorkspaceDriftProbeDoErrorIsNoAnswer: a Do error is no answer, so Probe wraps
+// ErrProbeNoAnswer and keeps the client's error in the chain.
+func TestWorkspaceDriftProbeDoErrorIsNoAnswer(t *testing.T) {
+	t.Parallel()
+	transport := errors.New("connection refused")
+	probe := GatewayPusher{
+		URL:       "http://127.0.0.1:7440",
+		TokenFile: clientToken(t, "s3cret"),
+		HTTP:      doerFunc(func(*http.Request) (*http.Response, error) { return nil, transport }),
+	}
+	err := probe.Probe(context.Background())
+	if !errors.Is(err, ErrProbeNoAnswer) || !errors.Is(err, transport) {
+		t.Errorf("Probe() error = %v, want ErrProbeNoAnswer and the client's error", err)
+	}
+}
+
+// TestWorkspaceDriftProbeAnswerIsNotNoAnswer: an answer of any status, a missing
+// token file and an unreadable body are errors that do not wrap ErrProbeNoAnswer.
+func TestWorkspaceDriftProbeAnswerIsNotNoAnswer(t *testing.T) {
+	t.Parallel()
+	answer := func(status int, body string) doerFunc {
+		return func(*http.Request) (*http.Response, error) { return jsonResponse(status, body), nil }
+	}
+	tests := []struct {
+		name  string
+		token string
+		doer  doerFunc
+	}{
+		{"a 500 answer", clientToken(t, "s3cret"), answer(http.StatusInternalServerError, `{"code":"internal","message":"boom"}`)},
+		{"a 401 answer", clientToken(t, "s3cret"), answer(http.StatusUnauthorized, `{"code":"unauthorized","message":"bdgateway: the token is not known"}`)},
+		{"a missing token file", filepath.Join(t.TempDir(), "missing.token"), answer(http.StatusOK, `{}`)},
+		{"an unreadable body", clientToken(t, "s3cret"), func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: unreadableProbeBody{}}, nil
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			probe := GatewayPusher{URL: "http://127.0.0.1:7440", TokenFile: tt.token, HTTP: tt.doer}
+			if err := probe.Probe(context.Background()); err == nil || errors.Is(err, ErrProbeNoAnswer) {
+				t.Errorf("Probe() error = %v, want an error that does not wrap ErrProbeNoAnswer", err)
+			}
+		})
 	}
 }

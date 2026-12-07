@@ -106,6 +106,10 @@ var (
 	// than carry the file's content into the pushed tree, and a dangling link is
 	// refused rather than read as an absent file.
 	ErrLinkOutsideTown = errors.New("bdgateway: a symlink names nothing or resolves outside the town")
+	// ErrProbeNoAnswer is Probe's refusal when the HTTP client returned an error
+	// instead of an answer (connection refused, no endpoints, timeout). The cause
+	// stays wrapped beside it. An answer of any status is not this error.
+	ErrProbeNoAnswer = errors.New("bdgateway: the probe got no answer")
 )
 
 // HTTPDoer sends one request and returns its response. *http.Client is one; a
@@ -875,7 +879,7 @@ func (g GatewayPusher) Probe(ctx context.Context) error {
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := g.doer().Do(req)
 	if err != nil {
-		return fmt.Errorf("bdgateway: the gateway at %s did not answer the probe: %w", shown(redactedURL(g.effectiveURL(purposeRead))), err)
+		return fmt.Errorf("%w: the gateway at %s did not answer the probe: %w", ErrProbeNoAnswer, shown(redactedURL(g.effectiveURL(purposeRead))), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, pushResponseLimit))
