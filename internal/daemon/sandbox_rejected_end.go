@@ -4,7 +4,10 @@ import (
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/authorkind"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -67,6 +70,37 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) 
 		if _, err := h.ClearStaleHook(rig, name); err != nil {
 			h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot clear its claim after deleting its sandbox: %v", rig, name, err)
 		}
+		h.recordRejectedCleanStatus(rig, name)
+	}
+}
+
+// recordRejectedCleanStatus records clean as a rejected seat's cleanup status
+// once its sandbox is deleted (gt-e60dy6): a files-mode seat never records one,
+// so the reuse decision reads it cleanup-unknown. Clean is true because the
+// rejected head was pushed and submitted, and a files-mode gt done refuses
+// uncommitted work before its push, so the seat left no uncommitted work. It
+// writes no turn state (ClearClaim refuses one), keeps a status already
+// recorded, and builds no absent record (gt-zgl13s).
+func (h *patrolScanHost) recordRejectedCleanStatus(rig, name string) {
+	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
+	exists, err := intent.Exists(h.town(), seat)
+	var rec intent.Record
+	if err == nil && exists {
+		rec, err = intent.Read(h.town(), seat)
+	}
+	if err != nil {
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot read its intent record to record its cleanup status: %v", rig, name, err)
+		return
+	}
+	if !exists || rec.CleanupStatus != "" {
+		return
+	}
+	write := h.setCleanupStatus
+	if write == nil {
+		write = intent.SetCleanupStatus
+	}
+	if err := write(h.town(), seat, string(polecat.CleanupClean), patrolscan.Actor, h.d.clk().Now()); err != nil {
+		h.d.logger.Printf("patrol_scan: rejected seat %s/%s: cannot record its cleanup status in its intent record: %v", rig, name, err)
 	}
 }
 
