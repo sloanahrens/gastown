@@ -148,16 +148,14 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 	return lastRun.IsZero() || now.Sub(lastRun) >= maintenanceCycleGap
 }
 
-// runScheduledMaintenance serves the maintenance requests and runs the
-// catch-up gc a tick carries. A tick with no request starts no cycle, inside the
-// configured window or out of it: the reconciler starts one when a duty is due
-// (gt-usb54k), and such a tick runs only runUnrequestedTick. The stale-gc
-// alerts are settled before that, in the window and out of it
-// (maintenance_gc_stale.go); an archive-now request is served only after that
-// check. A request file from the update job runs a cycle at any hour and is
-// answered through its result file (maintenance_request.go). An archive-now
-// request runs only the history archive pass and answers it
-// (scheduled_maintenance_archive_request.go).
+// runScheduledMaintenance serves the maintenance requests. A tick with no
+// request starts no cycle, inside the configured window or out of it: the
+// reconciler starts one when a duty is due (gt-usb54k). The stale-gc alerts
+// are settled first, in the window and out of it (maintenance_gc_stale.go); an
+// archive-now request is served only after that check. A request file from the
+// update job runs a cycle at any hour and is answered through its result file
+// (maintenance_request.go). An archive-now request runs only the history
+// archive pass and answers it (scheduled_maintenance_archive_request.go).
 func (d *Daemon) runScheduledMaintenance() {
 	pc := d.patrol()
 	files := osRequestFiles{}
@@ -214,8 +212,8 @@ func (d *Daemon) runScheduledMaintenance() {
 	now := d.maintenance().now()
 
 	// The external-server answer is read once per tick, here, and every branch
-	// below takes this one answer: the gc gate, the backup's database list and
-	// the catch-up gc cannot disagree about where the Dolt server is.
+	// below takes this one answer, so the gc gate and the backup's database
+	// list cannot disagree about where the Dolt server is.
 	external, why := d.maintenance().gcExternal(d)
 	// The tick's database list is taken at most once: the stale-gc check and the
 	// gc cycle share it, so an external server is listed once per tick.
@@ -257,11 +255,10 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 
 	// A tick with no request starts no cycle, inside the configured window or
-	// out of it: the reconciler starts one when a duty is due (gt-usb54k), and
-	// the tick runs only the catch-up gc. A request runs the cycle at any time of
-	// day, so it skips the window and the gap since the last cycle.
+	// out of it: the reconciler starts one when a duty is due (gt-usb54k). A
+	// request runs the cycle at any time of day, so it skips the window and the
+	// gap since the last cycle.
 	if !requested {
-		d.runUnrequestedTick(now, external, window)
 		return
 	}
 
@@ -275,8 +272,9 @@ func (d *Daemon) runScheduledMaintenance() {
 
 	// A standby (the town ESTOP or a Waned Ring) starts no gc, but the
 	// night's backup still runs (startStandbyBackup). The window is consumed
-	// only once that backup ends, so the gc waits for the catch-up. A request
-	// is answered at once instead of being left to the job's timeout.
+	// only once that backup ends; the reconciler starts the gc when it is due
+	// and the standby lifts. A request is answered at once instead of being
+	// left to the job's timeout.
 	reason := d.standbyReason(now)
 	d.logStandby(&d.standbyMaintenance, "scheduled_maintenance", reason)
 	if reason != "" {
@@ -349,18 +347,6 @@ func (d *Daemon) runScheduledMaintenance() {
 	d.startMaintenanceGC(databases, windowEnd, requestedCycle, localDataDir)
 	if finished := d.maintenanceGCFinishedAt.Swap(0); finished != 0 {
 		d.lastMaintenanceRun = time.Unix(0, finished)
-	}
-}
-
-// runUnrequestedTick is the work of a tick that carries no request, inside the
-// window or outside it: for a database whose windows kept deferring, the gc
-// that never ran (gt-uux5b). A database with nothing else to do is a silent skip
-// (this fires every 5 minutes).
-func (d *Daemon) runUnrequestedTick(now time.Time, external bool, window string) {
-	// A malformed window also reads as "outside"; it must not enable the
-	// catch-up gc and hide that the window (and its gc) never runs.
-	if _, _, err := maintenanceWindowBounds(now, window); err == nil {
-		d.maybeCatchUpGC(now, external)
 	}
 }
 

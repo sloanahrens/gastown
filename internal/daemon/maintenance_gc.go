@@ -1197,8 +1197,7 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 // disk and copies nothing, so the tick's list can hold a database created
 // after it; gc'ing that one breaks the backup-first rule (gt-gd75is). The
 // backup step reports the databases it certified, so the check is over that
-// night's list alone: a backup from an earlier night is no coverage tonight,
-// and the catch-up's age rule (catchUpBackedUp) must not be applied here. A
+// night's list alone: a backup from an earlier night is no coverage tonight. A
 // database tonight's backup does not hold is logged and skipped; an empty list
 // to gc is a completed night, not a failure.
 func (d *Daemon) gcWindowBackedUp(databases, backedUp []string, dataDir string, localDataDir bool) maintenanceGCResult {
