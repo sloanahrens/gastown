@@ -2752,8 +2752,7 @@ func (d *Daemon) Run() (err error) {
 		scheduledMaintenanceTicker = time.NewTicker(interval)
 		scheduledMaintenanceChan = scheduledMaintenanceTicker.C
 		defer scheduledMaintenanceTicker.Stop()
-		window := maintenanceWindow(pc)
-		d.logger.Printf("Scheduled maintenance ticker started (check interval %v, window %s)", interval, window)
+		d.logger.Printf("Scheduled maintenance ticker started (check interval %v)", interval)
 	}
 
 	// Start the reconciler ticker unless the patrol is off:
