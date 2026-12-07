@@ -730,6 +730,195 @@ func TestOpenShellOpsDeleteOfAGoneSandboxCopiesNothingAndWarnsNothing(t *testing
 	}
 }
 
+// seatCopy is a save of the test seat over a copy an earlier delete made: ses-1.jsonl
+// holding "tttt" under the seat's folder, and the warnings the save logs.
+type seatCopy struct {
+	b        *openshellBackend
+	fake     *sandbox.Fake
+	copyDir  string
+	copied   string // the copy's ses-1.jsonl
+	archived string // where that transcript is archived
+	warnings []string
+}
+
+// newSeatCopy makes a seat copy over a backend whose exec fails with stderr when it
+// is set. Its listing answers nothing, so the failure alone decides what a save does.
+func newSeatCopy(t *testing.T, stderr string) *seatCopy {
+	t.Helper()
+	fake := &sandbox.Fake{}
+	if stderr != "" {
+		fake.Err = map[string]error{"exec": errors.New("exit status 1")}
+		fake.Stderr = map[string]string{"exec": stderr}
+	}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+	b.cli.Run = copyingRunner(fake, "", nil)
+	s := &seatCopy{b: b, fake: fake, copyDir: SandboxTranscriptCopyDir(b.townRoot, openshellTestRig, openshellTestPolecat)}
+	s.copied = filepath.Join(s.copyDir, seatFolder(), "ses-1.jsonl")
+	s.archived = filepath.Join(SandboxTranscriptArchiveDir(b.townRoot, openshellTestRig, openshellTestPolecat), "ses-1.jsonl")
+	b.warnf = func(format string, args ...any) { s.warnings = append(s.warnings, fmt.Sprintf(format, args...)) }
+	if err := errors.Join(os.MkdirAll(filepath.Dir(s.copied), 0o755), os.WriteFile(s.copied, []byte("tttt"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// save saves the test seat, whose record names a sandbox created at createdAt.
+func (s *seatCopy) save(createdAt time.Time) error {
+	return s.b.saveSeatTranscripts(SandboxRecord{Session: openshellTestSession, Rig: openshellTestRig, Polecat: openshellTestPolecat, CreatedAt: createdAt})
+}
+
+// seatGoneStderr is the failure a sandbox that is already deleted returns for the test seat.
+func seatGoneStderr() string {
+	return "sandbox not found: " + openshellTestSession
+}
+
+// writeCopyTime writes body as the time file at the root of the copy in copyDir.
+func writeCopyTime(t *testing.T, copyDir, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(copyDir, sandboxCreatedMarker), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSaveSeatTranscriptsKeepsTheCopyOfAGoneSandbox(t *testing.T) {
+	t.Parallel()
+	s := newSeatCopy(t, seatGoneStderr())
+	writeCopyTime(t, s.copyDir, seatBase.Format(time.RFC3339Nano))
+	if err := s.save(seatBase); err != nil {
+		t.Fatalf("saveSeatTranscripts = %v, want a sandbox that is gone to save as success", err)
+	}
+	if body, err := os.ReadFile(s.copied); err != nil || string(body) != "tttt" {
+		t.Errorf("copy = %q, %v, want the copy of this sandbox left in place", body, err)
+	}
+	if _, err := os.Stat(s.archived); !os.IsNotExist(err) {
+		t.Errorf("copy archived for a sandbox that is gone: stat err = %v", err)
+	}
+}
+
+func TestSaveSeatTranscriptsClearsAnotherSandboxesCopy(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		createdAt time.Time
+		// timeBody is the copy's time file. "" leaves no file, and timeDir makes a
+		// directory at its path, which cannot be read as a time.
+		timeBody string
+		timeDir  bool
+	}{
+		{name: "another time", createdAt: seatBase, timeBody: seatBase.Add(-time.Hour).Format(time.RFC3339Nano)},
+		{name: "no time file", createdAt: seatBase},
+		{name: "unreadable time file", createdAt: seatBase, timeDir: true},
+		{name: "zero time", createdAt: time.Time{}, timeBody: time.Time{}.Format(time.RFC3339Nano)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newSeatCopy(t, seatGoneStderr())
+			switch {
+			case tc.timeDir:
+				if err := os.MkdirAll(filepath.Join(s.copyDir, sandboxCreatedMarker), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case tc.timeBody != "":
+				writeCopyTime(t, s.copyDir, tc.timeBody)
+			}
+			if err := s.save(tc.createdAt); err != nil {
+				t.Fatalf("saveSeatTranscripts = %v, want a sandbox that is gone to save as success", err)
+			}
+			if _, err := os.Stat(s.copied); !os.IsNotExist(err) {
+				t.Errorf("copy left in place for another sandbox: stat err = %v", err)
+			}
+			if body, err := os.ReadFile(s.archived); err != nil || string(body) != "tttt" {
+				t.Errorf("archive = %q, %v, want the other sandbox's copy archived", body, err)
+			}
+		})
+	}
+}
+
+func TestSaveSeatTranscriptsClearsTheCopyOnAFailedListing(t *testing.T) {
+	t.Parallel()
+	s := newSeatCopy(t, "gateway unreachable")
+	// The copy is this sandbox's, yet a listing that fails for another reason still clears it.
+	writeCopyTime(t, s.copyDir, seatBase.Format(time.RFC3339Nano))
+	err := s.save(seatBase)
+	if err == nil || !strings.Contains(err.Error(), "listing its transcripts") {
+		t.Fatalf("saveSeatTranscripts = %v, want the failed listing returned", err)
+	}
+	if _, err := os.Stat(s.copied); !os.IsNotExist(err) {
+		t.Errorf("copy left in place by a failed listing: stat err = %v", err)
+	}
+	if body, err := os.ReadFile(s.archived); err != nil || string(body) != "tttt" {
+		t.Errorf("archive = %q, %v, want the previous copy archived", body, err)
+	}
+}
+
+func TestSaveSeatTranscriptsReplacesAnOlderCopy(t *testing.T) {
+	t.Parallel()
+	s := newSeatCopy(t, "")
+	newer := seatRemote("ses-2.jsonl")
+	s.b.cli.Run = copyingRunner(s.fake, listingLine(newer, seatBase, 4), map[string]string{newer: "nnnn"})
+	if err := s.save(seatBase); err != nil {
+		t.Fatalf("saveSeatTranscripts = %v", err)
+	}
+	if body, err := os.ReadFile(s.archived); err != nil || string(body) != "tttt" {
+		t.Errorf("archive = %q, %v, want the older copy archived", body, err)
+	}
+	if _, err := os.Stat(s.copied); !os.IsNotExist(err) {
+		t.Errorf("older transcript left in the copy: stat err = %v", err)
+	}
+	if body, err := os.ReadFile(filepath.Join(s.copyDir, seatFolder(), "ses-2.jsonl")); err != nil || string(body) != "nnnn" {
+		t.Errorf("copy = %q, %v, want the new transcript", body, err)
+	}
+	if body, err := os.ReadFile(filepath.Join(s.copyDir, sandboxCreatedMarker)); err != nil || string(body) != seatBase.Format(time.RFC3339Nano) {
+		t.Errorf("creation time = %q, %v, want the new sandbox's", body, err)
+	}
+}
+
+func TestSaveSeatTranscriptsWarnsAFailedTimeFile(t *testing.T) {
+	t.Parallel()
+	s := newSeatCopy(t, "")
+	newer := seatRemote("ses-2.jsonl")
+	inner := copyingRunner(s.fake, listingLine(newer, seatBase, 4), map[string]string{newer: "nnnn"})
+	s.b.cli.Run = func(ctx context.Context, argv []string, stdin []byte, env []string) ([]byte, []byte, error) {
+		out, errOut, err := inner(ctx, argv, stdin, env)
+		if slices.Contains(argv, "download") && err == nil {
+			// The time file is a file at the copy's root, so a directory there cannot be written over.
+			if merr := os.MkdirAll(filepath.Join(s.copyDir, sandboxCreatedMarker), 0o755); merr != nil {
+				t.Fatal(merr)
+			}
+		}
+		return out, errOut, err
+	}
+	if err := s.save(seatBase); err != nil {
+		t.Fatalf("saveSeatTranscripts = %v, want a time file that cannot be written to warn, not fail the copy", err)
+	}
+	if !warningSays(s.warnings, "recording its creation time") {
+		t.Errorf("warnings = %q, want the time file that could not be written named", s.warnings)
+	}
+	if body, err := os.ReadFile(filepath.Join(s.copyDir, seatFolder(), "ses-2.jsonl")); err != nil || string(body) != "nnnn" {
+		t.Errorf("copy = %q, %v, want the new copy kept", body, err)
+	}
+}
+
+func TestSaveSeatTranscriptsWarnsAFailedArchiveOfAnotherCopy(t *testing.T) {
+	t.Parallel()
+	s := newSeatCopy(t, seatGoneStderr())
+	// A plain file where the seat's archive directory goes makes the archive of the copy fail.
+	archiveDir := filepath.Dir(s.archived)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(archiveDir), 0o755), os.WriteFile(archiveDir, []byte("x"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.save(seatBase); err != nil {
+		t.Fatalf("saveSeatTranscripts = %v, want a failed archive of another sandbox's copy to warn, not fail", err)
+	}
+	if !warningSays(s.warnings, "archiving the previous transcript copy failed") {
+		t.Errorf("warnings = %q, want the failed archive named", s.warnings)
+	}
+	if _, err := os.Stat(s.copyDir); !os.IsNotExist(err) {
+		t.Errorf("copy left in place after a failed archive: stat err = %v", err)
+	}
+}
+
 // writeSeatRecord writes the test seat's record with the time its sandbox was
 // created, which is when the seat started.
 func writeSeatRecord(t *testing.T, b *openshellBackend, createdAt time.Time) {

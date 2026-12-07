@@ -39,6 +39,11 @@ const sandboxTranscriptKeep = 7 * 24 * time.Hour
 // short. It holds how many transcripts the cap left out.
 const sandboxTranscriptMarker = "skipped-by-cap"
 
+// sandboxCreatedMarker names the file at the root of a copy that holds the creation
+// time of the sandbox the copy was downloaded from. A seat's name is reused by its
+// later sandboxes, so the time is what ties a copy to one sandbox.
+const sandboxCreatedMarker = "sandbox-created"
+
 // sandboxListing prints "<mtime> <size> <path>" for each transcript under the
 // projects directory. find does not follow symlinks, and -type f skips them, so
 // a link in the sandbox is never copied.
@@ -137,6 +142,15 @@ func (b *openshellBackend) saveSeatTranscripts(rec SandboxRecord) error {
 		return nil
 	}
 	dest := SandboxTranscriptCopyDir(b.townRoot, rec.Rig, rec.Polecat)
+	// The listing has its own timeout, so the download's starts after the local archive and prune below.
+	listCtx, cancelList := context.WithTimeout(context.Background(), sandboxDownloadTimeout)
+	listed, listErr := b.ListSeatTranscripts(listCtx, rec)
+	cancelList()
+	gone := isSandboxNotFound(listErr)
+	// A gone sandbox has no transcripts to copy, so its copy stays only when an earlier delete made it from this sandbox.
+	if gone && copiedFromSandbox(dest, rec.CreatedAt) {
+		return nil
+	}
 	// The previous copy is archived before the prune, which would otherwise delete it unarchived.
 	if err := archiveCopiedTranscripts(dest, SandboxTranscriptArchiveDir(b.townRoot, rec.Rig, rec.Polecat)); err != nil {
 		b.warn("sandbox %s: archiving the previous transcript copy failed, so the transcripts it did not archive are cleared with it: %v", rec.Session, err)
@@ -152,29 +166,51 @@ func (b *openshellBackend) saveSeatTranscripts(rec SandboxRecord) error {
 	if err := os.RemoveAll(dest); err != nil {
 		return fmt.Errorf("sandbox %s: clearing its transcript copy failed, so it is not copied: %w", rec.Session, err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sandboxDownloadTimeout)
-	defer cancel()
-	listed, err := b.ListSeatTranscripts(ctx, rec)
-	if isSandboxNotFound(err) {
-		// A sandbox that is already gone has no transcripts to copy.
+	if gone {
 		return nil
 	}
-	if err != nil {
-		return fmt.Errorf("sandbox %s: copying its transcripts out failed, so its seat end cannot read them: %w", rec.Session, err)
+	if listErr != nil {
+		return fmt.Errorf("sandbox %s: copying its transcripts out failed, so its seat end cannot read them: %w", rec.Session, listErr)
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return fmt.Errorf("sandbox %s: creating its transcript copy failed, so it is not copied: %w", rec.Session, err)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), sandboxDownloadTimeout)
+	defer cancel()
 	skipped, err := b.downloadSeatTranscripts(ctx, rec, listed, dest)
 	if err != nil {
 		// A partial copy would read as the seat's whole transcript set.
 		err = errors.Join(err, os.RemoveAll(dest))
 		return fmt.Errorf("sandbox %s: copying its transcripts out failed, so its seat end cannot read them: %w", rec.Session, err)
 	}
+	if err := writeSandboxCreatedAt(dest, rec.CreatedAt); err != nil {
+		b.warn("sandbox %s: recording its creation time in its transcript copy failed, so a later delete of a gone sandbox archives this copy: %v", rec.Session, err)
+	}
 	if skipped > 0 {
 		b.warn("sandbox %s: its transcript copy stopped at the %d-byte cap, so %d older files were left out", rec.Session, b.capLimit(), skipped)
 	}
 	return nil
+}
+
+// copiedFromSandbox reports whether the copy in dest was downloaded from the sandbox
+// created at createdAt: its time file reads createdAt, and createdAt is set. A copy
+// with no time file, an unreadable one, or one from another time is not, so the
+// caller archives it rather than keep a copy that may be another sandbox's.
+func copiedFromSandbox(dest string, createdAt time.Time) bool {
+	if createdAt.IsZero() {
+		return false
+	}
+	raw, err := os.ReadFile(filepath.Join(dest, sandboxCreatedMarker))
+	if err != nil {
+		return false
+	}
+	got, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(raw)))
+	return err == nil && got.Equal(createdAt)
+}
+
+// writeSandboxCreatedAt writes createdAt at the root of the copy in dest, in RFC3339Nano.
+func writeSandboxCreatedAt(dest string, createdAt time.Time) error {
+	return os.WriteFile(filepath.Join(dest, sandboxCreatedMarker), []byte(createdAt.Format(time.RFC3339Nano)), 0o644)
 }
 
 // capLimit is the most a seat's transcript copy keeps, in bytes.
