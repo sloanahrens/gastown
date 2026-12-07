@@ -49,9 +49,7 @@ type Answer struct {
 	PlanSHA256 string    `json:"plan_sha256"`
 	Detail     string    `json:"detail"`
 	At         time.Time `json:"at"`
-	// Err is the failed step's own error, kept out of the answer file because
-	// the file is world readable and Err may carry what the step handled; the
-	// serving command prints it to the runner's own log instead (gt-8ghj5q).
+	// Err is the failed step's own error, kept out of the world-readable file (gt-8ghj5q).
 	Err error `json:"-"`
 }
 

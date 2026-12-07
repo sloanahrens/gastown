@@ -244,9 +244,7 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	if err := os.Rename(path, filepath.Join(done, name)); err != nil {
 		return fmt.Errorf("moving the request %s into %s: %w", path, done, err)
 	}
-	// The answer file is world readable and holds fixed detail, so the failed
-	// step's own error goes to the command's output, which launchd writes to
-	// the runner's 0700 log (gt-8ghj5q). oneLine keeps it to one line.
+	// The answer file is world readable, so the step's error goes to the runner's log (gt-8ghj5q).
 	if answer.Err != nil {
 		if _, err := fmt.Fprintf(env.out, "deployer: request %s failed: %s\n", req.ID, oneLine(answer.Err.Error())); err != nil {
 			return fmt.Errorf("printing the failed step's reason for the request %s: %w", req.ID, err)

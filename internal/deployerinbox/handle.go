@@ -155,9 +155,7 @@ const (
 	detailRollbackFailed = "the rollback failed"
 )
 
-// answerFailed records that a step errored and nothing further ran. The detail
-// is fixed text and cause rides outside the answer file, where serve prints it
-// to the runner's log (gt-8ghj5q).
+// answerFailed records that a step errored and nothing further ran (gt-8ghj5q).
 func answerFailed(answer Answer, detail string, cause error) Answer {
 	answer.Status = StatusFailed
 	answer.Detail = detail

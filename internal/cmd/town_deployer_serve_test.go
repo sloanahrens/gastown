@@ -22,12 +22,14 @@ const (
 	servePlan    = "2026-11-19-first"
 )
 
-// serveFakeSteps counts the plan steps Handle runs; the plan kind reaches no
-// other step, so any other call panics on the nil embedded interface.
+// serveFakeSteps counts the plan steps Handle runs. Apply and rollback also reach a record that
+// verifies at serveClock; any other call panics on the nil embedded interface.
 type serveFakeSteps struct {
 	deployerinbox.Steps
-	calls   int
-	planErr error
+	calls       int
+	planErr     error
+	applyErr    error
+	rollbackErr error
 }
 
 func (f *serveFakeSteps) Plan(_ context.Context, _ string) (clusterapproval.Plan, error) {
@@ -40,6 +42,19 @@ func (f *serveFakeSteps) Plan(_ context.Context, _ string) (clusterapproval.Plan
 
 func (f *serveFakeSteps) WriteProposal(context.Context, string, []byte, string) error {
 	return nil
+}
+
+func (f *serveFakeSteps) ReadRecord(context.Context, string) (clusterapproval.Record, error) {
+	return clusterapproval.Record{Act: clusterapproval.ActApplyPlan, Cluster: clusterapproval.ClusterControl, PlanSHA256: strings.Repeat("a1", 32), ApprovedAt: serveClock().Add(-time.Minute), ExpiresAt: serveClock().Add(time.Minute)}, nil
+}
+func (f *serveFakeSteps) LiveVersions(context.Context, clusterapproval.Plan) (map[string]string, error) {
+	return nil, nil
+}
+func (f *serveFakeSteps) Apply(context.Context, string, clusterapproval.Plan, map[string]string) error {
+	return f.applyErr
+}
+func (f *serveFakeSteps) Rollback(context.Context, string, clusterapproval.Plan) error {
+	return f.rollbackErr
 }
 
 // newServeTestDirs makes the inbox, the answers directory and <state>/done
@@ -363,36 +378,50 @@ func TestTownDeployerServeOnceFails(t *testing.T) {
 	}
 }
 
-// TestTownDeployerServePrintsFailedReason: a failed step's own error goes to the
-// command's output as one line naming the request, and the world-readable
-// answer file keeps only the fixed detail (gt-8ghj5q).
+// TestTownDeployerServePrintsFailedReason: a failed step's error reaches the output, not the file (gt-8ghj5q).
 func TestTownDeployerServePrintsFailedReason(t *testing.T) {
 	t.Parallel()
-	inbox, answers, state := newServeTestDirs(t)
-	writeServeRequest(t, inbox, serveOlderID)
 	// Token-shaped, so the answer file is held to carrying none of it.
 	cause := "kubectl: " + "AK" + "IA" + strings.Repeat("Q", 16)
-	var out bytes.Buffer
-	env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{planErr: errors.New(cause)}, now: serveClock, out: &out}
+	for _, tc := range []struct {
+		kind   string
+		steps  *serveFakeSteps
+		detail string
+	}{
+		{deployerinbox.KindPlan, &serveFakeSteps{planErr: errors.New(cause)}, "the plan step failed"},
+		{deployerinbox.KindApply, &serveFakeSteps{applyErr: errors.New(cause)}, "the apply failed"},
+		{deployerinbox.KindRollback, &serveFakeSteps{rollbackErr: errors.New(cause)}, "the rollback failed"},
+	} {
+		tc := tc
+		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
+			inbox, answers, state := newServeTestDirs(t)
+			data := `{"id":"` + serveOlderID + `","kind":"` + tc.kind + `","plan":"` + servePlan + `"}`
+			if err := os.WriteFile(filepath.Join(inbox, serveOlderID+".json"), []byte(data), 0o644); err != nil {
+				t.Fatalf("writing the request %s: %v", serveOlderID, err)
+			}
+			var out bytes.Buffer
+			env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: tc.steps, now: serveClock, out: &out}
 
-	if err := runTownDeployerServeIn(context.Background(), env); err != nil {
-		t.Fatalf("runTownDeployerServeIn = %v, want the failed answer written and moved", err)
-	}
+			if err := runTownDeployerServeIn(context.Background(), env); err != nil {
+				t.Fatalf("runTownDeployerServeIn = %v, want the failed answer written and moved", err)
+			}
 
-	answerPath := filepath.Join(answers, serveOlderID+".json")
-	wantOut := "deployer: request " + serveOlderID + " failed: " + cause + "\n" +
-		"id: " + serveOlderID + "\nstatus: failed\nanswer: " + answerPath + "\n"
-	if out.String() != wantOut {
-		t.Errorf("the command printed %q, want %q", out.String(), wantOut)
-	}
-	got, err := os.ReadFile(answerPath)
-	if err != nil {
-		t.Fatalf("reading the answer: %v", err)
-	}
-	// The fixed fields alone, so a key added for the error would differ.
-	want := `{"id":"` + serveOlderID + `","status":"failed","plan_sha256":"","detail":"the plan step failed","at":"2026-11-19T18:15:00Z"}`
-	if string(got) != want {
-		t.Errorf("the answer file is %s, want %s: the step's error never enters the file", got, want)
+			answerPath := filepath.Join(answers, serveOlderID+".json")
+			wantOut := "deployer: request " + serveOlderID + " failed: " + cause + "\nid: " + serveOlderID + "\nstatus: failed\nanswer: " + answerPath + "\n"
+			if out.String() != wantOut {
+				t.Errorf("the command printed %q, want %q", out.String(), wantOut)
+			}
+			got, err := os.ReadFile(answerPath)
+			if err != nil {
+				t.Fatalf("reading the answer: %v", err)
+			}
+			// The fixed fields alone, so a key added for the error would differ.
+			want := `{"id":"` + serveOlderID + `","status":"failed","plan_sha256":"","detail":"` + tc.detail + `","at":"2026-11-19T18:15:00Z"}`
+			if string(got) != want {
+				t.Errorf("the answer file is %s, want %s: the step's error never enters the file", got, want)
+			}
+		})
 	}
 }
 
