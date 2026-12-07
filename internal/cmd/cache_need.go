@@ -19,7 +19,8 @@ const cacheNeedTailRuns = 10000
 
 // cacheNeedJobs are the cache trims the table reports, in table order.
 var cacheNeedJobs = []string{
-	"sweep_cache_trim", "ci_cache_trim:ci-gocache", "ci_cache_trim:ci-gomod", "ci_cache_trim:ci-npm",
+	"sweep_cache_trim", "ci_cache_trim:ci-gocache", "ci_gocacheprog_store",
+	"ci_cache_trim:ci-gomod", "ci_cache_trim:ci-npm",
 }
 
 var cacheCmd = newCacheCmd(cacheNeedRealDeps())
