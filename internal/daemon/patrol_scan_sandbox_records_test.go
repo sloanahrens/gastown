@@ -154,11 +154,13 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 		return os.WriteFile(filepath.Join(dir, "result.json"), []byte(recordReapResult), 0o600)
 	}
 	if !o.noDeleter {
-		r.host.sandboxDeleter = func(_ string, rec session.SandboxRecord) error {
+		deleter := func(_ string, rec session.SandboxRecord) error {
 			r.order = append(r.order, "delete")
 			r.deleterCalls = append(r.deleterCalls, rec.Session)
 			return o.deleterErr
 		}
+		r.host.sandboxDeleter = deleter
+		r.host.sandboxSubmittedDeleter = deleter
 	}
 	return r
 }
@@ -527,7 +529,8 @@ func TestPatrolScanSandboxRecordsYoungRecordIsLeftAlone(t *testing.T) {
 
 // A young record whose seat has ended is judged inside the grace: a record one
 // minute old, with no live session and its ended marker set, applies its hooked
-// seat's outbox in that walk, as an old record does (gt-6eb78g).
+// seat's outbox and deletes the submitted seat's sandbox in that walk, as an old
+// record does (gt-6eb78g).
 func TestPatrolScanSandboxRecordsYoungEndedHookedSeatOutboxIsApplied(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
@@ -541,8 +544,8 @@ func TestPatrolScanSandboxRecordsYoungEndedHookedSeatOutboxIsApplied(t *testing.
 	if !strings.Contains(issue.Notes, land.ReadyNoteMarker) || !beads.HasLabel(issue, land.LabelReadyToLand) {
 		t.Errorf("bead notes = %q, labels = %v: want the seat's %s block and %s label", issue.Notes, issue.Labels, land.ReadyNoteMarker, land.LabelReadyToLand)
 	}
-	if len(r.deleterCalls) != 0 || !r.recorded() {
-		t.Errorf("deleted %v, record kept = %v: the seat still hooks its bead, so the sandbox and record stay", r.deleterCalls, r.recorded())
+	if len(r.deleterCalls) != 1 || r.recorded() {
+		t.Errorf("deleted %v, record kept = %v: a submitted seat's sandbox and record are deleted at submission", r.deleterCalls, r.recorded())
 	}
 }
 
@@ -2205,10 +2208,8 @@ func TestPatrolScanKeptRecordNoSandboxLockedReadErrorLogsOnce(t *testing.T) {
 	}
 }
 
-// A held, ended sandbox whose seat still hooks its bead has the seat's outbox
-// applied to that bead before the seat is kept: the bead gets its READY TO LAND
-// block and ready label, the record stays and nothing is deleted (gt-nlauy8,
-// gt-soi3ie).
+// A held, ended sandbox whose seat still hooks its bead has its outbox applied,
+// then its sandbox and record deleted at submission, keeping the hook (gt-6lzzae).
 func TestPatrolScanSandboxRecordsHookedSeatOutboxIsApplied(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
@@ -2225,44 +2226,33 @@ func TestPatrolScanSandboxRecordsHookedSeatOutboxIsApplied(t *testing.T) {
 	if !beads.HasLabel(issue, land.LabelReadyToLand) {
 		t.Errorf("bead labels = %v, want %s", issue.Labels, land.LabelReadyToLand)
 	}
-	if !r.recorded() {
-		t.Error("the record was removed although the seat still hooks its bead")
+	if len(r.deleterCalls) != 1 || r.recorded() {
+		t.Errorf("deleted %v, record kept = %v: a submitted seat's sandbox and record are deleted at submission", r.deleterCalls, r.recorded())
 	}
-	if len(r.deleterCalls) != 0 {
-		t.Errorf("the sandbox was deleted (%v) although the seat still hooks its bead", r.deleterCalls)
-	}
-	if want := "hook_bead=" + endBead + " is still set"; !strings.Contains(r.logs.String(), want) {
-		t.Errorf("log = %q, want it to name %q", r.logs.String(), want)
+	seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "capable"}
+	if rec, err := intent.Read(r.town, seat); err != nil || rec.WorkBead != endBead {
+		t.Errorf("the seat's hook = %q, err = %v: a submitted seat keeps its hook on %q", rec.WorkBead, err, endBead)
 	}
 }
 
-// The patrol's own end of a held, ended sandbox whose seat still hooks a bead
-// copies the outbox and applies it to that hook, keeping the seat with the
-// hook reason. The rejection's end, which names a rejected bead, does neither
-// (gt-bjyfgz).
-func TestPatrolScanEndKeepsAndAppliesAHookedSeat(t *testing.T) {
+// A held, ended sandbox whose submitted-seat end keeps it leaves the sandbox
+// and its record with today's hook reason (gt-6lzzae).
+func TestPatrolScanSubmittedSeatEndKeeps(t *testing.T) {
 	t.Parallel()
-	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
+	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead, deleterErr: errors.New("gateway refused")})
 	seedEndedSeatBead(t, r)
 	endedSeatOutboxCopy(r, endedSeatSubmission(), "the seat's note\n")
 	r.host.patrolScanSandboxRecords()
-	// endedSeatOutboxCopy stands in for the fixture's counting copy, so the copy
-	// is proved by the file it wrote.
-	if _, err := os.Stat(filepath.Join(session.SandboxOutboxCopyDir(r.town, "gastown", "capable"), seatOutboxResultFile)); err != nil {
-		t.Errorf("the outbox was not copied to the host: %v", err)
+	if !r.recorded() {
+		t.Error("the record was removed although the submitted seat's end kept the sandbox")
 	}
-	issue, err := r.agents.Show(endBead)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(issue.Notes, land.ReadyNoteMarker) || !beads.HasLabel(issue, land.LabelReadyToLand) {
-		t.Errorf("bead notes = %q, labels = %v: want the seat's %s block and %s label", issue.Notes, issue.Labels, land.ReadyNoteMarker, land.LabelReadyToLand)
-	}
-	if len(r.deleterCalls) != 0 || !r.recorded() {
-		t.Errorf("deleted %v, record kept = %v: the seat still hooks its bead, so the sandbox and record stay", r.deleterCalls, r.recorded())
-	}
-	if want := "hook_bead=" + endBead + " is still set"; !strings.Contains(r.logs.String(), want) {
-		t.Errorf("log = %q, want it to name %q", r.logs.String(), want)
+	for _, want := range []string{
+		"its submitted seat's end keeps the sandbox: its sandbox is not deleted: gateway refused",
+		"hook_bead=" + endBead + " is still set",
+	} {
+		if !strings.Contains(r.logs.String(), want) {
+			t.Errorf("log = %q, want it to contain %q", r.logs.String(), want)
+		}
 	}
 }
 
@@ -2342,7 +2332,8 @@ func TestPatrolScanSandboxRecordsHookedSeatSecondPassWritesNothingAgain(t *testi
 }
 
 // A hook a landing rejected ends as the rejection's end does: copy once, delete,
-// remove the record. A hook the seat works on keeps it; an unreadable one copies nothing (gt-dd66pj).
+// remove the record. A hook the seat submitted is applied and its sandbox
+// deleted at submission; an unreadable one copies nothing (gt-dd66pj).
 func TestPatrolScanEndFreesARejectedHook(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2355,7 +2346,7 @@ func TestPatrolScanEndFreesARejectedHook(t *testing.T) {
 		wantLog                 string
 	}{
 		{"open unassigned rework bead frees the seat", "open", "", []string{land.LabelRework}, nil, 1, 1, false, false, ""},
-		{"hooked by the seat keeps it and applies its outbox", "hooked", "gastown/polecats/capable", nil, nil, 1, 0, true, true, "hook_bead=" + endBead + " is still set"},
+		{"hooked by the seat is applied and deleted at submission", "hooked", "gastown/polecats/capable", nil, nil, 1, 1, false, true, "deleted its sandbox at submission"},
 		{"unreadable hook keeps the seat with nothing copied", "open", "", []string{land.LabelRework}, errors.New("connection refused"), 0, 0, true, false, "cannot read its hook bead"},
 	}
 	for _, tt := range tests {

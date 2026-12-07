@@ -88,8 +88,8 @@ func (b *gatewayAskBudget) takeDrop() bool {
 // A sandbox the gateway still has is held: its seat ended and its sandbox stays
 // up for the hold, with an ended marker in it (gt-yck7hz). Such a record is
 // ended here only when no live session answers to its name and the sandbox says
-// its marker is set, and then through the record deleter, which copies the
-// seat's transcripts before it deletes the sandbox. The delete and the record's
+// its marker is set, and then through a deleter, which copies the seat's
+// transcripts before it deletes the sandbox. The delete and the record's
 // removal run under the seat lock the landing's own end takes, and the record is
 // re-read under it, so the landing and this pass cannot both delete one sandbox
 // (gt-0vb2fy). A marker that is absent, an exec that fails, a deleter that
@@ -489,12 +489,15 @@ func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.Sandbox
 // "" when the sandbox is deleted. Every answer short of a set marker, every
 // failure, and a binary with no deleter linked keep the sandbox and its record,
 // so a seat still starting or crashed is never deleted here. With copyOutbox,
-// the patrol's own path, a seat whose intent record still hooks a bead, or
-// whose intent record cannot be read, keeps the sandbox and its record as well
-// (gt-oxahwh), unless its hook names rejectedBead, the bead a rejected landing
-// left the seat hooked to (gt-hcccy1): that seat is ended as one with no hook.
-// An empty rejectedBead keeps a hook no landing rejected (gt-dd66pj). caller labels the
-// delete it logs, since both the record pass and the landing's end call it.
+// the patrol's own path, a seat whose intent record still hooks a bead copies
+// its outbox and applies it. Once the apply succeeds, the submitted-seat end
+// deletes the sandbox and its record when the hooked bead wears
+// gt:ready-to-land (gt-6lzzae), keeping the seat's hook for the landing. A
+// failed copy or apply, an end that keeps, and an unreadable record keep both
+// (gt-oxahwh). A hook naming rejectedBead, the bead a rejected landing left the
+// seat on, is ended as one with no hook (gt-hcccy1); an empty rejectedBead keeps
+// a hook no landing rejected (gt-dd66pj). caller labels the delete it logs,
+// since both the record pass and the landing's end call it.
 func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool, rejectedBead string) string {
 	ended, err := h.sandboxEndedMarkerSet(rec.Gateway, name)
 	if err != nil {
@@ -538,15 +541,21 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 			// lands, and a file-mode seat's submission reaches the bead only by this
 			// apply: without it the bead never gets its ready-to-land label and the
 			// scan restarts the seat as dead (gt-soi3ie, gt-jzn2z4). The caller
-			// holds the seat lock (endHeldSandbox), as the landing's end does. The
-			// apply's reason is logged by gt-1r2ey0; the sandbox and the record are
-			// kept either way. A rejection's end holds the rejected run's sandbox,
-			// whose outbox belongs to the rejected bead, not to the bead this seat
-			// now hooks, so only the patrol's own end (no rejected bead) applies it
-			// (gt-bjyfgz).
+			// holds the seat lock (endHeldSandbox), as the landing's end does. Once
+			// the apply succeeds, the submitted-seat end deletes the sandbox and its
+			// record at submission and the hook stays (gt-6lzzae); a failed copy or
+			// apply, and an end that keeps, keep both (gt-1r2ey0). A rejection's end
+			// holds the rejected run's sandbox, whose outbox belongs to the rejected
+			// bead, not to the bead this seat now hooks, so only the patrol's own
+			// end (no rejected bead) applies it (gt-bjyfgz).
 			if rejectedBead == "" {
 				if reason := h.applyEndedSeatOutbox(rec, fields.HookBead); reason != "" {
 					h.d.logger.Printf("patrol_scan: sandbox record %s: its ended seat's outbox is not applied: %s", name, reason)
+				} else if keep := h.submittedSeatEnd(rec, fields.HookBead, h.submittedSeatDeleter()); keep != "" {
+					// The submitted seat's sandbox goes before its landing (gt-6lzzae).
+					h.d.logger.Printf("patrol_scan: sandbox record %s: its submitted seat's end keeps the sandbox: %s", name, keep)
+				} else {
+					return ""
 				}
 			}
 			return "hook_bead=" + fields.HookBead + " is still set"
@@ -677,6 +686,19 @@ func (h *patrolScanHost) stoppedCleanupKeep(rig, name string, landing sandboxSea
 // <missing> (gt-nb2xnw).
 func stoppedUnsafeCleanupReason(status polecat.CleanupStatus) string {
 	return "cleanup_status=" + orMissing(status) + ": unpushed or unrecorded work keeps the seat"
+}
+
+// submittedSeatDeleter is the deleter a submitted seat's sandbox is deleted
+// through: the seam when set, else session.SandboxDeleterStoppingOnCopyFailure,
+// or nil when the binary linked no deleter.
+func (h *patrolScanHost) submittedSeatDeleter() func(townRoot string, rec session.SandboxRecord) error {
+	if h.sandboxSubmittedDeleter != nil {
+		return h.sandboxSubmittedDeleter
+	}
+	if h.noSandboxDeleterLinked {
+		return nil
+	}
+	return session.SandboxDeleterStoppingOnCopyFailure
 }
 
 // recordDeleter is the record deleter a held sandbox is deleted through: the
