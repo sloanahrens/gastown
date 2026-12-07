@@ -1426,8 +1426,9 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		d.gatewayUnreachable.mu.Unlock()
 		s.gatewayUnreachable = &d.gatewayUnreachable
 		// The workspace-push collector reads the reconcile loop's last push
-		// outcome. The loop runs only with a gateway, so a daemon without one
-		// raises nothing (gt-jpu1s0).
+		// outcome. workspaceDrift is set only when startWorkspaceReconcile starts
+		// the loop, which also needs the workspace_reconcile patrol enabled; when
+		// it is nil the collector stays nil and raises nothing (gt-jpu1s0).
 		if d.workspaceDrift != nil {
 			s.workspacePush = &d.workspaceDrift.push
 		}

@@ -231,9 +231,13 @@ func runWorkspaceReconcile(ctx context.Context, clk clockwork.Clock, interval fu
 	// an absent refusal, so it starts the absent floor.
 	pushNow := func(absent bool) {
 		hash, err := push(bdgateway.AsOwnPush(ctx), townRoot)
-		// The loop's own push's error, or none when it stored, is what the
-		// bd_gateway.workspace_push collector raises and clears (gt-jpu1s0).
-		drift.push.record(err)
+		// The loop's own push's outcome is what the bd_gateway.workspace_push
+		// collector raises and clears (gt-jpu1s0). A push that shutdown cancelled
+		// records nothing, so the collector keeps the last outcome and a restart
+		// raises no item.
+		if err == nil || ctx.Err() == nil {
+			drift.push.record(err)
+		}
 		if err != nil {
 			logf("Workspace reconcile: the bd gateway's workspace was not updated; retrying at the next tick: %v", err)
 		} else {

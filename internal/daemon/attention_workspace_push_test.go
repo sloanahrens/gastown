@@ -3,6 +3,9 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
+	"reflect"
 	"testing"
 	"time"
 
@@ -100,5 +103,89 @@ func TestWorkspacePushWiring(t *testing.T) {
 	f.d.workspaceDrift.push.record(nil)
 	if _, ok := attention.Find(f.tick(t, refusalsTick.Add(time.Minute)), attention.RuleBDGatewayWorkspacePush); ok {
 		t.Fatal("a good push left the bd_gateway.workspace_push item standing")
+	}
+}
+
+// TestWorkspacePushShutdown: a push that shutdown cancels records no outcome, so
+// the collector reads what it read before it. Each row runs the loop itself.
+func TestWorkspacePushShutdown(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		first error // the first push's outcome, which the collector holds going in
+	}{
+		{"after a failed push", errors.New("bd gateway refused the workspace push")},
+		{"after a good push", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			clk := newFixedClock()
+			shutdown, stop := context.WithCancel(context.Background())
+			defer stop()
+			drift := newWorkspaceDriftCheck()
+			calls := 0
+			push := func(ctx context.Context, _ string) (string, error) {
+				calls++
+				if calls > 1 {
+					// The second push is the one shutdown cancels.
+					stop()
+					return "", ctx.Err()
+				}
+				return "sha", tc.first
+			}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				runWorkspaceReconcile(shutdown, clk, func() time.Duration { return config.DefaultWorkspaceReconcileInterval }, push, nil, "/town", t.Logf, drift)
+			}()
+			awaitIdle(t, clk)
+			before, _ := drift.push.collect(context.Background())
+			if (len(before) == 1) != (tc.first != nil) {
+				t.Fatalf("before the cancelled push: items %+v, want the first push's outcome", before)
+			}
+			advanceToTick(t, clk, config.DefaultWorkspaceReconcileInterval)
+			hang, cancel := context.WithTimeout(context.Background(), workspaceHangGuard)
+			defer cancel()
+			select {
+			case <-done:
+			case <-hang.Done():
+				t.Fatalf("the reconcile loop did not end within %s of shutdown", workspaceHangGuard)
+			}
+			if calls != 2 {
+				t.Fatalf("pushes = %d, want 2: the shutdown push was not sent", calls)
+			}
+			after, err := drift.push.collect(context.Background())
+			if err != nil || !reflect.DeepEqual(after, before) {
+				t.Fatalf("after the cancelled push: items %+v, err %v; want the items before it, %+v", after, err, before)
+			}
+		})
+	}
+}
+
+// TestWorkspacePushErrorClass: the item is the fixed summary and the class. The
+// "other" row's error holds a path, which the exact summary rules out.
+func TestWorkspacePushErrorClass(t *testing.T) {
+	t.Parallel()
+	const gateway = "http://gateway.test/v1/workspace"
+	for _, tc := range []struct {
+		name  string
+		err   error
+		class string
+	}{
+		{"refused", fmt.Errorf("%w with HTTP 503, so the workspace was not stored", bdgateway.ErrGatewayRefused), "refused with HTTP 503"},
+		{"timeout", &url.Error{Op: "PUT", URL: gateway, Err: context.DeadlineExceeded}, "timeout"},
+		{"unreachable", &url.Error{Op: "PUT", URL: gateway, Err: errors.New("connect: connection refused")}, "unreachable"},
+		{"other", errors.New("read /sandbox/town/.beads/secret: permission denied"), "unexpected error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := &workspacePushCollector{}
+			c.record(tc.err)
+			items, err := c.collect(context.Background())
+			want := "bd gateway: workspace push failed: " + tc.class
+			if err != nil || len(items) != 1 || items[0].Summary != want {
+				t.Fatalf("items %+v, err %v; want one item with summary %q", items, err, want)
+			}
+		})
 	}
 }
