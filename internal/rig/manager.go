@@ -939,7 +939,7 @@ func adoptTrackedBeads(bareGit Repo, branch, dir string) (bool, error) {
 		path := ".beads/" + name
 		data, err := refFiles.ShowFileBytesAtRev(branch, path)
 		if err == nil {
-			files[name] = data
+			files[name] = adoptBeadsFile(name, data)
 			continue
 		}
 		if !errors.Is(err, git.ErrNotAtRef) {
