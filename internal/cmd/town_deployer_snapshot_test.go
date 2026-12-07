@@ -49,9 +49,11 @@ func TestDeployerSnapshotFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deployerSnapshotFiles: %v", err)
 	}
+	// The four paths are a set: sort both sides before comparing, and keep
+	// indexing the unsorted want below to read each file's contents.
 	want := []string{filepath.Join("gastown", renderFlagsRelPath), filepath.Join("gastown", imagevalues.DefaultRelPath), filepath.Join("gastown", secretsManifestRelPath), filepath.Join("settings", "daemon.env")}
-	if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, want) {
-		t.Fatalf("paths = %v, want %v", got, want)
+	if got, wantSorted := slices.Sorted(maps.Keys(files)), slices.Sorted(slices.Values(want)); !slices.Equal(got, wantSorted) {
+		t.Fatalf("paths = %v, want %v", got, wantSorted)
 	}
 	var rec renderFlagsRecord
 	if err := json.Unmarshal(files[want[0]], &rec); err != nil {
