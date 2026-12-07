@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -26,6 +27,17 @@ const maintenanceCatchUpRetry = 6 * time.Hour
 // is the one that fires on growth, and the window remains where a gc runs on
 // schedule (gt-uux5b).
 const maintenanceCatchUpGCAge = 8 * 24 * time.Hour
+
+// catchUpGCUnreadable reports a backup root or backup list the catch-up gc
+// cannot read. That is not "no backup": the gc cannot tell whether one covers
+// it, so it escalates once per maintenanceCatchUpRetry instead of failing
+// closed in silence.
+func (d *Daemon) catchUpGCUnreadable(now time.Time, what string) {
+	d.catchUpGCAttemptAt.Store(now.UnixNano())
+	d.logger.Printf("scheduled_maintenance: catch-up gc: cannot tell the newest backup's age: %s", what)
+	d.maintenance().escalate(d, "scheduled_maintenance", fmt.Sprintf(
+		"scheduled_maintenance: cannot read the Dolt backups, so the catch-up gc cannot tell a backup covers it: %s", what))
+}
 
 // catchUpGCDue lists the databases a catch-up gc should run: those with no
 // recorded gc, or a last one older than maintenanceCatchUpGCAge. The weekly and
@@ -101,21 +113,21 @@ func (d *Daemon) maybeCatchUpGC(now time.Time, external bool) {
 	if reason != "" {
 		return
 	}
-	// A backup root it cannot read, a backup list it cannot parse and a backup
-	// too old all fail the gc closed in silence rather than repeating every 5
-	// minutes.
+	// A backup root or backup list it cannot read escalates once per retry gap.
+	// A backup that is missing or too old is silent: the reconciler's cycle
+	// takes the backup that puts one there, so the gc waits for a later tick.
 	s := d.maintenance()
 	root, err := s.backupRoot()
 	if err != nil {
+		d.catchUpGCUnreadable(now, fmt.Sprintf("backup root: %v", err))
 		return
 	}
 	newest, ok, err := doltbackup.Newest(root)
 	if err != nil {
+		d.catchUpGCUnreadable(now, fmt.Sprintf("reading backups: %v", err))
 		return
 	}
 	if !ok || newest.Age(now) >= maintenanceCatchUpAge {
-		// The reconciler's cycle takes the backup that puts one there, so the
-		// gc waits for a later tick.
 		return
 	}
 	// The due rule here is weekly already (catchUpGCDue), so an external

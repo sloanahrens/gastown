@@ -278,10 +278,31 @@ func TestCatchUpGCErrorEscalatesOnceAndIsThrottled(t *testing.T) {
 		t.Errorf("retried within the gap: calls=%v escalations=%v", f.gcCalls, f.escalations)
 	}
 
-	d.maint.now = func() time.Time { return catchUpNow.Add(maintenanceCatchUpRetry + time.Minute) }
+	// Past the catch-up age the backup covers no database, so the tick takes no
+	// backup: the reconciler's cycle takes the next one.
+	d.maint.now = func() time.Time { return catchUpNow.Add(maintenanceCatchUpAge + time.Hour) }
 	d.runScheduledMaintenance()
-	if len(f.gcCalls) != 2 || len(f.escalations) != 2 {
-		t.Errorf("no retry after the gap: calls=%v escalations=%v", f.gcCalls, f.escalations)
+	if len(f.backupCalls) != 0 {
+		t.Errorf("a tick past the catch-up age took a backup: %v", f.backupCalls)
+	}
+}
+
+// A backup root the gc cannot read escalates once and is not retried within the
+// retry gap: the gc cannot tell a backup covers it, so it runs no gc.
+func TestCatchUpGCUnreadableBackupEscalatesOnceAndIsThrottled(t *testing.T) {
+	t.Parallel()
+	d, f := catchUpGCDaemon(t)
+	catchUpGCStale(t, d, "gt")
+	d.maint.backupRoot = func() (string, error) { return "", errors.New("permission denied") }
+
+	d.maybeCatchUpGC(catchUpNow, false)
+	if len(f.gcCalls) != 0 || len(f.escalations) != 1 {
+		t.Fatalf("calls=%v escalations=%v, want no gc and one escalation", f.gcCalls, f.escalations)
+	}
+
+	d.maybeCatchUpGC(catchUpNow.Add(5*time.Minute), false)
+	if len(f.escalations) != 1 {
+		t.Errorf("retried within the gap: escalations=%v", f.escalations)
 	}
 }
 

@@ -20,6 +20,7 @@ func TestRunUnrequestedTick(t *testing.T) {
 		window          string
 		backups, gcRuns int
 	}{
+		{"a missed backup is not caught up", catchUpDaemon, "03:00", 0, 0},
 		{"a stale gc", staleGC, "03:00", 0, 1},
 		{"a stale gc, malformed window", staleGC, "not-a-window", 0, 0},
 	} {

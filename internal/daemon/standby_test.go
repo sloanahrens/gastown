@@ -358,6 +358,21 @@ func TestStandbyMaintenanceGC(t *testing.T) {
 			}
 		})
 
+		t.Run("no catch-up backup under "+c.name, func(t *testing.T) {
+			t.Parallel()
+			d, f := catchUpDaemon(t)
+			c.set(t, d, catchUpNow)
+
+			d.runScheduledMaintenance()
+
+			if len(f.backupCalls) != 0 {
+				t.Errorf("catch-up backup calls under %s = %v, want none", c.name, f.backupCalls)
+			}
+			if len(f.gcCalls) != 0 {
+				t.Errorf("gc ran under %s beside the backup: %v", c.name, f.gcCalls)
+			}
+		})
+
 		t.Run("running gc is not interrupted under "+c.name, func(t *testing.T) {
 			t.Parallel()
 			d, _ := gcTestDaemon(t)
