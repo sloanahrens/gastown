@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/gofrs/flock"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/rig"
@@ -23,14 +25,14 @@ func TestNukedSeatSandboxIsRemoved(t *testing.T) {
 	err := removeNukedSeatSandbox(func(id string) error {
 		calls = append(calls, id)
 		return nil
-	}, t.TempDir(), "gastown", "toast", session, false, false, out)
+	}, polecat.WithSandboxSeatLock, t.TempDir(), "gastown", "toast", session, false, false, out)
 	if err != nil {
 		t.Fatalf("err = %v, want nil", err)
 	}
 	if len(calls) != 1 || calls[0] != session || out.Len() != 0 {
 		t.Fatalf("calls = %q, output = %q; want exactly [%q] and no output", calls, out.String(), session)
 	}
-	if err := removeNukedSeatSandbox(nil, t.TempDir(), "gastown", "toast", session, false, false, out); err != nil {
+	if err := removeNukedSeatSandbox(nil, polecat.WithSandboxSeatLock, t.TempDir(), "gastown", "toast", session, false, false, out); err != nil {
 		t.Fatalf("nil removal over a town with no sandbox record = %v, want nil", err)
 	}
 }
@@ -57,7 +59,7 @@ func TestNukedSeatSandboxRefusal(t *testing.T) {
 			t.Parallel()
 			out := &bytes.Buffer{}
 			err := removeNukedSeatSandbox(func(string) error { return cause },
-				t.TempDir(), "gastown", "toast", session, tc.force, tc.ack, out)
+				polecat.WithSandboxSeatLock, t.TempDir(), "gastown", "toast", session, tc.force, tc.ack, out)
 			if !tc.blocked {
 				if err != nil {
 					t.Fatalf("err = %v, want nil under the override", err)
@@ -76,6 +78,57 @@ func TestNukedSeatSandboxRefusal(t *testing.T) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q must name %q", err, want)
 				}
+			}
+		})
+	}
+}
+
+// TestNukedSeatSandboxRemovalHoldsTheSeatLock: the removal runs under the seat's lock, which is free when the step returns.
+func TestNukedSeatSandboxRemovalHoldsTheSeatLock(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	lockPath := filepath.Join(townRoot, "gastown", ".runtime", "locks", "polecat-toast.lock")
+	ran := false
+	err := removeNukedSeatSandbox(func(string) error {
+		ran = true
+		probe := flock.New(lockPath)
+		free, perr := probe.TryLock()
+		_ = probe.Unlock()
+		if perr != nil || free {
+			t.Errorf("removal ran with the seat's lock free (free = %v, err = %v)", free, perr)
+		}
+		return nil
+	}, polecat.WithSandboxSeatLock, townRoot, "gastown", "toast", "gt-gastown-toast", false, false, &bytes.Buffer{})
+	probe := flock.New(lockPath)
+	free, perr := probe.TryLock()
+	_ = probe.Unlock()
+	if err != nil || !ran || perr != nil || !free {
+		t.Fatalf("err = %v, ran = %v, lock free = %v (%v); want nil, the removal run and the lock free", err, ran, free, perr)
+	}
+}
+
+// TestNukedSeatSandboxLockBusy: a busy lock runs no removal and stops the nuke; only --force with --acknowledge-unpreserved proceeds, naming the session.
+func TestNukedSeatSandboxLockBusy(t *testing.T) {
+	t.Parallel()
+	busy := func(_, _ string, _ func() error) error { return polecat.ErrSandboxSeatLockBusy }
+	for _, tc := range []struct {
+		name     string
+		override bool
+	}{{"no override", false}, {"--force with --acknowledge-unpreserved", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			removals := 0
+			err := removeNukedSeatSandbox(func(string) error { removals++; return nil }, busy,
+				t.TempDir(), "gastown", "toast", "gt-gastown-toast", tc.override, tc.override, &bytes.Buffer{})
+			if tc.override {
+				if removals != 0 || err != nil {
+					t.Fatalf("removals = %d, err = %v; want 0 and nil under the override", removals, err)
+				}
+				return
+			}
+			if removals != 0 || err == nil || !strings.Contains(err.Error(), "gt-gastown-toast") ||
+				!strings.Contains(err.Error(), polecat.ErrSandboxSeatLockBusy.Error()) {
+				t.Fatalf("removals = %d, err = %v; want 0 and the busy lock refused naming the session and cause", removals, err)
 			}
 		})
 	}

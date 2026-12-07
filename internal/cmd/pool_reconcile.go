@@ -247,7 +247,10 @@ func poolReconcileDispositionFor(townRoot string) func(rig, name string) (poleca
 
 // poolReconcileDispositionWith is poolReconcileDispositionFor over the seat-state
 // read passed in, so a test drives its error path with a fake. A read error is
-// returned, and the note prints the seat as unknown rather than dropping it.
+// returned, and the note prints the seat as unknown rather than dropping it. A
+// submitted sandbox seat (DeadSubmitted) answers its sessionless disposition,
+// which reads idle-submitted; its live read has no session to say so, and the
+// note would otherwise tell the reader to act on a healthy seat (gt-6p3aas).
 func poolReconcileDispositionWith(read polecatDispositionFunc) func(rig, name string) (polecat.WorkstateDisposition, error) {
 	if read == nil {
 		return nil
@@ -256,6 +259,9 @@ func poolReconcileDispositionWith(read polecatDispositionFunc) func(rig, name st
 		state, err := read(rig, name)
 		if err != nil {
 			return polecat.WorkstateDisposition{}, err
+		}
+		if state.DeadSubmitted {
+			return state.DeadDisposition, nil
 		}
 		return state.Disposition, nil
 	}

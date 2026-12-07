@@ -1246,6 +1246,10 @@ type Daemon struct {
 	// patrolScanRunning / patrolScanCycles are the patrol_scan tick's
 	// single-flight guard and cycle count (gt-4k3fj.6, patrol_scan.go).
 	patrolScanRunning atomic.Bool
+	// patrolScanSweepOwed is set when a between-pass sweep was refused by a
+	// held patrolScanRunning, so runOwedSweep runs it on release (gt-fcc1d9,
+	// patrol_scan_owed.go).
+	patrolScanSweepOwed atomic.Bool
 	// patrolScanBooted is set by the first patrol_scan check after this
 	// process started, which runPatrolScanCheck scans whatever the persisted
 	// last run says, so the work a shutdown canceled is not a full interval

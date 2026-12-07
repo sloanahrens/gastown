@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
@@ -1409,5 +1410,72 @@ func TestNoBeadAccessSeatEndStillDefers(t *testing.T) {
 		if tc.unreadable && !strings.Contains(logs.String(), "sandbox seat end "+endRig+"/"+endPolecat+": its intent record cannot be read") {
 			t.Errorf("%s: log %q does not name the seat and its unreadable record", tc.name, logs.String())
 		}
+	}
+}
+
+// refusedStatusClient refuses the first status write and answers the later ones:
+// the store of a pass whose deferred status the bead never got.
+type refusedStatusClient struct {
+	beads.Client
+	refused bool
+}
+
+func (c *refusedStatusClient) Update(id string, opts beads.UpdateOptions) error {
+	if opts.Status != nil && !c.refused {
+		c.refused = true
+		return errors.New("dolt unavailable")
+	}
+	return c.Client.Update(id, opts)
+}
+
+// A deferred outbox applied to a bead waiting to land writes no status and keeps
+// its notes (gt-1tljzf).
+func TestNoBeadAccessSeatEndLeavesAReadyBeadsStatus(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	if err := f.agentDB.Update(endBead, beads.UpdateOptions{AddLabels: []string{land.LabelReadyToLand}}); err != nil {
+		t.Fatal(err)
+	}
+	writeSeatOutbox(t, f.town, `{"bead_id":"`+endBead+`","status":"deferred"}`, "the seat's note\n")
+	f.host.d.logger = log.New(io.Discard, "", 0)
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("the seat end kept a seat whose outbox applied: %s", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status == string(beads.StatusDeferred) || !strings.Contains(issue.Notes, "the seat's note") {
+		t.Errorf("bead status = %q, notes = %q: want the bead not deferred, with the seat's note", issue.Status, issue.Notes)
+	}
+}
+
+// A deferred status the store refused is retried once the bead waits to land: the
+// retry writes no status and leaves nothing pending (gt-1tljzf).
+func TestNoBeadAccessSeatEndRetryLeavesAReadyBeadsStatus(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, `{"bead_id":"`+endBead+`","status":"deferred"}`, "the seat's note\n")
+	f.host.d.logger = log.New(io.Discard, "", 0)
+	refused := &refusedStatusClient{Client: f.agentDB}
+	f.host.openRecoveryBeads = func([]string) beads.Client { return refused }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxApplyReason) {
+		t.Fatalf("first pass reason = %q, want it kept for %q", reason, outboxApplyReason)
+	}
+	if err := f.agentDB.Update(endBead, beads.UpdateOptions{AddLabels: []string{land.LabelReadyToLand}}); err != nil {
+		t.Fatal(err)
+	}
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("retry pass kept the seat: %s", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, haveApplied, err := readAppliedSeatOutbox(f.town, endRig, endPolecat)
+	if issue.Status == string(beads.StatusDeferred) || err != nil || !haveApplied || len(applied.Pending) != 0 {
+		t.Errorf("bead status = %q, applied record %+v (%v, read %v): want the bead not deferred and nothing pending", issue.Status, applied, haveApplied, err)
 	}
 }

@@ -287,6 +287,35 @@ func TestPoolReconcileDispositionWithAnswersTheSeatsStateAndItsError(t *testing.
 	}
 }
 
+// TestPoolReconcileSubmittedSeatDisposition: a submitted sandbox seat answers its
+// sessionless disposition, any other seat its live read, and a failed read is an error.
+func TestPoolReconcileSubmittedSeatDisposition(t *testing.T) {
+	t.Parallel()
+	live := polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictWorking}
+	dead := polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictSubmitted, ReuseStatus: "idle-submitted"}
+	tests := []struct {
+		name    string
+		state   poolSeatState
+		err     error
+		want    polecat.WorkstateDisposition
+		wantErr bool
+	}{
+		{"a submitted seat answers its dead disposition", poolSeatState{Disposition: live, DeadDisposition: dead, DeadSubmitted: true}, nil, dead, false},
+		{"an unsubmitted seat answers its live disposition", poolSeatState{Disposition: live, DeadDisposition: dead}, nil, live, false},
+		{"a failed read is returned", poolSeatState{}, errors.New("beads down"), polecat.WorkstateDisposition{}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			read := func(string, string) (poolSeatState, error) { return tc.state, tc.err }
+			got, err := poolReconcileDispositionWith(read)("gastown", "ember")
+			if (err != nil) != tc.wantErr || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("disposition = %+v, error = %v; want %+v, error %v", got, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
 // TestPoolSandboxSeatForSplitsAtTheRigPrefix resolves a sandbox name the way
 // session.PolecatSessionName built it, and refuses a name no rig's prefix
 // matches rather than inventing a seat.
