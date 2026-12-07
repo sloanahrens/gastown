@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/config/configtest"
@@ -60,17 +61,32 @@ func TestLoadDaemonEnv_ParsesKeyValuePairs(t *testing.T) {
 
 func TestLoadDaemonEnv_MissingEqualsIsError(t *testing.T) {
 	t.Parallel()
-	townRoot := t.TempDir()
-	settingsDir := filepath.Join(townRoot, "settings")
-	if err := os.MkdirAll(settingsDir, 0755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
+	const marker = "secret-marker-4f9c2b"
+	cases := []struct {
+		name string
+		line string
+	}{
+		{name: "marker on a line with no equals sign", line: "SDKROOT " + marker},
 	}
-	if err := os.WriteFile(filepath.Join(settingsDir, "daemon.env"), []byte("NOT_A_PAIR\n"), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			path := DaemonEnvPath(townRoot)
+			configtest.WriteDaemonEnv(t, townRoot, tc.line+"\n")
 
-	if _, err := LoadDaemonEnv(townRoot); err == nil {
-		t.Fatal("LoadDaemonEnv() error = nil, want error for malformed line")
+			_, err := LoadDaemonEnv(townRoot)
+			if err == nil {
+				t.Fatal("LoadDaemonEnv() error = nil, want error for malformed line")
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, path) || !strings.Contains(msg, "line 1") {
+				t.Errorf("error does not name %q at line 1", path)
+			}
+			if strings.Contains(msg, marker) {
+				t.Error("error contains the line's text, want only the location")
+			}
+		})
 	}
 }
 

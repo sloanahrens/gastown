@@ -41,7 +41,9 @@ func LoadDaemonEnv(townRoot string) (map[string]string, error) {
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return nil, &ParseError{Path: path, Line: i + 1, Err: fmt.Errorf("missing '=' in %q", rawLine)}
+			// Name the location only: daemon.env holds secrets, so the line
+			// itself never goes into the error.
+			return nil, &ParseError{Path: path, Line: i + 1, Err: errors.New("missing '='")}
 		}
 		key = strings.TrimSpace(key)
 		if key == "" {
