@@ -2,6 +2,7 @@ package done
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -51,6 +52,13 @@ type rejectedAttempt struct {
 	// the note's Target tip: line. Empty when the note carries none, which
 	// every rejection written before the line existed does.
 	targetTip string
+	// findingIDs are the findings the rejection recorded ("- id:<id> sev:..."
+	// lines); a review rejection lists what the author was asked to answer.
+	findingIDs []string
+	// unreadableFinding is set when a "- id:" line in the block does not match
+	// rejectionFindingLineRE. The settled check must not lift on a subset of
+	// the findings: an id it cannot read is one nobody has answered.
+	unreadableFinding bool
 }
 
 // rejectionKindsNotCausedByDiff are the rejection classes that say nothing
@@ -89,12 +97,22 @@ func rejectionKindFromSummary(summary string) string {
 	return class
 }
 
+// rejectionFindingLineRE matches a whole finding line of FormatRejectionNote,
+// "- id:<id> sev:<severity> <path>:<line> — <title>". The path is lazy to the
+// first ":N — ", as in land. A finding with no title ends at the dash, and the
+// reader trims the line, so the space after it is optional. A line opening
+// "- id:" that does not match is not read as a finding; the block is marked
+// unreadable instead.
+var rejectionFindingLineRE = regexp.MustCompile(`^- id:(\S+) sev:\S+ (.*?):(\d+) —(?: |$)`)
+
 // rejectionBlocksFromNotes returns every rejection block in a bead's notes, in
 // the order they were written, including ones that name no content. The last
 // block is the most recent rejection, whatever its content, so the caller
 // needs the blocks before any are dropped. Only the first Branch:/MR:/Head:/
-// Target tip: line in a block is read — the block runs to the next marker, so
-// later appended prose belongs to no rejection.
+// Target tip: line in a block is read, with every finding line it records — the
+// block runs to the next marker, so later appended prose belongs to no
+// rejection. A "- id:" line it cannot read marks the block unreadable rather
+// than dropping the finding.
 func rejectionBlocksFromNotes(notes string) []rejectedAttempt {
 	if !strings.Contains(notes, dispatch.MergeRejectionNoteMarker) {
 		return nil
@@ -106,6 +124,15 @@ func rejectionBlocksFromNotes(notes string) []rejectedAttempt {
 		a.summary = strings.TrimSpace(lines[0])
 		a.kind = rejectionKindFromSummary(a.summary)
 		for _, line := range lines[1:] {
+			trimmed := strings.TrimSpace(line)
+			if m := rejectionFindingLineRE.FindStringSubmatch(trimmed); m != nil {
+				a.findingIDs = append(a.findingIDs, m[1])
+				continue
+			}
+			if strings.HasPrefix(trimmed, "- id:") {
+				a.unreadableFinding = true
+				continue
+			}
 			key, value, found := strings.Cut(line, ":")
 			if !found {
 				continue
@@ -160,9 +187,11 @@ func distinctAttempts(blocks []rejectedAttempt) []rejectedAttempt {
 // attempt rejected for a reason the diff did not cause
 // (rejectionKindsNotCausedByDiff) is not compared at all.
 //
-// The one lift is a gate rejection the target has since moved past: the gate
-// runs on the merged tree, so a new target tip is new evidence
-// (gateRejectionOfTheseAttempts).
+// Two lifts exist. One is a gate rejection the target has since moved past: the
+// gate runs on the merged tree, so a new target tip is new evidence
+// (gateRejectionOfTheseAttempts). The other is a review rejection whose every
+// recorded finding was settled by the overseer or the operator
+// (reviewRejectionLifted); nil settled disables that lift.
 //
 // tipOf resolves an MR bead id to the tip that MR was submitted with. Every
 // way of not knowing passes: a rejection without an MR record, an MR whose
@@ -171,7 +200,7 @@ func distinctAttempts(blocks []rejectedAttempt) []rejectedAttempt {
 // "identical" strands a polecat on work it cannot unblock, and the miss costs
 // only the wasted gate run this guard exists to prevent — the state we are
 // already in, not a new one.
-func reportUnchangedSinceRejection(g rejectedReworkGit, notes, issueID, target string, tipOf func(mrID string) (string, bool)) error {
+func reportUnchangedSinceRejection(g rejectedReworkGit, notes, issueID, target string, tipOf func(mrID string) (string, bool), settled func(id string) bool) error {
 	blocks := rejectionBlocksFromNotes(notes)
 	if len(blocks) == 0 {
 		return nil
@@ -223,6 +252,9 @@ func reportUnchangedSinceRejection(g rejectedReworkGit, notes, issueID, target s
 			return nil
 		}
 	}
+	if reviewRejectionLifted(blocks, unchanged, settled) {
+		return nil
+	}
 	return unchangedSinceRejectionRefusal(issueID, target, localPatchID, unchanged)
 }
 
@@ -258,6 +290,45 @@ func gateRejectionOfTheseAttempts(last rejectedAttempt, identical []unchangedRej
 	}
 	for _, u := range identical {
 		if u.attempt.kind != "gate" {
+			return false
+		}
+	}
+	return true
+}
+
+// reviewRejectionLifted reports whether an identical diff may pass because the
+// review rejection naming it is answered: settled says the overseer or the
+// operator settled a finding id (never the seat's own answer), and every id the
+// rejection recorded must be settled. A gate rejection records no findings to
+// settle. A second rejection of the same content means the reviewer weighed the
+// answers already, and a block with no id records nothing to settle. A block
+// holding a "- id:" line it cannot read stays refused: an id the check cannot
+// read is one nobody has answered. nil settled keeps every refusal.
+func reviewRejectionLifted(blocks []rejectedAttempt, identical []unchangedRejection, settled func(id string) bool) bool {
+	if settled == nil {
+		return false
+	}
+	named := make(map[string]bool, len(identical))
+	for _, u := range identical {
+		if u.attempt.kind != "review" {
+			return false
+		}
+		named[attemptKey(u.attempt)] = true
+	}
+	var only *rejectedAttempt
+	for i := range blocks {
+		if key := attemptKey(blocks[i]); key != "" && named[key] {
+			if only != nil {
+				return false
+			}
+			only = &blocks[i]
+		}
+	}
+	if only == nil || len(only.findingIDs) == 0 || only.unreadableFinding {
+		return false
+	}
+	for _, id := range only.findingIDs {
+		if !settled(id) {
 			return false
 		}
 	}

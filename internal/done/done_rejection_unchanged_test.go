@@ -2,6 +2,7 @@ package done
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -122,13 +123,8 @@ MR: "gt-wisp-1"`,
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := distinctAttempts(rejectionBlocksFromNotes(tc.notes))
-			if len(got) != len(tc.want) {
+			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("distinctAttempts = %+v, want %+v", got, tc.want)
-			}
-			for i := range got {
-				if got[i] != tc.want[i] {
-					t.Fatalf("distinctAttempts[%d] = %+v, want %+v", i, got[i], tc.want[i])
-				}
 			}
 		})
 	}
@@ -215,7 +211,7 @@ func TestReportUnchangedSinceRejection_RefusesTheRejectedDiff(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			err := reportUnchangedSinceRejection(g, rejectionNotes(rejectedBranch, "gt-wisp-v8j9"), "gt-0jzd5", "origin/main", rejectedMR)
+			err := reportUnchangedSinceRejection(g, rejectionNotes(rejectedBranch, "gt-wisp-v8j9"), "gt-0jzd5", "origin/main", rejectedMR, nil)
 			if err == nil {
 				t.Fatal("the rejected diff was accepted")
 			}
@@ -233,7 +229,7 @@ func TestReportUnchangedSinceRejection_RefusesTheRejectedDiff(t *testing.T) {
 // change to the content, a whitespace-only fix included (gt-2colr), submits.
 func TestReportUnchangedSinceRejection_AllowsAChangedDiff(t *testing.T) {
 	t.Parallel()
-	if err := reportUnchangedSinceRejection(reworkWith("patch-fixed"), rejectionNotes(rejectedBranch, "gt-wisp-v8j9"), "gt-0jzd5", "origin/main", rejectedMR); err != nil {
+	if err := reportUnchangedSinceRejection(reworkWith("patch-fixed"), rejectionNotes(rejectedBranch, "gt-wisp-v8j9"), "gt-0jzd5", "origin/main", rejectedMR, nil); err != nil {
 		t.Fatalf("a rework that changed the content was refused: %v", err)
 	}
 }
@@ -262,7 +258,7 @@ func TestReportUnchangedSinceRejection_PassesWhatItCannotJudge(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if err := reportUnchangedSinceRejection(tc.g, tc.notes, "gt-0jzd5", "origin/main", tc.tips); err != nil {
+			if err := reportUnchangedSinceRejection(tc.g, tc.notes, "gt-0jzd5", "origin/main", tc.tips, nil); err != nil {
 				t.Fatalf("the guard refused input it cannot judge: %v", err)
 			}
 		})
@@ -284,10 +280,10 @@ func TestReportUnchangedSinceRejection_ReadsLandsHeadLine(t *testing.T) {
 	t.Parallel()
 	notes := landRejection("gate", rejectedTip)
 	noMRs := tipsOf(map[string]string{})
-	if err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-0jzd5", "origin/main", noMRs); err == nil {
+	if err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-0jzd5", "origin/main", noMRs, nil); err == nil {
 		t.Fatal("an unchanged resubmission after a Land rejection was accepted")
 	}
-	if err := reportUnchangedSinceRejection(reworkWith("patch-fixed"), notes, "gt-0jzd5", "origin/main", noMRs); err != nil {
+	if err := reportUnchangedSinceRejection(reworkWith("patch-fixed"), notes, "gt-0jzd5", "origin/main", noMRs, nil); err != nil {
 		t.Fatalf("a changed resubmission was refused: %v", err)
 	}
 }
@@ -317,7 +313,7 @@ func TestReportUnchangedSinceRejection_OnlyDiffCausedKindsRefuse(t *testing.T) {
 	for _, tc := range cases {
 		t.Run("kind="+tc.kind, func(t *testing.T) {
 			t.Parallel()
-			err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), landRejection(tc.kind, rejectedTip), "gt-0jzd5", "origin/main", tipsOf(nil))
+			err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), landRejection(tc.kind, rejectedTip), "gt-0jzd5", "origin/main", tipsOf(nil), nil)
 			if tc.refuse && err == nil {
 				t.Fatalf("an unchanged resubmission after a %q rejection was accepted", tc.kind)
 			}
@@ -340,7 +336,7 @@ func TestReportUnchangedSinceRejection_EarlierDiffCausedRejectionStillRefuses(t 
 		Attempt: 2, Kind: "not_pushed", Reason: "head not on origin", Branch: rejectedBranch, Target: "main",
 		MR: "gt-0jzd5", Head: "1111111111111111111111111111111111111111",
 	})
-	if err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-0jzd5", "origin/main", tipsOf(nil)); err == nil {
+	if err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-0jzd5", "origin/main", tipsOf(nil), nil); err == nil {
 		t.Fatal("a later non-diff rejection lifted the refusal for an earlier gate rejection of the same diff")
 	}
 }
@@ -406,7 +402,7 @@ func TestRejectionUnchanged_GateRejectionLiftsOnMovedTarget(t *testing.T) {
 			t.Parallel()
 			g := reworkWith(rejectedDiff)
 			g.targetTip = tc.target
-			err := reportUnchangedSinceRejection(g, tc.notes, "gt-0jzd5", "origin/main", rejectedMR)
+			err := reportUnchangedSinceRejection(g, tc.notes, "gt-0jzd5", "origin/main", rejectedMR, nil)
 			if !tc.refuse {
 				if err != nil {
 					t.Fatalf("an identical diff rejected by a gate was refused after the target moved: %v", err)
@@ -428,7 +424,7 @@ func TestReportUnchangedSinceRejection_GateRefusalAsksForAGreenGate(t *testing.T
 	const recorded = "target-then"
 	g := reworkWith(rejectedDiff)
 	g.targetTip = recorded
-	err := reportUnchangedSinceRejection(g, rejectionNoteAt("gate", recorded), "gt-0jzd5", "origin/main", rejectedMR)
+	err := reportUnchangedSinceRejection(g, rejectionNoteAt("gate", recorded), "gt-0jzd5", "origin/main", rejectedMR, nil)
 	if err == nil {
 		t.Fatal("an identical diff a gate rejected was accepted with the target where the gate ran")
 	}
@@ -445,11 +441,97 @@ func TestReportUnchangedSinceRejection_GateRefusalAsksForAGreenGate(t *testing.T
 func TestRejectionUnchanged_UnreadableTargetRefuses(t *testing.T) {
 	t.Parallel()
 	g := reworkWith(rejectedDiff) // targetTip empty: origin/main does not resolve
-	err := reportUnchangedSinceRejection(g, rejectionNoteAt("gate", "target-then"), "gt-0jzd5", "origin/main", rejectedMR)
+	err := reportUnchangedSinceRejection(g, rejectionNoteAt("gate", "target-then"), "gt-0jzd5", "origin/main", rejectedMR, nil)
 	if err == nil {
 		t.Fatal("an unreadable target let an identical diff through")
 	}
 	if !strings.Contains(err.Error(), "could not read origin/main") {
 		t.Errorf("refusal does not name the unreadable target: %v", err)
+	}
+}
+
+// reviewRejection is the note a review rejection writes: the rejected head and
+// the findings it refused.
+func reviewRejection(attempt int, head string, findings []land.Finding) string {
+	return land.FormatRejectionNote(land.RejectionNote{
+		Attempt: attempt, Kind: "review", Reason: "om requested changes", Branch: rejectedBranch,
+		Target: "main", MR: "gt-wisp-v8j9", Head: head, Findings: findings,
+	})
+}
+
+// TestUnchangedRejection_SettledReviewRejectionPasses: an identical head after a
+// review rejection passes once every finding it recorded is settled (gt-2ci4n4).
+// A rework whose only answer is a rebuttal then submits.
+func TestUnchangedRejection_SettledReviewRejectionPasses(t *testing.T) {
+	t.Parallel()
+	notes := reviewRejection(1, rejectedTip, []land.Finding{
+		{ID: "f-1", Severity: "major", Path: "a.go", Line: 3},
+		{ID: "f-2", Severity: "info", Path: "b.go", Line: 9},
+	})
+	settled := func(string) bool { return true }
+	if err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-2ci4n4", "origin/main", rejectedMR, settled); err != nil {
+		t.Fatalf("an identical head with every review finding settled was refused: %v", err)
+	}
+}
+
+// TestUnchangedRejection_UnsettledReviewRejectionRefuses: an unanswered id, a
+// rejection that lists no id, a gate rejection, and no settled callback (nil
+// keeps the refusal) each leave the identical head refused.
+func TestUnchangedRejection_UnsettledReviewRejectionRefuses(t *testing.T) {
+	t.Parallel()
+	findings := []land.Finding{
+		{ID: "f-1", Severity: "major", Path: "a.go", Line: 3},
+		{ID: "f-2", Severity: "info", Path: "b.go", Line: 9},
+	}
+	always := func(string) bool { return true }
+	cases := []struct {
+		name    string
+		notes   string
+		settled func(string) bool
+	}{
+		{"one finding not settled", reviewRejection(1, rejectedTip, findings), func(id string) bool { return id == "f-1" }},
+		{"the rejection lists no finding id", reviewRejection(1, rejectedTip, nil), always},
+		{"a gate rejection is not review", rejectionNoteAt("gate", ""), always},
+		{"no settled callback", reviewRejection(1, rejectedTip, findings), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), tc.notes, "gt-2ci4n4", "origin/main", rejectedMR, tc.settled)
+			if err == nil || !strings.Contains(err.Error(), "no change since the rejection") {
+				t.Fatalf("an identical head with an unanswered review rejection was not refused: %v", err)
+			}
+		})
+	}
+}
+
+// TestUnchangedRejection_SecondRejectionOfSameContentRefuses: a second review
+// rejection of the same content means the reviewer already weighed the answers,
+// so even fully settled findings no longer lift the refusal.
+func TestUnchangedRejection_SecondRejectionOfSameContentRefuses(t *testing.T) {
+	t.Parallel()
+	notes := reviewRejection(1, rejectedTip, []land.Finding{{ID: "f-1", Severity: "major", Path: "a.go", Line: 3}}) +
+		"\n" + reviewRejection(2, rejectedTip, []land.Finding{{ID: "f-2", Severity: "minor", Path: "c.go", Line: 7}})
+	settled := func(string) bool { return true }
+	err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-2ci4n4", "origin/main", rejectedMR, settled)
+	if err == nil || !strings.Contains(err.Error(), "no change since the rejection") {
+		t.Fatalf("an identical head after a second review rejection was not refused: %v", err)
+	}
+}
+
+// TestUnchangedRejection_UnreadableFindingLineRefuses: a "- id:" line the guard
+// cannot read is not one the settled check can cover, so a block holding one
+// stays refused even when every id it can read is settled (gt-2ci4n4). The
+// empty id writes the unreadable line; f-2 is readable and settled.
+func TestUnchangedRejection_UnreadableFindingLineRefuses(t *testing.T) {
+	t.Parallel()
+	notes := reviewRejection(1, rejectedTip, []land.Finding{
+		{ID: "", Severity: "major", Path: "a.go", Line: 3},
+		{ID: "f-2", Severity: "info", Path: "b.go", Line: 9},
+	})
+	settled := func(string) bool { return true }
+	err := reportUnchangedSinceRejection(reworkWith(rejectedDiff), notes, "gt-2ci4n4", "origin/main", rejectedMR, settled)
+	if err == nil || !strings.Contains(err.Error(), "no change since the rejection") {
+		t.Fatalf("an identical head with an unreadable finding line was not refused: %v", err)
 	}
 }
