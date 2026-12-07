@@ -204,7 +204,8 @@ A static ServiceAccount in the render's namespace is phase W, whose certificate
 writes ServiceAccounts there; one in another namespace is left out of plan.json,
 the id, the phase counts and the dry runs, as a rendered Secret or Pod is. The
 plan prints one line per omitted object saying it is not planned and is applied
-by hand. A plan that fails before that leaves no plan.json.
+by hand. A Secret or ServiceAccount outside the render's namespace is not read. A
+plan that fails before that leaves no plan.json.
 
 Each phase takes its kubeconfig from its own flag: phase P --policy-kubeconfig,
 the deployer-policy certificate, and phase W --apply-kubeconfig, the
@@ -386,6 +387,21 @@ func planStaticTarget(object k8s.StaticObject) (driftTarget, error) {
 		return planSecretTarget(object)
 	}
 	return staticObjectTarget(object)
+}
+
+// planReadTargets is the static targets the plan compares: every target but a
+// Secret or a ServiceAccount outside namespace. The deployer may not read Secrets,
+// and a ServiceAccount outside the render's namespace is left to the hand apply, so
+// the plan makes no read of either; the render's loop prints each as not planned.
+func planReadTargets(targets []driftTarget, namespace string) []driftTarget {
+	read := make([]driftTarget, 0, len(targets))
+	for _, target := range targets {
+		if (target.kind == secretKind || target.kind == serviceAccountKind) && target.namespace != namespace {
+			continue
+		}
+		read = append(read, target)
+	}
+	return read
 }
 
 // planPhasePKind reports whether a kind is phase P's: the admission policies and
@@ -598,7 +614,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// static document that names another object refuses the plan here, before
 	// plan.json is written. Each target is then read, and a read that fails refuses
 	// the plan the same way; a target other than the Secret that returns lines is
-	// the difference that decides whether phase P is listed.
+	// the difference that decides whether phase P is listed. A Secret or ServiceAccount
+	// outside the render's namespace is built but not read (planReadTargets).
 	targets, err := planStaticTargets(staticObjects)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
@@ -613,7 +630,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if unreviewed != "" {
 		return fmt.Errorf("gt town cluster plan: the plan holds %s, which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written", unreviewed)
 	}
-	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, readKube, targets)
+	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, readKube, planReadTargets(targets, renderNamespace))
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}

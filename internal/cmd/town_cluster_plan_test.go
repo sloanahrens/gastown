@@ -1496,6 +1496,9 @@ func TestClusterShapePlanStaticGetsOnce(t *testing.T) {
 	t.Parallel()
 	want := map[string]int{}
 	for key := range planStaticLive(t) {
+		if planOutOfNamespaceSecretOrSA(key) {
+			continue
+		}
 		want[key] = 1
 	}
 	got := map[string]int{}
@@ -1788,11 +1791,6 @@ func TestClusterShapePlanStaticDiffersKeepsPhaseP(t *testing.T) {
 		{"a Role's rules", roleKind, "gt-update", "gt", plantedRules},
 		{"a ClusterRole's rules", clusterRoleKind, "gt-drift-reader", "", plantedRules},
 		{"a ValidatingAdmissionPolicy's spec", validatingPolicyKind, "gt-update-jobs", "", func(t *testing.T, doc map[string]any) { planObjectField(t, doc, "spec")["failurePolicy"] = "Ignore" }},
-		{"a Secret's type", secretKind, "sweep-runner-token", "gt-sweeps", func(_ *testing.T, doc map[string]any) { doc["type"] = "Opaque" }},
-		{"a Secret's declared annotation", secretKind, "sweep-runner-token", "gt-sweeps", func(t *testing.T, doc map[string]any) {
-			planObjectField(t, planObjectField(t, doc, "metadata"), "annotations")["kubernetes.io/service-account.uid"] = "planted"
-		}},
-		{"a Secret the cluster does not hold", secretKind, "sweep-runner-token", "gt-sweeps", nil},
 		{"a PriorityClass the cluster does not hold", priorityClassKind, "gt-ci", "", nil},
 	}
 	for _, tc := range cases {
@@ -1905,50 +1903,50 @@ func TestClusterShapePlanDiffRefuses(t *testing.T) {
 	}
 }
 
-// TestClusterShapePlanSecretDataIsNotCompared: the cluster fills the reviewed
-// Secret, so its live object carries data the render's document does not. The
-// Secret's every other declared field is in step, so it does not differ and the
-// plan lists no phase P file: the plan compares the declared fields and never the
-// data the cluster owns. The render cannot carry the data itself, since the guard
-// refuses a plan Secret that does, so the row plants it on the live object. The
-// Secret is still read once, so its declared fields were compared and its data
-// was not.
-func TestClusterShapePlanSecretDataIsNotCompared(t *testing.T) {
+// TestClusterShapePlanOutOfNamespaceNotRead: the static Secret and ServiceAccount in
+// gt-sweeps, outside the render's namespace, are never read, and each is printed
+// once as not planned. The plan lists no phase P file for them.
+func TestClusterShapePlanOutOfNamespaceNotRead(t *testing.T) {
 	t.Parallel()
-	key := planStaticKey(secretKind, "sweep-runner-token", "gt-sweeps")
-	reads := 0
-	live := planStaticLive(t)
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(live[key]), &doc); err != nil {
-		t.Fatalf("decoding the live %s: %v", key, err)
-	}
-	doc["data"] = map[string]any{"token": "ZGVjbGFyZWQ="}
-	body, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatalf("encoding the live %s: %v", key, err)
-	}
-	live[key] = string(body)
-	kube := planKubectlReading(t, live, planRevisionAnswer(t))
+	reads := map[string]int{}
+	kube := planKubectlStaticEqual(t)
 	counting := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
-		if resource, namespace, ok := planGetOf(name, args); ok && planStaticResourceKey(resource, namespace) == key {
-			reads++
+		if resource, namespace, ok := planGetOf(name, args); ok {
+			reads[planStaticResourceKey(resource, namespace)]++
 		}
 		return kube(ctx, dir, env, name, args...)
 	}
-	d := clusterRenderDepsAt(t, planTown(t), io.Discard)
-	dir := planOut(t)
-	if err := runTownClusterPlan(context.Background(), d, counting, &bytes.Buffer{}, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+	dir, out := planOut(t), &bytes.Buffer{}
+	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), counting, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
 		t.Fatalf("running the plan: %v", err)
 	}
-	if reads != 1 {
-		t.Fatalf("the plan read the Secret %d times, want its declared fields compared once", reads)
+	for _, key := range []string{
+		planStaticKey(secretKind, "sweep-runner-token", "gt-sweeps"),
+		planStaticKey(serviceAccountKind, "sweep-runner", "gt-sweeps"),
+	} {
+		if n := reads[key]; n != 0 {
+			t.Errorf("the plan read %s %d times, want no read of a Secret or ServiceAccount outside the render's namespace", key, n)
+		}
+	}
+	for _, line := range []string{planOmittedSecretLine, planOmittedSweepRunnerLine} {
+		if n := strings.Count(out.String(), line+"\n"); n != 1 {
+			t.Errorf("the plan printed %q %d times, want it once", line, n)
+		}
 	}
 	rec, _ := readPlanRecord(t, dir)
 	for _, rf := range rec.Files {
-		if rf.Phase != planPhaseWorkloads {
-			t.Errorf("plan.json lists %s as phase %q, want no phase P file when only the Secret's data differs", rf.Name, rf.Phase)
+		if rf.Phase == planPhaseStatic {
+			t.Errorf("plan.json lists %s as phase P, want no phase P file for the out-of-namespace objects", rf.Name)
 		}
 	}
+}
+
+// planOutOfNamespaceSecretOrSA reports whether a fake cluster key is a Secret or a
+// ServiceAccount outside the render's namespace, the objects the plan never reads.
+func planOutOfNamespaceSecretOrSA(key string) bool {
+	resource, namespace, _ := strings.Cut(key, " ")
+	kind, _, _ := strings.Cut(resource, "/")
+	return (kind == "secret" || kind == "serviceaccount") && namespace != k8sdaemon.DefaultNamespace
 }
 
 // planStaticLive is the answer the fake cluster gives each static object and each
