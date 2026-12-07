@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,33 +96,20 @@ func TestMainOutputStreams(t *testing.T) {
 	}
 }
 
-// TestPostLandCommandRoutesToTheCheck: through run, post-land reads main's
-// history with git, and with no input changed prints the skip and exits 0
-// without starting the sweep. The fake Exec answers only git; any other command
-// fails the test.
-func TestPostLandCommandRoutesToTheCheck(t *testing.T) {
+// TestPostLandIsNotASubcommand: post-land is no longer a subcommand, so run
+// hands it to the sweep as a tier name, which refuses it with exit 2 without
+// running a command.
+func TestPostLandIsNotASubcommand(t *testing.T) {
 	t.Parallel()
-	var gitCalls int
+	logDir := t.TempDir()
 	d := processDeps()
+	d.Host = tiersweep.Host{Env: func(name string) string { return map[string]string{tiersweep.EnvLogDir: logDir}[name] }, MkdirAll: func(string, os.FileMode) error { return nil }}
 	d.Exec = func(dir string, env []string, argv []string, out io.Writer) int {
-		if argv[0] != "git" || !slices.Contains(argv, "--first-parent") {
-			t.Errorf("unexpected command %q", argv)
-			return 1
-		}
-		gitCalls++
-		fmt.Fprint(out, "docs/reference.md\n")
-		return 0
+		t.Errorf("a command ran: %q", argv)
+		return 1
 	}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"post-land"}, &stdout, &stderr, d)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0 (stderr %q)", code, stderr.String())
-	}
-	if gitCalls != 1 {
-		t.Errorf("git ran %d times, want 1", gitCalls)
-	}
-	want := "post-land-shell: no shell-test input changed on main in the last 2 hours; shell tier skipped\n"
-	if stdout.String() != want {
-		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	if code := run([]string{"post-land"}, &stdout, &stderr, d); code != 2 {
+		t.Fatalf("exit code = %d, want 2 (stderr %q)", code, stderr.String())
 	}
 }
