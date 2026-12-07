@@ -221,8 +221,9 @@ func TestMaintenanceWindow(t *testing.T) {
 }
 
 // A config that still sets the retired window key loads and names it; the
-// tick's warning says the reconciler starts the cycle and the window still
-// bounds disk maintenance, not that the key has no effect (gt-e17res).
+// tick's warning says the reconciler starts the cycle and the window is read
+// only for a requested cycle's deferral end, which is the end the tick records
+// when the town is too busy to run it (gt-e17res).
 func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	t.Parallel()
 	var cfg DaemonPatrolConfig
@@ -237,15 +238,24 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	}
 
 	d, logs := gcTestDaemon(t)
-	withGCFakes(t, d).sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+	f := withGCFakes(t, d)
+	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+	f.quietUntil = 0 // the town is busy, so the requested cycle defers
 	d.patrolConfig = &cfg
 	requestedTick(t, d)
-	out := logs.String()
-	if strings.Contains(out, "have no effect") {
-		t.Errorf("warning still says the window has no effect:\n%s", out)
+
+	if out := logs.String(); !strings.Contains(out, "window is still read: a requested cycle's deferral is counted against its end") {
+		t.Errorf("warning does not say the window is read for a requested cycle's deferral end:\n%s", out)
 	}
-	if !strings.Contains(out, "the reconciler starts it") || !strings.Contains(out, "bounds disk maintenance") {
-		t.Errorf("warning does not say the reconciler starts the cycle and the window bounds disk maintenance:\n%s", out)
+	st, err := loadMaintenanceGCState(d.config.TownRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.PendingDeferral == nil {
+		t.Fatal("a requested cycle that deferred recorded no deferral")
+	}
+	if want := maintenanceWindowEnd(gcTestNow, "03:00"); !st.PendingDeferral.WindowEnd.Equal(want) {
+		t.Errorf("PendingDeferral.WindowEnd = %v, want the window's end %v", st.PendingDeferral.WindowEnd, want)
 	}
 }
 

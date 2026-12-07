@@ -1142,8 +1142,9 @@ type ScheduledMaintenanceConfig struct {
 	// Enabled controls whether scheduled maintenance runs.
 	Enabled bool `json:"enabled"`
 
-	// Window no longer starts the cycle (the reconciler does); it still bounds
-	// disk maintenance and stays parsed, in 24-hour HH:MM local time (gt-e17res).
+	// Window no longer starts the cycle (the reconciler does). It is still read:
+	// a requested cycle's deferral is counted against the window's end. 24-hour
+	// HH:MM local time (gt-e17res).
 	Window string `json:"window,omitempty"`
 
 	// ArchiveDir is where the history archive writes each database's new
