@@ -3,14 +3,20 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/spf13/cobra"
+
+	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
+	"github.com/steveyegge/gastown/internal/workspace"
 )
 
 // deployerSnapshotFiles returns the deployer's plan inputs from the town at
@@ -68,4 +74,110 @@ func deployerSnapshotFiles(townRoot string, containerEnv func(string) (map[strin
 	}
 	files[config.DaemonEnvPath("")] = daemonEnv
 	return files, nil
+}
+
+var townDeployerSnapshotCmd = &cobra.Command{
+	Use:   "snapshot",
+	Short: "Write the deployer's plan inputs into --out",
+	Long: `Write the deployer's plan inputs into --out under their town-relative
+paths. --out must be an absolute directory that exists; a refusal writes nothing.
+A write that fails partway leaves the files written before it in --out.
+It sets mode 0755 on the directories it writes into under --out, ones already there included.`,
+	Args: cobra.NoArgs,
+	RunE: runTownDeployerSnapshot,
+}
+
+func init() {
+	townDeployerCmd.AddCommand(townDeployerSnapshotCmd)
+	townDeployerSnapshotCmd.Flags().String("out", "", "the existing, absolute directory the files are written under (required)")
+	_ = townDeployerSnapshotCmd.MarkFlagRequired("out")
+}
+
+// townDeployerSnapshotEnv is what `gt town deployer snapshot` reads: the flag,
+// the host seams and the output, so a test drives every refusal.
+type townDeployerSnapshotEnv struct {
+	out      string
+	getenv   func(string) string
+	findTown func() (string, error)
+	chmod    func(string, fs.FileMode) error
+	write    func(path string, data []byte) error
+	w        io.Writer
+}
+
+func runTownDeployerSnapshot(cmd *cobra.Command, _ []string) error {
+	out, err := cmd.Flags().GetString("out")
+	if err != nil {
+		return fmt.Errorf("reading --out: %w", err)
+	}
+	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, getenv: os.Getenv,
+		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, w: cmd.OutOrStdout()})
+}
+
+// snapshotContainerEnv is the snapshot's environment read: containerEnvFor
+// over the host's filesystem, which drops secrets and referenced values.
+func snapshotContainerEnv(root string) (map[string]string, error) {
+	return containerEnvFor(root, config.LoadDaemonEnv, settingsFS{readDir: os.ReadDir, read: os.ReadFile, eval: filepath.EvalSymlinks})
+}
+
+// snapshotWrite writes one snapshot file at path with mode 0644.
+func snapshotWrite(path string, data []byte) error {
+	return atomicfile.WriteFile(path, data, 0o644)
+}
+
+// runTownDeployerSnapshotIn refuses before reading the town, so it writes
+// nothing on a refusal.
+func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
+	if env.getenv(podEnv) != "" {
+		return fmt.Errorf("gt town deployer snapshot refuses inside a pod, where %s is set", podEnv)
+	}
+	if env.out == "" {
+		return fmt.Errorf("gt town deployer snapshot needs --out")
+	}
+	if !filepath.IsAbs(env.out) {
+		return fmt.Errorf("--out %q is not absolute", env.out)
+	}
+	if _, err := os.Stat(env.out); err != nil {
+		return fmt.Errorf("--out %s: %w", env.out, err)
+	}
+	townRoot, err := env.findTown()
+	if err != nil {
+		return fmt.Errorf("finding the town root: %w", err)
+	}
+	files, err := deployerSnapshotFiles(townRoot, snapshotContainerEnv)
+	if err != nil {
+		return err
+	}
+	names := slices.Sorted(maps.Keys(files))
+	for _, rel := range names {
+		if dir := filepath.Dir(rel); dir != "." {
+			if err := makeSnapshotDirs(env.chmod, env.out, dir); err != nil {
+				return err
+			}
+		}
+		path := filepath.Join(env.out, rel)
+		if err := env.write(path, files[rel]); err != nil {
+			return fmt.Errorf("writing the snapshot file %s: %w", path, err)
+		}
+	}
+	if _, err := fmt.Fprintln(env.w, strings.Join(names, "\n")); err != nil {
+		return fmt.Errorf("printing the snapshot names: %w", err)
+	}
+	return nil
+}
+
+// makeSnapshotDirs makes rel under root one component at a time and sets the
+// mode of each directory it reaches to 0755, including one already present:
+// MkdirAll's mode is cut by the umask, and the deployer must read.
+func makeSnapshotDirs(chmod func(string, fs.FileMode) error, root, rel string) error {
+	dir := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		dir = filepath.Join(dir, part)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("making the snapshot directory %s: %w", dir, err)
+		}
+		if err := chmod(dir, 0o755); err != nil {
+			return fmt.Errorf("setting the mode of the snapshot directory %s: %w", dir, err)
+		}
+	}
+	return nil
 }

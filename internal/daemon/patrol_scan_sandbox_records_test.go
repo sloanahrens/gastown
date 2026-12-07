@@ -1192,6 +1192,40 @@ func TestPatrolScanSandboxRecordsBoundsThePodReadsPerWalk(t *testing.T) {
 	}
 }
 
+// Five erroring records leave two pods unread and log them; three leave none (gt-2ndgo3).
+func TestPatrolScanSandboxRecordsLogsThePodReadsItLeftUnread(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		records int
+		unread  int
+	}{
+		{"five_erroring_records_leave_two_unread", 5, 2},
+		{"three_erroring_records_leave_none_unread", 3, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			clk := newFixedClock()
+			writeOldRecords(t, town, clk, []string{"gt-a", "gt-b", "gt-c", "gt-d", "gt-e"}[:tt.records])
+			tm := newFakeTmux(clk)
+			tm.hasErr = errors.New("tmux: no server")
+			var logs strings.Builder
+			h := &patrolScanHost{
+				d:             &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), tmux: tm, clock: clk},
+				sandboxStatus: func(string, string) (sandbox.Status, error) { return sandbox.Status{Phase: "Running"}, nil },
+			}
+			installPodOOM(h)
+			h.patrolScanSandboxRecords()
+			out, want := logs.String(), fmt.Sprintf("patrol_scan: %d seat pods unread", tt.unread)
+			if tt.unread == 0 && strings.Contains(out, "pods unread") || tt.unread > 0 && (strings.Count(out, "pods unread") != 1 || !strings.Contains(out, want)) {
+				t.Errorf("log = %q, want one line %q, or none at zero", out, want)
+			}
+		})
+	}
+}
+
 // A Stopped sandbox whose session probe errors is ended on its gateway phase,
 // not kept for ever: the probe error is the same tmux error the record walk
 // meets on every Stopped sandbox, so the walk reaches the Stopped end, which

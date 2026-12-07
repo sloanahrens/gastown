@@ -25,6 +25,21 @@ func TestTownVMsPlistGolden(t *testing.T) {
 	}
 }
 
+// TestTownVMsPlistProcessTypeStandard: the job runs at Standard priority, so the
+// VM network processes it starts, which inherit it, are not starved under load
+// (gt-bmbgpe).
+func TestTownVMsPlistProcessTypeStandard(t *testing.T) {
+	t.Parallel()
+	got, err := renderTownVMsPlist("/Users/x/.local/bin/gt", "/Users/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "<key>ProcessType</key>\n\t<string>Standard</string>"
+	if !strings.Contains(string(got), want) {
+		t.Errorf("the plist does not run at Standard priority:\n%s", got)
+	}
+}
+
 // TestTownVMsPlistEscapesValues checks that both the gt binary path and the
 // home path, each holding an XML special character, reach the plist escaped, so
 // neither can end a string node early.

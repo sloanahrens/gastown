@@ -15,7 +15,9 @@ import (
 
 // townVMsPlistTemplate is the com.gastown.colima-vms job: a thin wrapper that
 // runs gt town vms start at load and is not restarted when it exits, so a failed
-// start is read in its log rather than retried in a loop (gt-6111kv).
+// start is read in its log rather than retried in a loop (gt-6111kv). Its
+// ProcessType is Standard because the job starts the VMs' network processes,
+// which inherit it (gt-bmbgpe).
 const townVMsPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -40,7 +42,7 @@ const townVMsPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 	<key>KeepAlive</key>
 	<false/>
 	<key>ProcessType</key>
-	<string>Background</string>
+	<string>Standard</string>
 	<key>StandardOutPath</key>
 	<string>{{xmlText .Log}}</string>
 	<key>StandardErrorPath</key>
