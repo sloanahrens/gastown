@@ -3386,15 +3386,28 @@ func (m *Manager) workstateInputForPolecat(name string, state State, issue strin
 	sourceHint := issue
 	// The seat's fields come from its intent record alone (gt-xxjlwl): the
 	// agent bead is retired as a source (agent bead retirement, 2026-12-01
-	// ruling), and a silent record is a seat with no facts. An unreadable
-	// record fails closed. The host measurement then runs on the unjudged
-	// seat, which GitCheckFailed holds whatever it finds.
+	// ruling). An unreadable record fails closed. The host measurement then
+	// runs on the unjudged seat, which GitCheckFailed holds whatever it finds.
 	fields, seatFieldsErr := m.SeatFields(name, nil)
 	if seatFieldsErr != nil {
 		facts.GitCheckFailed = true
 		fields = nil
+	} else if fields == nil && seatFacts.Agent != "" {
+		// gt-lj5zue: a silent record that names its agent (left by intent.ClearClaim)
+		// is judged as that agent's sandbox seat; an unreadable sandbox record fails closed.
+		fields = &beads.AgentFields{
+			Agent:           seatFacts.Agent,
+			CleanupStatus:   seatFacts.CleanupStatus,
+			LastSourceIssue: seatFacts.LastWorkBead,
+		}
+		rec, _, branchErr := session.ReadSandboxRecord(m.townRoot, m.sessionName(name))
+		if branchErr != nil {
+			facts.GitCheckFailed = true
+		} else {
+			fields.Branch = rec.Branch
+		}
 	}
-	// gt-ui2x: set only when the record answered, so it is not the
+	// gt-ui2x: set only when the record was read, so it is not the
 	// unread-default case ResolveIgnoreCleanupStatus keeps failing closed.
 	facts.AgentBeadRead = fields != nil
 	if fields != nil {

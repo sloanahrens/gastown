@@ -70,3 +70,75 @@ func TestManagerWorkstateFieldsLastWorkBead(t *testing.T) {
 		t.Fatalf("verdict = %s reusable=%v reason=%q blockers=%v, want a last work bead that cannot be shown to hold the seat with mq-lookup-failed", d.Verdict, d.Reusable, d.Reason, d.Blockers)
 	}
 }
+
+// workstateFieldsSandbox answers a gone sandbox for the recorded agent only.
+func workstateFieldsSandbox(recorded string) func(string, string) (LiveGitState, bool) {
+	return func(agent, _ string) (LiveGitState, bool) {
+		if agent != "" && agent == recorded {
+			return SandboxSeatGitState("", false, nil, "sb"), true
+		}
+		return LiveGitState{}, false
+	}
+}
+
+// pushSandboxWork pushes a commit only the sandbox made, then checks the clone back out.
+func pushSandboxWork(t *testing.T, w *world, p *Polecat) {
+	t.Helper()
+	w.Commit(t, p.ClonePath, p.Branch, "only the sandbox pushed this", map[string]string{"stale.txt": "x\n"})
+	if err := w.repo(p.ClonePath).Push("origin", p.Branch, false); err != nil {
+		t.Fatalf("push %s: %v", p.Branch, err)
+	}
+	w.checkout(t, p.ClonePath)
+}
+
+func writeSandboxBranch(t *testing.T, mgr *Manager, branch string) {
+	t.Helper()
+	if err := session.WriteSandboxRecord(mgr.townRoot, session.SandboxRecord{Session: mgr.sessionName("toast"), Rig: mgr.rig.Name, Polecat: "toast", Branch: branch}); err != nil {
+		t.Fatalf("writing the sandbox record: %v", err)
+	}
+}
+
+// TestManagerWorkstateFieldsSilentAgent: a silent record naming its agent judges
+// the seat as that agent's sandbox seat, so pushed work with the sandbox gone is
+// reusable; main holds it on mq-not-submitted (gt-lj5zue).
+func TestManagerWorkstateFieldsSilentAgent(t *testing.T) {
+	t.Parallel()
+	mgr, p, bd, w := workstateFieldsManager(t)
+	bd.forgetAgent(mgr.agentBeadID("toast"))
+	pushSandboxWork(t, w, p)
+	writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sb", CleanupStatus: "clean"})
+	writeSandboxBranch(t, mgr, p.Branch)
+	mgr.sandboxSeat = workstateFieldsSandbox("sb")
+	if d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, ""); !d.Reusable || !d.SafeToNuke {
+		t.Fatalf("verdict = %s reusable=%v safe=%v reason=%q blockers=%v, want the silent record's agent to judge the seat as its sandbox seat", d.Verdict, d.Reusable, d.SafeToNuke, d.Reason, d.Blockers)
+	}
+}
+
+// TestManagerWorkstateFieldsSilentNoAgent: no agent keeps the host verdict.
+func TestManagerWorkstateFieldsSilentNoAgent(t *testing.T) {
+	t.Parallel()
+	mgr, p, bd, w := workstateFieldsManager(t)
+	bd.forgetAgent(mgr.agentBeadID("toast"))
+	pushSandboxWork(t, w, p)
+	writeSeatRecord(t, mgr, "toast", intent.Record{CleanupStatus: "clean"})
+	writeSandboxBranch(t, mgr, p.Branch)
+	mgr.sandboxSeat = workstateFieldsSandbox("sb")
+	if d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, ""); d.Reusable || d.Reason != "mq-not-submitted" {
+		t.Fatalf("verdict = %s reusable=%v reason=%q blockers=%v, want a record with no agent to keep the host verdict mq-not-submitted", d.Verdict, d.Reusable, d.Reason, d.Blockers)
+	}
+}
+
+// TestManagerWorkstateFieldsSilentUnreadableSandbox: the same pushed work as the
+// reusable case, held only by the unreadable sandbox record (gt-lj5zue).
+func TestManagerWorkstateFieldsSilentUnreadableSandbox(t *testing.T) {
+	t.Parallel()
+	mgr, p, bd, w := workstateFieldsManager(t)
+	bd.forgetAgent(mgr.agentBeadID("toast"))
+	pushSandboxWork(t, w, p)
+	writeSeatRecord(t, mgr, "toast", intent.Record{Agent: "sb", CleanupStatus: "clean"})
+	writeUnparseable(t, sandboxPath(mgr, "toast"))
+	mgr.sandboxSeat = workstateFieldsSandbox("sb")
+	if d := mgr.WorkstateDispositionForPolecat("toast", StateIdle, ""); d.Reusable || d.SafeToNuke {
+		t.Fatalf("verdict = %s reusable=%v safe=%v blockers=%v, want an unreadable sandbox record to hold the silent seat", d.Verdict, d.Reusable, d.SafeToNuke, d.Blockers)
+	}
+}
