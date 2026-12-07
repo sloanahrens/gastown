@@ -800,7 +800,16 @@ func TestOpenShellPrepareHandsBackTheSandboxEnv(t *testing.T) {
 	fake := openshellPrepareFake(map[string]string{"get": openshellReadyReply})
 	b, _ := openshellTestBackend(town, openshellTestProfile, fake)
 
-	prep, err := b.Prepare(context.Background(), openshellSpawn(town, work))
+	// The host's Dolt endpoint keys reach every agent env (config.AgentEnv);
+	// the sandbox drops them (its endpoint is the skeleton's .beads/metadata.json)
+	// but keeps BEADS_DOLT_AUTO_START, since it still starts its own Dolt.
+	spec := openshellSpawn(town, work)
+	spec.Env["BEADS_DOLT_SERVER_HOST"] = "dolt.host"
+	spec.Env["BEADS_DOLT_SERVER_PORT"] = "3307"
+	spec.Env["BEADS_DOLT_PORT"] = "3307"
+	spec.Env["BEADS_DOLT_AUTO_START"] = "0"
+
+	prep, err := b.Prepare(context.Background(), spec)
 	if err != nil {
 		t.Fatalf("Prepare: %v", err)
 	}
@@ -827,11 +836,20 @@ func TestOpenShellPrepareHandsBackTheSandboxEnv(t *testing.T) {
 			t.Errorf("Env[%s] = an unexpected value, want %q", k, want)
 		}
 	}
+	for _, k := range []string{"BEADS_DOLT_SERVER_HOST", "BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"} {
+		if v, ok := prep.Env[k]; !ok || v != "" {
+			t.Errorf("Env[%s] present=%v value=%q, want present and empty so the host's endpoint does not reach the seat", k, ok, v)
+		}
+	}
+	if got := prep.Env["BEADS_DOLT_AUTO_START"]; got != "0" {
+		t.Errorf("Env[BEADS_DOLT_AUTO_START] = %q, want 0", got)
+	}
 	// The sandbox's Dolt endpoint is the skeleton's .beads/metadata.json, not
-	// an env var: a BEADS_DOLT_ key here would override that file (gt-lt6opj).
-	for k := range prep.Env {
-		if strings.HasPrefix(k, "BEADS_DOLT_") {
-			t.Errorf("Env[%s] names a BEADS_DOLT_ variable; the sandbox env must carry none", k)
+	// an env var: a non-empty BEADS_DOLT_ key here would override that file
+	// (gt-lt6opj). BEADS_DOLT_AUTO_START is the one exception, kept above.
+	for k, v := range prep.Env {
+		if strings.HasPrefix(k, "BEADS_DOLT_") && k != "BEADS_DOLT_AUTO_START" && v != "" {
+			t.Errorf("Env[%s] carries a non-empty BEADS_DOLT_ value; the sandbox env must carry none but BEADS_DOLT_AUTO_START", k)
 		}
 	}
 	if b.Tmux() == nil {
