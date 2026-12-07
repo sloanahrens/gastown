@@ -78,6 +78,8 @@ type renderFlagsRecord struct {
 	BdGatewayServicePolicyApplied bool   `json:"bd_gateway_service_policy_applied"`
 	BdGatewayURL                  string `json:"bd_gateway_url"`
 	BdGatewayTokenSecret          string `json:"bd_gateway_token_secret"`
+	// omitempty: a record without the key still loads in a build that predates the flag.
+	BdGatewayDoltCredentialSecret string `json:"bd_gateway_dolt_credential_secret,omitempty"`
 	BdGatewayMaxConcurrent        int    `json:"bd_gateway_max_concurrent"`
 	BdGatewayReplicas             int    `json:"bd_gateway_replicas"`
 	BdGatewayCPURequest           string `json:"bd_gateway_cpu_request"`
@@ -151,6 +153,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		BdGatewayServicePolicyApplied: f.bdGatewayServicePolicyApplied,
 		BdGatewayURL:                  f.bdGatewayURL,
 		BdGatewayTokenSecret:          f.bdGatewayTokenSecret,
+		BdGatewayDoltCredentialSecret: f.bdGatewayDoltCredentialSecret,
 		BdGatewayMaxConcurrent:        f.bdGatewayMaxConcurrent,
 		BdGatewayReplicas:             f.bdGatewayReplicas,
 		BdGatewayCPURequest:           f.bdGatewayCPURequest,
@@ -201,6 +204,7 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		bdGatewayServicePolicyApplied: r.BdGatewayServicePolicyApplied,
 		bdGatewayURL:                  r.BdGatewayURL,
 		bdGatewayTokenSecret:          r.BdGatewayTokenSecret,
+		bdGatewayDoltCredentialSecret: r.BdGatewayDoltCredentialSecret,
 		bdGatewayMaxConcurrent:        r.BdGatewayMaxConcurrent,
 		bdGatewayReplicas:             r.BdGatewayReplicas,
 		bdGatewayCPURequest:           r.BdGatewayCPURequest,
