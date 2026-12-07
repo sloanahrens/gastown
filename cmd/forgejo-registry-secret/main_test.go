@@ -39,12 +39,10 @@ func newFake(owner string) *forgejotest.Fake {
 	return f
 }
 
-// runCmd runs the command against the fake, reading the admin token from adminFile, at
-// 2026-11-06 20:35 UTC.
-func runCmd(f *forgejotest.Fake, args ...string) (int, string, string) {
-	var stdout, stderr bytes.Buffer
-	args = append([]string{"--api-url", forgejotest.APIRoot + forgejotest.APIPath, "--admin-token-file", adminFile}, args...)
-	code := run(context.Background(), args, env{
+// fileTokenEnv is the default env seam: the test clock, no environment token, the admin
+// token in adminFile, and the fake's transport.
+func fileTokenEnv(f *forgejotest.Fake) env {
+	return env{
 		Now:    func() time.Time { return time.Date(2026, 11, 6, 20, 35, 0, 0, time.UTC) },
 		Getenv: func(string) string { return "" },
 		ReadFile: func(path string) ([]byte, error) {
@@ -54,7 +52,22 @@ func runCmd(f *forgejotest.Fake, args ...string) (int, string, string) {
 			return []byte("FORGEJO_ADMIN_TOKEN=" + forgejotest.AdminToken + "\n"), nil
 		},
 		HTTP: &http.Client{Transport: f},
-	}, &stdout, &stderr)
+	}
+}
+
+// fileArgs puts the fake's API root ahead of args, and the admin token file when withFile.
+func fileArgs(withFile bool, args ...string) []string {
+	args = append([]string{"--api-url", forgejotest.APIRoot + forgejotest.APIPath}, args...)
+	if withFile {
+		args = append([]string{"--admin-token-file", adminFile}, args...)
+	}
+	return args
+}
+
+// runIn runs the command on the env seam and complete argument list a row builds.
+func runIn(e env, args []string) (int, string, string) {
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), args, e, &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
 }
 
@@ -63,27 +76,58 @@ func TestRegistrySecretRows(t *testing.T) {
 	t.Parallel()
 	owner := config.DefaultForgeOwner
 	rows := []struct {
-		name       string
-		args       []string
+		name string
+		args []string
+		// setup replaces the env seam and args for a row that needs a file tree or another source.
+		setup      func(*testing.T, *forgejotest.Fake) (env, []string)
 		refuse     int
 		wantCode   int
 		wantOut    string
 		wantCalls  bool
 		wantStored bool
 	}{
-		{name: "stored", args: []string{"--repo", testRepo}, wantCode: forgejoprov.ExitOK, wantOut: "RESULT: stored REGISTRY_TOKEN on " + owner + "/app\n", wantCalls: true, wantStored: true},
+		{name: "stored", args: fileArgs(true, "--repo", testRepo), wantCode: forgejoprov.ExitOK, wantOut: "RESULT: stored REGISTRY_TOKEN on " + owner + "/app\n", wantCalls: true, wantStored: true},
 		{name: "usage", wantCode: forgejoprov.ExitUsage},
-		{name: "usage dotdot", args: []string{"--repo", ".."}, wantCode: forgejoprov.ExitUsage},
-		{name: "usage no town.json", args: []string{"--repo", testRepo, "--town-root", t.TempDir()}, wantCode: forgejoprov.ExitUsage},
-		{name: "failure", args: []string{"--repo", testRepo}, refuse: http.StatusInternalServerError, wantCode: forgejoprov.ExitFailure, wantCalls: true},
-		{name: "dry", args: []string{"--repo", testRepo, "--dry-run"}, wantCode: forgejoprov.ExitOK, wantOut: "target: " + owner + "/app secret REGISTRY_TOKEN\n"},
+		{name: "usage dotdot", args: fileArgs(true, "--repo", ".."), wantCode: forgejoprov.ExitUsage},
+		{name: "usage no town.json", args: fileArgs(true, "--repo", testRepo, "--town-root", t.TempDir()), wantCode: forgejoprov.ExitUsage},
+		{name: "failure", args: fileArgs(true, "--repo", testRepo), refuse: http.StatusInternalServerError, wantCode: forgejoprov.ExitFailure, wantCalls: true},
+		{name: "dry", args: fileArgs(true, "--repo", testRepo, "--dry-run"), wantCode: forgejoprov.ExitOK, wantOut: "target: " + owner + "/app secret REGISTRY_TOKEN\n"},
+		{name: "flag", args: fileArgs(true, "--repo", testRepo, "--no-such-flag"), wantCode: forgejoprov.ExitUsage},
+		{name: "extra", args: fileArgs(true, "--repo", testRepo, "stray"), wantCode: forgejoprov.ExitUsage},
+		{name: "badrepo", args: fileArgs(true, "--repo", "app/service"), wantCode: forgejoprov.ExitUsage},
+		{name: "town", wantCode: forgejoprov.ExitUsage, setup: func(t *testing.T, f *forgejotest.Fake) (env, []string) {
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, "mayor"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "mayor", "town.json"), []byte(`{"type":`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return fileTokenEnv(f), fileArgs(true, "--repo", testRepo, "--town-root", root)
+		}},
+		{name: "notoken", args: fileArgs(false, "--repo", testRepo), wantCode: forgejoprov.ExitUsage},
+		{name: "tokenfile", wantCode: forgejoprov.ExitFailure, setup: func(_ *testing.T, f *forgejotest.Fake) (env, []string) {
+			e := fileTokenEnv(f)
+			e.ReadFile = func(string) ([]byte, error) { return nil, fs.ErrPermission }
+			return e, fileArgs(false, "--repo", testRepo, "--admin-token-file", "/etc/gt/unreadable.env")
+		}},
+		{name: "broker", wantCode: forgejoprov.ExitOK, wantOut: "RESULT: stored REGISTRY_TOKEN on " + owner + "/app\n", wantCalls: true, wantStored: true, setup: func(_ *testing.T, f *forgejotest.Fake) (env, []string) {
+			e := fileTokenEnv(f)
+			broker := map[string]string{forgejoprov.BrokerTokenEnv: forgejotest.AdminToken}
+			e.Getenv = func(key string) string { return broker[key] }
+			return e, fileArgs(false, "--repo", testRepo)
+		}},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFake(owner)
 			f.SecretRefusal = row.refuse
-			code, stdout, stderr := runCmd(f, row.args...)
+			e, args := fileTokenEnv(f), row.args
+			if row.setup != nil {
+				e, args = row.setup(t, f)
+			}
+			code, stdout, stderr := runIn(e, args)
 			if code != row.wantCode {
 				t.Fatalf("exit %d, want %d; stderr: %s", code, row.wantCode, stderr)
 			}
@@ -122,7 +166,7 @@ func TestRegistrySecretStoresOnTheTownsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFake("gastown")
-	code, stdout, stderr := runCmd(f, "--repo", testRepo, "--town-root", root)
+	code, stdout, stderr := runIn(fileTokenEnv(f), fileArgs(true, "--repo", testRepo, "--town-root", root))
 	if code != forgejoprov.ExitOK || !strings.Contains(stdout, "RESULT: stored REGISTRY_TOKEN on gastown/app\n") {
 		t.Fatalf("exit %d, want %d; stdout %q stderr %q", code, forgejoprov.ExitOK, stdout, stderr)
 	}
