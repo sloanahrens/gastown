@@ -38,14 +38,20 @@ func (d *Daemon) escalationCloseWanted(now time.Time) bool {
 // triggerEscalationClosePass runs one escalation-close pass on its own
 // goroutine, so a pass that resumes seats cannot hold the daemon's loop
 // (gt-tfbail). The call binds the live daemon's own flag, wanted gate, run
-// closure and logger, so no unit test drives it: a live daemon shows
-// "escalation_close:" lines in its log between patrol_scan ticks.
+// closure and logger. When the pass ran, it runs any owed between-pass sweep
+// the close pass's release of the flag frees (gt-ibwibu); a pass that did not
+// run leaves the owed field as it is. The goroutine is counted in
+// patrolScanCycles.
 func (d *Daemon) triggerEscalationClosePass() {
+	d.patrolScanCycles.Add(1)
 	go func() {
-		runEscalationClosePass(&d.patrolScanRunning,
+		defer d.patrolScanCycles.Done()
+		if runEscalationClosePass(&d.patrolScanRunning,
 			func() bool { return d.escalationCloseWanted(time.Now()) },
 			d.escalationCloseRun(),
-			d.logger.Printf)
+			d.logger.Printf) {
+			runOwedSweep(&d.patrolScanSweepOwed, d.triggerPatrolScanCuts)
+		}
 	}()
 }
 
