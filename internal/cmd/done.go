@@ -198,7 +198,7 @@ func runDone(cmd *cobra.Command, args []string) error {
 	check := fileModeBranchCheck(cwd, func(baseRef, taskDir string) error {
 		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths, taskDir)
 	})
-	return runDoneWork(cwd, opts, seatGit, check, done.Run, os.Stderr, time.Now().UTC())
+	return runDoneWork(cwd, opts, seatGitAdapter{seatGit}, check, done.Run, os.Stderr, time.Now().UTC())
 }
 
 // fileModeBranchCheck finds the seat root and hands check its task directory,
@@ -247,6 +247,17 @@ type doneSeatGit interface {
 	CountCommitsBehind(ref string) (int, error)
 	// CheckUncommittedWork reads the worktree the submission would push from.
 	CheckUncommittedWork() (*git.UncommittedWorkStatus, error)
+	// RecoverRefusedPush replaces origin's tip for branch with local HEAD when
+	// a rebased rework's push was refused non-fast-forward (gt-1d9w09).
+	RecoverRefusedPush(branch, base string) (recovered bool, diagnosis string, err error)
+}
+
+// seatGitAdapter adds the recovery a file-mode push falls back to; *git.Git has
+// no RecoverRefusedPush method.
+type seatGitAdapter struct{ *git.Git }
+
+func (s seatGitAdapter) RecoverRefusedPush(branch, base string) (bool, string, error) {
+	return done.RecoverRefusedPush(s.Git, branch, base)
 }
 
 // refuseUncommittedSeatWork refuses a file-mode submission whose worktree holds
@@ -275,8 +286,9 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // the dolt push; a refusal returns false beside its error, checked first. check
 // refuses a branch that adds throwaway files or executables: it runs on the
 // fetched base (origin/<base>) before the push, and a refusal pushes nothing.
-// A push that fails writes the deferred result, so the host learns why the seat
-// did not submit; every refusal before the push writes nothing.
+// A push that fails and cannot be recovered writes the deferred result, so the
+// host learns why the seat did not submit; every refusal before the push writes
+// nothing.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
 	if strings.ToUpper(status) != ExitCompleted {
@@ -332,15 +344,20 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		if err := check("origin/" + base); err != nil {
 			return err
 		}
-		// The clone's origin is the remote it came from. The push is a
-		// fast-forward: a branch whose origin was rewritten is refused.
+		// A refusal is handed to RecoverRefusedPush, which leases local HEAD over
+		// origin only when origin's work is already in local history (a rebase,
+		// not real divergence); any other refusal keeps the push error.
 		pushed, err := g.CurrentBranch()
 		if err != nil {
 			return fmt.Errorf("reading the branch to push: %w", err)
 		}
 		if err := g.Push("origin", pushed, false); err != nil {
-			pushFailed = err
-			return err
+			if err = recoverRefusedPush(g, pushed, base, err); err != nil {
+				pushFailed = err
+				return err
+			}
+			branch = pushed
+			return nil
 		}
 		branch = pushed
 		return nil
@@ -377,6 +394,26 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		}
 		return (&beadVerbs{}).writeDeferredOutboxResult(seat, pushFailed)
 	})
+}
+
+// recoverRefusedPush returns nil when branch's non-fast-forward refusal was
+// recovered; any other error is returned unchanged, and a refusal that does not
+// recover keeps the push error and adds the diagnosis or recovery error (gt-1d9w09).
+func recoverRefusedPush(g doneSeatGit, branch, base string, pushErr error) error {
+	text := pushErr.Error()
+	if !strings.Contains(text, "non-fast-forward") && !strings.Contains(text, "fetch first") {
+		return pushErr
+	}
+	recovered, diagnosis, err := g.RecoverRefusedPush(branch, base)
+	switch {
+	case recovered:
+		return nil
+	case err != nil:
+		return fmt.Errorf("%w (recovery failed: %v)", pushErr, err)
+	case diagnosis != "":
+		return fmt.Errorf("%w (%s)", pushErr, diagnosis)
+	}
+	return pushErr
 }
 
 // fileModeSubmittedNote is the note a file-mode seat prints once its submission is in the outbox.
