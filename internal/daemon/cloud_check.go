@@ -94,6 +94,9 @@ const (
 	// Release bot warn or fail; a later clean report clears it.
 	cloudCheckReleasebotAlertKey = "cloud_check:releasebot"
 
+	// cloudCheckLedgerAlertKey is raised while the ledger receives no rows.
+	cloudCheckLedgerAlertKey = "cloud_check:ledger_stale"
+
 	// cloudCheckReleasebotSection is the only section prefix matched: other
 	// sections' warns are routine.
 	cloudCheckReleasebotSection = "Release bot"
@@ -125,6 +128,8 @@ type cloudCheckSeams struct {
 	escalate func(key, message string) error
 	// clear closes the failure item; nil is the daemon's alert helper.
 	clear func(key string) error
+	// source opens the ledger reader; nil is d.cloudSource.
+	source func() (cloudledger.Source, error)
 }
 
 // cloudCheckSeamsOf returns d's patrol seams with every unset one filled in with
@@ -151,6 +156,9 @@ func (d *Daemon) cloudCheckSeamsOf() cloudCheckSeams {
 	}
 	if s.clear == nil {
 		s.clear = func(key string) error { return d.clearAlertsErr("cloud check recovered", key) }
+	}
+	if s.source == nil {
+		s.source = d.cloudSource
 	}
 	return s
 }
@@ -363,6 +371,8 @@ func (d *Daemon) runCloudCheckPatrol() {
 // rather than on every check tick. An exit 0 that wrote no status is a failed
 // run: the status the dashboard shows is then an earlier run's, not this one's.
 func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
+	d.cloudCheckLedger(s)
+
 	pc := d.patrol()
 	settings := cloudCheckSettings(pc)
 	keyFile := s.keyFile(settings)
@@ -450,6 +460,32 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 			// clears it.
 			d.cloudCheckAlertRaised.Store(true)
 		}
+	}
+}
+
+// cloudCheckLedger raises an item while the ledger is stale and clears it when
+// fresh again; an unconfigured source does neither, and a failure escalates.
+func (d *Daemon) cloudCheckLedger(s cloudCheckSeams) {
+	source, err := s.source()
+	line, stale := "", false
+	if err == nil {
+		defer d.closeCloudSource(source)
+		line, stale, err = cloudLedgerStale(context.Background(), source, s.now())
+	}
+	if err == nil && !stale {
+		if clearErr := s.clear(cloudCheckLedgerAlertKey); clearErr != nil {
+			d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckLedgerAlertKey, clearErr)
+		}
+		return
+	}
+	if err != nil {
+		if errors.Is(err, cloudledger.ErrNotConfigured) {
+			return
+		}
+		line = err.Error()
+	}
+	if raiseErr := s.escalate(cloudCheckLedgerAlertKey, line); raiseErr != nil {
+		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckLedgerAlertKey, raiseErr)
 	}
 }
 
