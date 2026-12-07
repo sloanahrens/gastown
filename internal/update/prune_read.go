@@ -52,6 +52,9 @@ var (
 	greenBranchPattern = regexp.MustCompile(`^green/([0-9a-f]{12})$`)
 )
 
+// ErrListingChanged reports a packages listing that reported another total while it was read.
+var ErrListingChanged = errors.New("changed while it was read")
+
 // PruneLedger is the digest install's record, which the planner's installed and
 // previous pairs are read from.
 type PruneLedger interface {
@@ -185,7 +188,7 @@ func (r PruneRegistryReader) imageTags(ctx context.Context, user, token, image s
 		if total < 0 {
 			total = pageTotal
 		} else if pageTotal != total {
-			return nil, fmt.Errorf("the Forgejo packages listing for %s changed while it was read: its total went from %d to %d", image, total, pageTotal)
+			return nil, fmt.Errorf("the Forgejo packages listing for %s %w: its total went from %d to %d", image, ErrListingChanged, total, pageTotal)
 		}
 		if len(items) == 0 {
 			break
@@ -212,7 +215,7 @@ func (r PruneRegistryReader) imageTags(ctx context.Context, user, token, image s
 	case seen < total:
 		return nil, fmt.Errorf("the Forgejo packages listing for %s is truncated: %d of %d packages read", image, seen, total)
 	case seen > total:
-		return nil, fmt.Errorf("the Forgejo packages listing for %s changed while it was read: %d packages read against a total of %d", image, seen, total)
+		return nil, fmt.Errorf("the Forgejo packages listing for %s %w: %d packages read against a total of %d", image, ErrListingChanged, seen, total)
 	}
 	digests, err := readDigests(tags, func(tag PruneTag) (string, error) {
 		digest, found, err := r.Digest(ctx, user, token, image, tag.Name)

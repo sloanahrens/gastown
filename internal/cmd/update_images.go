@@ -59,10 +59,12 @@ const (
 	// updateImagesPruneJob is the job ledger job a prune apply records its run
 	// under.
 	updateImagesPruneJob = "registry_images_prune"
-	// updateImagesPruneOutcomeOK and updateImagesPruneOutcomeFailed are the
-	// outcomes a prune apply run records.
+	// updateImagesPruneOutcomeOK and updateImagesPruneOutcomeFailed are two of
+	// the outcomes a prune apply run records.
 	updateImagesPruneOutcomeOK     = "ok"
 	updateImagesPruneOutcomeFailed = "failed"
+	// updateImagesPruneOutcomeDeferred is a run whose listing changed under it.
+	updateImagesPruneOutcomeDeferred = "deferred"
 	// updateImagesPrunePeriod is how long an ok run schedules before the next
 	// apply is due without --if-older-than.
 	updateImagesPrunePeriod = 24 * time.Hour
@@ -478,7 +480,7 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	// A newest failed run parks the job, and a young ok run is not due, before the
 	// credential is read; without the flag neither applies.
 	if ifOlderThan > 0 {
-		if newest != nil && newest.Outcome != updateImagesPruneOutcomeOK {
+		if newest != nil && newest.Outcome == updateImagesPruneOutcomeFailed {
 			return fmt.Errorf("gt update images prune: the newest recorded run of %s failed, ending %s; nothing is deleted until a person runs the command without --if-older-than",
 				updateImagesPruneJob, newest.EndedAt.Format(time.RFC3339))
 		}
@@ -501,6 +503,18 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	}
 	plan, _, err := planUpdateImagesPruneAt(ctx, seams, townRoot, keepDigests)
 	if err != nil {
+		// A publish during the read is normal: a scheduled run records it as deferred, one missed slot, and still exits with the error.
+		if ifOlderThan > 0 && errors.Is(err, update.ErrListingChanged) {
+			ended := seams.Now()
+			due := ended.Add(updateImagesPruneDueSlack)
+			if lastGood != nil && lastGood.NextDue != nil {
+				due = lastGood.NextDue.Add(time.Hour)
+			}
+			run := jobledger.Run{Job: updateImagesPruneJob, StartedAt: started, EndedAt: ended, Outcome: updateImagesPruneOutcomeDeferred, NextDue: &due,
+				Stats: map[string]int64{"deleted": 0, "skipped": 0}}
+			// A failed append joins the listing error rather than hiding it.
+			err = errors.Join(err, ledger.Append(run))
+		}
 		return fmt.Errorf("gt update images prune: %w", err)
 	}
 	green := func() (map[string]bool, error) { return seams.PruneGreen(ctx, townRoot) }
