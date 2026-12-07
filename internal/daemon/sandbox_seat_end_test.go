@@ -159,6 +159,7 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 			return polecat.RemoveSandboxSeatHostDirs(rigPath, rig, name, func(_, _ string) error { return nil })
 		},
 	}
+	fakePodReadOn(f.host)
 	return f
 }
 
