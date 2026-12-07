@@ -360,7 +360,7 @@ Raise the memory only to the value step 1.7 chose, with `--memory-gib`.
 ```bash
 CUTOVER_READY=0
 for i in {1..90}; do
-  if dolt --host 127.0.0.1 --port 3307 --user root --password "" --no-tls sql -q 'SELECT 1' >/dev/null 2>&1; then
+  if docker exec -w "$HOME/gt/.dolt-data" gt-dolt dolt sql -q 'SELECT 1' >/dev/null 2>&1; then
     CUTOVER_READY=1
     break
   fi
@@ -372,6 +372,10 @@ if [ "$CUTOVER_READY" != 1 ]; then
   exit 1
 fi
 ```
+
+The check runs Dolt's own client inside the container against the data
+directory, not a login to the server: every account has a password, so a port
+probe that passes an empty one always fails.
 
 ### 2.5 Point the town at the container
 
@@ -463,6 +467,28 @@ gt dolt status
 ```bash
 rm -f ~/gt/seat-refill.hold
 ```
+
+## Accounts
+
+The server has three accounts, each reachable from any host (`@'%'`):
+
+- `root@%`: has a password, and no client connects as root.
+- `gtdaemon@%`: the daemon, the dashboard and `gt dolt`, through
+  `operational.dolt`.
+- `bdgw@%`: the bd gateway, through its Secret, granted per database.
+
+Password files are mode 0600 in `~/.config/gt/dolt/` and are never printed.
+`gt dolt users` reports whether each password is set, never the password.
+
+Onboarding a rig creates the rig's database and adds the gateway's access to
+it; an account that may grant runs:
+
+```sql
+GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON `<db>`.* TO 'bdgw'@'%';
+```
+
+`bdgw` cannot create the database itself, so the database exists before the
+grant.
 
 ## Recording gt-dolt's memory and CPU
 
