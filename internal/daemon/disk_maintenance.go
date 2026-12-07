@@ -600,8 +600,10 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 //
 // It runs on the loop goroutine and only reads the schedule: the pass writes
 // it when it concludes a target, and a pass that deferred leaves that target
-// due so a later tick tries again.
+// due so a later tick tries again; the library seed tick records its report time.
 func (d *Daemon) runDiskMaintenance() {
+	// Ahead of the active check, so the report says so when the patrol is off.
+	d.runLibrarySeedBlockedTick()
 	if !d.isPatrolActive("disk_maintenance") {
 		return
 	}
@@ -657,6 +659,30 @@ func (d *Daemon) runDiskMaintenance() {
 	s.dispatch(func() {
 		defer d.diskMaintRunning.Store(false)
 		d.diskMaintenancePass(now, mode, due)
+	})
+}
+
+// librarySeedBlockedName keys the schedule's last library seed report time.
+const librarySeedBlockedName = "library_seed_blocked"
+
+// runLibrarySeedBlockedTick starts the library seed report at most once per
+// cache trim interval, patrol on or off. The throttle is recorded here, and the
+// report runs off the loop goroutine.
+func (d *Daemon) runLibrarySeedBlockedTick() {
+	s := d.diskMaintenanceSeams()
+	now := s.now()
+	every, err := diskMaintenanceCacheTrimEvery(d.patrol())
+	if err != nil {
+		every, _ = diskMaintenanceCacheTrimEvery(nil) // the default; the patrol refuses the setting itself
+	}
+	if last := d.diskMaintSchedule.lastRunAt(librarySeedBlockedName); !last.IsZero() && now.Sub(last) < every {
+		return
+	}
+	d.diskMaintSchedule.record(librarySeedBlockedName, now)
+	s.dispatch(func() {
+		ctx, cancel := d.diskMaintenanceContext()
+		defer cancel()
+		d.reportLibrarySeedBlocked(ctx)
 	})
 }
 
