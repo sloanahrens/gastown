@@ -71,7 +71,9 @@ failed apply, rollout or Ready wait releases it and exits non-zero.
 A real roll takes the landing hold, waits for the landing pass in flight and
 the gate and post-land runs, and only then applies; --dry-run takes no hold and
 writes nothing. Run it in the town root. A real roll refuses inside the daemon
-pod, where the landing hold cannot be taken: run it on the Mac instead.
+pod, where the landing hold cannot be taken: run it on the Mac instead. A dry
+run outside a pod runs true in the daemon pod and says if a real roll can take
+the landing hold.
 
 Examples:
   gt town cluster roll --dry-run
@@ -92,14 +94,15 @@ func init() {
 // runTownClusterRollCmd is what `gt town cluster roll` runs, in the town the
 // working directory is in.
 func runTownClusterRollCmd(cmd *cobra.Command, _ []string) error {
-	return runTownClusterRollIn(cmd, workspace.FindFromCwdOrError, os.Getenv)
+	return runTownClusterRollIn(cmd, workspace.FindFromCwdOrError, os.Getenv, productionPodExec)
 }
 
 // runTownClusterRollIn reads the roll's flags from cmd and runs the roll in the
-// town findTown names. A real roll refuses inside the daemon pod before the town
-// is looked up, since the pod's account may not take the landing hold; a dry run
-// there runs and prints that refusal as a note.
-func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), getenv func(string) string) error {
+// town findTown names, with exec as the daemon pod's exec. A real roll refuses
+// inside the daemon pod before the town is looked up, since the pod's account may
+// not take the landing hold; a dry run there runs, prints that refusal as a note,
+// and runs nothing in the pod.
+func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), getenv func(string) string, exec podExec) error {
 	landingWait, err := cmd.Flags().GetDuration("landing-wait")
 	if err != nil {
 		return fmt.Errorf("reading --landing-wait: %w", err)
@@ -116,7 +119,8 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), g
 	if err != nil {
 		return fmt.Errorf("reading --dry-run: %w", err)
 	}
-	if getenv(podEnv) != "" {
+	inPod := getenv(podEnv) != ""
+	if inPod {
 		if !dryRun {
 			return fmt.Errorf("gt town cluster roll refuses inside a pod, where %s is set: the daemon pod's account may not take the landing hold; on the Mac, build gt from the commit the town runs, copy the image values and render flags from the daemon pod, and run ./gt town cluster roll from the town root with a kubeconfig whose current context is the control cluster", podEnv)
 		}
@@ -126,7 +130,11 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), g
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
-	return runTownClusterRoll(clusterRollDepsFor(townRoot, productionPodExec, productionRunsSeam(), cmd.OutOrStdout(), landingWait, runsWait, rolloutWait, dryRun))
+	deps := clusterRollDepsFor(townRoot, exec, productionRunsSeam(), cmd.OutOrStdout(), landingWait, runsWait, rolloutWait, dryRun)
+	if inPod {
+		deps.podReach = nil
+	}
+	return runTownClusterRoll(deps)
 }
 
 // clusterRollDeps is what the cluster roll runs with: the applier, the landing
@@ -140,6 +148,7 @@ type clusterRollDeps struct {
 	holdPath    string
 	landing     func(ctx context.Context) (pause string, passes int, known bool, err error)
 	runs        func(ctx context.Context) ([]runnerroll.WorkflowRun, error)
+	podReach    func(ctx context.Context) error
 	clock       runnerroll.Clock
 	now         func() time.Time
 	signals     rollSignals
@@ -179,6 +188,7 @@ func clusterRollDepsFor(townRoot string, exec podExec, seam runnerRollRunsSeam, 
 		holdPath:    filepath.Join(townRoot, runnerroll.LandingHoldName),
 		landing:     podLandingRead(townRoot, newPodRunner(exec)),
 		runs:        runs,
+		podReach:    podReachCheck(newPodRunner(exec)),
 		clock:       wallRollClock{},
 		now:         time.Now,
 		signals:     liveRollSignals,
@@ -230,6 +240,16 @@ func rollContextFrom(signals rollSignals) (context.Context, context.CancelFunc) 
 		if unregister() {
 			stop()
 		}
+	}
+}
+
+// podReachCheck runs true in the daemon pod through run, bounded to 30 seconds.
+func podReachCheck(run runnerroll.Runner) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		_, err := run(ctx, []string{"true"}, nil)
+		return err
 	}
 }
 
@@ -294,6 +314,14 @@ func runTownClusterRoll(d clusterRollDeps) error {
 	ctx, stop := d.rollContext()
 	defer stop()
 
+	// A failed check is returned after the dry run prints its steps and diff.
+	var reachErr error
+	if d.dryRun && d.podReach != nil {
+		if reachErr = d.podReach(ctx); reachErr == nil {
+			fmt.Fprintln(d.out, "the daemon pod is reachable for the landing hold")
+		}
+	}
+
 	// Render once, before the hold: the diff, the apply and the ready wait read
 	// this render, so a file that changes under the roll cannot make the decision
 	// and the applied set disagree. A document the roll does not apply refuses
@@ -335,7 +363,11 @@ func runTownClusterRoll(d clusterRollDeps) error {
 		DryRun:      d.dryRun,
 		Step:        d.step,
 	}
-	return runnerroll.Run(ctx, deps, target, opts)
+	runErr := runnerroll.Run(ctx, deps, target, opts)
+	if reachErr != nil {
+		return errors.Join(runErr, fmt.Errorf("a real roll could not take the landing hold: %w", reachErr))
+	}
+	return runErr
 }
 
 // clusterRollTarget is the daemon namespace as runnerroll.Run's target: the one

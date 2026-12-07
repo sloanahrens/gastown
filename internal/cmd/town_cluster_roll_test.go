@@ -1007,7 +1007,7 @@ func TestTownClusterRollRefusesAFlagItCannotRead(t *testing.T) {
 			return "", nil
 		}
 
-		err := runTownClusterRollIn(clusterRollFlagsCmd(name), findTown, adminCheckGetenv(nil))
+		err := runTownClusterRollIn(clusterRollFlagsCmd(name), findTown, adminCheckGetenv(nil), nil)
 
 		if err == nil || !strings.Contains(err.Error(), "reading --"+name) {
 			t.Errorf("--%s missing: err = %v, want it to name reading --%s", name, err, name)
@@ -1024,7 +1024,7 @@ func TestTownClusterRollRefusesWhenTheTownIsNotFound(t *testing.T) {
 	cmd.SetOut(out)
 	findTown := func() (string, error) { return "", errors.New("no town above the working directory") }
 
-	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(nil))
+	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(nil), nil)
 
 	if err == nil || !strings.Contains(err.Error(), "finding the town root") {
 		t.Fatalf("err = %v, want it to name finding the town root", err)
@@ -1045,7 +1045,7 @@ func TestTownClusterRollRefusesInsideAPod(t *testing.T) {
 		t.Error("the town was looked up although the roll refuses inside a pod")
 		return "", nil
 	}
-	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: "10.20.30.40"}))
+	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: "10.20.30.40"}), nil)
 	if err == nil || out.Len() != 0 {
 		t.Fatalf("a real roll in a pod: error = %v, output = %q, want a refusal that prints nothing", err, out.String())
 	}
@@ -1053,6 +1053,70 @@ func TestTownClusterRollRefusesInsideAPod(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %v, want it to hold %q", err, want)
 		}
+	}
+}
+
+// TestTownClusterRollDryRunSaysIfThePodIsReachable: a passing pod check prints the
+// reachable line; a failing one prints the steps and diff, then refuses at the hold.
+func TestTownClusterRollDryRunSaysIfThePodIsReachable(t *testing.T) {
+	t.Parallel()
+	for _, reach := range []error{nil, errors.New("kubectl exited 1")} {
+		f := clusterRollFourDeployments(t)
+		f.deps.dryRun = true
+		f.deps.podReach = func(context.Context) error { return reach }
+		err := runTownClusterRoll(f.deps)
+		printed := f.out.String()
+		said := strings.Contains(printed, "is reachable for the landing hold\n")
+		refused := err != nil && strings.Contains(err.Error(), "could not take the landing hold")
+		if said != (reach == nil) || refused != (reach != nil) || !strings.Contains(printed, "deployment/bd-gateway: ") || len(f.events.calls) != 0 {
+			t.Errorf("check %v: said = %t, refused = %t, err = %v; want the line or the refusal by the check, the diff printed, no hold; printed:\n%s", reach, said, refused, err, printed)
+		}
+	}
+}
+
+// TestTownClusterRollDryRunInAPodRunsNothingInThePod: a dry run outside a pod runs
+// one command in the daemon pod, and inside one runs none. Both stop at the
+// missing render, after the check.
+func TestTownClusterRollDryRunInAPodRunsNothingInThePod(t *testing.T) {
+	t.Parallel()
+	for _, pod := range []string{"", "10.20.30.40"} {
+		var argvs [][]string
+		fakeExec := func(_ context.Context, argv []string, _ []byte) ([]byte, int, error) {
+			argvs = append(argvs, argv)
+			return nil, 0, nil
+		}
+		cmd := clusterRollFlagsCmd("")
+		cmd.SetOut(&bytes.Buffer{})
+		if err := cmd.Flags().Set("dry-run", "true"); err != nil {
+			t.Fatalf("setting --dry-run: %v", err)
+		}
+		findTown := func() (string, error) { return t.TempDir(), nil }
+		err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: pod}), fakeExec)
+		if err == nil || !strings.Contains(err.Error(), "no live render has recorded its flags") {
+			t.Fatalf("pod %q: error = %v, want the dry run to stop at the missing render", pod, err)
+		}
+		if wantRuns := map[bool]int{true: 0, false: 1}[pod != ""]; len(argvs) != wantRuns {
+			t.Errorf("pod %q: ran %d commands in the daemon pod, want %d", pod, len(argvs), wantRuns)
+		}
+	}
+}
+
+// TestClusterRollDepsForWiresThePodReach: the pod check runs true in the daemon
+// pod through the exec clusterRollDepsFor is given.
+func TestClusterRollDepsForWiresThePodReach(t *testing.T) {
+	t.Parallel()
+	var argv []string
+	fakeExec := func(_ context.Context, got []string, _ []byte) ([]byte, int, error) {
+		argv = got
+		return nil, 0, nil
+	}
+	d := clusterRollDepsFor("/town", fakeExec, fixedRunsSeam(), io.Discard, time.Minute, time.Minute, time.Minute, true)
+	if err := d.podReach(t.Context()); err != nil {
+		t.Fatalf("podReach: %v", err)
+	}
+	want := []string{"kubectl", "exec", "-i", podRunDeployment, "-c", podRunContainer, "-n", podRunNamespace, "--", "true"}
+	if !slices.Equal(argv, want) {
+		t.Errorf("argv = %q, want %q", argv, want)
 	}
 }
 
@@ -1077,7 +1141,7 @@ func TestTownClusterRollDryRunInAPodPrintsTheRefusalLine(t *testing.T) {
 				t.Fatalf("setting --dry-run: %v", err)
 			}
 			findTown := func() (string, error) { return "", errors.New("no town above the working directory") }
-			err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: tc.pod}))
+			err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: tc.pod}), nil)
 
 			if err == nil || !strings.Contains(err.Error(), "finding the town root") {
 				t.Fatalf("error = %v, want the town lookup to have run and failed", err)
@@ -1499,6 +1563,7 @@ func TestClusterRollHelpTakesTheHoldAndTheWaits(t *testing.T) {
 		{"wires neither", false},
 		{"--dry-run takes no hold", true},
 		{"the landing hold", true},
+		{"runs true in the daemon pod and says", true},
 	}
 	for _, tc := range cases {
 		if got := strings.Contains(sentence, tc.text); got != tc.contain {
